@@ -25,6 +25,12 @@ public partial class SearchBox : UserControl
         typeof(SearchBox),
         new PropertyMetadata(null));
 
+    public static readonly DependencyProperty ClearButtonLabelProperty = DependencyProperty.Register(
+        nameof(ClearButtonLabel),
+        typeof(string),
+        typeof(SearchBox),
+        new PropertyMetadata(null));
+
     public SearchBox()
     {
         InitializeComponent();
@@ -40,6 +46,12 @@ public partial class SearchBox : UserControl
     {
         get => (string?)GetValue(PlaceholderProperty);
         set => SetValue(PlaceholderProperty, value);
+    }
+
+    public string? ClearButtonLabel
+    {
+        get => (string?)GetValue(ClearButtonLabelProperty);
+        set => SetValue(ClearButtonLabelProperty, value);
     }
 
     private void OnClearClick(object sender, RoutedEventArgs e)

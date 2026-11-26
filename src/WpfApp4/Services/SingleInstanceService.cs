@@ -9,6 +9,9 @@ namespace WpfApp4.Services;
 
 public sealed partial class SingleInstanceService : ISingleInstanceService
 {
+    private const int MaxPayloadBytes = 64 * 1024;
+    private static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(2);
+
     private readonly string _mutexName;
     private readonly string _pipeName;
     private readonly ILogger<SingleInstanceService> _logger;
@@ -82,7 +85,7 @@ public sealed partial class SingleInstanceService : ISingleInstanceService
     {
         try
         {
-            using NamedPipeClientStream client = new(".", _pipeName, PipeDirection.Out);
+            using NamedPipeClientStream client = new(".", _pipeName, PipeDirection.Out, PipeOptions.CurrentUserOnly);
             client.Connect(timeout: 1500);
 
             string payload = JsonSerializer.Serialize(args);
@@ -112,15 +115,16 @@ public sealed partial class SingleInstanceService : ISingleInstanceService
                     PipeDirection.In,
                     NamedPipeServerStream.MaxAllowedServerInstances,
                     PipeTransmissionMode.Byte,
-                    PipeOptions.Asynchronous);
+                    PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
 
                 await using (server.ConfigureAwait(false))
                 {
                     await server.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
 
-                    using StreamReader reader = new(server, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-                    string payload = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+                    using CancellationTokenSource readCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    readCts.CancelAfter(ReadTimeout);
 
+                    string payload = await ReadBoundedPayloadAsync(server, MaxPayloadBytes, readCts.Token).ConfigureAwait(false);
                     string[] args = ParsePayload(payload);
                     SecondInstanceActivated?.Invoke(this, args);
                 }
@@ -129,11 +133,46 @@ public sealed partial class SingleInstanceService : ISingleInstanceService
             {
                 break;
             }
-            catch (IOException ex)
+            catch (OperationCanceledException ex)
+            {
+                LogListenerError(_logger, ex);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 LogListenerError(_logger, ex);
             }
         }
+    }
+
+    private static async Task<string> ReadBoundedPayloadAsync(Stream stream, int maxBytes, CancellationToken cancellationToken)
+    {
+        byte[] buffer = new byte[Math.Min(4096, maxBytes)];
+        using MemoryStream memory = new();
+
+        while (true)
+        {
+            int remaining = maxBytes - (int)memory.Length;
+            int toRead = Math.Min(buffer.Length, remaining + 1);
+            int bytesRead = await stream.ReadAsync(buffer.AsMemory(0, toRead), cancellationToken).ConfigureAwait(false);
+            if (bytesRead == 0)
+            {
+                break;
+            }
+
+            if (memory.Length + bytesRead > maxBytes)
+            {
+                throw new InvalidDataException($"Single-instance payload exceeded the {maxBytes}-byte limit.");
+            }
+
+            memory.Write(buffer, 0, bytesRead);
+        }
+
+        if (memory.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        return Encoding.UTF8.GetString(memory.GetBuffer(), 0, (int)memory.Length).TrimStart('\uFEFF');
     }
 
     private static string[] ParsePayload(string payload)
@@ -218,6 +257,6 @@ public sealed partial class SingleInstanceService : ISingleInstanceService
     [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to forward arguments to primary instance.")]
     private static partial void LogForwardFailed(ILogger logger, Exception exception);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Single-instance pipe listener encountered an I/O error.")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Single-instance pipe listener encountered an error.")]
     private static partial void LogListenerError(ILogger logger, Exception exception);
 }

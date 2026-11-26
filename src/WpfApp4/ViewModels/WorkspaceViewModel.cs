@@ -78,6 +78,9 @@ public sealed partial class WorkspaceViewModel : ViewModelBase, IAutoSavePartici
 
     public string SummaryText => _localizationService.Format("Workspace_SummaryFormat", CompletedCount, TotalCount);
 
+    /// <summary>
+    /// Template placeholder for periodic workspace persistence; replace with actual save logic when adding domain storage.
+    /// </summary>
     public Task AutoSaveAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

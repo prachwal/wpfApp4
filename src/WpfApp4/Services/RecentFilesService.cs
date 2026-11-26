@@ -53,29 +53,32 @@ public sealed partial class RecentFilesService : IRecentFilesService
 
         string normalizedPath = NormalizePath(path);
         string resolvedDisplayName = ResolveDisplayName(normalizedPath, displayName);
+        DateTimeOffset openedUtc = _timeProvider.GetUtcNow();
 
-        List<RecentFileEntry> updatedList = [.. _userSettingsService.Current.RecentFiles];
-        RecentFileEntry? existing = updatedList.FirstOrDefault(
-            entry => string.Equals(entry.Path, normalizedPath, StringComparison.OrdinalIgnoreCase));
-
-        if (existing is not null)
+        UserSettings updated = await _userSettingsService.UpdateAsync(current =>
         {
-            updatedList.Remove(existing);
-        }
+            List<RecentFileEntry> updatedList = [.. current.RecentFiles];
+            RecentFileEntry? existing = updatedList.FirstOrDefault(
+                entry => string.Equals(entry.Path, normalizedPath, StringComparison.OrdinalIgnoreCase));
 
-        RecentFileEntry newEntry = new()
-        {
-            Path = normalizedPath,
-            DisplayName = resolvedDisplayName,
-            LastOpenedUtc = _timeProvider.GetUtcNow(),
-            IsPinned = existing?.IsPinned ?? false
-        };
+            if (existing is not null)
+            {
+                updatedList.Remove(existing);
+            }
 
-        updatedList.Add(newEntry);
+            RecentFileEntry newEntry = new()
+            {
+                Path = normalizedPath,
+                DisplayName = resolvedDisplayName,
+                LastOpenedUtc = openedUtc,
+                IsPinned = existing?.IsPinned ?? false
+            };
 
-        List<RecentFileEntry> normalized = NormalizeAndBound(updatedList, _maxRecentFiles);
-        await SaveRecentFilesAsync(normalized, cancellationToken).ConfigureAwait(false);
-        LogRecentFileAdded(_logger, normalizedPath, normalized.Count);
+            updatedList.Add(newEntry);
+            return current with { RecentFiles = NormalizeAndBound(updatedList, _maxRecentFiles) };
+        }, cancellationToken).ConfigureAwait(false);
+
+        LogRecentFileAdded(_logger, normalizedPath, updated.RecentFiles.Count);
     }
 
     public async Task SetPinnedAsync(string path, bool isPinned, CancellationToken cancellationToken = default)
@@ -83,19 +86,29 @@ public sealed partial class RecentFilesService : IRecentFilesService
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
         string normalizedPath = NormalizePath(path);
-        List<RecentFileEntry> updatedList = [.. _userSettingsService.Current.RecentFiles];
-        int index = updatedList.FindIndex(
-            entry => string.Equals(entry.Path, normalizedPath, StringComparison.OrdinalIgnoreCase));
+        bool changed = false;
 
-        if (index < 0 || updatedList[index].IsPinned == isPinned)
+        await _userSettingsService.UpdateAsync(current =>
         {
-            return;
-        }
+            List<RecentFileEntry> updatedList = [.. current.RecentFiles];
+            int index = updatedList.FindIndex(
+                entry => string.Equals(entry.Path, normalizedPath, StringComparison.OrdinalIgnoreCase));
 
-        updatedList[index] = updatedList[index] with { IsPinned = isPinned };
-        List<RecentFileEntry> normalized = NormalizeAndBound(updatedList, _maxRecentFiles);
-        await SaveRecentFilesAsync(normalized, cancellationToken).ConfigureAwait(false);
-        LogRecentFilePinChanged(_logger, normalizedPath, isPinned);
+            if (index < 0 || updatedList[index].IsPinned == isPinned)
+            {
+                changed = false;
+                return current;
+            }
+
+            updatedList[index] = updatedList[index] with { IsPinned = isPinned };
+            changed = true;
+            return current with { RecentFiles = NormalizeAndBound(updatedList, _maxRecentFiles) };
+        }, cancellationToken).ConfigureAwait(false);
+
+        if (changed)
+        {
+            LogRecentFilePinChanged(_logger, normalizedPath, isPinned);
+        }
     }
 
     public async Task RemoveAsync(string path, CancellationToken cancellationToken = default)
@@ -103,42 +116,54 @@ public sealed partial class RecentFilesService : IRecentFilesService
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
         string normalizedPath = NormalizePath(path);
-        List<RecentFileEntry> updatedList = _userSettingsService.Current.RecentFiles
-            .Where(entry => !string.Equals(entry.Path, normalizedPath, StringComparison.OrdinalIgnoreCase))
-            .ToList();
+        bool changed = false;
 
-        if (updatedList.Count == _userSettingsService.Current.RecentFiles.Count)
+        await _userSettingsService.UpdateAsync(current =>
         {
-            return;
-        }
+            List<RecentFileEntry> updatedList = current.RecentFiles
+                .Where(entry => !string.Equals(entry.Path, normalizedPath, StringComparison.OrdinalIgnoreCase))
+                .ToList();
 
-        await SaveRecentFilesAsync(updatedList, cancellationToken).ConfigureAwait(false);
-        LogRecentFileRemoved(_logger, normalizedPath);
+            if (updatedList.Count == current.RecentFiles.Count)
+            {
+                changed = false;
+                return current;
+            }
+
+            changed = true;
+            return current with { RecentFiles = updatedList };
+        }, cancellationToken).ConfigureAwait(false);
+
+        if (changed)
+        {
+            LogRecentFileRemoved(_logger, normalizedPath);
+        }
     }
 
     public async Task ClearAsync(bool keepPinned = true, CancellationToken cancellationToken = default)
     {
-        List<RecentFileEntry> updatedList = keepPinned
-            ? _userSettingsService.Current.RecentFiles.Where(entry => entry.IsPinned).ToList()
-            : [];
+        bool changed = false;
 
-        if (updatedList.Count == _userSettingsService.Current.RecentFiles.Count)
+        await _userSettingsService.UpdateAsync(current =>
         {
-            return;
+            List<RecentFileEntry> updatedList = keepPinned
+                ? current.RecentFiles.Where(entry => entry.IsPinned).ToList()
+                : [];
+
+            if (updatedList.Count == current.RecentFiles.Count)
+            {
+                changed = false;
+                return current;
+            }
+
+            changed = true;
+            return current with { RecentFiles = updatedList };
+        }, cancellationToken).ConfigureAwait(false);
+
+        if (changed)
+        {
+            LogRecentFilesCleared(_logger, keepPinned);
         }
-
-        await SaveRecentFilesAsync(updatedList, cancellationToken).ConfigureAwait(false);
-        LogRecentFilesCleared(_logger, keepPinned);
-    }
-
-    private Task SaveRecentFilesAsync(List<RecentFileEntry> entries, CancellationToken cancellationToken)
-    {
-        UserSettings updated = _userSettingsService.Current with
-        {
-            RecentFiles = entries
-        };
-
-        return _userSettingsService.SaveAsync(updated, cancellationToken);
     }
 
     private static List<RecentFileEntry> NormalizeAndBound(IEnumerable<RecentFileEntry> entries, int maxRecentFiles)

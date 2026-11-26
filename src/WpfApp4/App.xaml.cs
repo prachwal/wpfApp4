@@ -38,6 +38,7 @@ public sealed partial class App : Application, IDisposable
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        RegisterExceptionHandlers();
 
         ILogger<App> logger = _host.Services.GetRequiredService<ILogger<App>>();
         IAppVersionProvider versionProvider = _host.Services.GetRequiredService<IAppVersionProvider>();
@@ -57,10 +58,6 @@ public sealed partial class App : Application, IDisposable
             singleInstanceService.StartListening();
         }
 
-        RegisterExceptionHandlers();
-
-        await _host.StartAsync().ConfigureAwait(true);
-
         IUserSettingsService userSettingsService = _host.Services.GetRequiredService<IUserSettingsService>();
         UserSettings loadedSettings = await userSettingsService.LoadAsync().ConfigureAwait(true);
 
@@ -69,6 +66,8 @@ public sealed partial class App : Application, IDisposable
 
         IThemeService themeService = _host.Services.GetRequiredService<IThemeService>();
         themeService.ApplyTheme(loadedSettings.Theme);
+
+        await _host.StartAsync().ConfigureAwait(true);
 
         LogApplicationStarted(
             logger,
@@ -103,14 +102,14 @@ public sealed partial class App : Application, IDisposable
         });
     }
 
-    protected override async void OnExit(ExitEventArgs e)
+    protected override void OnExit(ExitEventArgs e)
     {
         ILogger<App> logger = _host.Services.GetRequiredService<ILogger<App>>();
         LogHostStopping(logger);
 
         try
         {
-            await _host.StopAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+            _host.StopAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
             LogHostStopped(logger);
         }
         finally
@@ -149,6 +148,10 @@ public sealed partial class App : Application, IDisposable
             }
 
             args.Handled = true;
+            if (MainWindow is null)
+            {
+                Shutdown(1);
+            }
         };
 
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>

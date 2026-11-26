@@ -86,6 +86,9 @@ public sealed class DiagnosticsViewModelTests : IDisposable
 
         public Task SaveAsync(UserSettings settings, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
+        public Task<UserSettings> UpdateAsync(Func<UserSettings, UserSettings> updater, CancellationToken cancellationToken = default) =>
+            Task.FromResult(updater(Current));
+
         public Task<UserSettings> ResetToDefaultsAsync(CancellationToken cancellationToken = default) => Task.FromResult(Current);
     }
 

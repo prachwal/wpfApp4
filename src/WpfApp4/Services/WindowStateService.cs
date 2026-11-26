@@ -73,14 +73,12 @@ public sealed partial class WindowStateService : IWindowStateService
         }
 
         WindowPlacementSettings placement = CapturePlacement(window);
-        UserSettings updated = _userSettingsService.Current with
-        {
-            WindowPlacement = placement
-        };
 
         try
         {
-            await _userSettingsService.SaveAsync(updated, cancellationToken).ConfigureAwait(false);
+            await _userSettingsService.UpdateAsync(
+                current => current with { WindowPlacement = placement },
+                cancellationToken).ConfigureAwait(false);
             LogWindowSaved(_logger, placement.Left, placement.Top, placement.Width, placement.Height, placement.IsMaximized);
         }
         catch (IOException ex)

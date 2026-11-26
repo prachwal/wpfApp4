@@ -1,9 +1,5 @@
-using System.ComponentModel;
-using System.Diagnostics;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Windows;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using WpfApp4.Configuration;
 using WpfApp4.Services.Logging;
@@ -12,31 +8,35 @@ using WpfApp4.Views.Dialogs;
 
 namespace WpfApp4.Services;
 
-public sealed partial class FluentDialogService : IDialogService
+public sealed class FluentDialogService : IDialogService
 {
     private readonly ILocalizationService _localizationService;
     private readonly IDispatcherService _dispatcherService;
+    private readonly IClipboardService _clipboardService;
+    private readonly IShellService _shellService;
     private readonly Func<DialogViewModel, FluentDialogWindow> _windowFactory;
-    private readonly ILogger<FluentDialogService> _logger;
     private readonly string _logDirectory;
 
     public FluentDialogService(
         ILocalizationService localizationService,
         IOptions<AppOptions> options,
         IDispatcherService dispatcherService,
-        Func<DialogViewModel, FluentDialogWindow> windowFactory,
-        ILogger<FluentDialogService> logger)
+        IClipboardService clipboardService,
+        IShellService shellService,
+        Func<DialogViewModel, FluentDialogWindow> windowFactory)
     {
         ArgumentNullException.ThrowIfNull(localizationService);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(dispatcherService);
+        ArgumentNullException.ThrowIfNull(clipboardService);
+        ArgumentNullException.ThrowIfNull(shellService);
         ArgumentNullException.ThrowIfNull(windowFactory);
-        ArgumentNullException.ThrowIfNull(logger);
 
         _localizationService = localizationService;
         _dispatcherService = dispatcherService;
+        _clipboardService = clipboardService;
+        _shellService = shellService;
         _windowFactory = windowFactory;
-        _logger = logger;
         _logDirectory = FileLoggerProvider.ResolveLogDirectory(options.Value.Logging);
     }
 
@@ -59,7 +59,7 @@ public sealed partial class FluentDialogService : IDialogService
         DialogViewModel viewModel = new(
             request,
             _localizationService,
-            CopyTextToClipboard,
+            _clipboardService.SetText,
             OpenLogsFolder);
 
         FluentDialogWindow window = _windowFactory(viewModel);
@@ -122,42 +122,9 @@ public sealed partial class FluentDialogService : IDialogService
             Buttons = allowCancel ? DialogButtons.YesNoCancel : DialogButtons.YesNo
         });
 
-    private void CopyTextToClipboard(string text)
-    {
-        try
-        {
-            Clipboard.SetText(text);
-        }
-        catch (ExternalException ex)
-        {
-            LogClipboardCopyFailed(_logger, ex);
-        }
-    }
-
     private void OpenLogsFolder()
     {
-        try
-        {
-            Directory.CreateDirectory(_logDirectory);
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = _logDirectory,
-                UseShellExecute = true
-            });
-        }
-        catch (Win32Exception ex)
-        {
-            LogOpenLogsFolderFailed(_logger, _logDirectory, ex);
-        }
-        catch (IOException ex)
-        {
-            LogOpenLogsFolderFailed(_logger, _logDirectory, ex);
-        }
+        Directory.CreateDirectory(_logDirectory);
+        _shellService.OpenFolder(_logDirectory);
     }
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to copy dialog details to clipboard.")]
-    private static partial void LogClipboardCopyFailed(ILogger logger, Exception exception);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to open logs directory '{Directory}'.")]
-    private static partial void LogOpenLogsFolderFailed(ILogger logger, string directory, Exception exception);
 }

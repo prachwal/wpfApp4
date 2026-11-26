@@ -251,4 +251,49 @@ public sealed class UserSettingsServiceTests : IDisposable
         Assert.True(loaded.RecentFiles[0].IsPinned);
         Assert.Equal(@"C:\Work\two.txt", loaded.RecentFiles[1].Path);
     }
+
+    [Fact]
+    public async Task UpdateAsync_WhenCalledConcurrently_PreservesAllUpdatesWithoutOverwrites()
+    {
+        const int updateCount = 12;
+        IOptions<AppOptions> options = Options.Create(new AppOptions { MaxRecentFiles = updateCount });
+        using JsonUserSettingsService service = new(options, NullLogger<JsonUserSettingsService>.Instance, _settingsFilePath);
+
+        Task[] tasks =
+        [
+            service.UpdateAsync(s => s with { ShowStatusBar = false }),
+            service.UpdateAsync(s => s with { ConfirmBeforeExit = true }),
+            service.UpdateAsync(s => s with { MinimizeToTray = true }),
+            service.UpdateAsync(s => s with { IsNavigationPaneOpen = false }),
+            .. Enumerable.Range(0, updateCount).Select(i => service.UpdateAsync(s => s with
+            {
+                RecentFiles =
+                [
+                    .. s.RecentFiles,
+                    new RecentFileEntry
+                    {
+                        Path = $@"C:\Work\file_{i}.txt",
+                        DisplayName = $"file_{i}.txt",
+                        LastOpenedUtc = DateTimeOffset.UtcNow
+                    }
+                ]
+            }))
+        ];
+
+        await Task.WhenAll(tasks);
+
+        Assert.False(service.Current.ShowStatusBar);
+        Assert.True(service.Current.ConfirmBeforeExit);
+        Assert.True(service.Current.MinimizeToTray);
+        Assert.False(service.Current.IsNavigationPaneOpen);
+        Assert.Equal(updateCount, service.Current.RecentFiles.Count);
+
+        using JsonUserSettingsService reloadService = new(options, NullLogger<JsonUserSettingsService>.Instance, _settingsFilePath);
+        UserSettings persisted = await reloadService.LoadAsync();
+        Assert.False(persisted.ShowStatusBar);
+        Assert.True(persisted.ConfirmBeforeExit);
+        Assert.True(persisted.MinimizeToTray);
+        Assert.False(persisted.IsNavigationPaneOpen);
+        Assert.Equal(updateCount, persisted.RecentFiles.Count);
+    }
 }

@@ -8,7 +8,7 @@ using WpfApp4.Configuration;
 
 namespace WpfApp4.Services;
 
-public sealed partial class JsonUserSettingsService : IUserSettingsService
+public sealed partial class JsonUserSettingsService : IUserSettingsService, IDisposable
 {
     private static readonly JsonSerializerOptions SerializerOptions = new()
     {
@@ -19,6 +19,9 @@ public sealed partial class JsonUserSettingsService : IUserSettingsService
     private readonly AppTheme _defaultTheme;
     private readonly int _maxRecentFiles;
     private readonly ILogger<JsonUserSettingsService> _logger;
+    private readonly SemaphoreSlim _syncLock = new(1, 1);
+    private volatile UserSettings _current;
+    private bool _disposed;
 
     [ActivatorUtilitiesConstructor]
     public JsonUserSettingsService(
@@ -41,10 +44,10 @@ public sealed partial class JsonUserSettingsService : IUserSettingsService
         _maxRecentFiles = Math.Max(1, options.Value.MaxRecentFiles);
         _logger = logger;
         SettingsFilePath = settingsFilePath;
-        Current = CreateDefaultSettings();
+        _current = CreateDefaultSettings();
     }
 
-    public UserSettings Current { get; private set; }
+    public UserSettings Current => _current;
 
     public string SettingsFilePath { get; }
 
@@ -52,12 +55,87 @@ public sealed partial class JsonUserSettingsService : IUserSettingsService
 
     public async Task<UserSettings> LoadAsync(CancellationToken cancellationToken = default)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        UserSettings loaded;
+        await _syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            loaded = await LoadCoreAsync(cancellationToken).ConfigureAwait(false);
+            _current = loaded;
+        }
+        finally
+        {
+            _syncLock.Release();
+        }
+
+        SettingsChanged?.Invoke(this, loaded);
+        return loaded;
+    }
+
+    public async Task SaveAsync(UserSettings settings, CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(settings);
+
+        UserSettings sanitized;
+        await _syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            sanitized = Sanitize(settings);
+            await WriteFileAsync(sanitized, cancellationToken).ConfigureAwait(false);
+            _current = sanitized;
+        }
+        finally
+        {
+            _syncLock.Release();
+        }
+
+        LogSettingsSaved(_logger, SettingsFilePath);
+        SettingsChanged?.Invoke(this, sanitized);
+    }
+
+    public async Task<UserSettings> UpdateAsync(Func<UserSettings, UserSettings> updater, CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(updater);
+
+        UserSettings sanitized;
+        await _syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            UserSettings current = _current;
+            UserSettings next = updater(current);
+            ArgumentNullException.ThrowIfNull(next);
+
+            if (ReferenceEquals(next, current))
+            {
+                return current;
+            }
+
+            sanitized = Sanitize(next);
+            await WriteFileAsync(sanitized, cancellationToken).ConfigureAwait(false);
+            _current = sanitized;
+        }
+        finally
+        {
+            _syncLock.Release();
+        }
+
+        LogSettingsSaved(_logger, SettingsFilePath);
+        SettingsChanged?.Invoke(this, sanitized);
+        return sanitized;
+    }
+
+    public Task<UserSettings> ResetToDefaultsAsync(CancellationToken cancellationToken = default) =>
+        UpdateAsync(_ => CreateDefaultSettings(), cancellationToken);
+
+    private async Task<UserSettings> LoadCoreAsync(CancellationToken cancellationToken)
+    {
         if (!File.Exists(SettingsFilePath))
         {
             LogSettingsFileNotFound(_logger, SettingsFilePath);
-            UserSettings defaults = CreateDefaultSettings();
-            UpdateCurrent(defaults);
-            return defaults;
+            return CreateDefaultSettings();
         }
 
         try
@@ -81,45 +159,32 @@ public sealed partial class JsonUserSettingsService : IUserSettingsService
             if (loaded is null)
             {
                 LogSettingsEmpty(_logger, SettingsFilePath);
-                UserSettings defaults = CreateDefaultSettings();
-                UpdateCurrent(defaults);
-                return defaults;
+                return CreateDefaultSettings();
             }
 
             UserSettings sanitized = Sanitize(loaded);
             LogSettingsLoaded(_logger, SettingsFilePath);
-            UpdateCurrent(sanitized);
             return sanitized;
         }
         catch (JsonException ex)
         {
             LogSettingsLoadFailed(_logger, SettingsFilePath, ex);
-            UserSettings defaults = CreateDefaultSettings();
-            UpdateCurrent(defaults);
-            return defaults;
+            return CreateDefaultSettings();
         }
         catch (IOException ex)
         {
             LogSettingsLoadFailed(_logger, SettingsFilePath, ex);
-            UserSettings defaults = CreateDefaultSettings();
-            UpdateCurrent(defaults);
-            return defaults;
+            return CreateDefaultSettings();
         }
         catch (UnauthorizedAccessException ex)
         {
             LogSettingsLoadFailed(_logger, SettingsFilePath, ex);
-            UserSettings defaults = CreateDefaultSettings();
-            UpdateCurrent(defaults);
-            return defaults;
+            return CreateDefaultSettings();
         }
     }
 
-    public async Task SaveAsync(UserSettings settings, CancellationToken cancellationToken = default)
+    private async Task WriteFileAsync(UserSettings sanitized, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(settings);
-
-        UserSettings sanitized = Sanitize(settings);
-
         string? directory = Path.GetDirectoryName(SettingsFilePath);
         if (!string.IsNullOrEmpty(directory))
         {
@@ -163,16 +228,6 @@ public sealed partial class JsonUserSettingsService : IUserSettingsService
 
             throw;
         }
-
-        LogSettingsSaved(_logger, SettingsFilePath);
-        UpdateCurrent(sanitized);
-    }
-
-    public async Task<UserSettings> ResetToDefaultsAsync(CancellationToken cancellationToken = default)
-    {
-        UserSettings defaults = CreateDefaultSettings();
-        await SaveAsync(defaults, cancellationToken).ConfigureAwait(false);
-        return defaults;
     }
 
     private UserSettings CreateDefaultSettings() => UserSettings.CreateDefault(_defaultTheme);
@@ -276,16 +331,21 @@ public sealed partial class JsonUserSettingsService : IUserSettingsService
         };
     }
 
-    private void UpdateCurrent(UserSettings settings)
-    {
-        Current = settings;
-        SettingsChanged?.Invoke(this, settings);
-    }
-
     private static string GetDefaultSettingsFilePath()
     {
         string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         return Path.Combine(localAppData, "WpfApp4", "settings.json");
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _syncLock.Dispose();
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Settings file not found at '{Path}'. Using defaults.")]

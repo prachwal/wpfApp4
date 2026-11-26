@@ -25,6 +25,19 @@ public sealed class RecentFilesServiceTests
             return Task.CompletedTask;
         }
 
+        public Task<UserSettings> UpdateAsync(Func<UserSettings, UserSettings> updater, CancellationToken cancellationToken = default)
+        {
+            UserSettings next = updater(Current);
+            if (ReferenceEquals(next, Current))
+            {
+                return Task.FromResult(Current);
+            }
+
+            Current = next;
+            SettingsChanged?.Invoke(this, Current);
+            return Task.FromResult(Current);
+        }
+
         public Task<UserSettings> ResetToDefaultsAsync(CancellationToken cancellationToken = default)
         {
             Current = new UserSettings();

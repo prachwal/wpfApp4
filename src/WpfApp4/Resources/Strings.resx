@@ -441,4 +441,10 @@
   <data name="Diagnostics_LogsOpenFailedMessage" xml:space="preserve">
     <value>Unable to launch File Explorer for the configured logs directory.</value>
   </data>
+  <data name="Common_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="Common_Clear" xml:space="preserve">
+    <value>Clear</value>
+  </data>
 </root>

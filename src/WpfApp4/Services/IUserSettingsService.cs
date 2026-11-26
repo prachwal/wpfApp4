@@ -14,5 +14,7 @@ public interface IUserSettingsService
 
     Task SaveAsync(UserSettings settings, CancellationToken cancellationToken = default);
 
+    Task<UserSettings> UpdateAsync(Func<UserSettings, UserSettings> updater, CancellationToken cancellationToken = default);
+
     Task<UserSettings> ResetToDefaultsAsync(CancellationToken cancellationToken = default);
 }

@@ -18,6 +18,9 @@
 
   <Window.InputBindings>
     <KeyBinding Key="K" Modifiers="Control" Command="{Binding ToggleCommandPaletteCommand}" />
+    <KeyBinding Key="D1" Modifiers="Control" Command="{Binding NavigateByIndexCommand}" CommandParameter="0" />
+    <KeyBinding Key="D2" Modifiers="Control" Command="{Binding NavigateByIndexCommand}" CommandParameter="1" />
+    <KeyBinding Key="D3" Modifiers="Control" Command="{Binding NavigateByIndexCommand}" CommandParameter="2" />
     <KeyBinding Key="Left" Modifiers="Alt" Command="{Binding GoBackCommand}" />
     <KeyBinding Key="OemComma" Modifiers="Control" Command="{Binding OpenSettingsCommand}" />
     <KeyBinding Key="B" Modifiers="Control" Command="{Binding TogglePaneCommand}" />
@@ -58,6 +61,7 @@
               <Button Style="{DynamicResource SubtleButtonStyle}"
                       Command="{Binding TogglePaneCommand}"
                       ToolTip="{Binding Loc[MainWindow_ToggleNavTooltip]}"
+                      AutomationProperties.Name="{Binding Loc[MainWindow_ToggleNavTooltip]}"
                       Padding="8,6">
                 <TextBlock Text="&#xE700;"
                            FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
@@ -67,6 +71,7 @@
               <Button Style="{DynamicResource SubtleButtonStyle}"
                       Command="{Binding GoBackCommand}"
                       ToolTip="{Binding Loc[MainWindow_BackTooltip]}"
+                      AutomationProperties.Name="{Binding Loc[MainWindow_BackTooltip]}"
                       Padding="8,6"
                       Margin="4,0,0,0"
                       Visibility="{Binding IsPaneOpen, Converter={StaticResource BooleanToVisibilityConverter}}">
@@ -96,7 +101,8 @@
               <DataTemplate DataType="{x:Type vm:NavigationItem}">
                 <StackPanel Orientation="Horizontal"
                             Margin="4,6"
-                            ToolTip="{Binding Label}">
+                            ToolTip="{Binding Label}"
+                            AutomationProperties.Name="{Binding Label}">
                   <TextBlock Text="{Binding Glyph}"
                              FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                              FontSize="16"
@@ -135,7 +141,8 @@
                                      ActionCommand="{Binding DataContext.ExecuteNotificationActionCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                      ActionCommandParameter="{Binding}"
                                      CloseCommand="{Binding DataContext.DismissNotificationCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                     CloseCommandParameter="{Binding}">
+                                     CloseCommandParameter="{Binding}"
+                                     CloseButtonLabel="{Binding DataContext.Loc[Common_Close], RelativeSource={RelativeSource AncestorType=Window}}">
                   <controls:InfoBanner.Style>
                     <Style TargetType="controls:InfoBanner">
                       <Setter Property="Severity" Value="Info" />
@@ -207,7 +214,9 @@
 
             <controls:SearchBox Grid.Column="0"
                                 Text="{Binding CommandPaletteQuery, Mode=TwoWay}"
-                                Placeholder="{Binding Loc[CommandPalette_Placeholder]}">
+                                ClearButtonLabel="{Binding Loc[Common_Clear]}"
+                                Placeholder="{Binding Loc[CommandPalette_Placeholder]}"
+                                b:FocusBehavior.FocusOnVisible="True">
               <controls:SearchBox.InputBindings>
                 <KeyBinding Key="Return" Command="{Binding ExecuteCommandPaletteItemCommand}" />
               </controls:SearchBox.InputBindings>
@@ -216,6 +225,8 @@
             <Button Grid.Column="1"
                     Style="{DynamicResource SubtleButtonStyle}"
                     Command="{Binding CloseCommandPaletteCommand}"
+                    ToolTip="{Binding Loc[Common_Close]}"
+                    AutomationProperties.Name="{Binding Loc[Common_Close]}"
                     Margin="8,0,0,0"
                     Padding="8,6">
               <TextBlock Text="&#xE711;"

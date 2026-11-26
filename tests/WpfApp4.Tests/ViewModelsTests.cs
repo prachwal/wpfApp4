@@ -43,6 +43,20 @@ public sealed class ViewModelsTests
             return Task.CompletedTask;
         }
 
+        public Task<UserSettings> UpdateAsync(Func<UserSettings, UserSettings> updater, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(updater);
+            UserSettings next = updater(Current);
+            if (ReferenceEquals(next, Current))
+            {
+                return Task.FromResult(Current);
+            }
+
+            Current = next;
+            SettingsChanged?.Invoke(this, Current);
+            return Task.FromResult(Current);
+        }
+
         public Task<UserSettings> ResetToDefaultsAsync(CancellationToken cancellationToken = default)
         {
             Current = UserSettings.CreateDefault(defaultTheme);
@@ -596,6 +610,29 @@ public sealed class ViewModelsTests
         mainVm.ExecuteCommandPaletteItemCommand.Execute(settingsCmd);
         Assert.False(mainVm.IsCommandPaletteOpen);
         Assert.IsType<SettingsViewModel>(mainVm.CurrentViewModel);
+    }
+
+    [Fact]
+    public async Task MainWindowViewModel_NavigateByIndexCommand_NavigatesToValidIndicesAndIgnoresInvalid()
+    {
+        using ServiceProvider provider = CreateMainWindowServiceProvider();
+        MainWindowViewModel mainVm = provider.GetRequiredService<MainWindowViewModel>();
+
+        Assert.IsType<HomeViewModel>(mainVm.CurrentViewModel);
+
+        await mainVm.NavigateByIndexCommand.ExecuteAsync("1");
+        Assert.IsType<WorkspaceViewModel>(mainVm.CurrentViewModel);
+
+        await mainVm.NavigateByIndexCommand.ExecuteAsync("2");
+        Assert.IsType<DiagnosticsViewModel>(mainVm.CurrentViewModel);
+
+        await mainVm.NavigateByIndexCommand.ExecuteAsync("0");
+        Assert.IsType<HomeViewModel>(mainVm.CurrentViewModel);
+
+        await mainVm.NavigateByIndexCommand.ExecuteAsync("99");
+        await mainVm.NavigateByIndexCommand.ExecuteAsync("-1");
+        await mainVm.NavigateByIndexCommand.ExecuteAsync("invalid");
+        Assert.IsType<HomeViewModel>(mainVm.CurrentViewModel);
     }
 
     [Fact]

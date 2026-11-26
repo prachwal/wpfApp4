@@ -441,4 +441,10 @@
   <data name="Diagnostics_LogsOpenFailedMessage" xml:space="preserve">
     <value>Nie udało się uruchomić Eksploratora plików dla skonfigurowanego katalogu logów.</value>
   </data>
+  <data name="Common_Close" xml:space="preserve">
+    <value>Zamknij</value>
+  </data>
+  <data name="Common_Clear" xml:space="preserve">
+    <value>Wyczyść</value>
+  </data>
 </root>

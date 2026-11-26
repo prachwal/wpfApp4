@@ -304,13 +304,13 @@ public static class WindowBehavior
         {
             _window.Dispatcher.InvokeAsync(() =>
             {
-                _trayIconService.Hide();
                 _window.Close();
             });
         }
 
         private void OnWindowClosed(object? sender, EventArgs e)
         {
+            _trayIconService.Hide();
             Detach();
         }
     }

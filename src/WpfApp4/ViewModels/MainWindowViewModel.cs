@@ -166,6 +166,24 @@ public sealed partial class MainWindowViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private async Task NavigateByIndexAsync(object? parameter)
+    {
+        int index = parameter switch
+        {
+            int i => i,
+            string s when int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed) => parsed,
+            _ => -1
+        };
+
+        if (index < 0 || index >= NavigationItems.Count)
+        {
+            return;
+        }
+
+        await _navigationService.NavigateToAsync(NavigationItems[index].ViewModelType).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
     private void ToggleCommandPalette()
     {
         if (IsCommandPaletteOpen)
@@ -280,11 +298,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         try
         {
-            UserSettings updated = _userSettingsService.Current with
-            {
-                IsNavigationPaneOpen = isPaneOpen
-            };
-            await _userSettingsService.SaveAsync(updated).ConfigureAwait(true);
+            await _userSettingsService.UpdateAsync(
+                current => current with { IsNavigationPaneOpen = isPaneOpen },
+                CancellationToken.None).ConfigureAwait(true);
         }
         catch (IOException ex)
         {

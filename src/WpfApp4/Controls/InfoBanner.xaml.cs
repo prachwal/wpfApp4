@@ -74,6 +74,12 @@ public partial class InfoBanner : UserControl
         typeof(InfoBanner),
         new PropertyMetadata(null));
 
+    public static readonly DependencyProperty CloseButtonLabelProperty = DependencyProperty.Register(
+        nameof(CloseButtonLabel),
+        typeof(string),
+        typeof(InfoBanner),
+        new PropertyMetadata(null));
+
     public InfoBanner()
     {
         InitializeComponent();
@@ -131,6 +137,12 @@ public partial class InfoBanner : UserControl
     {
         get => (ICommand?)GetValue(CloseCommandProperty);
         set => SetValue(CloseCommandProperty, value);
+    }
+
+    public string? CloseButtonLabel
+    {
+        get => (string?)GetValue(CloseButtonLabelProperty);
+        set => SetValue(CloseButtonLabelProperty, value);
     }
 
     public object? CloseCommandParameter
