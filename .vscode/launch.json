@@ -1,0 +1,27 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Launch WpfApp4 (Debug)",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build",
+      "program": "${workspaceFolder}/src/WpfApp4/bin/Debug/net10.0-windows/WpfApp4.dll",
+      "args": [],
+      "cwd": "${workspaceFolder}/src/WpfApp4/bin/Debug/net10.0-windows",
+      "console": "internalConsole",
+      "stopAtEntry": false
+    },
+    {
+      "name": "Launch WpfApp4 (Release)",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build-release",
+      "program": "${workspaceFolder}/src/WpfApp4/bin/Release/net10.0-windows/WpfApp4.dll",
+      "args": [],
+      "cwd": "${workspaceFolder}/src/WpfApp4/bin/Release/net10.0-windows",
+      "console": "internalConsole",
+      "stopAtEntry": false
+    }
+  ]
+}

@@ -1,0 +1,85 @@
+<UserControl x:Class="WpfApp4.Views.WorkspaceView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:WpfApp4.ViewModels">
+  <DockPanel MaxWidth="760" HorizontalAlignment="Left" LastChildFill="True">
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,16">
+      <TextBlock Text="{Binding Title}"
+                 FontSize="28"
+                 FontWeight="SemiBold" />
+      <TextBlock Text="Przykładowy widok z listą elementów, walidacją komend i dwukierunkowym wiązaniem danych."
+                 FontSize="14"
+                 Opacity="0.75"
+                 TextWrapping="Wrap"
+                 Margin="0,8,0,16" />
+
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <TextBox Grid.Column="0"
+                 Text="{Binding NewItemTitle, UpdateSourceTrigger=PropertyChanged}"
+                 Margin="0,0,10,0"
+                 Padding="10,7"
+                 VerticalContentAlignment="Center">
+          <TextBox.InputBindings>
+            <KeyBinding Key="Return" Command="{Binding AddItemCommand}" />
+          </TextBox.InputBindings>
+        </TextBox>
+
+        <Button Grid.Column="1"
+                Content="Dodaj element"
+                Command="{Binding AddItemCommand}"
+                Style="{DynamicResource AccentButtonStyle}"
+                Padding="16,7" />
+      </Grid>
+    </StackPanel>
+
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+      <TextBlock Text="{Binding SummaryText}"
+                 VerticalAlignment="Center"
+                 Opacity="0.75" />
+      <Button DockPanel.Dock="Right"
+              HorizontalAlignment="Right"
+              Content="Usuń ukończone"
+              Command="{Binding ClearCompletedCommand}"
+              Padding="14,6" />
+    </DockPanel>
+
+    <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            CornerRadius="8"
+            Padding="8">
+      <ListBox ItemsSource="{Binding Items}"
+               BorderThickness="0"
+               Background="Transparent"
+               HorizontalContentAlignment="Stretch">
+        <ListBox.ItemTemplate>
+          <DataTemplate DataType="{x:Type vm:WorkspaceItem}">
+            <Grid Margin="4,4">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+
+              <CheckBox Grid.Column="0"
+                        IsChecked="{Binding IsCompleted, Mode=TwoWay}"
+                        Content="{Binding Title}"
+                        VerticalAlignment="Center" />
+
+              <Button Grid.Column="1"
+                      Content="Usuń"
+                      Command="{Binding DataContext.RemoveItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                      CommandParameter="{Binding}"
+                      Padding="10,4"
+                      Margin="12,0,0,0" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Border>
+  </DockPanel>
+</UserControl>
