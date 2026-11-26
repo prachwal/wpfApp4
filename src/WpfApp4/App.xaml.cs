@@ -15,6 +15,7 @@ public sealed partial class App : Application, IDisposable
 {
     private readonly IHost _host;
     private bool _disposed;
+    private bool _startupCompleted;
 
     public App()
     {
@@ -79,6 +80,7 @@ public sealed partial class App : Application, IDisposable
         MainWindow mainWindow = _host.Services.GetRequiredService<MainWindow>();
         MainWindow = mainWindow;
         mainWindow.Show();
+        _startupCompleted = true;
     }
 
     private void OnSecondInstanceActivated(object? sender, IReadOnlyList<string> args)
@@ -148,7 +150,8 @@ public sealed partial class App : Application, IDisposable
             }
 
             args.Handled = true;
-            if (MainWindow is null)
+            // Not MainWindow: WPF assigns it to the first window created, even a failed one or the error dialog.
+            if (!_startupCompleted)
             {
                 Shutdown(1);
             }

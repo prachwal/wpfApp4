@@ -97,12 +97,16 @@
                    BorderThickness="0"
                    Background="Transparent"
                    HorizontalContentAlignment="Stretch">
+            <ListBox.ItemContainerStyle>
+              <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
+              </Style>
+            </ListBox.ItemContainerStyle>
             <ListBox.ItemTemplate>
               <DataTemplate DataType="{x:Type vm:NavigationItem}">
                 <StackPanel Orientation="Horizontal"
                             Margin="4,6"
-                            ToolTip="{Binding Label}"
-                            AutomationProperties.Name="{Binding Label}">
+                            ToolTip="{Binding Label}">
                   <TextBlock Text="{Binding Glyph}"
                              FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                              FontSize="16"

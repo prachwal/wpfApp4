@@ -35,6 +35,7 @@
 
         <controls:SearchBox Grid.Column="0"
                             Text="{Binding SearchText, Mode=TwoWay}"
+                            ClearButtonLabel="{Binding Loc[Common_Clear]}"
                             Placeholder="{Binding Loc[Diagnostics_SearchPlaceholder]}"
                             Margin="0,0,10,0" />
 

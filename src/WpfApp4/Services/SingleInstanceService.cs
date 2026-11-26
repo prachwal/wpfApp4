@@ -11,6 +11,7 @@ public sealed partial class SingleInstanceService : ISingleInstanceService
 {
     private const int MaxPayloadBytes = 64 * 1024;
     private static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan ListenerErrorBackoff = TimeSpan.FromSeconds(1);
 
     private readonly string _mutexName;
     private readonly string _pipeName;
@@ -102,12 +103,18 @@ public sealed partial class SingleInstanceService : ISingleInstanceService
         {
             LogForwardFailed(_logger, ex);
         }
+        catch (UnauthorizedAccessException ex)
+        {
+            // E.g. the primary instance runs at a different elevation level.
+            LogForwardFailed(_logger, ex);
+        }
     }
 
     private async Task ListenLoopAsync(CancellationToken cancellationToken)
     {
         while (!cancellationToken.IsCancellationRequested)
         {
+            bool failed = false;
             try
             {
                 NamedPipeServerStream server = new(
@@ -140,6 +147,14 @@ public sealed partial class SingleInstanceService : ISingleInstanceService
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 LogListenerError(_logger, ex);
+                failed = true;
+            }
+
+            if (failed)
+            {
+                // Avoid a busy loop (and log flood) when the failure is persistent.
+                await Task.Delay(ListenerErrorBackoff, cancellationToken)
+                    .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             }
         }
     }

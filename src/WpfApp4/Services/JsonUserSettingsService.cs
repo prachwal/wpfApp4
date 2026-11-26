@@ -57,20 +57,17 @@ public sealed partial class JsonUserSettingsService : IUserSettingsService, IDis
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        UserSettings loaded;
         await _syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            loaded = await LoadCoreAsync(cancellationToken).ConfigureAwait(false);
-            _current = loaded;
+            UserSettings loaded = await LoadCoreAsync(cancellationToken).ConfigureAwait(false);
+            Publish(loaded);
+            return loaded;
         }
         finally
         {
             _syncLock.Release();
         }
-
-        SettingsChanged?.Invoke(this, loaded);
-        return loaded;
     }
 
     public async Task SaveAsync(UserSettings settings, CancellationToken cancellationToken = default)
@@ -78,21 +75,18 @@ public sealed partial class JsonUserSettingsService : IUserSettingsService, IDis
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(settings);
 
-        UserSettings sanitized;
         await _syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            sanitized = Sanitize(settings);
+            UserSettings sanitized = Sanitize(settings);
             await WriteFileAsync(sanitized, cancellationToken).ConfigureAwait(false);
-            _current = sanitized;
+            LogSettingsSaved(_logger, SettingsFilePath);
+            Publish(sanitized);
         }
         finally
         {
             _syncLock.Release();
         }
-
-        LogSettingsSaved(_logger, SettingsFilePath);
-        SettingsChanged?.Invoke(this, sanitized);
     }
 
     public async Task<UserSettings> UpdateAsync(Func<UserSettings, UserSettings> updater, CancellationToken cancellationToken = default)
@@ -100,7 +94,6 @@ public sealed partial class JsonUserSettingsService : IUserSettingsService, IDis
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(updater);
 
-        UserSettings sanitized;
         await _syncLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -113,18 +106,24 @@ public sealed partial class JsonUserSettingsService : IUserSettingsService, IDis
                 return current;
             }
 
-            sanitized = Sanitize(next);
+            UserSettings sanitized = Sanitize(next);
             await WriteFileAsync(sanitized, cancellationToken).ConfigureAwait(false);
-            _current = sanitized;
+            LogSettingsSaved(_logger, SettingsFilePath);
+            Publish(sanitized);
+            return sanitized;
         }
         finally
         {
             _syncLock.Release();
         }
+    }
 
-        LogSettingsSaved(_logger, SettingsFilePath);
-        SettingsChanged?.Invoke(this, sanitized);
-        return sanitized;
+    // Raised while the lock is held so notifications arrive in write order.
+    // Subscribers must not block on another save, or they will deadlock.
+    private void Publish(UserSettings settings)
+    {
+        _current = settings;
+        SettingsChanged?.Invoke(this, settings);
     }
 
     public Task<UserSettings> ResetToDefaultsAsync(CancellationToken cancellationToken = default) =>

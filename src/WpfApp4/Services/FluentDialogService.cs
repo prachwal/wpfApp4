@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using WpfApp4.Configuration;
 using WpfApp4.Services.Logging;
@@ -8,8 +9,9 @@ using WpfApp4.Views.Dialogs;
 
 namespace WpfApp4.Services;
 
-public sealed class FluentDialogService : IDialogService
+public sealed partial class FluentDialogService : IDialogService
 {
+    private readonly ILogger<FluentDialogService> _logger;
     private readonly ILocalizationService _localizationService;
     private readonly IDispatcherService _dispatcherService;
     private readonly IClipboardService _clipboardService;
@@ -23,8 +25,10 @@ public sealed class FluentDialogService : IDialogService
         IDispatcherService dispatcherService,
         IClipboardService clipboardService,
         IShellService shellService,
-        Func<DialogViewModel, FluentDialogWindow> windowFactory)
+        Func<DialogViewModel, FluentDialogWindow> windowFactory,
+        ILogger<FluentDialogService> logger)
     {
+        ArgumentNullException.ThrowIfNull(logger);
         ArgumentNullException.ThrowIfNull(localizationService);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(dispatcherService);
@@ -37,6 +41,7 @@ public sealed class FluentDialogService : IDialogService
         _clipboardService = clipboardService;
         _shellService = shellService;
         _windowFactory = windowFactory;
+        _logger = logger;
         _logDirectory = FileLoggerProvider.ResolveLogDirectory(options.Value.Logging);
     }
 
@@ -124,7 +129,20 @@ public sealed class FluentDialogService : IDialogService
 
     private void OpenLogsFolder()
     {
-        Directory.CreateDirectory(_logDirectory);
+        try
+        {
+            Directory.CreateDirectory(_logDirectory);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Called from the error dialog: it must not raise a second error.
+            LogCreateLogsFolderFailed(_logger, _logDirectory, ex);
+            return;
+        }
+
         _shellService.OpenFolder(_logDirectory);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to create logs directory '{Directory}'.")]
+    private static partial void LogCreateLogsFolderFailed(ILogger logger, string directory, Exception exception);
 }

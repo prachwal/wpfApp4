@@ -33,6 +33,7 @@
       </Grid>
 
       <controls:SearchBox Text="{Binding SearchText, Mode=TwoWay}"
+                          ClearButtonLabel="{Binding Loc[Common_Clear]}"
                           Placeholder="{Binding Loc[Workspace_SearchPlaceholder]}" />
     </StackPanel>
 

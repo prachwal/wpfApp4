@@ -206,19 +206,27 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanSave))]
     private async Task SaveAsync(CancellationToken cancellationToken)
     {
-        UserSettings updated = _userSettingsService.Current with
-        {
-            Theme = SelectedTheme,
-            ShowStatusBar = ShowStatusBar,
-            ConfirmBeforeExit = ConfirmBeforeExit,
-            MinimizeToTray = MinimizeToTray,
-            AutoSaveIntervalSeconds = AutoSaveIntervalSeconds,
-            Language = string.IsNullOrWhiteSpace(SelectedLanguage)
-                ? UserSettings.Default.Language
-                : SelectedLanguage
-        };
+        // Capture the draft here: the updater may run later, off the UI thread.
+        AppTheme theme = SelectedTheme;
+        bool showStatusBar = ShowStatusBar;
+        bool confirmBeforeExit = ConfirmBeforeExit;
+        bool minimizeToTray = MinimizeToTray;
+        int autoSaveIntervalSeconds = AutoSaveIntervalSeconds;
+        string language = string.IsNullOrWhiteSpace(SelectedLanguage)
+            ? UserSettings.Default.Language
+            : SelectedLanguage;
 
-        await _userSettingsService.SaveAsync(updated, cancellationToken).ConfigureAwait(true);
+        UserSettings updated = await _userSettingsService.UpdateAsync(
+            current => current with
+            {
+                Theme = theme,
+                ShowStatusBar = showStatusBar,
+                ConfirmBeforeExit = confirmBeforeExit,
+                MinimizeToTray = minimizeToTray,
+                AutoSaveIntervalSeconds = autoSaveIntervalSeconds,
+                Language = language
+            },
+            cancellationToken).ConfigureAwait(true);
         _themeService.ApplyTheme(updated.Theme);
         _localizationService.SetLanguage(updated.Language);
         ApplyFromSettings(updated);
