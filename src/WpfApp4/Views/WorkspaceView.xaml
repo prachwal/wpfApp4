@@ -7,7 +7,7 @@
       <TextBlock Text="{Binding Title}"
                  FontSize="28"
                  FontWeight="SemiBold" />
-      <TextBlock Text="Przykładowy widok z listą elementów, walidacją komend i dwukierunkowym wiązaniem danych."
+      <TextBlock Text="{Binding Loc[Workspace_Intro]}"
                  FontSize="14"
                  Opacity="0.75"
                  TextWrapping="Wrap"
@@ -30,7 +30,7 @@
         </TextBox>
 
         <Button Grid.Column="1"
-                Content="Dodaj element"
+                Content="{Binding Loc[Workspace_AddItemButton]}"
                 Command="{Binding AddItemCommand}"
                 Style="{DynamicResource AccentButtonStyle}"
                 Padding="16,7" />
@@ -43,7 +43,7 @@
                  Opacity="0.75" />
       <Button DockPanel.Dock="Right"
               HorizontalAlignment="Right"
-              Content="Usuń ukończone"
+              Content="{Binding Loc[Workspace_ClearCompletedButton]}"
               Command="{Binding ClearCompletedCommand}"
               Padding="14,6" />
     </DockPanel>
@@ -71,7 +71,7 @@
                         VerticalAlignment="Center" />
 
               <Button Grid.Column="1"
-                      Content="Usuń"
+                      Content="{Binding DataContext.Loc[Workspace_RemoveButton], RelativeSource={RelativeSource AncestorType=UserControl}}"
                       Command="{Binding DataContext.RemoveItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                       CommandParameter="{Binding}"
                       Padding="10,4"

@@ -4,7 +4,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using WpfApp4.Configuration;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
@@ -36,6 +35,8 @@ public sealed partial class App : Application, IDisposable
 
         // Services
         services.AddSingleton<IAppVersionProvider, AppVersionProvider>();
+        services.AddSingleton<IUserSettingsService, JsonUserSettingsService>();
+        services.AddSingleton<ILocalizationService, LocalizationService>();
         services.AddSingleton<IThemeService, ThemeService>();
         services.AddSingleton<INavigationService, NavigationService>();
 
@@ -57,9 +58,14 @@ public sealed partial class App : Application, IDisposable
 
         await _host.StartAsync().ConfigureAwait(true);
 
-        IOptions<AppOptions> options = _host.Services.GetRequiredService<IOptions<AppOptions>>();
+        IUserSettingsService userSettingsService = _host.Services.GetRequiredService<IUserSettingsService>();
+        UserSettings loadedSettings = await userSettingsService.LoadAsync().ConfigureAwait(true);
+
+        ILocalizationService localizationService = _host.Services.GetRequiredService<ILocalizationService>();
+        localizationService.SetLanguage(loadedSettings.Language);
+
         IThemeService themeService = _host.Services.GetRequiredService<IThemeService>();
-        themeService.ApplyTheme(options.Value.DefaultTheme);
+        themeService.ApplyTheme(loadedSettings.Theme);
 
         MainWindow mainWindow = _host.Services.GetRequiredService<MainWindow>();
         MainWindow = mainWindow;
@@ -82,13 +88,14 @@ public sealed partial class App : Application, IDisposable
     private void RegisterExceptionHandlers()
     {
         ILogger<App> logger = _host.Services.GetRequiredService<ILogger<App>>();
+        ILocalizationService localizationService = _host.Services.GetRequiredService<ILocalizationService>();
 
         DispatcherUnhandledException += (_, args) =>
         {
             LogUnhandledDispatcherException(logger, args.Exception);
             MessageBox.Show(
-                $"Wystąpił nieoczekiwany błąd aplikacji:\n\n{args.Exception.Message}",
-                "Błąd aplikacji",
+                localizationService.Format("App_ErrorDialogMessageFormat", args.Exception.Message),
+                localizationService.GetString("App_ErrorDialogTitle"),
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
             args.Handled = true;

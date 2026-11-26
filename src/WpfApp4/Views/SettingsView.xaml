@@ -1,18 +1,89 @@
 <UserControl x:Class="WpfApp4.Views.SettingsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <UserControl.Resources>
+    <Style x:Key="ValidationBannerStyle" TargetType="Border">
+      <Setter Property="Visibility" Value="Visible" />
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding ValidationMessage}" Value="{x:Null}">
+          <Setter Property="Visibility" Value="Collapsed" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding ValidationMessage}" Value="">
+          <Setter Property="Visibility" Value="Collapsed" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+
+    <Style x:Key="StatusBannerStyle" TargetType="Border">
+      <Setter Property="Visibility" Value="Visible" />
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding StatusFeedback}" Value="{x:Null}">
+          <Setter Property="Visibility" Value="Collapsed" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding StatusFeedback}" Value="">
+          <Setter Property="Visibility" Value="Collapsed" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+  </UserControl.Resources>
+
   <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel MaxWidth="760" HorizontalAlignment="Left">
+      <!-- Header & Action Bar -->
       <TextBlock Text="{Binding Title}"
                  FontSize="28"
                  FontWeight="SemiBold" />
-      <TextBlock Text="Konfiguracja wyglądu oraz podsumowanie parametrów z pliku appsettings.json."
+      <TextBlock Text="{Binding Loc[Settings_Intro]}"
                  FontSize="14"
                  Opacity="0.75"
                  TextWrapping="Wrap"
-                 Margin="0,8,0,24" />
+                 Margin="0,8,0,16" />
 
-      <!-- Appearance Card -->
+      <WrapPanel Margin="0,0,0,16">
+        <Button Content="{Binding Loc[Settings_SaveButton]}"
+                Command="{Binding SaveCommand}"
+                Style="{DynamicResource AccentButtonStyle}"
+                Padding="16,8"
+                Margin="0,0,10,8" />
+        <Button Content="{Binding Loc[Settings_RevertButton]}"
+                Command="{Binding RevertCommand}"
+                Padding="16,8"
+                Margin="0,0,10,8" />
+        <Button Content="{Binding Loc[Settings_ResetButton]}"
+                Command="{Binding ResetDefaultsCommand}"
+                Padding="16,8"
+                Margin="0,0,0,8" />
+      </WrapPanel>
+
+      <!-- Validation Error Banner -->
+      <Border Style="{StaticResource ValidationBannerStyle}"
+              Background="{DynamicResource SystemFillColorCriticalBackgroundBrush}"
+              BorderBrush="{DynamicResource SystemFillColorCriticalBrush}"
+              BorderThickness="1"
+              CornerRadius="6"
+              Padding="14,10"
+              Margin="0,0,0,14">
+        <TextBlock Text="{Binding ValidationMessage}"
+                   Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                   FontWeight="Medium"
+                   TextWrapping="Wrap" />
+      </Border>
+
+      <!-- Status Feedback Banner -->
+      <Border Style="{StaticResource StatusBannerStyle}"
+              Background="{DynamicResource SystemFillColorSuccessBackgroundBrush}"
+              BorderBrush="{DynamicResource SystemFillColorSuccessBrush}"
+              BorderThickness="1"
+              CornerRadius="6"
+              Padding="14,10"
+              Margin="0,0,0,14">
+        <TextBlock Text="{Binding StatusFeedback}"
+                   Foreground="{DynamicResource SystemFillColorSuccessBrush}"
+                   FontWeight="Medium"
+                   TextWrapping="Wrap" />
+      </Border>
+
+      <!-- Card 1: Appearance -->
       <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
               BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
               BorderThickness="1"
@@ -20,36 +91,147 @@
               Padding="20"
               Margin="0,0,0,16">
         <StackPanel>
-          <TextBlock Text="Wygląd (Fluent Theme)"
+          <TextBlock Text="{Binding Loc[Settings_AppearanceTitle]}"
                      FontSize="16"
                      FontWeight="SemiBold"
-                     Margin="0,0,0,8" />
-          <TextBlock Text="Wybierz motyw aplikacji (zmiana działa w czasie rzeczywistym dzięki API ThemeMode w .NET 10)."
+                     Margin="0,0,0,4" />
+          <TextBlock Text="{Binding Loc[Settings_AppearanceDescription]}"
                      FontSize="13"
                      Opacity="0.75"
                      TextWrapping="Wrap"
-                     Margin="0,0,0,12" />
-          <ComboBox ItemsSource="{Binding AvailableThemes}"
-                    SelectedItem="{Binding SelectedTheme, Mode=TwoWay}"
-                    Width="220"
-                    HorizontalAlignment="Left" />
+                     Margin="0,0,0,16" />
+
+          <Grid Margin="0,0,0,16">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+              <TextBlock Text="{Binding Loc[Settings_ThemeLabel]}"
+                         FontSize="14"
+                         FontWeight="Medium" />
+              <TextBlock Text="{Binding Loc[Settings_ThemeDescription]}"
+                         FontSize="12"
+                         Opacity="0.7"
+                         TextWrapping="Wrap"
+                         Margin="0,2,0,0" />
+            </StackPanel>
+            <ComboBox Grid.Column="1"
+                      ItemsSource="{Binding AvailableThemes}"
+                      DisplayMemberPath="Label"
+                      SelectedValuePath="Value"
+                      SelectedValue="{Binding SelectedTheme, Mode=TwoWay}"
+                      Width="180"
+                      VerticalAlignment="Center" />
+          </Grid>
+
+          <Border BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                  BorderThickness="0,1,0,0"
+                  Margin="0,0,0,14" />
+
+          <CheckBox Content="{Binding Loc[Settings_ShowStatusBarLabel]}"
+                    IsChecked="{Binding ShowStatusBar, Mode=TwoWay}"
+                    FontSize="14" />
         </StackPanel>
       </Border>
 
-      <!-- Configuration Info Card -->
+      <!-- Card 2: General & Behavior -->
+      <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+              BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+              BorderThickness="1"
+              CornerRadius="8"
+              Padding="20"
+              Margin="0,0,0,16">
+        <StackPanel>
+          <TextBlock Text="{Binding Loc[Settings_GeneralTitle]}"
+                     FontSize="16"
+                     FontWeight="SemiBold"
+                     Margin="0,0,0,4" />
+          <TextBlock Text="{Binding Loc[Settings_GeneralDescription]}"
+                     FontSize="13"
+                     Opacity="0.75"
+                     TextWrapping="Wrap"
+                     Margin="0,0,0,16" />
+
+          <Grid Margin="0,0,0,16">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+              <TextBlock Text="{Binding Loc[Settings_LanguageLabel]}"
+                         FontSize="14"
+                         FontWeight="Medium" />
+              <TextBlock Text="{Binding Loc[Settings_LanguageDescription]}"
+                         FontSize="12"
+                         Opacity="0.7"
+                         TextWrapping="Wrap"
+                         Margin="0,2,0,0" />
+            </StackPanel>
+            <ComboBox Grid.Column="1"
+                      ItemsSource="{Binding AvailableLanguages}"
+                      DisplayMemberPath="DisplayName"
+                      SelectedValuePath="Code"
+                      SelectedValue="{Binding SelectedLanguage, Mode=TwoWay}"
+                      Width="180"
+                      VerticalAlignment="Center" />
+          </Grid>
+
+          <Border BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                  BorderThickness="0,1,0,0"
+                  Margin="0,0,0,14" />
+
+          <Grid Margin="0,0,0,16">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+              <TextBlock Text="{Binding Loc[Settings_AutoSaveLabel]}"
+                         FontSize="14"
+                         FontWeight="Medium" />
+              <TextBlock Text="{Binding Loc[Settings_AutoSaveHint]}"
+                         FontSize="12"
+                         Opacity="0.7"
+                         TextWrapping="Wrap"
+                         Margin="0,2,0,0" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+              <TextBox Text="{Binding AutoSaveIntervalSeconds, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                       Width="100"
+                       Padding="10,6"
+                       VerticalContentAlignment="Center" />
+              <TextBlock Text="{Binding Loc[Settings_AutoSaveUnit]}"
+                         Opacity="0.7"
+                         VerticalAlignment="Center"
+                         Margin="8,0,0,0" />
+            </StackPanel>
+          </Grid>
+
+          <Border BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                  BorderThickness="0,1,0,0"
+                  Margin="0,0,0,14" />
+
+          <CheckBox Content="{Binding Loc[Settings_ConfirmExitLabel]}"
+                    IsChecked="{Binding ConfirmBeforeExit, Mode=TwoWay}"
+                    FontSize="14" />
+        </StackPanel>
+      </Border>
+
+      <!-- Card 3: Application Info & Diagnostics -->
       <Border Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
               BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
               BorderThickness="1"
               CornerRadius="8"
               Padding="20">
         <StackPanel>
-          <TextBlock Text="Konfiguracja aplikacji"
+          <TextBlock Text="{Binding Loc[Settings_AboutTitle]}"
                      FontSize="16"
                      FontWeight="SemiBold"
                      Margin="0,0,0,12" />
           <Grid>
             <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="160" />
+              <ColumnDefinition Width="170" />
               <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions>
@@ -57,19 +239,23 @@
               <RowDefinition Height="Auto" />
               <RowDefinition Height="Auto" />
               <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <TextBlock Grid.Row="0" Grid.Column="0" Text="Nazwa:" Opacity="0.7" Margin="0,0,0,6" />
-            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding ApplicationTitle}" Margin="0,0,0,6" />
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Loc[Settings_AppNameLabel]}" Opacity="0.7" Margin="0,0,0,6" />
+            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding ApplicationTitle}" FontWeight="Medium" Margin="0,0,0,6" />
 
-            <TextBlock Grid.Row="1" Grid.Column="0" Text="Wersja:" Opacity="0.7" Margin="0,0,0,6" />
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding Loc[Settings_VersionLabel]}" Opacity="0.7" Margin="0,0,0,6" />
             <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ApplicationVersion}" Margin="0,0,0,6" />
 
-            <TextBlock Grid.Row="2" Grid.Column="0" Text="Runtime:" Opacity="0.7" Margin="0,0,0,6" />
+            <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding Loc[Settings_RuntimeLabel]}" Opacity="0.7" Margin="0,0,0,6" />
             <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding FrameworkDescription}" Margin="0,0,0,6" />
 
-            <TextBlock Grid.Row="3" Grid.Column="0" Text="Katalog bazowy:" Opacity="0.7" />
-            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding BaseDirectory}" TextWrapping="Wrap" />
+            <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding Loc[Settings_BaseDirLabel]}" Opacity="0.7" Margin="0,0,0,6" />
+            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding BaseDirectory}" TextWrapping="Wrap" Margin="0,0,0,6" />
+
+            <TextBlock Grid.Row="4" Grid.Column="0" Text="{Binding Loc[Settings_SettingsFileLabel]}" Opacity="0.7" />
+            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding SettingsFilePath}" TextWrapping="Wrap" />
           </Grid>
         </StackPanel>
       </Border>

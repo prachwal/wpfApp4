@@ -1,0 +1,253 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+
+  <!-- App & Errors -->
+  <data name="App_ErrorDialogTitle" xml:space="preserve">
+    <value>Application Error</value>
+  </data>
+  <data name="App_ErrorDialogMessageFormat" xml:space="preserve">
+    <value>An unexpected application error occurred:
+
+{0}</value>
+  </data>
+
+  <!-- MainWindow & Navigation & Themes -->
+  <data name="MainWindow_Subtitle" xml:space="preserve">
+    <value>WPF • .NET 10</value>
+  </data>
+  <data name="Nav_Home" xml:space="preserve">
+    <value>Home</value>
+  </data>
+  <data name="Nav_Workspace" xml:space="preserve">
+    <value>Workspace</value>
+  </data>
+  <data name="Nav_Settings" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="StatusBar_Format" xml:space="preserve">
+    <value>View: {0}  •  Theme: {1}</value>
+  </data>
+  <data name="Theme_System" xml:space="preserve">
+    <value>System</value>
+  </data>
+  <data name="Theme_Light" xml:space="preserve">
+    <value>Light</value>
+  </data>
+  <data name="Theme_Dark" xml:space="preserve">
+    <value>Dark</value>
+  </data>
+
+  <!-- HomeView -->
+  <data name="Home_Title" xml:space="preserve">
+    <value>Home</value>
+  </data>
+  <data name="Home_Intro" xml:space="preserve">
+    <value>Ready-to-use starting point for a .NET 10 WPF application with native Fluent theme, DI, Generic Host, and MVVM.</value>
+  </data>
+  <data name="Home_EnvironmentCardTitle" xml:space="preserve">
+    <value>Environment Information</value>
+  </data>
+  <data name="Home_ApplicationLabel" xml:space="preserve">
+    <value>Application:</value>
+  </data>
+  <data name="Home_VersionLabel" xml:space="preserve">
+    <value>Version:</value>
+  </data>
+  <data name="Home_RuntimeLabel" xml:space="preserve">
+    <value>Runtime:</value>
+  </data>
+  <data name="Home_SystemLabel" xml:space="preserve">
+    <value>System:</value>
+  </data>
+  <data name="Home_MvvmCardTitle" xml:space="preserve">
+    <value>MVVM Binding Example (CommunityToolkit.Mvvm)</value>
+  </data>
+  <data name="Home_ClickCountFormat" xml:space="preserve">
+    <value>Click count: {0}</value>
+  </data>
+  <data name="Home_IncrementButton" xml:space="preserve">
+    <value>Increment counter</value>
+  </data>
+  <data name="Home_ResetButton" xml:space="preserve">
+    <value>Reset</value>
+  </data>
+  <data name="Home_QuickNavCardTitle" xml:space="preserve">
+    <value>Quick Navigation</value>
+  </data>
+  <data name="Home_OpenWorkspaceButton" xml:space="preserve">
+    <value>Open workspace</value>
+  </data>
+  <data name="Home_OpenSettingsButton" xml:space="preserve">
+    <value>Go to settings</value>
+  </data>
+
+  <!-- WorkspaceView -->
+  <data name="Workspace_Title" xml:space="preserve">
+    <value>Workspace</value>
+  </data>
+  <data name="Workspace_Intro" xml:space="preserve">
+    <value>Sample view with an item list, command validation, and two-way data binding.</value>
+  </data>
+  <data name="Workspace_AddItemButton" xml:space="preserve">
+    <value>Add item</value>
+  </data>
+  <data name="Workspace_RemoveButton" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="Workspace_ClearCompletedButton" xml:space="preserve">
+    <value>Clear completed</value>
+  </data>
+  <data name="Workspace_SummaryFormat" xml:space="preserve">
+    <value>Completed {0} of {1} items</value>
+  </data>
+  <data name="Workspace_SeedItem1" xml:space="preserve">
+    <value>Set up WPF .NET 10 project structure</value>
+  </data>
+  <data name="Workspace_SeedItem2" xml:space="preserve">
+    <value>Add custom domain services and data models</value>
+  </data>
+  <data name="Workspace_SeedItem3" xml:space="preserve">
+    <value>Expand views with target functionality</value>
+  </data>
+
+  <!-- SettingsView -->
+  <data name="Settings_Title" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="Settings_Intro" xml:space="preserve">
+    <value>Manage theme, application behavior, and locally persisted settings.</value>
+  </data>
+  <data name="Settings_SaveButton" xml:space="preserve">
+    <value>Save changes</value>
+  </data>
+  <data name="Settings_RevertButton" xml:space="preserve">
+    <value>Revert changes</value>
+  </data>
+  <data name="Settings_ResetButton" xml:space="preserve">
+    <value>Restore defaults</value>
+  </data>
+  <data name="Settings_AppearanceTitle" xml:space="preserve">
+    <value>Appearance</value>
+  </data>
+  <data name="Settings_AppearanceDescription" xml:space="preserve">
+    <value>Choose a Fluent theme (live preview) and UI element visibility.</value>
+  </data>
+  <data name="Settings_ThemeLabel" xml:space="preserve">
+    <value>Application theme</value>
+  </data>
+  <data name="Settings_ThemeDescription" xml:space="preserve">
+    <value>Match the Windows theme or force light or dark mode.</value>
+  </data>
+  <data name="Settings_ShowStatusBarLabel" xml:space="preserve">
+    <value>Show status bar in main window</value>
+  </data>
+  <data name="Settings_GeneralTitle" xml:space="preserve">
+    <value>General &amp; Behavior</value>
+  </data>
+  <data name="Settings_GeneralDescription" xml:space="preserve">
+    <value>Configure interface language, auto-save, and exit confirmation.</value>
+  </data>
+  <data name="Settings_LanguageLabel" xml:space="preserve">
+    <value>Interface language</value>
+  </data>
+  <data name="Settings_LanguageDescription" xml:space="preserve">
+    <value>Preferred culture code used by the application.</value>
+  </data>
+  <data name="Settings_AutoSaveLabel" xml:space="preserve">
+    <value>Auto-save interval (seconds)</value>
+  </data>
+  <data name="Settings_AutoSaveHint" xml:space="preserve">
+    <value>Allowed range: 5–300 s.</value>
+  </data>
+  <data name="Settings_AutoSaveUnit" xml:space="preserve">
+    <value>s</value>
+  </data>
+  <data name="Settings_ConfirmExitLabel" xml:space="preserve">
+    <value>Confirm before closing the application</value>
+  </data>
+  <data name="Settings_AboutTitle" xml:space="preserve">
+    <value>Application Info &amp; Diagnostics</value>
+  </data>
+  <data name="Settings_AppNameLabel" xml:space="preserve">
+    <value>Name:</value>
+  </data>
+  <data name="Settings_VersionLabel" xml:space="preserve">
+    <value>Version:</value>
+  </data>
+  <data name="Settings_RuntimeLabel" xml:space="preserve">
+    <value>Runtime:</value>
+  </data>
+  <data name="Settings_BaseDirLabel" xml:space="preserve">
+    <value>Base directory:</value>
+  </data>
+  <data name="Settings_SettingsFileLabel" xml:space="preserve">
+    <value>Settings file:</value>
+  </data>
+  <data name="Settings_AutoSaveValidationFormat" xml:space="preserve">
+    <value>Auto-save interval must be between {0} and {1} seconds.</value>
+  </data>
+  <data name="Settings_SavedFeedback" xml:space="preserve">
+    <value>Settings saved.</value>
+  </data>
+  <data name="Settings_ResetFeedback" xml:space="preserve">
+    <value>Default settings restored.</value>
+  </data>
+</root>

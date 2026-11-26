@@ -1,0 +1,197 @@
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using WpfApp4.Configuration;
+
+namespace WpfApp4.Services;
+
+public sealed partial class JsonUserSettingsService : IUserSettingsService
+{
+    private static readonly JsonSerializerOptions SerializerOptions = new()
+    {
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    private readonly AppTheme _defaultTheme;
+    private readonly ILogger<JsonUserSettingsService> _logger;
+
+    [ActivatorUtilitiesConstructor]
+    public JsonUserSettingsService(
+        IOptions<AppOptions> options,
+        ILogger<JsonUserSettingsService> logger)
+        : this(options, logger, GetDefaultSettingsFilePath())
+    {
+    }
+
+    public JsonUserSettingsService(
+        IOptions<AppOptions> options,
+        ILogger<JsonUserSettingsService> logger,
+        string settingsFilePath)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(logger);
+        ArgumentException.ThrowIfNullOrWhiteSpace(settingsFilePath);
+
+        _defaultTheme = options.Value.DefaultTheme;
+        _logger = logger;
+        SettingsFilePath = settingsFilePath;
+        Current = CreateDefaultSettings();
+    }
+
+    public UserSettings Current { get; private set; }
+
+    public string SettingsFilePath { get; }
+
+    public event EventHandler<UserSettings>? SettingsChanged;
+
+    public async Task<UserSettings> LoadAsync(CancellationToken cancellationToken = default)
+    {
+        if (!File.Exists(SettingsFilePath))
+        {
+            LogSettingsFileNotFound(_logger, SettingsFilePath);
+            UserSettings defaults = CreateDefaultSettings();
+            UpdateCurrent(defaults);
+            return defaults;
+        }
+
+        try
+        {
+            await using FileStream stream = new(
+                SettingsFilePath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read,
+                bufferSize: 4096,
+                useAsync: true);
+
+            UserSettings? loaded = await JsonSerializer
+                .DeserializeAsync<UserSettings>(stream, SerializerOptions, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (loaded is null)
+            {
+                LogSettingsEmpty(_logger, SettingsFilePath);
+                UserSettings defaults = CreateDefaultSettings();
+                UpdateCurrent(defaults);
+                return defaults;
+            }
+
+            UserSettings sanitized = Sanitize(loaded);
+            LogSettingsLoaded(_logger, SettingsFilePath);
+            UpdateCurrent(sanitized);
+            return sanitized;
+        }
+        catch (JsonException ex)
+        {
+            LogSettingsLoadFailed(_logger, SettingsFilePath, ex);
+            UserSettings defaults = CreateDefaultSettings();
+            UpdateCurrent(defaults);
+            return defaults;
+        }
+        catch (IOException ex)
+        {
+            LogSettingsLoadFailed(_logger, SettingsFilePath, ex);
+            UserSettings defaults = CreateDefaultSettings();
+            UpdateCurrent(defaults);
+            return defaults;
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            LogSettingsLoadFailed(_logger, SettingsFilePath, ex);
+            UserSettings defaults = CreateDefaultSettings();
+            UpdateCurrent(defaults);
+            return defaults;
+        }
+    }
+
+    public async Task SaveAsync(UserSettings settings, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        string? directory = Path.GetDirectoryName(SettingsFilePath);
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        await using (FileStream stream = new(
+            SettingsFilePath,
+            FileMode.Create,
+            FileAccess.Write,
+            FileShare.None,
+            bufferSize: 4096,
+            useAsync: true))
+        {
+            await JsonSerializer
+                .SerializeAsync(stream, settings, SerializerOptions, cancellationToken)
+                .ConfigureAwait(false);
+            await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        LogSettingsSaved(_logger, SettingsFilePath);
+        UpdateCurrent(settings);
+    }
+
+    public async Task<UserSettings> ResetToDefaultsAsync(CancellationToken cancellationToken = default)
+    {
+        UserSettings defaults = CreateDefaultSettings();
+        await SaveAsync(defaults, cancellationToken).ConfigureAwait(false);
+        return defaults;
+    }
+
+    private UserSettings CreateDefaultSettings() => UserSettings.CreateDefault(_defaultTheme);
+
+    private static UserSettings Sanitize(UserSettings settings)
+    {
+        int clampedInterval = Math.Clamp(
+            settings.AutoSaveIntervalSeconds,
+            UserSettings.MinAutoSaveSeconds,
+            UserSettings.MaxAutoSaveSeconds);
+
+        string language = string.IsNullOrWhiteSpace(settings.Language)
+            ? UserSettings.Default.Language
+            : settings.Language;
+
+        AppTheme theme = Enum.IsDefined(settings.Theme)
+            ? settings.Theme
+            : UserSettings.Default.Theme;
+
+        return settings with
+        {
+            Theme = theme,
+            AutoSaveIntervalSeconds = clampedInterval,
+            Language = language
+        };
+    }
+
+    private void UpdateCurrent(UserSettings settings)
+    {
+        Current = settings;
+        SettingsChanged?.Invoke(this, settings);
+    }
+
+    private static string GetDefaultSettingsFilePath()
+    {
+        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        return Path.Combine(localAppData, "WpfApp4", "settings.json");
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Settings file not found at '{Path}'. Using defaults.")]
+    private static partial void LogSettingsFileNotFound(ILogger logger, string path);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Settings file at '{Path}' was empty. Using defaults.")]
+    private static partial void LogSettingsEmpty(ILogger logger, string path);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Loaded user settings from '{Path}'.")]
+    private static partial void LogSettingsLoaded(ILogger logger, string path);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to load user settings from '{Path}'. Falling back to defaults.")]
+    private static partial void LogSettingsLoadFailed(ILogger logger, string path, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Saved user settings to '{Path}'.")]
+    private static partial void LogSettingsSaved(ILogger logger, string path);
+}

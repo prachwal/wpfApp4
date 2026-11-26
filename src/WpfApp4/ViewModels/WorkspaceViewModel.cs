@@ -1,24 +1,35 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using WpfApp4.Services;
 
 namespace WpfApp4.ViewModels;
 
 public sealed partial class WorkspaceViewModel : ViewModelBase
 {
-    public WorkspaceViewModel()
+    private readonly ILocalizationService _localizationService;
+
+    public WorkspaceViewModel(ILocalizationService localizationService)
     {
+        ArgumentNullException.ThrowIfNull(localizationService);
+        _localizationService = localizationService;
+
         Items = [];
         Items.CollectionChanged += OnItemsCollectionChanged;
 
-        AddSeedItem("Skonfiguruj strukturę projektu WPF .NET 10", isCompleted: true);
-        AddSeedItem("Dodaj własne serwisy domenowe i modele danych", isCompleted: false);
-        AddSeedItem("Rozbuduj widoki o docelową funkcjonalność", isCompleted: false);
+        AddSeedItem(_localizationService.GetString("Workspace_SeedItem1"), isCompleted: true);
+        AddSeedItem(_localizationService.GetString("Workspace_SeedItem2"), isCompleted: false);
+        AddSeedItem(_localizationService.GetString("Workspace_SeedItem3"), isCompleted: false);
+
+        _localizationService.LanguageChanged += OnLanguageChanged;
     }
 
-    public override string Title => "Obszar roboczy";
+    public ILocalizationService Loc => _localizationService;
+
+    public override string Title => _localizationService.GetString("Workspace_Title");
 
     public ObservableCollection<WorkspaceItem> Items { get; }
 
@@ -30,7 +41,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
     public int CompletedCount => Items.Count(item => item.IsCompleted);
 
-    public string SummaryText => $"Ukończono {CompletedCount} z {TotalCount} elementów";
+    public string SummaryText => _localizationService.Format("Workspace_SummaryFormat", CompletedCount, TotalCount);
 
     [RelayCommand(CanExecute = nameof(CanAddItem))]
     private void AddItem()
@@ -94,6 +105,12 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         {
             NotifySummaryChanged();
         }
+    }
+
+    private void OnLanguageChanged(object? sender, CultureInfo culture)
+    {
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(SummaryText));
     }
 
     private void NotifySummaryChanged()

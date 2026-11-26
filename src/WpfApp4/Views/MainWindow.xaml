@@ -9,6 +9,10 @@
         MinHeight="500"
         WindowStartupLocation="CenterScreen">
 
+  <Window.Resources>
+    <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
+  </Window.Resources>
+
   <Grid>
     <Grid.RowDefinitions>
       <RowDefinition Height="*" />
@@ -31,7 +35,7 @@
             <TextBlock Text="{Binding WindowTitle}"
                        FontSize="20"
                        FontWeight="SemiBold" />
-            <TextBlock Text="WPF • .NET 10"
+            <TextBlock Text="{Binding Loc[MainWindow_Subtitle]}"
                        FontSize="12"
                        Opacity="0.68"
                        Margin="0,2,0,0" />
@@ -68,6 +72,7 @@
 
     <!-- Status Bar -->
     <Border Grid.Row="1"
+            Visibility="{Binding IsStatusBarVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
             BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
             BorderThickness="0,1,0,0"
             Padding="16,8">

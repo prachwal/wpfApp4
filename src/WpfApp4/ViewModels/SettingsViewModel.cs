@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Options;
 using WpfApp4.Configuration;
 using WpfApp4.Services;
@@ -9,35 +11,60 @@ namespace WpfApp4.ViewModels;
 public sealed partial class SettingsViewModel : ViewModelBase
 {
     private readonly IThemeService _themeService;
-    private bool _isSyncingTheme;
+    private readonly IUserSettingsService _userSettingsService;
+    private readonly ILocalizationService _localizationService;
+    private bool _isSyncing;
+    private string? _statusFeedbackKey;
 
     public SettingsViewModel(
         IThemeService themeService,
+        IUserSettingsService userSettingsService,
         IAppVersionProvider versionProvider,
+        ILocalizationService localizationService,
         IOptions<AppOptions> options)
     {
         ArgumentNullException.ThrowIfNull(themeService);
+        ArgumentNullException.ThrowIfNull(userSettingsService);
         ArgumentNullException.ThrowIfNull(versionProvider);
+        ArgumentNullException.ThrowIfNull(localizationService);
         ArgumentNullException.ThrowIfNull(options);
 
         _themeService = themeService;
+        _userSettingsService = userSettingsService;
+        _localizationService = localizationService;
+
         ApplicationTitle = options.Value.ApplicationTitle;
         ApplicationVersion = versionProvider.InformationalVersion;
         FrameworkDescription = RuntimeInformation.FrameworkDescription;
         BaseDirectory = AppContext.BaseDirectory;
+        SettingsFilePath = _userSettingsService.SettingsFilePath;
 
-        AvailableThemes = [AppTheme.System, AppTheme.Light, AppTheme.Dark];
+        AvailableThemes =
+        [
+            new ThemeOption(AppTheme.System, _localizationService.GetThemeDisplayName(AppTheme.System)),
+            new ThemeOption(AppTheme.Light, _localizationService.GetThemeDisplayName(AppTheme.Light)),
+            new ThemeOption(AppTheme.Dark, _localizationService.GetThemeDisplayName(AppTheme.Dark))
+        ];
 
-        _isSyncingTheme = true;
-        SelectedTheme = _themeService.CurrentTheme;
-        _isSyncingTheme = false;
+        AvailableLanguages =
+        [
+            new LanguageOption("pl-PL", "Polski (pl-PL)"),
+            new LanguageOption("en-US", "English (en-US)")
+        ];
+
+        ApplyFromSettings(_userSettingsService.Current);
 
         _themeService.ThemeChanged += OnThemeChanged;
+        _localizationService.LanguageChanged += OnLanguageChanged;
     }
 
-    public override string Title => "Ustawienia";
+    public ILocalizationService Loc => _localizationService;
 
-    public IReadOnlyList<AppTheme> AvailableThemes { get; }
+    public override string Title => _localizationService.GetString("Settings_Title");
+
+    public IReadOnlyList<ThemeOption> AvailableThemes { get; }
+
+    public IReadOnlyList<LanguageOption> AvailableLanguages { get; }
 
     public string ApplicationTitle { get; }
 
@@ -47,17 +74,142 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     public string BaseDirectory { get; }
 
+    public string SettingsFilePath { get; }
+
     [ObservableProperty]
     public partial AppTheme SelectedTheme { get; set; }
 
+    [ObservableProperty]
+    public partial bool ShowStatusBar { get; set; }
+
+    [ObservableProperty]
+    public partial bool ConfirmBeforeExit { get; set; }
+
+    [ObservableProperty]
+    public partial int AutoSaveIntervalSeconds { get; set; }
+
+    [ObservableProperty]
+    public partial string SelectedLanguage { get; set; } = UserSettings.Default.Language;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RevertCommand))]
+    public partial bool HasUnsavedChanges { get; set; }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
+    public partial string? ValidationMessage { get; set; }
+
+    [ObservableProperty]
+    public partial string? StatusFeedback { get; set; }
+
+    private bool CanSave => HasUnsavedChanges && string.IsNullOrEmpty(ValidationMessage);
+
+    public override void OnNavigatedTo()
+    {
+        if (!HasUnsavedChanges)
+        {
+            ApplyFromSettings(_userSettingsService.Current);
+            ClearStatusFeedback();
+        }
+    }
+
     partial void OnSelectedThemeChanged(AppTheme value)
     {
-        if (_isSyncingTheme)
+        if (_isSyncing)
         {
             return;
         }
 
         _themeService.ApplyTheme(value);
+        ClearStatusFeedback();
+        UpdateDraftState();
+    }
+
+    partial void OnShowStatusBarChanged(bool value)
+    {
+        if (_isSyncing)
+        {
+            return;
+        }
+
+        ClearStatusFeedback();
+        UpdateDraftState();
+    }
+
+    partial void OnConfirmBeforeExitChanged(bool value)
+    {
+        if (_isSyncing)
+        {
+            return;
+        }
+
+        ClearStatusFeedback();
+        UpdateDraftState();
+    }
+
+    partial void OnAutoSaveIntervalSecondsChanged(int value)
+    {
+        if (_isSyncing)
+        {
+            return;
+        }
+
+        ClearStatusFeedback();
+        UpdateDraftState();
+    }
+
+    partial void OnSelectedLanguageChanged(string value)
+    {
+        if (_isSyncing)
+        {
+            return;
+        }
+
+        _localizationService.SetLanguage(value);
+        ClearStatusFeedback();
+        UpdateDraftState();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanSave))]
+    private async Task SaveAsync(CancellationToken cancellationToken)
+    {
+        UserSettings updated = new()
+        {
+            Theme = SelectedTheme,
+            ShowStatusBar = ShowStatusBar,
+            ConfirmBeforeExit = ConfirmBeforeExit,
+            AutoSaveIntervalSeconds = AutoSaveIntervalSeconds,
+            Language = string.IsNullOrWhiteSpace(SelectedLanguage)
+                ? UserSettings.Default.Language
+                : SelectedLanguage
+        };
+
+        await _userSettingsService.SaveAsync(updated, cancellationToken).ConfigureAwait(true);
+        _themeService.ApplyTheme(updated.Theme);
+        _localizationService.SetLanguage(updated.Language);
+        ApplyFromSettings(updated);
+        SetStatusFeedback("Settings_SavedFeedback");
+    }
+
+    [RelayCommand(CanExecute = nameof(HasUnsavedChanges))]
+    private void Revert()
+    {
+        UserSettings saved = _userSettingsService.Current;
+        ApplyFromSettings(saved);
+        _themeService.ApplyTheme(saved.Theme);
+        _localizationService.SetLanguage(saved.Language);
+        ClearStatusFeedback();
+    }
+
+    [RelayCommand]
+    private async Task ResetDefaultsAsync(CancellationToken cancellationToken)
+    {
+        UserSettings defaults = await _userSettingsService.ResetToDefaultsAsync(cancellationToken).ConfigureAwait(true);
+        ApplyFromSettings(defaults);
+        _themeService.ApplyTheme(defaults.Theme);
+        _localizationService.SetLanguage(defaults.Language);
+        SetStatusFeedback("Settings_ResetFeedback");
     }
 
     private void OnThemeChanged(object? sender, AppTheme theme)
@@ -67,14 +219,79 @@ public sealed partial class SettingsViewModel : ViewModelBase
             return;
         }
 
-        _isSyncingTheme = true;
+        _isSyncing = true;
         try
         {
             SelectedTheme = theme;
         }
         finally
         {
-            _isSyncingTheme = false;
+            _isSyncing = false;
         }
+
+        UpdateDraftState();
+    }
+
+    private void OnLanguageChanged(object? sender, CultureInfo culture)
+    {
+        OnPropertyChanged(nameof(Title));
+
+        foreach (ThemeOption themeOption in AvailableThemes)
+        {
+            themeOption.Label = _localizationService.GetThemeDisplayName(themeOption.Value);
+        }
+
+        UpdateDraftState();
+
+        if (_statusFeedbackKey is not null)
+        {
+            StatusFeedback = _localizationService.GetString(_statusFeedbackKey);
+        }
+    }
+
+    private void ApplyFromSettings(UserSettings settings)
+    {
+        _isSyncing = true;
+        try
+        {
+            SelectedTheme = settings.Theme;
+            ShowStatusBar = settings.ShowStatusBar;
+            ConfirmBeforeExit = settings.ConfirmBeforeExit;
+            AutoSaveIntervalSeconds = settings.AutoSaveIntervalSeconds;
+            SelectedLanguage = settings.Language;
+        }
+        finally
+        {
+            _isSyncing = false;
+        }
+
+        UpdateDraftState();
+    }
+
+    private void UpdateDraftState()
+    {
+        ValidationMessage = AutoSaveIntervalSeconds is < UserSettings.MinAutoSaveSeconds or > UserSettings.MaxAutoSaveSeconds
+            ? _localizationService.Format("Settings_AutoSaveValidationFormat", UserSettings.MinAutoSaveSeconds, UserSettings.MaxAutoSaveSeconds)
+            : null;
+
+        UserSettings saved = _userSettingsService.Current;
+        HasUnsavedChanges =
+            SelectedTheme != saved.Theme
+            || ShowStatusBar != saved.ShowStatusBar
+            || ConfirmBeforeExit != saved.ConfirmBeforeExit
+            || AutoSaveIntervalSeconds != saved.AutoSaveIntervalSeconds
+            || !string.Equals(SelectedLanguage, saved.Language, StringComparison.Ordinal);
+    }
+
+    private void SetStatusFeedback(string key)
+    {
+        _statusFeedbackKey = key;
+        StatusFeedback = _localizationService.GetString(key);
+    }
+
+    private void ClearStatusFeedback()
+    {
+        _statusFeedbackKey = null;
+        StatusFeedback = null;
     }
 }

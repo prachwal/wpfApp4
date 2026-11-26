@@ -6,7 +6,7 @@
       <TextBlock Text="{Binding Title}"
                  FontSize="28"
                  FontWeight="SemiBold" />
-      <TextBlock Text="Gotowy punkt startowy dla aplikacji WPF na .NET 10 z natywnym motywem Fluent, DI, Generic Host i MVVM."
+      <TextBlock Text="{Binding Loc[Home_Intro]}"
                  FontSize="14"
                  Opacity="0.75"
                  TextWrapping="Wrap"
@@ -20,7 +20,7 @@
               Padding="20"
               Margin="0,0,0,16">
         <StackPanel>
-          <TextBlock Text="Informacje o środowisku"
+          <TextBlock Text="{Binding Loc[Home_EnvironmentCardTitle]}"
                      FontSize="16"
                      FontWeight="SemiBold"
                      Margin="0,0,0,12" />
@@ -36,16 +36,16 @@
               <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <TextBlock Grid.Row="0" Grid.Column="0" Text="Aplikacja:" Opacity="0.7" Margin="0,0,0,6" />
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Loc[Home_ApplicationLabel]}" Opacity="0.7" Margin="0,0,0,6" />
             <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding ApplicationTitle}" FontWeight="Medium" Margin="0,0,0,6" />
 
-            <TextBlock Grid.Row="1" Grid.Column="0" Text="Wersja:" Opacity="0.7" Margin="0,0,0,6" />
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding Loc[Home_VersionLabel]}" Opacity="0.7" Margin="0,0,0,6" />
             <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ApplicationVersion}" Margin="0,0,0,6" />
 
-            <TextBlock Grid.Row="2" Grid.Column="0" Text="Runtime:" Opacity="0.7" Margin="0,0,0,6" />
+            <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding Loc[Home_RuntimeLabel]}" Opacity="0.7" Margin="0,0,0,6" />
             <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding FrameworkDescription}" Margin="0,0,0,6" />
 
-            <TextBlock Grid.Row="3" Grid.Column="0" Text="System:" Opacity="0.7" />
+            <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding Loc[Home_SystemLabel]}" Opacity="0.7" />
             <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding OperatingSystemDescription}" TextWrapping="Wrap" />
           </Grid>
         </StackPanel>
@@ -59,20 +59,20 @@
               Padding="20"
               Margin="0,0,0,16">
         <StackPanel>
-          <TextBlock Text="Przykład wiązania MVVM (CommunityToolkit.Mvvm)"
+          <TextBlock Text="{Binding Loc[Home_MvvmCardTitle]}"
                      FontSize="16"
                      FontWeight="SemiBold"
                      Margin="0,0,0,8" />
-          <TextBlock Text="{Binding ClickCount, StringFormat='Licznik kliknięć: {0}'}"
+          <TextBlock Text="{Binding ClickCountText}"
                      FontSize="14"
                      Margin="0,0,0,14" />
           <StackPanel Orientation="Horizontal">
-            <Button Content="Zwiększ licznik"
+            <Button Content="{Binding Loc[Home_IncrementButton]}"
                     Command="{Binding IncrementCommand}"
                     Style="{DynamicResource AccentButtonStyle}"
                     Padding="16,8"
                     Margin="0,0,10,0" />
-            <Button Content="Resetuj"
+            <Button Content="{Binding Loc[Home_ResetButton]}"
                     Command="{Binding ResetCommand}"
                     Padding="16,8" />
           </StackPanel>
@@ -86,16 +86,16 @@
               CornerRadius="8"
               Padding="20">
         <StackPanel>
-          <TextBlock Text="Szybka nawigacja"
+          <TextBlock Text="{Binding Loc[Home_QuickNavCardTitle]}"
                      FontSize="16"
                      FontWeight="SemiBold"
                      Margin="0,0,0,12" />
           <StackPanel Orientation="Horizontal">
-            <Button Content="Otwórz obszar roboczy"
+            <Button Content="{Binding Loc[Home_OpenWorkspaceButton]}"
                     Command="{Binding OpenWorkspaceCommand}"
                     Padding="16,8"
                     Margin="0,0,10,0" />
-            <Button Content="Przejdź do ustawień"
+            <Button Content="{Binding Loc[Home_OpenSettingsButton]}"
                     Command="{Binding OpenSettingsCommand}"
                     Padding="16,8" />
           </StackPanel>
