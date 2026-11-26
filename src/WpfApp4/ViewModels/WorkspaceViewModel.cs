@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
 using WpfApp4.Services;
 
 namespace WpfApp4.ViewModels;
@@ -11,12 +12,16 @@ namespace WpfApp4.ViewModels;
 public sealed partial class WorkspaceViewModel : ViewModelBase, IAutoSaveParticipant
 {
     private readonly ILocalizationService _localizationService;
+    private readonly ILogger<WorkspaceViewModel> _logger;
     private readonly bool _isInitialized;
 
-    public WorkspaceViewModel(ILocalizationService localizationService)
+    public WorkspaceViewModel(ILocalizationService localizationService, ILogger<WorkspaceViewModel> logger)
     {
         ArgumentNullException.ThrowIfNull(localizationService);
+        ArgumentNullException.ThrowIfNull(logger);
+
         _localizationService = localizationService;
+        _logger = logger;
 
         Items = [];
         FilteredItems = [];
@@ -78,6 +83,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase, IAutoSavePartici
         cancellationToken.ThrowIfCancellationRequested();
         HasPendingChanges = false;
         LastAutoSavedAt = DateTimeOffset.Now;
+        LogWorkspaceAutoSaved(_logger, Items.Count);
         return Task.CompletedTask;
     }
 
@@ -91,6 +97,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase, IAutoSavePartici
     {
         Items.Add(new WorkspaceItem(NewItemTitle));
         NewItemTitle = string.Empty;
+        LogItemAdded(_logger, Items.Count);
     }
 
     private bool CanAddItem() => !string.IsNullOrWhiteSpace(NewItemTitle);
@@ -112,6 +119,8 @@ public sealed partial class WorkspaceViewModel : ViewModelBase, IAutoSavePartici
         {
             Items.Remove(item);
         }
+
+        LogCompletedCleared(_logger, completed.Count);
     }
 
     private bool CanClearCompleted() => Items.Any(item => item.IsCompleted);
@@ -210,4 +219,13 @@ public sealed partial class WorkspaceViewModel : ViewModelBase, IAutoSavePartici
         OnPropertyChanged(nameof(SummaryText));
         ClearCompletedCommand.NotifyCanExecuteChanged();
     }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Workspace item added (TotalCount={TotalCount}).")]
+    private static partial void LogItemAdded(ILogger logger, int totalCount);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Cleared {RemovedCount} completed workspace item(s).")]
+    private static partial void LogCompletedCleared(ILogger logger, int removedCount);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Workspace auto-saved (ItemCount={ItemCount}).")]
+    private static partial void LogWorkspaceAutoSaved(ILogger logger, int itemCount);
 }

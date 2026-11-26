@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using WpfApp4.Configuration;
 using WpfApp4.Services.Logging;
@@ -13,17 +14,19 @@ namespace WpfApp4.Services;
 public sealed partial class FileLogReaderService : ILogReaderService
 {
     private const string TimestampFormat = "yyyy-MM-dd HH:mm:ss.fff zzz";
+    private readonly ILogger<FileLogReaderService> _logger;
 
     [ActivatorUtilitiesConstructor]
-    public FileLogReaderService(IOptions<AppOptions> options)
-        : this(FileLoggerProvider.ResolveLogDirectory(options?.Value.Logging))
+    public FileLogReaderService(IOptions<AppOptions> options, ILogger<FileLogReaderService> logger)
+        : this(FileLoggerProvider.ResolveLogDirectory(options?.Value.Logging), logger)
     {
     }
 
-    public FileLogReaderService(string logDirectory)
+    public FileLogReaderService(string logDirectory, ILogger<FileLogReaderService>? logger = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(logDirectory);
         LogDirectory = logDirectory.Trim();
+        _logger = logger ?? NullLogger<FileLogReaderService>.Instance;
     }
 
     public string LogDirectory { get; }
@@ -43,12 +46,14 @@ public sealed partial class FileLogReaderService : ILogReaderService
         {
             files = Directory.GetFiles(LogDirectory, "*.log");
         }
-        catch (IOException)
+        catch (IOException ex)
         {
+            LogDirectoryEnumFailed(_logger, LogDirectory, ex);
             return [];
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException ex)
         {
+            LogDirectoryEnumFailed(_logger, LogDirectory, ex);
             return [];
         }
 
@@ -61,6 +66,8 @@ public sealed partial class FileLogReaderService : ILogReaderService
             List<LogEntry> fileEntries = await ReadFileAsync(filePath, cancellationToken).ConfigureAwait(false);
             allEntries.AddRange(fileEntries);
         }
+
+        LogEntriesLoaded(_logger, allEntries.Count, files.Length);
 
         IEnumerable<LogEntry> filtered = allEntries;
 
@@ -84,7 +91,7 @@ public sealed partial class FileLogReaderService : ILogReaderService
             .ToArray();
     }
 
-    private static async Task<List<LogEntry>> ReadFileAsync(string filePath, CancellationToken cancellationToken)
+    private async Task<List<LogEntry>> ReadFileAsync(string filePath, CancellationToken cancellationToken)
     {
         List<LogEntry> entries = [];
 
@@ -135,13 +142,13 @@ public sealed partial class FileLogReaderService : ILogReaderService
                 FlushCurrent(entries, current, exceptionBuilder, rawBuilder);
             }
         }
-        catch (IOException)
+        catch (IOException ex)
         {
-            // Ignore transient file read errors on locked or deleted log files.
+            LogFileReadFailed(_logger, filePath, ex);
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException ex)
         {
-            // Ignore unreadable log files.
+            LogFileReadFailed(_logger, filePath, ex);
         }
 
         return entries;
@@ -217,4 +224,13 @@ public sealed partial class FileLogReaderService : ILogReaderService
 
     [GeneratedRegex(@"^(?<ts>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} [+-]\d{2}:\d{2}) \[(?<lvl>[A-Z]{3})\] (?<cat>[^:]+): (?<msg>.*)$")]
     private static partial Regex LogHeaderRegex();
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to enumerate log files in '{Directory}'.")]
+    private static partial void LogDirectoryEnumFailed(ILogger logger, string directory, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to read log file '{FilePath}'.")]
+    private static partial void LogFileReadFailed(ILogger logger, string filePath, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Loaded {EntryCount} log entries from {FileCount} file(s).")]
+    private static partial void LogEntriesLoaded(ILogger logger, int entryCount, int fileCount);
 }

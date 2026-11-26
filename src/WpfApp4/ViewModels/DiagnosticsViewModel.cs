@@ -35,6 +35,7 @@ public sealed partial class DiagnosticsViewModel : ViewModelBase
     private readonly IAppVersionProvider _versionProvider;
     private readonly ILocalizationService _localizationService;
     private readonly IUserSettingsService _userSettingsService;
+    private readonly ILogger<DiagnosticsViewModel> _logger;
     private readonly string _applicationTitle;
     private IReadOnlyList<LogEntry> _allEntries = [];
 
@@ -46,7 +47,8 @@ public sealed partial class DiagnosticsViewModel : ViewModelBase
         IAppVersionProvider versionProvider,
         ILocalizationService localizationService,
         IUserSettingsService userSettingsService,
-        IOptions<AppOptions> options)
+        IOptions<AppOptions> options,
+        ILogger<DiagnosticsViewModel> logger)
     {
         ArgumentNullException.ThrowIfNull(logReaderService);
         ArgumentNullException.ThrowIfNull(shellService);
@@ -56,6 +58,7 @@ public sealed partial class DiagnosticsViewModel : ViewModelBase
         ArgumentNullException.ThrowIfNull(localizationService);
         ArgumentNullException.ThrowIfNull(userSettingsService);
         ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(logger);
 
         _logReaderService = logReaderService;
         _shellService = shellService;
@@ -64,6 +67,7 @@ public sealed partial class DiagnosticsViewModel : ViewModelBase
         _versionProvider = versionProvider;
         _localizationService = localizationService;
         _userSettingsService = userSettingsService;
+        _logger = logger;
         _applicationTitle = options.Value.ApplicationTitle;
 
         AvailableLogLevels =
@@ -142,6 +146,7 @@ public sealed partial class DiagnosticsViewModel : ViewModelBase
                 .ConfigureAwait(true);
 
             ApplyFilters();
+            LogDiagnosticsRefreshed(_logger, _allEntries.Count, Entries.Count);
         }
         finally
         {
@@ -162,6 +167,7 @@ public sealed partial class DiagnosticsViewModel : ViewModelBase
         Directory.CreateDirectory(LogDirectory);
         if (!_shellService.OpenFolder(LogDirectory))
         {
+            LogOpenLogsFolderFailed(_logger, LogDirectory);
             _notificationService.ShowWarning(
                 _localizationService.GetString("Diagnostics_LogsOpenFailedTitle"),
                 _localizationService.GetString("Diagnostics_LogsOpenFailedMessage"));
@@ -173,6 +179,7 @@ public sealed partial class DiagnosticsViewModel : ViewModelBase
     {
         string report = BuildEnvironmentReport();
         _clipboardService.SetText(report);
+        LogEnvironmentReportCopied(_logger);
         _notificationService.ShowSuccess(
             _localizationService.GetString("Diagnostics_ReportCopiedTitle"),
             _localizationService.GetString("Diagnostics_ReportCopiedMessage"));
@@ -253,4 +260,13 @@ public sealed partial class DiagnosticsViewModel : ViewModelBase
         OnPropertyChanged(nameof(EmptyDescription));
         OnPropertyChanged(nameof(EmptyActionText));
     }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Diagnostics refreshed {TotalCount} log entries ({FilteredCount} shown).")]
+    private static partial void LogDiagnosticsRefreshed(ILogger logger, int totalCount, int filteredCount);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to open logs folder '{LogDirectory}'.")]
+    private static partial void LogOpenLogsFolderFailed(ILogger logger, string logDirectory);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Copied environment diagnostics report to clipboard.")]
+    private static partial void LogEnvironmentReportCopied(ILogger logger);
 }

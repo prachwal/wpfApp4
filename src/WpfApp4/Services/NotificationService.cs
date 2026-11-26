@@ -1,6 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Windows;
-using System.Windows.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -13,30 +11,33 @@ public sealed partial class NotificationService : INotificationService, IDisposa
 
     private readonly ILogger<NotificationService> _logger;
     private readonly TimeProvider _timeProvider;
-    private readonly Action<Action> _dispatch;
+    private readonly IDispatcherService _dispatcherService;
     private readonly ObservableCollection<NotificationMessage> _notifications = [];
     private readonly Dictionary<Guid, ITimer> _timers = [];
     private readonly Lock _timersLock = new();
     private bool _disposed;
 
     [ActivatorUtilitiesConstructor]
-    public NotificationService(ILogger<NotificationService> logger)
-        : this(logger, TimeProvider.System, DispatchToWpfOrInline)
+    public NotificationService(
+        ILogger<NotificationService> logger,
+        TimeProvider timeProvider,
+        IDispatcherService dispatcherService)
     {
+        ArgumentNullException.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(timeProvider);
+        ArgumentNullException.ThrowIfNull(dispatcherService);
+
+        _logger = logger;
+        _timeProvider = timeProvider;
+        _dispatcherService = dispatcherService;
+        Notifications = new ReadOnlyObservableCollection<NotificationMessage>(_notifications);
     }
 
     public NotificationService(
         ILogger<NotificationService> logger,
-        TimeProvider timeProvider,
-        Action<Action>? dispatcher = null)
+        TimeProvider? timeProvider = null)
+        : this(logger, timeProvider ?? TimeProvider.System, new WpfDispatcherService())
     {
-        ArgumentNullException.ThrowIfNull(logger);
-        ArgumentNullException.ThrowIfNull(timeProvider);
-
-        _logger = logger;
-        _timeProvider = timeProvider;
-        _dispatch = dispatcher ?? DispatchToWpfOrInline;
-        Notifications = new ReadOnlyObservableCollection<NotificationMessage>(_notifications);
     }
 
     public ReadOnlyObservableCollection<NotificationMessage> Notifications { get; }
@@ -50,7 +51,7 @@ public sealed partial class NotificationService : INotificationService, IDisposa
             ObjectDisposedException.ThrowIf(_disposed, this);
         }
 
-        _dispatch(() =>
+        _ = _dispatcherService.InvokeAsync(() =>
         {
             while (_notifications.Count >= MaxVisibleNotifications)
             {
@@ -103,7 +104,7 @@ public sealed partial class NotificationService : INotificationService, IDisposa
     {
         DisposeTimer(id);
 
-        _dispatch(() =>
+        _ = _dispatcherService.InvokeAsync(() =>
         {
             for (int i = 0; i < _notifications.Count; i++)
             {
@@ -130,7 +131,7 @@ public sealed partial class NotificationService : INotificationService, IDisposa
             timer.Dispose();
         }
 
-        _dispatch(() => _notifications.Clear());
+        _ = _dispatcherService.InvokeAsync(() => _notifications.Clear());
     }
 
     public void Dispose()
@@ -217,19 +218,6 @@ public sealed partial class NotificationService : INotificationService, IDisposa
         }
 
         timer.Dispose();
-    }
-
-    private static void DispatchToWpfOrInline(Action action)
-    {
-        Dispatcher? dispatcher = Application.Current?.Dispatcher;
-        if (dispatcher is not null && !dispatcher.CheckAccess())
-        {
-            dispatcher.BeginInvoke(action);
-        }
-        else
-        {
-            action();
-        }
     }
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Notification shown ({Severity}): {Title}")]

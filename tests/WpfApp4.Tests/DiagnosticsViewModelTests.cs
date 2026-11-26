@@ -114,7 +114,8 @@ public sealed class DiagnosticsViewModelTests : IDisposable
             new StubVersionProvider(),
             localizationService,
             new StubUserSettingsService(),
-            Options.Create(new AppOptions { ApplicationTitle = "WpfApp4" }));
+            Options.Create(new AppOptions { ApplicationTitle = "WpfApp4" }),
+            NullLogger<DiagnosticsViewModel>.Instance);
 
         await vm.RefreshCommand.ExecuteAsync(null);
         Assert.Equal(3, vm.Entries.Count);

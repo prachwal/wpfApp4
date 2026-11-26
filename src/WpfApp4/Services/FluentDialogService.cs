@@ -15,19 +15,27 @@ namespace WpfApp4.Services;
 public sealed partial class FluentDialogService : IDialogService
 {
     private readonly ILocalizationService _localizationService;
+    private readonly IDispatcherService _dispatcherService;
+    private readonly Func<DialogViewModel, FluentDialogWindow> _windowFactory;
     private readonly ILogger<FluentDialogService> _logger;
     private readonly string _logDirectory;
 
     public FluentDialogService(
         ILocalizationService localizationService,
         IOptions<AppOptions> options,
+        IDispatcherService dispatcherService,
+        Func<DialogViewModel, FluentDialogWindow> windowFactory,
         ILogger<FluentDialogService> logger)
     {
         ArgumentNullException.ThrowIfNull(localizationService);
         ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(dispatcherService);
+        ArgumentNullException.ThrowIfNull(windowFactory);
         ArgumentNullException.ThrowIfNull(logger);
 
         _localizationService = localizationService;
+        _dispatcherService = dispatcherService;
+        _windowFactory = windowFactory;
         _logger = logger;
         _logDirectory = FileLoggerProvider.ResolveLogDirectory(options.Value.Logging);
     }
@@ -36,16 +44,26 @@ public sealed partial class FluentDialogService : IDialogService
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        if (_dispatcherService.CheckAccess())
+        {
+            return ShowCore(request);
+        }
+
+        DialogResult result = DialogResult.Cancel;
+        _dispatcherService.InvokeAsync(() => result = ShowCore(request)).GetAwaiter().GetResult();
+        return result;
+    }
+
+    private DialogResult ShowCore(DialogRequest request)
+    {
         DialogViewModel viewModel = new(
             request,
             _localizationService,
             CopyTextToClipboard,
             OpenLogsFolder);
 
-        FluentDialogWindow window = new()
-        {
-            DataContext = viewModel
-        };
+        FluentDialogWindow window = _windowFactory(viewModel);
+        window.DataContext ??= viewModel;
 
         Window? owner = Application.Current?.MainWindow;
         if (owner is not null && owner.IsVisible && !ReferenceEquals(owner, window))

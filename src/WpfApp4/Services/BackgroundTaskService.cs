@@ -1,5 +1,3 @@
-using System.Windows;
-using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,8 +9,8 @@ public sealed partial class BackgroundTaskService : ObservableObject, IBackgroun
 {
     private readonly INotificationService _notificationService;
     private readonly ILocalizationService _localizationService;
+    private readonly IDispatcherService _dispatcherService;
     private readonly ILogger<BackgroundTaskService> _logger;
-    private readonly Action<Action> _dispatch;
     private readonly SemaphoreSlim _executionGate = new(1, 1);
     private readonly Lock _ctsLock = new();
     private CancellationTokenSource? _activeCts;
@@ -22,25 +20,26 @@ public sealed partial class BackgroundTaskService : ObservableObject, IBackgroun
     public BackgroundTaskService(
         INotificationService notificationService,
         ILocalizationService localizationService,
+        IDispatcherService dispatcherService,
         ILogger<BackgroundTaskService> logger)
-        : this(notificationService, localizationService, logger, DispatchToWpfOrInline)
     {
+        ArgumentNullException.ThrowIfNull(notificationService);
+        ArgumentNullException.ThrowIfNull(localizationService);
+        ArgumentNullException.ThrowIfNull(dispatcherService);
+        ArgumentNullException.ThrowIfNull(logger);
+
+        _notificationService = notificationService;
+        _localizationService = localizationService;
+        _dispatcherService = dispatcherService;
+        _logger = logger;
     }
 
     public BackgroundTaskService(
         INotificationService notificationService,
         ILocalizationService localizationService,
-        ILogger<BackgroundTaskService> logger,
-        Action<Action>? dispatcher = null)
+        ILogger<BackgroundTaskService> logger)
+        : this(notificationService, localizationService, new WpfDispatcherService(), logger)
     {
-        ArgumentNullException.ThrowIfNull(notificationService);
-        ArgumentNullException.ThrowIfNull(localizationService);
-        ArgumentNullException.ThrowIfNull(logger);
-
-        _notificationService = notificationService;
-        _localizationService = localizationService;
-        _logger = logger;
-        _dispatch = dispatcher ?? DispatchToWpfOrInline;
     }
 
     [ObservableProperty]
@@ -98,15 +97,15 @@ public sealed partial class BackgroundTaskService : ObservableObject, IBackgroun
             ? _localizationService.GetString("BackgroundTask_DefaultMessage")
             : initialMessage;
 
-        _dispatch(() =>
+        await _dispatcherService.InvokeAsync(() =>
         {
             IsBusy = true;
             CurrentMessage = effectiveMessage;
             ProgressPercent = 0;
             IsIndeterminate = isIndeterminate;
-        });
+        }).ConfigureAwait(false);
 
-        DispatchedProgress progress = new(value => _dispatch(() => ApplyProgress(value)));
+        DispatchedProgress progress = new(value => _ = _dispatcherService.InvokeAsync(() => ApplyProgress(value)));
 
         try
         {
@@ -132,13 +131,13 @@ public sealed partial class BackgroundTaskService : ObservableObject, IBackgroun
                 _activeCts = null;
             }
 
-            _dispatch(() =>
+            await _dispatcherService.InvokeAsync(() =>
             {
                 IsBusy = false;
                 CurrentMessage = null;
                 ProgressPercent = 0;
                 IsIndeterminate = false;
-            });
+            }).ConfigureAwait(false);
 
             _executionGate.Release();
         }
@@ -195,19 +194,6 @@ public sealed partial class BackgroundTaskService : ObservableObject, IBackgroun
 
         cts?.Cancel();
         _executionGate.Dispose();
-    }
-
-    private static void DispatchToWpfOrInline(Action action)
-    {
-        Dispatcher? dispatcher = Application.Current?.Dispatcher;
-        if (dispatcher is not null && !dispatcher.CheckAccess())
-        {
-            dispatcher.BeginInvoke(action);
-        }
-        else
-        {
-            action();
-        }
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Background task was cancelled.")]

@@ -5,6 +5,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using WpfApp4.Configuration;
 using WpfApp4.Services;
@@ -18,6 +19,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private readonly IUserSettingsService _userSettingsService;
     private readonly ILocalizationService _localizationService;
     private readonly IDialogService _dialogService;
+    private readonly ILogger<MainWindowViewModel> _logger;
     private bool _isSyncingSelection;
     private bool _isSyncingSettings;
 
@@ -32,7 +34,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
         IBackgroundTaskService backgroundTaskService,
         ITrayIconService trayIconService,
         ICommandRegistry commandRegistry,
-        IOptions<AppOptions> options)
+        IOptions<AppOptions> options,
+        ILogger<MainWindowViewModel> logger)
     {
         ArgumentNullException.ThrowIfNull(navigationService);
         ArgumentNullException.ThrowIfNull(themeService);
@@ -45,12 +48,14 @@ public sealed partial class MainWindowViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(trayIconService);
         ArgumentNullException.ThrowIfNull(commandRegistry);
         ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(logger);
 
         _navigationService = navigationService;
         _themeService = themeService;
         _userSettingsService = userSettingsService;
         _localizationService = localizationService;
         _dialogService = dialogService;
+        _logger = logger;
         WindowStateService = windowStateService;
         NotificationService = notificationService;
         BackgroundTaskService = backgroundTaskService;
@@ -193,6 +198,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         if (target.CanExecute is null || target.CanExecute())
         {
             target.Execute();
+            LogCommandPaletteItemExecuted(_logger, target.Id);
         }
     }
 
@@ -232,6 +238,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         if (result != DialogResult.Yes)
         {
             args.Cancel = true;
+            LogExitCancelled(_logger);
         }
     }
 
@@ -279,13 +286,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
             };
             await _userSettingsService.SaveAsync(updated).ConfigureAwait(true);
         }
-        catch (IOException)
+        catch (IOException ex)
         {
-            // Keep UI responsive if persisting pane toggle fails.
+            LogPersistPaneStateFailed(_logger, ex);
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException ex)
         {
-            // Keep UI responsive if persisting pane toggle fails.
+            LogPersistPaneStateFailed(_logger, ex);
         }
     }
 
@@ -427,4 +434,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
         string themeName = _localizationService.GetThemeDisplayName(_themeService.CurrentTheme);
         StatusMessage = _localizationService.Format("StatusBar_Format", activeView, themeName);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to persist navigation pane state.")]
+    private static partial void LogPersistPaneStateFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Executed command palette item '{CommandId}'.")]
+    private static partial void LogCommandPaletteItemExecuted(ILogger logger, string commandId);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Application exit cancelled by user confirmation.")]
+    private static partial void LogExitCancelled(ILogger logger);
 }

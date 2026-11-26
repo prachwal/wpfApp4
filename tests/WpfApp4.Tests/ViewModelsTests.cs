@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using WpfApp4.Configuration;
@@ -161,6 +162,9 @@ public sealed class ViewModelsTests
         StubDialogService? dialogService = null)
     {
         ServiceCollection services = new();
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
+        services.AddSingleton<IDispatcherService, WpfDispatcherService>();
         services.AddSingleton(Options.Create(new AppOptions { ApplicationTitle = "WpfApp4" }));
         services.AddSingleton<IAppVersionProvider>(new StubVersionProvider("0.0.1"));
         services.AddSingleton<IUserSettingsService>(settingsService ?? new InMemoryUserSettingsService());
@@ -174,13 +178,8 @@ public sealed class ViewModelsTests
         services.AddSingleton<ILogReaderService>(new StubLogReaderService());
         services.AddSingleton<ITrayIconService>(new StubTrayIconService());
         services.AddSingleton<ICommandRegistry, CommandRegistry>();
-        services.AddSingleton<INotificationService>(
-            _ => new NotificationService(NullLogger<NotificationService>.Instance));
-        services.AddSingleton<IBackgroundTaskService>(
-            sp => new BackgroundTaskService(
-                sp.GetRequiredService<INotificationService>(),
-                sp.GetRequiredService<ILocalizationService>(),
-                NullLogger<BackgroundTaskService>.Instance));
+        services.AddSingleton<INotificationService, NotificationService>();
+        services.AddSingleton<IBackgroundTaskService, BackgroundTaskService>();
         services.AddSingleton<HomeViewModel>();
         services.AddSingleton<WorkspaceViewModel>();
         services.AddSingleton<DiagnosticsViewModel>();
@@ -231,7 +230,7 @@ public sealed class ViewModelsTests
     public void WorkspaceViewModel_AddToggleRemoveAndClearCompleted_WorksAsExpected()
     {
         LocalizationService localizationService = new();
-        WorkspaceViewModel vm = new(localizationService);
+        WorkspaceViewModel vm = new(localizationService, NullLogger<WorkspaceViewModel>.Instance);
         int initialCount = vm.TotalCount;
 
         Assert.False(vm.AddItemCommand.CanExecute(null));
@@ -261,7 +260,7 @@ public sealed class ViewModelsTests
     {
         LocalizationService localizationService = new();
         localizationService.SetLanguage("en-US");
-        WorkspaceViewModel vm = new(localizationService);
+        WorkspaceViewModel vm = new(localizationService, NullLogger<WorkspaceViewModel>.Instance);
 
         Assert.Equal(3, vm.FilteredItems.Count);
         Assert.True(vm.HasFilteredItems);
@@ -293,7 +292,7 @@ public sealed class ViewModelsTests
     public void WorkspaceViewModel_LanguageSwitch_UpdatesTitleAndSummary()
     {
         LocalizationService localizationService = new();
-        WorkspaceViewModel vm = new(localizationService);
+        WorkspaceViewModel vm = new(localizationService, NullLogger<WorkspaceViewModel>.Instance);
 
         Assert.Equal("Obszar roboczy", vm.Title);
         Assert.Equal("Ukończono 1 z 3 elementów", vm.SummaryText);
@@ -329,7 +328,8 @@ public sealed class ViewModelsTests
             localizationService,
             shellService ?? new StubShellService(),
             nav,
-            Options.Create(new AppOptions()));
+            Options.Create(new AppOptions()),
+            NullLogger<SettingsViewModel>.Instance);
     }
 
     [Fact]

@@ -127,4 +127,65 @@ public sealed class FileLoggerProviderTests : IDisposable
         Assert.True(File.Exists(recentLog));
         Assert.True(File.Exists(unrelatedFile));
     }
+
+    [Fact]
+    public void Log_FlushesImmediatelySoOpenFileIsReadableBeforeDispose()
+    {
+        DateTimeOffset now = new(2026, 11, 26, 15, 0, 0, TimeSpan.Zero);
+        LoggingOptions options = new()
+        {
+            LogDirectory = _tempDirectory,
+            MinimumLevel = LogLevel.Information,
+            RetentionDays = 7
+        };
+
+        using FileLoggerProvider provider = new(options, new FixedTimeProvider(now));
+        ILogger logger = provider.CreateLogger("AutoFlushTest");
+        logger.Log(LogLevel.Information, default, "Immediate line", null, static (s, _) => s);
+
+        string logFilePath = Path.Combine(_tempDirectory, "app-20261126.log");
+        using FileStream stream = new(logFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using StreamReader reader = new(stream);
+        string content = reader.ReadToEnd();
+
+        Assert.Contains("[INF] AutoFlushTest: Immediate line", content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BeginScope_IncludesNestedScopeValuesUntilDisposed()
+    {
+        DateTimeOffset now = new(2026, 11, 26, 16, 0, 0, TimeSpan.Zero);
+        LoggingOptions options = new()
+        {
+            LogDirectory = _tempDirectory,
+            MinimumLevel = LogLevel.Information,
+            RetentionDays = 7
+        };
+
+        using (FileLoggerProvider provider = new(options, new FixedTimeProvider(now)))
+        {
+            ILogger logger = provider.CreateLogger("ScopeTest");
+
+            using (logger.BeginScope("Op=Save"))
+            {
+                using (logger.BeginScope("Item=42"))
+                {
+                    logger.Log(LogLevel.Information, default, "Nested message", null, static (s, _) => s);
+                }
+
+                logger.Log(LogLevel.Information, default, "Outer only", null, static (s, _) => s);
+            }
+
+            logger.Log(LogLevel.Information, default, "No scope", null, static (s, _) => s);
+        }
+
+        string logFilePath = Path.Combine(_tempDirectory, "app-20261126.log");
+        string[] lines = File.ReadAllLines(logFilePath);
+
+        Assert.Equal(3, lines.Length);
+        Assert.Contains("[INF] ScopeTest: [Op=Save] [Item=42] Nested message", lines[0], StringComparison.Ordinal);
+        Assert.Contains("[INF] ScopeTest: [Op=Save] Outer only", lines[1], StringComparison.Ordinal);
+        Assert.Contains("[INF] ScopeTest: No scope", lines[2], StringComparison.Ordinal);
+        Assert.DoesNotContain("[Op=Save]", lines[2], StringComparison.Ordinal);
+    }
 }

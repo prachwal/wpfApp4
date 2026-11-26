@@ -1,11 +1,20 @@
 using System.IO;
 using System.Windows;
+using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
 
 namespace WpfApp4.Services;
 
-public sealed class WpfFileDialogService : IFileDialogService
+public sealed partial class WpfFileDialogService : IFileDialogService
 {
+    private readonly ILogger<WpfFileDialogService> _logger;
+
+    public WpfFileDialogService(ILogger<WpfFileDialogService> logger)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+        _logger = logger;
+    }
+
     public string? LastDirectory { get; private set; }
 
     public string? OpenFile(string? title = null, string? filter = null, string? initialDirectory = null)
@@ -25,6 +34,7 @@ public sealed class WpfFileDialogService : IFileDialogService
         }
 
         UpdateLastDirectoryFromFile(dialog.FileName);
+        LogOpenedFile(_logger, dialog.FileName);
         return dialog.FileName;
     }
 
@@ -45,6 +55,7 @@ public sealed class WpfFileDialogService : IFileDialogService
         }
 
         UpdateLastDirectoryFromFile(dialog.FileNames[0]);
+        LogOpenedFiles(_logger, dialog.FileNames.Length);
         return dialog.FileNames;
     }
 
@@ -71,6 +82,7 @@ public sealed class WpfFileDialogService : IFileDialogService
         }
 
         UpdateLastDirectoryFromFile(dialog.FileName);
+        LogSavedFile(_logger, dialog.FileName);
         return dialog.FileName;
     }
 
@@ -91,6 +103,7 @@ public sealed class WpfFileDialogService : IFileDialogService
         }
 
         LastDirectory = dialog.FolderName;
+        LogOpenedFolder(_logger, dialog.FolderName);
         return dialog.FolderName;
     }
 
@@ -129,4 +142,16 @@ public sealed class WpfFileDialogService : IFileDialogService
         Window? mainWindow = Application.Current?.MainWindow;
         return mainWindow is not null && mainWindow.IsVisible ? mainWindow : null;
     }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "File dialog selected file '{FilePath}'.")]
+    private static partial void LogOpenedFile(ILogger logger, string filePath);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "File dialog selected {FileCount} file(s).")]
+    private static partial void LogOpenedFiles(ILogger logger, int fileCount);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Save file dialog selected '{FilePath}'.")]
+    private static partial void LogSavedFile(ILogger logger, string filePath);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Folder dialog selected '{FolderPath}'.")]
+    private static partial void LogOpenedFolder(ILogger logger, string folderPath);
 }

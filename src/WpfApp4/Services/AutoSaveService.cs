@@ -18,7 +18,6 @@ public sealed partial class AutoSaveService : IAutoSaveService, IHostedService
     private Task? _loopTask;
     private bool _disposed;
 
-    [ActivatorUtilitiesConstructor]
     public AutoSaveService(
         IUserSettingsService userSettingsService,
         IEnumerable<IAutoSaveParticipant> participants,
@@ -27,6 +26,7 @@ public sealed partial class AutoSaveService : IAutoSaveService, IHostedService
     {
     }
 
+    [ActivatorUtilitiesConstructor]
     public AutoSaveService(
         IUserSettingsService userSettingsService,
         IEnumerable<IAutoSaveParticipant> participants,

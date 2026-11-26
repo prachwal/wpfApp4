@@ -1,0 +1,170 @@
+using System.IO;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using WpfApp4.Configuration;
+using WpfApp4.DependencyInjection;
+using WpfApp4.Services;
+using WpfApp4.ViewModels;
+using WpfApp4.Views.Dialogs;
+using Xunit;
+
+namespace WpfApp4.Tests;
+
+public sealed partial class DependencyInjectionTests : IDisposable
+{
+    private readonly string _tempLogDirectory;
+
+    public DependencyInjectionTests()
+    {
+        _tempLogDirectory = Path.Combine(Path.GetTempPath(), $"WpfApp4DiTests_{Guid.NewGuid():N}");
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_tempLogDirectory))
+        {
+            Directory.Delete(_tempLogDirectory, recursive: true);
+        }
+    }
+
+    private IConfiguration BuildConfiguration(IDictionary<string, string?>? overrides = null)
+    {
+        Dictionary<string, string?> values = new(StringComparer.Ordinal)
+        {
+            ["App:ApplicationTitle"] = "WpfApp4",
+            ["App:DefaultTheme"] = "System",
+            ["App:RememberWindowPlacement"] = "true",
+            ["App:MaxRecentFiles"] = "10",
+            ["App:EnableSingleInstance"] = "false",
+            ["App:Logging:LogDirectory"] = _tempLogDirectory,
+            ["App:Logging:MinimumLevel"] = "Information",
+            ["App:Logging:RetentionDays"] = "7",
+            ["Logging:LogLevel:Default"] = "Information",
+            ["Logging:LogLevel:Microsoft"] = "Warning",
+            ["Logging:LogLevel:WpfApp4.DebugCategory"] = "Debug"
+        };
+
+        if (overrides is not null)
+        {
+            foreach ((string key, string? value) in overrides)
+            {
+                values[key] = value;
+            }
+        }
+
+        return new ConfigurationBuilder()
+            .AddInMemoryCollection(values)
+            .Build();
+    }
+
+    private static ServiceProvider BuildServiceProvider(IConfiguration configuration)
+    {
+        ServiceCollection services = new();
+        services.AddLogging(logging => logging.AddAppLogging(configuration));
+        services
+            .AddAppConfiguration(configuration)
+            .AddCoreServices()
+            .AddDesktopServices()
+            .AddPresentation();
+
+        return services.BuildServiceProvider(new ServiceProviderOptions
+        {
+            ValidateScopes = true,
+            ValidateOnBuild = true
+        });
+    }
+
+    [Fact]
+    public void ServiceCollectionExtensions_BuildWithValidationAndResolveAllNonWindowServicesAndViewModels()
+    {
+        IConfiguration configuration = BuildConfiguration();
+        using ServiceProvider provider = BuildServiceProvider(configuration);
+
+        Assert.Same(TimeProvider.System, provider.GetRequiredService<TimeProvider>());
+        Assert.NotNull(provider.GetRequiredService<IDispatcherService>());
+        Assert.NotNull(provider.GetRequiredService<IAppVersionProvider>());
+        Assert.NotNull(provider.GetRequiredService<IUserSettingsService>());
+        Assert.NotNull(provider.GetRequiredService<ILocalizationService>());
+        Assert.NotNull(provider.GetRequiredService<IThemeService>());
+        Assert.NotNull(provider.GetRequiredService<INavigationService>());
+        Assert.NotNull(provider.GetRequiredService<IDialogService>());
+        Assert.NotNull(provider.GetRequiredService<IFileDialogService>());
+        Assert.NotNull(provider.GetRequiredService<IClipboardService>());
+        Assert.NotNull(provider.GetRequiredService<IShellService>());
+        Assert.NotNull(provider.GetRequiredService<IWindowStateService>());
+        Assert.NotNull(provider.GetRequiredService<Func<DialogViewModel, FluentDialogWindow>>());
+
+        Assert.NotNull(provider.GetRequiredService<INotificationService>());
+        Assert.NotNull(provider.GetRequiredService<IBackgroundTaskService>());
+        Assert.NotNull(provider.GetRequiredService<ILogReaderService>());
+        Assert.NotNull(provider.GetRequiredService<IRecentFilesService>());
+        Assert.NotNull(provider.GetRequiredService<ISingleInstanceService>());
+        Assert.NotNull(provider.GetRequiredService<ITrayIconService>());
+        Assert.NotNull(provider.GetRequiredService<ICommandRegistry>());
+
+        AutoSaveService autoSaveService = provider.GetRequiredService<AutoSaveService>();
+        Assert.Same(autoSaveService, provider.GetRequiredService<IAutoSaveService>());
+        Assert.Contains(autoSaveService, provider.GetServices<IHostedService>());
+
+        WorkspaceViewModel workspaceViewModel = provider.GetRequiredService<WorkspaceViewModel>();
+        Assert.Contains(workspaceViewModel, provider.GetServices<IAutoSaveParticipant>());
+
+        Assert.NotNull(provider.GetRequiredService<HomeViewModel>());
+        Assert.NotNull(provider.GetRequiredService<DiagnosticsViewModel>());
+        Assert.NotNull(provider.GetRequiredService<SettingsViewModel>());
+        Assert.NotNull(provider.GetRequiredService<MainWindowViewModel>());
+    }
+
+    [Theory]
+    [InlineData("App:MaxRecentFiles", "0")]
+    [InlineData("App:MaxRecentFiles", "-5")]
+    [InlineData("App:Logging:RetentionDays", "-1")]
+    public void AddAppConfiguration_InvalidOptions_ThrowsOptionsValidationException(string key, string invalidValue)
+    {
+        IConfiguration configuration = BuildConfiguration(new Dictionary<string, string?>
+        {
+            [key] = invalidValue
+        });
+
+        using ServiceProvider provider = BuildServiceProvider(configuration);
+
+        Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IOptions<AppOptions>>().Value);
+    }
+
+    [Fact]
+    public void AddAppLogging_AppliesLoggingLogLevelCategoryFiltersNatively()
+    {
+        IConfiguration configuration = BuildConfiguration();
+        using (ServiceProvider provider = BuildServiceProvider(configuration))
+        {
+            ILoggerFactory loggerFactory = provider.GetRequiredService<ILoggerFactory>();
+
+            ILogger microsoftLogger = loggerFactory.CreateLogger("Microsoft.Hosting.Lifetime");
+            ILogger debugCategoryLogger = loggerFactory.CreateLogger("WpfApp4.DebugCategory");
+
+            LogTestInformation(microsoftLogger, "Filtered microsoft info");
+            LogTestWarning(microsoftLogger, "Allowed microsoft warning");
+            LogTestDebug(debugCategoryLogger, "Allowed debug message");
+        }
+
+        string[] logFiles = Directory.GetFiles(_tempLogDirectory, "app-*.log");
+        string logFile = Assert.Single(logFiles);
+        string content = File.ReadAllText(logFile);
+
+        Assert.DoesNotContain("Filtered microsoft info", content, StringComparison.Ordinal);
+        Assert.Contains("[WRN] Microsoft.Hosting.Lifetime: Allowed microsoft warning", content, StringComparison.Ordinal);
+        Assert.Contains("[DBG] WpfApp4.DebugCategory: Allowed debug message", content, StringComparison.Ordinal);
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "{Message}")]
+    private static partial void LogTestInformation(ILogger logger, string message);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Message}")]
+    private static partial void LogTestWarning(ILogger logger, string message);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "{Message}")]
+    private static partial void LogTestDebug(ILogger logger, string message);
+}

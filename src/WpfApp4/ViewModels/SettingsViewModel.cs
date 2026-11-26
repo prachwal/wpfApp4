@@ -3,6 +3,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using WpfApp4.Configuration;
 using WpfApp4.Services;
@@ -17,6 +18,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private readonly ILocalizationService _localizationService;
     private readonly IShellService _shellService;
     private readonly INavigationService _navigationService;
+    private readonly ILogger<SettingsViewModel> _logger;
     private bool _isSyncing;
     private string? _statusFeedbackKey;
 
@@ -27,7 +29,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         ILocalizationService localizationService,
         IShellService shellService,
         INavigationService navigationService,
-        IOptions<AppOptions> options)
+        IOptions<AppOptions> options,
+        ILogger<SettingsViewModel> logger)
     {
         ArgumentNullException.ThrowIfNull(themeService);
         ArgumentNullException.ThrowIfNull(userSettingsService);
@@ -36,12 +39,14 @@ public sealed partial class SettingsViewModel : ViewModelBase
         ArgumentNullException.ThrowIfNull(shellService);
         ArgumentNullException.ThrowIfNull(navigationService);
         ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(logger);
 
         _themeService = themeService;
         _userSettingsService = userSettingsService;
         _localizationService = localizationService;
         _shellService = shellService;
         _navigationService = navigationService;
+        _logger = logger;
 
         ApplicationTitle = options.Value.ApplicationTitle;
         ApplicationVersion = versionProvider.InformationalVersion;
@@ -218,6 +223,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _localizationService.SetLanguage(updated.Language);
         ApplyFromSettings(updated);
         SetStatusFeedback("Settings_SavedFeedback");
+        LogSettingsSaved(_logger, updated.Theme, updated.Language, updated.AutoSaveIntervalSeconds);
     }
 
     [RelayCommand(CanExecute = nameof(HasUnsavedChanges))]
@@ -228,6 +234,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _themeService.ApplyTheme(saved.Theme);
         _localizationService.SetLanguage(saved.Language);
         ClearStatusFeedback();
+        LogSettingsReverted(_logger);
     }
 
     [RelayCommand]
@@ -238,6 +245,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _themeService.ApplyTheme(defaults.Theme);
         _localizationService.SetLanguage(defaults.Language);
         SetStatusFeedback("Settings_ResetFeedback");
+        LogSettingsReset(_logger);
     }
 
     [RelayCommand]
@@ -337,4 +345,13 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _statusFeedbackKey = null;
         StatusFeedback = null;
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Settings saved (Theme={Theme}, Language={Language}, AutoSaveSeconds={AutoSaveSeconds}).")]
+    private static partial void LogSettingsSaved(ILogger logger, AppTheme theme, string language, int autoSaveSeconds);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Settings draft reverted to saved values.")]
+    private static partial void LogSettingsReverted(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Settings reset to defaults.")]
+    private static partial void LogSettingsReset(ILogger logger);
 }

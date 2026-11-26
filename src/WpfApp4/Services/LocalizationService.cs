@@ -1,6 +1,9 @@
 using System.Globalization;
 using System.Resources;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace WpfApp4.Services;
 
@@ -8,6 +11,19 @@ public sealed partial class LocalizationService : ObservableObject, ILocalizatio
 {
     private static readonly CultureInfo DefaultCulture = CultureInfo.GetCultureInfo("pl-PL");
     private readonly ResourceManager _resourceManager = new("WpfApp4.Resources.Strings", typeof(LocalizationService).Assembly);
+    private readonly ILogger<LocalizationService> _logger;
+
+    [ActivatorUtilitiesConstructor]
+    public LocalizationService(ILogger<LocalizationService> logger)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+        _logger = logger;
+    }
+
+    public LocalizationService()
+        : this(NullLogger<LocalizationService>.Instance)
+    {
+    }
 
     public CultureInfo CurrentCulture { get; private set; } = DefaultCulture;
 
@@ -49,12 +65,14 @@ public sealed partial class LocalizationService : ObservableObject, ILocalizatio
         CultureInfo.DefaultThreadCurrentUICulture = resolved;
         CultureInfo.DefaultThreadCurrentCulture = resolved;
 
+        LogLanguageChanged(_logger, resolved.Name);
+
         OnPropertyChanged(nameof(CurrentCulture));
         OnPropertyChanged("Item[]");
         LanguageChanged?.Invoke(this, resolved);
     }
 
-    private static CultureInfo ResolveCulture(string? cultureName)
+    private CultureInfo ResolveCulture(string? cultureName)
     {
         if (string.IsNullOrWhiteSpace(cultureName))
         {
@@ -67,7 +85,14 @@ public sealed partial class LocalizationService : ObservableObject, ILocalizatio
         }
         catch (CultureNotFoundException)
         {
+            LogInvalidCultureFallback(_logger, cultureName, DefaultCulture.Name);
             return DefaultCulture;
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Application language set to '{Culture}'.")]
+    private static partial void LogLanguageChanged(ILogger logger, string culture);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Invalid culture '{CultureName}' requested; falling back to '{FallbackCulture}'.")]
+    private static partial void LogInvalidCultureFallback(ILogger logger, string cultureName, string fallbackCulture);
 }

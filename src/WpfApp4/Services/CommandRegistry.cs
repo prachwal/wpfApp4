@@ -1,8 +1,25 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
 namespace WpfApp4.Services;
 
-public sealed class CommandRegistry : ICommandRegistry
+public sealed partial class CommandRegistry : ICommandRegistry
 {
+    private readonly ILogger<CommandRegistry> _logger;
     private readonly List<CommandPaletteItem> _commands = [];
+
+    [ActivatorUtilitiesConstructor]
+    public CommandRegistry(ILogger<CommandRegistry> logger)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+        _logger = logger;
+    }
+
+    public CommandRegistry()
+        : this(NullLogger<CommandRegistry>.Instance)
+    {
+    }
 
     public IReadOnlyList<CommandPaletteItem> Commands => _commands.AsReadOnly();
 
@@ -22,6 +39,8 @@ public sealed class CommandRegistry : ICommandRegistry
         {
             _commands.Add(item);
         }
+
+        LogCommandRegistered(_logger, item.Id);
     }
 
     public bool Unregister(string id)
@@ -47,10 +66,12 @@ public sealed class CommandRegistry : ICommandRegistry
 
         if (item is null || (item.CanExecute is not null && !item.CanExecute()))
         {
+            LogCommandSkipped(_logger, id);
             return false;
         }
 
         item.Execute();
+        LogCommandExecuted(_logger, id);
         return true;
     }
 
@@ -70,4 +91,13 @@ public sealed class CommandRegistry : ICommandRegistry
 
         return matches.ToArray();
     }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Registered command '{CommandId}'.")]
+    private static partial void LogCommandRegistered(ILogger logger, string commandId);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Executed command '{CommandId}'.")]
+    private static partial void LogCommandExecuted(ILogger logger, string commandId);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Skipped command '{CommandId}' (not found or disabled).")]
+    private static partial void LogCommandSkipped(ILogger logger, string commandId);
 }

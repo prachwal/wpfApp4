@@ -1,3 +1,4 @@
+using System.Text;
 using Microsoft.Extensions.Logging;
 
 namespace WpfApp4.Services.Logging;
@@ -16,7 +17,8 @@ public sealed class FileLogger : ILogger
         _provider = provider;
     }
 
-    public IDisposable BeginScope<TState>(TState state) where TState : notnull => NullScope.Instance;
+    public IDisposable BeginScope<TState>(TState state) where TState : notnull =>
+        _provider.ScopeProvider.Push(state);
 
     public bool IsEnabled(LogLevel logLevel) =>
         logLevel != LogLevel.None && logLevel >= _provider.MinimumLevel;
@@ -41,15 +43,43 @@ public sealed class FileLogger : ILogger
             return;
         }
 
-        _provider.WriteEntry(logLevel, _categoryName, message, exception);
+        string? scopePrefix = FormatScopes();
+        string fullMessage = scopePrefix is null
+            ? message
+            : string.IsNullOrEmpty(message)
+                ? scopePrefix
+                : $"{scopePrefix} {message}";
+
+        _provider.WriteEntry(logLevel, _categoryName, fullMessage, exception);
     }
 
-    private sealed class NullScope : IDisposable
+    private string? FormatScopes()
     {
-        public static NullScope Instance { get; } = new();
+        ScopeBuffer buffer = new();
+        _provider.ScopeProvider.ForEachScope(
+            static (scope, state) =>
+            {
+                string? text = scope?.ToString();
+                if (string.IsNullOrWhiteSpace(text))
+                {
+                    return;
+                }
 
-        public void Dispose()
-        {
-        }
+                state.Builder ??= new StringBuilder();
+                if (state.Builder.Length > 0)
+                {
+                    state.Builder.Append(' ');
+                }
+
+                state.Builder.Append('[').Append(text).Append(']');
+            },
+            buffer);
+
+        return buffer.Builder is { Length: > 0 } ? buffer.Builder.ToString() : null;
+    }
+
+    private sealed class ScopeBuffer
+    {
+        public StringBuilder? Builder;
     }
 }

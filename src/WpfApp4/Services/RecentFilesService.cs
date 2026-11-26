@@ -1,39 +1,46 @@
 using System.IO;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using WpfApp4.Configuration;
 
 namespace WpfApp4.Services;
 
-public sealed class RecentFilesService : IRecentFilesService
+public sealed partial class RecentFilesService : IRecentFilesService
 {
     private readonly IUserSettingsService _userSettingsService;
     private readonly int _maxRecentFiles;
     private readonly TimeProvider _timeProvider;
+    private readonly ILogger<RecentFilesService> _logger;
 
     [ActivatorUtilitiesConstructor]
     public RecentFilesService(
         IUserSettingsService userSettingsService,
-        IOptions<AppOptions> options)
-        : this(userSettingsService, options, TimeProvider.System)
+        IOptions<AppOptions> options,
+        TimeProvider timeProvider,
+        ILogger<RecentFilesService> logger)
     {
+        ArgumentNullException.ThrowIfNull(userSettingsService);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(timeProvider);
+        ArgumentNullException.ThrowIfNull(logger);
+
+        _userSettingsService = userSettingsService;
+        _maxRecentFiles = Math.Max(1, options.Value.MaxRecentFiles);
+        _timeProvider = timeProvider;
+        _logger = logger;
+
+        _userSettingsService.SettingsChanged += (_, settings) =>
+            RecentFilesChanged?.Invoke(this, settings.RecentFiles.AsReadOnly());
     }
 
     public RecentFilesService(
         IUserSettingsService userSettingsService,
         IOptions<AppOptions> options,
-        TimeProvider timeProvider)
+        TimeProvider? timeProvider = null)
+        : this(userSettingsService, options, timeProvider ?? TimeProvider.System, NullLogger<RecentFilesService>.Instance)
     {
-        ArgumentNullException.ThrowIfNull(userSettingsService);
-        ArgumentNullException.ThrowIfNull(options);
-        ArgumentNullException.ThrowIfNull(timeProvider);
-
-        _userSettingsService = userSettingsService;
-        _maxRecentFiles = Math.Max(1, options.Value.MaxRecentFiles);
-        _timeProvider = timeProvider;
-
-        _userSettingsService.SettingsChanged += (_, settings) =>
-            RecentFilesChanged?.Invoke(this, settings.RecentFiles.AsReadOnly());
     }
 
     public IReadOnlyList<RecentFileEntry> RecentFiles => _userSettingsService.Current.RecentFiles.AsReadOnly();
@@ -68,6 +75,7 @@ public sealed class RecentFilesService : IRecentFilesService
 
         List<RecentFileEntry> normalized = NormalizeAndBound(updatedList, _maxRecentFiles);
         await SaveRecentFilesAsync(normalized, cancellationToken).ConfigureAwait(false);
+        LogRecentFileAdded(_logger, normalizedPath, normalized.Count);
     }
 
     public async Task SetPinnedAsync(string path, bool isPinned, CancellationToken cancellationToken = default)
@@ -87,6 +95,7 @@ public sealed class RecentFilesService : IRecentFilesService
         updatedList[index] = updatedList[index] with { IsPinned = isPinned };
         List<RecentFileEntry> normalized = NormalizeAndBound(updatedList, _maxRecentFiles);
         await SaveRecentFilesAsync(normalized, cancellationToken).ConfigureAwait(false);
+        LogRecentFilePinChanged(_logger, normalizedPath, isPinned);
     }
 
     public async Task RemoveAsync(string path, CancellationToken cancellationToken = default)
@@ -104,6 +113,7 @@ public sealed class RecentFilesService : IRecentFilesService
         }
 
         await SaveRecentFilesAsync(updatedList, cancellationToken).ConfigureAwait(false);
+        LogRecentFileRemoved(_logger, normalizedPath);
     }
 
     public async Task ClearAsync(bool keepPinned = true, CancellationToken cancellationToken = default)
@@ -118,6 +128,7 @@ public sealed class RecentFilesService : IRecentFilesService
         }
 
         await SaveRecentFilesAsync(updatedList, cancellationToken).ConfigureAwait(false);
+        LogRecentFilesCleared(_logger, keepPinned);
     }
 
     private Task SaveRecentFilesAsync(List<RecentFileEntry> entries, CancellationToken cancellationToken)
@@ -162,4 +173,16 @@ public sealed class RecentFilesService : IRecentFilesService
         string fileName = Path.GetFileName(normalizedPath);
         return string.IsNullOrWhiteSpace(fileName) ? normalizedPath : fileName;
     }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Added recent file '{Path}' (Total={Count}).")]
+    private static partial void LogRecentFileAdded(ILogger logger, string path, int count);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Updated pin state for recent file '{Path}' to {IsPinned}.")]
+    private static partial void LogRecentFilePinChanged(ILogger logger, string path, bool isPinned);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Removed recent file '{Path}'.")]
+    private static partial void LogRecentFileRemoved(ILogger logger, string path);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Cleared recent files (KeepPinned={KeepPinned}).")]
+    private static partial void LogRecentFilesCleared(ILogger logger, bool keepPinned);
 }

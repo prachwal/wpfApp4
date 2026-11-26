@@ -1,0 +1,95 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using WpfApp4.Configuration;
+using WpfApp4.Services;
+using WpfApp4.Services.Logging;
+using WpfApp4.ViewModels;
+using WpfApp4.Views;
+using WpfApp4.Views.Dialogs;
+
+namespace WpfApp4.DependencyInjection;
+
+public static class ServiceCollectionExtensions
+{
+    public static IServiceCollection AddAppConfiguration(this IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        services
+            .AddOptions<AppOptions>()
+            .Bind(configuration.GetSection(AppOptions.SectionName))
+            .Validate(options => options.MaxRecentFiles > 0, "App:MaxRecentFiles must be greater than 0.")
+            .Validate(options => options.Logging.RetentionDays >= 0, "App:Logging:RetentionDays must be 0 or greater.")
+            .ValidateOnStart();
+
+        return services;
+    }
+
+    public static ILoggingBuilder AddAppLogging(this ILoggingBuilder logging, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(logging);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        logging.AddConfiguration(configuration.GetSection("Logging"));
+        logging.AddFileLogger();
+        return logging;
+    }
+
+    public static IServiceCollection AddCoreServices(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<IDispatcherService, WpfDispatcherService>();
+        services.AddSingleton<IAppVersionProvider, AppVersionProvider>();
+        services.AddSingleton<IUserSettingsService, JsonUserSettingsService>();
+        services.AddSingleton<ILocalizationService, LocalizationService>();
+        services.AddSingleton<IThemeService, ThemeService>();
+        services.AddSingleton<INavigationService, NavigationService>();
+        services.AddSingleton<IDialogService, FluentDialogService>();
+        services.AddSingleton<IFileDialogService, WpfFileDialogService>();
+        services.AddSingleton<IClipboardService, WpfClipboardService>();
+        services.AddSingleton<IShellService, WindowsShellService>();
+        services.AddSingleton<IWindowStateService, WindowStateService>();
+        services.AddSingleton<Func<DialogViewModel, FluentDialogWindow>>(
+            _ => viewModel => new FluentDialogWindow { DataContext = viewModel });
+
+        return services;
+    }
+
+    public static IServiceCollection AddDesktopServices(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.AddSingleton<INotificationService, NotificationService>();
+        services.AddSingleton<IBackgroundTaskService, BackgroundTaskService>();
+        services.AddSingleton<ILogReaderService, FileLogReaderService>();
+        services.AddSingleton<IRecentFilesService, RecentFilesService>();
+        services.AddSingleton<ISingleInstanceService, SingleInstanceService>();
+        services.AddSingleton<ITrayIconService, TrayIconService>();
+        services.AddSingleton<ICommandRegistry, CommandRegistry>();
+        services.AddSingleton<AutoSaveService>();
+        services.AddSingleton<IAutoSaveService>(sp => sp.GetRequiredService<AutoSaveService>());
+        services.AddHostedService(sp => sp.GetRequiredService<AutoSaveService>());
+
+        return services;
+    }
+
+    public static IServiceCollection AddPresentation(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.AddSingleton<MainWindowViewModel>();
+        services.AddSingleton<HomeViewModel>();
+        services.AddSingleton<WorkspaceViewModel>();
+        services.AddSingleton<IAutoSaveParticipant>(sp => sp.GetRequiredService<WorkspaceViewModel>());
+        services.AddSingleton<DiagnosticsViewModel>();
+        services.AddSingleton<SettingsViewModel>();
+        services.AddSingleton<MainWindow>();
+
+        return services;
+    }
+}

@@ -1,14 +1,32 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using WpfApp4.ViewModels;
 
 namespace WpfApp4.Services;
 
-public sealed partial class NavigationService(IServiceProvider serviceProvider) : ObservableObject, INavigationService
+public sealed partial class NavigationService : ObservableObject, INavigationService
 {
-    private readonly IServiceProvider _serviceProvider = serviceProvider ?? throw new ArgumentNullException(nameof(serviceProvider));
+    private readonly IServiceProvider _serviceProvider;
+    private readonly ILogger<NavigationService> _logger;
     private readonly Stack<NavigationEntry> _backStack = new();
     private NavigationEntry? _currentEntry;
+
+    [ActivatorUtilitiesConstructor]
+    public NavigationService(IServiceProvider serviceProvider, ILogger<NavigationService> logger)
+    {
+        ArgumentNullException.ThrowIfNull(serviceProvider);
+        ArgumentNullException.ThrowIfNull(logger);
+
+        _serviceProvider = serviceProvider;
+        _logger = logger;
+    }
+
+    public NavigationService(IServiceProvider serviceProvider)
+        : this(serviceProvider, NullLogger<NavigationService>.Instance)
+    {
+    }
 
     public ViewModelBase? CurrentViewModel { get; private set; }
 
@@ -62,6 +80,7 @@ public sealed partial class NavigationService(IServiceProvider serviceProvider) 
             bool canLeave = await confirmNavigation.CanNavigateFromAsync().ConfigureAwait(true);
             if (!canLeave)
             {
+                LogBackNavigationCancelled(_logger, CurrentViewModel.GetType().Name);
                 return false;
             }
         }
@@ -69,6 +88,11 @@ public sealed partial class NavigationService(IServiceProvider serviceProvider) 
         NavigationEntry previous = _backStack.Pop();
         bool navigated = NavigateDirect(previous.ViewModelType, previous.Parameter, pushToBackStack: false);
         OnPropertyChanged(nameof(CanGoBack));
+        if (navigated)
+        {
+            LogNavigatedBack(_logger, previous.ViewModelType.Name);
+        }
+
         return navigated;
     }
 
@@ -86,11 +110,18 @@ public sealed partial class NavigationService(IServiceProvider serviceProvider) 
             bool canLeave = await confirmNavigation.CanNavigateFromAsync().ConfigureAwait(true);
             if (!canLeave)
             {
+                LogNavigationCancelled(_logger, CurrentViewModel.GetType().Name, viewModelType.Name);
                 return false;
             }
         }
 
-        return NavigateDirect(viewModelType, parameter, pushToBackStack);
+        bool navigated = NavigateDirect(viewModelType, parameter, pushToBackStack);
+        if (navigated)
+        {
+            LogNavigated(_logger, viewModelType.Name);
+        }
+
+        return navigated;
     }
 
     private bool NavigateDirect(Type viewModelType, object? parameter, bool pushToBackStack)
@@ -126,6 +157,18 @@ public sealed partial class NavigationService(IServiceProvider serviceProvider) 
     {
         await task.ConfigureAwait(false);
     }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Navigated to '{ViewModelName}'.")]
+    private static partial void LogNavigated(ILogger logger, string viewModelName);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Navigated back to '{ViewModelName}'.")]
+    private static partial void LogNavigatedBack(ILogger logger, string viewModelName);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Navigation from '{CurrentViewModel}' to '{TargetViewModel}' was cancelled.")]
+    private static partial void LogNavigationCancelled(ILogger logger, string currentViewModel, string targetViewModel);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Back navigation from '{CurrentViewModel}' was cancelled.")]
+    private static partial void LogBackNavigationCancelled(ILogger logger, string currentViewModel);
 
     private sealed record NavigationEntry(Type ViewModelType, object? Parameter);
 }

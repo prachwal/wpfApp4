@@ -10,7 +10,7 @@ using WpfApp4.Configuration;
 namespace WpfApp4.Services.Logging;
 
 [ProviderAlias("File")]
-public sealed class FileLoggerProvider : ILoggerProvider
+public sealed class FileLoggerProvider : ILoggerProvider, ISupportExternalScope
 {
     private const string FilePrefix = "app-";
     private const string FileExtension = ".log";
@@ -21,23 +21,31 @@ public sealed class FileLoggerProvider : ILoggerProvider
     private readonly TimeProvider _timeProvider;
     private readonly int _retentionDays;
 
+    private IExternalScopeProvider _scopeProvider = new LoggerExternalScopeProvider();
     private StreamWriter? _writer;
     private DateOnly _currentFileDate;
     private bool _disposed;
 
     [ActivatorUtilitiesConstructor]
-    public FileLoggerProvider(IOptions<AppOptions> options)
-        : this(options?.Value.Logging ?? new LoggingOptions(), TimeProvider.System)
+    public FileLoggerProvider(IOptions<AppOptions> options, TimeProvider timeProvider)
+        : this(options?.Value.Logging ?? new LoggingOptions(), timeProvider, enforceMinimumLevel: false)
     {
     }
 
     public FileLoggerProvider(LoggingOptions options, TimeProvider? timeProvider = null)
+        : this(options, timeProvider, enforceMinimumLevel: true)
+    {
+    }
+
+    private FileLoggerProvider(LoggingOptions options, TimeProvider? timeProvider, bool enforceMinimumLevel)
     {
         ArgumentNullException.ThrowIfNull(options);
 
         _timeProvider = timeProvider ?? TimeProvider.System;
         LogDirectory = ResolveLogDirectory(options);
-        MinimumLevel = Enum.IsDefined(options.MinimumLevel) ? options.MinimumLevel : LogLevel.Information;
+        MinimumLevel = enforceMinimumLevel
+            ? (Enum.IsDefined(options.MinimumLevel) ? options.MinimumLevel : LogLevel.Information)
+            : LogLevel.Trace;
         _retentionDays = options.RetentionDays;
 
         Directory.CreateDirectory(LogDirectory);
@@ -47,6 +55,14 @@ public sealed class FileLoggerProvider : ILoggerProvider
     public string LogDirectory { get; }
 
     public LogLevel MinimumLevel { get; }
+
+    internal IExternalScopeProvider ScopeProvider => _scopeProvider;
+
+    public void SetScopeProvider(IExternalScopeProvider scopeProvider)
+    {
+        ArgumentNullException.ThrowIfNull(scopeProvider);
+        _scopeProvider = scopeProvider;
+    }
 
     public static string ResolveLogDirectory(LoggingOptions? options)
     {

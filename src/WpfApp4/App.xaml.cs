@@ -1,14 +1,12 @@
 using System.Windows;
-using System.Windows.Threading;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using WpfApp4.Configuration;
+using WpfApp4.DependencyInjection;
 using WpfApp4.Services;
-using WpfApp4.Services.Logging;
-using WpfApp4.ViewModels;
 using WpfApp4.Views;
 
 namespace WpfApp4;
@@ -26,62 +24,31 @@ public sealed partial class App : Application, IDisposable
             .SetBasePath(AppContext.BaseDirectory)
             .AddJsonFile("appsettings.json", optional: true, reloadOnChange: true);
 
-        ConfigureServices(builder.Services, builder.Configuration);
+        builder.Logging.AddAppLogging(builder.Configuration);
+
+        builder.Services
+            .AddAppConfiguration(builder.Configuration)
+            .AddCoreServices()
+            .AddDesktopServices()
+            .AddPresentation();
 
         _host = builder.Build();
-    }
-
-    private static void ConfigureServices(IServiceCollection services, ConfigurationManager configuration)
-    {
-        services.Configure<AppOptions>(configuration.GetSection(AppOptions.SectionName));
-
-        // Logging
-        services.AddSingleton<ILoggerProvider, FileLoggerProvider>();
-
-        // Services
-        services.AddSingleton<IAppVersionProvider, AppVersionProvider>();
-        services.AddSingleton<IUserSettingsService, JsonUserSettingsService>();
-        services.AddSingleton<ILocalizationService, LocalizationService>();
-        services.AddSingleton<IThemeService, ThemeService>();
-        services.AddSingleton<INavigationService, NavigationService>();
-        services.AddSingleton<IDialogService, FluentDialogService>();
-        services.AddSingleton<IFileDialogService, WpfFileDialogService>();
-        services.AddSingleton<INotificationService, NotificationService>();
-        services.AddSingleton<IBackgroundTaskService, BackgroundTaskService>();
-        services.AddSingleton<IClipboardService, WpfClipboardService>();
-        services.AddSingleton<IShellService, WindowsShellService>();
-        services.AddSingleton<IWindowStateService, WindowStateService>();
-        services.AddSingleton<ILogReaderService, FileLogReaderService>();
-        services.AddSingleton<IRecentFilesService, RecentFilesService>();
-        services.AddSingleton<ISingleInstanceService, SingleInstanceService>();
-        services.AddSingleton<ITrayIconService, TrayIconService>();
-        services.AddSingleton<ICommandRegistry, CommandRegistry>();
-        services.AddSingleton<AutoSaveService>();
-        services.AddSingleton<IAutoSaveService>(sp => sp.GetRequiredService<AutoSaveService>());
-        services.AddHostedService(sp => sp.GetRequiredService<AutoSaveService>());
-
-        // ViewModels
-        services.AddSingleton<MainWindowViewModel>();
-        services.AddSingleton<HomeViewModel>();
-        services.AddSingleton<WorkspaceViewModel>();
-        services.AddSingleton<IAutoSaveParticipant>(sp => sp.GetRequiredService<WorkspaceViewModel>());
-        services.AddSingleton<DiagnosticsViewModel>();
-        services.AddSingleton<SettingsViewModel>();
-
-        // Views
-        services.AddSingleton<MainWindow>();
     }
 
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
 
+        ILogger<App> logger = _host.Services.GetRequiredService<ILogger<App>>();
+        IAppVersionProvider versionProvider = _host.Services.GetRequiredService<IAppVersionProvider>();
         AppOptions appOptions = _host.Services.GetRequiredService<IOptions<AppOptions>>().Value;
+
         if (appOptions.EnableSingleInstance)
         {
             ISingleInstanceService singleInstanceService = _host.Services.GetRequiredService<ISingleInstanceService>();
             if (!singleInstanceService.TryAcquirePrimary(e.Args))
             {
+                LogSecondaryInstanceExiting(logger, versionProvider.InformationalVersion);
                 Shutdown();
                 return;
             }
@@ -103,6 +70,13 @@ public sealed partial class App : Application, IDisposable
         IThemeService themeService = _host.Services.GetRequiredService<IThemeService>();
         themeService.ApplyTheme(loadedSettings.Theme);
 
+        LogApplicationStarted(
+            logger,
+            versionProvider.InformationalVersion,
+            appOptions.EnableSingleInstance,
+            themeService.CurrentTheme,
+            localizationService.CurrentCulture.Name);
+
         MainWindow mainWindow = _host.Services.GetRequiredService<MainWindow>();
         MainWindow = mainWindow;
         mainWindow.Show();
@@ -110,7 +84,8 @@ public sealed partial class App : Application, IDisposable
 
     private void OnSecondInstanceActivated(object? sender, IReadOnlyList<string> args)
     {
-        Dispatcher.InvokeAsync(() =>
+        IDispatcherService dispatcherService = _host.Services.GetRequiredService<IDispatcherService>();
+        _ = dispatcherService.InvokeAsync(() =>
         {
             if (MainWindow is not { } window)
             {
@@ -130,9 +105,13 @@ public sealed partial class App : Application, IDisposable
 
     protected override async void OnExit(ExitEventArgs e)
     {
+        ILogger<App> logger = _host.Services.GetRequiredService<ILogger<App>>();
+        LogHostStopping(logger);
+
         try
         {
             await _host.StopAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+            LogHostStopped(logger);
         }
         finally
         {
@@ -186,6 +165,23 @@ public sealed partial class App : Application, IDisposable
             args.SetObserved();
         };
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Application started (Version={Version}, SingleInstance={SingleInstanceEnabled}, Theme={Theme}, Language={Language}).")]
+    private static partial void LogApplicationStarted(
+        ILogger logger,
+        string version,
+        bool singleInstanceEnabled,
+        AppTheme theme,
+        string language);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Secondary instance forwarded arguments and is exiting (Version={Version}).")]
+    private static partial void LogSecondaryInstanceExiting(ILogger logger, string version);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Stopping application host.")]
+    private static partial void LogHostStopping(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Application host stopped cleanly.")]
+    private static partial void LogHostStopped(ILogger logger);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Unhandled UI dispatcher exception.")]
     private static partial void LogUnhandledDispatcherException(ILogger logger, Exception exception);

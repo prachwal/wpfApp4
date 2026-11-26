@@ -170,7 +170,7 @@ public sealed class AutoSaveServiceTests
     public async Task WorkspaceViewModel_ImplementsIAutoSaveParticipant()
     {
         LocalizationService localizationService = new();
-        WorkspaceViewModel vm = new(localizationService);
+        WorkspaceViewModel vm = new(localizationService, NullLogger<WorkspaceViewModel>.Instance);
 
         Assert.False(vm.HasPendingChanges);
 

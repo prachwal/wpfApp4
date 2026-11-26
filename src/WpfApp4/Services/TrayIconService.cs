@@ -1,10 +1,14 @@
 using System.Drawing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using WinForms = System.Windows.Forms;
 
 namespace WpfApp4.Services;
 
-public sealed class TrayIconService : ITrayIconService
+public sealed partial class TrayIconService : ITrayIconService
 {
+    private readonly ILogger<TrayIconService> _logger;
     private WinForms.NotifyIcon? _notifyIcon;
     private WinForms.ContextMenuStrip? _contextMenu;
     private WinForms.ToolStripMenuItem? _showMenuItem;
@@ -13,6 +17,18 @@ public sealed class TrayIconService : ITrayIconService
     private string _showLabel = "Show";
     private string _exitLabel = "Exit";
     private bool _disposed;
+
+    [ActivatorUtilitiesConstructor]
+    public TrayIconService(ILogger<TrayIconService> logger)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+        _logger = logger;
+    }
+
+    public TrayIconService()
+        : this(NullLogger<TrayIconService>.Instance)
+    {
+    }
 
     public bool IsVisible => _notifyIcon?.Visible ?? false;
 
@@ -35,6 +51,7 @@ public sealed class TrayIconService : ITrayIconService
         if (_notifyIcon is not null)
         {
             _notifyIcon.Visible = true;
+            LogTrayShown(_logger);
         }
     }
 
@@ -46,6 +63,7 @@ public sealed class TrayIconService : ITrayIconService
         }
 
         _notifyIcon.Visible = false;
+        LogTrayHidden(_logger);
     }
 
     public void UpdateTooltip(string tooltip)
@@ -114,11 +132,13 @@ public sealed class TrayIconService : ITrayIconService
 
     private void OnShowClicked(object? sender, EventArgs e)
     {
+        LogTrayShowRequested(_logger);
         ShowRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private void OnExitClicked(object? sender, EventArgs e)
     {
+        LogTrayExitRequested(_logger);
         ExitRequested?.Invoke(this, EventArgs.Empty);
     }
 
@@ -156,4 +176,16 @@ public sealed class TrayIconService : ITrayIconService
         _contextMenu?.Dispose();
         _contextMenu = null;
     }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Tray icon shown.")]
+    private static partial void LogTrayShown(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Tray icon hidden.")]
+    private static partial void LogTrayHidden(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Tray icon restore window requested.")]
+    private static partial void LogTrayShowRequested(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Tray icon exit requested.")]
+    private static partial void LogTrayExitRequested(ILogger logger);
 }
