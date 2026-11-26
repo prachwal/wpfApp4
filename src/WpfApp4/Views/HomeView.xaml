@@ -8,6 +8,7 @@
                 Padding="0,0,16,0">
     <StackPanel x:Name="RootContainer"
                 HorizontalAlignment="Stretch"
+                MaxWidth="1400"
                 b:ResponsiveBehavior.WideBreakpoint="880">
       <controls:PageHeader Title="{Binding Title}"
                            Subtitle="{Binding Loc[Home_Intro]}"

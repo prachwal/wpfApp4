@@ -12,7 +12,8 @@
       <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
         <TextBlock Text="{Binding Title, ElementName=Root}"
                    FontSize="14"
-                   FontWeight="Medium" />
+                   FontWeight="Medium"
+                   TextWrapping="Wrap" />
         <TextBlock Text="{Binding Description, ElementName=Root}"
                    FontSize="12"
                    Opacity="0.7"

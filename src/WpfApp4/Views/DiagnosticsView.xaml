@@ -4,7 +4,7 @@
              xmlns:controls="clr-namespace:WpfApp4.Controls"
              xmlns:logging="clr-namespace:Microsoft.Extensions.Logging;assembly=Microsoft.Extensions.Logging.Abstractions"
              xmlns:services="clr-namespace:WpfApp4.Services">
-  <DockPanel HorizontalAlignment="Stretch" LastChildFill="True">
+  <DockPanel HorizontalAlignment="Stretch" MaxWidth="1400" LastChildFill="True">
     <StackPanel DockPanel.Dock="Top" Margin="0,0,0,14">
       <controls:PageHeader Title="{Binding Title}"
                            Subtitle="{Binding Loc[Diagnostics_Intro]}"
@@ -50,8 +50,7 @@
     </StackPanel>
 
     <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
-      <TextBlock DockPanel.Dock="Left"
-                 Text="{Binding SummaryText}"
+      <TextBlock Text="{Binding SummaryText}"
                  Style="{DynamicResource MutedCaptionTextStyle}"
                  VerticalAlignment="Center" />
       <TextBlock Text="{Binding LogDirectory}"

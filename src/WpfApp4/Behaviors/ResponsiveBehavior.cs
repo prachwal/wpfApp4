@@ -9,7 +9,7 @@ public static class ResponsiveBehavior
             "WideBreakpoint",
             typeof(double),
             typeof(ResponsiveBehavior),
-            new PropertyMetadata(900.0, OnWideBreakpointChanged));
+            new PropertyMetadata(double.NaN, OnWideBreakpointChanged));
 
     public static readonly DependencyProperty IsWideProperty =
         DependencyProperty.RegisterAttached(

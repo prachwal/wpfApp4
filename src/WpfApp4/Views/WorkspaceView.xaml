@@ -6,6 +6,7 @@
              xmlns:vm="clr-namespace:WpfApp4.ViewModels">
   <DockPanel x:Name="RootPanel"
              HorizontalAlignment="Stretch"
+             MaxWidth="1400"
              LastChildFill="True"
              b:ResponsiveBehavior.WideBreakpoint="840">
     <StackPanel DockPanel.Dock="Top" Margin="0,0,0,14">

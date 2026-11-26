@@ -8,6 +8,7 @@
                 Padding="0,0,16,0">
     <StackPanel x:Name="RootContainer"
                 HorizontalAlignment="Stretch"
+                MaxWidth="1400"
                 b:ResponsiveBehavior.WideBreakpoint="960">
       <controls:PageHeader Title="{Binding Title}"
                            Subtitle="{Binding Loc[Settings_Intro]}"
@@ -72,66 +73,19 @@
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto" />
           <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Card 1: Appearance -->
-        <Border Margin="0,0,0,16">
+        <!-- Card 1: General & Behavior -->
+        <Border>
           <Border.Style>
             <Style TargetType="Border" BasedOn="{StaticResource FluentCardBorderStyle}">
               <Setter Property="Grid.Row" Value="0" />
               <Setter Property="Grid.Column" Value="0" />
-              <Style.Triggers>
-                <DataTrigger Binding="{Binding Path=(b:ResponsiveBehavior.IsWide), ElementName=RootContainer}"
-                             Value="True">
-                  <Setter Property="Grid.Row" Value="0" />
-                  <Setter Property="Grid.Column" Value="2" />
-                </DataTrigger>
-              </Style.Triggers>
-            </Style>
-          </Border.Style>
-          <StackPanel>
-            <TextBlock Text="{Binding Loc[Settings_AppearanceTitle]}"
-                       FontSize="16"
-                       FontWeight="SemiBold"
-                       Margin="0,0,0,4" />
-            <TextBlock Text="{Binding Loc[Settings_AppearanceDescription]}"
-                       FontSize="13"
-                       Opacity="0.75"
-                       TextWrapping="Wrap"
-                       Margin="0,0,0,16" />
-
-            <controls:SettingRow Title="{Binding Loc[Settings_ThemeLabel]}"
-                                 Description="{Binding Loc[Settings_ThemeDescription]}"
-                                 ShowDivider="True">
-              <ComboBox ItemsSource="{Binding AvailableThemes}"
-                        DisplayMemberPath="Label"
-                        SelectedValuePath="Value"
-                        SelectedValue="{Binding SelectedTheme, Mode=TwoWay}"
-                        Width="180" />
-            </controls:SettingRow>
-
-            <controls:SettingRow Title="{Binding Loc[Settings_ShowStatusBarLabel]}">
-              <CheckBox IsChecked="{Binding ShowStatusBar, Mode=TwoWay}" />
-            </controls:SettingRow>
-          </StackPanel>
-        </Border>
-
-        <!-- Card 2: General & Behavior -->
-        <Border>
-          <Border.Style>
-            <Style TargetType="Border" BasedOn="{StaticResource FluentCardBorderStyle}">
-              <Setter Property="Grid.Row" Value="1" />
-              <Setter Property="Grid.Column" Value="0" />
-              <Setter Property="Grid.RowSpan" Value="1" />
               <Setter Property="Margin" Value="0,0,0,16" />
               <Setter Property="VerticalAlignment" Value="Top" />
               <Style.Triggers>
                 <DataTrigger Binding="{Binding Path=(b:ResponsiveBehavior.IsWide), ElementName=RootContainer}"
                              Value="True">
-                  <Setter Property="Grid.Row" Value="0" />
-                  <Setter Property="Grid.Column" Value="0" />
-                  <Setter Property="Grid.RowSpan" Value="2" />
                   <Setter Property="Margin" Value="0" />
                   <Setter Property="VerticalAlignment" Value="Stretch" />
                 </DataTrigger>
@@ -186,68 +140,102 @@
           </StackPanel>
         </Border>
 
-        <!-- Card 3: Application Info & Diagnostics -->
-        <Border>
-          <Border.Style>
-            <Style TargetType="Border" BasedOn="{StaticResource FluentCardBorderStyle}">
-              <Setter Property="Grid.Row" Value="2" />
+        <!-- Right Column Stack: Appearance + Application Info -->
+        <StackPanel>
+          <StackPanel.Style>
+            <Style TargetType="StackPanel">
+              <Setter Property="Grid.Row" Value="1" />
               <Setter Property="Grid.Column" Value="0" />
               <Style.Triggers>
                 <DataTrigger Binding="{Binding Path=(b:ResponsiveBehavior.IsWide), ElementName=RootContainer}"
                              Value="True">
-                  <Setter Property="Grid.Row" Value="1" />
+                  <Setter Property="Grid.Row" Value="0" />
                   <Setter Property="Grid.Column" Value="2" />
                 </DataTrigger>
               </Style.Triggers>
             </Style>
-          </Border.Style>
-          <StackPanel>
-            <TextBlock Text="{Binding Loc[Settings_AboutTitle]}"
-                       FontSize="16"
-                       FontWeight="SemiBold"
-                       Margin="0,0,0,12" />
-            <Grid Margin="0,0,0,14">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="160" />
-                <ColumnDefinition Width="*" />
-              </Grid.ColumnDefinitions>
-              <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-              </Grid.RowDefinitions>
+          </StackPanel.Style>
 
-              <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Loc[Settings_AppNameLabel]}" Opacity="0.7" Margin="0,0,12,6" TextWrapping="Wrap" />
-              <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding ApplicationTitle}" FontWeight="Medium" Margin="0,0,0,6" TextWrapping="Wrap" />
+          <!-- Card 2: Appearance -->
+          <Border Style="{DynamicResource FluentCardBorderStyle}"
+                  Margin="0,0,0,16">
+            <StackPanel>
+              <TextBlock Text="{Binding Loc[Settings_AppearanceTitle]}"
+                         FontSize="16"
+                         FontWeight="SemiBold"
+                         Margin="0,0,0,4" />
+              <TextBlock Text="{Binding Loc[Settings_AppearanceDescription]}"
+                         FontSize="13"
+                         Opacity="0.75"
+                         TextWrapping="Wrap"
+                         Margin="0,0,0,16" />
 
-              <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding Loc[Settings_VersionLabel]}" Opacity="0.7" Margin="0,0,12,6" TextWrapping="Wrap" />
-              <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ApplicationVersion}" Margin="0,0,0,6" TextWrapping="Wrap" />
+              <controls:SettingRow Title="{Binding Loc[Settings_ThemeLabel]}"
+                                   Description="{Binding Loc[Settings_ThemeDescription]}"
+                                   ShowDivider="True">
+                <ComboBox ItemsSource="{Binding AvailableThemes}"
+                          DisplayMemberPath="Label"
+                          SelectedValuePath="Value"
+                          SelectedValue="{Binding SelectedTheme, Mode=TwoWay}"
+                          Width="180" />
+              </controls:SettingRow>
 
-              <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding Loc[Settings_RuntimeLabel]}" Opacity="0.7" Margin="0,0,12,6" TextWrapping="Wrap" />
-              <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding FrameworkDescription}" Margin="0,0,0,6" TextWrapping="Wrap" />
+              <controls:SettingRow Title="{Binding Loc[Settings_ShowStatusBarLabel]}">
+                <CheckBox IsChecked="{Binding ShowStatusBar, Mode=TwoWay}" />
+              </controls:SettingRow>
+            </StackPanel>
+          </Border>
 
-              <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding Loc[Settings_BaseDirLabel]}" Opacity="0.7" Margin="0,0,12,6" TextWrapping="Wrap" />
-              <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding BaseDirectory}" TextWrapping="Wrap" Margin="0,0,0,6" />
+          <!-- Card 3: Application Info & Diagnostics -->
+          <Border Style="{DynamicResource FluentCardBorderStyle}">
+            <StackPanel>
+              <TextBlock Text="{Binding Loc[Settings_AboutTitle]}"
+                         FontSize="16"
+                         FontWeight="SemiBold"
+                         Margin="0,0,0,12" />
+              <Grid Margin="0,0,0,14">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="160" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
 
-              <TextBlock Grid.Row="4" Grid.Column="0" Text="{Binding Loc[Settings_SettingsFileLabel]}" Opacity="0.7" Margin="0,0,12,0" TextWrapping="Wrap" />
-              <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding SettingsFilePath}" TextWrapping="Wrap" />
-            </Grid>
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding Loc[Settings_AppNameLabel]}" Opacity="0.7" Margin="0,0,12,6" TextWrapping="Wrap" />
+                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding ApplicationTitle}" FontWeight="Medium" Margin="0,0,0,6" TextWrapping="Wrap" />
 
-            <WrapPanel>
-              <Button Content="{Binding Loc[Settings_OpenDiagnosticsButton]}"
-                      Command="{Binding OpenDiagnosticsCommand}"
-                      Style="{DynamicResource AccentButtonStyle}"
-                      Padding="14,7"
-                      Margin="0,0,10,6" />
-              <Button Content="{Binding Loc[Settings_OpenLogsButton]}"
-                      Command="{Binding OpenLogsFolderCommand}"
-                      Padding="14,7"
-                      Margin="0,0,0,6" />
-            </WrapPanel>
-          </StackPanel>
-        </Border>
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding Loc[Settings_VersionLabel]}" Opacity="0.7" Margin="0,0,12,6" TextWrapping="Wrap" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ApplicationVersion}" Margin="0,0,0,6" TextWrapping="Wrap" />
+
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="{Binding Loc[Settings_RuntimeLabel]}" Opacity="0.7" Margin="0,0,12,6" TextWrapping="Wrap" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding FrameworkDescription}" Margin="0,0,0,6" TextWrapping="Wrap" />
+
+                <TextBlock Grid.Row="3" Grid.Column="0" Text="{Binding Loc[Settings_BaseDirLabel]}" Opacity="0.7" Margin="0,0,12,6" TextWrapping="Wrap" />
+                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding BaseDirectory}" TextWrapping="Wrap" Margin="0,0,0,6" />
+
+                <TextBlock Grid.Row="4" Grid.Column="0" Text="{Binding Loc[Settings_SettingsFileLabel]}" Opacity="0.7" Margin="0,0,12,0" TextWrapping="Wrap" />
+                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding SettingsFilePath}" TextWrapping="Wrap" />
+              </Grid>
+
+              <WrapPanel>
+                <Button Content="{Binding Loc[Settings_OpenDiagnosticsButton]}"
+                        Command="{Binding OpenDiagnosticsCommand}"
+                        Style="{DynamicResource AccentButtonStyle}"
+                        Padding="14,7"
+                        Margin="0,0,10,6" />
+                <Button Content="{Binding Loc[Settings_OpenLogsButton]}"
+                        Command="{Binding OpenLogsFolderCommand}"
+                        Padding="14,7"
+                        Margin="0,0,0,6" />
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+        </StackPanel>
       </Grid>
     </StackPanel>
   </ScrollViewer>
