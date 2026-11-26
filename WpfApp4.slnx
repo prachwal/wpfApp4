@@ -1,8 +1,22 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/WpfApp4.Abstractions/WpfApp4.Abstractions.csproj" />
     <Project Path="src/WpfApp4/WpfApp4.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/">
+    <Project Path="src/Modules/WpfApp4.Modules.Diagnostics/WpfApp4.Modules.Diagnostics.csproj" />
+    <Project Path="src/Modules/WpfApp4.Modules.Home/WpfApp4.Modules.Home.csproj" />
+    <Project Path="src/Modules/WpfApp4.Modules.Settings/WpfApp4.Modules.Settings.csproj" />
+    <Project Path="src/Modules/WpfApp4.Modules.Workspace/WpfApp4.Modules.Workspace.csproj" />
+  </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/WpfApp4.Abstractions.Tests/WpfApp4.Abstractions.Tests.csproj" />
     <Project Path="tests/WpfApp4.Tests/WpfApp4.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Modules/">
+    <Project Path="tests/Modules/WpfApp4.Modules.Diagnostics.Tests/WpfApp4.Modules.Diagnostics.Tests.csproj" />
+    <Project Path="tests/Modules/WpfApp4.Modules.Home.Tests/WpfApp4.Modules.Home.Tests.csproj" />
+    <Project Path="tests/Modules/WpfApp4.Modules.Settings.Tests/WpfApp4.Modules.Settings.Tests.csproj" />
+    <Project Path="tests/Modules/WpfApp4.Modules.Workspace.Tests/WpfApp4.Modules.Workspace.Tests.csproj" />
   </Folder>
 </Solution>

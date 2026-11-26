@@ -4,8 +4,9 @@
 - **WPF `.NET 10`** (`net10.0-windows`), C# 14 (`Nullable`, `ImplicitUsings`, `AnalysisLevel=latest-recommended`).
 - **Fluent Theme**: `ThemeMode="System"` in `App.xaml`, runtime switching via `IThemeService` (`System`, `Light`, `Dark`).
 - **Hosting & DI**: `Microsoft.Extensions.Hosting` in `src/WpfApp4/App.xaml.cs`, options in `AppOptions` (`appsettings.json`), persisted settings via `IUserSettingsService`.
-- **MVVM & Localization**: `CommunityToolkit.Mvvm`, ViewModel-first navigation (`INavigationService` + `Views/ViewTemplates.xaml`), runtime i18n via `ILocalizationService` (`pl-PL` default, `en-US`) backed by `Resources/Strings*.resx`.
-- **Versioning & Tests**: Global MSBuild version overrides (`-p:AppVersion=X.Y.Z`) in `Directory.Build.props` (`IAppVersionProvider`); `xUnit` tests in `tests/WpfApp4.Tests/`.
+- **MVVM & Localization**: `CommunityToolkit.Mvvm`, ViewModel-first navigation (`INavigationService` + per-module `*Templates.xaml`), runtime i18n via `ILocalizationService` (`pl-PL` default, `en-US`) backed by `Resources/Strings*.resx`.
+- **Modular Architecture**: Shared contracts in `WpfApp4.Abstractions`; per-page modules in `src/Modules/WpfApp4.Modules.*` dynamically loaded via `App:Modules` in `appsettings.json`.
+- **Versioning & Tests**: Global MSBuild version overrides (`-p:AppVersion=X.Y.Z`) in `Directory.Build.props` (`IAppVersionProvider`); `xUnit` test assemblies aligned 1:1 in `tests/` (`WpfApp4.Tests`, `WpfApp4.Abstractions.Tests`) and `tests/Modules/` (`WpfApp4.Modules.*.Tests`).
 
 ## Engineering Rules
 - **Central Package Management**: Versions only in `Directory.Packages.props`; never in `.csproj`.

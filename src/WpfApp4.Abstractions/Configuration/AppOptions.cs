@@ -17,4 +17,6 @@ public sealed class AppOptions
     public bool EnableSingleInstance { get; set; } = true;
 
     public LoggingOptions Logging { get; set; } = new();
+
+    public ModulesOptions Modules { get; set; } = new();
 }

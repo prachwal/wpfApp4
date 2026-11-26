@@ -24,6 +24,23 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\WpfApp4\WpfApp4.csproj" />
+    <ProjectReference Include="..\..\src\WpfApp4.Abstractions\WpfApp4.Abstractions.csproj" />
   </ItemGroup>
+
+  <Target Name="CopyHostModules" AfterTargets="Build">
+    <MSBuild Projects="..\..\src\WpfApp4\WpfApp4.csproj" Targets="GetTargetPath">
+      <Output TaskParameter="TargetOutputs" ItemName="_HostTarget" />
+    </MSBuild>
+    <PropertyGroup>
+      <_HostModulesDir>%(_HostTarget.RootDir)%(_HostTarget.Directory)Modules\</_HostModulesDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <_HostModuleFiles Include="$(_HostModulesDir)**\*" Condition="Exists('$(_HostModulesDir)')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_HostModuleFiles)"
+          DestinationFiles="@(_HostModuleFiles->'$(OutDir)Modules\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true"
+          Condition="'@(_HostModuleFiles)' != ''" />
+  </Target>
 
 </Project>

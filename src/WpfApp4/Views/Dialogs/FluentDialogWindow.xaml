@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:b="clr-namespace:WpfApp4.Behaviors"
-        xmlns:services="clr-namespace:WpfApp4.Services"
+        xmlns:services="clr-namespace:WpfApp4.Services;assembly=WpfApp4.Abstractions"
         Title="{Binding Title}"
         MinWidth="420"
         MaxWidth="620"

@@ -7,8 +7,10 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using WpfApp4.Configuration;
 using WpfApp4.DependencyInjection;
+using WpfApp4.Modules;
 using WpfApp4.Services;
 using WpfApp4.Services.Logging;
+using WpfApp4.Services.Modules;
 using WpfApp4.Views;
 
 namespace WpfApp4;
@@ -62,6 +64,10 @@ public sealed partial class App : Application, IDisposable
             IThemeService themeService = _host.Services.GetRequiredService<IThemeService>();
             themeService.ApplyTheme(loadedSettings.Theme);
 
+            IModuleCatalog moduleCatalog = _host.Services.GetRequiredService<IModuleCatalog>();
+            LogModuleCatalogStatus(logger, moduleCatalog);
+            MergeModuleResourceDictionaries(moduleCatalog, logger);
+
             await _host.StartAsync().ConfigureAwait(true);
             _hostStarted = true;
 
@@ -93,10 +99,13 @@ public sealed partial class App : Application, IDisposable
 
         builder.Logging.AddAppLogging(builder.Configuration);
 
+        ModuleCatalog moduleCatalog = ModuleLoader.LoadModules(builder.Configuration);
+
         builder.Services
             .AddAppConfiguration(builder.Configuration)
             .AddCoreServices()
             .AddDesktopServices()
+            .AddModules(moduleCatalog, builder.Configuration)
             .AddPresentation();
 
         return builder.Build();
@@ -381,6 +390,51 @@ public sealed partial class App : Application, IDisposable
 
     [LoggerMessage(Level = LogLevel.Critical, Message = "Unhandled AppDomain exception (IsTerminating={IsTerminating}).")]
     private static partial void LogUnhandledAppDomainException(ILogger logger, bool isTerminating, Exception exception);
+
+    private void MergeModuleResourceDictionaries(IModuleCatalog moduleCatalog, ILogger logger)
+    {
+        foreach (IAppModule module in moduleCatalog.LoadedModules)
+        {
+            foreach (Uri uri in module.GetResourceDictionaryUris())
+            {
+                try
+                {
+                    ResourceDictionary dictionary = new() { Source = uri };
+                    Resources.MergedDictionaries.Add(dictionary);
+                    LogModuleResourceMerged(logger, module.Id, uri);
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    LogModuleResourceMergeFailed(logger, module.Id, uri, ex);
+                }
+            }
+        }
+    }
+
+    private static void LogModuleCatalogStatus(ILogger logger, IModuleCatalog moduleCatalog)
+    {
+        LogModulesSummary(logger, moduleCatalog.LoadedModules.Count, moduleCatalog.Entries.Count);
+
+        foreach (LoadedModuleInfo entry in moduleCatalog.Entries)
+        {
+            if (!entry.IsLoaded && !string.IsNullOrWhiteSpace(entry.ErrorMessage))
+            {
+                LogModuleEntryError(logger, entry.Id, entry.AssemblyPath, entry.ErrorMessage);
+            }
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Module catalog initialized (Loaded={LoadedCount}, TotalEntries={TotalEntries}).")]
+    private static partial void LogModulesSummary(ILogger logger, int loadedCount, int totalEntries);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Module '{ModuleId}' failed to load from '{AssemblyPath}': {ErrorMessage}")]
+    private static partial void LogModuleEntryError(ILogger logger, string moduleId, string assemblyPath, string errorMessage);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Merged resource dictionary '{Uri}' from module '{ModuleId}'.")]
+    private static partial void LogModuleResourceMerged(ILogger logger, string moduleId, Uri uri);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Failed to merge resource dictionary '{Uri}' from module '{ModuleId}'.")]
+    private static partial void LogModuleResourceMergeFailed(ILogger logger, string moduleId, Uri uri, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Unobserved task exception.")]
     private static partial void LogUnobservedTaskException(ILogger logger, Exception exception);

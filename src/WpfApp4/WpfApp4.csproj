@@ -21,9 +21,63 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\WpfApp4.Abstractions\WpfApp4.Abstractions.csproj" />
+    <ProjectReference Include="..\Modules\WpfApp4.Modules.Home\WpfApp4.Modules.Home.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Private>false</Private>
+    </ProjectReference>
+    <ProjectReference Include="..\Modules\WpfApp4.Modules.Workspace\WpfApp4.Modules.Workspace.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Private>false</Private>
+    </ProjectReference>
+    <ProjectReference Include="..\Modules\WpfApp4.Modules.Diagnostics\WpfApp4.Modules.Diagnostics.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Private>false</Private>
+    </ProjectReference>
+    <ProjectReference Include="..\Modules\WpfApp4.Modules.Settings\WpfApp4.Modules.Settings.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Private>false</Private>
+    </ProjectReference>
+  </ItemGroup>
+
+  <ItemGroup>
     <None Update="appsettings.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>
+
+  <ItemGroup>
+    <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Home\WpfApp4.Modules.Home.csproj" />
+    <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Workspace\WpfApp4.Modules.Workspace.csproj" />
+    <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Diagnostics\WpfApp4.Modules.Diagnostics.csproj" />
+    <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Settings\WpfApp4.Modules.Settings.csproj" />
+  </ItemGroup>
+
+  <Target Name="CopyModuleOutputs" AfterTargets="Build;Publish">
+    <MSBuild Projects="@(_AppModuleProject)"
+             Targets="GetTargetPath">
+      <Output TaskParameter="TargetOutputs" ItemName="_ModuleTargetAssemblies" />
+    </MSBuild>
+    <ItemGroup>
+      <_ModuleFilesToCopy Include="%(_ModuleTargetAssemblies.Identity)">
+        <ModuleDir>%(_ModuleTargetAssemblies.Filename)</ModuleDir>
+      </_ModuleFilesToCopy>
+      <_ModuleFilesToCopy Include="%(_ModuleTargetAssemblies.RootDir)%(_ModuleTargetAssemblies.Directory)%(_ModuleTargetAssemblies.Filename).pdb"
+                          Condition="Exists('%(_ModuleTargetAssemblies.RootDir)%(_ModuleTargetAssemblies.Directory)%(_ModuleTargetAssemblies.Filename).pdb')">
+        <ModuleDir>%(_ModuleTargetAssemblies.Filename)</ModuleDir>
+      </_ModuleFilesToCopy>
+      <_ModuleFilesToCopy Include="%(_ModuleTargetAssemblies.RootDir)%(_ModuleTargetAssemblies.Directory)%(_ModuleTargetAssemblies.Filename).deps.json"
+                          Condition="Exists('%(_ModuleTargetAssemblies.RootDir)%(_ModuleTargetAssemblies.Directory)%(_ModuleTargetAssemblies.Filename).deps.json')">
+        <ModuleDir>%(_ModuleTargetAssemblies.Filename)</ModuleDir>
+      </_ModuleFilesToCopy>
+    </ItemGroup>
+    <Copy SourceFiles="@(_ModuleFilesToCopy)"
+          DestinationFolder="$(OutDir)Modules\%(_ModuleFilesToCopy.ModuleDir)\"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_ModuleFilesToCopy)"
+          DestinationFolder="$(PublishDir)Modules\%(_ModuleFilesToCopy.ModuleDir)\"
+          SkipUnchangedFiles="true"
+          Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
+  </Target>
 
 </Project>

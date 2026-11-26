@@ -4,28 +4,36 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Options;
 using WpfApp4.Configuration;
+using WpfApp4.Modules;
 using WpfApp4.Services;
 
 namespace WpfApp4.ViewModels;
 
 public sealed partial class HomeViewModel : ViewModelBase
 {
+    private const string WorkspaceModuleId = "workspace";
+    private const string SettingsModuleId = "settings";
+
     private readonly INavigationService _navigationService;
     private readonly ILocalizationService _localizationService;
+    private readonly IModuleCatalog _moduleCatalog;
 
     public HomeViewModel(
         INavigationService navigationService,
         IAppVersionProvider versionProvider,
         ILocalizationService localizationService,
+        IModuleCatalog moduleCatalog,
         IOptions<AppOptions> options)
     {
         ArgumentNullException.ThrowIfNull(navigationService);
         ArgumentNullException.ThrowIfNull(versionProvider);
         ArgumentNullException.ThrowIfNull(localizationService);
+        ArgumentNullException.ThrowIfNull(moduleCatalog);
         ArgumentNullException.ThrowIfNull(options);
 
         _navigationService = navigationService;
         _localizationService = localizationService;
+        _moduleCatalog = moduleCatalog;
 
         ApplicationTitle = options.Value.ApplicationTitle;
         ApplicationVersion = versionProvider.InformationalVersion;
@@ -46,6 +54,10 @@ public sealed partial class HomeViewModel : ViewModelBase
     public string FrameworkDescription { get; }
 
     public string OperatingSystemDescription { get; }
+
+    public bool IsWorkspaceAvailable => GetModuleViewModelType(WorkspaceModuleId) is not null;
+
+    public bool IsSettingsAvailable => GetModuleViewModelType(SettingsModuleId) is not null;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ResetCommand))]
@@ -68,16 +80,43 @@ public sealed partial class HomeViewModel : ViewModelBase
 
     private bool CanReset() => ClickCount > 0;
 
-    [RelayCommand]
-    private void OpenWorkspace()
+    [RelayCommand(CanExecute = nameof(CanOpenWorkspace))]
+    private async Task OpenWorkspaceAsync()
     {
-        _navigationService.NavigateTo<WorkspaceViewModel>();
+        if (GetModuleViewModelType(WorkspaceModuleId) is { } viewModelType)
+        {
+            await _navigationService.NavigateToAsync(viewModelType).ConfigureAwait(true);
+        }
     }
 
-    [RelayCommand]
-    private void OpenSettings()
+    private bool CanOpenWorkspace() => IsWorkspaceAvailable;
+
+    [RelayCommand(CanExecute = nameof(CanOpenSettings))]
+    private async Task OpenSettingsAsync()
     {
-        _navigationService.NavigateTo<SettingsViewModel>();
+        if (GetModuleViewModelType(SettingsModuleId) is { } viewModelType)
+        {
+            await _navigationService.NavigateToAsync(viewModelType).ConfigureAwait(true);
+        }
+    }
+
+    private bool CanOpenSettings() => IsSettingsAvailable;
+
+    private Type? GetModuleViewModelType(string moduleId)
+    {
+        if (!_moduleCatalog.IsModuleLoaded(moduleId))
+        {
+            return null;
+        }
+
+        IAppModule? module = _moduleCatalog.GetModule(moduleId);
+        if (module is null)
+        {
+            return null;
+        }
+
+        IReadOnlyList<ModuleNavigationDescriptor> navigationItems = module.GetNavigationItems();
+        return navigationItems.Count > 0 ? navigationItems[0].ViewModelType : null;
     }
 
     private void OnLanguageChanged(object? sender, CultureInfo culture)

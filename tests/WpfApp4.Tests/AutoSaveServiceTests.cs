@@ -172,24 +172,4 @@ public sealed class AutoSaveServiceTests
 
         await service.StopAsync();
     }
-
-    [Fact]
-    public async Task WorkspaceViewModel_ImplementsIAutoSaveParticipant()
-    {
-        LocalizationService localizationService = new();
-        WorkspaceViewModel vm = new(localizationService, NullLogger<WorkspaceViewModel>.Instance);
-
-        Assert.False(vm.HasPendingChanges);
-
-        vm.NewItemTitle = "Auto-saved task";
-        vm.AddItemCommand.Execute(null);
-        Assert.True(vm.HasPendingChanges);
-
-        await vm.AutoSaveAsync();
-        Assert.False(vm.HasPendingChanges);
-        Assert.NotNull(vm.LastAutoSavedAt);
-
-        vm.Items[0].IsCompleted = !vm.Items[0].IsCompleted;
-        Assert.True(vm.HasPendingChanges);
-    }
 }

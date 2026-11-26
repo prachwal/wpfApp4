@@ -6,18 +6,21 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using WpfApp4.Configuration;
+using WpfApp4.Modules;
 using WpfApp4.Services;
-using WpfApp4.Services.Logging;
 
 namespace WpfApp4.ViewModels;
 
 public sealed partial class SettingsViewModel : ViewModelBase
 {
+    private const string DiagnosticsModuleId = "diagnostics";
+
     private readonly IThemeService _themeService;
     private readonly IUserSettingsService _userSettingsService;
     private readonly ILocalizationService _localizationService;
     private readonly IShellService _shellService;
     private readonly INavigationService _navigationService;
+    private readonly IModuleCatalog _moduleCatalog;
     private readonly ILogger<SettingsViewModel> _logger;
     private bool _isSyncing;
     private string? _statusFeedbackKey;
@@ -29,6 +32,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         ILocalizationService localizationService,
         IShellService shellService,
         INavigationService navigationService,
+        IModuleCatalog moduleCatalog,
         IOptions<AppOptions> options,
         ILogger<SettingsViewModel> logger)
     {
@@ -38,6 +42,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         ArgumentNullException.ThrowIfNull(localizationService);
         ArgumentNullException.ThrowIfNull(shellService);
         ArgumentNullException.ThrowIfNull(navigationService);
+        ArgumentNullException.ThrowIfNull(moduleCatalog);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(logger);
 
@@ -46,6 +51,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _localizationService = localizationService;
         _shellService = shellService;
         _navigationService = navigationService;
+        _moduleCatalog = moduleCatalog;
         _logger = logger;
 
         ApplicationTitle = options.Value.ApplicationTitle;
@@ -53,7 +59,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         FrameworkDescription = RuntimeInformation.FrameworkDescription;
         BaseDirectory = AppContext.BaseDirectory;
         SettingsFilePath = _userSettingsService.SettingsFilePath;
-        LogsDirectory = FileLoggerProvider.ResolveLogDirectory(options.Value.Logging);
+        LogsDirectory = LoggingOptions.ResolveLogDirectory(options.Value.Logging);
 
         AvailableThemes =
         [
@@ -93,6 +99,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
     public string SettingsFilePath { get; }
 
     public string LogsDirectory { get; }
+
+    public bool IsDiagnosticsAvailable => GetDiagnosticsViewModelType() is not null;
 
     [ObservableProperty]
     public partial AppTheme SelectedTheme { get; set; }
@@ -263,10 +271,32 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _shellService.OpenFolder(LogsDirectory);
     }
 
-    [RelayCommand]
-    private void OpenDiagnostics()
+    [RelayCommand(CanExecute = nameof(CanOpenDiagnostics))]
+    private async Task OpenDiagnosticsAsync()
     {
-        _navigationService.NavigateTo<DiagnosticsViewModel>();
+        if (GetDiagnosticsViewModelType() is { } viewModelType)
+        {
+            await _navigationService.NavigateToAsync(viewModelType).ConfigureAwait(true);
+        }
+    }
+
+    private bool CanOpenDiagnostics() => IsDiagnosticsAvailable;
+
+    private Type? GetDiagnosticsViewModelType()
+    {
+        if (!_moduleCatalog.IsModuleLoaded(DiagnosticsModuleId))
+        {
+            return null;
+        }
+
+        IAppModule? module = _moduleCatalog.GetModule(DiagnosticsModuleId);
+        if (module is null)
+        {
+            return null;
+        }
+
+        IReadOnlyList<ModuleNavigationDescriptor> navigationItems = module.GetNavigationItems();
+        return navigationItems.Count > 0 ? navigationItems[0].ViewModelType : null;
     }
 
     private void OnThemeChanged(object? sender, AppTheme theme)

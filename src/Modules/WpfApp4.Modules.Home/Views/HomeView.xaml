@@ -1,8 +1,8 @@
 <UserControl x:Class="WpfApp4.Views.HomeView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:b="clr-namespace:WpfApp4.Behaviors"
-             xmlns:controls="clr-namespace:WpfApp4.Controls">
+             xmlns:b="clr-namespace:WpfApp4.Behaviors;assembly=WpfApp4.Abstractions"
+             xmlns:controls="clr-namespace:WpfApp4.Controls;assembly=WpfApp4.Abstractions">
   <ScrollViewer VerticalScrollBarVisibility="Auto"
                 HorizontalScrollBarVisibility="Disabled"
                 Padding="0,0,16,0">
@@ -156,10 +156,12 @@
               <WrapPanel>
                 <Button Content="{Binding Loc[Home_OpenWorkspaceButton]}"
                         Command="{Binding OpenWorkspaceCommand}"
+                        Visibility="{Binding IsWorkspaceAvailable, Converter={StaticResource BooleanToVisibilityConverter}}"
                         Padding="16,8"
                         Margin="0,0,10,6" />
                 <Button Content="{Binding Loc[Home_OpenSettingsButton]}"
                         Command="{Binding OpenSettingsCommand}"
+                        Visibility="{Binding IsSettingsAvailable, Converter={StaticResource BooleanToVisibilityConverter}}"
                         Padding="16,8"
                         Margin="0,0,0,6" />
               </WrapPanel>

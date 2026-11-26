@@ -8,17 +8,22 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using WpfApp4.Configuration;
+using WpfApp4.Modules;
 using WpfApp4.Services;
 
 namespace WpfApp4.ViewModels;
 
 public sealed partial class MainWindowViewModel : ObservableObject
 {
+    private const string SettingsModuleId = "settings";
+
     private readonly INavigationService _navigationService;
     private readonly IThemeService _themeService;
     private readonly IUserSettingsService _userSettingsService;
     private readonly ILocalizationService _localizationService;
     private readonly IDialogService _dialogService;
+    private readonly IModuleCatalog _moduleCatalog;
+    private readonly IServiceProvider _serviceProvider;
     private readonly ILogger<MainWindowViewModel> _logger;
     private bool _isSyncingSelection;
     private bool _isSyncingSettings;
@@ -34,6 +39,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
         IBackgroundTaskService backgroundTaskService,
         ITrayIconService trayIconService,
         ICommandRegistry commandRegistry,
+        IModuleCatalog moduleCatalog,
+        IServiceProvider serviceProvider,
         IOptions<AppOptions> options,
         ILogger<MainWindowViewModel> logger)
     {
@@ -47,6 +54,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(backgroundTaskService);
         ArgumentNullException.ThrowIfNull(trayIconService);
         ArgumentNullException.ThrowIfNull(commandRegistry);
+        ArgumentNullException.ThrowIfNull(moduleCatalog);
+        ArgumentNullException.ThrowIfNull(serviceProvider);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(logger);
 
@@ -55,6 +64,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _userSettingsService = userSettingsService;
         _localizationService = localizationService;
         _dialogService = dialogService;
+        _moduleCatalog = moduleCatalog;
+        _serviceProvider = serviceProvider;
         _logger = logger;
         WindowStateService = windowStateService;
         NotificationService = notificationService;
@@ -80,13 +91,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         TrayIconService.Initialize(WindowTitle);
         UpdateTrayLabels();
 
-        NavigationItems =
-        [
-            new NavigationItem("Nav_Home", _localizationService.GetString("Nav_Home"), "\uE80F", typeof(HomeViewModel)),
-            new NavigationItem("Nav_Workspace", _localizationService.GetString("Nav_Workspace"), "\uE8F1", typeof(WorkspaceViewModel)),
-            new NavigationItem("Nav_Diagnostics", _localizationService.GetString("Nav_Diagnostics"), "\uE9D9", typeof(DiagnosticsViewModel)),
-            new NavigationItem("Nav_Settings", _localizationService.GetString("Nav_Settings"), "\uE713", typeof(SettingsViewModel))
-        ];
+        NavigationItems = BuildNavigationItems();
 
         RegisterCoreCommands();
 
@@ -95,7 +100,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _userSettingsService.SettingsChanged += OnSettingsChanged;
         _localizationService.LanguageChanged += OnLanguageChanged;
 
-        _navigationService.NavigateTo<HomeViewModel>();
+        if (NavigationItems.Count > 0)
+        {
+            _navigationService.NavigateTo(NavigationItems[0].ViewModelType);
+        }
+
         UpdateStatusMessage();
     }
 
@@ -159,10 +168,32 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     private bool CanGoBack() => _navigationService.CanGoBack;
 
-    [RelayCommand]
-    private void OpenSettings()
+    [RelayCommand(CanExecute = nameof(CanOpenSettings))]
+    private async Task OpenSettingsAsync()
     {
-        _navigationService.NavigateTo<SettingsViewModel>();
+        if (GetModuleViewModelType(SettingsModuleId) is { } viewModelType)
+        {
+            await _navigationService.NavigateToAsync(viewModelType).ConfigureAwait(true);
+        }
+    }
+
+    private bool CanOpenSettings() => GetModuleViewModelType(SettingsModuleId) is not null;
+
+    private Type? GetModuleViewModelType(string moduleId)
+    {
+        if (!_moduleCatalog.IsModuleLoaded(moduleId))
+        {
+            return null;
+        }
+
+        IAppModule? module = _moduleCatalog.GetModule(moduleId);
+        if (module is null)
+        {
+            return null;
+        }
+
+        IReadOnlyList<ModuleNavigationDescriptor> navigationItems = module.GetNavigationItems();
+        return navigationItems.Count > 0 ? navigationItems[0].ViewModelType : null;
     }
 
     [RelayCommand]
@@ -312,39 +343,26 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
     }
 
+    private IReadOnlyList<NavigationItem> BuildNavigationItems()
+    {
+        return
+        [
+            .. _moduleCatalog.LoadedModules
+                .SelectMany(module => module.GetNavigationItems())
+                .OrderBy(item => item.Order)
+                .Select(item => new NavigationItem(
+                    item.LabelKey,
+                    _localizationService.GetString(item.LabelKey),
+                    item.Glyph,
+                    item.ViewModelType))
+        ];
+    }
+
     private void RegisterCoreCommands()
     {
         string navCategory = _localizationService.GetString("Cmd_CategoryNavigation");
         string viewCategory = _localizationService.GetString("Cmd_CategoryView");
         string appCategory = _localizationService.GetString("Cmd_CategoryApp");
-
-        CommandRegistry.Register(new CommandPaletteItem(
-            "nav.home",
-            _localizationService.GetString("Cmd_GoHome"),
-            navCategory,
-            "Ctrl+1",
-            () => _navigationService.NavigateTo<HomeViewModel>()));
-
-        CommandRegistry.Register(new CommandPaletteItem(
-            "nav.workspace",
-            _localizationService.GetString("Cmd_GoWorkspace"),
-            navCategory,
-            "Ctrl+2",
-            () => _navigationService.NavigateTo<WorkspaceViewModel>()));
-
-        CommandRegistry.Register(new CommandPaletteItem(
-            "nav.diagnostics",
-            _localizationService.GetString("Cmd_GoDiagnostics"),
-            navCategory,
-            "Ctrl+3",
-            () => _navigationService.NavigateTo<DiagnosticsViewModel>()));
-
-        CommandRegistry.Register(new CommandPaletteItem(
-            "nav.settings",
-            _localizationService.GetString("Cmd_GoSettings"),
-            navCategory,
-            "Ctrl+,",
-            OpenSettings));
 
         CommandRegistry.Register(new CommandPaletteItem(
             "nav.back",
@@ -367,6 +385,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
             appCategory,
             "Ctrl+K",
             ToggleCommandPalette));
+
+        foreach (IAppModule module in _moduleCatalog.LoadedModules)
+        {
+            module.RegisterCommands(CommandRegistry, _serviceProvider);
+        }
 
         RefreshCommandPalette();
     }
@@ -446,7 +469,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     private void UpdateStatusMessage()
     {
-        string activeView = CurrentViewModel?.Title ?? _localizationService.GetString("Nav_Home");
+        string activeView = CurrentViewModel?.Title ?? (NavigationItems.Count > 0 ? NavigationItems[0].Label : WindowTitle);
         string themeName = _localizationService.GetThemeDisplayName(_themeService.CurrentTheme);
         StatusMessage = _localizationService.Format("StatusBar_Format", activeView, themeName);
     }

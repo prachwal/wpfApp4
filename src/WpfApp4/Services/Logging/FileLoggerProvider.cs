@@ -64,16 +64,8 @@ public sealed class FileLoggerProvider : ILoggerProvider, ISupportExternalScope
         _scopeProvider = scopeProvider;
     }
 
-    public static string ResolveLogDirectory(LoggingOptions? options)
-    {
-        if (options is not null && !string.IsNullOrWhiteSpace(options.LogDirectory))
-        {
-            return options.LogDirectory.Trim();
-        }
-
-        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        return Path.Combine(localAppData, "WpfApp4", "Logs");
-    }
+    public static string ResolveLogDirectory(LoggingOptions? options) =>
+        LoggingOptions.ResolveLogDirectory(options);
 
     public ILogger CreateLogger(string categoryName)
     {

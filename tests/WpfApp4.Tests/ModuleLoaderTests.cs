@@ -1,0 +1,233 @@
+using System.IO;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using WpfApp4.Configuration;
+using WpfApp4.Modules;
+using WpfApp4.Services;
+using WpfApp4.Services.Modules;
+using Xunit;
+
+namespace WpfApp4.Tests;
+
+public sealed class ModuleLoaderTests : IDisposable
+{
+    private static readonly (string Id, string Name, string RelativeAssemblyPath, int Order, string NavLabelKey, string Glyph, string ViewModelFullName, string ResourcePackUri, string CommandId)[] ExpectedModules =
+    [
+        ("home", "Home", @"WpfApp4.Modules.Home\WpfApp4.Modules.Home.dll", 0, "Nav_Home", "\uE80F", "WpfApp4.ViewModels.HomeViewModel", "pack://application:,,,/WpfApp4.Modules.Home;component/Views/HomeTemplates.xaml", "nav.home"),
+        ("workspace", "Workspace", @"WpfApp4.Modules.Workspace\WpfApp4.Modules.Workspace.dll", 10, "Nav_Workspace", "\uE82D", "WpfApp4.ViewModels.WorkspaceViewModel", "pack://application:,,,/WpfApp4.Modules.Workspace;component/Views/WorkspaceTemplates.xaml", "nav.workspace"),
+        ("diagnostics", "Diagnostics", @"WpfApp4.Modules.Diagnostics\WpfApp4.Modules.Diagnostics.dll", 50, "Nav_Diagnostics", "\uE9D9", "WpfApp4.ViewModels.DiagnosticsViewModel", "pack://application:,,,/WpfApp4.Modules.Diagnostics;component/Views/DiagnosticsTemplates.xaml", "nav.diagnostics"),
+        ("settings", "Settings", @"WpfApp4.Modules.Settings\WpfApp4.Modules.Settings.dll", 100, "Nav_Settings", "\uE713", "WpfApp4.ViewModels.SettingsViewModel", "pack://application:,,,/WpfApp4.Modules.Settings;component/Views/SettingsTemplates.xaml", "nav.settings")
+    ];
+
+    private readonly string _tempDirectory = Path.Combine(Path.GetTempPath(), $"WpfApp4ModuleTests_{Guid.NewGuid():N}");
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_tempDirectory))
+        {
+            Directory.Delete(_tempDirectory, recursive: true);
+        }
+    }
+
+    private static string GetModuleAssemblyPath(string relativeAssemblyPath)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "Modules", relativeAssemblyPath);
+        Assert.True(File.Exists(path), $"Expected module DLL at '{path}'.");
+        return path;
+    }
+
+    private static Dictionary<string, string?> BuildEntriesConfig(bool enableAutoDiscovery, string? disabledModuleId = null)
+    {
+        Dictionary<string, string?> values = new(StringComparer.Ordinal)
+        {
+            ["App:Modules:Directory"] = "Modules",
+            ["App:Modules:EnableAutoDiscovery"] = enableAutoDiscovery ? "true" : "false"
+        };
+
+        for (int i = 0; i < ExpectedModules.Length; i++)
+        {
+            var spec = ExpectedModules[i];
+            bool enabled = !string.Equals(spec.Id, disabledModuleId, StringComparison.OrdinalIgnoreCase);
+            values[$"App:Modules:Entries:{i}:Id"] = spec.Id;
+            values[$"App:Modules:Entries:{i}:Assembly"] = spec.RelativeAssemblyPath;
+            values[$"App:Modules:Entries:{i}:Enabled"] = enabled ? "true" : "false";
+        }
+
+        return values;
+    }
+
+    [Fact]
+    public void LoadModules_WhenAllFourModulesEnabled_LoadsAllInOrderAndRegistersServicesNavigationResourcesAndCommands()
+    {
+        foreach (var spec in ExpectedModules)
+        {
+            _ = GetModuleAssemblyPath(spec.RelativeAssemblyPath);
+        }
+
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(BuildEntriesConfig(enableAutoDiscovery: false))
+            .Build();
+
+        ModuleCatalog catalog = ModuleLoader.LoadModules(configuration, NullLogger.Instance, AppContext.BaseDirectory);
+
+        Assert.Equal(ExpectedModules.Length, catalog.LoadedModules.Count);
+        Assert.Equal(ExpectedModules.Length, catalog.Entries.Count);
+        Assert.Equal(ExpectedModules.Select(m => m.Id), catalog.LoadedModules.Select(m => m.Id));
+
+        ServiceCollection services = new();
+        services.AddSingleton<ILocalizationService, LocalizationService>();
+        services.AddSingleton<IThemeService, ThemeService>();
+        services.AddSingleton<IAppVersionProvider, AppVersionProvider>();
+        services.AddSingleton<IUserSettingsService, JsonUserSettingsService>();
+        services.AddSingleton<INavigationService, NavigationService>();
+        services.AddSingleton<IShellService, WindowsShellService>();
+        services.AddSingleton<IClipboardService, WpfClipboardService>();
+        services.AddSingleton<INotificationService, NotificationService>();
+        services.AddSingleton<ILogReaderService, FileLogReaderService>();
+        services.AddSingleton<ICommandRegistry, CommandRegistry>();
+        services.AddSingleton<IModuleCatalog>(catalog);
+        services.AddSingleton(Options.Create(new AppOptions()));
+        services.AddLogging();
+
+        foreach (IAppModule module in catalog.LoadedModules)
+        {
+            module.RegisterServices(services, configuration);
+        }
+
+        using ServiceProvider provider = services.BuildServiceProvider();
+        ICommandRegistry commandRegistry = provider.GetRequiredService<ICommandRegistry>();
+
+        for (int i = 0; i < ExpectedModules.Length; i++)
+        {
+            var spec = ExpectedModules[i];
+            IAppModule module = catalog.LoadedModules[i];
+
+            Assert.True(catalog.IsModuleLoaded(spec.Id));
+            Assert.Same(module, catalog.GetModule(spec.Id));
+            Assert.Equal(spec.Id, module.Id);
+            Assert.Equal(spec.Name, module.Name);
+            Assert.Equal(spec.Order, module.Order);
+
+            LoadedModuleInfo info = Assert.Single(catalog.Entries, e => e.Id == spec.Id);
+            Assert.True(info.IsLoaded);
+            Assert.Null(info.ErrorMessage);
+            Assert.Equal(Path.GetFullPath(GetModuleAssemblyPath(spec.RelativeAssemblyPath)), info.AssemblyPath);
+
+            ModuleNavigationDescriptor nav = Assert.Single(module.GetNavigationItems());
+            Assert.Equal(spec.Id, nav.Id);
+            Assert.Equal(spec.NavLabelKey, nav.LabelKey);
+            Assert.Equal(spec.Glyph, nav.Glyph);
+            Assert.Equal(spec.Order, nav.Order);
+            Assert.Equal(spec.ViewModelFullName, nav.ViewModelType.FullName);
+
+            Uri resourceUri = Assert.Single(module.GetResourceDictionaryUris());
+            Assert.Equal(spec.ResourcePackUri, resourceUri.ToString());
+
+            object viewModel = provider.GetRequiredService(nav.ViewModelType);
+            Assert.NotNull(viewModel);
+            if (spec.Id == "workspace")
+            {
+                Assert.Contains(viewModel, provider.GetServices<IAutoSaveParticipant>());
+            }
+
+            module.RegisterCommands(commandRegistry, provider);
+            Assert.Contains(commandRegistry.Commands, cmd => cmd.Id == spec.CommandId);
+        }
+    }
+
+    [Theory]
+    [InlineData("home")]
+    [InlineData("workspace")]
+    [InlineData("diagnostics")]
+    [InlineData("settings")]
+    public void LoadModules_WhenSingleModuleDisabled_SkipsDisabledModuleEvenWithAutoDiscoveryEnabled(string disabledModuleId)
+    {
+        foreach (var spec in ExpectedModules)
+        {
+            _ = GetModuleAssemblyPath(spec.RelativeAssemblyPath);
+        }
+
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(BuildEntriesConfig(enableAutoDiscovery: true, disabledModuleId))
+            .Build();
+
+        ModuleCatalog catalog = ModuleLoader.LoadModules(configuration, NullLogger.Instance, AppContext.BaseDirectory);
+
+        Assert.False(catalog.IsModuleLoaded(disabledModuleId));
+        Assert.Null(catalog.GetModule(disabledModuleId));
+        Assert.Equal(ExpectedModules.Length - 1, catalog.LoadedModules.Count);
+
+        foreach (var spec in ExpectedModules)
+        {
+            if (spec.Id == disabledModuleId)
+            {
+                LoadedModuleInfo disabledEntry = Assert.Single(catalog.Entries, e => e.Id == spec.Id);
+                Assert.False(disabledEntry.IsLoaded);
+                Assert.Null(disabledEntry.ErrorMessage);
+            }
+            else
+            {
+                Assert.True(catalog.IsModuleLoaded(spec.Id));
+            }
+        }
+    }
+
+    [Fact]
+    public void LoadModules_WhenAssemblyMissingOrInvalid_DoesNotThrowAndRecordsErrorInEntries()
+    {
+        string invalidDll = Path.Combine(_tempDirectory, "Modules", "Invalid", "Broken.Modules.Sample.dll");
+        Directory.CreateDirectory(Path.GetDirectoryName(invalidDll)!);
+        File.WriteAllText(invalidDll, "not-a-valid-pe-assembly");
+
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["App:Modules:Directory"] = "Modules",
+                ["App:Modules:EnableAutoDiscovery"] = "false",
+                ["App:Modules:Entries:0:Id"] = "missing",
+                ["App:Modules:Entries:0:Assembly"] = @"Missing\Missing.Modules.dll",
+                ["App:Modules:Entries:0:Enabled"] = "true",
+                ["App:Modules:Entries:1:Id"] = "broken",
+                ["App:Modules:Entries:1:Assembly"] = @"Invalid\Broken.Modules.Sample.dll",
+                ["App:Modules:Entries:1:Enabled"] = "true"
+            })
+            .Build();
+
+        ModuleCatalog catalog = ModuleLoader.LoadModules(configuration, NullLogger.Instance, _tempDirectory);
+
+        Assert.Empty(catalog.LoadedModules);
+        Assert.Equal(2, catalog.Entries.Count);
+
+        LoadedModuleInfo missingEntry = Assert.Single(catalog.Entries, e => e.Id == "missing");
+        Assert.False(missingEntry.IsLoaded);
+        Assert.False(string.IsNullOrWhiteSpace(missingEntry.ErrorMessage));
+
+        LoadedModuleInfo brokenEntry = Assert.Single(catalog.Entries, e => e.Id == "broken");
+        Assert.False(brokenEntry.IsLoaded);
+        Assert.False(string.IsNullOrWhiteSpace(brokenEntry.ErrorMessage));
+    }
+
+    [Fact]
+    public void LoadModules_WithAutoDiscovery_DiscoversAllFourPageModulesRecursively()
+    {
+        foreach (var spec in ExpectedModules)
+        {
+            _ = GetModuleAssemblyPath(spec.RelativeAssemblyPath);
+        }
+
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["App:Modules:Directory"] = "Modules",
+                ["App:Modules:EnableAutoDiscovery"] = "true"
+            })
+            .Build();
+
+        ModuleCatalog catalog = ModuleLoader.LoadModules(configuration, NullLogger.Instance, AppContext.BaseDirectory);
+
+        Assert.Equal(ExpectedModules.Length, catalog.LoadedModules.Count);
+        Assert.Equal(["home", "workspace", "diagnostics", "settings"], catalog.LoadedModules.Select(m => m.Id));
+    }
+}

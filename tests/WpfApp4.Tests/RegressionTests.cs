@@ -7,7 +7,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using WpfApp4.Configuration;
 using WpfApp4.Services;
-using WpfApp4.ViewModels;
 using Xunit;
 
 namespace WpfApp4.Tests;
@@ -24,40 +23,6 @@ public sealed class RegressionTests : IDisposable
         {
             Directory.Delete(_tempDirectory, recursive: true);
         }
-    }
-
-    [Fact]
-    public async Task SettingsViewModelSave_WhileAnotherUpdateIsInFlight_KeepsThatUpdate()
-    {
-        using JsonUserSettingsService settings = CreateSettingsService();
-        SettingsViewModel viewModel = new(
-            new ThemeService(),
-            settings,
-            new AppVersionProvider(),
-            new LocalizationService(),
-            new WindowsShellService(NullLogger<WindowsShellService>.Instance),
-            new NavigationService(new EmptyServiceProvider()),
-            Options.Create(new AppOptions()),
-            NullLogger<SettingsViewModel>.Instance);
-        viewModel.ConfirmBeforeExit = true;
-
-        using ManualResetEventSlim updateStarted = new();
-        using ManualResetEventSlim finishUpdate = new();
-        Task otherUpdate = Task.Run(() => settings.UpdateAsync(current =>
-        {
-            updateStarted.Set();
-            finishUpdate.Wait(Timeout);
-            return current with { IsNavigationPaneOpen = false };
-        }));
-        Assert.True(updateStarted.Wait(Timeout));
-
-        Task save = viewModel.SaveCommand.ExecuteAsync(null);
-        finishUpdate.Set();
-        await Task.WhenAll(otherUpdate, save).WaitAsync(Timeout);
-
-        Assert.True(settings.Current.ConfirmBeforeExit);
-        Assert.False(settings.Current.IsNavigationPaneOpen);
-        Assert.False(viewModel.HasUnsavedChanges);
     }
 
     [Fact]
@@ -129,11 +94,6 @@ public sealed class RegressionTests : IDisposable
         Options.Create(new AppOptions()),
         NullLogger<JsonUserSettingsService>.Instance,
         Path.Combine(_tempDirectory, "settings.json"));
-
-    private sealed class EmptyServiceProvider : IServiceProvider
-    {
-        public object? GetService(Type serviceType) => null;
-    }
 
     private sealed class CountingLogger : ILogger<SingleInstanceService>
     {

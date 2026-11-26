@@ -3,10 +3,13 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using WpfApp4.Configuration;
 using WpfApp4.DependencyInjection;
+using WpfApp4.Modules;
 using WpfApp4.Services;
+using WpfApp4.Services.Modules;
 using WpfApp4.ViewModels;
 using WpfApp4.Views.Dialogs;
 using Xunit;
@@ -60,15 +63,21 @@ public sealed partial class DependencyInjectionTests : IDisposable
             .Build();
     }
 
-    private static ServiceProvider BuildServiceProvider(IConfiguration configuration)
+    private static ServiceProvider BuildServiceProvider(IConfiguration configuration, IModuleCatalog? moduleCatalog = null)
     {
         ServiceCollection services = new();
         services.AddLogging(logging => logging.AddAppLogging(configuration));
         services
             .AddAppConfiguration(configuration)
             .AddCoreServices()
-            .AddDesktopServices()
-            .AddPresentation();
+            .AddDesktopServices();
+
+        if (moduleCatalog is not null)
+        {
+            services.AddModules(moduleCatalog, configuration);
+        }
+
+        services.AddPresentation();
 
         return services.BuildServiceProvider(new ServiceProviderOptions
         {
@@ -80,8 +89,15 @@ public sealed partial class DependencyInjectionTests : IDisposable
     [Fact]
     public void ServiceCollectionExtensions_BuildWithValidationAndResolveAllNonWindowServicesAndViewModels()
     {
-        IConfiguration configuration = BuildConfiguration();
-        using ServiceProvider provider = BuildServiceProvider(configuration);
+        IConfiguration configuration = BuildConfiguration(new Dictionary<string, string?>
+        {
+            ["App:Modules:Directory"] = "Modules",
+            ["App:Modules:EnableAutoDiscovery"] = "true"
+        });
+        ModuleCatalog catalog = ModuleLoader.LoadModules(configuration, NullLogger.Instance, AppContext.BaseDirectory);
+        Assert.Equal(4, catalog.LoadedModules.Count);
+
+        using ServiceProvider provider = BuildServiceProvider(configuration, catalog);
 
         Assert.Same(TimeProvider.System, provider.GetRequiredService<TimeProvider>());
         Assert.NotNull(provider.GetRequiredService<IDispatcherService>());
@@ -109,12 +125,20 @@ public sealed partial class DependencyInjectionTests : IDisposable
         Assert.Same(autoSaveService, provider.GetRequiredService<IAutoSaveService>());
         Assert.Contains(autoSaveService, provider.GetServices<IHostedService>());
 
-        WorkspaceViewModel workspaceViewModel = provider.GetRequiredService<WorkspaceViewModel>();
-        Assert.Contains(workspaceViewModel, provider.GetServices<IAutoSaveParticipant>());
+        Assert.Same(catalog, provider.GetRequiredService<IModuleCatalog>());
 
-        Assert.NotNull(provider.GetRequiredService<HomeViewModel>());
-        Assert.NotNull(provider.GetRequiredService<DiagnosticsViewModel>());
-        Assert.NotNull(provider.GetRequiredService<SettingsViewModel>());
+        foreach (IAppModule module in catalog.LoadedModules)
+        {
+            ModuleNavigationDescriptor nav = Assert.Single(module.GetNavigationItems());
+            object viewModel = provider.GetRequiredService(nav.ViewModelType);
+            Assert.NotNull(viewModel);
+
+            if (module.Id == "workspace")
+            {
+                Assert.Contains(viewModel, provider.GetServices<IAutoSaveParticipant>());
+            }
+        }
+
         Assert.NotNull(provider.GetRequiredService<MainWindowViewModel>());
     }
 

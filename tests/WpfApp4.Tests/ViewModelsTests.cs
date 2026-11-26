@@ -1,11 +1,14 @@
 using System.ComponentModel;
 using System.Windows;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using WpfApp4.Configuration;
+using WpfApp4.Modules;
 using WpfApp4.Services;
+using WpfApp4.Services.Modules;
 using WpfApp4.ViewModels;
 using Xunit;
 
@@ -194,10 +197,22 @@ public sealed class ViewModelsTests
         services.AddSingleton<ICommandRegistry, CommandRegistry>();
         services.AddSingleton<INotificationService, NotificationService>();
         services.AddSingleton<IBackgroundTaskService, BackgroundTaskService>();
-        services.AddSingleton<HomeViewModel>();
-        services.AddSingleton<WorkspaceViewModel>();
-        services.AddSingleton<DiagnosticsViewModel>();
-        services.AddSingleton<SettingsViewModel>();
+
+        IConfiguration moduleConfig = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["App:Modules:Directory"] = "Modules",
+                ["App:Modules:EnableAutoDiscovery"] = "true"
+            })
+            .Build();
+        ModuleCatalog moduleCatalog = ModuleLoader.LoadModules(moduleConfig, NullLogger.Instance, AppContext.BaseDirectory);
+        services.AddSingleton<IModuleCatalog>(moduleCatalog);
+
+        foreach (IAppModule module in moduleCatalog.LoadedModules)
+        {
+            module.RegisterServices(services, moduleConfig);
+        }
+
         services.AddSingleton<MainWindowViewModel>();
         return services.BuildServiceProvider();
     }
@@ -214,301 +229,6 @@ public sealed class ViewModelsTests
     }
 
     [Fact]
-    public void HomeViewModel_CounterCommands_UpdateStateAndCanExecute()
-    {
-        using ServiceProvider provider = CreateMainWindowServiceProvider();
-
-        HomeViewModel vm = provider.GetRequiredService<HomeViewModel>();
-
-        Assert.Equal("WpfApp4", vm.ApplicationTitle);
-        Assert.Equal("0.0.1", vm.ApplicationVersion);
-        Assert.Equal(0, vm.ClickCount);
-        Assert.Equal("Licznik kliknięć: 0", vm.ClickCountText);
-        Assert.False(vm.ResetCommand.CanExecute(null));
-
-        vm.IncrementCommand.Execute(null);
-        vm.IncrementCommand.Execute(null);
-
-        Assert.Equal(2, vm.ClickCount);
-        Assert.Equal("Licznik kliknięć: 2", vm.ClickCountText);
-        Assert.True(vm.ResetCommand.CanExecute(null));
-
-        vm.ResetCommand.Execute(null);
-
-        Assert.Equal(0, vm.ClickCount);
-        Assert.Equal("Licznik kliknięć: 0", vm.ClickCountText);
-        Assert.False(vm.ResetCommand.CanExecute(null));
-    }
-
-    [Fact]
-    public void WorkspaceViewModel_AddToggleRemoveAndClearCompleted_WorksAsExpected()
-    {
-        LocalizationService localizationService = new();
-        WorkspaceViewModel vm = new(localizationService, NullLogger<WorkspaceViewModel>.Instance);
-        int initialCount = vm.TotalCount;
-
-        Assert.False(vm.AddItemCommand.CanExecute(null));
-
-        vm.NewItemTitle = "  Nowe zadanie testowe  ";
-        Assert.True(vm.AddItemCommand.CanExecute(null));
-
-        vm.AddItemCommand.Execute(null);
-
-        Assert.Equal(string.Empty, vm.NewItemTitle);
-        Assert.Equal(initialCount + 1, vm.TotalCount);
-        WorkspaceItem added = vm.Items.Last();
-        Assert.Equal("Nowe zadanie testowe", added.Title);
-
-        int completedBefore = vm.CompletedCount;
-        added.IsCompleted = true;
-        Assert.Equal(completedBefore + 1, vm.CompletedCount);
-
-        vm.ClearCompletedCommand.Execute(null);
-        Assert.Equal(0, vm.CompletedCount);
-        Assert.DoesNotContain(added, vm.Items);
-        Assert.False(vm.ClearCompletedCommand.CanExecute(null));
-    }
-
-    [Fact]
-    public void WorkspaceViewModel_LiveSearchFilter_FiltersItemsAndSupportsClearSearch()
-    {
-        LocalizationService localizationService = new();
-        localizationService.SetLanguage("en-US");
-        WorkspaceViewModel vm = new(localizationService, NullLogger<WorkspaceViewModel>.Instance);
-
-        Assert.Equal(3, vm.FilteredItems.Count);
-        Assert.True(vm.HasFilteredItems);
-        Assert.Null(vm.EmptyActionText);
-
-        vm.SearchText = "domain";
-        WorkspaceItem singleMatch = Assert.Single(vm.FilteredItems);
-        Assert.Contains("domain", singleMatch.Title, StringComparison.OrdinalIgnoreCase);
-        Assert.True(vm.HasFilteredItems);
-
-        vm.SearchText = "non-existent-query";
-        Assert.Empty(vm.FilteredItems);
-        Assert.False(vm.HasFilteredItems);
-        Assert.Equal("No matching items", vm.EmptyTitle);
-        Assert.Equal("Clear filter", vm.EmptyActionText);
-
-        vm.ClearSearchCommand.Execute(null);
-        Assert.Equal(string.Empty, vm.SearchText);
-        Assert.Equal(3, vm.FilteredItems.Count);
-        Assert.True(vm.HasFilteredItems);
-
-        vm.NewItemTitle = "Another unique item";
-        vm.AddItemCommand.Execute(null);
-        vm.SearchText = "unique";
-        Assert.Single(vm.FilteredItems);
-    }
-
-    [Fact]
-    public void WorkspaceViewModel_LanguageSwitch_UpdatesTitleAndSummary()
-    {
-        LocalizationService localizationService = new();
-        WorkspaceViewModel vm = new(localizationService, NullLogger<WorkspaceViewModel>.Instance);
-
-        Assert.Equal("Obszar roboczy", vm.Title);
-        Assert.Equal("Ukończono 1 z 3 elementów", vm.SummaryText);
-
-        localizationService.SetLanguage("en-US");
-
-        Assert.Equal("Workspace", vm.Title);
-        Assert.Equal("Completed 1 of 3 items", vm.SummaryText);
-    }
-
-    private static SettingsViewModel CreateSettingsViewModel(
-        ThemeService themeService,
-        IUserSettingsService settingsService,
-        ILocalizationService localizationService,
-        string version = "1.0.0",
-        IShellService? shellService = null,
-        INavigationService? navigationService = null)
-    {
-        ServiceCollection services = new();
-        services.AddSingleton<HomeViewModel>(
-            _ => new HomeViewModel(
-                new NavigationService(new ServiceCollection().BuildServiceProvider()),
-                new StubVersionProvider(version),
-                localizationService,
-                Options.Create(new AppOptions())));
-        ServiceProvider emptyProvider = services.BuildServiceProvider();
-        INavigationService nav = navigationService ?? new NavigationService(emptyProvider);
-
-        return new SettingsViewModel(
-            themeService,
-            settingsService,
-            new StubVersionProvider(version),
-            localizationService,
-            shellService ?? new StubShellService(),
-            nav,
-            Options.Create(new AppOptions()),
-            NullLogger<SettingsViewModel>.Instance);
-    }
-
-    [Fact]
-    public void SettingsViewModel_ChangingSelectedTheme_AppliesLivePreviewAndTracksDirtyState()
-    {
-        ThemeService themeService = new();
-        InMemoryUserSettingsService settingsService = new();
-        LocalizationService localizationService = new();
-        SettingsViewModel vm = CreateSettingsViewModel(themeService, settingsService, localizationService, "0.0.2");
-
-        Assert.Equal("0.0.2", vm.ApplicationVersion);
-        Assert.Equal(settingsService.SettingsFilePath, vm.SettingsFilePath);
-        Assert.Equal(AppTheme.System, vm.SelectedTheme);
-        Assert.False(vm.HasUnsavedChanges);
-        Assert.False(vm.SaveCommand.CanExecute(null));
-        Assert.False(vm.RevertCommand.CanExecute(null));
-
-        vm.SelectedTheme = AppTheme.Dark;
-        Assert.Equal(AppTheme.Dark, themeService.CurrentTheme);
-        Assert.True(vm.HasUnsavedChanges);
-        Assert.True(vm.SaveCommand.CanExecute(null));
-        Assert.True(vm.RevertCommand.CanExecute(null));
-
-        themeService.ApplyTheme(AppTheme.Light);
-        Assert.Equal(AppTheme.Light, vm.SelectedTheme);
-        Assert.True(vm.HasUnsavedChanges);
-
-        vm.SelectedTheme = AppTheme.System;
-        Assert.False(vm.HasUnsavedChanges);
-        Assert.False(vm.SaveCommand.CanExecute(null));
-    }
-
-    [Fact]
-    public void SettingsViewModel_AutoSaveValidation_DisablesSaveWhenOutOfRange()
-    {
-        ThemeService themeService = new();
-        InMemoryUserSettingsService settingsService = new();
-        LocalizationService localizationService = new();
-        SettingsViewModel vm = CreateSettingsViewModel(themeService, settingsService, localizationService);
-
-        vm.AutoSaveIntervalSeconds = UserSettings.MinAutoSaveSeconds - 1;
-        Assert.True(vm.HasUnsavedChanges);
-        Assert.False(string.IsNullOrWhiteSpace(vm.ValidationMessage));
-        Assert.False(vm.SaveCommand.CanExecute(null));
-
-        vm.AutoSaveIntervalSeconds = UserSettings.MaxAutoSaveSeconds + 1;
-        Assert.False(string.IsNullOrWhiteSpace(vm.ValidationMessage));
-        Assert.False(vm.SaveCommand.CanExecute(null));
-
-        vm.AutoSaveIntervalSeconds = 60;
-        Assert.Null(vm.ValidationMessage);
-        Assert.True(vm.SaveCommand.CanExecute(null));
-    }
-
-    [Fact]
-    public async Task SettingsViewModel_SaveCommand_PersistsSettingsAndClearsDirtyState()
-    {
-        ThemeService themeService = new();
-        InMemoryUserSettingsService settingsService = new();
-        LocalizationService localizationService = new();
-        SettingsViewModel vm = CreateSettingsViewModel(themeService, settingsService, localizationService);
-
-        vm.SelectedTheme = AppTheme.Dark;
-        vm.ShowStatusBar = false;
-        vm.ConfirmBeforeExit = true;
-        vm.MinimizeToTray = true;
-        vm.AutoSaveIntervalSeconds = 90;
-        vm.SelectedLanguage = "en-US";
-
-        Assert.True(vm.SaveCommand.CanExecute(null));
-        await vm.SaveCommand.ExecuteAsync(null);
-
-        Assert.Equal(AppTheme.Dark, settingsService.Current.Theme);
-        Assert.False(settingsService.Current.ShowStatusBar);
-        Assert.True(settingsService.Current.ConfirmBeforeExit);
-        Assert.True(settingsService.Current.MinimizeToTray);
-        Assert.Equal(90, settingsService.Current.AutoSaveIntervalSeconds);
-        Assert.Equal("en-US", settingsService.Current.Language);
-        Assert.Equal(AppTheme.Dark, themeService.CurrentTheme);
-        Assert.Equal("en-US", localizationService.CurrentCulture.Name);
-        Assert.False(vm.HasUnsavedChanges);
-        Assert.False(vm.SaveCommand.CanExecute(null));
-        Assert.Equal("Settings saved.", vm.StatusFeedback);
-    }
-
-    [Fact]
-    public void SettingsViewModel_RevertCommand_RestoresSavedValuesThemeAndLanguage()
-    {
-        ThemeService themeService = new();
-        themeService.ApplyTheme(AppTheme.Light);
-        UserSettings saved = new()
-        {
-            Theme = AppTheme.Light,
-            ShowStatusBar = true,
-            ConfirmBeforeExit = false,
-            MinimizeToTray = false,
-            AutoSaveIntervalSeconds = 45,
-            Language = "pl-PL"
-        };
-        InMemoryUserSettingsService settingsService = new(saved);
-        LocalizationService localizationService = new();
-        SettingsViewModel vm = CreateSettingsViewModel(themeService, settingsService, localizationService);
-
-        vm.SelectedTheme = AppTheme.Dark;
-        vm.ShowStatusBar = false;
-        vm.ConfirmBeforeExit = true;
-        vm.MinimizeToTray = true;
-        vm.AutoSaveIntervalSeconds = 200;
-        vm.SelectedLanguage = "en-US";
-
-        Assert.Equal(AppTheme.Dark, themeService.CurrentTheme);
-        Assert.Equal("en-US", localizationService.CurrentCulture.Name);
-        Assert.Equal("Settings", vm.Title);
-        Assert.Equal(["System", "Light", "Dark"], vm.AvailableThemes.Select(option => option.Label));
-        Assert.True(vm.RevertCommand.CanExecute(null));
-
-        vm.RevertCommand.Execute(null);
-
-        Assert.Equal(AppTheme.Light, vm.SelectedTheme);
-        Assert.Equal(AppTheme.Light, themeService.CurrentTheme);
-        Assert.True(vm.ShowStatusBar);
-        Assert.False(vm.ConfirmBeforeExit);
-        Assert.False(vm.MinimizeToTray);
-        Assert.Equal(45, vm.AutoSaveIntervalSeconds);
-        Assert.Equal("pl-PL", vm.SelectedLanguage);
-        Assert.Equal("pl-PL", localizationService.CurrentCulture.Name);
-        Assert.Equal("Ustawienia", vm.Title);
-        Assert.Equal(["Systemowy", "Jasny", "Ciemny"], vm.AvailableThemes.Select(option => option.Label));
-        Assert.False(vm.HasUnsavedChanges);
-        Assert.Null(vm.StatusFeedback);
-    }
-
-    [Fact]
-    public async Task SettingsViewModel_ResetDefaultsCommand_RestoresDefaultsAndSyncsState()
-    {
-        ThemeService themeService = new();
-        UserSettings initial = new()
-        {
-            Theme = AppTheme.Dark,
-            ShowStatusBar = false,
-            ConfirmBeforeExit = true,
-            MinimizeToTray = true,
-            AutoSaveIntervalSeconds = 180,
-            Language = "en-US"
-        };
-        InMemoryUserSettingsService settingsService = new(initial, defaultTheme: AppTheme.System);
-        LocalizationService localizationService = new();
-        localizationService.SetLanguage(initial.Language);
-        SettingsViewModel vm = CreateSettingsViewModel(themeService, settingsService, localizationService);
-
-        await vm.ResetDefaultsCommand.ExecuteAsync(null);
-
-        Assert.Equal(AppTheme.System, vm.SelectedTheme);
-        Assert.Equal(AppTheme.System, themeService.CurrentTheme);
-        Assert.True(vm.ShowStatusBar);
-        Assert.False(vm.ConfirmBeforeExit);
-        Assert.False(vm.MinimizeToTray);
-        Assert.Equal(30, vm.AutoSaveIntervalSeconds);
-        Assert.Equal("pl-PL", vm.SelectedLanguage);
-        Assert.Equal("pl-PL", localizationService.CurrentCulture.Name);
-        Assert.False(vm.HasUnsavedChanges);
-        Assert.Equal("Przywrócono ustawienia domyślne.", vm.StatusFeedback);
-    }
-
-    [Fact]
     public async Task MainWindowViewModel_InitializesHomeSynchronizesSelectionAndReactsToSettingsChanges()
     {
         InMemoryUserSettingsService settingsService = new();
@@ -517,21 +237,22 @@ public sealed class ViewModelsTests
         MainWindowViewModel mainVm = provider.GetRequiredService<MainWindowViewModel>();
         INavigationService navigationService = provider.GetRequiredService<INavigationService>();
 
-        Assert.IsType<HomeViewModel>(mainVm.CurrentViewModel);
-        Assert.Equal(typeof(HomeViewModel), mainVm.SelectedNavigationItem?.ViewModelType);
+        Assert.Equal("WpfApp4.ViewModels.HomeViewModel", mainVm.CurrentViewModel?.GetType().FullName);
+        Assert.Equal("WpfApp4.ViewModels.HomeViewModel", mainVm.SelectedNavigationItem?.ViewModelType.FullName);
         Assert.True(mainVm.IsStatusBarVisible);
         Assert.True(mainVm.IsPaneOpen);
         Assert.False(mainVm.GoBackCommand.CanExecute(null));
 
-        navigationService.NavigateTo<SettingsViewModel>();
+        Type settingsViewModelType = mainVm.NavigationItems.Single(item => item.LabelKey == "Nav_Settings").ViewModelType;
+        navigationService.NavigateTo(settingsViewModelType);
 
-        Assert.IsType<SettingsViewModel>(mainVm.CurrentViewModel);
-        Assert.Equal(typeof(SettingsViewModel), mainVm.SelectedNavigationItem?.ViewModelType);
+        Assert.Equal("WpfApp4.ViewModels.SettingsViewModel", mainVm.CurrentViewModel?.GetType().FullName);
+        Assert.Equal(settingsViewModelType, mainVm.SelectedNavigationItem?.ViewModelType);
         Assert.Contains("Ustawienia", mainVm.StatusMessage, StringComparison.Ordinal);
         Assert.True(mainVm.GoBackCommand.CanExecute(null));
 
         await mainVm.GoBackCommand.ExecuteAsync(null);
-        Assert.IsType<HomeViewModel>(mainVm.CurrentViewModel);
+        Assert.Equal("WpfApp4.ViewModels.HomeViewModel", mainVm.CurrentViewModel?.GetType().FullName);
         Assert.False(mainVm.GoBackCommand.CanExecute(null));
 
         await settingsService.SaveAsync(settingsService.Current with { ShowStatusBar = false, IsNavigationPaneOpen = false });
@@ -609,7 +330,7 @@ public sealed class ViewModelsTests
 
         mainVm.ExecuteCommandPaletteItemCommand.Execute(settingsCmd);
         Assert.False(mainVm.IsCommandPaletteOpen);
-        Assert.IsType<SettingsViewModel>(mainVm.CurrentViewModel);
+        Assert.Equal("WpfApp4.ViewModels.SettingsViewModel", mainVm.CurrentViewModel?.GetType().FullName);
     }
 
     [Fact]
@@ -618,32 +339,21 @@ public sealed class ViewModelsTests
         using ServiceProvider provider = CreateMainWindowServiceProvider();
         MainWindowViewModel mainVm = provider.GetRequiredService<MainWindowViewModel>();
 
-        Assert.IsType<HomeViewModel>(mainVm.CurrentViewModel);
+        Assert.Equal("WpfApp4.ViewModels.HomeViewModel", mainVm.CurrentViewModel?.GetType().FullName);
 
         await mainVm.NavigateByIndexCommand.ExecuteAsync("1");
-        Assert.IsType<WorkspaceViewModel>(mainVm.CurrentViewModel);
+        Assert.Equal("WpfApp4.ViewModels.WorkspaceViewModel", mainVm.CurrentViewModel?.GetType().FullName);
 
         await mainVm.NavigateByIndexCommand.ExecuteAsync("2");
-        Assert.IsType<DiagnosticsViewModel>(mainVm.CurrentViewModel);
+        Assert.Equal("WpfApp4.ViewModels.DiagnosticsViewModel", mainVm.CurrentViewModel?.GetType().FullName);
 
         await mainVm.NavigateByIndexCommand.ExecuteAsync("0");
-        Assert.IsType<HomeViewModel>(mainVm.CurrentViewModel);
+        Assert.Equal("WpfApp4.ViewModels.HomeViewModel", mainVm.CurrentViewModel?.GetType().FullName);
 
         await mainVm.NavigateByIndexCommand.ExecuteAsync("99");
         await mainVm.NavigateByIndexCommand.ExecuteAsync("-1");
         await mainVm.NavigateByIndexCommand.ExecuteAsync("invalid");
-        Assert.IsType<HomeViewModel>(mainVm.CurrentViewModel);
-    }
-
-    [Fact]
-    public void SettingsViewModel_OpenDiagnosticsAndLogsFolder_InvokeNavigationAndShell()
-    {
-        using ServiceProvider provider = CreateMainWindowServiceProvider();
-        SettingsViewModel settingsVm = provider.GetRequiredService<SettingsViewModel>();
-        MainWindowViewModel mainVm = provider.GetRequiredService<MainWindowViewModel>();
-
-        settingsVm.OpenDiagnosticsCommand.Execute(null);
-        Assert.IsType<DiagnosticsViewModel>(mainVm.CurrentViewModel);
+        Assert.Equal("WpfApp4.ViewModels.HomeViewModel", mainVm.CurrentViewModel?.GetType().FullName);
     }
 
     [Theory]

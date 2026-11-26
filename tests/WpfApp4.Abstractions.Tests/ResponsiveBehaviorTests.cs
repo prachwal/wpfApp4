@@ -5,7 +5,7 @@ using System.Windows.Markup;
 using WpfApp4.Behaviors;
 using Xunit;
 
-namespace WpfApp4.Tests;
+namespace WpfApp4.Abstractions.Tests;
 
 public sealed class ResponsiveBehaviorTests
 {
@@ -67,7 +67,7 @@ public sealed class ResponsiveBehaviorTests
             const string xaml = """
                 <StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                            xmlns:b="clr-namespace:WpfApp4.Behaviors;assembly=WpfApp4"
+                            xmlns:b="clr-namespace:WpfApp4.Behaviors;assembly=WpfApp4.Abstractions"
                             x:Name="RootContainer"
                             b:ResponsiveBehavior.WideBreakpoint="880">
                   <Grid x:Name="CardsGrid">

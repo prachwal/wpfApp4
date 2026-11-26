@@ -1,10 +1,13 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using WpfApp4.Configuration;
+using WpfApp4.Modules;
 using WpfApp4.Services;
 using WpfApp4.Services.Logging;
+using WpfApp4.Services.Modules;
 using WpfApp4.ViewModels;
 using WpfApp4.Views;
 using WpfApp4.Views.Dialogs;
@@ -62,6 +65,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IWindowStateService, WindowStateService>();
         services.AddSingleton<Func<DialogViewModel, FluentDialogWindow>>(
             _ => viewModel => new FluentDialogWindow { DataContext = viewModel });
+        services.TryAddSingleton<IModuleCatalog>(ModuleCatalog.Empty);
 
         return services;
     }
@@ -84,16 +88,30 @@ public static class ServiceCollectionExtensions
         return services;
     }
 
+    public static IServiceCollection AddModules(
+        this IServiceCollection services,
+        IModuleCatalog moduleCatalog,
+        IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(moduleCatalog);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        services.AddSingleton(moduleCatalog);
+
+        foreach (IAppModule module in moduleCatalog.LoadedModules)
+        {
+            module.RegisterServices(services, configuration);
+        }
+
+        return services;
+    }
+
     public static IServiceCollection AddPresentation(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
 
         services.AddSingleton<MainWindowViewModel>();
-        services.AddSingleton<HomeViewModel>();
-        services.AddSingleton<WorkspaceViewModel>();
-        services.AddSingleton<IAutoSaveParticipant>(sp => sp.GetRequiredService<WorkspaceViewModel>());
-        services.AddSingleton<DiagnosticsViewModel>();
-        services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<MainWindow>();
 
         return services;
