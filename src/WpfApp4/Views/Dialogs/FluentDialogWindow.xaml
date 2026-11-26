@@ -1,0 +1,137 @@
+<Window x:Class="WpfApp4.Views.Dialogs.FluentDialogWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:b="clr-namespace:WpfApp4.Behaviors"
+        xmlns:services="clr-namespace:WpfApp4.Services"
+        Title="{Binding Title}"
+        MinWidth="420"
+        MaxWidth="620"
+        SizeToContent="WidthAndHeight"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        b:WindowBehavior.DialogResult="{Binding SelectedDialogResult}">
+  <Grid Margin="24">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <!-- Header: Icon + Message -->
+    <Grid Grid.Row="0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+
+      <TextBlock Grid.Column="0"
+                 Text="{Binding SeverityGlyph}"
+                 FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                 FontSize="28"
+                 VerticalAlignment="Top"
+                 Margin="0,2,16,0">
+        <TextBlock.Style>
+          <Style TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorAttentionBrush}" />
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding Severity}" Value="{x:Static services:DialogSeverity.Warning}">
+                <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+              </DataTrigger>
+              <DataTrigger Binding="{Binding Severity}" Value="{x:Static services:DialogSeverity.Error}">
+                <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </TextBlock.Style>
+      </TextBlock>
+
+      <StackPanel Grid.Column="1" VerticalAlignment="Center">
+        <TextBlock Text="{Binding Title}"
+                   FontSize="18"
+                   FontWeight="SemiBold"
+                   TextWrapping="Wrap"
+                   Margin="0,0,0,8" />
+        <TextBlock Text="{Binding Message}"
+                   FontSize="14"
+                   TextWrapping="Wrap" />
+      </StackPanel>
+    </Grid>
+
+    <!-- Expandable Technical Details -->
+    <Expander Grid.Row="1"
+              Margin="0,16,0,0"
+              Header="{Binding Loc[Dialog_ShowDetails]}"
+              IsExpanded="{Binding IsDetailsExpanded, Mode=TwoWay}"
+              Visibility="{Binding HasDetails, Converter={StaticResource BooleanToVisibilityConverter}}">
+      <Border Style="{DynamicResource FluentCardBorderStyle}"
+              Padding="12"
+              Margin="0,8,0,0">
+        <StackPanel>
+          <TextBox Text="{Binding Details, Mode=OneWay}"
+                   IsReadOnly="True"
+                   TextWrapping="Wrap"
+                   AcceptsReturn="True"
+                   VerticalScrollBarVisibility="Auto"
+                   MaxHeight="180"
+                   FontFamily="Consolas, Courier New"
+                   FontSize="12"
+                   BorderThickness="0"
+                   Background="Transparent" />
+          <StackPanel Orientation="Horizontal"
+                      HorizontalAlignment="Right"
+                      Margin="0,10,0,0">
+            <Button Content="{Binding CopyDetailsButtonText}"
+                    Command="{Binding CopyDetailsCommand}"
+                    Padding="12,6" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Expander>
+
+    <!-- Footer Actions -->
+    <Grid Grid.Row="2" Margin="0,20,0,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+
+      <Button Grid.Column="0"
+              Content="{Binding Loc[Dialog_OpenLogsFolderButton]}"
+              Command="{Binding OpenLogsFolderCommand}"
+              Style="{DynamicResource SubtleButtonStyle}"
+              Visibility="{Binding ShowOpenLogsButton, Converter={StaticResource BooleanToVisibilityConverter}}" />
+
+      <StackPanel Grid.Column="2" Orientation="Horizontal">
+        <Button Content="{Binding Loc[Dialog_YesButton]}"
+                Command="{Binding YesCommand}"
+                Style="{DynamicResource AccentButtonStyle}"
+                IsDefault="True"
+                MinWidth="88"
+                Padding="16,7"
+                Margin="0,0,8,0"
+                Visibility="{Binding ShowYesButton, Converter={StaticResource BooleanToVisibilityConverter}}" />
+        <Button Content="{Binding Loc[Dialog_NoButton]}"
+                Command="{Binding NoCommand}"
+                MinWidth="88"
+                Padding="16,7"
+                Margin="0,0,8,0"
+                Visibility="{Binding ShowNoButton, Converter={StaticResource BooleanToVisibilityConverter}}" />
+        <Button Content="{Binding Loc[Dialog_CancelButton]}"
+                Command="{Binding CancelCommand}"
+                IsCancel="True"
+                MinWidth="88"
+                Padding="16,7"
+                Margin="0,0,8,0"
+                Visibility="{Binding ShowCancelButton, Converter={StaticResource BooleanToVisibilityConverter}}" />
+        <Button Content="{Binding Loc[Dialog_OkButton]}"
+                Command="{Binding OkCommand}"
+                Style="{DynamicResource AccentButtonStyle}"
+                IsDefault="True"
+                MinWidth="88"
+                Padding="16,7"
+                Visibility="{Binding ShowOkButton, Converter={StaticResource BooleanToVisibilityConverter}}" />
+      </StackPanel>
+    </Grid>
+  </Grid>
+</Window>

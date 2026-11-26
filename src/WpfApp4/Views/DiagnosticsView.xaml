@@ -1,0 +1,142 @@
+<UserControl x:Class="WpfApp4.Views.DiagnosticsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:WpfApp4.Controls"
+             xmlns:logging="clr-namespace:Microsoft.Extensions.Logging;assembly=Microsoft.Extensions.Logging.Abstractions"
+             xmlns:services="clr-namespace:WpfApp4.Services">
+  <DockPanel MaxWidth="920" HorizontalAlignment="Left" LastChildFill="True">
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+      <controls:PageHeader Title="{Binding Title}"
+                           Subtitle="{Binding Loc[Diagnostics_Intro]}"
+                           Margin="0,0,0,16">
+        <controls:PageHeader.ActionsContent>
+          <WrapPanel>
+            <Button Content="{Binding Loc[Diagnostics_RefreshButton]}"
+                    Command="{Binding RefreshCommand}"
+                    Style="{DynamicResource AccentButtonStyle}"
+                    Padding="14,7"
+                    Margin="0,0,8,0" />
+            <Button Content="{Binding Loc[Diagnostics_OpenLogsButton]}"
+                    Command="{Binding OpenLogsFolderCommand}"
+                    Padding="14,7"
+                    Margin="0,0,8,0" />
+            <Button Content="{Binding Loc[Diagnostics_CopyReportButton]}"
+                    Command="{Binding CopyEnvironmentReportCommand}"
+                    Padding="14,7" />
+          </WrapPanel>
+        </controls:PageHeader.ActionsContent>
+      </controls:PageHeader>
+
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <controls:SearchBox Grid.Column="0"
+                            Text="{Binding SearchText, Mode=TwoWay}"
+                            Placeholder="{Binding Loc[Diagnostics_SearchPlaceholder]}"
+                            Margin="0,0,10,0" />
+
+        <ComboBox Grid.Column="1"
+                  ItemsSource="{Binding AvailableLogLevels}"
+                  DisplayMemberPath="Label"
+                  SelectedValuePath="Level"
+                  SelectedValue="{Binding SelectedMinimumLevel, Mode=TwoWay}"
+                  Width="180" />
+      </Grid>
+    </StackPanel>
+
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+      <TextBlock Text="{Binding SummaryText}"
+                 Style="{DynamicResource MutedCaptionTextStyle}"
+                 VerticalAlignment="Center" />
+      <TextBlock Text="{Binding LogDirectory}"
+                 Style="{DynamicResource MutedCaptionTextStyle}"
+                 HorizontalAlignment="Right"
+                 TextTrimming="CharacterEllipsis"
+                 Margin="16,0,0,0"
+                 VerticalAlignment="Center" />
+    </DockPanel>
+
+    <Border Style="{DynamicResource FluentCardBorderStyle}"
+            Padding="8">
+      <Grid>
+        <ListBox ItemsSource="{Binding Entries}"
+                 BorderThickness="0"
+                 Background="Transparent"
+                 HorizontalContentAlignment="Stretch"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                 Visibility="{Binding HasEntries, Converter={StaticResource BooleanToVisibilityConverter}}">
+          <ListBox.ItemTemplate>
+            <DataTemplate DataType="{x:Type services:LogEntry}">
+              <Border BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                      BorderThickness="0,0,0,1"
+                      Padding="6,8">
+                <StackPanel>
+                  <WrapPanel Margin="0,0,0,4">
+                    <Border CornerRadius="4"
+                            Padding="6,2"
+                            Margin="0,0,8,0"
+                            Background="{DynamicResource SubtleFillColorSecondaryBrush}">
+                      <TextBlock Text="{Binding Level}"
+                                 FontSize="11"
+                                 FontWeight="SemiBold">
+                        <TextBlock.Style>
+                          <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                            <Style.Triggers>
+                              <DataTrigger Binding="{Binding Level}" Value="{x:Static logging:LogLevel.Warning}">
+                                <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+                              </DataTrigger>
+                              <DataTrigger Binding="{Binding Level}" Value="{x:Static logging:LogLevel.Error}">
+                                <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+                              </DataTrigger>
+                              <DataTrigger Binding="{Binding Level}" Value="{x:Static logging:LogLevel.Critical}">
+                                <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+                              </DataTrigger>
+                            </Style.Triggers>
+                          </Style>
+                        </TextBlock.Style>
+                      </TextBlock>
+                    </Border>
+
+                    <TextBlock Text="{Binding Timestamp, StringFormat='{}{0:yyyy-MM-dd HH:mm:ss.fff}'}"
+                               Style="{DynamicResource MutedCaptionTextStyle}"
+                               VerticalAlignment="Center"
+                               Margin="0,0,10,0" />
+
+                    <TextBlock Text="{Binding Category}"
+                               FontSize="12"
+                               FontWeight="Medium"
+                               Opacity="0.85"
+                               VerticalAlignment="Center" />
+                  </WrapPanel>
+
+                  <TextBlock Text="{Binding Message}"
+                             TextWrapping="Wrap"
+                             FontSize="13" />
+
+                  <TextBlock Text="{Binding ExceptionText}"
+                             FontFamily="Consolas"
+                             FontSize="11.5"
+                             Opacity="0.8"
+                             TextWrapping="Wrap"
+                             Margin="0,4,0,0"
+                             Visibility="{Binding ExceptionText, Converter={StaticResource StringToVisibilityConverter}}" />
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+
+        <controls:EmptyState Glyph="&#xE9D9;"
+                             Title="{Binding EmptyTitle}"
+                             Description="{Binding EmptyDescription}"
+                             ActionText="{Binding EmptyActionText}"
+                             ActionCommand="{Binding ClearFiltersCommand}"
+                             Visibility="{Binding HasEntries, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
+      </Grid>
+    </Border>
+  </DockPanel>
+</UserControl>

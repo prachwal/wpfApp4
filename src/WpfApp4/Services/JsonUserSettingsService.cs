@@ -17,6 +17,7 @@ public sealed partial class JsonUserSettingsService : IUserSettingsService
     };
 
     private readonly AppTheme _defaultTheme;
+    private readonly int _maxRecentFiles;
     private readonly ILogger<JsonUserSettingsService> _logger;
 
     [ActivatorUtilitiesConstructor]
@@ -37,6 +38,7 @@ public sealed partial class JsonUserSettingsService : IUserSettingsService
         ArgumentException.ThrowIfNullOrWhiteSpace(settingsFilePath);
 
         _defaultTheme = options.Value.DefaultTheme;
+        _maxRecentFiles = Math.Max(1, options.Value.MaxRecentFiles);
         _logger = logger;
         SettingsFilePath = settingsFilePath;
         Current = CreateDefaultSettings();
@@ -60,7 +62,7 @@ public sealed partial class JsonUserSettingsService : IUserSettingsService
 
         try
         {
-            await using FileStream stream = new(
+            FileStream stream = new(
                 SettingsFilePath,
                 FileMode.Open,
                 FileAccess.Read,
@@ -68,9 +70,13 @@ public sealed partial class JsonUserSettingsService : IUserSettingsService
                 bufferSize: 4096,
                 useAsync: true);
 
-            UserSettings? loaded = await JsonSerializer
-                .DeserializeAsync<UserSettings>(stream, SerializerOptions, cancellationToken)
-                .ConfigureAwait(false);
+            UserSettings? loaded;
+            await using (stream.ConfigureAwait(false))
+            {
+                loaded = await JsonSerializer
+                    .DeserializeAsync<UserSettings>(stream, SerializerOptions, cancellationToken)
+                    .ConfigureAwait(false);
+            }
 
             if (loaded is null)
             {
@@ -112,28 +118,54 @@ public sealed partial class JsonUserSettingsService : IUserSettingsService
     {
         ArgumentNullException.ThrowIfNull(settings);
 
+        UserSettings sanitized = Sanitize(settings);
+
         string? directory = Path.GetDirectoryName(SettingsFilePath);
         if (!string.IsNullOrEmpty(directory))
         {
             Directory.CreateDirectory(directory);
         }
 
-        await using (FileStream stream = new(
-            SettingsFilePath,
-            FileMode.Create,
-            FileAccess.Write,
-            FileShare.None,
-            bufferSize: 4096,
-            useAsync: true))
+        string tempFilePath = $"{SettingsFilePath}.{Guid.NewGuid():N}.tmp";
+        try
         {
-            await JsonSerializer
-                .SerializeAsync(stream, settings, SerializerOptions, cancellationToken)
-                .ConfigureAwait(false);
-            await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+            FileStream stream = new(
+                tempFilePath,
+                FileMode.Create,
+                FileAccess.Write,
+                FileShare.None,
+                bufferSize: 4096,
+                useAsync: true);
+
+            await using (stream.ConfigureAwait(false))
+            {
+                await JsonSerializer
+                    .SerializeAsync(stream, sanitized, SerializerOptions, cancellationToken)
+                    .ConfigureAwait(false);
+                await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            File.Move(tempFilePath, SettingsFilePath, overwrite: true);
+        }
+        catch
+        {
+            if (File.Exists(tempFilePath))
+            {
+                try
+                {
+                    File.Delete(tempFilePath);
+                }
+                catch (IOException)
+                {
+                    // Best-effort cleanup of temporary file.
+                }
+            }
+
+            throw;
         }
 
         LogSettingsSaved(_logger, SettingsFilePath);
-        UpdateCurrent(settings);
+        UpdateCurrent(sanitized);
     }
 
     public async Task<UserSettings> ResetToDefaultsAsync(CancellationToken cancellationToken = default)
@@ -145,7 +177,7 @@ public sealed partial class JsonUserSettingsService : IUserSettingsService
 
     private UserSettings CreateDefaultSettings() => UserSettings.CreateDefault(_defaultTheme);
 
-    private static UserSettings Sanitize(UserSettings settings)
+    private UserSettings Sanitize(UserSettings settings)
     {
         int clampedInterval = Math.Clamp(
             settings.AutoSaveIntervalSeconds,
@@ -160,11 +192,87 @@ public sealed partial class JsonUserSettingsService : IUserSettingsService
             ? settings.Theme
             : UserSettings.Default.Theme;
 
+        WindowPlacementSettings? windowPlacement = SanitizeWindowPlacement(settings.WindowPlacement);
+        List<RecentFileEntry> recentFiles = SanitizeRecentFiles(settings.RecentFiles, _maxRecentFiles);
+
         return settings with
         {
             Theme = theme,
             AutoSaveIntervalSeconds = clampedInterval,
-            Language = language
+            Language = language,
+            WindowPlacement = windowPlacement,
+            RecentFiles = recentFiles
+        };
+    }
+
+    private static List<RecentFileEntry> SanitizeRecentFiles(List<RecentFileEntry>? entries, int maxRecentFiles)
+    {
+        if (entries is null || entries.Count == 0)
+        {
+            return [];
+        }
+
+        List<RecentFileEntry> sanitized = [];
+        HashSet<string> seenPaths = new(StringComparer.OrdinalIgnoreCase);
+
+        foreach (RecentFileEntry? entry in entries)
+        {
+            if (entry is null || string.IsNullOrWhiteSpace(entry.Path))
+            {
+                continue;
+            }
+
+            string trimmedPath = entry.Path.Trim();
+            if (!seenPaths.Add(trimmedPath))
+            {
+                continue;
+            }
+
+            string displayName = string.IsNullOrWhiteSpace(entry.DisplayName)
+                ? Path.GetFileName(trimmedPath)
+                : entry.DisplayName.Trim();
+
+            if (string.IsNullOrWhiteSpace(displayName))
+            {
+                displayName = trimmedPath;
+            }
+
+            sanitized.Add(entry with
+            {
+                Path = trimmedPath,
+                DisplayName = displayName
+            });
+
+            if (sanitized.Count >= maxRecentFiles)
+            {
+                break;
+            }
+        }
+
+        return sanitized;
+    }
+
+    private static WindowPlacementSettings? SanitizeWindowPlacement(WindowPlacementSettings? placement)
+    {
+        if (placement is null)
+        {
+            return null;
+        }
+
+        if (!double.IsFinite(placement.Width)
+            || !double.IsFinite(placement.Height)
+            || !double.IsFinite(placement.Left)
+            || !double.IsFinite(placement.Top)
+            || placement.Width <= 0
+            || placement.Height <= 0)
+        {
+            return null;
+        }
+
+        return placement with
+        {
+            Width = Math.Max(placement.Width, WindowPlacementSettings.MinWidth),
+            Height = Math.Max(placement.Height, WindowPlacementSettings.MinHeight)
         };
     }
 

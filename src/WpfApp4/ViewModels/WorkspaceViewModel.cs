@@ -8,9 +8,10 @@ using WpfApp4.Services;
 
 namespace WpfApp4.ViewModels;
 
-public sealed partial class WorkspaceViewModel : ViewModelBase
+public sealed partial class WorkspaceViewModel : ViewModelBase, IAutoSaveParticipant
 {
     private readonly ILocalizationService _localizationService;
+    private readonly bool _isInitialized;
 
     public WorkspaceViewModel(ILocalizationService localizationService)
     {
@@ -18,6 +19,7 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         _localizationService = localizationService;
 
         Items = [];
+        FilteredItems = [];
         Items.CollectionChanged += OnItemsCollectionChanged;
 
         AddSeedItem(_localizationService.GetString("Workspace_SeedItem1"), isCompleted: true);
@@ -25,6 +27,8 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
         AddSeedItem(_localizationService.GetString("Workspace_SeedItem3"), isCompleted: false);
 
         _localizationService.LanguageChanged += OnLanguageChanged;
+        _isInitialized = true;
+        RefreshFilteredItems();
     }
 
     public ILocalizationService Loc => _localizationService;
@@ -33,15 +37,54 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
     public ObservableCollection<WorkspaceItem> Items { get; }
 
+    public ObservableCollection<WorkspaceItem> FilteredItems { get; }
+
+    public bool HasPendingChanges { get; private set; }
+
+    [ObservableProperty]
+    public partial DateTimeOffset? LastAutoSavedAt { get; set; }
+
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(AddItemCommand))]
     public partial string NewItemTitle { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string SearchText { get; set; } = string.Empty;
 
     public int TotalCount => Items.Count;
 
     public int CompletedCount => Items.Count(item => item.IsCompleted);
 
+    public bool HasItems => Items.Count > 0;
+
+    public bool HasFilteredItems => FilteredItems.Count > 0;
+
+    public string EmptyTitle => Items.Count == 0
+        ? _localizationService.GetString("Workspace_EmptyTitle")
+        : _localizationService.GetString("Workspace_EmptySearchTitle");
+
+    public string EmptyDescription => Items.Count == 0
+        ? _localizationService.GetString("Workspace_EmptyDescription")
+        : _localizationService.GetString("Workspace_EmptySearchDescription");
+
+    public string? EmptyActionText => Items.Count > 0 && !string.IsNullOrWhiteSpace(SearchText)
+        ? _localizationService.GetString("Workspace_ClearSearchButton")
+        : null;
+
     public string SummaryText => _localizationService.Format("Workspace_SummaryFormat", CompletedCount, TotalCount);
+
+    public Task AutoSaveAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        HasPendingChanges = false;
+        LastAutoSavedAt = DateTimeOffset.Now;
+        return Task.CompletedTask;
+    }
+
+    partial void OnSearchTextChanged(string value)
+    {
+        RefreshFilteredItems();
+    }
 
     [RelayCommand(CanExecute = nameof(CanAddItem))]
     private void AddItem()
@@ -73,6 +116,12 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
 
     private bool CanClearCompleted() => Items.Any(item => item.IsCompleted);
 
+    [RelayCommand]
+    private void ClearSearch()
+    {
+        SearchText = string.Empty;
+    }
+
     private void AddSeedItem(string title, bool isCompleted)
     {
         Items.Add(new WorkspaceItem(title, isCompleted));
@@ -96,14 +145,29 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
             }
         }
 
+        if (_isInitialized)
+        {
+            HasPendingChanges = true;
+        }
+
+        RefreshFilteredItems();
         NotifySummaryChanged();
     }
 
     private void OnItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (_isInitialized && (e.PropertyName == nameof(WorkspaceItem.IsCompleted) || e.PropertyName == nameof(WorkspaceItem.Title)))
+        {
+            HasPendingChanges = true;
+        }
+
         if (e.PropertyName == nameof(WorkspaceItem.IsCompleted))
         {
             NotifySummaryChanged();
+        }
+        else if (e.PropertyName == nameof(WorkspaceItem.Title))
+        {
+            RefreshFilteredItems();
         }
     }
 
@@ -111,6 +175,32 @@ public sealed partial class WorkspaceViewModel : ViewModelBase
     {
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(SummaryText));
+        NotifyEmptyStateChanged();
+    }
+
+    private void RefreshFilteredItems()
+    {
+        string query = SearchText.Trim();
+        IEnumerable<WorkspaceItem> matches = string.IsNullOrEmpty(query)
+            ? Items
+            : Items.Where(item => item.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase));
+
+        FilteredItems.Clear();
+        foreach (WorkspaceItem item in matches)
+        {
+            FilteredItems.Add(item);
+        }
+
+        NotifyEmptyStateChanged();
+    }
+
+    private void NotifyEmptyStateChanged()
+    {
+        OnPropertyChanged(nameof(HasItems));
+        OnPropertyChanged(nameof(HasFilteredItems));
+        OnPropertyChanged(nameof(EmptyTitle));
+        OnPropertyChanged(nameof(EmptyDescription));
+        OnPropertyChanged(nameof(EmptyActionText));
     }
 
     private void NotifySummaryChanged()

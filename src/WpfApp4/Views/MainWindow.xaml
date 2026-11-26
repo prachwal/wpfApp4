@@ -1,17 +1,27 @@
 <Window x:Class="WpfApp4.Views.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:b="clr-namespace:WpfApp4.Behaviors"
+        xmlns:controls="clr-namespace:WpfApp4.Controls"
+        xmlns:services="clr-namespace:WpfApp4.Services"
         xmlns:vm="clr-namespace:WpfApp4.ViewModels"
         Title="{Binding WindowTitle}"
         Width="1040"
         Height="680"
         MinWidth="760"
         MinHeight="500"
-        WindowStartupLocation="CenterScreen">
+        WindowStartupLocation="CenterScreen"
+        b:WindowBehavior.WindowStateService="{Binding WindowStateService}"
+        b:WindowBehavior.ClosingCommand="{Binding ConfirmExitCommand}"
+        b:WindowBehavior.MinimizeToTray="{Binding MinimizeToTray}"
+        b:WindowBehavior.TrayIconService="{Binding TrayIconService}">
 
-  <Window.Resources>
-    <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
-  </Window.Resources>
+  <Window.InputBindings>
+    <KeyBinding Key="K" Modifiers="Control" Command="{Binding ToggleCommandPaletteCommand}" />
+    <KeyBinding Key="Left" Modifiers="Alt" Command="{Binding GoBackCommand}" />
+    <KeyBinding Key="OemComma" Modifiers="Control" Command="{Binding OpenSettingsCommand}" />
+    <KeyBinding Key="B" Modifiers="Control" Command="{Binding TogglePaneCommand}" />
+  </Window.InputBindings>
 
   <Grid>
     <Grid.RowDefinitions>
@@ -21,24 +31,60 @@
 
     <Grid Grid.Row="0">
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="230" />
+        <ColumnDefinition Width="Auto" />
         <ColumnDefinition Width="*" />
       </Grid.ColumnDefinitions>
 
-      <!-- Left Navigation Pane -->
+      <!-- Collapsible Left Navigation Pane -->
       <Border Grid.Column="0"
               BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
               BorderThickness="0,0,1,0"
-              Padding="12,16">
+              Padding="8,14">
+        <Border.Style>
+          <Style TargetType="Border">
+            <Setter Property="Width" Value="230" />
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding IsPaneOpen}" Value="False">
+                <Setter Property="Width" Value="58" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </Border.Style>
+
         <DockPanel LastChildFill="True">
-          <StackPanel DockPanel.Dock="Top" Margin="8,4,8,20">
-            <TextBlock Text="{Binding WindowTitle}"
-                       FontSize="20"
-                       FontWeight="SemiBold" />
-            <TextBlock Text="{Binding Loc[MainWindow_Subtitle]}"
-                       FontSize="12"
-                       Opacity="0.68"
-                       Margin="0,2,0,0" />
+          <!-- Top Bar: Back + Toggle + Title -->
+          <StackPanel DockPanel.Dock="Top" Margin="0,0,0,16">
+            <StackPanel Orientation="Horizontal" Margin="4,0,4,10">
+              <Button Style="{DynamicResource SubtleButtonStyle}"
+                      Command="{Binding TogglePaneCommand}"
+                      ToolTip="{Binding Loc[MainWindow_ToggleNavTooltip]}"
+                      Padding="8,6">
+                <TextBlock Text="&#xE700;"
+                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                           FontSize="15" />
+              </Button>
+
+              <Button Style="{DynamicResource SubtleButtonStyle}"
+                      Command="{Binding GoBackCommand}"
+                      ToolTip="{Binding Loc[MainWindow_BackTooltip]}"
+                      Padding="8,6"
+                      Margin="4,0,0,0"
+                      Visibility="{Binding IsPaneOpen, Converter={StaticResource BooleanToVisibilityConverter}}">
+                <TextBlock Text="&#xE72B;"
+                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                           FontSize="15" />
+              </Button>
+            </StackPanel>
+
+            <StackPanel Margin="8,2,8,4"
+                        Visibility="{Binding IsPaneOpen, Converter={StaticResource BooleanToVisibilityConverter}}">
+              <TextBlock Text="{Binding WindowTitle}"
+                         FontSize="20"
+                         FontWeight="SemiBold" />
+              <TextBlock Text="{Binding Loc[MainWindow_Subtitle]}"
+                         Style="{DynamicResource MutedCaptionTextStyle}"
+                         Margin="0,2,0,0" />
+            </StackPanel>
           </StackPanel>
 
           <ListBox ItemsSource="{Binding NavigationItems}"
@@ -48,15 +94,18 @@
                    HorizontalContentAlignment="Stretch">
             <ListBox.ItemTemplate>
               <DataTemplate DataType="{x:Type vm:NavigationItem}">
-                <StackPanel Orientation="Horizontal" Margin="4,6">
+                <StackPanel Orientation="Horizontal"
+                            Margin="4,6"
+                            ToolTip="{Binding Label}">
                   <TextBlock Text="{Binding Glyph}"
                              FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                              FontSize="16"
-                             VerticalAlignment="Center"
-                             Margin="0,0,12,0" />
+                             VerticalAlignment="Center" />
                   <TextBlock Text="{Binding Label}"
                              FontSize="14"
-                             VerticalAlignment="Center" />
+                             VerticalAlignment="Center"
+                             Margin="12,0,0,0"
+                             Visibility="{Binding DataContext.IsPaneOpen, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibilityConverter}}" />
                 </StackPanel>
               </DataTemplate>
             </ListBox.ItemTemplate>
@@ -64,10 +113,51 @@
         </DockPanel>
       </Border>
 
-      <!-- Main Content Host -->
-      <ContentControl Grid.Column="1"
-                      Content="{Binding CurrentViewModel}"
-                      Margin="28,24" />
+      <!-- Main Content Host & Notification Stack -->
+      <Grid Grid.Column="1">
+        <ContentControl Content="{Binding CurrentViewModel}"
+                        Margin="28,24" />
+
+        <ItemsControl ItemsSource="{Binding NotificationService.Notifications}"
+                      HorizontalAlignment="Right"
+                      VerticalAlignment="Bottom"
+                      Width="360"
+                      Margin="0,0,20,20">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="{x:Type services:NotificationMessage}">
+              <Border Background="{DynamicResource SolidBackgroundFillColorSecondaryBrush}"
+                      CornerRadius="6"
+                      Margin="0,8,0,0">
+                <controls:InfoBanner Title="{Binding Title}"
+                                     Message="{Binding Message}"
+                                     IsClosable="True"
+                                     ActionContent="{Binding ActionLabel}"
+                                     ActionCommand="{Binding DataContext.ExecuteNotificationActionCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                     ActionCommandParameter="{Binding}"
+                                     CloseCommand="{Binding DataContext.DismissNotificationCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                     CloseCommandParameter="{Binding}">
+                  <controls:InfoBanner.Style>
+                    <Style TargetType="controls:InfoBanner">
+                      <Setter Property="Severity" Value="Info" />
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding Severity}" Value="{x:Static services:NotificationSeverity.Success}">
+                          <Setter Property="Severity" Value="Success" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Severity}" Value="{x:Static services:NotificationSeverity.Warning}">
+                          <Setter Property="Severity" Value="Warning" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Severity}" Value="{x:Static services:NotificationSeverity.Error}">
+                          <Setter Property="Severity" Value="Error" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </controls:InfoBanner.Style>
+                </controls:InfoBanner>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Grid>
     </Grid>
 
     <!-- Status Bar -->
@@ -91,5 +181,111 @@
                    Opacity="0.75" />
       </Grid>
     </Border>
+
+    <!-- Command Palette Overlay -->
+    <Grid Grid.RowSpan="2"
+          Panel.ZIndex="90"
+          Background="{DynamicResource SmokeFillColorDefaultBrush}"
+          Visibility="{Binding IsCommandPaletteOpen, Converter={StaticResource BooleanToVisibilityConverter}}">
+      <Grid.InputBindings>
+        <KeyBinding Key="Escape" Command="{Binding CloseCommandPaletteCommand}" />
+      </Grid.InputBindings>
+
+      <Border Style="{DynamicResource FluentCardBorderStyle}"
+              Width="520"
+              MaxHeight="420"
+              VerticalAlignment="Top"
+              HorizontalAlignment="Center"
+              Margin="0,72,0,0"
+              Padding="16">
+        <DockPanel LastChildFill="True">
+          <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <controls:SearchBox Grid.Column="0"
+                                Text="{Binding CommandPaletteQuery, Mode=TwoWay}"
+                                Placeholder="{Binding Loc[CommandPalette_Placeholder]}">
+              <controls:SearchBox.InputBindings>
+                <KeyBinding Key="Return" Command="{Binding ExecuteCommandPaletteItemCommand}" />
+              </controls:SearchBox.InputBindings>
+            </controls:SearchBox>
+
+            <Button Grid.Column="1"
+                    Style="{DynamicResource SubtleButtonStyle}"
+                    Command="{Binding CloseCommandPaletteCommand}"
+                    Margin="8,0,0,0"
+                    Padding="8,6">
+              <TextBlock Text="&#xE711;"
+                         FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                         FontSize="12" />
+            </Button>
+          </Grid>
+
+          <Grid>
+            <ListBox ItemsSource="{Binding FilteredCommands}"
+                     BorderThickness="0"
+                     Background="Transparent"
+                     HorizontalContentAlignment="Stretch"
+                     Visibility="{Binding HasFilteredCommands, Converter={StaticResource BooleanToVisibilityConverter}}">
+              <ListBox.ItemTemplate>
+                <DataTemplate DataType="{x:Type services:CommandPaletteItem}">
+                  <Button Style="{DynamicResource SubtleButtonStyle}"
+                          Command="{Binding DataContext.ExecuteCommandPaletteItemCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                          CommandParameter="{Binding}"
+                          HorizontalContentAlignment="Stretch"
+                          Padding="8,6">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+
+                      <TextBlock Grid.Column="0"
+                                 Text="{Binding Title}"
+                                 FontSize="13.5"
+                                 VerticalAlignment="Center" />
+
+                      <TextBlock Grid.Column="1"
+                                 Text="{Binding Category}"
+                                 Style="{DynamicResource MutedCaptionTextStyle}"
+                                 VerticalAlignment="Center"
+                                 Margin="12,0,10,0" />
+
+                      <Border Grid.Column="2"
+                              Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                              CornerRadius="4"
+                              Padding="6,2">
+                        <TextBlock Text="{Binding ShortcutGesture}"
+                                   FontSize="11"
+                                   FontWeight="Medium" />
+                      </Border>
+                    </Grid>
+                  </Button>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+
+            <controls:EmptyState Glyph="&#xE721;"
+                                 Title="{Binding Loc[CommandPalette_EmptyTitle]}"
+                                 Description="{Binding Loc[CommandPalette_EmptyDescription]}"
+                                 Visibility="{Binding HasFilteredCommands, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
+          </Grid>
+        </DockPanel>
+      </Border>
+    </Grid>
+
+    <!-- Global Busy Overlay -->
+    <controls:BusyOverlay Grid.RowSpan="2"
+                          Panel.ZIndex="100"
+                          IsBusy="{Binding BackgroundTaskService.IsBusy}"
+                          Message="{Binding BackgroundTaskService.CurrentMessage}"
+                          ProgressPercent="{Binding BackgroundTaskService.ProgressPercent}"
+                          IsIndeterminate="{Binding BackgroundTaskService.IsIndeterminate}"
+                          CancelCommand="{Binding BackgroundTaskService.CancelCommand}"
+                          CancelButtonText="{Binding Loc[Dialog_CancelButton]}" />
   </Grid>
 </Window>

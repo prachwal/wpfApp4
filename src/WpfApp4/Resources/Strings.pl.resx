@@ -59,7 +59,7 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
 
-  <!-- App & Errors -->
+  <!-- App & Errors & Dialogs -->
   <data name="App_ErrorDialogTitle" xml:space="preserve">
     <value>Błąd aplikacji</value>
   </data>
@@ -68,10 +68,52 @@
 
 {0}</value>
   </data>
+  <data name="App_ExitConfirmTitle" xml:space="preserve">
+    <value>Potwierdzenie zamknięcia</value>
+  </data>
+  <data name="App_ExitConfirmMessage" xml:space="preserve">
+    <value>Czy na pewno chcesz zamknąć aplikację?</value>
+  </data>
+  <data name="Dialog_OkButton" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="Dialog_YesButton" xml:space="preserve">
+    <value>Tak</value>
+  </data>
+  <data name="Dialog_NoButton" xml:space="preserve">
+    <value>Nie</value>
+  </data>
+  <data name="Dialog_CancelButton" xml:space="preserve">
+    <value>Anuluj</value>
+  </data>
+  <data name="Dialog_ShowDetails" xml:space="preserve">
+    <value>Szczegóły techniczne</value>
+  </data>
+  <data name="Dialog_CopyDetailsButton" xml:space="preserve">
+    <value>Kopiuj szczegóły</value>
+  </data>
+  <data name="Dialog_DetailsCopiedButton" xml:space="preserve">
+    <value>Skopiowano</value>
+  </data>
+  <data name="Dialog_OpenLogsFolderButton" xml:space="preserve">
+    <value>Otwórz folder logów</value>
+  </data>
 
   <!-- MainWindow & Navigation & Themes -->
   <data name="MainWindow_Subtitle" xml:space="preserve">
     <value>WPF • .NET 10</value>
+  </data>
+  <data name="MainWindow_ToggleNavTooltip" xml:space="preserve">
+    <value>Przełącz panel nawigacji</value>
+  </data>
+  <data name="MainWindow_BackTooltip" xml:space="preserve">
+    <value>Wróć</value>
+  </data>
+  <data name="BackgroundTask_ErrorTitle" xml:space="preserve">
+    <value>Operacja w tle nie powiodła się</value>
+  </data>
+  <data name="BackgroundTask_DefaultMessage" xml:space="preserve">
+    <value>Przetwarzanie...</value>
   </data>
   <data name="Nav_Home" xml:space="preserve">
     <value>Start</value>
@@ -79,8 +121,56 @@
   <data name="Nav_Workspace" xml:space="preserve">
     <value>Obszar roboczy</value>
   </data>
+  <data name="Nav_Diagnostics" xml:space="preserve">
+    <value>Diagnostyka</value>
+  </data>
   <data name="Nav_Settings" xml:space="preserve">
     <value>Ustawienia</value>
+  </data>
+  <data name="Tray_ShowWindow" xml:space="preserve">
+    <value>Pokaż okno</value>
+  </data>
+  <data name="Tray_Exit" xml:space="preserve">
+    <value>Zakończ</value>
+  </data>
+  <data name="CommandPalette_OpenTitle" xml:space="preserve">
+    <value>Otwórz paletę poleceń</value>
+  </data>
+  <data name="CommandPalette_Placeholder" xml:space="preserve">
+    <value>Wpisz polecenie lub skrót...</value>
+  </data>
+  <data name="CommandPalette_EmptyTitle" xml:space="preserve">
+    <value>Brak pasujących poleceń</value>
+  </data>
+  <data name="CommandPalette_EmptyDescription" xml:space="preserve">
+    <value>Spróbuj wpisać inną frazę wyszukiwania.</value>
+  </data>
+  <data name="Cmd_CategoryNavigation" xml:space="preserve">
+    <value>Nawigacja</value>
+  </data>
+  <data name="Cmd_CategoryView" xml:space="preserve">
+    <value>Widok</value>
+  </data>
+  <data name="Cmd_CategoryApp" xml:space="preserve">
+    <value>Aplikacja</value>
+  </data>
+  <data name="Cmd_GoHome" xml:space="preserve">
+    <value>Przejdź do Start</value>
+  </data>
+  <data name="Cmd_GoWorkspace" xml:space="preserve">
+    <value>Przejdź do Obszaru roboczego</value>
+  </data>
+  <data name="Cmd_GoDiagnostics" xml:space="preserve">
+    <value>Przejdź do Diagnostyki</value>
+  </data>
+  <data name="Cmd_GoSettings" xml:space="preserve">
+    <value>Przejdź do Ustawień</value>
+  </data>
+  <data name="Cmd_GoBack" xml:space="preserve">
+    <value>Wróć</value>
+  </data>
+  <data name="Cmd_TogglePane" xml:space="preserve">
+    <value>Przełącz panel nawigacji</value>
   </data>
   <data name="StatusBar_Format" xml:space="preserve">
     <value>Widok: {0}  •  Motyw: {1}</value>
@@ -138,6 +228,12 @@
   <data name="Home_OpenSettingsButton" xml:space="preserve">
     <value>Przejdź do ustawień</value>
   </data>
+  <data name="Home_TipBannerTitle" xml:space="preserve">
+    <value>Szablon gotowy</value>
+  </data>
+  <data name="Home_TipBannerMessage" xml:space="preserve">
+    <value>Sprawdź obszar roboczy z filtrowaniem na żywo i powiadomieniami lub dostosuj motyw i język w Ustawieniach.</value>
+  </data>
 
   <!-- WorkspaceView -->
   <data name="Workspace_Title" xml:space="preserve">
@@ -166,6 +262,24 @@
   </data>
   <data name="Workspace_SeedItem3" xml:space="preserve">
     <value>Rozbuduj widoki o docelową funkcjonalność</value>
+  </data>
+  <data name="Workspace_SearchPlaceholder" xml:space="preserve">
+    <value>Filtruj elementy...</value>
+  </data>
+  <data name="Workspace_EmptyTitle" xml:space="preserve">
+    <value>Brak elementów</value>
+  </data>
+  <data name="Workspace_EmptyDescription" xml:space="preserve">
+    <value>Dodaj nowy element powyżej, aby rozpocząć.</value>
+  </data>
+  <data name="Workspace_EmptySearchTitle" xml:space="preserve">
+    <value>Brak pasujących elementów</value>
+  </data>
+  <data name="Workspace_EmptySearchDescription" xml:space="preserve">
+    <value>Zmień frazę wyszukiwania lub wyczyść filtr.</value>
+  </data>
+  <data name="Workspace_ClearSearchButton" xml:space="preserve">
+    <value>Wyczyść filtr</value>
   </data>
 
   <!-- SettingsView -->
@@ -223,6 +337,18 @@
   <data name="Settings_ConfirmExitLabel" xml:space="preserve">
     <value>Potwierdzaj przed zamknięciem aplikacji</value>
   </data>
+  <data name="Settings_MinimizeToTrayLabel" xml:space="preserve">
+    <value>Minimalizuj do zasobnika systemowego</value>
+  </data>
+  <data name="Settings_MinimizeToTrayDescription" xml:space="preserve">
+    <value>Ukryj okno w obszarze powiadomień systemu Windows po zminimalizowaniu.</value>
+  </data>
+  <data name="Settings_OpenDiagnosticsButton" xml:space="preserve">
+    <value>Otwórz diagnostykę</value>
+  </data>
+  <data name="Settings_OpenLogsButton" xml:space="preserve">
+    <value>Otwórz folder logów</value>
+  </data>
   <data name="Settings_AboutTitle" xml:space="preserve">
     <value>Informacje o aplikacji i diagnostyka</value>
   </data>
@@ -249,5 +375,70 @@
   </data>
   <data name="Settings_ResetFeedback" xml:space="preserve">
     <value>Przywrócono ustawienia domyślne.</value>
+  </data>
+
+  <!-- DiagnosticsView -->
+  <data name="Diagnostics_Title" xml:space="preserve">
+    <value>Diagnostyka</value>
+  </data>
+  <data name="Diagnostics_Intro" xml:space="preserve">
+    <value>Przeglądaj logi aplikacji, filtruj według poziomu i kopiuj raport o środowisku.</value>
+  </data>
+  <data name="Diagnostics_RefreshButton" xml:space="preserve">
+    <value>Odśwież</value>
+  </data>
+  <data name="Diagnostics_OpenLogsButton" xml:space="preserve">
+    <value>Otwórz folder logów</value>
+  </data>
+  <data name="Diagnostics_CopyReportButton" xml:space="preserve">
+    <value>Kopiuj raport środowiska</value>
+  </data>
+  <data name="Diagnostics_SearchPlaceholder" xml:space="preserve">
+    <value>Filtruj wpisy logów...</value>
+  </data>
+  <data name="Diagnostics_LevelAll" xml:space="preserve">
+    <value>Wszystkie poziomy</value>
+  </data>
+  <data name="Diagnostics_LevelInformation" xml:space="preserve">
+    <value>Informacje+</value>
+  </data>
+  <data name="Diagnostics_LevelWarning" xml:space="preserve">
+    <value>Ostrzeżenia+</value>
+  </data>
+  <data name="Diagnostics_LevelError" xml:space="preserve">
+    <value>Błędy+</value>
+  </data>
+  <data name="Diagnostics_LevelCritical" xml:space="preserve">
+    <value>Krytyczne</value>
+  </data>
+  <data name="Diagnostics_SummaryFormat" xml:space="preserve">
+    <value>Wyświetlono {0} wpisów logów</value>
+  </data>
+  <data name="Diagnostics_EmptyTitle" xml:space="preserve">
+    <value>Brak wpisów w logach</value>
+  </data>
+  <data name="Diagnostics_EmptyDescription" xml:space="preserve">
+    <value>Wpisy logów aplikacji pojawią się tutaj po zapisaniu w katalogu logów.</value>
+  </data>
+  <data name="Diagnostics_EmptyFilterTitle" xml:space="preserve">
+    <value>Brak pasujących wpisów</value>
+  </data>
+  <data name="Diagnostics_EmptyFilterDescription" xml:space="preserve">
+    <value>Zmień filtr poziomu lub frazę wyszukiwania, aby zobaczyć więcej wpisów.</value>
+  </data>
+  <data name="Diagnostics_ClearFilterButton" xml:space="preserve">
+    <value>Wyczyść filtry</value>
+  </data>
+  <data name="Diagnostics_ReportCopiedTitle" xml:space="preserve">
+    <value>Skopiowano raport</value>
+  </data>
+  <data name="Diagnostics_ReportCopiedMessage" xml:space="preserve">
+    <value>Raport diagnostyczny środowiska został skopiowany do schowka.</value>
+  </data>
+  <data name="Diagnostics_LogsOpenFailedTitle" xml:space="preserve">
+    <value>Nie można otworzyć folderu logów</value>
+  </data>
+  <data name="Diagnostics_LogsOpenFailedMessage" xml:space="preserve">
+    <value>Nie udało się uruchomić Eksploratora plików dla skonfigurowanego katalogu logów.</value>
   </data>
 </root>

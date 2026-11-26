@@ -1,10 +1,12 @@
 using System.Globalization;
+using System.IO;
 using System.Runtime.InteropServices;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Options;
 using WpfApp4.Configuration;
 using WpfApp4.Services;
+using WpfApp4.Services.Logging;
 
 namespace WpfApp4.ViewModels;
 
@@ -13,6 +15,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private readonly IThemeService _themeService;
     private readonly IUserSettingsService _userSettingsService;
     private readonly ILocalizationService _localizationService;
+    private readonly IShellService _shellService;
+    private readonly INavigationService _navigationService;
     private bool _isSyncing;
     private string? _statusFeedbackKey;
 
@@ -21,23 +25,30 @@ public sealed partial class SettingsViewModel : ViewModelBase
         IUserSettingsService userSettingsService,
         IAppVersionProvider versionProvider,
         ILocalizationService localizationService,
+        IShellService shellService,
+        INavigationService navigationService,
         IOptions<AppOptions> options)
     {
         ArgumentNullException.ThrowIfNull(themeService);
         ArgumentNullException.ThrowIfNull(userSettingsService);
         ArgumentNullException.ThrowIfNull(versionProvider);
         ArgumentNullException.ThrowIfNull(localizationService);
+        ArgumentNullException.ThrowIfNull(shellService);
+        ArgumentNullException.ThrowIfNull(navigationService);
         ArgumentNullException.ThrowIfNull(options);
 
         _themeService = themeService;
         _userSettingsService = userSettingsService;
         _localizationService = localizationService;
+        _shellService = shellService;
+        _navigationService = navigationService;
 
         ApplicationTitle = options.Value.ApplicationTitle;
         ApplicationVersion = versionProvider.InformationalVersion;
         FrameworkDescription = RuntimeInformation.FrameworkDescription;
         BaseDirectory = AppContext.BaseDirectory;
         SettingsFilePath = _userSettingsService.SettingsFilePath;
+        LogsDirectory = FileLoggerProvider.ResolveLogDirectory(options.Value.Logging);
 
         AvailableThemes =
         [
@@ -76,6 +87,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     public string SettingsFilePath { get; }
 
+    public string LogsDirectory { get; }
+
     [ObservableProperty]
     public partial AppTheme SelectedTheme { get; set; }
 
@@ -84,6 +97,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial bool ConfirmBeforeExit { get; set; }
+
+    [ObservableProperty]
+    public partial bool MinimizeToTray { get; set; }
 
     [ObservableProperty]
     public partial int AutoSaveIntervalSeconds { get; set; }
@@ -148,6 +164,17 @@ public sealed partial class SettingsViewModel : ViewModelBase
         UpdateDraftState();
     }
 
+    partial void OnMinimizeToTrayChanged(bool value)
+    {
+        if (_isSyncing)
+        {
+            return;
+        }
+
+        ClearStatusFeedback();
+        UpdateDraftState();
+    }
+
     partial void OnAutoSaveIntervalSecondsChanged(int value)
     {
         if (_isSyncing)
@@ -174,11 +201,12 @@ public sealed partial class SettingsViewModel : ViewModelBase
     [RelayCommand(CanExecute = nameof(CanSave))]
     private async Task SaveAsync(CancellationToken cancellationToken)
     {
-        UserSettings updated = new()
+        UserSettings updated = _userSettingsService.Current with
         {
             Theme = SelectedTheme,
             ShowStatusBar = ShowStatusBar,
             ConfirmBeforeExit = ConfirmBeforeExit,
+            MinimizeToTray = MinimizeToTray,
             AutoSaveIntervalSeconds = AutoSaveIntervalSeconds,
             Language = string.IsNullOrWhiteSpace(SelectedLanguage)
                 ? UserSettings.Default.Language
@@ -210,6 +238,19 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _themeService.ApplyTheme(defaults.Theme);
         _localizationService.SetLanguage(defaults.Language);
         SetStatusFeedback("Settings_ResetFeedback");
+    }
+
+    [RelayCommand]
+    private void OpenLogsFolder()
+    {
+        Directory.CreateDirectory(LogsDirectory);
+        _shellService.OpenFolder(LogsDirectory);
+    }
+
+    [RelayCommand]
+    private void OpenDiagnostics()
+    {
+        _navigationService.NavigateTo<DiagnosticsViewModel>();
     }
 
     private void OnThemeChanged(object? sender, AppTheme theme)
@@ -257,6 +298,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
             SelectedTheme = settings.Theme;
             ShowStatusBar = settings.ShowStatusBar;
             ConfirmBeforeExit = settings.ConfirmBeforeExit;
+            MinimizeToTray = settings.MinimizeToTray;
             AutoSaveIntervalSeconds = settings.AutoSaveIntervalSeconds;
             SelectedLanguage = settings.Language;
         }
@@ -279,6 +321,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
             SelectedTheme != saved.Theme
             || ShowStatusBar != saved.ShowStatusBar
             || ConfirmBeforeExit != saved.ConfirmBeforeExit
+            || MinimizeToTray != saved.MinimizeToTray
             || AutoSaveIntervalSeconds != saved.AutoSaveIntervalSeconds
             || !string.Equals(SelectedLanguage, saved.Language, StringComparison.Ordinal);
     }

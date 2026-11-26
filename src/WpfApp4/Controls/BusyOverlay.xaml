@@ -1,0 +1,38 @@
+<UserControl x:Class="WpfApp4.Controls.BusyOverlay"
+             x:Name="Root"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Visibility="{Binding IsBusy, ElementName=Root, Converter={StaticResource BooleanToVisibilityConverter}}">
+  <Grid>
+    <Rectangle Fill="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+               Opacity="0.72" />
+
+    <Border Style="{DynamicResource FluentCardBorderStyle}"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            MinWidth="320"
+            MaxWidth="440">
+      <StackPanel>
+        <TextBlock Text="{Binding Message, ElementName=Root}"
+                   FontSize="14"
+                   FontWeight="Medium"
+                   TextWrapping="Wrap"
+                   Margin="0,0,0,12"
+                   Visibility="{Binding Message, ElementName=Root, Converter={StaticResource StringToVisibilityConverter}}" />
+
+        <ProgressBar Minimum="0"
+                     Maximum="100"
+                     Value="{Binding ProgressPercent, ElementName=Root, Mode=OneWay}"
+                     IsIndeterminate="{Binding IsIndeterminate, ElementName=Root, Mode=OneWay}"
+                     Height="6" />
+
+        <Button Content="{Binding CancelButtonText, ElementName=Root}"
+                Command="{Binding CancelCommand, ElementName=Root}"
+                HorizontalAlignment="Right"
+                Padding="14,6"
+                Margin="0,14,0,0"
+                Visibility="{Binding CancelCommand, ElementName=Root, Converter={StaticResource NullToVisibilityConverter}}" />
+      </StackPanel>
+    </Border>
+  </Grid>
+</UserControl>
