@@ -42,6 +42,12 @@ public static class ServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
+        services.Configure<HostOptions>(options =>
+        {
+            options.BackgroundServiceExceptionBehavior = BackgroundServiceExceptionBehavior.Ignore;
+            options.ShutdownTimeout = TimeSpan.FromSeconds(5);
+        });
+
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<IDispatcherService, WpfDispatcherService>();
         services.AddSingleton<IAppVersionProvider, AppVersionProvider>();

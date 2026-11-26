@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Threading;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -7,17 +8,82 @@ using Microsoft.Extensions.Options;
 using WpfApp4.Configuration;
 using WpfApp4.DependencyInjection;
 using WpfApp4.Services;
+using WpfApp4.Services.Logging;
 using WpfApp4.Views;
 
 namespace WpfApp4;
 
 public sealed partial class App : Application, IDisposable
 {
-    private readonly IHost _host;
+    private IHost? _host;
+    private ISingleInstanceService? _singleInstanceService;
+    private bool _singleInstanceSubscribed;
+    private bool _exceptionHandlersRegistered;
+    private bool _hostStarted;
     private bool _disposed;
     private bool _startupCompleted;
+    private int _isShowingErrorDialog;
 
-    public App()
+    protected override async void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        RegisterExceptionHandlers();
+
+        try
+        {
+            _host = BuildHost();
+
+            ILogger<App> logger = _host.Services.GetRequiredService<ILogger<App>>();
+            IAppVersionProvider versionProvider = _host.Services.GetRequiredService<IAppVersionProvider>();
+            AppOptions appOptions = _host.Services.GetRequiredService<IOptions<AppOptions>>().Value;
+
+            if (appOptions.EnableSingleInstance)
+            {
+                ISingleInstanceService singleInstanceService = _host.Services.GetRequiredService<ISingleInstanceService>();
+                if (!singleInstanceService.TryAcquirePrimary(e.Args))
+                {
+                    LogSecondaryInstanceExiting(logger, versionProvider.InformationalVersion);
+                    Shutdown();
+                    return;
+                }
+
+                _singleInstanceService = singleInstanceService;
+                singleInstanceService.SecondInstanceActivated += OnSecondInstanceActivated;
+                _singleInstanceSubscribed = true;
+                singleInstanceService.StartListening();
+            }
+
+            IUserSettingsService userSettingsService = _host.Services.GetRequiredService<IUserSettingsService>();
+            UserSettings loadedSettings = await userSettingsService.LoadAsync().ConfigureAwait(true);
+
+            ILocalizationService localizationService = _host.Services.GetRequiredService<ILocalizationService>();
+            localizationService.SetLanguage(loadedSettings.Language);
+
+            IThemeService themeService = _host.Services.GetRequiredService<IThemeService>();
+            themeService.ApplyTheme(loadedSettings.Theme);
+
+            await _host.StartAsync().ConfigureAwait(true);
+            _hostStarted = true;
+
+            LogApplicationStarted(
+                logger,
+                versionProvider.InformationalVersion,
+                appOptions.EnableSingleInstance,
+                themeService.CurrentTheme,
+                localizationService.CurrentCulture.Name);
+
+            MainWindow mainWindow = _host.Services.GetRequiredService<MainWindow>();
+            MainWindow = mainWindow;
+            mainWindow.Show();
+            _startupCompleted = true;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            HandleStartupFailure(ex);
+        }
+    }
+
+    private static IHost BuildHost()
     {
         HostApplicationBuilder builder = Host.CreateApplicationBuilder();
 
@@ -33,59 +99,17 @@ public sealed partial class App : Application, IDisposable
             .AddDesktopServices()
             .AddPresentation();
 
-        _host = builder.Build();
-    }
-
-    protected override async void OnStartup(StartupEventArgs e)
-    {
-        base.OnStartup(e);
-        RegisterExceptionHandlers();
-
-        ILogger<App> logger = _host.Services.GetRequiredService<ILogger<App>>();
-        IAppVersionProvider versionProvider = _host.Services.GetRequiredService<IAppVersionProvider>();
-        AppOptions appOptions = _host.Services.GetRequiredService<IOptions<AppOptions>>().Value;
-
-        if (appOptions.EnableSingleInstance)
-        {
-            ISingleInstanceService singleInstanceService = _host.Services.GetRequiredService<ISingleInstanceService>();
-            if (!singleInstanceService.TryAcquirePrimary(e.Args))
-            {
-                LogSecondaryInstanceExiting(logger, versionProvider.InformationalVersion);
-                Shutdown();
-                return;
-            }
-
-            singleInstanceService.SecondInstanceActivated += OnSecondInstanceActivated;
-            singleInstanceService.StartListening();
-        }
-
-        IUserSettingsService userSettingsService = _host.Services.GetRequiredService<IUserSettingsService>();
-        UserSettings loadedSettings = await userSettingsService.LoadAsync().ConfigureAwait(true);
-
-        ILocalizationService localizationService = _host.Services.GetRequiredService<ILocalizationService>();
-        localizationService.SetLanguage(loadedSettings.Language);
-
-        IThemeService themeService = _host.Services.GetRequiredService<IThemeService>();
-        themeService.ApplyTheme(loadedSettings.Theme);
-
-        await _host.StartAsync().ConfigureAwait(true);
-
-        LogApplicationStarted(
-            logger,
-            versionProvider.InformationalVersion,
-            appOptions.EnableSingleInstance,
-            themeService.CurrentTheme,
-            localizationService.CurrentCulture.Name);
-
-        MainWindow mainWindow = _host.Services.GetRequiredService<MainWindow>();
-        MainWindow = mainWindow;
-        mainWindow.Show();
-        _startupCompleted = true;
+        return builder.Build();
     }
 
     private void OnSecondInstanceActivated(object? sender, IReadOnlyList<string> args)
     {
-        IDispatcherService dispatcherService = _host.Services.GetRequiredService<IDispatcherService>();
+        if (_disposed || _host is not { } host)
+        {
+            return;
+        }
+
+        IDispatcherService dispatcherService = host.Services.GetRequiredService<IDispatcherService>();
         _ = dispatcherService.InvokeAsync(() =>
         {
             if (MainWindow is not { } window)
@@ -100,19 +124,49 @@ public sealed partial class App : Application, IDisposable
             }
 
             window.Activate();
-            _host.Services.GetRequiredService<ITrayIconService>().Hide();
+            host.Services.GetRequiredService<ITrayIconService>().Hide();
         });
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
-        ILogger<App> logger = _host.Services.GetRequiredService<ILogger<App>>();
-        LogHostStopping(logger);
+        if (_singleInstanceService is not null && _singleInstanceSubscribed)
+        {
+            _singleInstanceService.SecondInstanceActivated -= OnSecondInstanceActivated;
+            _singleInstanceSubscribed = false;
+        }
+
+        ILogger<App>? logger = TryGetLogger();
 
         try
         {
-            _host.StopAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
-            LogHostStopped(logger);
+            if (_host is not null && _hostStarted)
+            {
+                if (logger is not null)
+                {
+                    LogHostStopping(logger);
+                }
+
+                try
+                {
+                    _host.StopAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+                    if (logger is not null)
+                    {
+                        LogHostStopped(logger);
+                    }
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    if (logger is not null)
+                    {
+                        LogHostStopFailed(logger, ex);
+                    }
+                    else
+                    {
+                        _ = BootstrapCrashLogger.TryWriteCrashLog(ex);
+                    }
+                }
+            }
         }
         finally
         {
@@ -123,53 +177,174 @@ public sealed partial class App : Application, IDisposable
 
     private void RegisterExceptionHandlers()
     {
-        ILogger<App> logger = _host.Services.GetRequiredService<ILogger<App>>();
-        ILocalizationService localizationService = _host.Services.GetRequiredService<ILocalizationService>();
+        if (_exceptionHandlersRegistered)
+        {
+            return;
+        }
 
-        DispatcherUnhandledException += (_, args) =>
+        DispatcherUnhandledException += OnDispatcherUnhandledException;
+        AppDomain.CurrentDomain.UnhandledException += OnAppDomainUnhandledException;
+        TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
+        _exceptionHandlersRegistered = true;
+    }
+
+    private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs args)
+    {
+        ILogger<App>? logger = TryGetLogger();
+        if (logger is not null)
         {
             LogUnhandledDispatcherException(logger, args.Exception);
+        }
+        else
+        {
+            _ = BootstrapCrashLogger.TryWriteCrashLog(args.Exception);
+        }
 
+        ShowErrorDialogWithReentrancyGuard(args.Exception, logger);
+
+        args.Handled = true;
+        // Not MainWindow: WPF assigns it to the first window created, even a failed one or the error dialog.
+        if (!_startupCompleted)
+        {
+            Shutdown(1);
+        }
+    }
+
+    private void OnAppDomainUnhandledException(object sender, UnhandledExceptionEventArgs args)
+    {
+        if (args.ExceptionObject is not Exception exception)
+        {
+            return;
+        }
+
+        if (TryGetLogger() is { } logger)
+        {
+            LogUnhandledAppDomainException(logger, args.IsTerminating, exception);
+        }
+        else
+        {
+            _ = BootstrapCrashLogger.TryWriteCrashLog(exception);
+        }
+    }
+
+    private void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs args)
+    {
+        if (TryGetLogger() is { } logger)
+        {
+            LogUnobservedTaskException(logger, args.Exception);
+        }
+        else
+        {
+            _ = BootstrapCrashLogger.TryWriteCrashLog(args.Exception);
+        }
+
+        args.SetObserved();
+    }
+
+    private void HandleStartupFailure(Exception ex)
+    {
+        ILogger<App>? logger = TryGetLogger();
+        if (logger is not null)
+        {
+            LogStartupFailed(logger, ex);
+        }
+
+        _ = BootstrapCrashLogger.TryWriteCrashLog(ex);
+        ShowErrorDialogWithReentrancyGuard(ex, logger);
+        Shutdown(1);
+    }
+
+    private void ShowErrorDialogWithReentrancyGuard(Exception exception, ILogger<App>? logger)
+    {
+        if (Interlocked.CompareExchange(ref _isShowingErrorDialog, 1, 0) != 0)
+        {
+            if (logger is not null)
+            {
+                LogErrorDialogAlreadyOpen(logger);
+            }
+
+            return;
+        }
+
+        try
+        {
+            ShowErrorDialog(exception, logger);
+        }
+        finally
+        {
+            Volatile.Write(ref _isShowingErrorDialog, 0);
+        }
+    }
+
+    private void ShowErrorDialog(Exception exception, ILogger<App>? logger)
+    {
+        (string title, string message) = ResolveErrorDialogText(exception);
+
+        if (!_disposed && _host is { } host)
+        {
             try
             {
-                IDialogService dialogService = _host.Services.GetRequiredService<IDialogService>();
+                IDialogService dialogService = host.Services.GetRequiredService<IDialogService>();
                 dialogService.ShowError(
-                    localizationService.GetString("App_ErrorDialogTitle"),
-                    localizationService.Format("App_ErrorDialogMessageFormat", args.Exception.Message),
-                    args.Exception.ToString(),
+                    title,
+                    message,
+                    exception.ToString(),
                     showOpenLogsButton: true);
+                return;
             }
             catch (Exception dialogEx) when (dialogEx is not OutOfMemoryException)
             {
-                LogErrorDialogFallbackFailed(logger, dialogEx);
-                MessageBox.Show(
-                    localizationService.Format("App_ErrorDialogMessageFormat", args.Exception.Message),
+                if (logger is not null)
+                {
+                    LogErrorDialogFallbackFailed(logger, dialogEx);
+                }
+            }
+        }
+
+        MessageBox.Show(
+            message,
+            title,
+            MessageBoxButton.OK,
+            MessageBoxImage.Error);
+    }
+
+    private (string Title, string Message) ResolveErrorDialogText(Exception exception)
+    {
+        if (!_disposed && _host is { } host)
+        {
+            try
+            {
+                ILocalizationService localizationService = host.Services.GetRequiredService<ILocalizationService>();
+                return (
                     localizationService.GetString("App_ErrorDialogTitle"),
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Error);
+                    localizationService.Format("App_ErrorDialogMessageFormat", exception.Message));
             }
-
-            args.Handled = true;
-            // Not MainWindow: WPF assigns it to the first window created, even a failed one or the error dialog.
-            if (!_startupCompleted)
+            catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                Shutdown(1);
+                // Fall through to safe English fallback if localization cannot be resolved.
             }
-        };
+        }
 
-        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
-        {
-            if (args.ExceptionObject is Exception exception)
-            {
-                LogUnhandledAppDomainException(logger, args.IsTerminating, exception);
-            }
-        };
+        return (
+            "Application Error",
+            $"An unexpected application error occurred:{Environment.NewLine}{Environment.NewLine}{exception.Message}");
+    }
 
-        TaskScheduler.UnobservedTaskException += (_, args) =>
+    private ILogger<App>? TryGetLogger()
+    {
+        if (_disposed || _host is null)
         {
-            LogUnobservedTaskException(logger, args.Exception);
-            args.SetObserved();
-        };
+            return null;
+        }
+
+        try
+        {
+            return _host.Services.GetService<ILogger<App>>();
+        }
+        catch (ObjectDisposedException)
+        {
+            return null;
+        }
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Application started (Version={Version}, SingleInstance={SingleInstanceEnabled}, Theme={Theme}, Language={Language}).")]
@@ -183,14 +358,23 @@ public sealed partial class App : Application, IDisposable
     [LoggerMessage(Level = LogLevel.Information, Message = "Secondary instance forwarded arguments and is exiting (Version={Version}).")]
     private static partial void LogSecondaryInstanceExiting(ILogger logger, string version);
 
+    [LoggerMessage(Level = LogLevel.Critical, Message = "Application startup failed.")]
+    private static partial void LogStartupFailed(ILogger logger, Exception exception);
+
     [LoggerMessage(Level = LogLevel.Information, Message = "Stopping application host.")]
     private static partial void LogHostStopping(ILogger logger);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Application host stopped cleanly.")]
     private static partial void LogHostStopped(ILogger logger);
 
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Application host failed to stop cleanly.")]
+    private static partial void LogHostStopFailed(ILogger logger, Exception exception);
+
     [LoggerMessage(Level = LogLevel.Error, Message = "Unhandled UI dispatcher exception.")]
     private static partial void LogUnhandledDispatcherException(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Error dialog is already open; suppressing duplicate modal dialog.")]
+    private static partial void LogErrorDialogAlreadyOpen(ILogger logger);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Fluent error dialog failed; falling back to system MessageBox.")]
     private static partial void LogErrorDialogFallbackFailed(ILogger logger, Exception exception);
@@ -208,7 +392,16 @@ public sealed partial class App : Application, IDisposable
             return;
         }
 
-        _host.Dispose();
         _disposed = true;
+
+        if (_exceptionHandlersRegistered)
+        {
+            DispatcherUnhandledException -= OnDispatcherUnhandledException;
+            AppDomain.CurrentDomain.UnhandledException -= OnAppDomainUnhandledException;
+            TaskScheduler.UnobservedTaskException -= OnUnobservedTaskException;
+            _exceptionHandlersRegistered = false;
+        }
+
+        _host?.Dispose();
     }
 }

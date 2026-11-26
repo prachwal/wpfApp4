@@ -159,6 +159,18 @@ public sealed partial class DependencyInjectionTests : IDisposable
         Assert.Contains("[DBG] WpfApp4.DebugCategory: Allowed debug message", content, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void AddCoreServices_ConfiguresHostOptions()
+    {
+        IConfiguration configuration = BuildConfiguration();
+        using ServiceProvider provider = BuildServiceProvider(configuration);
+
+        HostOptions hostOptions = provider.GetRequiredService<IOptions<HostOptions>>().Value;
+
+        Assert.Equal(BackgroundServiceExceptionBehavior.Ignore, hostOptions.BackgroundServiceExceptionBehavior);
+        Assert.Equal(TimeSpan.FromSeconds(5), hostOptions.ShutdownTimeout);
+    }
+
     [LoggerMessage(Level = LogLevel.Information, Message = "{Message}")]
     private static partial void LogTestInformation(ILogger logger, string message);
 
