@@ -1,0 +1,137 @@
+name: CI & Release (WPF .NET 10)
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*.*.*"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Opcjonalne ręczne nadpisanie wersji (np. 0.0.5). Puste = automatycznie +0.0.1."
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-release-pr-{0}', github.event.pull_request.number) || 'ci-release-main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build-test-release:
+    name: Build, Test & Release
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Compute application version (+0.0.1)
+        id: version
+        shell: pwsh
+        run: |
+          $override = "${{ inputs.version }}"
+          $suffix = ""
+          $isPrerelease = "false"
+
+          if ("${{ github.event_name }}" -eq "pull_request") {
+            $suffix = "pr.${{ github.event.pull_request.number }}"
+            $isPrerelease = "true"
+          }
+          elseif ("${{ github.ref_type }}" -eq "tag") {
+            $override = "${{ github.ref_name }}" -replace '^v', ''
+          }
+
+          $appVersion = & pwsh -NoProfile -File scripts/version.ps1 `
+            -InitialVersion "0.0.1" `
+            -PrereleaseSuffix $suffix `
+            -OverrideVersion $override
+
+          $releaseTag = "v$appVersion"
+          "app_version=$appVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "release_tag=$releaseTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "is_prerelease=$isPrerelease" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Resolved version: $appVersion (tag: $releaseTag, prerelease: $isPrerelease)"
+
+      - name: Restore dependencies
+        run: dotnet restore WpfApp4.slnx
+
+      - name: Build solution
+        run: dotnet build WpfApp4.slnx -c Release --no-restore -p:AppVersion=${{ steps.version.outputs.app_version }}
+
+      - name: Run unit tests
+        run: dotnet test WpfApp4.slnx -c Release --no-build --verbosity normal
+
+      - name: Publish WPF application (win-x64)
+        shell: pwsh
+        run: |
+          $version = "${{ steps.version.outputs.app_version }}"
+          dotnet publish src/WpfApp4/WpfApp4.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained false `
+            -p:AppVersion=$version `
+            -o artifacts/publish
+
+          New-Item -ItemType Directory -Force -Path artifacts/packages | Out-Null
+          $zipPath = "artifacts/packages/WpfApp4-$version-win-x64.zip"
+          Compress-Archive -Path "artifacts/publish/*" -DestinationPath $zipPath -Force
+          $hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  WpfApp4-$version-win-x64.zip" | Out-File -FilePath "$zipPath.sha256" -Encoding ascii
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WpfApp4-${{ steps.version.outputs.app_version }}-win-x64
+          path: artifacts/packages/*
+
+      - name: Create or update GitHub Release
+        if: >-
+          github.event_name == 'push' ||
+          github.event_name == 'workflow_dispatch' ||
+          (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = "${{ steps.version.outputs.app_version }}"
+          $tag = "${{ steps.version.outputs.release_tag }}"
+          $isPrerelease = "${{ steps.version.outputs.is_prerelease }}" -eq "true"
+          $zipPath = "artifacts/packages/WpfApp4-$version-win-x64.zip"
+          $shaPath = "$zipPath.sha256"
+
+          $ErrorActionPreference = 'Continue'
+          gh release view $tag *> $null
+          $releaseExists = ($LASTEXITCODE -eq 0)
+          $ErrorActionPreference = 'Stop'
+
+          if ($releaseExists) {
+            gh release upload $tag $zipPath $shaPath --clobber
+          }
+          else {
+            $releaseArgs = @(
+              "release", "create", $tag,
+              $zipPath, $shaPath,
+              "--target", "${{ github.sha }}",
+              "--title", "WpfApp4 $tag",
+              "--generate-notes"
+            )
+            if ($isPrerelease) {
+              $releaseArgs += "--prerelease"
+            }
+            gh @releaseArgs
+          }

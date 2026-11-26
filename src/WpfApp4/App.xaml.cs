@@ -35,6 +35,7 @@ public sealed partial class App : Application, IDisposable
         services.Configure<AppOptions>(configuration.GetSection(AppOptions.SectionName));
 
         // Services
+        services.AddSingleton<IAppVersionProvider, AppVersionProvider>();
         services.AddSingleton<IThemeService, ThemeService>();
         services.AddSingleton<INavigationService, NavigationService>();
 

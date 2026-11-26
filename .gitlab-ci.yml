@@ -1,0 +1,108 @@
+stages:
+  - version
+  - build
+  - release
+
+workflow:
+  rules:
+    # Run on Merge Request (Pull Request) targeting main
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"'
+    # Run on direct commit or merge commit pushed to main
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    # Run on explicit SemVer tags (e.g., v0.0.1)
+    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/'
+
+variables:
+  INITIAL_VERSION: "0.0.1"
+  PACKAGE_NAME: "wpfapp4"
+
+compute_version:
+  stage: version
+  image: alpine/git:latest
+  variables:
+    GIT_DEPTH: "0"
+  script:
+    - |
+      set -eu
+      if [ -n "${APP_VERSION_OVERRIDE:-}" ]; then
+        NEXT_VERSION="${APP_VERSION_OVERRIDE#v}"
+      elif [ -n "${CI_COMMIT_TAG:-}" ]; then
+        NEXT_VERSION="${CI_COMMIT_TAG#v}"
+      else
+        HEAD_TAG="$(git tag --points-at HEAD | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)"
+        if [ -z "${CI_MERGE_REQUEST_IID:-}" ] && [ -n "$HEAD_TAG" ]; then
+          NEXT_VERSION="${HEAD_TAG#v}"
+        else
+          LATEST_TAG="$(git tag --list 'v*.*.*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)"
+          if [ -z "$LATEST_TAG" ]; then
+            BASE_VERSION="$INITIAL_VERSION"
+          else
+            VER="${LATEST_TAG#v}"
+            MAJOR="$(echo "$VER" | cut -d. -f1)"
+            MINOR="$(echo "$VER" | cut -d. -f2)"
+            PATCH="$(echo "$VER" | cut -d. -f3)"
+            BASE_VERSION="${MAJOR}.${MINOR}.$((PATCH + 1))"
+          fi
+
+          if [ -n "${CI_MERGE_REQUEST_IID:-}" ]; then
+            NEXT_VERSION="${BASE_VERSION}-mr.${CI_MERGE_REQUEST_IID}"
+          else
+            NEXT_VERSION="$BASE_VERSION"
+          fi
+        fi
+      fi
+
+      echo "APP_VERSION=${NEXT_VERSION}" > version.env
+      echo "RELEASE_TAG=v${NEXT_VERSION}" >> version.env
+      echo "PACKAGE_FILE=WpfApp4-${NEXT_VERSION}-win-x64.zip" >> version.env
+      echo "PACKAGE_URL=${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/${PACKAGE_NAME}/${NEXT_VERSION}/WpfApp4-${NEXT_VERSION}-win-x64.zip" >> version.env
+      cat version.env
+  artifacts:
+    reports:
+      dotenv: version.env
+
+build_and_publish:
+  stage: build
+  needs:
+    - job: compute_version
+      artifacts: true
+  tags:
+    - windows
+  script:
+    - dotnet restore WpfApp4.slnx
+    - dotnet build WpfApp4.slnx -c Release --no-restore -p:AppVersion=$env:APP_VERSION
+    - dotnet test WpfApp4.slnx -c Release --no-build --verbosity normal
+    - dotnet publish src/WpfApp4/WpfApp4.csproj -c Release -r win-x64 --self-contained false -p:AppVersion=$env:APP_VERSION -o artifacts/publish
+    - New-Item -ItemType Directory -Force -Path artifacts/packages | Out-Null
+    - $zipPath = "artifacts/packages/$env:PACKAGE_FILE"
+    - Compress-Archive -Path "artifacts/publish/*" -DestinationPath $zipPath -Force
+    - Invoke-RestMethod -Method Put -Uri $env:PACKAGE_URL -Headers @{ "JOB-TOKEN" = $env:CI_JOB_TOKEN } -InFile $zipPath
+  artifacts:
+    expire_in: 14 days
+    paths:
+      - artifacts/packages/
+
+gitlab_release:
+  stage: release
+  image: registry.gitlab.com/gitlab-org/release-cli:latest
+  needs:
+    - job: compute_version
+      artifacts: true
+    - job: build_and_publish
+      artifacts: false
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"'
+    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+/'
+  script:
+    - echo "Creating GitLab Release ${RELEASE_TAG} for commit ${CI_COMMIT_SHA}"
+  release:
+    tag_name: "$RELEASE_TAG"
+    ref: "$CI_COMMIT_SHA"
+    name: "WpfApp4 $RELEASE_TAG"
+    description: "Automatyczne wydanie WpfApp4 w wersji `${APP_VERSION}` (commit `${CI_COMMIT_SHORT_SHA}`)."
+    assets:
+      links:
+        - name: "$PACKAGE_FILE"
+          url: "$PACKAGE_URL"
+          link_type: "package"

@@ -9,12 +9,31 @@ namespace WpfApp4.Tests;
 
 public sealed class ViewModelsTests
 {
+    private sealed class StubVersionProvider(string version) : IAppVersionProvider
+    {
+        public string InformationalVersion => version;
+
+        public string FileVersion => $"{version}.0";
+    }
+
+    [Fact]
+    public void AppVersionProvider_ReadsCompiledAssemblyVersion()
+    {
+        AppVersionProvider provider = new();
+
+        Assert.False(string.IsNullOrWhiteSpace(provider.InformationalVersion));
+        Assert.False(string.IsNullOrWhiteSpace(provider.FileVersion));
+        Assert.Matches(@"^\d+\.\d+\.\d+", provider.InformationalVersion);
+        Assert.Matches(@"^\d+\.\d+\.\d+\.\d+$", provider.FileVersion);
+    }
+
     [Fact]
     public void HomeViewModel_CounterCommands_UpdateStateAndCanExecute()
     {
         ServiceCollection services = new();
+        services.AddSingleton<IAppVersionProvider>(new StubVersionProvider("0.0.1"));
         services.AddSingleton<INavigationService, NavigationService>();
-        services.AddSingleton(Options.Create(new AppOptions { ApplicationTitle = "TestApp", Version = "2.0.0" }));
+        services.AddSingleton(Options.Create(new AppOptions { ApplicationTitle = "TestApp" }));
         services.AddSingleton<HomeViewModel>();
         services.AddSingleton<WorkspaceViewModel>();
         services.AddSingleton<IThemeService, ThemeService>();
@@ -24,6 +43,7 @@ public sealed class ViewModelsTests
         HomeViewModel vm = provider.GetRequiredService<HomeViewModel>();
 
         Assert.Equal("TestApp", vm.ApplicationTitle);
+        Assert.Equal("0.0.1", vm.ApplicationVersion);
         Assert.Equal(0, vm.ClickCount);
         Assert.False(vm.ResetCommand.CanExecute(null));
 
@@ -71,9 +91,11 @@ public sealed class ViewModelsTests
     public void SettingsViewModel_ChangingSelectedTheme_AppliesThemeViaService()
     {
         ThemeService themeService = new();
+        IAppVersionProvider versionProvider = new StubVersionProvider("0.0.2");
         IOptions<AppOptions> options = Options.Create(new AppOptions());
-        SettingsViewModel vm = new(themeService, options);
+        SettingsViewModel vm = new(themeService, versionProvider, options);
 
+        Assert.Equal("0.0.2", vm.ApplicationVersion);
         Assert.Equal(AppTheme.System, vm.SelectedTheme);
 
         vm.SelectedTheme = AppTheme.Dark;
@@ -88,6 +110,7 @@ public sealed class ViewModelsTests
     {
         ServiceCollection services = new();
         services.AddSingleton(Options.Create(new AppOptions { ApplicationTitle = "WpfApp4" }));
+        services.AddSingleton<IAppVersionProvider>(new StubVersionProvider("0.0.1"));
         services.AddSingleton<IThemeService, ThemeService>();
         services.AddSingleton<INavigationService, NavigationService>();
         services.AddSingleton<HomeViewModel>();

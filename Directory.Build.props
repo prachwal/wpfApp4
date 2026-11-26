@@ -7,4 +7,25 @@
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
   </PropertyGroup>
+
+  <!-- Global version parameters: override via -p:AppVersion=X.Y.Z, -p:Version=X.Y.Z, or -p:VersionPrefix=X.Y.Z [-p:VersionSuffix=...] -->
+  <PropertyGroup>
+    <VersionPrefix Condition="'$(VersionPrefix)' == ''">0.0.1</VersionPrefix>
+
+    <_ExplicitVersion Condition="'$(AppVersion)' != ''">$(AppVersion)</_ExplicitVersion>
+    <_ExplicitVersion Condition="'$(_ExplicitVersion)' == '' and '$(Version)' != ''">$(Version)</_ExplicitVersion>
+
+    <_ResolvedVersion Condition="'$(_ExplicitVersion)' != ''">$(_ExplicitVersion)</_ResolvedVersion>
+    <_ResolvedVersion Condition="'$(_ResolvedVersion)' == '' and '$(VersionSuffix)' != ''">$(VersionPrefix)-$(VersionSuffix)</_ResolvedVersion>
+    <_ResolvedVersion Condition="'$(_ResolvedVersion)' == ''">$(VersionPrefix)</_ResolvedVersion>
+
+    <_NumericVersion>$([System.Text.RegularExpressions.Regex]::Match('$(_ResolvedVersion)', '^\d+\.\d+\.\d+').Value)</_NumericVersion>
+    <_NumericVersion Condition="'$(_NumericVersion)' == ''">$(VersionPrefix)</_NumericVersion>
+
+    <Version>$(_ResolvedVersion)</Version>
+    <AssemblyVersion Condition="'$(AssemblyVersion)' == ''">$(_NumericVersion).0</AssemblyVersion>
+    <FileVersion Condition="'$(FileVersion)' == ''">$(_NumericVersion).0</FileVersion>
+    <InformationalVersion Condition="'$(InformationalVersion)' == ''">$(_ResolvedVersion)</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion Condition="'$(IncludeSourceRevisionInInformationalVersion)' == ''">false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
 </Project>

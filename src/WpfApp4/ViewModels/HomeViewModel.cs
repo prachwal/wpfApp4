@@ -11,14 +11,18 @@ public sealed partial class HomeViewModel : ViewModelBase
 {
     private readonly INavigationService _navigationService;
 
-    public HomeViewModel(INavigationService navigationService, IOptions<AppOptions> options)
+    public HomeViewModel(
+        INavigationService navigationService,
+        IAppVersionProvider versionProvider,
+        IOptions<AppOptions> options)
     {
         ArgumentNullException.ThrowIfNull(navigationService);
+        ArgumentNullException.ThrowIfNull(versionProvider);
         ArgumentNullException.ThrowIfNull(options);
 
         _navigationService = navigationService;
         ApplicationTitle = options.Value.ApplicationTitle;
-        ApplicationVersion = options.Value.Version;
+        ApplicationVersion = versionProvider.InformationalVersion;
         FrameworkDescription = RuntimeInformation.FrameworkDescription;
         OperatingSystemDescription = RuntimeInformation.OSDescription;
     }

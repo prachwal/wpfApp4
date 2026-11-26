@@ -11,14 +11,18 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private readonly IThemeService _themeService;
     private bool _isSyncingTheme;
 
-    public SettingsViewModel(IThemeService themeService, IOptions<AppOptions> options)
+    public SettingsViewModel(
+        IThemeService themeService,
+        IAppVersionProvider versionProvider,
+        IOptions<AppOptions> options)
     {
         ArgumentNullException.ThrowIfNull(themeService);
+        ArgumentNullException.ThrowIfNull(versionProvider);
         ArgumentNullException.ThrowIfNull(options);
 
         _themeService = themeService;
         ApplicationTitle = options.Value.ApplicationTitle;
-        ApplicationVersion = options.Value.Version;
+        ApplicationVersion = versionProvider.InformationalVersion;
         FrameworkDescription = RuntimeInformation.FrameworkDescription;
         BaseDirectory = AppContext.BaseDirectory;
 
