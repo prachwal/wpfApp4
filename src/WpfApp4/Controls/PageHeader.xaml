@@ -1,16 +1,23 @@
 <UserControl x:Class="WpfApp4.Controls.PageHeader"
              x:Name="Root"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <Grid>
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:b="clr-namespace:WpfApp4.Behaviors">
+  <Grid x:Name="LayoutRoot"
+        b:ResponsiveBehavior.WideBreakpoint="620">
     <Grid.ColumnDefinitions>
       <ColumnDefinition Width="*" />
       <ColumnDefinition Width="Auto" />
     </Grid.ColumnDefinitions>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
 
-    <StackPanel Grid.Column="0">
+    <StackPanel Grid.Row="0" Grid.Column="0">
       <TextBlock Text="{Binding Title, ElementName=Root}"
-                 Style="{DynamicResource PageTitleTextStyle}" />
+                 Style="{DynamicResource PageTitleTextStyle}"
+                 TextWrapping="Wrap" />
       <TextBlock Text="{Binding Subtitle, ElementName=Root}"
                  FontSize="14"
                  Opacity="0.75"
@@ -19,10 +26,27 @@
                  Visibility="{Binding Subtitle, ElementName=Root, Converter={StaticResource StringToVisibilityConverter}}" />
     </StackPanel>
 
-    <ContentPresenter Grid.Column="1"
-                      Content="{Binding ActionsContent, ElementName=Root}"
-                      VerticalAlignment="Center"
-                      Margin="16,0,0,0"
-                      Visibility="{Binding ActionsContent, ElementName=Root, Converter={StaticResource NullToVisibilityConverter}}" />
+    <ContentPresenter Content="{Binding ActionsContent, ElementName=Root}"
+                      Visibility="{Binding ActionsContent, ElementName=Root, Converter={StaticResource NullToVisibilityConverter}}">
+      <ContentPresenter.Style>
+        <Style TargetType="ContentPresenter">
+          <Setter Property="Grid.Row" Value="1" />
+          <Setter Property="Grid.Column" Value="0" />
+          <Setter Property="HorizontalAlignment" Value="Left" />
+          <Setter Property="VerticalAlignment" Value="Top" />
+          <Setter Property="Margin" Value="0,12,0,0" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding Path=(b:ResponsiveBehavior.IsWide), ElementName=LayoutRoot}"
+                         Value="True">
+              <Setter Property="Grid.Row" Value="0" />
+              <Setter Property="Grid.Column" Value="1" />
+              <Setter Property="HorizontalAlignment" Value="Right" />
+              <Setter Property="VerticalAlignment" Value="Center" />
+              <Setter Property="Margin" Value="16,0,0,0" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </ContentPresenter.Style>
+    </ContentPresenter>
   </Grid>
 </UserControl>

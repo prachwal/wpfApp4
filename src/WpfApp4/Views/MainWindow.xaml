@@ -126,6 +126,8 @@
       <!-- Main Content Host & Notification Stack -->
       <Grid Grid.Column="1">
         <ContentControl Content="{Binding CurrentViewModel}"
+                        HorizontalContentAlignment="Stretch"
+                        VerticalContentAlignment="Stretch"
                         Margin="28,24" />
 
         <ItemsControl ItemsSource="{Binding NotificationService.Notifications}"
