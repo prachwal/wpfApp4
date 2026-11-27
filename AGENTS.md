@@ -1,5 +1,15 @@
 # WpfApp4 — Project Guidelines
 
+## Primary Workflow: In-App MCP Runtime Control & Diagnostics (Nadrzędne)
+- **Always prefer the embedded in-app MCP server** (`wpfapp4-runtime`, configured in `.mcp.json` and `App:McpServer` in `src/WpfApp4/appsettings.json`, default `http://127.0.0.1:51923/mcp`) as the **primary** interface for runtime verification, UI testing, window/keyboard automation, and log analysis whenever `WpfApp4` is running.
+- **Available MCP tools** (JSON-RPC 2.0 Streamable HTTP at `POST /mcp`, health check at `GET /health`):
+  - `app_get_state`: inspect version, culture, theme, loaded modules, active ViewModel, and commands.
+  - `windows_list` / `window_control`: list, activate, minimize, maximize, restore, move/resize, close, or screenshot (`RenderTargetBitmap` PNG) any open window.
+  - `ui_inspect_tree` / `ui_interact`: inspect every element in the WPF visual tree (`elementPath`, type, name, `AutomationId`, text, bounds, `DataContext`) and click, set text, select ComboBox/ListBox items, toggle, focus, or read element/ViewModel properties.
+  - `keyboard_send` / `commands_execute`: send key chords (`Ctrl+4`, `Ctrl+K`, `Enter`, `Escape`, etc.) and text input, or execute registered commands directly.
+  - `logs_read`: read application logs filtered by `minLevel` / `exactLevel`, ISO-8601 time range (`fromTimestamp` / `toTimestamp`), `category`, `search`, `offset`, `limit`, and `order`.
+- Fall back to direct file/shell inspection only when the desktop app is not running.
+
 ## Stack & Architecture
 - **WPF `.NET 10`** (`net10.0-windows`), C# 14 (`Nullable`, `ImplicitUsings`, `AnalysisLevel=latest-recommended`).
 - **Fluent Theme**: `ThemeMode="System"` in `App.xaml`, runtime switching via `IThemeService` (`System`, `Light`, `Dark`).

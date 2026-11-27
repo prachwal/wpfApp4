@@ -125,6 +125,9 @@ public sealed partial class DependencyInjectionTests : IDisposable
         Assert.Same(autoSaveService, provider.GetRequiredService<IAutoSaveService>());
         Assert.Contains(autoSaveService, provider.GetServices<IHostedService>());
 
+        IMcpServerService mcpServer = provider.GetRequiredService<IMcpServerService>();
+        Assert.Contains(mcpServer, provider.GetServices<IHostedService>().OfType<IMcpServerService>());
+
         Assert.Same(catalog, provider.GetRequiredService<IModuleCatalog>());
 
         foreach (IAppModule module in catalog.LoadedModules)
@@ -146,6 +149,8 @@ public sealed partial class DependencyInjectionTests : IDisposable
     [InlineData("App:MaxRecentFiles", "0")]
     [InlineData("App:MaxRecentFiles", "-5")]
     [InlineData("App:Logging:RetentionDays", "-1")]
+    [InlineData("App:McpServer:Port", "80")]
+    [InlineData("App:McpServer:MaxLogEntriesPerRequest", "0")]
     public void AddAppConfiguration_InvalidOptions_ThrowsOptionsValidationException(string key, string invalidValue)
     {
         IConfiguration configuration = BuildConfiguration(new Dictionary<string, string?>

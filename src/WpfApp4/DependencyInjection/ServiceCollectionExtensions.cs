@@ -7,6 +7,7 @@ using WpfApp4.Configuration;
 using WpfApp4.Modules;
 using WpfApp4.Services;
 using WpfApp4.Services.Logging;
+using WpfApp4.Services.Mcp;
 using WpfApp4.Services.Modules;
 using WpfApp4.ViewModels;
 using WpfApp4.Views;
@@ -26,6 +27,12 @@ public static class ServiceCollectionExtensions
             .Bind(configuration.GetSection(AppOptions.SectionName))
             .Validate(options => options.MaxRecentFiles > 0, "App:MaxRecentFiles must be greater than 0.")
             .Validate(options => options.Logging.RetentionDays >= 0, "App:Logging:RetentionDays must be 0 or greater.")
+            .Validate(
+                options => options.McpServer.Port is >= McpServerOptions.MinPort and <= McpServerOptions.MaxPort,
+                $"App:McpServer:Port must be between {McpServerOptions.MinPort} and {McpServerOptions.MaxPort}.")
+            .Validate(
+                options => options.McpServer.MaxLogEntriesPerRequest is >= 1 and <= 5000,
+                "App:McpServer:MaxLogEntriesPerRequest must be between 1 and 5000.")
             .ValidateOnStart();
 
         return services;
@@ -84,6 +91,9 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<AutoSaveService>();
         services.AddSingleton<IAutoSaveService>(sp => sp.GetRequiredService<AutoSaveService>());
         services.AddHostedService(sp => sp.GetRequiredService<AutoSaveService>());
+        services.AddSingleton<McpServerHostedService>();
+        services.AddSingleton<IMcpServerService>(sp => sp.GetRequiredService<McpServerHostedService>());
+        services.AddHostedService(sp => sp.GetRequiredService<McpServerHostedService>());
 
         return services;
     }

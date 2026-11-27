@@ -19,4 +19,6 @@ public sealed class AppOptions
     public LoggingOptions Logging { get; set; } = new();
 
     public ModulesOptions Modules { get; set; } = new();
+
+    public McpServerOptions McpServer { get; set; } = new();
 }
