@@ -1,0 +1,590 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.Win32;
+using WpfApp4.Configuration;
+using WpfApp4.Emu.Machines.Msx;
+using WpfApp4.Modules.Msx.Behaviors;
+using WpfApp4.Modules.Msx.Services;
+using WpfApp4.Services;
+
+namespace WpfApp4.ViewModels;
+
+/// <summary>
+/// Main MSX1 MVVM ViewModel hosting the live TMS9918A display (60 Hz NTSC background thread),
+/// AY-3-8910 WinMM audio streaming, 3.5" MSX-DOS floppy drive &amp; cartridge slot controls,
+/// and <see cref="IEmulatorRuntimeController"/> automation hooks.
+/// </summary>
+public sealed partial class MsxViewModel : ViewModelBase, IMsxKeyboardSink, IEmulatorRuntimeController, IDisposable
+{
+    public const string SpeedRealtime = "100%";
+    public const string SpeedUnlimited = "Unlimited";
+
+    private readonly MsxEmulatorSession _session;
+    private readonly IUserSettingsService _userSettingsService;
+    private readonly ILocalizationService _localizationService;
+    private readonly WinMmMsxAudioPlayer _audioPlayer;
+    private readonly DispatcherTimer? _uiPresentTimer;
+    private readonly Stopwatch _fpsWatch = Stopwatch.StartNew();
+    private CancellationTokenSource? _emuLoopCts;
+    private Thread? _emuThread;
+    private uint[] _uiFrameBuffer = [];
+    private WriteableBitmap? _screenBitmap;
+    private long _lastPresentedVersion = -1;
+    private long _emuFramesCompleted;
+    private long _lastFpsFrameCount;
+    private volatile bool _isRunningFlag;
+    private volatile bool _isUnlimitedSpeedFlag;
+    private bool _isSyncingBiosProfile;
+    private bool _disposed;
+
+    public MsxViewModel(
+        MsxEmulatorSession session,
+        IUserSettingsService userSettingsService,
+        ILocalizationService localizationService,
+        IGamepadInputService? gamepadInputService = null)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(userSettingsService);
+        ArgumentNullException.ThrowIfNull(localizationService);
+
+        _session = session;
+        _userSettingsService = userSettingsService;
+        _localizationService = localizationService;
+        _audioPlayer = new WinMmMsxAudioPlayer(_session.ReadAudioSamples, _session.AudioSampleRate);
+
+        AvailableSpeedModes = [SpeedRealtime, SpeedUnlimited];
+        AvailableBiosProfiles = MsxEmulatorSession.AvailableBiosProfiles;
+        Controller = new MsxControllerViewModel(_session, _userSettingsService, _localizationService, gamepadInputService);
+        EjectCartridgeCommand = new RelayCommand(() => _ = EjectCartridge());
+
+        _isSyncingBiosProfile = true;
+        SelectedBiosProfile = _session.SelectedBiosProfile;
+        _isSyncingBiosProfile = false;
+
+        HasFloppyController = _session.HasFloppyController;
+        SelectedSpeedMode = SpeedRealtime;
+        UpdateRomBadge();
+        RefreshPeripheralState();
+        SyncAudioFromSettings(_userSettingsService.Current);
+
+        _userSettingsService.SettingsChanged += OnUserSettingsChanged;
+        _localizationService.LanguageChanged += OnLanguageChanged;
+
+        Dispatcher? uiDispatcher = Application.Current?.Dispatcher ?? Dispatcher.FromThread(Thread.CurrentThread);
+        if (uiDispatcher is not null)
+        {
+            _uiPresentTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Render, OnUiPresentTick, uiDispatcher);
+            _uiPresentTimer.Stop();
+        }
+    }
+
+    public ILocalizationService Loc => _localizationService;
+
+    public override string Title => _localizationService.GetString("Msx_Title");
+
+    public IReadOnlyList<string> AvailableSpeedModes { get; }
+
+    public IReadOnlyList<MsxBiosProfile> AvailableBiosProfiles { get; }
+
+    public MsxControllerViewModel Controller { get; }
+
+    public IRelayCommand EjectCartridgeCommand { get; }
+
+    [ObservableProperty]
+    public partial MsxBiosProfile SelectedBiosProfile { get; set; } = MsxEmulatorSession.AvailableBiosProfiles[0];
+
+    [ObservableProperty]
+    public partial ImageSource? ScreenImage { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsRunning { get; set; }
+
+    [ObservableProperty]
+    public partial bool ShowScanlines { get; set; }
+
+    [ObservableProperty]
+    public partial string SelectedSpeedMode { get; set; } = SpeedRealtime;
+
+    [ObservableProperty]
+    public partial bool HasFloppyController { get; set; }
+
+    [ObservableProperty]
+    public partial string MountedDiskName { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool HasDiskInserted { get; set; }
+
+    [ObservableProperty]
+    public partial string MountedCartridgeName { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool HasCartridgeLoaded { get; set; }
+
+    [ObservableProperty]
+    public partial string CommandInputText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string RomBadgeText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string TelemetryText { get; set; } = "60 Hz • 0.0 FPS";
+
+    [ObservableProperty]
+    public partial string AudioBadgeText { get; set; } = "AY • 80%";
+
+    [ObservableProperty]
+    public partial string StatusMessage { get; set; } = string.Empty;
+
+    public override void OnNavigatedTo()
+    {
+        SyncAudioFromSettings(_userSettingsService.Current);
+        IsRunning = true;
+        _isRunningFlag = true;
+        _audioPlayer.SetPaused(_isUnlimitedSpeedFlag);
+        _audioPlayer.Start();
+        StartEmulationThread();
+        _uiPresentTimer?.Start();
+    }
+
+    public override void OnNavigatedFrom()
+    {
+        _uiPresentTimer?.Stop();
+        _audioPlayer.Stop();
+        StopEmulationThread();
+        IsRunning = false;
+    }
+
+    partial void OnSelectedSpeedModeChanged(string value)
+    {
+        bool unlimited = string.Equals(value, SpeedUnlimited, StringComparison.OrdinalIgnoreCase);
+        _isUnlimitedSpeedFlag = unlimited;
+        _audioPlayer.SetPaused(!_isRunningFlag || unlimited);
+    }
+
+    partial void OnSelectedBiosProfileChanged(MsxBiosProfile value)
+    {
+        if (_isSyncingBiosProfile || value is null)
+        {
+            return;
+        }
+
+        ExecuteWithEmulationRestart(() => _session.Reconfigure(value), updateStatusFromRoms: true);
+    }
+
+    [RelayCommand]
+    private void ToggleRunPause()
+    {
+        IsRunning = !IsRunning;
+        _isRunningFlag = IsRunning;
+        _audioPlayer.SetPaused(!IsRunning || _isUnlimitedSpeedFlag);
+    }
+
+    [RelayCommand]
+    private void ResetMachine()
+    {
+        ExecuteWithEmulationRestart(_session.Reset);
+    }
+
+    private void ExecuteWithEmulationRestart(Action sessionAction, bool updateStatusFromRoms = false)
+    {
+        bool wasActive = _emuThread is not null;
+        if (wasActive)
+        {
+            StopEmulationThread();
+        }
+
+        _lastPresentedVersion = -1;
+        sessionAction();
+        HasFloppyController = _session.HasFloppyController;
+        UpdateRomBadge();
+        RefreshPeripheralState();
+        if (updateStatusFromRoms)
+        {
+            StatusMessage = _session.HasValidRoms ? string.Empty : _session.RomSourceDescription;
+        }
+
+        PresentLatestFrameOnUi();
+
+        if (wasActive)
+        {
+            IsRunning = true;
+            _isRunningFlag = true;
+            _audioPlayer.SetPaused(_isUnlimitedSpeedFlag);
+            StartEmulationThread();
+        }
+    }
+
+    [RelayCommand]
+    private void InsertDisk()
+    {
+        OpenFileDialog dialog = new()
+        {
+            Title = _localizationService.GetString("Msx_DiskBrowseTitle"),
+            InitialDirectory = SampleDirectoryLocator.Resolve("msx") ?? string.Empty,
+            Filter = "MSX Disk Images (*.dsk;*.img)|*.dsk;*.img|All files (*.*)|*.*"
+        };
+
+        if (dialog.ShowDialog() == true)
+        {
+            _ = InsertDisk(dialog.FileName);
+        }
+    }
+
+    [RelayCommand]
+    private void EjectDisk() => _ = EjectDisk(0);
+
+    [RelayCommand]
+    private void LoadCartridge()
+    {
+        OpenFileDialog dialog = new()
+        {
+            Title = _localizationService.GetString("Msx_CartridgeBrowseTitle"),
+            InitialDirectory = SampleDirectoryLocator.Resolve("msx") ?? string.Empty,
+            Filter = "MSX Cartridge ROMs (*.rom)|*.rom|All files (*.*)|*.*"
+        };
+
+        if (dialog.ShowDialog() == true)
+        {
+            _ = LoadCartridge(dialog.FileName);
+        }
+    }
+
+    [RelayCommand]
+    private void SendCommandText()
+    {
+        if (string.IsNullOrWhiteSpace(CommandInputText))
+        {
+            return;
+        }
+
+        _ = SendText(CommandInputText + "\r");
+        CommandInputText = string.Empty;
+    }
+
+    public void SendTextInput(string text) => _session.TypeAscii(text);
+
+    public string MachineId => "msx";
+
+    public EmulatorRuntimeStatus GetStatus() => new(
+        MachineId,
+        MsxModel.DisplayName,
+        IsRunning,
+        _session.MountedDiskPath,
+        _session.MountedCartridgePath,
+        HasCartridgeLoaded ? "Cartridge" : "Empty",
+        _session.ReadScreenText());
+
+    public bool InsertDisk(string filePath, int driveIndex = 0)
+    {
+        bool ok = _session.InsertDisk(filePath, driveIndex);
+        HasFloppyController = _session.HasFloppyController;
+        RefreshPeripheralState();
+        StatusMessage = ok
+            ? Path.GetFileName(filePath)
+            : (_session.LastError ?? string.Empty);
+        return ok;
+    }
+
+    public bool EjectDisk(int driveIndex = 0)
+    {
+        bool ok = _session.EjectDisk(driveIndex);
+        RefreshPeripheralState();
+        StatusMessage = string.Empty;
+        return ok;
+    }
+
+    public bool LoadCartridge(string filePath)
+    {
+        bool ok = _session.LoadCartridge(filePath);
+        HasFloppyController = _session.HasFloppyController;
+        RefreshPeripheralState();
+        StatusMessage = ok
+            ? Path.GetFileName(filePath)
+            : (_session.LastError ?? string.Empty);
+        return ok;
+    }
+
+    public bool EjectCartridge()
+    {
+        bool ok = _session.EjectCartridge();
+        RefreshPeripheralState();
+        StatusMessage = string.Empty;
+        return ok;
+    }
+
+    public bool LoadTape(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            return false;
+        }
+
+        int mapperIdx = filePath.IndexOf("?mapper=", StringComparison.OrdinalIgnoreCase);
+        string actualPath = mapperIdx >= 0 ? filePath[..mapperIdx] : filePath;
+        if (!actualPath.EndsWith(".rom", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return LoadCartridge(filePath);
+    }
+
+    public bool TapeControl(string action) => false;
+
+    public bool SendText(string text)
+    {
+        if (string.IsNullOrEmpty(text) || !_session.EnsureInitialized())
+        {
+            return false;
+        }
+
+        _session.TypeAscii(text);
+        return true;
+    }
+
+    public bool Reset()
+    {
+        DispatchUi(ResetMachine);
+        return true;
+    }
+
+    public void StepSingleFrameForTest()
+    {
+        _ = _session.EnsureInitialized();
+        _ = _session.StepAndPublishFrame();
+        HasFloppyController = _session.HasFloppyController;
+        RefreshPeripheralState();
+        UpdateRomBadge();
+    }
+
+    private void StartEmulationThread()
+    {
+        if (_emuThread is not null)
+        {
+            return;
+        }
+
+        CancellationTokenSource cts = new();
+        _emuLoopCts = cts;
+        CancellationToken ct = cts.Token;
+
+        Thread thread = new(() => RunEmulationLoop(ct))
+        {
+            Name = "MSX-EmulatorLoop",
+            IsBackground = true,
+            Priority = ThreadPriority.AboveNormal
+        };
+        _emuThread = thread;
+        thread.Start();
+    }
+
+    private void StopEmulationThread()
+    {
+        _isRunningFlag = false;
+        CancellationTokenSource? cts = _emuLoopCts;
+        Thread? thread = _emuThread;
+        _emuLoopCts = null;
+        _emuThread = null;
+
+        if (cts is not null)
+        {
+            cts.Cancel();
+            if (thread is not null && thread.IsAlive && thread != Thread.CurrentThread)
+            {
+                thread.Join(millisecondsTimeout: 400);
+            }
+
+            cts.Dispose();
+        }
+    }
+
+    private void RunEmulationLoop(CancellationToken ct)
+    {
+        try
+        {
+            bool initialized = _session.EnsureInitialized();
+            DispatchUi(() =>
+            {
+                HasFloppyController = _session.HasFloppyController;
+                UpdateRomBadge();
+                if (!initialized)
+                {
+                    StatusMessage = _session.RomSourceDescription;
+                }
+            });
+
+            long nextFrameTicks = Stopwatch.GetTimestamp();
+            double tickFrequency = Stopwatch.Frequency;
+            long framePeriodTicks = (long)Math.Round(tickFrequency * MsxEmulatorSession.CyclesPer60HzFrame / MsxModel.ClockHz);
+
+            while (!ct.IsCancellationRequested)
+            {
+                if (!_isRunningFlag || !_session.IsInitialized)
+                {
+                    Thread.Sleep(16);
+                    nextFrameTicks = Stopwatch.GetTimestamp();
+                    continue;
+                }
+
+                _ = _session.StepAndPublishFrame();
+                _ = Interlocked.Increment(ref _emuFramesCompleted);
+
+                if (_isUnlimitedSpeedFlag)
+                {
+                    nextFrameTicks = Stopwatch.GetTimestamp();
+                    continue;
+                }
+
+                nextFrameTicks += framePeriodTicks;
+                long now = Stopwatch.GetTimestamp();
+                long remainingTicks = nextFrameTicks - now;
+                if (remainingTicks > 0)
+                {
+                    double remainingMs = remainingTicks * 1000.0 / tickFrequency;
+                    if (remainingMs > 2.5)
+                    {
+                        Thread.Sleep((int)(remainingMs - 2.0));
+                    }
+
+                    while (!ct.IsCancellationRequested && !_isUnlimitedSpeedFlag && Stopwatch.GetTimestamp() < nextFrameTicks)
+                    {
+                        Thread.SpinWait(40);
+                    }
+                }
+                else if (remainingTicks < -framePeriodTicks * 3)
+                {
+                    nextFrameTicks = now;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private void OnUiPresentTick(object? sender, EventArgs e)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (IsRunning)
+        {
+            Controller.PollAndApply();
+        }
+
+        PresentLatestFrameOnUi();
+        RefreshPeripheralState();
+
+        if (_fpsWatch.ElapsedMilliseconds >= 500)
+        {
+            long currentFrames = Interlocked.Read(ref _emuFramesCompleted);
+            double fps = (currentFrames - _lastFpsFrameCount) / _fpsWatch.Elapsed.TotalSeconds;
+            _lastFpsFrameCount = currentFrames;
+            _fpsWatch.Restart();
+
+            const double nominalFps = 60.0;
+            double speedPct = fps / nominalFps * 100.0;
+            string modeSuffix = _isUnlimitedSpeedFlag ? " MAX" : string.Empty;
+            TelemetryText = string.Create(CultureInfo.InvariantCulture, $"60 Hz • {fps:F1} FPS ({speedPct:F0}%{modeSuffix}) • {_session.TotalCycles / 1_000_000.0:F1}M cyc");
+        }
+    }
+
+    private void PresentLatestFrameOnUi()
+    {
+        if (_session.TryCopyPublishedFrame(ref _lastPresentedVersion, ref _uiFrameBuffer, out int width, out int height))
+        {
+            if (_screenBitmap is null || _screenBitmap.PixelWidth != width || _screenBitmap.PixelHeight != height)
+            {
+                // TMS9918A renders 280x240 (256x192 active area + borders).
+                // Scale vertical DPI so WPF presents the authentic 4:3 CRT aspect ratio with zero CPU cost.
+                double dpiY = 96.0 * (height * 4.0) / (width * 3.0);
+                _screenBitmap = new WriteableBitmap(width, height, 96.0, dpiY, PixelFormats.Bgra32, null);
+                ScreenImage = _screenBitmap;
+            }
+
+            _screenBitmap.WritePixels(new Int32Rect(0, 0, width, height), _uiFrameBuffer, width * 4, 0);
+        }
+    }
+
+    private void RefreshPeripheralState()
+    {
+        (bool hasDisk, string? diskName) = _session.WithFloppyDrive(drive =>
+            drive is null ? (false, (string?)null) : (drive.HasDisk, drive.ImageName));
+
+        HasDiskInserted = hasDisk;
+        MountedDiskName = hasDisk && !string.IsNullOrWhiteSpace(diskName)
+            ? diskName
+            : _localizationService.GetString("Msx_NoDiskInserted");
+
+        (bool hasCart, string? cartName) = _session.WithCartridge(cart =>
+            cart is null ? (false, (string?)null) : (true, cart.Name));
+
+        HasCartridgeLoaded = hasCart;
+        MountedCartridgeName = hasCart && !string.IsNullOrWhiteSpace(cartName)
+            ? cartName
+            : _localizationService.GetString("Msx_NoCartridgeLoaded");
+    }
+
+    private void UpdateRomBadge()
+    {
+        RomBadgeText = $"ROM: {_session.RomSourceDescription}";
+    }
+
+    private static void DispatchUi(Action action)
+    {
+        Dispatcher? uiDispatcher = Application.Current?.Dispatcher;
+        if (uiDispatcher is null || uiDispatcher.CheckAccess())
+        {
+            action();
+        }
+        else if (!uiDispatcher.HasShutdownStarted)
+        {
+            _ = uiDispatcher.BeginInvoke(DispatcherPriority.Normal, action);
+        }
+    }
+
+    private void OnUserSettingsChanged(object? sender, UserSettings settings)
+    {
+        SyncAudioFromSettings(settings);
+        Controller.RefreshFromSettings();
+    }
+
+    private void SyncAudioFromSettings(UserSettings settings)
+    {
+        _audioPlayer.UpdateSettings(settings.AudioDeviceId, settings.AudioVolumePercent, settings.AudioMuted);
+        string badge = settings.AudioMuted
+            ? "AY • Muted"
+            : string.Create(CultureInfo.InvariantCulture, $"AY • {Math.Clamp(settings.AudioVolumePercent, 0, 100)}%");
+        DispatchUi(() => AudioBadgeText = badge);
+    }
+
+    private void OnLanguageChanged(object? sender, CultureInfo e)
+    {
+        OnPropertyChanged(nameof(Title));
+        RefreshPeripheralState();
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _uiPresentTimer?.Stop();
+        _audioPlayer.Dispose();
+        StopEmulationThread();
+        _userSettingsService.SettingsChanged -= OnUserSettingsChanged;
+        _localizationService.LanguageChanged -= OnLanguageChanged;
+    }
+}

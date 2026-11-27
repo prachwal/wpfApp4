@@ -1,0 +1,622 @@
+using System.IO;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Devices.Ay;
+using WpfApp4.Emu.Devices.Fdc;
+using WpfApp4.Emu.Devices.Tms9918;
+using WpfApp4.Emu.Machines.Msx;
+using WpfApp4.Emu.Runtime;
+using WpfApp4.Emu.Runtime.Profiles;
+
+namespace WpfApp4.Modules.Msx.Services;
+
+/// <summary>
+/// Describes a selectable MSX1 BIOS + optional disk ROM hardware configuration.
+/// </summary>
+public sealed record MsxBiosProfile(string Id, string DisplayName, string BiosFileName, string? DiskRomFileName);
+
+/// <summary>
+/// Thread-safe host wrapper around <see cref="MsxMachine"/> managing lazy ROM discovery,
+/// 60 Hz NTSC frame stepping, double-buffered BGRA frame publishing, AY-3-8910 audio streaming,
+/// floppy disk / cartridge peripherals, keyboard input, joysticks, and VRAM text readout.
+/// </summary>
+public sealed class MsxEmulatorSession
+{
+    public const int CyclesPer60HzFrame = MsxModel.CyclesPerFrame;
+    public const int FrameWidth = Tms9918a.FrameWidth;
+    public const int FrameHeight = Tms9918a.FrameHeight;
+
+    private const int BiosSize32K = 32 * 1024;
+    private const int BiosSize48K = 48 * 1024;
+    private const int DiskRomSize16K = 16 * 1024;
+
+    public static IReadOnlyList<MsxBiosProfile> AvailableBiosProfiles { get; } =
+    [
+        new("vg8020-disk", "Philips VG-8020 (Logo + Disk)", "vg8020_basic-bios1.rom", "cf-3300_disk.rom"),
+        new("vg8020", "Philips VG-8020 (BASIC)", "vg8020_basic-bios1.rom", null),
+        new("cf3300-disk", "National CF-3300 + Disk", "cf-3300_basic-bios1.rom", "cf-3300_disk.rom"),
+        new("vg8010", "Philips VG-8010", "vg8010_basic-bios1.rom", null),
+        new("cbios", "C-BIOS 0.29 (Cartridges)", "cbios_main_msx1_br.rom", null)
+    ];
+
+    private readonly object _sync = new();
+    private readonly object _frameSwapLock = new();
+    private BuiltMachine? _built;
+    private uint[] _backBuffer = [];
+    private uint[] _frontBuffer = [];
+    private int _frontWidth;
+    private int _frontHeight;
+    private long _publishedFrameVersion;
+
+    public MsxEmulatorSession()
+    {
+        UpdateRomProbeStatus();
+    }
+
+    public MsxBiosProfile SelectedBiosProfile { get; private set; } = AvailableBiosProfiles[0];
+
+    public bool HasValidRoms { get; private set; }
+
+    public string RomSourceDescription { get; private set; } = "Missing ROMs";
+
+    public bool HasFloppyController { get; private set; }
+
+    public long TotalCycles { get; private set; }
+
+    public string? MountedDiskPath { get; private set; }
+
+    public string? MountedCartridgePath { get; private set; }
+
+    public string? LastError { get; private set; }
+
+    public bool IsInitialized
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _built is not null;
+            }
+        }
+    }
+
+    public int AudioSampleRate
+    {
+        get
+        {
+            lock (_sync)
+            {
+                if (_built is not null && _built.Devices.TryGetValue("bus", out IDevice? dev) && dev is IAudioStreamSource source)
+                {
+                    return source.SampleRate;
+                }
+
+                return Ay38910.SampleRateHz;
+            }
+        }
+    }
+
+    public bool EnsureInitialized()
+    {
+        lock (_sync)
+        {
+            return EnsureInitializedUnsafe();
+        }
+    }
+
+    public void Reset()
+    {
+        lock (_sync)
+        {
+            if (!EnsureInitializedUnsafe())
+            {
+                return;
+            }
+
+            _built!.Machine.Reset();
+            TotalCycles = 0;
+            PublishFrameUnsafe();
+        }
+    }
+
+    public void Reconfigure(MsxBiosProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+
+        lock (_sync)
+        {
+            SelectedBiosProfile = profile;
+            LastError = null;
+            _built = null;
+            MountedDiskPath = null;
+            MountedCartridgePath = null;
+            TotalCycles = 0;
+
+            if (!EnsureInitializedUnsafe())
+            {
+                return;
+            }
+
+            _built!.Machine.Reset();
+            TotalCycles = 0;
+            PublishFrameUnsafe();
+        }
+    }
+
+    public bool StepAndPublishFrame()
+    {
+        lock (_sync)
+        {
+            if (!EnsureInitializedUnsafe())
+            {
+                return false;
+            }
+
+            RunResult result = _built!.Machine.Run(CyclesPer60HzFrame, CancellationToken.None);
+            TotalCycles = _built.Machine.TotalCpuCycles;
+            PublishFrameUnsafe();
+            return result.Reason == StopReason.BreakpointHit;
+        }
+    }
+
+    public bool TryCopyPublishedFrame(ref long lastVersion, ref uint[] destination, out int width, out int height)
+    {
+        lock (_frameSwapLock)
+        {
+            if (_publishedFrameVersion == lastVersion || _frontWidth <= 0 || _frontHeight <= 0)
+            {
+                width = _frontWidth;
+                height = _frontHeight;
+                return false;
+            }
+
+            int pixelCount = _frontWidth * _frontHeight;
+            if (destination.Length != pixelCount)
+            {
+                destination = new uint[pixelCount];
+            }
+
+            Array.Copy(_frontBuffer, destination, pixelCount);
+            width = _frontWidth;
+            height = _frontHeight;
+            lastVersion = _publishedFrameVersion;
+            return true;
+        }
+    }
+
+    public int ReadAudioSamples(Span<short> destination)
+    {
+        IAudioStreamSource? source;
+        lock (_sync)
+        {
+            source = _built is not null && _built.Devices.TryGetValue("bus", out IDevice? dev)
+                ? dev as IAudioStreamSource
+                : null;
+        }
+
+        if (source is null)
+        {
+            destination.Clear();
+            return 0;
+        }
+
+        return source.ReadSamples(destination);
+    }
+
+    public void SetJoystick(int port, JoystickButtons buttons)
+    {
+        lock (_sync)
+        {
+            if (_built is not null && _built.Devices.TryGetValue("bus", out IDevice? dev) && dev is MsxBus bus)
+            {
+                bus.SetJoystick(port, buttons);
+            }
+        }
+    }
+
+    public JoystickButtons GetJoystick(int port)
+    {
+        lock (_sync)
+        {
+            return _built is not null && _built.Devices.TryGetValue("bus", out IDevice? dev) && dev is MsxBus bus
+                ? bus.GetJoystick(port)
+                : JoystickButtons.None;
+        }
+    }
+
+    public bool InsertDisk(string path, int driveIndex = 0)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        lock (_sync)
+        {
+            LastError = null;
+            if (!EnsureInitializedUnsafe())
+            {
+                return false;
+            }
+
+            if (!_built!.Devices.TryGetValue("floppy", out IDevice? dev)
+                || dev is not FloppyDriveSet set
+                || driveIndex < 0
+                || driveIndex >= set.Drives.Count)
+            {
+                LastError = "No floppy drive available without CF-3300 disk ROM.";
+                return false;
+            }
+
+            try
+            {
+                set.Drives[driveIndex].Insert(path, writable: false);
+                MountedDiskPath = path;
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+            {
+                LastError = ex.Message;
+                return false;
+            }
+        }
+    }
+
+    public bool EjectDisk(int driveIndex = 0)
+    {
+        lock (_sync)
+        {
+            LastError = null;
+            if (_built is null
+                || !_built.Devices.TryGetValue("floppy", out IDevice? dev)
+                || dev is not FloppyDriveSet set
+                || driveIndex < 0
+                || driveIndex >= set.Drives.Count)
+            {
+                return false;
+            }
+
+            set.Drives[driveIndex].Eject();
+            MountedDiskPath = null;
+            return true;
+        }
+    }
+
+    public bool LoadCartridge(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        lock (_sync)
+        {
+            LastError = null;
+            if (!EnsureInitializedUnsafe())
+            {
+                return false;
+            }
+
+            if (!_built!.Devices.TryGetValue("bus", out IDevice? dev) || dev is not MsxBus bus)
+            {
+                return false;
+            }
+
+            try
+            {
+                IMsxCartridge cart = MsxCartridgeImage.Load(path);
+                bus.Insert(cart);
+                MountedCartridgePath = path;
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+            {
+                LastError = ex.Message;
+                return false;
+            }
+        }
+    }
+
+    public bool EjectCartridge()
+    {
+        lock (_sync)
+        {
+            LastError = null;
+            if (_built is null || !_built.Devices.TryGetValue("bus", out IDevice? dev) || dev is not MsxBus bus)
+            {
+                return false;
+            }
+
+            bus.Eject();
+            MountedCartridgePath = null;
+            return true;
+        }
+    }
+
+    public TResult WithFloppyDrive<TResult>(Func<IFloppyDrive?, TResult> action, int driveIndex = 0)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+
+        lock (_sync)
+        {
+            IFloppyDrive? drive = _built is not null
+                && _built.Devices.TryGetValue("floppy", out IDevice? dev)
+                && dev is FloppyDriveSet set
+                && driveIndex >= 0
+                && driveIndex < set.Drives.Count
+                ? set.Drives[driveIndex]
+                : null;
+            return action(drive);
+        }
+    }
+
+    public TResult WithCartridge<TResult>(Func<IMsxCartridge?, TResult> action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+
+        lock (_sync)
+        {
+            IMsxCartridge? cartridge = _built is not null
+                && _built.Devices.TryGetValue("bus", out IDevice? dev)
+                && dev is MsxBus bus
+                ? bus.Cartridge
+                : null;
+            return action(cartridge);
+        }
+    }
+
+    public void TypeAscii(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return;
+        }
+
+        lock (_sync)
+        {
+            if (!EnsureInitializedUnsafe())
+            {
+                return;
+            }
+
+            if (_built!.Devices.TryGetValue("keyboard", out IDevice? dev) && dev is MsxKeyboard keyboard)
+            {
+                foreach (char ch in text)
+                {
+                    byte b = ch == '\n' ? (byte)'\r' : (byte)(ch & 0x7F);
+                    _ = keyboard.TryEnqueueInput(b);
+                }
+            }
+        }
+    }
+
+    public string ReadScreenText()
+    {
+        lock (_sync)
+        {
+            if (_built is null || !_built.Devices.TryGetValue("bus", out IDevice? dev) || dev is not MsxBus bus)
+            {
+                return string.Empty;
+            }
+
+            int cols = bus.Columns;
+            int rows = bus.Rows;
+            if (cols <= 0 || rows <= 0)
+            {
+                return string.Empty;
+            }
+
+            byte[] buf = new byte[cols * rows];
+            _ = bus.CopyTextCellsTo(buf);
+
+            List<string> lines = new(rows);
+            char[] rowChars = new char[cols];
+            for (int r = 0; r < rows; r++)
+            {
+                int rowOffset = r * cols;
+                for (int c = 0; c < cols; c++)
+                {
+                    byte b = buf[rowOffset + c];
+                    rowChars[c] = b is >= 0x20 and <= 0x7E ? (char)b : ' ';
+                }
+
+                string line = new string(rowChars).TrimEnd();
+                if (line.Length > 0)
+                {
+                    lines.Add(line);
+                }
+            }
+
+            return string.Join('\n', lines);
+        }
+    }
+
+    private bool EnsureInitializedUnsafe()
+    {
+        if (_built is not null)
+        {
+            return true;
+        }
+
+        (string? biosFileName, byte[]? bios, string? diskRomFileName, byte[]? diskRom) = TryLoadRomSet(SelectedBiosProfile);
+        if (biosFileName is null || bios is null)
+        {
+            HasValidRoms = false;
+            HasFloppyController = false;
+            RomSourceDescription = "Missing ROMs";
+            return false;
+        }
+
+        _built = MsxMachine.Create(bios, diskRom);
+        HasValidRoms = true;
+        HasFloppyController = diskRom is not null;
+        RomSourceDescription = diskRom is not null && diskRomFileName is not null
+            ? $"{biosFileName} + {diskRomFileName}"
+            : biosFileName;
+        TotalCycles = 0;
+        return true;
+    }
+
+    private void UpdateRomProbeStatus()
+    {
+        foreach (MsxBiosProfile candidate in GetCandidateProfiles(SelectedBiosProfile))
+        {
+            string? biosPath = FindRomFile("msx", candidate.BiosFileName);
+            if (!IsValidBiosFile(biosPath))
+            {
+                continue;
+            }
+
+            bool hasDiskRom = !string.IsNullOrEmpty(candidate.DiskRomFileName)
+                && IsValidDiskRomFile(FindRomFile("msx", candidate.DiskRomFileName));
+            HasValidRoms = true;
+            HasFloppyController = hasDiskRom;
+            RomSourceDescription = hasDiskRom
+                ? $"{candidate.BiosFileName} + {candidate.DiskRomFileName}"
+                : candidate.BiosFileName;
+            return;
+        }
+
+        HasValidRoms = false;
+        HasFloppyController = false;
+        RomSourceDescription = "Missing ROMs";
+    }
+
+    private static (string? BiosFileName, byte[]? Bios, string? DiskRomFileName, byte[]? DiskRom) TryLoadRomSet(MsxBiosProfile preferred)
+    {
+        foreach (MsxBiosProfile candidate in GetCandidateProfiles(preferred))
+        {
+            byte[]? bios = TryReadBios(FindRomFile("msx", candidate.BiosFileName));
+            if (bios is null)
+            {
+                continue;
+            }
+
+            byte[]? diskRom = !string.IsNullOrEmpty(candidate.DiskRomFileName)
+                ? TryReadDiskRom(FindRomFile("msx", candidate.DiskRomFileName))
+                : null;
+            return (
+                candidate.BiosFileName,
+                bios,
+                diskRom is not null ? candidate.DiskRomFileName : null,
+                diskRom);
+        }
+
+        return (null, null, null, null);
+    }
+
+    private static IEnumerable<MsxBiosProfile> GetCandidateProfiles(MsxBiosProfile preferred)
+    {
+        yield return preferred;
+        foreach (MsxBiosProfile fallback in AvailableBiosProfiles)
+        {
+            if (!string.Equals(fallback.BiosFileName, preferred.BiosFileName, StringComparison.OrdinalIgnoreCase))
+            {
+                yield return fallback;
+            }
+        }
+    }
+
+    private static bool IsValidBiosFile(string? path)
+    {
+        if (string.IsNullOrEmpty(path) || !File.Exists(path))
+        {
+            return false;
+        }
+
+        long length = new FileInfo(path).Length;
+        return length is BiosSize32K or BiosSize48K;
+    }
+
+    private static bool IsValidDiskRomFile(string? path)
+    {
+        if (string.IsNullOrEmpty(path) || !File.Exists(path))
+        {
+            return false;
+        }
+
+        return new FileInfo(path).Length == DiskRomSize16K;
+    }
+
+    private static byte[]? TryReadBios(string? path)
+    {
+        if (!IsValidBiosFile(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            byte[] data = File.ReadAllBytes(path!);
+            return data.Length is BiosSize32K or BiosSize48K ? data : null;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+
+    private static byte[]? TryReadDiskRom(string? path)
+    {
+        if (!IsValidDiskRomFile(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            byte[] data = File.ReadAllBytes(path!);
+            return data.Length == DiskRomSize16K ? data : null;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+
+    private void PublishFrameUnsafe()
+    {
+        if (_built is null || !_built.Devices.TryGetValue("bus", out IDevice? dev) || dev is not MsxBus bus)
+        {
+            return;
+        }
+
+        (int width, int height) = bus.FrameSize;
+        if (width <= 0 || height <= 0)
+        {
+            return;
+        }
+
+        int pixelCount = width * height;
+        if (_backBuffer.Length != pixelCount)
+        {
+            _backBuffer = new uint[pixelCount];
+        }
+
+        _ = bus.CopyFrameTo(_backBuffer);
+
+        lock (_frameSwapLock)
+        {
+            (_frontBuffer, _backBuffer) = (_backBuffer, _frontBuffer);
+            _frontWidth = width;
+            _frontHeight = height;
+            _publishedFrameVersion++;
+        }
+    }
+
+    internal static string? FindRomFile(string subFolder, string fileName)
+    {
+        string? dir = AppContext.BaseDirectory;
+        for (int i = 0; i < 8 && !string.IsNullOrEmpty(dir); i++)
+        {
+            string candidate = Path.Combine(dir, "roms", subFolder, fileName);
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+
+            dir = Directory.GetParent(dir)?.FullName;
+        }
+
+        return null;
+    }
+}

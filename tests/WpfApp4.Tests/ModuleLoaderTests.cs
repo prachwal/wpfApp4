@@ -20,6 +20,7 @@ public sealed class ModuleLoaderTests : IDisposable
         ("diagnostics", "Diagnostics", @"WpfApp4.Modules.Diagnostics\WpfApp4.Modules.Diagnostics.dll", 50, "Nav_Diagnostics", "\uE9D9", "WpfApp4.ViewModels.DiagnosticsViewModel", "pack://application:,,,/WpfApp4.Modules.Diagnostics;component/Views/DiagnosticsTemplates.xaml", "nav.diagnostics"),
         ("emulator", "Commodore 64", @"WpfApp4.Modules.Emulator\WpfApp4.Modules.Emulator.dll", 55, "Nav_Emulator", "\uE7FC", "WpfApp4.ViewModels.EmulatorViewModel", "pack://application:,,,/WpfApp4.Modules.Emulator;component/Views/EmulatorTemplates.xaml", "nav.emulator"),
         ("amstrad", "Amstrad CPC", @"WpfApp4.Modules.Amstrad\WpfApp4.Modules.Amstrad.dll", 58, "Nav_Amstrad", "\uE7F8", "WpfApp4.ViewModels.AmstradViewModel", "pack://application:,,,/WpfApp4.Modules.Amstrad;component/Views/AmstradTemplates.xaml", "nav.amstrad"),
+        ("msx", "MSX", @"WpfApp4.Modules.Msx\WpfApp4.Modules.Msx.dll", 59, "Nav_Msx", "\uE7F8", "WpfApp4.ViewModels.MsxViewModel", "pack://application:,,,/WpfApp4.Modules.Msx;component/Views/MsxTemplates.xaml", "nav.msx"),
         ("raster-display", "Raster Display", @"WpfApp4.Modules.RasterDisplay\WpfApp4.Modules.RasterDisplay.dll", 60, "Nav_RasterDisplay", "\uE7F4", "WpfApp4.ViewModels.RasterDisplayViewModel", "pack://application:,,,/WpfApp4.Modules.RasterDisplay;component/Views/RasterDisplayTemplates.xaml", "nav.raster-display"),
         ("media", "Media Explorer", @"WpfApp4.Modules.Media\WpfApp4.Modules.Media.dll", 70, "Nav_Media", "\uEDA2", "WpfApp4.ViewModels.MediaViewModel", "pack://application:,,,/WpfApp4.Modules.Media;component/Views/MediaTemplates.xaml", "nav.media"),
         ("music", "Music Player", @"WpfApp4.Modules.Music\WpfApp4.Modules.Music.dll", 75, "Nav_Music", "\uE8D6", "WpfApp4.ViewModels.MusicViewModel", "pack://application:,,,/WpfApp4.Modules.Music;component/Views/MusicTemplates.xaml", "nav.music"),
@@ -238,6 +239,6 @@ public sealed class ModuleLoaderTests : IDisposable
         ModuleCatalog catalog = ModuleLoader.LoadModules(configuration, NullLogger.Instance, AppContext.BaseDirectory);
 
         Assert.Equal(ExpectedModules.Length, catalog.LoadedModules.Count);
-        Assert.Equal(["home", "workspace", "diagnostics", "emulator", "amstrad", "raster-display", "media", "music", "settings"], catalog.LoadedModules.Select(m => m.Id));
+        Assert.Equal(["home", "workspace", "diagnostics", "emulator", "amstrad", "msx", "raster-display", "media", "music", "settings"], catalog.LoadedModules.Select(m => m.Id));
     }
 }

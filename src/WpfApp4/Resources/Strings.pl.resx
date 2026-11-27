@@ -976,4 +976,55 @@
   <data name="Amstrad_TapeBrowseTitle" xml:space="preserve">
     <value>Wybierz obraz kasety Amstrad CPC (.cdt)</value>
   </data>
+  <data name="Nav_Msx" xml:space="preserve">
+    <value>MSX</value>
+  </data>
+  <data name="Cmd_GoMsx" xml:space="preserve">
+    <value>Przejdź do emulatora MSX</value>
+  </data>
+  <data name="Msx_Title" xml:space="preserve">
+    <value>Emulator MSX1</value>
+  </data>
+  <data name="Msx_StartButton" xml:space="preserve">
+    <value>Start</value>
+  </data>
+  <data name="Msx_PauseButton" xml:space="preserve">
+    <value>Pauza</value>
+  </data>
+  <data name="Msx_ResetButton" xml:space="preserve">
+    <value>Reset</value>
+  </data>
+  <data name="Msx_FloppyTitle" xml:space="preserve">
+    <value>Stacja dysków 3.5&quot; A: (MSX-DOS)</value>
+  </data>
+  <data name="Msx_InsertDiskButton" xml:space="preserve">
+    <value>Włóż DSK</value>
+  </data>
+  <data name="Msx_EjectButton" xml:space="preserve">
+    <value>Wysuń</value>
+  </data>
+  <data name="Msx_NoDiskInserted" xml:space="preserve">
+    <value>Brak dyskietki w stacji</value>
+  </data>
+  <data name="Msx_CartridgeTitle" xml:space="preserve">
+    <value>Slot kartridża (.rom)</value>
+  </data>
+  <data name="Msx_LoadCartridgeButton" xml:space="preserve">
+    <value>Wczytaj ROM</value>
+  </data>
+  <data name="Msx_NoCartridgeLoaded" xml:space="preserve">
+    <value>Slot pusty</value>
+  </data>
+  <data name="Msx_CommandLabel" xml:space="preserve">
+    <value>MSX-BASIC / DOS:</value>
+  </data>
+  <data name="Msx_SendButton" xml:space="preserve">
+    <value>Wyślij</value>
+  </data>
+  <data name="Msx_DiskBrowseTitle" xml:space="preserve">
+    <value>Wybierz obraz dyskietki MSX (.dsk)</value>
+  </data>
+  <data name="Msx_CartridgeBrowseTitle" xml:space="preserve">
+    <value>Wybierz kartridż MSX (.rom)</value>
+  </data>
 </root>

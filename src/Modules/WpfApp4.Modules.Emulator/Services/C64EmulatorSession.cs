@@ -18,6 +18,11 @@ namespace WpfApp4.Modules.Emulator.Services;
 public readonly record struct C64CpuRegisters(ushort Pc, byte A, byte X, byte Y, byte Sp, byte P, long TotalCycles);
 
 /// <summary>
+/// Describes a selectable Commodore 64 ROM set (BASIC + KERNAL + CHARGEN, or built-in test ROM).
+/// </summary>
+public sealed record C64RomSetProfile(string Id, string DisplayName, string? BasicFile, string? KernalFile, string? ChargenFile);
+
+/// <summary>
 /// Thread-safe host wrapper around <see cref="C64CycleMachine"/> managing lazy ROM discovery,
 /// background-thread frame stepping, double-buffered BGRA frame publishing, keyboard input, and peripherals.
 /// </summary>
@@ -42,6 +47,13 @@ public sealed class C64EmulatorSession : IDisposable
         0xFF9AD284, // 13 Light Green
         0xFF6C5EB5, // 14 Light Blue
         0xFF959595  // 15 Light Grey
+    ];
+
+    public static IReadOnlyList<C64RomSetProfile> AvailableRomSets { get; } =
+    [
+        new("original", "Original C64 ROMs", "c64-basic.bin", "c64-kernal.bin", "chargen-901225-01.bin"),
+        new("open", "Open-Source ROMs", "c64-basic-open.rom", "c64-kernal-open.rom", "c64-chargen-open.rom"),
+        new("builtin", "Built-in Test ROM", null, null, null)
     ];
 
     private readonly object _sync = new();
@@ -69,6 +81,8 @@ public sealed class C64EmulatorSession : IDisposable
     public SidModel SidModel { get; private set; }
 
     public DiskEmulationMode DiskMode { get; private set; }
+
+    public C64RomSetProfile SelectedRomSet { get; private set; } = AvailableRomSets[0];
 
     public bool UsingRealRoms { get; private set; }
 
@@ -170,7 +184,7 @@ public sealed class C64EmulatorSession : IDisposable
             {
                 Region = state.Region;
                 SidModel = state.SidModel;
-                _built = CreateMachine(Region, SidModel, DiskMode, out bool usingRealRoms, out string romSource);
+                _built = CreateMachine(Region, SidModel, DiskMode, SelectedRomSet, out bool usingRealRoms, out string romSource);
                 UsingRealRoms = usingRealRoms;
                 RomSourceDescription = romSource;
                 SyncBreakpointObserverUnsafe();
@@ -336,21 +350,26 @@ public sealed class C64EmulatorSession : IDisposable
                 return;
             }
 
-            _built = CreateMachine(Region, SidModel, DiskMode, out bool usingRealRoms, out string romSource);
+            _built = CreateMachine(Region, SidModel, DiskMode, SelectedRomSet, out bool usingRealRoms, out string romSource);
             UsingRealRoms = usingRealRoms;
             RomSourceDescription = romSource;
             TotalCycles = 0;
         }
     }
 
-    public void Reconfigure(TvStandard region, SidModel sidModel, DiskEmulationMode diskMode)
+    public void Reconfigure(TvStandard region, SidModel sidModel, DiskEmulationMode diskMode, C64RomSetProfile? romSet = null)
     {
         lock (_sync)
         {
             Region = region;
             SidModel = sidModel;
             DiskMode = diskMode;
-            _built = CreateMachine(region, sidModel, diskMode, out bool usingRealRoms, out string romSource);
+            if (romSet is not null)
+            {
+                SelectedRomSet = romSet;
+            }
+
+            _built = CreateMachine(Region, SidModel, DiskMode, SelectedRomSet, out bool usingRealRoms, out string romSource);
             UsingRealRoms = usingRealRoms;
             RomSourceDescription = romSource;
             TotalCycles = 0;
@@ -653,7 +672,7 @@ public sealed class C64EmulatorSession : IDisposable
     {
         if (_built is null)
         {
-            _built = CreateMachine(Region, SidModel, DiskMode, out bool usingRealRoms, out string romSource);
+            _built = CreateMachine(Region, SidModel, DiskMode, SelectedRomSet, out bool usingRealRoms, out string romSource);
             UsingRealRoms = usingRealRoms;
             RomSourceDescription = romSource;
             TotalCycles = 0;
@@ -664,10 +683,11 @@ public sealed class C64EmulatorSession : IDisposable
         TvStandard region,
         SidModel sidModel,
         DiskEmulationMode diskMode,
+        C64RomSetProfile romSet,
         out bool usingRealRoms,
         out string romSource)
     {
-        C64RomSet roms = LoadC64Roms(out usingRealRoms, out romSource);
+        C64RomSet roms = LoadC64Roms(romSet, out usingRealRoms, out romSource);
         ReadOnlyMemory<byte> driveRom = default;
         DiskEmulationMode effectiveDiskMode = diskMode;
 
@@ -702,11 +722,50 @@ public sealed class C64EmulatorSession : IDisposable
         return built;
     }
 
-    private static C64RomSet LoadC64Roms(out bool usingRealRoms, out string romSource)
+    private static C64RomSet LoadC64Roms(C64RomSetProfile romSet, out bool usingRealRoms, out string romSource)
     {
-        string? basicPath = FindRomFile("c64", "c64-basic.bin") ?? FindRomFile("c64", "c64-basic-open.rom");
-        string? kernalPath = FindRomFile("c64", "c64-kernal.bin") ?? FindRomFile("c64", "c64-kernal-open.rom");
-        string? chargenPath = FindRomFile("c64", "chargen-901225-01.bin") ?? FindRomFile("c64", "c64-chargen-open.rom");
+        if (romSet.BasicFile is not null)
+        {
+            foreach (C64RomSetProfile candidate in GetRomSetCandidates(romSet))
+            {
+                if (TryLoadRomSetFiles(candidate, out C64RomSet? loaded, out string? loadedSource))
+                {
+                    usingRealRoms = true;
+                    romSource = loadedSource!;
+                    return loaded!;
+                }
+            }
+        }
+
+        usingRealRoms = false;
+        romSource = "Built-in Test ROM";
+        return C64Machine.CreateTestRoms();
+    }
+
+    private static IEnumerable<C64RomSetProfile> GetRomSetCandidates(C64RomSetProfile preferred)
+    {
+        yield return preferred;
+        foreach (C64RomSetProfile fallback in AvailableRomSets)
+        {
+            if (fallback.BasicFile is not null && !string.Equals(fallback.Id, preferred.Id, StringComparison.OrdinalIgnoreCase))
+            {
+                yield return fallback;
+            }
+        }
+    }
+
+    private static bool TryLoadRomSetFiles(C64RomSetProfile profile, out C64RomSet? romSet, out string? romSource)
+    {
+        if (profile.BasicFile is null || profile.KernalFile is null || profile.ChargenFile is null)
+        {
+            romSet = null;
+            romSource = null;
+            return false;
+        }
+
+        string? basicPath = FindRomFile("c64", profile.BasicFile);
+        string? kernalPath = FindRomFile("c64", profile.KernalFile);
+        string? chargenPath = FindRomFile("c64", profile.ChargenFile);
 
         if (basicPath is not null && kernalPath is not null && chargenPath is not null)
         {
@@ -715,15 +774,15 @@ public sealed class C64EmulatorSession : IDisposable
             byte[] chargen = File.ReadAllBytes(chargenPath);
             if (basic.Length == C64RomSet.BasicSize && kernal.Length == C64RomSet.KernalSize && chargen.Length == C64RomSet.ChargenSize)
             {
-                usingRealRoms = true;
+                romSet = new C64RomSet(basic, kernal, chargen);
                 romSource = Path.GetFileName(kernalPath);
-                return new C64RomSet(basic, kernal, chargen);
+                return true;
             }
         }
 
-        usingRealRoms = false;
-        romSource = "Built-in Test ROM";
-        return C64Machine.CreateTestRoms();
+        romSet = null;
+        romSource = null;
+        return false;
     }
 
     private static string? FindRomFile(string subFolder, string fileName)

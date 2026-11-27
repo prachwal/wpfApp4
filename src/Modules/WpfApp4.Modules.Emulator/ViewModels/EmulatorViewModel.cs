@@ -73,6 +73,7 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
 
         AvailableRegions = [TvStandard.Pal, TvStandard.Ntsc];
         AvailableSidModels = [SidModel.Mos6581, SidModel.Mos8580];
+        AvailableRomSets = C64EmulatorSession.AvailableRomSets;
         AvailableSpeedModes =
         [
             new SpeedModeOption(EmulatorSpeedMode.Realtime100, "100%"),
@@ -91,6 +92,7 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
         {
             SelectedRegion = _session.Region;
             SelectedSidModel = _session.SidModel;
+            SelectedRomSet = _session.SelectedRomSet;
             RomBadgeText = "ROM: ...";
             IsBooting = true;
             BootProgressPercent = 0;
@@ -119,6 +121,8 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
     public IReadOnlyList<TvStandard> AvailableRegions { get; }
 
     public IReadOnlyList<SidModel> AvailableSidModels { get; }
+
+    public IReadOnlyList<C64RomSetProfile> AvailableRomSets { get; }
 
     public IReadOnlyList<SpeedModeOption> AvailableSpeedModes { get; }
 
@@ -165,6 +169,9 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
 
     [ObservableProperty]
     public partial SidModel SelectedSidModel { get; set; }
+
+    [ObservableProperty]
+    public partial C64RomSetProfile SelectedRomSet { get; set; } = C64EmulatorSession.AvailableRomSets[0];
 
     [ObservableProperty]
     public partial SpeedModeOption? SelectedSpeedMode { get; set; }
@@ -221,6 +228,16 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
         ReconfigureAsync(SelectedRegion, value, _session.DiskMode);
     }
 
+    partial void OnSelectedRomSetChanged(C64RomSetProfile value)
+    {
+        if (_isSyncing || value is null)
+        {
+            return;
+        }
+
+        ReconfigureAsync(SelectedRegion, SelectedSidModel, _session.DiskMode, value);
+    }
+
     partial void OnSelectedSpeedModeChanged(SpeedModeOption? value)
     {
         bool unlimited = value?.Mode == EmulatorSpeedMode.Unlimited;
@@ -233,7 +250,7 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
         ReconfigureAsync(SelectedRegion, SelectedSidModel, mode);
     }
 
-    private void ReconfigureAsync(TvStandard region, SidModel sidModel, DiskEmulationMode diskMode)
+    private void ReconfigureAsync(TvStandard region, SidModel sidModel, DiskEmulationMode diskMode, C64RomSetProfile? romSet = null)
     {
         bool wasActive = _emuThread is not null;
         StopEmulationThread();
@@ -245,7 +262,7 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
 
         if (wasActive || _uiPresentTimer is not null)
         {
-            _session.Reconfigure(region, sidModel, diskMode);
+            _session.Reconfigure(region, sidModel, diskMode, romSet);
             if (wasActive)
             {
                 IsRunning = true;
@@ -255,12 +272,12 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
         }
         else
         {
-            _session.Reconfigure(region, sidModel, diskMode);
+            _session.Reconfigure(region, sidModel, diskMode, romSet);
             RefreshPeripherals();
-        if (ShowDebugger && (++_debuggerRefreshDivider % 6 == 0))
-        {
-            Debugger.Refresh();
-        }
+            if (ShowDebugger && (++_debuggerRefreshDivider % 6 == 0))
+            {
+                Debugger.Refresh();
+            }
         }
     }
 

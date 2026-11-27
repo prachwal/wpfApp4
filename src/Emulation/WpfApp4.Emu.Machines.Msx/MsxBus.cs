@@ -1,0 +1,233 @@
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Devices.Audio;
+using WpfApp4.Emu.Devices.Ay;
+using WpfApp4.Emu.Devices.Tms9918;
+
+namespace WpfApp4.Emu.Machines.Msx;
+
+/// <summary>
+/// Magistrala MSX1: sloty (<see cref="MsxMemory"/>), porty dekodowane młodszym bajtem (VDP 0x98/0x99, AY 0xA0–0xA2,
+/// PPI 0xA8–0xAB; nieobsłużone IN = 0xFF), takt urządzeń: AY co 2 T (1,79 MHz), VDP raz na ramkę 59 736 T
+/// (klatka po linii 192, flaga F → IRQ przy R1 bit 5). Joystick przez AY R14 (port wybrany R15 bit 6).
+/// Wzór: personal-003 <c>Msx1Machine</c>/<c>Msx1Ports</c>; PPI tylko tryb 0 (A = sloty, B = wiersz klawiatury, C = wybór wiersza).
+/// </summary>
+public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFrame>, IAudioStreamSource, IJoystickInput, IMsxCartridgePort
+{
+    private const int TextRows = 24;
+    private readonly PcmRing _pcm = new(Ay38910.SampleRateHz);
+    private readonly byte[] _indices = new byte[Tms9918a.FrameSize];
+    private readonly uint[] _frame = new uint[Tms9918a.FrameSize];
+    private readonly Lock _frameLock = new();
+    private readonly JoystickButtons[] _joysticks = new JoystickButtons[2];
+    private IInterruptible? _cpu;
+    private long _frameCycle;
+    private int _nextLine; // następna linia obszaru aktywnego (0–191) do narysowania w bieżącej klatce
+    private long _ayRemainder;
+    private long _frameVersion;
+    private short _lastSample;
+    private byte _r15;
+    private int _resetRequested;
+
+    public MsxBus(MsxMemory memory, MsxKeyboard keyboard, MsxDiskInterface? disk = null)
+    {
+        Memory = memory ?? throw new ArgumentNullException(nameof(memory));
+        Keyboard = keyboard ?? throw new ArgumentNullException(nameof(keyboard));
+        Disk = disk;
+        if (disk is not null)
+        {
+            memory.DiskRead = disk.Read;
+            memory.DiskWrite = disk.Write;
+        }
+        Vdp = new Tms9918a();
+        Ay = new Ay38910(1_789_773);
+        Ay.AttachOutput(_pcm);
+        Ay.PortBOutput += value => { _r15 = value; UpdateJoystickPort(); };
+        UpdateJoystickPort();
+    }
+
+    public string Name => "MSX1 bus";
+    public MsxMemory Memory { get; }
+    public MsxKeyboard Keyboard { get; }
+    public Tms9918a Vdp { get; }
+    public Ay38910 Ay { get; }
+    /// <summary>CF-3300 (okno FDC w slocie 3-1); null bez dysku.</summary>
+    public MsxDiskInterface? Disk { get; }
+
+    /// <summary>PPI port C: bity 0–3 wiersz klawiatury, 4 silnik kasety (0 = wł.), 5 zapis kasety, 6 LED CAPS, 7 klik.</summary>
+    public byte PortC { get; private set; }
+
+    public void AttachCpu(IInterruptible cpu) => _cpu = cpu ?? throw new ArgumentNullException(nameof(cpu));
+
+    public byte Read(uint address) => Memory.Read((ushort)address);
+    public void Write(uint address, byte value) => Memory.Write((ushort)address, value);
+
+    public byte In(ushort port) => (byte)port switch
+    {
+        0x98 or 0x99 => Vdp.Read(port),
+        0xA2 => Ay.ReadRegister(Ay.SelectedRegister),
+        0xA8 => Memory.PrimarySlots,
+        0xA9 => Keyboard.ReadRow(PortC & 0x0F),
+        0xAA => PortC,
+        _ => 0xFF,
+    };
+
+    public void Out(ushort port, byte value)
+    {
+        switch ((byte)port)
+        {
+            case 0x98 or 0x99: Vdp.Write(port, value); break;
+            case 0xA0: Ay.Out(0, value); break;
+            case 0xA1: Ay.Out(1, value); break;
+            case 0xA8: Memory.PrimarySlots = value; break;
+            case 0xAA: PortC = value; break;
+            case 0xAB when (value & 0x80) == 0: // set/reset bitu C; słowo trybu ignorowane (MSX: A wyj., B wej., C wyj.)
+                var bit = 1 << ((value >> 1) & 7);
+                PortC = (byte)((value & 1) != 0 ? PortC | bit : PortC & ~bit);
+                break;
+        }
+    }
+
+    public void Reset()
+    {
+        Memory.Reset();
+        Vdp.Reset();
+        Ay.Reset();
+        Keyboard.Reset();
+        Disk?.Reset();
+        PortC = 0;
+        _r15 = 0;
+        UpdateJoystickPort();
+        _frameCycle = 0;
+        _nextLine = 0;
+        _ayRemainder = 0;
+        _cpu?.SetIrq(false);
+    }
+
+    /// <summary>T-stany Z80: klawiatura, FDC, AY (co 2 T), licznik ramki (render linia po linii, F po linii 191, zawinięcie co 59 736 T), na końcu linia IRQ.</summary>
+    public void Advance(long cycles)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(cycles);
+        if (cycles == 0) return;
+        Keyboard.Advance(cycles);
+        Disk?.Advance(cycles);
+        _ayRemainder += cycles;
+        Ay.Advance(_ayRemainder >> 1);
+        _ayRemainder &= 1;
+
+        _frameCycle += cycles;
+        while (true)
+        {
+            // Linia n obszaru aktywnego jest rysowana na jej końcu (rejestry z chwili końca linii – efekty rastrowe), po linii 191 F i publikacja klatki.
+            while (_nextLine < 192 && _frameCycle >= (_nextLine + 1) * MsxModel.CyclesPerLine)
+            {
+                Vdp.RenderLine(_indices, _nextLine);
+                if (++_nextLine == 192)
+                {
+                    Vdp.EndFrame(_indices);
+                    PublishFrame();
+                }
+            }
+            if (_frameCycle < MsxModel.CyclesPerFrame) break;
+            _frameCycle -= MsxModel.CyclesPerFrame;
+            _nextLine = 0;
+        }
+        _cpu?.SetIrq(Vdp.IntPending);
+    }
+
+    private void PublishFrame()
+    {
+        var palette = Tms9918a.Palette;
+        lock (_frameLock)
+        {
+            for (var i = 0; i < _indices.Length; i++) _frame[i] = palette[_indices[i]];
+            _frameVersion++;
+        }
+    }
+
+    // --- obraz ---
+    public (int Width, int Height) FrameSize => (Tms9918a.FrameWidth, Tms9918a.FrameHeight);
+
+    public long CopyFrameTo(Span<uint> argb)
+    {
+        lock (_frameLock)
+        {
+            _frame.CopyTo(argb);
+            return _frameVersion;
+        }
+    }
+
+    public long FrameVersion { get { lock (_frameLock) return _frameVersion; } }
+    public int Columns => Vdp.TextMode ? 40 : 32;
+    public int Rows => TextRows;
+
+    /// <summary>Tablica nazw z VRAM (BIOS w trybach tekstowych trzyma tam ASCII).</summary>
+    public ReadOnlySpan<byte> TextCells
+    {
+        get
+        {
+            var text = new byte[Columns * TextRows];
+            // Graphics II i Multicolor: tablica nazw to indeksy kafli, nie znaki – zwracamy spacje zamiast śmieci.
+            if ((Vdp.Registers[0] & 0x02) != 0 || (Vdp.Registers[1] & 0x08) != 0) { Array.Fill(text, (byte)' '); return text; }
+            var start = Vdp.NameTableAddress;
+            for (var i = 0; i < text.Length; i++) text[i] = Vdp.Vram[(start + i) & 0x3FFF];
+            return text;
+        }
+    }
+
+    /// <summary>Tryb może się zmienić między odczytem <see cref="Columns"/> a kopią – kopiuje część wspólną.</summary>
+    public long CopyTextCellsTo(Span<byte> destination)
+    {
+        var text = TextCells;
+        var count = Math.Min(text.Length, destination.Length);
+        text[..count].CopyTo(destination);
+        destination[count..].Fill((byte)' ');
+        return FrameVersion;
+    }
+
+    // --- dźwięk (AY mono) ---
+    public int SampleRate => _pcm.SampleRate;
+
+    public int ReadSamples(Span<short> destination)
+    {
+        var count = _pcm.Read(destination);
+        if (count > 0) _lastSample = destination[count - 1];
+        destination[count..].Fill(_lastSample);
+        return count;
+    }
+
+    // --- joystick: AY R14 = port wybrany R15 bit 6 (bity 0–5 ↑ ↓ ← → spust A, spust B; aktywne 0), bit 6 = 1, bit 7 = kaseta (1) ---
+    public int JoystickPorts => 2;
+
+    public void SetJoystick(int port, JoystickButtons buttons)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(port, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(port, 2);
+        _joysticks[port - 1] = buttons;
+        UpdateJoystickPort();
+    }
+
+    public JoystickButtons GetJoystick(int port) => port is 1 or 2 ? _joysticks[port - 1] : throw new ArgumentOutOfRangeException(nameof(port));
+
+    // JoystickButtons (Up=1, Down=2, Left=4, Right=8, Fire=16) ma ten sam układ bitów co R14.
+    private void UpdateJoystickPort() =>
+        Ay.PortAInput = (byte)(0xC0 | (~(byte)_joysticks[(_r15 >> 6) & 1] & 0x3F));
+
+    // --- port kartridża: włożenie/wysunięcie i Reset zgłaszają impuls /RESET (odbiera MsxCpuCore) ---
+    public IMsxCartridge? Cartridge => Memory.Cartridge;
+
+    public void Insert(IMsxCartridge cartridge)
+    {
+        Memory.Insert(cartridge);
+        PressReset();
+    }
+
+    public void Eject()
+    {
+        Memory.Eject();
+        PressReset();
+    }
+
+    public void PressReset() => Volatile.Write(ref _resetRequested, 1);
+
+    internal bool TakeResetRequest() => Interlocked.Exchange(ref _resetRequested, 0) != 0;
+}

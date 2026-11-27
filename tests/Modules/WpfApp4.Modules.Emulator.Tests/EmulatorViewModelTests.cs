@@ -247,4 +247,37 @@ public sealed class EmulatorViewModelTests
             if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
         }
     }
+
+    [Fact]
+    public void EmulatorViewModel_RomSetSelection_ExposesThreeProfilesAndReconfiguresSession()
+    {
+        Assert.Equal(3, C64EmulatorSession.AvailableRomSets.Count);
+        Assert.Equal("original", C64EmulatorSession.AvailableRomSets[0].Id);
+        Assert.Equal("open", C64EmulatorSession.AvailableRomSets[1].Id);
+        Assert.Equal("builtin", C64EmulatorSession.AvailableRomSets[2].Id);
+
+        C64EmulatorSession session = new();
+        StubUserSettingsService settings = new();
+        StubLocalizationService loc = new();
+        using EmulatorViewModel vm = new(session, settings, loc);
+
+        Assert.Same(C64EmulatorSession.AvailableRomSets, vm.AvailableRomSets);
+        Assert.Equal(C64EmulatorSession.AvailableRomSets[0], vm.SelectedRomSet);
+        Assert.Equal(session.SelectedRomSet, vm.SelectedRomSet);
+
+        C64RomSetProfile builtIn = C64EmulatorSession.AvailableRomSets[2];
+        Assert.Equal("Built-in Test ROM", builtIn.DisplayName);
+        vm.SelectedRomSet = builtIn;
+
+        Assert.Equal(builtIn, session.SelectedRomSet);
+        Assert.False(session.UsingRealRoms);
+        Assert.Equal("Built-in Test ROM", session.RomSourceDescription);
+
+        C64RomSetProfile openSource = C64EmulatorSession.AvailableRomSets[1];
+        Assert.Equal("Open-Source ROMs", openSource.DisplayName);
+        vm.SelectedRomSet = openSource;
+
+        Assert.Equal(openSource, session.SelectedRomSet);
+        Assert.True(session.IsInitialized);
+    }
 }
