@@ -447,4 +447,63 @@
   <data name="Common_Clear" xml:space="preserve">
     <value>Wyczyść</value>
   </data>
+
+  <!-- RasterDisplayView -->
+  <data name="Nav_RasterDisplay" xml:space="preserve">
+    <value>Ekran rastrowy</value>
+  </data>
+  <data name="Cmd_GoRasterDisplay" xml:space="preserve">
+    <value>Przejdź do ekranu rastrowego</value>
+  </data>
+  <data name="RasterDisplay_Title" xml:space="preserve">
+    <value>Ekran rastrowy</value>
+  </data>
+  <data name="RasterDisplay_Intro" xml:space="preserve">
+    <value>Wysokowydajny ekran emulatora ze zmienną geometrią pikseli (PAR), potrójnym buforowaniem lock-free i konwersją SIMD.</value>
+  </data>
+  <data name="RasterDisplay_TogglePlaybackButton" xml:space="preserve">
+    <value>Start / Pauza</value>
+  </data>
+  <data name="RasterDisplay_StepFrameButton" xml:space="preserve">
+    <value>Następna klatka</value>
+  </data>
+  <data name="RasterDisplay_BenchmarkButton" xml:space="preserve">
+    <value>Benchmark FPS</value>
+  </data>
+  <data name="RasterDisplay_PopOutButton" xml:space="preserve">
+    <value>Osobne okno</value>
+  </data>
+  <data name="RasterDisplay_HudToggle" xml:space="preserve">
+    <value>Nakładka HUD</value>
+  </data>
+  <data name="RasterDisplay_ResetMetricsButton" xml:space="preserve">
+    <value>Zeruj metryki</value>
+  </data>
+  <data name="RasterDisplay_PresetLabel" xml:space="preserve">
+    <value>Preset ekranu</value>
+  </data>
+  <data name="RasterDisplay_ResolutionLabel" xml:space="preserve">
+    <value>Rozdzielczość docelowa (S × W)</value>
+  </data>
+  <data name="RasterDisplay_PixelAspectLabel" xml:space="preserve">
+    <value>Proporcje pikseli (X : Y)</value>
+  </data>
+  <data name="RasterDisplay_ScalingModeLabel" xml:space="preserve">
+    <value>Tryb skalowania</value>
+  </data>
+  <data name="RasterDisplay_FilterModeLabel" xml:space="preserve">
+    <value>Filtrowanie pikseli</value>
+  </data>
+  <data name="RasterDisplay_RotationLabel" xml:space="preserve">
+    <value>Obrót ekranu</value>
+  </data>
+  <data name="RasterDisplay_CropLabel" xml:space="preserve">
+    <value>Przycięcie overscan (L / G / P / D)</value>
+  </data>
+  <data name="RasterDisplay_TestPatternLabel" xml:space="preserve">
+    <value>Wzorzec testowy</value>
+  </data>
+  <data name="RasterDisplay_ApplyButton" xml:space="preserve">
+    <value>Zastosuj geometrię</value>
+  </data>
 </root>

@@ -1,0 +1,207 @@
+<UserControl x:Class="WpfApp4.Views.RasterDisplayView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:WpfApp4.Controls;assembly=WpfApp4.Abstractions"
+             xmlns:raster="clr-namespace:WpfApp4.Modules.RasterDisplay.Controls">
+  <DockPanel LastChildFill="True">
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+      <controls:PageHeader Title="{Binding Title}"
+                           Subtitle="{Binding Loc[RasterDisplay_Intro]}"
+                           Margin="0,0,0,12" />
+
+      <WrapPanel Orientation="Horizontal">
+        <Button Content="{Binding Loc[RasterDisplay_TogglePlaybackButton]}"
+                Command="{Binding TogglePlaybackCommand}"
+                Margin="0,0,8,6"
+                Padding="14,6" />
+        <Button Content="{Binding Loc[RasterDisplay_StepFrameButton]}"
+                Command="{Binding StepFrameCommand}"
+                Margin="0,0,8,6"
+                Padding="12,6" />
+        <ToggleButton Content="{Binding Loc[RasterDisplay_BenchmarkButton]}"
+                      IsChecked="{Binding IsBenchmarkMode, Mode=TwoWay}"
+                      Margin="0,0,8,6"
+                      Padding="12,6" />
+        <Button Content="{Binding Loc[RasterDisplay_PopOutButton]}"
+                Command="{Binding TogglePopOutWindowCommand}"
+                Margin="0,0,8,6"
+                Padding="12,6" />
+        <ToggleButton Content="{Binding Loc[RasterDisplay_HudToggle]}"
+                      IsChecked="{Binding ShowHudOverlay, Mode=TwoWay}"
+                      Margin="0,0,8,6"
+                      Padding="12,6" />
+        <Button Content="{Binding Loc[RasterDisplay_ResetMetricsButton]}"
+                Command="{Binding ResetMetricsCommand}"
+                Margin="0,0,0,6"
+                Padding="12,6" />
+      </WrapPanel>
+    </StackPanel>
+
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="12" />
+        <ColumnDefinition Width="320" />
+      </Grid.ColumnDefinitions>
+
+      <!-- High-performance resizable raster viewport -->
+      <Border Grid.Column="0"
+              CornerRadius="8"
+              ClipToBounds="True"
+              BorderThickness="1"
+              BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+              Background="Black">
+        <Grid>
+          <raster:RasterDisplayViewport Surface="{Binding Surface}"
+                                        HorizontalAlignment="Stretch"
+                                        VerticalAlignment="Stretch" />
+
+          <!-- Optional lightweight telemetry HUD -->
+          <Border HorizontalAlignment="Left"
+                  VerticalAlignment="Top"
+                  Margin="10"
+                  Padding="10,6"
+                  CornerRadius="6"
+                  Background="#B810141C"
+                  IsHitTestVisible="False">
+            <Border.Style>
+              <Style TargetType="Border">
+                <Setter Property="Visibility" Value="Collapsed" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding ShowHudOverlay}" Value="True">
+                    <Setter Property="Visibility" Value="Visible" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Border.Style>
+            <StackPanel>
+              <TextBlock Text="{Binding GeometrySummaryText}"
+                         Foreground="#FFF0F4F8"
+                         FontFamily="Consolas"
+                         FontSize="12"
+                         FontWeight="SemiBold" />
+              <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                <TextBlock Text="VSync FPS: " Foreground="#FF9BA6B8" FontFamily="Consolas" FontSize="11" />
+                <TextBlock Text="{Binding PresentedFpsText}" Foreground="#FF4ADE80" FontFamily="Consolas" FontSize="11" FontWeight="Bold" Margin="0,0,10,0" />
+                <TextBlock Text="Src FPS: " Foreground="#FF9BA6B8" FontFamily="Consolas" FontSize="11" />
+                <TextBlock Text="{Binding SubmittedFpsText}" Foreground="#FF60A5FA" FontFamily="Consolas" FontSize="11" FontWeight="Bold" />
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" Margin="0,1,0,0">
+                <TextBlock Text="Frame: " Foreground="#FF9BA6B8" FontFamily="Consolas" FontSize="11" />
+                <TextBlock Text="{Binding FrameTimeText}" Foreground="#FFE2E8F0" FontFamily="Consolas" FontSize="11" Margin="0,0,10,0" />
+                <TextBlock Text="Blit: " Foreground="#FF9BA6B8" FontFamily="Consolas" FontSize="11" />
+                <TextBlock Text="{Binding BlitTimeText}" Foreground="#FFFBBF24" FontFamily="Consolas" FontSize="11" Margin="0,0,10,0" />
+                <TextBlock Text="Drop: " Foreground="#FF9BA6B8" FontFamily="Consolas" FontSize="11" />
+                <TextBlock Text="{Binding DroppedFramesText}" Foreground="#FFF87171" FontFamily="Consolas" FontSize="11" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </Grid>
+      </Border>
+
+      <!-- Configuration panel -->
+      <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+        <Border Padding="14"
+                CornerRadius="8"
+                BorderThickness="1"
+                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
+          <StackPanel>
+            <TextBlock Text="{Binding Loc[RasterDisplay_PresetLabel]}"
+                       FontWeight="SemiBold"
+                       Margin="0,0,0,4" />
+            <ComboBox ItemsSource="{Binding Presets}"
+                      SelectedItem="{Binding SelectedPreset, Mode=TwoWay}"
+                      DisplayMemberPath="Name"
+                      Margin="0,0,0,12" />
+
+            <TextBlock Text="{Binding Loc[RasterDisplay_ResolutionLabel]}"
+                       FontWeight="SemiBold"
+                       Margin="0,0,0,4" />
+            <Grid Margin="0,0,0,12">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <TextBox Grid.Column="0" Text="{Binding ResolutionWidth, UpdateSourceTrigger=PropertyChanged}" />
+              <TextBlock Grid.Column="1" Text=" × " VerticalAlignment="Center" Margin="4,0" />
+              <TextBox Grid.Column="2" Text="{Binding ResolutionHeight, UpdateSourceTrigger=PropertyChanged}" />
+            </Grid>
+
+            <TextBlock Text="{Binding Loc[RasterDisplay_PixelAspectLabel]}"
+                       FontWeight="SemiBold"
+                       Margin="0,0,0,4" />
+            <Grid Margin="0,0,0,12">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <TextBox Grid.Column="0" Text="{Binding PixelAspectX, UpdateSourceTrigger=PropertyChanged}" />
+              <TextBlock Grid.Column="1" Text=" : " VerticalAlignment="Center" Margin="4,0" />
+              <TextBox Grid.Column="2" Text="{Binding PixelAspectY, UpdateSourceTrigger=PropertyChanged}" />
+            </Grid>
+
+            <TextBlock Text="{Binding Loc[RasterDisplay_ScalingModeLabel]}"
+                       FontWeight="SemiBold"
+                       Margin="0,0,0,4" />
+            <ComboBox ItemsSource="{Binding ScalingModes}"
+                      SelectedItem="{Binding SelectedScalingMode, Mode=TwoWay}"
+                      Margin="0,0,0,12" />
+
+            <TextBlock Text="{Binding Loc[RasterDisplay_FilterModeLabel]}"
+                       FontWeight="SemiBold"
+                       Margin="0,0,0,4" />
+            <ComboBox ItemsSource="{Binding FilterModes}"
+                      SelectedItem="{Binding SelectedFilterMode, Mode=TwoWay}"
+                      Margin="0,0,0,12" />
+
+            <TextBlock Text="{Binding Loc[RasterDisplay_RotationLabel]}"
+                       FontWeight="SemiBold"
+                       Margin="0,0,0,4" />
+            <ComboBox ItemsSource="{Binding Rotations}"
+                      SelectedItem="{Binding SelectedRotation, Mode=TwoWay}"
+                      Margin="0,0,0,12" />
+
+            <TextBlock Text="{Binding Loc[RasterDisplay_CropLabel]}"
+                       FontWeight="SemiBold"
+                       Margin="0,0,0,4" />
+            <Grid Margin="0,0,0,12">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="6" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="6" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="6" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <TextBox Grid.Column="0" Text="{Binding CropLeft, UpdateSourceTrigger=PropertyChanged}" ToolTip="Left" />
+              <TextBox Grid.Column="2" Text="{Binding CropTop, UpdateSourceTrigger=PropertyChanged}" ToolTip="Top" />
+              <TextBox Grid.Column="4" Text="{Binding CropRight, UpdateSourceTrigger=PropertyChanged}" ToolTip="Right" />
+              <TextBox Grid.Column="6" Text="{Binding CropBottom, UpdateSourceTrigger=PropertyChanged}" ToolTip="Bottom" />
+            </Grid>
+
+            <TextBlock Text="{Binding Loc[RasterDisplay_TestPatternLabel]}"
+                       FontWeight="SemiBold"
+                       Margin="0,0,0,4" />
+            <ComboBox ItemsSource="{Binding TestPatterns}"
+                      SelectedItem="{Binding SelectedTestPattern, Mode=TwoWay}"
+                      Margin="0,0,0,14" />
+
+            <Button Content="{Binding Loc[RasterDisplay_ApplyButton]}"
+                    Command="{Binding ApplyConfigCommand}"
+                    HorizontalAlignment="Stretch"
+                    Padding="12,8" />
+
+            <TextBlock Text="{Binding ValidationMessage}"
+                       Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                       TextWrapping="Wrap"
+                       Margin="0,8,0,0" />
+          </StackPanel>
+        </Border>
+      </ScrollViewer>
+    </Grid>
+  </DockPanel>
+</UserControl>

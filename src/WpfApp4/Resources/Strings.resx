@@ -447,4 +447,63 @@
   <data name="Common_Clear" xml:space="preserve">
     <value>Clear</value>
   </data>
+
+  <!-- RasterDisplayView -->
+  <data name="Nav_RasterDisplay" xml:space="preserve">
+    <value>Raster Display</value>
+  </data>
+  <data name="Cmd_GoRasterDisplay" xml:space="preserve">
+    <value>Go to Raster Display</value>
+  </data>
+  <data name="RasterDisplay_Title" xml:space="preserve">
+    <value>Raster Display</value>
+  </data>
+  <data name="RasterDisplay_Intro" xml:space="preserve">
+    <value>High-performance emulator raster viewport with configurable pixel geometry (PAR), lock-free triple buffering, and SIMD blitting.</value>
+  </data>
+  <data name="RasterDisplay_TogglePlaybackButton" xml:space="preserve">
+    <value>Play / Pause</value>
+  </data>
+  <data name="RasterDisplay_StepFrameButton" xml:space="preserve">
+    <value>Step frame</value>
+  </data>
+  <data name="RasterDisplay_BenchmarkButton" xml:space="preserve">
+    <value>FPS Benchmark</value>
+  </data>
+  <data name="RasterDisplay_PopOutButton" xml:space="preserve">
+    <value>Pop-out window</value>
+  </data>
+  <data name="RasterDisplay_HudToggle" xml:space="preserve">
+    <value>HUD overlay</value>
+  </data>
+  <data name="RasterDisplay_ResetMetricsButton" xml:space="preserve">
+    <value>Reset metrics</value>
+  </data>
+  <data name="RasterDisplay_PresetLabel" xml:space="preserve">
+    <value>Display preset</value>
+  </data>
+  <data name="RasterDisplay_ResolutionLabel" xml:space="preserve">
+    <value>Target resolution (W × H)</value>
+  </data>
+  <data name="RasterDisplay_PixelAspectLabel" xml:space="preserve">
+    <value>Pixel aspect ratio (X : Y)</value>
+  </data>
+  <data name="RasterDisplay_ScalingModeLabel" xml:space="preserve">
+    <value>Scaling mode</value>
+  </data>
+  <data name="RasterDisplay_FilterModeLabel" xml:space="preserve">
+    <value>Sampling filter</value>
+  </data>
+  <data name="RasterDisplay_RotationLabel" xml:space="preserve">
+    <value>Rotation</value>
+  </data>
+  <data name="RasterDisplay_CropLabel" xml:space="preserve">
+    <value>Overscan crop (L / T / R / B)</value>
+  </data>
+  <data name="RasterDisplay_TestPatternLabel" xml:space="preserve">
+    <value>Test pattern</value>
+  </data>
+  <data name="RasterDisplay_ApplyButton" xml:space="preserve">
+    <value>Apply geometry</value>
+  </data>
 </root>

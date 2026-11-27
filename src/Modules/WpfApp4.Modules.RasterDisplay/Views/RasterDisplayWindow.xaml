@@ -1,0 +1,49 @@
+<Window x:Class="WpfApp4.Views.RasterDisplayWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:raster="clr-namespace:WpfApp4.Modules.RasterDisplay.Controls"
+        Title="{Binding Title}"
+        Width="960"
+        Height="720"
+        MinWidth="320"
+        MinHeight="240"
+        ResizeMode="CanResize"
+        Background="Black">
+  <Grid>
+    <raster:RasterDisplayViewport Surface="{Binding Surface}"
+                                  HorizontalAlignment="Stretch"
+                                  VerticalAlignment="Stretch" />
+
+    <Border HorizontalAlignment="Left"
+            VerticalAlignment="Top"
+            Margin="10"
+            Padding="10,6"
+            CornerRadius="6"
+            Background="#B810141C"
+            IsHitTestVisible="False">
+      <Border.Style>
+        <Style TargetType="Border">
+          <Setter Property="Visibility" Value="Collapsed" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding ShowHudOverlay}" Value="True">
+              <Setter Property="Visibility" Value="Visible" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </Border.Style>
+      <StackPanel>
+        <TextBlock Text="{Binding GeometrySummaryText}"
+                   Foreground="#FFF0F4F8"
+                   FontFamily="Consolas"
+                   FontSize="12"
+                   FontWeight="SemiBold" />
+        <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+          <TextBlock Text="VSync FPS: " Foreground="#FF9BA6B8" FontFamily="Consolas" FontSize="11" />
+          <TextBlock Text="{Binding PresentedFpsText}" Foreground="#FF4ADE80" FontFamily="Consolas" FontSize="11" FontWeight="Bold" Margin="0,0,10,0" />
+          <TextBlock Text="Blit: " Foreground="#FF9BA6B8" FontFamily="Consolas" FontSize="11" />
+          <TextBlock Text="{Binding BlitTimeText}" Foreground="#FFFBBF24" FontFamily="Consolas" FontSize="11" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+  </Grid>
+</Window>
