@@ -238,6 +238,133 @@
           </Border>
         </StackPanel>
       </Grid>
+
+      <!-- Card 4: Audio Output & Volume Control -->
+      <Border Style="{DynamicResource FluentCardBorderStyle}"
+              Margin="0,16,0,16">
+        <StackPanel>
+          <TextBlock Text="{Binding Loc[Settings_AudioTitle]}"
+                     FontSize="16"
+                     FontWeight="SemiBold"
+                     Margin="0,0,0,4" />
+          <TextBlock Text="{Binding Loc[Settings_AudioDescription]}"
+                     FontSize="13"
+                     Opacity="0.75"
+                     TextWrapping="Wrap"
+                     Margin="0,0,0,14" />
+
+          <controls:SettingRow Title="{Binding Loc[Settings_AudioDeviceLabel]}"
+                               Description="{Binding Loc[Settings_AudioDeviceDescription]}"
+                               ShowDivider="True">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <ComboBox AutomationProperties.AutomationId="AudioDeviceComboBox"
+                        ItemsSource="{Binding AvailableAudioDevices}"
+                        DisplayMemberPath="Name"
+                        SelectedValuePath="Id"
+                        SelectedValue="{Binding SelectedAudioDeviceId, Mode=TwoWay}"
+                        Width="260"
+                        Margin="0,0,8,0" />
+              <Button Content="{Binding Loc[Settings_AudioRefreshButton]}"
+                      Command="{Binding RefreshAudioDevicesCommand}"
+                      Padding="10,6" />
+            </StackPanel>
+          </controls:SettingRow>
+
+          <controls:SettingRow Title="{Binding Loc[Settings_AudioVolumeLabel]}"
+                               Description="{Binding Loc[Settings_AudioVolumeDescription]}"
+                               ShowDivider="True">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <Slider AutomationProperties.AutomationId="AudioVolumeSlider"
+                      Minimum="0"
+                      Maximum="100"
+                      Value="{Binding AudioVolumePercent, Mode=TwoWay}"
+                      Width="200"
+                      VerticalAlignment="Center"
+                      Margin="0,0,10,0" />
+              <TextBlock Text="{Binding AudioVolumePercent, StringFormat={}{0}%}"
+                         FontFamily="Consolas"
+                         FontWeight="SemiBold"
+                         Width="40"
+                         VerticalAlignment="Center"
+                         Margin="0,0,8,0" />
+              <CheckBox Content="{Binding Loc[Settings_AudioMuteLabel]}"
+                        IsChecked="{Binding AudioMuted, Mode=TwoWay}"
+                        VerticalAlignment="Center"
+                        Margin="0,0,12,0" />
+              <Button AutomationProperties.AutomationId="AudioTestToneButton"
+                      Content="{Binding Loc[Settings_AudioTestButton]}"
+                      Command="{Binding PlayAudioTestToneCommand}"
+                      Padding="12,6" />
+            </StackPanel>
+          </controls:SettingRow>
+        </StackPanel>
+      </Border>
+
+      <!-- Card 5: Controller Mapping & Live Tester (Dedicated Per-Controller MVVM Views) -->
+      <Border Style="{DynamicResource FluentCardBorderStyle}"
+              Margin="0,0,0,24">
+        <StackPanel>
+          <TextBlock Text="{Binding Loc[Settings_ControllerTitle]}"
+                     FontSize="16"
+                     FontWeight="SemiBold"
+                     Margin="0,0,0,4" />
+          <TextBlock Text="{Binding Loc[Settings_ControllerDescription]}"
+                     FontSize="13"
+                     Opacity="0.75"
+                     TextWrapping="Wrap"
+                     Margin="0,0,0,14" />
+
+          <!-- Row 1: Physical Source Controller Selection (multiple attached controllers) -->
+          <controls:SettingRow Title="{Binding Loc[Settings_ControllerSourceLabel]}"
+                               Description="{Binding Loc[Settings_ControllerSourceDescription]}"
+                               ShowDivider="True">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <ComboBox AutomationProperties.AutomationId="SourceControllerComboBox"
+                        ItemsSource="{Binding AvailableSourceControllers}"
+                        SelectedItem="{Binding SelectedSourceController, Mode=TwoWay}"
+                        DisplayMemberPath="DisplayName"
+                        Width="310"
+                        Margin="0,0,8,0" />
+              <Button AutomationProperties.AutomationId="RefreshControllersButton"
+                      Content="{Binding Loc[Settings_ControllerRefreshButton]}"
+                      Command="{Binding RefreshSourceControllersCommand}"
+                      Padding="10,6"
+                      Margin="0,0,12,0" />
+              <TextBlock Text="{Binding Loc[Settings_ControllerDeadzoneLabel]}"
+                         VerticalAlignment="Center"
+                         Opacity="0.75"
+                         Margin="0,0,6,0" />
+              <Slider Minimum="0"
+                      Maximum="40"
+                      Value="{Binding ControllerDeadzonePercent, Mode=TwoWay}"
+                      Width="90"
+                      VerticalAlignment="Center"
+                      Margin="0,0,6,0" />
+              <TextBlock Text="{Binding ControllerDeadzonePercent, StringFormat={}{0}%}"
+                         FontFamily="Consolas"
+                         Width="32"
+                         VerticalAlignment="Center" />
+            </StackPanel>
+          </controls:SettingRow>
+
+          <!-- Row 2: Emulated Target Device Selection (what we map the controller onto) -->
+          <controls:SettingRow Title="{Binding Loc[Settings_ControllerTargetLabel]}"
+                               Description="{Binding Loc[Settings_ControllerTargetDescription]}"
+                               ShowDivider="True">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <ComboBox AutomationProperties.AutomationId="TargetDeviceComboBox"
+                        ItemsSource="{Binding AvailableTargetDevices}"
+                        SelectedItem="{Binding SelectedTargetDevice, Mode=TwoWay}"
+                        DisplayMemberPath="DisplayName"
+                        Width="380" />
+            </StackPanel>
+          </controls:SettingRow>
+
+          <!-- Dedicated controller tester & mapping View resolved via DataTemplate -->
+          <ContentControl Content="{Binding SelectedControllerProfile}"
+                          Margin="0,12,0,0" />
+        </StackPanel>
+      </Border>
     </StackPanel>
   </ScrollViewer>
 </UserControl>

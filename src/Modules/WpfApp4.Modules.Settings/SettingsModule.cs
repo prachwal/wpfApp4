@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Modules;
+using WpfApp4.Modules.Settings.Services;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
 
@@ -21,6 +22,8 @@ public sealed class SettingsModule : IAppModule
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
+        services.AddSingleton<IAudioDeviceService, WinMmAudioDeviceService>();
+        services.AddSingleton<IGamepadInputService, XInputGamepadService>();
         services.AddSingleton<SettingsViewModel>();
     }
 

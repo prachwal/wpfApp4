@@ -572,4 +572,87 @@
   <data name="RasterDisplay_Apple1HardwareLabel" xml:space="preserve">
     <value>Luminofor monitora kompozytowego</value>
   </data>
+
+  <!-- Settings: Audio & Controller -->
+  <data name="Settings_AudioTitle" xml:space="preserve">
+    <value>Wyjście audio i głośność</value>
+  </data>
+  <data name="Settings_AudioDescription" xml:space="preserve">
+    <value>Wybierz urządzenie odtwarzania dźwięku, ustaw głośność główną i przetestuj wyjście sygnałem testowym.</value>
+  </data>
+  <data name="Settings_AudioDeviceLabel" xml:space="preserve">
+    <value>Urządzenie wyjściowe audio</value>
+  </data>
+  <data name="Settings_AudioDeviceDescription" xml:space="preserve">
+    <value>Urządzenie używane przez syntezę dźwięku emulatora.</value>
+  </data>
+  <data name="Settings_AudioRefreshButton" xml:space="preserve">
+    <value>Odśwież</value>
+  </data>
+  <data name="Settings_AudioVolumeLabel" xml:space="preserve">
+    <value>Głośność główna</value>
+  </data>
+  <data name="Settings_AudioVolumeDescription" xml:space="preserve">
+    <value>Regulacja poziomu wyjścia (0–100%) oraz wyciszenie dźwięku.</value>
+  </data>
+  <data name="Settings_AudioMuteLabel" xml:space="preserve">
+    <value>Wycisz</value>
+  </data>
+  <data name="Settings_AudioTestButton" xml:space="preserve">
+    <value>Dźwięk testowy</value>
+  </data>
+  <data name="Settings_ControllerTitle" xml:space="preserve">
+    <value>Kontrolery i tester na żywo</value>
+  </data>
+  <data name="Settings_ControllerDescription" xml:space="preserve">
+    <value>Wybierz profil kontrolera (domyślnie Xbox), zmapuj przyciski emulatora i przetestuj na żywo każdą funkcję: przyciski, triggery, drążki i wibracje.</value>
+  </data>
+  <data name="Settings_ControllerProfileLabel" xml:space="preserve">
+    <value>Profil kontrolera</value>
+  </data>
+  <data name="Settings_ControllerProfileDescription" xml:space="preserve">
+    <value>Dedykowana definicja pada i interaktywny widok diagnostyczny.</value>
+  </data>
+  <data name="Settings_ControllerSlotLabel" xml:space="preserve">
+    <value>Slot:</value>
+  </data>
+  <data name="Settings_ControllerDeadzoneLabel" xml:space="preserve">
+    <value>Martwa strefa:</value>
+  </data>
+  <data name="Settings_ControllerConnectedFormat" xml:space="preserve">
+    <value>Połączono (Gracz {0})</value>
+  </data>
+  <data name="Settings_ControllerDisconnectedFormat" xml:space="preserve">
+    <value>Brak połączenia (Gracz {0})</value>
+  </data>
+  <data name="Settings_ControllerLastInputLabel" xml:space="preserve">
+    <value>Ostatni:</value>
+  </data>
+  <data name="Settings_ControllerTestRumbleButton" xml:space="preserve">
+    <value>Test wibracji</value>
+  </data>
+  <data name="Settings_ControllerMappingsTitle" xml:space="preserve">
+    <value>Mapowanie przycisków emulatora</value>
+  </data>
+  <data name="Settings_ControllerResetMappingsButton" xml:space="preserve">
+    <value>Resetuj mapowanie</value>
+  </data>
+  <data name="Settings_ControllerSourceLabel" xml:space="preserve">
+    <value>Kontroler źródłowy</value>
+  </data>
+  <data name="Settings_ControllerSourceDescription" xml:space="preserve">
+    <value>Wybierz fizyczny pad do testowania i mapowania (obsługa wielu kontrolerów).</value>
+  </data>
+  <data name="Settings_ControllerRefreshButton" xml:space="preserve">
+    <value>Odśwież</value>
+  </data>
+  <data name="Settings_ControllerSourceConnectedTag" xml:space="preserve">
+    <value>Połączony</value>
+  </data>
+  <data name="Settings_ControllerTargetLabel" xml:space="preserve">
+    <value>Urządzenie docelowe</value>
+  </data>
+  <data name="Settings_ControllerTargetDescription" xml:space="preserve">
+    <value>Wybierz emulowany kontroler, do którego mapujesz przyciski (każdy profil ma własne mapowanie).</value>
+  </data>
 </root>

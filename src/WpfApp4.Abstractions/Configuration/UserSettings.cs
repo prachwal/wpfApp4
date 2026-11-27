@@ -25,6 +25,26 @@ public sealed record UserSettings
 
     public bool IsNavigationPaneOpen { get; set; } = true;
 
+    public string AudioDeviceId { get; init; } = IAudioDeviceService.DefaultDeviceId;
+
+    public int AudioVolumePercent { get; init; } = 80;
+
+    public bool AudioMuted { get; init; }
+
+    public string ControllerProfileId { get; init; } = "xbox";
+
+    public int ControllerSlotIndex { get; init; }
+
+    public int ControllerDeadzonePercent { get; init; } = 12;
+
+    public string ControllerTargetProfileId { get; init; } = "joystick-1btn";
+
+    [SuppressMessage("Usage", "CA2227:Collection properties should be read only", Justification = "JSON-serializable user settings dictionary.")]
+    public Dictionary<string, string> ControllerMappings { get; set; } = new(StringComparer.Ordinal);
+
+    [SuppressMessage("Usage", "CA2227:Collection properties should be read only", Justification = "JSON-serializable user settings dictionary.")]
+    public Dictionary<string, Dictionary<string, string>> ControllerTargetMappings { get; set; } = new(StringComparer.Ordinal);
+
     [SuppressMessage("Design", "CA1002:Do not expose generic lists", Justification = "JSON-serializable user settings collection.")]
     [SuppressMessage("Usage", "CA2227:Collection properties should be read only", Justification = "JSON-serializable user settings collection.")]
     public List<RecentFileEntry> RecentFiles { get; set; } = [];
@@ -56,7 +76,54 @@ public sealed record UserSettings
             && string.Equals(Language, other.Language, StringComparison.Ordinal)
             && Equals(WindowPlacement, other.WindowPlacement)
             && IsNavigationPaneOpen == other.IsNavigationPaneOpen
+            && string.Equals(AudioDeviceId, other.AudioDeviceId, StringComparison.Ordinal)
+            && AudioVolumePercent == other.AudioVolumePercent
+            && AudioMuted == other.AudioMuted
+            && string.Equals(ControllerProfileId, other.ControllerProfileId, StringComparison.Ordinal)
+            && ControllerSlotIndex == other.ControllerSlotIndex
+            && ControllerDeadzonePercent == other.ControllerDeadzonePercent
+            && string.Equals(ControllerTargetProfileId, other.ControllerTargetProfileId, StringComparison.Ordinal)
+            && DictionariesEqual(ControllerMappings, other.ControllerMappings)
+            && NestedDictionariesEqual(ControllerTargetMappings, other.ControllerTargetMappings)
             && RecentFiles.SequenceEqual(other.RecentFiles);
+    }
+
+    private static bool NestedDictionariesEqual(
+        Dictionary<string, Dictionary<string, string>> a,
+        Dictionary<string, Dictionary<string, string>> b)
+    {
+        if (a.Count != b.Count)
+        {
+            return false;
+        }
+
+        foreach ((string key, Dictionary<string, string> value) in a)
+        {
+            if (!b.TryGetValue(key, out Dictionary<string, string>? otherValue) || !DictionariesEqual(value, otherValue))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool DictionariesEqual(Dictionary<string, string> a, Dictionary<string, string> b)
+    {
+        if (a.Count != b.Count)
+        {
+            return false;
+        }
+
+        foreach ((string key, string value) in a)
+        {
+            if (!b.TryGetValue(key, out string? otherValue) || !string.Equals(value, otherValue, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public override int GetHashCode()
@@ -70,6 +137,15 @@ public sealed record UserSettings
         hash.Add(Language, StringComparer.Ordinal);
         hash.Add(WindowPlacement);
         hash.Add(IsNavigationPaneOpen);
+        hash.Add(AudioDeviceId, StringComparer.Ordinal);
+        hash.Add(AudioVolumePercent);
+        hash.Add(AudioMuted);
+        hash.Add(ControllerProfileId, StringComparer.Ordinal);
+        hash.Add(ControllerSlotIndex);
+        hash.Add(ControllerDeadzonePercent);
+        hash.Add(ControllerTargetProfileId, StringComparer.Ordinal);
+        hash.Add(ControllerMappings.Count);
+        hash.Add(ControllerTargetMappings.Count);
 
         foreach (RecentFileEntry entry in RecentFiles)
         {

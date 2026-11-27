@@ -1,10 +1,20 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:vm="clr-namespace:WpfApp4.ViewModels"
-                    xmlns:views="clr-namespace:WpfApp4.Views">
+                    xmlns:ctrlVm="clr-namespace:WpfApp4.ViewModels.Controllers"
+                    xmlns:views="clr-namespace:WpfApp4.Views"
+                    xmlns:ctrlViews="clr-namespace:WpfApp4.Views.Controllers">
 
   <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
     <views:SettingsView />
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type ctrlVm:XboxControllerViewModel}">
+    <ctrlViews:XboxControllerView />
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type ctrlVm:GenericGamepadViewModel}">
+    <ctrlViews:GenericGamepadView />
   </DataTemplate>
 
 </ResourceDictionary>
