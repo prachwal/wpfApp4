@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
@@ -67,11 +68,11 @@ public sealed class Cpu6502 : IDebuggableCpu, IInterruptible, ICycleSteppedCpu
         UpdateRegisters();
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public BusCycle Tick()
     {
         _bus.BeginCycleCapture();
         ExecuteClockCycle();
-        UpdateRegisters();
         return _bus.LastCycle!.Value;
     }
 
@@ -96,10 +97,10 @@ public sealed class Cpu6502 : IDebuggableCpu, IInterruptible, ICycleSteppedCpu
             while (!InstructionBoundary && !Halted);
         }
 
-        UpdateRegisters();
         return new CpuStepResult(cycles, Halted);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void ExecuteClockCycle()
     {
         if (!Rdy && !_engine.NextCycleIsWrite)
@@ -191,18 +192,21 @@ public sealed class Cpu6502 : IDebuggableCpu, IInterruptible, ICycleSteppedCpu
         private bool _captureCycle;
         public bool IsCapturing => _captureCycle;
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void BeginCycleCapture()
         {
             LastCycle = null;
             _captureCycle = true;
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void EndCycleCapture()
         {
             _captureCycle = false;
             LastCycle = null;
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public byte Read(ushort address)
         {
             var value = bus.Read(address);
@@ -211,6 +215,7 @@ public sealed class Cpu6502 : IDebuggableCpu, IInterruptible, ICycleSteppedCpu
             return value;
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Write(ushort address, byte value)
         {
             bus.Write(address, value);

@@ -69,8 +69,7 @@ public static class C64CycleMachine
         var vicRegisters = new C64VicIIRegisters();
         bus.AttachVic(vicRegisters);
         var cpu = new Cpu6502(bus);
-        var dmaStalling = false;
-        var hostCpu = new HostCpu(cpu, () => dmaStalling);
+        var hostCpu = new HostCpu(cpu);
         var host = new C64CycleHost(hostCpu, bus);
         var cias = new C64CiaPair(cia1, cia2, host);
         keyboard.RestoreChanged += pressed => host.SetRestoreKeyPressed(pressed);
@@ -81,8 +80,8 @@ public static class C64CycleMachine
 
         var cassette = new CassetteDeck(() => bus.CassetteMotorOn, level => cia1.SetFlagPin(level), () => bus.CassetteWriteLine, clockHz, supportsTapPlaybackSpeed: true);
         bus.Cassette = cassette;
-        var core = new CycleCpuCore(cpu, bus, raster, cias, capture, disk, iecBinding, exactDrive, diskMode, host, rs232Binding,
-            sid, secondSid, cia1, cia2, () => dmaStalling, value => dmaStalling = value);
+        var core = new CycleCpuCore(cpu, hostCpu, bus, raster, cias, capture, disk, iecBinding, exactDrive, diskMode, host, rs232Binding,
+            sid, secondSid, cia1, cia2);
         var machine = new Machine(core, bus, [disk, userPort, rs232Endpoint], new MachineTiming(clockHz));
         var devices = new Dictionary<string, IDevice>(StringComparer.Ordinal)
         {
@@ -101,9 +100,11 @@ public static class C64CycleMachine
     }
 
     /// <summary>Adapter 6502 z projektu na CPU widziany przez host cykli: RDY wstrzymuje odczyty, linie IRQ/NMI.</summary>
-    private sealed class HostCpu(Cpu6502 cpu, Func<bool> dmaStalling) : IC64HostCpu
+    private sealed class HostCpu(Cpu6502 cpu) : IC64HostCpu
     {
         private bool _nmiHigh = true;
+
+        public bool DmaStalling;
 
         public ushort ProgramCounter => (ushort)cpu.ProgramCounter;
         public Mos6502BusTransfer? LastBusTransfer { get; private set; }
@@ -111,7 +112,7 @@ public static class C64CycleMachine
         public Mos6502TickResult Tick(bool rdyHigh, bool aecHigh)
         {
             // AEC nisko = VIC wlada phi2; w tym profilu zawsze towarzyszy mu RDY nisko, wiec procesor i tak stoi na odczycie.
-            cpu.Rdy = rdyHigh && !dmaStalling();
+            cpu.Rdy = rdyHigh && !DmaStalling;
             var cycle = cpu.Tick();
             LastBusTransfer = new Mos6502BusTransfer((ushort)cycle.Address, cycle.IsWrite, cycle.Value, Mos6502TickResult.Advanced);
             return cpu.Halted ? Mos6502TickResult.Halted : Mos6502TickResult.Advanced;
@@ -126,11 +127,10 @@ public static class C64CycleMachine
         }
     }
 
-    private sealed class CycleCpuCore(Cpu6502 cpu, C64CycleBus bus, C64VicIIPalRasterScheduler raster, C64CiaPair cias,
+    private sealed class CycleCpuCore(Cpu6502 cpu, HostCpu hostCpu, C64CycleBus bus, C64VicIIPalRasterScheduler raster, C64CiaPair cias,
         C64VicIILiveFrameCapture capture, C64DiskDrive disk, C64CycleIecBinding iecBinding,
         Cbm1541DriveMachine? exactDrive, DiskEmulationMode diskMode, C64CycleHost host, C64CycleRs232Binding rs232Binding,
-        Mos6581Sid sid, Mos6581Sid? secondSid, C64Cia cia1, C64Cia cia2,
-        Func<bool> getDmaStalling, Action<bool> setDmaStalling) : IDebuggableCpu, IInterruptible, IMachineSnapshot
+        Mos6581Sid sid, Mos6581Sid? secondSid, C64Cia cia1, C64Cia cia2) : IDebuggableCpu, IInterruptible, IMachineSnapshot
     {
         private C64VicIIFrame? _published;
 
@@ -165,12 +165,24 @@ public static class C64CycleMachine
             {
                 rs232Binding.Advance(1);
                 var result = raster.Tick();   // VIC: fetch i takt procesora przez host cykli
-                if (dmaCycles > 0) dmaCycles--;
-                else dmaCycles = bus.TakeDmaCycles();
-                setDmaStalling(dmaCycles > 0);
-                cias.Tick();
-                host.SetIrqSource(C64InterruptSource.Cartridge, bus.CartridgeIrq);
-                host.SetNmiSource(C64NmiSource.Cartridge, bus.CartridgeNmi);
+                if (bus.HasCartridge)
+                {
+                    if (dmaCycles > 0) dmaCycles--;
+                    else dmaCycles = bus.TakeDmaCycles();
+                    hostCpu.DmaStalling = dmaCycles > 0;
+                    cias.Tick();
+                    host.SetIrqSource(C64InterruptSource.Cartridge, bus.CartridgeIrq);
+                    host.SetNmiSource(C64NmiSource.Cartridge, bus.CartridgeNmi);
+                }
+                else
+                {
+                    if (dmaCycles > 0)
+                    {
+                        dmaCycles = 0;
+                        hostCpu.DmaStalling = false;
+                    }
+                    cias.Tick();
+                }
                 bus.Advance(1);
                 iecBinding.Advance();
                 exactDrive?.Advance(1);
@@ -210,7 +222,7 @@ public static class C64CycleMachine
                 ["vic"] = JsonSerializer.SerializeToUtf8Bytes(raster.CaptureState()),
                 ["host"] = JsonSerializer.SerializeToUtf8Bytes(host.CaptureState()),
                 ["sid"] = sid.SerializeState(),
-                ["core"] = JsonSerializer.SerializeToUtf8Bytes(new CycleCoreState(getDmaStalling()))
+                ["core"] = JsonSerializer.SerializeToUtf8Bytes(new CycleCoreState(hostCpu.DmaStalling))
             };
             if (secondSid is not null) sections["sid2"] = secondSid.SerializeState();
             return sections;
@@ -245,7 +257,7 @@ public static class C64CycleMachine
             raster.Bank = C64CiaVicBank.FromPortAPins(cia2.PortAPins);
             host.RestoreState(hostState);
             Restore(cpuState);
-            setDmaStalling(coreState.DmaStalling);
+            hostCpu.DmaStalling = coreState.DmaStalling;
             cias.RefreshIrqLine();
             _published = null;
         }

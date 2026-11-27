@@ -121,9 +121,10 @@ public sealed class C64CycleBus : IBus, IDevice, IC64MachineDisplay, IJoystickIn
     public byte BorderColor { get { lock (_gate) return _borderColor; } }
     public byte BackgroundColor { get { lock (_gate) return _backgroundColor; } }
 
-    public bool Loram => (PortPins & 0x01) != 0;
-    public bool Hiram => (PortPins & 0x02) != 0;
-    public bool Charen => (PortPins & 0x04) != 0;
+    public bool Loram => (((_portData & _portDirection) | ~_portDirection) & 0x01) != 0;
+    public bool Hiram => (((_portData & _portDirection) | ~_portDirection) & 0x02) != 0;
+    public bool Charen => (((_portData & _portDirection) | ~_portDirection) & 0x04) != 0;
+    internal bool HasCartridge => _cart is not null;
 
     /// <summary>Magnetofon na porcie kasety (bit 4 = klawisz PLAY/REC wciśnięty → 0, bit 5 = silnik, bit 3 = zapis); posuwany razem z zegarem maszyny.</summary>
     public WpfApp4.Emu.Devices.Cassette.CassetteDeck? Cassette { get; set; }
@@ -159,24 +160,38 @@ public sealed class C64CycleBus : IBus, IDevice, IC64MachineDisplay, IJoystickIn
     public byte Read(uint address)
     {
         if (address > ushort.MaxValue) return 0xFF;
+        // Fast path: $0002-$7FFF with no cartridge is always direct RAM
+        if (_cart is null && address >= 2 && address < 0x8000) return _ram[address];
         lock (_gate)
         {
             if (address == 0) return _portDirection;
             if (address == 1) return PortPins;
-            var game = _cart?.Game == true;
-            var exrom = _cart?.Exrom == true;
+            var cart = _cart;
+            var bank = (byte)((_portData & _portDirection) | ~_portDirection);
+            var loram = (bank & 0x01) != 0;
+            var hiram = (bank & 0x02) != 0;
+            var charen = (bank & 0x04) != 0;
+            if (cart is null)
+            {
+                if (address >= 0xE000) return hiram ? _kernal[address - 0xE000] : _ram[address];
+                if (address >= 0xD000) return (loram || hiram) ? (charen ? ReadIo(address) : _chargen[address & 0x0FFF]) : _ram[address];
+                if (address >= 0xA000 && address <= 0xBFFF && loram && hiram) return _basic[address - 0xA000];
+                return _ram[address];
+            }
+            var game = cart.Game;
+            var exrom = cart.Exrom;
             if (game && !exrom) return ReadUltimax(address);
-            if (address is >= 0x8000 and <= 0x9FFF && exrom && Loram && Hiram) return _cart!.ReadRoml((ushort)(address - 0x8000));
+            if (address is >= 0x8000 and <= 0x9FFF && exrom && loram && hiram) return cart.ReadRoml((ushort)(address - 0x8000));
             if (address is >= 0xA000 and <= 0xBFFF)
             {
-                if (game && exrom) return Hiram ? _cart!.ReadRomh((ushort)(address - 0xA000)) : _ram[address]; // 16K: nigdy BASIC
-                if (Loram && Hiram) return _basic[address - 0xA000];
+                if (game && exrom) return hiram ? cart.ReadRomh((ushort)(address - 0xA000)) : _ram[address]; // 16K: nigdy BASIC
+                if (loram && hiram) return _basic[address - 0xA000];
             }
-            if (address is >= 0xE000 and <= 0xFFFF && Hiram) return _kernal[address - 0xE000];
-            if (address is >= 0xD000 and <= 0xDFFF && (Loram || Hiram))
+            if (address >= 0xE000 && hiram) return _kernal[address - 0xE000];
+            if (address is >= 0xD000 and <= 0xDFFF && (loram || hiram))
             {
-                if (Charen) return ReadIo(address);
-                if (!(game && exrom) || Hiram) return _chargen[address & 0x0FFF]; // 16K: CHAR tylko z HIRAM
+                if (charen) return ReadIo(address);
+                if (!(game && exrom) || hiram) return _chargen[address & 0x0FFF]; // 16K: CHAR tylko z HIRAM
             }
             return _ram[address];
         }
@@ -185,38 +200,53 @@ public sealed class C64CycleBus : IBus, IDevice, IC64MachineDisplay, IJoystickIn
     public void Write(uint address, byte value)
     {
         if (address > ushort.MaxValue) return;
+        // Fast path: $0002-$7FFF with no cartridge and outside screen RAM
+        if (_cart is null && address >= 2 && address < 0x8000)
+        {
+            _ram[address] = value;
+            if (IsScreenRamAddress(address)) _frameVersion++;
+            return;
+        }
         lock (_gate)
         {
             if (address == 0) { _portDirection = value; return; }
             if (address == 1) { _portData = value; return; }
-            if (_cart is { Game: true, Exrom: false }) // Ultimax: RAM tylko $0000-$0FFF, IO zawsze, reszta ignorowana
+            var cart = _cart;
+            var bank = (byte)((_portData & _portDirection) | ~_portDirection);
+            var loram = (bank & 0x01) != 0;
+            var hiram = (bank & 0x02) != 0;
+            var charen = (bank & 0x04) != 0;
+            if (cart is { Game: true, Exrom: false }) // Ultimax: RAM tylko $0000-$0FFF, IO zawsze, reszta ignorowana
             {
                 if (address < 0x1000) { _ram[address] = value; if (IsScreenRamAddress(address)) _frameVersion++; }
                 else if (address is >= 0xD000 and <= 0xDFFF) WriteIo(address, value);
-                else if (address is >= 0x8000 and <= 0x9FFF) _cart.WriteRoml((ushort)(address - 0x8000), value);
-                else if (address >= 0xE000) _cart.WriteRomh((ushort)(address - 0xE000), value);
+                else if (address is >= 0x8000 and <= 0x9FFF) cart.WriteRoml((ushort)(address - 0x8000), value);
+                else if (address >= 0xE000) cart.WriteRomh((ushort)(address - 0xE000), value);
                 return;
             }
-            if (address is >= 0x8000 and <= 0x9FFF && _cart is { Exrom: true } && Loram && Hiram)
+            if (cart is not null)
             {
-                _cart.WriteRoml((ushort)(address - 0x8000), value);
-                _ram[address] = value;
-                return;
+                if (address is >= 0x8000 and <= 0x9FFF && cart.Exrom && loram && hiram)
+                {
+                    cart.WriteRoml((ushort)(address - 0x8000), value);
+                    _ram[address] = value;
+                    return;
+                }
+                if (address is >= 0xA000 and <= 0xBFFF && cart.Game && cart.Exrom && hiram)
+                {
+                    cart.WriteRomh((ushort)(address - 0xA000), value);
+                    _ram[address] = value;
+                    return;
+                }
             }
-            if (address is >= 0xA000 and <= 0xBFFF && _cart is { Game: true, Exrom: true } && Hiram)
-            {
-                _cart.WriteRomh((ushort)(address - 0xA000), value);
-                _ram[address] = value;
-                return;
-            }
-            if (address is >= 0xD000 and <= 0xDFFF && (Loram || Hiram) && Charen)
+            if (address is >= 0xD000 and <= 0xDFFF && (loram || hiram) && charen)
             {
                 WriteIo(address, value);
                 return;
             }
             _ram[address] = value;
             if (IsScreenRamAddress(address)) _frameVersion++;
-            if (address == 0xFF00) _cart?.WriteFf00(value);
+            if (address == 0xFF00) cart?.WriteFf00(value);
         }
     }
 
