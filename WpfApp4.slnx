@@ -12,6 +12,7 @@
   </Folder>
   <Folder Name="/src/Modules/">
     <Project Path="src/Modules/WpfApp4.Modules.Diagnostics/WpfApp4.Modules.Diagnostics.csproj" />
+    <Project Path="src/Modules/WpfApp4.Modules.Emulator/WpfApp4.Modules.Emulator.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Home/WpfApp4.Modules.Home.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.RasterDisplay/WpfApp4.Modules.RasterDisplay.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Settings/WpfApp4.Modules.Settings.csproj" />
@@ -27,6 +28,7 @@
   </Folder>
   <Folder Name="/tests/Modules/">
     <Project Path="tests/Modules/WpfApp4.Modules.Diagnostics.Tests/WpfApp4.Modules.Diagnostics.Tests.csproj" />
+    <Project Path="tests/Modules/WpfApp4.Modules.Emulator.Tests/WpfApp4.Modules.Emulator.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Home.Tests/WpfApp4.Modules.Home.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.RasterDisplay.Tests/WpfApp4.Modules.RasterDisplay.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Settings.Tests/WpfApp4.Modules.Settings.Tests.csproj" />

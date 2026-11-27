@@ -4,6 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>WpfApp4.Emu.Runtime</RootNamespace>
     <AssemblyName>WpfApp4.Emu.Runtime</AssemblyName>
+    <Optimize>true</Optimize>
   </PropertyGroup>
 
   <ItemGroup>

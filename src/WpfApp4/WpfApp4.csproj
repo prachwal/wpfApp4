@@ -38,6 +38,10 @@
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <Private>false</Private>
     </ProjectReference>
+    <ProjectReference Include="..\Modules\WpfApp4.Modules.Emulator\WpfApp4.Modules.Emulator.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Private>false</Private>
+    </ProjectReference>
     <ProjectReference Include="..\Modules\WpfApp4.Modules.Settings\WpfApp4.Modules.Settings.csproj">
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <Private>false</Private>
@@ -55,6 +59,7 @@
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Workspace\WpfApp4.Modules.Workspace.csproj" />
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Diagnostics\WpfApp4.Modules.Diagnostics.csproj" />
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.RasterDisplay\WpfApp4.Modules.RasterDisplay.csproj" />
+    <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Emulator\WpfApp4.Modules.Emulator.csproj" />
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Settings\WpfApp4.Modules.Settings.csproj" />
   </ItemGroup>
 
@@ -85,12 +90,22 @@
     <Copy SourceFiles="@(_RasterFontAssets)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.RasterDisplay\Assets\Fonts\"
           SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <_EmulatorDeps Include="..\Modules\WpfApp4.Modules.Emulator\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_EmulatorDeps)"
+          DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Emulator\"
+          SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_ModuleFilesToCopy)"
           DestinationFolder="$(PublishDir)Modules\%(_ModuleFilesToCopy.ModuleDir)\"
           SkipUnchangedFiles="true"
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
     <Copy SourceFiles="@(_RasterFontAssets)"
           DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.RasterDisplay\Assets\Fonts\"
+          SkipUnchangedFiles="true"
+          Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
+    <Copy SourceFiles="@(_EmulatorDeps)"
+          DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.Emulator\"
           SkipUnchangedFiles="true"
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
   </Target>

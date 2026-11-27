@@ -4,6 +4,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>WpfApp4.Emu.Machines</RootNamespace>
     <AssemblyName>WpfApp4.Emu.Machines.C64</AssemblyName>
+    <!-- Hot-path C64CycleBus / raster scheduler: enable JIT optimization even in Debug -->
+    <Optimize>true</Optimize>
   </PropertyGroup>
 
   <ItemGroup>

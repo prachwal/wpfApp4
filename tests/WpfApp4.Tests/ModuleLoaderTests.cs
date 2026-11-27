@@ -18,6 +18,7 @@ public sealed class ModuleLoaderTests : IDisposable
         ("home", "Home", @"WpfApp4.Modules.Home\WpfApp4.Modules.Home.dll", 0, "Nav_Home", "\uE80F", "WpfApp4.ViewModels.HomeViewModel", "pack://application:,,,/WpfApp4.Modules.Home;component/Views/HomeTemplates.xaml", "nav.home"),
         ("workspace", "Workspace", @"WpfApp4.Modules.Workspace\WpfApp4.Modules.Workspace.dll", 10, "Nav_Workspace", "\uE82D", "WpfApp4.ViewModels.WorkspaceViewModel", "pack://application:,,,/WpfApp4.Modules.Workspace;component/Views/WorkspaceTemplates.xaml", "nav.workspace"),
         ("diagnostics", "Diagnostics", @"WpfApp4.Modules.Diagnostics\WpfApp4.Modules.Diagnostics.dll", 50, "Nav_Diagnostics", "\uE9D9", "WpfApp4.ViewModels.DiagnosticsViewModel", "pack://application:,,,/WpfApp4.Modules.Diagnostics;component/Views/DiagnosticsTemplates.xaml", "nav.diagnostics"),
+        ("emulator", "Commodore 64", @"WpfApp4.Modules.Emulator\WpfApp4.Modules.Emulator.dll", 55, "Nav_Emulator", "\uE7FC", "WpfApp4.ViewModels.EmulatorViewModel", "pack://application:,,,/WpfApp4.Modules.Emulator;component/Views/EmulatorTemplates.xaml", "nav.emulator"),
         ("raster-display", "Raster Display", @"WpfApp4.Modules.RasterDisplay\WpfApp4.Modules.RasterDisplay.dll", 60, "Nav_RasterDisplay", "\uE7F4", "WpfApp4.ViewModels.RasterDisplayViewModel", "pack://application:,,,/WpfApp4.Modules.RasterDisplay;component/Views/RasterDisplayTemplates.xaml", "nav.raster-display"),
         ("settings", "Settings", @"WpfApp4.Modules.Settings\WpfApp4.Modules.Settings.dll", 100, "Nav_Settings", "\uE713", "WpfApp4.ViewModels.SettingsViewModel", "pack://application:,,,/WpfApp4.Modules.Settings;component/Views/SettingsTemplates.xaml", "nav.settings")
     ];
@@ -142,6 +143,7 @@ public sealed class ModuleLoaderTests : IDisposable
     [InlineData("home")]
     [InlineData("workspace")]
     [InlineData("diagnostics")]
+    [InlineData("emulator")]
     [InlineData("raster-display")]
     [InlineData("settings")]
     public void LoadModules_WhenSingleModuleDisabled_SkipsDisabledModuleEvenWithAutoDiscoveryEnabled(string disabledModuleId)
@@ -230,6 +232,6 @@ public sealed class ModuleLoaderTests : IDisposable
         ModuleCatalog catalog = ModuleLoader.LoadModules(configuration, NullLogger.Instance, AppContext.BaseDirectory);
 
         Assert.Equal(ExpectedModules.Length, catalog.LoadedModules.Count);
-        Assert.Equal(["home", "workspace", "diagnostics", "raster-display", "settings"], catalog.LoadedModules.Select(m => m.Id));
+        Assert.Equal(["home", "workspace", "diagnostics", "emulator", "raster-display", "settings"], catalog.LoadedModules.Select(m => m.Id));
     }
 }

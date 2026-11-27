@@ -1,0 +1,445 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using WpfApp4.Emu.Devices;
+using WpfApp4.Emu.Devices.Sid;
+using WpfApp4.Emu.Machines.Options;
+using WpfApp4.Modules.Emulator.Behaviors;
+using WpfApp4.Modules.Emulator.Services;
+using WpfApp4.Services;
+using WpfApp4.ViewModels.Emulator;
+
+namespace WpfApp4.ViewModels;
+
+/// <summary>
+/// Main Commodore 64 Emulator MVVM ViewModel hosting the live VIC-II screen (rendered from a dedicated
+/// background emulation thread), an instant retro splash screen during async KERNAL boot, and dedicated
+/// hardware control panels (Drive 1541, Datassette 1530, Cartridge Slot, Mapped Controller).
+/// </summary>
+public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboardSink, IDisposable
+{
+    private const int BootFrameCount = 145;
+
+    private readonly C64EmulatorSession _session;
+    private readonly ILocalizationService _localizationService;
+    private readonly DispatcherTimer? _uiPresentTimer;
+    private CancellationTokenSource? _emuLoopCts;
+    private Thread? _emuThread;
+    private uint[] _uiFrameBuffer = [];
+    private WriteableBitmap? _screenBitmap;
+    private long _lastPresentedVersion;
+    private long _emuFramesCompleted;
+    private readonly Stopwatch _fpsWatch = Stopwatch.StartNew();
+    private long _lastFpsFrameCount;
+    private volatile bool _isRunningFlag;
+    private volatile bool _hasBootedOnce;
+    private bool _isSyncing;
+    private bool _disposed;
+
+    public EmulatorViewModel(
+        C64EmulatorSession session,
+        IUserSettingsService userSettingsService,
+        ILocalizationService localizationService,
+        IGamepadInputService? gamepadInputService = null)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(userSettingsService);
+        ArgumentNullException.ThrowIfNull(localizationService);
+
+        _session = session;
+        _localizationService = localizationService;
+
+        AvailableRegions = [TvStandard.Pal, TvStandard.Ntsc];
+        AvailableSidModels = [SidModel.Mos6581, SidModel.Mos8580];
+
+        Datassette = new DatassetteViewModel(_session, _localizationService);
+        CartridgeSlot = new CartridgeSlotViewModel(_session, _localizationService);
+        Drive1541 = new Drive1541ViewModel(_session, _localizationService, OnDiskModeChanged);
+        Controller = new EmulatorControllerViewModel(_session, userSettingsService, _localizationService, gamepadInputService);
+
+        _isSyncing = true;
+        try
+        {
+            SelectedRegion = _session.Region;
+            SelectedSidModel = _session.SidModel;
+            RomBadgeText = "ROM: ...";
+            IsBooting = true;
+            BootProgressPercent = 0;
+        }
+        finally
+        {
+            _isSyncing = false;
+        }
+
+        _localizationService.LanguageChanged += OnLanguageChanged;
+
+        Dispatcher? uiDispatcher = Application.Current?.Dispatcher ?? Dispatcher.FromThread(Thread.CurrentThread);
+        if (uiDispatcher is not null)
+        {
+            _uiPresentTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Render, OnUiPresentTick, uiDispatcher);
+            _uiPresentTimer.Stop();
+        }
+    }
+
+    public ILocalizationService Loc => _localizationService;
+
+    public override string Title => _localizationService.GetString("Emulator_Title");
+
+    public IReadOnlyList<TvStandard> AvailableRegions { get; }
+
+    public IReadOnlyList<SidModel> AvailableSidModels { get; }
+
+    public DatassetteViewModel Datassette { get; }
+
+    public CartridgeSlotViewModel CartridgeSlot { get; }
+
+    public Drive1541ViewModel Drive1541 { get; }
+
+    public EmulatorControllerViewModel Controller { get; }
+
+    [ObservableProperty]
+    public partial ImageSource? ScreenImage { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsBooting { get; set; }
+
+    [ObservableProperty]
+    public partial double BootProgressPercent { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsRunning { get; set; }
+
+    [ObservableProperty]
+    public partial TvStandard SelectedRegion { get; set; }
+
+    [ObservableProperty]
+    public partial SidModel SelectedSidModel { get; set; }
+
+    [ObservableProperty]
+    public partial string CommandInputText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string RomBadgeText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string TelemetryText { get; set; } = "PAL 50 Hz • 0.0 FPS";
+
+    public override void OnNavigatedTo()
+    {
+        // Return immediately (0 ms UI block): show splash screen while booting asynchronously on the background thread
+        IsRunning = true;
+        _isRunningFlag = true;
+        StartEmulationThread(bootRequired: !_hasBootedOnce);
+        _uiPresentTimer?.Start();
+    }
+
+    public override void OnNavigatedFrom()
+    {
+        _uiPresentTimer?.Stop();
+        StopEmulationThread();
+        IsRunning = false;
+    }
+
+    partial void OnSelectedRegionChanged(TvStandard value)
+    {
+        if (_isSyncing)
+        {
+            return;
+        }
+
+        ReconfigureAsync(value, SelectedSidModel, _session.DiskMode);
+    }
+
+    partial void OnSelectedSidModelChanged(SidModel value)
+    {
+        if (_isSyncing)
+        {
+            return;
+        }
+
+        ReconfigureAsync(SelectedRegion, value, _session.DiskMode);
+    }
+
+    private void OnDiskModeChanged(DiskEmulationMode mode)
+    {
+        ReconfigureAsync(SelectedRegion, SelectedSidModel, mode);
+    }
+
+    private void ReconfigureAsync(TvStandard region, SidModel sidModel, DiskEmulationMode diskMode)
+    {
+        bool wasActive = _emuThread is not null;
+        StopEmulationThread();
+        _screenBitmap = null;
+        _lastPresentedVersion = -1;
+        _hasBootedOnce = false;
+        IsBooting = true;
+        BootProgressPercent = 0;
+
+        if (wasActive || _uiPresentTimer is not null)
+        {
+            _session.Reconfigure(region, sidModel, diskMode);
+            if (wasActive)
+            {
+                IsRunning = true;
+                _isRunningFlag = true;
+                StartEmulationThread(bootRequired: true);
+            }
+        }
+        else
+        {
+            _session.Reconfigure(region, sidModel, diskMode);
+            RefreshPeripherals();
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleRunPause()
+    {
+        IsRunning = !IsRunning;
+        _isRunningFlag = IsRunning;
+    }
+
+    [RelayCommand]
+    private void ResetMachine()
+    {
+        StopEmulationThread();
+        _hasBootedOnce = false;
+        IsBooting = true;
+        BootProgressPercent = 0;
+        _session.Reset();
+        IsRunning = true;
+        _isRunningFlag = true;
+        StartEmulationThread(bootRequired: true);
+    }
+
+    [RelayCommand]
+    private void SendCommandText()
+    {
+        if (string.IsNullOrWhiteSpace(CommandInputText))
+        {
+            return;
+        }
+
+        _session.TypeAscii(CommandInputText.ToUpperInvariant() + "\r");
+        CommandInputText = string.Empty;
+    }
+
+    [RelayCommand]
+    private void PressRunStop() => _session.PressRunStop();
+
+    [RelayCommand]
+    private void PulseRestore() => _session.PulseRestore();
+
+    public void SendTextInput(string text) => _session.TypeAscii(text);
+
+    public void SendSpecialKey(byte petsciiCode) => _session.SendKeyByte(petsciiCode);
+
+    public void SendRestoreKey() => _session.PulseRestore();
+
+    public void StepSingleFrameForTest()
+    {
+        _session.EnsureInitialized();
+        Controller.PollAndApply();
+        _session.StepAndPublishFrame();
+        RefreshPeripherals();
+    }
+
+    private void StartEmulationThread(bool bootRequired)
+    {
+        if (_emuThread is not null)
+        {
+            return;
+        }
+
+        if (bootRequired)
+        {
+            IsBooting = true;
+            BootProgressPercent = 5;
+        }
+
+        CancellationTokenSource cts = new();
+        _emuLoopCts = cts;
+        CancellationToken ct = cts.Token;
+
+        Thread thread = new(() => RunEmulationLoop(bootRequired, ct))
+        {
+            Name = "C64-EmulatorLoop",
+            IsBackground = true,
+            Priority = ThreadPriority.AboveNormal
+        };
+        _emuThread = thread;
+        thread.Start();
+    }
+
+    private void StopEmulationThread()
+    {
+        _isRunningFlag = false;
+        CancellationTokenSource? cts = _emuLoopCts;
+        Thread? thread = _emuThread;
+        _emuLoopCts = null;
+        _emuThread = null;
+
+        if (cts is not null)
+        {
+            cts.Cancel();
+            if (thread is not null && thread.IsAlive && thread != Thread.CurrentThread)
+            {
+                thread.Join(millisecondsTimeout: 400);
+            }
+
+            cts.Dispose();
+        }
+    }
+
+    private void RunEmulationLoop(bool bootRequired, CancellationToken ct)
+    {
+        try
+        {
+            _session.EnsureInitialized();
+            string romBadge = _session.UsingRealRoms
+                ? $"ROM: {_session.RomSourceDescription}"
+                : "ROM: Built-in Test";
+            DispatchUi(() => RomBadgeText = romBadge);
+
+            if (bootRequired)
+            {
+                // Run fast unthrottled boot burst off the UI thread so READY. appears quickly behind the splash screen
+                for (int i = 1; i <= BootFrameCount && !ct.IsCancellationRequested; i++)
+                {
+                    _session.StepFrame();
+                    if ((i & 7) == 0 || i == BootFrameCount)
+                    {
+                        double pct = Math.Min(100.0, i * 100.0 / BootFrameCount);
+                        DispatchUi(() => BootProgressPercent = pct);
+                    }
+                }
+
+                if (ct.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                _session.StepAndPublishFrame();
+                _hasBootedOnce = true;
+                DispatchUi(() =>
+                {
+                    BootProgressPercent = 100;
+                    IsBooting = false;
+                });
+            }
+
+            Stopwatch paceWatch = Stopwatch.StartNew();
+            double nextFrameMs = paceWatch.Elapsed.TotalMilliseconds;
+
+            while (!ct.IsCancellationRequested)
+            {
+                if (!_isRunningFlag)
+                {
+                    Thread.Sleep(16);
+                    nextFrameMs = paceWatch.Elapsed.TotalMilliseconds;
+                    continue;
+                }
+
+                double targetFrameMs = _session.Region == TvStandard.Ntsc ? 1000.0 / 60.0 : 20.0;
+                _session.StepAndPublishFrame();
+                Interlocked.Increment(ref _emuFramesCompleted);
+
+                nextFrameMs += targetFrameMs;
+                double remainingMs = nextFrameMs - paceWatch.Elapsed.TotalMilliseconds;
+                if (remainingMs > 2.0)
+                {
+                    Thread.Sleep((int)(remainingMs - 1.0));
+                }
+                else if (remainingMs < -targetFrameMs * 3.0)
+                {
+                    // Prevent spiral of death if machine was suspended/minimized
+                    nextFrameMs = paceWatch.Elapsed.TotalMilliseconds;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private void OnUiPresentTick(object? sender, EventArgs e)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (_isRunningFlag && !IsBooting)
+        {
+            Controller.PollAndApply();
+        }
+
+        if (_session.TryCopyPublishedFrame(ref _lastPresentedVersion, ref _uiFrameBuffer, out int width, out int height))
+        {
+            if (_screenBitmap is null || _screenBitmap.PixelWidth != width || _screenBitmap.PixelHeight != height)
+            {
+                _screenBitmap = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null);
+                ScreenImage = _screenBitmap;
+            }
+
+            _screenBitmap.WritePixels(new Int32Rect(0, 0, width, height), _uiFrameBuffer, width * 4, 0);
+        }
+
+        RefreshPeripherals();
+
+        if (_fpsWatch.ElapsedMilliseconds >= 500)
+        {
+            long currentFrames = Interlocked.Read(ref _emuFramesCompleted);
+            double fps = (currentFrames - _lastFpsFrameCount) / _fpsWatch.Elapsed.TotalSeconds;
+            _lastFpsFrameCount = currentFrames;
+            _fpsWatch.Restart();
+
+            string std = SelectedRegion == TvStandard.Ntsc ? "NTSC 60 Hz" : "PAL 50 Hz";
+            TelemetryText = string.Create(CultureInfo.InvariantCulture, $"{std} • {fps:F1} FPS • {_session.TotalCycles / 1_000_000.0:F1}M cyc");
+        }
+    }
+
+    private void RefreshPeripherals()
+    {
+        Datassette.RefreshState();
+        CartridgeSlot.RefreshState();
+        Drive1541.RefreshState();
+    }
+
+    private static void DispatchUi(Action action)
+    {
+        Dispatcher? uiDispatcher = Application.Current?.Dispatcher;
+        if (uiDispatcher is null || uiDispatcher.CheckAccess())
+        {
+            action();
+        }
+        else if (!uiDispatcher.HasShutdownStarted)
+        {
+            uiDispatcher.BeginInvoke(DispatcherPriority.Normal, action);
+        }
+    }
+
+    private void OnLanguageChanged(object? sender, CultureInfo e)
+    {
+        OnPropertyChanged(nameof(Title));
+        RefreshPeripherals();
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _uiPresentTimer?.Stop();
+        StopEmulationThread();
+        _localizationService.LanguageChanged -= OnLanguageChanged;
+    }
+}

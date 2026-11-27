@@ -5,6 +5,8 @@
     <RootNamespace>WpfApp4.Emu.Devices</RootNamespace>
     <AssemblyName>WpfApp4.Emu.Devices.C64</AssemblyName>
     <NoWarn>$(NoWarn);CA1716</NoWarn>
+    <!-- Hot-path VIC-II / CIA / SID cycle loop: enable JIT optimization even in Debug -->
+    <Optimize>true</Optimize>
   </PropertyGroup>
 
   <ItemGroup>

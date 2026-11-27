@@ -4,6 +4,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>WpfApp4.Emu.Cpu.Mos6502</RootNamespace>
     <AssemblyName>WpfApp4.Emu.Cpu.Mos6502</AssemblyName>
+    <!-- Hot-path 1 MHz cycle-exact CPU loop: enable JIT inlining even in Debug builds -->
+    <Optimize>true</Optimize>
   </PropertyGroup>
 
   <ItemGroup>

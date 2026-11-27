@@ -1,0 +1,28 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:vm="clr-namespace:WpfApp4.ViewModels"
+                    xmlns:emuVm="clr-namespace:WpfApp4.ViewModels.Emulator"
+                    xmlns:views="clr-namespace:WpfApp4.Views"
+                    xmlns:emuViews="clr-namespace:WpfApp4.Views.Emulator">
+
+  <DataTemplate DataType="{x:Type vm:EmulatorViewModel}">
+    <views:EmulatorView />
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type emuVm:DatassetteViewModel}">
+    <emuViews:DatassetteView />
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type emuVm:CartridgeSlotViewModel}">
+    <emuViews:CartridgeSlotView />
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type emuVm:Drive1541ViewModel}">
+    <emuViews:Drive1541View />
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type emuVm:EmulatorControllerViewModel}">
+    <emuViews:EmulatorControllerView />
+  </DataTemplate>
+
+</ResourceDictionary>

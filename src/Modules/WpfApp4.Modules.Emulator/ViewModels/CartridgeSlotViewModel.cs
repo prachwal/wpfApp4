@@ -1,0 +1,124 @@
+using System.Globalization;
+using System.IO;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.Win32;
+using WpfApp4.Emu.Machines.C64.Cartridges;
+using WpfApp4.Modules.Emulator.Services;
+using WpfApp4.Services;
+
+namespace WpfApp4.ViewModels.Emulator;
+
+/// <summary>
+/// MVVM ViewModel for the Commodore 64 Expansion Port (Cartridge Slot) control panel.
+/// </summary>
+public sealed partial class CartridgeSlotViewModel : ObservableObject
+{
+    private readonly C64EmulatorSession _session;
+
+    public CartridgeSlotViewModel(C64EmulatorSession session, ILocalizationService localizationService)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(localizationService);
+
+        _session = session;
+        Loc = localizationService;
+        RefreshState();
+    }
+
+    public ILocalizationService Loc { get; }
+
+    [ObservableProperty]
+    public partial bool HasCartridge { get; set; }
+
+    [ObservableProperty]
+    public partial string CartridgeName { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string CartridgeInfoText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool ExromActive { get; set; }
+
+    [ObservableProperty]
+    public partial bool GameActive { get; set; }
+
+    [ObservableProperty]
+    public partial bool LedOn { get; set; }
+
+    [ObservableProperty]
+    public partial string? ErrorMessage { get; set; }
+
+    public void RefreshState()
+    {
+        (bool hasCart, string? name, int hwType, int sizeKb, bool exrom, bool game, bool led) = _session.WithExpansionPort(port =>
+            port?.Cartridge is { } c
+                ? (true, c.Name, c.HardwareType, c.SizeKb, c.Exrom, c.Game, c.Led)
+                : (false, (string?)null, 0, 0, false, false, false));
+
+        HasCartridge = hasCart;
+        CartridgeName = hasCart && !string.IsNullOrWhiteSpace(name) ? name : Loc.GetString("Emulator_NoCartridge");
+        CartridgeInfoText = hasCart
+            ? string.Create(CultureInfo.InvariantCulture, $"{CrtFile.TypeName(hwType)} • {sizeKb} KB")
+            : Loc.GetString("Emulator_ExpansionPortIdle");
+        ExromActive = exrom;
+        GameActive = game;
+        LedOn = led;
+    }
+
+    public bool LoadCartridgeFromPath(string path)
+    {
+        try
+        {
+            ErrorMessage = null;
+            IC64Cartridge cart = CrtFile.Load(path);
+            _session.WithExpansionPort(port => port.Insert(cart));
+            RefreshState();
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+        {
+            ErrorMessage = ex.Message;
+            return false;
+        }
+    }
+
+    [RelayCommand]
+    private void BrowseCartridge()
+    {
+        OpenFileDialog dialog = new()
+        {
+            Title = Loc.GetString("Emulator_CartridgeBrowseTitle"),
+            Filter = "C64 Cartridges (*.crt;*.bin)|*.crt;*.bin|All files (*.*)|*.*"
+        };
+
+        if (dialog.ShowDialog() == true)
+        {
+            LoadCartridgeFromPath(dialog.FileName);
+        }
+    }
+
+    [RelayCommand]
+    private void Freeze()
+    {
+        ErrorMessage = null;
+        _session.WithExpansionPort(port => port.PressFreeze());
+        RefreshState();
+    }
+
+    [RelayCommand]
+    private void ResetCartridge()
+    {
+        ErrorMessage = null;
+        _session.WithExpansionPort(port => port.PressReset());
+        RefreshState();
+    }
+
+    [RelayCommand]
+    private void Eject()
+    {
+        ErrorMessage = null;
+        _session.WithExpansionPort(port => port.Eject());
+        RefreshState();
+    }
+}

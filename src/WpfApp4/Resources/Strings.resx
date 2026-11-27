@@ -655,4 +655,91 @@
   <data name="Settings_ControllerTargetDescription" xml:space="preserve">
     <value>Choose the retro controller profile to map onto (each profile stores its own mappings).</value>
   </data>
+  <data name="Nav_Emulator" xml:space="preserve">
+    <value>Commodore 64</value>
+  </data>
+  <data name="Cmd_GoEmulator" xml:space="preserve">
+    <value>Go to Commodore 64 Emulator</value>
+  </data>
+  <data name="Emulator_Title" xml:space="preserve">
+    <value>Commodore 64 Emulator</value>
+  </data>
+  <data name="Emulator_StartButton" xml:space="preserve">
+    <value>Start</value>
+  </data>
+  <data name="Emulator_PauseButton" xml:space="preserve">
+    <value>Pause</value>
+  </data>
+  <data name="Emulator_ResetButton" xml:space="preserve">
+    <value>Reset</value>
+  </data>
+  <data name="Emulator_KeyboardInputLabel" xml:space="preserve">
+    <value>BASIC / Keyboard:</value>
+  </data>
+  <data name="Emulator_SendButton" xml:space="preserve">
+    <value>Send</value>
+  </data>
+  <data name="Emulator_DatassetteTitle" xml:space="preserve">
+    <value>Datassette 1530 (Tape)</value>
+  </data>
+  <data name="Emulator_DatassetteBrowseTitle" xml:space="preserve">
+    <value>Select C64 Tape Image</value>
+  </data>
+  <data name="Emulator_NoMediaLoaded" xml:space="preserve">
+    <value>No tape inserted</value>
+  </data>
+  <data name="Emulator_LoadButton" xml:space="preserve">
+    <value>Load</value>
+  </data>
+  <data name="Emulator_PlayButton" xml:space="preserve">
+    <value>Play</value>
+  </data>
+  <data name="Emulator_StopButton" xml:space="preserve">
+    <value>Stop</value>
+  </data>
+  <data name="Emulator_RewindButton" xml:space="preserve">
+    <value>Rewind</value>
+  </data>
+  <data name="Emulator_EjectButton" xml:space="preserve">
+    <value>Eject</value>
+  </data>
+  <data name="Emulator_CartridgeTitle" xml:space="preserve">
+    <value>Cartridge Slot (Expansion Port)</value>
+  </data>
+  <data name="Emulator_CartridgeBrowseTitle" xml:space="preserve">
+    <value>Select C64 Cartridge Image</value>
+  </data>
+  <data name="Emulator_NoCartridge" xml:space="preserve">
+    <value>Slot empty</value>
+  </data>
+  <data name="Emulator_ExpansionPortIdle" xml:space="preserve">
+    <value>No cartridge mounted</value>
+  </data>
+  <data name="Emulator_MountButton" xml:space="preserve">
+    <value>Mount</value>
+  </data>
+  <data name="Emulator_FreezeButton" xml:space="preserve">
+    <value>Freeze</value>
+  </data>
+  <data name="Emulator_Drive1541Title" xml:space="preserve">
+    <value>Commodore 1541 Disk Drive</value>
+  </data>
+  <data name="Emulator_DriveBrowseTitle" xml:space="preserve">
+    <value>Select C64 Disk Image</value>
+  </data>
+  <data name="Emulator_NoDiskInserted" xml:space="preserve">
+    <value>No disk inserted</value>
+  </data>
+  <data name="Emulator_ControllerTitle" xml:space="preserve">
+    <value>Mapped Controller</value>
+  </data>
+  <data name="Emulator_ControllerPortLabel" xml:space="preserve">
+    <value>Port:</value>
+  </data>
+  <data name="Emulator_ControllerModeLabel" xml:space="preserve">
+    <value>Mode:</value>
+  </data>
+  <data name="Emulator_BootingSubtitle" xml:space="preserve">
+    <value>Initializing MOS 6510 • VIC-II • SID • 64 KB RAM...</value>
+  </data>
 </root>

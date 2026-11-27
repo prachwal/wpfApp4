@@ -299,12 +299,12 @@ public sealed class ViewModelsTests
         MainWindowViewModel mainVm = provider.GetRequiredService<MainWindowViewModel>();
         ILocalizationService localizationService = provider.GetRequiredService<ILocalizationService>();
 
-        Assert.Equal(["Start", "Obszar roboczy", "Diagnostyka", "Ekran rastrowy", "Ustawienia"], mainVm.NavigationItems.Select(item => item.Label));
+        Assert.Equal(["Start", "Obszar roboczy", "Diagnostyka", "Commodore 64", "Ekran rastrowy", "Ustawienia"], mainVm.NavigationItems.Select(item => item.Label));
         Assert.Equal("Widok: Start  •  Motyw: Systemowy", mainVm.StatusMessage);
 
         localizationService.SetLanguage("en-US");
 
-        Assert.Equal(["Home", "Workspace", "Diagnostics", "Raster Display", "Settings"], mainVm.NavigationItems.Select(item => item.Label));
+        Assert.Equal(["Home", "Workspace", "Diagnostics", "Commodore 64", "Raster Display", "Settings"], mainVm.NavigationItems.Select(item => item.Label));
         Assert.Equal("View: Home  •  Theme: System", mainVm.StatusMessage);
     }
 

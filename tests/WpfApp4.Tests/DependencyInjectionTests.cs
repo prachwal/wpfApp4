@@ -95,7 +95,7 @@ public sealed partial class DependencyInjectionTests : IDisposable
             ["App:Modules:EnableAutoDiscovery"] = "true"
         });
         ModuleCatalog catalog = ModuleLoader.LoadModules(configuration, NullLogger.Instance, AppContext.BaseDirectory);
-        Assert.Equal(5, catalog.LoadedModules.Count);
+        Assert.Equal(6, catalog.LoadedModules.Count);
 
         using ServiceProvider provider = BuildServiceProvider(configuration, catalog);
 
