@@ -29,11 +29,11 @@ public sealed class EmulatorViewModelTests
     {
         public UserSettings Current { get; private set; } = UserSettings.CreateDefault(AppTheme.System);
         public string SettingsFilePath => @"C:\Temp\settings.json";
-        public event EventHandler<UserSettings>? SettingsChanged { add { } remove { } }
+        public event EventHandler<UserSettings>? SettingsChanged;
         public Task<UserSettings> LoadAsync(CancellationToken cancellationToken = default) => Task.FromResult(Current);
-        public Task SaveAsync(UserSettings settings, CancellationToken cancellationToken = default) { Current = settings; return Task.CompletedTask; }
-        public Task<UserSettings> UpdateAsync(Func<UserSettings, UserSettings> updater, CancellationToken cancellationToken = default) { Current = updater(Current); return Task.FromResult(Current); }
-        public Task<UserSettings> ResetToDefaultsAsync(CancellationToken cancellationToken = default) { Current = UserSettings.CreateDefault(AppTheme.System); return Task.FromResult(Current); }
+        public Task SaveAsync(UserSettings settings, CancellationToken cancellationToken = default) { Current = settings; SettingsChanged?.Invoke(this, Current); return Task.CompletedTask; }
+        public Task<UserSettings> UpdateAsync(Func<UserSettings, UserSettings> updater, CancellationToken cancellationToken = default) { Current = updater(Current); SettingsChanged?.Invoke(this, Current); return Task.FromResult(Current); }
+        public Task<UserSettings> ResetToDefaultsAsync(CancellationToken cancellationToken = default) { Current = UserSettings.CreateDefault(AppTheme.System); SettingsChanged?.Invoke(this, Current); return Task.FromResult(Current); }
     }
 
     private sealed class FakeGamepadInputService : IGamepadInputService
@@ -123,5 +123,43 @@ public sealed class EmulatorViewModelTests
         vm.SendSpecialKey(0x14); // DEL
         vm.SendRestoreKey();
         vm.StepSingleFrameForTest();
+    }
+
+    [Fact]
+    public async Task WinMmAudioStreamPlayer_ResolvesSettingsDeviceScalesVolumeAndSyncsWithEmulator()
+    {
+        Assert.Equal(WinMmAudioStreamPlayer.WaveMapper, WinMmAudioStreamPlayer.ResolveDeviceId(IAudioDeviceService.DefaultDeviceId));
+        Assert.Equal(WinMmAudioStreamPlayer.WaveMapper, WinMmAudioStreamPlayer.ResolveDeviceId(null));
+        Assert.Equal(2u, WinMmAudioStreamPlayer.ResolveDeviceId("winmm:2"));
+        Assert.Equal(WinMmAudioStreamPlayer.WaveMapper, WinMmAudioStreamPlayer.ResolveDeviceId("invalid"));
+
+        short[] samples = [10000, -10000, 2000];
+        WinMmAudioStreamPlayer.ApplyVolume(samples, volumePercent: 50, muted: false);
+        Assert.Equal(5000, samples[0]);
+        Assert.Equal(-5000, samples[1]);
+        Assert.Equal(1000, samples[2]);
+
+        WinMmAudioStreamPlayer.ApplyVolume(samples, volumePercent: 80, muted: true);
+        Assert.All(samples, s => Assert.Equal(0, s));
+
+        C64EmulatorSession session = new();
+        StubUserSettingsService settings = new();
+        StubLocalizationService loc = new();
+        using EmulatorViewModel vm = new(session, settings, loc);
+
+        Assert.Equal("SID • 80%", vm.AudioBadgeText);
+
+        await settings.SaveAsync(settings.Current with { AudioDeviceId = "winmm:1", AudioVolumePercent = 45, AudioMuted = false });
+        Assert.Equal("SID • 45%", vm.AudioBadgeText);
+
+        await settings.SaveAsync(settings.Current with { AudioMuted = true });
+        Assert.Equal("SID • Muted", vm.AudioBadgeText);
+
+        // Verify SID produces samples from session without throwing
+        session.EnsureInitialized();
+        session.StepFrame();
+        short[] pcm = new short[882];
+        int read = session.ReadAudioSamples(pcm);
+        Assert.True(read > 0);
     }
 }

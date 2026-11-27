@@ -82,6 +82,45 @@ public sealed class C64EmulatorSession
         }
     }
 
+    public int AudioSampleRate
+    {
+        get
+        {
+            lock (_sync)
+            {
+                if (_built is not null && _built.Devices.TryGetValue("sid", out IDevice? dev) && dev is IAudioStreamSource source)
+                {
+                    return source.SampleRate;
+                }
+
+                return 44_100;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Reads 16-bit mono PCM samples from the emulated SID chip (lock-free w.r.t. CPU stepping;
+    /// Mos6581Sid uses its own lightweight internal ring-buffer gate).
+    /// </summary>
+    public int ReadAudioSamples(Span<short> destination)
+    {
+        IAudioStreamSource? source;
+        lock (_sync)
+        {
+            source = _built is not null && _built.Devices.TryGetValue("sid", out IDevice? dev)
+                ? dev as IAudioStreamSource
+                : null;
+        }
+
+        if (source is null)
+        {
+            destination.Clear();
+            return 0;
+        }
+
+        return source.ReadSamples(destination);
+    }
+
     public (int Width, int Height) RasterSize
     {
         get

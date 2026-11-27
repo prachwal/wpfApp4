@@ -26,7 +26,9 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
     private const int BootFrameCount = 145;
 
     private readonly C64EmulatorSession _session;
+    private readonly IUserSettingsService _userSettingsService;
     private readonly ILocalizationService _localizationService;
+    private readonly WinMmAudioStreamPlayer _audioPlayer;
     private readonly DispatcherTimer? _uiPresentTimer;
     private CancellationTokenSource? _emuLoopCts;
     private Thread? _emuThread;
@@ -52,7 +54,9 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
         ArgumentNullException.ThrowIfNull(localizationService);
 
         _session = session;
+        _userSettingsService = userSettingsService;
         _localizationService = localizationService;
+        _audioPlayer = new WinMmAudioStreamPlayer(_session.ReadAudioSamples, _session.AudioSampleRate);
 
         AvailableRegions = [TvStandard.Pal, TvStandard.Ntsc];
         AvailableSidModels = [SidModel.Mos6581, SidModel.Mos8580];
@@ -70,12 +74,14 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
             RomBadgeText = "ROM: ...";
             IsBooting = true;
             BootProgressPercent = 0;
+            SyncAudioFromSettings(_userSettingsService.Current);
         }
         finally
         {
             _isSyncing = false;
         }
 
+        _userSettingsService.SettingsChanged += OnUserSettingsChanged;
         _localizationService.LanguageChanged += OnLanguageChanged;
 
         Dispatcher? uiDispatcher = Application.Current?.Dispatcher ?? Dispatcher.FromThread(Thread.CurrentThread);
@@ -129,11 +135,17 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
     [ObservableProperty]
     public partial string TelemetryText { get; set; } = "PAL 50 Hz • 0.0 FPS";
 
+    [ObservableProperty]
+    public partial string AudioBadgeText { get; set; } = "SID • 80%";
+
     public override void OnNavigatedTo()
     {
         // Return immediately (0 ms UI block): show splash screen while booting asynchronously on the background thread
+        SyncAudioFromSettings(_userSettingsService.Current);
         IsRunning = true;
         _isRunningFlag = true;
+        _audioPlayer.SetPaused(false);
+        _audioPlayer.Start();
         StartEmulationThread(bootRequired: !_hasBootedOnce);
         _uiPresentTimer?.Start();
     }
@@ -141,6 +153,7 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
     public override void OnNavigatedFrom()
     {
         _uiPresentTimer?.Stop();
+        _audioPlayer.Stop();
         StopEmulationThread();
         IsRunning = false;
     }
@@ -202,6 +215,7 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
     {
         IsRunning = !IsRunning;
         _isRunningFlag = IsRunning;
+        _audioPlayer.SetPaused(!IsRunning);
     }
 
     [RelayCommand]
@@ -424,6 +438,21 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
         }
     }
 
+    private void OnUserSettingsChanged(object? sender, Configuration.UserSettings settings)
+    {
+        SyncAudioFromSettings(settings);
+        Controller.RefreshFromSettings();
+    }
+
+    private void SyncAudioFromSettings(Configuration.UserSettings settings)
+    {
+        _audioPlayer.UpdateSettings(settings.AudioDeviceId, settings.AudioVolumePercent, settings.AudioMuted);
+        string badge = settings.AudioMuted
+            ? "SID • Muted"
+            : string.Create(CultureInfo.InvariantCulture, $"SID • {Math.Clamp(settings.AudioVolumePercent, 0, 100)}%");
+        DispatchUi(() => AudioBadgeText = badge);
+    }
+
     private void OnLanguageChanged(object? sender, CultureInfo e)
     {
         OnPropertyChanged(nameof(Title));
@@ -439,7 +468,9 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
 
         _disposed = true;
         _uiPresentTimer?.Stop();
+        _audioPlayer.Dispose();
         StopEmulationThread();
+        _userSettingsService.SettingsChanged -= OnUserSettingsChanged;
         _localizationService.LanguageChanged -= OnLanguageChanged;
     }
 }
