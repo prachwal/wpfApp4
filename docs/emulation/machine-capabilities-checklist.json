@@ -1,0 +1,273 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "schemaVersion": "1.0",
+  "description": "Konfiguracja checklisty kontraktów i oczekiwanych możliwości dla każdej emulowanej maszyny w WpfApp4.",
+  "contracts": {
+    "required": [
+      {
+        "interface": "IEmulatorRuntimeController",
+        "namespace": "WpfApp4.Services",
+        "status": "implemented",
+        "members": [
+          "MachineId",
+          "IsPoweredOn",
+          "IsRunning",
+          "GetStatus",
+          "PowerOn",
+          "PowerOff",
+          "Start",
+          "Stop",
+          "Reset",
+          "SendText",
+          "InsertDisk",
+          "EjectDisk",
+          "LoadTape",
+          "TapeControl"
+        ]
+      }
+    ],
+    "targetStandard": [
+      {
+        "interface": "IEmulatorCaptureController",
+        "namespace": "WpfApp4.Services",
+        "targetPhase": "phase-1",
+        "members": [
+          "IsRecordingWav",
+          "SaveScreenshotToFile",
+          "StartWavRecording",
+          "StopWavRecording"
+        ]
+      },
+      {
+        "interface": "IEmulatorDisplayOptions",
+        "namespace": "WpfApp4.Services",
+        "targetPhase": "phase-1",
+        "members": [
+          "ShowScanlines",
+          "PhosphorMode"
+        ]
+      },
+      {
+        "interface": "IEmulatorProfileSelector",
+        "namespace": "WpfApp4.Services",
+        "targetPhase": "phase-1",
+        "members": [
+          "SelectedProfileId",
+          "AvailableProfileIds",
+          "SelectProfile"
+        ]
+      },
+      {
+        "interface": "IEmulatorStateController",
+        "namespace": "WpfApp4.Services",
+        "targetPhase": "phase-2",
+        "members": [
+          "StateFileExtension",
+          "QuickSave",
+          "QuickLoad",
+          "SaveStateToFile",
+          "LoadStateFromFile"
+        ]
+      },
+      {
+        "interface": "IEmulatorDebuggerController",
+        "namespace": "WpfApp4.Services",
+        "targetPhase": "phase-3",
+        "members": [
+          "CpuArchitecture",
+          "IsDebuggerOpen",
+          "ReadRegisters",
+          "ReadMemory",
+          "DisassembleAt",
+          "StepInstruction",
+          "ToggleBreakpoint",
+          "ClearBreakpoints",
+          "GetBreakpoints"
+        ]
+      }
+    ]
+  },
+  "checklistCriteria": {
+    "core": [
+      "powerOnOff",
+      "startStopPause",
+      "reset",
+      "speedModes",
+      "telemetryFpsAndCycles",
+      "profileOrRomSelector",
+      "crtScanlinesAndAspect4x3",
+      "keyboardAndCommandBar",
+      "gamepadJoystickMapping",
+      "winMmAudioWithUserSettings",
+      "mcpIntegration",
+      "localizationPlAndEn",
+      "zeroWarningsAndUnitTests"
+    ],
+    "parity": [
+      "profilePersistence",
+      "pngScreenshot",
+      "wavAudioRecording",
+      "monochromePhosphorFilter",
+      "saveStatesF5F9",
+      "cpuRamDebugger"
+    ]
+  },
+  "machines": [
+    {
+      "machineId": "c64",
+      "displayName": "Commodore 64",
+      "module": "WpfApp4.Modules.Emulator",
+      "cpu": "MOS 6510 (6502)",
+      "video": "VIC-II (PAL/NTSC)",
+      "audio": "SID MOS 6581 / 8580",
+      "models": ["original", "open", "builtin"],
+      "mediaFormats": [".d64", ".tap", ".t64", ".crt"],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "implemented",
+        "gamepadJoystickMapping": "implemented",
+        "winMmAudioWithUserSettings": "implemented",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "implemented",
+        "monochromePhosphorFilter": "implemented",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "implemented"
+      },
+      "platformSpecificTodo": [
+        "Zapis wybranego profilu ROM/Region/SID w UserSettings (phase-1)",
+        "Opcjonalny filtr monitora monochromatycznego/zielonego (phase-1)"
+      ]
+    },
+    {
+      "machineId": "amstrad",
+      "displayName": "Amstrad CPC",
+      "module": "WpfApp4.Modules.Amstrad",
+      "cpu": "Zilog Z80 (4 MHz)",
+      "video": "CRTC 6845 + Gate Array",
+      "audio": "AY-3-8912 PSG",
+      "models": ["cpc464", "cpc6128"],
+      "mediaFormats": [".dsk", ".cdt"],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "implemented",
+        "gamepadJoystickMapping": "implemented",
+        "winMmAudioWithUserSettings": "implemented",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "implemented",
+        "monochromePhosphorFilter": "implemented",
+        "saveStatesF5F9": "planned:phase-2",
+        "cpuRamDebugger": "planned:phase-3"
+      },
+      "platformSpecificTodo": [
+        "Wspólny zrzut PNG i nagrywanie WAV (phase-1)",
+        "Persystencja wybranego modelu CPC 464/6128 (phase-1)",
+        "Save States .cpcstate + F5/F9 (phase-2)",
+        "Wspólny Debugger Z80 (phase-3)"
+      ]
+    },
+    {
+      "machineId": "msx",
+      "displayName": "MSX1",
+      "module": "WpfApp4.Modules.Msx",
+      "cpu": "Zilog Z80 (3.58 MHz)",
+      "video": "TMS9918A VDP",
+      "audio": "AY-3-8910 PSG",
+      "models": ["cbios", "vg8020-disk", "vg8020", "cf3300-disk", "vg8010"],
+      "mediaFormats": [".dsk", ".rom"],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "implemented",
+        "gamepadJoystickMapping": "implemented",
+        "winMmAudioWithUserSettings": "implemented",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "implemented",
+        "monochromePhosphorFilter": "implemented",
+        "saveStatesF5F9": "planned:phase-2",
+        "cpuRamDebugger": "planned:phase-3"
+      },
+      "platformSpecificTodo": [
+        "Wspólny zrzut PNG i nagrywanie WAV (phase-1)",
+        "Persystencja wybranego BIOS-u MSX (phase-1)",
+        "Save States .msxstate + F5/F9 (phase-2)",
+        "Opcjonalna obsługa kaset .cas (phase-2)",
+        "Wspólny Debugger Z80 (phase-3)"
+      ]
+    },
+    {
+      "machineId": "zxspectrum",
+      "displayName": "ZX Spectrum",
+      "module": "WpfApp4.Modules.ZxSpectrum",
+      "cpu": "Zilog Z80 (3.50 / 3.55 MHz)",
+      "video": "ULA (50 Hz PAL, 352x296)",
+      "audio": "Beeper 1-bit + AY-3-8912 (128K/+2/+3)",
+      "models": ["zx48", "zx128", "zxplus2", "zxplus3"],
+      "mediaFormats": [".tap"],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "implemented",
+        "gamepadJoystickMapping": "implemented",
+        "winMmAudioWithUserSettings": "implemented",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "implemented",
+        "monochromePhosphorFilter": "implemented",
+        "saveStatesF5F9": "planned:phase-2",
+        "cpuRamDebugger": "planned:phase-3"
+      },
+      "platformSpecificTodo": [
+        "Wspólny zrzut PNG i nagrywanie WAV (phase-1)",
+        "Persystencja wybranego modelu 48K/128K/+2/+3 (phase-1)",
+        "Save States .zxstate + snapshoty .sna/.z80 (phase-2)",
+        "Obsługa taśm .tzx oraz stacji dyskietek +3 .dsk na istniejącym µPD765 (phase-2)",
+        "Wspólny Debugger Z80 (phase-3)"
+      ]
+    }
+  ],
+  "futureMachinesFromWpfApp": [
+    { "id": "pet", "name": "Commodore PET / SuperPET", "cpu": "MOS 6502", "targetPhase": "phase-4", "effort": "low" },
+    { "id": "vic20", "name": "Commodore VIC-20", "cpu": "MOS 6502", "targetPhase": "phase-4", "effort": "low" },
+    { "id": "plus4", "name": "Commodore Plus/4 (C16)", "cpu": "MOS 7501/8501", "targetPhase": "phase-4", "effort": "medium" },
+    { "id": "kaypro", "name": "Kaypro II / 10 (CP/M)", "cpu": "Zilog Z80", "targetPhase": "phase-4", "effort": "low" },
+    { "id": "trs80", "name": "TRS-80 Model I", "cpu": "Zilog Z80", "targetPhase": "phase-4", "effort": "low" },
+    { "id": "pc", "name": "IBM PC / XT", "cpu": "Intel 8086/8088", "targetPhase": "phase-4", "effort": "high" }
+  ]
+}

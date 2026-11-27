@@ -6,6 +6,7 @@ using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Machines.Cpc;
 using WpfApp4.Emu.Runtime;
 using WpfApp4.Emu.Runtime.Profiles;
+using WpfApp4.Services;
 
 namespace WpfApp4.Modules.Amstrad.Services;
 
@@ -14,7 +15,7 @@ namespace WpfApp4.Modules.Amstrad.Services;
 /// 50 Hz frame stepping, double-buffered BGRA frame publishing (with optional GT65 green phosphor filter),
 /// AY-3-8912 audio streaming, floppy disk / cassette tape peripherals, keyboard input, and OCR screen readout.
 /// </summary>
-public sealed class CpcEmulatorSession
+public sealed class CpcEmulatorSession : IDisposable
 {
     public const int CyclesPer50HzFrame = 80_000;
     public const int FrameWidth = CpcGateArray.FrameWidth;
@@ -27,6 +28,7 @@ public sealed class CpcEmulatorSession
 
     private readonly object _sync = new();
     private readonly object _frameSwapLock = new();
+    private readonly WavStreamRecorder _wavRecorder = new();
     private BuiltMachine? _built;
     private uint[] _backBuffer = [];
     private uint[] _frontBuffer = [];
@@ -191,6 +193,36 @@ public sealed class CpcEmulatorSession
         }
     }
 
+    public bool TryCopyLatestFrame(ref uint[] destination, out int width, out int height)
+    {
+        lock (_frameSwapLock)
+        {
+            if (_frontWidth <= 0 || _frontHeight <= 0)
+            {
+                width = 0;
+                height = 0;
+                return false;
+            }
+
+            int pixelCount = _frontWidth * _frontHeight;
+            if (destination.Length != pixelCount)
+            {
+                destination = new uint[pixelCount];
+            }
+
+            Array.Copy(_frontBuffer, destination, pixelCount);
+            width = _frontWidth;
+            height = _frontHeight;
+            return true;
+        }
+    }
+
+    public bool IsRecordingWav => _wavRecorder.IsRecording;
+
+    public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, AudioSampleRate);
+
+    public string? StopWavRecording() => _wavRecorder.Stop();
+
     public int ReadAudioSamples(Span<short> destination)
     {
         IAudioStreamSource? source;
@@ -207,7 +239,13 @@ public sealed class CpcEmulatorSession
             return 0;
         }
 
-        return source.ReadSamples(destination);
+        int read = source.ReadSamples(destination);
+        if (read > 0 && _wavRecorder.IsRecording)
+        {
+            _wavRecorder.WriteSamples(destination[..read]);
+        }
+
+        return read;
     }
 
     public void SetJoystick(int port, JoystickButtons buttons)
@@ -647,4 +685,6 @@ public sealed class CpcEmulatorSession
 
         return null;
     }
+
+    public void Dispose() => _wavRecorder.Dispose();
 }

@@ -462,21 +462,23 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 ["type"] = "object",
                 ["properties"] = new JsonObject
                 {
-                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad'). Defaults to the active emulator view." },
+                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum'). Defaults to the active emulator view." },
                     ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "disk_insert", "disk_eject", "tape_load", "tape_play", "tape_stop", "tape_rewind", "tape_eject") },
                     ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Absolute path to disk (.dsk/.d64/.prg) or tape (.cdt/.tap/.t64) image." },
                     ["driveIndex"] = new JsonObject { ["type"] = "integer", ["default"] = 0 }
                 },
                 ["required"] = new JsonArray("action")
             }),
-            BuildToolSchema("emulator_control", "Send text/commands, reset, or inspect live text screen readout on an active or named emulator.", new JsonObject
+            BuildToolSchema("emulator_control", "Control power (power_on/power_off), execution (start/stop), reset, profile selection, PNG/WAV capture, send text/commands, or inspect live text screen readout on an active or named emulator.", new JsonObject
             {
                 ["type"] = "object",
                 ["properties"] = new JsonObject
                 {
-                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad'). Defaults to the active emulator view." },
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "send_text", "reset") },
-                    ["text"] = new JsonObject { ["type"] = "string", ["description"] = "Text/command to type into the emulator (e.g. '|CPM\\r' or 'DIR\\r')." }
+                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum'). Defaults to the active emulator view." },
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "power_on", "power_off", "start", "stop", "send_text", "reset", "screenshot", "wav_start", "wav_stop", "select_profile") },
+                    ["text"] = new JsonObject { ["type"] = "string", ["description"] = "Text/command to type into the emulator (e.g. '|CPM\\r' or 'DIR\\r')." },
+                    ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Target file path for screenshot (.png) or wav_start (.wav)." },
+                    ["profileId"] = new JsonObject { ["type"] = "string", ["description"] = "Model or ROM profile ID for select_profile." }
                 },
                 ["required"] = new JsonArray("action")
             })
@@ -559,14 +561,32 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         IEmulatorRuntimeController controller = ResolveEmulatorController(args);
         string action = GetOptionalString(args, "action") ?? "status";
         string? text = GetOptionalString(args, "text");
+        string? filePath = GetOptionalString(args, "filePath");
+        string? profileId = GetOptionalString(args, "profileId");
 
         bool ok = action.ToLowerInvariant() switch
         {
             "status" => true,
+            "power_on" or "on" => controller.PowerOn(),
+            "power_off" or "off" => controller.PowerOff(),
+            "start" or "resume" => controller.Start(),
+            "stop" or "pause" => controller.Stop(),
             "send_text" => !string.IsNullOrWhiteSpace(text)
                 ? controller.SendText(text)
                 : throw new ArgumentException("Parameter 'text' is required for send_text."),
             "reset" => controller.Reset(),
+            "screenshot" => controller is IEmulatorCaptureController capShot && !string.IsNullOrWhiteSpace(filePath)
+                ? capShot.SaveScreenshotToFile(filePath)
+                : throw new ArgumentException("Emulator must implement IEmulatorCaptureController and 'filePath' is required."),
+            "wav_start" => controller is IEmulatorCaptureController capStart && !string.IsNullOrWhiteSpace(filePath)
+                ? capStart.StartWavRecording(filePath)
+                : throw new ArgumentException("Emulator must implement IEmulatorCaptureController and 'filePath' is required."),
+            "wav_stop" => controller is IEmulatorCaptureController capStop
+                ? capStop.StopWavRecording() is not null
+                : throw new ArgumentException("Emulator does not implement IEmulatorCaptureController."),
+            "select_profile" => controller is IEmulatorProfileSelector profSel && !string.IsNullOrWhiteSpace(profileId)
+                ? profSel.SelectProfile(profileId)
+                : throw new ArgumentException("Emulator must implement IEmulatorProfileSelector and 'profileId' is required."),
             _ => throw new ArgumentException($"Unsupported emulator_control action '{action}'.")
         };
 
@@ -574,7 +594,10 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         {
             success = ok,
             action,
-            status = controller.GetStatus()
+            status = controller.GetStatus(),
+            selectedProfileId = (controller as IEmulatorProfileSelector)?.SelectedProfileId,
+            availableProfileIds = (controller as IEmulatorProfileSelector)?.AvailableProfileIds,
+            isRecordingWav = (controller as IEmulatorCaptureController)?.IsRecordingWav ?? false
         };
     }
 

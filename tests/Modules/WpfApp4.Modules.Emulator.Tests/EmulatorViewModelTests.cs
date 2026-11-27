@@ -273,11 +273,140 @@ public sealed class EmulatorViewModelTests
         Assert.False(session.UsingRealRoms);
         Assert.Equal("Built-in Test ROM", session.RomSourceDescription);
 
+        // Verify Built-in Test ROM configures VIC-II ($D016/$D018) and renders white 'HELLO' pixels
+        _ = session.StepAndPublishFrame();
+        _ = session.StepAndPublishFrame();
+        long ver = -1;
+        uint[] frame = [];
+        Assert.True(session.TryCopyPublishedFrame(ref ver, ref frame, out int w, out int h));
+        Assert.True(w > 0 && h > 0);
+        int whitePixels = frame.Count(px => px == 0xFFFFFFFFu);
+        Assert.True(whitePixels > 50, $"Expected Built-in Test ROM to render visible white 'HELLO' glyphs, found {whitePixels} white pixels.");
+
         C64RomSetProfile openSource = C64EmulatorSession.AvailableRomSets[1];
         Assert.Equal("Open-Source ROMs", openSource.DisplayName);
         vm.SelectedRomSet = openSource;
 
         Assert.Equal(openSource, session.SelectedRomSet);
         Assert.True(session.IsInitialized);
+    }
+
+    [Fact]
+    public void EmulatorViewModel_PowerAndExecutionLifecycle_ControlsStateAndRuntimeStatus()
+    {
+        C64EmulatorSession session = new();
+        StubUserSettingsService settings = new();
+        StubLocalizationService loc = new();
+        using EmulatorViewModel vm = new(session, settings, loc);
+
+        Assert.True(vm.IsPoweredOn);
+        Assert.True(vm.GetStatus().IsPoweredOn);
+        Assert.False(vm.IsRunning);
+
+        Assert.True(vm.Start());
+        Assert.True(vm.IsRunning);
+        Assert.True(vm.GetStatus().IsRunning);
+
+        Assert.True(vm.Stop());
+        Assert.False(vm.IsRunning);
+        Assert.True(vm.IsPoweredOn);
+        Assert.False(vm.GetStatus().IsRunning);
+
+        Assert.True(vm.PowerOff());
+        Assert.False(vm.IsPoweredOn);
+        Assert.False(vm.IsRunning);
+        Assert.False(vm.IsBooting);
+        Assert.Null(vm.ScreenImage);
+        Assert.False(vm.GetStatus().IsPoweredOn);
+        Assert.False(vm.GetStatus().IsRunning);
+
+        Assert.False(vm.Reset());
+        Assert.True(vm.Stop());
+        Assert.False(vm.IsPoweredOn);
+        Assert.False(vm.IsRunning);
+
+        Assert.True(vm.PowerOn());
+        Assert.True(vm.IsPoweredOn);
+        Assert.True(vm.IsRunning);
+        Assert.True(vm.GetStatus().IsPoweredOn);
+        Assert.True(vm.GetStatus().IsRunning);
+        Assert.True(vm.Reset());
+
+        vm.TogglePowerCommand.Execute(null);
+        Assert.False(vm.IsPoweredOn);
+        Assert.False(vm.IsRunning);
+
+        Assert.True(vm.Start());
+        Assert.True(vm.IsPoweredOn);
+        Assert.True(vm.IsRunning);
+    }
+
+    [Fact]
+    public async Task EmulatorViewModel_Phase1Contracts_CaptureDisplayAndProfilePersistenceWork()
+    {
+        C64EmulatorSession session = new();
+        StubUserSettingsService settings = new();
+        StubLocalizationService loc = new();
+        using EmulatorViewModel vm = new(session, settings, loc);
+
+        IEmulatorCaptureController capture = vm;
+        IEmulatorDisplayOptions display = vm;
+        IEmulatorProfileSelector profiles = vm;
+
+        // IEmulatorProfileSelector + persistence to UserSettings.MachineProfiles["c64"]
+        Assert.Equal("original", profiles.SelectedProfileId);
+        Assert.Equal(["original", "open", "builtin"], profiles.AvailableProfileIds);
+        Assert.False(profiles.SelectProfile("nonexistent"));
+        Assert.True(profiles.SelectProfile("builtin"));
+        Assert.Equal("builtin", profiles.SelectedProfileId);
+        await Task.Delay(20);
+        Assert.True(settings.Current.MachineProfiles.TryGetValue("c64", out string? savedProfileId));
+        Assert.Equal("builtin", savedProfileId);
+
+        // Restoring saved profile from UserSettings on construction
+        C64EmulatorSession restoredSession = new();
+        using EmulatorViewModel restoredVm = new(restoredSession, settings, loc);
+        Assert.Equal("builtin", restoredVm.SelectedProfileId);
+        Assert.Equal("builtin", restoredSession.SelectedRomSet.Id);
+
+        // IEmulatorDisplayOptions
+        Assert.Equal(MonitorPhosphorMode.Color, display.PhosphorMode);
+        Assert.False(display.ShowScanlines);
+        vm.StepSingleFrameForTest();
+        display.PhosphorMode = MonitorPhosphorMode.Amber;
+        display.ShowScanlines = true;
+        Assert.Equal(MonitorPhosphorMode.Amber, display.PhosphorMode);
+        Assert.True(display.ShowScanlines);
+
+        // IEmulatorCaptureController (PNG + WAV)
+        string tempDir = Path.Combine(Path.GetTempPath(), $"WpfApp4C64Cap_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string pngPath = Path.Combine(tempDir, "c64-amber.png");
+            Assert.True(capture.SaveScreenshotToFile(pngPath));
+            byte[] pngBytes = File.ReadAllBytes(pngPath);
+            Assert.True(pngBytes.Length > 64);
+            Assert.Equal(0x89, pngBytes[0]);
+
+            string wavPath = Path.Combine(tempDir, "c64-vm.wav");
+            Assert.False(capture.IsRecordingWav);
+            Assert.True(capture.StartWavRecording(wavPath));
+            Assert.True(capture.IsRecordingWav);
+            session.StepFrame();
+            short[] pcm = new short[882];
+            _ = session.ReadAudioSamples(pcm);
+            string? stoppedPath = capture.StopWavRecording();
+            Assert.False(capture.IsRecordingWav);
+            Assert.Equal(Path.GetFullPath(wavPath), stoppedPath);
+            Assert.True(File.ReadAllBytes(wavPath).Length > 44);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
     }
 }

@@ -189,6 +189,18 @@
   <data name="Home_Title" xml:space="preserve">
     <value>Home</value>
   </data>
+  <data name="Home_TabOverview" xml:space="preserve">
+    <value>Start</value>
+  </data>
+  <data name="Home_EmulatorsSectionTitle" xml:space="preserve">
+    <value>Retro Machines</value>
+  </data>
+  <data name="Home_ToolsSectionTitle" xml:space="preserve">
+    <value>Tools &amp; Utilities</value>
+  </data>
+  <data name="Home_LaunchButton" xml:space="preserve">
+    <value>Open</value>
+  </data>
   <data name="Home_Intro" xml:space="preserve">
     <value>Ready-to-use starting point for a .NET 10 WPF application with native Fluent theme, DI, Generic Host, and MVVM.</value>
   </data>
@@ -1026,5 +1038,68 @@
   </data>
   <data name="Msx_CartridgeBrowseTitle" xml:space="preserve">
     <value>Select MSX Cartridge ROM (.rom)</value>
+  </data>
+  <data name="Machine_PowerOnButton" xml:space="preserve">
+    <value>Power ON</value>
+  </data>
+  <data name="Machine_PowerOffButton" xml:space="preserve">
+    <value>Power OFF</value>
+  </data>
+  <data name="Machine_PoweredOffBanner" xml:space="preserve">
+    <value>Machine powered off</value>
+  </data>
+  <data name="Nav_ZxSpectrum" xml:space="preserve">
+    <value>ZX Spectrum</value>
+  </data>
+  <data name="Cmd_GoZxSpectrum" xml:space="preserve">
+    <value>Go to ZX Spectrum Emulator</value>
+  </data>
+  <data name="Zx_Title" xml:space="preserve">
+    <value>ZX Spectrum Emulator</value>
+  </data>
+  <data name="Zx_StartButton" xml:space="preserve">
+    <value>Start</value>
+  </data>
+  <data name="Zx_PauseButton" xml:space="preserve">
+    <value>Pause</value>
+  </data>
+  <data name="Zx_ResetButton" xml:space="preserve">
+    <value>Reset</value>
+  </data>
+  <data name="Zx_TapeTitle" xml:space="preserve">
+    <value>Cassette Tape (.tap)</value>
+  </data>
+  <data name="Zx_LoadTapeButton" xml:space="preserve">
+    <value>Load TAP</value>
+  </data>
+  <data name="Zx_TapePlayButton" xml:space="preserve">
+    <value>Play</value>
+  </data>
+  <data name="Zx_TapeStopButton" xml:space="preserve">
+    <value>Stop</value>
+  </data>
+  <data name="Zx_TapeRewindButton" xml:space="preserve">
+    <value>Rewind</value>
+  </data>
+  <data name="Zx_TapeEjectButton" xml:space="preserve">
+    <value>Eject</value>
+  </data>
+  <data name="Zx_NoTapeLoaded" xml:space="preserve">
+    <value>No tape loaded</value>
+  </data>
+  <data name="Zx_TapeBrowseTitle" xml:space="preserve">
+    <value>Select ZX Spectrum Tape (.tap)</value>
+  </data>
+  <data name="Zx_CommandLabel" xml:space="preserve">
+    <value>Sinclair BASIC:</value>
+  </data>
+  <data name="Zx_SendButton" xml:space="preserve">
+    <value>Send</value>
+  </data>
+  <data name="Zx_ControllerTitle" xml:space="preserve">
+    <value>Kempston Joystick</value>
+  </data>
+  <data name="Zx_ScanlinesLabel" xml:space="preserve">
+    <value>CRT</value>
   </data>
 </root>

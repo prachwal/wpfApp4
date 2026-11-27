@@ -95,7 +95,7 @@ public sealed partial class DependencyInjectionTests : IDisposable
             ["App:Modules:EnableAutoDiscovery"] = "true"
         });
         ModuleCatalog catalog = ModuleLoader.LoadModules(configuration, NullLogger.Instance, AppContext.BaseDirectory);
-        Assert.Equal(10, catalog.LoadedModules.Count);
+        Assert.Equal(11, catalog.LoadedModules.Count);
 
         using ServiceProvider provider = BuildServiceProvider(configuration, catalog);
 
@@ -130,10 +130,16 @@ public sealed partial class DependencyInjectionTests : IDisposable
 
         Assert.Same(catalog, provider.GetRequiredService<IModuleCatalog>());
 
+        Dictionary<string, HomeTabDescriptor> homeTabs = provider.GetServices<HomeTabDescriptor>()
+            .ToDictionary(tab => tab.Id, StringComparer.OrdinalIgnoreCase);
+
         foreach (IAppModule module in catalog.LoadedModules)
         {
-            ModuleNavigationDescriptor nav = Assert.Single(module.GetNavigationItems());
-            object viewModel = provider.GetRequiredService(nav.ViewModelType);
+            IReadOnlyList<ModuleNavigationDescriptor> navItems = module.GetNavigationItems();
+            Type viewModelType = navItems.Count > 0
+                ? Assert.Single(navItems).ViewModelType
+                : homeTabs[module.Id].ViewModelType;
+            object viewModel = provider.GetRequiredService(viewModelType);
             Assert.NotNull(viewModel);
 
             if (module.Id == "workspace")

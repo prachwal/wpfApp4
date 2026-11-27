@@ -1,10 +1,11 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 
-namespace WpfApp4.Modules.Emulator.Services;
+namespace WpfApp4.Services;
 
 /// <summary>
-/// Thread-safe 16-bit mono PCM WAV recorder capturing live SID audio directly from the emulator audio stream.
+/// Thread-safe, zero-allocation 16-bit mono PCM WAV recorder capturing live audio from any emulator stream.
 /// </summary>
 public sealed class WavStreamRecorder : IDisposable
 {
@@ -42,11 +43,17 @@ public sealed class WavStreamRecorder : IDisposable
         lock (_lock)
         {
             StopUnsafe();
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(filePath))!);
-            _stream = new FileStream(filePath, FileMode.Create, FileAccess.ReadWrite, FileShare.Read);
+            string fullPath = Path.GetFullPath(filePath);
+            string? dir = Path.GetDirectoryName(fullPath);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            _stream = new FileStream(fullPath, FileMode.Create, FileAccess.ReadWrite, FileShare.Read);
             _sampleRate = sampleRate;
             _dataBytesWritten = 0;
-            CurrentFilePath = filePath;
+            CurrentFilePath = fullPath;
             WriteHeader(_stream, sampleRate, 0);
         }
     }
@@ -59,9 +66,8 @@ public sealed class WavStreamRecorder : IDisposable
         {
             if (_stream is null) return;
 
-            byte[] bytes = new byte[samples.Length * 2];
-            Buffer.BlockCopy(samples.ToArray(), 0, bytes, 0, bytes.Length);
-            _stream.Write(bytes, 0, bytes.Length);
+            ReadOnlySpan<byte> bytes = MemoryMarshal.AsBytes(samples);
+            _stream.Write(bytes);
             _dataBytesWritten += bytes.Length;
         }
     }
@@ -103,13 +109,13 @@ public sealed class WavStreamRecorder : IDisposable
         bw.Write(36u + dataBytes);
         bw.Write("WAVE"u8);
         bw.Write("fmt "u8);
-        bw.Write(16u);                  // PCM subchunk size
-        bw.Write((ushort)1);            // PCM format
-        bw.Write((ushort)1);            // Mono
+        bw.Write(16u);                      // PCM subchunk size
+        bw.Write((ushort)1);                // PCM format
+        bw.Write((ushort)1);                // Mono
         bw.Write((uint)sampleRate);
-        bw.Write((uint)(sampleRate * 2)); // ByteRate
-        bw.Write((ushort)2);            // BlockAlign
-        bw.Write((ushort)16);           // BitsPerSample
+        bw.Write((uint)(sampleRate * 2));   // ByteRate
+        bw.Write((ushort)2);                // BlockAlign
+        bw.Write((ushort)16);               // BitsPerSample
         bw.Write("data"u8);
         bw.Write(dataBytes);
     }

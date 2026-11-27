@@ -43,12 +43,10 @@ public sealed class RasterDisplayModule : IAppModule
         services.AddSingleton<IGlyphFontSource, AmstradCpcRomFontSource>();
 
         services.AddSingleton<RasterDisplayViewModel>();
+        services.AddSingleton(new HomeTabDescriptor(ModuleId, "Nav_RasterDisplay", typeof(RasterDisplayViewModel), 20));
     }
 
-    public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() =>
-    [
-        new ModuleNavigationDescriptor(ModuleId, "Nav_RasterDisplay", "\uE7F4", typeof(RasterDisplayViewModel), Order)
-    ];
+    public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() => [];
 
     public IReadOnlyList<Uri> GetResourceDictionaryUris() =>
     [
@@ -62,12 +60,25 @@ public sealed class RasterDisplayModule : IAppModule
 
         ILocalizationService localizationService = services.GetRequiredService<ILocalizationService>();
         INavigationService navigationService = services.GetRequiredService<INavigationService>();
+        IModuleCatalog? moduleCatalog = services.GetService<IModuleCatalog>();
 
         commandRegistry.Register(new CommandPaletteItem(
             "nav.raster-display",
             localizationService.GetString("Cmd_GoRasterDisplay"),
             localizationService.GetString("Cmd_CategoryNavigation"),
             "Ctrl+4",
-            () => navigationService.NavigateTo<RasterDisplayViewModel>()));
+            () =>
+            {
+                IReadOnlyList<ModuleNavigationDescriptor>? homeNav = moduleCatalog?.GetModule("home")?.GetNavigationItems();
+                Type? homeType = homeNav is { Count: > 0 } ? homeNav[0].ViewModelType : null;
+                if (homeType is not null)
+                {
+                    _ = navigationService.NavigateToAsync(homeType, ModuleId);
+                }
+                else
+                {
+                    navigationService.NavigateTo<RasterDisplayViewModel>();
+                }
+            }));
     }
 }

@@ -48,8 +48,24 @@
 
       <StackPanel Grid.Column="1" HorizontalAlignment="Right">
         <WrapPanel HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,0,6">
+          <Button AutomationProperties.AutomationId="MsxPowerButton"
+                  Command="{Binding TogglePowerCommand}"
+                  Padding="12,5"
+                  Margin="0,0,6,0">
+            <Button.Style>
+              <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                <Setter Property="Content" Value="{Binding Loc[Machine_PowerOnButton]}" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding IsPoweredOn}" Value="True">
+                    <Setter Property="Content" Value="{Binding Loc[Machine_PowerOffButton]}" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Button.Style>
+          </Button>
           <Button AutomationProperties.AutomationId="MsxRunPauseButton"
                   Command="{Binding ToggleRunPauseCommand}"
+                  IsEnabled="{Binding IsPoweredOn}"
                   Padding="12,5"
                   Margin="0,0,6,0">
             <Button.Style>
@@ -66,6 +82,7 @@
           <Button AutomationProperties.AutomationId="MsxResetButton"
                   Content="{Binding Loc[Msx_ResetButton]}"
                   Command="{Binding ResetMachineCommand}"
+                  IsEnabled="{Binding IsPoweredOn}"
                   Padding="10,5"
                   Margin="0,0,8,0" />
           <ComboBox AutomationProperties.AutomationId="MsxBiosComboBox"
@@ -80,6 +97,35 @@
                     Width="96" />
         </WrapPanel>
         <WrapPanel HorizontalAlignment="Right" VerticalAlignment="Center">
+          <Button AutomationProperties.AutomationId="MsxScreenshotButton"
+                  Content="PNG"
+                  Command="{Binding CaptureScreenshotCommand}"
+                  IsEnabled="{Binding IsPoweredOn}"
+                  Padding="8,3"
+                  FontSize="11"
+                  Margin="0,0,6,0" />
+          <Button AutomationProperties.AutomationId="MsxWavRecButton"
+                  Command="{Binding ToggleWavRecordingCommand}"
+                  Padding="8,3"
+                  FontSize="11"
+                  Margin="0,0,8,0">
+            <Button.Style>
+              <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                <Setter Property="Content" Value="● WAV" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding IsRecordingWav}" Value="True">
+                    <Setter Property="Content" Value="■ Stop WAV" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Button.Style>
+          </Button>
+          <ComboBox AutomationProperties.AutomationId="MsxPhosphorComboBox"
+                    ItemsSource="{Binding AvailablePhosphorModes}"
+                    SelectedItem="{Binding PhosphorMode, Mode=TwoWay}"
+                    Width="90"
+                    FontSize="11"
+                    Margin="0,0,8,0" />
           <CheckBox AutomationProperties.AutomationId="MsxScanlinesCheckBox"
                     Content="CRT"
                     IsChecked="{Binding ShowScanlines, Mode=TwoWay}"
@@ -148,6 +194,27 @@
                 </DrawingBrush>
               </Rectangle.Fill>
             </Rectangle>
+
+            <TextBlock AutomationProperties.AutomationId="MsxPoweredOffBanner"
+                       Text="{Binding Loc[Machine_PoweredOffBanner]}"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       FontFamily="Consolas"
+                       FontSize="18"
+                       FontWeight="SemiBold"
+                       Foreground="#FF94A3B8"
+                       IsHitTestVisible="False">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                  <Setter Property="Visibility" Value="Collapsed" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsPoweredOn}" Value="False">
+                      <Setter Property="Visibility" Value="Visible" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
           </Grid>
         </Border>
 

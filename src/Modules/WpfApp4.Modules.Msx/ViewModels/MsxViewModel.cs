@@ -21,7 +21,14 @@ namespace WpfApp4.ViewModels;
 /// AY-3-8910 WinMM audio streaming, 3.5" MSX-DOS floppy drive &amp; cartridge slot controls,
 /// and <see cref="IEmulatorRuntimeController"/> automation hooks.
 /// </summary>
-public sealed partial class MsxViewModel : ViewModelBase, IMsxKeyboardSink, IEmulatorRuntimeController, IDisposable
+public sealed partial class MsxViewModel :
+    ViewModelBase,
+    IMsxKeyboardSink,
+    IEmulatorRuntimeController,
+    IEmulatorCaptureController,
+    IEmulatorDisplayOptions,
+    IEmulatorProfileSelector,
+    IDisposable
 {
     public const string SpeedRealtime = "100%";
     public const string SpeedUnlimited = "Unlimited";
@@ -61,8 +68,21 @@ public sealed partial class MsxViewModel : ViewModelBase, IMsxKeyboardSink, IEmu
 
         AvailableSpeedModes = [SpeedRealtime, SpeedUnlimited];
         AvailableBiosProfiles = MsxEmulatorSession.AvailableBiosProfiles;
+        AvailableProfileIds = [.. AvailableBiosProfiles.Select(p => p.Id)];
+        AvailablePhosphorModes = Enum.GetValues<MonitorPhosphorMode>();
         Controller = new MsxControllerViewModel(_session, _userSettingsService, _localizationService, gamepadInputService);
         EjectCartridgeCommand = new RelayCommand(() => _ = EjectCartridge());
+
+        if (_userSettingsService.Current.MachineProfiles.TryGetValue(MachineId, out string? savedProfileId)
+            && !string.IsNullOrWhiteSpace(savedProfileId))
+        {
+            MsxBiosProfile? savedProfile = AvailableBiosProfiles.FirstOrDefault(
+                p => string.Equals(p.Id, savedProfileId, StringComparison.OrdinalIgnoreCase));
+            if (savedProfile is not null && !Equals(savedProfile, _session.SelectedBiosProfile))
+            {
+                _session.Reconfigure(savedProfile);
+            }
+        }
 
         _isSyncingBiosProfile = true;
         SelectedBiosProfile = _session.SelectedBiosProfile;
@@ -93,6 +113,12 @@ public sealed partial class MsxViewModel : ViewModelBase, IMsxKeyboardSink, IEmu
 
     public IReadOnlyList<MsxBiosProfile> AvailableBiosProfiles { get; }
 
+    public IReadOnlyList<string> AvailableProfileIds { get; }
+
+    public IReadOnlyList<MonitorPhosphorMode> AvailablePhosphorModes { get; }
+
+    public string SelectedProfileId => SelectedBiosProfile.Id;
+
     public MsxControllerViewModel Controller { get; }
 
     public IRelayCommand EjectCartridgeCommand { get; }
@@ -104,10 +130,19 @@ public sealed partial class MsxViewModel : ViewModelBase, IMsxKeyboardSink, IEmu
     public partial ImageSource? ScreenImage { get; set; }
 
     [ObservableProperty]
+    public partial bool IsPoweredOn { get; set; } = true;
+
+    [ObservableProperty]
     public partial bool IsRunning { get; set; }
 
     [ObservableProperty]
     public partial bool ShowScanlines { get; set; }
+
+    [ObservableProperty]
+    public partial MonitorPhosphorMode PhosphorMode { get; set; } = MonitorPhosphorMode.Color;
+
+    [ObservableProperty]
+    public partial bool IsRecordingWav { get; set; }
 
     [ObservableProperty]
     public partial string SelectedSpeedMode { get; set; } = SpeedRealtime;
@@ -145,6 +180,11 @@ public sealed partial class MsxViewModel : ViewModelBase, IMsxKeyboardSink, IEmu
     public override void OnNavigatedTo()
     {
         SyncAudioFromSettings(_userSettingsService.Current);
+        if (!IsPoweredOn)
+        {
+            return;
+        }
+
         IsRunning = true;
         _isRunningFlag = true;
         _audioPlayer.SetPaused(_isUnlimitedSpeedFlag);
@@ -170,25 +210,48 @@ public sealed partial class MsxViewModel : ViewModelBase, IMsxKeyboardSink, IEmu
 
     partial void OnSelectedBiosProfileChanged(MsxBiosProfile value)
     {
+        OnPropertyChanged(nameof(SelectedProfileId));
         if (_isSyncingBiosProfile || value is null)
         {
             return;
         }
 
         ExecuteWithEmulationRestart(() => _session.Reconfigure(value), updateStatusFromRoms: true);
+        PersistSelectedProfile(value.Id);
+    }
+
+    partial void OnPhosphorModeChanged(MonitorPhosphorMode value)
+    {
+        _lastPresentedVersion = -1;
+        DispatchUi(PresentLatestFrameOnUi);
+    }
+
+    [RelayCommand]
+    private void TogglePower()
+    {
+        _ = IsPoweredOn ? PowerOff() : PowerOn();
     }
 
     [RelayCommand]
     private void ToggleRunPause()
     {
-        IsRunning = !IsRunning;
-        _isRunningFlag = IsRunning;
-        _audioPlayer.SetPaused(!IsRunning || _isUnlimitedSpeedFlag);
+        if (!IsPoweredOn)
+        {
+            _ = PowerOn();
+            return;
+        }
+
+        _ = IsRunning ? Stop() : Start();
     }
 
     [RelayCommand]
     private void ResetMachine()
     {
+        if (!IsPoweredOn)
+        {
+            return;
+        }
+
         ExecuteWithEmulationRestart(_session.Reset);
     }
 
@@ -210,9 +273,9 @@ public sealed partial class MsxViewModel : ViewModelBase, IMsxKeyboardSink, IEmu
             StatusMessage = _session.HasValidRoms ? string.Empty : _session.RomSourceDescription;
         }
 
-        PresentLatestFrameOnUi();
+        DispatchUi(PresentLatestFrameOnUi);
 
-        if (wasActive)
+        if (wasActive && IsPoweredOn)
         {
             IsRunning = true;
             _isRunningFlag = true;
@@ -257,6 +320,46 @@ public sealed partial class MsxViewModel : ViewModelBase, IMsxKeyboardSink, IEmu
     }
 
     [RelayCommand]
+    private void CaptureScreenshot()
+    {
+        SaveFileDialog dialog = new()
+        {
+            Title = "Save Screenshot",
+            Filter = "PNG Image (*.png)|*.png|All files (*.*)|*.*",
+            DefaultExt = ".png",
+            FileName = $"{MachineId}-{DateTime.Now:yyyyMMdd-HHmmss}.png"
+        };
+
+        if (dialog.ShowDialog() == true)
+        {
+            _ = SaveScreenshotToFile(dialog.FileName);
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleWavRecording()
+    {
+        if (IsRecordingWav)
+        {
+            _ = StopWavRecording();
+            return;
+        }
+
+        SaveFileDialog dialog = new()
+        {
+            Title = "Record Audio (WAV)",
+            Filter = "WAV Audio (*.wav)|*.wav|All files (*.*)|*.*",
+            DefaultExt = ".wav",
+            FileName = $"{MachineId}-{DateTime.Now:yyyyMMdd-HHmmss}.wav"
+        };
+
+        if (dialog.ShowDialog() == true)
+        {
+            _ = StartWavRecording(dialog.FileName);
+        }
+    }
+
+    [RelayCommand]
     private void SendCommandText()
     {
         if (string.IsNullOrWhiteSpace(CommandInputText))
@@ -279,7 +382,73 @@ public sealed partial class MsxViewModel : ViewModelBase, IMsxKeyboardSink, IEmu
         _session.MountedDiskPath,
         _session.MountedCartridgePath,
         HasCartridgeLoaded ? "Cartridge" : "Empty",
-        _session.ReadScreenText());
+        _session.ReadScreenText(),
+        IsPoweredOn);
+
+    public bool PowerOn()
+    {
+        IsPoweredOn = true;
+        IsRunning = true;
+        _isRunningFlag = true;
+        _lastPresentedVersion = -1;
+        _screenBitmap = null;
+
+        _session.Reset();
+        HasFloppyController = _session.HasFloppyController;
+        UpdateRomBadge();
+        RefreshPeripheralState();
+        DispatchUi(PresentLatestFrameOnUi);
+
+        if (_uiPresentTimer is not null)
+        {
+            _audioPlayer.SetPaused(_isUnlimitedSpeedFlag);
+            _audioPlayer.Start();
+            StartEmulationThread();
+            _uiPresentTimer.Start();
+        }
+
+        return true;
+    }
+
+    public bool PowerOff()
+    {
+        IsPoweredOn = false;
+        IsRunning = false;
+        _isRunningFlag = false;
+        _uiPresentTimer?.Stop();
+        _audioPlayer.Stop();
+        StopEmulationThread();
+        ScreenImage = null;
+        _screenBitmap = null;
+        _lastPresentedVersion = -1;
+        return true;
+    }
+
+    public bool Start()
+    {
+        if (!IsPoweredOn)
+        {
+            return PowerOn();
+        }
+
+        IsRunning = true;
+        _isRunningFlag = true;
+        _audioPlayer.SetPaused(_isUnlimitedSpeedFlag);
+        return true;
+    }
+
+    public bool Stop()
+    {
+        if (!IsPoweredOn)
+        {
+            return true;
+        }
+
+        IsRunning = false;
+        _isRunningFlag = false;
+        _audioPlayer.SetPaused(true);
+        return true;
+    }
 
     public bool InsertDisk(string filePath, int driveIndex = 0)
     {
@@ -351,7 +520,94 @@ public sealed partial class MsxViewModel : ViewModelBase, IMsxKeyboardSink, IEmu
 
     public bool Reset()
     {
+        if (!IsPoweredOn)
+        {
+            return false;
+        }
+
         DispatchUi(ResetMachine);
+        return true;
+    }
+
+    public bool SaveScreenshotToFile(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath)
+            || !_session.TryCopyLatestFrameForCapture(out uint[] pixels, out int width, out int height))
+        {
+            return false;
+        }
+
+        try
+        {
+            PngFrameExporter.ApplyPhosphorFilter(pixels.AsSpan(0, width * height), PhosphorMode);
+            bool saved = PngFrameExporter.SaveBgra32(filePath, pixels, width, height);
+            if (saved)
+            {
+                StatusMessage = Path.GetFileName(filePath);
+            }
+
+            return saved;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            StatusMessage = ex.Message;
+            return false;
+        }
+    }
+
+    public bool StartWavRecording(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            return false;
+        }
+
+        try
+        {
+            _session.StartWavRecording(filePath);
+            IsRecordingWav = _session.IsRecordingWav;
+            StatusMessage = Path.GetFileName(filePath);
+            return IsRecordingWav;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            IsRecordingWav = _session.IsRecordingWav;
+            StatusMessage = ex.Message;
+            return false;
+        }
+    }
+
+    public string? StopWavRecording()
+    {
+        string? path = _session.StopWavRecording();
+        IsRecordingWav = _session.IsRecordingWav;
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            StatusMessage = Path.GetFileName(path);
+        }
+
+        return path;
+    }
+
+    public bool SelectProfile(string profileId)
+    {
+        if (string.IsNullOrWhiteSpace(profileId))
+        {
+            return false;
+        }
+
+        MsxBiosProfile? match = AvailableBiosProfiles.FirstOrDefault(
+            p => string.Equals(p.Id, profileId, StringComparison.OrdinalIgnoreCase));
+        if (match is null)
+        {
+            return false;
+        }
+
+        if (!Equals(SelectedBiosProfile, match))
+        {
+            SelectedBiosProfile = match;
+        }
+
         return true;
     }
 
@@ -471,7 +727,7 @@ public sealed partial class MsxViewModel : ViewModelBase, IMsxKeyboardSink, IEmu
 
     private void OnUiPresentTick(object? sender, EventArgs e)
     {
-        if (_disposed)
+        if (_disposed || !IsPoweredOn)
         {
             return;
         }
@@ -500,8 +756,14 @@ public sealed partial class MsxViewModel : ViewModelBase, IMsxKeyboardSink, IEmu
 
     private void PresentLatestFrameOnUi()
     {
+        if (!IsPoweredOn)
+        {
+            return;
+        }
+
         if (_session.TryCopyPublishedFrame(ref _lastPresentedVersion, ref _uiFrameBuffer, out int width, out int height))
         {
+            PngFrameExporter.ApplyPhosphorFilter(_uiFrameBuffer.AsSpan(0, width * height), PhosphorMode);
             if (_screenBitmap is null || _screenBitmap.PixelWidth != width || _screenBitmap.PixelHeight != height)
             {
                 // TMS9918A renders 280x240 (256x192 active area + borders).
@@ -567,6 +829,18 @@ public sealed partial class MsxViewModel : ViewModelBase, IMsxKeyboardSink, IEmu
         DispatchUi(() => AudioBadgeText = badge);
     }
 
+    private void PersistSelectedProfile(string profileId)
+    {
+        _ = _userSettingsService.UpdateAsync(settings =>
+        {
+            Dictionary<string, string> profiles = new(settings.MachineProfiles, StringComparer.OrdinalIgnoreCase)
+            {
+                [MachineId] = profileId
+            };
+            return settings with { MachineProfiles = profiles };
+        });
+    }
+
     private void OnLanguageChanged(object? sender, CultureInfo e)
     {
         OnPropertyChanged(nameof(Title));
@@ -582,6 +856,8 @@ public sealed partial class MsxViewModel : ViewModelBase, IMsxKeyboardSink, IEmu
 
         _disposed = true;
         _uiPresentTimer?.Stop();
+        _ = _session.StopWavRecording();
+        IsRecordingWav = false;
         _audioPlayer.Dispose();
         StopEmulationThread();
         _userSettingsService.SettingsChanged -= OnUserSettingsChanged;

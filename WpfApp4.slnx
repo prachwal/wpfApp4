@@ -12,6 +12,7 @@
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.C64/WpfApp4.Emu.Machines.C64.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Cpc/WpfApp4.Emu.Machines.Cpc.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Msx/WpfApp4.Emu.Machines.Msx.csproj" />
+    <Project Path="src/Emulation/WpfApp4.Emu.Machines.ZxSpectrum/WpfApp4.Emu.Machines.ZxSpectrum.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Media.Amstrad/WpfApp4.Emu.Media.Amstrad.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Media.Commodore/WpfApp4.Emu.Media.Commodore.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Media.Pc/WpfApp4.Emu.Media.Pc.csproj" />
@@ -25,6 +26,7 @@
   <Folder Name="/src/Modules/">
     <Project Path="src/Modules/WpfApp4.Modules.Amstrad/WpfApp4.Modules.Amstrad.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Msx/WpfApp4.Modules.Msx.csproj" />
+    <Project Path="src/Modules/WpfApp4.Modules.ZxSpectrum/WpfApp4.Modules.ZxSpectrum.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Diagnostics/WpfApp4.Modules.Diagnostics.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Emulator/WpfApp4.Modules.Emulator.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Home/WpfApp4.Modules.Home.csproj" />
@@ -45,6 +47,7 @@
   <Folder Name="/tests/Modules/">
     <Project Path="tests/Modules/WpfApp4.Modules.Amstrad.Tests/WpfApp4.Modules.Amstrad.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Msx.Tests/WpfApp4.Modules.Msx.Tests.csproj" />
+    <Project Path="tests/Modules/WpfApp4.Modules.ZxSpectrum.Tests/WpfApp4.Modules.ZxSpectrum.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Diagnostics.Tests/WpfApp4.Modules.Diagnostics.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Emulator.Tests/WpfApp4.Modules.Emulator.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Home.Tests/WpfApp4.Modules.Home.Tests.csproj" />

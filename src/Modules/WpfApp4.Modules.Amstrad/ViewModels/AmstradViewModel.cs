@@ -22,7 +22,14 @@ namespace WpfApp4.ViewModels;
 /// AY-3-8912 WinMM audio streaming, floppy disk &amp; cassette controls, GT65 green phosphor mode,
 /// and <see cref="IEmulatorRuntimeController"/> automation hooks.
 /// </summary>
-public sealed partial class AmstradViewModel : ViewModelBase, ICpcKeyboardSink, IEmulatorRuntimeController, IDisposable
+public sealed partial class AmstradViewModel :
+    ViewModelBase,
+    ICpcKeyboardSink,
+    IEmulatorRuntimeController,
+    IEmulatorCaptureController,
+    IEmulatorDisplayOptions,
+    IEmulatorProfileSelector,
+    IDisposable
 {
     public const string SpeedRealtime = "100%";
     public const string SpeedUnlimited = "Unlimited";
@@ -61,16 +68,28 @@ public sealed partial class AmstradViewModel : ViewModelBase, ICpcKeyboardSink, 
         _audioPlayer = new WinMmCpcAudioPlayer(_session.ReadAudioSamples, _session.AudioSampleRate);
 
         AvailableModels = [CpcModel.Cpc6128, CpcModel.Cpc464];
+        AvailableProfileIds = AvailableModels.Select(m => m.Key).ToArray();
         AvailableSpeedModes = [SpeedRealtime, SpeedUnlimited];
         Controller = new AmstradControllerViewModel(_session, _userSettingsService, _localizationService, gamepadInputService);
 
         _isSyncing = true;
         try
         {
+            if (_userSettingsService.Current.MachineProfiles.TryGetValue(MachineId, out string? savedProfileId))
+            {
+                CpcModel? savedModel = AvailableModels.FirstOrDefault(
+                    m => string.Equals(m.Key, savedProfileId, StringComparison.OrdinalIgnoreCase));
+                if (savedModel is not null && savedModel != _session.Model)
+                {
+                    _session.Reconfigure(savedModel);
+                }
+            }
+
             SelectedModel = _session.Model;
             HasFloppyController = _session.Model.HasFloppy;
             SelectedSpeedMode = SpeedRealtime;
             GreenMonitor = _session.GreenMonitor;
+            PhosphorMode = _session.GreenMonitor ? MonitorPhosphorMode.Green : MonitorPhosphorMode.Color;
             UpdateRomBadge();
             RefreshPeripheralState();
             SyncAudioFromSettings(_userSettingsService.Current);
@@ -97,6 +116,12 @@ public sealed partial class AmstradViewModel : ViewModelBase, ICpcKeyboardSink, 
 
     public IReadOnlyList<CpcModel> AvailableModels { get; }
 
+    public IReadOnlyList<string> AvailableProfileIds { get; }
+
+    public string SelectedProfileId => SelectedModel.Key;
+
+    public IReadOnlyList<MonitorPhosphorMode> AvailablePhosphorModes { get; } = Enum.GetValues<MonitorPhosphorMode>();
+
     public IReadOnlyList<string> AvailableSpeedModes { get; }
 
     public AmstradControllerViewModel Controller { get; }
@@ -109,18 +134,28 @@ public sealed partial class AmstradViewModel : ViewModelBase, ICpcKeyboardSink, 
     public partial ImageSource? ScreenImage { get; set; }
 
     [ObservableProperty]
+    public partial bool IsPoweredOn { get; set; } = true;
+
+    [ObservableProperty]
     public partial bool IsRunning { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasFloppyDrive))]
     [NotifyPropertyChangedFor(nameof(HasTapeDeck))]
+    [NotifyPropertyChangedFor(nameof(SelectedProfileId))]
     public partial CpcModel SelectedModel { get; set; }
 
     [ObservableProperty]
     public partial bool GreenMonitor { get; set; }
 
     [ObservableProperty]
+    public partial MonitorPhosphorMode PhosphorMode { get; set; } = MonitorPhosphorMode.Color;
+
+    [ObservableProperty]
     public partial bool ShowScanlines { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsRecordingWav { get; set; }
 
     [ObservableProperty]
     public partial string SelectedSpeedMode { get; set; } = SpeedRealtime;
@@ -161,6 +196,11 @@ public sealed partial class AmstradViewModel : ViewModelBase, ICpcKeyboardSink, 
     public override void OnNavigatedTo()
     {
         SyncAudioFromSettings(_userSettingsService.Current);
+        if (!IsPoweredOn)
+        {
+            return;
+        }
+
         IsRunning = true;
         _isRunningFlag = true;
         _audioPlayer.SetPaused(_isUnlimitedSpeedFlag);
@@ -195,19 +235,75 @@ public sealed partial class AmstradViewModel : ViewModelBase, ICpcKeyboardSink, 
         RefreshPeripheralState();
         StatusMessage = value.DisplayName;
 
-        if (wasActive)
+        if (wasActive && IsPoweredOn)
         {
             IsRunning = true;
             _isRunningFlag = true;
             _audioPlayer.SetPaused(_isUnlimitedSpeedFlag);
             StartEmulationThread();
         }
+
+        _ = _userSettingsService.UpdateAsync(s =>
+        {
+            Dictionary<string, string> copy = new(s.MachineProfiles, StringComparer.OrdinalIgnoreCase)
+            {
+                [MachineId] = value.Key
+            };
+            return s with { MachineProfiles = copy };
+        });
     }
 
     partial void OnGreenMonitorChanged(bool value)
     {
         _session.GreenMonitor = value;
+        if (!_isSyncing)
+        {
+            if (value && PhosphorMode != MonitorPhosphorMode.Green)
+            {
+                PhosphorMode = MonitorPhosphorMode.Green;
+            }
+            else if (!value && PhosphorMode == MonitorPhosphorMode.Green)
+            {
+                PhosphorMode = MonitorPhosphorMode.Color;
+            }
+        }
+
         PresentLatestFrameOnUi();
+    }
+
+    partial void OnPhosphorModeChanged(MonitorPhosphorMode value)
+    {
+        if (_isSyncing)
+        {
+            return;
+        }
+
+        bool shouldBeGreen = value == MonitorPhosphorMode.Green;
+        if (GreenMonitor != shouldBeGreen)
+        {
+            GreenMonitor = shouldBeGreen;
+        }
+
+        _lastPresentedVersion = -1;
+        PresentLatestFrameOnUi();
+    }
+
+    public bool SelectProfile(string profileId)
+    {
+        if (string.IsNullOrWhiteSpace(profileId))
+        {
+            return false;
+        }
+
+        CpcModel? match = AvailableModels.FirstOrDefault(
+            m => string.Equals(m.Key, profileId, StringComparison.OrdinalIgnoreCase));
+        if (match is null)
+        {
+            return false;
+        }
+
+        SelectedModel = match;
+        return true;
     }
 
     partial void OnSelectedSpeedModeChanged(string value)
@@ -218,16 +314,31 @@ public sealed partial class AmstradViewModel : ViewModelBase, ICpcKeyboardSink, 
     }
 
     [RelayCommand]
+    private void TogglePower()
+    {
+        _ = IsPoweredOn ? PowerOff() : PowerOn();
+    }
+
+    [RelayCommand]
     private void ToggleRunPause()
     {
-        IsRunning = !IsRunning;
-        _isRunningFlag = IsRunning;
-        _audioPlayer.SetPaused(!IsRunning || _isUnlimitedSpeedFlag);
+        if (!IsPoweredOn)
+        {
+            _ = PowerOn();
+            return;
+        }
+
+        _ = IsRunning ? Stop() : Start();
     }
 
     [RelayCommand]
     private void ResetMachine()
     {
+        if (!IsPoweredOn)
+        {
+            return;
+        }
+
         bool wasActive = _emuThread is not null;
         if (wasActive)
         {
@@ -240,7 +351,7 @@ public sealed partial class AmstradViewModel : ViewModelBase, ICpcKeyboardSink, 
         RefreshPeripheralState();
         PresentLatestFrameOnUi();
 
-        if (wasActive)
+        if (wasActive && IsPoweredOn)
         {
             IsRunning = true;
             _isRunningFlag = true;
@@ -311,6 +422,92 @@ public sealed partial class AmstradViewModel : ViewModelBase, ICpcKeyboardSink, 
         CommandInputText = string.Empty;
     }
 
+    [RelayCommand]
+    private void CaptureScreenshot()
+    {
+        SaveFileDialog dialog = new()
+        {
+            Title = _localizationService.GetString("Amstrad_Title"),
+            InitialDirectory = SampleDirectoryLocator.Resolve("amstrad") ?? string.Empty,
+            FileName = string.Create(CultureInfo.InvariantCulture, $"cpc-{DateTime.Now:yyyyMMdd-HHmmss}.png"),
+            Filter = "PNG Image (*.png)|*.png"
+        };
+
+        if (dialog.ShowDialog() == true && SaveScreenshotToFile(dialog.FileName))
+        {
+            StatusMessage = _localizationService.Format("Emulator_ScreenshotSavedFormat", Path.GetFileName(dialog.FileName));
+        }
+    }
+
+    public bool SaveScreenshotToFile(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            return false;
+        }
+
+        uint[] pixels = [];
+        if (!_session.TryCopyLatestFrame(ref pixels, out int width, out int height))
+        {
+            return false;
+        }
+
+        if (PhosphorMode is MonitorPhosphorMode.Amber or MonitorPhosphorMode.Monochrome)
+        {
+            PngFrameExporter.ApplyPhosphorFilter(pixels.AsSpan(0, width * height), PhosphorMode);
+        }
+
+        return PngFrameExporter.SaveBgra32(filePath, pixels, width, height);
+    }
+
+    [RelayCommand]
+    private void ToggleWavRecording()
+    {
+        if (IsRecordingWav)
+        {
+            _ = StopWavRecording();
+            return;
+        }
+
+        SaveFileDialog dialog = new()
+        {
+            Title = _localizationService.GetString("Amstrad_Title"),
+            InitialDirectory = SampleDirectoryLocator.Resolve("amstrad") ?? string.Empty,
+            FileName = string.Create(CultureInfo.InvariantCulture, $"cpc-ay-{DateTime.Now:yyyyMMdd-HHmmss}.wav"),
+            Filter = "WAV Audio (*.wav)|*.wav"
+        };
+
+        if (dialog.ShowDialog() == true)
+        {
+            _ = StartWavRecording(dialog.FileName);
+        }
+    }
+
+    public bool StartWavRecording(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            return false;
+        }
+
+        _session.StartWavRecording(filePath);
+        IsRecordingWav = true;
+        StatusMessage = _localizationService.Format("Emulator_WavRecordingFormat", Path.GetFileName(filePath));
+        return true;
+    }
+
+    public string? StopWavRecording()
+    {
+        string? path = _session.StopWavRecording();
+        IsRecordingWav = false;
+        if (path is not null)
+        {
+            StatusMessage = _localizationService.Format("Emulator_WavSavedFormat", Path.GetFileName(path));
+        }
+
+        return path;
+    }
+
     public void SendTextInput(string text) => _session.TypeAscii(text);
 
     public string MachineId => "amstrad";
@@ -322,7 +519,72 @@ public sealed partial class AmstradViewModel : ViewModelBase, ICpcKeyboardSink, 
         _session.MountedDiskPath,
         _session.MountedTapePath,
         TapeStatus,
-        _session.ReadScreenText());
+        _session.ReadScreenText(),
+        IsPoweredOn);
+
+    public bool PowerOn()
+    {
+        IsPoweredOn = true;
+        IsRunning = true;
+        _isRunningFlag = true;
+        _lastPresentedVersion = -1;
+        _screenBitmap = null;
+
+        _session.Reset();
+        UpdateRomBadge();
+        RefreshPeripheralState();
+        DispatchUi(PresentLatestFrameOnUi);
+
+        if (_uiPresentTimer is not null)
+        {
+            _audioPlayer.SetPaused(_isUnlimitedSpeedFlag);
+            _audioPlayer.Start();
+            StartEmulationThread();
+            _uiPresentTimer.Start();
+        }
+
+        return true;
+    }
+
+    public bool PowerOff()
+    {
+        IsPoweredOn = false;
+        IsRunning = false;
+        _isRunningFlag = false;
+        _uiPresentTimer?.Stop();
+        _audioPlayer.Stop();
+        StopEmulationThread();
+        ScreenImage = null;
+        _screenBitmap = null;
+        _lastPresentedVersion = -1;
+        return true;
+    }
+
+    public bool Start()
+    {
+        if (!IsPoweredOn)
+        {
+            return PowerOn();
+        }
+
+        IsRunning = true;
+        _isRunningFlag = true;
+        _audioPlayer.SetPaused(_isUnlimitedSpeedFlag);
+        return true;
+    }
+
+    public bool Stop()
+    {
+        if (!IsPoweredOn)
+        {
+            return true;
+        }
+
+        IsRunning = false;
+        _isRunningFlag = false;
+        _audioPlayer.SetPaused(true);
+        return true;
+    }
 
     public bool InsertDisk(string filePath, int driveIndex = 0)
     {
@@ -385,6 +647,11 @@ public sealed partial class AmstradViewModel : ViewModelBase, ICpcKeyboardSink, 
 
     public bool Reset()
     {
+        if (!IsPoweredOn)
+        {
+            return false;
+        }
+
         DispatchUi(ResetMachine);
         return true;
     }
@@ -503,7 +770,7 @@ public sealed partial class AmstradViewModel : ViewModelBase, ICpcKeyboardSink, 
 
     private void OnUiPresentTick(object? sender, EventArgs e)
     {
-        if (_disposed)
+        if (_disposed || !IsPoweredOn)
         {
             return;
         }
@@ -532,8 +799,18 @@ public sealed partial class AmstradViewModel : ViewModelBase, ICpcKeyboardSink, 
 
     private void PresentLatestFrameOnUi()
     {
+        if (!IsPoweredOn)
+        {
+            return;
+        }
+
         if (_session.TryCopyPublishedFrame(ref _lastPresentedVersion, ref _uiFrameBuffer, out int width, out int height))
         {
+            if (PhosphorMode is MonitorPhosphorMode.Amber or MonitorPhosphorMode.Monochrome)
+            {
+                PngFrameExporter.ApplyPhosphorFilter(_uiFrameBuffer.AsSpan(0, width * height), PhosphorMode);
+            }
+
             if (_screenBitmap is null || _screenBitmap.PixelWidth != width || _screenBitmap.PixelHeight != height)
             {
                 // Amstrad CPC renders 768x272 (Mode 2 horizontal resolution × 272 PAL scanlines).
@@ -615,6 +892,7 @@ public sealed partial class AmstradViewModel : ViewModelBase, ICpcKeyboardSink, 
 
         _disposed = true;
         _uiPresentTimer?.Stop();
+        _ = _session.StopWavRecording();
         _audioPlayer.Dispose();
         StopEmulationThread();
         _userSettingsService.SettingsChanged -= OnUserSettingsChanged;

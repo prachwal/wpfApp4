@@ -23,12 +23,10 @@ public sealed class WorkspaceModule : IAppModule
 
         services.AddSingleton<WorkspaceViewModel>();
         services.AddSingleton<IAutoSaveParticipant>(sp => sp.GetRequiredService<WorkspaceViewModel>());
+        services.AddSingleton(new HomeTabDescriptor(ModuleId, "Nav_Workspace", typeof(WorkspaceViewModel), Order));
     }
 
-    public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() =>
-    [
-        new ModuleNavigationDescriptor(ModuleId, "Nav_Workspace", "\uE82D", typeof(WorkspaceViewModel), Order)
-    ];
+    public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() => [];
 
     public IReadOnlyList<Uri> GetResourceDictionaryUris() =>
     [
@@ -42,12 +40,25 @@ public sealed class WorkspaceModule : IAppModule
 
         ILocalizationService localizationService = services.GetRequiredService<ILocalizationService>();
         INavigationService navigationService = services.GetRequiredService<INavigationService>();
+        IModuleCatalog? moduleCatalog = services.GetService<IModuleCatalog>();
 
         commandRegistry.Register(new CommandPaletteItem(
             "nav.workspace",
             localizationService.GetString("Cmd_GoWorkspace"),
             localizationService.GetString("Cmd_CategoryNavigation"),
             "Ctrl+2",
-            () => navigationService.NavigateTo<WorkspaceViewModel>()));
+            () =>
+            {
+                IReadOnlyList<ModuleNavigationDescriptor>? homeNav = moduleCatalog?.GetModule("home")?.GetNavigationItems();
+                Type? homeType = homeNav is { Count: > 0 } ? homeNav[0].ViewModelType : null;
+                if (homeType is not null)
+                {
+                    _ = navigationService.NavigateToAsync(homeType, ModuleId);
+                }
+                else
+                {
+                    navigationService.NavigateTo<WorkspaceViewModel>();
+                }
+            }));
     }
 }

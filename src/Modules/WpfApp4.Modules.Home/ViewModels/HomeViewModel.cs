@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -9,21 +10,102 @@ using WpfApp4.Services;
 
 namespace WpfApp4.ViewModels;
 
+public sealed class HomeTabItem : ObservableObject
+{
+    private readonly ILocalizationService _localizationService;
+    private readonly Func<ViewModelBase?>? _contentFactory;
+    private ViewModelBase? _content;
+
+    public HomeTabItem(
+        string id,
+        string labelKey,
+        bool isOverview,
+        ILocalizationService localizationService,
+        Func<ViewModelBase?>? contentFactory = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        ArgumentException.ThrowIfNullOrWhiteSpace(labelKey);
+        ArgumentNullException.ThrowIfNull(localizationService);
+
+        Id = id;
+        LabelKey = labelKey;
+        IsOverview = isOverview;
+        _localizationService = localizationService;
+        _contentFactory = contentFactory;
+    }
+
+    public string Id { get; }
+
+    public string LabelKey { get; }
+
+    public string Header => _localizationService.GetString(LabelKey);
+
+    public bool IsOverview { get; }
+
+    public ViewModelBase? Content
+    {
+        get => _content;
+        private set => SetProperty(ref _content, value);
+    }
+
+    public ViewModelBase? EnsureContent()
+    {
+        if (IsOverview || _content is not null || _contentFactory is null)
+        {
+            return _content;
+        }
+
+        Content = _contentFactory();
+        return _content;
+    }
+
+    public void RefreshHeader()
+    {
+        OnPropertyChanged(nameof(Header));
+    }
+}
+
+public sealed record HomeLaunchTile(
+    string ModuleId,
+    string Glyph,
+    string Title,
+    bool IsEmulator);
+
 public sealed partial class HomeViewModel : ViewModelBase
 {
+    private const string OverviewTabId = "overview";
     private const string WorkspaceModuleId = "workspace";
     private const string SettingsModuleId = "settings";
+
+    private static readonly string[] EmulatorModuleIds =
+    [
+        "emulator",
+        "amstrad",
+        "msx",
+        "zxspectrum"
+    ];
+
+    private static readonly string[] ToolModuleIds =
+    [
+        "media",
+        "music",
+        "diagnostics",
+        "settings"
+    ];
 
     private readonly INavigationService _navigationService;
     private readonly ILocalizationService _localizationService;
     private readonly IModuleCatalog _moduleCatalog;
+    private bool _isActive;
 
     public HomeViewModel(
         INavigationService navigationService,
         IAppVersionProvider versionProvider,
         ILocalizationService localizationService,
         IModuleCatalog moduleCatalog,
-        IOptions<AppOptions> options)
+        IOptions<AppOptions> options,
+        IServiceProvider? serviceProvider = null,
+        IEnumerable<HomeTabDescriptor>? tabDescriptors = null)
     {
         ArgumentNullException.ThrowIfNull(navigationService);
         ArgumentNullException.ThrowIfNull(versionProvider);
@@ -40,6 +122,34 @@ public sealed partial class HomeViewModel : ViewModelBase
         FrameworkDescription = RuntimeInformation.FrameworkDescription;
         OperatingSystemDescription = RuntimeInformation.OSDescription;
 
+        Tabs =
+        [
+            new HomeTabItem(OverviewTabId, "Home_TabOverview", isOverview: true, _localizationService)
+        ];
+
+        if (tabDescriptors is not null)
+        {
+            foreach (HomeTabDescriptor descriptor in tabDescriptors.OrderBy(d => d.Order))
+            {
+                Func<ViewModelBase?>? factory = serviceProvider is not null
+                    ? () => serviceProvider.GetService(descriptor.ViewModelType) as ViewModelBase
+                    : null;
+
+                Tabs.Add(new HomeTabItem(
+                    descriptor.Id,
+                    descriptor.LabelKey,
+                    isOverview: false,
+                    _localizationService,
+                    factory));
+            }
+        }
+
+        SelectedTab = Tabs[0];
+
+        EmulatorTiles = [];
+        ToolTiles = [];
+        RefreshLaunchTiles();
+
         _localizationService.LanguageChanged += OnLanguageChanged;
     }
 
@@ -55,7 +165,18 @@ public sealed partial class HomeViewModel : ViewModelBase
 
     public string OperatingSystemDescription { get; }
 
-    public bool IsWorkspaceAvailable => GetModuleViewModelType(WorkspaceModuleId) is not null;
+    public ObservableCollection<HomeTabItem> Tabs { get; }
+
+    [ObservableProperty]
+    public partial HomeTabItem? SelectedTab { get; set; }
+
+    public ObservableCollection<HomeLaunchTile> EmulatorTiles { get; }
+
+    public ObservableCollection<HomeLaunchTile> ToolTiles { get; }
+
+    public bool IsWorkspaceAvailable =>
+        Tabs.Any(t => string.Equals(t.Id, WorkspaceModuleId, StringComparison.OrdinalIgnoreCase))
+        || GetModuleViewModelType(WorkspaceModuleId) is not null;
 
     public bool IsSettingsAvailable => GetModuleViewModelType(SettingsModuleId) is not null;
 
@@ -65,6 +186,40 @@ public sealed partial class HomeViewModel : ViewModelBase
     public partial int ClickCount { get; set; }
 
     public string ClickCountText => _localizationService.Format("Home_ClickCountFormat", ClickCount);
+
+    public override void OnNavigatedTo(object? parameter)
+    {
+        _isActive = true;
+
+        if (parameter is string tabId && !string.IsNullOrWhiteSpace(tabId))
+        {
+            HomeTabItem? targetTab = Tabs.FirstOrDefault(t => string.Equals(t.Id, tabId, StringComparison.OrdinalIgnoreCase));
+            if (targetTab is not null && !ReferenceEquals(SelectedTab, targetTab))
+            {
+                SelectedTab = targetTab;
+                return;
+            }
+        }
+
+        SelectedTab?.EnsureContent()?.OnNavigatedTo();
+    }
+
+    public override void OnNavigatedFrom()
+    {
+        _isActive = false;
+        SelectedTab?.Content?.OnNavigatedFrom();
+    }
+
+    partial void OnSelectedTabChanged(HomeTabItem? oldValue, HomeTabItem? newValue)
+    {
+        if (!_isActive)
+        {
+            return;
+        }
+
+        oldValue?.Content?.OnNavigatedFrom();
+        newValue?.EnsureContent()?.OnNavigatedTo();
+    }
 
     [RelayCommand]
     private void Increment()
@@ -80,9 +235,37 @@ public sealed partial class HomeViewModel : ViewModelBase
 
     private bool CanReset() => ClickCount > 0;
 
+    [RelayCommand]
+    private async Task OpenModuleAsync(string? moduleId)
+    {
+        if (string.IsNullOrWhiteSpace(moduleId))
+        {
+            return;
+        }
+
+        HomeTabItem? tab = Tabs.FirstOrDefault(t => string.Equals(t.Id, moduleId, StringComparison.OrdinalIgnoreCase));
+        if (tab is not null)
+        {
+            SelectedTab = tab;
+            return;
+        }
+
+        if (GetModuleViewModelType(moduleId) is { } viewModelType)
+        {
+            await _navigationService.NavigateToAsync(viewModelType).ConfigureAwait(true);
+        }
+    }
+
     [RelayCommand(CanExecute = nameof(CanOpenWorkspace))]
     private async Task OpenWorkspaceAsync()
     {
+        HomeTabItem? workspaceTab = Tabs.FirstOrDefault(t => string.Equals(t.Id, WorkspaceModuleId, StringComparison.OrdinalIgnoreCase));
+        if (workspaceTab is not null)
+        {
+            SelectedTab = workspaceTab;
+            return;
+        }
+
         if (GetModuleViewModelType(WorkspaceModuleId) is { } viewModelType)
         {
             await _navigationService.NavigateToAsync(viewModelType).ConfigureAwait(true);
@@ -119,9 +302,47 @@ public sealed partial class HomeViewModel : ViewModelBase
         return navigationItems.Count > 0 ? navigationItems[0].ViewModelType : null;
     }
 
+    private void RefreshLaunchTiles()
+    {
+        PopulateLaunchTiles(EmulatorTiles, EmulatorModuleIds, isEmulator: true);
+        PopulateLaunchTiles(ToolTiles, ToolModuleIds, isEmulator: false);
+    }
+
+    private void PopulateLaunchTiles(ObservableCollection<HomeLaunchTile> target, string[] moduleIds, bool isEmulator)
+    {
+        target.Clear();
+
+        foreach (string moduleId in moduleIds)
+        {
+            if (!_moduleCatalog.IsModuleLoaded(moduleId))
+            {
+                continue;
+            }
+
+            IAppModule? module = _moduleCatalog.GetModule(moduleId);
+            if (module is null)
+            {
+                continue;
+            }
+
+            IReadOnlyList<ModuleNavigationDescriptor> navItems = module.GetNavigationItems();
+            ModuleNavigationDescriptor? nav = navItems.Count > 0 ? navItems[0] : null;
+            string glyph = nav?.Glyph ?? "\uE80F";
+            string title = nav is not null ? _localizationService.GetString(nav.LabelKey) : module.Name;
+            target.Add(new HomeLaunchTile(module.Id, glyph, title, isEmulator));
+        }
+    }
+
     private void OnLanguageChanged(object? sender, CultureInfo culture)
     {
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(ClickCountText));
+
+        foreach (HomeTabItem tab in Tabs)
+        {
+            tab.RefreshHeader();
+        }
+
+        RefreshLaunchTiles();
     }
 }

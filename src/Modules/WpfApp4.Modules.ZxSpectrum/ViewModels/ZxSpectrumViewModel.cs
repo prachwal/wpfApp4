@@ -1,0 +1,833 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.Win32;
+using WpfApp4.Configuration;
+using WpfApp4.Emu.Machines.ZxSpectrum;
+using WpfApp4.Modules.ZxSpectrum.Behaviors;
+using WpfApp4.Modules.ZxSpectrum.Services;
+using WpfApp4.Services;
+
+namespace WpfApp4.ViewModels;
+
+/// <summary>
+/// Main ZX Spectrum MVVM ViewModel hosting the live ULA 352x296 display (50 Hz PAL background thread),
+/// Beeper + AY-3-8912 WinMM audio streaming, .tap cassette deck controls, Kempston joystick,
+/// and <see cref="IEmulatorRuntimeController"/> automation hooks.
+/// </summary>
+public sealed partial class ZxSpectrumViewModel :
+    ViewModelBase,
+    IZxKeyboardSink,
+    IEmulatorRuntimeController,
+    IEmulatorCaptureController,
+    IEmulatorDisplayOptions,
+    IEmulatorProfileSelector,
+    IDisposable
+{
+    public const string SpeedRealtime = "100%";
+    public const string SpeedUnlimited = "Unlimited";
+
+    private readonly ZxSpectrumEmulatorSession _session;
+    private readonly IUserSettingsService _userSettingsService;
+    private readonly ILocalizationService _localizationService;
+    private readonly WinMmZxAudioPlayer _audioPlayer;
+    private readonly DispatcherTimer? _uiPresentTimer;
+    private readonly Stopwatch _fpsWatch = Stopwatch.StartNew();
+    private CancellationTokenSource? _emuLoopCts;
+    private Thread? _emuThread;
+    private uint[] _uiFrameBuffer = [];
+    private WriteableBitmap? _screenBitmap;
+    private long _lastPresentedVersion = -1;
+    private long _emuFramesCompleted;
+    private long _lastFpsFrameCount;
+    private volatile bool _isRunningFlag;
+    private volatile bool _isUnlimitedSpeedFlag;
+    private bool _isSyncingModel;
+    private bool _disposed;
+
+    public ZxSpectrumViewModel(
+        ZxSpectrumEmulatorSession session,
+        IUserSettingsService userSettingsService,
+        ILocalizationService localizationService,
+        IGamepadInputService? gamepadInputService = null)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(userSettingsService);
+        ArgumentNullException.ThrowIfNull(localizationService);
+
+        _session = session;
+        _userSettingsService = userSettingsService;
+        _localizationService = localizationService;
+        _audioPlayer = new WinMmZxAudioPlayer(_session.ReadAudioSamples, _session.AudioSampleRate);
+
+        AvailableSpeedModes = [SpeedRealtime, SpeedUnlimited];
+        AvailableModels = ZxSpectrumEmulatorSession.AvailableModels;
+        AvailableProfileIds = [.. AvailableModels.Select(m => m.Id)];
+        AvailablePhosphorModes = Enum.GetValues<MonitorPhosphorMode>();
+        Controller = new ZxControllerViewModel(_session, _userSettingsService, _localizationService, gamepadInputService);
+
+        if (_userSettingsService.Current.MachineProfiles.TryGetValue(MachineId, out string? savedProfileId)
+            && !string.IsNullOrWhiteSpace(savedProfileId))
+        {
+            ZxSpectrumModel? savedModel = AvailableModels.FirstOrDefault(
+                m => string.Equals(m.Id, savedProfileId, StringComparison.OrdinalIgnoreCase));
+            if (savedModel is not null && !Equals(savedModel, _session.SelectedModel))
+            {
+                _session.Reconfigure(savedModel);
+            }
+        }
+
+        _isSyncingModel = true;
+        SelectedModel = _session.SelectedModel;
+        _isSyncingModel = false;
+
+        SelectedSpeedMode = SpeedRealtime;
+        UpdateRomBadge();
+        RefreshPeripheralState();
+        SyncAudioFromSettings(_userSettingsService.Current);
+
+        _userSettingsService.SettingsChanged += OnUserSettingsChanged;
+        _localizationService.LanguageChanged += OnLanguageChanged;
+
+        Dispatcher? uiDispatcher = Application.Current?.Dispatcher ?? Dispatcher.FromThread(Thread.CurrentThread);
+        if (uiDispatcher is not null)
+        {
+            _uiPresentTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Render, OnUiPresentTick, uiDispatcher);
+            _uiPresentTimer.Stop();
+        }
+    }
+
+    public ILocalizationService Loc => _localizationService;
+
+    public override string Title => _localizationService.GetString("Zx_Title");
+
+    public IReadOnlyList<string> AvailableSpeedModes { get; }
+
+    public IReadOnlyList<ZxSpectrumModel> AvailableModels { get; }
+
+    public IReadOnlyList<string> AvailableProfileIds { get; }
+
+    public IReadOnlyList<MonitorPhosphorMode> AvailablePhosphorModes { get; }
+
+    public string SelectedProfileId => SelectedModel.Id;
+
+    public ZxControllerViewModel Controller { get; }
+
+    [ObservableProperty]
+    public partial ZxSpectrumModel SelectedModel { get; set; } = ZxSpectrumEmulatorSession.AvailableModels[0];
+
+    [ObservableProperty]
+    public partial ImageSource? ScreenImage { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsPoweredOn { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool IsRunning { get; set; }
+
+    [ObservableProperty]
+    public partial bool ShowScanlines { get; set; }
+
+    [ObservableProperty]
+    public partial MonitorPhosphorMode PhosphorMode { get; set; } = MonitorPhosphorMode.Color;
+
+    [ObservableProperty]
+    public partial bool IsRecordingWav { get; set; }
+
+    [ObservableProperty]
+    public partial string SelectedSpeedMode { get; set; } = SpeedRealtime;
+
+    [ObservableProperty]
+    public partial string MountedTapeName { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool HasTapeLoaded { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsTapePlaying { get; set; }
+
+    [ObservableProperty]
+    public partial string TapeStatus { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial double TapeProgressPercent { get; set; }
+
+    [ObservableProperty]
+    public partial string CommandInputText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string RomBadgeText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string TelemetryText { get; set; } = "50 Hz • 0.0 FPS";
+
+    [ObservableProperty]
+    public partial string AudioBadgeText { get; set; } = "Beeper • 80%";
+
+    [ObservableProperty]
+    public partial string StatusMessage { get; set; } = string.Empty;
+
+    public override void OnNavigatedTo()
+    {
+        SyncAudioFromSettings(_userSettingsService.Current);
+        if (!IsPoweredOn)
+        {
+            return;
+        }
+
+        IsRunning = true;
+        _isRunningFlag = true;
+        _audioPlayer.SetPaused(_isUnlimitedSpeedFlag);
+        _audioPlayer.Start();
+        StartEmulationThread();
+        _uiPresentTimer?.Start();
+    }
+
+    public override void OnNavigatedFrom()
+    {
+        _uiPresentTimer?.Stop();
+        _audioPlayer.Stop();
+        StopEmulationThread();
+        IsRunning = false;
+    }
+
+    partial void OnSelectedSpeedModeChanged(string value)
+    {
+        bool unlimited = string.Equals(value, SpeedUnlimited, StringComparison.OrdinalIgnoreCase);
+        _isUnlimitedSpeedFlag = unlimited;
+        _audioPlayer.SetPaused(!_isRunningFlag || unlimited);
+    }
+
+    partial void OnSelectedModelChanged(ZxSpectrumModel value)
+    {
+        OnPropertyChanged(nameof(SelectedProfileId));
+        if (_isSyncingModel || value is null)
+        {
+            return;
+        }
+
+        ExecuteWithEmulationRestart(() => _session.Reconfigure(value), updateStatusFromRoms: true);
+        PersistSelectedProfile(value.Id);
+    }
+
+    partial void OnPhosphorModeChanged(MonitorPhosphorMode value)
+    {
+        _lastPresentedVersion = -1;
+        DispatchUi(PresentLatestFrameOnUi);
+    }
+
+    [RelayCommand]
+    private void TogglePower()
+    {
+        _ = IsPoweredOn ? PowerOff() : PowerOn();
+    }
+
+    [RelayCommand]
+    private void ToggleRunPause()
+    {
+        if (!IsPoweredOn)
+        {
+            _ = PowerOn();
+            return;
+        }
+
+        _ = IsRunning ? Stop() : Start();
+    }
+
+    [RelayCommand]
+    private void ResetMachine()
+    {
+        if (!IsPoweredOn)
+        {
+            return;
+        }
+
+        ExecuteWithEmulationRestart(_session.Reset);
+    }
+
+    private void ExecuteWithEmulationRestart(Action sessionAction, bool updateStatusFromRoms = false)
+    {
+        bool wasActive = _emuThread is not null;
+        if (wasActive)
+        {
+            StopEmulationThread();
+        }
+
+        _lastPresentedVersion = -1;
+        sessionAction();
+        UpdateRomBadge();
+        SyncAudioFromSettings(_userSettingsService.Current);
+        RefreshPeripheralState();
+        if (updateStatusFromRoms)
+        {
+            StatusMessage = _session.HasValidRoms ? string.Empty : _session.RomSourceDescription;
+        }
+
+        DispatchUi(PresentLatestFrameOnUi);
+
+        if (wasActive && IsPoweredOn)
+        {
+            IsRunning = true;
+            _isRunningFlag = true;
+            _audioPlayer.SetPaused(_isUnlimitedSpeedFlag);
+            StartEmulationThread();
+        }
+    }
+
+    [RelayCommand]
+    private void LoadTape()
+    {
+        OpenFileDialog dialog = new()
+        {
+            Title = _localizationService.GetString("Zx_TapeBrowseTitle"),
+            InitialDirectory = SampleDirectoryLocator.Resolve("zxspectrum") ?? string.Empty,
+            Filter = "ZX Spectrum Tape Images (*.tap)|*.tap|All files (*.*)|*.*"
+        };
+
+        if (dialog.ShowDialog() == true)
+        {
+            _ = LoadTape(dialog.FileName);
+        }
+    }
+
+    [RelayCommand]
+    private void PlayTape() => _ = TapeControl("play");
+
+    [RelayCommand]
+    private void StopTape() => _ = TapeControl("stop");
+
+    [RelayCommand]
+    private void RewindTape() => _ = TapeControl("rewind");
+
+    [RelayCommand]
+    private void EjectTape() => _ = TapeControl("eject");
+
+    [RelayCommand]
+    private void CaptureScreenshot()
+    {
+        SaveFileDialog dialog = new()
+        {
+            Title = "Save Screenshot",
+            Filter = "PNG Image (*.png)|*.png|All files (*.*)|*.*",
+            DefaultExt = ".png",
+            FileName = $"{MachineId}-{DateTime.Now:yyyyMMdd-HHmmss}.png"
+        };
+
+        if (dialog.ShowDialog() == true)
+        {
+            _ = SaveScreenshotToFile(dialog.FileName);
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleWavRecording()
+    {
+        if (IsRecordingWav)
+        {
+            _ = StopWavRecording();
+            return;
+        }
+
+        SaveFileDialog dialog = new()
+        {
+            Title = "Record Audio (WAV)",
+            Filter = "WAV Audio (*.wav)|*.wav|All files (*.*)|*.*",
+            DefaultExt = ".wav",
+            FileName = $"{MachineId}-{DateTime.Now:yyyyMMdd-HHmmss}.wav"
+        };
+
+        if (dialog.ShowDialog() == true)
+        {
+            _ = StartWavRecording(dialog.FileName);
+        }
+    }
+
+    [RelayCommand]
+    private void SendCommandText()
+    {
+        if (string.IsNullOrWhiteSpace(CommandInputText))
+        {
+            return;
+        }
+
+        _ = SendText(CommandInputText + "\r");
+        CommandInputText = string.Empty;
+    }
+
+    public void SendTextInput(string text) => _session.TypeAscii(text);
+
+    public void SetMatrixKey(int row, int col, bool pressed) => _session.SetKey(row, col, pressed);
+
+    public string MachineId => "zxspectrum";
+
+    public EmulatorRuntimeStatus GetStatus() => new(
+        MachineId,
+        SelectedModel.DisplayName,
+        IsRunning,
+        null,
+        _session.MountedTapePath,
+        TapeStatus,
+        ZxSpectrumEmulatorSession.ReadScreenText(),
+        IsPoweredOn);
+
+    public bool PowerOn()
+    {
+        IsPoweredOn = true;
+        IsRunning = true;
+        _isRunningFlag = true;
+        _lastPresentedVersion = -1;
+        _screenBitmap = null;
+
+        _session.Reset();
+        UpdateRomBadge();
+        SyncAudioFromSettings(_userSettingsService.Current);
+        RefreshPeripheralState();
+        DispatchUi(PresentLatestFrameOnUi);
+
+        if (_uiPresentTimer is not null)
+        {
+            _audioPlayer.SetPaused(_isUnlimitedSpeedFlag);
+            _audioPlayer.Start();
+            StartEmulationThread();
+            _uiPresentTimer.Start();
+        }
+
+        return true;
+    }
+
+    public bool PowerOff()
+    {
+        IsPoweredOn = false;
+        IsRunning = false;
+        _isRunningFlag = false;
+        _uiPresentTimer?.Stop();
+        _audioPlayer.Stop();
+        StopEmulationThread();
+        ScreenImage = null;
+        _screenBitmap = null;
+        _lastPresentedVersion = -1;
+        return true;
+    }
+
+    public bool Start()
+    {
+        if (!IsPoweredOn)
+        {
+            return PowerOn();
+        }
+
+        IsRunning = true;
+        _isRunningFlag = true;
+        _audioPlayer.SetPaused(_isUnlimitedSpeedFlag);
+        return true;
+    }
+
+    public bool Stop()
+    {
+        if (!IsPoweredOn)
+        {
+            return true;
+        }
+
+        IsRunning = false;
+        _isRunningFlag = false;
+        _audioPlayer.SetPaused(true);
+        return true;
+    }
+
+    public bool InsertDisk(string filePath, int driveIndex = 0) => false;
+
+    public bool EjectDisk(int driveIndex = 0) => false;
+
+    public bool LoadTape(string filePath)
+    {
+        bool ok = _session.LoadTape(filePath);
+        RefreshPeripheralState();
+        StatusMessage = ok
+            ? Path.GetFileName(filePath)
+            : (_session.LastError ?? string.Empty);
+        return ok;
+    }
+
+    public bool TapeControl(string action)
+    {
+        if (string.IsNullOrWhiteSpace(action))
+        {
+            return false;
+        }
+
+        bool ok = action.ToUpperInvariant() switch
+        {
+            "PLAY" => _session.TapePlay(),
+            "STOP" => _session.TapeStop(),
+            "REWIND" => _session.TapeRewind(),
+            "EJECT" => _session.TapeEject(),
+            _ => false
+        };
+
+        RefreshPeripheralState();
+        return ok;
+    }
+
+    public bool SendText(string text)
+    {
+        if (string.IsNullOrEmpty(text) || !_session.EnsureInitialized())
+        {
+            return false;
+        }
+
+        _session.TypeAscii(text);
+        return true;
+    }
+
+    public bool Reset()
+    {
+        if (!IsPoweredOn)
+        {
+            return false;
+        }
+
+        DispatchUi(ResetMachine);
+        return true;
+    }
+
+    public bool SaveScreenshotToFile(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath)
+            || !_session.TryCopyLatestFrameForCapture(out uint[] pixels, out int width, out int height))
+        {
+            return false;
+        }
+
+        try
+        {
+            PngFrameExporter.ApplyPhosphorFilter(pixels.AsSpan(0, width * height), PhosphorMode);
+            bool saved = PngFrameExporter.SaveBgra32(filePath, pixels, width, height);
+            if (saved)
+            {
+                StatusMessage = Path.GetFileName(filePath);
+            }
+
+            return saved;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            StatusMessage = ex.Message;
+            return false;
+        }
+    }
+
+    public bool StartWavRecording(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            return false;
+        }
+
+        try
+        {
+            _session.StartWavRecording(filePath);
+            IsRecordingWav = _session.IsRecordingWav;
+            StatusMessage = Path.GetFileName(filePath);
+            return IsRecordingWav;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            IsRecordingWav = _session.IsRecordingWav;
+            StatusMessage = ex.Message;
+            return false;
+        }
+    }
+
+    public string? StopWavRecording()
+    {
+        string? path = _session.StopWavRecording();
+        IsRecordingWav = _session.IsRecordingWav;
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            StatusMessage = Path.GetFileName(path);
+        }
+
+        return path;
+    }
+
+    public bool SelectProfile(string profileId)
+    {
+        if (string.IsNullOrWhiteSpace(profileId))
+        {
+            return false;
+        }
+
+        ZxSpectrumModel? match = AvailableModels.FirstOrDefault(
+            m => string.Equals(m.Id, profileId, StringComparison.OrdinalIgnoreCase));
+        if (match is null)
+        {
+            return false;
+        }
+
+        if (!Equals(SelectedModel, match))
+        {
+            SelectedModel = match;
+        }
+
+        return true;
+    }
+
+    public void StepSingleFrameForTest()
+    {
+        _ = _session.EnsureInitialized();
+        _ = _session.StepAndPublishFrame();
+        RefreshPeripheralState();
+        UpdateRomBadge();
+        SyncAudioFromSettings(_userSettingsService.Current);
+    }
+
+    private void StartEmulationThread()
+    {
+        if (_emuThread is not null)
+        {
+            return;
+        }
+
+        CancellationTokenSource cts = new();
+        _emuLoopCts = cts;
+        CancellationToken ct = cts.Token;
+
+        Thread thread = new(() => RunEmulationLoop(ct))
+        {
+            Name = "ZX-EmulatorLoop",
+            IsBackground = true,
+            Priority = ThreadPriority.AboveNormal
+        };
+        _emuThread = thread;
+        thread.Start();
+    }
+
+    private void StopEmulationThread()
+    {
+        _isRunningFlag = false;
+        CancellationTokenSource? cts = _emuLoopCts;
+        Thread? thread = _emuThread;
+        _emuLoopCts = null;
+        _emuThread = null;
+
+        if (cts is not null)
+        {
+            cts.Cancel();
+            if (thread is not null && thread.IsAlive && thread != Thread.CurrentThread)
+            {
+                thread.Join(millisecondsTimeout: 400);
+            }
+
+            cts.Dispose();
+        }
+    }
+
+    private void RunEmulationLoop(CancellationToken ct)
+    {
+        try
+        {
+            bool initialized = _session.EnsureInitialized();
+            DispatchUi(() =>
+            {
+                UpdateRomBadge();
+                if (!initialized)
+                {
+                    StatusMessage = _session.RomSourceDescription;
+                }
+            });
+
+            ZxSpectrumModel model = _session.SelectedModel;
+            long nextFrameTicks = Stopwatch.GetTimestamp();
+            double tickFrequency = Stopwatch.Frequency;
+            long framePeriodTicks = (long)Math.Round(tickFrequency * model.FrameTStates / (double)model.ClockHz);
+
+            while (!ct.IsCancellationRequested)
+            {
+                if (!_isRunningFlag || !_session.IsInitialized)
+                {
+                    Thread.Sleep(16);
+                    nextFrameTicks = Stopwatch.GetTimestamp();
+                    continue;
+                }
+
+                _ = _session.StepAndPublishFrame();
+                _ = Interlocked.Increment(ref _emuFramesCompleted);
+
+                if (_isUnlimitedSpeedFlag)
+                {
+                    nextFrameTicks = Stopwatch.GetTimestamp();
+                    continue;
+                }
+
+                nextFrameTicks += framePeriodTicks;
+                long now = Stopwatch.GetTimestamp();
+                long remainingTicks = nextFrameTicks - now;
+                if (remainingTicks > 0)
+                {
+                    double remainingMs = remainingTicks * 1000.0 / tickFrequency;
+                    if (remainingMs > 2.5)
+                    {
+                        Thread.Sleep((int)(remainingMs - 2.0));
+                    }
+
+                    while (!ct.IsCancellationRequested && !_isUnlimitedSpeedFlag && Stopwatch.GetTimestamp() < nextFrameTicks)
+                    {
+                        Thread.SpinWait(40);
+                    }
+                }
+                else if (remainingTicks < -framePeriodTicks * 3)
+                {
+                    nextFrameTicks = now;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private void OnUiPresentTick(object? sender, EventArgs e)
+    {
+        if (_disposed || !IsPoweredOn)
+        {
+            return;
+        }
+
+        if (IsRunning)
+        {
+            Controller.PollAndApply();
+        }
+
+        PresentLatestFrameOnUi();
+        RefreshPeripheralState();
+
+        if (_fpsWatch.ElapsedMilliseconds >= 500)
+        {
+            long currentFrames = Interlocked.Read(ref _emuFramesCompleted);
+            double fps = (currentFrames - _lastFpsFrameCount) / _fpsWatch.Elapsed.TotalSeconds;
+            _lastFpsFrameCount = currentFrames;
+            _fpsWatch.Restart();
+
+            ZxSpectrumModel model = _session.SelectedModel;
+            double nominalFps = (double)model.ClockHz / model.FrameTStates;
+            double speedPct = fps / nominalFps * 100.0;
+            string modeSuffix = _isUnlimitedSpeedFlag ? " MAX" : string.Empty;
+            TelemetryText = string.Create(CultureInfo.InvariantCulture, $"50 Hz • {fps:F1} FPS ({speedPct:F0}%{modeSuffix}) • {_session.TotalCycles / 1_000_000.0:F1}M cyc");
+        }
+    }
+
+    private void PresentLatestFrameOnUi()
+    {
+        if (!IsPoweredOn)
+        {
+            return;
+        }
+
+        if (_session.TryCopyPublishedFrame(ref _lastPresentedVersion, ref _uiFrameBuffer, out int width, out int height))
+        {
+            PngFrameExporter.ApplyPhosphorFilter(_uiFrameBuffer.AsSpan(0, width * height), PhosphorMode);
+            if (_screenBitmap is null || _screenBitmap.PixelWidth != width || _screenBitmap.PixelHeight != height)
+            {
+                // ULA renders 352x296 (256x192 active paper/ink + overscan border).
+                // Scale vertical DPI so WPF presents the authentic 4:3 CRT aspect ratio with zero CPU cost.
+                double dpiY = 96.0 * (height * 4.0) / (width * 3.0);
+                _screenBitmap = new WriteableBitmap(width, height, 96.0, dpiY, PixelFormats.Bgra32, null);
+                ScreenImage = _screenBitmap;
+            }
+
+            _screenBitmap.WritePixels(new Int32Rect(0, 0, width, height), _uiFrameBuffer, width * 4, 0);
+        }
+    }
+
+    private void RefreshPeripheralState()
+    {
+        ZxTapeState state = _session.GetTapeState();
+        HasTapeLoaded = state.HasTape;
+        IsTapePlaying = state.IsPlaying;
+        TapeProgressPercent = state.ProgressPercent;
+        MountedTapeName = state.HasTape && !string.IsNullOrWhiteSpace(state.TapeName)
+            ? state.TapeName
+            : _localizationService.GetString("Zx_NoTapeLoaded");
+        TapeStatus = !state.HasTape
+            ? "Empty"
+            : state.IsPlaying
+                ? string.Create(CultureInfo.InvariantCulture, $"Playing • {state.ProgressPercent:F0}%")
+                : string.Create(CultureInfo.InvariantCulture, $"Stopped • {state.ProgressPercent:F0}%");
+    }
+
+    private void UpdateRomBadge()
+    {
+        RomBadgeText = $"ROM: {_session.RomSourceDescription}";
+    }
+
+    private static void DispatchUi(Action action)
+    {
+        Dispatcher? uiDispatcher = Application.Current?.Dispatcher;
+        if (uiDispatcher is null || uiDispatcher.CheckAccess())
+        {
+            action();
+        }
+        else if (!uiDispatcher.HasShutdownStarted)
+        {
+            _ = uiDispatcher.BeginInvoke(DispatcherPriority.Normal, action);
+        }
+    }
+
+    private void OnUserSettingsChanged(object? sender, UserSettings settings)
+    {
+        SyncAudioFromSettings(settings);
+        Controller.RefreshFromSettings();
+    }
+
+    private void SyncAudioFromSettings(UserSettings settings)
+    {
+        _audioPlayer.UpdateSettings(settings.AudioDeviceId, settings.AudioVolumePercent, settings.AudioMuted);
+        string chipLabel = _session.SelectedModel.HasAy ? "AY + Beeper" : "Beeper";
+        string badge = settings.AudioMuted
+            ? $"{chipLabel} • Muted"
+            : string.Create(CultureInfo.InvariantCulture, $"{chipLabel} • {Math.Clamp(settings.AudioVolumePercent, 0, 100)}%");
+        DispatchUi(() => AudioBadgeText = badge);
+    }
+
+    private void PersistSelectedProfile(string profileId)
+    {
+        _ = _userSettingsService.UpdateAsync(settings =>
+        {
+            Dictionary<string, string> profiles = new(settings.MachineProfiles, StringComparer.OrdinalIgnoreCase)
+            {
+                [MachineId] = profileId
+            };
+            return settings with { MachineProfiles = profiles };
+        });
+    }
+
+    private void OnLanguageChanged(object? sender, CultureInfo e)
+    {
+        OnPropertyChanged(nameof(Title));
+        RefreshPeripheralState();
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _uiPresentTimer?.Stop();
+        _ = _session.StopWavRecording();
+        IsRecordingWav = false;
+        _audioPlayer.Dispose();
+        StopEmulationThread();
+        _userSettingsService.SettingsChanged -= OnUserSettingsChanged;
+        _localizationService.LanguageChanged -= OnLanguageChanged;
+    }
+}

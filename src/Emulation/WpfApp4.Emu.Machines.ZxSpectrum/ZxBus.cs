@@ -1,0 +1,351 @@
+using System.Runtime.CompilerServices;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Devices.Audio;
+using WpfApp4.Emu.Devices.Ay;
+
+namespace WpfApp4.Emu.Machines.ZxSpectrum;
+
+/// <summary>
+/// ZX Spectrum system bus: 16-bit memory map, ULA ($FE), 128K/$7FFD and +3/$1FFD paging,
+/// AY-3-8910 ($FFFD/$BFFD), Kempston joystick ($1F), tape EAR, 44.1 kHz mixed audio, and thread-safe BGRA32 frames.
+/// </summary>
+public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudioStreamSource, IJoystickInput
+{
+    public const int SampleRateHz = 44_100;
+    private const int TextColumns = 32;
+    private const int TextRows = 24;
+
+    private static readonly byte[] BlankTextCells = CreateBlankTextCells();
+
+    private readonly PcmRing _pcm = new(SampleRateHz);
+    private readonly Lock _frameLock = new();
+    private uint[] _frontFrame = new uint[ZxUla.FrameWidth * ZxUla.FrameHeight];
+    private uint[] _backFrame = new uint[ZxUla.FrameWidth * ZxUla.FrameHeight];
+    private IInterruptible? _cpu;
+    private long _frameVersion;
+    private long _ayRemainder;
+    private long _sampleAccumulator;
+    private double _beeperTargetSum;
+    private long _sampleCyclesAccumulated;
+    private float _beeperLp;
+    private float _beeperDc;
+    private short _lastSample;
+    private JoystickButtons _joystick1;
+    private byte _kempstonByte;
+
+    public ZxBus(ZxSpectrumModel model, ZxMemory memory, ZxUla ula, ZxKeyboard keyboard, ZxTapeDeck tape)
+    {
+        Model = model ?? throw new ArgumentNullException(nameof(model));
+        Memory = memory ?? throw new ArgumentNullException(nameof(memory));
+        Ula = ula ?? throw new ArgumentNullException(nameof(ula));
+        Keyboard = keyboard ?? throw new ArgumentNullException(nameof(keyboard));
+        Tape = tape ?? throw new ArgumentNullException(nameof(tape));
+        Ay = model.HasAy ? new Ay38910(model.ClockHz / 2) : null;
+    }
+
+    public string Name => $"{Model.DisplayName} bus";
+
+    public ZxSpectrumModel Model { get; }
+
+    public ZxMemory Memory { get; }
+
+    public ZxUla Ula { get; }
+
+    public ZxKeyboard Keyboard { get; }
+
+    public ZxTapeDeck Tape { get; }
+
+    public Ay38910? Ay { get; }
+
+    public void AttachCpu(IInterruptible cpu) => _cpu = cpu ?? throw new ArgumentNullException(nameof(cpu));
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public byte Read(uint address) => Memory.Read((ushort)address);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Write(uint address, byte value) => Memory.Write((ushort)address, value);
+
+    public byte In(ushort port)
+    {
+        if ((port & 0xFF) == 0x1F)
+        {
+            return _kempstonByte;
+        }
+
+        if (Ay is not null && (port & 0xC002) == 0xC000)
+        {
+            return Ay.ReadRegister(Ay.SelectedRegister);
+        }
+
+        if ((port & 1) == 0)
+        {
+            return Ula.ReadPort(port);
+        }
+
+        return 0xFF;
+    }
+
+    public void Out(ushort port, byte value)
+    {
+        if (Model.HasPlus3SpecialPaging)
+        {
+            if ((port & 0xF002) == 0x1000)
+            {
+                Memory.WriteSpecialPlus3(value);
+            }
+
+            if ((port & 0xC002) == 0x4000)
+            {
+                Memory.WritePaging128(value);
+            }
+        }
+        else if (Model.Has128Paging && (port & 0x8002) == 0)
+        {
+            Memory.WritePaging128(value);
+        }
+
+        if (Ay is not null)
+        {
+            if ((port & 0xC002) == 0xC000)
+            {
+                Ay.Out(0, value);
+            }
+            else if ((port & 0xC002) == 0x8000)
+            {
+                Ay.Out(1, value);
+            }
+        }
+
+        if ((port & 1) == 0)
+        {
+            Ula.WritePort(value);
+        }
+    }
+
+    public void Reset()
+    {
+        Memory.Reset();
+        Ula.Reset();
+        Keyboard.Reset();
+        Tape.Reset();
+        Ay?.Reset();
+
+        _ayRemainder = 0;
+        _sampleAccumulator = 0;
+        _beeperTargetSum = 0;
+        _sampleCyclesAccumulated = 0;
+        _beeperLp = 0;
+        _beeperDc = 0;
+        _lastSample = 0;
+        _pcm.Clear();
+
+        Ula.RenderFrame(Memory.GetScreenBankSpan(), _backFrame);
+        lock (_frameLock)
+        {
+            Array.Copy(_backFrame, _frontFrame, _frontFrame.Length);
+            _frameVersion++;
+        }
+
+        _cpu?.SetIrq(false);
+    }
+
+    public void Advance(long cycles)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(cycles);
+        if (cycles == 0)
+        {
+            return;
+        }
+
+        Keyboard.Advance(cycles);
+        Tape.Advance(cycles);
+        Ula.EarLevel = Tape.EarLevel;
+
+        AdvanceAudioAndAy(cycles);
+
+        Ula.Advance(cycles, Memory.GetScreenBankSpan(), _backFrame, out bool frameCompleted);
+        if (frameCompleted)
+        {
+            lock (_frameLock)
+            {
+                (_frontFrame, _backFrame) = (_backFrame, _frontFrame);
+                _frameVersion++;
+            }
+        }
+
+        _cpu?.SetIrq(Ula.InterruptActive);
+    }
+
+    // --- Video ---
+
+    public (int Width, int Height) FrameSize => (ZxUla.FrameWidth, ZxUla.FrameHeight);
+
+    public long FrameVersion
+    {
+        get
+        {
+            lock (_frameLock)
+            {
+                return _frameVersion;
+            }
+        }
+    }
+
+    public long CopyFrameTo(Span<uint> argb)
+    {
+        lock (_frameLock)
+        {
+            _frontFrame.CopyTo(argb);
+            return _frameVersion;
+        }
+    }
+
+    public int Columns => TextColumns;
+
+    public int Rows => TextRows;
+
+    public ReadOnlySpan<byte> TextCells => BlankTextCells;
+
+    public long CopyTextCellsTo(Span<byte> destination)
+    {
+        destination.Fill((byte)' ');
+        return FrameVersion;
+    }
+
+    // --- Audio ---
+
+    public int SampleRate => _pcm.SampleRate;
+
+    public int ReadSamples(Span<short> destination)
+    {
+        int count = _pcm.Read(destination);
+        if (count > 0)
+        {
+            _lastSample = destination[count - 1];
+        }
+
+        destination[count..].Fill(_lastSample);
+        return count;
+    }
+
+    // --- Joystick (Kempston) ---
+
+    public int JoystickPorts => 1;
+
+    public void SetJoystick(int port, JoystickButtons buttons)
+    {
+        ArgumentOutOfRangeException.ThrowIfNotEqual(port, 1);
+        _joystick1 = buttons;
+
+        byte value = 0;
+        if ((buttons & JoystickButtons.Right) != 0)
+        {
+            value |= 0x01;
+        }
+
+        if ((buttons & JoystickButtons.Left) != 0)
+        {
+            value |= 0x02;
+        }
+
+        if ((buttons & JoystickButtons.Down) != 0)
+        {
+            value |= 0x04;
+        }
+
+        if ((buttons & JoystickButtons.Up) != 0)
+        {
+            value |= 0x08;
+        }
+
+        if ((buttons & JoystickButtons.Fire) != 0)
+        {
+            value |= 0x10;
+        }
+
+        _kempstonByte = value;
+    }
+
+    public JoystickButtons GetJoystick(int port)
+    {
+        ArgumentOutOfRangeException.ThrowIfNotEqual(port, 1);
+        return _joystick1;
+    }
+
+    private void AdvanceAudioAndAy(long cycles)
+    {
+        long clockHz = Model.ClockHz;
+        double beeperTarget = Ula.SpeakerOutput ? 12000.0 : (Ula.MicOutput ? 2000.0 : 0.0);
+
+        Span<short> pcmBatch = stackalloc short[128];
+        int batchCount = 0;
+
+        while (cycles > 0)
+        {
+            long remainingToSample = clockHz - _sampleAccumulator;
+            long cyclesToSample = (remainingToSample + SampleRateHz - 1) / SampleRateHz;
+
+            if (cycles < cyclesToSample)
+            {
+                AdvanceAySubChunk(cycles);
+                _beeperTargetSum += beeperTarget * cycles;
+                _sampleCyclesAccumulated += cycles;
+                _sampleAccumulator += cycles * SampleRateHz;
+                break;
+            }
+
+            AdvanceAySubChunk(cyclesToSample);
+            _beeperTargetSum += beeperTarget * cyclesToSample;
+            _sampleCyclesAccumulated += cyclesToSample;
+            _sampleAccumulator += cyclesToSample * SampleRateHz - clockHz;
+            cycles -= cyclesToSample;
+
+            float avgBeeper = (float)(_beeperTargetSum / _sampleCyclesAccumulated);
+            _beeperTargetSum = 0;
+            _sampleCyclesAccumulated = 0;
+
+            _beeperLp += (avgBeeper - _beeperLp) * 0.45f;
+            _beeperDc += (_beeperLp - _beeperDc) * 0.002f;
+            float beeper = _beeperLp - _beeperDc;
+
+            float aySample = Ay is not null ? Ay.Output * 0.75f : 0f;
+            int mixed = (int)(beeper + aySample);
+            pcmBatch[batchCount++] = (short)Math.Clamp(mixed, short.MinValue, short.MaxValue);
+
+            if (batchCount == pcmBatch.Length)
+            {
+                _pcm.Write(pcmBatch);
+                batchCount = 0;
+            }
+        }
+
+        if (batchCount > 0)
+        {
+            _pcm.Write(pcmBatch[..batchCount]);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void AdvanceAySubChunk(long cpuCycles)
+    {
+        if (Ay is null)
+        {
+            return;
+        }
+
+        _ayRemainder += cpuCycles;
+        long ayTicks = _ayRemainder >> 1;
+        if (ayTicks > 0)
+        {
+            _ayRemainder &= 1;
+            Ay.Advance(ayTicks);
+        }
+    }
+
+    private static byte[] CreateBlankTextCells()
+    {
+        byte[] cells = new byte[TextColumns * TextRows];
+        Array.Fill(cells, (byte)' ');
+        return cells;
+    }
+}

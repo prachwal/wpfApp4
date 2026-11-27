@@ -465,4 +465,122 @@ public sealed class AmstradViewModelTests
             Assert.Equal(JoystickButtons.None, session.GetJoystick(2));
         }
     }
+
+    [Fact]
+    public void AmstradViewModel_PowerAndExecutionControls_TransitionStateCleanly()
+    {
+        CpcEmulatorSession session = new();
+        StubUserSettingsService settings = new();
+        StubLocalizationService loc = new();
+        using AmstradViewModel vm = new(session, settings, loc);
+
+        Assert.True(vm.IsPoweredOn);
+        Assert.True(vm.GetStatus().IsPoweredOn);
+
+        Assert.True(vm.Start());
+        Assert.True(vm.IsRunning);
+
+        Assert.True(vm.Stop());
+        Assert.False(vm.IsRunning);
+        Assert.True(vm.IsPoweredOn);
+
+        Assert.True(vm.Start());
+        Assert.True(vm.IsRunning);
+
+        Assert.True(vm.PowerOff());
+        Assert.False(vm.IsPoweredOn);
+        Assert.False(vm.IsRunning);
+        Assert.Null(vm.ScreenImage);
+        Assert.False(vm.GetStatus().IsPoweredOn);
+        Assert.False(vm.Reset());
+        Assert.True(vm.Stop());
+        Assert.False(vm.IsPoweredOn);
+
+        Assert.True(vm.PowerOn());
+        Assert.True(vm.IsPoweredOn);
+        Assert.True(vm.IsRunning);
+        Assert.True(vm.GetStatus().IsPoweredOn);
+        Assert.True(vm.Reset());
+    }
+
+    [Fact]
+    public async Task AmstradViewModel_Phase1Contracts_CaptureDisplayAndProfilePersistenceWork()
+    {
+        CpcEmulatorSession session = new();
+        StubUserSettingsService settings = new();
+        StubLocalizationService loc = new();
+        using AmstradViewModel vm = new(session, settings, loc);
+
+        IEmulatorCaptureController capture = vm;
+        IEmulatorDisplayOptions display = vm;
+        IEmulatorProfileSelector profiles = vm;
+
+        // IEmulatorProfileSelector + persistence to UserSettings.MachineProfiles["amstrad"]
+        Assert.Equal("cpc6128", profiles.SelectedProfileId);
+        Assert.Equal(["cpc6128", "cpc464"], profiles.AvailableProfileIds);
+        Assert.False(profiles.SelectProfile("invalid"));
+        Assert.True(profiles.SelectProfile("cpc464"));
+        Assert.Equal("cpc464", profiles.SelectedProfileId);
+        await Task.Delay(20);
+        Assert.True(settings.Current.MachineProfiles.TryGetValue("amstrad", out string? savedProfileId));
+        Assert.Equal("cpc464", savedProfileId);
+
+        // Restoring saved profile from UserSettings on construction
+        CpcEmulatorSession restoredSession = new();
+        using AmstradViewModel restoredVm = new(restoredSession, settings, loc);
+        Assert.Equal("cpc464", restoredVm.SelectedProfileId);
+        Assert.Equal(CpcModel.Cpc464, restoredSession.Model);
+
+        // Switch back to cpc6128 for capture tests
+        Assert.True(profiles.SelectProfile("cpc6128"));
+
+        // IEmulatorDisplayOptions + GreenMonitor sync
+        Assert.Equal(MonitorPhosphorMode.Color, display.PhosphorMode);
+        Assert.False(vm.GreenMonitor);
+        vm.GreenMonitor = true;
+        Assert.Equal(MonitorPhosphorMode.Green, display.PhosphorMode);
+        Assert.True(session.GreenMonitor);
+
+        display.PhosphorMode = MonitorPhosphorMode.Amber;
+        Assert.False(vm.GreenMonitor);
+        Assert.False(session.GreenMonitor);
+        display.ShowScanlines = true;
+        Assert.True(display.ShowScanlines);
+
+        if (!session.HasValidRoms)
+        {
+            return;
+        }
+
+        vm.StepSingleFrameForTest();
+
+        string tempDir = Path.Combine(Path.GetTempPath(), $"WpfApp4CpcCap_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string pngPath = Path.Combine(tempDir, "cpc-amber.png");
+            Assert.True(capture.SaveScreenshotToFile(pngPath));
+            byte[] pngBytes = File.ReadAllBytes(pngPath);
+            Assert.True(pngBytes.Length > 64);
+            Assert.Equal(0x89, pngBytes[0]);
+
+            string wavPath = Path.Combine(tempDir, "cpc-ay.wav");
+            Assert.False(capture.IsRecordingWav);
+            Assert.True(capture.StartWavRecording(wavPath));
+            Assert.True(capture.IsRecordingWav);
+            short[] pcm = new short[882];
+            _ = session.ReadAudioSamples(pcm);
+            string? stoppedPath = capture.StopWavRecording();
+            Assert.False(capture.IsRecordingWav);
+            Assert.Equal(Path.GetFullPath(wavPath), stoppedPath);
+            Assert.True(File.ReadAllBytes(wavPath).Length > 44);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
 }

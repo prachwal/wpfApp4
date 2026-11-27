@@ -45,6 +45,9 @@ public sealed record UserSettings
     [SuppressMessage("Usage", "CA2227:Collection properties should be read only", Justification = "JSON-serializable user settings dictionary.")]
     public Dictionary<string, Dictionary<string, string>> ControllerTargetMappings { get; set; } = new(StringComparer.Ordinal);
 
+    [SuppressMessage("Usage", "CA2227:Collection properties should be read only", Justification = "JSON-serializable user settings dictionary.")]
+    public Dictionary<string, string> MachineProfiles { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
     [SuppressMessage("Design", "CA1002:Do not expose generic lists", Justification = "JSON-serializable user settings collection.")]
     [SuppressMessage("Usage", "CA2227:Collection properties should be read only", Justification = "JSON-serializable user settings collection.")]
     public List<RecentFileEntry> RecentFiles { get; set; } = [];
@@ -85,6 +88,7 @@ public sealed record UserSettings
             && string.Equals(ControllerTargetProfileId, other.ControllerTargetProfileId, StringComparison.Ordinal)
             && DictionariesEqual(ControllerMappings, other.ControllerMappings)
             && NestedDictionariesEqual(ControllerTargetMappings, other.ControllerTargetMappings)
+            && DictionariesEqual(MachineProfiles, other.MachineProfiles)
             && RecentFiles.SequenceEqual(other.RecentFiles);
     }
 
@@ -146,6 +150,7 @@ public sealed record UserSettings
         hash.Add(ControllerTargetProfileId, StringComparer.Ordinal);
         hash.Add(ControllerMappings.Count);
         hash.Add(ControllerTargetMappings.Count);
+        hash.Add(MachineProfiles.Count);
 
         foreach (RecentFileEntry entry in RecentFiles)
         {

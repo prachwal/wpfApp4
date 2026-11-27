@@ -99,6 +99,9 @@ public sealed class MsxViewModelTests
             return;
         }
 
+        // Switch to Philips VG-8020 (BASIC + Disk) to verify MSX-BASIC boot prompt
+        MsxBiosProfile vg8020Disk = MsxEmulatorSession.AvailableBiosProfiles.First(p => p.Id == "vg8020-disk");
+        session.Reconfigure(vg8020Disk);
         Assert.True(session.EnsureInitialized());
         Assert.True(session.IsInitialized);
 
@@ -233,6 +236,8 @@ public sealed class MsxViewModelTests
     public void MsxViewModel_BootsMsxDosFromDisk_WhenLocalRomsAndSampleDiskPresent()
     {
         MsxEmulatorSession session = new();
+        MsxBiosProfile vg8020Disk = MsxEmulatorSession.AvailableBiosProfiles.First(p => p.Id == "vg8020-disk");
+        session.Reconfigure(vg8020Disk);
         string? sampleDir = SampleDirectoryLocator.Resolve("msx");
         string? dskPath = sampleDir is not null ? Path.Combine(sampleDir, "MSX DOS.DSK") : null;
         if (!session.HasValidRoms || !session.HasFloppyController || dskPath is null || !File.Exists(dskPath))
@@ -414,18 +419,18 @@ public sealed class MsxViewModelTests
     }
 
     [Fact]
-    public void MsxViewModel_BiosProfileSelection_DefaultsToVg8020AndReconfiguresSession()
+    public void MsxViewModel_BiosProfileSelection_DefaultsToCbiosWithLogoAndReconfiguresSession()
     {
         Assert.Equal(5, MsxEmulatorSession.AvailableBiosProfiles.Count);
-        Assert.Equal("vg8020-disk", MsxEmulatorSession.AvailableBiosProfiles[0].Id);
-        Assert.Equal("vg8020_basic-bios1.rom", MsxEmulatorSession.AvailableBiosProfiles[0].BiosFileName);
-        Assert.Equal("cf-3300_disk.rom", MsxEmulatorSession.AvailableBiosProfiles[0].DiskRomFileName);
-        Assert.Equal("vg8020", MsxEmulatorSession.AvailableBiosProfiles[1].Id);
+        Assert.Equal("cbios", MsxEmulatorSession.AvailableBiosProfiles[0].Id);
+        Assert.Equal("cbios_msx1_br.rom", MsxEmulatorSession.AvailableBiosProfiles[0].BiosFileName);
+        Assert.Null(MsxEmulatorSession.AvailableBiosProfiles[0].DiskRomFileName);
+        Assert.Equal("vg8020-disk", MsxEmulatorSession.AvailableBiosProfiles[1].Id);
         Assert.Equal("vg8020_basic-bios1.rom", MsxEmulatorSession.AvailableBiosProfiles[1].BiosFileName);
-        Assert.Null(MsxEmulatorSession.AvailableBiosProfiles[1].DiskRomFileName);
-        Assert.Equal("cf3300-disk", MsxEmulatorSession.AvailableBiosProfiles[2].Id);
-        Assert.Equal("vg8010", MsxEmulatorSession.AvailableBiosProfiles[3].Id);
-        Assert.Equal("cbios", MsxEmulatorSession.AvailableBiosProfiles[4].Id);
+        Assert.Equal("cf-3300_disk.rom", MsxEmulatorSession.AvailableBiosProfiles[1].DiskRomFileName);
+        Assert.Equal("vg8020", MsxEmulatorSession.AvailableBiosProfiles[2].Id);
+        Assert.Equal("cf3300-disk", MsxEmulatorSession.AvailableBiosProfiles[3].Id);
+        Assert.Equal("vg8010", MsxEmulatorSession.AvailableBiosProfiles[4].Id);
 
         MsxEmulatorSession session = new();
         StubUserSettingsService settings = new();
@@ -433,7 +438,7 @@ public sealed class MsxViewModelTests
         using MsxViewModel vm = new(session, settings, loc);
 
         Assert.Same(MsxEmulatorSession.AvailableBiosProfiles, vm.AvailableBiosProfiles);
-        Assert.Equal("vg8020-disk", session.SelectedBiosProfile.Id);
+        Assert.Equal("cbios", session.SelectedBiosProfile.Id);
         Assert.Equal(session.SelectedBiosProfile, vm.SelectedBiosProfile);
 
         if (!session.HasValidRoms)
@@ -441,11 +446,23 @@ public sealed class MsxViewModelTests
             return;
         }
 
+        Assert.False(vm.HasFloppyController);
+        Assert.True(
+            vm.RomBadgeText is "ROM: cbios_msx1_br.rom" or "ROM: cbios_main_msx1_br.rom",
+            $"Unexpected C-BIOS badge: {vm.RomBadgeText}");
+
+        // Switch to Philips VG-8020 (BASIC + Disk)
+        MsxBiosProfile vg8020Disk = MsxEmulatorSession.AvailableBiosProfiles[1];
+        vm.SelectedBiosProfile = vg8020Disk;
+
+        Assert.Equal(vg8020Disk, session.SelectedBiosProfile);
+        Assert.True(session.HasFloppyController);
         Assert.True(vm.HasFloppyController);
-        Assert.Contains("vg8020_basic-bios1.rom", vm.RomBadgeText, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("ROM: vg8020_basic-bios1.rom + cf-3300_disk.rom", vm.RomBadgeText);
+        Assert.Equal(0, session.TotalCycles);
 
         // Switch to Philips VG-8020 (BASIC only, no disk ROM)
-        MsxBiosProfile vg8020Basic = MsxEmulatorSession.AvailableBiosProfiles[1];
+        MsxBiosProfile vg8020Basic = MsxEmulatorSession.AvailableBiosProfiles[2];
         vm.SelectedBiosProfile = vg8020Basic;
 
         Assert.Equal(vg8020Basic, session.SelectedBiosProfile);
@@ -455,7 +472,7 @@ public sealed class MsxViewModelTests
         Assert.Equal(0, session.TotalCycles);
 
         // Switch to Philips VG-8010 (no disk ROM)
-        MsxBiosProfile vg8010 = MsxEmulatorSession.AvailableBiosProfiles[3];
+        MsxBiosProfile vg8010 = MsxEmulatorSession.AvailableBiosProfiles[4];
         vm.SelectedBiosProfile = vg8010;
 
         Assert.Equal(vg8010, session.SelectedBiosProfile);
@@ -464,16 +481,8 @@ public sealed class MsxViewModelTests
         Assert.Equal("ROM: vg8010_basic-bios1.rom", vm.RomBadgeText);
         Assert.Equal(0, session.TotalCycles);
 
-        // Switch to C-BIOS 0.29 (Cartridges)
-        MsxBiosProfile cbios = MsxEmulatorSession.AvailableBiosProfiles[4];
-        vm.SelectedBiosProfile = cbios;
-
-        Assert.Equal(cbios, session.SelectedBiosProfile);
-        Assert.False(vm.HasFloppyController);
-        Assert.Equal("ROM: cbios_main_msx1_br.rom", vm.RomBadgeText);
-
         // Switch to National CF-3300 + Disk
-        MsxBiosProfile cf3300 = MsxEmulatorSession.AvailableBiosProfiles[2];
+        MsxBiosProfile cf3300 = MsxEmulatorSession.AvailableBiosProfiles[3];
         vm.SelectedBiosProfile = cf3300;
 
         Assert.Equal(cf3300, session.SelectedBiosProfile);
@@ -485,5 +494,121 @@ public sealed class MsxViewModelTests
         Assert.True(session.TryCopyPublishedFrame(ref version, ref pixels, out int width, out int height));
         Assert.Equal(MsxEmulatorSession.FrameWidth, width);
         Assert.Equal(MsxEmulatorSession.FrameHeight, height);
+    }
+
+    [Fact]
+    public void MsxViewModel_PowerAndExecutionControls_TransitionStateCleanly()
+    {
+        MsxEmulatorSession session = new();
+        StubUserSettingsService settings = new();
+        StubLocalizationService loc = new();
+        using MsxViewModel vm = new(session, settings, loc);
+
+        Assert.True(vm.IsPoweredOn);
+        Assert.True(vm.GetStatus().IsPoweredOn);
+
+        Assert.True(vm.Start());
+        Assert.True(vm.IsRunning);
+
+        Assert.True(vm.Stop());
+        Assert.False(vm.IsRunning);
+        Assert.True(vm.IsPoweredOn);
+
+        Assert.True(vm.Start());
+        Assert.True(vm.IsRunning);
+
+        Assert.True(vm.PowerOff());
+        Assert.False(vm.IsPoweredOn);
+        Assert.False(vm.IsRunning);
+        Assert.Null(vm.ScreenImage);
+        Assert.False(vm.GetStatus().IsPoweredOn);
+        Assert.False(vm.Reset());
+        Assert.True(vm.Stop());
+        Assert.False(vm.IsPoweredOn);
+
+        Assert.True(vm.PowerOn());
+        Assert.True(vm.IsPoweredOn);
+        Assert.True(vm.IsRunning);
+        Assert.True(vm.GetStatus().IsPoweredOn);
+        Assert.True(vm.Reset());
+    }
+
+    [Fact]
+    public void MsxViewModel_CaptureDisplayOptionsAndProfilePersistence_WorkCorrectly()
+    {
+        MsxEmulatorSession session = new();
+        StubUserSettingsService settings = new();
+        StubLocalizationService loc = new();
+        using MsxViewModel vm = new(session, settings, loc);
+
+        IEmulatorDisplayOptions displayOptions = vm;
+        Assert.Equal(MonitorPhosphorMode.Color, displayOptions.PhosphorMode);
+        Assert.False(displayOptions.ShowScanlines);
+        Assert.Equal(4, vm.AvailablePhosphorModes.Count);
+
+        displayOptions.PhosphorMode = MonitorPhosphorMode.Green;
+        displayOptions.ShowScanlines = true;
+        Assert.Equal(MonitorPhosphorMode.Green, vm.PhosphorMode);
+        Assert.True(vm.ShowScanlines);
+
+        IEmulatorProfileSelector profileSelector = vm;
+        Assert.Equal("cbios", profileSelector.SelectedProfileId);
+        Assert.Equal(MsxEmulatorSession.AvailableBiosProfiles.Select(p => p.Id), profileSelector.AvailableProfileIds);
+        Assert.False(profileSelector.SelectProfile("missing-profile"));
+        Assert.True(profileSelector.SelectProfile("vg8020"));
+        Assert.Equal("vg8020", profileSelector.SelectedProfileId);
+        Assert.Equal("vg8020", session.SelectedBiosProfile.Id);
+        Assert.True(settings.Current.MachineProfiles.TryGetValue("msx", out string? persistedId));
+        Assert.Equal("vg8020", persistedId);
+
+        MsxEmulatorSession restoredSession = new();
+        using MsxViewModel restoredVm = new(restoredSession, settings, loc);
+        Assert.Equal("vg8020", restoredVm.SelectedProfileId);
+        Assert.Equal("vg8020", restoredSession.SelectedBiosProfile.Id);
+
+        IEmulatorCaptureController capture = vm;
+        Assert.False(capture.IsRecordingWav);
+        Assert.False(capture.SaveScreenshotToFile(string.Empty));
+
+        string tempDir = Path.Combine(Path.GetTempPath(), $"wpfapp4-msx-capture-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string wavPath = Path.Combine(tempDir, "capture.wav");
+            Assert.True(capture.StartWavRecording(wavPath));
+            Assert.True(capture.IsRecordingWav);
+
+            if (session.HasValidRoms)
+            {
+                vm.StepSingleFrameForTest();
+                short[] pcm = new short[735];
+                _ = session.ReadAudioSamples(pcm);
+            }
+
+            string? stoppedPath = capture.StopWavRecording();
+            Assert.Equal(Path.GetFullPath(wavPath), stoppedPath);
+            Assert.False(capture.IsRecordingWav);
+            Assert.True(File.Exists(wavPath));
+            byte[] wavBytes = File.ReadAllBytes(wavPath);
+            Assert.True(wavBytes.Length >= 44);
+            Assert.Equal("RIFF"u8.ToArray(), wavBytes[..4]);
+            Assert.Equal("WAVE"u8.ToArray(), wavBytes[8..12]);
+
+            if (session.HasValidRoms)
+            {
+                vm.StepSingleFrameForTest();
+                string pngPath = Path.Combine(tempDir, "frame.png");
+                Assert.True(capture.SaveScreenshotToFile(pngPath));
+                Assert.True(capture.SaveScreenshotToFile(pngPath));
+                Assert.True(File.Exists(pngPath));
+                byte[] pngBytes = File.ReadAllBytes(pngPath);
+                Assert.True(pngBytes.Length > 8);
+                Assert.Equal([0x89, 0x50, 0x4E, 0x47], pngBytes[..4]);
+            }
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
     }
 }

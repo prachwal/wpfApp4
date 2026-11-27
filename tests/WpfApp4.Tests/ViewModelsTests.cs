@@ -299,12 +299,12 @@ public sealed class ViewModelsTests
         MainWindowViewModel mainVm = provider.GetRequiredService<MainWindowViewModel>();
         ILocalizationService localizationService = provider.GetRequiredService<ILocalizationService>();
 
-        Assert.Equal(["Start", "Obszar roboczy", "Diagnostyka", "Commodore 64", "Amstrad CPC", "MSX", "Ekran rastrowy", "Obrazy nośników", "Odtwarzacz muzyki", "Ustawienia"], mainVm.NavigationItems.Select(item => item.Label));
+        Assert.Equal(["Start", "Diagnostyka", "Commodore 64", "Amstrad CPC", "MSX", "ZX Spectrum", "Obrazy nośników", "Odtwarzacz muzyki", "Ustawienia"], mainVm.NavigationItems.Select(item => item.Label));
         Assert.Equal("Widok: Start  •  Motyw: Systemowy", mainVm.StatusMessage);
 
         localizationService.SetLanguage("en-US");
 
-        Assert.Equal(["Home", "Workspace", "Diagnostics", "Commodore 64", "Amstrad CPC", "MSX", "Raster Display", "Media Explorer", "Music Player", "Settings"], mainVm.NavigationItems.Select(item => item.Label));
+        Assert.Equal(["Home", "Diagnostics", "Commodore 64", "Amstrad CPC", "MSX", "ZX Spectrum", "Media Explorer", "Music Player", "Settings"], mainVm.NavigationItems.Select(item => item.Label));
         Assert.Equal("View: Home  •  Theme: System", mainVm.StatusMessage);
     }
 
@@ -342,10 +342,10 @@ public sealed class ViewModelsTests
         Assert.Equal("WpfApp4.ViewModels.HomeViewModel", mainVm.CurrentViewModel?.GetType().FullName);
 
         await mainVm.NavigateByIndexCommand.ExecuteAsync("1");
-        Assert.Equal("WpfApp4.ViewModels.WorkspaceViewModel", mainVm.CurrentViewModel?.GetType().FullName);
+        Assert.Equal("WpfApp4.ViewModels.DiagnosticsViewModel", mainVm.CurrentViewModel?.GetType().FullName);
 
         await mainVm.NavigateByIndexCommand.ExecuteAsync("2");
-        Assert.Equal("WpfApp4.ViewModels.DiagnosticsViewModel", mainVm.CurrentViewModel?.GetType().FullName);
+        Assert.Equal("WpfApp4.ViewModels.EmulatorViewModel", mainVm.CurrentViewModel?.GetType().FullName);
 
         await mainVm.NavigateByIndexCommand.ExecuteAsync("0");
         Assert.Equal("WpfApp4.ViewModels.HomeViewModel", mainVm.CurrentViewModel?.GetType().FullName);

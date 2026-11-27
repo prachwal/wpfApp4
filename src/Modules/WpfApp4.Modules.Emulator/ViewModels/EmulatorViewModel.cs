@@ -31,7 +31,14 @@ public sealed record SpeedModeOption(EmulatorSpeedMode Mode, string Label);
 /// background emulation thread), an instant retro splash screen during async KERNAL boot, and dedicated
 /// hardware control panels (Drive 1541, Datassette 1530, Cartridge Slot, Mapped Controller).
 /// </summary>
-public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboardSink, IEmulatorRuntimeController, IDisposable
+public sealed partial class EmulatorViewModel :
+    ViewModelBase,
+    IEmulatorKeyboardSink,
+    IEmulatorRuntimeController,
+    IEmulatorCaptureController,
+    IEmulatorDisplayOptions,
+    IEmulatorProfileSelector,
+    IDisposable
 {
     private const int BootFrameCount = 145;
 
@@ -74,6 +81,7 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
         AvailableRegions = [TvStandard.Pal, TvStandard.Ntsc];
         AvailableSidModels = [SidModel.Mos6581, SidModel.Mos8580];
         AvailableRomSets = C64EmulatorSession.AvailableRomSets;
+        AvailableProfileIds = AvailableRomSets.Select(r => r.Id).ToArray();
         AvailableSpeedModes =
         [
             new SpeedModeOption(EmulatorSpeedMode.Realtime100, "100%"),
@@ -90,6 +98,16 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
         _isSyncing = true;
         try
         {
+            if (_userSettingsService.Current.MachineProfiles.TryGetValue(MachineId, out string? savedProfileId))
+            {
+                C64RomSetProfile? savedRomSet = AvailableRomSets.FirstOrDefault(
+                    r => string.Equals(r.Id, savedProfileId, StringComparison.OrdinalIgnoreCase));
+                if (savedRomSet is not null && savedRomSet != _session.SelectedRomSet)
+                {
+                    _session.Reconfigure(_session.Region, _session.SidModel, _session.DiskMode, savedRomSet);
+                }
+            }
+
             SelectedRegion = _session.Region;
             SelectedSidModel = _session.SidModel;
             SelectedRomSet = _session.SelectedRomSet;
@@ -124,6 +142,12 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
 
     public IReadOnlyList<C64RomSetProfile> AvailableRomSets { get; }
 
+    public IReadOnlyList<string> AvailableProfileIds { get; }
+
+    public string SelectedProfileId => SelectedRomSet.Id;
+
+    public IReadOnlyList<MonitorPhosphorMode> AvailablePhosphorModes { get; } = Enum.GetValues<MonitorPhosphorMode>();
+
     public IReadOnlyList<SpeedModeOption> AvailableSpeedModes { get; }
 
     public DatassetteViewModel Datassette { get; }
@@ -138,6 +162,9 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
 
     [ObservableProperty]
     public partial bool ShowScanlines { get; set; }
+
+    [ObservableProperty]
+    public partial MonitorPhosphorMode PhosphorMode { get; set; } = MonitorPhosphorMode.Color;
 
     [ObservableProperty]
     public partial bool ShowDebugger { get; set; }
@@ -165,12 +192,16 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
     public partial bool IsRunning { get; set; }
 
     [ObservableProperty]
+    public partial bool IsPoweredOn { get; set; } = true;
+
+    [ObservableProperty]
     public partial TvStandard SelectedRegion { get; set; }
 
     [ObservableProperty]
     public partial SidModel SelectedSidModel { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SelectedProfileId))]
     public partial C64RomSetProfile SelectedRomSet { get; set; } = C64EmulatorSession.AvailableRomSets[0];
 
     [ObservableProperty]
@@ -192,9 +223,14 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
     {
         // Return immediately (0 ms UI block): show splash screen while booting asynchronously on the background thread
         SyncAudioFromSettings(_userSettingsService.Current);
+        if (!IsPoweredOn)
+        {
+            return;
+        }
+
         IsRunning = true;
         _isRunningFlag = true;
-        _audioPlayer.SetPaused(false);
+        _audioPlayer.SetPaused(_isUnlimitedSpeedFlag);
         _audioPlayer.Start();
         StartEmulationThread(bootRequired: !_hasBootedOnce);
         _uiPresentTimer?.Start();
@@ -236,13 +272,50 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
         }
 
         ReconfigureAsync(SelectedRegion, SelectedSidModel, _session.DiskMode, value);
+        _ = _userSettingsService.UpdateAsync(s =>
+        {
+            Dictionary<string, string> copy = new(s.MachineProfiles, StringComparer.OrdinalIgnoreCase)
+            {
+                [MachineId] = value.Id
+            };
+            return s with { MachineProfiles = copy };
+        });
+    }
+
+    partial void OnPhosphorModeChanged(MonitorPhosphorMode value)
+    {
+        if (_isSyncing)
+        {
+            return;
+        }
+
+        _lastPresentedVersion = -1;
+        PresentLatestFrameOnUi();
+    }
+
+    public bool SelectProfile(string profileId)
+    {
+        if (string.IsNullOrWhiteSpace(profileId))
+        {
+            return false;
+        }
+
+        C64RomSetProfile? match = AvailableRomSets.FirstOrDefault(
+            r => string.Equals(r.Id, profileId, StringComparison.OrdinalIgnoreCase));
+        if (match is null)
+        {
+            return false;
+        }
+
+        SelectedRomSet = match;
+        return true;
     }
 
     partial void OnSelectedSpeedModeChanged(SpeedModeOption? value)
     {
         bool unlimited = value?.Mode == EmulatorSpeedMode.Unlimited;
         _isUnlimitedSpeedFlag = unlimited;
-        _audioPlayer.SetPaused(!_isRunningFlag || unlimited);
+        _audioPlayer.SetPaused(!IsPoweredOn || !_isRunningFlag || unlimited);
     }
 
     private void OnDiskModeChanged(DiskEmulationMode mode)
@@ -257,13 +330,13 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
         _screenBitmap = null;
         _lastPresentedVersion = -1;
         _hasBootedOnce = false;
-        IsBooting = true;
+        IsBooting = IsPoweredOn;
         BootProgressPercent = 0;
 
         if (wasActive || _uiPresentTimer is not null)
         {
             _session.Reconfigure(region, sidModel, diskMode, romSet);
-            if (wasActive)
+            if (wasActive && IsPoweredOn)
             {
                 IsRunning = true;
                 _isRunningFlag = true;
@@ -282,16 +355,45 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
     }
 
     [RelayCommand]
+    private void TogglePower()
+    {
+        if (IsPoweredOn)
+        {
+            PowerOff();
+        }
+        else
+        {
+            PowerOn();
+        }
+    }
+
+    [RelayCommand]
     private void ToggleRunPause()
     {
-        IsRunning = !IsRunning;
-        _isRunningFlag = IsRunning;
-        _audioPlayer.SetPaused(!IsRunning || _isUnlimitedSpeedFlag);
+        if (!IsPoweredOn)
+        {
+            PowerOn();
+            return;
+        }
+
+        if (IsRunning)
+        {
+            Stop();
+        }
+        else
+        {
+            Start();
+        }
     }
 
     [RelayCommand]
     private void ResetMachine()
     {
+        if (!IsPoweredOn)
+        {
+            return;
+        }
+
         StopEmulationThread();
         _hasBootedOnce = false;
         IsBooting = true;
@@ -299,7 +401,10 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
         _session.Reset();
         IsRunning = true;
         _isRunningFlag = true;
-        StartEmulationThread(bootRequired: true);
+        if (_uiPresentTimer is not null)
+        {
+            StartEmulationThread(bootRequired: true);
+        }
     }
 
     [RelayCommand]
@@ -412,16 +517,38 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
     public bool SaveScreenshotToFile(string filePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
-        uint[] pixels = [];
-        (int w, int h, bool ok) = _session.CopyFrameBgra(ref pixels);
-        if (!ok || w <= 0 || h <= 0) return false;
+        if (!_session.TryGetLatestFrame(out uint[] pixels, out int w, out int h))
+        {
+            return false;
+        }
 
-        BitmapSource source = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, pixels, w * 4);
-        PngBitmapEncoder encoder = new();
-        encoder.Frames.Add(BitmapFrame.Create(source));
-        using FileStream fs = new(filePath, FileMode.Create, FileAccess.Write, FileShare.None);
-        encoder.Save(fs);
+        PngFrameExporter.ApplyPhosphorFilter(pixels.AsSpan(0, w * h), PhosphorMode);
+        return PngFrameExporter.SaveBgra32(filePath, pixels, w, h);
+    }
+
+    public bool StartWavRecording(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            return false;
+        }
+
+        _session.StartWavRecording(filePath);
+        IsRecordingWav = true;
+        ActionStatusText = _localizationService.Format("Emulator_WavRecordingFormat", Path.GetFileName(filePath));
         return true;
+    }
+
+    public string? StopWavRecording()
+    {
+        string? path = _session.StopWavRecording();
+        IsRecordingWav = false;
+        if (path is not null)
+        {
+            ActionStatusText = _localizationService.Format("Emulator_WavSavedFormat", Path.GetFileName(path));
+        }
+
+        return path;
     }
 
     [RelayCommand]
@@ -429,13 +556,7 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
     {
         if (IsRecordingWav)
         {
-            string? path = _session.StopWavRecording();
-            IsRecordingWav = false;
-            if (path is not null)
-            {
-                ActionStatusText = _localizationService.Format("Emulator_WavSavedFormat", Path.GetFileName(path));
-            }
-
+            _ = StopWavRecording();
             return;
         }
 
@@ -449,16 +570,20 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
 
         if (dialog.ShowDialog() == true)
         {
-            _session.StartWavRecording(dialog.FileName);
-            IsRecordingWav = true;
-            ActionStatusText = _localizationService.Format("Emulator_WavRecordingFormat", Path.GetFileName(dialog.FileName));
+            _ = StartWavRecording(dialog.FileName);
         }
     }
 
     private void PresentLatestFrameOnUi()
     {
+        if (!IsPoweredOn)
+        {
+            return;
+        }
+
         if (_session.TryCopyPublishedFrame(ref _lastPresentedVersion, ref _uiFrameBuffer, out int width, out int height))
         {
+            PngFrameExporter.ApplyPhosphorFilter(_uiFrameBuffer.AsSpan(0, width * height), PhosphorMode);
             if (_screenBitmap is null || _screenBitmap.PixelWidth != width || _screenBitmap.PixelHeight != height)
             {
                 _screenBitmap = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null);
@@ -484,7 +609,80 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
         Drive1541.HasDisk ? Drive1541.DiskName : null,
         Datassette.HasTape ? Datassette.TapeName : null,
         Datassette.ModeText,
-        null);
+        null,
+        IsPoweredOn);
+
+    public bool PowerOn()
+    {
+        StopEmulationThread();
+        IsPoweredOn = true;
+        IsRunning = true;
+        _isRunningFlag = true;
+        _screenBitmap = null;
+        _lastPresentedVersion = -1;
+        _hasBootedOnce = false;
+        IsBooting = true;
+        BootProgressPercent = 0;
+
+        _session.Reset();
+
+        if (_uiPresentTimer is not null)
+        {
+            _audioPlayer.SetPaused(_isUnlimitedSpeedFlag);
+            _audioPlayer.Start();
+            StartEmulationThread(bootRequired: true);
+            DispatchUi(() => _uiPresentTimer.Start());
+        }
+
+        return true;
+    }
+
+    public bool PowerOff()
+    {
+        IsPoweredOn = false;
+        IsRunning = false;
+        _isRunningFlag = false;
+        IsBooting = false;
+        BootProgressPercent = 0;
+
+        DispatchUi(() => _uiPresentTimer?.Stop());
+        _audioPlayer.Stop();
+        StopEmulationThread();
+
+        ScreenImage = null;
+        _screenBitmap = null;
+        _lastPresentedVersion = -1;
+        _hasBootedOnce = false;
+        IsBooting = false;
+        BootProgressPercent = 0;
+        return true;
+    }
+
+    public bool Start()
+    {
+        if (!IsPoweredOn)
+        {
+            return PowerOn();
+        }
+
+        IsRunning = true;
+        _isRunningFlag = true;
+        _audioPlayer.SetPaused(_isUnlimitedSpeedFlag);
+        return true;
+    }
+
+    public bool Stop()
+    {
+        if (!IsPoweredOn)
+        {
+            return true;
+        }
+
+        IsRunning = false;
+        _isRunningFlag = false;
+        _audioPlayer.SetPaused(true);
+        return true;
+    }
 
     public bool InsertDisk(string filePath, int driveIndex = 0) => Drive1541.LoadDiskFromPath(filePath);
 
@@ -516,6 +714,11 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
 
     public bool Reset()
     {
+        if (!IsPoweredOn)
+        {
+            return false;
+        }
+
         DispatchUi(() => ResetMachineCommand.Execute(null));
         return true;
     }
@@ -686,7 +889,7 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
 
     private void OnUiPresentTick(object? sender, EventArgs e)
     {
-        if (_disposed)
+        if (_disposed || !IsPoweredOn)
         {
             return;
         }
@@ -696,16 +899,7 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
             Controller.PollAndApply();
         }
 
-        if (_session.TryCopyPublishedFrame(ref _lastPresentedVersion, ref _uiFrameBuffer, out int width, out int height))
-        {
-            if (_screenBitmap is null || _screenBitmap.PixelWidth != width || _screenBitmap.PixelHeight != height)
-            {
-                _screenBitmap = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null);
-                ScreenImage = _screenBitmap;
-            }
-
-            _screenBitmap.WritePixels(new Int32Rect(0, 0, width, height), _uiFrameBuffer, width * 4, 0);
-        }
+        PresentLatestFrameOnUi();
 
         RefreshPeripherals();
         if (ShowDebugger && (++_debuggerRefreshDivider % 6 == 0))

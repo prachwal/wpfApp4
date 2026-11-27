@@ -12,6 +12,7 @@ using WpfApp4.Emu.Machines.Commodore;
 using WpfApp4.Emu.Machines.Options;
 using WpfApp4.Emu.Runtime;
 using WpfApp4.Emu.Runtime.Profiles;
+using WpfApp4.Services;
 
 namespace WpfApp4.Modules.Emulator.Services;
 
@@ -485,6 +486,37 @@ public sealed class C64EmulatorSession : IDisposable
             lastVersion = _publishedFrameVersion;
             return true;
         }
+    }
+
+    public bool TryGetLatestFrame(out uint[] pixels, out int width, out int height)
+    {
+        lock (_frameSwapLock)
+        {
+            if (_frontWidth > 0 && _frontHeight > 0)
+            {
+                int pixelCount = _frontWidth * _frontHeight;
+                pixels = new uint[pixelCount];
+                Array.Copy(_frontBuffer, pixels, pixelCount);
+                width = _frontWidth;
+                height = _frontHeight;
+                return true;
+            }
+        }
+
+        uint[] fallback = [];
+        (int w, int h, bool ok) = CopyFrameBgra(ref fallback);
+        if (ok && w > 0 && h > 0)
+        {
+            pixels = fallback;
+            width = w;
+            height = h;
+            return true;
+        }
+
+        pixels = [];
+        width = 0;
+        height = 0;
+        return false;
     }
 
     public (int Width, int Height, bool Updated) CopyFrameBgra(ref uint[] targetBgra)

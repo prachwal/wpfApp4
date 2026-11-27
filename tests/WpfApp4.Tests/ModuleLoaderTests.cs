@@ -13,15 +13,16 @@ namespace WpfApp4.Tests;
 
 public sealed class ModuleLoaderTests : IDisposable
 {
-    private static readonly (string Id, string Name, string RelativeAssemblyPath, int Order, string NavLabelKey, string Glyph, string ViewModelFullName, string ResourcePackUri, string CommandId)[] ExpectedModules =
+    private static readonly (string Id, string Name, string RelativeAssemblyPath, int Order, string? NavLabelKey, string? Glyph, string ViewModelFullName, string ResourcePackUri, string CommandId)[] ExpectedModules =
     [
         ("home", "Home", @"WpfApp4.Modules.Home\WpfApp4.Modules.Home.dll", 0, "Nav_Home", "\uE80F", "WpfApp4.ViewModels.HomeViewModel", "pack://application:,,,/WpfApp4.Modules.Home;component/Views/HomeTemplates.xaml", "nav.home"),
-        ("workspace", "Workspace", @"WpfApp4.Modules.Workspace\WpfApp4.Modules.Workspace.dll", 10, "Nav_Workspace", "\uE82D", "WpfApp4.ViewModels.WorkspaceViewModel", "pack://application:,,,/WpfApp4.Modules.Workspace;component/Views/WorkspaceTemplates.xaml", "nav.workspace"),
+        ("workspace", "Workspace", @"WpfApp4.Modules.Workspace\WpfApp4.Modules.Workspace.dll", 10, null, null, "WpfApp4.ViewModels.WorkspaceViewModel", "pack://application:,,,/WpfApp4.Modules.Workspace;component/Views/WorkspaceTemplates.xaml", "nav.workspace"),
         ("diagnostics", "Diagnostics", @"WpfApp4.Modules.Diagnostics\WpfApp4.Modules.Diagnostics.dll", 50, "Nav_Diagnostics", "\uE9D9", "WpfApp4.ViewModels.DiagnosticsViewModel", "pack://application:,,,/WpfApp4.Modules.Diagnostics;component/Views/DiagnosticsTemplates.xaml", "nav.diagnostics"),
         ("emulator", "Commodore 64", @"WpfApp4.Modules.Emulator\WpfApp4.Modules.Emulator.dll", 55, "Nav_Emulator", "\uE7FC", "WpfApp4.ViewModels.EmulatorViewModel", "pack://application:,,,/WpfApp4.Modules.Emulator;component/Views/EmulatorTemplates.xaml", "nav.emulator"),
         ("amstrad", "Amstrad CPC", @"WpfApp4.Modules.Amstrad\WpfApp4.Modules.Amstrad.dll", 58, "Nav_Amstrad", "\uE7F8", "WpfApp4.ViewModels.AmstradViewModel", "pack://application:,,,/WpfApp4.Modules.Amstrad;component/Views/AmstradTemplates.xaml", "nav.amstrad"),
         ("msx", "MSX", @"WpfApp4.Modules.Msx\WpfApp4.Modules.Msx.dll", 59, "Nav_Msx", "\uE7F8", "WpfApp4.ViewModels.MsxViewModel", "pack://application:,,,/WpfApp4.Modules.Msx;component/Views/MsxTemplates.xaml", "nav.msx"),
-        ("raster-display", "Raster Display", @"WpfApp4.Modules.RasterDisplay\WpfApp4.Modules.RasterDisplay.dll", 60, "Nav_RasterDisplay", "\uE7F4", "WpfApp4.ViewModels.RasterDisplayViewModel", "pack://application:,,,/WpfApp4.Modules.RasterDisplay;component/Views/RasterDisplayTemplates.xaml", "nav.raster-display"),
+        ("raster-display", "Raster Display", @"WpfApp4.Modules.RasterDisplay\WpfApp4.Modules.RasterDisplay.dll", 60, null, null, "WpfApp4.ViewModels.RasterDisplayViewModel", "pack://application:,,,/WpfApp4.Modules.RasterDisplay;component/Views/RasterDisplayTemplates.xaml", "nav.raster-display"),
+        ("zxspectrum", "ZX Spectrum", @"WpfApp4.Modules.ZxSpectrum\WpfApp4.Modules.ZxSpectrum.dll", 60, "Nav_ZxSpectrum", "\uE7F8", "WpfApp4.ViewModels.ZxSpectrumViewModel", "pack://application:,,,/WpfApp4.Modules.ZxSpectrum;component/Resources/ZxSpectrumTemplates.xaml", "nav.zxspectrum"),
         ("media", "Media Explorer", @"WpfApp4.Modules.Media\WpfApp4.Modules.Media.dll", 70, "Nav_Media", "\uEDA2", "WpfApp4.ViewModels.MediaViewModel", "pack://application:,,,/WpfApp4.Modules.Media;component/Views/MediaTemplates.xaml", "nav.media"),
         ("music", "Music Player", @"WpfApp4.Modules.Music\WpfApp4.Modules.Music.dll", 75, "Nav_Music", "\uE8D6", "WpfApp4.ViewModels.MusicViewModel", "pack://application:,,,/WpfApp4.Modules.Music;component/Views/MusicTemplates.xaml", "nav.music"),
         ("settings", "Settings", @"WpfApp4.Modules.Settings\WpfApp4.Modules.Settings.dll", 100, "Nav_Settings", "\uE713", "WpfApp4.ViewModels.SettingsViewModel", "pack://application:,,,/WpfApp4.Modules.Settings;component/Views/SettingsTemplates.xaml", "nav.settings")
@@ -121,17 +122,29 @@ public sealed class ModuleLoaderTests : IDisposable
             Assert.Null(info.ErrorMessage);
             Assert.Equal(Path.GetFullPath(GetModuleAssemblyPath(spec.RelativeAssemblyPath)), info.AssemblyPath);
 
-            ModuleNavigationDescriptor nav = Assert.Single(module.GetNavigationItems());
-            Assert.Equal(spec.Id, nav.Id);
-            Assert.Equal(spec.NavLabelKey, nav.LabelKey);
-            Assert.Equal(spec.Glyph, nav.Glyph);
-            Assert.Equal(spec.Order, nav.Order);
-            Assert.Equal(spec.ViewModelFullName, nav.ViewModelType.FullName);
+            Type viewModelType;
+            if (spec.NavLabelKey is not null)
+            {
+                ModuleNavigationDescriptor nav = Assert.Single(module.GetNavigationItems());
+                Assert.Equal(spec.Id, nav.Id);
+                Assert.Equal(spec.NavLabelKey, nav.LabelKey);
+                Assert.Equal(spec.Glyph, nav.Glyph);
+                Assert.Equal(spec.Order, nav.Order);
+                Assert.Equal(spec.ViewModelFullName, nav.ViewModelType.FullName);
+                viewModelType = nav.ViewModelType;
+            }
+            else
+            {
+                Assert.Empty(module.GetNavigationItems());
+                HomeTabDescriptor tab = Assert.Single(provider.GetServices<HomeTabDescriptor>(), t => t.Id == spec.Id);
+                Assert.Equal(spec.ViewModelFullName, tab.ViewModelType.FullName);
+                viewModelType = tab.ViewModelType;
+            }
 
             Uri resourceUri = Assert.Single(module.GetResourceDictionaryUris());
             Assert.Equal(spec.ResourcePackUri, resourceUri.ToString());
 
-            object viewModel = provider.GetRequiredService(nav.ViewModelType);
+            object viewModel = provider.GetRequiredService(viewModelType);
             Assert.NotNull(viewModel);
             if (spec.Id == "workspace")
             {
@@ -239,6 +252,6 @@ public sealed class ModuleLoaderTests : IDisposable
         ModuleCatalog catalog = ModuleLoader.LoadModules(configuration, NullLogger.Instance, AppContext.BaseDirectory);
 
         Assert.Equal(ExpectedModules.Length, catalog.LoadedModules.Count);
-        Assert.Equal(["home", "workspace", "diagnostics", "emulator", "amstrad", "msx", "raster-display", "media", "music", "settings"], catalog.LoadedModules.Select(m => m.Id));
+        Assert.Equal(["home", "workspace", "diagnostics", "emulator", "amstrad", "msx", "raster-display", "zxspectrum", "media", "music", "settings"], catalog.LoadedModules.Select(m => m.Id));
     }
 }

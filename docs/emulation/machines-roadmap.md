@@ -1,0 +1,203 @@
+# WpfApp4 — Inwentarz maszyn, kontrakty i plan rozbudowy
+
+Dokument opisuje aktualny stan emulowanych maszyn w `WpfApp4`, macierz zaimplementowanych funkcji, wymagane kontrakty C# w `WpfApp4.Abstractions` oraz plan etapowy dodania brakujących elementów.
+
+Maszynowo czytelna checklista oczekiwań znajduje się w [machine-capabilities-checklist.json](machine-capabilities-checklist.json).
+
+---
+
+## 1. Aktualne maszyny i emulowany sprzęt
+
+| Maszyna | Modele / profile ROM | CPU | Wideo | Audio | Pamięć i nośniki | Kontrolery |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Commodore 64** (`c64`) | Original C64, Open-Source ROMs, Built-in Test ROM; PAL / NTSC | MOS 6510 (6502) | VIC-II (PAL/NTSC, 4:3 CRT) | SID MOS 6581 / 8580 (WinMM 44.1 kHz) | 64 KB RAM, 1541 (HLE + Exact 1541: `.d64`), Datassette (`.tap`/`.t64`), Kartridże (`.crt`), REU | 2 porty Joystick + Gamepad |
+| **Amstrad CPC** (`amstrad`) | CPC 464 (64 KB + kaseta), CPC 6128 (128 KB + FDD + CP/M Plus 3.0) | Zilog Z80 (4 MHz) | CRTC 6845 + Gate Array (4:3 CRT, tryb GT65 zielony) | AY-3-8912 PSG (WinMM 44.1 kHz) | 64/128 KB RAM, FDC µPD765 (`.dsk`), Kaseta (`.cdt`), szybki boot `|CPM` | 2 porty Joystick + Gamepad |
+| **MSX1** (`msx`) | C-BIOS 0.29 (48 KB z logo, domyślny), Philips VG-8020 (+ Disk / BASIC), National CF-3300 + Disk, Philips VG-8010 | Zilog Z80 (3.58 MHz) | TMS9918A VDP (60 Hz NTSC, 4:3 CRT) | AY-3-8910 PSG (WinMM 44.1 kHz) | 64 KB RAM, sloty/podsloty, CF-3300 WD2793 FDC (`.dsk` MSX-DOS), Slot kartridża (`.rom`) | 2 porty Joystick + Gamepad |
+| **ZX Spectrum** (`zxspectrum`) | ZX Spectrum 48K, 128K, +2, +3 | Zilog Z80 (3.50 / 3.55 MHz) | ULA (50 Hz PAL, 352×296, 4:3 CRT, FLASH/BRIGHT) | Beeper 1-bit (48K) + AY-3-8912 (128K/+2/+3, WinMM 44.1 kHz) | 48/128 KB RAM (bankowanie `$7FFD`, special `$1FFD`), Magnetofon (`.tap`) | Kempston Joystick (`$1F`) + Gamepad |
+
+### Narzędzia towarzyszące w `WpfApp4`
+- **Start (scalone zakładki):** Pulpit szybkiego uruchamiania maszyn i narzędzi + **Obszar roboczy** + **Ekran rastrowy** (geometria PAR/DAR, glify ROM, benchmark FPS, pop-out).
+- **Obrazy nośników (`WpfApp4.Modules.Media`):** inspekcja i eksport plików z obrazów Commodore (`.d64`/`.t64`), Amstrad (`.dsk`), PC (FAT12/HDD).
+- **Odtwarzacz muzyki (`WpfApp4.Modules.Music`):** 8 silników (SID 6581/8580, AY/PT3/STC/YM/VTX/PSG, Trackery MOD/S3M/XM, AdLib OPL) + oscyloskop `ScopeView`.
+- **Diagnostyka i Ustawienia:** czytnik logów, wybór wyjścia audio/głośności, konfiguracja i tester kontrolerów, motyw Fluent (System/Light/Dark), i18n (`pl-PL`/`en-US`), wbudowany serwer MCP (`http://127.0.0.1:51923/mcp`).
+
+---
+
+## 2. Macierz funkcji (stan obecny vs braki)
+
+| Funkcja | C64 | Amstrad CPC | MSX1 | ZX Spectrum | Status / Uwagi |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| Power ON/OFF + Start/Stop + Reset | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorRuntimeController` |
+| Prędkość 100% / Unlimited + telemetria | ✅ | ✅ | ✅ | ✅ | |
+| Wybór modelu / zestawu ROM | ✅ | ✅ | ✅ | ✅ | Brak persystencji wyboru w `UserSettings` |
+| Filtr CRT (scanlines) + 4:3 DPI | ✅ | ✅ | ✅ | ✅ | |
+| Pasek komend BASIC/DOS + klawiatura | ✅ | ✅ | ✅ | ✅ | |
+| Gamepad → Joystick | ✅ | ✅ | ✅ | ✅ | |
+| MCP (`emulator_control` / `emulator_media`) | ✅ | ✅ | ✅ | ✅ | |
+| Zrzut ekranu PNG | ✅ | ❌ | ❌ | ❌ | Do ujednolicenia wspólnym serwisem |
+| Nagrywanie audio WAV | ✅ | ❌ | ❌ | ❌ | Do ujednolicenia wspólnym serwisem |
+| Save States (F5/F9 + plik) | ✅ | ❌ | ❌ | ❌ | Kontrakt `IEmulatorStateController` |
+| Debugger CPU / RAM / Breakpointy | ✅ (6502) | ❌ | ❌ | ❌ | Wspólny Debugger Z80 dla CPC + MSX + ZX |
+| Monitor monochromatyczny / zielony | ❌ | ✅ | ❌ | ❌ | Opcjonalny filtr post-processingu |
+| Pełna obsługa nośników platformy | ✅ | ✅ | 🟡 (brak `.cas`) | 🟡 (brak `.tzx`, `.sna`/`.z80`, `+3 .dsk`) | Rozszerzenia per maszyna |
+
+---
+
+## 3. Kontrakty wymagane i opcjonalne (`WpfApp4.Abstractions`)
+
+Każdy moduł emulatora rejestruje swój ViewModel pod wymaganym kontraktem bazowym oraz opcjonalnymi kontraktami rozszerzającymi. Pozwala to współdzielić pasek narzędzi, skróty klawiszowe (`F5`/`F9`), persystencję ustawień oraz sterowanie przez serwer MCP bez powielania kodu.
+
+### 3.1. Kontrakt obowiązkowy (już zaimplementowany)
+```csharp
+public interface IEmulatorRuntimeController
+{
+    string MachineId { get; }
+    bool IsPoweredOn { get; }
+    bool IsRunning { get; }
+
+    EmulatorRuntimeStatus GetStatus();
+
+    bool PowerOn();
+    bool PowerOff();
+    bool Start();
+    bool Stop();
+    bool Reset();
+
+    bool InsertDisk(string filePath, int driveIndex = 0);
+    bool EjectDisk(int driveIndex = 0);
+    bool LoadTape(string filePath);
+    bool TapeControl(string action);
+    bool SendText(string text);
+}
+```
+
+### 3.2. Kontrakty docelowe do wdrożenia we wszystkich maszynach
+
+#### A. Przechwytywanie obrazu i dźwięku (`IEmulatorCaptureController` — wymagany od Fazy 1)
+```csharp
+public interface IEmulatorCaptureController
+{
+    bool IsRecordingWav { get; }
+    bool SaveScreenshotToFile(string filePath);
+    bool StartWavRecording(string filePath);
+    string? StopWavRecording();
+}
+```
+*Implementacja oparta o wspólny `WavStreamRecorder` oraz `PngFrameExporter` w `WpfApp4.Abstractions` (przeniesiony z modułu C64).*
+
+#### B. Zapis i odczyt stanu (`IEmulatorStateController` — wymagany od Fazy 2)
+```csharp
+public interface IEmulatorStateController
+{
+    string StateFileExtension { get; } // np. ".c64state", ".cpcstate", ".msxstate", ".zxstate"
+    bool QuickSave();                  // F5
+    bool QuickLoad();                  // F9
+    bool SaveStateToFile(string filePath);
+    bool LoadStateFromFile(string filePath);
+}
+```
+
+#### C. Debugger CPU/RAM (`IEmulatorDebuggerController` — wymagany od Fazy 3)
+```csharp
+public readonly record struct CpuRegisterSnapshot(string Name, uint Value, int BitWidth);
+
+public interface IEmulatorDebuggerController
+{
+    string CpuArchitecture { get; } // "MOS 6502" | "Zilog Z80"
+    bool IsDebuggerOpen { get; set; }
+
+    IReadOnlyList<CpuRegisterSnapshot> ReadRegisters();
+    byte[] ReadMemory(ushort address, int length);
+    string DisassembleAt(ushort address, int instructionCount);
+    void StepInstruction();
+    bool ToggleBreakpoint(ushort address);
+    void ClearBreakpoints();
+    IReadOnlyList<ushort> GetBreakpoints();
+}
+```
+
+#### D. Opcje wyświetlania (`IEmulatorDisplayOptions` — wymagany od Fazy 1)
+```csharp
+public enum MonitorPhosphorMode { Color, Green, Amber, Monochrome }
+
+public interface IEmulatorDisplayOptions
+{
+    bool ShowScanlines { get; set; }
+    MonitorPhosphorMode PhosphorMode { get; set; }
+}
+```
+
+#### E. Persystencja profilu maszyny (`IEmulatorProfileSelector` — wymagany od Fazy 1)
+```csharp
+public interface IEmulatorProfileSelector
+{
+    string SelectedProfileId { get; }
+    IReadOnlyList<string> AvailableProfileIds { get; }
+    bool SelectProfile(string profileId);
+}
+```
+*Umożliwia zapis ostatnio wybranego modelu/ROM-u per `MachineId` w `UserSettings.MachineProfiles` (`Dictionary<string, string>`) oraz przełączanie profilu przez MCP (`emulator_control`).*
+
+---
+
+## 4. Plan etapowy dodania brakujących elementów
+
+### Faza 1 — Wspólne narzędzia AV, persystencja profili i wyrównanie UX (niski koszt, wysoki efekt)
+1. **Przeniesienie `WavStreamRecorder` i `PngFrameExporter`** z `WpfApp4.Modules.Emulator` do współdzielonej biblioteki (`WpfApp4.Abstractions` lub `WpfApp4.Emu.Runtime`).
+2. **Wdrożenie `IEmulatorCaptureController`** (przyciski `PNG` i `● WAV / ■ Stop WAV`) w:
+   - `AmstradViewModel` + `AmstradView.xaml`
+   - `MsxViewModel` + `MsxView.xaml`
+   - `ZxSpectrumViewModel` + `ZxSpectrumView.xaml`
+3. **Persystencja wybranego profilu/ROM-u (`IEmulatorProfileSelector`)** w `UserSettings` (słownik `MachineProfiles`):
+   - C64 (wybrany ROM set + PAL/NTSC + SID 6581/8580),
+   - Amstrad CPC (CPC 464 / CPC 6128),
+   - MSX1 (C-BIOS / VG-8020 / CF-3300 / VG-8010),
+   - ZX Spectrum (48K / 128K / +2 / +3).
+4. **Ujednolicenie `IEmulatorDisplayOptions`**: obsługa `MonitorPhosphorMode` (Color / Green / Amber) dla C64, MSX1 i ZX Spectrum (CPC już ma tryb zielony GT65).
+5. **Rozszerzenie MCP (`emulator_control`)**: dodanie akcji `screenshot`, `wav_start`, `wav_stop`, `select_profile`.
+
+### Faza 2 — Save States (F5/F9) i rozszerzone nośniki per maszyna
+1. **Wdrożenie `IEmulatorStateController`** (F5/F9 + zapis/odczyt pliku):
+   - **ZX Spectrum**: serializacja CPU Z80 + `ZxMemory` (RAM + rejestry `$7FFD`/`$1FFD`) + `ZxUla` + `Ay38910` + obsługa standardowych snapshotów **`.sna`** (48K/128K) i **`.z80`**.
+   - **MSX1**: serializacja CPU Z80 + `MsxMemory` (64 KB RAM + sloty/podsloty) + `Tms9918a` (16 KB VRAM + R0–R7) + `Ay38910` (`.msxstate`).
+   - **Amstrad CPC**: serializacja CPU Z80 + RAM 64/128 KB + Gate Array + CRTC 6845 + PPI + `Ay38910` (`.cpcstate`).
+2. **Brakujące formaty nośników**:
+   - **ZX Spectrum**: parser **`.tzx`** (rozszerzenie `ZxTapeDeck`) oraz podpięcie istniejącego kontrolera **µPD765 FDC** (`WpfApp4.Emu.Media.Amstrad`) pod model **ZX Spectrum +3** (`.dsk` 3").
+   - **MSX1**: opcjonalna obsługa obrazów kaset **`.cas`**.
+3. **Rozszerzenie MCP**: akcje `quicksave`, `quickload`, `save_state`, `load_state`.
+
+### Faza 3 — Wspólny Debugger Z80 dla CPC, MSX1 i ZX Spectrum
+1. **Disassembler Z80 (`DisassemblerZ80`)** w `WpfApp4.Emu.Cpu.Z80` (pełne prefixy `CB`, `DD`, `ED`, `FD`, `DDCB`, `FDCB`).
+2. **Wspólny `Z80DebuggerViewModel` + `Z80DebuggerPanel`** (UserControl w `WpfApp4.Abstractions` lub dedykowanym projekcie UI):
+   - rejestry główne (`AF`, `BC`, `DE`, `HL`, `AF'`, `BC'`, `DE'`, `HL'`, `IX`, `IY`, `SP`, `PC`, `I`, `R`, `IFF1/2`, `IM`),
+   - podgląd pamięci (hex + ASCII),
+   - lista breakpointów + `Step` (pojedyncza instrukcja) + `Break/Continue`.
+3. **Podpięcie `IEmulatorDebuggerController`** w `AmstradViewModel`, `MsxViewModel` i `ZxSpectrumViewModel` (analogicznie do panelu `Debug 6502` w C64).
+
+### Faza 4 — Nowe maszyny gotowe do importu z `wpf-app`
+1. **Rodzina MOS 6502 (najniższy koszt — gotowy `Cpu6502`):**
+   - Commodore **PET / SuperPET**
+   - Commodore **VIC-20**
+   - Commodore **Plus/4 (C16)**
+   - **Apple I**
+2. **Rodzina Z80 (najniższy koszt — gotowy `CpuZ80`):**
+   - **Kaypro II / 10** (CP/M)
+   - **TRS-80 Model I**
+3. **Nowa rodzina x86 (większy etap):**
+   - **IBM PC / XT (8086/8088, MDA/CGA/EGA/VGA)**
+
+---
+
+## 5. Checklista akceptacyjna każdej maszyny (Definition of Done)
+
+Każdy emulator w `WpfApp4` uznaje się za kompletny, gdy spełnia poniższą checklistę (zmapowaną 1:1 w [machine-capabilities-checklist.json](machine-capabilities-checklist.json)):
+
+- [ ] **Rdzeń:** niezależny od WPF (`net10.0`), zero alokacji w gorącej pętli klatki, testy jednostkowe bootowania.
+- [ ] **Kontrakt bazowy (`IEmulatorRuntimeController`):** `PowerOn`, `PowerOff`, `Start`, `Stop`, `Reset`, `GetStatus`, `SendText`.
+- [ ] **UI:** przycisk ON/OFF (`*PowerButton`), Start/Pauza, Reset, selektor modelu/ROM, prędkość 100%/Unlimited, CRT scanlines, proporcje 4:3, komunikat wyłączonej maszyny, brak logiki w code-behind, pełne i18n (`pl-PL` + `en-US`), `{DynamicResource ...}`.
+- [ ] **Wejście/Audio:** pełna klawiatura (`*KeyboardBehavior`), gamepad → joystick, WinMM audio z respektowaniem głośności/wyciszenia z `UserSettings`.
+- [ ] **Przechwytywanie (`IEmulatorCaptureController`):** zrzut PNG + nagrywanie WAV.
+- [ ] **Stany (`IEmulatorStateController`):** QuickSave/QuickLoad (`F5`/`F9`) + zapis/odczyt pliku stanu.
+- [ ] **Debugger (`IEmulatorDebuggerController`):** podgląd rejestrów, disassembler, podgląd pamięci, krok instrukcji, breakpointy.
+- [ ] **Persystencja (`IEmulatorProfileSelector`):** zapamiętywanie wybranego modelu/ROM-u w `UserSettings`.
+- [ ] **Weryfikacja:** `0` ostrzeżeń, `0` błędów, testy xUnit przechodzą, weryfikacja wizualna przez wbudowany serwer MCP.

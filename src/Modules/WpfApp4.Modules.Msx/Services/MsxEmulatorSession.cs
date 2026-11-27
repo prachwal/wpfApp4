@@ -6,6 +6,7 @@ using WpfApp4.Emu.Devices.Tms9918;
 using WpfApp4.Emu.Machines.Msx;
 using WpfApp4.Emu.Runtime;
 using WpfApp4.Emu.Runtime.Profiles;
+using WpfApp4.Services;
 
 namespace WpfApp4.Modules.Msx.Services;
 
@@ -19,7 +20,7 @@ public sealed record MsxBiosProfile(string Id, string DisplayName, string BiosFi
 /// 60 Hz NTSC frame stepping, double-buffered BGRA frame publishing, AY-3-8910 audio streaming,
 /// floppy disk / cartridge peripherals, keyboard input, joysticks, and VRAM text readout.
 /// </summary>
-public sealed class MsxEmulatorSession
+public sealed class MsxEmulatorSession : IDisposable
 {
     public const int CyclesPer60HzFrame = MsxModel.CyclesPerFrame;
     public const int FrameWidth = Tms9918a.FrameWidth;
@@ -31,15 +32,16 @@ public sealed class MsxEmulatorSession
 
     public static IReadOnlyList<MsxBiosProfile> AvailableBiosProfiles { get; } =
     [
-        new("vg8020-disk", "Philips VG-8020 (Logo + Disk)", "vg8020_basic-bios1.rom", "cf-3300_disk.rom"),
+        new("cbios", "C-BIOS 0.29 (Logo + Cartridges)", "cbios_msx1_br.rom", null),
+        new("vg8020-disk", "Philips VG-8020 (BASIC + Disk)", "vg8020_basic-bios1.rom", "cf-3300_disk.rom"),
         new("vg8020", "Philips VG-8020 (BASIC)", "vg8020_basic-bios1.rom", null),
         new("cf3300-disk", "National CF-3300 + Disk", "cf-3300_basic-bios1.rom", "cf-3300_disk.rom"),
-        new("vg8010", "Philips VG-8010", "vg8010_basic-bios1.rom", null),
-        new("cbios", "C-BIOS 0.29 (Cartridges)", "cbios_main_msx1_br.rom", null)
+        new("vg8010", "Philips VG-8010", "vg8010_basic-bios1.rom", null)
     ];
 
     private readonly object _sync = new();
     private readonly object _frameSwapLock = new();
+    private readonly WavStreamRecorder _wavRecorder = new();
     private BuiltMachine? _built;
     private uint[] _backBuffer = [];
     private uint[] _frontBuffer = [];
@@ -158,6 +160,33 @@ public sealed class MsxEmulatorSession
         }
     }
 
+    public bool IsRecordingWav => _wavRecorder.IsRecording;
+
+    public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, AudioSampleRate);
+
+    public string? StopWavRecording() => _wavRecorder.Stop();
+
+    public bool TryCopyLatestFrameForCapture(out uint[] pixels, out int width, out int height)
+    {
+        lock (_frameSwapLock)
+        {
+            if (_frontWidth <= 0 || _frontHeight <= 0 || _frontBuffer.Length < _frontWidth * _frontHeight)
+            {
+                pixels = [];
+                width = 0;
+                height = 0;
+                return false;
+            }
+
+            int pixelCount = _frontWidth * _frontHeight;
+            pixels = new uint[pixelCount];
+            Array.Copy(_frontBuffer, pixels, pixelCount);
+            width = _frontWidth;
+            height = _frontHeight;
+            return true;
+        }
+    }
+
     public bool TryCopyPublishedFrame(ref long lastVersion, ref uint[] destination, out int width, out int height)
     {
         lock (_frameSwapLock)
@@ -199,7 +228,13 @@ public sealed class MsxEmulatorSession
             return 0;
         }
 
-        return source.ReadSamples(destination);
+        int read = source.ReadSamples(destination);
+        if (read > 0 && _wavRecorder.IsRecording)
+        {
+            _wavRecorder.WriteSamples(destination[..read]);
+        }
+
+        return read;
     }
 
     public void SetJoystick(int port, JoystickButtons buttons)
@@ -507,6 +542,11 @@ public sealed class MsxEmulatorSession
     private static IEnumerable<MsxBiosProfile> GetCandidateProfiles(MsxBiosProfile preferred)
     {
         yield return preferred;
+        if (string.Equals(preferred.Id, "cbios", StringComparison.OrdinalIgnoreCase))
+        {
+            yield return preferred with { BiosFileName = "cbios_main_msx1_br.rom" };
+        }
+
         foreach (MsxBiosProfile fallback in AvailableBiosProfiles)
         {
             if (!string.Equals(fallback.BiosFileName, preferred.BiosFileName, StringComparison.OrdinalIgnoreCase))
@@ -619,4 +659,6 @@ public sealed class MsxEmulatorSession
 
         return null;
     }
+
+    public void Dispose() => _wavRecorder.Dispose();
 }
