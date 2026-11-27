@@ -39,6 +39,7 @@ public sealed partial class EmulatorViewModel :
     IEmulatorDisplayOptions,
     IEmulatorProfileSelector,
     IEmulatorStateController,
+    IEmulatorDebuggerController,
     IDisposable
 {
     private const int BootFrameCount = 145;
@@ -430,6 +431,64 @@ public sealed partial class EmulatorViewModel :
     {
         if (value) Debugger.Refresh();
     }
+
+    public string CpuArchitecture => "MOS 6502";
+
+    public bool IsDebuggerOpen
+    {
+        get => ShowDebugger;
+        set => ShowDebugger = value;
+    }
+
+    public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
+    {
+        _session.EnsureInitialized();
+        C64CpuRegisters regs = _session.ReadCpuRegisters();
+        return
+        [
+            new("PC", regs.Pc, 16),
+            new("A", regs.A, 8),
+            new("X", regs.X, 8),
+            new("Y", regs.Y, 8),
+            new("SP", regs.Sp, 8),
+            new("P", regs.P, 8)
+        ];
+    }
+
+    public byte[] ReadMemory(ushort address, int length)
+    {
+        _session.EnsureInitialized();
+        return _session.ReadMemory(address, length);
+    }
+
+    public string DisassembleAt(ushort address, int instructionCount)
+    {
+        _session.EnsureInitialized();
+        return _session.DisassembleAt(address, instructionCount);
+    }
+
+    public void StepInstruction()
+    {
+        _session.EnsureInitialized();
+        _session.StepInstruction();
+        PresentLatestFrameOnUi();
+        if (ShowDebugger) Debugger.Refresh();
+    }
+
+    public bool ToggleBreakpoint(ushort address)
+    {
+        bool added = _session.ToggleBreakpoint(address);
+        if (ShowDebugger) Debugger.Refresh();
+        return added;
+    }
+
+    public void ClearBreakpoints()
+    {
+        _session.ClearBreakpoints();
+        if (ShowDebugger) Debugger.Refresh();
+    }
+
+    public IReadOnlyList<ushort> GetBreakpoints() => _session.GetBreakpoints();
 
     public string StateFileExtension => ".c64state";
 

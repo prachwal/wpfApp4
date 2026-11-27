@@ -794,4 +794,84 @@ public sealed class AmstradViewModelTests
             }
         }
     }
+
+    [Fact]
+    public void AmstradViewModel_Z80DebuggerController_InspectsStepsAndTracksBreakpoints()
+    {
+        CpcEmulatorSession session = new();
+        StubUserSettingsService settings = new();
+        StubLocalizationService loc = new();
+        using AmstradViewModel vm = new(session, settings, loc);
+
+        IEmulatorDebuggerController dbg = Assert.IsAssignableFrom<IEmulatorDebuggerController>(vm);
+        Assert.Equal("Zilog Z80", dbg.CpuArchitecture);
+        Assert.False(dbg.IsDebuggerOpen);
+        Assert.False(vm.ShowDebugger);
+        Assert.Equal("Amstrad CPC · Z80 Debugger", vm.Debugger.Title);
+        Assert.Equal("C000", vm.Debugger.MemoryAddressHex);
+
+        // Breakpoint add / sort / toggle-off / clear work independently of ROM availability
+        Assert.True(dbg.ToggleBreakpoint(0x0040));
+        Assert.True(dbg.ToggleBreakpoint(0x0010));
+        Assert.Equal([(ushort)0x0010, (ushort)0x0040], dbg.GetBreakpoints());
+        Assert.False(dbg.ToggleBreakpoint(0x0010));
+        Assert.Equal([(ushort)0x0040], dbg.GetBreakpoints());
+        dbg.ClearBreakpoints();
+        Assert.Empty(dbg.GetBreakpoints());
+
+        if (!session.HasValidRoms)
+        {
+            Assert.Empty(dbg.ReadRegisters());
+            return;
+        }
+
+        vm.StepSingleFrameForTest();
+
+        IReadOnlyList<CpuRegisterSnapshot> regs = dbg.ReadRegisters();
+        Assert.NotEmpty(regs);
+        Assert.Contains(regs, r => r.Name == "PC" && r.BitWidth == 16);
+        Assert.Contains(regs, r => r.Name == "SP" && r.BitWidth == 16);
+        Assert.Contains(regs, r => r.Name == "AF" && r.BitWidth == 16);
+        Assert.Contains(regs, r => r.Name == "IFF1" && r.BitWidth == 1);
+        Assert.Contains(regs, r => r.Name == "IM" && r.BitWidth == 2);
+
+        byte[] mem = dbg.ReadMemory(0x0000, 16);
+        Assert.Equal(16, mem.Length);
+
+        string disasm = dbg.DisassembleAt(0x0000, 5);
+        string[] lines = disasm.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(5, lines.Length);
+        Assert.StartsWith("$0000:", lines[0], StringComparison.Ordinal);
+
+        long cyclesBefore = session.TotalCycles;
+        dbg.StepInstruction();
+        Assert.True(session.TotalCycles > cyclesBefore);
+
+        // Opening debugger and refreshing populates registers, disassembly, and C000 RAM hex dump
+        dbg.IsDebuggerOpen = true;
+        Assert.True(vm.ShowDebugger);
+        vm.Debugger.Refresh();
+        Assert.Contains("PC:$", vm.Debugger.RegistersSummary, StringComparison.Ordinal);
+        Assert.Contains("AF':$", vm.Debugger.RegistersSummary, StringComparison.Ordinal);
+        Assert.False(string.IsNullOrWhiteSpace(vm.Debugger.DisassemblyText));
+        Assert.Contains("$C000:", vm.Debugger.MemoryHexDump, StringComparison.Ordinal);
+
+        // Breakpoint hit stops StepAndPublishFrame() at the target PC and Resume steps past it
+        session.Reset();
+        dbg.StepInstruction();
+        ushort bpAddress = (ushort)dbg.ReadRegisters().Single(static r => r.Name == "PC").Value;
+        session.Reset();
+
+        Assert.True(dbg.ToggleBreakpoint(bpAddress));
+        bool hit = session.StepAndPublishFrame();
+        Assert.True(hit);
+        Assert.True(session.BreakpointHit);
+        Assert.Equal(bpAddress, (ushort)dbg.ReadRegisters().Single(static r => r.Name == "PC").Value);
+
+        long cyclesAtBp = session.TotalCycles;
+        dbg.ClearBreakpoints();
+        Assert.False(session.StepAndPublishFrame());
+        Assert.False(session.BreakpointHit);
+        Assert.True(session.TotalCycles > cyclesAtBp);
+    }
 }

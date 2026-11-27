@@ -29,6 +29,7 @@ public sealed partial class MsxViewModel :
     IEmulatorDisplayOptions,
     IEmulatorProfileSelector,
     IEmulatorStateController,
+    IEmulatorDebuggerController,
     IDisposable
 {
     public const string SpeedRealtime = "100%";
@@ -48,6 +49,7 @@ public sealed partial class MsxViewModel :
     private long _emuFramesCompleted;
     private long _lastFpsFrameCount;
     private MsxSaveState? _quickSaveSlot;
+    private int _debuggerRefreshDivider;
     private volatile bool _isRunningFlag;
     private volatile bool _isUnlimitedSpeedFlag;
     private bool _isSyncingBiosProfile;
@@ -73,6 +75,18 @@ public sealed partial class MsxViewModel :
         AvailableProfileIds = [.. AvailableBiosProfiles.Select(p => p.Id)];
         AvailablePhosphorModes = Enum.GetValues<MonitorPhosphorMode>();
         Controller = new MsxControllerViewModel(_session, _userSettingsService, _localizationService, gamepadInputService);
+        Debugger = new Z80DebuggerViewModel(
+            title: "MSX1 · Z80 Debugger",
+            isAvailable: () => IsPoweredOn && _session.EnsureInitialized(),
+            readRegisters: ReadRegisters,
+            readMemory: ReadMemory,
+            disassembleAt: DisassembleAt,
+            stepInstruction: StepInstruction,
+            stepFrame: StepSingleFrameFromDebugger,
+            toggleBreakpoint: ToggleBreakpoint,
+            clearBreakpoints: ClearBreakpoints,
+            getBreakpoints: GetBreakpoints,
+            defaultMemoryAddressHex: "C000");
         EjectCartridgeCommand = new RelayCommand(() => _ = EjectCartridge());
 
         if (_userSettingsService.Current.MachineProfiles.TryGetValue(MachineId, out string? savedProfileId)
@@ -123,6 +137,8 @@ public sealed partial class MsxViewModel :
 
     public MsxControllerViewModel Controller { get; }
 
+    public Z80DebuggerViewModel Debugger { get; }
+
     public IRelayCommand EjectCartridgeCommand { get; }
 
     [ObservableProperty]
@@ -142,6 +158,9 @@ public sealed partial class MsxViewModel :
 
     [ObservableProperty]
     public partial MonitorPhosphorMode PhosphorMode { get; set; } = MonitorPhosphorMode.Color;
+
+    [ObservableProperty]
+    public partial bool ShowDebugger { get; set; }
 
     [ObservableProperty]
     public partial bool IsRecordingWav { get; set; }
@@ -239,6 +258,91 @@ public sealed partial class MsxViewModel :
     partial void OnPhosphorModeChanged(MonitorPhosphorMode value)
     {
         _lastPresentedVersion = -1;
+        DispatchUi(PresentLatestFrameOnUi);
+    }
+
+    partial void OnShowDebuggerChanged(bool value)
+    {
+        if (value)
+        {
+            Debugger.Refresh();
+        }
+    }
+
+    public string CpuArchitecture => "Zilog Z80";
+
+    public bool IsDebuggerOpen
+    {
+        get => ShowDebugger;
+        set => ShowDebugger = value;
+    }
+
+    public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
+    {
+        _ = _session.EnsureInitialized();
+        return _session.ReadRegisters();
+    }
+
+    public byte[] ReadMemory(ushort address, int length)
+    {
+        _ = _session.EnsureInitialized();
+        return _session.ReadMemory(address, length);
+    }
+
+    public string DisassembleAt(ushort address, int instructionCount)
+    {
+        _ = _session.EnsureInitialized();
+        return _session.DisassembleAt(address, instructionCount);
+    }
+
+    public void StepInstruction()
+    {
+        if (!IsPoweredOn || !_session.EnsureInitialized())
+        {
+            return;
+        }
+
+        _session.StepInstruction();
+        DispatchUi(PresentLatestFrameOnUi);
+        if (ShowDebugger)
+        {
+            Debugger.Refresh();
+        }
+    }
+
+    public bool ToggleBreakpoint(ushort address)
+    {
+        bool added = _session.ToggleBreakpoint(address);
+        if (ShowDebugger)
+        {
+            Debugger.Refresh();
+        }
+
+        return added;
+    }
+
+    public void ClearBreakpoints()
+    {
+        _session.ClearBreakpoints();
+        if (ShowDebugger)
+        {
+            Debugger.Refresh();
+        }
+    }
+
+    public IReadOnlyList<ushort> GetBreakpoints() => _session.GetBreakpoints();
+
+    private void StepSingleFrameFromDebugger()
+    {
+        if (!IsPoweredOn || !_session.EnsureInitialized())
+        {
+            return;
+        }
+
+        _ = _session.StepAndPublishFrame();
+        HasFloppyController = _session.HasFloppyController;
+        RefreshPeripheralState();
+        UpdateRomBadge();
         DispatchUi(PresentLatestFrameOnUi);
     }
 
@@ -795,6 +899,10 @@ public sealed partial class MsxViewModel :
         HasFloppyController = _session.HasFloppyController;
         RefreshPeripheralState();
         UpdateRomBadge();
+        if (ShowDebugger && (++_debuggerRefreshDivider % 6 == 0))
+        {
+            Debugger.Refresh();
+        }
     }
 
     private void StartEmulationThread()
@@ -866,8 +974,22 @@ public sealed partial class MsxViewModel :
                     continue;
                 }
 
-                _ = _session.StepAndPublishFrame();
+                bool hitBreakpoint = _session.StepAndPublishFrame();
                 _ = Interlocked.Increment(ref _emuFramesCompleted);
+
+                if (hitBreakpoint || _session.BreakpointHit)
+                {
+                    _isRunningFlag = false;
+                    _audioPlayer.SetPaused(true);
+                    DispatchUi(() =>
+                    {
+                        IsRunning = false;
+                        ShowDebugger = true;
+                        Debugger.Refresh();
+                        StatusMessage = _localizationService.GetString("Emulator_BreakpointHitStatus");
+                    });
+                    continue;
+                }
 
                 if (_isUnlimitedSpeedFlag)
                 {
@@ -916,6 +1038,10 @@ public sealed partial class MsxViewModel :
 
         PresentLatestFrameOnUi();
         RefreshPeripheralState();
+        if (ShowDebugger && (++_debuggerRefreshDivider % 6 == 0))
+        {
+            Debugger.Refresh();
+        }
 
         if (_fpsWatch.ElapsedMilliseconds >= 500)
         {

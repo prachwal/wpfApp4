@@ -29,6 +29,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
     private readonly Lock _sync = new();
     private readonly Lock _frameSwapLock = new();
     private readonly WavStreamRecorder _wavRecorder = new();
+    private readonly HashSet<ushort> _breakpoints = [];
     private BuiltMachine? _built;
     private uint[] _backBuffer = [];
     private uint[] _frontBuffer = [];
@@ -48,6 +49,8 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
     public string RomSourceDescription { get; private set; } = "Missing ROMs";
 
     public long TotalCycles { get; private set; }
+
+    public bool BreakpointHit { get; private set; }
 
     public string? MountedDiskPath { get; private set; }
 
@@ -94,6 +97,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
     {
         lock (_sync)
         {
+            BreakpointHit = false;
             if (!EnsureInitializedUnsafe())
             {
                 return;
@@ -117,6 +121,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
             MountedDiskPath = null;
             MountedTapePath = null;
             TotalCycles = 0;
+            BreakpointHit = false;
 
             if (!EnsureInitializedUnsafe())
             {
@@ -134,15 +139,176 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
     {
         lock (_sync)
         {
+            BreakpointHit = false;
             if (!EnsureInitializedUnsafe())
             {
                 return false;
             }
 
-            RunResult result = _built!.Machine.Run(SelectedModel.FrameTStates, CancellationToken.None);
+            if (_breakpoints.Count == 0)
+            {
+                RunResult result = _built!.Machine.Run(SelectedModel.FrameTStates, CancellationToken.None);
+                TotalCycles = _built.Machine.TotalCpuCycles;
+                PublishFrameUnsafe();
+                return result.Reason == StopReason.BreakpointHit;
+            }
+
+            if (!TryGetBusAndCpuUnsafe(out _, out CpuZ80? cpu))
+            {
+                return false;
+            }
+
+            long frameCycles = 0;
+            long frameBudget = SelectedModel.FrameTStates;
+            while (frameCycles < frameBudget)
+            {
+                RunResult stepResult = _built!.Machine.Run(1, CancellationToken.None);
+                if (stepResult.CyclesExecuted <= 0)
+                {
+                    break;
+                }
+
+                frameCycles += stepResult.CyclesExecuted;
+                if (_breakpoints.Contains((ushort)cpu!.ProgramCounter))
+                {
+                    BreakpointHit = true;
+                    break;
+                }
+            }
+
+            TotalCycles = _built!.Machine.TotalCpuCycles;
+            PublishFrameUnsafe();
+            return BreakpointHit;
+        }
+    }
+
+    public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
+    {
+        lock (_sync)
+        {
+            if (!TryGetBusAndCpuUnsafe(out _, out CpuZ80? cpu))
+            {
+                return [];
+            }
+
+            return
+            [
+                new("AF", unchecked((uint)cpu!.GetRegister("AF")), 16),
+                new("BC", unchecked((uint)cpu.GetRegister("BC")), 16),
+                new("DE", unchecked((uint)cpu.GetRegister("DE")), 16),
+                new("HL", unchecked((uint)cpu.GetRegister("HL")), 16),
+                new("AF'", unchecked((uint)cpu.GetRegister("AF'")), 16),
+                new("BC'", unchecked((uint)cpu.GetRegister("BC'")), 16),
+                new("DE'", unchecked((uint)cpu.GetRegister("DE'")), 16),
+                new("HL'", unchecked((uint)cpu.GetRegister("HL'")), 16),
+                new("IX", unchecked((uint)cpu.GetRegister("IX")), 16),
+                new("IY", unchecked((uint)cpu.GetRegister("IY")), 16),
+                new("SP", unchecked((uint)cpu.GetRegister("SP")), 16),
+                new("PC", unchecked((uint)cpu.GetRegister("PC")), 16),
+                new("I", unchecked((uint)cpu.GetRegister("I")), 8),
+                new("R", unchecked((uint)cpu.GetRegister("R")), 8),
+                new("IFF1", unchecked((uint)cpu.GetRegister("IFF1")), 1),
+                new("IFF2", unchecked((uint)cpu.GetRegister("IFF2")), 1),
+                new("IM", unchecked((uint)cpu.GetRegister("IM")), 2)
+            ];
+        }
+    }
+
+    public byte[] ReadMemory(ushort address, int length)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
+        if (length == 0)
+        {
+            return [];
+        }
+
+        lock (_sync)
+        {
+            if (!TryGetBusAndCpuUnsafe(out ZxBus? bus, out _))
+            {
+                return [];
+            }
+
+            byte[] buffer = new byte[length];
+            for (int i = 0; i < length; i++)
+            {
+                buffer[i] = bus!.Read(unchecked((ushort)(address + i)));
+            }
+
+            return buffer;
+        }
+    }
+
+    public string DisassembleAt(ushort address, int instructionCount)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(instructionCount);
+        if (instructionCount == 0)
+        {
+            return string.Empty;
+        }
+
+        lock (_sync)
+        {
+            if (!TryGetBusAndCpuUnsafe(out ZxBus? bus, out _))
+            {
+                return string.Empty;
+            }
+
+            return DisassemblerZ80.Disassemble(addr => bus!.Read(addr), address, instructionCount);
+        }
+    }
+
+    public void StepInstruction()
+    {
+        lock (_sync)
+        {
+            BreakpointHit = false;
+            if (!EnsureInitializedUnsafe())
+            {
+                return;
+            }
+
+            _ = _built!.Machine.Run(1, CancellationToken.None);
             TotalCycles = _built.Machine.TotalCpuCycles;
             PublishFrameUnsafe();
-            return result.Reason == StopReason.BreakpointHit;
+        }
+    }
+
+    public bool ToggleBreakpoint(ushort address)
+    {
+        lock (_sync)
+        {
+            if (_breakpoints.Add(address))
+            {
+                return true;
+            }
+
+            _ = _breakpoints.Remove(address);
+            return false;
+        }
+    }
+
+    public void ClearBreakpoints()
+    {
+        lock (_sync)
+        {
+            _breakpoints.Clear();
+            BreakpointHit = false;
+        }
+    }
+
+    public IReadOnlyList<ushort> GetBreakpoints()
+    {
+        lock (_sync)
+        {
+            if (_breakpoints.Count == 0)
+            {
+                return [];
+            }
+
+            ushort[] sorted = [.. _breakpoints];
+            Array.Sort(sorted);
+            return sorted;
         }
     }
 
@@ -355,6 +521,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
 
             state.Restore(bus!, cpu!);
             TotalCycles = state.TotalCycles;
+            BreakpointHit = false;
             PublishFrameUnsafe();
         }
     }
@@ -411,6 +578,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
 
                 ZxSaveState.LoadSna(data, bus!, cpu!);
                 TotalCycles = 0;
+                BreakpointHit = false;
                 PublishFrameUnsafe();
                 return;
             }
@@ -435,6 +603,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
 
                 ZxSaveState.LoadZ80(data, bus!, cpu!);
                 TotalCycles = 0;
+                BreakpointHit = false;
                 PublishFrameUnsafe();
                 return;
             }

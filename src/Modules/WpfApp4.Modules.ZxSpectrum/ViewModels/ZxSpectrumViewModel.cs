@@ -30,6 +30,7 @@ public sealed partial class ZxSpectrumViewModel :
     IEmulatorDisplayOptions,
     IEmulatorProfileSelector,
     IEmulatorStateController,
+    IEmulatorDebuggerController,
     IDisposable
 {
     public const string SpeedRealtime = "100%";
@@ -49,6 +50,7 @@ public sealed partial class ZxSpectrumViewModel :
     private long _lastPresentedVersion = -1;
     private long _emuFramesCompleted;
     private long _lastFpsFrameCount;
+    private int _debuggerRefreshDivider;
     private volatile bool _isRunningFlag;
     private volatile bool _isUnlimitedSpeedFlag;
     private bool _isSyncingModel;
@@ -74,6 +76,18 @@ public sealed partial class ZxSpectrumViewModel :
         AvailableProfileIds = [.. AvailableModels.Select(m => m.Id)];
         AvailablePhosphorModes = Enum.GetValues<MonitorPhosphorMode>();
         Controller = new ZxControllerViewModel(_session, _userSettingsService, _localizationService, gamepadInputService);
+        Debugger = new Z80DebuggerViewModel(
+            title: "ZX Spectrum · Z80 Debugger",
+            isAvailable: () => IsPoweredOn && _session.EnsureInitialized(),
+            readRegisters: ReadRegisters,
+            readMemory: ReadMemory,
+            disassembleAt: DisassembleAt,
+            stepInstruction: StepInstruction,
+            stepFrame: StepSingleFrameFromDebugger,
+            toggleBreakpoint: ToggleBreakpoint,
+            clearBreakpoints: ClearBreakpoints,
+            getBreakpoints: GetBreakpoints,
+            defaultMemoryAddressHex: "4000");
 
         if (_userSettingsService.Current.MachineProfiles.TryGetValue(MachineId, out string? savedProfileId)
             && !string.IsNullOrWhiteSpace(savedProfileId))
@@ -123,6 +137,11 @@ public sealed partial class ZxSpectrumViewModel :
     public string StateFileExtension => ".zxstate";
 
     public ZxControllerViewModel Controller { get; }
+
+    public Z80DebuggerViewModel Debugger { get; }
+
+    [ObservableProperty]
+    public partial bool ShowDebugger { get; set; }
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(QuickLoadCommand))]
@@ -240,6 +259,96 @@ public sealed partial class ZxSpectrumViewModel :
         DispatchUi(PresentLatestFrameOnUi);
     }
 
+    partial void OnShowDebuggerChanged(bool value)
+    {
+        if (value)
+        {
+            Debugger.Refresh();
+        }
+    }
+
+    public string CpuArchitecture => "Zilog Z80";
+
+    public bool IsDebuggerOpen
+    {
+        get => ShowDebugger;
+        set => ShowDebugger = value;
+    }
+
+    public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
+    {
+        _ = _session.EnsureInitialized();
+        return _session.ReadRegisters();
+    }
+
+    public byte[] ReadMemory(ushort address, int length)
+    {
+        _ = _session.EnsureInitialized();
+        return _session.ReadMemory(address, length);
+    }
+
+    public string DisassembleAt(ushort address, int instructionCount)
+    {
+        _ = _session.EnsureInitialized();
+        return _session.DisassembleAt(address, instructionCount);
+    }
+
+    public void StepInstruction()
+    {
+        _ = _session.EnsureInitialized();
+        _session.StepInstruction();
+        RefreshPeripheralState();
+        UpdateRomBadge();
+        _lastPresentedVersion = -1;
+        DispatchUi(PresentLatestFrameOnUi);
+        if (ShowDebugger)
+        {
+            Debugger.Refresh();
+        }
+    }
+
+    public bool ToggleBreakpoint(ushort address)
+    {
+        bool added = _session.ToggleBreakpoint(address);
+        if (ShowDebugger)
+        {
+            Debugger.Refresh();
+        }
+
+        return added;
+    }
+
+    public void ClearBreakpoints()
+    {
+        _session.ClearBreakpoints();
+        if (ShowDebugger)
+        {
+            Debugger.Refresh();
+        }
+    }
+
+    public IReadOnlyList<ushort> GetBreakpoints() => _session.GetBreakpoints();
+
+    private void StepSingleFrameFromDebugger()
+    {
+        if (!IsPoweredOn)
+        {
+            return;
+        }
+
+        _ = _session.EnsureInitialized();
+        bool hitBreakpoint = _session.StepAndPublishFrame();
+        RefreshPeripheralState();
+        UpdateRomBadge();
+        SyncAudioFromSettings(_userSettingsService.Current);
+        _lastPresentedVersion = -1;
+        DispatchUi(PresentLatestFrameOnUi);
+        if (hitBreakpoint || _session.BreakpointHit)
+        {
+            StatusMessage = _localizationService.GetString("Emulator_BreakpointHitStatus");
+        }
+    }
+
     [RelayCommand]
     private void TogglePower()
     {
@@ -288,6 +397,10 @@ public sealed partial class ZxSpectrumViewModel :
         }
 
         DispatchUi(PresentLatestFrameOnUi);
+        if (ShowDebugger)
+        {
+            Debugger.Refresh();
+        }
 
         if (wasActive && IsPoweredOn)
         {
@@ -374,6 +487,11 @@ public sealed partial class ZxSpectrumViewModel :
             RefreshPeripheralState();
             _lastPresentedVersion = -1;
             DispatchUi(PresentLatestFrameOnUi);
+            if (ShowDebugger)
+            {
+                Debugger.Refresh();
+            }
+
             StatusMessage = _localizationService.GetString("Emulator_QuickLoadedStatus");
             return true;
         }
@@ -462,6 +580,11 @@ public sealed partial class ZxSpectrumViewModel :
             RefreshPeripheralState();
             _lastPresentedVersion = -1;
             DispatchUi(PresentLatestFrameOnUi);
+            if (ShowDebugger)
+            {
+                Debugger.Refresh();
+            }
+
             StatusMessage = _localizationService.Format("Emulator_StateLoadedFormat", Path.GetFileName(filePath));
             return true;
         }
@@ -852,8 +975,24 @@ public sealed partial class ZxSpectrumViewModel :
                     continue;
                 }
 
-                _ = _session.StepAndPublishFrame();
+                bool hitBreakpoint = _session.StepAndPublishFrame();
                 _ = Interlocked.Increment(ref _emuFramesCompleted);
+
+                if (hitBreakpoint || _session.BreakpointHit)
+                {
+                    _isRunningFlag = false;
+                    _audioPlayer.SetPaused(true);
+                    DispatchUi(() =>
+                    {
+                        IsRunning = false;
+                        ShowDebugger = true;
+                        Debugger.Refresh();
+                        PresentLatestFrameOnUi();
+                        StatusMessage = _localizationService.GetString("Emulator_BreakpointHitStatus");
+                    });
+                    nextFrameTicks = Stopwatch.GetTimestamp();
+                    continue;
+                }
 
                 if (_isUnlimitedSpeedFlag)
                 {
@@ -902,6 +1041,10 @@ public sealed partial class ZxSpectrumViewModel :
 
         PresentLatestFrameOnUi();
         RefreshPeripheralState();
+        if (ShowDebugger && (++_debuggerRefreshDivider % 6 == 0))
+        {
+            Debugger.Refresh();
+        }
 
         if (_fpsWatch.ElapsedMilliseconds >= 500)
         {

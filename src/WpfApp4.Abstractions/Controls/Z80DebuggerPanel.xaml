@@ -1,0 +1,92 @@
+<UserControl x:Class="WpfApp4.Controls.Z80DebuggerPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Border AutomationProperties.AutomationId="Z80DebuggerPanel"
+          Style="{DynamicResource FluentCardBorderStyle}"
+          Padding="12"
+          Margin="0,0,0,12">
+    <StackPanel>
+      <Grid Margin="0,0,0,6">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Grid.Column="0"
+                   Text="{Binding Title}"
+                   FontWeight="SemiBold"
+                   FontSize="13"
+                   VerticalAlignment="Center"
+                   TextTrimming="CharacterEllipsis" />
+        <WrapPanel Grid.Column="1" HorizontalAlignment="Right">
+          <Button AutomationProperties.AutomationId="Z80DebuggerStepInstButton"
+                  Content="Step"
+                  Command="{Binding StepInstructionCommand}"
+                  Padding="7,2"
+                  FontSize="11"
+                  Margin="0,0,4,0" />
+          <Button Content="Frame"
+                  Command="{Binding StepFrameCommand}"
+                  Padding="7,2"
+                  FontSize="11"
+                  Margin="0,0,4,0" />
+          <Button Content="↻"
+                  Command="{Binding RefreshInspectorCommand}"
+                  Padding="7,2"
+                  FontSize="11" />
+        </WrapPanel>
+      </Grid>
+
+      <Border Padding="6,4"
+              CornerRadius="4"
+              Margin="0,0,0,6"
+              Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}">
+        <TextBlock Text="{Binding RegistersSummary}"
+                   FontFamily="Consolas"
+                   FontSize="11"
+                   TextWrapping="Wrap" />
+      </Border>
+
+      <Grid Margin="0,0,0,6">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="68" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Grid.Column="0" Text="BP $" FontFamily="Consolas" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0" />
+        <TextBox Grid.Column="1" Text="{Binding BreakpointAddressHex, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas" FontSize="11" Margin="0,0,4,0" />
+        <Button Grid.Column="2" Content="+/-" Command="{Binding ToggleBreakpointCommand}" Padding="6,2" FontSize="11" Margin="0,0,4,0" />
+        <Button Grid.Column="3" Content="Clr" Command="{Binding ClearBreakpointsCommand}" Padding="6,2" FontSize="11" Margin="0,0,6,0" />
+        <TextBlock Grid.Column="4" Text="{Binding BreakpointsSummary}" FontFamily="Consolas" FontSize="10" Opacity="0.75" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+      </Grid>
+
+      <TextBox Text="{Binding DisassemblyText, Mode=OneWay}"
+               IsReadOnly="True"
+               FontFamily="Consolas"
+               FontSize="11"
+               Height="140"
+               VerticalScrollBarVisibility="Auto"
+               Margin="0,0,0,6" />
+
+      <Grid Margin="0,0,0,4">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="72" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Grid.Column="0" Text="RAM $" FontFamily="Consolas" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0" />
+        <TextBox Grid.Column="1" Text="{Binding MemoryAddressHex, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas" FontSize="11" Margin="0,0,4,0" />
+        <Button Grid.Column="2" Content="Go" Command="{Binding RefreshInspectorCommand}" Padding="8,2" FontSize="11" />
+      </Grid>
+
+      <TextBox Text="{Binding MemoryHexDump, Mode=OneWay}"
+               IsReadOnly="True"
+               FontFamily="Consolas"
+               FontSize="10"
+               Height="110"
+               VerticalScrollBarVisibility="Auto"
+               HorizontalScrollBarVisibility="Auto" />
+    </StackPanel>
+  </Border>
+</UserControl>

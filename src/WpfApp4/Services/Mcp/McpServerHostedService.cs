@@ -563,6 +563,8 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         string? text = GetOptionalString(args, "text");
         string? filePath = GetOptionalString(args, "filePath");
         string? profileId = GetOptionalString(args, "profileId");
+        int? addressArg = GetOptionalInt(args, "address");
+        int countArg = Math.Clamp(GetOptionalInt(args, "count") ?? 10, 1, 64);
 
         bool ok = action.ToLowerInvariant() switch
         {
@@ -599,8 +601,23 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             "load_state" => controller is IEmulatorStateController stateLoad && !string.IsNullOrWhiteSpace(filePath)
                 ? stateLoad.LoadStateFromFile(filePath)
                 : throw new ArgumentException("Emulator must implement IEmulatorStateController and 'filePath' is required."),
+            "debug_open" => controller is IEmulatorDebuggerController dbgOpen && (dbgOpen.IsDebuggerOpen = true),
+            "debug_close" => controller is IEmulatorDebuggerController dbgClose && !(dbgClose.IsDebuggerOpen = false),
+            "debug_step" => ExecuteDebugStep(controller),
+            "debug_bp_toggle" => controller is IEmulatorDebuggerController dbgBp && addressArg.HasValue
+                ? dbgBp.ToggleBreakpoint((ushort)addressArg.Value) || true
+                : throw new ArgumentException("Emulator must implement IEmulatorDebuggerController and 'address' is required."),
+            "debug_bp_clear" => ExecuteDebugClearBreakpoints(controller),
+            "debug_inspect" => controller is IEmulatorDebuggerController,
             _ => throw new ArgumentException($"Unsupported emulator_control action '{action}'.")
         };
+
+        IEmulatorDebuggerController? debugger = controller as IEmulatorDebuggerController;
+        bool includeDebugDetails = action.StartsWith("debug_", StringComparison.OrdinalIgnoreCase) && debugger is not null;
+        IReadOnlyList<CpuRegisterSnapshot>? registers = includeDebugDetails ? debugger!.ReadRegisters() : null;
+        ushort disasmAddr = addressArg.HasValue
+            ? (ushort)addressArg.Value
+            : (ushort)(registers?.FirstOrDefault(static r => string.Equals(r.Name, "PC", StringComparison.OrdinalIgnoreCase)).Value ?? 0);
 
         return new
         {
@@ -611,8 +628,35 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             availableProfileIds = (controller as IEmulatorProfileSelector)?.AvailableProfileIds,
             isRecordingWav = (controller as IEmulatorCaptureController)?.IsRecordingWav ?? false,
             hasQuickSave = (controller as IEmulatorStateController)?.HasQuickSave ?? false,
-            stateFileExtension = (controller as IEmulatorStateController)?.StateFileExtension
+            stateFileExtension = (controller as IEmulatorStateController)?.StateFileExtension,
+            cpuArchitecture = debugger?.CpuArchitecture,
+            isDebuggerOpen = debugger?.IsDebuggerOpen ?? false,
+            breakpoints = includeDebugDetails ? debugger!.GetBreakpoints() : null,
+            registers,
+            disassembly = includeDebugDetails ? debugger!.DisassembleAt(disasmAddr, countArg) : null
         };
+    }
+
+    private static bool ExecuteDebugStep(IEmulatorRuntimeController controller)
+    {
+        if (controller is not IEmulatorDebuggerController debugger)
+        {
+            throw new ArgumentException("Emulator does not implement IEmulatorDebuggerController.");
+        }
+
+        debugger.StepInstruction();
+        return true;
+    }
+
+    private static bool ExecuteDebugClearBreakpoints(IEmulatorRuntimeController controller)
+    {
+        if (controller is not IEmulatorDebuggerController debugger)
+        {
+            throw new ArgumentException("Emulator does not implement IEmulatorDebuggerController.");
+        }
+
+        debugger.ClearBreakpoints();
+        return true;
     }
 
     private IEmulatorRuntimeController ResolveEmulatorController(JsonObject args)

@@ -1,5 +1,7 @@
 using System.IO;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Cpu.Z80;
 using WpfApp4.Emu.Devices.Ay;
 using WpfApp4.Emu.Devices.Cassette;
 using WpfApp4.Emu.Devices.Fdc;
@@ -29,6 +31,7 @@ public sealed class CpcEmulatorSession : IDisposable
     private readonly object _sync = new();
     private readonly object _frameSwapLock = new();
     private readonly WavStreamRecorder _wavRecorder = new();
+    private readonly HashSet<ushort> _breakpoints = [];
     private BuiltMachine? _built;
     private uint[] _backBuffer = [];
     private uint[] _frontBuffer = [];
@@ -56,6 +59,8 @@ public sealed class CpcEmulatorSession : IDisposable
     public string? MountedTapePath { get; private set; }
 
     public string? LastError { get; private set; }
+
+    public bool BreakpointHit { get; private set; }
 
     public bool GreenMonitor
     {
@@ -116,6 +121,7 @@ public sealed class CpcEmulatorSession : IDisposable
             MountedDiskPath = null;
             MountedTapePath = null;
             LastError = null;
+            BreakpointHit = false;
             TotalCycles = 0;
 
             _ = EnsureInitializedUnsafe();
@@ -130,6 +136,7 @@ public sealed class CpcEmulatorSession : IDisposable
     {
         lock (_sync)
         {
+            BreakpointHit = false;
             if (!EnsureInitializedUnsafe())
             {
                 return;
@@ -145,15 +152,168 @@ public sealed class CpcEmulatorSession : IDisposable
     {
         lock (_sync)
         {
+            BreakpointHit = false;
             if (!EnsureInitializedUnsafe())
             {
                 return false;
             }
 
-            RunResult result = _built!.Machine.Run(CyclesPer50HzFrame, CancellationToken.None);
+            if (_breakpoints.Count == 0)
+            {
+                RunResult result = _built!.Machine.Run(CyclesPer50HzFrame, CancellationToken.None);
+                TotalCycles += result.CyclesExecuted;
+                PublishFrameUnsafe();
+                return result.Reason == StopReason.BreakpointHit;
+            }
+
+            long frameCycles = 0;
+            ICpuCore cpu = _built!.Machine.Cpu;
+            while (frameCycles < CyclesPer50HzFrame)
+            {
+                RunResult stepResult = _built.Machine.Run(1, CancellationToken.None);
+                frameCycles += stepResult.CyclesExecuted;
+                TotalCycles += stepResult.CyclesExecuted;
+
+                if (_breakpoints.Contains((ushort)cpu.ProgramCounter))
+                {
+                    BreakpointHit = true;
+                    break;
+                }
+            }
+
+            PublishFrameUnsafe();
+            return BreakpointHit;
+        }
+    }
+
+    public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
+    {
+        lock (_sync)
+        {
+            if (_built is null || _built.Machine.Cpu is not IDebuggableCpu cpu)
+            {
+                return [];
+            }
+
+            return
+            [
+                new("AF", unchecked((uint)cpu.GetRegister("AF")), 16),
+                new("BC", unchecked((uint)cpu.GetRegister("BC")), 16),
+                new("DE", unchecked((uint)cpu.GetRegister("DE")), 16),
+                new("HL", unchecked((uint)cpu.GetRegister("HL")), 16),
+                new("AF'", unchecked((uint)cpu.GetRegister("AF'")), 16),
+                new("BC'", unchecked((uint)cpu.GetRegister("BC'")), 16),
+                new("DE'", unchecked((uint)cpu.GetRegister("DE'")), 16),
+                new("HL'", unchecked((uint)cpu.GetRegister("HL'")), 16),
+                new("IX", unchecked((uint)cpu.GetRegister("IX")), 16),
+                new("IY", unchecked((uint)cpu.GetRegister("IY")), 16),
+                new("SP", unchecked((uint)cpu.GetRegister("SP")), 16),
+                new("PC", unchecked((uint)cpu.GetRegister("PC")), 16),
+                new("I", unchecked((uint)cpu.GetRegister("I")), 8),
+                new("R", unchecked((uint)cpu.GetRegister("R")), 8),
+                new("IFF1", unchecked((uint)cpu.GetRegister("IFF1")), 1),
+                new("IFF2", unchecked((uint)cpu.GetRegister("IFF2")), 1),
+                new("IM", unchecked((uint)cpu.GetRegister("IM")), 2),
+            ];
+        }
+    }
+
+    public byte[] ReadMemory(ushort address, int length)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
+        if (length == 0)
+        {
+            return [];
+        }
+
+        lock (_sync)
+        {
+            if (_built is null)
+            {
+                return [];
+            }
+
+            IBus bus = _built.Machine.Bus;
+            byte[] buffer = new byte[length];
+            for (int i = 0; i < length; i++)
+            {
+                buffer[i] = bus.Read(unchecked((ushort)(address + i)));
+            }
+
+            return buffer;
+        }
+    }
+
+    public string DisassembleAt(ushort address, int instructionCount)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(instructionCount);
+        if (instructionCount == 0)
+        {
+            return string.Empty;
+        }
+
+        lock (_sync)
+        {
+            if (_built is null)
+            {
+                return string.Empty;
+            }
+
+            IBus bus = _built.Machine.Bus;
+            return DisassemblerZ80.Disassemble(addr => bus.Read(addr), address, instructionCount);
+        }
+    }
+
+    public void StepInstruction()
+    {
+        lock (_sync)
+        {
+            BreakpointHit = false;
+            if (!EnsureInitializedUnsafe())
+            {
+                return;
+            }
+
+            RunResult result = _built!.Machine.Run(1, CancellationToken.None);
             TotalCycles += result.CyclesExecuted;
             PublishFrameUnsafe();
-            return result.Reason == StopReason.BreakpointHit;
+        }
+    }
+
+    public bool ToggleBreakpoint(ushort address)
+    {
+        lock (_sync)
+        {
+            if (_breakpoints.Add(address))
+            {
+                return true;
+            }
+
+            _ = _breakpoints.Remove(address);
+            return false;
+        }
+    }
+
+    public void ClearBreakpoints()
+    {
+        lock (_sync)
+        {
+            _breakpoints.Clear();
+        }
+    }
+
+    public IReadOnlyList<ushort> GetBreakpoints()
+    {
+        lock (_sync)
+        {
+            if (_breakpoints.Count == 0)
+            {
+                return [];
+            }
+
+            ushort[] sorted = [.. _breakpoints];
+            Array.Sort(sorted);
+            return sorted;
         }
     }
 
@@ -196,6 +356,7 @@ public sealed class CpcEmulatorSession : IDisposable
             CpcBus bus = (_built!.Devices["bus"] as CpcBus)
                 ?? throw new InvalidOperationException("CPC bus does not support save states.");
             state.RestoreTo(_built.Machine.Cpu, bus);
+            BreakpointHit = false;
             TotalCycles = state.TotalCycles;
             PublishFrameUnsafe();
         }

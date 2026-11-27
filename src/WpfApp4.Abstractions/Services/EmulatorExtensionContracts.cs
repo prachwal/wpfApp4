@@ -64,3 +64,32 @@ public interface IEmulatorStateController
 
     bool LoadStateFromFile(string filePath);
 }
+
+/// <summary>
+/// Snapshot of a single CPU register value exposed by <see cref="IEmulatorDebuggerController"/>.
+/// </summary>
+public readonly record struct CpuRegisterSnapshot(string Name, uint Value, int BitWidth);
+
+/// <summary>
+/// Machine-agnostic CPU &amp; RAM live debugger contract (registers, disassembler, memory inspector, stepping, breakpoints).
+/// </summary>
+public interface IEmulatorDebuggerController
+{
+    string CpuArchitecture { get; }
+
+    bool IsDebuggerOpen { get; set; }
+
+    IReadOnlyList<CpuRegisterSnapshot> ReadRegisters();
+
+    byte[] ReadMemory(ushort address, int length);
+
+    string DisassembleAt(ushort address, int instructionCount);
+
+    void StepInstruction();
+
+    bool ToggleBreakpoint(ushort address);
+
+    void ClearBreakpoints();
+
+    IReadOnlyList<ushort> GetBreakpoints();
+}

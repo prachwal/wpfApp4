@@ -37,7 +37,7 @@ Maszynowo czytelna checklista oczekiwań znajduje się w [machine-capabilities-c
 | Zrzut ekranu PNG | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorCaptureController` + `PngFrameExporter` |
 | Nagrywanie audio WAV | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorCaptureController` + `WavStreamRecorder` |
 | Save States (F5/F9 + plik) | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorStateController` (`.c64state`, `.cpcstate`, `.msxstate`, `.zxstate` + `.sna`/`.z80`) |
-| Debugger CPU / RAM / Breakpointy | ✅ (6502) | ❌ | ❌ | ❌ | Wspólny Debugger Z80 dla CPC + MSX + ZX (Faza 3) |
+| Debugger CPU / RAM / Breakpointy | ✅ (6502) | ✅ (Z80) | ✅ (Z80) | ✅ (Z80) | Kontrakt `IEmulatorDebuggerController` + współdzielony `Z80DebuggerPanel` & `DisassemblerZ80` |
 | Monitor monochromatyczny / zielony / bursztynowy | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorDisplayOptions` (`MonitorPhosphorMode`) |
 | Pełna obsługa nośników platformy | ✅ | ✅ | ✅ (`.dsk`, `.rom`, `.cas`) | ✅ (`.tap`, `.tzx`, `+3 .dsk`, `.sna`/`.z80`) | Zrealizowane w Fazie 2 |
 

@@ -173,11 +173,9 @@
         "wavAudioRecording": "implemented",
         "monochromePhosphorFilter": "implemented",
         "saveStatesF5F9": "implemented",
-        "cpuRamDebugger": "planned:phase-3"
+        "cpuRamDebugger": "implemented"
       },
-      "platformSpecificTodo": [
-        "Wspólny Debugger Z80 (phase-3)"
-      ]
+      "platformSpecificTodo": []
     },
     {
       "machineId": "msx",
@@ -207,11 +205,9 @@
         "wavAudioRecording": "implemented",
         "monochromePhosphorFilter": "implemented",
         "saveStatesF5F9": "implemented",
-        "cpuRamDebugger": "planned:phase-3"
+        "cpuRamDebugger": "implemented"
       },
-      "platformSpecificTodo": [
-        "Wspólny Debugger Z80 (phase-3)"
-      ]
+      "platformSpecificTodo": []
     },
     {
       "machineId": "zxspectrum",
@@ -241,11 +237,9 @@
         "wavAudioRecording": "implemented",
         "monochromePhosphorFilter": "implemented",
         "saveStatesF5F9": "implemented",
-        "cpuRamDebugger": "planned:phase-3"
+        "cpuRamDebugger": "implemented"
       },
-      "platformSpecificTodo": [
-        "Wspólny Debugger Z80 (phase-3)"
-      ]
+      "platformSpecificTodo": []
     }
   ],
   "futureMachinesFromWpfApp": [

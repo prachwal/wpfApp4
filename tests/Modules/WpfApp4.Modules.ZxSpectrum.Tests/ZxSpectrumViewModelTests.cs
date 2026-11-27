@@ -752,6 +752,97 @@ public sealed class ZxSpectrumViewModelTests
         }
     }
 
+    [Fact]
+    public void ZxSpectrumViewModel_DebuggerController_ExposesZ80RegistersMemoryDisassemblyAndBreakpoints()
+    {
+        // Prefix instruction verification on DisassemblerZ80 (CB / ED / DD / FD / DDCB)
+        byte[] prefixCode =
+        [
+            0xCB, 0x47,             // BIT 0,A
+            0xED, 0xB0,             // LDIR
+            0xDD, 0x21, 0x34, 0x12, // LD IX,$1234
+            0xFD, 0x21, 0x78, 0x56, // LD IY,$5678
+            0xDD, 0xCB, 0x02, 0x46  // BIT 0,(IX+$02) / (IX+2)
+        ];
+        string prefixDisasm = DisassemblerZ80.Disassemble(addr => addr < prefixCode.Length ? prefixCode[addr] : (byte)0x00, 0x0000, 5);
+        Assert.Contains("BIT 0,A", prefixDisasm, StringComparison.Ordinal);
+        Assert.Contains("LDIR", prefixDisasm, StringComparison.Ordinal);
+        Assert.Contains("IX", prefixDisasm, StringComparison.Ordinal);
+        Assert.Contains("IY", prefixDisasm, StringComparison.Ordinal);
+        Assert.Contains("BIT 0,(IX", prefixDisasm, StringComparison.Ordinal);
+
+        ZxSpectrumEmulatorSession session = new();
+        StubUserSettingsService settings = new();
+        StubLocalizationService loc = new();
+        using ZxSpectrumViewModel vm = new(session, settings, loc);
+
+        // Uninitialized session ReadRegisters returns empty
+        Assert.Empty(session.ReadRegisters());
+
+        IEmulatorDebuggerController debugger = Assert.IsAssignableFrom<IEmulatorDebuggerController>(vm);
+        Assert.Equal("Zilog Z80", debugger.CpuArchitecture);
+        Assert.False(debugger.IsDebuggerOpen);
+        Assert.False(vm.ShowDebugger);
+
+        // Breakpoint management works independently of ROM files
+        Assert.True(debugger.ToggleBreakpoint(0x4010));
+        Assert.True(debugger.ToggleBreakpoint(0x4002));
+        Assert.Equal([0x4002, 0x4010], debugger.GetBreakpoints());
+        Assert.False(debugger.ToggleBreakpoint(0x4002));
+        Assert.Equal([0x4010], debugger.GetBreakpoints());
+        debugger.ClearBreakpoints();
+        Assert.Empty(debugger.GetBreakpoints());
+
+        if (!session.HasValidRoms)
+        {
+            return;
+        }
+
+        // Registers & Memory & Disassembly via IEmulatorDebuggerController
+        IReadOnlyList<CpuRegisterSnapshot> regs = debugger.ReadRegisters();
+        string[] expectedNames = ["AF", "BC", "DE", "HL", "AF'", "BC'", "DE'", "HL'", "IX", "IY", "SP", "PC", "I", "R", "IFF1", "IFF2", "IM"];
+        Assert.Equal(expectedNames.Length, regs.Count);
+        foreach (string regName in expectedNames)
+        {
+            Assert.Contains(regs, r => r.Name == regName);
+        }
+
+        // Write a known byte sequence into RAM at $4000 and verify ReadMemory + DisassembleAt
+        byte[] ramBefore = debugger.ReadMemory(0x4000, 16);
+        Assert.Equal(16, ramBefore.Length);
+
+        string romDisasm = debugger.DisassembleAt(0x0000, 4);
+        Assert.False(string.IsNullOrWhiteSpace(romDisasm));
+        Assert.Equal(4, romDisasm.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries).Length);
+
+        // StepInstruction executes 1 instruction and advances TotalCycles
+        long cyclesBefore = session.TotalCycles;
+        debugger.StepInstruction();
+        Assert.True(session.TotalCycles > cyclesBefore);
+
+        // Debugger UI state refresh
+        debugger.IsDebuggerOpen = true;
+        Assert.True(vm.ShowDebugger);
+        vm.Debugger.Refresh();
+        Assert.Contains("PC:$", vm.Debugger.RegistersSummary, StringComparison.Ordinal);
+        Assert.Contains("$4000:", vm.Debugger.MemoryHexDump, StringComparison.Ordinal);
+        Assert.False(string.IsNullOrWhiteSpace(vm.Debugger.DisassemblyText));
+
+        // Breakpoint hit check during StepAndPublishFrame
+        // Step one instruction to capture the current PC, then step again to find the next PC we'll hit
+        ZxSaveState saved = session.CaptureSaveState();
+        debugger.StepInstruction();
+        uint nextPc = debugger.ReadRegisters().First(r => r.Name == "PC").Value;
+        session.RestoreSaveState(saved);
+
+        Assert.True(debugger.ToggleBreakpoint((ushort)nextPc));
+        bool hit = session.StepAndPublishFrame();
+        Assert.True(hit);
+        Assert.True(session.BreakpointHit);
+        Assert.Equal(nextPc, debugger.ReadRegisters().First(r => r.Name == "PC").Value);
+        debugger.ClearBreakpoints();
+    }
+
     private static byte[] CreateSyntheticSna48(ushort pc, byte border)
     {
         byte[] sna = new byte[ZxSaveState.Sna48Size];

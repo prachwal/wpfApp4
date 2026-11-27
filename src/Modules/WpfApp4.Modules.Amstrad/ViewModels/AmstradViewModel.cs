@@ -30,6 +30,7 @@ public sealed partial class AmstradViewModel :
     IEmulatorDisplayOptions,
     IEmulatorProfileSelector,
     IEmulatorStateController,
+    IEmulatorDebuggerController,
     IDisposable
 {
     public const string SpeedRealtime = "100%";
@@ -51,6 +52,7 @@ public sealed partial class AmstradViewModel :
     private volatile bool _isRunningFlag;
     private volatile bool _isUnlimitedSpeedFlag;
     private CpcSaveState? _quickSaveSlot;
+    private int _debuggerRefreshDivider;
     private bool _isSyncing;
     private bool _disposed;
 
@@ -73,6 +75,18 @@ public sealed partial class AmstradViewModel :
         AvailableProfileIds = AvailableModels.Select(m => m.Key).ToArray();
         AvailableSpeedModes = [SpeedRealtime, SpeedUnlimited];
         Controller = new AmstradControllerViewModel(_session, _userSettingsService, _localizationService, gamepadInputService);
+        Debugger = new Z80DebuggerViewModel(
+            title: "Amstrad CPC · Z80 Debugger",
+            isAvailable: () => IsPoweredOn && _session.EnsureInitialized(),
+            readRegisters: ReadRegisters,
+            readMemory: ReadMemory,
+            disassembleAt: DisassembleAt,
+            stepInstruction: StepInstruction,
+            stepFrame: StepSingleFrameFromDebugger,
+            toggleBreakpoint: ToggleBreakpoint,
+            clearBreakpoints: ClearBreakpoints,
+            getBreakpoints: GetBreakpoints,
+            defaultMemoryAddressHex: "C000");
 
         _isSyncing = true;
         try
@@ -128,9 +142,14 @@ public sealed partial class AmstradViewModel :
 
     public AmstradControllerViewModel Controller { get; }
 
+    public Z80DebuggerViewModel Debugger { get; }
+
     public bool HasFloppyDrive => SelectedModel.HasFloppy;
 
     public bool HasTapeDeck => !SelectedModel.HasFloppy;
+
+    [ObservableProperty]
+    public partial bool ShowDebugger { get; set; }
 
     [ObservableProperty]
     public partial ImageSource? ScreenImage { get; set; }
@@ -319,6 +338,82 @@ public sealed partial class AmstradViewModel :
         _audioPlayer.SetPaused(!_isRunningFlag || unlimited);
     }
 
+    partial void OnShowDebuggerChanged(bool value)
+    {
+        if (value)
+        {
+            Debugger.Refresh();
+        }
+    }
+
+    public string CpuArchitecture => "Zilog Z80";
+
+    public bool IsDebuggerOpen
+    {
+        get => ShowDebugger;
+        set => ShowDebugger = value;
+    }
+
+    public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
+    {
+        _ = _session.EnsureInitialized();
+        return _session.ReadRegisters();
+    }
+
+    public byte[] ReadMemory(ushort address, int length)
+    {
+        _ = _session.EnsureInitialized();
+        return _session.ReadMemory(address, length);
+    }
+
+    public string DisassembleAt(ushort address, int instructionCount)
+    {
+        _ = _session.EnsureInitialized();
+        return _session.DisassembleAt(address, instructionCount);
+    }
+
+    public void StepInstruction()
+    {
+        _ = _session.EnsureInitialized();
+        _session.StepInstruction();
+        PresentLatestFrameOnUi();
+        if (ShowDebugger)
+        {
+            Debugger.Refresh();
+        }
+    }
+
+    public bool ToggleBreakpoint(ushort address)
+    {
+        bool added = _session.ToggleBreakpoint(address);
+        if (ShowDebugger)
+        {
+            Debugger.Refresh();
+        }
+
+        return added;
+    }
+
+    public void ClearBreakpoints()
+    {
+        _session.ClearBreakpoints();
+        if (ShowDebugger)
+        {
+            Debugger.Refresh();
+        }
+    }
+
+    public IReadOnlyList<ushort> GetBreakpoints() => _session.GetBreakpoints();
+
+    private void StepSingleFrameFromDebugger()
+    {
+        _ = _session.EnsureInitialized();
+        _ = _session.StepAndPublishFrame();
+        PresentLatestFrameOnUi();
+        RefreshPeripheralState();
+        UpdateRomBadge();
+    }
+
     [RelayCommand]
     private void TogglePower()
     {
@@ -356,6 +451,10 @@ public sealed partial class AmstradViewModel :
         UpdateRomBadge();
         RefreshPeripheralState();
         PresentLatestFrameOnUi();
+        if (ShowDebugger)
+        {
+            Debugger.Refresh();
+        }
 
         if (wasActive && IsPoweredOn)
         {
@@ -468,6 +567,11 @@ public sealed partial class AmstradViewModel :
             SyncModelAfterStateRestore();
             _lastPresentedVersion = -1;
             DispatchUi(PresentLatestFrameOnUi);
+            if (ShowDebugger)
+            {
+                Debugger.Refresh();
+            }
+
             StatusMessage = _localizationService.GetString("Emulator_QuickLoadedStatus");
             return true;
         }
@@ -511,6 +615,11 @@ public sealed partial class AmstradViewModel :
             SyncModelAfterStateRestore();
             _lastPresentedVersion = -1;
             DispatchUi(PresentLatestFrameOnUi);
+            if (ShowDebugger)
+            {
+                Debugger.Refresh();
+            }
+
             StatusMessage = _localizationService.Format("Emulator_StateLoadedFormat", Path.GetFileName(filePath));
             return true;
         }
@@ -884,8 +993,22 @@ public sealed partial class AmstradViewModel :
                     continue;
                 }
 
-                _ = _session.StepAndPublishFrame();
+                bool hitBreakpoint = _session.StepAndPublishFrame();
                 _ = Interlocked.Increment(ref _emuFramesCompleted);
+
+                if (hitBreakpoint || _session.BreakpointHit)
+                {
+                    _isRunningFlag = false;
+                    _audioPlayer.SetPaused(true);
+                    DispatchUi(() =>
+                    {
+                        IsRunning = false;
+                        ShowDebugger = true;
+                        Debugger.Refresh();
+                        StatusMessage = _localizationService.GetString("Emulator_BreakpointHitStatus");
+                    });
+                    continue;
+                }
 
                 if (_isUnlimitedSpeedFlag)
                 {
@@ -934,6 +1057,10 @@ public sealed partial class AmstradViewModel :
 
         PresentLatestFrameOnUi();
         RefreshPeripheralState();
+        if (ShowDebugger && (++_debuggerRefreshDivider % 6 == 0))
+        {
+            Debugger.Refresh();
+        }
 
         if (_fpsWatch.ElapsedMilliseconds >= 500)
         {

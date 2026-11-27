@@ -354,6 +354,8 @@ public sealed class EmulatorViewModelTests
         IEmulatorProfileSelector profiles = Assert.IsAssignableFrom<IEmulatorProfileSelector>(vm);
         IEmulatorStateController stateController = Assert.IsAssignableFrom<IEmulatorStateController>(vm);
         Assert.Equal(".c64state", stateController.StateFileExtension);
+        IEmulatorDebuggerController debuggerController = Assert.IsAssignableFrom<IEmulatorDebuggerController>(vm);
+        Assert.Equal("MOS 6502", debuggerController.CpuArchitecture);
 
         // IEmulatorProfileSelector + persistence to UserSettings.MachineProfiles["c64"]
         Assert.Equal("original", profiles.SelectedProfileId);
