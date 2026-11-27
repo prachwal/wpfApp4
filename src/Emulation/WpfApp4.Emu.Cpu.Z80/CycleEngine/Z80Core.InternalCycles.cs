@@ -33,15 +33,24 @@ public sealed partial class Z80Core
 
     private void TickInternalCycle()
     {
-        LastAddress = _cycleAddress;
-        LastData = null;
-        LastPins = "----";
+        if (TrackPins)
+        {
+            LastAddress = _cycleAddress;
+            LastData = null;
+            LastPins = "----";
+        }
+
         _internalRemaining--;
         if (_internalRemaining != 0)
         {
             return;
         }
 
+        CompleteInternalCycle();
+    }
+
+    private void CompleteInternalCycle()
+    {
         switch (_internalPurpose)
         {
             case InternalPurpose.IndexedMemory:

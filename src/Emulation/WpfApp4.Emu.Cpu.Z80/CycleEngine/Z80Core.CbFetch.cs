@@ -8,27 +8,39 @@ public sealed partial class Z80Core
         switch (tState)
         {
             case 0:
-                LastAddress = _state.PC;
-                LastData = null;
-                LastPins = "----";
+                if (TrackPins)
+                {
+                    LastAddress = _state.PC;
+                    LastData = null;
+                    LastPins = "----";
+                }
                 break;
             case 1:
                 _cbOpcode = _bus.Read(_state.PC);
                 _state.PC++;
                 _instructionTStates = GetCbInstructionTStates(_cbOpcode);
-                LastAddress = (ushort)(_state.PC - 1);
-                LastData = null;
-                LastPins = "r-m-";
+                if (TrackPins)
+                {
+                    LastAddress = (ushort)(_state.PC - 1);
+                    LastData = null;
+                    LastPins = "r-m-";
+                }
                 break;
             case 2:
-                LastAddress = _refreshAddress;
-                LastData = _cbOpcode;
-                LastPins = "----";
+                if (TrackPins)
+                {
+                    LastAddress = _refreshAddress;
+                    LastData = _cbOpcode;
+                    LastPins = "----";
+                }
                 break;
             default:
-                LastAddress = _refreshAddress;
-                LastData = null;
-                LastPins = "----";
+                if (TrackPins)
+                {
+                    LastAddress = _refreshAddress;
+                    LastData = null;
+                    LastPins = "----";
+                }
                 _state.R = (byte)((_state.R + 1) & 0x7F);
                 PrepareCbCycle();
                 break;
@@ -59,27 +71,39 @@ public sealed partial class Z80Core
         switch (tState)
         {
             case 0:
-                LastAddress = _state.PC;
-                LastData = null;
-                LastPins = "----";
+                if (TrackPins)
+                {
+                    LastAddress = _state.PC;
+                    LastData = null;
+                    LastPins = "----";
+                }
                 break;
             case 1:
                 _edOpcode = _bus.Read(_state.PC);
                 _state.PC++;
                 _instructionTStates = GetEdInstructionTStates(_edOpcode);
-                LastAddress = (ushort)(_state.PC - 1);
-                LastData = null;
-                LastPins = "r-m-";
+                if (TrackPins)
+                {
+                    LastAddress = (ushort)(_state.PC - 1);
+                    LastData = null;
+                    LastPins = "r-m-";
+                }
                 break;
             case 2:
-                LastAddress = _refreshAddress;
-                LastData = _edOpcode;
-                LastPins = "----";
+                if (TrackPins)
+                {
+                    LastAddress = _refreshAddress;
+                    LastData = _edOpcode;
+                    LastPins = "----";
+                }
                 break;
             default:
-                LastAddress = _refreshAddress;
-                LastData = null;
-                LastPins = "----";
+                if (TrackPins)
+                {
+                    LastAddress = _refreshAddress;
+                    LastData = null;
+                    LastPins = "----";
+                }
                 _state.R = (byte)((_state.R + 1) & 0x7F);
                 PrepareEdCycle();
                 break;

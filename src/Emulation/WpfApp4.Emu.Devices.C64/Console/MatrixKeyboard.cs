@@ -24,12 +24,15 @@ public class MatrixKeyboard : IDevice, IConsoleEndpoint, IC64KeyMatrix
     private long _now;
     private byte _frameFlags;
     private readonly Queue<Key> _pending = new();
+    private readonly byte[] _rowPressed;
     private TaskCompletionSource? _spaceWaiter;
     private Key? _pressed;
     private long _pressRemaining;
     private long _gapRemaining;
     private long _escapeRemaining;
+    private long _heldPressWindowUntil;
     private int _escapeState; // 0 – brak, 1 – po ESC, 2 – po ESC [, 3 – po ESC ] (flagi), 4 – po flagach (kod)
+    private volatile bool _hasPendingWork;
 
     private readonly record struct Key(int Row, int Bit, bool Shift);
 
@@ -44,6 +47,7 @@ public class MatrixKeyboard : IDevice, IConsoleEndpoint, IC64KeyMatrix
         _keys = new bool[layout.Rows, Columns];
         _held = new bool[layout.Rows, Columns];
         _heldSince = new long[layout.Rows, Columns];
+        _rowPressed = new byte[layout.Rows];
     }
 
     public MatrixKeyLayout Layout { get; }
@@ -53,17 +57,8 @@ public class MatrixKeyboard : IDevice, IConsoleEndpoint, IC64KeyMatrix
     public byte ReadRow(int row)
     {
         if (row < 0 || row >= Layout.Rows) return 0xFF;
-        lock (_gate)
-        {
-            byte pressed = 0;
-            for (var bit = 0; bit < Columns; bit++)
-                if (_keys[row, bit] || _held[row, bit]) pressed |= (byte)(1 << bit);
-            // Znak z kolejki niesie własny SHIFT ('"' = SHIFT+2, ':' bez SHIFT) niezależnie od trzymanego SHIFT.
-            if (row == _shift.Row && _pressed is { } queued)
-                pressed = queued.Shift ? (byte)(pressed | (1 << _shift.Bit)) : (byte)(pressed & ~(1 << _shift.Bit));
-            pressed |= ExtraPressedBits(row);
-            return (byte)~pressed;
-        }
+        var pressed = (byte)(Volatile.Read(ref _rowPressed[row]) | ExtraPressedBits(row));
+        return (byte)~pressed;
     }
 
     /// <summary>Dodatkowe wciśnięte bity wiersza spoza macierzy (CPC: joystick w wierszu 9); wołane pod blokadą.</summary>
@@ -73,7 +68,11 @@ public class MatrixKeyboard : IDevice, IConsoleEndpoint, IC64KeyMatrix
     {
         if (row < 0 || row >= Layout.Rows) throw new ArgumentOutOfRangeException(nameof(row));
         if (column is < 0 or >= Columns) throw new ArgumentOutOfRangeException(nameof(column));
-        lock (_gate) _held[row, column] = pressed;
+        lock (_gate)
+        {
+            _held[row, column] = pressed;
+            UpdateRowCache(row);
+        }
     }
 
     // Ramka stanu: wciśnięcie od razu, zwolnienie nie wcześniej niż pressCycles po wciśnięciu (krótkie stuknięcie między skanami firmware by zginęło).
@@ -82,21 +81,36 @@ public class MatrixKeyboard : IDevice, IConsoleEndpoint, IC64KeyMatrix
         _deferredReleases.RemoveAll(release => release.Row == row && release.Bit == bit);
         if (pressed)
         {
-            if (!_held[row, bit]) _heldSince[row, bit] = _now;
+            if (!_held[row, bit])
+            {
+                _heldSince[row, bit] = _now;
+                var until = _now + _pressCycles;
+                if (until > _heldPressWindowUntil) _heldPressWindowUntil = until;
+            }
             _held[row, bit] = true;
+            UpdateRowCache(row);
             return;
         }
 
         var due = _heldSince[row, bit] + _pressCycles;
         if (_held[row, bit] && due > _now) _deferredReleases.Add((row, bit, due));
-        else _held[row, bit] = false;
+        else
+        {
+            _held[row, bit] = false;
+            UpdateRowCache(row);
+        }
     }
 
     public virtual void SetRestore(bool pressed) { }
 
     public bool TryEnqueueInput(byte value)
     {
-        lock (_gate) return EnqueueHostByte(value);
+        lock (_gate)
+        {
+            var result = EnqueueHostByte(value);
+            _hasPendingWork = HasWork();
+            return result;
+        }
     }
 
     public ValueTask WaitForInputSpaceAsync(CancellationToken cancellationToken = default)
@@ -116,11 +130,13 @@ public class MatrixKeyboard : IDevice, IConsoleEndpoint, IC64KeyMatrix
         {
             Array.Clear(_keys);
             Array.Clear(_held);
+            for (var row = 0; row < _rowPressed.Length; row++) Volatile.Write(ref _rowPressed[row], 0);
             _deferredReleases.Clear();
             _pending.Clear();
             _pressed = null;
-            _pressRemaining = _gapRemaining = _escapeRemaining = 0;
+            _pressRemaining = _gapRemaining = _escapeRemaining = _heldPressWindowUntil = 0;
             _escapeState = 0;
+            _hasPendingWork = false;
             waiter = _spaceWaiter;
             _spaceWaiter = null;
         }
@@ -130,13 +146,25 @@ public class MatrixKeyboard : IDevice, IConsoleEndpoint, IC64KeyMatrix
     public void Advance(long cycles)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(cycles);
+        if (!_hasPendingWork) return;
         lock (_gate)
         {
+            if (!HasWork())
+            {
+                _hasPendingWork = false;
+                return;
+            }
             _now += cycles;
             if (_deferredReleases.Count > 0)
             {
                 foreach (var (row, bit, due) in _deferredReleases)
-                    if (due <= _now) _held[row, bit] = false;
+                {
+                    if (due <= _now)
+                    {
+                        _held[row, bit] = false;
+                        UpdateRowCache(row);
+                    }
+                }
                 _deferredReleases.RemoveAll(release => release.Due <= _now);
             }
 
@@ -171,6 +199,8 @@ public class MatrixKeyboard : IDevice, IConsoleEndpoint, IC64KeyMatrix
                 remaining -= step;
                 if (_pressRemaining == 0) ReleaseKey();
             }
+
+            _hasPendingWork = HasWork();
         }
     }
 
@@ -180,6 +210,8 @@ public class MatrixKeyboard : IDevice, IConsoleEndpoint, IC64KeyMatrix
         _pressed = key;
         _pressRemaining = _pressCycles;
         _keys[key.Row, key.Bit] = true; // SHIFT klawisza z kolejki ustala ReadRow
+        UpdateRowCache(key.Row);
+        if (key.Row != _shift.Row) UpdateRowCache(_shift.Row);
         _spaceWaiter?.TrySetResult();
         _spaceWaiter = null;
     }
@@ -190,6 +222,27 @@ public class MatrixKeyboard : IDevice, IConsoleEndpoint, IC64KeyMatrix
         _keys[key.Row, key.Bit] = false;
         _pressed = null;
         _gapRemaining = _releaseCycles;
+        UpdateRowCache(key.Row);
+        if (key.Row != _shift.Row) UpdateRowCache(_shift.Row);
+    }
+
+    private bool HasWork() =>
+        _deferredReleases.Count > 0
+        || _escapeState != 0
+        || _pressed is not null
+        || _gapRemaining > 0
+        || _pending.Count > 0
+        || _now < _heldPressWindowUntil;
+
+    private void UpdateRowCache(int row)
+    {
+        byte pressed = 0;
+        for (var bit = 0; bit < Columns; bit++)
+            if (_keys[row, bit] || _held[row, bit]) pressed |= (byte)(1 << bit);
+        // Znak z kolejki niesie własny SHIFT ('"' = SHIFT+2, ':' bez SHIFT) niezależnie od trzymanego SHIFT.
+        if (row == _shift.Row && _pressed is { } queued)
+            pressed = queued.Shift ? (byte)(pressed | (1 << _shift.Bit)) : (byte)(pressed & ~(1 << _shift.Bit));
+        Volatile.Write(ref _rowPressed[row], pressed);
     }
 
     private bool EnqueueHostByte(byte value)

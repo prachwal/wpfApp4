@@ -1,16 +1,51 @@
+using System.Runtime.CompilerServices;
+
 namespace WpfApp4.Emu.Cpu.Z80.CycleEngine;
 
 public sealed partial class Z80Core
 {
+    private static readonly bool[] UsesIndexedMemoryTable = BuildUsesIndexedMemoryTable();
+    private static readonly bool[] IndexSubstitutionTable = BuildIndexSubstitutionTable();
+
+    private static bool[] BuildUsesIndexedMemoryTable()
+    {
+        bool[] table = new bool[256];
+        for (int i = 0; i < 256; i++)
+        {
+            byte opcode = (byte)i;
+            table[i] = opcode is 0x34 or 0x35 or 0x36
+                || (opcode is >= 0x40 and <= 0x7F && opcode != 0x76 && ((opcode & 7) == 6 || ((opcode >> 3) & 7) == 6))
+                || (opcode is >= 0x80 and <= 0xBF && (opcode & 7) == 6);
+        }
+
+        return table;
+    }
+
+    private static bool[] BuildIndexSubstitutionTable()
+    {
+        bool[] table = new bool[256];
+        for (int i = 0; i < 256; i++)
+        {
+            byte opcode = (byte)i;
+            table[i] = opcode is 0x21 or 0x22 or 0x2A or 0x23 or 0x2B or 0x09 or 0x19 or 0x29 or 0x39 or 0xF9 or 0xE3 or 0xE9 or 0xE1 or 0xE5
+                || IsIndexByteOperation(opcode);
+        }
+
+        return table;
+    }
+
     private void TickIndexOpcodeFetch(int tState)
     {
         _machineCycle = MachineCycle.OpcodeFetch;
         switch (tState)
         {
             case 0:
-                LastAddress = _state.PC;
-                LastData = null;
-                LastPins = "----";
+                if (TrackPins)
+                {
+                    LastAddress = _state.PC;
+                    LastData = null;
+                    LastPins = "----";
+                }
                 break;
             case 1:
                 _opcode = _bus.Read(_state.PC);
@@ -26,29 +61,36 @@ public sealed partial class Z80Core
                     _instructionTStates += _opcode == 0x36 ? 5 : 8;
                 }
 
-                LastAddress = (ushort)(_state.PC - 1);
-                LastData = null;
-                LastPins = "r-m-";
+                if (TrackPins)
+                {
+                    LastAddress = (ushort)(_state.PC - 1);
+                    LastData = null;
+                    LastPins = "r-m-";
+                }
                 break;
             case 2:
-                LastAddress = _refreshAddress;
-                LastData = _opcode;
-                LastPins = "----";
+                if (TrackPins)
+                {
+                    LastAddress = _refreshAddress;
+                    LastData = _opcode;
+                    LastPins = "----";
+                }
                 break;
             default:
-                LastAddress = _refreshAddress;
-                LastData = null;
-                LastPins = "----";
+                if (TrackPins)
+                {
+                    LastAddress = _refreshAddress;
+                    LastData = null;
+                    LastPins = "----";
+                }
                 _state.R = (byte)((_state.R + 1) & 0x7F);
                 PrepareIndexInstruction();
                 break;
         }
     }
 
-    private static bool UsesIndexedMemory(byte opcode) =>
-        opcode is 0x34 or 0x35 or 0x36
-        || (opcode is >= 0x40 and <= 0x7F && opcode != 0x76 && ((opcode & 7) == 6 || ((opcode >> 3) & 7) == 6))
-        || (opcode is >= 0x80 and <= 0xBF && (opcode & 7) == 6);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool UsesIndexedMemory(byte opcode) => UsesIndexedMemoryTable[opcode];
 
     private void PrepareIndexInstruction()
     {
@@ -82,9 +124,11 @@ public sealed partial class Z80Core
         if (_indexIsIy) _state.IY = value; else _state.IX = value;
     }
 
-    private bool IndexSubstitutionActive => _indexPrefixActive &&
-        (_opcode is 0x21 or 0x22 or 0x2A or 0x23 or 0x2B or 0x09 or 0x19 or 0x29 or 0x39 or 0xF9 or 0xE3 or 0xE9 or 0xE1 or 0xE5
-            || IsIndexByteOperation(_opcode));
+    private bool IndexSubstitutionActive
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => _indexPrefixActive && IndexSubstitutionTable[_opcode];
+    }
 
     private static bool IsIndexByteOperation(byte opcode) =>
         (opcode is >= 0x40 and <= 0x7F && opcode != 0x76 && (opcode & 7) != 6

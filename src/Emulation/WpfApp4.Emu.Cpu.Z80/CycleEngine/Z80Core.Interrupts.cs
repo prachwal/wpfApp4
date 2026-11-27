@@ -135,21 +135,30 @@ public sealed partial class Z80Core
             _im0TotalTStates++;
         }
 
-        LastAddress = _interruptReturnAddress;
-        LastData = null;
-        LastPins = "----";
+        if (TrackPins)
+        {
+            LastAddress = _interruptReturnAddress;
+            LastData = null;
+            LastPins = "----";
+        }
 
         if (_interruptKind != InterruptKind.Nmi && tState == _interruptDataTState)
         {
             _interruptData = InterruptDataBus;
-            LastData = _interruptData;
-            LastPins = "r--i";
+            if (TrackPins)
+            {
+                LastData = _interruptData;
+                LastPins = "r--i";
+            }
         }
 
         if (tState == _interruptAcknowledgeTStates - 1)
         {
             _state.R = (byte)((_state.R + 1) & 0x7F);
-            LastAddress = (ushort)((_state.I << 8) | _state.R);
+            if (TrackPins)
+            {
+                LastAddress = (ushort)((_state.I << 8) | _state.R);
+            }
         }
     }
 
@@ -171,50 +180,70 @@ public sealed partial class Z80Core
 
     private void TickInterruptStackAndVector(int tState)
     {
-        LastAddress = _state.SP;
-        LastData = null;
-        LastPins = "----";
+        if (TrackPins)
+        {
+            LastAddress = _state.SP;
+            LastData = null;
+            LastPins = "----";
+        }
 
         if (tState == 1)
         {
             _state.SP--;
-            LastAddress = _state.SP;
-            LastData = (byte)(_interruptReturnAddress >> 8);
-            LastPins = "-wm-";
-            _bus.Write(_state.SP, LastData.Value);
+            byte high = (byte)(_interruptReturnAddress >> 8);
+            if (TrackPins)
+            {
+                LastAddress = _state.SP;
+                LastData = high;
+                LastPins = "-wm-";
+            }
+            _bus.Write(_state.SP, high);
             return;
         }
 
         if (tState == 4)
         {
             _state.SP--;
-            LastAddress = _state.SP;
-            LastData = (byte)_interruptReturnAddress;
-            LastPins = "-wm-";
-            _bus.Write(_state.SP, LastData.Value);
+            byte low = (byte)_interruptReturnAddress;
+            if (TrackPins)
+            {
+                LastAddress = _state.SP;
+                LastData = low;
+                LastPins = "-wm-";
+            }
+            _bus.Write(_state.SP, low);
             return;
         }
 
         if (_interruptKind == InterruptKind.Im2 && tState == 7)
         {
             _interruptVectorAddress = (ushort)((_state.I << 8) | _interruptData);
-            LastAddress = _interruptVectorAddress;
-            LastPins = "r-m-";
+            if (TrackPins)
+            {
+                LastAddress = _interruptVectorAddress;
+                LastPins = "r-m-";
+            }
             _interruptVectorLow = _bus.Read(_interruptVectorAddress);
             return;
         }
 
         if (_interruptKind == InterruptKind.Im2 && tState == 8)
         {
-            LastAddress = _interruptVectorAddress;
-            LastData = _interruptVectorLow;
+            if (TrackPins)
+            {
+                LastAddress = _interruptVectorAddress;
+                LastData = _interruptVectorLow;
+            }
             return;
         }
 
         if (_interruptKind == InterruptKind.Im2 && tState == 10)
         {
-            LastAddress = (ushort)(_interruptVectorAddress + 1);
-            LastPins = "r-m-";
+            if (TrackPins)
+            {
+                LastAddress = (ushort)(_interruptVectorAddress + 1);
+                LastPins = "r-m-";
+            }
             _interruptVectorHigh = _bus.Read((ushort)(_interruptVectorAddress + 1));
             return;
         }
@@ -223,8 +252,11 @@ public sealed partial class Z80Core
         {
             _state.PC = (ushort)(_interruptVectorLow | (_interruptVectorHigh << 8));
             _state.WZ = _state.PC;
-            LastAddress = (ushort)(_interruptVectorAddress + 1);
-            LastData = _interruptVectorHigh;
+            if (TrackPins)
+            {
+                LastAddress = (ushort)(_interruptVectorAddress + 1);
+                LastData = _interruptVectorHigh;
+            }
         }
     }
 

@@ -11,14 +11,18 @@ public sealed class Crtc6545 : IMemoryMapped, IPortMapped
     private int _column, _row, _raster, _verticalAdjust;
     private bool _inVerticalAdjust, _interlaceField;
     private bool _syncConfigured, _hasAdvanced;
-    private ushort _lightpenAddress, _lastCharacterAddress;
+    private ushort _lightpenAddress, _lastCharacterAddress, _rowBaseAddress;
     private bool _lightpenFlag, _hasCharacterAddress;
+    private bool _hsync, _vsync, _displayEnable, _rowActive;
+    private int _hsyncTotal = 1, _hsyncStart, _hsyncEnd = 16, _displaySkew, _syncRow;
+    private long _vsyncDuration = 16, _vsyncScanlineBase;
     private long _frame;
 
     public Crtc6545(int charClockDivider = 1)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(charClockDivider);
         _charClockDivider = charClockDivider;
+        UpdateRegisterCaches();
     }
 
     public string Name => "CRTC 6545";
@@ -43,9 +47,9 @@ public sealed class Crtc6545 : IMemoryMapped, IPortMapped
     /// <summary>Wysokość komórki znaku w liniach rastra (R9 + 1).</summary>
     public int RasterLinesPerRow => _registers[9] + 1;
     public ushort CursorAddress => (ushort)(((_registers[14] << 8) | _registers[15]) & 0x3FFF);
-    public ushort DisplayAddress => (ushort)((StartAddress + _row * _registers[1] + _column) & 0x3FFF);
-    public bool HSync => (_syncConfigured || _hasAdvanced) && PulseActive(_column, _registers[2], (_registers[3] & 0x0F) is 0 ? 16 : _registers[3] & 0x0F, _registers[0] + 1);
-    public bool VSync => (_syncConfigured || _hasAdvanced) && GetVerticalRetraceElapsedCharacterClocks() >= 0;
+    public ushort DisplayAddress => (ushort)((_rowBaseAddress + _column) & 0x3FFF);
+    public bool HSync => _hsync;
+    public bool VSync => _vsync;
     public bool VerticalRetraceStatus
     {
         get
@@ -55,15 +59,7 @@ public sealed class Crtc6545 : IMemoryMapped, IPortMapped
         }
     }
     public bool VerticalBlanking => _row >= _registers[6] || _inVerticalAdjust;
-    public bool DisplayEnable
-    {
-        get
-        {
-            var skew = (_registers[8] & 0x10) != 0 ? 1 : 0;
-            return _column >= skew && _column - skew < _registers[1]
-                && _row < _registers[6] && !_inVerticalAdjust;
-        }
-    }
+    public bool DisplayEnable => _displayEnable;
     public bool CursorEnable => CursorVisible;
     public bool CursorVisible
     {
@@ -133,6 +129,12 @@ public sealed class Crtc6545 : IMemoryMapped, IPortMapped
 
     public void Advance(long cycles)
     {
+        if (cycles == 1 && _charClockDivider == 1)
+        {
+            _hasAdvanced = true;
+            AdvanceCharClock();
+            return;
+        }
         ArgumentOutOfRangeException.ThrowIfNegative(cycles);
         var clocks = cycles / _charClockDivider;
         var remainder = cycles % _charClockDivider + _cpuCycles;
@@ -142,9 +144,16 @@ public sealed class Crtc6545 : IMemoryMapped, IPortMapped
             remainder -= _charClockDivider;
         }
         _cpuCycles = remainder;
-        if (clocks > 0) _hasAdvanced = true;
-        SkipWholeFramePairs(ref clocks);
-        for (long i = 0; i < clocks; i++) AdvanceCharClock();
+        if (clocks > 0)
+        {
+            if (!_hasAdvanced)
+            {
+                _hasAdvanced = true;
+                UpdateColumnCaches();
+            }
+            if (clocks >= 256) SkipWholeFramePairs(ref clocks);
+            for (long i = 0; i < clocks; i++) AdvanceCharClock();
+        }
     }
 
     private void SkipWholeFramePairs(ref long clocks)
@@ -175,6 +184,7 @@ public sealed class Crtc6545 : IMemoryMapped, IPortMapped
         _lastCharacterAddress = (ushort)((StartAddress + _registers[4] * _registers[1] + _registers[0]) & 0x3FFF);
         _hasCharacterAddress = true;
         clocks -= framePairs * framePairClocks;
+        UpdateRowCaches();
     }
 
     private bool IsFrameStart(bool interlaceVideo) =>
@@ -191,6 +201,7 @@ public sealed class Crtc6545 : IMemoryMapped, IPortMapped
         _lightpenAddress = _lastCharacterAddress = 0;
         _lightpenFlag = _hasCharacterAddress = false;
         _frame = 0;
+        UpdateRegisterCaches();
     }
 
     private byte ReadRegister(int register)
@@ -216,27 +227,54 @@ public sealed class Crtc6545 : IMemoryMapped, IPortMapped
             : register == 10 ? (byte)(value & 0x7F)
             : register == 8 ? (byte)(value & 0x3F)
             : value;
+        UpdateRegisterCaches();
     }
 
     private void AdvanceCharClock()
     {
         _lastCharacterAddress = DisplayAddress;
         _hasCharacterAddress = true;
-        if (_column < _registers[0]) { _column++; return; }
+        if (_column < _registers[0])
+        {
+            _column++;
+            UpdateColumnCaches();
+            return;
+        }
         _column = 0;
         if (_inVerticalAdjust)
         {
-            if (_verticalAdjust + 1 < _registers[5]) { _verticalAdjust++; return; }
+            if (_verticalAdjust + 1 < _registers[5])
+            {
+                _verticalAdjust++;
+                UpdateScanlineCaches();
+                return;
+            }
             StartNextFrame();
             return;
         }
         var interlaceMode = _registers[8] & 0x03;
         var interlaceVideo = interlaceMode == 0x03;
         var rasterStep = interlaceVideo ? 2 : 1;
-        if (_raster + rasterStep <= _registers[9]) { _raster += rasterStep; return; }
+        if (_raster + rasterStep <= _registers[9])
+        {
+            _raster += rasterStep;
+            UpdateScanlineCaches();
+            return;
+        }
         _raster = interlaceVideo && _interlaceField ? 1 : 0;
-        if (_row < _registers[4]) { _row++; return; }
-        if (_registers[5] > 0) { _inVerticalAdjust = true; _verticalAdjust = 0; return; }
+        if (_row < _registers[4])
+        {
+            _row++;
+            UpdateRowCaches();
+            return;
+        }
+        if (_registers[5] > 0)
+        {
+            _inVerticalAdjust = true;
+            _verticalAdjust = 0;
+            UpdateRowCaches();
+            return;
+        }
         StartNextFrame();
     }
 
@@ -247,12 +285,58 @@ public sealed class Crtc6545 : IMemoryMapped, IPortMapped
         _raster = (_registers[8] & 0x03) == 0x03 && _interlaceField ? 1 : 0;
         _inVerticalAdjust = false;
         _frame++;
+        UpdateRowCaches();
     }
 
-    private static bool PulseActive(int position, int start, int width, int total)
+    private void UpdateRegisterCaches()
     {
-        if (width == 0) return false;
-        start %= total;
-        return (position - start + total) % total < width;
+        _hsyncTotal = _registers[0] + 1;
+        var hsyncWidth = (_registers[3] & 0x0F) is 0 ? 16 : _registers[3] & 0x0F;
+        _hsyncStart = _registers[2] % _hsyncTotal;
+        _hsyncEnd = _hsyncStart + hsyncWidth;
+        _displaySkew = (_registers[8] & 0x10) != 0 ? 1 : 0;
+        _syncRow = _registers[7] & 0x7F;
+        _vsyncDuration = (long)VerticalSyncWidth * _hsyncTotal;
+        UpdateRowCaches();
+    }
+
+    private void UpdateRowCaches()
+    {
+        _rowBaseAddress = (ushort)((StartAddress + _row * _registers[1]) & 0x3FFF);
+        _rowActive = _row < _registers[6] && !_inVerticalAdjust;
+        UpdateScanlineCaches();
+    }
+
+    private void UpdateScanlineCaches()
+    {
+        if (_row >= _syncRow)
+        {
+            var characterHeight = _registers[9] + 1;
+            var scanline = _inVerticalAdjust
+                ? (long)(_row - _syncRow + 1) * characterHeight + _verticalAdjust
+                : (long)(_row - _syncRow) * characterHeight + _raster;
+            var baseClocks = scanline * _hsyncTotal;
+            if ((_registers[8] & 0x01) != 0 && _interlaceField) baseClocks -= _hsyncTotal / 2;
+            _vsyncScanlineBase = baseClocks;
+        }
+        UpdateColumnCaches();
+    }
+
+    private void UpdateColumnCaches()
+    {
+        _displayEnable = _rowActive && _column >= _displaySkew && _column - _displaySkew < _registers[1];
+        var syncActive = _syncConfigured || _hasAdvanced;
+        _hsync = syncActive && (_hsyncEnd <= _hsyncTotal
+            ? _column >= _hsyncStart && _column < _hsyncEnd
+            : _column >= _hsyncStart || _column < _hsyncEnd - _hsyncTotal);
+        if (syncActive && _row >= _syncRow)
+        {
+            var elapsed = _vsyncScanlineBase + _column;
+            _vsync = elapsed >= 0 && elapsed < _vsyncDuration;
+        }
+        else
+        {
+            _vsync = false;
+        }
     }
 }

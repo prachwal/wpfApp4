@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
@@ -7,9 +8,11 @@ using IPortBus = WpfApp4.Emu.Abstractions.IPortBus;
 
 namespace WpfApp4.Emu.Cpu.Z80;
 
-public sealed class CpuZ80 : IDebuggableCpu, IInterruptible
+public sealed class CpuZ80 : IDebuggableCpu, IInterruptible, IMemoryBus, CycleEngine.IPortBus
 {
     private static readonly JsonSerializerOptions SnapshotOptions = new() { IncludeFields = true };
+    private readonly IBus _bus;
+    private readonly IPortBus _ports;
     private readonly Z80Core _core;
     private readonly RegisterValue[] _registers =
     [
@@ -22,7 +25,9 @@ public sealed class CpuZ80 : IDebuggableCpu, IInterruptible
     {
         ArgumentNullException.ThrowIfNull(bus);
         ArgumentNullException.ThrowIfNull(ports);
-        _core = new Z80Core(new MemoryAdapter(bus),new PortAdapter(ports));
+        _bus = bus;
+        _ports = ports;
+        _core = new Z80Core(this, this) { TrackPins = false };
         UpdateRegisters();
     }
 
@@ -31,14 +36,18 @@ public sealed class CpuZ80 : IDebuggableCpu, IInterruptible
     public bool Halted => _core.Halted;
     public uint ProgramCounter => _core.State.PC;
     public ushort MemPtr => _core.State.WZ;
+    public bool TrackPins { get => _core.TrackPins; set => _core.TrackPins = value; }
     public IReadOnlyList<RegisterValue> Registers { get { UpdateRegisters(); return _registers; } }
     public void SetInterruptMode(int mode)
     {
         if (mode is < 0 or > 2) throw new ArgumentOutOfRangeException(nameof(mode));
         _core.State.IM=(byte)mode;
     }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void RaiseInterrupt(byte dataBus) { _core.InterruptDataBus=dataBus; _core.IrqLevel=true; }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void SetIrq(bool asserted) => _core.IrqLevel=asserted;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void RaiseNmi() => _core.RequestNmi();
 
     /// <summary>Zgłaszane, gdy CPU przyjmuje maskowalne przerwanie (potwierdzenie dla układu, np. Gate Array).</summary>
@@ -46,23 +55,25 @@ public sealed class CpuZ80 : IDebuggableCpu, IInterruptible
 
     public void Reset() { _core.Reset(); UpdateRegisters(); }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public CpuStepResult Step()
     {
-        if (_core.Jammed) return new CpuStepResult(0,true);
-        var start=_core.Cycles;
-        do
-        {
-            _core.Tick();
-            if (_core.Halted && _core.Pending==0 && _core.IrqLevel && _core.State.IFF1)
-            {
-                while (_core.Pending>0) _core.Tick();
-                break;
-            }
-        }
-        while (_core.Pending>0);
-        while (_core.Halted && _core.Cycles-start<4) _core.Tick();
-        return new CpuStepResult(checked((int)(_core.Cycles-start)),_core.Halted);
+        if (_core.Jammed) return new CpuStepResult(0, true);
+        int cycles = _core.StepInstruction();
+        return new CpuStepResult(cycles, _core.Halted);
     }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    byte IMemoryBus.Read(ushort address) => _bus.Read(address);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    void IMemoryBus.Write(ushort address, byte value) => _bus.Write(address, value);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    byte CycleEngine.IPortBus.Input(ushort port) => _ports.In(port);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    void CycleEngine.IPortBus.Output(ushort port, byte value) => _ports.Out(port, value);
 
     public CpuSnapshot Capture()
     {
@@ -128,14 +139,4 @@ public sealed class CpuZ80 : IDebuggableCpu, IInterruptible
         _registers[24]=_registers[24] with{Value=s.IM};_registers[25]=_registers[25] with{Value=s.WZ};
     }
     private sealed record Snapshot(Z80State State,bool Halted,long Cycles,bool Irq,bool Nmi,bool NmiPending,bool Reset,byte InterruptDataBus);
-    private sealed class MemoryAdapter(IBus bus):IMemoryBus
-    {
-        public byte Read(ushort address)=>bus.Read(address);
-        public void Write(ushort address,byte value)=>bus.Write(address,value);
-    }
-    private sealed class PortAdapter(IPortBus ports):WpfApp4.Emu.Cpu.Z80.CycleEngine.IPortBus
-    {
-        public byte Input(ushort port)=>ports.In(port);
-        public void Output(ushort port,byte value)=>ports.Out(port,value);
-    }
 }

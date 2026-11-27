@@ -1,7 +1,10 @@
+using System.Runtime.CompilerServices;
+
 namespace WpfApp4.Emu.Cpu.Z80.CycleEngine;
 
 public sealed partial class Z80Core
 {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void CompleteInstruction()
     {
         if (_opcode is >= 0x40 and <= 0x7F && _opcode != 0x76 && !IsHlRegisterTransfer(_opcode))
@@ -14,10 +17,19 @@ public sealed partial class Z80Core
         CompleteWordInstruction();
         CompleteControlInstruction();
         CompleteCbInstruction();
-        CompleteEdInstruction();
+        if (_edPrefixActive)
+        {
+            CompleteEdInstruction();
+            bool ldAiRi = _edOpcode is 0x57 or 0x5F;
+            _ldAiRiCompleted = ldAiRi;
+            _state.P = ldAiRi ? (byte)1 : (byte)0;
+        }
+        else
+        {
+            _ldAiRiCompleted = false;
+            _state.P = 0;
+        }
 
-        _ldAiRiCompleted = _edPrefixActive && (_edOpcode is 0x57 or 0x5F);
-        _state.P = _edPrefixActive && (_edOpcode is 0x57 or 0x5F) ? (byte)1 : (byte)0;
         _state.Q = ChangesFlags(_opcode) ? _state.F : (byte)0;
         if (_state.EI != 0)
         {
@@ -28,12 +40,16 @@ public sealed partial class Z80Core
         _im0InstructionActive = false;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ushort HlAddress() => GetHlOrIndex();
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ushort PairBC() => (ushort)((_state.B << 8) | _state.C);
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ushort PairDE() => (ushort)((_state.D << 8) | _state.E);
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private byte GetRegister(byte code, bool indexMemoryPeer = false) => code switch
     {
         0 => _state.B,
@@ -46,6 +62,7 @@ public sealed partial class Z80Core
         _ => 0,
     };
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void SetRegister(byte code, byte value, bool indexMemoryPeer = false)
     {
         switch (code)

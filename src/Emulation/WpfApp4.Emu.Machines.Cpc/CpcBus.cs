@@ -12,9 +12,8 @@ namespace WpfApp4.Emu.Machines.Cpc;
 /// IN z kilku układów = AND, nieobsłużone = 0xFF) i takt urządzeń: co 4 T (1 µs) Gate Array + CRTC i AY (1 MHz);
 /// klawiatura, magnetofon i kontroler dyskietek (6128, DDI-1) dostają T-stany 4 MHz. Wzór portów: personal-004 <c>Cpc464Bus</c> (tam dekodowanie po całym bajcie).
 /// </summary>
-public sealed class CpcBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<CpcFrame>, IAudioStreamSource, IJoystickInput
+public sealed class CpcBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<CpcFrame>, IAudioStreamSource, IJoystickInput, IDeviceAccessSync
 {
-    private const int CyclesPerMicrosecond = 4;
     private readonly PcmRing _pcm = new(Ay38910.SampleRateHz);
     private readonly CpcScreenText _screenText;
     private IInterruptible? _cpu;
@@ -48,6 +47,7 @@ public sealed class CpcBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<CpcFr
     public CassetteDeck Cassette { get; }
     /// <summary>µPD765 (CPC 6128 / DDI-1); null w gołym 464.</summary>
     public Upd765? Fdc { get; }
+    public Action? BeforeDeviceAccess { get; set; }
 
     public void AttachCpu(IInterruptible cpu) => _cpu = cpu ?? throw new ArgumentNullException(nameof(cpu));
 
@@ -56,6 +56,7 @@ public sealed class CpcBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<CpcFr
 
     public byte In(ushort port)
     {
+        BeforeDeviceAccess?.Invoke();
         byte value = 0xFF;
         if ((port & 0x4000) == 0 && ((port >> 8) & 3) == 3) value &= Crtc.Read(1);
         if ((port & 0x0800) == 0) value &= Ppi.Read((port >> 8) & 3);
@@ -66,6 +67,7 @@ public sealed class CpcBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<CpcFr
 
     public void Out(ushort port, byte value)
     {
+        BeforeDeviceAccess?.Invoke();
         if ((port & 0xC000) == 0x4000) GateArray.Write(value);
         if ((port & 0x4000) == 0)
         {
@@ -108,11 +110,12 @@ public sealed class CpcBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<CpcFr
         Cassette.Advance(cycles);
         Fdc?.Tick((int)cycles);
         _cycleRemainder += cycles;
-        while (_cycleRemainder >= CyclesPerMicrosecond)
+        int ticks = (int)(_cycleRemainder >> 2);
+        if (ticks > 0)
         {
-            _cycleRemainder -= CyclesPerMicrosecond;
-            GateArray.Tick();
-            Ay.Advance(1);
+            _cycleRemainder &= 3;
+            GateArray.Advance(ticks);
+            Ay.Advance(ticks);
         }
         _cpu?.SetIrq(GateArray.Irq);
     }

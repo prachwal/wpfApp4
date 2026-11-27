@@ -114,32 +114,39 @@ public sealed class CpcGateArray(Crtc6545 crtc, CpcMemory memory)
     }
 
     /// <summary>Jedna mikrosekunda: znak CRTC – zbocza synchronizacji, przerwania, 16 pikseli; potem takt CRTC.</summary>
-    public void Tick()
-    {
-        var hsync = crtc.HSync;
-        var vsync = crtc.VSync;
-        if (vsync && !_vsync)
-        {
-            _vsyncDelay = 2;
-            _line = 0;
-            Publish();
-        }
-        if (hsync && !_hsync)
-        {
-            _hcc = 0;
-            _line++;
-            Mode = _requestedMode; // tryb zatrzaskiwany na początku HSYNC
-        }
-        else if (!hsync && _hsync)
-        {
-            HsyncEnded();
-        }
-        _hsync = hsync;
-        _vsync = vsync;
+    public void Tick() => Advance(1);
 
-        Draw();
-        if (_hcc < 1024) _hcc++;
-        crtc.Advance(1);
+    /// <summary>Wykonuje <paramref name="ticks"/> mikrosekund (1 MHz) w zwartej pętli.</summary>
+    public void Advance(int ticks)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(ticks);
+        for (var t = 0; t < ticks; t++)
+        {
+            var hsync = crtc.HSync;
+            var vsync = crtc.VSync;
+            if (vsync && !_vsync)
+            {
+                _vsyncDelay = 2;
+                _line = 0;
+                Publish();
+            }
+            if (hsync && !_hsync)
+            {
+                _hcc = 0;
+                _line++;
+                Mode = _requestedMode; // tryb zatrzaskiwany na początku HSYNC
+            }
+            else if (!hsync && _hsync)
+            {
+                HsyncEnded();
+            }
+            _hsync = hsync;
+            _vsync = vsync;
+
+            Draw();
+            if (_hcc < 1024) _hcc++;
+            crtc.Advance(1);
+        }
     }
 
     public long CopyFrameTo(Span<uint> argb)
@@ -212,19 +219,81 @@ public sealed class CpcGateArray(Crtc6545 crtc, CpcMemory memory)
         var y = _line - FirstVisibleLine;
         if ((uint)x >= FrameWidth || (uint)y >= FrameHeight) return;
         var target = _back.AsSpan(y * FrameWidth + x, 16);
+        var inkArgb = _inkArgb.AsSpan(0, 17);
         if (!crtc.DisplayEnable)
         {
-            target.Fill(_inkArgb[BorderPen]);
+            target.Fill(inkArgb[BorderPen]);
             return;
         }
 
         var ma = crtc.DisplayAddress;
         var ra = crtc.RasterLine;
-        var pens = FramePixelPens[Mode];
-        for (var i = 0; i < 2; i++)
+        var baseAddr = ((ma & 0x3000) << 2) | ((ra & 7) << 11) | ((ma & 0x03FF) << 1);
+        var b0 = memory.ReadVideo((ushort)baseAddr);
+        var b1 = memory.ReadVideo((ushort)(baseAddr + 1));
+
+        switch (Mode)
         {
-            var pixels = pens.AsSpan(memory.ReadVideo(VideoAddress(ma, ra, i)) * 8, 8);
-            for (var p = 0; p < 8; p++) target[i * 8 + p] = _inkArgb[pixels[p]];
+            case 1:
+            {
+                var pens = FramePixelPens[1].AsSpan();
+                var o0 = b0 << 3;
+                var o1 = b1 << 3;
+                var c0 = inkArgb[pens[o0] & 3];
+                var c1 = inkArgb[pens[o0 + 2] & 3];
+                var c2 = inkArgb[pens[o0 + 4] & 3];
+                var c3 = inkArgb[pens[o0 + 6] & 3];
+                var c4 = inkArgb[pens[o1] & 3];
+                var c5 = inkArgb[pens[o1 + 2] & 3];
+                var c6 = inkArgb[pens[o1 + 4] & 3];
+                var c7 = inkArgb[pens[o1 + 6] & 3];
+                target[15] = c7; target[14] = c7;
+                target[13] = c6; target[12] = c6;
+                target[11] = c5; target[10] = c5;
+                target[9] = c4; target[8] = c4;
+                target[7] = c3; target[6] = c3;
+                target[5] = c2; target[4] = c2;
+                target[3] = c1; target[2] = c1;
+                target[1] = c0; target[0] = c0;
+                break;
+            }
+            case 2:
+            {
+                var c0 = inkArgb[0];
+                var c1 = inkArgb[1];
+                target[15] = (b1 & 0x01) != 0 ? c1 : c0;
+                target[14] = (b1 & 0x02) != 0 ? c1 : c0;
+                target[13] = (b1 & 0x04) != 0 ? c1 : c0;
+                target[12] = (b1 & 0x08) != 0 ? c1 : c0;
+                target[11] = (b1 & 0x10) != 0 ? c1 : c0;
+                target[10] = (b1 & 0x20) != 0 ? c1 : c0;
+                target[9] = (b1 & 0x40) != 0 ? c1 : c0;
+                target[8] = (b1 & 0x80) != 0 ? c1 : c0;
+                target[7] = (b0 & 0x01) != 0 ? c1 : c0;
+                target[6] = (b0 & 0x02) != 0 ? c1 : c0;
+                target[5] = (b0 & 0x04) != 0 ? c1 : c0;
+                target[4] = (b0 & 0x08) != 0 ? c1 : c0;
+                target[3] = (b0 & 0x10) != 0 ? c1 : c0;
+                target[2] = (b0 & 0x20) != 0 ? c1 : c0;
+                target[1] = (b0 & 0x40) != 0 ? c1 : c0;
+                target[0] = (b0 & 0x80) != 0 ? c1 : c0;
+                break;
+            }
+            default:
+            {
+                var pens = FramePixelPens[0].AsSpan();
+                var o0 = b0 << 3;
+                var o1 = b1 << 3;
+                var c0 = inkArgb[pens[o0] & 0x0F];
+                var c1 = inkArgb[pens[o0 + 4] & 0x0F];
+                var c2 = inkArgb[pens[o1] & 0x0F];
+                var c3 = inkArgb[pens[o1 + 4] & 0x0F];
+                target[15] = c3; target[14] = c3; target[13] = c3; target[12] = c3;
+                target[11] = c2; target[10] = c2; target[9] = c2; target[8] = c2;
+                target[7] = c1; target[6] = c1; target[5] = c1; target[4] = c1;
+                target[3] = c0; target[2] = c0; target[1] = c0; target[0] = c0;
+                break;
+            }
         }
     }
 

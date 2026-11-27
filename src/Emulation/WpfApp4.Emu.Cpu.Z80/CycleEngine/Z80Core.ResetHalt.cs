@@ -19,9 +19,12 @@ public sealed partial class Z80Core
             _resetApplied = true;
         }
 
-        LastAddress = _state.PC;
-        LastData = null;
-        LastPins = "----";
+        if (TrackPins)
+        {
+            LastAddress = _state.PC;
+            LastData = null;
+            LastPins = "----";
+        }
         return true;
     }
 
@@ -63,25 +66,37 @@ public sealed partial class Z80Core
         switch (_haltTState)
         {
             case 0:
-                LastAddress = haltAddress;
-                LastData = null;
-                LastPins = "----";
+                if (TrackPins)
+                {
+                    LastAddress = haltAddress;
+                    LastData = null;
+                    LastPins = "----";
+                }
                 break;
             case 1:
                 _bus.Read(haltAddress);
-                LastAddress = haltAddress;
-                LastData = null;
-                LastPins = "r-m-";
+                if (TrackPins)
+                {
+                    LastAddress = haltAddress;
+                    LastData = null;
+                    LastPins = "r-m-";
+                }
                 break;
             case 2:
-                LastAddress = _refreshAddress;
-                LastData = 0x76;
-                LastPins = "----";
+                if (TrackPins)
+                {
+                    LastAddress = _refreshAddress;
+                    LastData = 0x76;
+                    LastPins = "----";
+                }
                 break;
             default:
-                LastAddress = _refreshAddress;
-                LastData = null;
-                LastPins = "----";
+                if (TrackPins)
+                {
+                    LastAddress = _refreshAddress;
+                    LastData = null;
+                    LastPins = "----";
+                }
                 _state.R = (byte)((_state.R + 1) & 0x7F);
                 _refreshAddress = (ushort)((_state.I << 8) | _state.R);
                 break;

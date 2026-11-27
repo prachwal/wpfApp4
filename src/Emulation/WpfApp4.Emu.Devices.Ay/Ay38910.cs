@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Devices.Audio;
 
@@ -18,18 +19,27 @@ public sealed class Ay38910 : IPortMapped, IMemoryMapped, IPcmOutput
     private readonly int[] _tonePeriods = [1, 1, 1];
     private int _noisePeriod = 1;
     private int _envelopePeriod = 1;
+    private long _toneLimit0 = 8;
+    private long _toneLimit1 = 8;
+    private long _toneLimit2 = 8;
+    private int _noiseLimit = 16;
+    private long _envelopeLimit;
     // Wyjście kanału dla poziomu głośności 0..max (Math.Pow tylko raz, przy tworzeniu układu).
     private readonly int[] _levelOutput;
-    private readonly long[] _toneCounters = new long[3];
-    private readonly bool[] _toneLevels = new bool[3];
+    private long _toneCounter0;
+    private long _toneCounter1;
+    private long _toneCounter2;
+    private bool _toneLevel0;
+    private bool _toneLevel1;
+    private bool _toneLevel2;
     private int _noisePeriodCounter;
     private uint _noiseLfsr = 1;
     private bool _noiseLevel = true;
     private long _envelopeCycleCounter;
-    private int _envelopeProgress;
+    private long _envelopeProgress;
     private byte _selectedRegister;
     private int _dividerCounter;
-    private double _sampleCycles;
+    private long _sampleAccumulator;
     private int _output;
 
     public Ay38910(long clockHz = DefaultClockHz, AyVariant variant = AyVariant.Ay38910, int clockDivider = 1)
@@ -82,16 +92,64 @@ public sealed class Ay38910 : IPortMapped, IMemoryMapped, IPcmOutput
     public void Advance(long cycles)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(cycles);
-        for (long cycle = 0; cycle < cycles; cycle++)
+        if (cycles == 0)
         {
-            if (++_dividerCounter >= _clockDivider) { _dividerCounter = 0; TickGenerators(); }
-            _sampleCycles += SampleRateHz;
-            if (_sampleCycles >= _clockHz)
+            return;
+        }
+
+        if (cycles == 1)
+        {
+            if (++_dividerCounter >= _clockDivider)
             {
-                _sampleCycles -= _clockHz;
+                _dividerCounter = 0;
+                TickGeneratorsFast();
+            }
+
+            _sampleAccumulator += SampleRateHz;
+            if (_sampleAccumulator >= _clockHz)
+            {
+                _sampleAccumulator -= _clockHz;
                 _output = MixOutput();
                 Pcm?.Write((short)_output);
             }
+
+            return;
+        }
+
+        var pcm = Pcm;
+        Span<short> pcmBatch = pcm is not null ? stackalloc short[256] : Span<short>.Empty;
+        int batchCount = 0;
+
+        while (cycles > 0)
+        {
+            long remainingToSample = _clockHz - _sampleAccumulator;
+            long cyclesToSample = (remainingToSample + SampleRateHz - 1) / SampleRateHz;
+            if (cycles < cyclesToSample)
+            {
+                AdvanceDividedGenerators(cycles);
+                _sampleAccumulator += cycles * SampleRateHz;
+                break;
+            }
+
+            AdvanceDividedGenerators(cyclesToSample);
+            _sampleAccumulator += cyclesToSample * SampleRateHz - _clockHz;
+            cycles -= cyclesToSample;
+            _output = MixOutput();
+
+            if (pcm is not null)
+            {
+                pcmBatch[batchCount++] = (short)_output;
+                if (batchCount == pcmBatch.Length)
+                {
+                    pcm.Write(pcmBatch);
+                    batchCount = 0;
+                }
+            }
+        }
+
+        if (batchCount > 0 && pcm is not null)
+        {
+            pcm.Write(pcmBatch[..batchCount]);
         }
     }
 
@@ -100,8 +158,11 @@ public sealed class Ay38910 : IPortMapped, IMemoryMapped, IPcmOutput
         Array.Clear(_registers);
         Array.Fill(_tonePeriods, 1);
         _noisePeriod = _envelopePeriod = 1;
-        Array.Clear(_toneCounters);
-        Array.Clear(_toneLevels);
+        _toneLimit0 = _toneLimit1 = _toneLimit2 = 8;
+        _noiseLimit = 16;
+        _envelopeLimit = _variant == AyVariant.Ym2149 ? 8L : 16L;
+        _toneCounter0 = _toneCounter1 = _toneCounter2 = 0;
+        _toneLevel0 = _toneLevel1 = _toneLevel2 = false;
         _noisePeriodCounter = 0;
         _noiseLfsr = 1;
         _noiseLevel = true;
@@ -109,7 +170,7 @@ public sealed class Ay38910 : IPortMapped, IMemoryMapped, IPcmOutput
         _envelopeProgress = 0;
         _selectedRegister = 0;
         _dividerCounter = 0;
-        _sampleCycles = 0;
+        _sampleAccumulator = 0;
         _output = 0;
         Pcm?.Clear();
     }
@@ -119,7 +180,13 @@ public sealed class Ay38910 : IPortMapped, IMemoryMapped, IPcmOutput
         ArgumentOutOfRangeException.ThrowIfNegative(channel);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(channel, 3);
         var mixer = _registers[7];
-        var passesTone = (mixer & (1 << channel)) != 0 || _toneLevels[channel];
+        var toneLevel = channel switch
+        {
+            0 => _toneLevel0,
+            1 => _toneLevel1,
+            _ => _toneLevel2,
+        };
+        var passesTone = (mixer & (1 << channel)) != 0 || toneLevel;
         var passesNoise = (mixer & (1 << (channel + 3))) != 0 || _noiseLevel;
         if (!passesTone || !passesNoise) return 0;
         var volume = _registers[8 + channel];
@@ -155,9 +222,29 @@ public sealed class Ay38910 : IPortMapped, IMemoryMapped, IPcmOutput
             _ => value,
         };
         _registers[index] = value;
-        if (index <= 5) { var channel = index >> 1; _tonePeriods[channel] = Math.Max(1, _registers[channel * 2] | ((_registers[channel * 2 + 1] & 0x0F) << 8)); }
-        else if (index == 6) _noisePeriod = Math.Max(1, value & 0x1F);
-        else if (index is 11 or 12) _envelopePeriod = Math.Max(1, _registers[11] | (_registers[12] << 8));
+        if (index <= 5)
+        {
+            var channel = index >> 1;
+            var period = Math.Max(1, _registers[channel * 2] | ((_registers[channel * 2 + 1] & 0x0F) << 8));
+            _tonePeriods[channel] = period;
+            long limit = 8L * period;
+            switch (channel)
+            {
+                case 0: _toneLimit0 = limit; break;
+                case 1: _toneLimit1 = limit; break;
+                default: _toneLimit2 = limit; break;
+            }
+        }
+        else if (index == 6)
+        {
+            _noisePeriod = Math.Max(1, value & 0x1F);
+            _noiseLimit = 16 * _noisePeriod;
+        }
+        else if (index is 11 or 12)
+        {
+            _envelopePeriod = Math.Max(1, _registers[11] | (_registers[12] << 8));
+            _envelopeLimit = (_variant == AyVariant.Ym2149 ? 8L : 16L) * _envelopePeriod;
+        }
         if (index == 13) { _envelopeProgress = 0; _envelopeCycleCounter = 0; }
         if (index == 7)
         {
@@ -168,26 +255,180 @@ public sealed class Ay38910 : IPortMapped, IMemoryMapped, IPcmOutput
         if (index == 15 && (_registers[7] & 0x80) != 0) PortBOutput?.Invoke(value);
     }
 
-    private void TickGenerators()
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void TickGeneratorsFast()
     {
-        for (var channel = 0; channel < 3; channel++)
-        {
-            if (++_toneCounters[channel] >= 8L * _tonePeriods[channel]) { _toneCounters[channel] = 0; _toneLevels[channel] = !_toneLevels[channel]; }
-        }
-        if (++_noisePeriodCounter >= 16 * _noisePeriod)
+        if (++_toneCounter0 >= _toneLimit0) { _toneCounter0 = 0; _toneLevel0 = !_toneLevel0; }
+        if (++_toneCounter1 >= _toneLimit1) { _toneCounter1 = 0; _toneLevel1 = !_toneLevel1; }
+        if (++_toneCounter2 >= _toneLimit2) { _toneCounter2 = 0; _toneLevel2 = !_toneLevel2; }
+        if (++_noisePeriodCounter >= _noiseLimit)
         {
             _noisePeriodCounter = 0;
             var feedback = (_noiseLfsr ^ (_noiseLfsr >> 3)) & 1;
             _noiseLfsr = (_noiseLfsr >> 1) | (feedback << 16);
             _noiseLevel = (_noiseLfsr & 1) != 0;
         }
-        var cyclesPerEnvelopeStep = (_variant == AyVariant.Ym2149 ? 8L : 16L) * _envelopePeriod;
-        if (++_envelopeCycleCounter >= cyclesPerEnvelopeStep) { _envelopeCycleCounter = 0; _envelopeProgress++; }
+
+        if (++_envelopeCycleCounter >= _envelopeLimit) { _envelopeCycleCounter = 0; _envelopeProgress++; }
     }
 
-    private int MixOutput() => (ChannelOutput(0) + ChannelOutput(1) + ChannelOutput(2)) / 3;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void AdvanceDividedGenerators(long cycles)
+    {
+        if (_clockDivider == 1)
+        {
+            AdvanceGenerators(cycles);
+            return;
+        }
 
-    private int GetEnvelopeLevel(int progress)
+        long total = _dividerCounter + cycles;
+        if (total < _clockDivider)
+        {
+            _dividerCounter = (int)total;
+            return;
+        }
+
+        long ticks = total / _clockDivider;
+        _dividerCounter = (int)(total % _clockDivider);
+        AdvanceGenerators(ticks);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void AdvanceGenerators(long ticks)
+    {
+        AdvanceToneChannel(ref _toneCounter0, ref _toneLevel0, _toneLimit0, ticks);
+        AdvanceToneChannel(ref _toneCounter1, ref _toneLevel1, _toneLimit1, ticks);
+        AdvanceToneChannel(ref _toneCounter2, ref _toneLevel2, _toneLimit2, ticks);
+
+        long noiseTotal = _noisePeriodCounter + ticks;
+        if (noiseTotal >= _noiseLimit)
+        {
+            long steps;
+            if (_noisePeriodCounter >= _noiseLimit)
+            {
+                long rem = ticks - 1;
+                steps = 1 + rem / _noiseLimit;
+                _noisePeriodCounter = (int)(rem % _noiseLimit);
+            }
+            else
+            {
+                steps = noiseTotal / _noiseLimit;
+                _noisePeriodCounter = (int)(noiseTotal % _noiseLimit);
+            }
+
+            uint lfsr = _noiseLfsr;
+            for (long s = 0; s < steps; s++)
+            {
+                uint feedback = (lfsr ^ (lfsr >> 3)) & 1;
+                lfsr = (lfsr >> 1) | (feedback << 16);
+            }
+
+            _noiseLfsr = lfsr;
+            _noiseLevel = (lfsr & 1) != 0;
+        }
+        else
+        {
+            _noisePeriodCounter = (int)noiseTotal;
+        }
+
+        long envTotal = _envelopeCycleCounter + ticks;
+        if (envTotal >= _envelopeLimit)
+        {
+            if (_envelopeCycleCounter >= _envelopeLimit)
+            {
+                long rem = ticks - 1;
+                _envelopeProgress += 1 + rem / _envelopeLimit;
+                _envelopeCycleCounter = rem % _envelopeLimit;
+            }
+            else
+            {
+                _envelopeProgress += envTotal / _envelopeLimit;
+                _envelopeCycleCounter = envTotal % _envelopeLimit;
+            }
+        }
+        else
+        {
+            _envelopeCycleCounter = envTotal;
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void AdvanceToneChannel(ref long counter, ref bool level, long limit, long ticks)
+    {
+        long total = counter + ticks;
+        if (total < limit)
+        {
+            counter = total;
+            return;
+        }
+
+        long flips;
+        if (counter >= limit)
+        {
+            long rem = ticks - 1;
+            flips = 1 + rem / limit;
+            counter = rem % limit;
+        }
+        else
+        {
+            flips = total / limit;
+            counter = total % limit;
+        }
+
+        if ((flips & 1) != 0)
+        {
+            level = !level;
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private int MixOutput()
+    {
+        int mixer = _registers[7];
+        int envLevel = -1;
+        int sum = 0;
+
+        if (((mixer & 1) != 0 || _toneLevel0) && ((mixer & 8) != 0 || _noiseLevel))
+        {
+            sum += GetVolumeOutput(_registers[8], ref envLevel);
+        }
+
+        if (((mixer & 2) != 0 || _toneLevel1) && ((mixer & 16) != 0 || _noiseLevel))
+        {
+            sum += GetVolumeOutput(_registers[9], ref envLevel);
+        }
+
+        if (((mixer & 4) != 0 || _toneLevel2) && ((mixer & 32) != 0 || _noiseLevel))
+        {
+            sum += GetVolumeOutput(_registers[10], ref envLevel);
+        }
+
+        return sum / 3;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private int GetVolumeOutput(byte volume, ref int cachedEnvLevel)
+    {
+        if ((volume & 0x10) != 0)
+        {
+            if (cachedEnvLevel < 0)
+            {
+                cachedEnvLevel = GetEnvelopeLevel(_envelopeProgress);
+            }
+
+            return _levelOutput[cachedEnvLevel];
+        }
+
+        int fixedLevel = volume & 0x0F;
+        if (_variant == AyVariant.Ym2149 && fixedLevel != 0)
+        {
+            fixedLevel = fixedLevel * 2 + 1;
+        }
+
+        return _levelOutput[fixedLevel];
+    }
+
+    private int GetEnvelopeLevel(long progress)
     {
         var maximum = EnvelopeMaximum;
         var shape = _registers[13] & 0x0F;
@@ -199,24 +440,25 @@ public sealed class Ay38910 : IPortMapped, IMemoryMapped, IPcmOutput
         if (!continuing)
         {
             if (progress >= cycleLength) return 0;
-            return attack ? progress : maximum - progress;
+            return (int)(attack ? progress : maximum - progress);
         }
         if (!hold)
         {
             if (alternate && shape is 10 or 14)
             {
                 // Trójkąt: rampa w jedną stronę przez pełne maximum+1 kroków, potem w drugą (okres = 2 × cycleLength).
-                var trianglePhase = progress % (2 * cycleLength);
+                var trianglePhase = (int)(progress % (2 * cycleLength));
                 if (trianglePhase < cycleLength) return attack ? trianglePhase : maximum - trianglePhase;
                 var back = trianglePhase - cycleLength;
                 return attack ? maximum - back : back;
             }
-            var phase = progress % cycleLength;
+            var phase = (int)(progress % cycleLength);
             return attack ? phase : maximum - phase;
         }
         var end = progress >= cycleLength;
-        if (shape is 11 or 13) return end ? maximum : (attack ? Math.Min(progress, maximum) : maximum - Math.Min(progress, maximum));
-        if (shape == 15) return end ? 0 : Math.Min(progress, maximum);
-        return end ? 0 : maximum - Math.Min(progress, maximum);
+        var clamped = end ? maximum : (int)progress;
+        if (shape is 11 or 13) return end ? maximum : (attack ? clamped : maximum - clamped);
+        if (shape == 15) return end ? 0 : clamped;
+        return end ? 0 : maximum - clamped;
     }
 }

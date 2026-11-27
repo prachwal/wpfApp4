@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace WpfApp4.Emu.Cpu.Z80.CycleEngine;
 
 /// <summary>
@@ -154,6 +156,9 @@ public sealed partial class Z80Core : ICpuCore<Z80State>, IInterruptLines
         ? GetInterruptTStates() - _interruptElapsed
         : _instructionActive ? _instructionTStates - _elapsedTStates : 0;
 
+    /// <summary>Włącza aktualizację <see cref="LastAddress"/>, <see cref="LastData"/> i <see cref="LastPins"/> w każdym T-stanie (domyślnie true w Z80Core, false w CpuZ80).</summary>
+    public bool TrackPins { get; set; } = true;
+
     /// <summary>Adres zewnętrznych szyn po ostatnim T-state (ignorowany, gdy wektor ma adres <c>null</c>).</summary>
     public ushort LastAddress { get; private set; }
 
@@ -194,6 +199,262 @@ public sealed partial class Z80Core : ICpuCore<Z80State>, IInterruptLines
         _im0AcknowledgeCount = 0;
         _im0TotalTStates = 0;
         _resetApplied = false;
+    }
+
+    /// <summary>Wykonuje jedną pełną instrukcję (lub 4 T-stany w HALT, lub sekwencję przerwania) i zwraca liczbę zużytych T-stanów.</summary>
+    public int StepInstruction()
+    {
+        if (_jammed)
+        {
+            return 0;
+        }
+
+        if (ResetLevel || TrackPins || _interruptActive || _instructionActive || (_halted && _haltTState != 0))
+        {
+            return StepInstructionSlow();
+        }
+
+        _resetHoldTStates = 0;
+        _resetApplied = false;
+        SampleNmiEdge();
+
+        if (_halted)
+        {
+            if (TryBeginInterrupt())
+            {
+                return FinishInterruptSlow();
+            }
+
+            _cycles += 4;
+            _bus.Read((ushort)(_state.PC - 1));
+            _state.R = (byte)((_state.R + 1) & 0x7F);
+            _refreshAddress = (ushort)((_state.I << 8) | _state.R);
+            return 4;
+        }
+
+        if (TryBeginInterrupt())
+        {
+            return FinishInterruptSlow();
+        }
+
+        InstructionPc = _state.PC;
+        _cbPrefixActive = false;
+        _edPrefixActive = false;
+        _indexPrefixActive = false;
+        _indexCbPrefixActive = false;
+        _refreshAddress = (ushort)((_state.I << 8) | _state.R);
+
+        byte opcode = _bus.Read(_state.PC);
+        _state.PC++;
+        _opcode = opcode;
+        _state.R = (byte)((_state.R + 1) & 0x7F);
+
+        if (opcode is not (0xCB or 0xED or 0xDD or 0xFD))
+        {
+            int tStates = GetInstructionTStates(opcode);
+            if (tStates == 4)
+            {
+                _cycles += 4;
+                CompleteInstruction();
+                return 4;
+            }
+
+            _cbOpcode = 0;
+            _edOpcode = 0;
+            _instructionTStates = tStates;
+            _instructionActive = true;
+            _elapsedTStates = 3;
+            PrepareFollowingCycle();
+            _elapsedTStates = 4;
+        }
+        else
+        {
+            _cbOpcode = 0;
+            _edOpcode = 0;
+            _cbPrefixActive = opcode == 0xCB;
+            _edPrefixActive = opcode == 0xED;
+            _indexPrefixActive = opcode is 0xDD or 0xFD;
+            _indexIsIy = opcode == 0xFD;
+            _refreshAddress = (ushort)((_state.I << 8) | _state.R);
+            _instructionActive = true;
+
+            if (_cbPrefixActive)
+            {
+                _cbOpcode = _bus.Read(_state.PC);
+                _state.PC++;
+                _instructionTStates = GetCbInstructionTStates(_cbOpcode);
+                _state.R = (byte)((_state.R + 1) & 0x7F);
+                _elapsedTStates = 7;
+                PrepareCbCycle();
+                _elapsedTStates = 8;
+            }
+            else if (_edPrefixActive)
+            {
+                _edOpcode = _bus.Read(_state.PC);
+                _state.PC++;
+                _instructionTStates = GetEdInstructionTStates(_edOpcode);
+                _state.R = (byte)((_state.R + 1) & 0x7F);
+                _elapsedTStates = 7;
+                PrepareEdCycle();
+                _elapsedTStates = 8;
+            }
+            else
+            {
+                _opcode = _bus.Read(_state.PC);
+                _state.PC++;
+                _instructionTStates = GetInstructionTStates(_opcode) + 4;
+                if (_opcode == 0xCB)
+                {
+                    _instructionTStates = 23;
+                    _indexCbPrefixActive = true;
+                }
+                else if (UsesIndexedMemory(_opcode))
+                {
+                    _instructionTStates += _opcode == 0x36 ? 5 : 8;
+                }
+
+                _state.R = (byte)((_state.R + 1) & 0x7F);
+                _elapsedTStates = 7;
+                PrepareIndexInstruction();
+                _elapsedTStates = 8;
+            }
+        }
+
+        RunMachineCyclesFast();
+        CompleteInstruction();
+        _cycles += _instructionTStates;
+        return _instructionTStates;
+    }
+
+    private void RunMachineCyclesFast()
+    {
+        while (_elapsedTStates < _instructionTStates)
+        {
+            switch (_machineCycle)
+            {
+                case MachineCycle.MemoryRead:
+                    _cycleReadValue = _bus.Read(_cycleAddress);
+                    _indexedImmediateRead = false;
+                    _elapsedTStates += 2;
+                    CompleteMemoryRead(_cycleReadValue);
+                    _elapsedTStates++;
+                    break;
+                case MachineCycle.MemoryWrite:
+                    _bus.Write(_cycleAddress, _cycleWriteValue);
+                    _elapsedTStates += 2;
+                    CompleteMemoryWrite();
+                    _elapsedTStates++;
+                    break;
+                case MachineCycle.Internal:
+                    if (_internalRemaining > 1)
+                    {
+                        _elapsedTStates += _internalRemaining - 1;
+                    }
+                    _internalRemaining = 0;
+                    CompleteInternalCycle();
+                    _elapsedTStates++;
+                    break;
+                case MachineCycle.PortRead:
+                    _cycleReadValue = _ports.Input(_portAddress);
+                    _elapsedTStates += 3;
+                    CompletePortCycle(input: true);
+                    _elapsedTStates++;
+                    break;
+                case MachineCycle.PortWrite:
+                    _ports.Output(_portAddress, _cycleWriteValue);
+                    _elapsedTStates += 3;
+                    CompletePortCycle(input: false);
+                    _elapsedTStates++;
+                    break;
+                default:
+                    _elapsedTStates++;
+                    break;
+            }
+        }
+    }
+
+    private int FinishInterruptSlow()
+    {
+        long startCycles = _cycles;
+        while (_interruptActive || _instructionActive)
+        {
+            _cycles++;
+            if (_im0InstructionActive && !_interruptActive)
+            {
+                _im0TotalTStates++;
+            }
+
+            if (_interruptActive)
+            {
+                TickInterruptCycle();
+            }
+            else
+            {
+                TickActiveInstructionCycle();
+            }
+        }
+
+        return checked((int)(_cycles - startCycles));
+    }
+
+    private int StepInstructionSlow()
+    {
+        long start = _cycles;
+        do
+        {
+            Tick();
+            if (_halted && Pending == 0 && IrqLevel && _state.IFF1)
+            {
+                while (Pending > 0)
+                {
+                    Tick();
+                }
+
+                break;
+            }
+        }
+        while (Pending > 0);
+
+        while (_halted && _cycles - start < 4)
+        {
+            Tick();
+        }
+
+        return checked((int)(_cycles - start));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void TickActiveInstructionCycle()
+    {
+        if ((_cbPrefixActive || _edPrefixActive || _indexPrefixActive) && _elapsedTStates is >= 4 and < 8)
+        {
+            if (_cbPrefixActive)
+            {
+                TickCbOpcodeFetch(_elapsedTStates - 4);
+            }
+            else if (_edPrefixActive)
+            {
+                TickEdOpcodeFetch(_elapsedTStates - 4);
+            }
+            else
+            {
+                TickIndexOpcodeFetch(_elapsedTStates - 4);
+            }
+        }
+        else if (_elapsedTStates < 4)
+        {
+            TickOpcodeFetch(_elapsedTStates);
+        }
+        else
+        {
+            TickMemoryCycle();
+        }
+
+        _elapsedTStates++;
+        if (_elapsedTStates >= _instructionTStates)
+        {
+            CompleteInstruction();
+        }
     }
 
     public void Tick()
@@ -245,35 +506,7 @@ public sealed partial class Z80Core : ICpuCore<Z80State>, IInterruptLines
             BeginInstruction();
         }
 
-        if ((_cbPrefixActive || _edPrefixActive || _indexPrefixActive) && _elapsedTStates is >= 4 and < 8)
-        {
-            if (_cbPrefixActive)
-            {
-                TickCbOpcodeFetch(_elapsedTStates - 4);
-            }
-            else if (_edPrefixActive)
-            {
-                TickEdOpcodeFetch(_elapsedTStates - 4);
-            }
-            else
-            {
-                TickIndexOpcodeFetch(_elapsedTStates - 4);
-            }
-        }
-        else if (_elapsedTStates < 4)
-        {
-            TickOpcodeFetch(_elapsedTStates);
-        }
-        else
-        {
-            TickMemoryCycle();
-        }
-
-        _elapsedTStates++;
-        if (_elapsedTStates >= _instructionTStates)
-        {
-            CompleteInstruction();
-        }
+        TickActiveInstructionCycle();
     }
 
     public void Stall()
@@ -304,9 +537,12 @@ public sealed partial class Z80Core : ICpuCore<Z80State>, IInterruptLines
         switch (tState)
         {
             case 0:
-                LastAddress = InstructionPc;
-                LastData = null;
-                LastPins = "----";
+                if (TrackPins)
+                {
+                    LastAddress = InstructionPc;
+                    LastData = null;
+                    LastPins = "----";
+                }
                 break;
             case 1:
                 _opcode = _bus.Read(_state.PC);
@@ -316,19 +552,28 @@ public sealed partial class Z80Core : ICpuCore<Z80State>, IInterruptLines
                 _indexPrefixActive = _opcode is 0xDD or 0xFD;
                 _indexIsIy = _opcode == 0xFD;
                 _instructionTStates = _cbPrefixActive || _edPrefixActive || _indexPrefixActive ? 8 : GetInstructionTStates(_opcode);
-                LastAddress = InstructionPc;
-                LastData = null;
-                LastPins = "r-m-";
+                if (TrackPins)
+                {
+                    LastAddress = InstructionPc;
+                    LastData = null;
+                    LastPins = "r-m-";
+                }
                 break;
             case 2:
-                LastAddress = _refreshAddress;
-                LastData = _opcode;
-                LastPins = "----";
+                if (TrackPins)
+                {
+                    LastAddress = _refreshAddress;
+                    LastData = _opcode;
+                    LastPins = "----";
+                }
                 break;
             default:
-                LastAddress = _refreshAddress;
-                LastData = null;
-                LastPins = "----";
+                if (TrackPins)
+                {
+                    LastAddress = _refreshAddress;
+                    LastData = null;
+                    LastPins = "----";
+                }
                 _state.R = (byte)((_state.R + 1) & 0x7F);
                 if (_cbPrefixActive || _edPrefixActive || _indexPrefixActive)
                 {

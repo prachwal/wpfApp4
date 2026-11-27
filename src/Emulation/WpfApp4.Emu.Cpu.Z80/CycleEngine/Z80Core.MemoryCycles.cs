@@ -23,9 +23,12 @@ public sealed partial class Z80Core
                 TickPortCycle(tState, input: false);
                 break;
             default:
-                LastAddress = InstructionPc;
-                LastData = null;
-                LastPins = "----";
+                if (TrackPins)
+                {
+                    LastAddress = InstructionPc;
+                    LastData = null;
+                    LastPins = "----";
+                }
                 break;
         }
     }
@@ -35,22 +38,34 @@ public sealed partial class Z80Core
         switch (tState)
         {
             case 0:
-                LastAddress = _cycleAddress;
-                LastData = null;
-                LastPins = "----";
+                if (TrackPins)
+                {
+                    LastAddress = _cycleAddress;
+                    LastData = null;
+                    LastPins = "----";
+                }
                 break;
             case 1:
                 _cycleReadValue = _bus.Read(_cycleAddress);
-                LastAddress = _cycleAddress;
-                LastData = null;
-                LastPins = "r-m-";
+                if (TrackPins)
+                {
+                    LastAddress = _cycleAddress;
+                    LastData = null;
+                    LastPins = "r-m-";
+                }
                 break;
             default:
-                LastAddress = _cycleAddress;
-                LastPins = "----";
+                if (TrackPins)
+                {
+                    LastAddress = _cycleAddress;
+                    LastPins = "----";
+                }
                 if (_indexedImmediateRead)
                 {
-                    LastData = tState == 2 ? _cycleReadValue : null;
+                    if (TrackPins)
+                    {
+                        LastData = tState == 2 ? _cycleReadValue : null;
+                    }
                     if (tState == 2)
                     {
                         return;
@@ -61,7 +76,10 @@ public sealed partial class Z80Core
                     return;
                 }
 
-                LastData = _cycleReadValue;
+                if (TrackPins)
+                {
+                    LastData = _cycleReadValue;
+                }
                 CompleteMemoryRead(_cycleReadValue);
                 break;
         }
@@ -72,20 +90,29 @@ public sealed partial class Z80Core
         switch (tState)
         {
             case 0:
-                LastAddress = _cycleAddress;
-                LastData = null;
-                LastPins = "----";
+                if (TrackPins)
+                {
+                    LastAddress = _cycleAddress;
+                    LastData = null;
+                    LastPins = "----";
+                }
                 break;
             case 1:
                 _bus.Write(_cycleAddress, _cycleWriteValue);
-                LastAddress = _cycleAddress;
-                LastData = _cycleWriteValue;
-                LastPins = "-wm-";
+                if (TrackPins)
+                {
+                    LastAddress = _cycleAddress;
+                    LastData = _cycleWriteValue;
+                    LastPins = "-wm-";
+                }
                 break;
             default:
-                LastAddress = _cycleAddress;
-                LastData = null;
-                LastPins = "----";
+                if (TrackPins)
+                {
+                    LastAddress = _cycleAddress;
+                    LastData = null;
+                    LastPins = "----";
+                }
                 CompleteMemoryWrite();
                 break;
         }
@@ -96,35 +123,51 @@ public sealed partial class Z80Core
         switch (tState)
         {
             case 0:
-                LastAddress = _portAddress;
-                LastData = null;
-                LastPins = "----";
+                if (TrackPins)
+                {
+                    LastAddress = _portAddress;
+                    LastData = null;
+                    LastPins = "----";
+                }
                 break;
             case 1:
-                LastAddress = _portAddress;
-                LastData = null;
-                LastPins = "----";
+                if (TrackPins)
+                {
+                    LastAddress = _portAddress;
+                    LastData = null;
+                    LastPins = "----";
+                }
                 break;
             case 2:
-                LastAddress = _portAddress;
                 if (input)
                 {
                     _cycleReadValue = _ports.Input(_portAddress);
-                    LastData = null;
-                    LastPins = "r--i";
+                    if (TrackPins)
+                    {
+                        LastAddress = _portAddress;
+                        LastData = null;
+                        LastPins = "r--i";
+                    }
                 }
                 else
                 {
                     _ports.Output(_portAddress, _cycleWriteValue);
-                    LastData = _cycleWriteValue;
-                    LastPins = "-w-i";
+                    if (TrackPins)
+                    {
+                        LastAddress = _portAddress;
+                        LastData = _cycleWriteValue;
+                        LastPins = "-w-i";
+                    }
                 }
 
                 break;
             default:
-                LastAddress = _portAddress;
-                LastData = input ? _cycleReadValue : null;
-                LastPins = "----";
+                if (TrackPins)
+                {
+                    LastAddress = _portAddress;
+                    LastData = input ? _cycleReadValue : null;
+                    LastPins = "----";
+                }
                 CompletePortCycle(input);
                 break;
         }

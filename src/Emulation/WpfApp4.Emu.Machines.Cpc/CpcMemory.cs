@@ -5,7 +5,7 @@ namespace WpfApp4.Emu.Machines.Cpc;
 /// Port z personal-003 (<c>Cpc6128MemoryBus</c>): mapowanie banków liczone tylko przy zmianie konfiguracji, nie przy każdym dostępie.
 /// Zapis zawsze trafia do RAM pod spodem, także gdy ROM jest nałożony.
 /// </summary>
-public sealed class CpcMemory(byte[] rom32k, int ramKb, byte[]? amsdos = null)
+public sealed class CpcMemory
 {
     private const int BlockSize = 0x4000;
     private static readonly int[][] BankMappings =
@@ -14,16 +14,62 @@ public sealed class CpcMemory(byte[] rom32k, int ramKb, byte[]? amsdos = null)
         [0, 4, 2, 3], [0, 5, 2, 3], [0, 6, 2, 3], [0, 7, 2, 3],
     ];
 
-    private readonly byte[] _rom = ValidateRom(rom32k);
-    private readonly byte[] _basic = ValidateRom(rom32k).AsSpan(0x4000, 0x4000).ToArray();
-    private readonly byte[]? _amsdos = ValidateAmsdos(amsdos);
-    private readonly byte[] _ram = new byte[RamBytes(ramKb)];
-    private readonly bool _banked = ramKb == 128;
+    private readonly byte[] _rom;
+    private readonly byte[] _basic;
+    private readonly byte[]? _amsdos;
+    private readonly byte[] _ram;
+    private readonly bool _banked;
+    private readonly byte[][] _readSlots = new byte[4][];
+    private readonly int[] _readOffsets = new int[4];
+    private readonly int[] _writeOffsets = new int[4];
     private int[] _banks = BankMappings[0];
+    private bool _lowerRomEnabled = true;
+    private bool _upperRomEnabled = true;
+    private byte _upperRom;
 
-    public bool LowerRomEnabled { get; set; } = true;
-    public bool UpperRomEnabled { get; set; } = true;
-    public byte UpperRom { get; set; }
+    public CpcMemory(byte[] rom32k, int ramKb, byte[]? amsdos = null)
+    {
+        _rom = ValidateRom(rom32k);
+        _basic = _rom.AsSpan(0x4000, 0x4000).ToArray();
+        _amsdos = ValidateAmsdos(amsdos);
+        _ram = new byte[RamBytes(ramKb)];
+        _banked = ramKb == 128;
+        RebuildSlots();
+    }
+
+    public bool LowerRomEnabled
+    {
+        get => _lowerRomEnabled;
+        set
+        {
+            if (_lowerRomEnabled == value) return;
+            _lowerRomEnabled = value;
+            RebuildSlots();
+        }
+    }
+
+    public bool UpperRomEnabled
+    {
+        get => _upperRomEnabled;
+        set
+        {
+            if (_upperRomEnabled == value) return;
+            _upperRomEnabled = value;
+            RebuildSlots();
+        }
+    }
+
+    public byte UpperRom
+    {
+        get => _upperRom;
+        set
+        {
+            if (_upperRom == value) return;
+            _upperRom = value;
+            if (_upperRomEnabled) RebuildSlots();
+        }
+    }
+
     public byte[] Ram => _ram;
 
     /// <summary>Bity 0–2 konfiguracji banków 6128 (port 7FC0); 0 po resecie i w 464.</summary>
@@ -34,18 +80,20 @@ public sealed class CpcMemory(byte[] rom32k, int ramKb, byte[]? amsdos = null)
     public void SetRamConfiguration(int value)
     {
         if (!_banked) return;
-        RamConfiguration = value & 7;
-        _banks = BankMappings[RamConfiguration];
+        var config = value & 7;
+        if (RamConfiguration == config) return;
+        RamConfiguration = config;
+        _banks = BankMappings[config];
+        RebuildSlots();
     }
 
     public byte Read(ushort address)
     {
-        if (address < 0x4000 && LowerRomEnabled) return _rom[address];
-        if (address >= 0xC000 && UpperRomEnabled) return UpperRomImage()[address - 0xC000];
-        return _ram[PhysicalAddress(address)];
+        var slot = address >> 14;
+        return _readSlots[slot][_readOffsets[slot] + (address & 0x3FFF)];
     }
 
-    public void Write(ushort address, byte value) => _ram[PhysicalAddress(address)] = value;
+    public void Write(ushort address, byte value) => _ram[_writeOffsets[address >> 14] + (address & 0x3FFF)] = value;
 
     /// <summary>Gate Array czyta obraz zawsze z pierwszych 64 KB, niezależnie od konfiguracji CPU.</summary>
     public byte ReadVideo(ushort address) => _ram[address];
@@ -53,17 +101,37 @@ public sealed class CpcMemory(byte[] rom32k, int ramKb, byte[]? amsdos = null)
     public void Reset()
     {
         Array.Clear(_ram);
-        LowerRomEnabled = true;
-        UpperRomEnabled = true;
-        UpperRom = 0;
+        _lowerRomEnabled = true;
+        _upperRomEnabled = true;
+        _upperRom = 0;
         RamConfiguration = 0;
         _banks = BankMappings[0];
+        RebuildSlots();
+    }
+
+    private void RebuildSlots()
+    {
+        for (var slot = 0; slot < 4; slot++)
+        {
+            var bankOffset = _banks[slot] * BlockSize;
+            _writeOffsets[slot] = bankOffset;
+            _readSlots[slot] = _ram;
+            _readOffsets[slot] = bankOffset;
+        }
+        if (_lowerRomEnabled)
+        {
+            _readSlots[0] = _rom;
+            _readOffsets[0] = 0;
+        }
+        if (_upperRomEnabled)
+        {
+            _readSlots[3] = UpperRomImage();
+            _readOffsets[3] = 0;
+        }
     }
 
     // Numery innych górnych ROM-ów (ekspansje) nieobsługiwane: wybór nieznanego numeru = BASIC.
-    private byte[] UpperRomImage() => UpperRom == 7 && _amsdos is not null ? _amsdos : _basic;
-
-    private int PhysicalAddress(ushort address) => _banks[address >> 14] * BlockSize + (address & 0x3FFF);
+    private byte[] UpperRomImage() => _upperRom == 7 && _amsdos is not null ? _amsdos : _basic;
 
     private static byte[] ValidateRom(byte[] rom)
     {

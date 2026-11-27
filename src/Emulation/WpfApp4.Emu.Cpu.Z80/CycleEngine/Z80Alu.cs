@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace WpfApp4.Emu.Cpu.Z80.CycleEngine;
 
 /// <summary>
@@ -8,6 +10,7 @@ namespace WpfApp4.Emu.Cpu.Z80.CycleEngine;
 public static class Z80Alu
 {
     /// <summary>Grupa 0–7: ADD, ADC, SUB, SBC, AND, XOR, OR, CP.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static (byte Value, byte Flags) Execute(int operation, byte a, byte operand, byte flags)
     {
         if (operation is < 0 or > 7)
@@ -47,6 +50,7 @@ public static class Z80Alu
         return (value, (byte)(SignZeroXY(value) | Parity(value) | (operation == 4 ? 0x10 : 0)));
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static (byte Value, byte Flags) Increment(byte value, byte flags, bool decrement)
     {
         byte result = (byte)(value + (decrement ? -1 : 1));
@@ -89,8 +93,10 @@ public static class Z80Alu
         return (result, (byte)f);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int SignZeroXY(byte value) => (value & 0xA8) | (value == 0 ? 0x40 : 0);
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int Parity(byte value) =>
         (System.Numerics.BitOperations.PopCount((uint)value) & 1) == 0 ? 4 : 0;
 }

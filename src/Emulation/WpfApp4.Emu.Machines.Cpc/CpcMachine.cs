@@ -28,7 +28,7 @@ public static class CpcMachine
         var cpu = new CpuZ80(bus, bus);
         var core = new CpcCpuCore(model, cpu, bus);
         bus.AttachCpu(core);
-        var machine = new Machine(core, bus, [bus], new MachineTiming(ClockHz), continueWhenHalted: true);
+        var machine = new Machine(core, bus, [bus], new MachineTiming(ClockHz), continueWhenHalted: true, deviceBatchCycles: 64);
         machine.Reset();
         var devices = new Dictionary<string, IDevice>(StringComparer.Ordinal)
         {
