@@ -161,9 +161,9 @@ public static class C64CycleMachine
             if (diskMode == DiskEmulationMode.Hle && cpu.InstructionBoundary && cpu.ProgramCounter == disk.SaveEntryAddress && disk.TrySave(this, bus)) return new CpuStepResult(6, false); // SAVE do D64 zamiast IEC
             var cycles = 0;
             var dmaCycles = 0;
+            var perCycleDevices = bus.HasCartridge || bus.IsCassetteActive;
             do
             {
-                rs232Binding.Advance(1);
                 var result = raster.Tick();   // VIC: fetch i takt procesora przez host cykli
                 if (bus.HasCartridge)
                 {
@@ -183,7 +183,7 @@ public static class C64CycleMachine
                     }
                     cias.Tick();
                 }
-                bus.Advance(1);
+                if (perCycleDevices) bus.Advance(1);
                 iecBinding.Advance();
                 exactDrive?.Advance(1);
                 capture.Observe(result);
@@ -195,6 +195,8 @@ public static class C64CycleMachine
                 cycles++;
             }
             while ((!cpu.InstructionBoundary || dmaCycles > 0) && !cpu.Halted);
+            if (!perCycleDevices) bus.Advance(cycles);
+            rs232Binding.Advance(cycles);
             return new CpuStepResult(cycles, cpu.Halted);
         }
 

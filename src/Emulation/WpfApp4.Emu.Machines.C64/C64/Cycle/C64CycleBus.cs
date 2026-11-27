@@ -1,4 +1,5 @@
 using WpfApp4.Emu.Machines.Commodore;
+using System.Runtime.CompilerServices;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Chips.C64.Cia;
 using WpfApp4.Emu.Chips.C64.Contracts;
@@ -125,6 +126,7 @@ public sealed class C64CycleBus : IBus, IDevice, IC64MachineDisplay, IJoystickIn
     public bool Hiram => (((_portData & _portDirection) | ~_portDirection) & 0x02) != 0;
     public bool Charen => (((_portData & _portDirection) | ~_portDirection) & 0x04) != 0;
     internal bool HasCartridge => _cart is not null;
+    internal bool IsCassetteActive => Cassette is { Mode: not WpfApp4.Emu.Devices.Cassette.CassetteMode.Stopped };
 
     /// <summary>Magnetofon na porcie kasety (bit 4 = klawisz PLAY/REC wciśnięty → 0, bit 5 = silnik, bit 3 = zapis); posuwany razem z zegarem maszyny.</summary>
     public WpfApp4.Emu.Devices.Cassette.CassetteDeck? Cassette { get; set; }
@@ -157,11 +159,27 @@ public sealed class C64CycleBus : IBus, IDevice, IC64MachineDisplay, IJoystickIn
         lock (_gate) _vic = vic ?? throw new ArgumentNullException(nameof(vic));
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public byte Read(uint address)
     {
         if (address > ushort.MaxValue) return 0xFF;
-        // Fast path: $0002-$7FFF with no cartridge is always direct RAM
-        if (_cart is null && address >= 2 && address < 0x8000) return _ram[address];
+        // Lock-free fast paths when no cartridge is mounted (covers ~98% of CPU cycles: RAM + KERNAL/BASIC ROM)
+        if (_cart is null)
+        {
+            if (address >= 2 && address < 0x8000) return _ram[address];
+            if (address >= 0xE000)
+            {
+                byte bank = (byte)((_portData & _portDirection) | ~_portDirection);
+                return (bank & 0x02) != 0 ? _kernal[address - 0xE000] : _ram[address];
+            }
+            if (address >= 0xA000 && address <= 0xBFFF)
+            {
+                byte bank = (byte)((_portData & _portDirection) | ~_portDirection);
+                return (bank & 0x03) == 0x03 ? _basic[address - 0xA000] : _ram[address];
+            }
+            if (address >= 0x8000 && address <= 0x9FFF) return _ram[address];
+            if (address >= 0xC000 && address <= 0xCFFF) return _ram[address];
+        }
         lock (_gate)
         {
             if (address == 0) return _portDirection;
@@ -306,16 +324,19 @@ public sealed class C64CycleBus : IBus, IDevice, IC64MachineDisplay, IJoystickIn
     private int VicBank => C64CiaVicBank.FromPortAPins(_cia2.PortAPins);
 
     // IC64HostMemory: fizyczny widok VIC dla schedulera (bank podaje scheduler).
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public byte ReadVic(byte bank, ushort offset)
     {
         if (_cart is { Game: true, Exrom: false })
             return (offset & 0x3000) == 0x3000 ? _cart.ReadRomh((ushort)(0x1000 | (offset & 0x0FFF))) : _ram[(bank * 0x4000) + offset];
-        if (bank is 0 or 2 && offset is >= 0x1000 and < 0x2000) return _chargen[offset - 0x1000];
+        if ((bank & 1) == 0 && offset is >= 0x1000 and < 0x2000) return _chargen[offset - 0x1000];
         return _ram[(bank * 0x4000) + offset];
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public byte ReadVicColorRam(ushort offset) => (byte)(_colorRam[offset & 0x03FF] & 0x0F);
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public byte ReadRam(ushort address) => _ram[address];
 
     public C64CycleBusState CaptureState()
@@ -431,13 +452,16 @@ public sealed class C64CycleBus : IBus, IDevice, IC64MachineDisplay, IJoystickIn
         ArgumentOutOfRangeException.ThrowIfNegative(cycles);
         if (cycles == 0) return;
 
-        lock (_gate)
+        _keyboard.Advance(cycles);
+        _sid.Advance(cycles);
+        _secondSid?.Advance(cycles);
+        Cassette?.Advance(cycles);
+        if (_cart is not null)
         {
-            _keyboard.Advance(cycles);
-            _sid.Advance(cycles);
-            _secondSid?.Advance(cycles);
-            Cassette?.Advance(cycles);
-            _cart?.Advance(cycles);
+            lock (_gate)
+            {
+                _cart?.Advance(cycles);
+            }
         }
     }
 

@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace WpfApp4.Emu.Chips.C64.VicII;
 
 /// <summary>Captures completed raster frames from the scheduler's existing cycle stream.</summary>
@@ -38,6 +40,7 @@ public sealed class C64VicIILiveFrameCapture
     public C64VicIIFrame? LatestFrame { get; private set; }
 
     /// <summary>Observes a completed machine cycle and composes its line if this was cycle 63.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Observe(C64VicIIPhaseResult result)
     {
         if (result.Plan.RasterCycle == C64VicIIRasterFrameComposer.LineStateCaptureCycle)

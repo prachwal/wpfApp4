@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using WpfApp4.Emu.Chips.C64.Contracts;
 
 namespace WpfApp4.Emu.Chips.C64.Cia;
@@ -49,6 +50,7 @@ public sealed class C64CiaPair
     public C64CiaBusAdapter Cia2Bus => C64CiaBusAdapter.ForCia2(_cia2);
 
     /// <summary>Taktuje oba układy raz na cykl phi2.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Tick()
     {
         _cia1.Tick();

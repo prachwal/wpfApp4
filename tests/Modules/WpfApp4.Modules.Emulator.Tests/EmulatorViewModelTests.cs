@@ -155,6 +155,14 @@ public sealed class EmulatorViewModelTests
         await settings.SaveAsync(settings.Current with { AudioMuted = true });
         Assert.Equal("SID • Muted", vm.AudioBadgeText);
 
+        // Speed mode selector defaults to 100% and switches to Unlimited cleanly
+        Assert.Equal(2, vm.AvailableSpeedModes.Count);
+        Assert.Equal(EmulatorSpeedMode.Realtime100, vm.SelectedSpeedMode?.Mode);
+        vm.SelectedSpeedMode = vm.AvailableSpeedModes[1];
+        Assert.Equal(EmulatorSpeedMode.Unlimited, vm.SelectedSpeedMode?.Mode);
+        vm.SelectedSpeedMode = vm.AvailableSpeedModes[0];
+        Assert.Equal(EmulatorSpeedMode.Realtime100, vm.SelectedSpeedMode?.Mode);
+
         // Verify SID produces samples from session without throwing
         session.EnsureInitialized();
         session.StepFrame();

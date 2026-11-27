@@ -69,6 +69,12 @@
                 FontSize="11"
                 Padding="8,6"
                 Margin="0,0,10,0" />
+        <ComboBox AutomationProperties.AutomationId="EmulatorSpeedComboBox"
+                  ItemsSource="{Binding AvailableSpeedModes}"
+                  SelectedItem="{Binding SelectedSpeedMode, Mode=TwoWay}"
+                  DisplayMemberPath="Label"
+                  Width="96"
+                  Margin="0,0,6,0" />
         <ComboBox AutomationProperties.AutomationId="EmulatorRegionComboBox"
                   ItemsSource="{Binding AvailableRegions}"
                   SelectedItem="{Binding SelectedRegion, Mode=TwoWay}"

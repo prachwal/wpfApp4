@@ -16,6 +16,14 @@ using WpfApp4.ViewModels.Emulator;
 
 namespace WpfApp4.ViewModels;
 
+public enum EmulatorSpeedMode
+{
+    Realtime100 = 0,
+    Unlimited = 1
+}
+
+public sealed record SpeedModeOption(EmulatorSpeedMode Mode, string Label);
+
 /// <summary>
 /// Main Commodore 64 Emulator MVVM ViewModel hosting the live VIC-II screen (rendered from a dedicated
 /// background emulation thread), an instant retro splash screen during async KERNAL boot, and dedicated
@@ -39,6 +47,7 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
     private readonly Stopwatch _fpsWatch = Stopwatch.StartNew();
     private long _lastFpsFrameCount;
     private volatile bool _isRunningFlag;
+    private volatile bool _isUnlimitedSpeedFlag;
     private volatile bool _hasBootedOnce;
     private bool _isSyncing;
     private bool _disposed;
@@ -60,6 +69,12 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
 
         AvailableRegions = [TvStandard.Pal, TvStandard.Ntsc];
         AvailableSidModels = [SidModel.Mos6581, SidModel.Mos8580];
+        AvailableSpeedModes =
+        [
+            new SpeedModeOption(EmulatorSpeedMode.Realtime100, "100%"),
+            new SpeedModeOption(EmulatorSpeedMode.Unlimited, "Unlimited")
+        ];
+        SelectedSpeedMode = AvailableSpeedModes[0];
 
         Datassette = new DatassetteViewModel(_session, _localizationService);
         CartridgeSlot = new CartridgeSlotViewModel(_session, _localizationService);
@@ -100,6 +115,8 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
 
     public IReadOnlyList<SidModel> AvailableSidModels { get; }
 
+    public IReadOnlyList<SpeedModeOption> AvailableSpeedModes { get; }
+
     public DatassetteViewModel Datassette { get; }
 
     public CartridgeSlotViewModel CartridgeSlot { get; }
@@ -125,6 +142,9 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
 
     [ObservableProperty]
     public partial SidModel SelectedSidModel { get; set; }
+
+    [ObservableProperty]
+    public partial SpeedModeOption? SelectedSpeedMode { get; set; }
 
     [ObservableProperty]
     public partial string CommandInputText { get; set; } = string.Empty;
@@ -178,6 +198,13 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
         ReconfigureAsync(SelectedRegion, value, _session.DiskMode);
     }
 
+    partial void OnSelectedSpeedModeChanged(SpeedModeOption? value)
+    {
+        bool unlimited = value?.Mode == EmulatorSpeedMode.Unlimited;
+        _isUnlimitedSpeedFlag = unlimited;
+        _audioPlayer.SetPaused(!_isRunningFlag || unlimited);
+    }
+
     private void OnDiskModeChanged(DiskEmulationMode mode)
     {
         ReconfigureAsync(SelectedRegion, SelectedSidModel, mode);
@@ -215,7 +242,7 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
     {
         IsRunning = !IsRunning;
         _isRunningFlag = IsRunning;
-        _audioPlayer.SetPaused(!IsRunning);
+        _audioPlayer.SetPaused(!IsRunning || _isUnlimitedSpeedFlag);
     }
 
     [RelayCommand]
@@ -347,32 +374,52 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
                 });
             }
 
-            Stopwatch paceWatch = Stopwatch.StartNew();
-            double nextFrameMs = paceWatch.Elapsed.TotalMilliseconds;
+            long nextFrameTicks = Stopwatch.GetTimestamp();
+            double tickFrequency = Stopwatch.Frequency;
 
             while (!ct.IsCancellationRequested)
             {
                 if (!_isRunningFlag)
                 {
                     Thread.Sleep(16);
-                    nextFrameMs = paceWatch.Elapsed.TotalMilliseconds;
+                    nextFrameTicks = Stopwatch.GetTimestamp();
                     continue;
                 }
 
-                double targetFrameMs = _session.Region == TvStandard.Ntsc ? 1000.0 / 60.0 : 20.0;
                 _session.StepAndPublishFrame();
                 Interlocked.Increment(ref _emuFramesCompleted);
 
-                nextFrameMs += targetFrameMs;
-                double remainingMs = nextFrameMs - paceWatch.Elapsed.TotalMilliseconds;
-                if (remainingMs > 2.0)
+                if (_isUnlimitedSpeedFlag)
                 {
-                    Thread.Sleep((int)(remainingMs - 1.0));
+                    nextFrameTicks = Stopwatch.GetTimestamp();
+                    continue;
                 }
-                else if (remainingMs < -targetFrameMs * 3.0)
+
+                // Exact hardware frame period: PAL 19656/985248 s (50.1245 Hz), NTSC 17095/1022727 s (59.8261 Hz)
+                C64RegionTiming timing = C64RegionTiming.For(_session.Region == TvStandard.Ntsc);
+                long framePeriodTicks = (long)Math.Round(tickFrequency * timing.FrameCycles / timing.ClockHz);
+                nextFrameTicks += framePeriodTicks;
+
+                long now = Stopwatch.GetTimestamp();
+                long remainingTicks = nextFrameTicks - now;
+                if (remainingTicks > 0)
                 {
-                    // Prevent spiral of death if machine was suspended/minimized
-                    nextFrameMs = paceWatch.Elapsed.TotalMilliseconds;
+                    double remainingMs = remainingTicks * 1000.0 / tickFrequency;
+                    if (remainingMs > 2.5)
+                    {
+                        Thread.Sleep((int)(remainingMs - 2.0));
+                    }
+
+                    // Fine sub-millisecond spin-wait for exact 100.00% hardware timing & jitter-free SID audio
+                    while (!ct.IsCancellationRequested && !_isUnlimitedSpeedFlag && Stopwatch.GetTimestamp() < nextFrameTicks)
+                    {
+                        Thread.SpinWait(40);
+                    }
+                }
+                else if (remainingTicks < -framePeriodTicks * 3)
+                {
+                    // Prevent spiral of death after OS sleep/breakpoint
+                    nextFrameTicks = now;
                 }
             }
         }
@@ -413,8 +460,12 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
             _lastFpsFrameCount = currentFrames;
             _fpsWatch.Restart();
 
-            string std = SelectedRegion == TvStandard.Ntsc ? "NTSC 60 Hz" : "PAL 50 Hz";
-            TelemetryText = string.Create(CultureInfo.InvariantCulture, $"{std} • {fps:F1} FPS • {_session.TotalCycles / 1_000_000.0:F1}M cyc");
+            C64RegionTiming timing = C64RegionTiming.For(SelectedRegion == TvStandard.Ntsc);
+            double nominalFps = (double)timing.ClockHz / timing.FrameCycles;
+            double speedPct = nominalFps > 0 ? fps / nominalFps * 100.0 : 0;
+            string std = SelectedRegion == TvStandard.Ntsc ? "NTSC" : "PAL";
+            string modeSuffix = _isUnlimitedSpeedFlag ? " MAX" : string.Empty;
+            TelemetryText = string.Create(CultureInfo.InvariantCulture, $"{std} • {fps:F1} FPS ({speedPct:F0}%{modeSuffix}) • {_session.TotalCycles / 1_000_000.0:F1}M cyc");
         }
     }
 
