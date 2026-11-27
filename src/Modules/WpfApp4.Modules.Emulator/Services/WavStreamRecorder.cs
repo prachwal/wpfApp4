@@ -1,0 +1,116 @@
+using System.IO;
+using System.Text;
+
+namespace WpfApp4.Modules.Emulator.Services;
+
+/// <summary>
+/// Thread-safe 16-bit mono PCM WAV recorder capturing live SID audio directly from the emulator audio stream.
+/// </summary>
+public sealed class WavStreamRecorder : IDisposable
+{
+    private readonly object _lock = new();
+    private FileStream? _stream;
+    private long _dataBytesWritten;
+    private int _sampleRate = 44_100;
+
+    public bool IsRecording
+    {
+        get
+        {
+            lock (_lock) return _stream is not null;
+        }
+    }
+
+    public string? CurrentFilePath { get; private set; }
+
+    public double RecordedSeconds
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _sampleRate > 0 ? _dataBytesWritten / (2.0 * _sampleRate) : 0.0;
+            }
+        }
+    }
+
+    public void Start(string filePath, int sampleRate = 44_100)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sampleRate);
+
+        lock (_lock)
+        {
+            StopUnsafe();
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(filePath))!);
+            _stream = new FileStream(filePath, FileMode.Create, FileAccess.ReadWrite, FileShare.Read);
+            _sampleRate = sampleRate;
+            _dataBytesWritten = 0;
+            CurrentFilePath = filePath;
+            WriteHeader(_stream, sampleRate, 0);
+        }
+    }
+
+    public void WriteSamples(ReadOnlySpan<short> samples)
+    {
+        if (samples.IsEmpty) return;
+
+        lock (_lock)
+        {
+            if (_stream is null) return;
+
+            byte[] bytes = new byte[samples.Length * 2];
+            Buffer.BlockCopy(samples.ToArray(), 0, bytes, 0, bytes.Length);
+            _stream.Write(bytes, 0, bytes.Length);
+            _dataBytesWritten += bytes.Length;
+        }
+    }
+
+    public string? Stop()
+    {
+        lock (_lock)
+        {
+            return StopUnsafe();
+        }
+    }
+
+    public void Dispose() => Stop();
+
+    private string? StopUnsafe()
+    {
+        if (_stream is null) return null;
+
+        string? path = CurrentFilePath;
+        try
+        {
+            _stream.Seek(0, SeekOrigin.Begin);
+            WriteHeader(_stream, _sampleRate, (uint)Math.Min(_dataBytesWritten, uint.MaxValue - 36));
+            _stream.Flush();
+        }
+        finally
+        {
+            _stream.Dispose();
+            _stream = null;
+        }
+
+        return path;
+    }
+
+    private static void WriteHeader(Stream stream, int sampleRate, uint dataBytes)
+    {
+        using BinaryWriter bw = new(stream, Encoding.ASCII, leaveOpen: true);
+        bw.Write("RIFF"u8);
+        bw.Write(36u + dataBytes);
+        bw.Write("WAVE"u8);
+        bw.Write("fmt "u8);
+        bw.Write(16u);                  // PCM subchunk size
+        bw.Write((ushort)1);            // PCM format
+        bw.Write((ushort)1);            // Mono
+        bw.Write((uint)sampleRate);
+        bw.Write((uint)(sampleRate * 2)); // ByteRate
+        bw.Write((ushort)2);            // BlockAlign
+        bw.Write((ushort)16);           // BitsPerSample
+        bw.Write("data"u8);
+        bw.Write(dataBytes);
+    }
+}

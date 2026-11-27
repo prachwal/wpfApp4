@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.IO;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Devices;
 using WpfApp4.Emu.Devices.Sid;
@@ -169,5 +170,81 @@ public sealed class EmulatorViewModelTests
         short[] pcm = new short[882];
         int read = session.ReadAudioSamples(pcm);
         Assert.True(read > 0);
+    }
+
+    [Fact]
+    public void SaveStates_Screenshot_WavRecorder_AndDebugger6502_WorkEndToEnd()
+    {
+        C64EmulatorSession session = new();
+        StubUserSettingsService settings = new();
+        StubLocalizationService loc = new();
+        using EmulatorViewModel vm = new(session, settings, loc);
+
+        session.EnsureInitialized();
+        session.StepFrame();
+
+        // 1. Quick Save (F5) / Quick Load (F9) + Binary Serialization Round-Trip
+        Assert.False(vm.HasQuickSave);
+        vm.QuickSaveCommand.Execute(null);
+        Assert.True(vm.HasQuickSave);
+
+        C64SaveState captured = session.CaptureSaveState();
+        byte[] serialized = captured.Serialize();
+        C64SaveState roundTripped = C64SaveState.Deserialize(serialized);
+        Assert.Equal(captured.TotalCycles, roundTripped.TotalCycles);
+        Assert.Equal(captured.Region, roundTripped.Region);
+        Assert.Equal(captured.SidModel, roundTripped.SidModel);
+
+        session.StepFrame();
+        Assert.True(session.TotalCycles > captured.TotalCycles);
+        vm.QuickLoadCommand.Execute(null);
+        Assert.Equal(captured.TotalCycles, session.TotalCycles);
+
+        // 2. 6502 Disassembler & Debugger
+        vm.ShowDebugger = true;
+        Assert.Contains("PC:$", vm.Debugger.RegistersSummary, StringComparison.Ordinal);
+        Assert.False(string.IsNullOrWhiteSpace(vm.Debugger.DisassemblyText));
+        Assert.Contains("$0400:", vm.Debugger.MemoryHexDump, StringComparison.Ordinal);
+
+        long cyclesBefore = session.TotalCycles;
+        vm.Debugger.StepInstructionCommand.Execute(null);
+        Assert.True(session.TotalCycles > cyclesBefore);
+
+        vm.Debugger.BreakpointAddressHex = "FCE2";
+        vm.Debugger.ToggleBreakpointCommand.Execute(null);
+        Assert.Contains("$FCE2", vm.Debugger.BreakpointsSummary, StringComparison.Ordinal);
+        vm.Debugger.ClearBreakpointsCommand.Execute(null);
+        Assert.Equal("—", vm.Debugger.BreakpointsSummary);
+
+        // 3. PNG Screenshot & WAV Audio Recorder
+        string tempDir = Path.Combine(Path.GetTempPath(), $"WpfApp4EmuTest_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string pngPath = Path.Combine(tempDir, "frame.png");
+            Assert.True(vm.SaveScreenshotToFile(pngPath));
+            byte[] pngBytes = File.ReadAllBytes(pngPath);
+            Assert.True(pngBytes.Length > 64);
+            Assert.Equal(0x89, pngBytes[0]); // PNG signature
+            Assert.Equal((byte)'P', pngBytes[1]);
+
+            string wavPath = Path.Combine(tempDir, "sid.wav");
+            session.StartWavRecording(wavPath);
+            Assert.True(session.IsRecordingWav);
+            session.StepFrame();
+            short[] buf = new short[882];
+            _ = session.ReadAudioSamples(buf);
+            session.StopWavRecording();
+            Assert.False(session.IsRecordingWav);
+
+            byte[] wavBytes = File.ReadAllBytes(wavPath);
+            Assert.True(wavBytes.Length > 44);
+            Assert.Equal("RIFF"u8.ToArray(), wavBytes[..4]);
+            Assert.Equal("WAVE"u8.ToArray(), wavBytes[8..12]);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+        }
     }
 }

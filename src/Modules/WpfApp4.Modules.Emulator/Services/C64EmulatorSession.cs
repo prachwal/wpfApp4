@@ -1,5 +1,6 @@
 using System.IO;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Devices;
 using WpfApp4.Emu.Devices.Cassette;
 using WpfApp4.Emu.Devices.Fdc;
@@ -14,11 +15,13 @@ using WpfApp4.Emu.Runtime.Profiles;
 
 namespace WpfApp4.Modules.Emulator.Services;
 
+public readonly record struct C64CpuRegisters(ushort Pc, byte A, byte X, byte Y, byte Sp, byte P, long TotalCycles);
+
 /// <summary>
 /// Thread-safe host wrapper around <see cref="C64CycleMachine"/> managing lazy ROM discovery,
 /// background-thread frame stepping, double-buffered BGRA frame publishing, keyboard input, and peripherals.
 /// </summary>
-public sealed class C64EmulatorSession
+public sealed class C64EmulatorSession : IDisposable
 {
     /// <summary>Authentic Pepto / Colodore 16-color C64 palette (BGRA32 little-endian: 0xAARRGGBB).</summary>
     private static readonly uint[] C64PaletteBgra =
@@ -43,6 +46,8 @@ public sealed class C64EmulatorSession
 
     private readonly object _sync = new();
     private readonly object _frameSwapLock = new();
+    private readonly WavStreamRecorder _wavRecorder = new();
+    private readonly HashSet<ushort> _breakpoints = [];
     private BuiltMachine? _built;
     private byte[] _rasterIndices = [];
     private uint[] _backBuffer = [];
@@ -118,7 +123,188 @@ public sealed class C64EmulatorSession
             return 0;
         }
 
-        return source.ReadSamples(destination);
+        int read = source.ReadSamples(destination);
+        if (read > 0 && _wavRecorder.IsRecording)
+        {
+            _wavRecorder.WriteSamples(destination[..read]);
+        }
+
+        return read;
+    }
+
+    public bool IsRecordingWav => _wavRecorder.IsRecording;
+
+    public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, AudioSampleRate);
+
+    public string? StopWavRecording() => _wavRecorder.Stop();
+
+    public C64SaveState CaptureSaveState()
+    {
+        lock (_sync)
+        {
+            EnsureInitializedUnsafe();
+            CpuSnapshot cpu = _built!.Machine.Cpu.Capture();
+            C64CycleBus bus = (_built.Devices["bus"] as C64CycleBus)
+                ?? throw new InvalidOperationException("C64 bus does not support save states.");
+            Mos6581SidState? sidState = _built.Devices.TryGetValue("sid", out IDevice? sidDev) && sidDev is Mos6581Sid sid
+                ? sid.CaptureState()
+                : null;
+
+            return new C64SaveState(
+                C64SaveState.CurrentVersion,
+                Region,
+                SidModel,
+                TotalCycles,
+                cpu,
+                bus.CaptureState(),
+                sidState);
+        }
+    }
+
+    public void RestoreSaveState(C64SaveState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        lock (_sync)
+        {
+            if (_built is null || Region != state.Region || SidModel != state.SidModel)
+            {
+                Region = state.Region;
+                SidModel = state.SidModel;
+                _built = CreateMachine(Region, SidModel, DiskMode, out bool usingRealRoms, out string romSource);
+                UsingRealRoms = usingRealRoms;
+                RomSourceDescription = romSource;
+                SyncBreakpointObserverUnsafe();
+            }
+
+            if (_built.Devices["bus"] is C64CycleBus bus)
+            {
+                bus.RestoreState(state.Bus);
+            }
+
+            if (state.Sid is not null && _built.Devices.TryGetValue("sid", out IDevice? sidDev) && sidDev is Mos6581Sid sid)
+            {
+                sid.RestoreState(state.Sid);
+            }
+
+            _built.Machine.Cpu.Restore(state.Cpu);
+            TotalCycles = state.TotalCycles;
+            PublishRasterUnsafe();
+        }
+    }
+
+    public void StepInstruction()
+    {
+        lock (_sync)
+        {
+            EnsureInitializedUnsafe();
+            IMachineObserver? prev = _built!.Machine.Observer;
+            _built.Machine.Observer = null;
+            try
+            {
+                _built.Machine.Run(1, CancellationToken.None);
+                TotalCycles = _built.Machine.TotalCpuCycles;
+            }
+            finally
+            {
+                _built.Machine.Observer = prev;
+            }
+
+            PublishRasterUnsafe();
+        }
+    }
+
+    public C64CpuRegisters ReadCpuRegisters()
+    {
+        lock (_sync)
+        {
+            EnsureInitializedUnsafe();
+            ICpuCore cpu = _built!.Machine.Cpu;
+            byte a = 0, x = 0, y = 0, sp = 0, p = 0;
+            if (cpu is IDebuggableCpu dbg)
+            {
+                foreach (RegisterValue reg in dbg.Registers)
+                {
+                    switch (reg.Name)
+                    {
+                        case "A": a = (byte)reg.Value; break;
+                        case "X": x = (byte)reg.Value; break;
+                        case "Y": y = (byte)reg.Value; break;
+                        case "SP": sp = (byte)reg.Value; break;
+                        case "P": p = (byte)reg.Value; break;
+                    }
+                }
+            }
+
+            return new C64CpuRegisters((ushort)cpu.ProgramCounter, a, x, y, sp, p, TotalCycles);
+        }
+    }
+
+    public byte[] ReadMemory(ushort startAddress, int length)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
+        byte[] result = new byte[length];
+        lock (_sync)
+        {
+            EnsureInitializedUnsafe();
+            IBus bus = _built!.Machine.Bus;
+            for (int i = 0; i < length; i++)
+            {
+                result[i] = bus.Read(unchecked((ushort)(startAddress + i)));
+            }
+        }
+
+        return result;
+    }
+
+    public string DisassembleAt(ushort startPc, int instructionCount)
+    {
+        lock (_sync)
+        {
+            EnsureInitializedUnsafe();
+            IBus bus = _built!.Machine.Bus;
+            ushort pc = (ushort)_built.Machine.Cpu.ProgramCounter;
+            return Disassembler6502.Disassemble(startPc, instructionCount, addr => bus.Read(addr), pc, _breakpoints);
+        }
+    }
+
+    public bool ToggleBreakpoint(ushort address)
+    {
+        lock (_sync)
+        {
+            bool added = _breakpoints.Add(address);
+            if (!added) _breakpoints.Remove(address);
+            SyncBreakpointObserverUnsafe();
+            return added;
+        }
+    }
+
+    public void ClearBreakpoints()
+    {
+        lock (_sync)
+        {
+            _breakpoints.Clear();
+            SyncBreakpointObserverUnsafe();
+        }
+    }
+
+    public IReadOnlyList<ushort> GetBreakpoints()
+    {
+        lock (_sync)
+        {
+            return [.. _breakpoints.Order()];
+        }
+    }
+
+    private void SyncBreakpointObserverUnsafe()
+    {
+        if (_built is null) return;
+        _built.Machine.Observer = _breakpoints.Count > 0 ? new BreakpointObserver(_breakpoints) : null;
+    }
+
+    private sealed class BreakpointObserver(HashSet<ushort> breakpoints) : IMachineObserver
+    {
+        public bool ShouldBreak(uint pc) => breakpoints.Contains((ushort)pc);
+        public void OnStep(in StepTrace trace) { }
     }
 
     public (int Width, int Height) RasterSize
@@ -196,48 +382,53 @@ public sealed class C64EmulatorSession
     /// Steps one PAL/NTSC frame on the emulation thread and publishes the converted BGRA raster
     /// into the double-buffered front buffer so the UI thread never blocks on CPU execution.
     /// </summary>
-    public void StepAndPublishFrame()
+    public bool StepAndPublishFrame()
     {
-        int width;
-        int height;
-
+        bool hitBreakpoint;
         lock (_sync)
         {
             EnsureInitializedUnsafe();
             C64RegionTiming timing = C64RegionTiming.For(Region == TvStandard.Ntsc);
-            _built!.Machine.Run(timing.FrameCycles, CancellationToken.None);
-            TotalCycles += timing.FrameCycles;
+            RunResult result = _built!.Machine.Run(timing.FrameCycles, CancellationToken.None);
+            TotalCycles += result.CyclesExecuted;
+            hitBreakpoint = result.Reason == StopReason.BreakpointHit;
+            PublishRasterUnsafe();
+        }
 
-            if (!_built.Devices.TryGetValue("bus", out IDevice? dev) || dev is not IC64MachineDisplay display)
-            {
-                return;
-            }
+        return hitBreakpoint;
+    }
 
-            (width, height) = display.RasterSize;
-            if (width <= 0 || height <= 0)
-            {
-                return;
-            }
+    private void PublishRasterUnsafe()
+    {
+        if (_built is null || !_built.Devices.TryGetValue("bus", out IDevice? dev) || dev is not IC64MachineDisplay display)
+        {
+            return;
+        }
 
-            int pixelCount = width * height;
-            if (_rasterIndices.Length != pixelCount)
-            {
-                _rasterIndices = new byte[pixelCount];
-            }
+        (int width, int height) = display.RasterSize;
+        if (width <= 0 || height <= 0)
+        {
+            return;
+        }
 
-            if (_backBuffer.Length != pixelCount)
-            {
-                _backBuffer = new uint[pixelCount];
-            }
+        int pixelCount = width * height;
+        if (_rasterIndices.Length != pixelCount)
+        {
+            _rasterIndices = new byte[pixelCount];
+        }
 
-            display.CopyRasterTo(_rasterIndices);
-            uint[] palette = C64PaletteBgra;
-            byte[] indices = _rasterIndices;
-            uint[] dest = _backBuffer;
-            for (int i = 0; i < pixelCount; i++)
-            {
-                dest[i] = palette[indices[i] & 0x0F];
-            }
+        if (_backBuffer.Length != pixelCount)
+        {
+            _backBuffer = new uint[pixelCount];
+        }
+
+        display.CopyRasterTo(_rasterIndices);
+        uint[] palette = C64PaletteBgra;
+        byte[] indices = _rasterIndices;
+        uint[] dest = _backBuffer;
+        for (int i = 0; i < pixelCount; i++)
+        {
+            dest[i] = palette[indices[i] & 0x0F];
         }
 
         lock (_frameSwapLock)
@@ -551,6 +742,8 @@ public sealed class C64EmulatorSession
 
         return null;
     }
+
+    public void Dispose() => _wavRecorder.Dispose();
 
     internal static uint[] Palette => C64PaletteBgra;
 }

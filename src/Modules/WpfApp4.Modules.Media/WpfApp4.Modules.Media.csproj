@@ -24,6 +24,7 @@
     </ProjectReference>
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Abstractions\WpfApp4.Emu.Abstractions.csproj" />
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Media.Commodore\WpfApp4.Emu.Media.Commodore.csproj" />
+    <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Media.Pc\WpfApp4.Emu.Media.Pc.csproj" />
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Machines.C64\WpfApp4.Emu.Machines.C64.csproj" />
   </ItemGroup>
 

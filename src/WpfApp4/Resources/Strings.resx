@@ -742,6 +742,48 @@
   <data name="Emulator_BootingSubtitle" xml:space="preserve">
     <value>Initializing MOS 6510 • VIC-II • SID • 64 KB RAM...</value>
   </data>
+  <data name="Emulator_SaveStateButton" xml:space="preserve">
+    <value>Save State...</value>
+  </data>
+  <data name="Emulator_LoadStateButton" xml:space="preserve">
+    <value>Load State...</value>
+  </data>
+  <data name="Emulator_QuickSavedStatus" xml:space="preserve">
+    <value>Quick state saved (F5)</value>
+  </data>
+  <data name="Emulator_QuickLoadedStatus" xml:space="preserve">
+    <value>Quick state restored (F9)</value>
+  </data>
+  <data name="Emulator_SaveStateTitle" xml:space="preserve">
+    <value>Save C64 Machine State</value>
+  </data>
+  <data name="Emulator_LoadStateTitle" xml:space="preserve">
+    <value>Load C64 Machine State</value>
+  </data>
+  <data name="Emulator_StateSavedFormat" xml:space="preserve">
+    <value>Saved state: {0}</value>
+  </data>
+  <data name="Emulator_StateLoadedFormat" xml:space="preserve">
+    <value>Restored state: {0}</value>
+  </data>
+  <data name="Emulator_ScreenshotTitle" xml:space="preserve">
+    <value>Save C64 Screenshot</value>
+  </data>
+  <data name="Emulator_ScreenshotSavedFormat" xml:space="preserve">
+    <value>Saved screenshot: {0}</value>
+  </data>
+  <data name="Emulator_WavTitle" xml:space="preserve">
+    <value>Record SID Audio to WAV</value>
+  </data>
+  <data name="Emulator_WavRecordingFormat" xml:space="preserve">
+    <value>Recording WAV: {0}</value>
+  </data>
+  <data name="Emulator_WavSavedFormat" xml:space="preserve">
+    <value>Saved WAV: {0}</value>
+  </data>
+  <data name="Emulator_BreakpointHitStatus" xml:space="preserve">
+    <value>Breakpoint hit — CPU paused</value>
+  </data>
 
   <!-- MediaView -->
   <data name="Nav_Media" xml:space="preserve">

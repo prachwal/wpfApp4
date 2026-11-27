@@ -6,11 +6,16 @@
   <Folder Name="/src/Emulation/">
     <Project Path="src/Emulation/WpfApp4.Emu.Abstractions/WpfApp4.Emu.Abstractions.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Cpu.Mos6502/WpfApp4.Emu.Cpu.Mos6502.csproj" />
+    <Project Path="src/Emulation/WpfApp4.Emu.Devices.Ay/WpfApp4.Emu.Devices.Ay.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Devices.C64/WpfApp4.Emu.Devices.C64.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.C64/WpfApp4.Emu.Machines.C64.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Media.Commodore/WpfApp4.Emu.Media.Commodore.csproj" />
+    <Project Path="src/Emulation/WpfApp4.Emu.Media.Pc/WpfApp4.Emu.Media.Pc.csproj" />
+    <Project Path="src/Emulation/WpfApp4.Emu.Music.AdLib/WpfApp4.Emu.Music.AdLib.csproj" />
+    <Project Path="src/Emulation/WpfApp4.Emu.Music.Ay/WpfApp4.Emu.Music.Ay.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Music.Contracts/WpfApp4.Emu.Music.Contracts.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Music.Sid/WpfApp4.Emu.Music.Sid.csproj" />
+    <Project Path="src/Emulation/WpfApp4.Emu.Music.Trackers/WpfApp4.Emu.Music.Trackers.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Runtime/WpfApp4.Emu.Runtime.csproj" />
   </Folder>
   <Folder Name="/src/Modules/">

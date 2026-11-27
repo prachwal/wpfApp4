@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>WpfApp4.Emu.Music.Trackers</RootNamespace>
+    <AssemblyName>WpfApp4.Emu.Music.Trackers</AssemblyName>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\WpfApp4.Emu.Music.Contracts\WpfApp4.Emu.Music.Contracts.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Music.Ay\WpfApp4.Emu.Music.Ay.csproj" />
+  </ItemGroup>
+
+</Project>

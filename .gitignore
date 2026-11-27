@@ -34,3 +34,6 @@ artifacts/
 
 # Local retro ROMs (never commit binary ROM dumps)
 roms/
+
+# Local sample media & music files (never commit binary samples)
+samples/

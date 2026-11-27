@@ -88,6 +88,7 @@ public sealed partial class DatassetteViewModel : ObservableObject
         OpenFileDialog dialog = new()
         {
             Title = Loc.GetString("Emulator_DatassetteBrowseTitle"),
+            InitialDirectory = SampleDirectoryLocator.Resolve("c64") ?? string.Empty,
             Filter = "C64 Tape Images (*.tap;*.t64;*.tzx)|*.tap;*.t64;*.tzx|All files (*.*)|*.*"
         };
 

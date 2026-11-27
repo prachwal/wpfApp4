@@ -250,6 +250,7 @@ public sealed partial class MusicViewModel : ViewModelBase, IDisposable
         OpenFileDialog dialog = new()
         {
             Title = _localizationService.GetString("Music_OpenDialogTitle"),
+            InitialDirectory = SampleDirectoryLocator.Resolve("music") ?? string.Empty,
             Multiselect = true,
             Filter = $"All supported music ({allExts})|{allExts}|{perFormat}|All files (*.*)|*.*"
         };

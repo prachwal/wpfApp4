@@ -200,6 +200,7 @@ public sealed partial class MediaViewModel : ViewModelBase
         OpenFileDialog dialog = new()
         {
             Title = _localizationService.GetString("Media_OpenDialogTitle"),
+            InitialDirectory = SampleDirectoryLocator.Resolve("media") ?? string.Empty,
             Filter = $"All supported images ({allExts})|{allExts}|{perFormat}|All files (*.*)|*.*"
         };
 
@@ -222,6 +223,7 @@ public sealed partial class MediaViewModel : ViewModelBase
         OpenFileDialog dialog = new()
         {
             Title = _localizationService.GetString("Media_ImportPrgTitle"),
+            InitialDirectory = SampleDirectoryLocator.Resolve("c64") ?? string.Empty,
             Filter = "Commodore PRG (*.prg)|*.prg|All files (*.*)|*.*"
         };
 
@@ -295,6 +297,7 @@ public sealed partial class MediaViewModel : ViewModelBase
         SaveFileDialog dialog = new()
         {
             Title = _localizationService.GetString("Media_SaveDialogTitle"),
+            InitialDirectory = SampleDirectoryLocator.Resolve("media") ?? string.Empty,
             FileName = Path.GetFileName(_currentFilePath ?? "disk.d64"),
             Filter = "Commodore D64 (*.d64)|*.d64|All files (*.*)|*.*"
         };

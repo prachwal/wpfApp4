@@ -1,11 +1,13 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Win32;
 using WpfApp4.Emu.Devices;
 using WpfApp4.Emu.Devices.Sid;
 using WpfApp4.Emu.Machines.Options;
@@ -49,6 +51,8 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
     private volatile bool _isRunningFlag;
     private volatile bool _isUnlimitedSpeedFlag;
     private volatile bool _hasBootedOnce;
+    private C64SaveState? _quickSaveSlot;
+    private int _debuggerRefreshDivider;
     private bool _isSyncing;
     private bool _disposed;
 
@@ -80,6 +84,7 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
         CartridgeSlot = new CartridgeSlotViewModel(_session, _localizationService);
         Drive1541 = new Drive1541ViewModel(_session, _localizationService, OnDiskModeChanged);
         Controller = new EmulatorControllerViewModel(_session, userSettingsService, _localizationService, gamepadInputService);
+        Debugger = new DebuggerViewModel(_session, _localizationService, PresentLatestFrameOnUi);
 
         _isSyncing = true;
         try
@@ -124,6 +129,24 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
     public Drive1541ViewModel Drive1541 { get; }
 
     public EmulatorControllerViewModel Controller { get; }
+
+    public DebuggerViewModel Debugger { get; }
+
+    [ObservableProperty]
+    public partial bool ShowScanlines { get; set; }
+
+    [ObservableProperty]
+    public partial bool ShowDebugger { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsRecordingWav { get; set; }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(QuickLoadCommand))]
+    public partial bool HasQuickSave { get; set; }
+
+    [ObservableProperty]
+    public partial string? ActionStatusText { get; set; }
 
     [ObservableProperty]
     public partial ImageSource? ScreenImage { get; set; }
@@ -234,6 +257,10 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
         {
             _session.Reconfigure(region, sidModel, diskMode);
             RefreshPeripherals();
+        if (ShowDebugger && (++_debuggerRefreshDivider % 6 == 0))
+        {
+            Debugger.Refresh();
+        }
         }
     }
 
@@ -276,6 +303,155 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
     [RelayCommand]
     private void PulseRestore() => _session.PulseRestore();
 
+    partial void OnShowDebuggerChanged(bool value)
+    {
+        if (value) Debugger.Refresh();
+    }
+
+    [RelayCommand]
+    private void QuickSave()
+    {
+        _session.EnsureInitialized();
+        _quickSaveSlot = _session.CaptureSaveState();
+        HasQuickSave = true;
+        ActionStatusText = _localizationService.GetString("Emulator_QuickSavedStatus");
+    }
+
+    [RelayCommand(CanExecute = nameof(HasQuickSave))]
+    private void QuickLoad()
+    {
+        if (_quickSaveSlot is null) return;
+        _session.RestoreSaveState(_quickSaveSlot);
+        PresentLatestFrameOnUi();
+        if (ShowDebugger) Debugger.Refresh();
+        ActionStatusText = _localizationService.GetString("Emulator_QuickLoadedStatus");
+    }
+
+    [RelayCommand]
+    private void SaveStateFile()
+    {
+        SaveFileDialog dialog = new()
+        {
+            Title = _localizationService.GetString("Emulator_SaveStateTitle"),
+            InitialDirectory = SampleDirectoryLocator.Resolve("c64") ?? string.Empty,
+            FileName = "c64-state.c64state",
+            Filter = "C64 Save State (*.c64state)|*.c64state|All files (*.*)|*.*"
+        };
+
+        if (dialog.ShowDialog() == true)
+        {
+            _session.EnsureInitialized();
+            byte[] bytes = _session.CaptureSaveState().Serialize();
+            File.WriteAllBytes(dialog.FileName, bytes);
+            ActionStatusText = _localizationService.Format("Emulator_StateSavedFormat", Path.GetFileName(dialog.FileName));
+        }
+    }
+
+    [RelayCommand]
+    private void LoadStateFile()
+    {
+        OpenFileDialog dialog = new()
+        {
+            Title = _localizationService.GetString("Emulator_LoadStateTitle"),
+            InitialDirectory = SampleDirectoryLocator.Resolve("c64") ?? string.Empty,
+            Filter = "C64 Save State (*.c64state)|*.c64state|All files (*.*)|*.*"
+        };
+
+        if (dialog.ShowDialog() == true)
+        {
+            try
+            {
+                C64SaveState state = C64SaveState.Deserialize(File.ReadAllBytes(dialog.FileName));
+                _session.RestoreSaveState(state);
+                PresentLatestFrameOnUi();
+                if (ShowDebugger) Debugger.Refresh();
+                ActionStatusText = _localizationService.Format("Emulator_StateLoadedFormat", Path.GetFileName(dialog.FileName));
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException)
+            {
+                ActionStatusText = ex.Message;
+            }
+        }
+    }
+
+    [RelayCommand]
+    private void CaptureScreenshot()
+    {
+        SaveFileDialog dialog = new()
+        {
+            Title = _localizationService.GetString("Emulator_ScreenshotTitle"),
+            InitialDirectory = SampleDirectoryLocator.Resolve("c64") ?? string.Empty,
+            FileName = string.Create(CultureInfo.InvariantCulture, $"c64-{DateTime.Now:yyyyMMdd-HHmmss}.png"),
+            Filter = "PNG Image (*.png)|*.png"
+        };
+
+        if (dialog.ShowDialog() == true)
+        {
+            SaveScreenshotToFile(dialog.FileName);
+            ActionStatusText = _localizationService.Format("Emulator_ScreenshotSavedFormat", Path.GetFileName(dialog.FileName));
+        }
+    }
+
+    public bool SaveScreenshotToFile(string filePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        uint[] pixels = [];
+        (int w, int h, bool ok) = _session.CopyFrameBgra(ref pixels);
+        if (!ok || w <= 0 || h <= 0) return false;
+
+        BitmapSource source = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, pixels, w * 4);
+        PngBitmapEncoder encoder = new();
+        encoder.Frames.Add(BitmapFrame.Create(source));
+        using FileStream fs = new(filePath, FileMode.Create, FileAccess.Write, FileShare.None);
+        encoder.Save(fs);
+        return true;
+    }
+
+    [RelayCommand]
+    private void ToggleWavRecording()
+    {
+        if (IsRecordingWav)
+        {
+            string? path = _session.StopWavRecording();
+            IsRecordingWav = false;
+            if (path is not null)
+            {
+                ActionStatusText = _localizationService.Format("Emulator_WavSavedFormat", Path.GetFileName(path));
+            }
+
+            return;
+        }
+
+        SaveFileDialog dialog = new()
+        {
+            Title = _localizationService.GetString("Emulator_WavTitle"),
+            InitialDirectory = SampleDirectoryLocator.Resolve("c64") ?? string.Empty,
+            FileName = string.Create(CultureInfo.InvariantCulture, $"c64-sid-{DateTime.Now:yyyyMMdd-HHmmss}.wav"),
+            Filter = "WAV Audio (*.wav)|*.wav"
+        };
+
+        if (dialog.ShowDialog() == true)
+        {
+            _session.StartWavRecording(dialog.FileName);
+            IsRecordingWav = true;
+            ActionStatusText = _localizationService.Format("Emulator_WavRecordingFormat", Path.GetFileName(dialog.FileName));
+        }
+    }
+
+    private void PresentLatestFrameOnUi()
+    {
+        if (_session.TryCopyPublishedFrame(ref _lastPresentedVersion, ref _uiFrameBuffer, out int width, out int height))
+        {
+            if (_screenBitmap is null || _screenBitmap.PixelWidth != width || _screenBitmap.PixelHeight != height)
+            {
+                _screenBitmap = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null);
+                ScreenImage = _screenBitmap;
+            }
+
+            _screenBitmap.WritePixels(new Int32Rect(0, 0, width, height), _uiFrameBuffer, width * 4, 0);
+        }
+    }
+
     public void SendTextInput(string text) => _session.TypeAscii(text);
 
     public void SendSpecialKey(byte petsciiCode) => _session.SendKeyByte(petsciiCode);
@@ -288,6 +464,10 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
         Controller.PollAndApply();
         _session.StepAndPublishFrame();
         RefreshPeripherals();
+        if (ShowDebugger && (++_debuggerRefreshDivider % 6 == 0))
+        {
+            Debugger.Refresh();
+        }
     }
 
     private void StartEmulationThread(bool bootRequired)
@@ -386,8 +566,22 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
                     continue;
                 }
 
-                _session.StepAndPublishFrame();
+                bool hitBreakpoint = _session.StepAndPublishFrame();
                 Interlocked.Increment(ref _emuFramesCompleted);
+
+                if (hitBreakpoint)
+                {
+                    _isRunningFlag = false;
+                    _audioPlayer.SetPaused(true);
+                    DispatchUi(() =>
+                    {
+                        IsRunning = false;
+                        ShowDebugger = true;
+                        Debugger.Refresh();
+                        ActionStatusText = _localizationService.GetString("Emulator_BreakpointHitStatus");
+                    });
+                    continue;
+                }
 
                 if (_isUnlimitedSpeedFlag)
                 {
@@ -452,6 +646,10 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
         }
 
         RefreshPeripherals();
+        if (ShowDebugger && (++_debuggerRefreshDivider % 6 == 0))
+        {
+            Debugger.Refresh();
+        }
 
         if (_fpsWatch.ElapsedMilliseconds >= 500)
         {
@@ -508,6 +706,10 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
     {
         OnPropertyChanged(nameof(Title));
         RefreshPeripherals();
+        if (ShowDebugger && (++_debuggerRefreshDivider % 6 == 0))
+        {
+            Debugger.Refresh();
+        }
     }
 
     public void Dispose()
@@ -519,6 +721,7 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
 
         _disposed = true;
         _uiPresentTimer?.Stop();
+        _session.StopWavRecording();
         _audioPlayer.Dispose();
         StopEmulationThread();
         _userSettingsService.SettingsChanged -= OnUserSettingsChanged;

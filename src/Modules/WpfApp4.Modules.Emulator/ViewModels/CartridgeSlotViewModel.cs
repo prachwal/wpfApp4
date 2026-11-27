@@ -89,6 +89,7 @@ public sealed partial class CartridgeSlotViewModel : ObservableObject
         OpenFileDialog dialog = new()
         {
             Title = Loc.GetString("Emulator_CartridgeBrowseTitle"),
+            InitialDirectory = SampleDirectoryLocator.Resolve("c64") ?? string.Empty,
             Filter = "C64 Cartridges (*.crt;*.bin)|*.crt;*.bin|All files (*.*)|*.*"
         };
 

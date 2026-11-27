@@ -123,6 +123,7 @@ public sealed partial class Drive1541ViewModel : ObservableObject
         OpenFileDialog dialog = new()
         {
             Title = Loc.GetString("Emulator_DriveBrowseTitle"),
+            InitialDirectory = SampleDirectoryLocator.Resolve("c64") ?? string.Empty,
             Filter = filter
         };
 

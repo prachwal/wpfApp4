@@ -5,6 +5,10 @@
   <UserControl.Resources>
     <BooleanToVisibilityConverter x:Key="BoolToVis" />
   </UserControl.Resources>
+  <UserControl.InputBindings>
+    <KeyBinding Key="F5" Command="{Binding QuickSaveCommand}" />
+    <KeyBinding Key="F9" Command="{Binding QuickLoadCommand}" />
+  </UserControl.InputBindings>
   <Grid Margin="20,16,20,16">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
@@ -29,62 +33,86 @@
                   Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}">
             <TextBlock Text="{Binding TelemetryText}" FontFamily="Consolas" FontSize="11" Opacity="0.85" />
           </Border>
-          <Border Padding="8,2" CornerRadius="4"
+          <Border Padding="8,2" CornerRadius="4" Margin="0,0,8,0"
                   Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}">
             <TextBlock Text="{Binding AudioBadgeText}" FontFamily="Consolas" FontSize="11" Opacity="0.85" />
           </Border>
+          <TextBlock Text="{Binding ActionStatusText}" FontSize="11" Opacity="0.8" VerticalAlignment="Center" />
         </StackPanel>
       </StackPanel>
 
-      <WrapPanel Grid.Column="1" VerticalAlignment="Center">
-        <Button AutomationProperties.AutomationId="EmulatorRunPauseButton"
-                Command="{Binding ToggleRunPauseCommand}"
-                Padding="12,6"
-                Margin="0,0,6,0">
-          <Button.Style>
-            <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-              <Setter Property="Content" Value="{Binding Loc[Emulator_StartButton]}" />
-              <Style.Triggers>
-                <DataTrigger Binding="{Binding IsRunning}" Value="True">
-                  <Setter Property="Content" Value="{Binding Loc[Emulator_PauseButton]}" />
-                </DataTrigger>
-              </Style.Triggers>
-            </Style>
-          </Button.Style>
-        </Button>
-        <Button AutomationProperties.AutomationId="EmulatorResetButton"
-                Content="{Binding Loc[Emulator_ResetButton]}"
-                Command="{Binding ResetMachineCommand}"
-                Padding="10,6"
-                Margin="0,0,6,0" />
-        <Button Content="RUN/STOP"
-                Command="{Binding PressRunStopCommand}"
-                FontFamily="Consolas"
-                FontSize="11"
-                Padding="8,6"
-                Margin="0,0,6,0" />
-        <Button Content="RESTORE"
-                Command="{Binding PulseRestoreCommand}"
-                FontFamily="Consolas"
-                FontSize="11"
-                Padding="8,6"
-                Margin="0,0,10,0" />
-        <ComboBox AutomationProperties.AutomationId="EmulatorSpeedComboBox"
-                  ItemsSource="{Binding AvailableSpeedModes}"
-                  SelectedItem="{Binding SelectedSpeedMode, Mode=TwoWay}"
-                  DisplayMemberPath="Label"
-                  Width="96"
+      <StackPanel Grid.Column="1" HorizontalAlignment="Right">
+        <WrapPanel HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,0,6">
+          <Button AutomationProperties.AutomationId="EmulatorRunPauseButton"
+                  Command="{Binding ToggleRunPauseCommand}"
+                  Padding="12,5"
+                  Margin="0,0,6,0">
+            <Button.Style>
+              <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                <Setter Property="Content" Value="{Binding Loc[Emulator_StartButton]}" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding IsRunning}" Value="True">
+                    <Setter Property="Content" Value="{Binding Loc[Emulator_PauseButton]}" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Button.Style>
+          </Button>
+          <Button AutomationProperties.AutomationId="EmulatorResetButton"
+                  Content="{Binding Loc[Emulator_ResetButton]}"
+                  Command="{Binding ResetMachineCommand}"
+                  Padding="10,5"
                   Margin="0,0,6,0" />
-        <ComboBox AutomationProperties.AutomationId="EmulatorRegionComboBox"
-                  ItemsSource="{Binding AvailableRegions}"
-                  SelectedItem="{Binding SelectedRegion, Mode=TwoWay}"
-                  Width="76"
+          <Button Content="RUN/STOP"
+                  Command="{Binding PressRunStopCommand}"
+                  FontFamily="Consolas"
+                  FontSize="11"
+                  Padding="8,5"
                   Margin="0,0,6,0" />
-        <ComboBox AutomationProperties.AutomationId="EmulatorSidComboBox"
-                  ItemsSource="{Binding AvailableSidModels}"
-                  SelectedItem="{Binding SelectedSidModel, Mode=TwoWay}"
-                  Width="104" />
-      </WrapPanel>
+          <Button Content="RESTORE"
+                  Command="{Binding PulseRestoreCommand}"
+                  FontFamily="Consolas"
+                  FontSize="11"
+                  Padding="8,5"
+                  Margin="0,0,8,0" />
+          <ComboBox AutomationProperties.AutomationId="EmulatorSpeedComboBox"
+                    ItemsSource="{Binding AvailableSpeedModes}"
+                    SelectedItem="{Binding SelectedSpeedMode, Mode=TwoWay}"
+                    DisplayMemberPath="Label"
+                    Width="92"
+                    Margin="0,0,6,0" />
+          <ComboBox AutomationProperties.AutomationId="EmulatorRegionComboBox"
+                    ItemsSource="{Binding AvailableRegions}"
+                    SelectedItem="{Binding SelectedRegion, Mode=TwoWay}"
+                    Width="74"
+                    Margin="0,0,6,0" />
+          <ComboBox AutomationProperties.AutomationId="EmulatorSidComboBox"
+                    ItemsSource="{Binding AvailableSidModels}"
+                    SelectedItem="{Binding SelectedSidModel, Mode=TwoWay}"
+                    Width="102" />
+        </WrapPanel>
+        <WrapPanel HorizontalAlignment="Right" VerticalAlignment="Center">
+          <Button AutomationProperties.AutomationId="EmulatorQuickSaveButton" Content="F5 Save" Command="{Binding QuickSaveCommand}" Padding="8,3" FontSize="11" Margin="0,0,4,0" />
+          <Button AutomationProperties.AutomationId="EmulatorQuickLoadButton" Content="F9 Load" Command="{Binding QuickLoadCommand}" Padding="8,3" FontSize="11" Margin="0,0,6,0" />
+          <Button Content="{Binding Loc[Emulator_SaveStateButton]}" Command="{Binding SaveStateFileCommand}" Padding="8,3" FontSize="11" Margin="0,0,4,0" />
+          <Button Content="{Binding Loc[Emulator_LoadStateButton]}" Command="{Binding LoadStateFileCommand}" Padding="8,3" FontSize="11" Margin="0,0,6,0" />
+          <Button AutomationProperties.AutomationId="EmulatorScreenshotButton" Content="PNG" Command="{Binding CaptureScreenshotCommand}" Padding="8,3" FontSize="11" Margin="0,0,4,0" />
+          <Button AutomationProperties.AutomationId="EmulatorWavRecButton" Command="{Binding ToggleWavRecordingCommand}" Padding="8,3" FontSize="11" Margin="0,0,8,0">
+            <Button.Style>
+              <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                <Setter Property="Content" Value="● WAV" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding IsRecordingWav}" Value="True">
+                    <Setter Property="Content" Value="■ Stop WAV" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Button.Style>
+          </Button>
+          <CheckBox AutomationProperties.AutomationId="EmulatorScanlinesCheckBox" Content="CRT" IsChecked="{Binding ShowScanlines, Mode=TwoWay}" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0" />
+          <CheckBox AutomationProperties.AutomationId="EmulatorDebuggerCheckBox" Content="Debug 6502" IsChecked="{Binding ShowDebugger, Mode=TwoWay}" FontSize="11" VerticalAlignment="Center" />
+        </WrapPanel>
+      </StackPanel>
     </Grid>
 
     <!-- Main 2-Column Content: CRT Screen (Left) + Hardware Control Rack (Right) -->
@@ -127,6 +155,25 @@
                    Source="{Binding ScreenImage}"
                    Stretch="Uniform"
                    RenderOptions.BitmapScalingMode="NearestNeighbor" />
+
+            <!-- Optional CRT Scanlines Overlay -->
+            <Rectangle IsHitTestVisible="False"
+                       Visibility="{Binding ShowScanlines, Converter={StaticResource BoolToVis}}">
+              <Rectangle.Fill>
+                <DrawingBrush TileMode="Tile" Viewport="0,0,1,4" ViewportUnits="Absolute">
+                  <DrawingBrush.Drawing>
+                    <DrawingGroup>
+                      <GeometryDrawing Brush="Transparent">
+                        <GeometryDrawing.Geometry><RectangleGeometry Rect="0,0,1,2" /></GeometryDrawing.Geometry>
+                      </GeometryDrawing>
+                      <GeometryDrawing Brush="#55000000">
+                        <GeometryDrawing.Geometry><RectangleGeometry Rect="0,2,1,2" /></GeometryDrawing.Geometry>
+                      </GeometryDrawing>
+                    </DrawingGroup>
+                  </DrawingBrush.Drawing>
+                </DrawingBrush>
+              </Rectangle.Fill>
+            </Rectangle>
 
             <!-- Instant C64 Boot Splash Screen Overlay (shown while KERNAL RAM test runs on background thread) -->
             <Border AutomationProperties.AutomationId="EmulatorSplashOverlay"
@@ -203,6 +250,65 @@
       <!-- Right: Scrollable Hardware Control Rack -->
       <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
         <StackPanel>
+          <!-- Collapsible MOS 6502/6510 CPU & Memory Debugger -->
+          <Border AutomationProperties.AutomationId="EmulatorDebuggerPanel"
+                  Visibility="{Binding ShowDebugger, Converter={StaticResource BoolToVis}}"
+                  Style="{DynamicResource FluentCardBorderStyle}"
+                  Padding="12"
+                  Margin="0,0,0,12">
+            <StackPanel DataContext="{Binding Debugger}">
+              <Grid Margin="0,0,0,6">
+                <TextBlock Text="MOS 6510 Debugger" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" />
+                <WrapPanel HorizontalAlignment="Right">
+                  <Button AutomationProperties.AutomationId="DebuggerStepInstButton" Content="Step" Command="{Binding StepInstructionCommand}" Padding="7,2" FontSize="11" Margin="0,0,4,0" />
+                  <Button Content="Frame" Command="{Binding StepFrameCommand}" Padding="7,2" FontSize="11" Margin="0,0,4,0" />
+                  <Button Content="↻" Command="{Binding RefreshInspectorCommand}" Padding="7,2" FontSize="11" />
+                </WrapPanel>
+              </Grid>
+              <Border Padding="6,4" CornerRadius="4" Margin="0,0,0,6"
+                      Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}">
+                <TextBlock Text="{Binding RegistersSummary}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" />
+              </Border>
+              <Grid Margin="0,0,0,6">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="68" />
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="BP $" FontFamily="Consolas" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0" />
+                <TextBox Grid.Column="1" Text="{Binding BreakpointAddressHex, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas" FontSize="11" Margin="0,0,4,0" />
+                <Button Grid.Column="2" Content="+/-" Command="{Binding ToggleBreakpointCommand}" Padding="6,2" FontSize="11" Margin="0,0,4,0" />
+                <Button Grid.Column="3" Content="Clr" Command="{Binding ClearBreakpointsCommand}" Padding="6,2" FontSize="11" Margin="0,0,6,0" />
+                <TextBlock Grid.Column="4" Text="{Binding BreakpointsSummary}" FontFamily="Consolas" FontSize="10" Opacity="0.75" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+              </Grid>
+              <TextBox Text="{Binding DisassemblyText, Mode=OneWay}"
+                       IsReadOnly="True"
+                       FontFamily="Consolas"
+                       FontSize="11"
+                       Height="140"
+                       VerticalScrollBarVisibility="Auto"
+                       Margin="0,0,0,6" />
+              <Grid Margin="0,0,0,4">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="72" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="RAM $" FontFamily="Consolas" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0" />
+                <TextBox Grid.Column="1" Text="{Binding MemoryAddressHex, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas" FontSize="11" Margin="0,0,4,0" />
+                <Button Grid.Column="2" Content="Go" Command="{Binding RefreshInspectorCommand}" Padding="8,2" FontSize="11" />
+              </Grid>
+              <TextBox Text="{Binding MemoryHexDump, Mode=OneWay}"
+                       IsReadOnly="True"
+                       FontFamily="Consolas"
+                       FontSize="10"
+                       Height="110"
+                       VerticalScrollBarVisibility="Auto"
+                       HorizontalScrollBarVisibility="Auto" />
+            </StackPanel>
+          </Border>
           <ContentControl Content="{Binding Drive1541}" />
           <ContentControl Content="{Binding Datassette}" />
           <ContentControl Content="{Binding CartridgeSlot}" />
