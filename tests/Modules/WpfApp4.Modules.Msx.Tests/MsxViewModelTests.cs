@@ -5,6 +5,9 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Cpu.Z80;
+using WpfApp4.Emu.Devices.Tms9918;
+using WpfApp4.Emu.Machines.Msx;
 using WpfApp4.Modules.Msx.Services;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
@@ -541,7 +544,7 @@ public sealed class MsxViewModelTests
         StubLocalizationService loc = new();
         using MsxViewModel vm = new(session, settings, loc);
 
-        IEmulatorDisplayOptions displayOptions = vm;
+        IEmulatorDisplayOptions displayOptions = Assert.IsAssignableFrom<IEmulatorDisplayOptions>(vm);
         Assert.Equal(MonitorPhosphorMode.Color, displayOptions.PhosphorMode);
         Assert.False(displayOptions.ShowScanlines);
         Assert.Equal(4, vm.AvailablePhosphorModes.Count);
@@ -551,7 +554,7 @@ public sealed class MsxViewModelTests
         Assert.Equal(MonitorPhosphorMode.Green, vm.PhosphorMode);
         Assert.True(vm.ShowScanlines);
 
-        IEmulatorProfileSelector profileSelector = vm;
+        IEmulatorProfileSelector profileSelector = Assert.IsAssignableFrom<IEmulatorProfileSelector>(vm);
         Assert.Equal("cbios", profileSelector.SelectedProfileId);
         Assert.Equal(MsxEmulatorSession.AvailableBiosProfiles.Select(p => p.Id), profileSelector.AvailableProfileIds);
         Assert.False(profileSelector.SelectProfile("missing-profile"));
@@ -566,7 +569,7 @@ public sealed class MsxViewModelTests
         Assert.Equal("vg8020", restoredVm.SelectedProfileId);
         Assert.Equal("vg8020", restoredSession.SelectedBiosProfile.Id);
 
-        IEmulatorCaptureController capture = vm;
+        IEmulatorCaptureController capture = Assert.IsAssignableFrom<IEmulatorCaptureController>(vm);
         Assert.False(capture.IsRecordingWav);
         Assert.False(capture.SaveScreenshotToFile(string.Empty));
 
@@ -605,6 +608,247 @@ public sealed class MsxViewModelTests
                 Assert.True(pngBytes.Length > 8);
                 Assert.Equal([0x89, 0x50, 0x4E, 0x47], pngBytes[..4]);
             }
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void MsxSaveState_RoundTripsCoreHardwareAndRerendersVdpImmediately()
+    {
+        byte[] bios = new byte[32 * 1024];
+        byte[] diskRom = new byte[16 * 1024];
+        MsxMemory memory = new(bios, diskRom);
+        MsxKeyboard keyboard = new(MsxKeyboard.ForBios(bios));
+        MsxBus bus = new(memory, keyboard);
+        CpuZ80 cpu = new(bus, bus);
+        bus.AttachCpu(cpu);
+
+        // Mutate CPU, memory, VDP, AY, and bus state
+        cpu.SetRegister("PC", 0x1234);
+        cpu.SetRegister("AF", 0xAB42);
+        cpu.SetRegister("SP", 0xF380);
+        memory.PrimarySlots = 0xE4;
+        memory.Write(0xFFFF, 0x5A); // SecondarySlots = 0x5A when slot 3 page 3 is selected
+        memory.Ram[0xC123] = 0x7E;
+
+        bus.Out(0x99, 0x05);
+        bus.Out(0x99, 0x87); // R7 = 0x05 (backdrop color 5 = light blue)
+        bus.Out(0x99, 0x00);
+        bus.Out(0x99, 0x81); // R1 = 0x00 (blanked, solid backdrop)
+        bus.Out(0x99, 0x34); // partial 1st address byte (SecondByte = true, AddressLatch = 0x34)
+        bus.Vdp.Vram[0x1234] = 0x9B;
+
+        bus.Out(0xA0, 0x07);
+        bus.Out(0xA1, 0x38);
+        bus.Out(0xA0, 0x08);
+        bus.Out(0xA1, 0x0F);
+        bus.Out(0xAA, 0x43); // PortC = 0x43
+        bus.Advance(1001);   // _frameCycle = 1001, _nextLine = 4, _ayRemainder = 1
+
+        MsxSaveState snapshot = new(
+            MsxSaveState.CurrentVersion,
+            "cbios",
+            12345,
+            cpu.Capture(),
+            memory.CaptureState(),
+            bus.Vdp.CaptureState(),
+            bus.Ay.CaptureState(),
+            bus.CaptureState());
+
+        byte[] serialized = snapshot.Serialize();
+        MsxSaveState restored = MsxSaveState.Deserialize(serialized);
+
+        // Create a completely fresh machine and restore into it
+        MsxMemory memory2 = new(bios, diskRom);
+        MsxKeyboard keyboard2 = new(MsxKeyboard.ForBios(bios));
+        MsxBus bus2 = new(memory2, keyboard2);
+        CpuZ80 cpu2 = new(bus2, bus2);
+        bus2.AttachCpu(cpu2);
+
+        memory2.RestoreState(restored.Memory);
+        bus2.Vdp.RestoreState(restored.Vdp);
+        bus2.Ay.RestoreState(restored.Ay);
+        bus2.RestoreState(restored.Bus);
+        cpu2.Restore(restored.Cpu);
+
+        Assert.Equal(0x1234, cpu2.GetRegister("PC"));
+        Assert.Equal(0xAB42, cpu2.GetRegister("AF"));
+        Assert.Equal(0xF380, cpu2.GetRegister("SP"));
+        Assert.Equal(0xE4, memory2.PrimarySlots);
+        Assert.Equal(0x5A, memory2.SecondarySlots);
+        Assert.Equal(0x7E, memory2.Ram[0xC123]);
+        Assert.Equal(0x05, bus2.Vdp.Registers[7]);
+        Assert.Equal(0x9B, bus2.Vdp.Vram[0x1234]);
+        Assert.True(restored.Vdp.SecondByte);
+        Assert.Equal(0x34, restored.Vdp.AddressLatch);
+        Assert.Equal(0x0F, bus2.Ay.ReadRegister(8));
+        Assert.Equal(0x43, bus2.PortC);
+        Assert.Equal(1001, restored.Bus.FrameCycle);
+        Assert.Equal(4, restored.Bus.NextLine);
+        Assert.Equal(1, restored.Bus.AyRemainder);
+
+        // VDP frame must be immediately rendered on restore without advancing another frame
+        uint[] frame = new uint[Tms9918a.FrameSize];
+        long version = bus2.CopyFrameTo(frame);
+        Assert.True(version > 0);
+        Assert.Equal(Tms9918a.Palette[5], frame[0]);
+    }
+
+    [Fact]
+    public void MsxViewModel_StateController_SupportsQuickSaveQuickLoadAndMsxStateFiles()
+    {
+        MsxEmulatorSession session = new();
+        StubUserSettingsService settings = new();
+        StubLocalizationService loc = new();
+        using MsxViewModel vm = new(session, settings, loc);
+
+        IEmulatorStateController stateController = Assert.IsAssignableFrom<IEmulatorStateController>(vm);
+        Assert.Equal(".msxstate", stateController.StateFileExtension);
+        Assert.False(stateController.HasQuickSave);
+        Assert.False(stateController.QuickLoad());
+        Assert.False(stateController.LoadStateFromFile(string.Empty));
+
+        if (!session.HasValidRoms)
+        {
+            Assert.True(vm.PowerOff());
+            Assert.False(stateController.QuickSave());
+            Assert.False(stateController.SaveStateToFile("ignored.msxstate"));
+            return;
+        }
+
+        for (int i = 0; i < 15; i++)
+        {
+            vm.StepSingleFrameForTest();
+        }
+
+        long savedCycles = session.TotalCycles;
+        Assert.True(savedCycles > 0);
+
+        Assert.True(stateController.QuickSave());
+        Assert.True(stateController.HasQuickSave);
+        Assert.Equal("Emulator_QuickSavedStatus", vm.StatusMessage);
+
+        for (int i = 0; i < 20; i++)
+        {
+            vm.StepSingleFrameForTest();
+        }
+
+        Assert.True(session.TotalCycles > savedCycles);
+
+        Assert.True(stateController.QuickLoad());
+        Assert.Equal(savedCycles, session.TotalCycles);
+        Assert.Equal("Emulator_QuickLoadedStatus", vm.StatusMessage);
+
+        string tempDir = Path.Combine(Path.GetTempPath(), $"wpfapp4-msx-state-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string statePath = Path.Combine(tempDir, "snapshot.msxstate");
+            Assert.True(stateController.SaveStateToFile(statePath));
+            Assert.True(File.Exists(statePath));
+            Assert.Contains("snapshot.msxstate", vm.StatusMessage, StringComparison.Ordinal);
+
+            for (int i = 0; i < 10; i++)
+            {
+                vm.StepSingleFrameForTest();
+            }
+
+            Assert.True(session.TotalCycles > savedCycles);
+
+            Assert.True(stateController.LoadStateFromFile(statePath));
+            Assert.Equal(savedCycles, session.TotalCycles);
+            Assert.Contains("snapshot.msxstate", vm.StatusMessage, StringComparison.Ordinal);
+
+            string badPath = Path.Combine(tempDir, "bad.msxstate");
+            File.WriteAllText(badPath, "{invalid-json");
+            Assert.False(stateController.LoadStateFromFile(badPath));
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+
+        // When powered off, state operations return false
+        Assert.True(vm.PowerOff());
+        Assert.False(stateController.QuickSave());
+        Assert.False(stateController.QuickLoad());
+        Assert.False(stateController.SaveStateToFile("ignored.msxstate"));
+        Assert.False(stateController.LoadStateFromFile("ignored.msxstate"));
+    }
+
+    [Fact]
+    public void MsxCassetteDeck_AndViewModel_HandleCasLoadAndTapeControl()
+    {
+        MsxCassetteDeck deck = new();
+        Assert.False(deck.HasTape);
+        Assert.False(deck.IsPlaying);
+        Assert.Equal(0, deck.BlockCount);
+        Assert.False(deck.Play());
+        Assert.False(deck.Stop());
+        Assert.False(deck.Rewind());
+        Assert.False(deck.Eject());
+        Assert.Throws<InvalidDataException>(() => deck.Load("empty.cas", []));
+        Assert.Throws<InvalidDataException>(() => deck.Load("nosync.cas", [0x00, 0x01, 0x02]));
+
+        byte[] header = [0x1F, 0xA6, 0xDE, 0xBA, 0xCC, 0x13, 0x7D, 0x74];
+        byte[] block1 = [0xD0, 0xD0, 0xD0, 0x41, 0x42];
+        byte[] block2 = [0x01, 0x02, 0x03, 0x04];
+        byte[] casBytes = [.. header, .. block1, .. header, .. block2];
+
+        deck.Load("game.cas", casBytes);
+        Assert.True(deck.HasTape);
+        Assert.False(deck.IsPlaying);
+        Assert.Equal("game.cas", deck.TapeName);
+        Assert.Equal(2, deck.BlockCount);
+        Assert.Equal(block1, deck.GetBlock(0).ToArray());
+        Assert.Equal(block2, deck.GetBlock(1).ToArray());
+
+        string tempDir = Path.Combine(Path.GetTempPath(), $"wpfapp4-msx-cas-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string casPath = Path.Combine(tempDir, "test-tape.cas");
+            File.WriteAllBytes(casPath, casBytes);
+
+            MsxEmulatorSession session = new();
+            StubUserSettingsService settings = new();
+            StubLocalizationService loc = new();
+            using MsxViewModel vm = new(session, settings, loc);
+
+            Assert.True(vm.LoadTape(casPath));
+            Assert.True(vm.HasTapeLoaded);
+            Assert.False(vm.IsTapePlaying);
+            Assert.Equal(casPath, vm.LoadedTapePath);
+            Assert.Equal(2, session.TapeBlockCount);
+
+            EmulatorRuntimeStatus status = vm.GetStatus();
+            Assert.Equal(casPath, status.MountedTapePath);
+            Assert.Equal("Stopped", status.TapeState);
+
+            Assert.True(vm.TapeControl("play"));
+            Assert.True(vm.IsTapePlaying);
+            Assert.Equal("Playing", vm.GetStatus().TapeState);
+
+            Assert.True(vm.TapeControl("stop"));
+            Assert.False(vm.IsTapePlaying);
+            Assert.Equal("Stopped", vm.GetStatus().TapeState);
+
+            Assert.True(vm.TapeControl("play"));
+            Assert.True(vm.TapeControl("rewind"));
+            Assert.False(vm.IsTapePlaying);
+            Assert.Equal("Stopped", vm.GetStatus().TapeState);
+
+            Assert.False(vm.TapeControl("unknown-action"));
+
+            Assert.True(vm.TapeControl("eject"));
+            Assert.False(vm.HasTapeLoaded);
+            Assert.False(vm.IsTapePlaying);
+            Assert.Null(vm.LoadedTapePath);
+            Assert.Null(vm.GetStatus().MountedTapePath);
+            Assert.Equal("Empty", vm.GetStatus().TapeState);
         }
         finally
         {

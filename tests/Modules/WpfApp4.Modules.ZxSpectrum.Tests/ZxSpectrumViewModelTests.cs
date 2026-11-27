@@ -1,11 +1,16 @@
+using System.Buffers.Binary;
 using System.ComponentModel;
 using System.Globalization;
 using System.IO;
+using System.Text;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Cpu.Z80;
+using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Machines.ZxSpectrum;
+using WpfApp4.Emu.Runtime.Profiles;
 using WpfApp4.Modules.ZxSpectrum.Services;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
@@ -416,6 +421,7 @@ public sealed class ZxSpectrumViewModelTests
         StubLocalizationService loc = new();
         using ZxSpectrumViewModel vm = new(session, settings, loc);
 
+#pragma warning disable CA1859 // Intentionally testing interface contracts via interface-typed locals
         IEmulatorDisplayOptions displayOptions = vm;
         Assert.Equal(MonitorPhosphorMode.Color, displayOptions.PhosphorMode);
         Assert.False(displayOptions.ShowScanlines);
@@ -442,6 +448,7 @@ public sealed class ZxSpectrumViewModelTests
         Assert.Equal("zx128", restoredSession.SelectedModel.Id);
 
         IEmulatorCaptureController capture = vm;
+#pragma warning restore CA1859
         Assert.False(capture.IsRecordingWav);
         Assert.False(capture.SaveScreenshotToFile(string.Empty));
 
@@ -508,5 +515,390 @@ public sealed class ZxSpectrumViewModelTests
         tap[1] = (byte)(payload.Length >> 8);
         Array.Copy(payload, 0, tap, 2, payload.Length);
         return tap;
+    }
+
+    [Fact]
+    public void ZxSpectrumViewModel_StateController_QuickSaveQuickLoadAndFileRoundTrip()
+    {
+        ZxSpectrumEmulatorSession session = new();
+        StubUserSettingsService settings = new();
+        StubLocalizationService loc = new();
+        using ZxSpectrumViewModel vm = new(session, settings, loc);
+
+        IEmulatorStateController stateController = vm;
+        Assert.Equal(".zxstate", stateController.StateFileExtension);
+        Assert.False(stateController.HasQuickSave);
+        Assert.False(stateController.QuickLoad());
+        Assert.False(vm.QuickLoadCommand.CanExecute(null));
+
+        if (!session.HasValidRoms)
+        {
+            return;
+        }
+
+        vm.StepSingleFrameForTest();
+        for (int i = 0; i < 10; i++)
+        {
+            vm.StepSingleFrameForTest();
+        }
+
+        long cyclesAtSave = session.TotalCycles;
+        Assert.True(stateController.QuickSave());
+        Assert.True(stateController.HasQuickSave);
+        Assert.True(vm.QuickLoadCommand.CanExecute(null));
+
+        for (int i = 0; i < 5; i++)
+        {
+            vm.StepSingleFrameForTest();
+        }
+
+        Assert.True(session.TotalCycles > cyclesAtSave);
+        Assert.True(stateController.QuickLoad());
+        Assert.Equal(cyclesAtSave, session.TotalCycles);
+
+        string tempDir = Path.Combine(Path.GetTempPath(), $"wpfapp4-zx-state-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string zxStatePath = Path.Combine(tempDir, "test.zxstate");
+            Assert.True(stateController.SaveStateToFile(zxStatePath));
+            Assert.True(File.Exists(zxStatePath));
+
+            for (int i = 0; i < 5; i++)
+            {
+                vm.StepSingleFrameForTest();
+            }
+
+            Assert.True(stateController.LoadStateFromFile(zxStatePath));
+            Assert.Equal(cyclesAtSave, session.TotalCycles);
+
+            string snaPath = Path.Combine(tempDir, "test48.sna");
+            byte[] snaBytes = CreateSyntheticSna48(pc: 0x8000, border: 2);
+            File.WriteAllBytes(snaPath, snaBytes);
+            Assert.True(stateController.LoadStateFromFile(snaPath));
+            Assert.Equal(ZxSpectrumModel.Spectrum48, vm.SelectedModel);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ZxSaveState_NativeSnaAndZ80Snapshots_RoundTripAndRestoreState()
+    {
+        // 48K native .zxstate + .sna + .z80 v1
+        BuiltMachine built48 = ZxMachine.Create(ZxSpectrumModel.Spectrum48, new byte[ZxSpectrumModel.Spectrum48.RomSizeBytes]);
+        ZxBus bus48 = (ZxBus)built48.Devices["bus"];
+        CpuZ80 cpu48 = (CpuZ80)built48.Machine.Cpu;
+
+        bus48.Write(0x4000, 0xAA);
+        bus48.Write(0x8123, 0x55);
+        bus48.Write(0xFF00, 0x77);
+        bus48.Out(0xFE, 0x05);
+        cpu48.SetRegister("AF", 0x1234);
+        cpu48.SetRegister("BC", 0x5678);
+        cpu48.SetRegister("PC", 0x9000);
+        cpu48.SetRegister("SP", 0xFF80);
+        cpu48.SetRegister("IM", 1);
+
+        byte[] serialized = ZxSaveState.Capture(bus48, cpu48, 12345).Serialize();
+        ZxSaveState restored = ZxSaveState.Deserialize(serialized);
+
+        bus48.Reset();
+        cpu48.Reset();
+        Assert.Equal(0, bus48.Read(0x8123));
+
+        restored.Restore(bus48, cpu48);
+        Assert.Equal(0xAA, bus48.Read(0x4000));
+        Assert.Equal(0x55, bus48.Read(0x8123));
+        Assert.Equal(0x77, bus48.Read(0xFF00));
+        Assert.Equal(5, bus48.Ula.BorderColor);
+        Assert.Equal(0x1234, cpu48.GetRegister("AF"));
+        Assert.Equal(0x5678, cpu48.GetRegister("BC"));
+        Assert.Equal(0x9000, cpu48.GetRegister("PC"));
+
+        // 48K .sna round-trip
+        byte[] sna48 = ZxSaveState.SaveSna(bus48, cpu48);
+        Assert.Equal(ZxSaveState.Sna48Size, sna48.Length);
+        bus48.Reset();
+        ZxSaveState.LoadSna(sna48, bus48, cpu48);
+        Assert.Equal(0xAA, bus48.Read(0x4000));
+        Assert.Equal(0x55, bus48.Read(0x8123));
+        Assert.Equal(0x1234, cpu48.GetRegister("AF"));
+        Assert.Equal(0x9000, cpu48.GetRegister("PC"));
+        Assert.Equal(0xFF80, cpu48.GetRegister("SP"));
+        Assert.Equal(5, bus48.Ula.BorderColor);
+
+        // 48K .z80 v1 compressed load
+        byte[] z80V1 = CreateSyntheticZ80V1Compressed(pc: 0x8200, border: 3, fillByte: 0xC3);
+        ZxSaveState.LoadZ80(z80V1, bus48, cpu48);
+        Assert.Equal(0x8200, cpu48.GetRegister("PC"));
+        Assert.Equal(3, bus48.Ula.BorderColor);
+        Assert.Equal(0xC3, bus48.Read(0x4000));
+        Assert.Equal(0xC3, bus48.Read(0xFFFF));
+
+        // 128K .sna + .z80 v3 load
+        BuiltMachine built128 = ZxMachine.Create(ZxSpectrumModel.Spectrum128, new byte[ZxSpectrumModel.Spectrum128.RomSizeBytes]);
+        ZxBus bus128 = (ZxBus)built128.Devices["bus"];
+        CpuZ80 cpu128 = (CpuZ80)built128.Machine.Cpu;
+        bus128.Out(0x7FFD, 0x03);
+        bus128.Write(0xC010, 0x99);
+        bus128.Ay!.WriteRegister(7, 0x38);
+        cpu128.SetRegister("PC", 0xC000);
+        cpu128.SetRegister("SP", 0xBFFF);
+
+        byte[] sna128 = ZxSaveState.SaveSna(bus128, cpu128);
+        Assert.Equal(ZxSaveState.Sna128ShortSize, sna128.Length);
+        bus128.Reset();
+        ZxSaveState.LoadSna(sna128, bus128, cpu128);
+        Assert.Equal(0xC000, cpu128.GetRegister("PC"));
+        Assert.Equal(3, bus128.Memory.RamPage);
+        Assert.Equal(0x99, bus128.Read(0xC010));
+
+        byte[] z80V3 = CreateSyntheticZ80V3_128(pc: 0xC100, port7ffd: 0x04, border: 6, ayReg7: 0x3E);
+        ZxSaveState.LoadZ80(z80V3, bus128, cpu128);
+        Assert.Equal(0xC100, cpu128.GetRegister("PC"));
+        Assert.Equal(4, bus128.Memory.RamPage);
+        Assert.Equal(6, bus128.Ula.BorderColor);
+        Assert.Equal(0x3E, bus128.Ay!.ReadRegister(7));
+        Assert.Equal(0x5A, bus128.Read(0xC000));
+    }
+
+    [Fact]
+    public void ZxTapeDeck_ParsesTzxWithStandardTurboLoopsAndMetadata()
+    {
+        byte[] tzx = CreateSyntheticTzx();
+        ZxTapeDeck deck = new();
+        deck.Load("sample.tzx", tzx);
+
+        Assert.True(deck.HasTape);
+        Assert.Equal("sample.tzx", deck.TapeName);
+        Assert.False(deck.IsPlaying);
+        Assert.Equal(0.0, deck.ProgressPercent);
+
+        deck.Play();
+        Assert.True(deck.IsPlaying);
+        deck.Advance(35_000);
+        Assert.True(deck.ProgressPercent > 0.0);
+
+        ZxSpectrumEmulatorSession session = new();
+        if (session.HasValidRoms)
+        {
+            Assert.True(session.LoadTapeBytes("sample.tzx", tzx));
+            Assert.True(session.GetTapeState().HasTape);
+            Assert.Equal("sample.tzx", session.GetTapeState().TapeName);
+        }
+    }
+
+    [Fact]
+    public void ZxSpectrumPlus3_DskInsertEjectAndFdcIo_WorkCorrectly()
+    {
+        // Core +3 FDC I/O verification (independent of external ROM files)
+        BuiltMachine builtPlus3 = ZxMachine.Create(ZxSpectrumModel.SpectrumPlus3, new byte[ZxSpectrumModel.SpectrumPlus3.RomSizeBytes]);
+        ZxBus busPlus3 = (ZxBus)builtPlus3.Devices["bus"];
+        Assert.NotNull(busPlus3.Fdc);
+
+        DskImage dsk = DskImage.Load(CreateSyntheticDsk(), writable: false);
+        busPlus3.Fdc.QueueDisk(0, dsk);
+        busPlus3.Advance(10);
+        Assert.Same(dsk, busPlus3.Fdc.Disk(0));
+
+        // Motor bit 3 on port $1FFD and MSR read on $2FFD
+        busPlus3.Out(0x1FFD, 0x08);
+        Assert.True(busPlus3.Fdc.MotorOn);
+        Assert.Equal(0x80, busPlus3.In(0x2FFD));
+
+        // Issue Sense Drive Status (0x04, unit 0) on $3FFD and read ST3 result
+        busPlus3.Out(0x3FFD, 0x04);
+        busPlus3.Out(0x3FFD, 0x00);
+        Assert.Equal(0xD0, busPlus3.In(0x2FFD));
+        byte st3 = busPlus3.In(0x3FFD);
+        Assert.NotEqual(0, st3 & 0x20); // Drive ready with motor on and disk inserted
+
+        // ViewModel +3 insert/eject lifecycle
+        ZxSpectrumEmulatorSession session = new();
+        StubUserSettingsService settings = new();
+        StubLocalizationService loc = new();
+        using ZxSpectrumViewModel vm = new(session, settings, loc);
+
+        if (!session.HasValidRoms)
+        {
+            return;
+        }
+
+        vm.SelectedModel = ZxSpectrumModel.SpectrumPlus3;
+        Assert.True(vm.HasFloppyDrive);
+
+        string tempDir = Path.Combine(Path.GetTempPath(), $"wpfapp4-zx-dsk-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string dskPath = Path.Combine(tempDir, "plus3.dsk");
+            File.WriteAllBytes(dskPath, CreateSyntheticDsk());
+
+            Assert.True(vm.InsertDisk(dskPath));
+            Assert.True(vm.HasDiskInserted);
+            Assert.Equal("plus3.dsk", vm.MountedDiskName);
+            Assert.Equal(dskPath, vm.GetStatus().MountedDiskPath);
+
+            Assert.True(vm.EjectDisk());
+            Assert.False(vm.HasDiskInserted);
+            Assert.Null(vm.GetStatus().MountedDiskPath);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    private static byte[] CreateSyntheticSna48(ushort pc, byte border)
+    {
+        byte[] sna = new byte[ZxSaveState.Sna48Size];
+        ushort sp = 0xFF00;
+        BinaryPrimitives.WriteUInt16LittleEndian(sna.AsSpan(23, 2), sp);
+        sna[25] = 1; // IM 1
+        sna[26] = (byte)(border & 7);
+        sna[ZxSaveState.SnaHeaderSize + (sp - 0x4000)] = (byte)(pc & 0xFF);
+        sna[ZxSaveState.SnaHeaderSize + (sp - 0x4000) + 1] = (byte)(pc >> 8);
+        return sna;
+    }
+
+    private static byte[] CreateSyntheticZ80V1Compressed(ushort pc, byte border, byte fillByte)
+    {
+        using MemoryStream ms = new();
+        byte[] header = new byte[30];
+        BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(6, 2), pc);
+        BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(8, 2), 0xFF00);
+        header[12] = (byte)(((border & 7) << 1) | 0x20); // compressed
+        header[29] = 1; // IM 1
+        ms.Write(header);
+
+        // 49152 bytes compressed in chunks of 255 using ED ED <count> <value>
+        int remaining = 3 * ZxMemory.BankSize;
+        while (remaining > 0)
+        {
+            byte chunk = (byte)Math.Min(255, remaining);
+            ms.WriteByte(0xED);
+            ms.WriteByte(0xED);
+            ms.WriteByte(chunk);
+            ms.WriteByte(fillByte);
+            remaining -= chunk;
+        }
+
+        ms.Write([0x00, 0xED, 0xED, 0x00]);
+        return ms.ToArray();
+    }
+
+    private static byte[] CreateSyntheticZ80V3_128(ushort pc, byte port7ffd, byte border, byte ayReg7)
+    {
+        using MemoryStream ms = new();
+        byte[] header = new byte[30];
+        BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(8, 2), 0xBFFF);
+        header[12] = (byte)((border & 7) << 1);
+        header[29] = 1;
+        ms.Write(header);
+
+        byte[] ext = new byte[2 + 54];
+        BinaryPrimitives.WriteUInt16LittleEndian(ext.AsSpan(0, 2), 54);
+        BinaryPrimitives.WriteUInt16LittleEndian(ext.AsSpan(2, 2), pc);
+        ext[4] = 4; // 128K in v3
+        ext[5] = port7ffd;
+        ext[8] = 7; // FFFD
+        ext[9 + 7] = ayReg7;
+        ms.Write(ext);
+
+        // Write RAM bank 4 (Z80 page 7) uncompressed filled with 0x5A
+        byte[] blockHdr = new byte[3];
+        BinaryPrimitives.WriteUInt16LittleEndian(blockHdr.AsSpan(0, 2), 0xFFFF);
+        blockHdr[2] = (byte)(3 + (port7ffd & 7));
+        ms.Write(blockHdr);
+        byte[] page = new byte[ZxMemory.BankSize];
+        Array.Fill(page, (byte)0x5A);
+        ms.Write(page);
+        return ms.ToArray();
+    }
+
+    private static byte[] CreateSyntheticTzx()
+    {
+        using MemoryStream ms = new();
+        ms.Write("ZXTape!\x1A\x01\x14"u8);
+
+        // 0x30 Text Description
+        ms.WriteByte(0x30);
+        ms.WriteByte(4);
+        ms.Write("TEST"u8);
+
+        // 0x31 Message Block
+        ms.WriteByte(0x31);
+        ms.WriteByte(1);
+        ms.WriteByte(2);
+        ms.Write("HI"u8);
+
+        // 0x32 Archive Info
+        ms.WriteByte(0x32);
+        ms.Write([0x02, 0x00, 0x00, 0x00]);
+
+        // 0x33 Hardware Type (1 entry)
+        ms.WriteByte(0x33);
+        ms.Write([0x01, 0x00, 0x00, 0x00]);
+
+        // 0x35 Custom Info
+        ms.WriteByte(0x35);
+        ms.Write(new byte[16]);
+        ms.Write([0x01, 0x00, 0x00, 0x00, 0x42]);
+
+        // 0x21 Group Start + 0x12 Pure Tone + 0x13 Pulse Sequence + 0x22 Group End
+        ms.WriteByte(0x21);
+        ms.WriteByte(3);
+        ms.Write("GRP"u8);
+
+        ms.WriteByte(0x12);
+        ms.Write([0x00, 0x08, 0x10, 0x00]); // 16 pulses of 2048 T-states
+
+        ms.WriteByte(0x13);
+        ms.Write([0x02, 0x9B, 0x02, 0xDF, 0x02]); // 667, 735
+
+        ms.WriteByte(0x22);
+
+        // 0x24 Loop Start (2x) + 0x14 Pure Data + 0x25 Loop End
+        ms.WriteByte(0x24);
+        ms.Write([0x02, 0x00]);
+        ms.WriteByte(0x14);
+        ms.Write([0x57, 0x03, 0xAE, 0x06, 0x08, 0x05, 0x00, 0x02, 0x00, 0x00, 0xAA, 0x55]);
+        ms.WriteByte(0x25);
+
+        // 0x11 Turbo Speed Data Block
+        ms.WriteByte(0x11);
+        ms.Write([0x78, 0x08, 0x9B, 0x02, 0xDF, 0x02, 0x57, 0x03, 0xAE, 0x06, 0x08, 0x00, 0x08, 0x0A, 0x00, 0x01, 0x00, 0x00, 0xFF]);
+
+        // 0x10 Standard Speed Data Block
+        ms.WriteByte(0x10);
+        ms.Write([0x10, 0x00, 0x03, 0x00, 0xFF, 0x12, 0xED]);
+
+        // 0x20 Pause
+        ms.WriteByte(0x20);
+        ms.Write([0x0A, 0x00]);
+
+        return ms.ToArray();
+    }
+
+    private static byte[] CreateSyntheticDsk()
+    {
+        const int trackSize = 0x100 + 512;
+        byte[] dsk = new byte[0x100 + trackSize];
+        Encoding.ASCII.GetBytes("MV - CPCEMU Disk-File\r\nDisk-Info\r\n").CopyTo(dsk, 0);
+        dsk[0x30] = 1; // 1 track
+        dsk[0x31] = 1; // 1 head
+        BinaryPrimitives.WriteUInt16LittleEndian(dsk.AsSpan(0x32, 2), trackSize);
+
+        Encoding.ASCII.GetBytes("Track-Info\r\n").CopyTo(dsk, 0x100);
+        dsk[0x114] = 2; // 512-byte sector
+        dsk[0x115] = 1; // 1 sector
+        dsk[0x118] = 0; // C
+        dsk[0x119] = 0; // H
+        dsk[0x11A] = 1; // R
+        dsk[0x11B] = 2; // N
+        return dsk;
     }
 }

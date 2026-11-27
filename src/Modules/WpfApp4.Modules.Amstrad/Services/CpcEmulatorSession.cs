@@ -151,9 +151,53 @@ public sealed class CpcEmulatorSession : IDisposable
             }
 
             RunResult result = _built!.Machine.Run(CyclesPer50HzFrame, CancellationToken.None);
-            TotalCycles = _built.Machine.TotalCpuCycles;
+            TotalCycles += result.CyclesExecuted;
             PublishFrameUnsafe();
             return result.Reason == StopReason.BreakpointHit;
+        }
+    }
+
+    public CpcSaveState CaptureSaveState()
+    {
+        lock (_sync)
+        {
+            if (!EnsureInitializedUnsafe())
+            {
+                throw new InvalidOperationException("CPC ROMs are not available.");
+            }
+
+            CpcBus bus = (_built!.Devices["bus"] as CpcBus)
+                ?? throw new InvalidOperationException("CPC bus does not support save states.");
+            return CpcSaveState.Capture(Model, _built.Machine.Cpu, bus, TotalCycles);
+        }
+    }
+
+    public void RestoreSaveState(CpcSaveState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        CpcModel targetModel = CpcModel.For(state.ModelId)
+            ?? throw new InvalidDataException($"Unsupported CPC model '{state.ModelId}'.");
+
+        lock (_sync)
+        {
+            if (_built is null || Model != targetModel)
+            {
+                Model = targetModel;
+                _built = null;
+                MountedDiskPath = null;
+                MountedTapePath = null;
+                LastError = null;
+                if (!EnsureInitializedUnsafe())
+                {
+                    throw new InvalidOperationException("CPC ROMs are not available.");
+                }
+            }
+
+            CpcBus bus = (_built!.Devices["bus"] as CpcBus)
+                ?? throw new InvalidOperationException("CPC bus does not support save states.");
+            state.RestoreTo(_built.Machine.Cpu, bus);
+            TotalCycles = state.TotalCycles;
+            PublishFrameUnsafe();
         }
     }
 

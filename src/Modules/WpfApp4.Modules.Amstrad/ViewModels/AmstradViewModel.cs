@@ -29,6 +29,7 @@ public sealed partial class AmstradViewModel :
     IEmulatorCaptureController,
     IEmulatorDisplayOptions,
     IEmulatorProfileSelector,
+    IEmulatorStateController,
     IDisposable
 {
     public const string SpeedRealtime = "100%";
@@ -49,6 +50,7 @@ public sealed partial class AmstradViewModel :
     private long _lastFpsFrameCount;
     private volatile bool _isRunningFlag;
     private volatile bool _isUnlimitedSpeedFlag;
+    private CpcSaveState? _quickSaveSlot;
     private bool _isSyncing;
     private bool _disposed;
 
@@ -156,6 +158,10 @@ public sealed partial class AmstradViewModel :
 
     [ObservableProperty]
     public partial bool IsRecordingWav { get; set; }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(QuickLoadCommand))]
+    public partial bool HasQuickSave { get; set; }
 
     [ObservableProperty]
     public partial string SelectedSpeedMode { get; set; } = SpeedRealtime;
@@ -420,6 +426,152 @@ public sealed partial class AmstradViewModel :
 
         _ = SendText(CommandInputText + "\r");
         CommandInputText = string.Empty;
+    }
+
+    public string StateFileExtension => ".cpcstate";
+
+    [RelayCommand]
+    private void QuickSave()
+    {
+        _ = ((IEmulatorStateController)this).QuickSave();
+    }
+
+    bool IEmulatorStateController.QuickSave()
+    {
+        if (!IsPoweredOn || !_session.EnsureInitialized())
+        {
+            return false;
+        }
+
+        _quickSaveSlot = _session.CaptureSaveState();
+        HasQuickSave = true;
+        StatusMessage = _localizationService.GetString("Emulator_QuickSavedStatus");
+        return true;
+    }
+
+    [RelayCommand(CanExecute = nameof(HasQuickSave))]
+    private void QuickLoad()
+    {
+        _ = ((IEmulatorStateController)this).QuickLoad();
+    }
+
+    bool IEmulatorStateController.QuickLoad()
+    {
+        if (!IsPoweredOn || _quickSaveSlot is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            _session.RestoreSaveState(_quickSaveSlot);
+            SyncModelAfterStateRestore();
+            _lastPresentedVersion = -1;
+            DispatchUi(PresentLatestFrameOnUi);
+            StatusMessage = _localizationService.GetString("Emulator_QuickLoadedStatus");
+            return true;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException)
+        {
+            StatusMessage = ex.Message;
+            return false;
+        }
+    }
+
+    public bool SaveStateToFile(string filePath)
+    {
+        if (!IsPoweredOn || string.IsNullOrWhiteSpace(filePath) || !_session.EnsureInitialized())
+        {
+            return false;
+        }
+
+        byte[] bytes = _session.CaptureSaveState().Serialize();
+        string? dir = Path.GetDirectoryName(filePath);
+        if (!string.IsNullOrEmpty(dir))
+        {
+            Directory.CreateDirectory(dir);
+        }
+
+        File.WriteAllBytes(filePath, bytes);
+        StatusMessage = _localizationService.Format("Emulator_StateSavedFormat", Path.GetFileName(filePath));
+        return true;
+    }
+
+    public bool LoadStateFromFile(string filePath)
+    {
+        if (!IsPoweredOn || string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+        {
+            return false;
+        }
+
+        try
+        {
+            CpcSaveState state = CpcSaveState.Deserialize(File.ReadAllBytes(filePath));
+            _session.RestoreSaveState(state);
+            SyncModelAfterStateRestore();
+            _lastPresentedVersion = -1;
+            DispatchUi(PresentLatestFrameOnUi);
+            StatusMessage = _localizationService.Format("Emulator_StateLoadedFormat", Path.GetFileName(filePath));
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException or System.Text.Json.JsonException)
+        {
+            StatusMessage = ex.Message;
+            return false;
+        }
+    }
+
+    [RelayCommand]
+    private void SaveStateFile()
+    {
+        SaveFileDialog dialog = new()
+        {
+            Title = _localizationService.GetString("Emulator_SaveStateTitle"),
+            InitialDirectory = SampleDirectoryLocator.Resolve("amstrad") ?? string.Empty,
+            FileName = "cpc-state.cpcstate",
+            Filter = "Amstrad CPC Save State (*.cpcstate)|*.cpcstate|All files (*.*)|*.*"
+        };
+
+        if (dialog.ShowDialog() == true)
+        {
+            _ = SaveStateToFile(dialog.FileName);
+        }
+    }
+
+    [RelayCommand]
+    private void LoadStateFile()
+    {
+        OpenFileDialog dialog = new()
+        {
+            Title = _localizationService.GetString("Emulator_LoadStateTitle"),
+            InitialDirectory = SampleDirectoryLocator.Resolve("amstrad") ?? string.Empty,
+            Filter = "Amstrad CPC Save State (*.cpcstate)|*.cpcstate|All files (*.*)|*.*"
+        };
+
+        if (dialog.ShowDialog() == true)
+        {
+            _ = LoadStateFromFile(dialog.FileName);
+        }
+    }
+
+    private void SyncModelAfterStateRestore()
+    {
+        if (SelectedModel != _session.Model)
+        {
+            _isSyncing = true;
+            try
+            {
+                SelectedModel = _session.Model;
+                HasFloppyController = _session.Model.HasFloppy;
+            }
+            finally
+            {
+                _isSyncing = false;
+            }
+        }
+
+        UpdateRomBadge();
+        RefreshPeripheralState();
     }
 
     [RelayCommand]

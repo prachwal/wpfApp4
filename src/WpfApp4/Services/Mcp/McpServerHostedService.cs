@@ -587,6 +587,18 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             "select_profile" => controller is IEmulatorProfileSelector profSel && !string.IsNullOrWhiteSpace(profileId)
                 ? profSel.SelectProfile(profileId)
                 : throw new ArgumentException("Emulator must implement IEmulatorProfileSelector and 'profileId' is required."),
+            "quicksave" => controller is IEmulatorStateController stateQs
+                ? stateQs.QuickSave()
+                : throw new ArgumentException("Emulator does not implement IEmulatorStateController."),
+            "quickload" => controller is IEmulatorStateController stateQl
+                ? stateQl.QuickLoad()
+                : throw new ArgumentException("Emulator does not implement IEmulatorStateController."),
+            "save_state" => controller is IEmulatorStateController stateSave && !string.IsNullOrWhiteSpace(filePath)
+                ? stateSave.SaveStateToFile(filePath)
+                : throw new ArgumentException("Emulator must implement IEmulatorStateController and 'filePath' is required."),
+            "load_state" => controller is IEmulatorStateController stateLoad && !string.IsNullOrWhiteSpace(filePath)
+                ? stateLoad.LoadStateFromFile(filePath)
+                : throw new ArgumentException("Emulator must implement IEmulatorStateController and 'filePath' is required."),
             _ => throw new ArgumentException($"Unsupported emulator_control action '{action}'.")
         };
 
@@ -597,7 +609,9 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             status = controller.GetStatus(),
             selectedProfileId = (controller as IEmulatorProfileSelector)?.SelectedProfileId,
             availableProfileIds = (controller as IEmulatorProfileSelector)?.AvailableProfileIds,
-            isRecordingWav = (controller as IEmulatorCaptureController)?.IsRecordingWav ?? false
+            isRecordingWav = (controller as IEmulatorCaptureController)?.IsRecordingWav ?? false,
+            hasQuickSave = (controller as IEmulatorStateController)?.HasQuickSave ?? false,
+            stateFileExtension = (controller as IEmulatorStateController)?.StateFileExtension
         };
     }
 

@@ -349,9 +349,11 @@ public sealed class EmulatorViewModelTests
         StubLocalizationService loc = new();
         using EmulatorViewModel vm = new(session, settings, loc);
 
-        IEmulatorCaptureController capture = vm;
-        IEmulatorDisplayOptions display = vm;
-        IEmulatorProfileSelector profiles = vm;
+        IEmulatorCaptureController capture = Assert.IsAssignableFrom<IEmulatorCaptureController>(vm);
+        IEmulatorDisplayOptions display = Assert.IsAssignableFrom<IEmulatorDisplayOptions>(vm);
+        IEmulatorProfileSelector profiles = Assert.IsAssignableFrom<IEmulatorProfileSelector>(vm);
+        IEmulatorStateController stateController = Assert.IsAssignableFrom<IEmulatorStateController>(vm);
+        Assert.Equal(".c64state", stateController.StateFileExtension);
 
         // IEmulatorProfileSelector + persistence to UserSettings.MachineProfiles["c64"]
         Assert.Equal("original", profiles.SelectedProfileId);

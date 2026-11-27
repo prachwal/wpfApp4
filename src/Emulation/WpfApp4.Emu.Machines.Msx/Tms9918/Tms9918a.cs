@@ -1,5 +1,14 @@
 namespace WpfApp4.Emu.Devices.Tms9918;
 
+public sealed record Tms9918aStateSnapshot(
+    byte[] Vram,
+    byte[] Registers,
+    byte Status,
+    int Address,
+    byte AddressLatch,
+    bool SecondByte,
+    byte ReadAhead);
+
 /// <summary>
 /// TMS9918A VDP: Text 1, Graphics I/II, Multicolor oraz 32 sprite'y (8×8/16×16, powiększenie,
 /// limit 4 na linię z flagą 5S, kolizja, Early Clock) – cała klatka renderowana naraz.
@@ -56,6 +65,40 @@ public sealed class Tms9918a
         _firstByte = true;
         _latch = 0;
         _status = 0;
+    }
+
+    public Tms9918aStateSnapshot CaptureState() => new(
+        (byte[])Vram.Clone(),
+        (byte[])_reg.Clone(),
+        _status,
+        _addr,
+        _latch,
+        !_firstByte,
+        _readAhead);
+
+    public void RestoreState(Tms9918aStateSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (snapshot.Vram is null || snapshot.Vram.Length != Vram.Length)
+            throw new ArgumentException("TMS9918A snapshot must contain 16 KiB of VRAM.", nameof(snapshot));
+        if (snapshot.Registers is null || snapshot.Registers.Length != _reg.Length)
+            throw new ArgumentException("TMS9918A snapshot must contain 8 registers.", nameof(snapshot));
+
+        snapshot.Vram.CopyTo(Vram, 0);
+        snapshot.Registers.CopyTo(_reg, 0);
+        _status = snapshot.Status;
+        _addr = snapshot.Address & 0x3FFF;
+        _latch = snapshot.AddressLatch;
+        _firstByte = !snapshot.SecondByte;
+        _readAhead = snapshot.ReadAhead;
+    }
+
+    /// <summary>Renders the full frame without mutating the latched VDP status register (used on state restore).</summary>
+    public void RenderFramePreserveStatus(Span<byte> indices)
+    {
+        var savedStatus = _status;
+        RenderFrame(indices);
+        _status = savedStatus;
     }
 
     /// <summary>port &amp; 1: 0 = dane VRAM (read-ahead), 1 = status (kasuje F, 5S, C).</summary>

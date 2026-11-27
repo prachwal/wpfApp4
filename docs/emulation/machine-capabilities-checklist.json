@@ -143,10 +143,7 @@
         "saveStatesF5F9": "implemented",
         "cpuRamDebugger": "implemented"
       },
-      "platformSpecificTodo": [
-        "Zapis wybranego profilu ROM/Region/SID w UserSettings (phase-1)",
-        "Opcjonalny filtr monitora monochromatycznego/zielonego (phase-1)"
-      ]
+      "platformSpecificTodo": []
     },
     {
       "machineId": "amstrad",
@@ -175,13 +172,10 @@
         "pngScreenshot": "implemented",
         "wavAudioRecording": "implemented",
         "monochromePhosphorFilter": "implemented",
-        "saveStatesF5F9": "planned:phase-2",
+        "saveStatesF5F9": "implemented",
         "cpuRamDebugger": "planned:phase-3"
       },
       "platformSpecificTodo": [
-        "Wspólny zrzut PNG i nagrywanie WAV (phase-1)",
-        "Persystencja wybranego modelu CPC 464/6128 (phase-1)",
-        "Save States .cpcstate + F5/F9 (phase-2)",
         "Wspólny Debugger Z80 (phase-3)"
       ]
     },
@@ -193,7 +187,7 @@
       "video": "TMS9918A VDP",
       "audio": "AY-3-8910 PSG",
       "models": ["cbios", "vg8020-disk", "vg8020", "cf3300-disk", "vg8010"],
-      "mediaFormats": [".dsk", ".rom"],
+      "mediaFormats": [".dsk", ".rom", ".cas"],
       "checklist": {
         "powerOnOff": "implemented",
         "startStopPause": "implemented",
@@ -212,14 +206,10 @@
         "pngScreenshot": "implemented",
         "wavAudioRecording": "implemented",
         "monochromePhosphorFilter": "implemented",
-        "saveStatesF5F9": "planned:phase-2",
+        "saveStatesF5F9": "implemented",
         "cpuRamDebugger": "planned:phase-3"
       },
       "platformSpecificTodo": [
-        "Wspólny zrzut PNG i nagrywanie WAV (phase-1)",
-        "Persystencja wybranego BIOS-u MSX (phase-1)",
-        "Save States .msxstate + F5/F9 (phase-2)",
-        "Opcjonalna obsługa kaset .cas (phase-2)",
         "Wspólny Debugger Z80 (phase-3)"
       ]
     },
@@ -231,7 +221,7 @@
       "video": "ULA (50 Hz PAL, 352x296)",
       "audio": "Beeper 1-bit + AY-3-8912 (128K/+2/+3)",
       "models": ["zx48", "zx128", "zxplus2", "zxplus3"],
-      "mediaFormats": [".tap"],
+      "mediaFormats": [".tap", ".tzx", ".dsk", ".sna", ".z80"],
       "checklist": {
         "powerOnOff": "implemented",
         "startStopPause": "implemented",
@@ -250,14 +240,10 @@
         "pngScreenshot": "implemented",
         "wavAudioRecording": "implemented",
         "monochromePhosphorFilter": "implemented",
-        "saveStatesF5F9": "planned:phase-2",
+        "saveStatesF5F9": "implemented",
         "cpuRamDebugger": "planned:phase-3"
       },
       "platformSpecificTodo": [
-        "Wspólny zrzut PNG i nagrywanie WAV (phase-1)",
-        "Persystencja wybranego modelu 48K/128K/+2/+3 (phase-1)",
-        "Save States .zxstate + snapshoty .sna/.z80 (phase-2)",
-        "Obsługa taśm .tzx oraz stacji dyskietek +3 .dsk na istniejącym µPD765 (phase-2)",
         "Wspólny Debugger Z80 (phase-3)"
       ]
     }

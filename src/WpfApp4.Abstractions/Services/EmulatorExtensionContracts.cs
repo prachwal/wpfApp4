@@ -46,3 +46,21 @@ public interface IEmulatorProfileSelector
 
     bool SelectProfile(string profileId);
 }
+
+/// <summary>
+/// Machine-agnostic save state and snapshot persistence contract (F5 QuickSave / F9 QuickLoad + file save/load).
+/// </summary>
+public interface IEmulatorStateController
+{
+    string StateFileExtension { get; }
+
+    bool HasQuickSave { get; }
+
+    bool QuickSave();
+
+    bool QuickLoad();
+
+    bool SaveStateToFile(string filePath);
+
+    bool LoadStateFromFile(string filePath);
+}

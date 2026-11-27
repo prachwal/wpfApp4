@@ -28,6 +28,7 @@ public sealed partial class MsxViewModel :
     IEmulatorCaptureController,
     IEmulatorDisplayOptions,
     IEmulatorProfileSelector,
+    IEmulatorStateController,
     IDisposable
 {
     public const string SpeedRealtime = "100%";
@@ -46,6 +47,7 @@ public sealed partial class MsxViewModel :
     private long _lastPresentedVersion = -1;
     private long _emuFramesCompleted;
     private long _lastFpsFrameCount;
+    private MsxSaveState? _quickSaveSlot;
     private volatile bool _isRunningFlag;
     private volatile bool _isUnlimitedSpeedFlag;
     private bool _isSyncingBiosProfile;
@@ -161,6 +163,20 @@ public sealed partial class MsxViewModel :
 
     [ObservableProperty]
     public partial bool HasCartridgeLoaded { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasTapeLoaded { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsTapePlaying { get; set; }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(QuickLoadCommand))]
+    public partial bool HasQuickSave { get; set; }
+
+    public string? LoadedTapePath => _session.LoadedTapePath;
+
+    public string StateFileExtension => ".msxstate";
 
     [ObservableProperty]
     public partial string CommandInputText { get; set; } = string.Empty;
@@ -320,6 +336,137 @@ public sealed partial class MsxViewModel :
     }
 
     [RelayCommand]
+    private void QuickSave()
+    {
+        _ = ((IEmulatorStateController)this).QuickSave();
+    }
+
+    bool IEmulatorStateController.QuickSave()
+    {
+        if (!IsPoweredOn || !_session.EnsureInitialized())
+        {
+            return false;
+        }
+
+        _quickSaveSlot = _session.CaptureSaveState();
+        HasQuickSave = true;
+        StatusMessage = _localizationService.GetString("Emulator_QuickSavedStatus");
+        return true;
+    }
+
+    [RelayCommand(CanExecute = nameof(HasQuickSave))]
+    private void QuickLoad()
+    {
+        _ = ((IEmulatorStateController)this).QuickLoad();
+    }
+
+    bool IEmulatorStateController.QuickLoad()
+    {
+        if (!IsPoweredOn || _quickSaveSlot is null || !_session.EnsureInitialized())
+        {
+            return false;
+        }
+
+        RestoreStateAndRefreshUi(_quickSaveSlot);
+        StatusMessage = _localizationService.GetString("Emulator_QuickLoadedStatus");
+        return true;
+    }
+
+    public bool SaveStateToFile(string filePath)
+    {
+        if (!IsPoweredOn || string.IsNullOrWhiteSpace(filePath) || !_session.EnsureInitialized())
+        {
+            return false;
+        }
+
+        try
+        {
+            byte[] bytes = _session.CaptureSaveState().Serialize();
+            string? dir = Path.GetDirectoryName(filePath);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            File.WriteAllBytes(filePath, bytes);
+            StatusMessage = _localizationService.Format("Emulator_StateSavedFormat", Path.GetFileName(filePath));
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            StatusMessage = ex.Message;
+            return false;
+        }
+    }
+
+    public bool LoadStateFromFile(string filePath)
+    {
+        if (!IsPoweredOn || string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath) || !_session.EnsureInitialized())
+        {
+            return false;
+        }
+
+        try
+        {
+            MsxSaveState state = MsxSaveState.Deserialize(File.ReadAllBytes(filePath));
+            RestoreStateAndRefreshUi(state);
+            StatusMessage = _localizationService.Format("Emulator_StateLoadedFormat", Path.GetFileName(filePath));
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
+        {
+            StatusMessage = ex.Message;
+            return false;
+        }
+    }
+
+    [RelayCommand]
+    private void SaveStateFile()
+    {
+        SaveFileDialog dialog = new()
+        {
+            Title = _localizationService.GetString("Emulator_SaveStateTitle"),
+            InitialDirectory = SampleDirectoryLocator.Resolve("msx") ?? string.Empty,
+            FileName = "msx-state.msxstate",
+            Filter = "MSX Save State (*.msxstate)|*.msxstate|All files (*.*)|*.*"
+        };
+
+        if (dialog.ShowDialog() == true)
+        {
+            _ = SaveStateToFile(dialog.FileName);
+        }
+    }
+
+    [RelayCommand]
+    private void LoadStateFile()
+    {
+        OpenFileDialog dialog = new()
+        {
+            Title = _localizationService.GetString("Emulator_LoadStateTitle"),
+            InitialDirectory = SampleDirectoryLocator.Resolve("msx") ?? string.Empty,
+            Filter = "MSX Save State (*.msxstate)|*.msxstate|All files (*.*)|*.*"
+        };
+
+        if (dialog.ShowDialog() == true)
+        {
+            _ = LoadStateFromFile(dialog.FileName);
+        }
+    }
+
+    private void RestoreStateAndRefreshUi(MsxSaveState state)
+    {
+        _session.RestoreSaveState(state);
+        _isSyncingBiosProfile = true;
+        SelectedBiosProfile = _session.SelectedBiosProfile;
+        _isSyncingBiosProfile = false;
+        HasFloppyController = _session.HasFloppyController;
+        UpdateRomBadge();
+        RefreshPeripheralState();
+        _lastPresentedVersion = -1;
+        DispatchUi(PresentLatestFrameOnUi);
+    }
+
+    [RelayCommand]
     private void CaptureScreenshot()
     {
         SaveFileDialog dialog = new()
@@ -380,8 +527,10 @@ public sealed partial class MsxViewModel :
         MsxModel.DisplayName,
         IsRunning,
         _session.MountedDiskPath,
-        _session.MountedCartridgePath,
-        HasCartridgeLoaded ? "Cartridge" : "Empty",
+        _session.LoadedTapePath ?? _session.MountedCartridgePath,
+        _session.HasTapeLoaded
+            ? (_session.IsTapePlaying ? "Playing" : "Stopped")
+            : (HasCartridgeLoaded ? "Cartridge" : "Empty"),
         _session.ReadScreenText(),
         IsPoweredOn);
 
@@ -497,15 +646,43 @@ public sealed partial class MsxViewModel :
 
         int mapperIdx = filePath.IndexOf("?mapper=", StringComparison.OrdinalIgnoreCase);
         string actualPath = mapperIdx >= 0 ? filePath[..mapperIdx] : filePath;
-        if (!actualPath.EndsWith(".rom", StringComparison.OrdinalIgnoreCase))
+        if (actualPath.EndsWith(".rom", StringComparison.OrdinalIgnoreCase))
+        {
+            return LoadCartridge(filePath);
+        }
+
+        if (!actualPath.EndsWith(".cas", StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
 
-        return LoadCartridge(filePath);
+        bool ok = _session.LoadTape(actualPath);
+        RefreshPeripheralState();
+        StatusMessage = ok
+            ? Path.GetFileName(actualPath)
+            : (_session.LastError ?? string.Empty);
+        return ok;
     }
 
-    public bool TapeControl(string action) => false;
+    public bool TapeControl(string action)
+    {
+        if (string.IsNullOrWhiteSpace(action))
+        {
+            return false;
+        }
+
+        bool ok = action.ToUpperInvariant() switch
+        {
+            "PLAY" => _session.TapePlay(),
+            "STOP" => _session.TapeStop(),
+            "REWIND" => _session.TapeRewind(),
+            "EJECT" => _session.TapeEject(),
+            _ => false
+        };
+
+        RefreshPeripheralState();
+        return ok;
+    }
 
     public bool SendText(string text)
     {
@@ -794,6 +971,10 @@ public sealed partial class MsxViewModel :
         MountedCartridgeName = hasCart && !string.IsNullOrWhiteSpace(cartName)
             ? cartName
             : _localizationService.GetString("Msx_NoCartridgeLoaded");
+
+        HasTapeLoaded = _session.HasTapeLoaded;
+        IsTapePlaying = _session.IsTapePlaying;
+        OnPropertyChanged(nameof(LoadedTapePath));
     }
 
     private void UpdateRomBadge()

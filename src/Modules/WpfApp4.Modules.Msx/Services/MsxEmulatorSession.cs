@@ -42,6 +42,7 @@ public sealed class MsxEmulatorSession : IDisposable
     private readonly object _sync = new();
     private readonly object _frameSwapLock = new();
     private readonly WavStreamRecorder _wavRecorder = new();
+    private readonly MsxCassetteDeck _cassette = new();
     private BuiltMachine? _built;
     private uint[] _backBuffer = [];
     private uint[] _frontBuffer = [];
@@ -67,6 +68,18 @@ public sealed class MsxEmulatorSession : IDisposable
     public string? MountedDiskPath { get; private set; }
 
     public string? MountedCartridgePath { get; private set; }
+
+    public string? LoadedTapePath { get; private set; }
+
+    public bool HasTapeLoaded => _cassette.HasTape;
+
+    public bool IsTapePlaying => _cassette.IsPlaying;
+
+    public int TapeBlockCount => _cassette.BlockCount;
+
+    public string? TapeName => _cassette.TapeName;
+
+    public MsxCassetteDeck CassetteDeck => _cassette;
 
     public string? LastError { get; private set; }
 
@@ -115,6 +128,7 @@ public sealed class MsxEmulatorSession : IDisposable
             }
 
             _built!.Machine.Reset();
+            _cassette.Reset();
             TotalCycles = 0;
             PublishFrameUnsafe();
         }
@@ -131,6 +145,8 @@ public sealed class MsxEmulatorSession : IDisposable
             _built = null;
             MountedDiskPath = null;
             MountedCartridgePath = null;
+            _cassette.Eject();
+            LoadedTapePath = null;
             TotalCycles = 0;
 
             if (!EnsureInitializedUnsafe())
@@ -154,7 +170,7 @@ public sealed class MsxEmulatorSession : IDisposable
             }
 
             RunResult result = _built!.Machine.Run(CyclesPer60HzFrame, CancellationToken.None);
-            TotalCycles = _built.Machine.TotalCpuCycles;
+            TotalCycles += result.CyclesExecuted;
             PublishFrameUnsafe();
             return result.Reason == StopReason.BreakpointHit;
         }
@@ -165,6 +181,67 @@ public sealed class MsxEmulatorSession : IDisposable
     public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, AudioSampleRate);
 
     public string? StopWavRecording() => _wavRecorder.Stop();
+
+    public MsxSaveState CaptureSaveState()
+    {
+        lock (_sync)
+        {
+            if (!EnsureInitializedUnsafe())
+            {
+                throw new InvalidOperationException("MSX emulator is not initialized.");
+            }
+
+            CpuSnapshot cpu = _built!.Machine.Cpu.Capture();
+            MsxBus bus = (_built.Devices["bus"] as MsxBus)
+                ?? throw new InvalidOperationException("MSX bus is unavailable.");
+
+            return new MsxSaveState(
+                MsxSaveState.CurrentVersion,
+                SelectedBiosProfile.Id,
+                TotalCycles,
+                cpu,
+                bus.Memory.CaptureState(),
+                bus.Vdp.CaptureState(),
+                bus.Ay.CaptureState(),
+                bus.CaptureState());
+        }
+    }
+
+    public void RestoreSaveState(MsxSaveState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        lock (_sync)
+        {
+            if (!string.IsNullOrWhiteSpace(state.BiosProfileId))
+            {
+                MsxBiosProfile? profile = AvailableBiosProfiles.FirstOrDefault(
+                    p => string.Equals(p.Id, state.BiosProfileId, StringComparison.OrdinalIgnoreCase));
+                if (profile is not null && !Equals(profile, SelectedBiosProfile))
+                {
+                    SelectedBiosProfile = profile;
+                    _built = null;
+                    MountedDiskPath = null;
+                    MountedCartridgePath = null;
+                }
+            }
+
+            if (!EnsureInitializedUnsafe())
+            {
+                throw new InvalidOperationException("MSX emulator is not initialized.");
+            }
+
+            MsxBus bus = (_built!.Devices["bus"] as MsxBus)
+                ?? throw new InvalidOperationException("MSX bus is unavailable.");
+
+            bus.Memory.RestoreState(state.Memory);
+            bus.Vdp.RestoreState(state.Vdp);
+            bus.Ay.RestoreState(state.Ay);
+            bus.RestoreState(state.Bus);
+            _built.Machine.Cpu.Restore(state.Cpu);
+            TotalCycles = state.TotalCycles;
+            PublishFrameUnsafe();
+        }
+    }
 
     public bool TryCopyLatestFrameForCapture(out uint[] pixels, out int width, out int height)
     {
@@ -364,6 +441,73 @@ public sealed class MsxEmulatorSession : IDisposable
             bus.Eject();
             MountedCartridgePath = null;
             return true;
+        }
+    }
+
+    public bool LoadTape(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        lock (_sync)
+        {
+            LastError = null;
+            try
+            {
+                byte[] data = File.ReadAllBytes(path);
+                _cassette.Load(Path.GetFileName(path), data);
+                LoadedTapePath = path;
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+            {
+                LastError = ex.Message;
+                return false;
+            }
+        }
+    }
+
+    public bool TapePlay()
+    {
+        lock (_sync)
+        {
+            LastError = null;
+            return _cassette.Play();
+        }
+    }
+
+    public bool TapeStop()
+    {
+        lock (_sync)
+        {
+            LastError = null;
+            return _cassette.Stop();
+        }
+    }
+
+    public bool TapeRewind()
+    {
+        lock (_sync)
+        {
+            LastError = null;
+            return _cassette.Rewind();
+        }
+    }
+
+    public bool TapeEject()
+    {
+        lock (_sync)
+        {
+            LastError = null;
+            bool ejected = _cassette.Eject();
+            if (ejected)
+            {
+                LoadedTapePath = null;
+            }
+
+            return ejected;
         }
     }
 

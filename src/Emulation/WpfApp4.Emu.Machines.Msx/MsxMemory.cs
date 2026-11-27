@@ -1,5 +1,7 @@
 namespace WpfApp4.Emu.Machines.Msx;
 
+public sealed record MsxMemoryStateSnapshot(byte[] Ram, byte PrimarySlots, byte SecondarySlots);
+
 /// <summary>
 /// Sloty MSX1: BIOS w slocie 0, kartridż w slocie 1, slot 2 pusty, slot 3 = RAM
 /// (rozszerzony z ROM-em dysku CF-3300: RAM tylko w podslocie 3-0, ROM dysku + FDC w 3-1).
@@ -79,6 +81,22 @@ public sealed class MsxMemory : IMsxCartridgePort
         PrimarySlots = 0;
         _secondary = 0;
         Cartridge?.Reset();
+    }
+
+    public MsxMemoryStateSnapshot CaptureState() => new(
+        (byte[])Ram.Clone(),
+        PrimarySlots,
+        _secondary);
+
+    public void RestoreState(MsxMemoryStateSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (snapshot.Ram is null || snapshot.Ram.Length != Ram.Length)
+            throw new ArgumentException("MSX memory snapshot must contain 64 KiB of RAM.", nameof(snapshot));
+
+        snapshot.Ram.CopyTo(Ram, 0);
+        PrimarySlots = snapshot.PrimarySlots;
+        _secondary = snapshot.SecondarySlots;
     }
 
     private byte SlotOf(ushort address) => (byte)((PrimarySlots >> ((address >> 14) * 2)) & 3);

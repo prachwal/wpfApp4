@@ -1,5 +1,7 @@
 using System.IO;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Cpu.Z80;
+using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Machines.ZxSpectrum;
 using WpfApp4.Emu.Runtime;
 using WpfApp4.Emu.Runtime.Profiles;
@@ -46,6 +48,8 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
     public string RomSourceDescription { get; private set; } = "Missing ROMs";
 
     public long TotalCycles { get; private set; }
+
+    public string? MountedDiskPath { get; private set; }
 
     public string? MountedTapePath { get; private set; }
 
@@ -110,6 +114,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
             SelectedModel = model;
             LastError = null;
             _built = null;
+            MountedDiskPath = null;
             MountedTapePath = null;
             TotalCycles = 0;
 
@@ -246,6 +251,195 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
             return _built is not null && _built.Devices.TryGetValue("bus", out IDevice? dev) && dev is ZxBus bus
                 ? bus.GetJoystick(port)
                 : JoystickButtons.None;
+        }
+    }
+
+    public bool InsertDisk(string filePath, int driveIndex = 0)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || driveIndex is < 0 or > 1)
+        {
+            return false;
+        }
+
+        lock (_sync)
+        {
+            LastError = null;
+            if (!SelectedModel.HasPlus3SpecialPaging || !EnsureInitializedUnsafe())
+            {
+                return false;
+            }
+
+            if (!_built!.Devices.TryGetValue("bus", out IDevice? dev) || dev is not ZxBus bus || bus.Fdc is null)
+            {
+                return false;
+            }
+
+            try
+            {
+                byte[] bytes = File.ReadAllBytes(filePath);
+                DskImage image = DskImage.Load(bytes, writable: false);
+                bus.Fdc.QueueDisk(driveIndex, image);
+                if (driveIndex == 0)
+                {
+                    MountedDiskPath = filePath;
+                }
+
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+            {
+                LastError = ex.Message;
+                return false;
+            }
+        }
+    }
+
+    public bool EjectDisk(int driveIndex = 0)
+    {
+        if (driveIndex is < 0 or > 1)
+        {
+            return false;
+        }
+
+        lock (_sync)
+        {
+            LastError = null;
+            if (!SelectedModel.HasPlus3SpecialPaging || !EnsureInitializedUnsafe())
+            {
+                return false;
+            }
+
+            if (!_built!.Devices.TryGetValue("bus", out IDevice? dev) || dev is not ZxBus bus || bus.Fdc is null)
+            {
+                return false;
+            }
+
+            bus.Fdc.QueueDisk(driveIndex, null);
+            if (driveIndex == 0)
+            {
+                MountedDiskPath = null;
+            }
+
+            return true;
+        }
+    }
+
+    public ZxSaveState CaptureSaveState()
+    {
+        lock (_sync)
+        {
+            if (!EnsureInitializedUnsafe() || !TryGetBusAndCpuUnsafe(out ZxBus? bus, out CpuZ80? cpu))
+            {
+                throw new InvalidOperationException("ZX Spectrum machine is not initialized.");
+            }
+
+            return ZxSaveState.Capture(bus!, cpu!, TotalCycles);
+        }
+    }
+
+    public void RestoreSaveState(ZxSaveState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+
+        lock (_sync)
+        {
+            LastError = null;
+            ZxSpectrumModel? targetModel = ZxSpectrumModel.FindById(state.ModelId)
+                ?? throw new InvalidDataException($"Unknown ZX Spectrum model '{state.ModelId}'.");
+            SwitchModelIfNeededUnsafe(targetModel);
+
+            if (!EnsureInitializedUnsafe() || !TryGetBusAndCpuUnsafe(out ZxBus? bus, out CpuZ80? cpu))
+            {
+                throw new InvalidOperationException("ZX Spectrum ROMs are not available for the snapshot model.");
+            }
+
+            state.Restore(bus!, cpu!);
+            TotalCycles = state.TotalCycles;
+            PublishFrameUnsafe();
+        }
+    }
+
+    public byte[] SaveStateToBytes(string filePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        string ext = Path.GetExtension(filePath);
+
+        lock (_sync)
+        {
+            if (!EnsureInitializedUnsafe() || !TryGetBusAndCpuUnsafe(out ZxBus? bus, out CpuZ80? cpu))
+            {
+                throw new InvalidOperationException("ZX Spectrum machine is not initialized.");
+            }
+
+            if (string.Equals(ext, ".sna", StringComparison.OrdinalIgnoreCase))
+            {
+                return ZxSaveState.SaveSna(bus!, cpu!);
+            }
+
+            return ZxSaveState.Capture(bus!, cpu!, TotalCycles).Serialize();
+        }
+    }
+
+    public void LoadStateFromBytes(string filePath, byte[] data)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        ArgumentNullException.ThrowIfNull(data);
+
+        string ext = Path.GetExtension(filePath);
+        if (string.Equals(ext, ".zxstate", StringComparison.OrdinalIgnoreCase))
+        {
+            ZxSaveState state = ZxSaveState.Deserialize(data);
+            RestoreSaveState(state);
+            return;
+        }
+
+        lock (_sync)
+        {
+            LastError = null;
+            if (string.Equals(ext, ".sna", StringComparison.OrdinalIgnoreCase))
+            {
+                ZxSpectrumModel requiredModel = ZxSaveState.DetectSnaRequiredModel(data);
+                if (requiredModel.Has128Paging != SelectedModel.Has128Paging)
+                {
+                    SwitchModelIfNeededUnsafe(requiredModel);
+                }
+
+                if (!EnsureInitializedUnsafe() || !TryGetBusAndCpuUnsafe(out ZxBus? bus, out CpuZ80? cpu))
+                {
+                    throw new InvalidOperationException("ZX Spectrum ROMs are not available for the snapshot model.");
+                }
+
+                ZxSaveState.LoadSna(data, bus!, cpu!);
+                TotalCycles = 0;
+                PublishFrameUnsafe();
+                return;
+            }
+
+            if (string.Equals(ext, ".z80", StringComparison.OrdinalIgnoreCase))
+            {
+                ZxSpectrumModel requiredModel = ZxSaveState.DetectZ80RequiredModel(data);
+                bool needsSwitch = requiredModel.HasPlus3SpecialPaging
+                    ? !SelectedModel.HasPlus3SpecialPaging
+                    : requiredModel.Has128Paging
+                        ? !SelectedModel.Has128Paging
+                        : SelectedModel.Has128Paging;
+                if (needsSwitch)
+                {
+                    SwitchModelIfNeededUnsafe(requiredModel);
+                }
+
+                if (!EnsureInitializedUnsafe() || !TryGetBusAndCpuUnsafe(out ZxBus? bus, out CpuZ80? cpu))
+                {
+                    throw new InvalidOperationException("ZX Spectrum ROMs are not available for the snapshot model.");
+                }
+
+                ZxSaveState.LoadZ80(data, bus!, cpu!);
+                TotalCycles = 0;
+                PublishFrameUnsafe();
+                return;
+            }
+
+            throw new InvalidDataException($"Unsupported ZX Spectrum snapshot extension '{ext}'.");
         }
     }
 
@@ -427,6 +621,38 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
     }
 
     public static string ReadScreenText() => string.Empty;
+
+    private bool TryGetBusAndCpuUnsafe(out ZxBus? bus, out CpuZ80? cpu)
+    {
+        if (_built is not null
+            && _built.Devices.TryGetValue("bus", out IDevice? dev)
+            && dev is ZxBus zxBus
+            && _built.Machine.Cpu is CpuZ80 z80)
+        {
+            bus = zxBus;
+            cpu = z80;
+            return true;
+        }
+
+        bus = null;
+        cpu = null;
+        return false;
+    }
+
+    private void SwitchModelIfNeededUnsafe(ZxSpectrumModel targetModel)
+    {
+        if (Equals(SelectedModel, targetModel))
+        {
+            return;
+        }
+
+        SelectedModel = targetModel;
+        _built = null;
+        MountedDiskPath = null;
+        MountedTapePath = null;
+        TotalCycles = 0;
+        UpdateRomProbeStatus();
+    }
 
     private bool EnsureInitializedUnsafe()
     {

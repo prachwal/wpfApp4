@@ -101,6 +101,17 @@ public sealed class CpcBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<CpcFr
         _cpu?.SetIrq(false);
     }
 
+    public CpcBusState CaptureState() => new(_cycleRemainder, _tapeIn);
+
+    public void RestoreState(CpcBusState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentOutOfRangeException.ThrowIfNegative(state.CycleRemainder);
+        _cycleRemainder = state.CycleRemainder;
+        _tapeIn = state.TapeIn;
+        _cpu?.SetIrq(GateArray.Irq);
+    }
+
     /// <summary>Takty CPU (T-stany 4 MHz): co pełne 4 T jedna mikrosekunda Gate Array/CRTC/AY, potem linia IRQ do Z80.</summary>
     public void Advance(long cycles)
     {
@@ -189,3 +200,5 @@ public sealed class CpcBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<CpcFr
         _ => throw new ArgumentOutOfRangeException(nameof(port)),
     };
 }
+
+public sealed record CpcBusState(long CycleRemainder, bool TapeIn);

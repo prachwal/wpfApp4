@@ -2,6 +2,16 @@ using System.Runtime.CompilerServices;
 
 namespace WpfApp4.Emu.Machines.ZxSpectrum;
 
+/// <summary>Serializable snapshot of ZX Spectrum ULA video, audio, and interrupt timing state.</summary>
+public sealed record ZxUlaStateSnapshot(
+    int BorderColor,
+    bool MicOutput,
+    bool SpeakerOutput,
+    bool EarLevel,
+    bool InterruptActive,
+    long FrameTStates,
+    int FrameCounter);
+
 /// <summary>
 /// ZX Spectrum ULA: single-pass BGRA32 renderer (352x296 with border and FLASH), 8x5 keyboard matrix, port $FE I/O, and 50 Hz INT timing.
 /// </summary>
@@ -179,6 +189,30 @@ public sealed class ZxUla
                 dstX += 8;
             }
         }
+    }
+
+    public void SetBorderColor(int borderColor) => BorderColor = borderColor & 0x07;
+
+    public ZxUlaStateSnapshot CaptureState() => new(
+        BorderColor,
+        MicOutput,
+        SpeakerOutput,
+        EarLevel,
+        InterruptActive,
+        _frameTStates,
+        _frameCounter);
+
+    public void RestoreState(ZxUlaStateSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ClearKeys();
+        BorderColor = snapshot.BorderColor & 0x07;
+        MicOutput = snapshot.MicOutput;
+        SpeakerOutput = snapshot.SpeakerOutput;
+        EarLevel = snapshot.EarLevel;
+        InterruptActive = snapshot.InterruptActive;
+        _frameTStates = Math.Clamp(snapshot.FrameTStates, 0, _framePeriodTStates - 1);
+        _frameCounter = snapshot.FrameCounter;
     }
 
     public void Reset()

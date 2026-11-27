@@ -38,6 +38,7 @@ public sealed partial class EmulatorViewModel :
     IEmulatorCaptureController,
     IEmulatorDisplayOptions,
     IEmulatorProfileSelector,
+    IEmulatorStateController,
     IDisposable
 {
     private const int BootFrameCount = 145;
@@ -430,23 +431,89 @@ public sealed partial class EmulatorViewModel :
         if (value) Debugger.Refresh();
     }
 
+    public string StateFileExtension => ".c64state";
+
     [RelayCommand]
     private void QuickSave()
     {
+        _ = ((IEmulatorStateController)this).QuickSave();
+    }
+
+    bool IEmulatorStateController.QuickSave()
+    {
+        if (!IsPoweredOn)
+        {
+            return false;
+        }
+
         _session.EnsureInitialized();
         _quickSaveSlot = _session.CaptureSaveState();
         HasQuickSave = true;
         ActionStatusText = _localizationService.GetString("Emulator_QuickSavedStatus");
+        return true;
     }
 
     [RelayCommand(CanExecute = nameof(HasQuickSave))]
     private void QuickLoad()
     {
-        if (_quickSaveSlot is null) return;
+        _ = ((IEmulatorStateController)this).QuickLoad();
+    }
+
+    bool IEmulatorStateController.QuickLoad()
+    {
+        if (!IsPoweredOn || _quickSaveSlot is null)
+        {
+            return false;
+        }
+
         _session.RestoreSaveState(_quickSaveSlot);
         PresentLatestFrameOnUi();
         if (ShowDebugger) Debugger.Refresh();
         ActionStatusText = _localizationService.GetString("Emulator_QuickLoadedStatus");
+        return true;
+    }
+
+    public bool SaveStateToFile(string filePath)
+    {
+        if (!IsPoweredOn || string.IsNullOrWhiteSpace(filePath))
+        {
+            return false;
+        }
+
+        _session.EnsureInitialized();
+        byte[] bytes = _session.CaptureSaveState().Serialize();
+        string? dir = Path.GetDirectoryName(filePath);
+        if (!string.IsNullOrEmpty(dir))
+        {
+            Directory.CreateDirectory(dir);
+        }
+
+        File.WriteAllBytes(filePath, bytes);
+        ActionStatusText = _localizationService.Format("Emulator_StateSavedFormat", Path.GetFileName(filePath));
+        return true;
+    }
+
+    public bool LoadStateFromFile(string filePath)
+    {
+        if (!IsPoweredOn || string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+        {
+            return false;
+        }
+
+        try
+        {
+            C64SaveState state = C64SaveState.Deserialize(File.ReadAllBytes(filePath));
+            _session.RestoreSaveState(state);
+            PresentLatestFrameOnUi();
+            if (ShowDebugger) Debugger.Refresh();
+            ActionStatusText = _localizationService.Format("Emulator_StateLoadedFormat", Path.GetFileName(filePath));
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException)
+        {
+            ActionStatusText = ex.Message;
+            return false;
+        }
     }
 
     [RelayCommand]
@@ -462,10 +529,7 @@ public sealed partial class EmulatorViewModel :
 
         if (dialog.ShowDialog() == true)
         {
-            _session.EnsureInitialized();
-            byte[] bytes = _session.CaptureSaveState().Serialize();
-            File.WriteAllBytes(dialog.FileName, bytes);
-            ActionStatusText = _localizationService.Format("Emulator_StateSavedFormat", Path.GetFileName(dialog.FileName));
+            _ = SaveStateToFile(dialog.FileName);
         }
     }
 
@@ -481,18 +545,7 @@ public sealed partial class EmulatorViewModel :
 
         if (dialog.ShowDialog() == true)
         {
-            try
-            {
-                C64SaveState state = C64SaveState.Deserialize(File.ReadAllBytes(dialog.FileName));
-                _session.RestoreSaveState(state);
-                PresentLatestFrameOnUi();
-                if (ShowDebugger) Debugger.Refresh();
-                ActionStatusText = _localizationService.Format("Emulator_StateLoadedFormat", Path.GetFileName(dialog.FileName));
-            }
-            catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException)
-            {
-                ActionStatusText = ex.Message;
-            }
+            _ = LoadStateFromFile(dialog.FileName);
         }
     }
 

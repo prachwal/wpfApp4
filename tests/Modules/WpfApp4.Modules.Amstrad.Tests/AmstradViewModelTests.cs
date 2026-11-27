@@ -5,7 +5,9 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Devices.Crtc;
 using WpfApp4.Emu.Machines.Cpc;
+using WpfApp4.Emu.Runtime.Profiles;
 using WpfApp4.Modules.Amstrad.Services;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
@@ -511,9 +513,9 @@ public sealed class AmstradViewModelTests
         StubLocalizationService loc = new();
         using AmstradViewModel vm = new(session, settings, loc);
 
-        IEmulatorCaptureController capture = vm;
-        IEmulatorDisplayOptions display = vm;
-        IEmulatorProfileSelector profiles = vm;
+        IEmulatorCaptureController capture = Assert.IsAssignableFrom<IEmulatorCaptureController>(vm);
+        IEmulatorDisplayOptions display = Assert.IsAssignableFrom<IEmulatorDisplayOptions>(vm);
+        IEmulatorProfileSelector profiles = Assert.IsAssignableFrom<IEmulatorProfileSelector>(vm);
 
         // IEmulatorProfileSelector + persistence to UserSettings.MachineProfiles["amstrad"]
         Assert.Equal("cpc6128", profiles.SelectedProfileId);
@@ -574,6 +576,215 @@ public sealed class AmstradViewModelTests
             Assert.False(capture.IsRecordingWav);
             Assert.Equal(Path.GetFullPath(wavPath), stoppedPath);
             Assert.True(File.ReadAllBytes(wavPath).Length > 44);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void CpcSaveState_SerializeDeserializeAndRestore_PreservesFullMachineState()
+    {
+        byte[] rom32k = new byte[0x8000];
+        // Z80 program at 0x0000: LD A,0x5A; LD (0x4000),A; LD BC,0x1234; HALT
+        rom32k[0] = 0x3E; rom32k[1] = 0x5A;
+        rom32k[2] = 0x32; rom32k[3] = 0x00; rom32k[4] = 0x40;
+        rom32k[5] = 0x01; rom32k[6] = 0x34; rom32k[7] = 0x12;
+        rom32k[8] = 0x76;
+
+        byte[] amsdos = new byte[0x4000];
+        amsdos[0] = 0xAA;
+
+        BuiltMachine built = CpcMachine.Create(CpcModel.Cpc6128, rom32k, amsdos);
+        CpcBus bus = Assert.IsType<CpcBus>(built.Devices["bus"]);
+
+        // Execute the ROM snippet so CPU registers, cycles, and RAM are non-trivial
+        _ = built.Machine.Run(40, CancellationToken.None);
+        Assert.Equal((byte)0x5A, bus.Memory.Ram[0x4000]);
+
+        // Mutate Memory banking & ROM flags (config 1 maps bank 7 into slot 3 -> offset 0x1C000)
+        bus.Memory.SetRamConfiguration(1);
+        bus.Memory.Write(0xC123, 0x7E);
+        bus.Memory.LowerRomEnabled = false;
+        bus.Memory.UpperRomEnabled = true;
+        bus.Memory.UpperRom = 7;
+
+        // Mutate Gate Array
+        bus.GateArray.Write(0x10); // Select border pen (16)
+        bus.GateArray.Write(0x54); // Border color 0x14
+        bus.GateArray.Write(0x02); // Select pen 2
+        bus.GateArray.Write(0x4B); // Pen 2 color 0x0B
+        bus.GateArray.Write(0x82); // Requested mode 2 (keep ROM flags via memory above? Note: 0x82 enables lower+upper ROM!)
+        bus.Memory.LowerRomEnabled = false;
+        bus.Memory.UpperRom = 7;
+
+        // Mutate CRTC
+        bus.Crtc.Write(0, 12);
+        bus.Crtc.Write(1, 0x28);
+        bus.Crtc.Write(0, 13);
+        bus.Crtc.Write(1, 0x10);
+        bus.Crtc.Write(0, 6);
+
+        // Mutate AY & PPI
+        bus.Ay.Out(0, 7);
+        bus.Ay.Out(1, 0x38);
+        bus.Ay.Out(0, 8);
+        bus.Ay.Out(1, 0x0F);
+        bus.Ppi.Write(0, 0x33);
+        bus.Ppi.Write(2, 0x15); // motor on + row 5
+        bus.Ppi.Write(3, 0x09); // bit 4 = 1 (control word tracked)
+
+        // Advance bus by non-multiple-of-4 cycles to produce non-zero _cycleRemainder
+        bus.Advance(7);
+
+        CpcSaveState captured = CpcSaveState.Capture(CpcModel.Cpc6128, built.Machine.Cpu, bus, 98765);
+        byte[] jsonBytes = captured.Serialize();
+        CpcSaveState restored = CpcSaveState.Deserialize(jsonBytes);
+
+        Assert.Equal(CpcSaveState.CurrentVersion, restored.Version);
+        Assert.Equal(CpcModel.Cpc6128.Key, restored.ModelId);
+        Assert.Equal(98765, restored.TotalCycles);
+        Assert.Equal(captured.Cpu.State, restored.Cpu.State);
+        Assert.Equal(captured.Bus.CycleRemainder, restored.Bus.CycleRemainder);
+        Assert.Equal(captured.Ppi.ControlWord, restored.Ppi.ControlWord);
+        Assert.Equal(captured.Crtc.SelectedRegister, restored.Crtc.SelectedRegister);
+
+        // Reset machine completely so every register & byte diverges
+        built.Machine.Reset();
+        Assert.Equal((byte)0x00, bus.Memory.Ram[0x4000]);
+        Assert.Equal((byte)0x00, bus.Memory.Ram[0x1C123]);
+        Assert.True(bus.Memory.LowerRomEnabled);
+        Assert.Equal(0, bus.Memory.RamConfiguration);
+
+        // Restore into the machine and verify all subsystems
+        restored.RestoreTo(built.Machine.Cpu, bus);
+
+        Assert.Equal((byte)0x5A, bus.Memory.Ram[0x4000]);
+        Assert.Equal((byte)0x7E, bus.Memory.Ram[0x1C123]);
+        Assert.False(bus.Memory.LowerRomEnabled);
+        Assert.True(bus.Memory.UpperRomEnabled);
+        Assert.Equal((byte)7, bus.Memory.UpperRom);
+        Assert.Equal(1, bus.Memory.RamConfiguration);
+
+        Assert.Equal((byte)0x14, bus.GateArray.Ink(16));
+        Assert.Equal((byte)0x0B, bus.GateArray.Ink(2));
+        Assert.Equal(captured.GateArray.SelectedPen, bus.GateArray.CaptureState().SelectedPen);
+        Assert.Equal(captured.GateArray.RequestedMode, bus.GateArray.CaptureState().RequestedMode);
+
+        Crtc6545State crtcAfter = bus.Crtc.CaptureState();
+        Assert.Equal((byte)6, crtcAfter.SelectedRegister);
+        Assert.Equal((byte)0x28, crtcAfter.Registers[12]);
+        Assert.Equal((byte)0x10, crtcAfter.Registers[13]);
+        Assert.Equal(captured.Crtc.Column, crtcAfter.Column);
+        Assert.Equal(captured.Crtc.Row, crtcAfter.Row);
+        Assert.Equal(captured.Crtc.Raster, crtcAfter.Raster);
+
+        CpcPpiState ppiAfter = bus.Ppi.CaptureState();
+        Assert.Equal(captured.Ppi.PortA, ppiAfter.PortA);
+        Assert.Equal(captured.Ppi.PortC, ppiAfter.PortC);
+        Assert.Equal(captured.Ppi.ControlWord, ppiAfter.ControlWord);
+        Assert.Equal(captured.Ppi.MotorOn, ppiAfter.MotorOn);
+
+        Assert.Equal((byte)0x38, bus.Ay.ReadRegister(7));
+        Assert.Equal((byte)0x0F, bus.Ay.ReadRegister(8));
+        Assert.Equal(captured.Bus, bus.CaptureState());
+
+        CpuSnapshot cpuAfter = built.Machine.Cpu.Capture();
+        Assert.Equal(captured.Cpu.State, cpuAfter.State);
+
+        // Verify Deserialize rejects invalid version and unknown model
+        CpcSaveState badVersion = restored with { Version = 99 };
+        _ = Assert.Throws<InvalidDataException>(() => CpcSaveState.Deserialize(badVersion.Serialize()));
+        CpcSaveState badModel = restored with { ModelId = "cpc9999" };
+        _ = Assert.Throws<InvalidDataException>(() => CpcSaveState.Deserialize(badModel.Serialize()));
+    }
+
+    [Fact]
+    public void AmstradViewModel_StateController_QuickSaveQuickLoadAndFileRoundTripWork()
+    {
+        CpcEmulatorSession session = new();
+        StubUserSettingsService settings = new();
+        StubLocalizationService loc = new();
+        using AmstradViewModel vm = new(session, settings, loc);
+
+        IEmulatorStateController stateController = Assert.IsAssignableFrom<IEmulatorStateController>(vm);
+        Assert.Equal(".cpcstate", stateController.StateFileExtension);
+        Assert.False(stateController.HasQuickSave);
+        Assert.False(vm.QuickLoadCommand.CanExecute(null));
+        Assert.False(stateController.QuickLoad());
+
+        if (!session.HasValidRoms)
+        {
+            Assert.False(stateController.QuickSave());
+            return;
+        }
+
+        // Boot CPC 6128 to Ready prompt and capture snapshot
+        for (int i = 0; i < 60; i++)
+        {
+            vm.StepSingleFrameForTest();
+        }
+
+        CpcSaveState baseline = session.CaptureSaveState();
+        Assert.True(baseline.TotalCycles > 0);
+
+        // QuickSave (F5)
+        vm.QuickSaveCommand.Execute(null);
+        Assert.True(stateController.HasQuickSave);
+        Assert.True(vm.QuickLoadCommand.CanExecute(null));
+        Assert.Equal("Emulator_QuickSavedStatus", vm.StatusMessage);
+
+        // Advance machine further so cycles, CPU PC, and RAM diverge from baseline
+        vm.SendText("PRINT 12345\r");
+        for (int i = 0; i < 20; i++)
+        {
+            vm.StepSingleFrameForTest();
+        }
+
+        Assert.True(session.TotalCycles > baseline.TotalCycles);
+        CpcSaveState diverged = session.CaptureSaveState();
+        Assert.False(baseline.Memory.Ram.AsSpan().SequenceEqual(diverged.Memory.Ram));
+
+        // QuickLoad (F9) restores baseline CPU & RAM & TotalCycles
+        vm.QuickLoadCommand.Execute(null);
+        Assert.Equal(baseline.TotalCycles, session.TotalCycles);
+        Assert.Equal("Emulator_QuickLoadedStatus", vm.StatusMessage);
+        CpcSaveState afterQuickLoad = session.CaptureSaveState();
+        Assert.Equal(baseline.Cpu.State, afterQuickLoad.Cpu.State);
+        Assert.True(baseline.Memory.Ram.AsSpan().SequenceEqual(afterQuickLoad.Memory.Ram));
+
+        // SaveStateToFile / LoadStateFromFile (.cpcstate) round-trip
+        string tempDir = Path.Combine(Path.GetTempPath(), $"WpfApp4CpcState_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string statePath = Path.Combine(tempDir, "test.cpcstate");
+            Assert.True(stateController.SaveStateToFile(statePath));
+            Assert.True(File.Exists(statePath));
+            Assert.StartsWith("Emulator_StateSavedFormat:", vm.StatusMessage, StringComparison.Ordinal);
+
+            // Reset machine so CPU/RAM/cycles return to cold boot state
+            session.Reset();
+            Assert.Equal(0, session.TotalCycles);
+
+            // Load .cpcstate back and verify CPU & RAM restoration
+            Assert.True(stateController.LoadStateFromFile(statePath));
+            Assert.Equal(baseline.TotalCycles, session.TotalCycles);
+            Assert.StartsWith("Emulator_StateLoadedFormat:", vm.StatusMessage, StringComparison.Ordinal);
+
+            CpcSaveState afterFileLoad = session.CaptureSaveState();
+            Assert.Equal(baseline.Cpu.State, afterFileLoad.Cpu.State);
+            Assert.True(baseline.Memory.Ram.AsSpan().SequenceEqual(afterFileLoad.Memory.Ram));
+
+            // Invalid / missing file returns false gracefully
+            Assert.False(stateController.LoadStateFromFile(Path.Combine(tempDir, "missing.cpcstate")));
+            string corruptPath = Path.Combine(tempDir, "corrupt.cpcstate");
+            File.WriteAllText(corruptPath, "{not-valid-json");
+            Assert.False(stateController.LoadStateFromFile(corruptPath));
         }
         finally
         {

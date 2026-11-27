@@ -2,6 +2,18 @@ using System.Runtime.CompilerServices;
 
 namespace WpfApp4.Emu.Machines.ZxSpectrum;
 
+/// <summary>Serializable snapshot of ZX Spectrum RAM banks and paging state.</summary>
+public sealed record ZxMemoryStateSnapshot(
+    byte[][] RamBanks,
+    int RamPage,
+    int ScreenBank,
+    int RomBank,
+    bool PagingLocked,
+    bool SpecialMode,
+    int SpecialConfig,
+    byte Last7FFD,
+    byte Last1FFD);
+
 /// <summary>
 /// Hot-path ZX Spectrum memory map using a 4-slot 16 KB page table for zero-branch reads and writes.
 /// Supports 48K (1 ROM + 3 RAM banks), 128K/+2 (2 ROM + 8 RAM banks), and +3 (4 ROM + 8 RAM banks + special all-RAM mode).
@@ -122,6 +134,95 @@ public sealed class ZxMemory
         ArgumentOutOfRangeException.ThrowIfNegative(bank);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(bank, _ramBanks.Length);
         return _ramBanks[bank];
+    }
+
+    public void CopyToRamBank(int bank, ReadOnlySpan<byte> data)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(bank);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(bank, _ramBanks.Length);
+        if (data.Length != BankSize)
+        {
+            throw new ArgumentException($"RAM bank payload must be {BankSize} bytes, got {data.Length}.", nameof(data));
+        }
+
+        data.CopyTo(_ramBanks[bank]);
+    }
+
+    public void RestorePaging(byte port7FFD, byte port1FFD = 0)
+    {
+        RamPage = 0;
+        ScreenBank = _model.Has128Paging ? 5 : 0;
+        RomBank = 0;
+        PagingLocked = false;
+        SpecialMode = false;
+        SpecialConfig = 0;
+        Last7FFD = 0;
+        Last1FFD = 0;
+
+        if (_model.HasPlus3SpecialPaging)
+        {
+            WriteSpecialPlus3(port1FFD);
+        }
+
+        if (_model.Has128Paging)
+        {
+            WritePaging128(port7FFD);
+        }
+        else
+        {
+            RebuildPageMap();
+        }
+    }
+
+    public ZxMemoryStateSnapshot CaptureState()
+    {
+        byte[][] banks = new byte[_ramBanks.Length][];
+        for (int i = 0; i < _ramBanks.Length; i++)
+        {
+            banks[i] = (byte[])_ramBanks[i].Clone();
+        }
+
+        return new ZxMemoryStateSnapshot(
+            banks,
+            RamPage,
+            ScreenBank,
+            RomBank,
+            PagingLocked,
+            SpecialMode,
+            SpecialConfig,
+            Last7FFD,
+            Last1FFD);
+    }
+
+    public void RestoreState(ZxMemoryStateSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (snapshot.RamBanks is null || snapshot.RamBanks.Length != _ramBanks.Length)
+        {
+            throw new InvalidDataException(
+                $"RAM bank count mismatch for {_model.DisplayName}: expected {_ramBanks.Length}, got {snapshot.RamBanks?.Length ?? 0}.");
+        }
+
+        for (int i = 0; i < _ramBanks.Length; i++)
+        {
+            byte[] bank = snapshot.RamBanks[i];
+            if (bank is null || bank.Length != BankSize)
+            {
+                throw new InvalidDataException($"RAM bank {i} must be {BankSize} bytes.");
+            }
+
+            Array.Copy(bank, _ramBanks[i], BankSize);
+        }
+
+        RamPage = Math.Clamp(snapshot.RamPage, 0, _ramBanks.Length - 1);
+        ScreenBank = Math.Clamp(snapshot.ScreenBank, 0, _ramBanks.Length - 1);
+        RomBank = Math.Clamp(snapshot.RomBank, 0, _romBanks.Length - 1);
+        PagingLocked = _model.Has128Paging && snapshot.PagingLocked;
+        SpecialMode = _model.HasPlus3SpecialPaging && snapshot.SpecialMode;
+        SpecialConfig = snapshot.SpecialConfig & 3;
+        Last7FFD = snapshot.Last7FFD;
+        Last1FFD = snapshot.Last1FFD;
+        RebuildPageMap();
     }
 
     public void Reset()

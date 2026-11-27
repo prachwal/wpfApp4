@@ -109,6 +109,40 @@ public sealed class CpcMemory
         RebuildSlots();
     }
 
+    public CpcMemoryState CaptureState() => new(
+        (byte[])_ram.Clone(),
+        RamConfiguration,
+        _lowerRomEnabled,
+        _upperRomEnabled,
+        _upperRom);
+
+    public void RestoreState(CpcMemoryState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.Ram is null || state.Ram.Length != _ram.Length)
+        {
+            throw new ArgumentException($"CPC RAM snapshot length ({state.Ram?.Length ?? 0}) does not match machine RAM ({_ram.Length}).", nameof(state));
+        }
+
+        state.Ram.AsSpan().CopyTo(_ram);
+        _lowerRomEnabled = state.LowerRomEnabled;
+        _upperRomEnabled = state.UpperRomEnabled;
+        _upperRom = state.UpperRom;
+        if (_banked)
+        {
+            var config = state.RamConfiguration & 7;
+            RamConfiguration = config;
+            _banks = BankMappings[config];
+        }
+        else
+        {
+            RamConfiguration = 0;
+            _banks = BankMappings[0];
+        }
+
+        RebuildSlots();
+    }
+
     private void RebuildSlots()
     {
         for (var slot = 0; slot < 4; slot++)
@@ -152,3 +186,10 @@ public sealed class CpcMemory
         _ => throw new ArgumentOutOfRangeException(nameof(ramKb), ramKb, "CPC ma 64 albo 128 KB RAM."),
     };
 }
+
+public sealed record CpcMemoryState(
+    byte[] Ram,
+    int RamConfiguration,
+    bool LowerRomEnabled,
+    bool UpperRomEnabled,
+    byte UpperRom);

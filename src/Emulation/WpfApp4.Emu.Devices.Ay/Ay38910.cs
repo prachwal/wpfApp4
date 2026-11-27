@@ -6,6 +6,24 @@ namespace WpfApp4.Emu.Devices.Ay;
 
 public enum AyVariant { Ay38910, Ym2149 }
 
+public sealed record Ay38910StateSnapshot(
+    byte[] Registers,
+    byte SelectedRegister,
+    long ToneCounter0,
+    long ToneCounter1,
+    long ToneCounter2,
+    bool ToneLevel0,
+    bool ToneLevel1,
+    bool ToneLevel2,
+    int NoisePeriodCounter,
+    uint NoiseLfsr,
+    bool NoiseLevel,
+    long EnvelopeCycleCounter,
+    long EnvelopeProgress,
+    int DividerCounter,
+    long SampleAccumulator,
+    int Output);
+
 /// <summary>Generator dźwięku PSG AY-3-8910/YM2149 z trzema kanałami, szumem i obwiednią.</summary>
 public sealed class Ay38910 : IPortMapped, IMemoryMapped, IPcmOutput
 {
@@ -172,6 +190,55 @@ public sealed class Ay38910 : IPortMapped, IMemoryMapped, IPcmOutput
         _dividerCounter = 0;
         _sampleAccumulator = 0;
         _output = 0;
+        Pcm?.Clear();
+    }
+
+    public Ay38910StateSnapshot CaptureState() => new(
+        (byte[])_registers.Clone(),
+        _selectedRegister,
+        _toneCounter0,
+        _toneCounter1,
+        _toneCounter2,
+        _toneLevel0,
+        _toneLevel1,
+        _toneLevel2,
+        _noisePeriodCounter,
+        _noiseLfsr,
+        _noiseLevel,
+        _envelopeCycleCounter,
+        _envelopeProgress,
+        _dividerCounter,
+        _sampleAccumulator,
+        _output);
+
+    public void RestoreState(Ay38910StateSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (snapshot.Registers is null || snapshot.Registers.Length != 16)
+        {
+            throw new ArgumentException("AY snapshot must contain 16 registers.", nameof(snapshot));
+        }
+
+        for (int i = 0; i < 16; i++)
+        {
+            Write(i, snapshot.Registers[i]);
+        }
+
+        _selectedRegister = (byte)(snapshot.SelectedRegister & 0x0F);
+        _toneCounter0 = snapshot.ToneCounter0;
+        _toneCounter1 = snapshot.ToneCounter1;
+        _toneCounter2 = snapshot.ToneCounter2;
+        _toneLevel0 = snapshot.ToneLevel0;
+        _toneLevel1 = snapshot.ToneLevel1;
+        _toneLevel2 = snapshot.ToneLevel2;
+        _noisePeriodCounter = snapshot.NoisePeriodCounter;
+        _noiseLfsr = snapshot.NoiseLfsr == 0 ? 1u : snapshot.NoiseLfsr;
+        _noiseLevel = snapshot.NoiseLevel;
+        _envelopeCycleCounter = snapshot.EnvelopeCycleCounter;
+        _envelopeProgress = snapshot.EnvelopeProgress;
+        _dividerCounter = snapshot.DividerCounter;
+        _sampleAccumulator = snapshot.SampleAccumulator;
+        _output = snapshot.Output;
         Pcm?.Clear();
     }
 

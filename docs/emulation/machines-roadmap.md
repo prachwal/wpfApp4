@@ -29,17 +29,17 @@ Maszynowo czytelna checklista oczekiwań znajduje się w [machine-capabilities-c
 | :--- | :---: | :---: | :---: | :---: | :--- |
 | Power ON/OFF + Start/Stop + Reset | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorRuntimeController` |
 | Prędkość 100% / Unlimited + telemetria | ✅ | ✅ | ✅ | ✅ | |
-| Wybór modelu / zestawu ROM | ✅ | ✅ | ✅ | ✅ | Brak persystencji wyboru w `UserSettings` |
+| Wybór modelu / zestawu ROM + persystencja | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorProfileSelector` + `UserSettings.MachineProfiles` |
 | Filtr CRT (scanlines) + 4:3 DPI | ✅ | ✅ | ✅ | ✅ | |
 | Pasek komend BASIC/DOS + klawiatura | ✅ | ✅ | ✅ | ✅ | |
 | Gamepad → Joystick | ✅ | ✅ | ✅ | ✅ | |
 | MCP (`emulator_control` / `emulator_media`) | ✅ | ✅ | ✅ | ✅ | |
-| Zrzut ekranu PNG | ✅ | ❌ | ❌ | ❌ | Do ujednolicenia wspólnym serwisem |
-| Nagrywanie audio WAV | ✅ | ❌ | ❌ | ❌ | Do ujednolicenia wspólnym serwisem |
-| Save States (F5/F9 + plik) | ✅ | ❌ | ❌ | ❌ | Kontrakt `IEmulatorStateController` |
-| Debugger CPU / RAM / Breakpointy | ✅ (6502) | ❌ | ❌ | ❌ | Wspólny Debugger Z80 dla CPC + MSX + ZX |
-| Monitor monochromatyczny / zielony | ❌ | ✅ | ❌ | ❌ | Opcjonalny filtr post-processingu |
-| Pełna obsługa nośników platformy | ✅ | ✅ | 🟡 (brak `.cas`) | 🟡 (brak `.tzx`, `.sna`/`.z80`, `+3 .dsk`) | Rozszerzenia per maszyna |
+| Zrzut ekranu PNG | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorCaptureController` + `PngFrameExporter` |
+| Nagrywanie audio WAV | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorCaptureController` + `WavStreamRecorder` |
+| Save States (F5/F9 + plik) | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorStateController` (`.c64state`, `.cpcstate`, `.msxstate`, `.zxstate` + `.sna`/`.z80`) |
+| Debugger CPU / RAM / Breakpointy | ✅ (6502) | ❌ | ❌ | ❌ | Wspólny Debugger Z80 dla CPC + MSX + ZX (Faza 3) |
+| Monitor monochromatyczny / zielony / bursztynowy | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorDisplayOptions` (`MonitorPhosphorMode`) |
+| Pełna obsługa nośników platformy | ✅ | ✅ | ✅ (`.dsk`, `.rom`, `.cas`) | ✅ (`.tap`, `.tzx`, `+3 .dsk`, `.sna`/`.z80`) | Zrealizowane w Fazie 2 |
 
 ---
 

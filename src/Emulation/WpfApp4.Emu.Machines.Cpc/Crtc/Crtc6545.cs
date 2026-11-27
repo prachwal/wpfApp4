@@ -204,6 +204,57 @@ public sealed class Crtc6545 : IMemoryMapped, IPortMapped
         UpdateRegisterCaches();
     }
 
+    public Crtc6545State CaptureState() => new(
+        (byte)_selectedRegister,
+        (byte[])_registers.Clone(),
+        _cpuCycles,
+        _column,
+        _row,
+        _raster,
+        _verticalAdjust,
+        _inVerticalAdjust,
+        _interlaceField,
+        _syncConfigured,
+        _hasAdvanced,
+        _lightpenAddress,
+        _lastCharacterAddress,
+        _lightpenFlag,
+        _hasCharacterAddress,
+        _frame,
+        _hsync,
+        _vsync,
+        _displayEnable);
+
+    public void RestoreState(Crtc6545State state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.Registers is null || state.Registers.Length != _registers.Length)
+        {
+            throw new ArgumentException($"CRTC 6545 snapshot must contain {_registers.Length} registers.", nameof(state));
+        }
+
+        state.Registers.AsSpan().CopyTo(_registers);
+        _selectedRegister = (uint)(state.SelectedRegister & 0x1F);
+        _cpuCycles = state.CpuCycles;
+        _column = state.Column;
+        _row = state.Row;
+        _raster = state.Raster;
+        _verticalAdjust = state.VerticalAdjust;
+        _inVerticalAdjust = state.InVerticalAdjust;
+        _interlaceField = state.InterlaceField;
+        _syncConfigured = state.SyncConfigured;
+        _hasAdvanced = state.HasAdvanced;
+        _lightpenAddress = state.LightpenAddress;
+        _lastCharacterAddress = state.LastCharacterAddress;
+        _lightpenFlag = state.LightpenFlag;
+        _hasCharacterAddress = state.HasCharacterAddress;
+        _frame = state.Frame;
+        UpdateRegisterCaches();
+        _hsync = state.HSync;
+        _vsync = state.VSync;
+        _displayEnable = state.DisplayEnable;
+    }
+
     private byte ReadRegister(int register)
     {
         if ((uint)register >= (uint)_registers.Length) return 0xFF;
@@ -340,3 +391,24 @@ public sealed class Crtc6545 : IMemoryMapped, IPortMapped
         }
     }
 }
+
+public sealed record Crtc6545State(
+    byte SelectedRegister,
+    byte[] Registers,
+    long CpuCycles,
+    int Column,
+    int Row,
+    int Raster,
+    int VerticalAdjust,
+    bool InVerticalAdjust,
+    bool InterlaceField,
+    bool SyncConfigured,
+    bool HasAdvanced,
+    ushort LightpenAddress,
+    ushort LastCharacterAddress,
+    bool LightpenFlag,
+    bool HasCharacterAddress,
+    long Frame,
+    bool HSync,
+    bool VSync,
+    bool DisplayEnable);

@@ -88,15 +88,21 @@ public sealed class CpcGateArray(Crtc6545 crtc, CpcMemory memory)
 
     public void RestoreState(GateArrayState state)
     {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.Inks is null || state.Inks.Length != _inks.Length)
+        {
+            throw new ArgumentException($"Gate Array snapshot must contain {_inks.Length} ink entries.", nameof(state));
+        }
+
         for (var pen = 0; pen < _inks.Length; pen++)
         {
             _inks[pen] = state.Inks[pen];
             _inkArgb[pen] = HardwareColors[_inks[pen] & 0x1F];
         }
 
-        _selectedPen = state.SelectedPen;
-        _requestedMode = state.RequestedMode;
-        Mode = state.Mode;
+        _selectedPen = Math.Clamp(state.SelectedPen, 0, BorderPen);
+        _requestedMode = state.RequestedMode & 3;
+        Mode = state.Mode & 3;
         Irq = state.Irq;
         _counter = state.Counter;
         _vsyncDelay = state.VsyncDelay;

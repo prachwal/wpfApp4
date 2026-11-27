@@ -13,6 +13,10 @@
       <Setter Property="BorderThickness" Value="1" />
     </Style>
   </UserControl.Resources>
+  <UserControl.InputBindings>
+    <KeyBinding Key="F5" Command="{Binding QuickSaveCommand}" />
+    <KeyBinding Key="F9" Command="{Binding QuickLoadCommand}" />
+  </UserControl.InputBindings>
 
   <Grid Margin="20,16,20,16">
     <Grid.RowDefinitions>
@@ -97,6 +101,34 @@
                     Width="96" />
         </WrapPanel>
         <WrapPanel HorizontalAlignment="Right" VerticalAlignment="Center">
+          <Button AutomationProperties.AutomationId="MsxQuickSaveButton"
+                  Content="F5 Save"
+                  Command="{Binding QuickSaveCommand}"
+                  IsEnabled="{Binding IsPoweredOn}"
+                  Padding="8,3"
+                  FontSize="11"
+                  Margin="0,0,4,0" />
+          <Button AutomationProperties.AutomationId="MsxQuickLoadButton"
+                  Content="F9 Load"
+                  Command="{Binding QuickLoadCommand}"
+                  IsEnabled="{Binding IsPoweredOn}"
+                  Padding="8,3"
+                  FontSize="11"
+                  Margin="0,0,6,0" />
+          <Button AutomationProperties.AutomationId="MsxSaveStateButton"
+                  Content="{Binding Loc[Emulator_SaveStateButton]}"
+                  Command="{Binding SaveStateFileCommand}"
+                  IsEnabled="{Binding IsPoweredOn}"
+                  Padding="8,3"
+                  FontSize="11"
+                  Margin="0,0,4,0" />
+          <Button AutomationProperties.AutomationId="MsxLoadStateButton"
+                  Content="{Binding Loc[Emulator_LoadStateButton]}"
+                  Command="{Binding LoadStateFileCommand}"
+                  IsEnabled="{Binding IsPoweredOn}"
+                  Padding="8,3"
+                  FontSize="11"
+                  Margin="0,0,6,0" />
           <Button AutomationProperties.AutomationId="MsxScreenshotButton"
                   Content="PNG"
                   Command="{Binding CaptureScreenshotCommand}"

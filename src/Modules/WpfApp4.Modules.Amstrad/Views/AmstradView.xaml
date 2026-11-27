@@ -14,6 +14,11 @@
     </Style>
   </UserControl.Resources>
 
+  <UserControl.InputBindings>
+    <KeyBinding Key="F5" Command="{Binding QuickSaveCommand}" />
+    <KeyBinding Key="F9" Command="{Binding QuickLoadCommand}" />
+  </UserControl.InputBindings>
+
   <Grid Margin="20,16,20,16">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
@@ -97,6 +102,30 @@
                     Width="96" />
         </WrapPanel>
         <WrapPanel HorizontalAlignment="Right" VerticalAlignment="Center">
+          <Button AutomationProperties.AutomationId="AmstradQuickSaveButton"
+                  Content="F5 Save"
+                  Command="{Binding QuickSaveCommand}"
+                  Padding="8,3"
+                  FontSize="11"
+                  Margin="0,0,4,0" />
+          <Button AutomationProperties.AutomationId="AmstradQuickLoadButton"
+                  Content="F9 Load"
+                  Command="{Binding QuickLoadCommand}"
+                  Padding="8,3"
+                  FontSize="11"
+                  Margin="0,0,6,0" />
+          <Button AutomationProperties.AutomationId="AmstradSaveStateButton"
+                  Content="{Binding Loc[Emulator_SaveStateButton]}"
+                  Command="{Binding SaveStateFileCommand}"
+                  Padding="8,3"
+                  FontSize="11"
+                  Margin="0,0,4,0" />
+          <Button AutomationProperties.AutomationId="AmstradLoadStateButton"
+                  Content="{Binding Loc[Emulator_LoadStateButton]}"
+                  Command="{Binding LoadStateFileCommand}"
+                  Padding="8,3"
+                  FontSize="11"
+                  Margin="0,0,6,0" />
           <Button AutomationProperties.AutomationId="AmstradScreenshotButton"
                   Content="PNG"
                   Command="{Binding CaptureScreenshotCommand}"

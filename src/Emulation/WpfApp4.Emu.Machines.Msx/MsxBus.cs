@@ -5,6 +5,13 @@ using WpfApp4.Emu.Devices.Tms9918;
 
 namespace WpfApp4.Emu.Machines.Msx;
 
+public sealed record MsxBusStateSnapshot(
+    byte PortC,
+    byte R15,
+    long FrameCycle,
+    int NextLine,
+    long AyRemainder);
+
 /// <summary>
 /// Magistrala MSX1: sloty (<see cref="MsxMemory"/>), porty dekodowane młodszym bajtem (VDP 0x98/0x99, AY 0xA0–0xA2,
 /// PPI 0xA8–0xAB; nieobsłużone IN = 0xFF), takt urządzeń: AY co 2 T (1,79 MHz), VDP raz na ramkę 59 736 T
@@ -101,6 +108,33 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
         _nextLine = 0;
         _ayRemainder = 0;
         _cpu?.SetIrq(false);
+    }
+
+    public MsxBusStateSnapshot CaptureState() => new(
+        PortC,
+        _r15,
+        _frameCycle,
+        _nextLine,
+        _ayRemainder);
+
+    public void RestoreState(MsxBusStateSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentOutOfRangeException.ThrowIfNegative(snapshot.FrameCycle);
+        ArgumentOutOfRangeException.ThrowIfNegative(snapshot.NextLine);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(snapshot.NextLine, 192);
+        ArgumentOutOfRangeException.ThrowIfNegative(snapshot.AyRemainder);
+
+        PortC = snapshot.PortC;
+        _r15 = snapshot.R15;
+        _frameCycle = snapshot.FrameCycle;
+        _nextLine = snapshot.NextLine;
+        _ayRemainder = snapshot.AyRemainder;
+        Volatile.Write(ref _resetRequested, 0);
+        UpdateJoystickPort();
+        Vdp.RenderFramePreserveStatus(_indices);
+        PublishFrame();
+        _cpu?.SetIrq(Vdp.IntPending);
     }
 
     /// <summary>T-stany Z80: klawiatura, FDC, AY (co 2 T), licznik ramki (render linia po linii, F po linii 191, zawinięcie co 59 736 T), na końcu linia IRQ.</summary>

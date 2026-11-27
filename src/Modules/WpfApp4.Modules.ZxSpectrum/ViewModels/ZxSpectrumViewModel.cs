@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -28,6 +29,7 @@ public sealed partial class ZxSpectrumViewModel :
     IEmulatorCaptureController,
     IEmulatorDisplayOptions,
     IEmulatorProfileSelector,
+    IEmulatorStateController,
     IDisposable
 {
     public const string SpeedRealtime = "100%";
@@ -43,6 +45,7 @@ public sealed partial class ZxSpectrumViewModel :
     private Thread? _emuThread;
     private uint[] _uiFrameBuffer = [];
     private WriteableBitmap? _screenBitmap;
+    private ZxSaveState? _quickSaveSlot;
     private long _lastPresentedVersion = -1;
     private long _emuFramesCompleted;
     private long _lastFpsFrameCount;
@@ -117,7 +120,22 @@ public sealed partial class ZxSpectrumViewModel :
 
     public string SelectedProfileId => SelectedModel.Id;
 
+    public string StateFileExtension => ".zxstate";
+
     public ZxControllerViewModel Controller { get; }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(QuickLoadCommand))]
+    public partial bool HasQuickSave { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasFloppyDrive { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasDiskInserted { get; set; }
+
+    [ObservableProperty]
+    public partial string MountedDiskName { get; set; } = string.Empty;
 
     [ObservableProperty]
     public partial ZxSpectrumModel SelectedModel { get; set; } = ZxSpectrumEmulatorSession.AvailableModels[0];
@@ -287,12 +305,170 @@ public sealed partial class ZxSpectrumViewModel :
         {
             Title = _localizationService.GetString("Zx_TapeBrowseTitle"),
             InitialDirectory = SampleDirectoryLocator.Resolve("zxspectrum") ?? string.Empty,
-            Filter = "ZX Spectrum Tape Images (*.tap)|*.tap|All files (*.*)|*.*"
+            Filter = "ZX Spectrum Tape Images (*.tap;*.tzx)|*.tap;*.tzx|All files (*.*)|*.*"
         };
 
         if (dialog.ShowDialog() == true)
         {
             _ = LoadTape(dialog.FileName);
+        }
+    }
+
+    [RelayCommand]
+    private void InsertDiskFile()
+    {
+        OpenFileDialog dialog = new()
+        {
+            Title = _localizationService.GetString("Amstrad_DiskBrowseTitle"),
+            InitialDirectory = SampleDirectoryLocator.Resolve("zxspectrum") ?? string.Empty,
+            Filter = "ZX Spectrum +3 Disk Images (*.dsk)|*.dsk|All files (*.*)|*.*"
+        };
+
+        if (dialog.ShowDialog() == true)
+        {
+            _ = InsertDisk(dialog.FileName);
+        }
+    }
+
+    [RelayCommand]
+    private void EjectDiskFile() => _ = EjectDisk(0);
+
+    [RelayCommand]
+    private void QuickSave()
+    {
+        _ = ((IEmulatorStateController)this).QuickSave();
+    }
+
+    bool IEmulatorStateController.QuickSave()
+    {
+        if (!IsPoweredOn || !_session.EnsureInitialized())
+        {
+            return false;
+        }
+
+        _quickSaveSlot = _session.CaptureSaveState();
+        HasQuickSave = true;
+        StatusMessage = _localizationService.GetString("Emulator_QuickSavedStatus");
+        return true;
+    }
+
+    [RelayCommand(CanExecute = nameof(HasQuickSave))]
+    private void QuickLoad()
+    {
+        _ = ((IEmulatorStateController)this).QuickLoad();
+    }
+
+    bool IEmulatorStateController.QuickLoad()
+    {
+        if (!IsPoweredOn || _quickSaveSlot is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            _session.RestoreSaveState(_quickSaveSlot);
+            SyncSelectedModelFromSession();
+            UpdateRomBadge();
+            SyncAudioFromSettings(_userSettingsService.Current);
+            RefreshPeripheralState();
+            _lastPresentedVersion = -1;
+            DispatchUi(PresentLatestFrameOnUi);
+            StatusMessage = _localizationService.GetString("Emulator_QuickLoadedStatus");
+            return true;
+        }
+        catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException)
+        {
+            StatusMessage = ex.Message;
+            return false;
+        }
+    }
+
+    [RelayCommand]
+    private void SaveStateFile()
+    {
+        SaveFileDialog dialog = new()
+        {
+            Title = _localizationService.GetString("Emulator_SaveStateTitle"),
+            InitialDirectory = SampleDirectoryLocator.Resolve("zxspectrum") ?? string.Empty,
+            FileName = $"{MachineId}-state{StateFileExtension}",
+            DefaultExt = StateFileExtension,
+            Filter = "ZX Spectrum Save State (*.zxstate)|*.zxstate|ZX Spectrum Snapshot (*.sna)|*.sna|All files (*.*)|*.*"
+        };
+
+        if (dialog.ShowDialog() == true)
+        {
+            _ = SaveStateToFile(dialog.FileName);
+        }
+    }
+
+    [RelayCommand]
+    private void LoadStateFile()
+    {
+        OpenFileDialog dialog = new()
+        {
+            Title = _localizationService.GetString("Emulator_LoadStateTitle"),
+            InitialDirectory = SampleDirectoryLocator.Resolve("zxspectrum") ?? string.Empty,
+            Filter = "ZX Spectrum States & Snapshots (*.zxstate;*.sna;*.z80)|*.zxstate;*.sna;*.z80|All files (*.*)|*.*"
+        };
+
+        if (dialog.ShowDialog() == true)
+        {
+            _ = LoadStateFromFile(dialog.FileName);
+        }
+    }
+
+    public bool SaveStateToFile(string filePath)
+    {
+        if (!IsPoweredOn || string.IsNullOrWhiteSpace(filePath) || !_session.EnsureInitialized())
+        {
+            return false;
+        }
+
+        try
+        {
+            byte[] bytes = _session.SaveStateToBytes(filePath);
+            string? dir = Path.GetDirectoryName(filePath);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            File.WriteAllBytes(filePath, bytes);
+            StatusMessage = _localizationService.Format("Emulator_StateSavedFormat", Path.GetFileName(filePath));
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            StatusMessage = ex.Message;
+            return false;
+        }
+    }
+
+    public bool LoadStateFromFile(string filePath)
+    {
+        if (!IsPoweredOn || string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+        {
+            return false;
+        }
+
+        try
+        {
+            byte[] data = File.ReadAllBytes(filePath);
+            _session.LoadStateFromBytes(filePath, data);
+            SyncSelectedModelFromSession();
+            UpdateRomBadge();
+            SyncAudioFromSettings(_userSettingsService.Current);
+            RefreshPeripheralState();
+            _lastPresentedVersion = -1;
+            DispatchUi(PresentLatestFrameOnUi);
+            StatusMessage = _localizationService.Format("Emulator_StateLoadedFormat", Path.GetFileName(filePath));
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException or JsonException or UnauthorizedAccessException)
+        {
+            StatusMessage = ex.Message;
+            return false;
         }
     }
 
@@ -370,7 +546,7 @@ public sealed partial class ZxSpectrumViewModel :
         MachineId,
         SelectedModel.DisplayName,
         IsRunning,
-        null,
+        _session.MountedDiskPath,
         _session.MountedTapePath,
         TapeStatus,
         ZxSpectrumEmulatorSession.ReadScreenText(),
@@ -441,9 +617,28 @@ public sealed partial class ZxSpectrumViewModel :
         return true;
     }
 
-    public bool InsertDisk(string filePath, int driveIndex = 0) => false;
+    public bool InsertDisk(string filePath, int driveIndex = 0)
+    {
+        bool ok = _session.InsertDisk(filePath, driveIndex);
+        RefreshPeripheralState();
+        if (ok)
+        {
+            StatusMessage = Path.GetFileName(filePath);
+        }
+        else if (!string.IsNullOrWhiteSpace(_session.LastError))
+        {
+            StatusMessage = _session.LastError;
+        }
 
-    public bool EjectDisk(int driveIndex = 0) => false;
+        return ok;
+    }
+
+    public bool EjectDisk(int driveIndex = 0)
+    {
+        bool ok = _session.EjectDisk(driveIndex);
+        RefreshPeripheralState();
+        return ok;
+    }
 
     public bool LoadTape(string filePath)
     {
@@ -748,6 +943,12 @@ public sealed partial class ZxSpectrumViewModel :
 
     private void RefreshPeripheralState()
     {
+        HasFloppyDrive = _session.SelectedModel.HasPlus3SpecialPaging;
+        HasDiskInserted = !string.IsNullOrWhiteSpace(_session.MountedDiskPath);
+        MountedDiskName = HasDiskInserted
+            ? Path.GetFileName(_session.MountedDiskPath!)
+            : _localizationService.GetString("Emulator_NoDiskInserted");
+
         ZxTapeState state = _session.GetTapeState();
         HasTapeLoaded = state.HasTape;
         IsTapePlaying = state.IsPlaying;
@@ -760,6 +961,18 @@ public sealed partial class ZxSpectrumViewModel :
             : state.IsPlaying
                 ? string.Create(CultureInfo.InvariantCulture, $"Playing • {state.ProgressPercent:F0}%")
                 : string.Create(CultureInfo.InvariantCulture, $"Stopped • {state.ProgressPercent:F0}%");
+    }
+
+    private void SyncSelectedModelFromSession()
+    {
+        if (Equals(SelectedModel, _session.SelectedModel))
+        {
+            return;
+        }
+
+        _isSyncingModel = true;
+        SelectedModel = _session.SelectedModel;
+        _isSyncingModel = false;
     }
 
     private void UpdateRomBadge()

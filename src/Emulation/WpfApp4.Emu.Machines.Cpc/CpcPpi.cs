@@ -11,12 +11,16 @@ public sealed class CpcPpi(Ay38910 ay, CpcKeyboard keyboard, Func<bool> vsync, F
 {
     private const int PortBBase = 0x7E; // marka 111 (bity 1–3), /EXP = 1 (bit 5), drukarka zajęta = 1 (bit 6), 50 Hz (bit 4)
     private byte _portA;
+    private byte _controlWord;
 
     /// <summary>Zatrzask portu A (dane PSG) – do migawki.</summary>
     public byte PortA => _portA;
 
     /// <summary>Zatrzask portu C (wyjście): bity 0–3 wiersz klawiatury, bit 4 silnik, bit 5 zapis kasety, bity 7–6 funkcja PSG.</summary>
     public byte PortC { get; private set; }
+
+    /// <summary>Ostatnie słowo sterujące zapisane do rejestru 3 PPI.</summary>
+    public byte ControlWord => _controlWord;
 
     public bool MotorOn => (PortC & 0x10) != 0;
     public bool TapeOut => (PortC & 0x20) != 0;
@@ -50,7 +54,26 @@ public sealed class CpcPpi(Ay38910 ay, CpcKeyboard keyboard, Func<bool> vsync, F
     {
         _portA = 0;
         PortC = 0;
+        _controlWord = 0;
         ay.PortAInput = keyboard.ReadRow(0);
+    }
+
+    public CpcPpiState CaptureState() => new(
+        _portA,
+        ReadPortB(),
+        PortC,
+        _controlWord,
+        MotorOn,
+        TapeOut,
+        PortC & 0x0F);
+
+    public void RestoreState(CpcPpiState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        _portA = state.PortA;
+        PortC = state.PortC;
+        _controlWord = state.ControlWord;
+        ay.PortAInput = keyboard.ReadRow(PortC & 0x0F);
     }
 
     private byte ReadPortB()
@@ -63,6 +86,7 @@ public sealed class CpcPpi(Ay38910 ay, CpcKeyboard keyboard, Func<bool> vsync, F
     // Słowo sterujące: bit 7 = tryb (zeruje zatrzaski), bit 7 = 0 = ustaw/zeruj bit portu C ((v >> 1) & 7; wartość v & 1).
     private void WriteControl(byte value)
     {
+        _controlWord = value;
         if ((value & 0x80) != 0)
         {
             _portA = 0;
@@ -95,3 +119,12 @@ public sealed class CpcPpi(Ay38910 ay, CpcKeyboard keyboard, Func<bool> vsync, F
         }
     }
 }
+
+public sealed record CpcPpiState(
+    byte PortA,
+    byte PortB,
+    byte PortC,
+    byte ControlWord,
+    bool MotorOn,
+    bool TapeOut,
+    int KeyboardRow);

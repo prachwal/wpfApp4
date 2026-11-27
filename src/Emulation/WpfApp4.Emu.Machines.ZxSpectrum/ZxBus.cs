@@ -2,12 +2,22 @@ using System.Runtime.CompilerServices;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Devices.Audio;
 using WpfApp4.Emu.Devices.Ay;
+using WpfApp4.Emu.Devices.Fdc;
 
 namespace WpfApp4.Emu.Machines.ZxSpectrum;
 
+/// <summary>Serializable snapshot of ZX Spectrum bus state (memory, ULA, AY, and timing accumulators).</summary>
+public sealed record ZxBusStateSnapshot(
+    string ModelId,
+    ZxMemoryStateSnapshot Memory,
+    ZxUlaStateSnapshot Ula,
+    Ay38910StateSnapshot? Ay,
+    long AyRemainder,
+    long SampleAccumulator);
+
 /// <summary>
 /// ZX Spectrum system bus: 16-bit memory map, ULA ($FE), 128K/$7FFD and +3/$1FFD paging,
-/// AY-3-8910 ($FFFD/$BFFD), Kempston joystick ($1F), tape EAR, 44.1 kHz mixed audio, and thread-safe BGRA32 frames.
+/// AY-3-8910 ($FFFD/$BFFD), +3 uPD765 FDC ($2FFD/$3FFD), Kempston joystick ($1F), tape EAR, 44.1 kHz mixed audio, and thread-safe BGRA32 frames.
 /// </summary>
 public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudioStreamSource, IJoystickInput
 {
@@ -41,6 +51,7 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
         Keyboard = keyboard ?? throw new ArgumentNullException(nameof(keyboard));
         Tape = tape ?? throw new ArgumentNullException(nameof(tape));
         Ay = model.HasAy ? new Ay38910(model.ClockHz / 2) : null;
+        Fdc = model.HasPlus3SpecialPaging ? new Upd765(driveCount: 2, cpuClockHz: model.ClockHz) : null;
     }
 
     public string Name => $"{Model.DisplayName} bus";
@@ -57,6 +68,8 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
 
     public Ay38910? Ay { get; }
 
+    public Upd765? Fdc { get; }
+
     public void AttachCpu(IInterruptible cpu) => _cpu = cpu ?? throw new ArgumentNullException(nameof(cpu));
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -70,6 +83,19 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
         if ((port & 0xFF) == 0x1F)
         {
             return _kempstonByte;
+        }
+
+        if (Fdc is not null)
+        {
+            if ((port & 0xF002) == 0x2000)
+            {
+                return Fdc.ReadStatus();
+            }
+
+            if ((port & 0xF002) == 0x3000)
+            {
+                return Fdc.ReadData();
+            }
         }
 
         if (Ay is not null && (port & 0xC002) == 0xC000)
@@ -92,11 +118,17 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
             if ((port & 0xF002) == 0x1000)
             {
                 Memory.WriteSpecialPlus3(value);
+                Fdc?.SetMotor((value & 0x08) != 0);
             }
 
             if ((port & 0xC002) == 0x4000)
             {
                 Memory.WritePaging128(value);
+            }
+
+            if ((port & 0xF002) == 0x3000)
+            {
+                Fdc?.WriteData(value);
             }
         }
         else if (Model.Has128Paging && (port & 0x8002) == 0)
@@ -129,6 +161,7 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
         Keyboard.Reset();
         Tape.Reset();
         Ay?.Reset();
+        Fdc?.Reset();
 
         _ayRemainder = 0;
         _sampleAccumulator = 0;
@@ -139,13 +172,7 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
         _lastSample = 0;
         _pcm.Clear();
 
-        Ula.RenderFrame(Memory.GetScreenBankSpan(), _backFrame);
-        lock (_frameLock)
-        {
-            Array.Copy(_backFrame, _frontFrame, _frontFrame.Length);
-            _frameVersion++;
-        }
-
+        RefreshFrame();
         _cpu?.SetIrq(false);
     }
 
@@ -160,6 +187,7 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
         Keyboard.Advance(cycles);
         Tape.Advance(cycles);
         Ula.EarLevel = Tape.EarLevel;
+        Fdc?.Tick((int)Math.Min(cycles, int.MaxValue));
 
         AdvanceAudioAndAy(cycles);
 
@@ -174,6 +202,57 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
         }
 
         _cpu?.SetIrq(Ula.InterruptActive);
+    }
+
+    public ZxBusStateSnapshot CaptureState() => new(
+        Model.Id,
+        Memory.CaptureState(),
+        Ula.CaptureState(),
+        Ay?.CaptureState(),
+        _ayRemainder,
+        _sampleAccumulator);
+
+    public void RestoreState(ZxBusStateSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (!string.Equals(snapshot.ModelId, Model.Id, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidDataException($"Model mismatch: expected {Model.Id}, got {snapshot.ModelId}.");
+        }
+
+        Memory.RestoreState(snapshot.Memory);
+        Ula.RestoreState(snapshot.Ula);
+        Keyboard.Reset();
+        if (Ay is not null && snapshot.Ay is not null)
+        {
+            Ay.RestoreState(snapshot.Ay);
+        }
+        else
+        {
+            Ay?.Reset();
+        }
+
+        _ayRemainder = snapshot.AyRemainder;
+        _sampleAccumulator = snapshot.SampleAccumulator;
+        _beeperTargetSum = 0;
+        _sampleCyclesAccumulated = 0;
+        _beeperLp = 0;
+        _beeperDc = 0;
+        _lastSample = 0;
+        _pcm.Clear();
+
+        RefreshFrame();
+        _cpu?.SetIrq(Ula.InterruptActive);
+    }
+
+    public void RefreshFrame()
+    {
+        Ula.RenderFrame(Memory.GetScreenBankSpan(), _backFrame);
+        lock (_frameLock)
+        {
+            Array.Copy(_backFrame, _frontFrame, _frontFrame.Length);
+            _frameVersion++;
+        }
     }
 
     // --- Video ---
