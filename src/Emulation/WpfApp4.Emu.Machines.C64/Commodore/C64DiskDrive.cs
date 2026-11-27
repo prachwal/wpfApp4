@@ -1,0 +1,523 @@
+using System.Diagnostics;
+using System.IO;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Devices.Fdc;
+using WpfApp4.Emu.Devices.Serial;
+
+namespace WpfApp4.Emu.Machines.Commodore;
+
+/// <summary>
+/// Stacja 1541 (urządzenie 8) na poziomie KERNAL-a: zamiast emulować magistralę IEC i drugi procesor, przechwytuje LOAD (wejście $F4A5)
+/// i SAVE (wejście $F5DD) i czyta/pisze pliki wprost z obrazu D64 (albo z pojedynczego PRG, wkładanego jak dyskietka).
+/// Obsługuje LOAD/SAVE przez HLE KERNAL-a oraz podstawowe kanały IEC OPEN/PRINT#/INPUT# dla plików CBM. Nie emuluje programów z własnym turbo ani procesora 1541.
+/// </summary>
+public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
+{
+    private sealed class IecChannel
+    {
+        public string Name = string.Empty;
+        public bool Writable;
+        public D64Image.FileType Type = D64Image.FileType.Seq;
+        public byte[] Data = [];
+        public int Position;
+        public D64Image.Entry? Entry;
+    }
+
+    private readonly Dictionary<byte, IecChannel> _iecChannels = [];
+    private readonly List<byte> _iecName = [];
+    private readonly List<byte> _iecWriteData = [];
+    private readonly List<byte> _iecCommand = [];
+    private byte[] _iecStatus = "00, OK,00,00\r"u8.ToArray();
+    private byte _iecSecondary;
+    private bool _iecCollectingName;
+    private bool _iecCollectingData;
+    private bool _iecCollectingCommand;
+    /// <summary>Komorki zerowej strony, w ktorych KERNAL maszyny przekazuje parametry LOAD/SAVE (C64/VIC-20: $B7/$BB/$BA/$B9, koniec w $AE; Plus/4: $AB/$AF/$AE/$AD).</summary>
+    public sealed record LoadLayout(int NameLength, int NamePointer, int Device, int Secondary, int? EndPointer)
+    {
+        public static LoadLayout Cbm8Bit { get; } = new(0xB7, 0xBB, 0xBA, 0xB9, 0xAE);
+        public static LoadLayout Plus4 { get; } = new(0xAB, 0xAF, 0xAE, 0xAD, null);
+    }
+
+    public const ushort LoadEntry = 0xF4A5;
+    public const ushort SaveEntry = 0xF5DD;
+    private static readonly FloppyFormat D64Format = new("c64-d64", "Commodore 1541 170 KB (D64)", new DiskGeometry(35, 1, 21, 256, FirstSector: 0), "*.d64;*.prg");
+    private static readonly FloppyFormat G64Format = new("c64-g64", "Commodore 1541 GCR tracks (G64)", new DiskGeometry(42, 1, 21, 256, FirstSector: 0), "*.g64");
+    private volatile D64Image? _image;
+    private Commodore1541G64Parser.DiskImage? _g64Image;
+    private string? _imagePath;
+    private string? _g64Path;
+    private bool _writable;
+    private readonly bool _allowG64;
+    private long _activityUntil;
+    private int _activityKind;
+
+    /// <param name="loadEntry">Adres wejscia procedury LOAD KERNAL-a (C64: $F4A5, VIC-20: $F549, Plus/4: $F04A).</param>
+    /// <param name="directoryStart">Adres, pod ktory laduje sie katalog, gdy LOAD"$",8,1 podaje adres pliku (poczatek BASIC-a maszyny).</param>
+    /// <param name="layout">Uklad komorek zerowej strony dla LOAD/SAVE.</param>
+    /// <param name="saveEntry">Adres wejscia procedury SAVE KERNAL-a (C64: $F5DD, VIC-20: $F675, Plus/4: $F194).</param>
+    public C64DiskDrive(ushort loadEntry = LoadEntry, int directoryStart = 0x0401, LoadLayout? layout = null, ushort saveEntry = SaveEntry, bool allowG64 = false)
+    {
+        Entry = loadEntry;
+        SaveEntryAddress = saveEntry;
+        _directoryStart = directoryStart;
+        _layout = layout ?? LoadLayout.Cbm8Bit;
+        _allowG64 = allowG64;
+        _formats = allowG64 ? [D64Format, G64Format] : [D64Format];
+    }
+
+    private readonly int _directoryStart;
+    private readonly LoadLayout _layout;
+    private readonly IReadOnlyList<FloppyFormat> _formats;
+
+    /// <summary>Adres procedury LOAD, ktory przechwytuje naped.</summary>
+    public ushort Entry { get; }
+
+    /// <summary>Adres procedury SAVE, ktory przechwytuje naped.</summary>
+    public ushort SaveEntryAddress { get; }
+
+    public string Name => "C64 disk drive";
+    public string Label => "8:";
+    public IReadOnlyList<FloppyFormat> Formats => _formats;
+    public bool HasDisk => _image is not null || _g64Image is not null;
+    public string? ImageName { get; private set; }
+    public FloppyFormat? Format => _g64Image is not null ? G64Format : _image is null ? null : D64Format;
+    public bool IsWritable => (_image is not null || _g64Image is not null) && _writable;
+    public int PrimaryAddress => 8;
+    public event Action<D64Image?>? ImageChanged;
+    public event Action<Commodore1541G64Parser.DiskImage?>? G64ImageChanged;
+    public event Action<D64Image>? D64FlushRequested;
+    public bool DataAvailable => _iecSecondary == 15 ? _iecStatusPosition < _iecStatus.Length :
+        _iecChannels.TryGetValue(_iecSecondary, out var channel) && channel.Position < channel.Data.Length;
+    private int _iecStatusPosition;
+    public DriveActivity Activity => Stopwatch.GetTimestamp() < Interlocked.Read(ref _activityUntil)
+        ? (DriveActivity)Volatile.Read(ref _activityKind)
+        : DriveActivity.Idle;
+
+    public void Insert(string path, bool writable)
+    {
+        FlushMountedMedia();
+        var bytes = File.ReadAllBytes(path);
+        var extension = Path.GetExtension(path);
+        if (string.Equals(extension, ".g64", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!_allowG64) throw new InvalidDataException("Obraz G64 wymaga trybu Exact1541. W trybie HLE napęd obsługuje D64 i PRG.");
+            var parsed = Commodore1541G64Parser.Parse(bytes);
+            Reset();
+            _image = null;
+            _g64Image = parsed;
+            _g64Path = Path.GetFullPath(path);
+            _imagePath = Path.GetFullPath(path);
+            _writable = writable;
+            ImageName = Path.GetFileName(path);
+            ImageChanged?.Invoke(null);
+            G64ImageChanged?.Invoke(parsed);
+            return;
+        }
+
+        Reset();
+        _g64Image = null;
+        _g64Path = null;
+        G64ImageChanged?.Invoke(null);
+        var isPrg = string.Equals(extension, ".prg", StringComparison.OrdinalIgnoreCase);
+        _image = isPrg ? D64Image.FromPrg(Path.GetFileName(path), bytes) : new D64Image(bytes); // PRG = wirtualna dyskietka z jednym plikiem
+        _imagePath = isPrg ? null : Path.GetFullPath(path);
+        _writable = writable && !isPrg;
+        ImageName = Path.GetFileName(path);
+        ImageChanged?.Invoke(_image);
+    }
+
+    public void InsertProgram(string name, ReadOnlySpan<byte> data)
+    {
+        FlushMountedMedia();
+        Reset();
+        _g64Image = null;
+        _g64Path = null;
+        G64ImageChanged?.Invoke(null);
+        var image = D64Image.FromPrg(Path.GetFileNameWithoutExtension(name) + ".prg", data.ToArray());
+        _image = image;
+        _imagePath = null;
+        _writable = false;
+        ImageName = Path.GetFileName(name);
+        ImageChanged?.Invoke(_image);
+    }
+
+    public void Eject()
+    {
+        FlushMountedMedia();
+        Reset();
+        _image = null;
+        _g64Image = null;
+        _imagePath = null;
+        _g64Path = null;
+        _writable = false;
+        ImageName = null;
+        ImageChanged?.Invoke(null);
+        G64ImageChanged?.Invoke(null);
+    }
+
+    private void FlushMountedMedia()
+    {
+        FlushD64();
+        FlushG64();
+    }
+
+    private void FlushD64()
+    {
+        if (_image is null || !_writable || _imagePath is null) return;
+        D64FlushRequested?.Invoke(_image);
+        if (_image.IsDirty) _image.Save(_imagePath);
+    }
+
+    private void FlushG64()
+    {
+        if (_g64Image is null || !_writable || _g64Path is null || !_g64Image.TrySerializeModifiedTracks(out var bytes)) return;
+        File.WriteAllBytes(_g64Path, bytes);
+    }
+    public void Reset()
+    {
+        _iecChannels.Clear();
+        _iecName.Clear();
+        _iecWriteData.Clear();
+        _iecCommand.Clear();
+        _iecCollectingName = _iecCollectingData = _iecCollectingCommand = false;
+        _iecStatus = "00, OK,00,00\r"u8.ToArray();
+        _iecStatusPosition = 0;
+    }
+    public void Advance(long cycles) { }
+
+    public void OpenForHostWrite(byte secondaryAddress, bool openCommand)
+    {
+        _iecSecondary = secondaryAddress;
+        if (openCommand)
+        {
+            if (secondaryAddress == 15)
+            {
+                _iecCommand.Clear();
+                _iecCollectingCommand = true;
+                _iecCollectingName = _iecCollectingData = false;
+            }
+            else
+            {
+                _iecName.Clear();
+                _iecCollectingName = true;
+                _iecCollectingData = _iecCollectingCommand = false;
+            }
+        }
+        else
+        {
+            _iecWriteData.Clear();
+            _iecCollectingCommand = secondaryAddress == 15;
+            _iecCollectingName = false;
+            _iecCollectingData = secondaryAddress != 15;
+        }
+    }
+
+    public void OpenForHostRead(byte secondaryAddress, bool openCommand)
+    {
+        _iecSecondary = secondaryAddress;
+        _iecCollectingName = _iecCollectingData = _iecCollectingCommand = false;
+        if (secondaryAddress == 15)
+        {
+            _iecStatusPosition = 0;
+            return;
+        }
+        if (_image is null || !_iecChannels.TryGetValue(secondaryAddress, out var channel) || channel.Writable) return;
+        channel.Position = 0;
+    }
+
+    public void CloseChannel()
+    {
+        if (_iecCollectingCommand)
+        {
+            _iecCollectingCommand = false;
+            ExecuteIecCommand(System.Text.Encoding.ASCII.GetString(_iecCommand.ToArray()).TrimEnd('\r', '\n', '\0'));
+            _iecCommand.Clear();
+            return;
+        }
+        if (_iecCollectingData && _iecChannels.TryGetValue(_iecSecondary, out var channel))
+        {
+            if (channel.Writable) channel.Data = _iecWriteData.ToArray();
+            else if (channel.Type == D64Image.FileType.Rel) PositionRelativeChannel(channel, _iecWriteData);
+        }
+        _iecWriteData.Clear();
+        _iecCollectingData = false;
+        if (!_iecCollectingName) return;
+        _iecCollectingName = false;
+        var parts = System.Text.Encoding.ASCII.GetString(_iecName.ToArray()).TrimEnd('\r').Split(',');
+        _iecName.Clear();
+        if (parts.Length < 2) return;
+        var type = parts[1].ToUpperInvariant() switch
+        {
+            "S" => D64Image.FileType.Seq,
+            "U" => D64Image.FileType.Usr,
+            "L" => D64Image.FileType.Rel,
+            _ => (D64Image.FileType)0
+        };
+        if (type == 0) { SetIecStatus(64, "FILE TYPE MISMATCH"); return; }
+        var writable = parts.Length > 2 && parts[2].Equals("W", StringComparison.OrdinalIgnoreCase);
+        var image = _image;
+        if (image is null) { SetIecStatus(74, "DRIVE NOT READY"); return; }
+        if (writable && !_writable) { SetIecStatus(26, "WRITE PROTECT ON"); return; }
+        if (writable)
+        {
+            _iecChannels[_iecSecondary] = new IecChannel { Name = parts[0], Writable = true, Type = type };
+            return;
+        }
+        var entry = image.DirectoryEntries().FirstOrDefault(item => item.Type == type &&
+            System.Text.Encoding.ASCII.GetString(item.Name).Equals(parts[0], StringComparison.OrdinalIgnoreCase));
+        if (entry is null) { SetIecStatus(62, "FILE NOT FOUND"); return; }
+        if (type == D64Image.FileType.Rel)
+        {
+            if (writable) { SetIecStatus(30, "REL WRITE NOT SUPPORTED"); return; }
+            var requestedLength = parts.Length > 2 ? ParseRecordLength(parts[2]) : 0;
+            if (requestedLength != entry.RecordLength) { SetIecStatus(50, "RECORD NOT PRESENT"); return; }
+            var record = image.ReadRelativeRecord(entry, 1);
+            if (record is null) { SetIecStatus(50, "RECORD NOT PRESENT"); return; }
+            _iecChannels[_iecSecondary] = new IecChannel { Name = parts[0], Type = type, Data = record, Entry = entry };
+        }
+        else _iecChannels[_iecSecondary] = new IecChannel { Name = parts[0], Type = type, Data = image.ReadFile(entry) };
+    }
+
+    public void CloseSecondary(byte secondaryAddress)
+    {
+        if (!_iecChannels.Remove(secondaryAddress, out var channel) || !channel.Writable) return;
+        var image = _image;
+        if (image is null || !_writable) return;
+        image.WriteFile(channel.Name, channel.Data, channel.Type, replace: true);
+        if (_imagePath is not null) image.Save(_imagePath);
+        SetIecStatus(0, "OK");
+    }
+
+    public void Write(byte value)
+    {
+        if (_iecCollectingCommand) _iecCommand.Add(value);
+        else if (_iecCollectingName) _iecName.Add(value);
+        else if (_iecCollectingData) _iecWriteData.Add(value);
+    }
+
+    public bool TryRead(out byte value)
+    {
+        if (_iecSecondary == 15 && _iecStatusPosition < _iecStatus.Length)
+        {
+            value = _iecStatus[_iecStatusPosition++];
+            return true;
+        }
+        if (_iecChannels.TryGetValue(_iecSecondary, out var channel) && !channel.Writable && channel.Position < channel.Data.Length)
+        {
+            value = channel.Data[channel.Position++];
+            return true;
+        }
+        value = 0;
+        return false;
+    }
+
+    private void ExecuteIecCommand(string command)
+    {
+        if (command.Length == 0) { SetIecStatus(30, "SYNTAX ERROR"); return; }
+        var action = char.ToUpperInvariant(command[0]);
+        var argument = command[1..];
+        if (argument.Length >= 2 && argument[0] is >= '0' and <= '9' && argument[1] == ':') argument = argument[2..];
+        else if (argument.StartsWith(':')) argument = argument[1..];
+        else if (argument.Length == 1 && argument[0] is >= '0' and <= '9' && action is 'V' or 'I') argument = string.Empty;
+        var image = _image;
+        if (image is null) { SetIecStatus(74, "DRIVE NOT READY"); return; }
+        try
+        {
+            switch (action)
+            {
+                case 'S':
+                    if (!_writable) { SetIecStatus(26, "WRITE PROTECT ON"); break; }
+                    image.DeleteFile(argument);
+                    SaveImage();
+                    SetIecStatus(1, "FILES SCRATCHED");
+                    break;
+                case 'R':
+                case 'C':
+                {
+                    if (!_writable) { SetIecStatus(26, "WRITE PROTECT ON"); break; }
+                    var split = argument.IndexOf('=');
+                    if (split < 1 || split == argument.Length - 1) { SetIecStatus(30, "SYNTAX ERROR"); break; }
+                    var newName = StripDrivePrefix(argument[..split]);
+                    var oldName = StripDrivePrefix(argument[(split + 1)..]);
+                    var entry = image.DirectoryEntries().FirstOrDefault(item => System.Text.Encoding.ASCII.GetString(item.Name).Equals(oldName, StringComparison.OrdinalIgnoreCase));
+                    if (entry is null) { SetIecStatus(62, "FILE NOT FOUND"); break; }
+                    image.WriteFile(newName, image.ReadFile(entry), entry.Type);
+                    if (action == 'R') image.DeleteFile(oldName);
+                    SaveImage();
+                    SetIecStatus(0, "OK");
+                    break;
+                }
+                case 'N':
+                {
+                    if (!_writable) { SetIecStatus(26, "WRITE PROTECT ON"); break; }
+                    var label = argument.Split(',')[0];
+                    _image = D64Image.CreateBlank(image.Tracks, label);
+                    SaveImage();
+                    SetIecStatus(0, "OK");
+                    break;
+                }
+                case 'V':
+                case 'I':
+                    SetIecStatus(0, "OK");
+                    break;
+                default:
+                    SetIecStatus(30, "SYNTAX ERROR");
+                    break;
+            }
+        }
+        catch (FileNotFoundException) { SetIecStatus(62, "FILE NOT FOUND"); }
+        catch (IOException) { SetIecStatus(63, "FILE EXISTS"); }
+        catch (UnauthorizedAccessException) { SetIecStatus(26, "WRITE PROTECT ON"); }
+    }
+
+    private static byte ParseRecordLength(string value)
+    {
+        if (byte.TryParse(value, out var length)) return length;
+        return value.Length == 1 && value[0] is > '\0' and <= '\u00FE' ? (byte)value[0] : (byte)0;
+    }
+
+    private static string StripDrivePrefix(string name) => name.Length >= 2 && name[1] == ':' ? name[2..] : name;
+
+    private void PositionRelativeChannel(IecChannel channel, List<byte> command)
+    {
+        if (command.Count < 5 || command[0] != (byte)'P' || channel.Entry is not { } entry || _image is not { } image) return;
+        var recordNumber = command[2] | (command[3] << 8);
+        var bytePosition = command[4];
+        if (recordNumber == 0 || bytePosition == 0) { SetIecStatus(50, "RECORD NOT PRESENT"); return; }
+        var record = image.ReadRelativeRecord(entry, recordNumber, bytePosition);
+        if (record is null) { SetIecStatus(50, "RECORD NOT PRESENT"); return; }
+        channel.Data = record;
+        channel.Position = 0;
+    }
+
+    private void SaveImage()
+    {
+        if (_imagePath is not null) _image!.Save(_imagePath);
+    }
+
+    private void SetIecStatus(int code, string message)
+    {
+        _iecStatus = System.Text.Encoding.ASCII.GetBytes($"{code:00}, {message},00,00\r");
+        _iecStatusPosition = 0;
+    }
+
+    private void MarkActivity(DriveActivity activity)
+    {
+        Volatile.Write(ref _activityKind, (int)activity);
+        Interlocked.Exchange(ref _activityUntil, Stopwatch.GetTimestamp() + (Stopwatch.Frequency * 2 / 5));
+    }
+
+    /// <summary>Wołane na granicy instrukcji: przy wejściu w LOAD dla urządzenia 8 wykonuje całe ładowanie i zwraca true (procesor ma wtedy wykonać RTS).</summary>
+    public bool TryLoad(IDebuggableCpu cpu, IC64LoaderBus bus)
+    {
+        var image = _image;
+        if (image is null || bus.Read((uint)_layout.Device) != 8) return false;
+        var length = bus.Read((uint)_layout.NameLength);
+        var pointer = bus.Read((uint)_layout.NamePointer) | (bus.Read((uint)_layout.NamePointer + 1) << 8);
+        var name = new byte[length];
+        for (var i = 0; i < length; i++) name[i] = bus.Read((uint)(pointer + i));
+        if (name.Length >= 2 && name[1] == (byte)':') name = name[2..]; // "0:NAZWA"
+        MarkActivity(DriveActivity.Read);
+
+        var relocatable = bus.Read((uint)_layout.Secondary) == 0; // SA = 0: adres z X/Y (poczatek BASIC-a), inaczej adres z pliku
+        var requested = (int)(cpu.GetRegister("X") | (cpu.GetRegister("Y") << 8));
+        byte[]? file;
+        try
+        {
+            file = name is [(byte)'$', ..] ? image.DirectoryListing(relocatable ? requested : _directoryStart) : image.Find(name) is { } entry ? image.ReadFile(entry) : null;
+        }
+        catch (InvalidDataException) { file = null; }
+        if (file is not { Length: >= 2 }) return Finish(cpu, bus, 0, error: 4, _layout); // FILE NOT FOUND
+
+        var address = relocatable ? requested : file[0] | (file[1] << 8);
+        var payload = file.AsSpan(2);
+        payload = payload[..Math.Min(payload.Length, 0x10000 - address)];
+        if (cpu.GetRegister("A") == 0) bus.LoadRam(address, payload); // A: 0 = LOAD, 1 = VERIFY (nic nie zapisuje)
+        return Finish(cpu, bus, (address + payload.Length) & 0xFFFF, error: 0, _layout);
+    }
+
+    /// <summary>
+    /// Wołane na granicy instrukcji: przy wejściu w SAVE dla urządzenia 8 zapisuje pamięć jako plik PRG i zwraca true (RTS).
+    /// Wejście KERNAL-a: A = offset w zerowej stronie wskaźnika końca, X/Y = adres początku.
+    /// </summary>
+    public bool TrySave(IDebuggableCpu cpu, IC64LoaderBus bus)
+    {
+        var image = _image;
+        if (bus.Read((uint)_layout.Device) != 8) return false;
+        if (image is null) return FinishSave(cpu, bus, 74); // DRIVE NOT READY
+        MarkActivity(DriveActivity.Write);
+        if (!IsWritable) return FinishSave(cpu, bus, 26); // WRITE PROTECT ON
+
+        var length = bus.Read((uint)_layout.NameLength);
+        var pointer = bus.Read((uint)_layout.NamePointer) | (bus.Read((uint)_layout.NamePointer + 1) << 8);
+        var name = new byte[length];
+        for (var i = 0; i < length; i++) name[i] = bus.Read((uint)(pointer + i));
+        var replace = false;
+        if (name is [(byte)'@', ..])
+        {
+            replace = true;
+            name = name[1..];
+        }
+        if (name.Length >= 2 && name[1] == (byte)':') name = name[2..]; // "0:NAZWA" / "@0:NAZWA"
+        if (name.Length == 0) return FinishSave(cpu, bus, 63); // FILE NOT FOUND / brak nazwy
+
+        var end = (int)(cpu.GetRegister("X") | (cpu.GetRegister("Y") << 8));
+        var startPointer = (int)cpu.GetRegister("A");
+        var start = bus.Read((uint)startPointer) | (bus.Read((uint)(startPointer + 1)) << 8);
+        if (end < start || end > 0xFFFF) return FinishSave(cpu, bus, 63);
+
+        var file = new byte[2 + (end - start)];
+        file[0] = (byte)start;
+        file[1] = (byte)(start >> 8);
+        for (var i = 0; i < file.Length - 2; i++) file[2 + i] = bus.Read((uint)(start + i));
+
+        try
+        {
+            image.WriteFile(System.Text.Encoding.ASCII.GetString(name), file, replace);
+            if (_imagePath is not null) image.Save(_imagePath);
+        }
+        catch (IOException exception) when (exception.Message.Contains("DISK FULL", StringComparison.OrdinalIgnoreCase))
+        {
+            return FinishSave(cpu, bus, 72); // DISK FULL
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return FinishSave(cpu, bus, 63); // FILE EXISTS / błąd zapisu
+        }
+
+        return FinishSave(cpu, bus, 0);
+    }
+
+    private static bool FinishSave(IDebuggableCpu cpu, IC64LoaderBus bus, byte error)
+    {
+        var p = (byte)cpu.GetRegister("P");
+        if (error != 0) { cpu.SetRegister("A", error); p |= 0x01; }
+        else { cpu.SetRegister("A", 0); p &= 0xFE; }
+        bus.LoadRam(0x90, [0]);
+        cpu.SetRegister("P", p);
+        var sp = (int)cpu.GetRegister("SP");
+        var low = bus.Read((uint)(0x100 + ((sp + 1) & 0xFF)));
+        var high = bus.Read((uint)(0x100 + ((sp + 2) & 0xFF)));
+        cpu.SetRegister("SP", (sp + 2) & 0xFF);
+        cpu.SetRegister("PC", ((high << 8) | low) + 1);
+        return true;
+    }
+
+    // Kończy LOAD jak KERNAL: X/Y i $AE/$AF = adres końca, C = błąd, ST ($90) = 0, potem RTS do wołającego.
+    private static bool Finish(IDebuggableCpu cpu, IC64LoaderBus bus, int end, byte error, LoadLayout layout)
+    {
+        var p = (byte)cpu.GetRegister("P");
+        if (error != 0) { cpu.SetRegister("A", error); p |= 0x01; }
+        else { cpu.SetRegister("X", end & 0xFF); cpu.SetRegister("Y", end >> 8); p &= 0xFE; if (layout.EndPointer is { } pointer) bus.LoadRam(pointer, [(byte)end, (byte)(end >> 8)]); }
+        bus.LoadRam(0x90, [0]);
+        cpu.SetRegister("P", p);
+        var sp = (int)cpu.GetRegister("SP");
+        var low = bus.Read((uint)(0x100 + ((sp + 1) & 0xFF)));
+        var high = bus.Read((uint)(0x100 + ((sp + 2) & 0xFF)));
+        cpu.SetRegister("SP", (sp + 2) & 0xFF);
+        cpu.SetRegister("PC", ((high << 8) | low) + 1);
+        return true;
+    }
+}

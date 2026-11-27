@@ -1,0 +1,259 @@
+using WpfApp4.Emu.Machines.Options;
+using WpfApp4.Emu.Machines.Commodore;
+using WpfApp4.Emu.Machines.Serial;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Cpu.Mos6502;
+using WpfApp4.Emu.Devices;
+using WpfApp4.Emu.Devices.Cassette;
+using WpfApp4.Emu.Devices.Fdc;
+using WpfApp4.Emu.Devices.Sid;
+using WpfApp4.Emu.Devices.Serial;
+using WpfApp4.Emu.Runtime;
+using WpfApp4.Emu.Runtime.Profiles;
+using System.Text.Json;
+using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Abstractions.Snapshots;
+using WpfApp4.Emu.Chips.C64.Cia;
+using WpfApp4.Emu.Chips.C64.Contracts;
+using WpfApp4.Emu.Chips.C64.VicII;
+using WpfApp4.Emu.Machines.C64;
+
+namespace WpfApp4.Emu.Machines.C64.Cycle;
+
+/// <summary>
+/// C64 na zaimportowanych ukladach cyklowych (VIC-II PAL 6569 albo NTSC 6567R8 + 2x CIA 6526): VIC taktuje maszyne cykl po cyklu
+/// (BA/AEC, badline'y, sprite DMA), a kazdy cykl obejmuje tez CIA, SID, klawiature, kasete i kartridz.
+/// </summary>
+public static class C64CycleMachine
+{
+    public static BuiltMachine Create(C64RomSet roms, DiskEmulationMode diskMode = DiskEmulationMode.Hle,
+        ReadOnlyMemory<byte> driveRom = default, SidModel sidModel = SidModel.Mos6581, ushort? secondSidAddress = null,
+        TvStandard region = TvStandard.Pal, C64VicRevision vicRevision = C64VicRevision.Default)
+    {
+        ArgumentNullException.ThrowIfNull(roms);
+        roms.Validate();
+        if (!Enum.IsDefined(diskMode)) throw new ArgumentOutOfRangeException(nameof(diskMode));
+        if (!Enum.IsDefined(sidModel)) throw new ArgumentOutOfRangeException(nameof(sidModel));
+        if (!Enum.IsDefined(region)) throw new ArgumentOutOfRangeException(nameof(region));
+        if (secondSidAddress is { } address && !C64Sid.IsSupportedSecondAddress(address))
+            throw new ArgumentOutOfRangeException(nameof(secondSidAddress));
+        if (diskMode == DiskEmulationMode.Exact1541 && driveRom.Length != Cbm1541DriveMachine.RomSize)
+            throw new ArgumentException($"Exact 1541 mode requires a {Cbm1541DriveMachine.RomSize}-byte drive ROM.", nameof(driveRom));
+        var regionProfile = C64RegionProfile.For(region, vicRevision);
+        var clockHz = regionProfile.ClockHz;
+        var systemClock = regionProfile.SystemClock;
+        var vicProfile = regionProfile.VicProfile;
+        var borderGeometry = regionProfile.BorderGeometry;
+        var keyboard = new C64Keyboard();
+        var cia1 = new C64Cia(systemClock);
+        var cia2 = new C64Cia(systemClock);
+        var userPort = new C64CycleUserPortAdapter(cia2);
+        var sid = new Mos6581Sid(sidModel, clockHz);
+        var secondSid = secondSidAddress is null ? null : new Mos6581Sid(sidModel, clockHz);
+        var bus = new C64CycleBus(roms, keyboard, cia1, cia2, sid, secondSid, secondSidAddress, vicProfile, borderGeometry);
+        var rs232Endpoint = new SerialHostEndpoint();
+        var rs232Binding = new C64CycleRs232Binding(bus, userPort, rs232Endpoint, clockHz);
+        var iecBus = new CbmIecBus();
+        var disk = new C64DiskDrive(allowG64: diskMode == DiskEmulationMode.Exact1541);
+        Cbm1541DriveMachine? exactDrive = null;
+        if (diskMode == DiskEmulationMode.Hle) iecBus.Attach(disk);
+        var iecBinding = new C64CycleIecBinding(cia2, iecBus);
+        if (diskMode == DiskEmulationMode.Exact1541)
+        {
+            var drive = exactDrive = new Cbm1541DriveMachine(driveRom.Span, clockHz);
+            disk.ImageChanged += image => { if (image is null) drive.EjectDisk(); else drive.LoadD64(image, writeProtected: !disk.IsWritable); };
+            disk.G64ImageChanged += image => { if (image is null) drive.EjectDisk(); else drive.LoadG64(image, writeProtected: !disk.IsWritable); };
+            disk.D64FlushRequested += drive.FlushD64;
+            _ = new Cbm1541IecBinding(exactDrive, iecBus);
+        }
+        var vicRegisters = new C64VicIIRegisters();
+        bus.AttachVic(vicRegisters);
+        var cpu = new Cpu6502(bus);
+        var dmaStalling = false;
+        var hostCpu = new HostCpu(cpu, () => dmaStalling);
+        var host = new C64CycleHost(hostCpu, bus);
+        var cias = new C64CiaPair(cia1, cia2, host);
+        keyboard.RestoreChanged += pressed => host.SetRestoreKeyPressed(pressed);
+        var raster = new C64VicIIPalRasterScheduler(host, bank: C64CiaVicBank.FromPortAPins(cia2.PortAPins),
+            screenMatrixBase: 0x0400, characterBase: 0x1000, d011: 0, registers: vicRegisters, dynamicBases: true, profile: vicProfile);
+        cia2.PortAPinsChanged += pins => raster.Bank = C64CiaVicBank.FromPortAPins(pins);
+        var capture = new C64VicIILiveFrameCapture(raster, vicRegisters, borderGeometry);
+
+        var cassette = new CassetteDeck(() => bus.CassetteMotorOn, level => cia1.SetFlagPin(level), () => bus.CassetteWriteLine, clockHz, supportsTapPlaybackSpeed: true);
+        bus.Cassette = cassette;
+        var core = new CycleCpuCore(cpu, bus, raster, cias, capture, disk, iecBinding, exactDrive, diskMode, host, rs232Binding,
+            sid, secondSid, cia1, cia2, () => dmaStalling, value => dmaStalling = value);
+        var machine = new Machine(core, bus, [disk, userPort, rs232Endpoint], new MachineTiming(clockHz));
+        var devices = new Dictionary<string, IDevice>(StringComparer.Ordinal)
+        {
+            ["bus"] = bus,
+            ["userport"] = userPort,
+            ["keyboard"] = keyboard,
+            ["sid"] = sid,
+            ["iec"] = iecBus,
+            ["rs232"] = rs232Endpoint,
+            ["cassette"] = cassette,
+            ["floppy"] = new FloppyDriveSet([disk])
+        };
+        if (secondSid is not null) devices["sid2"] = secondSid;
+        if (exactDrive is not null) devices["drive1541"] = exactDrive;
+        return new BuiltMachine(machine, devices);
+    }
+
+    /// <summary>Adapter 6502 z projektu na CPU widziany przez host cykli: RDY wstrzymuje odczyty, linie IRQ/NMI.</summary>
+    private sealed class HostCpu(Cpu6502 cpu, Func<bool> dmaStalling) : IC64HostCpu
+    {
+        private bool _nmiHigh = true;
+
+        public ushort ProgramCounter => (ushort)cpu.ProgramCounter;
+        public Mos6502BusTransfer? LastBusTransfer { get; private set; }
+
+        public Mos6502TickResult Tick(bool rdyHigh, bool aecHigh)
+        {
+            // AEC nisko = VIC wlada phi2; w tym profilu zawsze towarzyszy mu RDY nisko, wiec procesor i tak stoi na odczycie.
+            cpu.Rdy = rdyHigh && !dmaStalling();
+            var cycle = cpu.Tick();
+            LastBusTransfer = new Mos6502BusTransfer((ushort)cycle.Address, cycle.IsWrite, cycle.Value, Mos6502TickResult.Advanced);
+            return cpu.Halted ? Mos6502TickResult.Halted : Mos6502TickResult.Advanced;
+        }
+
+        public void SetIrq(bool asserted) => cpu.SetIrq(asserted);
+
+        public void SetNmiPinHigh(bool high)
+        {
+            if (_nmiHigh && !high) cpu.RaiseNmi(); // NMI reaguje na zbocze opadajace
+            _nmiHigh = high;
+        }
+    }
+
+    private sealed class CycleCpuCore(Cpu6502 cpu, C64CycleBus bus, C64VicIIPalRasterScheduler raster, C64CiaPair cias,
+        C64VicIILiveFrameCapture capture, C64DiskDrive disk, C64CycleIecBinding iecBinding,
+        Cbm1541DriveMachine? exactDrive, DiskEmulationMode diskMode, C64CycleHost host, C64CycleRs232Binding rs232Binding,
+        Mos6581Sid sid, Mos6581Sid? secondSid, C64Cia cia1, C64Cia cia2,
+        Func<bool> getDmaStalling, Action<bool> setDmaStalling) : IDebuggableCpu, IInterruptible, IMachineSnapshot
+    {
+        private C64VicIIFrame? _published;
+
+        public string MachineKey => C64Machine.ProfileName;
+
+        public string Name => "MOS 6510";
+        public long TotalCycles => cpu.TotalCycles;
+        public bool Halted => cpu.Halted;
+        public uint ProgramCounter => cpu.ProgramCounter;
+        public IReadOnlyList<RegisterValue> Registers => cpu.Registers;
+
+        public void Reset()
+        {
+            bus.Reset();
+            cpu.Reset();
+            disk.Reset();
+            iecBinding.Reset();
+            rs232Binding.Reset();
+            disk.Reset();
+            exactDrive?.Reset();
+        }
+
+        public CpuStepResult Step()
+        {
+            if (bus.TakeResetRequest()) Reset();
+            if (cpu.Halted) return new CpuStepResult(0, true);
+            if (diskMode == DiskEmulationMode.Hle && cpu.InstructionBoundary && cpu.ProgramCounter == disk.Entry && disk.TryLoad(this, bus)) return new CpuStepResult(6, false); // LOAD z D64 zamiast IEC
+            if (diskMode == DiskEmulationMode.Hle && cpu.InstructionBoundary && cpu.ProgramCounter == disk.SaveEntryAddress && disk.TrySave(this, bus)) return new CpuStepResult(6, false); // SAVE do D64 zamiast IEC
+            var cycles = 0;
+            var dmaCycles = 0;
+            do
+            {
+                rs232Binding.Advance(1);
+                var result = raster.Tick();   // VIC: fetch i takt procesora przez host cykli
+                if (dmaCycles > 0) dmaCycles--;
+                else dmaCycles = bus.TakeDmaCycles();
+                setDmaStalling(dmaCycles > 0);
+                cias.Tick();
+                host.SetIrqSource(C64InterruptSource.Cartridge, bus.CartridgeIrq);
+                host.SetNmiSource(C64NmiSource.Cartridge, bus.CartridgeNmi);
+                bus.Advance(1);
+                iecBinding.Advance();
+                exactDrive?.Advance(1);
+                capture.Observe(result);
+                if (capture.LatestFrame is { } frame && !ReferenceEquals(frame, _published))
+                {
+                    _published = frame;
+                    bus.PublishFrame(frame);
+                }
+                cycles++;
+            }
+            while ((!cpu.InstructionBoundary || dmaCycles > 0) && !cpu.Halted);
+            return new CpuStepResult(cycles, cpu.Halted);
+        }
+
+        public CpuSnapshot Capture() => cpu.Capture() with { CpuName = Name };
+
+        public void Restore(CpuSnapshot snapshot)
+        {
+            if (snapshot.CpuName != Name) throw new ArgumentException("Migawka nie pasuje do rdzenia MOS 6510.", nameof(snapshot));
+            cpu.Restore(snapshot with { CpuName = cpu.Name });
+        }
+
+        public long GetRegister(string name) => cpu.GetRegister(name);
+        public void SetRegister(string name, long value) => cpu.SetRegister(name, value);
+        public void SetIrq(bool asserted) => cpu.SetIrq(asserted);
+        public void RaiseNmi() => cpu.RaiseNmi();
+
+        public IReadOnlyDictionary<string, byte[]> CaptureSections()
+        {
+            var sections = new Dictionary<string, byte[]>(StringComparer.Ordinal)
+            {
+                ["cpu"] = JsonSerializer.SerializeToUtf8Bytes(Capture()),
+                ["bus"] = JsonSerializer.SerializeToUtf8Bytes(bus.CaptureState()),
+                ["cia1"] = JsonSerializer.SerializeToUtf8Bytes(cia1.CaptureState()),
+                ["cia2"] = JsonSerializer.SerializeToUtf8Bytes(cia2.CaptureState()),
+                ["vic"] = JsonSerializer.SerializeToUtf8Bytes(raster.CaptureState()),
+                ["host"] = JsonSerializer.SerializeToUtf8Bytes(host.CaptureState()),
+                ["sid"] = sid.SerializeState(),
+                ["core"] = JsonSerializer.SerializeToUtf8Bytes(new CycleCoreState(getDmaStalling()))
+            };
+            if (secondSid is not null) sections["sid2"] = secondSid.SerializeState();
+            return sections;
+        }
+
+        public void RestoreSections(IReadOnlyDictionary<string, byte[]> sections)
+        {
+            ArgumentNullException.ThrowIfNull(sections);
+            var cpuState = Read<CpuSnapshot>(sections, "cpu");
+            var busState = Read<C64CycleBusState>(sections, "bus");
+            var cia1State = Read<C64CiaState>(sections, "cia1");
+            var cia2State = Read<C64CiaState>(sections, "cia2");
+            var vicState = Read<C64VicIIState>(sections, "vic");
+            var hostState = Read<C64CycleHostState>(sections, "host");
+            var coreState = Read<CycleCoreState>(sections, "core");
+            var sidState = Read<Mos6581SidState>(sections, "sid");
+            var sid2State = secondSid is null ? null : Read<Mos6581SidState>(sections, "sid2");
+            if ((secondSid is null) != !sections.ContainsKey("sid2")) throw new ArgumentException("Migawka nie pasuje do konfiguracji SID.", nameof(sections));
+
+            bus.ValidateState(busState);
+            cia1.ValidateState(cia1State); cia2.ValidateState(cia2State);
+            raster.ValidateState(vicState); host.ValidateState(hostState);
+            sid.ValidateState(sidState);
+            if (secondSid is not null) secondSid.ValidateState(sid2State!);
+            if (cpuState.CpuName != Name) throw new ArgumentException("Migawka nie pasuje do CPU C64 cycle.", nameof(sections));
+
+            bus.RestoreState(busState);
+            cia1.RestoreState(cia1State); cia2.RestoreState(cia2State);
+            sid.RestoreState(sidState);
+            if (secondSid is not null) secondSid.RestoreState(sid2State!);
+            raster.RestoreState(vicState);
+            raster.Bank = C64CiaVicBank.FromPortAPins(cia2.PortAPins);
+            host.RestoreState(hostState);
+            Restore(cpuState);
+            setDmaStalling(coreState.DmaStalling);
+            cias.RefreshIrqLine();
+            _published = null;
+        }
+
+        private static T Read<T>(IReadOnlyDictionary<string, byte[]> sections, string key) =>
+            sections.TryGetValue(key, out var data) ? JsonSerializer.Deserialize<T>(data) ?? throw new ArgumentException($"Pusta sekcja migawki: {key}.", nameof(sections))
+            : throw new ArgumentException($"Brak sekcji migawki: {key}.", nameof(sections));
+
+        private sealed record CycleCoreState(bool DmaStalling);
+    }
+}

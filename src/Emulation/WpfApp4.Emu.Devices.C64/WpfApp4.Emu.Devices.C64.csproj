@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>WpfApp4.Emu.Devices</RootNamespace>
+    <AssemblyName>WpfApp4.Emu.Devices.C64</AssemblyName>
+    <NoWarn>$(NoWarn);CA1716</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\WpfApp4.Emu.Abstractions\WpfApp4.Emu.Abstractions.csproj" />
+    <InternalsVisibleTo Include="WpfApp4.Emu.Machines.C64" />
+    <InternalsVisibleTo Include="WpfApp4.Emu.Machines.C64.Tests" />
+  </ItemGroup>
+
+</Project>

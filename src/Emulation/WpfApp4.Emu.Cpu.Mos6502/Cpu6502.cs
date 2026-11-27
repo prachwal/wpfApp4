@@ -1,0 +1,221 @@
+using System.Text.Json;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Cpu.Mos6502.CycleExact;
+using CycleState = WpfApp4.Emu.Cpu.Mos6502.CycleExact.CpuState;
+using CycleStatusFlags = WpfApp4.Emu.Cpu.Mos6502.CycleExact.StatusFlags;
+
+namespace WpfApp4.Emu.Cpu.Mos6502;
+
+public sealed class Cpu6502 : IDebuggableCpu, IInterruptible, ICycleSteppedCpu
+{
+    private readonly StateMachineCpuCore _engine;
+    private readonly BusAdapter _bus;
+    private readonly Cpu6502Variant _variant;
+    private bool _soPinHigh = true;
+    private readonly RegisterValue[] _registers = [
+        new("A", 0, 8), new("X", 0, 8), new("Y", 0, 8),
+        new("SP", 0, 8), new("PC", 0, 16), new("P", 0, 8)];
+
+    public Cpu6502(IBus bus, Cpu6502Variant variant = Cpu6502Variant.Nmos6502)
+    {
+        ArgumentNullException.ThrowIfNull(bus);
+        if (!Enum.IsDefined(variant))
+            throw new ArgumentOutOfRangeException(nameof(variant));
+
+        _variant = variant;
+        _bus = new BusAdapter(bus);
+        _engine = new StateMachineCpuCore(_bus, variant switch
+        {
+            Cpu6502Variant.Nmos6502 => CpuVariants.Nmos6502,
+            Cpu6502Variant.Cmos65C02 => CpuVariants.Cmos65C02,
+            Cpu6502Variant.Ricoh2A03 => CpuVariants.Nes2A03,
+            _ => throw new ArgumentOutOfRangeException(nameof(variant))
+        });
+        Reset();
+    }
+
+    public string Name => _variant switch
+    {
+        Cpu6502Variant.Nmos6502 => "MOS 6502 (NMOS)",
+        Cpu6502Variant.Cmos65C02 => "WDC 65C02",
+        Cpu6502Variant.Ricoh2A03 => "Ricoh 2A03",
+        _ => throw new InvalidOperationException()
+    };
+
+    public long TotalCycles => _engine.Cycles;
+    public bool Halted => _engine.Jammed || _engine.Stopped;
+    public uint ProgramCounter => _engine.State.PC;
+    public IReadOnlyList<RegisterValue> Registers { get { UpdateRegisters(); return _registers; } }
+    public bool InstructionBoundary => _engine.Pending == 0;
+    public bool Rdy { get; set; } = true;
+
+    public void Reset()
+    {
+        _soPinHigh = true;
+        var preserveDecimalFlag = _variant == Cpu6502Variant.Nmos6502
+            && (_engine.State.P & CycleStatusFlags.Decimal) != 0;
+        _engine.Reset();
+        var low = _bus.Read(0xFFFC);
+        var high = _bus.Read(0xFFFD);
+        ref var state = ref _engine.State;
+        state.PC = (ushort)(low | (high << 8));
+        state.SP = 0xFD;
+        state.P = CycleStatusFlags.Unused | CycleStatusFlags.InterruptDisable;
+        if (preserveDecimalFlag)
+            state.P |= CycleStatusFlags.Decimal;
+        UpdateRegisters();
+    }
+
+    public BusCycle Tick()
+    {
+        _bus.BeginCycleCapture();
+        ExecuteClockCycle();
+        UpdateRegisters();
+        return _bus.LastCycle!.Value;
+    }
+
+    public CpuStepResult Step()
+    {
+        if (Halted)
+            return new CpuStepResult(0, true);
+
+        var cycles = 0;
+        _bus.EndCycleCapture();
+        if (Rdy)
+        {
+            cycles = _engine.StepInstruction();
+        }
+        else
+        {
+            do
+            {
+                ExecuteClockCycle();
+                cycles++;
+            }
+            while (!InstructionBoundary && !Halted);
+        }
+
+        UpdateRegisters();
+        return new CpuStepResult(cycles, Halted);
+    }
+
+    private void ExecuteClockCycle()
+    {
+        if (!Rdy && !_engine.NextCycleIsWrite)
+        {
+            _bus.Read(_engine.NextCycleAddress);
+            _engine.Stall();
+            return;
+        }
+
+        _engine.Tick();
+        if (_bus.IsCapturing && _bus.LastCycle is null)
+            _bus.Read(_engine.State.PC);
+    }
+
+    public CpuSnapshot Capture() => new(Name, 2, JsonSerializer.SerializeToUtf8Bytes(
+        new SnapshotState(_engine.CaptureState(), Rdy)));
+
+    public void Restore(CpuSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (snapshot.CpuName != Name || snapshot.FormatVersion != 2)
+            throw new ArgumentException("Migawka nie pasuje do rdzenia MOS 6502.", nameof(snapshot));
+
+        var state = JsonSerializer.Deserialize<SnapshotState>(snapshot.State)
+            ?? throw new ArgumentException("Nieprawidłowa migawka rdzenia MOS 6502.", nameof(snapshot));
+        _engine.RestoreState(state.EngineState);
+        Rdy = state.Rdy;
+        UpdateRegisters();
+    }
+
+    public long GetRegister(string name) => name.ToUpperInvariant() switch
+    {
+        "A" => _engine.State.A,
+        "X" => _engine.State.X,
+        "Y" => _engine.State.Y,
+        "SP" => _engine.State.SP & 0xFF,
+        "PC" => _engine.State.PC,
+        "P" => (byte)_engine.State.P,
+        _ => throw new ArgumentException($"Nieznany rejestr: {name}.", nameof(name))
+    };
+
+    public void SetRegister(string name, long value)
+    {
+        ref var state = ref _engine.State;
+        switch (name.ToUpperInvariant())
+        {
+            case "A": state.A = (byte)value; break;
+            case "X": state.X = (byte)value; break;
+            case "Y": state.Y = (byte)value; break;
+            case "SP": state.SP = (byte)value; break;
+            case "PC": state.PC = (ushort)value; break;
+            case "P": state.P = (CycleStatusFlags)(byte)value; break;
+            default: throw new ArgumentException($"Nieznany rejestr: {name}.", nameof(name));
+        }
+        UpdateRegisters();
+    }
+
+    public void SetIrq(bool asserted) => _engine.IrqLevel = asserted;
+
+    /// <summary>Sets the NMOS 6502 SO input; a falling edge latches the overflow flag.</summary>
+    public void SetSoPin(bool high)
+    {
+        if (_soPinHigh && !high)
+        {
+            ref var state = ref _engine.State;
+            state.P |= CycleStatusFlags.Overflow;
+        }
+        _soPinHigh = high;
+    }
+
+    public void RaiseNmi() => _engine.RaiseNmi();
+
+    private void UpdateRegisters()
+    {
+        ref var state = ref _engine.State;
+        _registers[0] = _registers[0] with { Value = state.A };
+        _registers[1] = _registers[1] with { Value = state.X };
+        _registers[2] = _registers[2] with { Value = state.Y };
+        _registers[3] = _registers[3] with { Value = state.SP & 0xFF };
+        _registers[4] = _registers[4] with { Value = state.PC };
+        _registers[5] = _registers[5] with { Value = (byte)state.P };
+    }
+
+    private sealed record SnapshotState(StateMachineCpuCore.Snapshot EngineState, bool Rdy);
+
+    private sealed class BusAdapter(IBus bus) : IMemoryBus
+    {
+        public BusCycle? LastCycle { get; private set; }
+        private bool _captureCycle;
+        public bool IsCapturing => _captureCycle;
+
+        public void BeginCycleCapture()
+        {
+            LastCycle = null;
+            _captureCycle = true;
+        }
+
+        public void EndCycleCapture()
+        {
+            _captureCycle = false;
+            LastCycle = null;
+        }
+
+        public byte Read(ushort address)
+        {
+            var value = bus.Read(address);
+            if (_captureCycle)
+                LastCycle = new BusCycle(address, value, false);
+            return value;
+        }
+
+        public void Write(ushort address, byte value)
+        {
+            bus.Write(address, value);
+            if (_captureCycle)
+                LastCycle = new BusCycle(address, value, true);
+        }
+    }
+}

@@ -1,0 +1,173 @@
+using WpfApp4.Emu.Machines.Commodore;
+using System.Text;
+using WpfApp4.Emu.Machines.C64;
+
+namespace WpfApp4.Emu.Tests.Machines;
+
+public sealed class C64IecDeviceTests
+{
+    [Fact]
+    public void CommandChannelRunsScratchRenameCopyValidateInitializeAndNew()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"cbm-iec-dos-{Guid.NewGuid():N}.d64");
+        try
+        {
+            var image = D64Image.CreateBlank();
+            image.WriteFile("OLD", [1, 2, 3], D64Image.FileType.Seq);
+            image.Save(path);
+            var drive = new C64DiskDrive();
+            drive.Insert(path, writable: true);
+
+            SendCommand(drive, "R0:NEW=0:OLD");
+            AssertFile(path, "NEW", exists: true);
+            AssertFile(path, "OLD", exists: false);
+
+            SendCommand(drive, "C0:COPY=0:NEW");
+            AssertFile(path, "COPY", exists: true);
+            SendCommand(drive, "S0:COPY");
+            AssertFile(path, "COPY", exists: false);
+
+            SendCommand(drive, "V0");
+            AssertStatus(drive, "00, OK,00,00\r");
+            SendCommand(drive, "I0");
+            AssertStatus(drive, "00, OK,00,00\r");
+            SendCommand(drive, "N0:BLANK,01");
+            Assert.Empty(D64Image.Open(path).DirectoryEntries());
+            AssertStatus(drive, "00, OK,00,00\r");
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void RelativeFileReadsRecordsAndHonorsPositionCommand()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"cbm-iec-rel-{Guid.NewGuid():N}.d64");
+        try
+        {
+            File.WriteAllBytes(path, RelativeImage());
+            var drive = new C64DiskDrive();
+            drive.Insert(path, writable: false);
+
+            OpenForRead(drive, 2, "RECORDS,L," + (char)4);
+            Assert.Equal(new byte[] { 0, 1, 2, 3 }, ReadAll(drive, 2));
+
+            drive.OpenForHostWrite(2, openCommand: false);
+            foreach (var value in new byte[] { (byte)'P', 2, 64, 0, 2 }) drive.Write(value);
+            drive.CloseChannel();
+            Assert.Equal(new byte[] { 253, 254, 255 }, ReadAll(drive, 2));
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void UserFileUsesTheSameReadAndWriteStreamAsSeq()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"cbm-iec-usr-{Guid.NewGuid():N}.d64");
+        try
+        {
+            D64Image.CreateBlank().Save(path);
+            var drive = new C64DiskDrive();
+            drive.Insert(path, writable: true);
+            OpenForRead(drive, 3, "USERDATA,U,W");
+            drive.OpenForHostWrite(3, openCommand: false);
+            foreach (var value in new byte[] { 0x10, 0x20, 0x30 }) drive.Write(value);
+            drive.CloseChannel();
+            drive.CloseSecondary(3);
+
+            var entry = Assert.Single(D64Image.Open(path).DirectoryEntries());
+            Assert.Equal(D64Image.FileType.Usr, entry.Type);
+            Assert.Equal(new byte[] { 0x10, 0x20, 0x30 }, D64Image.Open(path).ReadFile(entry));
+
+            OpenForRead(drive, 3, "USERDATA,U,R");
+            Assert.Equal(new byte[] { 0x10, 0x20, 0x30 }, ReadAll(drive, 3));
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    private static void SendCommand(C64DiskDrive drive, string command)
+    {
+        drive.OpenForHostWrite(15, openCommand: true);
+        foreach (var value in Encoding.ASCII.GetBytes(command + "\r")) drive.Write(value);
+        drive.CloseChannel();
+    }
+
+    private static void AssertStatus(C64DiskDrive drive, string expected)
+    {
+        drive.OpenForHostRead(15, openCommand: false);
+        Assert.Equal(expected, Encoding.ASCII.GetString(ReadAll(drive, 15)));
+    }
+
+    private static void AssertFile(string path, string name, bool exists)
+    {
+        var present = D64Image.Open(path).DirectoryEntries()
+            .Any(entry => Encoding.ASCII.GetString(entry.Name).Equals(name, StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(exists, present);
+    }
+
+    private static void OpenForRead(C64DiskDrive drive, byte secondary, string name)
+    {
+        drive.OpenForHostWrite(secondary, openCommand: true);
+        foreach (var value in Encoding.ASCII.GetBytes(name + "\r")) drive.Write(value);
+        drive.CloseChannel();
+        drive.OpenForHostRead(secondary, openCommand: false);
+    }
+
+    private static byte[] ReadAll(C64DiskDrive drive, byte secondary)
+    {
+        OpenReadMode(drive, secondary);
+        var bytes = new List<byte>();
+        while (drive.TryRead(out var value)) bytes.Add(value);
+        return bytes.ToArray();
+    }
+
+    private static void OpenReadMode(C64DiskDrive drive, byte secondary) => drive.OpenForHostRead(secondary, openCommand: false);
+
+    internal static byte[] RelativeImage(byte[]? firstRecord = null)
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            D64Image.CreateBlank().Save(path);
+            var bytes = File.ReadAllBytes(path);
+            var directory = SectorOffset(18, 1);
+            bytes[directory + 2] = 0x84;
+            bytes[directory + 3] = 17;
+            bytes[directory + 4] = 0;
+            bytes.AsSpan(directory + 5, 16).Fill(0xA0);
+            "RECORDS"u8.CopyTo(bytes.AsSpan(directory + 5));
+            bytes[directory + 21] = 18;
+            bytes[directory + 22] = 2;
+            bytes[directory + 23] = 4;
+            var side = SectorOffset(18, 2);
+            bytes[side + 16] = 17;
+            bytes[side + 17] = 0;
+            bytes[side + 18] = 17;
+            bytes[side + 19] = 1;
+            var firstData = SectorOffset(17, 0);
+            var secondData = SectorOffset(17, 1);
+            for (var i = 0; i < 254; i++) bytes[firstData + 2 + i] = (byte)i;
+            if (firstRecord is not null) firstRecord.CopyTo(bytes, firstData + 2);
+            bytes[secondData + 2] = 0xFE;
+            bytes[secondData + 3] = 0xFF;
+            File.WriteAllBytes(path, bytes);
+            return bytes;
+        }
+        finally { File.Delete(path); }
+    }
+
+    private static int SectorOffset(int track, int sector)
+    {
+        var precedingSectors = 0;
+        for (var current = 1; current < track; current++) precedingSectors += D64Image.SectorsIn(current);
+        return (precedingSectors + sector) * D64Image.SectorSize;
+    }
+}

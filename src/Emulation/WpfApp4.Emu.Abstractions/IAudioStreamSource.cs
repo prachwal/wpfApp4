@@ -1,0 +1,17 @@
+namespace WpfApp4.Emu.Abstractions;
+
+/// <summary>Strumień dźwięku PCM 16-bit mono produkowany przez emulowany układ (SID, AY…): host odczytuje gotowe próbki w tempie odtwarzania.</summary>
+public interface IAudioStreamSource
+{
+    /// <summary>Częstotliwość próbkowania strumienia w Hz.</summary>
+    int SampleRate { get; }
+
+    /// <summary>Kopiuje gotowe próbki do bufora, brakujące uzupełnia ostatnią wartością; zwraca liczbę prawdziwych próbek. Bezpieczne wołane z wątku audio.</summary>
+    int ReadSamples(Span<short> destination);
+}
+
+/// <summary>Strumień dźwięku, który bywa nieaktywny (np. magistrala PC bez AdLib/Covox): host pomija źródło, gdy <see cref="HasAudioStream"/> jest false.</summary>
+public interface IAudioStreamAvailability : IAudioStreamSource
+{
+    bool HasAudioStream { get; }
+}
