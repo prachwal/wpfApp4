@@ -114,8 +114,9 @@ public sealed class TripleBufferedRasterSurfaceTests
         {
             unsafe
             {
-                while (!producer.IsCompleted || surface.TryAcquireReadFrame(forceRead: false, out _, out _, out _))
+                while (true)
                 {
+                    bool producerDone = producer.IsCompleted;
                     if (surface.TryAcquireReadFrame(forceRead: false, out uint* ptr, out _, out _))
                     {
                         uint first = ptr[0];
@@ -126,6 +127,10 @@ public sealed class TripleBufferedRasterSurfaceTests
                         }
 
                         Interlocked.Increment(ref consumedFrames);
+                    }
+                    else if (producerDone)
+                    {
+                        break;
                     }
                 }
             }

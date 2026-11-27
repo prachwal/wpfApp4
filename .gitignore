@@ -31,3 +31,6 @@ packages/
 project.lock.json
 project.fragment.lock.json
 artifacts/
+
+# Local retro ROMs (never commit binary ROM dumps)
+roms/

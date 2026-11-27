@@ -139,4 +139,46 @@ public sealed unsafe class PixelBlitterTests
 
         Assert.Equal([0xFF000003u, 0xFF000006u, 0xFF000002u, 0xFF000005u, 0xFF000001u, 0xFF000004u], dst270);
     }
+
+    [Fact]
+    public void ApplyMonitorPhosphor_TransformsColorPixelsIntoAmberGreenAndBwMonochrome()
+    {
+        uint[] basePixels = [0xFF000000u, 0xFFFFFFFFu, 0xFFFF0000u, 0xFF00FF00u, 0xFF0000FFu];
+
+        // Color mode leaves pixels untouched
+        uint[] colorCopy = (uint[])basePixels.Clone();
+        fixed (uint* ptr = colorCopy)
+        {
+            PixelBlitter.ApplyMonitorPhosphor(ptr, colorCopy.Length, 1, colorCopy.Length, RasterMonitorMode.Color);
+        }
+        Assert.Equal(basePixels, colorCopy);
+
+        // Amber P3: bright pixel must be warm amber (R >= G > B)
+        uint[] amber = (uint[])basePixels.Clone();
+        fixed (uint* ptr = amber)
+        {
+            PixelBlitter.ApplyMonitorPhosphor(ptr, amber.Length, 1, amber.Length, RasterMonitorMode.MonochromeAmber);
+        }
+        uint amberWhite = amber[1];
+        byte aR = (byte)(amberWhite >> 16), aG = (byte)(amberWhite >> 8), aB = (byte)amberWhite;
+        Assert.True(aR >= aG && aG > aB);
+
+        // Green P31: bright pixel must be green-dominant (G >= R && G >= B)
+        uint[] green = (uint[])basePixels.Clone();
+        fixed (uint* ptr = green)
+        {
+            PixelBlitter.ApplyMonitorPhosphor(ptr, green.Length, 1, green.Length, RasterMonitorMode.MonochromeGreen);
+        }
+        uint greenMid = green[3]; // pure green input -> bright green phosphor
+        byte gR = (byte)(greenMid >> 16), gG = (byte)(greenMid >> 8), gB = (byte)greenMid;
+        Assert.True(gG > gR && gG > gB);
+
+        // B&W P4: bright pixel must be near-neutral white
+        uint[] white = (uint[])basePixels.Clone();
+        fixed (uint* ptr = white)
+        {
+            PixelBlitter.ApplyMonitorPhosphor(ptr, white.Length, 1, white.Length, RasterMonitorMode.MonochromeWhite);
+        }
+        Assert.Equal(0xFFFFFFFFu, white[1]);
+    }
 }

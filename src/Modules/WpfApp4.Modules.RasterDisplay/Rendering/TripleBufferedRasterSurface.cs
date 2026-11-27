@@ -38,7 +38,7 @@ internal sealed unsafe class TripleBufferedRasterSurface : IRasterDisplaySurface
         private readonly nint _ptr2;
 
         // Wait-free SPSC triple-buffer mailbox: bits 0..1 = slot index (0..2), bit 2 = dirty flag.
-        private int _mailbox;
+        internal int _mailbox;
         private int _writeSlot;
         private int _readSlot;
 
@@ -399,6 +399,31 @@ internal sealed unsafe class TripleBufferedRasterSurface : IRasterDisplaySurface
 
         Volatile.Write(ref _lastBlitTicks, blitElapsedTicks);
         Interlocked.Increment(ref _presentedFrames);
+    }
+
+    public bool TryCopyCurrentFrameBgra32(Span<uint> destination, out RasterDisplayConfig config)
+    {
+        SurfaceBufferSet set = Volatile.Read(ref _bufferSet);
+        config = Volatile.Read(ref _config);
+
+        if (destination.Length < set.PixelCount)
+        {
+            return false;
+        }
+
+        // Read the most recently published slot (mailbox if dirty, otherwise current read slot)
+        int mailboxState = Volatile.Read(ref _bufferSet._mailbox);
+        uint* srcPtr = (mailboxState & DirtyBit) != 0
+            ? set.GetSlotPointer(mailboxState & SlotMask)
+            : set.GetReadPointer();
+
+        fixed (uint* dstPtr = destination)
+        {
+            nuint bytes = (nuint)(uint)set.PixelCount * sizeof(uint);
+            Buffer.MemoryCopy(srcPtr, dstPtr, bytes, bytes);
+        }
+
+        return true;
     }
 
     public void ResetMetrics()

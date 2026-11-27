@@ -1,9 +1,11 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Modules;
+using WpfApp4.Modules.RasterDisplay.Glyphs;
 using WpfApp4.Modules.RasterDisplay.Rendering;
 using WpfApp4.Modules.RasterDisplay.Services;
 using WpfApp4.RasterDisplay;
+using WpfApp4.RasterDisplay.Glyphs;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
 
@@ -26,6 +28,20 @@ public sealed class RasterDisplayModule : IAppModule
 
         services.AddSingleton<IRasterDisplaySurface, TripleBufferedRasterSurface>();
         services.AddSingleton<IRasterPopOutWindowService, RasterPopOutWindowService>();
+
+        // One dedicated loader class per binary glyph font file
+        services.AddSingleton<IGlyphFontSource, IbmVga16FontSource>();
+        services.AddSingleton<IGlyphFontSource, IbmBios8FontSource>();
+        services.AddSingleton<IGlyphFontSource, LinuxPsfFontSource>();
+        services.AddSingleton<IGlyphFontSource, Commodore64LowerFontSource>();
+        services.AddSingleton<IGlyphFontSource, ZxSpectrumCh8FontSource>();
+        services.AddSingleton<IGlyphFontSource, DecVt100RomFontSource>();
+        services.AddSingleton<IGlyphFontSource, Apple1RomFontSource>();
+        services.AddSingleton<IGlyphFontSource, IbmCga8RomFontSource>();
+        services.AddSingleton<IGlyphFontSource, IbmMda14RomFontSource>();
+        services.AddSingleton<IGlyphFontSource, Kaypro10RomFontSource>();
+        services.AddSingleton<IGlyphFontSource, AmstradCpcRomFontSource>();
+
         services.AddSingleton<RasterDisplayViewModel>();
     }
 

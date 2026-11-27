@@ -506,4 +506,34 @@
   <data name="RasterDisplay_ApplyButton" xml:space="preserve">
     <value>Apply geometry</value>
   </data>
+  <data name="RasterDisplay_TabPatterns" xml:space="preserve">
+    <value>Geometry &amp; Patterns</value>
+  </data>
+  <data name="RasterDisplay_TabTerminal" xml:space="preserve">
+    <value>Glyph Terminal</value>
+  </data>
+  <data name="RasterDisplay_GlyphFontLabel" xml:space="preserve">
+    <value>Binary glyph font</value>
+  </data>
+  <data name="RasterDisplay_TerminalSceneLabel" xml:space="preserve">
+    <value>Terminal demo scene</value>
+  </data>
+  <data name="RasterDisplay_ColorSchemeLabel" xml:space="preserve">
+    <value>CRT color palette</value>
+  </data>
+  <data name="RasterDisplay_CustomTextLabel" xml:space="preserve">
+    <value>Custom terminal text</value>
+  </data>
+  <data name="RasterDisplay_MonitorModeLabel" xml:space="preserve">
+    <value>CRT monitor mode</value>
+  </data>
+  <data name="RasterDisplay_TerminalGridLabel" xml:space="preserve">
+    <value>Character resolution (Cols × Rows)</value>
+  </data>
+  <data name="RasterDisplay_ApplyGridButton" xml:space="preserve">
+    <value>Set</value>
+  </data>
+  <data name="RasterDisplay_AmstradModeLabel" xml:space="preserve">
+    <value>Amstrad CPC video mode (0 | 1 | 2)</value>
+  </data>
 </root>

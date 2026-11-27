@@ -68,6 +68,12 @@ public interface IRasterDisplaySurface
     void SubmitFrameRgb565(ReadOnlySpan<ushort> pixels, int sourceStridePixels);
 
     /// <summary>
+    /// Copies the latest available BGRA32 framebuffer into <paramref name="destination"/> for diagnostics or screenshot capture.
+    /// Returns false if <paramref name="destination"/> is smaller than <c>config.Width * config.Height</c>.
+    /// </summary>
+    bool TryCopyCurrentFrameBgra32(Span<uint> destination, out RasterDisplayConfig config);
+
+    /// <summary>
     /// Resets accumulated performance counters.
     /// </summary>
     void ResetMetrics();

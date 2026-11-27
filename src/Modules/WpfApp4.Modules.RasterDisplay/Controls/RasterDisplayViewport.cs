@@ -220,6 +220,11 @@ public sealed unsafe class RasterDisplayViewport : FrameworkElement
                 config.Rotation,
                 dstStridePixels);
 
+            if (config.MonitorMode != RasterMonitorMode.Color)
+            {
+                PixelBlitter.ApplyMonitorPhosphor(dstPtr, outW, outH, dstStridePixels, config.MonitorMode);
+            }
+
             bitmap.AddDirtyRect(new Int32Rect(0, 0, outW, outH));
         }
         finally

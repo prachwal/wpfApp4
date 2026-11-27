@@ -79,8 +79,18 @@
     <Copy SourceFiles="@(_ModuleFilesToCopy)"
           DestinationFolder="$(OutDir)Modules\%(_ModuleFilesToCopy.ModuleDir)\"
           SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <_RasterFontAssets Include="..\Modules\WpfApp4.Modules.RasterDisplay\Assets\Fonts\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_RasterFontAssets)"
+          DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.RasterDisplay\Assets\Fonts\"
+          SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_ModuleFilesToCopy)"
           DestinationFolder="$(PublishDir)Modules\%(_ModuleFilesToCopy.ModuleDir)\"
+          SkipUnchangedFiles="true"
+          Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
+    <Copy SourceFiles="@(_RasterFontAssets)"
+          DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.RasterDisplay\Assets\Fonts\"
           SkipUnchangedFiles="true"
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
   </Target>

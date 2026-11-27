@@ -14,6 +14,108 @@ internal static unsafe class PixelBlitter
 {
     private const int TileSize = 16;
 
+    private static readonly uint[] AmberPhosphorLut = BuildPhosphorLut(
+        bgR: 0x0C, bgG: 0x06, bgB: 0x00,
+        midR: 0xFF, midG: 0xA8, midB: 0x00,
+        hiR: 0xFF, hiG: 0xE8, hiB: 0x99);
+
+    private static readonly uint[] GreenPhosphorLut = BuildPhosphorLut(
+        bgR: 0x00, bgG: 0x0E, bgB: 0x05,
+        midR: 0x28, midG: 0xF0, midB: 0x58,
+        hiR: 0xC8, hiG: 0xFF, hiB: 0xD8);
+
+    private static readonly uint[] WhitePhosphorLut = BuildPhosphorLut(
+        bgR: 0x08, bgG: 0x08, bgB: 0x0A,
+        midR: 0xD8, midG: 0xDC, midB: 0xE2,
+        hiR: 0xFF, hiG: 0xFF, hiB: 0xFF);
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static void ApplyMonitorPhosphor(
+        uint* buffer,
+        int width,
+        int height,
+        int stridePixels,
+        RasterMonitorMode mode)
+    {
+        if (mode == RasterMonitorMode.Color)
+        {
+            return;
+        }
+
+        uint[] lutArray = mode switch
+        {
+            RasterMonitorMode.MonochromeAmber => AmberPhosphorLut,
+            RasterMonitorMode.MonochromeGreen => GreenPhosphorLut,
+            RasterMonitorMode.MonochromeWhite => WhitePhosphorLut,
+            _ => WhitePhosphorLut
+        };
+
+        fixed (uint* lut = lutArray)
+        {
+            for (int y = 0; y < height; y++)
+            {
+                uint* row = buffer + (nint)y * stridePixels;
+                int x = 0;
+                int unrolledEnd = width - 3;
+
+                for (; x < unrolledEnd; x += 4)
+                {
+                    row[x] = lut[ComputeLuma(row[x])];
+                    row[x + 1] = lut[ComputeLuma(row[x + 1])];
+                    row[x + 2] = lut[ComputeLuma(row[x + 2])];
+                    row[x + 3] = lut[ComputeLuma(row[x + 3])];
+                }
+
+                for (; x < width; x++)
+                {
+                    row[x] = lut[ComputeLuma(row[x])];
+                }
+            }
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static uint ComputeLuma(uint bgra)
+    {
+        uint b = bgra & 0xFFu;
+        uint g = (bgra >> 8) & 0xFFu;
+        uint r = (bgra >> 16) & 0xFFu;
+        return (r * 77u + g * 150u + b * 29u) >> 8;
+    }
+
+    private static uint[] BuildPhosphorLut(
+        byte bgR, byte bgG, byte bgB,
+        byte midR, byte midG, byte midB,
+        byte hiR, byte hiG, byte hiB)
+    {
+        uint[] lut = GC.AllocateUninitializedArray<uint>(256, pinned: true);
+        for (int i = 0; i < 256; i++)
+        {
+            double t = i / 255.0;
+            byte r;
+            byte g;
+            byte b;
+            if (t <= 0.78)
+            {
+                double u = t / 0.78;
+                r = (byte)(bgR + (midR - bgR) * u);
+                g = (byte)(bgG + (midG - bgG) * u);
+                b = (byte)(bgB + (midB - bgB) * u);
+            }
+            else
+            {
+                double u = (t - 0.78) / 0.22;
+                r = (byte)(midR + (hiR - midR) * u);
+                g = (byte)(midG + (hiG - midG) * u);
+                b = (byte)(midB + (hiB - midB) * u);
+            }
+
+            lut[i] = 0xFF000000u | ((uint)r << 16) | ((uint)g << 8) | b;
+        }
+
+        return lut;
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public static void CopyBgra32(
         byte* src,
