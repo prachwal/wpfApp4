@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Emu.Abstractions.Media;
+using WpfApp4.Emu.Media.Amstrad;
 using WpfApp4.Emu.Media.Commodore;
 using WpfApp4.Emu.Media.Pc;
 using WpfApp4.Modules;
@@ -34,6 +35,8 @@ public sealed class MediaModule : IAppModule
         services.AddSingleton<IMediaFormat, P00MediaFormat>();
         services.AddSingleton<IMediaFormat, Fat12MediaFormat>();
         services.AddSingleton<IMediaFormat, HddMediaFormat>();
+        services.AddSingleton<IMediaFormat, CpcDskMediaFormat>();
+        services.AddSingleton<IMediaFormat, CdtMediaFormat>();
 
         services.AddSingleton<MediaFormatRegistry>(sp => new MediaFormatRegistry(sp.GetServices<IMediaFormat>()));
         services.AddSingleton<MediaViewModel>();

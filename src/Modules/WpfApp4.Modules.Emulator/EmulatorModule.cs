@@ -24,6 +24,7 @@ public sealed class EmulatorModule : IAppModule
 
         services.AddSingleton<C64EmulatorSession>();
         services.AddSingleton<EmulatorViewModel>();
+        services.AddSingleton<IEmulatorRuntimeController>(sp => sp.GetRequiredService<EmulatorViewModel>());
     }
 
     public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() =>

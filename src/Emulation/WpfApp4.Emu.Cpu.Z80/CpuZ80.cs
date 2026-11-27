@@ -1,0 +1,141 @@
+using System.Text.Json;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Cpu.Z80.CycleEngine;
+using IMemoryBus = WpfApp4.Emu.Cpu.Z80.CycleEngine.IMemoryBus;
+using IPortBus = WpfApp4.Emu.Abstractions.IPortBus;
+
+namespace WpfApp4.Emu.Cpu.Z80;
+
+public sealed class CpuZ80 : IDebuggableCpu, IInterruptible
+{
+    private static readonly JsonSerializerOptions SnapshotOptions = new() { IncludeFields = true };
+    private readonly Z80Core _core;
+    private readonly RegisterValue[] _registers =
+    [
+        new("A",0,8),new("F",0,8),new("B",0,8),new("C",0,8),new("D",0,8),new("E",0,8),new("H",0,8),new("L",0,8),
+        new("A'",0,8),new("F'",0,8),new("B'",0,8),new("C'",0,8),new("D'",0,8),new("E'",0,8),new("H'",0,8),new("L'",0,8),
+        new("IX",0,16),new("IY",0,16),new("SP",0,16),new("PC",0,16),new("I",0,8),new("R",0,8),new("IFF1",0,1),new("IFF2",0,1),new("IM",0,2),new("WZ",0,16),
+    ];
+
+    public CpuZ80(IBus bus, IPortBus ports)
+    {
+        ArgumentNullException.ThrowIfNull(bus);
+        ArgumentNullException.ThrowIfNull(ports);
+        _core = new Z80Core(new MemoryAdapter(bus),new PortAdapter(ports));
+        UpdateRegisters();
+    }
+
+    public string Name => "Zilog Z80";
+    public long TotalCycles => _core.Cycles;
+    public bool Halted => _core.Halted;
+    public uint ProgramCounter => _core.State.PC;
+    public ushort MemPtr => _core.State.WZ;
+    public IReadOnlyList<RegisterValue> Registers { get { UpdateRegisters(); return _registers; } }
+    public void SetInterruptMode(int mode)
+    {
+        if (mode is < 0 or > 2) throw new ArgumentOutOfRangeException(nameof(mode));
+        _core.State.IM=(byte)mode;
+    }
+    public void RaiseInterrupt(byte dataBus) { _core.InterruptDataBus=dataBus; _core.IrqLevel=true; }
+    public void SetIrq(bool asserted) => _core.IrqLevel=asserted;
+    public void RaiseNmi() => _core.RequestNmi();
+
+    /// <summary>Zgłaszane, gdy CPU przyjmuje maskowalne przerwanie (potwierdzenie dla układu, np. Gate Array).</summary>
+    public event Action? InterruptAcknowledged { add => _core.MaskableInterruptAccepted += value; remove => _core.MaskableInterruptAccepted -= value; }
+
+    public void Reset() { _core.Reset(); UpdateRegisters(); }
+
+    public CpuStepResult Step()
+    {
+        if (_core.Jammed) return new CpuStepResult(0,true);
+        var start=_core.Cycles;
+        do
+        {
+            _core.Tick();
+            if (_core.Halted && _core.Pending==0 && _core.IrqLevel && _core.State.IFF1)
+            {
+                while (_core.Pending>0) _core.Tick();
+                break;
+            }
+        }
+        while (_core.Pending>0);
+        while (_core.Halted && _core.Cycles-start<4) _core.Tick();
+        return new CpuStepResult(checked((int)(_core.Cycles-start)),_core.Halted);
+    }
+
+    public CpuSnapshot Capture()
+    {
+        if (_core.Pending!=0) throw new InvalidOperationException("Migawkę Z80 można zapisać tylko na granicy instrukcji.");
+        return new CpuSnapshot(Name,1,JsonSerializer.SerializeToUtf8Bytes(new Snapshot(_core.State,_core.Halted,_core.Cycles,_core.IrqLevel,_core.NmiLevel,_core.PendingNmi,_core.ResetLevel,_core.InterruptDataBus),SnapshotOptions));
+    }
+
+    public void Restore(CpuSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if(snapshot.CpuName!=Name||snapshot.FormatVersion!=1) throw new ArgumentException("Migawka nie pasuje do rdzenia Z80.",nameof(snapshot));
+        var state=JsonSerializer.Deserialize<Snapshot>(snapshot.State,SnapshotOptions)??throw new ArgumentException("Nieprawidłowa migawka Z80.",nameof(snapshot));
+        _core.Reset(state.State.PC);
+        _core.RestoreBoundaryState(state.State,state.Halted,state.Cycles);
+        _core.IrqLevel=state.Irq; _core.NmiLevel=state.Nmi; if(state.NmiPending)_core.RequestNmi(); _core.ResetLevel=state.Reset; _core.InterruptDataBus=state.InterruptDataBus;
+        UpdateRegisters();
+    }
+
+    public long GetRegister(string name)
+    {
+        var s=_core.State;
+        return name.ToUpperInvariant() switch
+        {
+            "A"=>s.A,"F"=>s.F,"B"=>s.B,"C"=>s.C,"D"=>s.D,"E"=>s.E,"H"=>s.H,"L"=>s.L,
+            "A'"=>s.AF_>>8,"F'"=>s.AF_&0xFF,"B'"=>s.BC_>>8,"C'"=>s.BC_&0xFF,"D'"=>s.DE_>>8,"E'"=>s.DE_&0xFF,"H'"=>s.HL_>>8,"L'"=>s.HL_&0xFF,
+            "AF"=>(s.A<<8)|s.F,"BC"=>(s.B<<8)|s.C,"DE"=>(s.D<<8)|s.E,"HL"=>(s.H<<8)|s.L,"AF'"=>s.AF_,"BC'"=>s.BC_,"DE'"=>s.DE_,"HL'"=>s.HL_,
+            "IX"=>s.IX,"IY"=>s.IY,"SP"=>s.SP,"PC"=>s.PC,"I"=>s.I,"R"=>s.R,"IFF1"=>s.IFF1?1:0,"IFF2"=>s.IFF2?1:0,"IM"=>s.IM,"WZ"=>s.WZ,
+            _=>throw new ArgumentException($"Nieznany rejestr: {name}.",nameof(name))
+        };
+    }
+
+    public void SetRegister(string name,long value)
+    {
+        ref var s=ref _core.State;
+        switch(name.ToUpperInvariant())
+        {
+            case "A":s.A=(byte)value;break;case "F":s.F=(byte)value;break;case "B":s.B=(byte)value;break;case "C":s.C=(byte)value;break;case "D":s.D=(byte)value;break;case "E":s.E=(byte)value;break;case "H":s.H=(byte)value;break;case "L":s.L=(byte)value;break;
+            case "A'":s.AF_=(ushort)((s.AF_&0xFF)|((byte)value<<8));break;case "F'":s.AF_=(ushort)((s.AF_&0xFF00)|(byte)value);break;case "B'":s.BC_=(ushort)((s.BC_&0xFF)|((byte)value<<8));break;case "C'":s.BC_=(ushort)((s.BC_&0xFF00)|(byte)value);break;
+            case "D'":s.DE_=(ushort)((s.DE_&0xFF)|((byte)value<<8));break;case "E'":s.DE_=(ushort)((s.DE_&0xFF00)|(byte)value);break;case "H'":s.HL_=(ushort)((s.HL_&0xFF)|((byte)value<<8));break;case "L'":s.HL_=(ushort)((s.HL_&0xFF00)|(byte)value);break;
+            case "AF":s.A=(byte)(value>>8);s.F=(byte)value;break;case "BC":s.B=(byte)(value>>8);s.C=(byte)value;break;case "DE":s.D=(byte)(value>>8);s.E=(byte)value;break;case "HL":s.H=(byte)(value>>8);s.L=(byte)value;break;
+            case "AF'":s.AF_=(ushort)value;break;case "BC'":s.BC_=(ushort)value;break;case "DE'":s.DE_=(ushort)value;break;case "HL'":s.HL_=(ushort)value;break;
+            case "IX":s.IX=(ushort)value;break;case "IY":s.IY=(ushort)value;break;case "SP":s.SP=(ushort)value;break;case "PC":s.PC=(ushort)value;break;case "I":s.I=(byte)value;break;case "R":s.R=(byte)value;break;case "IFF1":s.IFF1=value!=0;break;case "IFF2":s.IFF2=value!=0;break;case "IM":SetInterruptMode((int)value);break;case "WZ":s.WZ=(ushort)value;break;
+            default:throw new ArgumentException($"Nieznany rejestr: {name}.",nameof(name));
+        }
+        UpdateRegisters();
+    }
+
+    private void UpdateRegisters()
+    {
+        var s=_core.State;
+        _registers[0]=_registers[0] with{Value=s.A};_registers[1]=_registers[1] with{Value=s.F};
+        _registers[2]=_registers[2] with{Value=s.B};_registers[3]=_registers[3] with{Value=s.C};
+        _registers[4]=_registers[4] with{Value=s.D};_registers[5]=_registers[5] with{Value=s.E};
+        _registers[6]=_registers[6] with{Value=s.H};_registers[7]=_registers[7] with{Value=s.L};
+        _registers[8]=_registers[8] with{Value=s.AF_>>8};_registers[9]=_registers[9] with{Value=s.AF_&0xFF};
+        _registers[10]=_registers[10] with{Value=s.BC_>>8};_registers[11]=_registers[11] with{Value=s.BC_&0xFF};
+        _registers[12]=_registers[12] with{Value=s.DE_>>8};_registers[13]=_registers[13] with{Value=s.DE_&0xFF};
+        _registers[14]=_registers[14] with{Value=s.HL_>>8};_registers[15]=_registers[15] with{Value=s.HL_&0xFF};
+        _registers[16]=_registers[16] with{Value=s.IX};_registers[17]=_registers[17] with{Value=s.IY};
+        _registers[18]=_registers[18] with{Value=s.SP};_registers[19]=_registers[19] with{Value=s.PC};
+        _registers[20]=_registers[20] with{Value=s.I};_registers[21]=_registers[21] with{Value=s.R};
+        _registers[22]=_registers[22] with{Value=s.IFF1?1:0};_registers[23]=_registers[23] with{Value=s.IFF2?1:0};
+        _registers[24]=_registers[24] with{Value=s.IM};_registers[25]=_registers[25] with{Value=s.WZ};
+    }
+    private sealed record Snapshot(Z80State State,bool Halted,long Cycles,bool Irq,bool Nmi,bool NmiPending,bool Reset,byte InterruptDataBus);
+    private sealed class MemoryAdapter(IBus bus):IMemoryBus
+    {
+        public byte Read(ushort address)=>bus.Read(address);
+        public void Write(ushort address,byte value)=>bus.Write(address,value);
+    }
+    private sealed class PortAdapter(IPortBus ports):WpfApp4.Emu.Cpu.Z80.CycleEngine.IPortBus
+    {
+        public byte Input(ushort port)=>ports.In(port);
+        public void Output(ushort port,byte value)=>ports.Out(port,value);
+    }
+}

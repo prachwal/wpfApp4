@@ -31,7 +31,7 @@ public sealed record SpeedModeOption(EmulatorSpeedMode Mode, string Label);
 /// background emulation thread), an instant retro splash screen during async KERNAL boot, and dedicated
 /// hardware control panels (Drive 1541, Datassette 1530, Cartridge Slot, Mapped Controller).
 /// </summary>
-public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboardSink, IDisposable
+public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboardSink, IEmulatorRuntimeController, IDisposable
 {
     private const int BootFrameCount = 145;
 
@@ -457,6 +457,51 @@ public sealed partial class EmulatorViewModel : ViewModelBase, IEmulatorKeyboard
     public void SendSpecialKey(byte petsciiCode) => _session.SendKeyByte(petsciiCode);
 
     public void SendRestoreKey() => _session.PulseRestore();
+
+    public string MachineId => "c64";
+
+    public EmulatorRuntimeStatus GetStatus() => new(
+        MachineId,
+        "Commodore 64",
+        IsRunning,
+        Drive1541.HasDisk ? Drive1541.DiskName : null,
+        Datassette.HasTape ? Datassette.TapeName : null,
+        Datassette.ModeText,
+        null);
+
+    public bool InsertDisk(string filePath, int driveIndex = 0) => Drive1541.LoadDiskFromPath(filePath);
+
+    public bool EjectDisk(int driveIndex = 0)
+    {
+        Drive1541.EjectCommand.Execute(null);
+        return true;
+    }
+
+    public bool LoadTape(string filePath) => Datassette.LoadTapeFromPath(filePath);
+
+    public bool TapeControl(string action)
+    {
+        switch (action.ToLowerInvariant())
+        {
+            case "play": Datassette.PlayCommand.Execute(null); return true;
+            case "stop": Datassette.StopCommand.Execute(null); return true;
+            case "rewind": Datassette.RewindCommand.Execute(null); return true;
+            case "eject": Datassette.EjectCommand.Execute(null); return true;
+            default: return false;
+        }
+    }
+
+    public bool SendText(string text)
+    {
+        _session.TypeAscii(text);
+        return true;
+    }
+
+    public bool Reset()
+    {
+        DispatchUi(() => ResetMachineCommand.Execute(null));
+        return true;
+    }
 
     public void StepSingleFrameForTest()
     {

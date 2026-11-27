@@ -1,0 +1,650 @@
+using System.IO;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Devices.Ay;
+using WpfApp4.Emu.Devices.Cassette;
+using WpfApp4.Emu.Devices.Fdc;
+using WpfApp4.Emu.Machines.Cpc;
+using WpfApp4.Emu.Runtime;
+using WpfApp4.Emu.Runtime.Profiles;
+
+namespace WpfApp4.Modules.Amstrad.Services;
+
+/// <summary>
+/// Thread-safe host wrapper around <see cref="CpcMachine"/> managing lazy ROM discovery,
+/// 50 Hz frame stepping, double-buffered BGRA frame publishing (with optional GT65 green phosphor filter),
+/// AY-3-8912 audio streaming, floppy disk / cassette tape peripherals, keyboard input, and OCR screen readout.
+/// </summary>
+public sealed class CpcEmulatorSession
+{
+    public const int CyclesPer50HzFrame = 80_000;
+    public const int FrameWidth = CpcGateArray.FrameWidth;
+    public const int FrameHeight = CpcGateArray.FrameHeight;
+
+    private const int RomSize32K = 0x8000;
+    private const int AmsdosRomSize16K = 0x4000;
+
+    private static readonly uint[] Gt65GreenLut = BuildGreenPhosphorLut();
+
+    private readonly object _sync = new();
+    private readonly object _frameSwapLock = new();
+    private BuiltMachine? _built;
+    private uint[] _backBuffer = [];
+    private uint[] _frontBuffer = [];
+    private int _frontWidth;
+    private int _frontHeight;
+    private long _publishedFrameVersion;
+    private volatile bool _greenMonitor;
+
+    public CpcEmulatorSession()
+    {
+        Model = CpcModel.Cpc6128;
+        UpdateRomProbeStatus(Model);
+    }
+
+    public CpcModel Model { get; private set; }
+
+    public bool HasValidRoms { get; private set; }
+
+    public string RomSourceDescription { get; private set; } = "Missing ROMs";
+
+    public long TotalCycles { get; private set; }
+
+    public string? MountedDiskPath { get; private set; }
+
+    public string? MountedTapePath { get; private set; }
+
+    public string? LastError { get; private set; }
+
+    public bool GreenMonitor
+    {
+        get => _greenMonitor;
+        set
+        {
+            if (_greenMonitor != value)
+            {
+                _greenMonitor = value;
+                RepublishFrame();
+            }
+        }
+    }
+
+    public bool IsInitialized
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _built is not null;
+            }
+        }
+    }
+
+    public int AudioSampleRate
+    {
+        get
+        {
+            lock (_sync)
+            {
+                if (_built is not null && _built.Devices.TryGetValue("bus", out IDevice? dev) && dev is IAudioStreamSource source)
+                {
+                    return source.SampleRate;
+                }
+
+                return Ay38910.SampleRateHz;
+            }
+        }
+    }
+
+    public bool EnsureInitialized()
+    {
+        lock (_sync)
+        {
+            return EnsureInitializedUnsafe();
+        }
+    }
+
+    public void Reconfigure(CpcModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+
+        lock (_sync)
+        {
+            Model = model;
+            _built = null;
+            MountedDiskPath = null;
+            MountedTapePath = null;
+            LastError = null;
+            TotalCycles = 0;
+
+            _ = EnsureInitializedUnsafe();
+            if (_built is not null)
+            {
+                PublishFrameUnsafe();
+            }
+        }
+    }
+
+    public void Reset()
+    {
+        lock (_sync)
+        {
+            if (!EnsureInitializedUnsafe())
+            {
+                return;
+            }
+
+            _built!.Machine.Reset();
+            TotalCycles = 0;
+            PublishFrameUnsafe();
+        }
+    }
+
+    public bool StepAndPublishFrame()
+    {
+        lock (_sync)
+        {
+            if (!EnsureInitializedUnsafe())
+            {
+                return false;
+            }
+
+            RunResult result = _built!.Machine.Run(CyclesPer50HzFrame, CancellationToken.None);
+            TotalCycles = _built.Machine.TotalCpuCycles;
+            PublishFrameUnsafe();
+            return result.Reason == StopReason.BreakpointHit;
+        }
+    }
+
+    public void RepublishFrame()
+    {
+        lock (_sync)
+        {
+            if (_built is not null)
+            {
+                PublishFrameUnsafe();
+            }
+        }
+    }
+
+    public bool TryCopyPublishedFrame(ref long lastVersion, ref uint[] destination, out int width, out int height)
+    {
+        lock (_frameSwapLock)
+        {
+            if (_publishedFrameVersion == lastVersion || _frontWidth <= 0 || _frontHeight <= 0)
+            {
+                width = _frontWidth;
+                height = _frontHeight;
+                return false;
+            }
+
+            int pixelCount = _frontWidth * _frontHeight;
+            if (destination.Length != pixelCount)
+            {
+                destination = new uint[pixelCount];
+            }
+
+            Array.Copy(_frontBuffer, destination, pixelCount);
+            width = _frontWidth;
+            height = _frontHeight;
+            lastVersion = _publishedFrameVersion;
+            return true;
+        }
+    }
+
+    public int ReadAudioSamples(Span<short> destination)
+    {
+        IAudioStreamSource? source;
+        lock (_sync)
+        {
+            source = _built is not null && _built.Devices.TryGetValue("bus", out IDevice? dev)
+                ? dev as IAudioStreamSource
+                : null;
+        }
+
+        if (source is null)
+        {
+            destination.Clear();
+            return 0;
+        }
+
+        return source.ReadSamples(destination);
+    }
+
+    public void SetJoystick(int port, JoystickButtons buttons)
+    {
+        lock (_sync)
+        {
+            if (_built is not null && _built.Devices.TryGetValue("bus", out IDevice? dev) && dev is CpcBus bus)
+            {
+                bus.SetJoystick(port, buttons);
+            }
+        }
+    }
+
+    public JoystickButtons GetJoystick(int port)
+    {
+        lock (_sync)
+        {
+            return _built is not null && _built.Devices.TryGetValue("bus", out IDevice? dev) && dev is CpcBus bus
+                ? bus.GetJoystick(port)
+                : JoystickButtons.None;
+        }
+    }
+
+    public bool InsertDisk(string path, int driveIndex = 0)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        lock (_sync)
+        {
+            LastError = null;
+            if (!EnsureInitializedUnsafe())
+            {
+                return false;
+            }
+
+            if (!_built!.Devices.TryGetValue("floppy", out IDevice? dev)
+                || dev is not FloppyDriveSet set
+                || driveIndex < 0
+                || driveIndex >= set.Drives.Count)
+            {
+                LastError = "No floppy drive available on this CPC model.";
+                return false;
+            }
+
+            try
+            {
+                set.Drives[driveIndex].Insert(path, writable: false);
+                MountedDiskPath = path;
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+            {
+                LastError = ex.Message;
+                return false;
+            }
+        }
+    }
+
+    public bool EjectDisk(int driveIndex = 0)
+    {
+        lock (_sync)
+        {
+            LastError = null;
+            if (_built is null
+                || !_built.Devices.TryGetValue("floppy", out IDevice? dev)
+                || dev is not FloppyDriveSet set
+                || driveIndex < 0
+                || driveIndex >= set.Drives.Count)
+            {
+                return false;
+            }
+
+            set.Drives[driveIndex].Eject();
+            MountedDiskPath = null;
+            return true;
+        }
+    }
+
+    public bool LoadTape(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        lock (_sync)
+        {
+            LastError = null;
+            if (!EnsureInitializedUnsafe())
+            {
+                return false;
+            }
+
+            if (!_built!.Devices.TryGetValue("cassette", out IDevice? dev) || dev is not ICassetteDeck deck)
+            {
+                return false;
+            }
+
+            try
+            {
+                deck.Insert(path, writable: false);
+                MountedTapePath = path;
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+            {
+                LastError = ex.Message;
+                return false;
+            }
+        }
+    }
+
+    public bool PlayTape() => WithCassette(deck => deck.Play());
+
+    public bool StopTape() => WithCassette(deck => deck.Stop());
+
+    public bool RewindTape() => WithCassette(deck => deck.Rewind());
+
+    public bool EjectTape()
+    {
+        lock (_sync)
+        {
+            LastError = null;
+            if (_built is null || !_built.Devices.TryGetValue("cassette", out IDevice? dev) || dev is not ICassetteDeck deck)
+            {
+                return false;
+            }
+
+            deck.Eject();
+            MountedTapePath = null;
+            return true;
+        }
+    }
+
+    public TResult WithCassette<TResult>(Func<ICassetteDeck?, TResult> action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+
+        lock (_sync)
+        {
+            ICassetteDeck? deck = _built is not null && _built.Devices.TryGetValue("cassette", out IDevice? dev)
+                ? dev as ICassetteDeck
+                : null;
+            return action(deck);
+        }
+    }
+
+    public TResult WithFloppyDrive<TResult>(Func<IFloppyDrive?, TResult> action, int driveIndex = 0)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+
+        lock (_sync)
+        {
+            IFloppyDrive? drive = _built is not null
+                && _built.Devices.TryGetValue("floppy", out IDevice? dev)
+                && dev is FloppyDriveSet set
+                && driveIndex >= 0
+                && driveIndex < set.Drives.Count
+                ? set.Drives[driveIndex]
+                : null;
+            return action(drive);
+        }
+    }
+
+    public void TypeAscii(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return;
+        }
+
+        lock (_sync)
+        {
+            if (!EnsureInitializedUnsafe())
+            {
+                return;
+            }
+
+            if (_built!.Devices.TryGetValue("keyboard", out IDevice? dev) && dev is CpcKeyboard keyboard)
+            {
+                foreach (char ch in text)
+                {
+                    byte b = ch == '\n' ? (byte)'\r' : (byte)(ch & 0x7F);
+                    _ = keyboard.TryEnqueueInput(b);
+                }
+            }
+        }
+    }
+
+    public string ReadScreenText()
+    {
+        lock (_sync)
+        {
+            if (_built is null || !_built.Devices.TryGetValue("bus", out IDevice? dev) || dev is not CpcBus bus)
+            {
+                return string.Empty;
+            }
+
+            int cols = bus.Columns;
+            int rows = bus.Rows;
+            if (cols <= 0 || rows <= 0)
+            {
+                return string.Empty;
+            }
+
+            byte[] buf = new byte[cols * rows];
+            _ = bus.CopyTextCellsTo(buf);
+
+            List<string> lines = new(rows);
+            char[] rowChars = new char[cols];
+            for (int r = 0; r < rows; r++)
+            {
+                int rowOffset = r * cols;
+                for (int c = 0; c < cols; c++)
+                {
+                    byte b = buf[rowOffset + c];
+                    rowChars[c] = b is >= 0x20 and <= 0x7E ? (char)b : ' ';
+                }
+
+                string line = new string(rowChars).TrimEnd();
+                if (line.Length > 0)
+                {
+                    lines.Add(line);
+                }
+            }
+
+            return string.Join('\n', lines);
+        }
+    }
+
+    private bool WithCassette(Action<ICassetteDeck> action)
+    {
+        lock (_sync)
+        {
+            LastError = null;
+            if (!EnsureInitializedUnsafe())
+            {
+                return false;
+            }
+
+            if (!_built!.Devices.TryGetValue("cassette", out IDevice? dev) || dev is not ICassetteDeck deck)
+            {
+                return false;
+            }
+
+            action(deck);
+            return true;
+        }
+    }
+
+    private bool EnsureInitializedUnsafe()
+    {
+        if (_built is not null)
+        {
+            return true;
+        }
+
+        string romFileName = Model == CpcModel.Cpc464 ? "cpc464.rom" : "cpc6128.rom";
+        string? romPath = FindRomFile("amstrad-cpc", romFileName);
+        if (romPath is null)
+        {
+            HasValidRoms = false;
+            RomSourceDescription = "Missing ROMs";
+            return false;
+        }
+
+        byte[] rom32k;
+        try
+        {
+            rom32k = File.ReadAllBytes(romPath);
+        }
+        catch (IOException)
+        {
+            HasValidRoms = false;
+            RomSourceDescription = "Missing ROMs";
+            return false;
+        }
+
+        if (rom32k.Length != RomSize32K)
+        {
+            HasValidRoms = false;
+            RomSourceDescription = "Missing ROMs";
+            return false;
+        }
+
+        byte[]? amsdos = null;
+        string romDesc = romFileName;
+        if (Model == CpcModel.Cpc6128)
+        {
+            string? amsdosPath = FindRomFile("amstrad-cpc", "amsdos.rom");
+            if (amsdosPath is not null)
+            {
+                try
+                {
+                    byte[] amsdosBytes = File.ReadAllBytes(amsdosPath);
+                    if (amsdosBytes.Length == AmsdosRomSize16K)
+                    {
+                        amsdos = amsdosBytes;
+                        romDesc = $"{romFileName} + amsdos.rom";
+                    }
+                }
+                catch (IOException)
+                {
+                    amsdos = null;
+                }
+            }
+        }
+
+        _built = CpcMachine.Create(Model, rom32k, amsdos, fiftyHz: true, ddi1: false, drives: 1);
+        HasValidRoms = true;
+        RomSourceDescription = romDesc;
+        TotalCycles = 0;
+        return true;
+    }
+
+    private void UpdateRomProbeStatus(CpcModel model)
+    {
+        string romFileName = model == CpcModel.Cpc464 ? "cpc464.rom" : "cpc6128.rom";
+        string? romPath = FindRomFile("amstrad-cpc", romFileName);
+        if (romPath is null)
+        {
+            HasValidRoms = false;
+            RomSourceDescription = "Missing ROMs";
+            return;
+        }
+
+        HasValidRoms = true;
+        if (model == CpcModel.Cpc6128 && FindRomFile("amstrad-cpc", "amsdos.rom") is not null)
+        {
+            RomSourceDescription = $"{romFileName} + amsdos.rom";
+        }
+        else
+        {
+            RomSourceDescription = romFileName;
+        }
+    }
+
+    private void PublishFrameUnsafe()
+    {
+        if (_built is null || !_built.Devices.TryGetValue("bus", out IDevice? dev) || dev is not CpcBus bus)
+        {
+            return;
+        }
+
+        (int width, int height) = bus.FrameSize;
+        if (width <= 0 || height <= 0)
+        {
+            return;
+        }
+
+        int pixelCount = width * height;
+        if (_backBuffer.Length != pixelCount)
+        {
+            _backBuffer = new uint[pixelCount];
+        }
+
+        _ = bus.CopyFrameTo(_backBuffer);
+
+        if (_greenMonitor)
+        {
+            ApplyGreenMonitorFilter(_backBuffer);
+        }
+
+        lock (_frameSwapLock)
+        {
+            (_frontBuffer, _backBuffer) = (_backBuffer, _frontBuffer);
+            _frontWidth = width;
+            _frontHeight = height;
+            _publishedFrameVersion++;
+        }
+    }
+
+    internal static void ApplyGreenMonitorFilter(Span<uint> pixels)
+    {
+        uint[] lut = Gt65GreenLut;
+        for (int i = 0; i < pixels.Length; i++)
+        {
+            uint bgra = pixels[i];
+            uint b = bgra & 0xFFu;
+            uint g = (bgra >> 8) & 0xFFu;
+            uint r = (bgra >> 16) & 0xFFu;
+            uint luma = (r * 77u + g * 150u + b * 29u) >> 8;
+            pixels[i] = lut[luma];
+        }
+    }
+
+    private static uint[] BuildGreenPhosphorLut()
+    {
+        const byte bgR = 0x00, bgG = 0x0E, bgB = 0x05;
+        const byte midR = 0x28, midG = 0xF0, midB = 0x58;
+        const byte hiR = 0xC8, hiG = 0xFF, hiB = 0xD8;
+
+        uint[] lut = new uint[256];
+        for (int i = 0; i < 256; i++)
+        {
+            double t = i / 255.0;
+            byte r;
+            byte g;
+            byte b;
+            if (t <= 0.78)
+            {
+                double u = t / 0.78;
+                r = (byte)(bgR + (midR - bgR) * u);
+                g = (byte)(bgG + (midG - bgG) * u);
+                b = (byte)(bgB + (midB - bgB) * u);
+            }
+            else
+            {
+                double u = (t - 0.78) / 0.22;
+                r = (byte)(midR + (hiR - midR) * u);
+                g = (byte)(midG + (hiG - midG) * u);
+                b = (byte)(midB + (hiB - midB) * u);
+            }
+
+            lut[i] = 0xFF000000u | ((uint)r << 16) | ((uint)g << 8) | b;
+        }
+
+        return lut;
+    }
+
+    internal static string? FindRomFile(string subFolder, string fileName)
+    {
+        string? dir = AppContext.BaseDirectory;
+        for (int i = 0; i < 8 && !string.IsNullOrEmpty(dir); i++)
+        {
+            string candidate = Path.Combine(dir, "roms", subFolder, fileName);
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+
+            dir = Directory.GetParent(dir)?.FullName;
+        }
+
+        return null;
+    }
+}

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>WpfApp4.Emu.Cpu.Z80</RootNamespace>
+    <AssemblyName>WpfApp4.Emu.Cpu.Z80</AssemblyName>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\WpfApp4.Emu.Abstractions\WpfApp4.Emu.Abstractions.csproj" />
+    <InternalsVisibleTo Include="WpfApp4.Emu.Cpu.Z80.Tests" />
+    <InternalsVisibleTo Include="WpfApp4.Emu.Machines.Cpc" />
+  </ItemGroup>
+
+</Project>

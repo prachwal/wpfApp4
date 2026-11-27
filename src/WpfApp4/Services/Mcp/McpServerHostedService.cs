@@ -456,6 +456,29 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     ["limit"] = new JsonObject { ["type"] = "integer", ["default"] = 100 },
                     ["order"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("desc", "asc"), ["default"] = "desc" }
                 }
+            }),
+            BuildToolSchema("emulator_media", "Control floppy disk and cassette tape drives on an active or named emulator (C64, Amstrad CPC, etc.).", new JsonObject
+            {
+                ["type"] = "object",
+                ["properties"] = new JsonObject
+                {
+                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad'). Defaults to the active emulator view." },
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "disk_insert", "disk_eject", "tape_load", "tape_play", "tape_stop", "tape_rewind", "tape_eject") },
+                    ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Absolute path to disk (.dsk/.d64/.prg) or tape (.cdt/.tap/.t64) image." },
+                    ["driveIndex"] = new JsonObject { ["type"] = "integer", ["default"] = 0 }
+                },
+                ["required"] = new JsonArray("action")
+            }),
+            BuildToolSchema("emulator_control", "Send text/commands, reset, or inspect live text screen readout on an active or named emulator.", new JsonObject
+            {
+                ["type"] = "object",
+                ["properties"] = new JsonObject
+                {
+                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad'). Defaults to the active emulator view." },
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "send_text", "reset") },
+                    ["text"] = new JsonObject { ["type"] = "string", ["description"] = "Text/command to type into the emulator (e.g. '|CPM\\r' or 'DIR\\r')." }
+                },
+                ["required"] = new JsonArray("action")
             })
         ];
 
@@ -486,6 +509,8 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 "screen_screenshot" => await HandleScreenScreenshotAsync(args, cancellationToken).ConfigureAwait(false),
                 "renderer_capture" => HandleRendererCapture(args),
                 "logs_read" => await HandleLogsReadAsync(args, cancellationToken).ConfigureAwait(false),
+                "emulator_media" => HandleEmulatorMedia(args),
+                "emulator_control" => HandleEmulatorControl(args),
                 _ => throw new KeyNotFoundException($"Unknown MCP tool '{toolName}'.")
             };
 
@@ -495,6 +520,85 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         {
             return BuildToolResult(JsonSerializer.Serialize(new { error = ex.Message }, SerializerOptions), isError: true);
         }
+    }
+
+    private object HandleEmulatorMedia(JsonObject args)
+    {
+        IEmulatorRuntimeController controller = ResolveEmulatorController(args);
+        string action = GetOptionalString(args, "action") ?? "status";
+        string? filePath = GetOptionalString(args, "filePath");
+        int driveIndex = GetOptionalInt(args, "driveIndex") ?? 0;
+
+        bool ok = action.ToLowerInvariant() switch
+        {
+            "status" => true,
+            "disk_insert" => !string.IsNullOrWhiteSpace(filePath)
+                ? controller.InsertDisk(filePath, driveIndex)
+                : throw new ArgumentException("Parameter 'filePath' is required for disk_insert."),
+            "disk_eject" => controller.EjectDisk(driveIndex),
+            "tape_load" => !string.IsNullOrWhiteSpace(filePath)
+                ? controller.LoadTape(filePath)
+                : throw new ArgumentException("Parameter 'filePath' is required for tape_load."),
+            "tape_play" => controller.TapeControl("play"),
+            "tape_stop" => controller.TapeControl("stop"),
+            "tape_rewind" => controller.TapeControl("rewind"),
+            "tape_eject" => controller.TapeControl("eject"),
+            _ => throw new ArgumentException($"Unsupported emulator_media action '{action}'.")
+        };
+
+        return new
+        {
+            success = ok,
+            action,
+            status = controller.GetStatus()
+        };
+    }
+
+    private object HandleEmulatorControl(JsonObject args)
+    {
+        IEmulatorRuntimeController controller = ResolveEmulatorController(args);
+        string action = GetOptionalString(args, "action") ?? "status";
+        string? text = GetOptionalString(args, "text");
+
+        bool ok = action.ToLowerInvariant() switch
+        {
+            "status" => true,
+            "send_text" => !string.IsNullOrWhiteSpace(text)
+                ? controller.SendText(text)
+                : throw new ArgumentException("Parameter 'text' is required for send_text."),
+            "reset" => controller.Reset(),
+            _ => throw new ArgumentException($"Unsupported emulator_control action '{action}'.")
+        };
+
+        return new
+        {
+            success = ok,
+            action,
+            status = controller.GetStatus()
+        };
+    }
+
+    private IEmulatorRuntimeController ResolveEmulatorController(JsonObject args)
+    {
+        string? machineId = GetOptionalString(args, "machineId");
+        List<IEmulatorRuntimeController> controllers = [.. _serviceProvider.GetServices<IEmulatorRuntimeController>()];
+        if (controllers.Count == 0)
+        {
+            throw new InvalidOperationException("No emulator modules implementing IEmulatorRuntimeController are loaded.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(machineId))
+        {
+            return controllers.FirstOrDefault(c => string.Equals(c.MachineId, machineId, StringComparison.OrdinalIgnoreCase))
+                ?? throw new KeyNotFoundException($"Emulator '{machineId}' not found. Available: {string.Join(", ", controllers.Select(c => c.MachineId))}");
+        }
+
+        if (_navigationService.CurrentViewModel is IEmulatorRuntimeController active)
+        {
+            return active;
+        }
+
+        return controllers[0];
     }
 
     private static JsonObject HandleResourcesList() => new()

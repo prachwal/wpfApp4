@@ -42,6 +42,10 @@
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <Private>false</Private>
     </ProjectReference>
+    <ProjectReference Include="..\Modules\WpfApp4.Modules.Amstrad\WpfApp4.Modules.Amstrad.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Private>false</Private>
+    </ProjectReference>
     <ProjectReference Include="..\Modules\WpfApp4.Modules.Media\WpfApp4.Modules.Media.csproj">
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <Private>false</Private>
@@ -68,6 +72,7 @@
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Diagnostics\WpfApp4.Modules.Diagnostics.csproj" />
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.RasterDisplay\WpfApp4.Modules.RasterDisplay.csproj" />
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Emulator\WpfApp4.Modules.Emulator.csproj" />
+    <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Amstrad\WpfApp4.Modules.Amstrad.csproj" />
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Media\WpfApp4.Modules.Media.csproj" />
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Music\WpfApp4.Modules.Music.csproj" />
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Settings\WpfApp4.Modules.Settings.csproj" />
@@ -102,11 +107,15 @@
           SkipUnchangedFiles="true" />
     <ItemGroup>
       <_EmulatorDeps Include="..\Modules\WpfApp4.Modules.Emulator\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
+      <_AmstradDeps Include="..\Modules\WpfApp4.Modules.Amstrad\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_MediaDeps Include="..\Modules\WpfApp4.Modules.Media\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_MusicDeps Include="..\Modules\WpfApp4.Modules.Music\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
     </ItemGroup>
     <Copy SourceFiles="@(_EmulatorDeps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Emulator\"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_AmstradDeps)"
+          DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Amstrad\"
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_MediaDeps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Media\"
@@ -124,6 +133,10 @@
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
     <Copy SourceFiles="@(_EmulatorDeps)"
           DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.Emulator\"
+          SkipUnchangedFiles="true"
+          Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
+    <Copy SourceFiles="@(_AmstradDeps)"
+          DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.Amstrad\"
           SkipUnchangedFiles="true"
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
     <Copy SourceFiles="@(_MediaDeps)"
