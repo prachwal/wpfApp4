@@ -1,0 +1,165 @@
+using System.ComponentModel;
+using System.Globalization;
+using System.Text;
+using WpfApp4.Configuration;
+using WpfApp4.Emu.Music.Contracts;
+using WpfApp4.Emu.Music.Sid;
+using WpfApp4.Services;
+using WpfApp4.ViewModels;
+using Xunit;
+
+namespace WpfApp4.Modules.Music.Tests;
+
+public sealed class MusicViewModelTests
+{
+    private sealed class StubLocalizationService : ILocalizationService
+    {
+        public CultureInfo CurrentCulture => CultureInfo.InvariantCulture;
+        public string this[string key] => key;
+        public event EventHandler<CultureInfo>? LanguageChanged { add { } remove { } }
+        public event PropertyChangedEventHandler? PropertyChanged { add { } remove { } }
+        public string GetString(string key) => key;
+        public string Format(string key, params object[] args) => key;
+        public string GetThemeDisplayName(AppTheme theme) => theme.ToString();
+        public void SetLanguage(string cultureName) { }
+    }
+
+    private sealed class InMemoryUserSettingsService : IUserSettingsService
+    {
+        public UserSettings Current { get; private set; } = new() { AudioVolumePercent = 75, AudioMuted = false };
+        public string SettingsFilePath => "memory";
+        public event EventHandler<UserSettings>? SettingsChanged;
+        public Task<UserSettings> LoadAsync(CancellationToken cancellationToken = default) => Task.FromResult(Current);
+        public Task SaveAsync(UserSettings settings, CancellationToken cancellationToken = default)
+        {
+            Current = settings;
+            SettingsChanged?.Invoke(this, Current);
+            return Task.CompletedTask;
+        }
+        public Task<UserSettings> UpdateAsync(Func<UserSettings, UserSettings> updater, CancellationToken cancellationToken = default)
+        {
+            Current = updater(Current);
+            SettingsChanged?.Invoke(this, Current);
+            return Task.FromResult(Current);
+        }
+        public Task<UserSettings> ResetToDefaultsAsync(CancellationToken cancellationToken = default) => Task.FromResult(Current);
+    }
+
+    private sealed class DummyAyMusicFormat : IMusicFormat
+    {
+        public string Name => "AY Test";
+        public MusicChip Chip => MusicChip.Ay;
+        public IReadOnlyList<string> Extensions => [".ay"];
+        public bool Probe(ReadOnlySpan<byte> data, string fileName) =>
+            fileName.EndsWith(".ay", StringComparison.OrdinalIgnoreCase);
+        public IMusicPlayer Load(byte[] data, string fileName) => new DummyAyPlayer();
+
+        private sealed class DummyAyPlayer : IMusicPlayer
+        {
+            public MusicInfo Info { get; } = new("Spectrum Tune", "Tim Follin", "1987", "AY Test", MusicChip.Ay, 2, 1, null);
+            public int SampleRate => 44_100;
+            public int CurrentSong { get; private set; } = 1;
+            public TimeSpan Position => TimeSpan.Zero;
+            public bool Ended => false;
+            public IReadOnlyList<string> VoiceNames { get; } = ["Channel A", "Channel B", "Channel C"];
+            public void SelectSong(int song) => CurrentSong = Math.Clamp(song, 1, 2);
+            public void Restart() { }
+            public void Render(short[] master, short[][]? voices, int count) => Array.Clear(master, 0, count);
+            public IReadOnlyList<(string Name, byte Value)> ReadRegisters() => [("R0", 0x12), ("R7", 0x38)];
+            public void Dispose() { }
+        }
+    }
+
+    /// <summary>Builds a minimal valid PSID v2 file with init/play routines at $1000/$1001 (RTS).</summary>
+    private static byte[] BuildMinimalPsid(string title, string author, string released, ushort songs = 2)
+    {
+        byte[] psid = new byte[0x7C + 4];
+        Encoding.ASCII.GetBytes("PSID").CopyTo(psid, 0x00);
+        psid[0x04] = 0x00; psid[0x05] = 0x02; // version 2
+        psid[0x06] = 0x00; psid[0x07] = 0x7C; // dataOffset 0x7C
+        psid[0x08] = 0x10; psid[0x09] = 0x00; // loadAddress $1000
+        psid[0x0A] = 0x10; psid[0x0B] = 0x00; // initAddress $1000
+        psid[0x0C] = 0x10; psid[0x0D] = 0x01; // playAddress $1001
+        psid[0x0E] = (byte)(songs >> 8); psid[0x0F] = (byte)(songs & 0xFF);
+        psid[0x10] = 0x00; psid[0x11] = 0x01; // startSong 1
+        Encoding.Latin1.GetBytes(title).CopyTo(psid, 0x16);
+        Encoding.Latin1.GetBytes(author).CopyTo(psid, 0x36);
+        Encoding.Latin1.GetBytes(released).CopyTo(psid, 0x56);
+        psid[0x7C] = 0x60; // $1000: RTS (init)
+        psid[0x7D] = 0x60; // $1001: RTS (play)
+        return psid;
+    }
+
+    [Fact]
+    public async Task LoadPsidTrack_PopulatesMetadataVoicesRegistersSubtunesAndSettingsSync()
+    {
+        InMemoryUserSettingsService settings = new();
+        MusicFormatRegistry registry = new([new SidFormat()]);
+        using MusicViewModel vm = new(registry, settings, new StubLocalizationService());
+
+        Assert.Equal("Audio • 75%", vm.AudioBadgeText);
+        Assert.Equal(75, vm.VolumePercent);
+        Assert.False(vm.IsMuted);
+
+        byte[] sidData = BuildMinimalPsid("Commando", "Rob Hubbard", "1985 Elite", songs: 3);
+        Assert.True(vm.LoadTrackBytes("commando.sid", sidData, autoPlay: false));
+
+        Assert.True(vm.HasTrack);
+        Assert.Equal("Commando", vm.TrackTitle);
+        Assert.Equal("Rob Hubbard", vm.TrackAuthor);
+        Assert.Equal("1985 Elite", vm.TrackReleased);
+        Assert.Contains("Sid", vm.TrackChipBadge, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("1 / 3", vm.SubtuneText);
+        Assert.Equal(3, vm.VoiceMeters.Count);
+        Assert.NotNull(vm.Scope);
+        Assert.Equal(4, vm.Scope.LaneCount); // Mix + 3 SID voices
+        Assert.Equal("Mix", vm.Scope.LaneNames[0]);
+        Assert.Equal(ScopeTriggerMode.Rising, vm.TriggerMode);
+        vm.TriggerEnabled = false;
+        Assert.Equal(ScopeTriggerMode.Off, vm.TriggerMode);
+        Assert.NotEmpty(vm.Registers);
+
+        Assert.True(vm.CanSelectChipRevision);
+        Assert.Equal(["Auto", "MOS 6581", "MOS 8580"], vm.AvailableChipRevisions);
+        Assert.Equal("Auto", vm.SelectedChipRevision);
+
+        vm.SelectedChipRevision = "MOS 8580";
+        Assert.Contains("[MOS 8580]", vm.TrackChipBadge, StringComparison.Ordinal);
+
+        vm.SelectedChipRevision = "MOS 6581";
+        Assert.Contains("[MOS 6581]", vm.TrackChipBadge, StringComparison.Ordinal);
+
+        vm.VolumePercent = 40;
+        Assert.Equal("Audio • 40%", vm.AudioBadgeText);
+        vm.ToggleMuteCommand.Execute(null);
+        Assert.True(vm.IsMuted);
+        Assert.Equal("Audio • Muted", vm.AudioBadgeText);
+        vm.ToggleMuteCommand.Execute(null);
+        Assert.False(vm.IsMuted);
+        Assert.Equal("Audio • 40%", vm.AudioBadgeText);
+
+        vm.NextSubtuneCommand.Execute(null);
+        Assert.Equal("2 / 3", vm.SubtuneText);
+
+        vm.PreviousSubtuneCommand.Execute(null);
+        Assert.Equal("1 / 3", vm.SubtuneText);
+
+        await settings.SaveAsync(settings.Current with { AudioMuted = true });
+        Assert.Equal("Audio • Muted", vm.AudioBadgeText);
+    }
+
+    [Fact]
+    public void MusicFormatRegistry_SupportsPluggingInFutureSoundChipsWithoutChangingViewModel()
+    {
+        MusicFormatRegistry registry = new([new SidFormat(), new DummyAyMusicFormat()]);
+        using MusicViewModel vm = new(registry, new InMemoryUserSettingsService(), new StubLocalizationService());
+
+        Assert.Contains("AY Test (.ay)", vm.SupportedFormatsSummary, StringComparison.Ordinal);
+        Assert.True(vm.LoadTrackBytes("chronos.ay", [0x01, 0x02], autoPlay: false));
+        Assert.Equal("Spectrum Tune", vm.TrackTitle);
+        Assert.Equal("Tim Follin", vm.TrackAuthor);
+        Assert.Contains("Ay", vm.TrackChipBadge, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(3, vm.VoiceMeters.Count);
+        Assert.Equal(2, vm.Registers.Count);
+    }
+}

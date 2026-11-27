@@ -8,12 +8,17 @@
     <Project Path="src/Emulation/WpfApp4.Emu.Cpu.Mos6502/WpfApp4.Emu.Cpu.Mos6502.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Devices.C64/WpfApp4.Emu.Devices.C64.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.C64/WpfApp4.Emu.Machines.C64.csproj" />
+    <Project Path="src/Emulation/WpfApp4.Emu.Media.Commodore/WpfApp4.Emu.Media.Commodore.csproj" />
+    <Project Path="src/Emulation/WpfApp4.Emu.Music.Contracts/WpfApp4.Emu.Music.Contracts.csproj" />
+    <Project Path="src/Emulation/WpfApp4.Emu.Music.Sid/WpfApp4.Emu.Music.Sid.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Runtime/WpfApp4.Emu.Runtime.csproj" />
   </Folder>
   <Folder Name="/src/Modules/">
     <Project Path="src/Modules/WpfApp4.Modules.Diagnostics/WpfApp4.Modules.Diagnostics.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Emulator/WpfApp4.Modules.Emulator.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Home/WpfApp4.Modules.Home.csproj" />
+    <Project Path="src/Modules/WpfApp4.Modules.Media/WpfApp4.Modules.Media.csproj" />
+    <Project Path="src/Modules/WpfApp4.Modules.Music/WpfApp4.Modules.Music.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.RasterDisplay/WpfApp4.Modules.RasterDisplay.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Settings/WpfApp4.Modules.Settings.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Workspace/WpfApp4.Modules.Workspace.csproj" />
@@ -30,6 +35,8 @@
     <Project Path="tests/Modules/WpfApp4.Modules.Diagnostics.Tests/WpfApp4.Modules.Diagnostics.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Emulator.Tests/WpfApp4.Modules.Emulator.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Home.Tests/WpfApp4.Modules.Home.Tests.csproj" />
+    <Project Path="tests/Modules/WpfApp4.Modules.Media.Tests/WpfApp4.Modules.Media.Tests.csproj" />
+    <Project Path="tests/Modules/WpfApp4.Modules.Music.Tests/WpfApp4.Modules.Music.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.RasterDisplay.Tests/WpfApp4.Modules.RasterDisplay.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Settings.Tests/WpfApp4.Modules.Settings.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Workspace.Tests/WpfApp4.Modules.Workspace.Tests.csproj" />

@@ -169,10 +169,14 @@ public sealed class MediaFormatRegistry(IEnumerable<IMediaFormat> formats)
     }
 
     /// <param name="partition">Dla formatów z partycjami (<see cref="IMediaPartitionFormat"/>): 0 = pierwsza obsługiwana, 1-4 = wpis MBR; dla pozostałych musi być 0.</param>
-    public IMediaImage Open(string path, int partition = 0)
+    public IMediaImage Open(string path, int partition = 0) =>
+        Open(Path.GetFileName(path), File.ReadAllBytes(path), partition);
+
+    /// <summary>Otwiera obraz nośnika z bufora w pamięci.</summary>
+    public IMediaImage Open(string fileName, byte[] data, int partition = 0)
     {
-        var data = File.ReadAllBytes(path);
-        var name = Path.GetFileName(path);
+        ArgumentNullException.ThrowIfNull(data);
+        var name = Path.GetFileName(fileName);
         var format = Detect(name, data) ?? throw new InvalidDataException("Nie rozpoznano formatu obrazu (obsługiwane: " + string.Join(", ", Formats.Select(static f => f.Name)) + ").");
         if (format is IMediaPartitionFormat partitioned) return partitioned.OpenPartition(name, data, partition);
         if (partition != 0) throw new InvalidDataException($"Format {format.Name} nie ma partycji; parametr partition dotyczy tylko dysków twardych z tablicą MBR.");

@@ -7,6 +7,7 @@ namespace WpfApp4.Emu.Machines.Commodore;
 public sealed class D64Image
 {
     public const int SectorSize = 256;
+    public const int StandardSize = 174_848;
     public const int DirectoryTrack = 18;
     private static readonly int[] Sizes = [174_848, 175_531, 196_608, 197_376];
     private readonly byte[] _data;
@@ -40,6 +41,9 @@ public sealed class D64Image
 
     /// <summary>True, gdy obraz zmieniono od ostatniego <see cref="Save"/>.</summary>
     public bool IsDirty { get; private set; }
+
+    /// <summary>Zwraca kopię surowych bajtów obrazu D64.</summary>
+    public byte[] ToBytes() => [.. _data];
 
     /// <summary>Pusty, sformatowany obraz z BAM, katalogiem i nazwą dyskietki.</summary>
     public static D64Image CreateBlank(int tracks = 35, string diskName = "BLANK")

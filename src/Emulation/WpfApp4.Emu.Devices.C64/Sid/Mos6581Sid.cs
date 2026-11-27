@@ -61,7 +61,7 @@ public sealed class Mos6581Sid : IMemoryMapped, IAudioStreamSource
         SampleRate = sampleRate;
     }
 
-    public SidModel Model { get; }
+    public SidModel Model { get; set; }
 
     /// <summary>Zegar phi2 (przeliczenie częstotliwości oscylatora i takt próbkowania).</summary>
     public double ClockHz { get; set; }

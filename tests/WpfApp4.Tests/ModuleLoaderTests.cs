@@ -20,6 +20,8 @@ public sealed class ModuleLoaderTests : IDisposable
         ("diagnostics", "Diagnostics", @"WpfApp4.Modules.Diagnostics\WpfApp4.Modules.Diagnostics.dll", 50, "Nav_Diagnostics", "\uE9D9", "WpfApp4.ViewModels.DiagnosticsViewModel", "pack://application:,,,/WpfApp4.Modules.Diagnostics;component/Views/DiagnosticsTemplates.xaml", "nav.diagnostics"),
         ("emulator", "Commodore 64", @"WpfApp4.Modules.Emulator\WpfApp4.Modules.Emulator.dll", 55, "Nav_Emulator", "\uE7FC", "WpfApp4.ViewModels.EmulatorViewModel", "pack://application:,,,/WpfApp4.Modules.Emulator;component/Views/EmulatorTemplates.xaml", "nav.emulator"),
         ("raster-display", "Raster Display", @"WpfApp4.Modules.RasterDisplay\WpfApp4.Modules.RasterDisplay.dll", 60, "Nav_RasterDisplay", "\uE7F4", "WpfApp4.ViewModels.RasterDisplayViewModel", "pack://application:,,,/WpfApp4.Modules.RasterDisplay;component/Views/RasterDisplayTemplates.xaml", "nav.raster-display"),
+        ("media", "Media Explorer", @"WpfApp4.Modules.Media\WpfApp4.Modules.Media.dll", 70, "Nav_Media", "\uEDA2", "WpfApp4.ViewModels.MediaViewModel", "pack://application:,,,/WpfApp4.Modules.Media;component/Views/MediaTemplates.xaml", "nav.media"),
+        ("music", "Music Player", @"WpfApp4.Modules.Music\WpfApp4.Modules.Music.dll", 75, "Nav_Music", "\uE8D6", "WpfApp4.ViewModels.MusicViewModel", "pack://application:,,,/WpfApp4.Modules.Music;component/Views/MusicTemplates.xaml", "nav.music"),
         ("settings", "Settings", @"WpfApp4.Modules.Settings\WpfApp4.Modules.Settings.dll", 100, "Nav_Settings", "\uE713", "WpfApp4.ViewModels.SettingsViewModel", "pack://application:,,,/WpfApp4.Modules.Settings;component/Views/SettingsTemplates.xaml", "nav.settings")
     ];
 
@@ -145,6 +147,8 @@ public sealed class ModuleLoaderTests : IDisposable
     [InlineData("diagnostics")]
     [InlineData("emulator")]
     [InlineData("raster-display")]
+    [InlineData("media")]
+    [InlineData("music")]
     [InlineData("settings")]
     public void LoadModules_WhenSingleModuleDisabled_SkipsDisabledModuleEvenWithAutoDiscoveryEnabled(string disabledModuleId)
     {
@@ -232,6 +236,6 @@ public sealed class ModuleLoaderTests : IDisposable
         ModuleCatalog catalog = ModuleLoader.LoadModules(configuration, NullLogger.Instance, AppContext.BaseDirectory);
 
         Assert.Equal(ExpectedModules.Length, catalog.LoadedModules.Count);
-        Assert.Equal(["home", "workspace", "diagnostics", "emulator", "raster-display", "settings"], catalog.LoadedModules.Select(m => m.Id));
+        Assert.Equal(["home", "workspace", "diagnostics", "emulator", "raster-display", "media", "music", "settings"], catalog.LoadedModules.Select(m => m.Id));
     }
 }

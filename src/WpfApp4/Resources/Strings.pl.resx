@@ -742,4 +742,128 @@
   <data name="Emulator_BootingSubtitle" xml:space="preserve">
     <value>Inicjalizacja MOS 6510 • VIC-II • SID • 64 KB RAM...</value>
   </data>
+
+  <!-- MediaView -->
+  <data name="Nav_Media" xml:space="preserve">
+    <value>Obrazy nośników</value>
+  </data>
+  <data name="Cmd_GoMedia" xml:space="preserve">
+    <value>Przejdź do przeglądarki obrazów nośników</value>
+  </data>
+  <data name="Media_Title" xml:space="preserve">
+    <value>Przeglądarka i edytor obrazów nośników</value>
+  </data>
+  <data name="Media_OpenButton" xml:space="preserve">
+    <value>Otwórz obraz</value>
+  </data>
+  <data name="Media_NewD64Button" xml:space="preserve">
+    <value>Nowy D64</value>
+  </data>
+  <data name="Media_ImportPrgButton" xml:space="preserve">
+    <value>Importuj PRG</value>
+  </data>
+  <data name="Media_ExportButton" xml:space="preserve">
+    <value>Eksportuj</value>
+  </data>
+  <data name="Media_DeleteButton" xml:space="preserve">
+    <value>Usuń</value>
+  </data>
+  <data name="Media_SaveButton" xml:space="preserve">
+    <value>Zapisz D64</value>
+  </data>
+  <data name="Media_DirectoryHeader" xml:space="preserve">
+    <value>Zawartość nośnika</value>
+  </data>
+  <data name="Media_TabPreview" xml:space="preserve">
+    <value>Podgląd BASIC / Tekst</value>
+  </data>
+  <data name="Media_TabHex" xml:space="preserve">
+    <value>Zrzut Hex / ASCII</value>
+  </data>
+  <data name="Media_OpenDialogTitle" xml:space="preserve">
+    <value>Otwórz obraz dyskietki lub kasety</value>
+  </data>
+  <data name="Media_ImportPrgTitle" xml:space="preserve">
+    <value>Importuj plik PRG do D64</value>
+  </data>
+  <data name="Media_ExportEntryTitle" xml:space="preserve">
+    <value>Eksportuj wybrany plik</value>
+  </data>
+  <data name="Media_SaveDialogTitle" xml:space="preserve">
+    <value>Zapisz obraz dyskietki D64</value>
+  </data>
+  <data name="Media_LoadedStatusFormat" xml:space="preserve">
+    <value>Wczytano {0} ({1} wpisów)</value>
+  </data>
+  <data name="Media_ExportedStatusFormat" xml:space="preserve">
+    <value>Wyeksportowano {0} ({1} B)</value>
+  </data>
+  <data name="Media_SavedStatusFormat" xml:space="preserve">
+    <value>Zapisano {0}</value>
+  </data>
+  <data name="Media_BinaryPreviewPlaceholder" xml:space="preserve">
+    <value>(Dane binarne — przełącz na zakładkę Zrzut Hex / ASCII, aby podejrzeć bajty.)</value>
+  </data>
+
+  <!-- MusicView -->
+  <data name="Nav_Music" xml:space="preserve">
+    <value>Odtwarzacz muzyki</value>
+  </data>
+  <data name="Cmd_GoMusic" xml:space="preserve">
+    <value>Przejdź do odtwarzacza muzyki retro</value>
+  </data>
+  <data name="Music_Title" xml:space="preserve">
+    <value>Odtwarzacz muzyki retro</value>
+  </data>
+  <data name="Music_OpenButton" xml:space="preserve">
+    <value>Otwórz utwory</value>
+  </data>
+  <data name="Music_PlayButton" xml:space="preserve">
+    <value>Odtwarzaj</value>
+  </data>
+  <data name="Music_PauseButton" xml:space="preserve">
+    <value>Pauza</value>
+  </data>
+  <data name="Music_StopButton" xml:space="preserve">
+    <value>Stop</value>
+  </data>
+  <data name="Music_RestartButton" xml:space="preserve">
+    <value>Od początku</value>
+  </data>
+  <data name="Music_OpenDialogTitle" xml:space="preserve">
+    <value>Otwórz pliki muzyczne retro</value>
+  </data>
+  <data name="Music_VoicesHeader" xml:space="preserve">
+    <value>Poziomy kanałów (głosy)</value>
+  </data>
+  <data name="Music_RegistersHeader" xml:space="preserve">
+    <value>Rejestry układu dźwiękowego</value>
+  </data>
+  <data name="Music_PlaylistHeader" xml:space="preserve">
+    <value>Lista odtwarzania</value>
+  </data>
+  <data name="Music_ClearButton" xml:space="preserve">
+    <value>Wyczyść</value>
+  </data>
+  <data name="Music_VolumeLabel" xml:space="preserve">
+    <value>Głośność</value>
+  </data>
+  <data name="Music_MuteButton" xml:space="preserve">
+    <value>Wycisz / Włącz dźwięk</value>
+  </data>
+  <data name="Music_ScopeHeader" xml:space="preserve">
+    <value>Przebieg sygnału (oscyloskop)</value>
+  </data>
+  <data name="Music_ScopeWindowLabel" xml:space="preserve">
+    <value>Okno</value>
+  </data>
+  <data name="Music_ScopeSyncLabel" xml:space="preserve">
+    <value>Synchronizacja</value>
+  </data>
+  <data name="Music_ScopeEmptyText" xml:space="preserve">
+    <value>Otwórz plik, aby zobaczyć przebiegi głosów.</value>
+  </data>
+  <data name="Music_ChipModelLabel" xml:space="preserve">
+    <value>Układ</value>
+  </data>
 </root>

@@ -742,4 +742,128 @@
   <data name="Emulator_BootingSubtitle" xml:space="preserve">
     <value>Initializing MOS 6510 • VIC-II • SID • 64 KB RAM...</value>
   </data>
+
+  <!-- MediaView -->
+  <data name="Nav_Media" xml:space="preserve">
+    <value>Media Explorer</value>
+  </data>
+  <data name="Cmd_GoMedia" xml:space="preserve">
+    <value>Go to Media Explorer</value>
+  </data>
+  <data name="Media_Title" xml:space="preserve">
+    <value>Media Explorer</value>
+  </data>
+  <data name="Media_OpenButton" xml:space="preserve">
+    <value>Open Image</value>
+  </data>
+  <data name="Media_NewD64Button" xml:space="preserve">
+    <value>New D64</value>
+  </data>
+  <data name="Media_ImportPrgButton" xml:space="preserve">
+    <value>Import PRG</value>
+  </data>
+  <data name="Media_ExportButton" xml:space="preserve">
+    <value>Export</value>
+  </data>
+  <data name="Media_DeleteButton" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="Media_SaveButton" xml:space="preserve">
+    <value>Save D64</value>
+  </data>
+  <data name="Media_DirectoryHeader" xml:space="preserve">
+    <value>Directory Entries</value>
+  </data>
+  <data name="Media_TabPreview" xml:space="preserve">
+    <value>BASIC / Text Preview</value>
+  </data>
+  <data name="Media_TabHex" xml:space="preserve">
+    <value>Hex / ASCII Dump</value>
+  </data>
+  <data name="Media_OpenDialogTitle" xml:space="preserve">
+    <value>Open Disk or Tape Image</value>
+  </data>
+  <data name="Media_ImportPrgTitle" xml:space="preserve">
+    <value>Import PRG into D64</value>
+  </data>
+  <data name="Media_ExportEntryTitle" xml:space="preserve">
+    <value>Export Selected Entry</value>
+  </data>
+  <data name="Media_SaveDialogTitle" xml:space="preserve">
+    <value>Save D64 Disk Image</value>
+  </data>
+  <data name="Media_LoadedStatusFormat" xml:space="preserve">
+    <value>Loaded {0} ({1} entries)</value>
+  </data>
+  <data name="Media_ExportedStatusFormat" xml:space="preserve">
+    <value>Exported {0} ({1} bytes)</value>
+  </data>
+  <data name="Media_SavedStatusFormat" xml:space="preserve">
+    <value>Saved {0}</value>
+  </data>
+  <data name="Media_BinaryPreviewPlaceholder" xml:space="preserve">
+    <value>(Binary data — switch to the Hex / ASCII Dump tab to inspect raw bytes.)</value>
+  </data>
+
+  <!-- MusicView -->
+  <data name="Nav_Music" xml:space="preserve">
+    <value>Music Player</value>
+  </data>
+  <data name="Cmd_GoMusic" xml:space="preserve">
+    <value>Go to Music Player</value>
+  </data>
+  <data name="Music_Title" xml:space="preserve">
+    <value>Retro Music Player</value>
+  </data>
+  <data name="Music_OpenButton" xml:space="preserve">
+    <value>Open Tracks</value>
+  </data>
+  <data name="Music_PlayButton" xml:space="preserve">
+    <value>Play</value>
+  </data>
+  <data name="Music_PauseButton" xml:space="preserve">
+    <value>Pause</value>
+  </data>
+  <data name="Music_StopButton" xml:space="preserve">
+    <value>Stop</value>
+  </data>
+  <data name="Music_RestartButton" xml:space="preserve">
+    <value>Restart</value>
+  </data>
+  <data name="Music_OpenDialogTitle" xml:space="preserve">
+    <value>Open Retro Music Files</value>
+  </data>
+  <data name="Music_VoicesHeader" xml:space="preserve">
+    <value>Live Voice Meters</value>
+  </data>
+  <data name="Music_RegistersHeader" xml:space="preserve">
+    <value>Sound Chip Registers</value>
+  </data>
+  <data name="Music_PlaylistHeader" xml:space="preserve">
+    <value>Playlist</value>
+  </data>
+  <data name="Music_ClearButton" xml:space="preserve">
+    <value>Clear</value>
+  </data>
+  <data name="Music_VolumeLabel" xml:space="preserve">
+    <value>Volume</value>
+  </data>
+  <data name="Music_MuteButton" xml:space="preserve">
+    <value>Mute / Unmute</value>
+  </data>
+  <data name="Music_ScopeHeader" xml:space="preserve">
+    <value>Live Waveform / Oscilloscope</value>
+  </data>
+  <data name="Music_ScopeWindowLabel" xml:space="preserve">
+    <value>Window</value>
+  </data>
+  <data name="Music_ScopeSyncLabel" xml:space="preserve">
+    <value>Sync</value>
+  </data>
+  <data name="Music_ScopeEmptyText" xml:space="preserve">
+    <value>Open a track to view live channel waveforms.</value>
+  </data>
+  <data name="Music_ChipModelLabel" xml:space="preserve">
+    <value>Chip</value>
+  </data>
 </root>
