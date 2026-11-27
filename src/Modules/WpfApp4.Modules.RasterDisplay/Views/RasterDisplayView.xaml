@@ -4,49 +4,56 @@
              xmlns:controls="clr-namespace:WpfApp4.Controls;assembly=WpfApp4.Abstractions"
              xmlns:raster="clr-namespace:WpfApp4.Modules.RasterDisplay.Controls">
   <DockPanel LastChildFill="True">
+    <!-- Top Header & Transport Bar -->
     <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
       <controls:PageHeader Title="{Binding Title}"
                            Subtitle="{Binding Loc[RasterDisplay_Intro]}"
-                           Margin="0,0,0,12" />
+                           Margin="0,0,0,10" />
 
-      <WrapPanel Orientation="Horizontal">
-        <Button Content="{Binding Loc[RasterDisplay_TogglePlaybackButton]}"
-                Command="{Binding TogglePlaybackCommand}"
-                Margin="0,0,8,6"
-                Padding="14,6" />
-        <Button Content="{Binding Loc[RasterDisplay_StepFrameButton]}"
-                Command="{Binding StepFrameCommand}"
-                Margin="0,0,8,6"
-                Padding="12,6" />
-        <ToggleButton Content="{Binding Loc[RasterDisplay_BenchmarkButton]}"
-                      IsChecked="{Binding IsBenchmarkMode, Mode=TwoWay}"
-                      Margin="0,0,8,6"
-                      Padding="12,6" />
-        <Button Content="{Binding Loc[RasterDisplay_PopOutButton]}"
-                Command="{Binding TogglePopOutWindowCommand}"
-                Margin="0,0,8,6"
-                Padding="12,6" />
-        <ToggleButton Content="{Binding Loc[RasterDisplay_HudToggle]}"
-                      IsChecked="{Binding ShowHudOverlay, Mode=TwoWay}"
-                      Margin="0,0,8,6"
-                      Padding="12,6" />
-        <Button Content="{Binding Loc[RasterDisplay_ResetMetricsButton]}"
-                Command="{Binding ResetMetricsCommand}"
-                Margin="0,0,0,6"
-                Padding="12,6" />
-      </WrapPanel>
+      <Border Padding="8,6"
+              CornerRadius="8"
+              BorderThickness="1"
+              BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+              Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
+        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Button Content="{Binding Loc[RasterDisplay_TogglePlaybackButton]}"
+                  Command="{Binding TogglePlaybackCommand}"
+                  Margin="0,0,6,0"
+                  Padding="14,5" />
+          <Button Content="{Binding Loc[RasterDisplay_StepFrameButton]}"
+                  Command="{Binding StepFrameCommand}"
+                  Margin="0,0,6,0"
+                  Padding="12,5" />
+          <ToggleButton Content="{Binding Loc[RasterDisplay_BenchmarkButton]}"
+                        IsChecked="{Binding IsBenchmarkMode, Mode=TwoWay}"
+                        Margin="0,0,12,0"
+                        Padding="12,5" />
+          <Button Content="{Binding Loc[RasterDisplay_PopOutButton]}"
+                  Command="{Binding TogglePopOutWindowCommand}"
+                  Margin="0,0,6,0"
+                  Padding="12,5" />
+          <ToggleButton Content="{Binding Loc[RasterDisplay_HudToggle]}"
+                        IsChecked="{Binding ShowHudOverlay, Mode=TwoWay}"
+                        Margin="0,0,6,0"
+                        Padding="12,5" />
+          <Button Content="{Binding Loc[RasterDisplay_ResetMetricsButton]}"
+                  Command="{Binding ResetMetricsCommand}"
+                  Padding="12,5" />
+        </WrapPanel>
+      </Border>
     </StackPanel>
 
+    <!-- Main Split Workspace: Resizable Raster Viewport + Machine/Demo Configuration Sidebar -->
     <Grid>
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" />
-        <ColumnDefinition Width="12" />
-        <ColumnDefinition Width="340" />
+        <ColumnDefinition Width="14" />
+        <ColumnDefinition Width="360" />
       </Grid.ColumnDefinitions>
 
-      <!-- High-performance resizable raster viewport -->
+      <!-- High-performance resizable raster CRT viewport -->
       <Border Grid.Column="0"
-              CornerRadius="8"
+              CornerRadius="10"
               ClipToBounds="True"
               BorderThickness="1"
               BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
@@ -59,10 +66,10 @@
           <!-- Optional lightweight telemetry HUD -->
           <Border HorizontalAlignment="Left"
                   VerticalAlignment="Top"
-                  Margin="10"
+                  Margin="12"
                   Padding="10,6"
                   CornerRadius="6"
-                  Background="#B810141C"
+                  Background="#C410141C"
                   IsHitTestVisible="False">
             <Border.Style>
               <Style TargetType="Border">
@@ -105,220 +112,164 @@
                   SelectedIndex="{Binding ActiveDemoTabIndex, Mode=TwoWay}">
         <!-- Tab 1: Geometry & Raster Test Patterns -->
         <TabItem Header="{Binding Loc[RasterDisplay_TabPatterns]}">
-          <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <Border Padding="12"
-                    CornerRadius="6"
-                    BorderThickness="1"
-                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
-              <StackPanel>
-                <TextBlock Text="{Binding Loc[RasterDisplay_PresetLabel]}"
-                           FontWeight="SemiBold"
-                           Margin="0,0,0,4" />
-                <ComboBox x:Name="PresetComboBox"
-                          ItemsSource="{Binding Presets}"
-                          SelectedItem="{Binding SelectedPreset, Mode=TwoWay}"
-                          DisplayMemberPath="Name"
-                          Margin="0,0,0,12" />
+          <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,8,4,0">
+            <StackPanel>
+              <Border Padding="12,10"
+                      Margin="0,0,0,10"
+                      CornerRadius="8"
+                      BorderThickness="1"
+                      BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                      Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
+                <StackPanel>
+                  <TextBlock Text="{Binding Loc[RasterDisplay_PresetLabel]}"
+                             FontWeight="SemiBold"
+                             FontSize="12"
+                             Margin="0,0,0,4" />
+                  <ComboBox x:Name="PresetComboBox"
+                            ItemsSource="{Binding Presets}"
+                            SelectedItem="{Binding SelectedPreset, Mode=TwoWay}"
+                            DisplayMemberPath="Name"
+                            Margin="0,0,0,10" />
 
-                <TextBlock Text="{Binding Loc[RasterDisplay_ResolutionLabel]}"
-                           FontWeight="SemiBold"
-                           Margin="0,0,0,4" />
-                <Grid Margin="0,0,0,12">
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                  </Grid.ColumnDefinitions>
-                  <TextBox Grid.Column="0" Text="{Binding ResolutionWidth, UpdateSourceTrigger=PropertyChanged}" />
-                  <TextBlock Grid.Column="1" Text=" × " VerticalAlignment="Center" Margin="4,0" />
-                  <TextBox Grid.Column="2" Text="{Binding ResolutionHeight, UpdateSourceTrigger=PropertyChanged}" />
-                </Grid>
+                  <TextBlock Text="{Binding Loc[RasterDisplay_ResolutionLabel]}"
+                             FontWeight="SemiBold"
+                             FontSize="12"
+                             Margin="0,0,0,4" />
+                  <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox Grid.Column="0" Text="{Binding ResolutionWidth, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBlock Grid.Column="1" Text=" × " VerticalAlignment="Center" Margin="6,0" />
+                    <TextBox Grid.Column="2" Text="{Binding ResolutionHeight, UpdateSourceTrigger=PropertyChanged}" />
+                  </Grid>
 
-                <TextBlock Text="{Binding Loc[RasterDisplay_PixelAspectLabel]}"
-                           FontWeight="SemiBold"
-                           Margin="0,0,0,4" />
-                <Grid Margin="0,0,0,12">
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                  </Grid.ColumnDefinitions>
-                  <TextBox Grid.Column="0" Text="{Binding PixelAspectX, UpdateSourceTrigger=PropertyChanged}" />
-                  <TextBlock Grid.Column="1" Text=" : " VerticalAlignment="Center" Margin="4,0" />
-                  <TextBox Grid.Column="2" Text="{Binding PixelAspectY, UpdateSourceTrigger=PropertyChanged}" />
-                </Grid>
+                  <TextBlock Text="{Binding Loc[RasterDisplay_PixelAspectLabel]}"
+                             FontWeight="SemiBold"
+                             FontSize="12"
+                             Margin="0,0,0,4" />
+                  <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox Grid.Column="0" Text="{Binding PixelAspectX, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBlock Grid.Column="1" Text=" : " VerticalAlignment="Center" Margin="6,0" />
+                    <TextBox Grid.Column="2" Text="{Binding PixelAspectY, UpdateSourceTrigger=PropertyChanged}" />
+                  </Grid>
 
-                <TextBlock Text="{Binding Loc[RasterDisplay_ScalingModeLabel]}"
-                           FontWeight="SemiBold"
-                           Margin="0,0,0,4" />
-                <ComboBox ItemsSource="{Binding ScalingModes}"
-                          SelectedItem="{Binding SelectedScalingMode, Mode=TwoWay}"
-                          Margin="0,0,0,12" />
+                  <TextBlock Text="{Binding Loc[RasterDisplay_CropLabel]}"
+                             FontWeight="SemiBold"
+                             FontSize="12"
+                             Margin="0,0,0,4" />
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="6" />
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="6" />
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="6" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox Grid.Column="0" Text="{Binding CropLeft, UpdateSourceTrigger=PropertyChanged}" ToolTip="Left" />
+                    <TextBox Grid.Column="2" Text="{Binding CropTop, UpdateSourceTrigger=PropertyChanged}" ToolTip="Top" />
+                    <TextBox Grid.Column="4" Text="{Binding CropRight, UpdateSourceTrigger=PropertyChanged}" ToolTip="Right" />
+                    <TextBox Grid.Column="6" Text="{Binding CropBottom, UpdateSourceTrigger=PropertyChanged}" ToolTip="Bottom" />
+                  </Grid>
+                </StackPanel>
+              </Border>
 
-                <TextBlock Text="{Binding Loc[RasterDisplay_FilterModeLabel]}"
-                           FontWeight="SemiBold"
-                           Margin="0,0,0,4" />
-                <ComboBox ItemsSource="{Binding FilterModes}"
-                          SelectedItem="{Binding SelectedFilterMode, Mode=TwoWay}"
-                          Margin="0,0,0,12" />
+              <Border Padding="12,10"
+                      CornerRadius="8"
+                      BorderThickness="1"
+                      BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                      Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
+                <StackPanel>
+                  <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="8" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                      <TextBlock Text="{Binding Loc[RasterDisplay_ScalingModeLabel]}" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,4" />
+                      <ComboBox ItemsSource="{Binding ScalingModes}" SelectedItem="{Binding SelectedScalingMode, Mode=TwoWay}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                      <TextBlock Text="{Binding Loc[RasterDisplay_FilterModeLabel]}" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,4" />
+                      <ComboBox ItemsSource="{Binding FilterModes}" SelectedItem="{Binding SelectedFilterMode, Mode=TwoWay}" />
+                    </StackPanel>
+                  </Grid>
 
-                <TextBlock Text="{Binding Loc[RasterDisplay_RotationLabel]}"
-                           FontWeight="SemiBold"
-                           Margin="0,0,0,4" />
-                <ComboBox ItemsSource="{Binding Rotations}"
-                          SelectedItem="{Binding SelectedRotation, Mode=TwoWay}"
-                          Margin="0,0,0,12" />
+                  <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="8" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                      <TextBlock Text="{Binding Loc[RasterDisplay_RotationLabel]}" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,4" />
+                      <ComboBox ItemsSource="{Binding Rotations}" SelectedItem="{Binding SelectedRotation, Mode=TwoWay}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                      <TextBlock Text="{Binding Loc[RasterDisplay_MonitorModeLabel]}" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,4" />
+                      <ComboBox x:Name="MonitorModeComboBox" ItemsSource="{Binding MonitorModes}" SelectedItem="{Binding SelectedMonitorMode, Mode=TwoWay}" />
+                    </StackPanel>
+                  </Grid>
 
-                <TextBlock Text="{Binding Loc[RasterDisplay_MonitorModeLabel]}"
-                           FontWeight="SemiBold"
-                           Margin="0,0,0,4" />
-                <ComboBox x:Name="MonitorModeComboBox"
-                          ItemsSource="{Binding MonitorModes}"
-                          SelectedItem="{Binding SelectedMonitorMode, Mode=TwoWay}"
-                          Margin="0,0,0,12" />
+                  <TextBlock Text="{Binding Loc[RasterDisplay_TestPatternLabel]}"
+                             FontWeight="SemiBold"
+                             FontSize="12"
+                             Margin="0,0,0,4" />
+                  <ComboBox ItemsSource="{Binding TestPatterns}"
+                            SelectedItem="{Binding SelectedTestPattern, Mode=TwoWay}"
+                            Margin="0,0,0,12" />
 
-                <TextBlock Text="{Binding Loc[RasterDisplay_CropLabel]}"
-                           FontWeight="SemiBold"
-                           Margin="0,0,0,4" />
-                <Grid Margin="0,0,0,12">
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="6" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="6" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="6" />
-                    <ColumnDefinition Width="*" />
-                  </Grid.ColumnDefinitions>
-                  <TextBox Grid.Column="0" Text="{Binding CropLeft, UpdateSourceTrigger=PropertyChanged}" ToolTip="Left" />
-                  <TextBox Grid.Column="2" Text="{Binding CropTop, UpdateSourceTrigger=PropertyChanged}" ToolTip="Top" />
-                  <TextBox Grid.Column="4" Text="{Binding CropRight, UpdateSourceTrigger=PropertyChanged}" ToolTip="Right" />
-                  <TextBox Grid.Column="6" Text="{Binding CropBottom, UpdateSourceTrigger=PropertyChanged}" ToolTip="Bottom" />
-                </Grid>
+                  <Button Content="{Binding Loc[RasterDisplay_ApplyButton]}"
+                          Command="{Binding ApplyConfigCommand}"
+                          HorizontalAlignment="Stretch"
+                          Padding="12,7" />
 
-                <TextBlock Text="{Binding Loc[RasterDisplay_TestPatternLabel]}"
-                           FontWeight="SemiBold"
-                           Margin="0,0,0,4" />
-                <ComboBox ItemsSource="{Binding TestPatterns}"
-                          SelectedItem="{Binding SelectedTestPattern, Mode=TwoWay}"
-                          Margin="0,0,0,14" />
-
-                <Button Content="{Binding Loc[RasterDisplay_ApplyButton]}"
-                        Command="{Binding ApplyConfigCommand}"
-                        HorizontalAlignment="Stretch"
-                        Padding="12,8" />
-
-                <TextBlock Text="{Binding ValidationMessage}"
-                           Foreground="{DynamicResource SystemFillColorCriticalBrush}"
-                           TextWrapping="Wrap"
-                           Margin="0,8,0,0" />
-              </StackPanel>
-            </Border>
+                  <TextBlock Text="{Binding ValidationMessage}"
+                             Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                             TextWrapping="Wrap"
+                             Margin="0,6,0,0" />
+                </StackPanel>
+              </Border>
+            </StackPanel>
           </ScrollViewer>
         </TabItem>
 
-        <!-- Tab 2: Glyph Terminal Demo -->
+        <!-- Tab 2: Machine-Driven Text Terminal (Full MVVM ViewModel-First Views) -->
         <TabItem Header="{Binding Loc[RasterDisplay_TabTerminal]}">
-          <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <Border Padding="12"
-                    CornerRadius="6"
-                    BorderThickness="1"
-                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
-              <StackPanel>
-                <TextBlock Text="{Binding Loc[RasterDisplay_PresetLabel]}"
-                           FontWeight="SemiBold"
-                           Margin="0,0,0,4" />
-                <ComboBox x:Name="TerminalPresetComboBox"
-                          ItemsSource="{Binding Presets}"
-                          SelectedItem="{Binding SelectedPreset, Mode=TwoWay}"
-                          DisplayMemberPath="Name"
-                          Margin="0,0,0,12" />
+          <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,8,4,0">
+            <StackPanel>
+              <!-- Machine selector card -->
+              <Border Padding="12,10"
+                      Margin="0,0,0,10"
+                      CornerRadius="8"
+                      BorderThickness="1"
+                      BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                      Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
+                <StackPanel>
+                  <TextBlock Text="{Binding Loc[RasterDisplay_MachineLabel]}"
+                             FontWeight="SemiBold"
+                             FontSize="12"
+                             Margin="0,0,0,4" />
+                  <ComboBox x:Name="TextMachineComboBox"
+                            ItemsSource="{Binding TextMachines}"
+                            SelectedItem="{Binding SelectedTextMachine, Mode=TwoWay}"
+                            DisplayMemberPath="DisplayName" />
+                </StackPanel>
+              </Border>
 
-                <TextBlock Text="{Binding Loc[RasterDisplay_GlyphFontLabel]}"
-                           FontWeight="SemiBold"
-                           Margin="0,0,0,4" />
-                <ComboBox x:Name="GlyphFontComboBox"
-                          ItemsSource="{Binding GlyphFonts}"
-                          SelectedItem="{Binding SelectedGlyphFont, Mode=TwoWay}"
-                          DisplayMemberPath="Name"
-                          Margin="0,0,0,4" />
-                <TextBlock Text="{Binding TerminalGridSummaryText}"
-                           FontFamily="Consolas"
-                           FontSize="11"
-                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                           Margin="0,0,0,12" />
-
-                <TextBlock Text="{Binding Loc[RasterDisplay_TerminalGridLabel]}"
-                           FontWeight="SemiBold"
-                           Margin="0,0,0,4" />
-                <Grid Margin="0,0,0,6">
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="6" />
-                    <ColumnDefinition Width="Auto" />
-                  </Grid.ColumnDefinitions>
-                  <TextBox x:Name="TerminalColumnsTextBox" Grid.Column="0" Text="{Binding TerminalColumns, UpdateSourceTrigger=PropertyChanged}" ToolTip="Columns" />
-                  <TextBlock Grid.Column="1" Text=" × " VerticalAlignment="Center" Margin="4,0" />
-                  <TextBox x:Name="TerminalRowsTextBox" Grid.Column="2" Text="{Binding TerminalRows, UpdateSourceTrigger=PropertyChanged}" ToolTip="Rows" />
-                  <Button Grid.Column="4" Content="{Binding Loc[RasterDisplay_ApplyGridButton]}" Command="{Binding ApplyTerminalGridCommand}" Padding="10,4" />
-                </Grid>
-                <WrapPanel Margin="0,0,0,12">
-                  <Button Content="80×25" Command="{Binding SetTerminalGridPresetCommand}" CommandParameter="80x25" Margin="0,0,6,4" Padding="8,2" />
-                  <Button Content="80×24" Command="{Binding SetTerminalGridPresetCommand}" CommandParameter="80x24" Margin="0,0,6,4" Padding="8,2" />
-                  <Button Content="40×25" Command="{Binding SetTerminalGridPresetCommand}" CommandParameter="40x25" Margin="0,0,6,4" Padding="8,2" />
-                  <Button Content="40×24" Command="{Binding SetTerminalGridPresetCommand}" CommandParameter="40x24" Margin="0,0,0,4" Padding="8,2" />
-                </WrapPanel>
-
-                <TextBlock Text="{Binding Loc[RasterDisplay_AmstradModeLabel]}"
-                           FontWeight="SemiBold"
-                           Margin="0,0,0,4" />
-                <WrapPanel Margin="0,0,0,12">
-                  <Button x:Name="AmstradMode0Button" Content="Mode 0 (20×25)" Command="{Binding SetAmstradModeCommand}" CommandParameter="0" Margin="0,0,6,4" Padding="8,2" />
-                  <Button x:Name="AmstradMode1Button" Content="Mode 1 (40×25)" Command="{Binding SetAmstradModeCommand}" CommandParameter="1" Margin="0,0,6,4" Padding="8,2" />
-                  <Button x:Name="AmstradMode2Button" Content="Mode 2 (80×25)" Command="{Binding SetAmstradModeCommand}" CommandParameter="2" Margin="0,0,0,4" Padding="8,2" />
-                </WrapPanel>
-
-                <TextBlock Text="{Binding Loc[RasterDisplay_TerminalSceneLabel]}"
-                           FontWeight="SemiBold"
-                           Margin="0,0,0,4" />
-                <ComboBox x:Name="TerminalSceneComboBox"
-                          ItemsSource="{Binding TerminalScenes}"
-                          SelectedItem="{Binding SelectedTerminalScene, Mode=TwoWay}"
-                          Margin="0,0,0,12" />
-
-                <TextBlock Text="{Binding Loc[RasterDisplay_ColorSchemeLabel]}"
-                           FontWeight="SemiBold"
-                           Margin="0,0,0,4" />
-                <ComboBox x:Name="TerminalColorSchemeComboBox"
-                          ItemsSource="{Binding ColorSchemes}"
-                          SelectedItem="{Binding SelectedColorScheme, Mode=TwoWay}"
-                          DisplayMemberPath="Name"
-                          Margin="0,0,0,12" />
-
-                <TextBlock Text="{Binding Loc[RasterDisplay_MonitorModeLabel]}"
-                           FontWeight="SemiBold"
-                           Margin="0,0,0,4" />
-                <ComboBox x:Name="TerminalMonitorModeComboBox"
-                          ItemsSource="{Binding MonitorModes}"
-                          SelectedItem="{Binding SelectedMonitorMode, Mode=TwoWay}"
-                          Margin="0,0,0,12" />
-
-                <TextBlock Text="{Binding Loc[RasterDisplay_CustomTextLabel]}"
-                           FontWeight="SemiBold"
-                           Margin="0,0,0,4" />
-                <TextBox x:Name="TerminalCustomTextBox"
-                         Text="{Binding TerminalCustomText, UpdateSourceTrigger=PropertyChanged}"
-                         AcceptsReturn="True"
-                         TextWrapping="Wrap"
-                         FontFamily="Consolas"
-                         Height="140"
-                         VerticalScrollBarVisibility="Auto" />
-              </StackPanel>
-            </Border>
+              <!-- Dedicated per-machine configuration View resolved via DataTemplate -->
+              <ContentControl Content="{Binding SelectedTextMachine}" />
+            </StackPanel>
           </ScrollViewer>
         </TabItem>
       </TabControl>

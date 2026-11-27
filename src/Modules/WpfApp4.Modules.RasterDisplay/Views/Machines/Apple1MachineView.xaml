@@ -1,0 +1,18 @@
+<UserControl x:Class="WpfApp4.Views.Machines.Apple1MachineView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:machines="clr-namespace:WpfApp4.Views.Machines">
+  <machines:MachineConfigBaseView>
+    <StackPanel>
+      <TextBlock Text="{Binding Loc[RasterDisplay_Apple1HardwareLabel]}"
+                 FontWeight="SemiBold"
+                 FontSize="12"
+                 Margin="0,0,0,6" />
+      <UniformGrid Columns="3">
+        <Button Content="B&amp;W P4" Command="{Binding SetPhosphorCommand}" CommandParameter="white" Margin="0,0,4,0" Padding="6,5" />
+        <Button Content="Green P31" Command="{Binding SetPhosphorCommand}" CommandParameter="green" Margin="2,0,2,0" Padding="6,5" />
+        <Button Content="Amber P3" Command="{Binding SetPhosphorCommand}" CommandParameter="amber" Margin="4,0,0,0" Padding="6,5" />
+      </UniformGrid>
+    </StackPanel>
+  </machines:MachineConfigBaseView>
+</UserControl>

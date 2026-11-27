@@ -1,0 +1,19 @@
+<UserControl x:Class="WpfApp4.Views.Machines.IbmPcTextMachineView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:machines="clr-namespace:WpfApp4.Views.Machines">
+  <machines:MachineConfigBaseView>
+    <StackPanel>
+      <TextBlock Text="{Binding Loc[RasterDisplay_IbmAdapterLabel]}"
+                 FontWeight="SemiBold"
+                 FontSize="12"
+                 Margin="0,0,0,6" />
+      <UniformGrid Columns="2">
+        <Button AutomationProperties.AutomationId="IbmVga80Button" Content="VGA 80×25 (8×16)" Command="{Binding SelectAdapterCommand}" CommandParameter="Vga80x25" Margin="0,0,4,6" Padding="6,6" />
+        <Button AutomationProperties.AutomationId="IbmCga80Button" Content="CGA 80×25 (8×8)" Command="{Binding SelectAdapterCommand}" CommandParameter="Cga80x25" Margin="4,0,0,6" Padding="6,6" />
+        <Button AutomationProperties.AutomationId="IbmMda80Button" Content="MDA / HGC (8×14)" Command="{Binding SelectAdapterCommand}" CommandParameter="MdaHercules80x25" Margin="0,0,4,0" Padding="6,6" />
+        <Button AutomationProperties.AutomationId="IbmCga40Button" Content="CGA 40×25 (8×8)" Command="{Binding SelectAdapterCommand}" CommandParameter="Cga40x25" Margin="4,0,0,0" Padding="6,6" />
+      </UniformGrid>
+    </StackPanel>
+  </machines:MachineConfigBaseView>
+</UserControl>

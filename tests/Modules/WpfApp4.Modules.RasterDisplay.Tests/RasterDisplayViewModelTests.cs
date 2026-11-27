@@ -5,6 +5,7 @@ using WpfApp4.Modules.RasterDisplay.Services;
 using WpfApp4.RasterDisplay;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
+using WpfApp4.ViewModels.Machines;
 using Xunit;
 
 namespace WpfApp4.Modules.RasterDisplay.Tests;
@@ -119,95 +120,95 @@ public sealed class RasterDisplayViewModelTests
     }
 
     [Fact]
-    public void SwitchingPresets_PairsEachDisplayPresetWithMatchingBinaryGlyphFontAndPalette()
+    public void SwitchingTextMachines_ReloadsUniqueConfigAndUpdatesSurfaceAutomatically()
     {
         TripleBufferedRasterSurface surface = new();
         using RasterDisplayViewModel vm = new(surface, new StubLocalizationService(), new StubPopOutWindowService());
 
+        Assert.Equal(7, vm.TextMachines.Count);
         vm.ActiveDemoTabIndex = 1;
 
-        vm.SelectedPreset = RasterDisplayPresets.C64Pal;
-        Assert.Equal("c64-petscii-8x8", vm.SelectedGlyphFont?.Id);
-        Assert.Equal("c64-blue", vm.SelectedColorScheme?.Id);
-
-        vm.SelectedPreset = RasterDisplayPresets.CgaHiRes;
-        Assert.Equal("ibm-cga-8x8", vm.SelectedGlyphFont?.Id);
-        Assert.Equal("vga-dos", vm.SelectedColorScheme?.Id);
-        Assert.Equal(640, surface.Config.Width);
-        Assert.Equal(200, surface.Config.Height);
-
-        vm.SelectedPreset = RasterDisplayPresets.IbmVgaText;
-        Assert.Equal("ibm-vga-8x16", vm.SelectedGlyphFont?.Id);
-        Assert.Equal(640, surface.Config.Width);
-        Assert.Equal(400, surface.Config.Height);
-
-        vm.SelectedPreset = RasterDisplayPresets.AmigaPalLoRes;
-        Assert.Equal("linux-psf-8x16", vm.SelectedGlyphFont?.Id);
-        Assert.Equal("green-crt", vm.SelectedColorScheme?.Id);
-
-        vm.SelectedPreset = RasterDisplayPresets.NesNtsc;
-        Assert.Equal("zx-spectrum-8x8", vm.SelectedGlyphFont?.Id);
-        Assert.Equal("zx-spectrum", vm.SelectedColorScheme?.Id);
-
-        vm.SelectedPreset = RasterDisplayPresets.DecVt100;
-        Assert.Equal(RasterMonitorMode.MonochromeGreen, surface.Config.MonitorMode);
-
-        vm.SelectedPreset = RasterDisplayPresets.IbmMdaHercules;
-        Assert.Equal(RasterMonitorMode.MonochromeAmber, surface.Config.MonitorMode);
-
-        vm.SelectedPreset = RasterDisplayPresets.Apple1;
-        Assert.Equal(RasterMonitorMode.MonochromeWhite, surface.Config.MonitorMode);
-        Assert.Equal(40, vm.TerminalColumns);
-        Assert.Equal(24, vm.TerminalRows);
-
-        // Switching grid preset to 80x25 with IBM VGA 8x16 derives 640x400 keeping exact 4:3
-        vm.SelectedPreset = RasterDisplayPresets.IbmVgaText;
-        vm.SetTerminalGridPresetCommand.Execute("80x25");
-        Assert.Equal(80, vm.TerminalColumns);
-        Assert.Equal(25, vm.TerminalRows);
-        Assert.Equal(640, surface.Config.Width);
-        Assert.Equal(400, surface.Config.Height);
-        Assert.Equal(4.0 / 3.0, surface.Config.DisplayAspectRatio, precision: 5);
-
-        // ZX Spectrum: 32x24, 256x192, PAR 1:1 -> 4:3 with zx-spectrum-8x8
-        vm.SelectedPreset = RasterDisplayPresets.ZxSpectrum;
-        Assert.Equal("zx-spectrum-8x8", vm.SelectedGlyphFont?.Id);
-        Assert.Equal(32, vm.TerminalColumns);
-        Assert.Equal(24, vm.TerminalRows);
-        Assert.Equal(256, surface.Config.Width);
-        Assert.Equal(192, surface.Config.Height);
-        Assert.Equal(4.0 / 3.0, surface.Config.DisplayAspectRatio, precision: 5);
-
-        // Amstrad CPC Mode 0 / 1 / 2 switcher (all 4:3 with amstrad-cpc-8x8)
-        vm.SetAmstradModeCommand.Execute("0");
-        Assert.Equal(0, vm.AmstradCpcMode);
-        Assert.Equal("amstrad-cpc-8x8", vm.SelectedGlyphFont?.Id);
-        Assert.Equal(20, vm.TerminalColumns);
-        Assert.Equal(25, vm.TerminalRows);
-        Assert.Equal(160, surface.Config.Width);
-        Assert.Equal(200, surface.Config.Height);
-        Assert.Equal(4.0 / 3.0, surface.Config.DisplayAspectRatio, precision: 5);
-
-        vm.SetAmstradModeCommand.Execute("1");
-        Assert.Equal(40, vm.TerminalColumns);
+        // 1. Amstrad CPC: Mode 0 / 1 / 2 + GT65 green monitor
+        AmstradCpcMachineViewModel cpc = Assert.IsType<AmstradCpcMachineViewModel>(
+            vm.TextMachines.Single(m => m.MachineId == "amstrad-cpc"));
+        vm.SelectedTextMachine = cpc;
+        Assert.Equal("amstrad-cpc-8x8", cpc.SelectedFont?.Id);
         Assert.Equal(320, surface.Config.Width);
         Assert.Equal(200, surface.Config.Height);
+
+        cpc.SetVideoModeCommand.Execute("0");
+        Assert.Equal(20, cpc.Columns);
+        Assert.Equal(160, surface.Config.Width);
         Assert.Equal(4.0 / 3.0, surface.Config.DisplayAspectRatio, precision: 5);
 
-        vm.SetAmstradModeCommand.Execute("2");
-        Assert.Equal(80, vm.TerminalColumns);
+        cpc.SetVideoModeCommand.Execute("2");
+        Assert.Equal(80, cpc.Columns);
+        Assert.Equal(640, surface.Config.Width);
+
+        cpc.UseGreenMonitorGt65 = true;
+        Assert.Equal(RasterMonitorMode.MonochromeGreen, surface.Config.MonitorMode);
+
+        // 2. Commodore 64: VIC-II border + PETSCII font
+        Commodore64MachineViewModel c64 = Assert.IsType<Commodore64MachineViewModel>(
+            vm.TextMachines.Single(m => m.MachineId == "c64-pal"));
+        vm.SelectedTextMachine = c64;
+        Assert.Equal("c64-petscii-8x8", c64.SelectedFont?.Id);
+        Assert.Equal(352, surface.Config.Width); // 320 + 16*2 VIC-II border
+        Assert.Equal(224, surface.Config.Height); // 200 + 12*2 VIC-II border
+
+        // 3. ZX Spectrum: 32x24 ULA
+        ZxSpectrumMachineViewModel zx = Assert.IsType<ZxSpectrumMachineViewModel>(
+            vm.TextMachines.Single(m => m.MachineId == "zx-spectrum"));
+        vm.SelectedTextMachine = zx;
+        Assert.Equal("zx-spectrum-8x8", zx.SelectedFont?.Id);
+        Assert.Equal(32, zx.Columns);
+        Assert.Equal(24, zx.Rows);
+
+        // 4. IBM PC: adapter switching (VGA 80x25 -> CGA 80x25 -> MDA 80x25 Amber)
+        IbmPcTextMachineViewModel pc = Assert.IsType<IbmPcTextMachineViewModel>(
+            vm.TextMachines.Single(m => m.MachineId == "ibm-pc"));
+        vm.SelectedTextMachine = pc;
+        Assert.Equal(640, surface.Config.Width);
+        Assert.Equal(400, surface.Config.Height);
+
+        pc.SelectAdapterCommand.Execute("Cga80x25");
+        Assert.Equal("ibm-cga-8x8", pc.SelectedFont?.Id);
         Assert.Equal(640, surface.Config.Width);
         Assert.Equal(200, surface.Config.Height);
+
+        pc.SelectAdapterCommand.Execute("MdaHercules80x25");
+        Assert.Equal("ibm-mda-8x14", pc.SelectedFont?.Id);
+        Assert.Equal(RasterMonitorMode.MonochromeAmber, surface.Config.MonitorMode);
+        Assert.Equal(640, surface.Config.Width);
+        Assert.Equal(350, surface.Config.Height);
+
+        // 5. DEC VT100: 80 -> 132 DECCOLM
+        DecVt100MachineViewModel vt = Assert.IsType<DecVt100MachineViewModel>(
+            vm.TextMachines.Single(m => m.MachineId == "dec-vt100"));
+        vm.SelectedTextMachine = vt;
+        Assert.Equal(800, surface.Config.Width);
+        Assert.Equal(240, surface.Config.Height);
+        vt.SetColumnModeCommand.Execute("132");
+        Assert.Equal(132, vt.Columns);
+        Assert.Equal(1320, surface.Config.Width);
         Assert.Equal(4.0 / 3.0, surface.Config.DisplayAspectRatio, precision: 5);
 
-        // Kaypro 10 CP/M: 80x24, 640x384, Green P31, kaypro10-8x16
-        vm.SelectedPreset = RasterDisplayPresets.Kaypro10;
-        Assert.Equal("kaypro10-8x16", vm.SelectedGlyphFont?.Id);
-        Assert.Equal(RasterMonitorMode.MonochromeGreen, surface.Config.MonitorMode);
-        Assert.Equal(80, vm.TerminalColumns);
-        Assert.Equal(24, vm.TerminalRows);
+        // 6. Kaypro 10: 24 -> 25 status line
+        Kaypro10MachineViewModel kaypro = Assert.IsType<Kaypro10MachineViewModel>(
+            vm.TextMachines.Single(m => m.MachineId == "kaypro-10"));
+        vm.SelectedTextMachine = kaypro;
         Assert.Equal(640, surface.Config.Width);
         Assert.Equal(384, surface.Config.Height);
-        Assert.Equal(4.0 / 3.0, surface.Config.DisplayAspectRatio, precision: 5);
+        kaypro.ShowStatusLine25 = true;
+        Assert.Equal(25, kaypro.Rows);
+        Assert.Equal(400, surface.Config.Height);
+
+        // 7. Apple I: 40x24 Signetics 2513 B&W
+        Apple1MachineViewModel apple1 = Assert.IsType<Apple1MachineViewModel>(
+            vm.TextMachines.Single(m => m.MachineId == "apple-1"));
+        vm.SelectedTextMachine = apple1;
+        Assert.Equal(280, surface.Config.Width);
+        Assert.Equal(192, surface.Config.Height);
+        Assert.Equal(RasterMonitorMode.MonochromeWhite, surface.Config.MonitorMode);
     }
 }

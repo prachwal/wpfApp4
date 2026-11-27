@@ -10,6 +10,7 @@ using WpfApp4.Modules.RasterDisplay.Terminal;
 using WpfApp4.RasterDisplay;
 using WpfApp4.RasterDisplay.Glyphs;
 using WpfApp4.Services;
+using WpfApp4.ViewModels.Machines;
 
 namespace WpfApp4.ViewModels;
 
@@ -51,8 +52,6 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IDisposable
         Rotations = Enum.GetValues<RasterRotation>();
         MonitorModes = Enum.GetValues<RasterMonitorMode>();
         TestPatterns = Enum.GetValues<RasterTestPattern>();
-        TerminalScenes = Enum.GetValues<TerminalDemoScene>();
-        ColorSchemes = TerminalColorSchemes.All;
 
         IEnumerable<IGlyphFontSource> sources = glyphFontSources ??
         [
@@ -71,12 +70,23 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IDisposable
 
         GlyphFonts = LoadFonts(sources);
 
+        TextMachines =
+        [
+            new AmstradCpcMachineViewModel(_localizationService, GlyphFonts),
+            new Commodore64MachineViewModel(_localizationService, GlyphFonts),
+            new ZxSpectrumMachineViewModel(_localizationService, GlyphFonts),
+            new IbmPcTextMachineViewModel(_localizationService, GlyphFonts),
+            new DecVt100MachineViewModel(_localizationService, GlyphFonts),
+            new Kaypro10MachineViewModel(_localizationService, GlyphFonts),
+            new Apple1MachineViewModel(_localizationService, GlyphFonts)
+        ];
+
         _suppressPresetSync = true;
         try
         {
             SyncFieldsFromConfig(surface.Config);
             SelectedPreset = Presets[0];
-            ApplyDefaultFontAndPaletteForPreset(Presets[0].Id);
+            SelectedTextMachine = TextMachines[0];
         }
         finally
         {
@@ -84,7 +94,6 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IDisposable
         }
 
         UpdateDerivedGeometryText(surface.Config);
-        UpdateTerminalGridSummary();
         RefreshMetrics();
 
         if (Dispatcher.FromThread(Thread.CurrentThread) is not null)
@@ -123,12 +132,16 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IDisposable
 
     public IReadOnlyList<RasterGlyphFont> GlyphFonts { get; }
 
-    public IReadOnlyList<TerminalDemoScene> TerminalScenes { get; }
-
-    public IReadOnlyList<TerminalColorScheme> ColorSchemes { get; }
+    /// <summary>
+    /// Dedicated MVVM configuration ViewModels for each supported retro text-mode machine.
+    /// </summary>
+    public IReadOnlyList<TextMachineConfigViewModelBase> TextMachines { get; }
 
     [ObservableProperty]
     public partial int ActiveDemoTabIndex { get; set; }
+
+    [ObservableProperty]
+    public partial TextMachineConfigViewModelBase? SelectedTextMachine { get; set; }
 
     [ObservableProperty]
     public partial RasterDisplayPreset? SelectedPreset { get; set; }
@@ -173,35 +186,6 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IDisposable
     public partial RasterTestPattern SelectedTestPattern { get; set; } = RasterTestPattern.AspectCalibrationGrid;
 
     [ObservableProperty]
-    public partial RasterGlyphFont? SelectedGlyphFont { get; set; }
-
-    [ObservableProperty]
-    public partial TerminalDemoScene SelectedTerminalScene { get; set; } = TerminalDemoScene.SystemBootBanner;
-
-    [ObservableProperty]
-    public partial TerminalColorScheme? SelectedColorScheme { get; set; }
-
-    [ObservableProperty]
-    public partial string TerminalCustomText { get; set; } =
-        "WPFAPP4 RETRO TERMINAL\n" +
-        "----------------------\n" +
-        "10 PRINT \"HELLO RASTER!\"\n" +
-        "20 GOTO 10\n\n" +
-        "READY.\n";
-
-    [ObservableProperty]
-    public partial string TerminalGridSummaryText { get; set; } = string.Empty;
-
-    [ObservableProperty]
-    public partial int TerminalColumns { get; set; } = 80;
-
-    [ObservableProperty]
-    public partial int TerminalRows { get; set; } = 25;
-
-    [ObservableProperty]
-    public partial int AmstradCpcMode { get; set; } = 1;
-
-    [ObservableProperty]
     public partial bool IsRunning { get; set; }
 
     [ObservableProperty]
@@ -234,13 +218,32 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     public partial string GeometrySummaryText { get; set; } = string.Empty;
 
+    partial void OnSelectedTextMachineChanged(
+        TextMachineConfigViewModelBase? oldValue,
+        TextMachineConfigViewModelBase? newValue)
+    {
+        if (oldValue is not null)
+        {
+            oldValue.ConfigurationChanged -= OnTextMachineConfigurationChanged;
+        }
+
+        if (newValue is not null)
+        {
+            newValue.ConfigurationChanged += OnTextMachineConfigurationChanged;
+        }
+
+        if (!_suppressPresetSync && ActiveDemoTabIndex == GlyphTerminalTabIndex)
+        {
+            ReloadFromSelectedTextMachine();
+        }
+    }
+
     partial void OnActiveDemoTabIndexChanged(int value)
     {
         if (value == GlyphTerminalTabIndex)
         {
             _generator.Stop();
-            ApplyTerminalTextScreenConfig();
-            RenderCurrentDemoFrame();
+            ReloadFromSelectedTextMachine();
             if (IsRunning)
             {
                 _terminalAnimTimer?.Start();
@@ -286,7 +289,6 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IDisposable
         try
         {
             SyncFieldsFromConfig(value.Config);
-            ApplyDefaultFontAndPaletteForPreset(value.Id);
             SelectedTestPattern = value.Config.PixelFormat switch
             {
                 RasterPixelFormat.Indexed8 => RasterTestPattern.PaletteCycleIndexed8,
@@ -306,7 +308,7 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IDisposable
     {
         if (!_suppressPresetSync)
         {
-            ApplyConfig();
+            ApplyActiveConfiguration();
         }
     }
 
@@ -314,7 +316,7 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IDisposable
     {
         if (!_suppressPresetSync)
         {
-            ApplyConfig();
+            ApplyActiveConfiguration();
         }
     }
 
@@ -322,7 +324,7 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IDisposable
     {
         if (!_suppressPresetSync)
         {
-            ApplyConfig();
+            ApplyActiveConfiguration();
         }
     }
 
@@ -340,48 +342,6 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IDisposable
         if (ActiveDemoTabIndex == TestPatternsTabIndex && !IsRunning)
         {
             _generator.RenderSingleFrame();
-        }
-    }
-
-    partial void OnSelectedGlyphFontChanged(RasterGlyphFont? value)
-    {
-        if (_suppressPresetSync)
-        {
-            return;
-        }
-
-        if (ActiveDemoTabIndex == GlyphTerminalTabIndex)
-        {
-            ApplyTerminalTextScreenConfig();
-            RenderTerminalFrame();
-        }
-        else
-        {
-            UpdateTerminalGridSummary();
-        }
-    }
-
-    partial void OnSelectedTerminalSceneChanged(TerminalDemoScene value)
-    {
-        if (!_suppressPresetSync && ActiveDemoTabIndex == GlyphTerminalTabIndex)
-        {
-            RenderTerminalFrame();
-        }
-    }
-
-    partial void OnSelectedColorSchemeChanged(TerminalColorScheme? value)
-    {
-        if (!_suppressPresetSync && ActiveDemoTabIndex == GlyphTerminalTabIndex)
-        {
-            RenderTerminalFrame();
-        }
-    }
-
-    partial void OnTerminalCustomTextChanged(string value)
-    {
-        if (!_suppressPresetSync && ActiveDemoTabIndex == GlyphTerminalTabIndex && SelectedTerminalScene == TerminalDemoScene.CustomTerminalText)
-        {
-            RenderTerminalFrame();
         }
     }
 
@@ -404,14 +364,12 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IDisposable
             Height = ResolutionHeight,
             PixelAspectX = PixelAspectX,
             PixelAspectY = PixelAspectY,
-            PixelFormat = ActiveDemoTabIndex == GlyphTerminalTabIndex
-                ? RasterPixelFormat.Bgra32
-                : SelectedTestPattern switch
-                {
-                    RasterTestPattern.PaletteCycleIndexed8 => RasterPixelFormat.Indexed8,
-                    RasterTestPattern.Rgb565Gradient => RasterPixelFormat.Rgb565,
-                    _ => RasterPixelFormat.Bgra32
-                },
+            PixelFormat = SelectedTestPattern switch
+            {
+                RasterTestPattern.PaletteCycleIndexed8 => RasterPixelFormat.Indexed8,
+                RasterTestPattern.Rgb565Gradient => RasterPixelFormat.Rgb565,
+                _ => RasterPixelFormat.Bgra32
+            },
             ScalingMode = SelectedScalingMode,
             FilterMode = SelectedFilterMode,
             Rotation = SelectedRotation,
@@ -426,91 +384,18 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IDisposable
         {
             candidate.Validate();
             ValidationMessage = string.Empty;
-
-            if (ActiveDemoTabIndex == GlyphTerminalTabIndex && SelectedGlyphFont is { } font)
-            {
-                TextScreenConfig textScreen = BuildCurrentTextScreenConfig();
-                candidate = textScreen.ToRasterConfig(font, candidate);
-                SyncPixelFieldsOnly(candidate);
-            }
-
             Surface.Configure(candidate);
             UpdateDerivedGeometryText(candidate);
-            UpdateTerminalGridSummary();
 
-            if (!IsRunning || ActiveDemoTabIndex == GlyphTerminalTabIndex)
+            if (!IsRunning && ActiveDemoTabIndex == TestPatternsTabIndex)
             {
-                RenderCurrentDemoFrame();
+                _generator.RenderSingleFrame();
             }
         }
         catch (ArgumentOutOfRangeException ex)
         {
             ValidationMessage = ex.Message;
         }
-    }
-
-    [RelayCommand]
-    private void ApplyTerminalGrid()
-    {
-        ApplyTerminalTextScreenConfig();
-        if (ActiveDemoTabIndex == GlyphTerminalTabIndex)
-        {
-            RenderTerminalFrame();
-        }
-    }
-
-    [RelayCommand]
-    private void SetTerminalGridPreset(string? spec)
-    {
-        if (string.IsNullOrWhiteSpace(spec))
-        {
-            return;
-        }
-
-        string[] parts = spec.Split('x', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (parts.Length == 2
-            && int.TryParse(parts[0], CultureInfo.InvariantCulture, out int cols)
-            && int.TryParse(parts[1], CultureInfo.InvariantCulture, out int rows))
-        {
-            TerminalColumns = cols;
-            TerminalRows = rows;
-            ApplyTerminalGrid();
-        }
-    }
-
-    [RelayCommand]
-    private void SetAmstradMode(string? modeText)
-    {
-        if (!int.TryParse(modeText, CultureInfo.InvariantCulture, out int mode) || mode is < 0 or > 2)
-        {
-            return;
-        }
-
-        AmstradCpcMode = mode;
-        RasterDisplayConfig cpcConfig = RasterDisplayPresets.CreateAmstradCpcConfig(mode) with
-        {
-            ScalingMode = SelectedScalingMode,
-            FilterMode = SelectedFilterMode,
-            Rotation = SelectedRotation,
-            MonitorMode = SelectedMonitorMode
-        };
-
-        _suppressPresetSync = true;
-        try
-        {
-            SelectedPreset = RasterDisplayPresets.AmstradCpc;
-            SyncFieldsFromConfig(cpcConfig);
-            ApplyDefaultFontAndPaletteForPreset(RasterDisplayPresets.AmstradCpc.Id);
-        }
-        finally
-        {
-            _suppressPresetSync = false;
-        }
-
-        Surface.Configure(cpcConfig);
-        UpdateDerivedGeometryText(cpcConfig);
-        UpdateTerminalGridSummary();
-        RenderCurrentDemoFrame();
     }
 
     [RelayCommand]
@@ -605,8 +490,55 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IDisposable
         _terminalAnimTimer?.Stop();
         _localizationService.LanguageChanged -= OnLanguageChanged;
         _popOutWindowService.WindowClosed -= OnPopOutWindowClosed;
+        if (SelectedTextMachine is not null)
+        {
+            SelectedTextMachine.ConfigurationChanged -= OnTextMachineConfigurationChanged;
+        }
+
         _popOutWindowService.Close();
         _generator.Dispose();
+    }
+
+    private void ReloadFromSelectedTextMachine()
+    {
+        if (SelectedTextMachine is not { } machine || machine.SelectedFont is not { } font)
+        {
+            return;
+        }
+
+        try
+        {
+            RasterDisplayConfig next = machine.BuildRasterConfig(SelectedScalingMode, SelectedFilterMode, SelectedRotation);
+            ValidationMessage = string.Empty;
+            Surface.Configure(next);
+            UpdateDerivedGeometryText(next);
+
+            int tick = Interlocked.Increment(ref _terminalTick);
+            RasterTerminalRenderer.RenderScene(
+                Surface,
+                font,
+                machine.SelectedScene,
+                machine.SelectedColorScheme,
+                machine.CustomText,
+                tick,
+                machine.BuildTextScreenConfig());
+        }
+        catch (ArgumentOutOfRangeException ex)
+        {
+            ValidationMessage = ex.Message;
+        }
+    }
+
+    private void ApplyActiveConfiguration()
+    {
+        if (ActiveDemoTabIndex == GlyphTerminalTabIndex)
+        {
+            ReloadFromSelectedTextMachine();
+        }
+        else
+        {
+            ApplyConfig();
+        }
     }
 
     private void StartPlayback()
@@ -616,7 +548,7 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IDisposable
 
         if (ActiveDemoTabIndex == GlyphTerminalTabIndex)
         {
-            RenderTerminalFrame();
+            ReloadFromSelectedTextMachine();
             _terminalAnimTimer?.Start();
         }
         else
@@ -645,113 +577,12 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IDisposable
     {
         if (ActiveDemoTabIndex == GlyphTerminalTabIndex)
         {
-            RenderTerminalFrame();
+            ReloadFromSelectedTextMachine();
         }
         else
         {
             _generator.RenderSingleFrame();
         }
-    }
-
-    private void RenderTerminalFrame()
-    {
-        if (SelectedGlyphFont is not { } font)
-        {
-            return;
-        }
-
-        TextScreenConfig textScreen = BuildCurrentTextScreenConfig();
-        int tick = Interlocked.Increment(ref _terminalTick);
-        RasterTerminalRenderer.RenderScene(
-            Surface,
-            font,
-            SelectedTerminalScene,
-            SelectedColorScheme ?? TerminalColorSchemes.C64Blue,
-            TerminalCustomText,
-            tick,
-            textScreen);
-
-        UpdateDerivedGeometryText(Surface.Config);
-        UpdateTerminalGridSummary();
-    }
-
-    private TextScreenConfig BuildCurrentTextScreenConfig()
-    {
-        TextScreenConfig? presetText = SelectedPreset?.Config.TextScreen;
-        return new TextScreenConfig
-        {
-            Columns = Math.Clamp(TerminalColumns, TextScreenConfig.MinColumns, TextScreenConfig.MaxColumns),
-            Rows = Math.Clamp(TerminalRows, TextScreenConfig.MinRows, TextScreenConfig.MaxRows),
-            TargetDisplayAspectX = presetText?.TargetDisplayAspectX ?? 4.0,
-            TargetDisplayAspectY = presetText?.TargetDisplayAspectY ?? 3.0,
-            BorderHorizontalPixels = presetText?.BorderHorizontalPixels ?? 0,
-            BorderVerticalPixels = presetText?.BorderVerticalPixels ?? 0
-        };
-    }
-
-    private void ApplyTerminalTextScreenConfig()
-    {
-        if (SelectedGlyphFont is not { } font)
-        {
-            return;
-        }
-
-        try
-        {
-            TextScreenConfig textScreen = BuildCurrentTextScreenConfig();
-            textScreen.Validate();
-            RasterDisplayConfig next = textScreen.ToRasterConfig(font, Surface.Config with
-            {
-                ScalingMode = SelectedScalingMode,
-                FilterMode = SelectedFilterMode,
-                Rotation = SelectedRotation,
-                MonitorMode = SelectedMonitorMode
-            });
-
-            ValidationMessage = string.Empty;
-            SyncPixelFieldsOnly(next);
-            Surface.Configure(next);
-            UpdateDerivedGeometryText(next);
-            UpdateTerminalGridSummary();
-        }
-        catch (ArgumentOutOfRangeException ex)
-        {
-            ValidationMessage = ex.Message;
-        }
-    }
-
-    private void SyncPixelFieldsOnly(RasterDisplayConfig config)
-    {
-        ResolutionWidth = config.Width;
-        ResolutionHeight = config.Height;
-        PixelAspectX = config.PixelAspectX;
-        PixelAspectY = config.PixelAspectY;
-    }
-
-    private void ApplyDefaultFontAndPaletteForPreset(string presetId)
-    {
-        (string fontId, TerminalColorScheme scheme) = presetId switch
-        {
-            "vga-13h" => ("ibm-bios-8x8", TerminalColorSchemes.VgaDos),
-            "cga-hires" => ("ibm-cga-8x8", TerminalColorSchemes.VgaDos),
-            "vga-text" => ("ibm-vga-8x16", TerminalColorSchemes.VgaDos),
-            "amiga-pal" => ("linux-psf-8x16", TerminalColorSchemes.GreenPhosphor),
-            "c64-pal" => ("c64-petscii-8x8", TerminalColorSchemes.C64Blue),
-            "zx-spectrum" => ("zx-spectrum-8x8", TerminalColorSchemes.ZxSpectrum),
-            "amstrad-cpc" => ("amstrad-cpc-8x8", TerminalColorSchemes.AmstradCpcBlue),
-            "nes-ntsc" => ("zx-spectrum-8x8", TerminalColorSchemes.ZxSpectrum),
-            "gameboy" => ("zx-spectrum-8x8", TerminalColorSchemes.GreenPhosphor),
-            "arcade-tate" => ("ibm-bios-8x8", TerminalColorSchemes.AmberCrt),
-            "dec-vt100" => ("dec-vt100-10x10", TerminalColorSchemes.VgaDos),
-            "ibm-mda" => ("ibm-mda-8x14", TerminalColorSchemes.VgaDos),
-            "apple-1" => ("apple1-2513-7x8", TerminalColorSchemes.VgaDos),
-            "kaypro-10" => ("kaypro10-8x16", TerminalColorSchemes.VgaDos),
-            _ => ("ibm-vga-8x16", TerminalColorSchemes.VgaDos)
-        };
-
-        SelectedGlyphFont = GlyphFonts.FirstOrDefault(f => string.Equals(f.Id, fontId, StringComparison.Ordinal))
-            ?? (GlyphFonts.Count > 0 ? GlyphFonts[0] : null);
-        SelectedColorScheme = scheme;
     }
 
     private void SyncFieldsFromConfig(RasterDisplayConfig config)
@@ -764,12 +595,6 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IDisposable
         SelectedFilterMode = config.FilterMode;
         SelectedRotation = config.Rotation;
         SelectedMonitorMode = config.MonitorMode;
-        if (config.TextScreen is { } textScreen)
-        {
-            TerminalColumns = textScreen.Columns;
-            TerminalRows = textScreen.Rows;
-        }
-
         CropLeft = config.CropLeft;
         CropTop = config.CropTop;
         CropRight = config.CropRight;
@@ -791,20 +616,6 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IDisposable
             $"{config.OutputWidth}×{config.OutputHeight}  •  PAR {config.PixelAspectX:0.##}:{config.PixelAspectY:0.##}  •  DAR {config.DisplayAspectRatio:F3}:1{modeTag}");
     }
 
-    private void UpdateTerminalGridSummary()
-    {
-        if (SelectedGlyphFont is not { } font)
-        {
-            TerminalGridSummaryText = string.Empty;
-            return;
-        }
-
-        (int cols, int rows) = RasterTerminalRenderer.ComputeGridSize(Surface.Config, font);
-        TerminalGridSummaryText = string.Create(
-            CultureInfo.InvariantCulture,
-            $"{cols}×{rows}  •  {font.GlyphWidth}×{font.GlyphHeight} px  •  {font.FileName}");
-    }
-
     private static List<RasterGlyphFont> LoadFonts(IEnumerable<IGlyphFontSource> sources)
     {
         List<RasterGlyphFont> loaded = [];
@@ -816,11 +627,19 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IDisposable
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException)
             {
-                // Skip unavailable binary font assets gracefully in isolated/headless environments.
+                // Skip unavailable external ROM assets gracefully.
             }
         }
 
         return loaded;
+    }
+
+    private void OnTextMachineConfigurationChanged(object? sender, EventArgs e)
+    {
+        if (ActiveDemoTabIndex == GlyphTerminalTabIndex)
+        {
+            ReloadFromSelectedTextMachine();
+        }
     }
 
     private void OnMetricsTimerTick(object? sender, EventArgs e)
@@ -832,7 +651,7 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IDisposable
     {
         if (ActiveDemoTabIndex == GlyphTerminalTabIndex && IsRunning)
         {
-            RenderTerminalFrame();
+            ReloadFromSelectedTextMachine();
         }
     }
 

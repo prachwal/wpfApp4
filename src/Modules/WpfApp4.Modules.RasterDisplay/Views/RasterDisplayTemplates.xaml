@@ -1,10 +1,40 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:vm="clr-namespace:WpfApp4.ViewModels"
-                    xmlns:views="clr-namespace:WpfApp4.Views">
+                    xmlns:machineVm="clr-namespace:WpfApp4.ViewModels.Machines"
+                    xmlns:views="clr-namespace:WpfApp4.Views"
+                    xmlns:machineViews="clr-namespace:WpfApp4.Views.Machines">
 
   <DataTemplate DataType="{x:Type vm:RasterDisplayViewModel}">
     <views:RasterDisplayView />
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type machineVm:AmstradCpcMachineViewModel}">
+    <machineViews:AmstradCpcMachineView />
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type machineVm:Commodore64MachineViewModel}">
+    <machineViews:Commodore64MachineView />
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type machineVm:ZxSpectrumMachineViewModel}">
+    <machineViews:ZxSpectrumMachineView />
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type machineVm:IbmPcTextMachineViewModel}">
+    <machineViews:IbmPcTextMachineView />
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type machineVm:DecVt100MachineViewModel}">
+    <machineViews:DecVt100MachineView />
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type machineVm:Kaypro10MachineViewModel}">
+    <machineViews:Kaypro10MachineView />
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type machineVm:Apple1MachineViewModel}">
+    <machineViews:Apple1MachineView />
   </DataTemplate>
 
 </ResourceDictionary>

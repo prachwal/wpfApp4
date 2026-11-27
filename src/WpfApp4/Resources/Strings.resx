@@ -536,4 +536,40 @@
   <data name="RasterDisplay_AmstradModeLabel" xml:space="preserve">
     <value>Amstrad CPC video mode (0 | 1 | 2)</value>
   </data>
+  <data name="RasterDisplay_MachineLabel" xml:space="preserve">
+    <value>Target retro machine</value>
+  </data>
+  <data name="RasterDisplay_ResetMachineButton" xml:space="preserve">
+    <value>Reset machine defaults</value>
+  </data>
+  <data name="RasterDisplay_AmstradGt65Label" xml:space="preserve">
+    <value>GT65 green monochrome monitor</value>
+  </data>
+  <data name="RasterDisplay_ShowCrtBorderLabel" xml:space="preserve">
+    <value>Show CRT overscan border</value>
+  </data>
+  <data name="RasterDisplay_C64HardwareLabel" xml:space="preserve">
+    <value>VIC-II display options</value>
+  </data>
+  <data name="RasterDisplay_C64BorderLabel" xml:space="preserve">
+    <value>Show VIC-II border frame</value>
+  </data>
+  <data name="RasterDisplay_ZxBorderLabel" xml:space="preserve">
+    <value>ULA border &amp; ink</value>
+  </data>
+  <data name="RasterDisplay_IbmAdapterLabel" xml:space="preserve">
+    <value>Video adapter card</value>
+  </data>
+  <data name="RasterDisplay_Vt100DeccolmLabel" xml:space="preserve">
+    <value>DECCOLM width &amp; phosphor</value>
+  </data>
+  <data name="RasterDisplay_KayproCpmLabel" xml:space="preserve">
+    <value>CP/M terminal options</value>
+  </data>
+  <data name="RasterDisplay_KayproStatusLineLabel" xml:space="preserve">
+    <value>Enable 25th CP/M status line</value>
+  </data>
+  <data name="RasterDisplay_Apple1HardwareLabel" xml:space="preserve">
+    <value>Composite CRT phosphor</value>
+  </data>
 </root>

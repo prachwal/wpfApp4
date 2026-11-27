@@ -536,4 +536,40 @@
   <data name="RasterDisplay_AmstradModeLabel" xml:space="preserve">
     <value>Tryb wideo Amstrad CPC (0 | 1 | 2)</value>
   </data>
+  <data name="RasterDisplay_MachineLabel" xml:space="preserve">
+    <value>Maszyna docelowa</value>
+  </data>
+  <data name="RasterDisplay_ResetMachineButton" xml:space="preserve">
+    <value>Przywróć domyślne maszyny</value>
+  </data>
+  <data name="RasterDisplay_AmstradGt65Label" xml:space="preserve">
+    <value>Monitor zielony GT65 (monochromatyczny)</value>
+  </data>
+  <data name="RasterDisplay_ShowCrtBorderLabel" xml:space="preserve">
+    <value>Pokaż ramkę overscan CRT</value>
+  </data>
+  <data name="RasterDisplay_C64HardwareLabel" xml:space="preserve">
+    <value>Opcje ekranu VIC-II</value>
+  </data>
+  <data name="RasterDisplay_C64BorderLabel" xml:space="preserve">
+    <value>Pokaż ramkę VIC-II</value>
+  </data>
+  <data name="RasterDisplay_ZxBorderLabel" xml:space="preserve">
+    <value>Ramka ULA i kolor obramowania</value>
+  </data>
+  <data name="RasterDisplay_IbmAdapterLabel" xml:space="preserve">
+    <value>Karta graficzna IBM PC</value>
+  </data>
+  <data name="RasterDisplay_Vt100DeccolmLabel" xml:space="preserve">
+    <value>Szerokość DECCOLM i luminofor</value>
+  </data>
+  <data name="RasterDisplay_KayproCpmLabel" xml:space="preserve">
+    <value>Opcje terminala CP/M</value>
+  </data>
+  <data name="RasterDisplay_KayproStatusLineLabel" xml:space="preserve">
+    <value>Włącz 25. linię statusu CP/M</value>
+  </data>
+  <data name="RasterDisplay_Apple1HardwareLabel" xml:space="preserve">
+    <value>Luminofor monitora kompozytowego</value>
+  </data>
 </root>

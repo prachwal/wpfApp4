@@ -1,0 +1,146 @@
+<UserControl x:Class="WpfApp4.Views.Machines.MachineConfigBaseView"
+             x:Name="RootBaseView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <StackPanel>
+    <!-- Machine identity header card -->
+    <Border Padding="12,10"
+            Margin="0,0,0,10"
+            CornerRadius="8"
+            BorderThickness="1"
+            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+            Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <StackPanel Grid.Column="0">
+          <TextBlock Text="{Binding DisplayName}"
+                     FontSize="14"
+                     FontWeight="SemiBold"
+                     TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding HardwareSummary}"
+                     FontSize="11"
+                     Margin="0,2,0,0"
+                     Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                     TextWrapping="Wrap" />
+        </StackPanel>
+        <Border Grid.Column="1"
+                VerticalAlignment="Top"
+                Margin="8,0,0,0"
+                Padding="8,3"
+                CornerRadius="10"
+                Background="{DynamicResource AccentFillColorDefaultBrush}">
+          <TextBlock Text="{Binding GridBadgeText}"
+                     FontFamily="Consolas"
+                     FontSize="11"
+                     FontWeight="Bold"
+                     Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+        </Border>
+      </Grid>
+    </Border>
+
+    <!-- Dedicated machine-specific hardware controls slot -->
+    <Border Padding="12,10"
+            Margin="0,0,0,10"
+            CornerRadius="8"
+            BorderThickness="1"
+            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
+      <ContentPresenter Content="{Binding MachineSpecificContent, ElementName=RootBaseView}" />
+    </Border>
+
+    <!-- Common terminal font, grid, scene & CRT controls -->
+    <Border Padding="12,10"
+            CornerRadius="8"
+            BorderThickness="1"
+            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
+      <StackPanel>
+        <TextBlock Text="{Binding Loc[RasterDisplay_GlyphFontLabel]}"
+                   FontWeight="SemiBold"
+                   FontSize="12"
+                   Margin="0,0,0,4" />
+        <ComboBox x:Name="GlyphFontComboBox"
+                  ItemsSource="{Binding AvailableFonts}"
+                  SelectedItem="{Binding SelectedFont, Mode=TwoWay}"
+                  DisplayMemberPath="Name"
+                  Margin="0,0,0,3" />
+        <TextBlock Text="{Binding FontSummaryText}"
+                   FontFamily="Consolas"
+                   FontSize="10.5"
+                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                   Margin="0,0,0,10" />
+
+        <TextBlock Text="{Binding Loc[RasterDisplay_TerminalGridLabel]}"
+                   FontWeight="SemiBold"
+                   FontSize="12"
+                   Margin="0,0,0,4" />
+        <Grid Margin="0,0,0,10">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <TextBox x:Name="TerminalColumnsTextBox"
+                   Grid.Column="0"
+                   Text="{Binding Columns, UpdateSourceTrigger=PropertyChanged}"
+                   ToolTip="Columns" />
+          <TextBlock Grid.Column="1" Text=" × " VerticalAlignment="Center" Margin="6,0" />
+          <TextBox x:Name="TerminalRowsTextBox"
+                   Grid.Column="2"
+                   Text="{Binding Rows, UpdateSourceTrigger=PropertyChanged}"
+                   ToolTip="Rows" />
+        </Grid>
+
+        <TextBlock Text="{Binding Loc[RasterDisplay_MonitorModeLabel]}"
+                   FontWeight="SemiBold"
+                   FontSize="12"
+                   Margin="0,0,0,4" />
+        <ComboBox x:Name="TerminalMonitorModeComboBox"
+                  ItemsSource="{Binding AvailableMonitorModes}"
+                  SelectedItem="{Binding SelectedMonitorMode, Mode=TwoWay}"
+                  Margin="0,0,0,10" />
+
+        <TextBlock Text="{Binding Loc[RasterDisplay_ColorSchemeLabel]}"
+                   FontWeight="SemiBold"
+                   FontSize="12"
+                   Margin="0,0,0,4" />
+        <ComboBox x:Name="TerminalColorSchemeComboBox"
+                  ItemsSource="{Binding AvailableColorSchemes}"
+                  SelectedItem="{Binding SelectedColorScheme, Mode=TwoWay}"
+                  DisplayMemberPath="Name"
+                  Margin="0,0,0,10" />
+
+        <TextBlock Text="{Binding Loc[RasterDisplay_TerminalSceneLabel]}"
+                   FontWeight="SemiBold"
+                   FontSize="12"
+                   Margin="0,0,0,4" />
+        <ComboBox x:Name="TerminalSceneComboBox"
+                  ItemsSource="{Binding AvailableScenes}"
+                  SelectedItem="{Binding SelectedScene, Mode=TwoWay}"
+                  Margin="0,0,0,10" />
+
+        <TextBlock Text="{Binding Loc[RasterDisplay_CustomTextLabel]}"
+                   FontWeight="SemiBold"
+                   FontSize="12"
+                   Margin="0,0,0,4" />
+        <TextBox x:Name="TerminalCustomTextBox"
+                 Text="{Binding CustomText, UpdateSourceTrigger=PropertyChanged}"
+                 AcceptsReturn="True"
+                 TextWrapping="Wrap"
+                 FontFamily="Consolas"
+                 FontSize="11.5"
+                 Height="88"
+                 VerticalScrollBarVisibility="Auto"
+                 Margin="0,0,0,10" />
+
+        <Button Content="{Binding Loc[RasterDisplay_ResetMachineButton]}"
+                Command="{Binding ResetDefaultsCommand}"
+                HorizontalAlignment="Right"
+                Padding="12,5" />
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>
