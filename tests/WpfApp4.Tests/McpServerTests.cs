@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using WpfApp4.Configuration;
+using WpfApp4.RasterDisplay;
 using WpfApp4.Services;
 using WpfApp4.Services.Mcp;
 using WpfApp4.Services.Modules;
@@ -18,6 +19,59 @@ namespace WpfApp4.Tests;
 
 public sealed class McpServerTests
 {
+    private sealed class StubRasterSurface : IRasterDisplaySurface
+    {
+        private readonly uint[] _pixels;
+
+        public StubRasterSurface(RasterDisplayConfig config)
+        {
+            Config = config;
+            _pixels = new uint[config.Width * config.Height];
+            _pixels.AsSpan().Fill(0xFF3366CCu);
+        }
+
+        public RasterDisplayConfig Config { get; private set; }
+
+        public RasterDisplayMetrics Metrics => new(60.0, 60.0, 16.6, 42.0, 10, 10, 0);
+
+        public long FrameVersion => 10;
+
+        public event EventHandler<RasterDisplayConfig>? ConfigChanged
+        {
+            add { }
+            remove { }
+        }
+
+        public void Configure(RasterDisplayConfig config) => Config = config;
+
+        public void SetPalette(ReadOnlySpan<uint> bgra32Palette) { }
+
+        public Span<uint> AcquireWriteBuffer() => _pixels;
+
+        public void CommitWriteBuffer() { }
+
+        public void SubmitFrameBgra32(ReadOnlySpan<uint> pixels) { }
+
+        public void SubmitFrameBgra32(ReadOnlySpan<byte> bytes, int sourceStrideBytes) { }
+
+        public void SubmitFrameIndexed8(ReadOnlySpan<byte> indices, int sourceStrideBytes) { }
+
+        public void SubmitFrameRgb565(ReadOnlySpan<ushort> pixels, int sourceStridePixels) { }
+
+        public bool TryCopyCurrentFrameBgra32(Span<uint> destination, out RasterDisplayConfig config)
+        {
+            config = Config;
+            if (destination.Length < _pixels.Length)
+            {
+                return false;
+            }
+
+            _pixels.CopyTo(destination);
+            return true;
+        }
+
+        public void ResetMetrics() { }
+    }
     private sealed class StubLogReaderService(IReadOnlyList<LogEntry> entries) : ILogReaderService
     {
         public string LogDirectory => @"C:\Temp\WpfApp4\Logs";
@@ -48,23 +102,33 @@ public sealed class McpServerTests
     private static McpServerHostedService CreateServer(
         McpServerOptions? mcpOptions = null,
         IReadOnlyList<LogEntry>? logs = null,
-        ICommandRegistry? commandRegistry = null)
+        ICommandRegistry? commandRegistry = null,
+        IRasterDisplaySurface? rasterSurface = null)
     {
         AppOptions appOptions = new()
         {
             McpServer = mcpOptions ?? new McpServerOptions { Enabled = true, Port = 51923 }
         };
 
+        ServiceCollection services = new();
+        if (rasterSurface is not null)
+        {
+            services.AddSingleton(rasterSurface);
+        }
+
+        ServiceProvider provider = services.BuildServiceProvider();
+
         return new McpServerHostedService(
             Options.Create(appOptions),
             NullLogger<McpServerHostedService>.Instance,
             new StubLogReaderService(logs ?? []),
-            new NavigationService(new ServiceCollection().BuildServiceProvider()),
+            new NavigationService(provider),
             commandRegistry ?? new CommandRegistry(),
             ModuleCatalog.Empty,
             new LocalizationService(),
             new ThemeService(),
-            new AppVersionProvider());
+            new AppVersionProvider(),
+            provider);
     }
 
     [Fact]
@@ -91,7 +155,52 @@ public sealed class McpServerTests
         Assert.Contains("ui_interact", names);
         Assert.Contains("keyboard_send", names);
         Assert.Contains("commands_execute", names);
+        Assert.Contains("screen_screenshot", names);
+        Assert.Contains("renderer_capture", names);
         Assert.Contains("logs_read", names);
+    }
+
+    [Fact]
+    public async Task RendererCaptureTool_ExportsParCorrectedPngFromRasterSurface()
+    {
+        StubRasterSurface surface = new(RasterDisplayPresets.VgaMode13h.Config);
+        using McpServerHostedService server = CreateServer(rasterSurface: surface);
+
+        string response = await server.HandleJsonRpcAsync("""
+        {
+          "jsonrpc": "2.0",
+          "id": 21,
+          "method": "tools/call",
+          "params": {
+            "name": "renderer_capture",
+            "arguments": {
+              "applyPixelAspect": true,
+              "scale": 2,
+              "includeBase64": true
+            }
+          }
+        }
+        """);
+
+        JsonObject root = JsonNode.Parse(response)!.AsObject();
+        Assert.False(root["result"]!["isError"]!.GetValue<bool>());
+
+        string payloadText = root["result"]!["content"]![0]!["text"]!.GetValue<string>();
+        JsonObject payload = JsonNode.Parse(payloadText)!.AsObject();
+
+        // VGA 320x200 with PAR 5:6 (4:3) at scale 2 -> 640x480
+        Assert.Equal(320, payload["rawWidth"]!.GetValue<int>());
+        Assert.Equal(200, payload["rawHeight"]!.GetValue<int>());
+        Assert.Equal(640, payload["imageWidth"]!.GetValue<int>());
+        Assert.Equal(480, payload["imageHeight"]!.GetValue<int>());
+
+        byte[] pngBytes = Convert.FromBase64String(payload["screenshotBase64"]!.GetValue<string>());
+        Assert.True(pngBytes.Length > 100);
+        // Verify PNG magic signature: 89 50 4E 47
+        Assert.Equal(0x89, pngBytes[0]);
+        Assert.Equal(0x50, pngBytes[1]);
+        Assert.Equal(0x4E, pngBytes[2]);
+        Assert.Equal(0x47, pngBytes[3]);
     }
 
     [Fact]

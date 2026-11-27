@@ -187,6 +187,41 @@ public static class WpfUiAutomationBridge
         }, cancellationToken);
     }
 
+    public static WindowControlResult CaptureDesktopScreenshot(string? outputPath, bool includeBase64)
+    {
+        int width = Math.Max(1, (int)Math.Round(SystemParameters.PrimaryScreenWidth));
+        int height = Math.Max(1, (int)Math.Round(SystemParameters.PrimaryScreenHeight));
+
+        using System.Drawing.Bitmap bmp = new(width, height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(bmp))
+        {
+            g.CopyFromScreen(0, 0, 0, 0, new System.Drawing.Size(width, height), System.Drawing.CopyPixelOperation.SourceCopy);
+        }
+
+        using MemoryStream ms = new();
+        bmp.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
+        byte[] pngBytes = ms.ToArray();
+
+        string? savedPath = null;
+        if (!string.IsNullOrWhiteSpace(outputPath))
+        {
+            savedPath = Path.GetFullPath(outputPath);
+            string? dir = Path.GetDirectoryName(savedPath);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            File.WriteAllBytes(savedPath, pngBytes);
+        }
+
+        return new WindowControlResult(
+            true,
+            $"Desktop screenshot captured ({width}x{height}).",
+            ScreenshotBase64: includeBase64 ? Convert.ToBase64String(pngBytes) : null,
+            SavedPath: savedPath);
+    }
+
     public static Task<IReadOnlyList<UiElementSnapshot>> InspectVisualTreeAsync(
         int? windowIndex,
         string? titleContains,
@@ -458,7 +493,17 @@ public static class WpfUiAutomationBridge
         int pixelHeight = Math.Max(1, (int)Math.Round(window.ActualHeight));
 
         RenderTargetBitmap rtb = new(pixelWidth, pixelHeight, 96.0, 96.0, PixelFormats.Pbgra32);
-        rtb.Render(window);
+        DrawingVisual backdrop = new();
+        using (DrawingContext dc = backdrop.RenderOpen())
+        {
+            System.Windows.Media.Brush fill = window.Background is SolidColorBrush scb && scb.Color.A > 0
+                ? scb
+                : new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x20, 0x20, 0x20));
+            dc.DrawRectangle(fill, null, new Rect(0, 0, pixelWidth, pixelHeight));
+            dc.DrawRectangle(new VisualBrush(window), null, new Rect(0, 0, pixelWidth, pixelHeight));
+        }
+
+        rtb.Render(backdrop);
 
         PngBitmapEncoder encoder = new();
         encoder.Frames.Add(BitmapFrame.Create(rtb));

@@ -4,11 +4,15 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using WpfApp4.Configuration;
 using WpfApp4.Modules;
+using WpfApp4.RasterDisplay;
 
 namespace WpfApp4.Services.Mcp;
 
@@ -36,6 +40,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
     private readonly ILocalizationService _localizationService;
     private readonly IThemeService _themeService;
     private readonly IAppVersionProvider _versionProvider;
+    private readonly IServiceProvider _serviceProvider;
 
     private HttpListener? _listener;
     private CancellationTokenSource? _cts;
@@ -51,7 +56,8 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         IModuleCatalog moduleCatalog,
         ILocalizationService localizationService,
         IThemeService themeService,
-        IAppVersionProvider versionProvider)
+        IAppVersionProvider versionProvider,
+        IServiceProvider serviceProvider)
     {
         ArgumentNullException.ThrowIfNull(appOptions);
         ArgumentNullException.ThrowIfNull(logger);
@@ -62,6 +68,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         ArgumentNullException.ThrowIfNull(localizationService);
         ArgumentNullException.ThrowIfNull(themeService);
         ArgumentNullException.ThrowIfNull(versionProvider);
+        ArgumentNullException.ThrowIfNull(serviceProvider);
 
         _appOptions = appOptions;
         _logger = logger;
@@ -72,6 +79,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         _localizationService = localizationService;
         _themeService = themeService;
         _versionProvider = versionProvider;
+        _serviceProvider = serviceProvider;
     }
 
     public bool IsListening => _listener is { IsListening: true };
@@ -410,6 +418,29 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 },
                 ["required"] = new JsonArray("commandId")
             }),
+            BuildToolSchema("screen_screenshot", "Capture a PNG screenshot of an application window or the primary desktop screen.", new JsonObject
+            {
+                ["type"] = "object",
+                ["properties"] = new JsonObject
+                {
+                    ["mode"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("window", "desktop"), ["default"] = "window" },
+                    ["windowIndex"] = new JsonObject { ["type"] = "integer" },
+                    ["titleContains"] = new JsonObject { ["type"] = "string" },
+                    ["outputPath"] = new JsonObject { ["type"] = "string", ["description"] = "Optional PNG destination path." },
+                    ["includeBase64"] = new JsonObject { ["type"] = "boolean", ["description"] = "Include base64 PNG in response (default true when outputPath is omitted)." }
+                }
+            }),
+            BuildToolSchema("renderer_capture", "Capture the live raster renderer framebuffer directly from IRasterDisplaySurface as PNG (raw or PAR-corrected) along with display geometry and telemetry.", new JsonObject
+            {
+                ["type"] = "object",
+                ["properties"] = new JsonObject
+                {
+                    ["outputPath"] = new JsonObject { ["type"] = "string", ["description"] = "Optional PNG destination path." },
+                    ["applyPixelAspect"] = new JsonObject { ["type"] = "boolean", ["default"] = true, ["description"] = "Scale output image to reflect true pixel aspect ratio (PAR)." },
+                    ["scale"] = new JsonObject { ["type"] = "integer", ["default"] = 2, ["description"] = "Integer scale multiplier (1..8)." },
+                    ["includeBase64"] = new JsonObject { ["type"] = "boolean", ["description"] = "Include base64 PNG in response (default true when outputPath is omitted)." }
+                }
+            }),
             BuildToolSchema("logs_read", "Read application logs filtered by minimum or exact LogLevel, time range (fromTimestamp/toTimestamp), category, search query, and offset/limit range.", new JsonObject
             {
                 ["type"] = "object",
@@ -452,6 +483,8 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 "ui_interact" => await HandleUiInteractAsync(args, cancellationToken).ConfigureAwait(false),
                 "keyboard_send" => await HandleKeyboardSendAsync(args, cancellationToken).ConfigureAwait(false),
                 "commands_execute" => HandleCommandsExecute(args),
+                "screen_screenshot" => await HandleScreenScreenshotAsync(args, cancellationToken).ConfigureAwait(false),
+                "renderer_capture" => HandleRendererCapture(args),
                 "logs_read" => await HandleLogsReadAsync(args, cancellationToken).ConfigureAwait(false),
                 _ => throw new KeyNotFoundException($"Unknown MCP tool '{toolName}'.")
             };
@@ -597,6 +630,194 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
 
         command.Execute();
         return new { success = true, commandId = command.Id, title = command.Title };
+    }
+
+    private static async Task<object> HandleScreenScreenshotAsync(JsonObject args, CancellationToken cancellationToken)
+    {
+        string mode = GetOptionalString(args, "mode") ?? "window";
+        string? outputPath = GetOptionalString(args, "outputPath");
+        bool includeBase64 = GetOptionalBool(args, "includeBase64") ?? string.IsNullOrWhiteSpace(outputPath);
+
+        if (string.Equals(mode, "desktop", StringComparison.OrdinalIgnoreCase))
+        {
+            WpfUiAutomationBridge.WindowControlResult desktopResult = WpfUiAutomationBridge.CaptureDesktopScreenshot(outputPath, includeBase64);
+            return new
+            {
+                desktopResult.Success,
+                mode = "desktop",
+                desktopResult.Message,
+                desktopResult.SavedPath,
+                desktopResult.ScreenshotBase64
+            };
+        }
+
+        WpfUiAutomationBridge.WindowControlResult result = await WpfUiAutomationBridge.ControlWindowAsync(
+            GetOptionalInt(args, "windowIndex"),
+            GetOptionalString(args, "titleContains"),
+            "screenshot",
+            left: null,
+            top: null,
+            width: null,
+            height: null,
+            outputPath,
+            cancellationToken).ConfigureAwait(false);
+
+        return new
+        {
+            result.Success,
+            mode = "window",
+            result.Message,
+            result.Window,
+            result.SavedPath,
+            screenshotBase64 = includeBase64 ? result.ScreenshotBase64 : null
+        };
+    }
+
+    private object HandleRendererCapture(JsonObject args)
+    {
+        IRasterDisplaySurface? surface = _serviceProvider.GetService<IRasterDisplaySurface>();
+        if (surface is null)
+        {
+            throw new InvalidOperationException("IRasterDisplaySurface is not registered (RasterDisplay module may not be loaded).");
+        }
+
+        RasterDisplayConfig initialConfig = surface.Config;
+        uint[] buffer = new uint[initialConfig.Width * initialConfig.Height];
+        if (!surface.TryCopyCurrentFrameBgra32(buffer, out RasterDisplayConfig config))
+        {
+            buffer = new uint[config.Width * config.Height];
+            if (!surface.TryCopyCurrentFrameBgra32(buffer, out config))
+            {
+                throw new InvalidOperationException("Failed to copy current raster framebuffer.");
+            }
+        }
+
+        int srcW = config.Width;
+        int srcH = config.Height;
+        bool applyPar = GetOptionalBool(args, "applyPixelAspect") ?? true;
+        int scale = Math.Clamp(GetOptionalInt(args, "scale") ?? 2, 1, 8);
+        string? outputPath = GetOptionalString(args, "outputPath");
+        bool includeBase64 = GetOptionalBool(args, "includeBase64") ?? string.IsNullOrWhiteSpace(outputPath);
+
+        int outW;
+        int outH;
+        uint[] outputPixels;
+
+        if (applyPar)
+        {
+            double par = config.PixelAspectX / config.PixelAspectY;
+            outW = Math.Max(1, (int)Math.Round((par >= 1.0 ? srcW * par : srcW) * scale));
+            outH = Math.Max(1, (int)Math.Round((par >= 1.0 ? srcH : srcH / par) * scale));
+        }
+        else
+        {
+            outW = srcW * scale;
+            outH = srcH * scale;
+        }
+
+        if (outW == srcW && outH == srcH)
+        {
+            outputPixels = buffer;
+        }
+        else
+        {
+            outputPixels = new uint[outW * outH];
+            for (int y = 0; y < outH; y++)
+            {
+                int sy = Math.Min(srcH - 1, (y * srcH) / outH);
+                int srcRow = sy * srcW;
+                int dstRow = y * outW;
+                for (int x = 0; x < outW; x++)
+                {
+                    int sx = Math.Min(srcW - 1, (x * srcW) / outW);
+                    outputPixels[dstRow + x] = buffer[srcRow + sx];
+                }
+            }
+        }
+
+        ApplyMonitorModeForCapture(outputPixels, config.MonitorMode);
+
+        byte[] rawBytes = new byte[outputPixels.Length * sizeof(uint)];
+        Buffer.BlockCopy(outputPixels, 0, rawBytes, 0, rawBytes.Length);
+
+        BitmapSource bitmap = BitmapSource.Create(outW, outH, 96.0, 96.0, PixelFormats.Bgr32, null, rawBytes, outW * sizeof(uint));
+        bitmap.Freeze();
+
+        PngBitmapEncoder encoder = new();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+
+        using MemoryStream ms = new();
+        encoder.Save(ms);
+        byte[] pngBytes = ms.ToArray();
+
+        string? savedPath = null;
+        if (!string.IsNullOrWhiteSpace(outputPath))
+        {
+            savedPath = Path.GetFullPath(outputPath);
+            string? dir = Path.GetDirectoryName(savedPath);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            File.WriteAllBytes(savedPath, pngBytes);
+        }
+
+        return new
+        {
+            success = true,
+            rawWidth = srcW,
+            rawHeight = srcH,
+            imageWidth = outW,
+            imageHeight = outH,
+            pixelAspectX = config.PixelAspectX,
+            pixelAspectY = config.PixelAspectY,
+            displayAspectRatio = config.DisplayAspectRatio,
+            monitorMode = config.MonitorMode.ToString(),
+            frameVersion = surface.FrameVersion,
+            savedPath,
+            screenshotBase64 = includeBase64 ? Convert.ToBase64String(pngBytes) : null,
+            metrics = surface.Metrics
+        };
+    }
+
+    private static void ApplyMonitorModeForCapture(uint[] pixels, RasterMonitorMode mode)
+    {
+        if (mode == RasterMonitorMode.Color)
+        {
+            return;
+        }
+
+        (byte bgR, byte bgG, byte bgB, byte midR, byte midG, byte midB, byte hiR, byte hiG, byte hiB) = mode switch
+        {
+            RasterMonitorMode.MonochromeAmber => ((byte)0x0C, (byte)0x06, (byte)0x00, (byte)0xFF, (byte)0xA8, (byte)0x00, (byte)0xFF, (byte)0xE8, (byte)0x99),
+            RasterMonitorMode.MonochromeGreen => ((byte)0x00, (byte)0x0E, (byte)0x05, (byte)0x28, (byte)0xF0, (byte)0x58, (byte)0xC8, (byte)0xFF, (byte)0xD8),
+            _ => ((byte)0x08, (byte)0x08, (byte)0x0A, (byte)0xD8, (byte)0xDC, (byte)0xE2, (byte)0xFF, (byte)0xFF, (byte)0xFF)
+        };
+
+        for (int i = 0; i < pixels.Length; i++)
+        {
+            uint px = pixels[i];
+            uint luma = (((px >> 16) & 0xFFu) * 77u + ((px >> 8) & 0xFFu) * 150u + (px & 0xFFu) * 29u) >> 8;
+            double t = luma / 255.0;
+            byte r, g, b;
+            if (t <= 0.78)
+            {
+                double u = t / 0.78;
+                r = (byte)(bgR + (midR - bgR) * u);
+                g = (byte)(bgG + (midG - bgG) * u);
+                b = (byte)(bgB + (midB - bgB) * u);
+            }
+            else
+            {
+                double u = (t - 0.78) / 0.22;
+                r = (byte)(midR + (hiR - midR) * u);
+                g = (byte)(midG + (hiG - midG) * u);
+                b = (byte)(midB + (hiB - midB) * u);
+            }
+
+            pixels[i] = 0xFF000000u | ((uint)r << 16) | ((uint)g << 8) | b;
+        }
     }
 
     private async Task<object> HandleLogsReadAsync(JsonObject args, CancellationToken cancellationToken)

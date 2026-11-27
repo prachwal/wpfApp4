@@ -7,6 +7,7 @@
   - `windows_list` / `window_control`: list, activate, minimize, maximize, restore, move/resize, close, or screenshot (`RenderTargetBitmap` PNG) any open window.
   - `ui_inspect_tree` / `ui_interact`: inspect every element in the WPF visual tree (`elementPath`, type, name, `AutomationId`, text, bounds, `DataContext`) and click, set text, select ComboBox/ListBox items, toggle, focus, or read element/ViewModel properties.
   - `keyboard_send` / `commands_execute`: send key chords (`Ctrl+4`, `Ctrl+K`, `Enter`, `Escape`, etc.) and text input, or execute registered commands directly.
+  - `screen_screenshot` / `renderer_capture`: capture PNG screenshots of any app window, the desktop screen, or the live `IRasterDisplaySurface` framebuffer (raw or PAR-corrected) with geometry & telemetry.
   - `logs_read`: read application logs filtered by `minLevel` / `exactLevel`, ISO-8601 time range (`fromTimestamp` / `toTimestamp`), `category`, `search`, `offset`, `limit`, and `order`.
 - Fall back to direct file/shell inspection only when the desktop app is not running.
 
