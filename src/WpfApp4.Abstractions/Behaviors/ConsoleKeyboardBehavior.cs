@@ -1,14 +1,14 @@
 using System.Windows;
 using System.Windows.Input;
 
-namespace WpfApp4.Modules.Console6502.Behaviors;
+namespace WpfApp4.Behaviors;
 
 public interface IConsoleKeyboardSink
 {
     void TypeText(string text);
 }
 
-/// <summary>Forwards keys typed on the focused screen to the console input, like a serial terminal.</summary>
+/// <summary>Forwards keys typed on the focused screen to the machine's keyboard, like a serial terminal.</summary>
 public static class ConsoleKeyboardBehavior
 {
     public static readonly DependencyProperty SinkProperty = DependencyProperty.RegisterAttached(
@@ -24,6 +24,7 @@ public static class ConsoleKeyboardBehavior
         Key.Enter => "\r",
         Key.Back => "\b",
         Key.Space => " ",
+        Key.Escape => "\u001B",
         _ => null,
     };
 

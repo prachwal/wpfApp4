@@ -1336,7 +1336,7 @@
   <data name="Console6502_BadAddress" xml:space="preserve">
     <value>Podaj adres szesnastkowy, np. 0200.</value>
   </data>
-  <data name="Console6502_FileErrorFormat" xml:space="preserve">
+  <data name="Emulator_FileErrorFormat" xml:space="preserve">
     <value>Nie można użyć pliku {0}.</value>
   </data>
   <data name="Console6502_InputLabel" xml:space="preserve">

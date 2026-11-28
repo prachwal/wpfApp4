@@ -18,7 +18,7 @@ public sealed record Console6502SaveState(
 /// Thread-safe host of the Console 6502: 60 Hz stepping, input queue, text screen rendering with the built-in
 /// retro font, debugger access, raw program loading and save states.
 /// </summary>
-public sealed class Console6502EmulatorSession
+public sealed class Console6502EmulatorSession : IRasterMachineSession
 {
     public const int FrameWidth = TextScreen.Columns * 8;
     public const int FrameHeight = TextScreen.Rows * 16;
@@ -46,6 +46,32 @@ public sealed class Console6502EmulatorSession
 
     public Console6502Profile SelectedProfile { get; private set; }
 
+    int IRasterMachineSession.FrameWidth => FrameWidth;
+
+    int IRasterMachineSession.FrameHeight => FrameHeight;
+
+    int IRasterMachineSession.FramesPerSecond => FramesPerSecond;
+
+    public int ClockHz => SelectedProfile.ClockHz;
+
+    public string SelectedProfileId => SelectedProfile.Id;
+
+    public IReadOnlyList<EmulatorProfileInfo> Profiles { get; } =
+        [.. Console6502Profile.All.Select(p => new EmulatorProfileInfo(p.Id, p.DisplayName))];
+
+    public bool SelectProfile(string profileId)
+    {
+        if (Console6502Profile.FindById(profileId) is not { } profile)
+        {
+            return false;
+        }
+
+        Reconfigure(profile);
+        return true;
+    }
+
+    public void PowerCycle() => Reconfigure(SelectedProfile);
+
     public long TotalCycles { get; private set; }
 
     public bool BreakpointHit { get; private set; }
@@ -68,7 +94,8 @@ public sealed class Console6502EmulatorSession
         }
     }
 
-    public void Reset() => Reconfigure(SelectedProfile);
+    // This teaching machine has no state worth keeping over a reset: it is a power cycle.
+    public void Reset() => PowerCycle();
 
     /// <summary>Runs one 1/60 s frame. Returns true when it stopped on a breakpoint.</summary>
     public bool StepFrame()

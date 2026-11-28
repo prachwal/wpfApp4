@@ -1336,7 +1336,7 @@
   <data name="Console6502_BadAddress" xml:space="preserve">
     <value>Enter a hexadecimal address, for example 0200.</value>
   </data>
-  <data name="Console6502_FileErrorFormat" xml:space="preserve">
+  <data name="Emulator_FileErrorFormat" xml:space="preserve">
     <value>Cannot use the file {0}.</value>
   </data>
   <data name="Console6502_InputLabel" xml:space="preserve">
