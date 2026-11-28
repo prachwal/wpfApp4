@@ -60,4 +60,21 @@ public static class PngFrameExporter
             };
         }
     }
+
+    /// <summary>
+    /// Blends two consecutive BGRA32 frames (50/50 temporal CRT phosphor persistence) using branchless SWAR arithmetic.
+    /// Eliminates 50/60 Hz flicker and turns temporal anti-aliasing (e.g. AltirraOS splash, interlace/FLI) into smooth halftones.
+    /// Zero allocations.
+    /// </summary>
+    public static void BlendFrames50(ReadOnlySpan<uint> previous, ReadOnlySpan<uint> current, Span<uint> destination)
+    {
+        int count = Math.Min(destination.Length, Math.Min(previous.Length, current.Length));
+        for (int i = 0; i < count; i++)
+        {
+            uint a = previous[i];
+            uint b = current[i];
+            uint avg = ((a & 0xFEFEFEFEu) >> 1) + ((b & 0xFEFEFEFEu) >> 1) + (a & b & 0x01010101u);
+            destination[i] = avg | 0xFF000000u;
+        }
+    }
 }

@@ -45,6 +45,9 @@ public sealed partial class Atari800ViewModel :
     private CancellationTokenSource? _emuLoopCts;
     private Thread? _emuThread;
     private uint[] _uiFrameBuffer = [];
+    private uint[] _previousFrameBuffer = [];
+    private uint[] _presentFrameBuffer = [];
+    private bool _hasPreviousFrame;
     private WriteableBitmap? _screenBitmap;
     private Atari800SaveState? _quickSaveSlot;
     private long _lastPresentedVersion = -1;
@@ -185,6 +188,9 @@ public sealed partial class Atari800ViewModel :
     public partial bool ShowScanlines { get; set; }
 
     [ObservableProperty]
+    public partial bool EnableFrameBlending { get; set; } = true;
+
+    [ObservableProperty]
     public partial MonitorPhosphorMode PhosphorMode { get; set; } = MonitorPhosphorMode.Color;
 
     [ObservableProperty]
@@ -261,6 +267,12 @@ public sealed partial class Atari800ViewModel :
     }
 
     partial void OnPhosphorModeChanged(MonitorPhosphorMode value)
+    {
+        _lastPresentedVersion = -1;
+        DispatchUi(PresentLatestFrameOnUi);
+    }
+
+    partial void OnEnableFrameBlendingChanged(bool value)
     {
         _lastPresentedVersion = -1;
         DispatchUi(PresentLatestFrameOnUi);
@@ -481,6 +493,7 @@ public sealed partial class Atari800ViewModel :
             SyncAudioFromSettings(_userSettingsService.Current);
             RefreshPeripheralState();
             _lastPresentedVersion = -1;
+            _hasPreviousFrame = false;
             DispatchUi(PresentLatestFrameOnUi);
             if (ShowDebugger)
             {
@@ -574,6 +587,7 @@ public sealed partial class Atari800ViewModel :
             SyncAudioFromSettings(_userSettingsService.Current);
             RefreshPeripheralState();
             _lastPresentedVersion = -1;
+            _hasPreviousFrame = false;
             DispatchUi(PresentLatestFrameOnUi);
             if (ShowDebugger)
             {
@@ -667,6 +681,7 @@ public sealed partial class Atari800ViewModel :
         IsRunning = true;
         _isRunningFlag = true;
         _lastPresentedVersion = -1;
+        _hasPreviousFrame = false;
         _screenBitmap = null;
 
         _session.Reset();
@@ -697,6 +712,7 @@ public sealed partial class Atari800ViewModel :
         ScreenImage = null;
         _screenBitmap = null;
         _lastPresentedVersion = -1;
+        _hasPreviousFrame = false;
         return true;
     }
 
@@ -794,6 +810,7 @@ public sealed partial class Atari800ViewModel :
             return false;
         }
 
+        _hasPreviousFrame = false;
         DispatchUi(ResetMachine);
         return true;
     }
@@ -808,7 +825,16 @@ public sealed partial class Atari800ViewModel :
 
         try
         {
-            PngFrameExporter.ApplyPhosphorFilter(pixels.AsSpan(0, width * height), PhosphorMode);
+            int pixelCount = width * height;
+            if (EnableFrameBlending && _hasPreviousFrame && _previousFrameBuffer.Length == pixelCount)
+            {
+                PngFrameExporter.BlendFrames50(
+                    _previousFrameBuffer.AsSpan(0, pixelCount),
+                    pixels.AsSpan(0, pixelCount),
+                    pixels.AsSpan(0, pixelCount));
+            }
+
+            PngFrameExporter.ApplyPhosphorFilter(pixels.AsSpan(0, pixelCount), PhosphorMode);
             bool saved = PngFrameExporter.SaveBgra32(filePath, pixels, width, height);
             if (saved)
             {
@@ -887,6 +913,7 @@ public sealed partial class Atari800ViewModel :
         RefreshPeripheralState();
         UpdateRomBadge();
         SyncAudioFromSettings(_userSettingsService.Current);
+        DispatchUi(PresentLatestFrameOnUi);
     }
 
     private void ExecuteWithEmulationRestart(Action sessionAction, bool updateStatusFromRoms = false)
@@ -898,6 +925,7 @@ public sealed partial class Atari800ViewModel :
         }
 
         _lastPresentedVersion = -1;
+        _hasPreviousFrame = false;
         sessionAction();
         UpdateRomBadge();
         UpdateTelemetryIdle();
@@ -1088,7 +1116,33 @@ public sealed partial class Atari800ViewModel :
 
         if (_session.TryCopyPublishedFrame(ref _lastPresentedVersion, ref _uiFrameBuffer, out int width, out int height))
         {
-            PngFrameExporter.ApplyPhosphorFilter(_uiFrameBuffer.AsSpan(0, width * height), PhosphorMode);
+            int pixelCount = width * height;
+            if (_presentFrameBuffer.Length != pixelCount)
+            {
+                _presentFrameBuffer = new uint[pixelCount];
+            }
+
+            if (EnableFrameBlending && _hasPreviousFrame && _previousFrameBuffer.Length == pixelCount)
+            {
+                PngFrameExporter.BlendFrames50(
+                    _previousFrameBuffer.AsSpan(0, pixelCount),
+                    _uiFrameBuffer.AsSpan(0, pixelCount),
+                    _presentFrameBuffer.AsSpan(0, pixelCount));
+                _uiFrameBuffer.AsSpan(0, pixelCount).CopyTo(_previousFrameBuffer);
+            }
+            else
+            {
+                if (_previousFrameBuffer.Length != pixelCount)
+                {
+                    _previousFrameBuffer = new uint[pixelCount];
+                }
+
+                _uiFrameBuffer.AsSpan(0, pixelCount).CopyTo(_presentFrameBuffer);
+                _uiFrameBuffer.AsSpan(0, pixelCount).CopyTo(_previousFrameBuffer);
+                _hasPreviousFrame = true;
+            }
+
+            PngFrameExporter.ApplyPhosphorFilter(_presentFrameBuffer.AsSpan(0, pixelCount), PhosphorMode);
             if (_screenBitmap is null || _screenBitmap.PixelWidth != width || _screenBitmap.PixelHeight != height)
             {
                 double dpiY = 96.0 * (height * 4.0) / (width * 3.0);
@@ -1096,7 +1150,7 @@ public sealed partial class Atari800ViewModel :
                 ScreenImage = _screenBitmap;
             }
 
-            _screenBitmap.WritePixels(new Int32Rect(0, 0, width, height), _uiFrameBuffer, width * 4, 0);
+            _screenBitmap.WritePixels(new Int32Rect(0, 0, width, height), _presentFrameBuffer, width * 4, 0);
         }
     }
 

@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.ComponentModel;
 using System.Globalization;
 using System.IO;
+using System.Windows.Media.Imaging;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Configuration;
@@ -450,6 +451,107 @@ public sealed class Atari800ViewModelTests
         {
             Directory.Delete(tempDir, recursive: true);
         }
+    }
+
+    [Fact]
+    public void Atari800ViewModel_FrameBlending_DefaultsTrueAndBlendsConsecutiveFrames()
+    {
+        using Atari800EmulatorSession session = new();
+        StubUserSettingsService settings = new();
+        StubLocalizationService loc = new();
+        using Atari800ViewModel vm = new(session, settings, loc);
+
+        IEmulatorDisplayOptions display = Assert.IsAssignableFrom<IEmulatorDisplayOptions>(vm);
+        Assert.True(display.EnableFrameBlending);
+
+        display.EnableFrameBlending = false;
+        Assert.False(vm.EnableFrameBlending);
+        display.EnableFrameBlending = true;
+        Assert.True(vm.EnableFrameBlending);
+
+        (byte[] os, byte[]? basic) = CreateAlternatingBackgroundRoms(Atari800Profile.Atari800XlNtsc);
+        session.ReconfigureWithRoms(Atari800Profile.Atari800XlNtsc, os, basic);
+
+        display.EnableFrameBlending = false;
+        vm.StepSingleFrameForTest();
+        uint frame1Pixel = ReadCenterScreenPixel(vm);
+        vm.StepSingleFrameForTest();
+        uint frame2Pixel = ReadCenterScreenPixel(vm);
+        Assert.NotEqual(frame1Pixel, frame2Pixel);
+
+        Assert.True(vm.Reset());
+        display.EnableFrameBlending = true;
+        vm.StepSingleFrameForTest();
+        uint firstPresentedPixel = ReadCenterScreenPixel(vm);
+        Assert.Equal(frame1Pixel, firstPresentedPixel);
+
+        vm.StepSingleFrameForTest();
+        uint blendedPixel = ReadCenterScreenPixel(vm);
+
+        Span<uint> expectedBlended = stackalloc uint[1];
+        PngFrameExporter.BlendFrames50([frame1Pixel], [frame2Pixel], expectedBlended);
+        Assert.Equal(expectedBlended[0], blendedPixel);
+        Assert.NotEqual(frame1Pixel, blendedPixel);
+        Assert.NotEqual(frame2Pixel, blendedPixel);
+    }
+
+    private static uint ReadCenterScreenPixel(Atari800ViewModel vm)
+    {
+        BitmapSource bitmap = Assert.IsAssignableFrom<BitmapSource>(vm.ScreenImage);
+        uint[] pixels = new uint[bitmap.PixelWidth * bitmap.PixelHeight];
+        bitmap.CopyPixels(pixels, bitmap.PixelWidth * 4, 0);
+        int centerIndex = ((bitmap.PixelHeight / 2) * bitmap.PixelWidth) + (bitmap.PixelWidth / 2);
+        return pixels[centerIndex];
+    }
+
+    private static (byte[] OsRom, byte[]? BasicRom) CreateAlternatingBackgroundRoms(Atari800Profile profile)
+    {
+        byte[] os = new byte[profile.OsRomSizeBytes];
+        int loopOffset = profile.IsXl ? 0x2000 : 0x0800;
+
+        // $E000: LDA #$00; STA $80; LDA #$40; STA $D40E (enable VBI NMI)
+        os[loopOffset + 0x00] = 0xA9;
+        os[loopOffset + 0x01] = 0x00;
+        os[loopOffset + 0x02] = 0x85;
+        os[loopOffset + 0x03] = 0x80;
+        os[loopOffset + 0x04] = 0xA9;
+        os[loopOffset + 0x05] = 0x40;
+        os[loopOffset + 0x06] = 0x8D;
+        os[loopOffset + 0x07] = 0x0E;
+        os[loopOffset + 0x08] = 0xD4;
+
+        // $E009: LDA $80; STA $D01A (COLBK); JMP $E009
+        os[loopOffset + 0x09] = 0xA5;
+        os[loopOffset + 0x0A] = 0x80;
+        os[loopOffset + 0x0B] = 0x8D;
+        os[loopOffset + 0x0C] = 0x1A;
+        os[loopOffset + 0x0D] = 0xD0;
+        os[loopOffset + 0x0E] = 0x4C;
+        os[loopOffset + 0x0F] = 0x09;
+        os[loopOffset + 0x10] = 0xE0;
+
+        // $E020 (NMI): LDA $80; EOR #$0E; STA $80; RTI
+        os[loopOffset + 0x20] = 0xA5;
+        os[loopOffset + 0x21] = 0x80;
+        os[loopOffset + 0x22] = 0x49;
+        os[loopOffset + 0x23] = 0x0E;
+        os[loopOffset + 0x24] = 0x85;
+        os[loopOffset + 0x25] = 0x80;
+        os[loopOffset + 0x26] = 0x40;
+
+        int vectorOffset = os.Length - 6;
+        // NMI -> $E020
+        os[vectorOffset + 0] = 0x20;
+        os[vectorOffset + 1] = 0xE0;
+        // RESET -> $E000
+        os[vectorOffset + 2] = 0x00;
+        os[vectorOffset + 3] = 0xE0;
+        // IRQ -> $E020
+        os[vectorOffset + 4] = 0x20;
+        os[vectorOffset + 5] = 0xE0;
+
+        byte[]? basic = profile.IsXl ? new byte[profile.BasicRomSizeBytes] : null;
+        return (os, basic);
     }
 
     private static (byte[] OsRom, byte[]? BasicRom) CreateSyntheticRoms(Atari800Profile profile)

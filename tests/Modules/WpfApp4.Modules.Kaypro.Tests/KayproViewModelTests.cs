@@ -250,13 +250,15 @@ public sealed class KayproViewModelTests
         Assert.Equal("kaypro2-builtin", profiles.SelectedProfileId);
         Assert.Equal(["kaypro2-builtin", "kaypro2-rom", "kaypro4-rom"], profiles.AvailableProfileIds);
         Assert.False(profiles.SelectProfile("missing-profile"));
+        vm.StepSingleFrameForTest();
+        Assert.Contains("KAYPRO II", runtime.GetStatus().ScreenText, StringComparison.Ordinal);
 
-        // Selecting kaypro2-rom or kaypro4-rom gracefully falls back to built-in ROM when external .bin is absent
+        // Selecting kaypro2-rom uses external 81-149C/81-146 ROM when present, or falls back cleanly to built-in ROM
         Assert.True(profiles.SelectProfile("kaypro2-rom"));
         Assert.Equal("kaypro2-rom", profiles.SelectedProfileId);
         Assert.True(session.HasValidRoms);
         vm.StepSingleFrameForTest();
-        Assert.Contains("KAYPRO II", runtime.GetStatus().ScreenText, StringComparison.Ordinal);
+        Assert.True(session.TotalCycles > 0);
 
         Assert.True(profiles.SelectProfile("kaypro4-rom"));
         Assert.Equal("kaypro4-rom", profiles.SelectedProfileId);

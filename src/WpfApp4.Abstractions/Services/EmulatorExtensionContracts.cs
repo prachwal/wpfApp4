@@ -26,13 +26,15 @@ public interface IEmulatorCaptureController
 }
 
 /// <summary>
-/// Machine-agnostic display post-processing options (CRT scanlines and phosphor filter).
+/// Machine-agnostic display post-processing options (CRT scanlines, phosphor filter, and temporal frame blending).
 /// </summary>
 public interface IEmulatorDisplayOptions
 {
     bool ShowScanlines { get; set; }
 
     MonitorPhosphorMode PhosphorMode { get; set; }
+
+    bool EnableFrameBlending { get; set; }
 }
 
 /// <summary>

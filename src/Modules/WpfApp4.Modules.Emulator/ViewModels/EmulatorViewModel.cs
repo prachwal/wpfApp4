@@ -52,6 +52,9 @@ public sealed partial class EmulatorViewModel :
     private CancellationTokenSource? _emuLoopCts;
     private Thread? _emuThread;
     private uint[] _uiFrameBuffer = [];
+    private uint[] _previousFrameBuffer = [];
+    private uint[] _presentFrameBuffer = [];
+    private bool _hasPreviousFrame;
     private WriteableBitmap? _screenBitmap;
     private long _lastPresentedVersion;
     private long _emuFramesCompleted;
@@ -164,6 +167,9 @@ public sealed partial class EmulatorViewModel :
 
     [ObservableProperty]
     public partial bool ShowScanlines { get; set; }
+
+    [ObservableProperty]
+    public partial bool EnableFrameBlending { get; set; }
 
     [ObservableProperty]
     public partial MonitorPhosphorMode PhosphorMode { get; set; } = MonitorPhosphorMode.Color;
@@ -295,6 +301,17 @@ public sealed partial class EmulatorViewModel :
         PresentLatestFrameOnUi();
     }
 
+    partial void OnEnableFrameBlendingChanged(bool value)
+    {
+        if (_isSyncing)
+        {
+            return;
+        }
+
+        _lastPresentedVersion = -1;
+        DispatchUi(PresentLatestFrameOnUi);
+    }
+
     public bool SelectProfile(string profileId)
     {
         if (string.IsNullOrWhiteSpace(profileId))
@@ -331,6 +348,7 @@ public sealed partial class EmulatorViewModel :
         StopEmulationThread();
         _screenBitmap = null;
         _lastPresentedVersion = -1;
+        _hasPreviousFrame = false;
         _hasBootedOnce = false;
         IsBooting = IsPoweredOn;
         BootProgressPercent = 0;
@@ -398,6 +416,8 @@ public sealed partial class EmulatorViewModel :
 
         StopEmulationThread();
         _hasBootedOnce = false;
+        _lastPresentedVersion = -1;
+        _hasPreviousFrame = false;
         IsBooting = true;
         BootProgressPercent = 0;
         _session.Reset();
@@ -526,6 +546,8 @@ public sealed partial class EmulatorViewModel :
         }
 
         _session.RestoreSaveState(_quickSaveSlot);
+        _hasPreviousFrame = false;
+        _lastPresentedVersion = -1;
         PresentLatestFrameOnUi();
         if (ShowDebugger) Debugger.Refresh();
         ActionStatusText = _localizationService.GetString("Emulator_QuickLoadedStatus");
@@ -563,6 +585,8 @@ public sealed partial class EmulatorViewModel :
         {
             C64SaveState state = C64SaveState.Deserialize(File.ReadAllBytes(filePath));
             _session.RestoreSaveState(state);
+            _hasPreviousFrame = false;
+            _lastPresentedVersion = -1;
             PresentLatestFrameOnUi();
             if (ShowDebugger) Debugger.Refresh();
             ActionStatusText = _localizationService.Format("Emulator_StateLoadedFormat", Path.GetFileName(filePath));
@@ -634,7 +658,16 @@ public sealed partial class EmulatorViewModel :
             return false;
         }
 
-        PngFrameExporter.ApplyPhosphorFilter(pixels.AsSpan(0, w * h), PhosphorMode);
+        int pixelCount = w * h;
+        if (EnableFrameBlending && _hasPreviousFrame && _previousFrameBuffer.Length == pixelCount)
+        {
+            PngFrameExporter.BlendFrames50(
+                _previousFrameBuffer.AsSpan(0, pixelCount),
+                pixels.AsSpan(0, pixelCount),
+                pixels.AsSpan(0, pixelCount));
+        }
+
+        PngFrameExporter.ApplyPhosphorFilter(pixels.AsSpan(0, pixelCount), PhosphorMode);
         return PngFrameExporter.SaveBgra32(filePath, pixels, w, h);
     }
 
@@ -695,14 +728,40 @@ public sealed partial class EmulatorViewModel :
 
         if (_session.TryCopyPublishedFrame(ref _lastPresentedVersion, ref _uiFrameBuffer, out int width, out int height))
         {
-            PngFrameExporter.ApplyPhosphorFilter(_uiFrameBuffer.AsSpan(0, width * height), PhosphorMode);
+            int pixelCount = width * height;
+            if (_presentFrameBuffer.Length != pixelCount)
+            {
+                _presentFrameBuffer = new uint[pixelCount];
+            }
+
+            if (EnableFrameBlending && _hasPreviousFrame && _previousFrameBuffer.Length == pixelCount)
+            {
+                PngFrameExporter.BlendFrames50(
+                    _previousFrameBuffer.AsSpan(0, pixelCount),
+                    _uiFrameBuffer.AsSpan(0, pixelCount),
+                    _presentFrameBuffer.AsSpan(0, pixelCount));
+                _uiFrameBuffer.AsSpan(0, pixelCount).CopyTo(_previousFrameBuffer);
+            }
+            else
+            {
+                if (_previousFrameBuffer.Length != pixelCount)
+                {
+                    _previousFrameBuffer = new uint[pixelCount];
+                }
+
+                _uiFrameBuffer.AsSpan(0, pixelCount).CopyTo(_presentFrameBuffer);
+                _uiFrameBuffer.AsSpan(0, pixelCount).CopyTo(_previousFrameBuffer);
+                _hasPreviousFrame = true;
+            }
+
+            PngFrameExporter.ApplyPhosphorFilter(_presentFrameBuffer.AsSpan(0, pixelCount), PhosphorMode);
             if (_screenBitmap is null || _screenBitmap.PixelWidth != width || _screenBitmap.PixelHeight != height)
             {
                 _screenBitmap = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null);
                 ScreenImage = _screenBitmap;
             }
 
-            _screenBitmap.WritePixels(new Int32Rect(0, 0, width, height), _uiFrameBuffer, width * 4, 0);
+            _screenBitmap.WritePixels(new Int32Rect(0, 0, width, height), _presentFrameBuffer, width * 4, 0);
         }
     }
 
@@ -732,6 +791,7 @@ public sealed partial class EmulatorViewModel :
         _isRunningFlag = true;
         _screenBitmap = null;
         _lastPresentedVersion = -1;
+        _hasPreviousFrame = false;
         _hasBootedOnce = false;
         IsBooting = true;
         BootProgressPercent = 0;
@@ -764,6 +824,7 @@ public sealed partial class EmulatorViewModel :
         ScreenImage = null;
         _screenBitmap = null;
         _lastPresentedVersion = -1;
+        _hasPreviousFrame = false;
         _hasBootedOnce = false;
         IsBooting = false;
         BootProgressPercent = 0;
@@ -831,6 +892,7 @@ public sealed partial class EmulatorViewModel :
             return false;
         }
 
+        _hasPreviousFrame = false;
         DispatchUi(() => ResetMachineCommand.Execute(null));
         return true;
     }

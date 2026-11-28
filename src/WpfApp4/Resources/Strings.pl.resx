@@ -1108,4 +1108,7 @@
   <data name="Zx_ScanlinesLabel" xml:space="preserve">
     <value>CRT</value>
   </data>
+  <data name="Emulator_FrameBlendButton" xml:space="preserve">
+    <value>Poświata CRT</value>
+  </data>
 </root>

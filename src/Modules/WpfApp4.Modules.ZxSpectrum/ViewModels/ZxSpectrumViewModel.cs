@@ -45,9 +45,12 @@ public sealed partial class ZxSpectrumViewModel :
     private CancellationTokenSource? _emuLoopCts;
     private Thread? _emuThread;
     private uint[] _uiFrameBuffer = [];
+    private uint[] _previousFrameBuffer = [];
+    private uint[] _presentFrameBuffer = [];
     private WriteableBitmap? _screenBitmap;
     private ZxSaveState? _quickSaveSlot;
     private long _lastPresentedVersion = -1;
+    private bool _hasPreviousFrame;
     private long _emuFramesCompleted;
     private long _lastFpsFrameCount;
     private int _debuggerRefreshDivider;
@@ -170,6 +173,9 @@ public sealed partial class ZxSpectrumViewModel :
 
     [ObservableProperty]
     public partial bool ShowScanlines { get; set; }
+
+    [ObservableProperty]
+    public partial bool EnableFrameBlending { get; set; }
 
     [ObservableProperty]
     public partial MonitorPhosphorMode PhosphorMode { get; set; } = MonitorPhosphorMode.Color;
@@ -387,6 +393,7 @@ public sealed partial class ZxSpectrumViewModel :
         }
 
         _lastPresentedVersion = -1;
+        _hasPreviousFrame = false;
         sessionAction();
         UpdateRomBadge();
         SyncAudioFromSettings(_userSettingsService.Current);
@@ -681,6 +688,7 @@ public sealed partial class ZxSpectrumViewModel :
         IsRunning = true;
         _isRunningFlag = true;
         _lastPresentedVersion = -1;
+        _hasPreviousFrame = false;
         _screenBitmap = null;
 
         _session.Reset();
@@ -711,6 +719,7 @@ public sealed partial class ZxSpectrumViewModel :
         ScreenImage = null;
         _screenBitmap = null;
         _lastPresentedVersion = -1;
+        _hasPreviousFrame = false;
         return true;
     }
 
@@ -1070,7 +1079,32 @@ public sealed partial class ZxSpectrumViewModel :
 
         if (_session.TryCopyPublishedFrame(ref _lastPresentedVersion, ref _uiFrameBuffer, out int width, out int height))
         {
-            PngFrameExporter.ApplyPhosphorFilter(_uiFrameBuffer.AsSpan(0, width * height), PhosphorMode);
+            int pixelCount = width * height;
+            if (_previousFrameBuffer.Length != pixelCount)
+            {
+                _previousFrameBuffer = new uint[pixelCount];
+                _hasPreviousFrame = false;
+            }
+
+            if (_presentFrameBuffer.Length != pixelCount)
+            {
+                _presentFrameBuffer = new uint[pixelCount];
+            }
+
+            ReadOnlySpan<uint> currentSpan = _uiFrameBuffer.AsSpan(0, pixelCount);
+            if (EnableFrameBlending && _hasPreviousFrame)
+            {
+                PngFrameExporter.BlendFrames50(_previousFrameBuffer.AsSpan(0, pixelCount), currentSpan, _presentFrameBuffer.AsSpan(0, pixelCount));
+                currentSpan.CopyTo(_previousFrameBuffer);
+            }
+            else
+            {
+                currentSpan.CopyTo(_presentFrameBuffer);
+                currentSpan.CopyTo(_previousFrameBuffer);
+                _hasPreviousFrame = true;
+            }
+
+            PngFrameExporter.ApplyPhosphorFilter(_presentFrameBuffer.AsSpan(0, pixelCount), PhosphorMode);
             if (_screenBitmap is null || _screenBitmap.PixelWidth != width || _screenBitmap.PixelHeight != height)
             {
                 // ULA renders 352x296 (256x192 active paper/ink + overscan border).
@@ -1080,7 +1114,7 @@ public sealed partial class ZxSpectrumViewModel :
                 ScreenImage = _screenBitmap;
             }
 
-            _screenBitmap.WritePixels(new Int32Rect(0, 0, width, height), _uiFrameBuffer, width * 4, 0);
+            _screenBitmap.WritePixels(new Int32Rect(0, 0, width, height), _presentFrameBuffer, width * 4, 0);
         }
     }
 

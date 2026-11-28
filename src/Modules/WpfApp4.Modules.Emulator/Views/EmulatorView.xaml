@@ -134,6 +134,13 @@
             </Button.Style>
           </Button>
           <CheckBox AutomationProperties.AutomationId="EmulatorScanlinesCheckBox" Content="CRT" IsChecked="{Binding ShowScanlines, Mode=TwoWay}" FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0" />
+          <ToggleButton AutomationProperties.AutomationId="C64FrameBlendToggle"
+                        Content="{Binding Loc[Emulator_FrameBlendButton]}"
+                        IsChecked="{Binding EnableFrameBlending, Mode=TwoWay}"
+                        Padding="8,3"
+                        FontSize="11"
+                        VerticalAlignment="Center"
+                        Margin="0,0,8,0" />
           <ComboBox AutomationProperties.AutomationId="EmulatorPhosphorComboBox"
                     ItemsSource="{Binding AvailablePhosphorModes}"
                     SelectedItem="{Binding PhosphorMode, Mode=TwoWay}"
