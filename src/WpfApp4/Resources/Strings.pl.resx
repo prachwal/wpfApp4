@@ -1243,4 +1243,70 @@
   <data name="Zx_InsertTrdButton" xml:space="preserve">
     <value>Włóż TRD</value>
   </data>
+  <data name="Zx_RomMissingBadge" xml:space="preserve">
+    <value>brak</value>
+  </data>
+  <data name="Zx_ErrorMissingRom" xml:space="preserve">
+    <value>Brakuje ROM-u „{0}” w folderze roms/zxspectrum.</value>
+  </data>
+  <data name="Zx_ErrorFileNotFound" xml:space="preserve">
+    <value>Nie znaleziono pliku „{0}”.</value>
+  </data>
+  <data name="Zx_ErrorAccessDenied" xml:space="preserve">
+    <value>Brak dostępu do pliku „{0}”.</value>
+  </data>
+  <data name="Zx_ErrorFileIo" xml:space="preserve">
+    <value>Nie można odczytać lub zapisać „{0}”. Plik może być używany przez inny program albo dysk jest pełny lub niedostępny.</value>
+  </data>
+  <data name="Zx_ErrorBadTape" xml:space="preserve">
+    <value>„{0}” nie jest poprawnym obrazem kasety (.tap lub .tzx): plik jest uszkodzony albo używa nieobsługiwanego bloku.</value>
+  </data>
+  <data name="Zx_ErrorBadDsk" xml:space="preserve">
+    <value>„{0}” nie jest poprawnym obrazem dysku +3 (.dsk).</value>
+  </data>
+  <data name="Zx_ErrorBadTrd" xml:space="preserve">
+    <value>„{0}” nie jest poprawnym obrazem dysku TR-DOS (.trd).</value>
+  </data>
+  <data name="Zx_ErrorBadMdr" xml:space="preserve">
+    <value>„{0}” nie jest poprawnym kartridżem Microdrive (.mdr).</value>
+  </data>
+  <data name="Zx_ErrorBadSnapshot" xml:space="preserve">
+    <value>Nie można wczytać „{0}”: stan lub snapshot jest uszkodzony albo nieobsługiwany.</value>
+  </data>
+  <data name="Zx_ErrorTimexSnapshot" xml:space="preserve">
+    <value>„{0}” to snapshot .z80 komputera Timex, który nie jest obsługiwany.</value>
+  </data>
+  <data name="Zx_ErrorSnapshotType" xml:space="preserve">
+    <value>Pliki snapshotów typu „{0}” nie są obsługiwane.</value>
+  </data>
+  <data name="Zx_ErrorUnknownModel" xml:space="preserve">
+    <value>Zapisany stan dotyczy nieznanego modelu: „{0}”.</value>
+  </data>
+  <data name="Zx_ErrorNotInitialized" xml:space="preserve">
+    <value>Maszyna ZX Spectrum nie jest gotowa.</value>
+  </data>
+  <data name="Zx_ErrorStateTrdosPaged" xml:space="preserve">
+    <value>Nie można zapisać stanu, gdy włączony jest ROM TR-DOS. Najpierw wróć do BASIC-a.</value>
+  </data>
+  <data name="Zx_ErrorStateIf1Paged" xml:space="preserve">
+    <value>Nie można zapisać stanu, gdy włączony jest ROM ZX Interface 1. Poczekaj na koniec polecenia Microdrive.</value>
+  </data>
+  <data name="Zx_ErrorIf1NotAttached" xml:space="preserve">
+    <value>ZX Interface 1 nie jest podłączony.</value>
+  </data>
+  <data name="Zx_ErrorMdrIndex" xml:space="preserve">
+    <value>Numer napędu Microdrive musi być z zakresu od 0 do {0}.</value>
+  </data>
+  <data name="Zx_ErrorMdrEmpty" xml:space="preserve">
+    <value>W napędzie Microdrive nie ma kartridża.</value>
+  </data>
+  <data name="Zx_ErrorMdrExists" xml:space="preserve">
+    <value>Plik „{0}” już istnieje i nie został nadpisany.</value>
+  </data>
+  <data name="Zx_ErrorMdrReadOnlyFile" xml:space="preserve">
+    <value>Plik kartridża jest tylko do odczytu.</value>
+  </data>
+  <data name="Zx_ErrorMdrNotSaved" xml:space="preserve">
+    <value>Nie zapisano kartridża „{0}”. {1}</value>
+  </data>
 </root>

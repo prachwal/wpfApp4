@@ -1243,4 +1243,70 @@
   <data name="Zx_InsertTrdButton" xml:space="preserve">
     <value>Insert TRD</value>
   </data>
+  <data name="Zx_RomMissingBadge" xml:space="preserve">
+    <value>missing</value>
+  </data>
+  <data name="Zx_ErrorMissingRom" xml:space="preserve">
+    <value>The ROM '{0}' is missing in roms/zxspectrum.</value>
+  </data>
+  <data name="Zx_ErrorFileNotFound" xml:space="preserve">
+    <value>The file '{0}' was not found.</value>
+  </data>
+  <data name="Zx_ErrorAccessDenied" xml:space="preserve">
+    <value>Access to '{0}' was denied.</value>
+  </data>
+  <data name="Zx_ErrorFileIo" xml:space="preserve">
+    <value>Could not read or write '{0}'. The file may be in use, or the disk may be full or unavailable.</value>
+  </data>
+  <data name="Zx_ErrorBadTape" xml:space="preserve">
+    <value>'{0}' is not a valid tape image (.tap or .tzx): it is damaged or uses an unsupported block.</value>
+  </data>
+  <data name="Zx_ErrorBadDsk" xml:space="preserve">
+    <value>'{0}' is not a valid +3 disk image (.dsk).</value>
+  </data>
+  <data name="Zx_ErrorBadTrd" xml:space="preserve">
+    <value>'{0}' is not a valid TR-DOS disk image (.trd).</value>
+  </data>
+  <data name="Zx_ErrorBadMdr" xml:space="preserve">
+    <value>'{0}' is not a valid Microdrive cartridge (.mdr).</value>
+  </data>
+  <data name="Zx_ErrorBadSnapshot" xml:space="preserve">
+    <value>'{0}' cannot be loaded: the state or snapshot is damaged or not supported.</value>
+  </data>
+  <data name="Zx_ErrorTimexSnapshot" xml:space="preserve">
+    <value>'{0}' is a Timex .z80 snapshot, which is not supported.</value>
+  </data>
+  <data name="Zx_ErrorSnapshotType" xml:space="preserve">
+    <value>The snapshot file type '{0}' is not supported.</value>
+  </data>
+  <data name="Zx_ErrorUnknownModel" xml:space="preserve">
+    <value>The saved state is for an unknown model: '{0}'.</value>
+  </data>
+  <data name="Zx_ErrorNotInitialized" xml:space="preserve">
+    <value>The ZX Spectrum machine is not ready.</value>
+  </data>
+  <data name="Zx_ErrorStateTrdosPaged" xml:space="preserve">
+    <value>The state cannot be saved while the TR-DOS ROM is paged in. Return to BASIC first.</value>
+  </data>
+  <data name="Zx_ErrorStateIf1Paged" xml:space="preserve">
+    <value>The state cannot be saved while the ZX Interface 1 ROM is paged in. Wait for the Microdrive command to finish.</value>
+  </data>
+  <data name="Zx_ErrorIf1NotAttached" xml:space="preserve">
+    <value>ZX Interface 1 is not attached.</value>
+  </data>
+  <data name="Zx_ErrorMdrIndex" xml:space="preserve">
+    <value>The Microdrive number must be from 0 to {0}.</value>
+  </data>
+  <data name="Zx_ErrorMdrEmpty" xml:space="preserve">
+    <value>The Microdrive is empty.</value>
+  </data>
+  <data name="Zx_ErrorMdrExists" xml:space="preserve">
+    <value>The file '{0}' already exists; it was not overwritten.</value>
+  </data>
+  <data name="Zx_ErrorMdrReadOnlyFile" xml:space="preserve">
+    <value>The cartridge file is read-only.</value>
+  </data>
+  <data name="Zx_ErrorMdrNotSaved" xml:space="preserve">
+    <value>The cartridge '{0}' could not be saved. {1}</value>
+  </data>
 </root>

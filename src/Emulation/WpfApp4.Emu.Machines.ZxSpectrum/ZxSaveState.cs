@@ -332,7 +332,7 @@ public sealed record ZxSaveState(
             7 or 8 => ZxSpectrumModel.SpectrumPlus3,
             13 => ZxSpectrumModel.SpectrumPlus2A,
             9 => ZxSpectrumModel.Pentagon128,
-            14 or 15 or 128 => throw new InvalidDataException("Timex .z80 snapshots are not supported."),
+            14 or 15 or 128 => throw new NotSupportedException("Timex .z80 snapshots are not supported."),
             12 => ZxSpectrumModel.SpectrumPlus2,
             _ => ZxSpectrumModel.Spectrum128
         };

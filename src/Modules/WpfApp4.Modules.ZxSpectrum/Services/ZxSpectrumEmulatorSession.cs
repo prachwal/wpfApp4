@@ -56,7 +56,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
 
     public string? MountedTapePath { get; private set; }
 
-    public string? LastError { get; private set; }
+    public ZxError? LastError { get; private set; }
 
     public bool IsInitialized
     {
@@ -475,7 +475,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
         }
     }
 
-    public bool InsertMicrodriveCartridge(int index, string filePath, out string? error)
+    public bool InsertMicrodriveCartridge(int index, string filePath, out ZxError? error)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         if (!TryCheckDrive(index, out error))
@@ -501,7 +501,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            error = ex.Message;
+            error = ZxError.From(ex, filePath, "Zx_ErrorBadMdr");
             return false;
         }
 
@@ -519,7 +519,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
         return true;
     }
 
-    public bool CreateMicrodriveCartridge(int index, string filePath, out string? error)
+    public bool CreateMicrodriveCartridge(int index, string filePath, out ZxError? error)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         if (!TryCheckDrive(index, out error))
@@ -539,7 +539,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
             {
                 if (File.Exists(filePath))
                 {
-                    error = $"The file '{Path.GetFileName(filePath)}' already exists; it was not overwritten.";
+                    error = new ZxError("Zx_ErrorMdrExists", Path.GetFileName(filePath));
                     return false;
                 }
 
@@ -547,7 +547,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
             }
             catch (Exception ex) when (IsFileError(ex))
             {
-                error = ex.Message;
+                error = ZxError.From(ex, filePath, "Zx_ErrorFileIo");
                 return false;
             }
 
@@ -558,7 +558,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
         return true;
     }
 
-    public bool SaveMicrodriveCartridge(int index, out string? error)
+    public bool SaveMicrodriveCartridge(int index, out ZxError? error)
     {
         if (!TryCheckDrive(index, out error))
         {
@@ -569,7 +569,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
         {
             if (_interface1!.GetCartridge(index) is null)
             {
-                error = "The drive is empty.";
+                error = new ZxError("Zx_ErrorMdrEmpty");
                 return false;
             }
 
@@ -577,7 +577,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
         }
     }
 
-    public bool SetMicrodriveWriteProtection(int index, bool writeProtected, out string? error)
+    public bool SetMicrodriveWriteProtection(int index, bool writeProtected, out ZxError? error)
     {
         if (!TryCheckDrive(index, out error))
         {
@@ -588,13 +588,13 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
         {
             if (_interface1!.GetCartridge(index) is not { } cartridge)
             {
-                error = "The drive is empty.";
+                error = new ZxError("Zx_ErrorMdrEmpty");
                 return false;
             }
 
             if (!writeProtected && _microdrivePaths[index] is { } path && File.Exists(path) && new FileInfo(path).IsReadOnly)
             {
-                error = "The cartridge file is read only.";
+                error = new ZxError("Zx_ErrorMdrReadOnlyFile");
                 return false;
             }
 
@@ -616,7 +616,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
     }
 
     /// <summary>Writes every changed cartridge to its file; false (with the reason) if one could not be saved.</summary>
-    public bool FlushMicrodrives(out string? error)
+    public bool FlushMicrodrives(out ZxError? error)
     {
         lock (_sync)
         {
@@ -624,12 +624,12 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
         }
     }
 
-    private bool TryFlushAllUnsafe(out string? error)
+    private bool TryFlushAllUnsafe(out ZxError? error)
     {
         error = null;
         for (int i = 0; i < MicrodriveCount; i++)
         {
-            if (!TryFlushUnsafe(i, out string? failure))
+            if (!TryFlushUnsafe(i, out ZxError? failure))
             {
                 error = failure;
             }
@@ -638,7 +638,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
         return error is null;
     }
 
-    private bool TryFlushUnsafe(int index, out string? error)
+    private bool TryFlushUnsafe(int index, out ZxError? error)
     {
         error = null;
         if (_interface1?.GetCartridge(index) is not { IsModified: true } cartridge || _microdrivePaths[index] is not { } path)
@@ -652,7 +652,10 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
         }
         catch (Exception ex) when (IsFileError(ex))
         {
-            error = $"The cartridge '{Path.GetFileName(path)}' could not be saved: {ex.Message}";
+            error = new ZxError("Zx_ErrorMdrNotSaved", Path.GetFileName(path), ZxError.From(ex, path, "Zx_ErrorFileIo"))
+            {
+                Detail = ex.Message,
+            };
             LastError = error;
             return false;
         }
@@ -711,13 +714,13 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
                 }
                 catch (Exception ex) when (IsFileError(ex))
                 {
-                    LastError = ex.Message;
+                    LastError = ZxError.From(ex, _microdrivePaths[i], "Zx_ErrorFileIo");
                 }
             }
         }
     }
 
-    public bool EjectMicrodriveCartridge(int index, out string? error)
+    public bool EjectMicrodriveCartridge(int index, out ZxError? error)
     {
         if (!TryCheckDrive(index, out error))
         {
@@ -728,7 +731,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
         {
             if (_interface1!.GetCartridge(index) is null)
             {
-                error = "The drive is empty.";
+                error = new ZxError("Zx_ErrorMdrEmpty");
                 return false;
             }
 
@@ -744,12 +747,12 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
         return true;
     }
 
-    private bool TryCheckDrive(int index, out string? error)
+    private bool TryCheckDrive(int index, out ZxError? error)
     {
         lock (_sync)
         {
-            error = !IsInterface1ActiveUnsafe() || _interface1 is null ? "ZX Interface 1 is not attached."
-                : index is < 0 or >= MicrodriveCount ? $"Microdrive index must be 0..{MicrodriveCount - 1}."
+            error = !IsInterface1ActiveUnsafe() || _interface1 is null ? new ZxError("Zx_ErrorIf1NotAttached")
+                : index is < 0 or >= MicrodriveCount ? new ZxError("Zx_ErrorMdrIndex", MicrodriveCount - 1)
                 : null;
             return error is null;
         }
@@ -807,13 +810,12 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
     {
         if (bus.BetaDisk is { IsPaged: true })
         {
-            throw new InvalidOperationException("The state cannot be saved while the TR-DOS ROM is paged in. Return to BASIC first.");
+            throw new ZxException(new ZxError("Zx_ErrorStateTrdosPaged"));
         }
 
         if (bus.Interface1 is { IsRomPaged: true })
         {
-            throw new InvalidOperationException(
-                "The state cannot be saved while the ZX Interface 1 ROM is paged in. Wait for the Microdrive command to finish.");
+            throw new ZxException(new ZxError("Zx_ErrorStateIf1Paged"));
         }
     }
 
@@ -922,7 +924,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
 
             if (SelectedModel.HasBetaDisk ? bus.BetaDisk is null : bus.Fdc is null)
             {
-                LastError = SelectedModel.HasBetaDisk ? "The ROM trdos.rom is missing in roms/zxspectrum." : null;
+                LastError = SelectedModel.HasBetaDisk ? new ZxError("Zx_ErrorMissingRom", "trdos.rom") : null;
                 return false;
             }
 
@@ -947,7 +949,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
             {
-                LastError = ex.Message;
+                LastError = ZxError.From(ex, filePath, SelectedModel.HasBetaDisk ? "Zx_ErrorBadTrd" : "Zx_ErrorBadDsk");
                 return false;
             }
         }
@@ -990,7 +992,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
         {
             if (!EnsureInitializedUnsafe() || !TryGetBusAndCpuUnsafe(out ZxBus? bus, out CpuZ80? cpu))
             {
-                throw new InvalidOperationException("ZX Spectrum machine is not initialized.");
+                throw new ZxException(new ZxError("Zx_ErrorNotInitialized"));
             }
 
             ThrowIfInterfaceRomPaged(bus!);
@@ -1006,12 +1008,12 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
         {
             LastError = null;
             ZxSpectrumModel? targetModel = ZxSpectrumModel.FindById(state.ModelId)
-                ?? throw new InvalidDataException($"Unknown ZX Spectrum model '{state.ModelId}'.");
+                ?? throw new ZxException(new ZxError("Zx_ErrorUnknownModel", state.ModelId));
             SwitchModelIfNeededUnsafe(targetModel);
 
             if (!EnsureInitializedUnsafe() || !TryGetBusAndCpuUnsafe(out ZxBus? bus, out CpuZ80? cpu))
             {
-                throw new InvalidOperationException("ZX Spectrum ROMs are not available for the snapshot model.");
+                throw new ZxException(new ZxError("Zx_ErrorMissingRom", SelectedModel.RomFileName));
             }
 
             state.Restore(bus!, cpu!);
@@ -1031,7 +1033,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
         {
             if (!EnsureInitializedUnsafe() || !TryGetBusAndCpuUnsafe(out ZxBus? bus, out CpuZ80? cpu))
             {
-                throw new InvalidOperationException("ZX Spectrum machine is not initialized.");
+                throw new ZxException(new ZxError("Zx_ErrorNotInitialized"));
             }
 
             ThrowIfInterfaceRomPaged(bus!);
@@ -1072,7 +1074,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
 
                 if (!EnsureInitializedUnsafe() || !TryGetBusAndCpuUnsafe(out ZxBus? bus, out CpuZ80? cpu))
                 {
-                    throw new InvalidOperationException("ZX Spectrum ROMs are not available for the snapshot model.");
+                    throw new ZxException(new ZxError("Zx_ErrorMissingRom", SelectedModel.RomFileName));
                 }
 
                 ZxSaveState.LoadSna(data, bus!, cpu!);
@@ -1098,7 +1100,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
 
                 if (!EnsureInitializedUnsafe() || !TryGetBusAndCpuUnsafe(out ZxBus? bus, out CpuZ80? cpu))
                 {
-                    throw new InvalidOperationException("ZX Spectrum ROMs are not available for the snapshot model.");
+                    throw new ZxException(new ZxError("Zx_ErrorMissingRom", SelectedModel.RomFileName));
                 }
 
                 ZxSaveState.LoadZ80(data, bus!, cpu!);
@@ -1109,7 +1111,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
                 return;
             }
 
-            throw new InvalidDataException($"Unsupported ZX Spectrum snapshot extension '{ext}'.");
+            throw new ZxException(new ZxError("Zx_ErrorSnapshotType", ext));
         }
     }
 
@@ -1142,7 +1144,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
             {
-                LastError = ex.Message;
+                LastError = ZxError.From(ex, path, "Zx_ErrorBadTape");
                 return false;
             }
         }
@@ -1176,7 +1178,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
             }
             catch (Exception ex) when (ex is InvalidDataException or ArgumentException)
             {
-                LastError = ex.Message;
+                LastError = ZxError.From(ex, name, "Zx_ErrorBadTape");
                 return false;
             }
         }

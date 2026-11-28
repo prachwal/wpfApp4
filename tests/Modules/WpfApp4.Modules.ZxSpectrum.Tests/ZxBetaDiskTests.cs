@@ -130,7 +130,7 @@ public sealed class ZxBetaDiskTests(ITestOutputHelper output)
             Assert.True(session.InsertDisk(disk));
             Assert.Equal(disk, session.MountedDiskPath);
             Assert.False(session.InsertDisk(notADisk));
-            Assert.Contains(".trd", session.LastError, StringComparison.Ordinal);
+            Assert.Equal("Zx_ErrorBadTrd", session.LastError!.Key);
             Assert.Equal(disk, session.MountedDiskPath);
             Assert.True(session.EjectDisk());
             Assert.Null(session.MountedDiskPath);

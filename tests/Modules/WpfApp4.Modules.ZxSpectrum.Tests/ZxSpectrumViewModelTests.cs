@@ -551,7 +551,7 @@ public sealed class ZxSpectrumViewModelTests
             byte[] before = File.ReadAllBytes(good);
 
             Assert.False(vm.InsertMicrodriveCartridge(0, bad));
-            Assert.Contains(".mdr", vm.MicrodriveError, StringComparison.Ordinal);
+            Assert.StartsWith("Zx_ErrorBadMdr:", vm.MicrodriveError, StringComparison.Ordinal);
             Assert.False(vm.InsertMicrodriveCartridge(1, good));
             Assert.False(vm.InsertMicrodriveCartridge(0, Path.Combine(directory, "missing.mdr")));
             Assert.Equal("tape.mdr", Assert.Single(vm.Microdrives).CartridgeName);
@@ -580,8 +580,8 @@ public sealed class ZxSpectrumViewModelTests
         session.Interface1!.BeforeOpcodeFetch(0x0008);
 
         Assert.False(states.QuickSave());
-        Assert.Contains("Interface 1", vm.StatusMessage, StringComparison.Ordinal);
-        Assert.Throws<InvalidOperationException>(() => session.CaptureSaveState());
+        Assert.Equal("Zx_ErrorStateIf1Paged", vm.StatusMessage);
+        Assert.Equal("Zx_ErrorStateIf1Paged", Assert.Throws<ZxException>(() => session.CaptureSaveState()).Error.Key);
 
         Assert.True(states.QuickLoad());
         Assert.False(session.Interface1.IsRomPaged);
@@ -642,7 +642,7 @@ public sealed class ZxSpectrumViewModelTests
 
         File.WriteAllText(Path.Combine(directory, "keep.mdr"), "precious");
         Assert.False(vm.CreateMicrodriveCartridge(0, Path.Combine(directory, "keep.mdr")));
-        Assert.Contains("exists", vm.MicrodriveError, StringComparison.Ordinal);
+        Assert.Equal("Zx_ErrorMdrExists:keep.mdr", vm.MicrodriveError);
         Assert.Equal("precious", File.ReadAllText(Path.Combine(directory, "keep.mdr")));
         Assert.Equal("new.mdr", Assert.Single(vm.Microdrives).CartridgeName);
     });

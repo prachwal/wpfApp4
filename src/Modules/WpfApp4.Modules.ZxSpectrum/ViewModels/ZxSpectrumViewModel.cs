@@ -8,6 +8,8 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Win32;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Machines.ZxSpectrum;
@@ -67,7 +69,8 @@ public sealed partial class ZxSpectrumViewModel :
         ZxSpectrumEmulatorSession session,
         IUserSettingsService userSettingsService,
         ILocalizationService localizationService,
-        IGamepadInputService? gamepadInputService = null)
+        IGamepadInputService? gamepadInputService = null,
+        ILogger<ZxSpectrumViewModel>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(userSettingsService);
@@ -76,6 +79,7 @@ public sealed partial class ZxSpectrumViewModel :
         _session = session;
         _userSettingsService = userSettingsService;
         _localizationService = localizationService;
+        _logger = logger ?? NullLogger<ZxSpectrumViewModel>.Instance;
         _audioPlayer = new WinMmZxAudioPlayer(_session.ReadAudioSamples, _session.AudioSampleRate);
 
         AvailableSpeedModes = [SpeedRealtime, SpeedUnlimited];
@@ -446,7 +450,7 @@ public sealed partial class ZxSpectrumViewModel :
         RefreshPeripheralState();
         if (updateStatusFromRoms)
         {
-            StatusMessage = _session.HasValidRoms ? string.Empty : _session.RomSourceDescription;
+            StatusMessage = _session.HasValidRoms ? string.Empty : MissingRomMessage();
         }
 
         DispatchUi(PresentLatestFrameOnUi);
@@ -520,7 +524,7 @@ public sealed partial class ZxSpectrumViewModel :
         }
         catch (InvalidOperationException ex)
         {
-            StatusMessage = ex.Message;
+            StatusMessage = Report(ZxError.From(ex, null, "Zx_ErrorNotInitialized"));
             return false;
         }
 
@@ -559,9 +563,9 @@ public sealed partial class ZxSpectrumViewModel :
             StatusMessage = _localizationService.GetString("Emulator_QuickLoadedStatus");
             return true;
         }
-        catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException)
+        catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException or NotSupportedException)
         {
-            StatusMessage = ex.Message;
+            StatusMessage = Report(ZxError.From(ex, "F9", "Zx_ErrorBadSnapshot"));
             return false;
         }
     }
@@ -622,7 +626,7 @@ public sealed partial class ZxSpectrumViewModel :
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
         {
-            StatusMessage = ex.Message;
+            StatusMessage = Report(ZxError.From(ex, filePath, "Zx_ErrorFileIo"));
             return false;
         }
     }
@@ -652,9 +656,10 @@ public sealed partial class ZxSpectrumViewModel :
             StatusMessage = _localizationService.Format("Emulator_StateLoadedFormat", Path.GetFileName(filePath));
             return true;
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException or JsonException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException or JsonException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
         {
-            StatusMessage = ex.Message;
+            // The only NotSupportedException from a loader is a Timex .z80 (ZxSaveState.DetectZ80RequiredModel).
+            StatusMessage = Report(ZxError.From(ex, filePath, ex is NotSupportedException ? "Zx_ErrorTimexSnapshot" : "Zx_ErrorBadSnapshot"));
             return false;
         }
     }
@@ -819,7 +824,7 @@ public sealed partial class ZxSpectrumViewModel :
             return;
         }
 
-        if (!value && !_session.FlushMicrodrives(out string? saveError))
+        if (!value && !_session.FlushMicrodrives(out ZxError? saveError))
         {
             // The cartridge stays in the drive with its changes; tell the user why it is still unsaved.
             _ = CompleteMicrodriveOperation(false, saveError);
@@ -845,33 +850,59 @@ public sealed partial class ZxSpectrumViewModel :
 
     public string? MicrodriveError { get; private set; }
 
+    private readonly ILogger<ZxSpectrumViewModel> _logger;
+
+    private string MissingRomMessage() => Describe(new ZxError("Zx_ErrorMissingRom", _session.SelectedModel.RomFileName));
+
+    /// <summary>The message to show; the technical detail goes to the log, where MCP logs_read can find it.</summary>
+    private string Report(ZxError error)
+    {
+        if (error.Detail is { } detail)
+        {
+            LogOperationFailed(_logger, error.Key, detail);
+        }
+
+        return Describe(error);
+    }
+
+    private string Describe(ZxError error)
+    {
+        object[] arguments = [.. error.Args.Select(a => a is ZxError nested ? Describe(nested) : a)];
+        return arguments.Length == 0
+            ? _localizationService.GetString(error.Key)
+            : _localizationService.Format(error.Key, arguments);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "ZX Spectrum operation failed ({ErrorKey}): {Detail}")]
+    private static partial void LogOperationFailed(ILogger logger, string errorKey, string detail);
+
     public bool InsertMicrodriveCartridge(int index, string filePath)
     {
-        bool ok = _session.InsertMicrodriveCartridge(index, filePath, out string? error);
+        bool ok = _session.InsertMicrodriveCartridge(index, filePath, out ZxError? error);
         return CompleteMicrodriveOperation(ok, error);
     }
 
     public bool EjectMicrodriveCartridge(int index)
     {
-        bool ok = _session.EjectMicrodriveCartridge(index, out string? error);
+        bool ok = _session.EjectMicrodriveCartridge(index, out ZxError? error);
         return CompleteMicrodriveOperation(ok, error);
     }
 
     public bool CreateMicrodriveCartridge(int index, string filePath)
     {
-        bool ok = _session.CreateMicrodriveCartridge(index, filePath, out string? error);
+        bool ok = _session.CreateMicrodriveCartridge(index, filePath, out ZxError? error);
         return CompleteMicrodriveOperation(ok, error);
     }
 
     public bool SaveMicrodriveCartridge(int index)
     {
-        bool ok = _session.SaveMicrodriveCartridge(index, out string? error);
+        bool ok = _session.SaveMicrodriveCartridge(index, out ZxError? error);
         return CompleteMicrodriveOperation(ok, error);
     }
 
     public bool SetMicrodriveWriteProtection(int index, bool writeProtected)
     {
-        bool ok = _session.SetMicrodriveWriteProtection(index, writeProtected, out string? error);
+        bool ok = _session.SetMicrodriveWriteProtection(index, writeProtected, out ZxError? error);
         return CompleteMicrodriveOperation(ok, error);
     }
 
@@ -915,10 +946,10 @@ public sealed partial class ZxSpectrumViewModel :
     [RelayCommand]
     private void SaveMicrodrive() => _ = SaveMicrodriveCartridge(0);
 
-    private bool CompleteMicrodriveOperation(bool ok, string? error)
+    private bool CompleteMicrodriveOperation(bool ok, ZxError? error)
     {
-        MicrodriveError = error;
-        StatusMessage = error ?? string.Empty;
+        MicrodriveError = error is null ? null : Report(error);
+        StatusMessage = MicrodriveError ?? string.Empty;
         RefreshMicrodriveState();
         return ok;
     }
@@ -1060,7 +1091,7 @@ public sealed partial class ZxSpectrumViewModel :
         _uiPresentTimer?.Stop();
         _audioPlayer.Stop();
         StopEmulationThread();
-        if (!_session.FlushMicrodrives(out string? saveError))
+        if (!_session.FlushMicrodrives(out ZxError? saveError))
         {
             _ = CompleteMicrodriveOperation(false, saveError);
         }
@@ -1107,9 +1138,9 @@ public sealed partial class ZxSpectrumViewModel :
         {
             StatusMessage = Path.GetFileName(filePath);
         }
-        else if (!string.IsNullOrWhiteSpace(_session.LastError))
+        else if (_session.LastError is { } failure)
         {
-            StatusMessage = _session.LastError;
+            StatusMessage = Report(failure);
         }
 
         return ok;
@@ -1128,7 +1159,7 @@ public sealed partial class ZxSpectrumViewModel :
         RefreshPeripheralState();
         StatusMessage = ok
             ? Path.GetFileName(filePath)
-            : (_session.LastError ?? string.Empty);
+            : _session.LastError is { } failure ? Report(failure) : string.Empty;
         return ok;
     }
 
@@ -1201,7 +1232,7 @@ public sealed partial class ZxSpectrumViewModel :
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            StatusMessage = ex.Message;
+            StatusMessage = Report(ZxError.From(ex, filePath, "Zx_ErrorFileIo"));
             return false;
         }
     }
@@ -1223,7 +1254,7 @@ public sealed partial class ZxSpectrumViewModel :
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             IsRecordingWav = _session.IsRecordingWav;
-            StatusMessage = ex.Message;
+            StatusMessage = Report(ZxError.From(ex, filePath, "Zx_ErrorFileIo"));
             return false;
         }
     }
@@ -1322,7 +1353,7 @@ public sealed partial class ZxSpectrumViewModel :
                 UpdateRomBadge();
                 if (!initialized)
                 {
-                    StatusMessage = _session.RomSourceDescription;
+                    StatusMessage = MissingRomMessage();
                 }
             });
 
@@ -1501,7 +1532,7 @@ public sealed partial class ZxSpectrumViewModel :
 
     private void UpdateRomBadge()
     {
-        RomBadgeText = $"ROM: {_session.RomSourceDescription}";
+        RomBadgeText = $"ROM: {(_session.HasValidRoms ? _session.RomSourceDescription : _localizationService.GetString("Zx_RomMissingBadge"))}";
     }
 
     private static void DispatchUi(Action action)

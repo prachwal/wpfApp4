@@ -235,7 +235,7 @@ public sealed class ZxTimexTests(ITestOutputHelper output)
         header[30] = 55;
         header[34] = mode;
 
-        Assert.Throws<InvalidDataException>(() => ZxSaveState.DetectZ80RequiredModel(header));
+        Assert.Throws<NotSupportedException>(() => ZxSaveState.DetectZ80RequiredModel(header));
     }
 
     [Fact]
