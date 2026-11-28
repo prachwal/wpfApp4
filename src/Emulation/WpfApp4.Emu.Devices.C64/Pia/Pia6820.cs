@@ -1,6 +1,6 @@
 using WpfApp4.Emu.Abstractions;
 
-namespace WpfApp4.Emu.Machines.Atari800.Chips;
+namespace WpfApp4.Emu.Devices.Pia;
 
 public sealed class Pia6820 : IMemoryMapped
 {

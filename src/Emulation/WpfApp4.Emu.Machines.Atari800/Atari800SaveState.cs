@@ -1,5 +1,6 @@
 using System.Text.Json;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Devices.Pia;
 using WpfApp4.Emu.Machines.Atari800.Chips;
 
 namespace WpfApp4.Emu.Machines.Atari800;

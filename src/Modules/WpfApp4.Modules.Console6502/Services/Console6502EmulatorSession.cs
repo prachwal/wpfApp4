@@ -82,7 +82,7 @@ public sealed class Console6502EmulatorSession
             {
                 FeedInputUnsafe();
                 long cycles = _breakpoints.Count > 0
-                    ? StepInstructionUnsafe()
+                    ? _machine.Machine.RunInstruction()
                     : _machine.Machine.Run(Math.Min(InputSliceCycles, budget - executed), CancellationToken.None).CyclesExecuted;
                 if (cycles <= 0)
                 {
@@ -105,7 +105,7 @@ public sealed class Console6502EmulatorSession
         {
             BreakpointHit = false;
             FeedInputUnsafe();
-            TotalCycles += StepInstructionUnsafe();
+            TotalCycles += _machine.Machine.RunInstruction();
             _version++;
         }
     }
@@ -323,23 +323,6 @@ public sealed class Console6502EmulatorSession
         Console6502Machine machine = Console6502Machine.Create(profile.ClockHz);
         machine.Console.OutputByte += screen.Write;
         return machine;
-    }
-
-    // The 6502 core runs in cycle slices: keep going until the instruction is complete, so that
-    // single steps and breakpoints always land on an instruction boundary.
-    private long StepInstructionUnsafe()
-    {
-        ICpuInstructionSlice? slice = _machine.Machine.Cpu as ICpuInstructionSlice;
-        long cycles = 0;
-        long executed;
-        do
-        {
-            executed = _machine.Machine.Run(1, CancellationToken.None).CyclesExecuted;
-            cycles += executed;
-        }
-        while (executed > 0 && slice is { IsInstructionSliceContinuation: true });
-
-        return cycles;
     }
 
     // One byte at a time, so that at most one unread byte lives outside the host queue.

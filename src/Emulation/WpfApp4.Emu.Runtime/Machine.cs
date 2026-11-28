@@ -79,6 +79,24 @@ public sealed class Machine
         _pendingDeviceCpuCycles = 0;
     }
 
+    /// <summary>
+    /// Runs exactly one instruction. A cycle-sliced core returns from <see cref="Run"/> mid-instruction,
+    /// so debuggers call this to always stop on an instruction boundary.
+    /// </summary>
+    public long RunInstruction()
+    {
+        long cycles = 0;
+        long executed;
+        do
+        {
+            executed = Run(1, CancellationToken.None).CyclesExecuted;
+            cycles += executed;
+        }
+        while (executed > 0 && _instructionSlice is { IsInstructionSliceContinuation: true });
+
+        return cycles;
+    }
+
     public RunResult Run(long cpuCycleBudget, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(cpuCycleBudget);
