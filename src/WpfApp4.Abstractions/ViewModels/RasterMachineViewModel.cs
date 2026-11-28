@@ -46,6 +46,9 @@ public abstract partial class RasterMachineViewModel :
     private byte[]? _quickSaveSlot;
     private long _renderedVersion = -1;
     private int _refreshDivider;
+    private readonly Stopwatch _fpsWatch = new();
+    private long _emulatedFrames;
+    private long _lastFpsFrames;
     private volatile bool _isRunningFlag;
     private volatile bool _isUnlimitedFlag;
     private bool _isSyncingProfile;
@@ -229,6 +232,8 @@ public abstract partial class RasterMachineViewModel :
 
         IsRunning = true;
         _isRunningFlag = true;
+        _lastFpsFrames = Interlocked.Read(ref _emulatedFrames);
+        _fpsWatch.Restart();
         Present();
 
         // Without a dispatcher (unit tests) the machine is stepped explicitly with StepSingleFrame.
@@ -245,6 +250,7 @@ public abstract partial class RasterMachineViewModel :
     {
         IsRunning = false;
         _isRunningFlag = false;
+        UpdateTelemetry(_session.TotalCycles);
         return true;
     }
 
@@ -310,7 +316,9 @@ public abstract partial class RasterMachineViewModel :
             return;
         }
 
-        if (_session.StepFrame())
+        bool breakpoint = _session.StepFrame();
+        _ = Interlocked.Increment(ref _emulatedFrames);
+        if (breakpoint)
         {
             StatusMessage = _localizationService.GetString("Emulator_BreakpointHitStatus");
         }
@@ -580,7 +588,8 @@ public abstract partial class RasterMachineViewModel :
         _isSyncingProfile = false;
     }
 
-    private void AfterMachineReplaced()
+    /// <summary>Redraws and refreshes the screen after the session built a new machine.</summary>
+    protected void AfterMachineReplaced()
     {
         SyncSelectedProfile();
         OnPropertyChanged(nameof(SelectedProfileId));
@@ -620,13 +629,22 @@ public abstract partial class RasterMachineViewModel :
             StatusMessage = _localizationService.GetString("Emulator_BreakpointHitStatus");
         }
 
-        UpdateTelemetry(_session.TotalCycles);
+        long frames = Interlocked.Read(ref _emulatedFrames);
+        double fps = _fpsWatch.Elapsed.TotalSeconds > 0 ? (frames - _lastFpsFrames) / _fpsWatch.Elapsed.TotalSeconds : 0;
+        _lastFpsFrames = frames;
+        _fpsWatch.Restart();
+        UpdateTelemetry(_session.TotalCycles, fps);
         RefreshDebugger();
         OnMachineTick();
     }
 
-    private void UpdateTelemetry(long cycles) => TelemetryText = string.Create(
-        CultureInfo.InvariantCulture, $"{_session.ClockHz / 1_000_000.0:0.###} MHz • {cycles / 1_000_000.0:F1}M cyc");
+    /// <summary>Clock, emulated frames per second (with the share of full speed) and cycles run.</summary>
+    public static string FormatTelemetry(int clockHz, double fps, int nominalFps, long cycles) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"{clockHz / 1_000_000.0:0.###} MHz • {fps:F1} FPS ({fps / nominalFps * 100.0:F0}%) • {cycles / 1_000_000.0:F1}M cyc");
+
+    private void UpdateTelemetry(long cycles, double fps = 0) =>
+        TelemetryText = FormatTelemetry(_session.ClockHz, fps, _session.FramesPerSecond, cycles);
 
     private void StartLoop()
     {
@@ -665,7 +683,9 @@ public abstract partial class RasterMachineViewModel :
                 continue;
             }
 
-            if (_session.StepFrame())
+            bool breakpoint = _session.StepFrame();
+            _ = Interlocked.Increment(ref _emulatedFrames);
+            if (breakpoint)
             {
                 // The present timer sees BreakpointHit and updates the UI.
                 _isRunningFlag = false;

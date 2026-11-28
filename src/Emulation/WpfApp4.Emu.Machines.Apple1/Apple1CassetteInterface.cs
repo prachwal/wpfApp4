@@ -4,10 +4,11 @@ using WpfApp4.Emu.Devices.Cassette;
 namespace WpfApp4.Emu.Machines.Apple1;
 
 /// <summary>
-/// Apple Cassette Interface at $C000-$C0FF: every access toggles the tape output flip-flop, and a read returns the
-/// tape input comparator in bit 7. The real card gates that signal into address bit 0 of its PROM; returning
-/// $FF/$00 is a simplification inherited from the imported code. The PROM itself ($C100) is a separate,
-/// optional ROM. The recorder is not touched by the RESET key.
+/// Apple Cassette Interface at $C000-$C0FF. Every access toggles the tape output flip-flop. The 256-byte PROM is
+/// mirrored here, and for reads of odd addresses from $C081 up the tape input amplifier gates PROM address bit 0:
+/// the software sees two different bytes depending on the signal. Source: the circuit description at
+/// https://www.sbprojects.net/projects/apple1/aci.php. Without a PROM image there are no bytes to gate, so a read
+/// returns $FF or $00 to still expose the input. The recorder is not touched by the RESET key.
 /// </summary>
 public sealed class Apple1CassetteInterface : IMemoryMapped
 {
@@ -28,10 +29,20 @@ public sealed class Apple1CassetteInterface : IMemoryMapped
     /// <summary>The recorder, for reading its state. Use the transport methods here, which also run the motor.</summary>
     public CassetteDeck Deck { get; }
 
+    /// <summary>The PROM image also visible at $C100, or null when the user has none.</summary>
+    public ReadOnlyMemory<byte>? Prom { get; set; }
+
     public byte Read(uint offset)
     {
         _outputLevel = !_outputLevel;
-        return _inputLevel ? (byte)0xFF : (byte)0x00;
+        if (Prom is not { } prom)
+        {
+            return _inputLevel ? (byte)0xFF : (byte)0x00;
+        }
+
+        // A signal above the comparator reference leaves A0 alone; otherwise A0 is forced low.
+        bool gated = (offset & 0x81) == 0x81 && !_inputLevel;
+        return prom.Span[(int)(gated ? offset & 0xFE : offset)];
     }
 
     public void Write(uint offset, byte value) => _outputLevel = !_outputLevel;

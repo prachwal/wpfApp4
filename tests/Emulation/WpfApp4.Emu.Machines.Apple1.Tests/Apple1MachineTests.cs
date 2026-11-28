@@ -176,6 +176,106 @@ public sealed class Apple1MachineTests
     }
 
     [Theory]
+    [InlineData(4)]
+    [InlineData(8)]
+    [InlineData(48)]
+    public void RamSize_ShouldEndWhereTheCardsEnd(int ramKb)
+    {
+        Apple1Machine apple = Apple1Machine.Create(new Apple1Roms(Apple1MiniMonitor.CreateRom()), ramKb: ramKb);
+        uint last = (uint)(ramKb * 1024) - 1;
+
+        apple.Machine.Bus.Write(last, 0x42);
+        apple.Machine.Bus.Write(last + 1, 0x42);
+
+        Assert.Equal(0x42, apple.Machine.Bus.Read(last));
+        if (ramKb < 48)
+        {
+            Assert.NotEqual(0x42, apple.Machine.Bus.Read(last + 1));
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5)]
+    [InlineData(64)]
+    public void RamSize_ShouldRejectImpossibleValues(int ramKb) => Assert.Throws<ArgumentOutOfRangeException>(
+        () => Apple1Machine.Create(new Apple1Roms(Apple1MiniMonitor.CreateRom()), ramKb: ramKb));
+
+    [Fact]
+    public void LargeMonitor_ShouldOccupyF000AndBringItsOwnVectors()
+    {
+        // A stand-in for a 4 KiB image: the mini monitor sits at its usual place in the top page.
+        byte[] image = new byte[Apple1Machine.LargeMonitorLength];
+        image[0] = 0x4B;
+        Apple1MiniMonitor.CreateRom().CopyTo(image, image.Length - Apple1Machine.MonitorLength);
+
+        Apple1Machine apple = Apple1Machine.Create(new Apple1Roms(image));
+        Run(apple, 200_000);
+
+        Assert.Equal(0x4B, apple.Peek(0xF000));
+        Assert.Equal("\\FF00", apple.Terminal.ReadText());
+    }
+
+    [Theory]
+    [InlineData(0x81, false, 0x80)]
+    [InlineData(0x81, true, 0x81)]
+    [InlineData(0xFF, false, 0xFE)]
+    [InlineData(0xFF, true, 0xFF)]
+    [InlineData(0x80, false, 0x80)]
+    [InlineData(0x01, false, 0x01)]
+    public void Cassette_InputShouldGatePromAddressBit0(int address, bool high, int promOffset)
+    {
+        byte[] prom = [.. Enumerable.Range(0, Apple1Machine.PromLength).Select(i => (byte)i)];
+        Apple1Machine apple = Apple1Machine.Create(new Apple1Roms(Apple1MiniMonitor.CreateRom(), CassetteProm: prom));
+        string path = TempWav();
+        try
+        {
+            File.WriteAllBytes(path, ConstantWav(high ? (byte)0xF0 : (byte)0x10));
+            apple.Cassette.Insert(path, writable: false);
+            apple.Cassette.Play();
+            apple.Cassette.Advance(Apple1Machine.ClockHz / 100);
+
+            Assert.Equal((byte)promOffset, apple.Machine.Bus.Read((uint)(0xC000 + address)));
+        }
+        finally
+        {
+            apple.Cassette.Eject();
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Cassette_ShouldBeReadableInAMachineWithoutProm()
+    {
+        Apple1Machine apple = CreateMiniMonitorMachine();
+
+        Assert.Equal(0x00, apple.Machine.Bus.Read(0xC081));
+    }
+
+    // One second of 8-bit mono PCM held at one level.
+    private static byte[] ConstantWav(byte level)
+    {
+        const int rate = CassetteDeck.RecordSampleRate;
+        using MemoryStream stream = new();
+        using BinaryWriter writer = new(stream);
+        writer.Write("RIFF"u8);
+        writer.Write(36 + rate);
+        writer.Write("WAVEfmt "u8);
+        writer.Write(16);
+        writer.Write((short)1);
+        writer.Write((short)1);
+        writer.Write(rate);
+        writer.Write(rate);
+        writer.Write((short)1);
+        writer.Write((short)8);
+        writer.Write("data"u8);
+        writer.Write(rate);
+        writer.Write(Enumerable.Repeat(level, rate).ToArray());
+        writer.Flush();
+        return stream.ToArray();
+    }
+
+    [Theory]
     [InlineData(255)]
     [InlineData(257)]
     public void Create_ShouldRejectWrongRomSizes(int length) =>

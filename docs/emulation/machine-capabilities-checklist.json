@@ -417,7 +417,7 @@
         "startStopPause": "implemented",
         "reset": "implemented",
         "speedModes": "implemented",
-        "telemetryFpsAndCycles": "partial",
+        "telemetryFpsAndCycles": "implemented",
         "profileOrRomSelector": "implemented",
         "crtScanlinesAndAspect4x3": "implemented",
         "keyboardAndCommandBar": "implemented",
@@ -433,9 +433,7 @@
         "saveStatesF5F9": "implemented",
         "cpuRamDebugger": "implemented"
       },
-      "platformSpecificTodo": [
-        "Telemetria pokazuje zegar i cykle, bez FPS."
-      ]
+      "platformSpecificTodo": []
     },
     {
       "machineId": "apple1",
@@ -447,7 +445,8 @@
       "models": [
         "apple1-woz",
         "apple1-basic",
-        "apple1-minimonitor"
+        "apple1-minimonitor",
+        "apple1-krusader"
       ],
       "mediaFormats": [
         ".wav",
@@ -458,7 +457,7 @@
         "startStopPause": "implemented",
         "reset": "implemented",
         "speedModes": "implemented",
-        "telemetryFpsAndCycles": "partial",
+        "telemetryFpsAndCycles": "implemented",
         "profileOrRomSelector": "implemented",
         "crtScanlinesAndAspect4x3": "implemented",
         "keyboardAndCommandBar": "implemented",
@@ -475,9 +474,7 @@
         "cpuRamDebugger": "implemented"
       },
       "platformSpecificTodo": [
-        "Telemetria pokazuje zegar i cykle, bez FPS.",
-        "ACI: zapis i odczyt przez PROM (C100R) niesprawdzony, brak lokalnego apple1-aci.rom.",
-        "Brak firmware Krusader i wyboru ilości RAM (stałe 4 KB + 4 KB pod $E000)."
+        "ACI (C100R) i firmware Krusader sprawdzone tylko na obrazach syntetycznych: brak lokalnych apple1-aci.rom i apple1-krusader.rom."
       ]
     }
   ],

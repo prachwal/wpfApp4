@@ -61,6 +61,68 @@ public sealed class Apple1ViewModelTests : IDisposable
     }
 
     [Fact]
+    public void RamCardsAreExclusive_PowerCycle_AndArePersisted()
+    {
+        Run();
+        Assert.True(_vm.SendText("A"));
+        Run();
+        Assert.DoesNotContain(_vm.Expansions, e => e.IsAttached);
+
+        Assert.True(_vm.SetExpansionAttached("ram16", true));
+        Assert.True(_vm.SetExpansionAttached("ram32", true));
+        Run();
+
+        Assert.Equal("ram32", Assert.Single(_vm.Expansions, e => e.IsAttached).Id);
+        Assert.Equal(32, _vm.SelectedRamKb);
+        Assert.Equal("\\FF00", Screen);
+        Assert.Equal("32", _settings.Current.MachineProfiles["apple1.ram"]);
+        using Apple1ViewModel restored = Create(new Apple1EmulatorSession(_ => null));
+        Assert.Equal(32, restored.SelectedRamKb);
+
+        Assert.True(_vm.SetExpansionAttached("ram16", false));
+        Assert.Equal(32, _vm.SelectedRamKb);
+        Assert.True(_vm.SetExpansionAttached("ram32", false));
+        Assert.Equal(4, _vm.SelectedRamKb);
+        Assert.False(_vm.SetExpansionAttached("ram4", true));
+        Assert.False(_vm.SetExpansionAttached("ram64", true));
+        _vm.SelectedRamKb = 7;
+        Assert.Equal(4, _vm.SelectedRamKb);
+    }
+
+    [Fact]
+    public void SaveStateCarriesTheRamSize()
+    {
+        Run();
+        _vm.SelectedRamKb = 48;
+        Assert.True(_vm.SaveStateToFile(PathOf("s.a1state")));
+        _vm.SelectedRamKb = 4;
+
+        Assert.True(_vm.LoadStateFromFile(PathOf("s.a1state")));
+
+        Assert.Equal(48, _vm.SelectedRamKb);
+    }
+
+    [Fact]
+    public void KrusaderProfileNeedsItsRom()
+    {
+        Assert.False(_vm.SelectProfile("apple1-krusader"));
+        Assert.Equal(["apple1-krusader.rom"], _session.MissingRoms("apple1-krusader"));
+
+        byte[] image = new byte[0x1000];
+        Emu.Machines.Apple1.Apple1MiniMonitor.CreateRom().CopyTo(image, 0xF00);
+        string path = PathOf("krusader.rom");
+        File.WriteAllBytes(path, image);
+        Apple1EmulatorSession session = new(name => name == Apple1EmulatorSession.KrusaderRomFile ? path : null);
+
+        Assert.True(session.SelectProfile("apple1-krusader"));
+    }
+
+    [Fact]
+    public void TelemetryShowsFramesPerSecond() => Assert.Equal(
+        "1.023 MHz • 30.0 FPS (50%) • 2.0M cyc",
+        RasterMachineViewModel.FormatTelemetry(Apple1Machine.ClockHz, 30, 60, 2_000_000));
+
+    [Fact]
     public void RomsOfWrongSizeAreIgnored()
     {
         string bad = PathOf("short.rom");

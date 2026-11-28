@@ -1435,4 +1435,13 @@
   <data name="Apple1_PromMissing" xml:space="preserve">
     <value>apple1-aci.rom not found: C100R is unavailable.</value>
   </data>
+  <data name="Apple1_RamHeader" xml:space="preserve">
+    <value>RAM at $0000 (KB)</value>
+  </data>
+  <data name="Apple1_RamHint" xml:space="preserve">
+    <value>The board had 4 KB; more needed memory cards. Changing it turns the machine off and on.</value>
+  </data>
+  <data name="Apple1_RamExpansionFormat" xml:space="preserve">
+    <value>{0} KB RAM</value>
+  </data>
 </root>

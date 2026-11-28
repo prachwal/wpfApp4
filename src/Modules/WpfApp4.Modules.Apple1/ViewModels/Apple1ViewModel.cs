@@ -4,18 +4,21 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using WpfApp4.Emu.Devices.Cassette;
+using WpfApp4.Emu.Machines.Apple1;
 using WpfApp4.Modules.Apple1.Services;
 using WpfApp4.Services;
 
 namespace WpfApp4.ViewModels;
 
 /// <summary>Apple I screen: the shared raster machine screen plus the cassette recorder and listing paste.</summary>
-public sealed partial class Apple1ViewModel : RasterMachineViewModel
+public sealed partial class Apple1ViewModel : RasterMachineViewModel, IEmulatorExpansionController
 {
     private const long MaxListingBytes = Apple1EmulatorSession.MaxPendingInput;
+    private const string RamSettingKey = "apple1.ram";
 
     private readonly Apple1EmulatorSession _session;
     private readonly IClipboardService? _clipboard;
+    private readonly IUserSettingsService _settings;
     private string? _tapePath;
 
     public Apple1ViewModel(
@@ -27,6 +30,13 @@ public sealed partial class Apple1ViewModel : RasterMachineViewModel
     {
         _session = session;
         _clipboard = clipboard;
+        _settings = userSettingsService;
+        if (userSettingsService.Current.MachineProfiles.TryGetValue(RamSettingKey, out string? saved)
+            && int.TryParse(saved, NumberStyles.None, CultureInfo.InvariantCulture, out int ramKb))
+        {
+            _ = session.SetRamKb(ramKb);
+        }
+
         OnMachineTick();
     }
 
@@ -43,6 +53,39 @@ public sealed partial class Apple1ViewModel : RasterMachineViewModel
     /// <summary>Which optional ROMs are in use.</summary>
     [ObservableProperty]
     public partial string RomNotesText { get; set; } = string.Empty;
+
+    public IReadOnlyList<int> AvailableRamSizes { get; } = Apple1Machine.RamSizesKb;
+
+    /// <summary>RAM at $0000 in KiB; choosing another size power cycles the machine.</summary>
+    public int SelectedRamKb
+    {
+        get => _session.RamKb;
+        set => _ = SetRam(value);
+    }
+
+    // Memory beyond the 4 KiB on the original board; at most one size is fitted at a time.
+    public IReadOnlyList<EmulatorExpansion> Expansions =>
+    [
+        .. Apple1Machine.RamSizesKb.Where(kb => kb != Apple1Machine.DefaultRamKb).Select(kb => new EmulatorExpansion(
+            $"ram{kb}", Loc.Format("Apple1_RamExpansionFormat", kb), true, _session.RamKb == kb, null)),
+    ];
+
+    public bool SetExpansionAttached(string id, bool attached)
+    {
+        int ramKb = Apple1Machine.RamSizesKb.FirstOrDefault(
+            kb => kb != Apple1Machine.DefaultRamKb && string.Equals($"ram{kb}", id, StringComparison.OrdinalIgnoreCase));
+        if (ramKb == 0)
+        {
+            return false;
+        }
+
+        if (attached)
+        {
+            return SetRam(ramKb);
+        }
+
+        return _session.RamKb != ramKb || SetRam(Apple1Machine.DefaultRamKb);
+    }
 
     public override EmulatorRuntimeStatus GetStatus()
     {
@@ -131,6 +174,30 @@ public sealed partial class Apple1ViewModel : RasterMachineViewModel
         }
     }
 
+    private bool SetRam(int ramKb)
+    {
+        if (ramKb == _session.RamKb)
+        {
+            return true;
+        }
+
+        if (!_session.SetRamKb(ramKb))
+        {
+            return false;
+        }
+
+        _ = _settings.UpdateAsync(settings => settings with
+        {
+            MachineProfiles = new Dictionary<string, string>(settings.MachineProfiles, StringComparer.OrdinalIgnoreCase)
+            {
+                [RamSettingKey] = ramKb.ToString(CultureInfo.InvariantCulture),
+            },
+        });
+        StatusMessage = string.Empty;
+        AfterMachineReplaced();
+        return true;
+    }
+
     protected override string DescribeUnavailableProfile(string profileId) =>
         Loc.Format("Apple1_RomMissingFormat", string.Join(", ", _session.MissingRoms(profileId)));
 
@@ -142,6 +209,8 @@ public sealed partial class Apple1ViewModel : RasterMachineViewModel
             return;
         }
 
+        // A save state or a profile change can bring another RAM size.
+        OnPropertyChanged(nameof(SelectedRamKb));
         Apple1TapeStatus tape = _session.ReadTapeStatus();
         TapeStatusText = tape.Name is null ? Loc.GetString("Apple1_NoTape") : DescribeTape(tape);
         int pending = _session.PendingInputCount;

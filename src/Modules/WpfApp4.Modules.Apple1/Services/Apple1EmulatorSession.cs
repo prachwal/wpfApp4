@@ -29,6 +29,7 @@ public sealed class Apple1EmulatorSession : IRasterMachineSession
     public const string WozRomFile = "apple1-woz.rom";
     public const string BasicRomFile = "apple1-integer-basic.rom";
     public const string PromRomFile = "apple1-aci.rom";
+    public const string KrusaderRomFile = "apple1-krusader.rom";
     public const string CharacterRomFile = "apple1-2513.bin";
     private const int SaveStateVersion = 1;
     private const int InputSliceCycles = 256;
@@ -70,6 +71,9 @@ public sealed class Apple1EmulatorSession : IRasterMachineSession
     }
 
     public Apple1Profile SelectedProfile { get; private set; }
+
+    /// <summary>RAM at $0000. Changing it power cycles the machine.</summary>
+    public int RamKb { get; private set; } = Apple1Machine.DefaultRamKb;
 
     /// <summary>False when the built-in retro font stands in for the Signetics 2513.</summary>
     public bool HasCharacterRom { get; }
@@ -114,7 +118,8 @@ public sealed class Apple1EmulatorSession : IRasterMachineSession
         }
 
         List<string> missing = [];
-        if (profile.Firmware != Apple1FirmwareKind.MiniMonitor && ReadRom(WozRomFile, Apple1Machine.MonitorLength) is null)
+        if (profile.Firmware is Apple1FirmwareKind.Woz or Apple1FirmwareKind.WozBasic
+            && ReadRom(WozRomFile, Apple1Machine.MonitorLength) is null)
         {
             missing.Add(WozRomFile);
         }
@@ -122,6 +127,11 @@ public sealed class Apple1EmulatorSession : IRasterMachineSession
         if (profile.Firmware == Apple1FirmwareKind.WozBasic && ReadRom(BasicRomFile, Apple1Machine.BasicLength) is null)
         {
             missing.Add(BasicRomFile);
+        }
+
+        if (profile.Firmware == Apple1FirmwareKind.Krusader && ReadRom(KrusaderRomFile, Apple1Machine.LargeMonitorLength) is null)
+        {
+            missing.Add(KrusaderRomFile);
         }
 
         return missing;
@@ -137,6 +147,23 @@ public sealed class Apple1EmulatorSession : IRasterMachineSession
         lock (_sync)
         {
             ReplaceUnsafe(profile, roms!);
+        }
+
+        return true;
+    }
+
+    /// <summary>Fits another amount of RAM and power cycles. False when the size or the current ROMs are unavailable.</summary>
+    public bool SetRamKb(int ramKb)
+    {
+        if (!Apple1Machine.RamSizesKb.Contains(ramKb) || !TryLoadRoms(SelectedProfile, out Apple1Roms? roms))
+        {
+            return false;
+        }
+
+        lock (_sync)
+        {
+            RamKb = ramKb;
+            ReplaceUnsafe(SelectedProfile, roms!);
         }
 
         return true;
@@ -425,7 +452,7 @@ public sealed class Apple1EmulatorSession : IRasterMachineSession
         {
             return JsonSerializer.SerializeToUtf8Bytes(new Apple1SaveState(
                 SaveStateVersion, SelectedProfile.Id, TotalCycles, _machine.Machine.Cpu.Capture(),
-                ReadRamUnsafe(0), ReadRamUnsafe(Apple1Machine.HighRamStart),
+                ReadRamUnsafe(0, _machine.LowRamLength), ReadRamUnsafe(Apple1Machine.HighRamStart, Apple1Machine.RamBankLength),
                 _machine.Terminal.CaptureState(), [.. _pendingInput]));
         }
     }
@@ -443,7 +470,8 @@ public sealed class Apple1EmulatorSession : IRasterMachineSession
         {
             Apple1SaveState? state = JsonSerializer.Deserialize<Apple1SaveState>(data);
             if (state is not { Version: SaveStateVersion, Cpu: not null, Terminal: not null }
-                || state.LowRam is not { Length: Apple1Machine.RamBankLength }
+                || state.LowRam is null
+                || !Apple1Machine.RamSizesKb.Any(kb => kb * 1024 == state.LowRam.Length)
                 || state.HighRam is not { Length: Apple1Machine.RamBankLength }
                 || state.PendingInput is not { Length: <= MaxPendingInput }
                 || state.TotalCycles < 0
@@ -455,10 +483,15 @@ public sealed class Apple1EmulatorSession : IRasterMachineSession
 
             lock (_sync)
             {
-                Apple1Machine machine = Apple1Machine.Create(roms!, _cassette);
-                for (int i = 0; i < Apple1Machine.RamBankLength; i++)
+                int ramKb = state.LowRam.Length / 1024;
+                Apple1Machine machine = Apple1Machine.Create(roms!, _cassette, ramKb: ramKb);
+                for (int i = 0; i < state.LowRam.Length; i++)
                 {
                     machine.Machine.Bus.Write((uint)i, state.LowRam[i]);
+                }
+
+                for (int i = 0; i < state.HighRam.Length; i++)
+                {
                     machine.Machine.Bus.Write((uint)(Apple1Machine.HighRamStart + i), state.HighRam[i]);
                 }
 
@@ -466,6 +499,7 @@ public sealed class Apple1EmulatorSession : IRasterMachineSession
                 machine.Machine.Cpu.Restore(state.Cpu);
 
                 _machine = machine;
+                RamKb = ramKb;
                 SelectedProfile = profile;
                 HasCassetteProm = roms!.CassetteProm is not null;
                 _pendingInput.Clear();
@@ -514,9 +548,12 @@ public sealed class Apple1EmulatorSession : IRasterMachineSession
 
     private bool TryLoadRoms(Apple1Profile profile, out Apple1Roms? roms)
     {
-        byte[]? monitor = profile.Firmware == Apple1FirmwareKind.MiniMonitor
-            ? Apple1MiniMonitor.CreateRom()
-            : ReadRom(WozRomFile, Apple1Machine.MonitorLength);
+        byte[]? monitor = profile.Firmware switch
+        {
+            Apple1FirmwareKind.MiniMonitor => Apple1MiniMonitor.CreateRom(),
+            Apple1FirmwareKind.Krusader => ReadRom(KrusaderRomFile, Apple1Machine.LargeMonitorLength),
+            _ => ReadRom(WozRomFile, Apple1Machine.MonitorLength),
+        };
         byte[]? basic = profile.Firmware == Apple1FirmwareKind.WozBasic ? ReadRom(BasicRomFile, Apple1Machine.BasicLength) : null;
         roms = monitor is null || (profile.Firmware == Apple1FirmwareKind.WozBasic && basic is null)
             ? null
@@ -536,7 +573,7 @@ public sealed class Apple1EmulatorSession : IRasterMachineSession
             // The file cannot be written right now. The recorder keeps the recording, so Stop can be retried.
         }
 
-        _machine = Apple1Machine.Create(roms, _cassette);
+        _machine = Apple1Machine.Create(roms, _cassette, ramKb: RamKb);
         SelectedProfile = profile;
         HasCassetteProm = roms.CassetteProm is not null;
         _pendingInput.Clear();
@@ -545,9 +582,9 @@ public sealed class Apple1EmulatorSession : IRasterMachineSession
         _version++;
     }
 
-    private byte[] ReadRamUnsafe(int start)
+    private byte[] ReadRamUnsafe(int start, int length)
     {
-        byte[] ram = new byte[Apple1Machine.RamBankLength];
+        byte[] ram = new byte[length];
         for (int i = 0; i < ram.Length; i++)
         {
             ram[i] = _machine.Machine.Bus.Read((uint)(start + i));

@@ -1435,4 +1435,13 @@
   <data name="Apple1_PromMissing" xml:space="preserve">
     <value>Brak apple1-aci.rom: C100R niedostępne.</value>
   </data>
+  <data name="Apple1_RamHeader" xml:space="preserve">
+    <value>RAM pod $0000 (KB)</value>
+  </data>
+  <data name="Apple1_RamHint" xml:space="preserve">
+    <value>Płyta miała 4 KB; więcej wymagało kart pamięci. Zmiana wyłącza i włącza maszynę.</value>
+  </data>
+  <data name="Apple1_RamExpansionFormat" xml:space="preserve">
+    <value>{0} KB RAM</value>
+  </data>
 </root>
