@@ -31,8 +31,7 @@ public sealed partial class ZxSpectrumViewModel :
     IEmulatorDisplayOptions,
     IEmulatorSpeedController,
     IEmulatorJoystickController,
-    IEmulatorJoystickInterface,
-    IEmulatorSoundInterface,
+    IEmulatorExpansionController,
     IEmulatorProfileSelector,
     IEmulatorStateController,
     IEmulatorDebuggerController,
@@ -277,7 +276,7 @@ public sealed partial class ZxSpectrumViewModel :
         }
 
         ExecuteWithEmulationRestart(() => _session.Reconfigure(value), updateStatusFromRoms: true);
-        OnPropertyChanged(nameof(CanAttachSoundInterface));
+        OnPropertyChanged(nameof(CanAttachMelodik));
         SyncAudioFromSettings(_userSettingsService.Current);
         PersistSelectedProfile(value.Id);
     }
@@ -712,15 +711,36 @@ public sealed partial class ZxSpectrumViewModel :
     private const string MelodikSettingKey = "zxspectrum.melodik";
     private const string MelodikAttached = "attached";
 
-    public string SoundInterfaceName => "Melodik";
+    private const string KempstonExpansionId = "kempston";
+    private const string MelodikExpansionId = "melodik";
 
-    public bool CanAttachSoundInterface => !_session.SelectedModel.HasAy;
+    public IReadOnlyList<EmulatorExpansion> Expansions =>
+    [
+        new(KempstonExpansionId, "Kempston", true, IsKempstonAttached, null),
+        new(MelodikExpansionId, "Melodik", CanAttachMelodik, CanAttachMelodik && IsMelodikAttached,
+            CanAttachMelodik ? null : "The selected model has a built-in AY.")
+    ];
 
-    public bool IsSoundInterfaceAttached
+    public bool SetExpansionAttached(string id, bool attached)
     {
-        get => CanAttachSoundInterface && IsMelodikAttached;
-        set => IsMelodikAttached = value;
+        switch (id)
+        {
+            case KempstonExpansionId:
+                IsKempstonAttached = attached;
+                return true;
+            case MelodikExpansionId when CanAttachMelodik:
+                IsMelodikAttached = attached;
+                return true;
+            default:
+                return false;
+        }
     }
+
+    public string? JoystickUnavailableReason => IsKempstonAttached
+        ? null
+        : "The Kempston interface is not attached. Use set_expansion with expansionId=kempston and attached=true.";
+
+    public bool CanAttachMelodik => !_session.SelectedModel.HasAy;
 
     /// <summary>User preference; kept while a model with a built-in AY is selected.</summary>
     [ObservableProperty]
@@ -734,7 +754,7 @@ public sealed partial class ZxSpectrumViewModel :
         }
 
         _session.IsMelodikAttached = value;
-        if (IsPoweredOn && CanAttachSoundInterface)
+        if (IsPoweredOn && CanAttachMelodik)
         {
             _ = Reset();
         }
@@ -745,14 +765,6 @@ public sealed partial class ZxSpectrumViewModel :
 
     private const string KempstonSettingKey = "zxspectrum.kempston";
     private const string KempstonDetached = "detached";
-
-    public string JoystickInterfaceName => "Kempston";
-
-    public bool IsJoystickInterfaceAttached
-    {
-        get => IsKempstonAttached;
-        set => IsKempstonAttached = value;
-    }
 
     [ObservableProperty]
     public partial bool IsKempstonAttached { get; set; } = true;

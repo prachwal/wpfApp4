@@ -298,9 +298,10 @@ public sealed class ZxSpectrumViewModelTests
         using ZxSpectrumEmulatorSession session = new();
         StubUserSettingsService settings = new();
         using ZxSpectrumViewModel vm = new(session, settings, new StubLocalizationService());
-        _ = Assert.IsAssignableFrom<IEmulatorJoystickInterface>(vm);
-        Assert.Equal("Kempston", vm.JoystickInterfaceName);
-        Assert.True(vm.IsJoystickInterfaceAttached);
+        _ = Assert.IsAssignableFrom<IEmulatorExpansionController>(vm);
+        EmulatorExpansion plug = Assert.Single(vm.Expansions, e => e.Id == "kempston");
+        Assert.Equal(("Kempston", true, true), (plug.Name, plug.IsAvailable, plug.IsAttached));
+        Assert.Null(vm.JoystickUnavailableReason);
         bool initialized = session.EnsureInitialized();
         if (initialized)
         {
@@ -308,7 +309,9 @@ public sealed class ZxSpectrumViewModelTests
             Assert.True(session.TotalCycles > 0);
         }
 
-        vm.IsJoystickInterfaceAttached = false;
+        Assert.True(vm.SetExpansionAttached("kempston", false));
+        Assert.Contains("set_expansion", vm.JoystickUnavailableReason, StringComparison.Ordinal);
+        Assert.False(vm.SetExpansionAttached("printer", true));
 
         Assert.False(session.IsKempstonAttached);
         Assert.Equal(0, session.TotalCycles);
@@ -411,16 +414,16 @@ public sealed class ZxSpectrumViewModelTests
         StubUserSettingsService settings = new();
         using ZxSpectrumViewModel vm = new(session, settings, new StubLocalizationService());
         Assert.True(vm.SelectProfile("zx48"));
-        IEmulatorSoundInterface melodik = Assert.IsAssignableFrom<IEmulatorSoundInterface>(vm);
-        Assert.Equal("Melodik", vm.SoundInterfaceName);
-        Assert.True(vm.CanAttachSoundInterface);
-        Assert.False(vm.IsSoundInterfaceAttached);
+        IEmulatorExpansionController expansions = Assert.IsAssignableFrom<IEmulatorExpansionController>(vm);
+        EmulatorExpansion melodik = Assert.Single(expansions.Expansions, e => e.Id == "melodik");
+        Assert.Equal(("Melodik", true, false), (melodik.Name, melodik.IsAvailable, melodik.IsAttached));
+        Assert.Null(melodik.UnavailableReason);
         if (session.EnsureInitialized())
         {
             _ = session.StepAndPublishFrame();
         }
 
-        melodik.IsSoundInterfaceAttached = true;
+        Assert.True(expansions.SetExpansionAttached("melodik", true));
 
         Assert.True(session.IsMelodikAttached);
         Assert.Equal(0, session.TotalCycles);
@@ -430,8 +433,12 @@ public sealed class ZxSpectrumViewModelTests
         Assert.True(restored.IsMelodikAttached);
 
         Assert.True(restored.SelectProfile("zx128"));
-        Assert.False(restored.CanAttachSoundInterface);
-        Assert.False(restored.IsSoundInterfaceAttached);
+        EmulatorExpansion on128 = Assert.Single(restored.Expansions, e => e.Id == "melodik");
+        Assert.False(on128.IsAvailable);
+        Assert.False(on128.IsAttached);
+        Assert.NotNull(on128.UnavailableReason);
+        Assert.False(restored.CanAttachMelodik);
+        Assert.False(restored.SetExpansionAttached("melodik", false));
     }
 
     [Fact]

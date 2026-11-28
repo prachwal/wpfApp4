@@ -159,6 +159,9 @@ public sealed partial class Z80Core : ICpuCore<Z80State>, IInterruptLines
     /// <summary>Włącza aktualizację <see cref="LastAddress"/>, <see cref="LastData"/> i <see cref="LastPins"/> w każdym T-stanie (domyślnie true w Z80Core, false w CpuZ80).</summary>
     public bool TrackPins { get; set; } = true;
 
+    /// <summary>Watches the first opcode fetch of each instruction; null (the usual case) costs one test.</summary>
+    public IZ80OpcodeFetchObserver? OpcodeFetchObserver { get; set; }
+
     /// <summary>Adres zewnętrznych szyn po ostatnim T-state (ignorowany, gdy wektor ma adres <c>null</c>).</summary>
     public ushort LastAddress { get; private set; }
 
@@ -244,7 +247,7 @@ public sealed partial class Z80Core : ICpuCore<Z80State>, IInterruptLines
         _indexCbPrefixActive = false;
         _refreshAddress = (ushort)((_state.I << 8) | _state.R);
 
-        byte opcode = _bus.Read(_state.PC);
+        byte opcode = OpcodeFetchObserver is null ? _bus.Read(_state.PC) : ReadObservedOpcode(_state.PC);
         _state.PC++;
         _opcode = opcode;
         _state.R = (byte)((_state.R + 1) & 0x7F);
@@ -324,6 +327,15 @@ public sealed partial class Z80Core : ICpuCore<Z80State>, IInterruptLines
         CompleteInstruction();
         _cycles += _instructionTStates;
         return _instructionTStates;
+    }
+
+    private byte ReadObservedOpcode(ushort address)
+    {
+        IZ80OpcodeFetchObserver observer = OpcodeFetchObserver!;
+        observer.BeforeOpcodeFetch(address);
+        byte opcode = _bus.Read(address);
+        observer.AfterOpcodeFetch(address);
+        return opcode;
     }
 
     private void RunMachineCyclesFast()
@@ -545,7 +557,7 @@ public sealed partial class Z80Core : ICpuCore<Z80State>, IInterruptLines
                 }
                 break;
             case 1:
-                _opcode = _bus.Read(_state.PC);
+                _opcode = OpcodeFetchObserver is null ? _bus.Read(_state.PC) : ReadObservedOpcode(_state.PC);
                 _state.PC++;
                 _cbPrefixActive = _opcode == 0xCB;
                 _edPrefixActive = _opcode == 0xED;

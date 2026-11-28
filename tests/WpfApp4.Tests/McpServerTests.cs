@@ -182,7 +182,7 @@ public sealed class McpServerTests
                  {
                      "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close",
                      "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect",
-                     "debug_read_memory", "set_display", "set_speed", "set_joystick", "set_joystick_interface", "set_sound_interface"
+                     "debug_read_memory", "set_display", "set_speed", "set_joystick", "set_expansion"
                  })
         {
             Assert.Contains(expected, actionValues);
@@ -267,53 +267,53 @@ public sealed class McpServerTests
     }
 
     [Fact]
-    public async Task EmulatorControl_SetJoystickInterface_TogglesAndGuardsJoystick()
+    public async Task EmulatorControl_SetExpansion_AttachesAndListsDevices()
     {
         FakeEmulator emulator = new();
         using McpServerHostedService server = CreateServer(emulator: emulator);
 
-        (bool missing, _) = await CallToolAsync(server, "emulator_control", """{"action":"set_joystick_interface"}""");
-        Assert.True(missing);
-        Assert.True(emulator.IsJoystickInterfaceAttached);
-
         (bool error, JsonObject payload) = await CallToolAsync(server, "emulator_control",
-            """{"action":"set_joystick_interface","attached":false}""");
-        Assert.False(error);
-        Assert.False(emulator.IsJoystickInterfaceAttached);
-        Assert.False(payload["joystickInterface"]!["attached"]!.GetValue<bool>());
-        Assert.Equal("Fake interface", payload["joystickInterface"]!["name"]!.GetValue<string>());
+            """{"action":"set_expansion","expansionId":"sound","attached":true}""");
 
-        (bool detachedError, JsonObject detached) = await CallToolAsync(server, "emulator_control",
-            """{"action":"set_joystick","buttons":["fire"]}""");
-        Assert.True(detachedError);
-        Assert.Contains("not attached", detached["error"]!.GetValue<string>(), StringComparison.Ordinal);
-        Assert.Equal(default, emulator.Joystick);
+        Assert.False(error);
+        Assert.True(payload["success"]!.GetValue<bool>());
+        Assert.True(emulator.IsAttached("sound"));
+        JsonObject listed = payload["expansions"]!.AsArray().Select(e => e!.AsObject()).Single(e => e["id"]!.GetValue<string>() == "sound");
+        Assert.Equal("Fake sound", listed["name"]!.GetValue<string>());
+        Assert.True(listed["attached"]!.GetValue<bool>());
+        Assert.True(listed["available"]!.GetValue<bool>());
+    }
+
+    [Theory]
+    [InlineData("""{"action":"set_expansion"}""", "expansionId")]
+    [InlineData("""{"action":"set_expansion","expansionId":"sound"}""", "attached")]
+    [InlineData("""{"action":"set_expansion","expansionId":"printer","attached":true}""", "joystick, sound, builtin")]
+    [InlineData("""{"action":"set_expansion","expansionId":"builtin","attached":true}""", "Already built in.")]
+    public async Task EmulatorControl_SetExpansion_InvalidRequests_ExplainWhy(string arguments, string reason)
+    {
+        FakeEmulator emulator = new();
+        using McpServerHostedService server = CreateServer(emulator: emulator);
+
+        (bool error, JsonObject payload) = await CallToolAsync(server, "emulator_control", arguments);
+
+        Assert.True(error);
+        Assert.Contains(reason, payload["error"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.False(emulator.IsAttached("sound"));
+        Assert.False(emulator.IsAttached("builtin"));
     }
 
     [Fact]
-    public async Task EmulatorControl_SetSoundInterface_AttachesOnlyWhenAvailable()
+    public async Task EmulatorControl_SetJoystick_ReportsWhyTheJoystickIsUnavailable()
     {
         FakeEmulator emulator = new();
         using McpServerHostedService server = CreateServer(emulator: emulator);
+        _ = await CallToolAsync(server, "emulator_control", """{"action":"set_expansion","expansionId":"joystick","attached":false}""");
 
-        (bool missing, _) = await CallToolAsync(server, "emulator_control", """{"action":"set_sound_interface"}""");
-        Assert.True(missing);
+        (bool error, JsonObject payload) = await CallToolAsync(server, "emulator_control", """{"action":"set_joystick","buttons":["fire"]}""");
 
-        (bool error, JsonObject payload) = await CallToolAsync(server, "emulator_control",
-            """{"action":"set_sound_interface","attached":true}""");
-        Assert.False(error);
-        Assert.True(emulator.IsSoundInterfaceAttached);
-        Assert.True(payload["soundInterface"]!["attached"]!.GetValue<bool>());
-        Assert.True(payload["soundInterface"]!["available"]!.GetValue<bool>());
-        Assert.Equal("Fake sound", payload["soundInterface"]!["name"]!.GetValue<string>());
-
-        FakeEmulator builtIn = new() { CanAttachSoundInterface = false };
-        using McpServerHostedService other = CreateServer(emulator: builtIn);
-        (bool refused, JsonObject reason) = await CallToolAsync(other, "emulator_control",
-            """{"action":"set_sound_interface","attached":true}""");
-        Assert.True(refused);
-        Assert.Contains("not available", reason["error"]!.GetValue<string>(), StringComparison.Ordinal);
-        Assert.False(builtIn.IsSoundInterfaceAttached);
+        Assert.True(error);
+        Assert.Equal("Fake joystick interface is not attached.", payload["error"]!.GetValue<string>());
+        Assert.Equal(default, emulator.Joystick);
     }
 
     [Fact]
@@ -337,16 +337,27 @@ public sealed class McpServerTests
         IEmulatorSpeedController,
         IEmulatorJoystickController,
         IEmulatorCartridgeController,
-        IEmulatorJoystickInterface,
-        IEmulatorSoundInterface,
+        IEmulatorExpansionController,
         IEmulatorDebuggerController
     {
-        public string SoundInterfaceName => "Fake sound";
-        public bool CanAttachSoundInterface { get; init; } = true;
-        public bool IsSoundInterfaceAttached { get; set; }
+        private readonly HashSet<string> _attached = ["joystick"];
 
-        public string JoystickInterfaceName => "Fake interface";
-        public bool IsJoystickInterfaceAttached { get; set; } = true;
+        public IReadOnlyList<EmulatorExpansion> Expansions =>
+        [
+            new("joystick", "Fake joystick", true, IsAttached("joystick"), null),
+            new("sound", "Fake sound", true, IsAttached("sound"), null),
+            new("builtin", "Fake built-in", false, false, "Already built in.")
+        ];
+
+        public bool IsAttached(string id) => _attached.Contains(id);
+
+        public bool SetExpansionAttached(string id, bool attached)
+        {
+            _ = attached ? _attached.Add(id) : _attached.Remove(id);
+            return true;
+        }
+
+        public string? JoystickUnavailableReason => IsAttached("joystick") ? null : "Fake joystick interface is not attached.";
 
         public (int Port, bool Up, bool Down, bool Left, bool Right, bool Fire) Joystick { get; private set; }
         public string MachineId => "fake";

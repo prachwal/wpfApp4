@@ -427,7 +427,7 @@
               <CheckBox AutomationProperties.AutomationId="ZxMelodikAttachedCheckBox"
                         Content="{Binding Loc[Zx_InterfaceAttached]}"
                         IsChecked="{Binding IsMelodikAttached, Mode=TwoWay}"
-                        IsEnabled="{Binding CanAttachSoundInterface}" />
+                        IsEnabled="{Binding CanAttachMelodik}" />
               <TextBlock Text="{Binding Loc[Zx_MelodikHint]}" TextWrapping="Wrap" FontSize="11" Opacity="0.75" />
             </StackPanel>
           </Border>

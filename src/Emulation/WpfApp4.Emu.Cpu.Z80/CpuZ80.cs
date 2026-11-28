@@ -37,6 +37,7 @@ public sealed class CpuZ80 : IDebuggableCpu, IInterruptible, IMemoryBus, CycleEn
     public uint ProgramCounter => _core.State.PC;
     public ushort MemPtr => _core.State.WZ;
     public bool TrackPins { get => _core.TrackPins; set => _core.TrackPins = value; }
+    public IZ80OpcodeFetchObserver? OpcodeFetchObserver { get => _core.OpcodeFetchObserver; set => _core.OpcodeFetchObserver = value; }
     public IReadOnlyList<RegisterValue> Registers { get { UpdateRegisters(); return _registers; } }
     public void SetInterruptMode(int mode)
     {

@@ -53,32 +53,25 @@ public interface IEmulatorJoystickController
 {
     IReadOnlyList<int> JoystickPorts { get; }
 
+    /// <summary>Why the joystick cannot be used right now (for example no interface is plugged in), else null.</summary>
+    string? JoystickUnavailableReason => null;
+
     bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire);
 }
 
-/// <summary>
-/// Optional contract for machines whose joystick port is a removable add-on (ZX Spectrum Kempston).
-/// Changing the attachment power-cycles the machine, as on real hardware.
-/// </summary>
-public interface IEmulatorJoystickInterface
-{
-    string JoystickInterfaceName { get; }
-
-    bool IsJoystickInterfaceAttached { get; set; }
-}
+/// <summary>A removable device on a machine's expansion connector.</summary>
+public sealed record EmulatorExpansion(string Id, string Name, bool IsAvailable, bool IsAttached, string? UnavailableReason);
 
 /// <summary>
-/// Optional contract for machines that accept a removable sound interface (ZX Spectrum 48K Melodik).
-/// Changing the attachment power-cycles the machine.
+/// Optional contract for machines with removable expansion devices (ZX Spectrum Kempston, Melodik).
+/// Plugging or unplugging power-cycles the machine, as on real hardware.
 /// </summary>
-public interface IEmulatorSoundInterface
+public interface IEmulatorExpansionController
 {
-    string SoundInterfaceName { get; }
+    IReadOnlyList<EmulatorExpansion> Expansions { get; }
 
-    /// <summary>False when the current model cannot take the interface (it has its own sound chip).</summary>
-    bool CanAttachSoundInterface { get; }
-
-    bool IsSoundInterfaceAttached { get; set; }
+    /// <summary>False when the id is unknown or the device cannot be used with the current model.</summary>
+    bool SetExpansionAttached(string id, bool attached);
 }
 
 /// <summary>

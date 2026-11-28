@@ -478,7 +478,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 ["properties"] = new JsonObject
                 {
                     ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800'). Defaults to the active emulator view." },
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "power_on", "power_off", "start", "stop", "send_text", "reset", "screenshot", "wav_start", "wav_stop", "select_profile", "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close", "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect", "debug_read_memory", "set_display", "set_speed", "set_joystick", "set_joystick_interface", "set_sound_interface") },
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "power_on", "power_off", "start", "stop", "send_text", "reset", "screenshot", "wav_start", "wav_stop", "select_profile", "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close", "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect", "debug_read_memory", "set_display", "set_speed", "set_joystick", "set_expansion") },
                     ["text"] = new JsonObject { ["type"] = "string", ["description"] = "Text/command to type into the emulator (e.g. '|CPM\\r' or 'DIR\\r')." },
                     ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Target file path for screenshot (.png), wav_start (.wav), or save_state/load_state." },
                     ["profileId"] = new JsonObject { ["type"] = "string", ["description"] = "Model or ROM profile ID for select_profile." },
@@ -488,7 +488,8 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     ["frameBlending"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_display: 50/50 CRT frame blending." },
                     ["phosphorMode"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("color", "green", "amber", "monochrome"), ["description"] = "set_display: monitor phosphor." },
                     ["speed"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("realtime", "unlimited"), ["description"] = "set_speed value." },
-                    ["attached"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_joystick_interface / set_sound_interface: plug or unplug a removable joystick (ZX Kempston) or sound (ZX 48K Melodik) interface; resets the machine." },
+                    ["expansionId"] = new JsonObject { ["type"] = "string", ["description"] = "set_expansion: device id from 'expansions' in the response (ZX: 'kempston', 'melodik')." },
+                    ["attached"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_expansion: plug or unplug the device; resets the machine." },
                     ["port"] = new JsonObject { ["type"] = "integer", ["default"] = 1, ["description"] = "set_joystick port; see joystickPorts in the response." },
                     ["buttons"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("up", "down", "left", "right", "fire") }, ["description"] = "set_joystick: held buttons, kept until the next call; [] releases." },
                     ["count"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = 64, ["default"] = 10, ["description"] = "Number of disassembly lines for debug_* actions." }
@@ -650,8 +651,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             "set_display" => ApplyDisplayOptions(controller, args),
             "set_speed" => ApplySpeed(controller, GetOptionalString(args, "speed")),
             "set_joystick" => ApplyJoystick(controller, args),
-            "set_joystick_interface" => ApplyJoystickInterface(controller, GetOptionalBool(args, "attached")),
-            "set_sound_interface" => ApplySoundInterface(controller, GetOptionalBool(args, "attached")),
+            "set_expansion" => ApplyExpansion(controller, GetOptionalString(args, "expansionId"), GetOptionalBool(args, "attached")),
             _ => throw new ArgumentException($"Unsupported emulator_control action '{action}'.")
         };
 
@@ -674,12 +674,8 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 : new { showScanlines = display.ShowScanlines, frameBlending = display.EnableFrameBlending, phosphorMode = display.PhosphorMode.ToString() },
             speed = controller is IEmulatorSpeedController speedState ? (speedState.IsUnlimitedSpeed ? "unlimited" : "realtime") : null,
             joystickPorts = (controller as IEmulatorJoystickController)?.JoystickPorts,
-            joystickInterface = controller is IEmulatorJoystickInterface plug
-                ? new { name = plug.JoystickInterfaceName, attached = plug.IsJoystickInterfaceAttached }
-                : null,
-            soundInterface = controller is IEmulatorSoundInterface sound
-                ? new { name = sound.SoundInterfaceName, attached = sound.IsSoundInterfaceAttached, available = sound.CanAttachSoundInterface }
-                : null,
+            expansions = (controller as IEmulatorExpansionController)?.Expansions
+                .Select(e => new { id = e.Id, name = e.Name, available = e.IsAvailable, attached = e.IsAttached, unavailableReason = e.UnavailableReason }),
             cartridgeInserted = (controller as IEmulatorCartridgeController)?.IsCartridgeInserted,
             memory,
             selectedProfileId = (controller as IEmulatorProfileSelector)?.SelectedProfileId,
@@ -763,10 +759,9 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         }
 
         IEmulatorJoystickController joystick = Require<IEmulatorJoystickController>(controller);
-        if (controller is IEmulatorJoystickInterface { IsJoystickInterfaceAttached: false } detached)
+        if (joystick.JoystickUnavailableReason is { } reason)
         {
-            throw new InvalidOperationException(
-                $"The {detached.JoystickInterfaceName} interface is not attached. Use set_joystick_interface with attached=true.");
+            throw new InvalidOperationException(reason);
         }
 
         int port = GetOptionalInt(args, "port") ?? 1;
@@ -787,26 +782,20 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             : throw new ArgumentException($"Unknown joystick button '{unknown}'.");
     }
 
-    private static bool ApplyJoystickInterface(IEmulatorRuntimeController controller, bool? attached)
+    private static bool ApplyExpansion(IEmulatorRuntimeController controller, string? id, bool? attached)
     {
-        IEmulatorJoystickInterface joystickInterface = Require<IEmulatorJoystickInterface>(controller);
-        joystickInterface.IsJoystickInterfaceAttached = attached
-            ?? throw new ArgumentException("Parameter 'attached' is required for set_joystick_interface.");
-        return true;
-    }
-
-    private static bool ApplySoundInterface(IEmulatorRuntimeController controller, bool? attached)
-    {
-        IEmulatorSoundInterface soundInterface = Require<IEmulatorSoundInterface>(controller);
-        bool value = attached ?? throw new ArgumentException("Parameter 'attached' is required for set_sound_interface.");
-        if (!soundInterface.CanAttachSoundInterface)
+        IEmulatorExpansionController expansions = Require<IEmulatorExpansionController>(controller);
+        IReadOnlyList<EmulatorExpansion> known = expansions.Expansions;
+        EmulatorExpansion device = known.FirstOrDefault(e => string.Equals(e.Id, id, StringComparison.OrdinalIgnoreCase))
+            ?? throw new ArgumentException(
+                $"Parameter 'expansionId' must be one of: {string.Join(", ", known.Select(e => e.Id))}.");
+        bool value = attached ?? throw new ArgumentException("Parameter 'attached' is required for set_expansion.");
+        if (!device.IsAvailable)
         {
-            throw new InvalidOperationException(
-                $"The {soundInterface.SoundInterfaceName} interface is not available on the selected model.");
+            throw new InvalidOperationException($"{device.Name} is not available: {device.UnavailableReason}");
         }
 
-        soundInterface.IsSoundInterfaceAttached = value;
-        return true;
+        return expansions.SetExpansionAttached(device.Id, value);
     }
 
     private static bool ExecuteDebugStep(IEmulatorRuntimeController controller)
