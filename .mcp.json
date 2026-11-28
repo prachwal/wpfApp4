@@ -3,6 +3,11 @@
     "wpfapp4-runtime": {
       "type": "http",
       "url": "http://127.0.0.1:51923/mcp"
+    },
+    "wpfapp4-import": {
+      "type": "stdio",
+      "command": "python",
+      "args": ["tools/import-mcp/server.py"]
     }
   }
 }
