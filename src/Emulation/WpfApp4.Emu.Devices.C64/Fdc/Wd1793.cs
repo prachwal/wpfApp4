@@ -46,6 +46,12 @@ public sealed class Wd1793 : IPortMapped, IFloppyController
         _headLoadDelayCycles = headLoadDelayCycles ?? MillisecondsToCycles(cpuClockHz, 15);
     }
 
+    /// <summary>
+    /// Optional record type of a sector, as the status bits 5 and 6 report it after a read: the data address mark.
+    /// Arguments: image, track, side, sector. Null (the default) means every sector has the normal mark.
+    /// </summary>
+    public Func<IDiskImage, int, int, int, byte>? RecordTypeStatus { get; set; }
+
     public string Name => "WD1793";
     public bool InterruptRequest { get; private set; }
     public bool Drq => (_status & DataRequest) != 0;
@@ -369,6 +375,7 @@ public sealed class Wd1793 : IPortMapped, IFloppyController
             _transferIndex = 0;
             _transferStarted = true;
             _status |= DataRequest;
+            if (RecordTypeStatus is { } recordType) _status |= (byte)(recordType(image, _track, HeadSide, _sector) & 0x60);
             _cyclesRemaining = _byteCycles;
         }
         catch (ArgumentOutOfRangeException) { FailRecordNotFound(); }
