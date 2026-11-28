@@ -13,6 +13,7 @@ using WpfApp4.Emu.Devices.Sid;
 using WpfApp4.Emu.Machines.Options;
 using WpfApp4.Modules.Emulator.Behaviors;
 using WpfApp4.Modules.Emulator.Services;
+using WpfApp4.Emu.Abstractions;
 using WpfApp4.Services;
 using WpfApp4.ViewModels.Emulator;
 
@@ -37,6 +38,9 @@ public sealed partial class EmulatorViewModel :
     IEmulatorRuntimeController,
     IEmulatorCaptureController,
     IEmulatorDisplayOptions,
+    IEmulatorSpeedController,
+    IEmulatorJoystickController,
+    IEmulatorCartridgeController,
     IEmulatorProfileSelector,
     IEmulatorStateController,
     IEmulatorDebuggerController,
@@ -751,6 +755,41 @@ public sealed partial class EmulatorViewModel :
     public void SendRestoreKey() => _session.PulseRestore();
 
     public string MachineId => "c64";
+
+    public bool IsUnlimitedSpeed
+    {
+        get => SelectedSpeedMode?.Mode == EmulatorSpeedMode.Unlimited;
+        set => SelectedSpeedMode = AvailableSpeedModes.First(mode => (mode.Mode == EmulatorSpeedMode.Unlimited) == value);
+    }
+
+    public IReadOnlyList<int> JoystickPorts => Controller.AvailablePorts;
+
+    public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire)
+    {
+        if (!JoystickPorts.Contains(port))
+        {
+            return false;
+        }
+
+        JoystickButtons buttons = JoystickButtons.None;
+        if (up) buttons |= JoystickButtons.Up;
+        if (down) buttons |= JoystickButtons.Down;
+        if (left) buttons |= JoystickButtons.Left;
+        if (right) buttons |= JoystickButtons.Right;
+        if (fire) buttons |= JoystickButtons.Fire;
+        Controller.SetRemoteJoystick(port, buttons);
+        return true;
+    }
+
+    public bool IsCartridgeInserted => CartridgeSlot.HasCartridge;
+
+    public bool InsertCartridge(string filePath) => CartridgeSlot.LoadCartridgeFromPath(filePath);
+
+    public bool EjectCartridge()
+    {
+        CartridgeSlot.EjectCommand.Execute(null);
+        return !CartridgeSlot.HasCartridge;
+    }
 
     public EmulatorRuntimeStatus GetStatus() => new(
         MachineId,

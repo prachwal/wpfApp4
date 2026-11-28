@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
+using WpfApp4.Services;
 
 namespace WpfApp4.Modules.Kaypro.Behaviors;
 
@@ -81,7 +82,7 @@ public static class KayproKeyboardBehavior
             return;
         }
 
-        if ((Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) != 0)
+        if ((InputModifiers.Current & (ModifierKeys.Control | ModifierKeys.Alt)) != 0)
         {
             return;
         }
@@ -109,7 +110,7 @@ public static class KayproKeyboardBehavior
             return;
         }
 
-        ModifierKeys mods = Keyboard.Modifiers;
+        ModifierKeys mods = InputModifiers.Current;
         if ((mods & ModifierKeys.Alt) != 0)
         {
             return;

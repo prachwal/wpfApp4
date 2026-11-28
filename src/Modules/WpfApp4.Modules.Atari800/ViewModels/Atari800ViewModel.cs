@@ -13,6 +13,7 @@ using WpfApp4.Configuration;
 using WpfApp4.Emu.Machines.Atari800;
 using WpfApp4.Modules.Atari800.Behaviors;
 using WpfApp4.Modules.Atari800.Services;
+using WpfApp4.Emu.Abstractions;
 using WpfApp4.Services;
 
 namespace WpfApp4.ViewModels;
@@ -28,6 +29,9 @@ public sealed partial class Atari800ViewModel :
     IEmulatorRuntimeController,
     IEmulatorCaptureController,
     IEmulatorDisplayOptions,
+    IEmulatorSpeedController,
+    IEmulatorJoystickController,
+    IEmulatorCartridgeController,
     IEmulatorProfileSelector,
     IEmulatorStateController,
     IEmulatorDebuggerController,
@@ -664,6 +668,33 @@ public sealed partial class Atari800ViewModel :
     public void SetBreak(bool pressed) => _session.SetBreak(pressed);
 
     public string MachineId => "atari800";
+
+    public bool IsUnlimitedSpeed
+    {
+        get => SelectedSpeedMode == SpeedUnlimited;
+        set => SelectedSpeedMode = value ? SpeedUnlimited : SpeedRealtime;
+    }
+
+    public IReadOnlyList<int> JoystickPorts => Controller.AvailablePorts;
+
+    public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire)
+    {
+        if (!JoystickPorts.Contains(port))
+        {
+            return false;
+        }
+
+        JoystickButtons buttons = JoystickButtons.None;
+        if (up) buttons |= JoystickButtons.Up;
+        if (down) buttons |= JoystickButtons.Down;
+        if (left) buttons |= JoystickButtons.Left;
+        if (right) buttons |= JoystickButtons.Right;
+        if (fire) buttons |= JoystickButtons.Fire;
+        Controller.SetRemoteJoystick(port, buttons);
+        return true;
+    }
+
+    public bool IsCartridgeInserted => HasCartridgeMounted;
 
     public EmulatorRuntimeStatus GetStatus() => new(
         MachineId,

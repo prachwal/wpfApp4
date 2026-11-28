@@ -28,6 +28,7 @@ public sealed partial class KayproViewModel :
     IEmulatorRuntimeController,
     IEmulatorCaptureController,
     IEmulatorDisplayOptions,
+    IEmulatorSpeedController,
     IEmulatorProfileSelector,
     IEmulatorStateController,
     IEmulatorDebuggerController,
@@ -638,6 +639,12 @@ public sealed partial class KayproViewModel :
     public void SendTextInput(string text) => _session.TypeAscii(text);
 
     public string MachineId => "kaypro";
+
+    public bool IsUnlimitedSpeed
+    {
+        get => SelectedSpeedMode == SpeedUnlimited;
+        set => SelectedSpeedMode = value ? SpeedUnlimited : SpeedRealtime;
+    }
 
     public EmulatorRuntimeStatus GetStatus() => new(
         MachineId,

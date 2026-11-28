@@ -70,7 +70,7 @@ public sealed partial class Atari800ControllerViewModel : ObservableObject
     {
         if (oldValue is 1 or 2 && oldValue != newValue)
         {
-            _session.SetJoystick(oldValue, JoystickButtons.None);
+            _session.SetJoystick(oldValue, _remoteJoystick.GetValueOrDefault(oldValue));
         }
     }
 
@@ -81,6 +81,15 @@ public sealed partial class Atari800ControllerViewModel : ObservableObject
             ? "Generic Gamepad"
             : "Xbox Controller";
         SourceSummary = string.Create(CultureInfo.InvariantCulture, $"{profileLabel} • Slot {s.ControllerSlotIndex + 1} • DZ {s.ControllerDeadzonePercent}%");
+    }
+
+    private readonly Dictionary<int, JoystickButtons> _remoteJoystick = [];
+
+    /// <summary>Holds a remotely set (MCP) joystick state; gamepad input is added on top of it.</summary>
+    public void SetRemoteJoystick(int port, JoystickButtons buttons)
+    {
+        _remoteJoystick[port] = buttons;
+        _session.SetJoystick(port, buttons);
     }
 
     public void PollAndApply()
@@ -101,7 +110,7 @@ public sealed partial class Atari800ControllerViewModel : ObservableObject
         if (!state.IsConnected)
         {
             UpActive = DownActive = LeftActive = RightActive = FireActive = false;
-            _session.SetJoystick(SelectedPort, JoystickButtons.None);
+            _session.SetJoystick(SelectedPort, _remoteJoystick.GetValueOrDefault(SelectedPort));
             return;
         }
 
@@ -125,7 +134,7 @@ public sealed partial class Atari800ControllerViewModel : ObservableObject
         if (right) buttons |= JoystickButtons.Right;
         if (fire) buttons |= JoystickButtons.Fire;
 
-        _session.SetJoystick(SelectedPort, buttons);
+        _session.SetJoystick(SelectedPort, buttons | _remoteJoystick.GetValueOrDefault(SelectedPort));
     }
 
     private static bool IsInputPressed(string binding, GamepadState state)

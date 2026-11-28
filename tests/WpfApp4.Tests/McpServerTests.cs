@@ -103,7 +103,8 @@ public sealed class McpServerTests
         McpServerOptions? mcpOptions = null,
         IReadOnlyList<LogEntry>? logs = null,
         ICommandRegistry? commandRegistry = null,
-        IRasterDisplaySurface? rasterSurface = null)
+        IRasterDisplaySurface? rasterSurface = null,
+        IEmulatorRuntimeController? emulator = null)
     {
         AppOptions appOptions = new()
         {
@@ -114,6 +115,11 @@ public sealed class McpServerTests
         if (rasterSurface is not null)
         {
             services.AddSingleton(rasterSurface);
+        }
+
+        if (emulator is not null)
+        {
+            services.AddSingleton(emulator);
         }
 
         ServiceProvider provider = services.BuildServiceProvider();
@@ -175,7 +181,8 @@ public sealed class McpServerTests
         foreach (string expected in new[]
                  {
                      "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close",
-                     "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect"
+                     "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect",
+                     "debug_read_memory", "set_display", "set_speed", "set_joystick"
                  })
         {
             Assert.Contains(expected, actionValues);
@@ -184,6 +191,149 @@ public sealed class McpServerTests
         JsonObject properties = schema["properties"]!.AsObject();
         Assert.True(properties.ContainsKey("address"));
         Assert.True(properties.ContainsKey("count"));
+    }
+
+    private static async Task<(bool IsError, JsonObject Payload)> CallToolAsync(McpServerHostedService server, string tool, string argumentsJson)
+    {
+        JsonObject request = new()
+        {
+            ["jsonrpc"] = "2.0",
+            ["id"] = 9,
+            ["method"] = "tools/call",
+            ["params"] = new JsonObject { ["name"] = tool, ["arguments"] = JsonNode.Parse(argumentsJson) }
+        };
+        JsonObject result = JsonNode.Parse(await server.HandleJsonRpcAsync(request.ToJsonString()))!["result"]!.AsObject();
+        string text = result["content"]![0]!["text"]!.GetValue<string>();
+        return (result["isError"]!.GetValue<bool>(), JsonNode.Parse(text)!.AsObject());
+    }
+
+    [Fact]
+    public async Task EmulatorControl_SetDisplaySpeedAndJoystick_AppliesThroughContracts()
+    {
+        FakeEmulator emulator = new();
+        using McpServerHostedService server = CreateServer(emulator: emulator);
+
+        (bool displayError, JsonObject display) = await CallToolAsync(server, "emulator_control",
+            """{"action":"set_display","showScanlines":true,"frameBlending":true,"phosphorMode":"amber"}""");
+        Assert.False(displayError);
+        Assert.True(emulator.ShowScanlines);
+        Assert.True(emulator.EnableFrameBlending);
+        Assert.Equal(MonitorPhosphorMode.Amber, emulator.PhosphorMode);
+        Assert.Equal("Amber", display["display"]!["phosphorMode"]!.GetValue<string>());
+
+        (bool speedError, JsonObject speed) = await CallToolAsync(server, "emulator_control", """{"action":"set_speed","speed":"unlimited"}""");
+        Assert.False(speedError);
+        Assert.True(emulator.IsUnlimitedSpeed);
+        Assert.Equal("unlimited", speed["speed"]!.GetValue<string>());
+
+        (bool joystickError, _) = await CallToolAsync(server, "emulator_control", """{"action":"set_joystick","port":2,"buttons":["up","fire"]}""");
+        Assert.False(joystickError);
+        Assert.Equal((2, true, false, false, false, true), emulator.Joystick);
+    }
+
+    [Theory]
+    [InlineData("""{"action":"set_display"}""")]
+    [InlineData("""{"action":"set_display","showScanlines":true,"phosphorMode":"pink"}""")]
+    [InlineData("""{"action":"set_speed","speed":"warp"}""")]
+    [InlineData("""{"action":"set_joystick","buttons":["up","jump"]}""")]
+    [InlineData("""{"action":"set_joystick","port":7,"buttons":[]}""")]
+    [InlineData("""{"action":"set_joystick"}""")]
+    [InlineData("""{"action":"debug_read_memory"}""")]
+    [InlineData("""{"action":"debug_read_memory","address":0,"length":5000}""")]
+    public async Task EmulatorControl_InvalidArguments_ReturnErrorWithoutChangingState(string arguments)
+    {
+        FakeEmulator emulator = new();
+        using McpServerHostedService server = CreateServer(emulator: emulator);
+
+        (bool isError, _) = await CallToolAsync(server, "emulator_control", arguments);
+
+        Assert.True(isError);
+        Assert.False(emulator.ShowScanlines);
+        Assert.False(emulator.IsUnlimitedSpeed);
+        Assert.Equal(default, emulator.Joystick);
+    }
+
+    [Fact]
+    public async Task EmulatorControl_DebugReadMemory_ReturnsHexClampedToAddressSpace()
+    {
+        using McpServerHostedService server = CreateServer(emulator: new FakeEmulator());
+
+        (bool isError, JsonObject payload) = await CallToolAsync(server, "emulator_control",
+            """{"action":"debug_read_memory","address":65534,"length":16}""");
+
+        Assert.False(isError);
+        Assert.Equal(65534, payload["memory"]!["address"]!.GetValue<int>());
+        Assert.Equal("FEFF", payload["memory"]!["hex"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task EmulatorMedia_CartridgeInsertAndEject_UsesCartridgeContract()
+    {
+        using McpServerHostedService server = CreateServer(emulator: new FakeEmulator());
+
+        (bool insertError, JsonObject inserted) = await CallToolAsync(server, "emulator_media",
+            """{"action":"cartridge_insert","filePath":"game.rom"}""");
+        Assert.False(insertError);
+        Assert.True(inserted["cartridgeInserted"]!.GetValue<bool>());
+
+        (bool ejectError, JsonObject ejected) = await CallToolAsync(server, "emulator_media", """{"action":"cartridge_eject"}""");
+        Assert.False(ejectError);
+        Assert.False(ejected["cartridgeInserted"]!.GetValue<bool>());
+    }
+
+    private sealed class FakeEmulator :
+        IEmulatorRuntimeController,
+        IEmulatorDisplayOptions,
+        IEmulatorSpeedController,
+        IEmulatorJoystickController,
+        IEmulatorCartridgeController,
+        IEmulatorDebuggerController
+    {
+        public (int Port, bool Up, bool Down, bool Left, bool Right, bool Fire) Joystick { get; private set; }
+        public string MachineId => "fake";
+        public bool IsPoweredOn => true;
+        public bool IsRunning => false;
+        public EmulatorRuntimeStatus GetStatus() => new(MachineId, "Fake", false, null, null, null, null);
+        public bool PowerOn() => true;
+        public bool PowerOff() => true;
+        public bool Start() => true;
+        public bool Stop() => true;
+        public bool Reset() => true;
+        public bool InsertDisk(string filePath, int driveIndex = 0) => false;
+        public bool EjectDisk(int driveIndex = 0) => false;
+        public bool LoadTape(string filePath) => false;
+        public bool TapeControl(string action) => false;
+        public bool SendText(string text) => true;
+        public bool ShowScanlines { get; set; }
+        public MonitorPhosphorMode PhosphorMode { get; set; }
+        public bool EnableFrameBlending { get; set; }
+        public bool IsUnlimitedSpeed { get; set; }
+        public IReadOnlyList<int> JoystickPorts => [1, 2];
+
+        public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire)
+        {
+            Joystick = (port, up, down, left, right, fire);
+            return true;
+        }
+
+        public bool IsCartridgeInserted { get; private set; }
+        public bool InsertCartridge(string filePath) => IsCartridgeInserted = true;
+
+        public bool EjectCartridge()
+        {
+            IsCartridgeInserted = false;
+            return true;
+        }
+
+        public string CpuArchitecture => "Fake CPU";
+        public bool IsDebuggerOpen { get; set; }
+        public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters() => [];
+        public byte[] ReadMemory(ushort address, int length) => [.. Enumerable.Range(address, length).Select(a => (byte)a)];
+        public string DisassembleAt(ushort address, int instructionCount) => string.Empty;
+        public void StepInstruction() { }
+        public bool ToggleBreakpoint(ushort address) => true;
+        public void ClearBreakpoints() { }
+        public IReadOnlyList<ushort> GetBreakpoints() => [];
     }
 
     [Fact]

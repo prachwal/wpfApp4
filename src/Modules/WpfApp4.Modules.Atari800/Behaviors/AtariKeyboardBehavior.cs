@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
+using WpfApp4.Services;
 using WpfApp4.Emu.Machines.Atari800;
 
 namespace WpfApp4.Modules.Atari800.Behaviors;
@@ -93,7 +94,7 @@ public static class AtariKeyboardBehavior
             return;
         }
 
-        if ((Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) != 0)
+        if ((InputModifiers.Current & (ModifierKeys.Control | ModifierKeys.Alt)) != 0)
         {
             return;
         }
@@ -121,7 +122,7 @@ public static class AtariKeyboardBehavior
             return;
         }
 
-        ModifierKeys mods = Keyboard.Modifiers;
+        ModifierKeys mods = InputModifiers.Current;
         if ((mods & ModifierKeys.Alt) != 0)
         {
             return;

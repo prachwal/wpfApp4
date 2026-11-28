@@ -559,6 +559,25 @@ public sealed class Atari800ViewModelTests
     }
 
     [Fact]
+    public void RemoteJoystick_SurvivesGamepadPollingUntilReleased()
+    {
+        using Atari800EmulatorSession session = new();
+        FakeGamepadInputService gamepad = new();
+        using Atari800ViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService(), gamepad);
+        (byte[] os, byte[]? basic) = CreateSyntheticRoms(Atari800Profile.Atari800XlNtsc);
+        session.ReconfigureWithRoms(Atari800Profile.Atari800XlNtsc, os, basic);
+
+        Assert.True(vm.SetJoystick(1, up: true, down: false, left: false, right: false, fire: true));
+        vm.Controller.PollAndApply();
+        Assert.Equal(JoystickButtons.Up | JoystickButtons.Fire, session.GetJoystick(1));
+
+        Assert.True(vm.SetJoystick(1, false, false, false, false, false));
+        vm.Controller.PollAndApply();
+        Assert.Equal(JoystickButtons.None, session.GetJoystick(1));
+        Assert.False(vm.SetJoystick(9, true, false, false, false, false));
+    }
+
+    [Fact]
     public void TryMapControlChord_MapsLettersAndDigits_ButNotPaletteKey()
     {
         Assert.True(AtariKeyboardBehavior.TryMapControlChord(Key.A, out byte a));

@@ -75,6 +75,15 @@ public sealed partial class ZxControllerViewModel : ObservableObject
         SourceSummary = string.Create(CultureInfo.InvariantCulture, $"{profileLabel} • Slot {s.ControllerSlotIndex + 1} • DZ {s.ControllerDeadzonePercent}%");
     }
 
+    private readonly Dictionary<int, JoystickButtons> _remoteJoystick = [];
+
+    /// <summary>Holds a remotely set (MCP) joystick state; gamepad input is added on top of it.</summary>
+    public void SetRemoteJoystick(int port, JoystickButtons buttons)
+    {
+        _remoteJoystick[port] = buttons;
+        _session.SetJoystick(port, buttons);
+    }
+
     public void PollAndApply()
     {
         UserSettings settings = _userSettingsService.Current;
@@ -93,7 +102,7 @@ public sealed partial class ZxControllerViewModel : ObservableObject
         if (!state.IsConnected)
         {
             UpActive = DownActive = LeftActive = RightActive = FireActive = false;
-            _session.SetJoystick(1, JoystickButtons.None);
+            _session.SetJoystick(1, _remoteJoystick.GetValueOrDefault(1));
             return;
         }
 
@@ -117,7 +126,7 @@ public sealed partial class ZxControllerViewModel : ObservableObject
         if (right) buttons |= JoystickButtons.Right;
         if (fire) buttons |= JoystickButtons.Fire;
 
-        _session.SetJoystick(1, buttons);
+        _session.SetJoystick(1, buttons | _remoteJoystick.GetValueOrDefault(1));
     }
 
     private static bool IsInputPressed(string binding, GamepadState state)

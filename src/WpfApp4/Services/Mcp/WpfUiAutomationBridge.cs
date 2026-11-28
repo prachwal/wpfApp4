@@ -319,6 +319,7 @@ public static class WpfUiAutomationBridge
         string? keys,
         string? text,
         ICommandRegistry? commandRegistry,
+        bool toElement,
         CancellationToken cancellationToken)
     {
         return InvokeOnUiAsync(() =>
@@ -335,12 +336,26 @@ public static class WpfUiAutomationBridge
                     return new UiInteractResult(false, $"Could not parse key chord '{keys}'.");
                 }
 
+                if (toElement)
+                {
+                    UiInteractResult sent = SendKeyToElement(window, resolvedIndex, key, modifiers);
+                    if (!sent.Success || string.IsNullOrEmpty(text))
+                    {
+                        return sent;
+                    }
+
+                    keys = null;
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(keys) && TryParseKeyChord(keys, out Key appKey, out ModifierKeys appModifiers))
+            {
                 // 1. Check matching Window InputBindings (works even when window is not OS-foreground)
                 foreach (InputBinding binding in window.InputBindings)
                 {
                     if (binding is KeyBinding keyBinding
-                        && keyBinding.Key == key
-                        && keyBinding.Modifiers == modifiers
+                        && keyBinding.Key == appKey
+                        && keyBinding.Modifiers == appModifiers
                         && keyBinding.Command is { } cmd
                         && cmd.CanExecute(keyBinding.CommandParameter))
                     {
@@ -368,13 +383,13 @@ public static class WpfUiAutomationBridge
                 if (source is not null)
                 {
                     int timestamp = Environment.TickCount;
-                    KeyEventArgs keyDown = new(Keyboard.PrimaryDevice, source, timestamp, key)
+                    KeyEventArgs keyDown = new(Keyboard.PrimaryDevice, source, timestamp, appKey)
                     {
                         RoutedEvent = Keyboard.KeyDownEvent
                     };
                     InputManager.Current.ProcessInput(keyDown);
 
-                    KeyEventArgs keyUp = new(Keyboard.PrimaryDevice, source, timestamp + 1, key)
+                    KeyEventArgs keyUp = new(Keyboard.PrimaryDevice, source, timestamp + 1, appKey)
                     {
                         RoutedEvent = Keyboard.KeyUpEvent
                     };
@@ -400,6 +415,35 @@ public static class WpfUiAutomationBridge
 
             return new UiInteractResult(true, "Keyboard input processed.", $"w{resolvedIndex}");
         }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Raises PreviewKeyDown/Up on the focused element (skipping application shortcuts), so emulator
+    /// keyboard behaviors receive the chord together with its modifiers.
+    /// </summary>
+    private static UiInteractResult SendKeyToElement(Window window, int windowIndex, Key key, ModifierKeys modifiers)
+    {
+        if ((Keyboard.FocusedElement ?? FocusManager.GetFocusedElement(window)) is not UIElement target
+            || PresentationSource.FromVisual(window) is not { } source)
+        {
+            return new UiInteractResult(false, "No focused element. Focus one first with ui_interact action 'focus'.");
+        }
+
+        InputModifiers.Override = modifiers;
+        try
+        {
+            KeyEventArgs down = new(Keyboard.PrimaryDevice, source, Environment.TickCount, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+            target.RaiseEvent(down);
+            target.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, Environment.TickCount, key) { RoutedEvent = Keyboard.PreviewKeyUpEvent });
+            return new UiInteractResult(
+                true,
+                $"Sent '{key}' ({modifiers}) to {target.GetType().Name}; handled={down.Handled}.",
+                $"w{windowIndex}");
+        }
+        finally
+        {
+            InputModifiers.Override = null;
+        }
     }
 
     private static bool TryResolveWindow(int? windowIndex, string? titleContains, out int resolvedIndex, out Window? window)

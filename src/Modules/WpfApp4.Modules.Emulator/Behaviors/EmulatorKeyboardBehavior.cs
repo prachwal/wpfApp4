@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
+using WpfApp4.Services;
 
 namespace WpfApp4.Modules.Emulator.Behaviors;
 
@@ -84,7 +85,7 @@ public static class EmulatorKeyboardBehavior
             return;
         }
 
-        if ((Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) != 0)
+        if ((InputModifiers.Current & (ModifierKeys.Control | ModifierKeys.Alt)) != 0)
         {
             return;
         }
@@ -112,7 +113,7 @@ public static class EmulatorKeyboardBehavior
             return;
         }
 
-        ModifierKeys mods = Keyboard.Modifiers;
+        ModifierKeys mods = InputModifiers.Current;
         // Let Ctrl+... / Alt+... global app shortcuts pass through untouched
         if ((mods & (ModifierKeys.Control | ModifierKeys.Alt)) != 0)
         {

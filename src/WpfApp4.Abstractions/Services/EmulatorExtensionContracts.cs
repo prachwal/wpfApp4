@@ -38,6 +38,37 @@ public interface IEmulatorDisplayOptions
 }
 
 /// <summary>
+/// Machine-agnostic emulation speed switch (real time or unlimited).
+/// </summary>
+public interface IEmulatorSpeedController
+{
+    bool IsUnlimitedSpeed { get; set; }
+}
+
+/// <summary>
+/// Optional contract for machines with joystick ports, used to drive them remotely (MCP).
+/// A remotely set state is held until replaced; pass all <c>false</c> to release.
+/// </summary>
+public interface IEmulatorJoystickController
+{
+    IReadOnlyList<int> JoystickPorts { get; }
+
+    bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire);
+}
+
+/// <summary>
+/// Optional contract for machines with a cartridge slot.
+/// </summary>
+public interface IEmulatorCartridgeController
+{
+    bool IsCartridgeInserted { get; }
+
+    bool InsertCartridge(string filePath);
+
+    bool EjectCartridge();
+}
+
+/// <summary>
 /// Machine-agnostic model / ROM profile selection and persistence contract.
 /// </summary>
 public interface IEmulatorProfileSelector

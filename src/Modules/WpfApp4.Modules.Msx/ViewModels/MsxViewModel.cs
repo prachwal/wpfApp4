@@ -12,6 +12,7 @@ using WpfApp4.Configuration;
 using WpfApp4.Emu.Machines.Msx;
 using WpfApp4.Modules.Msx.Behaviors;
 using WpfApp4.Modules.Msx.Services;
+using WpfApp4.Emu.Abstractions;
 using WpfApp4.Services;
 
 namespace WpfApp4.ViewModels;
@@ -27,6 +28,9 @@ public sealed partial class MsxViewModel :
     IEmulatorRuntimeController,
     IEmulatorCaptureController,
     IEmulatorDisplayOptions,
+    IEmulatorSpeedController,
+    IEmulatorJoystickController,
+    IEmulatorCartridgeController,
     IEmulatorProfileSelector,
     IEmulatorStateController,
     IEmulatorDebuggerController,
@@ -638,6 +642,35 @@ public sealed partial class MsxViewModel :
     public void SendTextInput(string text) => _session.TypeAscii(text);
 
     public string MachineId => "msx";
+
+    public bool IsUnlimitedSpeed
+    {
+        get => SelectedSpeedMode == SpeedUnlimited;
+        set => SelectedSpeedMode = value ? SpeedUnlimited : SpeedRealtime;
+    }
+
+    public IReadOnlyList<int> JoystickPorts => Controller.AvailablePorts;
+
+    public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire)
+    {
+        if (!JoystickPorts.Contains(port))
+        {
+            return false;
+        }
+
+        JoystickButtons buttons = JoystickButtons.None;
+        if (up) buttons |= JoystickButtons.Up;
+        if (down) buttons |= JoystickButtons.Down;
+        if (left) buttons |= JoystickButtons.Left;
+        if (right) buttons |= JoystickButtons.Right;
+        if (fire) buttons |= JoystickButtons.Fire;
+        Controller.SetRemoteJoystick(port, buttons);
+        return true;
+    }
+
+    public bool IsCartridgeInserted => HasCartridgeLoaded;
+
+    public bool InsertCartridge(string filePath) => LoadCartridge(filePath);
 
     public EmulatorRuntimeStatus GetStatus() => new(
         MachineId,

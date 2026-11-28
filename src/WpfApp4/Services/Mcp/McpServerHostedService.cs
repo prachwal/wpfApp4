@@ -408,7 +408,8 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     ["windowIndex"] = new JsonObject { ["type"] = "integer" },
                     ["titleContains"] = new JsonObject { ["type"] = "string" },
                     ["keys"] = new JsonObject { ["type"] = "string", ["description"] = "Key chord such as 'Ctrl+4', 'Enter', 'Escape', 'Alt+F4'." },
-                    ["text"] = new JsonObject { ["type"] = "string", ["description"] = "Optional text string to type into the focused control." }
+                    ["text"] = new JsonObject { ["type"] = "string", ["description"] = "Optional text string to type into the focused control." },
+                    ["toElement"] = new JsonObject { ["type"] = "boolean", ["default"] = false, ["description"] = "Skip application shortcuts and send 'keys' to the focused element, e.g. a focused emulator screen (Ctrl+1 reaches the emulated machine)." }
                 }
             }),
             BuildToolSchema("commands_execute", "Execute a registered application command by commandId (e.g. 'nav.raster-display', 'nav.settings').", new JsonObject
@@ -459,29 +460,36 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     ["order"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("desc", "asc"), ["default"] = "desc" }
                 }
             }),
-            BuildToolSchema("emulator_media", "Control floppy disk and cassette tape drives on an active or named emulator (C64, Amstrad CPC, etc.).", new JsonObject
+            BuildToolSchema("emulator_media", "Control floppy disk, cassette tape and cartridge slots on an active or named emulator (C64, Amstrad CPC, etc.).", new JsonObject
             {
                 ["type"] = "object",
                 ["properties"] = new JsonObject
                 {
                     ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800'). Defaults to the active emulator view." },
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "disk_insert", "disk_eject", "tape_load", "tape_play", "tape_stop", "tape_rewind", "tape_eject") },
-                    ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Absolute path to disk (.dsk/.d64/.prg) or tape (.cdt/.tap/.t64) image." },
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "disk_insert", "disk_eject", "tape_load", "tape_play", "tape_stop", "tape_rewind", "tape_eject", "cartridge_insert", "cartridge_eject") },
+                    ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Absolute path to a disk (.dsk/.d64/.atr), tape (.cdt/.tap/.t64) or cartridge (.crt/.rom/.car) image." },
                     ["driveIndex"] = new JsonObject { ["type"] = "integer", ["default"] = 0 }
                 },
                 ["required"] = new JsonArray("action")
             }),
-            BuildToolSchema("emulator_control", "Control power (power_on/power_off), execution (start/stop), reset, profile selection, PNG/WAV capture, send text/commands, or inspect live text screen readout on an active or named emulator.", new JsonObject
+            BuildToolSchema("emulator_control", "Control power, execution, reset, profile, speed, display options, joystick, save states, PNG/WAV capture, text input and the CPU debugger (including memory reads) on an active or named emulator.", new JsonObject
             {
                 ["type"] = "object",
                 ["properties"] = new JsonObject
                 {
                     ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800'). Defaults to the active emulator view." },
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "power_on", "power_off", "start", "stop", "send_text", "reset", "screenshot", "wav_start", "wav_stop", "select_profile", "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close", "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect") },
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "power_on", "power_off", "start", "stop", "send_text", "reset", "screenshot", "wav_start", "wav_stop", "select_profile", "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close", "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect", "debug_read_memory", "set_display", "set_speed", "set_joystick") },
                     ["text"] = new JsonObject { ["type"] = "string", ["description"] = "Text/command to type into the emulator (e.g. '|CPM\\r' or 'DIR\\r')." },
                     ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Target file path for screenshot (.png), wav_start (.wav), or save_state/load_state." },
                     ["profileId"] = new JsonObject { ["type"] = "string", ["description"] = "Model or ROM profile ID for select_profile." },
-                    ["address"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 65535, ["description"] = "16-bit address for debug_bp_toggle and debug_inspect disassembly start." },
+                    ["address"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 65535, ["description"] = "16-bit address for debug_bp_toggle, debug_read_memory and disassembly start." },
+                    ["length"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = MaxMemoryReadLength, ["default"] = 64, ["description"] = "Byte count for debug_read_memory (stops at $FFFF)." },
+                    ["showScanlines"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_display: CRT scanlines." },
+                    ["frameBlending"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_display: 50/50 CRT frame blending." },
+                    ["phosphorMode"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("color", "green", "amber", "monochrome"), ["description"] = "set_display: monitor phosphor." },
+                    ["speed"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("realtime", "unlimited"), ["description"] = "set_speed value." },
+                    ["port"] = new JsonObject { ["type"] = "integer", ["default"] = 1, ["description"] = "set_joystick port; see joystickPorts in the response." },
+                    ["buttons"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("up", "down", "left", "right", "fire") }, ["description"] = "set_joystick: held buttons, kept until the next call; [] releases." },
                     ["count"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = 64, ["default"] = 10, ["description"] = "Number of disassembly lines for debug_* actions." }
                 },
                 ["required"] = new JsonArray("action")
@@ -539,6 +547,8 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         return await dispatcher.InvokeAsync(action, DispatcherPriority.Normal, cancellationToken);
     }
 
+    private const int MaxMemoryReadLength = 4096;
+
     private object HandleEmulatorMedia(JsonObject args)
     {
         IEmulatorRuntimeController controller = ResolveEmulatorController(args);
@@ -560,6 +570,10 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             "tape_stop" => controller.TapeControl("stop"),
             "tape_rewind" => controller.TapeControl("rewind"),
             "tape_eject" => controller.TapeControl("eject"),
+            "cartridge_insert" => !string.IsNullOrWhiteSpace(filePath)
+                ? Require<IEmulatorCartridgeController>(controller).InsertCartridge(filePath)
+                : throw new ArgumentException("Parameter 'filePath' is required for cartridge_insert."),
+            "cartridge_eject" => Require<IEmulatorCartridgeController>(controller).EjectCartridge(),
             _ => throw new ArgumentException($"Unsupported emulator_media action '{action}'.")
         };
 
@@ -567,7 +581,8 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         {
             success = ok,
             action,
-            status = controller.GetStatus()
+            status = controller.GetStatus(),
+            cartridgeInserted = (controller as IEmulatorCartridgeController)?.IsCartridgeInserted
         };
     }
 
@@ -585,6 +600,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         }
 
         int countArg = Math.Clamp(GetOptionalInt(args, "count") ?? 10, 1, 64);
+        object? memory = null;
 
         bool ok = action.ToLowerInvariant() switch
         {
@@ -629,6 +645,10 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 : throw new ArgumentException("Emulator must implement IEmulatorDebuggerController and 'address' is required."),
             "debug_bp_clear" => ExecuteDebugClearBreakpoints(controller),
             "debug_inspect" => controller is IEmulatorDebuggerController,
+            "debug_read_memory" => (memory = ReadEmulatorMemory(controller, addressArg, GetOptionalInt(args, "length") ?? 64)) is not null,
+            "set_display" => ApplyDisplayOptions(controller, args),
+            "set_speed" => ApplySpeed(controller, GetOptionalString(args, "speed")),
+            "set_joystick" => ApplyJoystick(controller, args),
             _ => throw new ArgumentException($"Unsupported emulator_control action '{action}'.")
         };
 
@@ -639,11 +659,20 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             ? (ushort)addressArg.Value
             : (ushort)(registers?.FirstOrDefault(static r => string.Equals(r.Name, "PC", StringComparison.OrdinalIgnoreCase)).Value ?? 0);
 
+        IEmulatorDisplayOptions? display = controller as IEmulatorDisplayOptions;
+
         return new
         {
             success = ok,
             action,
             status = controller.GetStatus(),
+            display = display is null
+                ? null
+                : new { showScanlines = display.ShowScanlines, frameBlending = display.EnableFrameBlending, phosphorMode = display.PhosphorMode.ToString() },
+            speed = controller is IEmulatorSpeedController speedState ? (speedState.IsUnlimitedSpeed ? "unlimited" : "realtime") : null,
+            joystickPorts = (controller as IEmulatorJoystickController)?.JoystickPorts,
+            cartridgeInserted = (controller as IEmulatorCartridgeController)?.IsCartridgeInserted,
+            memory,
             selectedProfileId = (controller as IEmulatorProfileSelector)?.SelectedProfileId,
             availableProfileIds = (controller as IEmulatorProfileSelector)?.AvailableProfileIds,
             isRecordingWav = (controller as IEmulatorCaptureController)?.IsRecordingWav ?? false,
@@ -655,6 +684,92 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             registers,
             disassembly = includeDebugDetails ? debugger!.DisassembleAt(disasmAddr, countArg) : null
         };
+    }
+
+    private static T Require<T>(IEmulatorRuntimeController controller)
+        where T : class =>
+        controller as T
+            ?? throw new ArgumentException($"Emulator '{controller.MachineId}' does not implement {typeof(T).Name}.");
+
+    private static object ReadEmulatorMemory(IEmulatorRuntimeController controller, int? address, int length)
+    {
+        IEmulatorDebuggerController debugger = Require<IEmulatorDebuggerController>(controller);
+        if (address is not { } start)
+        {
+            throw new ArgumentException("Parameter 'address' is required for debug_read_memory.");
+        }
+
+        if (length is < 1 or > MaxMemoryReadLength)
+        {
+            throw new ArgumentException($"Parameter 'length' must be between 1 and {MaxMemoryReadLength}.");
+        }
+
+        byte[] bytes = debugger.ReadMemory((ushort)start, Math.Min(length, 0x10000 - start));
+        return new { address = start, length = bytes.Length, hex = Convert.ToHexString(bytes) };
+    }
+
+    private static bool ApplyDisplayOptions(IEmulatorRuntimeController controller, JsonObject args)
+    {
+        IEmulatorDisplayOptions display = Require<IEmulatorDisplayOptions>(controller);
+        bool? scanlines = GetOptionalBool(args, "showScanlines");
+        bool? blending = GetOptionalBool(args, "frameBlending");
+        MonitorPhosphorMode? phosphor = GetOptionalString(args, "phosphorMode")?.ToLowerInvariant() switch
+        {
+            null => null,
+            "color" => MonitorPhosphorMode.Color,
+            "green" => MonitorPhosphorMode.Green,
+            "amber" => MonitorPhosphorMode.Amber,
+            "monochrome" => MonitorPhosphorMode.Monochrome,
+            string other => throw new ArgumentException($"Unsupported phosphorMode '{other}'.")
+        };
+
+        if (scanlines is null && blending is null && phosphor is null)
+        {
+            throw new ArgumentException("set_display needs 'showScanlines', 'frameBlending' or 'phosphorMode'.");
+        }
+
+        display.ShowScanlines = scanlines ?? display.ShowScanlines;
+        display.EnableFrameBlending = blending ?? display.EnableFrameBlending;
+        display.PhosphorMode = phosphor ?? display.PhosphorMode;
+        return true;
+    }
+
+    private static bool ApplySpeed(IEmulatorRuntimeController controller, string? speed)
+    {
+        IEmulatorSpeedController speedController = Require<IEmulatorSpeedController>(controller);
+        speedController.IsUnlimitedSpeed = speed?.ToLowerInvariant() switch
+        {
+            "realtime" => false,
+            "unlimited" => true,
+            _ => throw new ArgumentException("Parameter 'speed' must be 'realtime' or 'unlimited'.")
+        };
+        return true;
+    }
+
+    private bool ApplyJoystick(IEmulatorRuntimeController controller, JsonObject args)
+    {
+        if (!_appOptions.Value.McpServer.AllowInputSimulation)
+        {
+            throw new InvalidOperationException("Input simulation is disabled in App:McpServer:AllowInputSimulation.");
+        }
+
+        IEmulatorJoystickController joystick = Require<IEmulatorJoystickController>(controller);
+        int port = GetOptionalInt(args, "port") ?? 1;
+        if (!joystick.JoystickPorts.Contains(port))
+        {
+            throw new ArgumentException($"Joystick port {port} does not exist. Available: {string.Join(", ", joystick.JoystickPorts)}.");
+        }
+
+        if (args["buttons"] is not JsonArray buttons)
+        {
+            throw new ArgumentException("Parameter 'buttons' (array, [] to release) is required for set_joystick.");
+        }
+
+        HashSet<string> held = [.. buttons.Select(b => b?.GetValue<string>().ToLowerInvariant() ?? string.Empty)];
+        string? unknown = held.FirstOrDefault(b => b is not ("up" or "down" or "left" or "right" or "fire"));
+        return unknown is null
+            ? joystick.SetJoystick(port, held.Contains("up"), held.Contains("down"), held.Contains("left"), held.Contains("right"), held.Contains("fire"))
+            : throw new ArgumentException($"Unknown joystick button '{unknown}'.");
     }
 
     private static bool ExecuteDebugStep(IEmulatorRuntimeController controller)
@@ -819,6 +934,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             GetOptionalString(args, "keys"),
             GetOptionalString(args, "text"),
             _commandRegistry,
+            GetOptionalBool(args, "toElement") ?? false,
             cancellationToken);
     }
 
