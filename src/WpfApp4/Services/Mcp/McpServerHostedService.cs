@@ -409,6 +409,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     ["titleContains"] = new JsonObject { ["type"] = "string" },
                     ["keys"] = new JsonObject { ["type"] = "string", ["description"] = "Key chord such as 'Ctrl+4', 'Enter', 'Escape', 'Alt+F4'." },
                     ["text"] = new JsonObject { ["type"] = "string", ["description"] = "Optional text string to type into the focused control." },
+                    ["holdMs"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = MaxKeyHoldMs, ["default"] = DefaultKeyHoldMs, ["description"] = "With toElement: how long the key stays down, so an emulated machine can see it." },
                     ["toElement"] = new JsonObject { ["type"] = "boolean", ["default"] = false, ["description"] = "Skip application shortcuts and send 'keys' to the focused element, e.g. a focused emulator screen (Ctrl+1 reaches the emulated machine)." }
                 }
             }),
@@ -551,6 +552,10 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
 
     private const int MaxMemoryReadLength = 4096;
 
+    // Several 50 Hz frames: emulated keyboards are scanned once per frame.
+    private const int DefaultKeyHoldMs = 100;
+    private const int MaxKeyHoldMs = 5000;
+
     private object HandleEmulatorMedia(JsonObject args)
     {
         IEmulatorRuntimeController controller = ResolveEmulatorController(args);
@@ -617,7 +622,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             "power_off" or "off" => controller.PowerOff(),
             "start" or "resume" => controller.Start(),
             "stop" or "pause" => controller.Stop(),
-            "send_text" => !string.IsNullOrWhiteSpace(text)
+            "send_text" => !string.IsNullOrEmpty(text)
                 ? controller.SendText(text)
                 : throw new ArgumentException("Parameter 'text' is required for send_text."),
             "reset" => controller.Reset(),
@@ -966,6 +971,12 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             throw new InvalidOperationException("Input simulation is disabled in App:McpServer:AllowInputSimulation.");
         }
 
+        int holdMs = GetOptionalInt(args, "holdMs") ?? DefaultKeyHoldMs;
+        if (holdMs is < 0 or > MaxKeyHoldMs)
+        {
+            throw new ArgumentException($"Parameter 'holdMs' must be between 0 and {MaxKeyHoldMs}.");
+        }
+
         return WpfUiAutomationBridge.SendKeyboardAsync(
             GetOptionalInt(args, "windowIndex"),
             GetOptionalString(args, "titleContains"),
@@ -973,6 +984,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             GetOptionalString(args, "text"),
             _commandRegistry,
             GetOptionalBool(args, "toElement") ?? false,
+            holdMs,
             cancellationToken);
     }
 

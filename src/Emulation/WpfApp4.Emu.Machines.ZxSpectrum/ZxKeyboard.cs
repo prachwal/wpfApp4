@@ -7,8 +7,11 @@ namespace WpfApp4.Emu.Machines.ZxSpectrum;
 /// </summary>
 public sealed class ZxKeyboard : IDevice
 {
-    public const long KeyHoldTStates = 75_000;
-    public const long KeyReleaseTStates = 75_000;
+    // About 2 frames down and 5 frames up. The ROM tracks keys in two KSTATE slots that stay busy for a few
+    // frames after release; with a shorter gap it drops characters and merges double letters. Measured with
+    // the original 48K and 128K ROMs: gaps of 3 frames or less lose input, 4 or more do not.
+    public const long KeyHoldTStates = 142_000;
+    public const long KeyReleaseTStates = 355_000;
 
     private const int CapsShiftRow = 0;
     private const int CapsShiftCol = 0;

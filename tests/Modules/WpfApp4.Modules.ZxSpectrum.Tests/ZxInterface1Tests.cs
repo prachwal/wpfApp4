@@ -396,7 +396,7 @@ public sealed class ZxInterface1Tests(ITestOutputHelper output)
     }
 
     /// <summary>A machine driven through its keyboard matrix, with the screen read back as text.</summary>
-    private sealed class Spectrum
+    internal sealed class Spectrum
     {
         private readonly byte[] _rom;
         private readonly BuiltMachine _built;

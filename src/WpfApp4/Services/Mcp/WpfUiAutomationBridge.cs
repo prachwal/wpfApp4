@@ -320,8 +320,14 @@ public static class WpfUiAutomationBridge
         string? text,
         ICommandRegistry? commandRegistry,
         bool toElement,
+        int holdMs,
         CancellationToken cancellationToken)
     {
+        if (toElement && !string.IsNullOrWhiteSpace(keys))
+        {
+            return SendKeyToElementAsync(windowIndex, titleContains, keys, text, commandRegistry, holdMs, cancellationToken);
+        }
+
         return InvokeOnUiAsync(() =>
         {
             if (!TryResolveWindow(windowIndex, titleContains, out int resolvedIndex, out Window? window) || window is null)
@@ -336,16 +342,6 @@ public static class WpfUiAutomationBridge
                     return new UiInteractResult(false, $"Could not parse key chord '{keys}'.");
                 }
 
-                if (toElement)
-                {
-                    UiInteractResult sent = SendKeyToElement(window, resolvedIndex, key, modifiers);
-                    if (!sent.Success || string.IsNullOrEmpty(text))
-                    {
-                        return sent;
-                    }
-
-                    keys = null;
-                }
             }
 
             if (!string.IsNullOrWhiteSpace(keys) && TryParseKeyChord(keys, out Key appKey, out ModifierKeys appModifiers))
@@ -417,28 +413,78 @@ public static class WpfUiAutomationBridge
         }, cancellationToken);
     }
 
+    private sealed record HeldKey(UiInteractResult Result, UIElement? Target, PresentationSource? Source, Key Key, ModifierKeys Modifiers);
+
     /// <summary>
-    /// Raises PreviewKeyDown/Up on the focused element (skipping application shortcuts), so emulator
-    /// keyboard behaviors receive the chord together with its modifiers.
+    /// Raises PreviewKeyDown on the focused element (skipping application shortcuts), so emulator keyboard
+    /// behaviors receive the chord with its modifiers, and releases it after <paramref name="holdMs"/>.
+    /// The pause is needed because an emulated machine only sees keys that are down while it scans them.
     /// </summary>
-    private static UiInteractResult SendKeyToElement(Window window, int windowIndex, Key key, ModifierKeys modifiers)
+    private static async Task<UiInteractResult> SendKeyToElementAsync(
+        int? windowIndex,
+        string? titleContains,
+        string keys,
+        string? text,
+        ICommandRegistry? commandRegistry,
+        int holdMs,
+        CancellationToken cancellationToken)
     {
+        HeldKey held = await InvokeOnUiAsync(() => PressKeyOnElement(windowIndex, titleContains, keys), cancellationToken).ConfigureAwait(false);
+        if (held.Target is not { } target || held.Source is not { } source)
+        {
+            return held.Result;
+        }
+
+        try
+        {
+            await Task.Delay(holdMs, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            // Always release, also after cancellation: a stuck key would corrupt later input.
+            _ = await InvokeOnUiAsync(
+                () => RaiseKey(target, source, held.Key, held.Modifiers, Keyboard.PreviewKeyUpEvent),
+                CancellationToken.None).ConfigureAwait(false);
+        }
+
+        return string.IsNullOrEmpty(text)
+            ? held.Result
+            : await SendKeyboardAsync(windowIndex, titleContains, null, text, commandRegistry, false, holdMs, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static HeldKey PressKeyOnElement(int? windowIndex, string? titleContains, string keys)
+    {
+        static HeldKey Fail(string message) => new(new UiInteractResult(false, message), null, null, Key.None, ModifierKeys.None);
+
+        if (!TryResolveWindow(windowIndex, titleContains, out int resolvedIndex, out Window? window) || window is null)
+        {
+            return Fail("Target window was not found.");
+        }
+
+        if (!TryParseKeyChord(keys, out Key key, out ModifierKeys modifiers))
+        {
+            return Fail($"Could not parse key chord '{keys}'.");
+        }
+
         if ((Keyboard.FocusedElement ?? FocusManager.GetFocusedElement(window)) is not UIElement target
             || PresentationSource.FromVisual(window) is not { } source)
         {
-            return new UiInteractResult(false, "No focused element. Focus one first with ui_interact action 'focus'.");
+            return Fail("No focused element. Focus one first with ui_interact action 'focus'.");
         }
 
+        bool handled = RaiseKey(target, source, key, modifiers, Keyboard.PreviewKeyDownEvent);
+        UiInteractResult result = new(true, $"Sent '{key}' ({modifiers}) to {target.GetType().Name}; handled={handled}.", $"w{resolvedIndex}");
+        return new HeldKey(result, target, source, key, modifiers);
+    }
+
+    private static bool RaiseKey(UIElement target, PresentationSource source, Key key, ModifierKeys modifiers, RoutedEvent routedEvent)
+    {
         InputModifiers.Override = modifiers;
         try
         {
-            KeyEventArgs down = new(Keyboard.PrimaryDevice, source, Environment.TickCount, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
-            target.RaiseEvent(down);
-            target.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, Environment.TickCount, key) { RoutedEvent = Keyboard.PreviewKeyUpEvent });
-            return new UiInteractResult(
-                true,
-                $"Sent '{key}' ({modifiers}) to {target.GetType().Name}; handled={down.Handled}.",
-                $"w{windowIndex}");
+            KeyEventArgs args = new(Keyboard.PrimaryDevice, source, Environment.TickCount, key) { RoutedEvent = routedEvent };
+            target.RaiseEvent(args);
+            return args.Handled;
         }
         finally
         {

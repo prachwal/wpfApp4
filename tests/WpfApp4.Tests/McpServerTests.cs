@@ -337,6 +337,51 @@ public sealed class McpServerTests
         Assert.Null(ejected["microdrives"]![0]!["cartridge"]);
     }
 
+    [Theory]
+    [InlineData(" ")]
+    [InlineData("\r")]
+    [InlineData("\n")]
+    [InlineData(" 1\r")]
+    public async Task EmulatorControl_SendText_AcceptsWhitespaceKeys(string text)
+    {
+        FakeEmulator emulator = new();
+        using McpServerHostedService server = CreateServer(emulator: emulator);
+        string arguments = new JsonObject { ["action"] = "send_text", ["text"] = text }.ToJsonString();
+
+        (bool error, _) = await CallToolAsync(server, "emulator_control", arguments);
+
+        Assert.False(error);
+        Assert.Equal([text], emulator.Typed);
+    }
+
+    [Theory]
+    [InlineData("""{"action":"send_text"}""")]
+    [InlineData("""{"action":"send_text","text":""}""")]
+    public async Task EmulatorControl_SendText_RejectsMissingText(string arguments)
+    {
+        FakeEmulator emulator = new();
+        using McpServerHostedService server = CreateServer(emulator: emulator);
+
+        (bool error, _) = await CallToolAsync(server, "emulator_control", arguments);
+
+        Assert.True(error);
+        Assert.Empty(emulator.Typed);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(5001)]
+    public async Task KeyboardSend_HoldMsOutOfRange_IsRejected(int holdMs)
+    {
+        using McpServerHostedService server = CreateServer();
+
+        (bool error, JsonObject payload) = await CallToolAsync(server, "keyboard_send",
+            $$"""{"keys":"Down","toElement":true,"holdMs":{{holdMs}}}""");
+
+        Assert.True(error);
+        Assert.Contains("holdMs", payload["error"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task EmulatorMedia_CartridgeInsertAndEject_UsesCartridgeContract()
     {
@@ -419,7 +464,14 @@ public sealed class McpServerTests
         public bool EjectDisk(int driveIndex = 0) => false;
         public bool LoadTape(string filePath) => false;
         public bool TapeControl(string action) => false;
-        public bool SendText(string text) => true;
+        public List<string> Typed { get; } = [];
+
+        public bool SendText(string text)
+        {
+            Typed.Add(text);
+            return true;
+        }
+
         public bool ShowScanlines { get; set; }
         public MonitorPhosphorMode PhosphorMode { get; set; }
         public bool EnableFrameBlending { get; set; }
