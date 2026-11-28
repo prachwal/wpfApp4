@@ -57,6 +57,17 @@ public interface IEmulatorJoystickController
 }
 
 /// <summary>
+/// Optional contract for machines whose joystick port is a removable add-on (ZX Spectrum Kempston).
+/// Changing the attachment power-cycles the machine, as on real hardware.
+/// </summary>
+public interface IEmulatorJoystickInterface
+{
+    string JoystickInterfaceName { get; }
+
+    bool IsJoystickInterfaceAttached { get; set; }
+}
+
+/// <summary>
 /// Optional contract for machines with a cartridge slot.
 /// </summary>
 public interface IEmulatorCartridgeController

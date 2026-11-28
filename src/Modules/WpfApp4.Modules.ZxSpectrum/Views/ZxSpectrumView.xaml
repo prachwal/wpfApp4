@@ -447,6 +447,12 @@
                 </StackPanel>
               </Grid>
 
+              <CheckBox AutomationProperties.AutomationId="ZxKempstonAttachedCheckBox"
+                        Content="{Binding Loc[Zx_KempstonAttached]}"
+                        IsChecked="{Binding DataContext.IsKempstonAttached, RelativeSource={RelativeSource AncestorType=UserControl}, Mode=TwoWay}"
+                        ToolTip="{Binding Loc[Zx_KempstonAttachedHint]}"
+                        Margin="0,0,0,8" />
+
               <Grid Margin="0,0,0,10">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="Auto" />

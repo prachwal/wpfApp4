@@ -385,14 +385,14 @@ public sealed class AmstradViewModelTests
         bus.SetJoystick(1, JoystickButtons.Up | JoystickButtons.Fire);
         Assert.Equal(JoystickButtons.Up | JoystickButtons.Fire, bus.GetJoystick(1));
         Assert.Equal(JoystickButtons.None, bus.GetJoystick(2));
-        Assert.Equal((byte)(0xFF ^ 0x21), keyboard.ReadRow(9));
+        Assert.Equal((byte)(0xFF ^ 0x11), keyboard.ReadRow(9));
         Assert.Equal((byte)0xFF, keyboard.ReadRow(6));
 
         bus.SetJoystick(2, JoystickButtons.Down | JoystickButtons.Right | JoystickButtons.Fire);
         Assert.Equal(JoystickButtons.Down | JoystickButtons.Right | JoystickButtons.Fire, bus.GetJoystick(2));
         Assert.Equal(JoystickButtons.Up | JoystickButtons.Fire, bus.GetJoystick(1));
-        Assert.Equal((byte)(0xFF ^ 0x2A), keyboard.ReadRow(6));
-        Assert.Equal((byte)(0xFF ^ 0x21), keyboard.ReadRow(9));
+        Assert.Equal((byte)(0xFF ^ 0x1A), keyboard.ReadRow(6));
+        Assert.Equal((byte)(0xFF ^ 0x11), keyboard.ReadRow(9));
 
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => bus.SetJoystick(0, JoystickButtons.None));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => bus.SetJoystick(3, JoystickButtons.None));

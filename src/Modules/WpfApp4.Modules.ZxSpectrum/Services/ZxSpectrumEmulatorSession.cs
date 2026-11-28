@@ -389,6 +389,32 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
         return read;
     }
 
+    private bool _isKempstonAttached = true;
+
+    /// <summary>Kempston interface presence; survives model changes and machine rebuilds.</summary>
+    public bool IsKempstonAttached
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _isKempstonAttached;
+            }
+        }
+
+        set
+        {
+            lock (_sync)
+            {
+                _isKempstonAttached = value;
+                if (_built is not null && _built.Devices.TryGetValue("bus", out IDevice? dev) && dev is ZxBus bus)
+                {
+                    bus.IsKempstonAttached = value;
+                }
+            }
+        }
+    }
+
     public void SetJoystick(int port, JoystickButtons buttons)
     {
         if (port != 1)
@@ -839,6 +865,11 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
         }
 
         _built = ZxMachine.Create(SelectedModel, romBytes);
+        if (_built.Devices.TryGetValue("bus", out IDevice? builtDevice) && builtDevice is ZxBus builtBus)
+        {
+            builtBus.IsKempstonAttached = _isKempstonAttached;
+        }
+
         HasValidRoms = true;
         RomSourceDescription = SelectedModel.RomFileName;
         TotalCycles = 0;

@@ -228,6 +228,98 @@ public sealed class ZxSpectrumViewModelTests
         Assert.Null(session.MountedTapePath);
     }
 
+    private static ZxBus CreateBus()
+    {
+        ZxSpectrumModel model = ZxSpectrumModel.FindById("zx48")!;
+        ZxUla ula = new(model.FrameTStates);
+        return new ZxBus(model, new ZxMemory(model, new byte[16_384]), ula, new ZxKeyboard(ula), new ZxTapeDeck());
+    }
+
+    [Theory]
+    [InlineData(0x001F)]
+    [InlineData(0xFF1F)]
+    [InlineData(0x00DF)] // only A5 is decoded
+    [InlineData(0x00DE)] // even port: the joystick wins over the ULA
+    public void Kempston_RespondsToAnyPortWithA5Low_ActiveHigh(int port)
+    {
+        ZxBus bus = CreateBus();
+        Assert.True(bus.IsKempstonAttached);
+        Assert.Equal(0x00, bus.In((ushort)port));
+
+        bus.SetJoystick(1, JoystickButtons.Up | JoystickButtons.Fire);
+
+        Assert.Equal(0x18, bus.In((ushort)port));
+    }
+
+    [Fact]
+    public void Kempston_DoesNotAnswerKeyboardPortsWithA5High()
+    {
+        ZxBus bus = CreateBus();
+        byte idle = bus.In(0xFEFE);
+
+        bus.SetJoystick(1, JoystickButtons.Fire);
+
+        Assert.Equal(idle, bus.In(0xFEFE));
+    }
+
+    [Theory]
+    [InlineData(JoystickButtons.Right, 1)]
+    [InlineData(JoystickButtons.Left, 2)]
+    [InlineData(JoystickButtons.Down, 4)]
+    [InlineData(JoystickButtons.Up, 8)]
+    [InlineData(JoystickButtons.Fire, 16)]
+    [InlineData(JoystickButtons.Up | JoystickButtons.Right, 9)]
+    // A real stick has eight positions: opposite contacts cannot close together.
+    [InlineData(JoystickButtons.Up | JoystickButtons.Down | JoystickButtons.Right, 1)]
+    [InlineData(JoystickButtons.Left | JoystickButtons.Right | JoystickButtons.Up | JoystickButtons.Fire, 24)]
+    public void Kempston_ReturnsTheValuesFromTheManual(JoystickButtons buttons, int expected)
+    {
+        ZxBus bus = CreateBus();
+
+        bus.SetJoystick(1, buttons);
+
+        Assert.Equal((byte)expected, bus.In(0x001F));
+    }
+
+    [Fact]
+    public void Kempston_Detached_PortReadsIdleBus()
+    {
+        ZxBus bus = CreateBus();
+        bus.SetJoystick(1, JoystickButtons.Fire);
+
+        bus.IsKempstonAttached = false;
+
+        Assert.Equal(0xFF, bus.In(0x001F));
+    }
+
+    [Fact]
+    public void ZxSpectrumViewModel_DetachingKempston_PowerCyclesAndPersists()
+    {
+        using ZxSpectrumEmulatorSession session = new();
+        StubUserSettingsService settings = new();
+        using ZxSpectrumViewModel vm = new(session, settings, new StubLocalizationService());
+        _ = Assert.IsAssignableFrom<IEmulatorJoystickInterface>(vm);
+        Assert.Equal("Kempston", vm.JoystickInterfaceName);
+        Assert.True(vm.IsJoystickInterfaceAttached);
+        bool initialized = session.EnsureInitialized();
+        if (initialized)
+        {
+            _ = session.StepAndPublishFrame();
+            Assert.True(session.TotalCycles > 0);
+        }
+
+        vm.IsJoystickInterfaceAttached = false;
+
+        Assert.False(session.IsKempstonAttached);
+        Assert.Equal(0, session.TotalCycles);
+        Assert.False(vm.SetJoystick(1, false, false, false, false, true));
+
+        using ZxSpectrumEmulatorSession restoredSession = new();
+        using ZxSpectrumViewModel restored = new(restoredSession, settings, new StubLocalizationService());
+        Assert.False(restored.IsKempstonAttached);
+        Assert.False(restoredSession.IsKempstonAttached);
+    }
+
     [Fact]
     public void ZxControllerViewModel_MapsFakeGamepadOntoKempstonPort1()
     {

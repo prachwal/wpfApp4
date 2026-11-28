@@ -1111,6 +1111,12 @@
   <data name="Emulator_FrameBlendButton" xml:space="preserve">
     <value>Poświata CRT</value>
   </data>
+  <data name="Zx_KempstonAttached" xml:space="preserve">
+    <value>Interfejs podłączony</value>
+  </data>
+  <data name="Zx_KempstonAttachedHint" xml:space="preserve">
+    <value>Podłączenie i odłączenie resetuje maszynę, jak na prawdziwym sprzęcie.</value>
+  </data>
   <data name="Debugger_Step" xml:space="preserve">
     <value>Krok</value>
   </data>

@@ -7,7 +7,7 @@
   - `windows_list` / `window_control`: list, activate, minimize, maximize, restore, move/resize, close, or screenshot (`RenderTargetBitmap` PNG) any open window.
   - `ui_inspect_tree` / `ui_interact`: inspect every element in the WPF visual tree (`elementPath`, type, name, `AutomationId`, text, bounds, `DataContext`) and click, set text, select ComboBox/ListBox items, toggle, focus, or read element/ViewModel properties.
   - `keyboard_send` / `commands_execute`: send key chords (`Ctrl+4`, `Ctrl+K`, `Enter`, `Escape`, etc.) and text input, or execute registered commands directly. App shortcuts win by default; with `toElement: true` the chord goes to the focused element (focus the emulator screen with `ui_interact` first), so `Ctrl+1` etc. reach the emulated machine.
-  - `emulator_control`: power, run, reset, profile, `set_speed`, `set_display` (scanlines, frame blending, phosphor), `set_joystick` (state is held until `buttons: []`), save states, PNG/WAV, `send_text`, and the debugger (`debug_*`, including `debug_read_memory`). The response reports `display`, `speed`, `joystickPorts` and `cartridgeInserted`.
+  - `emulator_control`: power, run, reset, profile, `set_speed`, `set_display` (scanlines, frame blending, phosphor), `set_joystick` (state is held until `buttons: []`), `set_joystick_interface` (removable ZX Kempston; resets the machine), save states, PNG/WAV, `send_text`, and the debugger (`debug_*`, including `debug_read_memory`). The response reports `display`, `speed`, `joystickPorts` and `cartridgeInserted`.
   - `emulator_media`: disk, tape and cartridge (`cartridge_insert` / `cartridge_eject`) operations.
   - A new user-facing emulator feature must also be reachable and observable through these tools, backed by a contract in `EmulatorExtensionContracts.cs`.
   - `screen_screenshot` / `renderer_capture`: capture PNG screenshots of any app window, the desktop screen, or the live `IRasterDisplaySurface` framebuffer (raw or PAR-corrected) with geometry & telemetry.
@@ -42,6 +42,9 @@ When a change touches an emulated machine (`src/Emulation/WpfApp4.Emu.Machines.*
 - Change a status with `set -Machine <id> -Key <capability> -Status <implemented|partial|missing|n/a> [-Todo "..."] [-ClearTodo]`.
 - New machine: `new -Machine <id> -Name <name> -Module <assembly> -Models a,b -Formats .x,.y` creates it with everything `missing`; add the roadmap row, then turn statuses to `implemented` as you build.
 - Finish with `validate`. Verify behaviour in the running app through MCP.
+
+## Emulated Hardware Fidelity
+- Joysticks and other peripherals behave like the original hardware (decoding, bit layout, active level, wiring quirks), not like a convenient host abstraction. Cite the source in the change when it is not already in the code, and cover the quirk with a test.
 
 ## Token & Model Optimization
 - **Always pick the cheapest sensible model tier** when invoking subagents (`invoke_subagent`):

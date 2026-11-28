@@ -172,12 +172,12 @@ public sealed class CpcBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<CpcFr
         return count;
     }
 
-    // --- joystick: port 1 = wiersz 9, port 2 = wiersz 6 (↑ ↓ ← → = bity 0–3, ogień = fire 1, bit 5) ---
+    // --- joystick: port 1 = wiersz 9, port 2 = wiersz 6 (↑ ↓ ← → = bity 0–3, ogień = Fire 2, bit 4 – pin 6, jedyny przycisk zwykłego joysticka) ---
     public int JoystickPorts => 2;
 
     public void SetJoystick(int port, JoystickButtons buttons)
     {
-        byte bits = (byte)(((int)buttons & 0x0F) | ((buttons & JoystickButtons.Fire) != 0 ? 0x20 : 0));
+        byte bits = (byte)(((int)buttons & 0x0F) | ((buttons & JoystickButtons.Fire) != 0 ? 0x10 : 0));
         switch (port)
         {
             case 1:

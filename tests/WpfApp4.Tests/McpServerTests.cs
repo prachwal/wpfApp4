@@ -182,7 +182,7 @@ public sealed class McpServerTests
                  {
                      "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close",
                      "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect",
-                     "debug_read_memory", "set_display", "set_speed", "set_joystick"
+                     "debug_read_memory", "set_display", "set_speed", "set_joystick", "set_joystick_interface"
                  })
         {
             Assert.Contains(expected, actionValues);
@@ -267,6 +267,30 @@ public sealed class McpServerTests
     }
 
     [Fact]
+    public async Task EmulatorControl_SetJoystickInterface_TogglesAndGuardsJoystick()
+    {
+        FakeEmulator emulator = new();
+        using McpServerHostedService server = CreateServer(emulator: emulator);
+
+        (bool missing, _) = await CallToolAsync(server, "emulator_control", """{"action":"set_joystick_interface"}""");
+        Assert.True(missing);
+        Assert.True(emulator.IsJoystickInterfaceAttached);
+
+        (bool error, JsonObject payload) = await CallToolAsync(server, "emulator_control",
+            """{"action":"set_joystick_interface","attached":false}""");
+        Assert.False(error);
+        Assert.False(emulator.IsJoystickInterfaceAttached);
+        Assert.False(payload["joystickInterface"]!["attached"]!.GetValue<bool>());
+        Assert.Equal("Fake interface", payload["joystickInterface"]!["name"]!.GetValue<string>());
+
+        (bool detachedError, JsonObject detached) = await CallToolAsync(server, "emulator_control",
+            """{"action":"set_joystick","buttons":["fire"]}""");
+        Assert.True(detachedError);
+        Assert.Contains("not attached", detached["error"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal(default, emulator.Joystick);
+    }
+
+    [Fact]
     public async Task EmulatorMedia_CartridgeInsertAndEject_UsesCartridgeContract()
     {
         using McpServerHostedService server = CreateServer(emulator: new FakeEmulator());
@@ -287,8 +311,12 @@ public sealed class McpServerTests
         IEmulatorSpeedController,
         IEmulatorJoystickController,
         IEmulatorCartridgeController,
+        IEmulatorJoystickInterface,
         IEmulatorDebuggerController
     {
+        public string JoystickInterfaceName => "Fake interface";
+        public bool IsJoystickInterfaceAttached { get; set; } = true;
+
         public (int Port, bool Up, bool Down, bool Left, bool Right, bool Fire) Joystick { get; private set; }
         public string MachineId => "fake";
         public bool IsPoweredOn => true;

@@ -31,6 +31,7 @@ public sealed partial class ZxSpectrumViewModel :
     IEmulatorDisplayOptions,
     IEmulatorSpeedController,
     IEmulatorJoystickController,
+    IEmulatorJoystickInterface,
     IEmulatorProfileSelector,
     IEmulatorStateController,
     IEmulatorDebuggerController,
@@ -94,6 +95,14 @@ public sealed partial class ZxSpectrumViewModel :
             clearBreakpoints: ClearBreakpoints,
             getBreakpoints: GetBreakpoints,
             defaultMemoryAddressHex: "4000");
+
+        if (_userSettingsService.Current.MachineProfiles.TryGetValue(KempstonSettingKey, out string? savedKempston)
+            && string.Equals(savedKempston, KempstonDetached, StringComparison.OrdinalIgnoreCase))
+        {
+            _session.IsKempstonAttached = false;
+        }
+
+        IsKempstonAttached = _session.IsKempstonAttached;
 
         if (_userSettingsService.Current.MachineProfiles.TryGetValue(MachineId, out string? savedProfileId)
             && !string.IsNullOrWhiteSpace(savedProfileId))
@@ -689,9 +698,40 @@ public sealed partial class ZxSpectrumViewModel :
 
     public IReadOnlyList<int> JoystickPorts => [1];
 
+    private const string KempstonSettingKey = "zxspectrum.kempston";
+    private const string KempstonDetached = "detached";
+
+    public string JoystickInterfaceName => "Kempston";
+
+    public bool IsJoystickInterfaceAttached
+    {
+        get => IsKempstonAttached;
+        set => IsKempstonAttached = value;
+    }
+
+    [ObservableProperty]
+    public partial bool IsKempstonAttached { get; set; } = true;
+
+    partial void OnIsKempstonAttachedChanged(bool value)
+    {
+        // The session already matches while the saved value is being loaded.
+        if (_session.IsKempstonAttached == value)
+        {
+            return;
+        }
+
+        _session.IsKempstonAttached = value;
+        if (IsPoweredOn)
+        {
+            _ = Reset();
+        }
+
+        PersistMachineSetting(KempstonSettingKey, value ? "attached" : KempstonDetached);
+    }
+
     public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire)
     {
-        if (!JoystickPorts.Contains(port))
+        if (!IsKempstonAttached || !JoystickPorts.Contains(port))
         {
             return false;
         }
@@ -1210,13 +1250,15 @@ public sealed partial class ZxSpectrumViewModel :
         DispatchUi(() => AudioBadgeText = badge);
     }
 
-    private void PersistSelectedProfile(string profileId)
+    private void PersistSelectedProfile(string profileId) => PersistMachineSetting(MachineId, profileId);
+
+    private void PersistMachineSetting(string key, string value)
     {
         _ = _userSettingsService.UpdateAsync(settings =>
         {
             Dictionary<string, string> profiles = new(settings.MachineProfiles, StringComparer.OrdinalIgnoreCase)
             {
-                [MachineId] = profileId
+                [key] = value
             };
             return settings with { MachineProfiles = profiles };
         });

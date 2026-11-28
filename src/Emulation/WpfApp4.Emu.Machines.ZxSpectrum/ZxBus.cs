@@ -70,6 +70,12 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
 
     public Upd765? Fdc { get; }
 
+    /// <summary>
+    /// Whether the Kempston joystick interface is plugged into the edge connector. Without it nothing
+    /// drives port 31. Real hardware is plugged only with the power off, so reset after changing this.
+    /// </summary>
+    public bool IsKempstonAttached { get; set; } = true;
+
     public void AttachCpu(IInterruptible cpu) => _cpu = cpu ?? throw new ArgumentNullException(nameof(cpu));
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -80,7 +86,9 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
 
     public byte In(ushort port)
     {
-        if ((port & 0xFF) == 0x1F)
+        // Kempston: only A5 is decoded (software uses IN 31; Fuse calls this "loose" decoding).
+        // It takes priority when the same address also selects the ULA keyboard.
+        if (IsKempstonAttached && (port & 0x20) == 0)
         {
             return _kempstonByte;
         }
@@ -315,6 +323,12 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
     {
         ArgumentOutOfRangeException.ThrowIfNotEqual(port, 1);
         _joystick1 = buttons;
+
+        // 000FUDLR, 1 = closed contact. An eight-way stick cannot close opposite contacts together.
+        const JoystickButtons Horizontal = JoystickButtons.Left | JoystickButtons.Right;
+        const JoystickButtons Vertical = JoystickButtons.Up | JoystickButtons.Down;
+        if ((buttons & Horizontal) == Horizontal) buttons &= ~Horizontal;
+        if ((buttons & Vertical) == Vertical) buttons &= ~Vertical;
 
         byte value = 0;
         if ((buttons & JoystickButtons.Right) != 0)

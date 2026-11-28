@@ -1111,6 +1111,12 @@
   <data name="Emulator_FrameBlendButton" xml:space="preserve">
     <value>CRT Blend</value>
   </data>
+  <data name="Zx_KempstonAttached" xml:space="preserve">
+    <value>Interface attached</value>
+  </data>
+  <data name="Zx_KempstonAttachedHint" xml:space="preserve">
+    <value>Plugging or unplugging resets the machine, as on real hardware.</value>
+  </data>
   <data name="Debugger_Step" xml:space="preserve">
     <value>Step</value>
   </data>

@@ -32,7 +32,9 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
     private long _ayRemainder;
     private long _frameVersion;
     private short _lastSample;
-    private byte _r15;
+    // Pins 6/7 float high and pin 8 is low until software drives them through PSG port B (R15).
+    private const byte IdleRegister15 = 0x0F;
+    private byte _r15 = IdleRegister15;
     private int _resetRequested;
 
     public MsxBus(MsxMemory memory, MsxKeyboard keyboard, MsxDiskInterface? disk = null)
@@ -102,7 +104,7 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
         Keyboard.Reset();
         Disk?.Reset();
         PortC = 0;
-        _r15 = 0;
+        _r15 = IdleRegister15;
         UpdateJoystickPort();
         _frameCycle = 0;
         _nextLine = 0;
@@ -243,8 +245,20 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
     public JoystickButtons GetJoystick(int port) => port is 1 or 2 ? _joysticks[port - 1] : throw new ArgumentOutOfRangeException(nameof(port));
 
     // JoystickButtons (Up=1, Down=2, Left=4, Right=8, Fire=16) ma ten sam układ bitów co R14.
-    private void UpdateJoystickPort() =>
-        Ay.PortAInput = (byte)(0xC0 | (~(byte)_joysticks[(_r15 >> 6) & 1] & 0x3F));
+    private void UpdateJoystickPort()
+    {
+        int port = (_r15 >> 6) & 1;
+
+        // A standard stick returns its contacts to pin 8 (R15 bit 4 / 5): with that pin high nothing reads pressed.
+        bool pin8High = (_r15 & (0x10 << port)) != 0;
+        int value = 0xC0 | (~(pin8High ? 0 : (int)_joysticks[port]) & 0x3F);
+
+        // Pins 6 and 7 are bidirectional: software driving one low (R15 bits 0-3) reads that trigger as 0.
+        if ((_r15 & (0x01 << (port * 2))) == 0) value &= ~0x10;
+        if ((_r15 & (0x02 << (port * 2))) == 0) value &= ~0x20;
+
+        Ay.PortAInput = (byte)value;
+    }
 
     // --- port kartridża: włożenie/wysunięcie i Reset zgłaszają impuls /RESET (odbiera MsxCpuCore) ---
     public IMsxCartridge? Cartridge => Memory.Cartridge;

@@ -17,6 +17,40 @@ namespace WpfApp4.Modules.Msx.Tests;
 
 public sealed class MsxViewModelTests
 {
+    // PSG access on the MSX: register number to port $A0, value to $A1, read back from $A2.
+    private static byte ReadJoystick(MsxBus bus, byte register15)
+    {
+        bus.Out(0xA0, 7);
+        bus.Out(0xA1, 0x80); // port B output, port A input
+        bus.Out(0xA0, 15);
+        bus.Out(0xA1, register15);
+        bus.Out(0xA0, 14);
+        return bus.In(0xA2);
+    }
+
+    [Theory]
+    [InlineData(0x0F, 0xEE)] // port 1, pin 8 low, pins 6/7 high: up + fire pressed
+    [InlineData(0x1F, 0xFF)] // pin 8 of port 1 high: the stick has no return path
+    [InlineData(0x2F, 0xEE)] // pin 8 of port 2 does not affect port 1
+    [InlineData(0x0E, 0xEE)] // trigger A already pressed while pin 6 is driven low
+    [InlineData(0x4F, 0xFF)] // port 2 selected, nothing held there
+    public void MsxJoystick_FollowsRegister15LikeOriginalHardware(int register15, int expected)
+    {
+        MsxBus bus = new(new MsxMemory(new byte[32_768]), new MsxKeyboard(MsxKeyboard.ForBios(new byte[32_768])), null);
+        bus.SetJoystick(1, JoystickButtons.Up | JoystickButtons.Fire);
+
+        Assert.Equal((byte)expected, ReadJoystick(bus, (byte)register15));
+    }
+
+    [Fact]
+    public void MsxJoystick_TriggerPinDrivenLow_ReadsAsPressed()
+    {
+        MsxBus bus = new(new MsxMemory(new byte[32_768]), new MsxKeyboard(MsxKeyboard.ForBios(new byte[32_768])), null);
+
+        Assert.Equal(0xFF, ReadJoystick(bus, 0x0F));
+        Assert.Equal(0xEF, ReadJoystick(bus, 0x0E));
+    }
+
     private sealed class StubLocalizationService : ILocalizationService
     {
         public CultureInfo CurrentCulture { get; private set; } = CultureInfo.GetCultureInfo("en-US");
