@@ -7,10 +7,10 @@ using WpfApp4.Services;
 namespace WpfApp4.ViewModels;
 
 /// <summary>
-/// Live MOS 6502 CPU &amp; 64 KB RAM Debugger ViewModel for Atari 800 / 800XL
+/// Live MOS 6502 CPU &amp; 64 KB RAM debugger ViewModel
 /// (registers PC/A/X/Y/SP/P, disassembler, breakpoints, hex memory inspector).
 /// </summary>
-public sealed partial class Atari800DebuggerViewModel : ObservableObject
+public sealed partial class Mos6502DebuggerViewModel : ObservableObject
 {
     private readonly Func<bool> _isAvailable;
     private readonly Func<IReadOnlyList<CpuRegisterSnapshot>> _readRegisters;
@@ -23,7 +23,7 @@ public sealed partial class Atari800DebuggerViewModel : ObservableObject
     private readonly Func<IReadOnlyList<ushort>> _getBreakpoints;
     private readonly ushort _defaultMemoryAddress;
 
-    public Atari800DebuggerViewModel(
+    public Mos6502DebuggerViewModel(
         string title,
         ILocalizationService localizationService,
         Func<bool> isAvailable,

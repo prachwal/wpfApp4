@@ -1,10 +1,10 @@
 using System.Globalization;
 using System.Text;
 
-namespace WpfApp4.Emu.Machines.Atari800;
+namespace WpfApp4.Emu.Cpu.Mos6502;
 
 /// <summary>
-/// Compact MOS 6502 disassembler for the live Atari 800/800XL CPU debugger.
+/// Compact MOS 6502 disassembler for the live CPU debuggers.
 /// </summary>
 public static class Disassembler6502
 {

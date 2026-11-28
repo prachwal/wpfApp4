@@ -82,7 +82,7 @@ public sealed partial class Atari800ViewModel :
         AvailableProfileIds = [.. AvailableProfiles.Select(p => p.Id)];
         AvailablePhosphorModes = Enum.GetValues<MonitorPhosphorMode>();
         Controller = new Atari800ControllerViewModel(_session, _userSettingsService, _localizationService, gamepadInputService);
-        Debugger = new Atari800DebuggerViewModel(
+        Debugger = new Mos6502DebuggerViewModel(
             title: "Atari 800 · MOS 6502 Debugger",
             localizationService: _localizationService,
             isAvailable: () => IsPoweredOn && _session.EnsureInitialized(),
@@ -155,7 +155,7 @@ public sealed partial class Atari800ViewModel :
 
     public Atari800ControllerViewModel Controller { get; }
 
-    public Atari800DebuggerViewModel Debugger { get; }
+    public Mos6502DebuggerViewModel Debugger { get; }
 
     [ObservableProperty]
     public partial bool ShowDebugger { get; set; }

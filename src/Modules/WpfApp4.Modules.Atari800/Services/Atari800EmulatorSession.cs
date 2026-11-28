@@ -1,4 +1,5 @@
 using System.IO;
+using WpfApp4.Emu.Cpu.Mos6502;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Machines.Atari800;
