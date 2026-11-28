@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>WpfApp4.Emu.Cpu.I8080</RootNamespace>
+    <AssemblyName>WpfApp4.Emu.Cpu.I8080</AssemblyName>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\WpfApp4.Emu.Abstractions\WpfApp4.Emu.Abstractions.csproj" />
+    <!-- Tabela cykli pochodzi z projektu na licencji MIT; atrybucja jedzie razem z buildem. -->
+    <None Include="LICENSE.txt" Link="licenses/Cpu8080-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
