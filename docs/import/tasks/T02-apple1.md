@@ -10,17 +10,17 @@ Uwaga: moduł Atari ma własną klasę PIA; przed przeniesieniem `Pia6820` spraw
 
 ## Rozpoznanie
 
-- [ ] **T02.01** Przeczytany kod i testy źródłowe; zależności przypisane do istniejących typów w wpfApp4 (nic nie powielamy).
-- [ ] **T02.02** `import_drift` przejrzany dla współdzielonych projektów, których używa zadanie. Żaden różniący się plik nie jest nadpisywany wersją z wpf-app.
-- [ ] **T02.03** Lista potrzebnych ROM-ów z rozmiarem i CRC32; pliki tylko lokalnie w `roms/`. Brak ROM-u lub praw do niego zapisany jako blokada.
+- [x] **T02.01** Przeczytany kod i testy źródłowe; zależności przypisane do istniejących typów w wpfApp4 (nic nie powielamy). — _dowód: Przeczytane Apple1/*, Pia6820, Apple1Roms, PastePacer, FontSource, machine.json i testy; PIA, CassetteDeck, MemoryMapBuilder, Cpu6502, Disassembler6502 i dekoder 2513 to istniejące typy wpfApp4_
+- [x] **T02.02** `import_drift` przejrzany dla współdzielonych projektów, których używa zadanie. Żaden różniący się plik nie jest nadpisywany wersją z wpf-app. — _dowód: import_drift: Devices.C64 różni się w 5 plikach (m.in. TzxPulses), Cpu.Mos6502 w 2; zostają wersje wpfApp4, nic nie nadpisane_
+- [x] **T02.03** Lista potrzebnych ROM-ów z rozmiarem i CRC32; pliki tylko lokalnie w `roms/`. Brak ROM-u lub praw do niego zapisany jako blokada. — _dowód: roms/apple1 lokalnie, ignorowane: woz 256 B CRC A30B6AF5, integer-basic 4096 B 52A2859F, 2513 1024 B D4CA329D, minimonitor 256 B B0DC6934 (identyczny z generowanym w kodzie); brak apple1-aci.rom (256 B) i krusader: PROM ACI opcjonalny, test z nim pomijany; redystrybucji nie robimy_
 
 ## Rdzeń
 
-- [ ] **T02.04** Rdzeń Apple I przeniesiony do `src/Emulation/` (namespace `WpfApp4.*`), dodany do `WpfApp4.slnx`; wersje pakietów tylko w `Directory.Packages.props`.
-- [ ] **T02.05** Zmiany w projektach współdzielonych są tylko dodające, w osobnym commicie, a testy wszystkich maszyn z nich korzystających pozostają zielone.
-- [ ] **T02.06** Testy źródłowe przeniesione do `tests/` w xUnit; pominięte testy wypisane z powodem.
-- [ ] **T02.07** Test na prawdziwym ROM-ie: boot do znaku zachęty i polecenie z wynikiem; pomija się, gdy pliku brak.
-- [ ] **T02.08** (bramka) `import_verify` zielone po przeniesieniu rdzenia (przed pracą nad UI).
+- [x] **T02.04** Rdzeń Apple I przeniesiony do `src/Emulation/` (namespace `WpfApp4.*`), dodany do `WpfApp4.slnx`; wersje pakietów tylko w `Directory.Packages.props`. — _dowód: src/Emulation/WpfApp4.Emu.Machines.Apple1 dodany do WpfApp4.slnx, bez nowych pakietów_
+- [x] **T02.05** Zmiany w projektach współdzielonych są tylko dodające, w osobnym commicie, a testy wszystkich maszyn z nich korzystających pozostają zielone. — _dowód: commit 1a334da: PIA do Devices.C64, Apple1CharacterRom do Abstractions, Machine.RunInstruction; pełny dotnet test zielony, 0 ostrzeżeń_
+- [x] **T02.06** Testy źródłowe przeniesione do `tests/` w xUnit; pominięte testy wypisane z powodem. — _dowód: Apple1MachineTests.cs; pominięte: Krusader i testy hosta AddEmulation (brak ROM-u i takiego hosta), Apple1PastePacer i PcTerminal.Paste (zastępuje je kolejka wejścia), Pia6820Tests (układ już był w wpfApp4, testy wymagają FluentAssertions)_
+- [x] **T02.07** Test na prawdziwym ROM-ie: boot do znaku zachęty i polecenie z wynikiem; pomija się, gdy pliku brak. — _dowód: Apple1RealRomTests: Woz dump pamięci i listing w Integer BASIC wypisuje 42; test ACI pomijany bez PROM-u_
+- [x] **T02.08** (bramka) `import_verify` zielone po przeniesieniu rdzenia (przed pracą nad UI). — _dowód: import_verify zielone po przeniesieniu rdzenia_
 
 ## Moduł i UI
 
