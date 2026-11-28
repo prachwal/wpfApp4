@@ -1,0 +1,71 @@
+using System.IO;
+using System.Text.Json;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using WpfApp4.Configuration;
+using WpfApp4.Modules;
+using WpfApp4.Services;
+using WpfApp4.Services.Modules;
+using Xunit;
+
+namespace WpfApp4.Tests;
+
+/// <summary>Guards docs/emulation/machine-capabilities-checklist.json against drifting from the emulator modules.</summary>
+public sealed class EmulationChecklistTests
+{
+    [Fact]
+    public void Checklist_MachinesAndProfileIds_MatchLoadedEmulatorModules()
+    {
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["App:Modules:Directory"] = "Modules",
+                ["App:Modules:EnableAutoDiscovery"] = "true"
+            })
+            .Build();
+        ModuleCatalog catalog = ModuleLoader.LoadModules(configuration, NullLogger.Instance, AppContext.BaseDirectory);
+
+        ServiceCollection services = new();
+        services.AddSingleton<ILocalizationService, LocalizationService>();
+        services.AddSingleton<IUserSettingsService, JsonUserSettingsService>();
+        services.AddSingleton(Options.Create(new AppOptions()));
+        services.AddLogging();
+        foreach (IAppModule module in catalog.LoadedModules)
+        {
+            module.RegisterServices(services, configuration);
+        }
+
+        using ServiceProvider provider = services.BuildServiceProvider();
+        Dictionary<string, string> actual = provider.GetServices<IEmulatorRuntimeController>().ToDictionary(
+            c => c.MachineId,
+            c => Join(Assert.IsAssignableFrom<IEmulatorProfileSelector>(c).AvailableProfileIds));
+
+        using JsonDocument checklist = JsonDocument.Parse(File.ReadAllText(FindChecklist()));
+        Dictionary<string, string> documented = checklist.RootElement.GetProperty("machines").EnumerateArray().ToDictionary(
+            m => m.GetProperty("machineId").GetString()!,
+            m => Join(m.GetProperty("models").EnumerateArray().Select(p => p.GetString()!)));
+
+        // One "machine: ids" line per machine so a failure shows exactly what to fix.
+        Assert.Equal(Describe(actual), Describe(documented));
+    }
+
+    private static string Join(IEnumerable<string> ids) => string.Join(", ", ids.Order(StringComparer.Ordinal));
+
+    private static string Describe(Dictionary<string, string> machines) =>
+        string.Join('\n', machines.OrderBy(m => m.Key, StringComparer.Ordinal).Select(m => $"{m.Key}: {m.Value}"));
+
+    private static string FindChecklist()
+    {
+        for (DirectoryInfo? dir = new(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "WpfApp4.slnx")))
+            {
+                return Path.Combine(dir.FullName, "docs", "emulation", "machine-capabilities-checklist.json");
+            }
+        }
+
+        throw new FileNotFoundException("WpfApp4.slnx not found above the test output directory.");
+    }
+}

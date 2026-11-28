@@ -1,7 +1,12 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "schemaVersion": "1.0",
   "description": "Konfiguracja checklisty kontraktów i oczekiwanych możliwości dla każdej emulowanej maszyny w WpfApp4.",
+  "statusValues": {
+    "implemented": "Działa.",
+    "partial": "Działa z brakami opisanymi w platformSpecificTodo.",
+    "missing": "Brak, do zrobienia.",
+    "n/a": "Nie dotyczy tej platformy."
+  },
   "contracts": {
     "required": [
       {
@@ -121,7 +126,7 @@
       "video": "VIC-II (PAL/NTSC)",
       "audio": "SID MOS 6581 / 8580",
       "models": ["original", "open", "builtin"],
-      "mediaFormats": [".d64", ".tap", ".t64", ".crt"],
+      "mediaFormats": [".d64", ".g64", ".prg", ".tap", ".t64", ".tzx", ".crt", ".bin"],
       "checklist": {
         "powerOnOff": "implemented",
         "startStopPause": "implemented",
@@ -153,7 +158,7 @@
       "video": "CRTC 6845 + Gate Array",
       "audio": "AY-3-8912 PSG",
       "models": ["cpc464", "cpc6128"],
-      "mediaFormats": [".dsk", ".cdt"],
+      "mediaFormats": [".dsk", ".cdt", ".wav"],
       "checklist": {
         "powerOnOff": "implemented",
         "startStopPause": "implemented",
@@ -185,7 +190,7 @@
       "video": "TMS9918A VDP",
       "audio": "AY-3-8910 PSG",
       "models": ["cbios", "vg8020-disk", "vg8020", "cf3300-disk", "vg8010"],
-      "mediaFormats": [".dsk", ".rom", ".cas"],
+      "mediaFormats": [".dsk", ".img", ".rom", ".cas"],
       "checklist": {
         "powerOnOff": "implemented",
         "startStopPause": "implemented",
@@ -198,7 +203,7 @@
         "gamepadJoystickMapping": "implemented",
         "winMmAudioWithUserSettings": "implemented",
         "mcpIntegration": "implemented",
-        "localizationPlAndEn": "implemented",
+        "localizationPlAndEn": "partial",
         "zeroWarningsAndUnitTests": "implemented",
         "profilePersistence": "implemented",
         "pngScreenshot": "implemented",
@@ -207,7 +212,9 @@
         "saveStatesF5F9": "implemented",
         "cpuRamDebugger": "implemented"
       },
-      "platformSpecificTodo": []
+      "platformSpecificTodo": [
+        "Tytuł panelu debuggera wpisany na sztywno po angielsku."
+      ]
     },
     {
       "machineId": "zxspectrum",
@@ -230,7 +237,7 @@
         "gamepadJoystickMapping": "implemented",
         "winMmAudioWithUserSettings": "implemented",
         "mcpIntegration": "implemented",
-        "localizationPlAndEn": "implemented",
+        "localizationPlAndEn": "partial",
         "zeroWarningsAndUnitTests": "implemented",
         "profilePersistence": "implemented",
         "pngScreenshot": "implemented",
@@ -239,7 +246,9 @@
         "saveStatesF5F9": "implemented",
         "cpuRamDebugger": "implemented"
       },
-      "platformSpecificTodo": []
+      "platformSpecificTodo": [
+        "Tytuł panelu debuggera wpisany na sztywno po angielsku."
+      ]
     },
     {
       "machineId": "kaypro",
@@ -248,8 +257,8 @@
       "cpu": "Zilog Z80 (2.5 MHz)",
       "video": "CRT 80x24 Text Mode",
       "audio": "Beeper / Piezo",
-      "models": ["kaypro2", "kaypro4"],
-      "mediaFormats": [".img", ".dsk"],
+      "models": ["kaypro2-builtin", "kaypro2-rom", "kaypro4-rom"],
+      "mediaFormats": [".img", ".ima", ".dsk", ".raw", ".bin"],
       "checklist": {
         "powerOnOff": "implemented",
         "startStopPause": "implemented",
@@ -259,10 +268,10 @@
         "profileOrRomSelector": "implemented",
         "crtScanlinesAndAspect4x3": "implemented",
         "keyboardAndCommandBar": "implemented",
-        "gamepadJoystickMapping": "implemented",
+        "gamepadJoystickMapping": "n/a",
         "winMmAudioWithUserSettings": "implemented",
         "mcpIntegration": "implemented",
-        "localizationPlAndEn": "implemented",
+        "localizationPlAndEn": "partial",
         "zeroWarningsAndUnitTests": "implemented",
         "profilePersistence": "implemented",
         "pngScreenshot": "implemented",
@@ -271,7 +280,9 @@
         "saveStatesF5F9": "implemented",
         "cpuRamDebugger": "implemented"
       },
-      "platformSpecificTodo": []
+      "platformSpecificTodo": [
+        "Tytuł panelu debuggera wpisany na sztywno po angielsku."
+      ]
     },
     {
       "machineId": "atari800",
@@ -280,8 +291,8 @@
       "cpu": "MOS 6502 (1.79 MHz)",
       "video": "ANTIC + GTIA (4:3 CRT)",
       "audio": "POKEY (WinMM 44.1 kHz)",
-      "models": ["atari800", "atari800xl"],
-      "mediaFormats": [".atr", ".xfd", ".rom", ".cas"],
+      "models": ["atari800xl-ntsc", "atari800xl-pal", "atari800-altirra", "atari800-osb"],
+      "mediaFormats": [".atr", ".car", ".rom", ".bin"],
       "checklist": {
         "powerOnOff": "implemented",
         "startStopPause": "implemented",
@@ -294,7 +305,7 @@
         "gamepadJoystickMapping": "implemented",
         "winMmAudioWithUserSettings": "implemented",
         "mcpIntegration": "implemented",
-        "localizationPlAndEn": "implemented",
+        "localizationPlAndEn": "partial",
         "zeroWarningsAndUnitTests": "implemented",
         "profilePersistence": "implemented",
         "pngScreenshot": "implemented",
@@ -303,7 +314,12 @@
         "saveStatesF5F9": "implemented",
         "cpuRamDebugger": "implemented"
       },
-      "platformSpecificTodo": []
+      "platformSpecificTodo": [
+        "Tytuł panelu debuggera wpisany na sztywno po angielsku.",
+        "Obrazy dyskietek .xfd.",
+        "Kaseta .cas (LoadTape zwraca false).",
+        "Komunikat statusu RESET wpisany na sztywno."
+      ]
     }
   ],
   "futureMachinesFromWpfApp": [

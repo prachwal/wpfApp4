@@ -10,12 +10,12 @@ Maszynowo czytelna checklista oczekiwań znajduje się w [machine-capabilities-c
 
 | Maszyna | Modele / profile ROM | CPU | Wideo | Audio | Pamięć i nośniki | Kontrolery |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Commodore 64** (`c64`) | Original C64, Open-Source ROMs, Built-in Test ROM; PAL / NTSC | MOS 6510 (6502) | VIC-II (PAL/NTSC, 4:3 CRT) | SID MOS 6581 / 8580 (WinMM 44.1 kHz) | 64 KB RAM, 1541 (HLE + Exact 1541: `.d64`), Datassette (`.tap`/`.t64`), Kartridże (`.crt`), REU | 2 porty Joystick + Gamepad |
-| **Amstrad CPC** (`amstrad`) | CPC 464 (64 KB + kaseta), CPC 6128 (128 KB + FDD + CP/M Plus 3.0) | Zilog Z80 (4 MHz) | CRTC 6845 + Gate Array (4:3 CRT, tryb GT65 zielony) | AY-3-8912 PSG (WinMM 44.1 kHz) | 64/128 KB RAM, FDC µPD765 (`.dsk`), Kaseta (`.cdt`), szybki boot `|CPM` | 2 porty Joystick + Gamepad |
-| **MSX1** (`msx`) | C-BIOS 0.29 (48 KB z logo, domyślny), Philips VG-8020 (+ Disk / BASIC), National CF-3300 + Disk, Philips VG-8010 | Zilog Z80 (3.58 MHz) | TMS9918A VDP (60 Hz NTSC, 4:3 CRT) | AY-3-8910 PSG (WinMM 44.1 kHz) | 64 KB RAM, sloty/podsloty, CF-3300 WD2793 FDC (`.dsk` MSX-DOS), Slot kartridża (`.rom`) | 2 porty Joystick + Gamepad |
+| **Commodore 64** (`c64`) | Original C64, Open-Source ROMs, Built-in Test ROM; PAL / NTSC | MOS 6510 (6502) | VIC-II (PAL/NTSC, 4:3 CRT) | SID MOS 6581 / 8580 (WinMM 44.1 kHz) | 64 KB RAM, 1541 (HLE + Exact 1541: `.d64`/`.prg`, `.g64` tylko w trybie Exact), Datassette (`.tap`/`.t64`/`.tzx`), Kartridże (`.crt`/`.bin`), REU | 2 porty Joystick + Gamepad |
+| **Amstrad CPC** (`amstrad`) | CPC 464 (64 KB + kaseta), CPC 6128 (128 KB + FDD + CP/M Plus 3.0) | Zilog Z80 (4 MHz) | CRTC 6845 + Gate Array (4:3 CRT, tryb GT65 zielony) | AY-3-8912 PSG (WinMM 44.1 kHz) | 64/128 KB RAM, FDC µPD765 (`.dsk`), Kaseta (`.cdt`/`.wav`), szybki boot `|CPM` | 2 porty Joystick + Gamepad |
+| **MSX1** (`msx`) | C-BIOS 0.29 (48 KB z logo, domyślny), Philips VG-8020 (+ Disk / BASIC), National CF-3300 + Disk, Philips VG-8010 | Zilog Z80 (3.58 MHz) | TMS9918A VDP (60 Hz NTSC, 4:3 CRT) | AY-3-8910 PSG (WinMM 44.1 kHz) | 64 KB RAM, sloty/podsloty, CF-3300 WD2793 FDC (`.dsk`/`.img` MSX-DOS), Kaseta (`.cas`), Slot kartridża (`.rom`) | 2 porty Joystick + Gamepad |
 | **ZX Spectrum** (`zxspectrum`) | ZX Spectrum 48K, 128K, +2, +3 | Zilog Z80 (3.50 / 3.55 MHz) | ULA (50 Hz PAL, 352×296, 4:3 CRT, FLASH/BRIGHT) | Beeper 1-bit (48K) + AY-3-8912 (128K/+2/+3, WinMM 44.1 kHz) | 48/128 KB RAM (bankowanie `$7FFD`, special `$1FFD`), Magnetofon (`.tap`) | Kempston Joystick (`$1F`) + Gamepad |
-| **Kaypro** (`kaypro`) | Kaypro II, Kaypro 4 (CP/M 2.2 / 4.0) | Zilog Z80 (2.5 MHz) | CRT 80x24 Text Mode (Amber/Green phosphor) | Beeper / Piezo audio | 64 KB RAM, FDC WD1793 (`.img`, `.dsk`) | Klawiatura numeryczna + skróty CP/M |
-| **Atari 800/800XL** (`atari800`) | Atari 800 (48K), Atari 800XL (64K) | MOS 6502 (1.79 MHz) | ANTIC + GTIA (4:3 CRT, tryby graficzne) | POKEY (WinMM 44.1 kHz) | 48/64 KB RAM, FDD (`.atr`, `.xfd`), Kartridże (`.rom`), Kaseta (`.cas`) | Joystick porty + Gamepad |
+| **Kaypro** (`kaypro`) | Kaypro II (wbudowany ROM, 81-149C), Kaypro 4 (81-146) (CP/M 2.2 / 4.0) | Zilog Z80 (2.5 MHz) | CRT 80x24 Text Mode (Amber/Green phosphor) | Beeper / Piezo audio | 64 KB RAM, FDC WD1793 (`.img`, `.ima`, `.dsk`, `.raw`, `.bin`) | Brak joysticka. Klawiatura numeryczna + skróty CP/M |
+| **Atari 800/800XL** (`atari800`) | Atari 800XL NTSC/PAL (64K), Atari 800 Altirra OS / OS-B (48K) | MOS 6502 (1.79 MHz) | ANTIC + GTIA (4:3 CRT, tryby graficzne) | POKEY (WinMM 44.1 kHz) | 48/64 KB RAM, FDD (`.atr`), Kartridże (`.car`, `.rom`, `.bin`); brak `.xfd` i kaset | Joystick porty + Gamepad |
 
 ### Narzędzia towarzyszące w `WpfApp4`
 - **Start (scalone zakładki):** Pulpit szybkiego uruchamiania maszyn i narzędzi + **Obszar roboczy** + **Ekran rastrowy** (geometria PAR/DAR, glify ROM, benchmark FPS, pop-out).
@@ -34,14 +34,14 @@ Maszynowo czytelna checklista oczekiwań znajduje się w [machine-capabilities-c
 | Wybór modelu / zestawu ROM + persystencja | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorProfileSelector` + `UserSettings.MachineProfiles` |
 | Filtr CRT (scanlines) + 4:3 DPI | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | |
 | Pasek komend BASIC/DOS + klawiatura | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | |
-| Gamepad → Joystick | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | |
+| Gamepad → Joystick | ✅ | ✅ | ✅ | ✅ | n/d | ✅ | Kaypro nie ma joysticka |
 | MCP (`emulator_control` / `emulator_media`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | |
 | Zrzut ekranu PNG | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorCaptureController` + `PngFrameExporter` |
 | Nagrywanie audio WAV | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorCaptureController` + `WavStreamRecorder` |
 | Save States (F5/F9 + plik) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorStateController` |
 | Debugger CPU / RAM / Breakpointy | ✅ (6502) | ✅ (Z80) | ✅ (Z80) | ✅ (Z80) | ✅ (Z80) | ✅ (6502) | Kontrakt `IEmulatorDebuggerController` |
 | Monitor monochromatyczny / zielony / bursztynowy | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorDisplayOptions` (`MonitorPhosphorMode`) |
-| Pełna obsługa nośników platformy | ✅ | ✅ | ✅ (`.dsk`, `.rom`, `.cas`) | ✅ (`.tap`, `.tzx`, `+3 .dsk`, `.sna`/`.z80`) | ✅ (`.img`, `.dsk`) | ✅ (`.atr`, `.xfd`, `.rom`, `.cas`) | Zrealizowane w Fazie 2 |
+| Pełna obsługa nośników platformy | ✅ | ✅ | ✅ (`.dsk`, `.rom`, `.cas`) | ✅ (`.tap`, `.tzx`, `+3 .dsk`, `.sna`/`.z80`) | ✅ (`.img`, `.dsk`) | ⚠️ (`.atr`, `.car`, `.rom`; brak `.xfd`, `.cas`) | Braki w `platformSpecificTodo` |
 
 ---
 

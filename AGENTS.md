@@ -28,6 +28,12 @@
 - **Localization**: Put all user-facing UI strings in `Resources/Strings.resx` (`en-US`) and `Resources/Strings.pl.resx` (`pl-PL`); never hardcode UI text in XAML/ViewModels.
 - **Testability & Build**: Keep services behind interfaces, add xUnit tests for new ViewModels/services, require `0` warnings and `0` errors.
 
+## Emulation Docs Sync
+When a change touches an emulated machine (`src/Emulation/WpfApp4.Emu.Machines.*` or an emulator module), do this in the same change:
+1. Update `docs/emulation/machine-capabilities-checklist.json` and the tables in `docs/emulation/machines-roadmap.md` for anything that changed: machines, profile IDs, media formats, capabilities.
+2. Verify each claim against the code (profiles: `AvailableProfileIds`; media: file dialog filters and load methods). Never mark a capability `implemented` without finding it. Otherwise use `partial`, `missing` or `n/a` (see `statusValues`) and describe gaps in `platformSpecificTodo`.
+3. `EmulationChecklistTests` (`tests/WpfApp4.Tests`) checks machine IDs and profile IDs only; all other fields need the manual check above. If it fails, fix the checklist; do not weaken the test.
+
 ## Token & Model Optimization
 - **Always pick the cheapest sensible model tier** when invoking subagents (`invoke_subagent`):
   - `flash_lite`: mechanical edits, renames, `.resx` translations, formatting, boilerplate, simple lookups.
