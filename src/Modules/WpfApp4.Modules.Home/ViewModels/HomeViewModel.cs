@@ -82,7 +82,9 @@ public sealed partial class HomeViewModel : ViewModelBase
         "emulator",
         "amstrad",
         "msx",
-        "zxspectrum"
+        "zxspectrum",
+        "kaypro",
+        "atari800"
     ];
 
     private static readonly string[] ToolModuleIds =

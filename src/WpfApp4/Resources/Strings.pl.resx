@@ -1051,6 +1051,12 @@
   <data name="Nav_ZxSpectrum" xml:space="preserve">
     <value>ZX Spectrum</value>
   </data>
+  <data name="Nav_Kaypro" xml:space="preserve">
+    <value>Kaypro II/4</value>
+  </data>
+  <data name="Nav_Atari800" xml:space="preserve">
+    <value>Atari 800/XL</value>
+  </data>
   <data name="Cmd_GoZxSpectrum" xml:space="preserve">
     <value>Przejdź do emulatora ZX Spectrum</value>
   </data>

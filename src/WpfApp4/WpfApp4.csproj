@@ -54,6 +54,14 @@
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <Private>false</Private>
     </ProjectReference>
+    <ProjectReference Include="..\Modules\WpfApp4.Modules.Kaypro\WpfApp4.Modules.Kaypro.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Private>false</Private>
+    </ProjectReference>
+    <ProjectReference Include="..\Modules\WpfApp4.Modules.Atari800\WpfApp4.Modules.Atari800.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Private>false</Private>
+    </ProjectReference>
     <ProjectReference Include="..\Modules\WpfApp4.Modules.Media\WpfApp4.Modules.Media.csproj">
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <Private>false</Private>
@@ -83,6 +91,8 @@
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Amstrad\WpfApp4.Modules.Amstrad.csproj" />
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Msx\WpfApp4.Modules.Msx.csproj" />
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.ZxSpectrum\WpfApp4.Modules.ZxSpectrum.csproj" />
+    <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Kaypro\WpfApp4.Modules.Kaypro.csproj" />
+    <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Atari800\WpfApp4.Modules.Atari800.csproj" />
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Media\WpfApp4.Modules.Media.csproj" />
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Music\WpfApp4.Modules.Music.csproj" />
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Settings\WpfApp4.Modules.Settings.csproj" />
@@ -119,6 +129,8 @@
       <_EmulatorDeps Include="..\Modules\WpfApp4.Modules.Emulator\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_AmstradDeps Include="..\Modules\WpfApp4.Modules.Amstrad\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_MsxDeps Include="..\Modules\WpfApp4.Modules.Msx\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
+      <_KayproDeps Include="..\Modules\WpfApp4.Modules.Kaypro\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
+      <_Atari800Deps Include="..\Modules\WpfApp4.Modules.Atari800\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_ZxSpectrumDeps Include="..\Modules\WpfApp4.Modules.ZxSpectrum\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_MediaDeps Include="..\Modules\WpfApp4.Modules.Media\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_MusicDeps Include="..\Modules\WpfApp4.Modules.Music\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
@@ -131,6 +143,12 @@
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_MsxDeps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Msx\"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_KayproDeps)"
+          DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Kaypro\"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_Atari800Deps)"
+          DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Atari800\"
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_ZxSpectrumDeps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.ZxSpectrum\"
@@ -159,6 +177,14 @@
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
     <Copy SourceFiles="@(_MsxDeps)"
           DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.Msx\"
+          SkipUnchangedFiles="true"
+          Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
+    <Copy SourceFiles="@(_KayproDeps)"
+          DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.Kaypro\"
+          SkipUnchangedFiles="true"
+          Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
+    <Copy SourceFiles="@(_Atari800Deps)"
+          DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.Atari800\"
           SkipUnchangedFiles="true"
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
     <Copy SourceFiles="@(_ZxSpectrumDeps)"

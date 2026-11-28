@@ -240,13 +240,76 @@
         "cpuRamDebugger": "implemented"
       },
       "platformSpecificTodo": []
+    },
+    {
+      "machineId": "kaypro",
+      "displayName": "Kaypro II / 4",
+      "module": "WpfApp4.Modules.Kaypro",
+      "cpu": "Zilog Z80 (2.5 MHz)",
+      "video": "CRT 80x24 Text Mode",
+      "audio": "Beeper / Piezo",
+      "models": ["kaypro2", "kaypro4"],
+      "mediaFormats": [".img", ".dsk"],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "implemented",
+        "gamepadJoystickMapping": "implemented",
+        "winMmAudioWithUserSettings": "implemented",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "implemented",
+        "monochromePhosphorFilter": "implemented",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "implemented"
+      },
+      "platformSpecificTodo": []
+    },
+    {
+      "machineId": "atari800",
+      "displayName": "Atari 800 / 800XL",
+      "module": "WpfApp4.Modules.Atari800",
+      "cpu": "MOS 6502 (1.79 MHz)",
+      "video": "ANTIC + GTIA (4:3 CRT)",
+      "audio": "POKEY (WinMM 44.1 kHz)",
+      "models": ["atari800", "atari800xl"],
+      "mediaFormats": [".atr", ".xfd", ".rom", ".cas"],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "implemented",
+        "gamepadJoystickMapping": "implemented",
+        "winMmAudioWithUserSettings": "implemented",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "implemented",
+        "monochromePhosphorFilter": "implemented",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "implemented"
+      },
+      "platformSpecificTodo": []
     }
   ],
   "futureMachinesFromWpfApp": [
     { "id": "pet", "name": "Commodore PET / SuperPET", "cpu": "MOS 6502", "targetPhase": "phase-4", "effort": "low" },
     { "id": "vic20", "name": "Commodore VIC-20", "cpu": "MOS 6502", "targetPhase": "phase-4", "effort": "low" },
     { "id": "plus4", "name": "Commodore Plus/4 (C16)", "cpu": "MOS 7501/8501", "targetPhase": "phase-4", "effort": "medium" },
-    { "id": "kaypro", "name": "Kaypro II / 10 (CP/M)", "cpu": "Zilog Z80", "targetPhase": "phase-4", "effort": "low" },
     { "id": "trs80", "name": "TRS-80 Model I", "cpu": "Zilog Z80", "targetPhase": "phase-4", "effort": "low" },
     { "id": "pc", "name": "IBM PC / XT", "cpu": "Intel 8086/8088", "targetPhase": "phase-4", "effort": "high" }
   ]

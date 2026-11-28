@@ -1,0 +1,503 @@
+using System.Buffers.Binary;
+using System.ComponentModel;
+using System.Globalization;
+using System.IO;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using WpfApp4.Configuration;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Machines.Atari800;
+using WpfApp4.Modules.Atari800.Services;
+using WpfApp4.Services;
+using WpfApp4.ViewModels;
+using Xunit;
+
+namespace WpfApp4.Modules.Atari800.Tests;
+
+public sealed class Atari800ViewModelTests
+{
+    private sealed class StubLocalizationService : ILocalizationService
+    {
+        public CultureInfo CurrentCulture { get; private set; } = CultureInfo.GetCultureInfo("en-US");
+        public string this[string key] => key;
+        public event PropertyChangedEventHandler? PropertyChanged { add { } remove { } }
+        public event EventHandler<CultureInfo>? LanguageChanged { add { } remove { } }
+        public string GetString(string key) => key;
+        public string Format(string key, params object[] args) => $"{key}:{string.Join(",", args)}";
+        public string GetThemeDisplayName(AppTheme theme) => theme.ToString();
+        public void SetLanguage(string cultureName) => CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
+    }
+
+    private sealed class StubUserSettingsService : IUserSettingsService
+    {
+        public UserSettings Current { get; private set; } = UserSettings.CreateDefault(AppTheme.System);
+        public string SettingsFilePath => @"C:\Temp\settings.json";
+        public event EventHandler<UserSettings>? SettingsChanged;
+        public Task<UserSettings> LoadAsync(CancellationToken cancellationToken = default) => Task.FromResult(Current);
+        public Task SaveAsync(UserSettings settings, CancellationToken cancellationToken = default)
+        {
+            Current = settings;
+            SettingsChanged?.Invoke(this, Current);
+            return Task.CompletedTask;
+        }
+
+        public Task<UserSettings> UpdateAsync(Func<UserSettings, UserSettings> updater, CancellationToken cancellationToken = default)
+        {
+            Current = updater(Current);
+            SettingsChanged?.Invoke(this, Current);
+            return Task.FromResult(Current);
+        }
+
+        public Task<UserSettings> ResetToDefaultsAsync(CancellationToken cancellationToken = default)
+        {
+            Current = UserSettings.CreateDefault(AppTheme.System);
+            SettingsChanged?.Invoke(this, Current);
+            return Task.FromResult(Current);
+        }
+    }
+
+    private sealed class StubNavigationService : INavigationService
+    {
+        public ViewModelBase? CurrentViewModel => null;
+        public bool CanGoBack => false;
+        public event PropertyChangedEventHandler? PropertyChanged { add { } remove { } }
+        public event EventHandler<ViewModelBase>? CurrentViewModelChanged { add { } remove { } }
+        public void NavigateTo<TViewModel>() where TViewModel : ViewModelBase { }
+        public void NavigateTo(Type viewModelType) { }
+        public Task<bool> NavigateToAsync<TViewModel>(object? parameter = null) where TViewModel : ViewModelBase => Task.FromResult(true);
+        public Task<bool> NavigateToAsync(Type viewModelType, object? parameter = null) => Task.FromResult(true);
+        public Task<bool> GoBackAsync() => Task.FromResult(false);
+    }
+
+    private sealed class StubCommandRegistry : ICommandRegistry
+    {
+        public List<CommandPaletteItem> Items { get; } = [];
+        public IReadOnlyList<CommandPaletteItem> Commands => Items;
+        public void Register(CommandPaletteItem item) => Items.Add(item);
+        public bool Unregister(string id) => Items.RemoveAll(x => x.Id == id) > 0;
+        public bool TryExecute(string id) => false;
+        public IReadOnlyList<CommandPaletteItem> Search(string? query) => Items;
+    }
+
+    private sealed class FakeGamepadInputService : IGamepadInputService
+    {
+        public GamepadState NextState { get; set; } = new(false, 0, GamepadButtons.None, 0, 0, 0, 0, 0, 0);
+        public GamepadState GetState(int slotIndex, double deadzone = 0.12) => NextState;
+        public IReadOnlyList<int> GetConnectedSlots() => NextState.IsConnected ? [NextState.SlotIndex] : [];
+        public bool SetVibration(int slotIndex, double leftMotor, double rightMotor) => true;
+    }
+
+    [Fact]
+    public void Atari800Module_RegistersServicesNavigationAndCommands()
+    {
+        Atari800Module module = new();
+        Assert.Equal("atari800", module.Id);
+        Assert.Equal("Atari 800 / 800XL", module.Name);
+        Assert.Equal(62, module.Order);
+
+        IReadOnlyList<ModuleNavigationDescriptor> nav = module.GetNavigationItems();
+        Assert.Single(nav);
+        Assert.Equal("atari800", nav[0].Id);
+        Assert.Equal("Nav_Atari800", nav[0].LabelKey);
+        Assert.Equal("\uE7FC", nav[0].Glyph);
+        Assert.Equal(typeof(Atari800ViewModel), nav[0].ViewModelType);
+        Assert.Equal(62, nav[0].Order);
+
+        IReadOnlyList<Uri> resources = module.GetResourceDictionaryUris();
+        Assert.Single(resources);
+        Assert.Equal(
+            "pack://application:,,,/WpfApp4.Modules.Atari800;component/Resources/Atari800Templates.xaml",
+            resources[0].OriginalString);
+
+        ServiceCollection services = new();
+        IConfiguration config = new ConfigurationBuilder().Build();
+        services.AddSingleton<IUserSettingsService, StubUserSettingsService>();
+        services.AddSingleton<ILocalizationService, StubLocalizationService>();
+        services.AddSingleton<INavigationService, StubNavigationService>();
+        module.RegisterServices(services, config);
+
+        using ServiceProvider sp = services.BuildServiceProvider();
+        Atari800ViewModel vm = sp.GetRequiredService<Atari800ViewModel>();
+        IEmulatorRuntimeController controller = sp.GetRequiredService<IEmulatorRuntimeController>();
+        Assert.Same(vm, controller);
+
+        StubCommandRegistry commands = new();
+        module.RegisterCommands(commands, sp);
+        Assert.Single(commands.Items);
+        Assert.Equal("nav.atari800", commands.Items[0].Id);
+    }
+
+    [Theory]
+    [InlineData("atari800xl-ntsc")]
+    [InlineData("atari800xl-pal")]
+    [InlineData("atari800-altirra")]
+    [InlineData("atari800-osb")]
+    public void Atari800EmulatorSession_BootsAndRendersRaster_WithLocalOrSyntheticRoms(string profileId)
+    {
+        Atari800Profile profile = Atari800Profile.FindById(profileId)!;
+        using Atari800EmulatorSession session = new();
+        session.Reconfigure(profile);
+
+        if (session.HasValidRoms)
+        {
+            Assert.True(session.EnsureInitialized());
+            Assert.True(session.IsInitialized);
+            Assert.Equal(profile.OsRomFileName, session.RomSourceDescription);
+
+            for (int i = 0; i < 45; i++)
+            {
+                _ = session.StepAndPublishFrame();
+            }
+
+            long version = -1;
+            uint[] pixels = [];
+            Assert.True(session.TryCopyPublishedFrame(ref version, ref pixels, out int width, out int height));
+            Assert.Equal(Atari800EmulatorSession.FrameWidth, width);
+            Assert.Equal(Atari800EmulatorSession.FrameHeight, height);
+            Assert.Equal(width * height, pixels.Length);
+            Assert.True(session.TotalCycles >= profile.CyclesPerFrame);
+
+            uint firstPixel = pixels[0];
+            bool hasNonUniformPixels = Array.Exists(pixels, p => p != firstPixel);
+            Assert.True(hasNonUniformPixels, $"Expected non-uniform ANTIC/GTIA raster output for {profile.DisplayName}.");
+
+            short[] pcm = new short[735];
+            int read = session.ReadAudioSamples(pcm);
+            Assert.True(read > 0);
+        }
+
+        // Synthetic fallback boot always works even without ROM files on disk
+        (byte[] synthOs, byte[]? synthBasic) = CreateSyntheticRoms(profile);
+        session.ReconfigureWithRoms(profile, synthOs, synthBasic);
+        Assert.True(session.HasValidRoms);
+        Assert.True(session.EnsureInitialized());
+        _ = session.StepAndPublishFrame();
+
+        long synthVersion = -1;
+        uint[] synthPixels = [];
+        Assert.True(session.TryCopyPublishedFrame(ref synthVersion, ref synthPixels, out int sw, out int sh));
+        Assert.Equal(320, sw);
+        Assert.Equal(192, sh);
+        Assert.True(session.TotalCycles >= profile.CyclesPerFrame);
+    }
+
+    [Fact]
+    public void Atari800ViewModel_PowerStartStopResetAndConsoleKeys_TransitionCleanly()
+    {
+        using Atari800EmulatorSession session = new();
+        StubUserSettingsService settings = new();
+        StubLocalizationService loc = new();
+        using Atari800ViewModel vm = new(session, settings, loc);
+
+        if (!session.HasValidRoms)
+        {
+            (byte[] os, byte[]? basic) = CreateSyntheticRoms(Atari800Profile.Atari800XlNtsc);
+            session.ReconfigureWithRoms(Atari800Profile.Atari800XlNtsc, os, basic);
+        }
+
+        IEmulatorRuntimeController runtime = Assert.IsAssignableFrom<IEmulatorRuntimeController>(vm);
+        Assert.Equal("atari800", runtime.MachineId);
+        Assert.True(runtime.IsPoweredOn);
+        Assert.True(runtime.GetStatus().IsPoweredOn);
+        Assert.False(runtime.LoadTape("dummy.cas"));
+        Assert.False(runtime.TapeControl("play"));
+
+        Assert.True(runtime.Start());
+        Assert.True(runtime.IsRunning);
+
+        Assert.True(runtime.Stop());
+        Assert.False(runtime.IsRunning);
+        Assert.True(runtime.IsPoweredOn);
+
+        Assert.True(runtime.Start());
+        Assert.True(runtime.IsRunning);
+
+        Assert.True(runtime.PowerOff());
+        Assert.False(runtime.IsPoweredOn);
+        Assert.False(runtime.IsRunning);
+        Assert.Null(vm.ScreenImage);
+        Assert.False(runtime.GetStatus().IsPoweredOn);
+        Assert.False(runtime.Reset());
+        Assert.True(runtime.Stop());
+
+        Assert.True(runtime.PowerOn());
+        Assert.True(runtime.IsPoweredOn);
+        Assert.True(runtime.IsRunning);
+        Assert.True(runtime.Reset());
+
+        Assert.True(runtime.SendText("PRINT 2+2\r"));
+        vm.CommandInputText = "LIST";
+        vm.SendCommandTextCommand.Execute(null);
+        Assert.Equal(string.Empty, vm.CommandInputText);
+
+        vm.IsStartPressed = true;
+        vm.IsSelectPressed = true;
+        vm.IsOptionPressed = true;
+        vm.ConsoleResetCommand.Execute(null);
+        vm.IsStartPressed = false;
+        vm.IsSelectPressed = false;
+        vm.IsOptionPressed = false;
+        vm.StepSingleFrameForTest();
+    }
+
+    [Fact]
+    public void Atari800ViewModel_AllSixContracts_WorkEndToEnd()
+    {
+        using Atari800EmulatorSession session = new();
+        StubUserSettingsService settings = new();
+        StubLocalizationService loc = new();
+        FakeGamepadInputService gamepad = new();
+        using Atari800ViewModel vm = new(session, settings, loc, gamepad);
+
+        if (!session.HasValidRoms)
+        {
+            (byte[] os, byte[]? basic) = CreateSyntheticRoms(Atari800Profile.Atari800XlNtsc);
+            session.ReconfigureWithRoms(Atari800Profile.Atari800XlNtsc, os, basic);
+        }
+
+        // 1. IEmulatorRuntimeController
+        IEmulatorRuntimeController runtime = Assert.IsAssignableFrom<IEmulatorRuntimeController>(vm);
+        Assert.Equal("atari800", runtime.MachineId);
+        Assert.True(runtime.IsPoweredOn);
+
+        // 2. IEmulatorDisplayOptions
+        IEmulatorDisplayOptions displayOptions = Assert.IsAssignableFrom<IEmulatorDisplayOptions>(vm);
+        Assert.Equal(MonitorPhosphorMode.Color, displayOptions.PhosphorMode);
+        Assert.False(displayOptions.ShowScanlines);
+        displayOptions.PhosphorMode = MonitorPhosphorMode.Green;
+        displayOptions.ShowScanlines = true;
+        Assert.Equal(MonitorPhosphorMode.Green, vm.PhosphorMode);
+        Assert.True(vm.ShowScanlines);
+
+        // 3. IEmulatorProfileSelector
+        IEmulatorProfileSelector profileSelector = Assert.IsAssignableFrom<IEmulatorProfileSelector>(vm);
+        Assert.Equal("atari800xl-ntsc", profileSelector.SelectedProfileId);
+        Assert.Equal(
+            ["atari800xl-ntsc", "atari800xl-pal", "atari800-altirra", "atari800-osb"],
+            profileSelector.AvailableProfileIds);
+        Assert.False(profileSelector.SelectProfile("invalid-profile"));
+        Assert.True(profileSelector.SelectProfile("atari800xl-pal"));
+        Assert.Equal("atari800xl-pal", profileSelector.SelectedProfileId);
+        Assert.True(settings.Current.MachineProfiles.TryGetValue("atari800", out string? persisted));
+        Assert.Equal("atari800xl-pal", persisted);
+
+        using Atari800EmulatorSession restoredSession = new();
+        using Atari800ViewModel restoredVm = new(restoredSession, settings, loc);
+        Assert.Equal("atari800xl-pal", restoredVm.SelectedProfileId);
+
+        // Switch back to synthetic/local NTSC for capture/state/debugger tests
+        if (!session.HasValidRoms)
+        {
+            (byte[] os, byte[]? basic) = CreateSyntheticRoms(Atari800Profile.Atari800XlNtsc);
+            session.ReconfigureWithRoms(Atari800Profile.Atari800XlNtsc, os, basic);
+        }
+        else
+        {
+            Assert.True(profileSelector.SelectProfile("atari800xl-ntsc"));
+        }
+
+        // 4. IEmulatorCaptureController
+        IEmulatorCaptureController capture = Assert.IsAssignableFrom<IEmulatorCaptureController>(vm);
+        Assert.False(capture.IsRecordingWav);
+        Assert.False(capture.SaveScreenshotToFile(string.Empty));
+
+        string tempDir = Path.Combine(Path.GetTempPath(), $"wpfapp4-atari-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string wavPath = Path.Combine(tempDir, "pokey.wav");
+            Assert.True(capture.StartWavRecording(wavPath));
+            Assert.True(capture.IsRecordingWav);
+            vm.StepSingleFrameForTest();
+            short[] pcm = new short[735];
+            _ = session.ReadAudioSamples(pcm);
+            string? stoppedWav = capture.StopWavRecording();
+            Assert.Equal(Path.GetFullPath(wavPath), stoppedWav);
+            Assert.False(capture.IsRecordingWav);
+            byte[] wavBytes = File.ReadAllBytes(wavPath);
+            Assert.True(wavBytes.Length >= 44);
+            Assert.Equal("RIFF"u8.ToArray(), wavBytes[..4]);
+
+            string pngPath = Path.Combine(tempDir, "atari.png");
+            Assert.True(capture.SaveScreenshotToFile(pngPath));
+            byte[] pngBytes = File.ReadAllBytes(pngPath);
+            Assert.True(pngBytes.Length > 8);
+            Assert.Equal([0x89, 0x50, 0x4E, 0x47], pngBytes[..4]);
+
+            // 5. IEmulatorStateController
+            IEmulatorStateController stateController = Assert.IsAssignableFrom<IEmulatorStateController>(vm);
+            Assert.Equal(".ataristate", stateController.StateFileExtension);
+            Assert.False(stateController.HasQuickSave);
+            Assert.False(stateController.QuickLoad());
+
+            vm.StepSingleFrameForTest();
+            long savedCycles = session.TotalCycles;
+            Assert.True(stateController.QuickSave());
+            Assert.True(stateController.HasQuickSave);
+
+            vm.StepSingleFrameForTest();
+            Assert.True(session.TotalCycles > savedCycles);
+            Assert.True(stateController.QuickLoad());
+            Assert.Equal(savedCycles, session.TotalCycles);
+
+            string statePath = Path.Combine(tempDir, "snapshot.ataristate");
+            Assert.True(stateController.SaveStateToFile(statePath));
+            Assert.True(File.Exists(statePath));
+            vm.StepSingleFrameForTest();
+            Assert.True(stateController.LoadStateFromFile(statePath));
+            Assert.Equal(savedCycles, session.TotalCycles);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+
+        // 6. IEmulatorDebuggerController
+        IEmulatorDebuggerController debugger = Assert.IsAssignableFrom<IEmulatorDebuggerController>(vm);
+        Assert.Equal("MOS 6502", debugger.CpuArchitecture);
+        Assert.False(debugger.IsDebuggerOpen);
+        debugger.IsDebuggerOpen = true;
+        Assert.True(vm.ShowDebugger);
+
+        IReadOnlyList<CpuRegisterSnapshot> regs = debugger.ReadRegisters();
+        string[] expectedRegs = ["PC", "A", "X", "Y", "SP", "P"];
+        Assert.Equal(expectedRegs.Length, regs.Count);
+        foreach (string regName in expectedRegs)
+        {
+            Assert.Contains(regs, r => r.Name == regName);
+        }
+
+        byte[] mem = debugger.ReadMemory(0x0400, 16);
+        Assert.Equal(16, mem.Length);
+
+        ushort pc = (ushort)regs.First(r => r.Name == "PC").Value;
+        string disasm = debugger.DisassembleAt(pc, 4);
+        Assert.False(string.IsNullOrWhiteSpace(disasm));
+        Assert.Equal(4, disasm.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries).Length);
+
+        long cyclesBeforeStep = session.TotalCycles;
+        debugger.StepInstruction();
+        Assert.True(session.TotalCycles > cyclesBeforeStep);
+
+        Assert.True(debugger.ToggleBreakpoint(0xE010));
+        Assert.True(debugger.ToggleBreakpoint(0xE002));
+        Assert.Equal([0xE002, 0xE010], debugger.GetBreakpoints());
+        Assert.False(debugger.ToggleBreakpoint(0xE002));
+        Assert.Equal([0xE010], debugger.GetBreakpoints());
+        debugger.ClearBreakpoints();
+        Assert.Empty(debugger.GetBreakpoints());
+
+        // Breakpoint hit verification using saved snapshot -> step 1 instruction -> restore -> set BP at next PC
+        Atari800SaveState bpSave = session.CaptureSaveState();
+        debugger.StepInstruction();
+        ushort nextPc = (ushort)debugger.ReadRegisters().First(r => r.Name == "PC").Value;
+        session.RestoreSaveState(bpSave);
+        Assert.True(debugger.ToggleBreakpoint(nextPc));
+        Assert.True(session.StepAndPublishFrame());
+        Assert.True(session.BreakpointHit);
+        Assert.Equal(nextPc, debugger.ReadRegisters().First(r => r.Name == "PC").Value);
+        debugger.ClearBreakpoints();
+
+        // Gamepad mapping onto Joystick Port 1
+        gamepad.NextState = new GamepadState(true, 0, GamepadButtons.DPadUp | GamepadButtons.A, 0, 0, 0, 0, 0, 0);
+        vm.Controller.PollAndApply();
+        Assert.True(vm.Controller.IsGamepadConnected);
+        Assert.True(vm.Controller.UpActive);
+        Assert.True(vm.Controller.FireActive);
+        Assert.Equal(JoystickButtons.Up | JoystickButtons.Fire, session.GetJoystick(1));
+    }
+
+    [Fact]
+    public void Atari800ViewModel_AtrDiskAndCartridge_InsertAndEjectCleanly()
+    {
+        using Atari800EmulatorSession session = new();
+        StubUserSettingsService settings = new();
+        StubLocalizationService loc = new();
+        using Atari800ViewModel vm = new(session, settings, loc);
+
+        if (!session.HasValidRoms)
+        {
+            (byte[] os, byte[]? basic) = CreateSyntheticRoms(Atari800Profile.Atari800XlNtsc);
+            session.ReconfigureWithRoms(Atari800Profile.Atari800XlNtsc, os, basic);
+        }
+
+        string tempDir = Path.Combine(Path.GetTempPath(), $"wpfapp4-atari-media-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string atrPath = Path.Combine(tempDir, "dos.atr");
+            File.WriteAllBytes(atrPath, CreateSyntheticAtr(sectorCount: 720, sectorSize: 128));
+
+            Assert.True(vm.InsertDisk(atrPath));
+            Assert.True(vm.HasDiskInserted);
+            Assert.Equal("dos.atr", vm.MountedDiskName);
+            Assert.Equal(atrPath, vm.GetStatus().MountedDiskPath);
+
+            Assert.True(vm.EjectDisk());
+            Assert.False(vm.HasDiskInserted);
+            Assert.Null(vm.GetStatus().MountedDiskPath);
+
+            string romPath = Path.Combine(tempDir, "cart8k.rom");
+            File.WriteAllBytes(romPath, CreateSyntheticCartridge8K());
+            Assert.True(vm.InsertCartridge(romPath));
+            Assert.True(vm.HasCartridgeMounted);
+            Assert.Equal("cart8k.rom", vm.MountedCartridgeName);
+
+            Assert.True(vm.EjectCartridge());
+            Assert.False(vm.HasCartridgeMounted);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    private static (byte[] OsRom, byte[]? BasicRom) CreateSyntheticRoms(Atari800Profile profile)
+    {
+        byte[] os = new byte[profile.OsRomSizeBytes];
+        // Put simple reset loop at $E000 (offset in 16KB XL OS = $2000, in 10KB 800 OS = $0800)
+        int loopOffset = profile.IsXl ? 0x2000 : 0x0800;
+        os[loopOffset + 0] = 0xA9; // LDA #$34
+        os[loopOffset + 1] = 0x34;
+        os[loopOffset + 2] = 0x8D; // STA $D01A (COLBK)
+        os[loopOffset + 3] = 0x1A;
+        os[loopOffset + 4] = 0xD0;
+        os[loopOffset + 5] = 0x4C; // JMP $E000
+        os[loopOffset + 6] = 0x00;
+        os[loopOffset + 7] = 0xE0;
+
+        int vectorOffset = os.Length - 6;
+        // NMI, RESET, IRQ -> $E000
+        for (int i = 0; i < 6; i += 2)
+        {
+            os[vectorOffset + i] = 0x00;
+            os[vectorOffset + i + 1] = 0xE0;
+        }
+
+        byte[]? basic = profile.IsXl ? new byte[profile.BasicRomSizeBytes] : null;
+        return (os, basic);
+    }
+
+    private static byte[] CreateSyntheticAtr(int sectorCount, int sectorSize)
+    {
+        int dataLen = sectorCount * sectorSize;
+        int paragraphs = dataLen / 16;
+        byte[] atr = new byte[16 + dataLen];
+        atr[0] = 0x96;
+        atr[1] = 0x02;
+        BinaryPrimitives.WriteUInt16LittleEndian(atr.AsSpan(2, 2), (ushort)(paragraphs & 0xFFFF));
+        BinaryPrimitives.WriteUInt16LittleEndian(atr.AsSpan(4, 2), (ushort)sectorSize);
+        atr[6] = (byte)((paragraphs >> 16) & 0xFF);
+        return atr;
+    }
+
+    private static byte[] CreateSyntheticCartridge8K()
+    {
+        byte[] rom = new byte[8192];
+        rom[0x1FFC] = 0x00;
+        rom[0x1FFD] = 0xA0;
+        rom[0x1FFE] = 0x00;
+        rom[0x1FFF] = 0x04; // boot flag
+        return rom;
+    }
+}

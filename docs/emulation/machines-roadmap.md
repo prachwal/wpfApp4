@@ -14,6 +14,8 @@ Maszynowo czytelna checklista oczekiwań znajduje się w [machine-capabilities-c
 | **Amstrad CPC** (`amstrad`) | CPC 464 (64 KB + kaseta), CPC 6128 (128 KB + FDD + CP/M Plus 3.0) | Zilog Z80 (4 MHz) | CRTC 6845 + Gate Array (4:3 CRT, tryb GT65 zielony) | AY-3-8912 PSG (WinMM 44.1 kHz) | 64/128 KB RAM, FDC µPD765 (`.dsk`), Kaseta (`.cdt`), szybki boot `|CPM` | 2 porty Joystick + Gamepad |
 | **MSX1** (`msx`) | C-BIOS 0.29 (48 KB z logo, domyślny), Philips VG-8020 (+ Disk / BASIC), National CF-3300 + Disk, Philips VG-8010 | Zilog Z80 (3.58 MHz) | TMS9918A VDP (60 Hz NTSC, 4:3 CRT) | AY-3-8910 PSG (WinMM 44.1 kHz) | 64 KB RAM, sloty/podsloty, CF-3300 WD2793 FDC (`.dsk` MSX-DOS), Slot kartridża (`.rom`) | 2 porty Joystick + Gamepad |
 | **ZX Spectrum** (`zxspectrum`) | ZX Spectrum 48K, 128K, +2, +3 | Zilog Z80 (3.50 / 3.55 MHz) | ULA (50 Hz PAL, 352×296, 4:3 CRT, FLASH/BRIGHT) | Beeper 1-bit (48K) + AY-3-8912 (128K/+2/+3, WinMM 44.1 kHz) | 48/128 KB RAM (bankowanie `$7FFD`, special `$1FFD`), Magnetofon (`.tap`) | Kempston Joystick (`$1F`) + Gamepad |
+| **Kaypro** (`kaypro`) | Kaypro II, Kaypro 4 (CP/M 2.2 / 4.0) | Zilog Z80 (2.5 MHz) | CRT 80x24 Text Mode (Amber/Green phosphor) | Beeper / Piezo audio | 64 KB RAM, FDC WD1793 (`.img`, `.dsk`) | Klawiatura numeryczna + skróty CP/M |
+| **Atari 800/800XL** (`atari800`) | Atari 800 (48K), Atari 800XL (64K) | MOS 6502 (1.79 MHz) | ANTIC + GTIA (4:3 CRT, tryby graficzne) | POKEY (WinMM 44.1 kHz) | 48/64 KB RAM, FDD (`.atr`, `.xfd`), Kartridże (`.rom`), Kaseta (`.cas`) | Joystick porty + Gamepad |
 
 ### Narzędzia towarzyszące w `WpfApp4`
 - **Start (scalone zakładki):** Pulpit szybkiego uruchamiania maszyn i narzędzi + **Obszar roboczy** + **Ekran rastrowy** (geometria PAR/DAR, glify ROM, benchmark FPS, pop-out).
@@ -25,21 +27,21 @@ Maszynowo czytelna checklista oczekiwań znajduje się w [machine-capabilities-c
 
 ## 2. Macierz funkcji (stan obecny vs braki)
 
-| Funkcja | C64 | Amstrad CPC | MSX1 | ZX Spectrum | Status / Uwagi |
-| :--- | :---: | :---: | :---: | :---: | :--- |
-| Power ON/OFF + Start/Stop + Reset | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorRuntimeController` |
-| Prędkość 100% / Unlimited + telemetria | ✅ | ✅ | ✅ | ✅ | |
-| Wybór modelu / zestawu ROM + persystencja | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorProfileSelector` + `UserSettings.MachineProfiles` |
-| Filtr CRT (scanlines) + 4:3 DPI | ✅ | ✅ | ✅ | ✅ | |
-| Pasek komend BASIC/DOS + klawiatura | ✅ | ✅ | ✅ | ✅ | |
-| Gamepad → Joystick | ✅ | ✅ | ✅ | ✅ | |
-| MCP (`emulator_control` / `emulator_media`) | ✅ | ✅ | ✅ | ✅ | |
-| Zrzut ekranu PNG | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorCaptureController` + `PngFrameExporter` |
-| Nagrywanie audio WAV | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorCaptureController` + `WavStreamRecorder` |
-| Save States (F5/F9 + plik) | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorStateController` (`.c64state`, `.cpcstate`, `.msxstate`, `.zxstate` + `.sna`/`.z80`) |
-| Debugger CPU / RAM / Breakpointy | ✅ (6502) | ✅ (Z80) | ✅ (Z80) | ✅ (Z80) | Kontrakt `IEmulatorDebuggerController` + współdzielony `Z80DebuggerPanel` & `DisassemblerZ80` |
-| Monitor monochromatyczny / zielony / bursztynowy | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorDisplayOptions` (`MonitorPhosphorMode`) |
-| Pełna obsługa nośników platformy | ✅ | ✅ | ✅ (`.dsk`, `.rom`, `.cas`) | ✅ (`.tap`, `.tzx`, `+3 .dsk`, `.sna`/`.z80`) | Zrealizowane w Fazie 2 |
+| Funkcja | C64 | Amstrad CPC | MSX1 | ZX Spectrum | Kaypro | Atari 800/800XL | Status / Uwagi |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| Power ON/OFF + Start/Stop + Reset | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorRuntimeController` |
+| Prędkość 100% / Unlimited + telemetria | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | |
+| Wybór modelu / zestawu ROM + persystencja | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorProfileSelector` + `UserSettings.MachineProfiles` |
+| Filtr CRT (scanlines) + 4:3 DPI | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | |
+| Pasek komend BASIC/DOS + klawiatura | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | |
+| Gamepad → Joystick | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | |
+| MCP (`emulator_control` / `emulator_media`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | |
+| Zrzut ekranu PNG | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorCaptureController` + `PngFrameExporter` |
+| Nagrywanie audio WAV | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorCaptureController` + `WavStreamRecorder` |
+| Save States (F5/F9 + plik) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorStateController` |
+| Debugger CPU / RAM / Breakpointy | ✅ (6502) | ✅ (Z80) | ✅ (Z80) | ✅ (Z80) | ✅ (Z80) | ✅ (6502) | Kontrakt `IEmulatorDebuggerController` |
+| Monitor monochromatyczny / zielony / bursztynowy | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorDisplayOptions` (`MonitorPhosphorMode`) |
+| Pełna obsługa nośników platformy | ✅ | ✅ | ✅ (`.dsk`, `.rom`, `.cas`) | ✅ (`.tap`, `.tzx`, `+3 .dsk`, `.sna`/`.z80`) | ✅ (`.img`, `.dsk`) | ✅ (`.atr`, `.xfd`, `.rom`, `.cas`) | Zrealizowane w Fazie 2 |
 
 ---
 
