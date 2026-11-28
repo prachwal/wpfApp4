@@ -75,22 +75,31 @@ public interface IEmulatorExpansionController
 }
 
 /// <summary>One drive of a Microdrive chain. <see cref="Index"/> is zero based (BASIC drive = index + 1).</summary>
-public sealed record EmulatorMicrodrive(int Index, string? CartridgeName, int SectorCount, bool IsMotorOn, bool IsWriteProtected);
+public sealed record EmulatorMicrodrive(
+    int Index, string? CartridgeName, int SectorCount, bool IsMotorOn, bool IsWriteProtected, bool HasUnsavedChanges);
 
 /// <summary>
 /// Optional contract for machines with ZX Microdrives. <see cref="Microdrives"/> is empty while the
-/// interface that carries them is unplugged.
+/// interface that carries them is unplugged. Writes stay in memory until saved; implementations save on
+/// eject and before the cartridge can be lost, and never replace a file with a partial image.
 /// </summary>
 public interface IEmulatorMicrodriveController
 {
     IReadOnlyList<EmulatorMicrodrive> Microdrives { get; }
 
-    /// <summary>Why the last insert or eject returned false.</summary>
+    /// <summary>Why the last operation returned false.</summary>
     string? MicrodriveError { get; }
 
     bool InsertMicrodriveCartridge(int index, string filePath);
 
     bool EjectMicrodriveCartridge(int index);
+
+    /// <summary>Creates a blank, unformatted cartridge in a new file; an existing file is not overwritten.</summary>
+    bool CreateMicrodriveCartridge(int index, string filePath);
+
+    bool SaveMicrodriveCartridge(int index);
+
+    bool SetMicrodriveWriteProtection(int index, bool writeProtected);
 }
 
 /// <summary>

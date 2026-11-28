@@ -1118,7 +1118,22 @@
     <value>ZX Interface 1 + Microdrive</value>
   </data>
   <data name="Zx_Interface1Hint" xml:space="preserve">
-    <value>48K i 128K; wymaga ROM-u Interface 1. Zmiana resetuje maszynę. Kartridże są tylko do odczytu.</value>
+    <value>48K i 128K; wymaga ROM-u Interface 1. Zmiana resetuje maszynę.</value>
+  </data>
+  <data name="Zx_MicrodriveNew" xml:space="preserve">
+    <value>Nowy kartridż</value>
+  </data>
+  <data name="Zx_MicrodriveSave" xml:space="preserve">
+    <value>Zapisz</value>
+  </data>
+  <data name="Zx_MicrodriveProtect" xml:space="preserve">
+    <value>Zabezpieczony przed zapisem</value>
+  </data>
+  <data name="Zx_MicrodriveUnsaved" xml:space="preserve">
+    <value>Niezapisane zmiany (zapis przy wysunięciu)</value>
+  </data>
+  <data name="Zx_MicrodriveNewTitle" xml:space="preserve">
+    <value>Nowy kartridż Microdrive (.mdr)</value>
   </data>
   <data name="Zx_MicrodriveEmpty" xml:space="preserve">
     <value>Napęd 1: pusty</value>

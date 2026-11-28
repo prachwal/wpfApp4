@@ -126,7 +126,13 @@ public sealed class ZxInterface1 : IZ80OpcodeFetchObserver
             case ControlPort:
                 WriteControl(value);
                 return true;
-            case DataPort: // ponytail: writing to tape comes with the next stage.
+            case DataPort:
+                foreach (ZxMicrodrive drive in _drives)
+                {
+                    drive.WriteData(value);
+                }
+
+                return true;
             case NetworkPort:
                 return true;
             default:

@@ -502,7 +502,7 @@ public sealed class ZxSpectrumViewModelTests
             Assert.True(vm.InsertMicrodriveCartridge(0, WriteCartridge(directory, sectors: 12)));
 
             EmulatorMicrodrive drive = Assert.Single(vm.Microdrives);
-            Assert.Equal((0, "tape.mdr", 12, false, true), (drive.Index, drive.CartridgeName, drive.SectorCount, drive.IsMotorOn, drive.IsWriteProtected));
+            Assert.Equal((0, "tape.mdr", 12, false, false, false), (drive.Index, drive.CartridgeName, drive.SectorCount, drive.IsMotorOn, drive.IsWriteProtected, drive.HasUnsavedChanges));
             Assert.Equal("tape.mdr", vm.MicrodriveCartridgeName);
 
             Assert.True(vm.SelectProfile("zx128"));
@@ -577,6 +577,154 @@ public sealed class ZxSpectrumViewModelTests
         Assert.True(states.QuickLoad());
         Assert.False(session.Interface1.IsRomPaged);
     }
+
+    /// <summary>What the emulated machine does when it writes: change the tape of the inserted cartridge.</summary>
+    private static void SimulateWrite(ZxSpectrumEmulatorSession session, byte value)
+    {
+        ZxInterface1 interface1 = session.Interface1!;
+        ZxBus bus = new(ZxSpectrumModel.FindById("zx48")!, new ZxMemory(ZxSpectrumModel.FindById("zx48")!, new byte[16_384]),
+            new ZxUla(69_888), new ZxKeyboard(new ZxUla(69_888)), new ZxTapeDeck());
+        ZxMdrCartridge cartridge = interface1.GetCartridge(0)!;
+        ZxInterface1 writer = new(new byte[ZxInterface1.RomLength]);
+        writer.Insert(0, cartridge);
+        bus.Interface1 = writer;
+        for (int drive = 8; drive >= 1; drive--)
+        {
+            byte data = (byte)(drive == 1 ? 0 : 1);
+            bus.Out(0xEF, (byte)(0xEE | data));
+            bus.Out(0xEF, (byte)(0xEC | data));
+        }
+
+        _ = bus.In(0xEF);
+        for (int i = 0; i < 10; i++) bus.Out(0xE7, 0x00);
+        bus.Out(0xE7, 0xFF);
+        bus.Out(0xE7, 0xFF);
+        for (int i = 0; i < 15; i++) bus.Out(0xE7, value);
+    }
+
+    private static void WithDrive(Action<ZxSpectrumEmulatorSession, ZxSpectrumViewModel, string> test)
+    {
+        string directory = Directory.CreateTempSubdirectory("wpfapp4-mdr-").FullName;
+        try
+        {
+            using ZxSpectrumEmulatorSession session = SessionWithInterfaceRom();
+            using ZxSpectrumViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService());
+            Assert.True(vm.SelectProfile("zx48"));
+            Assert.True(vm.SetExpansionAttached("interface1", true));
+            test(session, vm, directory);
+        }
+        finally
+        {
+            foreach (string file in Directory.GetFiles(directory)) File.SetAttributes(file, FileAttributes.Normal);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Microdrive_New_CreatesABlankFile_AndNeverOverwritesOne() => WithDrive((_, vm, directory) =>
+    {
+        string path = Path.Combine(directory, "new.mdr");
+
+        Assert.True(vm.CreateMicrodriveCartridge(0, path));
+
+        Assert.Equal((ZxMdrCartridge.DefaultSectors * ZxMdrCartridge.SectorLength) + 1, new FileInfo(path).Length);
+        EmulatorMicrodrive drive = Assert.Single(vm.Microdrives);
+        Assert.Equal(("new.mdr", ZxMdrCartridge.DefaultSectors, false, false), (drive.CartridgeName, drive.SectorCount, drive.IsWriteProtected, drive.HasUnsavedChanges));
+
+        File.WriteAllText(Path.Combine(directory, "keep.mdr"), "precious");
+        Assert.False(vm.CreateMicrodriveCartridge(0, Path.Combine(directory, "keep.mdr")));
+        Assert.Contains("exists", vm.MicrodriveError, StringComparison.Ordinal);
+        Assert.Equal("precious", File.ReadAllText(Path.Combine(directory, "keep.mdr")));
+        Assert.Equal("new.mdr", Assert.Single(vm.Microdrives).CartridgeName);
+    });
+
+    [Theory]
+    [InlineData("save")]
+    [InlineData("eject")]
+    [InlineData("unplug")]
+    [InlineData("poweroff")]
+    [InlineData("model")]
+    [InlineData("insert")]
+    [InlineData("dispose")]
+    public void Microdrive_Writes_ReachTheFile(string trigger) => WithDrive((session, vm, directory) =>
+    {
+        string path = WriteCartridge(directory);
+        Assert.True(vm.InsertMicrodriveCartridge(0, path));
+        SimulateWrite(session, 0x42);
+        Assert.True(Assert.Single(vm.Microdrives).HasUnsavedChanges);
+        Assert.NotEqual(0x42, File.ReadAllBytes(path)[0]); // not written behind the user's back yet
+
+        switch (trigger)
+        {
+            case "save": Assert.True(vm.SaveMicrodriveCartridge(0)); break;
+            case "eject": Assert.True(vm.EjectMicrodriveCartridge(0)); break;
+            case "unplug": Assert.True(vm.SetExpansionAttached("interface1", false)); break;
+            case "poweroff": Assert.True(vm.PowerOff()); break;
+            case "model": Assert.True(vm.SelectProfile("zxplus3")); break;
+            case "insert":
+                string other = Path.Combine(directory, "other.mdr");
+                File.WriteAllBytes(other, new byte[10 * ZxMdrCartridge.SectorLength]);
+                Assert.True(vm.InsertMicrodriveCartridge(0, other));
+                break;
+            default: session.Dispose(); break;
+        }
+
+        Assert.Equal(0x42, File.ReadAllBytes(path)[0]);
+        Assert.Empty(Directory.GetFiles(directory, "*.tmp*"));
+    });
+
+    [Fact]
+    public void Microdrive_FailedSave_KeepsTheCartridgeAndTheOldFile() => WithDrive((session, vm, directory) =>
+    {
+        string path = WriteCartridge(directory);
+        Assert.True(vm.InsertMicrodriveCartridge(0, path));
+        SimulateWrite(session, 0x42);
+        byte[] original = File.ReadAllBytes(path);
+        using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read)) // blocks replacing the file
+        {
+            Assert.False(vm.EjectMicrodriveCartridge(0));
+            Assert.False(string.IsNullOrWhiteSpace(vm.MicrodriveError));
+            Assert.False(vm.SaveMicrodriveCartridge(0));
+            Assert.False(vm.InsertMicrodriveCartridge(0, path));
+        }
+
+        Assert.Equal(original, File.ReadAllBytes(path));
+        Assert.True(Assert.Single(vm.Microdrives).HasUnsavedChanges);
+        Assert.Empty(Directory.GetFiles(directory, "*.tmp*"));
+
+        Assert.True(vm.EjectMicrodriveCartridge(0));
+        Assert.Equal(0x42, File.ReadAllBytes(path)[0]);
+    });
+
+    [Fact]
+    public void Microdrive_ReadOnlyFile_IsWriteProtected_AndCannotBeUnprotected() => WithDrive((session, vm, directory) =>
+    {
+        string path = WriteCartridge(directory);
+        File.SetAttributes(path, FileAttributes.ReadOnly);
+        byte[] original = File.ReadAllBytes(path);
+
+        Assert.True(vm.InsertMicrodriveCartridge(0, path));
+
+        Assert.True(Assert.Single(vm.Microdrives).IsWriteProtected);
+        SimulateWrite(session, 0x42);
+        Assert.False(Assert.Single(vm.Microdrives).HasUnsavedChanges);
+        Assert.False(vm.SetMicrodriveWriteProtection(0, false));
+        Assert.True(vm.EjectMicrodriveCartridge(0));
+        Assert.Equal(original, File.ReadAllBytes(path));
+    });
+
+    [Fact]
+    public void Microdrive_WriteProtection_IsStoredInTheImage() => WithDrive((_, vm, directory) =>
+    {
+        string path = Path.Combine(directory, "tab.mdr");
+        Assert.True(vm.CreateMicrodriveCartridge(0, path));
+
+        Assert.True(vm.SetMicrodriveWriteProtection(0, true));
+        Assert.True(vm.IsMicrodriveWriteProtected);
+        Assert.True(vm.EjectMicrodriveCartridge(0));
+
+        Assert.True(ZxMdrCartridge.Parse(File.ReadAllBytes(path)).IsWriteProtected);
+    });
 
     [Fact]
     public void ZxControllerViewModel_MapsFakeGamepadOntoKempstonPort1()

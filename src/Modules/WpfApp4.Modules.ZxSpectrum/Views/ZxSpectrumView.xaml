@@ -445,14 +445,28 @@
               <TextBlock Text="{Binding Loc[Zx_Interface1Hint]}" TextWrapping="Wrap" FontSize="11" Opacity="0.75" Margin="0,0,0,8" />
               <StackPanel IsEnabled="{Binding HasMicrodrive}">
                 <TextBlock AutomationProperties.AutomationId="ZxMicrodriveCartridgeText"
-                           Text="{Binding MicrodriveCartridgeName}" FontFamily="Consolas" FontSize="12" Margin="0,0,0,6" />
+                           Text="{Binding MicrodriveCartridgeName}" FontFamily="Consolas" FontSize="12" Margin="0,0,0,2" />
+                <TextBlock AutomationProperties.AutomationId="ZxMicrodriveUnsavedText"
+                           Text="{Binding Loc[Zx_MicrodriveUnsaved]}" FontSize="11" FontWeight="SemiBold"
+                           Visibility="{Binding HasUnsavedMicrodriveData, Converter={StaticResource BoolToVis}}" />
+                <CheckBox AutomationProperties.AutomationId="ZxMicrodriveProtectCheckBox"
+                          Content="{Binding Loc[Zx_MicrodriveProtect]}"
+                          IsChecked="{Binding IsMicrodriveWriteProtected, Mode=TwoWay}"
+                          IsEnabled="{Binding HasMicrodriveCartridge}" Margin="0,0,0,6" />
                 <WrapPanel>
+                  <Button AutomationProperties.AutomationId="ZxMicrodriveNewButton"
+                          Content="{Binding Loc[Zx_MicrodriveNew]}"
+                          Command="{Binding NewMicrodriveCartridgeCommand}" Margin="0,0,6,6" />
                   <Button AutomationProperties.AutomationId="ZxMicrodriveInsertButton"
                           Content="{Binding Loc[Zx_MicrodriveInsert]}"
                           Command="{Binding BrowseMicrodriveCartridgeCommand}" Margin="0,0,6,0" />
+                  <Button AutomationProperties.AutomationId="ZxMicrodriveSaveButton"
+                          Content="{Binding Loc[Zx_MicrodriveSave]}"
+                          Command="{Binding SaveMicrodriveCommand}"
+                          IsEnabled="{Binding HasUnsavedMicrodriveData}" Margin="0,0,6,6" />
                   <Button AutomationProperties.AutomationId="ZxMicrodriveEjectButton"
                           Content="{Binding Loc[Zx_MicrodriveEject]}"
-                          Command="{Binding EjectMicrodriveCommand}" />
+                          Command="{Binding EjectMicrodriveCommand}" Margin="0,0,0,6" />
                 </WrapPanel>
               </StackPanel>
             </StackPanel>

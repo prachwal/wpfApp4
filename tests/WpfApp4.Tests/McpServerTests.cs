@@ -383,6 +383,29 @@ public sealed class McpServerTests
     }
 
     [Fact]
+    public async Task EmulatorMedia_Microdrive_NewSaveAndProtect()
+    {
+        using McpServerHostedService server = CreateServer(emulator: new FakeEmulator());
+
+        (bool newError, JsonObject created) = await CallToolAsync(server, "emulator_media", """{"action":"microdrive_new","filePath":"blank.mdr"}""");
+        Assert.False(newError);
+        Assert.True(created["microdrives"]![0]!["unsavedChanges"]!.GetValue<bool>());
+
+        (bool saveError, JsonObject saved) = await CallToolAsync(server, "emulator_media", """{"action":"microdrive_save"}""");
+        Assert.False(saveError);
+        Assert.False(saved["microdrives"]![0]!["unsavedChanges"]!.GetValue<bool>());
+
+        (bool missing, _) = await CallToolAsync(server, "emulator_media", """{"action":"microdrive_protect"}""");
+        Assert.True(missing);
+        (bool protectError, JsonObject locked) = await CallToolAsync(server, "emulator_media", """{"action":"microdrive_protect","writeProtected":true}""");
+        Assert.False(protectError);
+        Assert.True(locked["microdrives"]![0]!["writeProtected"]!.GetValue<bool>());
+
+        (bool noPath, _) = await CallToolAsync(server, "emulator_media", """{"action":"microdrive_new"}""");
+        Assert.True(noPath);
+    }
+
+    [Fact]
     public async Task EmulatorMedia_CartridgeInsertAndEject_UsesCartridgeContract()
     {
         using McpServerHostedService server = CreateServer(emulator: new FakeEmulator());
@@ -409,7 +432,30 @@ public sealed class McpServerTests
     {
         private string? _cartridge;
 
-        public IReadOnlyList<EmulatorMicrodrive> Microdrives => [new(0, _cartridge, _cartridge is null ? 0 : 10, false, true)];
+        public IReadOnlyList<EmulatorMicrodrive> Microdrives => [new(0, _cartridge, _cartridge is null ? 0 : 10, false, _protected, _unsaved)];
+
+        private bool _protected = true;
+        private bool _unsaved;
+
+        public bool CreateMicrodriveCartridge(int index, string filePath)
+        {
+            _cartridge = filePath;
+            _protected = false;
+            _unsaved = true;
+            return true;
+        }
+
+        public bool SaveMicrodriveCartridge(int index)
+        {
+            _unsaved = false;
+            return true;
+        }
+
+        public bool SetMicrodriveWriteProtection(int index, bool writeProtected)
+        {
+            _protected = writeProtected;
+            return true;
+        }
 
         public string? MicrodriveError { get; private set; }
 

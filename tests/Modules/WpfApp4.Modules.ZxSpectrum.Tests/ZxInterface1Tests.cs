@@ -182,8 +182,8 @@ public sealed class ZxInterface1Tests(ITestOutputHelper output)
         Assert.All(statuses[..15], s => Assert.Equal(0x06, s & 0x06));
         Assert.All(statuses[15..31], s => Assert.Equal(0x00, s & 0x06));
         Assert.Equal(0x06, statuses[31] & 0x06);
-        // Stage 1 is read only: every cartridge reports write protection (bit 0 low).
-        Assert.All(statuses, s => Assert.Equal(0, s & 0x01));
+        // The image is not protected, so bit 0 stays high.
+        Assert.All(statuses, s => Assert.Equal(1, s & 0x01));
     }
 
     [Fact]

@@ -10,6 +10,10 @@ internal sealed class ZxMicrodrive
     private const int RecordLength = 15 + 512 + 1;
     private const int PollsPerPhase = 15;
 
+    // Ten $00 and two $FF come before the data of a block and are not stored in the image.
+    private const int PreambleZeros = 10;
+    private const int PreambleLength = 12;
+
     private int _head;
     private int _transferred;
     private int _maxBytes = HeaderLength;
@@ -42,26 +46,89 @@ internal sealed class ZxMicrodrive
         }
 
         byte status = 0xFF;
-        if (_gap > 0)
+        if (CurrentPreamble() == ZxMdrCartridge.Formatted)
         {
-            _gap--;
-        }
-        else
-        {
-            status &= 0xF9;
-            if (_sync > 0)
+            if (_gap > 0)
             {
-                _sync--;
+                _gap--;
             }
             else
             {
-                _gap = PollsPerPhase;
-                _sync = PollsPerPhase;
+                status &= 0xF9;
+                if (_sync > 0)
+                {
+                    _sync--;
+                }
+                else
+                {
+                    _gap = PollsPerPhase;
+                    _sync = PollsPerPhase;
+                }
             }
         }
 
-        // ponytail: read only until writing is implemented, so every cartridge reports write protection.
-        return (byte)(status & 0xFE);
+        return Cartridge.IsWriteProtected ? (byte)(status & 0xFE) : status;
+    }
+
+    public void WriteData(byte value)
+    {
+        if (!MotorOn || Cartridge is null)
+        {
+            return;
+        }
+
+        bool writable = !Cartridge.IsWriteProtected;
+        if (writable)
+        {
+            TrackPreamble(value);
+        }
+
+        if (_transferred >= PreambleLength && _transferred < _maxBytes + PreambleLength)
+        {
+            // A protected tape moves under the head but nothing is recorded.
+            if (writable)
+            {
+                Cartridge.Data[_head] = value;
+                Cartridge.IsModified = true;
+            }
+
+            AdvanceHead();
+        }
+
+        _transferred++;
+    }
+
+    private ref byte CurrentPreamble()
+    {
+        byte[] preambles = _maxBytes == HeaderLength ? Cartridge!.HeaderPreambles : Cartridge!.RecordPreambles;
+        return ref preambles[_head / ZxMdrCartridge.SectorLength];
+    }
+
+    // A block gets its sync signal only once the whole preamble has been written in front of it.
+    private void TrackPreamble(byte value)
+    {
+        if (_transferred > PreambleLength)
+        {
+            return;
+        }
+
+        ref byte count = ref CurrentPreamble();
+        if (_transferred == 0 && value == 0x00)
+        {
+            count = 1;
+        }
+        else if (_transferred > 0 && _transferred < PreambleZeros && value == 0x00)
+        {
+            count++;
+        }
+        else if (_transferred >= PreambleZeros && _transferred < PreambleLength && value == 0xFF)
+        {
+            count++;
+        }
+        else if (_transferred == PreambleLength && count == PreambleLength)
+        {
+            count = ZxMdrCartridge.Formatted;
+        }
     }
 
     public byte ReadData()

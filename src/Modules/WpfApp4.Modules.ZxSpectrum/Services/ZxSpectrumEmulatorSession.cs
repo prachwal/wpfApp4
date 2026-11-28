@@ -397,7 +397,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
     private byte[]? _interface1Rom;
     private bool _interface1RomProbed;
     private bool _isInterface1Attached;
-    private readonly string?[] _microdriveNames = new string?[MicrodriveCount];
+    private readonly string?[] _microdrivePaths = new string?[MicrodriveCount];
 
     /// <summary>The interface with its drives, once it has been plugged in; kept while unplugged.</summary>
     public ZxInterface1? Interface1
@@ -469,7 +469,8 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
             return
             [
                 .. Enumerable.Range(0, MicrodriveCount).Select(i => new EmulatorMicrodrive(
-                    i, _microdriveNames[i], _interface1.GetCartridge(i)?.SectorCount ?? 0, _interface1.IsMotorOn(i), true))
+                    i, Path.GetFileName(_microdrivePaths[i]), _interface1.GetCartridge(i)?.SectorCount ?? 0, _interface1.IsMotorOn(i),
+                    _interface1.GetCartridge(i)?.IsWriteProtected ?? false, _interface1.GetCartridge(i)?.IsModified ?? false))
             ];
         }
     }
@@ -491,6 +492,12 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
             }
 
             cartridge = ZxMdrCartridge.Parse(File.ReadAllBytes(filePath));
+            if (new FileInfo(filePath).IsReadOnly)
+            {
+                // A read-only file behaves like a cartridge with its write-protect tab broken off.
+                cartridge.IsWriteProtected = true;
+                cartridge.MarkSaved();
+            }
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
@@ -500,11 +507,214 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
 
         lock (_sync)
         {
+            if (!TryFlushUnsafe(index, out error))
+            {
+                return false;
+            }
+
             _interface1!.Insert(index, cartridge);
-            _microdriveNames[index] = Path.GetFileName(filePath);
+            _microdrivePaths[index] = Path.GetFullPath(filePath);
         }
 
         return true;
+    }
+
+    public bool CreateMicrodriveCartridge(int index, string filePath, out string? error)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        if (!TryCheckDrive(index, out error))
+        {
+            return false;
+        }
+
+        lock (_sync)
+        {
+            if (!TryFlushUnsafe(index, out error))
+            {
+                return false;
+            }
+
+            ZxMdrCartridge blank = ZxMdrCartridge.CreateBlank();
+            try
+            {
+                if (File.Exists(filePath))
+                {
+                    error = $"The file '{Path.GetFileName(filePath)}' already exists; it was not overwritten.";
+                    return false;
+                }
+
+                WriteImageAtomically(filePath, blank.ToImage(), overwrite: false);
+            }
+            catch (Exception ex) when (IsFileError(ex))
+            {
+                error = ex.Message;
+                return false;
+            }
+
+            _interface1!.Insert(index, blank);
+            _microdrivePaths[index] = Path.GetFullPath(filePath);
+        }
+
+        return true;
+    }
+
+    public bool SaveMicrodriveCartridge(int index, out string? error)
+    {
+        if (!TryCheckDrive(index, out error))
+        {
+            return false;
+        }
+
+        lock (_sync)
+        {
+            if (_interface1!.GetCartridge(index) is null)
+            {
+                error = "The drive is empty.";
+                return false;
+            }
+
+            return TryFlushUnsafe(index, out error);
+        }
+    }
+
+    public bool SetMicrodriveWriteProtection(int index, bool writeProtected, out string? error)
+    {
+        if (!TryCheckDrive(index, out error))
+        {
+            return false;
+        }
+
+        lock (_sync)
+        {
+            if (_interface1!.GetCartridge(index) is not { } cartridge)
+            {
+                error = "The drive is empty.";
+                return false;
+            }
+
+            if (!writeProtected && _microdrivePaths[index] is { } path && File.Exists(path) && new FileInfo(path).IsReadOnly)
+            {
+                error = "The cartridge file is read only.";
+                return false;
+            }
+
+            cartridge.IsWriteProtected = writeProtected;
+            return true;
+        }
+    }
+
+    /// <summary>Cheap check for the UI while the emulation writes to tape.</summary>
+    public bool HasUnsavedMicrodriveData
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _interface1?.GetCartridge(0)?.IsModified == true;
+            }
+        }
+    }
+
+    /// <summary>Writes every changed cartridge to its file; false (with the reason) if one could not be saved.</summary>
+    public bool FlushMicrodrives(out string? error)
+    {
+        lock (_sync)
+        {
+            return TryFlushAllUnsafe(out error);
+        }
+    }
+
+    private bool TryFlushAllUnsafe(out string? error)
+    {
+        error = null;
+        for (int i = 0; i < MicrodriveCount; i++)
+        {
+            if (!TryFlushUnsafe(i, out string? failure))
+            {
+                error = failure;
+            }
+        }
+
+        return error is null;
+    }
+
+    private bool TryFlushUnsafe(int index, out string? error)
+    {
+        error = null;
+        if (_interface1?.GetCartridge(index) is not { IsModified: true } cartridge || _microdrivePaths[index] is not { } path)
+        {
+            return true;
+        }
+
+        try
+        {
+            WriteImageAtomically(path, cartridge.ToImage(), overwrite: true);
+        }
+        catch (Exception ex) when (IsFileError(ex))
+        {
+            error = $"The cartridge '{Path.GetFileName(path)}' could not be saved: {ex.Message}";
+            LastError = error;
+            return false;
+        }
+
+        cartridge.MarkSaved();
+        return true;
+    }
+
+    private static bool IsFileError(Exception ex) =>
+        ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException;
+
+    // The new image is written next to the target and then swapped in, so a failure never leaves half a cartridge.
+    private static void WriteImageAtomically(string path, byte[] image, bool overwrite)
+    {
+        string temporary = $"{path}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllBytes(temporary, image);
+            if (overwrite && File.Exists(path))
+            {
+                File.Replace(temporary, path, destinationBackupFileName: null);
+            }
+            else
+            {
+                File.Move(temporary, path);
+            }
+        }
+        finally
+        {
+            if (File.Exists(temporary))
+            {
+                File.Delete(temporary);
+            }
+        }
+    }
+
+    // Last chance on shutdown: if a cartridge cannot be saved to its own file, keep a copy elsewhere.
+    private void SaveMicrodrivesBeforeExit()
+    {
+        lock (_sync)
+        {
+            for (int i = 0; i < MicrodriveCount; i++)
+            {
+                if (TryFlushUnsafe(i, out _) || _interface1?.GetCartridge(i) is not { } cartridge)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WpfApp4", "recovery");
+                    _ = Directory.CreateDirectory(folder);
+                    string copy = Path.Combine(folder, $"{DateTime.Now:yyyyMMdd-HHmmss}-{Path.GetFileName(_microdrivePaths[i])}");
+                    WriteImageAtomically(copy, cartridge.ToImage(), overwrite: false);
+                    cartridge.MarkSaved();
+                }
+                catch (Exception ex) when (IsFileError(ex))
+                {
+                    LastError = ex.Message;
+                }
+            }
+        }
     }
 
     public bool EjectMicrodriveCartridge(int index, out string? error)
@@ -522,8 +732,13 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
                 return false;
             }
 
+            if (!TryFlushUnsafe(index, out error))
+            {
+                return false;
+            }
+
             _interface1.Eject(index);
-            _microdriveNames[index] = null;
+            _microdrivePaths[index] = null;
         }
 
         return true;
@@ -581,6 +796,8 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
         }
         else
         {
+            // Unplugged (or a model that cannot use it): the cartridges stay in the drives, but save them now.
+            _ = TryFlushAllUnsafe(out _);
             bus.Interface1 = null;
         }
     }
@@ -1206,5 +1423,9 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
         return null;
     }
 
-    public void Dispose() => _wavRecorder.Dispose();
+    public void Dispose()
+    {
+        SaveMicrodrivesBeforeExit();
+        _wavRecorder.Dispose();
+    }
 }

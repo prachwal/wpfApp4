@@ -467,7 +467,8 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 ["properties"] = new JsonObject
                 {
                     ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800'). Defaults to the active emulator view." },
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "disk_insert", "disk_eject", "tape_load", "tape_play", "tape_stop", "tape_rewind", "tape_eject", "cartridge_insert", "cartridge_eject", "microdrive_insert", "microdrive_eject") },
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "disk_insert", "disk_eject", "tape_load", "tape_play", "tape_stop", "tape_rewind", "tape_eject", "cartridge_insert", "cartridge_eject", "microdrive_insert", "microdrive_eject", "microdrive_new", "microdrive_save", "microdrive_protect") },
+                    ["writeProtected"] = new JsonObject { ["type"] = "boolean", ["description"] = "microdrive_protect: set or clear the cartridge write protection." },
                     ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Absolute path to a disk (.dsk/.d64/.atr), tape (.cdt/.tap/.t64), cartridge (.crt/.rom/.car) or Microdrive (.mdr) image." },
                     ["driveIndex"] = new JsonObject { ["type"] = "integer", ["default"] = 0 }
                 },
@@ -585,6 +586,13 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 ? ApplyMicrodrive(controller, drives => drives.InsertMicrodriveCartridge(driveIndex, filePath))
                 : throw new ArgumentException("Parameter 'filePath' is required for microdrive_insert."),
             "microdrive_eject" => ApplyMicrodrive(controller, drives => drives.EjectMicrodriveCartridge(driveIndex)),
+            "microdrive_new" => !string.IsNullOrWhiteSpace(filePath)
+                ? ApplyMicrodrive(controller, drives => drives.CreateMicrodriveCartridge(driveIndex, filePath))
+                : throw new ArgumentException("Parameter 'filePath' is required for microdrive_new."),
+            "microdrive_save" => ApplyMicrodrive(controller, drives => drives.SaveMicrodriveCartridge(driveIndex)),
+            "microdrive_protect" => GetOptionalBool(args, "writeProtected") is { } writeProtected
+                ? ApplyMicrodrive(controller, drives => drives.SetMicrodriveWriteProtection(driveIndex, writeProtected))
+                : throw new ArgumentException("Parameter 'writeProtected' is required for microdrive_protect."),
             _ => throw new ArgumentException($"Unsupported emulator_media action '{action}'.")
         };
 
@@ -595,7 +603,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             status = controller.GetStatus(),
             cartridgeInserted = (controller as IEmulatorCartridgeController)?.IsCartridgeInserted,
             microdrives = (controller as IEmulatorMicrodriveController)?.Microdrives
-                .Select(d => new { driveIndex = d.Index, cartridge = d.CartridgeName, sectors = d.SectorCount, motorOn = d.IsMotorOn, writeProtected = d.IsWriteProtected })
+                .Select(d => new { driveIndex = d.Index, cartridge = d.CartridgeName, sectors = d.SectorCount, motorOn = d.IsMotorOn, writeProtected = d.IsWriteProtected, unsavedChanges = d.HasUnsavedChanges })
         };
     }
 

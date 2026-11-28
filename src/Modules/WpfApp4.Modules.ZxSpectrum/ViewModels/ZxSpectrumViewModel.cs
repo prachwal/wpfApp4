@@ -788,6 +788,12 @@ public sealed partial class ZxSpectrumViewModel :
             return;
         }
 
+        if (!value && !_session.FlushMicrodrives(out string? saveError))
+        {
+            // The cartridge stays in the drive with its changes; tell the user why it is still unsaved.
+            _ = CompleteMicrodriveOperation(false, saveError);
+        }
+
         _session.IsInterface1Attached = value;
         if (IsPoweredOn && CanAttachInterface1)
         {
@@ -820,6 +826,64 @@ public sealed partial class ZxSpectrumViewModel :
         return CompleteMicrodriveOperation(ok, error);
     }
 
+    public bool CreateMicrodriveCartridge(int index, string filePath)
+    {
+        bool ok = _session.CreateMicrodriveCartridge(index, filePath, out string? error);
+        return CompleteMicrodriveOperation(ok, error);
+    }
+
+    public bool SaveMicrodriveCartridge(int index)
+    {
+        bool ok = _session.SaveMicrodriveCartridge(index, out string? error);
+        return CompleteMicrodriveOperation(ok, error);
+    }
+
+    public bool SetMicrodriveWriteProtection(int index, bool writeProtected)
+    {
+        bool ok = _session.SetMicrodriveWriteProtection(index, writeProtected, out string? error);
+        return CompleteMicrodriveOperation(ok, error);
+    }
+
+    [ObservableProperty]
+    public partial bool HasMicrodriveCartridge { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasUnsavedMicrodriveData { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsMicrodriveWriteProtected { get; set; }
+
+    private bool _isRefreshingMicrodrive;
+
+    partial void OnIsMicrodriveWriteProtectedChanged(bool value)
+    {
+        if (!_isRefreshingMicrodrive)
+        {
+            _ = SetMicrodriveWriteProtection(0, value);
+        }
+    }
+
+    [RelayCommand]
+    private void NewMicrodriveCartridge()
+    {
+        SaveFileDialog dialog = new()
+        {
+            Title = _localizationService.GetString("Zx_MicrodriveNewTitle"),
+            Filter = "Microdrive cartridge (*.mdr)|*.mdr",
+            DefaultExt = ".mdr",
+            FileName = "cartridge.mdr",
+            OverwritePrompt = false // an existing file is never overwritten
+        };
+
+        if (dialog.ShowDialog() == true)
+        {
+            _ = CreateMicrodriveCartridge(0, dialog.FileName);
+        }
+    }
+
+    [RelayCommand]
+    private void SaveMicrodrive() => _ = SaveMicrodriveCartridge(0);
+
     private bool CompleteMicrodriveOperation(bool ok, string? error)
     {
         MicrodriveError = error;
@@ -832,9 +896,13 @@ public sealed partial class ZxSpectrumViewModel :
     {
         IReadOnlyList<EmulatorMicrodrive> drives = _session.GetMicrodrives();
         HasMicrodrive = drives.Count > 0;
-        MicrodriveCartridgeName = drives.Count > 0 && drives[0].CartridgeName is { } name
-            ? name
-            : _localizationService.GetString("Zx_MicrodriveEmpty");
+        EmulatorMicrodrive? first = drives.Count > 0 && drives[0].CartridgeName is not null ? drives[0] : null;
+        MicrodriveCartridgeName = first?.CartridgeName ?? _localizationService.GetString("Zx_MicrodriveEmpty");
+        HasMicrodriveCartridge = first is not null;
+        HasUnsavedMicrodriveData = first?.HasUnsavedChanges ?? false;
+        _isRefreshingMicrodrive = true;
+        IsMicrodriveWriteProtected = first?.IsWriteProtected ?? false;
+        _isRefreshingMicrodrive = false;
     }
 
     [RelayCommand]
@@ -960,6 +1028,12 @@ public sealed partial class ZxSpectrumViewModel :
         _uiPresentTimer?.Stop();
         _audioPlayer.Stop();
         StopEmulationThread();
+        if (!_session.FlushMicrodrives(out string? saveError))
+        {
+            _ = CompleteMicrodriveOperation(false, saveError);
+        }
+
+        RefreshMicrodriveState();
         ScreenImage = null;
         _screenBitmap = null;
         _lastPresentedVersion = -1;
@@ -1291,6 +1365,11 @@ public sealed partial class ZxSpectrumViewModel :
         if (_disposed || !IsPoweredOn)
         {
             return;
+        }
+
+        if (HasMicrodriveCartridge)
+        {
+            HasUnsavedMicrodriveData = _session.HasUnsavedMicrodriveData;
         }
 
         if (IsRunning)

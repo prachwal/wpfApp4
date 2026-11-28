@@ -1,6 +1,6 @@
 # ZX Interface 1 + ZX Microdrive — projekt
 
-Status: **etapy 0 i 1 zrobione**. Interface 1 z jednym napędem działa **tylko do odczytu** na 48K i 128K. Zapis, `FORMAT`, 8 napędów i zapis stanu interfejsu są przed nami. Wzorzec zachowania: emulator Fuse 1.6.0 (`if1.c`, `z80_ops.c`).
+Status: **etapy 0–2 zrobione**. Interface 1 z jednym napędem czyta i zapisuje na 48K i 128K (`FORMAT`, `SAVE`, `ERASE`). 8 napędów, zapis stanu interfejsu i +2 to etap 3. Wzorzec zachowania: emulator Fuse 1.6.0 (`if1.c`, `z80_ops.c`).
 Fuse jest na licencji GPL: odtwarzamy zachowanie własnym kodem, nie kopiujemy źródeł.
 
 Legenda pewności: **[F]** kod Fuse / libspectrum, **[W]** Sinclair Wiki lub World of Spectrum, **[D]** decyzja projektowa,
@@ -232,9 +232,24 @@ podłączony, **zanim** cokolwiek w maszynie się zmieni (inaczej procesor wykon
 `LIST`; 128K z v2 — `cat 1` w 128 BASIC. Kartridż testowy buduje sam test (180 sektorów, suma kontrolna = suma modulo 255,
 rekord pliku z `RECFLG = $06` i 9-bajtowym nagłówkiem); ROM go przyjmuje.
 
-W etapie 1 każdy kartridż zgłasza ochronę zapisu, a zapis na `$E7` jest ignorowany. Plik `.mdr` nigdy nie jest
-modyfikowany. Zamiast zapisu stanu interfejsu (etap 3): zapis stanu jest odrzucany, gdy ROM IF1 jest włączony,
-a wczytanie dowolnego stanu lub snapshotu resetuje interfejs.
+Do czasu etapu 3 zapis stanu nie obejmuje interfejsu: jest odrzucany, gdy ROM IF1 jest włączony, a wczytanie dowolnego
+stanu lub snapshotu resetuje interfejs.
+
+**Stan po etapie 2.** `ZxMicrodriveWriteTests` na 128K z ROM-em v1 i v2: `FORMAT` nowego kartridża, `CAT`, `SAVE`,
+`LOAD` na drugiej maszynie z obrazu `.mdr`, `LIST`, `ERASE`; `SAVE` na chroniony kartridż daje
+`Drive 'write' protected` i nie zmienia obrazu. `SAVE` w trybie 48K nie ma osobnego testu z ROM-em.
+
+Rozstrzygnięcia przy implementacji **[D]**:
+- Stan preambuł należy do kartridża, nie do napędu (u nas wysunięcie i ponowne włożenie nic nie zmienia).
+- Na chronionym kartridżu głowica się porusza, ale nic nie jest nagrywane (Fuse w `port_mdr_out` tego nie sprawdza).
+- Nowy kartridż ma 180 sektorów i od razu powstaje jako plik; istniejący plik nigdy nie jest nadpisywany.
+- Plik tylko do odczytu działa jak kartridż chroniony i nie da się zdjąć tej ochrony.
+- Zapis do pliku: przy `microdrive_save`, wysunięciu, włożeniu innego kartridża, odłączeniu interfejsu, zmianie na model
+  bez IF1, wyłączeniu maszyny i zamknięciu aplikacji. Zapis jest atomowy (plik tymczasowy i zamiana). Nieudany zapis
+  zostawia kartridż w napędzie i stary plik bez zmian. Gdy nie uda się przy zamykaniu aplikacji, kopia trafia do
+  `%LOCALAPPDATA%\WpfApp4\recovery`.
+- Między tymi zdarzeniami zmiany są tylko w pamięci: awaria lub zabicie procesu je traci.
+- Zmiany w pliku zrobione przez inny program, gdy kartridż jest w napędzie, zostaną nadpisane przy zapisie.
 
 Bez oryginalnego ROM-u (zawsze uruchamiane, syntetyczny ROM i programy Z80):
 
@@ -259,7 +274,7 @@ najpierw sprawdzić, czy `send_text` potrafi je wprowadzić (`CAT`, `FORMAT` i `
 |---|---|---|
 | 0 ✅ | `IEmulatorExpansionController` dla Kempstona i Melodika; haczyk Z80 | testy zielone, wydajność bez mierzalnej zmiany |
 | 1 ✅ | IF1: ROM i porty, 1 napęd, tylko odczyt | `CAT 1` i `LOAD *"m";1;` działają z prawdziwym ROM-em |
-| 2 | zapis, `FORMAT`, nowy kartridż, trwałość | scenariusz z p. 4 przechodzi |
+| 2 ✅ | zapis, `FORMAT`, nowy kartridż, trwałość | scenariusz z p. 4 przechodzi |
 | 3 | 8 napędów w UI i MCP, zapis stanu, +2 po weryfikacji | kopiowanie między napędami |
 
 Poza zakresem: RS-232 i ZX Net. **[D]** Odczyt `$F7` zwraca `$FF`, zapis jest ignorowany; zachowania portu

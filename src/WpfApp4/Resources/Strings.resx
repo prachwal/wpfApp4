@@ -1118,7 +1118,22 @@
     <value>ZX Interface 1 + Microdrive</value>
   </data>
   <data name="Zx_Interface1Hint" xml:space="preserve">
-    <value>48K and 128K; needs the Interface 1 ROM. Changing it resets the machine. Cartridges are read only.</value>
+    <value>48K and 128K; needs the Interface 1 ROM. Changing it resets the machine.</value>
+  </data>
+  <data name="Zx_MicrodriveNew" xml:space="preserve">
+    <value>New cartridge</value>
+  </data>
+  <data name="Zx_MicrodriveSave" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="Zx_MicrodriveProtect" xml:space="preserve">
+    <value>Write protected</value>
+  </data>
+  <data name="Zx_MicrodriveUnsaved" xml:space="preserve">
+    <value>Unsaved changes (saved on eject)</value>
+  </data>
+  <data name="Zx_MicrodriveNewTitle" xml:space="preserve">
+    <value>New Microdrive cartridge (.mdr)</value>
   </data>
   <data name="Zx_MicrodriveEmpty" xml:space="preserve">
     <value>Drive 1: empty</value>
