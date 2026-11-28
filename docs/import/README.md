@@ -56,7 +56,8 @@ zakładki „Start” (szablon). Demonstracje framebuffera i odtwarzacz muzyki p
 4. **Bramki.** Punkty `(bramka)` da się odhaczyć tylko po zielonym `import_verify`, wykonanym po ostatniej
    zmianie w `src/` i `tests/`.
 5. **Każde odhaczenie ma dowód** (co sprawdzono i z jakim wynikiem).
-6. **ROM-y i fonty nigdy w repo.** Ani pliki, ani ich bajty w kodzie czy testach. Pliki leżą lokalnie w
+6. **ROM-y i fonty nigdy w repo** (jedyny wyjątek: otwarty font
+   [Spleen 8x16](../../src/WpfApp4.Abstractions/Assets/Fonts/Spleen/README.md), przypięty sumą w strażniku). Ani pliki, ani ich bajty w kodzie czy testach. Pliki leżą lokalnie w
    ignorowanym `roms/` (fonty ekranu rastrowego w `roms/fonts/`). W repo jest tylko inwentarz
    [roms/manifest.json](../../roms/manifest.json): nazwy, rozmiary, sumy i źródła; odświeża go
    `python scripts/rom-inventory.py`. Testy na prawdziwych plikach pomijają się, gdy ich brak.

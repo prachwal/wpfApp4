@@ -14,4 +14,10 @@
     <PackageReference Include="Microsoft.Extensions.Hosting" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Jedyny font w repozytorium (BSD-2-Clause). Licencja jedzie razem z buildem i publikacją. -->
+    <EmbeddedResource Include="Assets/Fonts/Spleen/spleen-8x16.psfu" LogicalName="WpfApp4.Fonts.spleen-8x16.psfu" />
+    <None Include="Assets/Fonts/Spleen/LICENSE" Link="licenses/Spleen-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

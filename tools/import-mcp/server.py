@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """MCP server (stdio) driving the wpf-app -> wpfApp4 import. Task state lives only in docs/import/tasks/*.md."""
+import hashlib
 import json
 import os
 import re
@@ -18,6 +19,9 @@ FORBIDDEN = re.compile(
     r'((^|/)roms/|\.(rom|bin|chr|fnt|f08|f12|f14|f16|64c|ch8|psf|psfu|bdf|pcf|fon|ttf|otf|ttc|woff2?)$)',
     re.IGNORECASE)
 INVENTORY = 'roms/manifest.json'
+# Owner-approved exception: one open-source font (Spleen, BSD-2-Clause), pinned to these exact bytes.
+ALLOWED = {'src/WpfApp4.Abstractions/Assets/Fonts/Spleen/spleen-8x16.psfu':
+           'd7f35dcccbc070fbb4b214583140d5998f04d1356ddb850721d143cf76f47c85'}
 
 # Source snapshot of the last green import_verify; a gate can be ticked only while it still matches.
 _verified = None
@@ -185,8 +189,13 @@ def run(command, timeout=900):
     return result.returncode, (result.stdout + result.stderr).strip()
 
 
+def is_allowed(path):
+    file = ROOT / path
+    return path in ALLOWED and file.is_file() and hashlib.sha256(file.read_bytes()).hexdigest() == ALLOWED[path]
+
+
 def forbidden_files(paths):
-    return [p for p in paths if p != INVENTORY and FORBIDDEN.search(p.strip().replace('\\', '/'))]
+    return [p for p in paths if p != INVENTORY and not is_allowed(p) and FORBIDDEN.search(p.strip().replace('\\', '/'))]
 
 
 def tool_verify(_):

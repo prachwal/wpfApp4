@@ -57,6 +57,13 @@ class ImportServerTests(unittest.TestCase):
         self.assertEqual(['roms/c64/x.txt', 'tests/a.ROM', 'x\\y.bin'],
                          server.forbidden_files(['roms/c64/x.txt', 'tests/a.ROM', 'x\\y.bin', 'src/Roms.cs']))
 
+    def test_guard_allows_only_the_pinned_font_bytes(self):
+        (path, digest), = server.ALLOWED.items()
+        self.assertEqual([], server.forbidden_files([path]))
+        self.addCleanup(server.ALLOWED.__setitem__, path, digest)
+        server.ALLOWED[path] = '0' * 64  # as if the file had been replaced
+        self.assertEqual([path], server.forbidden_files([path]))
+
     def test_protocol(self):
         self.assertIsNone(server.handle({'method': 'notifications/initialized'}))
         names = [t['name'] for t in server.handle({'id': 1, 'method': 'tools/list'})['result']['tools']]
