@@ -73,7 +73,7 @@ public abstract partial class RasterMachineViewModel :
         _frame = new uint[session.FrameWidth * session.FrameHeight];
         MachineId = machineId;
         Debugger = new Mos6502DebuggerViewModel(
-            title: localizationService.GetString(titleKey) + " · MOS 6502",
+            title: DebuggerTitle(),
             localizationService: localizationService,
             isAvailable: () => IsPoweredOn,
             readRegisters: ReadRegisters,
@@ -84,7 +84,8 @@ public abstract partial class RasterMachineViewModel :
             toggleBreakpoint: ToggleBreakpoint,
             clearBreakpoints: ClearBreakpoints,
             getBreakpoints: GetBreakpoints,
-            defaultMemoryAddressHex: debuggerMemoryAddressHex);
+            defaultMemoryAddressHex: debuggerMemoryAddressHex,
+            formatRegisters: session.FormatRegisters);
 
         if (userSettingsService.Current.MachineProfiles.TryGetValue(machineId, out string? savedId)
             && !string.Equals(savedId, session.SelectedProfileId, StringComparison.OrdinalIgnoreCase))
@@ -113,7 +114,10 @@ public abstract partial class RasterMachineViewModel :
 
     public string MachineId { get; }
 
-    public string CpuArchitecture => "MOS 6502";
+    public string CpuArchitecture => _session.CpuArchitecture;
+
+    /// <summary>Text of the button that opens the debugger.</summary>
+    public virtual string DebuggerButtonText => _localizationService.GetString("Debugger_Debug6502");
 
     public abstract string StateFileExtension { get; }
 
@@ -581,6 +585,8 @@ public abstract partial class RasterMachineViewModel :
 
     private string StateFilter => $"{Title} (*{StateFileExtension})|*{StateFileExtension}";
 
+    private string DebuggerTitle() => $"{_localizationService.GetString(_titleKey)} · {_session.CpuArchitecture}";
+
     private void SyncSelectedProfile()
     {
         _isSyncingProfile = true;
@@ -593,6 +599,8 @@ public abstract partial class RasterMachineViewModel :
     {
         SyncSelectedProfile();
         OnPropertyChanged(nameof(SelectedProfileId));
+        OnPropertyChanged(nameof(CpuArchitecture));
+        Debugger.Title = DebuggerTitle();
         _frameBlender.Reset();
         UpdateTelemetry(0);
         Redraw();
@@ -715,6 +723,8 @@ public abstract partial class RasterMachineViewModel :
     {
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(InputLabel));
+        OnPropertyChanged(nameof(DebuggerButtonText));
+        Debugger.Title = DebuggerTitle();
         OnMachineTick();
     }
 }

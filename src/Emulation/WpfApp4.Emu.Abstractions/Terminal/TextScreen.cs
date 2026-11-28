@@ -1,8 +1,8 @@
 using System.Text;
 
-namespace WpfApp4.Emu.Machines.Console6502;
+namespace WpfApp4.Emu.Abstractions.Terminal;
 
-/// <summary>80x25 dumb terminal fed by the console output: printable ASCII, CR, LF and backspace.</summary>
+/// <summary>80x25 dumb terminal fed by the console output: printable ASCII, CR, LF, tab and backspace.</summary>
 public sealed class TextScreen
 {
     public const int Columns = 80;
@@ -25,6 +25,10 @@ public sealed class TextScreen
                 break;
             case (byte)'\n':
                 LineFeed();
+                break;
+            case (byte)'\t':
+                // Tab stops every eight columns; the last stop leaves the cursor in the last column.
+                CursorColumn = Math.Min(Columns - 1, (CursorColumn & ~7) + 8);
                 break;
             case 0x08:
                 CursorColumn = Math.Max(0, CursorColumn - 1);

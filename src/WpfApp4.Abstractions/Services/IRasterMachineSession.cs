@@ -17,6 +17,12 @@ public interface IRasterMachineSession
 
     int ClockHz { get; }
 
+    /// <summary>CPU of the selected profile.</summary>
+    string CpuArchitecture => "MOS 6502";
+
+    /// <summary>One line register summary for the debugger; null keeps the 6502 layout.</summary>
+    string? FormatRegisters(IReadOnlyList<CpuRegisterSnapshot> registers) => null;
+
     long TotalCycles { get; }
 
     bool BreakpointHit { get; }

@@ -1,3 +1,4 @@
+using WpfApp4.Emu.Abstractions.Terminal;
 namespace WpfApp4.Emu.Machines.Console6502.Tests;
 
 public sealed class TextScreenTests

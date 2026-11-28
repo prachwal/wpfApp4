@@ -22,6 +22,7 @@ public sealed partial class Mos6502DebuggerViewModel : ObservableObject
     private readonly Action _clearBreakpoints;
     private readonly Func<IReadOnlyList<ushort>> _getBreakpoints;
     private readonly ushort _defaultMemoryAddress;
+    private readonly Func<IReadOnlyList<CpuRegisterSnapshot>, string?>? _formatRegisters;
 
     public Mos6502DebuggerViewModel(
         string title,
@@ -35,7 +36,8 @@ public sealed partial class Mos6502DebuggerViewModel : ObservableObject
         Func<ushort, bool> toggleBreakpoint,
         Action clearBreakpoints,
         Func<IReadOnlyList<ushort>> getBreakpoints,
-        string defaultMemoryAddressHex = "0400")
+        string defaultMemoryAddressHex = "0400",
+        Func<IReadOnlyList<CpuRegisterSnapshot>, string?>? formatRegisters = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         ArgumentNullException.ThrowIfNull(localizationService);
@@ -50,6 +52,7 @@ public sealed partial class Mos6502DebuggerViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(getBreakpoints);
         ArgumentException.ThrowIfNullOrWhiteSpace(defaultMemoryAddressHex);
 
+        _formatRegisters = formatRegisters;
         Title = title;
         Loc = localizationService;
         _isAvailable = isAvailable;
@@ -65,7 +68,9 @@ public sealed partial class Mos6502DebuggerViewModel : ObservableObject
         MemoryAddressHex = defaultMemoryAddressHex;
     }
 
-    public string Title { get; }
+    /// <summary>Header of the panel; changes when a profile brings another CPU.</summary>
+    [ObservableProperty]
+    public partial string Title { get; set; }
 
     public ILocalizationService Loc { get; }
 
@@ -116,7 +121,7 @@ public sealed partial class Mos6502DebuggerViewModel : ObservableObject
         }
 
         string flags = FormatFlags(p);
-        RegistersSummary = string.Create(
+        RegistersSummary = _formatRegisters?.Invoke(regs) ?? string.Create(
             CultureInfo.InvariantCulture,
             $"PC:${pc:X4}  A:${a:X2}  X:${x:X2}  Y:${y:X2}  SP:${sp:X2}  P:{flags} (${p:X2})");
 

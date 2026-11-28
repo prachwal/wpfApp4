@@ -1,3 +1,4 @@
+using WpfApp4.Emu.Abstractions.Terminal;
 using System.IO;
 using System.Text.Json;
 using WpfApp4.Emu.Abstractions;
@@ -362,27 +363,7 @@ public sealed class Console6502EmulatorSession : IRasterMachineSession
         }
     }
 
-    private void RenderUnsafe(Span<uint> bgra)
-    {
-        RasterGlyphFont font = BuiltInRetroFont.Instance;
-        ReadOnlySpan<byte> cells = _screen.Cells;
-        for (int row = 0; row < TextScreen.Rows; row++)
-        {
-            for (int column = 0; column < TextScreen.Columns; column++)
-            {
-                ReadOnlySpan<byte> glyph = font.GetGlyphRows(cells[(row * TextScreen.Columns) + column]);
-                bool isCursor = row == _screen.CursorRow && column == _screen.CursorColumn;
-                for (int y = 0; y < font.GlyphHeight; y++)
-                {
-                    // The cursor is a steady underline on the two bottom rows of its cell.
-                    int bits = isCursor && y >= font.GlyphHeight - 2 ? 0xFF : glyph[y];
-                    int offset = (((row * font.GlyphHeight) + y) * FrameWidth) + (column * font.GlyphWidth);
-                    for (int x = 0; x < font.GlyphWidth; x++)
-                    {
-                        bgra[offset + x] = (bits & (0x80 >> x)) != 0 ? Foreground : Background;
-                    }
-                }
-            }
-        }
-    }
+    private void RenderUnsafe(Span<uint> bgra) => TextCellRenderer.Render(
+        BuiltInRetroFont.Instance, _screen.Cells, TextScreen.Columns, bgra, Foreground, Background,
+        (_screen.CursorRow * TextScreen.Columns) + _screen.CursorColumn);
 }
