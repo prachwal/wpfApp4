@@ -238,9 +238,11 @@ public sealed record ZxSaveState(
             WriteSnaHeader(output, cpu, pushedSp, bus.Ula.BorderColor);
 
             Span<byte> ram48 = output.AsSpan(SnaHeaderSize, 3 * ZxMemory.BankSize);
-            bus.Memory.GetRamBank(0).CopyTo(ram48[..ZxMemory.BankSize]);
-            bus.Memory.GetRamBank(1).CopyTo(ram48.Slice(ZxMemory.BankSize, ZxMemory.BankSize));
-            bus.Memory.GetRamBank(2).CopyTo(ram48.Slice(2 * ZxMemory.BankSize, ZxMemory.BankSize));
+            // Read through the memory map: on the 16K the missing upper RAM is saved as the $FF the CPU sees.
+            for (int i = 0; i < ram48.Length; i++)
+            {
+                ram48[i] = bus.Memory.Read((ushort)(0x4000 + i));
+            }
 
             // Push PC onto the saved 48K RAM image without mutating live memory.
             if (pushedSp >= 0x4000)
@@ -327,7 +329,10 @@ public sealed record ZxSaveState(
         return hwMode switch
         {
             0 or 1 or 2 or 3 => ZxSpectrumModel.Spectrum48,
-            7 or 8 or 13 => ZxSpectrumModel.SpectrumPlus3,
+            7 or 8 => ZxSpectrumModel.SpectrumPlus3,
+            13 => ZxSpectrumModel.SpectrumPlus2A,
+            9 => ZxSpectrumModel.Pentagon128,
+            14 or 15 or 128 => throw new InvalidDataException("Timex .z80 snapshots are not supported."),
             12 => ZxSpectrumModel.SpectrumPlus2,
             _ => ZxSpectrumModel.Spectrum128
         };

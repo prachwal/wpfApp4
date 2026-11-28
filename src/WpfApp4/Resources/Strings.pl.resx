@@ -1118,7 +1118,7 @@
     <value>ZX Interface 1 + Microdrive</value>
   </data>
   <data name="Zx_Interface1Hint" xml:space="preserve">
-    <value>48K i 128K; wymaga ROM-u Interface 1. Zmiana resetuje maszynę.</value>
+    <value>16K, 48K, Spectrum+ i 128K; wymaga ROM-u Interface 1. Zmiana resetuje maszynę.</value>
   </data>
   <data name="Zx_MicrodriveNew" xml:space="preserve">
     <value>Nowy kartridż</value>
@@ -1151,7 +1151,7 @@
     <value>Melodik (dźwięk AY)</value>
   </data>
   <data name="Zx_MelodikHint" xml:space="preserve">
-    <value>Tylko dla 48K; modele 128K mają wbudowany AY. Zmiana resetuje maszynę.</value>
+    <value>Dla modeli bez wbudowanego AY (16K, 48K, Spectrum+, TC2048). Zmiana resetuje maszynę.</value>
   </data>
   <data name="Zx_KempstonAttachedHint" xml:space="preserve">
     <value>Podłączenie i odłączenie resetuje maszynę, jak na prawdziwym sprzęcie.</value>
@@ -1233,5 +1233,14 @@
   </data>
   <data name="Kaypro_AudioBadgeMuted" xml:space="preserve">
     <value>Dzwonek • wyciszony</value>
+  </data>
+  <data name="Zx_Plus3DriveTitle" xml:space="preserve">
+    <value>Stacja 3" A: (+3DOS)</value>
+  </data>
+  <data name="Zx_BetaDriveTitle" xml:space="preserve">
+    <value>Stacja Beta 128 A: (TR-DOS, tylko odczyt)</value>
+  </data>
+  <data name="Zx_InsertTrdButton" xml:space="preserve">
+    <value>Włóż TRD</value>
   </data>
 </root>

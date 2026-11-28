@@ -303,7 +303,7 @@
           <controls:Z80DebuggerPanel DataContext="{Binding Debugger}"
                                      Visibility="{Binding DataContext.ShowDebugger, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}" />
 
-          <!-- +3 Floppy Drive A: (.dsk) Card -->
+          <!-- Floppy Drive A: +3 (.dsk) or Pentagon Beta 128 (.trd) -->
           <Border Style="{DynamicResource FluentCardBorderStyle}"
                   Visibility="{Binding HasFloppyDrive, Converter={StaticResource BoolToVis}}"
                   Padding="14"
@@ -327,17 +327,38 @@
                   </Ellipse.Style>
                 </Ellipse>
                 <StackPanel Grid.Column="1">
-                  <TextBlock Text="3&quot; Floppy Drive A: (+3DOS)" FontWeight="SemiBold" FontSize="14" />
+                  <TextBlock FontWeight="SemiBold" FontSize="14">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock">
+                        <Setter Property="Text" Value="{Binding Loc[Zx_Plus3DriveTitle]}" />
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding IsBetaDiskDrive}" Value="True">
+                            <Setter Property="Text" Value="{Binding Loc[Zx_BetaDriveTitle]}" />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
                   <TextBlock Text="{Binding MountedDiskName}" FontSize="11" Opacity="0.8" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
               </Grid>
 
               <WrapPanel>
                 <Button AutomationProperties.AutomationId="ZxInsertDiskButton"
-                        Content="{Binding Loc[Amstrad_InsertDiskButton]}"
                         Command="{Binding InsertDiskFileCommand}"
                         Padding="10,4"
-                        Margin="0,0,6,0" />
+                        Margin="0,0,6,0">
+                  <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                      <Setter Property="Content" Value="{Binding Loc[Amstrad_InsertDiskButton]}" />
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsBetaDiskDrive}" Value="True">
+                          <Setter Property="Content" Value="{Binding Loc[Zx_InsertTrdButton]}" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </Button.Style>
+                </Button>
                 <Button AutomationProperties.AutomationId="ZxEjectDiskButton"
                         Content="{Binding Loc[Zx_TapeEjectButton]}"
                         Command="{Binding EjectDiskFileCommand}"
@@ -502,8 +523,9 @@
               </Grid>
 
               <CheckBox AutomationProperties.AutomationId="ZxKempstonAttachedCheckBox"
+                        IsEnabled="{Binding DataContext.CanAttachKempston, RelativeSource={RelativeSource AncestorType=UserControl}}"
                         Content="{Binding Loc[Zx_InterfaceAttached]}"
-                        IsChecked="{Binding DataContext.IsKempstonAttached, RelativeSource={RelativeSource AncestorType=UserControl}, Mode=TwoWay}"
+                        IsChecked="{Binding DataContext.IsKempstonPlugged, RelativeSource={RelativeSource AncestorType=UserControl}, Mode=TwoWay}"
                         ToolTip="{Binding Loc[Zx_KempstonAttachedHint]}"
                         Margin="0,0,0,8" />
 

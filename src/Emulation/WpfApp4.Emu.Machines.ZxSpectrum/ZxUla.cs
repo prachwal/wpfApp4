@@ -10,7 +10,8 @@ public sealed record ZxUlaStateSnapshot(
     bool EarLevel,
     bool InterruptActive,
     long FrameTStates,
-    int FrameCounter);
+    int FrameCounter,
+    byte TimexDec = 0);
 
 /// <summary>
 /// ZX Spectrum ULA: single-pass BGRA32 renderer (352x296 with border and FLASH), 8x5 keyboard matrix, port $FE I/O, and 50 Hz INT timing.
@@ -68,6 +69,12 @@ public sealed class ZxUla
     public bool EarLevel { get; set; }
 
     public bool InterruptActive { get; private set; }
+
+    /// <summary>
+    /// Timex port $FF (always 0 on a Sinclair): bits 0-2 screen mode, bits 3-5 hi-res colour,
+    /// bit 6 disables the frame interrupt (Fuse peripherals/scld.c).
+    /// </summary>
+    public byte TimexDec { get; set; }
 
     public void SetKey(int row, int col, bool pressed)
     {
@@ -127,7 +134,7 @@ public sealed class ZxUla
             frameCompleted = true;
         }
 
-        InterruptActive = _frameTStates < InterruptTStates;
+        InterruptActive = _frameTStates < InterruptTStates && (TimexDec & 0x40) == 0;
     }
 
     public void RenderFrame(ReadOnlySpan<byte> screenBank, Span<uint> argb)
@@ -143,10 +150,14 @@ public sealed class ZxUla
             throw new ArgumentException($"Destination framebuffer must be at least {totalPixels} pixels.", nameof(argb));
         }
 
-        ReadOnlySpan<byte> vram = screenBank[..0x1B00];
+        // The second Timex display file sits 8 KB above the first one.
+        ReadOnlySpan<byte> vram = (TimexDec & 0x07) == 0 ? screenBank[..0x1B00] : screenBank[..0x3B00];
         Span<uint> dst = argb[..totalPixels];
         uint[] palette = PaletteBgra;
-        uint border = palette[BorderColor & 0x07];
+        bool hiRes = (TimexDec & 0x04) != 0;
+        // In hi-res the whole picture, border included, uses the two colours picked by bits 3-5.
+        byte hiResAttribute = (byte)(0x40 | (((7 - ((TimexDec >> 3) & 7)) & 7) << 3) | ((TimexDec >> 3) & 7));
+        uint border = hiRes ? palette[((hiResAttribute >> 3) & 7) | 8] : palette[BorderColor & 0x07];
         bool flashInvert = (_frameCounter & 16) != 0;
 
         dst[..(ActiveTop * FrameWidth)].Fill(border);
@@ -167,8 +178,19 @@ public sealed class ZxUla
 
             for (int col = 0; col < 32; col++)
             {
-                byte pixels = vram[bitmapBase + col];
-                byte attr = vram[attrBase + col];
+                byte pixels;
+                byte attr;
+                byte secondPixels = 0;
+                if ((TimexDec & 0x07) == 0)
+                {
+                    pixels = vram[bitmapBase + col];
+                    attr = vram[attrBase + col];
+                }
+                else
+                {
+                    FetchTimexCell(vram, bitmapBase + col, attrBase + col, hiResAttribute, out pixels, out attr, out secondPixels);
+                }
+
                 int bright = (attr & 0x40) >> 3;
                 uint ink = palette[(attr & 0x07) | bright];
                 uint paper = palette[((attr >> 3) & 0x07) | bright];
@@ -176,6 +198,13 @@ public sealed class ZxUla
                 if ((attr & 0x80) != 0 && flashInvert)
                 {
                     (ink, paper) = (paper, ink);
+                }
+
+                if (hiRes)
+                {
+                    DrawHiResCell(dst.Slice(dstX, 8), (pixels << 8) | secondPixels, ink, paper);
+                    dstX += 8;
+                    continue;
                 }
 
                 dst[dstX] = (pixels & 0x80) != 0 ? ink : paper;
@@ -191,6 +220,44 @@ public sealed class ZxUla
         }
     }
 
+    /// <summary>The non-standard SCLD modes (Fuse display.c).</summary>
+    private void FetchTimexCell(ReadOnlySpan<byte> vram, int bitmap, int attribute, byte hiResAttribute,
+        out byte pixels, out byte attr, out byte secondPixels)
+    {
+        const int second = 0x2000;
+        int mode = TimexDec & 0x07;
+        int first = (mode & 1) != 0 ? second : 0;
+        pixels = vram[first + bitmap];
+        if ((mode & 4) == 0)
+        {
+            // Bit 1: one attribute per pixel row, laid out like the bitmap in the second file.
+            attr = (mode & 2) != 0 ? vram[second + bitmap] : vram[first + attribute];
+            secondPixels = 0;
+            return;
+        }
+
+        attr = hiResAttribute;
+        secondPixels = mode switch
+        {
+            4 => vram[attribute],
+            5 => vram[second + attribute],
+            6 => vram[second + bitmap],
+            _ => pixels,
+        };
+    }
+
+    // ponytail: the frame stays 256 pixels wide, so each pair of hi-res pixels is blended into one;
+    // a true 512-pixel picture needs a per-model frame size in the display surface.
+    private static void DrawHiResCell(Span<uint> destination, int pixels, uint ink, uint paper)
+    {
+        for (int x = 0; x < 8; x++)
+        {
+            uint left = (pixels & (0x8000 >> (x * 2))) != 0 ? ink : paper;
+            uint right = (pixels & (0x4000 >> (x * 2))) != 0 ? ink : paper;
+            destination[x] = left == right ? left : 0xFF000000 | (((left & 0xFEFEFE) >> 1) + ((right & 0xFEFEFE) >> 1));
+        }
+    }
+
     public void SetBorderColor(int borderColor) => BorderColor = borderColor & 0x07;
 
     public ZxUlaStateSnapshot CaptureState() => new(
@@ -200,7 +267,8 @@ public sealed class ZxUla
         EarLevel,
         InterruptActive,
         _frameTStates,
-        _frameCounter);
+        _frameCounter,
+        TimexDec);
 
     public void RestoreState(ZxUlaStateSnapshot snapshot)
     {
@@ -213,6 +281,7 @@ public sealed class ZxUla
         InterruptActive = snapshot.InterruptActive;
         _frameTStates = Math.Clamp(snapshot.FrameTStates, 0, _framePeriodTStates - 1);
         _frameCounter = snapshot.FrameCounter;
+        TimexDec = snapshot.TimexDec;
     }
 
     public void Reset()
@@ -223,6 +292,7 @@ public sealed class ZxUla
         SpeakerOutput = false;
         EarLevel = false;
         InterruptActive = false;
+        TimexDec = 0;
         _frameTStates = 0;
         _frameCounter = 0;
     }

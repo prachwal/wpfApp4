@@ -184,6 +184,9 @@ public sealed partial class ZxSpectrumViewModel :
     public partial bool HasFloppyDrive { get; set; }
 
     [ObservableProperty]
+    public partial bool IsBetaDiskDrive { get; set; }
+
+    [ObservableProperty]
     public partial bool HasDiskInserted { get; set; }
 
     [ObservableProperty]
@@ -287,6 +290,9 @@ public sealed partial class ZxSpectrumViewModel :
 
         ExecuteWithEmulationRestart(() => _session.Reconfigure(value), updateStatusFromRoms: true);
         OnPropertyChanged(nameof(CanAttachMelodik));
+        OnPropertyChanged(nameof(CanAttachKempston));
+        OnPropertyChanged(nameof(IsKempstonPlugged));
+        OnPropertyChanged(nameof(JoystickPorts));
         OnPropertyChanged(nameof(CanAttachInterface1));
         RefreshMicrodriveState();
         SyncAudioFromSettings(_userSettingsService.Current);
@@ -481,7 +487,9 @@ public sealed partial class ZxSpectrumViewModel :
         {
             Title = _localizationService.GetString("Amstrad_DiskBrowseTitle"),
             InitialDirectory = SampleDirectoryLocator.Resolve("zxspectrum") ?? string.Empty,
-            Filter = "ZX Spectrum +3 Disk Images (*.dsk)|*.dsk|All files (*.*)|*.*"
+            Filter = IsBetaDiskDrive
+                ? "TR-DOS Disk Images (*.trd)|*.trd|All files (*.*)|*.*"
+                : "ZX Spectrum +3 Disk Images (*.dsk)|*.dsk|All files (*.*)|*.*"
         };
 
         if (dialog.ShowDialog() == true)
@@ -727,7 +735,7 @@ public sealed partial class ZxSpectrumViewModel :
         set => SelectedSpeedMode = value ? SpeedUnlimited : SpeedRealtime;
     }
 
-    public IReadOnlyList<int> JoystickPorts => [1];
+    public IReadOnlyList<int> JoystickPorts => _session.SelectedModel.HasTimexJoysticks ? [1, 2] : [1];
 
     private const string MelodikSettingKey = "zxspectrum.melodik";
     private const string MelodikAttached = "attached";
@@ -737,7 +745,11 @@ public sealed partial class ZxSpectrumViewModel :
 
     public IReadOnlyList<EmulatorExpansion> Expansions =>
     [
-        new(KempstonExpansionId, "Kempston", true, IsKempstonAttached, null),
+        new(KempstonExpansionId, "Kempston", CanAttachKempston,
+            _session.SelectedModel.HasBuiltInKempston || (CanAttachKempston && IsKempstonAttached),
+            CanAttachKempston ? null
+            : _session.SelectedModel.HasBuiltInKempston ? "The TC2048 has a built-in Kempston port."
+            : "The TS2068 has its own two joystick ports."),
         new(MelodikExpansionId, "Melodik", CanAttachMelodik, CanAttachMelodik && IsMelodikAttached,
             CanAttachMelodik ? null : "The selected model has a built-in AY."),
         new(Interface1ExpansionId, "ZX Interface 1", CanAttachInterface1, CanAttachInterface1 && IsInterface1Attached,
@@ -748,7 +760,7 @@ public sealed partial class ZxSpectrumViewModel :
     {
         switch (id)
         {
-            case KempstonExpansionId:
+            case KempstonExpansionId when CanAttachKempston:
                 IsKempstonAttached = attached;
                 return true;
             case MelodikExpansionId when CanAttachMelodik:
@@ -762,7 +774,26 @@ public sealed partial class ZxSpectrumViewModel :
         }
     }
 
-    public string? JoystickUnavailableReason => IsKempstonAttached
+    public bool CanAttachKempston => _session.SelectedModel.SupportsKempstonInterface;
+
+    /// <summary>What the Kempston checkbox shows: the user's choice, or what the selected machine has built in.</summary>
+    public bool IsKempstonPlugged
+    {
+        get => _session.SelectedModel.HasBuiltInKempston || (CanAttachKempston && IsKempstonAttached);
+        set
+        {
+            if (CanAttachKempston)
+            {
+                IsKempstonAttached = value;
+            }
+        }
+    }
+
+    private bool HasJoystickHardware => _session.SelectedModel.HasTimexJoysticks
+        || _session.SelectedModel.HasBuiltInKempston
+        || (CanAttachKempston && IsKempstonAttached);
+
+    public string? JoystickUnavailableReason => HasJoystickHardware
         ? null
         : "The Kempston interface is not attached. Use set_expansion with expansionId=kempston and attached=true.";
 
@@ -774,7 +805,7 @@ public sealed partial class ZxSpectrumViewModel :
     public bool CanAttachInterface1 => _session.ModelSupportsInterface1 && _session.HasInterface1Rom;
 
     private string? Interface1UnavailableReason =>
-        !_session.ModelSupportsInterface1 ? "Only the 48K and 128K models are supported."
+        !_session.ModelSupportsInterface1 ? "Only the 16K, 48K, Spectrum+ and 128K models are supported."
         : !_session.HasInterface1Rom ? "The ROM if1-2.rom (or if1-1.rom) is missing in roms/zxspectrum."
         : null;
 
@@ -959,6 +990,7 @@ public sealed partial class ZxSpectrumViewModel :
         }
 
         _session.IsKempstonAttached = value;
+        OnPropertyChanged(nameof(IsKempstonPlugged));
         if (IsPoweredOn)
         {
             _ = Reset();
@@ -969,7 +1001,7 @@ public sealed partial class ZxSpectrumViewModel :
 
     public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire)
     {
-        if (!IsKempstonAttached || !JoystickPorts.Contains(port))
+        if (!HasJoystickHardware || !JoystickPorts.Contains(port))
         {
             return false;
         }
@@ -1395,7 +1427,7 @@ public sealed partial class ZxSpectrumViewModel :
             double nominalFps = (double)model.ClockHz / model.FrameTStates;
             double speedPct = fps / nominalFps * 100.0;
             string modeSuffix = _isUnlimitedSpeedFlag ? " MAX" : string.Empty;
-            TelemetryText = string.Create(CultureInfo.InvariantCulture, $"50 Hz • {fps:F1} FPS ({speedPct:F0}%{modeSuffix}) • {_session.TotalCycles / 1_000_000.0:F1}M cyc");
+            TelemetryText = string.Create(CultureInfo.InvariantCulture, $"{nominalFps:F0} Hz • {fps:F1} FPS ({speedPct:F0}%{modeSuffix}) • {_session.TotalCycles / 1_000_000.0:F1}M cyc");
         }
     }
 
@@ -1434,7 +1466,8 @@ public sealed partial class ZxSpectrumViewModel :
     private void RefreshPeripheralState()
     {
         RefreshMicrodriveState();
-        HasFloppyDrive = _session.SelectedModel.HasPlus3SpecialPaging;
+        HasFloppyDrive = _session.SelectedModel.HasFloppyDrive;
+        IsBetaDiskDrive = _session.SelectedModel.HasBetaDisk;
         HasDiskInserted = !string.IsNullOrWhiteSpace(_session.MountedDiskPath);
         MountedDiskName = HasDiskInserted
             ? Path.GetFileName(_session.MountedDiskPath!)

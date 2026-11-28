@@ -36,6 +36,7 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
     private readonly Ay38910? _builtInAy;
     private Ay38910? _melodikAy;
     private ZxInterface1? _interface1;
+    private ZxBetaDisk? _betaDisk;
     private long _frameVersion;
     private long _ayRemainder;
     private long _sampleAccumulator;
@@ -46,6 +47,10 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
     private short _lastSample;
     private JoystickButtons _joystick1;
     private byte _kempstonByte;
+    private JoystickButtons _joystick2;
+    private byte _timexStick1;
+    private byte _timexStick2;
+    private bool _kempstonPlugged = true;
 
     public ZxBus(ZxSpectrumModel model, ZxMemory memory, ZxUla ula, ZxKeyboard keyboard, ZxTapeDeck tape)
     {
@@ -55,7 +60,7 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
         Keyboard = keyboard ?? throw new ArgumentNullException(nameof(keyboard));
         Tape = tape ?? throw new ArgumentNullException(nameof(tape));
         _builtInAy = model.HasAy ? new Ay38910(model.ClockHz / 2) : null;
-        Fdc = model.HasPlus3SpecialPaging ? new Upd765(driveCount: 2, cpuClockHz: model.ClockHz) : null;
+        Fdc = model.HasPlus3Disk ? new Upd765(driveCount: 2, cpuClockHz: model.ClockHz) : null;
     }
 
     public string Name => $"{Model.DisplayName} bus";
@@ -87,17 +92,48 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
             _interface1?.Connect(null);
             _interface1 = value;
             _interface1?.Connect(Memory);
-            if (_cpu is CpuZ80 z80)
+            ConnectOpcodeFetchObserver();
+        }
+    }
+
+    /// <summary>The Pentagon's built-in Beta 128, or null. It pages the TR-DOS ROM on opcode fetches.</summary>
+    public ZxBetaDisk? BetaDisk
+    {
+        get => _betaDisk;
+        set
+        {
+            if (ReferenceEquals(_betaDisk, value))
             {
-                z80.OpcodeFetchObserver = value;
+                return;
             }
+
+            _betaDisk?.Connect(null);
+            _betaDisk = value;
+            _betaDisk?.Connect(Memory);
+            ConnectOpcodeFetchObserver();
+        }
+    }
+
+    /// <summary>Puts back the machine's own ROM, for example after a snapshot replaced the program.</summary>
+    public void ResetPeripheralPaging()
+    {
+        _interface1?.Reset();
+        _betaDisk?.Unpage();
+    }
+
+    // The two never meet: Interface 1 is not offered on the Pentagon.
+    private void ConnectOpcodeFetchObserver()
+    {
+        if (_cpu is CpuZ80 z80)
+        {
+            z80.OpcodeFetchObserver = (IZ80OpcodeFetchObserver?)_interface1 ?? _betaDisk;
         }
     }
 
     /// <summary>The sound chip on the bus: built into 128K models, or the one on an attached Melodik.</summary>
     public Ay38910? Ay => _builtInAy ?? _melodikAy;
 
-    /// <summary>Melodik is for machines that have no AY of their own (48K).</summary>
+    /// <summary>Melodik is for machines that have no AY of their own (16K and 48K, as in Fuse).</summary>
     public bool SupportsMelodik => !Model.HasAy;
 
     /// <summary>
@@ -124,7 +160,11 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
     /// Whether the Kempston joystick interface is plugged into the edge connector. Without it nothing
     /// drives port 31. Real hardware is plugged only with the power off, so reset after changing this.
     /// </summary>
-    public bool IsKempstonAttached { get; set; } = true;
+    public bool IsKempstonAttached
+    {
+        get => Model.HasBuiltInKempston || (Model.SupportsKempstonInterface && _kempstonPlugged);
+        set => _kempstonPlugged = value;
+    }
 
     public void AttachCpu(IInterruptible cpu) => _cpu = cpu ?? throw new ArgumentNullException(nameof(cpu));
 
@@ -136,6 +176,12 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
 
     public byte In(ushort port)
     {
+        // While TR-DOS is paged the disk controller owns port $1F, which it shares with Kempston.
+        if (_betaDisk is not null && _betaDisk.TryRead(port, out byte diskValue))
+        {
+            return diskValue;
+        }
+
         // Kempston: only A5 is decoded (software uses IN 31; Fuse calls this "loose" decoding).
         // It takes priority when the same address also selects the ULA keyboard.
         if (IsKempstonAttached && (port & 0x20) == 0)
@@ -146,6 +192,11 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
         if (_interface1 is not null && _interface1.TryRead(port, out byte interfaceValue))
         {
             return interfaceValue;
+        }
+
+        if (Model.IsTimex)
+        {
+            return ReadTimexPort(port);
         }
 
         if (Fdc is not null)
@@ -179,6 +230,17 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
         // The Interface 1 ports never overlap the ULA, paging or AY ports (those have A3 and A4 high).
         if (_interface1 is not null && _interface1.TryWrite(port, value))
         {
+            return;
+        }
+
+        if (_betaDisk is not null && _betaDisk.TryWrite(port, value))
+        {
+            return;
+        }
+
+        if (Model.IsTimex)
+        {
+            WriteTimexPort(port, value);
             return;
         }
 
@@ -223,10 +285,64 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
         }
     }
 
+    // Timex ports are decoded on the whole low byte (Fuse peripherals/scld.c, ula.c, machines_periph.c).
+    private byte ReadTimexPort(ushort port)
+    {
+        switch (port & 0xFF)
+        {
+            case 0xFE:
+                return Ula.ReadPort(port);
+            case 0xF4:
+                return Memory.TimexHsr;
+            case 0xFF:
+                return Ula.TimexDec;
+            case 0xF5 when Ay is not null:
+                return Ay.SelectedRegister == 14 ? (byte)0xFF : Ay.ReadRegister(Ay.SelectedRegister);
+            case 0xF6 when Ay is not null:
+                if (Ay.SelectedRegister != 14)
+                {
+                    return Ay.ReadRegister(Ay.SelectedRegister);
+                }
+
+                // TS2068 joysticks (Fuse machines/tc2068.c): address bits 8 and 9 pick the stick, closed
+                // contacts pull their bit low. Register 14 shows through only while port A is an output.
+                byte value = (Ay.ReadRegister(7) & 0x40) != 0 ? Ay.ReadRegister(14) : (byte)0xFF;
+                if ((port & 0x0100) != 0) value &= (byte)~_timexStick1;
+                if ((port & 0x0200) != 0) value &= (byte)~_timexStick2;
+                return value;
+            default:
+                return 0xFF;
+        }
+    }
+
+    private void WriteTimexPort(ushort port, byte value)
+    {
+        switch (port & 0xFF)
+        {
+            case 0xFE:
+                Ula.WritePort(value);
+                break;
+            case 0xF4:
+                Memory.TimexHsr = value;
+                break;
+            case 0xFF:
+                Ula.TimexDec = value;
+                Memory.TimexExrom = (value & 0x80) != 0;
+                break;
+            case 0xF5:
+                Ay?.Out(0, value);
+                break;
+            case 0xF6:
+                Ay?.Out(1, value);
+                break;
+        }
+    }
+
     public void Reset()
     {
         Memory.Reset();
         _interface1?.Reset();
+        _betaDisk?.Reset();
         Ula.Reset();
         Keyboard.Reset();
         Tape.Reset();
@@ -258,6 +374,7 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
         Tape.Advance(cycles);
         Ula.EarLevel = Tape.EarLevel;
         Fdc?.Tick((int)Math.Min(cycles, int.MaxValue));
+        _betaDisk?.Tick(cycles);
 
         AdvanceAudioAndAy(cycles);
 
@@ -379,12 +496,14 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
 
     // --- Joystick (Kempston) ---
 
-    public int JoystickPorts => 1;
+    public int JoystickPorts => Model.HasTimexJoysticks ? 2 : 1;
 
     public void SetJoystick(int port, JoystickButtons buttons)
     {
-        ArgumentOutOfRangeException.ThrowIfNotEqual(port, 1);
-        _joystick1 = buttons;
+        ArgumentOutOfRangeException.ThrowIfLessThan(port, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(port, JoystickPorts);
+        if (port == 1) _joystick1 = buttons;
+        else _joystick2 = buttons;
 
         // 000FUDLR, 1 = closed contact. An eight-way stick cannot close opposite contacts together.
         const JoystickButtons Horizontal = JoystickButtons.Left | JoystickButtons.Right;
@@ -418,13 +537,25 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
             value |= 0x10;
         }
 
-        _kempstonByte = value;
+        if (Model.HasTimexJoysticks)
+        {
+            // Timex wiring (Fuse peripherals/joystick.c): up, down, left, right on bits 0-3, fire on bit 7.
+            byte stick = (byte)(((value & 0x08) >> 3) | ((value & 0x04) >> 1) | ((value & 0x02) << 1)
+                | ((value & 0x01) << 3) | ((value & 0x10) << 3));
+            if (port == 1) _timexStick1 = stick;
+            else _timexStick2 = stick;
+        }
+        else
+        {
+            _kempstonByte = value;
+        }
     }
 
     public JoystickButtons GetJoystick(int port)
     {
-        ArgumentOutOfRangeException.ThrowIfNotEqual(port, 1);
-        return _joystick1;
+        ArgumentOutOfRangeException.ThrowIfLessThan(port, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(port, JoystickPorts);
+        return port == 1 ? _joystick1 : _joystick2;
     }
 
     private void AdvanceAudioAndAy(long cycles)

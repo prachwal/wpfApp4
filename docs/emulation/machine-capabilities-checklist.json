@@ -251,19 +251,26 @@
       "machineId": "zxspectrum",
       "displayName": "ZX Spectrum",
       "module": "WpfApp4.Modules.ZxSpectrum",
-      "cpu": "Zilog Z80 (3.50 / 3.55 MHz)",
-      "video": "ULA (50 Hz PAL, 352x296)",
-      "audio": "Beeper 1-bit + AY-3-8912 (128K/+2/+3)",
+      "cpu": "Zilog Z80 (3.50 / 3.53 / 3.55 / 3.58 MHz)",
+      "video": "ULA (50 Hz, 352x296); Timex SCLD (TS2068 60 Hz)",
+      "audio": "Beeper 1-bit + AY-3-8912 (128K/+2/+2A/+3/Pentagon/TS2068)",
       "models": [
         "zx48",
+        "zx16",
+        "zxplus",
         "zx128",
         "zxplus2",
-        "zxplus3"
+        "zxplus2a",
+        "zxplus3",
+        "pentagon128",
+        "tc2048",
+        "ts2068"
       ],
       "mediaFormats": [
         ".tap",
         ".tzx",
         ".dsk",
+        ".trd",
         ".sna",
         ".z80",
         ".mdr"
@@ -291,7 +298,9 @@
       },
       "platformSpecificTodo": [
         "Tytuł panelu debuggera wpisany na sztywno po angielsku.",
-        "Microdrive: 1 napęd, bez zapisu stanu interfejsu; +2 niezweryfikowany."
+        "Microdrive: 1 napęd, bez zapisu stanu interfejsu; +2 niezweryfikowany.",
+        "Pentagon: .trd tylko do odczytu, UI/MCP obsługuje napęd A; brak .scl.",
+        "Timex: hi-res 512 px uśredniany do 256 px; brak kartridży DOCK (.dck) i snapshotów .z80 Timexa."
       ]
     },
     {

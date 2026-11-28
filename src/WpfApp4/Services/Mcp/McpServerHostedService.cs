@@ -469,7 +469,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800'). Defaults to the active emulator view." },
                     ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "disk_insert", "disk_eject", "tape_load", "tape_play", "tape_stop", "tape_rewind", "tape_eject", "cartridge_insert", "cartridge_eject", "microdrive_insert", "microdrive_eject", "microdrive_new", "microdrive_save", "microdrive_protect") },
                     ["writeProtected"] = new JsonObject { ["type"] = "boolean", ["description"] = "microdrive_protect: set or clear the cartridge write protection." },
-                    ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Absolute path to a disk (.dsk/.d64/.atr), tape (.cdt/.tap/.t64), cartridge (.crt/.rom/.car) or Microdrive (.mdr) image." },
+                    ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Absolute path to a disk (.dsk/.trd/.d64/.atr), tape (.cdt/.tap/.t64), cartridge (.crt/.rom/.car) or Microdrive (.mdr) image." },
                     ["driveIndex"] = new JsonObject { ["type"] = "integer", ["default"] = 0 }
                 },
                 ["required"] = new JsonArray("action")

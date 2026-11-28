@@ -20,7 +20,7 @@ namespace WpfApp4.Modules.ZxSpectrum.Tests;
 
 public sealed class ZxSpectrumViewModelTests
 {
-    private sealed class StubLocalizationService : ILocalizationService
+    internal sealed class StubLocalizationService : ILocalizationService
     {
         public CultureInfo CurrentCulture { get; private set; } = CultureInfo.GetCultureInfo("en-US");
         public string this[string key] => key;
@@ -32,7 +32,7 @@ public sealed class ZxSpectrumViewModelTests
         public void SetLanguage(string cultureName) => CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
     }
 
-    private sealed class StubUserSettingsService : IUserSettingsService
+    internal sealed class StubUserSettingsService : IUserSettingsService
     {
         public UserSettings Current { get; private set; } = UserSettings.CreateDefault(AppTheme.System);
         public string SettingsFilePath => @"C:\Temp\settings.json";
@@ -134,10 +134,16 @@ public sealed class ZxSpectrumViewModelTests
     }
 
     [Theory]
+    [InlineData("zx16")]
     [InlineData("zx48")]
     [InlineData("zx128")]
     [InlineData("zxplus2")]
+    [InlineData("zxplus2a")]
     [InlineData("zxplus3")]
+    [InlineData("zxplus")]
+    [InlineData("pentagon128")]
+    [InlineData("tc2048")]
+    [InlineData("ts2068")]
     public void ZxSpectrumEmulatorSession_BootsAndRendersNonUniformUlaRaster_WhenRomPresent(string modelId)
     {
         ZxSpectrumModel model = ZxSpectrumModel.FindById(modelId)!;
@@ -459,16 +465,19 @@ public sealed class ZxSpectrumViewModelTests
     }
 
     [Fact]
-    public void Interface1_IsAvailableOn48KAnd128KOnly_AndNeedsItsRom()
+    public void Interface1_IsAvailableOn16K48KAnd128KOnly_AndNeedsItsRom()
     {
         using ZxSpectrumEmulatorSession session = SessionWithInterfaceRom();
         using ZxSpectrumViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService());
         Assert.True(vm.SelectProfile("zx48"));
         Assert.Equal(("ZX Interface 1", true, false), (Expansion(vm, "interface1").Name, Expansion(vm, "interface1").IsAvailable, Expansion(vm, "interface1").IsAttached));
-        Assert.True(vm.SelectProfile("zx128"));
-        Assert.True(Expansion(vm, "interface1").IsAvailable);
+        foreach (string model in new[] { "zx16", "zxplus", "zx128" })
+        {
+            Assert.True(vm.SelectProfile(model));
+            Assert.True(Expansion(vm, "interface1").IsAvailable);
+        }
 
-        foreach (string model in new[] { "zxplus2", "zxplus3" })
+        foreach (string model in new[] { "zxplus2", "zxplus2a", "zxplus3", "pentagon128", "tc2048", "ts2068" })
         {
             Assert.True(vm.SelectProfile(model));
             Assert.False(Expansion(vm, "interface1").IsAvailable);
@@ -837,11 +846,8 @@ public sealed class ZxSpectrumViewModelTests
     [Fact]
     public void ZxSpectrumViewModel_ModelSwitching_UpdatesRomAndAudioBadges()
     {
-        Assert.Equal(4, ZxSpectrumEmulatorSession.AvailableModels.Count);
-        Assert.Equal("zx48", ZxSpectrumEmulatorSession.AvailableModels[0].Id);
-        Assert.Equal("zx128", ZxSpectrumEmulatorSession.AvailableModels[1].Id);
-        Assert.Equal("zxplus2", ZxSpectrumEmulatorSession.AvailableModels[2].Id);
-        Assert.Equal("zxplus3", ZxSpectrumEmulatorSession.AvailableModels[3].Id);
+        Assert.Equal(10, ZxSpectrumEmulatorSession.AvailableModels.Count);
+        Assert.Equal("zx48", ZxSpectrumEmulatorSession.AvailableModels[0].Id); // the default model
 
         ZxSpectrumEmulatorSession session = new();
         StubUserSettingsService settings = new();

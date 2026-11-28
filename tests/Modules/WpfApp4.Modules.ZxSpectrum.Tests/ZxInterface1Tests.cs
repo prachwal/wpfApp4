@@ -238,9 +238,11 @@ public sealed class ZxInterface1Tests(ITestOutputHelper output)
     // ---------- the original ROM ----------
 
     [Theory]
-    [InlineData("if1-2.rom")]
-    [InlineData("if1-1.rom")]
-    public void RealRom_CatListsTheCartridge_AndLoadBringsBackAProgram(string interfaceRom)
+    [InlineData("if1-2.rom", "zx48")]
+    [InlineData("if1-1.rom", "zx48")]
+    [InlineData("if1-2.rom", "zx16")]
+    [InlineData("if1-2.rom", "zxplus")]
+    public void RealRom_CatListsTheCartridge_AndLoadBringsBackAProgram(string interfaceRom, string modelId)
     {
         string? mainRom = FindRom("zx-spectrum.rom");
         string? shadowRom = FindRom(interfaceRom);
@@ -250,12 +252,13 @@ public sealed class ZxInterface1Tests(ITestOutputHelper output)
             return;
         }
 
-        Spectrum spectrum = new(File.ReadAllBytes(mainRom));
+        Spectrum spectrum = new(File.ReadAllBytes(mainRom), modelId);
+        Assert.Equal(modelId, spectrum.Bus.Model.Id);
         ZxInterface1 interface1 = new(File.ReadAllBytes(shadowRom));
         interface1.Insert(0, ZxMdrCartridge.Parse(BuildCartridge("TESTCART", "hello", RemProgram())));
         spectrum.Bus.Interface1 = interface1;
         spectrum.Reset();
-        spectrum.RunFrames(120);
+        spectrum.RunFrames(150);
 
         // CAT 1: extended mode, then SYMBOL SHIFT + 9.
         spectrum.Chord("CAPS", "SYMBOL");
@@ -404,13 +407,13 @@ public sealed class ZxInterface1Tests(ITestOutputHelper output)
         private readonly int _fontOffset;
         private readonly int _frameTStates;
 
-        public Spectrum(byte[] rom, string modelId = "zx48", int fontOffset = 0x3D00)
+        public Spectrum(byte[] rom, string modelId = "zx48", int fontOffset = 0x3D00, byte[]? trdosRom = null)
         {
             _rom = rom;
             _fontOffset = fontOffset;
             ZxSpectrumModel model = ZxSpectrumModel.FindById(modelId)!;
             _frameTStates = model.FrameTStates;
-            _built = ZxMachine.Create(model, rom);
+            _built = ZxMachine.Create(model, rom, trdosRom);
             Bus = (ZxBus)_built.Devices["bus"];
         }
 

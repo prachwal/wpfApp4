@@ -1118,7 +1118,7 @@
     <value>ZX Interface 1 + Microdrive</value>
   </data>
   <data name="Zx_Interface1Hint" xml:space="preserve">
-    <value>48K and 128K; needs the Interface 1 ROM. Changing it resets the machine.</value>
+    <value>16K, 48K, Spectrum+ and 128K; needs the Interface 1 ROM. Changing it resets the machine.</value>
   </data>
   <data name="Zx_MicrodriveNew" xml:space="preserve">
     <value>New cartridge</value>
@@ -1151,7 +1151,7 @@
     <value>Melodik (AY sound)</value>
   </data>
   <data name="Zx_MelodikHint" xml:space="preserve">
-    <value>For 48K only; 128K models have a built-in AY. Changing it resets the machine.</value>
+    <value>For models without a built-in AY (16K, 48K, Spectrum+, TC2048). Changing it resets the machine.</value>
   </data>
   <data name="Zx_KempstonAttachedHint" xml:space="preserve">
     <value>Plugging or unplugging resets the machine, as on real hardware.</value>
@@ -1233,5 +1233,14 @@
   </data>
   <data name="Kaypro_AudioBadgeMuted" xml:space="preserve">
     <value>Bell • Muted</value>
+  </data>
+  <data name="Zx_Plus3DriveTitle" xml:space="preserve">
+    <value>3" Floppy Drive A: (+3DOS)</value>
+  </data>
+  <data name="Zx_BetaDriveTitle" xml:space="preserve">
+    <value>Beta 128 Drive A: (TR-DOS, read only)</value>
+  </data>
+  <data name="Zx_InsertTrdButton" xml:space="preserve">
+    <value>Insert TRD</value>
   </data>
 </root>

@@ -5,10 +5,11 @@ using WpfApp4.Emu.Runtime.Profiles;
 
 namespace WpfApp4.Emu.Machines.ZxSpectrum;
 
-/// <summary>Builds an emulated ZX Spectrum (48K, 128K, +2, or +3) wired with Z80, ULA, memory, keyboard, tape deck, and optional AY.</summary>
+/// <summary>Builds an emulated ZX Spectrum model wired with Z80, ULA, memory, keyboard, tape deck, and optional AY.</summary>
 public static class ZxMachine
 {
-    public static BuiltMachine Create(ZxSpectrumModel model, byte[] romBytes)
+    /// <param name="trdosRom">The TR-DOS ROM for a model with a Beta 128; without it the disk interface is left out.</param>
+    public static BuiltMachine Create(ZxSpectrumModel model, byte[] romBytes, byte[]? trdosRom = null)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(romBytes);
@@ -20,6 +21,11 @@ public static class ZxMachine
         var bus = new ZxBus(model, memory, ula, keyboard, tape);
         var cpu = new CpuZ80(bus, bus);
         bus.AttachCpu(cpu);
+        if (model.HasBetaDisk && trdosRom is not null)
+        {
+            bus.BetaDisk = new ZxBetaDisk(trdosRom, model.ClockHz);
+        }
+
 
         var machine = new Machine(cpu, bus, [bus], new MachineTiming(model.ClockHz), continueWhenHalted: true);
         machine.Reset();

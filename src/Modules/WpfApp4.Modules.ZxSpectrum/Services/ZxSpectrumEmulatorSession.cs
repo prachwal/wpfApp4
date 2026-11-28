@@ -16,7 +16,7 @@ public readonly record struct ZxTapeState(bool HasTape, bool IsPlaying, string? 
 
 /// <summary>
 /// Thread-safe host wrapper around <see cref="ZxMachine"/> managing lazy ROM discovery,
-/// 50 Hz PAL frame stepping across 48K/128K/+2/+3 models, double-buffered BGRA frame publishing,
+/// frame stepping across the Sinclair/Amstrad Spectrum, Pentagon 128 and Timex models, double-buffered BGRA frame publishing,
 /// Beeper + AY-3-8912 audio streaming, .tap cassette deck, 8x5 keyboard matrix, and Kempston joystick.
 /// </summary>
 public sealed class ZxSpectrumEmulatorSession : IDisposable
@@ -422,8 +422,8 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
         }
     }
 
-    /// <summary>Whether Interface 1 fits the model (48K and 128K; the +3 cannot use it, the +2 is unverified).</summary>
-    public bool ModelSupportsInterface1 => SelectedModel.Id is "zx48" or "zx128";
+    /// <summary>Whether Interface 1 fits the model (16K, 48K and 128K; the +2A/+3 cannot use it, the +2 is unverified).</summary>
+    public bool ModelSupportsInterface1 => SelectedModel.Id is "zx16" or "zx48" or "zxplus" or "zx128";
 
     /// <summary>Replaces the ROM read from roms/zxspectrum; null means no ROM. For tests.</summary>
     public void SetInterface1Rom(byte[]? rom)
@@ -805,6 +805,11 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
     // A snapshot has no Interface 1 state yet, so it cannot resume inside the shadow ROM.
     private static void ThrowIfInterfaceRomPaged(ZxBus bus)
     {
+        if (bus.BetaDisk is { IsPaged: true })
+        {
+            throw new InvalidOperationException("The state cannot be saved while the TR-DOS ROM is paged in. Return to BASIC first.");
+        }
+
         if (bus.Interface1 is { IsRomPaged: true })
         {
             throw new InvalidOperationException(
@@ -905,21 +910,34 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
         lock (_sync)
         {
             LastError = null;
-            if (!SelectedModel.HasPlus3SpecialPaging || !EnsureInitializedUnsafe())
+            if (!SelectedModel.HasFloppyDrive || !EnsureInitializedUnsafe())
             {
                 return false;
             }
 
-            if (!_built!.Devices.TryGetValue("bus", out IDevice? dev) || dev is not ZxBus bus || bus.Fdc is null)
+            if (!_built!.Devices.TryGetValue("bus", out IDevice? dev) || dev is not ZxBus bus)
             {
+                return false;
+            }
+
+            if (SelectedModel.HasBetaDisk ? bus.BetaDisk is null : bus.Fdc is null)
+            {
+                LastError = SelectedModel.HasBetaDisk ? "The ROM trdos.rom is missing in roms/zxspectrum." : null;
                 return false;
             }
 
             try
             {
                 byte[] bytes = File.ReadAllBytes(filePath);
-                DskImage image = DskImage.Load(bytes, writable: false);
-                bus.Fdc.QueueDisk(driveIndex, image);
+                if (bus.BetaDisk is { } beta)
+                {
+                    beta.Insert(driveIndex, ZxTrdImage.Load(bytes));
+                }
+                else
+                {
+                    bus.Fdc!.QueueDisk(driveIndex, DskImage.Load(bytes, writable: false));
+                }
+
                 if (driveIndex == 0)
                 {
                     MountedDiskPath = filePath;
@@ -945,17 +963,18 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
         lock (_sync)
         {
             LastError = null;
-            if (!SelectedModel.HasPlus3SpecialPaging || !EnsureInitializedUnsafe())
+            if (!SelectedModel.HasFloppyDrive || !EnsureInitializedUnsafe())
             {
                 return false;
             }
 
-            if (!_built!.Devices.TryGetValue("bus", out IDevice? dev) || dev is not ZxBus bus || bus.Fdc is null)
+            if (!_built!.Devices.TryGetValue("bus", out IDevice? dev) || dev is not ZxBus bus || (bus.Fdc is null && bus.BetaDisk is null))
             {
                 return false;
             }
 
-            bus.Fdc.QueueDisk(driveIndex, null);
+            bus.Fdc?.QueueDisk(driveIndex, null);
+            bus.BetaDisk?.Insert(driveIndex, null);
             if (driveIndex == 0)
             {
                 MountedDiskPath = null;
@@ -996,7 +1015,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
             }
 
             state.Restore(bus!, cpu!);
-            bus!.Interface1?.Reset();
+            bus!.ResetPeripheralPaging();
             TotalCycles = state.TotalCycles;
             BreakpointHit = false;
             PublishFrameUnsafe();
@@ -1044,7 +1063,9 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
             if (string.Equals(ext, ".sna", StringComparison.OrdinalIgnoreCase))
             {
                 ZxSpectrumModel requiredModel = ZxSaveState.DetectSnaRequiredModel(data);
-                if (requiredModel.Has128Paging != SelectedModel.Has128Paging)
+                // A 48K program does not fit in a 16K machine.
+                // Nor does it run on the TS2068, whose ROM is not a Spectrum ROM.
+                if (SelectedModel.HasTimexJoysticks || requiredModel.Has128Paging != SelectedModel.Has128Paging || SelectedModel.RamBankCount < requiredModel.RamBankCount)
                 {
                     SwitchModelIfNeededUnsafe(requiredModel);
                 }
@@ -1055,7 +1076,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
                 }
 
                 ZxSaveState.LoadSna(data, bus!, cpu!);
-                bus!.Interface1?.Reset();
+                bus!.ResetPeripheralPaging();
                 TotalCycles = 0;
                 BreakpointHit = false;
                 PublishFrameUnsafe();
@@ -1069,8 +1090,8 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
                     ? !SelectedModel.HasPlus3SpecialPaging
                     : requiredModel.Has128Paging
                         ? !SelectedModel.Has128Paging
-                        : SelectedModel.Has128Paging;
-                if (needsSwitch)
+                        : SelectedModel.Has128Paging || SelectedModel.RamBankCount < requiredModel.RamBankCount;
+                if (needsSwitch || SelectedModel.HasTimexJoysticks)
                 {
                     SwitchModelIfNeededUnsafe(requiredModel);
                 }
@@ -1081,7 +1102,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
                 }
 
                 ZxSaveState.LoadZ80(data, bus!, cpu!);
-                bus!.Interface1?.Reset();
+                bus!.ResetPeripheralPaging();
                 TotalCycles = 0;
                 BreakpointHit = false;
                 PublishFrameUnsafe();
@@ -1318,7 +1339,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
             return false;
         }
 
-        _built = ZxMachine.Create(SelectedModel, romBytes);
+        _built = ZxMachine.Create(SelectedModel, romBytes, SelectedModel.HasBetaDisk ? TryReadTrdosRom() : null);
         if (_built.Devices.TryGetValue("bus", out IDevice? builtDevice) && builtDevice is ZxBus builtBus)
         {
             builtBus.IsKempstonAttached = _isKempstonAttached;
@@ -1364,6 +1385,12 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
         {
             return null;
         }
+    }
+
+    private static byte[]? TryReadTrdosRom()
+    {
+        string? path = FindRomFile("zxspectrum", "trdos.rom");
+        return IsValidRomFile(path, ZxBetaDisk.RomLength) ? File.ReadAllBytes(path!) : null;
     }
 
     private static bool IsValidRomFile(string? path, int expectedSize)

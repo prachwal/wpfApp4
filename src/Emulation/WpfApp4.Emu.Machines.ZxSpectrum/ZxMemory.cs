@@ -12,15 +12,27 @@ public sealed record ZxMemoryStateSnapshot(
     bool SpecialMode,
     int SpecialConfig,
     byte Last7FFD,
-    byte Last1FFD);
+    byte Last1FFD,
+    byte TimexHsr = 0,
+    bool TimexExrom = false);
 
 /// <summary>
 /// Hot-path ZX Spectrum memory map using a 4-slot 16 KB page table for zero-branch reads and writes.
-/// Supports 48K (1 ROM + 3 RAM banks), 128K/+2 (2 ROM + 8 RAM banks), and +3 (4 ROM + 8 RAM banks + special all-RAM mode).
+/// Supports 16K/48K (1 ROM + 1 or 3 RAM banks), 128K/+2 (2 ROM + 8 RAM banks), and +2A/+3 (4 ROM + 8 RAM banks + special all-RAM mode).
 /// </summary>
 public sealed class ZxMemory
 {
     public const int BankSize = 0x4000;
+
+    /// <summary>What the 16K reads above $7FFF: nothing is there (Fuse spec16.c fills it with $FF).</summary>
+    private static readonly byte[] NoMemory = CreateNoMemory();
+
+    private static byte[] CreateNoMemory()
+    {
+        byte[] page = new byte[BankSize];
+        Array.Fill(page, (byte)0xFF);
+        return page;
+    }
 
     private static readonly int[][] SpecialMaps =
     [
@@ -56,7 +68,13 @@ public sealed class ZxMemory
             romBytes.AsSpan(i * BankSize, BankSize).CopyTo(_romBanks[i]);
         }
 
-        int ramBankCount = model.Has128Paging ? 8 : 3;
+        if (romBytes.Length % BankSize != 0)
+        {
+            // The TS2068 keeps an extra 8 KB EXROM after its 16 KB home ROM.
+            _exrom = romBytes.AsSpan(romBankCount * BankSize).ToArray();
+        }
+
+        int ramBankCount = model.RamBankCount;
         _ramBanks = new byte[ramBankCount][];
         for (int i = 0; i < ramBankCount; i++)
         {
@@ -86,6 +104,21 @@ public sealed class ZxMemory
 
     private byte[]? _shadowRom;
 
+    private const int ChunkSize = 0x2000;
+    private readonly byte[]? _exrom;
+
+    /// <summary>Timex port $F4: one bit per 8 KB chunk that comes from the DOCK or the EXROM instead of home.</summary>
+    public byte TimexHsr { get; set; }
+
+    /// <summary>Bit 7 of Timex port $FF: those chunks come from the EXROM, otherwise from the DOCK.</summary>
+    public bool TimexExrom { get; set; }
+
+    // ponytail: no DOCK cartridges (.dck) yet, so that bank reads as empty.
+    private byte ReadHorizontal(ushort address) =>
+        TimexExrom && _exrom is not null ? _exrom[address & (ChunkSize - 1)] : (byte)0xFF;
+
+    private bool IsHorizontal(ushort address) => TimexHsr != 0 && (TimexHsr & (1 << (address >> 13))) != 0;
+
     /// <summary>A peripheral's 16 KB ROM that replaces $0000-$3FFF while set (ZX Interface 1).</summary>
     internal void SetShadowRom(byte[]? rom16K)
     {
@@ -94,13 +127,14 @@ public sealed class ZxMemory
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public byte Read(ushort address) => _readPages[address >> 14][address & 0x3FFF];
+    public byte Read(ushort address) =>
+        IsHorizontal(address) ? ReadHorizontal(address) : _readPages[address >> 14][address & 0x3FFF];
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Write(ushort address, byte value)
     {
         byte[]? page = _writePages[address >> 14];
-        if (page is not null)
+        if (page is not null && !IsHorizontal(address))
         {
             page[address & 0x3FFF] = value;
         }
@@ -200,7 +234,9 @@ public sealed class ZxMemory
             SpecialMode,
             SpecialConfig,
             Last7FFD,
-            Last1FFD);
+            Last1FFD,
+            TimexHsr,
+            TimexExrom);
     }
 
     public void RestoreState(ZxMemoryStateSnapshot snapshot)
@@ -231,6 +267,8 @@ public sealed class ZxMemory
         SpecialConfig = snapshot.SpecialConfig & 3;
         Last7FFD = snapshot.Last7FFD;
         Last1FFD = snapshot.Last1FFD;
+        TimexHsr = snapshot.TimexHsr;
+        TimexExrom = snapshot.TimexExrom;
         RebuildPageMap();
     }
 
@@ -249,6 +287,8 @@ public sealed class ZxMemory
         SpecialConfig = 0;
         Last7FFD = 0;
         Last1FFD = 0;
+        TimexHsr = 0;
+        TimexExrom = false;
         RebuildPageMap();
     }
 
@@ -270,10 +310,13 @@ public sealed class ZxMemory
             _writePages[0] = null;
             _readPages[1] = _ramBanks[0];
             _writePages[1] = _ramBanks[0];
-            _readPages[2] = _ramBanks[1];
-            _writePages[2] = _ramBanks[1];
-            _readPages[3] = _ramBanks[2];
-            _writePages[3] = _ramBanks[2];
+            for (int slot = 2; slot < 4; slot++)
+            {
+                bool fitted = _ramBanks.Length >= slot;
+                _readPages[slot] = fitted ? _ramBanks[slot - 1] : NoMemory;
+                _writePages[slot] = fitted ? _ramBanks[slot - 1] : null;
+            }
+
             return;
         }
 

@@ -1,6 +1,6 @@
 # ZX Interface 1 + ZX Microdrive — projekt
 
-Status: **etapy 0–2 zrobione**. Interface 1 z jednym napędem czyta i zapisuje na 48K i 128K (`FORMAT`, `SAVE`, `ERASE`). 8 napędów, zapis stanu interfejsu i +2 to etap 3. Wzorzec zachowania: emulator Fuse 1.6.0 (`if1.c`, `z80_ops.c`).
+Status: **etapy 0–2 zrobione**. Interface 1 z jednym napędem czyta i zapisuje na 16K, 48K, Spectrum+ i 128K (`FORMAT`, `SAVE`, `ERASE`). 8 napędów, zapis stanu interfejsu i +2 to etap 3. Wzorzec zachowania: emulator Fuse 1.6.0 (`if1.c`, `z80_ops.c`).
 Fuse jest na licencji GPL: odtwarzamy zachowanie własnym kodem, nie kopiujemy źródeł.
 
 Legenda pewności: **[F]** kod Fuse / libspectrum, **[W]** Sinclair Wiki lub World of Spectrum, **[D]** decyzja projektowa,
@@ -140,12 +140,12 @@ nośnika i rozciągania taśmy, brak konfliktu przy kilku silnikach poza iloczyn
 
 | Model | Interface 1 | Źródło |
 |---|---|---|
-| 48K | tak | **[F]** `machines_periph.c` |
+| 16K, 48K, Spectrum+ | tak | **[F]** `machines_periph.c`; `CAT`/`LOAD` sprawdzone testem z ROM-em v2 |
 | 128K | tak | **[F]** |
 | +2 (szary) | tak **[?]** | nie sprawdzono, którego zestawu peryferii Fuse używa dla +2 |
 | +3 | nie | **[F]** zestaw +3 nie zawiera IF1 |
 
-**[D]** W pierwszej wersji: 48K i 128K. +2 po potwierdzeniu w źródłach.
+**[D]** Obsługiwane: 16K, 48K, Spectrum+ i 128K. +2 po potwierdzeniu w źródłach. Na TC2048, TS2068 i Pentagonie IF1 nie jest oferowany (niesprawdzony).
 
 ## 3. Projekt w WpfApp4
 
