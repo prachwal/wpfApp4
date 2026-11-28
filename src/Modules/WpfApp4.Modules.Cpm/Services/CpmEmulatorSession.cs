@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using WpfApp4.Emu.Abstractions;
@@ -263,33 +262,11 @@ public sealed class CpmEmulatorSession : IRasterMachineSession
         lock (_sync)
         {
             IDebuggableCpu cpu = (IDebuggableCpu)_machine.Machine.Cpu;
-            uint Read(string name) => (uint)cpu.GetRegister(name);
-            List<CpuRegisterSnapshot> registers =
-            [
-                new("PC", Read("PC"), 16),
-                new("SP", Read("SP"), 16),
-                new("A", Read("A"), 8),
-                new("F", Read("F"), 8),
-                new("BC", (Read("B") << 8) | Read("C"), 16),
-                new("DE", (Read("D") << 8) | Read("E"), 16),
-                new("HL", (Read("H") << 8) | Read("L"), 16),
-            ];
-            if (SelectedProfile.Cpu == CpmCpu.Z80)
-            {
-                registers.Add(new("IX", Read("IX"), 16));
-                registers.Add(new("IY", Read("IY"), 16));
-            }
-
-            return registers;
+            return Z80Registers.Read(cpu.GetRegister, SelectedProfile.Cpu == CpmCpu.Z80);
         }
     }
 
-    public string? FormatRegisters(IReadOnlyList<CpuRegisterSnapshot> registers)
-    {
-        ArgumentNullException.ThrowIfNull(registers);
-        return string.Join("  ", registers.Select(r => string.Create(
-            CultureInfo.InvariantCulture, $"{r.Name}:${r.Value.ToString(r.BitWidth == 8 ? "X2" : "X4", CultureInfo.InvariantCulture)}")));
-    }
+    public string? FormatRegisters(IReadOnlyList<CpuRegisterSnapshot> registers) => Z80Registers.Format(registers);
 
     public byte[] ReadMemory(ushort address, int length)
     {

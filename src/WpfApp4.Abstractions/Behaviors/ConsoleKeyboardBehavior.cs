@@ -25,6 +25,11 @@ public static class ConsoleKeyboardBehavior
         Key.Back => "\b",
         Key.Space => " ",
         Key.Escape => "\u001B",
+        // Arrow keys travel as arrow characters; machines without arrow keys ignore them.
+        Key.Left => "\u2190",
+        Key.Up => "\u2191",
+        Key.Right => "\u2192",
+        Key.Down => "\u2193",
         _ => null,
     };
 
