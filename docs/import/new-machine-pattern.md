@@ -1,0 +1,59 @@
+# Wzorzec nowej maszyny (na przykładzie Atari 800)
+
+Skutek pominięcia: **B** build pada, **T** testy padają, **C** cicho (widać dopiero w aplikacji lub logu).
+Numery linii z 2026-11-28; szukaj po `Atari800` / `atari800`.
+
+## Projekty
+
+| Co | Gdzie | Skutek |
+| :--- | :--- | :---: |
+| Rdzeń maszyny | `src/Emulation/WpfApp4.Emu.Machines.X/` | B |
+| Moduł (`ProjectReference` na Abstractions, Emu.Abstractions, Emu.Runtime i rdzeń; `InternalsVisibleTo` dla testów) | `src/Modules/WpfApp4.Modules.X/` | B |
+| Testy | `tests/Modules/WpfApp4.Modules.X.Tests/` | – |
+| Wszystkie trzy w solucji; bez tego testy modułu nie są uruchamiane | `WpfApp4.slnx` | **C** |
+| Wersje pakietów tylko centralnie | `Directory.Packages.props` | B |
+
+## Rejestracja w aplikacji
+
+| Co | Gdzie | Skutek |
+| :--- | :--- | :---: |
+| `ProjectReference` na moduł (`ReferenceOutputAssembly=false`, `Private=false`) | `src/WpfApp4/WpfApp4.csproj` ~61 | C |
+| `_AppModuleProject` (kopiuje DLL modułu) | tamże ~95 | **C** |
+| `_XDeps` = `WpfApp4.Emu.*.dll` z wyjścia modułu | tamże ~127 | **C** |
+| `Copy` dla `$(OutDir)Modules\...` i osobno `$(PublishDir)Modules\...` | tamże ~144 i ~176 | **C** (publish osobno) |
+| Wpis w `App:Modules:Entries` (auto-discovery i tak znajdzie DLL; wpis ustala kolejność i `Enabled`) | `src/WpfApp4/appsettings.json` ~70 | T |
+| ID modułu na pulpicie `EmulatorModuleIds` | `src/Modules/WpfApp4.Modules.Home/ViewModels/HomeViewModel.cs` ~87 | **C** |
+| ID w opisie `machineId` dwóch narzędzi MCP | `src/WpfApp4/Services/Mcp/McpServerHostedService.cs` ~469, ~482 | C |
+
+## Moduł
+
+- `XModule : IAppModule`: `Id`, `Name`, `Order`, `RegisterServices`, `GetNavigationItems`,
+  `GetResourceDictionaryUris`, `RegisterCommands` (`nav.x`).
+- `RegisterServices` musi rejestrować ViewModel także jako `IEmulatorRuntimeController`,
+  inaczej MCP nie widzi maszyny (C; łapie to też `EmulationChecklistTests`).
+- `Resources/XTemplates.xaml` z `DataTemplate` ViewModel → View (bez tego pusty ekran, C).
+- `Views/XView.xaml.cs`: tylko `InitializeComponent()`.
+- `MachineId` unikalny: MCP bierze pierwszy pasujący, a po nim zapisują się ustawienia profilu (C).
+- Kontrakty: `src/WpfApp4.Abstractions/Services/IEmulatorRuntimeController.cs` i `EmulatorExtensionContracts.cs`
+  (Capture, DisplayOptions, Speed, Joystick, Expansion, Microdrive, Cartridge, ProfileSelector, State, Debugger).
+  Brak kontraktu = narzędzie MCP zwraca błąd dla tej operacji.
+
+## Lokalizacja
+
+`Nav_X` i klucze `X_*` w `Strings.resx` **i** `Strings.pl.resx`; brakujący klucz widać jako surową nazwę (C).
+
+## Testy do uzupełnienia
+
+- `tests/WpfApp4.Tests/ModuleLoaderTests.cs`: wiersz w `ExpectedModules` i lista kolejności ID.
+- `tests/WpfApp4.Tests/ViewModelsTests.cs`: etykiety nawigacji PL i EN w kolejności `Order`.
+- `tests/WpfApp4.Tests/EmulationChecklistTests.cs`: nie zmieniamy; pada, gdy checklista nie zgadza się z kontraktami.
+- Testy modułu: rejestracja modułu oraz start na prawdziwym ROM-ie (pomijany, gdy brak pliku).
+
+## Dokumentacja i weryfikacja
+
+1. `pwsh -File scripts/emulation-checklist.ps1 new ...`, potem `set` po sprawdzeniu w kodzie.
+2. Wiersz w `docs/emulation/machines-roadmap.md`.
+3. Nowe pliki w `roms/`: `python scripts/rom-inventory.py`.
+4. `import_verify`.
+5. Przy działającej aplikacji: `python tools/import-mcp/smoke.py <katalog poza repo>`
+   (maszyny bierze z checklisty, więc nowa wchodzi do regresji sama) i porównanie ze wzorcem.

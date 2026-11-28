@@ -26,6 +26,22 @@ Stan procesu to wyłącznie checklisty w [tasks/](tasks/). Zmieniaj je przez MCP
 | [T16](tasks/T16-pc-386.md) | PC 386, sieć, CD-ROM | najtrudniejsze | T14 |
 | [T17](tasks/T17-configurator.md) | Projektant konfiguracji | najtrudniejsze | T12 |
 
+### Braki w funkcjach wspólnych (z audytu T00.06)
+
+Zależą tylko od T00. Są w większości prostsze niż nowe maszyny, ale `import_next` wskazuje zadania po numerach,
+więc te bierz świadomie (`import_task`), gdy mają mieć pierwszeństwo.
+
+| Zadanie | Zakres | Poziom |
+| :--- | :--- | :--- |
+| [T18](tasks/T18-music-formats.md) | Muzyka: komunikaty, pętla, ZXAY, SAP | łatwe, SAP trudne |
+| [T19](tasks/T19-adlib-tester.md) | Tester AdLib | łatwe |
+| [T20](tasks/T20-media-explorer.md) | Przeglądarka nośników | średnie |
+| [T21](tasks/T21-c64-peripherals.md) | Peryferia C64 z gotowym rdzeniem | średnie |
+| [T22](tasks/T22-video-and-printer.md) | Wideo Atari, CRT, drukarka Kaypro | średnie |
+| [T23](tasks/T23-framebuffer.md) | Shadery CRT i demonstracje | trudne |
+
+Wzorzec dodawania maszyny: [new-machine-pattern.md](new-machine-pattern.md).
+
 Kolejność to ocena na podstawie rozmiaru kodu i brakujących zależności; po T01 warto ją skorygować.
 Nie planujemy: zdalnego sterowania HTTP (zastępuje je MCP aplikacji), osobnych hostów `Emulator`/`Tools`,
 zakładki „Start” (szablon). Demonstracje framebuffera i odtwarzacz muzyki porównuje audyt w T00.
