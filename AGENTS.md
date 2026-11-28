@@ -6,7 +6,10 @@
   - `app_get_state`: inspect version, culture, theme, loaded modules, active ViewModel, and commands.
   - `windows_list` / `window_control`: list, activate, minimize, maximize, restore, move/resize, close, or screenshot (`RenderTargetBitmap` PNG) any open window.
   - `ui_inspect_tree` / `ui_interact`: inspect every element in the WPF visual tree (`elementPath`, type, name, `AutomationId`, text, bounds, `DataContext`) and click, set text, select ComboBox/ListBox items, toggle, focus, or read element/ViewModel properties.
-  - `keyboard_send` / `commands_execute`: send key chords (`Ctrl+4`, `Ctrl+K`, `Enter`, `Escape`, etc.) and text input, or execute registered commands directly.
+  - `keyboard_send` / `commands_execute`: send key chords (`Ctrl+4`, `Ctrl+K`, `Enter`, `Escape`, etc.) and text input, or execute registered commands directly. App shortcuts win by default; with `toElement: true` the chord goes to the focused element (focus the emulator screen with `ui_interact` first), so `Ctrl+1` etc. reach the emulated machine.
+  - `emulator_control`: power, run, reset, profile, `set_speed`, `set_display` (scanlines, frame blending, phosphor), `set_joystick` (state is held until `buttons: []`), save states, PNG/WAV, `send_text`, and the debugger (`debug_*`, including `debug_read_memory`). The response reports `display`, `speed`, `joystickPorts` and `cartridgeInserted`.
+  - `emulator_media`: disk, tape and cartridge (`cartridge_insert` / `cartridge_eject`) operations.
+  - A new user-facing emulator feature must also be reachable and observable through these tools, backed by a contract in `EmulatorExtensionContracts.cs`.
   - `screen_screenshot` / `renderer_capture`: capture PNG screenshots of any app window, the desktop screen, or the live `IRasterDisplaySurface` framebuffer (raw or PAR-corrected) with geometry & telemetry.
   - `logs_read`: read application logs filtered by `minLevel` / `exactLevel`, ISO-8601 time range (`fromTimestamp` / `toTimestamp`), `category`, `search`, `offset`, `limit`, and `order`.
 - Fall back to direct file/shell inspection only when the desktop app is not running.
@@ -32,7 +35,13 @@
 When a change touches an emulated machine (`src/Emulation/WpfApp4.Emu.Machines.*` or an emulator module), do this in the same change:
 1. Update `docs/emulation/machine-capabilities-checklist.json` and the tables in `docs/emulation/machines-roadmap.md` for anything that changed: machines, profile IDs, media formats, capabilities.
 2. Verify each claim against the code (profiles: `AvailableProfileIds`; media: file dialog filters and load methods). Never mark a capability `implemented` without finding it. Otherwise use `partial`, `missing` or `n/a` (see `statusValues`) and describe gaps in `platformSpecificTodo`.
-3. `EmulationChecklistTests` (`tests/WpfApp4.Tests`) checks machine IDs and profile IDs only; all other fields need the manual check above. If it fails, fix the checklist; do not weaken the test.
+3. `EmulationChecklistTests` (`tests/WpfApp4.Tests`) checks machine IDs, profile IDs, joystick status and cartridge formats against the MCP contracts, and runs the script's `validate`. All other fields need the manual check above. If it fails, fix the checklist or the module; do not weaken the test.
+
+**Use the script instead of hand-editing statuses** (`pwsh -File scripts/emulation-checklist.ps1 <action>`):
+- Start design work with `report [-Machine <id>]`: it lists every gap and `platformSpecificTodo`.
+- Change a status with `set -Machine <id> -Key <capability> -Status <implemented|partial|missing|n/a> [-Todo "..."] [-ClearTodo]`.
+- New machine: `new -Machine <id> -Name <name> -Module <assembly> -Models a,b -Formats .x,.y` creates it with everything `missing`; add the roadmap row, then turn statuses to `implemented` as you build.
+- Finish with `validate`. Verify behaviour in the running app through MCP.
 
 ## Token & Model Optimization
 - **Always pick the cheapest sensible model tier** when invoking subagents (`invoke_subagent`):

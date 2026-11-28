@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
@@ -15,8 +16,7 @@ namespace WpfApp4.Tests;
 /// <summary>Guards docs/emulation/machine-capabilities-checklist.json against drifting from the emulator modules.</summary>
 public sealed class EmulationChecklistTests
 {
-    [Fact]
-    public void Checklist_MachinesAndProfileIds_MatchLoadedEmulatorModules()
+    private static ServiceProvider BuildEmulatorProvider()
     {
         IConfiguration configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -37,7 +37,13 @@ public sealed class EmulationChecklistTests
             module.RegisterServices(services, configuration);
         }
 
-        using ServiceProvider provider = services.BuildServiceProvider();
+        return services.BuildServiceProvider();
+    }
+
+    [Fact]
+    public void Checklist_MachinesAndProfileIds_MatchLoadedEmulatorModules()
+    {
+        using ServiceProvider provider = BuildEmulatorProvider();
         Dictionary<string, string> actual = provider.GetServices<IEmulatorRuntimeController>().ToDictionary(
             c => c.MachineId,
             c => Join(Assert.IsAssignableFrom<IEmulatorProfileSelector>(c).AvailableProfileIds));
@@ -49,6 +55,45 @@ public sealed class EmulationChecklistTests
 
         // One "machine: ids" line per machine so a failure shows exactly what to fix.
         Assert.Equal(Describe(actual), Describe(documented));
+    }
+
+    [Fact]
+    public void Checklist_JoystickStatusAndCartridgeFormats_MatchMcpContracts()
+    {
+        using ServiceProvider provider = BuildEmulatorProvider();
+        using JsonDocument checklist = JsonDocument.Parse(File.ReadAllText(FindChecklist()));
+        Dictionary<string, JsonElement> documented = checklist.RootElement.GetProperty("machines").EnumerateArray()
+            .ToDictionary(m => m.GetProperty("machineId").GetString()!);
+
+        foreach (IEmulatorRuntimeController emulator in provider.GetServices<IEmulatorRuntimeController>())
+        {
+            JsonElement machine = documented[emulator.MachineId];
+            bool joystick = machine.GetProperty("checklist").GetProperty("gamepadJoystickMapping").GetString() == "implemented";
+            bool cartridge = machine.GetProperty("mediaFormats").EnumerateArray()
+                .Any(f => f.GetString() is ".crt" or ".car" or ".rom");
+
+            Assert.Equal((emulator.MachineId, joystick), (emulator.MachineId, emulator is IEmulatorJoystickController));
+            Assert.Equal((emulator.MachineId, cartridge), (emulator.MachineId, emulator is IEmulatorCartridgeController));
+            Assert.True(emulator is IEmulatorSpeedController, $"{emulator.MachineId} must expose speed to MCP.");
+        }
+    }
+
+    [Fact]
+    public async Task Checklist_PassesScriptValidation()
+    {
+        string repository = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(FindChecklist())!, "..", ".."));
+        ProcessStartInfo start = new("pwsh") { RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (string argument in new[] { "-NoProfile", "-File", Path.Combine(repository, "scripts", "emulation-checklist.ps1"), "validate" })
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        using Process process = Process.Start(start)!;
+        Task<string> errors = process.StandardError.ReadToEndAsync();
+        string output = await process.StandardOutput.ReadToEndAsync();
+        await process.WaitForExitAsync();
+
+        Assert.True(process.ExitCode == 0, output + await errors);
     }
 
     private static string Join(IEnumerable<string> ids) => string.Join(", ", ids.Order(StringComparer.Ordinal));
