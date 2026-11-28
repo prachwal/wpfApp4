@@ -16,6 +16,9 @@ public sealed partial class Apple1ViewModel : RasterMachineViewModel, IEmulatorE
     private const long MaxListingBytes = Apple1EmulatorSession.MaxPendingInput;
     private const string RamSettingKey = "apple1.ram";
 
+    // The Krusader assembler keeps its source from $2000: with 4 or 8 KB it stops responding at the first edit.
+    private const int KrusaderMinimumRamKb = 16;
+
     private readonly Apple1EmulatorSession _session;
     private readonly IClipboardService? _clipboard;
     private readonly IUserSettingsService _settings;
@@ -215,9 +218,23 @@ public sealed partial class Apple1ViewModel : RasterMachineViewModel, IEmulatorE
         TapeStatusText = tape.Name is null ? Loc.GetString("Apple1_NoTape") : DescribeTape(tape);
         int pending = _session.PendingInputCount;
         PasteStatusText = pending == 0 ? string.Empty : Loc.Format("Apple1_PastePendingFormat", pending);
+        bool needsRam = _session.SelectedProfile.Firmware == Apple1FirmwareKind.Krusader && _session.RamKb < KrusaderMinimumRamKb;
+        string warning = Loc.GetString("Apple1_KrusaderNeedsRam");
+        if (needsRam && StatusMessage.Length == 0)
+        {
+            StatusMessage = warning;
+        }
+        else if (!needsRam && StatusMessage == warning)
+        {
+            StatusMessage = string.Empty;
+        }
+
         RomNotesText = string.Join(Environment.NewLine,
-            Loc.GetString(_session.HasCharacterRom ? "Apple1_FontRom" : "Apple1_FontFallback"),
-            Loc.GetString(_session.HasCassetteProm ? "Apple1_PromPresent" : "Apple1_PromMissing"));
+            [
+                .. needsRam ? new[] { warning } : [],
+                Loc.GetString(_session.HasCharacterRom ? "Apple1_FontRom" : "Apple1_FontFallback"),
+                Loc.GetString(_session.HasCassetteProm ? "Apple1_PromPresent" : "Apple1_PromMissing"),
+            ]);
     }
 
     protected override void Dispose(bool disposing)

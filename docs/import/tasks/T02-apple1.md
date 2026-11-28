@@ -12,14 +12,14 @@ Uwaga: moduł Atari ma własną klasę PIA; przed przeniesieniem `Pia6820` spraw
 
 - [x] **T02.01** Przeczytany kod i testy źródłowe; zależności przypisane do istniejących typów w wpfApp4 (nic nie powielamy). — _dowód: Przeczytane Apple1/*, Pia6820, Apple1Roms, PastePacer, FontSource, machine.json i testy; PIA, CassetteDeck, MemoryMapBuilder, Cpu6502, Disassembler6502 i dekoder 2513 to istniejące typy wpfApp4_
 - [x] **T02.02** `import_drift` przejrzany dla współdzielonych projektów, których używa zadanie. Żaden różniący się plik nie jest nadpisywany wersją z wpf-app. — _dowód: import_drift: Devices.C64 różni się w 5 plikach (m.in. TzxPulses), Cpu.Mos6502 w 2; zostają wersje wpfApp4, nic nie nadpisane_
-- [x] **T02.03** Lista potrzebnych ROM-ów z rozmiarem i CRC32; pliki tylko lokalnie w `roms/`. Brak ROM-u lub praw do niego zapisany jako blokada. — _dowód: roms/apple1 lokalnie, ignorowane: woz 256 B CRC A30B6AF5, integer-basic 4096 B 52A2859F, 2513 1024 B D4CA329D, minimonitor 256 B B0DC6934 (identyczny z generowanym w kodzie); brak apple1-aci.rom (256 B) i krusader: PROM ACI opcjonalny, test z nim pomijany; redystrybucji nie robimy_
+- [x] **T02.03** Lista potrzebnych ROM-ów z rozmiarem i CRC32; pliki tylko lokalnie w `roms/`. Brak ROM-u lub praw do niego zapisany jako blokada. (cofnięte: uzupełnienie dowodów po testach z PROM-em ACI i Krusaderem) — _dowód: roms/apple1 lokalnie, ignorowane: woz CRC A30B6AF5, integer-basic 52A2859F, 2513 D4CA329D; za zgodą właściciela pobrane z internetu: apple1-aci.rom 256 B CRC 11DA1692 (obie kostki PROM zgodne CRC i SHA1 z MAME a1cassette.cpp) i apple1-krusader.rom 4096 B CRC 6E774A4A (dolna połowa obrazu 8 KB identyczna z naszym Integer BASIC; licencja niejasna); źródła w roms/manifest.json, redystrybucji nie robimy_
 
 ## Rdzeń
 
 - [x] **T02.04** Rdzeń Apple I przeniesiony do `src/Emulation/` (namespace `WpfApp4.*`), dodany do `WpfApp4.slnx`; wersje pakietów tylko w `Directory.Packages.props`. — _dowód: src/Emulation/WpfApp4.Emu.Machines.Apple1 dodany do WpfApp4.slnx, bez nowych pakietów_
 - [x] **T02.05** Zmiany w projektach współdzielonych są tylko dodające, w osobnym commicie, a testy wszystkich maszyn z nich korzystających pozostają zielone. — _dowód: commit 1a334da: PIA do Devices.C64, Apple1CharacterRom do Abstractions, Machine.RunInstruction; pełny dotnet test zielony, 0 ostrzeżeń_
 - [x] **T02.06** Testy źródłowe przeniesione do `tests/` w xUnit; pominięte testy wypisane z powodem. — _dowód: Apple1MachineTests.cs; pominięte: Krusader i testy hosta AddEmulation (brak ROM-u i takiego hosta), Apple1PastePacer i PcTerminal.Paste (zastępuje je kolejka wejścia), Pia6820Tests (układ już był w wpfApp4, testy wymagają FluentAssertions)_
-- [x] **T02.07** Test na prawdziwym ROM-ie: boot do znaku zachęty i polecenie z wynikiem; pomija się, gdy pliku brak. — _dowód: Apple1RealRomTests: Woz dump pamięci i listing w Integer BASIC wypisuje 42; test ACI pomijany bez PROM-u_
+- [x] **T02.07** Test na prawdziwym ROM-ie: boot do znaku zachęty i polecenie z wynikiem; pomija się, gdy pliku brak. (cofnięte: uzupełnienie dowodów po testach z PROM-em ACI i Krusaderem) — _dowód: Apple1RealRomTests 38/38 bez pominięć: Woz, Integer BASIC z wklejonym listingiem, C100R zapis i odczyt przez WAV, Krusader edycja, asemblacja i uruchomienie_
 - [x] **T02.08** (bramka) `import_verify` zielone po przeniesieniu rdzenia (przed pracą nad UI). — _dowód: import_verify zielone po przeniesieniu rdzenia_
 
 ## Moduł i UI
@@ -32,7 +32,7 @@ Uwaga: moduł Atari ma własną klasę PIA; przed przeniesieniem `Pia6820` spraw
 ## MCP aplikacji
 
 - [x] **T02.13** `emulator_control` i `emulator_media` obsługują nowe `machineId`; opisy narzędzi w `McpServerHostedService.cs` zaktualizowane. — _dowód: McpServerHostedService: apple1 w opisach machineId, nowa akcja emulator_media tape_record, opis send_text (wklejanie, \f)_
-- [x] **T02.14** W działającej aplikacji przez MCP sprawdzone: boot, `send_text`, zrzut ekranu, save/load state, debugger i każdy nośnik maszyny. — _dowód: run_apple1.py przez MCP 22/22: boot Woz/BASIC/MiniMonitor, send_text, PNG, save/load state, debugger z breakpointem i pamięcią, taśma load/record/stop/play/rewind/eject, ochrona zapisu, odrzucenie .tap; nagrany WAV zawiera zbocza ACI. C100R przez PROM niesprawdzone (brak apple1-aci.rom)_
+- [x] **T02.14** W działającej aplikacji przez MCP sprawdzone: boot, `send_text`, zrzut ekranu, save/load state, debugger i każdy nośnik maszyny. (cofnięte: uzupełnienie dowodów po testach z PROM-em ACI i Krusaderem) — _dowód: run_apple1.py 22/22 oraz run_apple_real.py w działającej aplikacji: C100R zapis i odczyt bloku przez taśmę, Krusader 1.3 asembluje i uruchamia program; ostrzeżenie o pamięci przy 4 KB i jego zniknięcie przy 16 KB sprawdzone na zrzutach (sprawdzenie przez drzewo UI było nieskuteczne, bo drzewo jest przycinane)_
 - [x] **T02.15** Regresja przez MCP: po uruchomieniu nowej maszyny pozostałe nadal startują (zrzut ekranu każdej). — _dowód: smoke.py: 8/8 maszyn; względem T00-baseline 5 PNG identycznych, C64 różni się fazą kursora (obejrzane); Konsola 6502 po refaktorze: run6502.py 10/10_
 
 ## Zamknięcie

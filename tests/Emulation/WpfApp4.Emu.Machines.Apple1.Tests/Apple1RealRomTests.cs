@@ -37,6 +37,7 @@ public sealed class Apple1RealRomTests
     private const string Woz = "apple1-woz.rom";
     private const string Basic = "apple1-integer-basic.rom";
     private const string Prom = "apple1-aci.rom";
+    private const string Krusader = "apple1-krusader.rom";
 
     [LocalRomFact(Woz)]
     public void WozMonitor_ShouldShowPromptAndDumpMemory()
@@ -69,6 +70,28 @@ public sealed class Apple1RealRomTests
         Apple1MachineTests.Run(apple, 8_000_000);
 
         Assert.Contains("42", apple.Terminal.ReadText(), StringComparison.Ordinal);
+    }
+
+    [LocalRomFact(Krusader)]
+    public void Krusader_ShouldEditAssembleAndRunAProgram()
+    {
+        // The assembler keeps its source from $2000, so it needs a memory card: 16 KB or more.
+        Apple1Machine apple = Apple1Machine.Create(new Apple1Roms(LocalRoms.Read(Krusader)), ramKb: 16);
+        Apple1MachineTests.Run(apple, 1_000_000);
+
+        Apple1MachineTests.Type(apple, "F000R\r", 200_000);
+        Apple1MachineTests.Run(apple, 3_000_000);
+        Assert.Contains("KRUSADER 1.3", apple.Terminal.ReadText(), StringComparison.Ordinal);
+
+        // New source, three instructions, Escape ends the editor; then assemble and run.
+        foreach (string command in new[] { "N\r", " LDA #$C1\r", " JSR $FFEF\r", " RTS\r", "\u001B", "A\r", "R $0300\r" })
+        {
+            Apple1MachineTests.Type(apple, command, 200_000);
+            Apple1MachineTests.Run(apple, 3_000_000);
+        }
+
+        Assert.Contains("0300-0305", apple.Terminal.ReadText(), StringComparison.Ordinal);
+        Assert.Contains("R $0300\nA\n", apple.Terminal.ReadText(), StringComparison.Ordinal);
     }
 
     [LocalRomFact(Woz, Prom)]

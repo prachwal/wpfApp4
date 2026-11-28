@@ -118,6 +118,26 @@ public sealed class Apple1ViewModelTests : IDisposable
     }
 
     [Fact]
+    public void KrusaderWarnsUntilEnoughMemoryIsFitted()
+    {
+        string path = PathOf("krusader.rom");
+        byte[] image = new byte[0x1000];
+        Emu.Machines.Apple1.Apple1MiniMonitor.CreateRom().CopyTo(image, 0xF00);
+        File.WriteAllBytes(path, image);
+        using Apple1ViewModel vm = Create(new Apple1EmulatorSession(name => name == Apple1EmulatorSession.KrusaderRomFile ? path : null));
+
+        Assert.True(vm.SelectProfile("apple1-krusader"));
+        Assert.Equal("Apple1_KrusaderNeedsRam", vm.StatusMessage);
+        Assert.Contains("Apple1_KrusaderNeedsRam", vm.RomNotesText, StringComparison.Ordinal);
+        Assert.Equal(4, vm.SelectedRamKb);
+
+        vm.SelectedRamKb = 16;
+
+        Assert.Equal(string.Empty, vm.StatusMessage);
+        Assert.DoesNotContain("Apple1_KrusaderNeedsRam", vm.RomNotesText, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TelemetryShowsFramesPerSecond() => Assert.Equal(
         "1.023 MHz • 30.0 FPS (50%) • 2.0M cyc",
         RasterMachineViewModel.FormatTelemetry(Apple1Machine.ClockHz, 30, 60, 2_000_000));

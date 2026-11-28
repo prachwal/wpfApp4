@@ -32,12 +32,28 @@
     "source": "https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Computers/Apple-1/Apple-1/ROM%20Images/Signetics%202513%20Video%20ROM.bin"
   },
   {
+    "name": "apple1-aci",
+    "file": "apple1/apple1-aci.rom",
+    "size": 256,
+    "sha256": "1B9FCF6F3E9E77B8956181F399DFB7905EB7CC947B658A6C202F6B123518A0B7",
+    "crc32": "11DA1692",
+    "source": "https://github.com/wutka/froot-1/blob/HEAD/wozaci.rom (text dump, first 256 bytes; both nibble PROMs match MAME a1cassette.cpp); local testing only"
+  },
+  {
     "name": "apple1-integer-basic",
     "file": "apple1/apple1-integer-basic.rom",
     "size": 4096,
     "sha256": "5D8A3FE3C20C42903B226D67430C840EA5119557F88774C069E2E4DD80AD2C67",
     "crc32": "52A2859F",
     "source": "https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Computers/Apple-1/Apple-1/ROM%20Images/Apple-1%20BASIC%20ROM.bin"
+  },
+  {
+    "name": "apple1-krusader",
+    "file": "apple1/apple1-krusader.rom",
+    "size": 4096,
+    "sha256": "EA7ECB9FB4A0D81D17926D015C74AE5013349142E3E6A0B1AA7EEA3DF54AF1F6",
+    "crc32": "6E774A4A",
+    "source": "https://github.com/st3fan/krusader/blob/master/ROM/6502.rom.bin (upper 4 KB; (c) Ken Wessen, license unclear); local testing only"
   },
   {
     "name": "apple1-minimonitor",

@@ -1609,4 +1609,7 @@
   <data name="Trs80_RamExpansionFormat" xml:space="preserve">
     <value>{0} KB RAM</value>
   </data>
+  <data name="Apple1_KrusaderNeedsRam" xml:space="preserve">
+    <value>Krusader keeps its source from $2000: fit at least 16 KB of RAM, or it stops responding.</value>
+  </data>
 </root>
