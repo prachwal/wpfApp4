@@ -149,10 +149,10 @@ public sealed class Atari800Keyboard(AtariPokey pokey) : IDevice, IConsoleEndpoi
             '8' or '@' => (0x35, character == '@'), '9' or '(' => (0x30, character == '('),
             ' ' => (0x21, false), '\r' or '\n' => (0x0C, false), '\b' => (0x34, false), '\t' => (0x2C, false),
             '-' or '_' => (0x0E, character == '_'), '=' or '|' => (0x0F, character == '|'),
-            ';' or ':' => (0x02, character == ':'), '+' or '\\' => (0x06, character == '+'),
-            '*' or '^' => (0x07, character == '*'), ',' or '[' => (0x20, character == '['),
+            ';' or ':' => (0x02, character == ':'), '+' or '\\' => (0x06, character == '\\'),
+            '*' or '^' => (0x07, character == '^'),',' or '[' => (0x20, character == '['),
             '.' or ']' => (0x22, character == ']'), '/' or '?' => (0x26, character == '?'),
-            '<' => (0x36, true), '>' => (0x37, true),
+            '<' => (0x36, false), '>' => (0x37, false), // z SHIFT to CLEAR i INSERT
             _ => (0xFF, false),
         };
         keyCode = (byte)mappedCode;

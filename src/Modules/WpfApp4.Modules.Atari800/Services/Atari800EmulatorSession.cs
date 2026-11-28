@@ -597,6 +597,13 @@ public sealed class Atari800EmulatorSession : IDisposable
                     throw new InvalidOperationException("Atari 800 ROMs are not available for the snapshot profile.");
                 }
 
+                // Nowo zbudowana 800 ma domyślnie BASIC w slocie; stan zapisany bez kartridża go nie oczekuje.
+                if (!ReferenceEquals(_built, previousBuilt) && state.LeftCartridge is null && bus!.LeftCartridge is not null)
+                {
+                    bus.EjectCartridge(AtariCartridgeSlot.Left);
+                    MountedCartridgePath = null;
+                }
+
                 state.Restore(bus!, cpu!);
                 TotalCycles = state.TotalCycles;
                 BreakpointHit = false;
@@ -762,99 +769,81 @@ public sealed class Atari800EmulatorSession : IDisposable
 
         byte[]? osRom = _customOsRom;
         byte[]? basicRom = _customBasicRom;
-
-        if (osRom is null)
+        string? osFileName = null;
+        osRom ??= TryReadRom(SelectedProfile.OsRomFileNames, SelectedProfile.OsRomSizeBytes, out osFileName);
+        if (SelectedProfile.IsXl)
         {
-            osRom = TryReadRom(SelectedProfile.OsRomFileName, SelectedProfile.OsRomSizeBytes);
-            if (osRom is null)
-            {
-                HasValidRoms = false;
-                RomSourceDescription = "Missing ROMs";
-                return false;
-            }
+            basicRom ??= TryReadRom(SelectedProfile.BasicRomFileNames, Atari800Profile.BasicRomSizeBytes, out _);
         }
-        else if (osRom.Length != SelectedProfile.OsRomSizeBytes)
+
+        if (osRom?.Length != SelectedProfile.OsRomSizeBytes
+            || (SelectedProfile.IsXl && basicRom?.Length != Atari800Profile.BasicRomSizeBytes))
         {
             HasValidRoms = false;
             RomSourceDescription = "Missing ROMs";
             return false;
         }
 
-        if (SelectedProfile.IsXl)
-        {
-            if (basicRom is null)
-            {
-                basicRom = TryReadRom(SelectedProfile.BasicRomFileName!, SelectedProfile.BasicRomSizeBytes);
-                if (basicRom is null)
-                {
-                    HasValidRoms = false;
-                    RomSourceDescription = "Missing ROMs";
-                    return false;
-                }
-            }
-            else if (basicRom.Length != SelectedProfile.BasicRomSizeBytes)
-            {
-                HasValidRoms = false;
-                RomSourceDescription = "Missing ROMs";
-                return false;
-            }
-        }
-
         _built = Atari800Machine.Create(SelectedProfile, osRom, basicRom);
         HasValidRoms = true;
-        RomSourceDescription = _customOsRom is not null
-            ? $"{SelectedProfile.Id} (custom)"
-            : SelectedProfile.OsRomFileName;
+        RomSourceDescription = osFileName ?? $"{SelectedProfile.Id} (custom)";
         TotalCycles = 0;
+        if (!SelectedProfile.IsXl && _customOsRom is null)
+        {
+            InsertBasicCartridgeUnsafe();
+        }
+
         ApplyConsoleButtonsUnsafe();
         return true;
     }
 
-    private void UpdateRomProbeStatus()
+    // Atari 800 nie ma BASIC na płycie: był na kartridżu w lewym slocie. Bez pliku ROM startuje Memo Pad.
+    private void InsertBasicCartridgeUnsafe()
     {
-        string? osPath = FindRomFile("atari800", SelectedProfile.OsRomFileName);
-        bool osOk = IsValidRomFile(osPath, SelectedProfile.OsRomSizeBytes);
-        bool basicOk = !SelectedProfile.IsXl
-            || IsValidRomFile(FindRomFile("atari800", SelectedProfile.BasicRomFileName!), SelectedProfile.BasicRomSizeBytes);
-
-        if (osOk && basicOk)
+        byte[]? basic = TryReadRom(SelectedProfile.BasicRomFileNames, Atari800Profile.BasicRomSizeBytes, out string? fileName);
+        if (basic is null || !TryGetBusAndCpuUnsafe(out Atari800Bus? bus, out _))
         {
-            HasValidRoms = true;
-            RomSourceDescription = SelectedProfile.OsRomFileName;
             return;
         }
 
-        HasValidRoms = false;
-        RomSourceDescription = "Missing ROMs";
+        bus!.InsertCartridge(AtariCartridgeImage.Create(basic, Path.GetFileNameWithoutExtension(fileName!)));
+        MountedCartridgePath = FindRomFile("atari800", fileName!);
     }
 
-    private static byte[]? TryReadRom(string fileName, int expectedSize)
+    private void UpdateRomProbeStatus()
     {
-        string? path = FindRomFile("atari800", fileName);
-        if (!IsValidRomFile(path, expectedSize))
-        {
-            return null;
-        }
+        _ = TryReadRom(SelectedProfile.OsRomFileNames, SelectedProfile.OsRomSizeBytes, out string? osFileName);
+        bool basicOk = !SelectedProfile.IsXl
+            || TryReadRom(SelectedProfile.BasicRomFileNames, Atari800Profile.BasicRomSizeBytes, out _) is not null;
 
-        try
-        {
-            byte[] data = File.ReadAllBytes(path!);
-            return data.Length == expectedSize ? data : null;
-        }
-        catch (IOException)
-        {
-            return null;
-        }
+        HasValidRoms = osFileName is not null && basicOk;
+        RomSourceDescription = HasValidRoms ? osFileName! : "Missing ROMs";
     }
 
-    private static bool IsValidRomFile(string? path, int expectedSize)
+    /// <summary>Returns the first candidate that exists with the expected size.</summary>
+    private static byte[]? TryReadRom(IReadOnlyList<string> fileNames, int expectedSize, out string? usedFileName)
     {
-        if (string.IsNullOrEmpty(path) || !File.Exists(path))
+        foreach (string fileName in fileNames)
         {
-            return false;
+            string? path = FindRomFile("atari800", fileName);
+            if (path is null || new FileInfo(path).Length != expectedSize)
+            {
+                continue;
+            }
+
+            try
+            {
+                byte[] data = File.ReadAllBytes(path);
+                usedFileName = fileName;
+                return data;
+            }
+            catch (IOException)
+            {
+            }
         }
 
-        return new FileInfo(path).Length == expectedSize;
+        usedFileName = null;
+        return null;
     }
 
     private void PublishFrameUnsafe()

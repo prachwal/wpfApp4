@@ -108,7 +108,9 @@ public sealed class AtariSioDiskDrive : IFloppyDrive, IDevice
 
     private int ExecuteCommand(byte command, ushort buffer, int length, int sector, IBus bus)
     {
-        if (command == 0x53) return Status(buffer, length, bus);
+        // Pusty napęd zachowuje się jak wyłączony (jak w Altirra/atari800). Inaczej OS widzi stację na SIO
+        // i w nieskończoność ponawia boot ("BOOT ERROR") zamiast przejść do BASIC lub Memo Pad.
+        if (command == 0x53) return _image is null ? DeviceTimeout : Status(buffer, length, bus);
         if (FirmwareRevision == Atari810FirmwareRevision.E && command == 0x20)
             return DownloadAndExecute(buffer, length, bus);
         if (FirmwareRevision == Atari810FirmwareRevision.E && command == 0x54)

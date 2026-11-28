@@ -357,8 +357,10 @@
       "models": [
         "atari800xl-ntsc",
         "atari800xl-pal",
+        "atari65xe-pal",
         "atari800-altirra",
-        "atari800-osb"
+        "atari800-osb",
+        "atari800-osa-pal"
       ],
       "mediaFormats": [
         ".atr",

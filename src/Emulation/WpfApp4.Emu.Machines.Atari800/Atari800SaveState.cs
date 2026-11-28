@@ -93,6 +93,9 @@ public sealed record Atari800SaveState(
         ValidateCartridge(bus.RightCartridge, RightCartridge, "right");
 
         cpu.Restore(Cpu);
+        // Zaległy restart (np. po włożeniu kartridża) skasowałby przywrócony stan w pierwszym cyklu.
+        _ = bus.TakeCartridgeRestartRequest();
+        _ = bus.TakeResetRequest();
         bus.RestoreRam(Ram);
         bus.Pia.RestoreState(Pia);
         bus.Pokey.RestoreState(Pokey);

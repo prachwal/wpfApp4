@@ -136,6 +136,8 @@ public sealed class Atari800ViewModelTests
     [InlineData("atari800xl-pal")]
     [InlineData("atari800-altirra")]
     [InlineData("atari800-osb")]
+    [InlineData("atari800-osa-pal")]
+    [InlineData("atari65xe-pal")]
     public void Atari800EmulatorSession_BootsAndRendersRaster_WithLocalOrSyntheticRoms(string profileId)
     {
         Atari800Profile profile = Atari800Profile.FindById(profileId)!;
@@ -146,9 +148,10 @@ public sealed class Atari800ViewModelTests
         {
             Assert.True(session.EnsureInitialized());
             Assert.True(session.IsInitialized);
-            Assert.Equal(profile.OsRomFileName, session.RomSourceDescription);
+            Assert.Contains(session.RomSourceDescription, profile.OsRomFileNames);
 
-            for (int i = 0; i < 45; i++)
+            // Oryginalny OS XL otwiera ekran dopiero po ~80-95 klatkach (testy ROM/RAM).
+            for (int i = 0; i < 150; i++)
             {
                 _ = session.StepAndPublishFrame();
             }
@@ -277,7 +280,7 @@ public sealed class Atari800ViewModelTests
         IEmulatorProfileSelector profileSelector = Assert.IsAssignableFrom<IEmulatorProfileSelector>(vm);
         Assert.Equal("atari800xl-ntsc", profileSelector.SelectedProfileId);
         Assert.Equal(
-            ["atari800xl-ntsc", "atari800xl-pal", "atari800-altirra", "atari800-osb"],
+            ["atari800xl-ntsc", "atari800xl-pal", "atari65xe-pal", "atari800-altirra", "atari800-osb", "atari800-osa-pal"],
             profileSelector.AvailableProfileIds);
         Assert.False(profileSelector.SelectProfile("invalid-profile"));
         Assert.True(profileSelector.SelectProfile("atari800xl-pal"));
@@ -577,6 +580,80 @@ public sealed class Atari800ViewModelTests
         Assert.False(vm.SetJoystick(9, true, false, false, false, false));
     }
 
+    // KBCODE: na Atari + * < > leżą bez SHIFT (SHIFT+< to CLEAR, SHIFT+> to INSERT).
+    [Theory]
+    [InlineData('+', 0x06, false)]
+    [InlineData('\\', 0x06, true)]
+    [InlineData('*', 0x07, false)]
+    [InlineData('^', 0x07, true)]
+    [InlineData('<', 0x36, false)]
+    [InlineData('>', 0x37, false)]
+    public void TryMapAscii_UsesAtariShiftLayout(char character, int keyCode, bool shift)
+    {
+        Assert.True(Atari800Keyboard.TryMapAscii(character, out byte actualCode, out bool actualShift));
+        Assert.Equal((byte)keyCode, actualCode);
+        Assert.Equal(shift, actualShift);
+    }
+
+    [Theory]
+    [InlineData("atari800xl-ntsc", "Ready")]
+    [InlineData("atari800xl-pal", "Ready")]
+    [InlineData("atari65xe-pal", "Ready")]
+    [InlineData("atari800-altirra", "Ready")]
+    [InlineData("atari800-osb", "Ready")]
+    [InlineData("atari800-osa-pal", "Ready")]
+    public void LocalRoms_BootToBasic_WithEmptyDrive_AndEvaluateSum(string profileId, string prompt)
+    {
+        using Atari800EmulatorSession session = new();
+        session.Reconfigure(Atari800Profile.FindById(profileId)!);
+        if (!session.HasValidRoms)
+        {
+            return; // ROM-y nie są w repozytorium
+        }
+
+        Run(300);
+        Assert.DoesNotContain("BOOT ERR", ReadScreen(session), StringComparison.Ordinal);
+        Assert.Contains(prompt, ReadScreen(session), StringComparison.OrdinalIgnoreCase);
+
+        session.TypeAscii("PRINT 2+3*4\r");
+        Run(120);
+        Assert.Contains(" 14 ", ReadScreen(session), StringComparison.Ordinal);
+
+        void Run(int frames)
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                _ = session.StepAndPublishFrame();
+            }
+        }
+    }
+
+    [Fact]
+    public void SaveState_RestoredWhileCartridgeRestartPending_IsNotWiped()
+    {
+        Atari800Profile profile = Atari800Profile.Atari800XlNtsc;
+        (byte[] os, byte[]? basic) = CreateSyntheticRoms(profile);
+        BuiltMachine built = Atari800Machine.CreateXl(os, basic!);
+        var bus = (Atari800Bus)built.Devices["bus"];
+        built.Machine.Run(100, CancellationToken.None);
+        bus.Write(0x2000, 0x55);
+        Atari800SaveState state = Atari800SaveState.Capture(bus, built.Machine.Cpu, profile.Id);
+
+        bus.RestartAfterCartridgeChange();
+        state.Restore(bus, built.Machine.Cpu);
+        built.Machine.Run(10, CancellationToken.None);
+
+        Assert.Equal(0x55, bus.Read(0x2000));
+    }
+
+    // Tekst z pamięci ekranu (SAVMSC $58), kody wewnętrzne ANTIC przeliczone na ASCII.
+    private static string ReadScreen(Atari800EmulatorSession session)
+    {
+        byte[] pointer = session.ReadMemory(0x58, 2);
+        byte[] cells = session.ReadMemory((ushort)(pointer[0] | (pointer[1] << 8)), 40 * 24);
+        return new string([.. cells.Select(v => (v & 0x7F) is var c && c < 64 ? (char)(c + 32) : c >= 96 ? (char)c : '.')]);
+    }
+
     [Fact]
     public void TryMapControlChord_MapsLettersAndDigits_ButNotPaletteKey()
     {
@@ -668,7 +745,7 @@ public sealed class Atari800ViewModelTests
         os[vectorOffset + 4] = 0x20;
         os[vectorOffset + 5] = 0xE0;
 
-        byte[]? basic = profile.IsXl ? new byte[profile.BasicRomSizeBytes] : null;
+        byte[]? basic = profile.IsXl ? new byte[Atari800Profile.BasicRomSizeBytes] : null;
         return (os, basic);
     }
 
@@ -694,7 +771,7 @@ public sealed class Atari800ViewModelTests
             os[vectorOffset + i + 1] = 0xE0;
         }
 
-        byte[]? basic = profile.IsXl ? new byte[profile.BasicRomSizeBytes] : null;
+        byte[]? basic = profile.IsXl ? new byte[Atari800Profile.BasicRomSizeBytes] : null;
         return (os, basic);
     }
 
