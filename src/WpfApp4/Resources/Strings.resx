@@ -1501,4 +1501,112 @@
   <data name="Cpm_Limitations" xml:space="preserve">
     <value>CP/M-lite: no boot from a disk image, no BIOS jump table, no random file access (BDOS 33-37, 40), plain terminal without escape codes.</value>
   </data>
+  <data name="Nav_Trs80" xml:space="preserve">
+    <value>TRS-80 Model I</value>
+  </data>
+  <data name="Trs80_InputLabel" xml:space="preserve">
+    <value>Keyboard:</value>
+  </data>
+  <data name="Trs80_RomMissing" xml:space="preserve">
+    <value>No Level II ROM: put the 12 KB trs80-level2.rom in roms/trs80-model-1. The demo only echoes keys.</value>
+  </data>
+  <data name="Trs80_RomPresent" xml:space="preserve">
+    <value>Level II ROM found.</value>
+  </data>
+  <data name="Trs80_FontRom" xml:space="preserve">
+    <value>Characters: TRS-80 character generator ROM.</value>
+  </data>
+  <data name="Trs80_FontFallback" xml:space="preserve">
+    <value>Characters: built-in retro font (TRS80-CG2.F12 not found).</value>
+  </data>
+  <data name="Trs80_DiskHeader" xml:space="preserve">
+    <value>Disk drive 0</value>
+  </data>
+  <data name="Trs80_DiskHint" xml:space="preserve">
+    <value>35 track .dsk or read only .dmk images. A disk is inserted write protected.</value>
+  </data>
+  <data name="Trs80_DiskWritableLabel" xml:space="preserve">
+    <value>Allow writing to the disk image file</value>
+  </data>
+  <data name="Trs80_DiskCannotBeWritten" xml:space="preserve">
+    <value>There is no disk, or this image (DMK) is read only.</value>
+  </data>
+  <data name="Trs80_InsertDiskButton" xml:space="preserve">
+    <value>Insert disk…</value>
+  </data>
+  <data name="Trs80_EjectDiskButton" xml:space="preserve">
+    <value>Eject disk</value>
+  </data>
+  <data name="Trs80_DiskInsertedFormat" xml:space="preserve">
+    <value>Disk inserted: {0}</value>
+  </data>
+  <data name="Trs80_NoDisk" xml:space="preserve">
+    <value>No disk</value>
+  </data>
+  <data name="Trs80_DiskFilter" xml:space="preserve">
+    <value>TRS-80 disks (*.dsk;*.dmk)|*.dsk;*.dmk</value>
+  </data>
+  <data name="Trs80_TapeHeader" xml:space="preserve">
+    <value>Cassette</value>
+  </data>
+  <data name="Trs80_TapeHint" xml:space="preserve">
+    <value>WAV tapes. An existing file is inserted write protected; "New tape" makes a blank one. The computer switches the motor.</value>
+  </data>
+  <data name="Trs80_InsertTapeButton" xml:space="preserve">
+    <value>Insert…</value>
+  </data>
+  <data name="Trs80_NewTapeButton" xml:space="preserve">
+    <value>New tape…</value>
+  </data>
+  <data name="Trs80_TapePlayButton" xml:space="preserve">
+    <value>Play</value>
+  </data>
+  <data name="Trs80_TapeRecordButton" xml:space="preserve">
+    <value>Record</value>
+  </data>
+  <data name="Trs80_TapeStopButton" xml:space="preserve">
+    <value>Stop</value>
+  </data>
+  <data name="Trs80_TapeRewindButton" xml:space="preserve">
+    <value>Rewind</value>
+  </data>
+  <data name="Trs80_TapeEjectButton" xml:space="preserve">
+    <value>Eject</value>
+  </data>
+  <data name="Trs80_TapeFilter" xml:space="preserve">
+    <value>WAV tape (*.wav)|*.wav</value>
+  </data>
+  <data name="Trs80_TapeInsertedFormat" xml:space="preserve">
+    <value>Tape inserted: {0}</value>
+  </data>
+  <data name="Trs80_TapeProtected" xml:space="preserve">
+    <value>This tape cannot be recorded on. Use a new tape.</value>
+  </data>
+  <data name="Trs80_TapeExists" xml:space="preserve">
+    <value>That file already exists. Choose a new name or use Insert.</value>
+  </data>
+  <data name="Trs80_NoTape" xml:space="preserve">
+    <value>No tape</value>
+  </data>
+  <data name="Trs80_KeysHeader" xml:space="preserve">
+    <value>Special keys</value>
+  </data>
+  <data name="Trs80_KeysHint" xml:space="preserve">
+    <value>Backspace is the left arrow, as in Level II. Esc is BREAK.</value>
+  </data>
+  <data name="Trs80_BreakButton" xml:space="preserve">
+    <value>BREAK</value>
+  </data>
+  <data name="Trs80_ClearButton" xml:space="preserve">
+    <value>CLEAR</value>
+  </data>
+  <data name="Trs80_RamHeader" xml:space="preserve">
+    <value>RAM (KB)</value>
+  </data>
+  <data name="Trs80_RamHint" xml:space="preserve">
+    <value>Changing it turns the machine off and on.</value>
+  </data>
+  <data name="Trs80_RamExpansionFormat" xml:space="preserve">
+    <value>{0} KB RAM</value>
+  </data>
 </root>

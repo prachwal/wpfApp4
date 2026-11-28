@@ -10,8 +10,8 @@ public sealed record Trs80Profile(string Id, string DisplayName, bool NeedsLevel
 {
     public static IReadOnlyList<Trs80Profile> All { get; } =
     [
-        new("trs80-level2", "TRS-80 Model I · Level II BASIC", true),
-        new("trs80-demo", "TRS-80 Model I · demo (no ROM)", false),
+        new("trs80-level2", "Model I · Level II BASIC", true),
+        new("trs80-demo", "Model I · demo (no ROM)", false),
     ];
 
     public static Trs80Profile? FindById(string? id) =>

@@ -1,0 +1,605 @@
+using System.IO;
+using System.Text.Json;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Cpu.Z80;
+using WpfApp4.Emu.Devices.Cassette;
+using WpfApp4.Emu.Machines.Trs80;
+using WpfApp4.RasterDisplay.Glyphs;
+using WpfApp4.Services;
+
+namespace WpfApp4.Modules.Trs80.Services;
+
+/// <summary>Contents of a <c>.trsstate</c> file. Tape, disk and the disk controller are not part of it.</summary>
+public sealed record Trs80SaveState(
+    int Version, string ProfileId, long TotalCycles, CpuSnapshot Cpu, byte[] Ram, byte[] Video, byte CassetteLatch,
+    string PendingKeys);
+
+/// <summary>State of the recorder or the disk drive for the screen and MCP.</summary>
+public sealed record Trs80TapeStatus(string? Name, CassetteMode Mode, TimeSpan Position, TimeSpan Length, bool IsWritable);
+
+public sealed record Trs80DiskStatus(string? Name, bool IsWritable);
+
+/// <summary>
+/// Thread-safe host of the TRS-80 Model I: ROMs from the ignored <c>roms/trs80-model-1</c> folder, 60 Hz stepping,
+/// typing, the picture, cassette recorder, disk drive, debugger access and save states.
+/// </summary>
+public sealed class Trs80EmulatorSession : IRasterMachineSession
+{
+    public const int FramesPerSecond = 60;
+    public const string Level2RomFile = "trs80-level2.rom";
+    public const string CharacterRomFile = "TRS80-CG2.F12";
+    private const int CharacterRomLength = 128 * 12;
+    private const int SliceCycles = 256;
+    private const int SaveStateVersion = 1;
+    private const long MaxStateFileBytes = 1024 * 1024;
+    private const long MaxTapeFileBytes = 256L * 1024 * 1024;
+    private const uint Background = 0xFF000000;
+    private const uint Foreground = 0xFFE4ECF4;
+
+    private readonly Lock _sync = new();
+    private readonly Func<string, string?> _findRom;
+    private readonly HashSet<ushort> _breakpoints = [];
+    private readonly Trs80CassettePort _cassette = new();
+    private readonly Trs80ExpansionInterface _disk = new();
+    private readonly RasterGlyphFont _font;
+    private Trs80Machine _machine;
+    private long _version;
+
+    public Trs80EmulatorSession()
+        : this(FindLocalRom)
+    {
+    }
+
+    /// <param name="findRom">Maps a ROM file name to its path, or null when the user does not have it.</param>
+    public Trs80EmulatorSession(Func<string, string?> findRom)
+    {
+        ArgumentNullException.ThrowIfNull(findRom);
+        _findRom = findRom;
+        byte[]? characters = ReadRom(CharacterRomFile, CharacterRomLength);
+        HasCharacterRom = characters is not null;
+        _font = CreateFont(characters);
+
+        byte[]? level2 = ReadRom(Level2RomFile, Trs80Machine.RomLength);
+        SelectedProfile = Trs80Profile.All.Single(p => p.NeedsLevel2Rom == (level2 is not null));
+        _machine = Trs80Machine.Create(level2 ?? Trs80DemoRom.Create(), RamKb, _cassette, _disk);
+    }
+
+    public Trs80Profile SelectedProfile { get; private set; }
+
+    /// <summary>RAM from $4000. Changing it power cycles the machine.</summary>
+    public int RamKb { get; private set; } = Trs80Machine.DefaultRamKb;
+
+    public bool HasCharacterRom { get; }
+
+    /// <summary>True when the user's Level II ROM can be used.</summary>
+    public bool HasLevel2Rom => ReadRom(Level2RomFile, Trs80Machine.RomLength) is not null;
+
+    public int FrameWidth => 64 * _font.GlyphWidth;
+
+    public int FrameHeight => Trs80Video.Rows * _font.GlyphHeight;
+
+    int IRasterMachineSession.FramesPerSecond => FramesPerSecond;
+
+    public int ClockHz => Trs80Machine.ClockHz;
+
+    public string CpuArchitecture => "Zilog Z80";
+
+    public long TotalCycles { get; private set; }
+
+    public bool BreakpointHit { get; private set; }
+
+    public string SelectedProfileId => SelectedProfile.Id;
+
+    public IReadOnlyList<EmulatorProfileInfo> Profiles { get; } =
+        [.. Trs80Profile.All.Select(p => new EmulatorProfileInfo(p.Id, p.DisplayName))];
+
+    public bool SelectProfile(string profileId)
+    {
+        if (Trs80Profile.FindById(profileId) is not { } profile || LoadFirmware(profile) is not { } rom)
+        {
+            return false;
+        }
+
+        lock (_sync)
+        {
+            ReplaceUnsafe(profile, rom, RamKb);
+        }
+
+        return true;
+    }
+
+    public bool SetRamKb(int ramKb)
+    {
+        if (!Trs80Machine.RamSizesKb.Contains(ramKb) || LoadFirmware(SelectedProfile) is not { } rom)
+        {
+            return false;
+        }
+
+        lock (_sync)
+        {
+            ReplaceUnsafe(SelectedProfile, rom, ramKb);
+        }
+
+        return true;
+    }
+
+    public void PowerCycle()
+    {
+        // The ROM file may have disappeared since the profile was chosen; the running machine is kept then.
+        if (LoadFirmware(SelectedProfile) is not { } rom)
+        {
+            Reset();
+            return;
+        }
+
+        lock (_sync)
+        {
+            ReplaceUnsafe(SelectedProfile, rom, RamKb);
+        }
+    }
+
+    /// <summary>The RESET button (NMI): RAM survives; keys not pressed yet are dropped.</summary>
+    public void Reset()
+    {
+        lock (_sync)
+        {
+            _machine.Keyboard.Reset();
+            _machine.PressResetButton();
+            BreakpointHit = false;
+            _version++;
+        }
+    }
+
+    public bool StepFrame()
+    {
+        lock (_sync)
+        {
+            BreakpointHit = false;
+            long budget = ClockHz / FramesPerSecond;
+            long executed = 0;
+            while (executed < budget && !BreakpointHit)
+            {
+                long cycles = _breakpoints.Count > 0
+                    ? _machine.Machine.RunInstruction()
+                    : _machine.Machine.Run(Math.Min(SliceCycles, budget - executed), CancellationToken.None).CyclesExecuted;
+                if (cycles <= 0)
+                {
+                    break;
+                }
+
+                executed += cycles;
+                BreakpointHit = _breakpoints.Contains((ushort)_machine.Machine.Cpu.ProgramCounter);
+            }
+
+            TotalCycles += executed;
+            _version++;
+            return BreakpointHit;
+        }
+    }
+
+    public void StepInstruction()
+    {
+        lock (_sync)
+        {
+            BreakpointHit = false;
+            TotalCycles += _machine.Machine.RunInstruction();
+            _version++;
+        }
+    }
+
+    /// <summary>
+    /// Queues key presses. Return, backspace (left arrow), arrows, Escape (BREAK) and form feed (CLEAR) are keys;
+    /// characters without a key are skipped. A text that does not fit is refused as a whole.
+    /// </summary>
+    public bool TypeText(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        char[] keys = [.. text
+            .Replace("\r\n", "\r", StringComparison.Ordinal)
+            .Replace('\n', '\r')
+            .Where(Trs80Keyboard.CanType)];
+        lock (_sync)
+        {
+            if (keys.Length == 0 || _machine.Keyboard.Pending.Count + keys.Length > Trs80Keyboard.Capacity)
+            {
+                return false;
+            }
+
+            foreach (char key in keys)
+            {
+                _ = _machine.Keyboard.TryEnqueueInput(key);
+            }
+
+            return true;
+        }
+    }
+
+    public string ReadScreenText()
+    {
+        lock (_sync)
+        {
+            return _machine.Video.ReadText();
+        }
+    }
+
+    public bool TryRender(ref long lastVersion, Span<uint> bgra)
+    {
+        if (bgra.Length != FrameWidth * FrameHeight)
+        {
+            throw new ArgumentException("The buffer must hold one frame.", nameof(bgra));
+        }
+
+        Span<byte> cells = stackalloc byte[64 * Trs80Video.Rows];
+        int columns;
+        lock (_sync)
+        {
+            if (lastVersion == _version)
+            {
+                return false;
+            }
+
+            lastVersion = _version;
+            columns = _machine.Video.Columns;
+            _machine.Video.CopyVisibleCells(cells[..(columns * Trs80Video.Rows)]);
+        }
+
+        Render(cells, columns, bgra);
+        return true;
+    }
+
+    /// <summary>Puts a WAV tape into the recorder. With <paramref name="writable"/> a missing file is created.</summary>
+    public void InsertTape(string path, bool writable)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        if (!string.Equals(Path.GetExtension(path), ".wav", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidDataException("Only WAV tapes are supported.");
+        }
+
+        if (File.Exists(path) && new FileInfo(path).Length > MaxTapeFileBytes)
+        {
+            throw new InvalidDataException("The tape file is too large.");
+        }
+
+        lock (_sync)
+        {
+            _cassette.Deck.Stop();
+            _cassette.Deck.Insert(path, writable);
+        }
+    }
+
+    /// <summary>play, record, stop, rewind or eject. False when there is no tape or the action is unknown.</summary>
+    /// <exception cref="InvalidOperationException">Recording on a protected or foreign-format tape.</exception>
+    public bool ControlTape(string action)
+    {
+        lock (_sync)
+        {
+            CassetteDeck deck = _cassette.Deck;
+            if (!deck.HasTape)
+            {
+                return false;
+            }
+
+            switch (action?.ToUpperInvariant())
+            {
+                case "PLAY":
+                    deck.Play();
+                    return true;
+                case "RECORD":
+                    deck.Record();
+                    return deck.Mode == CassetteMode.Recording;
+                case "STOP":
+                    deck.Stop();
+                    return true;
+                case "REWIND":
+                    deck.Rewind();
+                    return true;
+                case "EJECT":
+                    deck.Stop();
+                    deck.Eject();
+                    return true;
+                default:
+                    return false;
+            }
+        }
+    }
+
+    public Trs80TapeStatus ReadTapeStatus()
+    {
+        lock (_sync)
+        {
+            CassetteDeck deck = _cassette.Deck;
+            return new Trs80TapeStatus(deck.ImageName, deck.Mode, deck.Position, deck.Length, deck.IsWritable);
+        }
+    }
+
+    /// <summary>Inserts a .dsk or .dmk image, write protected.</summary>
+    public void InsertDisk(string path)
+    {
+        lock (_sync)
+        {
+            _disk.Insert(path);
+        }
+    }
+
+    public bool EjectDisk()
+    {
+        lock (_sync)
+        {
+            if (!_disk.Drive.HasDisk)
+            {
+                return false;
+            }
+
+            _disk.Drive.Eject();
+            return true;
+        }
+    }
+
+    /// <summary>The write protect tab. False when there is no disk or the image cannot be written (DMK).</summary>
+    public bool SetDiskWritable(bool writable)
+    {
+        lock (_sync)
+        {
+            return _disk.Drive.HasDisk && _disk.Drive.SetWritable(writable);
+        }
+    }
+
+    public Trs80DiskStatus ReadDiskStatus()
+    {
+        lock (_sync)
+        {
+            return new Trs80DiskStatus(_disk.Drive.ImageName, _disk.Drive.IsWritable);
+        }
+    }
+
+    public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
+    {
+        lock (_sync)
+        {
+            return Z80Registers.Read(((IDebuggableCpu)_machine.Machine.Cpu).GetRegister);
+        }
+    }
+
+    public string? FormatRegisters(IReadOnlyList<CpuRegisterSnapshot> registers) => Z80Registers.Format(registers);
+
+    public byte[] ReadMemory(ushort address, int length)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
+        lock (_sync)
+        {
+            byte[] data = new byte[length];
+            for (int i = 0; i < length; i++)
+            {
+                data[i] = _machine.Peek(unchecked((ushort)(address + i)));
+            }
+
+            return data;
+        }
+    }
+
+    public string DisassembleAt(ushort address, int instructionCount)
+    {
+        lock (_sync)
+        {
+            return DisassemblerZ80.Disassemble(_machine.Peek, address, instructionCount);
+        }
+    }
+
+    public bool ToggleBreakpoint(ushort address)
+    {
+        lock (_sync)
+        {
+            if (_breakpoints.Add(address))
+            {
+                return true;
+            }
+
+            _ = _breakpoints.Remove(address);
+            return false;
+        }
+    }
+
+    public void ClearBreakpoints()
+    {
+        lock (_sync)
+        {
+            _breakpoints.Clear();
+            BreakpointHit = false;
+        }
+    }
+
+    public IReadOnlyList<ushort> GetBreakpoints()
+    {
+        lock (_sync)
+        {
+            return [.. _breakpoints.Order()];
+        }
+    }
+
+    public byte[] SaveState()
+    {
+        lock (_sync)
+        {
+            byte[] ram = new byte[_machine.RamKb * 1024];
+            for (int i = 0; i < ram.Length; i++)
+            {
+                ram[i] = _machine.Machine.Bus.Read((uint)(Trs80Machine.RamStart + i));
+            }
+
+            return JsonSerializer.SerializeToUtf8Bytes(new Trs80SaveState(
+                SaveStateVersion, SelectedProfile.Id, TotalCycles, _machine.Machine.Cpu.Capture(), ram,
+                _machine.Video.Memory.ToArray(), _cassette.Latch, new string([.. _machine.Keyboard.Pending])));
+        }
+    }
+
+    /// <summary>Restores a state. The running machine is replaced only after the whole file was accepted.</summary>
+    public void LoadState(byte[] data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        if (data.Length > MaxStateFileBytes)
+        {
+            throw new InvalidDataException("The save state file is too large.");
+        }
+
+        try
+        {
+            Trs80SaveState? state = JsonSerializer.Deserialize<Trs80SaveState>(data);
+            if (state is not { Version: SaveStateVersion, Cpu: not null, PendingKeys: not null }
+                || state.Video is not { Length: Trs80Video.MemoryLength }
+                || state.Ram is null
+                || !Trs80Machine.RamSizesKb.Any(kb => kb * 1024 == state.Ram.Length)
+                || state.PendingKeys.Length > Trs80Keyboard.Capacity
+                || state.TotalCycles < 0
+                || Trs80Profile.FindById(state.ProfileId) is not { } profile
+                || LoadFirmware(profile) is not { } rom)
+            {
+                throw new InvalidDataException("Not a usable TRS-80 save state.");
+            }
+
+            // Restore into a throwaway machine first: creating one on the shared tape and disk would reset them.
+            _ = Restore(state, rom, null, null);
+
+            lock (_sync)
+            {
+                _machine = Restore(state, rom, _cassette, _disk);
+                SelectedProfile = profile;
+                RamKb = _machine.RamKb;
+                TotalCycles = state.TotalCycles;
+                BreakpointHit = false;
+                _version++;
+            }
+        }
+        catch (Exception ex) when (ex is JsonException or ArgumentException)
+        {
+            throw new InvalidDataException("Not a usable TRS-80 save state.", ex);
+        }
+    }
+
+    private static Trs80Machine Restore(Trs80SaveState state, byte[] rom, Trs80CassettePort? cassette, Trs80ExpansionInterface? disk)
+    {
+        Trs80Machine machine = Trs80Machine.Create(rom, state.Ram.Length / 1024, cassette, disk);
+        for (int i = 0; i < state.Ram.Length; i++)
+        {
+            machine.Machine.Bus.Write((uint)(Trs80Machine.RamStart + i), state.Ram[i]);
+        }
+
+        machine.Video.Load(state.Video);
+        machine.Cassette.Write(state.CassetteLatch);
+        foreach (char key in state.PendingKeys)
+        {
+            _ = machine.Keyboard.TryEnqueueInput(key);
+        }
+
+        machine.Machine.Cpu.Restore(state.Cpu);
+        return machine;
+    }
+
+    // Character generator: 128 glyphs of 8x12, leftmost dot in bit 0. Codes 128-255 are 2x3 block graphics made by
+    // logic gates, not by the ROM, so they are generated here for either font.
+    private static RasterGlyphFont CreateFont(byte[]? rom)
+    {
+        RasterGlyphFont fallback = BuiltInRetroFont.Instance;
+        int height = rom is null ? fallback.GlyphHeight : 12;
+        byte[] bitmap = new byte[256 * height];
+        for (int code = 0; code < 256; code++)
+        {
+            for (int row = 0; row < height; row++)
+            {
+                int bits;
+                if (code >= 128)
+                {
+                    int third = row * 3 / height;
+                    bits = ((code & (1 << (third * 2))) != 0 ? 0xF0 : 0) | ((code & (2 << (third * 2))) != 0 ? 0x0F : 0);
+                }
+                else if (rom is null)
+                {
+                    bits = fallback.GetGlyphRows(code)[row];
+                }
+                else
+                {
+                    bits = 0;
+                    for (int dot = 0; dot < 8; dot++)
+                    {
+                        bits |= (rom[(code * 12) + row] & (1 << dot)) != 0 ? 0x80 >> dot : 0;
+                    }
+                }
+
+                bitmap[(code * height) + row] = (byte)bits;
+            }
+        }
+
+        return new RasterGlyphFont("trs80-cg", "TRS-80 Model I", "8x12 character generator", CharacterRomFile, 8, height, 256, bitmap);
+    }
+
+    private static string? FindLocalRom(string fileName)
+    {
+        for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        {
+            string candidate = Path.Combine(directory.FullName, "roms", "trs80-model-1", fileName);
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
+    private byte[]? ReadRom(string fileName, int length)
+    {
+        try
+        {
+            return _findRom(fileName) is { } path && new FileInfo(path).Length == length ? File.ReadAllBytes(path) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private byte[]? LoadFirmware(Trs80Profile profile) =>
+        profile.NeedsLevel2Rom ? ReadRom(Level2RomFile, Trs80Machine.RomLength) : Trs80DemoRom.Create();
+
+    private void ReplaceUnsafe(Trs80Profile profile, byte[] rom, int ramKb)
+    {
+        // Pulling the plug ends a recording; what was recorded goes to the file.
+        try
+        {
+            _cassette.Deck.Stop();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The file cannot be written right now. The recorder keeps the recording, so Stop can be retried.
+        }
+
+        _machine = Trs80Machine.Create(rom, ramKb, _cassette, _disk);
+        SelectedProfile = profile;
+        RamKb = ramKb;
+        TotalCycles = 0;
+        BreakpointHit = false;
+        _version++;
+    }
+
+    // A 32 column picture uses the same glyphs at double width.
+    private void Render(ReadOnlySpan<byte> cells, int columns, Span<uint> bgra)
+    {
+        int width = FrameWidth;
+        int scale = 64 / columns;
+        for (int cell = 0; cell < columns * Trs80Video.Rows; cell++)
+        {
+            ReadOnlySpan<byte> glyph = _font.GetGlyphRows(cells[cell]);
+            int left = cell % columns * _font.GlyphWidth * scale;
+            int top = cell / columns * _font.GlyphHeight;
+            for (int y = 0; y < _font.GlyphHeight; y++)
+            {
+                int offset = ((top + y) * width) + left;
+                for (int x = 0; x < _font.GlyphWidth * scale; x++)
+                {
+                    bgra[offset + x] = (glyph[y] & (0x80 >> (x / scale))) != 0 ? Foreground : Background;
+                }
+            }
+        }
+    }
+}

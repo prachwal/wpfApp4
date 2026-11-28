@@ -517,6 +517,50 @@
         "BDOS bez dostępu swobodnego i rozmiaru pliku (funkcje 33-37, 40); program, który ich użyje, jest kończony z komunikatem.",
         "Terminal bez sekwencji sterujących (ADM-3A/VT100); CCP-lite bez ERA, REN, SAVE; 8080 deasemblowany mnemonikami Z80."
       ]
+    },
+    {
+      "machineId": "trs80",
+      "displayName": "TRS-80 Model I",
+      "module": "WpfApp4.Modules.Trs80",
+      "cpu": "Zilog Z80 (1.7734 MHz)",
+      "video": "Tekst 64x16 / 32x16, grafika blokowa 2x3",
+      "audio": "brak (dźwięk przez wyjście kasety nieprzeniesiony)",
+      "models": [
+        "trs80-level2",
+        "trs80-demo"
+      ],
+      "mediaFormats": [
+        ".wav",
+        ".dsk",
+        ".dmk"
+      ],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "implemented",
+        "gamepadJoystickMapping": "n/a",
+        "winMmAudioWithUserSettings": "missing",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "n/a",
+        "monochromePhosphorFilter": "implemented",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "implemented"
+      },
+      "platformSpecificTodo": [
+        "Brak dźwięku z wyjścia kasety (port $FF), używanego przez gry.",
+        "Level II BASIC niesprawdzony: brak lokalnego trs80-level2.rom; bez niego działa tylko demo wypisujące klawisze.",
+        "Dyski: jeden napęd, JV1 (.dsk) i DMK tylko do odczytu; stan kontrolera dysku nie trafia do save state; niesprawdzone z TRSDOS.",
+        "Brak kaset .cas, opcji zegara 2x i generatora bez zestawu małych liter."
+      ]
     }
   ],
   "futureMachinesFromWpfApp": [

@@ -299,12 +299,12 @@ public sealed class ViewModelsTests
         MainWindowViewModel mainVm = provider.GetRequiredService<MainWindowViewModel>();
         ILocalizationService localizationService = provider.GetRequiredService<ILocalizationService>();
 
-        Assert.Equal(["Start", "Diagnostyka", "Commodore 64", "Amstrad CPC", "MSX", "ZX Spectrum", "Kaypro II/4", "Atari 800/XL", "Konsola 6502", "Apple I", "CP/M", "Obrazy nośników", "Odtwarzacz muzyki", "Ustawienia"], mainVm.NavigationItems.Select(item => item.Label));
+        Assert.Equal(["Start", "Diagnostyka", "Commodore 64", "Amstrad CPC", "MSX", "ZX Spectrum", "Kaypro II/4", "Atari 800/XL", "Konsola 6502", "Apple I", "CP/M", "TRS-80 Model I", "Obrazy nośników", "Odtwarzacz muzyki", "Ustawienia"], mainVm.NavigationItems.Select(item => item.Label));
         Assert.Equal("Widok: Start  •  Motyw: Systemowy", mainVm.StatusMessage);
 
         localizationService.SetLanguage("en-US");
 
-        Assert.Equal(["Home", "Diagnostics", "Commodore 64", "Amstrad CPC", "MSX", "ZX Spectrum", "Kaypro II/4", "Atari 800/XL", "6502 Console", "Apple I", "CP/M", "Media Explorer", "Music Player", "Settings"], mainVm.NavigationItems.Select(item => item.Label));
+        Assert.Equal(["Home", "Diagnostics", "Commodore 64", "Amstrad CPC", "MSX", "ZX Spectrum", "Kaypro II/4", "Atari 800/XL", "6502 Console", "Apple I", "CP/M", "TRS-80 Model I", "Media Explorer", "Music Player", "Settings"], mainVm.NavigationItems.Select(item => item.Label));
         Assert.Equal("View: Home  •  Theme: System", mainVm.StatusMessage);
     }
 
