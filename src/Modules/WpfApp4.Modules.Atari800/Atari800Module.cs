@@ -55,7 +55,7 @@ public sealed class Atari800Module : IAppModule
             "nav.atari800",
             label,
             localizationService.GetString("Cmd_CategoryNavigation"),
-            "Ctrl+8",
+            string.Empty,
             () => navigationService.NavigateTo<Atari800ViewModel>()));
     }
 }

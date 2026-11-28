@@ -121,7 +121,7 @@ public sealed class KayproViewModelTests
         module.RegisterCommands(commands, sp);
         Assert.Single(commands.Items);
         Assert.Equal("nav.kaypro", commands.Items[0].Id);
-        Assert.Equal("Ctrl+7", commands.Items[0].ShortcutGesture);
+        Assert.Equal(string.Empty, commands.Items[0].ShortcutGesture);
     }
 
     [Fact]
@@ -470,5 +470,28 @@ public sealed class KayproViewModelTests
         Assert.Equal(0x5678, targetCpu.GetRegister("BC"));
         Assert.Equal(0x0800, targetCpu.GetRegister("PC"));
         Assert.Equal(0x42, targetBus.PioGeneral.In(0));
+    }
+
+    [Fact]
+    public void RejectedStateFromOtherProfile_KeepsCurrentMachine()
+    {
+        using KayproEmulatorSession session = new();
+        session.Reconfigure(KayproProfile.Kaypro2Builtin);
+        session.StepAndPublishFrame();
+
+        KayproSaveState state = session.CaptureSaveState();
+        KayproSaveState rejected = state with
+        {
+            ProfileId = KayproProfile.Kaypro4Rom.Id,
+            CpuSnapshot = state.CpuSnapshot with { CpuName = "x" },
+        };
+        long cyclesBefore = session.TotalCycles;
+        Assert.True(cyclesBefore > 0);
+
+        Assert.Throws<ArgumentException>(() => session.RestoreSaveState(rejected));
+
+        Assert.Equal(KayproProfile.Kaypro2Builtin.Id, session.SelectedProfile.Id);
+        Assert.Equal(cyclesBefore, session.TotalCycles);
+        Assert.True(session.IsInitialized);
     }
 }

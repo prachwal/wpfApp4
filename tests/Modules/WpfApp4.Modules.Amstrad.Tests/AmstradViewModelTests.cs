@@ -807,7 +807,7 @@ public sealed class AmstradViewModelTests
         Assert.Equal("Zilog Z80", dbg.CpuArchitecture);
         Assert.False(dbg.IsDebuggerOpen);
         Assert.False(vm.ShowDebugger);
-        Assert.Equal("Amstrad CPC · Z80 Debugger", vm.Debugger.Title);
+        Assert.Equal("Debugger_Z80TitleFormat:Amstrad CPC", vm.Debugger.Title);
         Assert.Equal("C000", vm.Debugger.MemoryAddressHex);
 
         // Breakpoint add / sort / toggle-off / clear work independently of ROM availability

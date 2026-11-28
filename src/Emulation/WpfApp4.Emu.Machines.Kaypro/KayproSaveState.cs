@@ -92,11 +92,11 @@ public sealed record KayproSaveState(
             ? (byte)(SystemPort | KayproBus.RomBankBit)
             : (byte)(SystemPort & ~KayproBus.RomBankBit);
 
+        cpu.Restore(CpuSnapshot);
         bus.RestoreState(Ram, systemPort, LastNmi);
         bus.Video.RestoreMemory(VideoRam);
         bus.PioGeneral.RestoreState(PioGeneral);
         bus.PioSystem.RestoreState(PioSystem);
         bus.Sio.RestoreState(Sio);
-        cpu.Restore(CpuSnapshot);
     }
 }

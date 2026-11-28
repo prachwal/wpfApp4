@@ -542,17 +542,36 @@ public sealed class KayproEmulatorSession : IDisposable
             LastError = null;
             KayproProfile targetProfile = KayproProfile.FindById(state.ProfileId)
                 ?? throw new InvalidDataException($"Unknown Kaypro profile '{state.ProfileId}'.");
-            SwitchProfileIfNeededUnsafe(targetProfile);
-
-            if (!EnsureInitializedUnsafe() || !TryGetBusAndCpuUnsafe(out KayproBus? bus, out CpuZ80? cpu))
+            KayproProfile previousProfile = SelectedProfile;
+            BuiltMachine? previousBuilt = _built;
+            string? previousDiskA = _mountedDiskPaths[0];
+            string? previousDiskB = _mountedDiskPaths[1];
+            long previousCycles = TotalCycles;
+            try
             {
-                throw new InvalidOperationException("Kaypro machine could not be initialized.");
-            }
+                SwitchProfileIfNeededUnsafe(targetProfile);
 
-            state.Restore(bus!, cpu!);
-            TotalCycles = state.TotalCycles;
-            BreakpointHit = false;
-            PublishFrameUnsafe();
+                if (!EnsureInitializedUnsafe() || !TryGetBusAndCpuUnsafe(out KayproBus? bus, out CpuZ80? cpu))
+                {
+                    throw new InvalidOperationException("Kaypro machine could not be initialized.");
+                }
+
+                state.Restore(bus!, cpu!);
+                TotalCycles = state.TotalCycles;
+                BreakpointHit = false;
+                PublishFrameUnsafe();
+            }
+            catch
+            {
+                // A rejected snapshot must leave the running machine and its media untouched.
+                SelectedProfile = previousProfile;
+                _built = previousBuilt;
+                _mountedDiskPaths[0] = previousDiskA;
+                _mountedDiskPaths[1] = previousDiskB;
+                TotalCycles = previousCycles;
+                UpdateRomProbeStatus();
+                throw;
+            }
         }
     }
 

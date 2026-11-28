@@ -583,17 +583,36 @@ public sealed class Atari800EmulatorSession : IDisposable
             LastError = null;
             Atari800Profile targetProfile = Atari800Profile.FindById(state.ProfileId)
                 ?? throw new InvalidDataException($"Unknown Atari 800 profile '{state.ProfileId}'.");
-            SwitchProfileIfNeededUnsafe(targetProfile);
-
-            if (!EnsureInitializedUnsafe() || !TryGetBusAndCpuUnsafe(out Atari800Bus? bus, out IDebuggableCpu? cpu))
+            Atari800Profile previousProfile = SelectedProfile;
+            BuiltMachine? previousBuilt = _built;
+            string? previousDisk = MountedDiskPath;
+            string? previousCartridge = MountedCartridgePath;
+            long previousCycles = TotalCycles;
+            try
             {
-                throw new InvalidOperationException("Atari 800 ROMs are not available for the snapshot profile.");
-            }
+                SwitchProfileIfNeededUnsafe(targetProfile);
 
-            state.Restore(bus!, cpu!);
-            TotalCycles = state.TotalCycles;
-            BreakpointHit = false;
-            PublishFrameUnsafe();
+                if (!EnsureInitializedUnsafe() || !TryGetBusAndCpuUnsafe(out Atari800Bus? bus, out IDebuggableCpu? cpu))
+                {
+                    throw new InvalidOperationException("Atari 800 ROMs are not available for the snapshot profile.");
+                }
+
+                state.Restore(bus!, cpu!);
+                TotalCycles = state.TotalCycles;
+                BreakpointHit = false;
+                PublishFrameUnsafe();
+            }
+            catch
+            {
+                // A rejected snapshot must leave the running machine and its media untouched.
+                SelectedProfile = previousProfile;
+                _built = previousBuilt;
+                MountedDiskPath = previousDisk;
+                MountedCartridgePath = previousCartridge;
+                TotalCycles = previousCycles;
+                UpdateRomProbeStatus();
+                throw;
+            }
         }
     }
 

@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
+using WpfApp4.Emu.Machines.Atari800;
 
 namespace WpfApp4.Modules.Atari800.Behaviors;
 
@@ -19,6 +20,9 @@ public interface IAtariKeyboardSink
 /// </summary>
 public static class AtariKeyboardBehavior
 {
+    // Letter/digit key currently held as a Ctrl chord; its release must clear POKEY, plain typing must not.
+    private static Key _heldControlKey = Key.None;
+
     public static readonly DependencyProperty SinkProperty = DependencyProperty.RegisterAttached(
         "Sink",
         typeof(IAtariKeyboardSink),
@@ -140,6 +144,13 @@ public static class AtariKeyboardBehavior
 
         if ((mods & ModifierKeys.Control) != 0)
         {
+            if (TryMapControlChord(key, out byte chordCode))
+            {
+                sink.SetKeyCode(chordCode, (mods & ModifierKeys.Shift) != 0, control: true);
+                _heldControlKey = key;
+                e.Handled = true;
+            }
+
             return;
         }
 
@@ -178,6 +189,14 @@ public static class AtariKeyboardBehavior
         {
             sink.SetKeyCode(null);
             e.Handled = true;
+            return;
+        }
+
+        if (_heldControlKey != Key.None && key == _heldControlKey)
+        {
+            _heldControlKey = Key.None;
+            sink.SetKeyCode(null);
+            e.Handled = true;
         }
     }
 
@@ -188,8 +207,24 @@ public static class AtariKeyboardBehavior
             return;
         }
 
+        _heldControlKey = Key.None;
         sink.SetBreak(false);
         sink.SetKeyCode(null);
+    }
+
+    /// <summary>Maps Ctrl+letter (except K, the app command palette) and Ctrl+digit to an Atari key code.</summary>
+    public static bool TryMapControlChord(Key key, out byte keyCode)
+    {
+        keyCode = 0;
+        bool letter = key is >= Key.A and <= Key.Z && key != Key.K;
+        bool digit = key is >= Key.D0 and <= Key.D9;
+        if (!letter && !digit)
+        {
+            return false;
+        }
+
+        char ch = letter ? (char)('A' + (key - Key.A)) : (char)('0' + (key - Key.D0));
+        return Atari800Keyboard.TryMapAscii(ch, out keyCode, out _);
     }
 
     private static bool TryMapSpecialKey(

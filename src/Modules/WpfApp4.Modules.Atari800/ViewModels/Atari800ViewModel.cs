@@ -45,9 +45,8 @@ public sealed partial class Atari800ViewModel :
     private CancellationTokenSource? _emuLoopCts;
     private Thread? _emuThread;
     private uint[] _uiFrameBuffer = [];
-    private uint[] _previousFrameBuffer = [];
     private uint[] _presentFrameBuffer = [];
-    private bool _hasPreviousFrame;
+    private readonly FrameBlender _frameBlender = new();
     private WriteableBitmap? _screenBitmap;
     private Atari800SaveState? _quickSaveSlot;
     private long _lastPresentedVersion = -1;
@@ -81,6 +80,7 @@ public sealed partial class Atari800ViewModel :
         Controller = new Atari800ControllerViewModel(_session, _userSettingsService, _localizationService, gamepadInputService);
         Debugger = new Atari800DebuggerViewModel(
             title: "Atari 800 · MOS 6502 Debugger",
+            localizationService: _localizationService,
             isAvailable: () => IsPoweredOn && _session.EnsureInitialized(),
             readRegisters: ReadRegisters,
             readMemory: ReadMemory,
@@ -218,7 +218,7 @@ public sealed partial class Atari800ViewModel :
     public partial string TelemetryText { get; set; } = "60 Hz • 0.0 FPS";
 
     [ObservableProperty]
-    public partial string AudioBadgeText { get; set; } = "POKEY • 80%";
+    public partial string AudioBadgeText { get; set; } = string.Empty;
 
     [ObservableProperty]
     public partial string StatusMessage { get; set; } = string.Empty;
@@ -420,7 +420,7 @@ public sealed partial class Atari800ViewModel :
     {
         OpenFileDialog dialog = new()
         {
-            Title = "Select Atari 800 Disk Image (.atr)",
+            Title = _localizationService.GetString("Atari800_DiskBrowseTitle"),
             InitialDirectory = SampleDirectoryLocator.Resolve("atari800") ?? string.Empty,
             Filter = "Atari ATR Disk Images (*.atr)|*.atr|All files (*.*)|*.*"
         };
@@ -439,7 +439,7 @@ public sealed partial class Atari800ViewModel :
     {
         OpenFileDialog dialog = new()
         {
-            Title = "Select Atari Cartridge Image (.car / .rom)",
+            Title = _localizationService.GetString("Atari800_CartridgeBrowseTitle"),
             InitialDirectory = SampleDirectoryLocator.Resolve("atari800") ?? string.Empty,
             Filter = "Atari Cartridges (*.car;*.rom;*.bin)|*.car;*.rom;*.bin|All files (*.*)|*.*"
         };
@@ -493,7 +493,7 @@ public sealed partial class Atari800ViewModel :
             SyncAudioFromSettings(_userSettingsService.Current);
             RefreshPeripheralState();
             _lastPresentedVersion = -1;
-            _hasPreviousFrame = false;
+            _frameBlender.Reset();
             DispatchUi(PresentLatestFrameOnUi);
             if (ShowDebugger)
             {
@@ -515,7 +515,7 @@ public sealed partial class Atari800ViewModel :
     {
         SaveFileDialog dialog = new()
         {
-            Title = "Save Atari 800 Machine State",
+            Title = _localizationService.GetString("Atari800_SaveStateTitle"),
             InitialDirectory = SampleDirectoryLocator.Resolve("atari800") ?? string.Empty,
             FileName = $"{MachineId}-state{StateFileExtension}",
             DefaultExt = StateFileExtension,
@@ -533,7 +533,7 @@ public sealed partial class Atari800ViewModel :
     {
         OpenFileDialog dialog = new()
         {
-            Title = "Load Atari 800 Machine State",
+            Title = _localizationService.GetString("Atari800_LoadStateTitle"),
             InitialDirectory = SampleDirectoryLocator.Resolve("atari800") ?? string.Empty,
             Filter = "Atari 800 Save State (*.ataristate)|*.ataristate|All files (*.*)|*.*"
         };
@@ -587,7 +587,7 @@ public sealed partial class Atari800ViewModel :
             SyncAudioFromSettings(_userSettingsService.Current);
             RefreshPeripheralState();
             _lastPresentedVersion = -1;
-            _hasPreviousFrame = false;
+            _frameBlender.Reset();
             DispatchUi(PresentLatestFrameOnUi);
             if (ShowDebugger)
             {
@@ -597,7 +597,7 @@ public sealed partial class Atari800ViewModel :
             StatusMessage = _localizationService.Format("Emulator_StateLoadedFormat", Path.GetFileName(filePath));
             return true;
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException or JsonException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException or ArgumentException or JsonException or UnauthorizedAccessException)
         {
             StatusMessage = ex.Message;
             return false;
@@ -609,7 +609,7 @@ public sealed partial class Atari800ViewModel :
     {
         SaveFileDialog dialog = new()
         {
-            Title = "Save Atari 800 Screenshot",
+            Title = _localizationService.GetString("Atari800_ScreenshotTitle"),
             Filter = "PNG Image (*.png)|*.png|All files (*.*)|*.*",
             DefaultExt = ".png",
             FileName = $"{MachineId}-{DateTime.Now:yyyyMMdd-HHmmss}.png"
@@ -632,7 +632,7 @@ public sealed partial class Atari800ViewModel :
 
         SaveFileDialog dialog = new()
         {
-            Title = "Record POKEY Audio to WAV",
+            Title = _localizationService.GetString("Atari800_WavTitle"),
             Filter = "WAV Audio (*.wav)|*.wav|All files (*.*)|*.*",
             DefaultExt = ".wav",
             FileName = $"{MachineId}-{DateTime.Now:yyyyMMdd-HHmmss}.wav"
@@ -681,7 +681,7 @@ public sealed partial class Atari800ViewModel :
         IsRunning = true;
         _isRunningFlag = true;
         _lastPresentedVersion = -1;
-        _hasPreviousFrame = false;
+        _frameBlender.Reset();
         _screenBitmap = null;
 
         _session.Reset();
@@ -712,7 +712,7 @@ public sealed partial class Atari800ViewModel :
         ScreenImage = null;
         _screenBitmap = null;
         _lastPresentedVersion = -1;
-        _hasPreviousFrame = false;
+        _frameBlender.Reset();
         return true;
     }
 
@@ -810,7 +810,7 @@ public sealed partial class Atari800ViewModel :
             return false;
         }
 
-        _hasPreviousFrame = false;
+        _frameBlender.Reset();
         DispatchUi(ResetMachine);
         return true;
     }
@@ -826,12 +826,9 @@ public sealed partial class Atari800ViewModel :
         try
         {
             int pixelCount = width * height;
-            if (EnableFrameBlending && _hasPreviousFrame && _previousFrameBuffer.Length == pixelCount)
+            if (_frameBlender.PixelCount == pixelCount)
             {
-                PngFrameExporter.BlendFrames50(
-                    _previousFrameBuffer.AsSpan(0, pixelCount),
-                    pixels.AsSpan(0, pixelCount),
-                    pixels.AsSpan(0, pixelCount));
+                _frameBlender.Compose(EnableFrameBlending, pixels.AsSpan(0, pixelCount));
             }
 
             PngFrameExporter.ApplyPhosphorFilter(pixels.AsSpan(0, pixelCount), PhosphorMode);
@@ -925,7 +922,7 @@ public sealed partial class Atari800ViewModel :
         }
 
         _lastPresentedVersion = -1;
-        _hasPreviousFrame = false;
+        _frameBlender.Reset();
         sessionAction();
         UpdateRomBadge();
         UpdateTelemetryIdle();
@@ -1122,25 +1119,8 @@ public sealed partial class Atari800ViewModel :
                 _presentFrameBuffer = new uint[pixelCount];
             }
 
-            if (EnableFrameBlending && _hasPreviousFrame && _previousFrameBuffer.Length == pixelCount)
-            {
-                PngFrameExporter.BlendFrames50(
-                    _previousFrameBuffer.AsSpan(0, pixelCount),
-                    _uiFrameBuffer.AsSpan(0, pixelCount),
-                    _presentFrameBuffer.AsSpan(0, pixelCount));
-                _uiFrameBuffer.AsSpan(0, pixelCount).CopyTo(_previousFrameBuffer);
-            }
-            else
-            {
-                if (_previousFrameBuffer.Length != pixelCount)
-                {
-                    _previousFrameBuffer = new uint[pixelCount];
-                }
-
-                _uiFrameBuffer.AsSpan(0, pixelCount).CopyTo(_presentFrameBuffer);
-                _uiFrameBuffer.AsSpan(0, pixelCount).CopyTo(_previousFrameBuffer);
-                _hasPreviousFrame = true;
-            }
+            _frameBlender.Push(_uiFrameBuffer.AsSpan(0, pixelCount), _lastPresentedVersion);
+            _frameBlender.Compose(EnableFrameBlending, _presentFrameBuffer.AsSpan(0, pixelCount));
 
             PngFrameExporter.ApplyPhosphorFilter(_presentFrameBuffer.AsSpan(0, pixelCount), PhosphorMode);
             if (_screenBitmap is null || _screenBitmap.PixelWidth != width || _screenBitmap.PixelHeight != height)
@@ -1216,8 +1196,8 @@ public sealed partial class Atari800ViewModel :
     {
         _audioPlayer.UpdateSettings(settings.AudioDeviceId, settings.AudioVolumePercent, settings.AudioMuted);
         string badge = settings.AudioMuted
-            ? "POKEY • Muted"
-            : string.Create(CultureInfo.InvariantCulture, $"POKEY • {Math.Clamp(settings.AudioVolumePercent, 0, 100)}%");
+            ? _localizationService.GetString("Atari800_AudioBadgeMuted")
+            : _localizationService.Format("Atari800_AudioBadgeFormat", Math.Clamp(settings.AudioVolumePercent, 0, 100));
         DispatchUi(() => AudioBadgeText = badge);
     }
 

@@ -24,6 +24,7 @@ public sealed partial class Z80DebuggerViewModel : ObservableObject
 
     public Z80DebuggerViewModel(
         string title,
+        ILocalizationService localizationService,
         Func<bool> isAvailable,
         Func<IReadOnlyList<CpuRegisterSnapshot>> readRegisters,
         Func<ushort, int, byte[]> readMemory,
@@ -36,6 +37,7 @@ public sealed partial class Z80DebuggerViewModel : ObservableObject
         string defaultMemoryAddressHex = "4000")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
+        ArgumentNullException.ThrowIfNull(localizationService);
         ArgumentNullException.ThrowIfNull(isAvailable);
         ArgumentNullException.ThrowIfNull(readRegisters);
         ArgumentNullException.ThrowIfNull(readMemory);
@@ -48,6 +50,7 @@ public sealed partial class Z80DebuggerViewModel : ObservableObject
         ArgumentException.ThrowIfNullOrWhiteSpace(defaultMemoryAddressHex);
 
         Title = title;
+        Loc = localizationService;
         _isAvailable = isAvailable;
         _readRegisters = readRegisters;
         _readMemory = readMemory;
@@ -61,7 +64,10 @@ public sealed partial class Z80DebuggerViewModel : ObservableObject
         MemoryAddressHex = defaultMemoryAddressHex;
     }
 
-    public string Title { get; }
+    [ObservableProperty]
+    public partial string Title { get; set; }
+
+    public ILocalizationService Loc { get; }
 
     [ObservableProperty]
     public partial string RegistersSummary { get; set; } =

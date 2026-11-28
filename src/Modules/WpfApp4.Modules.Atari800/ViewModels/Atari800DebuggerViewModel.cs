@@ -25,6 +25,7 @@ public sealed partial class Atari800DebuggerViewModel : ObservableObject
 
     public Atari800DebuggerViewModel(
         string title,
+        ILocalizationService localizationService,
         Func<bool> isAvailable,
         Func<IReadOnlyList<CpuRegisterSnapshot>> readRegisters,
         Func<ushort, int, byte[]> readMemory,
@@ -37,6 +38,7 @@ public sealed partial class Atari800DebuggerViewModel : ObservableObject
         string defaultMemoryAddressHex = "0400")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
+        ArgumentNullException.ThrowIfNull(localizationService);
         ArgumentNullException.ThrowIfNull(isAvailable);
         ArgumentNullException.ThrowIfNull(readRegisters);
         ArgumentNullException.ThrowIfNull(readMemory);
@@ -49,6 +51,7 @@ public sealed partial class Atari800DebuggerViewModel : ObservableObject
         ArgumentException.ThrowIfNullOrWhiteSpace(defaultMemoryAddressHex);
 
         Title = title;
+        Loc = localizationService;
         _isAvailable = isAvailable;
         _readRegisters = readRegisters;
         _readMemory = readMemory;
@@ -63,6 +66,8 @@ public sealed partial class Atari800DebuggerViewModel : ObservableObject
     }
 
     public string Title { get; }
+
+    public ILocalizationService Loc { get; }
 
     [ObservableProperty]
     public partial string RegistersSummary { get; set; } = "PC:$0000  A:$00  X:$00  Y:$00  SP:$FD  P:--------";

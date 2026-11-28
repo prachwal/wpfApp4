@@ -4,8 +4,10 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -462,7 +464,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 ["type"] = "object",
                 ["properties"] = new JsonObject
                 {
-                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum'). Defaults to the active emulator view." },
+                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800'). Defaults to the active emulator view." },
                     ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "disk_insert", "disk_eject", "tape_load", "tape_play", "tape_stop", "tape_rewind", "tape_eject") },
                     ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Absolute path to disk (.dsk/.d64/.prg) or tape (.cdt/.tap/.t64) image." },
                     ["driveIndex"] = new JsonObject { ["type"] = "integer", ["default"] = 0 }
@@ -474,11 +476,13 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 ["type"] = "object",
                 ["properties"] = new JsonObject
                 {
-                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum'). Defaults to the active emulator view." },
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "power_on", "power_off", "start", "stop", "send_text", "reset", "screenshot", "wav_start", "wav_stop", "select_profile") },
+                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800'). Defaults to the active emulator view." },
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "power_on", "power_off", "start", "stop", "send_text", "reset", "screenshot", "wav_start", "wav_stop", "select_profile", "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close", "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect") },
                     ["text"] = new JsonObject { ["type"] = "string", ["description"] = "Text/command to type into the emulator (e.g. '|CPM\\r' or 'DIR\\r')." },
-                    ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Target file path for screenshot (.png) or wav_start (.wav)." },
-                    ["profileId"] = new JsonObject { ["type"] = "string", ["description"] = "Model or ROM profile ID for select_profile." }
+                    ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Target file path for screenshot (.png), wav_start (.wav), or save_state/load_state." },
+                    ["profileId"] = new JsonObject { ["type"] = "string", ["description"] = "Model or ROM profile ID for select_profile." },
+                    ["address"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 65535, ["description"] = "16-bit address for debug_bp_toggle and debug_inspect disassembly start." },
+                    ["count"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = 64, ["default"] = 10, ["description"] = "Number of disassembly lines for debug_* actions." }
                 },
                 ["required"] = new JsonArray("action")
             })
@@ -507,12 +511,12 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 "ui_inspect_tree" => await HandleInspectTreeAsync(args, cancellationToken).ConfigureAwait(false),
                 "ui_interact" => await HandleUiInteractAsync(args, cancellationToken).ConfigureAwait(false),
                 "keyboard_send" => await HandleKeyboardSendAsync(args, cancellationToken).ConfigureAwait(false),
-                "commands_execute" => HandleCommandsExecute(args),
+                "commands_execute" => await RunOnUiAsync(() => HandleCommandsExecute(args), cancellationToken).ConfigureAwait(false),
                 "screen_screenshot" => await HandleScreenScreenshotAsync(args, cancellationToken).ConfigureAwait(false),
                 "renderer_capture" => HandleRendererCapture(args),
                 "logs_read" => await HandleLogsReadAsync(args, cancellationToken).ConfigureAwait(false),
-                "emulator_media" => HandleEmulatorMedia(args),
-                "emulator_control" => HandleEmulatorControl(args),
+                "emulator_media" => await RunOnUiAsync(() => HandleEmulatorMedia(args), cancellationToken).ConfigureAwait(false),
+                "emulator_control" => await RunOnUiAsync(() => HandleEmulatorControl(args), cancellationToken).ConfigureAwait(false),
                 _ => throw new KeyNotFoundException($"Unknown MCP tool '{toolName}'.")
             };
 
@@ -522,6 +526,17 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         {
             return BuildToolResult(JsonSerializer.Serialize(new { error = ex.Message }, SerializerOptions), isError: true);
         }
+    }
+
+    private static async Task<object> RunOnUiAsync(Func<object> action, CancellationToken cancellationToken)
+    {
+        Dispatcher? dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.CheckAccess())
+        {
+            return action();
+        }
+
+        return await dispatcher.InvokeAsync(action, DispatcherPriority.Normal, cancellationToken);
     }
 
     private object HandleEmulatorMedia(JsonObject args)
@@ -564,6 +579,11 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         string? filePath = GetOptionalString(args, "filePath");
         string? profileId = GetOptionalString(args, "profileId");
         int? addressArg = GetOptionalInt(args, "address");
+        if (addressArg is < 0 or > 0xFFFF)
+        {
+            throw new ArgumentException("Parameter 'address' must be between 0 and 65535.");
+        }
+
         int countArg = Math.Clamp(GetOptionalInt(args, "count") ?? 10, 1, 64);
 
         bool ok = action.ToLowerInvariant() switch

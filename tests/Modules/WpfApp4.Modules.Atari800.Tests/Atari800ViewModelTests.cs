@@ -2,12 +2,15 @@ using System.Buffers.Binary;
 using System.ComponentModel;
 using System.Globalization;
 using System.IO;
+using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Machines.Atari800;
+using WpfApp4.Emu.Runtime.Profiles;
+using WpfApp4.Modules.Atari800.Behaviors;
 using WpfApp4.Modules.Atari800.Services;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
@@ -493,6 +496,102 @@ public sealed class Atari800ViewModelTests
         Assert.Equal(expectedBlended[0], blendedPixel);
         Assert.NotEqual(frame1Pixel, blendedPixel);
         Assert.NotEqual(frame2Pixel, blendedPixel);
+    }
+
+    [Fact]
+    public void SaveState_RestoresCartridgeBank()
+    {
+        Atari800Profile profile = Atari800Profile.Atari800XlNtsc;
+        (byte[] os, byte[]? basic) = CreateSyntheticRoms(profile);
+        BuiltMachine built = Atari800Machine.CreateXl(os, basic!);
+        var bus = (Atari800Bus)built.Devices["bus"];
+
+        byte[] rom = new byte[32768];
+        for (int bank = 0; bank < 4; bank++)
+        {
+            Array.Fill(rom, (byte)bank, bank * 8192, 8192);
+        }
+
+        bus.Insert(AtariCartridgeImage.Create(rom, "xegs", forcedType: 12));
+        bus.Write(0xD500, 3);
+        Atari800SaveState state = Atari800SaveState.Capture(bus, built.Machine.Cpu, profile.Id);
+
+        bus.Write(0xD500, 0);
+        Assert.Equal(0, bus.Read(0x8000));
+
+        state.Restore(bus, built.Machine.Cpu);
+        Assert.Equal(3, bus.Read(0x8000));
+    }
+
+    [Fact]
+    public void SaveState_CartridgeMismatch_ThrowsAndLeavesRamUntouched()
+    {
+        Atari800Profile profile = Atari800Profile.Atari800XlNtsc;
+        (byte[] os, byte[]? basic) = CreateSyntheticRoms(profile);
+        BuiltMachine built = Atari800Machine.CreateXl(os, basic!);
+        var bus = (Atari800Bus)built.Devices["bus"];
+
+        bus.Insert(AtariCartridgeImage.Create(new byte[8192], "cart8k", forcedType: 1));
+        Atari800SaveState state = Atari800SaveState.Capture(bus, built.Machine.Cpu, profile.Id);
+
+        bus.Eject(AtariCartridgeSlot.Left);
+        bus.Write(0x2000, 0x55);
+
+        Assert.Throws<InvalidDataException>(() => state.Restore(bus, built.Machine.Cpu));
+        Assert.Equal(0x55, bus.Read(0x2000));
+    }
+
+    [Fact]
+    public void SaveState_WrongCpuName_ThrowsAndLeavesRamUntouched()
+    {
+        Atari800Profile profile = Atari800Profile.Atari800XlNtsc;
+        (byte[] os, byte[]? basic) = CreateSyntheticRoms(profile);
+        BuiltMachine built = Atari800Machine.CreateXl(os, basic!);
+        var bus = (Atari800Bus)built.Devices["bus"];
+
+        Atari800SaveState state = Atari800SaveState.Capture(bus, built.Machine.Cpu, profile.Id);
+        Atari800SaveState wrongCpu = state with { Cpu = state.Cpu with { CpuName = "x" } };
+
+        bus.Write(0x2000, 0x55);
+
+        Assert.Throws<ArgumentException>(() => wrongCpu.Restore(bus, built.Machine.Cpu));
+        Assert.Equal(0x55, bus.Read(0x2000));
+    }
+
+    [Fact]
+    public void TryMapControlChord_MapsLettersAndDigits_ButNotPaletteKey()
+    {
+        Assert.True(AtariKeyboardBehavior.TryMapControlChord(Key.A, out byte a));
+        Assert.Equal(0x3F, a);
+        Assert.True(AtariKeyboardBehavior.TryMapControlChord(Key.D1, out byte one));
+        Assert.Equal(0x1F, one);
+        Assert.False(AtariKeyboardBehavior.TryMapControlChord(Key.K, out _));
+        Assert.False(AtariKeyboardBehavior.TryMapControlChord(Key.F1, out _));
+    }
+
+    [Fact]
+    public void RejectedStateFromOtherProfile_KeepsCurrentMachine()
+    {
+        using Atari800EmulatorSession session = new();
+        (byte[] os, byte[]? basic) = CreateSyntheticRoms(Atari800Profile.Atari800XlNtsc);
+        session.ReconfigureWithRoms(Atari800Profile.Atari800XlNtsc, os, basic);
+        session.StepAndPublishFrame();
+
+        Atari800SaveState state = session.CaptureSaveState();
+        Atari800SaveState rejected = state with
+        {
+            ProfileId = Atari800Profile.Atari800XlPal.Id,
+            Cpu = state.Cpu with { CpuName = "x" },
+        };
+        long cyclesBefore = session.TotalCycles;
+        Assert.True(cyclesBefore > 0);
+
+        Assert.Throws<ArgumentException>(() => session.RestoreSaveState(rejected));
+
+        Assert.Equal(Atari800Profile.Atari800XlNtsc.Id, session.SelectedProfile.Id);
+        Assert.Equal(cyclesBefore, session.TotalCycles);
+        Assert.Null(session.MountedCartridgePath);
+        Assert.True(session.IsInitialized);
     }
 
     private static uint ReadCenterScreenPixel(Atari800ViewModel vm)

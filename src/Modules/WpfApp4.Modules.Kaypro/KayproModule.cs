@@ -50,7 +50,7 @@ public sealed class KayproModule : IAppModule
             "nav.kaypro",
             localizationService.GetString("Nav_Kaypro"),
             localizationService.GetString("Cmd_CategoryNavigation"),
-            "Ctrl+7",
+            string.Empty,
             () => navigationService.NavigateTo<KayproViewModel>()));
     }
 }

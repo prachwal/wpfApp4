@@ -102,13 +102,13 @@
         </WrapPanel>
         <WrapPanel HorizontalAlignment="Right" VerticalAlignment="Center">
           <Button AutomationProperties.AutomationId="AtariQuickSaveButton"
-                  Content="F5 Save"
+                  Content="{Binding Loc[Emulator_QuickSaveButton]}"
                   Command="{Binding QuickSaveCommand}"
                   Padding="8,3"
                   FontSize="11"
                   Margin="0,0,4,0" />
           <Button AutomationProperties.AutomationId="AtariQuickLoadButton"
-                  Content="F9 Load"
+                  Content="{Binding Loc[Emulator_QuickLoadButton]}"
                   Command="{Binding QuickLoadCommand}"
                   Padding="8,3"
                   FontSize="11"
@@ -168,7 +168,7 @@
                         VerticalAlignment="Center"
                         Margin="0,0,8,0" />
           <ToggleButton AutomationProperties.AutomationId="AtariDebugToggleButton"
-                        Content="Debug 6502"
+                        Content="{Binding Loc[Debugger_Debug6502]}"
                         IsChecked="{Binding ShowDebugger, Mode=TwoWay}"
                         Padding="8,3"
                         FontSize="11"
@@ -310,12 +310,12 @@
                 <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" />
                 <WrapPanel HorizontalAlignment="Right">
                   <Button AutomationProperties.AutomationId="AtariDebuggerStepInstButton"
-                          Content="Step"
+                          Content="{Binding Loc[Debugger_Step]}"
                           Command="{Binding StepInstructionCommand}"
                           Padding="7,2"
                           FontSize="11"
                           Margin="0,0,4,0" />
-                  <Button Content="Frame"
+                  <Button Content="{Binding Loc[Debugger_Frame]}"
                           Command="{Binding StepFrameCommand}"
                           Padding="7,2"
                           FontSize="11"
@@ -341,7 +341,7 @@
                 <TextBlock Grid.Column="0" Text="BP $" FontFamily="Consolas" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0" />
                 <TextBox Grid.Column="1" Text="{Binding BreakpointAddressHex, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas" FontSize="11" Margin="0,0,4,0" />
                 <Button Grid.Column="2" Content="+/-" Command="{Binding ToggleBreakpointCommand}" Padding="6,2" FontSize="11" Margin="0,0,4,0" />
-                <Button Grid.Column="3" Content="Clr" Command="{Binding ClearBreakpointsCommand}" Padding="6,2" FontSize="11" Margin="0,0,6,0" />
+                <Button Grid.Column="3" Content="{Binding Loc[Debugger_Clear]}" Command="{Binding ClearBreakpointsCommand}" Padding="6,2" FontSize="11" Margin="0,0,6,0" />
                 <TextBlock Grid.Column="4" Text="{Binding BreakpointsSummary}" FontFamily="Consolas" FontSize="10" Opacity="0.75" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
               </Grid>
               <TextBox Text="{Binding DisassemblyText, Mode=OneWay}"
@@ -359,7 +359,7 @@
                 </Grid.ColumnDefinitions>
                 <TextBlock Grid.Column="0" Text="RAM $" FontFamily="Consolas" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0" />
                 <TextBox Grid.Column="1" Text="{Binding MemoryAddressHex, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas" FontSize="11" Margin="0,0,4,0" />
-                <Button Grid.Column="2" Content="Go" Command="{Binding RefreshInspectorCommand}" Padding="8,2" FontSize="11" />
+                <Button Grid.Column="2" Content="{Binding Loc[Debugger_Go]}" Command="{Binding RefreshInspectorCommand}" Padding="8,2" FontSize="11" />
               </Grid>
               <TextBox Text="{Binding MemoryHexDump, Mode=OneWay}"
                        IsReadOnly="True"
@@ -376,7 +376,7 @@
                   Padding="14"
                   Margin="0,0,0,12">
             <StackPanel>
-              <TextBlock Text="Console Keys (GTIA)" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,8" />
+              <TextBlock Text="{Binding Loc[Atari800_ConsoleKeysHeader]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,8" />
               <WrapPanel>
                 <ToggleButton AutomationProperties.AutomationId="AtariStartConsoleButton"
                               Content="START"
@@ -428,14 +428,14 @@
                   </Ellipse.Style>
                 </Ellipse>
                 <StackPanel Grid.Column="1">
-                  <TextBlock Text="Atari 810 SIO Drive D1: (.atr)" FontWeight="SemiBold" FontSize="14" />
+                  <TextBlock Text="{Binding Loc[Atari800_DiskDriveHeader]}" FontWeight="SemiBold" FontSize="14" />
                   <TextBlock Text="{Binding MountedDiskName}" FontSize="11" Opacity="0.8" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
               </Grid>
 
               <WrapPanel>
                 <Button AutomationProperties.AutomationId="AtariInsertDiskButton"
-                        Content="Insert ATR"
+                        Content="{Binding Loc[Atari800_InsertDiskButton]}"
                         Command="{Binding InsertDiskFileCommand}"
                         Padding="10,4"
                         Margin="0,0,6,0" />
@@ -470,7 +470,7 @@
                   </Ellipse.Style>
                 </Ellipse>
                 <StackPanel Grid.Column="1">
-                  <TextBlock Text="Cartridge Slot (.car / .rom)" FontWeight="SemiBold" FontSize="14" />
+                  <TextBlock Text="{Binding Loc[Atari800_CartridgeSlotHeader]}" FontWeight="SemiBold" FontSize="14" />
                   <TextBlock Text="{Binding MountedCartridgeName}" FontSize="11" Opacity="0.8" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
               </Grid>

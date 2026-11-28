@@ -1,8 +1,13 @@
 using System.Buffers.Binary;
+using System.Security.Cryptography;
 
 namespace WpfApp4.Emu.Machines.Atari800;
 
 public enum AtariCartridgeSlot { Left, Right }
+
+public sealed record AtariCartridgeStateSnapshot(
+    int Type, string RomSha256, int Bank, bool Enabled,
+    bool CombinedBanks, int CombinedFirst, int CombinedSecond);
 
 public interface IAtariCartridgePort
 {
@@ -26,6 +31,8 @@ public interface IAtariCartridge
     void Write(ushort address, byte value);
     void Access(ushort address);
     void Reset();
+    AtariCartridgeStateSnapshot CaptureState();
+    void RestoreState(AtariCartridgeStateSnapshot state);
 }
 
 /// <summary>Wczytuje pliki Atari CART oraz surowe obrazy ROM.</summary>
@@ -215,6 +222,20 @@ internal sealed class AtariRomCartridge : IAtariCartridge
         _bank = Type == 67 ? -1 : 0;
         _combinedBanks = false;
         _combinedFirst = _combinedSecond = 0;
+    }
+
+    public AtariCartridgeStateSnapshot CaptureState() => new(
+        Type, Convert.ToHexString(SHA256.HashData(_rom)), _bank, _enabled,
+        _combinedBanks, _combinedFirst, _combinedSecond);
+
+    public void RestoreState(AtariCartridgeStateSnapshot state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        _bank = state.Bank;
+        _enabled = state.Enabled;
+        _combinedBanks = state.CombinedBanks;
+        _combinedFirst = state.CombinedFirst;
+        _combinedSecond = state.CombinedSecond;
     }
 
     internal static AtariRomCartridge Create(byte[] rom, string name, int type, AtariCartridgeSlot slot)

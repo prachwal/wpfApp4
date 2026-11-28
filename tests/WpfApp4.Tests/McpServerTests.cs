@@ -161,6 +161,32 @@ public sealed class McpServerTests
     }
 
     [Fact]
+    public async Task ToolsList_EmulatorControlSchema_DeclaresDebuggerAndStateActions()
+    {
+        using McpServerHostedService server = CreateServer();
+
+        string response = await server.HandleJsonRpcAsync("""{"jsonrpc":"2.0","id":4,"method":"tools/list"}""");
+        JsonArray tools = JsonNode.Parse(response)!["result"]!["tools"]!.AsArray();
+        JsonObject tool = tools.Select(t => t!.AsObject()).Single(t => t["name"]!.GetValue<string>() == "emulator_control");
+
+        JsonObject schema = tool["inputSchema"]!.AsObject();
+        JsonArray actions = schema["properties"]!["action"]!["enum"]!.AsArray();
+        string[] actionValues = actions.Select(a => a!.GetValue<string>()).ToArray();
+        foreach (string expected in new[]
+                 {
+                     "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close",
+                     "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect"
+                 })
+        {
+            Assert.Contains(expected, actionValues);
+        }
+
+        JsonObject properties = schema["properties"]!.AsObject();
+        Assert.True(properties.ContainsKey("address"));
+        Assert.True(properties.ContainsKey("count"));
+    }
+
+    [Fact]
     public async Task RendererCaptureTool_ExportsParCorrectedPngFromRasterSurface()
     {
         StubRasterSurface surface = new(RasterDisplayPresets.VgaMode13h.Config);

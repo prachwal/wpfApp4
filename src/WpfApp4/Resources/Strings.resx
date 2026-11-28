@@ -1111,4 +1111,82 @@
   <data name="Emulator_FrameBlendButton" xml:space="preserve">
     <value>CRT Blend</value>
   </data>
+  <data name="Debugger_Step" xml:space="preserve">
+    <value>Step</value>
+  </data>
+  <data name="Debugger_Frame" xml:space="preserve">
+    <value>Frame</value>
+  </data>
+  <data name="Debugger_Clear" xml:space="preserve">
+    <value>Clr</value>
+  </data>
+  <data name="Debugger_Go" xml:space="preserve">
+    <value>Go</value>
+  </data>
+  <data name="Debugger_DebugZ80" xml:space="preserve">
+    <value>Debug Z80</value>
+  </data>
+  <data name="Debugger_Z80TitleFormat" xml:space="preserve">
+    <value>{0} · Z80 Debugger</value>
+  </data>
+  <data name="Debugger_Debug6502" xml:space="preserve">
+    <value>Debug 6502</value>
+  </data>
+  <data name="Emulator_QuickSaveButton" xml:space="preserve">
+    <value>F5 Save</value>
+  </data>
+  <data name="Emulator_QuickLoadButton" xml:space="preserve">
+    <value>F9 Load</value>
+  </data>
+  <data name="Atari800_ConsoleKeysHeader" xml:space="preserve">
+    <value>Console Keys (GTIA)</value>
+  </data>
+  <data name="Atari800_DiskDriveHeader" xml:space="preserve">
+    <value>Atari 810 SIO Drive D1: (.atr)</value>
+  </data>
+  <data name="Atari800_InsertDiskButton" xml:space="preserve">
+    <value>Insert ATR</value>
+  </data>
+  <data name="Atari800_CartridgeSlotHeader" xml:space="preserve">
+    <value>Cartridge Slot (.car / .rom)</value>
+  </data>
+  <data name="Atari800_DiskBrowseTitle" xml:space="preserve">
+    <value>Select Atari 800 Disk Image (.atr)</value>
+  </data>
+  <data name="Atari800_CartridgeBrowseTitle" xml:space="preserve">
+    <value>Select Atari Cartridge Image (.car / .rom)</value>
+  </data>
+  <data name="Atari800_SaveStateTitle" xml:space="preserve">
+    <value>Save Atari 800 Machine State</value>
+  </data>
+  <data name="Atari800_LoadStateTitle" xml:space="preserve">
+    <value>Load Atari 800 Machine State</value>
+  </data>
+  <data name="Atari800_ScreenshotTitle" xml:space="preserve">
+    <value>Save Atari 800 Screenshot</value>
+  </data>
+  <data name="Atari800_WavTitle" xml:space="preserve">
+    <value>Record POKEY Audio to WAV</value>
+  </data>
+  <data name="Atari800_AudioBadgeFormat" xml:space="preserve">
+    <value>POKEY • {0}%</value>
+  </data>
+  <data name="Atari800_AudioBadgeMuted" xml:space="preserve">
+    <value>POKEY • Muted</value>
+  </data>
+  <data name="Kaypro_DiskTitleFormat" xml:space="preserve">
+    <value>Kaypro CP/M Disk {0}</value>
+  </data>
+  <data name="Kaypro_ScreenshotTitle" xml:space="preserve">
+    <value>Save Screenshot</value>
+  </data>
+  <data name="Kaypro_WavTitle" xml:space="preserve">
+    <value>Record Audio (WAV)</value>
+  </data>
+  <data name="Kaypro_AudioBadgeFormat" xml:space="preserve">
+    <value>Bell • {0}%</value>
+  </data>
+  <data name="Kaypro_AudioBadgeMuted" xml:space="preserve">
+    <value>Bell • Muted</value>
+  </data>
 </root>

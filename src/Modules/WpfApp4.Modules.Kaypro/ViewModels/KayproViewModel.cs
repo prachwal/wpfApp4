@@ -45,12 +45,11 @@ public sealed partial class KayproViewModel :
     private CancellationTokenSource? _emuLoopCts;
     private Thread? _emuThread;
     private uint[] _uiFrameBuffer = [];
-    private uint[] _previousFrameBuffer = [];
     private uint[] _presentFrameBuffer = [];
     private WriteableBitmap? _screenBitmap;
     private KayproSaveState? _quickSaveSlot;
     private long _lastPresentedVersion = -1;
-    private bool _hasPreviousFrame;
+    private readonly FrameBlender _frameBlender = new();
     private long _emuFramesCompleted;
     private long _lastFpsFrameCount;
     private int _debuggerRefreshDivider;
@@ -79,6 +78,7 @@ public sealed partial class KayproViewModel :
         AvailablePhosphorModes = Enum.GetValues<MonitorPhosphorMode>();
         Debugger = new Z80DebuggerViewModel(
             title: "Kaypro II/4 · Z80 Debugger",
+            localizationService: _localizationService,
             isAvailable: () => IsPoweredOn && _session.EnsureInitialized(),
             readRegisters: ReadRegisters,
             readMemory: ReadMemory,
@@ -198,7 +198,7 @@ public sealed partial class KayproViewModel :
     public partial string TelemetryText { get; set; } = "60 Hz • 0.0 FPS";
 
     [ObservableProperty]
-    public partial string AudioBadgeText { get; set; } = "Bell • 80%";
+    public partial string AudioBadgeText { get; set; } = string.Empty;
 
     [ObservableProperty]
     public partial string StatusMessage { get; set; } = string.Empty;
@@ -247,6 +247,12 @@ public sealed partial class KayproViewModel :
     }
 
     partial void OnPhosphorModeChanged(MonitorPhosphorMode value)
+    {
+        _lastPresentedVersion = -1;
+        DispatchUi(PresentLatestFrameOnUi);
+    }
+
+    partial void OnEnableFrameBlendingChanged(bool value)
     {
         _lastPresentedVersion = -1;
         DispatchUi(PresentLatestFrameOnUi);
@@ -380,7 +386,7 @@ public sealed partial class KayproViewModel :
         }
 
         _lastPresentedVersion = -1;
-        _hasPreviousFrame = false;
+        _frameBlender.Reset();
         sessionAction();
         UpdateBadges();
         SyncAudioFromSettings(_userSettingsService.Current);
@@ -417,7 +423,7 @@ public sealed partial class KayproViewModel :
     {
         OpenFileDialog dialog = new()
         {
-            Title = $"Kaypro CP/M Disk {(driveIndex == 0 ? "A:" : "B:")}",
+            Title = _localizationService.Format("Kaypro_DiskTitleFormat", driveIndex == 0 ? "A:" : "B:"),
             InitialDirectory = SampleDirectoryLocator.Resolve("kaypro") ?? string.Empty,
             Filter = "Kaypro CP/M Disk Images (*.img;*.ima;*.dsk;*.raw;*.bin)|*.img;*.ima;*.dsk;*.raw;*.bin|All files (*.*)|*.*"
         };
@@ -570,7 +576,7 @@ public sealed partial class KayproViewModel :
             StatusMessage = _localizationService.Format("Emulator_StateLoadedFormat", Path.GetFileName(filePath));
             return true;
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException or JsonException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException or ArgumentException or JsonException or UnauthorizedAccessException)
         {
             StatusMessage = ex.Message;
             return false;
@@ -582,7 +588,7 @@ public sealed partial class KayproViewModel :
     {
         SaveFileDialog dialog = new()
         {
-            Title = "Save Screenshot",
+            Title = _localizationService.GetString("Kaypro_ScreenshotTitle"),
             Filter = "PNG Image (*.png)|*.png|All files (*.*)|*.*",
             DefaultExt = ".png",
             FileName = $"{MachineId}-{DateTime.Now:yyyyMMdd-HHmmss}.png"
@@ -605,7 +611,7 @@ public sealed partial class KayproViewModel :
 
         SaveFileDialog dialog = new()
         {
-            Title = "Record Audio (WAV)",
+            Title = _localizationService.GetString("Kaypro_WavTitle"),
             Filter = "WAV Audio (*.wav)|*.wav|All files (*.*)|*.*",
             DefaultExt = ".wav",
             FileName = $"{MachineId}-{DateTime.Now:yyyyMMdd-HHmmss}.wav"
@@ -649,7 +655,7 @@ public sealed partial class KayproViewModel :
         IsRunning = true;
         _isRunningFlag = true;
         _lastPresentedVersion = -1;
-        _hasPreviousFrame = false;
+        _frameBlender.Reset();
         _screenBitmap = null;
 
         _session.Reset();
@@ -680,7 +686,7 @@ public sealed partial class KayproViewModel :
         ScreenImage = null;
         _screenBitmap = null;
         _lastPresentedVersion = -1;
-        _hasPreviousFrame = false;
+        _frameBlender.Reset();
         return true;
     }
 
@@ -769,7 +775,13 @@ public sealed partial class KayproViewModel :
 
         try
         {
-            PngFrameExporter.ApplyPhosphorFilter(pixels.AsSpan(0, width * height), PhosphorMode);
+            int pixelCount = width * height;
+            if (_frameBlender.PixelCount == pixelCount)
+            {
+                _frameBlender.Compose(EnableFrameBlending, pixels.AsSpan(0, pixelCount));
+            }
+
+            PngFrameExporter.ApplyPhosphorFilter(pixels.AsSpan(0, pixelCount), PhosphorMode);
             bool saved = PngFrameExporter.SaveBgra32(filePath, pixels, width, height);
             if (saved)
             {
@@ -1003,29 +1015,13 @@ public sealed partial class KayproViewModel :
         if (_session.TryCopyPublishedFrame(ref _lastPresentedVersion, ref _uiFrameBuffer, out int width, out int height))
         {
             int pixelCount = width * height;
-            if (_previousFrameBuffer.Length != pixelCount)
-            {
-                _previousFrameBuffer = new uint[pixelCount];
-                _hasPreviousFrame = false;
-            }
-
             if (_presentFrameBuffer.Length != pixelCount)
             {
                 _presentFrameBuffer = new uint[pixelCount];
             }
 
-            ReadOnlySpan<uint> currentSpan = _uiFrameBuffer.AsSpan(0, pixelCount);
-            if (EnableFrameBlending && _hasPreviousFrame)
-            {
-                PngFrameExporter.BlendFrames50(_previousFrameBuffer.AsSpan(0, pixelCount), currentSpan, _presentFrameBuffer.AsSpan(0, pixelCount));
-                currentSpan.CopyTo(_previousFrameBuffer);
-            }
-            else
-            {
-                currentSpan.CopyTo(_presentFrameBuffer);
-                currentSpan.CopyTo(_previousFrameBuffer);
-                _hasPreviousFrame = true;
-            }
+            _frameBlender.Push(_uiFrameBuffer.AsSpan(0, pixelCount), _lastPresentedVersion);
+            _frameBlender.Compose(EnableFrameBlending, _presentFrameBuffer.AsSpan(0, pixelCount));
 
             PngFrameExporter.ApplyPhosphorFilter(_presentFrameBuffer.AsSpan(0, pixelCount), PhosphorMode);
             if (_screenBitmap is null || _screenBitmap.PixelWidth != width || _screenBitmap.PixelHeight != height)
@@ -1095,8 +1091,8 @@ public sealed partial class KayproViewModel :
     {
         _audioPlayer.UpdateSettings(settings.AudioDeviceId, settings.AudioVolumePercent, settings.AudioMuted);
         string badge = settings.AudioMuted
-            ? "Bell • Muted"
-            : string.Create(CultureInfo.InvariantCulture, $"Bell • {Math.Clamp(settings.AudioVolumePercent, 0, 100)}%");
+            ? _localizationService.GetString("Kaypro_AudioBadgeMuted")
+            : _localizationService.Format("Kaypro_AudioBadgeFormat", Math.Clamp(settings.AudioVolumePercent, 0, 100));
         DispatchUi(() => AudioBadgeText = badge);
     }
 

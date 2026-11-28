@@ -45,11 +45,10 @@ public sealed partial class AmstradViewModel :
     private CancellationTokenSource? _emuLoopCts;
     private Thread? _emuThread;
     private uint[] _uiFrameBuffer = [];
-    private uint[] _previousFrameBuffer = [];
     private uint[] _presentFrameBuffer = [];
     private WriteableBitmap? _screenBitmap;
     private long _lastPresentedVersion = -1;
-    private bool _hasPreviousFrame;
+    private readonly FrameBlender _frameBlender = new();
     private long _emuFramesCompleted;
     private long _lastFpsFrameCount;
     private volatile bool _isRunningFlag;
@@ -79,7 +78,8 @@ public sealed partial class AmstradViewModel :
         AvailableSpeedModes = [SpeedRealtime, SpeedUnlimited];
         Controller = new AmstradControllerViewModel(_session, _userSettingsService, _localizationService, gamepadInputService);
         Debugger = new Z80DebuggerViewModel(
-            title: "Amstrad CPC · Z80 Debugger",
+            title: _localizationService.Format("Debugger_Z80TitleFormat", "Amstrad CPC"),
+            localizationService: _localizationService,
             isAvailable: () => IsPoweredOn && _session.EnsureInitialized(),
             readRegisters: ReadRegisters,
             readMemory: ReadMemory,
@@ -259,7 +259,7 @@ public sealed partial class AmstradViewModel :
         StopEmulationThread();
         _screenBitmap = null;
         _lastPresentedVersion = -1;
-        _hasPreviousFrame = false;
+        _frameBlender.Reset();
 
         _session.Reconfigure(value);
         HasFloppyController = value.HasFloppy;
@@ -314,6 +314,17 @@ public sealed partial class AmstradViewModel :
         if (GreenMonitor != shouldBeGreen)
         {
             GreenMonitor = shouldBeGreen;
+        }
+
+        _lastPresentedVersion = -1;
+        PresentLatestFrameOnUi();
+    }
+
+    partial void OnEnableFrameBlendingChanged(bool value)
+    {
+        if (_isSyncing)
+        {
+            return;
         }
 
         _lastPresentedVersion = -1;
@@ -454,7 +465,7 @@ public sealed partial class AmstradViewModel :
         }
 
         _lastPresentedVersion = -1;
-        _hasPreviousFrame = false;
+        _frameBlender.Reset();
         _session.Reset();
         UpdateRomBadge();
         RefreshPeripheralState();
@@ -721,9 +732,15 @@ public sealed partial class AmstradViewModel :
             return false;
         }
 
+        int pixelCount = width * height;
+        if (_frameBlender.PixelCount == pixelCount)
+        {
+            _frameBlender.Compose(EnableFrameBlending, pixels.AsSpan(0, pixelCount));
+        }
+
         if (PhosphorMode is MonitorPhosphorMode.Amber or MonitorPhosphorMode.Monochrome)
         {
-            PngFrameExporter.ApplyPhosphorFilter(pixels.AsSpan(0, width * height), PhosphorMode);
+            PngFrameExporter.ApplyPhosphorFilter(pixels.AsSpan(0, pixelCount), PhosphorMode);
         }
 
         return PngFrameExporter.SaveBgra32(filePath, pixels, width, height);
@@ -797,7 +814,7 @@ public sealed partial class AmstradViewModel :
         IsRunning = true;
         _isRunningFlag = true;
         _lastPresentedVersion = -1;
-        _hasPreviousFrame = false;
+        _frameBlender.Reset();
         _screenBitmap = null;
 
         _session.Reset();
@@ -827,7 +844,7 @@ public sealed partial class AmstradViewModel :
         ScreenImage = null;
         _screenBitmap = null;
         _lastPresentedVersion = -1;
-        _hasPreviousFrame = false;
+        _frameBlender.Reset();
         return true;
     }
 
@@ -1096,29 +1113,13 @@ public sealed partial class AmstradViewModel :
         if (_session.TryCopyPublishedFrame(ref _lastPresentedVersion, ref _uiFrameBuffer, out int width, out int height))
         {
             int pixelCount = width * height;
-            if (_previousFrameBuffer.Length != pixelCount)
-            {
-                _previousFrameBuffer = new uint[pixelCount];
-                _hasPreviousFrame = false;
-            }
-
             if (_presentFrameBuffer.Length != pixelCount)
             {
                 _presentFrameBuffer = new uint[pixelCount];
             }
 
-            ReadOnlySpan<uint> currentSpan = _uiFrameBuffer.AsSpan(0, pixelCount);
-            if (EnableFrameBlending && _hasPreviousFrame)
-            {
-                PngFrameExporter.BlendFrames50(_previousFrameBuffer.AsSpan(0, pixelCount), currentSpan, _presentFrameBuffer.AsSpan(0, pixelCount));
-                currentSpan.CopyTo(_previousFrameBuffer);
-            }
-            else
-            {
-                currentSpan.CopyTo(_presentFrameBuffer);
-                currentSpan.CopyTo(_previousFrameBuffer);
-                _hasPreviousFrame = true;
-            }
+            _frameBlender.Push(_uiFrameBuffer.AsSpan(0, pixelCount), _lastPresentedVersion);
+            _frameBlender.Compose(EnableFrameBlending, _presentFrameBuffer.AsSpan(0, pixelCount));
 
             if (PhosphorMode is MonitorPhosphorMode.Amber or MonitorPhosphorMode.Monochrome)
             {
@@ -1194,6 +1195,7 @@ public sealed partial class AmstradViewModel :
     private void OnLanguageChanged(object? sender, CultureInfo e)
     {
         OnPropertyChanged(nameof(Title));
+        Debugger.Title = _localizationService.Format("Debugger_Z80TitleFormat", "Amstrad CPC");
         RefreshPeripheralState();
     }
 

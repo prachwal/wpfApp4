@@ -20,9 +20,11 @@ public sealed record Atari800SaveState(
     Pia6820StateSnapshot Pia,
     AtariPokeyStateSnapshot Pokey,
     AtariAnticStateSnapshot Antic,
-    AtariGtiaStateSnapshot Gtia)
+    AtariGtiaStateSnapshot Gtia,
+    AtariCartridgeStateSnapshot? LeftCartridge = null,
+    AtariCartridgeStateSnapshot? RightCartridge = null)
 {
-    public const int CurrentVersion = 1;
+    public const int CurrentVersion = 2;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -76,7 +78,9 @@ public sealed record Atari800SaveState(
             bus.Pia.CaptureState(),
             bus.Pokey.CaptureState(),
             bus.Antic.CaptureState(),
-            bus.Gtia.CaptureState());
+            bus.Gtia.CaptureState(),
+            bus.LeftCartridge?.CaptureState(),
+            bus.RightCartridge?.CaptureState());
     }
 
     public void Restore(Atari800Bus bus, ICpuCore cpu)
@@ -84,6 +88,11 @@ public sealed record Atari800SaveState(
         ArgumentNullException.ThrowIfNull(bus);
         ArgumentNullException.ThrowIfNull(cpu);
 
+        // Validate everything that can reject the snapshot before mutating any state.
+        ValidateCartridge(bus.LeftCartridge, LeftCartridge, "left");
+        ValidateCartridge(bus.RightCartridge, RightCartridge, "right");
+
+        cpu.Restore(Cpu);
         bus.RestoreRam(Ram);
         bus.Pia.RestoreState(Pia);
         bus.Pokey.RestoreState(Pokey);
@@ -91,10 +100,30 @@ public sealed record Atari800SaveState(
         bus.Gtia.RestoreState(Gtia);
         bus.RestoreBusRegisters(XlPortBDdr, XlPortBOutput, ConsoleButtons, MachineCycles);
         bus.Keyboard.Reset();
-        cpu.Restore(Cpu);
+        if (LeftCartridge is not null) bus.LeftCartridge!.RestoreState(LeftCartridge);
+        if (RightCartridge is not null) bus.RightCartridge!.RestoreState(RightCartridge);
         if (cpu is IInterruptible interruptible)
         {
             interruptible.SetIrq(bus.IrqAsserted);
+        }
+    }
+
+    private static void ValidateCartridge(IAtariCartridge? current, AtariCartridgeStateSnapshot? saved, string slot)
+    {
+        if (current is null && saved is null)
+        {
+            return;
+        }
+
+        if (current is null || saved is null)
+        {
+            throw new InvalidDataException($"Save state cartridge in the {slot} slot does not match the inserted cartridge.");
+        }
+
+        AtariCartridgeStateSnapshot now = current.CaptureState();
+        if (now.Type != saved.Type || !string.Equals(now.RomSha256, saved.RomSha256, StringComparison.Ordinal))
+        {
+            throw new InvalidDataException($"Save state cartridge in the {slot} slot does not match the inserted cartridge.");
         }
     }
 }

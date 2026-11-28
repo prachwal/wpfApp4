@@ -146,7 +146,7 @@
                     SelectedItem="{Binding PhosphorMode, Mode=TwoWay}"
                     Width="90"
                     Margin="0,0,8,0" />
-          <CheckBox AutomationProperties.AutomationId="EmulatorDebuggerCheckBox" Content="Debug 6502" IsChecked="{Binding ShowDebugger, Mode=TwoWay}" FontSize="11" VerticalAlignment="Center" />
+          <CheckBox AutomationProperties.AutomationId="EmulatorDebuggerCheckBox" Content="{Binding Loc[Debugger_Debug6502]}" IsChecked="{Binding ShowDebugger, Mode=TwoWay}" FontSize="11" VerticalAlignment="Center" />
         </WrapPanel>
       </StackPanel>
     </Grid>
@@ -318,8 +318,8 @@
               <Grid Margin="0,0,0,6">
                 <TextBlock Text="MOS 6510 Debugger" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" />
                 <WrapPanel HorizontalAlignment="Right">
-                  <Button AutomationProperties.AutomationId="DebuggerStepInstButton" Content="Step" Command="{Binding StepInstructionCommand}" Padding="7,2" FontSize="11" Margin="0,0,4,0" />
-                  <Button Content="Frame" Command="{Binding StepFrameCommand}" Padding="7,2" FontSize="11" Margin="0,0,4,0" />
+                  <Button AutomationProperties.AutomationId="DebuggerStepInstButton" Content="{Binding Loc[Debugger_Step]}" Command="{Binding StepInstructionCommand}" Padding="7,2" FontSize="11" Margin="0,0,4,0" />
+                  <Button Content="{Binding Loc[Debugger_Frame]}" Command="{Binding StepFrameCommand}" Padding="7,2" FontSize="11" Margin="0,0,4,0" />
                   <Button Content="↻" Command="{Binding RefreshInspectorCommand}" Padding="7,2" FontSize="11" />
                 </WrapPanel>
               </Grid>
@@ -338,7 +338,7 @@
                 <TextBlock Grid.Column="0" Text="BP $" FontFamily="Consolas" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0" />
                 <TextBox Grid.Column="1" Text="{Binding BreakpointAddressHex, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas" FontSize="11" Margin="0,0,4,0" />
                 <Button Grid.Column="2" Content="+/-" Command="{Binding ToggleBreakpointCommand}" Padding="6,2" FontSize="11" Margin="0,0,4,0" />
-                <Button Grid.Column="3" Content="Clr" Command="{Binding ClearBreakpointsCommand}" Padding="6,2" FontSize="11" Margin="0,0,6,0" />
+                <Button Grid.Column="3" Content="{Binding Loc[Debugger_Clear]}" Command="{Binding ClearBreakpointsCommand}" Padding="6,2" FontSize="11" Margin="0,0,6,0" />
                 <TextBlock Grid.Column="4" Text="{Binding BreakpointsSummary}" FontFamily="Consolas" FontSize="10" Opacity="0.75" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
               </Grid>
               <TextBox Text="{Binding DisassemblyText, Mode=OneWay}"
@@ -356,7 +356,7 @@
                 </Grid.ColumnDefinitions>
                 <TextBlock Grid.Column="0" Text="RAM $" FontFamily="Consolas" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0" />
                 <TextBox Grid.Column="1" Text="{Binding MemoryAddressHex, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas" FontSize="11" Margin="0,0,4,0" />
-                <Button Grid.Column="2" Content="Go" Command="{Binding RefreshInspectorCommand}" Padding="8,2" FontSize="11" />
+                <Button Grid.Column="2" Content="{Binding Loc[Debugger_Go]}" Command="{Binding RefreshInspectorCommand}" Padding="8,2" FontSize="11" />
               </Grid>
               <TextBox Text="{Binding MemoryHexDump, Mode=OneWay}"
                        IsReadOnly="True"

@@ -104,13 +104,13 @@
         </WrapPanel>
         <WrapPanel HorizontalAlignment="Right" VerticalAlignment="Center">
           <Button AutomationProperties.AutomationId="AmstradQuickSaveButton"
-                  Content="F5 Save"
+                  Content="{Binding Loc[Emulator_QuickSaveButton]}"
                   Command="{Binding QuickSaveCommand}"
                   Padding="8,3"
                   FontSize="11"
                   Margin="0,0,4,0" />
           <Button AutomationProperties.AutomationId="AmstradQuickLoadButton"
-                  Content="F9 Load"
+                  Content="{Binding Loc[Emulator_QuickLoadButton]}"
                   Command="{Binding QuickLoadCommand}"
                   Padding="8,3"
                   FontSize="11"
@@ -174,7 +174,7 @@
                         VerticalAlignment="Center"
                         Margin="0,0,8,0" />
           <ToggleButton AutomationProperties.AutomationId="AmstradDebugToggleButton"
-                        Content="Debug Z80"
+                        Content="{Binding Loc[Debugger_DebugZ80]}"
                         IsChecked="{Binding ShowDebugger, Mode=TwoWay}"
                         Padding="8,3"
                         FontSize="11"
