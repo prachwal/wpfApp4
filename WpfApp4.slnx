@@ -33,6 +33,7 @@
     <Project Path="src/Modules/WpfApp4.Modules.Kaypro/WpfApp4.Modules.Kaypro.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Atari800/WpfApp4.Modules.Atari800.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Console6502/WpfApp4.Modules.Console6502.csproj" />
+    <Project Path="src/Modules/WpfApp4.Modules.Apple1/WpfApp4.Modules.Apple1.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.ZxSpectrum/WpfApp4.Modules.ZxSpectrum.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Diagnostics/WpfApp4.Modules.Diagnostics.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Emulator/WpfApp4.Modules.Emulator.csproj" />
@@ -59,6 +60,7 @@
     <Project Path="tests/Modules/WpfApp4.Modules.Kaypro.Tests/WpfApp4.Modules.Kaypro.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Atari800.Tests/WpfApp4.Modules.Atari800.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Console6502.Tests/WpfApp4.Modules.Console6502.Tests.csproj" />
+    <Project Path="tests/Modules/WpfApp4.Modules.Apple1.Tests/WpfApp4.Modules.Apple1.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.ZxSpectrum.Tests/WpfApp4.Modules.ZxSpectrum.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Diagnostics.Tests/WpfApp4.Modules.Diagnostics.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Emulator.Tests/WpfApp4.Modules.Emulator.Tests.csproj" />

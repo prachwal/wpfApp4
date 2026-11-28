@@ -466,8 +466,8 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 ["type"] = "object",
                 ["properties"] = new JsonObject
                 {
-                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502'). Defaults to the active emulator view." },
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "disk_insert", "disk_eject", "tape_load", "tape_play", "tape_stop", "tape_rewind", "tape_eject", "cartridge_insert", "cartridge_eject", "microdrive_insert", "microdrive_eject", "microdrive_new", "microdrive_save", "microdrive_protect", "program_load") },
+                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502', 'apple1'). Defaults to the active emulator view." },
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "disk_insert", "disk_eject", "tape_load", "tape_play", "tape_record", "tape_stop", "tape_rewind", "tape_eject", "cartridge_insert", "cartridge_eject", "microdrive_insert", "microdrive_eject", "microdrive_new", "microdrive_save", "microdrive_protect", "program_load") },
                     ["loadAddress"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 65535, ["description"] = "program_load: RAM address for the raw program (console6502: below $8000)." },
                     ["startAddress"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 65535, ["description"] = "program_load: start address; defaults to loadAddress." },
                     ["writeProtected"] = new JsonObject { ["type"] = "boolean", ["description"] = "microdrive_protect: set or clear the cartridge write protection." },
@@ -481,9 +481,9 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 ["type"] = "object",
                 ["properties"] = new JsonObject
                 {
-                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502'). Defaults to the active emulator view." },
+                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502', 'apple1'). Defaults to the active emulator view." },
                     ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "power_on", "power_off", "start", "stop", "send_text", "reset", "screenshot", "wav_start", "wav_stop", "select_profile", "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close", "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect", "debug_read_memory", "set_display", "set_speed", "set_joystick", "set_expansion") },
-                    ["text"] = new JsonObject { ["type"] = "string", ["description"] = "Text/command to type into the emulator (e.g. '|CPM\\r' or 'DIR\\r')." },
+                    ["text"] = new JsonObject { ["type"] = "string", ["description"] = "Text/command to type into the emulator (e.g. '|CPM\\r' or 'DIR\\r'). apple1: also pastes whole listings; '\\f' presses CLEAR SCREEN." },
                     ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Target file path for screenshot (.png), wav_start (.wav), or save_state/load_state." },
                     ["profileId"] = new JsonObject { ["type"] = "string", ["description"] = "Model or ROM profile ID for select_profile." },
                     ["address"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 65535, ["description"] = "16-bit address for debug_bp_toggle, debug_read_memory and disassembly start." },
@@ -577,6 +577,8 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 ? controller.LoadTape(filePath)
                 : throw new ArgumentException("Parameter 'filePath' is required for tape_load."),
             "tape_play" => controller.TapeControl("play"),
+            // Machines without a recorder return false.
+            "tape_record" => controller.TapeControl("record"),
             "tape_stop" => controller.TapeControl("stop"),
             "tape_rewind" => controller.TapeControl("rewind"),
             "tape_eject" => controller.TapeControl("eject"),

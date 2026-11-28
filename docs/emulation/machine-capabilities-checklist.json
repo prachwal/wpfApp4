@@ -436,6 +436,49 @@
       "platformSpecificTodo": [
         "Telemetria pokazuje zegar i cykle, bez FPS."
       ]
+    },
+    {
+      "machineId": "apple1",
+      "displayName": "Apple I",
+      "module": "WpfApp4.Modules.Apple1",
+      "cpu": "MOS 6502 (1.022727 MHz)",
+      "video": "Tekst 40x24 (Signetics 2513)",
+      "audio": "brak",
+      "models": [
+        "apple1-woz",
+        "apple1-basic",
+        "apple1-minimonitor"
+      ],
+      "mediaFormats": [
+        ".wav",
+        ".txt"
+      ],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "partial",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "implemented",
+        "gamepadJoystickMapping": "n/a",
+        "winMmAudioWithUserSettings": "n/a",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "n/a",
+        "monochromePhosphorFilter": "implemented",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "implemented"
+      },
+      "platformSpecificTodo": [
+        "Telemetria pokazuje zegar i cykle, bez FPS.",
+        "ACI: zapis i odczyt przez PROM (C100R) niesprawdzony, brak lokalnego apple1-aci.rom.",
+        "Brak firmware Krusader i wyboru ilości RAM (stałe 4 KB + 4 KB pod $E000)."
+      ]
     }
   ],
   "futureMachinesFromWpfApp": [

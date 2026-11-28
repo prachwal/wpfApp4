@@ -1345,4 +1345,94 @@
   <data name="Console6502_ProgramFilter" xml:space="preserve">
     <value>Programy binarne (*.bin)|*.bin|Wszystkie pliki (*.*)|*.*</value>
   </data>
+  <data name="Nav_Apple1" xml:space="preserve">
+    <value>Apple I</value>
+  </data>
+  <data name="Apple1_InputLabel" xml:space="preserve">
+    <value>Klawiatura:</value>
+  </data>
+  <data name="Apple1_ListingHeader" xml:space="preserve">
+    <value>Listing i ekran</value>
+  </data>
+  <data name="Apple1_ListingHint" xml:space="preserve">
+    <value>Wklejony tekst jest wpisywany znak po znaku, tak szybko, jak maszyna go czyta. Reset zachowuje RAM i ekran; wyłączenie i włączenie zasilania je czyści.</value>
+  </data>
+  <data name="Apple1_PasteListingButton" xml:space="preserve">
+    <value>Wklej listing</value>
+  </data>
+  <data name="Apple1_OpenListingButton" xml:space="preserve">
+    <value>Otwórz listing…</value>
+  </data>
+  <data name="Apple1_CancelPasteButton" xml:space="preserve">
+    <value>Przerwij wklejanie</value>
+  </data>
+  <data name="Apple1_ClearScreenButton" xml:space="preserve">
+    <value>Wyczyść ekran</value>
+  </data>
+  <data name="Apple1_PastePendingFormat" xml:space="preserve">
+    <value>Znaków w kolejce: {0}</value>
+  </data>
+  <data name="Apple1_ListingTooLong" xml:space="preserve">
+    <value>Tekst nie mieści się w buforze wklejania (64 KB) albo nie ma znaków do wpisania.</value>
+  </data>
+  <data name="Apple1_ListingFilter" xml:space="preserve">
+    <value>Pliki tekstowe (*.txt)|*.txt|Wszystkie pliki (*.*)|*.*</value>
+  </data>
+  <data name="Apple1_TapeHeader" xml:space="preserve">
+    <value>Kaseta (ACI)</value>
+  </data>
+  <data name="Apple1_TapeHint" xml:space="preserve">
+    <value>Taśmy w plikach WAV. Istniejący plik jest wkładany z ochroną zapisu; „Nowa taśma” tworzy pustą do nagrywania.</value>
+  </data>
+  <data name="Apple1_InsertTapeButton" xml:space="preserve">
+    <value>Włóż…</value>
+  </data>
+  <data name="Apple1_NewTapeButton" xml:space="preserve">
+    <value>Nowa taśma…</value>
+  </data>
+  <data name="Apple1_TapePlayButton" xml:space="preserve">
+    <value>Odtwórz</value>
+  </data>
+  <data name="Apple1_TapeRecordButton" xml:space="preserve">
+    <value>Nagrywaj</value>
+  </data>
+  <data name="Apple1_TapeStopButton" xml:space="preserve">
+    <value>Stop</value>
+  </data>
+  <data name="Apple1_TapeRewindButton" xml:space="preserve">
+    <value>Przewiń</value>
+  </data>
+  <data name="Apple1_TapeEjectButton" xml:space="preserve">
+    <value>Wyjmij</value>
+  </data>
+  <data name="Apple1_TapeFilter" xml:space="preserve">
+    <value>Taśma WAV (*.wav)|*.wav</value>
+  </data>
+  <data name="Apple1_TapeInsertedFormat" xml:space="preserve">
+    <value>Włożono taśmę: {0}</value>
+  </data>
+  <data name="Apple1_TapeProtected" xml:space="preserve">
+    <value>Na tej taśmie nie można nagrywać. Użyj nowej.</value>
+  </data>
+  <data name="Apple1_TapeExists" xml:space="preserve">
+    <value>Ten plik już istnieje. Wybierz nową nazwę albo użyj „Włóż”.</value>
+  </data>
+  <data name="Apple1_NoTape" xml:space="preserve">
+    <value>Brak taśmy</value>
+  </data>
+  <data name="Apple1_RomMissingFormat" xml:space="preserve">
+    <value>Brak plików ROM w roms/apple1: {0}</value>
+  </data>
+  <data name="Apple1_FontRom" xml:space="preserve">
+    <value>Znaki: ROM Signetics 2513.</value>
+  </data>
+  <data name="Apple1_FontFallback" xml:space="preserve">
+    <value>Znaki: wbudowany font retro (brak apple1-2513.bin).</value>
+  </data>
+  <data name="Apple1_PromPresent" xml:space="preserve">
+    <value>PROM ACI pod $C100: C100R uruchamia obsługę taśmy.</value>
+  </data>
+  <data name="Apple1_PromMissing" xml:space="preserve">
+    <value>Brak apple1-aci.rom: C100R niedostępne.</value>
+  </data>
 </root>

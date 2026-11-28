@@ -208,7 +208,7 @@ public abstract partial class RasterMachineViewModel :
         return Start();
     }
 
-    public bool PowerOff()
+    public virtual bool PowerOff()
     {
         _presentTimer?.Stop();
         StopLoop();

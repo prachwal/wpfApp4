@@ -85,7 +85,8 @@ public sealed partial class HomeViewModel : ViewModelBase
         "zxspectrum",
         "kaypro",
         "atari800",
-        "console6502"
+        "console6502",
+        "apple1"
     ];
 
     private static readonly string[] ToolModuleIds =

@@ -27,6 +27,11 @@ Numery linii z 2026-11-28; szukaj po `Atari800` / `atari800`.
 
 ## Moduł
 
+- Prosta maszyna z obrazem bitmapowym i CPU 6502: sesja implementuje `IRasterMachineSession`, ViewModel dziedziczy
+  po `RasterMachineViewModel` (zasilanie, pętla, ekran, stany, PNG, debugger), a widokiem jest wspólny
+  `RasterMachineView`; moduł daje tylko panel boczny w `Tag` (wzór: `Apple1Templates.xaml`).
+  Krok na granicy instrukcji: `Machine.RunInstruction()`. Usługi opcjonalne w konstruktorze (np. schowek) muszą mieć
+  wartość domyślną, bo `EmulationChecklistTests` rejestruje tylko część usług.
 - `XModule : IAppModule`: `Id`, `Name`, `Order`, `RegisterServices`, `GetNavigationItems`,
   `GetResourceDictionaryUris`, `RegisterCommands` (`nav.x`).
 - `RegisterServices` musi rejestrować ViewModel także jako `IEmulatorRuntimeController`,

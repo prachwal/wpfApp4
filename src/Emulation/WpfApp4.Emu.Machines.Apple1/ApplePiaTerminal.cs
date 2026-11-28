@@ -13,6 +13,8 @@ public sealed record ApplePiaTerminalState(
 /// Apple I keyboard and video terminal behind the 6820 PIA ($D010-$D013). Keys arrive with bit 7 set and strobe
 /// CA1. Characters written to port B go to a 40x24 screen that can only scroll forward; PB7 reads 1 while the
 /// terminal is busy. Not thread safe: the host serialises access.
+/// The hardware behaviour (capitals only, '_' as the monitor's rubout, separate RESET and CLEAR SCREEN keys, a
+/// forward-only 40x24 display of about 60 characters a second) follows the Apple-1 Operation Manual (1976).
 /// </summary>
 public sealed class ApplePiaTerminal : IMemoryMapped
 {

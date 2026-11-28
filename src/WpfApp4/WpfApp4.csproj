@@ -66,6 +66,10 @@
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <Private>false</Private>
     </ProjectReference>
+    <ProjectReference Include="..\Modules\WpfApp4.Modules.Apple1\WpfApp4.Modules.Apple1.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Private>false</Private>
+    </ProjectReference>
     <ProjectReference Include="..\Modules\WpfApp4.Modules.Media\WpfApp4.Modules.Media.csproj">
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <Private>false</Private>
@@ -98,6 +102,7 @@
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Kaypro\WpfApp4.Modules.Kaypro.csproj" />
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Atari800\WpfApp4.Modules.Atari800.csproj" />
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Console6502\WpfApp4.Modules.Console6502.csproj" />
+    <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Apple1\WpfApp4.Modules.Apple1.csproj" />
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Media\WpfApp4.Modules.Media.csproj" />
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Music\WpfApp4.Modules.Music.csproj" />
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Settings\WpfApp4.Modules.Settings.csproj" />
@@ -131,6 +136,7 @@
       <_KayproDeps Include="..\Modules\WpfApp4.Modules.Kaypro\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_Atari800Deps Include="..\Modules\WpfApp4.Modules.Atari800\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_Console6502Deps Include="..\Modules\WpfApp4.Modules.Console6502\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
+      <_Apple1Deps Include="..\Modules\WpfApp4.Modules.Apple1\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_ZxSpectrumDeps Include="..\Modules\WpfApp4.Modules.ZxSpectrum\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_MediaDeps Include="..\Modules\WpfApp4.Modules.Media\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_MusicDeps Include="..\Modules\WpfApp4.Modules.Music\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
@@ -152,6 +158,9 @@
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_Console6502Deps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Console6502\"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_Apple1Deps)"
+          DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Apple1\"
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_ZxSpectrumDeps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.ZxSpectrum\"
@@ -188,6 +197,10 @@
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
     <Copy SourceFiles="@(_Console6502Deps)"
           DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.Console6502\"
+          SkipUnchangedFiles="true"
+          Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
+    <Copy SourceFiles="@(_Apple1Deps)"
+          DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.Apple1\"
           SkipUnchangedFiles="true"
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
     <Copy SourceFiles="@(_ZxSpectrumDeps)"

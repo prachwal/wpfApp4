@@ -24,25 +24,25 @@ Uwaga: moduł Atari ma własną klasę PIA; przed przeniesieniem `Pia6820` spraw
 
 ## Moduł i UI
 
-- [ ] **T02.09** Nowy moduł `src/Modules/WpfApp4.Modules.*` zarejestrowany w `App:Modules` i w kopiowaniu zależności w `WpfApp4.csproj`; testy w `tests/Modules/`.
-- [ ] **T02.10** Kontrakty: Runtime, Capture, DisplayOptions, Speed, ProfileSelector, State, Debugger; Joystick i Cartridge tylko, gdy maszyna je miała.
-- [ ] **T02.11** MVVM bez code-behind, pędzle przez `DynamicResource`, wszystkie napisy w `Strings.resx` i `Strings.pl.resx`.
-- [ ] **T02.12** Peryferia zachowują się jak oryginalny sprzęt; źródło podane, a osobliwość pokryta testem.
+- [x] **T02.09** Nowy moduł `src/Modules/WpfApp4.Modules.*` zarejestrowany w `App:Modules` i w kopiowaniu zależności w `WpfApp4.csproj`; testy w `tests/Modules/`. — _dowód: src/Modules/WpfApp4.Modules.Apple1 w App:Modules i WpfApp4.csproj (reference, _AppModuleProject, _Apple1Deps, build i publish); 23 testy w tests/Modules/WpfApp4.Modules.Apple1.Tests_
+- [x] **T02.10** Kontrakty: Runtime, Capture, DisplayOptions, Speed, ProfileSelector, State, Debugger; Joystick i Cartridge tylko, gdy maszyna je miała. — _dowód: Apple1ViewModel dziedziczy Runtime, Capture, DisplayOptions, Speed, ProfileSelector, State, Debugger z RasterMachineViewModel; bez joysticka i kartridża, bo oryginał ich nie miał_
+- [x] **T02.11** MVVM bez code-behind, pędzle przez `DynamicResource`, wszystkie napisy w `Strings.resx` i `Strings.pl.resx`. — _dowód: code-behind tylko InitializeComponent, DynamicResource, 32 klucze Apple1 w Strings.resx i Strings.pl.resx; zrzut UI po polsku przejrzany_
+- [x] **T02.12** Peryferia zachowują się jak oryginalny sprzęt; źródło podane, a osobliwość pokryta testem. — _dowód: Apple-1 Operation Manual (1976) w komentarzu ApplePiaTerminal; testy: wielkie litery i rubout, PB7 zajęty, RESET zachowuje ekran i RAM, CLEAR SCREEN czyści tylko obraz. Uproszczenie: odczyt komparatora ACI zwraca FF/00_
 
 ## MCP aplikacji
 
-- [ ] **T02.13** `emulator_control` i `emulator_media` obsługują nowe `machineId`; opisy narzędzi w `McpServerHostedService.cs` zaktualizowane.
-- [ ] **T02.14** W działającej aplikacji przez MCP sprawdzone: boot, `send_text`, zrzut ekranu, save/load state, debugger i każdy nośnik maszyny.
-- [ ] **T02.15** Regresja przez MCP: po uruchomieniu nowej maszyny pozostałe nadal startują (zrzut ekranu każdej).
+- [x] **T02.13** `emulator_control` i `emulator_media` obsługują nowe `machineId`; opisy narzędzi w `McpServerHostedService.cs` zaktualizowane. — _dowód: McpServerHostedService: apple1 w opisach machineId, nowa akcja emulator_media tape_record, opis send_text (wklejanie, \f)_
+- [x] **T02.14** W działającej aplikacji przez MCP sprawdzone: boot, `send_text`, zrzut ekranu, save/load state, debugger i każdy nośnik maszyny. — _dowód: run_apple1.py przez MCP 22/22: boot Woz/BASIC/MiniMonitor, send_text, PNG, save/load state, debugger z breakpointem i pamięcią, taśma load/record/stop/play/rewind/eject, ochrona zapisu, odrzucenie .tap; nagrany WAV zawiera zbocza ACI. C100R przez PROM niesprawdzone (brak apple1-aci.rom)_
+- [x] **T02.15** Regresja przez MCP: po uruchomieniu nowej maszyny pozostałe nadal startują (zrzut ekranu każdej). — _dowód: smoke.py: 8/8 maszyn; względem T00-baseline 5 PNG identycznych, C64 różni się fazą kursora (obejrzane); Konsola 6502 po refaktorze: run6502.py 10/10_
 
 ## Zamknięcie
 
-- [ ] **T02.16** `emulation-checklist.ps1 new/set` i wiersz w `machines-roadmap.md`; żadna funkcja nie jest `implemented` bez sprawdzenia w kodzie.
-- [ ] **T02.17** (bramka) `import_verify` zielone na końcowym stanie (build 0 ostrzeżeń, testy, checklista, brak ROM-ów w gicie).
-- [ ] **T02.18** Osobny commit (lub gałąź `import/...`) tylko z tym zadaniem; bez plików z `roms/`.
+- [x] **T02.16** `emulation-checklist.ps1 new/set` i wiersz w `machines-roadmap.md`; żadna funkcja nie jest `implemented` bez sprawdzenia w kodzie. — _dowód: emulation-checklist.ps1 new/set i validate OK (8 maszyn), wiersz Apple I w machines-roadmap.md; telemetria partial z trzema pozycjami TODO_
+- [x] **T02.17** (bramka) `import_verify` zielone na końcowym stanie (build 0 ostrzeżeń, testy, checklista, brak ROM-ów w gicie). — _dowód: import_verify zielone na stanie końcowym: build 0 ostrzeżeń, testy, checklista, brak ROM-ów w gicie_
+- [x] **T02.18** Osobny commit (lub gałąź `import/...`) tylko z tym zadaniem; bez plików z `roms/`. — _dowód: gałąź import/T02-apple1: commity 1a334da, 5b65aa0, 4ab11bd i commit modułu; bez plików z roms/; po poprawce zapisu nagrania przy wyłączeniu import_verify ponownie zielone_
 
 ## Specyficzne
 
-- [ ] **T02.19** Ekran 40x24 z fontem 2513 i migającym kursorem.
-- [ ] **T02.20** Kaseta ACI (WAV) przez UI i `emulator_media`.
-- [ ] **T02.21** Wklejanie listingu; wybór ROM-u monitora i Integer BASIC.
+- [x] **T02.19** Ekran 40x24 z fontem 2513 i migającym kursorem. — _dowód: 280x192 z 2513 (7x8), migający kursor '@'; zrzut UI i PNG przejrzane; bez ROM-u font Spleen 320x384 (test)_
+- [x] **T02.20** Kaseta ACI (WAV) przez UI i `emulator_media`. — _dowód: Panel kasety w UI i emulator_media tape_load/play/record/stop/rewind/eject sprawdzone w działającej aplikacji; testy zapisu i odtworzenia WAV_
+- [x] **T02.21** Wklejanie listingu; wybór ROM-u monitora i Integer BASIC. — _dowód: Wklej listing, Otwórz listing i send_text; listing BASIC wklejony przez MCP wypisał 1 4 9 16 25; profile apple1-woz, apple1-basic, apple1-minimonitor_
