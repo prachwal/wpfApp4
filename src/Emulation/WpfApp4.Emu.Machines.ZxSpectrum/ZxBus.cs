@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Cpu.Z80;
 using WpfApp4.Emu.Devices.Audio;
 using WpfApp4.Emu.Devices.Ay;
 using WpfApp4.Emu.Devices.Fdc;
@@ -34,6 +35,7 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
     private IInterruptible? _cpu;
     private readonly Ay38910? _builtInAy;
     private Ay38910? _melodikAy;
+    private ZxInterface1? _interface1;
     private long _frameVersion;
     private long _ayRemainder;
     private long _sampleAccumulator;
@@ -67,6 +69,30 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
     public ZxKeyboard Keyboard { get; }
 
     public ZxTapeDeck Tape { get; }
+
+    /// <summary>
+    /// ZX Interface 1 on the edge connector, or null. It watches opcode fetches to page its ROM.
+    /// Reset the machine after changing this.
+    /// </summary>
+    public ZxInterface1? Interface1
+    {
+        get => _interface1;
+        set
+        {
+            if (ReferenceEquals(_interface1, value))
+            {
+                return;
+            }
+
+            _interface1?.Connect(null);
+            _interface1 = value;
+            _interface1?.Connect(Memory);
+            if (_cpu is CpuZ80 z80)
+            {
+                z80.OpcodeFetchObserver = value;
+            }
+        }
+    }
 
     /// <summary>The sound chip on the bus: built into 128K models, or the one on an attached Melodik.</summary>
     public Ay38910? Ay => _builtInAy ?? _melodikAy;
@@ -117,6 +143,11 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
             return _kempstonByte;
         }
 
+        if (_interface1 is not null && _interface1.TryRead(port, out byte interfaceValue))
+        {
+            return interfaceValue;
+        }
+
         if (Fdc is not null)
         {
             if ((port & 0xF002) == 0x2000)
@@ -145,6 +176,12 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
 
     public void Out(ushort port, byte value)
     {
+        // The Interface 1 ports never overlap the ULA, paging or AY ports (those have A3 and A4 high).
+        if (_interface1 is not null && _interface1.TryWrite(port, value))
+        {
+            return;
+        }
+
         if (Model.HasPlus3SpecialPaging)
         {
             if ((port & 0xF002) == 0x1000)
@@ -189,6 +226,7 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
     public void Reset()
     {
         Memory.Reset();
+        _interface1?.Reset();
         Ula.Reset();
         Keyboard.Reset();
         Tape.Reset();

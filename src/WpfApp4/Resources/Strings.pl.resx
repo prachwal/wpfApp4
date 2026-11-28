@@ -1114,6 +1114,24 @@
   <data name="Zx_InterfaceAttached" xml:space="preserve">
     <value>Interfejs podłączony</value>
   </data>
+  <data name="Zx_Interface1Title" xml:space="preserve">
+    <value>ZX Interface 1 + Microdrive</value>
+  </data>
+  <data name="Zx_Interface1Hint" xml:space="preserve">
+    <value>48K i 128K; wymaga ROM-u Interface 1. Zmiana resetuje maszynę. Kartridże są tylko do odczytu.</value>
+  </data>
+  <data name="Zx_MicrodriveEmpty" xml:space="preserve">
+    <value>Napęd 1: pusty</value>
+  </data>
+  <data name="Zx_MicrodriveInsert" xml:space="preserve">
+    <value>Włóż kartridż</value>
+  </data>
+  <data name="Zx_MicrodriveEject" xml:space="preserve">
+    <value>Wysuń</value>
+  </data>
+  <data name="Zx_MicrodriveBrowseTitle" xml:space="preserve">
+    <value>Wybierz kartridż Microdrive (.mdr)</value>
+  </data>
   <data name="Zx_MelodikTitle" xml:space="preserve">
     <value>Melodik (dźwięk AY)</value>
   </data>

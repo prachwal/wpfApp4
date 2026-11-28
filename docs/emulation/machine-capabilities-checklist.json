@@ -265,7 +265,8 @@
         ".tzx",
         ".dsk",
         ".sna",
-        ".z80"
+        ".z80",
+        ".mdr"
       ],
       "checklist": {
         "powerOnOff": "implemented",
@@ -289,7 +290,8 @@
         "cpuRamDebugger": "implemented"
       },
       "platformSpecificTodo": [
-        "Tytuł panelu debuggera wpisany na sztywno po angielsku."
+        "Tytuł panelu debuggera wpisany na sztywno po angielsku.",
+        "Microdrive: tylko odczyt, 1 napęd, bez zapisu stanu interfejsu; +2 niezweryfikowany."
       ]
     },
     {

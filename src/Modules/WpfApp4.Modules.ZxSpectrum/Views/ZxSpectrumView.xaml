@@ -432,6 +432,32 @@
             </StackPanel>
           </Border>
 
+          <!-- ZX Interface 1 and Microdrive (48K and 128K) -->
+          <Border Style="{DynamicResource FluentCardBorderStyle}"
+                  Padding="14"
+                  Margin="0,0,0,12">
+            <StackPanel>
+              <TextBlock Text="{Binding Loc[Zx_Interface1Title]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,8" />
+              <CheckBox AutomationProperties.AutomationId="ZxInterface1AttachedCheckBox"
+                        Content="{Binding Loc[Zx_InterfaceAttached]}"
+                        IsChecked="{Binding IsInterface1Attached, Mode=TwoWay}"
+                        IsEnabled="{Binding CanAttachInterface1}" />
+              <TextBlock Text="{Binding Loc[Zx_Interface1Hint]}" TextWrapping="Wrap" FontSize="11" Opacity="0.75" Margin="0,0,0,8" />
+              <StackPanel IsEnabled="{Binding HasMicrodrive}">
+                <TextBlock AutomationProperties.AutomationId="ZxMicrodriveCartridgeText"
+                           Text="{Binding MicrodriveCartridgeName}" FontFamily="Consolas" FontSize="12" Margin="0,0,0,6" />
+                <WrapPanel>
+                  <Button AutomationProperties.AutomationId="ZxMicrodriveInsertButton"
+                          Content="{Binding Loc[Zx_MicrodriveInsert]}"
+                          Command="{Binding BrowseMicrodriveCartridgeCommand}" Margin="0,0,6,0" />
+                  <Button AutomationProperties.AutomationId="ZxMicrodriveEjectButton"
+                          Content="{Binding Loc[Zx_MicrodriveEject]}"
+                          Command="{Binding EjectMicrodriveCommand}" />
+                </WrapPanel>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
           <!-- Kempston Joystick Card -->
           <Border DataContext="{Binding Controller}"
                   Style="{DynamicResource FluentCardBorderStyle}"

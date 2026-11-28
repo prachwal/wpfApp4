@@ -1114,6 +1114,24 @@
   <data name="Zx_InterfaceAttached" xml:space="preserve">
     <value>Interface attached</value>
   </data>
+  <data name="Zx_Interface1Title" xml:space="preserve">
+    <value>ZX Interface 1 + Microdrive</value>
+  </data>
+  <data name="Zx_Interface1Hint" xml:space="preserve">
+    <value>48K and 128K; needs the Interface 1 ROM. Changing it resets the machine. Cartridges are read only.</value>
+  </data>
+  <data name="Zx_MicrodriveEmpty" xml:space="preserve">
+    <value>Drive 1: empty</value>
+  </data>
+  <data name="Zx_MicrodriveInsert" xml:space="preserve">
+    <value>Insert cartridge</value>
+  </data>
+  <data name="Zx_MicrodriveEject" xml:space="preserve">
+    <value>Eject</value>
+  </data>
+  <data name="Zx_MicrodriveBrowseTitle" xml:space="preserve">
+    <value>Select a Microdrive cartridge (.mdr)</value>
+  </data>
   <data name="Zx_MelodikTitle" xml:space="preserve">
     <value>Melodik (AY sound)</value>
   </data>

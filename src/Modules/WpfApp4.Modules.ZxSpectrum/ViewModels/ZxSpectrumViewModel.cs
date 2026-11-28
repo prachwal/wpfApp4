@@ -32,6 +32,7 @@ public sealed partial class ZxSpectrumViewModel :
     IEmulatorSpeedController,
     IEmulatorJoystickController,
     IEmulatorExpansionController,
+    IEmulatorMicrodriveController,
     IEmulatorProfileSelector,
     IEmulatorStateController,
     IEmulatorDebuggerController,
@@ -112,6 +113,14 @@ public sealed partial class ZxSpectrumViewModel :
 
         IsMelodikAttached = _session.IsMelodikAttached;
 
+        if (_userSettingsService.Current.MachineProfiles.TryGetValue(Interface1SettingKey, out string? savedInterface1)
+            && string.Equals(savedInterface1, "attached", StringComparison.OrdinalIgnoreCase))
+        {
+            _session.IsInterface1Attached = true;
+        }
+
+        IsInterface1Attached = _session.IsInterface1Attached;
+
         if (_userSettingsService.Current.MachineProfiles.TryGetValue(MachineId, out string? savedProfileId)
             && !string.IsNullOrWhiteSpace(savedProfileId))
         {
@@ -130,6 +139,7 @@ public sealed partial class ZxSpectrumViewModel :
         SelectedSpeedMode = SpeedRealtime;
         UpdateRomBadge();
         RefreshPeripheralState();
+        RefreshMicrodriveState();
         SyncAudioFromSettings(_userSettingsService.Current);
 
         _userSettingsService.SettingsChanged += OnUserSettingsChanged;
@@ -277,6 +287,8 @@ public sealed partial class ZxSpectrumViewModel :
 
         ExecuteWithEmulationRestart(() => _session.Reconfigure(value), updateStatusFromRoms: true);
         OnPropertyChanged(nameof(CanAttachMelodik));
+        OnPropertyChanged(nameof(CanAttachInterface1));
+        RefreshMicrodriveState();
         SyncAudioFromSettings(_userSettingsService.Current);
         PersistSelectedProfile(value.Id);
     }
@@ -494,7 +506,16 @@ public sealed partial class ZxSpectrumViewModel :
             return false;
         }
 
-        _quickSaveSlot = _session.CaptureSaveState();
+        try
+        {
+            _quickSaveSlot = _session.CaptureSaveState();
+        }
+        catch (InvalidOperationException ex)
+        {
+            StatusMessage = ex.Message;
+            return false;
+        }
+
         HasQuickSave = true;
         StatusMessage = _localizationService.GetString("Emulator_QuickSavedStatus");
         return true;
@@ -718,7 +739,9 @@ public sealed partial class ZxSpectrumViewModel :
     [
         new(KempstonExpansionId, "Kempston", true, IsKempstonAttached, null),
         new(MelodikExpansionId, "Melodik", CanAttachMelodik, CanAttachMelodik && IsMelodikAttached,
-            CanAttachMelodik ? null : "The selected model has a built-in AY.")
+            CanAttachMelodik ? null : "The selected model has a built-in AY."),
+        new(Interface1ExpansionId, "ZX Interface 1", CanAttachInterface1, CanAttachInterface1 && IsInterface1Attached,
+            Interface1UnavailableReason)
     ];
 
     public bool SetExpansionAttached(string id, bool attached)
@@ -731,6 +754,9 @@ public sealed partial class ZxSpectrumViewModel :
             case MelodikExpansionId when CanAttachMelodik:
                 IsMelodikAttached = attached;
                 return true;
+            case Interface1ExpansionId when CanAttachInterface1:
+                IsInterface1Attached = attached;
+                return true;
             default:
                 return false;
         }
@@ -741,6 +767,93 @@ public sealed partial class ZxSpectrumViewModel :
         : "The Kempston interface is not attached. Use set_expansion with expansionId=kempston and attached=true.";
 
     public bool CanAttachMelodik => !_session.SelectedModel.HasAy;
+
+    private const string Interface1ExpansionId = "interface1";
+    private const string Interface1SettingKey = "zxspectrum.interface1";
+
+    public bool CanAttachInterface1 => _session.ModelSupportsInterface1 && _session.HasInterface1Rom;
+
+    private string? Interface1UnavailableReason =>
+        !_session.ModelSupportsInterface1 ? "Only the 48K and 128K models are supported."
+        : !_session.HasInterface1Rom ? "The ROM if1-2.rom (or if1-1.rom) is missing in roms/zxspectrum."
+        : null;
+
+    [ObservableProperty]
+    public partial bool IsInterface1Attached { get; set; }
+
+    partial void OnIsInterface1AttachedChanged(bool value)
+    {
+        if (_session.IsInterface1Attached == value)
+        {
+            return;
+        }
+
+        _session.IsInterface1Attached = value;
+        if (IsPoweredOn && CanAttachInterface1)
+        {
+            _ = Reset();
+        }
+
+        RefreshMicrodriveState();
+        PersistMachineSetting(Interface1SettingKey, value ? "attached" : "detached");
+    }
+
+    [ObservableProperty]
+    public partial string MicrodriveCartridgeName { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool HasMicrodrive { get; set; }
+
+    public IReadOnlyList<EmulatorMicrodrive> Microdrives => _session.GetMicrodrives();
+
+    public string? MicrodriveError { get; private set; }
+
+    public bool InsertMicrodriveCartridge(int index, string filePath)
+    {
+        bool ok = _session.InsertMicrodriveCartridge(index, filePath, out string? error);
+        return CompleteMicrodriveOperation(ok, error);
+    }
+
+    public bool EjectMicrodriveCartridge(int index)
+    {
+        bool ok = _session.EjectMicrodriveCartridge(index, out string? error);
+        return CompleteMicrodriveOperation(ok, error);
+    }
+
+    private bool CompleteMicrodriveOperation(bool ok, string? error)
+    {
+        MicrodriveError = error;
+        StatusMessage = error ?? string.Empty;
+        RefreshMicrodriveState();
+        return ok;
+    }
+
+    private void RefreshMicrodriveState()
+    {
+        IReadOnlyList<EmulatorMicrodrive> drives = _session.GetMicrodrives();
+        HasMicrodrive = drives.Count > 0;
+        MicrodriveCartridgeName = drives.Count > 0 && drives[0].CartridgeName is { } name
+            ? name
+            : _localizationService.GetString("Zx_MicrodriveEmpty");
+    }
+
+    [RelayCommand]
+    private void BrowseMicrodriveCartridge()
+    {
+        OpenFileDialog dialog = new()
+        {
+            Title = _localizationService.GetString("Zx_MicrodriveBrowseTitle"),
+            Filter = "Microdrive cartridge (*.mdr)|*.mdr|All files (*.*)|*.*"
+        };
+
+        if (dialog.ShowDialog() == true)
+        {
+            _ = InsertMicrodriveCartridge(0, dialog.FileName);
+        }
+    }
+
+    [RelayCommand]
+    private void EjectMicrodrive() => _ = EjectMicrodriveCartridge(0);
 
     /// <summary>User preference; kept while a model with a built-in AY is selected.</summary>
     [ObservableProperty]
@@ -1241,6 +1354,7 @@ public sealed partial class ZxSpectrumViewModel :
 
     private void RefreshPeripheralState()
     {
+        RefreshMicrodriveState();
         HasFloppyDrive = _session.SelectedModel.HasPlus3SpecialPaging;
         HasDiskInserted = !string.IsNullOrWhiteSpace(_session.MountedDiskPath);
         MountedDiskName = HasDiskInserted
@@ -1326,6 +1440,7 @@ public sealed partial class ZxSpectrumViewModel :
     private void OnLanguageChanged(object? sender, CultureInfo e)
     {
         OnPropertyChanged(nameof(Title));
+        RefreshMicrodriveState();
         RefreshPeripheralState();
     }
 

@@ -84,6 +84,15 @@ public sealed class ZxMemory
 
     public int RamBankCount => _ramBanks.Length;
 
+    private byte[]? _shadowRom;
+
+    /// <summary>A peripheral's 16 KB ROM that replaces $0000-$3FFF while set (ZX Interface 1).</summary>
+    internal void SetShadowRom(byte[]? rom16K)
+    {
+        _shadowRom = rom16K;
+        RebuildPageMap();
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public byte Read(ushort address) => _readPages[address >> 14][address & 0x3FFF];
 
@@ -244,6 +253,16 @@ public sealed class ZxMemory
     }
 
     private void RebuildPageMap()
+    {
+        RebuildModelPageMap();
+        if (_shadowRom is not null)
+        {
+            _readPages[0] = _shadowRom;
+            _writePages[0] = null;
+        }
+    }
+
+    private void RebuildModelPageMap()
     {
         if (!_model.Has128Paging)
         {

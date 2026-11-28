@@ -460,14 +460,14 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     ["order"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("desc", "asc"), ["default"] = "desc" }
                 }
             }),
-            BuildToolSchema("emulator_media", "Control floppy disk, cassette tape and cartridge slots on an active or named emulator (C64, Amstrad CPC, etc.).", new JsonObject
+            BuildToolSchema("emulator_media", "Control floppy disk, cassette tape, cartridge and Microdrive slots on an active or named emulator (C64, Amstrad CPC, etc.).", new JsonObject
             {
                 ["type"] = "object",
                 ["properties"] = new JsonObject
                 {
                     ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800'). Defaults to the active emulator view." },
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "disk_insert", "disk_eject", "tape_load", "tape_play", "tape_stop", "tape_rewind", "tape_eject", "cartridge_insert", "cartridge_eject") },
-                    ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Absolute path to a disk (.dsk/.d64/.atr), tape (.cdt/.tap/.t64) or cartridge (.crt/.rom/.car) image." },
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "disk_insert", "disk_eject", "tape_load", "tape_play", "tape_stop", "tape_rewind", "tape_eject", "cartridge_insert", "cartridge_eject", "microdrive_insert", "microdrive_eject") },
+                    ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Absolute path to a disk (.dsk/.d64/.atr), tape (.cdt/.tap/.t64), cartridge (.crt/.rom/.car) or Microdrive (.mdr) image." },
                     ["driveIndex"] = new JsonObject { ["type"] = "integer", ["default"] = 0 }
                 },
                 ["required"] = new JsonArray("action")
@@ -576,6 +576,10 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 ? Require<IEmulatorCartridgeController>(controller).InsertCartridge(filePath)
                 : throw new ArgumentException("Parameter 'filePath' is required for cartridge_insert."),
             "cartridge_eject" => Require<IEmulatorCartridgeController>(controller).EjectCartridge(),
+            "microdrive_insert" => !string.IsNullOrWhiteSpace(filePath)
+                ? ApplyMicrodrive(controller, drives => drives.InsertMicrodriveCartridge(driveIndex, filePath))
+                : throw new ArgumentException("Parameter 'filePath' is required for microdrive_insert."),
+            "microdrive_eject" => ApplyMicrodrive(controller, drives => drives.EjectMicrodriveCartridge(driveIndex)),
             _ => throw new ArgumentException($"Unsupported emulator_media action '{action}'.")
         };
 
@@ -584,7 +588,9 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             success = ok,
             action,
             status = controller.GetStatus(),
-            cartridgeInserted = (controller as IEmulatorCartridgeController)?.IsCartridgeInserted
+            cartridgeInserted = (controller as IEmulatorCartridgeController)?.IsCartridgeInserted,
+            microdrives = (controller as IEmulatorMicrodriveController)?.Microdrives
+                .Select(d => new { driveIndex = d.Index, cartridge = d.CartridgeName, sectors = d.SectorCount, motorOn = d.IsMotorOn, writeProtected = d.IsWriteProtected })
         };
     }
 
@@ -796,6 +802,12 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         }
 
         return expansions.SetExpansionAttached(device.Id, value);
+    }
+
+    private static bool ApplyMicrodrive(IEmulatorRuntimeController controller, Func<IEmulatorMicrodriveController, bool> operation)
+    {
+        IEmulatorMicrodriveController drives = Require<IEmulatorMicrodriveController>(controller);
+        return operation(drives) ? true : throw new InvalidOperationException(drives.MicrodriveError ?? "The Microdrive operation failed.");
     }
 
     private static bool ExecuteDebugStep(IEmulatorRuntimeController controller)

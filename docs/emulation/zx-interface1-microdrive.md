@@ -1,6 +1,6 @@
 # ZX Interface 1 + ZX Microdrive — projekt
 
-Status: **etap 0 zrobiony** (haczyk Z80, wspólny kontrakt urządzeń); Interface 1 i Microdrive jeszcze niezaimplementowane. Wzorzec zachowania: emulator Fuse 1.6.0 (`if1.c`, `z80_ops.c`).
+Status: **etapy 0 i 1 zrobione**. Interface 1 z jednym napędem działa **tylko do odczytu** na 48K i 128K. Zapis, `FORMAT`, 8 napędów i zapis stanu interfejsu są przed nami. Wzorzec zachowania: emulator Fuse 1.6.0 (`if1.c`, `z80_ops.c`).
 Fuse jest na licencji GPL: odtwarzamy zachowanie własnym kodem, nie kopiujemy źródeł.
 
 Legenda pewności: **[F]** kod Fuse / libspectrum, **[W]** Sinclair Wiki lub World of Spectrum, **[D]** decyzja projektowa,
@@ -228,6 +228,14 @@ podłączony, **zanim** cokolwiek w maszynie się zmieni (inaczej procesor wykon
 
 ## 4. Testy
 
+**Stan po etapie 1.** `ZxInterface1Tests` z prawdziwym ROM-em: 48K z ROM-em v1 i v2 — `CAT 1`, `LOAD *"m";1;"hello"`,
+`LIST`; 128K z v2 — `cat 1` w 128 BASIC. Kartridż testowy buduje sam test (180 sektorów, suma kontrolna = suma modulo 255,
+rekord pliku z `RECFLG = $06` i 9-bajtowym nagłówkiem); ROM go przyjmuje.
+
+W etapie 1 każdy kartridż zgłasza ochronę zapisu, a zapis na `$E7` jest ignorowany. Plik `.mdr` nigdy nie jest
+modyfikowany. Zamiast zapisu stanu interfejsu (etap 3): zapis stanu jest odrzucany, gdy ROM IF1 jest włączony,
+a wczytanie dowolnego stanu lub snapshotu resetuje interfejs.
+
 Bez oryginalnego ROM-u (zawsze uruchamiane, syntetyczny ROM i programy Z80):
 
 1. Haczyk: włączenie przed pobraniem pod `$0008`/`$1708`, wyłączenie po pobraniu pod `$0700`.
@@ -250,7 +258,7 @@ najpierw sprawdzić, czy `send_text` potrafi je wprowadzić (`CAT`, `FORMAT` i `
 | Etap | Zakres | Gotowe, gdy |
 |---|---|---|
 | 0 ✅ | `IEmulatorExpansionController` dla Kempstona i Melodika; haczyk Z80 | testy zielone, wydajność bez mierzalnej zmiany |
-| 1 | IF1: ROM i porty, 1 napęd, tylko odczyt | `CAT 1` i `LOAD *"m";1;` działają z prawdziwym ROM-em |
+| 1 ✅ | IF1: ROM i porty, 1 napęd, tylko odczyt | `CAT 1` i `LOAD *"m";1;` działają z prawdziwym ROM-em |
 | 2 | zapis, `FORMAT`, nowy kartridż, trwałość | scenariusz z p. 4 przechodzi |
 | 3 | 8 napędów w UI i MCP, zapis stanu, +2 po weryfikacji | kopiowanie między napędami |
 

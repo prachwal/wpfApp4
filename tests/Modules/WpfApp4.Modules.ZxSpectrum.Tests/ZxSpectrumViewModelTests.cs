@@ -441,6 +441,143 @@ public sealed class ZxSpectrumViewModelTests
         Assert.False(restored.SetExpansionAttached("melodik", false));
     }
 
+    private static EmulatorExpansion Expansion(ZxSpectrumViewModel vm, string id) => Assert.Single(vm.Expansions, e => e.Id == id);
+
+    /// <summary>A session whose ROMs are synthetic, so the test does not depend on local ROM dumps.</summary>
+    private static ZxSpectrumEmulatorSession SessionWithInterfaceRom()
+    {
+        ZxSpectrumEmulatorSession session = new();
+        session.SetInterface1Rom(new byte[ZxInterface1.RomLength]);
+        return session;
+    }
+
+    private static string WriteCartridge(string directory, int sectors = 10)
+    {
+        string path = Path.Combine(directory, "tape.mdr");
+        File.WriteAllBytes(path, new byte[sectors * ZxMdrCartridge.SectorLength]);
+        return path;
+    }
+
+    [Fact]
+    public void Interface1_IsAvailableOn48KAnd128KOnly_AndNeedsItsRom()
+    {
+        using ZxSpectrumEmulatorSession session = SessionWithInterfaceRom();
+        using ZxSpectrumViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService());
+        Assert.True(vm.SelectProfile("zx48"));
+        Assert.Equal(("ZX Interface 1", true, false), (Expansion(vm, "interface1").Name, Expansion(vm, "interface1").IsAvailable, Expansion(vm, "interface1").IsAttached));
+        Assert.True(vm.SelectProfile("zx128"));
+        Assert.True(Expansion(vm, "interface1").IsAvailable);
+
+        foreach (string model in new[] { "zxplus2", "zxplus3" })
+        {
+            Assert.True(vm.SelectProfile(model));
+            Assert.False(Expansion(vm, "interface1").IsAvailable);
+            Assert.False(vm.SetExpansionAttached("interface1", true));
+        }
+
+        using ZxSpectrumEmulatorSession withoutRom = new();
+        withoutRom.SetInterface1Rom(null);
+        using ZxSpectrumViewModel bare = new(withoutRom, new StubUserSettingsService(), new StubLocalizationService());
+        Assert.True(bare.SelectProfile("zx48"));
+        Assert.False(Expansion(bare, "interface1").IsAvailable);
+        Assert.Contains("ROM", Expansion(bare, "interface1").UnavailableReason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Interface1_AttachPowerCycles_Persists_AndKeepsTheCartridgeAcrossModelsAndUnplugging()
+    {
+        string directory = Directory.CreateTempSubdirectory("wpfapp4-mdr-").FullName;
+        try
+        {
+            using ZxSpectrumEmulatorSession session = SessionWithInterfaceRom();
+            StubUserSettingsService settings = new();
+            using ZxSpectrumViewModel vm = new(session, settings, new StubLocalizationService());
+            Assert.True(vm.SelectProfile("zx48"));
+            _ = Assert.IsAssignableFrom<IEmulatorMicrodriveController>(vm);
+            Assert.Empty(vm.Microdrives);
+            Assert.False(vm.InsertMicrodriveCartridge(0, WriteCartridge(directory)));
+
+            Assert.True(vm.SetExpansionAttached("interface1", true));
+            Assert.Equal(0, session.TotalCycles);
+            Assert.True(vm.InsertMicrodriveCartridge(0, WriteCartridge(directory, sectors: 12)));
+
+            EmulatorMicrodrive drive = Assert.Single(vm.Microdrives);
+            Assert.Equal((0, "tape.mdr", 12, false, true), (drive.Index, drive.CartridgeName, drive.SectorCount, drive.IsMotorOn, drive.IsWriteProtected));
+            Assert.Equal("tape.mdr", vm.MicrodriveCartridgeName);
+
+            Assert.True(vm.SelectProfile("zx128"));
+            Assert.Equal("tape.mdr", Assert.Single(vm.Microdrives).CartridgeName);
+            Assert.True(vm.SetExpansionAttached("interface1", false));
+            Assert.True(vm.SetExpansionAttached("interface1", true));
+            Assert.Equal("tape.mdr", Assert.Single(vm.Microdrives).CartridgeName);
+
+            using ZxSpectrumEmulatorSession restoredSession = SessionWithInterfaceRom();
+            using ZxSpectrumViewModel restored = new(restoredSession, settings, new StubLocalizationService());
+            Assert.True(Expansion(restored, "interface1").IsAttached);
+
+            Assert.True(vm.EjectMicrodriveCartridge(0));
+            Assert.Null(Assert.Single(vm.Microdrives).CartridgeName);
+            Assert.False(vm.EjectMicrodriveCartridge(0));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Microdrive_BadImageOrDrive_IsRefusedWithAReason_AndKeepsTheOldCartridge()
+    {
+        string directory = Directory.CreateTempSubdirectory("wpfapp4-mdr-").FullName;
+        try
+        {
+            using ZxSpectrumEmulatorSession session = SessionWithInterfaceRom();
+            using ZxSpectrumViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService());
+            Assert.True(vm.SelectProfile("zx48"));
+            Assert.True(vm.SetExpansionAttached("interface1", true));
+            string good = WriteCartridge(directory);
+            Assert.True(vm.InsertMicrodriveCartridge(0, good));
+            string bad = Path.Combine(directory, "bad.mdr");
+            File.WriteAllBytes(bad, new byte[100]);
+            byte[] before = File.ReadAllBytes(good);
+
+            Assert.False(vm.InsertMicrodriveCartridge(0, bad));
+            Assert.Contains(".mdr", vm.MicrodriveError, StringComparison.Ordinal);
+            Assert.False(vm.InsertMicrodriveCartridge(1, good));
+            Assert.False(vm.InsertMicrodriveCartridge(0, Path.Combine(directory, "missing.mdr")));
+            Assert.Equal("tape.mdr", Assert.Single(vm.Microdrives).CartridgeName);
+            Assert.Equal(before, File.ReadAllBytes(good));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void SaveState_WhileTheInterfaceRomIsPaged_IsRefusedWithoutCrashing_AndLoadingPagesItOut()
+    {
+        using ZxSpectrumEmulatorSession session = SessionWithInterfaceRom();
+        using ZxSpectrumViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService());
+        Assert.True(vm.SelectProfile("zx48"));
+        Assert.True(vm.SetExpansionAttached("interface1", true));
+        if (!session.EnsureInitialized())
+        {
+            return;
+        }
+
+        IEmulatorStateController states = vm;
+        Assert.True(states.QuickSave());
+        session.Interface1!.BeforeOpcodeFetch(0x0008);
+
+        Assert.False(states.QuickSave());
+        Assert.Contains("Interface 1", vm.StatusMessage, StringComparison.Ordinal);
+        Assert.Throws<InvalidOperationException>(() => session.CaptureSaveState());
+
+        Assert.True(states.QuickLoad());
+        Assert.False(session.Interface1.IsRomPaged);
+    }
+
     [Fact]
     public void ZxControllerViewModel_MapsFakeGamepadOntoKempstonPort1()
     {

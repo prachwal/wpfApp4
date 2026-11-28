@@ -74,6 +74,25 @@ public interface IEmulatorExpansionController
     bool SetExpansionAttached(string id, bool attached);
 }
 
+/// <summary>One drive of a Microdrive chain. <see cref="Index"/> is zero based (BASIC drive = index + 1).</summary>
+public sealed record EmulatorMicrodrive(int Index, string? CartridgeName, int SectorCount, bool IsMotorOn, bool IsWriteProtected);
+
+/// <summary>
+/// Optional contract for machines with ZX Microdrives. <see cref="Microdrives"/> is empty while the
+/// interface that carries them is unplugged.
+/// </summary>
+public interface IEmulatorMicrodriveController
+{
+    IReadOnlyList<EmulatorMicrodrive> Microdrives { get; }
+
+    /// <summary>Why the last insert or eject returned false.</summary>
+    string? MicrodriveError { get; }
+
+    bool InsertMicrodriveCartridge(int index, string filePath);
+
+    bool EjectMicrodriveCartridge(int index);
+}
+
 /// <summary>
 /// Optional contract for machines with a cartridge slot.
 /// </summary>

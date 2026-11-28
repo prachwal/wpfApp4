@@ -389,6 +389,212 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
         return read;
     }
 
+    /// <summary>ponytail: one drive until the UI handles the whole chain of eight.</summary>
+    public const int MicrodriveCount = 1;
+
+    private static readonly string[] Interface1RomFiles = ["if1-2.rom", "if1-1.rom"];
+    private ZxInterface1? _interface1;
+    private byte[]? _interface1Rom;
+    private bool _interface1RomProbed;
+    private bool _isInterface1Attached;
+    private readonly string?[] _microdriveNames = new string?[MicrodriveCount];
+
+    /// <summary>The interface with its drives, once it has been plugged in; kept while unplugged.</summary>
+    public ZxInterface1? Interface1
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _interface1;
+            }
+        }
+    }
+
+    public bool HasInterface1Rom
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return ProbeInterface1RomUnsafe() is not null;
+            }
+        }
+    }
+
+    /// <summary>Whether Interface 1 fits the model (48K and 128K; the +3 cannot use it, the +2 is unverified).</summary>
+    public bool ModelSupportsInterface1 => SelectedModel.Id is "zx48" or "zx128";
+
+    /// <summary>Replaces the ROM read from roms/zxspectrum; null means no ROM. For tests.</summary>
+    public void SetInterface1Rom(byte[]? rom)
+    {
+        lock (_sync)
+        {
+            _interface1Rom = rom;
+            _interface1RomProbed = true;
+            _interface1 = null;
+            ApplyInterface1Unsafe();
+        }
+    }
+
+    public bool IsInterface1Attached
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _isInterface1Attached;
+            }
+        }
+
+        set
+        {
+            lock (_sync)
+            {
+                _isInterface1Attached = value;
+                ApplyInterface1Unsafe();
+            }
+        }
+    }
+
+    public IReadOnlyList<EmulatorMicrodrive> GetMicrodrives()
+    {
+        lock (_sync)
+        {
+            if (!IsInterface1ActiveUnsafe() || _interface1 is null)
+            {
+                return [];
+            }
+
+            return
+            [
+                .. Enumerable.Range(0, MicrodriveCount).Select(i => new EmulatorMicrodrive(
+                    i, _microdriveNames[i], _interface1.GetCartridge(i)?.SectorCount ?? 0, _interface1.IsMotorOn(i), true))
+            ];
+        }
+    }
+
+    public bool InsertMicrodriveCartridge(int index, string filePath, out string? error)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        if (!TryCheckDrive(index, out error))
+        {
+            return false;
+        }
+
+        ZxMdrCartridge cartridge;
+        try
+        {
+            if (new FileInfo(filePath).Length > (ZxMdrCartridge.MaxSectors * ZxMdrCartridge.SectorLength) + 1)
+            {
+                throw new InvalidDataException("Not a .mdr image: the file is larger than a full cartridge.");
+            }
+
+            cartridge = ZxMdrCartridge.Parse(File.ReadAllBytes(filePath));
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            error = ex.Message;
+            return false;
+        }
+
+        lock (_sync)
+        {
+            _interface1!.Insert(index, cartridge);
+            _microdriveNames[index] = Path.GetFileName(filePath);
+        }
+
+        return true;
+    }
+
+    public bool EjectMicrodriveCartridge(int index, out string? error)
+    {
+        if (!TryCheckDrive(index, out error))
+        {
+            return false;
+        }
+
+        lock (_sync)
+        {
+            if (_interface1!.GetCartridge(index) is null)
+            {
+                error = "The drive is empty.";
+                return false;
+            }
+
+            _interface1.Eject(index);
+            _microdriveNames[index] = null;
+        }
+
+        return true;
+    }
+
+    private bool TryCheckDrive(int index, out string? error)
+    {
+        lock (_sync)
+        {
+            error = !IsInterface1ActiveUnsafe() || _interface1 is null ? "ZX Interface 1 is not attached."
+                : index is < 0 or >= MicrodriveCount ? $"Microdrive index must be 0..{MicrodriveCount - 1}."
+                : null;
+            return error is null;
+        }
+    }
+
+    private bool IsInterface1ActiveUnsafe() => _isInterface1Attached && ModelSupportsInterface1;
+
+    private byte[]? ProbeInterface1RomUnsafe()
+    {
+        if (!_interface1RomProbed)
+        {
+            _interface1RomProbed = true;
+            foreach (string fileName in Interface1RomFiles)
+            {
+                string? path = FindRomFile("zxspectrum", fileName);
+                if (path is not null && IsValidRomFile(path, ZxInterface1.RomLength))
+                {
+                    _interface1Rom = File.ReadAllBytes(path);
+                    break;
+                }
+            }
+        }
+
+        return _interface1Rom;
+    }
+
+    private void ApplyInterface1Unsafe()
+    {
+        if (_built is null || !_built.Devices.TryGetValue("bus", out IDevice? dev) || dev is not ZxBus bus)
+        {
+            if (IsInterface1ActiveUnsafe() && _interface1 is null && ProbeInterface1RomUnsafe() is { } early)
+            {
+                _interface1 = new ZxInterface1(early);
+            }
+
+            return;
+        }
+
+        if (IsInterface1ActiveUnsafe() && ProbeInterface1RomUnsafe() is { } rom)
+        {
+            // The same instance is plugged back into rebuilt machines, so cartridges stay in the drives.
+            _interface1 ??= new ZxInterface1(rom);
+            bus.Interface1 = _interface1;
+        }
+        else
+        {
+            bus.Interface1 = null;
+        }
+    }
+
+    // A snapshot has no Interface 1 state yet, so it cannot resume inside the shadow ROM.
+    private static void ThrowIfInterfaceRomPaged(ZxBus bus)
+    {
+        if (bus.Interface1 is { IsRomPaged: true })
+        {
+            throw new InvalidOperationException(
+                "The state cannot be saved while the ZX Interface 1 ROM is paged in. Wait for the Microdrive command to finish.");
+        }
+    }
+
     private bool _isMelodikAttached;
 
     /// <summary>Melodik preference; only takes effect on models without a built-in AY.</summary>
@@ -551,6 +757,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
                 throw new InvalidOperationException("ZX Spectrum machine is not initialized.");
             }
 
+            ThrowIfInterfaceRomPaged(bus!);
             return ZxSaveState.Capture(bus!, cpu!, TotalCycles);
         }
     }
@@ -572,6 +779,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
             }
 
             state.Restore(bus!, cpu!);
+            bus!.Interface1?.Reset();
             TotalCycles = state.TotalCycles;
             BreakpointHit = false;
             PublishFrameUnsafe();
@@ -590,6 +798,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
                 throw new InvalidOperationException("ZX Spectrum machine is not initialized.");
             }
 
+            ThrowIfInterfaceRomPaged(bus!);
             if (string.Equals(ext, ".sna", StringComparison.OrdinalIgnoreCase))
             {
                 return ZxSaveState.SaveSna(bus!, cpu!);
@@ -629,6 +838,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
                 }
 
                 ZxSaveState.LoadSna(data, bus!, cpu!);
+                bus!.Interface1?.Reset();
                 TotalCycles = 0;
                 BreakpointHit = false;
                 PublishFrameUnsafe();
@@ -654,6 +864,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
                 }
 
                 ZxSaveState.LoadZ80(data, bus!, cpu!);
+                bus!.Interface1?.Reset();
                 TotalCycles = 0;
                 BreakpointHit = false;
                 PublishFrameUnsafe();
@@ -896,6 +1107,8 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
             builtBus.IsKempstonAttached = _isKempstonAttached;
             builtBus.IsMelodikAttached = _isMelodikAttached;
         }
+
+        ApplyInterface1Unsafe();
 
         HasValidRoms = true;
         RomSourceDescription = SelectedModel.RomFileName;

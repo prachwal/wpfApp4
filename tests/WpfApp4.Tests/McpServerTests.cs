@@ -317,6 +317,27 @@ public sealed class McpServerTests
     }
 
     [Fact]
+    public async Task EmulatorMedia_Microdrive_InsertsEjectsAndExplainsFailures()
+    {
+        using McpServerHostedService server = CreateServer(emulator: new FakeEmulator());
+
+        (bool error, JsonObject inserted) = await CallToolAsync(server, "emulator_media",
+            """{"action":"microdrive_insert","filePath":"tape.mdr"}""");
+        Assert.False(error);
+        Assert.Equal("tape.mdr", inserted["microdrives"]![0]!["cartridge"]!.GetValue<string>());
+        Assert.True(inserted["microdrives"]![0]!["writeProtected"]!.GetValue<bool>());
+
+        (bool failed, JsonObject reason) = await CallToolAsync(server, "emulator_media",
+            """{"action":"microdrive_insert","filePath":"tape.mdr","driveIndex":3}""");
+        Assert.True(failed);
+        Assert.Equal("No such drive.", reason["error"]!.GetValue<string>());
+
+        (bool ejectError, JsonObject ejected) = await CallToolAsync(server, "emulator_media", """{"action":"microdrive_eject"}""");
+        Assert.False(ejectError);
+        Assert.Null(ejected["microdrives"]![0]!["cartridge"]);
+    }
+
+    [Fact]
     public async Task EmulatorMedia_CartridgeInsertAndEject_UsesCartridgeContract()
     {
         using McpServerHostedService server = CreateServer(emulator: new FakeEmulator());
@@ -338,8 +359,33 @@ public sealed class McpServerTests
         IEmulatorJoystickController,
         IEmulatorCartridgeController,
         IEmulatorExpansionController,
+        IEmulatorMicrodriveController,
         IEmulatorDebuggerController
     {
+        private string? _cartridge;
+
+        public IReadOnlyList<EmulatorMicrodrive> Microdrives => [new(0, _cartridge, _cartridge is null ? 0 : 10, false, true)];
+
+        public string? MicrodriveError { get; private set; }
+
+        public bool InsertMicrodriveCartridge(int index, string filePath)
+        {
+            if (index != 0)
+            {
+                MicrodriveError = "No such drive.";
+                return false;
+            }
+
+            _cartridge = filePath;
+            return true;
+        }
+
+        public bool EjectMicrodriveCartridge(int index)
+        {
+            _cartridge = null;
+            return true;
+        }
+
         private readonly HashSet<string> _attached = ["joystick"];
 
         public IReadOnlyList<EmulatorExpansion> Expansions =>
