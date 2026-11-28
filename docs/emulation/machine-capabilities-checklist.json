@@ -476,6 +476,47 @@
       "platformSpecificTodo": [
         "ACI (C100R) i firmware Krusader sprawdzone tylko na obrazach syntetycznych: brak lokalnych apple1-aci.rom i apple1-krusader.rom."
       ]
+    },
+    {
+      "machineId": "cpm",
+      "displayName": "CP/M",
+      "module": "WpfApp4.Modules.Cpm",
+      "cpu": "Zilog Z80 (4 MHz) / Intel 8080 (2 MHz)",
+      "video": "Terminal tekstowy 80x25 (font Spleen)",
+      "audio": "brak",
+      "models": [
+        "cpm-z80",
+        "cpm-8080"
+      ],
+      "mediaFormats": [
+        ".com"
+      ],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "implemented",
+        "gamepadJoystickMapping": "n/a",
+        "winMmAudioWithUserSettings": "n/a",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "n/a",
+        "monochromePhosphorFilter": "implemented",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "implemented"
+      },
+      "platformSpecificTodo": [
+        "Brak startu z obrazu dysku CP/M i tablicy skoków BIOS: system (CCP-lite i BDOS) działa po stronie hosta.",
+        "BDOS bez dostępu swobodnego i rozmiaru pliku (funkcje 33-37, 40); program, który ich użyje, jest kończony z komunikatem.",
+        "Terminal bez sekwencji sterujących (ADM-3A/VT100); CCP-lite bez ERA, REN, SAVE; 8080 deasemblowany mnemonikami Z80."
+      ]
     }
   ],
   "futureMachinesFromWpfApp": [

@@ -1444,4 +1444,61 @@
   <data name="Apple1_RamExpansionFormat" xml:space="preserve">
     <value>{0} KB RAM</value>
   </data>
+  <data name="Nav_Cpm" xml:space="preserve">
+    <value>CP/M</value>
+  </data>
+  <data name="Cpm_InputLabel" xml:space="preserve">
+    <value>Wiersz poleceń:</value>
+  </data>
+  <data name="Cpm_DebugButton" xml:space="preserve">
+    <value>Debuguj CPU</value>
+  </data>
+  <data name="Cpm_DriveHeader" xml:space="preserve">
+    <value>Dysk A: (folder)</value>
+  </data>
+  <data name="Cpm_DriveHint" xml:space="preserve">
+    <value>Dyskiem są pliki o nazwach 8.3 w tym folderze. Wybrany folder jest na początku chroniony przed zapisem.</value>
+  </data>
+  <data name="Cpm_DriveWritableLabel" xml:space="preserve">
+    <value>Programy mogą zapisywać i usuwać pliki</value>
+  </data>
+  <data name="Cpm_MountFolderButton" xml:space="preserve">
+    <value>Wybierz folder…</value>
+  </data>
+  <data name="Cpm_DefaultFolderButton" xml:space="preserve">
+    <value>Folder aplikacji</value>
+  </data>
+  <data name="Cpm_FolderMounted" xml:space="preserve">
+    <value>Folder podłączony jako A:, chroniony przed zapisem.</value>
+  </data>
+  <data name="Cpm_FolderNotFound" xml:space="preserve">
+    <value>Tego folderu nie można użyć jako dysku A:.</value>
+  </data>
+  <data name="Cpm_ProgramHeader" xml:space="preserve">
+    <value>Programy .COM</value>
+  </data>
+  <data name="Cpm_ProgramHint" xml:space="preserve">
+    <value>Uruchom plik z dowolnego miejsca albo wpisz jego nazwę po A&gt;, jeśli jest na dysku A:. HELP pokazuje polecenia.</value>
+  </data>
+  <data name="Cpm_LoadProgramButton" xml:space="preserve">
+    <value>Uruchom .COM…</value>
+  </data>
+  <data name="Cpm_ProgramFilter" xml:space="preserve">
+    <value>Programy CP/M (*.com)|*.com|Wszystkie pliki (*.*)|*.*</value>
+  </data>
+  <data name="Cpm_ProgramStartedFormat" xml:space="preserve">
+    <value>Uruchomiono {0}.</value>
+  </data>
+  <data name="Cpm_ProgramDoesNotFit" xml:space="preserve">
+    <value>Program .COM musi mieć od 1 do 61 184 bajtów.</value>
+  </data>
+  <data name="Cpm_ProgramAddress" xml:space="preserve">
+    <value>Programy CP/M ładują się i startują pod $0100.</value>
+  </data>
+  <data name="Cpm_Halted" xml:space="preserve">
+    <value>Procesor wykonał HLT. Użyj Reset.</value>
+  </data>
+  <data name="Cpm_Limitations" xml:space="preserve">
+    <value>CP/M-lite: bez startu z obrazu dysku, bez tablicy skoków BIOS, bez dostępu swobodnego do plików (BDOS 33-37, 40), prosty terminal bez kodów sterujących.</value>
+  </data>
 </root>

@@ -1,0 +1,443 @@
+using System.Globalization;
+using System.IO;
+using System.Text.Json;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Abstractions.Terminal;
+using WpfApp4.Emu.Cpu.Z80;
+using WpfApp4.Emu.Machines.Cpm;
+using WpfApp4.RasterDisplay.Glyphs;
+using WpfApp4.Services;
+
+namespace WpfApp4.Modules.Cpm.Services;
+
+/// <summary>Contents of a <c>.cpmstate</c> file. The files on drive A: are not part of it.</summary>
+public sealed record CpmSaveState(
+    int Version, string ProfileId, long TotalCycles, CpuSnapshot Cpu, byte[] Ram,
+    byte[] Screen, int CursorColumn, int CursorRow, byte[] PendingInput,
+    CpmBdosState Bdos, CpmCommandState Command);
+
+/// <summary>
+/// Thread-safe host of the CP/M computer: 60 Hz stepping, the key queue, the 80x25 terminal, drive A: as a host
+/// folder, .COM loading, debugger access and save states.
+/// </summary>
+public sealed class CpmEmulatorSession : IRasterMachineSession
+{
+    public const int FramesPerSecond = 60;
+    public const int MaxPendingInput = 4096;
+    private const int SliceCycles = 1024;
+    private const int SaveStateVersion = 1;
+    private const long MaxStateFileBytes = 1024 * 1024;
+    private const int MemoryLength = 0x10000;
+    private const uint Background = 0xFF101418;
+    private const uint Foreground = 0xFFD8DEE4;
+
+    private readonly Lock _sync = new();
+    private readonly HashSet<ushort> _breakpoints = [];
+    private readonly Queue<byte> _pendingInput = new();
+    private TextScreen _screen = new();
+    private CpmMachine _machine;
+    private long _version;
+
+    public CpmEmulatorSession()
+        : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WpfApp4", "CpmDrive"))
+    {
+    }
+
+    /// <param name="defaultDriveDirectory">The application's own drive folder, used until another one is mounted.</param>
+    public CpmEmulatorSession(string defaultDriveDirectory)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(defaultDriveDirectory);
+        DefaultDriveDirectory = Path.GetFullPath(defaultDriveDirectory);
+        DriveDirectory = DefaultDriveDirectory;
+        SelectedProfile = CpmProfile.All[0];
+        _machine = CreateMachine(SelectedProfile, _screen);
+    }
+
+    public string DefaultDriveDirectory { get; }
+
+    public string DriveDirectory { get; private set; }
+
+    /// <summary>Whether programs may create, change and delete files in <see cref="DriveDirectory"/>.</summary>
+    public bool IsDriveWritable { get; private set; } = true;
+
+    public CpmProfile SelectedProfile { get; private set; }
+
+    public int FrameWidth => TextScreen.Columns * BuiltInRetroFont.Instance.GlyphWidth;
+
+    public int FrameHeight => TextScreen.Rows * BuiltInRetroFont.Instance.GlyphHeight;
+
+    int IRasterMachineSession.FramesPerSecond => FramesPerSecond;
+
+    public int ClockHz => SelectedProfile.ClockHz;
+
+    public string CpuArchitecture => SelectedProfile.Cpu == CpmCpu.Z80 ? "Zilog Z80" : "Intel 8080";
+
+    public long TotalCycles { get; private set; }
+
+    public bool BreakpointHit { get; private set; }
+
+    public string SelectedProfileId => SelectedProfile.Id;
+
+    public IReadOnlyList<EmulatorProfileInfo> Profiles { get; } =
+        [.. CpmProfile.All.Select(p => new EmulatorProfileInfo(p.Id, p.DisplayName))];
+
+    /// <summary>True after HLT: nothing can wake the processor, only a reset.</summary>
+    public bool IsHalted
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _machine.Machine.Cpu.Halted;
+            }
+        }
+    }
+
+    public bool SelectProfile(string profileId)
+    {
+        if (CpmProfile.FindById(profileId) is not { } profile)
+        {
+            return false;
+        }
+
+        lock (_sync)
+        {
+            ReplaceUnsafe(profile);
+        }
+
+        return true;
+    }
+
+    public void PowerCycle()
+    {
+        lock (_sync)
+        {
+            ReplaceUnsafe(SelectedProfile);
+        }
+    }
+
+    // Without a BIOS in memory there is no warm reset to keep: reset loads the system again.
+    public void Reset() => PowerCycle();
+
+    /// <summary>
+    /// Makes an existing folder drive A:. It starts write protected, so that a program cannot damage the user's
+    /// files unless the user allows it.
+    /// </summary>
+    public bool MountDrive(string directory)
+    {
+        if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+        {
+            return false;
+        }
+
+        lock (_sync)
+        {
+            SetDriveUnsafe(Path.GetFullPath(directory), writable: false);
+        }
+
+        return true;
+    }
+
+    public void UseDefaultDrive()
+    {
+        lock (_sync)
+        {
+            SetDriveUnsafe(DefaultDriveDirectory, writable: true);
+        }
+    }
+
+    public void SetDriveWritable(bool writable)
+    {
+        lock (_sync)
+        {
+            SetDriveUnsafe(DriveDirectory, writable);
+        }
+    }
+
+    /// <summary>Loads a .COM image at $0100 and runs it.</summary>
+    /// <exception cref="ArgumentException">The image does not fit.</exception>
+    public void StartProgram(byte[] program)
+    {
+        ArgumentNullException.ThrowIfNull(program);
+        lock (_sync)
+        {
+            _machine.StartProgram(program);
+            _pendingInput.Clear();
+            _version++;
+        }
+    }
+
+    public bool StepFrame()
+    {
+        lock (_sync)
+        {
+            BreakpointHit = false;
+            long budget = ClockHz / FramesPerSecond;
+            long executed = 0;
+            while (executed < budget && !BreakpointHit)
+            {
+                long cycles = _breakpoints.Count > 0
+                    ? _machine.Machine.RunInstruction()
+                    : _machine.Machine.Run(Math.Min(SliceCycles, budget - executed), CancellationToken.None).CyclesExecuted;
+                if (cycles <= 0)
+                {
+                    break;
+                }
+
+                executed += cycles;
+                BreakpointHit = _breakpoints.Contains((ushort)_machine.Machine.Cpu.ProgramCounter);
+            }
+
+            TotalCycles += executed;
+            _version++;
+            return BreakpointHit;
+        }
+    }
+
+    public void StepInstruction()
+    {
+        lock (_sync)
+        {
+            BreakpointHit = false;
+            TotalCycles += _machine.Machine.RunInstruction();
+            _version++;
+        }
+    }
+
+    /// <summary>
+    /// Queues printable ASCII, Return, backspace, tab, Escape and Ctrl+C. A text that does not fit in the buffer is
+    /// refused as a whole.
+    /// </summary>
+    public bool TypeText(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        byte[] keys = [.. text
+            .Replace("\r\n", "\r", StringComparison.Ordinal)
+            .Replace('\n', '\r')
+            .Where(c => c is >= ' ' and <= '~' or '\r' or '\b' or '\t' or '\u001B' or '\u0003')
+            .Select(c => (byte)c)];
+        lock (_sync)
+        {
+            if (keys.Length == 0 || _pendingInput.Count + keys.Length > MaxPendingInput)
+            {
+                return false;
+            }
+
+            foreach (byte key in keys)
+            {
+                _pendingInput.Enqueue(key);
+            }
+
+            return true;
+        }
+    }
+
+    public string ReadScreenText()
+    {
+        lock (_sync)
+        {
+            return _screen.ReadText();
+        }
+    }
+
+    public bool TryRender(ref long lastVersion, Span<uint> bgra)
+    {
+        lock (_sync)
+        {
+            if (lastVersion == _version)
+            {
+                return false;
+            }
+
+            lastVersion = _version;
+            TextCellRenderer.Render(
+                BuiltInRetroFont.Instance, _screen.Cells, TextScreen.Columns, bgra, Foreground, Background,
+                (_screen.CursorRow * TextScreen.Columns) + _screen.CursorColumn);
+            return true;
+        }
+    }
+
+    public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
+    {
+        lock (_sync)
+        {
+            IDebuggableCpu cpu = (IDebuggableCpu)_machine.Machine.Cpu;
+            uint Read(string name) => (uint)cpu.GetRegister(name);
+            List<CpuRegisterSnapshot> registers =
+            [
+                new("PC", Read("PC"), 16),
+                new("SP", Read("SP"), 16),
+                new("A", Read("A"), 8),
+                new("F", Read("F"), 8),
+                new("BC", (Read("B") << 8) | Read("C"), 16),
+                new("DE", (Read("D") << 8) | Read("E"), 16),
+                new("HL", (Read("H") << 8) | Read("L"), 16),
+            ];
+            if (SelectedProfile.Cpu == CpmCpu.Z80)
+            {
+                registers.Add(new("IX", Read("IX"), 16));
+                registers.Add(new("IY", Read("IY"), 16));
+            }
+
+            return registers;
+        }
+    }
+
+    public string? FormatRegisters(IReadOnlyList<CpuRegisterSnapshot> registers)
+    {
+        ArgumentNullException.ThrowIfNull(registers);
+        return string.Join("  ", registers.Select(r => string.Create(
+            CultureInfo.InvariantCulture, $"{r.Name}:${r.Value.ToString(r.BitWidth == 8 ? "X2" : "X4", CultureInfo.InvariantCulture)}")));
+    }
+
+    public byte[] ReadMemory(ushort address, int length)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
+        lock (_sync)
+        {
+            byte[] data = new byte[length];
+            for (int i = 0; i < length; i++)
+            {
+                data[i] = _machine.Machine.Bus.Read(unchecked((ushort)(address + i)));
+            }
+
+            return data;
+        }
+    }
+
+    /// <summary>8080 code is shown with Zilog mnemonics; its opcodes are a subset of the Z80 ones.</summary>
+    public string DisassembleAt(ushort address, int instructionCount)
+    {
+        lock (_sync)
+        {
+            return DisassemblerZ80.Disassemble(a => _machine.Machine.Bus.Read(a), address, instructionCount);
+        }
+    }
+
+    public bool ToggleBreakpoint(ushort address)
+    {
+        lock (_sync)
+        {
+            if (_breakpoints.Add(address))
+            {
+                return true;
+            }
+
+            _ = _breakpoints.Remove(address);
+            return false;
+        }
+    }
+
+    public void ClearBreakpoints()
+    {
+        lock (_sync)
+        {
+            _breakpoints.Clear();
+            BreakpointHit = false;
+        }
+    }
+
+    public IReadOnlyList<ushort> GetBreakpoints()
+    {
+        lock (_sync)
+        {
+            return [.. _breakpoints.Order()];
+        }
+    }
+
+    public byte[] SaveState()
+    {
+        lock (_sync)
+        {
+            return JsonSerializer.SerializeToUtf8Bytes(new CpmSaveState(
+                SaveStateVersion, SelectedProfile.Id, TotalCycles, _machine.Machine.Cpu.Capture(),
+                ReadMemory(0, MemoryLength), _screen.Cells.ToArray(), _screen.CursorColumn, _screen.CursorRow,
+                [.. _pendingInput], _machine.Bdos.CaptureState(), _machine.CaptureCommandState()));
+        }
+    }
+
+    /// <summary>Restores a state. The running machine is replaced only after the whole file was accepted.</summary>
+    public void LoadState(byte[] data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        if (data.Length > MaxStateFileBytes)
+        {
+            throw new InvalidDataException("The save state file is too large.");
+        }
+
+        try
+        {
+            CpmSaveState? state = JsonSerializer.Deserialize<CpmSaveState>(data);
+            if (state is not { Version: SaveStateVersion, Cpu: not null, Screen: not null, Bdos: not null, Command: not null }
+                || state.Ram is not { Length: MemoryLength }
+                || state.PendingInput is not { Length: <= MaxPendingInput }
+                || state.TotalCycles < 0
+                || CpmProfile.FindById(state.ProfileId) is not { } profile)
+            {
+                throw new InvalidDataException("Not a CP/M save state.");
+            }
+
+            lock (_sync)
+            {
+                TextScreen screen = new();
+                CpmMachine machine = CreateMachine(profile, screen);
+                for (int i = 0; i < MemoryLength; i++)
+                {
+                    machine.Machine.Bus.Write((uint)i, state.Ram[i]);
+                }
+
+                screen.Restore(state.Screen, state.CursorColumn, state.CursorRow);
+                machine.Bdos.RestoreState(state.Bdos);
+                machine.RestoreCommandState(state.Command);
+                machine.Machine.Cpu.Restore(state.Cpu);
+
+                _machine = machine;
+                _screen = screen;
+                SelectedProfile = profile;
+                _pendingInput.Clear();
+                foreach (byte value in state.PendingInput)
+                {
+                    _pendingInput.Enqueue(value);
+                }
+
+                TotalCycles = state.TotalCycles;
+                BreakpointHit = false;
+                _version++;
+            }
+        }
+        catch (Exception ex) when (ex is JsonException or ArgumentException)
+        {
+            throw new InvalidDataException("Not a CP/M save state.", ex);
+        }
+    }
+
+    // The queue is read by the BDOS while the machine runs, which only happens under the lock.
+    private CpmMachine CreateMachine(CpmProfile profile, TextScreen screen)
+    {
+        CpmMachine machine = CpmMachine.Create(
+            profile, screen.Write, () => _pendingInput.TryDequeue(out byte key) ? key : null, DriveDirectory);
+        machine.Bdos.HostWriteProtected = !IsDriveWritable;
+        return machine;
+    }
+
+    private void ReplaceUnsafe(CpmProfile profile)
+    {
+        TextScreen screen = new();
+        _pendingInput.Clear();
+        _machine = CreateMachine(profile, screen);
+        _screen = screen;
+        SelectedProfile = profile;
+        TotalCycles = 0;
+        BreakpointHit = false;
+        _version++;
+    }
+
+    private void SetDriveUnsafe(string directory, bool writable)
+    {
+        DriveDirectory = directory;
+        IsDriveWritable = writable;
+        _machine.Bdos.DriveDirectory = directory;
+        _machine.Bdos.HostWriteProtected = !writable;
+    }
+}

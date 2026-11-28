@@ -13,6 +13,7 @@
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.C64/WpfApp4.Emu.Machines.C64.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Apple1/WpfApp4.Emu.Machines.Apple1.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Console6502/WpfApp4.Emu.Machines.Console6502.csproj" />
+    <Project Path="src/Emulation/WpfApp4.Emu.Machines.Cpm/WpfApp4.Emu.Machines.Cpm.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Cpc/WpfApp4.Emu.Machines.Cpc.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Msx/WpfApp4.Emu.Machines.Msx.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Kaypro/WpfApp4.Emu.Machines.Kaypro.csproj" />
@@ -35,6 +36,7 @@
     <Project Path="src/Modules/WpfApp4.Modules.Atari800/WpfApp4.Modules.Atari800.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Console6502/WpfApp4.Modules.Console6502.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Apple1/WpfApp4.Modules.Apple1.csproj" />
+    <Project Path="src/Modules/WpfApp4.Modules.Cpm/WpfApp4.Modules.Cpm.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.ZxSpectrum/WpfApp4.Modules.ZxSpectrum.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Diagnostics/WpfApp4.Modules.Diagnostics.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Emulator/WpfApp4.Modules.Emulator.csproj" />
@@ -55,6 +57,7 @@
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.C64.Tests/WpfApp4.Emu.Machines.C64.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.Apple1.Tests/WpfApp4.Emu.Machines.Apple1.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.Console6502.Tests/WpfApp4.Emu.Machines.Console6502.Tests.csproj" />
+    <Project Path="tests/Emulation/WpfApp4.Emu.Machines.Cpm.Tests/WpfApp4.Emu.Machines.Cpm.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Modules/">
     <Project Path="tests/Modules/WpfApp4.Modules.Amstrad.Tests/WpfApp4.Modules.Amstrad.Tests.csproj" />
@@ -63,6 +66,7 @@
     <Project Path="tests/Modules/WpfApp4.Modules.Atari800.Tests/WpfApp4.Modules.Atari800.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Console6502.Tests/WpfApp4.Modules.Console6502.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Apple1.Tests/WpfApp4.Modules.Apple1.Tests.csproj" />
+    <Project Path="tests/Modules/WpfApp4.Modules.Cpm.Tests/WpfApp4.Modules.Cpm.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.ZxSpectrum.Tests/WpfApp4.Modules.ZxSpectrum.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Diagnostics.Tests/WpfApp4.Modules.Diagnostics.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Emulator.Tests/WpfApp4.Modules.Emulator.Tests.csproj" />

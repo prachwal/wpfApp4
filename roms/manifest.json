@@ -216,6 +216,22 @@
     "source": "https://www.zimmers.net/anonftp/pub/cbm/firmware/drives/new/1541/1541-e000.901229-03.bin"
   },
   {
+    "name": "DIAG8080",
+    "file": "cpm/DIAG8080.COM",
+    "size": 4180,
+    "sha256": "5BE5D5D6ACB1FD0DC37BC6F90809E4DECE706DE74E07791F1A3196B1E4C5934C",
+    "crc32": "0919FC50",
+    "source": "https://raw.githubusercontent.com/prachwal/cpu8080-diag/3d9bd38c823805bd11bdf5dc6b0bcc44a2f04652/dist/DIAG8080.COM"
+  },
+  {
+    "name": "zexdoc",
+    "file": "cpm/zexdoc.com",
+    "size": 8704,
+    "sha256": "34923A7ED82285D3038B2D54BD64899E12173EEBB61F9D07B4FC72E78AF2AE8F",
+    "crc32": "A610193A",
+    "source": "https://raw.githubusercontent.com/agn453/ZEXALL/master/zexdoc.com"
+  },
+  {
     "name": "RB100ROM",
     "file": "dec-rainbow-100/RB100ROM.F10",
     "size": 2560,

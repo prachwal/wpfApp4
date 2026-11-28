@@ -1444,4 +1444,61 @@
   <data name="Apple1_RamExpansionFormat" xml:space="preserve">
     <value>{0} KB RAM</value>
   </data>
+  <data name="Nav_Cpm" xml:space="preserve">
+    <value>CP/M</value>
+  </data>
+  <data name="Cpm_InputLabel" xml:space="preserve">
+    <value>Command line:</value>
+  </data>
+  <data name="Cpm_DebugButton" xml:space="preserve">
+    <value>Debug CPU</value>
+  </data>
+  <data name="Cpm_DriveHeader" xml:space="preserve">
+    <value>Drive A: (a folder)</value>
+  </data>
+  <data name="Cpm_DriveHint" xml:space="preserve">
+    <value>Files with 8.3 names in this folder are the disk. A folder you choose starts write protected.</value>
+  </data>
+  <data name="Cpm_DriveWritableLabel" xml:space="preserve">
+    <value>Programs may write and delete files</value>
+  </data>
+  <data name="Cpm_MountFolderButton" xml:space="preserve">
+    <value>Choose folder…</value>
+  </data>
+  <data name="Cpm_DefaultFolderButton" xml:space="preserve">
+    <value>Application folder</value>
+  </data>
+  <data name="Cpm_FolderMounted" xml:space="preserve">
+    <value>Folder mounted as A:, write protected.</value>
+  </data>
+  <data name="Cpm_FolderNotFound" xml:space="preserve">
+    <value>That folder cannot be used as drive A:.</value>
+  </data>
+  <data name="Cpm_ProgramHeader" xml:space="preserve">
+    <value>.COM programs</value>
+  </data>
+  <data name="Cpm_ProgramHint" xml:space="preserve">
+    <value>Run a file from anywhere, or type its name at A&gt; when it is on drive A:. HELP lists the commands.</value>
+  </data>
+  <data name="Cpm_LoadProgramButton" xml:space="preserve">
+    <value>Run .COM…</value>
+  </data>
+  <data name="Cpm_ProgramFilter" xml:space="preserve">
+    <value>CP/M programs (*.com)|*.com|All files (*.*)|*.*</value>
+  </data>
+  <data name="Cpm_ProgramStartedFormat" xml:space="preserve">
+    <value>Started {0}.</value>
+  </data>
+  <data name="Cpm_ProgramDoesNotFit" xml:space="preserve">
+    <value>A .COM program must have 1 to 61 184 bytes.</value>
+  </data>
+  <data name="Cpm_ProgramAddress" xml:space="preserve">
+    <value>CP/M programs load and start at $0100.</value>
+  </data>
+  <data name="Cpm_Halted" xml:space="preserve">
+    <value>The processor executed HLT. Use Reset.</value>
+  </data>
+  <data name="Cpm_Limitations" xml:space="preserve">
+    <value>CP/M-lite: no boot from a disk image, no BIOS jump table, no random file access (BDOS 33-37, 40), plain terminal without escape codes.</value>
+  </data>
 </root>

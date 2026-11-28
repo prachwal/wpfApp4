@@ -1,0 +1,172 @@
+using System.IO;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.Win32;
+using WpfApp4.Emu.Machines.Cpm;
+using WpfApp4.Modules.Cpm.Services;
+using WpfApp4.Services;
+
+namespace WpfApp4.ViewModels;
+
+/// <summary>CP/M screen: the shared raster machine screen plus drive A: and .COM loading.</summary>
+public sealed partial class CpmViewModel : RasterMachineViewModel, IEmulatorProgramController, IEmulatorExpansionController
+{
+    /// <summary>Expansion id that stands for the drive's write enable switch.</summary>
+    public const string DriveWriteExpansionId = "drive-a-write";
+
+    private readonly CpmEmulatorSession _session;
+
+    public CpmViewModel(CpmEmulatorSession session, IUserSettingsService userSettingsService, ILocalizationService localizationService)
+        : base(session, userSettingsService, localizationService, "cpm", "Nav_Cpm", "0100")
+    {
+        _session = session;
+        OnMachineTick();
+    }
+
+    public override string StateFileExtension => ".cpmstate";
+
+    public override string InputLabel => Loc.GetString("Cpm_InputLabel");
+
+    public override string DebuggerButtonText => Loc.GetString("Cpm_DebugButton");
+
+    public string? ProgramError { get; private set; }
+
+    [ObservableProperty]
+    public partial string DrivePathText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string MachineNoteText { get; set; } = string.Empty;
+
+    public bool IsDriveWritable
+    {
+        get => _session.IsDriveWritable;
+        set
+        {
+            _session.SetDriveWritable(value);
+            OnMachineTick();
+        }
+    }
+
+    public IReadOnlyList<EmulatorExpansion> Expansions =>
+    [
+        new(DriveWriteExpansionId, Loc.GetString("Cpm_DriveWritableLabel"), true, _session.IsDriveWritable, null),
+    ];
+
+    /// <summary>Unlike plug-in hardware, allowing writes does not restart the machine.</summary>
+    public bool SetExpansionAttached(string id, bool attached)
+    {
+        if (!string.Equals(id, DriveWriteExpansionId, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        IsDriveWritable = attached;
+        return true;
+    }
+
+    /// <summary>The "disk" in drive A: is a folder.</summary>
+    public override bool InsertDisk(string filePath, int driveIndex = 0)
+    {
+        if (driveIndex != 0 || !_session.MountDrive(filePath))
+        {
+            StatusMessage = Loc.GetString("Cpm_FolderNotFound");
+            return false;
+        }
+
+        StatusMessage = Loc.GetString("Cpm_FolderMounted");
+        OnMachineTick();
+        return true;
+    }
+
+    public override bool EjectDisk(int driveIndex = 0)
+    {
+        if (driveIndex != 0)
+        {
+            return false;
+        }
+
+        _session.UseDefaultDrive();
+        StatusMessage = string.Empty;
+        OnMachineTick();
+        return true;
+    }
+
+    public override EmulatorRuntimeStatus GetStatus() => base.GetStatus() with { MountedDiskPath = _session.DriveDirectory };
+
+    public bool LoadProgram(string filePath, ushort loadAddress, ushort? startAddress = null)
+    {
+        ProgramError = null;
+        if (!IsPoweredOn)
+        {
+            return FailProgram(Loc.GetString("Machine_PoweredOffBanner"));
+        }
+
+        if (loadAddress != CpmMachine.ProgramAddress || (startAddress ?? CpmMachine.ProgramAddress) != CpmMachine.ProgramAddress)
+        {
+            return FailProgram(Loc.GetString("Cpm_ProgramAddress"));
+        }
+
+        try
+        {
+            if (new FileInfo(filePath).Length is < 1 or > CpmMachine.MaximumProgramSize)
+            {
+                return FailProgram(Loc.GetString("Cpm_ProgramDoesNotFit"));
+            }
+
+            _session.StartProgram(File.ReadAllBytes(filePath));
+            StatusMessage = Loc.Format("Cpm_ProgramStartedFormat", Path.GetFileName(filePath));
+            Present();
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return FailProgram(Loc.Format("Emulator_FileErrorFormat", Path.GetFileName(filePath)));
+        }
+    }
+
+    protected override void OnMachineTick()
+    {
+        // The base class can call this before the constructor above has finished.
+        if (_session is null)
+        {
+            return;
+        }
+
+        DrivePathText = _session.DriveDirectory;
+        OnPropertyChanged(nameof(IsDriveWritable));
+        MachineNoteText = _session.IsHalted ? Loc.GetString("Cpm_Halted") : string.Empty;
+    }
+
+    private bool FailProgram(string message)
+    {
+        ProgramError = message;
+        StatusMessage = message;
+        return false;
+    }
+
+    [RelayCommand]
+    private void MountFolder()
+    {
+        OpenFolderDialog dialog = new();
+        if (dialog.ShowDialog() == true)
+        {
+            _ = InsertDisk(dialog.FolderName);
+        }
+    }
+
+    [RelayCommand]
+    private void DefaultFolder() => _ = EjectDisk();
+
+    [RelayCommand]
+    private void LoadProgramFile()
+    {
+        OpenFileDialog dialog = new() { Filter = Loc.GetString("Cpm_ProgramFilter") };
+        if (dialog.ShowDialog() == true)
+        {
+            _ = LoadProgram(dialog.FileName, CpmMachine.ProgramAddress);
+        }
+    }
+
+    [RelayCommand]
+    private void SendControlC() => _ = SendText("\u0003");
+}

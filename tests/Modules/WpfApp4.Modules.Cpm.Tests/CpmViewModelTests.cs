@@ -1,0 +1,244 @@
+using System.IO;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using WpfApp4.Modules.Cpm.Services;
+using WpfApp4.Services;
+using WpfApp4.ViewModels;
+using Xunit;
+using static WpfApp4.Modules.Cpm.Tests.Stubs;
+
+namespace WpfApp4.Modules.Cpm.Tests;
+
+public sealed class CpmViewModelTests : IDisposable
+{
+    // MVI C,9 / LXI D,0109h / CALL 5 / RST 0 / "Hello$"
+    private static readonly byte[] Hello = [0x0E, 0x09, 0x11, 0x09, 0x01, 0xCD, 0x05, 0x00, 0xC7, .. "Hello$"u8];
+
+    private readonly string _folder = Directory.CreateTempSubdirectory("cpm-vm").FullName;
+    private readonly StubUserSettingsService _settings = new();
+    private readonly CpmEmulatorSession _session;
+    private readonly CpmViewModel _vm;
+
+    public CpmViewModelTests()
+    {
+        _session = new CpmEmulatorSession(PathOf("default-drive"));
+        _vm = new CpmViewModel(_session, _settings, new StubLocalizationService());
+        _ = _vm.Start();
+    }
+
+    public void Dispose()
+    {
+        _vm.Dispose();
+        Directory.Delete(_folder, recursive: true);
+    }
+
+    private string PathOf(string name) => Path.Combine(_folder, name);
+
+    private void Run(int frames = 10)
+    {
+        for (int i = 0; i < frames; i++)
+        {
+            _vm.StepSingleFrame();
+        }
+    }
+
+    private string Screen => _vm.GetStatus().ScreenText!;
+
+    [Fact]
+    public void BootsToThePromptAndRunsACommand()
+    {
+        Run();
+        Assert.Equal("WpfApp4 CP/M-lite 2.2 (Zilog Z80)\nA>", Screen);
+
+        Assert.True(_vm.SendText("help\n"));
+        Run();
+
+        Assert.Contains("DIR [pattern]", Screen, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ProfileChangesTheProcessorOfTheDebugger()
+    {
+        Assert.Equal("Zilog Z80", _vm.CpuArchitecture);
+        Assert.Contains(_vm.ReadRegisters(), r => r.Name == "IX");
+
+        Assert.True(_vm.SelectProfile("cpm-8080"));
+        Run();
+
+        Assert.Equal("Intel 8080", _vm.CpuArchitecture);
+        Assert.EndsWith("Intel 8080", _vm.Debugger.Title, StringComparison.Ordinal);
+        Assert.DoesNotContain(_vm.ReadRegisters(), r => r.Name == "IX");
+        Assert.Contains("(Intel 8080)", Screen, StringComparison.Ordinal);
+        Assert.Equal("cpm-8080", _settings.Current.MachineProfiles["cpm"]);
+        _vm.IsDebuggerOpen = true;
+        Assert.StartsWith("PC:$F010", _vm.Debugger.RegistersSummary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LoadsAndRunsAComFileAndRefusesWrongAddressOrSize()
+    {
+        Run();
+        File.WriteAllBytes(PathOf("hello.com"), Hello);
+
+        Assert.False(_vm.LoadProgram(PathOf("hello.com"), 0x0200));
+        Assert.False(_vm.LoadProgram(PathOf("hello.com"), 0x0100, 0x0105));
+        File.WriteAllBytes(PathOf("empty.com"), []);
+        Assert.False(_vm.LoadProgram(PathOf("empty.com"), 0x0100));
+        File.WriteAllBytes(PathOf("big.com"), new byte[0xEF01]);
+        Assert.False(_vm.LoadProgram(PathOf("big.com"), 0x0100));
+        Assert.False(_vm.LoadProgram(PathOf("missing.com"), 0x0100));
+        Assert.NotNull(_vm.ProgramError);
+
+        Assert.True(_vm.LoadProgram(PathOf("hello.com"), 0x0100));
+        Run();
+
+        Assert.EndsWith("Hello\nA>", Screen, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ChosenFolderStartsWriteProtected_UntilTheUserAllowsWrites()
+    {
+        string drive = Directory.CreateDirectory(PathOf("mine")).FullName;
+        File.WriteAllBytes(Path.Combine(drive, "HELLO.COM"), Hello);
+        // make NEW.TXT
+        File.WriteAllBytes(PathOf("make.com"), [0x0E, 0x16, 0x11, 0x0B, 0x01, 0xCD, 0x05, 0x00, 0xC7, 0x00, 0x00, 0x00, .. "NEW     TXT"u8, .. new byte[24]]);
+        Run();
+
+        Assert.False(_vm.InsertDisk(PathOf("nowhere")));
+        Assert.False(_vm.InsertDisk(drive, 1));
+        Assert.True(_vm.InsertDisk(drive));
+        Assert.Equal(drive, _vm.GetStatus().MountedDiskPath);
+        Assert.False(_vm.IsDriveWritable);
+        Assert.True(_vm.SendText("hello\r"));
+        Run();
+        Assert.Contains("Hello", Screen, StringComparison.Ordinal);
+        Assert.True(_vm.LoadProgram(PathOf("make.com"), 0x0100));
+        Run();
+        Assert.False(File.Exists(Path.Combine(drive, "NEW.TXT")));
+
+        Assert.True(_vm.SetExpansionAttached("drive-a-write", true));
+        Assert.True(Assert.Single(_vm.Expansions).IsAttached);
+        Assert.False(_vm.SetExpansionAttached("other", true));
+        Assert.True(_vm.LoadProgram(PathOf("make.com"), 0x0100));
+        Run();
+        Assert.True(File.Exists(Path.Combine(drive, "NEW.TXT")));
+
+        Assert.True(_vm.EjectDisk());
+        Assert.Equal(_session.DefaultDriveDirectory, _vm.GetStatus().MountedDiskPath);
+        Assert.True(_vm.IsDriveWritable);
+    }
+
+    [Fact]
+    public void DriveAndProtectionSurviveReset()
+    {
+        string drive = Directory.CreateDirectory(PathOf("mine")).FullName;
+        Assert.True(_vm.InsertDisk(drive));
+
+        Assert.True(_vm.Reset());
+
+        Assert.Equal(drive, _session.DriveDirectory);
+        Assert.False(_session.IsDriveWritable);
+    }
+
+    [Theory]
+    [InlineData("cpm-z80")]
+    [InlineData("cpm-8080")]
+    public void SaveStateRestoresHalfTypedCommand(string profileId)
+    {
+        _ = _vm.SelectProfile(profileId);
+        Run();
+        Assert.True(_vm.SendText("hel"));
+        Run();
+        Assert.True(_vm.SaveStateToFile(PathOf("s.cpmstate")));
+        Assert.True(_vm.SendText("xx\r"));
+        Run();
+
+        Assert.True(_vm.LoadStateFromFile(PathOf("s.cpmstate")));
+        Assert.True(_vm.SendText("p\r"));
+        Run();
+
+        Assert.Contains("DIR [pattern]", Screen, StringComparison.Ordinal);
+        Assert.DoesNotContain("HELXX?", Screen, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("{")]
+    [InlineData("null")]
+    [InlineData("{\"Version\":1,\"ProfileId\":\"cpm-z80\"}")]
+    public void BrokenStateFileIsRejectedAndMachineKeepsRunning(string content)
+    {
+        Run();
+        File.WriteAllText(PathOf("bad.cpmstate"), content);
+
+        Assert.False(_vm.LoadStateFromFile(PathOf("bad.cpmstate")));
+
+        Assert.True(_vm.SendText("help\r"));
+        Run();
+        Assert.Contains("DIR [pattern]", Screen, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void InputThatDoesNotFitIsRefusedAsAWhole() =>
+        Assert.False(_vm.SendText(new string('a', CpmEmulatorSession.MaxPendingInput + 1)));
+
+    [Fact]
+    public void HaltedProcessorIsReported_AndResetRecovers()
+    {
+        File.WriteAllBytes(PathOf("halt.com"), [0x76]);
+        Assert.True(_vm.LoadProgram(PathOf("halt.com"), 0x0100));
+        Run();
+
+        Assert.True(_session.IsHalted);
+        Assert.Equal("Cpm_Halted", _vm.MachineNoteText);
+
+        Assert.True(_vm.Reset());
+        Run();
+        Assert.False(_session.IsHalted);
+        Assert.EndsWith("A>", Screen, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DebuggerStopsAtBreakpoint()
+    {
+        File.WriteAllBytes(PathOf("hello.com"), Hello);
+        Assert.True(_vm.ToggleBreakpoint(0x0105));
+        Assert.True(_vm.LoadProgram(PathOf("hello.com"), 0x0100));
+
+        _vm.StepSingleFrame();
+
+        Assert.Equal(0x0105u, _vm.ReadRegisters().Single(r => r.Name == "PC").Value);
+        Assert.Contains("CALL", _vm.DisassembleAt(0x0105, 1), StringComparison.Ordinal);
+        _vm.StepInstruction(); // CALL 0005h
+        Assert.Equal(0x0005u, _vm.ReadRegisters().Single(r => r.Name == "PC").Value);
+        _vm.StepInstruction(); // the host BDOS runs and returns
+        Assert.Contains("Hello", Screen, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ScreenshotIsAPng()
+    {
+        Run();
+
+        Assert.True(_vm.SaveScreenshotToFile(PathOf("s.png")));
+        Assert.Equal([0x89, 0x50, 0x4E, 0x47], File.ReadAllBytes(PathOf("s.png")).Take(4).ToArray());
+        Assert.False(_vm.StartWavRecording(PathOf("s.wav")));
+    }
+
+    [Fact]
+    public void ModuleRegistersViewModelAsRuntimeController()
+    {
+        CpmModule module = new();
+        ServiceCollection services = new();
+        services.AddSingleton<IUserSettingsService>(_settings);
+        services.AddSingleton<ILocalizationService, StubLocalizationService>();
+        module.RegisterServices(services, new ConfigurationBuilder().Build());
+        using ServiceProvider provider = services.BuildServiceProvider();
+
+        IEmulatorRuntimeController controller = provider.GetRequiredService<IEmulatorRuntimeController>();
+
+        Assert.Same(provider.GetRequiredService<CpmViewModel>(), controller);
+        Assert.Equal("cpm", controller.MachineId);
+        Assert.Equal("cpm", module.Id);
+    }
+}
