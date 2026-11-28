@@ -23,24 +23,24 @@ Pierwszy import: ma sprawdzić wzorzec modułu na najmniejszym przykładzie.
 
 ## Moduł i UI
 
-- [ ] **T01.09** Nowy moduł `src/Modules/WpfApp4.Modules.*` zarejestrowany w `App:Modules` i w kopiowaniu zależności w `WpfApp4.csproj`; testy w `tests/Modules/`.
-- [ ] **T01.10** Kontrakty: Runtime, Capture, DisplayOptions, Speed, ProfileSelector, State, Debugger; Joystick i Cartridge tylko, gdy maszyna je miała.
-- [ ] **T01.11** MVVM bez code-behind, pędzle przez `DynamicResource`, wszystkie napisy w `Strings.resx` i `Strings.pl.resx`.
-- [ ] **T01.12** Peryferia zachowują się jak oryginalny sprzęt; źródło podane, a osobliwość pokryta testem.
+- [x] **T01.09** Nowy moduł `src/Modules/WpfApp4.Modules.*` zarejestrowany w `App:Modules` i w kopiowaniu zależności w `WpfApp4.csproj`; testy w `tests/Modules/`. — _dowód: WpfApp4.Modules.Console6502: App:Modules, ProjectReference, _AppModuleProject i kopie zależności (build i publish), pulpit; testy w tests/Modules (16/16)._
+- [x] **T01.10** Kontrakty: Runtime, Capture, DisplayOptions, Speed, ProfileSelector, State, Debugger; Joystick i Cartridge tylko, gdy maszyna je miała. — _dowód: Runtime, Capture (WAV zwraca false: brak dźwięku), DisplayOptions, Speed, ProfileSelector, State, Debugger i nowy ProgramController; bez Joystick i Cartridge._
+- [x] **T01.11** MVVM bez code-behind, pędzle przez `DynamicResource`, wszystkie napisy w `Strings.resx` i `Strings.pl.resx`. — _dowód: Code-behind tylko InitializeComponent; napisy w Strings.resx i Strings.pl.resx (w tym filtr .bin). Etykiety techniczne debuggera (BP $, RAM $, PNG) bez tłumaczenia; kolory obudowy ekranu jak w pozostałych widokach._
+- [x] **T01.12** Peryferia zachowują się jak oryginalny sprzęt; źródło podane, a osobliwość pokryta testem. — _dowód: Peryferium to port konsoli z wpf-app ($D000 dane, $D001 status). Osobliwość: odczyt danych zjada znak; debugger go nie czyta (testy DebuggerPeekDoesNotConsumeConsoleInput i DebuggerStops...)._
 
 ## MCP aplikacji
 
-- [ ] **T01.13** `emulator_control` i `emulator_media` obsługują nowe `machineId`; opisy narzędzi w `McpServerHostedService.cs` zaktualizowane.
-- [ ] **T01.14** W działającej aplikacji przez MCP sprawdzone: boot, `send_text`, zrzut ekranu, save/load state, debugger i każdy nośnik maszyny.
-- [ ] **T01.15** Regresja przez MCP: po uruchomieniu nowej maszyny pozostałe nadal startują (zrzut ekranu każdej).
+- [x] **T01.13** `emulator_control` i `emulator_media` obsługują nowe `machineId`; opisy narzędzi w `McpServerHostedService.cs` zaktualizowane. — _dowód: machineId console6502 w opisach obu narzędzi; nowa akcja emulator_media program_load z loadAddress i startAddress._
+- [x] **T01.14** W działającej aplikacji przez MCP sprawdzone: boot, `send_text`, zrzut ekranu, save/load state, debugger i każdy nośnik maszyny. — _dowód: Skrypt MCP na działającej aplikacji, 10/10: boot, send_text, save/load, program_load (też odrzucenie poza RAM), debugger, pamięć, breakpoint, reset; zrzut interfejsu obejrzany._
+- [x] **T01.15** Regresja przez MCP: po uruchomieniu nowej maszyny pozostałe nadal startują (zrzut ekranu każdej). — _dowód: smoke.py 7/7 (katalog T01-console6502 w %LOCALAPPDATA%); 5 rozmiarów PNG jak we wzorcu T00, C64 różni się fazą kursora (obejrzany)._
 
 ## Zamknięcie
 
-- [ ] **T01.16** `emulation-checklist.ps1 new/set` i wiersz w `machines-roadmap.md`; żadna funkcja nie jest `implemented` bez sprawdzenia w kodzie.
-- [ ] **T01.17** (bramka) `import_verify` zielone na końcowym stanie (build 0 ostrzeżeń, testy, checklista, brak ROM-ów w gicie).
-- [ ] **T01.18** Osobny commit (lub gałąź `import/...`) tylko z tym zadaniem; bez plików z `roms/`.
+- [x] **T01.16** `emulation-checklist.ps1 new/set` i wiersz w `machines-roadmap.md`; żadna funkcja nie jest `implemented` bez sprawdzenia w kodzie. — _dowód: emulation-checklist.ps1 new/set/validate (7 maszyn OK) i wiersz w machines-roadmap.md; telemetria oznaczona partial._
+- [x] **T01.17** (bramka) `import_verify` zielone na końcowym stanie (build 0 ostrzeżeń, testy, checklista, brak ROM-ów w gicie). — _dowód: import_verify zielone na końcowym stanie: build 0 ostrzeżeń, testy, checklista, strażnik ROM/fontów._
+- [x] **T01.18** Osobny commit (lub gałąź `import/...`) tylko z tym zadaniem; bez plików z `roms/`. — _dowód: Gałąź import/T01-console6502 z osobnymi commitami zadania; w indeksie brak plików z roms/, ROM-ów, fontów i zrzutów._
 
 ## Specyficzne
 
-- [ ] **T01.19** Wczytywanie programu `.bin` z UI i z MCP.
-- [ ] **T01.20** Wzorzec nowej maszyny poprawiony o to, co wyszło w praktyce.
+- [x] **T01.19** Wczytywanie programu `.bin` z UI i z MCP. — _dowód: Z UI: przycisk Wczytaj .bin z adresami; z MCP: emulator_media program_load, sprawdzone na działającej aplikacji._
+- [x] **T01.20** Wzorzec nowej maszyny poprawiony o to, co wyszło w praktyce. — _dowód: new-machine-pattern.md uzupełniony: dispatcher aplikacji, plastry cyklowe 6502, odczyty z efektami ubocznymi, licznik modułów w teście DI, kontrakt i akcja MCP._

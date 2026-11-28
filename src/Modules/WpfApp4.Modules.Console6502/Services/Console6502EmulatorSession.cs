@@ -1,0 +1,378 @@
+using System.IO;
+using System.Text.Json;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Cpu.Mos6502;
+using WpfApp4.Emu.Machines.Console6502;
+using WpfApp4.RasterDisplay.Glyphs;
+using WpfApp4.Services;
+
+namespace WpfApp4.Modules.Console6502.Services;
+
+/// <summary>Contents of a <c>.c65state</c> file.</summary>
+public sealed record Console6502SaveState(
+    int Version, string ProfileId, long TotalCycles, CpuSnapshot Cpu, byte[] Ram,
+    byte[] Screen, int CursorColumn, int CursorRow, byte[] PendingInput);
+
+/// <summary>
+/// Thread-safe host of the Console 6502: 60 Hz stepping, input queue, text screen rendering with the built-in
+/// retro font, debugger access, raw program loading and save states.
+/// </summary>
+public sealed class Console6502EmulatorSession
+{
+    public const int FrameWidth = TextScreen.Columns * 8;
+    public const int FrameHeight = TextScreen.Rows * 16;
+    public const int FramesPerSecond = 60;
+    public const int MaxPendingInput = 4096;
+    private const int SaveStateVersion = 1;
+    private const int InputSliceCycles = 256;
+    private const long MaxStateFileBytes = 1024 * 1024;
+    private const uint Background = 0xFF101418;
+    private const uint Foreground = 0xFFD8DEE4;
+
+    private readonly Lock _sync = new();
+    private readonly HashSet<ushort> _breakpoints = [];
+    private readonly Queue<byte> _pendingInput = new();
+    private TextScreen _screen = new();
+    private Console6502Machine _machine;
+    private byte? _byteInPort;
+    private long _version;
+
+    public Console6502EmulatorSession()
+    {
+        SelectedProfile = Console6502Profile.All[0];
+        _machine = CreateMachine(SelectedProfile, _screen);
+    }
+
+    public Console6502Profile SelectedProfile { get; private set; }
+
+    public long TotalCycles { get; private set; }
+
+    public bool BreakpointHit { get; private set; }
+
+    /// <summary>Power cycle: a new machine with cleared RAM and screen. Breakpoints are kept.</summary>
+    public void Reconfigure(Console6502Profile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        lock (_sync)
+        {
+            TextScreen screen = new();
+            _machine = CreateMachine(profile, screen);
+            _screen = screen;
+            SelectedProfile = profile;
+            _pendingInput.Clear();
+            _byteInPort = null;
+            TotalCycles = 0;
+            BreakpointHit = false;
+            _version++;
+        }
+    }
+
+    public void Reset() => Reconfigure(SelectedProfile);
+
+    /// <summary>Runs one 1/60 s frame. Returns true when it stopped on a breakpoint.</summary>
+    public bool StepFrame()
+    {
+        lock (_sync)
+        {
+            BreakpointHit = false;
+            long budget = SelectedProfile.ClockHz / FramesPerSecond;
+            long executed = 0;
+            while (executed < budget && !BreakpointHit)
+            {
+                FeedInputUnsafe();
+                long cycles = _breakpoints.Count > 0
+                    ? StepInstructionUnsafe()
+                    : _machine.Machine.Run(Math.Min(InputSliceCycles, budget - executed), CancellationToken.None).CyclesExecuted;
+                if (cycles <= 0)
+                {
+                    break;
+                }
+
+                executed += cycles;
+                BreakpointHit = _breakpoints.Contains((ushort)_machine.Machine.Cpu.ProgramCounter);
+            }
+
+            TotalCycles += executed;
+            _version++;
+            return BreakpointHit;
+        }
+    }
+
+    public void StepInstruction()
+    {
+        lock (_sync)
+        {
+            BreakpointHit = false;
+            FeedInputUnsafe();
+            TotalCycles += StepInstructionUnsafe();
+            _version++;
+        }
+    }
+
+    /// <summary>Queues printable ASCII, CR and backspace; LF becomes CR. Returns false if nothing was accepted.</summary>
+    public bool TypeText(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        lock (_sync)
+        {
+            bool accepted = false;
+            foreach (char raw in text.Replace("\r\n", "\r", StringComparison.Ordinal))
+            {
+                char c = raw == '\n' ? '\r' : raw;
+                if ((c is >= ' ' and <= '~' or '\r' or '\b') && _pendingInput.Count < MaxPendingInput)
+                {
+                    _pendingInput.Enqueue((byte)c);
+                    accepted = true;
+                }
+            }
+
+            return accepted;
+        }
+    }
+
+    public string ReadScreenText()
+    {
+        lock (_sync)
+        {
+            return _screen.ReadText();
+        }
+    }
+
+    /// <summary>Draws the screen when it changed since <paramref name="lastVersion"/>.</summary>
+    public bool TryRender(ref long lastVersion, Span<uint> bgra)
+    {
+        if (bgra.Length != FrameWidth * FrameHeight)
+        {
+            throw new ArgumentException("The buffer must hold one 640x400 frame.", nameof(bgra));
+        }
+
+        lock (_sync)
+        {
+            if (lastVersion == _version)
+            {
+                return false;
+            }
+
+            lastVersion = _version;
+            RenderUnsafe(bgra);
+            return true;
+        }
+    }
+
+    public void LoadProgram(byte[] program, ushort loadAddress, ushort? startAddress)
+    {
+        ArgumentNullException.ThrowIfNull(program);
+        lock (_sync)
+        {
+            _machine.LoadProgram(loadAddress, program, startAddress);
+            _version++;
+        }
+    }
+
+    public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
+    {
+        lock (_sync)
+        {
+            IDebuggableCpu cpu = (IDebuggableCpu)_machine.Machine.Cpu;
+            return
+            [
+                new("PC", (uint)cpu.GetRegister("PC"), 16),
+                new("A", (uint)cpu.GetRegister("A"), 8),
+                new("X", (uint)cpu.GetRegister("X"), 8),
+                new("Y", (uint)cpu.GetRegister("Y"), 8),
+                new("SP", (uint)cpu.GetRegister("SP"), 8),
+                new("P", (uint)cpu.GetRegister("P"), 8),
+            ];
+        }
+    }
+
+    public byte[] ReadMemory(ushort address, int length)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
+        lock (_sync)
+        {
+            byte[] data = new byte[length];
+            for (int i = 0; i < length; i++)
+            {
+                data[i] = _machine.Peek(unchecked((ushort)(address + i)));
+            }
+
+            return data;
+        }
+    }
+
+    public string DisassembleAt(ushort address, int instructionCount)
+    {
+        lock (_sync)
+        {
+            return Disassembler6502.Disassemble(
+                address, instructionCount, _machine.Peek, (ushort)_machine.Machine.Cpu.ProgramCounter, _breakpoints);
+        }
+    }
+
+    public bool ToggleBreakpoint(ushort address)
+    {
+        lock (_sync)
+        {
+            if (_breakpoints.Add(address))
+            {
+                return true;
+            }
+
+            _ = _breakpoints.Remove(address);
+            return false;
+        }
+    }
+
+    public void ClearBreakpoints()
+    {
+        lock (_sync)
+        {
+            _breakpoints.Clear();
+            BreakpointHit = false;
+        }
+    }
+
+    public IReadOnlyList<ushort> GetBreakpoints()
+    {
+        lock (_sync)
+        {
+            return [.. _breakpoints.Order()];
+        }
+    }
+
+    public byte[] SaveState()
+    {
+        lock (_sync)
+        {
+            byte[] ram = new byte[Console6502Machine.RamLength];
+            for (int i = 0; i < ram.Length; i++)
+            {
+                ram[i] = _machine.Peek((ushort)i);
+            }
+
+            // A byte already handed to the console but not read by the program goes back to the head of the queue.
+            byte[] pending = _byteInPort is { } waiting && _machine.Console.HasInput
+                ? [waiting, .. _pendingInput]
+                : [.. _pendingInput];
+
+            return JsonSerializer.SerializeToUtf8Bytes(new Console6502SaveState(
+                SaveStateVersion, SelectedProfile.Id, TotalCycles, _machine.Machine.Cpu.Capture(), ram,
+                _screen.Cells.ToArray(), _screen.CursorColumn, _screen.CursorRow, pending));
+        }
+    }
+
+    /// <summary>Restores a state. The running machine is replaced only after the whole file was accepted.</summary>
+    /// <exception cref="InvalidDataException">The file is not a usable Console 6502 state.</exception>
+    public void LoadState(byte[] data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        if (data.Length > MaxStateFileBytes)
+        {
+            throw new InvalidDataException("The save state file is too large.");
+        }
+
+        try
+        {
+            Console6502SaveState? state = JsonSerializer.Deserialize<Console6502SaveState>(data);
+            if (state is not { Version: SaveStateVersion, Cpu: not null, Screen: not null }
+                || Console6502Profile.FindById(state.ProfileId) is not { } profile
+                || state.Ram is not { Length: Console6502Machine.RamLength }
+                || state.PendingInput is not { Length: <= MaxPendingInput + 1 }
+                || state.TotalCycles < 0)
+            {
+                throw new InvalidDataException("Not a Console 6502 save state.");
+            }
+
+            TextScreen screen = new();
+            Console6502Machine machine = CreateMachine(profile, screen);
+            for (int i = 0; i < state.Ram.Length; i++)
+            {
+                machine.Machine.Bus.Write((uint)i, state.Ram[i]);
+            }
+
+            screen.Restore(state.Screen, state.CursorColumn, state.CursorRow);
+            machine.Machine.Cpu.Restore(state.Cpu);
+
+            lock (_sync)
+            {
+                _machine = machine;
+                _screen = screen;
+                SelectedProfile = profile;
+                _pendingInput.Clear();
+                foreach (byte value in state.PendingInput)
+                {
+                    _pendingInput.Enqueue(value);
+                }
+
+                _byteInPort = null;
+                TotalCycles = state.TotalCycles;
+                BreakpointHit = false;
+                _version++;
+            }
+        }
+        catch (Exception ex) when (ex is JsonException or ArgumentException)
+        {
+            throw new InvalidDataException("Not a Console 6502 save state.", ex);
+        }
+    }
+
+    private static Console6502Machine CreateMachine(Console6502Profile profile, TextScreen screen)
+    {
+        Console6502Machine machine = Console6502Machine.Create(profile.ClockHz);
+        machine.Console.OutputByte += screen.Write;
+        return machine;
+    }
+
+    // The 6502 core runs in cycle slices: keep going until the instruction is complete, so that
+    // single steps and breakpoints always land on an instruction boundary.
+    private long StepInstructionUnsafe()
+    {
+        ICpuInstructionSlice? slice = _machine.Machine.Cpu as ICpuInstructionSlice;
+        long cycles = 0;
+        long executed;
+        do
+        {
+            executed = _machine.Machine.Run(1, CancellationToken.None).CyclesExecuted;
+            cycles += executed;
+        }
+        while (executed > 0 && slice is { IsInstructionSliceContinuation: true });
+
+        return cycles;
+    }
+
+    // One byte at a time, so that at most one unread byte lives outside the host queue.
+    private void FeedInputUnsafe()
+    {
+        if (!_machine.Console.HasInput && _pendingInput.TryPeek(out byte value) && _machine.Console.TryEnqueueInput(value))
+        {
+            _ = _pendingInput.Dequeue();
+            _byteInPort = value;
+        }
+    }
+
+    private void RenderUnsafe(Span<uint> bgra)
+    {
+        RasterGlyphFont font = BuiltInRetroFont.Instance;
+        ReadOnlySpan<byte> cells = _screen.Cells;
+        for (int row = 0; row < TextScreen.Rows; row++)
+        {
+            for (int column = 0; column < TextScreen.Columns; column++)
+            {
+                ReadOnlySpan<byte> glyph = font.GetGlyphRows(cells[(row * TextScreen.Columns) + column]);
+                bool isCursor = row == _screen.CursorRow && column == _screen.CursorColumn;
+                for (int y = 0; y < font.GlyphHeight; y++)
+                {
+                    // The cursor is a steady underline on the two bottom rows of its cell.
+                    int bits = isCursor && y >= font.GlyphHeight - 2 ? 0xFF : glyph[y];
+                    int offset = (((row * font.GlyphHeight) + y) * FrameWidth) + (column * font.GlyphWidth);
+                    for (int x = 0; x < font.GlyphWidth; x++)
+                    {
+                        bgra[offset + x] = (bits & (0x80 >> x)) != 0 ? Foreground : Background;
+                    }
+                }
+            }
+        }
+    }
+}

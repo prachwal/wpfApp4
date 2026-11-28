@@ -41,6 +41,10 @@ public sealed class Console6502Machine
         return new Console6502Machine(machine, console);
     }
 
+    /// <summary>Side-effect free read for debuggers: reading the console registers would consume input, so they read 0.</summary>
+    public byte Peek(ushort address) =>
+        address is ConsoleStart or ConsoleStart + 1 ? (byte)0 : Machine.Bus.Read(address);
+
     /// <summary>Copies a raw binary into RAM and sets the program counter. Nothing changes if it does not fit.</summary>
     public void LoadProgram(ushort loadAddress, ReadOnlySpan<byte> program, ushort? startAddress = null)
     {

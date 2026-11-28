@@ -115,6 +115,18 @@ public interface IEmulatorCartridgeController
 }
 
 /// <summary>
+/// Optional contract for machines that load a raw program straight into RAM.
+/// </summary>
+public interface IEmulatorProgramController
+{
+    /// <summary>Why the last load returned false, in the user's language.</summary>
+    string? ProgramError { get; }
+
+    /// <summary>Copies the file to <paramref name="loadAddress"/> and jumps to the start address (default: load address).</summary>
+    bool LoadProgram(string filePath, ushort loadAddress, ushort? startAddress = null);
+}
+
+/// <summary>
 /// Machine-agnostic model / ROM profile selection and persistence contract.
 /// </summary>
 public interface IEmulatorProfileSelector

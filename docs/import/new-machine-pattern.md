@@ -31,6 +31,9 @@ Numery linii z 2026-11-28; szukaj po `Atari800` / `atari800`.
   `GetResourceDictionaryUris`, `RegisterCommands` (`nav.x`).
 - `RegisterServices` musi rejestrować ViewModel także jako `IEmulatorRuntimeController`,
   inaczej MCP nie widzi maszyny (C; łapie to też `EmulationChecklistTests`).
+- Wątek emulacji startuj tylko z `Application.Current?.Dispatcher`; dispatcher wątku testowego daje niestabilne testy.
+- CPU 6502 działa plastrami cyklowymi: krok debuggera i breakpointy idą w pętli do `IsInstructionSliceContinuation == false`.
+- Debugger nie może czytać rejestrów z efektami ubocznymi (np. odczyt danych konsoli zjada wejście).
 - `Resources/XTemplates.xaml` z `DataTemplate` ViewModel → View (bez tego pusty ekran, C).
 - `Views/XView.xaml.cs`: tylko `InitializeComponent()`.
 - `MachineId` unikalny: MCP bierze pierwszy pasujący, a po nim zapisują się ustawienia profilu (C).
@@ -46,8 +49,14 @@ Numery linii z 2026-11-28; szukaj po `Atari800` / `atari800`.
 
 - `tests/WpfApp4.Tests/ModuleLoaderTests.cs`: wiersz w `ExpectedModules` i lista kolejności ID.
 - `tests/WpfApp4.Tests/ViewModelsTests.cs`: etykiety nawigacji PL i EN w kolejności `Order`.
+- `tests/WpfApp4.Tests/DependencyInjectionTests.cs`: liczba modułów wpisana na sztywno.
 - `tests/WpfApp4.Tests/EmulationChecklistTests.cs`: nie zmieniamy; pada, gdy checklista nie zgadza się z kontraktami.
 - Testy modułu: rejestracja modułu oraz start na prawdziwym ROM-ie (pomijany, gdy brak pliku).
+
+## MCP dla nośników bez kontraktu
+
+Nowa funkcja użytkowa potrzebuje kontraktu w `EmulatorExtensionContracts.cs` i akcji w `McpServerHostedService`
+(przykład: `IEmulatorProgramController` i `emulator_media` → `program_load`).
 
 ## Dokumentacja i weryfikacja
 

@@ -25,6 +25,7 @@ public sealed class ModuleLoaderTests : IDisposable
         ("zxspectrum", "ZX Spectrum", @"WpfApp4.Modules.ZxSpectrum\WpfApp4.Modules.ZxSpectrum.dll", 60, "Nav_ZxSpectrum", "\uE7F8", "WpfApp4.ViewModels.ZxSpectrumViewModel", "pack://application:,,,/WpfApp4.Modules.ZxSpectrum;component/Resources/ZxSpectrumTemplates.xaml", "nav.zxspectrum"),
         ("kaypro", "Kaypro II / 4", @"WpfApp4.Modules.Kaypro\WpfApp4.Modules.Kaypro.dll", 61, "Nav_Kaypro", "\uE7F4", "WpfApp4.ViewModels.KayproViewModel", "pack://application:,,,/WpfApp4.Modules.Kaypro;component/Resources/KayproTemplates.xaml", "nav.kaypro"),
         ("atari800", "Atari 800 / 800XL", @"WpfApp4.Modules.Atari800\WpfApp4.Modules.Atari800.dll", 62, "Nav_Atari800", "\uE7FC", "WpfApp4.ViewModels.Atari800ViewModel", "pack://application:,,,/WpfApp4.Modules.Atari800;component/Resources/Atari800Templates.xaml", "nav.atari800"),
+        ("console6502", "6502 Console", @"WpfApp4.Modules.Console6502\WpfApp4.Modules.Console6502.dll", 63, "Nav_Console6502", "\uE756", "WpfApp4.ViewModels.Console6502ViewModel", "pack://application:,,,/WpfApp4.Modules.Console6502;component/Resources/Console6502Templates.xaml", "nav.console6502"),
         ("media", "Media Explorer", @"WpfApp4.Modules.Media\WpfApp4.Modules.Media.dll", 70, "Nav_Media", "\uEDA2", "WpfApp4.ViewModels.MediaViewModel", "pack://application:,,,/WpfApp4.Modules.Media;component/Views/MediaTemplates.xaml", "nav.media"),
         ("music", "Music Player", @"WpfApp4.Modules.Music\WpfApp4.Modules.Music.dll", 75, "Nav_Music", "\uE8D6", "WpfApp4.ViewModels.MusicViewModel", "pack://application:,,,/WpfApp4.Modules.Music;component/Views/MusicTemplates.xaml", "nav.music"),
         ("settings", "Settings", @"WpfApp4.Modules.Settings\WpfApp4.Modules.Settings.dll", 100, "Nav_Settings", "\uE713", "WpfApp4.ViewModels.SettingsViewModel", "pack://application:,,,/WpfApp4.Modules.Settings;component/Views/SettingsTemplates.xaml", "nav.settings")
@@ -254,6 +255,6 @@ public sealed class ModuleLoaderTests : IDisposable
         ModuleCatalog catalog = ModuleLoader.LoadModules(configuration, NullLogger.Instance, AppContext.BaseDirectory);
 
         Assert.Equal(ExpectedModules.Length, catalog.LoadedModules.Count);
-        Assert.Equal(["home", "workspace", "diagnostics", "emulator", "amstrad", "msx", "raster-display", "zxspectrum", "kaypro", "atari800", "media", "music", "settings"], catalog.LoadedModules.Select(m => m.Id));
+        Assert.Equal(["home", "workspace", "diagnostics", "emulator", "amstrad", "msx", "raster-display", "zxspectrum", "kaypro", "atari800", "console6502", "media", "music", "settings"], catalog.LoadedModules.Select(m => m.Id));
     }
 }

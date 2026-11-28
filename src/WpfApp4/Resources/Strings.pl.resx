@@ -1309,4 +1309,40 @@
   <data name="Zx_ErrorMdrNotSaved" xml:space="preserve">
     <value>Nie zapisano kartridża „{0}”. {1}</value>
   </data>
+  <data name="Nav_Console6502" xml:space="preserve">
+    <value>Konsola 6502</value>
+  </data>
+  <data name="Console6502_ProgramHeader" xml:space="preserve">
+    <value>Program binarny</value>
+  </data>
+  <data name="Console6502_ProgramHint" xml:space="preserve">
+    <value>Surowy plik .bin kopiowany do RAM ($0000-$7FFF). Adresy szesnastkowo.</value>
+  </data>
+  <data name="Console6502_LoadAddressLabel" xml:space="preserve">
+    <value>Adres ładowania $</value>
+  </data>
+  <data name="Console6502_StartAddressLabel" xml:space="preserve">
+    <value>Adres startu $</value>
+  </data>
+  <data name="Console6502_LoadProgramButton" xml:space="preserve">
+    <value>Wczytaj .bin…</value>
+  </data>
+  <data name="Console6502_ProgramLoadedFormat" xml:space="preserve">
+    <value>Wczytano {0} pod ${1}.</value>
+  </data>
+  <data name="Console6502_ProgramDoesNotFit" xml:space="preserve">
+    <value>Program nie mieści się w RAM ($0000-$7FFF).</value>
+  </data>
+  <data name="Console6502_BadAddress" xml:space="preserve">
+    <value>Podaj adres szesnastkowy, np. 0200.</value>
+  </data>
+  <data name="Console6502_FileErrorFormat" xml:space="preserve">
+    <value>Nie można użyć pliku {0}.</value>
+  </data>
+  <data name="Console6502_InputLabel" xml:space="preserve">
+    <value>Wejście konsoli:</value>
+  </data>
+  <data name="Console6502_ProgramFilter" xml:space="preserve">
+    <value>Programy binarne (*.bin)|*.bin|Wszystkie pliki (*.*)|*.*</value>
+  </data>
 </root>

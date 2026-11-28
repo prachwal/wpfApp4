@@ -466,8 +466,10 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 ["type"] = "object",
                 ["properties"] = new JsonObject
                 {
-                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800'). Defaults to the active emulator view." },
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "disk_insert", "disk_eject", "tape_load", "tape_play", "tape_stop", "tape_rewind", "tape_eject", "cartridge_insert", "cartridge_eject", "microdrive_insert", "microdrive_eject", "microdrive_new", "microdrive_save", "microdrive_protect") },
+                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502'). Defaults to the active emulator view." },
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "disk_insert", "disk_eject", "tape_load", "tape_play", "tape_stop", "tape_rewind", "tape_eject", "cartridge_insert", "cartridge_eject", "microdrive_insert", "microdrive_eject", "microdrive_new", "microdrive_save", "microdrive_protect", "program_load") },
+                    ["loadAddress"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 65535, ["description"] = "program_load: RAM address for the raw program (console6502: below $8000)." },
+                    ["startAddress"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 65535, ["description"] = "program_load: start address; defaults to loadAddress." },
                     ["writeProtected"] = new JsonObject { ["type"] = "boolean", ["description"] = "microdrive_protect: set or clear the cartridge write protection." },
                     ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Absolute path to a disk (.dsk/.trd/.d64/.atr), tape (.cdt/.tap/.t64), cartridge (.crt/.rom/.car) or Microdrive (.mdr) image." },
                     ["driveIndex"] = new JsonObject { ["type"] = "integer", ["default"] = 0 }
@@ -479,7 +481,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 ["type"] = "object",
                 ["properties"] = new JsonObject
                 {
-                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800'). Defaults to the active emulator view." },
+                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502'). Defaults to the active emulator view." },
                     ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "power_on", "power_off", "start", "stop", "send_text", "reset", "screenshot", "wav_start", "wav_stop", "select_profile", "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close", "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect", "debug_read_memory", "set_display", "set_speed", "set_joystick", "set_expansion") },
                     ["text"] = new JsonObject { ["type"] = "string", ["description"] = "Text/command to type into the emulator (e.g. '|CPM\\r' or 'DIR\\r')." },
                     ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Target file path for screenshot (.png), wav_start (.wav), or save_state/load_state." },
@@ -593,6 +595,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             "microdrive_protect" => GetOptionalBool(args, "writeProtected") is { } writeProtected
                 ? ApplyMicrodrive(controller, drives => drives.SetMicrodriveWriteProtection(driveIndex, writeProtected))
                 : throw new ArgumentException("Parameter 'writeProtected' is required for microdrive_protect."),
+            "program_load" => ApplyProgramLoad(controller, filePath, GetOptionalInt(args, "loadAddress"), GetOptionalInt(args, "startAddress")),
             _ => throw new ArgumentException($"Unsupported emulator_media action '{action}'.")
         };
 
@@ -605,6 +608,19 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             microdrives = (controller as IEmulatorMicrodriveController)?.Microdrives
                 .Select(d => new { driveIndex = d.Index, cartridge = d.CartridgeName, sectors = d.SectorCount, motorOn = d.IsMotorOn, writeProtected = d.IsWriteProtected, unsavedChanges = d.HasUnsavedChanges })
         };
+    }
+
+    private static bool ApplyProgramLoad(IEmulatorRuntimeController controller, string? filePath, int? loadAddress, int? startAddress)
+    {
+        IEmulatorProgramController programs = Require<IEmulatorProgramController>(controller);
+        if (string.IsNullOrWhiteSpace(filePath) || loadAddress is not (>= 0 and <= 0xFFFF) || startAddress is < 0 or > 0xFFFF)
+        {
+            throw new ArgumentException("program_load requires 'filePath' and 'loadAddress' (0-65535); 'startAddress' is optional.");
+        }
+
+        return programs.LoadProgram(filePath, (ushort)loadAddress.Value, (ushort?)startAddress)
+            ? true
+            : throw new ArgumentException(programs.ProgramError ?? "The program could not be loaded.");
     }
 
     private object HandleEmulatorControl(JsonObject args)

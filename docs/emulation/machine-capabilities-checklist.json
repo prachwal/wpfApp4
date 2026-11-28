@@ -396,6 +396,46 @@
         "Kaseta .cas (LoadTape zwraca false).",
         "Komunikat statusu RESET wpisany na sztywno."
       ]
+    },
+    {
+      "machineId": "console6502",
+      "displayName": "6502 Console",
+      "module": "WpfApp4.Modules.Console6502",
+      "cpu": "MOS 6502 (1/2/4 MHz)",
+      "video": "Terminal tekstowy 80x25 (font Spleen)",
+      "audio": "brak",
+      "models": [
+        "console6502-1mhz",
+        "console6502-2mhz",
+        "console6502-4mhz"
+      ],
+      "mediaFormats": [
+        ".bin"
+      ],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "partial",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "implemented",
+        "gamepadJoystickMapping": "n/a",
+        "winMmAudioWithUserSettings": "n/a",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "n/a",
+        "monochromePhosphorFilter": "implemented",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "implemented"
+      },
+      "platformSpecificTodo": [
+        "Telemetria pokazuje zegar i cykle, bez FPS."
+      ]
     }
   ],
   "futureMachinesFromWpfApp": [
