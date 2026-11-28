@@ -320,6 +320,120 @@ public sealed class ZxSpectrumViewModelTests
         Assert.False(restoredSession.IsKempstonAttached);
     }
 
+    private static void WriteAy(ZxBus bus, byte register, byte value)
+    {
+        bus.Out(0xFFFD, register);
+        bus.Out(0xBFFD, value);
+    }
+
+    [Fact]
+    public void Melodik_IsDetachedByDefault_AndAyPortsAreIdle()
+    {
+        ZxBus bus = CreateBus();
+
+        WriteAy(bus, 8, 15);
+
+        Assert.True(bus.SupportsMelodik);
+        Assert.False(bus.IsMelodikAttached);
+        Assert.Null(bus.Ay);
+        Assert.Equal(0xFF, bus.In(0xFFFD));
+    }
+
+    [Fact]
+    public void Melodik_Attached_AnswersOn128kPortsAt175MHz()
+    {
+        ZxBus bus = CreateBus();
+
+        bus.IsMelodikAttached = true;
+        WriteAy(bus, 0, 0x5A);
+
+        Assert.NotNull(bus.Ay);
+        Assert.Equal(1_750_000, bus.Model.ClockHz / 2);
+        bus.Out(0xFFFD, 0);
+        Assert.Equal(0x5A, bus.In(0xFFFD));
+
+        bus.IsMelodikAttached = false;
+        Assert.Null(bus.Ay);
+        Assert.Equal(0xFF, bus.In(0xFFFD));
+    }
+
+    [Fact]
+    public void Melodik_CannotBeAddedToAModelWithBuiltInAy()
+    {
+        ZxSpectrumModel model = ZxSpectrumModel.FindById("zx128")!;
+        ZxUla ula = new(model.FrameTStates);
+        ZxBus bus = new(model, new ZxMemory(model, new byte[model.RomSizeBytes]), ula, new ZxKeyboard(ula), new ZxTapeDeck());
+        var builtIn = bus.Ay;
+
+        bus.IsMelodikAttached = true;
+
+        Assert.False(bus.SupportsMelodik);
+        Assert.False(bus.IsMelodikAttached);
+        Assert.Same(builtIn, bus.Ay);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Melodik_Z80ProgramOnA48K_IsAudibleOnlyWhenAttached(bool attached)
+    {
+        // LD HL,table / loop: LD BC,$FFFD; LD A,(HL); CP $FF; JR Z,halt; OUT (C),A; INC HL;
+        // LD B,$BF; LD A,(HL); OUT (C),A; INC HL; JR loop / halt: JR halt
+        byte[] rom = new byte[16_384];
+        byte[] program =
+        [
+            0x21, 0x18, 0x00,
+            0x01, 0xFD, 0xFF, 0x7E, 0xFE, 0xFF, 0x28, 0x0B, 0xED, 0x79, 0x23,
+            0x06, 0xBF, 0x7E, 0xED, 0x79, 0x23, 0x18, 0xED,
+            0x18, 0xFE
+        ];
+        program.CopyTo(rom, 0);
+        // table at $0018: tone A period $0100, mixer = tone A only, volume A = 15, terminator.
+        new byte[] { 0, 0x00, 1, 0x01, 7, 0x3E, 8, 0x0F, 0xFF }.CopyTo(rom, 0x18);
+
+        var built = ZxMachine.Create(ZxSpectrumModel.FindById("zx48")!, rom);
+        ZxBus bus = (ZxBus)built.Devices["bus"];
+        bus.IsMelodikAttached = attached;
+
+        _ = built.Machine.Run(350_000, CancellationToken.None);
+        short[] samples = new short[4096];
+        int count = bus.ReadSamples(samples);
+
+        Assert.True(count > 1000);
+        int peakToPeak = samples.Take(count).Max() - samples.Take(count).Min();
+        Assert.Equal(attached, peakToPeak > 1000);
+    }
+
+    [Fact]
+    public void ZxSpectrumViewModel_AttachingMelodik_PowerCyclesAndPersists_OnlyOn48K()
+    {
+        using ZxSpectrumEmulatorSession session = new();
+        StubUserSettingsService settings = new();
+        using ZxSpectrumViewModel vm = new(session, settings, new StubLocalizationService());
+        Assert.True(vm.SelectProfile("zx48"));
+        IEmulatorSoundInterface melodik = Assert.IsAssignableFrom<IEmulatorSoundInterface>(vm);
+        Assert.Equal("Melodik", vm.SoundInterfaceName);
+        Assert.True(vm.CanAttachSoundInterface);
+        Assert.False(vm.IsSoundInterfaceAttached);
+        if (session.EnsureInitialized())
+        {
+            _ = session.StepAndPublishFrame();
+        }
+
+        melodik.IsSoundInterfaceAttached = true;
+
+        Assert.True(session.IsMelodikAttached);
+        Assert.Equal(0, session.TotalCycles);
+
+        using ZxSpectrumEmulatorSession restoredSession = new();
+        using ZxSpectrumViewModel restored = new(restoredSession, settings, new StubLocalizationService());
+        Assert.True(restored.IsMelodikAttached);
+
+        Assert.True(restored.SelectProfile("zx128"));
+        Assert.False(restored.CanAttachSoundInterface);
+        Assert.False(restored.IsSoundInterfaceAttached);
+    }
+
     [Fact]
     public void ZxControllerViewModel_MapsFakeGamepadOntoKempstonPort1()
     {

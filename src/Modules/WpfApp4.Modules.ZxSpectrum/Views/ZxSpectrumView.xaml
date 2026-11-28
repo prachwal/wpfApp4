@@ -418,6 +418,20 @@
             </StackPanel>
           </Border>
 
+          <!-- Melodik AY sound interface (models without a built-in AY) -->
+          <Border Style="{DynamicResource FluentCardBorderStyle}"
+                  Padding="14"
+                  Margin="0,0,0,12">
+            <StackPanel>
+              <TextBlock Text="{Binding Loc[Zx_MelodikTitle]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,8" />
+              <CheckBox AutomationProperties.AutomationId="ZxMelodikAttachedCheckBox"
+                        Content="{Binding Loc[Zx_InterfaceAttached]}"
+                        IsChecked="{Binding IsMelodikAttached, Mode=TwoWay}"
+                        IsEnabled="{Binding CanAttachSoundInterface}" />
+              <TextBlock Text="{Binding Loc[Zx_MelodikHint]}" TextWrapping="Wrap" FontSize="11" Opacity="0.75" />
+            </StackPanel>
+          </Border>
+
           <!-- Kempston Joystick Card -->
           <Border DataContext="{Binding Controller}"
                   Style="{DynamicResource FluentCardBorderStyle}"
@@ -448,7 +462,7 @@
               </Grid>
 
               <CheckBox AutomationProperties.AutomationId="ZxKempstonAttachedCheckBox"
-                        Content="{Binding Loc[Zx_KempstonAttached]}"
+                        Content="{Binding Loc[Zx_InterfaceAttached]}"
                         IsChecked="{Binding DataContext.IsKempstonAttached, RelativeSource={RelativeSource AncestorType=UserControl}, Mode=TwoWay}"
                         ToolTip="{Binding Loc[Zx_KempstonAttachedHint]}"
                         Margin="0,0,0,8" />

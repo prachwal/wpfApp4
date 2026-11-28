@@ -32,6 +32,7 @@ public sealed partial class ZxSpectrumViewModel :
     IEmulatorSpeedController,
     IEmulatorJoystickController,
     IEmulatorJoystickInterface,
+    IEmulatorSoundInterface,
     IEmulatorProfileSelector,
     IEmulatorStateController,
     IEmulatorDebuggerController,
@@ -103,6 +104,14 @@ public sealed partial class ZxSpectrumViewModel :
         }
 
         IsKempstonAttached = _session.IsKempstonAttached;
+
+        if (_userSettingsService.Current.MachineProfiles.TryGetValue(MelodikSettingKey, out string? savedMelodik)
+            && string.Equals(savedMelodik, MelodikAttached, StringComparison.OrdinalIgnoreCase))
+        {
+            _session.IsMelodikAttached = true;
+        }
+
+        IsMelodikAttached = _session.IsMelodikAttached;
 
         if (_userSettingsService.Current.MachineProfiles.TryGetValue(MachineId, out string? savedProfileId)
             && !string.IsNullOrWhiteSpace(savedProfileId))
@@ -268,6 +277,8 @@ public sealed partial class ZxSpectrumViewModel :
         }
 
         ExecuteWithEmulationRestart(() => _session.Reconfigure(value), updateStatusFromRoms: true);
+        OnPropertyChanged(nameof(CanAttachSoundInterface));
+        SyncAudioFromSettings(_userSettingsService.Current);
         PersistSelectedProfile(value.Id);
     }
 
@@ -697,6 +708,40 @@ public sealed partial class ZxSpectrumViewModel :
     }
 
     public IReadOnlyList<int> JoystickPorts => [1];
+
+    private const string MelodikSettingKey = "zxspectrum.melodik";
+    private const string MelodikAttached = "attached";
+
+    public string SoundInterfaceName => "Melodik";
+
+    public bool CanAttachSoundInterface => !_session.SelectedModel.HasAy;
+
+    public bool IsSoundInterfaceAttached
+    {
+        get => CanAttachSoundInterface && IsMelodikAttached;
+        set => IsMelodikAttached = value;
+    }
+
+    /// <summary>User preference; kept while a model with a built-in AY is selected.</summary>
+    [ObservableProperty]
+    public partial bool IsMelodikAttached { get; set; }
+
+    partial void OnIsMelodikAttachedChanged(bool value)
+    {
+        if (_session.IsMelodikAttached == value)
+        {
+            return;
+        }
+
+        _session.IsMelodikAttached = value;
+        if (IsPoweredOn && CanAttachSoundInterface)
+        {
+            _ = Reset();
+        }
+
+        SyncAudioFromSettings(_userSettingsService.Current);
+        PersistMachineSetting(MelodikSettingKey, value ? MelodikAttached : "detached");
+    }
 
     private const string KempstonSettingKey = "zxspectrum.kempston";
     private const string KempstonDetached = "detached";
@@ -1243,7 +1288,9 @@ public sealed partial class ZxSpectrumViewModel :
     private void SyncAudioFromSettings(UserSettings settings)
     {
         _audioPlayer.UpdateSettings(settings.AudioDeviceId, settings.AudioVolumePercent, settings.AudioMuted);
-        string chipLabel = _session.SelectedModel.HasAy ? "AY + Beeper" : "Beeper";
+        string chipLabel = _session.SelectedModel.HasAy ? "AY + Beeper"
+            : _session.IsMelodikAttached ? "Melodik AY + Beeper"
+            : "Beeper";
         string badge = settings.AudioMuted
             ? $"{chipLabel} • Muted"
             : string.Create(CultureInfo.InvariantCulture, $"{chipLabel} • {Math.Clamp(settings.AudioVolumePercent, 0, 100)}%");

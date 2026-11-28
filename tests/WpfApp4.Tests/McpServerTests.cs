@@ -182,7 +182,7 @@ public sealed class McpServerTests
                  {
                      "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close",
                      "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect",
-                     "debug_read_memory", "set_display", "set_speed", "set_joystick", "set_joystick_interface"
+                     "debug_read_memory", "set_display", "set_speed", "set_joystick", "set_joystick_interface", "set_sound_interface"
                  })
         {
             Assert.Contains(expected, actionValues);
@@ -291,6 +291,32 @@ public sealed class McpServerTests
     }
 
     [Fact]
+    public async Task EmulatorControl_SetSoundInterface_AttachesOnlyWhenAvailable()
+    {
+        FakeEmulator emulator = new();
+        using McpServerHostedService server = CreateServer(emulator: emulator);
+
+        (bool missing, _) = await CallToolAsync(server, "emulator_control", """{"action":"set_sound_interface"}""");
+        Assert.True(missing);
+
+        (bool error, JsonObject payload) = await CallToolAsync(server, "emulator_control",
+            """{"action":"set_sound_interface","attached":true}""");
+        Assert.False(error);
+        Assert.True(emulator.IsSoundInterfaceAttached);
+        Assert.True(payload["soundInterface"]!["attached"]!.GetValue<bool>());
+        Assert.True(payload["soundInterface"]!["available"]!.GetValue<bool>());
+        Assert.Equal("Fake sound", payload["soundInterface"]!["name"]!.GetValue<string>());
+
+        FakeEmulator builtIn = new() { CanAttachSoundInterface = false };
+        using McpServerHostedService other = CreateServer(emulator: builtIn);
+        (bool refused, JsonObject reason) = await CallToolAsync(other, "emulator_control",
+            """{"action":"set_sound_interface","attached":true}""");
+        Assert.True(refused);
+        Assert.Contains("not available", reason["error"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.False(builtIn.IsSoundInterfaceAttached);
+    }
+
+    [Fact]
     public async Task EmulatorMedia_CartridgeInsertAndEject_UsesCartridgeContract()
     {
         using McpServerHostedService server = CreateServer(emulator: new FakeEmulator());
@@ -312,8 +338,13 @@ public sealed class McpServerTests
         IEmulatorJoystickController,
         IEmulatorCartridgeController,
         IEmulatorJoystickInterface,
+        IEmulatorSoundInterface,
         IEmulatorDebuggerController
     {
+        public string SoundInterfaceName => "Fake sound";
+        public bool CanAttachSoundInterface { get; init; } = true;
+        public bool IsSoundInterfaceAttached { get; set; }
+
         public string JoystickInterfaceName => "Fake interface";
         public bool IsJoystickInterfaceAttached { get; set; } = true;
 

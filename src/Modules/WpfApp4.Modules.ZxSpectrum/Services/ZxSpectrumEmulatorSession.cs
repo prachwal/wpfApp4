@@ -389,6 +389,32 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
         return read;
     }
 
+    private bool _isMelodikAttached;
+
+    /// <summary>Melodik preference; only takes effect on models without a built-in AY.</summary>
+    public bool IsMelodikAttached
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _isMelodikAttached;
+            }
+        }
+
+        set
+        {
+            lock (_sync)
+            {
+                _isMelodikAttached = value;
+                if (_built is not null && _built.Devices.TryGetValue("bus", out IDevice? dev) && dev is ZxBus bus)
+                {
+                    bus.IsMelodikAttached = value;
+                }
+            }
+        }
+    }
+
     private bool _isKempstonAttached = true;
 
     /// <summary>Kempston interface presence; survives model changes and machine rebuilds.</summary>
@@ -868,6 +894,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable
         if (_built.Devices.TryGetValue("bus", out IDevice? builtDevice) && builtDevice is ZxBus builtBus)
         {
             builtBus.IsKempstonAttached = _isKempstonAttached;
+            builtBus.IsMelodikAttached = _isMelodikAttached;
         }
 
         HasValidRoms = true;

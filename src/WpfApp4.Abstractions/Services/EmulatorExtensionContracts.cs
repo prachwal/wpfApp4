@@ -68,6 +68,20 @@ public interface IEmulatorJoystickInterface
 }
 
 /// <summary>
+/// Optional contract for machines that accept a removable sound interface (ZX Spectrum 48K Melodik).
+/// Changing the attachment power-cycles the machine.
+/// </summary>
+public interface IEmulatorSoundInterface
+{
+    string SoundInterfaceName { get; }
+
+    /// <summary>False when the current model cannot take the interface (it has its own sound chip).</summary>
+    bool CanAttachSoundInterface { get; }
+
+    bool IsSoundInterfaceAttached { get; set; }
+}
+
+/// <summary>
 /// Optional contract for machines with a cartridge slot.
 /// </summary>
 public interface IEmulatorCartridgeController

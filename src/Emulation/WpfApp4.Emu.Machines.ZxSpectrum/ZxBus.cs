@@ -32,6 +32,8 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
     private uint[] _frontFrame = new uint[ZxUla.FrameWidth * ZxUla.FrameHeight];
     private uint[] _backFrame = new uint[ZxUla.FrameWidth * ZxUla.FrameHeight];
     private IInterruptible? _cpu;
+    private readonly Ay38910? _builtInAy;
+    private Ay38910? _melodikAy;
     private long _frameVersion;
     private long _ayRemainder;
     private long _sampleAccumulator;
@@ -50,7 +52,7 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
         Ula = ula ?? throw new ArgumentNullException(nameof(ula));
         Keyboard = keyboard ?? throw new ArgumentNullException(nameof(keyboard));
         Tape = tape ?? throw new ArgumentNullException(nameof(tape));
-        Ay = model.HasAy ? new Ay38910(model.ClockHz / 2) : null;
+        _builtInAy = model.HasAy ? new Ay38910(model.ClockHz / 2) : null;
         Fdc = model.HasPlus3SpecialPaging ? new Upd765(driveCount: 2, cpuClockHz: model.ClockHz) : null;
     }
 
@@ -66,7 +68,29 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
 
     public ZxTapeDeck Tape { get; }
 
-    public Ay38910? Ay { get; }
+    /// <summary>The sound chip on the bus: built into 128K models, or the one on an attached Melodik.</summary>
+    public Ay38910? Ay => _builtInAy ?? _melodikAy;
+
+    /// <summary>Melodik is for machines that have no AY of their own (48K).</summary>
+    public bool SupportsMelodik => !Model.HasAy;
+
+    /// <summary>
+    /// Didaktik Melodik: an AY-3-8912 at 1.75 MHz (half the 48K CPU clock), "wired as in the 128K"
+    /// (cs.wikipedia.org/wiki/Melodik): $FFFD selects a register, $BFFD writes data. The sources do not
+    /// give its address decoding or say whether registers read back, so the 128K behaviour is used.
+    /// Its jack is ACB stereo; the emulator output is mono. Reset the machine after changing this.
+    /// </summary>
+    public bool IsMelodikAttached
+    {
+        get => _melodikAy is not null;
+        set
+        {
+            if (SupportsMelodik && value != IsMelodikAttached)
+            {
+                _melodikAy = value ? new Ay38910(Model.ClockHz / 2) : null;
+            }
+        }
+    }
 
     public Upd765? Fdc { get; }
 

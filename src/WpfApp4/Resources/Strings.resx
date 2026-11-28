@@ -1111,8 +1111,14 @@
   <data name="Emulator_FrameBlendButton" xml:space="preserve">
     <value>CRT Blend</value>
   </data>
-  <data name="Zx_KempstonAttached" xml:space="preserve">
+  <data name="Zx_InterfaceAttached" xml:space="preserve">
     <value>Interface attached</value>
+  </data>
+  <data name="Zx_MelodikTitle" xml:space="preserve">
+    <value>Melodik (AY sound)</value>
+  </data>
+  <data name="Zx_MelodikHint" xml:space="preserve">
+    <value>For 48K only; 128K models have a built-in AY. Changing it resets the machine.</value>
   </data>
   <data name="Zx_KempstonAttachedHint" xml:space="preserve">
     <value>Plugging or unplugging resets the machine, as on real hardware.</value>
