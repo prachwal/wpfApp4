@@ -1,0 +1,842 @@
+[
+  {
+    "name": "amsdos",
+    "file": "amstrad-cpc/amsdos.rom",
+    "size": 16384,
+    "sha256": "EA65E0FB44EE93EDE4B6C507509B7E5DDF497FB7155023BEA91EF229469FA04D",
+    "crc32": "1FE22ECD",
+    "source": "https://www.cpc-power.com/index.php?page=roms (CPCEC firmware archive; Amstrad permits firmware distribution for emulation)"
+  },
+  {
+    "name": "cpc464",
+    "file": "amstrad-cpc/cpc464.rom",
+    "size": 32768,
+    "sha256": "00960D9BF75B2B90856C970F1AA078E1E2AA028B2C104F1DDED0262F5D37B15E",
+    "crc32": "40852F25",
+    "source": "https://www.cpc-power.com/index.php?page=roms (CPCEC firmware archive; Amstrad permits firmware distribution for emulation)"
+  },
+  {
+    "name": "cpc6128",
+    "file": "amstrad-cpc/cpc6128.rom",
+    "size": 32768,
+    "sha256": "31C3668C67BEA027DAB698ECE233C9434D9324F9BA7DAC84DB58F400B6689562",
+    "crc32": "9E827FE1",
+    "source": "https://www.cpc-power.com/index.php?page=roms (CPCEC firmware archive; Amstrad permits firmware distribution for emulation)"
+  },
+  {
+    "name": "apple1-2513",
+    "file": "apple1/apple1-2513.bin",
+    "size": 1024,
+    "sha256": "4DB029004801199F06D8ABE732128016FB6F207117A4ADC16C1C796CD1A73572",
+    "crc32": "D4CA329D",
+    "source": "https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Computers/Apple-1/Apple-1/ROM%20Images/Signetics%202513%20Video%20ROM.bin"
+  },
+  {
+    "name": "apple1-integer-basic",
+    "file": "apple1/apple1-integer-basic.rom",
+    "size": 4096,
+    "sha256": "5D8A3FE3C20C42903B226D67430C840EA5119557F88774C069E2E4DD80AD2C67",
+    "crc32": "52A2859F",
+    "source": "https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Computers/Apple-1/Apple-1/ROM%20Images/Apple-1%20BASIC%20ROM.bin"
+  },
+  {
+    "name": "apple1-minimonitor",
+    "file": "apple1/apple1-minimonitor.rom",
+    "size": 256,
+    "sha256": "9E2B6CA570A38F3225D78B37B414ADA44442D06C9146CD79DFB26E217E7A1B69",
+    "crc32": "B0DC6934",
+    "source": ""
+  },
+  {
+    "name": "apple1-woz",
+    "file": "apple1/apple1-woz.rom",
+    "size": 256,
+    "sha256": "E5AF0D1C4057BD8E0EF5CB069C208FF7CC0984A7DFF53B12C5CF119DE8CB5C25",
+    "crc32": "A30B6AF5",
+    "source": "https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Computers/Apple-1/Apple-1/ROM%20Images/Apple-1%20ROM.bin"
+  },
+  {
+    "name": "ATARIBAS",
+    "file": "atari800/ATARIBAS.ROM",
+    "size": 8192,
+    "sha256": "4988CB41121921F997AB17A59DD1909FECE9273699EBA0C6FBAAFAE104AA27B0",
+    "crc32": "7D684184",
+    "source": "https://raw.githubusercontent.com/Abdess/retrobios/main/bios/Atari/400-800/ATARIBAS.ROM"
+  },
+  {
+    "name": "ATARIOSA",
+    "file": "atari800/ATARIOSA.ROM",
+    "size": 10240,
+    "sha256": "EAC2E609E9D1F4BBB37081182604502D9D9BDF4112103FD7AB53B99D46A6C61C",
+    "crc32": "72B3FED4",
+    "source": "https://raw.githubusercontent.com/Abdess/retrobios/main/bios/Atari/400-800/ATARIOSA.ROM"
+  },
+  {
+    "name": "ATARIOSB",
+    "file": "atari800/ATARIOSB.ROM",
+    "size": 10240,
+    "sha256": "BC6012F8CA2F7DDE21AE895899B1D2AF572FFAA28F819B84911DDB6A0BD8A5C7",
+    "crc32": "3E28A1FE",
+    "source": "https://raw.githubusercontent.com/Abdess/retrobios/main/bios/Atari/400-800/ATARIOSB.ROM"
+  },
+  {
+    "name": "ATARIXL",
+    "file": "atari800/ATARIXL.ROM",
+    "size": 16384,
+    "sha256": "A77050B2D81DB2D11EAA3DBAFD8EC2531B478ABCC3BCC4B0D846B634E885EDB1",
+    "crc32": "1F9CD270",
+    "source": "https://raw.githubusercontent.com/Abdess/retrobios/main/bios/Atari/400-800/ATARIXL.ROM"
+  },
+  {
+    "name": "altirra-basic",
+    "file": "atari800/altirra-basic.rom",
+    "size": 8192,
+    "sha256": "19FD64377895EB5D4414319855322DD3F860C21FDC1DF9ADC0E98AB72C540913",
+    "crc32": "3A961990",
+    "source": "https://raw.githubusercontent.com/atari800/atari800/98cc2dc749867c9c7317a0271ba062a6c797f886/src/roms/altirra_basic.c"
+  },
+  {
+    "name": "altirraos-xl",
+    "file": "atari800/altirraos-xl.rom",
+    "size": 16384,
+    "sha256": "9DE5A313FE3946F04FE236A8D3CEACB471FBED4EC5FC5DB009732E1169946CCF",
+    "crc32": "5890AE8E",
+    "source": "https://raw.githubusercontent.com/atari800/atari800/98cc2dc749867c9c7317a0271ba062a6c797f886/src/roms/altirraos_xl.c"
+  },
+  {
+    "name": "atari800-altirra-os",
+    "file": "atari800/atari800-altirra-os.rom",
+    "size": 10240,
+    "sha256": "1BBB1D3F72017654725FC71AD6AA8FFD786637541FD49DDDA3C32F7ADA73DB18",
+    "crc32": "01554788",
+    "source": "https://raw.githubusercontent.com/atari800/atari800/98cc2dc749867c9c7317a0271ba062a6c797f886/src/roms/altirraos_800.c (AltirraOS 400/800 v3.11 by Avery Lee; permissive redistribution notice is in the source file)"
+  },
+  {
+    "name": "atari800-os-b-ntsc",
+    "file": "atari800/atari800-os-b-ntsc.rom",
+    "size": 10240,
+    "sha256": "63973D5E86B1AE5B6FCA5B119A7F7589E817E19ACC3CA54E54462C9DFB619E73",
+    "crc32": "0E86D61D",
+    "source": "https://raw.githubusercontent.com/Abdess/retrobios/main/bios/Atari/400-800/ROM_OS_B_NTSC"
+  },
+  {
+    "name": "altirra-basic",
+    "file": "atari800xl/altirra-basic.rom",
+    "size": 8192,
+    "sha256": "19FD64377895EB5D4414319855322DD3F860C21FDC1DF9ADC0E98AB72C540913",
+    "crc32": "3A961990",
+    "source": "https://raw.githubusercontent.com/atari800/atari800/98cc2dc749867c9c7317a0271ba062a6c797f886/src/roms/altirra_basic.c"
+  },
+  {
+    "name": "altirraos-xl",
+    "file": "atari800xl/altirraos-xl.rom",
+    "size": 16384,
+    "sha256": "9DE5A313FE3946F04FE236A8D3CEACB471FBED4EC5FC5DB009732E1169946CCF",
+    "crc32": "5890AE8E",
+    "source": "https://raw.githubusercontent.com/atari800/atari800/98cc2dc749867c9c7317a0271ba062a6c797f886/src/roms/altirraos_xl.c"
+  },
+  {
+    "name": "c64-basic-open",
+    "file": "c64/c64-basic-open.rom",
+    "size": 8192,
+    "sha256": "54A1464B4B27C9DC61BBD62A818FDD12EC99AF9089111005A5ADD0AD0E6BD5EC",
+    "crc32": "E2C7A8B3",
+    "source": "https://github.com/MEGA65/open-roms/tree/master/bin"
+  },
+  {
+    "name": "c64-basic",
+    "file": "c64/c64-basic.bin",
+    "size": 8192,
+    "sha256": "89878CEA0A268734696DE11C4BAE593EAAA506465D2029D619C0E0CBCCDFA62D",
+    "crc32": "F833D117",
+    "source": "https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/c64/basic.901226-01.bin"
+  },
+  {
+    "name": "c64-chargen-open",
+    "file": "c64/c64-chargen-open.rom",
+    "size": 4096,
+    "sha256": "5E3451466841B93DF7E01E4B635B07B8D8633351BAE483B1961D96B3131186E7",
+    "crc32": "DCF078E5",
+    "source": "https://github.com/MEGA65/open-roms/tree/master/bin"
+  },
+  {
+    "name": "c64-kernal-open",
+    "file": "c64/c64-kernal-open.rom",
+    "size": 8192,
+    "sha256": "88E86ED3D0C710EDAB8F90AD146FAA8DE1EAD11F43494B176C7B54724CA721C6",
+    "crc32": "BFBF388E",
+    "source": "https://github.com/MEGA65/open-roms/tree/master/bin"
+  },
+  {
+    "name": "c64-kernal",
+    "file": "c64/c64-kernal.bin",
+    "size": 8192,
+    "sha256": "83C60D47047D7BEAB8E5B7BF6F67F80DAA088B7A6A27DE0D7E016F6484042721",
+    "crc32": "DBE3E7C7",
+    "source": "https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/c64/kernal.901227-03.bin"
+  },
+  {
+    "name": "chargen-901225-01",
+    "file": "c64/chargen-901225-01.bin",
+    "size": 4096,
+    "sha256": "FD0D53B8480E86163AC98998976C72CC58D5DD8EB824ED7B829774E74213B420",
+    "crc32": "EC4272EE",
+    "source": "https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/c64/characters.901225-01.bin"
+  },
+  {
+    "name": "AS-100",
+    "file": "canon-as-100/AS-100.F16",
+    "size": 4096,
+    "sha256": "0DF254A0523BFC5F3784303EEF6A2832BB9F8819C0AE7B5B528CC02C1F66391C",
+    "crc32": "A2768877",
+    "source": "https://raw.githubusercontent.com/viler-int10h/vga-text-mode-fonts/master/FONTS/NON-PC/AS-100.F16"
+  },
+  {
+    "name": "1541-c000-325302-01",
+    "file": "commodore-1541/1541-c000-325302-01.bin",
+    "size": 8192,
+    "sha256": "6FA7B07AFF92DA66B0A28A52BB3C82FFE310AB0FAD2CC473B40137A8D299C7E5",
+    "crc32": "29AE9752",
+    "source": "https://www.zimmers.net/anonftp/pub/cbm/firmware/drives/new/1541/1541-c000.325302-01.bin"
+  },
+  {
+    "name": "1541-dos-901229-03",
+    "file": "commodore-1541/1541-dos-901229-03.rom",
+    "size": 16384,
+    "sha256": "9D2D88AB750114022C7A382088A6064E8BA4EFB6A76FDED610128E99079E20D4",
+    "crc32": "F01834A3",
+    "source": "Combined C000 and E000 ROM chips from the Zimmers 1541 firmware archive; see tools/fetch-1541-roms.ps1."
+  },
+  {
+    "name": "1541-e000-901229-03",
+    "file": "commodore-1541/1541-e000-901229-03.bin",
+    "size": 8192,
+    "sha256": "D1E08432D9256124F812D1DA93E199E1A50EAEE42CA1E40731492AF47E3D5961",
+    "crc32": "9126E74A",
+    "source": "https://www.zimmers.net/anonftp/pub/cbm/firmware/drives/new/1541/1541-e000.901229-03.bin"
+  },
+  {
+    "name": "RB100ROM",
+    "file": "dec-rainbow-100/RB100ROM.F10",
+    "size": 2560,
+    "sha256": "2BEE918FA11C2E17E621BB23F9324A8DC20AB64FC3EEB83A42441B2A59ECAE5D",
+    "crc32": "728B286E",
+    "source": "https://raw.githubusercontent.com/viler-int10h/vga-text-mode-fonts/master/FONTS/NON-PC/RB100ROM.F10"
+  },
+  {
+    "name": "23-018E2",
+    "file": "dec-vt100/23-018E2.bin",
+    "size": 2048,
+    "sha256": "BCB99A0693097A768563D0B5F39B6BFF130E21A89E29C8A7A28278B2836C5CE1",
+    "crc32": "6958458B",
+    "source": "https://www.pcjs.org/machines/dec/vt100/rom/23-018E2.json5"
+  },
+  {
+    "name": "VT220ROM",
+    "file": "dec-vt220/VT220ROM.F10",
+    "size": 2560,
+    "sha256": "0E597832F42B417C25C659EBB73E1AB50FA8B08D7F137A489CCD3E1316A03D4D",
+    "crc32": "F01A52E4",
+    "source": "https://raw.githubusercontent.com/viler-int10h/vga-text-mode-fonts/master/FONTS/NON-PC/VT220ROM.F10"
+  },
+  {
+    "name": "c64_lower",
+    "file": "fonts/c64_lower.64c",
+    "size": 2050,
+    "sha256": "1DA1C2BBE8555AEDA0E97680FA6A440C8DECBC789B1550A0F7B16873EAD64AEF",
+    "crc32": "E46EA9C8",
+    "source": ""
+  },
+  {
+    "name": "ibm_bios_8x8",
+    "file": "fonts/ibm_bios_8x8.f08",
+    "size": 2048,
+    "sha256": "75C79A7E7FA423DDA67EC6D6D76CEC86B63F85677726368750C75B0920DDF319",
+    "crc32": "91B60651",
+    "source": ""
+  },
+  {
+    "name": "ibm_vga_8x16",
+    "file": "fonts/ibm_vga_8x16.f16",
+    "size": 4096,
+    "sha256": "4784E7C688C40C879D5B3BB018002DDC4885AD70098D26607249E800796F3359",
+    "crc32": "6D614FA6",
+    "source": ""
+  },
+  {
+    "name": "linux_vga_8x16",
+    "file": "fonts/linux_vga_8x16.psf",
+    "size": 5196,
+    "sha256": "6BBF2D45A5FD22E687B6BFAA94B72F6BC0523D54E1C4217A56CB2AF1F2900FDA",
+    "crc32": "9E653FC6",
+    "source": ""
+  },
+  {
+    "name": "zx_spectrum_8x8",
+    "file": "fonts/zx_spectrum_8x8.ch8",
+    "size": 768,
+    "sha256": "60E7C0412D87E2C27776064EB8912A43F086B6D081DC6203A5B8D22336B417A0",
+    "crc32": "F3B9B244",
+    "source": ""
+  },
+  {
+    "name": "gladisk-xt",
+    "file": "gladisk/gladisk-xt.rom",
+    "size": 4096,
+    "sha256": "C864D930AB1FA9A0CA0C508CAA6043198A665227F317CBEE9FE5D39548F5A2CD",
+    "crc32": "B4D8F54F",
+    "source": "https://github.com/640-KB/GLaDISK/releases/download/v0.4.8-pre/GLADISK_0.4.8_ADV_FD42.ROM"
+  },
+  {
+    "name": "glatick-at-2x0",
+    "file": "glatick/glatick-at-2x0.rom",
+    "size": 2048,
+    "sha256": "DB8E2C2CC0210BD4B9AA371CE3D01A14AABCB746428511879161A77793B2C5CA",
+    "crc32": "6FCE6826",
+    "source": "https://github.com/640-KB/GLaTICK/releases/download/v0.8.8/GLaTICK_0.8.8_AT_2x0.ROM"
+  },
+  {
+    "name": "hgc_mzv_2301",
+    "file": "hercules/hgc_mzv_2301.bin",
+    "size": 4096,
+    "sha256": "5E6058F520250FAF895FFE174D715D98C4CA762B507EA374F9885598D50971B3",
+    "crc32": "9431B9E0",
+    "source": "https://mdk.cab/download/split/isa_hercules.zip"
+  },
+  {
+    "name": "um2301",
+    "file": "hercules/um2301.bin",
+    "size": 4096,
+    "sha256": "173EFDE6CBADCD69E59619383AEC9E38E58938823B042648ECDEC833E5D22DC7",
+    "crc32": "0827BDAC",
+    "source": "https://mdk.cab/download/split/isa_hercules.zip"
+  },
+  {
+    "name": "CGA",
+    "file": "ibm-cga/CGA.F08",
+    "size": 2048,
+    "sha256": "E1935CD2BFDF0188775E0BCFD9FDC263DCFB17C81FD465CE1C671269F3D6A2A3",
+    "crc32": "A362FFE6",
+    "source": "https://raw.githubusercontent.com/viler-int10h/vga-text-mode-fonts/master/FONTS/PC-IBM/CGA.F08"
+  },
+  {
+    "name": "EGA8",
+    "file": "ibm-ega/EGA8.F14",
+    "size": 3584,
+    "sha256": "657CA6588B6BF729F0ED71A3D3C781A465BD30CDFB11EB5FC7E27594C0717EA1",
+    "crc32": "D8A8BF28",
+    "source": "https://raw.githubusercontent.com/viler-int10h/vga-text-mode-fonts/master/FONTS/PC-IBM/EGA8.F14"
+  },
+  {
+    "name": "ibm-ega-option",
+    "file": "ibm-ega/ibm-ega-option.rom",
+    "size": 16384,
+    "sha256": "BF1583DD387D6E078AB3F5039BCB3F7020A66A63D5F0E57039883C5081DBBF9C",
+    "crc32": "2F2FBC40",
+    "source": "https://mail.minuszerodegrees.net/rom/rom.htm (local image differs from the MAME catalog dump; see roms/README.md)."
+  },
+  {
+    "name": "MDA9",
+    "file": "ibm-mda/MDA9.F14",
+    "size": 3584,
+    "sha256": "87DF0BB12B3DA5D3ADEB562F515DBE229C8C2AE998E99367B5BD5AD915AB122A",
+    "crc32": "2E74D83E",
+    "source": "https://raw.githubusercontent.com/viler-int10h/vga-text-mode-fonts/master/FONTS/PC-IBM/MDA9.F14"
+  },
+  {
+    "name": "BIOS-bochs-legacy",
+    "file": "ibm-pc-386/BIOS-bochs-legacy.bin",
+    "size": 65536,
+    "sha256": "D8848F08E6C832144D906D2C2175469A818A54062D42E8C7E60895B9E9AA930C",
+    "crc32": "EF444214",
+    "source": "https://raw.githubusercontent.com/bochs-emu/Bochs/REL_3_1_FINAL/bochs/bios/BIOS-bochs-legacy"
+  },
+  {
+    "name": "ibm-pc-5150-glabios-emu",
+    "file": "ibm-pc-5150/ibm-pc-5150-glabios-emu.rom",
+    "size": 8192,
+    "sha256": "B771D996590829E0449E06C927194467D7B6897605C4D05A938614C2478D99E0",
+    "crc32": "8D3DB8F5",
+    "source": "https://github.com/640-KB/GLaBIOS, commit 68c65a5fb2c587cf0f3dfb74fb0815ffc809efdb plus tools/glabios/glabios-emu.patch; built with tools/glabios/build.ps1."
+  },
+  {
+    "name": "ibm-pc-5150-glabios",
+    "file": "ibm-pc-5150/ibm-pc-5150-glabios.rom",
+    "size": 8192,
+    "sha256": "92679D9445F41ED5563B72844F16238D058C3B4EFA93CD8E349645F2E3A70650",
+    "crc32": "D92D7981",
+    "source": "https://github.com/640-KB/GLaBIOS (locally built 8 KiB PC 5150 image; see tools/glabios/README.md)."
+  },
+  {
+    "name": "ibm-pc-at-5170-bios",
+    "file": "ibm-pc-at-5170/ibm-pc-at-5170-bios.rom",
+    "size": 65536,
+    "sha256": "74E7B36B4EC0ADC5AC3277A887579996C1D2AA755B9892EF3AFE7485C10CE04F",
+    "crc32": "92AB64AC",
+    "source": "https://www.pcjs.org/machines/pcx86/ibm/5170/rom/bios/1984-01-10/ATBIOS-REV1.rom"
+  },
+  {
+    "name": "VGA9",
+    "file": "ibm-vga/VGA9.F16",
+    "size": 4096,
+    "sha256": "C7DD5990FA5401649CF69E9BBB4C8A51F86865939B9318281A27DE7F314EDA3A",
+    "crc32": "3C0AA3EE",
+    "source": "https://raw.githubusercontent.com/viler-int10h/vga-text-mode-fonts/master/FONTS/PC-IBM/VGA9.F16"
+  },
+  {
+    "name": "vgabios-lgpl-8086",
+    "file": "ibm-vga/vgabios-lgpl-8086.bin",
+    "size": 32768,
+    "sha256": "DFCD19E09D86784517D29AD5D97DBB92ADC918D40C1AB6BD7637827A1F6320D4",
+    "crc32": "FDED1D0B",
+    "source": "Local build of VGABIOS 0.8a (LGPL-2.1) with tools/vgabios/build.sh and tools/vgabios/vgabios-0.8a-8086.patch (16-bit 8086 code for 8088 and 80286); tarball SHA-256 481042240EF0F1C918780C92A6BB42AD4D3F5D989B29502FA7EE7FAF13A041B9 from https://download.savannah.gnu.org/releases/vgabios/vgabios-0.8a.tgz"
+  },
+  {
+    "name": "vgabios-lgpl",
+    "file": "ibm-vga/vgabios-lgpl.bin",
+    "size": 38400,
+    "sha256": "DBA5891295A4023595B8174280E4A00080449958D35CB9F9DF3918F24A37CCDF",
+    "crc32": "9DBF0190",
+    "source": "Bochs LGPL VGABIOS 0.8a (LGPL-2.1, licence text in ibm-vga/vgabios-lgpl.copyright.txt); Debian/Ubuntu package vgabios (apt-get download vgabios, file /usr/share/vgabios/vgabios.bin); https://download.savannah.gnu.org/releases/vgabios/"
+  },
+  {
+    "name": "KAYPRO10",
+    "file": "kaypro-10/KAYPRO10.F16",
+    "size": 4096,
+    "sha256": "36C6FE3B88444B26CE737789037EF3AE3CDA0EB2DDF03357485DFEA56EE6E1A7",
+    "crc32": "5F72DA5B",
+    "source": "https://raw.githubusercontent.com/viler-int10h/vga-text-mode-fonts/master/FONTS/NON-PC/KAYPRO10.F16"
+  },
+  {
+    "name": "KAYPROII",
+    "file": "kaypro-ii/KAYPROII.F10",
+    "size": 2560,
+    "sha256": "B268D352C3F1E18371B839B94DBA89C538BD9C4037213EB1A97B28F552F291D7",
+    "crc32": "283BA41E",
+    "source": "https://raw.githubusercontent.com/viler-int10h/vga-text-mode-fonts/master/FONTS/NON-PC/KAYPROII.F10"
+  },
+  {
+    "name": "KAYPRO10",
+    "file": "kaypro/KAYPRO10.F16",
+    "size": 4096,
+    "sha256": "36C6FE3B88444B26CE737789037EF3AE3CDA0EB2DDF03357485DFEA56EE6E1A7",
+    "crc32": "5F72DA5B",
+    "source": "https://raw.githubusercontent.com/viler-int10h/vga-text-mode-fonts/master/FONTS/NON-PC/KAYPRO10.F16"
+  },
+  {
+    "name": "KAYPROII",
+    "file": "kaypro/KAYPROII.F10",
+    "size": 2560,
+    "sha256": "B268D352C3F1E18371B839B94DBA89C538BD9C4037213EB1A97B28F552F291D7",
+    "crc32": "283BA41E",
+    "source": "https://raw.githubusercontent.com/viler-int10h/vga-text-mode-fonts/master/FONTS/NON-PC/KAYPROII.F10"
+  },
+  {
+    "name": "kaypro-81-146",
+    "file": "kaypro/kaypro-81-146.bin",
+    "size": 2048,
+    "sha256": "9DF2034C2BF38EA218AE87C7C5669F689D3E70F86EAADE8C51949D216936D777",
+    "crc32": "3AF3BC0A",
+    "source": ""
+  },
+  {
+    "name": "kaypro-81-149c",
+    "file": "kaypro/kaypro-81-149c.bin",
+    "size": 2048,
+    "sha256": "5231E5DD0F6FB64A8EC50951269C248E00875906E391D044918E212D14B08F55",
+    "crc32": "1272AA65",
+    "source": ""
+  },
+  {
+    "name": "3D Tennis (1983) (Ascii) (J)",
+    "file": "msx/3D Tennis (1983) (Ascii) (J).rom",
+    "size": 16384,
+    "sha256": "98D13A3F0A61105367F7DFE898497A8C422CC6C1EA3791D4A71CAB083D6A6967",
+    "crc32": "FB00F21B",
+    "source": "https://download.file-hunter.com/Games/MSX1/ROM/3D%20Tennis%20-%20ASCII%20(1983)%20%5BGoodMSX%5D%20%5B15%5D.zip (member: 3D Tennis (1983) (Ascii) (J).rom)"
+  },
+  {
+    "name": "cbios_main_msx1_br",
+    "file": "msx/cbios_main_msx1_br.rom",
+    "size": 32768,
+    "sha256": "4C948CC0BB3443473FD89E9621338C2AFD1B9DFF6EE132C1BE04BDBB815E09D8",
+    "crc32": "61C24802",
+    "source": "cbios.sourceforge.net 0.29, BSD 2-clause; copied by tools/fetch-msx-roms.ps1"
+  },
+  {
+    "name": "cbios_msx1_br",
+    "file": "msx/cbios_msx1_br.rom",
+    "size": 49152,
+    "sha256": "D6111C3B7341634B1EAB60ED76771FE34203C62AA742246E185194D9F2F2542C",
+    "crc32": "CBE66410",
+    "source": ""
+  },
+  {
+    "name": "cf-3300_basic-bios1",
+    "file": "msx/cf-3300_basic-bios1.rom",
+    "size": 32768,
+    "sha256": "BA8AE935046AD59741778967C4B234BD977D796848F2DDF67846831A7E5AEE8F",
+    "crc32": "5AD03407",
+    "source": "https://download.file-hunter.com/System%20ROMs/machines/philips/ (Philips VG-8020 ROM collection; exact local dump attribution needs hash match)"
+  },
+  {
+    "name": "cf-3300_disk",
+    "file": "msx/cf-3300_disk.rom",
+    "size": 16384,
+    "sha256": "966AD1E47BA8140CA0F330140E43CC22914857E43345A39685878ABC8E55B582",
+    "crc32": "549F1D90",
+    "source": "https://download.file-hunter.com/System%20ROMs/machines/philips/ (Philips VG-8020 disk ROM collection; exact local dump attribution needs hash match)"
+  },
+  {
+    "name": "vg8010_basic-bios1",
+    "file": "msx/vg8010_basic-bios1.rom",
+    "size": 32768,
+    "sha256": "46F51BA10E1C7105761A3797D0E3A301D5EB5FF9446BBEDEB1ED9E50FAD8FA94",
+    "crc32": "EFD970B0",
+    "source": "https://download.file-hunter.com/System%20ROMs/machines/philips/vg8010_basic-bios1.rom"
+  },
+  {
+    "name": "vg8020_basic-bios1",
+    "file": "msx/vg8020_basic-bios1.rom",
+    "size": 32768,
+    "sha256": "04FD77F02F652770CBB3CC6B4A594CC736D56486A106C1068965F1FE090746A5",
+    "crc32": "8205795E",
+    "source": "https://download.file-hunter.com/System%20ROMs/machines/philips/vg8020_basic-bios1.rom"
+  },
+  {
+    "name": "OTRONA-A",
+    "file": "otrona-attache/OTRONA-A.F10",
+    "size": 2560,
+    "sha256": "F264FABF67A671EE376BED72AF1F46982D9C689CF8A6ECE83A4EC0E74F125274",
+    "crc32": "6693923F",
+    "source": "https://raw.githubusercontent.com/viler-int10h/vga-text-mode-fonts/master/FONTS/NON-PC/OTRONA-A.F10"
+  },
+  {
+    "name": "pet-2001-32-basic",
+    "file": "pet/pet-2001-32-basic.bin",
+    "size": 8192,
+    "sha256": "5B426B5C50350E5D50C4308A81288BB34F310D7384BCC43C66A0E18716A4CDBE",
+    "crc32": "CF35E68B",
+    "source": "Combined from https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/basic-2-c000.901465-01.bin and https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/basic-2-d000.901465-02.bin."
+  },
+  {
+    "name": "pet-2001-32-editor",
+    "file": "pet/pet-2001-32-editor.bin",
+    "size": 2048,
+    "sha256": "5338B1DFFEBD695F6110C9995E16F7536BB63A909C2A0062B4789DE46904ADE9",
+    "crc32": "E459AB32",
+    "source": "https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/edit-2-n.901447-24.bin"
+  },
+  {
+    "name": "pet-2001-32-kernal",
+    "file": "pet/pet-2001-32-kernal.bin",
+    "size": 4096,
+    "sha256": "056D5E84A6E4F2B5B40A4109F49515C2496A4BF99139A9F59ABE486DED5CD03D",
+    "crc32": "F02238E2",
+    "source": "https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/kernal-2.901465-03.bin"
+  },
+  {
+    "name": "pet-2001-8-basic",
+    "file": "pet/pet-2001-8-basic.bin",
+    "size": 8192,
+    "sha256": "629B630F695D004B788AA23BCFA4ACB84D405D4B22D136C7CF93571DD89EE4A1",
+    "crc32": "AFF78300",
+    "source": "Combined from https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/rom-1-c000.901439-01.bin, https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/rom-1-c800.901439-05.bin, https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/rom-1-d000.901439-02.bin, https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/rom-1-d800.901439-06.bin (source ROM chips; assembly recipe in tools/fetch-pet-roms.ps1)."
+  },
+  {
+    "name": "pet-2001-8-editor",
+    "file": "pet/pet-2001-8-editor.bin",
+    "size": 2048,
+    "sha256": "86DC50795651DE9F99C886EA61BD412F5372FA4940EEC7B550A9FA2D2DFFFC13",
+    "crc32": "9E1C5CEA",
+    "source": "https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/rom-1-e000.901439-03.bin"
+  },
+  {
+    "name": "pet-2001-8-kernal",
+    "file": "pet/pet-2001-8-kernal.bin",
+    "size": 4096,
+    "sha256": "397B8CA539372D6E731EBD426077976C00E714CD140DC00E66B6AF7E0FC0B3DE",
+    "crc32": "F0186492",
+    "source": "Combined from https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/rom-1-f000.901439-04.bin and https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/rom-1-f800.901439-07.bin (source ROM chips)."
+  },
+  {
+    "name": "pet-4032-basic",
+    "file": "pet/pet-4032-basic.bin",
+    "size": 12288,
+    "sha256": "71BB94523F666FC10A2DA1B15790620D07EF0ED9696A37922CBEA28D8F468025",
+    "crc32": "2A940F0A",
+    "source": "Same binary as PET-PET-4032-BASIC: https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/basic-4-b000.901465-23.bin, https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/basic-4-c000.901465-20.bin and https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/basic-4-d000.901465-21.bin."
+  },
+  {
+    "name": "pet-4032-editor",
+    "file": "pet/pet-4032-editor.bin",
+    "size": 2048,
+    "sha256": "E851F8C61B9AE8D81236E093BA9EFBB21576D7EEAB4F82435BA3BE5E081D8D48",
+    "crc32": "3370E359",
+    "source": "https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/edit-4-40-n-50Hz.901498-01.bin"
+  },
+  {
+    "name": "pet-4032-kernal",
+    "file": "pet/pet-4032-kernal.bin",
+    "size": 4096,
+    "sha256": "7CF8678B748BDA1FFEDEE69EA54888FEB3F5EC66DCA8143375CBDF8C3DE4D573",
+    "crc32": "CC5298A1",
+    "source": "https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/kernal-4.901465-22.bin (same image as PET-4032 KERNAL; copied by tools/fetch-pet-roms.ps1)"
+  },
+  {
+    "name": "pet-8032-basic",
+    "file": "pet/pet-8032-basic.bin",
+    "size": 12288,
+    "sha256": "71BB94523F666FC10A2DA1B15790620D07EF0ED9696A37922CBEA28D8F468025",
+    "crc32": "2A940F0A",
+    "source": "Same binary as PET-PET-4032-BASIC: https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/basic-4-b000.901465-23.bin, https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/basic-4-c000.901465-20.bin and https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/basic-4-d000.901465-21.bin."
+  },
+  {
+    "name": "pet-8032-editor",
+    "file": "pet/pet-8032-editor.bin",
+    "size": 2048,
+    "sha256": "C4863ECF4A61E9C1D1E600B6DCEFE4672B386072EF1033F12C0EAD814DE4AD9C",
+    "crc32": "845A44E6",
+    "source": "Same binary as PET-PET-8032-EDITOR: https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/edit-4-80-b-50Hz.901474-04-0283.bin."
+  },
+  {
+    "name": "pet-8032-kernal",
+    "file": "pet/pet-8032-kernal.bin",
+    "size": 4096,
+    "sha256": "7CF8678B748BDA1FFEDEE69EA54888FEB3F5EC66DCA8143375CBDF8C3DE4D573",
+    "crc32": "CC5298A1",
+    "source": "https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/kernal-4.901465-22.bin (same image as PET-4032 KERNAL; copied by tools/fetch-pet-roms.ps1)"
+  },
+  {
+    "name": "pet-8096-basic",
+    "file": "pet/pet-8096-basic.bin",
+    "size": 12288,
+    "sha256": "71BB94523F666FC10A2DA1B15790620D07EF0ED9696A37922CBEA28D8F468025",
+    "crc32": "2A940F0A",
+    "source": "Same binary as PET-PET-4032-BASIC: https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/basic-4-b000.901465-23.bin, https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/basic-4-c000.901465-20.bin and https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/basic-4-d000.901465-21.bin."
+  },
+  {
+    "name": "pet-8096-editor",
+    "file": "pet/pet-8096-editor.bin",
+    "size": 2048,
+    "sha256": "C4863ECF4A61E9C1D1E600B6DCEFE4672B386072EF1033F12C0EAD814DE4AD9C",
+    "crc32": "845A44E6",
+    "source": "Same binary as PET-PET-8032-EDITOR: https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/edit-4-80-b-50Hz.901474-04-0283.bin."
+  },
+  {
+    "name": "pet-8096-kernal",
+    "file": "pet/pet-8096-kernal.bin",
+    "size": 4096,
+    "sha256": "7CF8678B748BDA1FFEDEE69EA54888FEB3F5EC66DCA8143375CBDF8C3DE4D573",
+    "crc32": "CC5298A1",
+    "source": "https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/kernal-4.901465-22.bin (same image as PET-4032 KERNAL; copied by tools/fetch-pet-roms.ps1)"
+  },
+  {
+    "name": "pet-characters-1",
+    "file": "pet/pet-characters-1.bin",
+    "size": 2048,
+    "sha256": "697390D9CD7DA9E77D71935B0BF71D1181F624E0BE802CBFB472803861443340",
+    "crc32": "54F32F45",
+    "source": "https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/characters-1.901447-08.bin"
+  },
+  {
+    "name": "pet-characters-2",
+    "file": "pet/pet-characters-2.bin",
+    "size": 2048,
+    "sha256": "DA3374C21D6EA440CEF5F338CE3F524E0A1E40DCB1EF64446C695F92C636F1FA",
+    "crc32": "D8408674",
+    "source": "Same binary as PET-CHARACTERS-2: https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/characters-2.901447-10.bin."
+  },
+  {
+    "name": "pet-characters",
+    "file": "pet/pet-characters.bin",
+    "size": 2048,
+    "sha256": "DA3374C21D6EA440CEF5F338CE3F524E0A1E40DCB1EF64446C695F92C636F1FA",
+    "crc32": "D8408674",
+    "source": "Same binary as PET-CHARACTERS-2: https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/characters-2.901447-10.bin."
+  },
+  {
+    "name": "plus4-3plus1-hi.317054-01",
+    "file": "plus4/plus4-3plus1-hi.317054-01.bin",
+    "size": 16384,
+    "sha256": "2E83BFDFD93A2D9E8ADFE4BB302869A30EAC12015F6B41302C9D1ED3BB83DE16",
+    "crc32": "109DE2FC",
+    "source": "https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/plus4/3-plus-1.317054-01.bin"
+  },
+  {
+    "name": "plus4-3plus1-lo.317053-01",
+    "file": "plus4/plus4-3plus1-lo.317053-01.bin",
+    "size": 16384,
+    "sha256": "628EB4B01B8701E6FC5BD4B7E9E6573DEAE47E0B0F8B150B4022596501D5131D",
+    "crc32": "4FD1D8CB",
+    "source": "https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/plus4/3-plus-1.317053-01.bin"
+  },
+  {
+    "name": "plus4-basic.318006-01",
+    "file": "plus4/plus4-basic.318006-01.bin",
+    "size": 16384,
+    "sha256": "CBF0C4DEC44E3E203BEAF09690E5C7F859B0ECA164E789884161C8CB0E596567",
+    "crc32": "74EAAE87",
+    "source": "https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/plus4/basic.318006-01.bin"
+  },
+  {
+    "name": "plus4-kernal.318004-05",
+    "file": "plus4/plus4-kernal.318004-05.bin",
+    "size": 16384,
+    "sha256": "1F07270C43FC84D1556978E5BB3A6B08AA7B1253F2E46D1A452C89C972AE506B",
+    "crc32": "71C07BD4",
+    "source": "https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/plus4/kernal.318004-05.bin"
+  },
+  {
+    "name": "plus4-kernal.318005-05",
+    "file": "plus4/plus4-kernal.318005-05.bin",
+    "size": 16384,
+    "sha256": "5C094751E8BBAC217726E25E0864769AACB76F606F2AB807E10D420A5209AAF3",
+    "crc32": "70295038",
+    "source": "https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/plus4/kernal.318005-05.bin"
+  },
+  {
+    "name": "characters.901640-01",
+    "file": "superpet/characters.901640-01.bin",
+    "size": 4096,
+    "sha256": "E6A9D1B829EF498C3D69E5C892A06A947A9BAF5D4E6F43F60EF814371038A311",
+    "crc32": "EE8229C4",
+    "source": "https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/SuperPET/characters.901640-01.bin"
+  },
+  {
+    "name": "superpet-waterloo-6809",
+    "file": "superpet/superpet-waterloo-6809.rom",
+    "size": 24576,
+    "sha256": "676F6C89C2EF121EF7B377408896101BC045121145AD92B29AED10832A88E9F6",
+    "crc32": "781D65E4",
+    "source": "Combined from https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/SuperPET/waterloo-a000-bfff.970018-12.bin, https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/SuperPET/waterloo-c000-dfff.970019-12.bin and https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/pet/SuperPET/waterloo-e000-ffff-970034-12.bin; assembled by tools/fetch-superpet-roms.ps1."
+  },
+  {
+    "name": "TRS80-CG2",
+    "file": "trs80-model-1/TRS80-CG2.F12",
+    "size": 1536,
+    "sha256": "6B61251D5F0827DD55F37B4AEBFE4036E8D160DFFBE3A7B44ED3D5A8FAED0320",
+    "crc32": "6D1DD991",
+    "source": "https://raw.githubusercontent.com/lkesteloot/trs80/master/packages/trs80-base/src/Fonts.ts"
+  },
+  {
+    "name": "vic20-basic.901486-01",
+    "file": "vic20/vic20-basic.901486-01.bin",
+    "size": 8192,
+    "sha256": "8BE2D882E0EEB1C6923A43660236EA69D43CA8A3BD0613B1B6C910601584FBED",
+    "crc32": "DB4C43C1",
+    "source": "https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/vic20/basic.901486-01.bin"
+  },
+  {
+    "name": "vic20-characters.901460-03",
+    "file": "vic20/vic20-characters.901460-03.bin",
+    "size": 4096,
+    "sha256": "BDA280726CFE069CA70EF5E2F2D95A29F69D3950C859A12E6979464963FCF502",
+    "crc32": "83E032A6",
+    "source": "https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/vic20/characters.901460-03.bin"
+  },
+  {
+    "name": "vic20-kernal.901486-06",
+    "file": "vic20/vic20-kernal.901486-06.bin",
+    "size": 8192,
+    "sha256": "8FC94BD895F488AC0AE1A52ABDC32988CD63C777770B89A9D415513098535CC2",
+    "crc32": "E5E7C174",
+    "source": "https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/vic20/kernal.901486-06.bin"
+  },
+  {
+    "name": "vic20-kernal.901486-07",
+    "file": "vic20/vic20-kernal.901486-07.bin",
+    "size": 8192,
+    "sha256": "FF6D1416B91A71F5240A5BB8ADC9FDC1B955374C48322CA47B3E436334F168FB",
+    "crc32": "4BE07CB4",
+    "source": "https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/vic20/kernal.901486-07.bin"
+  },
+  {
+    "name": "xtide-universal-bios-xt-300h",
+    "file": "xt-ide/xtide-universal-bios-xt-300h.rom",
+    "size": 8192,
+    "sha256": "C209A210083A3CFB7FA3CE5F06F6F09EDD7F87DF7635A35EA653BA2C1AE56761",
+    "crc32": "9D15D484",
+    "source": "https://www.xtideuniversalbios.org/svn/xtideuniversalbios/!svn/rvr/625/trunk/; local build includes tools/xtide/early-post.patch."
+  },
+  {
+    "name": "if1-1",
+    "file": "zxspectrum/if1-1.rom",
+    "size": 8192,
+    "sha256": "6BB2EB282723E539F627A33002C2C31B633B4D3B712755F28696F0C4E49470F2",
+    "crc32": "E72A12AE",
+    "source": ""
+  },
+  {
+    "name": "if1-2",
+    "file": "zxspectrum/if1-2.rom",
+    "size": 8192,
+    "sha256": "AD392DF2BD366A3412F186240A40DD6FD2750C96A1779FFAE77CF10AA1FAF7EE",
+    "crc32": "BB66DD1E",
+    "source": ""
+  },
+  {
+    "name": "trdos",
+    "file": "zxspectrum/trdos.rom",
+    "size": 16384,
+    "sha256": "91259FCA6A8DED428CC24046F5B48B31D4043F2AFBD9087D8946EAF4E10D71A5",
+    "crc32": "10751ABA",
+    "source": ""
+  },
+  {
+    "name": "zx-spectrum-pentagon",
+    "file": "zxspectrum/zx-spectrum-pentagon.rom",
+    "size": 32768,
+    "sha256": "7B88ABFF5964F0CF38481AC51BF035BE2C01B8827569876B3D15EB3AC340FEF3",
+    "crc32": "AA1CE4BD",
+    "source": ""
+  },
+  {
+    "name": "zx-spectrum-plus2",
+    "file": "zxspectrum/zx-spectrum-plus2.rom",
+    "size": 32768,
+    "sha256": "DAE0690D8B433EA22B76B62520341F784071DBDE0D02F50AF0E3FD20FC6BCA4A",
+    "crc32": "E7A517DC",
+    "source": ""
+  },
+  {
+    "name": "zx-spectrum-plus3",
+    "file": "zxspectrum/zx-spectrum-plus3.rom",
+    "size": 65536,
+    "sha256": "EE8218FA43ECB672ED45370114294228213A82318C6D1B007EC86BEE3293D1F2",
+    "crc32": "96E3C17A",
+    "source": ""
+  },
+  {
+    "name": "zx-spectrum-tc2048",
+    "file": "zxspectrum/zx-spectrum-tc2048.rom",
+    "size": 16384,
+    "sha256": "8375DC559F35E3584B1141ED1EB50A87C2ABA85E560FC7FF5B467C0520DFFAF6",
+    "crc32": "F1B5FA67",
+    "source": ""
+  },
+  {
+    "name": "zx-spectrum-ts2068",
+    "file": "zxspectrum/zx-spectrum-ts2068.rom",
+    "size": 24576,
+    "sha256": "278E515F8816EA048FA0F167E664A4A09660D8FA17BFCE8CFA99F70EBBE208E0",
+    "crc32": "48004230",
+    "source": ""
+  },
+  {
+    "name": "zx-spectrum",
+    "file": "zxspectrum/zx-spectrum.rom",
+    "size": 16384,
+    "sha256": "D55DAA439B673B0E3F5897F99AC37ECB45F974D1862B4DADB85DEC34AF99CB42",
+    "crc32": "DDEE531F",
+    "source": ""
+  },
+  {
+    "name": "zx-spectrum128",
+    "file": "zxspectrum/zx-spectrum128.rom",
+    "size": 32768,
+    "sha256": "C1FF621D7910105D4EE45C31E9FD8FD0D79A545C78B66C69A562EE1FFBAE8D72",
+    "crc32": "2CBE8995",
+    "source": ""
+  }
+]

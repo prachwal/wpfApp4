@@ -128,6 +128,16 @@ public sealed class RasterDisplayViewModelTests
         Assert.Equal(7, vm.TextMachines.Count);
         vm.ActiveDemoTabIndex = 1;
 
+        // Fonty i ROM-y znaków leżą tylko lokalnie w roms/.
+        string[] requiredFonts =
+        [
+            "amstrad-cpc-8x8", "c64-petscii-8x8", "zx-spectrum-8x8", "ibm-vga-8x16", "ibm-cga-8x8", "ibm-mda-8x14",
+        ];
+        if (!requiredFonts.All(id => vm.GlyphFonts.Any(f => f.Id == id)))
+        {
+            return;
+        }
+
         // 1. Amstrad CPC: Mode 0 / 1 / 2 + GT65 green monitor
         AmstradCpcMachineViewModel cpc = Assert.IsType<AmstradCpcMachineViewModel>(
             vm.TextMachines.Single(m => m.MachineId == "amstrad-cpc"));

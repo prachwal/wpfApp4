@@ -4,8 +4,8 @@ using WpfApp4.RasterDisplay.Glyphs;
 namespace WpfApp4.Modules.RasterDisplay.Glyphs;
 
 /// <summary>
-/// Base class for per-file binary glyph font loaders. Resolves the binary asset relative
-/// to the module assembly directory and delegates format-specific decoding to subclasses.
+/// Base class for per-file binary glyph font loaders. Resolves the file in the local, git-ignored
+/// <c>roms/</c> folder and delegates format-specific decoding to subclasses.
 /// </summary>
 public abstract class GlyphFontSourceBase : IGlyphFontSource
 {
@@ -50,27 +50,18 @@ public abstract class GlyphFontSourceBase : IGlyphFontSource
         string assemblyDir = Path.GetDirectoryName(typeof(GlyphFontSourceBase).Assembly.Location)
             ?? AppContext.BaseDirectory;
 
-        if (IsExternalRom)
+        // No font or ROM file is part of the repository: everything comes from the ignored roms/ folder.
+        string relativePath = Path.Combine("roms", IsExternalRom ? string.Empty : "fonts", AssetFileName);
+        foreach (string startDir in new[] { AppContext.BaseDirectory, assemblyDir, Environment.CurrentDirectory })
         {
-            foreach (string startDir in new[] { AppContext.BaseDirectory, assemblyDir, Environment.CurrentDirectory })
+            string? found = FindInParentDirectories(startDir, relativePath);
+            if (found is not null)
             {
-                string? found = FindInParentDirectories(startDir, Path.Combine("roms", AssetFileName));
-                if (found is not null)
-                {
-                    return found;
-                }
+                return found;
             }
-
-            return Path.Combine(AppContext.BaseDirectory, "roms", AssetFileName);
         }
 
-        string modulePath = Path.Combine(assemblyDir, "Assets", "Fonts", AssetFileName);
-        if (File.Exists(modulePath))
-        {
-            return modulePath;
-        }
-
-        return Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts", AssetFileName);
+        return Path.Combine(AppContext.BaseDirectory, relativePath);
     }
 
     private static string? FindInParentDirectories(string startDirectory, string relativePath)

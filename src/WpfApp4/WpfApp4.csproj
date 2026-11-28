@@ -120,12 +120,6 @@
           DestinationFolder="$(OutDir)Modules\%(_ModuleFilesToCopy.ModuleDir)\"
           SkipUnchangedFiles="true" />
     <ItemGroup>
-      <_RasterFontAssets Include="..\Modules\WpfApp4.Modules.RasterDisplay\Assets\Fonts\*" />
-    </ItemGroup>
-    <Copy SourceFiles="@(_RasterFontAssets)"
-          DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.RasterDisplay\Assets\Fonts\"
-          SkipUnchangedFiles="true" />
-    <ItemGroup>
       <_EmulatorDeps Include="..\Modules\WpfApp4.Modules.Emulator\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_AmstradDeps Include="..\Modules\WpfApp4.Modules.Amstrad\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_MsxDeps Include="..\Modules\WpfApp4.Modules.Msx\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
@@ -161,10 +155,6 @@
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_ModuleFilesToCopy)"
           DestinationFolder="$(PublishDir)Modules\%(_ModuleFilesToCopy.ModuleDir)\"
-          SkipUnchangedFiles="true"
-          Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
-    <Copy SourceFiles="@(_RasterFontAssets)"
-          DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.RasterDisplay\Assets\Fonts\"
           SkipUnchangedFiles="true"
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
     <Copy SourceFiles="@(_EmulatorDeps)"

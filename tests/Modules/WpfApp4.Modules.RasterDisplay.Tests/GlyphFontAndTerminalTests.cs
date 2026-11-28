@@ -1,3 +1,4 @@
+using System.IO;
 using WpfApp4.Modules.RasterDisplay.Glyphs;
 using WpfApp4.Modules.RasterDisplay.Rendering;
 using WpfApp4.Modules.RasterDisplay.Terminal;
@@ -18,12 +19,29 @@ public sealed class GlyphFontAndTerminalTests
         new ZxSpectrumCh8FontSource()
     ];
 
+    // Pełne znaki poza spacją: wystarcza do sprawdzenia renderera i geometrii bez plików fontów.
+    private static RasterGlyphFont SyntheticFont(IGlyphFontSource source, int length)
+    {
+        byte[] raw = new byte[length];
+        Array.Fill(raw, (byte)0x7E);
+        raw.AsSpan(' ' * (length / 256), length / 256).Clear();
+        return ((GlyphFontSourceBase)source).Parse(raw);
+    }
+
     [Fact]
     public void AllBinaryFontSources_LoadRealAssetsAndProduceUnifiedNonEmptyAsciiGlyphs()
     {
         foreach (IGlyphFontSource source in CreateAllFontSources())
         {
-            RasterGlyphFont font = source.Load();
+            RasterGlyphFont font;
+            try
+            {
+                font = source.Load();
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                continue; // fonty leżą tylko lokalnie w roms/fonts
+            }
 
             Assert.Equal(source.Id, font.Id);
             Assert.Equal(256, font.GlyphCount);
@@ -48,7 +66,11 @@ public sealed class GlyphFontAndTerminalTests
     [Fact]
     public void RasterTerminalRenderer_RendersScenesAcrossAllPresetsPreservingGridAndColors()
     {
-        IGlyphFontSource[] sources = CreateAllFontSources();
+        RasterGlyphFont[] sources =
+        [
+            SyntheticFont(new IbmVga16FontSource(), 4096),
+            SyntheticFont(new IbmBios8FontSource(), 2048)
+        ];
         RasterDisplayPreset[] presets =
         [
             RasterDisplayPresets.VgaMode13h,
@@ -62,7 +84,7 @@ public sealed class GlyphFontAndTerminalTests
         for (int i = 0; i < presets.Length; i++)
         {
             RasterDisplayPreset preset = presets[i];
-            RasterGlyphFont font = sources[i % sources.Length].Load();
+            RasterGlyphFont font = sources[i % sources.Length];
             TripleBufferedRasterSurface surface = new(preset.Config);
             TerminalColorScheme colors = TerminalColorSchemes.All[i % TerminalColorSchemes.All.Count];
 
@@ -88,7 +110,7 @@ public sealed class GlyphFontAndTerminalTests
     [Fact]
     public void RasterTerminalRenderer_RendersGlyphTableAndCustomTextScenes()
     {
-        RasterGlyphFont c64Font = new Commodore64LowerFontSource().Load();
+        RasterGlyphFont c64Font = SyntheticFont(new IbmBios8FontSource(), 2048);
         TripleBufferedRasterSurface surface = new(RasterDisplayPresets.C64Pal.Config);
 
         RasterTerminalRenderer.RenderScene(surface, c64Font, TerminalDemoScene.GlyphAtlasTable, TerminalColorSchemes.C64Blue, string.Empty, tick: 0);
@@ -153,8 +175,8 @@ public sealed class GlyphFontAndTerminalTests
     [Fact]
     public void TextScreenConfig_ComputesExactFramebufferPixelsAndParFor80x25And80x24()
     {
-        RasterGlyphFont vga16 = new IbmVga16FontSource().Load();
-        RasterGlyphFont bios8 = new IbmBios8FontSource().Load();
+        RasterGlyphFont vga16 = SyntheticFont(new IbmVga16FontSource(), 4096);
+        RasterGlyphFont bios8 = SyntheticFont(new IbmBios8FontSource(), 2048);
 
         TextScreenConfig mode80x25 = new() { Columns = 80, Rows = 25, TargetDisplayAspectX = 4.0, TargetDisplayAspectY = 3.0 };
         RasterDisplayConfig vgaCfg = mode80x25.ToRasterConfig(vga16, new RasterDisplayConfig());
