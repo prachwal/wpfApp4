@@ -9,17 +9,17 @@ Pierwszy import: ma sprawdzić wzorzec modułu na najmniejszym przykładzie.
 
 ## Rozpoznanie
 
-- [ ] **T01.01** Przeczytany kod i testy źródłowe; zależności przypisane do istniejących typów w wpfApp4 (nic nie powielamy).
-- [ ] **T01.02** `import_drift` przejrzany dla współdzielonych projektów, których używa zadanie. Żaden różniący się plik nie jest nadpisywany wersją z wpf-app.
-- [ ] **T01.03** Lista potrzebnych ROM-ów z rozmiarem i CRC32; pliki tylko lokalnie w `roms/`. Brak ROM-u lub praw do niego zapisany jako blokada.
+- [x] **T01.01** Przeczytany kod i testy źródłowe; zależności przypisane do istniejących typów w wpfApp4 (nic nie powielamy). — _dowód: Przeczytane Console6502ProgramLoader, ConsoleRoms, profil console6502 i Console6502Tests. Wykorzystane istniejące: Emu.Runtime, Cpu.Mos6502, ConsolePort z Devices.C64._
+- [x] **T01.02** `import_drift` przejrzany dla współdzielonych projektów, których używa zadanie. Żaden różniący się plik nie jest nadpisywany wersją z wpf-app. — _dowód: Runtime identyczny; Mos6502 różni się 2 plikami i zostaje wersja wpfApp4; ConsolePort nie należy do różniących się plików. Niczego nie skopiowano z wpf-app do projektów współdzielonych._
+- [x] **T01.03** Lista potrzebnych ROM-ów z rozmiarem i CRC32; pliki tylko lokalnie w `roms/`. Brak ROM-u lub praw do niego zapisany jako blokada. — _dowód: Brak zewnętrznych ROM-ów: firmware (8 KiB) generuje kod, jak w ConsoleRoms z wpf-app._
 
 ## Rdzeń
 
-- [ ] **T01.04** Rdzeń konsoli 6502 przeniesiony do `src/Emulation/` (namespace `WpfApp4.*`), dodany do `WpfApp4.slnx`; wersje pakietów tylko w `Directory.Packages.props`.
-- [ ] **T01.05** Zmiany w projektach współdzielonych są tylko dodające, w osobnym commicie, a testy wszystkich maszyn z nich korzystających pozostają zielone.
-- [ ] **T01.06** Testy źródłowe przeniesione do `tests/` w xUnit; pominięte testy wypisane z powodem.
-- [ ] **T01.07** Test na prawdziwym ROM-ie: boot do znaku zachęty i polecenie z wynikiem; pomija się, gdy pliku brak.
-- [ ] **T01.08** (bramka) `import_verify` zielone po przeniesieniu rdzenia (przed pracą nad UI).
+- [x] **T01.04** Rdzeń konsoli 6502 przeniesiony do `src/Emulation/` (namespace `WpfApp4.*`), dodany do `WpfApp4.slnx`; wersje pakietów tylko w `Directory.Packages.props`. — _dowód: src/Emulation/WpfApp4.Emu.Machines.Console6502 (bez nowych pakietów), wpisy w WpfApp4.slnx. Maszyna budowana w kodzie zamiast z profilu JSON, jak inne maszyny wpfApp4._
+- [x] **T01.05** Zmiany w projektach współdzielonych są tylko dodające, w osobnym commicie, a testy wszystkich maszyn z nich korzystających pozostają zielone. — _dowód: Żaden istniejący projekt współdzielony nie został zmieniony._
+- [x] **T01.06** Testy źródłowe przeniesione do `tests/` w xUnit; pominięte testy wypisane z powodem. — _dowód: tests/Emulation/...Console6502.Tests: 10/10 (najpierw RED: brak typu). Przeniesione testy banera, echa, CR, determinizmu, ładowania i granic RAM, dodane przypadki graniczne i pusty program. Pominięty test połączenia z hostem (brak tej warstwy w wpfApp4)._
+- [x] **T01.07** Test na prawdziwym ROM-ie: boot do znaku zachęty i polecenie z wynikiem; pomija się, gdy pliku brak. — _dowód: Maszyna nie ma zewnętrznego ROM-u; na generowanym firmware: baner READY, echo wejścia i uruchomienie programu .bin z wynikiem na konsoli (testy zawsze wykonywane)._
+- [x] **T01.08** (bramka) `import_verify` zielone po przeniesieniu rdzenia (przed pracą nad UI). — _dowód: import_verify zielone po przeniesieniu rdzenia: build 0 ostrzeżeń, testy, checklista, strażnik ROM/fontów._
 
 ## Moduł i UI
 
