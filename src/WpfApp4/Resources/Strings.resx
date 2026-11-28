@@ -1523,7 +1523,7 @@
     <value>Disk drive 0</value>
   </data>
   <data name="Trs80_DiskHint" xml:space="preserve">
-    <value>35 track .dsk or read only .dmk images. A disk is inserted write protected.</value>
+    <value>JV1 images (.dsk, .jv1; 35, 40 or 80 tracks) or read only .dmk. A disk is inserted write protected.</value>
   </data>
   <data name="Trs80_DiskWritableLabel" xml:space="preserve">
     <value>Allow writing to the disk image file</value>
@@ -1544,7 +1544,7 @@
     <value>No disk</value>
   </data>
   <data name="Trs80_DiskFilter" xml:space="preserve">
-    <value>TRS-80 disks (*.dsk;*.dmk)|*.dsk;*.dmk</value>
+    <value>TRS-80 disks (*.dsk;*.jv1;*.dmk)|*.dsk;*.jv1;*.dmk</value>
   </data>
   <data name="Trs80_TapeHeader" xml:space="preserve">
     <value>Cassette</value>

@@ -557,8 +557,8 @@
       },
       "platformSpecificTodo": [
         "Brak dźwięku z wyjścia kasety (port $FF), używanego przez gry.",
-        "Level II BASIC niesprawdzony: brak lokalnego trs80-level2.rom; bez niego działa tylko demo wypisujące klawisze.",
-        "Dyski: jeden napęd, JV1 (.dsk) i DMK tylko do odczytu; stan kontrolera dysku nie trafia do save state; niesprawdzone z TRSDOS.",
+        "Sprawdzone ROM-y Level II 1.3 i 1.2; wariant 1.4 wymaga przeróbki na małe litery (8-bitowa pamięć wideo) i nie jest obsługiwany.",
+        "Dyski: jeden napęd, JV1 35/40/80 ścieżek i DMK tylko do odczytu; sprawdzony NEWDOS/80 (DMK i TRSDOS bez prawdziwych obrazów); samo DIR bez numeru napędu daje DEVICE NOT AVAILABLE (przyczyna nieustalona); stan kontrolera dysku nie trafia do save state.",
         "Brak kaset .cas, opcji zegara 2x i generatora bez zestawu małych liter."
       ]
     }

@@ -60,6 +60,13 @@ Numery linii z 2026-11-28; szukaj po `Atari800` / `atari800`.
 - `tests/WpfApp4.Tests/EmulationChecklistTests.cs`: nie zmieniamy; pada, gdy checklista nie zgadza się z kontraktami.
 - Testy modułu: rejestracja modułu oraz start na prawdziwym ROM-ie (pomijany, gdy brak pliku).
 
+## ROM-y i prawdziwe oprogramowanie
+
+- Przed zgłoszeniem braku ROM-u przeszukać lokalne kolekcje właściciela (nazwy i zawartość, nie tylko `wpf-app/roms`).
+- Testy syntetyczne i własne firmware to za mało: w TRS-80 przeszły, a prawdziwy ROM i DOS wykryły 5 błędów
+  (pamięć wideo, tempo pisania, szybkość dysku, znacznik katalogu, czas do pierwszego bajtu). Uruchomić ROM, nośnik
+  i zapis/odczyt jego własnym kodem (np. CSAVE/CLOAD) przed zamknięciem zadania.
+
 ## MCP dla nośników bez kontraktu
 
 Nowa funkcja użytkowa potrzebuje kontraktu w `EmulatorExtensionContracts.cs` i akcji w `McpServerHostedService`

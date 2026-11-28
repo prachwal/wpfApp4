@@ -243,6 +243,114 @@ public sealed class Trs80MachineTests
         Assert.Equal((byte)'B', trs.Video.Read(0));
     }
 
+    [Theory]
+    [InlineData(35)]
+    [InlineData(40)]
+    [InlineData(80)]
+    public void Disk_ShouldAcceptJv1ImagesOfDifferentLengths(int tracks)
+    {
+        string path = Temp("jv1");
+        try
+        {
+            File.WriteAllBytes(path, new byte[tracks * 2560]);
+            Trs80ExpansionInterface disk = new();
+
+            disk.Insert(path);
+
+            Assert.Equal(tracks, disk.Drive.Format!.Geometry.Tracks);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Theory]
+    [InlineData(0, 0x00)]
+    [InlineData(16, 0x00)]
+    [InlineData(17, 0x20)]
+    [InlineData(18, 0x00)]
+    public void Disk_ShouldReportTheDirectoryDataMarkOfJv1Images(int track, int recordType)
+    {
+        Assert.Equal(recordType, ReadSectorStatus(new byte[35 * 2560], "dsk", track) & 0x60);
+    }
+
+    [Fact]
+    public void Disk_ShouldDeliverTheFirstByteOnlyAfterTheSectorWasFound_AtSingleDensitySpeed()
+    {
+        string path = Temp("dsk");
+        try
+        {
+            File.WriteAllBytes(path, new byte[35 * 2560]);
+            Trs80ExpansionInterface disk = new();
+            disk.Insert(path);
+            disk.Advance(1);
+            disk.Write(0, 1);
+            disk.Write(0x0C, 0x88);
+
+            // A DOS driver spends several hundred cycles before it starts polling.
+            disk.Advance(1_000);
+            Assert.Equal(0, disk.Read(0x0C) & 0x02);
+            int waited = 0;
+            while ((disk.Read(0x0C) & 0x02) == 0 && waited < 5_000)
+            {
+                disk.Advance(1);
+                waited++;
+            }
+
+            _ = disk.Read(0x0F);
+            int between = 0;
+            while ((disk.Read(0x0C) & 0x02) == 0 && between < 1_000)
+            {
+                disk.Advance(1);
+                between++;
+            }
+
+            // 64 microseconds at 1.7734 MHz is 114 cycles.
+            Assert.InRange(between, 110, 118);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    private static byte ReadSectorStatus(byte[] image, string extension, int track)
+    {
+        string path = Temp(extension);
+        try
+        {
+            File.WriteAllBytes(path, image);
+            Trs80ExpansionInterface disk = new();
+            disk.Insert(path);
+            disk.Advance(1);
+            disk.Write(0, 1);
+            disk.Write(0x0F, (byte)track);   // data register: seek target
+            disk.Write(0x0C, 0x10);
+            disk.Advance(3_000_000);
+            disk.Write(0x0E, 0);             // sector 0
+            disk.Write(0x0C, 0x88);
+            byte status;
+            int guard = 0;
+            do
+            {
+                disk.Advance(20);
+                status = disk.Read(0x0C);
+                if ((status & 0x02) != 0)
+                {
+                    _ = disk.Read(0x0F);
+                }
+            }
+            while ((status & 0x01) != 0 && ++guard < 100_000);
+
+            return status;
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Fact]
     public void Disk_ShouldRefuseImagesOfAnotherSize()
     {
@@ -284,6 +392,15 @@ public sealed class Trs80MachineTests
 
             File.WriteAllBytes(path, image);
             Assert.Equal(0xA5, DmkDiskImage.Open(path).ReadSector(0, 0, 0).Span[0]);
+            Assert.Equal(0xFB, DmkDiskImage.Open(path).DataMark(0, 0));
+
+            // The mark in the image decides, whatever the track.
+            image[16 + 0x100 + 7] = 0xFA;
+            File.WriteAllBytes(path, image);
+            Assert.Equal(0xFA, DmkDiskImage.Open(path).DataMark(0, 0));
+            Assert.Equal(0x20, ReadSectorStatus(image, "dmk", 0) & 0x60);
+            image[16 + 0x100 + 7] = 0xFB;
+            File.WriteAllBytes(path, image);
             Trs80ExpansionInterface disk = new();
             disk.Insert(path);
             disk.Advance(1);
@@ -394,19 +511,22 @@ public sealed class Trs80MachineTests
         Assert.True(trs.Disk.InterruptRequest);
     }
 
-    [LocalLevel2Fact]
-    public void Level2Rom_ShouldBootToBasicAndEvaluate()
+    [Fact]
+    public void Video_ShouldSynthesizeBit6LikeTheSevenBitOriginal()
     {
-        Trs80Machine trs = Trs80Machine.Create(File.ReadAllBytes(LocalLevel2FactAttribute.Find()!));
-        Run(trs, 3_000_000);
-        Type(trs, "\r"); // "MEMORY SIZE?"
-        Run(trs, 3_000_000);
+        Trs80Video video = new();
+        // The stock machine has no RAM chip for bit 6: it is NOR(bit 5, bit 7).
+        (byte Written, byte Read)[] cases =
+            [(0x01, 0x41), (0x41, 0x41), (0x1F, 0x5F), (0x20, 0x20), (0x31, 0x31), (0x61, 0x21), (0x80, 0x80), (0xFF, 0xBF)];
 
-        Type(trs, "PRINT 6*7\r", 300_000);
-        Run(trs, 2_000_000);
+        for (int i = 0; i < cases.Length; i++)
+        {
+            video.Write((uint)i, cases[i].Written);
+            Assert.Equal(cases[i].Read, video.Read((uint)i));
+        }
 
-        Assert.Contains("READY", trs.Video.ReadText(), StringComparison.Ordinal);
-        Assert.Contains("42", trs.Video.ReadText(), StringComparison.Ordinal);
+        video.Load(Enumerable.Repeat((byte)0x01, Trs80Video.MemoryLength).ToArray());
+        Assert.Equal(0x41, video.Read(0));
     }
 
     internal static void Run(Trs80Machine trs, long cycles) => trs.Machine.Run(cycles, CancellationToken.None);
@@ -431,30 +551,4 @@ public sealed class Trs80MachineTests
     }
 
     private static string Temp(string extension) => Path.Combine(Path.GetTempPath(), $"trs80-{Guid.NewGuid():N}.{extension}");
-}
-
-/// <summary>Skipped unless the user has put the ROM in the ignored <c>roms/trs80-model-1</c> folder.</summary>
-public sealed class LocalLevel2FactAttribute : FactAttribute
-{
-    public LocalLevel2FactAttribute()
-    {
-        if (Find() is null)
-        {
-            Skip = "Local ROM required: roms/trs80-model-1/trs80-level2.rom";
-        }
-    }
-
-    public static string? Find()
-    {
-        for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
-        {
-            string candidate = Path.Combine(directory.FullName, "roms", "trs80-model-1", "trs80-level2.rom");
-            if (File.Exists(candidate))
-            {
-                return candidate;
-            }
-        }
-
-        return null;
-    }
 }

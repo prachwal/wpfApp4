@@ -18,7 +18,10 @@ public sealed class Trs80ExpansionInterface : IMemoryMapped
     public const int BaseAddress = 0x37E0;
     public const int Length = 16;
     private const int ClockInterruptsPerSecond = 40;
-    private const int FloppyDataRate = 250_000;
+    // 5.25" single density: 125 kbit/s, one byte every 64 microseconds.
+    private const int FloppyDataRate = 125_000;
+    private const int SectorSearchCycles = 2_000;
+    private const int DirectoryTrack = 17;
     private const long MaximumDmkLength = 2 * 1024 * 1024;
 
     private readonly long _clockPeriod;
@@ -30,9 +33,22 @@ public sealed class Trs80ExpansionInterface : IMemoryMapped
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(cpuClockHz);
         _clockPeriod = cpuClockHz / ClockInterruptsPerSecond;
-        _fdc = new Wd1793(byteCycles: (int)Math.Ceiling(8.0 * cpuClockHz / FloppyDataRate), cpuClockHz: cpuClockHz);
-        Drive = new FloppyDrive(_fdc, 0, "A", [FloppyFormats.Trs80Ssdd]);
+        // The first byte of a sector arrives only when the sector has turned under the head. DOS drivers wait and check
+        // the status for several hundred cycles before they start reading; without this delay they lose data.
+        _fdc = new Wd1793(
+            commandCycles: SectorSearchCycles, byteCycles: (int)Math.Ceiling(8.0 * cpuClockHz / FloppyDataRate),
+            cpuClockHz: cpuClockHz);
+        Drive = new FloppyDrive(_fdc, 0, "A", DiskFormats);
+        _fdc.RecordTypeStatus = RecordType;
     }
+
+    /// <summary>JV1 images: plain sector dumps of 35, 40 or 80 tracks with 10 sectors of 256 bytes.</summary>
+    public static IReadOnlyList<FloppyFormat> DiskFormats { get; } =
+    [
+        FloppyFormats.Trs80Ssdd,
+        new("trs80-jv1-40", "TRS-80 100 KB (JV1, 40 tracks)", new(40, 1, 10, 256, FirstSector: 0), "*.dsk;*.jv1"),
+        new("trs80-jv1-80", "TRS-80 200 KB (JV1, 80 tracks)", new(80, 1, 10, 256, FirstSector: 0), "*.dsk;*.jv1"),
+    ];
 
     public string Name => "TRS-80 Expansion Interface";
 
@@ -83,7 +99,7 @@ public sealed class Trs80ExpansionInterface : IMemoryMapped
         }
     }
 
-    /// <summary>Inserts a .dsk (JV1, 35 tracks of 10 x 256 bytes) or a read only .dmk image, write protected.</summary>
+    /// <summary>Inserts a JV1 (.dsk, .jv1) or a read only 35 track .dmk image, write protected.</summary>
     /// <exception cref="InvalidDataException">The image has another geometry.</exception>
     public void Insert(string path)
     {
@@ -100,6 +116,20 @@ public sealed class Trs80ExpansionInterface : IMemoryMapped
         }
 
         Drive.Insert(path, writable: false);
+    }
+
+    // A WD1771 reports the data address mark of the sector it read in status bits 6 and 5 ($FB = 00, $FA = 01,
+    // $F8 = 11). TRSDOS and NEWDOS/80 write the directory on track 17 with $FA and reject it without that mark.
+    // A JV1 file has no room for marks, so the position decides; a DMK image carries them.
+    private static byte RecordType(IDiskImage image, int track, int side, int sector)
+    {
+        byte mark = image is DmkDiskImage dmk ? dmk.DataMark(track, sector) : track == DirectoryTrack ? (byte)0xFA : (byte)0xFB;
+        return mark switch
+        {
+            0xFA => 0x20,
+            0xF8 => 0x60,
+            _ => 0x00,
+        };
     }
 
     public void Reset()

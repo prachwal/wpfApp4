@@ -736,6 +736,38 @@
     "source": "https://raw.githubusercontent.com/lkesteloot/trs80/master/packages/trs80-base/src/Fonts.ts"
   },
   {
+    "name": "newdos80",
+    "file": "trs80-model-1/newdos80.jv1",
+    "size": 204800,
+    "sha256": "8635BAEF3AD113FF67282BD1F692BDE3C033D9E4510EAC8579274E44AE53560F",
+    "crc32": "74BEFE25",
+    "source": ""
+  },
+  {
+    "name": "trs80-level2-v1.2",
+    "file": "trs80-model-1/trs80-level2-v1.2.rom",
+    "size": 12288,
+    "sha256": "3CD3824D2AC2743750D2179951ED812794302B885CCB4F98AA2579B352C4B00E",
+    "crc32": "0D8A132E",
+    "source": ""
+  },
+  {
+    "name": "trs80-level2-v1.4",
+    "file": "trs80-model-1/trs80-level2-v1.4.rom",
+    "size": 12288,
+    "sha256": "90A6525ACC8E32ECD075F1093CC4EBD90CBCC2D30328DA28CBA49A8E558AAFFF",
+    "crc32": "F310386A",
+    "source": ""
+  },
+  {
+    "name": "trs80-level2",
+    "file": "trs80-model-1/trs80-level2.rom",
+    "size": 12288,
+    "sha256": "5515D95D7C19058400A2E91C6930BB557035DB5CE093BD96FD017F795C346776",
+    "crc32": "A8E60D9A",
+    "source": ""
+  },
+  {
     "name": "vic20-basic.901486-01",
     "file": "vic20/vic20-basic.901486-01.bin",
     "size": 8192,

@@ -4,7 +4,8 @@ using WpfApp4.Emu.Abstractions;
 namespace WpfApp4.Emu.Machines.Trs80;
 
 /// <summary>
-/// 1 KiB of video memory at $3C00 shown as 64x16 cells (with the lowercase kit, so all eight bits are kept).
+/// 1 KiB of video memory at $3C00 shown as 64x16 cells. The stock machine has seven memory chips: bit 6 is not
+/// stored but made as NOR(bit 5, bit 7). The Level II ROM relies on it and writes the letter A as $01.
 /// Bit 3 of port $FF selects 32 wide characters: only every second byte of a row is shown (as modelled by MAME,
 /// trs80_v.cpp). Codes 128-255 are the 2x3 block graphics.
 /// </summary>
@@ -43,6 +44,7 @@ public sealed class Trs80Video : IMemoryMapped
 
     public void Write(uint offset, byte value)
     {
+        value = WithSynthesizedBit6(value);
         if (offset < MemoryLength && _memory[offset] != value)
         {
             _memory[offset] = value;
@@ -95,7 +97,11 @@ public sealed class Trs80Video : IMemoryMapped
             throw new ArgumentException("The video memory has 1 KiB.", nameof(memory));
         }
 
-        memory.CopyTo(_memory);
+        for (int i = 0; i < MemoryLength; i++)
+        {
+            _memory[i] = WithSynthesizedBit6(memory[i]);
+        }
+
         FrameVersion++;
     }
 
@@ -105,6 +111,8 @@ public sealed class Trs80Video : IMemoryMapped
     public void Advance(long cycles)
     {
     }
+
+    private static byte WithSynthesizedBit6(byte value) => (byte)((value & 0xBF) | ((value & 0xA0) == 0 ? 0x40 : 0));
 
     private static byte[] CreateBlank()
     {

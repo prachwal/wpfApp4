@@ -12,8 +12,16 @@ public sealed class DmkDiskImage : IDiskImage
     private const int ExpectedSectorsPerTrack = 10;
     private const int ExpectedSectorSize = 256;
     private readonly byte[][] _sectors;
+    private readonly byte[] _marks;
 
-    private DmkDiskImage(byte[][] sectors) => _sectors = sectors;
+    private DmkDiskImage(byte[][] sectors, byte[] marks)
+    {
+        _sectors = sectors;
+        _marks = marks;
+    }
+
+    /// <summary>The data address mark of a sector as stored in the image: $FB normal, $FA or $F8.</summary>
+    public byte DataMark(int track, int sector) => _marks[(track * ExpectedSectorsPerTrack) + sector];
 
     public int Tracks => ExpectedTracks;
     public int Sides => ExpectedSides;
@@ -37,11 +45,12 @@ public sealed class DmkDiskImage : IDiskImage
             throw new InvalidDataException("The DMK image is not a 35 track, single sided TRS-80 disk.");
 
         var sectors = new byte[ExpectedTracks * ExpectedSectorsPerTrack][];
+        var marks = new byte[ExpectedTracks * ExpectedSectorsPerTrack];
         var offset = HeaderSize;
         for (var track = 0; track < tracks; track++, offset += trackLength)
-            ReadTrack(bytes.AsSpan(offset, trackLength), track, sectors, (bytes[4] & 0xC0) != 0);
+            ReadTrack(bytes.AsSpan(offset, trackLength), track, sectors, marks, (bytes[4] & 0xC0) != 0);
 
-        return new DmkDiskImage(sectors);
+        return new DmkDiskImage(sectors, marks);
     }
 
     public ReadOnlyMemory<byte> ReadSector(int track, int side, int sector)
@@ -56,7 +65,7 @@ public sealed class DmkDiskImage : IDiskImage
     public void WriteSector(int track, int side, int sector, ReadOnlySpan<byte> data) =>
         throw new InvalidOperationException("DMK images are read only.");
 
-    private static void ReadTrack(ReadOnlySpan<byte> trackData, int track, byte[][] sectors, bool singleByteSingleDensity)
+    private static void ReadTrack(ReadOnlySpan<byte> trackData, int track, byte[][] sectors, byte[] marks, bool singleByteSingleDensity)
     {
         for (var pointerIndex = 0; pointerIndex < TrackHeaderSize; pointerIndex += 2)
         {
@@ -93,6 +102,7 @@ public sealed class DmkDiskImage : IDiskImage
                 var data = new byte[ExpectedSectorSize];
                 for (var i = 0; i < data.Length; i++) data[i] = trackData[pos + unit * (i + 1)];
                 sectors[track * ExpectedSectorsPerTrack + sector] = data;
+                marks[track * ExpectedSectorsPerTrack + sector] = mark;
                 break;
             }
         }

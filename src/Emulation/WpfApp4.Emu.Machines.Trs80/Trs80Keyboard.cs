@@ -18,12 +18,17 @@ public sealed class Trs80Keyboard : IMemoryMapped
 
     private const long PressCycles = 100_000;
     private const long ReleaseCycles = 50_000;
+
+    // After Return the ROM runs the command and prints READY. A key pressed at the normal pace is missed then
+    // (measured with Level II 1.3), so the next queued key waits longer, as a person typing would.
+    private const long ReturnReleaseCycles = 150_000;
     private const int ShiftRow = 7;
 
     private readonly byte[] _rows = new byte[8];
     private readonly Queue<char> _pending = new();
     private long _pressRemaining;
     private long _releaseRemaining;
+    private long _releaseAfterPress = ReleaseCycles;
 
     public string Name => "TRS-80 keyboard";
 
@@ -88,7 +93,7 @@ public sealed class Trs80Keyboard : IMemoryMapped
             if (_pressRemaining <= 0)
             {
                 Array.Clear(_rows);
-                _releaseRemaining = ReleaseCycles;
+                _releaseRemaining = _releaseAfterPress;
             }
         }
         else if (_releaseRemaining > 0)
@@ -104,6 +109,7 @@ public sealed class Trs80Keyboard : IMemoryMapped
             }
 
             _pressRemaining = PressCycles;
+            _releaseAfterPress = next == '\r' ? ReturnReleaseCycles : ReleaseCycles;
         }
     }
 

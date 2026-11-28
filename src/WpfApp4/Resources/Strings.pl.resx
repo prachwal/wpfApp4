@@ -1523,7 +1523,7 @@
     <value>Napęd dysków 0</value>
   </data>
   <data name="Trs80_DiskHint" xml:space="preserve">
-    <value>Obrazy .dsk (35 ścieżek) lub tylko do odczytu .dmk. Dysk jest wkładany z ochroną zapisu.</value>
+    <value>Obrazy JV1 (.dsk, .jv1; 35, 40 lub 80 ścieżek) albo .dmk tylko do odczytu. Dysk jest wkładany z ochroną zapisu.</value>
   </data>
   <data name="Trs80_DiskWritableLabel" xml:space="preserve">
     <value>Pozwól zapisywać do pliku obrazu dysku</value>
@@ -1544,7 +1544,7 @@
     <value>Brak dysku</value>
   </data>
   <data name="Trs80_DiskFilter" xml:space="preserve">
-    <value>Dyski TRS-80 (*.dsk;*.dmk)|*.dsk;*.dmk</value>
+    <value>Dyski TRS-80 (*.dsk;*.jv1;*.dmk)|*.dsk;*.jv1;*.dmk</value>
   </data>
   <data name="Trs80_TapeHeader" xml:space="preserve">
     <value>Kaseta</value>
