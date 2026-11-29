@@ -15,6 +15,9 @@ public sealed partial class SerialChoice(string id, string nameKey, string name)
 
     [ObservableProperty]
     public partial string Name { get; set; } = name;
+
+    // WpfUiAutomationBridge names items by ToString, and select_item matches the id in brackets.
+    public override string ToString() => $"{Name} ({Id})";
 }
 
 /// <summary>

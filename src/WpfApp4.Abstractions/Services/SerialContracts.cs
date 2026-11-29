@@ -495,6 +495,8 @@ public sealed class SerialSocket
         ArgumentNullException.ThrowIfNull(listen);
         ArgumentNullException.ThrowIfNull(deliver);
         UnplugLine();
+        // A byte port drives no lines, so a line port that was driving them before this one hands the cable back lowered.
+        LowerDrivenLines();
         if (!ReferenceEquals(port, _port) || !ReferenceEquals(Link, _wired))
         {
             _unplug?.Invoke();
@@ -533,13 +535,7 @@ public sealed class SerialSocket
 
         if (port is null)
         {
-            // The port that drove the lines is gone: the computer end drops, so a modem sees DTR and RTS go low once.
-            if (_drivenLink is not null)
-            {
-                _drivenLink.SetComputerLines(default);
-                _drivenLink = null;
-            }
-
+            LowerDrivenLines();
             return;
         }
 
@@ -579,6 +575,16 @@ public sealed class SerialSocket
         _linePort = null;
         _lineLink = null;
         _lineHandler = null;
+    }
+
+    // The port that drove the lines is gone: the computer end drops, so a modem sees DTR and RTS go low once.
+    private void LowerDrivenLines()
+    {
+        if (_drivenLink is not null)
+        {
+            _drivenLink.SetComputerLines(default);
+            _drivenLink = null;
+        }
     }
 
     private void UnplugBytes()

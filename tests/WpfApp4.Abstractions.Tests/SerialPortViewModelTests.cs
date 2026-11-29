@@ -475,4 +475,59 @@ public sealed class SerialPortViewModelTests
         Assert.Equal("Serial_None-pl", panel.Devices[0].Name);
         Assert.Equal("swiftlink-de", panel.SelectedSerialInterfaceId);
     }
+
+    [Fact]
+    public void SerialChoice_ToString_ShowsTheNameAndTheId()
+    {
+        // WpfUiAutomationBridge reads ToString to name combo box items; the id is what select_item matches.
+        SerialChoice choice = new("swiftlink-de", "Serial_Interface_SwiftLinkDe", "SwiftLink-232 at $DE00");
+
+        string text = choice.ToString();
+
+        Assert.Contains("SwiftLink-232 at $DE00", text, StringComparison.Ordinal);
+        Assert.Contains("swiftlink-de", text, StringComparison.Ordinal);
+        Assert.Equal("SwiftLink-232 at $DE00 (swiftlink-de)", text);
+    }
+
+    private static void ByteRouteServe(SerialSocket socket, object? port) =>
+        socket.Serve(port, _ => () => { }, _ => true);
+
+    [Fact]
+    public void Serve_ByteRouteWithoutAPort_LowersTheLinesADrivingLinePortLeftOnce()
+    {
+        LineRecorderFactory factory = new();
+        using SerialLink link = new([factory]);
+        Assert.True(link.Attach("recorder"));
+        SerialSocket socket = new() { Link = link };
+        socket.Serve(new ScriptedLinePort { ComputerLines = new(true, true) });
+
+        ByteRouteServe(socket, null);
+
+        Assert.False(link.Lines.Dtr);
+        Assert.False(link.Lines.Rts);
+        Assert.Equal(2, factory.Device.Delivered.Count);
+        Assert.Equal(default(SerialControlLines), factory.Device.Delivered[1]);
+
+        ByteRouteServe(socket, null);
+        Assert.Equal(2, factory.Device.Delivered.Count);
+    }
+
+    [Fact]
+    public void Serve_BytePortReplacingALinePort_LowersTheLinesOnce()
+    {
+        LineRecorderFactory factory = new();
+        using SerialLink link = new([factory]);
+        Assert.True(link.Attach("recorder"));
+        SerialSocket socket = new() { Link = link };
+        socket.Serve(new ScriptedLinePort { ComputerLines = new(true, true) });
+
+        ByteRouteServe(socket, new object());
+
+        Assert.False(link.Lines.Dtr);
+        Assert.False(link.Lines.Rts);
+        Assert.Equal(2, factory.Device.Delivered.Count);
+
+        ByteRouteServe(socket, new object());
+        Assert.Equal(2, factory.Device.Delivered.Count);
+    }
 }
