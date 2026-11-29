@@ -5,6 +5,7 @@
   </Folder>
   <Folder Name="/src/Emulation/">
     <Project Path="src/Emulation/WpfApp4.Emu.Abstractions/WpfApp4.Emu.Abstractions.csproj" />
+    <Project Path="src/Emulation/WpfApp4.Emu.Cpu.M6809/WpfApp4.Emu.Cpu.M6809.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Cpu.Mos6502/WpfApp4.Emu.Cpu.Mos6502.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Cbm.Hosting/WpfApp4.Emu.Cbm.Hosting.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Cpu.I8080/WpfApp4.Emu.Cpu.I8080.csproj" />
@@ -61,6 +62,7 @@
     <Project Path="tests/WpfApp4.Tests/WpfApp4.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Emulation/">
+    <Project Path="tests/Emulation/WpfApp4.Emu.Cpu.M6809.Tests/WpfApp4.Emu.Cpu.M6809.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Cpu.Mos6502.Tests/WpfApp4.Emu.Cpu.Mos6502.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Cpu.I8080.Tests/WpfApp4.Emu.Cpu.I8080.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.C64.Tests/WpfApp4.Emu.Machines.C64.Tests.csproj" />
