@@ -27,6 +27,9 @@ public static class SerialFrameCodec
     public static SerialByte Transfer(byte value, SerialLineSettings from, SerialLineSettings to)
     {
         ArgumentNullException.ThrowIfNull(to);
+        // The record constructor does not check the baud rate; a zero would divide by zero below.
+        ArgumentOutOfRangeException.ThrowIfLessThan(from.Baud, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(to.Baud, 1);
         var wire = Encode(value, from);
 
         // The receiver samples the middle of its own bit cells, measured from the start edge. After the frame the line idles at mark.

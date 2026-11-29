@@ -18,6 +18,7 @@ public sealed class SerialLineUart
 
     // Settings copied at the start edge: a format change applies from the next frame, never mid-frame.
     private SerialLineSettings _receiveSettings = SerialLineSettings.Default;
+    private SerialLineSettings _sendSettings = SerialLineSettings.Default;
 
     public SerialLineUart(long clockHz)
     {
@@ -37,14 +38,15 @@ public sealed class SerialLineUart
     public bool TrySend(byte value)
     {
         if (_frame is not null) return false;
-        _frame = SerialFrameCodec.Encode(value, Settings);
-        _sendTime = 0;
+        _sendSettings = Settings;
+        _frame = SerialFrameCodec.Encode(value, _sendSettings);
         Rxd = _frame[0];
         return true;
     }
 
     public void Advance(long cycles, bool txd)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(cycles);
         AdvanceSend(cycles);
         AdvanceReceive(cycles, txd);
     }
@@ -54,22 +56,26 @@ public sealed class SerialLineUart
         _frame = null;
         _receiving = false;
         _previousTxd = true;
+        _sendTime = 0;
         Rxd = true;
     }
 
     private void AdvanceSend(long cycles)
     {
         if (_frame is null) return;
-        _sendTime += cycles * Settings.Baud;
-        var index = _sendTime / _clockHz;
-        if (index >= _frame.Length)
+        _sendTime += cycles * _sendSettings.Baud;
+        var length = (long)_frame.Length * _clockHz;
+        if (_sendTime >= length)
         {
+            // The overshoot is the start of the next frame, so back-to-back frames keep the exact bit clock. It stays
+            // below one bit time because callers advance a few cycles at a time.
+            _sendTime = Math.Min(_sendTime - length, _clockHz);
             _frame = null;
             Rxd = true;
             return;
         }
 
-        Rxd = _frame[index];
+        Rxd = _frame[_sendTime / _clockHz];
     }
 
     private void AdvanceReceive(long cycles, bool txd)
