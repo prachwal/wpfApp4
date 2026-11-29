@@ -3,8 +3,10 @@ using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Windows.Threading;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Machines.C64;
+using WpfApp4.Emu.Machines.Commodore;
 using WpfApp4.Emu.Devices;
 using WpfApp4.Emu.Machines.C64.Cartridges;
 using WpfApp4.Modules.Emulator.Services;
@@ -68,6 +70,45 @@ public sealed class C64SerialInterfaceTests
 
     private static EmulatorViewModel CreateViewModel(C64EmulatorSession session, params ISerialPeripheralFactory[] devices) =>
         new(session, new StubUserSettingsService(), new StubLocalizationService(), null, devices);
+
+    /// <summary>
+    /// A rebuild while the machine runs (emulation thread and UI timer alive) takes the running branch of the reconfigure,
+    /// which must still refresh the drive panel. The UI timer needs a dispatcher on this thread.
+    /// </summary>
+    [Fact]
+    public void SerialInterfaceChangeWhileRunning_DropsTheDiskFromTheDrivePanel()
+    {
+        Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
+        try
+        {
+            C64EmulatorSession session = new();
+            session.EnsureInitialized();
+            using EmulatorViewModel vm = CreateViewModel(session);
+            string disk = Path.Combine(Path.GetTempPath(), $"c64-serial-test-{Guid.NewGuid():N}.d64");
+            try
+            {
+                D64Image.CreateBlank().Save(disk);
+                Assert.True(vm.PowerOn());
+                Assert.True(vm.Drive1541.LoadDiskFromPath(disk));
+                Assert.True(vm.Drive1541.HasDisk);
+                List<string> changed = [];
+                vm.Drive1541.PropertyChanged += (_, e) => changed.Add(e.PropertyName ?? string.Empty);
+
+                Assert.True(vm.Serial.SelectSerialInterface("swiftlink-de"));
+
+                Assert.False(vm.Drive1541.HasDisk);
+                Assert.Contains(nameof(Drive1541ViewModel.HasDisk), changed);
+            }
+            finally
+            {
+                File.Delete(disk);
+            }
+        }
+        finally
+        {
+            dispatcher.InvokeShutdown();
+        }
+    }
 
     [Fact]
     public void SerialInterface_DefaultsToUserPort_AndListsEveryChoice()

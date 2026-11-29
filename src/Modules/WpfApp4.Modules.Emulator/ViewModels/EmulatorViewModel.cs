@@ -418,6 +418,7 @@ public sealed partial class EmulatorViewModel :
         if (wasActive || _uiPresentTimer is not null)
         {
             _session.Reconfigure(region, sidModel, diskMode, romSet, serialInterface);
+            RefreshPeripherals(); // the rebuild drops the disk and tape; the panels must show that before the thread restarts
             if (wasActive && IsPoweredOn)
             {
                 IsRunning = true;
