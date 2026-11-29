@@ -75,6 +75,27 @@ public sealed class SwiftLinkTests
     }
 
     [Fact]
+    public void Turbo232RunsAt230400FromPowerOnAndAfterReset()
+    {
+        var turbo = new SwiftLinkCartridge(NewAcia(), io2: false, turbo: true);
+        Assert.Equal(230_400, turbo.Acia.ChipSettings!.Baud);
+
+        turbo.WriteIo1(3, 0x1E);
+        turbo.WriteIo1(7, 2);
+        turbo.Reset();
+        Assert.Equal(230_400, turbo.Acia.ChipSettings!.Baud);
+    }
+
+    [Fact]
+    public void SwiftLinkHasNoEnhancedBaudAfterReset()
+    {
+        var swiftLink = new SwiftLinkCartridge(NewAcia(), io2: false, turbo: false);
+        swiftLink.WriteIo1(3, 0x1E);
+        swiftLink.Reset();
+        Assert.Null(swiftLink.Acia.EnhancedBaud);
+    }
+
+    [Fact]
     public void DcdAndDsr_AreSwapped_AndOpenInputsAreActive()
     {
         var cart = new SwiftLinkCartridge(NewAcia(), io2: false, turbo: false);

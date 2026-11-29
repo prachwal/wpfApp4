@@ -20,6 +20,7 @@ public sealed class SwiftLinkCartridge : IC64Cartridge
         _turbo = turbo;
         Acia.SwapDcdDsr = true;
         Acia.UnconnectedLines = new SerialDeviceLines(true, true, true, false);
+        ApplyEnhancedSpeed();
     }
 
     public Mos6551 Acia { get; }
@@ -54,6 +55,7 @@ public sealed class SwiftLinkCartridge : IC64Cartridge
     {
         _enhancedSelect = 0;
         Acia.Reset();
+        ApplyEnhancedSpeed();
     }
 
     private byte ReadRegister(byte offset)
