@@ -2,9 +2,11 @@ using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Windows;
+using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
+using WpfApp4.Behaviors;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Services;
@@ -18,6 +20,7 @@ namespace WpfApp4.Emu.Cbm.Hosting;
 /// </summary>
 public abstract partial class CbmViewModel :
     RasterMachineViewModel,
+    IConsoleKeyHandler,
     IEmulatorExpansionController,
     IEmulatorCartridgeController,
     IEmulatorJoystickController
@@ -122,6 +125,69 @@ public abstract partial class CbmViewModel :
             }
         }
     }
+
+    /// <summary>
+    /// Host keys a Commodore has and a terminal does not: F1-F8 (Shift gives the even one), Home, Delete, Tab held as CTRL
+    /// and Page Down held as C=. Chords with the host's Ctrl or Alt stay application shortcuts, and Shift+Tab leaves the screen.
+    /// </summary>
+    public bool HandleKeyDown(Key key, ModifierKeys modifiers)
+    {
+        if ((modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) != 0)
+        {
+            return false;
+        }
+
+        bool shift = (modifiers & ModifierKeys.Shift) != 0;
+        if (HeldModifier(key) is { } held)
+        {
+            if (shift && key == Key.Tab)
+            {
+                return false;
+            }
+
+            _session.SetModifier(held, true);
+            return true;
+        }
+
+        if (key is >= Key.F1 and <= Key.F8)
+        {
+            int number = key - Key.F1 + 1;
+            _ = SendText($"{{F{(shift && number % 2 == 1 ? number + 1 : number)}}}");
+            return true;
+        }
+
+        if (key is Key.Home or Key.Delete)
+        {
+            _ = SendText(key == Key.Delete ? "{DEL}" : shift ? "{CLR}" : "{HOME}");
+            return true;
+        }
+
+        return key == Key.PageUp && PressRestoreKey();
+    }
+
+    public void HandleKeyUp(Key key)
+    {
+        if (HeldModifier(key) is { } held)
+        {
+            _session.SetModifier(held, false);
+        }
+    }
+
+    public void ReleaseKeys()
+    {
+        _session.SetModifier(CbmModifier.Control, false);
+        _session.SetModifier(CbmModifier.Commodore, false);
+    }
+
+    /// <summary>Presses RESTORE. False on machines without that key.</summary>
+    protected virtual bool PressRestoreKey() => false;
+
+    private static CbmModifier? HeldModifier(Key key) => key switch
+    {
+        Key.Tab => CbmModifier.Control,
+        Key.PageDown => CbmModifier.Commodore,
+        _ => null,
+    };
 
     public bool IsCartridgeInserted => _session.CartridgeDescription is not null;
 

@@ -1670,7 +1670,7 @@
     <value>Klawisze i dźwięk</value>
   </data>
   <data name="Vic20_MoreHint" xml:space="preserve">
-    <value>Esc to RUN/STOP. Joystick obsługuje gamepad.</value>
+    <value>Kliknij ekran, aby pisać. Esc to RUN/STOP, przytrzymany Tab to CTRL, przytrzymany Page Down to C=, Page Up to RESTORE, F1-F8 trafiają do maszyny (Shift+Tab opuszcza ekran). Joystick obsługuje gamepad.</value>
   </data>
   <data name="Vic20_RestoreButton" xml:space="preserve">
     <value>RESTORE</value>
@@ -1700,7 +1700,7 @@
     <value>Joystick i dźwięk</value>
   </data>
   <data name="Plus4_MoreHint" xml:space="preserve">
-    <value>Esc to RUN/STOP. Gamepad obsługuje wybrany port joysticka; w BASIC-u odczytuje go JOY(1) lub JOY(2).</value>
+    <value>Kliknij ekran, aby pisać. Esc to RUN/STOP, przytrzymany Tab to CTRL, przytrzymany Page Down to C=, F1-F8 trafiają do maszyny (F8 to HELP; Shift+Tab opuszcza ekran). Gamepad obsługuje wybrany port joysticka; w BASIC-u odczytuje go JOY(1) lub JOY(2).</value>
   </data>
   <data name="Plus4_GamepadPort" xml:space="preserve">
     <value>Port gamepada</value>

@@ -119,6 +119,12 @@ public sealed partial class Vic20ViewModel : CbmViewModel
         return true;
     }
 
+    protected override bool PressRestoreKey()
+    {
+        _session.PressRestore();
+        return true;
+    }
+
     [RelayCommand]
     private void Restore() => _session.PressRestore();
 }

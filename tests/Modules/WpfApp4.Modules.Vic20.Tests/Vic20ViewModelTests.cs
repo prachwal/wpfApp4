@@ -1,4 +1,5 @@
 using System.IO;
+using System.Windows.Input;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Modules.Vic20.Services;
@@ -262,6 +263,62 @@ public sealed class Vic20ViewModelTests : IDisposable
         public GamepadState GetState(int slotIndex, double deadzone = 0.12) => state;
         public IReadOnlyList<int> GetConnectedSlots() => [0];
         public bool SetVibration(int slotIndex, double leftMotor, double rightMotor) => false;
+    }
+
+    /// <summary>A BASIC loop prints the code of every key the KERNAL delivers.</summary>
+    private Vic20ViewModel PrintingKeyCodes()
+    {
+        Vic20ViewModel vm = Booted();
+        _ = vm.SendText("10 GETA$:IFA$=\"\"THEN10\r20 PRINT ASC(A$);:GOTO10\rRUN\r");
+        Run(vm, 500);
+        return vm;
+    }
+
+    [Vic20RomFact]
+    public void FunctionControlAndCommodoreKeysReachBasic()
+    {
+        Vic20ViewModel vm = PrintingKeyCodes();
+
+        Assert.True(vm.SendText("{F1}{F2}{F8}{CTRL+3}{CBM+A}{f7}"));
+        Run(vm, 150);
+
+        Assert.Contains("133  137  140  28  176  136", Screen(vm).Replace("\n", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
+    }
+
+    [Vic20RomFact]
+    public void HostTabHoldsControl_PageDownHoldsCommodore_UntilReleased()
+    {
+        Vic20ViewModel vm = PrintingKeyCodes();
+        void Type(string text)
+        {
+            vm.TypeText(text);
+            Run(vm, 30);
+        }
+
+        Assert.True(vm.HandleKeyDown(Key.Tab, ModifierKeys.None));
+        Type("3");
+        vm.HandleKeyUp(Key.Tab);
+        Assert.True(vm.HandleKeyDown(Key.PageDown, ModifierKeys.None));
+        Type("A");
+        vm.ReleaseKeys(); // the screen lost the focus with the key still down
+        Type("3");
+        Assert.True(vm.HandleKeyDown(Key.F1, ModifierKeys.Shift));
+        Run(vm, 30);
+
+        Assert.Contains("28  176  51  137", Screen(vm).Replace("\n", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void HostKeysLeaveApplicationShortcutsAndFocusNavigationAlone()
+    {
+        Vic20ViewModel vm = Create(new Vic20EmulatorSession(_ => null));
+
+        Assert.False(vm.HandleKeyDown(Key.Tab, ModifierKeys.Shift));
+        Assert.False(vm.HandleKeyDown(Key.D1, ModifierKeys.Control));
+        Assert.False(vm.HandleKeyDown(Key.F4, ModifierKeys.Alt));
+        Assert.False(vm.HandleKeyDown(Key.F9, ModifierKeys.None)); // quick load stays
+        Assert.False(vm.HandleKeyDown(Key.A, ModifierKeys.None));
+        Assert.True(vm.HandleKeyDown(Key.PageUp, ModifierKeys.None)); // RESTORE
     }
 
     [Fact]

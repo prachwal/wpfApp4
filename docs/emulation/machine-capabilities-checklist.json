@@ -589,7 +589,7 @@
         "telemetryFpsAndCycles": "implemented",
         "profileOrRomSelector": "implemented",
         "crtScanlinesAndAspect4x3": "implemented",
-        "keyboardAndCommandBar": "partial",
+        "keyboardAndCommandBar": "implemented",
         "gamepadJoystickMapping": "implemented",
         "winMmAudioWithUserSettings": "implemented",
         "mcpIntegration": "implemented",
@@ -606,8 +606,7 @@
         "Brak emulacji procesora stacji 1541 (Exact 1541, turbo, zabezpieczenia, G64); stacja 8 działa na poziomie KERNAL-a.",
         "RS-232 na porcie użytkownika jest w rdzeniu, ale moduł nie udostępnia go w UI ani przez MCP.",
         "Paddle i pióro świetlne są w rdzeniu, ale bez UI i MCP.",
-        "Stan dyskietki, kasety i klawiatury nie trafia do save state; z włożonym kartridżem zapisu stanu nie ma.",
-        "Klawiszy F1-F8, C= i CTRL nie da się wcisnąć ani z klawiatury komputera, ani przez MCP."
+        "Stan dyskietki, kasety i klawiatury nie trafia do save state; z włożonym kartridżem zapisu stanu nie ma."
       ]
     },
     {
@@ -644,7 +643,7 @@
         "telemetryFpsAndCycles": "implemented",
         "profileOrRomSelector": "implemented",
         "crtScanlinesAndAspect4x3": "implemented",
-        "keyboardAndCommandBar": "partial",
+        "keyboardAndCommandBar": "implemented",
         "gamepadJoystickMapping": "implemented",
         "winMmAudioWithUserSettings": "implemented",
         "mcpIntegration": "implemented",
@@ -662,8 +661,7 @@
         "ACIA 6551 (RS-232) i port użytkownika 6529 są w rdzeniu, ale moduł nie udostępnia ich w UI ani przez MCP.",
         "RAM stały dla modelu (Plus/4 64 KB, C16 i C116 16 KB); rozszerzenia pamięci C16 nie są dostępne w UI.",
         "Brak przycisku RESET z przytrzymanym RUN/STOP (wejście do monitora w ten sposób).",
-        "Stan dyskietki, kasety i klawiatury nie trafia do save state; z włożonym kartridżem zapisu stanu nie ma.",
-        "Klawiszy F1-F8, C= i CTRL nie da się wcisnąć ani z klawiatury komputera, ani przez MCP."
+        "Stan dyskietki, kasety i klawiatury nie trafia do save state; z włożonym kartridżem zapisu stanu nie ma."
       ]
     }
   ],

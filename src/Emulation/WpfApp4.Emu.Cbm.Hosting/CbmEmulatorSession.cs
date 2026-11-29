@@ -40,9 +40,16 @@ public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable
     private const long MaxMediaFileBytes = 64L * 1024 * 1024;
     private const byte RunStopKey = 0x03;
 
+    // PETSCII codes of keys that have no character. On the Plus/4 the same codes are F1, F2, F3 and HELP, plain and shifted.
+    private static readonly Dictionary<string, byte> NamedKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["F1"] = 0x85, ["F2"] = 0x89, ["F3"] = 0x86, ["F4"] = 0x8A, ["F5"] = 0x87, ["F6"] = 0x8B, ["F7"] = 0x88, ["F8"] = 0x8C,
+        ["HELP"] = 0x8C, ["HOME"] = 0x13, ["CLR"] = 0x93, ["DEL"] = 0x14, ["INST"] = 0x94,
+    };
+
     private readonly Func<string, string?> _findRom;
     private readonly HashSet<ushort> _breakpoints = [];
-    private readonly Queue<byte> _pendingInput = new();
+    private readonly Queue<(CbmModifier Modifier, byte Key)> _pendingInput = new();
     private readonly WavStreamRecorder _wav = new();
     private readonly JoystickButtons[] _remoteJoystick = new JoystickButtons[2];
     private BuiltMachine? _built;
@@ -283,36 +290,47 @@ public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable
     }
 
     /// <summary>
-    /// Types or pastes text. Escape is RUN/STOP, a form feed is CLR, arrow characters are the cursor keys.
+    /// Types or pastes text. Escape is RUN/STOP, a form feed is CLR, arrow characters are the cursor keys. Keys without a
+    /// character are written in braces: <c>{F1}</c>..<c>{F8}</c>, <c>{HELP}</c>, <c>{HOME}</c>, <c>{CLR}</c>, <c>{DEL}</c>,
+    /// <c>{INST}</c>, and one character with CTRL or C=: <c>{CTRL+3}</c>, <c>{CBM+A}</c>.
     /// A text that does not fit in the paste buffer is refused as a whole.
     /// </summary>
     public bool TypeText(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        List<byte> keys = [];
-        foreach (char c in text.Replace("\r\n", "\r", StringComparison.Ordinal))
+        string input = text.Replace("\r\n", "\r", StringComparison.Ordinal);
+        List<(CbmModifier Modifier, byte Key)> keys = [];
+        for (int i = 0; i < input.Length; i++)
         {
+            if (input[i] == '{' && input.IndexOf('}', i) is int end and > 0 && TryParseKey(input[(i + 1)..end], out var named))
+            {
+                keys.Add(named);
+                i = end;
+                continue;
+            }
+
+            char c = input[i];
             // The keyboard takes terminal escape sequences for the keys that have no ASCII code.
             string? sequence = c switch
             {
-                '↑' => "\u001B[A",
-                '↓' => "\u001B[B",
-                '→' => "\u001B[C",
-                '←' => "\u001B[D",
+                '\u2191' => "\u001B[A",
+                '\u2193' => "\u001B[B",
+                '\u2192' => "\u001B[C",
+                '\u2190' => "\u001B[D",
                 '\f' => "\u001B[19~",
                 _ => null,
             };
             if (sequence is not null)
             {
-                keys.AddRange(Encoding.ASCII.GetBytes(sequence));
+                keys.AddRange(sequence.Select(s => (CbmModifier.None, (byte)s)));
             }
             else if (c == '\u001B')
             {
-                keys.Add(RunStopKey);
+                keys.Add((CbmModifier.None, RunStopKey));
             }
             else if (c is >= ' ' and <= '~' or '\r' or '\n' or '\b')
             {
-                keys.Add((byte)c);
+                keys.Add((CbmModifier.None, (byte)c));
             }
         }
 
@@ -326,6 +344,40 @@ public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable
             keys.ForEach(_pendingInput.Enqueue);
             return true;
         }
+    }
+
+    /// <summary>Holds or releases CTRL or C=.</summary>
+    public void SetModifier(CbmModifier modifier, bool held)
+    {
+        lock (Sync)
+        {
+            (_built?.Devices["keyboard"] as ICbmModifierKeys)?.SetModifier(modifier, held);
+        }
+    }
+
+    private static bool TryParseKey(string name, out (CbmModifier Modifier, byte Key) key)
+    {
+        if (NamedKeys.TryGetValue(name, out byte code))
+        {
+            key = (CbmModifier.None, code);
+            return true;
+        }
+
+        int plus = name.IndexOf('+', StringComparison.Ordinal);
+        CbmModifier modifier = plus < 0 ? CbmModifier.None : name[..plus].ToUpperInvariant() switch
+        {
+            "CTRL" => CbmModifier.Control,
+            "CBM" => CbmModifier.Commodore,
+            _ => CbmModifier.None,
+        };
+        if (modifier != CbmModifier.None && name.Length == plus + 2 && name[^1] is > ' ' and <= '~')
+        {
+            key = (modifier, (byte)name[^1]);
+            return true;
+        }
+
+        key = default;
+        return false;
     }
 
     public string ReadScreenText()
@@ -805,7 +857,10 @@ public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable
             return;
         }
 
-        while (_pendingInput.TryPeek(out byte value) && keyboard.TryEnqueueInput(value))
+        while (_pendingInput.TryPeek(out (CbmModifier Modifier, byte Key) next)
+            && (next.Modifier == CbmModifier.None
+                ? keyboard.TryEnqueueInput(next.Key)
+                : keyboard is ICbmModifierKeys modified && modified.TryEnqueueChord(next.Modifier, next.Key)))
         {
             _ = _pendingInput.Dequeue();
         }

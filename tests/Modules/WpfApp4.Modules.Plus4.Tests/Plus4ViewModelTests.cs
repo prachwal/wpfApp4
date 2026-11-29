@@ -1,4 +1,5 @@
 using System.IO;
+using System.Windows.Input;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Modules.Plus4.Services;
@@ -246,6 +247,54 @@ public sealed class Plus4ViewModelTests : IDisposable
         Assert.NotNull(vm.StopWavRecording());
 
         Assert.True(new FileInfo(PathOf("sound.wav")).Length > 44);
+    }
+
+    /// <summary>
+    /// BASIC 3.5 types the definition of a function key: F1 starts the built-in programs on a Plus/4 and types GRAPHIC on a C16.
+    /// </summary>
+    [Plus4RomFact]
+    public void FunctionKeyTypesItsDefinitionOfTheModel()
+    {
+        Plus4ViewModel vm = Booted();
+        Assert.True(vm.SelectProfile("c16-pal"));
+        Run(vm, 200);
+
+        Assert.True(vm.SendText("{F1}"));
+        Run(vm, 100);
+
+        AssertScreen(vm, "GRAPHIC");
+        Assert.True(vm.SelectProfile("plus4-pal"));
+        Run(vm, 200);
+        Assert.True(vm.SendText("{F1}"));
+        Run(vm, 40);
+        AssertScreen(vm, "SYS1525");
+    }
+
+    [Plus4RomFact]
+    public void ControlAndCommodoreKeysReachBasic_AlsoWhenHeldOnTheHost()
+    {
+        Plus4ViewModel vm = Booted();
+        _ = vm.SendText("10 GETKEYA$:PRINT ASC(A$);:GOTO10\rRUN\r");
+        Run(vm, 400);
+
+        Assert.True(vm.SendText("{CTRL+3}{CBM+A}"));
+        Run(vm, 100);
+        Assert.True(vm.HandleKeyDown(Key.Tab, ModifierKeys.None));
+        vm.TypeText("3");
+        Run(vm, 40);
+        vm.HandleKeyUp(Key.Tab);
+        vm.TypeText("3");
+        Run(vm, 40);
+
+        AssertScreen(vm, "28  176  28  51");
+    }
+
+    [Fact]
+    public void ThereIsNoRestoreKey()
+    {
+        Plus4ViewModel vm = Create(new Plus4EmulatorSession(_ => null));
+
+        Assert.False(vm.HandleKeyDown(Key.PageUp, ModifierKeys.None));
     }
 
     [Fact]

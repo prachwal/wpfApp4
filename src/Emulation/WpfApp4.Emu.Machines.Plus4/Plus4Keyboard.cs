@@ -10,7 +10,7 @@ namespace WpfApp4.Emu.Machines.Plus4;
 /// z tablic dekodowania KERNAL-a (bez recznie wpisanej macierzy): nieshiftowana ($E026) i shiftowana (+65 B), indeks = wiersz * 8 + kolumna.
 /// Wejscie tekstowe (<see cref="IConsoleEndpoint"/>): ASCII, kody PETSCII oraz sekwencje ESC [ ... z terminala; macierz mozna tez sterowac wprost (<see cref="IC64KeyMatrix"/>: row = wiersz, column = kolumna).
 /// </summary>
-public sealed class Plus4Keyboard : IDevice, IConsoleEndpoint, IConsoleBreakEndpoint, IC64KeyMatrix
+public sealed class Plus4Keyboard : IDevice, IConsoleEndpoint, IConsoleBreakEndpoint, IC64KeyMatrix, ICbmModifierKeys
 {
     private const int Capacity = 256;
     private const long KeyPressCycles = 100_000;
@@ -21,12 +21,12 @@ public sealed class Plus4Keyboard : IDevice, IConsoleEndpoint, IConsoleBreakEndp
     private readonly Dictionary<byte, (int Group, int Bit)> _plain = [];
     private readonly Dictionary<byte, (int Group, int Bit)> _shifted = [];
     private readonly (int Group, int Bit) _leftShift;
-    private readonly Queue<(int Group, int Bit, bool Shift)> _pending = new();
+    private readonly Queue<(int Group, int Bit, bool Shift, (int Group, int Bit)? Modifier)> _pending = new();
     private readonly bool[,] _keys = new bool[8, 8];
     private readonly bool[,] _held = new bool[8, 8];
     private readonly StringBuilder _escape = new();
     private TaskCompletionSource? _spaceWaiter;
-    private (int Group, int Bit, bool Shift)? _pressed;
+    private (int Group, int Bit, bool Shift, (int Group, int Bit)? Modifier)? _pressed;
     private long _cyclesLeft, _gapLeft;
 
     /// <param name="kernal">KERNAL 8 KiB: z niego czytane sa tablice klawiszy.</param>
@@ -61,6 +61,21 @@ public sealed class Plus4Keyboard : IDevice, IConsoleEndpoint, IConsoleBreakEndp
         ArgumentOutOfRangeException.ThrowIfGreaterThan(column, 7);
         lock (_gate) _held[row, column] = pressed;
     }
+
+    public bool TryEnqueueChord(CbmModifier modifier, byte value)
+    {
+        lock (_gate) return EnqueuePetscii(ToPetscii(value), ModifierKey(modifier));
+    }
+
+    public void SetModifier(CbmModifier modifier, bool held)
+    {
+        if (ModifierKey(modifier) is not { } key) return;
+        lock (_gate) _held[key.Group, key.Bit] = held;
+    }
+
+    // CTRL i C= leza w tablicy dekodowania KERNAL-a pod wlasnymi kodami, jak SHIFT.
+    private (int Group, int Bit)? ModifierKey(CbmModifier modifier) =>
+        modifier != CbmModifier.None && _plain.TryGetValue((byte)modifier, out var key) ? key : null;
 
     public void SetRestore(bool pressed) { }
 
@@ -136,6 +151,7 @@ public sealed class Plus4Keyboard : IDevice, IConsoleEndpoint, IConsoleBreakEndp
                     if (_cyclesLeft > 0) continue;
                     _keys[pressed.Group, pressed.Bit] = false;
                     if (pressed.Shift) _keys[_leftShift.Group, _leftShift.Bit] = false;
+                    if (pressed.Modifier is { } releasedModifier) _keys[releasedModifier.Group, releasedModifier.Bit] = false;
                     _pressed = null;
                     _gapLeft = KeyReleaseGapCycles;
                 }
@@ -150,6 +166,7 @@ public sealed class Plus4Keyboard : IDevice, IConsoleEndpoint, IConsoleBreakEndp
                     var key = _pending.Dequeue();
                     _keys[key.Group, key.Bit] = true;
                     if (key.Shift) _keys[_leftShift.Group, _leftShift.Bit] = true;
+                    if (key.Modifier is { } pressedModifier) _keys[pressedModifier.Group, pressedModifier.Bit] = true;
                     _pressed = key;
                     _cyclesLeft = KeyPressCycles;
                     waiter ??= _spaceWaiter;
@@ -202,11 +219,11 @@ public sealed class Plus4Keyboard : IDevice, IConsoleEndpoint, IConsoleBreakEndp
         _ => ascii
     };
 
-    private bool EnqueuePetscii(byte petscii)
+    private bool EnqueuePetscii(byte petscii, (int Group, int Bit)? modifier = null)
     {
         if (FindPetscii(petscii) is not { } key) return true;
         if (_pending.Count >= Capacity) return false;
-        _pending.Enqueue(key);
+        _pending.Enqueue((key.Group, key.Bit, key.Shift, modifier));
         return true;
     }
 }

@@ -34,6 +34,11 @@ Numery linii z 2026-11-28; szukaj po `Atari800` / `atari800`.
   wartość domyślną, bo `EmulationChecklistTests` rejestruje tylko część usług.
 - Dźwięk w maszynie rastrowej: `WinMmPcmPlayer` z `Abstractions` (nie kopiuj odtwarzacza) i nadpisane
   `StartWavRecording` / `StopWavRecording` / `IsRecordingWav` (wzór: `Vic20ViewModel`).
+- 8-bitowy Commodore (PET): nie kopiuj modułu VIC-20. Sesja dziedziczy po `CbmEmulatorSession`, ViewModel po
+  `CbmViewModel` (projekt `WpfApp4.Emu.Cbm.Hosting`), a panel wstawia `CbmMediaCards` ze wspólnego słownika.
+  Dają one stację, magnetofon, kartridż, joystick, dźwięk, zapis stanu, debugger i klawisze nazwane; maszyna
+  dostarcza ROM-y, profile, `Peek` i napisy z własnym prefiksem. Klawiatura implementuje `ICbmModifierKeys`.
+- Klawisze bez znaku w terminalu (F1, trzymany CTRL): ViewModel implementuje `IConsoleKeyHandler`.
 - Maszyna tekstowa: terminal `Emu.Abstractions.Terminal.TextScreen` (80x25) i `TextCellRenderer.Render`.
   Inny CPU niż 6502: sesja nadpisuje `CpuArchitecture` i `FormatRegisters`, ViewModel `DebuggerButtonText`.
 - `XModule : IAppModule`: `Id`, `Name`, `Order`, `RegisterServices`, `GetNavigationItems`,
