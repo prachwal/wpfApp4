@@ -295,12 +295,17 @@ public static class WpfUiAutomationBridge
                     return ExecuteToggle(target, matchedPath);
 
                 case "focus":
-                    if (target is UIElement { Focusable: true, IsEnabled: true } uiElement)
+                    if (target is UIElement focusTarget && CanBeFocused(focusTarget))
                     {
                         return new UiInteractResult(
                             true,
-                            FocusElement(uiElement) ? "Element focused." : "Element has logical focus only: the window has no keyboard focus.",
+                            FocusElement(focusTarget) ? "Element focused." : "Element has logical focus only: the window has no keyboard focus.",
                             matchedPath);
+                    }
+
+                    if (target is UIElement { IsVisible: false })
+                    {
+                        return new UiInteractResult(false, $"Element '{target.GetType().Name}' is not visible.", matchedPath);
                     }
 
                     return new UiInteractResult(false, $"Element '{target.GetType().Name}' is not focusable.", matchedPath);
@@ -314,6 +319,9 @@ public static class WpfUiAutomationBridge
         }, cancellationToken);
     }
 
+    /// <summary>An element ui_interact can focus: focusable, enabled and visible (a collapsed one has no place to focus).</summary>
+    public static bool CanBeFocused(UIElement element) => element is { Focusable: true, IsEnabled: true, IsVisible: true };
+
     /// <summary>
     /// Focuses an element and returns whether keyboard focus reached it. A minimized or background window cannot take
     /// keyboard focus, and <see cref="UIElement.Focus"/> then leaves the logical focus on whatever had it before, which
@@ -326,10 +334,36 @@ public static class WpfUiAutomationBridge
         Keyboard.Focus(element);
         if (element.Focusable && element.IsEnabled)
         {
-            FocusManager.SetFocusedElement(FocusManager.GetFocusScope(element), element);
+            // Every enclosing focus scope must point down to the element, or leaving the inner scope restores the old focus.
+            IInputElement child = element;
+            DependencyObject? scope = FocusManager.GetFocusScope(element);
+            while (scope is not null)
+            {
+                FocusManager.SetFocusedElement(scope, child);
+                if (scope is not IInputElement scopeElement)
+                {
+                    break;
+                }
+
+                child = scopeElement;
+                scope = ParentFocusScope(scope);
+            }
         }
 
         return element.IsKeyboardFocusWithin;
+    }
+
+    private static DependencyObject? ParentFocusScope(DependencyObject scope)
+    {
+        for (DependencyObject? parent = VisualTreeHelper.GetParent(scope); parent is not null; parent = VisualTreeHelper.GetParent(parent))
+        {
+            if (FocusManager.GetIsFocusScope(parent))
+            {
+                return parent;
+            }
+        }
+
+        return null;
     }
 
     public static Task<UiInteractResult> SendKeyboardAsync(

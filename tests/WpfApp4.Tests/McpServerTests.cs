@@ -948,6 +948,75 @@ public sealed class McpServerTests
         Assert.Null(failure);
     }
 
+    [Fact]
+    public void FocusElement_InANestedFocusScope_UpdatesEveryEnclosingScope()
+    {
+        Exception? failure = null;
+        Thread thread = new(() =>
+        {
+            try
+            {
+                Border previous = new() { Focusable = true };
+                Border screen = new() { Focusable = true };
+                StackPanel inner = new();
+                inner.Children.Add(screen);
+                FocusManager.SetIsFocusScope(inner, true);
+                StackPanel outer = new();
+                outer.Children.Add(previous);
+                outer.Children.Add(inner);
+                FocusManager.SetIsFocusScope(outer, true);
+                FocusManager.SetFocusedElement(outer, previous);
+
+                WpfUiAutomationBridge.FocusElement(screen);
+
+                Assert.Same(screen, FocusManager.GetFocusedElement(inner));
+                Assert.Same(inner, FocusManager.GetFocusedElement(outer));
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        Assert.Null(failure);
+    }
+
+    [Fact]
+    public void CanBeFocused_RefusesAnInvisibleElement()
+    {
+        Exception? failure = null;
+        Thread thread = new(() =>
+        {
+            try
+            {
+                Border shown = new() { Focusable = true };
+                Border collapsed = new() { Focusable = true, Visibility = System.Windows.Visibility.Collapsed };
+                System.Windows.Window host = new() { Content = new StackPanel { Children = { shown, collapsed } } };
+                host.Show();
+                try
+                {
+                    Assert.True(WpfUiAutomationBridge.CanBeFocused(shown));
+                    Assert.False(WpfUiAutomationBridge.CanBeFocused(collapsed));
+                    Assert.False(WpfUiAutomationBridge.CanBeFocused(new Border { Focusable = false }));
+                }
+                finally
+                {
+                    host.Close();
+                }
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        Assert.Null(failure);
+    }
+
     private static int GetFreeTcpPort()
     {
         using TcpListener listener = new(IPAddress.Loopback, 0);
