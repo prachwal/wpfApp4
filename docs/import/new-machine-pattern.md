@@ -49,7 +49,7 @@ Numery linii z 2026-11-28; szukaj po `Atari800` / `atari800`.
   Panel i MCP (`serial_configure`) ustawiają format linii przez `IEmulatorSerialController.ConfigureSerial`, która
   zwraca false zamiast rzucać wyjątek; nowy port linii musi czytać `SerialSocket` z `Serve(ISerialMachinePort?)`,
   żeby `UsesLineSettings` było prawdziwe i notatka „tylko bajty” znikała.
-- Wybór interfejsu w maszynie (C64: `serial_interface`): zmiana przebudowuje maszynę, więc gubi dysk i kasetę wraz z
+- Wybór interfejsu w maszynie (C64: `serial_interface`): zmiana przebudowuje maszynę, więc gubi dysk, kasetę i kartridż wraz z
   niezapisanymi zmianami. Kartridż zajmujący port rozszerzeń (SwiftLink, Turbo232) odrzuca zapis stanu
   (`SaveStateRefusal` w `EmulatorViewModel`), tak jak kartridż gry.
 - Klawisze bez znaku w terminalu (F1, trzymany CTRL): ViewModel implementuje `IConsoleKeyHandler`.

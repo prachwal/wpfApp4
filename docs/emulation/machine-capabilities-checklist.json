@@ -165,9 +165,9 @@
         "RS-232: serial_interface wybiera userport (domyślnie), UP9600, SwiftLink DE/DF lub Turbo232 DE/DF. CCGMS Future przeszedł end-to-end na userport, UP9600 i SwiftLink DE (tools/import-mcp/serial_ccgms.py); SwiftLink DF i Turbo232 DE/DF mają tylko testy jednostkowe, bez uruchomienia oryginalnego programu.",
         "CCGMS ma opcję $D700 (Turbo232 D7 w menu F7); w emulatorze nie ma jej odpowiednika.",
         "Standardowy KERNAL RS-232 nie odbiera z rzędu bajtów 2400 8N1 (ponownie uzbraja się za późno). Zmierzone w emulatorze, nie zweryfikowane na sprzęcie ani w VICE. CCGMS używa własnego sterownika.",
-        "Zmiana interfejsu szeregowego przebudowuje maszynę i gubi wstawiony dysk i kasetę wraz z niezapisanymi zmianami w pamięci (jak zmiana regionu, SID i trybu dysku).",
+        "Zmiana interfejsu szeregowego przebudowuje maszynę i gubi wstawiony dysk, kasetę i kartridż wraz z niezapisanymi zmianami w pamięci (jak zmiana regionu, SID i trybu dysku).",
         "Zapis i odczyt stanu są odrzucane z wstawionym kartridżem gry oraz z SwiftLink lub Turbo232.",
-        "1541 HLE (CCGMS): odczyt kanału 15 nie zeruje statusu; OPEN do zapisu nadpisuje plik bez @ (prawdziwy 1541 odpowiada 63); prefiks 0: i @0: nie jest obcinany; SCRATCH przyjmuje jedną dokładną nazwę; brak limitu rozmiaru przed CLOSE."
+        "1541 HLE (CCGMS): odczyt kanału 15 nie zeruje statusu; OPEN do zapisu nadpisuje plik bez @ (prawdziwy 1541 odpowiada 63); prefiks 0: i @0: nie jest obcinany w OPEN pliku (LOAD, SAVE i komendy kanału 15 go obcinają); SCRATCH przyjmuje jedną dokładną nazwę; brak limitu rozmiaru przed CLOSE."
       ]
     },
     {
@@ -615,7 +615,7 @@
         "RS-232 (wirtualny kabel) działa przez KERNAL; po OPEN dwa pierwsze odebrane bajty bywają gubione lub przekłamane (KERNAL, nie porównano ze sprzętem).",
         "Paddle i pióro świetlne są w rdzeniu, ale bez UI i MCP.",
         "Stan dyskietki, kasety i klawiatury nie trafia do save state; z włożonym kartridżem zapisu stanu nie ma.",
-        "RS-232: bajty idą kablem bez ustawień linii (baud, format i RTS/CTS nie działają), bo port przechodzi przez KERNAL."
+        "RS-232: bajty idą kablem bez ustawień linii (baud, format i RTS/CTS z panelu nie docierają do portu): programowy UART na VIA bierze czas bitu z komórek KERNAL-a $0299/$029A."
       ]
     },
     {
@@ -667,7 +667,7 @@
       },
       "platformSpecificTodo": [
         "Brak emulacji procesora stacji 1541 (Exact 1541, turbo, zabezpieczenia, G64); stacja 8 działa na poziomie KERNAL-a.",
-        "RS-232 (ACIA 6551, wirtualny kabel) tylko w profilach Plus/4; port użytkownika 6529 jest w rdzeniu bez UI i MCP.",
+        "RS-232 (ACIA 6551, wirtualny kabel z ustawieniami linii) tylko w profilach Plus/4; port użytkownika 6529 jest w rdzeniu bez UI i MCP.",
         "RAM stały dla modelu (Plus/4 64 KB, C16 i C116 16 KB); rozszerzenia pamięci C16 nie są dostępne w UI.",
         "Brak przycisku RESET z przytrzymanym RUN/STOP (wejście do monitora w ten sposób).",
         "Stan dyskietki, kasety i klawiatury nie trafia do save state; z włożonym kartridżem zapisu stanu nie ma."
