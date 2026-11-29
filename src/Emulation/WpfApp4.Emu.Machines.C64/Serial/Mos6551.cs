@@ -9,7 +9,7 @@ namespace WpfApp4.Emu.Machines.Serial;
 /// </summary>
 public sealed class Mos6551 : IDevice, ISerialMachinePort
 {
-    public const int QueueCapacity = 256;
+    public const int QueueCapacity = 1024;
 
     // 1.8432 MHz crystal. 109.92 and 134.58 are rounded.
     private static readonly int[] BaudRates = [0, 50, 75, 110, 135, 150, 300, 600, 1200, 1800, 2400, 3600, 4800, 7200, 9600, 19200];
@@ -76,7 +76,19 @@ public sealed class Mos6551 : IDevice, ISerialMachinePort
 
     private SerialDeviceLines _unconnected = new(true, false, false, false);
 
-    public SerialLineSettings FarSettings { get; set; } = SerialLineSettings.Default;
+    public SerialLineSettings FarSettings
+    {
+        get => _farSettings;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            // The record constructor does not check the baud rate; a zero would divide by zero in FrameCycles.
+            ArgumentOutOfRangeException.ThrowIfLessThan(value.Baud, 1);
+            _farSettings = value;
+        }
+    }
+
+    private SerialLineSettings _farSettings = SerialLineSettings.Default;
 
     public bool HonorRts { get; set; }
 
@@ -97,11 +109,11 @@ public sealed class Mos6551 : IDevice, ISerialMachinePort
 
     public SerialControlLines ComputerLines => new(Dtr, Rts);
 
-    /// <summary>The rate and format the program chose; null while no internal clock is selected.</summary>
     // Cached because the idle path reads it every cycle; any change to control, command, EnhancedBaud or the state invalidates it.
     private SerialLineSettings? _chipSettings;
     private bool _chipSettingsValid;
 
+    /// <summary>The rate and format the program chose; null while no internal clock is selected.</summary>
     public SerialLineSettings? ChipSettings
     {
         get
@@ -181,14 +193,14 @@ public sealed class Mos6551 : IDevice, ISerialMachinePort
                 _holding = value;
                 _holdingFull = true;
                 break;
-            case 1: // programmed reset: the control register stays
+            case 1: // programmed reset (MOS 6551 data sheet): clears the overrun bit and command bits 4-0; control and the IRQ latch stay
                 _command = (byte)((_command & 0xE0) | 0x02);
                 _overrun = false;
-                _irq = false;
                 break;
             case 2:
                 _command = value;
-                if (TransmitIrqEnabled && !_holdingFull && _lines.Cts) _irq = true;
+                // A transmitter interrupt needs a clock: with no baud rate selected nothing is shifted out to interrupt for.
+                if (TransmitIrqEnabled && !_holdingFull && _lines.Cts && ChipSettings is not null) _irq = true;
                 break;
             default:
                 _control = value;
@@ -302,7 +314,12 @@ public sealed class Mos6551 : IDevice, ISerialMachinePort
         if (!Dtr) return;
         var from = _fromEndpoint || _rxWire ? _rxOwn : _rxFar;
         var result = SerialFrameCodec.Transfer(_arriving, from, _rxOwn);
-        if (Echo) FarReceived?.Invoke(SerialFrameCodec.Transfer(result.Value, _rxOwn, _rxWire ? _rxOwn : _rxFar));
+        if (Echo)
+        {
+            // The echo leaves on TXD like any transmitted byte, so the byte endpoint sees it too.
+            FarReceived?.Invoke(SerialFrameCodec.Transfer(result.Value, _rxOwn, _rxWire ? _rxOwn : _rxFar));
+            _endpoint.SendOutput(result.Value);
+        }
         if (_receiveFull)
         {
             _overrun = true;
@@ -334,12 +351,15 @@ public sealed class Mos6551 : IDevice, ISerialMachinePort
     // The names match the older SuperPET state so that existing save states still load.
     public Mos6551State CaptureState() => new(0, _command, _control, _receiveData, _holding, _receiveFull,
         !_holdingFull, _irq, _overrun, _parityError, _framingError, !_lines.Dcd, !_lines.Dsr, _receiving, _transmitCycles, _receiveCycles,
-        _arriving, _shift, _fromEndpoint, _idleIrqCycles, _txOwn, _txFar, _txWire, _rxOwn, _rxFar, _rxWire);
+        _arriving, _shift, _fromEndpoint, _idleIrqCycles, _txOwn, _txFar, _txWire, _rxOwn, _rxFar, _rxWire, _enhancedBaud);
 
     public void RestoreState(Mos6551State state)
     {
         ArgumentNullException.ThrowIfNull(state);
         (_command, _control, _receiveData) = (state.Command, state.Control, state.ReceiveData);
+        // A state without EnhancedBaud predates it: the cartridge's current rate stays. A saved "none" cannot clear it, as
+        // the cartridge keeps its own selection outside the chip.
+        EnhancedBaud = state.EnhancedBaud ?? EnhancedBaud;
         _chipSettingsValid = false;
         // A state without TransmitOwn predates ShiftData and the holding register. The old chip kept its one byte in
         // TransmitData: while it shifted (TransmitCycles > 0) it was not waiting in a holding register, and it was held
@@ -388,4 +408,4 @@ public sealed record Mos6551State(
     bool Overrun, bool ParityError, bool FramingError, bool DcdHigh, bool DsrHigh, bool Receiving, long TransmitCycles, long ReceiveCycles,
     byte Arriving = 0, byte ShiftData = 0, bool FromEndpoint = false, long IdleIrqCycles = 0,
     SerialLineSettings? TransmitOwn = null, SerialLineSettings? TransmitFar = null, bool TransmitWire = false,
-    SerialLineSettings? ReceiveOwn = null, SerialLineSettings? ReceiveFar = null, bool ReceiveWire = false);
+    SerialLineSettings? ReceiveOwn = null, SerialLineSettings? ReceiveFar = null, bool ReceiveWire = false, int? EnhancedBaud = null);

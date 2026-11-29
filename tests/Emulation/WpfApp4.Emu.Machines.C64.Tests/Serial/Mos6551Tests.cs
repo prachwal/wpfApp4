@@ -583,7 +583,9 @@ public sealed class Mos6551Tests
         var endpoint = new SerialHostEndpoint();
         var output = new List<byte>();
         endpoint.OutputByte += output.Add;
-        var chip = Chip();
+        var chip = new Mos6551(endpoint, Clock) { FarSettings = new SerialLineSettings(9600) };
+        chip.SetDeviceLines(AllActive);
+        chip.Write(3, 0x1E); // internal clock, 9600
         chip.Write(2, 0x1B); // echo on, DTR on
         Assert.True(endpoint.TryEnqueueInput(0x41));
 
