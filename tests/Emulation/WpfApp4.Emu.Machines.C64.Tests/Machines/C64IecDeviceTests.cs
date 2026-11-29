@@ -496,6 +496,120 @@ public sealed class C64IecDeviceTests
         }
     }
 
+    /// <summary>
+    /// 1541 DOS clears the error channel once its message has been read to the end: the next read gives 00, OK,00,00 and
+    /// does not repeat the old message.
+    /// </summary>
+    [Fact]
+    public void ErrorChannelIsClearedOnceItsMessageHasBeenReadToTheEnd()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"cbm-iec-clear-{Guid.NewGuid():N}.d64");
+        try
+        {
+            D64Image.CreateBlank().Save(path);
+            var drive = new C64DiskDrive();
+            drive.Insert(path, writable: true);
+            SendCommand(drive, "R0:A=0:MISSING");
+
+            AssertStatus(drive, "62, FILE NOT FOUND,00,00\r");
+            AssertStatus(drive, "00, OK,00,00\r");
+            drive.OpenForHostRead(15, openCommand: false);
+            Assert.False(drive.TryRead(out _));
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    /// <summary>An OPEN whose name has no type field is a SYNTAX ERROR: its outcome replaces the error of an earlier command.</summary>
+    [Fact]
+    public void OpenWithoutTypeFieldReportsItsOwnOutcome()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"cbm-iec-notype-{Guid.NewGuid():N}.d64");
+        try
+        {
+            var image = D64Image.CreateBlank();
+            image.WriteFile("OLD", [1, 2, 3], D64Image.FileType.Seq);
+            image.Save(path);
+            var drive = new C64DiskDrive();
+            drive.Insert(path, writable: true);
+            SendCommand(drive, "R0:A=0:MISSING");
+
+            OpenForRead(drive, 2, "OLD");
+
+            AssertStatus(drive, "30, SYNTAX ERROR,00,00\r");
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    /// <summary>
+    /// SCRATCH, RENAME and COPY must act only on the file that is named. A name that the DOS would store differently (a
+    /// wildcard or any other character outside A-Z 0-9 space - .) is a SYNTAX ERROR, and no file may change.
+    /// </summary>
+    [Theory]
+    [InlineData("S0:GAME?")]
+    [InlineData("S0:G*")]
+    [InlineData("S0:")]
+    [InlineData("R0:NEW?=0:GAME")]
+    [InlineData("R0:NEW=0:GAME*")]
+    [InlineData("C0:NEW=0:GAME?")]
+    public void CommandsRefuseANameThatWouldActOnAnotherFile(string command)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"cbm-iec-wild-{Guid.NewGuid():N}.d64");
+        try
+        {
+            var image = D64Image.CreateBlank();
+            image.WriteFile("GAME", [1, 2, 3], D64Image.FileType.Seq);
+            image.WriteFile("G", [4, 5, 6], D64Image.FileType.Seq);
+            image.Save(path);
+            var drive = new C64DiskDrive();
+            drive.Insert(path, writable: true);
+
+            SendCommand(drive, command);
+
+            AssertStatus(drive, "33, SYNTAX ERROR,00,00\r");
+            var stored = D64Image.Open(path).DirectoryEntries().Select(entry => System.Text.Encoding.ASCII.GetString(entry.Name)).ToArray();
+            Assert.Equal(new[] { "GAME", "G" }, stored);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    /// <summary>
+    /// A write channel holds no more than a disk can store. Past that the drive reports 72 DISK FULL at once, so the host does
+    /// not keep growing the buffer until CLOSE. A 35-track disk has 664 data blocks of 254 bytes: 168 656 bytes.
+    /// </summary>
+    [Fact]
+    public void WriteChannelRefusesMoreDataThanTheDiskCanHold()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"cbm-iec-cap-{Guid.NewGuid():N}.d64");
+        try
+        {
+            D64Image.CreateBlank().Save(path);
+            var drive = new C64DiskDrive();
+            drive.Insert(path, writable: true);
+            OpenForRead(drive, 2, "BIG,S,W");
+
+            drive.OpenForHostWrite(2, openCommand: false);
+            for (var i = 0; i < 170_000; i++) drive.Write(1);
+            drive.CloseChannel();
+
+            AssertStatus(drive, "72, DISK FULL,00,00\r");
+            drive.CloseSecondary(2);
+            Assert.Empty(D64Image.Open(path).DirectoryEntries());
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
     private static void SendCommand(C64DiskDrive drive, string command)
     {
         drive.OpenForHostWrite(15, openCommand: true);
