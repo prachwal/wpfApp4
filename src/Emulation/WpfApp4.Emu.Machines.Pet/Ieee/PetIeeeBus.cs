@@ -368,6 +368,9 @@ public sealed class PetIeeeBus
             case >= 0x60 and <= 0x7F:
                 _listenerSa = (byte)(command & 0x1F);
                 _talkerSa = (byte)(command & 0x1F);
+                // Obie strony zaczynają nowy transfer na tym kanale. Bez tego dane SAVE ($61) dopisywały się do nazwy
+                // z wcześniejszego OPEN i trafiały na dyskietkę przed adresem ładowania.
+                _listenerDevice?.OpenForWrite(_listenerSa);
                 _talkerDevice?.OpenForRead(_talkerSa);
                 break;
 

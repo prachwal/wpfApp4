@@ -30,6 +30,8 @@ public static class PetMachine
         var cassette2 = new CassetteDeck(() => bus.Cassette2MotorOn, bus.SetCassette2Read, () => bus.CassetteWriteLevel,
             model.ClockHz, "PET cassette 2", supportsTapPlaybackSpeed: true, sampleOut: () => bus.CassetteWriteLevel ? (byte)0xC0 : (byte)0x40,
             tapPulseIn: bus.PulseCassette2Read, tapPulsesFromFullWriteCycle: true);
+        bus.Cassette1KeyDown = () => cassette1.Mode != CassetteMode.Stopped;
+        bus.Cassette2KeyDown = () => cassette2.Mode != CassetteMode.Stopped;
         var cpu = new Cpu6502(bus);
         var core = new PetCpuCore(cpu, bus);
         var machine = new Machine(core, bus, [keyboard, cassette1, cassette2, bus.Speaker, bus.UserPort], new MachineTiming(model.ClockHz), continueWhenHalted: true);

@@ -25,14 +25,23 @@ Tylko lokalnie w ignorowanym przez git `roms/pet/`; nie są częścią repozytor
 
 ## Sprzęt i różnice względem źródła
 
-- Obraz to zawsze klatka 640×400: linie podwojone, w modelach 40-kolumnowych także piksele w poziomie.
+- Obraz to zawsze klatka 640×450: linie podwojone, w modelach 40-kolumnowych także piksele w poziomie, tekst
+  wyśrodkowany w pionie. Wysokość wiersza bierze się z R9 CRTC (4032: 8 linii, 8032/8096: 9).
+- CA2 układu VIA wybiera zestaw znaków (`POKE 59468,14` małe i wielkie litery, `12` wielkie i grafika). Źródło
+  rysowało tylko pierwszy zestaw, więc 8032 startował wielkimi literami.
 - Jedno przerwanie na ramkę (CB1 PIA1); 2001 działa w 60 Hz, pozostałe w 50 Hz z EDIT ROM-ami 50 Hz.
   KERNAL w obu przypadkach liczy `TI` 60 razy na sekundę.
 - Dźwięk to VIA CB2. Rejestr przesuwny taktowany przez T2 liczy `2 × (N+2)` cykli na bit (karta katalogowa 6522).
 - Klawiatura graficzna (2001, 4032) i biznesowa (8032, 8096); pozycje klawiszy pochodzą z tabeli EDIT ROM-u.
   PET nie ma klawiszy funkcyjnych, CTRL ani C=, portu joysticka ani złącza kartridży.
 - Stacja 8 na IEEE-488 działa na poziomie protokołu i CBM DOS (nie emuluje procesora stacji): D64 (odczyt i zapis),
-  D80 (tylko odczyt), PRG jako dyskietka z jednym plikiem (tylko odczyt). Pliki REL i komendy bezpośrednie bloków nie działają.
+  D80 (tylko odczyt), PRG jako dyskietka z jednym plikiem (tylko odczyt). Z plików działa `LOAD`/`SAVE` programów i odczyt
+  przez kanały; zapis plików SEQ z BASIC-a (`OPEN ...,"X,S,W"`), pliki REL i komendy bezpośrednie bloków nie działają.
+  Komendy kanału 15: `I`, `S`, `R`, `V`.
+- BASIC 1 (2001-8) nie zapisuje na dyskietkę: po nazwie pliku nie zwalnia ATN i dane idą jako komendy. To zgadza się
+  ze znanym błędem IEEE-488 w BASIC 1.0 (stacje wymagały BASIC 2); nie porównywano z prawdziwym sprzętem.
+- Poprawione względem źródła przy zapisie: dane `SAVE` nie dopisują się już do nazwy pliku (nazwa lądowała przed
+  adresem ładowania), a test dyskowy czyści ekran przed `RUN`, więc może się nie udać.
 - Migawka nie obejmuje trwającej transmisji IEEE-488 ani nośników.
 
 ## Testy źródłowe

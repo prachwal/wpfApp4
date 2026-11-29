@@ -10,7 +10,7 @@ namespace WpfApp4.Emu.Machines.Pet;
 /// <summary>
 /// Magistrala PET-a: RAM, pamięć ekranu pod 8000h, ROM-y BASIC/EDIT/KERNAL, PIA1 (klawiatura, kaseta, EOI), PIA2 (IEEE-488),
 /// VIA 6522 (IEEE-488 + CB1 od stacji) oraz CRTC 6545 w modelach 4000/8000. Obraz (40/80 x 25 znaków) powstaje z pamięci ekranu
-/// i generatora znaków na stałej klatce 640x400 (40 kolumn: piksel 2x2, 80 kolumn: 1x2); przerwanie 50/60 Hz idzie na CB1 PIA1, jak na płycie.
+/// i generatora znaków na stałej klatce 640x450 (40 kolumn: piksel 2x2, 80 kolumn: 1x2); przerwanie 50/60 Hz idzie na CB1 PIA1, jak na płycie.
 /// </summary>
 public sealed class PetBus : IBus, IDevice, IMachineFrameDisplay<PetFrame>, IAudioStreamSource
 {
@@ -174,7 +174,7 @@ public sealed class PetBus : IBus, IDevice, IMachineFrameDisplay<PetFrame>, IAud
         _expansionRegister = state.ExpansionRegister;
         _retrace = state.Retrace;
         _refreshRemainder = state.RefreshRemainder;
-        _cassette1MotorOn = CassetteSense1 = state.Cassette1MotorOn;
+        _cassette1MotorOn = state.Cassette1MotorOn;
         UpdateCassette2Motor();
         Keyboard.SelectRow((byte)(state.Pia1.Ora & state.Pia1.Ddra));
         Interlocked.Increment(ref _frameVersion);
@@ -189,12 +189,13 @@ public sealed class PetBus : IBus, IDevice, IMachineFrameDisplay<PetFrame>, IAud
         ram.CopyTo(_ram);
     }
 
-    /// <summary>Kaseta: poziom odczytu taśmy (CA1 PIA1) i licznik kasety (bit 4/5 portu A).</summary>
+    /// <summary>Kaseta: poziom odczytu taśmy (CA1 PIA1).</summary>
     public bool CassetteRead { get; set; }
 
-    public bool CassetteSense1 { get; set; }
+    /// <summary>Czy w magnetofonie 1 lub 2 jest wciśnięty klawisz; czujnik zwiera wtedy PA4 lub PA5 PIA1 do masy.</summary>
+    public Func<bool> Cassette1KeyDown { get; set; } = static () => false;
 
-    public bool CassetteSense2 { get; set; }
+    public Func<bool> Cassette2KeyDown { get; set; } = static () => false;
 
     public bool Cassette1MotorOn => _cassette1MotorOn;
 
@@ -214,17 +215,9 @@ public sealed class PetBus : IBus, IDevice, IMachineFrameDisplay<PetFrame>, IAud
 
     public void PulseCassette2Read() { Via.SetCb1(true); Via.SetCb1(false); }
 
-    private void UpdateCassette1Motor(bool level)
-    {
-        _cassette1MotorOn = Pia1.Cb2OutputEnabled && !level;
-        CassetteSense1 = _cassette1MotorOn;
-    }
+    private void UpdateCassette1Motor(bool level) => _cassette1MotorOn = Pia1.Cb2OutputEnabled && !level;
 
-    private void UpdateCassette2Motor()
-    {
-        _cassette2MotorOn = (Via.Peek(0) & 0x10) == 0;
-        CassetteSense2 = _cassette2MotorOn;
-    }
+    private void UpdateCassette2Motor() => _cassette2MotorOn = (Via.Peek(0) & 0x10) == 0;
 
     /// <summary>Czy procesor ma zgłoszony IRQ (PIA1 50/60 Hz, PIA2 IEEE, VIA).</summary>
     public bool Irq => Pia1.IrqA || Pia1.IrqB || Pia2.IrqA || Pia2.IrqB || Via.Irq;
@@ -338,12 +331,12 @@ public sealed class PetBus : IBus, IDevice, IMachineFrameDisplay<PetFrame>, IAud
     /// <summary>Wejścia PIA1: EOI, kaseta i dioda diagnostyczna (bit 7 zawsze 1) - wyliczane przed każdym dostępem do PIA1.</summary>
     private void PreparePia1Inputs()
     {
-        // PA4/PA5 = czujniki kasety, PA6 = EOI IEEE-488 (aktywne nisko), PA7 = 1 (dioda diagnostyczna).
-        var value = (byte)0xC0;
-        if (CassetteSense1) value |= 0x10;
-        if (CassetteSense2) value |= 0x20;
-        if (EoiIn || Ieee is not { Eoi: true }) value |= 0x40;
-        else value &= 0xBF;
+        // PA4/PA5 = czujniki klawiszy magnetofonów (0 = wciśnięty), PA6 = EOI IEEE-488 (aktywne nisko),
+        // PA7 = 1 (dioda diagnostyczna).
+        var value = (byte)0xF0;
+        if (Cassette1KeyDown()) value &= 0xEF;
+        if (Cassette2KeyDown()) value &= 0xDF;
+        if (!EoiIn && Ieee is { Eoi: true }) value &= 0xBF;
         Pia1.PortAInput = value;
         Pia1.PortBInput = Keyboard.ReadColumns();
     }
@@ -359,7 +352,6 @@ public sealed class PetBus : IBus, IDevice, IMachineFrameDisplay<PetFrame>, IAud
         Speaker.Reset();
         Via.PortBInput = Ieee?.ReadViaPortB(displayOnScreen: true) ?? (byte)0xFF;
         _cassette1MotorOn = _cassette2MotorOn = false;
-        CassetteSense1 = CassetteSense2 = false;
         Crtc?.Reset();
         Ieee?.Reset();
         _frameVersion = 0;
@@ -398,7 +390,15 @@ public sealed class PetBus : IBus, IDevice, IMachineFrameDisplay<PetFrame>, IAud
     // --- Obraz ---
 
     public const int CanvasWidth = 640;
-    public const int CanvasHeight = 400;
+    public const int CanvasHeight = 450;
+
+    private const int MaxRowLines = 9; // KERNAL ustawia 8 albo 9 linii na wiersz; 25 wierszy mieści się w klatce
+
+    /// <summary>Wysokość wiersza w pikselach klatki: rejestr R9 CRTC (linie na wiersz - 1), w 2001 stałe 8 linii.</summary>
+    public int RowPixelHeight => 2 * (Crtc is null ? 8 : Math.Clamp(Crtc.RasterLinesPerRow, 8, MaxRowLines));
+
+    /// <summary>Pierwsza linia tekstu w klatce; obraz jest wyśrodkowany w pionie.</summary>
+    public int TextTop => (CanvasHeight - (Rows * RowPixelHeight)) / 2;
 
     public (int Width, int Height) FrameSize => (CanvasWidth, CanvasHeight);
 
@@ -445,18 +445,23 @@ public sealed class PetBus : IBus, IDevice, IMachineFrameDisplay<PetFrame>, IAud
         var start = Crtc is null ? 0 : Crtc.StartAddress % _videoRam.Length;
         // Skan jest podwojony w pionie, a model 40-kolumnowy także w poziomie: obie szerokości dają ekran tej samej wielkości.
         var scale = CanvasWidth / (Columns * 8);
+        var rowHeight = RowPixelHeight;
+        var top = TextTop;
+        // CA2 układu VIA podaje najstarszy adres generatora znaków: 0 = wielkie litery i grafika, 1 = małe i wielkie.
+        var characterSet = Via.Ca2 ? 0x400 : 0;
         for (var row = 0; row < rows; row++)
         {
             for (var column = 0; column < Columns; column++)
             {
                 var cell = _videoRam[(start + (row * Columns) + column) % _videoRam.Length];
-                var glyph = _characters.AsSpan((cell & 0x7F) * 8, 8);
+                var glyph = _characters.AsSpan(characterSet + ((cell & 0x7F) * 8), 8);
                 // Bit 7 kodu ekranowego to inwersja znaku - tak KERNAL rysuje kursor (odwrócona spacja, "mrugający" blok).
                 var inverse = (cell & 0x80) != 0;
                 for (var line = 0; line < 8; line++)
                 {
                     var bits = glyph[line];
-                    var offset = ((row * 8) + line) * 2 * CanvasWidth + column * 8 * scale;
+                    // Linie ponad ósmą (RA3 z CRTC) są wygaszone, także w inwersji.
+                    var offset = (top + (row * rowHeight) + (line * 2)) * CanvasWidth + column * 8 * scale;
                     for (var bit = 0; bit < 8; bit++)
                     {
                         if (((bits & (0x80 >> bit)) != 0) == inverse) continue;

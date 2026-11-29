@@ -171,6 +171,9 @@ public sealed class PetMachineTests
         semicolon.Should().NotBeNull();
         keyboard.TryEnqueueInput((byte)'+').Should().BeTrue();
         keyboard.Advance(1);
+        keyboard.SelectRow(6);
+        Assert.Equal(0xFE, keyboard.ReadColumns()); // Shift is down first
+        keyboard.Advance(40_000);
         keyboard.SelectRow((byte)semicolon!.Value.Row);
         keyboard.ReadColumns().Should().Be((byte)(0xFF & ~(1 << semicolon.Value.Column)));
         keyboard.SelectRow(6);
@@ -303,7 +306,7 @@ public sealed class PetMachineTests
         var (row, column) = cursor!.Value;
         for (var y = 0; y < 16; y++)
         {
-            for (var x = 0; x < 16; x++) Assert.Equal(foreground, frame[((row * 16) + y) * PetBus.CanvasWidth + (column * 16) + x]);
+            for (var x = 0; x < 16; x++) Assert.Equal(foreground, frame[(bus.TextTop + (row * bus.RowPixelHeight) + y) * PetBus.CanvasWidth + (column * 16) + x]);
         }
 
         // Miganie: znak pod kursorem wraca do normalnej postaci, a po kilku ramkach znów się odwraca.
@@ -349,11 +352,17 @@ public sealed class PetMachineTests
             RunUntilScreen(rig, "READY", 20_000_000);
             Assert.Contains("PETOK", Names(drive.Image!.DirectoryEntries()));
 
+            // Plik to dokładnie program: adres ładowania $0401 i tokeny, bez nazwy na początku.
+            var written = D64Image.Open(diskPath);
+            Assert.Equal<byte>([0x01, 0x04], written.ReadFile(written.DirectoryEntries()[0]).Take(2));
+
             rig.Type("NEW\r");
             RunUntilScreen(rig, "READY", 10_000_000);
             rig.Type("LOAD\"*\",8\r");
-            RunUntilScreen(rig, "READY", 30_000_000);
-            rig.Type("RUN\r");
+            rig.Run(10_000_000);
+
+            // CLR przed RUN: "PET OK" ma pochodzić z uruchomionego programu, a nie z wcześniej wpisanej linii.
+            rig.Type("\u0093RUN\r");
             var screen = RunUntilScreen(rig, "PET OK", 20_000_000);
 
             screen.Should().Contain("PET OK", "program z D64 ładuje się przez IEEE-488 i uruchamia");
@@ -566,12 +575,12 @@ public sealed class PetMachineTests
         var bus = (PetBus)machine.Machine.Bus;
         var frame = new uint[PetBus.CanvasWidth * PetBus.CanvasHeight];
 
-        Assert.Equal((640, 400), bus.FrameSize);
+        Assert.Equal((640, 450), bus.FrameSize);
         bus.Write((uint)(0x8000 + (bus.Columns * bus.Rows) - 1), 0x01); // litera A w ostatniej komórce ekranu 80-kolumnowego
         bus.CopyFrameTo(frame);
 
         var lastCellLit = false;
-        for (var y = 384; y < 400; y++)
+        for (var y = bus.TextTop + (24 * bus.RowPixelHeight); y < bus.TextTop + (25 * bus.RowPixelHeight); y++)
         {
             for (var x = 632; x < 640; x++) lastCellLit |= frame[(y * 640) + x] != frame[0];
         }
@@ -594,7 +603,7 @@ public sealed class PetMachineTests
         {
             for (var x = 0; x < width; x++)
             {
-                if (frame[((row * 16) + y) * PetBus.CanvasWidth + (column * width) + x] != background) return true;
+                if (frame[(bus.TextTop + (row * bus.RowPixelHeight) + y) * PetBus.CanvasWidth + (column * width) + x] != background) return true;
             }
         }
 

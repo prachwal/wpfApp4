@@ -16,6 +16,9 @@ public sealed class PetKeyboard : IDevice, IConsoleEndpoint, IConsoleBreakEndpoi
     private const int Capacity = 256;
     private const long KeyPressCycles = 90_000;
     private const long KeyReleaseGapCycles = 40_000;
+    // Shift idzie przed klawiszem, jak pod palcami: wciśnięte w tym samym cyklu w połowie skanowania klawiatury
+    // dawały czasem klawisz bez Shiftu (np. HOME zamiast CLR).
+    private const long ShiftLeadCycles = 40_000;
     private const byte Stop = 0x03;
 
     /// <summary>Sygnatura tabeli klawiatury w EDIT ROM (początek pierwszego wiersza BASIC 1/2: "=", ".", 0xFF, 0x03...).</summary>
@@ -64,7 +67,7 @@ public sealed class PetKeyboard : IDevice, IConsoleEndpoint, IConsoleBreakEndpoi
     private TaskCompletionSource? _spaceWaiter;
     private (int Row, int Column)? _pressed;
     private (int Row, int Column)? _pressedShift;
-    private long _cyclesLeft, _gapLeft;
+    private long _cyclesLeft, _gapLeft, _leadLeft;
     private int _selectedRow;
 
     /// <param name="editRom">ROM EDIT (2 KiB): z niego czytana jest tabela dekodowania klawiatury, gdy zawiera znaną sygnaturę.</param>
@@ -152,7 +155,7 @@ public sealed class PetKeyboard : IDevice, IConsoleEndpoint, IConsoleBreakEndpoi
             _escape.Clear();
             _pressed = null;
             _pressedShift = null;
-            _cyclesLeft = _gapLeft = 0;
+            _cyclesLeft = _gapLeft = _leadLeft = 0;
             waiter = _spaceWaiter;
             _spaceWaiter = null;
         }
@@ -169,6 +172,14 @@ public sealed class PetKeyboard : IDevice, IConsoleEndpoint, IConsoleBreakEndpoi
             {
                 if (_pressed is { } pressed)
                 {
+                    if (_leadLeft > 0)
+                    {
+                        var lead = Math.Min(remaining, _leadLeft);
+                        _leadLeft -= lead;
+                        remaining -= lead;
+                        if (_leadLeft == 0) _auto[pressed.Row, pressed.Column] = true;
+                        continue;
+                    }
                     var step = Math.Min(remaining, _cyclesLeft);
                     _cyclesLeft -= step;
                     remaining -= step;
@@ -195,8 +206,12 @@ public sealed class PetKeyboard : IDevice, IConsoleEndpoint, IConsoleBreakEndpoi
                         var shift = _businessKeyboard ? (Row: 6, Column: 0) : (Row: 8, Column: 0);
                         _pressedShift = shift;
                         _auto[shift.Row, shift.Column] = true;
+                        _leadLeft = ShiftLeadCycles;
                     }
-                    _auto[position.Row, position.Column] = true;
+                    else
+                    {
+                        _auto[position.Row, position.Column] = true;
+                    }
                     _pressed = position;
                     _cyclesLeft = KeyPressCycles;
                 }
@@ -285,7 +300,7 @@ public sealed class PetKeyboard : IDevice, IConsoleEndpoint, IConsoleBreakEndpoi
     {
         _escape.Append((char)value);
         var text = _escape.ToString();
-        if (text is "\e" or "\e[" or "\eO" or "\e[1" or "\e[2" or "\e[3" or "\e[4" or "\e[5" or "\e[6") return true;
+        if (text is "\e" or "\e[" or "\eO" or "\e[1" or "\e[2" or "\e[3" or "\e[4" or "\e[5" or "\e[6" or "\e[19") return true;
         _escape.Clear();
         // Strzałki: ESC [ A..D; kolejność kodów PET: w górę 0x91, w dół 0x11, w prawo 0x1D, w lewo 0x9D.
         switch (text)
@@ -294,7 +309,8 @@ public sealed class PetKeyboard : IDevice, IConsoleEndpoint, IConsoleBreakEndpoi
             case "\e[B": Push(0x11); break;
             case "\e[C": Push(0x1D); break;
             case "\e[D": Push(0x9D); break;
-            case "\e[H": Push(0x13); break; // HOME/CLR
+            case "\e[H": Push(0x13); break; // HOME
+            case "\e[19~": Push(0x93); break; // CLR (znak wysuwu strony)
             default:
                 if (text.Length == 1) Push(value);
                 break;
