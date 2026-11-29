@@ -222,6 +222,131 @@ public sealed class C64IecDeviceTests
         }
     }
 
+    /// <summary>
+    /// A failed OPEN on a secondary address that still has an unclosed write channel must drop that channel. Otherwise the
+    /// bytes written after the failure are appended to the old buffer, and CLOSE replaces the old file with mixed data.
+    /// </summary>
+    [Fact]
+    public void FailedOpenDropsTheUnclosedWriteChannelOnThatSecondaryAddress()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"cbm-iec-stale-{Guid.NewGuid():N}.d64");
+        try
+        {
+            var image = D64Image.CreateBlank();
+            image.WriteFile("A", [1, 2, 3], D64Image.FileType.Seq);
+            image.WriteFile("B", [4, 5], D64Image.FileType.Seq);
+            image.Save(path);
+            var drive = new C64DiskDrive();
+            drive.Insert(path, writable: true);
+
+            OpenForRead(drive, 2, "@0:A,S,W");
+            drive.OpenForHostWrite(2, openCommand: false);
+            foreach (var value in new byte[] { 9, 9, 9 }) drive.Write(value);
+            // no CLOSE: the program reuses secondary address 2
+
+            OpenForRead(drive, 2, "B,S,W");
+            AssertStatus(drive, "63, FILE EXISTS,00,00\r");
+            drive.OpenForHostWrite(2, openCommand: false);
+            foreach (var value in new byte[] { 7 }) drive.Write(value);
+            drive.CloseChannel();
+            drive.CloseSecondary(2);
+
+            var stored = D64Image.Open(path);
+            Assert.Equal(new byte[] { 1, 2, 3 }, stored.ReadFile(stored.DirectoryEntries().Single(entry => Encoding.ASCII.GetString(entry.Name) == "A")));
+            Assert.Equal(new byte[] { 4, 5 }, stored.ReadFile(stored.DirectoryEntries().Single(entry => Encoding.ASCII.GetString(entry.Name) == "B")));
+            AssertStatus(drive, "63, FILE EXISTS,00,00\r");
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    /// <summary>
+    /// A name that CBM DOS would store differently (characters outside A-Z 0-9 space - . , or past 16 characters) is a
+    /// SYNTAX ERROR at OPEN. Replacing with "@" must not quietly overwrite the file that the stored name would hit.
+    /// </summary>
+    [Theory]
+    [InlineData("@0:HI_SCORE,S,W", "HISCORE")]
+    [InlineData("@:GAME?,P,W", "GAME")]
+    public void OpenForWriteWithANameThatIsNotStoredAsWrittenReportsSyntaxError(string name, string existing)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"cbm-iec-name-{Guid.NewGuid():N}.d64");
+        try
+        {
+            var image = D64Image.CreateBlank();
+            image.WriteFile(existing, [1, 2, 3], D64Image.FileType.Seq);
+            image.Save(path);
+            var drive = new C64DiskDrive();
+            drive.Insert(path, writable: true);
+
+            OpenForRead(drive, 2, name);
+            AssertStatus(drive, "33, SYNTAX ERROR,00,00\r");
+            drive.OpenForHostWrite(2, openCommand: false);
+            foreach (var value in new byte[] { 9 }) drive.Write(value);
+            drive.CloseChannel();
+            drive.CloseSecondary(2);
+
+            var stored = D64Image.Open(path);
+            var entry = Assert.Single(stored.DirectoryEntries());
+            Assert.Equal(existing, Encoding.ASCII.GetString(entry.Name));
+            Assert.Equal(new byte[] { 1, 2, 3 }, stored.ReadFile(entry));
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    /// <summary>A name longer than 16 characters is stored as its first 16; if that matches a file, OPEN for write says FILE EXISTS.</summary>
+    [Fact]
+    public void LongNameIsCheckedAgainstTheFileItIsStoredAs()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"cbm-iec-long-{Guid.NewGuid():N}.d64");
+        try
+        {
+            var image = D64Image.CreateBlank();
+            image.WriteFile("ABCDEFGHIJKLMNOP", [1, 2, 3], D64Image.FileType.Seq);
+            image.Save(path);
+            var drive = new C64DiskDrive();
+            drive.Insert(path, writable: true);
+
+            OpenForRead(drive, 2, "ABCDEFGHIJKLMNOPQ,S,W");
+
+            AssertStatus(drive, "63, FILE EXISTS,00,00\r");
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    /// <summary>Lower-case names are stored in upper case, as on the 1541, and open as usual.</summary>
+    [Fact]
+    public void LowerCaseNameIsStoredInUpperCase()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"cbm-iec-case-{Guid.NewGuid():N}.d64");
+        try
+        {
+            D64Image.CreateBlank().Save(path);
+            var drive = new C64DiskDrive();
+            drive.Insert(path, writable: true);
+
+            OpenForRead(drive, 2, "notes,s,w");
+            AssertStatus(drive, "00, OK,00,00\r");
+            drive.OpenForHostWrite(2, openCommand: false);
+            foreach (var value in new byte[] { 1 }) drive.Write(value);
+            drive.CloseChannel();
+            drive.CloseSecondary(2);
+
+            Assert.Equal("NOTES", Encoding.ASCII.GetString(Assert.Single(D64Image.Open(path).DirectoryEntries()).Name));
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
     /// <summary>"0:NAME" is drive 0 and then NAME, for writing and for reading.</summary>
     [Fact]
     public void DrivePrefixNamesAFileForWriteAndReadLikeAPlainName()

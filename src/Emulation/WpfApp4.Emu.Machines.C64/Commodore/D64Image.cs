@@ -92,7 +92,7 @@ public sealed class D64Image
         return image;
     }
 
-    private static byte[] PetsciiName(string name)
+    internal static byte[] PetsciiName(string name)
     {
         // Nazwa CBM może zawierać kropkę: "PROG.1" i "PROG.2" to różne pliki.
         return [.. name.ToUpperInvariant().Where(static c => c is (>= 'A' and <= 'Z') or (>= '0' and <= '9') or ' ' or '-' or '.').Take(16).Select(static c => (byte)c)];

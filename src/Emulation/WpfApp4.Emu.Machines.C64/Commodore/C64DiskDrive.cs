@@ -249,6 +249,7 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
         _iecCollectingName = false;
         var parts = System.Text.Encoding.ASCII.GetString(_iecName.ToArray()).TrimEnd('\r').Split(',');
         _iecName.Clear();
+        _iecChannels.Remove(_iecSecondary); // a new OPEN replaces the channel: an unclosed write buffer is dropped, never written
         if (parts.Length < 2) return;
         SetIecStatus(0, "OK"); // jak w 1541: wynik OPEN zastepuje blad poprzedniej komendy; galezie bledow nizej ustawiaja wlasny
         var type = parts[1].ToUpperInvariant() switch
@@ -267,6 +268,10 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
         var name = ParseOpenName(parts[0], out var replace);
         if (writable)
         {
+            // CLOSE stores PetsciiName: upper case, only A-Z 0-9 space - ., at most 16 characters. Anything else is a syntax error here.
+            var stored = System.Text.Encoding.ASCII.GetString(D64Image.PetsciiName(name));
+            if (!stored.Equals(name.Length > 16 ? name[..16] : name, StringComparison.OrdinalIgnoreCase)) { SetIecStatus(33, "SYNTAX ERROR"); return; }
+            name = stored;
             if (!replace && image.DirectoryEntries().Any(item => System.Text.Encoding.ASCII.GetString(item.Name).Equals(name, StringComparison.OrdinalIgnoreCase)))
             {
                 SetIecStatus(63, "FILE EXISTS"); // bez "@" 1541 nie nadpisuje; kanal nie powstaje, wiec zapis nic nie zmienia
