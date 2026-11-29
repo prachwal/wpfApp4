@@ -1864,4 +1864,34 @@
   <data name="Serial_LegacyNote" xml:space="preserve">
     <value>This machine passes bytes only; speed and format are not compared.</value>
   </data>
+  <data name="Serial_Interface" xml:space="preserve">
+    <value>Serial interface</value>
+  </data>
+  <data name="Serial_Interface_None" xml:space="preserve">
+    <value>None</value>
+  </data>
+  <data name="Serial_Interface_UserPort" xml:space="preserve">
+    <value>User port</value>
+  </data>
+  <data name="Serial_Interface_Up9600" xml:space="preserve">
+    <value>UP9600 (user port)</value>
+  </data>
+  <data name="Serial_Interface_SwiftLinkDe" xml:space="preserve">
+    <value>SwiftLink-232 at $DE00</value>
+  </data>
+  <data name="Serial_Interface_SwiftLinkDf" xml:space="preserve">
+    <value>SwiftLink-232 at $DF00</value>
+  </data>
+  <data name="Serial_Interface_Turbo232De" xml:space="preserve">
+    <value>Turbo232 at $DE00</value>
+  </data>
+  <data name="Serial_Interface_Turbo232Df" xml:space="preserve">
+    <value>Turbo232 at $DF00</value>
+  </data>
+  <data name="Emulator_StateSerialInterfaceUnavailable" xml:space="preserve">
+    <value>Save states are not available with this serial interface.</value>
+  </data>
+  <data name="Emulator_StateCartridgeUnavailable" xml:space="preserve">
+    <value>Save states are not available with a cartridge inserted.</value>
+  </data>
 </root>

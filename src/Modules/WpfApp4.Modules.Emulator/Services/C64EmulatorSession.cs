@@ -12,6 +12,7 @@ using WpfApp4.Emu.Machines.C64.Cartridges;
 using WpfApp4.Emu.Machines.C64.Cycle;
 using WpfApp4.Emu.Machines.Commodore;
 using WpfApp4.Emu.Machines.Options;
+using WpfApp4.Emu.Machines.Serial;
 using WpfApp4.Emu.Runtime;
 using WpfApp4.Emu.Runtime.Profiles;
 using WpfApp4.Services;
@@ -84,6 +85,12 @@ public sealed class C64EmulatorSession : IDisposable
     public SidModel SidModel { get; private set; }
 
     public DiskEmulationMode DiskMode { get; private set; }
+
+    /// <summary>The serial interface the machine is built with; kept across rebuilds.</summary>
+    public C64SerialInterface SerialInterface { get; private set; } = C64SerialInterface.UserPort;
+
+    /// <summary>The cartridge in the expansion port, or null. A SwiftLink or Turbo232 interface shows up here too.</summary>
+    public IC64Cartridge? InstalledCartridge => WithExpansionPort(port => port?.Cartridge);
 
     public C64RomSetProfile SelectedRomSet { get; private set; } = AvailableRomSets[0];
 
@@ -187,7 +194,7 @@ public sealed class C64EmulatorSession : IDisposable
             {
                 Region = state.Region;
                 SidModel = state.SidModel;
-                _built = CreateMachine(Region, SidModel, DiskMode, SelectedRomSet, out bool usingRealRoms, out string romSource);
+                _built = CreateMachine(Region, SidModel, DiskMode, SelectedRomSet, SerialInterface, out bool usingRealRoms, out string romSource);
                 UsingRealRoms = usingRealRoms;
                 RomSourceDescription = romSource;
                 SyncBreakpointObserverUnsafe();
@@ -353,14 +360,14 @@ public sealed class C64EmulatorSession : IDisposable
                 return;
             }
 
-            _built = CreateMachine(Region, SidModel, DiskMode, SelectedRomSet, out bool usingRealRoms, out string romSource);
+            _built = CreateMachine(Region, SidModel, DiskMode, SelectedRomSet, SerialInterface, out bool usingRealRoms, out string romSource);
             UsingRealRoms = usingRealRoms;
             RomSourceDescription = romSource;
             TotalCycles = 0;
         }
     }
 
-    public void Reconfigure(TvStandard region, SidModel sidModel, DiskEmulationMode diskMode, C64RomSetProfile? romSet = null)
+    public void Reconfigure(TvStandard region, SidModel sidModel, DiskEmulationMode diskMode, C64RomSetProfile? romSet = null, C64SerialInterface? serialInterface = null)
     {
         lock (_sync)
         {
@@ -372,7 +379,12 @@ public sealed class C64EmulatorSession : IDisposable
                 SelectedRomSet = romSet;
             }
 
-            _built = CreateMachine(Region, SidModel, DiskMode, SelectedRomSet, out bool usingRealRoms, out string romSource);
+            if (serialInterface is { } choice)
+            {
+                SerialInterface = choice;
+            }
+
+            _built = CreateMachine(Region, SidModel, DiskMode, SelectedRomSet, SerialInterface, out bool usingRealRoms, out string romSource);
             UsingRealRoms = usingRealRoms;
             RomSourceDescription = romSource;
             TotalCycles = 0;
@@ -389,12 +401,71 @@ public sealed class C64EmulatorSession : IDisposable
         }
     }
 
+    /// <summary>
+    /// Chooses the serial interface and rebuilds the machine the same way a region or SID change does. A cartridge in
+    /// the slot is lost, as it is on any rebuild.
+    /// </summary>
+    public void SelectSerialInterface(C64SerialInterface serialInterface)
+    {
+        if (!Enum.IsDefined(serialInterface)) throw new ArgumentOutOfRangeException(nameof(serialInterface));
+        Reconfigure(Region, SidModel, DiskMode, serialInterface: serialInterface);
+    }
+
+    /// <summary>
+    /// A game cartridge takes the expansion port, which removes a SwiftLink or Turbo232 from it. The choice then falls
+    /// back to none; the machine is not rebuilt, and the dead ACIA is no longer served.
+    /// </summary>
+    public void GameCartridgeInserted()
+    {
+        lock (_sync)
+        {
+            if (SerialInterface is C64SerialInterface.SwiftLinkDe or C64SerialInterface.SwiftLinkDf
+                or C64SerialInterface.Turbo232De or C64SerialInterface.Turbo232Df)
+            {
+                SerialInterface = C64SerialInterface.None;
+            }
+        }
+    }
+
     /// <summary>The computer's end of the virtual RS-232 cable.</summary>
     public SerialSocket SerialSocket { get; } = new();
 
+    /// <summary>True while the cable is served by the machine's serial port.</summary>
+    public bool ServesSerialPort
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return ServedSerialPortUnsafe() is not null;
+            }
+        }
+    }
+
     private void ServeSerialUnsafe()
     {
-        SerialSocket.Serve(_built?.Devices.GetValueOrDefault("serial-line") as ISerialMachinePort);
+        SerialSocket.Serve(ServedSerialPortUnsafe());
+    }
+
+    // A SwiftLink or Turbo232 ACIA is served only while its cartridge is still in the expansion port; a game cartridge
+    // that replaced it leaves the ACIA on the machine's device list but off the bus.
+    private ISerialMachinePort? ServedSerialPortUnsafe()
+    {
+        BuiltMachine? built = _built;
+        if (built is null || built.Devices.GetValueOrDefault("serial-line") is not ISerialMachinePort port)
+        {
+            return null;
+        }
+
+        if (port is Mos6551 acia
+            && !(built.Devices.GetValueOrDefault("bus") is C64CycleBus bus
+                && bus.Cartridge is SwiftLinkCartridge { Acia: var installed }
+                && ReferenceEquals(installed, acia)))
+        {
+            return null;
+        }
+
+        return port;
     }
 
     public void StepFrame()
@@ -716,7 +787,7 @@ public sealed class C64EmulatorSession : IDisposable
     {
         if (_built is null)
         {
-            _built = CreateMachine(Region, SidModel, DiskMode, SelectedRomSet, out bool usingRealRoms, out string romSource);
+            _built = CreateMachine(Region, SidModel, DiskMode, SelectedRomSet, SerialInterface, out bool usingRealRoms, out string romSource);
             UsingRealRoms = usingRealRoms;
             RomSourceDescription = romSource;
             TotalCycles = 0;
@@ -728,6 +799,7 @@ public sealed class C64EmulatorSession : IDisposable
         SidModel sidModel,
         DiskEmulationMode diskMode,
         C64RomSetProfile romSet,
+        C64SerialInterface serialInterface,
         out bool usingRealRoms,
         out string romSource)
     {
@@ -761,7 +833,8 @@ public sealed class C64EmulatorSession : IDisposable
             diskMode: effectiveDiskMode,
             driveRom: driveRom,
             sidModel: sidModel,
-            region: region);
+            region: region,
+            serialInterface: serialInterface);
         built.Machine.Reset();
         return built;
     }

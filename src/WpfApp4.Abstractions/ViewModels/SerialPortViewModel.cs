@@ -25,8 +25,19 @@ public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSer
     private long _shownVersion = -1;
     private SerialLineSettings? _shownSettings;
     private bool _shownFlow;
+    private readonly ISerialInterfaceSelector? _interfaces;
+    private readonly IReadOnlyDictionary<string, string>? _interfaceNameKeys;
+    private string? _shownInterface;
 
-    public SerialPortViewModel(SerialLink link, ILocalizationService localization, Func<bool> isAvailable, TimeProvider? clock = null)
+    /// <param name="interfaceSelector">The machine's choice of serial interface; null when it has none.</param>
+    /// <param name="interfaceNameKeys">Resource key of each interface id's name.</param>
+    public SerialPortViewModel(
+        SerialLink link,
+        ILocalizationService localization,
+        Func<bool> isAvailable,
+        TimeProvider? clock = null,
+        ISerialInterfaceSelector? interfaceSelector = null,
+        IReadOnlyDictionary<string, string>? interfaceNameKeys = null)
     {
         ArgumentNullException.ThrowIfNull(link);
         ArgumentNullException.ThrowIfNull(localization);
@@ -35,7 +46,10 @@ public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSer
         _localization = localization;
         _isAvailable = isAvailable;
         _clock = clock ?? TimeProvider.System;
+        _interfaces = interfaceSelector;
+        _interfaceNameKeys = interfaceNameKeys;
         Devices = BuildDevices();
+        SerialInterfaces = BuildInterfaces();
         localization.LanguageChanged += OnLanguageChanged;
         Update(now: true);
     }
@@ -48,6 +62,13 @@ public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSer
     /// <summary>The first entry, with an empty id, leaves the port unplugged.</summary>
     [ObservableProperty]
     public partial IReadOnlyList<SerialDeviceOption> Devices { get; set; }
+
+    /// <summary>The serial interfaces the machine offers; empty when it has no choice.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<SerialDeviceOption> SerialInterfaces { get; set; }
+
+    /// <summary>True when the machine offers a choice of serial interface; the panel shows the choice only then.</summary>
+    public bool HasSerialInterfaces => SerialInterfaces.Count > 0;
 
     [ObservableProperty]
     public partial string OutputText { get; set; } = string.Empty;
@@ -119,6 +140,34 @@ public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSer
 
     IReadOnlyList<SerialDeviceOption> IEmulatorSerialController.SerialDevices => [.. Devices.Where(device => device.Id.Length > 0)];
 
+    /// <summary>The interface in use; null when the machine has no choice.</summary>
+    public string? SerialInterface => _interfaces?.CurrentInterfaceId;
+
+    // The combo box value. Set after every change, so a refused choice shows the interface still in use.
+    public string SelectedSerialInterfaceId
+    {
+        get => SerialInterface ?? string.Empty;
+        set
+        {
+            if (!string.IsNullOrEmpty(value) && value != SerialInterface)
+            {
+                _ = SelectSerialInterface(value);
+            }
+
+            OnPropertyChanged(nameof(SelectedSerialInterfaceId));
+        }
+    }
+
+    /// <summary>Switches the machine's serial interface, which rebuilds the machine. False for an unknown id or without a choice.</summary>
+    public bool SelectSerialInterface(string id)
+    {
+        bool changed = _interfaces is not null && IsSerialAvailable && _interfaces.SelectInterface(id);
+        OnPropertyChanged(nameof(SerialInterface));
+        OnPropertyChanged(nameof(SelectedSerialInterfaceId));
+        Update(now: true);
+        return changed;
+    }
+
     public string? AttachedSerialDevice => _link.AttachedId;
 
     public string SerialStatus => _link.Status;
@@ -176,6 +225,14 @@ public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSer
         ErrorsText = _localization.Format("Serial_Errors", _link.FramingErrors, _link.ParityErrors);
         ShowsLegacyNote = _link.AttachedId is not null && _link.Route == SerialRoute.Bytes;
 
+        // The interface combo box follows the machine, which a cartridge insert can change without a call here.
+        if (SerialInterface != _shownInterface)
+        {
+            _shownInterface = SerialInterface;
+            OnPropertyChanged(nameof(SerialInterface));
+            OnPropertyChanged(nameof(SelectedSerialInterfaceId));
+        }
+
         // The combo boxes follow the link, which an MCP call may have changed.
         var settings = _link.Settings;
         var flow = _link.RtsCtsFlow;
@@ -229,9 +286,22 @@ public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSer
         .. _link.Factories.Select(factory => new SerialDeviceOption(factory.Id, _localization.GetString(factory.NameKey))),
     ];
 
+    private IReadOnlyList<SerialDeviceOption> BuildInterfaces()
+    {
+        if (_interfaces is null)
+        {
+            return [];
+        }
+
+        return [.. _interfaces.InterfaceIds.Select(id => new SerialDeviceOption(
+            id,
+            _localization.GetString(_interfaceNameKeys?.GetValueOrDefault(id) ?? id)))];
+    }
+
     private void OnLanguageChanged(object? sender, System.Globalization.CultureInfo culture)
     {
         Devices = BuildDevices();
+        SerialInterfaces = BuildInterfaces();
         OnPropertyChanged(nameof(SelectedDeviceId));
         OnPropertyChanged(nameof(Loc));
     }

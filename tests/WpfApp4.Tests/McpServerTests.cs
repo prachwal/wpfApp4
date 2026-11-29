@@ -474,6 +474,72 @@ public sealed class McpServerTests
             properties["format"]!["enum"]!.AsArray().Select(v => v!.GetValue<string>()).ToArray());
     }
 
+    [Fact]
+    public async Task SerialInterface_SelectsTheInterfaceAndReportsIt()
+    {
+        FakeInterfaceSelector selector = new();
+        FakeEmulator emulator = new()
+        {
+            Serial = new SerialPortViewModel(new SerialLink([]), new LocalizationService(), () => true, interfaceSelector: selector),
+        };
+        using McpServerHostedService server = CreateServer(emulator: emulator);
+
+        (bool isError, JsonObject payload) = await CallToolAsync(server, "emulator_control", """{"action":"serial_interface","interfaceId":"swiftlink-de"}""");
+
+        Assert.False(isError);
+        Assert.Equal("swiftlink-de", selector.CurrentInterfaceId);
+        Assert.Equal("swiftlink-de", payload["serial"]!["interface"]!.GetValue<string>());
+        Assert.Equal(7, payload["serial"]!["interfaces"]!.AsArray().Count);
+    }
+
+    [Theory]
+    [InlineData("""{"action":"serial_interface"}""")]
+    [InlineData("""{"action":"serial_interface","interfaceId":"swiftlink-xx"}""")]
+    public async Task SerialInterface_NamesTheParameterWhenTheIdIsMissingOrUnknown(string arguments)
+    {
+        FakeInterfaceSelector selector = new();
+        FakeEmulator emulator = new()
+        {
+            Serial = new SerialPortViewModel(new SerialLink([]), new LocalizationService(), () => true, interfaceSelector: selector),
+        };
+        using McpServerHostedService server = CreateServer(emulator: emulator);
+
+        (bool isError, JsonObject payload) = await CallToolAsync(server, "emulator_control", arguments);
+
+        Assert.True(isError);
+        Assert.Contains("'interfaceId'", payload["error"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal("userport", selector.CurrentInterfaceId);
+    }
+
+    [Fact]
+    public async Task SerialInterface_OnAMachineWithoutAChoice_IsACleanError()
+    {
+        using McpServerHostedService server = CreateServer(emulator: new FakeEmulator());
+
+        (bool isError, JsonObject payload) = await CallToolAsync(server, "emulator_control", """{"action":"serial_interface","interfaceId":"userport"}""");
+
+        Assert.True(isError);
+        Assert.Contains("no serial interface choice", payload["error"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    private sealed class FakeInterfaceSelector : ISerialInterfaceSelector
+    {
+        public IReadOnlyList<string> InterfaceIds { get; } = ["none", "userport", "up9600", "swiftlink-de", "swiftlink-df", "turbo232-de", "turbo232-df"];
+
+        public string CurrentInterfaceId { get; private set; } = "userport";
+
+        public bool SelectInterface(string id)
+        {
+            if (!InterfaceIds.Contains(id))
+            {
+                return false;
+            }
+
+            CurrentInterfaceId = id;
+            return true;
+        }
+    }
+
     private sealed class FakeEmulator :
         IEmulatorRuntimeController,
         IEmulatorDisplayOptions,
@@ -485,7 +551,7 @@ public sealed class McpServerTests
         IEmulatorDebuggerController,
         IEmulatorSerialHost
     {
-        public SerialPortViewModel Serial { get; } = new(new SerialLink([]), new LocalizationService(), () => true);
+        public SerialPortViewModel Serial { get; set; } = new(new SerialLink([]), new LocalizationService(), () => true);
 
         IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
 

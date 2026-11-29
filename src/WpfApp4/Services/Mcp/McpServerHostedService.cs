@@ -482,7 +482,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 ["properties"] = new JsonObject
                 {
                     ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502', 'apple1', 'cpm', 'trs80', 'vic20', 'plus4', 'pet'). Defaults to the active emulator view." },
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "power_on", "power_off", "start", "stop", "send_text", "reset", "screenshot", "wav_start", "wav_stop", "select_profile", "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close", "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect", "debug_read_memory", "set_display", "set_speed", "set_joystick", "set_expansion", "serial_attach", "serial_send", "serial_read", "serial_clear", "serial_configure") },
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "power_on", "power_off", "start", "stop", "send_text", "reset", "screenshot", "wav_start", "wav_stop", "select_profile", "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close", "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect", "debug_read_memory", "set_display", "set_speed", "set_joystick", "set_expansion", "serial_attach", "serial_send", "serial_read", "serial_clear", "serial_configure", "serial_interface") },
                     ["text"] = new JsonObject { ["type"] = "string", ["description"] = "Text/command to type into the emulator (e.g. '|CPM\\r' or 'DIR\\r'). apple1: also pastes whole listings; '\\f' presses CLEAR SCREEN. trs80: '\\f' is the CLEAR key, '\\u001b' BREAK. vic20 and plus4: '\\f' is CLR, '\\u001b' RUN/STOP, arrow characters move the cursor; keys without a character in braces: {F1}..{F8}, {HELP}, {HOME}, {CLR}, {DEL}, {INST}, {UP}, {DOWN}, {LEFT}, {RIGHT}, {CTRL+x}, {CBM+x}. pet: the same '\\f', '\\u001b' and arrows, {HOME}, {CLR}, {DEL}, {INST}; it has no CTRL or C=, so a text with those is refused. Profile superpet-6809 starts the Waterloo menu (type a language name, e.g. 'basic\\r', with its language disk inserted); its screenText is ASCII. In Waterloo capital letters are typed with Shift for you; in microAPL send APL symbols as Unicode (e.g. '+/\u2373 4'), screenText shows them the same way." },
                     ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Target file path for screenshot (.png), wav_start (.wav), or save_state/load_state." },
                     ["profileId"] = new JsonObject { ["type"] = "string", ["description"] = "Model or ROM profile ID for select_profile." },
@@ -497,6 +497,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     ["baud"] = new JsonObject { ["type"] = "integer", ["enum"] = new JsonArray(SerialLineOptions.BaudRates.Select(b => (JsonNode?)JsonValue.Create(b)).ToArray()), ["description"] = "serial_configure: line speed of the far end in bits per second; only the panel's values are accepted (see enum); omitted keeps the current value." },
                     ["format"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(SerialLineOptions.Formats.Select(f => (JsonNode?)JsonValue.Create(f)).ToArray()), ["description"] = "serial_configure: data bits, parity and stop bits in the usual short form; only the panel's values are accepted (see enum); omitted keeps the current value." },
                     ["flow"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("none", "rtscts"), ["description"] = "serial_configure: RTS/CTS flow control; omitted keeps the current value." },
+                    ["interfaceId"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("none", "userport", "up9600", "swiftlink-de", "swiftlink-df", "turbo232-de", "turbo232-df"), ["description"] = "serial_interface: C64 serial interface from 'serial.interfaces' in the response. Choosing one rebuilds the machine; a SwiftLink or Turbo232 takes the expansion port and removes a game cartridge; a game cartridge inserted later sets it to 'none'." },
                     ["attached"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_expansion: plug or unplug the device; resets the machine." },
                     ["port"] = new JsonObject { ["type"] = "integer", ["default"] = 1, ["description"] = "set_joystick port; see joystickPorts in the response." },
                     ["buttons"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("up", "down", "left", "right", "fire") }, ["description"] = "set_joystick: held buttons, kept until the next call; [] releases." },
@@ -699,6 +700,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             "serial_read" => RequireSerial(controller) is not null,
             "serial_clear" => ClearSerial(RequireSerial(controller)),
             "serial_configure" => ConfigureSerialLine(RequireSerial(controller), args),
+            "serial_interface" => SelectSerialInterface(RequireSerial(controller), GetOptionalString(args, "interfaceId")),
             "set_expansion" => ApplyExpansion(controller, GetOptionalString(args, "expansionId"), GetOptionalBool(args, "attached")),
             _ => throw new ArgumentException($"Unsupported emulator_control action '{action}'.")
         };
@@ -799,6 +801,23 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             : throw new ArgumentException("The serial port is not available with the current model.");
     }
 
+    private static bool SelectSerialInterface(IEmulatorSerialController serial, string? interfaceId)
+    {
+        if (serial.SerialInterfaces.Count == 0)
+        {
+            throw new ArgumentException("The current model has no serial interface choice; 'interfaceId' does not apply.");
+        }
+
+        if (string.IsNullOrWhiteSpace(interfaceId))
+        {
+            throw new ArgumentException($"Parameter 'interfaceId' is required for serial_interface, one of: {string.Join(", ", serial.SerialInterfaces.Select(i => i.Id))}.");
+        }
+
+        return serial.SelectSerialInterface(interfaceId)
+            ? true
+            : throw new ArgumentException($"Parameter 'interfaceId' must be one of: {string.Join(", ", serial.SerialInterfaces.Select(i => i.Id))}.");
+    }
+
     private static object? DescribeSerial(IEmulatorRuntimeController controller)
     {
         if ((controller as IEmulatorSerialHost)?.SerialController is not { IsSerialAvailable: true } serial)
@@ -811,6 +830,8 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         return new
         {
             devices = serial.SerialDevices,
+            interfaces = serial.SerialInterfaces,
+            @interface = serial.SerialInterface,
             attached = serial.AttachedSerialDevice,
             status = serial.SerialStatus,
             output = serial.ReadSerialOutput(),

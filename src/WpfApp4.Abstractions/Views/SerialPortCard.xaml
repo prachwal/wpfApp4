@@ -12,6 +12,15 @@
     <StackPanel>
       <TextBlock Text="{Binding Loc[Serial_Header]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,4" />
       <TextBlock Text="{Binding Loc[Serial_Hint]}" FontSize="11" Opacity="0.8" TextWrapping="Wrap" Margin="0,0,0,8" />
+      <StackPanel Visibility="{Binding HasSerialInterfaces, Converter={StaticResource BoolToVis}}" Margin="0,0,0,6">
+        <TextBlock Text="{Binding Loc[Serial_Interface]}" Margin="0,0,0,4" />
+        <ComboBox AutomationProperties.AutomationId="SerialInterfaceComboBox"
+                  AutomationProperties.Name="{Binding Loc[Serial_Interface]}"
+                  ItemsSource="{Binding SerialInterfaces}"
+                  DisplayMemberPath="Name"
+                  SelectedValuePath="Id"
+                  SelectedValue="{Binding SelectedSerialInterfaceId, Mode=TwoWay}" />
+      </StackPanel>
       <ComboBox AutomationProperties.AutomationId="SerialDeviceComboBox"
                 AutomationProperties.Name="{Binding Loc[Serial_Header]}"
                 ItemsSource="{Binding Devices}"

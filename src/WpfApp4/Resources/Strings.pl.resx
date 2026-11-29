@@ -1864,4 +1864,34 @@
   <data name="Serial_LegacyNote" xml:space="preserve">
     <value>Ta maszyna przekazuje same bajty; prędkość i format nie są porównywane.</value>
   </data>
+  <data name="Serial_Interface" xml:space="preserve">
+    <value>Interfejs szeregowy</value>
+  </data>
+  <data name="Serial_Interface_None" xml:space="preserve">
+    <value>Brak</value>
+  </data>
+  <data name="Serial_Interface_UserPort" xml:space="preserve">
+    <value>Port użytkownika</value>
+  </data>
+  <data name="Serial_Interface_Up9600" xml:space="preserve">
+    <value>UP9600 (port użytkownika)</value>
+  </data>
+  <data name="Serial_Interface_SwiftLinkDe" xml:space="preserve">
+    <value>SwiftLink-232 pod $DE00</value>
+  </data>
+  <data name="Serial_Interface_SwiftLinkDf" xml:space="preserve">
+    <value>SwiftLink-232 pod $DF00</value>
+  </data>
+  <data name="Serial_Interface_Turbo232De" xml:space="preserve">
+    <value>Turbo232 pod $DE00</value>
+  </data>
+  <data name="Serial_Interface_Turbo232Df" xml:space="preserve">
+    <value>Turbo232 pod $DF00</value>
+  </data>
+  <data name="Emulator_StateSerialInterfaceUnavailable" xml:space="preserve">
+    <value>Stany zapisu nie są dostępne przy tym interfejsie szeregowym.</value>
+  </data>
+  <data name="Emulator_StateCartridgeUnavailable" xml:space="preserve">
+    <value>Stany zapisu nie są dostępne przy włożonym kartridżu.</value>
+  </data>
 </root>

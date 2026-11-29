@@ -63,6 +63,19 @@ public interface ISerialPeripheralFactory
     ISerialPeripheral Create();
 }
 
+/// <summary>For machines with more than one way of getting a serial port (for example the C64 user port or a SwiftLink cartridge).</summary>
+public interface ISerialInterfaceSelector
+{
+    /// <summary>The ids the machine offers, in the order the panel lists them.</summary>
+    IReadOnlyList<string> InterfaceIds { get; }
+
+    /// <summary>The id of the interface in use now.</summary>
+    string CurrentInterfaceId { get; }
+
+    /// <summary>Switches to the interface; false for an unknown id, which changes nothing.</summary>
+    bool SelectInterface(string id);
+}
+
 /// <summary>
 /// One machine's serial cable: the chosen device, the bytes travelling both ways and a transcript of what the computer
 /// sent. Safe to use from the emulation thread and the user interface at once.
@@ -436,6 +449,15 @@ public interface IEmulatorSerialController
 
     /// <summary>True when the machine's port applies the line settings; false when it passes bytes only.</summary>
     bool UsesLineSettings { get; }
+
+    /// <summary>The interfaces the machine can use for its serial port; empty when the machine has no choice.</summary>
+    IReadOnlyList<SerialDeviceOption> SerialInterfaces { get; }
+
+    /// <summary>The id of the interface in use; null when the machine has no choice.</summary>
+    string? SerialInterface { get; }
+
+    /// <summary>Switches the serial interface, which rebuilds the machine. False for an unknown id or without a choice.</summary>
+    bool SelectSerialInterface(string id);
 }
 
 /// <summary>Implemented by emulator view models that have a serial port.</summary>

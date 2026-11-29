@@ -10,6 +10,8 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using WpfApp4.Emu.Devices;
 using WpfApp4.Emu.Devices.Sid;
+using WpfApp4.Emu.Machines.C64;
+using WpfApp4.Emu.Machines.C64.Cartridges;
 using WpfApp4.Emu.Machines.Options;
 using WpfApp4.Modules.Emulator.Behaviors;
 using WpfApp4.Modules.Emulator.Services;
@@ -38,6 +40,7 @@ public sealed partial class EmulatorViewModel :
     IEmulatorRuntimeController,
     IEmulatorCaptureController,
     IEmulatorSerialHost,
+    ISerialInterfaceSelector,
     IEmulatorDisplayOptions,
     IEmulatorSpeedController,
     IEmulatorJoystickController,
@@ -72,10 +75,49 @@ public sealed partial class EmulatorViewModel :
     private bool _isSyncing;
     private bool _disposed;
 
+    /// <summary>The serial interfaces the C64 offers: MCP id, the interface, and the resource key of its name.</summary>
+    private static readonly (string Id, C64SerialInterface Value, string NameKey)[] SerialInterfaceChoices =
+    [
+        ("none", C64SerialInterface.None, "Serial_Interface_None"),
+        ("userport", C64SerialInterface.UserPort, "Serial_Interface_UserPort"),
+        ("up9600", C64SerialInterface.Up9600, "Serial_Interface_Up9600"),
+        ("swiftlink-de", C64SerialInterface.SwiftLinkDe, "Serial_Interface_SwiftLinkDe"),
+        ("swiftlink-df", C64SerialInterface.SwiftLinkDf, "Serial_Interface_SwiftLinkDf"),
+        ("turbo232-de", C64SerialInterface.Turbo232De, "Serial_Interface_Turbo232De"),
+        ("turbo232-df", C64SerialInterface.Turbo232Df, "Serial_Interface_Turbo232Df"),
+    ];
+
+    /// <summary>Resource key of each serial interface id's name, for the serial port panel.</summary>
+    public static IReadOnlyDictionary<string, string> SerialInterfaceNameKeys { get; } =
+        SerialInterfaceChoices.ToDictionary(choice => choice.Id, choice => choice.NameKey, StringComparer.OrdinalIgnoreCase);
+
     /// <summary>The serial port panel.</summary>
     public SerialPortViewModel Serial { get; }
 
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
+
+    IReadOnlyList<string> ISerialInterfaceSelector.InterfaceIds => [.. SerialInterfaceChoices.Select(choice => choice.Id)];
+
+    string ISerialInterfaceSelector.CurrentInterfaceId =>
+        SerialInterfaceChoices.First(choice => choice.Value == _session.SerialInterface).Id;
+
+    bool ISerialInterfaceSelector.SelectInterface(string id)
+    {
+        var choice = SerialInterfaceChoices.FirstOrDefault(c => string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase));
+        if (choice.Id is null)
+        {
+            return false;
+        }
+
+        if (choice.Value != _session.SerialInterface)
+        {
+            // The same rebuild as a region or SID change; the cartridge panel follows the new machine.
+            ReconfigureAsync(SelectedRegion, SelectedSidModel, _session.DiskMode, serialInterface: choice.Value);
+            CartridgeSlot.RefreshState();
+        }
+
+        return true;
+    }
 
     public EmulatorViewModel(
         C64EmulatorSession session,
@@ -93,7 +135,12 @@ public sealed partial class EmulatorViewModel :
         _localizationService = localizationService;
         SerialLink serialLink = new(serialDevices ?? []);
         session.SerialSocket.Link = serialLink;
-        Serial = new SerialPortViewModel(serialLink, localizationService, () => true);
+        Serial = new SerialPortViewModel(
+            serialLink,
+            localizationService,
+            () => true,
+            interfaceSelector: this,
+            interfaceNameKeys: SerialInterfaceNameKeys);
         _audioPlayer = new WinMmAudioStreamPlayer(_session.ReadAudioSamples, _session.AudioSampleRate);
 
         AvailableRegions = [TvStandard.Pal, TvStandard.Ntsc];
@@ -355,7 +402,7 @@ public sealed partial class EmulatorViewModel :
         ReconfigureAsync(SelectedRegion, SelectedSidModel, mode);
     }
 
-    private void ReconfigureAsync(TvStandard region, SidModel sidModel, DiskEmulationMode diskMode, C64RomSetProfile? romSet = null)
+    private void ReconfigureAsync(TvStandard region, SidModel sidModel, DiskEmulationMode diskMode, C64RomSetProfile? romSet = null, C64SerialInterface? serialInterface = null)
     {
         bool wasActive = _emuThread is not null;
         StopEmulationThread();
@@ -368,7 +415,7 @@ public sealed partial class EmulatorViewModel :
 
         if (wasActive || _uiPresentTimer is not null)
         {
-            _session.Reconfigure(region, sidModel, diskMode, romSet);
+            _session.Reconfigure(region, sidModel, diskMode, romSet, serialInterface);
             if (wasActive && IsPoweredOn)
             {
                 IsRunning = true;
@@ -378,7 +425,7 @@ public sealed partial class EmulatorViewModel :
         }
         else
         {
-            _session.Reconfigure(region, sidModel, diskMode, romSet);
+            _session.Reconfigure(region, sidModel, diskMode, romSet, serialInterface);
             RefreshPeripherals();
             if (ShowDebugger && (++_debuggerRefreshDivider % 6 == 0))
             {
@@ -531,10 +578,24 @@ public sealed partial class EmulatorViewModel :
         _ = ((IEmulatorStateController)this).QuickSave();
     }
 
+    /// <summary>Why save states cannot be taken or loaded now, or null. A cartridge in the expansion port stops them.</summary>
+    private string? SaveStateRefusal() => _session.InstalledCartridge switch
+    {
+        null => null,
+        SwiftLinkCartridge => _localizationService.GetString("Emulator_StateSerialInterfaceUnavailable"),
+        _ => _localizationService.GetString("Emulator_StateCartridgeUnavailable"),
+    };
+
     bool IEmulatorStateController.QuickSave()
     {
         if (!IsPoweredOn)
         {
+            return false;
+        }
+
+        if (SaveStateRefusal() is { } refusal)
+        {
+            ActionStatusText = refusal;
             return false;
         }
 
@@ -558,6 +619,12 @@ public sealed partial class EmulatorViewModel :
             return false;
         }
 
+        if (SaveStateRefusal() is { } refusal)
+        {
+            ActionStatusText = refusal;
+            return false;
+        }
+
         _session.RestoreSaveState(_quickSaveSlot);
         _frameBlender.Reset();
         _lastPresentedVersion = -1;
@@ -571,6 +638,12 @@ public sealed partial class EmulatorViewModel :
     {
         if (!IsPoweredOn || string.IsNullOrWhiteSpace(filePath))
         {
+            return false;
+        }
+
+        if (SaveStateRefusal() is { } refusal)
+        {
+            ActionStatusText = refusal;
             return false;
         }
 
@@ -591,6 +664,12 @@ public sealed partial class EmulatorViewModel :
     {
         if (!IsPoweredOn || string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
         {
+            return false;
+        }
+
+        if (SaveStateRefusal() is { } refusal)
+        {
+            ActionStatusText = refusal;
             return false;
         }
 

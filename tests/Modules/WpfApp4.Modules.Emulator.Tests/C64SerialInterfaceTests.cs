@@ -1,0 +1,290 @@
+using System.Buffers.Binary;
+using System.ComponentModel;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using WpfApp4.Configuration;
+using WpfApp4.Emu.Machines.C64;
+using WpfApp4.Emu.Devices;
+using WpfApp4.Emu.Machines.C64.Cartridges;
+using WpfApp4.Modules.Emulator.Services;
+using WpfApp4.Modules.SerialDevices;
+using WpfApp4.Services;
+using WpfApp4.ViewModels;
+using WpfApp4.ViewModels.Emulator;
+using Xunit;
+
+namespace WpfApp4.Modules.Emulator.Tests;
+
+public sealed class C64SerialInterfaceTests
+{
+    private static readonly string[] AllInterfaceIds =
+        ["none", "userport", "up9600", "swiftlink-de", "swiftlink-df", "turbo232-de", "turbo232-df"];
+
+    private sealed class StubLocalizationService : ILocalizationService
+    {
+        public CultureInfo CurrentCulture { get; private set; } = CultureInfo.GetCultureInfo("en-US");
+        public string this[string key] => key;
+        public event PropertyChangedEventHandler? PropertyChanged { add { } remove { } }
+        public event EventHandler<CultureInfo>? LanguageChanged { add { } remove { } }
+        public string GetString(string key) => key;
+        public string Format(string key, params object[] args) => $"{key}:{string.Join(",", args)}";
+        public string GetThemeDisplayName(AppTheme theme) => theme.ToString();
+        public void SetLanguage(string cultureName) => CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
+    }
+
+    private sealed class StubUserSettingsService : IUserSettingsService
+    {
+        public UserSettings Current { get; private set; } = UserSettings.CreateDefault(AppTheme.System);
+        public string SettingsFilePath => @"C:\Temp\settings.json";
+        public event EventHandler<UserSettings>? SettingsChanged;
+        public Task<UserSettings> LoadAsync(CancellationToken cancellationToken = default) => Task.FromResult(Current);
+        public Task SaveAsync(UserSettings settings, CancellationToken cancellationToken = default) { Current = settings; SettingsChanged?.Invoke(this, Current); return Task.CompletedTask; }
+        public Task<UserSettings> UpdateAsync(Func<UserSettings, UserSettings> updater, CancellationToken cancellationToken = default) { Current = updater(Current); SettingsChanged?.Invoke(this, Current); return Task.FromResult(Current); }
+        public Task<UserSettings> ResetToDefaultsAsync(CancellationToken cancellationToken = default) { Current = UserSettings.CreateDefault(AppTheme.System); SettingsChanged?.Invoke(this, Current); return Task.FromResult(Current); }
+    }
+
+    /// <summary>A minimal 8 KB game cartridge (EXROM high, GAME low) written to a temporary .crt file.</summary>
+    private static string WriteGameCartridge()
+    {
+        var header = new byte[0x40];
+        Encoding.ASCII.GetBytes("C64 CARTRIDGE   ").CopyTo(header, 0);
+        BinaryPrimitives.WriteUInt32BigEndian(header.AsSpan(0x10), 0x40);
+        BinaryPrimitives.WriteUInt16BigEndian(header.AsSpan(0x14), 0x0100);
+        header[0x18] = 1;
+        header[0x19] = 0;
+        var chip = new byte[16 + 0x2000];
+        Encoding.ASCII.GetBytes("CHIP").CopyTo(chip, 0);
+        BinaryPrimitives.WriteUInt32BigEndian(chip.AsSpan(4), (uint)chip.Length);
+        BinaryPrimitives.WriteUInt16BigEndian(chip.AsSpan(12), 0x8000);
+        BinaryPrimitives.WriteUInt16BigEndian(chip.AsSpan(14), 0x2000);
+        Array.Fill<byte>(chip, 0x5A, 16, 0x2000);
+        string path = Path.Combine(Path.GetTempPath(), $"c64-serial-test-{Guid.NewGuid():N}.crt");
+        File.WriteAllBytes(path, [.. header, .. chip]);
+        return path;
+    }
+
+    private static string TempStatePath() => Path.Combine(Path.GetTempPath(), $"c64-serial-test-{Guid.NewGuid():N}.c64state");
+
+    private static EmulatorViewModel CreateViewModel(C64EmulatorSession session, params ISerialPeripheralFactory[] devices) =>
+        new(session, new StubUserSettingsService(), new StubLocalizationService(), null, devices);
+
+    [Fact]
+    public void SerialInterface_DefaultsToUserPort_AndListsEveryChoice()
+    {
+        using EmulatorViewModel vm = CreateViewModel(new C64EmulatorSession());
+
+        Assert.Equal("userport", vm.Serial.SerialInterface);
+        Assert.Equal(AllInterfaceIds, vm.Serial.SerialInterfaces.Select(o => o.Id).ToArray());
+        Assert.Equal("userport", vm.Serial.SelectedSerialInterfaceId);
+    }
+
+    [Fact]
+    public void SelectSerialInterface_SwiftLink_PutsTheAcia_OnTheBusAndServesIt()
+    {
+        C64EmulatorSession session = new();
+        using EmulatorViewModel vm = CreateViewModel(session);
+
+        Assert.True(vm.Serial.SelectSerialInterface("swiftlink-de"));
+
+        Assert.Equal("swiftlink-de", vm.Serial.SerialInterface);
+        Assert.IsType<SwiftLinkCartridge>(session.InstalledCartridge);
+        session.StepFrame();
+        Assert.True(session.ServesSerialPort);
+        Assert.False(vm.CartridgeSlot.HasCartridge);
+    }
+
+    [Fact]
+    public void SelectSerialInterface_UnknownId_ReturnsFalseAndKeepsTheChoice()
+    {
+        C64EmulatorSession session = new();
+        using EmulatorViewModel vm = CreateViewModel(session);
+
+        Assert.False(vm.Serial.SelectSerialInterface("swiftlink-xx"));
+        Assert.False(vm.Serial.SelectSerialInterface(string.Empty));
+
+        Assert.Equal("userport", vm.Serial.SerialInterface);
+        Assert.Equal(C64SerialInterface.UserPort, session.SerialInterface);
+    }
+
+    [Fact]
+    public void SelectSerialInterface_SurvivesRegionChange()
+    {
+        C64EmulatorSession session = new();
+        using EmulatorViewModel vm = CreateViewModel(session);
+        vm.Serial.SelectSerialInterface("swiftlink-de");
+
+        vm.SelectedRegion = TvStandard.Ntsc;
+
+        Assert.Equal("swiftlink-de", vm.Serial.SerialInterface);
+        Assert.IsType<SwiftLinkCartridge>(session.InstalledCartridge);
+    }
+
+    [Fact]
+    public void GameCartridge_InsertedWithSwiftLink_SetsTheInterfaceToNone_AndTheSessionStopsServingTheDeadAcia()
+    {
+        C64EmulatorSession session = new();
+        using EmulatorViewModel vm = CreateViewModel(session);
+        vm.Serial.SelectSerialInterface("swiftlink-de");
+        string cart = WriteGameCartridge();
+        try
+        {
+            Assert.True(vm.CartridgeSlot.LoadCartridgeFromPath(cart));
+
+            Assert.Equal("none", vm.Serial.SerialInterface);
+            Assert.True(vm.CartridgeSlot.HasCartridge);
+            Assert.False(session.InstalledCartridge is SwiftLinkCartridge);
+            session.StepFrame();
+            Assert.False(session.ServesSerialPort);
+        }
+        finally
+        {
+            File.Delete(cart);
+        }
+    }
+
+    [Fact]
+    public void SelectSwiftLink_WithGameInserted_RebuildsWithoutTheGame_AndEmptiesThePanel()
+    {
+        C64EmulatorSession session = new();
+        using EmulatorViewModel vm = CreateViewModel(session);
+        string cart = WriteGameCartridge();
+        try
+        {
+            Assert.True(vm.CartridgeSlot.LoadCartridgeFromPath(cart));
+            Assert.Equal("userport", vm.Serial.SerialInterface);
+
+            Assert.True(vm.Serial.SelectSerialInterface("swiftlink-df"));
+
+            Assert.Equal("swiftlink-df", vm.Serial.SerialInterface);
+            Assert.IsType<SwiftLinkCartridge>(session.InstalledCartridge);
+            Assert.False(vm.CartridgeSlot.HasCartridge);
+        }
+        finally
+        {
+            File.Delete(cart);
+        }
+    }
+
+    [Fact]
+    public void EjectInThePanel_DoesNotRemoveTheSwiftLinkCartridge()
+    {
+        C64EmulatorSession session = new();
+        using EmulatorViewModel vm = CreateViewModel(session);
+        vm.Serial.SelectSerialInterface("swiftlink-de");
+
+        vm.CartridgeSlot.EjectCommand.Execute(null);
+
+        Assert.IsType<SwiftLinkCartridge>(session.InstalledCartridge);
+        Assert.Equal("swiftlink-de", vm.Serial.SerialInterface);
+    }
+
+    [Fact]
+    public void SelectSerialInterface_DuringTransfer_DoesNotThrowOrHang()
+    {
+        C64EmulatorSession session = new();
+        using EmulatorViewModel vm = CreateViewModel(session, new TerminalPeripheralFactory());
+        Assert.True(vm.Serial.AttachSerialDevice("terminal"));
+        session.StepFrame();
+        Assert.True(vm.Serial.SendSerial("HELLO\r"));
+
+        // Change the interface straight after queueing text, then keep stepping through the rebuilt machines.
+        Assert.True(vm.Serial.SelectSerialInterface("swiftlink-de"));
+        Assert.True(vm.Serial.SendSerial("AGAIN\r"));
+        for (int i = 0; i < 20; i++) session.StepFrame();
+        Assert.True(vm.Serial.SelectSerialInterface("turbo232-df"));
+        for (int i = 0; i < 20; i++) session.StepFrame();
+        Assert.True(vm.Serial.SelectSerialInterface("userport"));
+        for (int i = 0; i < 20; i++) session.StepFrame();
+
+        Assert.Equal("userport", vm.Serial.SerialInterface);
+        Assert.True(session.ServesSerialPort);
+    }
+
+    [Fact]
+    public void SaveState_WithSerialInterface_RefusesCleanlyAndWritesNothing()
+    {
+        C64EmulatorSession session = new();
+        using EmulatorViewModel vm = CreateViewModel(session);
+        vm.Serial.SelectSerialInterface("swiftlink-de");
+        session.StepFrame();
+        string file = TempStatePath();
+
+        IEmulatorStateController state = vm;
+        Assert.False(state.QuickSave());
+        Assert.Equal("Emulator_StateSerialInterfaceUnavailable", vm.ActionStatusText);
+        Assert.False(state.SaveStateToFile(file));
+        Assert.Equal("Emulator_StateSerialInterfaceUnavailable", vm.ActionStatusText);
+        Assert.False(File.Exists(file));
+        Assert.IsType<SwiftLinkCartridge>(session.InstalledCartridge);
+    }
+
+    [Fact]
+    public void LoadState_WithSerialInterface_RefusesCleanlyAndLeavesTheMachineUnchanged()
+    {
+        C64EmulatorSession session = new();
+        using EmulatorViewModel vm = CreateViewModel(session);
+        IEmulatorStateController state = vm;
+        string file = TempStatePath();
+        try
+        {
+            session.StepFrame();
+            Assert.True(state.QuickSave());
+            Assert.True(state.SaveStateToFile(file));
+
+            vm.Serial.SelectSerialInterface("swiftlink-de");
+            session.StepFrame();
+            long cycles = session.TotalCycles;
+
+            Assert.False(state.QuickLoad());
+            Assert.Equal("Emulator_StateSerialInterfaceUnavailable", vm.ActionStatusText);
+            Assert.False(state.LoadStateFromFile(file));
+            Assert.Equal("Emulator_StateSerialInterfaceUnavailable", vm.ActionStatusText);
+
+            Assert.Equal(cycles, session.TotalCycles);
+            Assert.IsType<SwiftLinkCartridge>(session.InstalledCartridge);
+            Assert.Equal("swiftlink-de", vm.Serial.SerialInterface);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    [Fact]
+    public void SaveAndLoad_WithGameCartridge_RefuseCleanly()
+    {
+        C64EmulatorSession session = new();
+        using EmulatorViewModel vm = CreateViewModel(session);
+        IEmulatorStateController state = vm;
+        string cart = WriteGameCartridge();
+        string file = TempStatePath();
+        try
+        {
+            Assert.True(state.QuickSave());
+            Assert.True(vm.CartridgeSlot.LoadCartridgeFromPath(cart));
+
+            Assert.False(state.QuickSave());
+            Assert.Equal("Emulator_StateCartridgeUnavailable", vm.ActionStatusText);
+            Assert.False(state.SaveStateToFile(file));
+            Assert.False(state.QuickLoad());
+            Assert.False(state.LoadStateFromFile(file));
+            Assert.True(vm.CartridgeSlot.HasCartridge);
+        }
+        finally
+        {
+            File.Delete(cart);
+            File.Delete(file);
+        }
+    }
+
+    [Fact]
+    public void SerialPortWithoutAChoice_ListsNoInterfacesAndRefusesToSelect()
+    {
+        using SerialPortViewModel serial = new(new SerialLink([]), new StubLocalizationService(), () => true);
+
+        Assert.Empty(serial.SerialInterfaces);
+        Assert.Null(serial.SerialInterface);
+        Assert.False(serial.SelectSerialInterface("swiftlink-de"));
+    }
+}
