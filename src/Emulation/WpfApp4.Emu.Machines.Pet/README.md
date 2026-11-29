@@ -31,7 +31,7 @@ Testy językowe szukają dyskietek w `E:\emulators\personal-004\roms\pet\test-di
 - Debugger w trybie 6809 deasembluje (`Disassembler6809`, długości sprawdzone na wektorach MAME).
 - Zapis na D64: Waterloo otwiera pliki jak `@0:x,SEQ,W`. W microBASIC `save` zapisuje źródło, a wczytuje je `old`
   (`load` oczekuje pliku PRG).
-- RS-232 (ACIA 6551) ma wirtualny kabel: `emulator_control` `serial_attach` i panel „Port RS-232”. Sprawdzony z BASIC 4
+- RS-232 (ACIA 6551, tylko SuperPET) ma wirtualny kabel z ustawieniami linii (`serial_configure`): `emulator_control` `serial_attach` i panel „Port RS-232”. Sprawdzony z BASIC 4
   w położeniu 6502; użycia portu przez programy Waterloo nie badano.
 - Ograniczenia: klucz 6702 odtwarza model z VICE (brak publicznej karty katalogowej).
 - Testy źródłowe: przeniesione `SuperPetMachineTests`, `Cpu6809Tests` i `M6809VectorTests` (wektory `neetandev/m6809`,
