@@ -112,4 +112,54 @@ public sealed class SerialLineUartTests
         Assert.Equal(new SerialByte(0x2A, false, false), got[1]);
         Assert.Equal(2, got.Count);
     }
+
+    [Fact]
+    public void Advance_RefusesNegativeCycles()
+    {
+        var uart = Uart(300);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => uart.Advance(-1, true));
+    }
+
+    [Fact]
+    public void SettingsChangedMidFrame_DoNotChangeTheSpeedOfTheRestOfThatFrame()
+    {
+        var sender = Uart(300);
+        var receiver = Uart(300);
+        var got = new List<SerialByte>();
+        receiver.Received += got.Add;
+
+        Assert.True(sender.TrySend(0x55));
+        for (var cycle = 0; cycle < Clock * 14 / 300; cycle++)
+        {
+            if (cycle == 5_000) sender.Settings = SerialLineSettings.Default with { Baud = 9600 };
+            sender.Advance(1, true);
+            receiver.Advance(1, sender.Rxd);
+        }
+
+        Assert.False(sender.IsSending);
+        Assert.Equal(new SerialByte(0x55, false, false), Assert.Single(got));
+    }
+
+    [Fact]
+    public void BackToBackFrames_KeepTheBitClockWithoutDrift()
+    {
+        var sender = Uart(300);
+        const int frames = 200;
+        long cycles = 0;
+
+        for (var i = 0; i < frames; i++)
+        {
+            Assert.True(sender.TrySend(0x55));
+            while (sender.IsSending)
+            {
+                sender.Advance(1, true);
+                cycles++;
+            }
+        }
+
+        // Ten bits at 300 baud take 10 * Clock / 300 cycles per frame; the total must match to within one cycle.
+        var ideal = (double)frames * 10 * Clock / 300;
+        Assert.True(Math.Abs(cycles - ideal) < 2, $"cycles={cycles}, ideal={ideal}");
+    }
 }

@@ -531,4 +531,75 @@ public sealed class Mos6551Tests
 
         Assert.True(smallest < 1_024, $"idle cycles allocated at least {smallest} bytes in every window");
     }
+
+    [Fact]
+    public void ProgrammedReset_ClearsOnlyOverrun_NotTheInterruptLatch()
+    {
+        var chip = Chip();
+        chip.Write(2, 0x09); // DTR on, receiver interrupt on
+        Assert.True(chip.TrySendToComputer(0x42));
+        Run(chip, 2_000);
+        Assert.True(chip.Irq);
+
+        chip.Write(1, 0x00);
+
+        Assert.True(chip.Irq);
+    }
+
+    [Fact]
+    public void FarSettings_RefusesABaudRateOfZero()
+    {
+        var chip = Chip();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => chip.FarSettings = new SerialLineSettings(0));
+    }
+
+    [Fact]
+    public void EnhancedBaud_IsPartOfTheSavedState()
+    {
+        var chip = Chip();
+        chip.EnhancedBaud = 230_400;
+
+        var copy = new Mos6551(new SerialHostEndpoint(), Clock);
+        copy.RestoreState(chip.CaptureState());
+
+        Assert.Equal(230_400, copy.ChipSettings?.Baud);
+    }
+
+    [Fact]
+    public void TransmitInterrupt_IsNotRaisedByACommandWriteWithoutAClock()
+    {
+        var chip = new Mos6551(new SerialHostEndpoint(), Clock);
+        chip.SetDeviceLines(AllActive);
+
+        chip.Write(2, 0x05); // DTR on, transmitter interrupt enabled, control 0: no clock
+
+        Assert.False(chip.Irq);
+    }
+
+    [Fact]
+    public void EchoedByte_IsAlsoOutputOnTheByteEndpoint()
+    {
+        var endpoint = new SerialHostEndpoint();
+        var output = new List<byte>();
+        endpoint.OutputByte += output.Add;
+        var chip = Chip();
+        chip.Write(2, 0x1B); // echo on, DTR on
+        Assert.True(endpoint.TryEnqueueInput(0x41));
+
+        Run(chip, 2_000);
+
+        Assert.Equal([0x41], output);
+    }
+
+    [Fact]
+    public void Queue_HoldsOneServeOfTheFastestRate()
+    {
+        // 230400 baud with 8N1 carries about 460 characters in a 20 ms frame; one serve must be able to queue that many.
+        var chip = new Mos6551(new SerialHostEndpoint(), 3_686_400, crystalMultiplier: 2) { EnhancedBaud = 230_400 };
+        var accepted = 0;
+        while (accepted < 10_000 && chip.TrySendToComputer(0)) accepted++;
+
+        Assert.True(accepted >= 461, $"accepted {accepted}");
+    }
 }

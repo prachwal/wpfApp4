@@ -191,4 +191,35 @@ public sealed class SerialLineTests
         Assert.Throws<ArgumentException>(() => link.Configure(new SerialLineSettings(0), false));
         Assert.Equal(SerialLineSettings.Default, link.Settings);
     }
+
+    [Fact]
+    public void ReattachingTheSameDevice_BetweenTwoServes_DiscardsWhatWasPending()
+    {
+        using SerialLink link = new([new TerminalPeripheralFactory()]);
+        Assert.True(link.Attach("terminal"));
+        SerialSocket socket = new() { Link = link };
+        FakePort port = new();
+        socket.Serve(port);
+        var before = port.DiscardCount;
+
+        Assert.True(link.Attach(null));
+        Assert.True(link.Attach("terminal"));
+        socket.Serve(port);
+
+        Assert.Equal(before + 1, port.DiscardCount);
+    }
+
+    [Fact]
+    public void Modem_ConnectsAtTheSpeedOfTheCable()
+    {
+        using SerialLink link = new([new ModemPeripheralFactory(allowNetwork: false)]);
+        Assert.True(link.Attach(link.Factories[0].Id));
+        link.Configure(new SerialLineSettings(19_200), false);
+        foreach (var value in "ATE0\rATDT100\r"u8) link.FromMachine(value);
+        List<byte> answer = [];
+
+        link.Pump(value => { answer.Add(value); return true; });
+
+        Assert.Contains("CONNECT 19200\r\n", Encoding.ASCII.GetString([.. answer]), StringComparison.Ordinal);
+    }
 }

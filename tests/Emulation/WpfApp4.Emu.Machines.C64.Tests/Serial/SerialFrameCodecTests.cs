@@ -79,4 +79,12 @@ public sealed class SerialFrameCodecTests
     [InlineData(2400, "81")]
     public void BadSettings_AreRefused(int baud, string format) =>
         Assert.False(SerialLineSettings.TryParse(baud, format, out _));
+
+    [Fact]
+    public void Transfer_RefusesAReceiverWithoutABaudRate()
+    {
+        // The record constructor accepts any value (restored states rely on it); the division must never see a zero.
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            SerialFrameCodec.Transfer(0x55, SerialLineSettings.Default, new SerialLineSettings(0)));
+    }
 }
