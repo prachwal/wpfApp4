@@ -78,8 +78,10 @@ Wybrane przez właściciela projektu 2026-11-29.
 
 Jedna klasa zastępuje obie obecne. Źródło: karta MOS 6551.
 
-- Status: bit 5 = DCD, bit 6 = DSR; 0 oznacza aktywną linię, 1 nieaktywną. Zmiana DCD lub DSR przy włączonym DTR
-  zgłasza przerwanie.
+- Status: bit 5 = DCD, bit 6 = DSR; 0 oznacza aktywną linię, 1 nieaktywną. Zmiana DCD lub DSR zgłasza przerwanie, gdy DTR jest włączony
+  i przerwanie odbiornika nie jest wyłączone (bit 1 rejestru komend = 0). Źródło warunku: karta WDC W65C51N, opis
+  bitów 5 i 6 statusu („unless bit 1 of the Command Register (IRD) is set”); skan karty MOS jest w tym miejscu
+  nieczytelny. Bez tego warunku BASIC 4, który ustawia komendę `$0B`, zawiesza się po podłączeniu urządzenia.
 - CTS nieaktywne wyłącza nadajnik. CTS nie ma bitu w żadnym rejestrze.
 - Rejestr komend: bit 0 steruje DTR i włącza odbiornik; bity 2–3 sterują przerwaniem nadajnika, RTS i BREAK.
 - Programowy reset (zapis rejestru statusu): kasuje przepełnienie i ustawia bity 4–0 rejestru komend na `00010`.
