@@ -156,6 +156,12 @@ public interface IEmulatorStateController
     bool LoadStateFromFile(string filePath);
 }
 
+/// <summary>Optional with <see cref="IEmulatorStateController"/>: the localized reason the last save or load was refused, or null after one that worked.</summary>
+public interface IEmulatorStateRefusal
+{
+    string? LastStateRefusal { get; }
+}
+
 /// <summary>
 /// Snapshot of a single CPU register value exposed by <see cref="IEmulatorDebuggerController"/>.
 /// </summary>

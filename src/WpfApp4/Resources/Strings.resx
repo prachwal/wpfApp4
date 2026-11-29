@@ -1894,4 +1894,13 @@
   <data name="Emulator_StateCartridgeUnavailable" xml:space="preserve">
     <value>Save states are not available with a cartridge inserted.</value>
   </data>
+  <data name="Emulator_StatePoweredOff" xml:space="preserve">
+    <value>Save states need a powered-on machine.</value>
+  </data>
+  <data name="Emulator_StateNoQuickSave" xml:space="preserve">
+    <value>No quick save yet: press F5 to save one.</value>
+  </data>
+  <data name="Emulator_StateFileMissing" xml:space="preserve">
+    <value>The save state file does not exist.</value>
+  </data>
 </root>

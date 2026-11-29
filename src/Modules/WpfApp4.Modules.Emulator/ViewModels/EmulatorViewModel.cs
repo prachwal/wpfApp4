@@ -47,6 +47,7 @@ public sealed partial class EmulatorViewModel :
     IEmulatorCartridgeController,
     IEmulatorProfileSelector,
     IEmulatorStateController,
+    IEmulatorStateRefusal,
     IEmulatorDebuggerController,
     IDisposable
 {
@@ -71,9 +72,13 @@ public sealed partial class EmulatorViewModel :
     private volatile bool _isUnlimitedSpeedFlag;
     private volatile bool _hasBootedOnce;
     private C64SaveState? _quickSaveSlot;
+    private string? _stateRefusal;
     private int _debuggerRefreshDivider;
     private bool _isSyncing;
     private bool _disposed;
+
+    /// <summary>The MachineProfiles key of the serial interface the user chose; it is restored at the next start.</summary>
+    private const string SerialInterfaceSettingKey = "c64.serial-interface";
 
     /// <summary>The serial interfaces the C64 offers: MCP id, the interface, and the resource key of its name.</summary>
     private static readonly (string Id, C64SerialInterface Value, string NameKey)[] SerialInterfaceChoices =
@@ -90,6 +95,13 @@ public sealed partial class EmulatorViewModel :
     /// <summary>Resource key of each serial interface id's name, for the serial port panel.</summary>
     public static IReadOnlyDictionary<string, string> SerialInterfaceNameKeys { get; } =
         SerialInterfaceChoices.ToDictionary(choice => choice.Id, choice => choice.NameKey, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The serial interface saved by the user, or null when none is saved or its id is unknown.</summary>
+    private C64SerialInterface? SavedSerialInterface() =>
+        _userSettingsService.Current.MachineProfiles.TryGetValue(SerialInterfaceSettingKey, out string? id)
+        && SerialInterfaceChoices.FirstOrDefault(c => string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase)) is { Id: not null } choice
+            ? choice.Value
+            : null;
 
     /// <summary>The serial port panel.</summary>
     public SerialPortViewModel Serial { get; }
@@ -114,6 +126,14 @@ public sealed partial class EmulatorViewModel :
             // The same rebuild as a region or SID change; the cartridge panel follows the new machine.
             ReconfigureAsync(SelectedRegion, SelectedSidModel, _session.DiskMode, serialInterface: choice.Value);
             CartridgeSlot.RefreshState();
+            _ = _userSettingsService.UpdateAsync(s =>
+            {
+                Dictionary<string, string> copy = new(s.MachineProfiles, StringComparer.OrdinalIgnoreCase)
+                {
+                    [SerialInterfaceSettingKey] = choice.Id
+                };
+                return s with { MachineProfiles = copy };
+            });
         }
 
         return true;
@@ -165,14 +185,19 @@ public sealed partial class EmulatorViewModel :
         _isSyncing = true;
         try
         {
+            C64RomSetProfile? savedRomSet = null;
             if (_userSettingsService.Current.MachineProfiles.TryGetValue(MachineId, out string? savedProfileId))
             {
-                C64RomSetProfile? savedRomSet = AvailableRomSets.FirstOrDefault(
+                savedRomSet = AvailableRomSets.FirstOrDefault(
                     r => string.Equals(r.Id, savedProfileId, StringComparison.OrdinalIgnoreCase));
-                if (savedRomSet is not null && savedRomSet != _session.SelectedRomSet)
-                {
-                    _session.Reconfigure(_session.Region, _session.SidModel, _session.DiskMode, savedRomSet);
-                }
+            }
+
+            // The rom set and the serial interface the user chose last time take one rebuild.
+            C64RomSetProfile? romSet = savedRomSet is null || savedRomSet == _session.SelectedRomSet ? null : savedRomSet;
+            C64SerialInterface? serialInterface = SavedSerialInterface() is { } saved && saved != _session.SerialInterface ? saved : null;
+            if (romSet is not null || serialInterface is not null)
+            {
+                _session.Reconfigure(_session.Region, _session.SidModel, _session.DiskMode, romSet, serialInterface);
             }
 
             SelectedRegion = _session.Region;
@@ -591,15 +616,15 @@ public sealed partial class EmulatorViewModel :
 
     bool IEmulatorStateController.QuickSave()
     {
+        _stateRefusal = null;
         if (!IsPoweredOn)
         {
-            return false;
+            return RefuseState(_localizationService.GetString("Emulator_StatePoweredOff"));
         }
 
         if (SaveStateRefusal() is { } refusal)
         {
-            ActionStatusText = refusal;
-            return false;
+            return RefuseState(refusal);
         }
 
         _session.EnsureInitialized();
@@ -617,15 +642,20 @@ public sealed partial class EmulatorViewModel :
 
     bool IEmulatorStateController.QuickLoad()
     {
-        if (!IsPoweredOn || _quickSaveSlot is null)
+        _stateRefusal = null;
+        if (!IsPoweredOn)
         {
-            return false;
+            return RefuseState(_localizationService.GetString("Emulator_StatePoweredOff"));
+        }
+
+        if (_quickSaveSlot is null)
+        {
+            return RefuseState(_localizationService.GetString("Emulator_StateNoQuickSave"));
         }
 
         if (SaveStateRefusal() is { } refusal)
         {
-            ActionStatusText = refusal;
-            return false;
+            return RefuseState(refusal);
         }
 
         _session.RestoreSaveState(_quickSaveSlot);
@@ -639,15 +669,20 @@ public sealed partial class EmulatorViewModel :
 
     public bool SaveStateToFile(string filePath)
     {
-        if (!IsPoweredOn || string.IsNullOrWhiteSpace(filePath))
+        _stateRefusal = null;
+        if (string.IsNullOrWhiteSpace(filePath))
         {
             return false;
         }
 
+        if (!IsPoweredOn)
+        {
+            return RefuseState(_localizationService.GetString("Emulator_StatePoweredOff"));
+        }
+
         if (SaveStateRefusal() is { } refusal)
         {
-            ActionStatusText = refusal;
-            return false;
+            return RefuseState(refusal);
         }
 
         _session.EnsureInitialized();
@@ -665,15 +700,25 @@ public sealed partial class EmulatorViewModel :
 
     public bool LoadStateFromFile(string filePath)
     {
-        if (!IsPoweredOn || string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+        _stateRefusal = null;
+        if (string.IsNullOrWhiteSpace(filePath))
         {
             return false;
         }
 
+        if (!IsPoweredOn)
+        {
+            return RefuseState(_localizationService.GetString("Emulator_StatePoweredOff"));
+        }
+
+        if (!File.Exists(filePath))
+        {
+            return RefuseState(_localizationService.GetString("Emulator_StateFileMissing"));
+        }
+
         if (SaveStateRefusal() is { } refusal)
         {
-            ActionStatusText = refusal;
-            return false;
+            return RefuseState(refusal);
         }
 
         try
@@ -692,6 +737,16 @@ public sealed partial class EmulatorViewModel :
             ActionStatusText = ex.Message;
             return false;
         }
+    }
+
+    string? IEmulatorStateRefusal.LastStateRefusal => _stateRefusal;
+
+    /// <summary>Shows why a save or load is refused and returns false, so the caller stays one line.</summary>
+    private bool RefuseState(string reason)
+    {
+        _stateRefusal = reason;
+        ActionStatusText = reason;
+        return false;
     }
 
     [RelayCommand]

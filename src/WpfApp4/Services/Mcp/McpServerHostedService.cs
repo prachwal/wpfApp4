@@ -497,7 +497,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     ["baud"] = new JsonObject { ["type"] = "integer", ["enum"] = new JsonArray(SerialLineOptions.BaudRates.Select(b => (JsonNode?)JsonValue.Create(b)).ToArray()), ["description"] = "serial_configure: line speed of the far end in bits per second; only the panel's values are accepted (see enum); omitted keeps the current value." },
                     ["format"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(SerialLineOptions.Formats.Select(f => (JsonNode?)JsonValue.Create(f)).ToArray()), ["description"] = "serial_configure: data bits, parity and stop bits in the usual short form; only the panel's values are accepted (see enum); omitted keeps the current value." },
                     ["flow"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("none", "rtscts"), ["description"] = "serial_configure: RTS/CTS flow control; omitted keeps the current value." },
-                    ["interfaceId"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("none", "userport", "up9600", "swiftlink-de", "swiftlink-df", "turbo232-de", "turbo232-df"), ["description"] = "serial_interface: C64 serial interface from 'serial.interfaces' in the response. Choosing one rebuilds the machine; a SwiftLink or Turbo232 takes the expansion port and removes a game cartridge; a game cartridge inserted later sets it to 'none'." },
+                    ["interfaceId"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(SerialInterfaceIds.C64.Select(id => (JsonNode?)JsonValue.Create(id)).ToArray()), ["description"] = "serial_interface: C64 serial interface from 'serial.interfaces' in the response. Choosing one rebuilds the machine; a SwiftLink or Turbo232 takes the expansion port and removes a game cartridge; a game cartridge inserted later sets it to 'none'." },
                     ["attached"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_expansion: plug or unplug the device; resets the machine." },
                     ["port"] = new JsonObject { ["type"] = "integer", ["default"] = 1, ["description"] = "set_joystick port; see joystickPorts in the response." },
                     ["buttons"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("up", "down", "left", "right", "fire") }, ["description"] = "set_joystick: held buttons, kept until the next call; [] releases." },
@@ -718,6 +718,10 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         {
             success = ok,
             action,
+            // Only a refused save or load has a reason; the machine says it when it implements IEmulatorStateRefusal.
+            reason = !ok && (action is "quicksave" or "quickload" or "save_state" or "load_state")
+                ? (controller as IEmulatorStateRefusal)?.LastStateRefusal
+                : null,
             status = controller.GetStatus(),
             display = display is null
                 ? null

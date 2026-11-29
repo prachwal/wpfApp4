@@ -1894,4 +1894,13 @@
   <data name="Emulator_StateCartridgeUnavailable" xml:space="preserve">
     <value>Stany zapisu nie są dostępne przy włożonym kartridżu.</value>
   </data>
+  <data name="Emulator_StatePoweredOff" xml:space="preserve">
+    <value>Stany zapisu wymagają włączonego komputera.</value>
+  </data>
+  <data name="Emulator_StateNoQuickSave" xml:space="preserve">
+    <value>Brak szybkiego zapisu: naciśnij F5, aby go zapisać.</value>
+  </data>
+  <data name="Emulator_StateFileMissing" xml:space="preserve">
+    <value>Plik stanu nie istnieje.</value>
+  </data>
 </root>

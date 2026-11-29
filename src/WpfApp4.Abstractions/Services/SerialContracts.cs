@@ -49,6 +49,12 @@ public static class SerialLineOptions
     public static IReadOnlyList<string> Formats { get; } = ["8N1", "8N2", "8E1", "8O1", "7E1", "7O1", "7N2"];
 }
 
+/// <summary>The C64 serial interface ids (<see cref="ISerialInterfaceSelector"/>). MCP accepts exactly these; the C64 module must offer the same list.</summary>
+public static class SerialInterfaceIds
+{
+    public static IReadOnlyList<string> C64 { get; } = ["none", "userport", "up9600", "swiftlink-de", "swiftlink-df", "turbo232-de", "turbo232-df"];
+}
+
 /// <summary>The line format the far end uses and whether RTS/CTS flow control is honored.</summary>
 public sealed record SerialConfiguration(int Baud, string Format, bool RtsCtsFlow);
 

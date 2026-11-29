@@ -20,9 +20,6 @@ namespace WpfApp4.Modules.Emulator.Tests;
 
 public sealed class C64SerialInterfaceTests
 {
-    private static readonly string[] AllInterfaceIds =
-        ["none", "userport", "up9600", "swiftlink-de", "swiftlink-df", "turbo232-de", "turbo232-df"];
-
     private sealed class StubLocalizationService : ILocalizationService
     {
         public CultureInfo CurrentCulture { get; private set; } = CultureInfo.GetCultureInfo("en-US");
@@ -116,7 +113,8 @@ public sealed class C64SerialInterfaceTests
         using EmulatorViewModel vm = CreateViewModel(new C64EmulatorSession());
 
         Assert.Equal("userport", vm.Serial.SerialInterface);
-        Assert.Equal(AllInterfaceIds, vm.Serial.SerialInterfaces.Select(o => o.Id).ToArray());
+        Assert.Equal(SerialInterfaceIds.C64, vm.Serial.SerialInterfaces.Select(o => o.Id).ToArray());
+        Assert.Equal(SerialInterfaceIds.C64, ((ISerialInterfaceSelector)vm).InterfaceIds);
         Assert.Equal("userport", vm.Serial.SelectedSerialInterfaceId);
     }
 
@@ -290,6 +288,41 @@ public sealed class C64SerialInterfaceTests
         {
             File.Delete(file);
         }
+    }
+
+    [Fact]
+    public void StateRefusal_GivesTheReason_UntilASaveWorks()
+    {
+        C64EmulatorSession session = new();
+        using EmulatorViewModel vm = CreateViewModel(session);
+        IEmulatorStateController state = vm;
+        IEmulatorStateRefusal refusal = vm;
+        session.StepFrame();
+
+        vm.Serial.SelectSerialInterface("swiftlink-de");
+        session.StepFrame();
+        Assert.False(state.QuickSave());
+        Assert.Equal("Emulator_StateSerialInterfaceUnavailable", refusal.LastStateRefusal);
+
+        vm.Serial.SelectSerialInterface("userport");
+        session.StepFrame();
+        Assert.True(state.QuickSave());
+        Assert.Null(refusal.LastStateRefusal);
+    }
+
+    [Fact]
+    public void SerialInterfaceChoice_IsSavedPerMachine_AndRestoredOnTheNextStart()
+    {
+        StubUserSettingsService settings = new();
+        using (EmulatorViewModel first = new(new C64EmulatorSession(), settings, new StubLocalizationService()))
+        {
+            first.Serial.SelectSerialInterface("up9600");
+        }
+
+        Assert.Equal("up9600", settings.Current.MachineProfiles["c64.serial-interface"]);
+
+        using EmulatorViewModel firstAgain = new(new C64EmulatorSession(), settings, new StubLocalizationService());
+        Assert.Equal("up9600", firstAgain.Serial.SerialInterface);
     }
 
     [Fact]

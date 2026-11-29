@@ -169,6 +169,33 @@ public sealed class McpServerTests
     }
 
     [Fact]
+    public async Task ToolsList_SerialInterfaceIdEnum_IsTheSharedInterfaceIdList()
+    {
+        using McpServerHostedService server = CreateServer();
+
+        string response = await server.HandleJsonRpcAsync("""{"jsonrpc":"2.0","id":5,"method":"tools/list"}""");
+        JsonObject tool = JsonNode.Parse(response)!["result"]!["tools"]!.AsArray()
+            .Select(t => t!.AsObject()).Single(t => t["name"]!.GetValue<string>() == "emulator_control");
+
+        string[] enumValues = tool["inputSchema"]!["properties"]!["interfaceId"]!["enum"]!.AsArray()
+            .Select(a => a!.GetValue<string>()).ToArray();
+        Assert.Equal(SerialInterfaceIds.C64, enumValues);
+    }
+
+    [Fact]
+    public async Task StateRefusal_ReturnsSuccessFalseWithTheLocalizedReason()
+    {
+        FakeEmulator emulator = new();
+        using McpServerHostedService server = CreateServer(emulator: emulator);
+
+        (bool isError, JsonObject payload) = await CallToolAsync(server, "emulator_control", """{"action":"quicksave"}""");
+
+        Assert.False(isError);
+        Assert.False(payload["success"]!.GetValue<bool>());
+        Assert.Equal(emulator.StateRefusal, payload["reason"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task ToolsList_EmulatorControlSchema_DeclaresDebuggerAndStateActions()
     {
         using McpServerHostedService server = CreateServer();
@@ -525,7 +552,7 @@ public sealed class McpServerTests
 
     private sealed class FakeInterfaceSelector : ISerialInterfaceSelector
     {
-        public IReadOnlyList<string> InterfaceIds { get; } = ["none", "userport", "up9600", "swiftlink-de", "swiftlink-df", "turbo232-de", "turbo232-df"];
+        public IReadOnlyList<string> InterfaceIds { get; } = SerialInterfaceIds.C64;
 
         public string CurrentInterfaceId { get; private set; } = "userport";
 
@@ -550,9 +577,28 @@ public sealed class McpServerTests
         IEmulatorExpansionController,
         IEmulatorMicrodriveController,
         IEmulatorDebuggerController,
-        IEmulatorSerialHost
+        IEmulatorSerialHost,
+        IEmulatorStateController,
+        IEmulatorStateRefusal
     {
         public SerialPortViewModel Serial { get; set; } = new(new SerialLink([]), new LocalizationService(), () => true);
+
+        /// <summary>The localized reason every save and load is refused with.</summary>
+        public string? StateRefusal { get; set; } = "Save states are not available with this serial interface.";
+
+        public string StateFileExtension => ".fake";
+
+        public bool HasQuickSave => false;
+
+        public bool QuickSave() => false;
+
+        public bool QuickLoad() => false;
+
+        public bool SaveStateToFile(string filePath) => false;
+
+        public bool LoadStateFromFile(string filePath) => false;
+
+        string? IEmulatorStateRefusal.LastStateRefusal => StateRefusal;
 
         IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
 
