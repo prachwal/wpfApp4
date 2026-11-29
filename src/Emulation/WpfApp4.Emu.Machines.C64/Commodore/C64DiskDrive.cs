@@ -19,6 +19,7 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
         public string Name = string.Empty;
         public bool Writable;
         public D64Image.FileType Type = D64Image.FileType.Seq;
+        public bool Replace; // OPEN z "@": zapis zastepuje istniejacy plik
         public byte[] Data = [];
         public readonly List<byte> Written = []; // kanal zapisu: wszystkie sesje LISTEN az do CLOSE
         public int Position;
@@ -263,13 +264,19 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
         var image = _image;
         if (image is null) { SetIecStatus(74, "DRIVE NOT READY"); return; }
         if (writable && !_writable) { SetIecStatus(26, "WRITE PROTECT ON"); return; }
+        var name = ParseOpenName(parts[0], out var replace);
         if (writable)
         {
-            _iecChannels[_iecSecondary] = new IecChannel { Name = parts[0], Writable = true, Type = type };
+            if (!replace && image.DirectoryEntries().Any(item => System.Text.Encoding.ASCII.GetString(item.Name).Equals(name, StringComparison.OrdinalIgnoreCase)))
+            {
+                SetIecStatus(63, "FILE EXISTS"); // bez "@" 1541 nie nadpisuje; kanal nie powstaje, wiec zapis nic nie zmienia
+                return;
+            }
+            _iecChannels[_iecSecondary] = new IecChannel { Name = name, Writable = true, Type = type, Replace = replace };
             return;
         }
         var entry = image.DirectoryEntries().FirstOrDefault(item => item.Type == type &&
-            System.Text.Encoding.ASCII.GetString(item.Name).Equals(parts[0], StringComparison.OrdinalIgnoreCase));
+            System.Text.Encoding.ASCII.GetString(item.Name).Equals(name, StringComparison.OrdinalIgnoreCase));
         if (entry is null) { SetIecStatus(62, "FILE NOT FOUND"); return; }
         if (type == D64Image.FileType.Rel)
         {
@@ -278,9 +285,9 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
             if (requestedLength != entry.RecordLength) { SetIecStatus(50, "RECORD NOT PRESENT"); return; }
             var record = image.ReadRelativeRecord(entry, 1);
             if (record is null) { SetIecStatus(50, "RECORD NOT PRESENT"); return; }
-            _iecChannels[_iecSecondary] = new IecChannel { Name = parts[0], Type = type, Data = record, Entry = entry };
+            _iecChannels[_iecSecondary] = new IecChannel { Name = name, Type = type, Data = record, Entry = entry };
         }
-        else _iecChannels[_iecSecondary] = new IecChannel { Name = parts[0], Type = type, Data = image.ReadFile(entry) };
+        else _iecChannels[_iecSecondary] = new IecChannel { Name = name, Type = type, Data = image.ReadFile(entry) };
     }
 
     public void CloseSecondary(byte secondaryAddress)
@@ -290,7 +297,7 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
         if (image is null || !_writable) return;
         try
         {
-            image.WriteFile(channel.Name, channel.Written.ToArray(), channel.Type, replace: true);
+            image.WriteFile(channel.Name, channel.Written.ToArray(), channel.Type, replace: channel.Replace);
             if (_imagePath is not null) image.Save(_imagePath);
             SetIecStatus(0, "OK");
         }
@@ -389,6 +396,14 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
     }
 
     private static string StripDrivePrefix(string name) => name.Length >= 2 && name[1] == ':' ? name[2..] : name;
+
+    /// <summary>Nazwa z OPEN: "@0:NAZWA" i "@:NAZWA" daja replace = true, "0:NAZWA" i ":NAZWA" tylko nazwe.</summary>
+    private static string ParseOpenName(string name, out bool replace)
+    {
+        replace = name.StartsWith('@');
+        if (replace) name = name[1..];
+        return name.StartsWith(':') ? name[1..] : StripDrivePrefix(name);
+    }
 
     private void PositionRelativeChannel(IecChannel channel, List<byte> command)
     {

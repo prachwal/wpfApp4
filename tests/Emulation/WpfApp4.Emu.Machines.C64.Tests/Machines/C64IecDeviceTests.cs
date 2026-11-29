@@ -155,6 +155,104 @@ public sealed class C64IecDeviceTests
         }
     }
 
+    /// <summary>
+    /// 1541 DOS: OPEN for write of a name that exists answers 63 FILE EXISTS unless the name starts with "@". The failed
+    /// OPEN takes no data, so CLOSE leaves the image untouched.
+    /// </summary>
+    [Fact]
+    public void OpeningAnExistingNameForWriteWithoutAtReportsFileExists()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"cbm-iec-exists-{Guid.NewGuid():N}.d64");
+        try
+        {
+            var image = D64Image.CreateBlank();
+            image.WriteFile("NAME", [0x01, 0x08, 0xAA], D64Image.FileType.Prg);
+            image.Save(path);
+            var drive = new C64DiskDrive();
+            drive.Insert(path, writable: true);
+
+            OpenForRead(drive, 2, "NAME,P,W");
+            AssertStatus(drive, "63, FILE EXISTS,00,00\r");
+            drive.OpenForHostWrite(2, openCommand: false);
+            foreach (var value in new byte[] { 0x05, 0x06 }) drive.Write(value);
+            drive.CloseChannel();
+            drive.CloseSecondary(2);
+
+            var stored = D64Image.Open(path);
+            var entry = Assert.Single(stored.DirectoryEntries());
+            Assert.Equal(new byte[] { 0x01, 0x08, 0xAA }, stored.ReadFile(entry));
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    /// <summary>"@0:NAME" and "@:NAME" replace an existing file on OPEN for write, leaving exactly one entry of that name.</summary>
+    [Theory]
+    [InlineData("@0:NAME,P,W")]
+    [InlineData("@:NAME,P,W")]
+    public void AtSignReplacesAnExistingFileOnOpenForWrite(string name)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"cbm-iec-replace-{Guid.NewGuid():N}.d64");
+        try
+        {
+            var image = D64Image.CreateBlank();
+            image.WriteFile("NAME", [1, 2, 3], D64Image.FileType.Seq);
+            image.Save(path);
+            var drive = new C64DiskDrive();
+            drive.Insert(path, writable: true);
+
+            OpenForRead(drive, 2, name);
+            AssertStatus(drive, "00, OK,00,00\r");
+            drive.OpenForHostWrite(2, openCommand: false);
+            foreach (var value in new byte[] { 0x01, 0x08, 0xAA }) drive.Write(value);
+            drive.CloseChannel();
+            drive.CloseSecondary(2);
+
+            var stored = D64Image.Open(path);
+            var entry = Assert.Single(stored.DirectoryEntries());
+            Assert.Equal("NAME", Encoding.ASCII.GetString(entry.Name));
+            Assert.Equal(D64Image.FileType.Prg, entry.Type);
+            Assert.Equal(new byte[] { 0x01, 0x08, 0xAA }, stored.ReadFile(entry));
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    /// <summary>"0:NAME" is drive 0 and then NAME, for writing and for reading.</summary>
+    [Fact]
+    public void DrivePrefixNamesAFileForWriteAndReadLikeAPlainName()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"cbm-iec-drive0-{Guid.NewGuid():N}.d64");
+        try
+        {
+            D64Image.CreateBlank().Save(path);
+            var drive = new C64DiskDrive();
+            drive.Insert(path, writable: true);
+
+            OpenForRead(drive, 2, "0:NAME,S,W");
+            AssertStatus(drive, "00, OK,00,00\r");
+            drive.OpenForHostWrite(2, openCommand: false);
+            foreach (var value in new byte[] { 1, 2, 3 }) drive.Write(value);
+            drive.CloseChannel();
+            drive.CloseSecondary(2);
+
+            var entry = Assert.Single(D64Image.Open(path).DirectoryEntries());
+            Assert.Equal("NAME", Encoding.ASCII.GetString(entry.Name));
+
+            OpenForRead(drive, 3, "0:NAME,S,R");
+            AssertStatus(drive, "00, OK,00,00\r");
+            Assert.Equal(new byte[] { 1, 2, 3 }, ReadAll(drive, 3));
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
     private static void SendStatusRead(C64DiskDrive drive)
     {
         drive.OpenForHostRead(15, openCommand: false);
