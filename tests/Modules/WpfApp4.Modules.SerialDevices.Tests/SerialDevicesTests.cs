@@ -47,9 +47,9 @@ public sealed class SerialDevicesTests
         return text.ToString();
     }
 
-    private static ModemPeripheral QuietModem(TimeProvider clock, bool network = false)
+    private static ModemPeripheral QuietModem(TimeProvider clock, bool network = false, bool local = false)
     {
-        ModemPeripheral modem = new(network, clock);
+        ModemPeripheral modem = new(network, clock, local);
         Write(modem, "ATE0\r");
         _ = Read(modem);
         return modem;
@@ -155,7 +155,7 @@ public sealed class SerialDevicesTests
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        using var modem = QuietModem(TimeProvider.System, network: true);
+        using var modem = QuietModem(TimeProvider.System, network: true, local: true);
 
         Write(modem, $"ATDT 127.0.0.1:{port}\r");
         using var server = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(10));
@@ -171,6 +171,40 @@ public sealed class SerialDevicesTests
         server.Close();
         _ = ReadUntil(modem, "NO CARRIER");
     }
+
+    [Fact]
+    public async Task NetworkModem_ReportsALostCarrier_EvenWhenTheComputerHasNotReadAnything()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        using var modem = QuietModem(TimeProvider.System, network: true, local: true);
+        Write(modem, $"ATDT 127.0.0.1:{port}\r");
+        using var server = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        _ = ReadUntil(modem, "CONNECT 9600\r\n");
+
+        // Exactly as much as the modem can hold, then the other side hangs up.
+        await server.GetStream().WriteAsync(new byte[64 * 1024]);
+        server.Close();
+        Assert.True(SpinWait.SpinUntil(() => modem.Status == "AT", TimeSpan.FromSeconds(10)));
+
+        Assert.EndsWith("NO CARRIER\r\n", Read(modem));
+    }
+
+    [Theory]
+    [InlineData("127.0.0.1", true)]
+    [InlineData("127.5.5.5", true)]
+    [InlineData("0.0.0.0", true)]
+    [InlineData("169.254.1.1", true)]
+    [InlineData("::1", true)]
+    [InlineData("::", true)]
+    [InlineData("::ffff:127.0.0.1", true)]
+    [InlineData("fe80::1", true)]
+    [InlineData("192.168.1.10", false)]
+    [InlineData("93.184.216.34", false)]
+    [InlineData("2606:2800:220:1::1", false)]
+    public void NetworkModem_KnowsWhichAddressesAreThisComputer(string address, bool local) =>
+        Assert.Equal(local, ModemPeripheral.IsLocalTarget(IPAddress.Parse(address)));
 
     [Fact]
     public void Link_KeepsAByteTheComputerCannotTakeYet_AndRecordsWhatItSends()
@@ -231,5 +265,21 @@ public sealed class SerialDevicesTests
             using var device = factory.Create();
             Assert.False(string.IsNullOrWhiteSpace(device.Status));
         }
+    }
+
+    [Theory]
+    [InlineData("127.0.0.1")]
+    [InlineData("localhost")]
+    public void NetworkModem_DoesNotDialThisComputer_UnlessAllowed(string host)
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        using var modem = QuietModem(TimeProvider.System, network: true);
+
+        Write(modem, $"ATDT {host}:{port}\r");
+
+        _ = ReadUntil(modem, "NO CARRIER");
+        Assert.False(listener.Pending());
     }
 }

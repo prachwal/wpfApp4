@@ -257,12 +257,16 @@ public sealed class D64Image
     public Entry WriteFile(string name, ReadOnlySpan<byte> prg, bool replace = false) => WriteFile(name, prg, FileType.Prg, replace);
 
     /// <summary>Zapisuje bajty pliku CBM. PRG zawiera adres ładowania; SEQ i USR są dowolnymi strumieniami.</summary>
-    public Entry WriteFile(string name, ReadOnlySpan<byte> data, FileType type, bool replace = false)
+    public Entry WriteFile(string name, ReadOnlySpan<byte> data, FileType type, bool replace = false) =>
+        WriteFile(PetsciiName(name), data, type, replace);
+
+    /// <summary>Jak wyżej, ale nazwa (1-16 bajtów PETSCII, bez $A0) trafia do katalogu bez żadnych zmian.</summary>
+    public Entry WriteFile(ReadOnlySpan<byte> name, ReadOnlySpan<byte> data, FileType type, bool replace = false)
     {
         if (type is not (FileType.Prg or FileType.Seq or FileType.Usr or FileType.Rel)) throw new ArgumentOutOfRangeException(nameof(type));
         if (type == FileType.Prg && data.Length < 2) throw new InvalidDataException("Plik PRG musi mieć co najmniej 2 bajty adresu ładowania.");
-        var petscii = PetsciiName(name);
-        if (petscii.Length == 0) throw new ArgumentException("Nazwa pliku jest pusta.", nameof(name));
+        if (name.Length is 0 or > 16 || name.Contains((byte)0xA0)) throw new ArgumentException("Nazwa pliku ma mieć od 1 do 16 bajtów, bez $A0.", nameof(name));
+        var petscii = name.ToArray();
         var blocks = Math.Max(1, (data.Length + 253) / 254);
         var existing = FindDirectoryEntry(petscii);
         if (existing is not null)

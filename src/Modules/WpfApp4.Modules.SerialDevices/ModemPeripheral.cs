@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO;
+using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading.Channels;
@@ -10,11 +11,15 @@ namespace WpfApp4.Modules.SerialDevices;
 /// <summary>
 /// A small part of the Hayes AT command set: AT, ATZ, ATE0/1, ATI, ATD/ATDT, ATH, ATO and "+++" with one second of
 /// silence on both sides. Number 100 is a built-in echo service. Only a modem created with network access dials
-/// <c>host:port</c> over TCP (raw bytes, no Telnet negotiation).
+/// <c>host:port</c> over TCP (raw bytes, no Telnet negotiation). Unless allowed, it never calls this computer or a
+/// link-local address: a program in the emulator must not reach services that trust local callers, such as the
+/// application's own MCP server.
 /// </summary>
 public sealed class ModemPeripheral : ISerialPeripheral
 {
     private const int Capacity = 64 * 1024;
+    // Room kept for result codes, so that NO CARRIER arrives even behind a full queue of unread data.
+    private const int AnswerReserve = 256;
     private const int MaxLine = 128;
     private const string EchoNumber = "100";
     private static readonly TimeSpan GuardTime = TimeSpan.FromSeconds(1);
@@ -24,6 +29,7 @@ public sealed class ModemPeripheral : ISerialPeripheral
     private readonly Queue<byte> _toComputer = new();
     private readonly StringBuilder _line = new();
     private readonly bool _allowNetwork;
+    private readonly bool _allowLocalTargets;
     private readonly TimeProvider _clock;
     private Connection? _connection;
     private bool _echo = true;
@@ -32,9 +38,10 @@ public sealed class ModemPeripheral : ISerialPeripheral
     private long _lastByteAt;
     private int _plusCount;
 
-    public ModemPeripheral(bool allowNetwork, TimeProvider? clock = null)
+    public ModemPeripheral(bool allowNetwork, TimeProvider? clock = null, bool allowLocalTargets = false)
     {
         _allowNetwork = allowNetwork;
+        _allowLocalTargets = allowLocalTargets;
         _clock = clock ?? TimeProvider.System;
         // The line has been quiet "since before the call".
         _lastByteAt = _clock.GetTimestamp() - (long)(GuardTime.TotalSeconds * _clock.TimestampFrequency);
@@ -194,7 +201,21 @@ public sealed class ModemPeripheral : ISerialPeripheral
 
     private void Answer(string text)
     {
-        foreach (var value in Encoding.ASCII.GetBytes("\r\n" + text + "\r\n")) Enqueue(value);
+        foreach (var value in Encoding.ASCII.GetBytes("\r\n" + text + "\r\n"))
+        {
+            if (_toComputer.Count < Capacity + AnswerReserve) _toComputer.Enqueue(value);
+        }
+    }
+
+    /// <summary>True for an address that leads back to this computer or to the link-local range.</summary>
+    public static bool IsLocalTarget(IPAddress address)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+        if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
+        if (IPAddress.IsLoopback(address) || address.Equals(IPAddress.IPv6Any) || address.IsIPv6LinkLocal) return true;
+        if (address.AddressFamily != AddressFamily.InterNetwork) return false;
+        var bytes = address.GetAddressBytes();
+        return bytes[0] == 0 || (bytes[0] == 169 && bytes[1] == 254);
     }
 
     private void Enqueue(byte value)
@@ -241,7 +262,11 @@ public sealed class ModemPeripheral : ISerialPeripheral
                 using (var dialing = CancellationTokenSource.CreateLinkedTokenSource(_stopping))
                 {
                     dialing.CancelAfter(DialTimeout);
-                    await client.ConnectAsync(_host, _port, dialing.Token).ConfigureAwait(false);
+                    // Resolve once and connect to exactly what was checked.
+                    var addresses = await Dns.GetHostAddressesAsync(_host, dialing.Token).ConfigureAwait(false);
+                    if (!_modem._allowLocalTargets) addresses = [.. addresses.Where(address => !IsLocalTarget(address))];
+                    if (addresses.Length == 0) return;
+                    await client.ConnectAsync(addresses, _port, dialing.Token).ConfigureAwait(false);
                 }
 
                 var stream = client.GetStream();
@@ -257,7 +282,7 @@ public sealed class ModemPeripheral : ISerialPeripheral
                 _ = _outgoing.Writer.TryComplete();
                 await sending.ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is SocketException or IOException or OperationCanceledException or ObjectDisposedException)
+            catch (Exception ex) when (ex is SocketException or IOException or OperationCanceledException or ObjectDisposedException or ArgumentException)
             {
                 // Reported as a lost carrier below.
             }
@@ -321,11 +346,11 @@ public sealed class ModemPeripheral : ISerialPeripheral
     }
 }
 
-public sealed class ModemPeripheralFactory(bool allowNetwork) : ISerialPeripheralFactory
+public sealed class ModemPeripheralFactory(bool allowNetwork, bool allowLocalTargets = false) : ISerialPeripheralFactory
 {
     public string Id => allowNetwork ? "modem-tcp" : "modem";
 
     public string NameKey => allowNetwork ? "Serial_Device_ModemTcp" : "Serial_Device_Modem";
 
-    public ISerialPeripheral Create() => new ModemPeripheral(allowNetwork);
+    public ISerialPeripheral Create() => new ModemPeripheral(allowNetwork, allowLocalTargets: allowLocalTargets);
 }

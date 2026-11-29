@@ -73,7 +73,8 @@ Tylko lokalnie w ignorowanym przez git `roms/pet/`; nie są częścią repozytor
 - Stacja 8 na IEEE-488 działa na poziomie protokołu i CBM DOS (nie emuluje procesora stacji): D64 (odczyt i zapis),
   D80 (tylko odczyt), PRG jako dyskietka z jednym plikiem (tylko odczyt). Każdy kanał ma własny plik;
   działają `LOAD`/`SAVE` oraz odczyt, zapis i dopisywanie plików SEQ i USR (`OPEN ...,"X,S,W"`). Zapisywany plik trafia
-  na obraz przy `CLOSE`; reset albo wysunięcie dyskietki go porzuca. Pliki REL i komendy bezpośrednie bloków nie działają.
+  na obraz przy `CLOSE`; reset albo wysunięcie dyskietki go porzuca.
+  Nazwa trafia na obraz bajt w bajt (PETSCII, dłuższa niż 16 znaków jest przycinana); odrzucane są `*`, `?`, `:`, `=` i $A0. Pliki REL i komendy bezpośrednie bloków nie działają.
   Komendy kanału 15: `I`, `S`, `R`, `V`.
 - BASIC 1 (2001-8) nie zapisuje na dyskietkę: po nazwie pliku nie zwalnia ATN i dane idą jako komendy. To zgadza się
   ze znanym błędem IEEE-488 w BASIC 1.0 (stacje wymagały BASIC 2); nie porównywano z prawdziwym sprzętem.

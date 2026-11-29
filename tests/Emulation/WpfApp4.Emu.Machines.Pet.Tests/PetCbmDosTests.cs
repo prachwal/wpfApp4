@@ -144,7 +144,7 @@ public sealed class PetCbmDosTests
     [InlineData("MISSING,SEQ,A", "62")]
     [InlineData("OLD,SEQ,W", "63")]
     [InlineData("NEW,REL,W", "64")]
-    [InlineData("BAD_NAME,SEQ,W", "33")]
+    [InlineData("BAD*NAME,SEQ,W", "33")]
     public void OpenErrors_AreReportedAtOpen(string name, string code)
     {
         var engine = EngineWithDisk();
@@ -374,5 +374,33 @@ public sealed class PetCbmDosTests
             File.Delete(disk);
             File.Delete(broken);
         }
+    }
+
+    [Theory]
+    [InlineData("GAME!")]
+    [InlineData("PART#2")]
+    [InlineData("A+B")]
+    [InlineData("\u00D4EST")] // a shifted PETSCII letter
+    [InlineData("UNDER_SCORE")]
+    public void Save_KeepsEveryByteOfANameTheDriveAccepts(string name)
+    {
+        var engine = EngineWithDisk();
+
+        SaveProgram(engine, name, [0x01, 0x04, 5]);
+
+        Assert.StartsWith("00, OK", Status(engine));
+        Assert.Equal(Encoding.Latin1.GetBytes(name), Assert.Single(Disk(engine).DirectoryEntries()).Name);
+        Assert.Equal(new byte[] { 0x01, 0x04, 5 }, Load(engine, name));
+    }
+
+    [Fact]
+    public void Save_CutsALongNameToSixteenCharacters_AndLoadsItByTheFullName()
+    {
+        var engine = EngineWithDisk();
+
+        SaveProgram(engine, "A VERY LONG PROGRAM", [0x01, 0x04, 6]);
+
+        Assert.Equal(["A VERY LONG PROG"], Names(engine));
+        Assert.Equal(new byte[] { 0x01, 0x04, 6 }, Load(engine, "A VERY LONG PROGRAM"));
     }
 }

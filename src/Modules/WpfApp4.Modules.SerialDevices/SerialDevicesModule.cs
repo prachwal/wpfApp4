@@ -12,6 +12,9 @@ public sealed class SerialDevicesModule : IAppModule
 {
     public const string ModuleId = "serial-devices";
 
+    /// <summary>Lets the network modem call this computer (a local BBS, for example). Off by default.</summary>
+    public const string AllowLocalTargetsKey = "SerialDevices:AllowLocalTargets";
+
     public string Id => ModuleId;
 
     public string Name => "RS-232 devices";
@@ -25,7 +28,8 @@ public sealed class SerialDevicesModule : IAppModule
         services.AddSingleton<ISerialPeripheralFactory, TerminalPeripheralFactory>();
         services.AddSingleton<ISerialPeripheralFactory, LoopbackPeripheralFactory>();
         services.AddSingleton<ISerialPeripheralFactory>(_ => new ModemPeripheralFactory(allowNetwork: false));
-        services.AddSingleton<ISerialPeripheralFactory>(_ => new ModemPeripheralFactory(allowNetwork: true));
+        var allowLocal = bool.TryParse(configuration[AllowLocalTargetsKey], out var value) && value;
+        services.AddSingleton<ISerialPeripheralFactory>(_ => new ModemPeripheralFactory(allowNetwork: true, allowLocal));
     }
 
     public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() => [];

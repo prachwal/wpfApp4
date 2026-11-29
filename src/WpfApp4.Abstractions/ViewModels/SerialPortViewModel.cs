@@ -10,12 +10,20 @@ namespace WpfApp4.ViewModels;
 /// </summary>
 public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSerialController, IDisposable
 {
+    /// <summary>How much of the transcript the panel shows; the whole of it stays readable through the contract.</summary>
+    public const int MaxShownOutput = 8 * 1024;
+
+    // Laying the text out again on every 16 ms tick would stall the screen while data is streaming.
+    private static readonly TimeSpan OutputInterval = TimeSpan.FromMilliseconds(200);
+
+    private readonly TimeProvider _clock;
+    private long _shownAt;
     private readonly SerialLink _link;
     private readonly ILocalizationService _localization;
     private readonly Func<bool> _isAvailable;
     private long _shownVersion = -1;
 
-    public SerialPortViewModel(SerialLink link, ILocalizationService localization, Func<bool> isAvailable)
+    public SerialPortViewModel(SerialLink link, ILocalizationService localization, Func<bool> isAvailable, TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(link);
         ArgumentNullException.ThrowIfNull(localization);
@@ -23,9 +31,10 @@ public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSer
         _link = link;
         _localization = localization;
         _isAvailable = isAvailable;
+        _clock = clock ?? TimeProvider.System;
         Devices = BuildDevices();
         localization.LanguageChanged += OnLanguageChanged;
-        Refresh();
+        Update(now: true);
     }
 
     public ILocalizationService Loc => _localization;
@@ -76,7 +85,7 @@ public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSer
         }
 
         OnPropertyChanged(nameof(SelectedDeviceId));
-        Refresh();
+        Update(now: true);
         return true;
     }
 
@@ -87,19 +96,23 @@ public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSer
     public void ClearSerialOutput()
     {
         _link.ClearTranscript();
-        Refresh();
+        Update(now: true);
     }
 
     /// <summary>Call from the screen's refresh tick; cheap when nothing changed.</summary>
-    public void Refresh()
+    public void Refresh() => Update(now: false);
+
+    private void Update(bool now)
     {
         OnPropertyChanged(nameof(IsSerialAvailable));
         StatusText = _link.Status;
         CanType = _link.AcceptsText;
-        if (_link.Version != _shownVersion)
+        if (_link.Version != _shownVersion && (now || _clock.GetElapsedTime(_shownAt) >= OutputInterval))
         {
             _shownVersion = _link.Version;
-            OutputText = _link.ReadTranscript();
+            _shownAt = _clock.GetTimestamp();
+            var transcript = _link.ReadTranscript();
+            OutputText = transcript.Length > MaxShownOutput ? transcript[^MaxShownOutput..] : transcript;
         }
     }
 

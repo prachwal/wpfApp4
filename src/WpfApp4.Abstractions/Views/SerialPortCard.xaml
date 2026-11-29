@@ -1,6 +1,7 @@
 <UserControl x:Class="WpfApp4.Views.SerialPortCard"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:behaviors="clr-namespace:WpfApp4.Behaviors">
   <UserControl.Resources>
     <BooleanToVisibilityConverter x:Key="BoolToVis" />
   </UserControl.Resources>
@@ -23,6 +24,7 @@
                AutomationProperties.Name="{Binding Loc[Serial_Output]}"
                Text="{Binding OutputText, Mode=OneWay}"
                IsReadOnly="True"
+               behaviors:ScrollToEndBehavior.IsEnabled="True"
                FontFamily="Consolas"
                FontSize="11"
                Height="120"

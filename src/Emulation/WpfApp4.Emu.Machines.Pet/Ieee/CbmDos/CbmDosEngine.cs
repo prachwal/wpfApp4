@@ -246,6 +246,9 @@ public sealed class CbmDosEngine
             return;
         }
 
+        // Katalog mieści 16 bajtów; dłuższą nazwę przycinamy przy zapisie i przy szukaniu.
+        if (name.Length > 16) name = name[..16];
+
         var loading = index == LoadChannel;
         var entry = _image.DirectoryEntries().FirstOrDefault(
             file => (!loading || file.Type == D64Image.FileType.Prg) && (type is null || file.Type == type) && D64Image.Matches(name, file.Name));
@@ -263,8 +266,8 @@ public sealed class CbmDosEngine
         }
 
         if (!TryGetWritable(out var image)) return;
-        // Nazwa musi zostać na obrazie dokładnie taka, jakiej potem szuka program.
-        if (name.Any(static value => value is not ((>= (byte)'A' and <= (byte)'Z') or (>= (byte)'0' and <= (byte)'9') or (byte)' ' or (byte)'-' or (byte)'.')) || name.Length > 16)
+        // Znaki, które CBM DOS czyta jako wzorzec albo składnię; resztę PETSCII zapisujemy bajt w bajt.
+        if (name.Any(static value => value is (byte)'*' or (byte)'?' or (byte)':' or (byte)'=' or 0xA0))
         {
             SetError("33,SYNTAX ERROR,00,00");
             return;
@@ -305,7 +308,7 @@ public sealed class CbmDosEngine
         if (!TryGetWritable(out var image)) return;
         try
         {
-            image.WriteFile(Encoding.ASCII.GetString(file.Name), file.Data.ToArray(), file.Type, file.Replace);
+            image.WriteFile(file.Name, file.Data.ToArray(), file.Type, file.Replace);
         }
         catch (IOException)
         {
