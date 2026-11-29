@@ -9,6 +9,8 @@ internal sealed class ModuleAssemblyLoadContext : AssemblyLoadContext
     private static readonly string[] SharedAssemblyPrefixes =
     [
         "WpfApp4.Abstractions",
+        // Exact name, not a prefix: the host's copy is shared, so other WpfApp4.Emu.* assemblies still load per module.
+        "WpfApp4.Emu.Abstractions",
         "CommunityToolkit.Mvvm",
         "Microsoft.Extensions.",
         "System.",

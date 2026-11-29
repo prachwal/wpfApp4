@@ -1,4 +1,6 @@
 using System.IO;
+using System.Reflection;
+using System.Runtime.Loader;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -77,6 +79,40 @@ public sealed class ModuleLoaderTests : IDisposable
         }
 
         return values;
+    }
+
+    [Fact]
+    public void ModulesThatShipTheEmulationAbstractions_ResolveTheHostCopy()
+    {
+        // A module folder with its own copy of WpfApp4.Emu.Abstractions must still share the host's copy: the host's
+        // types appear in the public signatures of WpfApp4.Abstractions.
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(BuildEntriesConfig(enableAutoDiscovery: false))
+            .Build();
+
+        ModuleCatalog catalog = ModuleLoader.LoadModules(configuration, NullLogger.Instance, AppContext.BaseDirectory);
+        Assembly host = typeof(WpfApp4.Emu.Abstractions.Serial.SerialLineSettings).Assembly;
+
+        List<IAppModule> shipping = [];
+        foreach (IAppModule module in catalog.LoadedModules)
+        {
+            LoadedModuleInfo info = Assert.Single(catalog.Entries, e => e.Id == module.Id);
+            string folder = Path.GetDirectoryName(info.AssemblyPath)!;
+            if (File.Exists(Path.Combine(folder, "WpfApp4.Emu.Abstractions.dll"))) shipping.Add(module);
+        }
+
+        Assert.Contains(shipping, m => m.Id == "plus4");
+        Assert.Contains(shipping, m => m.Id == "pet");
+        Assert.Contains(shipping, m => m.Id == "vic20");
+        Assert.Contains(shipping, m => m.Id == "emulator");
+        Assert.Contains(shipping, m => m.Id == "kaypro");
+
+        foreach (IAppModule module in shipping)
+        {
+            AssemblyLoadContext context = AssemblyLoadContext.GetLoadContext(module.GetType().Assembly)!;
+            Assembly resolved = context.LoadFromAssemblyName(new AssemblyName("WpfApp4.Emu.Abstractions"));
+            Assert.Same(host, resolved);
+        }
     }
 
     [Fact]
