@@ -46,6 +46,9 @@ Numery linii z 2026-11-28; szukaj po `Atari800` / `atari800`.
   (`IEmulatorSerialHost`) i widok `SerialPortCard`; `CbmViewModel` robi to za moduły Commodore. Urządzenie po drugiej
   stronie kabla to `ISerialPeripheral` + `ISerialPeripheralFactory` zarejestrowana w dowolnym module (wzór:
   `WpfApp4.Modules.SerialDevices`); napis nazwy z `NameKey` dodaj w obu resx.
+  Panel i MCP (`serial_configure`) ustawiają format linii przez `IEmulatorSerialController.ConfigureSerial`, która
+  zwraca false zamiast rzucać wyjątek; nowy port linii musi czytać `SerialSocket` z `Serve(ISerialMachinePort?)`,
+  żeby `UsesLineSettings` było prawdziwe i notatka „tylko bajty” znikała.
 - Klawisze bez znaku w terminalu (F1, trzymany CTRL): ViewModel implementuje `IConsoleKeyHandler`.
 - Maszyna tekstowa: terminal `Emu.Abstractions.Terminal.TextScreen` (80x25) i `TextCellRenderer.Render`.
   Inny CPU niż 6502: sesja nadpisuje `CpuArchitecture` i `FormatRegisters`, ViewModel `DebuggerButtonText`.

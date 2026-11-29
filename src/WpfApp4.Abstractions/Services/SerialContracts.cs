@@ -32,6 +32,9 @@ public interface ISerialWirePlug;
 
 public sealed record SerialLineSnapshot(bool Dtr, bool Rts, bool Cts, bool Dsr, bool Dcd, bool Ri);
 
+/// <summary>The line format the far end uses and whether RTS/CTS flow control is honored.</summary>
+public sealed record SerialConfiguration(int Baud, string Format, bool RtsCtsFlow);
+
 /// <summary>A device the user can type into.</summary>
 public interface ISerialTextInput
 {
@@ -401,6 +404,24 @@ public interface IEmulatorSerialController
     string ReadSerialOutput();
 
     void ClearSerialOutput();
+
+    /// <summary>The line format and flow control the cable carries to the device.</summary>
+    SerialConfiguration Configuration { get; }
+
+    /// <summary>Sets the line format and flow control. False without a port or for values the cable cannot carry.</summary>
+    bool ConfigureSerial(int baud, string format, bool rtsCts);
+
+    /// <summary>The control lines of both ends of the cable.</summary>
+    SerialLineSnapshot SerialLines { get; }
+
+    /// <summary>Characters from the computer whose frame was wrong, counted since the cable was made.</summary>
+    long FramingErrors { get; }
+
+    /// <summary>Characters from the computer whose parity was wrong, counted since the cable was made.</summary>
+    long ParityErrors { get; }
+
+    /// <summary>True when the machine's port applies the line settings; false when it passes bytes only.</summary>
+    bool UsesLineSettings { get; }
 }
 
 /// <summary>Implemented by emulator view models that have a serial port.</summary>

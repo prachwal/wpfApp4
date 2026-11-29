@@ -1849,4 +1849,19 @@
   <data name="Serial_Device_ModemTcp" xml:space="preserve">
     <value>Network modem (TCP)</value>
   </data>
+  <data name="Serial_Baud" xml:space="preserve">
+    <value>Speed (baud)</value>
+  </data>
+  <data name="Serial_Format" xml:space="preserve">
+    <value>Format</value>
+  </data>
+  <data name="Serial_Flow" xml:space="preserve">
+    <value>RTS/CTS flow control</value>
+  </data>
+  <data name="Serial_Errors" xml:space="preserve">
+    <value>Errors: framing {0}, parity {1}</value>
+  </data>
+  <data name="Serial_LegacyNote" xml:space="preserve">
+    <value>This machine passes bytes only; speed and format are not compared.</value>
+  </data>
 </root>

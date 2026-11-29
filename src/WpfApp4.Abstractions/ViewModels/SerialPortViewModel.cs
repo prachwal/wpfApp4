@@ -23,6 +23,8 @@ public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSer
     private readonly ILocalizationService _localization;
     private readonly Func<bool> _isAvailable;
     private long _shownVersion = -1;
+    private SerialLineSettings? _shownSettings;
+    private bool _shownFlow;
 
     public SerialPortViewModel(SerialLink link, ILocalizationService localization, Func<bool> isAvailable, TimeProvider? clock = null)
     {
@@ -58,6 +60,49 @@ public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSer
 
     [ObservableProperty]
     public partial bool CanType { get; set; }
+
+    [ObservableProperty]
+    public partial string LinesText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string ErrorsText { get; set; } = string.Empty;
+
+    /// <summary>True while a device is plugged in and the machine passes bytes only, so the line settings have no effect.</summary>
+    [ObservableProperty]
+    public partial bool ShowsLegacyNote { get; set; }
+
+    public IReadOnlyList<int> BaudRates { get; } = [50, 110, 300, 600, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400];
+
+    public IReadOnlyList<string> Formats { get; } = ["8N1", "8N2", "8E1", "8O1", "7E1", "7O1", "7N2"];
+
+    public SerialConfiguration Configuration => new(_link.Settings.Baud, _link.Settings.Format, _link.RtsCtsFlow);
+
+    // The getters read the link, so a change made over MCP shows in the panel on the next refresh.
+    public int SelectedBaud
+    {
+        get => _link.Settings.Baud;
+        set => ApplyLine(value, SelectedFormat, UseRtsCts);
+    }
+
+    public string SelectedFormat
+    {
+        get => _link.Settings.Format;
+        set => ApplyLine(SelectedBaud, value, UseRtsCts);
+    }
+
+    public bool UseRtsCts
+    {
+        get => _link.RtsCtsFlow;
+        set => ApplyLine(SelectedBaud, SelectedFormat, value);
+    }
+
+    public long FramingErrors => _link.FramingErrors;
+
+    public long ParityErrors => _link.ParityErrors;
+
+    public bool UsesLineSettings => _link.UsesLineSettings;
+
+    public SerialLineSnapshot SerialLines => _link.Lines;
 
     public string SelectedDeviceId
     {
@@ -102,6 +147,13 @@ public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSer
         return true;
     }
 
+    // The panel's choices are always from the lists, so a refusal cannot happen here.
+    private void ApplyLine(int baud, string format, bool rtsCts)
+    {
+        _ = ConfigureSerial(baud, format, rtsCts);
+        Update(now: true);
+    }
+
     public bool SendSerial(string text) => IsSerialAvailable && !string.IsNullOrEmpty(text) && _link.Send(text);
 
     public string ReadSerialOutput() => _link.ReadTranscript();
@@ -120,6 +172,23 @@ public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSer
         OnPropertyChanged(nameof(IsSerialAvailable));
         StatusText = _link.Status;
         CanType = _link.AcceptsText;
+        LinesText = FormatLines(_link.Lines);
+        ErrorsText = _localization.Format("Serial_Errors", _link.FramingErrors, _link.ParityErrors);
+        ShowsLegacyNote = _link.AttachedId is not null && !_link.UsesLineSettings;
+
+        // The combo boxes follow the link, which an MCP call may have changed.
+        var settings = _link.Settings;
+        var flow = _link.RtsCtsFlow;
+        if (settings != _shownSettings || flow != _shownFlow)
+        {
+            _shownSettings = settings;
+            _shownFlow = flow;
+            OnPropertyChanged(nameof(Configuration));
+            OnPropertyChanged(nameof(SelectedBaud));
+            OnPropertyChanged(nameof(SelectedFormat));
+            OnPropertyChanged(nameof(UseRtsCts));
+        }
+
         if (_link.Version != _shownVersion && (now || _clock.GetElapsedTime(_shownAt) >= OutputInterval))
         {
             _shownVersion = _link.Version;
@@ -147,6 +216,12 @@ public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSer
 
     [RelayCommand]
     private void Clear() => ClearSerialOutput();
+
+    // Fixed abbreviations, so they are not translated; ● is asserted and ○ is not.
+    private static string FormatLines(SerialLineSnapshot lines) =>
+        $"DTR{Dot(lines.Dtr)} RTS{Dot(lines.Rts)} CTS{Dot(lines.Cts)} DSR{Dot(lines.Dsr)} DCD{Dot(lines.Dcd)} RI{Dot(lines.Ri)}";
+
+    private static string Dot(bool asserted) => asserted ? "●" : "○";
 
     private IReadOnlyList<SerialDeviceOption> BuildDevices() =>
     [

@@ -106,4 +106,42 @@ public sealed class SerialPortViewModelTests
         panel.ClearSerialOutput();
         Assert.Equal(string.Empty, panel.OutputText);
     }
+
+    [Fact]
+    public void Configure_ChangesTheSettings_AndRefusesRubbish()
+    {
+        using SerialLink link = new([new SilentFactory()]);
+        using SerialPortViewModel panel = new(link, new Texts(), () => true);
+
+        Assert.True(panel.ConfigureSerial(1200, "7E1", true));
+        Assert.Equal(new SerialConfiguration(1200, "7E1", true), panel.Configuration);
+
+        Assert.False(panel.ConfigureSerial(0, "8N1", false));
+        Assert.False(panel.ConfigureSerial(1200, "9N1", false));
+        Assert.Equal(new SerialConfiguration(1200, "7E1", true), panel.Configuration);
+    }
+
+    [Fact]
+    public void SelectingInThePanel_Configures()
+    {
+        using SerialLink link = new([new SilentFactory()]);
+        using SerialPortViewModel panel = new(link, new Texts(), () => true);
+
+        panel.SelectedBaud = 9600;
+
+        Assert.Equal(9600, panel.Configuration.Baud);
+    }
+
+    [Fact]
+    public void LinesText_ShowsDots()
+    {
+        using SerialLink link = new([new SilentFactory()]);
+        using SerialPortViewModel panel = new(link, new Texts(), () => true);
+        _ = panel.AttachSerialDevice("silent");
+
+        link.SetComputerLines(new(true, false));
+        panel.Refresh();
+
+        Assert.StartsWith("DTR● RTS○", panel.LinesText, StringComparison.Ordinal);
+    }
 }
