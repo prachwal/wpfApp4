@@ -561,6 +561,48 @@
         "Dyski: stacje 0-3 w Expansion Interface (interfejs i każdą stację można dodać lub usunąć, co restartuje maszynę; bez interfejsu brak stacji, zegara 40 Hz i najwyżej 16 KB RAM), tylko jednostronne, JV1 35/40/80 ścieżek i DMK tylko do odczytu; sprawdzony NEWDOS/80 w stacji 0 i 1 (DMK i TRSDOS bez prawdziwych obrazów); testowy obraz NEWDOS/80 ma opcję systemową AN=1, więc samo DIR czyta stację 1; MCP podaje jako MountedDiskPath tylko stację 0, pozostałe widać w nazwach rozszerzeń; stan kontrolera dysku, stacji i dysków nie trafia do save state.",
         "Brak kaset .cas, opcji zegara 2x i generatora bez zestawu małych liter."
       ]
+    },
+    {
+      "machineId": "vic20",
+      "displayName": "Commodore VIC-20",
+      "module": "WpfApp4.Modules.Vic20",
+      "cpu": "MOS 6502 (1,108404 MHz PAL / 1,022727 MHz NTSC)",
+      "video": "VIC-I 6561/6560, obraz 216x240 z ramką",
+      "audio": "VIC-I: 3 głosy i szum, WinMM 44,1 kHz",
+      "models": [
+        "pal",
+        "ntsc"
+      ],
+      "mediaFormats": [
+        ".d64",
+        ".prg",
+        ".tap",
+        ".crt",
+        ".bin",
+        ".a0"
+      ],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "implemented",
+        "gamepadJoystickMapping": "implemented",
+        "winMmAudioWithUserSettings": "implemented",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "implemented",
+        "monochromePhosphorFilter": "implemented",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "implemented"
+      },
+      "platformSpecificTodo": ["Brak emulacji procesora stacji 1541 (Exact 1541, turbo, zabezpieczenia, G64); stacja 8 działa na poziomie KERNAL-a.", "RS-232 na porcie użytkownika jest w rdzeniu, ale moduł nie udostępnia go w UI ani przez MCP.", "Paddle i pióro świetlne są w rdzeniu, ale bez UI i MCP.", "Stan dyskietki, kasety i klawiatury nie trafia do save state; z włożonym kartridżem zapisu stanu nie ma."]
     }
   ],
   "futureMachinesFromWpfApp": [

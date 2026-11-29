@@ -125,6 +125,26 @@ public sealed class Vic20Bus : IBus, IDevice, IMachineFrameDisplay<Vic20Frame>, 
         lock (_gate) return ReadLocked((ushort)address);
     }
 
+    /// <summary>Odczyt dla debuggera: bez skutków ubocznych (odczyt VIA kasuje flagi, a bloku 5 Final Expansion zmienia blokadę).</summary>
+    public byte Peek(ushort address)
+    {
+        lock (_gate)
+        {
+            if (address is >= 0x9110 and <= 0x911F)
+            {
+                DriveVia1Inputs();
+                return Via1.Peek((uint)(address & 0x0F));
+            }
+            if (address is >= 0x9120 and <= 0x912F)
+            {
+                DriveVia2Inputs();
+                return Via2.Peek((uint)(address & 0x0F));
+            }
+            if (_cart is Vic20FinalExpansionCartridge && IsCartridgeAddress(address)) return (byte)(address >> 8);
+            return ReadLocked(address);
+        }
+    }
+
     public void Write(uint address, byte value)
     {
         if (address > 0xFFFF) return;
@@ -207,6 +227,12 @@ public sealed class Vic20Bus : IBus, IDevice, IMachineFrameDisplay<Vic20Frame>, 
     // VIA1 port A: PA2 gora, PA3 dol, PA4 lewo, PA5 ogien (aktywne niskim); PA0/PA1 szyna szeregowa, PA6 kaseta - spoczynkowo wysoko.
     private byte ReadVia1(ushort address)
     {
+        DriveVia1Inputs();
+        return Via1.Read(address);
+    }
+
+    private void DriveVia1Inputs()
+    {
         var joystick = _joystick | (GetPaddle(1).Button || _lightPenButton != 0 ? (int)JoystickButtons.Fire : 0); // przycisk paddle i pióra to linia Fire
         var input = (byte)0xFF;
         if ((joystick & (int)JoystickButtons.Up) != 0) input &= 0xFB;
@@ -221,7 +247,6 @@ public sealed class Vic20Bus : IBus, IDevice, IMachineFrameDisplay<Vic20Frame>, 
         }
         Via1.PortAInput = input;
         Via1.PortBInput = UserPort?.PortBInput ?? 0xFF;
-        return Via1.Read(address);
     }
 
     internal void SyncIecInputs(bool clockReleased, bool dataReleased)
@@ -234,11 +259,16 @@ public sealed class Vic20Bus : IBus, IDevice, IMachineFrameDisplay<Vic20Frame>, 
     // VIA2: PB = kolumny klawiatury (wyjscie) + PB7 joystick w prawo (wejscie), PA = wiersze klawiatury (wejscie).
     private byte ReadVia2(ushort address)
     {
+        DriveVia2Inputs();
+        return Via2.Read(address);
+    }
+
+    private void DriveVia2Inputs()
+    {
         var ddrb = Via2.Peek(2);
         var selected = (byte)(Via2.PortBOutput | ~ddrb);
         Via2.PortAInput = _keyboard.ReadRows(selected);
         Via2.PortBInput = (_joystick & (int)JoystickButtons.Right) != 0 ? (byte)0x7F : (byte)0xFF;
-        return Via2.Read(address);
     }
 
     // Adres VIC (14 bit) -> fizyczna pamiec: RAM, ROM znakow (bez rejestrow I/O).

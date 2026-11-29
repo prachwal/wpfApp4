@@ -88,7 +88,8 @@ public sealed partial class HomeViewModel : ViewModelBase
         "console6502",
         "apple1",
         "cpm",
-        "trs80"
+        "trs80",
+        "vic20"
     ];
 
     private static readonly string[] ToolModuleIds =
