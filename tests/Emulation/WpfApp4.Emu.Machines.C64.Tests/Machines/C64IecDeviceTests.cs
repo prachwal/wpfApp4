@@ -161,6 +161,62 @@ public sealed class C64IecDeviceTests
         drive.CloseChannel();
     }
 
+    /// <summary>1541 DOS takes S, P, U or L as the type in an OPEN name, for writing as well as reading.</summary>
+    [Fact]
+    public void PrgFileCanBeWrittenAndReadThroughOpen()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"cbm-iec-prg-{Guid.NewGuid():N}.d64");
+        try
+        {
+            D64Image.CreateBlank().Save(path);
+            var drive = new C64DiskDrive();
+            drive.Insert(path, writable: true);
+            OpenForRead(drive, 2, "PROGRAM,P,W");
+            AssertStatus(drive, "00, OK,00,00\r");
+            drive.OpenForHostWrite(2, openCommand: false);
+            foreach (var value in new byte[] { 0x01, 0x08, 0xAA }) drive.Write(value);
+            drive.CloseChannel();
+            drive.CloseSecondary(2);
+
+            var entry = Assert.Single(D64Image.Open(path).DirectoryEntries());
+            Assert.Equal(D64Image.FileType.Prg, entry.Type);
+            Assert.Equal(new byte[] { 0x01, 0x08, 0xAA }, D64Image.Open(path).ReadFile(entry));
+
+            OpenForRead(drive, 3, "PROGRAM,P,R");
+            Assert.Equal(new byte[] { 0x01, 0x08, 0xAA }, ReadAll(drive, 3));
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    /// <summary>
+    /// A transfer aborted before the load address leaves a PRG the D64 writer rejects. CLOSE runs inside a bus cycle, so
+    /// that must end as a drive error, not as an exception in the emulator.
+    /// </summary>
+    [Fact]
+    public void ClosingAPrgTooShortToStoreReportsADriveError()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"cbm-iec-short-{Guid.NewGuid():N}.d64");
+        try
+        {
+            D64Image.CreateBlank().Save(path);
+            var drive = new C64DiskDrive();
+            drive.Insert(path, writable: true);
+            OpenForRead(drive, 2, "EMPTY,P,W");
+
+            drive.CloseSecondary(2);
+
+            AssertStatus(drive, "25, WRITE ERROR,00,00\r");
+            Assert.Empty(D64Image.Open(path).DirectoryEntries());
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
     private static void SendCommand(C64DiskDrive drive, string command)
     {
         drive.OpenForHostWrite(15, openCommand: true);

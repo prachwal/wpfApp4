@@ -253,6 +253,7 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
         var type = parts[1].ToUpperInvariant() switch
         {
             "S" => D64Image.FileType.Seq,
+            "P" => D64Image.FileType.Prg,
             "U" => D64Image.FileType.Usr,
             "L" => D64Image.FileType.Rel,
             _ => (D64Image.FileType)0
@@ -287,9 +288,14 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
         if (!_iecChannels.Remove(secondaryAddress, out var channel) || !channel.Writable) return;
         var image = _image;
         if (image is null || !_writable) return;
-        image.WriteFile(channel.Name, channel.Written.ToArray(), channel.Type, replace: true);
-        if (_imagePath is not null) image.Save(_imagePath);
-        SetIecStatus(0, "OK");
+        try
+        {
+            image.WriteFile(channel.Name, channel.Written.ToArray(), channel.Type, replace: true);
+            if (_imagePath is not null) image.Save(_imagePath);
+            SetIecStatus(0, "OK");
+        }
+        catch (IOException exception) when (exception.Message.Contains("DISK FULL", StringComparison.OrdinalIgnoreCase)) { SetIecStatus(72, "DISK FULL"); }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException) { SetIecStatus(25, "WRITE ERROR"); } // np. PRG krotszy niz adres ladowania
     }
 
     public void Write(byte value)
