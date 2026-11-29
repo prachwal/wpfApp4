@@ -11,8 +11,10 @@ internal static class ShouldExtensions
 
     internal readonly struct Value<T>(T actual)
     {
-        public void Be(object expected, string because = "") => Assert.True(Equals(actual, Convert.ChangeType(expected, typeof(T), System.Globalization.CultureInfo.InvariantCulture)), $"oczekiwano {expected}, jest {actual}. {because}");
+        public void Be(object expected, string because = "") => Assert.True(Equals(actual, expected is IConvertible ? Convert.ChangeType(expected, Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T), System.Globalization.CultureInfo.InvariantCulture) : expected), $"oczekiwano {expected}, jest {actual}. {because}");
         public void BeTrue(string because = "") => Assert.True(actual is true, because);
+        public void NotBeNull(string because = "") => Assert.True(actual is not null, because);
+        public void Contain(string expected, string because = "") => Assert.True(((string)(object)actual!).Contains(expected, StringComparison.Ordinal), $"brak \"{expected}\" w: {actual}. {because}");
         public void BeFalse(string because = "") => Assert.True(actual is false, because);
         public void BeApproximately(double expected, double precision, string because = "") => Assert.InRange(Number(actual!), expected - precision, expected + precision);
         public void BeCloseTo(double expected, double precision, string because = "") => BeApproximately(expected, precision, because);
@@ -31,6 +33,7 @@ internal static class ShouldExtensions
         public void BeInAscendingOrder(string because = "") => Assert.Equal(actual.Order(), actual);
         public void HaveCount(int count, string because = "") => Assert.Equal(count, actual.Count);
         public void BeEmpty(string because = "") => Assert.Empty(actual);
+        public void Contain(T expected, string because = "") => Assert.Contains(expected, actual);
         public void OnlyContain(Func<T, bool> predicate, string because = "") => Assert.All(actual, item => Assert.True(predicate(item), because));
     }
 

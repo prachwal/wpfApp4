@@ -18,6 +18,7 @@
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Trs80/WpfApp4.Emu.Machines.Trs80.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Vic20/WpfApp4.Emu.Machines.Vic20.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Plus4/WpfApp4.Emu.Machines.Plus4.csproj" />
+    <Project Path="src/Emulation/WpfApp4.Emu.Machines.Pet/WpfApp4.Emu.Machines.Pet.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Cpc/WpfApp4.Emu.Machines.Cpc.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Msx/WpfApp4.Emu.Machines.Msx.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Kaypro/WpfApp4.Emu.Machines.Kaypro.csproj" />
@@ -68,6 +69,7 @@
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.Trs80.Tests/WpfApp4.Emu.Machines.Trs80.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.Vic20.Tests/WpfApp4.Emu.Machines.Vic20.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.Plus4.Tests/WpfApp4.Emu.Machines.Plus4.Tests.csproj" />
+    <Project Path="tests/Emulation/WpfApp4.Emu.Machines.Pet.Tests/WpfApp4.Emu.Machines.Pet.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Modules/">
     <Project Path="tests/Modules/WpfApp4.Modules.Amstrad.Tests/WpfApp4.Modules.Amstrad.Tests.csproj" />
