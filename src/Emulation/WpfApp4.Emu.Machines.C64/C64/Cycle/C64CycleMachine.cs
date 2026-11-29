@@ -16,6 +16,8 @@ using WpfApp4.Emu.Chips.C64.Cia;
 using WpfApp4.Emu.Chips.C64.Contracts;
 using WpfApp4.Emu.Chips.C64.VicII;
 using WpfApp4.Emu.Machines.C64;
+using WpfApp4.Emu.Machines.C64.Cartridges;
+using WpfApp4.Emu.Machines.Serial;
 
 namespace WpfApp4.Emu.Machines.C64.Cycle;
 
@@ -52,9 +54,13 @@ public static class C64CycleMachine
         var sid = new Mos6581Sid(sidModel, clockHz);
         var secondSid = secondSidAddress is null ? null : new Mos6581Sid(sidModel, clockHz);
         var bus = new C64CycleBus(roms, keyboard, cia1, cia2, sid, secondSid, secondSidAddress, vicProfile, borderGeometry);
-        // Only the user port variants get a serial device; the SwiftLink and Turbo232 values behave like None for now.
+        // The user port variants get a serial device here; the SwiftLink and Turbo232 values put an ACIA in a cartridge below.
         var serial = serialInterface is C64SerialInterface.UserPort or C64SerialInterface.Up9600
             ? new C64UserPortSerial(userPort, cia1, cia2, clockHz, up9600: serialInterface == C64SerialInterface.Up9600)
+            : null;
+        var expansionAcia = serialInterface is C64SerialInterface.SwiftLinkDe or C64SerialInterface.SwiftLinkDf
+            or C64SerialInterface.Turbo232De or C64SerialInterface.Turbo232Df
+            ? new Mos6551(new SerialHostEndpoint(), clockHz, crystalMultiplier: 2)
             : null;
         var iecBus = new CbmIecBus();
         var disk = new C64DiskDrive(allowG64: diskMode == DiskEmulationMode.Exact1541);
@@ -83,6 +89,12 @@ public static class C64CycleMachine
 
         var cassette = new CassetteDeck(() => bus.CassetteMotorOn, level => cia1.SetFlagPin(level), () => bus.CassetteWriteLine, clockHz, supportsTapPlaybackSpeed: true);
         bus.Cassette = cassette;
+        if (expansionAcia is not null)
+        {
+            bool turbo = serialInterface is C64SerialInterface.Turbo232De or C64SerialInterface.Turbo232Df;
+            bool io2 = serialInterface is C64SerialInterface.SwiftLinkDf or C64SerialInterface.Turbo232Df;
+            bus.Insert(new SwiftLinkCartridge(expansionAcia, io2, turbo));
+        }
         var core = new CycleCpuCore(cpu, hostCpu, bus, raster, cias, capture, disk, iecBinding, exactDrive, diskMode, host, serial,
             sid, secondSid, cia1, cia2);
         var machine = new Machine(core, bus, [disk, userPort], new MachineTiming(clockHz));
@@ -97,6 +109,7 @@ public static class C64CycleMachine
             ["floppy"] = new FloppyDriveSet([disk])
         };
         if (serial is not null) devices["serial-line"] = serial;
+        if (expansionAcia is not null) devices["serial-line"] = expansionAcia;
         if (secondSid is not null) devices["sid2"] = secondSid;
         if (exactDrive is not null) devices["drive1541"] = exactDrive;
         return new BuiltMachine(machine, devices);
