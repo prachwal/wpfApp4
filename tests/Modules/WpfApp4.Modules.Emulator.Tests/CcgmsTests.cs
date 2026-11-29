@@ -3,6 +3,7 @@ using System.IO;
 using System.Text.RegularExpressions;
 using WpfApp4.Emu.Abstractions.Serial;
 using WpfApp4.Emu.Machines.C64;
+using WpfApp4.Emu.Machines.Commodore;
 using WpfApp4.Modules.Emulator.Services;
 using WpfApp4.Modules.SerialDevices;
 using WpfApp4.Services;
@@ -81,6 +82,86 @@ internal sealed class CountingTerminalFactory(CountingTerminal terminal) : ISeri
     public string NameKey => "Serial_Device_Terminal";
 
     public ISerialPeripheral Create() => terminal;
+}
+
+/// <summary>
+/// The far end of an XMODEM download in checksum mode: 128-byte blocks, each SOH, number, complement, data, sum. It sends
+/// the next block after a NAK, goes on after an ACK, and ends with EOT. Only the protocol is modeled; no CCGMS code is used.
+/// </summary>
+internal sealed class XmodemSender(byte[] data) : ISerialPeripheral
+{
+    private const byte Soh = 0x01, Eot = 0x04, Ack = 0x06, Nak = 0x15;
+    private const int BlockSize = 128;
+    private readonly Lock _gate = new();
+    private readonly Queue<byte> _out = new();
+    private int _block;
+    private bool _eotSent;
+
+    /// <summary>True once the receiver has acknowledged the end of the transfer.</summary>
+    public bool Finished { get; private set; }
+
+    public string Status => Finished ? "XMODEM: sent" : $"XMODEM: block {_block + 1}, received {_received} bytes ({_naks} NAK, {_acks} ACK), last 0x{_last:X2}";
+
+    private int _received, _naks, _acks;
+    private byte _last;
+
+    public void Receive(byte value)
+    {
+        lock (_gate)
+        {
+            _received++;
+            _last = value;
+            if (value == Nak) _naks++;
+            if (value == Ack) _acks++;
+            if (Finished) return;
+            if (value == Ack && _eotSent)
+            {
+                Finished = true;
+                return;
+            }
+
+            if (value == Ack) _block++;
+            else if (value != Nak || _out.Count > 0) return;
+            if (_block * BlockSize >= data.Length)
+            {
+                _out.Enqueue(Eot);
+                _eotSent = true;
+                return;
+            }
+
+            byte number = (byte)(_block + 1);
+            _out.Enqueue(Soh);
+            _out.Enqueue(number);
+            _out.Enqueue((byte)(255 - number));
+            byte sum = 0;
+            for (int i = 0; i < BlockSize; i++)
+            {
+                byte datum = data[_block * BlockSize + i];
+                _out.Enqueue(datum);
+                sum += datum;
+            }
+
+            _out.Enqueue(sum);
+        }
+    }
+
+    public bool TryRead(out byte value)
+    {
+        lock (_gate) return _out.TryDequeue(out value);
+    }
+
+    public void Dispose()
+    {
+    }
+}
+
+internal sealed class XmodemSenderFactory(XmodemSender sender) : ISerialPeripheralFactory
+{
+    public string Id => "xmodem";
+
+    public string NameKey => "Serial_Device_Terminal";
+
+    public ISerialPeripheral Create() => sender;
 }
 
 /// <summary>A C64 with a serial interface, the CCGMS Future program loaded from disk, and a terminal on the cable.</summary>
@@ -175,7 +256,7 @@ internal sealed class CcgmsRig : IDisposable
     /// Opens F7, presses M and B the given number of times (the first letter of each option cycles it), and leaves
     /// with RETURN. Each press waits so the screen is redrawn before the next one.
     /// </summary>
-    public void SetModemAndBaud(int modemPresses, int baudPresses)
+    public void SetModemAndBaud(int modemPresses, int baudPresses, int protocolPresses = 0)
     {
         _session.SendKeyByte(136);
         Assert.True(WaitForScreen("DIALER/PARAMETERS"), Screen());
@@ -188,6 +269,12 @@ internal sealed class CcgmsRig : IDisposable
         for (int i = 0; i < baudPresses; i++)
         {
             _session.SendKeyByte((byte)'B');
+            Run(120);
+        }
+
+        for (int i = 0; i < protocolPresses; i++)
+        {
+            _session.SendKeyByte((byte)'P');
             Run(120);
         }
 
@@ -375,5 +462,48 @@ public sealed class CcgmsTests
         Assert.True(rig.WaitFor(() => rig.Link.ReadTranscript().Length >= typed.Length),
             $"transcript=[{rig.Link.ReadTranscript()}]\n{rig.Screen()}");
         Assert.Equal(typed, rig.Link.ReadTranscript(), ignoreCase: true);
+    }
+
+    /// <summary>
+    /// CCGMS downloads 512 bytes with XMODEM (checksum) over the user port at 2400 baud into a blank writable D64. The
+    /// file on the image must equal the bytes sent; 0x1A padding after them is allowed (CP/M style end of file).
+    /// </summary>
+    [CcgmsFact]
+    public void Xmodem_Download()
+    {
+        byte[] data = Enumerable.Range(0, 512).Select(i => (byte)(i * 73 + i / 7)).ToArray();
+        var sender = new XmodemSender(data);
+        string diskPath = Path.Combine(Path.GetTempPath(), $"ccgms-xmodem-{Guid.NewGuid():N}.d64");
+        D64Image.CreateBlank().Save(diskPath);
+        try
+        {
+            using CcgmsRig rig = new(C64SerialInterface.UserPort, new XmodemSenderFactory(sender));
+            rig.Boot();
+            rig.SetModemAndBaud(0, 0, protocolPresses: 1); // F7: PROTOCOL cycles from PUNTER to XMODEM
+            rig.Session.WithDiskDrive(disk => disk.Insert(diskPath, writable: true));
+
+            rig.Session.SendKeyByte(134); // F3: download
+            Assert.True(rig.WaitForScreen("ENTER FILENAME:"), rig.Screen());
+            rig.Session.TypeAscii("TEST\r");
+            Assert.True(rig.WaitForScreen("SR?"), rig.Screen());
+            // File type SEQ: the HLE drive cannot open a PRG write (",P,W" gives status 64), a separate gap; see the report.
+            rig.Session.SendKeyByte((byte)'S');
+
+            Assert.True(rig.WaitFor(() => sender.Finished), $"sender={sender.Status}\n{rig.Screen()}");
+            rig.Run(600); // the program writes the file after the final ACK
+
+            rig.Session.WithDiskDrive(disk => disk.Eject()); // ejecting flushes the written file to the image
+            D64Image image = D64Image.Open(diskPath);
+            D64Image.Entry entry = Assert.Single(image.DirectoryEntries());
+            Assert.Equal(D64Image.FileType.Seq, entry.Type);
+            byte[] file = image.ReadFile(entry);
+            Assert.True(file.Length >= data.Length, $"file={file.Length} bytes\n{rig.Screen()}");
+            Assert.Equal(data, file[..data.Length]);
+            Assert.All(file[data.Length..], padding => Assert.Equal(0x1A, padding));
+        }
+        finally
+        {
+            File.Delete(diskPath);
+        }
     }
 }
