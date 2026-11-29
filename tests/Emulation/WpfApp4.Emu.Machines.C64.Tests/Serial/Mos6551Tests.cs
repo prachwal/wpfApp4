@@ -391,16 +391,50 @@ public sealed class Mos6551Tests
     public void OlderState_WithAByteShifting_SendsThatByte()
     {
         // A state saved before ShiftData existed: the shifting byte is in TransmitData, and TransmitOwn is absent.
-        var old = new Mos6551State(0, 0x0B, 0x1E, 0, 0x41, false, true, false, false, false, false, false, false, false, 500, 0);
+        var old = new Mos6551State(0, 0x0B, 0x1E, 0, 0x41, false, false, false, false, false, false, false, false, false, 500, 0);
         var chip = new Mos6551(new SerialHostEndpoint(), Clock) { FarSettings = new SerialLineSettings(9600) };
         chip.SetDeviceLines(AllActive);
         var got = new List<SerialByte>();
         chip.FarReceived += got.Add;
 
         chip.RestoreState(old);
-        Run(chip, 1_000);
+        Run(chip, 2_500);
 
         Assert.Equal(new SerialByte(0x41, false, false), Assert.Single(got));
+    }
+
+    [Fact]
+    public void OlderState_WithAByteHeldAndNoClock_SendsItOnceAClockIsSet()
+    {
+        // The old chip kept TransmitEmpty false with no frame running; the byte stays held until a clock is chosen.
+        var old = new Mos6551State(0, 0x0B, 0x00, 0, 0x41, false, false, false, false, false, false, false, false, false, 0, 0);
+        var chip = new Mos6551(new SerialHostEndpoint(), Clock) { FarSettings = new SerialLineSettings(9600) };
+        chip.SetDeviceLines(AllActive);
+        var got = new List<SerialByte>();
+        chip.FarReceived += got.Add;
+
+        chip.RestoreState(old);
+        Run(chip, 2_500);
+        Assert.Empty(got);
+
+        chip.Write(3, 0x1E);
+        Run(chip, 2_500);
+
+        Assert.Equal(new SerialByte(0x41, false, false), Assert.Single(got));
+    }
+
+    [Fact]
+    public void OlderState_WithAByteArriving_DeliversTheByteKeptInData()
+    {
+        // The old chip held the arriving byte in Data while Receiving; older states have no Arriving field.
+        var old = new Mos6551State(0x42, 0x0B, 0x1E, 0, 0, false, true, false, false, false, false, false, false, true, 0, 300);
+        var chip = new Mos6551(new SerialHostEndpoint(), Clock) { FarSettings = new SerialLineSettings(9600) };
+        chip.SetDeviceLines(AllActive);
+
+        chip.RestoreState(old);
+        Run(chip, 1_000);
+
+        Assert.Equal(0x42, chip.Read(0));
     }
 
     [Fact]

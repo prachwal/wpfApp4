@@ -312,13 +312,17 @@ public sealed class Mos6551 : IDevice, ISerialMachinePort
     {
         ArgumentNullException.ThrowIfNull(state);
         (_command, _control, _receiveData) = (state.Command, state.Control, state.ReceiveData);
-        // A state without TransmitOwn predates ShiftData; its shifting byte is in TransmitData.
+        // A state without TransmitOwn predates ShiftData and the holding register. The old chip kept its one byte in
+        // TransmitData: while it shifted (TransmitCycles > 0) it was not waiting in a holding register, and it was held
+        // with TransmitEmpty false when no clock was set. Its received byte is in Data.
+        var older = state.TransmitOwn is null;
+        var shifting = older && state.TransmitCycles > 0;
         _holding = state.TransmitData;
-        _shift = state.TransmitOwn is null ? state.TransmitData : state.ShiftData;
-        (_receiveFull, _holdingFull, _irq, _overrun) = (state.ReceiveFull, !state.TransmitEmpty, state.Irq, state.Overrun);
+        _shift = older ? state.TransmitData : state.ShiftData;
+        (_receiveFull, _holdingFull, _irq, _overrun) = (state.ReceiveFull, !state.TransmitEmpty && !shifting, state.Irq, state.Overrun);
         (_parityError, _framingError, _receiving) = (state.ParityError, state.FramingError, state.Receiving);
         (_transmitCycles, _receiveCycles, _idleIrqCycles) = (Math.Max(0, state.TransmitCycles), state.ReceiveCycles, state.IdleIrqCycles);
-        _arriving = state.Arriving;
+        _arriving = older ? state.Data : state.Arriving;
         _fromEndpoint = state.FromEndpoint;
 
         // Older states carry no latches; the current registers are the best available guess for them.
