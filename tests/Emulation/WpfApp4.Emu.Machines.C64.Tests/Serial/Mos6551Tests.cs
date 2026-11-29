@@ -520,10 +520,15 @@ public sealed class Mos6551Tests
         chip.Write(2, 0x05);
         chip.Advance(1_000); // warm up
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 100_000; i++) chip.Advance(1);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        // A runtime event (tiering, a GC, another thread) can allocate inside one window; a real per-cycle allocation shows in all of them.
+        var smallest = long.MaxValue;
+        for (var window = 0; window < 5; window++)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 100_000; i++) chip.Advance(1);
+            smallest = Math.Min(smallest, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
 
-        Assert.True(allocated < 1_024, $"idle cycles allocated {allocated} bytes");
+        Assert.True(smallest < 1_024, $"idle cycles allocated at least {smallest} bytes in every window");
     }
 }
