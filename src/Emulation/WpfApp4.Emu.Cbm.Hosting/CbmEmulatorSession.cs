@@ -145,7 +145,7 @@ public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable
 
     private IFloppyDrive? Drive => ((FloppyDriveSet?)_built?.Devices["floppy"])?.Drives[0];
 
-    private TapDeckBase? Tape => (TapDeckBase?)_built?.Devices["cassette"];
+    private ICassetteDeck? Tape => (ICassetteDeck?)_built?.Devices["cassette"];
 
     public abstract IReadOnlyList<string> MissingRoms(string profileId);
 
@@ -157,8 +157,13 @@ public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable
     /// <summary>Reads memory for the debugger, without side effects.</summary>
     protected abstract byte Peek(BuiltMachine built, ushort address);
 
-    /// <summary>Pulls the cartridge out of the machine, which resets it.</summary>
-    protected abstract void UnmountCartridge(BuiltMachine built);
+    /// <summary>Pulls the cartridge out of the machine, which resets it. Machines without a slot keep this empty.</summary>
+    protected virtual void UnmountCartridge(BuiltMachine built)
+    {
+    }
+
+    /// <summary>Disk image extensions the drive accepts.</summary>
+    protected virtual IReadOnlyList<string> DiskExtensions => [".d64", ".prg"];
 
     /// <summary>Called before each emulated frame, inside <see cref="Sync"/>.</summary>
     protected virtual void OnFrameStarting(BuiltMachine built)
@@ -463,11 +468,11 @@ public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable
     public string? StopWavRecording() => _wav.Stop();
 
     /// <summary>
-    /// Inserts a <c>.d64</c> image, or a <c>.prg</c> as a one-file disk. Without <paramref name="writable"/> the file is never changed.
+    /// Inserts a disk image (a <c>.prg</c> becomes a one-file disk). Without <paramref name="writable"/> the file is never changed.
     /// </summary>
     public void InsertDisk(string path, bool writable)
     {
-        CheckMedia(path, ".d64", ".prg");
+        CheckMedia(path, [.. DiskExtensions]);
         lock (Sync)
         {
             IFloppyDrive drive = Drive ?? throw new InvalidOperationException("There is no machine.");
@@ -493,7 +498,7 @@ public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable
         CheckMedia(path, ".tap");
         lock (Sync)
         {
-            TapDeckBase deck = Tape ?? throw new InvalidOperationException("There is no machine.");
+            ICassetteDeck deck = Tape ?? throw new InvalidOperationException("There is no machine.");
             StopTapeUnsafe();
             deck.Insert(path, writable);
             _tape = (path, writable);

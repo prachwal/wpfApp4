@@ -15,18 +15,16 @@ using WpfApp4.ViewModels;
 namespace WpfApp4.Emu.Cbm.Hosting;
 
 /// <summary>
-/// The shared raster machine screen plus what the 8-bit Commodores have: disk drive, Datasette, cartridge slot, joysticks
-/// and sound. Shared texts use <c>Cbm_*</c> keys; texts that differ use the machine's own prefix.
+/// The shared raster machine screen plus what every 8-bit Commodore has: disk drive, Datasette and sound. Machines with a
+/// cartridge slot and control ports derive from <see cref="CbmHomeViewModel"/>. Shared texts use <c>Cbm_*</c> keys; texts
+/// that differ use the machine's own prefix.
 /// </summary>
 public abstract partial class CbmViewModel :
     RasterMachineViewModel,
     IConsoleKeyHandler,
-    IEmulatorExpansionController,
-    IEmulatorCartridgeController,
-    IEmulatorJoystickController
+    IEmulatorExpansionController
 {
     private const string DiskWriteExpansionId = "disk-write";
-    private const double StickThreshold = 0.5;
 
     private readonly CbmEmulatorSession _session;
     private readonly string _prefix;
@@ -37,7 +35,6 @@ public abstract partial class CbmViewModel :
         CbmEmulatorSession session,
         IUserSettingsService userSettingsService,
         ILocalizationService localizationService,
-        IGamepadInputService? gamepad,
         string machineId,
         string textPrefix)
         : base(session, userSettingsService, localizationService, machineId, "Nav_" + textPrefix, "1000")
@@ -47,10 +44,6 @@ public abstract partial class CbmViewModel :
         _session = session;
         _prefix = textPrefix;
         Settings = userSettingsService;
-        if (gamepad is not null)
-        {
-            session.HostJoystick = () => ReadGamepad(gamepad.GetState(0));
-        }
 
         // Only the running application has a sound card to feed; tests read the samples themselves.
         if (Application.Current is not null)
@@ -59,11 +52,11 @@ public abstract partial class CbmViewModel :
             ApplyAudioSettings(userSettingsService.Current);
             userSettingsService.SettingsChanged += OnSettingsChanged;
         }
-
-        JoystickPorts = [.. Enumerable.Range(1, session.JoystickPortCount)];
     }
 
     protected IUserSettingsService Settings { get; }
+
+    protected string TextPrefix => _prefix;
 
     public override string InputLabel => Loc.GetString($"{_prefix}_InputLabel");
 
@@ -76,15 +69,10 @@ public abstract partial class CbmViewModel :
     public partial string TapeStatusText { get; set; } = string.Empty;
 
     [ObservableProperty]
-    public partial string CartridgeStatusText { get; set; } = string.Empty;
-
-    [ObservableProperty]
     public partial string NotesText { get; set; } = string.Empty;
 
     // The shared panel cannot know the machine's prefix, so the texts that differ are exposed here.
     public string DiskHintText => Loc.GetString($"{_prefix}_DiskHint");
-
-    public string CartridgeHintText => Loc.GetString($"{_prefix}_CartridgeHint");
 
     /// <summary>Whether SAVE may change the disk image file. Changing it inserts the current disk again.</summary>
     public bool AllowDiskWrites
@@ -110,27 +98,11 @@ public abstract partial class CbmViewModel :
     /// <summary>Removable hardware of the machine, besides the permission to write disks.</summary>
     protected virtual IEnumerable<EmulatorExpansion> HardwareExpansions => [];
 
-    public IReadOnlyList<int> JoystickPorts { get; }
-
-    /// <summary>The control port the game pad is plugged into.</summary>
-    public int GamepadPort
-    {
-        get => _session.HostJoystickPort;
-        set
-        {
-            if (JoystickPorts.Contains(value))
-            {
-                _session.HostJoystickPort = value;
-                OnPropertyChanged();
-            }
-        }
-    }
-
     /// <summary>
     /// Host keys a Commodore has and a terminal does not: F1-F8 (Shift gives the even one), Home, Delete, Tab held as CTRL
     /// and Page Down held as C=. Chords with the host's Ctrl or Alt stay application shortcuts, and Shift+Tab leaves the screen.
     /// </summary>
-    public bool HandleKeyDown(Key key, ModifierKeys modifiers)
+    public virtual bool HandleKeyDown(Key key, ModifierKeys modifiers)
     {
         if ((modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) != 0)
         {
@@ -189,8 +161,6 @@ public abstract partial class CbmViewModel :
         _ => null,
     };
 
-    public bool IsCartridgeInserted => _session.CartridgeDescription is not null;
-
     public bool SetExpansionAttached(string id, bool attached)
     {
         if (!string.Equals(id, DiskWriteExpansionId, StringComparison.OrdinalIgnoreCase))
@@ -203,9 +173,6 @@ public abstract partial class CbmViewModel :
     }
 
     protected virtual bool SetHardwareAttached(string id, bool attached) => false;
-
-    public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire) =>
-        _session.SetJoystick(port, ToButtons(up, down, left, right, fire));
 
     public override bool InsertDisk(string filePath, int driveIndex = 0)
     {
@@ -250,26 +217,6 @@ public abstract partial class CbmViewModel :
         {
             OnMachineTick();
         }
-    }
-
-    public bool InsertCartridge(string filePath) => InsertCartridgeFiles([filePath]);
-
-    /// <summary>A cartridge dumped as separate files is inserted as one, on machines that support that.</summary>
-    public bool InsertCartridgeFiles(IReadOnlyList<string> filePaths) =>
-        IsPoweredOn && filePaths is { Count: > 0 } && filePaths.All(File.Exists)
-        && RunMedia(filePaths[0], "Cbm_CartridgeInsertedFormat", () => LoadCartridge(filePaths));
-
-    /// <summary>Reads the files and plugs the cartridge into the session.</summary>
-    protected abstract void LoadCartridge(IReadOnlyList<string> filePaths);
-
-    protected virtual bool AllowsMultipleCartridgeFiles => false;
-
-    public bool EjectCartridge()
-    {
-        bool ejected = _session.EjectCartridge();
-        OnMachineTick();
-        Present();
-        return ejected;
     }
 
     public override bool PowerOff()
@@ -345,6 +292,8 @@ public abstract partial class CbmViewModel :
         }
     }
 
+    protected virtual string DiskFilterKey => "Cbm_DiskFilter";
+
     /// <summary>Lines of the note under the panel that are specific to the machine.</summary>
     protected virtual IEnumerable<string> MachineNotes => [];
 
@@ -358,13 +307,11 @@ public abstract partial class CbmViewModel :
 
         OnPropertyChanged(nameof(IsRecordingWav));
         OnPropertyChanged(nameof(DiskHintText));
-        OnPropertyChanged(nameof(CartridgeHintText));
         DiskStatusText = _session.DiskName is { } disk
             ? $"{disk} • {(_session.DiskWritable ? "RW" : "RO")}"
             : Loc.GetString("Cbm_NoDisk");
         CbmTapeStatus tape = _session.ReadTapeStatus();
         TapeStatusText = tape.Name is null ? Loc.GetString("Cbm_NoTape") : DescribeTape(tape);
-        CartridgeStatusText = _session.CartridgeDescription ?? Loc.GetString("Emulator_NoCartridge");
         NotesText = string.Join(Environment.NewLine,
             [
                 .. _session.HasMachine ? Array.Empty<string>() : [DescribeUnavailableProfile(_session.SelectedProfileId)],
@@ -387,19 +334,6 @@ public abstract partial class CbmViewModel :
         base.Dispose(disposing);
     }
 
-    private static JoystickButtons ToButtons(bool up, bool down, bool left, bool right, bool fire) =>
-        (up ? JoystickButtons.Up : 0) | (down ? JoystickButtons.Down : 0) | (left ? JoystickButtons.Left : 0)
-        | (right ? JoystickButtons.Right : 0) | (fire ? JoystickButtons.Fire : 0);
-
-    private static JoystickButtons ReadGamepad(GamepadState pad) => !pad.IsConnected
-        ? JoystickButtons.None
-        : ToButtons(
-            pad.Buttons.HasFlag(GamepadButtons.DPadUp) || pad.LeftThumbY > StickThreshold,
-            pad.Buttons.HasFlag(GamepadButtons.DPadDown) || pad.LeftThumbY < -StickThreshold,
-            pad.Buttons.HasFlag(GamepadButtons.DPadLeft) || pad.LeftThumbX < -StickThreshold,
-            pad.Buttons.HasFlag(GamepadButtons.DPadRight) || pad.LeftThumbX > StickThreshold,
-            pad.Buttons.HasFlag(GamepadButtons.A));
-
     private static bool IsFileFailure(Exception ex) =>
         ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or NotSupportedException;
 
@@ -407,7 +341,8 @@ public abstract partial class CbmViewModel :
         CultureInfo.InvariantCulture,
         $"{tape.Name} • {tape.Mode} • {tape.Position:mm\\:ss} / {tape.Length:mm\\:ss}{(tape.IsWritable ? " • RW" : " • RO")}");
 
-    private bool RunMedia(string filePath, string? successKey, Action action)
+    /// <summary>Runs a media operation, reporting success or a file failure in the status line.</summary>
+    protected bool RunMedia(string filePath, string? successKey, Action action)
     {
         try
         {
@@ -434,7 +369,7 @@ public abstract partial class CbmViewModel :
     private void ApplyAudioSettings(UserSettings settings) =>
         _player?.UpdateSettings(settings.AudioDeviceId, settings.AudioVolumePercent, settings.AudioMuted);
 
-    private OpenFileDialog? AskForFile(string filterKey, bool multiselect = false)
+    protected OpenFileDialog? AskForFile(string filterKey, bool multiselect = false)
     {
         OpenFileDialog dialog = new() { Filter = Loc.GetString(filterKey), Multiselect = multiselect };
         return dialog.ShowDialog() == true ? dialog : null;
@@ -443,7 +378,7 @@ public abstract partial class CbmViewModel :
     [RelayCommand]
     private void InsertDiskFile()
     {
-        if (AskForFile("Cbm_DiskFilter") is { } dialog)
+        if (AskForFile(DiskFilterKey) is { } dialog)
         {
             _ = InsertDisk(dialog.FileName);
         }
@@ -481,18 +416,6 @@ public abstract partial class CbmViewModel :
 
     [RelayCommand]
     private void Tape(string action) => _ = TapeControl(action);
-
-    [RelayCommand]
-    private void InsertCartridgeFile()
-    {
-        if (AskForFile($"{_prefix}_CartridgeFilter", AllowsMultipleCartridgeFiles) is { } dialog)
-        {
-            _ = InsertCartridgeFiles(dialog.FileNames);
-        }
-    }
-
-    [RelayCommand]
-    private void EjectCartridgeFile() => _ = EjectCartridge();
 
     [RelayCommand]
     private void ToggleWavRecording()

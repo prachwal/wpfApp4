@@ -5,7 +5,7 @@ using WpfApp4.Services;
 namespace WpfApp4.ViewModels;
 
 /// <summary>Plus/4, C16 and C116 screen: the shared Commodore screen.</summary>
-public sealed class Plus4ViewModel : CbmViewModel
+public sealed class Plus4ViewModel : CbmHomeViewModel
 {
     private readonly Plus4EmulatorSession _session;
 

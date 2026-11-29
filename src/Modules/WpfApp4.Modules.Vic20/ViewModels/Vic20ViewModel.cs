@@ -8,7 +8,7 @@ using WpfApp4.Services;
 namespace WpfApp4.ViewModels;
 
 /// <summary>VIC-20 screen: the shared Commodore screen plus RAM blocks and RESTORE.</summary>
-public sealed partial class Vic20ViewModel : CbmViewModel
+public sealed partial class Vic20ViewModel : CbmHomeViewModel
 {
     private const string RamSettingKey = "vic20.ram";
 
