@@ -1,6 +1,5 @@
 using WpfApp4.Emu.Machines.Options;
 using WpfApp4.Emu.Machines.Commodore;
-using WpfApp4.Emu.Machines.Serial;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Cpu.Mos6502;
 using WpfApp4.Emu.Devices;
@@ -51,8 +50,7 @@ public static class C64CycleMachine
         var sid = new Mos6581Sid(sidModel, clockHz);
         var secondSid = secondSidAddress is null ? null : new Mos6581Sid(sidModel, clockHz);
         var bus = new C64CycleBus(roms, keyboard, cia1, cia2, sid, secondSid, secondSidAddress, vicProfile, borderGeometry);
-        var rs232Endpoint = new SerialHostEndpoint();
-        var rs232Binding = new C64CycleRs232Binding(bus, userPort, rs232Endpoint, clockHz);
+        var serial = new C64UserPortSerial(userPort, cia1, cia2, clockHz, up9600: false);
         var iecBus = new CbmIecBus();
         var disk = new C64DiskDrive(allowG64: diskMode == DiskEmulationMode.Exact1541);
         Cbm1541DriveMachine? exactDrive = null;
@@ -80,9 +78,9 @@ public static class C64CycleMachine
 
         var cassette = new CassetteDeck(() => bus.CassetteMotorOn, level => cia1.SetFlagPin(level), () => bus.CassetteWriteLine, clockHz, supportsTapPlaybackSpeed: true);
         bus.Cassette = cassette;
-        var core = new CycleCpuCore(cpu, hostCpu, bus, raster, cias, capture, disk, iecBinding, exactDrive, diskMode, host, rs232Binding,
+        var core = new CycleCpuCore(cpu, hostCpu, bus, raster, cias, capture, disk, iecBinding, exactDrive, diskMode, host, serial,
             sid, secondSid, cia1, cia2);
-        var machine = new Machine(core, bus, [disk, userPort, rs232Endpoint], new MachineTiming(clockHz));
+        var machine = new Machine(core, bus, [disk, userPort], new MachineTiming(clockHz));
         var devices = new Dictionary<string, IDevice>(StringComparer.Ordinal)
         {
             ["bus"] = bus,
@@ -90,7 +88,7 @@ public static class C64CycleMachine
             ["keyboard"] = keyboard,
             ["sid"] = sid,
             ["iec"] = iecBus,
-            ["rs232"] = rs232Endpoint,
+            ["serial-line"] = serial,
             ["cassette"] = cassette,
             ["floppy"] = new FloppyDriveSet([disk])
         };
@@ -129,7 +127,7 @@ public static class C64CycleMachine
 
     private sealed class CycleCpuCore(Cpu6502 cpu, HostCpu hostCpu, C64CycleBus bus, C64VicIIPalRasterScheduler raster, C64CiaPair cias,
         C64VicIILiveFrameCapture capture, C64DiskDrive disk, C64CycleIecBinding iecBinding,
-        Cbm1541DriveMachine? exactDrive, DiskEmulationMode diskMode, C64CycleHost host, C64CycleRs232Binding rs232Binding,
+        Cbm1541DriveMachine? exactDrive, DiskEmulationMode diskMode, C64CycleHost host, C64UserPortSerial serial,
         Mos6581Sid sid, Mos6581Sid? secondSid, C64Cia cia1, C64Cia cia2) : IDebuggableCpu, IInterruptible, IMachineSnapshot
     {
         private C64VicIIFrame? _published;
@@ -148,7 +146,7 @@ public static class C64CycleMachine
             cpu.Reset();
             disk.Reset();
             iecBinding.Reset();
-            rs232Binding.Reset();
+            serial.Reset();
             disk.Reset();
             exactDrive?.Reset();
         }
@@ -183,6 +181,7 @@ public static class C64CycleMachine
                     }
                     cias.Tick();
                 }
+                serial.Advance(1);
                 if (perCycleDevices) bus.Advance(1);
                 iecBinding.Advance();
                 exactDrive?.Advance(1);
@@ -196,7 +195,6 @@ public static class C64CycleMachine
             }
             while ((!cpu.InstructionBoundary || dmaCycles > 0) && !cpu.Halted);
             if (!perCycleDevices) bus.Advance(cycles);
-            rs232Binding.Advance(cycles);
             return new CpuStepResult(cycles, cpu.Halted);
         }
 

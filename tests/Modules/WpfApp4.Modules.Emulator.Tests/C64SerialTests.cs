@@ -1,3 +1,4 @@
+using WpfApp4.Emu.Abstractions.Serial;
 using WpfApp4.Modules.Emulator.Services;
 using WpfApp4.Modules.SerialDevices;
 using WpfApp4.Services;
@@ -17,6 +18,7 @@ public sealed class C64SerialTests
         using SerialLink link = new([new TerminalPeripheralFactory()]);
         session.SerialSocket.Link = link;
         Assert.True(link.Attach("terminal"));
+        link.Configure(new SerialLineSettings(300), false);
         void Run(int frames)
         {
             for (int i = 0; i < frames; i++) session.StepFrame();
@@ -37,5 +39,49 @@ public sealed class C64SerialTests
         string screen = new([.. session.ReadMemory(0x0400, 1000)
             .Select(code => (char)(code is >= 1 and <= 26 ? 'A' + code - 1 : code is >= 32 and < 64 ? code : ' '))]);
         Assert.True(screen.Contains("OK", StringComparison.Ordinal), screen.Replace("          ", string.Empty));
+    }
+
+    /// <summary>The KERNAL at 2400 baud (CHR$(10)) over a cable set to 2400: the bit time comes from the chip, not from RAM.</summary>
+    [Fact]
+    public void Kernal_At2400Baud_ReadsWhatComesBack()
+    {
+        using C64EmulatorSession session = new();
+        session.EnsureInitialized();
+        if (!session.UsingRealRoms) return;
+        using SerialLink link = new([new TerminalPeripheralFactory()]);
+        session.SerialSocket.Link = link;
+        Assert.True(link.Attach("terminal"));
+        link.Configure(new SerialLineSettings(2400), false);
+        void Run(int frames)
+        {
+            for (int i = 0; i < frames; i++) session.StepFrame();
+        }
+
+        Run(200);
+        session.TypeAscii("10 OPEN2,2,0,CHR$(10):PRINT#2,\"HI\";\r20 GET#2,A$:IFA$<>\"\"THENPRINTA$;\r30 GOTO20\rRUN\r");
+        Run(1_600);
+        Assert.Equal("HI", link.ReadTranscript());
+    }
+
+    /// <summary>A 300-baud program over a 2400-baud cable must not read cleanly: the frames are wrong on the wire.</summary>
+    [Fact]
+    public void Kernal_At300Baud_OverA2400Cable_DoesNotReadCleanly()
+    {
+        using C64EmulatorSession session = new();
+        session.EnsureInitialized();
+        if (!session.UsingRealRoms) return;
+        using SerialLink link = new([new TerminalPeripheralFactory()]);
+        session.SerialSocket.Link = link;
+        Assert.True(link.Attach("terminal"));
+        link.Configure(new SerialLineSettings(2400), false);
+        void Run(int frames)
+        {
+            for (int i = 0; i < frames; i++) session.StepFrame();
+        }
+
+        Run(200);
+        session.TypeAscii("10 OPEN2,2,0,CHR$(6):PRINT#2,\"HI\";\r20 GET#2,A$:IFA$<>\"\"THENPRINTA$;\r30 GOTO20\rRUN\r");
+        Run(1_600);
+        Assert.True(link.ReadTranscript() != "HI" || link.FramingErrors > 0, link.ReadTranscript());
     }
 }

@@ -1,6 +1,7 @@
 using WpfApp4.Emu.Devices.Console;
 using System.IO;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Serial;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Devices;
 using WpfApp4.Emu.Devices.Cassette;
@@ -393,15 +394,7 @@ public sealed class C64EmulatorSession : IDisposable
 
     private void ServeSerialUnsafe()
     {
-        IConsoleEndpoint? port = _built?.Devices.GetValueOrDefault("rs232") as IConsoleEndpoint;
-        SerialSocket.Serve(
-            port,
-            received =>
-            {
-                port!.OutputByte += received;
-                return () => port.OutputByte -= received;
-            },
-            value => port!.TryEnqueueInput(value));
+        SerialSocket.Serve(_built?.Devices.GetValueOrDefault("serial-line") as ISerialMachinePort);
     }
 
     public void StepFrame()
