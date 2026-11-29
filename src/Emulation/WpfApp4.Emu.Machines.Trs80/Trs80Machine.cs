@@ -19,8 +19,9 @@ public sealed record Trs80Profile(string Id, string DisplayName, bool NeedsLevel
 }
 
 /// <summary>
-/// TRS-80 Model I: Z80 at 1.7734 MHz, 12 KiB ROM, 4-48 KiB RAM from $4000, the keyboard matrix, 64x16 video, the
-/// cassette port and the Expansion Interface with one floppy drive.
+/// TRS-80 Model I: Z80 at 1.7734 MHz, 12 KiB ROM, RAM from $4000, the keyboard matrix, 64x16 video and the cassette
+/// port. The keyboard unit holds 4 or 16 KiB; the optional Expansion Interface adds up to 32 KiB more, the floppy
+/// drives and the 40 Hz clock.
 /// </summary>
 public sealed class Trs80Machine
 {
@@ -28,6 +29,9 @@ public sealed class Trs80Machine
     public const int RomLength = 0x3000;
     public const ushort RamStart = 0x4000;
     public const int DefaultRamKb = 48;
+
+    /// <summary>Most RAM the keyboard unit holds by itself.</summary>
+    public const int MaximumRamWithoutInterfaceKb = 16;
     private const ushort KeyboardStart = 0x3800;
     private const ushort VideoStart = 0x3C00;
 
@@ -35,8 +39,9 @@ public sealed class Trs80Machine
 
     private Trs80Machine(
         Machine machine, CpuZ80 cpu, Trs80Keyboard keyboard, Trs80Video video,
-        Trs80CassettePort cassette, Trs80ExpansionInterface disk, int ramKb)
+        Trs80CassettePort cassette, Trs80ExpansionInterface disk, int ramKb, bool hasExpansionInterface)
     {
+        HasExpansionInterface = hasExpansionInterface;
         Machine = machine;
         _cpu = cpu;
         Keyboard = keyboard;
@@ -56,13 +61,17 @@ public sealed class Trs80Machine
 
     public Trs80CassettePort Cassette { get; }
 
+    /// <summary>The Expansion Interface with its drives; the computer only sees it when it is connected.</summary>
     public Trs80ExpansionInterface Disk { get; }
+
+    public bool HasExpansionInterface { get; }
 
     public int RamKb { get; }
 
     /// <summary>Cold start. Pass the previous cassette port and disk interface to keep tape and disk.</summary>
     public static Trs80Machine Create(
-        byte[] rom, int ramKb = DefaultRamKb, Trs80CassettePort? cassette = null, Trs80ExpansionInterface? disk = null)
+        byte[] rom, int ramKb = DefaultRamKb, Trs80CassettePort? cassette = null, Trs80ExpansionInterface? disk = null,
+        bool expansionInterface = true)
     {
         if (rom is not { Length: RomLength })
         {
@@ -74,25 +83,35 @@ public sealed class Trs80Machine
             throw new ArgumentOutOfRangeException(nameof(ramKb), ramKb, "Unsupported RAM size.");
         }
 
+        if (!expansionInterface && ramKb > MaximumRamWithoutInterfaceKb)
+        {
+            throw new ArgumentOutOfRangeException(nameof(ramKb), ramKb, "More than 16 KiB needs the Expansion Interface.");
+        }
+
         Trs80Keyboard keyboard = new();
         Trs80Video video = new();
         cassette ??= new Trs80CassettePort();
         disk ??= new Trs80ExpansionInterface();
 
-        CompiledMemoryMap bus = new MemoryMapBuilder()
+        MemoryMapBuilder map = new MemoryMapBuilder()
             .Rom(0, rom.ToArray())
-            .Device(Trs80ExpansionInterface.BaseAddress, Trs80ExpansionInterface.Length, disk)
             .Device(KeyboardStart, 0x400, new MirroredKeyboard(keyboard))
             .Device(VideoStart, Trs80Video.MemoryLength, video)
-            .Ram(RamStart, (uint)(ramKb * 1024))
-            .Build();
+            .Ram(RamStart, (uint)(ramKb * 1024));
+        if (expansionInterface)
+        {
+            _ = map.Device(Trs80ExpansionInterface.BaseAddress, Trs80ExpansionInterface.Length, disk);
+        }
+
+        CompiledMemoryMap bus = map.Build();
         CpuZ80 cpu = new(bus, new Ports(cassette));
         cassette.WideCharactersChanged = wide => video.WideCharacters = wide;
-        Machine machine = new(
-            cpu, bus, [keyboard, video, cassette, disk, new InterruptLine(cpu, disk)], new MachineTiming(ClockHz),
-            continueWhenHalted: true);
+        IDevice[] devices = expansionInterface
+            ? [keyboard, video, cassette, disk, new InterruptLine(cpu, disk)]
+            : [keyboard, video, cassette];
+        Machine machine = new(cpu, bus, devices, new MachineTiming(ClockHz), continueWhenHalted: true);
         machine.Reset();
-        return new Trs80Machine(machine, cpu, keyboard, video, cassette, disk, ramKb);
+        return new Trs80Machine(machine, cpu, keyboard, video, cassette, disk, ramKb, expansionInterface);
     }
 
     /// <summary>The RESET button raises NMI: the ROM restarts and RAM, with a BASIC program, survives.</summary>

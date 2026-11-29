@@ -7,25 +7,48 @@
     <StackPanel>
       <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
         <StackPanel>
-          <TextBlock Text="{Binding Loc[Trs80_DiskHeader]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,4" />
+          <TextBlock Text="{Binding Loc[Trs80_InterfaceHeader]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,4" />
           <TextBlock Text="{Binding Loc[Trs80_DiskHint]}" FontSize="11" Opacity="0.8" TextWrapping="Wrap" Margin="0,0,0,8" />
-          <TextBlock AutomationProperties.AutomationId="Trs80DiskStatusText" Text="{Binding DiskStatusText}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8" />
-          <CheckBox AutomationProperties.AutomationId="Trs80DiskWritableCheckBox"
-                    Content="{Binding Loc[Trs80_DiskWritableLabel]}"
-                    IsChecked="{Binding IsDiskWritable, Mode=TwoWay}"
-                    Margin="0,0,0,8" />
-          <WrapPanel>
-            <Button AutomationProperties.AutomationId="Trs80InsertDiskButton"
-                    Content="{Binding Loc[Trs80_InsertDiskButton]}"
-                    Command="{Binding InsertDiskFileCommand}"
-                    Padding="10,4" Margin="0,0,6,6" />
-            <Button AutomationProperties.AutomationId="Trs80EjectDiskButton"
-                    Content="{Binding Loc[Trs80_EjectDiskButton]}"
-                    Command="{Binding EjectDiskFileCommand}"
-                    Padding="10,4" Margin="0,0,6,6" />
-          </WrapPanel>
+          <CheckBox AutomationProperties.AutomationId="Trs80InterfaceCheckBox"
+                    Content="{Binding Loc[Trs80_InterfaceLabel]}"
+                    IsChecked="{Binding HasExpansionInterface, Mode=TwoWay}"
+                    Margin="0,0,0,4" />
+          <ItemsControl ItemsSource="{Binding DriveSlots}" Focusable="False">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" Padding="0,8,0,2">
+                  <StackPanel>
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12" />
+                    <CheckBox AutomationProperties.AutomationId="{Binding Number, StringFormat=Trs80Drive{0}CheckBox}"
+                              AutomationProperties.Name="{Binding Title}"
+                              Content="{Binding ConnectedText}"
+                              IsChecked="{Binding IsConnected, Mode=TwoWay}"
+                              IsEnabled="{Binding CanConnect}" />
+                    <TextBlock Text="{Binding StatusText}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,4" />
+                    <CheckBox AutomationProperties.AutomationId="{Binding Number, StringFormat=Trs80Drive{0}WritableCheckBox}"
+                              Content="{Binding WritableText}"
+                              IsChecked="{Binding IsWritable, Mode=TwoWay}"
+                              IsEnabled="{Binding HasDisk}" />
+                    <WrapPanel>
+                      <Button AutomationProperties.AutomationId="{Binding Number, StringFormat=Trs80Drive{0}InsertButton}"
+                              Content="{Binding InsertText}"
+                              Command="{Binding InsertCommand}"
+                              IsEnabled="{Binding CanUseDisk}"
+                              Padding="10,4" Margin="0,0,6,6" />
+                      <Button AutomationProperties.AutomationId="{Binding Number, StringFormat=Trs80Drive{0}EjectButton}"
+                              Content="{Binding EjectText}"
+                              Command="{Binding EjectCommand}"
+                              IsEnabled="{Binding HasDisk}"
+                              Padding="10,4" Margin="0,0,6,6" />
+                    </WrapPanel>
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
         </StackPanel>
       </Border>
+
       <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
         <StackPanel>
           <TextBlock Text="{Binding Loc[Trs80_TapeHeader]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,4" />

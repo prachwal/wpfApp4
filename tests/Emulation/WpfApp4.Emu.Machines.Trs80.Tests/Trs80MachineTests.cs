@@ -218,7 +218,7 @@ public sealed class Trs80MachineTests
             Run(trs, 100_000);
 
             Assert.Equal(0xA5, trs.Machine.Bus.Read(0x4000));
-            Assert.False(trs.Disk.Drive.IsWritable);
+            Assert.False(trs.Disk.Drives[0].IsWritable);
         }
         finally
         {
@@ -257,7 +257,7 @@ public sealed class Trs80MachineTests
 
             disk.Insert(path);
 
-            Assert.Equal(tracks, disk.Drive.Format!.Geometry.Tracks);
+            Assert.Equal(tracks, disk.Drives[0].Format!.Geometry.Tracks);
         }
         finally
         {
@@ -404,8 +404,8 @@ public sealed class Trs80MachineTests
             Trs80ExpansionInterface disk = new();
             disk.Insert(path);
             disk.Advance(1);
-            Assert.True(disk.Drive.HasDisk);
-            Assert.False(disk.Drive.IsWritable);
+            Assert.True(disk.Drives[0].HasDisk);
+            Assert.False(disk.Drives[0].IsWritable);
 
             File.WriteAllBytes(path, image[..100]);
             Assert.Throws<InvalidDataException>(() => DmkDiskImage.Open(path));

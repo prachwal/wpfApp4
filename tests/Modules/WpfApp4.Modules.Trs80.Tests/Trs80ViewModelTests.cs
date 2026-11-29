@@ -159,7 +159,7 @@ public sealed class Trs80ViewModelTests : IDisposable
         Assert.True(_vm.SetExpansionAttached("ram16", true));
         Run();
 
-        Assert.Equal("ram16", Assert.Single(_vm.Expansions, e => e.IsAttached).Id);
+        Assert.Equal("ram16", Assert.Single(_vm.Expansions, e => e.IsAttached && e.Id.StartsWith("ram", StringComparison.Ordinal)).Id);
         Assert.Equal(Banner, Screen);
         Assert.Equal("16", _settings.Current.MachineProfiles["trs80.ram"]);
         using Trs80ViewModel restored = Create(new Trs80EmulatorSession(_ => null));
@@ -173,15 +173,14 @@ public sealed class Trs80ViewModelTests : IDisposable
     [Fact]
     public void DiskStartsProtected_CanBeUnprotected_AndSurvivesReset()
     {
-        Assert.False(_vm.SetExpansionAttached("disk-a-write", true));
+        Assert.False(_vm.SetExpansionAttached("drive-0-write", true));
         string path = NewDisk();
 
-        Assert.False(_vm.InsertDisk(path, 1));
         Assert.True(_vm.InsertDisk(path));
         Assert.Equal(path, _vm.GetStatus().MountedDiskPath);
-        Assert.False(_vm.IsDiskWritable);
-        Assert.True(_vm.SetExpansionAttached("disk-a-write", true));
-        Assert.True(_vm.IsDiskWritable);
+        Assert.False(_vm.DriveSlots[0].IsWritable);
+        Assert.True(_vm.SetExpansionAttached("drive-0-write", true));
+        Assert.True(_vm.DriveSlots[0].IsWritable);
         Assert.True(_vm.Reset());
         Assert.True(_vm.PowerOn());
         Assert.Equal(path, _vm.GetStatus().MountedDiskPath);
@@ -189,6 +188,128 @@ public sealed class Trs80ViewModelTests : IDisposable
         Assert.True(_vm.EjectDisk());
         Assert.Null(_vm.GetStatus().MountedDiskPath);
         Assert.False(_vm.EjectDisk());
+    }
+
+    [Fact]
+    public void ThereAreFourDriveSlots_AndOnlyDriveZeroIsFittedAtFirst()
+    {
+        Assert.Equal([0, 1, 2, 3], _vm.DriveSlots.Select(s => s.Number));
+        Assert.Equal([true, false, false, false], _vm.DriveSlots.Select(s => s.IsConnected));
+        Assert.True(_vm.HasExpansionInterface);
+        Assert.Equal(
+            ["expansion-interface", "ram4", "ram16", "ram32", "drive-0", "drive-1", "drive-2", "drive-3",
+             "drive-0-write", "drive-1-write", "drive-2-write", "drive-3-write"],
+            _vm.Expansions.Select(e => e.Id));
+    }
+
+    [Fact]
+    public void ADiskGoesOnlyIntoAFittedDrive_AndEverySlotKeepsItsOwn()
+    {
+        string path = NewDisk();
+        Assert.False(_vm.InsertDisk(path, 2));
+        Assert.Equal("Trs80_NoDriveFormat:2", _vm.StatusMessage);
+        Assert.False(_vm.InsertDisk(path, 4));
+        Assert.False(_vm.InsertDisk(path, -1));
+
+        Assert.True(_vm.SetExpansionAttached("drive-2", true));
+        Assert.True(_vm.InsertDisk(path, 2));
+
+        Assert.Contains("disk.dsk", _vm.DriveSlots[2].StatusText, StringComparison.Ordinal);
+        Assert.Contains("disk.dsk", _vm.Expansions.Single(e => e.Id == "drive-2").Name, StringComparison.Ordinal);
+        Assert.Equal("Trs80_NoDisk", _vm.DriveSlots[0].StatusText);
+        Assert.Null(_vm.GetStatus().MountedDiskPath); // the status line reports drive 0
+        Assert.True(_vm.EjectDisk(2));
+        Assert.False(_vm.EjectDisk(1));
+    }
+
+    [Fact]
+    public void FittingADrivePowerCyclesAndKeepsOtherDisks_RemovingItDropsItsDisk()
+    {
+        string path = NewDisk();
+        Assert.True(_vm.InsertDisk(path));
+        Run();
+        Assert.True(_vm.SendText("A"));
+        Run();
+
+        _vm.DriveSlots[1].IsConnected = true;
+        Run();
+
+        Assert.Equal(Banner, Screen);
+        Assert.Equal(path, _vm.GetStatus().MountedDiskPath);
+        Assert.True(_vm.InsertDisk(path, 1));
+
+        _vm.DriveSlots[1].IsConnected = false;
+        _vm.DriveSlots[1].IsConnected = true;
+        Assert.Equal("Trs80_NoDisk", _vm.DriveSlots[1].StatusText);
+    }
+
+    [Fact]
+    public void RemovingTheExpansionInterfaceLimitsMemoryAndTakesTheDrivesAway()
+    {
+        string path = NewDisk();
+        Assert.True(_vm.InsertDisk(path));
+
+        _vm.HasExpansionInterface = false;
+        Run();
+
+        Assert.False(_vm.HasExpansionInterface);
+        Assert.Equal(16, _vm.SelectedRamKb);
+        Assert.Equal([4, 16], _vm.AvailableRamSizes);
+        Assert.Equal(0xFF, _vm.ReadMemory(0x37E0, 1)[0]);
+        Assert.Equal(Banner, Screen);
+        Assert.All(_vm.DriveSlots, slot => Assert.False(slot.CanUseDisk));
+        Assert.Null(_vm.GetStatus().MountedDiskPath);
+        Assert.False(_vm.InsertDisk(path));
+        Assert.Equal("Trs80_NeedsInterface", _vm.StatusMessage);
+        Assert.False(_vm.SetExpansionAttached("ram32", true));
+        Assert.False(_vm.SetExpansionAttached("drive-1", true));
+        Assert.False(_vm.Expansions.Single(e => e.Id == "ram32").IsAvailable);
+        Assert.Equal("Trs80_NeedsInterface", _vm.Expansions.Single(e => e.Id == "drive-0").UnavailableReason);
+
+        // The disk stayed in its drive and is back with the interface.
+        Assert.True(_vm.SetExpansionAttached("expansion-interface", true));
+        Assert.Equal([4, 16, 32, 48], _vm.AvailableRamSizes);
+        Assert.Equal(path, _vm.GetStatus().MountedDiskPath);
+        Assert.True(_vm.SetExpansionAttached("ram32", true));
+    }
+
+    [Fact]
+    public void HardwareChoiceIsPersisted()
+    {
+        Assert.True(_vm.SetExpansionAttached("drive-3", true));
+        using (Trs80ViewModel restored = Create(new Trs80EmulatorSession(_ => null)))
+        {
+            Assert.Equal([true, false, false, true], restored.DriveSlots.Select(s => s.IsConnected));
+        }
+
+        _vm.HasExpansionInterface = false;
+        _vm.SelectedRamKb = 4;
+        using Trs80ViewModel bare = Create(new Trs80EmulatorSession(_ => null));
+        Assert.False(bare.HasExpansionInterface);
+        Assert.Equal(4, bare.SelectedRamKb);
+    }
+
+    [Fact]
+    public void SaveStateCarriesTheExpansionInterfaceChoice_AndRejectsImpossibleMemory()
+    {
+        _vm.HasExpansionInterface = false;
+        Run();
+        Assert.True(_vm.SaveStateToFile(PathOf("bare.trsstate")));
+        _vm.HasExpansionInterface = true;
+        _vm.SelectedRamKb = 48;
+
+        Assert.True(_vm.LoadStateFromFile(PathOf("bare.trsstate")));
+        Assert.False(_vm.HasExpansionInterface);
+        Assert.Equal(16, _vm.SelectedRamKb);
+
+        _vm.HasExpansionInterface = true;
+        _vm.SelectedRamKb = 48;
+        Assert.True(_vm.SaveStateToFile(PathOf("full.trsstate")));
+        string impossible = File.ReadAllText(PathOf("full.trsstate"))
+            .Replace("\"ExpansionInterface\":true", "\"ExpansionInterface\":false", StringComparison.Ordinal);
+        File.WriteAllText(PathOf("full.trsstate"), impossible);
+        Assert.False(_vm.LoadStateFromFile(PathOf("full.trsstate")));
+        Assert.True(_vm.HasExpansionInterface);
     }
 
     [Theory]

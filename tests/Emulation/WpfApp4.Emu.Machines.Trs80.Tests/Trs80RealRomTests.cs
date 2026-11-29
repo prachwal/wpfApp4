@@ -126,6 +126,62 @@ public sealed class Trs80RealRomTests
         Assert.Contains(" 42", trs.Video.ReadText(), StringComparison.Ordinal);
     }
 
+    [LocalTrs80Fact(Rom13)]
+    public void Level2WithoutExpansionInterface_ShouldRunBasicIn16Kb()
+    {
+        int without = FreeBasicMemory(ramKb: 16, expansionInterface: false);
+        int with = FreeBasicMemory(ramKb: 48, expansionInterface: true);
+
+        // 16 KB less what BASIC itself uses; the interface's 32 KB come on top, byte for byte.
+        Assert.InRange(without, 15_000, 16 * 1024);
+        Assert.Equal(32 * 1024, with - without);
+    }
+
+    private static int FreeBasicMemory(int ramKb, bool expansionInterface)
+    {
+        Trs80Machine trs = Trs80Machine.Create(
+            File.ReadAllBytes(LocalTrs80Files.Find(Rom13)!), ramKb, expansionInterface: expansionInterface);
+        Trs80MachineTests.Run(trs, 6_000_000);
+        Queue(trs, "\r");
+        RunUntil(trs, () => trs.Video.ReadText().Contains("READY", StringComparison.Ordinal), 60_000_000);
+        Trs80MachineTests.Run(trs, 1_000_000);
+
+        Type(trs, "PRINT MEM\r");
+        Trs80MachineTests.Run(trs, 2_000_000);
+
+        string[] lines = trs.Video.ReadText().Split('\n');
+        int command = Array.FindLastIndex(lines, line => line.EndsWith("PRINT MEM", StringComparison.Ordinal));
+        return int.Parse(lines[command + 1].Trim(), System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    [LocalTrs80Fact(Rom13, DosDisk)]
+    public void NewDos80_BareDirShouldListDriveOne_OnceASecondDriveHasADisk()
+    {
+        // This diskette has system option AN=1: a DIR without a drive number means drive 1.
+        string copy = Path.Combine(Path.GetTempPath(), $"newdos-b-{Guid.NewGuid():N}.jv1");
+        File.Copy(LocalTrs80Files.Find(DosDisk)!, copy);
+        try
+        {
+            Trs80Machine trs = Create(Rom13);
+            trs.Disk.SetConnected(1, true);
+            trs.Disk.Insert(LocalTrs80Files.Find(DosDisk)!);
+            trs.Disk.Insert(copy, 1);
+            trs.PressResetButton();
+            RunUntil(trs, () => trs.Video.ReadText().Contains("NEWDOS/80 READY", StringComparison.Ordinal), 40_000_000);
+            Trs80MachineTests.Run(trs, 2_000_000);
+
+            Type(trs, "DIR\r");
+            RunUntil(trs, () => trs.Video.ReadText().Contains("SUPERZAP/CMD", StringComparison.Ordinal), 60_000_000);
+
+            Assert.Contains("DRIVE   1", trs.Video.ReadText(), StringComparison.Ordinal);
+            Assert.DoesNotContain("DEVICE NOT AVAILABLE", trs.Video.ReadText(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(copy);
+        }
+    }
+
     private static void BootAndEvaluate(string rom, string question, string banner)
     {
         Trs80Machine trs = Create(rom);

@@ -12,21 +12,24 @@ namespace WpfApp4.ViewModels;
 /// <summary>TRS-80 Model I screen: the shared raster machine screen plus cassette, disk and memory.</summary>
 public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorExpansionController
 {
-    /// <summary>Expansion id that stands for the removed write protect tab of the disk.</summary>
-    public const string DiskWriteExpansionId = "disk-a-write";
+    public const string InterfaceExpansionId = "expansion-interface";
 
     private const string RamSettingKey = "trs80.ram";
+    private const string InterfaceSettingKey = "trs80.ei";
+    private const string DrivesSettingKey = "trs80.drives";
 
     private readonly Trs80EmulatorSession _session;
     private readonly IUserSettingsService _settings;
     private string? _tapePath;
-    private string? _diskPath;
+    private readonly string?[] _diskPaths = new string?[Trs80ExpansionInterface.DriveCount];
 
     public Trs80ViewModel(Trs80EmulatorSession session, IUserSettingsService userSettingsService, ILocalizationService localizationService)
         : base(session, userSettingsService, localizationService, "trs80", "Nav_Trs80", "4000")
     {
         _session = session;
         _settings = userSettingsService;
+        DriveSlots = [.. Enumerable.Range(0, Trs80ExpansionInterface.DriveCount).Select(number => new Trs80DriveSlot(this, number))];
+        RestoreHardware(session, userSettingsService.Current.MachineProfiles);
         if (userSettingsService.Current.MachineProfiles.TryGetValue(RamSettingKey, out string? saved)
             && int.TryParse(saved, NumberStyles.None, CultureInfo.InvariantCulture, out int ramKb))
         {
@@ -51,12 +54,18 @@ public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorEx
     public partial string TapeStatusText { get; set; } = string.Empty;
 
     [ObservableProperty]
-    public partial string DiskStatusText { get; set; } = string.Empty;
-
-    [ObservableProperty]
     public partial string RomNotesText { get; set; } = string.Empty;
 
-    public IReadOnlyList<int> AvailableRamSizes { get; } = Trs80Machine.RamSizesKb;
+    public IReadOnlyList<int> AvailableRamSizes => _session.AvailableRamSizes;
+
+    public IReadOnlyList<Trs80DriveSlot> DriveSlots { get; }
+
+    /// <summary>The Expansion Interface itself; changing it turns the machine off and on.</summary>
+    public bool HasExpansionInterface
+    {
+        get => _session.HasExpansionInterface;
+        set => _ = SetInterface(value);
+    }
 
     public int SelectedRamKb
     {
@@ -64,27 +73,65 @@ public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorEx
         set => _ = SetRam(value);
     }
 
-    public bool IsDiskWritable
+    public IReadOnlyList<EmulatorExpansion> Expansions
     {
-        get => _session.ReadDiskStatus().IsWritable;
-        set => _ = SetDiskWritable(value);
+        get
+        {
+            bool hasInterface = _session.HasExpansionInterface;
+            string needsInterface = Loc.GetString("Trs80_NeedsInterface");
+            int defaultRam = DefaultRamKb;
+            List<EmulatorExpansion> expansions =
+            [
+                new(InterfaceExpansionId, Loc.GetString("Trs80_InterfaceLabel"), true, hasInterface, null),
+                .. Trs80Machine.RamSizesKb.Where(kb => kb != Trs80Machine.DefaultRamKb).Select(kb =>
+                {
+                    bool available = _session.AvailableRamSizes.Contains(kb);
+                    return new EmulatorExpansion(
+                        $"ram{kb}", Loc.Format("Trs80_RamExpansionFormat", kb), available,
+                        _session.RamKb == kb && (kb != defaultRam || !hasInterface), available ? null : needsInterface);
+                }),
+            ];
+            foreach (Trs80DriveSlot slot in DriveSlots)
+            {
+                Trs80DiskStatus status = ReadSlot(slot.Number);
+                string name = status.Name is null ? slot.Title : $"{slot.Title}: {status.Name}";
+                expansions.Add(new($"drive-{slot.Number}", name, hasInterface, status.IsConnected, hasInterface ? null : needsInterface));
+            }
+
+            foreach (Trs80DriveSlot slot in DriveSlots)
+            {
+                Trs80DiskStatus status = ReadSlot(slot.Number);
+                expansions.Add(new(
+                    $"drive-{slot.Number}-write", $"{slot.Title}: {Loc.GetString("Trs80_DiskWritableLabel")}", status.Name is not null,
+                    status.IsWritable, status.Name is null ? Loc.GetString("Trs80_NoDisk") : null));
+            }
+
+            return expansions;
+        }
     }
 
-    public IReadOnlyList<EmulatorExpansion> Expansions =>
-    [
-        .. Trs80Machine.RamSizesKb.Where(kb => kb != Trs80Machine.DefaultRamKb).Select(kb => new EmulatorExpansion(
-            $"ram{kb}", Loc.Format("Trs80_RamExpansionFormat", kb), true, _session.RamKb == kb, null)),
-        new EmulatorExpansion(
-            DiskWriteExpansionId, Loc.GetString("Trs80_DiskWritableLabel"), _session.ReadDiskStatus().Name is not null,
-            _session.ReadDiskStatus().IsWritable, null),
-    ];
-
-    /// <summary>A memory size (turns the machine off and on) or the disk write enable (no restart).</summary>
+    /// <summary>
+    /// The interface, a memory size or a drive (these turn the machine off and on), or the write enable of a disk
+    /// (no restart).
+    /// </summary>
     public bool SetExpansionAttached(string id, bool attached)
     {
-        if (string.Equals(id, DiskWriteExpansionId, StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(id, InterfaceExpansionId, StringComparison.OrdinalIgnoreCase))
         {
-            return SetDiskWritable(attached);
+            return SetInterface(attached);
+        }
+
+        for (int drive = 0; drive < Trs80ExpansionInterface.DriveCount; drive++)
+        {
+            if (string.Equals(id, $"drive-{drive}", StringComparison.OrdinalIgnoreCase))
+            {
+                return SetDriveConnected(drive, attached);
+            }
+
+            if (string.Equals(id, $"drive-{drive}-write", StringComparison.OrdinalIgnoreCase))
+            {
+                return SetDiskWritable(drive, attached);
+            }
         }
 
         int ramKb = Trs80Machine.RamSizesKb.FirstOrDefault(
@@ -94,8 +141,81 @@ public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorEx
             return false;
         }
 
-        // Taking out a memory size that is not fitted changes nothing; otherwise the default 48 KB returns.
-        return attached ? SetRam(ramKb) : _session.RamKb != ramKb || SetRam(Trs80Machine.DefaultRamKb);
+        // Taking out a memory size that is not fitted changes nothing; otherwise the most memory returns.
+        return attached ? SetRam(ramKb) : _session.RamKb != ramKb || SetRam(DefaultRamKb);
+    }
+
+    internal Trs80DiskStatus ReadSlot(int drive) => _session.ReadDiskStatus(drive);
+
+    internal string DescribeDrive(int drive)
+    {
+        Trs80DiskStatus status = ReadSlot(drive);
+        if (!status.IsConnected)
+        {
+            return Loc.GetString(_session.HasExpansionInterface ? "Trs80_NoDrive" : "Trs80_NeedsInterface");
+        }
+
+        return status.Name is null ? Loc.GetString("Trs80_NoDisk") : $"{status.Name} • {(status.IsWritable ? "RW" : "RO")}";
+    }
+
+    internal void ChooseDisk(int drive)
+    {
+        OpenFileDialog dialog = new() { Filter = Loc.GetString("Trs80_DiskFilter") };
+        if (dialog.ShowDialog() == true)
+        {
+            _ = InsertDisk(dialog.FileName, drive);
+        }
+    }
+
+    internal bool SetDriveConnected(int drive, bool connected)
+    {
+        if (!_session.HasExpansionInterface)
+        {
+            StatusMessage = Loc.GetString("Trs80_NeedsInterface");
+            return false;
+        }
+
+        if (ReadSlot(drive).IsConnected == connected)
+        {
+            return true;
+        }
+
+        if (!_session.SetDriveConnected(drive, connected))
+        {
+            return false;
+        }
+
+        if (!connected)
+        {
+            _diskPaths[drive] = null;
+        }
+
+        Persist(DrivesSettingKey, string.Join(',', Enumerable.Range(0, Trs80ExpansionInterface.DriveCount).Where(d => ReadSlot(d).IsConnected)));
+        StatusMessage = string.Empty;
+        AfterMachineReplaced();
+        return true;
+    }
+
+    internal bool SetDiskWritable(int drive, bool writable)
+    {
+        bool done;
+        try
+        {
+            done = _session.SetDiskWritable(drive, writable);
+        }
+        catch (Exception ex) when (IsFileFailure(ex))
+        {
+            ReportFileError(_diskPaths[drive] ?? string.Empty);
+            done = false;
+        }
+
+        if (!done)
+        {
+            StatusMessage = Loc.GetString("Trs80_DiskCannotBeWritten");
+        }
+
+        OnMachineTick();
+        return done;
     }
 
     public override EmulatorRuntimeStatus GetStatus()
@@ -103,7 +223,8 @@ public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorEx
         Trs80TapeStatus tape = _session.ReadTapeStatus();
         return base.GetStatus() with
         {
-            MountedDiskPath = _session.ReadDiskStatus().Name is null ? null : _diskPath,
+            // The status has room for one path: drive 0. The other drives show their disks in the expansion names.
+            MountedDiskPath = ReadSlot(0).Name is null ? null : _diskPaths[0],
             MountedTapePath = tape.Name is null ? null : _tapePath,
             TapeState = tape.Name is null ? null : DescribeTape(tape),
         };
@@ -118,20 +239,28 @@ public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorEx
 
     public override bool InsertDisk(string filePath, int driveIndex = 0)
     {
-        if (driveIndex != 0 || string.IsNullOrWhiteSpace(filePath))
+        if (driveIndex is < 0 or >= Trs80ExpansionInterface.DriveCount || string.IsNullOrWhiteSpace(filePath))
         {
+            return false;
+        }
+
+        if (!ReadSlot(driveIndex).IsConnected)
+        {
+            StatusMessage = _session.HasExpansionInterface
+                ? Loc.Format("Trs80_NoDriveFormat", driveIndex)
+                : Loc.GetString("Trs80_NeedsInterface");
             return false;
         }
 
         try
         {
-            _session.InsertDisk(filePath);
-            _diskPath = filePath;
-            StatusMessage = Loc.Format("Trs80_DiskInsertedFormat", Path.GetFileName(filePath));
+            _session.InsertDisk(filePath, driveIndex);
+            _diskPaths[driveIndex] = filePath;
+            StatusMessage = Loc.Format("Trs80_DiskInsertedFormat", driveIndex, Path.GetFileName(filePath));
             OnMachineTick();
             return true;
         }
-        catch (Exception ex) when (IsFileFailure(ex))
+        catch (Exception ex) when (IsFileFailure(ex) || ex is InvalidOperationException)
         {
             ReportFileError(filePath);
             return false;
@@ -140,7 +269,7 @@ public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorEx
 
     public override bool EjectDisk(int driveIndex = 0)
     {
-        bool ejected = driveIndex == 0 && _session.EjectDisk();
+        bool ejected = _session.EjectDisk(driveIndex);
         OnMachineTick();
         return ejected;
     }
@@ -205,12 +334,16 @@ public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorEx
             return;
         }
 
+        // The size list changes with the interface; the same list object is returned otherwise.
+        OnPropertyChanged(nameof(AvailableRamSizes));
         OnPropertyChanged(nameof(SelectedRamKb));
-        OnPropertyChanged(nameof(IsDiskWritable));
+        OnPropertyChanged(nameof(HasExpansionInterface));
+        foreach (Trs80DriveSlot slot in DriveSlots)
+        {
+            slot.Refresh();
+        }
         Trs80TapeStatus tape = _session.ReadTapeStatus();
         TapeStatusText = tape.Name is null ? Loc.GetString("Trs80_NoTape") : DescribeTape(tape);
-        Trs80DiskStatus disk = _session.ReadDiskStatus();
-        DiskStatusText = disk.Name is null ? Loc.GetString("Trs80_NoDisk") : $"{disk.Name} • {(disk.IsWritable ? "RW" : "RO")}";
         RomNotesText = string.Join(Environment.NewLine,
             Loc.GetString(_session.HasLevel2Rom ? "Trs80_RomPresent" : "Trs80_RomMissing"),
             Loc.GetString(_session.HasCharacterRom ? "Trs80_FontRom" : "Trs80_FontFallback"));
@@ -253,52 +386,58 @@ public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorEx
             return false;
         }
 
-        _ = _settings.UpdateAsync(settings => settings with
-        {
-            MachineProfiles = new Dictionary<string, string>(settings.MachineProfiles, StringComparer.OrdinalIgnoreCase)
-            {
-                [RamSettingKey] = ramKb.ToString(CultureInfo.InvariantCulture),
-            },
-        });
+        Persist(RamSettingKey, ramKb.ToString(CultureInfo.InvariantCulture));
         StatusMessage = string.Empty;
         AfterMachineReplaced();
         return true;
     }
 
-    private bool SetDiskWritable(bool writable)
+    private int DefaultRamKb =>
+        _session.HasExpansionInterface ? Trs80Machine.DefaultRamKb : Trs80Machine.MaximumRamWithoutInterfaceKb;
+
+    private static void RestoreHardware(Trs80EmulatorSession session, Dictionary<string, string> saved)
     {
-        bool done;
-        try
+        if (saved.TryGetValue(DrivesSettingKey, out string? drives))
         {
-            done = _session.SetDiskWritable(writable);
-        }
-        catch (Exception ex) when (IsFileFailure(ex))
-        {
-            ReportFileError(_diskPath ?? string.Empty);
-            done = false;
+            string[] fitted = drives.Split(',', StringSplitOptions.RemoveEmptyEntries);
+            for (int drive = 0; drive < Trs80ExpansionInterface.DriveCount; drive++)
+            {
+                _ = session.SetDriveConnected(drive, fitted.Contains(drive.ToString(CultureInfo.InvariantCulture)));
+            }
         }
 
-        if (!done)
+        if (saved.TryGetValue(InterfaceSettingKey, out string? hasInterface) && hasInterface == "0")
         {
-            StatusMessage = Loc.GetString("Trs80_DiskCannotBeWritten");
-        }
-
-        OnMachineTick();
-        return done;
-    }
-
-    [RelayCommand]
-    private void InsertDiskFile()
-    {
-        OpenFileDialog dialog = new() { Filter = Loc.GetString("Trs80_DiskFilter") };
-        if (dialog.ShowDialog() == true)
-        {
-            _ = InsertDisk(dialog.FileName);
+            _ = session.SetExpansionInterface(false);
         }
     }
 
-    [RelayCommand]
-    private void EjectDiskFile() => _ = EjectDisk();
+    private bool SetInterface(bool present)
+    {
+        if (present == _session.HasExpansionInterface)
+        {
+            return true;
+        }
+
+        if (!_session.SetExpansionInterface(present))
+        {
+            return false;
+        }
+
+        Persist(InterfaceSettingKey, present ? "1" : "0");
+        Persist(RamSettingKey, _session.RamKb.ToString(CultureInfo.InvariantCulture));
+        StatusMessage = string.Empty;
+        AfterMachineReplaced();
+        return true;
+    }
+
+    private void Persist(string key, string value) => _ = _settings.UpdateAsync(settings => settings with
+    {
+        MachineProfiles = new Dictionary<string, string>(settings.MachineProfiles, StringComparer.OrdinalIgnoreCase)
+        {
+            [key] = value,
+        },
+    });
 
     [RelayCommand]
     private void InsertTapeFile()

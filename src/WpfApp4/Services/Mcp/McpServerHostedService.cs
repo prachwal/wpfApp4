@@ -472,7 +472,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     ["startAddress"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 65535, ["description"] = "program_load: start address; defaults to loadAddress." },
                     ["writeProtected"] = new JsonObject { ["type"] = "boolean", ["description"] = "microdrive_protect: set or clear the cartridge write protection." },
                     ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Absolute path to a disk (.dsk/.trd/.d64/.atr; cpm: a folder), tape (.cdt/.tap/.t64), cartridge (.crt/.rom/.car) or Microdrive (.mdr) image." },
-                    ["driveIndex"] = new JsonObject { ["type"] = "integer", ["default"] = 0 }
+                    ["driveIndex"] = new JsonObject { ["type"] = "integer", ["default"] = 0, ["description"] = "Drive number. trs80: 0-3 (fit it first with set_expansion)." }
                 },
                 ["required"] = new JsonArray("action")
             }),
@@ -492,7 +492,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     ["frameBlending"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_display: 50/50 CRT frame blending." },
                     ["phosphorMode"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("color", "green", "amber", "monochrome"), ["description"] = "set_display: monitor phosphor." },
                     ["speed"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("realtime", "unlimited"), ["description"] = "set_speed value." },
-                    ["expansionId"] = new JsonObject { ["type"] = "string", ["description"] = "set_expansion: device id from 'expansions' in the response (ZX: 'kempston', 'melodik'; apple1 memory: 'ram8', 'ram16', 'ram32', 'ram48'; cpm: 'drive-a-write' lets programs change files, without a reset; trs80: 'ram4', 'ram16', 'ram32', and 'disk-a-write' for the inserted image)." },
+                    ["expansionId"] = new JsonObject { ["type"] = "string", ["description"] = "set_expansion: device id from 'expansions' in the response (ZX: 'kempston', 'melodik'; apple1 memory: 'ram8', 'ram16', 'ram32', 'ram48'; cpm: 'drive-a-write' lets programs change files, without a reset; trs80: 'expansion-interface', 'ram4', 'ram16', 'ram32', drives 'drive-0'..'drive-3' and their write enable 'drive-0-write'..'drive-3-write'; the inserted disk shows in the drive's name)." },
                     ["attached"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_expansion: plug or unplug the device; resets the machine." },
                     ["port"] = new JsonObject { ["type"] = "integer", ["default"] = 1, ["description"] = "set_joystick port; see joystickPorts in the response." },
                     ["buttons"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("up", "down", "left", "right", "fire") }, ["description"] = "set_joystick: held buttons, kept until the next call; [] releases." },

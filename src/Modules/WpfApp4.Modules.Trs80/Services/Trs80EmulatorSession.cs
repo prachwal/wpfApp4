@@ -10,15 +10,15 @@ using WpfApp4.Services;
 
 namespace WpfApp4.Modules.Trs80.Services;
 
-/// <summary>Contents of a <c>.trsstate</c> file. Tape, disk and the disk controller are not part of it.</summary>
+/// <summary>Contents of a <c>.trsstate</c> file. Tape, drives, disks and the disk controller are not part of it.</summary>
 public sealed record Trs80SaveState(
     int Version, string ProfileId, long TotalCycles, CpuSnapshot Cpu, byte[] Ram, byte[] Video, byte CassetteLatch,
-    string PendingKeys);
+    string PendingKeys, bool ExpansionInterface = true);
 
 /// <summary>State of the recorder or the disk drive for the screen and MCP.</summary>
 public sealed record Trs80TapeStatus(string? Name, CassetteMode Mode, TimeSpan Position, TimeSpan Length, bool IsWritable);
 
-public sealed record Trs80DiskStatus(string? Name, bool IsWritable);
+public sealed record Trs80DiskStatus(string? Name, bool IsWritable, bool IsConnected);
 
 /// <summary>
 /// Thread-safe host of the TRS-80 Model I: ROMs from the ignored <c>roms/trs80-model-1</c> folder, 60 Hz stepping,
@@ -31,6 +31,8 @@ public sealed class Trs80EmulatorSession : IRasterMachineSession
     public const string CharacterRomFile = "TRS80-CG2.F12";
     private const int CharacterRomLength = 128 * 12;
     private const int SliceCycles = 256;
+    private static readonly int[] RamWithoutInterface =
+        [.. Trs80Machine.RamSizesKb.Where(kb => kb <= Trs80Machine.MaximumRamWithoutInterfaceKb)];
     private const int SaveStateVersion = 1;
     private const long MaxStateFileBytes = 1024 * 1024;
     private const long MaxTapeFileBytes = 256L * 1024 * 1024;
@@ -69,6 +71,12 @@ public sealed class Trs80EmulatorSession : IRasterMachineSession
 
     /// <summary>RAM from $4000. Changing it power cycles the machine.</summary>
     public int RamKb { get; private set; } = Trs80Machine.DefaultRamKb;
+
+    /// <summary>Without it there are no drives, no 40 Hz clock and at most 16 KiB. Changing it power cycles.</summary>
+    public bool HasExpansionInterface { get; private set; } = true;
+
+    /// <summary>RAM sizes the current hardware can hold.</summary>
+    public IReadOnlyList<int> AvailableRamSizes => HasExpansionInterface ? Trs80Machine.RamSizesKb : RamWithoutInterface;
 
     public bool HasCharacterRom { get; }
 
@@ -111,7 +119,7 @@ public sealed class Trs80EmulatorSession : IRasterMachineSession
 
     public bool SetRamKb(int ramKb)
     {
-        if (!Trs80Machine.RamSizesKb.Contains(ramKb) || LoadFirmware(SelectedProfile) is not { } rom)
+        if (!AvailableRamSizes.Contains(ramKb) || LoadFirmware(SelectedProfile) is not { } rom)
         {
             return false;
         }
@@ -119,6 +127,58 @@ public sealed class Trs80EmulatorSession : IRasterMachineSession
         lock (_sync)
         {
             ReplaceUnsafe(SelectedProfile, rom, ramKb);
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Connects or removes the Expansion Interface and power cycles. Removing it leaves at most 16 KiB; the drives
+    /// and their disks stay with the interface.
+    /// </summary>
+    public bool SetExpansionInterface(bool present)
+    {
+        if (present == HasExpansionInterface)
+        {
+            return true;
+        }
+
+        if (LoadFirmware(SelectedProfile) is not { } rom)
+        {
+            return false;
+        }
+
+        lock (_sync)
+        {
+            HasExpansionInterface = present;
+            ReplaceUnsafe(SelectedProfile, rom, present ? RamKb : Math.Min(RamKb, Trs80Machine.MaximumRamWithoutInterfaceKb));
+        }
+
+        return true;
+    }
+
+    /// <summary>Fits or removes the drive at position 0-3 and power cycles. A removed drive loses its disk.</summary>
+    public bool SetDriveConnected(int drive, bool connected)
+    {
+        if (!IsDrive(drive) || !HasExpansionInterface)
+        {
+            return false;
+        }
+
+        if (_disk.IsConnected(drive) == connected)
+        {
+            return true;
+        }
+
+        if (LoadFirmware(SelectedProfile) is not { } rom)
+        {
+            return false;
+        }
+
+        lock (_sync)
+        {
+            _disk.SetConnected(drive, connected);
+            ReplaceUnsafe(SelectedProfile, rom, RamKb);
         }
 
         return true;
@@ -314,45 +374,56 @@ public sealed class Trs80EmulatorSession : IRasterMachineSession
         }
     }
 
-    /// <summary>Inserts a .dsk or .dmk image, write protected.</summary>
-    public void InsertDisk(string path)
+    /// <summary>Inserts a JV1 or .dmk image, write protected.</summary>
+    /// <exception cref="InvalidOperationException">There is no drive at that position.</exception>
+    public void InsertDisk(string path, int drive)
     {
         lock (_sync)
         {
-            _disk.Insert(path);
+            if (!IsDrive(drive) || !HasExpansionInterface)
+            {
+                throw new InvalidOperationException("There is no drive at that position.");
+            }
+
+            _disk.Insert(path, drive);
         }
     }
 
-    public bool EjectDisk()
+    public bool EjectDisk(int drive)
     {
         lock (_sync)
         {
-            if (!_disk.Drive.HasDisk)
+            if (!IsDrive(drive) || !HasExpansionInterface || !_disk.Drives[drive].HasDisk)
             {
                 return false;
             }
 
-            _disk.Drive.Eject();
+            _disk.Drives[drive].Eject();
             return true;
         }
     }
 
     /// <summary>The write protect tab. False when there is no disk or the image cannot be written (DMK).</summary>
-    public bool SetDiskWritable(bool writable)
+    public bool SetDiskWritable(int drive, bool writable)
     {
         lock (_sync)
         {
-            return _disk.Drive.HasDisk && _disk.Drive.SetWritable(writable);
+            return IsDrive(drive) && HasExpansionInterface && _disk.Drives[drive].HasDisk && _disk.Drives[drive].SetWritable(writable);
         }
     }
 
-    public Trs80DiskStatus ReadDiskStatus()
+    /// <summary>What the computer sees at a drive position; without the interface there is nothing.</summary>
+    public Trs80DiskStatus ReadDiskStatus(int drive)
     {
         lock (_sync)
         {
-            return new Trs80DiskStatus(_disk.Drive.ImageName, _disk.Drive.IsWritable);
+            return IsDrive(drive) && HasExpansionInterface && _disk.IsConnected(drive)
+                ? new Trs80DiskStatus(_disk.Drives[drive].ImageName, _disk.Drives[drive].IsWritable, true)
+                : new Trs80DiskStatus(null, false, false);
         }
     }
+
+    private static bool IsDrive(int drive) => drive is >= 0 and < Trs80ExpansionInterface.DriveCount;
 
     public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
     {
@@ -430,7 +501,8 @@ public sealed class Trs80EmulatorSession : IRasterMachineSession
 
             return JsonSerializer.SerializeToUtf8Bytes(new Trs80SaveState(
                 SaveStateVersion, SelectedProfile.Id, TotalCycles, _machine.Machine.Cpu.Capture(), ram,
-                _machine.Video.Memory.ToArray(), _cassette.Latch, new string([.. _machine.Keyboard.Pending])));
+                _machine.Video.Memory.ToArray(), _cassette.Latch, new string([.. _machine.Keyboard.Pending]),
+                _machine.HasExpansionInterface));
         }
     }
 
@@ -450,6 +522,7 @@ public sealed class Trs80EmulatorSession : IRasterMachineSession
                 || state.Video is not { Length: Trs80Video.MemoryLength }
                 || state.Ram is null
                 || !Trs80Machine.RamSizesKb.Any(kb => kb * 1024 == state.Ram.Length)
+                || (!state.ExpansionInterface && state.Ram.Length > Trs80Machine.MaximumRamWithoutInterfaceKb * 1024)
                 || state.PendingKeys.Length > Trs80Keyboard.Capacity
                 || state.TotalCycles < 0
                 || Trs80Profile.FindById(state.ProfileId) is not { } profile
@@ -466,6 +539,7 @@ public sealed class Trs80EmulatorSession : IRasterMachineSession
                 _machine = Restore(state, rom, _cassette, _disk);
                 SelectedProfile = profile;
                 RamKb = _machine.RamKb;
+                HasExpansionInterface = _machine.HasExpansionInterface;
                 TotalCycles = state.TotalCycles;
                 BreakpointHit = false;
                 _version++;
@@ -479,7 +553,7 @@ public sealed class Trs80EmulatorSession : IRasterMachineSession
 
     private static Trs80Machine Restore(Trs80SaveState state, byte[] rom, Trs80CassettePort? cassette, Trs80ExpansionInterface? disk)
     {
-        Trs80Machine machine = Trs80Machine.Create(rom, state.Ram.Length / 1024, cassette, disk);
+        Trs80Machine machine = Trs80Machine.Create(rom, state.Ram.Length / 1024, cassette, disk, state.ExpansionInterface);
         for (int i = 0; i < state.Ram.Length; i++)
         {
             machine.Machine.Bus.Write((uint)(Trs80Machine.RamStart + i), state.Ram[i]);
@@ -574,7 +648,7 @@ public sealed class Trs80EmulatorSession : IRasterMachineSession
             // The file cannot be written right now. The recorder keeps the recording, so Stop can be retried.
         }
 
-        _machine = Trs80Machine.Create(rom, ramKb, _cassette, _disk);
+        _machine = Trs80Machine.Create(rom, ramKb, _cassette, _disk, HasExpansionInterface);
         SelectedProfile = profile;
         RamKb = ramKb;
         TotalCycles = 0;

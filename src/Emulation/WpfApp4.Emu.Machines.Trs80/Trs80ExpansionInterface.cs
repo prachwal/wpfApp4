@@ -4,7 +4,9 @@ using WpfApp4.Emu.Devices.Fdc;
 namespace WpfApp4.Emu.Machines.Trs80;
 
 /// <summary>
-/// The disk part of the Model I Expansion Interface, memory mapped at $37E0-$37EF, with one drive.
+/// The disk part of the Model I Expansion Interface, memory mapped at $37E0-$37EF. Up to four drives hang on its
+/// cable; a new interface has drive 0. The computer also works without the interface (see
+/// <see cref="Trs80Machine.Create"/>).
 /// <list type="bullet">
 /// <item>Write $37E0-$37E3: drive select latch, bit n selects drive n and turns its motor on (see
 /// https://www.trs-80.com/main-internal-ports-and-i-o.htm; the bit decoding follows MAME trs80_m.cpp).</item>
@@ -17,6 +19,7 @@ public sealed class Trs80ExpansionInterface : IMemoryMapped
 {
     public const int BaseAddress = 0x37E0;
     public const int Length = 16;
+    public const int DriveCount = 4;
     private const int ClockInterruptsPerSecond = 40;
     // 5.25" single density: 125 kbit/s, one byte every 64 microseconds.
     private const int FloppyDataRate = 125_000;
@@ -26,6 +29,8 @@ public sealed class Trs80ExpansionInterface : IMemoryMapped
 
     private readonly long _clockPeriod;
     private readonly Wd1793 _fdc;
+    private readonly FloppyDrive[] _drives;
+    private readonly bool[] _connected = new bool[DriveCount];
     private long _clockCycles;
     private bool _clockInterrupt;
 
@@ -38,7 +43,9 @@ public sealed class Trs80ExpansionInterface : IMemoryMapped
         _fdc = new Wd1793(
             commandCycles: SectorSearchCycles, byteCycles: (int)Math.Ceiling(8.0 * cpuClockHz / FloppyDataRate),
             cpuClockHz: cpuClockHz);
-        Drive = new FloppyDrive(_fdc, 0, "A", DiskFormats);
+        _drives = [.. Enumerable.Range(0, DriveCount).Select(
+            index => new FloppyDrive(_fdc, index, index.ToString(System.Globalization.CultureInfo.InvariantCulture), DiskFormats))];
+        _connected[0] = true;
         _fdc.RecordTypeStatus = RecordType;
     }
 
@@ -52,7 +59,20 @@ public sealed class Trs80ExpansionInterface : IMemoryMapped
 
     public string Name => "TRS-80 Expansion Interface";
 
-    public FloppyDrive Drive { get; }
+    /// <summary>Drive positions 0-3. A disk can only be inserted into a connected one.</summary>
+    public IReadOnlyList<FloppyDrive> Drives => _drives;
+
+    public bool IsConnected(int drive) => _connected[CheckDrive(drive)];
+
+    /// <summary>Adds a drive to a position or removes it; a removed drive takes its disk with it.</summary>
+    public void SetConnected(int drive, bool connected)
+    {
+        _connected[CheckDrive(drive)] = connected;
+        if (!connected && _drives[drive].HasDisk)
+        {
+            _drives[drive].Eject();
+        }
+    }
 
     public Wd1793 Controller => _fdc;
 
@@ -72,7 +92,8 @@ public sealed class Trs80ExpansionInterface : IMemoryMapped
         {
             // Level II boots from disk unless $37EC reads $00 or $FF. With no diskette it would wait for data forever,
             // so an empty drive reads like an absent controller and the ROM continues to BASIC.
-            return offset == 0x0C && !Drive.HasDisk ? (byte)0xFF : _fdc.In((ushort)(offset & 3));
+            // The ROM looks with drive 0 selected; another selected drive answers for itself.
+            return offset == 0x0C && _fdc.SelectedDrive == 0 && !_drives[0].HasDisk ? (byte)0xFF : _fdc.In((ushort)(offset & 3));
         }
 
         return 0xFF;
@@ -101,9 +122,15 @@ public sealed class Trs80ExpansionInterface : IMemoryMapped
 
     /// <summary>Inserts a JV1 (.dsk, .jv1) or a read only 35 track .dmk image, write protected.</summary>
     /// <exception cref="InvalidDataException">The image has another geometry.</exception>
-    public void Insert(string path)
+    /// <exception cref="InvalidOperationException">No drive is connected at that position.</exception>
+    public void Insert(string path, int drive = 0)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        if (!_connected[CheckDrive(drive)])
+        {
+            throw new InvalidOperationException($"No drive is connected at position {drive}.");
+        }
+
         if (Path.GetExtension(path).Equals(".dmk", StringComparison.OrdinalIgnoreCase))
         {
             if (new FileInfo(path).Length > MaximumDmkLength)
@@ -111,11 +138,18 @@ public sealed class Trs80ExpansionInterface : IMemoryMapped
                 throw new InvalidDataException("The DMK image is too large.");
             }
 
-            Drive.Attach(DmkDiskImage.Open(path), Path.GetFileName(path), FloppyFormats.Trs80Ssdd);
+            _drives[drive].Attach(DmkDiskImage.Open(path), Path.GetFileName(path), FloppyFormats.Trs80Ssdd);
             return;
         }
 
-        Drive.Insert(path, writable: false);
+        _drives[drive].Insert(path, writable: false);
+    }
+
+    private static int CheckDrive(int drive)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(drive);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(drive, DriveCount);
+        return drive;
     }
 
     // A WD1771 reports the data address mark of the sector it read in status bits 6 and 5 ($FB = 00, $FA = 01,
