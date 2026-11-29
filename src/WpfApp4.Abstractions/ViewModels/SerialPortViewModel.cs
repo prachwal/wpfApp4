@@ -43,6 +43,8 @@ public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSer
     private readonly ISerialInterfaceSelector? _interfaces;
     private readonly IReadOnlyDictionary<string, string>? _interfaceNameKeys;
     private string? _shownInterface;
+    private SerialLineSnapshot? _shownLines;
+    private (long Framing, long Parity, string Culture) _shownErrors = (-1, -1, string.Empty);
 
     /// <param name="interfaceSelector">The machine's choice of serial interface; null when it has none.</param>
     /// <param name="interfaceNameKeys">Resource key of each interface id's name.</param>
@@ -240,8 +242,22 @@ public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSer
         OnPropertyChanged(nameof(IsSerialAvailable));
         StatusText = _link.Status;
         CanType = _link.AcceptsText;
-        LinesText = FormatLines(_link.Lines);
-        ErrorsText = _localization.Format("Serial_Errors", _link.FramingErrors, _link.ParityErrors);
+
+        // Ticks come every 16 ms: the strings are laid out again only when their values, or the language, change.
+        SerialLineSnapshot lines = _link.Lines;
+        if (lines != _shownLines)
+        {
+            _shownLines = lines;
+            LinesText = FormatLines(lines);
+        }
+
+        var errors = (_link.FramingErrors, _link.ParityErrors, _localization.CurrentCulture.Name);
+        if (errors != _shownErrors)
+        {
+            _shownErrors = errors;
+            ErrorsText = _localization.Format("Serial_Errors", errors.FramingErrors, errors.ParityErrors);
+        }
+
         ShowsLegacyNote = _link.AttachedId is not null && _link.Route == SerialRoute.Bytes;
 
         // The interface combo box follows the machine, which a cartridge insert can change without a call here.

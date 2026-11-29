@@ -45,8 +45,13 @@ public sealed class SerialPortViewModelTests
 
         public string GetString(string key) => key;
 
-        public string Format(string key, params object[] args) =>
-            string.Format(CultureInfo.InvariantCulture, key == "Serial_Errors" ? "Errors: framing {0}, parity {1}" : key, args);
+        public int FormatCalls { get; private set; }
+
+        public string Format(string key, params object[] args)
+        {
+            FormatCalls++;
+            return string.Format(CultureInfo.InvariantCulture, key == "Serial_Errors" ? "Errors: framing {0}, parity {1}" : key, args);
+        }
 
         public string GetThemeDisplayName(AppTheme theme) => theme.ToString();
 
@@ -192,6 +197,22 @@ public sealed class SerialPortViewModelTests
         panel.Refresh();
 
         Assert.Equal("DTR○ RTS● CTS○ DSR● DCD○ RI●", panel.LinesText);
+    }
+
+    [Fact]
+    public void Refresh_WithNoChange_DoesNotLayOutTheLinesOrErrorsAgain()
+    {
+        using SerialLink link = new([new SilentFactory()]);
+        Texts texts = new();
+        using SerialPortViewModel panel = new(link, texts, () => true);
+        int formatted = texts.FormatCalls;
+
+        for (int tick = 0; tick < 100; tick++)
+        {
+            panel.Refresh();
+        }
+
+        Assert.Equal(formatted, texts.FormatCalls);
     }
 
     [Fact]
