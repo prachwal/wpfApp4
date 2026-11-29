@@ -36,6 +36,48 @@ public sealed class SwiftLinkInterruptTests
         Assert.Equal(bytes, bus.Read(0xC000));
     }
 
+    /// <summary>
+    /// The NMI pin stays low until the status register is read, and the 6502 holds a detected edge until it serves it.
+    /// An edge that falls while the CPU is entering an IRQ must not be lost, or the pin never produces another one.
+    /// </summary>
+    [Fact]
+    public void Nmi_ThatFallsDuringAnIrqEntry_IsNotLost()
+    {
+        const int bytes = 2_000;
+        // $E000: CIA1 timer A interrupts every 98 cycles, which drifts across the byte time; CLI ; JMP self.
+        // NMI handler at $E100: PHA ; LDA $DE01 ; LDA $DE00 ; INC $C000 ; BNE +3 ; INC $C001 ; PLA ; RTI
+        // IRQ handler at $E200: PHA ; LDA $DC0D ; PLA ; RTI
+        var program = Enumerable.Repeat((byte)0xEA, 0x210).ToArray();
+        byte[] main =
+        [
+            0xA9, 0x61, 0x8D, 0x04, 0xDC, 0xA9, 0x00, 0x8D, 0x05, 0xDC, 0xA9, 0x81, 0x8D, 0x0D, 0xDC,
+            0xA9, 0x11, 0x8D, 0x0E, 0xDC, 0x58, 0x4C, 0x15, 0xE0,
+        ];
+        byte[] nmi = [0x48, 0xAD, 0x01, 0xDE, 0xAD, 0x00, 0xDE, 0xEE, 0x00, 0xC0, 0xD0, 0x03, 0xEE, 0x01, 0xC0, 0x68, 0x40];
+        byte[] irq = [0x48, 0xAD, 0x0D, 0xDC, 0x68, 0x40];
+        main.CopyTo(program, 0);
+        nmi.CopyTo(program, 0x100);
+        irq.CopyTo(program, 0x200);
+        var built = C64CycleMachine.Create(C64Machine.CreateTestRoms(program, irqVector: 0xE200, nmiVector: 0xE100),
+            serialInterface: C64SerialInterface.SwiftLinkDe);
+        var acia = Assert.IsType<Mos6551>(built.Devices["serial-line"]);
+        var bus = built.Machine.Bus;
+
+        built.Machine.Run(100, CancellationToken.None); // the insertion requested a reset
+        bus.Write(0xDE03, 0x1F);
+        bus.Write(0xDE02, 0x09);
+        acia.FarSettings = acia.ChipSettings!;
+        var sent = 0;
+        // 2000 characters of 257 cycles each, with room for the handlers.
+        for (var i = 0; i < 700; i++)
+        {
+            while (sent < bytes && acia.TrySendToComputer((byte)sent)) sent++;
+            built.Machine.Run(1_000, CancellationToken.None);
+        }
+
+        Assert.Equal(bytes, bus.Read(0xC000) | (bus.Read(0xC001) << 8));
+    }
+
     [Fact]
     public void Eject_ReleasesTheCartridgeNmi_SoRestoreReachesTheCpuAgain()
     {

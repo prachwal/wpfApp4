@@ -173,6 +173,12 @@ public sealed class Cpu6502 : IDebuggableCpu, IInterruptible, ICycleSteppedCpu
 
     public void RaiseNmi() => _engine.RaiseNmi();
 
+    /// <summary>
+    /// A falling edge of an NMI line that stays low until the program acknowledges its source. Unlike the pulse of
+    /// <see cref="RaiseNmi"/> it cannot be lost during an IRQ or BRK entry.
+    /// </summary>
+    public void RaiseHeldNmi() => _engine.LatchHeldNmiEdge();
+
     private void UpdateRegisters()
     {
         ref var state = ref _engine.State;

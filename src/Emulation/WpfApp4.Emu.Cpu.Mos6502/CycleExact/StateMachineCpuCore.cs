@@ -395,6 +395,10 @@ public sealed partial class StateMachineCpuCore
 
     internal void RaiseNmi() => LatchNmiEdge();
 
+    // The edge detector holds its signal until the NMI is served, so a line that stays low is never lost
+    // (NESdev, "CPU interrupts"); during an interrupt entry it hijacks the vector or follows the entry.
+    internal void LatchHeldNmiEdge() => _nmiPending = true;
+
     private void LatchNmiEdge()
     {
         // HWRM §3.4, s. 46–47: NMI wyzwolone na piątym cyklu wejścia IRQ/BRK zostaje utracone.

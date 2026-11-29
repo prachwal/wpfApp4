@@ -138,7 +138,7 @@ public static class C64CycleMachine
 
         public void SetNmiPinHigh(bool high)
         {
-            if (_nmiHigh && !high) cpu.RaiseNmi(); // NMI reaguje na zbocze opadajace
+            if (_nmiHigh && !high) cpu.RaiseHeldNmi(); // NMI reaguje na zbocze opadajace
             _nmiHigh = high;
         }
     }

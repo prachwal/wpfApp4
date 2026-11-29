@@ -105,7 +105,7 @@ public static class Vic20Machine
             {
                 cpu.SetIrq(bus.Irq);
                 var nmi = bus.NmiAsserted;
-                if (nmi && !_nmi) cpu.RaiseNmi();
+                if (nmi && !_nmi) cpu.RaiseHeldNmi();
                 _nmi = nmi;
                 cpu.Tick();
                 bus.Advance(1);
