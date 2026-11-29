@@ -222,7 +222,8 @@ public sealed class D64Image
         return null;
     }
 
-    private static bool Matches(ReadOnlySpan<byte> pattern, byte[] name)
+    /// <summary>Dopasowanie nazwy CBM DOS: <c>*</c> (reszta nazwy) i <c>?</c> (jeden znak).</summary>
+    public static bool Matches(ReadOnlySpan<byte> pattern, byte[] name)
     {
         for (var i = 0; i < pattern.Length; i++)
         {
@@ -465,10 +466,64 @@ public sealed class D64Image
         else bam[index] &= (byte)~(1 << (sector & 7));
     }
 
+    /// <summary>Zmienia nazwę pliku (CBM DOS <c>R:NOWA=STARA</c>). False, gdy nie ma pliku źródłowego.</summary>
+    /// <exception cref="IOException">Plik o nowej nazwie już istnieje.</exception>
+    public bool RenameFile(string oldName, string newName)
+    {
+        var target = PetsciiName(newName);
+        if (target.Length == 0) throw new ArgumentException("Nazwa pliku jest pusta.", nameof(newName));
+        if (FindDirectoryEntry(target) is not null) throw new IOException($"Plik \"{newName}\" już istnieje.");
+        if (FindDirectoryEntry(PetsciiName(oldName)) is not { } entry || !TryFindEntrySlot(entry, out var track, out var sector, out var offset)) return false;
+        var name = Sector(track, sector).Slice(offset + 5, 16);
+        name.Fill(0xA0);
+        target.CopyTo(name);
+        IsDirty = true;
+        return true;
+    }
+
+    /// <summary>Przelicza BAM od nowa z łańcuchów katalogu i plików (CBM DOS <c>V</c>).</summary>
+    public void Validate()
+    {
+        var bam = Sector(DirectoryTrack, 0);
+        for (var track = 1; track <= Tracks; track++)
+        {
+            bam.Slice(track * 4, 4).Clear();
+            for (var sector = 0; sector < SectorsIn(track); sector++) SetBamBit(bam, track, sector, true);
+            bam[track * 4] = (byte)SectorsIn(track);
+        }
+        MarkAllocated(DirectoryTrack, 0);
+        MarkChain(DirectoryTrack, 1);
+        foreach (var entry in DirectoryEntries())
+        {
+            MarkChain(entry.Track, entry.Sector);
+            if (entry.SideSectorTrack != 0) MarkChain(entry.SideSectorTrack, entry.SideSector);
+        }
+        IsDirty = true;
+    }
+
+    // Sektor już zajęty kończy łańcuch, więc pętla w uszkodzonym obrazie nie zawiesza Validate.
+    private void MarkChain(int track, int sector)
+    {
+        while (track != 0 && IsFree(track, sector))
+        {
+            MarkAllocated(track, sector);
+            var data = Sector(track, sector);
+            (track, sector) = (data[0], data[1]);
+        }
+    }
+
     /// <summary>Katalog jako program BASIC (ładowany pod $0401), tak jak LOAD"$",8.</summary>
     public byte[] DirectoryListing(int loadAddress = 0x0401)
     {
         var header = Sector(DirectoryTrack, 0);
+        byte[] id = [header[0xA2], header[0xA3], 0x20, header[0xA5], header[0xA6]];
+        return BuildDirectoryListing(header.Slice(0x90, 16), id, DirectoryEntries(), FreeBlocks(), loadAddress);
+    }
+
+    /// <summary>Listing katalogu dowolnego obrazu CBM: nazwa dyskietki (16 B), identyfikator z typem DOS, pliki i wolne bloki.</summary>
+    public static byte[] BuildDirectoryListing(ReadOnlySpan<byte> diskName, ReadOnlySpan<byte> idAndDosType, IEnumerable<Entry> entries, int freeBlocks, int loadAddress = 0x0401)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
         var program = new List<byte> { (byte)loadAddress, (byte)(loadAddress >> 8) };
         void Line(int number, byte[] text)
         {
@@ -478,20 +533,21 @@ public sealed class D64Image
             program.Add(0);
         }
         var title = new List<byte> { 0x12, (byte)'"' };
-        title.AddRange(header.Slice(0x90, 16).ToArray().Select(static b => b == 0xA0 ? (byte)0x20 : b));
-        title.AddRange([(byte)'"', 0x20, header[0xA2], header[0xA3], 0x20, header[0xA5], header[0xA6]]);
+        title.AddRange(diskName.ToArray().Select(static b => b == 0xA0 ? (byte)0x20 : b));
+        title.AddRange([(byte)'"', 0x20]);
+        title.AddRange(idAndDosType.ToArray());
         Line(0, [.. title]);
-        foreach (var entry in DirectoryEntries())
+        foreach (var entry in entries)
         {
             var text = new List<byte>(Encoding.ASCII.GetBytes(new string(' ', entry.Blocks < 10 ? 3 : entry.Blocks < 100 ? 2 : entry.Blocks < 1000 ? 1 : 0)));
             text.Add((byte)'"');
             text.AddRange(entry.Name);
             text.Add((byte)'"');
             var type = entry.Type switch { FileType.Seq => "SEQ", FileType.Usr => "USR", FileType.Rel => "REL", _ => "PRG" };
-            text.AddRange(Encoding.ASCII.GetBytes(new string(' ', 16 - entry.Name.Length) + " " + type));
+            text.AddRange(Encoding.ASCII.GetBytes(new string(' ', Math.Max(0, 16 - entry.Name.Length)) + " " + type));
             Line(entry.Blocks, [.. text]);
         }
-        Line(FreeBlocks(), Encoding.ASCII.GetBytes("BLOCKS FREE.             "));
+        Line(freeBlocks, Encoding.ASCII.GetBytes("BLOCKS FREE.             "));
         program.AddRange([0, 0]);
         return [.. program];
     }
