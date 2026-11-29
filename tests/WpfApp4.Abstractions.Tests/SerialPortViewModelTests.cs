@@ -246,6 +246,38 @@ public sealed class SerialPortViewModelTests
     }
 
     [Fact]
+    public void ShowsLegacyNote_HiddenOnceTheDeviceIsUnplugged()
+    {
+        using SerialLink link = new([new SilentFactory()]);
+        using SerialPortViewModel panel = new(link, new Texts(), () => true);
+        SerialSocket socket = new() { Link = link };
+        _ = panel.AttachSerialDevice("silent");
+        socket.Serve(new object(), handler => () => { }, _ => true);
+        panel.Refresh();
+        Assert.True(panel.ShowsLegacyNote);
+
+        _ = panel.AttachSerialDevice(null);
+        panel.Refresh();
+
+        Assert.False(panel.ShowsLegacyNote);
+    }
+
+    [Fact]
+    public void ServingNoPort_DoesNotCountAsBytesOnly()
+    {
+        using SerialLink link = new([new SilentFactory()]);
+        using SerialPortViewModel panel = new(link, new Texts(), () => true);
+        SerialSocket socket = new() { Link = link };
+        _ = panel.AttachSerialDevice("silent");
+
+        socket.Serve(null, handler => () => { }, _ => true);
+        panel.Refresh();
+
+        Assert.Equal(SerialRoute.Unknown, link.Route);
+        Assert.False(panel.ShowsLegacyNote);
+    }
+
+    [Fact]
     public void ExternalConfigure_RaisesTheComboBoxPropertiesOnTheNextRefresh()
     {
         using SerialLink link = new([new SilentFactory()]);

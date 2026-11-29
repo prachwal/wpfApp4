@@ -478,12 +478,12 @@ public sealed class SerialSocket
             _unplug = port is null || Link is null ? null : listen(Link.FromMachine);
         }
 
+        // Without a port the machine has nothing to serve, so the route stays as it was.
         if (port is not null)
         {
             Link?.Pump(deliver);
+            Link?.SetRoute(SerialRoute.Bytes);
         }
-
-        Link?.SetRoute(SerialRoute.Bytes);
     }
 
     /// <summary>
