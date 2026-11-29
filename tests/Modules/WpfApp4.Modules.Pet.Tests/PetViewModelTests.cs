@@ -319,6 +319,25 @@ public sealed class PetViewModelTests : IDisposable
         AssertScreen(vm, " 42");
     }
 
+    [SuperPetFact]
+    public void MicroApl_TakesUnicodeSymbols_ShowsThem_AndKeepsTheCursorKeys()
+    {
+        PetViewModel vm = Booted("superpet-6809");
+        string disk = PathOf("lang.d80");
+        File.Copy(@"E:\emulators\personal-004\roms\pet\test-disks\superpet\SuperPET_WCS-97009.d80", disk);
+        Assert.True(vm.InsertDisk(disk));
+        Run(vm, 100);
+        Type(vm, "apl\r", 4_500);
+        AssertScreen(vm, "CLEAR WS");
+
+        Type(vm, "+/⍳4\r");
+
+        AssertScreen(vm, "+/⍳4");
+        AssertScreen(vm, "10");
+        Assert.True(vm.HandleKeyDown(Key.Left, ModifierKeys.None));
+        Assert.False(vm.HandleKeyDown(Key.Left, ModifierKeys.Control));
+    }
+
     [Fact]
     public void ModuleRegistersTheViewModelAsARuntimeController()
     {

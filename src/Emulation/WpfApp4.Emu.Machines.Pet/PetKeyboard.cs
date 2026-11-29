@@ -5,6 +5,14 @@ using WpfApp4.Emu.Devices.Console;
 
 namespace WpfApp4.Emu.Machines.Pet;
 
+/// <summary>Znaczenie wpisywanych znaków: PET, Waterloo (6809) albo Waterloo microAPL.</summary>
+public enum PetKeyboardLayout
+{
+    Commodore,
+    Waterloo,
+    WaterlooApl,
+}
+
 /// <summary>
 /// Klawiatura PET: macierz 10 wierszy x 8 kolumn. KERNAL (EDIT ROM) wybiera wiersz niskim nibblem portu A PIA1 (dekoder 4→10),
 /// a kolumny czyta z portu B: bit = 1 oznacza klawisz wciśnięty (linia podciągnięta). Pozycje klawiszy bierzemy z tabeli
@@ -60,7 +68,7 @@ public sealed class PetKeyboard : IDevice, IConsoleEndpoint, IConsoleBreakEndpoi
     private readonly object _gate = new();
     private readonly Dictionary<byte, (int Row, int Column)> _keys = [];
     private readonly bool _businessKeyboard;
-    private readonly Queue<byte> _pending = new();
+    private readonly Queue<(byte Code, bool Shift)> _pending = new();
     private readonly bool[,] _held = new bool[10, 8];
     private readonly bool[,] _auto = new bool[10, 8];
     private readonly StringBuilder _escape = new();
@@ -83,6 +91,23 @@ public sealed class PetKeyboard : IDevice, IConsoleEndpoint, IConsoleBreakEndpoi
             _keys.TryAdd(code, (cell / 8, cell % 8));
         }
     }
+
+    /// <summary>Układ w chwili wpisywania; SuperPET zmienia go razem z procesorem i zestawem znaków.</summary>
+    public Func<PetKeyboardLayout> Layout { get; set; } = static () => PetKeyboardLayout.Commodore;
+
+    // microAPL: kod znaku -> klawisz tabeli EDIT ROM-u i Shift (odczytane z ROM-u; "+" leży np. na klawiszu ":").
+    private static readonly Dictionary<byte, (byte Key, bool Shift)> AplKeys = new()
+    {
+        [(byte)'!'] = ((byte)'1', true), [(byte)'@'] = ((byte)'2', true), [(byte)'#'] = ((byte)'3', true),
+        [(byte)'$'] = ((byte)'4', true), [(byte)'%'] = ((byte)'5', true), [(byte)'^'] = ((byte)'6', true),
+        [(byte)'&'] = ((byte)'7', true), [(byte)'*'] = ((byte)'8', true), [(byte)'('] = ((byte)'9', true),
+        [(byte)')'] = (0xB0, true), [(byte)'='] = ((byte)'-', false), [(byte)'+'] = ((byte)'-', true),
+        [(byte)'`'] = (0xDE, false), [(byte)'~'] = (0xDE, true), [(byte)'{'] = (0xDD, false), [(byte)'}'] = (0xDD, true),
+        [(byte)';'] = ((byte)';', false), [(byte)':'] = ((byte)';', true), [(byte)'\''] = (0xC0, false), [(byte)'"'] = (0xC0, true),
+        [(byte)'\\'] = (0xDC, false), [(byte)'|'] = (0xDC, true), [(byte)'['] = (0xDB, false), [(byte)']'] = (0xDB, true),
+        [(byte)'.'] = ((byte)'.', false), [(byte)'>'] = ((byte)'.', true), [(byte)','] = ((byte)',', false), [(byte)'<'] = ((byte)',', true),
+        [(byte)'/'] = ((byte)'/', false), [(byte)'?'] = ((byte)'/', true), [(byte)'-'] = ((byte)':', false), [(byte)'_'] = ((byte)':', true),
+    };
 
     public string Name => "PET keyboard";
 
@@ -230,8 +255,15 @@ public sealed class PetKeyboard : IDevice, IConsoleEndpoint, IConsoleBreakEndpoi
     /// na klawiszach w dół, w prawo, HOME i DEL. Na klawiaturze biznesowej Shift daje też znaki nad cyframi i
     /// interpunkcją (kody z bitem 7 w tabeli ROM-u to klawiatura numeryczna, na której Shift nic nie zmienia).
     /// </summary>
-    private bool TryMap(byte code, out (int Row, int Column) position, out bool shifted)
+    private bool TryMap((byte Code, bool Shift) input, out (int Row, int Column) position, out bool shifted)
     {
+        var code = input.Code;
+        if (input.Shift)
+        {
+            shifted = true;
+            return _keys.TryGetValue(code, out position);
+        }
+
         byte? unshifted = code switch
         {
             0x91 or 0x93 or 0x94 or 0x9D => (byte)(code & 0x7F),
@@ -267,6 +299,13 @@ public sealed class PetKeyboard : IDevice, IConsoleEndpoint, IConsoleBreakEndpoi
     private bool Enqueue(byte value)
     {
         if (_escape.Length > 0) return EnqueueEscape(value);
+        var layout = Layout();
+        if (layout == PetKeyboardLayout.WaterlooApl && AplKeys.TryGetValue(value, out var apl))
+        {
+            Push(apl.Key, apl.Shift);
+            return true;
+        }
+
         switch (value)
         {
             case 0x1B:
@@ -281,6 +320,10 @@ public sealed class PetKeyboard : IDevice, IConsoleEndpoint, IConsoleBreakEndpoi
             case 0x0A:
                 Push(0x0D);
                 return true;
+            // W Waterloo wielka litera to Shift; w BASIC-u PET obie wielkości to ten sam klawisz bez Shiftu.
+            case >= (byte)'A' and <= (byte)'Z' when layout != PetKeyboardLayout.Commodore:
+                Push(value, shift: true);
+                return true;
             case >= (byte)'a' and <= (byte)'z':
                 Push((byte)(value - 32));
                 return true;
@@ -290,10 +333,10 @@ public sealed class PetKeyboard : IDevice, IConsoleEndpoint, IConsoleBreakEndpoi
         }
     }
 
-    private void Push(byte code)
+    private void Push(byte code, bool shift = false)
     {
         if (_pending.Count >= Capacity) return;
-        _pending.Enqueue(code);
+        _pending.Enqueue((code, shift));
     }
 
     private bool EnqueueEscape(byte value)

@@ -45,6 +45,7 @@ public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable
     {
         ["F1"] = 0x85, ["F2"] = 0x89, ["F3"] = 0x86, ["F4"] = 0x8A, ["F5"] = 0x87, ["F6"] = 0x8B, ["F7"] = 0x88, ["F8"] = 0x8C,
         ["HELP"] = 0x8C, ["HOME"] = 0x13, ["CLR"] = 0x93, ["DEL"] = 0x14, ["INST"] = 0x94,
+        ["UP"] = 0x91, ["DOWN"] = 0x11, ["LEFT"] = 0x9D, ["RIGHT"] = 0x1D,
     };
 
     private readonly Func<string, string?> _findRom;
@@ -302,7 +303,7 @@ public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable
     /// <summary>
     /// Types or pastes text. Escape is RUN/STOP, a form feed is CLR, arrow characters are the cursor keys. Keys without a
     /// character are written in braces: <c>{F1}</c>..<c>{F8}</c>, <c>{HELP}</c>, <c>{HOME}</c>, <c>{CLR}</c>, <c>{DEL}</c>,
-    /// <c>{INST}</c>, and one character with CTRL or C=: <c>{CTRL+3}</c>, <c>{CBM+A}</c>.
+    /// <c>{INST}</c>, <c>{UP}</c>, <c>{DOWN}</c>, <c>{LEFT}</c>, <c>{RIGHT}</c>, and one character with CTRL or C=: <c>{CTRL+3}</c>, <c>{CBM+A}</c>.
     /// A text that does not fit in the paste buffer is refused as a whole.
     /// </summary>
     public bool TypeText(string text)
@@ -319,7 +320,7 @@ public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable
                 continue;
             }
 
-            char c = input[i];
+            char c = Translate(input[i]);
             // The keyboard takes terminal escape sequences for the keys that have no ASCII code.
             string? sequence = c switch
             {
@@ -357,6 +358,9 @@ public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable
             return true;
         }
     }
+
+    /// <summary>Turns a typed or pasted character into the one the machine's current character set needs (PET: APL).</summary>
+    protected virtual char Translate(char c) => c;
 
     /// <summary>Holds or releases CTRL or C=.</summary>
     public void SetModifier(CbmModifier modifier, bool held)

@@ -38,6 +38,16 @@ public sealed class PetViewModel : CbmViewModel
     protected override string DiskFilterKey => "Pet_DiskFilter";
 
     // The PET has no function keys, CTRL or C=, so only Home and Delete are taken from the host; Tab keeps moving focus.
-    public override bool HandleKeyDown(Key key, ModifierKeys modifiers) =>
-        key is Key.Home or Key.Delete && base.HandleKeyDown(key, modifiers);
+    public override bool HandleKeyDown(Key key, ModifierKeys modifiers)
+    {
+        // In microAPL the arrow characters are APL symbols, so the host's cursor keys have to go in as cursor keys.
+        if (modifiers == ModifierKeys.None && _session.IsAplActive
+            && key is Key.Up or Key.Down or Key.Left or Key.Right)
+        {
+            _ = SendText("{" + key.ToString().ToUpperInvariant() + "}");
+            return true;
+        }
+
+        return key is Key.Home or Key.Delete && base.HandleKeyDown(key, modifiers);
+    }
 }

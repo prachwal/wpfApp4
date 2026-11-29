@@ -30,6 +30,9 @@ public sealed class SuperPetBus : IBus, IDevice, IMachineFrameDisplay<PetFrame>,
         if (waterlooRom.Length != 0x6000) throw new ArgumentException("Zestaw Waterloo 6809 musi zawierać sześć ROM-ów po 4 KiB (24 KiB).", nameof(waterlooRom));
         _waterlooRom = waterlooRom.ToArray();
         Acia = acia ?? throw new ArgumentNullException(nameof(acia));
+        // microAPL przełącza generator na zestaw APL linią CA2; razem z nim zmienia się znaczenie klawiszy.
+        pet.Keyboard.Layout = () => !_cpu6809 ? PetKeyboardLayout.Commodore
+            : pet.Via.Ca2 ? PetKeyboardLayout.WaterlooApl : PetKeyboardLayout.Waterloo;
     }
 
     public string Name => "SuperPET memory and I/O";
@@ -37,6 +40,9 @@ public sealed class SuperPetBus : IBus, IDevice, IMachineFrameDisplay<PetFrame>,
     public SuperPetAcia6551 Acia { get; }
     public int SelectedBank => _bankLatch & 15;
     public bool Is6809Active => _cpu6809;
+
+    /// <summary>6809 z zestawem APL (CA2 w stanie wysokim): tak pracuje microAPL.</summary>
+    public bool IsAplActive => _cpu6809 && _pet.Via.Ca2;
     public byte SystemLatch => _systemLatch;
 
     internal void SetCpu6809(bool active)

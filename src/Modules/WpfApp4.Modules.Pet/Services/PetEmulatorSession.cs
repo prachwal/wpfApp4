@@ -97,9 +97,25 @@ public sealed class PetEmulatorSession : CbmEmulatorSession
         return text.ToString();
     }
 
-    /// <summary>Waterloo writes ASCII into screen memory, the PET modes write screen codes.</summary>
+    /// <summary>True while microAPL runs: typed and shown characters are APL ones.</summary>
+    public bool IsAplActive
+    {
+        get
+        {
+            lock (Sync)
+            {
+                return Built?.Machine.Bus is SuperPetBus { IsAplActive: true };
+            }
+        }
+    }
+
+    // Control characters keep their meaning; everything printable, arrows included, is an APL symbol or letter.
+    protected override char Translate(char c) => c >= ' ' && IsAplActive ? AplCharacterSet.ToCode(c) : c;
+
+    /// <summary>Waterloo writes ASCII into screen memory (APL has its own set), the PET modes write screen codes.</summary>
     protected override char ScreenCharacter(byte cell) =>
-        Built?.Machine.Bus is not SuperPetBus { Is6809Active: true } ? base.ScreenCharacter(cell)
+        Built?.Machine.Bus is not SuperPetBus { Is6809Active: true } board ? base.ScreenCharacter(cell)
+        : board.IsAplActive ? AplCharacterSet.ToCharacter(cell)
         : (cell & 0x7F) is >= 32 and < 127 ? (char)(cell & 0x7F) : ' ';
 
     protected override IReadOnlyList<string> DiskExtensions => [".d64", ".d80", ".prg"];
