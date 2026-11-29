@@ -482,7 +482,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 ["properties"] = new JsonObject
                 {
                     ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502', 'apple1', 'cpm', 'trs80', 'vic20', 'plus4', 'pet'). Defaults to the active emulator view." },
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "power_on", "power_off", "start", "stop", "send_text", "reset", "screenshot", "wav_start", "wav_stop", "select_profile", "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close", "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect", "debug_read_memory", "set_display", "set_speed", "set_joystick", "set_expansion") },
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "power_on", "power_off", "start", "stop", "send_text", "reset", "screenshot", "wav_start", "wav_stop", "select_profile", "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close", "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect", "debug_read_memory", "set_display", "set_speed", "set_joystick", "set_expansion", "serial_attach", "serial_send", "serial_read", "serial_clear") },
                     ["text"] = new JsonObject { ["type"] = "string", ["description"] = "Text/command to type into the emulator (e.g. '|CPM\\r' or 'DIR\\r'). apple1: also pastes whole listings; '\\f' presses CLEAR SCREEN. trs80: '\\f' is the CLEAR key, '\\u001b' BREAK. vic20 and plus4: '\\f' is CLR, '\\u001b' RUN/STOP, arrow characters move the cursor; keys without a character in braces: {F1}..{F8}, {HELP}, {HOME}, {CLR}, {DEL}, {INST}, {UP}, {DOWN}, {LEFT}, {RIGHT}, {CTRL+x}, {CBM+x}. pet: the same '\\f', '\\u001b' and arrows, {HOME}, {CLR}, {DEL}, {INST}; it has no CTRL or C=, so a text with those is refused. Profile superpet-6809 starts the Waterloo menu (type a language name, e.g. 'basic\\r', with its language disk inserted); its screenText is ASCII. In Waterloo capital letters are typed with Shift for you; in microAPL send APL symbols as Unicode (e.g. '+/\u2373 4'), screenText shows them the same way." },
                     ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Target file path for screenshot (.png), wav_start (.wav), or save_state/load_state." },
                     ["profileId"] = new JsonObject { ["type"] = "string", ["description"] = "Model or ROM profile ID for select_profile." },
@@ -493,6 +493,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     ["phosphorMode"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("color", "green", "amber", "monochrome"), ["description"] = "set_display: monitor phosphor." },
                     ["speed"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("realtime", "unlimited"), ["description"] = "set_speed value." },
                     ["expansionId"] = new JsonObject { ["type"] = "string", ["description"] = "set_expansion: device id from 'expansions' in the response (ZX: 'kempston', 'melodik'; apple1 memory: 'ram8', 'ram16', 'ram32', 'ram48'; cpm: 'drive-a-write' lets programs change files, without a reset; trs80: 'expansion-interface', 'ram4', 'ram16', 'ram32', drives 'drive-0'..'drive-3' and their write enable 'drive-0-write'..'drive-3-write'; the inserted disk shows in the drive's name; vic20: RAM blocks 'ram-0400', 'ram-2000', 'ram-4000', 'ram-a000' (reset the machine) and 'disk-write' lets SAVE change the .d64, without a reset; plus4: 'disk-write' only, the model is the profile and joystickPorts are 1 and 2; pet: 'disk-write' only, no joystick or cartridge)." },
+                    ["peripheralId"] = new JsonObject { ["type"] = "string", ["description"] = "serial_attach: device from 'serial.devices' in the response ('terminal', 'loopback', 'modem', 'modem-tcp' which may dial host:port over TCP); empty unplugs. Machines with a serial port: c64, kaypro, vic20, plus4 (Plus/4 profiles), pet (SuperPET profiles). serial_send types 'text' into the terminal; serial_read returns what the computer sent in 'serial.output'." },
                     ["attached"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_expansion: plug or unplug the device; resets the machine." },
                     ["port"] = new JsonObject { ["type"] = "integer", ["default"] = 1, ["description"] = "set_joystick port; see joystickPorts in the response." },
                     ["buttons"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("up", "down", "left", "right", "fire") }, ["description"] = "set_joystick: held buttons, kept until the next call; [] releases." },
@@ -688,6 +689,12 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             "set_display" => ApplyDisplayOptions(controller, args),
             "set_speed" => ApplySpeed(controller, GetOptionalString(args, "speed")),
             "set_joystick" => ApplyJoystick(controller, args),
+            "serial_attach" => RequireSerial(controller).AttachSerialDevice(GetOptionalString(args, "peripheralId")),
+            "serial_send" => !string.IsNullOrEmpty(text)
+                ? RequireSerial(controller).SendSerial(text)
+                : throw new ArgumentException("Parameter 'text' is required for serial_send."),
+            "serial_read" => RequireSerial(controller) is not null,
+            "serial_clear" => ClearSerial(RequireSerial(controller)),
             "set_expansion" => ApplyExpansion(controller, GetOptionalString(args, "expansionId"), GetOptionalBool(args, "attached")),
             _ => throw new ArgumentException($"Unsupported emulator_control action '{action}'.")
         };
@@ -711,6 +718,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 : new { showScanlines = display.ShowScanlines, frameBlending = display.EnableFrameBlending, phosphorMode = display.PhosphorMode.ToString() },
             speed = controller is IEmulatorSpeedController speedState ? (speedState.IsUnlimitedSpeed ? "unlimited" : "realtime") : null,
             joystickPorts = (controller as IEmulatorJoystickController)?.JoystickPorts,
+            serial = DescribeSerial(controller),
             expansions = (controller as IEmulatorExpansionController)?.Expansions
                 .Select(e => new { id = e.Id, name = e.Name, available = e.IsAvailable, attached = e.IsAttached, unavailableReason = e.UnavailableReason }),
             cartridgeInserted = (controller as IEmulatorCartridgeController)?.IsCartridgeInserted,
@@ -727,6 +735,28 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             disassembly = includeDebugDetails ? debugger!.DisassembleAt(disasmAddr, countArg) : null
         };
     }
+
+    private static IEmulatorSerialController RequireSerial(IEmulatorRuntimeController controller) =>
+        (controller as IEmulatorSerialHost)?.SerialController is { IsSerialAvailable: true } serial
+            ? serial
+            : throw new ArgumentException($"'{controller.MachineId}' has no serial port with the current model.");
+
+    private static bool ClearSerial(IEmulatorSerialController serial)
+    {
+        serial.ClearSerialOutput();
+        return true;
+    }
+
+    private static object? DescribeSerial(IEmulatorRuntimeController controller) =>
+        (controller as IEmulatorSerialHost)?.SerialController is { IsSerialAvailable: true } serial
+            ? new
+            {
+                devices = serial.SerialDevices,
+                attached = serial.AttachedSerialDevice,
+                status = serial.SerialStatus,
+                output = serial.ReadSerialOutput(),
+            }
+            : null;
 
     private static T Require<T>(IEmulatorRuntimeController controller)
         where T : class =>

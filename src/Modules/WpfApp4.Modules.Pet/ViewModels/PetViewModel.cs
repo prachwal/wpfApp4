@@ -13,8 +13,9 @@ public sealed class PetViewModel : CbmViewModel
     public PetViewModel(
         PetEmulatorSession session,
         IUserSettingsService userSettingsService,
-        ILocalizationService localizationService)
-        : base(session, userSettingsService, localizationService, "pet", "Pet")
+        ILocalizationService localizationService,
+        IEnumerable<ISerialPeripheralFactory>? serialDevices = null)
+        : base(session, userSettingsService, localizationService, "pet", "Pet", serialDevices)
     {
         _session = session;
         CompleteSetup();

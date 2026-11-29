@@ -13,7 +13,7 @@ namespace WpfApp4.Tests;
 
 public sealed class ModuleLoaderTests : IDisposable
 {
-    private static readonly (string Id, string Name, string RelativeAssemblyPath, int Order, string? NavLabelKey, string? Glyph, string ViewModelFullName, string ResourcePackUri, string CommandId)[] ExpectedModules =
+    private static readonly (string Id, string Name, string RelativeAssemblyPath, int Order, string? NavLabelKey, string? Glyph, string? ViewModelFullName, string? ResourcePackUri, string? CommandId)[] ExpectedModules =
     [
         ("home", "Home", @"WpfApp4.Modules.Home\WpfApp4.Modules.Home.dll", 0, "Nav_Home", "\uE80F", "WpfApp4.ViewModels.HomeViewModel", "pack://application:,,,/WpfApp4.Modules.Home;component/Views/HomeTemplates.xaml", "nav.home"),
         ("workspace", "Workspace", @"WpfApp4.Modules.Workspace\WpfApp4.Modules.Workspace.dll", 10, null, null, "WpfApp4.ViewModels.WorkspaceViewModel", "pack://application:,,,/WpfApp4.Modules.Workspace;component/Views/WorkspaceTemplates.xaml", "nav.workspace"),
@@ -34,6 +34,7 @@ public sealed class ModuleLoaderTests : IDisposable
         ("pet", "Commodore PET", @"WpfApp4.Modules.Pet\WpfApp4.Modules.Pet.dll", 69, "Nav_Pet", "\uE756", "WpfApp4.ViewModels.PetViewModel", "pack://application:,,,/WpfApp4.Modules.Pet;component/Resources/PetTemplates.xaml", "nav.pet"),
         ("media", "Media Explorer", @"WpfApp4.Modules.Media\WpfApp4.Modules.Media.dll", 70, "Nav_Media", "\uEDA2", "WpfApp4.ViewModels.MediaViewModel", "pack://application:,,,/WpfApp4.Modules.Media;component/Views/MediaTemplates.xaml", "nav.media"),
         ("music", "Music Player", @"WpfApp4.Modules.Music\WpfApp4.Modules.Music.dll", 75, "Nav_Music", "\uE8D6", "WpfApp4.ViewModels.MusicViewModel", "pack://application:,,,/WpfApp4.Modules.Music;component/Views/MusicTemplates.xaml", "nav.music"),
+        ("serial-devices", "RS-232 devices", @"WpfApp4.Modules.SerialDevices\WpfApp4.Modules.SerialDevices.dll", 90, null, null, null, null, null),
         ("settings", "Settings", @"WpfApp4.Modules.Settings\WpfApp4.Modules.Settings.dll", 100, "Nav_Settings", "\uE713", "WpfApp4.ViewModels.SettingsViewModel", "pack://application:,,,/WpfApp4.Modules.Settings;component/Views/SettingsTemplates.xaml", "nav.settings")
     ];
 
@@ -134,6 +135,14 @@ public sealed class ModuleLoaderTests : IDisposable
             Assert.True(info.IsLoaded);
             Assert.Null(info.ErrorMessage);
             Assert.Equal(Path.GetFullPath(GetModuleAssemblyPath(spec.RelativeAssemblyPath)), info.AssemblyPath);
+
+            // A module may only add services, like the serial devices: no screen, no resources, no command.
+            if (spec.ViewModelFullName is null)
+            {
+                Assert.Empty(module.GetNavigationItems());
+                Assert.Empty(module.GetResourceDictionaryUris());
+                continue;
+            }
 
             Type viewModelType;
             if (spec.NavLabelKey is not null)
@@ -265,6 +274,6 @@ public sealed class ModuleLoaderTests : IDisposable
         ModuleCatalog catalog = ModuleLoader.LoadModules(configuration, NullLogger.Instance, AppContext.BaseDirectory);
 
         Assert.Equal(ExpectedModules.Length, catalog.LoadedModules.Count);
-        Assert.Equal(["home", "workspace", "diagnostics", "emulator", "amstrad", "msx", "raster-display", "zxspectrum", "kaypro", "atari800", "console6502", "apple1", "cpm", "trs80", "vic20", "plus4", "pet", "media", "music", "settings"], catalog.LoadedModules.Select(m => m.Id));
+        Assert.Equal(["home", "workspace", "diagnostics", "emulator", "amstrad", "msx", "raster-display", "zxspectrum", "kaypro", "atari800", "console6502", "apple1", "cpm", "trs80", "vic20", "plus4", "pet", "media", "music", "serial-devices", "settings"], catalog.LoadedModules.Select(m => m.Id));
     }
 }

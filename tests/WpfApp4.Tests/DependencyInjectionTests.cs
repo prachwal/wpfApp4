@@ -95,7 +95,7 @@ public sealed partial class DependencyInjectionTests : IDisposable
             ["App:Modules:EnableAutoDiscovery"] = "true"
         });
         ModuleCatalog catalog = ModuleLoader.LoadModules(configuration, NullLogger.Instance, AppContext.BaseDirectory);
-        Assert.Equal(20, catalog.LoadedModules.Count);
+        Assert.Equal(21, catalog.LoadedModules.Count);
 
         using ServiceProvider provider = BuildServiceProvider(configuration, catalog);
 
@@ -136,6 +136,11 @@ public sealed partial class DependencyInjectionTests : IDisposable
         foreach (IAppModule module in catalog.LoadedModules)
         {
             IReadOnlyList<ModuleNavigationDescriptor> navItems = module.GetNavigationItems();
+            if (navItems.Count == 0 && !homeTabs.ContainsKey(module.Id))
+            {
+                continue; // a module that only adds services, like the serial devices
+            }
+
             Type viewModelType = navItems.Count > 0
                 ? Assert.Single(navItems).ViewModelType
                 : homeTabs[module.Id].ViewModelType;

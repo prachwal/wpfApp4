@@ -22,8 +22,9 @@ public abstract partial class CbmHomeViewModel :
         ILocalizationService localizationService,
         IGamepadInputService? gamepad,
         string machineId,
-        string textPrefix)
-        : base(session, userSettingsService, localizationService, machineId, textPrefix)
+        string textPrefix,
+        IEnumerable<ISerialPeripheralFactory>? serialDevices)
+        : base(session, userSettingsService, localizationService, machineId, textPrefix, serialDevices)
     {
         _session = session;
         if (gamepad is not null)

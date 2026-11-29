@@ -32,6 +32,8 @@ public sealed class Vic20EmulatorSession : CbmEmulatorSession
         : base(findRom) =>
         Start(MissingRoms(PalProfileId).Count == 0 || MissingRoms(NtscProfileId).Count > 0 ? PalProfileId : NtscProfileId);
 
+    public override bool HasSerialPort => true;
+
     public override int JoystickPortCount => 1;
 
     public override int FrameWidth => Vic20Bus.CanvasWidth;

@@ -194,3 +194,70 @@ public sealed class SerialLink : IDisposable
         _ = Interlocked.Increment(ref _version);
     }
 }
+
+/// <summary>A device the cable can lead to, for lists in the user interface and over MCP.</summary>
+public sealed record SerialDeviceOption(string Id, string Name);
+
+/// <summary>A machine's serial port as the user and MCP see it.</summary>
+public interface IEmulatorSerialController
+{
+    /// <summary>False while the current model has no serial port.</summary>
+    bool IsSerialAvailable { get; }
+
+    IReadOnlyList<SerialDeviceOption> SerialDevices { get; }
+
+    string? AttachedSerialDevice { get; }
+
+    string SerialStatus { get; }
+
+    /// <summary>Plugs a device in; null or empty unplugs. False for an unknown id or without a port.</summary>
+    bool AttachSerialDevice(string? id);
+
+    /// <summary>Types into the attached device; false unless it is one that takes text.</summary>
+    bool SendSerial(string text);
+
+    /// <summary>What the computer has sent, with line breaks.</summary>
+    string ReadSerialOutput();
+
+    void ClearSerialOutput();
+}
+
+/// <summary>Implemented by emulator view models that have a serial port.</summary>
+public interface IEmulatorSerialHost
+{
+    IEmulatorSerialController SerialController { get; }
+}
+
+/// <summary>
+/// The computer's end of the cable. A machine session calls <see cref="Serve"/> from its emulation loop with the port of
+/// the running machine; the socket follows when another machine is built.
+/// </summary>
+public sealed class SerialSocket
+{
+    private object? _port;
+    private SerialLink? _wired;
+    private Action? _unplug;
+
+    public SerialLink? Link { get; set; }
+
+    /// <param name="port">The running machine's serial port, or null when the model has none.</param>
+    /// <param name="listen">Subscribes to the bytes the port sends and returns how to unsubscribe.</param>
+    /// <param name="deliver">Offers one byte to the port; false when it has no room yet.</param>
+    public void Serve(object? port, Func<Action<byte>, Action> listen, Func<byte, bool> deliver)
+    {
+        ArgumentNullException.ThrowIfNull(listen);
+        ArgumentNullException.ThrowIfNull(deliver);
+        if (!ReferenceEquals(port, _port) || !ReferenceEquals(Link, _wired))
+        {
+            _unplug?.Invoke();
+            _port = port;
+            _wired = Link;
+            _unplug = port is null || Link is null ? null : listen(Link.FromMachine);
+        }
+
+        if (port is not null)
+        {
+            Link?.Pump(deliver);
+        }
+    }
+}

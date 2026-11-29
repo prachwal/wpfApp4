@@ -27,6 +27,7 @@ public sealed partial class KayproViewModel :
     IKayproKeyboardSink,
     IEmulatorRuntimeController,
     IEmulatorCaptureController,
+    IEmulatorSerialHost,
     IEmulatorDisplayOptions,
     IEmulatorSpeedController,
     IEmulatorProfileSelector,
@@ -59,10 +60,16 @@ public sealed partial class KayproViewModel :
     private bool _isSyncingProfile;
     private bool _disposed;
 
+    /// <summary>The serial port panel.</summary>
+    public SerialPortViewModel Serial { get; }
+
+    IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
+
     public KayproViewModel(
         KayproEmulatorSession session,
         IUserSettingsService userSettingsService,
-        ILocalizationService localizationService)
+        ILocalizationService localizationService,
+        IEnumerable<ISerialPeripheralFactory>? serialDevices = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(userSettingsService);
@@ -71,6 +78,9 @@ public sealed partial class KayproViewModel :
         _session = session;
         _userSettingsService = userSettingsService;
         _localizationService = localizationService;
+        SerialLink serialLink = new(serialDevices ?? []);
+        session.SerialSocket.Link = serialLink;
+        Serial = new SerialPortViewModel(serialLink, localizationService, () => true);
         _audioPlayer = new WinMmKayproAudioPlayer(_session.ReadAudioSamples, _session.AudioSampleRate);
 
         AvailableSpeedModes = [SpeedRealtime, SpeedUnlimited];
@@ -985,6 +995,7 @@ public sealed partial class KayproViewModel :
 
     private void OnUiPresentTick(object? sender, EventArgs e)
     {
+        Serial.Refresh();
         if (_disposed || !IsPoweredOn)
         {
             return;
@@ -1123,6 +1134,7 @@ public sealed partial class KayproViewModel :
 
     public void Dispose()
     {
+        Serial.Dispose();
         if (_disposed)
         {
             return;

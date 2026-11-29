@@ -1819,4 +1819,34 @@
   <data name="Pet_SuperPetNotes" xml:space="preserve">
     <value>SuperPET: menu Waterloo wczytuje języki z dyskietki. Nie da się zapisać plików sekwencyjnych ani wpisać wielkich liter i symboli APL, a w trybie 6809 debugger pokazuje bajty zamiast deasemblacji.</value>
   </data>
+  <data name="Serial_Header" xml:space="preserve">
+    <value>Port RS-232</value>
+  </data>
+  <data name="Serial_Hint" xml:space="preserve">
+    <value>Wybierz, co jest po drugiej stronie kabla. Okno pokazuje to, co wysyła komputer. Modem sieciowy może łączyć się z innymi komputerami przez TCP.</value>
+  </data>
+  <data name="Serial_Output" xml:space="preserve">
+    <value>Dane z komputera</value>
+  </data>
+  <data name="Serial_None" xml:space="preserve">
+    <value>Nic nie podłączone</value>
+  </data>
+  <data name="Serial_SendButton" xml:space="preserve">
+    <value>Wyślij</value>
+  </data>
+  <data name="Serial_ClearButton" xml:space="preserve">
+    <value>Wyczyść</value>
+  </data>
+  <data name="Serial_Device_Terminal" xml:space="preserve">
+    <value>Terminal (ręczne pisanie)</value>
+  </data>
+  <data name="Serial_Device_Loopback" xml:space="preserve">
+    <value>Pętla zwrotna (loopback)</value>
+  </data>
+  <data name="Serial_Device_Modem" xml:space="preserve">
+    <value>Modem (bez sieci, numer 100)</value>
+  </data>
+  <data name="Serial_Device_ModemTcp" xml:space="preserve">
+    <value>Modem sieciowy (TCP)</value>
+  </data>
 </root>

@@ -1819,4 +1819,34 @@
   <data name="Pet_SuperPetNotes" xml:space="preserve">
     <value>SuperPET: the Waterloo menu loads languages from disk. Sequential files cannot be saved, capital letters and APL symbols cannot be typed, and in 6809 mode the debugger shows bytes instead of a disassembly.</value>
   </data>
+  <data name="Serial_Header" xml:space="preserve">
+    <value>RS-232 port</value>
+  </data>
+  <data name="Serial_Hint" xml:space="preserve">
+    <value>Choose what is plugged into the cable. The window shows what the computer sends. The network modem can connect to other computers over TCP.</value>
+  </data>
+  <data name="Serial_Output" xml:space="preserve">
+    <value>Data from the computer</value>
+  </data>
+  <data name="Serial_None" xml:space="preserve">
+    <value>Nothing plugged in</value>
+  </data>
+  <data name="Serial_SendButton" xml:space="preserve">
+    <value>Send</value>
+  </data>
+  <data name="Serial_ClearButton" xml:space="preserve">
+    <value>Clear</value>
+  </data>
+  <data name="Serial_Device_Terminal" xml:space="preserve">
+    <value>Terminal (type by hand)</value>
+  </data>
+  <data name="Serial_Device_Loopback" xml:space="preserve">
+    <value>Loopback plug</value>
+  </data>
+  <data name="Serial_Device_Modem" xml:space="preserve">
+    <value>Modem (offline, number 100)</value>
+  </data>
+  <data name="Serial_Device_ModemTcp" xml:space="preserve">
+    <value>Network modem (TCP)</value>
+  </data>
 </root>

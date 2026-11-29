@@ -37,6 +37,7 @@ public sealed partial class EmulatorViewModel :
     IEmulatorKeyboardSink,
     IEmulatorRuntimeController,
     IEmulatorCaptureController,
+    IEmulatorSerialHost,
     IEmulatorDisplayOptions,
     IEmulatorSpeedController,
     IEmulatorJoystickController,
@@ -71,11 +72,17 @@ public sealed partial class EmulatorViewModel :
     private bool _isSyncing;
     private bool _disposed;
 
+    /// <summary>The serial port panel.</summary>
+    public SerialPortViewModel Serial { get; }
+
+    IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
+
     public EmulatorViewModel(
         C64EmulatorSession session,
         IUserSettingsService userSettingsService,
         ILocalizationService localizationService,
-        IGamepadInputService? gamepadInputService = null)
+        IGamepadInputService? gamepadInputService = null,
+        IEnumerable<ISerialPeripheralFactory>? serialDevices = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(userSettingsService);
@@ -84,6 +91,9 @@ public sealed partial class EmulatorViewModel :
         _session = session;
         _userSettingsService = userSettingsService;
         _localizationService = localizationService;
+        SerialLink serialLink = new(serialDevices ?? []);
+        session.SerialSocket.Link = serialLink;
+        Serial = new SerialPortViewModel(serialLink, localizationService, () => true);
         _audioPlayer = new WinMmAudioStreamPlayer(_session.ReadAudioSamples, _session.AudioSampleRate);
 
         AvailableRegions = [TvStandard.Pal, TvStandard.Ntsc];
@@ -1081,6 +1091,7 @@ public sealed partial class EmulatorViewModel :
 
     private void OnUiPresentTick(object? sender, EventArgs e)
     {
+        Serial.Refresh();
         if (_disposed || !IsPoweredOn)
         {
             return;
@@ -1162,6 +1173,7 @@ public sealed partial class EmulatorViewModel :
 
     public void Dispose()
     {
+        Serial.Dispose();
         if (_disposed)
         {
             return;

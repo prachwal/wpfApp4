@@ -30,6 +30,9 @@ public sealed class PetEmulatorSession : CbmEmulatorSession
     public PetEmulatorSession(Func<string, string?> findRom)
         : base(findRom) => Start(DefaultProfileId);
 
+    // The SuperPET adds an ACIA 6551; the plain PET models have no RS-232.
+    public override bool HasSerialPort => IsSuperPet;
+
     public override int JoystickPortCount => 0;
 
     public override int FrameWidth => PetBus.CanvasWidth;

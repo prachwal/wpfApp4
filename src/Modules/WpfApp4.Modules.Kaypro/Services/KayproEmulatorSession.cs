@@ -1,3 +1,4 @@
+using WpfApp4.Emu.Devices.Console;
 using System.IO;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Cpu.Z80;
@@ -141,6 +142,22 @@ public sealed class KayproEmulatorSession : IDisposable
         }
     }
 
+    /// <summary>The computer's end of the virtual RS-232 cable.</summary>
+    public SerialSocket SerialSocket { get; } = new();
+
+    private void ServeSerialUnsafe()
+    {
+        IConsoleEndpoint? port = _built?.Devices.GetValueOrDefault("rs232") as IConsoleEndpoint;
+        SerialSocket.Serve(
+            port,
+            received =>
+            {
+                port!.OutputByte += received;
+                return () => port.OutputByte -= received;
+            },
+            value => port!.TryEnqueueInput(value));
+    }
+
     public bool StepAndPublishFrame()
     {
         lock (_sync)
@@ -151,6 +168,7 @@ public sealed class KayproEmulatorSession : IDisposable
                 return false;
             }
 
+            ServeSerialUnsafe();
             if (_breakpoints.Count == 0)
             {
                 RunResult result = _built!.Machine.Run(SelectedProfile.FrameCycles, CancellationToken.None);

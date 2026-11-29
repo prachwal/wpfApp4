@@ -77,6 +77,12 @@ public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable
     /// <summary>The control port the host controller is plugged into.</summary>
     public int HostJoystickPort { get; set; } = 1;
 
+    /// <summary>The computer's end of the virtual RS-232 cable.</summary>
+    public SerialSocket SerialSocket { get; } = new();
+
+    /// <summary>Whether the selected model has a serial port; the machine then exposes it as the "rs232" device.</summary>
+    public virtual bool HasSerialPort => false;
+
     public abstract int JoystickPortCount { get; }
 
     public virtual string CpuArchitecture => "MOS 6502";
@@ -266,6 +272,7 @@ public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable
             while (executed < budget && !BreakpointHit)
             {
                 FeedInputUnsafe();
+                ServeSerialUnsafe();
                 long cycles = _breakpoints.Count > 0
                     ? _built.Machine.RunInstruction()
                     : _built.Machine.Run(Math.Min(RunSliceCycles, budget - executed), CancellationToken.None).CyclesExecuted;
@@ -295,6 +302,7 @@ public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable
 
             BreakpointHit = false;
             FeedInputUnsafe();
+            ServeSerialUnsafe();
             TotalCycles += _built.Machine.RunInstruction();
             _version++;
         }
@@ -870,6 +878,19 @@ public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable
     }
 
     private byte PeekUnsafe(ushort address) => _built is null ? (byte)0xFF : Peek(_built, address);
+
+    private void ServeSerialUnsafe()
+    {
+        IConsoleEndpoint? port = HasSerialPort ? _built?.Devices.GetValueOrDefault("rs232") as IConsoleEndpoint : null;
+        SerialSocket.Serve(
+            port,
+            received =>
+            {
+                port!.OutputByte += received;
+                return () => port.OutputByte -= received;
+            },
+            value => port!.TryEnqueueInput(value));
+    }
 
     private void FeedInputUnsafe()
     {

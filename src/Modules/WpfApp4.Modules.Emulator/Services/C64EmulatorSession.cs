@@ -1,3 +1,4 @@
+using WpfApp4.Emu.Devices.Console;
 using System.IO;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
@@ -387,12 +388,29 @@ public sealed class C64EmulatorSession : IDisposable
         }
     }
 
+    /// <summary>The computer's end of the virtual RS-232 cable.</summary>
+    public SerialSocket SerialSocket { get; } = new();
+
+    private void ServeSerialUnsafe()
+    {
+        IConsoleEndpoint? port = _built?.Devices.GetValueOrDefault("rs232") as IConsoleEndpoint;
+        SerialSocket.Serve(
+            port,
+            received =>
+            {
+                port!.OutputByte += received;
+                return () => port.OutputByte -= received;
+            },
+            value => port!.TryEnqueueInput(value));
+    }
+
     public void StepFrame()
     {
         lock (_sync)
         {
             EnsureInitializedUnsafe();
             C64RegionTiming timing = C64RegionTiming.For(Region == TvStandard.Ntsc);
+            ServeSerialUnsafe();
             _built!.Machine.Run(timing.FrameCycles, CancellationToken.None);
             TotalCycles += timing.FrameCycles;
         }
@@ -409,6 +427,7 @@ public sealed class C64EmulatorSession : IDisposable
         {
             EnsureInitializedUnsafe();
             C64RegionTiming timing = C64RegionTiming.For(Region == TvStandard.Ntsc);
+            ServeSerialUnsafe();
             RunResult result = _built!.Machine.Run(timing.FrameCycles, CancellationToken.None);
             TotalCycles += result.CyclesExecuted;
             hitBreakpoint = result.Reason == StopReason.BreakpointHit;

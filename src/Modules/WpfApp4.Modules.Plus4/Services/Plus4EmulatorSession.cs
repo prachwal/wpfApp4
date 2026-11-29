@@ -27,6 +27,9 @@ public sealed class Plus4EmulatorSession : CbmEmulatorSession
     public Plus4EmulatorSession(Func<string, string?> findRom)
         : base(findRom) => Start(DefaultProfileId);
 
+    // Only the Plus/4 has the 6551; the C16 and C116 have no serial port.
+    public override bool HasSerialPort => SelectedProfileId.StartsWith("plus4", StringComparison.Ordinal);
+
     public override int JoystickPortCount => 2;
 
     public override int FrameWidth => Ted7360.CanvasWidth;

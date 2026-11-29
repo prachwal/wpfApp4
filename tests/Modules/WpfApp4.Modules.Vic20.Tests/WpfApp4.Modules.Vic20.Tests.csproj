@@ -15,6 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Modules\WpfApp4.Modules.SerialDevices\WpfApp4.Modules.SerialDevices.csproj" />
     <ProjectReference Include="..\..\..\src\WpfApp4.Abstractions\WpfApp4.Abstractions.csproj" />
     <ProjectReference Include="..\..\..\src\Modules\WpfApp4.Modules.Vic20\WpfApp4.Modules.Vic20.csproj" />
   </ItemGroup>

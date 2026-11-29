@@ -22,7 +22,8 @@ namespace WpfApp4.Emu.Cbm.Hosting;
 public abstract partial class CbmViewModel :
     RasterMachineViewModel,
     IConsoleKeyHandler,
-    IEmulatorExpansionController
+    IEmulatorExpansionController,
+    IEmulatorSerialHost
 {
     private const string DiskWriteExpansionId = "disk-write";
 
@@ -36,7 +37,8 @@ public abstract partial class CbmViewModel :
         IUserSettingsService userSettingsService,
         ILocalizationService localizationService,
         string machineId,
-        string textPrefix)
+        string textPrefix,
+        IEnumerable<ISerialPeripheralFactory>? serialDevices)
         : base(session, userSettingsService, localizationService, machineId, "Nav_" + textPrefix, "1000")
     {
         ArgumentNullException.ThrowIfNull(session);
@@ -44,6 +46,9 @@ public abstract partial class CbmViewModel :
         _session = session;
         _prefix = textPrefix;
         Settings = userSettingsService;
+        SerialLink link = new(serialDevices ?? []);
+        session.SerialSocket.Link = link;
+        Serial = new SerialPortViewModel(link, localizationService, () => session.HasSerialPort);
 
         // Only the running application has a sound card to feed; tests read the samples themselves.
         if (Application.Current is not null)
@@ -55,6 +60,11 @@ public abstract partial class CbmViewModel :
     }
 
     protected IUserSettingsService Settings { get; }
+
+    /// <summary>The serial port panel; hidden on models without one.</summary>
+    public SerialPortViewModel Serial { get; }
+
+    IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
 
     protected string TextPrefix => _prefix;
 
@@ -305,6 +315,7 @@ public abstract partial class CbmViewModel :
             return;
         }
 
+        Serial?.Refresh();
         OnPropertyChanged(nameof(IsRecordingWav));
         OnPropertyChanged(nameof(DiskHintText));
         DiskStatusText = _session.DiskName is { } disk
@@ -329,6 +340,7 @@ public abstract partial class CbmViewModel :
         {
             Settings.SettingsChanged -= OnSettingsChanged;
             _player?.Dispose();
+            Serial.Dispose();
         }
 
         base.Dispose(disposing);
