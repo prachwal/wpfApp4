@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Text.RegularExpressions;
 using WpfApp4.Emu.Abstractions.Serial;
@@ -91,13 +92,16 @@ internal sealed class CcgmsRig : IDisposable
     private readonly CountingTerminal _terminal = new();
     private readonly SerialLink _link;
 
-    public CcgmsRig(C64SerialInterface serialInterface)
+    /// <param name="peripheral">The device to plug in; null plugs in the counting terminal.</param>
+    public CcgmsRig(C64SerialInterface serialInterface, ISerialPeripheralFactory? peripheral = null)
     {
         _session.SelectSerialInterface(serialInterface);
         _session.EnsureInitialized();
-        _link = new SerialLink([new CountingTerminalFactory(_terminal)]);
+        List<ISerialPeripheralFactory> factories = [new CountingTerminalFactory(_terminal)];
+        if (peripheral is not null) factories.Add(peripheral);
+        _link = new SerialLink(factories);
         _session.SerialSocket.Link = _link;
-        Assert.True(_link.Attach("terminal"));
+        Assert.True(_link.Attach(peripheral?.Id ?? "terminal"));
         _link.Configure(new SerialLineSettings(2400), false);
     }
 
@@ -116,10 +120,13 @@ internal sealed class CcgmsRig : IDisposable
     /// The text screen with screen codes decoded. A menu's first letter is drawn in another code range, and is
     /// decoded to the same letter, so the text reads as the program shows it.
     /// </summary>
-    public string Screen()
+    public string Screen() => string.Join('\n', ScreenRows());
+
+    /// <summary>The 25 text rows, trimmed, with the same decoding as <see cref="Screen"/>.</summary>
+    public string[] ScreenRows()
     {
         byte[] screen = _session.ReadMemory(0x0400, 1000);
-        var lines = new List<string>();
+        var lines = new string[25];
         for (int row = 0; row < 25; row++)
         {
             var chars = new char[40];
@@ -132,10 +139,10 @@ internal sealed class CcgmsRig : IDisposable
                     : ' ';
             }
 
-            lines.Add(new string(chars).TrimEnd());
+            lines[row] = new string(chars).TrimEnd();
         }
 
-        return string.Join('\n', lines);
+        return lines;
     }
 
     /// <summary>Steps frames until the condition holds; returns false after the bound.</summary>
@@ -205,6 +212,10 @@ internal sealed class CcgmsRig : IDisposable
 
 public sealed class CcgmsTests
 {
+    private const int ProbeAttempts = 40;
+    private const int ProbeWaitFrames = 150;
+    private static readonly Regex CompleteStreamLine = new(@"^([0-9]{4}) \.{27}$");
+
     public static TheoryData<C64SerialInterface, int, int, int, bool> Interfaces => new()
     {
         { C64SerialInterface.UserPort, 0, 0, 2400, false },
@@ -256,33 +267,99 @@ public sealed class CcgmsTests
         using CcgmsRig rig = new(serialInterface);
         rig.Start(modemPresses, baudPresses, baud, rtsCts);
 
-        // 1 KB of numbered lines from the far end: the newest lines must arrive complete, and every byte must reach the port.
-        string stream = string.Concat(Enumerable.Range(1, 31).Select(n => $"{n:D4} {new string('.', 27)}\r"));
-        int takenBefore = rig.Terminal.Taken;
-        Assert.True(rig.Link.Send(stream));
+        // The program hears nothing until its receive interrupt is on: on the user port that is CCGMS's FLAG NMI, enabled
+        // about 35 frames of data after the test starts sending. So a probe is repeated until the program echoes it in full.
+        // From then on the program is listening, and the stream below must lose no byte from its first one.
+        int probeBytes = 0;
+        bool listening = false;
+        for (int attempt = 0; attempt < ProbeAttempts && !listening; attempt++)
+        {
+            Assert.True(rig.Link.Send("PROBE\r"));
+            probeBytes += 6;
+            listening = rig.WaitForScreen("PROBE", ProbeWaitFrames);
+        }
 
-        // $029B is the write index that the program's SwiftLink NMI handler increments per stored byte, so its movement counts the bytes stored.
-        byte previousEnd = rig.Session.ReadMemory(0x029B, 1)[0];
-        int driverBytes = 0;
-        bool taken = false;
-        for (int i = 0; i < CcgmsRig.MaxWaitFrames && !taken; i++)
+        Assert.True(listening, rig.Screen());
+        Assert.True(rig.WaitFor(() => rig.Terminal.Taken == probeBytes), rig.Screen());
+
+        // 1 KB of numbered lines (31 lines, 1023 bytes). Each line is a fixed 33-byte pattern, so a wrong or missing byte shows.
+        string stream = string.Concat(Enumerable.Range(1, 31).Select(n => $"{n:D4} {new string('.', 27)}\r"));
+        Assert.Equal(1023, stream.Length);
+        Assert.True(rig.Link.Send(stream));
+        int takenTarget = probeBytes + stream.Length;
+
+        // Lines scroll off the 25-row screen, so every frame is checked: a line that shows complete at any moment counts
+        // as received. The CR that ends a line is not drawn; its effect is the next line starting on a new row.
+        var complete = new HashSet<int>();
+        for (int frame = 0; ; frame++)
+        {
+            foreach (string row in rig.ScreenRows())
+            {
+                Match line = CompleteStreamLine.Match(row);
+                if (line.Success) complete.Add(int.Parse(line.Groups[1].Value, CultureInfo.InvariantCulture));
+            }
+
+            bool allSeen = Enumerable.Range(1, 31).All(complete.Contains);
+            if ((allSeen && rig.Terminal.Taken == takenTarget) || frame >= CcgmsRig.MaxWaitFrames) break;
+            rig.Run(1);
+        }
+
+        // All 1023 bytes left the far end (the counting terminal took them) ...
+        Assert.True(rig.Terminal.Taken == takenTarget, $"taken={rig.Terminal.Taken - probeBytes} of {stream.Length}\n{rig.Screen()}");
+
+        // ... and every line 0001..0031 was seen complete on the screen at some frame: no byte of the stream was lost.
+        Assert.True(Enumerable.Range(1, 31).All(complete.Contains),
+            $"never complete: {string.Join(',', Enumerable.Range(1, 31).Where(n => !complete.Contains(n)))}\n{rig.Screen()}");
+
+        // The screen is read between frames, which can fall in the middle of a scroll (the KERNAL copies rows one at a
+        // time, so a row can show twice for a moment). The visible check therefore waits for 10 frames without change.
+        string[] settled = rig.ScreenRows();
+        for (int frame = 0, still = 0; still < 10 && frame < CcgmsRig.MaxWaitFrames; frame++)
         {
             rig.Run(1);
-            byte end = rig.Session.ReadMemory(0x029B, 1)[0];
-            driverBytes += (byte)(end - previousEnd);
-            previousEnd = end;
-            taken = rig.Terminal.Taken == takenBefore + stream.Length;
+            string[] now = rig.ScreenRows();
+            still = now.SequenceEqual(settled) ? still + 1 : 0;
+            settled = now;
         }
 
-        Assert.True(taken, $"taken={rig.Terminal.Taken - takenBefore} of {stream.Length}\n{rig.Screen()}");
-        Assert.True(rig.WaitForScreen("0031 " + new string('.', 27)), $"driver={driverBytes}\n{rig.Screen()}");
-        string screen = rig.Screen();
-        foreach (int n in new[] { 31, 30, 29 })
+        // What is still visible must be whole: every numbered row is exact, and the visible numbers run in order up to 0031.
+        string[] numbered = settled.Where(row => Regex.IsMatch(row, "^[0-9]{4} ")).ToArray();
+        foreach (string row in numbered)
         {
-            Assert.True(Regex.IsMatch(screen, $@"\b{n:D4} \.{{27}}"), $"driver={driverBytes}\n{screen}");
+            Assert.True(CompleteStreamLine.IsMatch(row), $"incomplete line on screen: [{row}]\n{rig.Screen()}");
         }
+
+        Assert.True(numbered.Length >= 3, rig.Screen());
+        int[] visible = numbered.Select(row => int.Parse(row[..4], CultureInfo.InvariantCulture)).ToArray();
+        Assert.Equal(31, visible[^1]);
+        Assert.True(visible.Zip(visible.Skip(1)).All(pair => pair.Second == pair.First + 1), $"visible lines not in order: {string.Join(',', visible)}\n{rig.Screen()}");
 
         Assert.Equal(0, rig.Link.FramingErrors);
+    }
+
+    [CcgmsFact]
+    public void HangUp_DropsDtr()
+    {
+        // The modem is the existing ModemPeripheral (number 100 is its echo service). Disconnect drops DTR, which hangs up.
+        using CcgmsRig rig = new(C64SerialInterface.UserPort, new ModemPeripheralFactory(allowNetwork: false));
+        rig.Start(0, 0, 2400, false);
+        Assert.Equal("AT", rig.Link.Status);
+
+        rig.Session.TypeAscii("ATDT100\r");
+        Assert.True(rig.WaitFor(() => rig.Link.Status.StartsWith("CONNECT", StringComparison.Ordinal)), $"status={rig.Link.Status}\n{rig.Screen()}");
+        Assert.NotEqual("AT", rig.Link.Status);
+
+        rig.Session.TypeAscii("HELLO");
+        Assert.True(rig.WaitForScreen("HELLO"), $"status={rig.Link.Status}\n{rig.Screen()}");
+
+        // C= + RUN/STOP: the C= key is matrix row 7, column 5; RUN/STOP is row 7, column 7. Both are held together.
+        rig.Session.SetMatrixKey(7, 5, true);
+        rig.Session.SetMatrixKey(7, 7, true);
+        rig.Run(30);
+        rig.Session.SetMatrixKey(7, 7, false);
+        rig.Session.SetMatrixKey(7, 5, false);
+
+        Assert.True(rig.WaitFor(() => rig.Link.Status == "AT"), $"status={rig.Link.Status}\n{rig.Screen()}");
     }
 
     [CcgmsTheory]

@@ -681,6 +681,18 @@ public sealed class C64EmulatorSession : IDisposable
         }
     }
 
+    /// <summary>Holds or releases one key of the C64 key matrix; a chord such as C= + RUN/STOP holds two keys at once.</summary>
+    public void SetMatrixKey(int row, int column, bool pressed)
+    {
+        lock (_sync)
+        {
+            if (_built is not null && _built.Devices.TryGetValue("keyboard", out IDevice? dev) && dev is C64Keyboard keyboard)
+            {
+                keyboard.SetKey(row, column, pressed);
+            }
+        }
+    }
+
     public void PulseRestore()
     {
         lock (_sync)
