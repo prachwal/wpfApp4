@@ -93,6 +93,36 @@ public sealed class C64IecDeviceTests
         }
     }
 
+    /// <summary>
+    /// CCGMS Future scratches the target (S0:NAME), opens it, and aborts unless channel 15 starts with "0". As on the 1541,
+    /// a successful OPEN replaces whatever the previous command left in the error channel.
+    /// </summary>
+    [Theory]
+    [InlineData("NEW,S,W")]
+    [InlineData("OLD,S,R")]
+    public void SuccessfulOpenReplacesTheErrorLeftByAnEarlierCommand(string name)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"cbm-iec-status-{Guid.NewGuid():N}.d64");
+        try
+        {
+            var image = D64Image.CreateBlank();
+            image.WriteFile("OLD", [1, 2, 3], D64Image.FileType.Seq);
+            image.Save(path);
+            var drive = new C64DiskDrive();
+            drive.Insert(path, writable: true);
+            SendCommand(drive, "R0:A=0:MISSING");
+            AssertStatus(drive, "62, FILE NOT FOUND,00,00\r");
+
+            OpenForRead(drive, 2, name);
+
+            AssertStatus(drive, "00, OK,00,00\r");
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
     private static void SendCommand(C64DiskDrive drive, string command)
     {
         drive.OpenForHostWrite(15, openCommand: true);

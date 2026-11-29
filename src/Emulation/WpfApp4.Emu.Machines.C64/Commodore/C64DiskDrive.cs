@@ -248,6 +248,7 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
         var parts = System.Text.Encoding.ASCII.GetString(_iecName.ToArray()).TrimEnd('\r').Split(',');
         _iecName.Clear();
         if (parts.Length < 2) return;
+        SetIecStatus(0, "OK"); // jak w 1541: wynik OPEN zastepuje blad poprzedniej komendy; galezie bledow nizej ustawiaja wlasny
         var type = parts[1].ToUpperInvariant() switch
         {
             "S" => D64Image.FileType.Seq,
