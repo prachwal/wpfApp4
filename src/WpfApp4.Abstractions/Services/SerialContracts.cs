@@ -27,6 +27,12 @@ public interface ISerialModemLines
     void OnComputerLines(SerialControlLines lines);
 }
 
+/// <summary>A device told the cable's line settings when it is plugged in and whenever they change (a modem reports its connect speed).</summary>
+public interface ISerialLineSettingsAware
+{
+    void OnLineSettings(SerialLineSettings settings);
+}
+
 /// <summary>Marks a plug that is only wire: TXD to RXD.</summary>
 public interface ISerialWirePlug;
 
@@ -96,6 +102,7 @@ public sealed class SerialLink : IDisposable
     private long _parityErrors;
     private SerialControlLines _computerLines;
     private SerialRoute _route;
+    private long _attachGeneration;
 
     public SerialLink(IEnumerable<ISerialPeripheralFactory> factories)
     {
@@ -240,6 +247,8 @@ public sealed class SerialLink : IDisposable
             _peripheral = factory?.Create();
             _waiting = null;
             AttachedId = factory?.Id;
+            _attachGeneration++;
+            if (_peripheral is ISerialLineSettingsAware aware) aware.OnLineSettings(_settings);
         }
 
         return true;
@@ -259,6 +268,18 @@ public sealed class SerialLink : IDisposable
         {
             _settings = settings;
             _rtsCtsFlow = rtsCtsFlow;
+            if (_peripheral is ISerialLineSettingsAware aware) aware.OnLineSettings(settings);
+        }
+    }
+
+    /// <summary>What a line-aware port takes from the cable, read in one step so that an Attach cannot land between the reads.</summary>
+    internal readonly record struct PortView(long AttachGeneration, SerialLineSettings Settings, bool RtsCtsFlow, bool WiredAsPlug, SerialDeviceLines? DeviceLines);
+
+    internal PortView ReadForPort()
+    {
+        lock (_gate)
+        {
+            return new PortView(_attachGeneration, _settings, _rtsCtsFlow, _peripheral is ISerialWirePlug, DeviceLinesCore());
         }
     }
 
@@ -480,7 +501,7 @@ public sealed class SerialSocket
     private ISerialMachinePort? _linePort;
     private SerialLink? _lineLink;
     private Action<SerialByte>? _lineHandler;
-    private string? _lineAttachedId;
+    private long _lineAttachGeneration;
 
     // The link whose computer lines the last line port drove; cleared once they are lowered.
     private SerialLink? _drivenLink;
@@ -546,19 +567,21 @@ public sealed class SerialSocket
         }
 
         link.SetRoute(SerialRoute.Lines);
-        if (link.AttachedId != _lineAttachedId)
-        {
-            _lineAttachedId = link.AttachedId;
-            port.DiscardPending();
-        }
-
         // The computer's lines go first so that a device which watches them reads the new state in this same call.
         link.SetComputerLines(port.ComputerLines);
         _drivenLink = link;
-        port.FarSettings = link.Settings;
-        port.HonorRts = link.RtsCtsFlow;
-        port.WirePlug = link.WiredAsPlug;
-        port.SetDeviceLines(link.DeviceLines);
+        var view = link.ReadForPort();
+        // Counted, not compared by id: a device detached and attached again between two serves is still a new device.
+        if (view.AttachGeneration != _lineAttachGeneration)
+        {
+            _lineAttachGeneration = view.AttachGeneration;
+            port.DiscardPending();
+        }
+
+        port.FarSettings = view.Settings;
+        port.HonorRts = view.RtsCtsFlow;
+        port.WirePlug = view.WiredAsPlug;
+        port.SetDeviceLines(view.DeviceLines);
         if (!port.WirePlug)
         {
             link.Pump(port.TrySendToComputer);

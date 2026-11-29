@@ -210,6 +210,28 @@ public sealed class SerialLineTests
     }
 
     [Fact]
+    public void SwitchingTheLink_MovesTheFarEndBytesToTheNewCable()
+    {
+        // Guard for the route change: no red run, the behaviour already held.
+        using SerialLink first = new([new TerminalPeripheralFactory()]);
+        using SerialLink second = new([new TerminalPeripheralFactory()]);
+        Assert.True(first.Attach("terminal"));
+        Assert.True(second.Attach("terminal"));
+        SerialSocket socket = new() { Link = first };
+        FakePort port = new();
+        socket.Serve(port);
+        port.SendFromFarEnd(new SerialByte((byte)'A', false, false));
+
+        socket.Link = second;
+        socket.Serve(port);
+        port.SendFromFarEnd(new SerialByte((byte)'B', false, false));
+
+        Assert.Contains("A", first.ReadTranscript(), StringComparison.Ordinal);
+        Assert.DoesNotContain("B", first.ReadTranscript(), StringComparison.Ordinal);
+        Assert.Contains("B", second.ReadTranscript(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Modem_ConnectsAtTheSpeedOfTheCable()
     {
         using SerialLink link = new([new ModemPeripheralFactory(allowNetwork: false)]);

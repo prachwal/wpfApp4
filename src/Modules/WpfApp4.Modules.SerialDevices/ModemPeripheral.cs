@@ -16,7 +16,7 @@ namespace WpfApp4.Modules.SerialDevices;
 /// link-local address: a program in the emulator must not reach services that trust local callers, such as the
 /// application's own MCP server.
 /// </summary>
-public sealed class ModemPeripheral : ISerialPeripheral, ISerialModemLines
+public sealed class ModemPeripheral : ISerialPeripheral, ISerialModemLines, ISerialLineSettingsAware
 {
     private const int Capacity = 64 * 1024;
     // Room kept for result codes, so that NO CARRIER arrives even behind a full queue of unread data.
@@ -39,6 +39,7 @@ public sealed class ModemPeripheral : ISerialPeripheral, ISerialModemLines
     private long _lastByteAt;
     private int _plusCount;
     private bool _dtr;
+    private int _connectSpeed = 9600;
 
     public ModemPeripheral(bool allowNetwork, TimeProvider? clock = null, bool allowLocalTargets = false)
     {
@@ -75,6 +76,15 @@ public sealed class ModemPeripheral : ISerialPeripheral, ISerialModemLines
     }
 
     // Dropping DTR hangs up, as the computer asks for with DTR low. Before the first call DTR counts as low.
+    /// <summary>The connect speed is the speed of the cable, as a modem on a real line reports its DTE rate.</summary>
+    public void OnLineSettings(SerialLineSettings settings)
+    {
+        lock (_gate)
+        {
+            _connectSpeed = settings.Baud;
+        }
+    }
+
     public void OnComputerLines(SerialControlLines lines)
     {
         lock (_gate)
@@ -202,7 +212,7 @@ public sealed class ModemPeripheral : ISerialPeripheral, ISerialModemLines
         if (number == EchoNumber)
         {
             _echoService = _online = true;
-            Answer("CONNECT 9600");
+            Answer($"CONNECT {_connectSpeed}");
             return;
         }
 
@@ -303,7 +313,7 @@ public sealed class ModemPeripheral : ISerialPeripheral, ISerialModemLines
                 {
                     if (_modem._connection != this) return;
                     IsOpen = _modem._online = true;
-                    _modem.Answer("CONNECT 9600");
+                    _modem.Answer($"CONNECT {_modem._connectSpeed}");
                 }
 
                 var sending = SendAsync(stream);
