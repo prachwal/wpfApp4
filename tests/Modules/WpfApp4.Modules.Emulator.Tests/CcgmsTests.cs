@@ -468,8 +468,10 @@ public sealed class CcgmsTests
     /// CCGMS downloads 512 bytes with XMODEM (checksum) over the user port at 2400 baud into a blank writable D64. The
     /// file on the image must equal the bytes sent; 0x1A padding after them is allowed (CP/M style end of file).
     /// </summary>
-    [CcgmsFact]
-    public void Xmodem_Download()
+    [CcgmsTheory]
+    [InlineData('S', D64Image.FileType.Seq)]
+    [InlineData('P', D64Image.FileType.Prg)]
+    public void Xmodem_Download(char typeKey, D64Image.FileType type)
     {
         byte[] data = Enumerable.Range(0, 512).Select(i => (byte)(i * 73 + i / 7)).ToArray();
         var sender = new XmodemSender(data);
@@ -486,8 +488,7 @@ public sealed class CcgmsTests
             Assert.True(rig.WaitForScreen("ENTER FILENAME:"), rig.Screen());
             rig.Session.TypeAscii("TEST\r");
             Assert.True(rig.WaitForScreen("SR?"), rig.Screen());
-            // File type SEQ: the HLE drive cannot open a PRG write (",P,W" gives status 64), a separate gap; see the report.
-            rig.Session.SendKeyByte((byte)'S');
+            rig.Session.SendKeyByte((byte)typeKey);
 
             Assert.True(rig.WaitFor(() => sender.Finished), $"sender={sender.Status}\n{rig.Screen()}");
             rig.Run(600); // the program writes the file after the final ACK
@@ -495,7 +496,7 @@ public sealed class CcgmsTests
             rig.Session.WithDiskDrive(disk => disk.Eject()); // ejecting flushes the written file to the image
             D64Image image = D64Image.Open(diskPath);
             D64Image.Entry entry = Assert.Single(image.DirectoryEntries());
-            Assert.Equal(D64Image.FileType.Seq, entry.Type);
+            Assert.Equal(type, entry.Type);
             byte[] file = image.ReadFile(entry);
             Assert.True(file.Length >= data.Length, $"file={file.Length} bytes\n{rig.Screen()}");
             Assert.Equal(data, file[..data.Length]);
