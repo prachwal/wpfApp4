@@ -61,6 +61,16 @@ public sealed class C64SerialTests
         session.TypeAscii("10 OPEN2,2,0,CHR$(10):PRINT#2,\"HI\";\r20 GET#2,A$:IFA$<>\"\"THENPRINTA$;\r30 GOTO20\rRUN\r");
         Run(1_600);
         Assert.Equal("HI", link.ReadTranscript());
+
+        // Receiving at 2400 baud: the same warm-up and the same first-byte caveat as the 300-baud test.
+        Assert.True(link.Send("?"));
+        Run(200);
+        Assert.True(link.Send("OK"));
+        Run(500);
+
+        string screen = new([.. session.ReadMemory(0x0400, 1000)
+            .Select(code => (char)(code is >= 1 and <= 26 ? 'A' + code - 1 : code is >= 32 and < 64 ? code : ' '))]);
+        Assert.True(screen.Contains("OK", StringComparison.Ordinal), screen.Replace("          ", string.Empty));
     }
 
     /// <summary>A 300-baud program over a 2400-baud cable must not read cleanly: the frames are wrong on the wire.</summary>
@@ -82,6 +92,6 @@ public sealed class C64SerialTests
         Run(200);
         session.TypeAscii("10 OPEN2,2,0,CHR$(6):PRINT#2,\"HI\";\r20 GET#2,A$:IFA$<>\"\"THENPRINTA$;\r30 GOTO20\rRUN\r");
         Run(1_600);
-        Assert.True(link.ReadTranscript() != "HI" || link.FramingErrors > 0, link.ReadTranscript());
+        Assert.True(link.FramingErrors > 0, $"transcript=[{link.ReadTranscript()}] framing={link.FramingErrors}");
     }
 }

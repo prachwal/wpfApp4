@@ -52,8 +52,11 @@ public sealed class C64UserPortSerialTests
     public void OpenConnector_ReadsHigh()
     {
         var rig = new Rig();
-        rig.Serial.SetDeviceLines(null);
+        rig.Serial.SetDeviceLines(new SerialDeviceLines(false, false, false, false));
+        rig.Serial.Advance(1);
+        Assert.Equal(0, rig.Port.PortBPins & 0xD8);
 
+        rig.Serial.SetDeviceLines(null);
         rig.Serial.Advance(1);
 
         Assert.Equal(0xD9, rig.Port.PortBPins & 0xD9);
@@ -113,9 +116,18 @@ public sealed class C64UserPortSerialTests
         rig.Cia2.Write(1, 0x00); // RTS inactive
         Assert.True(rig.Serial.TrySendToComputer(0x00));
 
-        for (var i = 0; i < 10_000; i++) rig.Serial.Advance(1);
+        // A 2400-baud frame takes about 4106 cycles, so checking every cycle catches a frame started at any point.
+        for (var i = 0; i < 10_000; i++)
+        {
+            rig.Serial.Advance(1);
+            Assert.Equal(0x01, rig.Port.PortBPins & 0x01);
+        }
 
-        Assert.Equal(0x01, rig.Port.PortBPins & 0x01);
+        Assert.Equal(0, rig.Cia2.InterruptLatch & 0x10);
+
+        rig.Cia2.Write(1, 0x02); // RTS active: the held byte goes out now
+        rig.Serial.Advance(1);
+        Assert.Equal(0, rig.Port.PortBPins & 0x01);
     }
 
     [Fact]
@@ -142,6 +154,15 @@ public sealed class C64UserPortSerialTests
         }
 
         Assert.True(sawLow && sawHigh, "TXD must follow SP1 while PA2 is high");
+
+        // SP1 is high now (the last bit of 0x55 is 1); pulling PA2 low must pull TXD low even so.
+        Assert.True(rig.Cia1.SerialOutputLevel);
+        rig.Cycle();
+        Assert.Equal(0x01, rig.Port.PortBPins & 0x01);
+        rig.Cia2.Write(0, 0x00);
+        rig.Cycle();
+        Assert.True(rig.Cia1.SerialOutputLevel);
+        Assert.Equal(0, rig.Port.PortBPins & 0x01);
     }
 
     [Fact]
