@@ -275,14 +275,14 @@ public sealed class D64Image
         var petscii = name.ToArray();
         var blocks = Math.Max(1, (data.Length + 253) / 254);
         var existing = FindDirectoryEntry(petscii);
-        if (existing is not null)
-        {
-            if (!replace) throw new IOException($"Plik \"{Encoding.ASCII.GetString(petscii)}\" już istnieje.");
-            if (blocks > FreeBlocks() + existing.Blocks) throw new IOException("Brak wolnych bloków na dyskietce (DISK FULL).");
-            DeleteFile(existing);
-        }
-        if (blocks > FreeBlocks()) throw new IOException("Brak wolnych bloków na dyskietce (DISK FULL).");
-        var sectors = AllocateBlocks(blocks);
+        if (existing is not null && !replace) throw new IOException($"Plik \"{Encoding.ASCII.GetString(petscii)}\" już istnieje.");
+        // Everything is planned before the image changes, so a failed write leaves every byte as it was. The blocks of the file
+        // being replaced count as free, taken from its real chain rather than from the block count in its directory entry.
+        var reclaimed = existing is null ? new HashSet<(int Track, int Sector)>() : ChainSectors(existing);
+        var sectors = PlanBlocks(blocks, reclaimed) ?? throw new IOException("Brak wolnych bloków na dyskietce (DISK FULL).");
+        if (existing is null && !HasDirectorySpace()) throw new IOException("Katalog dyskietki jest pełny (DIRECTORY FULL).");
+        if (existing is not null) DeleteFile(existing);
+        foreach (var (track, sector) in sectors) MarkAllocated(track, sector);
         WriteChain(sectors, data);
         AddDirectoryEntry(petscii, sectors[0], blocks, type);
         IsDirty = true;
@@ -347,22 +347,39 @@ public sealed class D64Image
         return false;
     }
 
-    private List<(int Track, int Sector)> AllocateBlocks(int count)
+    /// <summary>The first free data blocks in disk order, counting <paramref name="reclaimed"/> as free; null when there are too few. Changes nothing.</summary>
+    private List<(int Track, int Sector)>? PlanBlocks(int count, HashSet<(int Track, int Sector)> reclaimed)
     {
         var result = new List<(int Track, int Sector)>(count);
-        for (var track = 1; track <= Tracks && result.Count < count; track++)
+        for (var track = 1; track <= Tracks; track++)
         {
             if (track == DirectoryTrack) continue;
-            for (var sector = 0; sector < SectorsIn(track) && result.Count < count; sector++)
+            for (var sector = 0; sector < SectorsIn(track); sector++)
             {
-                if (!IsFree(track, sector)) continue;
-                MarkAllocated(track, sector);
+                if (!IsFree(track, sector) && !reclaimed.Contains((track, sector))) continue;
                 result.Add((track, sector));
+                if (result.Count == count) return result;
             }
         }
-        if (result.Count != count) throw new IOException("Brak wolnych bloków na dyskietce (DISK FULL).");
-        return result;
+        return null;
     }
+
+    /// <summary>The sectors of a file's chain, followed through the links (a loop ends the walk). Changes nothing.</summary>
+    private HashSet<(int Track, int Sector)> ChainSectors(Entry entry)
+    {
+        var chain = new HashSet<(int Track, int Sector)>();
+        int track = entry.Track, sector = entry.Sector;
+        while (track != 0 && chain.Add((track, sector)))
+        {
+            var data = Sector(track, sector);
+            (track, sector) = (data[0], data[1]);
+        }
+        return chain;
+    }
+
+    /// <summary>True when a new directory entry fits: a free slot, or a free directory sector that ExtendDirectory can link in.</summary>
+    private bool HasDirectorySpace() =>
+        TryFindFreeDirectorySlot(out _, out _, out _) || Enumerable.Range(0, SectorsIn(DirectoryTrack)).Any(sector => IsFree(DirectoryTrack, sector));
 
     private void WriteChain(List<(int Track, int Sector)> sectors, ReadOnlySpan<byte> dataBytes)
     {

@@ -46,4 +46,5 @@ public sealed class D64ImageWriteTests
         Assert.Equal(freeBefore, image.FreeBlocks());
         Assert.Equal(before, image.ToBytes());
     }
+
 }
