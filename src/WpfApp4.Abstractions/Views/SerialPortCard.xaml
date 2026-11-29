@@ -19,7 +19,8 @@
                   ItemsSource="{Binding SerialInterfaces}"
                   DisplayMemberPath="Name"
                   SelectedValuePath="Id"
-                  SelectedValue="{Binding SelectedSerialInterfaceId, Mode=TwoWay}" />
+                  SelectedValue="{Binding SelectedSerialInterfaceId, Mode=TwoWay}"
+                  behaviors:ReturnFocusBehavior.TargetAutomationId="MachineScreenBorder" />
       </StackPanel>
       <ComboBox AutomationProperties.AutomationId="SerialDeviceComboBox"
                 AutomationProperties.Name="{Binding Loc[Serial_Header]}"
@@ -27,6 +28,7 @@
                 DisplayMemberPath="Name"
                 SelectedValuePath="Id"
                 SelectedValue="{Binding SelectedDeviceId, Mode=TwoWay}"
+                behaviors:ReturnFocusBehavior.TargetAutomationId="MachineScreenBorder"
                 Margin="0,0,0,6" />
       <WrapPanel Margin="0,0,0,6">
         <TextBlock Text="{Binding Loc[Serial_Baud]}" VerticalAlignment="Center" Margin="0,0,6,0" />
