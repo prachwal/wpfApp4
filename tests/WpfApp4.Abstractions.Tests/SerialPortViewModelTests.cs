@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using WpfApp4.Emu.Abstractions.Serial;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
 using Xunit;
@@ -44,7 +45,8 @@ public sealed class SerialPortViewModelTests
 
         public string GetString(string key) => key;
 
-        public string Format(string key, params object[] args) => key;
+        public string Format(string key, params object[] args) =>
+            string.Format(CultureInfo.InvariantCulture, key == "Serial_Errors" ? "Errors: framing {0}, parity {1}" : key, args);
 
         public string GetThemeDisplayName(AppTheme theme) => theme.ToString();
 
@@ -132,16 +134,157 @@ public sealed class SerialPortViewModelTests
         Assert.Equal(9600, panel.Configuration.Baud);
     }
 
+    private sealed class ModemSilent : ISerialPeripheral, ISerialModemLines
+    {
+        public string Status => "modem";
+
+        public SerialDeviceLines Lines { get; } = new(false, true, false, true);
+
+        public void OnComputerLines(SerialControlLines lines) { }
+
+        public void Receive(byte value) { }
+
+        public bool TryRead(out byte value)
+        {
+            value = 0;
+            return false;
+        }
+
+        public void Dispose() { }
+    }
+
+    private sealed class ModemFactory : ISerialPeripheralFactory
+    {
+        public string Id => "modem";
+
+        public string NameKey => "Silent";
+
+        public ISerialPeripheral Create() => new ModemSilent();
+    }
+
+    private sealed class LinePort : ISerialMachinePort
+    {
+        public SerialLineSettings FarSettings { get; set; } = SerialLineSettings.Default;
+
+        public bool HonorRts { get; set; }
+
+        public bool WirePlug { get; set; }
+
+        public SerialControlLines ComputerLines => default;
+
+        public event Action<SerialByte>? FarReceived { add { } remove { } }
+
+        public bool TrySendToComputer(byte value) => true;
+
+        public void DiscardPending() { }
+
+        public void SetDeviceLines(SerialDeviceLines? lines) { }
+    }
+
     [Fact]
-    public void LinesText_ShowsDots()
+    public void LinesText_ShowsEachLineInItsOwnPlace()
+    {
+        using SerialLink link = new([new ModemFactory()]);
+        using SerialPortViewModel panel = new(link, new Texts(), () => true);
+        _ = panel.AttachSerialDevice("modem");
+
+        link.SetComputerLines(new(false, true));
+        panel.Refresh();
+
+        Assert.Equal("DTR○ RTS● CTS○ DSR● DCD○ RI●", panel.LinesText);
+    }
+
+    [Fact]
+    public void ErrorsText_CountsFramingAndParityErrors()
     {
         using SerialLink link = new([new SilentFactory()]);
         using SerialPortViewModel panel = new(link, new Texts(), () => true);
-        _ = panel.AttachSerialDevice("silent");
 
-        link.SetComputerLines(new(true, false));
+        link.FromMachine(new SerialByte(0x41, true, false));
+        link.FromMachine(new SerialByte(0x42, true, false));
+        link.FromMachine(new SerialByte(0x43, false, true));
         panel.Refresh();
 
-        Assert.StartsWith("DTR● RTS○", panel.LinesText, StringComparison.Ordinal);
+        Assert.Equal("Errors: framing 2, parity 1", panel.ErrorsText);
+    }
+
+    [Fact]
+    public void ConfigureSerial_ReturnsFalseWithoutAPort_AndKeepsTheSettings()
+    {
+        bool available = true;
+        using SerialLink link = new([new SilentFactory()]);
+        using SerialPortViewModel panel = new(link, new Texts(), () => available);
+        Assert.True(panel.ConfigureSerial(1200, "7E1", true));
+
+        available = false;
+
+        Assert.False(panel.ConfigureSerial(9600, "8N1", false));
+        Assert.Equal(new SerialConfiguration(1200, "7E1", true), panel.Configuration);
+    }
+
+    [Fact]
+    public void ShowsLegacyNote_OnlyAfterABytePortHasBeenServed()
+    {
+        using SerialLink link = new([new SilentFactory()]);
+        using SerialPortViewModel panel = new(link, new Texts(), () => true);
+        SerialSocket socket = new() { Link = link };
+
+        panel.Refresh();
+        Assert.False(panel.ShowsLegacyNote);
+
+        _ = panel.AttachSerialDevice("silent");
+        panel.Refresh();
+        Assert.False(panel.ShowsLegacyNote);
+
+        socket.Serve(new object(), handler => () => { }, _ => true);
+        panel.Refresh();
+        Assert.True(panel.ShowsLegacyNote);
+
+        socket.Serve(new LinePort());
+        panel.Refresh();
+        Assert.False(panel.ShowsLegacyNote);
+    }
+
+    [Fact]
+    public void ExternalConfigure_RaisesTheComboBoxPropertiesOnTheNextRefresh()
+    {
+        using SerialLink link = new([new SilentFactory()]);
+        using SerialPortViewModel panel = new(link, new Texts(), () => true);
+        List<string?> changed = [];
+        panel.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        link.Configure(new SerialLineSettings(9600, 7, SerialParity.Even, 2), true);
+        panel.Refresh();
+
+        Assert.Contains(nameof(SerialPortViewModel.SelectedBaud), changed);
+        Assert.Contains(nameof(SerialPortViewModel.SelectedFormat), changed);
+        Assert.Contains(nameof(SerialPortViewModel.UseRtsCts), changed);
+    }
+
+    [Fact]
+    public void SelectingFormatAndFlowInThePanel_ConfiguresTheLink()
+    {
+        using SerialLink link = new([new SilentFactory()]);
+        using SerialPortViewModel panel = new(link, new Texts(), () => true);
+
+        panel.SelectedFormat = "7O1";
+        panel.UseRtsCts = true;
+
+        Assert.Equal("7O1", link.Settings.Format);
+        Assert.True(link.RtsCtsFlow);
+    }
+
+    private static readonly int[] ExpectedBauds = [50, 110, 300, 600, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400];
+
+    private static readonly string[] ExpectedFormats = ["8N1", "8N2", "8E1", "8O1", "7E1", "7O1", "7N2"];
+
+    [Fact]
+    public void PanelLists_MatchTheValuesMcpAccepts()
+    {
+        using SerialLink link = new([new SilentFactory()]);
+        using SerialPortViewModel panel = new(link, new Texts(), () => true);
+
+        Assert.Equal(ExpectedBauds, panel.BaudRates);
+        Assert.Equal(ExpectedFormats, panel.Formats);
     }
 }

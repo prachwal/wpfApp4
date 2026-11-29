@@ -67,13 +67,13 @@ public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSer
     [ObservableProperty]
     public partial string ErrorsText { get; set; } = string.Empty;
 
-    /// <summary>True while a device is plugged in and the machine passes bytes only, so the line settings have no effect.</summary>
+    /// <summary>True while a device is plugged in and the machine's port last served the cable with bytes only; false before any frame.</summary>
     [ObservableProperty]
     public partial bool ShowsLegacyNote { get; set; }
 
-    public IReadOnlyList<int> BaudRates { get; } = [50, 110, 300, 600, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400];
+    public IReadOnlyList<int> BaudRates { get; } = SerialLineOptions.BaudRates;
 
-    public IReadOnlyList<string> Formats { get; } = ["8N1", "8N2", "8E1", "8O1", "7E1", "7O1", "7N2"];
+    public IReadOnlyList<string> Formats { get; } = SerialLineOptions.Formats;
 
     public SerialConfiguration Configuration => new(_link.Settings.Baud, _link.Settings.Format, _link.RtsCtsFlow);
 
@@ -138,7 +138,7 @@ public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSer
     /// <summary>Sets the format of the computer's serial chip as the far end sees it. False for values the cable cannot carry.</summary>
     public bool ConfigureSerial(int baud, string format, bool rtsCts)
     {
-        if (!SerialLineSettings.TryParse(baud, format, out var settings))
+        if (!IsSerialAvailable || !SerialLineSettings.TryParse(baud, format, out var settings))
         {
             return false;
         }
@@ -174,7 +174,7 @@ public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSer
         CanType = _link.AcceptsText;
         LinesText = FormatLines(_link.Lines);
         ErrorsText = _localization.Format("Serial_Errors", _link.FramingErrors, _link.ParityErrors);
-        ShowsLegacyNote = _link.AttachedId is not null && !_link.UsesLineSettings;
+        ShowsLegacyNote = _link.AttachedId is not null && _link.Route == SerialRoute.Bytes;
 
         // The combo boxes follow the link, which an MCP call may have changed.
         var settings = _link.Settings;

@@ -494,8 +494,8 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     ["speed"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("realtime", "unlimited"), ["description"] = "set_speed value." },
                     ["expansionId"] = new JsonObject { ["type"] = "string", ["description"] = "set_expansion: device id from 'expansions' in the response (ZX: 'kempston', 'melodik'; apple1 memory: 'ram8', 'ram16', 'ram32', 'ram48'; cpm: 'drive-a-write' lets programs change files, without a reset; trs80: 'expansion-interface', 'ram4', 'ram16', 'ram32', drives 'drive-0'..'drive-3' and their write enable 'drive-0-write'..'drive-3-write'; the inserted disk shows in the drive's name; vic20: RAM blocks 'ram-0400', 'ram-2000', 'ram-4000', 'ram-a000' (reset the machine) and 'disk-write' lets SAVE change the .d64, without a reset; plus4: 'disk-write' only, the model is the profile and joystickPorts are 1 and 2; pet: 'disk-write' only, no joystick or cartridge)." },
                     ["peripheralId"] = new JsonObject { ["type"] = "string", ["description"] = "serial_attach: device from 'serial.devices' in the response ('terminal', 'loopback', 'modem', 'modem-tcp' which may dial host:port over TCP); empty unplugs. Machines with a serial port: c64, kaypro, vic20, plus4 (Plus/4 profiles), pet (SuperPET profiles). serial_send types 'text' into the terminal; serial_read returns what the computer sent in 'serial.output'." },
-                    ["baud"] = new JsonObject { ["type"] = "integer", ["minimum"] = 50, ["maximum"] = 230400, ["description"] = "serial_configure: line speed of the far end in bits per second; omitted keeps the current value." },
-                    ["format"] = new JsonObject { ["type"] = "string", ["description"] = "serial_configure: data bits, parity and stop bits as one of 8N1, 8N2, 8E1, 8O1, 7E1, 7O1, 7N2 (the usual short form, e.g. 7E1); omitted keeps the current value." },
+                    ["baud"] = new JsonObject { ["type"] = "integer", ["enum"] = new JsonArray(SerialLineOptions.BaudRates.Select(b => (JsonNode?)JsonValue.Create(b)).ToArray()), ["description"] = "serial_configure: line speed of the far end in bits per second; only the panel's values are accepted (see enum); omitted keeps the current value." },
+                    ["format"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(SerialLineOptions.Formats.Select(f => (JsonNode?)JsonValue.Create(f)).ToArray()), ["description"] = "serial_configure: data bits, parity and stop bits in the usual short form; only the panel's values are accepted (see enum); omitted keeps the current value." },
                     ["flow"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("none", "rtscts"), ["description"] = "serial_configure: RTS/CTS flow control; omitted keeps the current value." },
                     ["attached"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_expansion: plug or unplug the device; resets the machine." },
                     ["port"] = new JsonObject { ["type"] = "integer", ["default"] = 1, ["description"] = "set_joystick port; see joystickPorts in the response." },
@@ -751,27 +751,52 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         return true;
     }
 
-    // Omitted arguments keep the current value. Bad values fail with the name of the parameter that is wrong.
+    // Omitted arguments keep the current value. Only the panel's values are accepted, so the panel can show what was set.
     private static bool ConfigureSerialLine(IEmulatorSerialController serial, JsonObject args)
     {
         SerialConfiguration current = serial.Configuration;
-        int baud = GetOptionalInt(args, "baud") ?? current.Baud;
-        string format = GetOptionalString(args, "format") ?? current.Format;
-        string flow = (GetOptionalString(args, "flow") ?? (current.RtsCtsFlow ? "rtscts" : "none")).ToLowerInvariant();
-        bool rtsCts = flow switch
+        int baud = current.Baud;
+        if (args["baud"] is { } baudNode)
         {
-            "rtscts" => true,
-            "none" => false,
-            _ => throw new ArgumentException("Parameter 'flow' must be 'none' or 'rtscts'."),
-        };
-        if (serial.ConfigureSerial(baud, format, rtsCts))
-        {
-            return true;
+            if (baudNode is not JsonValue { } baudValue || baudValue.GetValueKind() != JsonValueKind.Number || !baudValue.TryGetValue(out int parsed))
+            {
+                throw new ArgumentException($"Parameter 'baud' must be an integer, one of: {string.Join(", ", SerialLineOptions.BaudRates)}.");
+            }
+
+            baud = SerialLineOptions.BaudRates.Contains(parsed)
+                ? parsed
+                : throw new ArgumentException($"Parameter 'baud' must be one of: {string.Join(", ", SerialLineOptions.BaudRates)}.");
         }
 
-        throw baud is < 50 or > 230_400
-            ? new ArgumentException("Parameter 'baud' must be between 50 and 230400.")
-            : new ArgumentException("Parameter 'format' must be data bits 5-8, parity N, E, O, M or S, and stop bits 1 or 2, e.g. 8N1 or 7E1.");
+        string format = current.Format;
+        if (args["format"] is { } formatNode)
+        {
+            if (formatNode is not JsonValue { } formatValue || formatValue.GetValueKind() != JsonValueKind.String || !formatValue.TryGetValue(out string? text))
+            {
+                throw new ArgumentException($"Parameter 'format' must be a string, one of: {string.Join(", ", SerialLineOptions.Formats)}.");
+            }
+
+            format = SerialLineOptions.Formats.FirstOrDefault(f => string.Equals(f, text, StringComparison.OrdinalIgnoreCase))
+                ?? throw new ArgumentException($"Parameter 'format' must be one of: {string.Join(", ", SerialLineOptions.Formats)}.");
+        }
+
+        bool rtsCts = current.RtsCtsFlow;
+        if (args["flow"] is { } flowNode)
+        {
+            string? flow = flowNode is JsonValue { } flowValue && flowValue.GetValueKind() == JsonValueKind.String && flowValue.TryGetValue(out string? flowText)
+                ? flowText.ToLowerInvariant()
+                : null;
+            rtsCts = flow switch
+            {
+                "rtscts" => true,
+                "none" => false,
+                _ => throw new ArgumentException("Parameter 'flow' must be a string: 'none' or 'rtscts'."),
+            };
+        }
+
+        return serial.ConfigureSerial(baud, format, rtsCts)
+            ? true
+            : throw new ArgumentException("The serial port is not available with the current model.");
     }
 
     private static object? DescribeSerial(IEmulatorRuntimeController controller)

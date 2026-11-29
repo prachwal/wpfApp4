@@ -13,6 +13,7 @@ using WpfApp4.RasterDisplay;
 using WpfApp4.Services;
 using WpfApp4.Services.Mcp;
 using WpfApp4.Services.Modules;
+using WpfApp4.ViewModels;
 using Xunit;
 
 namespace WpfApp4.Tests;
@@ -420,6 +421,59 @@ public sealed class McpServerTests
         Assert.False(ejected["cartridgeInserted"]!.GetValue<bool>());
     }
 
+    [Theory]
+    [InlineData("""{"action":"serial_configure","baud":14400}""", "baud", "50, 110")]
+    [InlineData("""{"action":"serial_configure","baud":0}""", "baud", "50, 110")]
+    [InlineData("""{"action":"serial_configure","format":"8M1"}""", "format", "8N1")]
+    [InlineData("""{"action":"serial_configure","format":"9N1"}""", "format", "8N1")]
+    [InlineData("""{"action":"serial_configure","baud":"1200"}""", "baud", "integer")]
+    [InlineData("""{"action":"serial_configure","baud":1200.5}""", "baud", "integer")]
+    [InlineData("""{"action":"serial_configure","format":7}""", "format", "string")]
+    [InlineData("""{"action":"serial_configure","flow":true}""", "flow", "string")]
+    [InlineData("""{"action":"serial_configure","flow":"xonxoff"}""", "flow", "rtscts")]
+    public async Task SerialConfigure_RefusesValuesThePanelCannotShow(string arguments, string parameter, string expectedHint)
+    {
+        FakeEmulator emulator = new();
+        using McpServerHostedService server = CreateServer(emulator: emulator);
+
+        (bool isError, JsonObject payload) = await CallToolAsync(server, "emulator_control", arguments);
+
+        Assert.True(isError);
+        string error = payload["error"]!.GetValue<string>();
+        Assert.Contains($"'{parameter}'", error, StringComparison.Ordinal);
+        Assert.Contains(expectedHint, error, StringComparison.Ordinal);
+        Assert.Equal(new SerialConfiguration(2400, "8N1", false), emulator.Serial.Configuration);
+    }
+
+    [Fact]
+    public async Task SerialConfigure_AcceptsThePanelValues()
+    {
+        FakeEmulator emulator = new();
+        using McpServerHostedService server = CreateServer(emulator: emulator);
+
+        (bool isError, JsonObject payload) = await CallToolAsync(server, "emulator_control", """{"action":"serial_configure","baud":1200,"format":"7E1","flow":"rtscts"}""");
+
+        Assert.False(isError);
+        Assert.Equal(new SerialConfiguration(1200, "7E1", true), emulator.Serial.Configuration);
+        Assert.Equal(1200, payload["serial"]!["settings"]!["baud"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task ToolsList_SerialConfigureSchemaListsThePanelValues()
+    {
+        using McpServerHostedService server = CreateServer();
+
+        string response = await server.HandleJsonRpcAsync("""{"jsonrpc":"2.0","id":5,"method":"tools/list"}""");
+        JsonArray tools = JsonNode.Parse(response)!["result"]!["tools"]!.AsArray();
+        JsonObject schema = tools.Select(t => t!.AsObject()).Single(t => t["name"]!.GetValue<string>() == "emulator_control")["inputSchema"]!.AsObject();
+        JsonObject properties = schema["properties"]!.AsObject();
+
+        Assert.Equal(SerialLineOptions.BaudRates,
+            properties["baud"]!["enum"]!.AsArray().Select(v => v!.GetValue<int>()).ToArray());
+        Assert.Equal(SerialLineOptions.Formats,
+            properties["format"]!["enum"]!.AsArray().Select(v => v!.GetValue<string>()).ToArray());
+    }
+
     private sealed class FakeEmulator :
         IEmulatorRuntimeController,
         IEmulatorDisplayOptions,
@@ -428,8 +482,13 @@ public sealed class McpServerTests
         IEmulatorCartridgeController,
         IEmulatorExpansionController,
         IEmulatorMicrodriveController,
-        IEmulatorDebuggerController
+        IEmulatorDebuggerController,
+        IEmulatorSerialHost
     {
+        public SerialPortViewModel Serial { get; } = new(new SerialLink([]), new LocalizationService(), () => true);
+
+        IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
+
         private string? _cartridge;
 
         public IReadOnlyList<EmulatorMicrodrive> Microdrives => [new(0, _cartridge, _cartridge is null ? 0 : 10, false, _protected, _unsaved)];

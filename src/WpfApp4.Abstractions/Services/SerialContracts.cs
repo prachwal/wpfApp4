@@ -32,6 +32,17 @@ public interface ISerialWirePlug;
 
 public sealed record SerialLineSnapshot(bool Dtr, bool Rts, bool Cts, bool Dsr, bool Dcd, bool Ri);
 
+/// <summary>The port kind that last served the cable: <see cref="Bytes"/> passes bytes only, <see cref="Lines"/> applies the line settings.</summary>
+public enum SerialRoute { Unknown, Bytes, Lines }
+
+/// <summary>The line speeds and formats the Port RS-232 panel offers; MCP accepts only these.</summary>
+public static class SerialLineOptions
+{
+    public static IReadOnlyList<int> BaudRates { get; } = [50, 110, 300, 600, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400];
+
+    public static IReadOnlyList<string> Formats { get; } = ["8N1", "8N2", "8E1", "8O1", "7E1", "7O1", "7N2"];
+}
+
 /// <summary>The line format the far end uses and whether RTS/CTS flow control is honored.</summary>
 public sealed record SerialConfiguration(int Baud, string Format, bool RtsCtsFlow);
 
@@ -71,7 +82,7 @@ public sealed class SerialLink : IDisposable
     private long _framingErrors;
     private long _parityErrors;
     private SerialControlLines _computerLines;
-    private bool _usesLineSettings;
+    private SerialRoute _route;
 
     public SerialLink(IEnumerable<ISerialPeripheralFactory> factories)
     {
@@ -170,13 +181,16 @@ public sealed class SerialLink : IDisposable
     }
 
     /// <summary>True when the last port served was a line-aware one (<see cref="SerialSocket.Serve(ISerialMachinePort?)"/>).</summary>
-    public bool UsesLineSettings
+    public bool UsesLineSettings => Route == SerialRoute.Lines;
+
+    /// <summary>Which kind of port the machine last served the cable with; <see cref="SerialRoute.Unknown"/> before any frame.</summary>
+    public SerialRoute Route
     {
         get
         {
             lock (_gate)
             {
-                return _usesLineSettings;
+                return _route;
             }
         }
     }
@@ -330,11 +344,11 @@ public sealed class SerialLink : IDisposable
     }
 
     /// <summary>Set by the socket: whether the port it serves is line-aware.</summary>
-    internal void SetLineSettingsUse(bool value)
+    internal void SetRoute(SerialRoute route)
     {
         lock (_gate)
         {
-            _usesLineSettings = value;
+            _route = route;
         }
     }
 
@@ -469,7 +483,7 @@ public sealed class SerialSocket
             Link?.Pump(deliver);
         }
 
-        Link?.SetLineSettingsUse(false);
+        Link?.SetRoute(SerialRoute.Bytes);
     }
 
     /// <summary>
@@ -503,7 +517,7 @@ public sealed class SerialSocket
             return;
         }
 
-        link.SetLineSettingsUse(true);
+        link.SetRoute(SerialRoute.Lines);
         if (link.AttachedId != _lineAttachedId)
         {
             _lineAttachedId = link.AttachedId;
