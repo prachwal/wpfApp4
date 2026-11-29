@@ -41,6 +41,11 @@ Numery linii z 2026-11-28; szukaj po `Atari800` / `atari800`.
   `ICbmModifierKeys`; bez tego `send_text` odrzuca `{CTRL+x}` (wzór: PET).
 - Test dyskowy czy taśmowy musi czyścić ekran przed `RUN` i sprawdzać bajty pliku: w źródle PET oczekiwany napis
   był na ekranie od wpisania programu i test przechodził mimo uszkodzonego `SAVE`.
+- RS-232: rdzeń daje urządzenie `rs232` (`IConsoleEndpoint`: bajt wychodzący jako zdarzenie, `TryEnqueueInput`).
+  Sesja ma `SerialSocket` i woła `Serve` w pętli emulacji, a ViewModel ma `SerialPortViewModel`
+  (`IEmulatorSerialHost`) i widok `SerialPortCard`; `CbmViewModel` robi to za moduły Commodore. Urządzenie po drugiej
+  stronie kabla to `ISerialPeripheral` + `ISerialPeripheralFactory` zarejestrowana w dowolnym module (wzór:
+  `WpfApp4.Modules.SerialDevices`); napis nazwy z `NameKey` dodaj w obu resx.
 - Klawisze bez znaku w terminalu (F1, trzymany CTRL): ViewModel implementuje `IConsoleKeyHandler`.
 - Maszyna tekstowa: terminal `Emu.Abstractions.Terminal.TextScreen` (80x25) i `TextCellRenderer.Render`.
   Inny CPU niż 6502: sesja nadpisuje `CpuArchitecture` i `FormatRegisters`, ViewModel `DebuggerButtonText`.

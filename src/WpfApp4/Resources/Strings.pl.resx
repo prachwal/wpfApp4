@@ -1679,7 +1679,7 @@
     <value>Brak ROM-ów VIC-20 w roms/vic20: {0}</value>
   </data>
   <data name="Vic20_Limitations" xml:space="preserve">
-    <value>Nieemulowane: procesor stacji 1541 (turbo, G64) i RS-232 na porcie użytkownika.</value>
+    <value>Nieemulowane: procesor stacji 1541 (turbo, G64).</value>
   </data>
   <data name="Nav_Plus4" xml:space="preserve">
     <value>Commodore Plus/4</value>
@@ -1712,7 +1712,7 @@
     <value>Wbudowane programy 3-plus-1 są dostępne (wpisz SYS 1525).</value>
   </data>
   <data name="Plus4_Limitations" xml:space="preserve">
-    <value>Nieemulowane: procesor stacji 1541 (turbo, G64), RS-232 (ACIA 6551) i port użytkownika.</value>
+    <value>Nieemulowane: procesor stacji 1541 (turbo, G64) i port użytkownika.</value>
   </data>
   <data name="Cbm_AllowDiskWrites" xml:space="preserve">
     <value>Pozwól zapisywać do pliku dyskietki</value>
@@ -1796,7 +1796,7 @@
     <value>Pisz na PET</value>
   </data>
   <data name="Pet_DiskHint" xml:space="preserve">
-    <value>Stacja IEEE-488: D64, D80 (tylko odczyt) i pojedyncze pliki PRG (tylko odczyt). BASIC 4 ma DIRECTORY i DLOAD"NAZWA"; starsze modele używają LOAD"NAZWA",8.</value>
+    <value>Stacja IEEE-488: D64 (programy i pliki sekwencyjne, zapis tylko po zezwoleniu), D80 i pojedyncze pliki PRG (tylko odczyt). BASIC 4 ma DIRECTORY i DLOAD"NAZWA"; starsze modele używają LOAD"NAZWA",8.</value>
   </data>
   <data name="Pet_DiskFilter" xml:space="preserve">
     <value>Dyskietki PET (*.d64;*.d80;*.prg)|*.d64;*.d80;*.prg</value>
@@ -1817,7 +1817,7 @@
     <value>Debuguj 6809</value>
   </data>
   <data name="Pet_SuperPetNotes" xml:space="preserve">
-    <value>SuperPET: menu Waterloo wczytuje języki z dyskietki. Nie da się zapisać plików sekwencyjnych ani wpisać wielkich liter i symboli APL, a w trybie 6809 debugger pokazuje bajty zamiast deasemblacji.</value>
+    <value>SuperPET: menu Waterloo wczytuje języki z dyskietki. W microBASIC „save” zapisuje program, a „old” go wczytuje. Wielkie litery działają zwyczajnie; w microAPL wpisz lub wklej symbole APL (⍳ ⍴ ← × ÷).</value>
   </data>
   <data name="Serial_Header" xml:space="preserve">
     <value>Port RS-232</value>

@@ -604,7 +604,7 @@
       },
       "platformSpecificTodo": [
         "Brak emulacji procesora stacji 1541 (Exact 1541, turbo, zabezpieczenia, G64); stacja 8 działa na poziomie KERNAL-a.",
-        "RS-232 na porcie użytkownika jest w rdzeniu, ale moduł nie udostępnia go w UI ani przez MCP.",
+        "RS-232 (wirtualny kabel) działa przez KERNAL; po OPEN dwa pierwsze odebrane bajty bywają gubione lub przekłamane (KERNAL, nie porównano ze sprzętem).",
         "Paddle i pióro świetlne są w rdzeniu, ale bez UI i MCP.",
         "Stan dyskietki, kasety i klawiatury nie trafia do save state; z włożonym kartridżem zapisu stanu nie ma."
       ]
@@ -658,7 +658,7 @@
       },
       "platformSpecificTodo": [
         "Brak emulacji procesora stacji 1541 (Exact 1541, turbo, zabezpieczenia, G64); stacja 8 działa na poziomie KERNAL-a.",
-        "ACIA 6551 (RS-232) i port użytkownika 6529 są w rdzeniu, ale moduł nie udostępnia ich w UI ani przez MCP.",
+        "RS-232 (ACIA 6551, wirtualny kabel) tylko w profilach Plus/4; port użytkownika 6529 jest w rdzeniu bez UI i MCP.",
         "RAM stały dla modelu (Plus/4 64 KB, C16 i C116 16 KB); rozszerzenia pamięci C16 nie są dostępne w UI.",
         "Brak przycisku RESET z przytrzymanym RUN/STOP (wejście do monitora w ten sposób).",
         "Stan dyskietki, kasety i klawiatury nie trafia do save state; z włożonym kartridżem zapisu stanu nie ma."
@@ -708,9 +708,9 @@
         "cpuRamDebugger": "implemented"
       },
       "platformSpecificTodo": [
-        "SuperPET: brak zapisu plików SEQ (save w językach Waterloo kończy się błędem), nie da się wpisać wielkich liter i symboli APL, w trybie 6809 debugger nie deasembluje, ACIA 6551 bez UI i MCP.",
+        "SuperPET: bez symboli APL składanych z dwóch znaków; użycia RS-232 przez programy Waterloo nie badano.",
         "PET nie ma portu joysticka ani złącza kartridży, więc moduł nie wystawia tych kontraktów.",
-        "Stacja IEEE-488 bez emulacji procesora: brak zapisu plików SEQ z BASIC-a, plików REL i komend blokowych; D80 i PRG tylko do odczytu.",
+        "Stacja IEEE-488 bez emulacji procesora: brak plików REL i komend blokowych; D80 i PRG tylko do odczytu.",
         "BASIC 1 (2001-8) nie zapisuje na dyskietkę, co odpowiada znanemu błędowi IEEE-488 tego ROM-u.",
         "Drugi magnetofon i port użytkownika są w rdzeniu, ale bez UI i MCP.",
         "Stan dyskietki, kasety, klawiatury i trwającej transmisji IEEE-488 nie trafia do save state."

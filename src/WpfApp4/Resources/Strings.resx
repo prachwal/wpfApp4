@@ -1679,7 +1679,7 @@
     <value>Missing VIC-20 ROMs in roms/vic20: {0}</value>
   </data>
   <data name="Vic20_Limitations" xml:space="preserve">
-    <value>Not emulated: the real 1541 CPU (fast loaders, G64) and RS-232 on the user port.</value>
+    <value>Not emulated: the real 1541 CPU (fast loaders, G64).</value>
   </data>
   <data name="Nav_Plus4" xml:space="preserve">
     <value>Commodore Plus/4</value>
@@ -1712,7 +1712,7 @@
     <value>The built-in 3-plus-1 programs are available (type SYS 1525).</value>
   </data>
   <data name="Plus4_Limitations" xml:space="preserve">
-    <value>Not emulated: the real 1541 CPU (fast loaders, G64), RS-232 (ACIA 6551) and the user port.</value>
+    <value>Not emulated: the real 1541 CPU (fast loaders, G64) and the user port.</value>
   </data>
   <data name="Cbm_AllowDiskWrites" xml:space="preserve">
     <value>Allow writing to the disk file</value>
@@ -1796,7 +1796,7 @@
     <value>Type on the PET</value>
   </data>
   <data name="Pet_DiskHint" xml:space="preserve">
-    <value>IEEE-488 drive: D64, D80 (read only) and single PRG files (read only). BASIC 4 has DIRECTORY and DLOAD"NAME"; older models use LOAD"NAME",8.</value>
+    <value>IEEE-488 drive: D64 (programs and sequential files, written only when allowed), D80 and single PRG files (read only). BASIC 4 has DIRECTORY and DLOAD"NAME"; older models use LOAD"NAME",8.</value>
   </data>
   <data name="Pet_DiskFilter" xml:space="preserve">
     <value>PET disks (*.d64;*.d80;*.prg)|*.d64;*.d80;*.prg</value>
@@ -1817,7 +1817,7 @@
     <value>Debug 6809</value>
   </data>
   <data name="Pet_SuperPetNotes" xml:space="preserve">
-    <value>SuperPET: the Waterloo menu loads languages from disk. Sequential files cannot be saved, capital letters and APL symbols cannot be typed, and in 6809 mode the debugger shows bytes instead of a disassembly.</value>
+    <value>SuperPET: the Waterloo menu loads languages from disk. In microBASIC "save" writes your program and "old" reads it back. Capital letters work as usual; in microAPL type or paste APL symbols (⍳ ⍴ ← × ÷).</value>
   </data>
   <data name="Serial_Header" xml:space="preserve">
     <value>RS-232 port</value>

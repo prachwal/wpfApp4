@@ -24,9 +24,16 @@ Testy językowe szukają dyskietek w `E:\emulators\personal-004\roms\pet\test-di
   wektory MAME w testach tych kodów nie obejmują).
 - Reset programowy ACIA zostawia rejestr sterujący (karta R6551); źródło zerowało wszystko.
 - Zapis stanu obejmuje oba procesory, banki RAM, rejestry płytki, klucz 6702 i ACIA (w źródle go nie było).
-- Ograniczenia: brak zapisu plików SEQ, więc `save` w językach Waterloo kończy się `Unable to open file` bez zmiany
-  obrazu; z klawiatury nie da się wpisać wielkich liter ani symboli APL; klucz 6702 odtwarza model z VICE (brak
-  publicznej karty katalogowej); ACIA nie ma UI ani MCP.
+- Klawiatura w Waterloo: wielka litera to Shift. W microAPL (6809 i CA2 w stanie wysokim) obowiązuje układ APL,
+  a `AplCharacterSet` zamienia symbole Unicode i ich zwykłe odpowiedniki (`-` `*` `|` `~`) na klawisze i z powrotem
+  dla `screenText`. Tabelę odczytano z glifów generatora 901640-01 i z reakcji klawiszy w microAPL. Symboli
+  składanych z dwóch znaków (nadpisywanie) nie ma.
+- Debugger w trybie 6809 deasembluje (`Disassembler6809`, długości sprawdzone na wektorach MAME).
+- Zapis na D64: Waterloo otwiera pliki jak `@0:x,SEQ,W`. W microBASIC `save` zapisuje źródło, a wczytuje je `old`
+  (`load` oczekuje pliku PRG).
+- RS-232 (ACIA 6551) ma wirtualny kabel: `emulator_control` `serial_attach` i panel „Port RS-232”. Sprawdzony z BASIC 4
+  w położeniu 6502; użycia portu przez programy Waterloo nie badano.
+- Ograniczenia: klucz 6702 odtwarza model z VICE (brak publicznej karty katalogowej).
 - Testy źródłowe: przeniesione `SuperPetMachineTests`, `Cpu6809Tests` i `M6809VectorTests` (wektory `neetandev/m6809`,
   MIT-0). Zamiast `LocalWaterloo_ShouldRunMicroBasicAndMicroPascal` (ścieżki z `.tmp-test-out`, pułapki w ROM-ie)
   są `SuperPetRealRomTests`; `Cpu6809AluDemo` należy do T13.
@@ -64,8 +71,9 @@ Tylko lokalnie w ignorowanym przez git `roms/pet/`; nie są częścią repozytor
 - Klawiatura graficzna (2001, 4032) i biznesowa (8032, 8096); pozycje klawiszy pochodzą z tabeli EDIT ROM-u.
   PET nie ma klawiszy funkcyjnych, CTRL ani C=, portu joysticka ani złącza kartridży.
 - Stacja 8 na IEEE-488 działa na poziomie protokołu i CBM DOS (nie emuluje procesora stacji): D64 (odczyt i zapis),
-  D80 (tylko odczyt), PRG jako dyskietka z jednym plikiem (tylko odczyt). Z plików działa `LOAD`/`SAVE` programów i odczyt
-  przez kanały; zapis plików SEQ z BASIC-a (`OPEN ...,"X,S,W"`), pliki REL i komendy bezpośrednie bloków nie działają.
+  D80 (tylko odczyt), PRG jako dyskietka z jednym plikiem (tylko odczyt). Każdy kanał ma własny plik;
+  działają `LOAD`/`SAVE` oraz odczyt, zapis i dopisywanie plików SEQ i USR (`OPEN ...,"X,S,W"`). Zapisywany plik trafia
+  na obraz przy `CLOSE`; reset albo wysunięcie dyskietki go porzuca. Pliki REL i komendy bezpośrednie bloków nie działają.
   Komendy kanału 15: `I`, `S`, `R`, `V`.
 - BASIC 1 (2001-8) nie zapisuje na dyskietkę: po nazwie pliku nie zwalnia ATN i dane idą jako komendy. To zgadza się
   ze znanym błędem IEEE-488 w BASIC 1.0 (stacje wymagały BASIC 2); nie porównywano z prawdziwym sprzętem.
