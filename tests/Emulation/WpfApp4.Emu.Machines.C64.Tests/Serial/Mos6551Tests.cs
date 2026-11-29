@@ -476,6 +476,41 @@ public sealed class Mos6551Tests
         Assert.Equal(chip.CaptureState(), copy.CaptureState());
     }
 
+    /// <summary>A hand-made state can carry line settings no chip can run; restoring one must not throw on the emulation thread.</summary>
+    [Theory]
+    [InlineData("TransmitOwn", 0, 8)]
+    [InlineData("ReceiveOwn", 0, 8)]
+    [InlineData("TransmitFar", 0, 8)]
+    [InlineData("ReceiveFar", 0, 8)]
+    [InlineData("ReceiveOwn", 9600, 0)]
+    [InlineData("TransmitFar", 9600, 12)]
+    public void RestoredInvalidLineSettings_DoNotThrowWhileAFrameIsInFlight(string field, int baud, int dataBits)
+    {
+        var chip = Chip();
+        chip.Write(0, 0x41);
+        Run(chip, 4); // 0x41 is shifting
+        chip.TrySendToComputer(0x55);
+        Run(chip, 500); // 0x55 is being received
+        var source = chip.CaptureState();
+        var bad = new SerialLineSettings(baud, dataBits);
+        var changed = field switch
+        {
+            "TransmitOwn" => source with { TransmitOwn = bad },
+            "ReceiveOwn" => source with { ReceiveOwn = bad },
+            "TransmitFar" => source with { TransmitFar = bad },
+            _ => source with { ReceiveFar = bad },
+        };
+        var state = changed with { Command = (byte)(changed.Command | 0x10) }; // echo: the far settings also time the echoed byte
+
+        var copy = Chip();
+        copy.RestoreState(state);
+        copy.FarReceived += _ => { }; // the far end's view of a transmitted byte is only computed when someone listens
+        copy.TrySendToComputer(0x33); // a new incoming frame is timed with the far settings
+
+        var error = Record.Exception(() => Run(copy, 50_000));
+        Assert.Null(error);
+    }
+
     [Fact]
     public void IdleChip_WithInterruptsEnabled_DoesNotAllocatePerCycle()
     {

@@ -355,13 +355,30 @@ public sealed class Mos6551 : IDevice, ISerialMachinePort
         _fromEndpoint = state.FromEndpoint;
 
         // Older states carry no latches; the current registers are the best available guess for them.
-        _txOwn = state.TransmitOwn ?? ChipSettings ?? SerialLineSettings.Default;
-        _txFar = state.TransmitFar ?? _txOwn;
+        // A hand-made state can carry settings no chip can run (a zero baud rate divides by zero); those fall back as if absent.
+        _txOwn = Runnable(state.TransmitOwn) ?? ChipSettings ?? SerialLineSettings.Default;
+        _txFar = Runnable(state.TransmitFar) ?? _txOwn;
         _txWire = state.TransmitWire;
-        _rxOwn = state.ReceiveOwn ?? ChipSettings ?? SerialLineSettings.Default;
-        _rxFar = state.ReceiveFar ?? _rxOwn;
+        _rxOwn = Runnable(state.ReceiveOwn) ?? ChipSettings ?? SerialLineSettings.Default;
+        _rxFar = Runnable(state.ReceiveFar) ?? _rxOwn;
         _rxWire = state.ReceiveWire;
         _lines = _lines with { Dcd = !state.DcdHigh, Dsr = !state.DsrHigh };
+    }
+
+    /// <summary>The settings unchanged when the chip can run them (the same rules as the panel), otherwise null.</summary>
+    private static SerialLineSettings? Runnable(SerialLineSettings? settings)
+    {
+        if (settings is null) return null;
+        var parity = settings.Parity switch
+        {
+            SerialParity.None => 'N',
+            SerialParity.Even => 'E',
+            SerialParity.Odd => 'O',
+            SerialParity.Mark => 'M',
+            SerialParity.Space => 'S',
+            _ => '?',
+        };
+        return SerialLineSettings.TryParse(settings.Baud, $"{settings.DataBits}{parity}{settings.StopBits}", out var valid) ? valid : null;
     }
 }
 
