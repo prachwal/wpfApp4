@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Windows.Controls;
 using System.Windows.Input;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -864,6 +865,41 @@ public sealed class McpServerTests
         {
             await server.StopAsync(CancellationToken.None);
         }
+    }
+
+    /// <summary>
+    /// A window that cannot take keyboard focus (here: never shown; live: minimized) still has to move its logical focus,
+    /// because keyboard_send falls back to it. Otherwise the keys go to whatever was focused before.
+    /// </summary>
+    [Fact]
+    public void FocusElement_WithoutKeyboardFocus_MovesLogicalFocusAwayFromThePreviousElement()
+    {
+        Exception? failure = null;
+        Thread thread = new(() =>
+        {
+            try
+            {
+                ComboBox previous = new();
+                Border screen = new() { Focusable = true };
+                StackPanel scope = new();
+                scope.Children.Add(previous);
+                scope.Children.Add(screen);
+                FocusManager.SetIsFocusScope(scope, true);
+                FocusManager.SetFocusedElement(scope, previous);
+
+                WpfUiAutomationBridge.FocusElement(screen);
+
+                Assert.Same(screen, FocusManager.GetFocusedElement(scope));
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        Assert.Null(failure);
     }
 
     private static int GetFreeTcpPort()

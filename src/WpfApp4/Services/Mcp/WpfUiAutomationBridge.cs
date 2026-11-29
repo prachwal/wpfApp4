@@ -295,11 +295,12 @@ public static class WpfUiAutomationBridge
                     return ExecuteToggle(target, matchedPath);
 
                 case "focus":
-                    if (target is UIElement uiElement)
+                    if (target is UIElement { Focusable: true, IsEnabled: true } uiElement)
                     {
-                        uiElement.Focus();
-                        Keyboard.Focus(uiElement);
-                        return new UiInteractResult(true, "Element focused.", matchedPath);
+                        return new UiInteractResult(
+                            true,
+                            FocusElement(uiElement) ? "Element focused." : "Element has logical focus only: the window has no keyboard focus.",
+                            matchedPath);
                     }
 
                     return new UiInteractResult(false, $"Element '{target.GetType().Name}' is not focusable.", matchedPath);
@@ -311,6 +312,24 @@ public static class WpfUiAutomationBridge
                     return new UiInteractResult(false, $"Unsupported interaction action '{action}'.", matchedPath);
             }
         }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Focuses an element and returns whether keyboard focus reached it. A minimized or background window cannot take
+    /// keyboard focus, and <see cref="UIElement.Focus"/> then leaves the logical focus on whatever had it before, which
+    /// is where keyboard_send would deliver the keys. So the logical focus is always moved too.
+    /// </summary>
+    public static bool FocusElement(UIElement element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        element.Focus();
+        Keyboard.Focus(element);
+        if (element.Focusable && element.IsEnabled)
+        {
+            FocusManager.SetFocusedElement(FocusManager.GetFocusScope(element), element);
+        }
+
+        return element.IsKeyboardFocusWithin;
     }
 
     public static Task<UiInteractResult> SendKeyboardAsync(
