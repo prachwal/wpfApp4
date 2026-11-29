@@ -78,7 +78,7 @@ public static class C64CycleMachine
         var vicRegisters = new C64VicIIRegisters();
         bus.AttachVic(vicRegisters);
         var cpu = new Cpu6502(bus);
-        var hostCpu = new HostCpu(cpu);
+        var hostCpu = new HostCpu(cpu, bus);
         var host = new C64CycleHost(hostCpu, bus);
         var cias = new C64CiaPair(cia1, cia2, host);
         keyboard.RestoreChanged += pressed => host.SetRestoreKeyPressed(pressed);
@@ -116,7 +116,7 @@ public static class C64CycleMachine
     }
 
     /// <summary>Adapter 6502 z projektu na CPU widziany przez host cykli: RDY wstrzymuje odczyty, linie IRQ/NMI.</summary>
-    private sealed class HostCpu(Cpu6502 cpu) : IC64HostCpu
+    private sealed class HostCpu(Cpu6502 cpu, C64CycleBus bus) : IC64HostCpu
     {
         private bool _nmiHigh = true;
 
@@ -129,7 +129,9 @@ public static class C64CycleMachine
         {
             // AEC nisko = VIC wlada phi2; w tym profilu zawsze towarzyszy mu RDY nisko, wiec procesor i tak stoi na odczycie.
             cpu.Rdy = rdyHigh && !DmaStalling;
+            bus.BaLow = !rdyHigh;
             var cycle = cpu.Tick();
+            bus.BaLow = false;
             LastBusTransfer = new Mos6502BusTransfer((ushort)cycle.Address, cycle.IsWrite, cycle.Value, Mos6502TickResult.Advanced);
             return cpu.Halted ? Mos6502TickResult.Halted : Mos6502TickResult.Advanced;
         }

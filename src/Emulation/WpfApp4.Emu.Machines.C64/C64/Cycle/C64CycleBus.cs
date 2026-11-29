@@ -465,8 +465,15 @@ public sealed class C64CycleBus : IBus, IDevice, IC64MachineDisplay, IJoystickIn
         }
     }
 
+    /// <summary>
+    /// BA is low during the CPU cycle in progress. The PLA selects I/O for a read only while BA is high (each of its
+    /// I/O read terms holds BA, the write terms do not), so the reads the stopped 6510 repeats never reach a chip.
+    /// </summary>
+    internal bool BaLow { get; set; }
+
     private byte ReadIo(uint address)
     {
+        if (BaLow) return 0xFF; // the CPU does not take the value of a read it repeats
         if (IsSecondSidAddress(address)) return _secondSid!.Read(address & 0x1F);
         return address switch
         {
