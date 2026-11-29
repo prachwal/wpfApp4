@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- What the VIC-20 and Plus/4 modules (and later the PET) share. The name matches WpfApp4.Emu.*.dll on purpose:
+       WpfApp4.csproj copies such dependencies next to each module. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>WpfApp4.Emu.Cbm.Hosting</RootNamespace>
+    <AssemblyName>WpfApp4.Emu.Cbm.Hosting</AssemblyName>
+    <!-- WPF ThemeMode API is marked experimental (WPF0001) in .NET 9/10 -->
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\WpfApp4.Abstractions\WpfApp4.Abstractions.csproj">
+      <Private>false</Private>
+    </ProjectReference>
+    <ProjectReference Include="..\WpfApp4.Emu.Abstractions\WpfApp4.Emu.Abstractions.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Runtime\WpfApp4.Emu.Runtime.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Cpu.Mos6502\WpfApp4.Emu.Cpu.Mos6502.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Devices.C64\WpfApp4.Emu.Devices.C64.csproj" />
+  </ItemGroup>
+
+</Project>

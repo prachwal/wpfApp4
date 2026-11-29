@@ -211,7 +211,7 @@ public sealed class Plus4ViewModelTests : IDisposable
         Assert.True(vm.TapeControl("eject"));
         Assert.True(vm.LoadTape(tape));
         Assert.False(vm.TapeControl("record"));
-        Assert.Equal("Plus4_TapeProtected", vm.StatusMessage);
+        Assert.Equal("Cbm_TapeProtected", vm.StatusMessage);
     }
 
     /// <summary>BASIC 3.5 reads the sticks through the TED keyboard latch; each port is selected on its own.</summary>

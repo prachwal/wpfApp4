@@ -203,7 +203,7 @@ public sealed class Vic20ViewModelTests : IDisposable
         Assert.True(vm.TapeControl("eject"));
         Assert.True(vm.LoadTape(tape));
         Assert.False(vm.TapeControl("record"));
-        Assert.Equal("Vic20_TapeProtected", vm.StatusMessage);
+        Assert.Equal("Cbm_TapeProtected", vm.StatusMessage);
     }
 
     [Vic20RomFact]

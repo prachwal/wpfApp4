@@ -1657,80 +1657,11 @@
   <data name="Vic20_RamA000" xml:space="preserve">
     <value>8 KB pod $A000</value>
   </data>
-  <data name="Vic20_DiskHeader" xml:space="preserve">
-    <value>Stacja dysków 8</value>
-  </data>
   <data name="Vic20_DiskHint" xml:space="preserve">
     <value>Obrazy D64 i pojedyncze pliki PRG. LOAD"*",8,1 i SAVE"NAZWA",8.</value>
   </data>
-  <data name="Vic20_AllowDiskWrites" xml:space="preserve">
-    <value>Pozwól zapisywać do pliku dyskietki</value>
-  </data>
-  <data name="Vic20_NoDisk" xml:space="preserve">
-    <value>Brak dyskietki</value>
-  </data>
-  <data name="Vic20_InsertDiskButton" xml:space="preserve">
-    <value>Włóż dyskietkę…</value>
-  </data>
-  <data name="Vic20_EjectButton" xml:space="preserve">
-    <value>Wysuń</value>
-  </data>
-  <data name="Vic20_DiskInsertedFormat" xml:space="preserve">
-    <value>Włożono dyskietkę: {0}</value>
-  </data>
-  <data name="Vic20_DiskFilter" xml:space="preserve">
-    <value>Dyskietki VIC-20 (*.d64;*.prg)|*.d64;*.prg</value>
-  </data>
-  <data name="Vic20_TapeHeader" xml:space="preserve">
-    <value>Magnetofon</value>
-  </data>
-  <data name="Vic20_TapeHint" xml:space="preserve">
-    <value>Kasety TAP. Istniejący plik jest chroniony przed zapisem; nowa kaseta pozwala na zapis.</value>
-  </data>
-  <data name="Vic20_NoTape" xml:space="preserve">
-    <value>Brak kasety</value>
-  </data>
-  <data name="Vic20_InsertTapeButton" xml:space="preserve">
-    <value>Włóż kasetę…</value>
-  </data>
-  <data name="Vic20_NewTapeButton" xml:space="preserve">
-    <value>Nowa kaseta…</value>
-  </data>
-  <data name="Vic20_TapePlayButton" xml:space="preserve">
-    <value>Odtwarzaj</value>
-  </data>
-  <data name="Vic20_TapeRecordButton" xml:space="preserve">
-    <value>Nagrywaj</value>
-  </data>
-  <data name="Vic20_TapeStopButton" xml:space="preserve">
-    <value>Stop</value>
-  </data>
-  <data name="Vic20_TapeRewindButton" xml:space="preserve">
-    <value>Przewiń</value>
-  </data>
-  <data name="Vic20_TapeInsertedFormat" xml:space="preserve">
-    <value>Włożono kasetę: {0}</value>
-  </data>
-  <data name="Vic20_TapeProtected" xml:space="preserve">
-    <value>Kaseta jest chroniona przed zapisem. Użyj Nowa kaseta.</value>
-  </data>
-  <data name="Vic20_TapeExists" xml:space="preserve">
-    <value>Plik już istnieje. Wybierz nową nazwę.</value>
-  </data>
-  <data name="Vic20_TapeFilter" xml:space="preserve">
-    <value>Kasety VIC-20 (*.tap)|*.tap</value>
-  </data>
-  <data name="Vic20_CartridgeHeader" xml:space="preserve">
-    <value>Kartridż</value>
-  </data>
   <data name="Vic20_CartridgeHint" xml:space="preserve">
     <value>Obrazy CRT, PRG lub surowe 4/8 KB. Włożenie i wyjęcie resetuje maszynę.</value>
-  </data>
-  <data name="Vic20_InsertCartridgeButton" xml:space="preserve">
-    <value>Włóż kartridż…</value>
-  </data>
-  <data name="Vic20_CartridgeInsertedFormat" xml:space="preserve">
-    <value>Włożono kartridż: {0}</value>
   </data>
   <data name="Vic20_CartridgeFilter" xml:space="preserve">
     <value>Kartridże VIC-20 (*.crt;*.prg;*.bin;*.a0)|*.crt;*.prg;*.bin;*.a0</value>
@@ -1744,12 +1675,6 @@
   <data name="Vic20_RestoreButton" xml:space="preserve">
     <value>RESTORE</value>
   </data>
-  <data name="Vic20_RecordWavButton" xml:space="preserve">
-    <value>Nagrywaj / zatrzymaj WAV</value>
-  </data>
-  <data name="Vic20_PastePendingFormat" xml:space="preserve">
-    <value>Znaki czekające na wpisanie: {0}</value>
-  </data>
   <data name="Vic20_RomMissingFormat" xml:space="preserve">
     <value>Brak ROM-ów VIC-20 w roms/vic20: {0}</value>
   </data>
@@ -1762,80 +1687,11 @@
   <data name="Plus4_InputLabel" xml:space="preserve">
     <value>Pisz na Commodore</value>
   </data>
-  <data name="Plus4_DiskHeader" xml:space="preserve">
-    <value>Stacja dysków 8</value>
-  </data>
   <data name="Plus4_DiskHint" xml:space="preserve">
     <value>Obrazy D64 i pojedyncze pliki PRG. DLOAD"*" i DSAVE"NAZWA".</value>
   </data>
-  <data name="Plus4_AllowDiskWrites" xml:space="preserve">
-    <value>Pozwól zapisywać do pliku dyskietki</value>
-  </data>
-  <data name="Plus4_NoDisk" xml:space="preserve">
-    <value>Brak dyskietki</value>
-  </data>
-  <data name="Plus4_InsertDiskButton" xml:space="preserve">
-    <value>Włóż dyskietkę…</value>
-  </data>
-  <data name="Plus4_EjectButton" xml:space="preserve">
-    <value>Wysuń</value>
-  </data>
-  <data name="Plus4_DiskInsertedFormat" xml:space="preserve">
-    <value>Włożono dyskietkę: {0}</value>
-  </data>
-  <data name="Plus4_DiskFilter" xml:space="preserve">
-    <value>Dyskietki Commodore (*.d64;*.prg)|*.d64;*.prg</value>
-  </data>
-  <data name="Plus4_TapeHeader" xml:space="preserve">
-    <value>Magnetofon</value>
-  </data>
-  <data name="Plus4_TapeHint" xml:space="preserve">
-    <value>Kasety TAP. Istniejący plik jest chroniony przed zapisem; nowa kaseta pozwala na zapis.</value>
-  </data>
-  <data name="Plus4_NoTape" xml:space="preserve">
-    <value>Brak kasety</value>
-  </data>
-  <data name="Plus4_InsertTapeButton" xml:space="preserve">
-    <value>Włóż kasetę…</value>
-  </data>
-  <data name="Plus4_NewTapeButton" xml:space="preserve">
-    <value>Nowa kaseta…</value>
-  </data>
-  <data name="Plus4_TapePlayButton" xml:space="preserve">
-    <value>Odtwarzaj</value>
-  </data>
-  <data name="Plus4_TapeRecordButton" xml:space="preserve">
-    <value>Nagrywaj</value>
-  </data>
-  <data name="Plus4_TapeStopButton" xml:space="preserve">
-    <value>Stop</value>
-  </data>
-  <data name="Plus4_TapeRewindButton" xml:space="preserve">
-    <value>Przewiń</value>
-  </data>
-  <data name="Plus4_TapeInsertedFormat" xml:space="preserve">
-    <value>Włożono kasetę: {0}</value>
-  </data>
-  <data name="Plus4_TapeProtected" xml:space="preserve">
-    <value>Kaseta jest chroniona przed zapisem. Użyj Nowa kaseta.</value>
-  </data>
-  <data name="Plus4_TapeExists" xml:space="preserve">
-    <value>Plik już istnieje. Wybierz nową nazwę.</value>
-  </data>
-  <data name="Plus4_TapeFilter" xml:space="preserve">
-    <value>Kasety Commodore (*.tap)|*.tap</value>
-  </data>
-  <data name="Plus4_CartridgeHeader" xml:space="preserve">
-    <value>Kartridż</value>
-  </data>
   <data name="Plus4_CartridgeHint" xml:space="preserve">
     <value>Obrazy CRT, surowe 8-64 KB lub pliki okien (.c1l .c1h .c2l .c2h, zaznacz je razem). Włożenie i wyjęcie resetuje maszynę.</value>
-  </data>
-  <data name="Plus4_InsertCartridgeButton" xml:space="preserve">
-    <value>Włóż kartridż…</value>
-  </data>
-  <data name="Plus4_CartridgeInsertedFormat" xml:space="preserve">
-    <value>Włożono kartridż: {0}</value>
   </data>
   <data name="Plus4_CartridgeFilter" xml:space="preserve">
     <value>Kartridże (*.crt;*.bin;*.rom;*.c1l;*.c1h;*.c2l;*.c2h)|*.crt;*.bin;*.rom;*.c1l;*.c1h;*.c2l;*.c2h</value>
@@ -1849,12 +1705,6 @@
   <data name="Plus4_GamepadPort" xml:space="preserve">
     <value>Port gamepada</value>
   </data>
-  <data name="Plus4_RecordWavButton" xml:space="preserve">
-    <value>Nagrywaj / zatrzymaj WAV</value>
-  </data>
-  <data name="Plus4_PastePendingFormat" xml:space="preserve">
-    <value>Znaki czekające na wpisanie: {0}</value>
-  </data>
   <data name="Plus4_RomMissingFormat" xml:space="preserve">
     <value>Brak ROM-ów Plus/4 w roms/plus4: {0}</value>
   </data>
@@ -1863,5 +1713,80 @@
   </data>
   <data name="Plus4_Limitations" xml:space="preserve">
     <value>Nieemulowane: procesor stacji 1541 (turbo, G64), RS-232 (ACIA 6551) i port użytkownika.</value>
+  </data>
+  <data name="Cbm_AllowDiskWrites" xml:space="preserve">
+    <value>Pozwól zapisywać do pliku dyskietki</value>
+  </data>
+  <data name="Cbm_NoDisk" xml:space="preserve">
+    <value>Brak dyskietki</value>
+  </data>
+  <data name="Cbm_DiskHeader" xml:space="preserve">
+    <value>Stacja dysków 8</value>
+  </data>
+  <data name="Cbm_InsertDiskButton" xml:space="preserve">
+    <value>Włóż dyskietkę…</value>
+  </data>
+  <data name="Cbm_EjectButton" xml:space="preserve">
+    <value>Wysuń</value>
+  </data>
+  <data name="Cbm_DiskInsertedFormat" xml:space="preserve">
+    <value>Włożono dyskietkę: {0}</value>
+  </data>
+  <data name="Cbm_DiskFilter" xml:space="preserve">
+    <value>Dyskietki Commodore (*.d64;*.prg)|*.d64;*.prg</value>
+  </data>
+  <data name="Cbm_TapeHeader" xml:space="preserve">
+    <value>Magnetofon</value>
+  </data>
+  <data name="Cbm_TapeHint" xml:space="preserve">
+    <value>Kasety TAP. Istniejący plik jest chroniony przed zapisem; nowa kaseta pozwala na zapis.</value>
+  </data>
+  <data name="Cbm_NoTape" xml:space="preserve">
+    <value>Brak kasety</value>
+  </data>
+  <data name="Cbm_InsertTapeButton" xml:space="preserve">
+    <value>Włóż kasetę…</value>
+  </data>
+  <data name="Cbm_NewTapeButton" xml:space="preserve">
+    <value>Nowa kaseta…</value>
+  </data>
+  <data name="Cbm_TapePlayButton" xml:space="preserve">
+    <value>Odtwarzaj</value>
+  </data>
+  <data name="Cbm_TapeRecordButton" xml:space="preserve">
+    <value>Nagrywaj</value>
+  </data>
+  <data name="Cbm_TapeStopButton" xml:space="preserve">
+    <value>Stop</value>
+  </data>
+  <data name="Cbm_TapeRewindButton" xml:space="preserve">
+    <value>Przewiń</value>
+  </data>
+  <data name="Cbm_TapeInsertedFormat" xml:space="preserve">
+    <value>Włożono kasetę: {0}</value>
+  </data>
+  <data name="Cbm_TapeProtected" xml:space="preserve">
+    <value>Kaseta jest chroniona przed zapisem. Użyj Nowa kaseta.</value>
+  </data>
+  <data name="Cbm_TapeExists" xml:space="preserve">
+    <value>Plik już istnieje. Wybierz nową nazwę.</value>
+  </data>
+  <data name="Cbm_TapeFilter" xml:space="preserve">
+    <value>Kasety Commodore (*.tap)|*.tap</value>
+  </data>
+  <data name="Cbm_CartridgeHeader" xml:space="preserve">
+    <value>Kartridż</value>
+  </data>
+  <data name="Cbm_InsertCartridgeButton" xml:space="preserve">
+    <value>Włóż kartridż…</value>
+  </data>
+  <data name="Cbm_CartridgeInsertedFormat" xml:space="preserve">
+    <value>Włożono kartridż: {0}</value>
+  </data>
+  <data name="Cbm_RecordWavButton" xml:space="preserve">
+    <value>Nagrywaj / zatrzymaj WAV</value>
+  </data>
+  <data name="Cbm_PastePendingFormat" xml:space="preserve">
+    <value>Znaki czekające na wpisanie: {0}</value>
   </data>
 </root>

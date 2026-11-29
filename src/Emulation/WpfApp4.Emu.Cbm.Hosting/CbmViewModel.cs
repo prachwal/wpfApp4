@@ -1,0 +1,446 @@
+using System.ComponentModel;
+using System.Globalization;
+using System.IO;
+using System.Windows;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.Win32;
+using WpfApp4.Configuration;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Services;
+using WpfApp4.ViewModels;
+
+namespace WpfApp4.Emu.Cbm.Hosting;
+
+/// <summary>
+/// The shared raster machine screen plus what the 8-bit Commodores have: disk drive, Datasette, cartridge slot, joysticks
+/// and sound. Shared texts use <c>Cbm_*</c> keys; texts that differ use the machine's own prefix.
+/// </summary>
+public abstract partial class CbmViewModel :
+    RasterMachineViewModel,
+    IEmulatorExpansionController,
+    IEmulatorCartridgeController,
+    IEmulatorJoystickController
+{
+    private const string DiskWriteExpansionId = "disk-write";
+    private const double StickThreshold = 0.5;
+
+    private readonly CbmEmulatorSession _session;
+    private readonly string _prefix;
+    private readonly WinMmPcmPlayer? _player;
+    private bool _allowDiskWrites;
+
+    protected CbmViewModel(
+        CbmEmulatorSession session,
+        IUserSettingsService userSettingsService,
+        ILocalizationService localizationService,
+        IGamepadInputService? gamepad,
+        string machineId,
+        string textPrefix)
+        : base(session, userSettingsService, localizationService, machineId, "Nav_" + textPrefix, "1000")
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(userSettingsService);
+        _session = session;
+        _prefix = textPrefix;
+        Settings = userSettingsService;
+        if (gamepad is not null)
+        {
+            session.HostJoystick = () => ReadGamepad(gamepad.GetState(0));
+        }
+
+        // Only the running application has a sound card to feed; tests read the samples themselves.
+        if (Application.Current is not null)
+        {
+            _player = new WinMmPcmPlayer(session.ReadAudioSamples, CbmEmulatorSession.AudioSampleRate);
+            ApplyAudioSettings(userSettingsService.Current);
+            userSettingsService.SettingsChanged += OnSettingsChanged;
+        }
+
+        JoystickPorts = [.. Enumerable.Range(1, session.JoystickPortCount)];
+    }
+
+    protected IUserSettingsService Settings { get; }
+
+    public override string InputLabel => Loc.GetString($"{_prefix}_InputLabel");
+
+    public override bool IsRecordingWav => _session.IsRecordingWav;
+
+    [ObservableProperty]
+    public partial string DiskStatusText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string TapeStatusText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string CartridgeStatusText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string NotesText { get; set; } = string.Empty;
+
+    // The shared panel cannot know the machine's prefix, so the texts that differ are exposed here.
+    public string DiskHintText => Loc.GetString($"{_prefix}_DiskHint");
+
+    public string CartridgeHintText => Loc.GetString($"{_prefix}_CartridgeHint");
+
+    /// <summary>Whether SAVE may change the disk image file. Changing it inserts the current disk again.</summary>
+    public bool AllowDiskWrites
+    {
+        get => _allowDiskWrites;
+        set
+        {
+            if (!SetProperty(ref _allowDiskWrites, value))
+            {
+                return;
+            }
+
+            if (_session.DiskPath is { } path)
+            {
+                _ = InsertDisk(path);
+            }
+        }
+    }
+
+    public IReadOnlyList<EmulatorExpansion> Expansions =>
+        [.. HardwareExpansions, new EmulatorExpansion(DiskWriteExpansionId, Loc.GetString("Cbm_AllowDiskWrites"), true, AllowDiskWrites, null)];
+
+    /// <summary>Removable hardware of the machine, besides the permission to write disks.</summary>
+    protected virtual IEnumerable<EmulatorExpansion> HardwareExpansions => [];
+
+    public IReadOnlyList<int> JoystickPorts { get; }
+
+    /// <summary>The control port the game pad is plugged into.</summary>
+    public int GamepadPort
+    {
+        get => _session.HostJoystickPort;
+        set
+        {
+            if (JoystickPorts.Contains(value))
+            {
+                _session.HostJoystickPort = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    public bool IsCartridgeInserted => _session.CartridgeDescription is not null;
+
+    public bool SetExpansionAttached(string id, bool attached)
+    {
+        if (!string.Equals(id, DiskWriteExpansionId, StringComparison.OrdinalIgnoreCase))
+        {
+            return SetHardwareAttached(id, attached);
+        }
+
+        AllowDiskWrites = attached;
+        return true;
+    }
+
+    protected virtual bool SetHardwareAttached(string id, bool attached) => false;
+
+    public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire) =>
+        _session.SetJoystick(port, ToButtons(up, down, left, right, fire));
+
+    public override bool InsertDisk(string filePath, int driveIndex = 0)
+    {
+        if (driveIndex != 0 || string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+        {
+            return false;
+        }
+
+        return RunMedia(filePath, "Cbm_DiskInsertedFormat", () => _session.InsertDisk(filePath, AllowDiskWrites));
+    }
+
+    public override bool EjectDisk(int driveIndex = 0) =>
+        driveIndex == 0 && _session.DiskPath is { } path && RunMedia(path, null, _session.EjectDisk);
+
+    /// <summary>An existing TAP is inserted write protected; a new file name makes a blank, writable tape.</summary>
+    public override bool LoadTape(string filePath) =>
+        !string.IsNullOrWhiteSpace(filePath)
+        && RunMedia(filePath, "Cbm_TapeInsertedFormat", () => _session.InsertTape(filePath, writable: !File.Exists(filePath)));
+
+    public override bool TapeControl(string action)
+    {
+        if (!IsPoweredOn)
+        {
+            return false;
+        }
+
+        try
+        {
+            return _session.ControlTape(action);
+        }
+        catch (InvalidOperationException)
+        {
+            StatusMessage = Loc.GetString("Cbm_TapeProtected");
+            return false;
+        }
+        catch (Exception ex) when (IsFileFailure(ex))
+        {
+            ReportFileError(_session.TapePath ?? string.Empty);
+            return false;
+        }
+        finally
+        {
+            OnMachineTick();
+        }
+    }
+
+    public bool InsertCartridge(string filePath) => InsertCartridgeFiles([filePath]);
+
+    /// <summary>A cartridge dumped as separate files is inserted as one, on machines that support that.</summary>
+    public bool InsertCartridgeFiles(IReadOnlyList<string> filePaths) =>
+        IsPoweredOn && filePaths is { Count: > 0 } && filePaths.All(File.Exists)
+        && RunMedia(filePaths[0], "Cbm_CartridgeInsertedFormat", () => LoadCartridge(filePaths));
+
+    /// <summary>Reads the files and plugs the cartridge into the session.</summary>
+    protected abstract void LoadCartridge(IReadOnlyList<string> filePaths);
+
+    protected virtual bool AllowsMultipleCartridgeFiles => false;
+
+    public bool EjectCartridge()
+    {
+        bool ejected = _session.EjectCartridge();
+        OnMachineTick();
+        Present();
+        return ejected;
+    }
+
+    public override bool PowerOff()
+    {
+        // Switching off ends a recording, so it reaches the file now rather than waiting in memory.
+        _ = TapeControl("stop");
+        return base.PowerOff();
+    }
+
+    public override bool StartWavRecording(string filePath)
+    {
+        if (!IsPoweredOn || !_session.HasMachine || string.IsNullOrWhiteSpace(filePath))
+        {
+            return false;
+        }
+
+        try
+        {
+            _session.StartWavRecording(filePath);
+            OnMachineTick();
+            return true;
+        }
+        catch (Exception ex) when (IsFileFailure(ex))
+        {
+            ReportFileError(filePath);
+            return false;
+        }
+    }
+
+    public override string? StopWavRecording()
+    {
+        string? path = _session.StopWavRecording();
+        OnMachineTick();
+        return path;
+    }
+
+    public override EmulatorRuntimeStatus GetStatus()
+    {
+        CbmTapeStatus tape = _session.ReadTapeStatus();
+        return base.GetStatus() with
+        {
+            MountedDiskPath = _session.DiskPath,
+            MountedTapePath = tape.Name is null ? null : _session.TapePath,
+            TapeState = tape.Name is null ? null : DescribeTape(tape),
+        };
+    }
+
+    /// <summary>Call at the end of the derived constructor.</summary>
+    protected void CompleteSetup()
+    {
+        if (!_session.HasMachine)
+        {
+            StatusMessage = DescribeUnavailableProfile(_session.SelectedProfileId);
+        }
+
+        OnMachineTick();
+    }
+
+    protected override string DescribeUnavailableProfile(string profileId) =>
+        Loc.Format($"{_prefix}_RomMissingFormat", string.Join(", ", _session.MissingRoms(profileId)));
+
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e?.PropertyName == nameof(IsRunning) && _player is not null)
+        {
+            if (IsRunning)
+            {
+                _player.Start();
+            }
+
+            _player.SetPaused(!IsRunning);
+        }
+    }
+
+    /// <summary>Lines of the note under the panel that are specific to the machine.</summary>
+    protected virtual IEnumerable<string> MachineNotes => [];
+
+    protected override void OnMachineTick()
+    {
+        // The base class can call this before the constructor above has finished.
+        if (_session is null)
+        {
+            return;
+        }
+
+        OnPropertyChanged(nameof(IsRecordingWav));
+        OnPropertyChanged(nameof(DiskHintText));
+        OnPropertyChanged(nameof(CartridgeHintText));
+        DiskStatusText = _session.DiskName is { } disk
+            ? $"{disk} • {(_session.DiskWritable ? "RW" : "RO")}"
+            : Loc.GetString("Cbm_NoDisk");
+        CbmTapeStatus tape = _session.ReadTapeStatus();
+        TapeStatusText = tape.Name is null ? Loc.GetString("Cbm_NoTape") : DescribeTape(tape);
+        CartridgeStatusText = _session.CartridgeDescription ?? Loc.GetString("Emulator_NoCartridge");
+        NotesText = string.Join(Environment.NewLine,
+            [
+                .. _session.HasMachine ? Array.Empty<string>() : [DescribeUnavailableProfile(_session.SelectedProfileId)],
+                .. _session.PendingInputCount > 0
+                    ? new[] { Loc.Format("Cbm_PastePendingFormat", _session.PendingInputCount) }
+                    : [],
+                .. MachineNotes,
+                Loc.GetString($"{_prefix}_Limitations"),
+            ]);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            Settings.SettingsChanged -= OnSettingsChanged;
+            _player?.Dispose();
+        }
+
+        base.Dispose(disposing);
+    }
+
+    private static JoystickButtons ToButtons(bool up, bool down, bool left, bool right, bool fire) =>
+        (up ? JoystickButtons.Up : 0) | (down ? JoystickButtons.Down : 0) | (left ? JoystickButtons.Left : 0)
+        | (right ? JoystickButtons.Right : 0) | (fire ? JoystickButtons.Fire : 0);
+
+    private static JoystickButtons ReadGamepad(GamepadState pad) => !pad.IsConnected
+        ? JoystickButtons.None
+        : ToButtons(
+            pad.Buttons.HasFlag(GamepadButtons.DPadUp) || pad.LeftThumbY > StickThreshold,
+            pad.Buttons.HasFlag(GamepadButtons.DPadDown) || pad.LeftThumbY < -StickThreshold,
+            pad.Buttons.HasFlag(GamepadButtons.DPadLeft) || pad.LeftThumbX < -StickThreshold,
+            pad.Buttons.HasFlag(GamepadButtons.DPadRight) || pad.LeftThumbX > StickThreshold,
+            pad.Buttons.HasFlag(GamepadButtons.A));
+
+    private static bool IsFileFailure(Exception ex) =>
+        ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or NotSupportedException;
+
+    private static string DescribeTape(CbmTapeStatus tape) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"{tape.Name} • {tape.Mode} • {tape.Position:mm\\:ss} / {tape.Length:mm\\:ss}{(tape.IsWritable ? " • RW" : " • RO")}");
+
+    private bool RunMedia(string filePath, string? successKey, Action action)
+    {
+        try
+        {
+            action();
+            if (successKey is not null)
+            {
+                StatusMessage = Loc.Format(successKey, Path.GetFileName(filePath));
+            }
+
+            OnMachineTick();
+            Present();
+            return true;
+        }
+        catch (Exception ex) when (IsFileFailure(ex) || ex is InvalidOperationException)
+        {
+            ReportFileError(filePath);
+            OnMachineTick();
+            return false;
+        }
+    }
+
+    private void OnSettingsChanged(object? sender, UserSettings settings) => ApplyAudioSettings(settings);
+
+    private void ApplyAudioSettings(UserSettings settings) =>
+        _player?.UpdateSettings(settings.AudioDeviceId, settings.AudioVolumePercent, settings.AudioMuted);
+
+    private OpenFileDialog? AskForFile(string filterKey, bool multiselect = false)
+    {
+        OpenFileDialog dialog = new() { Filter = Loc.GetString(filterKey), Multiselect = multiselect };
+        return dialog.ShowDialog() == true ? dialog : null;
+    }
+
+    [RelayCommand]
+    private void InsertDiskFile()
+    {
+        if (AskForFile("Cbm_DiskFilter") is { } dialog)
+        {
+            _ = InsertDisk(dialog.FileName);
+        }
+    }
+
+    [RelayCommand]
+    private void EjectDiskFile() => _ = EjectDisk();
+
+    [RelayCommand]
+    private void InsertTapeFile()
+    {
+        if (AskForFile("Cbm_TapeFilter") is { } dialog)
+        {
+            _ = LoadTape(dialog.FileName);
+        }
+    }
+
+    [RelayCommand]
+    private void NewTape()
+    {
+        SaveFileDialog dialog = new() { Filter = Loc.GetString("Cbm_TapeFilter"), OverwritePrompt = false, FileName = $"{MachineId}-tape.tap" };
+        if (dialog.ShowDialog() != true)
+        {
+            return;
+        }
+
+        if (File.Exists(dialog.FileName))
+        {
+            StatusMessage = Loc.GetString("Cbm_TapeExists");
+            return;
+        }
+
+        _ = LoadTape(dialog.FileName);
+    }
+
+    [RelayCommand]
+    private void Tape(string action) => _ = TapeControl(action);
+
+    [RelayCommand]
+    private void InsertCartridgeFile()
+    {
+        if (AskForFile($"{_prefix}_CartridgeFilter", AllowsMultipleCartridgeFiles) is { } dialog)
+        {
+            _ = InsertCartridgeFiles(dialog.FileNames);
+        }
+    }
+
+    [RelayCommand]
+    private void EjectCartridgeFile() => _ = EjectCartridge();
+
+    [RelayCommand]
+    private void ToggleWavRecording()
+    {
+        if (IsRecordingWav)
+        {
+            _ = StopWavRecording();
+            return;
+        }
+
+        SaveFileDialog dialog = new() { Filter = "WAV (*.wav)|*.wav", FileName = $"{MachineId}.wav" };
+        if (dialog.ShowDialog() == true)
+        {
+            _ = StartWavRecording(dialog.FileName);
+        }
+    }
+}

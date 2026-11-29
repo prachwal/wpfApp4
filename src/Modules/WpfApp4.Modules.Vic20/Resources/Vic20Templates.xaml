@@ -3,6 +3,10 @@
                     xmlns:vm="clr-namespace:WpfApp4.ViewModels"
                     xmlns:views="clr-namespace:WpfApp4.Views;assembly=WpfApp4.Abstractions">
 
+  <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="pack://application:,,,/WpfApp4.Emu.Cbm.Hosting;component/CbmTemplates.xaml" />
+  </ResourceDictionary.MergedDictionaries>
+
   <DataTemplate x:Key="Vic20SidePanel">
     <StackPanel>
       <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
@@ -16,47 +20,7 @@
         </StackPanel>
       </Border>
 
-      <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
-        <StackPanel>
-          <TextBlock Text="{Binding Loc[Vic20_DiskHeader]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,4" />
-          <TextBlock Text="{Binding Loc[Vic20_DiskHint]}" FontSize="11" Opacity="0.8" TextWrapping="Wrap" Margin="0,0,0,8" />
-          <TextBlock AutomationProperties.AutomationId="Vic20DiskStatusText" Text="{Binding DiskStatusText}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8" />
-          <CheckBox AutomationProperties.AutomationId="Vic20AllowDiskWritesCheckBox" Content="{Binding Loc[Vic20_AllowDiskWrites]}" IsChecked="{Binding AllowDiskWrites, Mode=TwoWay}" />
-          <WrapPanel>
-            <Button AutomationProperties.AutomationId="Vic20InsertDiskButton" Content="{Binding Loc[Vic20_InsertDiskButton]}" Command="{Binding InsertDiskFileCommand}" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
-            <Button AutomationProperties.AutomationId="Vic20EjectDiskButton" Content="{Binding Loc[Vic20_EjectButton]}" Command="{Binding EjectDiskFileCommand}" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
-          </WrapPanel>
-        </StackPanel>
-      </Border>
-
-      <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
-        <StackPanel>
-          <TextBlock Text="{Binding Loc[Vic20_TapeHeader]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,4" />
-          <TextBlock Text="{Binding Loc[Vic20_TapeHint]}" FontSize="11" Opacity="0.8" TextWrapping="Wrap" Margin="0,0,0,8" />
-          <TextBlock AutomationProperties.AutomationId="Vic20TapeStatusText" Text="{Binding TapeStatusText}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8" />
-          <WrapPanel>
-            <Button AutomationProperties.AutomationId="Vic20InsertTapeButton" Content="{Binding Loc[Vic20_InsertTapeButton]}" Command="{Binding InsertTapeFileCommand}" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
-            <Button AutomationProperties.AutomationId="Vic20NewTapeButton" Content="{Binding Loc[Vic20_NewTapeButton]}" Command="{Binding NewTapeCommand}" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
-            <Button AutomationProperties.AutomationId="Vic20TapePlayButton" Content="{Binding Loc[Vic20_TapePlayButton]}" Command="{Binding TapeCommand}" CommandParameter="play" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
-            <Button AutomationProperties.AutomationId="Vic20TapeRecordButton" Content="{Binding Loc[Vic20_TapeRecordButton]}" Command="{Binding TapeCommand}" CommandParameter="record" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
-            <Button AutomationProperties.AutomationId="Vic20TapeStopButton" Content="{Binding Loc[Vic20_TapeStopButton]}" Command="{Binding TapeCommand}" CommandParameter="stop" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
-            <Button AutomationProperties.AutomationId="Vic20TapeRewindButton" Content="{Binding Loc[Vic20_TapeRewindButton]}" Command="{Binding TapeCommand}" CommandParameter="rewind" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
-            <Button AutomationProperties.AutomationId="Vic20TapeEjectButton" Content="{Binding Loc[Vic20_EjectButton]}" Command="{Binding TapeCommand}" CommandParameter="eject" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
-          </WrapPanel>
-        </StackPanel>
-      </Border>
-
-      <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
-        <StackPanel>
-          <TextBlock Text="{Binding Loc[Vic20_CartridgeHeader]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,4" />
-          <TextBlock Text="{Binding Loc[Vic20_CartridgeHint]}" FontSize="11" Opacity="0.8" TextWrapping="Wrap" Margin="0,0,0,8" />
-          <TextBlock AutomationProperties.AutomationId="Vic20CartridgeStatusText" Text="{Binding CartridgeStatusText}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8" />
-          <WrapPanel>
-            <Button AutomationProperties.AutomationId="Vic20InsertCartridgeButton" Content="{Binding Loc[Vic20_InsertCartridgeButton]}" Command="{Binding InsertCartridgeFileCommand}" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
-            <Button AutomationProperties.AutomationId="Vic20EjectCartridgeButton" Content="{Binding Loc[Vic20_EjectButton]}" Command="{Binding EjectCartridgeFileCommand}" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
-          </WrapPanel>
-        </StackPanel>
-      </Border>
+      <ContentControl Content="{Binding}" ContentTemplate="{StaticResource CbmMediaCards}" Focusable="False" />
 
       <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
         <StackPanel>
@@ -64,7 +28,7 @@
           <TextBlock Text="{Binding Loc[Vic20_MoreHint]}" FontSize="11" Opacity="0.8" TextWrapping="Wrap" Margin="0,0,0,8" />
           <WrapPanel>
             <Button AutomationProperties.AutomationId="Vic20RestoreButton" Content="{Binding Loc[Vic20_RestoreButton]}" Command="{Binding RestoreCommand}" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
-            <Button AutomationProperties.AutomationId="Vic20RecordWavButton" Content="{Binding Loc[Vic20_RecordWavButton]}" Command="{Binding ToggleWavRecordingCommand}" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
+            <Button AutomationProperties.AutomationId="Vic20RecordWavButton" Content="{Binding Loc[Cbm_RecordWavButton]}" Command="{Binding ToggleWavRecordingCommand}" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
           </WrapPanel>
         </StackPanel>
       </Border>
