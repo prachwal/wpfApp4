@@ -80,6 +80,7 @@ public sealed class PetIeeeBus
         _state = State.WaitAtn;
         _listenerDevice = null;
         _talkerDevice = null;
+        foreach (var device in _devices) device.ResetChannels();
         _listenerSa = 0;
         _talkerSa = 0;
         _offeredTalkByte = null;
@@ -351,7 +352,7 @@ public sealed class PetIeeeBus
                 break;
 
             case 0x3F:
-                _listenerDevice?.Close();
+                _listenerDevice?.EndTransfer();
                 _listenerDevice = null;
                 break;
 
@@ -361,28 +362,24 @@ public sealed class PetIeeeBus
                 break;
 
             case 0x5F:
-                _talkerDevice?.Close();
+                _talkerDevice?.EndTransfer();
                 _talkerDevice = null;
                 break;
 
             case >= 0x60 and <= 0x7F:
-                _listenerSa = (byte)(command & 0x1F);
-                _talkerSa = (byte)(command & 0x1F);
-                // Obie strony zaczynają nowy transfer na tym kanale. Bez tego dane SAVE ($61) dopisywały się do nazwy
-                // z wcześniejszego OPEN i trafiały na dyskietkę przed adresem ładowania.
-                _listenerDevice?.OpenForWrite(_listenerSa);
-                _talkerDevice?.OpenForRead(_talkerSa);
+                _listenerSa = (byte)(command & 0x0F);
+                _talkerSa = (byte)(command & 0x0F);
+                _listenerDevice?.SelectChannel(_listenerSa);
+                _talkerDevice?.SelectChannel(_talkerSa);
                 break;
 
             case >= 0xE0 and <= 0xEF:
-                _listenerDevice?.Close();
-                _listenerDevice = null;
+                _listenerDevice?.CloseFile((byte)(command & 0x0F));
                 break;
 
             case >= 0xF0 and <= 0xFF:
                 _listenerSa = (byte)(command & 0x0F);
-                _listenerDevice?.OpenForWrite(_listenerSa);
-                _talkerDevice?.OpenForRead(_listenerSa);
+                _listenerDevice?.OpenName(_listenerSa);
                 break;
         }
     }

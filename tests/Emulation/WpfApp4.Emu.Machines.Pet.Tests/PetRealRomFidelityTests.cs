@@ -64,6 +64,37 @@ public sealed class PetRealRomFidelityTests
         }
     }
 
+    /// <summary>OPEN/PRINT#/CLOSE zapisuje plik SEQ, a INPUT# czyta go z powrotem.</summary>
+    [PetRomTheory]
+    [InlineData("pet-2001-32")]
+    [InlineData("pet-4032")]
+    [InlineData("pet-8032")]
+    public void Basic_WritesAndReadsASequentialFile(string key)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"pet-seq-{Guid.NewGuid():N}.d64");
+        try
+        {
+            D64Image.CreateBlank().Save(path);
+            var (built, _, rig) = Boot(PetModel.For(key)!);
+            ((FloppyDriveSet)built.Devices["floppy"]).Drives[0].Insert(path, writable: true);
+
+            Type(rig, "OPEN2,8,2,\"0:NOTES,S,W\":PRINT#2,\"ABC\":CLOSE2\r", 6_000_000);
+            var image = D64Image.Open(path);
+            var file = Assert.Single(image.DirectoryEntries());
+            Assert.Equal(D64Image.FileType.Seq, file.Type);
+            // BASIC 2 dopisuje po PRINT# także LF, BASIC 4 tylko CR.
+            Assert.Equal<byte>("ABC\r"u8.ToArray(), image.ReadFile(file).Take(4));
+
+            Type(rig, "10 OPEN2,8,2,\"NOTES,S,R\":INPUT#2,A$:CLOSE2:PRINT\"GOT \";A$\r", 1_000_000);
+            Type(rig, "RUN\r", 6_000_000);
+            Assert.Contains("GOT ABC", rig.ScreenText());
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     /// <summary>
     /// Odświeżanie obrazu daje jedno przerwanie na ramkę (CB1 PIA1), a KERNAL liczy w nim zegar TI, który ma iść
     /// 60 jiffy na sekundę: w 2001 przy 60 Hz po jednym na ramkę, w EDIT ROM-ach 50 Hz z dodatkowym co piątą.

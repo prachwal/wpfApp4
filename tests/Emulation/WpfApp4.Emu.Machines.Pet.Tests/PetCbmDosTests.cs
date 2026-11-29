@@ -19,18 +19,27 @@ public sealed class PetCbmDosTests
     private static string[] Names(CbmDosEngine engine) =>
         [.. Disk(engine).DirectoryEntries().Select(entry => Encoding.ASCII.GetString(entry.Name))];
 
-    private static void Send(CbmDosEngine engine, byte channel, IEnumerable<byte> bytes)
+    // The same call order as PetIeeeBus: OPEN with a name, data on a channel, CLOSE.
+    private static void Open(CbmDosEngine engine, byte channel, string name)
     {
-        engine.OpenChannel(channel);
-        foreach (var value in bytes) engine.ReceiveByte(value);
-        engine.CloseChannel();
+        engine.OpenName(channel);
+        foreach (var character in name) engine.ReceiveByte((byte)character);
+        engine.EndTransfer();
     }
 
-    /// <summary>SAVE tak jak KERNAL PET-a: kanał 1, najpierw nazwa, potem dane.</summary>
+    private static void Send(CbmDosEngine engine, byte channel, IEnumerable<byte> bytes)
+    {
+        engine.SelectChannel(channel);
+        foreach (var value in bytes) engine.ReceiveByte(value);
+        engine.EndTransfer();
+    }
+
+    /// <summary>SAVE tak jak KERNAL PET-a: OPEN na kanale 1 z nazwą, dane, CLOSE.</summary>
     private static void SaveProgram(CbmDosEngine engine, string name, byte[] data)
     {
-        Send(engine, 1, Encoding.ASCII.GetBytes(name));
+        Open(engine, 1, name);
         Send(engine, 1, data);
+        engine.CloseFile(1);
     }
 
     private static byte[] ReadChannel(CbmDosEngine engine)
@@ -42,22 +51,150 @@ public sealed class PetCbmDosTests
 
     private static string Status(CbmDosEngine engine)
     {
-        engine.OpenChannel(15);
+        engine.SelectChannel(15);
         return Encoding.ASCII.GetString(ReadChannel(engine));
     }
 
     private static string Command(CbmDosEngine engine, string text)
     {
         Send(engine, 15, Encoding.ASCII.GetBytes(text));
-        return Encoding.ASCII.GetString(ReadChannel(engine));
+        return Status(engine);
     }
 
     private static byte[]? Load(CbmDosEngine engine, string name)
     {
-        Send(engine, 0, Encoding.ASCII.GetBytes(name));
-        engine.OpenChannel(0);
+        Open(engine, 0, name);
+        engine.SelectChannel(0);
         var data = ReadChannel(engine);
+        engine.CloseFile(0);
         return data.Length == 0 ? null : data;
+    }
+
+    private static byte[] FileBytes(CbmDosEngine engine, string name) =>
+        Disk(engine).ReadFile(Assert.Single(Disk(engine).DirectoryEntries(), entry => Encoding.ASCII.GetString(entry.Name) == name));
+
+    [Fact]
+    public void TwoOpenFiles_KeepTheirOwnPositions()
+    {
+        var engine = EngineWithDisk();
+        Disk(engine).WriteFile("A", [1, 2, 3], D64Image.FileType.Seq);
+        Disk(engine).WriteFile("B", [7, 8], D64Image.FileType.Seq);
+        Open(engine, 2, "0:A,SEQ,R");
+        Open(engine, 3, "0:B,SEQ,R");
+        var read = new List<(byte Value, bool Eoi)>();
+
+        foreach (byte channel in new byte[] { 2, 3, 2, 3, 2 })
+        {
+            engine.SelectChannel(channel);
+            Assert.True(engine.TryGetByte(out var value));
+            read.Add((value, engine.EoiPending));
+        }
+
+        Assert.Equal([(1, false), (7, false), (2, false), (8, true), (3, true)], read.Select(r => ((int)r.Value, r.Eoi)));
+    }
+
+    [Fact]
+    public void Untalk_DoesNotRewindTheFile()
+    {
+        var engine = EngineWithDisk();
+        Disk(engine).WriteFile("A", [1, 2, 3, 4, 5], D64Image.FileType.Seq);
+        Open(engine, 2, "A");
+        engine.SelectChannel(2);
+        for (var i = 0; i < 3; i++) Assert.True(engine.TryGetByte(out _));
+
+        engine.EndTransfer();
+        engine.SelectChannel(2);
+
+        Assert.True(engine.TryGetByte(out var next));
+        Assert.Equal(4, next);
+    }
+
+    [Fact]
+    public void SequentialWrite_AppearsOnlyAfterClose()
+    {
+        var engine = EngineWithDisk();
+        Open(engine, 2, "@0:x,SEQ,W");
+        Assert.StartsWith("00, OK", Status(engine));
+
+        Send(engine, 2, [1, 2]);
+        Send(engine, 2, [3]);
+        Assert.Empty(Names(engine));
+        engine.CloseFile(2);
+
+        var entry = Assert.Single(Disk(engine).DirectoryEntries());
+        Assert.Equal(D64Image.FileType.Seq, entry.Type);
+        Assert.Equal(new byte[] { 1, 2, 3 }, FileBytes(engine, "X"));
+    }
+
+    [Fact]
+    public void Append_AddsToTheEnd()
+    {
+        var engine = EngineWithDisk();
+        Disk(engine).WriteFile("LOG", [1, 2], D64Image.FileType.Seq);
+
+        Open(engine, 2, "0:LOG,SEQ,A");
+        Send(engine, 2, [3]);
+        engine.CloseFile(2);
+
+        Assert.Equal(new byte[] { 1, 2, 3 }, FileBytes(engine, "LOG"));
+    }
+
+    [Theory]
+    [InlineData("MISSING,SEQ,R", "62")]
+    [InlineData("MISSING,SEQ,A", "62")]
+    [InlineData("OLD,SEQ,W", "63")]
+    [InlineData("NEW,REL,W", "64")]
+    [InlineData("BAD_NAME,SEQ,W", "33")]
+    public void OpenErrors_AreReportedAtOpen(string name, string code)
+    {
+        var engine = EngineWithDisk();
+        Disk(engine).WriteFile("OLD", [1], D64Image.FileType.Seq);
+
+        Open(engine, 2, name);
+
+        Assert.StartsWith(code + ",", Status(engine));
+        Send(engine, 2, [9]);
+        engine.CloseFile(2);
+        Assert.Equal(["OLD"], Names(engine));
+    }
+
+    [Fact]
+    public void ProtectedDisk_RefusesAFileForWritingAtOpen()
+    {
+        var engine = EngineWithDisk(writable: false);
+
+        Open(engine, 2, "NEW,SEQ,W");
+
+        Assert.StartsWith("26,", Status(engine));
+    }
+
+    [Fact]
+    public void ResetWithAnOpenWrite_LeavesTheImageAsItWas()
+    {
+        var engine = EngineWithDisk();
+        Disk(engine).WriteFile("KEEP", [1], D64Image.FileType.Seq);
+        var before = Disk(engine).ToBytes();
+        Open(engine, 2, "@0:KEEP,SEQ,W");
+        Send(engine, 2, [9, 9, 9]);
+
+        engine.ResetChannels();
+        engine.CloseFile(2);
+
+        Assert.Equal(before, Disk(engine).ToBytes());
+    }
+
+    [Fact]
+    public void FullDisk_ReportsAnError_AndKeepsTheFileBeingReplaced()
+    {
+        var engine = EngineWithDisk();
+        Disk(engine).WriteFile("KEEP", [1, 2, 3], D64Image.FileType.Seq);
+        Open(engine, 2, "@0:KEEP,SEQ,W");
+
+        Send(engine, 2, new byte[200_000]);
+        engine.CloseFile(2);
+
+        Assert.StartsWith("72,DISK FULL", Status(engine));
+        Assert.Equal(new byte[] { 1, 2, 3 }, FileBytes(engine, "KEEP"));
     }
 
     [Theory]
@@ -125,7 +262,7 @@ public sealed class PetCbmDosTests
     {
         var engine = EngineWithDisk();
         SaveProgram(engine, "A", [0x01, 0x04, 1]);
-        Send(engine, 0, "A"u8.ToArray());
+        Open(engine, 2, "A,PRG,R");
 
         Assert.Null(Load(engine, "NOPE"));
         Assert.StartsWith("62,FILE NOT FOUND", Status(engine));
@@ -182,7 +319,7 @@ public sealed class PetCbmDosTests
         var engine = new CbmDosEngine();
         engine.AttachImage(new D64DosImage(new D64Image(bytes)));
 
-        Send(engine, 0, "BAD"u8.ToArray());
+        Open(engine, 0, "BAD");
 
         Assert.StartsWith("66,ILLEGAL TRACK OR SECTOR", Status(engine));
     }

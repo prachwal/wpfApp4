@@ -22,6 +22,25 @@ public sealed class PetIeeeBusTests
     }
 
     [Fact]
+    public void CloseNamesTheChannel_AndUnlistenOnlyEndsTheTransfer()
+    {
+        var bus = new PetIeeeBus();
+        var device = new FakeDevice(8);
+        bus.AttachDevice(device);
+
+        Listen(bus, deviceAddress: 8);
+        SendByte(bus, 0xE2);
+        Assert.Equal((byte)2, Assert.Single(device.ClosedFiles));
+        Assert.Equal(0, device.EndedTransfers);
+
+        Listen(bus, deviceAddress: 8);
+        SendByte(bus, 0x62);
+        SendByte(bus, 0x3F);
+        Assert.Equal(1, device.EndedTransfers);
+        Assert.Single(device.ClosedFiles);
+    }
+
+    [Fact]
     public void Data_ShouldReachListeningDevice()
     {
         var bus = new PetIeeeBus();
@@ -159,15 +178,27 @@ public sealed class PetIeeeBusTests
 
         public bool Eoi => Position >= ActiveOutput.Count && ActiveOutput.Count > 0;
 
-        public void OpenForWrite(byte secondaryAddr) => OpenedForWrite.Add(secondaryAddr);
+        public List<byte> ClosedFiles { get; } = [];
 
-        public void OpenForRead(byte secondaryAddr)
+        public int EndedTransfers { get; private set; }
+
+        public void OpenName(byte channel)
         {
-            OpenedForRead.Add(secondaryAddr);
-            _readSecondaryAddress = secondaryAddr;
+            OpenedForWrite.Add(channel);
+            SelectChannel(channel);
         }
 
-        public void Close()
+        public void SelectChannel(byte channel)
+        {
+            OpenedForRead.Add(channel);
+            _readSecondaryAddress = channel;
+        }
+
+        public void EndTransfer() => EndedTransfers++;
+
+        public void CloseFile(byte channel) => ClosedFiles.Add(channel);
+
+        public void ResetChannels()
         {
         }
 

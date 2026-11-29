@@ -4,24 +4,41 @@ using WpfApp4.Emu.Machines.Commodore;
 
 namespace WpfApp4.Emu.Machines.Pet.Ieee.CbmDos;
 
+/// <summary>
+/// CBM DOS na obrazie dyskietki. Każdy kanał (0-15) ma własny stan, więc kilka plików może być otwartych naraz.
+/// Zapisywany plik trafia na obraz dopiero przy CLOSE; reset albo wysunięcie dyskietki porzuca go w całości.
+/// </summary>
 public sealed class CbmDosEngine
 {
-    private ICbmDosImage? _image;
-    private List<byte> _commandBuffer = [];
-    private List<byte> _fileOutput = [];
-    private int _filePosition;
-    private List<byte> _errorOutput = [];
-    private int _errorPosition;
-    private byte _currentSecAddr = 0xFF;
-    private bool _waitingForFilename;
-    private bool _saveMode;
-    private List<byte> _saveFilenameBytes = [];
-    private bool _saveDataPhase;
+    private const int CommandChannel = 15;
+    private const int LoadChannel = 0;
+    private const int SaveChannel = 1;
 
-    public bool DataAvailable =>
-        _currentSecAddr == 15
-            ? _errorPosition < _errorOutput.Count
-            : _filePosition < _fileOutput.Count;
+    // Bajt więcej niż mieści dyskietka wystarcza, żeby zgłosić DISK FULL, a program nie zjada pamięci hosta.
+    private const int MaxWriteBytes = 200_000;
+
+    private sealed class Channel
+    {
+        public bool Writing;
+        public bool Replace;
+        public D64Image.FileType Type = D64Image.FileType.Prg;
+        public byte[] Name = [];
+        public List<byte> Data = [];
+        public int Position;
+    }
+
+    private readonly Channel?[] _channels = new Channel?[16];
+    private readonly List<byte> _command = [];
+    private readonly List<byte> _name = [];
+    private readonly List<byte> _errorOutput = [];
+    private ICbmDosImage? _image;
+    private int _errorPosition;
+    private int _current = -1;
+    private bool _naming;
+
+    public bool DataAvailable => _current == CommandChannel
+        ? _errorPosition < _errorOutput.Count
+        : Current is { Writing: false } channel && channel.Position < channel.Data.Count;
 
     /// <summary>Ostatni zwrócony bajt zamykał kanał (linia EOI) - PET kończy LOAD-a na tym bajcie.</summary>
     public bool EoiPending { get; private set; }
@@ -35,133 +52,110 @@ public sealed class CbmDosEngine
     /// <summary>Wołane po każdej zmianie obrazu (zapis pliku, scratch, rename, validate) - napęd utrwala wtedy plik .d64.</summary>
     public Action? Modified { get; set; }
 
+    private Channel? Current => _current is >= 0 and < CommandChannel ? _channels[_current] : null;
+
     private void MarkModified() => Modified?.Invoke();
 
     /// <summary>Odpina obraz (wysunięcie dyskietki); silnik odpowiada wtedy "DRIVE NOT READY".</summary>
     public void DetachImage()
     {
         _image = null;
-        _fileOutput.Clear();
-        _filePosition = 0;
-        _errorOutput.Clear();
-        _errorPosition = 0;
+        ResetChannels();
         SetError("74,DRIVE NOT READY,00,00");
     }
 
     public void AttachImage(ICbmDosImage image)
     {
         _image = image;
+        ResetChannels();
         SetError("73,CBM DOS V2.6 4040,00,00");
-        _fileOutput.Clear();
-        _filePosition = 0;
-        _saveMode = false;
-        _saveFilenameBytes.Clear();
-        _saveDataPhase = false;
     }
 
-    public void OpenChannel(byte secAddr)
+    /// <summary>Zamyka wszystko bez zapisu.</summary>
+    public void ResetChannels()
     {
-        _currentSecAddr = secAddr;
-        _commandBuffer.Clear();
-
-        switch (secAddr)
-        {
-            case 15:
-                _waitingForFilename = false;
-                _saveMode = false;
-                _errorPosition = 0;
-                break;
-
-            case 0:
-                _waitingForFilename = true;
-                _saveMode = false;
-                break;
-
-            case 1:
-                _waitingForFilename = !_saveDataPhase;
-                _saveMode = true;
-                break;
-
-            default:
-                // Channels 2-14: general file channels (BASIC 4 OPEN/GET#/INPUT#)
-                if (secAddr <= 14)
-                {
-                    _waitingForFilename = true;
-                    _saveMode = false;
-                }
-                else
-                {
-                    SetError("65,NO CHANNEL,00,00");
-                }
-                break;
-        }
+        Array.Clear(_channels);
+        _command.Clear();
+        _name.Clear();
+        _naming = false;
+        _current = -1;
+        EoiPending = false;
     }
 
-    public void CloseChannel()
+    public void OpenName(byte channel)
     {
-        // Uszkodzony obraz ma dać błąd DOS, a nie wyjątek w wątku emulacji.
-        try
-        {
-            CloseOpenChannel();
-        }
-        catch (InvalidDataException)
-        {
-            SetError("66,ILLEGAL TRACK OR SECTOR,00,00");
-        }
+        _current = channel & 0x0F;
+        _channels[_current] = null;
+        _name.Clear();
+        _naming = true;
     }
 
-    private void CloseOpenChannel()
+    public void SelectChannel(byte channel)
     {
-        if (_saveMode && _saveDataPhase)
-        {
-            if (_commandBuffer.Count > 0)
-                WriteSaveFile();
-            _saveMode = false;
-            _saveDataPhase = false;
-            _waitingForFilename = false;
-            return;
-        }
-
-        if (_saveMode && _waitingForFilename && _commandBuffer.Count > 0)
-        {
-            ProcessSaveFilename();
-            _waitingForFilename = false;
-            _saveDataPhase = true;
-            return;
-        }
-
-        if (_saveMode && _waitingForFilename)
-        {
-            SetError("30,SYNTAX ERROR,00,00");
-            _saveMode = false;
-            _waitingForFilename = false;
-            return;
-        }
-
-        if (_waitingForFilename && _commandBuffer.Count > 0)
-        {
-            ProcessFilename();
-            _waitingForFilename = false;
-            return;
-        }
-
-        if (_commandBuffer.Count > 0 && !_waitingForFilename && !_saveMode)
-        {
-            ProcessCommand();
-            return;
-        }
-
-        _waitingForFilename = false;
+        _current = channel & 0x0F;
+        _naming = false;
+        if (_current == CommandChannel && _errorPosition >= _errorOutput.Count) _errorPosition = 0;
     }
 
     public void ReceiveByte(byte data)
     {
-        _commandBuffer.Add(data);
+        if (_naming)
+        {
+            if (_name.Count < 128) _name.Add(data);
+        }
+        else if (_current == CommandChannel)
+        {
+            if (_command.Count < 128) _command.Add(data);
+        }
+        else if (Current is { Writing: true } channel && channel.Data.Count < MaxWriteBytes)
+        {
+            channel.Data.Add(data);
+        }
+    }
+
+    public void EndTransfer()
+    {
+        var opening = _naming;
+        _naming = false;
+        // Uszkodzony obraz ma dać błąd DOS, a nie wyjątek w wątku emulacji.
+        Guard(() =>
+        {
+            if (opening)
+            {
+                if (_current == CommandChannel)
+                {
+                    _command.AddRange(_name);
+                    RunCommand();
+                }
+                else
+                {
+                    Open(_current);
+                }
+            }
+            else if (_current == CommandChannel && _command.Count > 0)
+            {
+                RunCommand();
+            }
+        });
+    }
+
+    public void CloseFile(byte channel)
+    {
+        var index = channel & 0x0F;
+        if (index == CommandChannel)
+        {
+            _command.Clear();
+            return;
+        }
+
+        var open = _channels[index];
+        _channels[index] = null;
+        if (open is { Writing: true }) Guard(() => Commit(open));
     }
 
     public bool TryGetByte(out byte data)
     {
-        if (_currentSecAddr == 15)
+        if (_current == CommandChannel)
         {
             if (_errorPosition < _errorOutput.Count)
             {
@@ -170,22 +164,167 @@ public sealed class CbmDosEngine
                 return true;
             }
         }
-        else
+        else if (Current is { Writing: false } channel && channel.Position < channel.Data.Count)
         {
-            if (_filePosition < _fileOutput.Count)
-            {
-                data = _fileOutput[_filePosition++];
-                EoiPending = _filePosition >= _fileOutput.Count;
-                return true;
-            }
+            data = channel.Data[channel.Position++];
+            EoiPending = channel.Position >= channel.Data.Count;
+            return true;
         }
+
         data = 0;
         return false;
     }
 
+    private void Guard(Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (InvalidDataException)
+        {
+            SetError("66,ILLEGAL TRACK OR SECTOR,00,00");
+        }
+    }
+
+    private void RunCommand()
+    {
+        ProcessCommand();
+        _command.Clear();
+    }
+
+    /// <summary>
+    /// Nazwa ma postać <c>[@]d:nazwa[,SEQ|PRG|USR][,R|W|A]</c>. Kanał 0 to LOAD, kanał 1 to SAVE; na pozostałych
+    /// domyślnie czyta się plik dowolnego typu. Wszystkie błędy widać w kanale 15 już po otwarciu.
+    /// </summary>
+    private void Open(int index)
+    {
+        if (_name.Count == 0)
+        {
+            SetError("30,SYNTAX ERROR,00,00");
+            return;
+        }
+
+        if (_image is null)
+        {
+            SetError("74,DRIVE NOT READY,00,00");
+            return;
+        }
+
+        // "$" (BASIC 1/2) i "$0" (DIRECTORY w BASIC 4) to katalog.
+        if (_name[0] == (byte)'$' && index != SaveChannel)
+        {
+            _channels[index] = new Channel { Data = [.. _image.DirectoryListing()] };
+            SetError("00, OK,00,00");
+            return;
+        }
+
+        var parts = Encoding.Latin1.GetString([.. _name]).Split(',');
+        D64Image.FileType? type = null;
+        var mode = index == SaveChannel ? 'W' : 'R';
+        foreach (var part in parts.Skip(1))
+        {
+            switch (part.Length == 0 ? ' ' : char.ToUpperInvariant(part[0]))
+            {
+                case 'S': type = D64Image.FileType.Seq; break;
+                case 'P': type = D64Image.FileType.Prg; break;
+                case 'U': type = D64Image.FileType.Usr; break;
+                case 'R' when part.Length > 1 && char.ToUpperInvariant(part[1]) == 'E' && part.Length == 3 && char.ToUpperInvariant(part[2]) == 'L':
+                case 'L':
+                    SetError("64,FILE TYPE MISMATCH,00,00");
+                    return;
+                case 'R': mode = 'R'; break;
+                case 'W': mode = 'W'; break;
+                case 'A': mode = 'A'; break;
+            }
+        }
+
+        var name = NormalizeFilenameBytes([.. _name.TakeWhile(static value => value != (byte)',')]);
+        if (name.Length == 0)
+        {
+            SetError("30,SYNTAX ERROR,00,00");
+            return;
+        }
+
+        var loading = index == LoadChannel;
+        var entry = _image.DirectoryEntries().FirstOrDefault(
+            file => (!loading || file.Type == D64Image.FileType.Prg) && (type is null || file.Type == type) && D64Image.Matches(name, file.Name));
+        if (mode == 'R')
+        {
+            if (entry is null)
+            {
+                SetError("62,FILE NOT FOUND,00,00");
+                return;
+            }
+
+            _channels[index] = new Channel { Data = [.. _image.ReadFile(entry)] };
+            SetError("00, OK,00,00");
+            return;
+        }
+
+        if (!TryGetWritable(out var image)) return;
+        // Nazwa musi zostać na obrazie dokładnie taka, jakiej potem szuka program.
+        if (name.Any(static value => value is not ((>= (byte)'A' and <= (byte)'Z') or (>= (byte)'0' and <= (byte)'9') or (byte)' ' or (byte)'-' or (byte)'.')) || name.Length > 16)
+        {
+            SetError("33,SYNTAX ERROR,00,00");
+            return;
+        }
+
+        var replace = _name[0] == (byte)'@';
+        var existing = image.DirectoryEntries().FirstOrDefault(file => file.Name.AsSpan().SequenceEqual(name));
+        if (mode == 'A')
+        {
+            if (existing is null)
+            {
+                SetError("62,FILE NOT FOUND,00,00");
+                return;
+            }
+
+            _channels[index] = new Channel { Writing = true, Replace = true, Name = name, Type = existing.Type, Data = [.. image.ReadFile(existing)] };
+        }
+        else
+        {
+            if (existing is not null && !replace)
+            {
+                SetError("63,FILE EXISTS,00,00");
+                return;
+            }
+
+            _channels[index] = new Channel
+            {
+                Writing = true, Replace = replace, Name = name,
+                Type = type ?? (index == SaveChannel ? D64Image.FileType.Prg : D64Image.FileType.Seq),
+            };
+        }
+
+        SetError("00, OK,00,00");
+    }
+
+    private void Commit(Channel file)
+    {
+        if (!TryGetWritable(out var image)) return;
+        try
+        {
+            image.WriteFile(Encoding.ASCII.GetString(file.Name), file.Data.ToArray(), file.Type, file.Replace);
+        }
+        catch (IOException)
+        {
+            SetError("72,DISK FULL,00,00");
+            return;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidDataException)
+        {
+            SetError("33,SYNTAX ERROR,00,00");
+            return;
+        }
+
+        MarkModified();
+        SetError("00, OK,00,00");
+    }
+
     private void ProcessCommand()
     {
-        string cmd = PetsciiToString(_commandBuffer).Trim();
+        string cmd = PetsciiToString(_command).Trim();
         if (string.IsNullOrEmpty(cmd))
         {
             SetError("00, OK,00,00");
@@ -284,40 +423,7 @@ public sealed class CbmDosEngine
         return false;
     }
 
-    private void ProcessFilename()
-    {
-        // Poprzedni, niedoczytany plik nie może udawać zawartości nowego.
-        _fileOutput.Clear();
-        _filePosition = 0;
-        if (_image is null)
-        {
-            SetError("74,DRIVE NOT READY,00,00");
-            return;
-        }
-
-        // "$" (BASIC 1/2) i "$0" (DIRECTORY w BASIC 4) to katalog.
-        if (_commandBuffer[0] == (byte)'$')
-        {
-            _fileOutput.AddRange(_image.DirectoryListing());
-            SetError("00, OK,00,00");
-            return;
-        }
-
-        var name = NormalizeFilenameBytes(_commandBuffer);
-        // LOAD (kanał 0) czyta tylko PRG; kanały danych otwierają też SEQ i USR.
-        var entry = name.Length == 0 ? null : _image.DirectoryEntries().FirstOrDefault(
-            file => (_currentSecAddr != 0 || file.Type == D64Image.FileType.Prg) && D64Image.Matches(name, file.Name));
-        if (entry is null)
-        {
-            SetError("62,FILE NOT FOUND,00,00");
-            return;
-        }
-
-        _fileOutput.AddRange(_image.ReadFile(entry));
-        SetError("00, OK,00,00");
-    }
-
-    /// <summary>Sama nazwa: bez przedrostka napędu ("0:", "@0:", "0.") i przyrostków ",P,W".</summary>
+    /// <summary>Sama nazwa: bez przedrostka napędu ("0:", "@0:", "0.") i ścieżki "disk/".</summary>
     private static byte[] NormalizeFilenameBytes(List<byte> nameBytes)
     {
         var colon = nameBytes.IndexOf((byte)':');
@@ -326,59 +432,7 @@ public sealed class CbmDosEngine
         if (slash >= start) start = slash + 1;
         if (start + 1 < nameBytes.Count && nameBytes[start] is >= (byte)'0' and <= (byte)'9' && nameBytes[start + 1] == '.')
             start += 2;
-        var comma = nameBytes.FindIndex(start, static value => value == ',');
-        var length = (comma < 0 ? nameBytes.Count : comma) - start;
-        return [.. nameBytes.GetRange(start, length).Select(static value => value is >= (byte)'a' and <= (byte)'z' ? (byte)(value - 32) : value)];
-    }
-
-    private void ProcessSaveFilename()
-    {
-        _saveFilenameBytes = new List<byte>(_commandBuffer);
-        SetError("00, OK,00,00");
-    }
-
-    private void WriteSaveFile()
-    {
-        if (_image is null)
-        {
-            SetError("74,DRIVE NOT READY,00,00");
-            return;
-        }
-
-        if (!TryGetWritable(out var image)) return;
-        var name = NormalizeFilenameBytes(_saveFilenameBytes);
-        if (name.Length == 0 || _commandBuffer.Count < 2)
-        {
-            SetError("30,SYNTAX ERROR,00,00");
-            return;
-        }
-
-        var replace = _saveFilenameBytes[0] == (byte)'@';
-        if (!replace && image.DirectoryEntries().Any(file => D64Image.Matches(name, file.Name)))
-        {
-            SetError("63,FILE EXISTS,00,00");
-            return;
-        }
-
-        try
-        {
-            image.WriteFile(Encoding.ASCII.GetString(name), _commandBuffer.ToArray(), D64Image.FileType.Prg, replace);
-        }
-        catch (IOException)
-        {
-            SetError("72,DISK FULL,00,00");
-            return;
-        }
-        catch (ArgumentException)
-        {
-            SetError("33,SYNTAX ERROR,00,00");
-            return;
-        }
-
-        _fileOutput.Clear();
-        _filePosition = 0;
-        MarkModified();
-        SetError("00, OK,00,00");
+        return [.. nameBytes.Skip(start).Select(static value => value is >= (byte)'a' and <= (byte)'z' ? (byte)(value - 32) : value)];
     }
 
     private void SetError(string message)
@@ -405,17 +459,5 @@ public sealed class CbmDosEngine
                 chars[i] = (char)b;
         }
         return new string(chars).TrimEnd('\0', ' ');
-    }
-
-    public void Reset()
-    {
-        _commandBuffer.Clear();
-        _fileOutput.Clear();
-        _filePosition = 0;
-        _errorOutput.Clear();
-        _errorPosition = 0;
-        _currentSecAddr = 0xFF;
-        _waitingForFilename = false;
-        SetError("73,CBM DOS V2.6 4040,00,00");
     }
 }

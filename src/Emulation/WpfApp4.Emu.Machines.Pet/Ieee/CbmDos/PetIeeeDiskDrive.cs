@@ -59,19 +59,19 @@ public sealed class PetIeeeDiskDrive : IIeeeDevice, IFloppyDrive
         ? (DriveActivity)Volatile.Read(ref _activityKind)
         : DriveActivity.Idle;
 
-    public void OpenForRead(byte secondaryAddr)
-    {
-        Mark(DriveActivity.Read);
-        _engine.OpenChannel(secondaryAddr);
-    }
-
-    public void OpenForWrite(byte secondaryAddr)
+    public void OpenName(byte channel)
     {
         Mark(DriveActivity.Write);
-        _engine.OpenChannel(secondaryAddr);
+        _engine.OpenName(channel);
     }
 
-    public void Close() => _engine.CloseChannel();
+    public void SelectChannel(byte channel) => _engine.SelectChannel(channel);
+
+    public void EndTransfer() => _engine.EndTransfer();
+
+    public void CloseFile(byte channel) => _engine.CloseFile(channel);
+
+    public void ResetChannels() => _engine.ResetChannels();
 
     public void Write(byte data) => _engine.ReceiveByte(data);
 

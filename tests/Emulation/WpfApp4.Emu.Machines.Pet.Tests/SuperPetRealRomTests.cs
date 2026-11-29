@@ -163,30 +163,42 @@ public sealed class SuperPetRealRomTests
     }
 
     [SuperPetRomFact]
-    public void SaveToDisk_IsRefused_AndLeavesTheImageUntouched()
+    public void MicroBasic_SavesAProgram_AndANewMachineLoadsItBack()
     {
-        // Zapis plików SEQ nie jest obsługiwany; ma się kończyć błędem Waterloo, a nie uszkodzeniem obrazu.
         var path = Path.Combine(Path.GetTempPath(), $"superpet-save-{Guid.NewGuid():N}.d64");
         try
         {
             D64Image.CreateBlank(35, "SAVE").Save(path);
-            var before = File.ReadAllBytes(path);
-            var rig = new Rig();
-            rig.Until("Select :");
-            rig.Type("basic\r");
-            rig.Until("Ready");
-            var drive = ((FloppyDriveSet)rig.Built.Devices["floppy"]).Drives[0];
-            drive.Insert(path, writable: true);
+            var rig = MicroBasic();
+            ((FloppyDriveSet)rig.Built.Devices["floppy"]).Drives[0].Insert(path, writable: true);
 
-            rig.Type("10 print 1\r");
-            rig.Type("save \"x\"\r");
-            rig.Until("Unable to open file");
+            rig.Type("10 print 6*7\r");
+            rig.Type("save \"t\"\r");
+            rig.Built.Machine.Run(20_000_000, CancellationToken.None);
+            Assert.DoesNotContain("Unable", rig.Screen);
+            Assert.Single(D64Image.Open(path).DirectoryEntries());
 
-            Assert.Equal(before, File.ReadAllBytes(path));
+            var second = MicroBasic();
+            ((FloppyDriveSet)second.Built.Devices["floppy"]).Drives[0].Insert(path, writable: false);
+            // W microBASIC źródło zapisane przez save wczytuje old; load oczekuje pliku PRG.
+            second.Type("old \"t\"\r");
+            second.Built.Machine.Run(20_000_000, CancellationToken.None);
+            second.Type("run\r");
+
+            second.Until(" 42");
         }
         finally
         {
             File.Delete(path);
         }
+    }
+
+    private static Rig MicroBasic()
+    {
+        var rig = new Rig();
+        rig.Until("Select :");
+        rig.Type("basic\r");
+        rig.Until("Ready");
+        return rig;
     }
 }

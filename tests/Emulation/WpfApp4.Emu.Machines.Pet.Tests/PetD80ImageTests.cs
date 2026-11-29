@@ -40,9 +40,10 @@ public sealed class PetD80ImageTests
 
     private static byte[] Load(CbmDosEngine engine, string name)
     {
-        engine.OpenChannel(0);
+        engine.OpenName(0);
         foreach (var character in name) engine.ReceiveByte((byte)character);
-        engine.CloseChannel();
+        engine.EndTransfer();
+        engine.SelectChannel(0);
         var loaded = new List<byte>();
         while (engine.TryGetByte(out var value)) loaded.Add(value);
         return [.. loaded];
