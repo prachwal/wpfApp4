@@ -96,19 +96,6 @@ public sealed class Mos6551Tests
     }
 
     [Fact]
-    public void EmptyTransmitHolding_ReportsEmpty_EvenWhenCtsIsOff()
-    {
-        // Data sheet: TDRE is 1 whenever the transmit register is empty; CTS only gates the transmitter.
-        var chip = Chip();
-        chip.Write(0, 0x41);
-        Run(chip, 2_000);
-
-        chip.SetDeviceLines(AllActive with { Cts = false });
-
-        Assert.Equal(0x10, chip.Read(1) & 0x10);
-    }
-
-    [Fact]
     public void StatusShowsDcdInBit5AndDsrInBit6_ActiveIsZero()
     {
         var chip = Chip();
@@ -252,6 +239,152 @@ public sealed class Mos6551Tests
         Run(chip, 6_000);
 
         Assert.Equal(0xC5, chip.Read(0));
+    }
+
+    [Fact]
+    public void TransmitIrq_RecursOncePerCharacterTime_WhileIdle()
+    {
+        var chip = Chip();
+        chip.Write(2, 0x07); // DTR, transmit IRQ enabled (bits 3-2 = 01), receiver IRQ off
+        _ = chip.Read(1);
+        Assert.False(chip.Irq);
+
+        Run(chip, 1_042); // one frame at 9600 8N1
+        Assert.True(chip.Irq);
+        _ = chip.Read(1);
+        Assert.False(chip.Irq);
+
+        Run(chip, 1_042);
+        Assert.True(chip.Irq);
+    }
+
+    [Fact]
+    public void TransmitIrq_IsHeldWhileCtsIsInactive()
+    {
+        var chip = Chip();
+        chip.SetDeviceLines(AllActive with { Cts = false });
+        chip.Write(2, 0x07);
+        Assert.False(chip.Irq);
+
+        Run(chip, 2_100);
+        Assert.False(chip.Irq);
+
+        chip.SetDeviceLines(AllActive);
+        Run(chip, 1_042);
+        Assert.True(chip.Irq);
+    }
+
+    [Fact]
+    public void SaveState_KeepsBothTransmitBytes_AndTheReceiveInFlight()
+    {
+        var chip = Chip();
+        chip.Write(0, 0x41);
+        Run(chip, 4); // 0x41 is shifting
+        chip.Write(0, 0x42); // 0x42 waits in the holding register
+        chip.TrySendToComputer(0x55);
+        Run(chip, 500); // 0x55 is being received
+
+        var copy = Chip();
+        copy.RestoreState(chip.CaptureState());
+        var farA = new List<SerialByte>();
+        var farB = new List<SerialByte>();
+        chip.FarReceived += farA.Add;
+        copy.FarReceived += farB.Add;
+        Run(chip, 5_000);
+        Run(copy, 5_000);
+
+        Assert.Equal(new[] { new SerialByte(0x41, false, false), new SerialByte(0x42, false, false) }, farA);
+        Assert.Equal(farA, farB);
+        Assert.Equal(0x55, chip.Read(0));
+        Assert.Equal(0x55, copy.Read(0));
+    }
+
+    [Fact]
+    public void SaveState_RemembersThatAReceivedByteCameFromTheEndpoint()
+    {
+        var endpoint = new SerialHostEndpoint();
+        var chip = new Mos6551(endpoint, Clock) { FarSettings = new SerialLineSettings(1200) };
+        chip.SetDeviceLines(AllActive);
+        chip.Write(3, 0x1E);
+        chip.Write(2, 0x0B);
+        endpoint.TryEnqueueInput(0x55);
+        Run(chip, 500); // the byte is in flight; its format is the chip's own 9600 8N1
+
+        var copy = new Mos6551(new SerialHostEndpoint(), Clock) { FarSettings = new SerialLineSettings(1200) };
+        copy.SetDeviceLines(AllActive);
+        copy.RestoreState(chip.CaptureState());
+        Run(copy, 2_000);
+
+        Assert.Equal(0x55, copy.Read(0));
+    }
+
+    [Fact]
+    public void MidFrameReconfiguration_DoesNotChangeATransmittedByte()
+    {
+        var chip = Chip();
+        var got = new List<SerialByte>();
+        chip.FarReceived += got.Add;
+        chip.Write(0, 0x41);
+        Run(chip, 4);
+
+        chip.Write(3, 0x00); // external clock: no internal rate
+        chip.Write(2, 0x6B); // parity even
+        Run(chip, 2_000);
+
+        Assert.Equal(new SerialByte(0x41, false, false), Assert.Single(got));
+    }
+
+    [Fact]
+    public void MidFrameReconfiguration_DoesNotChangeAReceivedByte()
+    {
+        var chip = Chip();
+        chip.TrySendToComputer(0x41);
+        Run(chip, 500);
+
+        chip.Write(3, 0x00);
+        chip.Write(2, 0x6B);
+        Run(chip, 2_000);
+
+        Assert.Equal(0x41, chip.Read(0));
+        Assert.Equal(0, chip.Read(1) & 0x03);
+    }
+
+    [Theory]
+    [InlineData(0xAB, SerialParity.Even)] // mark parity, far end sends even
+    [InlineData(0xEB, SerialParity.Odd)] // space parity, far end sends odd
+    public void MarkAndSpaceParity_NeverFlagAParityError(int command, SerialParity farParity)
+    {
+        var chip = Chip();
+        chip.Write(2, (byte)command);
+        chip.FarSettings = new SerialLineSettings(9600, 8, farParity);
+        chip.TrySendToComputer(0x41);
+        Run(chip, 2_000);
+
+        Assert.Equal(0, chip.Read(1) & 0x01);
+    }
+
+    [Fact]
+    public void CheckedParity_StillFlagsAMismatch()
+    {
+        var chip = Chip();
+        chip.Write(2, 0x6B); // even parity checked
+        chip.FarSettings = new SerialLineSettings(9600, 8, SerialParity.Odd);
+        chip.TrySendToComputer(0x41);
+        Run(chip, 2_000);
+
+        Assert.Equal(0x01, chip.Read(1) & 0x01);
+    }
+
+    [Fact]
+    public void EchoMode_RtsIsActive_SoAQueuedByteIsDelivered()
+    {
+        var chip = Chip();
+        chip.Write(2, 0x13); // echo, transmitter control 00 (RTS would be inactive without echo)
+        chip.HonorRts = true;
+        chip.TrySendToComputer(0x5A);
+        Run(chip, 5_000);
+
+        Assert.Equal(0x5A, chip.Read(0));
     }
 
     [Fact]

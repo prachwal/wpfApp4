@@ -20,7 +20,12 @@ public sealed class Mos6551 : IDevice, ISerialMachinePort
     private readonly Queue<byte> _incoming = new();
     private byte _command = 0x02, _control, _receiveData, _holding, _shift, _arriving;
     private bool _receiveFull, _holdingFull, _irq, _overrun, _parityError, _framingError, _receiving, _fromEndpoint;
-    private long _transmitCycles, _receiveCycles;
+    private long _transmitCycles, _receiveCycles, _idleIrqCycles;
+
+    // Format and cable settings latched when a frame starts; completion uses these, never the live registers.
+    private SerialLineSettings _txOwn = SerialLineSettings.Default, _txFar = SerialLineSettings.Default;
+    private SerialLineSettings _rxOwn = SerialLineSettings.Default, _rxFar = SerialLineSettings.Default;
+    private bool _txWire, _rxWire;
     private SerialDeviceLines _lines;
     private bool _connected;
 
@@ -71,7 +76,10 @@ public sealed class Mos6551 : IDevice, ISerialMachinePort
 
     private bool Dtr => (_command & 0x01) != 0;
 
-    private bool Rts => (_command & 0x0C) != 0;
+    private bool Echo => (_command & 0x10) != 0;
+
+    // With echo on, RTS reads active (WDC data sheet, as cited for finding 6).
+    private bool Rts => Echo || (_command & 0x0C) != 0;
 
     private bool ReceiveIrqEnabled => Dtr && (_command & 0x02) == 0;
 
@@ -153,7 +161,7 @@ public sealed class Mos6551 : IDevice, ISerialMachinePort
                 break;
             case 2:
                 _command = value;
-                if (TransmitIrqEnabled && !_holdingFull) _irq = true;
+                if (TransmitIrqEnabled && !_holdingFull && _lines.Cts) _irq = true;
                 break;
             default:
                 _control = value;
@@ -166,7 +174,7 @@ public sealed class Mos6551 : IDevice, ISerialMachinePort
         _command = 0x02;
         _control = _receiveData = 0;
         _receiveFull = _holdingFull = _irq = _overrun = _parityError = _framingError = _receiving = false;
-        _transmitCycles = _receiveCycles = 0;
+        _transmitCycles = _receiveCycles = _idleIrqCycles = 0;
         EnhancedBaud = null;
         _incoming.Clear();
         _endpoint.Reset();
@@ -176,7 +184,23 @@ public sealed class Mos6551 : IDevice, ISerialMachinePort
     {
         ArgumentOutOfRangeException.ThrowIfNegative(cycles);
         AdvanceTransmit(cycles);
+        AdvanceIdleTransmitIrq(cycles);
         AdvanceReceive(cycles);
+    }
+
+    // With nothing to send, an enabled transmitter interrupts once per character time while CTS is active.
+    private void AdvanceIdleTransmitIrq(long cycles)
+    {
+        if (_transmitCycles != 0 || _holdingFull || !TransmitIrqEnabled || !_lines.Cts || ChipSettings is not { } settings)
+        {
+            _idleIrqCycles = 0;
+            return;
+        }
+
+        _idleIrqCycles += cycles;
+        if (_idleIrqCycles < FrameCycles(settings)) return;
+        _idleIrqCycles = 0;
+        _irq = true;
     }
 
     private long FrameCycles(SerialLineSettings settings)
@@ -200,22 +224,16 @@ public sealed class Mos6551 : IDevice, ISerialMachinePort
         if (_transmitCycles != 0 || !_holdingFull || !Dtr || !_lines.Cts || ChipSettings is not { } settings) return;
         _shift = _holding;
         _holdingFull = false;
+        (_txOwn, _txFar, _txWire) = (settings, FarSettings, WirePlug);
         _transmitCycles = FrameCycles(settings);
         if (TransmitIrqEnabled) _irq = true;
     }
 
     private void CompleteTransmit(byte value)
     {
-        if (ChipSettings is not { } settings) return;
         _endpoint.SendOutput(value);
-        if (WirePlug)
-        {
-            _ = TrySendToComputer(value);
-            FarReceived?.Invoke(SerialFrameCodec.Transfer(value, settings, settings));
-            return;
-        }
-
-        FarReceived?.Invoke(SerialFrameCodec.Transfer(value, settings, FarSettings));
+        if (_txWire) _ = TrySendToComputer(value);
+        FarReceived?.Invoke(SerialFrameCodec.Transfer(value, _txOwn, _txWire ? _txOwn : _txFar));
     }
 
     private void AdvanceReceive(long cycles)
@@ -235,25 +253,28 @@ public sealed class Mos6551 : IDevice, ISerialMachinePort
             // Without its own clock the chip sees nothing; the character waits.
             if (ChipSettings is not { } own) return;
             _arriving = _incoming.Dequeue();
-            _fromEndpoint = false;
-            _receiveCycles = FrameCycles(WirePlug ? own : FarSettings);
-            _receiving = true;
+            BeginReceive(own, fromEndpoint: false);
         }
         else if (Dtr && !_receiveFull && ChipSettings is { } settings && _endpoint.TryReadInput(out _arriving))
         {
-            _fromEndpoint = true;
-            _receiveCycles = FrameCycles(settings);
-            _receiving = true;
+            BeginReceive(settings, fromEndpoint: true);
         }
+    }
+
+    private void BeginReceive(SerialLineSettings own, bool fromEndpoint)
+    {
+        (_rxOwn, _rxFar, _rxWire, _fromEndpoint) = (own, FarSettings, WirePlug, fromEndpoint);
+        _receiveCycles = FrameCycles(fromEndpoint || _rxWire ? own : _rxFar);
+        _receiving = true;
     }
 
     private void CompleteReceive()
     {
         // A disabled receiver loses the character, as the hardware does.
-        if (!Dtr || ChipSettings is not { } settings) return;
-        var from = _fromEndpoint || WirePlug ? settings : FarSettings;
-        var result = SerialFrameCodec.Transfer(_arriving, from, settings);
-        if ((_command & 0x10) != 0) FarReceived?.Invoke(SerialFrameCodec.Transfer(result.Value, settings, WirePlug ? settings : FarSettings));
+        if (!Dtr) return;
+        var from = _fromEndpoint || _rxWire ? _rxOwn : _rxFar;
+        var result = SerialFrameCodec.Transfer(_arriving, from, _rxOwn);
+        if (Echo) FarReceived?.Invoke(SerialFrameCodec.Transfer(result.Value, _rxOwn, _rxWire ? _rxOwn : _rxFar));
         if (_receiveFull)
         {
             _overrun = true;
@@ -263,7 +284,8 @@ public sealed class Mos6551 : IDevice, ISerialMachinePort
             _receiveData = result.Value;
             _receiveFull = true;
             _framingError = result.FramingError;
-            _parityError = result.ParityError;
+            // Mark and space parity are transmitted but never checked (data sheet, command register).
+            _parityError = (_rxOwn.Parity is SerialParity.Even or SerialParity.Odd) && result.ParityError;
         }
 
         if (ReceiveIrqEnabled) _irq = true;
@@ -276,30 +298,42 @@ public sealed class Mos6551 : IDevice, ISerialMachinePort
             var bit5 = SwapDcdDsr ? _lines.Dsr : _lines.Dcd;
             var bit6 = SwapDcdDsr ? _lines.Dcd : _lines.Dsr;
             return (byte)((_irq ? 0x80 : 0) | (bit6 ? 0 : 0x40) | (bit5 ? 0 : 0x20)
-                | (!_holdingFull ? 0x10 : 0) | (_receiveFull ? 0x08 : 0) | (_overrun ? 0x04 : 0)
+                | (!_holdingFull && _lines.Cts ? 0x10 : 0) | (_receiveFull ? 0x08 : 0) | (_overrun ? 0x04 : 0)
                 | (_framingError ? 0x02 : 0) | (_parityError ? 0x01 : 0));
         }
     }
 
     // The names match the older SuperPET state so that existing save states still load.
-    public Mos6551State CaptureState() => new(0, _command, _control, _receiveData, _holdingFull ? _holding : _shift, _receiveFull,
-        !_holdingFull, _irq, _overrun, _parityError, _framingError, !_lines.Dcd, !_lines.Dsr, _receiving, _transmitCycles, _receiveCycles, _arriving);
+    public Mos6551State CaptureState() => new(0, _command, _control, _receiveData, _holding, _receiveFull,
+        !_holdingFull, _irq, _overrun, _parityError, _framingError, !_lines.Dcd, !_lines.Dsr, _receiving, _transmitCycles, _receiveCycles,
+        _arriving, _shift, _fromEndpoint, _idleIrqCycles, _txOwn, _txFar, _txWire, _rxOwn, _rxFar, _rxWire);
 
     public void RestoreState(Mos6551State state)
     {
         ArgumentNullException.ThrowIfNull(state);
         (_command, _control, _receiveData) = (state.Command, state.Control, state.ReceiveData);
-        _holding = _shift = state.TransmitData;
+        (_holding, _shift) = (state.TransmitData, state.ShiftData);
         (_receiveFull, _holdingFull, _irq, _overrun) = (state.ReceiveFull, !state.TransmitEmpty, state.Irq, state.Overrun);
         (_parityError, _framingError, _receiving) = (state.ParityError, state.FramingError, state.Receiving);
-        (_transmitCycles, _receiveCycles) = (Math.Max(0, state.TransmitCycles), state.ReceiveCycles);
+        (_transmitCycles, _receiveCycles, _idleIrqCycles) = (Math.Max(0, state.TransmitCycles), state.ReceiveCycles, state.IdleIrqCycles);
         _arriving = state.Arriving;
-        _fromEndpoint = false;
+        _fromEndpoint = state.FromEndpoint;
+
+        // Older states carry no latches; the current registers are the best available guess for them.
+        _txOwn = state.TransmitOwn ?? ChipSettings ?? SerialLineSettings.Default;
+        _txFar = state.TransmitFar ?? _txOwn;
+        _txWire = state.TransmitWire;
+        _rxOwn = state.ReceiveOwn ?? ChipSettings ?? SerialLineSettings.Default;
+        _rxFar = state.ReceiveFar ?? _rxOwn;
+        _rxWire = state.ReceiveWire;
         _lines = _lines with { Dcd = !state.DcdHigh, Dsr = !state.DsrHigh };
     }
 }
 
+// The trailing fields are optional so that states saved before they existed still load.
 public sealed record Mos6551State(
     byte Data, byte Command, byte Control, byte ReceiveData, byte TransmitData, bool ReceiveFull, bool TransmitEmpty, bool Irq,
     bool Overrun, bool ParityError, bool FramingError, bool DcdHigh, bool DsrHigh, bool Receiving, long TransmitCycles, long ReceiveCycles,
-    byte Arriving = 0);
+    byte Arriving = 0, byte ShiftData = 0, bool FromEndpoint = false, long IdleIrqCycles = 0,
+    SerialLineSettings? TransmitOwn = null, SerialLineSettings? TransmitFar = null, bool TransmitWire = false,
+    SerialLineSettings? ReceiveOwn = null, SerialLineSettings? ReceiveFar = null, bool ReceiveWire = false);
