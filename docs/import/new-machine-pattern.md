@@ -34,10 +34,13 @@ Numery linii z 2026-11-28; szukaj po `Atari800` / `atari800`.
   wartość domyślną, bo `EmulationChecklistTests` rejestruje tylko część usług.
 - Dźwięk w maszynie rastrowej: `WinMmPcmPlayer` z `Abstractions` (nie kopiuj odtwarzacza) i nadpisane
   `StartWavRecording` / `StopWavRecording` / `IsRecordingWav` (wzór: `Vic20ViewModel`).
-- 8-bitowy Commodore (PET): nie kopiuj modułu VIC-20. Sesja dziedziczy po `CbmEmulatorSession`, ViewModel po
-  `CbmViewModel` (projekt `WpfApp4.Emu.Cbm.Hosting`), a panel wstawia `CbmMediaCards` ze wspólnego słownika.
-  Dają one stację, magnetofon, kartridż, joystick, dźwięk, zapis stanu, debugger i klawisze nazwane; maszyna
-  dostarcza ROM-y, profile, `Peek` i napisy z własnym prefiksem. Klawiatura implementuje `ICbmModifierKeys`.
+- 8-bitowy Commodore: nie kopiuj modułu. Sesja dziedziczy po `CbmEmulatorSession` (projekt `WpfApp4.Emu.Cbm.Hosting`),
+  a ViewModel po `CbmViewModel` (stacja, magnetofon, dźwięk, zapis stanu, debugger, klawisze nazwane; panel wstawia
+  `CbmMediaCards`) albo po `CbmHomeViewModel`, gdy maszyna ma kartridż i porty joysticka (dodatkowo `CbmCartridgeCard`).
+  Maszyna dostarcza ROM-y, profile, `Peek` i napisy z własnym prefiksem. Klawiatura z CTRL i C= implementuje
+  `ICbmModifierKeys`; bez tego `send_text` odrzuca `{CTRL+x}` (wzór: PET).
+- Test dyskowy czy taśmowy musi czyścić ekran przed `RUN` i sprawdzać bajty pliku: w źródle PET oczekiwany napis
+  był na ekranie od wpisania programu i test przechodził mimo uszkodzonego `SAVE`.
 - Klawisze bez znaku w terminalu (F1, trzymany CTRL): ViewModel implementuje `IConsoleKeyHandler`.
 - Maszyna tekstowa: terminal `Emu.Abstractions.Terminal.TextScreen` (80x25) i `TextCellRenderer.Render`.
   Inny CPU niż 6502: sesja nadpisuje `CpuArchitecture` i `FormatRegisters`, ViewModel `DebuggerButtonText`.

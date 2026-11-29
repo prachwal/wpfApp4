@@ -341,7 +341,9 @@ public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable
 
         lock (Sync)
         {
-            if (_built is null || keys.Count == 0 || _pendingInput.Count + keys.Count > MaxPendingInput)
+            // A key held with CTRL or C= on a keyboard without them would never leave the queue.
+            if (_built is null || keys.Count == 0 || _pendingInput.Count + keys.Count > MaxPendingInput
+                || (_built.Devices["keyboard"] is not ICbmModifierKeys && keys.Any(k => k.Modifier != CbmModifier.None)))
             {
                 return false;
             }

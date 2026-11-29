@@ -1789,4 +1789,28 @@
   <data name="Cbm_PastePendingFormat" xml:space="preserve">
     <value>Characters waiting to be typed: {0}</value>
   </data>
+  <data name="Nav_Pet" xml:space="preserve">
+    <value>Commodore PET</value>
+  </data>
+  <data name="Pet_InputLabel" xml:space="preserve">
+    <value>Type on the PET</value>
+  </data>
+  <data name="Pet_DiskHint" xml:space="preserve">
+    <value>IEEE-488 drive: D64, D80 (read only) and single PRG files (read only). BASIC 4 has DIRECTORY and DLOAD"NAME"; older models use LOAD"NAME",8.</value>
+  </data>
+  <data name="Pet_DiskFilter" xml:space="preserve">
+    <value>PET disks (*.d64;*.d80;*.prg)|*.d64;*.d80;*.prg</value>
+  </data>
+  <data name="Pet_MoreHeader" xml:space="preserve">
+    <value>Keyboard and sound</value>
+  </data>
+  <data name="Pet_MoreHint" xml:space="preserve">
+    <value>Click the screen to type. Esc is RUN/STOP; Home, Shift+Home and Delete are HOME, CLR and DEL. The PET has no function keys, CTRL, joystick ports or cartridge slot. Sound comes from the VIA CB2 line.</value>
+  </data>
+  <data name="Pet_RomMissingFormat" xml:space="preserve">
+    <value>Missing PET ROMs in roms/pet: {0}</value>
+  </data>
+  <data name="Pet_Limitations" xml:space="preserve">
+    <value>Not emulated: the drive CPU, REL files and block commands, the second Datasette in the interface, and the user port.</value>
+  </data>
 </root>

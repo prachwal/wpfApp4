@@ -1789,4 +1789,28 @@
   <data name="Cbm_PastePendingFormat" xml:space="preserve">
     <value>Znaki czekające na wpisanie: {0}</value>
   </data>
+  <data name="Nav_Pet" xml:space="preserve">
+    <value>Commodore PET</value>
+  </data>
+  <data name="Pet_InputLabel" xml:space="preserve">
+    <value>Pisz na PET</value>
+  </data>
+  <data name="Pet_DiskHint" xml:space="preserve">
+    <value>Stacja IEEE-488: D64, D80 (tylko odczyt) i pojedyncze pliki PRG (tylko odczyt). BASIC 4 ma DIRECTORY i DLOAD"NAZWA"; starsze modele używają LOAD"NAZWA",8.</value>
+  </data>
+  <data name="Pet_DiskFilter" xml:space="preserve">
+    <value>Dyskietki PET (*.d64;*.d80;*.prg)|*.d64;*.d80;*.prg</value>
+  </data>
+  <data name="Pet_MoreHeader" xml:space="preserve">
+    <value>Klawiatura i dźwięk</value>
+  </data>
+  <data name="Pet_MoreHint" xml:space="preserve">
+    <value>Kliknij ekran, żeby pisać. Esc to RUN/STOP; Home, Shift+Home i Delete to HOME, CLR i DEL. PET nie ma klawiszy funkcyjnych, CTRL, portów joysticka ani złącza kartridży. Dźwięk daje linia CB2 układu VIA.</value>
+  </data>
+  <data name="Pet_RomMissingFormat" xml:space="preserve">
+    <value>Brak ROM-ów PET w roms/pet: {0}</value>
+  </data>
+  <data name="Pet_Limitations" xml:space="preserve">
+    <value>Nieemulowane: procesor stacji, pliki REL i komendy blokowe, drugi magnetofon w interfejsie oraz port użytkownika.</value>
+  </data>
 </root>

@@ -663,12 +663,61 @@
         "Brak przycisku RESET z przytrzymanym RUN/STOP (wejście do monitora w ten sposób).",
         "Stan dyskietki, kasety i klawiatury nie trafia do save state; z włożonym kartridżem zapisu stanu nie ma."
       ]
+    },
+    {
+      "machineId": "pet",
+      "displayName": "Commodore PET",
+      "module": "WpfApp4.Modules.Pet",
+      "cpu": "MOS 6502 (1 MHz)",
+      "video": "40/80x25, CRTC 6545 w 4000/8000, klatka 640x450",
+      "audio": "VIA CB2, WinMM 44,1 kHz",
+      "models": [
+        "pet-2001-8",
+        "pet-2001-32",
+        "pet-4032",
+        "pet-8032",
+        "pet-8096"
+      ],
+      "mediaFormats": [
+        ".d64",
+        ".d80",
+        ".prg",
+        ".tap"
+      ],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "implemented",
+        "gamepadJoystickMapping": "n/a",
+        "winMmAudioWithUserSettings": "implemented",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "implemented",
+        "monochromePhosphorFilter": "implemented",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "implemented"
+      },
+      "platformSpecificTodo": [
+        "PET nie ma portu joysticka ani złącza kartridży, więc moduł nie wystawia tych kontraktów.",
+        "Stacja IEEE-488 bez emulacji procesora: brak zapisu plików SEQ z BASIC-a, plików REL i komend blokowych; D80 i PRG tylko do odczytu.",
+        "BASIC 1 (2001-8) nie zapisuje na dyskietkę, co odpowiada znanemu błędowi IEEE-488 tego ROM-u.",
+        "Drugi magnetofon i port użytkownika są w rdzeniu, ale bez UI i MCP.",
+        "Stan dyskietki, kasety, klawiatury i trwającej transmisji IEEE-488 nie trafia do save state."
+      ]
     }
   ],
   "futureMachinesFromWpfApp": [
     {
-      "id": "pet",
-      "name": "Commodore PET / SuperPET",
+      "id": "superpet",
+      "name": "Commodore SuperPET",
       "cpu": "MOS 6502",
       "targetPhase": "phase-4",
       "effort": "low"

@@ -23,26 +23,26 @@ ROM-y w `wpf-app/roms/pet` (2001-8, 2001-32, 4032, 8032, 8096). Według dokument
 
 ## Moduł i UI
 
-- [ ] **T07.09** Nowy moduł `src/Modules/WpfApp4.Modules.*` zarejestrowany w `App:Modules` i w kopiowaniu zależności w `WpfApp4.csproj`; testy w `tests/Modules/`.
-- [ ] **T07.10** Kontrakty: Runtime, Capture, DisplayOptions, Speed, ProfileSelector, State, Debugger; Joystick i Cartridge tylko, gdy maszyna je miała.
-- [ ] **T07.11** MVVM bez code-behind, pędzle przez `DynamicResource`, wszystkie napisy w `Strings.resx` i `Strings.pl.resx`.
-- [ ] **T07.12** Peryferia zachowują się jak oryginalny sprzęt; źródło podane, a osobliwość pokryta testem.
+- [x] **T07.09** Nowy moduł `src/Modules/WpfApp4.Modules.*` zarejestrowany w `App:Modules` i w kopiowaniu zależności w `WpfApp4.csproj`; testy w `tests/Modules/`. — _dowód: src/Modules/WpfApp4.Modules.Pet w App:Modules, WpfApp4.csproj, slnx i na pulpicie; 12 testów w tests/Modules/WpfApp4.Modules.Pet.Tests_
+- [x] **T07.10** Kontrakty: Runtime, Capture, DisplayOptions, Speed, ProfileSelector, State, Debugger; Joystick i Cartridge tylko, gdy maszyna je miała. — _dowód: Runtime, Capture, DisplayOptions, Speed, ProfileSelector, State, Debugger i Expansion (disk-write); bez Joystick i Cartridge, bo PET ich nie ma (test i MCP odrzuca)_
+- [x] **T07.11** MVVM bez code-behind, pędzle przez `DynamicResource`, wszystkie napisy w `Strings.resx` i `Strings.pl.resx`. — _dowód: widok to wspólny RasterMachineView i CbmMediaCards, bez code-behind; napisy Nav_Pet i Pet_* w obu resx; zrzut strony sprawdzony po polsku_
+- [x] **T07.12** Peryferia zachowują się jak oryginalny sprzęt; źródło podane, a osobliwość pokryta testem. — _dowód: IEEE-488, tempo przerwania, czujniki magnetofonu na PA4/PA5, rejestr przesuwny VIA (karta 6522), CA2 i R9 w obrazie; każda osobliwość ma test, na prawdziwych ROM-ach_
 
 ## MCP aplikacji
 
-- [ ] **T07.13** `emulator_control` i `emulator_media` obsługują nowe `machineId`; opisy narzędzi w `McpServerHostedService.cs` zaktualizowane.
-- [ ] **T07.14** W działającej aplikacji przez MCP sprawdzone: boot, `send_text`, zrzut ekranu, save/load state, debugger i każdy nośnik maszyny.
-- [ ] **T07.15** Regresja przez MCP: po uruchomieniu nowej maszyny pozostałe nadal startują (zrzut ekranu każdej).
+- [x] **T07.13** `emulator_control` i `emulator_media` obsługują nowe `machineId`; opisy narzędzi w `McpServerHostedService.cs` zaktualizowane. — _dowód: machineId pet w emulator_control i emulator_media; opisy machineId, send_text i set_expansion zaktualizowane_
+- [x] **T07.14** W działającej aplikacji przez MCP sprawdzone: boot, `send_text`, zrzut ekranu, save/load state, debugger i każdy nośnik maszyny. — _dowód: scenariusz MCP 43/43: 5 modeli, send_text, PNG, save/load, debugger, D64 (prawdziwa gra), D80 (syntetyczny), PRG, kaseta zapis/odczyt i nagłówek prawdziwej kasety, WAV_
+- [x] **T07.15** Regresja przez MCP: po uruchomieniu nowej maszyny pozostałe nadal startują (zrzut ekranu każdej). — _dowód: smoke.py: 13/13 maszyn startuje, raport bez błędów (zrzuty poza repo, bez porównania ze wzorcem T00)_
 
 ## Zamknięcie
 
-- [ ] **T07.16** `emulation-checklist.ps1 new/set` i wiersz w `machines-roadmap.md`; żadna funkcja nie jest `implemented` bez sprawdzenia w kodzie.
-- [ ] **T07.17** (bramka) `import_verify` zielone na końcowym stanie (build 0 ostrzeżeń, testy, checklista, brak ROM-ów w gicie).
-- [ ] **T07.18** Osobny commit (lub gałąź `import/...`) tylko z tym zadaniem; bez plików z `roms/`.
+- [x] **T07.16** `emulation-checklist.ps1 new/set` i wiersz w `machines-roadmap.md`; żadna funkcja nie jest `implemented` bez sprawdzenia w kodzie. — _dowód: emulation-checklist new + statusy po testach (gamepad n/a), wiersz w machines-roadmap.md, superpet w futureMachinesFromWpfApp; validate OK 13 maszyn_
+- [x] **T07.17** (bramka) `import_verify` zielone na końcowym stanie (build 0 ostrzeżeń, testy, checklista, brak ROM-ów w gicie). — _dowód: import_verify: build 0 ostrzeżeń, testy, checklista i brak ROM-ów w gicie OK_
+- [x] **T07.18** Osobny commit (lub gałąź `import/...`) tylko z tym zadaniem; bez plików z `roms/`. — _dowód: gałąź import/T07-pet z commitami tylko tego zadania; roms/ ignorowane i nieobecne w gicie_
 
 ## Specyficzne
 
-- [ ] **T07.19** Pięć modeli jako profile, w tym 80 kolumn (CRTC) i pamięć 8096.
-- [ ] **T07.20** Magistrala IEEE-488 i stacje; obrazy dyskietek przez UI i MCP.
-- [ ] **T07.21** Klawiatury graficzna i biznesowa.
-- [ ] **T07.22** Odbiór wizualny i dźwiękowy na prawdziwych ROM-ach (w wpf-app niezamknięty).
+- [x] **T07.19** Pięć modeli jako profile, w tym 80 kolumn (CRTC) i pamięć 8096. — _dowód: profile pet-2001-8, pet-2001-32, pet-4032, pet-8032, pet-8096; 80 kolumn przez CRTC i bankowanie 8096 w testach; wszystkie startują w aplikacji_
+- [x] **T07.20** Magistrala IEEE-488 i stacje; obrazy dyskietek przez UI i MCP. — _dowód: IEEE-488 ze stacją 8: D64 odczyt/zapis, D80 i PRG odczyt, przez UI i MCP; poprawione SAVE doklejające nazwę do pliku_
+- [x] **T07.21** Klawiatury graficzna i biznesowa. — _dowód: klawiatura graficzna (2001, 4032) i biznesowa (8032, 8096) z tabel EDIT ROM; testy klawiszy z Shiftem na prawdziwych ROM-ach_
+- [x] **T07.22** Odbiór wizualny i dźwiękowy na prawdziwych ROM-ach (w wpf-app niezamknięty). — _dowód: zrzuty 5 modeli, gry z D64 i strony 8032 obejrzane; ton CB2 zmierzony z WAV: 612,7 Hz przy oczekiwanych 612,7. Dźwięku nikt nie odsłuchał uchem_

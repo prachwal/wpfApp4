@@ -31,12 +31,17 @@ public sealed class ModuleLoaderTests : IDisposable
         ("trs80", "TRS-80 Model I", @"WpfApp4.Modules.Trs80\WpfApp4.Modules.Trs80.dll", 66, "Nav_Trs80", "\uE756", "WpfApp4.ViewModels.Trs80ViewModel", "pack://application:,,,/WpfApp4.Modules.Trs80;component/Resources/Trs80Templates.xaml", "nav.trs80"),
         ("vic20", "VIC-20", @"WpfApp4.Modules.Vic20\WpfApp4.Modules.Vic20.dll", 67, "Nav_Vic20", "\uE756", "WpfApp4.ViewModels.Vic20ViewModel", "pack://application:,,,/WpfApp4.Modules.Vic20;component/Resources/Vic20Templates.xaml", "nav.vic20"),
         ("plus4", "Commodore Plus/4", @"WpfApp4.Modules.Plus4\WpfApp4.Modules.Plus4.dll", 68, "Nav_Plus4", "\uE756", "WpfApp4.ViewModels.Plus4ViewModel", "pack://application:,,,/WpfApp4.Modules.Plus4;component/Resources/Plus4Templates.xaml", "nav.plus4"),
+        ("pet", "Commodore PET", @"WpfApp4.Modules.Pet\WpfApp4.Modules.Pet.dll", 69, "Nav_Pet", "\uE756", "WpfApp4.ViewModels.PetViewModel", "pack://application:,,,/WpfApp4.Modules.Pet;component/Resources/PetTemplates.xaml", "nav.pet"),
         ("media", "Media Explorer", @"WpfApp4.Modules.Media\WpfApp4.Modules.Media.dll", 70, "Nav_Media", "\uEDA2", "WpfApp4.ViewModels.MediaViewModel", "pack://application:,,,/WpfApp4.Modules.Media;component/Views/MediaTemplates.xaml", "nav.media"),
         ("music", "Music Player", @"WpfApp4.Modules.Music\WpfApp4.Modules.Music.dll", 75, "Nav_Music", "\uE8D6", "WpfApp4.ViewModels.MusicViewModel", "pack://application:,,,/WpfApp4.Modules.Music;component/Views/MusicTemplates.xaml", "nav.music"),
         ("settings", "Settings", @"WpfApp4.Modules.Settings\WpfApp4.Modules.Settings.dll", 100, "Nav_Settings", "\uE713", "WpfApp4.ViewModels.SettingsViewModel", "pack://application:,,,/WpfApp4.Modules.Settings;component/Views/SettingsTemplates.xaml", "nav.settings")
     ];
 
     private readonly string _tempDirectory = Path.Combine(Path.GetTempPath(), $"WpfApp4ModuleTests_{Guid.NewGuid():N}");
+
+    // Module resource URIs use pack://, which the running application registers. Without this the result depended on
+    // whether another test had touched the scheme first.
+    static ModuleLoaderTests() => _ = System.IO.Packaging.PackUriHelper.UriSchemePack;
 
     public void Dispose()
     {
@@ -260,6 +265,6 @@ public sealed class ModuleLoaderTests : IDisposable
         ModuleCatalog catalog = ModuleLoader.LoadModules(configuration, NullLogger.Instance, AppContext.BaseDirectory);
 
         Assert.Equal(ExpectedModules.Length, catalog.LoadedModules.Count);
-        Assert.Equal(["home", "workspace", "diagnostics", "emulator", "amstrad", "msx", "raster-display", "zxspectrum", "kaypro", "atari800", "console6502", "apple1", "cpm", "trs80", "vic20", "plus4", "media", "music", "settings"], catalog.LoadedModules.Select(m => m.Id));
+        Assert.Equal(["home", "workspace", "diagnostics", "emulator", "amstrad", "msx", "raster-display", "zxspectrum", "kaypro", "atari800", "console6502", "apple1", "cpm", "trs80", "vic20", "plus4", "pet", "media", "music", "settings"], catalog.LoadedModules.Select(m => m.Id));
     }
 }

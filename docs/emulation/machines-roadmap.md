@@ -22,6 +22,7 @@ Maszynowo czytelna checklista oczekiwań znajduje się w [machine-capabilities-c
 | **TRS-80 Model I** (`trs80`) | Level II BASIC (ROM 12 KB tylko lokalnie w `roms/trs80-model-1/`) albo wbudowane demo klawiatury; generator znaków `TRS80-CG2.F12` (bez niego font Spleen) | Zilog Z80 (1,7734 MHz) | 64x16 / 32x16, grafika blokowa 2x3 | brak (wyjście kasety bez dźwięku) | 4/16/32/48 KB RAM, kaseta `.wav` (CSAVE/CLOAD), odłączalny Expansion Interface (przerwanie 40 Hz) ze stacjami 0-3: JV1 (35/40/80 ścieżek, `.dsk`/`.jv1`) i `.dmk` (start NEWDOS/80 sprawdzony); bez interfejsu najwyżej 16 KB RAM | Brak joysticka; strzałki, BREAK i CLEAR na matrycy |
 | **Commodore VIC-20** (`vic20`) | Profile `pal` i `ntsc`; ROM-y BASIC, KERNAL i znaki tylko lokalnie w `roms/vic20/` | MOS 6502 (1,108 / 1,023 MHz) | VIC-I 6561/6560, 216x240 z ramką | VIC-I: 3 głosy i szum (WinMM, WAV) | RAM bazowy 5 KB i bloki $0400, $2000, $4000, $A000; D64/PRG (stacja 8 na poziomie KERNAL-a), kaseta TAP, kartridże CRT/PRG/4-8 KB (także bankowane i Final Expansion) | Joystick w porcie 1 (gamepad, MCP); F1-F8, CTRL (Tab), C= (Page Down), RESTORE, RUN/STOP, CLR i kursory |
 | **Commodore Plus/4, C16, C116** (`plus4`) | Profile `plus4-pal`, `plus4-ntsc`, `c16-pal`, `c16-ntsc`, `c116-pal`; ROM-y BASIC 3.5, KERNAL i opcjonalne 3-plus-1 tylko lokalnie w `roms/plus4/` | MOS 7501 (TED: 886,7 / 894,9 kHz) | TED 7360, 384x264 z ramką | TED: 2 głosy i szum (WinMM, WAV) | 64 KB (Plus/4) lub 16 KB (C16, C116); D64/PRG (stacja 8 na poziomie KERNAL-a), kaseta TAP, kartridże CRT, surowe 8-64 KB i pliki okien `.c1l/.c1h/.c2l/.c2h` | 2 porty joysticka (gamepad w wybranym porcie, MCP); F1-F8 (F8 = HELP), CTRL (Tab), C= (Page Down), RUN/STOP, CLR i kursory |
+| **Commodore PET** (`pet`) | Profile `pet-2001-8`, `pet-2001-32`, `pet-4032`, `pet-8032`, `pet-8096`; ROM-y BASIC 1/2/4, EDIT, KERNAL i znaki tylko lokalnie w `roms/pet/` | MOS 6502 (1 MHz) | 40 albo 80 kolumn x 25 wierszy (CRTC 6545 w 4000/8000), zielona klatka 640x450 | VIA CB2 (WinMM, WAV) | 8-96 KB (8096: bankowanie przez $FFF0); stacja IEEE-488 z D64, D80 (odczyt) i PRG (odczyt), kaseta TAP | Klawiatura graficzna (2001, 4032) i biznesowa (8032, 8096); Home, CLR, DEL, RUN/STOP; bez joysticka i kartridży |
 
 ### Narzędzia towarzyszące w `WpfApp4`
 - **Start (scalone zakładki):** Pulpit szybkiego uruchamiania maszyn i narzędzi + **Obszar roboczy** + **Ekran rastrowy** (geometria PAR/DAR, glify ROM, benchmark FPS, pop-out).
@@ -184,7 +185,7 @@ public interface IEmulatorProfileSelector
 
 ### Faza 4 — Nowe maszyny gotowe do importu z `wpf-app`
 1. **Rodzina MOS 6502 (najniższy koszt — gotowy `Cpu6502`):**
-   - Commodore **PET / SuperPET**
+   - Commodore **SuperPET** (PET jest już przeniesiony)
    - Commodore **VIC-20**
    - Commodore **Plus/4 (C16)**
    - **Apple I**
