@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>WpfApp4.Emu.Machines.Vic20</RootNamespace>
+    <AssemblyName>WpfApp4.Emu.Machines.Vic20</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\WpfApp4.Emu.Abstractions\WpfApp4.Emu.Abstractions.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Runtime\WpfApp4.Emu.Runtime.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Cpu.Mos6502\WpfApp4.Emu.Cpu.Mos6502.csproj" />
+    <!-- VIA, magnetofon, IEC, 1541 i RS-232 są w projektach C64; używamy ich zamiast kopiować. -->
+    <ProjectReference Include="..\WpfApp4.Emu.Devices.C64\WpfApp4.Emu.Devices.C64.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Machines.C64\WpfApp4.Emu.Machines.C64.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="WpfApp4.Emu.Machines.Vic20.Tests" />
+  </ItemGroup>
+
+</Project>
