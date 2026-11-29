@@ -59,6 +59,18 @@ public sealed class SerialFrameCodecTests
         Assert.Equal([false, true, false, false, false, false, false, false, true, true], bits);
     }
 
+    [Fact]
+    public void SlowSenderToFastReceiver_ReadsExactBytes()
+    {
+        var slow = new SerialLineSettings(1200);
+        var fast = new SerialLineSettings(2400);
+
+        // A 1200 baud 8N1 sender read at 2400 baud: 0xFF loses its first data bit to the start cell,
+        // and 0x00 has its stop bit read as a framing error.
+        Assert.Equal(new SerialByte(0xFE, false, false), SerialFrameCodec.Transfer(0xFF, slow, fast));
+        Assert.Equal(new SerialByte(0x00, true, false), SerialFrameCodec.Transfer(0x00, slow, fast));
+    }
+
     [Theory]
     [InlineData(0, "8N1")]
     [InlineData(2400, "9N1")]

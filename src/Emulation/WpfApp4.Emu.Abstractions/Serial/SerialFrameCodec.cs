@@ -20,6 +20,10 @@ public static class SerialFrameCodec
     }
 
     /// <summary>What a receiver set to <paramref name="to"/> reads when a sender set to <paramref name="from"/> sends the value.</summary>
+    /// <remarks>
+    /// When the middle of the receiver's start cell already reads mark, a real UART would treat it as a false start, drop
+    /// the frame and wait for another edge. This per-frame model does not do that: it returns the byte with a framing error.
+    /// </remarks>
     public static SerialByte Transfer(byte value, SerialLineSettings from, SerialLineSettings to)
     {
         ArgumentNullException.ThrowIfNull(to);
