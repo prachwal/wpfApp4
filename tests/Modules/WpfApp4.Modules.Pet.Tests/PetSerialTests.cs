@@ -63,6 +63,7 @@ public sealed class PetSerialTests : IDisposable
     {
         OpenAcia();
         Assert.True(_vm.Serial.AttachSerialDevice("terminal"));
+        Assert.True(_vm.Serial.ConfigureSerial(9600, "8N1", false));
 
         Type("POKE61424,65\r");
         Run(20);
@@ -79,6 +80,7 @@ public sealed class PetSerialTests : IDisposable
     {
         OpenAcia();
         Assert.True(_vm.Serial.AttachSerialDevice("loopback"));
+        Assert.True(_vm.Serial.ConfigureSerial(9600, "8N1", false));
         Assert.True(_vm.PowerOn());
         Run(200);
         Type("POKE61427,30:POKE61426,11\r");
@@ -95,7 +97,12 @@ public sealed class PetSerialTests : IDisposable
     public void Modem_AnswersACommandSentByTheComputer()
     {
         OpenAcia();
+        // The BASIC polling loop is slower than a byte at 9600 or 300 baud, so the receive register overruns and the
+        // answer loses bytes. Both ends run at 110 baud (control 19, 8N1)
+        // in this test only, as evidence in the task 5 report.
+        Type("POKE61427,19" + (char)13);
         Assert.True(_vm.Serial.AttachSerialDevice("modem"));
+        Assert.True(_vm.Serial.ConfigureSerial(110, "8N1", false));
 
         // "AT" and Return, then read the first bytes of the echo back from the receive register.
         Type("10 POKE61424,65:FORI=1TO50:NEXT:POKE61424,84:FORI=1TO50:NEXT:POKE61424,13\r");

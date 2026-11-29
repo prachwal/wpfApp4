@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Abstractions.Serial;
 using WpfApp4.Emu.Abstractions.Snapshots;
 using WpfApp4.Emu.Cpu.Mos6502;
 using WpfApp4.Emu.Devices.Cassette;
@@ -881,6 +882,13 @@ public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable
 
     private void ServeSerialUnsafe()
     {
+        // A port with line settings takes the cable's format and control lines; the socket unplugs the other route.
+        if (HasSerialPort && _built?.Devices.GetValueOrDefault("serial-line") is ISerialMachinePort linePort)
+        {
+            SerialSocket.Serve(linePort);
+            return;
+        }
+
         IConsoleEndpoint? port = HasSerialPort ? _built?.Devices.GetValueOrDefault("rs232") as IConsoleEndpoint : null;
         SerialSocket.Serve(
             port,

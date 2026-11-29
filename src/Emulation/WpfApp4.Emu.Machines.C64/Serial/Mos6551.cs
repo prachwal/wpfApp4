@@ -118,7 +118,8 @@ public sealed class Mos6551 : IDevice, ISerialMachinePort
     {
         _connected = lines is not null;
         var next = lines ?? UnconnectedLines;
-        if ((next.Dcd != _lines.Dcd || next.Dsr != _lines.Dsr) && Dtr) _irq = true;
+        // DCD or DSR changes interrupt only with the receiver interrupt enabled (command bit 1 clear, DTR on): W65C51N data sheet.
+        if ((next.Dcd != _lines.Dcd || next.Dsr != _lines.Dsr) && ReceiveIrqEnabled) _irq = true;
         _lines = next;
     }
 

@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading.Channels;
+using WpfApp4.Emu.Abstractions.Serial;
 using WpfApp4.Services;
 
 namespace WpfApp4.Modules.SerialDevices;
@@ -15,7 +16,7 @@ namespace WpfApp4.Modules.SerialDevices;
 /// link-local address: a program in the emulator must not reach services that trust local callers, such as the
 /// application's own MCP server.
 /// </summary>
-public sealed class ModemPeripheral : ISerialPeripheral
+public sealed class ModemPeripheral : ISerialPeripheral, ISerialModemLines
 {
     private const int Capacity = 64 * 1024;
     // Room kept for result codes, so that NO CARRIER arrives even behind a full queue of unread data.
@@ -37,6 +38,7 @@ public sealed class ModemPeripheral : ISerialPeripheral
     private bool _echoService;
     private long _lastByteAt;
     private int _plusCount;
+    private bool _dtr;
 
     public ModemPeripheral(bool allowNetwork, TimeProvider? clock = null, bool allowLocalTargets = false)
     {
@@ -55,6 +57,33 @@ public sealed class ModemPeripheral : ISerialPeripheral
             {
                 var carrier = _echoService ? EchoNumber : _connection?.Target;
                 return carrier is null ? "AT" : $"{(_online ? "CONNECT" : "AT")} · {carrier}";
+            }
+        }
+    }
+
+    /// <summary>Carrier is up while an echo or a TCP call is open: the modem drives DCD from it, and CTS and DSR stay active.</summary>
+    public SerialDeviceLines Lines
+    {
+        get
+        {
+            lock (_gate)
+            {
+                var carrier = _echoService || _connection is { IsOpen: true };
+                return new SerialDeviceLines(Cts: true, Dsr: true, Dcd: carrier, Ri: false);
+            }
+        }
+    }
+
+    // Dropping DTR hangs up, as the computer asks for with DTR low. Before the first call DTR counts as low.
+    public void OnComputerLines(SerialControlLines lines)
+    {
+        lock (_gate)
+        {
+            var dropped = _dtr && !lines.Dtr;
+            _dtr = lines.Dtr;
+            if (dropped)
+            {
+                HangUp();
             }
         }
     }

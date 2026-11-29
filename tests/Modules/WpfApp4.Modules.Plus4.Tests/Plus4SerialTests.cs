@@ -51,6 +51,7 @@ public sealed class Plus4SerialTests : IDisposable
     {
         Run(200);
         Assert.True(_vm.Serial.AttachSerialDevice("terminal"));
+        Assert.True(_vm.Serial.ConfigureSerial(9600, "8N1", false));
         Type("POKE64771,30:POKE64770,11:POKE64768,65\r");
         Run(20);
         Assert.Equal("A", _vm.Serial.ReadSerialOutput());

@@ -109,17 +109,44 @@ public sealed class Mos6551Tests
     }
 
     [Fact]
-    public void ChangeOfDcd_RaisesIrq_OnlyWithDtr_AndStatusReadClearsIt()
+    public void ChangeOfDcdOrDsr_RaisesIrq_OnlyWithDtrAndReceiverIrqEnabled_AndStatusReadClearsIt()
     {
         var chip = Chip();
+        chip.Write(2, 0x09); // DTR on, receiver IRQ enabled (IRD = 0)
         _ = chip.Read(1);
+
         chip.SetDeviceLines(AllActive with { Dcd = false });
         Assert.True(chip.Irq);
         Assert.Equal(0x80, chip.Read(1) & 0x80);
         Assert.False(chip.Irq);
 
-        chip.Write(2, 0x00);
         chip.SetDeviceLines(AllActive);
+        Assert.True(chip.Irq);
+        _ = chip.Read(1);
+
+        chip.SetDeviceLines(AllActive with { Dsr = false });
+        Assert.True(chip.Irq);
+        _ = chip.Read(1);
+        Assert.False(chip.Irq);
+
+        chip.SetDeviceLines(AllActive);
+        Assert.True(chip.Irq);
+        _ = chip.Read(1);
+
+        // IRD = 1 (receiver IRQ disabled): the change is not an interrupt.
+        chip.Write(2, 0x0B);
+        _ = chip.Read(1);
+        chip.SetDeviceLines(AllActive with { Dcd = false });
+        Assert.False(chip.Irq);
+        chip.SetDeviceLines(AllActive);
+        chip.SetDeviceLines(AllActive with { Dsr = false });
+        Assert.False(chip.Irq);
+        chip.SetDeviceLines(AllActive);
+
+        // DTR off: no interrupt either, even with the receiver interrupt enabled.
+        chip.Write(2, 0x08);
+        _ = chip.Read(1);
+        chip.SetDeviceLines(AllActive with { Dcd = false });
         Assert.False(chip.Irq);
     }
 

@@ -1,4 +1,5 @@
 using System.Text;
+using WpfApp4.Emu.Abstractions.Serial;
 
 namespace WpfApp4.Services;
 
@@ -17,6 +18,19 @@ public interface ISerialPeripheral : IDisposable
     /// <summary>The next byte for the computer, if the device has one.</summary>
     bool TryRead(out byte value);
 }
+
+/// <summary>A device that drives or watches the control lines. Without it a device holds CTS, DSR and DCD active.</summary>
+public interface ISerialModemLines
+{
+    SerialDeviceLines Lines { get; }
+
+    void OnComputerLines(SerialControlLines lines);
+}
+
+/// <summary>Marks a plug that is only wire: TXD to RXD.</summary>
+public interface ISerialWirePlug;
+
+public sealed record SerialLineSnapshot(bool Dtr, bool Rts, bool Cts, bool Dsr, bool Dcd, bool Ri);
 
 /// <summary>A device the user can type into.</summary>
 public interface ISerialTextInput
@@ -49,6 +63,12 @@ public sealed class SerialLink : IDisposable
     private byte? _waiting;
     private bool _lastWasReturn;
     private long _version;
+    private SerialLineSettings _settings = SerialLineSettings.Default;
+    private bool _rtsCtsFlow;
+    private long _framingErrors;
+    private long _parityErrors;
+    private SerialControlLines _computerLines;
+    private bool _usesLineSettings;
 
     public SerialLink(IEnumerable<ISerialPeripheralFactory> factories)
     {
@@ -86,6 +106,90 @@ public sealed class SerialLink : IDisposable
         }
     }
 
+    /// <summary>The line format the far end uses. The computer's own format is set on its chip.</summary>
+    public SerialLineSettings Settings
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _settings;
+            }
+        }
+    }
+
+    /// <summary>Whether the machine honors the computer's RTS as flow control.</summary>
+    public bool RtsCtsFlow
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _rtsCtsFlow;
+            }
+        }
+    }
+
+    /// <summary>Characters from the computer whose frame was wrong; counted since the cable was made.</summary>
+    public long FramingErrors
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _framingErrors;
+            }
+        }
+    }
+
+    public long ParityErrors
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _parityErrors;
+            }
+        }
+    }
+
+    /// <summary>The last state of both ends. Device lines read false without a device.</summary>
+    public SerialLineSnapshot Lines
+    {
+        get
+        {
+            lock (_gate)
+            {
+                var device = DeviceLinesCore() ?? default;
+                return new SerialLineSnapshot(_computerLines.Dtr, _computerLines.Rts, device.Cts, device.Dsr, device.Dcd, device.Ri);
+            }
+        }
+    }
+
+    /// <summary>True when the last port served was a line-aware one (<see cref="SerialSocket.Serve(ISerialMachinePort?)"/>).</summary>
+    public bool UsesLineSettings
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _usesLineSettings;
+            }
+        }
+    }
+
+    /// <summary>What the device drives on the cable; null without a device.</summary>
+    public SerialDeviceLines? DeviceLines
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return DeviceLinesCore();
+            }
+        }
+    }
+
     /// <summary>Plugs in another device; null or empty unplugs. False for an unknown id.</summary>
     public bool Attach(string? id)
     {
@@ -111,6 +215,36 @@ public sealed class SerialLink : IDisposable
         return true;
     }
 
+    /// <summary>Sets the line format and whether RTS/CTS flow control is honored. Takes effect from the next frame.</summary>
+    public void Configure(SerialLineSettings settings, bool rtsCtsFlow)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        // The record constructor does not check; a baud rate of 0 would divide by zero in the port.
+        if (!SerialLineSettings.TryParse(settings.Baud, settings.Format, out _))
+        {
+            throw new ArgumentException("The line settings are outside what the cable carries.", nameof(settings));
+        }
+
+        lock (_gate)
+        {
+            _settings = settings;
+            _rtsCtsFlow = rtsCtsFlow;
+        }
+    }
+
+    /// <summary>Records the computer's control lines and passes them to a device that watches them.</summary>
+    public void SetComputerLines(SerialControlLines lines)
+    {
+        lock (_gate)
+        {
+            _computerLines = lines;
+            if (_peripheral is ISerialModemLines modem)
+            {
+                modem.OnComputerLines(lines);
+            }
+        }
+    }
+
     public bool Send(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -126,6 +260,24 @@ public sealed class SerialLink : IDisposable
         {
             Record(value);
             _peripheral?.Receive(value);
+        }
+    }
+
+    /// <summary>
+    /// A character from the computer with its frame check. A plug that is only wire gets no <c>Receive</c>: the
+    /// character went straight back inside the port.
+    /// </summary>
+    public void FromMachine(SerialByte received)
+    {
+        lock (_gate)
+        {
+            if (received.FramingError) _framingErrors++;
+            if (received.ParityError) _parityErrors++;
+            Record(received.Value);
+            if (_peripheral is not ISerialWirePlug)
+            {
+                _peripheral?.Receive(received.Value);
+            }
         }
     }
 
@@ -173,6 +325,35 @@ public sealed class SerialLink : IDisposable
     {
         _ = Attach(null);
     }
+
+    /// <summary>Set by the socket: whether the port it serves is line-aware.</summary>
+    internal void SetLineSettingsUse(bool value)
+    {
+        lock (_gate)
+        {
+            _usesLineSettings = value;
+        }
+    }
+
+    /// <summary>True when the plugged device is only wire, so the port must loop its own transmit back.</summary>
+    internal bool WiredAsPlug
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _peripheral is ISerialWirePlug;
+            }
+        }
+    }
+
+    // Must be called under the gate. A device that does not watch the lines holds CTS, DSR and DCD active.
+    private SerialDeviceLines? DeviceLinesCore() => _peripheral switch
+    {
+        null => null,
+        ISerialModemLines modem => modem.Lines,
+        _ => new SerialDeviceLines(true, true, true, false),
+    };
 
     // CR and CR LF become one line break; other control bytes show as a dot.
     private void Record(byte value)
@@ -229,7 +410,8 @@ public interface IEmulatorSerialHost
 }
 
 /// <summary>
-/// The computer's end of the cable. A machine session calls <see cref="Serve"/> from its emulation loop with the port of
+/// The computer's end of the cable. A machine session calls <see cref="Serve(ISerialMachinePort?)"/> or
+/// <see cref="Serve(object?, Func{Action{byte}, Action}, Func{byte, bool})"/> from its emulation loop with the port of
 /// the running machine; the socket follows when another machine is built.
 /// </summary>
 public sealed class SerialSocket
@@ -237,6 +419,11 @@ public sealed class SerialSocket
     private object? _port;
     private SerialLink? _wired;
     private Action? _unplug;
+
+    private ISerialMachinePort? _linePort;
+    private SerialLink? _lineLink;
+    private Action<SerialByte>? _lineHandler;
+    private string? _lineAttachedId;
 
     public SerialLink? Link { get; set; }
 
@@ -247,6 +434,7 @@ public sealed class SerialSocket
     {
         ArgumentNullException.ThrowIfNull(listen);
         ArgumentNullException.ThrowIfNull(deliver);
+        UnplugLine();
         if (!ReferenceEquals(port, _port) || !ReferenceEquals(Link, _wired))
         {
             _unplug?.Invoke();
@@ -259,5 +447,77 @@ public sealed class SerialSocket
         {
             Link?.Pump(deliver);
         }
+
+        Link?.SetLineSettingsUse(false);
+    }
+
+    /// <summary>
+    /// The line-aware route: the port takes the cable's format, flow control, wire plug and control lines, and the
+    /// device's lines and bytes go through it. Call it every frame; it does nothing new while the port and the link stay the same.
+    /// </summary>
+    public void Serve(ISerialMachinePort? port)
+    {
+        UnplugBytes();
+        var link = Link;
+        if (!ReferenceEquals(port, _linePort) || !ReferenceEquals(link, _lineLink))
+        {
+            UnplugLine();
+            _linePort = port;
+            _lineLink = link;
+            if (port is not null && link is not null)
+            {
+                _lineHandler = link.FromMachine;
+                port.FarReceived += _lineHandler;
+            }
+        }
+
+        if (port is null)
+        {
+            return;
+        }
+
+        if (link is null)
+        {
+            port.SetDeviceLines(null);
+            return;
+        }
+
+        link.SetLineSettingsUse(true);
+        if (link.AttachedId != _lineAttachedId)
+        {
+            _lineAttachedId = link.AttachedId;
+            port.DiscardPending();
+        }
+
+        // The computer's lines go first so that a device which watches them reads the new state in this same call.
+        link.SetComputerLines(port.ComputerLines);
+        port.FarSettings = link.Settings;
+        port.HonorRts = link.RtsCtsFlow;
+        port.WirePlug = link.WiredAsPlug;
+        port.SetDeviceLines(link.DeviceLines);
+        if (!port.WirePlug)
+        {
+            link.Pump(port.TrySendToComputer);
+        }
+    }
+
+    private void UnplugLine()
+    {
+        if (_linePort is not null && _lineHandler is not null)
+        {
+            _linePort.FarReceived -= _lineHandler;
+        }
+
+        _linePort = null;
+        _lineLink = null;
+        _lineHandler = null;
+    }
+
+    private void UnplugBytes()
+    {
+        _unplug?.Invoke();
+        _port = null;
+        _wired = null;
+        _unplug = null;
     }
 }

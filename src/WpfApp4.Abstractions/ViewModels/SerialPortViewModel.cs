@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using WpfApp4.Emu.Abstractions.Serial;
 using WpfApp4.Services;
 
 namespace WpfApp4.ViewModels;
@@ -86,6 +87,18 @@ public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSer
 
         OnPropertyChanged(nameof(SelectedDeviceId));
         Update(now: true);
+        return true;
+    }
+
+    /// <summary>Sets the format of the computer's serial chip as the far end sees it. False for values the cable cannot carry.</summary>
+    public bool ConfigureSerial(int baud, string format, bool rtsCts)
+    {
+        if (!SerialLineSettings.TryParse(baud, format, out var settings))
+        {
+            return false;
+        }
+
+        _link.Configure(settings, rtsCts);
         return true;
     }
 
