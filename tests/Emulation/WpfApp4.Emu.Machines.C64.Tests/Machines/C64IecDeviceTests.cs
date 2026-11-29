@@ -254,7 +254,7 @@ public sealed class C64IecDeviceTests
             var stored = D64Image.Open(path);
             Assert.Equal(new byte[] { 1, 2, 3 }, stored.ReadFile(stored.DirectoryEntries().Single(entry => Encoding.ASCII.GetString(entry.Name) == "A")));
             Assert.Equal(new byte[] { 4, 5 }, stored.ReadFile(stored.DirectoryEntries().Single(entry => Encoding.ASCII.GetString(entry.Name) == "B")));
-            AssertStatus(drive, "63, FILE EXISTS,00,00\r");
+            AssertStatus(drive, "00, OK,00,00\r"); // the 63 above was read to the end, so the 1541 has cleared it
         }
         finally
         {
@@ -513,8 +513,7 @@ public sealed class C64IecDeviceTests
 
             AssertStatus(drive, "62, FILE NOT FOUND,00,00\r");
             AssertStatus(drive, "00, OK,00,00\r");
-            drive.OpenForHostRead(15, openCommand: false);
-            Assert.False(drive.TryRead(out _));
+            Assert.False(drive.TryRead(out _)); // nothing is repeated without a new OPEN
         }
         finally
         {
@@ -573,7 +572,7 @@ public sealed class C64IecDeviceTests
 
             AssertStatus(drive, "33, SYNTAX ERROR,00,00\r");
             var stored = D64Image.Open(path).DirectoryEntries().Select(entry => System.Text.Encoding.ASCII.GetString(entry.Name)).ToArray();
-            Assert.Equal(new[] { "GAME", "G" }, stored);
+            Assert.Equal(["GAME", "G"], stored);
         }
         finally
         {

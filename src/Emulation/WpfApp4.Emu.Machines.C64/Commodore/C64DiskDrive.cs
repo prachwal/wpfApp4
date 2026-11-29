@@ -250,7 +250,7 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
         var parts = System.Text.Encoding.ASCII.GetString(_iecName.ToArray()).TrimEnd('\r').Split(',');
         _iecName.Clear();
         _iecChannels.Remove(_iecSecondary); // a new OPEN replaces the channel: an unclosed write buffer is dropped, never written
-        if (parts.Length < 2) return;
+        if (parts.Length < 2) { SetIecStatus(30, "SYNTAX ERROR"); return; } // no file type: refused rather than guessed
         SetIecStatus(0, "OK"); // jak w 1541: wynik OPEN zastepuje blad poprzedniej komendy; galezie bledow nizej ustawiaja wlasny
         var type = parts[1].ToUpperInvariant() switch
         {
@@ -323,6 +323,8 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
         if (_iecSecondary == 15 && _iecStatusPosition < _iecStatus.Length)
         {
             value = _iecStatus[_iecStatusPosition++];
+            // As on the 1541: once the message has been read to the end, the error is cleared (next OPEN reads 00, OK).
+            if (_iecStatusPosition == _iecStatus.Length) { SetIecStatus(0, "OK"); _iecStatusPosition = _iecStatus.Length; } // the next read is empty until OPEN
             return true;
         }
         if (_iecChannels.TryGetValue(_iecSecondary, out var channel) && !channel.Writable && channel.Position < channel.Data.Length)
