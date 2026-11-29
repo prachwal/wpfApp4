@@ -334,29 +334,13 @@ public sealed class CcgmsTests
         Assert.True(rig.WaitForScreen("WORLD"), rig.Screen());
     }
 
-    /// <summary>The program at 2400 baud and the cable at 1200: the text must not come out readable.</summary>
-    [CcgmsFact]
-    public void Ccgms_WrongSpeed_GarblesTheText()
+    /// <summary>
+    /// Repeats a probe until the program echoes it, so the program is known to be listening. Returns the probe bytes sent.
+    /// The program hears nothing until its receive interrupt is on: on the user port that is CCGMS's FLAG NMI, enabled
+    /// about 35 frames of data after the test starts sending. From then on the program is listening.
+    /// </summary>
+    private static int ProbeUntilListening(CcgmsRig rig)
     {
-        using CcgmsRig rig = new(C64SerialInterface.UserPort);
-        rig.Start(0, 0, 2400, false);
-        rig.Link.Configure(new SerialLineSettings(1200), false);
-
-        Assert.True(rig.Link.Send("WORLD"));
-        rig.Run(600);
-        Assert.DoesNotContain("WORLD", rig.Screen(), StringComparison.OrdinalIgnoreCase);
-    }
-
-    [CcgmsTheory]
-    [MemberData(nameof(Interfaces))]
-    public void Ccgms_ReceivesOneKilobyteStream(C64SerialInterface serialInterface, int modemPresses, int baudPresses, int baud, bool rtsCts)
-    {
-        using CcgmsRig rig = new(serialInterface);
-        rig.Start(modemPresses, baudPresses, baud, rtsCts);
-
-        // The program hears nothing until its receive interrupt is on: on the user port that is CCGMS's FLAG NMI, enabled
-        // about 35 frames of data after the test starts sending. So a probe is repeated until the program echoes it in full.
-        // From then on the program is listening, and the stream below must lose no byte from its first one.
         int probeBytes = 0;
         bool listening = false;
         for (int attempt = 0; attempt < ProbeAttempts && !listening; attempt++)
@@ -368,6 +352,41 @@ public sealed class CcgmsTests
 
         Assert.True(listening, rig.Screen());
         Assert.True(rig.WaitFor(() => rig.Terminal.Taken == probeBytes), rig.Screen());
+        return probeBytes;
+    }
+
+    /// <summary>The program at 2400 baud and the cable at 1200: the text must not come out readable.</summary>
+    [CcgmsFact]
+    public void Ccgms_WrongSpeed_GarblesTheText()
+    {
+        using CcgmsRig rig = new(C64SerialInterface.UserPort);
+        rig.Start(0, 0, 2400, false);
+
+        // Positive control: at the right speed the program is listening, so the failure below is the speed alone.
+        ProbeUntilListening(rig);
+
+        rig.Link.Configure(new SerialLineSettings(1200), false);
+        string before = rig.Screen();
+        long framingErrorsBefore = rig.Link.FramingErrors;
+        Assert.True(rig.Link.Send("WORLD"));
+        rig.Run(600);
+
+        Assert.DoesNotContain("WORLD", rig.Screen(), StringComparison.OrdinalIgnoreCase);
+
+        // Something must have arrived: the program drew something new, or counted framing errors. Otherwise the send was lost.
+        Assert.True(rig.Screen() != before || rig.Link.FramingErrors > framingErrorsBefore,
+            $"nothing arrived after the send\n{rig.Screen()}");
+    }
+
+    [CcgmsTheory]
+    [MemberData(nameof(Interfaces))]
+    public void Ccgms_ReceivesOneKilobyteStream(C64SerialInterface serialInterface, int modemPresses, int baudPresses, int baud, bool rtsCts)
+    {
+        using CcgmsRig rig = new(serialInterface);
+        rig.Start(modemPresses, baudPresses, baud, rtsCts);
+
+        // From the probe on, the program is listening, and the stream below must lose no byte from its first one.
+        int probeBytes = ProbeUntilListening(rig);
 
         // 1 KB of numbered lines (31 lines, 1023 bytes). Each line is a fixed 33-byte pattern, so a wrong or missing byte shows.
         string stream = string.Concat(Enumerable.Range(1, 31).Select(n => $"{n:D4} {new string('.', 27)}\r"));
@@ -397,6 +416,12 @@ public sealed class CcgmsTests
         // ... and every line 0001..0031 was seen complete on the screen at some frame: no byte of the stream was lost.
         Assert.True(Enumerable.Range(1, 31).All(complete.Contains),
             $"never complete: {string.Join(',', Enumerable.Range(1, 31).Where(n => !complete.Contains(n)))}\n{rig.Screen()}");
+
+        // The taken count does not prove the last byte was accepted: the final CR has no line after it. A marker that is not
+        // in the stream proves it. Only if the program took that CR does END start a row of its own (otherwise it would
+        // follow "0031 ..." on the same row).
+        Assert.True(rig.Link.Send("END\r"));
+        Assert.True(rig.WaitFor(() => rig.ScreenRows().Contains("END")), $"no END row after the stream\n{rig.Screen()}");
 
         // The screen is read between frames, which can fall in the middle of a scroll (the KERNAL copies rows one at a
         // time, so a row can show twice for a moment). The visible check therefore waits for 10 frames without change.
