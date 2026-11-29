@@ -27,10 +27,12 @@ public static class C64CycleMachine
 {
     public static BuiltMachine Create(C64RomSet roms, DiskEmulationMode diskMode = DiskEmulationMode.Hle,
         ReadOnlyMemory<byte> driveRom = default, SidModel sidModel = SidModel.Mos6581, ushort? secondSidAddress = null,
-        TvStandard region = TvStandard.Pal, C64VicRevision vicRevision = C64VicRevision.Default)
+        TvStandard region = TvStandard.Pal, C64VicRevision vicRevision = C64VicRevision.Default,
+        C64SerialInterface serialInterface = C64SerialInterface.UserPort)
     {
         ArgumentNullException.ThrowIfNull(roms);
         roms.Validate();
+        if (!Enum.IsDefined(serialInterface)) throw new ArgumentOutOfRangeException(nameof(serialInterface));
         if (!Enum.IsDefined(diskMode)) throw new ArgumentOutOfRangeException(nameof(diskMode));
         if (!Enum.IsDefined(sidModel)) throw new ArgumentOutOfRangeException(nameof(sidModel));
         if (!Enum.IsDefined(region)) throw new ArgumentOutOfRangeException(nameof(region));
@@ -50,7 +52,10 @@ public static class C64CycleMachine
         var sid = new Mos6581Sid(sidModel, clockHz);
         var secondSid = secondSidAddress is null ? null : new Mos6581Sid(sidModel, clockHz);
         var bus = new C64CycleBus(roms, keyboard, cia1, cia2, sid, secondSid, secondSidAddress, vicProfile, borderGeometry);
-        var serial = new C64UserPortSerial(userPort, cia1, cia2, clockHz, up9600: false);
+        // Only the user port variants get a serial device; the SwiftLink and Turbo232 values behave like None for now.
+        var serial = serialInterface is C64SerialInterface.UserPort or C64SerialInterface.Up9600
+            ? new C64UserPortSerial(userPort, cia1, cia2, clockHz, up9600: serialInterface == C64SerialInterface.Up9600)
+            : null;
         var iecBus = new CbmIecBus();
         var disk = new C64DiskDrive(allowG64: diskMode == DiskEmulationMode.Exact1541);
         Cbm1541DriveMachine? exactDrive = null;
@@ -88,10 +93,10 @@ public static class C64CycleMachine
             ["keyboard"] = keyboard,
             ["sid"] = sid,
             ["iec"] = iecBus,
-            ["serial-line"] = serial,
             ["cassette"] = cassette,
             ["floppy"] = new FloppyDriveSet([disk])
         };
+        if (serial is not null) devices["serial-line"] = serial;
         if (secondSid is not null) devices["sid2"] = secondSid;
         if (exactDrive is not null) devices["drive1541"] = exactDrive;
         return new BuiltMachine(machine, devices);
@@ -127,7 +132,7 @@ public static class C64CycleMachine
 
     private sealed class CycleCpuCore(Cpu6502 cpu, HostCpu hostCpu, C64CycleBus bus, C64VicIIPalRasterScheduler raster, C64CiaPair cias,
         C64VicIILiveFrameCapture capture, C64DiskDrive disk, C64CycleIecBinding iecBinding,
-        Cbm1541DriveMachine? exactDrive, DiskEmulationMode diskMode, C64CycleHost host, C64UserPortSerial serial,
+        Cbm1541DriveMachine? exactDrive, DiskEmulationMode diskMode, C64CycleHost host, C64UserPortSerial? serial,
         Mos6581Sid sid, Mos6581Sid? secondSid, C64Cia cia1, C64Cia cia2) : IDebuggableCpu, IInterruptible, IMachineSnapshot
     {
         private C64VicIIFrame? _published;
@@ -146,7 +151,7 @@ public static class C64CycleMachine
             cpu.Reset();
             disk.Reset();
             iecBinding.Reset();
-            serial.Reset();
+            serial?.Reset();
             disk.Reset();
             exactDrive?.Reset();
         }
@@ -181,7 +186,7 @@ public static class C64CycleMachine
                     }
                     cias.Tick();
                 }
-                serial.Advance(1);
+                serial?.Advance(1);
                 if (perCycleDevices) bus.Advance(1);
                 iecBinding.Advance();
                 exactDrive?.Advance(1);

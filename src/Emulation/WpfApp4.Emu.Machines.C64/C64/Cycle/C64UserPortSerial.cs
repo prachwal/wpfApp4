@@ -85,6 +85,7 @@ public sealed class C64UserPortSerial : IDevice, ISerialMachinePort
 
         if (!_up9600) return;
         _port.SetSp2Input(rxd);
-        _port.SetCnt2Input(!_cia2.TimerBOutputOnPortB || _cia2.TimerBOutputLevel);
+        // CNT2 is the PB7 pin: timer B's output while PBON routes it there, otherwise whatever the pin reads (GPIO or DSR).
+        _port.SetCnt2Input(_cia2.TimerBOutputOnPortB ? _cia2.TimerBOutputLevel : (_port.PortBPins & 0x80) != 0);
     }
 }
