@@ -295,6 +295,7 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
             SetIecStatus(0, "OK");
         }
         catch (IOException exception) when (exception.Message.Contains("DISK FULL", StringComparison.OrdinalIgnoreCase)) { SetIecStatus(72, "DISK FULL"); }
+        catch (ArgumentException) { SetIecStatus(33, "SYNTAX ERROR"); } // empty file name, or none left after PETSCII conversion
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException) { SetIecStatus(25, "WRITE ERROR"); } // np. PRG krotszy niz adres ladowania
     }
 

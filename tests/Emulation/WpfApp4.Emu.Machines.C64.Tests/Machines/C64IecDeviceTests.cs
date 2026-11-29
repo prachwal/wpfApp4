@@ -217,6 +217,38 @@ public sealed class C64IecDeviceTests
         }
     }
 
+    /// <summary>
+    /// A file name that is empty, or that PETSCII conversion removes entirely, has no name to store. CLOSE runs inside a
+    /// bus cycle, so that must end as the 1541's SYNTAX ERROR (33), not as an exception, and nothing may be stored.
+    /// </summary>
+    [Theory]
+    [InlineData(",S,W")]
+    [InlineData("%%%,S,W")]
+    public void ClosingAWriteWithoutAUsableFileNameReportsSyntaxError(string name)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"cbm-iec-noname-{Guid.NewGuid():N}.d64");
+        try
+        {
+            D64Image.CreateBlank().Save(path);
+            var drive = new C64DiskDrive();
+            drive.Insert(path, writable: true);
+            OpenForRead(drive, 2, name);
+            drive.OpenForHostWrite(2, openCommand: false);
+            foreach (var value in new byte[] { 0x01, 0x08, 0xAA }) drive.Write(value);
+            drive.CloseChannel();
+
+            var error = Record.Exception(() => drive.CloseSecondary(2));
+
+            Assert.Null(error);
+            AssertStatus(drive, "33, SYNTAX ERROR,00,00\r");
+            Assert.Empty(D64Image.Open(path).DirectoryEntries());
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
     /// <summary>On the 1541, SCRATCH is no error when nothing matches: message 01 carries the number of files removed.</summary>
     [Fact]
     public void ScratchReportsHowManyFilesItRemoved()
