@@ -122,6 +122,13 @@ public sealed class Plus4Bus : IBus, IDevice, IMachineFrameDisplay<Plus4Frame>, 
         lock (_gate) return ReadLocked((ushort)address);
     }
 
+    /// <summary>Odczyt dla debuggera bez skutków ubocznych: rejestry ACIA ($FD00-$FD0F) pomija, bo ich odczyt kasuje flagi.</summary>
+    public byte Peek(ushort address)
+    {
+        if (address is >= 0xFD00 and <= 0xFD0F) return 0xFF;
+        lock (_gate) return ReadLocked(address);
+    }
+
     public void Write(uint address, byte value)
     {
         if (address > 0xFFFF) return;

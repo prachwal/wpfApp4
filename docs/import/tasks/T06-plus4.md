@@ -23,26 +23,26 @@ ROM-y w `wpf-app/roms/plus4` (BASIC, KERNAL PAL i NTSC, 3+1).
 
 ## Moduł i UI
 
-- [ ] **T06.09** Nowy moduł `src/Modules/WpfApp4.Modules.*` zarejestrowany w `App:Modules` i w kopiowaniu zależności w `WpfApp4.csproj`; testy w `tests/Modules/`.
-- [ ] **T06.10** Kontrakty: Runtime, Capture, DisplayOptions, Speed, ProfileSelector, State, Debugger; Joystick i Cartridge tylko, gdy maszyna je miała.
-- [ ] **T06.11** MVVM bez code-behind, pędzle przez `DynamicResource`, wszystkie napisy w `Strings.resx` i `Strings.pl.resx`.
-- [ ] **T06.12** Peryferia zachowują się jak oryginalny sprzęt; źródło podane, a osobliwość pokryta testem.
+- [x] **T06.09** Nowy moduł `src/Modules/WpfApp4.Modules.*` zarejestrowany w `App:Modules` i w kopiowaniu zależności w `WpfApp4.csproj`; testy w `tests/Modules/`. — _dowód: src/Modules/WpfApp4.Modules.Plus4 w App:Modules i WpfApp4.csproj; 12 testów w tests/Modules/WpfApp4.Modules.Plus4.Tests_
+- [x] **T06.10** Kontrakty: Runtime, Capture, DisplayOptions, Speed, ProfileSelector, State, Debugger; Joystick i Cartridge tylko, gdy maszyna je miała. — _dowód: Plus4ViewModel: przez RasterMachineViewModel Runtime, Capture, DisplayOptions, Speed, ProfileSelector, State, Debugger; do tego Expansion (disk-write), Joystick (porty 1 i 2) i Cartridge_
+- [x] **T06.11** MVVM bez code-behind, pędzle przez `DynamicResource`, wszystkie napisy w `Strings.resx` i `Strings.pl.resx`. — _dowód: szablon w słowniku zasobów bez code-behind, DynamicResource, klucze Plus4_* w obu resx; zrzut UI po polsku przejrzany_
+- [x] **T06.12** Peryferia zachowują się jak oryginalny sprzęt; źródło podane, a osobliwość pokryta testem. — _dowód: joysticki na liniach TED/klawiatury ($FD30/$FF08, wybór portu bitami 2 i 1) według dekodowania funkcji JOY w BASIC-u 3.5 ($BFC1, komentarz w teście rdzenia); test modułu GamepadAndRemoteJoystickAreSeenByBasicJoyOnTheirPorts odtwarza też zakłócanie klawiatury przez wychylony drążek; debugger pomija rejestry ACIA o odczycie ze skutkami ubocznymi_
 
 ## MCP aplikacji
 
-- [ ] **T06.13** `emulator_control` i `emulator_media` obsługują nowe `machineId`; opisy narzędzi w `McpServerHostedService.cs` zaktualizowane.
-- [ ] **T06.14** W działającej aplikacji przez MCP sprawdzone: boot, `send_text`, zrzut ekranu, save/load state, debugger i każdy nośnik maszyny.
-- [ ] **T06.15** Regresja przez MCP: po uruchomieniu nowej maszyny pozostałe nadal startują (zrzut ekranu każdej).
+- [x] **T06.13** `emulator_control` i `emulator_media` obsługują nowe `machineId`; opisy narzędzi w `McpServerHostedService.cs` zaktualizowane. — _dowód: McpServerHostedService: plus4 w opisach machineId, expansionId (disk-write, porty joysticka) i send_text_
+- [x] **T06.14** W działającej aplikacji przez MCP sprawdzone: boot, `send_text`, zrzut ekranu, save/load state, debugger i każdy nośnik maszyny. — _dowód: run_p4.py w działającej aplikacji 29/29: start, send_text, zrzut, save/load state, debugger, joysticki widziane przez JOY(), profile C16 i C116, D64, kaseta (SAVE, LOAD, RUN), prawdziwy kartridż C16, dźwięk w WAV, NTSC; dodatkowo DSAVE/DLOAD i SYS 1525_
+- [x] **T06.15** Regresja przez MCP: po uruchomieniu nowej maszyny pozostałe nadal startują (zrzut ekranu każdej). — _dowód: smoke.py w działającej aplikacji: 12/12 maszyn startuje i daje zrzut ekranu; porównania z obrazami T00 nie robiłem_
 
 ## Zamknięcie
 
-- [ ] **T06.16** `emulation-checklist.ps1 new/set` i wiersz w `machines-roadmap.md`; żadna funkcja nie jest `implemented` bez sprawdzenia w kodzie.
-- [ ] **T06.17** (bramka) `import_verify` zielone na końcowym stanie (build 0 ostrzeżeń, testy, checklista, brak ROM-ów w gicie).
-- [ ] **T06.18** Osobny commit (lub gałąź `import/...`) tylko z tym zadaniem; bez plików z `roms/`.
+- [x] **T06.16** `emulation-checklist.ps1 new/set` i wiersz w `machines-roadmap.md`; żadna funkcja nie jest `implemented` bez sprawdzenia w kodzie. — _dowód: emulation-checklist.ps1 new/set i validate OK (12 maszyn), wiersz w machines-roadmap.md; keyboardAndCommandBar partial dla plus4 i vic20 (brak F1-F8, C=, CTRL)_
+- [x] **T06.17** (bramka) `import_verify` zielone na końcowym stanie (build 0 ostrzeżeń, testy, checklista, brak ROM-ów w gicie). — _dowód: import_verify zielone na końcowym stanie: build bez ostrzeżeń, testy, checklista, brak ROM-ów w gicie_
+- [x] **T06.18** Osobny commit (lub gałąź `import/...`) tylko z tym zadaniem; bez plików z `roms/`. — _dowód: gałąź import/T06-plus4: commity rdzenia i modułu; bez plików z roms/_
 
 ## Specyficzne
 
-- [ ] **T06.19** TED 7360: obraz, dźwięk, timery, PAL i NTSC.
-- [ ] **T06.20** Modele Plus/4, C16 i C116 jako osobne profile.
-- [ ] **T06.21** TAP, D64, kartridże CRT i ROM.
-- [ ] **T06.22** ACIA 6551 i port użytkownika albo jawnie jako brak.
+- [x] **T06.19** TED 7360: obraz, dźwięk, timery, PAL i NTSC. — _dowód: TED 7360: Ted7360ModesTests i Ted7360SnapshotTests zielone (obraz, timery, PAL/NTSC); w aplikacji NTSC startuje, a WAV z TED ma niezerowe próbki; dźwięku z głośnika nie słuchałem_
+- [x] **T06.20** Modele Plus/4, C16 i C116 jako osobne profile. — _dowód: pięć profili: plus4-pal, plus4-ntsc, c16-pal, c16-ntsc, c116-pal (Plus/4 64 KB z 3-plus-1, C16 i C116 16 KB); test EveryModelBoots_WithItsOwnRamAndVideoStandard_
+- [x] **T06.21** TAP, D64, kartridże CRT i ROM. — _dowód: TAP, D64 i kartridż ROM sprawdzone na prawdziwym KERNAL-u (testy i MCP); CRT, mappery i pliki okien na obrazach syntetycznych w Plus4CartridgeTests i testach modułu_
+- [x] **T06.22** ACIA 6551 i port użytkownika albo jawnie jako brak. — _dowód: ACIA 6551 i port użytkownika jawnie jako brak w UI: notka w panelu i platformSpecificTodo; rdzeń i test RS-232 przez KERNAL zostają_

@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>WpfApp4.Modules.Plus4</RootNamespace>
+    <AssemblyName>WpfApp4.Modules.Plus4</AssemblyName>
+    <!-- WPF ThemeMode API is marked experimental (WPF0001) in .NET 9/10 -->
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="WpfApp4.Modules.Plus4.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\WpfApp4.Abstractions\WpfApp4.Abstractions.csproj">
+      <Private>false</Private>
+    </ProjectReference>
+    <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Abstractions\WpfApp4.Emu.Abstractions.csproj" />
+    <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Runtime\WpfApp4.Emu.Runtime.csproj" />
+    <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Cpu.Mos6502\WpfApp4.Emu.Cpu.Mos6502.csproj" />
+    <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Devices.C64\WpfApp4.Emu.Devices.C64.csproj" />
+    <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Machines.C64\WpfApp4.Emu.Machines.C64.csproj" />
+    <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Machines.Plus4\WpfApp4.Emu.Machines.Plus4.csproj" />
+  </ItemGroup>
+
+</Project>

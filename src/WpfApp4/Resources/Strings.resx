@@ -1756,4 +1756,112 @@
   <data name="Vic20_Limitations" xml:space="preserve">
     <value>Not emulated: the real 1541 CPU (fast loaders, G64) and RS-232 on the user port.</value>
   </data>
+  <data name="Nav_Plus4" xml:space="preserve">
+    <value>Commodore Plus/4</value>
+  </data>
+  <data name="Plus4_InputLabel" xml:space="preserve">
+    <value>Type on the Commodore</value>
+  </data>
+  <data name="Plus4_DiskHeader" xml:space="preserve">
+    <value>Disk drive 8</value>
+  </data>
+  <data name="Plus4_DiskHint" xml:space="preserve">
+    <value>D64 images and single PRG files. DLOAD"*" and DSAVE"NAME".</value>
+  </data>
+  <data name="Plus4_AllowDiskWrites" xml:space="preserve">
+    <value>Allow writing to the disk file</value>
+  </data>
+  <data name="Plus4_NoDisk" xml:space="preserve">
+    <value>No disk</value>
+  </data>
+  <data name="Plus4_InsertDiskButton" xml:space="preserve">
+    <value>Insert disk…</value>
+  </data>
+  <data name="Plus4_EjectButton" xml:space="preserve">
+    <value>Eject</value>
+  </data>
+  <data name="Plus4_DiskInsertedFormat" xml:space="preserve">
+    <value>Disk inserted: {0}</value>
+  </data>
+  <data name="Plus4_DiskFilter" xml:space="preserve">
+    <value>Commodore disks (*.d64;*.prg)|*.d64;*.prg</value>
+  </data>
+  <data name="Plus4_TapeHeader" xml:space="preserve">
+    <value>Datasette</value>
+  </data>
+  <data name="Plus4_TapeHint" xml:space="preserve">
+    <value>TAP tapes. An existing file is write protected; a new tape is writable.</value>
+  </data>
+  <data name="Plus4_NoTape" xml:space="preserve">
+    <value>No tape</value>
+  </data>
+  <data name="Plus4_InsertTapeButton" xml:space="preserve">
+    <value>Insert tape…</value>
+  </data>
+  <data name="Plus4_NewTapeButton" xml:space="preserve">
+    <value>New tape…</value>
+  </data>
+  <data name="Plus4_TapePlayButton" xml:space="preserve">
+    <value>Play</value>
+  </data>
+  <data name="Plus4_TapeRecordButton" xml:space="preserve">
+    <value>Record</value>
+  </data>
+  <data name="Plus4_TapeStopButton" xml:space="preserve">
+    <value>Stop</value>
+  </data>
+  <data name="Plus4_TapeRewindButton" xml:space="preserve">
+    <value>Rewind</value>
+  </data>
+  <data name="Plus4_TapeInsertedFormat" xml:space="preserve">
+    <value>Tape inserted: {0}</value>
+  </data>
+  <data name="Plus4_TapeProtected" xml:space="preserve">
+    <value>The tape is write protected. Use New tape.</value>
+  </data>
+  <data name="Plus4_TapeExists" xml:space="preserve">
+    <value>The file already exists. Choose a new name.</value>
+  </data>
+  <data name="Plus4_TapeFilter" xml:space="preserve">
+    <value>Commodore tapes (*.tap)|*.tap</value>
+  </data>
+  <data name="Plus4_CartridgeHeader" xml:space="preserve">
+    <value>Cartridge</value>
+  </data>
+  <data name="Plus4_CartridgeHint" xml:space="preserve">
+    <value>CRT, raw 8-64 KB images or window files (.c1l .c1h .c2l .c2h, select them together). Inserting and ejecting resets the machine.</value>
+  </data>
+  <data name="Plus4_InsertCartridgeButton" xml:space="preserve">
+    <value>Insert cartridge…</value>
+  </data>
+  <data name="Plus4_CartridgeInsertedFormat" xml:space="preserve">
+    <value>Cartridge inserted: {0}</value>
+  </data>
+  <data name="Plus4_CartridgeFilter" xml:space="preserve">
+    <value>Cartridges (*.crt;*.bin;*.rom;*.c1l;*.c1h;*.c2l;*.c2h)|*.crt;*.bin;*.rom;*.c1l;*.c1h;*.c2l;*.c2h</value>
+  </data>
+  <data name="Plus4_MoreHeader" xml:space="preserve">
+    <value>Joystick and sound</value>
+  </data>
+  <data name="Plus4_MoreHint" xml:space="preserve">
+    <value>Esc is RUN/STOP. A game pad drives the chosen joystick port; BASIC reads it with JOY(1) or JOY(2).</value>
+  </data>
+  <data name="Plus4_GamepadPort" xml:space="preserve">
+    <value>Game pad port</value>
+  </data>
+  <data name="Plus4_RecordWavButton" xml:space="preserve">
+    <value>Record / stop WAV</value>
+  </data>
+  <data name="Plus4_PastePendingFormat" xml:space="preserve">
+    <value>Characters waiting to be typed: {0}</value>
+  </data>
+  <data name="Plus4_RomMissingFormat" xml:space="preserve">
+    <value>Missing Plus/4 ROMs in roms/plus4: {0}</value>
+  </data>
+  <data name="Plus4_FunctionRoms" xml:space="preserve">
+    <value>The built-in 3-plus-1 programs are available (type SYS 1525).</value>
+  </data>
+  <data name="Plus4_Limitations" xml:space="preserve">
+    <value>Not emulated: the real 1541 CPU (fast loaders, G64), RS-232 (ACIA 6551) and the user port.</value>
+  </data>
 </root>

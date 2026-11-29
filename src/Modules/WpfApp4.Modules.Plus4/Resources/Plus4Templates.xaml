@@ -1,0 +1,70 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:vm="clr-namespace:WpfApp4.ViewModels"
+                    xmlns:views="clr-namespace:WpfApp4.Views;assembly=WpfApp4.Abstractions">
+
+  <DataTemplate x:Key="Plus4SidePanel">
+    <StackPanel>
+      <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
+        <StackPanel>
+          <TextBlock Text="{Binding Loc[Plus4_DiskHeader]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,4" />
+          <TextBlock Text="{Binding Loc[Plus4_DiskHint]}" FontSize="11" Opacity="0.8" TextWrapping="Wrap" Margin="0,0,0,8" />
+          <TextBlock AutomationProperties.AutomationId="Plus4DiskStatusText" Text="{Binding DiskStatusText}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8" />
+          <CheckBox AutomationProperties.AutomationId="Plus4AllowDiskWritesCheckBox" Content="{Binding Loc[Plus4_AllowDiskWrites]}" IsChecked="{Binding AllowDiskWrites, Mode=TwoWay}" />
+          <WrapPanel>
+            <Button AutomationProperties.AutomationId="Plus4InsertDiskButton" Content="{Binding Loc[Plus4_InsertDiskButton]}" Command="{Binding InsertDiskFileCommand}" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
+            <Button AutomationProperties.AutomationId="Plus4EjectDiskButton" Content="{Binding Loc[Plus4_EjectButton]}" Command="{Binding EjectDiskFileCommand}" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+
+      <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
+        <StackPanel>
+          <TextBlock Text="{Binding Loc[Plus4_TapeHeader]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,4" />
+          <TextBlock Text="{Binding Loc[Plus4_TapeHint]}" FontSize="11" Opacity="0.8" TextWrapping="Wrap" Margin="0,0,0,8" />
+          <TextBlock AutomationProperties.AutomationId="Plus4TapeStatusText" Text="{Binding TapeStatusText}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8" />
+          <WrapPanel>
+            <Button AutomationProperties.AutomationId="Plus4InsertTapeButton" Content="{Binding Loc[Plus4_InsertTapeButton]}" Command="{Binding InsertTapeFileCommand}" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
+            <Button AutomationProperties.AutomationId="Plus4NewTapeButton" Content="{Binding Loc[Plus4_NewTapeButton]}" Command="{Binding NewTapeCommand}" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
+            <Button AutomationProperties.AutomationId="Plus4TapePlayButton" Content="{Binding Loc[Plus4_TapePlayButton]}" Command="{Binding TapeCommand}" CommandParameter="play" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
+            <Button AutomationProperties.AutomationId="Plus4TapeRecordButton" Content="{Binding Loc[Plus4_TapeRecordButton]}" Command="{Binding TapeCommand}" CommandParameter="record" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
+            <Button AutomationProperties.AutomationId="Plus4TapeStopButton" Content="{Binding Loc[Plus4_TapeStopButton]}" Command="{Binding TapeCommand}" CommandParameter="stop" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
+            <Button AutomationProperties.AutomationId="Plus4TapeRewindButton" Content="{Binding Loc[Plus4_TapeRewindButton]}" Command="{Binding TapeCommand}" CommandParameter="rewind" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
+            <Button AutomationProperties.AutomationId="Plus4TapeEjectButton" Content="{Binding Loc[Plus4_EjectButton]}" Command="{Binding TapeCommand}" CommandParameter="eject" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+
+      <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
+        <StackPanel>
+          <TextBlock Text="{Binding Loc[Plus4_CartridgeHeader]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,4" />
+          <TextBlock Text="{Binding Loc[Plus4_CartridgeHint]}" FontSize="11" Opacity="0.8" TextWrapping="Wrap" Margin="0,0,0,8" />
+          <TextBlock AutomationProperties.AutomationId="Plus4CartridgeStatusText" Text="{Binding CartridgeStatusText}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8" />
+          <WrapPanel>
+            <Button AutomationProperties.AutomationId="Plus4InsertCartridgeButton" Content="{Binding Loc[Plus4_InsertCartridgeButton]}" Command="{Binding InsertCartridgeFileCommand}" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
+            <Button AutomationProperties.AutomationId="Plus4EjectCartridgeButton" Content="{Binding Loc[Plus4_EjectButton]}" Command="{Binding EjectCartridgeFileCommand}" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+
+      <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
+        <StackPanel>
+          <TextBlock Text="{Binding Loc[Plus4_MoreHeader]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,4" />
+          <TextBlock Text="{Binding Loc[Plus4_MoreHint]}" FontSize="11" Opacity="0.8" TextWrapping="Wrap" Margin="0,0,0,8" />
+          <WrapPanel>
+            <TextBlock Text="{Binding Loc[Plus4_GamepadPort]}" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,6" />
+            <ComboBox AutomationProperties.AutomationId="Plus4GamepadPortComboBox" AutomationProperties.Name="{Binding Loc[Plus4_GamepadPort]}" ItemsSource="{Binding JoystickPorts}" SelectedItem="{Binding GamepadPort, Mode=TwoWay}" Width="70" Margin="0,0,6,6" />
+            <Button AutomationProperties.AutomationId="Plus4RecordWavButton" Content="{Binding Loc[Plus4_RecordWavButton]}" Command="{Binding ToggleWavRecordingCommand}" IsEnabled="{Binding IsPoweredOn}" Padding="10,4" Margin="0,0,6,6" />
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+
+      <TextBlock AutomationProperties.AutomationId="Plus4NotesText" Text="{Binding NotesText}" FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
+    </StackPanel>
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type vm:Plus4ViewModel}">
+    <views:RasterMachineView Tag="{StaticResource Plus4SidePanel}" />
+  </DataTemplate>
+
+</ResourceDictionary>
