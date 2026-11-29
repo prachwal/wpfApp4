@@ -135,7 +135,7 @@ public sealed class Via6522 : IMemoryMapped
                 if (shiftMode is 0x04 or 0x10 or 0x14)
                 {
                     _t2Counter = _t2Latch;
-                    _t2Remaining = (long)_t2Latch + 2;
+                    _t2Remaining = ShiftPeriod;
                     _t2Running = true;
                 }
                 if (shiftMode is 0x10 or 0x14 or 0x18 or 0x1C) SetCb2Output((_sr & 0x80) != 0);
@@ -355,7 +355,7 @@ public sealed class Via6522 : IMemoryMapped
             if (mode == 0x04)
             {
                 _t2Counter = _t2Latch;
-                _t2Remaining = (long)_t2Latch + 2;
+                _t2Remaining = ShiftPeriod;
                 _t2Running = true;
             }
         }
@@ -410,6 +410,10 @@ public sealed class Via6522 : IMemoryMapped
 
     private void NotifyPortAOutputChanged() => PortAOutputChanged?.Invoke(PortAOutput);
 
+    // Rejestr przesuwny taktowany przez T2 liczy tylko młodszy bajt zatrzasku: CB1 zmienia stan co N+2 cykli,
+    // a jeden bit to pełny okres CB1 (karta katalogowa 6522). Stąd klasyczny dźwięk PET-a: 62500 / (N+2) Hz dla wzorca 15.
+    private long ShiftPeriod => 2 * ((_t2Latch & 0xFF) + 2L);
+
     private void AdvanceT2(long cycles)
     {
         if (cycles < _t2Remaining)
@@ -423,7 +427,7 @@ public sealed class Via6522 : IMemoryMapped
         var shiftMode = _acr & 0x1C;
         if ((shiftMode is 0x04 or 0x10 or 0x14) && _shiftActive)
         {
-            var period = (long)_t2Latch + 2;
+            var period = ShiftPeriod;
             if (shiftMode == 0x10 && Cb1OutputChanged is null && Cb2OutputChanged is null)
             {
                 var shifts = (int)((1 + elapsedPastExpiry / period) & 7);
