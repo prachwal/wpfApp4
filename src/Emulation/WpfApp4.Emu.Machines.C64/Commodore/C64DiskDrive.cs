@@ -22,6 +22,7 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
         public bool Replace; // OPEN z "@": zapis zastepuje istniejacy plik
         public byte[] Data = [];
         public readonly List<byte> Written = []; // kanal zapisu: wszystkie sesje LISTEN az do CLOSE
+        public bool Overflowed; // more data than the disk can hold: CLOSE stores nothing
         public int Position;
         public D64Image.Entry? Entry;
     }
@@ -240,7 +241,12 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
         }
         if (_iecCollectingData && _iecChannels.TryGetValue(_iecSecondary, out var channel))
         {
-            if (channel.Writable) channel.Written.AddRange(_iecWriteData);
+            if (channel.Writable)
+            {
+                // The buffer never holds more than the disk can store: the overflow is DISK FULL now, not at CLOSE.
+                if (channel.Overflowed || channel.Written.Count + _iecWriteData.Count > (_image?.MaxFileBytes ?? 0)) { channel.Overflowed = true; SetIecStatus(72, "DISK FULL"); }
+                else channel.Written.AddRange(_iecWriteData);
+            }
             else if (channel.Type == D64Image.FileType.Rel) PositionRelativeChannel(channel, _iecWriteData);
         }
         _iecWriteData.Clear();
@@ -269,9 +275,8 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
         if (writable)
         {
             // CLOSE stores PetsciiName: upper case, only A-Z 0-9 space - ., at most 16 characters. Anything else is a syntax error here.
-            var stored = System.Text.Encoding.ASCII.GetString(D64Image.PetsciiName(name));
-            if (!stored.Equals(name.Length > 16 ? name[..16] : name, StringComparison.OrdinalIgnoreCase)) { SetIecStatus(33, "SYNTAX ERROR"); return; }
-            name = stored;
+            if (!IsStoredAsGiven(name)) { SetIecStatus(33, "SYNTAX ERROR"); return; }
+            name = System.Text.Encoding.ASCII.GetString(D64Image.PetsciiName(name));
             if (!replace && image.DirectoryEntries().Any(item => System.Text.Encoding.ASCII.GetString(item.Name).Equals(name, StringComparison.OrdinalIgnoreCase)))
             {
                 SetIecStatus(63, "FILE EXISTS"); // bez "@" 1541 nie nadpisuje; kanal nie powstaje, wiec zapis nic nie zmienia
@@ -300,6 +305,7 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
         if (!_iecChannels.Remove(secondaryAddress, out var channel) || !channel.Writable) return;
         var image = _image;
         if (image is null || !_writable) return;
+        if (channel.Overflowed) return; // CloseChannel already reported 72 DISK FULL: nothing is stored
         try
         {
             image.WriteFile(channel.Name, channel.Written.ToArray(), channel.Type, replace: channel.Replace);
@@ -307,7 +313,7 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
             SetIecStatus(0, "OK");
         }
         catch (IOException exception) when (exception.Message.Contains("DISK FULL", StringComparison.OrdinalIgnoreCase)) { SetIecStatus(72, "DISK FULL"); }
-        catch (ArgumentException) { SetIecStatus(33, "SYNTAX ERROR"); } // empty file name, or none left after PETSCII conversion
+        catch (ArgumentException exception) when (exception.ParamName == "name") { SetIecStatus(33, "SYNTAX ERROR"); } // empty file name, or none left after PETSCII conversion
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException) { SetIecStatus(25, "WRITE ERROR"); } // np. PRG krotszy niz adres ladowania
     }
 
@@ -315,7 +321,7 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
     {
         if (_iecCollectingCommand) _iecCommand.Add(value);
         else if (_iecCollectingName) _iecName.Add(value);
-        else if (_iecCollectingData) _iecWriteData.Add(value);
+        else if (_iecCollectingData && _iecWriteData.Count <= (_image?.MaxFileBytes ?? 0)) _iecWriteData.Add(value); // one byte past the limit marks the overflow in CloseChannel
     }
 
     public bool TryRead(out byte value)
@@ -352,6 +358,7 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
             {
                 case 'S':
                     if (!_writable) { SetIecStatus(26, "WRITE PROTECT ON"); break; }
+                    if (!IsStoredAsGiven(argument)) { SetIecStatus(33, "SYNTAX ERROR"); break; } // "?" and "*" are not implemented: never act on another file
                     var scratched = 0; // 1541: brak pliku to nie blad, komunikat 01 podaje liczbe skasowanych
                     try { image.DeleteFile(argument); scratched = 1; SaveImage(); }
                     catch (FileNotFoundException) { }
@@ -365,6 +372,7 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
                     if (split < 1 || split == argument.Length - 1) { SetIecStatus(30, "SYNTAX ERROR"); break; }
                     var newName = StripDrivePrefix(argument[..split]);
                     var oldName = StripDrivePrefix(argument[(split + 1)..]);
+                    if (!IsStoredAsGiven(newName) || !IsStoredAsGiven(oldName)) { SetIecStatus(33, "SYNTAX ERROR"); break; }
                     var entry = image.DirectoryEntries().FirstOrDefault(item => System.Text.Encoding.ASCII.GetString(item.Name).Equals(oldName, StringComparison.OrdinalIgnoreCase));
                     if (entry is null) { SetIecStatus(62, "FILE NOT FOUND"); break; }
                     image.WriteFile(newName, image.ReadFile(entry), entry.Type);
@@ -403,6 +411,10 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
     }
 
     private static string StripDrivePrefix(string name) => name.Length >= 2 && name[1] == ':' ? name[2..] : name;
+
+    /// <summary>True when the DOS stores the name as given: only case and the 16-character cut may change it (no wildcards, no empty name).</summary>
+    private static bool IsStoredAsGiven(string name) =>
+        name.Length > 0 && System.Text.Encoding.ASCII.GetString(D64Image.PetsciiName(name)).Equals(name.Length > 16 ? name[..16] : name, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Nazwa z OPEN: "@0:NAZWA" i "@:NAZWA" daja replace = true, "0:NAZWA" i ":NAZWA" tylko nazwe.</summary>
     private static string ParseOpenName(string name, out bool replace)

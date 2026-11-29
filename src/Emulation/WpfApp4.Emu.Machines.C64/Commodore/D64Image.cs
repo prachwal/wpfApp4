@@ -23,9 +23,15 @@ public sealed class D64Image
         _sectorStride = data.Length == (Tracks == 35 ? 175_531 : 197_376) ? SectorSize + 1 : SectorSize;
         _trackOffset = new int[Tracks + 2];
         for (var track = 1; track <= Tracks; track++) _trackOffset[track + 1] = _trackOffset[track] + (SectorsIn(track) * _sectorStride);
+        var dataBlocks = 0;
+        for (var track = 1; track <= Tracks; track++) if (track != DirectoryTrack) dataBlocks += SectorsIn(track);
+        MaxFileBytes = dataBlocks * (SectorSize - 2); // every data block of the disk, 254 payload bytes each
     }
 
     public int Tracks { get; }
+
+    /// <summary>The most bytes one file can hold: every data block outside the directory track, 254 bytes each.</summary>
+    public int MaxFileBytes { get; }
 
     /// <summary>Obraz zawiera po jednym bajcie błędu na sektor (warianty 175 531 / 197 376 B).</summary>
     public bool HasErrorBytes => _sectorStride != SectorSize;
