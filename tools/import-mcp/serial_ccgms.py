@@ -48,8 +48,11 @@ def call(tool, arguments):
     if 'error' in reply:
         raise Failure(str(reply['error'])[:300])
     result = reply['result']
-    payload = json.loads(result['content'][0]['text'])
-    if result.get('isError') or payload.get('success') is False:
+    text = result['content'][0]['text']
+    if result.get('isError'):
+        raise Failure(text[:300])  # an error reply is not always JSON
+    payload = json.loads(text)
+    if payload.get('success') is False:
         raise Failure(str(payload.get('error') or payload)[:300])
     return payload
 
@@ -233,6 +236,15 @@ def run_interface(interface, modem_presses, baud_presses, modem_label, baud, rts
     return results
 
 
+def restore_defaults():
+    """Leaves the app as found: terminal unplugged, C64 back on the user port. Failures are printed, not raised."""
+    for action, arguments in (('serial_attach', {'peripheralId': ''}), ('serial_interface', {'interfaceId': 'userport'})):
+        try:
+            control(action=action, **arguments)
+        except (OSError, Failure, KeyError, ValueError) as error:
+            print(f'FAIL restore {action}: {error}')
+
+
 def main():
     if len(sys.argv) != 3:
         sys.exit(__doc__)
@@ -244,8 +256,11 @@ def main():
         sys.exit('Katalog wyjściowy musi być poza repozytorium.')
     out.mkdir(parents=True, exist_ok=True)
     results = []
-    for spec in INTERFACES:
-        results += run_interface(*spec, prg, out)
+    try:
+        for spec in INTERFACES:
+            results += run_interface(*spec, prg, out)
+    finally:
+        restore_defaults()
     for ok, name, detail in results:
         print(f"{'OK  ' if ok else 'FAIL'} {name}: {detail}")
     passed = sum(1 for ok, _, _ in results if ok)
