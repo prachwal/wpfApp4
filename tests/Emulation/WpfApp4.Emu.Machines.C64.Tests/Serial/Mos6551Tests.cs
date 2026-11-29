@@ -475,4 +475,20 @@ public sealed class Mos6551Tests
 
         Assert.Equal(chip.CaptureState(), copy.CaptureState());
     }
+
+    [Fact]
+    public void IdleChip_WithInterruptsEnabled_DoesNotAllocatePerCycle()
+    {
+        // DTR on, receiver and transmitter interrupts on, CTS active and nothing to send: only the idle IRQ fires.
+        var chip = Chip(multiplier: 2);
+        chip.Write(3, 0x1F);
+        chip.Write(2, 0x05);
+        chip.Advance(1_000); // warm up
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 100_000; i++) chip.Advance(1);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(allocated < 1_024, $"idle cycles allocated {allocated} bytes");
+    }
 }

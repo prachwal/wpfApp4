@@ -46,7 +46,17 @@ public sealed class Mos6551 : IDevice, ISerialMachinePort
     public byte Control => _control;
 
     /// <summary>A rate that bypasses the baud generator (Turbo232 enhanced speeds).</summary>
-    public int? EnhancedBaud { get; set; }
+    public int? EnhancedBaud
+    {
+        get => _enhancedBaud;
+        set
+        {
+            _enhancedBaud = value;
+            _chipSettingsValid = false;
+        }
+    }
+
+    private int? _enhancedBaud;
 
     /// <summary>The SwiftLink wires the modem's DCD to the DSR pin and the other way round.</summary>
     public bool SwapDcdDsr { get; set; }
@@ -88,21 +98,36 @@ public sealed class Mos6551 : IDevice, ISerialMachinePort
     public SerialControlLines ComputerLines => new(Dtr, Rts);
 
     /// <summary>The rate and format the program chose; null while no internal clock is selected.</summary>
+    // Cached because the idle path reads it every cycle; any change to control, command, EnhancedBaud or the state invalidates it.
+    private SerialLineSettings? _chipSettings;
+    private bool _chipSettingsValid;
+
     public SerialLineSettings? ChipSettings
     {
         get
         {
-            var baud = EnhancedBaud ?? BaudRates[_control & 0x0F] * _crystalMultiplier;
-            if (baud <= 0) return null;
-            var parity = (_command & 0x20) == 0 ? SerialParity.None : (_command >> 6) switch
+            if (!_chipSettingsValid)
             {
-                0 => SerialParity.Odd,
-                1 => SerialParity.Even,
-                2 => SerialParity.Mark,
-                _ => SerialParity.Space,
-            };
-            return new SerialLineSettings(baud, 8 - ((_control >> 5) & 3), parity, (_control & 0x80) != 0 ? 2 : 1);
+                _chipSettings = ComputeChipSettings();
+                _chipSettingsValid = true;
+            }
+
+            return _chipSettings;
         }
+    }
+
+    private SerialLineSettings? ComputeChipSettings()
+    {
+        var baud = EnhancedBaud ?? BaudRates[_control & 0x0F] * _crystalMultiplier;
+        if (baud <= 0) return null;
+        var parity = (_command & 0x20) == 0 ? SerialParity.None : (_command >> 6) switch
+        {
+            0 => SerialParity.Odd,
+            1 => SerialParity.Even,
+            2 => SerialParity.Mark,
+            _ => SerialParity.Space,
+        };
+        return new SerialLineSettings(baud, 8 - ((_control >> 5) & 3), parity, (_control & 0x80) != 0 ? 2 : 1);
     }
 
     public bool TrySendToComputer(byte value)
@@ -149,6 +174,7 @@ public sealed class Mos6551 : IDevice, ISerialMachinePort
 
     public void Write(uint register, byte value)
     {
+        _chipSettingsValid = false;
         switch (register & 3)
         {
             case 0:
@@ -174,6 +200,7 @@ public sealed class Mos6551 : IDevice, ISerialMachinePort
     {
         _command = 0x02;
         _control = _receiveData = 0;
+        _chipSettingsValid = false;
         _receiveFull = _holdingFull = _irq = _overrun = _parityError = _framingError = _receiving = false;
         _transmitCycles = _receiveCycles = _idleIrqCycles = 0;
         EnhancedBaud = null;
@@ -313,6 +340,7 @@ public sealed class Mos6551 : IDevice, ISerialMachinePort
     {
         ArgumentNullException.ThrowIfNull(state);
         (_command, _control, _receiveData) = (state.Command, state.Control, state.ReceiveData);
+        _chipSettingsValid = false;
         // A state without TransmitOwn predates ShiftData and the holding register. The old chip kept its one byte in
         // TransmitData: while it shifted (TransmitCycles > 0) it was not waiting in a holding register, and it was held
         // with TransmitEmpty false when no clock was set. Its received byte is in Data.
