@@ -74,7 +74,7 @@ public sealed class M6809VectorTests
         else Assert.True(count > 0);
     }
 
-    private static Vector? ReadVector(BinaryReader file)
+    internal static Vector? ReadVector(BinaryReader file)
     {
         var idBytes = file.ReadBytes(4);
         if (idBytes.Length == 0) return null;
@@ -158,11 +158,11 @@ public sealed class M6809VectorTests
             Assert.True(cpu.GetRegister(RegisterNames[i]) == expected[i], $"{name}: {RegisterNames[i]} expected {expected[i]:X4}, got {cpu.GetRegister(RegisterNames[i]):X4}");
     }
 
-    private static string ReadFourCc(BinaryReader reader) => Encoding.ASCII.GetString(reader.ReadBytes(4));
+    internal static string ReadFourCc(BinaryReader reader) => Encoding.ASCII.GetString(reader.ReadBytes(4));
 
-    private static bool IsIndexedOpcode(byte opcode) => opcode is >= 0x30 and <= 0x33 or >= 0x60 and <= 0x6F or >= 0xA0 and <= 0xAF or >= 0xE0 and <= 0xEF;
+    internal static bool IsIndexedOpcode(byte opcode) => opcode is >= 0x30 and <= 0x33 or >= 0x60 and <= 0x6F or >= 0xA0 and <= 0xAF or >= 0xE0 and <= 0xEF;
 
-    private static bool IsValidIndexedPostbyte(byte postbyte)
+    internal static bool IsValidIndexedPostbyte(byte postbyte)
     {
         if ((postbyte & 0x80) == 0) return true;
         var mode = postbyte & 15;
@@ -170,7 +170,7 @@ public sealed class M6809VectorTests
         return mode is not (7 or 10 or 14) && (mode != 15 || indirect) && (!indirect || mode is not (0 or 2));
     }
 
-    private static bool IsValidTransferPostbyte(byte postbyte)
+    internal static bool IsValidTransferPostbyte(byte postbyte)
     {
         var source = postbyte >> 4;
         var destination = postbyte & 15;
@@ -182,7 +182,7 @@ public sealed class M6809VectorTests
         return sourceIs8Bit == destinationIs8Bit;
     }
 
-    private sealed record Vector(string Name, byte[] Bytes, ushort[] InitialRegisters, ushort[] FinalRegisters,
+    internal sealed record Vector(string Name, byte[] Bytes, ushort[] InitialRegisters, ushort[] FinalRegisters,
         Dictionary<ushort, byte> InitialRam, Dictionary<ushort, byte> FinalRam, int Cycles);
 
     private sealed class TestBus : IBus

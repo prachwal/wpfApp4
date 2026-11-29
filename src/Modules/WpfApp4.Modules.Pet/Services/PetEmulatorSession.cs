@@ -1,7 +1,7 @@
 using System.Globalization;
-using System.Text;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Cbm.Hosting;
+using WpfApp4.Emu.Cpu.M6809;
 using WpfApp4.Emu.Machines.Pet;
 using WpfApp4.Emu.Runtime.Profiles;
 using WpfApp4.Services;
@@ -78,23 +78,15 @@ public sealed class PetEmulatorSession : CbmEmulatorSession
         }
     }
 
-    /// <summary>There is no 6809 disassembler, so in that mode the listing shows the bytes at the address.</summary>
     public override string DisassembleAt(ushort address, int instructionCount)
     {
-        if (!Is6809Active)
+        lock (Sync)
         {
-            return base.DisassembleAt(address, instructionCount);
+            return Built?.Machine.Bus is SuperPetBus { Is6809Active: true } board
+                ? Disassembler6809.Disassemble(
+                    address, instructionCount, board.Peek, (ushort)Built.Machine.Cpu.ProgramCounter, GetBreakpoints().ToHashSet())
+                : base.DisassembleAt(address, instructionCount);
         }
-
-        StringBuilder text = new();
-        byte[] bytes = ReadMemory(address, Math.Max(0, instructionCount) * 4);
-        for (int offset = 0; offset < bytes.Length; offset += 4)
-        {
-            _ = text.AppendLine(CultureInfo.InvariantCulture,
-                $"{(ushort)(address + offset):X4}  {string.Join(' ', bytes.Skip(offset).Take(4).Select(b => b.ToString("X2", CultureInfo.InvariantCulture)))}");
-        }
-
-        return text.ToString();
     }
 
     /// <summary>True while microAPL runs: typed and shown characters are APL ones.</summary>

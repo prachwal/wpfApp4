@@ -295,7 +295,7 @@ public sealed class PetViewModelTests : IDisposable
         Assert.Equal("Pet_Debug6809", vm.DebuggerButtonText);
         Assert.Contains(vm.ReadRegisters(), register => register.Name == "DP");
         Assert.Contains("S=", session.FormatRegisters(vm.ReadRegisters()), StringComparison.Ordinal);
-        Assert.StartsWith("E000  ", vm.DisassembleAt(0xE000, 2), StringComparison.Ordinal);
+        Assert.StartsWith("  $E000  ", vm.DisassembleAt(0xE000, 2), StringComparison.Ordinal);
         vm.StepInstruction();
 
         Assert.True(vm.SaveStateToFile(PathOf("super.petstate")));
