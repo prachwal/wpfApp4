@@ -108,6 +108,30 @@ public sealed class C64SerialInterfaceTests
     }
 
     [Fact]
+    public void SerialInterfaceChangeWhilePoweredOff_DropsTheDiskFromTheDrivePanel()
+    {
+        C64EmulatorSession session = new();
+        session.EnsureInitialized();
+        using EmulatorViewModel vm = CreateViewModel(session);
+        string disk = Path.Combine(Path.GetTempPath(), $"c64-serial-test-{Guid.NewGuid():N}.d64");
+        try
+        {
+            D64Image.CreateBlank().Save(disk);
+            vm.PowerOff();
+            Assert.True(vm.Drive1541.LoadDiskFromPath(disk));
+            Assert.True(vm.Drive1541.HasDisk);
+
+            Assert.True(vm.Serial.SelectSerialInterface("swiftlink-de"));
+
+            Assert.False(vm.Drive1541.HasDisk);
+        }
+        finally
+        {
+            File.Delete(disk);
+        }
+    }
+
+    [Fact]
     public void SerialInterface_DefaultsToUserPort_AndListsEveryChoice()
     {
         using EmulatorViewModel vm = CreateViewModel(new C64EmulatorSession());
