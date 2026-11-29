@@ -86,15 +86,16 @@ public sealed class D64Image
     /// <summary>Wirtualna dyskietka z jednym plikiem PRG (dwa pierwsze bajty = adres ładowania), tak by LOAD"*",8,1 go wczytał.</summary>
     public static D64Image FromPrg(string name, ReadOnlySpan<byte> prg)
     {
-        var image = CreateBlank(35, name);
-        image.WriteFile(name, prg);
+        var stem = Path.GetFileNameWithoutExtension(name);
+        var image = CreateBlank(35, stem);
+        image.WriteFile(stem, prg);
         return image;
     }
 
     private static byte[] PetsciiName(string name)
     {
-        var stem = Path.GetFileNameWithoutExtension(name).ToUpperInvariant();
-        return [.. stem.Where(static c => c is (>= 'A' and <= 'Z') or (>= '0' and <= '9') or ' ' or '-' or '.').Take(16).Select(static c => (byte)c)];
+        // Nazwa CBM może zawierać kropkę: "PROG.1" i "PROG.2" to różne pliki.
+        return [.. name.ToUpperInvariant().Where(static c => c is (>= 'A' and <= 'Z') or (>= '0' and <= '9') or ' ' or '-' or '.').Take(16).Select(static c => (byte)c)];
     }
 
     public static D64Image Open(string path) => new(File.ReadAllBytes(path));
