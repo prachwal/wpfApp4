@@ -279,7 +279,9 @@ public sealed class C64CycleBus : IBus, IDevice, IC64MachineDisplay, IJoystickIn
 
     public IC64Cartridge? Cartridge { get { lock (_gate) return _cart; } }
     // Te trzy zapytania idą w każdym cyklu CPU; bez kartridża (zwykle) nie ma czego chronić blokadą.
-    public bool CartridgeNmi { get { if (Volatile.Read(ref _cart) is null) return false; lock (_gate) return _cart?.Nmi == true; } }
+    // Sampled twice per cycle, so no lock: the reference is read with acquire semantics and the flag as a plain read.
+    // A freeze or an insert from the user interface shows up at the next sample.
+    public bool CartridgeNmi => Volatile.Read(ref _cart)?.Nmi == true;
     public bool CartridgeIrq { get { if (Volatile.Read(ref _cart) is null) return false; lock (_gate) return _cart?.Irq == true; } }
     public int TakeDmaCycles() { if (Volatile.Read(ref _cart) is null) return 0; lock (_gate) return _cart?.TakeDmaCycles() ?? 0; }
 

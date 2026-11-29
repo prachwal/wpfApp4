@@ -279,6 +279,8 @@ public static class C64CycleMachine
             if (secondSid is not null) secondSid.ValidateState(sid2State!);
             if (cpuState.CpuName != Name) throw new ArgumentException("Migawka nie pasuje do CPU C64 cycle.", nameof(sections));
 
+            // The serial port is not in the snapshot: a frame or queued byte from before the load must not survive it.
+            serial?.Reset();
             bus.RestoreState(busState);
             cia1.RestoreState(cia1State); cia2.RestoreState(cia2State);
             sid.RestoreState(sidState);

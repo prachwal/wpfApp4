@@ -180,4 +180,15 @@ public sealed class C64UserPortSerialTests
         rig.Serial.Advance(1);
         Assert.Equal(0x01, rig.Port.PortBPins & 0x01);
     }
+
+    [Fact]
+    public void Queue_HoldsOneServeOfTheFastestRate()
+    {
+        // 230400 baud with 8N1 carries about 460 characters in a 20 ms frame; one serve must be able to queue that many.
+        var rig = new Rig();
+        var accepted = 0;
+        while (accepted < 10_000 && rig.Serial.TrySendToComputer(0)) accepted++;
+
+        Assert.True(accepted >= 461, $"accepted {accepted}");
+    }
 }

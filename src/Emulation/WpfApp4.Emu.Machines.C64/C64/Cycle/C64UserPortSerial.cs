@@ -11,7 +11,7 @@ namespace WpfApp4.Emu.Machines.C64.Cycle;
 /// </summary>
 public sealed class C64UserPortSerial : IDevice, ISerialMachinePort
 {
-    public const int QueueCapacity = 256;
+    public const int QueueCapacity = 1024;
 
     private readonly C64CycleUserPortAdapter _port;
     private readonly C64Cia _cia1;
@@ -20,6 +20,9 @@ public sealed class C64UserPortSerial : IDevice, ISerialMachinePort
     private readonly SerialLineUart _uart;
     private readonly Queue<byte> _incoming = new();
     private SerialDeviceLines? _lines;
+
+    // The levels last written to the port, so that an unchanged level is not written again every cycle (-1: none yet).
+    private int _lastPortB = -1, _lastFlag2 = -1;
 
     public C64UserPortSerial(C64CycleUserPortAdapter port, C64Cia cia1, C64Cia cia2, int clockHz, bool up9600)
     {
@@ -67,6 +70,7 @@ public sealed class C64UserPortSerial : IDevice, ISerialMachinePort
         _incoming.Clear();
         _port.SetPortBInput(0xFF);
         _port.SetFlag2Input(true);
+        _lastPortB = _lastFlag2 = -1;
     }
 
     public void Advance(long cycles)
@@ -79,13 +83,24 @@ public sealed class C64UserPortSerial : IDevice, ISerialMachinePort
         _uart.Advance(cycles, txd);
         var rxd = WirePlug ? txd : _uart.Rxd;
         var lines = _lines ?? new SerialDeviceLines(true, true, true, true);
-        _port.SetPortBInput((byte)(0x26 | (rxd ? 0x01 : 0) | (lines.Ri ? 0x08 : 0) | (lines.Dcd ? 0x10 : 0)
-            | (lines.Cts ? 0x40 : 0) | (lines.Dsr ? 0x80 : 0)));
-        _port.SetFlag2Input(rxd);
+        var portB = 0x26 | (rxd ? 0x01 : 0) | (lines.Ri ? 0x08 : 0) | (lines.Dcd ? 0x10 : 0) | (lines.Cts ? 0x40 : 0) | (lines.Dsr ? 0x80 : 0);
+        if (portB != _lastPortB)
+        {
+            _port.SetPortBInput((byte)portB);
+            _lastPortB = portB;
+        }
+
+        var flag2 = rxd ? 1 : 0;
+        if (flag2 != _lastFlag2)
+        {
+            _port.SetFlag2Input(rxd);
+            _lastFlag2 = flag2;
+        }
 
         if (!_up9600) return;
         _port.SetSp2Input(rxd);
-        // CNT2 is the PB7 pin: timer B's output while PBON routes it there, otherwise whatever the pin reads (GPIO or DSR).
+        // CNT2 is the PB7 pin. While PBON routes timer B there, the CIA drives the pin and the external DSR is ignored
+        // (PBON deliberately ignores DSR). Otherwise the pin reads what is on it: GPIO or DSR.
         _port.SetCnt2Input(_cia2.TimerBOutputOnPortB ? _cia2.TimerBOutputLevel : (_port.PortBPins & 0x80) != 0);
     }
 }
