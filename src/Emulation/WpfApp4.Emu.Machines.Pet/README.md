@@ -1,6 +1,35 @@
 # Commodore PET (2001, 4032, 8032, 8096)
 
-Port z `wpf-app` (`WpfApp.Emu.Machines/Pet`). SuperPET przychodzi osobno (T08).
+Port z `wpf-app` (`WpfApp.Emu.Machines/Pet`).
+
+## SuperPET SP9000
+
+Płytka nad 8032: drugi procesor MC6809 (`WpfApp4.Emu.Cpu.M6809`), 64 KB RAM w 16 bankach pod `$9000`, ROM-y
+Waterloo widoczne tylko dla 6809, ACIA 6551 (`$EFF0`), klucz 6702 (`$EFE0`) oraz rejestry `$EFF8` (procesor, ochrona
+zapisu), `$EFFC` (bank) i `$EFFE` (RAM/ROM). Położenie przełącznika na obudowie to parametr `start6809`; potem procesor
+przełącza też program przez `$EFF8`.
+
+| Plik w `roms/superpet/` | Rozmiar | CRC32 |
+| :--- | ---: | :--- |
+| `superpet-waterloo-6809.rom` (A000-E7FF i F000-FFFF) | 24576 | 781D65E4 |
+| `characters.901640-01.bin` (drugie 2 KB: ASCII i APL) | 4096 | EE8229C4 |
+
+Strona 6502 używa ROM-ów `pet-8032-*`. Firmware i dyskietki Waterloo mają prawa autorskie i **nie mają opublikowanej
+licencji**. Właściciel zezwala wyłącznie na lokalne testy; plików nie wolno dodać do gita ani do artefaktów.
+Testy językowe szukają dyskietek w `E:\emulators\personal-004\roms\pet\test-disks\superpet` i bez nich są pomijane.
+
+- W trybie 6809 komórki ekranu to kody ASCII (APL w drugim zestawie), a bit 7 to inwersja, którą Waterloo rysuje
+  kursor. Źródło wyłączało inwersję i kody od `$80` brało z zestawu APL.
+- MC6809: poprawione względem źródła `LSR`, `ASR` i `ROR`, które zmieniały flagę V (wg instrukcji MC6809 nie ruszają jej;
+  wektory MAME w testach tych kodów nie obejmują).
+- Reset programowy ACIA zostawia rejestr sterujący (karta R6551); źródło zerowało wszystko.
+- Zapis stanu obejmuje oba procesory, banki RAM, rejestry płytki, klucz 6702 i ACIA (w źródle go nie było).
+- Ograniczenia: brak zapisu plików SEQ, więc `save` w językach Waterloo kończy się `Unable to open file` bez zmiany
+  obrazu; z klawiatury nie da się wpisać wielkich liter ani symboli APL; klucz 6702 odtwarza model z VICE (brak
+  publicznej karty katalogowej); ACIA nie ma UI ani MCP.
+- Testy źródłowe: przeniesione `SuperPetMachineTests`, `Cpu6809Tests` i `M6809VectorTests` (wektory `neetandev/m6809`,
+  MIT-0). Zamiast `LocalWaterloo_ShouldRunMicroBasicAndMicroPascal` (ścieżki z `.tmp-test-out`, pułapki w ROM-ie)
+  są `SuperPetRealRomTests`; `Cpu6809AluDemo` należy do T13.
 
 ## ROM-y
 

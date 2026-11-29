@@ -24,14 +24,7 @@ public static class PetMachine
         var disk = new PetIeeeDiskDrive(8);
         ieee.AttachDevice(disk);
         var bus = new PetBus(model, roms, keyboard, ieee);
-        var cassette1 = new CassetteDeck(() => bus.Cassette1MotorOn, bus.SetCassette1Read, () => bus.CassetteWriteLevel,
-            model.ClockHz, "PET cassette 1", supportsTapPlaybackSpeed: true, sampleOut: () => bus.CassetteWriteLevel ? (byte)0xC0 : (byte)0x40,
-            tapPulseIn: bus.PulseCassette1Read, tapPulsesFromFullWriteCycle: true);
-        var cassette2 = new CassetteDeck(() => bus.Cassette2MotorOn, bus.SetCassette2Read, () => bus.CassetteWriteLevel,
-            model.ClockHz, "PET cassette 2", supportsTapPlaybackSpeed: true, sampleOut: () => bus.CassetteWriteLevel ? (byte)0xC0 : (byte)0x40,
-            tapPulseIn: bus.PulseCassette2Read, tapPulsesFromFullWriteCycle: true);
-        bus.Cassette1KeyDown = () => cassette1.Mode != CassetteMode.Stopped;
-        bus.Cassette2KeyDown = () => cassette2.Mode != CassetteMode.Stopped;
+        var (cassette1, cassette2) = CreateRecorders(bus, model, "PET");
         var cpu = new Cpu6502(bus);
         var core = new PetCpuCore(cpu, bus);
         var machine = new Machine(core, bus, [keyboard, cassette1, cassette2, bus.Speaker, bus.UserPort], new MachineTiming(model.ClockHz), continueWhenHalted: true);
@@ -49,6 +42,20 @@ public static class PetMachine
             ["floppy"] = new WpfApp4.Emu.Devices.Fdc.FloppyDriveSet([disk])
         };
         return new BuiltMachine(machine, devices);
+    }
+
+    /// <summary>Oba magnetofony: silnik i zapis z płytki, odczyt na CA1 PIA1 i CB1 VIA, styki klawiszy na PA4/PA5.</summary>
+    internal static (CassetteDeck First, CassetteDeck Second) CreateRecorders(PetBus bus, PetModel model, string label)
+    {
+        var first = new CassetteDeck(() => bus.Cassette1MotorOn, bus.SetCassette1Read, () => bus.CassetteWriteLevel,
+            model.ClockHz, label + " cassette 1", supportsTapPlaybackSpeed: true, sampleOut: () => bus.CassetteWriteLevel ? (byte)0xC0 : (byte)0x40,
+            tapPulseIn: bus.PulseCassette1Read, tapPulsesFromFullWriteCycle: true);
+        var second = new CassetteDeck(() => bus.Cassette2MotorOn, bus.SetCassette2Read, () => bus.CassetteWriteLevel,
+            model.ClockHz, label + " cassette 2", supportsTapPlaybackSpeed: true, sampleOut: () => bus.CassetteWriteLevel ? (byte)0xC0 : (byte)0x40,
+            tapPulseIn: bus.PulseCassette2Read, tapPulsesFromFullWriteCycle: true);
+        bus.Cassette1KeyDown = () => first.Mode != CassetteMode.Stopped;
+        bus.Cassette2KeyDown = () => second.Mode != CassetteMode.Stopped;
+        return (first, second);
     }
 
     private sealed class PetCpuCore(Cpu6502 cpu, PetBus bus) : IDebuggableCpu, IInterruptible, IMachineSnapshot

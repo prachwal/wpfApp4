@@ -31,6 +31,7 @@ public sealed class PetBus : IBus, IDevice, IMachineFrameDisplay<PetFrame>, IAud
     private readonly byte[] _editorRom;
     private readonly byte[] _kernalRom;
     private readonly byte[] _characters;
+    private readonly byte[] _alternateCharacters;
     private readonly uint[] _palette = new uint[2];
     private uint[] _frame;
     private byte[] _textCells;
@@ -42,7 +43,7 @@ public sealed class PetBus : IBus, IDevice, IMachineFrameDisplay<PetFrame>, IAud
     private bool _cassette1MotorOn;
     private bool _cassette2MotorOn;
 
-    public PetBus(PetModel model, PetRomSet roms, PetKeyboard keyboard, PetIeeeBus? ieee = null)
+    public PetBus(PetModel model, PetRomSet roms, PetKeyboard keyboard, PetIeeeBus? ieee = null, ReadOnlyMemory<byte> alternateCharacters = default)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(roms);
@@ -58,6 +59,9 @@ public sealed class PetBus : IBus, IDevice, IMachineFrameDisplay<PetFrame>, IAud
         _editorRom = roms.Editor.ToArray();
         _kernalRom = roms.Kernal.ToArray();
         _characters = roms.Characters.ToArray();
+        _alternateCharacters = alternateCharacters.IsEmpty ? _characters : alternateCharacters.ToArray();
+        if (_alternateCharacters.Length != PetRomSet.CharactersSize)
+            throw new ArgumentException("Drugi generator znaków musi mieć 2 KiB.", nameof(alternateCharacters));
         _frame = new uint[CanvasWidth * CanvasHeight];
         _textCells = new byte[Columns * Rows];
         _palette[0] = 0xFF001100; // tło: ciemna zieleń PET-a
@@ -402,6 +406,9 @@ public sealed class PetBus : IBus, IDevice, IMachineFrameDisplay<PetFrame>, IAud
 
     public (int Width, int Height) FrameSize => (CanvasWidth, CanvasHeight);
 
+    /// <summary>SuperPET w trybie 6809 przełącza generator na drugie 2 KB: zestawy ASCII i APL.</summary>
+    internal bool UseAlternateCharacters { get; set; }
+
     public int Columns => _model.Columns;
 
     public int Rows => PetModel.Rows;
@@ -454,7 +461,7 @@ public sealed class PetBus : IBus, IDevice, IMachineFrameDisplay<PetFrame>, IAud
             for (var column = 0; column < Columns; column++)
             {
                 var cell = _videoRam[(start + (row * Columns) + column) % _videoRam.Length];
-                var glyph = _characters.AsSpan(characterSet + ((cell & 0x7F) * 8), 8);
+                var glyph = (UseAlternateCharacters ? _alternateCharacters : _characters).AsSpan(characterSet + ((cell & 0x7F) * 8), 8);
                 // Bit 7 kodu ekranowego to inwersja znaku - tak KERNAL rysuje kursor (odwrócona spacja, "mrugający" blok).
                 var inverse = (cell & 0x80) != 0;
                 for (var line = 0; line < 8; line++)

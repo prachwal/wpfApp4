@@ -2,24 +2,24 @@
 
 - Poziom: trudne
 - Zależy od: T07
-- Blokada: Według dokumentacji wpf-app brak praw do Waterloo ROM; decyzja właściciela przed startem.
+- Blokada: brak
 
 Źródło: `src/Emulation/Machines/WpfApp.Emu.Machines/Pet/SuperPet*` i `Cpu/M6809` (ok. 700 linii). Testy: `SuperPetMachineTests.cs`, `M6809VectorTests.cs`.
 Zadanie opcjonalne.
 
 ## Rozpoznanie
 
-- [ ] **T08.01** Przeczytany kod i testy źródłowe; zależności przypisane do istniejących typów w wpfApp4 (nic nie powielamy).
-- [ ] **T08.02** `import_drift` przejrzany dla współdzielonych projektów, których używa zadanie. Żaden różniący się plik nie jest nadpisywany wersją z wpf-app.
-- [ ] **T08.03** Lista potrzebnych ROM-ów z rozmiarem i CRC32; pliki tylko lokalnie w `roms/`. Brak ROM-u lub praw do niego zapisany jako blokada.
+- [x] **T08.01** Przeczytany kod i testy źródłowe; zależności przypisane do istniejących typów w wpfApp4 (nic nie powielamy). — _dowód: przeczytane SuperPet*, Cpu6809 i testy; użyte PetBus, klawiatura, IEEE-488, magnetofony, Cpu6502 i SerialHostEndpoint, bez kopii_
+- [x] **T08.02** `import_drift` przejrzany dla współdzielonych projektów, których używa zadanie. Żaden różniący się plik nie jest nadpisywany wersją z wpf-app. — _dowód: import_drift: z wpf-app nie nadpisano żadnego różniącego się pliku; nowe pliki to 6809 i SuperPet*_
+- [x] **T08.03** Lista potrzebnych ROM-ów z rozmiarem i CRC32; pliki tylko lokalnie w `roms/`. Brak ROM-u lub praw do niego zapisany jako blokada. — _dowód: rozmiary i CRC32 w README; pliki tylko w ignorowanym roms/superpet. Prawa: start na polecenie właściciela (2026-11-29, T08 po pytaniu o decyzję), wyłącznie lokalne testy jak w LICENSES.md wpf-app; licencja Waterloo nierozstrzygnięta_
 
 ## Rdzeń
 
-- [ ] **T08.04** Rdzeń SuperPET przeniesiony do `src/Emulation/` (namespace `WpfApp4.*`), dodany do `WpfApp4.slnx`; wersje pakietów tylko w `Directory.Packages.props`.
-- [ ] **T08.05** Zmiany w projektach współdzielonych są tylko dodające, w osobnym commicie, a testy wszystkich maszyn z nich korzystających pozostają zielone.
-- [ ] **T08.06** Testy źródłowe przeniesione do `tests/` w xUnit; pominięte testy wypisane z powodem.
-- [ ] **T08.07** Test na prawdziwym ROM-ie: boot do znaku zachęty i polecenie z wynikiem; pomija się, gdy pliku brak.
-- [ ] **T08.08** (bramka) `import_verify` zielone po przeniesieniu rdzenia (przed pracą nad UI).
+- [x] **T08.04** Rdzeń SuperPET przeniesiony do `src/Emulation/` (namespace `WpfApp4.*`), dodany do `WpfApp4.slnx`; wersje pakietów tylko w `Directory.Packages.props`. — _dowód: WpfApp4.Emu.Cpu.M6809 i SuperPet* w WpfApp4.Emu.Machines.Pet, w slnx; bez nowych pakietów_
+- [x] **T08.05** Zmiany w projektach współdzielonych są tylko dodające, w osobnym commicie, a testy wszystkich maszyn z nich korzystających pozostają zielone. — _dowód: w PetBus i PetMachine tylko dodatki (drugi generator znaków, wspólne magnetofony); osobne commity; cała solucja zielona_
+- [x] **T08.06** Testy źródłowe przeniesione do `tests/` w xUnit; pominięte testy wypisane z powodem. — _dowód: Cpu6809Tests, M6809VectorTests (28 plików wektorów MAME, MIT-0) i SuperPetMachineTests; pominięte wypisane w README_
+- [x] **T08.07** Test na prawdziwym ROM-ie: boot do znaku zachęty i polecenie z wynikiem; pomija się, gdy pliku brak. — _dowód: menu Waterloo, microBASIC z D80 i print 6*7, start 5 języków, microPascal kompiluje plik z dyskietki; bez plików testy są pomijane_
+- [x] **T08.08** (bramka) `import_verify` zielone po przeniesieniu rdzenia (przed pracą nad UI). — _dowód: import_verify zielone po rdzeniu_
 
 ## Moduł i UI
 
