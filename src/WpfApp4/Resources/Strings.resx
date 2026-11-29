@@ -1630,4 +1630,7 @@
   <data name="Trs80_NoDriveFormat" xml:space="preserve">
     <value>There is no drive {0}. Fit it first.</value>
   </data>
+  <data name="Emulator_StateUnsupportedStatus" xml:space="preserve">
+    <value>This hardware setup cannot be saved to a state.</value>
+  </data>
 </root>

@@ -188,7 +188,7 @@ public abstract partial class RasterMachineViewModel :
         set => ShowDebugger = value;
     }
 
-    public bool IsRecordingWav => false;
+    public virtual bool IsRecordingWav => false;
 
     public override void OnNavigatedTo()
     {
@@ -354,7 +354,17 @@ public abstract partial class RasterMachineViewModel :
             return false;
         }
 
-        _quickSaveSlot = _session.SaveState();
+        try
+        {
+            _quickSaveSlot = _session.SaveState();
+        }
+        catch (NotSupportedException)
+        {
+            // Some hardware cannot be snapshotted, for example an inserted cartridge.
+            StatusMessage = _localizationService.GetString("Emulator_StateUnsupportedStatus");
+            return false;
+        }
+
         HasQuickSave = true;
         StatusMessage = _localizationService.GetString("Emulator_QuickSavedStatus");
         return true;
@@ -436,10 +446,10 @@ public abstract partial class RasterMachineViewModel :
         }
     }
 
-    // These machines have no sound hardware.
-    public bool StartWavRecording(string filePath) => false;
+    // Machines without sound hardware keep these defaults.
+    public virtual bool StartWavRecording(string filePath) => false;
 
-    public string? StopWavRecording() => null;
+    public virtual string? StopWavRecording() => null;
 
     public void Dispose()
     {
@@ -680,7 +690,6 @@ public abstract partial class RasterMachineViewModel :
 
     private void RunLoop(CancellationToken token)
     {
-        long period = Stopwatch.Frequency / _session.FramesPerSecond;
         long next = Stopwatch.GetTimestamp();
         while (!token.IsCancellationRequested)
         {
@@ -706,6 +715,8 @@ public abstract partial class RasterMachineViewModel :
                 continue;
             }
 
+            // Read every frame: a PAL/NTSC profile change alters the rate while the loop runs.
+            long period = Stopwatch.Frequency / _session.FramesPerSecond;
             next += period;
             long remaining = next - Stopwatch.GetTimestamp();
             if (remaining > 0)
