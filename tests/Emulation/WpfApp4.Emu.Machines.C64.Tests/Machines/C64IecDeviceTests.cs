@@ -217,6 +217,30 @@ public sealed class C64IecDeviceTests
         }
     }
 
+    /// <summary>On the 1541, SCRATCH is no error when nothing matches: message 01 carries the number of files removed.</summary>
+    [Fact]
+    public void ScratchReportsHowManyFilesItRemoved()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"cbm-iec-scratch-{Guid.NewGuid():N}.d64");
+        try
+        {
+            var image = D64Image.CreateBlank();
+            image.WriteFile("OLD", [1, 2, 3], D64Image.FileType.Seq);
+            image.Save(path);
+            var drive = new C64DiskDrive();
+            drive.Insert(path, writable: true);
+
+            SendCommand(drive, "S0:OLD");
+            AssertStatus(drive, "01, FILES SCRATCHED,01,00\r");
+            SendCommand(drive, "S0:OLD");
+            AssertStatus(drive, "01, FILES SCRATCHED,00,00\r");
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
     private static void SendCommand(C64DiskDrive drive, string command)
     {
         drive.OpenForHostWrite(15, openCommand: true);

@@ -337,9 +337,10 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
             {
                 case 'S':
                     if (!_writable) { SetIecStatus(26, "WRITE PROTECT ON"); break; }
-                    image.DeleteFile(argument);
-                    SaveImage();
-                    SetIecStatus(1, "FILES SCRATCHED");
+                    var scratched = 0; // 1541: brak pliku to nie blad, komunikat 01 podaje liczbe skasowanych
+                    try { image.DeleteFile(argument); scratched = 1; SaveImage(); }
+                    catch (FileNotFoundException) { }
+                    SetIecStatus(1, "FILES SCRATCHED", scratched);
                     break;
                 case 'R':
                 case 'C':
@@ -405,9 +406,9 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
         if (_imagePath is not null) _image!.Save(_imagePath);
     }
 
-    private void SetIecStatus(int code, string message)
+    private void SetIecStatus(int code, string message, int track = 0)
     {
-        _iecStatus = System.Text.Encoding.ASCII.GetBytes($"{code:00}, {message},00,00\r");
+        _iecStatus = System.Text.Encoding.ASCII.GetBytes($"{code:00}, {message},{track:00},00\r");
         _iecStatusPosition = 0;
     }
 
