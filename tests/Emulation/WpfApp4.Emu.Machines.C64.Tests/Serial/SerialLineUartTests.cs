@@ -81,4 +81,35 @@ public sealed class SerialLineUartTests
         Assert.True(uart.Rxd);
         Assert.False(uart.IsSending);
     }
+
+    [Fact]
+    public void ChangingFormatMidFrame_DoesNotStallTheNextFrame()
+    {
+        var sender = Uart(300, "8N1");
+        var receiver = Uart(300, "8N1");
+        var got = new List<SerialByte>();
+        receiver.Received += got.Add;
+
+        Assert.True(sender.TrySend(0x55));
+        for (var cycle = 0; cycle < Clock * 14 / 300; cycle++)
+        {
+            // The stop bit of 8N1 is sampled after cycle ~31196; switch to 7N1 before that, after data bit 7.
+            if (cycle == 30_000) receiver.Settings = SerialLineSettings.Default with { Baud = 300, DataBits = 7 };
+            sender.Advance(1, true);
+            receiver.Advance(1, sender.Rxd);
+        }
+
+        Assert.Equal(new SerialByte(0x55, false, false), Assert.Single(got));
+
+        sender.Settings = receiver.Settings;
+        Assert.True(sender.TrySend(0x2A));
+        for (var cycle = 0; cycle < Clock * 14 / 300; cycle++)
+        {
+            sender.Advance(1, true);
+            receiver.Advance(1, sender.Rxd);
+        }
+
+        Assert.Equal(new SerialByte(0x2A, false, false), got[1]);
+        Assert.Equal(2, got.Count);
+    }
 }

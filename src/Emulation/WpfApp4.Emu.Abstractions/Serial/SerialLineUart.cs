@@ -16,6 +16,9 @@ public sealed class SerialLineUart
     private bool[]? _frame;
     private long _sendTime;
 
+    // Settings copied at the start edge: a format change applies from the next frame, never mid-frame.
+    private SerialLineSettings _receiveSettings = SerialLineSettings.Default;
+
     public SerialLineUart(long clockHz)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(clockHz);
@@ -80,11 +83,12 @@ public sealed class SerialLineUart
             _receiveBit = 0;
             _receiveShift = 0;
             _receiveTime = 0;
+            _receiveSettings = Settings;
         }
 
-        _receiveTime += cycles * 2L * Settings.Baud;
-        var parityBits = Settings.Parity == SerialParity.None ? 0 : 1;
-        var stopIndex = 1 + Settings.DataBits + parityBits;
+        _receiveTime += cycles * 2L * _receiveSettings.Baud;
+        var parityBits = _receiveSettings.Parity == SerialParity.None ? 0 : 1;
+        var stopIndex = 1 + _receiveSettings.DataBits + parityBits;
 
         // Bit n is sampled in its middle: (2n + 1) half bits after the start edge.
         while (_receiving && _receiveTime >= (2L * _receiveBit + 1) * _clockHz)
@@ -99,9 +103,9 @@ public sealed class SerialLineUart
             if (_receiveBit == stopIndex)
             {
                 _receiving = false;
-                var data = _receiveShift & SerialFrameCodec.Mask(Settings);
+                var data = _receiveShift & SerialFrameCodec.Mask(_receiveSettings);
                 var parityError = parityBits == 1
-                    && ((_receiveShift >> Settings.DataBits & 1) != 0) != SerialFrameCodec.ParityBit(data, Settings.Parity);
+                    && ((_receiveShift >> _receiveSettings.DataBits & 1) != 0) != SerialFrameCodec.ParityBit(data, _receiveSettings.Parity);
                 Received?.Invoke(new SerialByte((byte)data, !txd, parityError));
                 return;
             }
