@@ -10,6 +10,7 @@ The program is untrusted: it runs only inside the emulator. Output (screenshots,
 which must be outside the repository.
 """
 import json
+import re
 import sys
 import time
 import urllib.request
@@ -100,6 +101,14 @@ def ensure_running():
         control(action='start')
 
 
+def press_on_screen(key):
+    """A host key for the emulated machine: focus the emulator screen, then send the key to it (F7 has no text form)."""
+    call('ui_interact', {'action': 'focus', 'automationId': 'EmulatorScreenBorder'})
+    message = call('keyboard_send', {'keys': key, 'toElement': True})['message']
+    if 'to Border; handled=True' not in message:
+        raise Failure(f'{key} did not reach the emulator screen: {message}')
+
+
 def check_png(path):
     data = path.read_bytes()
     if not data.startswith(PNG_SIGNATURE):
@@ -111,6 +120,7 @@ def run_interface(interface, modem_presses, baud_presses, modem_label, baud, rts
     state = {}
 
     def select():
+        call('commands_execute', {'commandId': 'nav.emulator'})
         serial = control(action='serial_interface', interfaceId=interface)['serial']
         if serial['interface'] != interface:
             raise Failure(f"interface is {serial['interface']}")
@@ -119,7 +129,11 @@ def run_interface(interface, modem_presses, baud_presses, modem_label, baud, rts
     def boot():
         call('emulator_media', {'machineId': MACHINE, 'action': 'disk_insert', 'filePath': str(prg)})
         ensure_running()
+        control(action='reset')  # selecting the interface already in use keeps the machine and its old screen
+        ensure_running()
         time.sleep(4)
+        if 'MODE READY' in screen_text():
+            raise Failure('"MODE READY" on screen before loading')
         control(action='send_text', text='LOAD"*",8,1\r')
         time.sleep(BOOT_LOAD_SECONDS)
         control(action='send_text', text='RUN\r')
@@ -128,9 +142,11 @@ def run_interface(interface, modem_presses, baud_presses, modem_label, baud, rts
         return 'MODE READY on screen'
 
     def menu():
-        control(action='send_text', text='{F7}')
-        if not wait_for(lambda: 'DIALER/PARAMETERS' in screen_text(), 30):
-            raise Failure('F7 menu did not open')
+        if 'DIALER/PARAMETERS' in screen_text():
+            raise Failure('menu already open before F7')
+        press_on_screen('F7')
+        if not wait_for(lambda: 'TO ABORT' in screen_text(), 30):  # the menu's last line: it is fully drawn
+            raise Failure(f'F7 menu did not open:\n{screen_text()}')
         for _ in range(modem_presses):
             control(action='send_text', text='M')
             time.sleep(MENU_KEY_SECONDS)
@@ -138,11 +154,13 @@ def run_interface(interface, modem_presses, baud_presses, modem_label, baud, rts
             control(action='send_text', text='B')
             time.sleep(MENU_KEY_SECONDS)
         text = screen_text()
-        if f'ODEM TYPE - {modem_label}' not in text or f'AUD RATE - {baud}' not in text:
+        if not (re.search(rf'ODEM TYPE +- {re.escape(modem_label)}', text)
+                and re.search(rf'AUD RATE +- {baud}$', text, re.MULTILINE)):
             raise Failure(f'menu does not show {modem_label} and {baud}:\n{text}')
         control(action='send_text', text='\r')
-        if not wait_for(lambda: 'DIALER/PARAM' not in screen_text(), 30):
-            raise Failure('menu did not close')
+        # The start screen comes back, and its help lists "F7 DIALER/PARAMS": look for the menu's last line instead.
+        if not wait_for(lambda: 'TO ABORT' not in (text := screen_text()) and 'MODE READY' in text, 30):
+            raise Failure('menu did not close:' + chr(10) + screen_text())
         return f'menu shows {modem_label}, {baud} baud'
 
     def attach():
@@ -157,6 +175,8 @@ def run_interface(interface, modem_presses, baud_presses, modem_label, baud, rts
 
     def listen():
         # CCGMS enables its receive interrupt late; repeat the probe until the program echoes it.
+        if 'PROBE' in screen_text():
+            raise Failure('PROBE already on screen before sending')
         for _ in range(PROBE_ATTEMPTS):
             control(action='serial_send', text='PROBE\r')
             if wait_for(lambda: 'PROBE' in screen_text(), PROBE_SECONDS):
@@ -180,6 +200,7 @@ def run_interface(interface, modem_presses, baud_presses, modem_label, baud, rts
         return 'WORLD from terminal on screen'
 
     def screenshots():
+        time.sleep(1)  # screen memory is ahead of the picture until the next frame is drawn
         emulator = out / f'{interface}-emulator.png'
         control(action='screenshot', filePath=str(emulator))
         app = out / f'{interface}-app.png'
