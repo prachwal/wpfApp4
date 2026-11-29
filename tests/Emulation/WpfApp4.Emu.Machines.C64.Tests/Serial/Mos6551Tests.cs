@@ -388,6 +388,22 @@ public sealed class Mos6551Tests
     }
 
     [Fact]
+    public void OlderState_WithAByteShifting_SendsThatByte()
+    {
+        // A state saved before ShiftData existed: the shifting byte is in TransmitData, and TransmitOwn is absent.
+        var old = new Mos6551State(0, 0x0B, 0x1E, 0, 0x41, false, true, false, false, false, false, false, false, false, 500, 0);
+        var chip = new Mos6551(new SerialHostEndpoint(), Clock) { FarSettings = new SerialLineSettings(9600) };
+        chip.SetDeviceLines(AllActive);
+        var got = new List<SerialByte>();
+        chip.FarReceived += got.Add;
+
+        chip.RestoreState(old);
+        Run(chip, 1_000);
+
+        Assert.Equal(new SerialByte(0x41, false, false), Assert.Single(got));
+    }
+
+    [Fact]
     public void State_RoundTrips()
     {
         var chip = Chip();

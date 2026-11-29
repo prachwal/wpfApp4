@@ -312,7 +312,9 @@ public sealed class Mos6551 : IDevice, ISerialMachinePort
     {
         ArgumentNullException.ThrowIfNull(state);
         (_command, _control, _receiveData) = (state.Command, state.Control, state.ReceiveData);
-        (_holding, _shift) = (state.TransmitData, state.ShiftData);
+        // A state without TransmitOwn predates ShiftData; its shifting byte is in TransmitData.
+        _holding = state.TransmitData;
+        _shift = state.TransmitOwn is null ? state.TransmitData : state.ShiftData;
         (_receiveFull, _holdingFull, _irq, _overrun) = (state.ReceiveFull, !state.TransmitEmpty, state.Irq, state.Overrun);
         (_parityError, _framingError, _receiving) = (state.ParityError, state.FramingError, state.Receiving);
         (_transmitCycles, _receiveCycles, _idleIrqCycles) = (Math.Max(0, state.TransmitCycles), state.ReceiveCycles, state.IdleIrqCycles);
