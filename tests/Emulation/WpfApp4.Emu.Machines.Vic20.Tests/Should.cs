@@ -18,6 +18,8 @@ internal static class ShouldExtensions
         public void BeCloseTo(double expected, double precision, string because = "") => BeApproximately(expected, precision, because);
         public void BeInRange(double min, double max, string because = "") => Assert.InRange(Number(actual!), min, max);
         public void BeGreaterThan(double limit, string because = "") => Assert.True(Number(actual!) > limit, $"{actual} <= {limit}. {because}");
+        public void BeGreaterThanOrEqualTo(double limit, string because = "") => Assert.True(Number(actual!) >= limit, $"{actual} < {limit}. {because}");
+        public void NotBe(T unexpected, string because = "") => Assert.False(EqualityComparer<T>.Default.Equals(actual, unexpected), $"nie powinno byc {unexpected}. {because}");
         public void BeLessThan(double limit, string because = "") => Assert.True(Number(actual!) < limit, $"{actual} >= {limit}. {because}");
         private static double Number(object value) => Convert.ToDouble(value, System.Globalization.CultureInfo.InvariantCulture);
     }
@@ -26,6 +28,7 @@ internal static class ShouldExtensions
     {
         public void Equal(params T[] expected) => Assert.Equal(expected, actual);
         public void Equal(IEnumerable<T> expected, string because = "") => Assert.Equal(expected, actual);
+        public void BeInAscendingOrder(string because = "") => Assert.Equal(actual.Order(), actual);
         public void HaveCount(int count, string because = "") => Assert.Equal(count, actual.Count);
         public void BeEmpty(string because = "") => Assert.Empty(actual);
         public void OnlyContain(Func<T, bool> predicate, string because = "") => Assert.All(actual, item => Assert.True(predicate(item), because));
