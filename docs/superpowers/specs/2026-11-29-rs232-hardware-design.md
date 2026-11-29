@@ -13,8 +13,6 @@ i przewodami, bez sztuczek w emulatorze. Pierwszym programem sprawdzającym jest
 - Kabel (`SerialLink`) przenosi same bajty: bez prędkości, formatu ramki i linii sterujących.
 - C64: na porcie użytkownika działają tylko TXD (PA2) i RXD (PB0 z FLAG2). Czas bitu `C64CycleRs232Binding` czyta
   z `$0299/$029A`. W sterownikach CCGMS nie ma żadnego zapisu pod te adresy; mają własne tablice czasów.
-- C64 cyklowy (ten, którego używa aplikacja) przekazuje z kartridża IRQ i taktowanie, ale nie NMI.
-  `C64NmiSource.Cartridge` istnieje i nikt go nie ustawia.
 - Plus/4 (`Plus4Acia6551`): DCD i DSR w statusie są zawsze aktywne, także bez urządzenia. Zapis rejestru statusu robi
   pełny reset, razem z rejestrem sterującym (prędkość, format).
 - SuperPET (`SuperPetAcia6551`): DCD i DSR są domyślnie nieaktywne, a `SetModemLines` nigdy nie jest wołane. Programowy
@@ -117,8 +115,9 @@ Zmiana interfejsu resetuje maszynę, jak wymiana sprzętu przy wyłączonym komp
 ### Port użytkownika
 
 PB0 = RXD (złączone z FLAG2), PB1 = RTS, PB2 = DTR, PB3 = RI, PB4 = DCD, PB6 = CTS, PB7 = DSR, PA2 = TXD.
-Poziomy TTL. Sterowniki CCGMS wskazują, że DTR i CTS są aktywne w stanie wysokim. Polaryzację DCD, DSR i RI trzeba
-przed kodowaniem potwierdzić w obsłudze RS-232 w ROM-ie KERNAL.
+Poziomy TTL. DSR i CTS są aktywne w stanie wysokim: KERNAL zgłasza błąd, gdy bit 7 (`$EF0C`, `$F453`) albo bit 6
+(`$EF0F`) rejestru `$DD01` jest niski. Sterownik CCGMS rozłącza, opuszczając DTR (PB2). DCD i RI KERNAL nie sprawdza
+(decyzja D6).
 
 ### UP9600
 
@@ -135,8 +134,8 @@ sondy z prawdziwym sterownikiem; jeśli CIA wymaga poprawek, ich testy muszą ut
 
 Źródła: noty aplikacyjne SwiftLink-232 i „Turbo232 Programming”.
 
-- 6551 w oknie I/O1 (`$DE00`) albo I/O2 (`$DF00`), przerwanie na linii NMI. Potrzebne jest przekazanie NMI
-  z kartridża w maszynie cyklowej.
+- 6551 w oknie I/O1 (`$DE00`) albo I/O2 (`$DF00`), przerwanie na linii NMI. Maszyna cyklowa przekazuje już NMI
+  z kartridża (`C64CycleMachine.Step`).
 - Kwarc 3,6864 MHz, więc każda prędkość z tabeli 6551 jest dwa razy większa (maks. 38400).
 - DCD i DSR są zamienione na wejściach układu: bit 5 statusu pokazuje DSR modemu, bit 6 jego DCD.
 - DCD, DSR i CTS mają podciągnięcie: niepodłączone są aktywne. RI nie istnieje.
@@ -188,6 +187,7 @@ Turbo232 w trybie szybkim sprawdzają tylko testy rejestrów, bo CCGMS kończy s
 - **D4.** Port bez urządzenia w SuperPET i Plus/4 pokazuje linie jako nieaktywne. Nie mam źródła na stan wiszących
   wejść w tych maszynach.
 - **D5.** SwiftLink i kartridż z grą wykluczają się, bo mają jedno złącze.
+- **D6.** DCD i RI na porcie użytkownika są aktywne w stanie wysokim, jak DSR i CTS. Nie mam na to źródła.
 
 ## Zostawione wykonawcy
 
