@@ -365,17 +365,20 @@ public sealed class CcgmsTests
         // Positive control: at the right speed the program is listening, so the failure below is the speed alone.
         ProbeUntilListening(rig);
 
-        rig.Link.Configure(new SerialLineSettings(1200), false);
+        // Let the probe finish arriving, then check the screen is stable while idle at the right speed. Without this
+        // control, a screen change after the send could be the probe's last bytes or CCGMS's own activity.
+        rig.Run(60);
         string before = rig.Screen();
-        long framingErrorsBefore = rig.Link.FramingErrors;
+        rig.Run(600);
+        Assert.Equal(before, rig.Screen());
+
+        // Switch the cable to 1200 and send. The screen must then change (something arrived, garbled) without WORLD.
+        rig.Link.Configure(new SerialLineSettings(1200), false);
         Assert.True(rig.Link.Send("WORLD"));
         rig.Run(600);
 
         Assert.DoesNotContain("WORLD", rig.Screen(), StringComparison.OrdinalIgnoreCase);
-
-        // Something must have arrived: the program drew something new, or counted framing errors. Otherwise the send was lost.
-        Assert.True(rig.Screen() != before || rig.Link.FramingErrors > framingErrorsBefore,
-            $"nothing arrived after the send\n{rig.Screen()}");
+        Assert.NotEqual(before, rig.Screen());
     }
 
     [CcgmsTheory]
