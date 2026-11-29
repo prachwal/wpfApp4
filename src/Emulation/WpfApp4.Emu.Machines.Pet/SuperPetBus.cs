@@ -1,4 +1,5 @@
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Machines.Serial;
 
 namespace WpfApp4.Emu.Machines.Pet;
 
@@ -24,7 +25,7 @@ public sealed class SuperPetBus : IBus, IDevice, IMachineFrameDisplay<PetFrame>,
     private bool _ramWriteProtected;
     private readonly SuperPetDongle6702 _dongle = new();
 
-    public SuperPetBus(PetBus pet, ReadOnlyMemory<byte> waterlooRom, SuperPetAcia6551 acia)
+    public SuperPetBus(PetBus pet, ReadOnlyMemory<byte> waterlooRom, Mos6551 acia)
     {
         _pet = pet ?? throw new ArgumentNullException(nameof(pet));
         if (waterlooRom.Length != 0x6000) throw new ArgumentException("Zestaw Waterloo 6809 musi zawierać sześć ROM-ów po 4 KiB (24 KiB).", nameof(waterlooRom));
@@ -37,7 +38,7 @@ public sealed class SuperPetBus : IBus, IDevice, IMachineFrameDisplay<PetFrame>,
 
     public string Name => "SuperPET memory and I/O";
     public PetBus Pet => _pet;
-    public SuperPetAcia6551 Acia { get; }
+    public Mos6551 Acia { get; }
     public int SelectedBank => _bankLatch & 15;
     public bool Is6809Active => _cpu6809;
 
@@ -155,4 +156,4 @@ public sealed class SuperPetBus : IBus, IDevice, IMachineFrameDisplay<PetFrame>,
 
 public sealed record SuperPetBusState(
     byte[] BankedRam, byte SystemLatch, byte BankLatch, byte RamRomLatch, bool Cpu6809, bool RamWriteProtected,
-    SuperPetDongleState Dongle, SuperPetAciaState Acia);
+    SuperPetDongleState Dongle, Mos6551State Acia);

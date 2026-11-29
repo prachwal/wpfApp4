@@ -1,6 +1,9 @@
 using System.Globalization;
+using System.Text.Json.Nodes;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Abstractions.Serial;
+using WpfApp4.Emu.Abstractions.Snapshots;
 using WpfApp4.Emu.Machines.Pet;
 using WpfApp4.Emu.Machines.Pet.Ieee.CbmDos;
 
@@ -98,14 +101,41 @@ public sealed class SuperPetMachineTests
         var built = SuperPetMachine.Create(CreateRoms());
         var bus = (SuperPetBus)built.Machine.Bus;
 
-        bus.Write(SuperPetBus.AciaAddress + 3, 0x0F); // 19200 baud, 8N1
-        bus.Write(SuperPetBus.AciaAddress + 2, 0x11); // DTR and receiver enable, echo mode
-        bus.Write(SuperPetBus.AciaAddress, 0x5A);
-        built.Machine.Run(600, CancellationToken.None);
+        var acia = bus.Acia;
+        acia.FarSettings = new SerialLineSettings(19200);
+        acia.SetDeviceLines(new SerialDeviceLines(true, true, true, false));
+        bus.Write(SuperPetBus.AciaAddress + 3, 0x1F); // 19200 baud, 8N1
+        bus.Write(SuperPetBus.AciaAddress + 2, 0x09); // DTR, receiver interrupt enabled, RTS low
+        acia.TrySendToComputer(0x5A);
+        for (var i = 0; i < 2000; i += 4) acia.Advance(4); // stepped like the machine's CPU slices
 
         (bus.Read(SuperPetBus.AciaAddress + 1) & 0x88).Should().Be(0x88, "RX is full and its IRQ is pending");
         bus.Read(SuperPetBus.AciaAddress).Should().Be(0x5A);
         (bus.Read(SuperPetBus.AciaAddress + 1) & 0x08).Should().Be(0, "reading RX clears the receive-full flag");
+    }
+
+    [Fact]
+    public void Snapshot_WithTheOlderAciaSection_StillRestores()
+    {
+        var built = SuperPetMachine.Create(CreateRoms());
+        var bus = (SuperPetBus)built.Machine.Bus;
+        bus.Write(SuperPetBus.AciaAddress + 3, 0x1E);
+        bus.Write(SuperPetBus.AciaAddress + 2, 0x0B);
+        var sections = new Dictionary<string, byte[]>(((IMachineSnapshot)built.Machine.Cpu).CaptureSections());
+        // Drop the fields that the older save format did not have.
+        var board = JsonNode.Parse(sections["superpet"])!;
+        var acia = board["Acia"]!.AsObject();
+        foreach (var name in new[] { "Arriving", "ShiftData", "FromEndpoint", "IdleIrqCycles", "TransmitOwn", "TransmitFar",
+                     "TransmitWire", "ReceiveOwn", "ReceiveFar", "ReceiveWire" })
+            acia.Remove(name);
+        sections["superpet"] = System.Text.Encoding.UTF8.GetBytes(board.ToJsonString());
+
+        var other = SuperPetMachine.Create(CreateRoms());
+        ((IMachineSnapshot)other.Machine.Cpu).RestoreSections(sections);
+        var restored = (SuperPetBus)other.Machine.Bus;
+
+        restored.Read(SuperPetBus.AciaAddress + 2).Should().Be(0x0B);
+        restored.Read(SuperPetBus.AciaAddress + 3).Should().Be(0x1E);
     }
 
     [Fact]

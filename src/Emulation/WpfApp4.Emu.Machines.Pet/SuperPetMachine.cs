@@ -47,7 +47,7 @@ public static class SuperPetMachine
         var petBus = new PetBus(PetModel.Pet8032, roms.Pet, keyboard, ieee,
             roms.CharacterGenerator.IsEmpty ? default : roms.CharacterGenerator[PetRomSet.CharactersSize..]);
         var endpoint = new SerialHostEndpoint();
-        var acia = new SuperPetAcia6551(endpoint, PetModel.Pet8032.ClockHz);
+        var acia = new Mos6551(endpoint, PetModel.Pet8032.ClockHz);
         var bus = new SuperPetBus(petBus, roms.Waterloo6809, acia);
         var cpu6502 = new Cpu6502(bus);
         bus.SetCpu6809(true);
@@ -60,7 +60,7 @@ public static class SuperPetMachine
         IReadOnlyDictionary<string, IDevice> devices = new Dictionary<string, IDevice>(StringComparer.Ordinal)
         {
             ["bus"] = bus, ["display"] = petBus, ["keyboard"] = keyboard, ["rs232"] = endpoint,
-            ["acia"] = acia, ["cassette"] = cassette1, ["cassette2"] = cassette2,
+            ["serial-line"] = acia, ["cassette"] = cassette1, ["cassette2"] = cassette2,
             ["userport"] = petBus.UserPort, ["floppy"] = new WpfApp4.Emu.Devices.Fdc.FloppyDriveSet([disk])
         };
         core.SwitchOn();

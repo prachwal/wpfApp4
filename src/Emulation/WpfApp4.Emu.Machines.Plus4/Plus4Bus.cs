@@ -1,5 +1,6 @@
 using WpfApp4.Emu.Machines.Commodore;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Machines.Serial;
 using WpfApp4.Emu.Devices.Serial;
 
 namespace WpfApp4.Emu.Machines.Plus4;
@@ -38,7 +39,7 @@ public sealed class Plus4Bus : IBus, IDevice, IMachineFrameDisplay<Plus4Frame>, 
     private int _resetRequested;
     public CbmIecBus? IecBus { get; set; }
     internal Plus4IecBinding? IecBinding { get; set; }
-    internal Plus4Acia6551? Acia { get; set; }
+    internal Mos6551? Acia { get; set; }
     internal Plus4UserPort6529? UserPort { get; set; }
     internal byte CpuPortDdr => _portDdr;
     internal byte CpuPortLatch => _portLatch;
@@ -160,7 +161,7 @@ public sealed class Plus4Bus : IBus, IDevice, IMachineFrameDisplay<Plus4Frame>, 
             return (byte)((_portLatch & _portDdr) | (~_portDdr & input));
         }
         if (address is >= 0xFF00 and <= 0xFF3F) return address == 0xFF08 ? ReadKeyboardAndJoystick() : Ted.Read(address);
-        if (address is >= 0xFD00 and <= 0xFD0F) return Acia?.Read((uint)(address & 0x0F)) ?? 0xFF;
+        if (address is >= 0xFD00 and <= 0xFD0F) return Acia?.Read((uint)(address & 3)) ?? 0xFF;
         if (address is >= 0xFD10 and <= 0xFD1F)
         {
             var port = UserPort?.PortBPins ?? (byte)0xFF;
@@ -193,7 +194,7 @@ public sealed class Plus4Bus : IBus, IDevice, IMachineFrameDisplay<Plus4Frame>, 
             case 0xFF08: _ff08 = value; Ted.Write(address, value); return;
             case >= 0xFF00 and <= 0xFF3D: Ted.Write(address, value); return;
             case 0xFD30: _fd30 = value; return;
-            case >= 0xFD00 and <= 0xFD0F: Acia?.Write((uint)(address & 0x0F), value); return;
+            case >= 0xFD00 and <= 0xFD0F: Acia?.Write((uint)(address & 3), value); return;
             case >= 0xFD10 and <= 0xFD1F: UserPort?.Write(value); return;
             case >= 0xFDD0 and <= 0xFDDF: _lowBank = address & 3; _highBank = (address >> 2) & 3; return;
             case >= 0xFD00 and <= 0xFEFF: return;

@@ -35,7 +35,7 @@ public static class Plus4Machine
         var clockHz = pal ? PalClockHz : NtscClockHz;
         var userPort = new Plus4UserPort6529();
         var rs232Endpoint = new Serial.SerialHostEndpoint();
-        var acia = new Plus4Acia6551(rs232Endpoint, clockHz);
+        var acia = new Mos6551(rs232Endpoint, clockHz);
         bus.UserPort = userPort;
         bus.Acia = acia;
         var cpu = new Cpu6502(bus);
@@ -62,6 +62,7 @@ public static class Plus4Machine
             ["keyboard"] = keyboard,
             ["userport"] = userPort,
             ["rs232"] = rs232Endpoint,
+            ["serial-line"] = acia,
             ["iec"] = iecBus,
             ["cassette"] = bus.Tape,
             ["floppy"] = new WpfApp4.Emu.Devices.Fdc.FloppyDriveSet([disk]),
