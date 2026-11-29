@@ -1813,4 +1813,10 @@
   <data name="Pet_Limitations" xml:space="preserve">
     <value>Not emulated: the drive CPU, REL files and block commands, the second Datasette in the interface, and the user port.</value>
   </data>
+  <data name="Pet_Debug6809" xml:space="preserve">
+    <value>Debug 6809</value>
+  </data>
+  <data name="Pet_SuperPetNotes" xml:space="preserve">
+    <value>SuperPET: the Waterloo menu loads languages from disk. Sequential files cannot be saved, capital letters and APL symbols cannot be typed, and in 6809 mode the debugger shows bytes instead of a disassembly.</value>
+  </data>
 </root>

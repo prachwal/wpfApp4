@@ -78,6 +78,11 @@ public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable
 
     public abstract int JoystickPortCount { get; }
 
+    public virtual string CpuArchitecture => "MOS 6502";
+
+    /// <summary>One line register summary for the debugger; null keeps the 6502 layout.</summary>
+    public virtual string? FormatRegisters(IReadOnlyList<CpuRegisterSnapshot> registers) => null;
+
     public abstract int FrameWidth { get; }
 
     public abstract int FrameHeight { get; }
@@ -401,9 +406,7 @@ public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable
             StringBuilder text = new();
             for (int index = 0; index < cells.Length; index++)
             {
-                // Screen codes of the upper case set; bit 7 is reverse video.
-                int code = cells[index] & 0x7F;
-                _ = text.Append(code switch { 0 => '@', >= 1 and <= 26 => (char)('A' + code - 1), >= 32 and <= 63 => (char)code, _ => '.' });
+                _ = text.Append(ScreenCharacter(cells[index]));
                 if ((index + 1) % columns == 0)
                 {
                     _ = text.Append('\n');
@@ -412,6 +415,13 @@ public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable
 
             return text.ToString();
         }
+    }
+
+    /// <summary>The text of one screen cell: by default a screen code of the upper case set, where bit 7 is reverse video.</summary>
+    protected virtual char ScreenCharacter(byte cell)
+    {
+        int code = cell & 0x7F;
+        return code switch { 0 => '@', >= 1 and <= 26 => (char)('A' + code - 1), >= 32 and <= 63 => (char)code, _ => '.' };
     }
 
     public bool TryRender(ref long lastVersion, Span<uint> bgra)
@@ -587,7 +597,7 @@ public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable
         }
     }
 
-    public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
+    public virtual IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
     {
         lock (Sync)
         {
@@ -623,7 +633,7 @@ public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable
         }
     }
 
-    public string DisassembleAt(ushort address, int instructionCount)
+    public virtual string DisassembleAt(ushort address, int instructionCount)
     {
         lock (Sync)
         {

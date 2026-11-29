@@ -1813,4 +1813,10 @@
   <data name="Pet_Limitations" xml:space="preserve">
     <value>Nieemulowane: procesor stacji, pliki REL i komendy blokowe, drugi magnetofon w interfejsie oraz port użytkownika.</value>
   </data>
+  <data name="Pet_Debug6809" xml:space="preserve">
+    <value>Debuguj 6809</value>
+  </data>
+  <data name="Pet_SuperPetNotes" xml:space="preserve">
+    <value>SuperPET: menu Waterloo wczytuje języki z dyskietki. Nie da się zapisać plików sekwencyjnych ani wpisać wielkich liter i symboli APL, a w trybie 6809 debugger pokazuje bajty zamiast deasemblacji.</value>
+  </data>
 </root>

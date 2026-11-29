@@ -24,6 +24,18 @@ public sealed class PetRomFactAttribute : FactAttribute
     }
 }
 
+public sealed class SuperPetFactAttribute : FactAttribute
+{
+    public SuperPetFactAttribute()
+    {
+        using PetEmulatorSession session = new();
+        if (session.MissingRoms(PetEmulatorSession.SuperPet6809ProfileId).Count > 0)
+        {
+            Skip = "No Waterloo ROMs in roms/superpet.";
+        }
+    }
+}
+
 public sealed class PetViewModelTests : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("pet").FullName;
@@ -94,13 +106,13 @@ public sealed class PetViewModelTests : IDisposable
     }
 
     [Fact]
-    public void HasNoCartridgeSlotOrControlPorts_AndOffersFiveModels()
+    public void HasNoCartridgeSlotOrControlPorts_AndOffersEveryModel()
     {
         PetViewModel vm = Create(new PetEmulatorSession(_ => null));
 
         Assert.IsNotAssignableFrom<IEmulatorCartridgeController>(vm);
         Assert.IsNotAssignableFrom<IEmulatorJoystickController>(vm);
-        Assert.Equal(["pet-2001-8", "pet-2001-32", "pet-4032", "pet-8032", "pet-8096"], vm.AvailableProfileIds);
+        Assert.Equal(["pet-2001-8", "pet-2001-32", "pet-4032", "pet-8032", "pet-8096", "superpet-6809", "superpet-6502"], vm.AvailableProfileIds);
         Assert.Equal(["disk-write"], vm.Expansions.Select(e => e.Id));
         Assert.Equal(".petstate", vm.StateFileExtension);
     }
@@ -258,6 +270,53 @@ public sealed class PetViewModelTests : IDisposable
         byte[] bytes = File.ReadAllBytes(wav);
         Assert.True(bytes.Length > 44 + 40_000);
         Assert.Contains(bytes.Skip(44), value => value != 0);
+    }
+
+    [Fact]
+    public void SuperPetWithoutItsRoms_IsRefused_AndTheOtherModelsKeepWorking()
+    {
+        PetViewModel vm = Create(new PetEmulatorSession(file =>
+            file.StartsWith("pet-", StringComparison.Ordinal) ? PathOf("none") : null));
+
+        Assert.False(vm.SelectProfile("superpet-6809"));
+        Assert.Contains(PetEmulatorSession.WaterlooRomFile, vm.StatusMessage, StringComparison.Ordinal);
+    }
+
+    [SuperPetFact]
+    public void SuperPet6809_ShowsTheWaterlooMenuAsText_WithItsOwnDebugger()
+    {
+        PetEmulatorSession session = new();
+        PetViewModel vm = Create(session);
+        Assert.True(vm.SelectProfile("superpet-6809"));
+        Run(vm, 300);
+
+        AssertScreen(vm, "Waterloo microSystems");
+        Assert.Equal("Motorola 6809", vm.CpuArchitecture);
+        Assert.Equal("Pet_Debug6809", vm.DebuggerButtonText);
+        Assert.Contains(vm.ReadRegisters(), register => register.Name == "DP");
+        Assert.Contains("S=", session.FormatRegisters(vm.ReadRegisters()), StringComparison.Ordinal);
+        Assert.StartsWith("E000  ", vm.DisassembleAt(0xE000, 2), StringComparison.Ordinal);
+        vm.StepInstruction();
+
+        Assert.True(vm.SaveStateToFile(PathOf("super.petstate")));
+        Assert.True(vm.SelectProfile("pet-4032"));
+        Assert.Equal("MOS 6502", vm.CpuArchitecture);
+        Assert.True(vm.LoadStateFromFile(PathOf("super.petstate")));
+        Run(vm, 20);
+        Assert.Equal("superpet-6809", vm.SelectedProfileId);
+        AssertScreen(vm, "Waterloo microSystems");
+    }
+
+    [SuperPetFact]
+    public void SuperPet6502_BootsCommodoreBasic()
+    {
+        PetViewModel vm = Booted("superpet-6502");
+        Run(vm, 100);
+
+        AssertScreen(vm, "READY.");
+        Assert.Equal("MOS 6502", vm.CpuArchitecture);
+        Type(vm, "PRINT 6*7\r");
+        AssertScreen(vm, " 42");
     }
 
     [Fact]

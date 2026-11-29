@@ -676,7 +676,9 @@
         "pet-2001-32",
         "pet-4032",
         "pet-8032",
-        "pet-8096"
+        "pet-8096",
+        "superpet-6809",
+        "superpet-6502"
       ],
       "mediaFormats": [
         ".d64",
@@ -706,6 +708,7 @@
         "cpuRamDebugger": "implemented"
       },
       "platformSpecificTodo": [
+        "SuperPET: brak zapisu plików SEQ (save w językach Waterloo kończy się błędem), nie da się wpisać wielkich liter i symboli APL, w trybie 6809 debugger nie deasembluje, ACIA 6551 bez UI i MCP.",
         "PET nie ma portu joysticka ani złącza kartridży, więc moduł nie wystawia tych kontraktów.",
         "Stacja IEEE-488 bez emulacji procesora: brak zapisu plików SEQ z BASIC-a, plików REL i komend blokowych; D80 i PRG tylko do odczytu.",
         "BASIC 1 (2001-8) nie zapisuje na dyskietkę, co odpowiada znanemu błędowi IEEE-488 tego ROM-u.",
@@ -715,13 +718,6 @@
     }
   ],
   "futureMachinesFromWpfApp": [
-    {
-      "id": "superpet",
-      "name": "Commodore SuperPET",
-      "cpu": "MOS 6502",
-      "targetPhase": "phase-4",
-      "effort": "low"
-    },
     {
       "id": "vic20",
       "name": "Commodore VIC-20",
