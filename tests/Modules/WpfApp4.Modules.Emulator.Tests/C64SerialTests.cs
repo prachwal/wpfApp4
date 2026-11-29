@@ -63,13 +63,19 @@ public sealed class C64SerialTests
         Assert.Equal("HI", link.ReadTranscript());
 
         // Receiving at 2400 baud: the same warm-up and the same first-byte caveat as the 300-baud test.
+        // The KERNAL cannot receive back-to-back 2400 8N1 frames (it re-arms FLAG about 13 cycles too late), so the
+        // bytes are paced here; the first test covers back-to-back bytes at 300 baud.
+        string Screen() => new([.. session.ReadMemory(0x0400, 1000)
+            .Select(code => (char)(code is >= 1 and <= 26 ? 'A' + code - 1 : code is >= 32 and < 64 ? code : ' '))]);
+
         Assert.True(link.Send("?"));
         Run(200);
-        Assert.True(link.Send("OK"));
+        Assert.True(link.Send("O"));
+        for (int i = 0; i < 600 && !Screen().TrimEnd().EndsWith('O'); i++) session.StepFrame();
+        Assert.True(link.Send("K"));
         Run(500);
 
-        string screen = new([.. session.ReadMemory(0x0400, 1000)
-            .Select(code => (char)(code is >= 1 and <= 26 ? 'A' + code - 1 : code is >= 32 and < 64 ? code : ' '))]);
+        string screen = Screen();
         Assert.True(screen.Contains("OK", StringComparison.Ordinal), screen.Replace("          ", string.Empty));
     }
 
