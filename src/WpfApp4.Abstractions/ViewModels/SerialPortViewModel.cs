@@ -5,6 +5,18 @@ using WpfApp4.Services;
 
 namespace WpfApp4.ViewModels;
 
+/// <summary>An entry of a panel list. Its name follows the language; the entry itself stays, so the selection in the combo box survives.</summary>
+public sealed partial class SerialChoice(string id, string nameKey, string name) : ObservableObject
+{
+    public string Id { get; } = id;
+
+    /// <summary>Resource key of the name, looked up again on a language change.</summary>
+    public string NameKey { get; } = nameKey;
+
+    [ObservableProperty]
+    public partial string Name { get; set; } = name;
+}
+
 /// <summary>
 /// The serial port panel every machine with RS-232 shows: which device is plugged into the cable, what the computer has
 /// sent, and a line to type back when the device is a terminal.
@@ -61,11 +73,11 @@ public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSer
 
     /// <summary>The first entry, with an empty id, leaves the port unplugged.</summary>
     [ObservableProperty]
-    public partial IReadOnlyList<SerialDeviceOption> Devices { get; set; }
+    public partial IReadOnlyList<SerialChoice> Devices { get; set; }
 
     /// <summary>The serial interfaces the machine offers; empty when it has no choice.</summary>
     [ObservableProperty]
-    public partial IReadOnlyList<SerialDeviceOption> SerialInterfaces { get; set; }
+    public partial IReadOnlyList<SerialChoice> SerialInterfaces { get; set; }
 
     /// <summary>True when the machine offers a choice of serial interface; the panel shows the choice only then.</summary>
     public bool HasSerialInterfaces => SerialInterfaces.Count > 0;
@@ -138,7 +150,11 @@ public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSer
         }
     }
 
-    IReadOnlyList<SerialDeviceOption> IEmulatorSerialController.SerialDevices => [.. Devices.Where(device => device.Id.Length > 0)];
+    IReadOnlyList<SerialDeviceOption> IEmulatorSerialController.SerialDevices =>
+        [.. Devices.Where(device => device.Id.Length > 0).Select(device => new SerialDeviceOption(device.Id, device.Name))];
+
+    IReadOnlyList<SerialDeviceOption> IEmulatorSerialController.SerialInterfaces =>
+        [.. SerialInterfaces.Select(choice => new SerialDeviceOption(choice.Id, choice.Name))];
 
     /// <summary>The interface in use; null when the machine has no choice.</summary>
     public string? SerialInterface => _interfaces?.CurrentInterfaceId;
@@ -280,28 +296,34 @@ public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSer
 
     private static string Dot(bool asserted) => asserted ? "●" : "○";
 
-    private IReadOnlyList<SerialDeviceOption> BuildDevices() =>
+    private IReadOnlyList<SerialChoice> BuildDevices() =>
     [
-        new(string.Empty, _localization.GetString("Serial_None")),
-        .. _link.Factories.Select(factory => new SerialDeviceOption(factory.Id, _localization.GetString(factory.NameKey))),
+        new(string.Empty, "Serial_None", _localization.GetString("Serial_None")),
+        .. _link.Factories.Select(factory => new SerialChoice(factory.Id, factory.NameKey, _localization.GetString(factory.NameKey))),
     ];
 
-    private IReadOnlyList<SerialDeviceOption> BuildInterfaces()
+    private IReadOnlyList<SerialChoice> BuildInterfaces()
     {
         if (_interfaces is null)
         {
             return [];
         }
 
-        return [.. _interfaces.InterfaceIds.Select(id => new SerialDeviceOption(
-            id,
-            _localization.GetString(_interfaceNameKeys?.GetValueOrDefault(id) ?? id)))];
+        return [.. _interfaces.InterfaceIds.Select(id =>
+        {
+            string nameKey = _interfaceNameKeys?.GetValueOrDefault(id) ?? id;
+            return new SerialChoice(id, nameKey, _localization.GetString(nameKey));
+        })];
     }
 
+    // The items stay the same objects: WPF drops the selection when a list is replaced, so only the names change.
     private void OnLanguageChanged(object? sender, System.Globalization.CultureInfo culture)
     {
-        Devices = BuildDevices();
-        SerialInterfaces = BuildInterfaces();
+        foreach (SerialChoice choice in Devices.Concat(SerialInterfaces))
+        {
+            choice.Name = _localization.GetString(choice.NameKey);
+        }
+
         OnPropertyChanged(nameof(SelectedDeviceId));
         OnPropertyChanged(nameof(Loc));
     }

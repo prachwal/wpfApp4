@@ -28,6 +28,9 @@ public sealed partial class CartridgeSlotViewModel : ObservableObject
 
     public ILocalizationService Loc { get; }
 
+    /// <summary>Raised after a game cartridge is inserted, from the panel or a command; the insert can change the serial interface.</summary>
+    public event EventHandler? CartridgeInserted;
+
     [ObservableProperty]
     public partial bool HasCartridge { get; set; }
 
@@ -76,6 +79,7 @@ public sealed partial class CartridgeSlotViewModel : ObservableObject
             _session.WithExpansionPort(port => port.Insert(cart));
             _session.GameCartridgeInserted();
             RefreshState();
+            CartridgeInserted?.Invoke(this, EventArgs.Empty);
             return true;
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)

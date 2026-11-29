@@ -482,6 +482,9 @@ public sealed class SerialSocket
     private Action<SerialByte>? _lineHandler;
     private string? _lineAttachedId;
 
+    // The link whose computer lines the last line port drove; cleared once they are lowered.
+    private SerialLink? _drivenLink;
+
     public SerialLink? Link { get; set; }
 
     /// <param name="port">The running machine's serial port, or null when the model has none.</param>
@@ -530,6 +533,13 @@ public sealed class SerialSocket
 
         if (port is null)
         {
+            // The port that drove the lines is gone: the computer end drops, so a modem sees DTR and RTS go low once.
+            if (_drivenLink is not null)
+            {
+                _drivenLink.SetComputerLines(default);
+                _drivenLink = null;
+            }
+
             return;
         }
 
@@ -548,6 +558,7 @@ public sealed class SerialSocket
 
         // The computer's lines go first so that a device which watches them reads the new state in this same call.
         link.SetComputerLines(port.ComputerLines);
+        _drivenLink = link;
         port.FarSettings = link.Settings;
         port.HonorRts = link.RtsCtsFlow;
         port.WirePlug = link.WiredAsPlug;

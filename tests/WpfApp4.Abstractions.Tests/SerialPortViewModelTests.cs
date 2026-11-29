@@ -319,4 +319,160 @@ public sealed class SerialPortViewModelTests
         Assert.Equal(ExpectedBauds, panel.BaudRates);
         Assert.Equal(ExpectedFormats, panel.Formats);
     }
+
+    private sealed class LineRecorder : ISerialPeripheral, ISerialModemLines
+    {
+        public List<SerialControlLines> Delivered { get; } = [];
+
+        public string Status => "recorder";
+
+        public SerialDeviceLines Lines { get; } = new(false, true, false, true);
+
+        public void OnComputerLines(SerialControlLines lines) => Delivered.Add(lines);
+
+        public void Receive(byte value) { }
+
+        public bool TryRead(out byte value)
+        {
+            value = 0;
+            return false;
+        }
+
+        public void Dispose() { }
+    }
+
+    private sealed class LineRecorderFactory : ISerialPeripheralFactory
+    {
+        public LineRecorder Device { get; } = new();
+
+        public string Id => "recorder";
+
+        public string NameKey => "Silent";
+
+        public ISerialPeripheral Create() => Device;
+    }
+
+    private sealed class ScriptedLinePort : ISerialMachinePort
+    {
+        public SerialLineSettings FarSettings { get; set; } = SerialLineSettings.Default;
+
+        public bool HonorRts { get; set; }
+
+        public bool WirePlug { get; set; }
+
+        public SerialControlLines ComputerLines { get; set; }
+
+        public event Action<SerialByte>? FarReceived { add { } remove { } }
+
+        public bool TrySendToComputer(byte value) => true;
+
+        public void DiscardPending() { }
+
+        public void SetDeviceLines(SerialDeviceLines? lines) { }
+    }
+
+    [Fact]
+    public void Serve_NullAfterALinePort_LowersTheComputerLinesOnce()
+    {
+        LineRecorderFactory factory = new();
+        using SerialLink link = new([factory]);
+        Assert.True(link.Attach("recorder"));
+        SerialSocket socket = new() { Link = link };
+        ScriptedLinePort port = new() { ComputerLines = new(true, true) };
+
+        socket.Serve(port);
+        Assert.True(link.Lines.Dtr);
+        Assert.True(link.Lines.Rts);
+
+        socket.Serve((ISerialMachinePort?)null);
+
+        Assert.False(link.Lines.Dtr);
+        Assert.False(link.Lines.Rts);
+        Assert.Equal(new SerialControlLines(true, true), factory.Device.Delivered[0]);
+        Assert.Equal(default(SerialControlLines), factory.Device.Delivered[1]);
+
+        socket.Serve((ISerialMachinePort?)null);
+        socket.Serve((ISerialMachinePort?)null);
+
+        Assert.Equal(2, factory.Device.Delivered.Count);
+    }
+
+    [Fact]
+    public void Serve_FromOneLinePortToAnother_TakesTheNewPortsLines()
+    {
+        LineRecorderFactory factory = new();
+        using SerialLink link = new([factory]);
+        Assert.True(link.Attach("recorder"));
+        SerialSocket socket = new() { Link = link };
+
+        socket.Serve(new ScriptedLinePort { ComputerLines = new(true, false) });
+        Assert.True(link.Lines.Dtr);
+        Assert.False(link.Lines.Rts);
+
+        socket.Serve(new ScriptedLinePort { ComputerLines = new(false, true) });
+
+        Assert.False(link.Lines.Dtr);
+        Assert.True(link.Lines.Rts);
+    }
+
+    private sealed class SwitchableTexts : ILocalizationService
+    {
+        private string _suffix = "en";
+
+        public CultureInfo CurrentCulture => CultureInfo.InvariantCulture;
+
+        public string this[string key] => key;
+
+        public event EventHandler<CultureInfo>? LanguageChanged;
+
+        public event PropertyChangedEventHandler? PropertyChanged { add { } remove { } }
+
+        public string GetString(string key) => $"{key}-{_suffix}";
+
+        public string Format(string key, params object[] args) => key;
+
+        public string GetThemeDisplayName(AppTheme theme) => theme.ToString();
+
+        public void SetLanguage(string cultureName) { }
+
+        public void Switch(string suffix)
+        {
+            _suffix = suffix;
+            LanguageChanged?.Invoke(this, CultureInfo.InvariantCulture);
+        }
+    }
+
+    private sealed class TwoInterfaces : ISerialInterfaceSelector
+    {
+        public IReadOnlyList<string> InterfaceIds { get; } = ["none", "swiftlink-de"];
+
+        public string CurrentInterfaceId => "swiftlink-de";
+
+        public bool SelectInterface(string id) => InterfaceIds.Contains(id);
+    }
+
+    [Fact]
+    public void LanguageChange_KeepsTheListItemsAndTheSelectedInterface()
+    {
+        using SerialLink link = new([new SilentFactory()]);
+        SwitchableTexts texts = new();
+        using SerialPortViewModel panel = new(
+            link,
+            texts,
+            () => true,
+            interfaceSelector: new TwoInterfaces(),
+            interfaceNameKeys: new Dictionary<string, string> { ["swiftlink-de"] = "Serial_Interface_SwiftLinkDe" });
+        var interfaceBefore = panel.SerialInterfaces.Single(o => o.Id == "swiftlink-de");
+        var deviceBefore = panel.Devices[0];
+
+        texts.Switch("pl");
+
+        // WPF drops the selection when the items are replaced, so the same instances must stay and only their names change.
+        var interfaceAfter = panel.SerialInterfaces.Single(o => o.Id == "swiftlink-de");
+        Assert.Same(interfaceBefore, interfaceAfter);
+        Assert.Same(deviceBefore, panel.Devices[0]);
+        Assert.Equal("Serial_Interface_SwiftLinkDe-pl", interfaceAfter.Name);
+        Assert.Equal("Serial_None-pl", panel.Devices[0].Name);
+        Assert.Equal("swiftlink-de", panel.SelectedSerialInterfaceId);
+    }
 }

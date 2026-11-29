@@ -279,6 +279,31 @@ public sealed class C64SerialInterfaceTests
     }
 
     [Fact]
+    public void GameCartridgeInserted_RefreshesTheInterfaceComboBox_WithoutAnyTimer()
+    {
+        using EmulatorViewModel vm = CreateViewModel(new C64EmulatorSession());
+        vm.Serial.SelectSerialInterface("swiftlink-de");
+        List<string> raised = [];
+        vm.Serial.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SerialPortViewModel.SelectedSerialInterfaceId)) raised.Add(vm.Serial.SelectedSerialInterfaceId);
+        };
+        string cart = WriteGameCartridge();
+        try
+        {
+            // No UI timer runs here (tests and a stopped machine), so the insert itself must refresh the panel.
+            Assert.True(vm.CartridgeSlot.LoadCartridgeFromPath(cart));
+
+            Assert.Contains("none", raised);
+            Assert.Equal("none", vm.Serial.SelectedSerialInterfaceId);
+        }
+        finally
+        {
+            File.Delete(cart);
+        }
+    }
+
+    [Fact]
     public void SerialPortWithoutAChoice_ListsNoInterfacesAndRefusesToSelect()
     {
         using SerialPortViewModel serial = new(new SerialLink([]), new StubLocalizationService(), () => true);
