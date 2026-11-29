@@ -162,6 +162,9 @@ public static class C64CycleMachine
         {
             bus.Reset();
             cpu.Reset();
+            // The line levels of an ejected cartridge must not outlive it; an inserted one reasserts on the next cycle.
+            host.SetNmiSource(C64NmiSource.Cartridge, false);
+            host.SetIrqSource(C64InterruptSource.Cartridge, false);
             disk.Reset();
             iecBinding.Reset();
             serial?.Reset();
@@ -201,6 +204,9 @@ public static class C64CycleMachine
                 }
                 serial?.Advance(1);
                 if (perCycleDevices) bus.Advance(1);
+                // The cartridge may have raised NMI in this Advance. Sampling again here keeps the edge when the next
+                // cycle's CPU read clears the source before the sample above runs.
+                if (bus.HasCartridge) host.SetNmiSource(C64NmiSource.Cartridge, bus.CartridgeNmi);
                 iecBinding.Advance();
                 exactDrive?.Advance(1);
                 capture.Observe(result);
@@ -212,7 +218,11 @@ public static class C64CycleMachine
                 cycles++;
             }
             while ((!cpu.InstructionBoundary || dmaCycles > 0) && !cpu.Halted);
-            if (!perCycleDevices) bus.Advance(cycles);
+            if (!perCycleDevices)
+            {
+                bus.Advance(cycles);
+                if (bus.HasCartridge) host.SetNmiSource(C64NmiSource.Cartridge, bus.CartridgeNmi);
+            }
             return new CpuStepResult(cycles, cpu.Halted);
         }
 
