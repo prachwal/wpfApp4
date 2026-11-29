@@ -20,6 +20,7 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
         public bool Writable;
         public D64Image.FileType Type = D64Image.FileType.Seq;
         public byte[] Data = [];
+        public readonly List<byte> Written = []; // kanal zapisu: wszystkie sesje LISTEN az do CLOSE
         public int Position;
         public D64Image.Entry? Entry;
     }
@@ -238,7 +239,7 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
         }
         if (_iecCollectingData && _iecChannels.TryGetValue(_iecSecondary, out var channel))
         {
-            if (channel.Writable) channel.Data = _iecWriteData.ToArray();
+            if (channel.Writable) channel.Written.AddRange(_iecWriteData);
             else if (channel.Type == D64Image.FileType.Rel) PositionRelativeChannel(channel, _iecWriteData);
         }
         _iecWriteData.Clear();
@@ -286,7 +287,7 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
         if (!_iecChannels.Remove(secondaryAddress, out var channel) || !channel.Writable) return;
         var image = _image;
         if (image is null || !_writable) return;
-        image.WriteFile(channel.Name, channel.Data, channel.Type, replace: true);
+        image.WriteFile(channel.Name, channel.Written.ToArray(), channel.Type, replace: true);
         if (_imagePath is not null) image.Save(_imagePath);
         SetIecStatus(0, "OK");
     }

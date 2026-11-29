@@ -123,6 +123,44 @@ public sealed class C64IecDeviceTests
         }
     }
 
+    /// <summary>
+    /// A program writes an open file in many CHKOUT ... CLRCHN sessions (CCGMS: one per XMODEM block), each ending with
+    /// UNLISTEN. The file is closed only by CLOSE, so every session appends to it.
+    /// </summary>
+    [Fact]
+    public void WriteChannelAppendsAcrossListenSessions()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"cbm-iec-append-{Guid.NewGuid():N}.d64");
+        try
+        {
+            D64Image.CreateBlank().Save(path);
+            var drive = new C64DiskDrive();
+            drive.Insert(path, writable: true);
+            OpenForRead(drive, 2, "BLOCKS,S,W");
+            foreach (var session in new byte[][] { [1, 2], [3], [4, 5] })
+            {
+                drive.OpenForHostWrite(2, openCommand: false);
+                foreach (var value in session) drive.Write(value);
+                drive.CloseChannel();
+                SendStatusRead(drive);
+            }
+            drive.CloseSecondary(2);
+
+            var image = D64Image.Open(path);
+            Assert.Equal(new byte[] { 1, 2, 3, 4, 5 }, image.ReadFile(Assert.Single(image.DirectoryEntries())));
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    private static void SendStatusRead(C64DiskDrive drive)
+    {
+        drive.OpenForHostRead(15, openCommand: false);
+        drive.CloseChannel();
+    }
+
     private static void SendCommand(C64DiskDrive drive, string command)
     {
         drive.OpenForHostWrite(15, openCommand: true);
