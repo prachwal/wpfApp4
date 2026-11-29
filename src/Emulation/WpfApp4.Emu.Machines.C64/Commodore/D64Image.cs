@@ -252,7 +252,20 @@ public sealed class D64Image
     public void Save(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        File.WriteAllBytes(path, _data);
+        // Write beside the target, then move over it: a failed write leaves the previous image intact.
+        var target = Path.GetFullPath(path);
+        var temporary = Path.Combine(Path.GetDirectoryName(target)!, $".{Path.GetFileName(target)}.{Guid.NewGuid():N}.tmp");
+        var committed = false;
+        try
+        {
+            File.WriteAllBytes(temporary, _data);
+            File.Move(temporary, target, overwrite: true);
+            committed = true;
+        }
+        finally
+        {
+            if (!committed && File.Exists(temporary)) File.Delete(temporary);
+        }
         IsDirty = false;
     }
 

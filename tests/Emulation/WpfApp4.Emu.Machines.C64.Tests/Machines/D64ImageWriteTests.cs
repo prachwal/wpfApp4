@@ -47,4 +47,30 @@ public sealed class D64ImageWriteTests
         Assert.Equal(before, image.ToBytes());
     }
 
+    /// <summary>
+    /// Save writes through a temporary file beside the image. Once the move succeeds, the folder must hold only the image.
+    /// (A failed write keeps the old image with or without the temporary file, so this pins the normal path only.)
+    /// </summary>
+    [Fact]
+    public void SaveReplacesTheImageWithoutLeavingATemporaryFile()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"cbm-save-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var path = Path.Combine(folder, "disk.d64");
+            D64Image.CreateBlank().Save(path);
+            var image = D64Image.Open(path);
+            image.WriteFile("NEW", [1, 2, 3], D64Image.FileType.Seq);
+
+            image.Save(path);
+
+            Assert.Equal(["disk.d64"], Directory.GetFiles(folder).Select(file => Path.GetFileName(file)).ToArray());
+            Assert.Single(D64Image.Open(path).DirectoryEntries());
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
 }
