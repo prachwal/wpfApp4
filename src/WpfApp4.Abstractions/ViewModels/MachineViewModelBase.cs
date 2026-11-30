@@ -320,8 +320,12 @@ public abstract partial class MachineViewModelBase : ViewModelBase, IDisposable
 
                 long period = (long)Math.Round(Stopwatch.Frequency * FramePeriodSeconds);
                 next += period;
-                WaitUntil(next, period, cancelled, token);
-                if (next - Stopwatch.GetTimestamp() < -period * (UsesPreciseTiming ? 3 : 4))
+                long remaining = next - Stopwatch.GetTimestamp();
+                if (remaining > 0)
+                {
+                    WaitUntil(next, remaining, cancelled, token);
+                }
+                else if (remaining < -period * (UsesPreciseTiming ? 3 : 4))
                 {
                     next = Stopwatch.GetTimestamp(); // after a sleep of the host, do not run flat out to catch up
                 }
@@ -335,14 +339,8 @@ public abstract partial class MachineViewModelBase : ViewModelBase, IDisposable
         }
     }
 
-    private void WaitUntil(long deadline, long period, WaitHandle cancelled, CancellationToken token)
+    private void WaitUntil(long deadline, long remaining, WaitHandle cancelled, CancellationToken token)
     {
-        long remaining = deadline - Stopwatch.GetTimestamp();
-        if (remaining <= 0 || period <= 0)
-        {
-            return;
-        }
-
         if (!UsesPreciseTiming)
         {
             _ = cancelled.WaitOne(TimeSpan.FromSeconds((double)remaining / Stopwatch.Frequency));
