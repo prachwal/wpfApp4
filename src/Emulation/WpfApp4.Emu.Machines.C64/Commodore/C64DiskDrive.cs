@@ -233,6 +233,13 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
 
     public void CloseChannel()
     {
+        // A corrupt image must end in a DOS error, not in an exception on the emulation thread (as in CbmDosEngine.Guard).
+        try { EndTransfer(); }
+        catch (InvalidDataException) { SetIecStatus(66, "ILLEGAL TRACK OR SECTOR"); }
+    }
+
+    private void EndTransfer()
+    {
         if (_iecCollectingCommand)
         {
             _iecCollectingCommand = false;

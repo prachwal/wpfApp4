@@ -9,6 +9,9 @@ public sealed class D64Image
     public const int SectorSize = 256;
     public const int StandardSize = 174_848;
     public const int DirectoryTrack = 18;
+    // The 1541 DOS BAM has entries for tracks 1-35 ($04-$8F). Entries for 36-40 would overlap the disk name and ID, and 40-track
+    // extensions each keep their own BAM elsewhere, so the extra tracks can be read but are never allocated or counted.
+    private const int BamTracks = 35;
     private static readonly int[] Sizes = [174_848, 175_531, 196_608, 197_376];
     private readonly byte[] _data;
     private readonly int[] _trackOffset;
@@ -24,13 +27,13 @@ public sealed class D64Image
         _trackOffset = new int[Tracks + 2];
         for (var track = 1; track <= Tracks; track++) _trackOffset[track + 1] = _trackOffset[track] + (SectorsIn(track) * _sectorStride);
         var dataBlocks = 0;
-        for (var track = 1; track <= Tracks; track++) if (track != DirectoryTrack) dataBlocks += SectorsIn(track);
+        for (var track = 1; track <= BamTracks; track++) if (track != DirectoryTrack) dataBlocks += SectorsIn(track);
         MaxFileBytes = dataBlocks * (SectorSize - 2); // every data block of the disk, 254 payload bytes each
     }
 
     public int Tracks { get; }
 
-    /// <summary>The most bytes one file can hold: every data block outside the directory track, 254 bytes each.</summary>
+    /// <summary>The most bytes one file can hold: every data block of tracks 1-35 outside the directory track, 254 bytes each.</summary>
     public int MaxFileBytes { get; }
 
     /// <summary>Obraz zawiera po jednym bajcie błędu na sektor (warianty 175 531 / 197 376 B).</summary>
@@ -69,7 +72,7 @@ public sealed class D64Image
         bam[0] = DirectoryTrack;
         bam[1] = 1;
         bam[2] = 0x41;
-        for (var track = 1; track <= Tracks; track++)
+        for (var track = 1; track <= BamTracks; track++)
         {
             bam[track * 4] = (byte)SectorsIn(track);
             for (var sector = 0; sector < SectorsIn(track); sector++) SetBamBit(bam, track, sector, true);
@@ -244,7 +247,7 @@ public sealed class D64Image
     {
         var bam = Sector(DirectoryTrack, 0);
         var free = 0;
-        for (var track = 1; track <= Tracks; track++) if (track != DirectoryTrack) free += bam[track * 4];
+        for (var track = 1; track <= BamTracks; track++) if (track != DirectoryTrack) free += bam[track * 4];
         return free;
     }
 
@@ -252,14 +255,18 @@ public sealed class D64Image
     public void Save(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        // Write beside the target, then move over it: a failed write leaves the previous image intact.
+        // Write beside the target, then swap it in: a failed write leaves the previous image intact. A symbolic link is followed,
+        // so the link stays and its target gets the data. File.Replace keeps the permissions and attributes of the old file.
         var target = Path.GetFullPath(path);
+        var exists = File.Exists(target);
+        if (exists) target = File.ResolveLinkTarget(target, returnFinalTarget: true)?.FullName ?? target;
         var temporary = Path.Combine(Path.GetDirectoryName(target)!, $".{Path.GetFileName(target)}.{Guid.NewGuid():N}.tmp");
         var committed = false;
         try
         {
             File.WriteAllBytes(temporary, _data);
-            File.Move(temporary, target, overwrite: true);
+            if (exists) File.Replace(temporary, target, destinationBackupFileName: null);
+            else File.Move(temporary, target);
             committed = true;
         }
         finally
@@ -364,7 +371,7 @@ public sealed class D64Image
     private List<(int Track, int Sector)>? PlanBlocks(int count, HashSet<(int Track, int Sector)> reclaimed)
     {
         var result = new List<(int Track, int Sector)>(count);
-        for (var track = 1; track <= Tracks; track++)
+        for (var track = 1; track <= BamTracks; track++)
         {
             if (track == DirectoryTrack) continue;
             for (var sector = 0; sector < SectorsIn(track); sector++)
@@ -479,6 +486,7 @@ public sealed class D64Image
 
     private bool IsFree(int track, int sector)
     {
+        if (track > BamTracks) return false;
         var bam = Sector(DirectoryTrack, 0);
         var value = bam[(track * 4) + 1 + (sector >> 3)];
         return (value & (1 << (sector & 7))) != 0;
@@ -486,6 +494,7 @@ public sealed class D64Image
 
     private void MarkAllocated(int track, int sector)
     {
+        if (track > BamTracks) return;
         var bam = Sector(DirectoryTrack, 0);
         var index = (track * 4) + 1 + (sector >> 3);
         bam[index] &= (byte)~(1 << (sector & 7));
@@ -494,6 +503,7 @@ public sealed class D64Image
 
     private void MarkFree(int track, int sector)
     {
+        if (track > BamTracks) return;
         var bam = Sector(DirectoryTrack, 0);
         var index = (track * 4) + 1 + (sector >> 3);
         bam[index] |= (byte)(1 << (sector & 7));
@@ -526,7 +536,7 @@ public sealed class D64Image
     public void Validate()
     {
         var bam = Sector(DirectoryTrack, 0);
-        for (var track = 1; track <= Tracks; track++)
+        for (var track = 1; track <= BamTracks; track++)
         {
             bam.Slice(track * 4, 4).Clear();
             for (var sector = 0; sector < SectorsIn(track); sector++) SetBamBit(bam, track, sector, true);
@@ -545,10 +555,15 @@ public sealed class D64Image
     // Sektor już zajęty kończy łańcuch, więc pętla w uszkodzonym obrazie nie zawiesza Validate.
     private void MarkChain(int track, int sector)
     {
-        while (track != 0 && IsFree(track, sector))
+        var visited = new HashSet<(int Track, int Sector)>(); // tracks above the BAM have no "allocated" bit to end a loop
+        while (track != 0 && visited.Add((track, sector)))
         {
-            MarkAllocated(track, sector);
-            var data = Sector(track, sector);
+            var data = Sector(track, sector); // first: a link outside the image throws InvalidDataException
+            if (track <= BamTracks)
+            {
+                if (!IsFree(track, sector)) return;
+                MarkAllocated(track, sector);
+            }
             (track, sector) = (data[0], data[1]);
         }
     }

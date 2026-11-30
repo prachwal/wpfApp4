@@ -226,6 +226,8 @@ Te punkty zostały świadomie pominięte przy poprawkach RS-232 (gałąź `fix/r
 ### Stan dysku 1541 (HLE, `C64DiskDrive` i `D64Image`)
 
 - **Zapis po błędzie w pamięci.** `Save` jest atomowy (plik tymczasowy, potem zamiana), ale gdy zapis się nie uda po zmianie w pamięci (CLOSE, SCRATCH, RENAME, COPY, FORMAT), zmiana zostaje w obrazie jako brudna i trafia na dysk przy następnym wysunięciu. FORMAT (`N`) podmienia obraz przed `Save`. Potrzebny mechanizm migawki i wycofania.
+- **Rozszerzone BAM dla 40 ścieżek.** Oryginalny DOS 1541 ma w BAM tylko ścieżki 1–35, więc `D64Image` przydziela i liczy tylko je; ścieżki 36–40 da się czytać. SpeedDOS, DolphinDOS i inne trzymają BAM dodatkowych ścieżek w różnych miejscach. Obsługa wymaga rozpoznania formatu na prawdziwych obrazach.
+- **Komenda `P` (REL) poza rekordem.** Pozycja bajtu większa niż długość rekordu rzuca `ArgumentOutOfRangeException` w wątku emulacji (`C64DiskDrive.PositionRelativeChannel`). Prawdziwy 1541 zgłasza błąd na kanale 15; kod do potwierdzenia na sprzęcie lub w dokumentacji DOS.
 - **Side sectors w REL.** Odczyt REL idzie przez side sectors (`D64Image`, odczyt rekordu), ale zapis w `WriteFile`, `RenameFile` i COPY nie zapisuje side sectors. Potrzebny prawdziwy plik REL z 1541 jako wzorzec.
 - **Kody błędów.** `DIRECTORY FULL` przy CLOSE zgłasza 25 WRITE ERROR (komunikat nie zawiera „DISK FULL”), a `DISK FULL` w SCRATCH, COPY i RENAME trafia do ogólnej ścieżki i zgłasza 63. Prawdziwy 1541 podaje 72 w obu przypadkach. Potrzebny zrzut kodów z 1541 dla tych przypadków.
 - **OPEN bez typu pliku** używa domyślnych typów 1541: odczyt dowolnego typu pliku (sa 0, LOAD: tylko PRG), zapis tworzy SEQ (sa 1, SAVE: PRG). Nie porównano tego z zrzutem z prawdziwego 1541.
@@ -235,7 +237,6 @@ Te punkty zostały świadomie pominięte przy poprawkach RS-232 (gałąź `fix/r
 - **6551: echo.** Echo wychodzi na TXD i trafia też do endpointu bajtów. To wynika z opisu układu w karcie katalogowej, nie z przechwycenia sprzętowego.
 - **6551: `EnhancedBaud` po wczytaniu stanu.** Zapisany stan „brak” nie kasuje prędkości ustawionej przez kartridż (Turbo232 nie jest zapisywany w stanie). Decyzja świadoma; zmiana wymaga zapisu kartridża w stanie.
 - **Odczyt `CartridgeNmi` bez blokady w pętli cyklu.** Odczyt jest zwykły (`C64CycleBus.CartridgeNmi`), więc zamrożenie lub wstawienie kartridża z wątku UI jest widoczne przy następnej próbce. Nie zmierzono wpływu na szybkość.
-- **Brak notatki po wyjęciu gry zastępującej SwiftLink.** Interfejs cicho przechodzi na „none” (`C64EmulatorSession.GameCartridgeInserted`). Notatka wymagałaby nowego sygnału z `ISerialInterfaceSelector` i zasad, kiedy znika.
 - **Powód odmowy zapisu stanu tylko dla C64.** `IEmulatorStateRefusal` implementuje wyłącznie `EmulatorViewModel` C64; pozostałe maszyny zwracają `reason: null`.
 - **Fokus po wyborze z listy.** Fokus wraca do ekranu emulatora tylko po wyborze z otwartej listy; zmiana strzałkami na zamkniętym ComboBox zostawia fokus na liście.
 - **Lista identyfikatorów interfejsów.** `SerialInterfaceIds.C64` jest jednym źródłem dla MCP, ale lista w ViewModel C64 jest nadal ręczna; zgodność pilnują testy, nie kompilator (host nie referencuje modułu C64).

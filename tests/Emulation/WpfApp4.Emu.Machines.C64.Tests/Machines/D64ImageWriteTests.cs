@@ -73,4 +73,66 @@ public sealed class D64ImageWriteTests
             Directory.Delete(folder, recursive: true);
         }
     }
+
+    /// <summary>The swap must keep what belongs to the user's file, not take what the temporary file was born with.</summary>
+    [Fact]
+    public void SaveKeepsTheAttributesAndCreationTimeOfTheImage()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"cbm-attr-{Guid.NewGuid():N}.d64");
+        try
+        {
+            D64Image.CreateBlank().Save(path);
+            var created = new DateTime(2001, 2, 3, 4, 5, 6, DateTimeKind.Utc);
+            File.SetCreationTimeUtc(path, created);
+            File.SetAttributes(path, FileAttributes.Hidden);
+            var image = D64Image.Open(path);
+            image.WriteFile("NEW", [1, 2, 3], D64Image.FileType.Seq);
+
+            image.Save(path);
+
+            Assert.True(File.GetAttributes(path).HasFlag(FileAttributes.Hidden));
+            Assert.Equal(created, File.GetCreationTimeUtc(path));
+            Assert.Single(D64Image.Open(path).DirectoryEntries());
+        }
+        finally
+        {
+            if (File.Exists(path)) { File.SetAttributes(path, FileAttributes.Normal); File.Delete(path); }
+        }
+    }
+
+    [SymbolicLinkFact]
+    public void SaveThroughASymbolicLinkWritesTheTargetAndKeepsTheLink()
+    {
+        var folder = Directory.CreateTempSubdirectory("cbm-link-").FullName;
+        try
+        {
+            var target = Path.Combine(folder, "real.d64");
+            var link = Path.Combine(folder, "link.d64");
+            D64Image.CreateBlank().Save(target);
+            File.CreateSymbolicLink(link, target);
+            var image = D64Image.Open(link);
+            image.WriteFile("NEW", [1, 2, 3], D64Image.FileType.Seq);
+
+            image.Save(link);
+
+            Assert.Equal(target, new FileInfo(link).LinkTarget);
+            Assert.Single(D64Image.Open(target).DirectoryEntries());
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+}
+
+/// <summary>Windows creates symbolic links only with Developer Mode or elevation; without it the test is skipped.</summary>
+public sealed class SymbolicLinkFactAttribute : FactAttribute
+{
+    public SymbolicLinkFactAttribute()
+    {
+        var folder = Directory.CreateTempSubdirectory("cbm-link-probe-").FullName;
+        try { File.CreateSymbolicLink(Path.Combine(folder, "link"), Path.Combine(folder, "target")); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { Skip = "Symbolic links need Developer Mode or elevation."; }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
 }
