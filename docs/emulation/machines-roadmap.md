@@ -228,7 +228,7 @@ Te punkty zostały świadomie pominięte przy poprawkach RS-232 (gałąź `fix/r
 - **Zapis po błędzie w pamięci.** `Save` jest atomowy (plik tymczasowy, potem zamiana), ale gdy zapis się nie uda po zmianie w pamięci (CLOSE, SCRATCH, RENAME, COPY, FORMAT), zmiana zostaje w obrazie jako brudna i trafia na dysk przy następnym wysunięciu. FORMAT (`N`) podmienia obraz przed `Save`. Potrzebny mechanizm migawki i wycofania.
 - **Side sectors w REL.** Odczyt REL idzie przez side sectors (`D64Image`, odczyt rekordu), ale zapis w `WriteFile`, `RenameFile` i COPY nie zapisuje side sectors. Potrzebny prawdziwy plik REL z 1541 jako wzorzec.
 - **Kody błędów.** `DIRECTORY FULL` przy CLOSE zgłasza 25 WRITE ERROR (komunikat nie zawiera „DISK FULL”), a `DISK FULL` w SCRATCH, COPY i RENAME trafia do ogólnej ścieżki i zgłasza 63. Prawdziwy 1541 podaje 72 w obu przypadkach. Potrzebny zrzut kodów z 1541 dla tych przypadków.
-- **OPEN bez typu pliku** jest odrzucany kodem 30. Domyślny typ w prawdziwym 1541 nie jest potwierdzony.
+- **OPEN bez typu pliku** używa domyślnych typów 1541: odczyt dowolnego typu pliku (sa 0, LOAD: tylko PRG), zapis tworzy SEQ (sa 1, SAVE: PRG). Nie porównano tego z zrzutem z prawdziwego 1541.
 
 ### Port szeregowy i panel (kod działa, nie ma dowodu lub celowo pominięte)
 

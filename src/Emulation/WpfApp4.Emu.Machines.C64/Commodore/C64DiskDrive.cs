@@ -257,9 +257,10 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
         var parts = System.Text.Encoding.ASCII.GetString(_iecName.ToArray()).TrimEnd('\r').Split(',');
         _iecName.Clear();
         _iecChannels.Remove(_iecSecondary); // a new OPEN replaces the channel: an unclosed write buffer is dropped, never written
-        if (parts.Length < 2) { SetIecStatus(30, "SYNTAX ERROR"); return; } // no file type: refused rather than guessed
         SetIecStatus(0, "OK"); // jak w 1541: wynik OPEN zastepuje blad poprzedniej komendy; galezie bledow nizej ustawiaja wlasny
-        var type = parts[1].ToUpperInvariant() switch
+        var typeLetter = parts.Length > 1 ? parts[1].ToUpperInvariant() : string.Empty;
+        var typeGiven = typeLetter.Length > 0;
+        var type = typeLetter switch
         {
             "S" => D64Image.FileType.Seq,
             "P" => D64Image.FileType.Prg,
@@ -267,14 +268,16 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
             "L" => D64Image.FileType.Rel,
             _ => (D64Image.FileType)0
         };
-        if (type == 0) { SetIecStatus(64, "FILE TYPE MISMATCH"); return; }
-        var writable = parts.Length > 2 && parts[2].Equals("W", StringComparison.OrdinalIgnoreCase);
+        if (typeGiven && type == 0) { SetIecStatus(64, "FILE TYPE MISMATCH"); return; }
+        // Without a mode field, secondary address 1 (SAVE) writes and the others read, as on the 1541.
+        var writable = parts.Length > 2 ? parts[2].Equals("W", StringComparison.OrdinalIgnoreCase) : !typeGiven && _iecSecondary == 1;
         var image = _image;
         if (image is null) { SetIecStatus(74, "DRIVE NOT READY"); return; }
         if (writable && !_writable) { SetIecStatus(26, "WRITE PROTECT ON"); return; }
         var name = ParseOpenName(parts[0], out var replace);
         if (writable)
         {
+            if (!typeGiven) type = _iecSecondary == 1 ? D64Image.FileType.Prg : D64Image.FileType.Seq; // 1541 defaults
             // CLOSE stores PetsciiName: upper case, only A-Z 0-9 space - ., at most 16 characters. Anything else is a syntax error here.
             if (!IsStoredAsGiven(name)) { SetIecStatus(33, "SYNTAX ERROR"); return; }
             name = System.Text.Encoding.ASCII.GetString(D64Image.PetsciiName(name));
@@ -286,9 +289,12 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
             _iecChannels[_iecSecondary] = new IecChannel { Name = name, Writable = true, Type = type, Replace = replace };
             return;
         }
-        var entry = image.DirectoryEntries().FirstOrDefault(item => item.Type == type &&
+        // Without a type field a read matches any type; secondary address 0 (LOAD) reads a PRG only.
+        D64Image.FileType? wanted = typeGiven ? type : _iecSecondary == 0 ? D64Image.FileType.Prg : null;
+        var entry = image.DirectoryEntries().FirstOrDefault(item => (wanted is not { } t || item.Type == t) &&
             System.Text.Encoding.ASCII.GetString(item.Name).Equals(name, StringComparison.OrdinalIgnoreCase));
         if (entry is null) { SetIecStatus(62, "FILE NOT FOUND"); return; }
+        type = entry.Type;
         if (type == D64Image.FileType.Rel)
         {
             if (writable) { SetIecStatus(30, "REL WRITE NOT SUPPORTED"); return; }

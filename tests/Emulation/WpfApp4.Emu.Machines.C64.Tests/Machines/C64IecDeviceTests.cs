@@ -575,9 +575,9 @@ public sealed class C64IecDeviceTests
         }
     }
 
-    /// <summary>An OPEN whose name has no type field is a SYNTAX ERROR: its outcome replaces the error of an earlier command.</summary>
+    /// <summary>Without a type field a read matches a file of any type, as on the 1541.</summary>
     [Fact]
-    public void OpenWithoutTypeFieldReportsItsOwnOutcome()
+    public void OpenWithoutTypeFieldReadsAFileOfAnyType()
     {
         var path = Path.Combine(Path.GetTempPath(), $"cbm-iec-notype-{Guid.NewGuid():N}.d64");
         try
@@ -587,11 +587,66 @@ public sealed class C64IecDeviceTests
             image.Save(path);
             var drive = new C64DiskDrive();
             drive.Insert(path, writable: true);
-            SendCommand(drive, "R0:A=0:MISSING");
 
             OpenForRead(drive, 2, "OLD");
 
-            AssertStatus(drive, "30, SYNTAX ERROR,00,00\r");
+            Assert.Equal(new byte[] { 1, 2, 3 }, ReadAll(drive, 2));
+            AssertStatus(drive, "00, OK,00,00\r");
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    /// <summary>Secondary address 0 is LOAD: without a type field it reads a PRG only.</summary>
+    [Fact]
+    public void OpenWithoutTypeFieldOnSecondaryZeroReadsOnlyAPrg()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"cbm-iec-load-{Guid.NewGuid():N}.d64");
+        try
+        {
+            var image = D64Image.CreateBlank();
+            image.WriteFile("OLD", [1, 2, 3], D64Image.FileType.Seq);
+            image.WriteFile("PROG", [0x01, 0x08, 0xAA]);
+            image.Save(path);
+            var drive = new C64DiskDrive();
+            drive.Insert(path, writable: true);
+
+            OpenForRead(drive, 0, "OLD");
+            AssertStatus(drive, "62, FILE NOT FOUND,00,00\r");
+            OpenForRead(drive, 0, "PROG");
+            Assert.Equal(new byte[] { 0x01, 0x08, 0xAA }, ReadAll(drive, 0));
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    /// <summary>Without a type field a write creates SEQ; secondary address 1 (SAVE) creates PRG.</summary>
+    [Theory]
+    [InlineData(2, "NEW,,W", D64Image.FileType.Seq)]
+    [InlineData(1, "NEW", D64Image.FileType.Prg)]
+    public void OpenWithoutTypeFieldForWritingCreatesTheDefaultType(int secondary, string name, D64Image.FileType expected)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"cbm-iec-wtype-{Guid.NewGuid():N}.d64");
+        try
+        {
+            D64Image.CreateBlank().Save(path);
+            var drive = new C64DiskDrive();
+            drive.Insert(path, writable: true);
+            drive.OpenForHostWrite((byte)secondary, openCommand: true);
+            foreach (var value in Encoding.ASCII.GetBytes(name + "\r")) drive.Write(value);
+            drive.CloseChannel();
+            drive.OpenForHostWrite((byte)secondary, openCommand: false);
+            foreach (var value in new byte[] { 0x01, 0x08, 0xAA }) drive.Write(value);
+            drive.CloseChannel();
+            drive.CloseSecondary((byte)secondary);
+
+            var entry = Assert.Single(D64Image.Open(path).DirectoryEntries());
+            Assert.Equal(expected, entry.Type);
+            AssertStatus(drive, "00, OK,00,00\r");
         }
         finally
         {
