@@ -36,7 +36,6 @@ public abstract partial class RasterMachineViewModel :
     private readonly ILocalizationService _localizationService;
     private readonly string _titleKey;
     private readonly uint[] _frame;
-    private byte[]? _quickSaveSlot;
     private int _refreshDivider;
     private readonly Stopwatch _fpsWatch = new();
     private long _lastFpsFrames;
@@ -124,10 +123,6 @@ public abstract partial class RasterMachineViewModel :
 
     [ObservableProperty]
     public partial string SelectedSpeedMode { get; set; } = SpeedRealtime;
-
-    [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(QuickLoadCommand))]
-    public partial bool HasQuickSave { get; set; }
 
     [ObservableProperty]
     public partial string CommandInputText { get; set; } = string.Empty;
@@ -284,82 +279,52 @@ public abstract partial class RasterMachineViewModel :
         OnMachineTick();
     }
 
-    bool IEmulatorStateController.QuickSave()
+    bool IEmulatorStateController.QuickSave() => QuickSaveState();
+
+    bool IEmulatorStateController.QuickLoad() => QuickLoadState();
+
+    protected override object CaptureQuickState() => _session.SaveState();
+
+    protected override void RestoreQuickState(object state) => _session.LoadState((byte[])state);
+
+    protected override byte[] SerializeState(string filePath) => _session.SaveState();
+
+    protected override void RestoreStateBytes(string filePath, byte[] data) => _session.LoadState(data);
+
+    protected override void AfterStateRestored() => AfterMachineReplaced();
+
+    protected override void OnStateSucceeded(StateOperation operation, string filePath) => StatusMessage = operation switch
     {
-        if (!IsPoweredOn)
-        {
-            return false;
-        }
+        StateOperation.QuickSave => _localizationService.GetString("Emulator_QuickSavedStatus"),
+        StateOperation.QuickLoad => _localizationService.GetString("Emulator_QuickLoadedStatus"),
+        StateOperation.SaveFile => _localizationService.Format("Emulator_StateSavedFormat", Path.GetFileName(filePath)),
+        StateOperation.LoadFile => _localizationService.Format("Emulator_StateLoadedFormat", Path.GetFileName(filePath)),
+        _ => throw new ArgumentOutOfRangeException(nameof(operation)),
+    };
 
-        try
-        {
-            _quickSaveSlot = _session.SaveState();
-        }
-        catch (NotSupportedException)
-        {
-            // Some hardware cannot be snapshotted, for example an inserted cartridge.
-            StatusMessage = _localizationService.GetString("Emulator_StateUnsupportedStatus");
-            return false;
-        }
-
-        HasQuickSave = true;
-        StatusMessage = _localizationService.GetString("Emulator_QuickSavedStatus");
-        return true;
-    }
-
-    bool IEmulatorStateController.QuickLoad()
+    // Some hardware cannot be snapshotted, for example an inserted cartridge: that is shown, not thrown.
+    protected override bool TryReportStateFailure(StateOperation operation, Exception exception, string filePath)
     {
-        if (!IsPoweredOn || _quickSaveSlot is null)
+        switch (operation)
         {
-            return false;
-        }
-
-        _session.LoadState(_quickSaveSlot);
-        AfterMachineReplaced();
-        StatusMessage = _localizationService.GetString("Emulator_QuickLoadedStatus");
-        return true;
-    }
-
-    public bool SaveStateToFile(string filePath)
-    {
-        if (!IsPoweredOn || string.IsNullOrWhiteSpace(filePath))
-        {
-            return false;
-        }
-
-        try
-        {
-            File.WriteAllBytes(filePath, _session.SaveState());
-            StatusMessage = _localizationService.Format("Emulator_StateSavedFormat", Path.GetFileName(filePath));
-            return true;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-        {
-            ReportFileError(filePath);
-            return false;
+            case StateOperation.QuickSave when exception is NotSupportedException:
+                StatusMessage = _localizationService.GetString("Emulator_StateUnsupportedStatus");
+                return true;
+            case StateOperation.SaveFile when exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException:
+                ReportFileError(filePath);
+                return true;
+            case StateOperation.LoadFile when exception is IOException or UnauthorizedAccessException or InvalidDataException:
+                ReportFileError(filePath);
+                return true;
+            default:
+                return false;
         }
     }
 
-    public bool LoadStateFromFile(string filePath)
-    {
-        if (!IsPoweredOn || !File.Exists(filePath))
-        {
-            return false;
-        }
-
-        try
-        {
-            _session.LoadState(File.ReadAllBytes(filePath));
-            AfterMachineReplaced();
-            StatusMessage = _localizationService.Format("Emulator_StateLoadedFormat", Path.GetFileName(filePath));
-            return true;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
-        {
-            ReportFileError(filePath);
-            return false;
-        }
-    }
+    protected override (string Title, string FileName, string InitialDirectory, string Filter, string DefaultExt)? DescribeStateDialog(bool saving) =>
+        saving
+            ? (string.Empty, $"{MachineId}{StateFileExtension}", string.Empty, StateFilter, string.Empty)
+            : (string.Empty, string.Empty, string.Empty, StateFilter, string.Empty);
 
     public bool SaveScreenshotToFile(string filePath)
     {
@@ -476,32 +441,6 @@ public abstract partial class RasterMachineViewModel :
     {
         _ = SendText(CommandInputText + "\r");
         CommandInputText = string.Empty;
-    }
-
-    [RelayCommand]
-    private void QuickSave() => _ = ((IEmulatorStateController)this).QuickSave();
-
-    [RelayCommand(CanExecute = nameof(HasQuickSave))]
-    private void QuickLoad() => _ = ((IEmulatorStateController)this).QuickLoad();
-
-    [RelayCommand]
-    private void SaveStateFile()
-    {
-        SaveFileDialog dialog = new() { Filter = StateFilter, FileName = $"{MachineId}{StateFileExtension}" };
-        if (dialog.ShowDialog() == true)
-        {
-            _ = SaveStateToFile(dialog.FileName);
-        }
-    }
-
-    [RelayCommand]
-    private void LoadStateFile()
-    {
-        OpenFileDialog dialog = new() { Filter = StateFilter };
-        if (dialog.ShowDialog() == true)
-        {
-            _ = LoadStateFromFile(dialog.FileName);
-        }
     }
 
     [RelayCommand]

@@ -44,7 +44,6 @@ public sealed partial class AmstradViewModel :
     private readonly WinMmPcmPlayer _audioPlayer;
     private readonly Stopwatch _fpsWatch = Stopwatch.StartNew();
     private long _lastFpsFrameCount;
-    private CpcSaveState? _quickSaveSlot;
     private int _debuggerRefreshDivider;
     private bool _isSyncing;
 
@@ -144,10 +143,6 @@ public sealed partial class AmstradViewModel :
 
     [ObservableProperty]
     public partial bool GreenMonitor { get; set; }
-
-    [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(QuickLoadCommand))]
-    public partial bool HasQuickSave { get; set; }
 
     [ObservableProperty]
     public partial string SelectedSpeedMode { get; set; } = SpeedRealtime;
@@ -397,139 +392,66 @@ public sealed partial class AmstradViewModel :
 
     public string StateFileExtension => ".cpcstate";
 
-    [RelayCommand]
-    private void QuickSave()
+    bool IEmulatorStateController.QuickSave() => QuickSaveState();
+
+    bool IEmulatorStateController.QuickLoad() => QuickLoadState();
+
+    // A save needs the session initialized; a load only needs the power, as the old code did.
+    protected override bool CanUseState(StateOperation operation, string? filePath) =>
+        base.CanUseState(operation, filePath)
+        && (operation is not (StateOperation.QuickSave or StateOperation.SaveFile) || _session.EnsureInitialized());
+
+    protected override object CaptureQuickState() => _session.CaptureSaveState();
+
+    protected override void RestoreQuickState(object state) => _session.RestoreSaveState((CpcSaveState)state);
+
+    protected override byte[] SerializeState(string filePath) => _session.CaptureSaveState().Serialize();
+
+    protected override void RestoreStateBytes(string filePath, byte[] data) => _session.RestoreSaveState(CpcSaveState.Deserialize(data));
+
+    protected override bool CreatesStateFolder => true;
+
+    protected override void AfterStateRestored()
     {
-        _ = ((IEmulatorStateController)this).QuickSave();
-    }
-
-    bool IEmulatorStateController.QuickSave()
-    {
-        if (!IsPoweredOn || !_session.EnsureInitialized())
+        SyncModelAfterStateRestore();
+        InvalidateFrame();
+        DispatchUi(PresentFrame);
+        if (ShowDebugger)
         {
-            return false;
-        }
-
-        _quickSaveSlot = _session.CaptureSaveState();
-        HasQuickSave = true;
-        StatusMessage = _localizationService.GetString("Emulator_QuickSavedStatus");
-        return true;
-    }
-
-    [RelayCommand(CanExecute = nameof(HasQuickSave))]
-    private void QuickLoad()
-    {
-        _ = ((IEmulatorStateController)this).QuickLoad();
-    }
-
-    bool IEmulatorStateController.QuickLoad()
-    {
-        if (!IsPoweredOn || _quickSaveSlot is null)
-        {
-            return false;
-        }
-
-        try
-        {
-            _session.RestoreSaveState(_quickSaveSlot);
-            SyncModelAfterStateRestore();
-            InvalidateFrame();
-            DispatchUi(PresentFrame);
-            if (ShowDebugger)
-            {
-                Debugger.Refresh();
-            }
-
-            StatusMessage = _localizationService.GetString("Emulator_QuickLoadedStatus");
-            return true;
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException)
-        {
-            StatusMessage = ex.Message;
-            return false;
+            Debugger.Refresh();
         }
     }
 
-    public bool SaveStateToFile(string filePath)
+    protected override void OnStateSucceeded(StateOperation operation, string filePath) => StatusMessage = operation switch
     {
-        if (!IsPoweredOn || string.IsNullOrWhiteSpace(filePath) || !_session.EnsureInitialized())
-        {
-            return false;
-        }
+        StateOperation.QuickSave => _localizationService.GetString("Emulator_QuickSavedStatus"),
+        StateOperation.QuickLoad => _localizationService.GetString("Emulator_QuickLoadedStatus"),
+        StateOperation.SaveFile => _localizationService.Format("Emulator_StateSavedFormat", Path.GetFileName(filePath)),
+        StateOperation.LoadFile => _localizationService.Format("Emulator_StateLoadedFormat", Path.GetFileName(filePath)),
+        _ => throw new ArgumentOutOfRangeException(nameof(operation)),
+    };
 
-        byte[] bytes = _session.CaptureSaveState().Serialize();
-        string? dir = Path.GetDirectoryName(filePath);
-        if (!string.IsNullOrEmpty(dir))
-        {
-            Directory.CreateDirectory(dir);
-        }
-
-        File.WriteAllBytes(filePath, bytes);
-        StatusMessage = _localizationService.Format("Emulator_StateSavedFormat", Path.GetFileName(filePath));
-        return true;
-    }
-
-    public bool LoadStateFromFile(string filePath)
+    // The old code showed the raw message of a load that could not be read; a save was never caught.
+    protected override bool TryReportStateFailure(StateOperation operation, Exception exception, string filePath)
     {
-        if (!IsPoweredOn || string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+        bool reported = operation switch
         {
-            return false;
-        }
-
-        try
-        {
-            CpcSaveState state = CpcSaveState.Deserialize(File.ReadAllBytes(filePath));
-            _session.RestoreSaveState(state);
-            SyncModelAfterStateRestore();
-            InvalidateFrame();
-            DispatchUi(PresentFrame);
-            if (ShowDebugger)
-            {
-                Debugger.Refresh();
-            }
-
-            StatusMessage = _localizationService.Format("Emulator_StateLoadedFormat", Path.GetFileName(filePath));
-            return true;
-        }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException or System.Text.Json.JsonException)
-        {
-            StatusMessage = ex.Message;
-            return false;
-        }
-    }
-
-    [RelayCommand]
-    private void SaveStateFile()
-    {
-        SaveFileDialog dialog = new()
-        {
-            Title = _localizationService.GetString("Emulator_SaveStateTitle"),
-            InitialDirectory = SampleDirectoryLocator.Resolve("amstrad") ?? string.Empty,
-            FileName = "cpc-state.cpcstate",
-            Filter = "Amstrad CPC Save State (*.cpcstate)|*.cpcstate|All files (*.*)|*.*"
+            StateOperation.QuickLoad => exception is InvalidOperationException or InvalidDataException,
+            StateOperation.LoadFile => exception is IOException or InvalidDataException or InvalidOperationException or System.Text.Json.JsonException,
+            _ => false,
         };
-
-        if (dialog.ShowDialog() == true)
+        if (reported)
         {
-            _ = SaveStateToFile(dialog.FileName);
+            StatusMessage = exception.Message;
         }
+
+        return reported;
     }
 
-    [RelayCommand]
-    private void LoadStateFile()
-    {
-        OpenFileDialog dialog = new()
-        {
-            Title = _localizationService.GetString("Emulator_LoadStateTitle"),
-            InitialDirectory = SampleDirectoryLocator.Resolve("amstrad") ?? string.Empty,
-            Filter = "Amstrad CPC Save State (*.cpcstate)|*.cpcstate|All files (*.*)|*.*"
-        };
-
-        if (dialog.ShowDialog() == true)
-        {
-            _ = LoadStateFromFile(dialog.FileName);
-        }
-    }
+    protected override (string Title, string FileName, string InitialDirectory, string Filter, string DefaultExt)? DescribeStateDialog(bool saving) =>
+        saving
+            ? (_localizationService.GetString("Emulator_SaveStateTitle"), "cpc-state.cpcstate", SampleDirectoryLocator.Resolve("amstrad") ?? string.Empty, "Amstrad CPC Save State (*.cpcstate)|*.cpcstate|All files (*.*)|*.*", string.Empty)
+            : (_localizationService.GetString("Emulator_LoadStateTitle"), string.Empty, SampleDirectoryLocator.Resolve("amstrad") ?? string.Empty, "Amstrad CPC Save State (*.cpcstate)|*.cpcstate|All files (*.*)|*.*", string.Empty);
 
     private void SyncModelAfterStateRestore()
     {

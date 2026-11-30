@@ -246,6 +246,16 @@ public sealed class MachineViewModelBaseTests
 
         public override string Title => "activity";
 
+        protected override object CaptureQuickState() => throw new NotSupportedException();
+
+        protected override void RestoreQuickState(object state) => throw new NotSupportedException();
+
+        protected override byte[] SerializeState(string filePath) => throw new NotSupportedException();
+
+        protected override void RestoreStateBytes(string filePath, byte[] data) => throw new NotSupportedException();
+
+        protected override void OnStateSucceeded(StateOperation operation, string filePath) => throw new NotSupportedException();
+
         protected override void RefreshDebugger()
         {
         }
@@ -279,6 +289,16 @@ public sealed class MachineViewModelBaseTests
         }
 
         public override string Title => "screen";
+
+        protected override object CaptureQuickState() => throw new NotSupportedException();
+
+        protected override void RestoreQuickState(object state) => throw new NotSupportedException();
+
+        protected override byte[] SerializeState(string filePath) => throw new NotSupportedException();
+
+        protected override void RestoreStateBytes(string filePath, byte[] data) => throw new NotSupportedException();
+
+        protected override void OnStateSucceeded(StateOperation operation, string filePath) => throw new NotSupportedException();
 
         protected override void RefreshDebugger()
         {
@@ -331,6 +351,16 @@ public sealed class MachineViewModelBaseTests
         }
 
         public override string Title => "fake";
+
+        protected override object CaptureQuickState() => throw new NotSupportedException();
+
+        protected override void RestoreQuickState(object state) => throw new NotSupportedException();
+
+        protected override byte[] SerializeState(string filePath) => throw new NotSupportedException();
+
+        protected override void RestoreStateBytes(string filePath, byte[] data) => throw new NotSupportedException();
+
+        protected override void OnStateSucceeded(StateOperation operation, string filePath) => throw new NotSupportedException();
 
         protected override void RefreshDebugger()
         {

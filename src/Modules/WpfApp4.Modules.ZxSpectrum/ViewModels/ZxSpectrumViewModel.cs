@@ -47,7 +47,6 @@ public sealed partial class ZxSpectrumViewModel :
     private readonly ILocalizationService _localizationService;
     private readonly WinMmPcmPlayer _audioPlayer;
     private readonly Stopwatch _fpsWatch = Stopwatch.StartNew();
-    private ZxSaveState? _quickSaveSlot;
     private long _lastFpsFrameCount;
     private int _debuggerRefreshDivider;
     private double _loopFramePeriodSeconds;
@@ -159,10 +158,6 @@ public sealed partial class ZxSpectrumViewModel :
     public ZxControllerViewModel Controller { get; }
 
     public Z80DebuggerViewModel Debugger { get; }
-
-    [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(QuickLoadCommand))]
-    public partial bool HasQuickSave { get; set; }
 
     [ObservableProperty]
     public partial bool HasFloppyDrive { get; set; }
@@ -372,164 +367,75 @@ public sealed partial class ZxSpectrumViewModel :
     [RelayCommand]
     private void EjectDiskFile() => _ = EjectDisk(0);
 
-    [RelayCommand]
-    private void QuickSave()
+    bool IEmulatorStateController.QuickSave() => QuickSaveState();
+
+    bool IEmulatorStateController.QuickLoad() => QuickLoadState();
+
+    // A save needs the session initialized; a load only needs the power, as the old code did.
+    protected override bool CanUseState(StateOperation operation, string? filePath) =>
+        base.CanUseState(operation, filePath)
+        && (operation is not (StateOperation.QuickSave or StateOperation.SaveFile) || _session.EnsureInitialized());
+
+    protected override object CaptureQuickState() => _session.CaptureSaveState();
+
+    protected override void RestoreQuickState(object state) => _session.RestoreSaveState((ZxSaveState)state);
+
+    protected override byte[] SerializeState(string filePath) => _session.SaveStateToBytes(filePath);
+
+    protected override void RestoreStateBytes(string filePath, byte[] data) => _session.LoadStateFromBytes(filePath, data);
+
+    protected override bool CreatesStateFolder => true;
+
+    protected override void AfterStateRestored()
     {
-        _ = ((IEmulatorStateController)this).QuickSave();
-    }
-
-    bool IEmulatorStateController.QuickSave()
-    {
-        if (!IsPoweredOn || !_session.EnsureInitialized())
+        SyncSelectedModelFromSession();
+        UpdateRomBadge();
+        SyncAudioFromSettings(_userSettingsService.Current);
+        RefreshPeripheralState();
+        InvalidateFrame();
+        DispatchUi(PresentFrame);
+        if (ShowDebugger)
         {
-            return false;
-        }
-
-        try
-        {
-            _quickSaveSlot = _session.CaptureSaveState();
-        }
-        catch (InvalidOperationException ex)
-        {
-            StatusMessage = Report(ZxError.From(ex, null, "Zx_ErrorNotInitialized"));
-            return false;
-        }
-
-        HasQuickSave = true;
-        StatusMessage = _localizationService.GetString("Emulator_QuickSavedStatus");
-        return true;
-    }
-
-    [RelayCommand(CanExecute = nameof(HasQuickSave))]
-    private void QuickLoad()
-    {
-        _ = ((IEmulatorStateController)this).QuickLoad();
-    }
-
-    bool IEmulatorStateController.QuickLoad()
-    {
-        if (!IsPoweredOn || _quickSaveSlot is null)
-        {
-            return false;
-        }
-
-        try
-        {
-            _session.RestoreSaveState(_quickSaveSlot);
-            SyncSelectedModelFromSession();
-            UpdateRomBadge();
-            SyncAudioFromSettings(_userSettingsService.Current);
-            RefreshPeripheralState();
-            InvalidateFrame();
-            DispatchUi(PresentFrame);
-            if (ShowDebugger)
-            {
-                Debugger.Refresh();
-            }
-
-            StatusMessage = _localizationService.GetString("Emulator_QuickLoadedStatus");
-            return true;
-        }
-        catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException or NotSupportedException)
-        {
-            StatusMessage = Report(ZxError.From(ex, "F9", "Zx_ErrorBadSnapshot"));
-            return false;
+            Debugger.Refresh();
         }
     }
 
-    [RelayCommand]
-    private void SaveStateFile()
+    protected override void OnStateSucceeded(StateOperation operation, string filePath) => StatusMessage = operation switch
     {
-        SaveFileDialog dialog = new()
-        {
-            Title = _localizationService.GetString("Emulator_SaveStateTitle"),
-            InitialDirectory = SampleDirectoryLocator.Resolve("zxspectrum") ?? string.Empty,
-            FileName = $"{MachineId}-state{StateFileExtension}",
-            DefaultExt = StateFileExtension,
-            Filter = "ZX Spectrum Save State (*.zxstate)|*.zxstate|ZX Spectrum Snapshot (*.sna)|*.sna|All files (*.*)|*.*"
-        };
+        StateOperation.QuickSave => _localizationService.GetString("Emulator_QuickSavedStatus"),
+        StateOperation.QuickLoad => _localizationService.GetString("Emulator_QuickLoadedStatus"),
+        StateOperation.SaveFile => _localizationService.Format("Emulator_StateSavedFormat", Path.GetFileName(filePath)),
+        StateOperation.LoadFile => _localizationService.Format("Emulator_StateLoadedFormat", Path.GetFileName(filePath)),
+        _ => throw new ArgumentOutOfRangeException(nameof(operation)),
+    };
 
-        if (dialog.ShowDialog() == true)
+    // Each operation maps its own exceptions to a localized ZxError; the path "F9" is the key the old quick load used.
+    protected override bool TryReportStateFailure(StateOperation operation, Exception exception, string filePath)
+    {
+        switch (operation)
         {
-            _ = SaveStateToFile(dialog.FileName);
+            case StateOperation.QuickSave when exception is InvalidOperationException:
+                StatusMessage = Report(ZxError.From(exception, null, "Zx_ErrorNotInitialized"));
+                return true;
+            case StateOperation.QuickLoad when exception is InvalidDataException or InvalidOperationException or NotSupportedException:
+                StatusMessage = Report(ZxError.From(exception, "F9", "Zx_ErrorBadSnapshot"));
+                return true;
+            case StateOperation.SaveFile when exception is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException:
+                StatusMessage = Report(ZxError.From(exception, filePath, "Zx_ErrorFileIo"));
+                return true;
+            case StateOperation.LoadFile when exception is IOException or InvalidDataException or InvalidOperationException or JsonException or UnauthorizedAccessException or NotSupportedException or ArgumentException:
+                // The only NotSupportedException from a loader is a Timex .z80 (ZxSaveState.DetectZ80RequiredModel).
+                StatusMessage = Report(ZxError.From(exception, filePath, exception is NotSupportedException ? "Zx_ErrorTimexSnapshot" : "Zx_ErrorBadSnapshot"));
+                return true;
+            default:
+                return false;
         }
     }
 
-    [RelayCommand]
-    private void LoadStateFile()
-    {
-        OpenFileDialog dialog = new()
-        {
-            Title = _localizationService.GetString("Emulator_LoadStateTitle"),
-            InitialDirectory = SampleDirectoryLocator.Resolve("zxspectrum") ?? string.Empty,
-            Filter = "ZX Spectrum States & Snapshots (*.zxstate;*.sna;*.z80)|*.zxstate;*.sna;*.z80|All files (*.*)|*.*"
-        };
-
-        if (dialog.ShowDialog() == true)
-        {
-            _ = LoadStateFromFile(dialog.FileName);
-        }
-    }
-
-    public bool SaveStateToFile(string filePath)
-    {
-        if (!IsPoweredOn || string.IsNullOrWhiteSpace(filePath) || !_session.EnsureInitialized())
-        {
-            return false;
-        }
-
-        try
-        {
-            byte[] bytes = _session.SaveStateToBytes(filePath);
-            string? dir = Path.GetDirectoryName(filePath);
-            if (!string.IsNullOrEmpty(dir))
-            {
-                Directory.CreateDirectory(dir);
-            }
-
-            File.WriteAllBytes(filePath, bytes);
-            StatusMessage = _localizationService.Format("Emulator_StateSavedFormat", Path.GetFileName(filePath));
-            return true;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
-        {
-            StatusMessage = Report(ZxError.From(ex, filePath, "Zx_ErrorFileIo"));
-            return false;
-        }
-    }
-
-    public bool LoadStateFromFile(string filePath)
-    {
-        if (!IsPoweredOn || string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
-        {
-            return false;
-        }
-
-        try
-        {
-            byte[] data = File.ReadAllBytes(filePath);
-            _session.LoadStateFromBytes(filePath, data);
-            SyncSelectedModelFromSession();
-            UpdateRomBadge();
-            SyncAudioFromSettings(_userSettingsService.Current);
-            RefreshPeripheralState();
-            InvalidateFrame();
-            DispatchUi(PresentFrame);
-            if (ShowDebugger)
-            {
-                Debugger.Refresh();
-            }
-
-            StatusMessage = _localizationService.Format("Emulator_StateLoadedFormat", Path.GetFileName(filePath));
-            return true;
-        }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException or JsonException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
-        {
-            // The only NotSupportedException from a loader is a Timex .z80 (ZxSaveState.DetectZ80RequiredModel).
-            StatusMessage = Report(ZxError.From(ex, filePath, ex is NotSupportedException ? "Zx_ErrorTimexSnapshot" : "Zx_ErrorBadSnapshot"));
-            return false;
-        }
-    }
+    protected override (string Title, string FileName, string InitialDirectory, string Filter, string DefaultExt)? DescribeStateDialog(bool saving) =>
+        saving
+            ? (_localizationService.GetString("Emulator_SaveStateTitle"), $"{MachineId}-state{StateFileExtension}", SampleDirectoryLocator.Resolve("zxspectrum") ?? string.Empty, "ZX Spectrum Save State (*.zxstate)|*.zxstate|ZX Spectrum Snapshot (*.sna)|*.sna|All files (*.*)|*.*", StateFileExtension)
+            : (_localizationService.GetString("Emulator_LoadStateTitle"), string.Empty, SampleDirectoryLocator.Resolve("zxspectrum") ?? string.Empty, "ZX Spectrum States & Snapshots (*.zxstate;*.sna;*.z80)|*.zxstate;*.sna;*.z80|All files (*.*)|*.*", string.Empty);
 
     [RelayCommand]
     private void PlayTape() => _ = TapeControl("play");

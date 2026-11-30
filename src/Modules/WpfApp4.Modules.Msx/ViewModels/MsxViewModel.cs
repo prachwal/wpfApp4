@@ -44,7 +44,6 @@ public sealed partial class MsxViewModel :
     private readonly WinMmPcmPlayer _audioPlayer;
     private readonly Stopwatch _fpsWatch = Stopwatch.StartNew();
     private long _lastFpsFrameCount;
-    private MsxSaveState? _quickSaveSlot;
     private int _debuggerRefreshDivider;
     private bool _isSyncingBiosProfile;
 
@@ -156,10 +155,6 @@ public sealed partial class MsxViewModel :
 
     [ObservableProperty]
     public partial bool IsTapePlaying { get; set; }
-
-    [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(QuickLoadCommand))]
-    public partial bool HasQuickSave { get; set; }
 
     public string? LoadedTapePath => _session.LoadedTapePath;
 
@@ -322,127 +317,26 @@ public sealed partial class MsxViewModel :
         }
     }
 
-    [RelayCommand]
-    private void QuickSave()
+    bool IEmulatorStateController.QuickSave() => QuickSaveState();
+
+    bool IEmulatorStateController.QuickLoad() => QuickLoadState();
+
+    // Every operation needs the session initialized, and it is asked after the checks that come before it.
+    protected override bool CanUseState(StateOperation operation, string? filePath) =>
+        base.CanUseState(operation, filePath) && _session.EnsureInitialized();
+
+    protected override object CaptureQuickState() => _session.CaptureSaveState();
+
+    protected override void RestoreQuickState(object state) => _session.RestoreSaveState((MsxSaveState)state);
+
+    protected override byte[] SerializeState(string filePath) => _session.CaptureSaveState().Serialize();
+
+    protected override void RestoreStateBytes(string filePath, byte[] data) => _session.RestoreSaveState(MsxSaveState.Deserialize(data));
+
+    protected override bool CreatesStateFolder => true;
+
+    protected override void AfterStateRestored()
     {
-        _ = ((IEmulatorStateController)this).QuickSave();
-    }
-
-    bool IEmulatorStateController.QuickSave()
-    {
-        if (!IsPoweredOn || !_session.EnsureInitialized())
-        {
-            return false;
-        }
-
-        _quickSaveSlot = _session.CaptureSaveState();
-        HasQuickSave = true;
-        StatusMessage = _localizationService.GetString("Emulator_QuickSavedStatus");
-        return true;
-    }
-
-    [RelayCommand(CanExecute = nameof(HasQuickSave))]
-    private void QuickLoad()
-    {
-        _ = ((IEmulatorStateController)this).QuickLoad();
-    }
-
-    bool IEmulatorStateController.QuickLoad()
-    {
-        if (!IsPoweredOn || _quickSaveSlot is null || !_session.EnsureInitialized())
-        {
-            return false;
-        }
-
-        RestoreStateAndRefreshUi(_quickSaveSlot);
-        StatusMessage = _localizationService.GetString("Emulator_QuickLoadedStatus");
-        return true;
-    }
-
-    public bool SaveStateToFile(string filePath)
-    {
-        if (!IsPoweredOn || string.IsNullOrWhiteSpace(filePath) || !_session.EnsureInitialized())
-        {
-            return false;
-        }
-
-        try
-        {
-            byte[] bytes = _session.CaptureSaveState().Serialize();
-            string? dir = Path.GetDirectoryName(filePath);
-            if (!string.IsNullOrEmpty(dir))
-            {
-                Directory.CreateDirectory(dir);
-            }
-
-            File.WriteAllBytes(filePath, bytes);
-            StatusMessage = _localizationService.Format("Emulator_StateSavedFormat", Path.GetFileName(filePath));
-            return true;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-        {
-            StatusMessage = ex.Message;
-            return false;
-        }
-    }
-
-    public bool LoadStateFromFile(string filePath)
-    {
-        if (!IsPoweredOn || string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath) || !_session.EnsureInitialized())
-        {
-            return false;
-        }
-
-        try
-        {
-            MsxSaveState state = MsxSaveState.Deserialize(File.ReadAllBytes(filePath));
-            RestoreStateAndRefreshUi(state);
-            StatusMessage = _localizationService.Format("Emulator_StateLoadedFormat", Path.GetFileName(filePath));
-            return true;
-        }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
-        {
-            StatusMessage = ex.Message;
-            return false;
-        }
-    }
-
-    [RelayCommand]
-    private void SaveStateFile()
-    {
-        SaveFileDialog dialog = new()
-        {
-            Title = _localizationService.GetString("Emulator_SaveStateTitle"),
-            InitialDirectory = SampleDirectoryLocator.Resolve("msx") ?? string.Empty,
-            FileName = "msx-state.msxstate",
-            Filter = "MSX Save State (*.msxstate)|*.msxstate|All files (*.*)|*.*"
-        };
-
-        if (dialog.ShowDialog() == true)
-        {
-            _ = SaveStateToFile(dialog.FileName);
-        }
-    }
-
-    [RelayCommand]
-    private void LoadStateFile()
-    {
-        OpenFileDialog dialog = new()
-        {
-            Title = _localizationService.GetString("Emulator_LoadStateTitle"),
-            InitialDirectory = SampleDirectoryLocator.Resolve("msx") ?? string.Empty,
-            Filter = "MSX Save State (*.msxstate)|*.msxstate|All files (*.*)|*.*"
-        };
-
-        if (dialog.ShowDialog() == true)
-        {
-            _ = LoadStateFromFile(dialog.FileName);
-        }
-    }
-
-    private void RestoreStateAndRefreshUi(MsxSaveState state)
-    {
-        _session.RestoreSaveState(state);
         _isSyncingBiosProfile = true;
         SelectedBiosProfile = _session.SelectedBiosProfile;
         _isSyncingBiosProfile = false;
@@ -452,6 +346,36 @@ public sealed partial class MsxViewModel :
         InvalidateFrame();
         DispatchUi(PresentFrame);
     }
+
+    protected override void OnStateSucceeded(StateOperation operation, string filePath) => StatusMessage = operation switch
+    {
+        StateOperation.QuickSave => _localizationService.GetString("Emulator_QuickSavedStatus"),
+        StateOperation.QuickLoad => _localizationService.GetString("Emulator_QuickLoadedStatus"),
+        StateOperation.SaveFile => _localizationService.Format("Emulator_StateSavedFormat", Path.GetFileName(filePath)),
+        StateOperation.LoadFile => _localizationService.Format("Emulator_StateLoadedFormat", Path.GetFileName(filePath)),
+        _ => throw new ArgumentOutOfRangeException(nameof(operation)),
+    };
+
+    protected override bool TryReportStateFailure(StateOperation operation, Exception exception, string filePath)
+    {
+        bool reported = operation switch
+        {
+            StateOperation.SaveFile => exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException,
+            StateOperation.LoadFile => exception is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException,
+            _ => false,
+        };
+        if (reported)
+        {
+            StatusMessage = exception.Message;
+        }
+
+        return reported;
+    }
+
+    protected override (string Title, string FileName, string InitialDirectory, string Filter, string DefaultExt)? DescribeStateDialog(bool saving) =>
+        saving
+            ? (_localizationService.GetString("Emulator_SaveStateTitle"), "msx-state.msxstate", SampleDirectoryLocator.Resolve("msx") ?? string.Empty, "MSX Save State (*.msxstate)|*.msxstate|All files (*.*)|*.*", string.Empty)
+            : (_localizationService.GetString("Emulator_LoadStateTitle"), string.Empty, SampleDirectoryLocator.Resolve("msx") ?? string.Empty, "MSX Save State (*.msxstate)|*.msxstate|All files (*.*)|*.*", string.Empty);
 
     [RelayCommand]
     private void CaptureScreenshot()

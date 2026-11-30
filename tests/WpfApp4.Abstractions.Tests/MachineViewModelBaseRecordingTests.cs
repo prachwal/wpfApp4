@@ -38,6 +38,16 @@ public sealed class MachineViewModelBaseRecordingTests
 
         public override string Title => "recording";
 
+        protected override object CaptureQuickState() => throw new NotSupportedException();
+
+        protected override void RestoreQuickState(object state) => throw new NotSupportedException();
+
+        protected override byte[] SerializeState(string filePath) => throw new NotSupportedException();
+
+        protected override void RestoreStateBytes(string filePath, byte[] data) => throw new NotSupportedException();
+
+        protected override void OnStateSucceeded(StateOperation operation, string filePath) => throw new NotSupportedException();
+
         protected override void RefreshDebugger()
         {
         }

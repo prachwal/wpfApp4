@@ -42,7 +42,6 @@ public sealed partial class KayproViewModel :
     private readonly ILocalizationService _localizationService;
     private readonly WinMmPcmPlayer _audioPlayer;
     private readonly Stopwatch _fpsWatch = Stopwatch.StartNew();
-    private KayproSaveState? _quickSaveSlot;
     private long _lastFpsFrameCount;
     private int _debuggerRefreshDivider;
     private double _loopFramePeriodSeconds;
@@ -132,10 +131,6 @@ public sealed partial class KayproViewModel :
     public string StateFileExtension => ".kayprostate";
 
     public Z80DebuggerViewModel Debugger { get; }
-
-    [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(QuickLoadCommand))]
-    public partial bool HasQuickSave { get; set; }
 
     [ObservableProperty]
     public partial bool HasDiskAInserted { get; set; }
@@ -312,154 +307,69 @@ public sealed partial class KayproViewModel :
         }
     }
 
-    [RelayCommand]
-    private void QuickSave()
+    bool IEmulatorStateController.QuickSave() => QuickSaveState();
+
+    bool IEmulatorStateController.QuickLoad() => QuickLoadState();
+
+    // A save needs the session initialized; a load only needs the power, as the old code did.
+    protected override bool CanUseState(StateOperation operation, string? filePath) =>
+        base.CanUseState(operation, filePath)
+        && (operation is not (StateOperation.QuickSave or StateOperation.SaveFile) || _session.EnsureInitialized());
+
+    protected override object CaptureQuickState() => _session.CaptureSaveState();
+
+    protected override void RestoreQuickState(object state) => _session.RestoreSaveState((KayproSaveState)state);
+
+    protected override byte[] SerializeState(string filePath) => _session.SaveStateToBytes();
+
+    protected override void RestoreStateBytes(string filePath, byte[] data) => _session.LoadStateFromBytes(data);
+
+    protected override bool CreatesStateFolder => true;
+
+    protected override void AfterStateRestored()
     {
-        _ = ((IEmulatorStateController)this).QuickSave();
-    }
-
-    bool IEmulatorStateController.QuickSave()
-    {
-        if (!IsPoweredOn || !_session.EnsureInitialized())
+        SyncSelectedProfileFromSession();
+        UpdateBadges();
+        SyncAudioFromSettings(_userSettingsService.Current);
+        RefreshPeripheralState();
+        InvalidateFrame();
+        DispatchUi(PresentFrame);
+        if (ShowDebugger)
         {
-            return false;
-        }
-
-        _quickSaveSlot = _session.CaptureSaveState();
-        HasQuickSave = true;
-        StatusMessage = _localizationService.GetString("Emulator_QuickSavedStatus");
-        return true;
-    }
-
-    [RelayCommand(CanExecute = nameof(HasQuickSave))]
-    private void QuickLoad()
-    {
-        _ = ((IEmulatorStateController)this).QuickLoad();
-    }
-
-    bool IEmulatorStateController.QuickLoad()
-    {
-        if (!IsPoweredOn || _quickSaveSlot is null)
-        {
-            return false;
-        }
-
-        try
-        {
-            _session.RestoreSaveState(_quickSaveSlot);
-            SyncSelectedProfileFromSession();
-            UpdateBadges();
-            SyncAudioFromSettings(_userSettingsService.Current);
-            RefreshPeripheralState();
-            InvalidateFrame();
-            DispatchUi(PresentFrame);
-            if (ShowDebugger)
-            {
-                Debugger.Refresh();
-            }
-
-            StatusMessage = _localizationService.GetString("Emulator_QuickLoadedStatus");
-            return true;
-        }
-        catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException)
-        {
-            StatusMessage = ex.Message;
-            return false;
+            Debugger.Refresh();
         }
     }
 
-    [RelayCommand]
-    private void SaveStateFile()
+    protected override void OnStateSucceeded(StateOperation operation, string filePath) => StatusMessage = operation switch
     {
-        SaveFileDialog dialog = new()
+        StateOperation.QuickSave => _localizationService.GetString("Emulator_QuickSavedStatus"),
+        StateOperation.QuickLoad => _localizationService.GetString("Emulator_QuickLoadedStatus"),
+        StateOperation.SaveFile => _localizationService.Format("Emulator_StateSavedFormat", Path.GetFileName(filePath)),
+        StateOperation.LoadFile => _localizationService.Format("Emulator_StateLoadedFormat", Path.GetFileName(filePath)),
+        _ => throw new ArgumentOutOfRangeException(nameof(operation)),
+    };
+
+    protected override bool TryReportStateFailure(StateOperation operation, Exception exception, string filePath)
+    {
+        bool reported = operation switch
         {
-            Title = _localizationService.GetString("Emulator_SaveStateTitle"),
-            InitialDirectory = SampleDirectoryLocator.Resolve("kaypro") ?? string.Empty,
-            FileName = $"{MachineId}-state{StateFileExtension}",
-            DefaultExt = StateFileExtension,
-            Filter = "Kaypro Save State (*.kayprostate)|*.kayprostate|All files (*.*)|*.*"
+            StateOperation.QuickLoad => exception is InvalidDataException or InvalidOperationException,
+            StateOperation.SaveFile => exception is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException,
+            StateOperation.LoadFile => exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException or JsonException or UnauthorizedAccessException,
+            _ => false,
         };
-
-        if (dialog.ShowDialog() == true)
+        if (reported)
         {
-            _ = SaveStateToFile(dialog.FileName);
+            StatusMessage = exception.Message;
         }
+
+        return reported;
     }
 
-    [RelayCommand]
-    private void LoadStateFile()
-    {
-        OpenFileDialog dialog = new()
-        {
-            Title = _localizationService.GetString("Emulator_LoadStateTitle"),
-            InitialDirectory = SampleDirectoryLocator.Resolve("kaypro") ?? string.Empty,
-            Filter = "Kaypro Save State (*.kayprostate)|*.kayprostate|All files (*.*)|*.*"
-        };
-
-        if (dialog.ShowDialog() == true)
-        {
-            _ = LoadStateFromFile(dialog.FileName);
-        }
-    }
-
-    public bool SaveStateToFile(string filePath)
-    {
-        if (!IsPoweredOn || string.IsNullOrWhiteSpace(filePath) || !_session.EnsureInitialized())
-        {
-            return false;
-        }
-
-        try
-        {
-            byte[] bytes = _session.SaveStateToBytes();
-            string? dir = Path.GetDirectoryName(filePath);
-            if (!string.IsNullOrEmpty(dir))
-            {
-                _ = Directory.CreateDirectory(dir);
-            }
-
-            File.WriteAllBytes(filePath, bytes);
-            StatusMessage = _localizationService.Format("Emulator_StateSavedFormat", Path.GetFileName(filePath));
-            return true;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
-        {
-            StatusMessage = ex.Message;
-            return false;
-        }
-    }
-
-    public bool LoadStateFromFile(string filePath)
-    {
-        if (!IsPoweredOn || string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
-        {
-            return false;
-        }
-
-        try
-        {
-            byte[] data = File.ReadAllBytes(filePath);
-            _session.LoadStateFromBytes(data);
-            SyncSelectedProfileFromSession();
-            UpdateBadges();
-            SyncAudioFromSettings(_userSettingsService.Current);
-            RefreshPeripheralState();
-            InvalidateFrame();
-            DispatchUi(PresentFrame);
-            if (ShowDebugger)
-            {
-                Debugger.Refresh();
-            }
-
-            StatusMessage = _localizationService.Format("Emulator_StateLoadedFormat", Path.GetFileName(filePath));
-            return true;
-        }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException or ArgumentException or JsonException or UnauthorizedAccessException)
-        {
-            StatusMessage = ex.Message;
-            return false;
-        }
-    }
+    protected override (string Title, string FileName, string InitialDirectory, string Filter, string DefaultExt)? DescribeStateDialog(bool saving) =>
+        saving
+            ? (_localizationService.GetString("Emulator_SaveStateTitle"), $"{MachineId}-state{StateFileExtension}", SampleDirectoryLocator.Resolve("kaypro") ?? string.Empty, "Kaypro Save State (*.kayprostate)|*.kayprostate|All files (*.*)|*.*", StateFileExtension)
+            : (_localizationService.GetString("Emulator_LoadStateTitle"), string.Empty, SampleDirectoryLocator.Resolve("kaypro") ?? string.Empty, "Kaypro Save State (*.kayprostate)|*.kayprostate|All files (*.*)|*.*", string.Empty);
 
     [RelayCommand]
     private void CaptureScreenshot()

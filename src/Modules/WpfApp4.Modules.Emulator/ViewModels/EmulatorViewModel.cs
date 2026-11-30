@@ -60,7 +60,6 @@ public sealed partial class EmulatorViewModel :
     private long _lastFpsFrameCount;
     private volatile bool _hasBootedOnce;
     private volatile bool _bootRequired;
-    private C64SaveState? _quickSaveSlot;
     private string? _stateRefusal;
     private int _debuggerRefreshDivider;
     private bool _isSyncing;
@@ -247,10 +246,6 @@ public sealed partial class EmulatorViewModel :
     public EmulatorControllerViewModel Controller { get; }
 
     public DebuggerViewModel Debugger { get; }
-
-    [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(QuickLoadCommand))]
-    public partial bool HasQuickSave { get; set; }
 
     [ObservableProperty]
     public partial string? ActionStatusText { get; set; }
@@ -457,11 +452,9 @@ public sealed partial class EmulatorViewModel :
 
     public string StateFileExtension => ".c64state";
 
-    [RelayCommand]
-    private void QuickSave()
-    {
-        _ = ((IEmulatorStateController)this).QuickSave();
-    }
+    bool IEmulatorStateController.QuickSave() => QuickSaveState();
+
+    bool IEmulatorStateController.QuickLoad() => QuickLoadState();
 
     /// <summary>Why save states cannot be taken or loaded now, or null. A cartridge in the expansion port stops them.</summary>
     private string? SaveStateRefusal() => _session.InstalledCartridge switch
@@ -471,103 +464,26 @@ public sealed partial class EmulatorViewModel :
         _ => _localizationService.GetString("Emulator_StateCartridgeUnavailable"),
     };
 
-    bool IEmulatorStateController.QuickSave()
+    // Each refusal is set in the order of the old code. A blank file name is refused silently, without a reason.
+    protected override bool CanUseState(StateOperation operation, string? filePath)
     {
         _stateRefusal = null;
+        if ((operation is StateOperation.SaveFile or StateOperation.LoadFile) && string.IsNullOrWhiteSpace(filePath))
+        {
+            return false;
+        }
+
         if (!IsPoweredOn)
         {
             return RefuseState(_localizationService.GetString("Emulator_StatePoweredOff"));
         }
 
-        if (SaveStateRefusal() is { } refusal)
-        {
-            return RefuseState(refusal);
-        }
-
-        _session.EnsureInitialized();
-        _quickSaveSlot = _session.CaptureSaveState();
-        HasQuickSave = true;
-        ActionStatusText = _localizationService.GetString("Emulator_QuickSavedStatus");
-        return true;
-    }
-
-    [RelayCommand(CanExecute = nameof(HasQuickSave))]
-    private void QuickLoad()
-    {
-        _ = ((IEmulatorStateController)this).QuickLoad();
-    }
-
-    bool IEmulatorStateController.QuickLoad()
-    {
-        _stateRefusal = null;
-        if (!IsPoweredOn)
-        {
-            return RefuseState(_localizationService.GetString("Emulator_StatePoweredOff"));
-        }
-
-        if (_quickSaveSlot is null)
+        if (operation == StateOperation.QuickLoad && !HasQuickState)
         {
             return RefuseState(_localizationService.GetString("Emulator_StateNoQuickSave"));
         }
 
-        if (SaveStateRefusal() is { } refusal)
-        {
-            return RefuseState(refusal);
-        }
-
-        _session.RestoreSaveState(_quickSaveSlot);
-        ResetFrameHistory();
-        PresentFrame();
-        if (ShowDebugger) Debugger.Refresh();
-        ActionStatusText = _localizationService.GetString("Emulator_QuickLoadedStatus");
-        return true;
-    }
-
-    public bool SaveStateToFile(string filePath)
-    {
-        _stateRefusal = null;
-        if (string.IsNullOrWhiteSpace(filePath))
-        {
-            return false;
-        }
-
-        if (!IsPoweredOn)
-        {
-            return RefuseState(_localizationService.GetString("Emulator_StatePoweredOff"));
-        }
-
-        if (SaveStateRefusal() is { } refusal)
-        {
-            return RefuseState(refusal);
-        }
-
-        _session.EnsureInitialized();
-        byte[] bytes = _session.CaptureSaveState().Serialize();
-        string? dir = Path.GetDirectoryName(filePath);
-        if (!string.IsNullOrEmpty(dir))
-        {
-            Directory.CreateDirectory(dir);
-        }
-
-        File.WriteAllBytes(filePath, bytes);
-        ActionStatusText = _localizationService.Format("Emulator_StateSavedFormat", Path.GetFileName(filePath));
-        return true;
-    }
-
-    public bool LoadStateFromFile(string filePath)
-    {
-        _stateRefusal = null;
-        if (string.IsNullOrWhiteSpace(filePath))
-        {
-            return false;
-        }
-
-        if (!IsPoweredOn)
-        {
-            return RefuseState(_localizationService.GetString("Emulator_StatePoweredOff"));
-        }
-
-        if (!File.Exists(filePath))
+        if (operation == StateOperation.LoadFile && !File.Exists(filePath))
         {
             return RefuseState(_localizationService.GetString("Emulator_StateFileMissing"));
         }
@@ -577,22 +493,62 @@ public sealed partial class EmulatorViewModel :
             return RefuseState(refusal);
         }
 
-        try
+        return true;
+    }
+
+    protected override object CaptureQuickState()
+    {
+        _session.EnsureInitialized();
+        return _session.CaptureSaveState();
+    }
+
+    protected override void RestoreQuickState(object state) => _session.RestoreSaveState((C64SaveState)state);
+
+    protected override byte[] SerializeState(string filePath)
+    {
+        _session.EnsureInitialized();
+        return _session.CaptureSaveState().Serialize();
+    }
+
+    protected override void RestoreStateBytes(string filePath, byte[] data) => _session.RestoreSaveState(C64SaveState.Deserialize(data));
+
+    protected override bool CreatesStateFolder => true;
+
+    protected override void AfterStateRestored()
+    {
+        ResetFrameHistory();
+        PresentFrame();
+        if (ShowDebugger)
         {
-            C64SaveState state = C64SaveState.Deserialize(File.ReadAllBytes(filePath));
-            _session.RestoreSaveState(state);
-            ResetFrameHistory();
-            PresentFrame();
-            if (ShowDebugger) Debugger.Refresh();
-            ActionStatusText = _localizationService.Format("Emulator_StateLoadedFormat", Path.GetFileName(filePath));
-            return true;
-        }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException)
-        {
-            ActionStatusText = ex.Message;
-            return false;
+            Debugger.Refresh();
         }
     }
+
+    protected override void OnStateSucceeded(StateOperation operation, string filePath) => ActionStatusText = operation switch
+    {
+        StateOperation.QuickSave => _localizationService.GetString("Emulator_QuickSavedStatus"),
+        StateOperation.QuickLoad => _localizationService.GetString("Emulator_QuickLoadedStatus"),
+        StateOperation.SaveFile => _localizationService.Format("Emulator_StateSavedFormat", Path.GetFileName(filePath)),
+        StateOperation.LoadFile => _localizationService.Format("Emulator_StateLoadedFormat", Path.GetFileName(filePath)),
+        _ => throw new ArgumentOutOfRangeException(nameof(operation)),
+    };
+
+    // Only a file that cannot be read is caught; its message is shown, and no refusal reason is set.
+    protected override bool TryReportStateFailure(StateOperation operation, Exception exception, string filePath)
+    {
+        if (operation != StateOperation.LoadFile || exception is not (IOException or InvalidDataException or System.Text.Json.JsonException))
+        {
+            return false;
+        }
+
+        ActionStatusText = exception.Message;
+        return true;
+    }
+
+    protected override (string Title, string FileName, string InitialDirectory, string Filter, string DefaultExt)? DescribeStateDialog(bool saving) =>
+        saving
+            ? (_localizationService.GetString("Emulator_SaveStateTitle"), "c64-state.c64state", SampleDirectoryLocator.Resolve("c64") ?? string.Empty, "C64 Save State (*.c64state)|*.c64state|All files (*.*)|*.*", string.Empty)
+            : (_localizationService.GetString("Emulator_LoadStateTitle"), string.Empty, SampleDirectoryLocator.Resolve("c64") ?? string.Empty, "C64 Save State (*.c64state)|*.c64state|All files (*.*)|*.*", string.Empty);
 
     string? IEmulatorStateRefusal.LastStateRefusal => _stateRefusal;
 
@@ -602,39 +558,6 @@ public sealed partial class EmulatorViewModel :
         _stateRefusal = reason;
         ActionStatusText = reason;
         return false;
-    }
-
-    [RelayCommand]
-    private void SaveStateFile()
-    {
-        SaveFileDialog dialog = new()
-        {
-            Title = _localizationService.GetString("Emulator_SaveStateTitle"),
-            InitialDirectory = SampleDirectoryLocator.Resolve("c64") ?? string.Empty,
-            FileName = "c64-state.c64state",
-            Filter = "C64 Save State (*.c64state)|*.c64state|All files (*.*)|*.*"
-        };
-
-        if (dialog.ShowDialog() == true)
-        {
-            _ = SaveStateToFile(dialog.FileName);
-        }
-    }
-
-    [RelayCommand]
-    private void LoadStateFile()
-    {
-        OpenFileDialog dialog = new()
-        {
-            Title = _localizationService.GetString("Emulator_LoadStateTitle"),
-            InitialDirectory = SampleDirectoryLocator.Resolve("c64") ?? string.Empty,
-            Filter = "C64 Save State (*.c64state)|*.c64state|All files (*.*)|*.*"
-        };
-
-        if (dialog.ShowDialog() == true)
-        {
-            _ = LoadStateFromFile(dialog.FileName);
-        }
     }
 
     [RelayCommand]
