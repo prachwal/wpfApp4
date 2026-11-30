@@ -43,11 +43,6 @@ public sealed partial class MsxViewModel :
     private readonly ILocalizationService _localizationService;
     private readonly WinMmPcmPlayer _audioPlayer;
     private readonly Stopwatch _fpsWatch = Stopwatch.StartNew();
-    private uint[] _uiFrameBuffer = [];
-    private uint[] _presentFrameBuffer = [];
-    private WriteableBitmap? _screenBitmap;
-    private long _lastPresentedVersion = -1;
-    private readonly FrameBlender _frameBlender = new();
     private long _lastFpsFrameCount;
     private MsxSaveState? _quickSaveSlot;
     private int _debuggerRefreshDivider;
@@ -67,6 +62,7 @@ public sealed partial class MsxViewModel :
         _session = session;
         _userSettingsService = userSettingsService;
         _localizationService = localizationService;
+        InitializeDisplayOptions(false, MonitorPhosphorMode.Color);
         _audioPlayer = new WinMmPcmPlayer(_session.ReadAudioSamples, _session.AudioSampleRate, "MSX-AyAudio");
 
         AvailableSpeedModes = [SpeedRealtime, SpeedUnlimited];
@@ -136,18 +132,6 @@ public sealed partial class MsxViewModel :
 
     [ObservableProperty]
     public partial MsxBiosProfile SelectedBiosProfile { get; set; } = MsxEmulatorSession.AvailableBiosProfiles[0];
-
-    [ObservableProperty]
-    public partial ImageSource? ScreenImage { get; set; }
-
-    [ObservableProperty]
-    public partial bool ShowScanlines { get; set; }
-
-    [ObservableProperty]
-    public partial bool EnableFrameBlending { get; set; }
-
-    [ObservableProperty]
-    public partial MonitorPhosphorMode PhosphorMode { get; set; } = MonitorPhosphorMode.Color;
 
     [ObservableProperty]
     public partial bool ShowDebugger { get; set; }
@@ -227,18 +211,6 @@ public sealed partial class MsxViewModel :
         PersistSelectedProfile(value.Id);
     }
 
-    partial void OnPhosphorModeChanged(MonitorPhosphorMode value)
-    {
-        _lastPresentedVersion = -1;
-        DispatchUi(PresentLatestFrameOnUi);
-    }
-
-    partial void OnEnableFrameBlendingChanged(bool value)
-    {
-        _lastPresentedVersion = -1;
-        DispatchUi(PresentLatestFrameOnUi);
-    }
-
     partial void OnShowDebuggerChanged(bool value)
     {
         if (value)
@@ -281,7 +253,7 @@ public sealed partial class MsxViewModel :
         }
 
         _session.StepInstruction();
-        DispatchUi(PresentLatestFrameOnUi);
+        DispatchUi(PresentFrame);
         if (ShowDebugger)
         {
             Debugger.Refresh();
@@ -321,7 +293,7 @@ public sealed partial class MsxViewModel :
         HasFloppyController = _session.HasFloppyController;
         RefreshPeripheralState();
         UpdateRomBadge();
-        DispatchUi(PresentLatestFrameOnUi);
+        DispatchUi(PresentFrame);
     }
 
     [RelayCommand]
@@ -343,8 +315,7 @@ public sealed partial class MsxViewModel :
             StopLoop();
         }
 
-        _lastPresentedVersion = -1;
-        _frameBlender.Reset();
+        ResetFrameHistory();
         sessionAction();
         HasFloppyController = _session.HasFloppyController;
         UpdateRomBadge();
@@ -354,7 +325,7 @@ public sealed partial class MsxViewModel :
             StatusMessage = _session.HasValidRoms ? string.Empty : _session.RomSourceDescription;
         }
 
-        DispatchUi(PresentLatestFrameOnUi);
+        DispatchUi(PresentFrame);
 
         if (wasActive && IsPoweredOn)
         {
@@ -526,8 +497,8 @@ public sealed partial class MsxViewModel :
         HasFloppyController = _session.HasFloppyController;
         UpdateRomBadge();
         RefreshPeripheralState();
-        _lastPresentedVersion = -1;
-        DispatchUi(PresentLatestFrameOnUi);
+        InvalidateFrame();
+        DispatchUi(PresentFrame);
     }
 
     [RelayCommand]
@@ -629,23 +600,18 @@ public sealed partial class MsxViewModel :
 
     protected override void OnPoweringOn()
     {
-        _lastPresentedVersion = -1;
-        _frameBlender.Reset();
-        _screenBitmap = null;
+        DiscardScreen();
 
         _session.Reset();
         HasFloppyController = _session.HasFloppyController;
         UpdateRomBadge();
         RefreshPeripheralState();
-        DispatchUi(PresentLatestFrameOnUi);
+        DispatchUi(PresentFrame);
     }
 
     protected override void OnPoweredOff()
     {
-        ScreenImage = null;
-        _screenBitmap = null;
-        _lastPresentedVersion = -1;
-        _frameBlender.Reset();
+        ClearScreen();
     }
 
     public bool InsertDisk(string filePath, int driveIndex = 0)
@@ -757,21 +723,18 @@ public sealed partial class MsxViewModel :
 
     public bool SaveScreenshotToFile(string filePath)
     {
-        if (string.IsNullOrWhiteSpace(filePath)
-            || !_session.TryCopyLatestFrameForCapture(out uint[] pixels, out int width, out int height))
+        if (string.IsNullOrWhiteSpace(filePath))
         {
             return false;
         }
 
         try
         {
-            int pixelCount = width * height;
-            if (_frameBlender.PixelCount == pixelCount)
+            if (!TryComposeScreenshot(out uint[] pixels, out int width, out int height))
             {
-                _frameBlender.Compose(EnableFrameBlending, pixels.AsSpan(0, pixelCount));
+                return false;
             }
 
-            PngFrameExporter.ApplyPhosphorFilter(pixels.AsSpan(0, pixelCount), PhosphorMode);
             bool saved = PngFrameExporter.SaveBgra32(filePath, pixels, width, height);
             if (saved)
             {
@@ -914,7 +877,7 @@ public sealed partial class MsxViewModel :
             Controller.PollAndApply();
         }
 
-        PresentLatestFrameOnUi();
+        PresentFrame();
         RefreshPeripheralState();
         if (ShowDebugger && (++_debuggerRefreshDivider % 6 == 0))
         {
@@ -935,37 +898,12 @@ public sealed partial class MsxViewModel :
         }
     }
 
-    private void PresentLatestFrameOnUi()
-    {
-        if (!IsPoweredOn)
-        {
-            return;
-        }
+    // TMS9918A renders 280x240 (256x192 active area + borders), shown with the 4:3 CRT aspect ratio.
+    protected override bool TryCopyPublishedFrame(ref long version, ref uint[] destination, out int width, out int height) =>
+        _session.TryCopyPublishedFrame(ref version, ref destination, out width, out height);
 
-        if (_session.TryCopyPublishedFrame(ref _lastPresentedVersion, ref _uiFrameBuffer, out int width, out int height))
-        {
-            int pixelCount = width * height;
-            if (_presentFrameBuffer.Length != pixelCount)
-            {
-                _presentFrameBuffer = new uint[pixelCount];
-            }
-
-            _frameBlender.Push(_uiFrameBuffer.AsSpan(0, pixelCount), _lastPresentedVersion);
-            _frameBlender.Compose(EnableFrameBlending, _presentFrameBuffer.AsSpan(0, pixelCount));
-
-            PngFrameExporter.ApplyPhosphorFilter(_presentFrameBuffer.AsSpan(0, pixelCount), PhosphorMode);
-            if (_screenBitmap is null || _screenBitmap.PixelWidth != width || _screenBitmap.PixelHeight != height)
-            {
-                // TMS9918A renders 280x240 (256x192 active area + borders).
-                // Scale vertical DPI so WPF presents the authentic 4:3 CRT aspect ratio with zero CPU cost.
-                double dpiY = 96.0 * (height * 4.0) / (width * 3.0);
-                _screenBitmap = new WriteableBitmap(width, height, 96.0, dpiY, PixelFormats.Bgra32, null);
-                ScreenImage = _screenBitmap;
-            }
-
-            _screenBitmap.WritePixels(new Int32Rect(0, 0, width, height), _presentFrameBuffer, width * 4, 0);
-        }
-    }
+    protected override bool TryCopyFrameForCapture(out uint[] pixels, out int width, out int height) =>
+        _session.TryCopyLatestFrameForCapture(out pixels, out width, out height);
 
     private void RefreshPeripheralState()
     {

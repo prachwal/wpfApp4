@@ -34,12 +34,9 @@ public abstract partial class RasterMachineViewModel :
     private readonly IRasterMachineSession _session;
     private readonly IUserSettingsService _userSettingsService;
     private readonly ILocalizationService _localizationService;
-    private readonly FrameBlender _frameBlender = new();
     private readonly string _titleKey;
     private readonly uint[] _frame;
-    private WriteableBitmap? _bitmap;
     private byte[]? _quickSaveSlot;
-    private long _renderedVersion = -1;
     private int _refreshDivider;
     private readonly Stopwatch _fpsWatch = new();
     private long _lastFpsFrames;
@@ -65,6 +62,7 @@ public abstract partial class RasterMachineViewModel :
         _titleKey = titleKey;
         _frame = new uint[session.FrameWidth * session.FrameHeight];
         MachineId = machineId;
+        InitializeDisplayOptions(true, MonitorPhosphorMode.Color);
         Debugger = new Mos6502DebuggerViewModel(
             title: DebuggerTitle(),
             localizationService: localizationService,
@@ -125,18 +123,6 @@ public abstract partial class RasterMachineViewModel :
     public partial EmulatorProfileInfo? SelectedProfile { get; set; }
 
     [ObservableProperty]
-    public partial ImageSource? ScreenImage { get; set; }
-
-    [ObservableProperty]
-    public partial bool ShowScanlines { get; set; }
-
-    [ObservableProperty]
-    public partial bool EnableFrameBlending { get; set; } = true;
-
-    [ObservableProperty]
-    public partial MonitorPhosphorMode PhosphorMode { get; set; } = MonitorPhosphorMode.Color;
-
-    [ObservableProperty]
     public partial string SelectedSpeedMode { get; set; } = SpeedRealtime;
 
     [ObservableProperty]
@@ -191,10 +177,8 @@ public abstract partial class RasterMachineViewModel :
     public override bool PowerOn()
     {
         _session.PowerCycle();
-        _frameBlender.Reset();
+        DiscardScreen();
         IsPoweredOn = true;
-        _bitmap = null;
-        _renderedVersion = -1;
         return Start();
     }
 
@@ -204,9 +188,7 @@ public abstract partial class RasterMachineViewModel :
         StopLoop();
         IsPoweredOn = false;
         IsRunning = false;
-        ScreenImage = null;
-        _bitmap = null;
-        _frameBlender.Reset();
+        ClearScreen();
         return true;
     }
 
@@ -417,13 +399,10 @@ public abstract partial class RasterMachineViewModel :
             return false;
         }
 
-        uint[] pixels = new uint[_frame.Length];
-        long version = -1;
-        _ = _session.TryRender(ref version, pixels);
-        PngFrameExporter.ApplyPhosphorFilter(pixels, PhosphorMode);
+        _ = TryComposeScreenshot(out uint[] pixels, out int width, out int height);
         try
         {
-            return PngFrameExporter.SaveBgra32(filePath, pixels, _session.FrameWidth, _session.FrameHeight);
+            return PngFrameExporter.SaveBgra32(filePath, pixels, width, height);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
@@ -463,29 +442,36 @@ public abstract partial class RasterMachineViewModel :
         StatusMessage = _localizationService.Format("Emulator_FileErrorFormat", Path.GetFileName(filePath));
 
     /// <summary>Draws the current picture, for changes made while the machine is not running.</summary>
-    protected void Present()
+    protected void Present() => PresentFrame();
+
+    protected override bool TryCopyPublishedFrame(ref long version, ref uint[] destination, out int width, out int height)
     {
-        if (!IsPoweredOn || !_session.TryRender(ref _renderedVersion, _frame))
+        width = _session.FrameWidth;
+        height = _session.FrameHeight;
+        destination = _frame;
+        return _session.TryRender(ref version, _frame);
+    }
+
+    // The old screenshot ignored whether a frame was rendered: it always saved the newest one.
+    protected override bool TryCopyFrameForCapture(out uint[] pixels, out int width, out int height)
+    {
+        pixels = new uint[_frame.Length];
+        long version = -1;
+        _ = _session.TryRender(ref version, pixels);
+        width = _session.FrameWidth;
+        height = _session.FrameHeight;
+        return true;
+    }
+
+    // Raster machines draw and save synchronously, and a screenshot is not blended.
+    protected override bool BlendsScreenshots => false;
+
+    protected override void OnDisplayOptionChanged(string propertyName)
+    {
+        if (propertyName is nameof(PhosphorMode) or nameof(EnableFrameBlending))
         {
-            return;
+            Redraw();
         }
-
-        uint[] output = new uint[_frame.Length];
-        _frameBlender.Push(_frame, _renderedVersion);
-        _frameBlender.Compose(EnableFrameBlending, output);
-        PngFrameExporter.ApplyPhosphorFilter(output, PhosphorMode);
-
-        int width = _session.FrameWidth;
-        int height = _session.FrameHeight;
-        if (_bitmap is null)
-        {
-            // Shown with a 4:3 aspect ratio, like the CRT it imitates.
-            double dpiY = 96.0 * (height * 4.0) / (width * 3.0);
-            _bitmap = new WriteableBitmap(width, height, 96.0, dpiY, PixelFormats.Bgra32, null);
-            ScreenImage = _bitmap;
-        }
-
-        _bitmap.WritePixels(new Int32Rect(0, 0, width, height), output, width * 4, 0);
     }
 
     partial void OnSelectedProfileChanged(EmulatorProfileInfo? value)
@@ -515,10 +501,6 @@ public abstract partial class RasterMachineViewModel :
     }
 
     partial void OnSelectedSpeedModeChanged(string value) => IsUnlimited = value == SpeedUnlimited;
-
-    partial void OnPhosphorModeChanged(MonitorPhosphorMode value) => Redraw();
-
-    partial void OnEnableFrameBlendingChanged(bool value) => Redraw();
 
     partial void OnShowDebuggerChanged(bool value) => RefreshDebugger();
 
@@ -586,7 +568,7 @@ public abstract partial class RasterMachineViewModel :
         OnPropertyChanged(nameof(SelectedProfileId));
         OnPropertyChanged(nameof(CpuArchitecture));
         Debugger.Title = DebuggerTitle();
-        _frameBlender.Reset();
+        ResetFrameHistory();
         UpdateTelemetry(0);
         Redraw();
         RefreshDebugger();
@@ -603,7 +585,7 @@ public abstract partial class RasterMachineViewModel :
 
     private void Redraw()
     {
-        _renderedVersion = -1;
+        InvalidateFrame();
         Present();
     }
 

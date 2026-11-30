@@ -47,12 +47,7 @@ public sealed partial class ZxSpectrumViewModel :
     private readonly ILocalizationService _localizationService;
     private readonly WinMmPcmPlayer _audioPlayer;
     private readonly Stopwatch _fpsWatch = Stopwatch.StartNew();
-    private uint[] _uiFrameBuffer = [];
-    private uint[] _presentFrameBuffer = [];
-    private WriteableBitmap? _screenBitmap;
     private ZxSaveState? _quickSaveSlot;
-    private long _lastPresentedVersion = -1;
-    private readonly FrameBlender _frameBlender = new();
     private long _lastFpsFrameCount;
     private int _debuggerRefreshDivider;
     private double _loopFramePeriodSeconds;
@@ -73,6 +68,7 @@ public sealed partial class ZxSpectrumViewModel :
         _session = session;
         _userSettingsService = userSettingsService;
         _localizationService = localizationService;
+        InitializeDisplayOptions(false, MonitorPhosphorMode.Color);
         _logger = logger ?? NullLogger<ZxSpectrumViewModel>.Instance;
         _audioPlayer = new WinMmPcmPlayer(_session.ReadAudioSamples, _session.AudioSampleRate, "ZX-Audio");
 
@@ -187,18 +183,6 @@ public sealed partial class ZxSpectrumViewModel :
     public partial ZxSpectrumModel SelectedModel { get; set; } = ZxSpectrumEmulatorSession.AvailableModels[0];
 
     [ObservableProperty]
-    public partial ImageSource? ScreenImage { get; set; }
-
-    [ObservableProperty]
-    public partial bool ShowScanlines { get; set; }
-
-    [ObservableProperty]
-    public partial bool EnableFrameBlending { get; set; }
-
-    [ObservableProperty]
-    public partial MonitorPhosphorMode PhosphorMode { get; set; } = MonitorPhosphorMode.Color;
-
-    [ObservableProperty]
     public partial bool IsRecordingWav { get; set; }
 
     [ObservableProperty]
@@ -266,18 +250,6 @@ public sealed partial class ZxSpectrumViewModel :
         PersistSelectedProfile(value.Id);
     }
 
-    partial void OnPhosphorModeChanged(MonitorPhosphorMode value)
-    {
-        _lastPresentedVersion = -1;
-        DispatchUi(PresentLatestFrameOnUi);
-    }
-
-    partial void OnEnableFrameBlendingChanged(bool value)
-    {
-        _lastPresentedVersion = -1;
-        DispatchUi(PresentLatestFrameOnUi);
-    }
-
     partial void OnShowDebuggerChanged(bool value)
     {
         if (value)
@@ -318,8 +290,8 @@ public sealed partial class ZxSpectrumViewModel :
         _session.StepInstruction();
         RefreshPeripheralState();
         UpdateRomBadge();
-        _lastPresentedVersion = -1;
-        DispatchUi(PresentLatestFrameOnUi);
+        InvalidateFrame();
+        DispatchUi(PresentFrame);
         if (ShowDebugger)
         {
             Debugger.Refresh();
@@ -360,8 +332,8 @@ public sealed partial class ZxSpectrumViewModel :
         RefreshPeripheralState();
         UpdateRomBadge();
         SyncAudioFromSettings(_userSettingsService.Current);
-        _lastPresentedVersion = -1;
-        DispatchUi(PresentLatestFrameOnUi);
+        InvalidateFrame();
+        DispatchUi(PresentFrame);
         if (hitBreakpoint || _session.BreakpointHit)
         {
             StatusMessage = _localizationService.GetString("Emulator_BreakpointHitStatus");
@@ -387,8 +359,7 @@ public sealed partial class ZxSpectrumViewModel :
             StopLoop();
         }
 
-        _lastPresentedVersion = -1;
-        _frameBlender.Reset();
+        ResetFrameHistory();
         sessionAction();
         UpdateRomBadge();
         SyncAudioFromSettings(_userSettingsService.Current);
@@ -398,7 +369,7 @@ public sealed partial class ZxSpectrumViewModel :
             StatusMessage = _session.HasValidRoms ? string.Empty : MissingRomMessage();
         }
 
-        DispatchUi(PresentLatestFrameOnUi);
+        DispatchUi(PresentFrame);
         if (ShowDebugger)
         {
             Debugger.Refresh();
@@ -497,8 +468,8 @@ public sealed partial class ZxSpectrumViewModel :
             UpdateRomBadge();
             SyncAudioFromSettings(_userSettingsService.Current);
             RefreshPeripheralState();
-            _lastPresentedVersion = -1;
-            DispatchUi(PresentLatestFrameOnUi);
+            InvalidateFrame();
+            DispatchUi(PresentFrame);
             if (ShowDebugger)
             {
                 Debugger.Refresh();
@@ -590,8 +561,8 @@ public sealed partial class ZxSpectrumViewModel :
             UpdateRomBadge();
             SyncAudioFromSettings(_userSettingsService.Current);
             RefreshPeripheralState();
-            _lastPresentedVersion = -1;
-            DispatchUi(PresentLatestFrameOnUi);
+            InvalidateFrame();
+            DispatchUi(PresentFrame);
             if (ShowDebugger)
             {
                 Debugger.Refresh();
@@ -1003,15 +974,13 @@ public sealed partial class ZxSpectrumViewModel :
 
     protected override void OnPoweringOn()
     {
-        _lastPresentedVersion = -1;
-        _frameBlender.Reset();
-        _screenBitmap = null;
+        DiscardScreen();
 
         _session.Reset();
         UpdateRomBadge();
         SyncAudioFromSettings(_userSettingsService.Current);
         RefreshPeripheralState();
-        DispatchUi(PresentLatestFrameOnUi);
+        DispatchUi(PresentFrame);
     }
 
     protected override void OnPoweredOff()
@@ -1022,10 +991,7 @@ public sealed partial class ZxSpectrumViewModel :
         }
 
         RefreshMicrodriveState();
-        ScreenImage = null;
-        _screenBitmap = null;
-        _lastPresentedVersion = -1;
-        _frameBlender.Reset();
+        ClearScreen();
     }
 
     public bool InsertDisk(string filePath, int driveIndex = 0)
@@ -1105,21 +1071,18 @@ public sealed partial class ZxSpectrumViewModel :
 
     public bool SaveScreenshotToFile(string filePath)
     {
-        if (string.IsNullOrWhiteSpace(filePath)
-            || !_session.TryCopyLatestFrameForCapture(out uint[] pixels, out int width, out int height))
+        if (string.IsNullOrWhiteSpace(filePath))
         {
             return false;
         }
 
         try
         {
-            int pixelCount = width * height;
-            if (_frameBlender.PixelCount == pixelCount)
+            if (!TryComposeScreenshot(out uint[] pixels, out int width, out int height))
             {
-                _frameBlender.Compose(EnableFrameBlending, pixels.AsSpan(0, pixelCount));
+                return false;
             }
 
-            PngFrameExporter.ApplyPhosphorFilter(pixels.AsSpan(0, pixelCount), PhosphorMode);
             bool saved = PngFrameExporter.SaveBgra32(filePath, pixels, width, height);
             if (saved)
             {
@@ -1244,7 +1207,7 @@ public sealed partial class ZxSpectrumViewModel :
             IsRunning = false;
             ShowDebugger = true;
             Debugger.Refresh();
-            PresentLatestFrameOnUi();
+            PresentFrame();
             StatusMessage = _localizationService.GetString("Emulator_BreakpointHitStatus");
         });
     }
@@ -1266,7 +1229,7 @@ public sealed partial class ZxSpectrumViewModel :
             Controller.PollAndApply();
         }
 
-        PresentLatestFrameOnUi();
+        PresentFrame();
         RefreshPeripheralState();
         if (ShowDebugger && (++_debuggerRefreshDivider % 6 == 0))
         {
@@ -1288,37 +1251,12 @@ public sealed partial class ZxSpectrumViewModel :
         }
     }
 
-    private void PresentLatestFrameOnUi()
-    {
-        if (!IsPoweredOn)
-        {
-            return;
-        }
+    // ULA renders 352x296 (256x192 active paper/ink + overscan border), shown with the 4:3 CRT aspect ratio.
+    protected override bool TryCopyPublishedFrame(ref long version, ref uint[] destination, out int width, out int height) =>
+        _session.TryCopyPublishedFrame(ref version, ref destination, out width, out height);
 
-        if (_session.TryCopyPublishedFrame(ref _lastPresentedVersion, ref _uiFrameBuffer, out int width, out int height))
-        {
-            int pixelCount = width * height;
-            if (_presentFrameBuffer.Length != pixelCount)
-            {
-                _presentFrameBuffer = new uint[pixelCount];
-            }
-
-            _frameBlender.Push(_uiFrameBuffer.AsSpan(0, pixelCount), _lastPresentedVersion);
-            _frameBlender.Compose(EnableFrameBlending, _presentFrameBuffer.AsSpan(0, pixelCount));
-
-            PngFrameExporter.ApplyPhosphorFilter(_presentFrameBuffer.AsSpan(0, pixelCount), PhosphorMode);
-            if (_screenBitmap is null || _screenBitmap.PixelWidth != width || _screenBitmap.PixelHeight != height)
-            {
-                // ULA renders 352x296 (256x192 active paper/ink + overscan border).
-                // Scale vertical DPI so WPF presents the authentic 4:3 CRT aspect ratio with zero CPU cost.
-                double dpiY = 96.0 * (height * 4.0) / (width * 3.0);
-                _screenBitmap = new WriteableBitmap(width, height, 96.0, dpiY, PixelFormats.Bgra32, null);
-                ScreenImage = _screenBitmap;
-            }
-
-            _screenBitmap.WritePixels(new Int32Rect(0, 0, width, height), _presentFrameBuffer, width * 4, 0);
-        }
-    }
+    protected override bool TryCopyFrameForCapture(out uint[] pixels, out int width, out int height) =>
+        _session.TryCopyLatestFrameForCapture(out pixels, out width, out height);
 
     private void RefreshPeripheralState()
     {

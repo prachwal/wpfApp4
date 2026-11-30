@@ -1,3 +1,4 @@
+using WpfApp4.Services;
 using WpfApp4.ViewModels;
 using Xunit;
 
@@ -212,6 +213,30 @@ public sealed class MachineViewModelBaseTests
             seen);
     }
 
+    [Fact]
+    public void Screenshot_UsesThePhosphorFilterOnlyWhenTheMachineWantsIt()
+    {
+        using ScreenMachine machine = new();
+        machine.PhosphorMode = MonitorPhosphorMode.Green;
+        Assert.True(machine.Compose(out uint[] green, out _, out _));
+        Assert.Equal(0xFFFFFFFFu, green[0]);
+
+        machine.PhosphorMode = MonitorPhosphorMode.Amber;
+        Assert.True(machine.Compose(out uint[] amber, out _, out _));
+        Assert.NotEqual(0xFFFFFFFFu, amber[0]);
+    }
+
+    [Fact]
+    public void InitializingDisplayOptions_DrawsNothing()
+    {
+        using ScreenMachine machine = new();
+        machine.Initialize();
+        Assert.Equal(0, machine.DisplayChanges);
+
+        machine.PhosphorMode = MonitorPhosphorMode.Amber;
+        Assert.Equal(1, machine.DisplayChanges);
+    }
+
     /// <summary>Its own type: activity is kept per type, and no other test uses this one.</summary>
     private sealed class ActivityMachine : MachineViewModelBase
     {
@@ -226,6 +251,61 @@ public sealed class MachineViewModelBaseTests
         protected override double FramePeriodSeconds => 0.001;
 
         protected override bool StepLoopFrame() => false;
+
+        protected override bool TryCopyPublishedFrame(ref long version, ref uint[] destination, out int width, out int height)
+        {
+            width = 0;
+            height = 0;
+            return false;
+        }
+
+        protected override bool TryCopyFrameForCapture(out uint[] pixels, out int width, out int height)
+        {
+            pixels = [];
+            width = 0;
+            height = 0;
+            return false;
+        }
+    }
+
+    private sealed class ScreenMachine : MachineViewModelBase
+    {
+        public ScreenMachine() : base(null)
+        {
+        }
+
+        public override string Title => "screen";
+
+        public int DisplayChanges { get; private set; }
+
+        protected override string LoopThreadName => "screen-loop";
+
+        protected override double FramePeriodSeconds => 0.001;
+
+        protected override bool StepLoopFrame() => false;
+
+        protected override bool TryCopyPublishedFrame(ref long version, ref uint[] destination, out int width, out int height)
+        {
+            width = 0;
+            height = 0;
+            return false;
+        }
+
+        protected override bool TryCopyFrameForCapture(out uint[] pixels, out int width, out int height)
+        {
+            pixels = [0xFFFFFFFFu];
+            width = 1;
+            height = 1;
+            return true;
+        }
+
+        protected override bool FiltersPhosphor(MonitorPhosphorMode mode) => mode != MonitorPhosphorMode.Green;
+
+        protected override void OnDisplayOptionChanged(string propertyName) => DisplayChanges++;
+
+        public void Initialize() => InitializeDisplayOptions(true, MonitorPhosphorMode.Green);
+
+        public bool Compose(out uint[] pixels, out int width, out int height) => TryComposeScreenshot(out pixels, out width, out height);
     }
 
     private static void WaitUntil(Func<bool> condition) =>
@@ -296,6 +376,21 @@ public sealed class MachineViewModelBaseTests
 
             _ = Interlocked.Increment(ref _steps);
             return _break;
+        }
+
+        protected override bool TryCopyPublishedFrame(ref long version, ref uint[] destination, out int width, out int height)
+        {
+            width = 0;
+            height = 0;
+            return false;
+        }
+
+        protected override bool TryCopyFrameForCapture(out uint[] pixels, out int width, out int height)
+        {
+            pixels = [];
+            width = 0;
+            height = 0;
+            return false;
         }
 
         protected override bool PrepareLoop(CancellationToken cancellationToken)

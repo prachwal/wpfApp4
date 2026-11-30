@@ -43,11 +43,6 @@ public sealed partial class AmstradViewModel :
     private readonly ILocalizationService _localizationService;
     private readonly WinMmPcmPlayer _audioPlayer;
     private readonly Stopwatch _fpsWatch = Stopwatch.StartNew();
-    private uint[] _uiFrameBuffer = [];
-    private uint[] _presentFrameBuffer = [];
-    private WriteableBitmap? _screenBitmap;
-    private long _lastPresentedVersion = -1;
-    private readonly FrameBlender _frameBlender = new();
     private long _lastFpsFrameCount;
     private CpcSaveState? _quickSaveSlot;
     private int _debuggerRefreshDivider;
@@ -67,6 +62,7 @@ public sealed partial class AmstradViewModel :
         _session = session;
         _userSettingsService = userSettingsService;
         _localizationService = localizationService;
+        InitializeDisplayOptions(false, MonitorPhosphorMode.Color);
         _audioPlayer = new WinMmPcmPlayer(_session.ReadAudioSamples, _session.AudioSampleRate, "CPC-AyAudio");
 
         AvailableModels = [CpcModel.Cpc6128, CpcModel.Cpc464];
@@ -144,9 +140,6 @@ public sealed partial class AmstradViewModel :
     public partial bool ShowDebugger { get; set; }
 
     [ObservableProperty]
-    public partial ImageSource? ScreenImage { get; set; }
-
-    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasFloppyDrive))]
     [NotifyPropertyChangedFor(nameof(HasTapeDeck))]
     [NotifyPropertyChangedFor(nameof(SelectedProfileId))]
@@ -154,15 +147,6 @@ public sealed partial class AmstradViewModel :
 
     [ObservableProperty]
     public partial bool GreenMonitor { get; set; }
-
-    [ObservableProperty]
-    public partial MonitorPhosphorMode PhosphorMode { get; set; } = MonitorPhosphorMode.Color;
-
-    [ObservableProperty]
-    public partial bool ShowScanlines { get; set; }
-
-    [ObservableProperty]
-    public partial bool EnableFrameBlending { get; set; }
 
     [ObservableProperty]
     public partial bool IsRecordingWav { get; set; }
@@ -222,9 +206,7 @@ public sealed partial class AmstradViewModel :
 
         bool wasActive = IsLoopActive;
         StopLoop();
-        _screenBitmap = null;
-        _lastPresentedVersion = -1;
-        _frameBlender.Reset();
+        DiscardScreen();
 
         _session.Reconfigure(value);
         HasFloppyController = value.HasFloppy;
@@ -264,35 +246,7 @@ public sealed partial class AmstradViewModel :
             }
         }
 
-        PresentLatestFrameOnUi();
-    }
-
-    partial void OnPhosphorModeChanged(MonitorPhosphorMode value)
-    {
-        if (_isSyncing)
-        {
-            return;
-        }
-
-        bool shouldBeGreen = value == MonitorPhosphorMode.Green;
-        if (GreenMonitor != shouldBeGreen)
-        {
-            GreenMonitor = shouldBeGreen;
-        }
-
-        _lastPresentedVersion = -1;
-        PresentLatestFrameOnUi();
-    }
-
-    partial void OnEnableFrameBlendingChanged(bool value)
-    {
-        if (_isSyncing)
-        {
-            return;
-        }
-
-        _lastPresentedVersion = -1;
-        PresentLatestFrameOnUi();
+        PresentFrame();
     }
 
     public bool SelectProfile(string profileId)
@@ -358,7 +312,7 @@ public sealed partial class AmstradViewModel :
     {
         _ = _session.EnsureInitialized();
         _session.StepInstruction();
-        PresentLatestFrameOnUi();
+        PresentFrame();
         if (ShowDebugger)
         {
             Debugger.Refresh();
@@ -391,7 +345,7 @@ public sealed partial class AmstradViewModel :
     {
         _ = _session.EnsureInitialized();
         _ = _session.StepAndPublishFrame();
-        PresentLatestFrameOnUi();
+        PresentFrame();
         RefreshPeripheralState();
         UpdateRomBadge();
     }
@@ -410,12 +364,11 @@ public sealed partial class AmstradViewModel :
             StopLoop();
         }
 
-        _lastPresentedVersion = -1;
-        _frameBlender.Reset();
+        ResetFrameHistory();
         _session.Reset();
         UpdateRomBadge();
         RefreshPeripheralState();
-        PresentLatestFrameOnUi();
+        PresentFrame();
         if (ShowDebugger)
         {
             Debugger.Refresh();
@@ -529,8 +482,8 @@ public sealed partial class AmstradViewModel :
         {
             _session.RestoreSaveState(_quickSaveSlot);
             SyncModelAfterStateRestore();
-            _lastPresentedVersion = -1;
-            DispatchUi(PresentLatestFrameOnUi);
+            InvalidateFrame();
+            DispatchUi(PresentFrame);
             if (ShowDebugger)
             {
                 Debugger.Refresh();
@@ -577,8 +530,8 @@ public sealed partial class AmstradViewModel :
             CpcSaveState state = CpcSaveState.Deserialize(File.ReadAllBytes(filePath));
             _session.RestoreSaveState(state);
             SyncModelAfterStateRestore();
-            _lastPresentedVersion = -1;
-            DispatchUi(PresentLatestFrameOnUi);
+            InvalidateFrame();
+            DispatchUi(PresentFrame);
             if (ShowDebugger)
             {
                 Debugger.Refresh();
@@ -666,26 +619,9 @@ public sealed partial class AmstradViewModel :
 
     public bool SaveScreenshotToFile(string filePath)
     {
-        if (string.IsNullOrWhiteSpace(filePath))
+        if (string.IsNullOrWhiteSpace(filePath) || !TryComposeScreenshot(out uint[] pixels, out int width, out int height))
         {
             return false;
-        }
-
-        uint[] pixels = [];
-        if (!_session.TryCopyLatestFrame(ref pixels, out int width, out int height))
-        {
-            return false;
-        }
-
-        int pixelCount = width * height;
-        if (_frameBlender.PixelCount == pixelCount)
-        {
-            _frameBlender.Compose(EnableFrameBlending, pixels.AsSpan(0, pixelCount));
-        }
-
-        if (PhosphorMode is MonitorPhosphorMode.Amber or MonitorPhosphorMode.Monochrome)
-        {
-            PngFrameExporter.ApplyPhosphorFilter(pixels.AsSpan(0, pixelCount), PhosphorMode);
         }
 
         return PngFrameExporter.SaveBgra32(filePath, pixels, width, height);
@@ -780,22 +716,17 @@ public sealed partial class AmstradViewModel :
 
     protected override void OnPoweringOn()
     {
-        _lastPresentedVersion = -1;
-        _frameBlender.Reset();
-        _screenBitmap = null;
+        DiscardScreen();
 
         _session.Reset();
         UpdateRomBadge();
         RefreshPeripheralState();
-        DispatchUi(PresentLatestFrameOnUi);
+        DispatchUi(PresentFrame);
     }
 
     protected override void OnPoweredOff()
     {
-        ScreenImage = null;
-        _screenBitmap = null;
-        _lastPresentedVersion = -1;
-        _frameBlender.Reset();
+        ClearScreen();
     }
 
     public bool InsertDisk(string filePath, int driveIndex = 0)
@@ -933,7 +864,7 @@ public sealed partial class AmstradViewModel :
             Controller.PollAndApply();
         }
 
-        PresentLatestFrameOnUi();
+        PresentFrame();
         RefreshPeripheralState();
         if (ShowDebugger && (++_debuggerRefreshDivider % 6 == 0))
         {
@@ -954,39 +885,41 @@ public sealed partial class AmstradViewModel :
         }
     }
 
-    private void PresentLatestFrameOnUi()
+    // Amstrad CPC renders 768x272 (Mode 2 horizontal resolution × 272 PAL scanlines), shown with the 4:3 CRT aspect ratio.
+    protected override bool TryCopyPublishedFrame(ref long version, ref uint[] destination, out int width, out int height) =>
+        _session.TryCopyPublishedFrame(ref version, ref destination, out width, out height);
+
+    protected override bool TryCopyFrameForCapture(out uint[] pixels, out int width, out int height)
     {
-        if (!IsPoweredOn)
+        pixels = [];
+        return _session.TryCopyLatestFrame(ref pixels, out width, out height);
+    }
+
+    protected override bool FiltersPhosphor(MonitorPhosphorMode mode) => mode is MonitorPhosphorMode.Amber or MonitorPhosphorMode.Monochrome;
+
+    // The green monitor is the session's own mode: the phosphor choice keeps it in step, and both redraw at once.
+    protected override void OnDisplayOptionChanged(string propertyName)
+    {
+        if (_isSyncing)
         {
             return;
         }
 
-        if (_session.TryCopyPublishedFrame(ref _lastPresentedVersion, ref _uiFrameBuffer, out int width, out int height))
+        if (propertyName == nameof(PhosphorMode))
         {
-            int pixelCount = width * height;
-            if (_presentFrameBuffer.Length != pixelCount)
+            bool shouldBeGreen = PhosphorMode == MonitorPhosphorMode.Green;
+            if (GreenMonitor != shouldBeGreen)
             {
-                _presentFrameBuffer = new uint[pixelCount];
+                GreenMonitor = shouldBeGreen;
             }
 
-            _frameBlender.Push(_uiFrameBuffer.AsSpan(0, pixelCount), _lastPresentedVersion);
-            _frameBlender.Compose(EnableFrameBlending, _presentFrameBuffer.AsSpan(0, pixelCount));
-
-            if (PhosphorMode is MonitorPhosphorMode.Amber or MonitorPhosphorMode.Monochrome)
-            {
-                PngFrameExporter.ApplyPhosphorFilter(_presentFrameBuffer.AsSpan(0, pixelCount), PhosphorMode);
-            }
-
-            if (_screenBitmap is null || _screenBitmap.PixelWidth != width || _screenBitmap.PixelHeight != height)
-            {
-                // Amstrad CPC renders 768x272 (Mode 2 horizontal resolution × 272 PAL scanlines).
-                // Scale vertical DPI so WPF presents the authentic 4:3 CRT aspect ratio (768x576 DIPs) with zero CPU cost.
-                double dpiY = 96.0 * (height * 4.0) / (width * 3.0);
-                _screenBitmap = new WriteableBitmap(width, height, 96.0, dpiY, PixelFormats.Bgra32, null);
-                ScreenImage = _screenBitmap;
-            }
-
-            _screenBitmap.WritePixels(new Int32Rect(0, 0, width, height), _presentFrameBuffer, width * 4, 0);
+            InvalidateFrame();
+            PresentFrame();
+        }
+        else if (propertyName == nameof(EnableFrameBlending))
+        {
+            InvalidateFrame();
+            PresentFrame();
         }
     }
 
