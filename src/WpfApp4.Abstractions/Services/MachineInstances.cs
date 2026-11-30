@@ -39,6 +39,9 @@ public sealed class MachineInstance
 
     public string? ProfileId { get; internal set; }
 
+    /// <summary>The copy's own attached devices, as saved.</summary>
+    public string? Expansions { get; internal set; }
+
     /// <summary>The machine; null until it is first used, so that listing machines never creates one.</summary>
     public ViewModelBase? ViewModel { get; internal set; }
 
@@ -156,16 +159,28 @@ public sealed class MachineInstances : IDisposable
         }
 
         // The shared settings remember one profile per machine type, so each copy restores its own.
-        if (viewModel is IEmulatorProfileSelector selector)
+        if (viewModel is IEmulatorProfileSelector selector && instance.ProfileId is { } saved && saved != selector.SelectedProfileId)
         {
-            if (instance.ProfileId is { } saved && saved != selector.SelectedProfileId)
-            {
-                _ = selector.SelectProfile(saved);
-            }
-
-            viewModel.PropertyChanged += OnMachinePropertyChanged;
+            _ = selector.SelectProfile(saved);
         }
 
+        // After the profile: it decides which devices fit. One that cannot be attached now stays saved.
+        if (viewModel is IEmulatorCopyExpansions expansions && instance.Expansions is { } attached)
+        {
+            foreach (string id in attached.Split(','))
+            {
+                _ = expansions.SetExpansionAttached(id, true);
+            }
+        }
+
+        // A copy that never had a profile of its own keeps the one it started with.
+        if (viewModel is IEmulatorProfileSelector started && instance.ProfileId != started.SelectedProfileId)
+        {
+            instance.ProfileId = started.SelectedProfileId;
+            Save();
+        }
+
+        viewModel.PropertyChanged += OnMachinePropertyChanged;
         return viewModel;
     }
 
@@ -192,7 +207,7 @@ public sealed class MachineInstances : IDisposable
             if (available.FirstOrDefault(item => item.Id == saved.ModuleId) is { } machine
                 && !_items.Any(item => item.ModuleId == saved.ModuleId && item.Number == saved.Number))
             {
-                _items.Add(new MachineInstance(machine, saved.Number, saved.ProfileId));
+                _items.Add(new MachineInstance(machine, saved.Number, saved.ProfileId) { Expansions = saved.Expansions });
             }
         }
 
@@ -213,14 +228,31 @@ public sealed class MachineInstances : IDisposable
 
     private void OnMachinePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (_items?.FirstOrDefault(item => ReferenceEquals(item.ViewModel, sender)) is not { } instance)
+        {
+            return;
+        }
+
         // Each machine names its profile property differently; all of them start with "Selected".
         if (e.PropertyName?.StartsWith("Selected", StringComparison.Ordinal) == true
-            && _items?.FirstOrDefault(item => ReferenceEquals(item.ViewModel, sender)) is { } instance
             && sender is IEmulatorProfileSelector selector
             && instance.ProfileId != selector.SelectedProfileId)
         {
             instance.ProfileId = selector.SelectedProfileId;
             Save();
+        }
+
+        if (e.PropertyName == nameof(IEmulatorExpansionController.Expansions) && sender is IEmulatorCopyExpansions expansions)
+        {
+            string joined = string.Join(',', expansions.Expansions
+                .Where(item => item.IsAttached && expansions.CopyExpansionIds.Contains(item.Id))
+                .Select(item => item.Id));
+            string? attached = joined.Length == 0 ? null : joined;
+            if (instance.Expansions != attached)
+            {
+                instance.Expansions = attached;
+                Save();
+            }
         }
     }
 
@@ -229,7 +261,7 @@ public sealed class MachineInstances : IDisposable
     private async Task SaveAsync()
     {
         HashSet<string> loadable = [.. Available.Select(item => item.Id)];
-        MachineSetting[] current = [.. Load().Select(item => new MachineSetting(item.ModuleId, item.Number, item.ProfileId))];
+        MachineSetting[] current = [.. Load().Select(item => new MachineSetting(item.ModuleId, item.Number, item.ProfileId, item.Expansions))];
         try
         {
             _ = await _settings.UpdateAsync(

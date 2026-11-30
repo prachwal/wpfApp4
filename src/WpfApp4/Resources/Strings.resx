@@ -1348,6 +1348,21 @@
   <data name="Zx_ErrorMdrEmpty" xml:space="preserve">
     <value>The Microdrive is empty.</value>
   </data>
+  <data name="Zx_NetConnect" xml:space="preserve">
+    <value>ZX Net lead</value>
+  </data>
+  <data name="Zx_NetHeld" xml:space="preserve">
+    <value>The net is held: another machine is stopped in its debugger. Run it to go on.</value>
+  </data>
+  <data name="Zx_NetUnplugged" xml:space="preserve">
+    <value>Lead unplugged</value>
+  </data>
+  <data name="Zx_NetPluggedFormat" xml:space="preserve">
+    <value>On the net: other machines with the lead plugged in: {0}</value>
+  </data>
+  <data name="Zx_NetHint" xml:space="preserve">
+    <value>Plug the lead into at least two ZX Spectrums with Interface 1 and run them. Station number: FORMAT "n";1. Send to station 2: SAVE *"n";2. Receive from station 1: LOAD *"n";1.</value>
+  </data>
   <data name="Zx_ErrorMdrInUse" xml:space="preserve">
     <value>The cartridge “{0}” is already in another Microdrive (of this or another ZX Spectrum). Eject it there first.</value>
   </data>

@@ -4,7 +4,8 @@ using WpfApp4.Services;
 namespace WpfApp4.Configuration;
 
 /// <summary>A saved start page machine; <see cref="Number"/> tells copies of one machine apart.</summary>
-public sealed record MachineSetting(string ModuleId, int Number, string? ProfileId = null);
+/// <param name="Expansions">Comma separated ids of the copy's own attached devices (see IEmulatorCopyExpansions), or null.</param>
+public sealed record MachineSetting(string ModuleId, int Number, string? ProfileId = null, string? Expansions = null);
 
 public sealed record UserSettings
 {

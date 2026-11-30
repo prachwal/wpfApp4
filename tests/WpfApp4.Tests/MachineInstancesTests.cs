@@ -138,6 +138,48 @@ public sealed class MachineInstancesTests
     }
 
     [Fact]
+    public void ACopyRemembersItsProfile_EvenWhenItNeverChangedIt()
+    {
+        MemorySettings settings = new();
+        using ServiceProvider provider = BuildProvider(settings);
+        MachineInstances machines = provider.GetRequiredService<MachineInstances>();
+        IEmulatorProfileSelector machine = (IEmulatorProfileSelector)machines.Open(machines.Add("zxspectrum"));
+
+        // Opened with whatever the shared setting gave it: that is this copy's profile from now on.
+        Assert.Equal(machine.SelectedProfileId, Assert.Single(settings.Current.Machines).ProfileId);
+    }
+
+    [Fact]
+    public void TheZxNetLead_StaysWithItsCopy_AcrossARestart()
+    {
+        MemorySettings settings = new();
+        using (ServiceProvider provider = BuildProvider(settings))
+        {
+            MachineInstances machines = provider.GetRequiredService<MachineInstances>();
+            IEmulatorExpansionController first = (IEmulatorExpansionController)machines.Open(machines.Add("zxspectrum"));
+            _ = machines.Open(machines.Add("zxspectrum"));
+            if (!first.SetExpansionAttached("interface1", true))
+            {
+                return; // no Interface 1 ROM here
+            }
+
+            Assert.True(first.SetExpansionAttached("zxnet", true));
+        }
+
+        using ServiceProvider restarted = BuildProvider(settings);
+        MachineInstances restored = restarted.GetRequiredService<MachineInstances>();
+        bool[] plugged =
+        [
+            .. restored.Items.Select(item => ((IEmulatorExpansionController)restored.Open(item)).Expansions.Single(e => e.Id == "zxnet").IsAttached)
+        ];
+        Assert.Equal([true, false], plugged);
+
+        // Unplugging is remembered too, and a removed machine takes its lead with it.
+        Assert.True(((IEmulatorExpansionController)restored.Open(restored.Items[0])).SetExpansionAttached("zxnet", false));
+        Assert.All(settings.Current.Machines, saved => Assert.Null(saved.Expansions));
+    }
+
+    [Fact]
     public void Remove_FreesTheNumber_AndKeepsMachinesOfUnloadedModules()
     {
         MemorySettings settings = new();

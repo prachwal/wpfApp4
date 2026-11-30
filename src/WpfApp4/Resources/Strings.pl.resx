@@ -1348,6 +1348,21 @@
   <data name="Zx_ErrorMdrEmpty" xml:space="preserve">
     <value>W napędzie Microdrive nie ma kartridża.</value>
   </data>
+  <data name="Zx_NetConnect" xml:space="preserve">
+    <value>Kabel sieci ZX Net</value>
+  </data>
+  <data name="Zx_NetHeld" xml:space="preserve">
+    <value>Sieć wstrzymana: inna maszyna stoi w debuggerze. Uruchom ją, aby ruszyć dalej.</value>
+  </data>
+  <data name="Zx_NetUnplugged" xml:space="preserve">
+    <value>Kabel odłączony</value>
+  </data>
+  <data name="Zx_NetPluggedFormat" xml:space="preserve">
+    <value>W sieci: inne maszyny z podłączonym kablem: {0}</value>
+  </data>
+  <data name="Zx_NetHint" xml:space="preserve">
+    <value>Podłącz kabel w co najmniej dwóch ZX Spectrum z Interface 1 i uruchom je. Numer stacji: FORMAT "n";1. Wysyłanie do stacji 2: SAVE *"n";2. Odbiór od stacji 1: LOAD *"n";1.</value>
+  </data>
   <data name="Zx_ErrorMdrInUse" xml:space="preserve">
     <value>Kartridż „{0}” jest już w innym napędzie Microdrive (w tej albo innej kopii ZX Spectrum). Najpierw go stamtąd wyjmij.</value>
   </data>

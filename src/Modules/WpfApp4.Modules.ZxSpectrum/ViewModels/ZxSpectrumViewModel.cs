@@ -33,7 +33,7 @@ public sealed partial class ZxSpectrumViewModel :
     IEmulatorDisplayOptions,
     IEmulatorSpeedController,
     IEmulatorJoystickController,
-    IEmulatorExpansionController,
+    IEmulatorCopyExpansions,
     IEmulatorMicrodriveController,
     IEmulatorProfileSelector,
     IEmulatorStateController,
@@ -529,8 +529,55 @@ public sealed partial class ZxSpectrumViewModel :
         new(MelodikExpansionId, "Melodik", CanAttachMelodik, CanAttachMelodik && IsMelodikAttached,
             CanAttachMelodik ? null : "The selected model has a built-in AY."),
         new(Interface1ExpansionId, "ZX Interface 1", CanAttachInterface1, CanAttachInterface1 && IsInterface1Attached,
-            Interface1UnavailableReason)
+            Interface1UnavailableReason),
+        new(ZxNetExpansionId, "ZX Net", CanConnectZxNet, IsZxNetConnected,
+            CanConnectZxNet ? null : "The ZX Net socket is on the Interface 1: attach it first.")
     ];
+
+    public bool CanConnectZxNet => CanAttachInterface1 && IsInterface1Attached;
+
+    /// <summary>The network lead belongs to this copy: plugging every new Spectrum into the net would be wrong.</summary>
+    public IReadOnlyList<string> CopyExpansionIds => [ZxNetExpansionId];
+
+    private bool _netLeadWasAttached;
+
+    /// <summary>The network lead. Plugging it does not reset the machine; the station number is set in BASIC.</summary>
+    public bool IsZxNetConnected
+    {
+        get => _session.IsNetCableAttached;
+        set
+        {
+            if (value != IsZxNetConnected && _session.SetNetCableAttached(value))
+            {
+                RefreshZxNet();
+            }
+        }
+    }
+
+    /// <summary>Who else is on the line; the other machines' cables change it, so it is polled with the peripherals.</summary>
+    [ObservableProperty]
+    public partial string ZxNetStatusText { get; set; } = string.Empty;
+
+    private void RefreshZxNet()
+    {
+        if (_session.IsNetCableAttached && !CanConnectZxNet)
+        {
+            _ = _session.SetNetCableAttached(false); // the socket left with the interface
+        }
+
+        ZxNetStatusText = !_session.IsNetCableAttached
+            ? _localizationService.GetString("Zx_NetUnplugged")
+            : _session.IsNetHeldByAnother ? _localizationService.GetString("Zx_NetHeld")
+            : _localizationService.Format("Zx_NetPluggedFormat", _session.NetPeerCount);
+        if (_netLeadWasAttached != _session.IsNetCableAttached)
+        {
+            _netLeadWasAttached = _session.IsNetCableAttached;
+            OnPropertyChanged(nameof(Expansions)); // saved with the start page tile
+        }
+
+        OnPropertyChanged(nameof(IsZxNetConnected));
+        OnPropertyChanged(nameof(CanConnectZxNet));
+    }
 
     public bool SetExpansionAttached(string id, bool attached)
     {
@@ -544,7 +591,11 @@ public sealed partial class ZxSpectrumViewModel :
                 return true;
             case Interface1ExpansionId when CanAttachInterface1:
                 IsInterface1Attached = attached;
+                RefreshZxNet();
                 return true;
+            case ZxNetExpansionId when CanConnectZxNet:
+                IsZxNetConnected = attached;
+                return IsZxNetConnected == attached;
             default:
                 return false;
         }
@@ -576,6 +627,7 @@ public sealed partial class ZxSpectrumViewModel :
     public bool CanAttachMelodik => !_session.SelectedModel.HasAy;
 
     private const string Interface1ExpansionId = "interface1";
+    private const string ZxNetExpansionId = "zxnet";
     private const string Interface1SettingKey = "zxspectrum.interface1";
 
     public bool CanAttachInterface1 => _session.ModelSupportsInterface1 && _session.HasInterface1Rom;
@@ -841,6 +893,7 @@ public sealed partial class ZxSpectrumViewModel :
 
     protected override void OnPoweredOff()
     {
+        _session.ReleaseNetHold();
         if (!_session.FlushMicrodrives(out ZxError? saveError))
         {
             _ = CompleteMicrodriveOperation(false, saveError);
@@ -1081,6 +1134,7 @@ public sealed partial class ZxSpectrumViewModel :
 
     private void RefreshPeripheralState()
     {
+        RefreshZxNet();
         RefreshMicrodriveState();
         HasFloppyDrive = _session.SelectedModel.HasFloppyDrive;
         IsBetaDiskDrive = _session.SelectedModel.HasBetaDisk;

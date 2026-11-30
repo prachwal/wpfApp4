@@ -19,7 +19,7 @@ public readonly record struct ZxTapeState(bool HasTape, bool IsPlaying, string? 
 /// frame stepping across the Sinclair/Amstrad Spectrum, Pentagon 128 and Timex models, double-buffered BGRA frame publishing,
 /// Beeper + AY-3-8912 audio streaming, .tap cassette deck, 8x5 keyboard matrix, and Kempston joystick.
 /// </summary>
-public sealed class ZxSpectrumEmulatorSession : IMediaHolder, IDisposable, IWavRecordingSession, IMachineDebugSession
+public sealed partial class ZxSpectrumEmulatorSession : IMediaHolder, IDisposable, IWavRecordingSession, IMachineDebugSession
 {
     public const int FrameWidth = ZxUla.FrameWidth;
     public const int FrameHeight = ZxUla.FrameHeight;
@@ -96,6 +96,7 @@ public sealed class ZxSpectrumEmulatorSession : IMediaHolder, IDisposable, IWavR
 
     public void Reset()
     {
+        ReleaseNetHold(); // before _sync: the net lock comes first
         lock (_sync)
         {
             BreakpointHit = false;
@@ -139,49 +140,68 @@ public sealed class ZxSpectrumEmulatorSession : IMediaHolder, IDisposable, IWavR
 
     public bool StepAndPublishFrame()
     {
+        if (_netCable)
+        {
+            lock (_sync)
+            {
+                if (!EnsureInitializedUnsafe())
+                {
+                    return false;
+                }
+            }
+
+            return StepOnNet();
+        }
+
         lock (_sync)
         {
-            BreakpointHit = false;
             if (!EnsureInitializedUnsafe())
             {
+                BreakpointHit = false;
                 return false;
             }
 
-            if (_breakpoints.Count == 0)
-            {
-                RunResult result = _built!.Machine.Run(SelectedModel.FrameTStates, CancellationToken.None);
-                TotalCycles = _built.Machine.TotalCpuCycles;
-                PublishFrameUnsafe();
-                return result.Reason == StopReason.BreakpointHit;
-            }
-
-            if (!TryGetBusAndCpuUnsafe(out _, out CpuZ80? cpu))
-            {
-                return false;
-            }
-
-            long frameCycles = 0;
-            long frameBudget = SelectedModel.FrameTStates;
-            while (frameCycles < frameBudget)
-            {
-                RunResult stepResult = _built!.Machine.Run(1, CancellationToken.None);
-                if (stepResult.CyclesExecuted <= 0)
-                {
-                    break;
-                }
-
-                frameCycles += stepResult.CyclesExecuted;
-                if (_breakpoints.Contains((ushort)cpu!.ProgramCounter))
-                {
-                    BreakpointHit = true;
-                    break;
-                }
-            }
-
-            TotalCycles = _built!.Machine.TotalCpuCycles;
-            PublishFrameUnsafe();
-            return BreakpointHit;
+            return StepAloneUnsafe();
         }
+    }
+
+    private bool StepAloneUnsafe()
+    {
+        BreakpointHit = false;
+        if (_breakpoints.Count == 0)
+        {
+            RunResult result = _built!.Machine.Run(SelectedModel.FrameTStates, CancellationToken.None);
+            TotalCycles = _built.Machine.TotalCpuCycles;
+            PublishFrameUnsafe();
+            return result.Reason == StopReason.BreakpointHit;
+        }
+
+        if (!TryGetBusAndCpuUnsafe(out _, out CpuZ80? cpu))
+        {
+            return false;
+        }
+
+        long frameCycles = 0;
+        long frameBudget = SelectedModel.FrameTStates;
+        while (frameCycles < frameBudget)
+        {
+            RunResult stepResult = _built!.Machine.Run(1, CancellationToken.None);
+            if (stepResult.CyclesExecuted <= 0)
+            {
+                break;
+            }
+
+            frameCycles += stepResult.CyclesExecuted;
+            if (_breakpoints.Contains((ushort)cpu!.ProgramCounter))
+            {
+                BreakpointHit = true;
+                break;
+            }
+        }
+
+        TotalCycles = _built!.Machine.TotalCpuCycles;
+        PublishFrameUnsafe();
+        return BreakpointHit;
     }
 
     public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
@@ -262,6 +282,21 @@ public sealed class ZxSpectrumEmulatorSession : IMediaHolder, IDisposable, IWavR
 
     public void StepInstruction()
     {
+        if (_netCable)
+        {
+            lock (_sync)
+            {
+                BreakpointHit = false;
+                if (!EnsureInitializedUnsafe())
+                {
+                    return;
+                }
+            }
+
+            StepInstructionOnNet();
+            return;
+        }
+
         lock (_sync)
         {
             BreakpointHit = false;
@@ -1546,6 +1581,7 @@ public sealed class ZxSpectrumEmulatorSession : IMediaHolder, IDisposable, IWavR
 
     public void Dispose()
     {
+        _ = SetNetCableAttached(false);
         SaveMicrodrivesBeforeExit();
         MediaLocks.Unregister(this);
 

@@ -277,7 +277,7 @@ najpierw sprawdzić, czy `send_text` potrafi je wprowadzić (`CAT`, `FORMAT` i `
 | 2 ✅ | zapis, `FORMAT`, nowy kartridż, trwałość | scenariusz z p. 4 przechodzi |
 | 3 | 8 napędów w UI i MCP, zapis stanu, +2 po weryfikacji | kopiowanie między napędami |
 
-Poza zakresem: RS-232 i ZX Net. **[D]** Odczyt `$F7` zwraca `$FF`, zapis jest ignorowany; zachowania portu
+Poza zakresem: RS-232. ZX Net opisuje [zx-net.md](zx-net.md): bez kabla odczyt `$F7` pokazuje linię w spoczynku (`$FE`). Wcześniejsze założenie **[D]**: odczyt `$F7` zwraca `$FF`, zapis jest ignorowany; zachowania portu
 bez urządzeń nie potwierdzono **[?]**.
 
 ## 6. Otwarte pytania

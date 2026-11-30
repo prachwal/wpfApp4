@@ -74,6 +74,16 @@ public interface IEmulatorExpansionController
     bool SetExpansionAttached(string id, bool attached);
 }
 
+/// <summary>
+/// Expansion devices that belong to one copy of a machine rather than to the machine type: the start page saves which
+/// of them are attached with the tile and attaches them again. The machine raises PropertyChanged for
+/// <see cref="IEmulatorExpansionController.Expansions"/> when one of them changes.
+/// </summary>
+public interface IEmulatorCopyExpansions : IEmulatorExpansionController
+{
+    IReadOnlyList<string> CopyExpansionIds { get; }
+}
+
 /// <summary>One drive of a Microdrive chain. <see cref="Index"/> is zero based (BASIC drive = index + 1).</summary>
 public sealed record EmulatorMicrodrive(
     int Index, string? CartridgeName, int SectorCount, bool IsMotorOn, bool IsWriteProtected, bool HasUnsavedChanges);

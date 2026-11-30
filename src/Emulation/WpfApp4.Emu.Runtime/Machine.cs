@@ -97,6 +97,14 @@ public sealed class Machine
         return cycles;
     }
 
+    /// <summary>Lets time pass with the processor held (an external WAIT): the clock and the devices go on.</summary>
+    public void Idle(int cycles)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(cycles);
+        long executed = 0;
+        Advance(cycles, ref executed);
+    }
+
     public RunResult Run(long cpuCycleBudget, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(cpuCycleBudget);
