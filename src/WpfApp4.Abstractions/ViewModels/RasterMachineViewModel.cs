@@ -171,10 +171,21 @@ public abstract partial class RasterMachineViewModel :
 
     public override void OnNavigatedTo()
     {
-        if (IsPoweredOn)
+        EnterScreen();
+        if (!IsPoweredOn)
+        {
+            return;
+        }
+
+        if (!IsLoopActive)
         {
             _ = Start();
+            return;
         }
+
+        // It ran in the background: keep it running or paused as it is.
+        Present();
+        StartPresentTimer();
     }
 
     public override bool PowerOn()
@@ -215,7 +226,10 @@ public abstract partial class RasterMachineViewModel :
         if (HasPresentTimer)
         {
             StartLoop();
-            StartPresentTimer();
+            if (IsOnScreen)
+            {
+                StartPresentTimer();
+            }
         }
 
         return true;
@@ -438,6 +452,9 @@ public abstract partial class RasterMachineViewModel :
     protected override bool StepLoopFrame() => _session.StepFrame();
 
     protected override bool UsesPreciseTiming => false;
+
+    // Off screen there is no present tick to notice the breakpoint; on screen the tick also opens the debugger.
+    protected override void OnBreakpointHit() => DispatchUi(() => IsRunning = false);
 
     /// <summary>Status shown when a profile cannot be selected.</summary>
     protected virtual string DescribeUnavailableProfile(string profileId) => string.Empty;

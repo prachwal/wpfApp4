@@ -23,6 +23,7 @@ public enum MachineActivity
 /// <summary>
 /// The lifecycle every emulated machine shares: power, run and pause, the emulation thread with its frame pacing,
 /// the UI present timer and disposal. A machine supplies one frame step, its exact frame period and the hooks.
+/// A machine keeps running when its view is left: only the picture, the sound and the precise pacing stop.
 /// </summary>
 public abstract partial class MachineViewModelBase : ViewModelBase, IDisposable
 {
@@ -34,6 +35,7 @@ public abstract partial class MachineViewModelBase : ViewModelBase, IDisposable
     private Thread? _loopThread;
     private volatile bool _runRequested;
     private volatile bool _unlimited;
+    private volatile bool _isOnScreen;
     private long _framesCompleted;
 
     /// <param name="presentDispatcher">The UI dispatcher that drives <see cref="OnPresentTick"/>; null in tests without one.</param>
@@ -98,6 +100,14 @@ public abstract partial class MachineViewModelBase : ViewModelBase, IDisposable
     }
 
     protected bool IsLoopActive => _loopThread is not null;
+
+    /// <summary>True while the machine's own view is shown. Only then is it drawn and heard.</summary>
+    public bool IsOnScreen => _isOnScreen;
+
+    /// <summary>For sound or other work that must follow <see cref="IsOnScreen"/> and does not use the audio hooks.</summary>
+    protected virtual void OnScreenChanged()
+    {
+    }
 
     protected bool HasPresentTimer => _presentTimer is not null;
 
@@ -167,22 +177,37 @@ public abstract partial class MachineViewModelBase : ViewModelBase, IDisposable
 
     public override void OnNavigatedTo()
     {
+        EnterScreen();
         if (!IsPoweredOn)
         {
             return;
         }
 
-        IsRunning = true;
-        _runRequested = true;
-        BeginRun();
+        if (!IsLoopActive)
+        {
+            RequestRun();
+            BeginRun();
+            return;
+        }
+
+        // It ran in the background: keep it running or paused as it is, and give it picture and sound again.
+        SetAudioPaused(!IsRunRequested || IsUnlimited);
+        StartAudio();
+        DispatchUi(StartPresentTimer);
     }
 
     public override void OnNavigatedFrom()
     {
+        _isOnScreen = false;
         _presentTimer?.Stop();
         StopAudio();
-        StopLoop();
-        IsRunning = false;
+        OnScreenChanged();
+    }
+
+    protected void EnterScreen()
+    {
+        _isOnScreen = true;
+        OnScreenChanged();
     }
 
     public virtual bool PowerOn()
@@ -220,9 +245,16 @@ public abstract partial class MachineViewModelBase : ViewModelBase, IDisposable
             return PowerOn();
         }
 
-        IsRunning = true;
-        _runRequested = true;
-        SetAudioPaused(IsUnlimited);
+        RequestRun();
+        if (!IsLoopActive && HasPresentTimer)
+        {
+            BeginRun(); // started without its view ever being opened (start page menu, MCP)
+        }
+        else
+        {
+            SetAudioPaused(IsUnlimited);
+        }
+
         return true;
     }
 
@@ -240,13 +272,20 @@ public abstract partial class MachineViewModelBase : ViewModelBase, IDisposable
         return true;
     }
 
-    /// <summary>Starts audio, the emulation thread and the present timer. Safe to call while they already run.</summary>
+    /// <summary>Starts the emulation thread, and on screen also audio and the present timer. Safe to call while they run.</summary>
     protected void BeginRun()
     {
         SetAudioPaused(IsUnlimited);
-        StartAudio();
+        if (IsOnScreen)
+        {
+            StartAudio();
+        }
+
         StartLoop();
-        DispatchUi(StartPresentTimer);
+        if (IsOnScreen)
+        {
+            DispatchUi(StartPresentTimer);
+        }
     }
 
     /// <summary>Marks the machine as running again without touching audio or the thread.</summary>
@@ -393,7 +432,8 @@ public abstract partial class MachineViewModelBase : ViewModelBase, IDisposable
 
     private void WaitUntil(long deadline, long remaining, WaitHandle cancelled, CancellationToken token)
     {
-        if (!UsesPreciseTiming)
+        // No spin wait in the background: nobody hears the jitter, and several spinning machines would load the processor.
+        if (!UsesPreciseTiming || !IsOnScreen)
         {
             _ = cancelled.WaitOne(TimeSpan.FromSeconds((double)remaining / Stopwatch.Frequency));
             return;

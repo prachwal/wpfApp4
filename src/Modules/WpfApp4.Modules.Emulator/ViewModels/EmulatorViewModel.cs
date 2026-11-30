@@ -903,6 +903,17 @@ public sealed partial class EmulatorViewModel :
         return base.PowerOn();
     }
 
+    public override bool Start()
+    {
+        // The first start can come without the view (start page menu, MCP): it needs the same boot as opening it.
+        if (IsPoweredOn && !IsLoopActive && HasPresentTimer)
+        {
+            PrepareBoot(!_hasBootedOnce);
+        }
+
+        return base.Start();
+    }
+
     protected override void StartAudio() => _audioPlayer.Start();
 
     protected override void StopAudio() => _audioPlayer.Stop();

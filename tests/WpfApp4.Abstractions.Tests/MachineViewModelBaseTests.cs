@@ -16,23 +16,56 @@ public sealed class MachineViewModelBaseTests
     }
 
     [Fact]
-    public void NavigatedTo_StartsTheLoop_NavigatedFrom_StopsIt_AndReturningResumes()
+    public void LeavingTheView_KeepsTheMachineRunning_ButSilent_AndReturningRestoresSound()
     {
         using FakeMachine machine = new();
-
         machine.OnNavigatedTo();
         WaitUntil(() => machine.Steps > 0);
+        Assert.True(machine.IsOnScreen);
 
         machine.OnNavigatedFrom();
-        Assert.False(machine.IsRunning);
-        Assert.False(machine.LoopActive);
         int stepsAfterLeaving = machine.Steps;
-        Thread.Sleep(50);
-        Assert.Equal(stepsAfterLeaving, machine.Steps);
-        Assert.Contains("StopAudio", machine.Calls);
+        WaitUntil(() => machine.Steps > stepsAfterLeaving + 3);
+        Assert.False(machine.IsOnScreen);
+        Assert.True(machine.IsRunning);
+        Assert.Equal("StopAudio", machine.Calls.Last(call => call is "StartAudio" or "StopAudio"));
 
         machine.OnNavigatedTo();
-        WaitUntil(() => machine.Steps > stepsAfterLeaving);
+        Assert.Equal("StartAudio", machine.Calls.Last(call => call is "StartAudio" or "StopAudio"));
+    }
+
+    [Fact]
+    public void APausedMachine_StaysPaused_WhenItsViewIsOpenedAgain()
+    {
+        using FakeMachine machine = new();
+        machine.OnNavigatedTo();
+        WaitUntil(() => machine.Steps > 0);
+        machine.Stop();
+        machine.OnNavigatedFrom();
+
+        machine.OnNavigatedTo();
+        Thread.Sleep(50);
+        int paused = machine.Steps;
+        Thread.Sleep(50);
+
+        Assert.False(machine.IsRunning);
+        Assert.Equal(paused, machine.Steps);
+    }
+
+    /// <summary>Restarts happen off screen too (the start page menu, MCP): they must not make a hidden machine audible.</summary>
+    [Fact]
+    public void OffScreen_NothingStartsTheSound()
+    {
+        using FakeMachine machine = new();
+        machine.OnNavigatedTo();
+        machine.OnNavigatedFrom();
+        int starts = machine.Calls.Count(call => call == "StartAudio");
+
+        machine.RestartForTest();
+        machine.Stop();
+        machine.Start();
+
+        Assert.Equal(starts, machine.Calls.Count(call => call == "StartAudio"));
     }
 
     [Fact]
@@ -163,7 +196,8 @@ public sealed class MachineViewModelBaseTests
         try
         {
             machine.OnNavigatedTo();
-            machine.OnNavigatedFrom();
+            machine.OnNavigatedFrom(); // leaving the view changes nothing: it keeps running
+            machine.Stop();
             machine.PowerOff();
             machine.PowerOn();
             machine.Dispose();
@@ -233,6 +267,13 @@ public sealed class MachineViewModelBaseTests
         public int Steps => Volatile.Read(ref _steps);
 
         public bool LoopActive => IsLoopActive;
+
+        public void RestartForTest()
+        {
+            StopLoop();
+            RequestRun();
+            BeginRun();
+        }
 
         public int[] StepThreadIds()
         {

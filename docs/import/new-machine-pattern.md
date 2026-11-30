@@ -32,6 +32,10 @@ Numery linii z 2026-11-28; szukaj po `Atari800` / `atari800`.
   `StepLoopFrame`, dokładny `FramePeriodSeconds` (z zegara i liczby cykli, nie z całkowitej liczby klatek; jeśli stara się
   nie zmieniać w trakcie pętli, policz go w `PrepareLoop`), zaczepy dźwięku i `OnPoweringOn` / `OnPoweredOff` /
   `OnDisposing`. Prosta maszyna rastrowa dostaje to przez `RasterMachineViewModel`.
+- **Maszyna działa w tle** po wyjściu z widoku; zatrzymują się tylko obraz, dźwięk i dokładny pacing. Dźwięk włączaj
+  wyłącznie przez zaczepy bazy (`StartAudio` woła ją tylko na ekranie). Odtwarzacz sterowany inaczej musi sprawdzać
+  `IsOnScreen` i reagować na `OnScreenChanged` (wzór: `CbmViewModel`). Wszystko, co robisz w `OnPresentTick`, w tle nie
+  działa, więc nie może to być coś, od czego zależy stan maszyny.
 - Prosta maszyna z obrazem bitmapowym i CPU 6502: sesja implementuje `IRasterMachineSession`, ViewModel dziedziczy
   po `RasterMachineViewModel` (zasilanie, pętla, ekran, stany, PNG, debugger), a widokiem jest wspólny
   `RasterMachineView`; moduł daje tylko panel boczny w `Tag` (wzór: `Apple1Templates.xaml`).

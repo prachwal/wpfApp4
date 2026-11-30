@@ -291,15 +291,28 @@ public abstract partial class CbmViewModel :
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
-        if (e?.PropertyName == nameof(IsRunning) && _player is not null)
+        if (e?.PropertyName == nameof(IsRunning))
         {
-            if (IsRunning)
-            {
-                _player.Start();
-            }
-
-            _player.SetPaused(!IsRunning);
+            UpdatePlayer();
         }
+    }
+
+    protected override void OnScreenChanged() => UpdatePlayer();
+
+    private void UpdatePlayer()
+    {
+        if (_player is null)
+        {
+            return;
+        }
+
+        bool audible = IsRunning && IsOnScreen;
+        if (audible)
+        {
+            _player.Start();
+        }
+
+        _player.SetPaused(!audible);
     }
 
     protected virtual string DiskFilterKey => "Cbm_DiskFilter";
