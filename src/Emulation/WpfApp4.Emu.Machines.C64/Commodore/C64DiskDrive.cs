@@ -526,6 +526,14 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
         {
             return FinishSave(cpu, bus, 72); // DISK FULL
         }
+        catch (ArgumentException exception) when (exception.ParamName == "name")
+        {
+            return FinishSave(cpu, bus, 33); // SYNTAX ERROR: no usable name once converted to PETSCII
+        }
+        catch (InvalidDataException)
+        {
+            return FinishSave(cpu, bus, 25); // WRITE ERROR: the chain of the file being replaced is corrupt
+        }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             return FinishSave(cpu, bus, 63); // FILE EXISTS / błąd zapisu
