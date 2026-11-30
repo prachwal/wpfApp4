@@ -292,7 +292,7 @@ public sealed partial class MsxViewModel :
             Filter = "MSX Disk Images (*.dsk;*.img)|*.dsk;*.img|All files (*.*)|*.*"
         };
 
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             _ = InsertDisk(dialog.FileName);
         }
@@ -311,7 +311,7 @@ public sealed partial class MsxViewModel :
             Filter = "MSX Cartridge ROMs (*.rom)|*.rom|All files (*.*)|*.*"
         };
 
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             _ = LoadCartridge(dialog.FileName);
         }
@@ -388,7 +388,7 @@ public sealed partial class MsxViewModel :
             FileName = $"{MachineId}-{DateTime.Now:yyyyMMdd-HHmmss}.png"
         };
 
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             _ = SaveScreenshotToFile(dialog.FileName);
         }

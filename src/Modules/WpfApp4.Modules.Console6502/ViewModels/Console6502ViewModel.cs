@@ -79,7 +79,7 @@ public sealed partial class Console6502ViewModel : RasterMachineViewModel, IEmul
 
         ushort? start = TryParseAddress(StartAddressHex, out ushort parsed) ? parsed : null;
         OpenFileDialog dialog = new() { Filter = Loc.GetString("Console6502_ProgramFilter") };
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             _ = LoadProgram(dialog.FileName, load, start);
         }

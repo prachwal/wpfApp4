@@ -293,7 +293,7 @@ public sealed partial class Atari800ViewModel :
             Filter = "Atari ATR Disk Images (*.atr)|*.atr|All files (*.*)|*.*"
         };
 
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             _ = InsertDisk(dialog.FileName);
         }
@@ -312,7 +312,7 @@ public sealed partial class Atari800ViewModel :
             Filter = "Atari Cartridges (*.car;*.rom;*.bin)|*.car;*.rom;*.bin|All files (*.*)|*.*"
         };
 
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             _ = InsertCartridge(dialog.FileName);
         }
@@ -396,7 +396,7 @@ public sealed partial class Atari800ViewModel :
             FileName = $"{MachineId}-{DateTime.Now:yyyyMMdd-HHmmss}.png"
         };
 
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             _ = SaveScreenshotToFile(dialog.FileName);
         }

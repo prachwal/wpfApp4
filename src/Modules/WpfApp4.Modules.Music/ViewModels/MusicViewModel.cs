@@ -255,7 +255,7 @@ public sealed partial class MusicViewModel : ViewModelBase, IDisposable
             Filter = $"All supported music ({allExts})|{allExts}|{perFormat}|All files (*.*)|*.*"
         };
 
-        if (dialog.ShowDialog() == true && dialog.FileNames.Length > 0)
+        if (FileDialogs.Show(dialog) && dialog.FileNames.Length > 0)
         {
             MusicPlaylistItem? firstAdded = null;
             foreach (string file in dialog.FileNames)

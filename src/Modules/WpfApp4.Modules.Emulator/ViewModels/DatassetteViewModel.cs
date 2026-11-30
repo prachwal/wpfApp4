@@ -92,7 +92,7 @@ public sealed partial class DatassetteViewModel : ObservableObject
             Filter = "C64 Tape Images (*.tap;*.t64;*.tzx)|*.tap;*.t64;*.tzx|All files (*.*)|*.*"
         };
 
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             LoadTapeFromPath(dialog.FileName);
         }

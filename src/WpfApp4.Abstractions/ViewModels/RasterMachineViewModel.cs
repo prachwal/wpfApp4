@@ -447,7 +447,7 @@ public abstract partial class RasterMachineViewModel :
     private void CaptureScreenshot()
     {
         SaveFileDialog dialog = new() { Filter = "PNG (*.png)|*.png", FileName = $"{MachineId}.png" };
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             _ = SaveScreenshotToFile(dialog.FileName);
         }

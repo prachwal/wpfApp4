@@ -127,7 +127,7 @@ public sealed partial class Drive1541ViewModel : ObservableObject
             Filter = filter
         };
 
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             LoadDiskFromPath(dialog.FileName);
         }

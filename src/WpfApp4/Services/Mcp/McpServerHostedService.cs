@@ -15,6 +15,7 @@ using Microsoft.Extensions.Options;
 using WpfApp4.Configuration;
 using WpfApp4.Modules;
 using WpfApp4.RasterDisplay;
+using WpfApp4.ViewModels;
 
 namespace WpfApp4.Services.Mcp;
 
@@ -461,12 +462,35 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     ["order"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("desc", "asc"), ["default"] = "desc" }
                 }
             }),
+            BuildToolSchema("machines_control", "The machines on the start page: list them (with the types that can be added), add one (the same type may be added many times), open its page, or remove it.", new JsonObject
+            {
+                ["type"] = "object",
+                ["properties"] = new JsonObject
+                {
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("list", "add", "open", "remove") },
+                    ["type"] = new JsonObject { ["type"] = "string", ["description"] = "add: a machine type from 'types' in the response, such as 'vic20' or 'c64'." },
+                    ["instanceId"] = new JsonObject { ["type"] = "string", ["description"] = "open, remove: an id from 'machines', such as 'vic20-2'." },
+                    ["force"] = new JsonObject { ["type"] = "boolean", ["description"] = "remove: required for a machine that is running or paused; its memory and unsaved media are lost." }
+                },
+                ["required"] = new JsonArray("action")
+            }),
+            BuildToolSchema("file_dialog", "Native file and folder dialogs cannot be clicked. Call 'answer' first, then click the button that opens the dialog: it takes the answer and is not shown. Covers every file dialog in the application. 'status' says what the last one did.", new JsonObject
+            {
+                ["type"] = "object",
+                ["properties"] = new JsonObject
+                {
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("answer", "cancel_next", "status", "clear") },
+                    ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "answer: absolute path of the file or folder to choose. An open dialog needs an existing one." },
+                    ["overwrite"] = new JsonObject { ["type"] = "boolean", ["description"] = "answer: allow a save dialog to replace an existing file." }
+                },
+                ["required"] = new JsonArray("action")
+            }),
             BuildToolSchema("emulator_media", "Control floppy disk, cassette tape, cartridge and Microdrive slots on an active or named emulator (C64, Amstrad CPC, etc.).", new JsonObject
             {
                 ["type"] = "object",
                 ["properties"] = new JsonObject
                 {
-                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502', 'apple1', 'cpm', 'trs80', 'vic20', 'plus4', 'pet'). A second copy on the start page is 'vic20-2' and so on (see 'machines' in app_get_state); naming a type that is not on the start page adds it. Defaults to the active emulator view." },
+                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502', 'apple1', 'cpm', 'trs80', 'vic20', 'plus4', 'pet'). A second copy on the start page is 'vic20-2' and so on (see 'machines' in app_get_state); an action on a type that is not on the start page adds it, a read-only one (status, screenshot, serial_read, debug_inspect, debug_read_memory) is refused. Defaults to the active emulator view." },
                     ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "disk_insert", "disk_eject", "tape_load", "tape_play", "tape_record", "tape_stop", "tape_rewind", "tape_eject", "cartridge_insert", "cartridge_eject", "microdrive_insert", "microdrive_eject", "microdrive_new", "microdrive_save", "microdrive_protect", "program_load") },
                     ["loadAddress"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 65535, ["description"] = "program_load: RAM address for the raw program (console6502: below $8000; cpm: a .COM file at 256)." },
                     ["startAddress"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 65535, ["description"] = "program_load: start address; defaults to loadAddress." },
@@ -481,7 +505,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 ["type"] = "object",
                 ["properties"] = new JsonObject
                 {
-                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502', 'apple1', 'cpm', 'trs80', 'vic20', 'plus4', 'pet'). A second copy on the start page is 'vic20-2' and so on (see 'machines' in app_get_state); naming a type that is not on the start page adds it. Defaults to the active emulator view." },
+                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502', 'apple1', 'cpm', 'trs80', 'vic20', 'plus4', 'pet'). A second copy on the start page is 'vic20-2' and so on (see 'machines' in app_get_state); an action on a type that is not on the start page adds it, a read-only one (status, screenshot, serial_read, debug_inspect, debug_read_memory) is refused. Defaults to the active emulator view." },
                     ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "power_on", "power_off", "start", "stop", "send_text", "reset", "screenshot", "wav_start", "wav_stop", "select_profile", "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close", "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect", "debug_read_memory", "set_display", "set_speed", "set_joystick", "set_expansion", "serial_attach", "serial_send", "serial_read", "serial_clear", "serial_configure", "serial_interface") },
                     ["text"] = new JsonObject { ["type"] = "string", ["description"] = "Text/command to type into the emulator (e.g. '|CPM\\r' or 'DIR\\r'). apple1: also pastes whole listings; '\\f' presses CLEAR SCREEN. trs80: '\\f' is the CLEAR key, '\\u001b' BREAK. vic20 and plus4: '\\f' is CLR, '\\u001b' RUN/STOP, arrow characters move the cursor; keys without a character in braces: {F1}..{F8}, {HELP}, {HOME}, {CLR}, {DEL}, {INST}, {UP}, {DOWN}, {LEFT}, {RIGHT}, {CTRL+x}, {CBM+x}. pet: the same '\\f', '\\u001b' and arrows, {HOME}, {CLR}, {DEL}, {INST}; it has no CTRL or C=, so a text with those is refused. Profile superpet-6809 starts the Waterloo menu (type a language name, e.g. 'basic\\r', with its language disk inserted); its screenText is ASCII. In Waterloo capital letters are typed with Shift for you; in microAPL send APL symbols as Unicode (e.g. '+/\u2373 4'), screenText shows them the same way." },
                     ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Target file path for screenshot (.png), wav_start (.wav), or save_state/load_state." },
@@ -534,6 +558,8 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 "screen_screenshot" => await HandleScreenScreenshotAsync(args, cancellationToken).ConfigureAwait(false),
                 "renderer_capture" => HandleRendererCapture(args),
                 "logs_read" => await HandleLogsReadAsync(args, cancellationToken).ConfigureAwait(false),
+                "machines_control" => await RunOnUiAsync(() => HandleMachinesControl(args), cancellationToken).ConfigureAwait(false),
+                "file_dialog" => HandleFileDialog(args),
                 "emulator_media" => await RunOnUiAsync(() => HandleEmulatorMedia(args), cancellationToken).ConfigureAwait(false),
                 "emulator_control" => await RunOnUiAsync(() => HandleEmulatorControl(args), cancellationToken).ConfigureAwait(false),
                 _ => throw new KeyNotFoundException($"Unknown MCP tool '{toolName}'.")
@@ -566,8 +592,8 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
 
     private object HandleEmulatorMedia(JsonObject args)
     {
-        IEmulatorRuntimeController controller = ResolveEmulatorController(args);
         string action = GetOptionalString(args, "action") ?? "status";
+        IEmulatorRuntimeController controller = ResolveEmulatorController(args, mayAdd: !IsReadOnlyAction(action));
         string? filePath = GetOptionalString(args, "filePath");
         int driveIndex = GetOptionalInt(args, "driveIndex") ?? 0;
 
@@ -633,8 +659,8 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
 
     private object HandleEmulatorControl(JsonObject args)
     {
-        IEmulatorRuntimeController controller = ResolveEmulatorController(args);
         string action = GetOptionalString(args, "action") ?? "status";
+        IEmulatorRuntimeController controller = ResolveEmulatorController(args, mayAdd: !IsReadOnlyAction(action));
         string? text = GetOptionalString(args, "text");
         string? filePath = GetOptionalString(args, "filePath");
         string? profileId = GetOptionalString(args, "profileId");
@@ -983,12 +1009,16 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         return true;
     }
 
-    private IEmulatorRuntimeController ResolveEmulatorController(JsonObject args)
+    // Looking at a machine must not change the start page.
+    private static bool IsReadOnlyAction(string action) =>
+        action.ToLowerInvariant() is "status" or "screenshot" or "serial_read" or "debug_inspect" or "debug_read_memory";
+
+    private IEmulatorRuntimeController ResolveEmulatorController(JsonObject args, bool mayAdd)
     {
         string? machineId = GetOptionalString(args, "machineId");
         if (_serviceProvider.GetService<MachineInstances>() is { Available.Count: > 0 } machines)
         {
-            return ResolveMachine(machines, machineId);
+            return ResolveMachine(machines, machineId, mayAdd);
         }
 
         List<IEmulatorRuntimeController> controllers = [.. _serviceProvider.GetServices<IEmulatorRuntimeController>()];
@@ -1017,10 +1047,10 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
     private static string InstanceId(MachineInstance machine) => machine.WithNumber(BaseMachineId(machine.ModuleId));
 
     /// <summary>
-    /// Only the start page's machines are controlled. Asking for a machine type that is not there adds it, so that every
-    /// loaded machine stays reachable and visible to the user.
+    /// Only the start page's machines are controlled. An action on a machine type that is not there adds it; a read-only
+    /// one is refused instead.
     /// </summary>
-    private IEmulatorRuntimeController ResolveMachine(MachineInstances machines, string? machineId)
+    private IEmulatorRuntimeController ResolveMachine(MachineInstances machines, string? machineId, bool mayAdd)
     {
         MachineInstance? target;
         if (!string.IsNullOrWhiteSpace(machineId))
@@ -1033,7 +1063,10 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     ?? throw new KeyNotFoundException(
                         $"Emulator '{machineId}' not found. Machines: {string.Join(", ", machines.Items.Select(InstanceId))}. "
                         + $"Types that can be added: {string.Join(", ", machines.Available.Select(item => BaseMachineId(item.Id)))}.");
-                target = machines.FirstOrAdd(type.ViewModelType);
+                target = mayAdd
+                    ? machines.FirstOrAdd(type.ViewModelType)
+                    : machines.Items.Where(item => item.ModuleId == type.Id).MinBy(item => item.Number)
+                        ?? throw new KeyNotFoundException($"'{machineId}' is not on the start page. Add it with machines_control.");
             }
         }
         else if (_navigationService.CurrentViewModel is IEmulatorRuntimeController active)
@@ -1042,7 +1075,9 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         }
         else
         {
-            target = machines.Items.Count > 0 ? machines.Items[0] : machines.Add(machines.Available[0].Id);
+            target = machines.Items.Count > 0 ? machines.Items[0]
+                : mayAdd ? machines.Add(machines.Available[0].Id)
+                : throw new KeyNotFoundException("The start page has no machines. Add one with machines_control.");
         }
 
         return (IEmulatorRuntimeController)machines.Open(target);
@@ -1052,6 +1087,116 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         _serviceProvider.GetService<MachineInstances>()?.Items.FirstOrDefault(item => ReferenceEquals(item.ViewModel, controller)) is { } machine
             ? InstanceId(machine)
             : null;
+
+    private object HandleMachinesControl(JsonObject args)
+    {
+        MachineInstances machines = _serviceProvider.GetService<MachineInstances>()
+            ?? throw new InvalidOperationException("The machine list is not available.");
+        string action = (GetOptionalString(args, "action") ?? "list").ToLowerInvariant();
+        string? changed = null;
+        switch (action)
+        {
+            case "list":
+                break;
+            case "add":
+                string type = GetOptionalString(args, "type") ?? throw new ArgumentException("Parameter 'type' is required for add.");
+                ModuleNavigationDescriptor added = machines.Available.FirstOrDefault(
+                    item => string.Equals(BaseMachineId(item.Id), type, StringComparison.OrdinalIgnoreCase))
+                    ?? throw new KeyNotFoundException(
+                        $"Unknown machine type '{type}'. Types: {string.Join(", ", machines.Available.Select(item => BaseMachineId(item.Id)))}.");
+                changed = InstanceId(machines.Add(added.Id));
+                break;
+            case "open":
+                MachineInstance opened = RequireInstance(machines, args);
+                changed = InstanceId(opened);
+                _ = _navigationService.NavigateToAsync(opened.Machine.ViewModelType, opened);
+                break;
+            case "remove":
+                RemoveMachine(machines, RequireInstance(machines, args), GetOptionalBool(args, "force") == true);
+                changed = GetOptionalString(args, "instanceId");
+                break;
+            default:
+                throw new ArgumentException($"Unsupported machines_control action '{action}'.");
+        }
+
+        return new
+        {
+            success = true,
+            action,
+            instanceId = changed,
+            machines = machines.Items.Select(DescribeMachine).ToArray(),
+            types = machines.Available.Select(item => BaseMachineId(item.Id)).ToArray()
+        };
+    }
+
+    private static MachineInstance RequireInstance(MachineInstances machines, JsonObject args)
+    {
+        string id = GetOptionalString(args, "instanceId") ?? throw new ArgumentException("Parameter 'instanceId' is required.");
+        return machines.Items.FirstOrDefault(item => string.Equals(InstanceId(item), id, StringComparison.OrdinalIgnoreCase))
+            ?? throw new KeyNotFoundException($"No machine '{id}'. Machines: {string.Join(", ", machines.Items.Select(InstanceId))}.");
+    }
+
+    // 'force' stands for the confirmation dialog the start page shows.
+    private void RemoveMachine(MachineInstances machines, MachineInstance machine, bool force)
+    {
+        if (!force && machine.ViewModel is MachineViewModelBase { Activity: not MachineActivity.Off })
+        {
+            throw new InvalidOperationException(
+                $"'{InstanceId(machine)}' is running or paused; removing it loses its memory and unsaved media. Pass force: true.");
+        }
+
+        // Its page must not stay on screen after the machine is disposed.
+        if (machine.ViewModel is not null && ReferenceEquals(_navigationService.CurrentViewModel, machine.ViewModel))
+        {
+            Type home = _moduleCatalog.GetModule("home")?.GetNavigationItems() is [var page, ..]
+                ? page.ViewModelType
+                : throw new InvalidOperationException("Open another page before removing the machine on screen.");
+            _navigationService.NavigateTo(home);
+        }
+
+        _ = machines.Remove(machine);
+    }
+
+    private static object DescribeMachine(MachineInstance machine) => new
+    {
+        instanceId = InstanceId(machine),
+        moduleId = machine.ModuleId,
+        profileId = machine.ProfileId,
+        created = machine.ViewModel is not null,
+        activity = ((machine.ViewModel as MachineViewModelBase)?.Activity ?? MachineActivity.Off).ToString()
+    };
+
+    private static object HandleFileDialog(JsonObject args)
+    {
+        string action = (GetOptionalString(args, "action") ?? "status").ToLowerInvariant();
+        switch (action)
+        {
+            case "answer":
+                FileDialogs.AnswerNext(
+                    GetOptionalString(args, "filePath") ?? throw new ArgumentException("Parameter 'filePath' is required for answer."),
+                    GetOptionalBool(args, "overwrite") == true);
+                break;
+            case "cancel_next":
+                FileDialogs.AnswerNext(null);
+                break;
+            case "clear":
+                FileDialogs.Clear();
+                break;
+            case "status":
+                break;
+            default:
+                throw new ArgumentException($"Unsupported file_dialog action '{action}'.");
+        }
+
+        return new
+        {
+            success = true,
+            action,
+            pending = FileDialogs.HasPendingAnswer,
+            expiresAfterSeconds = (int)FileDialogs.AnswerLifetime.TotalSeconds,
+            lastOutcome = FileDialogs.LastOutcome
+        };
+    }
 
     private static JsonObject HandleResourcesList() => new()
     {
@@ -1104,8 +1249,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         currentViewModel = _navigationService.CurrentViewModel?.GetType().FullName,
         logDirectory = _logReaderService.LogDirectory,
         mcpEndpoint = EndpointUri?.ToString(),
-        machines = _serviceProvider.GetService<MachineInstances>()?.Items.ToArray()
-            .Select(m => new { instanceId = InstanceId(m), moduleId = m.ModuleId, profileId = m.ProfileId, created = m.ViewModel is not null }).ToArray(),
+        machines = _serviceProvider.GetService<MachineInstances>()?.Items.ToArray().Select(DescribeMachine).ToArray(),
         modules = _moduleCatalog.LoadedModules.Select(m => new { m.Id, m.Name, m.Order }).ToArray(),
         commands = _commandRegistry.Commands.Select(c => new { c.Id, c.Title, c.Category, shortcut = c.ShortcutGesture }).ToArray()
     };

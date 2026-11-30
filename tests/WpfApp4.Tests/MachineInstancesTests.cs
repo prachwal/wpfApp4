@@ -1,10 +1,12 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using WpfApp4.Configuration;
 using WpfApp4.Modules;
 using WpfApp4.Services;
+using WpfApp4.Services.Mcp;
 using WpfApp4.Services.Modules;
 using WpfApp4.ViewModels;
 using Xunit;
@@ -164,5 +166,57 @@ public sealed class MachineInstancesTests
         _ = machines.Remove(first);
         Assert.False(await navigation.GoBackAsync());
         Assert.Single(machines.Items);
+    }
+
+    [Fact]
+    public async Task Mcp_ManagesTheMachines_AndLookingAddsNothing()
+    {
+        using ServiceProvider provider = BuildProvider(new MemorySettings());
+        MachineInstances machines = provider.GetRequiredService<MachineInstances>();
+        using McpServerHostedService server = new(
+            Options.Create(new AppOptions()),
+            NullLogger<McpServerHostedService>.Instance,
+            new NoLogs(),
+            new NavigationService(provider, NullLogger<NavigationService>.Instance, machines),
+            new CommandRegistry(),
+            provider.GetRequiredService<IModuleCatalog>(),
+            provider.GetRequiredService<ILocalizationService>(),
+            new ThemeService(),
+            new AppVersionProvider(),
+            provider);
+
+        Assert.True((await Call(server, "emulator_control", """{"action":"status","machineId":"vic20"}""")).IsError);
+        Assert.True((await Call(server, "emulator_media", """{"action":"status"}""")).IsError);
+        Assert.Empty(machines.Items);
+
+        Assert.False((await Call(server, "machines_control", """{"action":"add","type":"vic20"}""")).IsError);
+        Assert.Contains("vic20-2", (await Call(server, "machines_control", """{"action":"add","type":"vic20"}""")).Text, StringComparison.Ordinal);
+        Assert.False((await Call(server, "machines_control", """{"action":"add","type":"c64"}""")).IsError);
+        Assert.Equal(["vic20", "vic20-2", "emulator"], machines.Items.Select(item => item.Key));
+
+        // A running machine needs force, as the start page asks for confirmation.
+        Assert.False((await Call(server, "emulator_control", """{"action":"start","machineId":"vic20-2"}""")).IsError);
+        Assert.True((await Call(server, "machines_control", """{"action":"remove","instanceId":"vic20-2"}""")).IsError);
+        Assert.Equal(3, machines.Items.Count);
+        Assert.False((await Call(server, "machines_control", """{"action":"remove","instanceId":"vic20-2","force":true}""")).IsError);
+        Assert.False((await Call(server, "machines_control", """{"action":"remove","instanceId":"c64"}""")).IsError);
+        Assert.Equal(["vic20"], machines.Items.Select(item => item.Key));
+    }
+
+    private static async Task<(bool IsError, string Text)> Call(McpServerHostedService server, string tool, string arguments)
+    {
+        string response = await server.HandleJsonRpcAsync(
+            $$$"""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"{{{tool}}}","arguments":{{{arguments}}}}}""");
+        System.Text.Json.Nodes.JsonNode result = System.Text.Json.Nodes.JsonNode.Parse(response)!["result"]!;
+        return (result["isError"]?.GetValue<bool>() == true, result["content"]![0]!["text"]!.GetValue<string>());
+    }
+
+    private sealed class NoLogs : ILogReaderService
+    {
+        public string LogDirectory => string.Empty;
+
+        public Task<IReadOnlyList<LogEntry>> ReadLogsAsync(
+            LogLevel? minimumLevel = null, string? searchText = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<LogEntry>>([]);
     }
 }

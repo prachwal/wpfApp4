@@ -148,7 +148,7 @@ public sealed partial class CpmViewModel : RasterMachineViewModel, IEmulatorProg
     private void MountFolder()
     {
         OpenFolderDialog dialog = new();
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             _ = InsertDisk(dialog.FolderName);
         }
@@ -161,7 +161,7 @@ public sealed partial class CpmViewModel : RasterMachineViewModel, IEmulatorProg
     private void LoadProgramFile()
     {
         OpenFileDialog dialog = new() { Filter = Loc.GetString("Cpm_ProgramFilter") };
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             _ = LoadProgram(dialog.FileName, CpmMachine.ProgramAddress);
         }

@@ -292,7 +292,7 @@ public sealed partial class Apple1ViewModel : RasterMachineViewModel, IEmulatorE
     private void OpenListing()
     {
         OpenFileDialog dialog = new() { Filter = Loc.GetString("Apple1_ListingFilter") };
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             _ = LoadListingFile(dialog.FileName);
         }
@@ -318,7 +318,7 @@ public sealed partial class Apple1ViewModel : RasterMachineViewModel, IEmulatorE
     private void InsertTape()
     {
         OpenFileDialog dialog = new() { Filter = Loc.GetString("Apple1_TapeFilter") };
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             _ = LoadTape(dialog.FileName);
         }
@@ -328,7 +328,7 @@ public sealed partial class Apple1ViewModel : RasterMachineViewModel, IEmulatorE
     private void NewTape()
     {
         SaveFileDialog dialog = new() { Filter = Loc.GetString("Apple1_TapeFilter"), OverwritePrompt = false, FileName = "apple1-tape.wav" };
-        if (dialog.ShowDialog() != true)
+        if (!FileDialogs.Show(dialog))
         {
             return;
         }

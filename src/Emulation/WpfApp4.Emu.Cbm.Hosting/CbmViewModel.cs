@@ -395,7 +395,7 @@ public abstract partial class CbmViewModel :
     protected OpenFileDialog? AskForFile(string filterKey, bool multiselect = false)
     {
         OpenFileDialog dialog = new() { Filter = Loc.GetString(filterKey), Multiselect = multiselect };
-        return dialog.ShowDialog() == true ? dialog : null;
+        return FileDialogs.Show(dialog) ? dialog : null;
     }
 
     [RelayCommand]
@@ -423,7 +423,7 @@ public abstract partial class CbmViewModel :
     private void NewTape()
     {
         SaveFileDialog dialog = new() { Filter = Loc.GetString("Cbm_TapeFilter"), OverwritePrompt = false, FileName = $"{MachineId}-tape.tap" };
-        if (dialog.ShowDialog() != true)
+        if (!FileDialogs.Show(dialog))
         {
             return;
         }

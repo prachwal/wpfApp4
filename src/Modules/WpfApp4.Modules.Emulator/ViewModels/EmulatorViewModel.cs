@@ -571,7 +571,7 @@ public sealed partial class EmulatorViewModel :
             Filter = "PNG Image (*.png)|*.png"
         };
 
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             SaveScreenshotToFile(dialog.FileName);
             ActionStatusText = _localizationService.Format("Emulator_ScreenshotSavedFormat", Path.GetFileName(dialog.FileName));

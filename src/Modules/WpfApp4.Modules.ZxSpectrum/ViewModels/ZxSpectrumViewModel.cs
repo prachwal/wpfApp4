@@ -340,7 +340,7 @@ public sealed partial class ZxSpectrumViewModel :
             Filter = "ZX Spectrum Tape Images (*.tap;*.tzx)|*.tap;*.tzx|All files (*.*)|*.*"
         };
 
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             _ = LoadTape(dialog.FileName);
         }
@@ -358,7 +358,7 @@ public sealed partial class ZxSpectrumViewModel :
                 : "ZX Spectrum +3 Disk Images (*.dsk)|*.dsk|All files (*.*)|*.*"
         };
 
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             _ = InsertDisk(dialog.FileName);
         }
@@ -460,7 +460,7 @@ public sealed partial class ZxSpectrumViewModel :
             FileName = $"{MachineId}-{DateTime.Now:yyyyMMdd-HHmmss}.png"
         };
 
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             _ = SaveScreenshotToFile(dialog.FileName);
         }
@@ -708,7 +708,7 @@ public sealed partial class ZxSpectrumViewModel :
             OverwritePrompt = false // an existing file is never overwritten
         };
 
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             _ = CreateMicrodriveCartridge(0, dialog.FileName);
         }
@@ -747,7 +747,7 @@ public sealed partial class ZxSpectrumViewModel :
             Filter = "Microdrive cartridge (*.mdr)|*.mdr|All files (*.*)|*.*"
         };
 
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             _ = InsertMicrodriveCartridge(0, dialog.FileName);
         }

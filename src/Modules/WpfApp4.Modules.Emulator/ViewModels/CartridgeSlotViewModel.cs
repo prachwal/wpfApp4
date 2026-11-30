@@ -99,7 +99,7 @@ public sealed partial class CartridgeSlotViewModel : ObservableObject
             Filter = "C64 Cartridges (*.crt;*.bin)|*.crt;*.bin|All files (*.*)|*.*"
         };
 
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             LoadCartridgeFromPath(dialog.FileName);
         }

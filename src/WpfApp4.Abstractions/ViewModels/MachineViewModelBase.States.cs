@@ -1,3 +1,4 @@
+using WpfApp4.Services;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -215,7 +216,7 @@ public abstract partial class MachineViewModelBase
             Filter = description.Value.Filter,
         };
 
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             _ = SaveStateToFile(dialog.FileName);
         }
@@ -239,7 +240,7 @@ public abstract partial class MachineViewModelBase
             Filter = description.Value.Filter,
         };
 
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             _ = LoadStateFromFile(dialog.FileName);
         }

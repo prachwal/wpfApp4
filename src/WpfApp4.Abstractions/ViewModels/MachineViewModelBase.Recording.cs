@@ -94,7 +94,7 @@ public abstract partial class MachineViewModelBase
             DefaultExt = ".wav",
         };
 
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             _ = StartWavRecording(dialog.FileName);
         }

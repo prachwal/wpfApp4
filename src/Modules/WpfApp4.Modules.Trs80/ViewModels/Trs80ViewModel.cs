@@ -161,7 +161,7 @@ public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorEx
     internal void ChooseDisk(int drive)
     {
         OpenFileDialog dialog = new() { Filter = Loc.GetString("Trs80_DiskFilter") };
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             _ = InsertDisk(dialog.FileName, drive);
         }
@@ -443,7 +443,7 @@ public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorEx
     private void InsertTapeFile()
     {
         OpenFileDialog dialog = new() { Filter = Loc.GetString("Trs80_TapeFilter") };
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             _ = LoadTape(dialog.FileName);
         }
@@ -453,7 +453,7 @@ public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorEx
     private void NewTape()
     {
         SaveFileDialog dialog = new() { Filter = Loc.GetString("Trs80_TapeFilter"), OverwritePrompt = false, FileName = "trs80-tape.wav" };
-        if (dialog.ShowDialog() != true)
+        if (!FileDialogs.Show(dialog))
         {
             return;
         }

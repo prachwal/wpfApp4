@@ -301,7 +301,7 @@ public sealed partial class KayproViewModel :
             Filter = "Kaypro CP/M Disk Images (*.img;*.ima;*.dsk;*.raw;*.bin)|*.img;*.ima;*.dsk;*.raw;*.bin|All files (*.*)|*.*"
         };
 
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             _ = InsertDisk(dialog.FileName, driveIndex);
         }
@@ -382,7 +382,7 @@ public sealed partial class KayproViewModel :
             FileName = $"{MachineId}-{DateTime.Now:yyyyMMdd-HHmmss}.png"
         };
 
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             _ = SaveScreenshotToFile(dialog.FileName);
         }

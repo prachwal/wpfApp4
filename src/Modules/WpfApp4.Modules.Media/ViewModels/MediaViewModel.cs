@@ -204,7 +204,7 @@ public sealed partial class MediaViewModel : ViewModelBase
             Filter = $"All supported images ({allExts})|{allExts}|{perFormat}|All files (*.*)|*.*"
         };
 
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             byte[] data = File.ReadAllBytes(dialog.FileName);
             LoadImageBytes(dialog.FileName, data);
@@ -227,7 +227,7 @@ public sealed partial class MediaViewModel : ViewModelBase
             Filter = "Commodore PRG (*.prg)|*.prg|All files (*.*)|*.*"
         };
 
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             string name = Path.GetFileNameWithoutExtension(dialog.FileName).ToUpperInvariant();
             if (name.Length > 16) name = name[..16];
@@ -254,7 +254,7 @@ public sealed partial class MediaViewModel : ViewModelBase
             Filter = "All files (*.*)|*.*"
         };
 
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             ReadOnlyMemory<byte> raw = _currentImage.ReadEntry(SelectedEntry);
             File.WriteAllBytes(dialog.FileName, raw.ToArray());
@@ -302,7 +302,7 @@ public sealed partial class MediaViewModel : ViewModelBase
             Filter = "Commodore D64 (*.d64)|*.d64|All files (*.*)|*.*"
         };
 
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             File.WriteAllBytes(dialog.FileName, _currentRawBytes);
             _currentFilePath = dialog.FileName;

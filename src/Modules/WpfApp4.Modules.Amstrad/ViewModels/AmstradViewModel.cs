@@ -338,7 +338,7 @@ public sealed partial class AmstradViewModel :
             Filter = "Amstrad CPC Disk Images (*.dsk)|*.dsk|All files (*.*)|*.*"
         };
 
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             _ = InsertDisk(dialog.FileName);
         }
@@ -360,7 +360,7 @@ public sealed partial class AmstradViewModel :
             Filter = "Amstrad CPC Tape Images (*.cdt;*.wav)|*.cdt;*.wav|All files (*.*)|*.*"
         };
 
-        if (dialog.ShowDialog() == true)
+        if (FileDialogs.Show(dialog))
         {
             _ = LoadTape(dialog.FileName);
         }
@@ -484,7 +484,7 @@ public sealed partial class AmstradViewModel :
             Filter = "PNG Image (*.png)|*.png"
         };
 
-        if (dialog.ShowDialog() == true && SaveScreenshotToFile(dialog.FileName))
+        if (FileDialogs.Show(dialog) && SaveScreenshotToFile(dialog.FileName))
         {
             StatusMessage = _localizationService.Format("Emulator_ScreenshotSavedFormat", Path.GetFileName(dialog.FileName));
         }

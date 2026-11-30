@@ -96,7 +96,7 @@ public sealed partial class WpfFileDialogService : IFileDialogService
         };
 
         Window? owner = GetActiveOwner();
-        bool? result = owner is not null ? dialog.ShowDialog(owner) : dialog.ShowDialog();
+        bool? result = FileDialogs.Show(dialog, owner);
         if (result != true || string.IsNullOrWhiteSpace(dialog.FolderName))
         {
             return null;
@@ -131,10 +131,10 @@ public sealed partial class WpfFileDialogService : IFileDialogService
         }
     }
 
-    private static bool? ShowDialog(CommonDialog dialog)
+    private static bool? ShowDialog(CommonItemDialog dialog)
     {
         Window? owner = GetActiveOwner();
-        return owner is not null ? dialog.ShowDialog(owner) : dialog.ShowDialog();
+        return FileDialogs.Show(dialog, owner);
     }
 
     private static Window? GetActiveOwner()
