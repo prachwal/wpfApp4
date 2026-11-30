@@ -33,18 +33,19 @@
 
 ### Task 1: One shared WinMM audio player
 
+**Correction:** `src/WpfApp4.Abstractions/Services/WinMmPcmPlayer.cs` already is this shared player (identical to the copies but for the thread name). Use it; do not create a new class.
+
 **Files:**
-- Create: `src/WpfApp4.Abstractions/Services/WinMmAudioStreamPlayer.cs` (namespace `WpfApp4.Services`), moved from `src/Modules/WpfApp4.Modules.ZxSpectrum/Services/WinMmZxAudioPlayer.cs`
+- Modify: `src/WpfApp4.Abstractions/Services/WinMmPcmPlayer.cs`
 - Delete: `WinMmCpcAudioPlayer.cs` (Amstrad), `WinMmAtariAudioPlayer.cs` (Atari800), `WinMmKayproAudioPlayer.cs` (Kaypro), `WinMmMsxAudioPlayer.cs` (Msx), `WinMmZxAudioPlayer.cs` (ZxSpectrum), `WinMmAudioStreamPlayer.cs` (Emulator), all under each module's `Services/`
 - Modify: the six `*ViewModel.cs` that construct a player; the tests in `tests/Modules/` for Amstrad, Emulator, Msx, ZxSpectrum that name the old classes
 - Do NOT touch `WinMmMusicStreamPlayer.cs` (Music module).
 
-**Interfaces — Produces:**
-`public sealed class WinMmAudioStreamPlayer : IDisposable` with constructor `(Func<Span<short>, int> readSamples, int sampleRate = 44_100, string threadName = "Emulator-Audio")`. `WaveMapper`, `ResolveDeviceId` and `ApplyVolume` become `public` (module tests call them). Every other member keeps its signature. Use `private readonly Lock _stateLock = new();`.
+**Interfaces - Produces:** `WinMmPcmPlayer(Func<Span<short>, int> readSamples, int sampleRate = 44_100, string threadName = "Emulator-Audio")`. `WaveMapper`, `ResolveDeviceId` and `ApplyVolume` must be `public` (module tests call them). Every other member keeps its signature. `CbmViewModel` keeps compiling unchanged.
 
-- [ ] **Step 1:** Confirm the copies are equivalent before deleting: diff each against the Zx one. Expected differences only: class name, namespace, comments, thread name, `object` vs `Lock`, `_ =` before `Join`. Any other difference: STOP and report it.
-- [ ] **Step 2:** Create the shared class. Keep thread names per machine by passing: `"C64-SidAudio"`, `"CPC-AyAudio"`, `"Atari800-Audio"`, `"Kaypro-Audio"`, `"MSX-AyAudio"`, `"ZX-Audio"`.
-- [ ] **Step 3:** Update the six view models and the tests (rename types only); delete the six old files.
+- [ ] **Step 1:** Done: the five copies and `WinMmPcmPlayer` differ only in names, comments, thread name, lock type and `_ =`.
+- [ ] **Step 2:** Add the `threadName` parameter. The six pass `"C64-SidAudio"`, `"CPC-AyAudio"`, `"Atari800-Audio"`, `"Kaypro-Audio"`, `"MSX-AyAudio"`, `"ZX-Audio"`.
+- [ ] **Step 3:** Update the six view models and the tests (type renames only); delete the six old files.
 - [ ] **Step 4:** Build (0/0). Run `dotnet test` for `WpfApp4.Modules.{Amstrad,Atari800,Emulator,Kaypro,Msx,ZxSpectrum}.Tests`. All pass.
 - [ ] **Step 5:** Commit `refactor: share one WinMM audio player between the machines`.
 
