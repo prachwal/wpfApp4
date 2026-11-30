@@ -190,18 +190,15 @@ public sealed class ZxMicrodriveWriteTests(ITestOutputHelper output)
         return (spectrum, interface1);
     }
 
-    [Theory]
+    [ZxRomTheory("zx-spectrum128.rom", "if1-2.rom", "if1-1.rom")]
     [InlineData("if1-2.rom")]
     [InlineData("if1-1.rom")]
     public void RealRom_FormatSaveCatAndLoad_SurviveSavingTheImage(string interfaceRom)
     {
         byte[]? mainRom = Rom("zx-spectrum128.rom");
         byte[]? shadowRom = Rom(interfaceRom);
-        if (mainRom is null || shadowRom is null)
-        {
-            output.WriteLine($"Skipped: roms/zxspectrum/zx-spectrum128.rom and {interfaceRom} are required.");
-            return;
-        }
+        Assert.NotNull(mainRom);
+        Assert.NotNull(shadowRom);
 
         ZxMdrCartridge blank = ZxMdrCartridge.CreateBlank();
         (ZxInterface1Tests.Spectrum spectrum, ZxInterface1 interface1) = Boot128(mainRom, shadowRom, blank);
@@ -227,16 +224,13 @@ public sealed class ZxMicrodriveWriteTests(ITestOutputHelper output)
         Assert.DoesNotContain("prog", Command(other, otherInterface, "cat 1"), StringComparison.Ordinal);
     }
 
-    [Fact]
+    [ZxRomFact("zx-spectrum128.rom", "if1-2.rom")]
     public void RealRom_SaveToAProtectedCartridge_FailsAndLeavesItUnchanged()
     {
         byte[]? mainRom = Rom("zx-spectrum128.rom");
         byte[]? shadowRom = Rom("if1-2.rom");
-        if (mainRom is null || shadowRom is null)
-        {
-            output.WriteLine("Skipped: roms/zxspectrum/zx-spectrum128.rom and if1-2.rom are required.");
-            return;
-        }
+        Assert.NotNull(mainRom);
+        Assert.NotNull(shadowRom);
 
         ZxMdrCartridge cartridge = ZxMdrCartridge.CreateBlank();
         (ZxInterface1Tests.Spectrum spectrum, ZxInterface1 interface1) = Boot128(mainRom, shadowRom, cartridge);

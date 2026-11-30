@@ -69,7 +69,7 @@ public sealed class ZxErrorLocalizationTests
         Assert.Equal(failure.Message, error.Detail);
     }
 
-    [Theory]
+    [ZxModelTheory]
     [InlineData("game.tap", "tape", "Zx_ErrorBadTape:game.tap")]
     [InlineData("game.sna", "state", "Zx_ErrorBadSnapshot:game.sna")]
     [InlineData("game.zxstate", "state", "Zx_ErrorBadSnapshot:game.zxstate")]
@@ -77,7 +77,6 @@ public sealed class ZxErrorLocalizationTests
     public void DamagedFiles_ShowALocalizedStatus(string fileName, string kind, string expectedStatus)
     {
         ZxSpectrumEmulatorSession session = new();
-        if (!session.HasValidRoms) return;
         using ZxSpectrumViewModel vm = new(session, new ZxSpectrumViewModelTests.StubUserSettingsService(), new ZxSpectrumViewModelTests.StubLocalizationService());
         Assert.True(vm.PowerOn());
         string directory = Directory.CreateTempSubdirectory("wpfapp4-zxerr-").FullName;
@@ -97,11 +96,10 @@ public sealed class ZxErrorLocalizationTests
         }
     }
 
-    [Fact]
+    [ZxModelFact]
     public void ATimexZ80Snapshot_IsRefusedWithItsOwnReason()
     {
         ZxSpectrumEmulatorSession session = new();
-        if (!session.HasValidRoms) return;
         using ZxSpectrumViewModel vm = new(session, new ZxSpectrumViewModelTests.StubUserSettingsService(), new ZxSpectrumViewModelTests.StubLocalizationService());
         Assert.True(vm.PowerOn());
         string directory = Directory.CreateTempSubdirectory("wpfapp4-zxerr-").FullName;

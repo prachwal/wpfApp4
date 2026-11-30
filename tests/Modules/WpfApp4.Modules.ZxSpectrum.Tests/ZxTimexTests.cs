@@ -193,12 +193,12 @@ public sealed class ZxTimexTests(ITestOutputHelper output)
         Assert.True(vm.CanAttachKempston);
     }
 
-    [Theory]
+    [ZxRomTheory("zx-spectrum-tc2048.rom", "zx-spectrum-ts2068.rom")]
     [InlineData("tc2048", "zx-spectrum-tc2048.rom", "1982 Sinclair Research Ltd")]
     [InlineData("ts2068", "zx-spectrum-ts2068.rom", "1983 Timex Computer Corp")]
     public void OriginalRom_BootsAndFindsAllItsRam(string id, string romName, string copyright)
     {
-        if (FindRom(romName) is not string path) return;
+        string path = FindRom(romName)!;
         ZxInterface1Tests.Spectrum spectrum = new(File.ReadAllBytes(path), id);
 
         spectrum.RunFrames(300);
@@ -209,7 +209,7 @@ public sealed class ZxTimexTests(ITestOutputHelper output)
         Assert.Equal(0xFFFF, spectrum.Bus.Read(0x5CB4) | (spectrum.Bus.Read(0x5CB5) << 8)); // P-RAMT
     }
 
-    [Theory]
+    [ZxRomTheory("zx-spectrum.rom")]
     [InlineData(".sna")]
     [InlineData(".z80")]
     public void LoadingASpectrumSnapshot_OnTheTs2068_SwitchesToTheSpectrum48(string extension)
@@ -218,7 +218,6 @@ public sealed class ZxTimexTests(ITestOutputHelper output)
         session.Reconfigure(Model("ts2068"));
         byte[] snapshot = extension == ".sna" ? new byte[ZxSaveState.Sna48Size] : new byte[30 + 49_152];
         if (extension == ".z80") snapshot[6] = 1;
-        if (FindRom("zx-spectrum.rom") is null) return;
 
         session.LoadStateFromBytes("game" + extension, snapshot);
 

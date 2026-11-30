@@ -269,7 +269,7 @@ public sealed class MsxViewModelTests
         Assert.True(vm.Reset());
     }
 
-    [Fact]
+    [MsxSampleFact("MSX DOS.DSK", "vg8020-disk")]
     public void MsxViewModel_BootsMsxDosFromDisk_WhenLocalRomsAndSampleDiskPresent()
     {
         MsxEmulatorSession session = new();
@@ -277,10 +277,7 @@ public sealed class MsxViewModelTests
         session.Reconfigure(vg8020Disk);
         string? sampleDir = SampleDirectoryLocator.Resolve("msx");
         string? dskPath = sampleDir is not null ? Path.Combine(sampleDir, "MSX DOS.DSK") : null;
-        if (!session.HasValidRoms || !session.HasFloppyController || dskPath is null || !File.Exists(dskPath))
-        {
-            return;
-        }
+        Assert.NotNull(dskPath);
 
         StubUserSettingsService settings = new();
         StubLocalizationService loc = new();
@@ -307,7 +304,7 @@ public sealed class MsxViewModelTests
         Assert.True(bootedDos, $"Expected MSX-DOS banner or A> prompt on screen, got:\n{dosScreen}");
     }
 
-    [Fact]
+    [MsxSampleFact("3D Tennis (1983) (Ascii) (J).rom")]
     public void MsxViewModel_Loads3DTennisCartridge_WhenLocalRomsAndSampleRomPresent()
     {
         MsxEmulatorSession session = new();
@@ -315,10 +312,7 @@ public sealed class MsxViewModelTests
         string? romPath = sampleDir is not null
             ? Path.Combine(sampleDir, "3D Tennis (1983) (Ascii) (J).rom")
             : null;
-        if (!session.HasValidRoms || romPath is null || !File.Exists(romPath))
-        {
-            return;
-        }
+        Assert.NotNull(romPath);
 
         StubUserSettingsService settings = new();
         StubLocalizationService loc = new();

@@ -113,12 +113,11 @@ public sealed class ZxBetaDiskTests(ITestOutputHelper output)
         Assert.Throws<InvalidDataException>(() => ZxTrdImage.Load(image));
     }
 
-    [Fact]
+    [PentagonTrdosFact]
     public void Session_MountsATrdOnThePentagon_AndRefusesOtherImages()
     {
         WpfApp4.Modules.ZxSpectrum.Services.ZxSpectrumEmulatorSession session = new();
         session.Reconfigure(Pentagon);
-        if (!session.HasValidRoms || FindRom("trdos.rom") is null) return;
         string directory = Directory.CreateTempSubdirectory("wpfapp4-trd-").FullName;
         try
         {
@@ -141,10 +140,11 @@ public sealed class ZxBetaDiskTests(ITestOutputHelper output)
         }
     }
 
-    [Fact]
+    [ZxRomFact("zx-spectrum-pentagon.rom", "trdos.rom")]
     public void OriginalRoms_ListAndLoadFromATrdDisk()
     {
-        if (FindRom("zx-spectrum-pentagon.rom") is not string main || FindRom("trdos.rom") is not string dos) return;
+        string main = FindRom("zx-spectrum-pentagon.rom")!;
+        string dos = FindRom("trdos.rom")!;
         // The menu and TR-DOS print with the 48 BASIC character set (second ROM).
         ZxInterface1Tests.Spectrum spectrum = new(File.ReadAllBytes(main), "pentagon128", fontOffset: 0x4000 + 0x3D00, File.ReadAllBytes(dos));
         byte[] program = [0x00, 0x0A, 0x0A, 0x00, 0xEA, .. Encoding.ASCII.GetBytes("PENTAGON"), 0x0D]; // 10 REM PENTAGON

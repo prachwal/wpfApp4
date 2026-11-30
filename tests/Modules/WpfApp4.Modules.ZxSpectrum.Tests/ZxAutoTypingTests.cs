@@ -12,7 +12,7 @@ namespace WpfApp4.Modules.ZxSpectrum.Tests;
 /// </summary>
 public sealed class ZxAutoTypingTests(ITestOutputHelper output)
 {
-    [Theory]
+    [ZxRomTheory("zx-spectrum.rom", "zx-spectrum128.rom")]
     // 48K starts in keyword mode: after the line number, "e" is the REM keyword and letters follow.
     [InlineData("zx48", "zx-spectrum.rom", 0x3D00, "1ecathelloaabbcc", "1REMcathelloaabbcc")]
     [InlineData("zx128", "zx-spectrum128.rom", 0x7D00, "cat hello aabbcc", "cathelloaabbcc")]
@@ -25,11 +25,7 @@ public sealed class ZxAutoTypingTests(ITestOutputHelper output)
             if (File.Exists(candidate)) path = candidate;
         }
 
-        if (path is null)
-        {
-            output.WriteLine($"Skipped: roms/zxspectrum/{romName} is required.");
-            return;
-        }
+        Assert.NotNull(path);
 
         ZxInterface1Tests.Spectrum spectrum = new(File.ReadAllBytes(path), modelId, fontOffset);
         spectrum.Reset();

@@ -54,13 +54,13 @@ public sealed class ZxModelVariantTests(ITestOutputHelper output)
         Assert.Equal(0x5A, bus.Read(0x0000));
     }
 
-    [Theory]
+    [ZxRomTheory("zx-spectrum.rom")]
     [InlineData("zx16", "zx-spectrum.rom", 0x7FFF)]
     [InlineData("zx48", "zx-spectrum.rom", 0xFFFF)]
     [InlineData("zxplus", "zx-spectrum.rom", 0xFFFF)]
     public void OriginalRom_MeasuresTheInstalledMemory(string modelId, string romName, int expectedRamTop)
     {
-        if (FindRom(romName) is not string path) return;
+        string path = FindRom(romName)!;
         ZxInterface1Tests.Spectrum spectrum = new(File.ReadAllBytes(path), modelId);
 
         spectrum.RunFrames(150);
@@ -70,12 +70,12 @@ public sealed class ZxModelVariantTests(ITestOutputHelper output)
         Assert.Contains("1982 Sinclair Research Ltd", spectrum.ReadScreen().Replace('?', ' '), StringComparison.Ordinal);
     }
 
-    [Theory]
+    [ZxRomTheory("zx-spectrum-plus3.rom")]
     [InlineData("zxplus2a", "Drive M: available", "Drives A:")]
     [InlineData("zxplus3", "Drives A: and M: available", "Drive M:")]
     public void Plus3Rom_FindsOutWhetherThereIsADiskDrive(string modelId, string expected, string notExpected)
     {
-        if (FindRom("zx-spectrum-plus3.rom") is not string path) return;
+        string path = FindRom("zx-spectrum-plus3.rom")!;
         // The menu uses the character set of ROM 3 (48 BASIC).
         ZxInterface1Tests.Spectrum spectrum = new(File.ReadAllBytes(path), modelId, fontOffset: 0xC000 + 0x3D00);
 
@@ -97,14 +97,13 @@ public sealed class ZxModelVariantTests(ITestOutputHelper output)
         Assert.Equal(["zxplus3", "pentagon128"], ZxSpectrumModel.All.Where(m => m.HasFloppyDrive).Select(m => m.Id));
     }
 
-    [Theory]
+    [ZxModelTheory("zx16")]
     [InlineData(".sna")]
     [InlineData(".z80")]
     public void LoadingA48KSnapshot_OnThe16K_SwitchesToThe48K(string extension)
     {
         ZxSpectrumEmulatorSession session = new();
         session.Reconfigure(Model("zx16"));
-        if (!session.HasValidRoms) return;
         byte[] snapshot = extension == ".sna" ? new byte[ZxSaveState.Sna48Size] : Z80Version1();
 
         session.LoadStateFromBytes("game" + extension, snapshot);
@@ -112,12 +111,11 @@ public sealed class ZxModelVariantTests(ITestOutputHelper output)
         Assert.Equal("zx48", session.SelectedModel.Id);
     }
 
-    [Fact]
+    [ZxModelFact("zx16")]
     public void SavingSna_On16K_WritesTheEmptyUpperMemoryAsFF()
     {
         ZxSpectrumEmulatorSession session = new();
         session.Reconfigure(Model("zx16"));
-        if (!session.HasValidRoms) return;
         for (int i = 0; i < 150; i++) _ = session.StepAndPublishFrame();
 
         byte[] sna = session.SaveStateToBytes("game.sna");

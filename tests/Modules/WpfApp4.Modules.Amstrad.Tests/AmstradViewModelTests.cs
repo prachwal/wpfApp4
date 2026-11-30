@@ -260,16 +260,13 @@ public sealed class AmstradViewModelTests
         Assert.True(vm.Reset());
     }
 
-    [Fact]
+    [CpmDiskFact]
     public void AmstradViewModel_BootsCpmOn6128Sp1Disk_WhenLocalRomsAndSampleDiskPresent()
     {
         CpcEmulatorSession session = new();
         string? sampleDir = SampleDirectoryLocator.Resolve("amstrad");
         string? dskPath = sampleDir is not null ? Path.Combine(sampleDir, "6128SP_1.DSK") : null;
-        if (!session.HasValidRoms || dskPath is null || !File.Exists(dskPath))
-        {
-            return;
-        }
+        Assert.NotNull(dskPath);
 
         StubUserSettingsService settings = new();
         StubLocalizationService loc = new();

@@ -237,7 +237,7 @@ public sealed class ZxInterface1Tests(ITestOutputHelper output)
 
     // ---------- the original ROM ----------
 
-    [Theory]
+    [ZxRomTheory("zx-spectrum.rom", "if1-2.rom", "if1-1.rom")]
     [InlineData("if1-2.rom", "zx48")]
     [InlineData("if1-1.rom", "zx48")]
     [InlineData("if1-2.rom", "zx16")]
@@ -246,11 +246,8 @@ public sealed class ZxInterface1Tests(ITestOutputHelper output)
     {
         string? mainRom = FindRom("zx-spectrum.rom");
         string? shadowRom = FindRom(interfaceRom);
-        if (mainRom is null || shadowRom is null)
-        {
-            output.WriteLine($"Skipped: roms/zxspectrum/zx-spectrum.rom and {interfaceRom} are required.");
-            return;
-        }
+        Assert.NotNull(mainRom);
+        Assert.NotNull(shadowRom);
 
         Spectrum spectrum = new(File.ReadAllBytes(mainRom), modelId);
         Assert.Equal(modelId, spectrum.Bus.Model.Id);
@@ -302,16 +299,13 @@ public sealed class ZxInterface1Tests(ITestOutputHelper output)
         Assert.False(interface1.IsRomPaged);
     }
 
-    [Fact]
+    [ZxRomFact("zx-spectrum128.rom", "if1-2.rom")]
     public void RealRom_CatWorksFrom128Basic()
     {
         string? mainRom = FindRom("zx-spectrum128.rom");
         string? shadowRom = FindRom("if1-2.rom");
-        if (mainRom is null || shadowRom is null)
-        {
-            output.WriteLine("Skipped: roms/zxspectrum/zx-spectrum128.rom and if1-2.rom are required.");
-            return;
-        }
+        Assert.NotNull(mainRom);
+        Assert.NotNull(shadowRom);
 
         // The text is read back with the 48K character set, held in the second half of the 128K ROM.
         byte[] rom = File.ReadAllBytes(mainRom);

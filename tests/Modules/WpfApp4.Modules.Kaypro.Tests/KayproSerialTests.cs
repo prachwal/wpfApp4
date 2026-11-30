@@ -15,7 +15,7 @@ public sealed class KayproSerialTests
     public void Cable_IsWiredToSioChannelA()
     {
         using KayproEmulatorSession session = new();
-        if (!session.EnsureInitialized()) return;
+        Assert.True(session.EnsureInitialized());
         using SerialLink link = new([new TerminalPeripheralFactory()]);
         session.SerialSocket.Link = link;
         Assert.True(link.Attach("terminal"));

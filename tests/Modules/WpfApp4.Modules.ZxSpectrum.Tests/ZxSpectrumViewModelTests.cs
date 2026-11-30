@@ -184,14 +184,10 @@ public sealed class ZxSpectrumViewModelTests
         Assert.True(read > 0);
     }
 
-    [Fact]
+    [ZxModelFact]
     public void ZxSpectrumEmulatorSession_LoadsAndControlsTapeLifecycle()
     {
         ZxSpectrumEmulatorSession session = new();
-        if (!session.HasValidRoms)
-        {
-            return;
-        }
 
         Assert.True(session.EnsureInitialized());
 
@@ -563,17 +559,14 @@ public sealed class ZxSpectrumViewModelTests
         }
     }
 
-    [Fact]
+    [ZxModelFact]
     public void SaveState_WhileTheInterfaceRomIsPaged_IsRefusedWithoutCrashing_AndLoadingPagesItOut()
     {
         using ZxSpectrumEmulatorSession session = SessionWithInterfaceRom();
         using ZxSpectrumViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService());
         Assert.True(vm.SelectProfile("zx48"));
         Assert.True(vm.SetExpansionAttached("interface1", true));
-        if (!session.EnsureInitialized())
-        {
-            return;
-        }
+        Assert.True(session.EnsureInitialized());
 
         IEmulatorStateController states = vm;
         Assert.True(states.QuickSave());
