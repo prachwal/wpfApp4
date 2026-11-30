@@ -46,7 +46,7 @@ public sealed partial class ZxSpectrumViewModel :
     private readonly ZxSpectrumEmulatorSession _session;
     private readonly IUserSettingsService _userSettingsService;
     private readonly ILocalizationService _localizationService;
-    private readonly WinMmZxAudioPlayer _audioPlayer;
+    private readonly WinMmPcmPlayer _audioPlayer;
     private readonly DispatcherTimer? _uiPresentTimer;
     private readonly Stopwatch _fpsWatch = Stopwatch.StartNew();
     private CancellationTokenSource? _emuLoopCts;
@@ -80,7 +80,7 @@ public sealed partial class ZxSpectrumViewModel :
         _userSettingsService = userSettingsService;
         _localizationService = localizationService;
         _logger = logger ?? NullLogger<ZxSpectrumViewModel>.Instance;
-        _audioPlayer = new WinMmZxAudioPlayer(_session.ReadAudioSamples, _session.AudioSampleRate);
+        _audioPlayer = new WinMmPcmPlayer(_session.ReadAudioSamples, _session.AudioSampleRate, "ZX-Audio");
 
         AvailableSpeedModes = [SpeedRealtime, SpeedUnlimited];
         AvailableModels = ZxSpectrumEmulatorSession.AvailableModels;

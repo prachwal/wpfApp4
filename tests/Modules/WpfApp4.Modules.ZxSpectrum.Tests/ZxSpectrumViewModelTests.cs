@@ -882,18 +882,18 @@ public sealed class ZxSpectrumViewModelTests
     [Fact]
     public async Task WinMmZxAudioPlayer_ResolvesDevicesScalesVolumeAndSyncsWithSettings()
     {
-        Assert.Equal(WinMmZxAudioPlayer.WaveMapper, WinMmZxAudioPlayer.ResolveDeviceId(IAudioDeviceService.DefaultDeviceId));
-        Assert.Equal(WinMmZxAudioPlayer.WaveMapper, WinMmZxAudioPlayer.ResolveDeviceId(null));
-        Assert.Equal(2u, WinMmZxAudioPlayer.ResolveDeviceId("winmm:2"));
-        Assert.Equal(WinMmZxAudioPlayer.WaveMapper, WinMmZxAudioPlayer.ResolveDeviceId("unknown"));
+        Assert.Equal(WinMmPcmPlayer.WaveMapper, WinMmPcmPlayer.ResolveDeviceId(IAudioDeviceService.DefaultDeviceId));
+        Assert.Equal(WinMmPcmPlayer.WaveMapper, WinMmPcmPlayer.ResolveDeviceId(null));
+        Assert.Equal(2u, WinMmPcmPlayer.ResolveDeviceId("winmm:2"));
+        Assert.Equal(WinMmPcmPlayer.WaveMapper, WinMmPcmPlayer.ResolveDeviceId("unknown"));
 
         short[] samples = [10_000, -10_000, 2_000];
-        WinMmZxAudioPlayer.ApplyVolume(samples, volumePercent: 50, muted: false);
+        WinMmPcmPlayer.ApplyVolume(samples, volumePercent: 50, muted: false);
         Assert.Equal(5_000, samples[0]);
         Assert.Equal(-5_000, samples[1]);
         Assert.Equal(1_000, samples[2]);
 
-        WinMmZxAudioPlayer.ApplyVolume(samples, volumePercent: 80, muted: true);
+        WinMmPcmPlayer.ApplyVolume(samples, volumePercent: 80, muted: true);
         Assert.All(samples, s => Assert.Equal(0, s));
 
         ZxSpectrumEmulatorSession session = new();

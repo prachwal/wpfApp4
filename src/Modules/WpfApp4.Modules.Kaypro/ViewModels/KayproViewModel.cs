@@ -41,7 +41,7 @@ public sealed partial class KayproViewModel :
     private readonly KayproEmulatorSession _session;
     private readonly IUserSettingsService _userSettingsService;
     private readonly ILocalizationService _localizationService;
-    private readonly WinMmKayproAudioPlayer _audioPlayer;
+    private readonly WinMmPcmPlayer _audioPlayer;
     private readonly DispatcherTimer? _uiPresentTimer;
     private readonly Stopwatch _fpsWatch = Stopwatch.StartNew();
     private CancellationTokenSource? _emuLoopCts;
@@ -81,7 +81,7 @@ public sealed partial class KayproViewModel :
         SerialLink serialLink = new(serialDevices ?? []);
         session.SerialSocket.Link = serialLink;
         Serial = new SerialPortViewModel(serialLink, localizationService, () => true);
-        _audioPlayer = new WinMmKayproAudioPlayer(_session.ReadAudioSamples, _session.AudioSampleRate);
+        _audioPlayer = new WinMmPcmPlayer(_session.ReadAudioSamples, _session.AudioSampleRate, "Kaypro-Audio");
 
         AvailableSpeedModes = [SpeedRealtime, SpeedUnlimited];
         AvailableProfiles = KayproEmulatorSession.AvailableProfiles;

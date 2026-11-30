@@ -9,7 +9,7 @@ namespace WpfApp4.Services;
 /// </summary>
 public sealed class WinMmPcmPlayer : IDisposable
 {
-    internal const uint WaveMapper = unchecked((uint)-1);
+    public const uint WaveMapper = unchecked((uint)-1);
     private const ushort WaveFormatPcm = 1;
     private const uint WhdrDone = 0x00000001;
     private const int BufferCount = 4;
@@ -17,6 +17,7 @@ public sealed class WinMmPcmPlayer : IDisposable
 
     private readonly Func<Span<short>, int> _readSamples;
     private readonly int _sampleRate;
+    private readonly string _threadName;
     private readonly object _stateLock = new();
     private CancellationTokenSource? _cts;
     private Thread? _audioThread;
@@ -27,13 +28,14 @@ public sealed class WinMmPcmPlayer : IDisposable
     private volatile bool _reopenRequested;
     private bool _disposed;
 
-    public WinMmPcmPlayer(Func<Span<short>, int> readSamples, int sampleRate = 44_100)
+    public WinMmPcmPlayer(Func<Span<short>, int> readSamples, int sampleRate = 44_100, string threadName = "Emulator-Audio")
     {
         ArgumentNullException.ThrowIfNull(readSamples);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sampleRate);
 
         _readSamples = readSamples;
         _sampleRate = sampleRate;
+        _threadName = threadName;
     }
 
     public bool IsRunning => _audioThread is not null;
@@ -75,7 +77,7 @@ public sealed class WinMmPcmPlayer : IDisposable
 
             Thread thread = new(() => RunAudioLoop(ct))
             {
-                Name = "Emulator-Audio",
+                Name = _threadName,
                 IsBackground = true,
                 Priority = ThreadPriority.AboveNormal
             };
@@ -119,7 +121,7 @@ public sealed class WinMmPcmPlayer : IDisposable
         Stop();
     }
 
-    internal static uint ResolveDeviceId(string? deviceId)
+    public static uint ResolveDeviceId(string? deviceId)
     {
         if (string.IsNullOrWhiteSpace(deviceId)
             || string.Equals(deviceId, IAudioDeviceService.DefaultDeviceId, StringComparison.OrdinalIgnoreCase))
@@ -136,7 +138,7 @@ public sealed class WinMmPcmPlayer : IDisposable
         return WaveMapper;
     }
 
-    internal static void ApplyVolume(Span<short> buffer, int volumePercent, bool muted)
+    public static void ApplyVolume(Span<short> buffer, int volumePercent, bool muted)
     {
         if (muted || volumePercent <= 0)
         {

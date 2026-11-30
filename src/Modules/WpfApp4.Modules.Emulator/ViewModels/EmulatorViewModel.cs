@@ -56,7 +56,7 @@ public sealed partial class EmulatorViewModel :
     private readonly C64EmulatorSession _session;
     private readonly IUserSettingsService _userSettingsService;
     private readonly ILocalizationService _localizationService;
-    private readonly WinMmAudioStreamPlayer _audioPlayer;
+    private readonly WinMmPcmPlayer _audioPlayer;
     private readonly DispatcherTimer? _uiPresentTimer;
     private CancellationTokenSource? _emuLoopCts;
     private Thread? _emuThread;
@@ -161,7 +161,7 @@ public sealed partial class EmulatorViewModel :
             () => true,
             interfaceSelector: this,
             interfaceNameKeys: SerialInterfaceNameKeys);
-        _audioPlayer = new WinMmAudioStreamPlayer(_session.ReadAudioSamples, _session.AudioSampleRate);
+        _audioPlayer = new WinMmPcmPlayer(_session.ReadAudioSamples, _session.AudioSampleRate, "C64-SidAudio");
 
         AvailableRegions = [TvStandard.Pal, TvStandard.Ntsc];
         AvailableSidModels = [SidModel.Mos6581, SidModel.Mos8580];

@@ -42,7 +42,7 @@ public sealed partial class AmstradViewModel :
     private readonly CpcEmulatorSession _session;
     private readonly IUserSettingsService _userSettingsService;
     private readonly ILocalizationService _localizationService;
-    private readonly WinMmCpcAudioPlayer _audioPlayer;
+    private readonly WinMmPcmPlayer _audioPlayer;
     private readonly DispatcherTimer? _uiPresentTimer;
     private readonly Stopwatch _fpsWatch = Stopwatch.StartNew();
     private CancellationTokenSource? _emuLoopCts;
@@ -74,7 +74,7 @@ public sealed partial class AmstradViewModel :
         _session = session;
         _userSettingsService = userSettingsService;
         _localizationService = localizationService;
-        _audioPlayer = new WinMmCpcAudioPlayer(_session.ReadAudioSamples, _session.AudioSampleRate);
+        _audioPlayer = new WinMmPcmPlayer(_session.ReadAudioSamples, _session.AudioSampleRate, "CPC-AyAudio");
 
         AvailableModels = [CpcModel.Cpc6128, CpcModel.Cpc464];
         AvailableProfileIds = AvailableModels.Select(m => m.Key).ToArray();

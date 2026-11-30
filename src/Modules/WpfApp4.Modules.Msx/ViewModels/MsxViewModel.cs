@@ -42,7 +42,7 @@ public sealed partial class MsxViewModel :
     private readonly MsxEmulatorSession _session;
     private readonly IUserSettingsService _userSettingsService;
     private readonly ILocalizationService _localizationService;
-    private readonly WinMmMsxAudioPlayer _audioPlayer;
+    private readonly WinMmPcmPlayer _audioPlayer;
     private readonly DispatcherTimer? _uiPresentTimer;
     private readonly Stopwatch _fpsWatch = Stopwatch.StartNew();
     private CancellationTokenSource? _emuLoopCts;
@@ -74,7 +74,7 @@ public sealed partial class MsxViewModel :
         _session = session;
         _userSettingsService = userSettingsService;
         _localizationService = localizationService;
-        _audioPlayer = new WinMmMsxAudioPlayer(_session.ReadAudioSamples, _session.AudioSampleRate);
+        _audioPlayer = new WinMmPcmPlayer(_session.ReadAudioSamples, _session.AudioSampleRate, "MSX-AyAudio");
 
         AvailableSpeedModes = [SpeedRealtime, SpeedUnlimited];
         AvailableBiosProfiles = MsxEmulatorSession.AvailableBiosProfiles;

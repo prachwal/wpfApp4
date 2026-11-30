@@ -129,18 +129,18 @@ public sealed class EmulatorViewModelTests
     [Fact]
     public async Task WinMmAudioStreamPlayer_ResolvesSettingsDeviceScalesVolumeAndSyncsWithEmulator()
     {
-        Assert.Equal(WinMmAudioStreamPlayer.WaveMapper, WinMmAudioStreamPlayer.ResolveDeviceId(IAudioDeviceService.DefaultDeviceId));
-        Assert.Equal(WinMmAudioStreamPlayer.WaveMapper, WinMmAudioStreamPlayer.ResolveDeviceId(null));
-        Assert.Equal(2u, WinMmAudioStreamPlayer.ResolveDeviceId("winmm:2"));
-        Assert.Equal(WinMmAudioStreamPlayer.WaveMapper, WinMmAudioStreamPlayer.ResolveDeviceId("invalid"));
+        Assert.Equal(WinMmPcmPlayer.WaveMapper, WinMmPcmPlayer.ResolveDeviceId(IAudioDeviceService.DefaultDeviceId));
+        Assert.Equal(WinMmPcmPlayer.WaveMapper, WinMmPcmPlayer.ResolveDeviceId(null));
+        Assert.Equal(2u, WinMmPcmPlayer.ResolveDeviceId("winmm:2"));
+        Assert.Equal(WinMmPcmPlayer.WaveMapper, WinMmPcmPlayer.ResolveDeviceId("invalid"));
 
         short[] samples = [10000, -10000, 2000];
-        WinMmAudioStreamPlayer.ApplyVolume(samples, volumePercent: 50, muted: false);
+        WinMmPcmPlayer.ApplyVolume(samples, volumePercent: 50, muted: false);
         Assert.Equal(5000, samples[0]);
         Assert.Equal(-5000, samples[1]);
         Assert.Equal(1000, samples[2]);
 
-        WinMmAudioStreamPlayer.ApplyVolume(samples, volumePercent: 80, muted: true);
+        WinMmPcmPlayer.ApplyVolume(samples, volumePercent: 80, muted: true);
         Assert.All(samples, s => Assert.Equal(0, s));
 
         C64EmulatorSession session = new();
