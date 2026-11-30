@@ -492,6 +492,12 @@
   <data name="Diagnostics_LogsOpenFailedMessage" xml:space="preserve">
     <value>Nie udało się uruchomić Eksploratora plików dla skonfigurowanego katalogu logów.</value>
   </data>
+  <data name="Media_ConflictTitle" xml:space="preserve">
+    <value>Plik nośnika zmieniony z zewnątrz</value>
+  </data>
+  <data name="Media_ConflictFormat" xml:space="preserve">
+    <value>„{0}” zmienił się poza maszyną, więc nie został nadpisany. Maszyna zapisuje teraz do „{1}” w tym samym folderze.</value>
+  </data>
   <data name="Media_ErrorInUse" xml:space="preserve">
     <value>„{0}” jest już w innym napędzie i jeden z nich zapisywałby do niego. Najpierw wyjmij go tam albo wyłącz zapis.</value>
   </data>

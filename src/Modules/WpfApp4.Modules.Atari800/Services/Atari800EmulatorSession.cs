@@ -15,7 +15,7 @@ namespace WpfApp4.Modules.Atari800.Services;
 /// NTSC/PAL frame stepping across Atari 800XL &amp; Atari 800 profiles, double-buffered BGRA frame publishing,
 /// POKEY 44.1 kHz audio streaming, SIO .atr disk drive D1:, cartridge slot (.rom/.car), and keyboard/joystick.
 /// </summary>
-public sealed class Atari800EmulatorSession : IDisposable, IWavRecordingSession, IMachineDebugSession
+public sealed class Atari800EmulatorSession : IMediaHolder, IDisposable, IWavRecordingSession, IMachineDebugSession
 {
     public const int FrameWidth = AtariGtia.Width;
     public const int FrameHeight = AtariGtia.Height;
@@ -40,6 +40,7 @@ public sealed class Atari800EmulatorSession : IDisposable, IWavRecordingSession,
 
     public Atari800EmulatorSession()
     {
+        MediaLocks.Register(this); // asked about media only, which is empty until one is inserted
         UpdateRomProbeStatus();
     }
 
@@ -459,6 +460,7 @@ public sealed class Atari800EmulatorSession : IDisposable, IWavRecordingSession,
             return false;
         }
 
+        lock (MediaLocks.Sync)
         lock (_sync)
         {
             LastError = null;
@@ -474,9 +476,15 @@ public sealed class Atari800EmulatorSession : IDisposable, IWavRecordingSession,
 
             try
             {
+                MediaLocks.Claim(this, $"disk-{driveIndex}", filePath, writable: false);
                 drive.Insert(filePath, writable: false);
                 MountedDiskPath = filePath;
                 return true;
+            }
+            catch (MediaInUseException)
+            {
+                LastError = MediaInUseException.MessageKey;
+                return false;
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
             {
@@ -894,5 +902,27 @@ public sealed class Atari800EmulatorSession : IDisposable, IWavRecordingSession,
         return null;
     }
 
-    public void Dispose() => _wavRecorder.Dispose();
+    IReadOnlyList<MediaUse> IMediaHolder.MediaInUse
+    {
+        get
+        {
+            lock (_sync)
+            {
+                List<MediaUse> media = [];
+                if (_built is not null && _built.Devices.TryGetValue("d1", out IDevice? d1)
+                    && d1 is AtariSioDiskDrive { ImagePath: { } disk } drive)
+                {
+                    media.Add(new MediaUse("disk-0", disk, drive.IsWritable));
+                }
+
+                return media;
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        MediaLocks.Unregister(this);
+        _wavRecorder.Dispose();
+    }
 }

@@ -17,7 +17,7 @@ namespace WpfApp4.Modules.Amstrad.Services;
 /// 50 Hz frame stepping, double-buffered BGRA frame publishing (with optional GT65 green phosphor filter),
 /// AY-3-8912 audio streaming, floppy disk / cassette tape peripherals, keyboard input, and OCR screen readout.
 /// </summary>
-public sealed class CpcEmulatorSession : IDisposable, IWavRecordingSession, IMachineDebugSession
+public sealed class CpcEmulatorSession : IMediaHolder, IDisposable, IWavRecordingSession, IMachineDebugSession
 {
     public const int CyclesPer50HzFrame = 80_000;
     public const int FrameWidth = CpcGateArray.FrameWidth;
@@ -42,6 +42,7 @@ public sealed class CpcEmulatorSession : IDisposable, IWavRecordingSession, IMac
 
     public CpcEmulatorSession()
     {
+        MediaLocks.Register(this); // asked about media only, which is empty until one is inserted
         Model = CpcModel.Cpc6128;
         UpdateRomProbeStatus(Model);
     }
@@ -481,6 +482,7 @@ public sealed class CpcEmulatorSession : IDisposable, IWavRecordingSession, IMac
             return false;
         }
 
+        lock (MediaLocks.Sync)
         lock (_sync)
         {
             LastError = null;
@@ -500,9 +502,15 @@ public sealed class CpcEmulatorSession : IDisposable, IWavRecordingSession, IMac
 
             try
             {
+                MediaLocks.Claim(this, $"disk-{driveIndex}", path, writable: false);
                 set.Drives[driveIndex].Insert(path, writable: false);
                 MountedDiskPath = path;
                 return true;
+            }
+            catch (MediaInUseException)
+            {
+                LastError = MediaInUseException.MessageKey;
+                return false;
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
             {
@@ -539,6 +547,7 @@ public sealed class CpcEmulatorSession : IDisposable, IWavRecordingSession, IMac
             return false;
         }
 
+        lock (MediaLocks.Sync)
         lock (_sync)
         {
             LastError = null;
@@ -554,9 +563,15 @@ public sealed class CpcEmulatorSession : IDisposable, IWavRecordingSession, IMac
 
             try
             {
+                MediaLocks.Claim(this, "tape", path, writable: false);
                 deck.Insert(path, writable: false);
                 MountedTapePath = path;
                 return true;
+            }
+            catch (MediaInUseException)
+            {
+                LastError = MediaInUseException.MessageKey;
+                return false;
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
             {
@@ -891,5 +906,38 @@ public sealed class CpcEmulatorSession : IDisposable, IWavRecordingSession, IMac
         return null;
     }
 
-    public void Dispose() => _wavRecorder.Dispose();
+    IReadOnlyList<MediaUse> IMediaHolder.MediaInUse
+    {
+        get
+        {
+            lock (_sync)
+            {
+                List<MediaUse> media = [];
+                if (_built is not null && _built.Devices.TryGetValue("floppy", out IDevice? floppies) && floppies is FloppyDriveSet set)
+                {
+                    for (int i = 0; i < set.Drives.Count; i++)
+                    {
+                        if (set.Drives[i].ImagePath is { } disk)
+                        {
+                            media.Add(new MediaUse($"disk-{i}", disk, set.Drives[i].IsWritable));
+                        }
+                    }
+                }
+
+                if (_built is not null && _built.Devices.TryGetValue("cassette", out IDevice? cassette)
+                    && cassette is ICassetteDeck { ImagePath: { } tape } deck)
+                {
+                    media.Add(new MediaUse("tape", tape, deck.IsWritable));
+                }
+
+                return media;
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        MediaLocks.Unregister(this);
+        _wavRecorder.Dispose();
+    }
 }

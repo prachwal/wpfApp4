@@ -583,7 +583,7 @@ public sealed partial class AmstradViewModel :
         RefreshPeripheralState();
         StatusMessage = ok
             ? Path.GetFileName(filePath)
-            : (_session.LastError ?? string.Empty);
+            : MediaInUseException.Describe(_session.LastError, filePath, _localizationService);
         return ok;
     }
 
@@ -601,7 +601,7 @@ public sealed partial class AmstradViewModel :
         RefreshPeripheralState();
         StatusMessage = ok
             ? Path.GetFileName(filePath)
-            : (_session.LastError ?? string.Empty);
+            : MediaInUseException.Describe(_session.LastError, filePath, _localizationService);
         return ok;
     }
 

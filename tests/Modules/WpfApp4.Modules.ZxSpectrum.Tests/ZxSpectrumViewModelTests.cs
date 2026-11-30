@@ -763,6 +763,24 @@ public sealed class ZxSpectrumViewModelTests
     });
 
     [Fact]
+    public void Microdrive_FileChangedOutside_IsNotOverwritten() => WithDrive((session, vm, directory) =>
+    {
+        string path = WriteCartridge(directory);
+        Assert.True(vm.InsertMicrodriveCartridge(0, path));
+        byte[] outside = File.ReadAllBytes(path);
+        outside[(5 * ZxMdrCartridge.SectorLength) + 100] = 0x99;
+        File.WriteAllBytes(path, outside);
+        SimulateWrite(session, 0x42);
+
+        Assert.True(vm.SaveMicrodriveCartridge(0));
+
+        Assert.Equal(outside, File.ReadAllBytes(path));
+        string copy = Assert.Single(Directory.GetFiles(directory, "*.conflict-*.mdr"));
+        Assert.Equal(0x42, File.ReadAllBytes(copy)[0]);
+        Assert.Equal(Path.GetFileName(copy), Assert.Single(vm.Microdrives).CartridgeName);
+    });
+
+    [Fact]
     public void Microdrive_InsertingTheSameFileAgain_KeepsWhatWasWritten() => WithDrive((session, vm, directory) =>
     {
         string path = WriteCartridge(directory);

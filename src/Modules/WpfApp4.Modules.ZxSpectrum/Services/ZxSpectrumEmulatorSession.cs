@@ -119,6 +119,7 @@ public sealed class ZxSpectrumEmulatorSession : IMediaHolder, IDisposable, IWavR
             SelectedModel = model;
             LastError = null;
             _built = null;
+            Array.Clear(_floppyPaths);
             MountedDiskPath = null;
             MountedTapePath = null;
             TotalCycles = 0;
@@ -398,7 +399,9 @@ public sealed class ZxSpectrumEmulatorSession : IMediaHolder, IDisposable, IWavR
     private byte[]? _interface1Rom;
     private bool _interface1RomProbed;
     private bool _isInterface1Attached;
+    private readonly string?[] _floppyPaths = new string?[2];
     private readonly string?[] _microdrivePaths = new string?[MicrodriveCount];
+    private readonly MediaFileVersion?[] _microdriveVersions = new MediaFileVersion?[MicrodriveCount];
 
     /// <summary>The interface with its drives, once it has been plugged in; kept while unplugged.</summary>
     public ZxInterface1? Interface1
@@ -519,6 +522,7 @@ public sealed class ZxSpectrumEmulatorSession : IMediaHolder, IDisposable, IWavR
 
                 _interface1!.Insert(index, cartridge);
                 _microdrivePaths[index] = fullPath;
+                _microdriveVersions[index] = MediaFileVersion.Of(fullPath);
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
@@ -538,13 +542,28 @@ public sealed class ZxSpectrumEmulatorSession : IMediaHolder, IDisposable, IWavR
         {
             lock (_sync)
             {
-                return
+                List<MediaUse> media =
                 [
                     .. Enumerable.Range(0, MicrodriveCount)
                         // The cartridge stays in its drive while the interface is unplugged.
                         .Where(i => _microdrivePaths[i] is not null && _interface1?.GetCartridge(i) is not null)
                         .Select(i => new MediaUse(MicrodriveSlot(i), _microdrivePaths[i]!, Writable: true))
                 ];
+                for (int i = 0; i < _floppyPaths.Length; i++)
+                {
+                    if (_floppyPaths[i] is { } disk)
+                    {
+                        media.Add(new MediaUse($"disk-{i}", disk, Writable: false));
+                    }
+                }
+
+                // A tape loaded from bytes has a name only, not a file.
+                if (MountedTapePath is { } tape && Path.IsPathFullyQualified(tape))
+                {
+                    media.Add(new MediaUse("tape", tape, Writable: false));
+                }
+
+                return media;
             }
         }
     }
@@ -591,6 +610,7 @@ public sealed class ZxSpectrumEmulatorSession : IMediaHolder, IDisposable, IWavR
 
             _interface1!.Insert(index, blank);
             _microdrivePaths[index] = Path.GetFullPath(filePath);
+            _microdriveVersions[index] = MediaFileVersion.Of(_microdrivePaths[index]!);
         }
 
         return true;
@@ -686,7 +706,11 @@ public sealed class ZxSpectrumEmulatorSession : IMediaHolder, IDisposable, IWavR
 
         try
         {
-            WriteImageAtomically(path, cartridge.ToImage(), overwrite: true);
+            MediaFileVersion version = _microdriveVersions[index]!;
+            string target = version.PathToWrite(path);
+            WriteImageAtomically(target, cartridge.ToImage(), overwrite: true);
+            version.Wrote(path, target);
+            _microdrivePaths[index] = target;
         }
         catch (Exception ex) when (IsFileError(ex))
         {
@@ -960,6 +984,7 @@ public sealed class ZxSpectrumEmulatorSession : IMediaHolder, IDisposable, IWavR
             return false;
         }
 
+        lock (MediaLocks.Sync)
         lock (_sync)
         {
             LastError = null;
@@ -981,6 +1006,7 @@ public sealed class ZxSpectrumEmulatorSession : IMediaHolder, IDisposable, IWavR
 
             try
             {
+                MediaLocks.Claim(this, $"disk-{driveIndex}", filePath, writable: false);
                 byte[] bytes = File.ReadAllBytes(filePath);
                 if (bus.BetaDisk is { } beta)
                 {
@@ -991,12 +1017,18 @@ public sealed class ZxSpectrumEmulatorSession : IMediaHolder, IDisposable, IWavR
                     bus.Fdc!.QueueDisk(driveIndex, DskImage.Load(bytes, writable: false));
                 }
 
+                _floppyPaths[driveIndex] = filePath;
                 if (driveIndex == 0)
                 {
                     MountedDiskPath = filePath;
                 }
 
                 return true;
+            }
+            catch (MediaInUseException)
+            {
+                LastError = new ZxError(MediaInUseException.MessageKey, Path.GetFileName(filePath));
+                return false;
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
             {
@@ -1028,6 +1060,7 @@ public sealed class ZxSpectrumEmulatorSession : IMediaHolder, IDisposable, IWavR
 
             bus.Fdc?.QueueDisk(driveIndex, null);
             bus.BetaDisk?.Insert(driveIndex, null);
+            _floppyPaths[driveIndex] = null;
             if (driveIndex == 0)
             {
                 MountedDiskPath = null;
@@ -1173,6 +1206,7 @@ public sealed class ZxSpectrumEmulatorSession : IMediaHolder, IDisposable, IWavR
             return false;
         }
 
+        lock (MediaLocks.Sync)
         lock (_sync)
         {
             LastError = null;
@@ -1188,10 +1222,16 @@ public sealed class ZxSpectrumEmulatorSession : IMediaHolder, IDisposable, IWavR
 
             try
             {
+                MediaLocks.Claim(this, "tape", path, writable: false);
                 byte[] data = File.ReadAllBytes(path);
                 tape.Load(Path.GetFileName(path), data);
                 MountedTapePath = path;
                 return true;
+            }
+            catch (MediaInUseException)
+            {
+                LastError = new ZxError(MediaInUseException.MessageKey, Path.GetFileName(path));
+                return false;
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
             {
@@ -1371,6 +1411,7 @@ public sealed class ZxSpectrumEmulatorSession : IMediaHolder, IDisposable, IWavR
 
         SelectedModel = targetModel;
         _built = null;
+        Array.Clear(_floppyPaths);
         MountedDiskPath = null;
         MountedTapePath = null;
         TotalCycles = 0;

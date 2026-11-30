@@ -14,6 +14,16 @@ public interface IMediaHolder
 /// <summary>Another drive has the file and one of the two would write to it.</summary>
 public sealed class MediaInUseException : IOException
 {
+    /// <summary>The resource key of the message; sessions without localization report it as their error.</summary>
+    public const string MessageKey = "Media_ErrorInUse";
+
+    /// <summary>A session's last error as the user should read it.</summary>
+    public static string Describe(string? lastError, string path, ILocalizationService localization)
+    {
+        ArgumentNullException.ThrowIfNull(localization);
+        return lastError == MessageKey ? localization.Format(MessageKey, Path.GetFileName(path)) : lastError ?? string.Empty;
+    }
+
     public MediaInUseException()
     {
     }
@@ -38,7 +48,6 @@ public sealed class MediaInUseException : IOException
 /// call <see cref="Claim"/>, then insert.
 /// </para>
 /// </summary>
-// ponytail: compares full paths, so one file reached through a link or two shares is not recognised.
 public static class MediaLocks
 {
     private static readonly HashSet<IMediaHolder> Holders = [];
@@ -66,15 +75,58 @@ public static class MediaLocks
     public static bool IsTaken(IMediaHolder holder, string slot, string path, bool writable)
     {
         ArgumentNullException.ThrowIfNull(holder);
-        string wanted = Normalize(path);
+        MediaUse wanted = new(slot, path, writable);
+        string identity = FileIdentity.Of(path);
         lock (Sync)
         {
             return Holders.Any(other => other.MediaInUse.Any(use =>
                 !(ReferenceEquals(other, holder) && use.Slot == slot) // that drive's medium is the one being replaced
-                && (writable || use.Writable)
-                && string.Equals(Normalize(use.Path), wanted, StringComparison.OrdinalIgnoreCase)));
+                && Conflict(wanted, identity, use)));
         }
     }
+
+    private static bool Conflict(MediaUse wanted, string identity, MediaUse use)
+    {
+        string other = FileIdentity.Of(use.Path);
+        if (identity == other)
+        {
+            return wanted.Writable || use.Writable;
+        }
+
+        // A drive that is a folder (CP/M) reaches the files in it. Only a writing one can harm what another drive holds.
+        return (wanted.Writable && Reaches(wanted.Path, identity, use.Path, other))
+            || (use.Writable && Reaches(use.Path, other, wanted.Path, identity));
+    }
+
+    // CP/M uses the files directly in its folder and in the USER01-USER15 folders below it, and no others.
+    private static bool Reaches(string folder, string folderIdentity, string target, string targetIdentity)
+    {
+        if (!Directory.Exists(folder))
+        {
+            return false;
+        }
+
+        bool targetIsFolder = Directory.Exists(target);
+        string? container = targetIsFolder
+            ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(target))
+            : Path.GetDirectoryName(Path.GetFullPath(target));
+        if (container is null)
+        {
+            return false;
+        }
+
+        if (!targetIsFolder && FileIdentity.Of(container) == folderIdentity)
+        {
+            return true;
+        }
+
+        return targetIdentity != folderIdentity && IsUserArea(container)
+            && Path.GetDirectoryName(container) is { } parent && FileIdentity.Of(parent) == folderIdentity;
+    }
+
+    private static bool IsUserArea(string folder) =>
+        Path.GetFileName(folder) is { Length: 6 } name && name.StartsWith("USER", StringComparison.OrdinalIgnoreCase)
+        && char.IsAsciiDigit(name[4]) && char.IsAsciiDigit(name[5]);
 
     /// <exception cref="MediaInUseException">See <see cref="IsTaken"/>.</exception>
     public static void Claim(IMediaHolder holder, string slot, string path, bool writable)
@@ -84,6 +136,4 @@ public static class MediaLocks
             throw new MediaInUseException($"'{Path.GetFileName(Path.TrimEndingDirectorySeparator(path))}' is in use by another drive.");
         }
     }
-
-    private static string Normalize(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
 }

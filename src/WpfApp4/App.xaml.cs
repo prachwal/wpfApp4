@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using WpfApp4.Configuration;
 using WpfApp4.DependencyInjection;
+using WpfApp4.Emu.Abstractions;
 using WpfApp4.Modules;
 using WpfApp4.Services;
 using WpfApp4.Services.Logging;
@@ -18,6 +19,7 @@ namespace WpfApp4;
 public sealed partial class App : Application, IDisposable
 {
     private IHost? _host;
+    private Action<string, string>? _mediaConflictHandler;
     private ISingleInstanceService? _singleInstanceService;
     private bool _singleInstanceSubscribed;
     private bool _exceptionHandlersRegistered;
@@ -81,6 +83,8 @@ public sealed partial class App : Application, IDisposable
             MainWindow mainWindow = _host.Services.GetRequiredService<MainWindow>();
             MainWindow = mainWindow;
             mainWindow.Show();
+            _mediaConflictHandler = ReportMediaConflict(_host.Services);
+            MediaFileVersion.ChangedOutside += _mediaConflictHandler;
             _startupCompleted = true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -88,6 +92,25 @@ public sealed partial class App : Application, IDisposable
             HandleStartupFailure(ex);
         }
     }
+
+    // A drive found its file changed by someone else and moved to a new one; the user must know where the data goes.
+    private static Action<string, string> ReportMediaConflict(IServiceProvider services)
+    {
+        INotificationService notifications = services.GetRequiredService<INotificationService>();
+        ILocalizationService localization = services.GetRequiredService<ILocalizationService>();
+        ILogger<App> logger = services.GetRequiredService<ILogger<App>>();
+        return (changed, written) =>
+        {
+            LogMediaConflict(logger, changed, written);
+            _ = notifications.ShowWarning(
+                localization.GetString("Media_ConflictTitle"),
+                localization.Format("Media_ConflictFormat", System.IO.Path.GetFileName(changed), System.IO.Path.GetFileName(written)),
+                duration: TimeSpan.FromMinutes(2));
+        };
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Media file '{Changed}' changed outside the machine; it now writes to '{Written}'.")]
+    private static partial void LogMediaConflict(ILogger logger, string changed, string written);
 
     private static IHost BuildHost()
     {
@@ -181,6 +204,10 @@ public sealed partial class App : Application, IDisposable
         {
             // Machines first: they save on the way out and still need the services the host disposes.
             _host?.Services.GetService<MachineInstances>()?.Dispose();
+            if (_mediaConflictHandler is not null)
+            {
+                MediaFileVersion.ChangedOutside -= _mediaConflictHandler;
+            }
             Dispose();
             base.OnExit(e);
         }

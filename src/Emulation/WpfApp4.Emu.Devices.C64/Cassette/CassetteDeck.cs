@@ -39,6 +39,7 @@ public sealed class CassetteDeck(Func<bool> motorOn, Action<bool> dataIn, Func<b
     private readonly object _gate = new(); // ponytail: jeden zamek na całe urządzenie (UI ↔ wątek emulacji); zrzut WAV przy Stop trzyma go przez czas zapisu pliku
     private WavInfo? _wav;
     private string? _path;
+    private MediaFileVersion? _version;
     private CassetteMode _mode;
     private double _position; // sekundy
     private double _length;
@@ -111,6 +112,7 @@ public sealed class CassetteDeck(Func<bool> motorOn, Action<bool> dataIn, Func<b
                 _tapCyclesUntilEdge = pulses.Length > 0 ? pulses[0] : 0;
                 _tapLevel = true;
                 _path = path;
+                _version = writable && !cdt ? MediaFileVersion.Of(path) : null;
                 IsWritable = writable && !cdt;
                 _mode = CassetteMode.Stopped;
                 _position = 0;
@@ -141,6 +143,7 @@ public sealed class CassetteDeck(Func<bool> motorOn, Action<bool> dataIn, Func<b
             _tapRecording = null;
             _hasTap = false;
             _path = path;
+            _version = writable ? MediaFileVersion.Of(path) : null;
             _signal = signal;
             IsWritable = writable;
             _mode = CassetteMode.Stopped;
@@ -343,9 +346,12 @@ public sealed class CassetteDeck(Func<bool> motorOn, Action<bool> dataIn, Func<b
         {
             _tapRecordCycles = 0;
             var tap = TapDeckBase.CreateTap(_tapRecording, c16: false);
-            var tapTemp = _path + ".tmp";
+            var tapTarget = _version!.PathToWrite(_path);
+            var tapTemp = tapTarget + ".tmp";
             File.WriteAllBytes(tapTemp, tap);
-            File.Move(tapTemp, _path, overwrite: true);
+            File.Move(tapTemp, tapTarget, overwrite: true);
+            _version.Wrote(_path, tapTarget);
+            _path = tapTarget;
             _tapPulses = [.. _tapRecording];
             _tapRecording = null;
             _tapIndex = _tapPulses.Length;
@@ -358,13 +364,16 @@ public sealed class CassetteDeck(Func<bool> motorOn, Action<bool> dataIn, Func<b
         var header = WavInfo.EmptyHeader(RecordSampleRate);
         BitConverter.TryWriteBytes(header.AsSpan(4), 36 + _recording.Count);
         BitConverter.TryWriteBytes(header.AsSpan(40), _recording.Count);
-        var temp = _path + ".tmp";
+        var wavTarget = _version!.PathToWrite(_path);
+        var temp = wavTarget + ".tmp";
         using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write))
         {
             stream.Write(header);
             stream.Write(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_recording));
         }
-        File.Move(temp, _path, overwrite: true);
+        File.Move(temp, wavTarget, overwrite: true);
+        _version.Wrote(_path, wavTarget);
+        _path = wavTarget;
         _dirty = false;
         using var read = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
         _wav = WavInfo.Read(read);

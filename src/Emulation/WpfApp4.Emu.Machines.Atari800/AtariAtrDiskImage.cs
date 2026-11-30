@@ -1,10 +1,12 @@
+using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Devices.Fdc;
 
 namespace WpfApp4.Emu.Machines.Atari800;
 
 internal sealed class AtariAtrDiskImage : IDiskImage
 {
-    private readonly string _path;
+    private string _path;
+    private MediaFileVersion? _version;
     private readonly byte[] _contents;
     private bool _backupCreated;
 
@@ -48,6 +50,7 @@ internal sealed class AtariAtrDiskImage : IDiskImage
 
         var image = new AtariAtrDiskImage(fullPath, contents, sectorSize, sectorCount) { IsWritable = writable };
         image._backupCreated = File.Exists(fullPath + ".bak");
+        image._version = writable ? MediaFileVersion.Of(fullPath) : null;
         return image;
     }
 
@@ -68,10 +71,7 @@ internal sealed class AtariAtrDiskImage : IDiskImage
         if (!IsWritable) throw new InvalidOperationException("Obraz ATR jest tylko do odczytu.");
         var (offset, length) = GetSectorRange(sector);
         if (data.Length != length) throw new ArgumentException("Rozmiar danych nie pasuje do sektora ATR.", nameof(data));
-        EnsureBackup();
-        using var stream = new FileStream(_path, FileMode.Open, FileAccess.Write, FileShare.Read);
-        stream.Position = offset;
-        stream.Write(data);
+        WriteToFile(offset, data);
         data.CopyTo(_contents.AsSpan(offset, length));
     }
 
@@ -85,11 +85,25 @@ internal sealed class AtariAtrDiskImage : IDiskImage
     {
         if (!IsWritable) throw new InvalidOperationException("Obraz ATR jest tylko do odczytu.");
         if (SectorSize != 128) throw new InvalidOperationException("Stacja Atari 810 obsługuje format 128 B/sektor.");
-        EnsureBackup();
-        Array.Clear(_contents, 16, _contents.Length - 16);
-        using var stream = new FileStream(_path, FileMode.Open, FileAccess.Write, FileShare.Read);
-        stream.Position = 16;
-        stream.Write(_contents.AsSpan(16));
+        var blank = new byte[_contents.Length - 16];
+        WriteToFile(16, blank);
+        blank.CopyTo(_contents.AsSpan(16));
+    }
+
+    public string FilePath => _path;
+
+    private void WriteToFile(int offset, ReadOnlySpan<byte> data)
+    {
+        var target = _version!.PathToWrite(_path);
+        if (target != _path) File.WriteAllBytes(target, _contents); // the new file starts as the drive's disk
+        else EnsureBackup();
+        using (var stream = new FileStream(target, FileMode.Open, FileAccess.Write, FileShare.Read))
+        {
+            stream.Position = offset;
+            stream.Write(data);
+        }
+        _version.Wrote(_path, target);
+        _path = target;
     }
 
     private void EnsureBackup()

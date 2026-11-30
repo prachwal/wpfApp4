@@ -46,6 +46,8 @@ public interface IFloppyDrive
     DriveActivity Activity { get; }
     /// <summary>Standard napędu (np. „5,25″ · 1,2 MB”) niezależny od włożonej dyskietki; null, gdy nieznany.</summary>
     string? DriveStandard => null;
+    /// <summary>The image file behind the disk; null for none and for an image that has no file.</summary>
+    string? ImagePath { get; }
     void Insert(string path, bool writable);
     void Eject();
 }
@@ -61,7 +63,6 @@ public interface IFloppyController
 public sealed class FloppyDrive(IFloppyController controller, int index, string label, IReadOnlyList<FloppyFormat> formats) : IFloppyDrive
 {
     private volatile IDiskImage? _image;
-    private string? _imagePath;
 
     public string Label => label;
     public string? DriveStandard { get; init; }
@@ -70,8 +71,8 @@ public sealed class FloppyDrive(IFloppyController controller, int index, string 
     public string? ImageName { get; private set; }
     public FloppyFormat? Format { get; private set; }
     public bool IsWritable => _image?.IsWritable ?? false;
-    /// <summary>The raw image file behind the disk, or null.</summary>
-    public string? ImagePath => _imagePath;
+    /// <summary>The raw image file behind the disk, or null; it moves when the image carries on in a new file.</summary>
+    public string? ImagePath => (_image as RawDiskImage)?.FilePath;
     public DriveActivity Activity => controller.GetActivity(index);
 
     public void Insert(string path, bool writable)
@@ -87,21 +88,21 @@ public sealed class FloppyDrive(IFloppyController controller, int index, string 
     public void Attach(IDiskImage image, string? name, FloppyFormat? format = null)
     {
         ArgumentNullException.ThrowIfNull(image);
-        _image = image; _imagePath = (image as RawDiskImage)?.FilePath; ImageName = name; Format = format;
+        _image = image; ImageName = name; Format = format;
         controller.QueueMedia(index, image);
     }
 
     public bool SetWritable(bool writable)
     {
-        if (_imagePath is null || Format is null) return false;
+        if (ImagePath is not { } path || Format is null) return false;
         if (IsWritable == writable) return true;
-        Attach(RawDiskImage.Open(_imagePath, Format.Geometry, writable), ImageName, Format);
+        Attach(RawDiskImage.Open(path, Format.Geometry, writable), ImageName, Format);
         return true;
     }
 
     public void Eject()
     {
-        _image = null; _imagePath = null; ImageName = null; Format = null;
+        _image = null; ImageName = null; Format = null;
         controller.QueueMedia(index, null);
     }
 }

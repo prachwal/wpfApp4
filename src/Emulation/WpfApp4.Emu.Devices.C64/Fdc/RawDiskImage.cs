@@ -1,9 +1,12 @@
+using WpfApp4.Emu.Abstractions;
+
 namespace WpfApp4.Emu.Devices.Fdc;
 
 /// <summary>Flat image, ordered track-major, then side, then contiguous sector IDs.</summary>
 public sealed class RawDiskImage : IDiskImage
 {
-    private readonly string _path;
+    private string _path;
+    private MediaFileVersion? _version;
     private readonly bool _writable;
     private readonly byte[] _contents;
     private bool _backupCreated;
@@ -47,7 +50,10 @@ public sealed class RawDiskImage : IDiskImage
             if (stream.ReadByte() != -1)
                 throw new InvalidDataException($"Obraz przekroczył oczekiwany rozmiar {expectedLength} B podczas odczytu.");
         }
-        return new RawDiskImage(fullPath, geometry, writable, contents);
+        return new RawDiskImage(fullPath, geometry, writable, contents)
+        {
+            _version = writable ? MediaFileVersion.Of(fullPath) : null,
+        };
     }
 
     public ReadOnlyMemory<byte> ReadSector(int track, int side, int sector)
@@ -61,12 +67,14 @@ public sealed class RawDiskImage : IDiskImage
         if (!_writable) throw new InvalidOperationException("Obraz dysku jest otwarty tylko do odczytu.");
         if (data.Length != SectorSize) throw new ArgumentException($"Sektor musi mieć dokładnie {SectorSize} B.", nameof(data));
         var offset = GetOffset(track, side, sector);
-        if (!_backupCreated)
+        var target = _version!.PathToWrite(_path);
+        if (target != _path) File.WriteAllBytes(target, _contents); // the new file starts as the drive's disk
+        else if (!_backupCreated)
         {
             File.Copy(_path, _path + ".bak");
             _backupCreated = true;
         }
-        using (var stream = new FileStream(_path, FileMode.Open, FileAccess.Write, FileShare.Read))
+        using (var stream = new FileStream(target, FileMode.Open, FileAccess.Write, FileShare.Read))
         {
             var expectedLength = (long)Tracks * Sides * SectorsPerTrack * SectorSize;
             if (stream.Length != expectedLength)
@@ -75,6 +83,8 @@ public sealed class RawDiskImage : IDiskImage
             stream.Write(data);
             stream.Flush();
         }
+        _version.Wrote(_path, target);
+        _path = target;
         data.CopyTo(_contents.AsSpan(offset, SectorSize));
     }
 

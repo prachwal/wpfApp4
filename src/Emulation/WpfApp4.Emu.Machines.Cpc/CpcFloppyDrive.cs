@@ -1,3 +1,4 @@
+using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Devices.Fdc;
 
 namespace WpfApp4.Emu.Machines.Cpc;
@@ -26,14 +27,31 @@ public sealed class CpcFloppyDrive(Upd765 fdc, int index, string label) : IFlopp
     public void Insert(string path, bool writable)
     {
         var image = DskImage.Load(File.ReadAllBytes(path), writable);
-        if (writable) image.Changed = () => File.WriteAllBytes(path, image.Save());
+        var file = Path.GetFullPath(path);
+        if (writable)
+        {
+            var version = MediaFileVersion.Of(file);
+            image.Changed = () =>
+            {
+                var target = version.PathToWrite(file);
+                File.WriteAllBytes(target, image.Save());
+                version.Wrote(file, target);
+                file = target;
+                ImagePath = target;
+                ImageName = Path.GetFileName(target);
+            };
+        }
+        ImagePath = file;
         _image = image;
         ImageName = Path.GetFileName(path);
         fdc.QueueDisk(index, image);
     }
 
+    public string? ImagePath { get; private set; }
+
     public void Eject()
     {
+        ImagePath = null;
         _image = null;
         ImageName = null;
         fdc.QueueDisk(index, null);

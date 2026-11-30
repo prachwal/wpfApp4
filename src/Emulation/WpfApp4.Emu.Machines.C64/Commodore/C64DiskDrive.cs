@@ -50,6 +50,7 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
     private volatile D64Image? _image;
     private Commodore1541G64Parser.DiskImage? _g64Image;
     private string? _imagePath;
+    private MediaFileVersion? _version;
     private string? _g64Path;
     private bool _writable;
     private readonly bool _allowG64;
@@ -114,6 +115,7 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
             _g64Image = parsed;
             _g64Path = Path.GetFullPath(path);
             _imagePath = Path.GetFullPath(path);
+            _version = MediaFileVersion.Of(_imagePath);
             _writable = writable;
             ImageName = Path.GetFileName(path);
             ImageChanged?.Invoke(null);
@@ -128,6 +130,7 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
         var isPrg = string.Equals(extension, ".prg", StringComparison.OrdinalIgnoreCase);
         _image = isPrg ? D64Image.FromPrg(Path.GetFileName(path), bytes) : new D64Image(bytes); // PRG = wirtualna dyskietka z jednym plikiem
         _imagePath = isPrg ? null : Path.GetFullPath(path);
+        _version = _imagePath is null ? null : MediaFileVersion.Of(_imagePath);
         _writable = writable && !isPrg;
         ImageName = Path.GetFileName(path);
         ImageChanged?.Invoke(_image);
@@ -172,13 +175,33 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
     {
         if (_image is null || !_writable || _imagePath is null) return;
         D64FlushRequested?.Invoke(_image);
-        if (_image.IsDirty) _image.Save(_imagePath);
+        if (_image.IsDirty) SaveImage(_image);
     }
 
     private void FlushG64()
     {
         if (_g64Image is null || !_writable || _g64Path is null || !_g64Image.TrySerializeModifiedTracks(out var bytes)) return;
-        File.WriteAllBytes(_g64Path, bytes);
+        var target = _version!.PathToWrite(_g64Path);
+        File.WriteAllBytes(target, bytes);
+        _version.Wrote(_g64Path, target);
+        MoveTo(target);
+        _g64Path = target;
+    }
+
+    // Never over a file that something else changed: the disk then carries on in a new file.
+    private void SaveImage(D64Image image)
+    {
+        if (_imagePath is null) return;
+        var target = _version!.PathToWrite(_imagePath);
+        image.Save(target);
+        _version.Wrote(_imagePath, target);
+        MoveTo(target);
+    }
+
+    private void MoveTo(string path)
+    {
+        _imagePath = path;
+        ImageName = Path.GetFileName(path);
     }
     public void Reset()
     {
@@ -325,7 +348,7 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
         try
         {
             image.WriteFile(channel.Name, channel.Written.ToArray(), channel.Type, replace: channel.Replace);
-            if (_imagePath is not null) image.Save(_imagePath);
+            SaveImage(image);
             SetIecStatus(0, "OK");
         }
         catch (IOException exception) when (exception.Message.Contains("DISK FULL", StringComparison.OrdinalIgnoreCase)) { SetIecStatus(72, "DISK FULL"); }
@@ -454,7 +477,7 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
 
     private void SaveImage()
     {
-        if (_imagePath is not null) _image!.Save(_imagePath);
+        SaveImage(_image!);
     }
 
     private void SetIecStatus(int code, string message, int track = 0)
@@ -536,7 +559,7 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
         try
         {
             image.WriteFile(System.Text.Encoding.ASCII.GetString(name), file, replace);
-            if (_imagePath is not null) image.Save(_imagePath);
+            SaveImage(image);
         }
         catch (IOException exception) when (exception.Message.Contains("DISK FULL", StringComparison.OrdinalIgnoreCase))
         {

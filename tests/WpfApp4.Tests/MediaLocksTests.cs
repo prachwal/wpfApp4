@@ -39,6 +39,157 @@ public sealed class MediaLocksTests
         Assert.False(MediaLocks.IsTaken(second, "a", path, writable: true));
     }
 
+    [Fact]
+    public void OneFileUnderTwoNames_IsRecognised()
+    {
+        string root = Directory.CreateTempSubdirectory("wpfapp4-links-").FullName;
+        string junction = Path.Combine(root, "junction");
+        try
+        {
+            string folder = Directory.CreateDirectory(Path.Combine(root, "real")).FullName;
+            string file = Path.Combine(folder, "disk.d64");
+            File.WriteAllBytes(file, new byte[16]);
+            string hardLink = Path.Combine(root, "hard.d64");
+            Mklink($"/H \"{hardLink}\" \"{file}\"");
+            Mklink($"/J \"{junction}\" \"{folder}\"");
+            using Holder first = new();
+            using Holder second = new();
+            first.Media.Add(new MediaUse("a", file, Writable: true));
+
+            Assert.True(MediaLocks.IsTaken(second, "a", hardLink, writable: false));
+            Assert.True(MediaLocks.IsTaken(second, "a", Path.Combine(junction, "disk.d64"), writable: false));
+            string copy = Path.Combine(root, "copy.d64");
+            File.Copy(file, copy);
+            Assert.False(MediaLocks.IsTaken(second, "a", copy, writable: true)); // equal content, another file
+        }
+        finally
+        {
+            if (Directory.Exists(junction))
+            {
+                Directory.Delete(junction); // the link only, before the recursive delete
+            }
+
+            Directory.Delete(root, recursive: true);
+        }
+
+        static void Mklink(string arguments)
+        {
+            using System.Diagnostics.Process process = System.Diagnostics.Process.Start(
+                new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c mklink " + arguments) { RedirectStandardOutput = true, RedirectStandardError = true })!;
+            process.WaitForExit();
+            Assert.Equal(0, process.ExitCode);
+        }
+    }
+
+    [Fact]
+    public void AWritingCpmFolder_CoversTheFilesItReaches_AndNoOthers()
+    {
+        string root = Directory.CreateTempSubdirectory("wpfapp4-reach-").FullName;
+        try
+        {
+            string user = Directory.CreateDirectory(Path.Combine(root, "USER01")).FullName;
+            string other = Directory.CreateDirectory(Path.Combine(root, "games")).FullName;
+            string inRoot = Touch(root);
+            string inUser = Touch(user);
+            string inOther = Touch(other);
+            using Holder cpm = new();
+            using Holder drive = new();
+            cpm.Media.Add(new MediaUse("a", root, Writable: true));
+
+            Assert.True(MediaLocks.IsTaken(drive, "d", inRoot, writable: false));
+            Assert.True(MediaLocks.IsTaken(drive, "d", inUser, writable: false));
+            Assert.True(MediaLocks.IsTaken(drive, "d", user, writable: false));
+            Assert.False(MediaLocks.IsTaken(drive, "d", inOther, writable: true));
+            Assert.False(MediaLocks.IsTaken(drive, "d", other, writable: true));
+
+            // The other way round: the drive comes first.
+            cpm.Media.Clear();
+            drive.Media.Add(new MediaUse("d", inUser, Writable: false));
+            Assert.True(MediaLocks.IsTaken(cpm, "a", root, writable: true));
+            Assert.False(MediaLocks.IsTaken(cpm, "a", root, writable: false));
+
+            // A folder only read harms nobody: a disk in it can still be written.
+            drive.Media.Clear();
+            cpm.Media.Add(new MediaUse("a", root, Writable: false));
+            Assert.False(MediaLocks.IsTaken(drive, "d", inRoot, writable: true));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+
+        static string Touch(string folder)
+        {
+            string path = Path.Combine(folder, "FILE.DSK");
+            File.WriteAllBytes(path, new byte[8]);
+            return path;
+        }
+    }
+
+    /// <summary>A machine that only reads is refused a file another drive writes, and while it has one nobody may write it.</summary>
+    [Theory]
+    [InlineData("kaypro", "disk", ".dsk", 204800)]
+    [InlineData("msx", "disk", ".dsk", 368640)]
+    [InlineData("msx", "tape", ".cas", 64)]
+    [InlineData("atari800", "disk", ".atr", 92176)]
+    [InlineData("zxspectrum", "tape", ".tap", 0)]
+    public void ReadingDrives_TakePart(string moduleId, string kind, string extension, int length)
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}{extension}");
+        try
+        {
+            File.WriteAllBytes(path, Content(extension, length));
+            using ServiceProvider provider = MachineInstancesTests.BuildProvider(new MachineInstancesTests.MemorySettings());
+            MachineInstances machines = provider.GetRequiredService<MachineInstances>();
+            MachineInstance instance = machines.Add(moduleId);
+            IEmulatorRuntimeController machine = Ready(machines, instance, moduleId);
+            if (moduleId == "msx" && kind == "disk")
+            {
+                Assert.True(((IEmulatorProfileSelector)machine).SelectProfile("cf3300-disk")); // C-BIOS has no drive
+            }
+
+            Func<bool> insert = kind == "disk" ? () => machine.InsertDisk(path) : () => machine.LoadTape(path);
+            using Holder writer = new();
+            writer.Media.Add(new MediaUse("w", path, Writable: true));
+
+            Assert.False(insert(), "while another drive writes the file");
+
+            writer.Media.Clear();
+            Assert.True(insert(), "once it is free");
+            Assert.True(MediaLocks.IsTaken(writer, "w", path, writable: true), "a reader holds it");
+            Assert.False(MediaLocks.IsTaken(writer, "w", path, writable: false), "other readers may join");
+
+            _ = machines.Remove(instance);
+            Assert.False(MediaLocks.IsTaken(writer, "w", path, writable: true));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+
+        static byte[] Content(string extension, int length)
+        {
+            if (extension == ".tap")
+            {
+                return [3, 0, 0x00, 0x00, 0x00]; // one block: flag, no data, checksum
+            }
+
+            byte[] data = new byte[length];
+            if (extension == ".cas")
+            {
+                new byte[] { 0x1F, 0xA6, 0xDE, 0xBA, 0xCC, 0x13, 0x7D, 0x74 }.CopyTo(data, 0); // the sync header
+            }
+
+            if (extension == ".atr")
+            {
+                int paragraphs = (length - 16) / 16;
+                (data[0], data[1], data[2], data[3], data[4]) = (0x96, 0x02, (byte)paragraphs, (byte)(paragraphs >> 8), 128);
+            }
+
+            return data;
+        }
+    }
+
     /// <summary>
     /// Every drive that can write to a file, on the real machine modules: while one copy has the file, another is
     /// refused; removing the first one frees it.

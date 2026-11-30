@@ -506,7 +506,7 @@ public sealed partial class Atari800ViewModel :
         }
         else if (!string.IsNullOrWhiteSpace(_session.LastError))
         {
-            StatusMessage = _session.LastError;
+            StatusMessage = MediaInUseException.Describe(_session.LastError, filePath, _localizationService);
         }
 
         return ok;

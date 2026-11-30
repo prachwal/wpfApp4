@@ -494,7 +494,7 @@ public sealed partial class MsxViewModel :
         RefreshPeripheralState();
         StatusMessage = ok
             ? Path.GetFileName(filePath)
-            : (_session.LastError ?? string.Empty);
+            : MediaInUseException.Describe(_session.LastError, filePath, _localizationService);
         return ok;
     }
 
@@ -548,7 +548,7 @@ public sealed partial class MsxViewModel :
         RefreshPeripheralState();
         StatusMessage = ok
             ? Path.GetFileName(actualPath)
-            : (_session.LastError ?? string.Empty);
+            : MediaInUseException.Describe(_session.LastError, actualPath, _localizationService);
         return ok;
     }
 

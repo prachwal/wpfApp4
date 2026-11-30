@@ -17,6 +17,7 @@ public abstract class TapDeckBase : IDevice, ICassetteDeck, ITapPlaybackSpeedCon
     private long _totalCycles;
     private string? _name;
     private string? _path;
+    private MediaFileVersion? _version;
     private bool _writable;
     private bool _hasTape;
     private bool _lastWriteLevel;
@@ -97,11 +98,13 @@ public abstract class TapDeckBase : IDevice, ICassetteDeck, ITapPlaybackSpeedCon
             File.WriteAllBytes(path, CreateTap([], IsC16Tap, PlatformId));
         }
         var pulses = ParseImage(File.ReadAllBytes(path));
+        var version = writable ? MediaFileVersion.Of(path) : null;
         lock (_gate)
         {
             _pulses = pulses;
             _name = Path.GetFileName(path);
             _path = Path.GetFullPath(path);
+            _version = version;
             _writable = writable;
             _hasTape = true;
             _totalCycles = _pulses.Sum(static p => (long)p);
@@ -218,9 +221,13 @@ public abstract class TapDeckBase : IDevice, ICassetteDeck, ITapPlaybackSpeedCon
     {
         if (_path is null) return;
         var tap = CreateTap(_recordedPulses, IsC16Tap, PlatformId);
-        var temporaryPath = _path + ".tmp";
+        var target = _version!.PathToWrite(_path);
+        var temporaryPath = target + ".tmp";
         File.WriteAllBytes(temporaryPath, tap);
-        File.Move(temporaryPath, _path, overwrite: true);
+        File.Move(temporaryPath, target, overwrite: true);
+        _version.Wrote(_path, target);
+        if (target != _path) _name = Path.GetFileName(target);
+        _path = target;
         _pulses = [.. _recordedPulses];
         _index = _pulses.Length;
         _cyclesUntilEdge = 0;

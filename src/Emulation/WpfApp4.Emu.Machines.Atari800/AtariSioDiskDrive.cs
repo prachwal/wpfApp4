@@ -62,6 +62,8 @@ public sealed class AtariSioDiskDrive : IFloppyDrive, IDevice
         _driveCpu.Insert(image);
     }
 
+    public string? ImagePath => (_image as AtariAtrDiskImage)?.FilePath;
+
     public void Eject()
     {
         _image = null;

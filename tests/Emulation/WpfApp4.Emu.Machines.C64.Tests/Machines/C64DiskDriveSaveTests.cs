@@ -1,5 +1,6 @@
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Machines.Commodore;
 using System.Text;
 using Xunit;
@@ -71,6 +72,74 @@ public sealed class C64DiskDriveSaveTests
         var precedingSectors = 0;
         for (var current = 1; current < track; current++) precedingSectors += D64Image.SectorsIn(current);
         return (precedingSectors + sector) * D64Image.SectorSize;
+    }
+
+    [Fact]
+    public void SaveOverAFileChangedOutsideLeavesItAloneAndCarriesOnInANewFile()
+    {
+        var path = NewDisk(image => image.WriteFile("OLD", [1, 2, 3], D64Image.FileType.Seq));
+        var conflicts = new List<(string Changed, string Written)>();
+        void Record(string changed, string written)
+        {
+            if (changed == Path.GetFullPath(path)) conflicts.Add((changed, written));
+        }
+
+        MediaFileVersion.ChangedOutside += Record;
+        try
+        {
+            var drive = new C64DiskDrive();
+            drive.Insert(path, writable: true);
+            var outside = D64Image.Open(path);
+            outside.WriteFile("OUTSIDE", [9, 9], D64Image.FileType.Seq);
+            outside.Save(path); // another program, while the disk is in the drive
+            var changed = File.ReadAllBytes(path);
+
+            var (cpu, bus) = SaveCall("FIRST");
+            Assert.True(drive.TrySave(cpu, bus));
+
+            Assert.Equal(changed, File.ReadAllBytes(path));
+            var written = Assert.Single(conflicts).Written;
+            Assert.Equal(written, drive.ImagePath);
+            Assert.Contains(".conflict-", written, StringComparison.Ordinal);
+            Assert.Equal(["FIRST", "OLD"], D64Image.Open(written).DirectoryEntries().Select(e => Encoding.ASCII.GetString(e.Name).TrimEnd('\u00a0', '?', '\0')).Order());
+
+            (cpu, bus) = SaveCall("SECOND");
+            Assert.True(drive.TrySave(cpu, bus));
+
+            Assert.Single(conflicts); // the new file is the drive's own from here on
+            Assert.Equal(3, D64Image.Open(written).DirectoryEntries().Count);
+            Assert.Equal(changed, File.ReadAllBytes(path));
+        }
+        finally
+        {
+            MediaFileVersion.ChangedOutside -= Record;
+            foreach (var file in Directory.GetFiles(Path.GetTempPath(), Path.GetFileNameWithoutExtension(path) + "*")) File.Delete(file);
+        }
+    }
+
+    [Fact]
+    public void SectorWriteOverAnImageChangedOutsideGoesToACopyOfTheDrivesDisk()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"raw-{Guid.NewGuid():N}.dsk");
+        try
+        {
+            File.WriteAllBytes(path, new byte[4 * 256]);
+            var image = RawDiskImage.Open(path, new DiskGeometry(1, 1, 4, 256), writable: true);
+            var outside = new byte[4 * 256];
+            outside[3 * 256] = 0x99;
+            File.WriteAllBytes(path, outside);
+
+            image.WriteSector(0, 0, image.FirstSector, Enumerable.Repeat((byte)0x42, 256).ToArray());
+
+            Assert.Equal(outside, File.ReadAllBytes(path));
+            Assert.NotEqual(Path.GetFullPath(path), image.FilePath);
+            var copy = File.ReadAllBytes(image.FilePath);
+            Assert.Equal((0x42, 0x00), (copy[0], copy[3 * 256])); // the drive's disk, not the outside one
+        }
+        finally
+        {
+            foreach (var file in Directory.GetFiles(Path.GetTempPath(), Path.GetFileNameWithoutExtension(path) + "*")) File.Delete(file);
+        }
     }
 
     [Fact]

@@ -15,7 +15,7 @@ namespace WpfApp4.Modules.Kaypro.Services;
 /// 60 Hz frame stepping across Kaypro II / 4 profiles, double-buffered BGRA32 CRT rendering,
 /// 1-bit bell PCM streaming, dual 5.25" CP/M floppy drives (A:/B:), and serial ASCII keyboard input.
 /// </summary>
-public sealed class KayproEmulatorSession : IDisposable, IWavRecordingSession, IMachineDebugSession
+public sealed class KayproEmulatorSession : IMediaHolder, IDisposable, IWavRecordingSession, IMachineDebugSession
 {
     public const int FrameWidth = KayproVideo.FrameWidth;
     public const int FrameHeight = KayproVideo.FrameHeight;
@@ -37,6 +37,7 @@ public sealed class KayproEmulatorSession : IDisposable, IWavRecordingSession, I
 
     public KayproEmulatorSession()
     {
+        MediaLocks.Register(this); // asked about media only, which is empty until one is inserted
         _fontBytes = KayproFont.LoadFontOrFallback(out string fontDesc, out bool externalFont);
         FontSourceDescription = fontDesc;
         HasExternalFont = externalFont;
@@ -420,6 +421,7 @@ public sealed class KayproEmulatorSession : IDisposable, IWavRecordingSession, I
             return false;
         }
 
+        lock (MediaLocks.Sync)
         lock (_sync)
         {
             LastError = null;
@@ -430,9 +432,15 @@ public sealed class KayproEmulatorSession : IDisposable, IWavRecordingSession, I
 
             try
             {
+                MediaLocks.Claim(this, $"disk-{driveIndex}", filePath, writable: false);
                 floppy.Drives[driveIndex].Insert(filePath, writable: false);
                 _mountedDiskPaths[driveIndex] = Path.GetFullPath(filePath);
                 return true;
+            }
+            catch (MediaInUseException)
+            {
+                LastError = MediaInUseException.MessageKey;
+                return false;
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
             {
@@ -748,5 +756,32 @@ public sealed class KayproEmulatorSession : IDisposable, IWavRecordingSession, I
         return null;
     }
 
-    public void Dispose() => _wavRecorder.Dispose();
+    IReadOnlyList<MediaUse> IMediaHolder.MediaInUse
+    {
+        get
+        {
+            lock (_sync)
+            {
+                List<MediaUse> media = [];
+                if (TryGetFloppySetUnsafe(out FloppyDriveSet? set))
+                {
+                    for (int i = 0; i < set!.Drives.Count; i++)
+                    {
+                        if (set.Drives[i].ImagePath is { } disk)
+                        {
+                            media.Add(new MediaUse($"disk-{i}", disk, set.Drives[i].IsWritable));
+                        }
+                    }
+                }
+
+                return media;
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        MediaLocks.Unregister(this);
+        _wavRecorder.Dispose();
+    }
 }

@@ -1,5 +1,6 @@
 // Port z E:\emulators\cpu-vibe-001\src\Cpu.Pet\Devices (projekt uzytkownika): CbmDos/PetIeeeDiskDrive.cs.
 
+using WpfApp4.Emu.Abstractions;
 using System.Diagnostics;
 using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Machines.Commodore;
@@ -18,6 +19,7 @@ public sealed class PetIeeeDiskDrive : IIeeeDevice, IFloppyDrive
     private FloppyFormat? _format;
     private string? _imagePath;
     private bool _writable;
+    private MediaFileVersion? _version;
     private bool _unsaved;
     private long _activityUntil;
     private int _activityKind;
@@ -81,6 +83,8 @@ public sealed class PetIeeeDiskDrive : IIeeeDevice, IFloppyDrive
         return _engine.TryGetByte(out data);
     }
 
+    public string? ImagePath => _imagePath;
+
     public void Insert(string path, bool writable)
     {
         var extension = System.IO.Path.GetExtension(path);
@@ -93,8 +97,9 @@ public sealed class PetIeeeDiskDrive : IIeeeDevice, IFloppyDrive
             : new D64DosImage(isPrg ? D64Image.FromPrg(System.IO.Path.GetFileName(path), bytes) : new D64Image(bytes));
         Eject();
         _format = isD80 ? D80Format : D64Format;
-        _imagePath = path;
         _writable = writable && !isD80 && !isPrg; // obraz z PRG nie może nadpisać pliku PRG
+        _imagePath = isPrg ? null : System.IO.Path.GetFullPath(path);
+        _version = _writable ? MediaFileVersion.Of(_imagePath!) : null;
         ImageName = System.IO.Path.GetFileName(path);
         _engine.Writable = _writable;
         _engine.AttachImage(image);
@@ -122,7 +127,11 @@ public sealed class PetIeeeDiskDrive : IIeeeDevice, IFloppyDrive
         if (!_writable || Image is not D64DosImage disk || _imagePath is null) return false;
         try
         {
-            disk.Image.Save(_imagePath);
+            var target = _version!.PathToWrite(_imagePath);
+            disk.Image.Save(target);
+            _version.Wrote(_imagePath, target);
+            _imagePath = target;
+            ImageName = System.IO.Path.GetFileName(target);
             _unsaved = false;
             return true;
         }

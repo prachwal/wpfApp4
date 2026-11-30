@@ -492,6 +492,12 @@
   <data name="Diagnostics_LogsOpenFailedMessage" xml:space="preserve">
     <value>Unable to launch File Explorer for the configured logs directory.</value>
   </data>
+  <data name="Media_ConflictTitle" xml:space="preserve">
+    <value>Media file changed outside</value>
+  </data>
+  <data name="Media_ConflictFormat" xml:space="preserve">
+    <value>“{0}” was changed outside the machine, so it was not overwritten. The machine now writes to “{1}” in the same folder.</value>
+  </data>
   <data name="Media_ErrorInUse" xml:space="preserve">
     <value>“{0}” is already in another drive, and one of the two would write to it. Eject it there or turn writing off first.</value>
   </data>

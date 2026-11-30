@@ -503,8 +503,9 @@ public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable, I
         lock (Sync)
         {
             IFloppyDrive drive = Drive ?? throw new InvalidOperationException("There is no machine.");
-            bool isProgram = string.Equals(Path.GetExtension(path), ".prg", StringComparison.OrdinalIgnoreCase);
-            MediaLocks.Claim(this, "disk", path, writable && !isProgram);
+            // A .prg goes onto a made-up disk and a .d80 is read only: neither file is ever written.
+            bool neverWritten = Path.GetExtension(path).ToUpperInvariant() is ".PRG" or ".D80";
+            MediaLocks.Claim(this, "disk", path, writable && !neverWritten);
             drive.Insert(path, writable);
             _disk = (path, writable);
             DiskWritable = drive.IsWritable;
@@ -518,14 +519,15 @@ public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable, I
             lock (Sync)
             {
                 List<MediaUse> media = [];
-                if (_disk is { } disk)
+                // Asked of the drives: a disk or tape whose file changed outside carries on in a new one.
+                if (_disk is not null && Drive?.ImagePath is { } disk)
                 {
-                    media.Add(new MediaUse("disk", disk.Path, DiskWritable));
+                    media.Add(new MediaUse("disk", disk, DiskWritable));
                 }
 
                 if (_tape is { } tape)
                 {
-                    media.Add(new MediaUse("tape", tape.Path, tape.Writable));
+                    media.Add(new MediaUse("tape", Tape?.ImagePath ?? tape.Path, tape.Writable));
                 }
 
                 return media;
@@ -861,9 +863,16 @@ public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable, I
     {
         // Ends a recording and writes a changed disk before the old machine goes away.
         StopTapeUnsafe();
-        if (_disk is not null)
+        if (_disk is { } current)
         {
-            Drive?.Eject();
+            string? file = Drive?.ImagePath;
+            Drive?.Eject(); // writes the disk, which may move it to a new file
+            _disk = (Drive?.ImagePath ?? file ?? current.Path, current.Writable);
+        }
+
+        if (_tape is { } inDeck && Tape?.ImagePath is { } tapeFile)
+        {
+            _tape = (tapeFile, inDeck.Writable);
         }
 
         _built = built;

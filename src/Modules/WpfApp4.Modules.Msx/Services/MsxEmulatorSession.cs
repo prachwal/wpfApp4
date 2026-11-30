@@ -22,7 +22,7 @@ public sealed record MsxBiosProfile(string Id, string DisplayName, string BiosFi
 /// 60 Hz NTSC frame stepping, double-buffered BGRA frame publishing, AY-3-8910 audio streaming,
 /// floppy disk / cartridge peripherals, keyboard input, joysticks, and VRAM text readout.
 /// </summary>
-public sealed class MsxEmulatorSession : IDisposable, IWavRecordingSession, IMachineDebugSession
+public sealed class MsxEmulatorSession : IMediaHolder, IDisposable, IWavRecordingSession, IMachineDebugSession
 {
     public const int CyclesPer60HzFrame = MsxModel.CyclesPerFrame;
     public const int FrameWidth = Tms9918a.FrameWidth;
@@ -55,6 +55,7 @@ public sealed class MsxEmulatorSession : IDisposable, IWavRecordingSession, IMac
 
     public MsxEmulatorSession()
     {
+        MediaLocks.Register(this); // asked about media only, which is empty until one is inserted
         UpdateRomProbeStatus();
     }
 
@@ -495,6 +496,7 @@ public sealed class MsxEmulatorSession : IDisposable, IWavRecordingSession, IMac
             return false;
         }
 
+        lock (MediaLocks.Sync)
         lock (_sync)
         {
             LastError = null;
@@ -514,9 +516,15 @@ public sealed class MsxEmulatorSession : IDisposable, IWavRecordingSession, IMac
 
             try
             {
+                MediaLocks.Claim(this, $"disk-{driveIndex}", path, writable: false);
                 set.Drives[driveIndex].Insert(path, writable: false);
                 MountedDiskPath = path;
                 return true;
+            }
+            catch (MediaInUseException)
+            {
+                LastError = MediaInUseException.MessageKey;
+                return false;
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
             {
@@ -604,15 +612,22 @@ public sealed class MsxEmulatorSession : IDisposable, IWavRecordingSession, IMac
             return false;
         }
 
+        lock (MediaLocks.Sync)
         lock (_sync)
         {
             LastError = null;
             try
             {
+                MediaLocks.Claim(this, "tape", path, writable: false);
                 byte[] data = File.ReadAllBytes(path);
                 _cassette.Load(Path.GetFileName(path), data);
                 LoadedTapePath = path;
                 return true;
+            }
+            catch (MediaInUseException)
+            {
+                LastError = MediaInUseException.MessageKey;
+                return false;
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
             {
@@ -957,5 +972,37 @@ public sealed class MsxEmulatorSession : IDisposable, IWavRecordingSession, IMac
         return null;
     }
 
-    public void Dispose() => _wavRecorder.Dispose();
+    IReadOnlyList<MediaUse> IMediaHolder.MediaInUse
+    {
+        get
+        {
+            lock (_sync)
+            {
+                List<MediaUse> media = [];
+                if (_built is not null && _built.Devices.TryGetValue("floppy", out IDevice? floppies) && floppies is FloppyDriveSet set)
+                {
+                    for (int i = 0; i < set.Drives.Count; i++)
+                    {
+                        if (set.Drives[i].ImagePath is { } disk)
+                        {
+                            media.Add(new MediaUse($"disk-{i}", disk, set.Drives[i].IsWritable));
+                        }
+                    }
+                }
+
+                if (LoadedTapePath is { } tape)
+                {
+                    media.Add(new MediaUse("tape", tape, Writable: false));
+                }
+
+                return media;
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        MediaLocks.Unregister(this);
+        _wavRecorder.Dispose();
+    }
 }
