@@ -8,7 +8,7 @@ public sealed class MachineViewModelBaseTests
     [Fact]
     public void NewMachine_IsPoweredOnButNotRunning_AndHasNoThread()
     {
-        using FakeMachine machine = new(null);
+        using FakeMachine machine = new();
 
         Assert.True(machine.IsPoweredOn);
         Assert.False(machine.IsRunning);
@@ -18,7 +18,7 @@ public sealed class MachineViewModelBaseTests
     [Fact]
     public void NavigatedTo_StartsTheLoop_NavigatedFrom_StopsIt_AndReturningResumes()
     {
-        using FakeMachine machine = new(null);
+        using FakeMachine machine = new();
 
         machine.OnNavigatedTo();
         WaitUntil(() => machine.Steps > 0);
@@ -38,7 +38,7 @@ public sealed class MachineViewModelBaseTests
     [Fact]
     public void NavigatedTo_WhilePoweredOff_DoesNothing()
     {
-        using FakeMachine machine = new(null);
+        using FakeMachine machine = new();
         machine.PowerOff();
 
         machine.OnNavigatedTo();
@@ -50,7 +50,7 @@ public sealed class MachineViewModelBaseTests
     [Fact]
     public void Stop_PausesSteppingButKeepsTheThread_StartResumes()
     {
-        using FakeMachine machine = new(null);
+        using FakeMachine machine = new();
         machine.OnNavigatedTo();
         WaitUntil(() => machine.Steps > 0);
 
@@ -68,7 +68,7 @@ public sealed class MachineViewModelBaseTests
     [Fact]
     public void PowerOff_StopsTheLoop_AndCallsOnPoweredOffAfterwards()
     {
-        using FakeMachine machine = new(null);
+        using FakeMachine machine = new();
         machine.OnNavigatedTo();
         WaitUntil(() => machine.Steps > 0);
 
@@ -84,7 +84,7 @@ public sealed class MachineViewModelBaseTests
     [Fact]
     public void PowerOn_WithoutDispatcher_SetsStateButStartsNoThread()
     {
-        using FakeMachine machine = new(null);
+        using FakeMachine machine = new();
         machine.PowerOff();
 
         machine.PowerOn();
@@ -97,7 +97,7 @@ public sealed class MachineViewModelBaseTests
     [Fact]
     public void Start_WhilePoweredOff_PowersOn()
     {
-        using FakeMachine machine = new(null);
+        using FakeMachine machine = new();
         machine.PowerOff();
 
         machine.Start();
@@ -109,7 +109,7 @@ public sealed class MachineViewModelBaseTests
     [Fact]
     public void NavigatedToTwice_KeepsOneThread()
     {
-        using FakeMachine machine = new(null);
+        using FakeMachine machine = new();
         machine.OnNavigatedTo();
         WaitUntil(() => machine.Steps > 0);
         int stepsBefore = machine.Steps;
@@ -123,7 +123,7 @@ public sealed class MachineViewModelBaseTests
     [Fact]
     public void Breakpoint_StopsSteppingUntilStart()
     {
-        using FakeMachine machine = new(null);
+        using FakeMachine machine = new();
         machine.Break = true;
 
         machine.OnNavigatedTo();
@@ -140,7 +140,7 @@ public sealed class MachineViewModelBaseTests
     [Fact]
     public void Dispose_StopsTheLoop_AndCallsOnDisposingOnce()
     {
-        FakeMachine machine = new(null);
+        FakeMachine machine = new();
         machine.OnNavigatedTo();
         WaitUntil(() => machine.Steps > 0);
 
@@ -151,24 +151,76 @@ public sealed class MachineViewModelBaseTests
         Assert.Equal(1, machine.Calls.Count(call => call == "OnDisposing"));
     }
 
+    /// <summary>The start page reads this without constructing a machine; IsPoweredOn alone would show every machine as loaded.</summary>
+    [Fact]
+    public void Activity_FollowsTheMachine_FromOffThroughRunningAndPaused()
+    {
+        List<MachineActivity> seen = [];
+        void Record() => seen.Add(MachineViewModelBase.ActivityOf(typeof(ActivityMachine)));
+        using ActivityMachine machine = new();
+        Assert.Equal(MachineActivity.Off, MachineViewModelBase.ActivityOf(typeof(ActivityMachine))); // only constructed
+        MachineViewModelBase.ActivityChanged += Record;
+        try
+        {
+            machine.OnNavigatedTo();
+            machine.OnNavigatedFrom();
+            machine.PowerOff();
+            machine.PowerOn();
+            machine.Dispose();
+        }
+        finally
+        {
+            MachineViewModelBase.ActivityChanged -= Record;
+        }
+
+        Assert.Equal(
+            [MachineActivity.Running, MachineActivity.Paused, MachineActivity.Off, MachineActivity.Running, MachineActivity.Off],
+            seen);
+    }
+
+    /// <summary>Its own type: activity is kept per type, and no other test uses this one.</summary>
+    private sealed class ActivityMachine : MachineViewModelBase
+    {
+        public ActivityMachine() : base(null)
+        {
+        }
+
+        public override string Title => "activity";
+
+        protected override string LoopThreadName => "activity-loop";
+
+        protected override double FramePeriodSeconds => 0.001;
+
+        protected override bool StepLoopFrame() => false;
+    }
+
     private static void WaitUntil(Func<bool> condition) =>
         Assert.True(SpinWait.SpinUntil(condition, TimeSpan.FromSeconds(5)));
 
     private sealed class FakeMachine : MachineViewModelBase
     {
-        private readonly Action? _onStep;
+        private readonly List<string> _calls = [];
         private readonly HashSet<int> _stepThreadIds = [];
         private volatile bool _break;
         private int _steps;
 
-        public FakeMachine(Action? onStep) : base(null)
+        public FakeMachine() : base(null)
         {
-            _onStep = onStep;
         }
 
         public override string Title => "fake";
 
-        public List<string> Calls { get; } = [];
+        /// <summary>A snapshot: the loop thread records calls while the test reads them.</summary>
+        public IReadOnlyList<string> Calls
+        {
+            get
+            {
+                lock (_calls)
+                {
+                    return [.. _calls];
+                }
+            }
+        }
 
         public bool? LoopActiveWhenPoweredOff { get; private set; }
 
@@ -179,8 +231,6 @@ public sealed class MachineViewModelBaseTests
         }
 
         public int Steps => Volatile.Read(ref _steps);
-
-        public long Frames => FramesCompleted;
 
         public bool LoopActive => IsLoopActive;
 
@@ -203,7 +253,6 @@ public sealed class MachineViewModelBaseTests
                 _ = _stepThreadIds.Add(Environment.CurrentManagedThreadId);
             }
 
-            _onStep?.Invoke();
             _ = Interlocked.Increment(ref _steps);
             return _break;
         }
@@ -234,9 +283,9 @@ public sealed class MachineViewModelBaseTests
 
         private void Record(string call)
         {
-            lock (Calls)
+            lock (_calls)
             {
-                Calls.Add(call);
+                _calls.Add(call);
             }
         }
     }

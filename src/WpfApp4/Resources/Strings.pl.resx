@@ -198,6 +198,15 @@
   <data name="Home_ToolsSectionTitle" xml:space="preserve">
     <value>Narzędzia</value>
   </data>
+  <data name="Home_MachineOff" xml:space="preserve">
+    <value>Nie działa</value>
+  </data>
+  <data name="Home_MachinePaused" xml:space="preserve">
+    <value>Wstrzymana, stan w pamięci</value>
+  </data>
+  <data name="Home_MachineRunning" xml:space="preserve">
+    <value>Działa</value>
+  </data>
   <data name="Home_LaunchButton" xml:space="preserve">
     <value>Otwórz</value>
   </data>

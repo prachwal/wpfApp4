@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Windows;
@@ -7,12 +8,27 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace WpfApp4.ViewModels;
 
+/// <summary>What a machine is doing, as the start page shows it.</summary>
+public enum MachineActivity
+{
+    /// <summary>Never run in this session, or powered off.</summary>
+    Off,
+
+    /// <summary>Has run and keeps its state in memory, but is not stepping now.</summary>
+    Paused,
+
+    Running,
+}
+
 /// <summary>
 /// The lifecycle every emulated machine shares: power, run and pause, the emulation thread with its frame pacing,
 /// the UI present timer and disposal. A machine supplies one frame step, its exact frame period and the hooks.
 /// </summary>
 public abstract partial class MachineViewModelBase : ViewModelBase, IDisposable
 {
+    // Static, so that reading a state never creates a machine: asking the container would construct it.
+    private static readonly ConcurrentDictionary<Type, MachineActivity> Activities = new();
+    private bool _hasRun;
     private readonly DispatcherTimer? _presentTimer;
     private CancellationTokenSource? _loopCancellation;
     private Thread? _loopThread;
@@ -35,6 +51,42 @@ public abstract partial class MachineViewModelBase : ViewModelBase, IDisposable
 
     [ObservableProperty]
     public partial bool IsRunning { get; set; }
+
+    /// <summary>Raised, on any thread, when the activity of some machine changed.</summary>
+    public static event Action? ActivityChanged;
+
+    /// <summary>The activity of the machine with this view model type; <see cref="MachineActivity.Off"/> when none exists.</summary>
+    public static MachineActivity ActivityOf(Type viewModelType) =>
+        Activities.GetValueOrDefault(viewModelType, MachineActivity.Off);
+
+    partial void OnIsPoweredOnChanged(bool value)
+    {
+        if (!value)
+        {
+            _hasRun = false;
+        }
+
+        PublishActivity();
+    }
+
+    partial void OnIsRunningChanged(bool value)
+    {
+        _hasRun |= value && IsPoweredOn;
+        PublishActivity();
+    }
+
+    private void PublishActivity()
+    {
+        // IsPoweredOn is true from the start, so "has run" tells a paused machine from one that was only constructed.
+        MachineActivity activity = !IsPoweredOn || !_hasRun ? MachineActivity.Off
+            : IsRunning ? MachineActivity.Running
+            : MachineActivity.Paused;
+        if (activity != ActivityOf(GetType()))
+        {
+            Activities[GetType()] = activity;
+            ActivityChanged?.Invoke();
+        }
+    }
 
     /// <summary>True while the loop should step frames. A paused machine keeps its thread.</summary>
     protected bool IsRunRequested => _runRequested;
@@ -378,5 +430,9 @@ public abstract partial class MachineViewModelBase : ViewModelBase, IDisposable
         _presentTimer?.Stop();
         OnDisposing();
         StopLoop();
+        if (Activities.TryRemove(GetType(), out MachineActivity last) && last != MachineActivity.Off)
+        {
+            ActivityChanged?.Invoke();
+        }
     }
 }

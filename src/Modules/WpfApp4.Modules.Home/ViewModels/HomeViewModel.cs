@@ -65,11 +65,27 @@ public sealed class HomeTabItem : ObservableObject
     }
 }
 
-public sealed record HomeLaunchTile(
-    string ModuleId,
-    string Glyph,
-    string Title,
-    bool IsEmulator);
+public sealed partial class HomeLaunchTile(string moduleId, string glyph, string title, bool isEmulator) : ObservableObject
+{
+    public string ModuleId { get; } = moduleId;
+
+    public string Glyph { get; } = glyph;
+
+    public string Title { get; } = title;
+
+    public bool IsEmulator { get; } = isEmulator;
+
+    /// <summary>The view model of the machine behind an emulator tile.</summary>
+    public Type? MachineType { get; init; }
+
+    /// <summary>Colour of the status dot.</summary>
+    [ObservableProperty]
+    public partial MachineActivity Activity { get; set; }
+
+    /// <summary>The same state in words: the dot's tooltip and the tile's help text, so colour is not the only cue.</summary>
+    [ObservableProperty]
+    public partial string StatusText { get; set; } = string.Empty;
+}
 
 public sealed partial class HomeViewModel : ViewModelBase
 {
@@ -160,6 +176,7 @@ public sealed partial class HomeViewModel : ViewModelBase
         RefreshLaunchTiles();
 
         _localizationService.LanguageChanged += OnLanguageChanged;
+        MachineViewModelBase.ActivityChanged += RefreshMachineStates; // both live as long as the application
     }
 
     public ILocalizationService Loc => _localizationService;
@@ -338,8 +355,29 @@ public sealed partial class HomeViewModel : ViewModelBase
             ModuleNavigationDescriptor? nav = navItems.Count > 0 ? navItems[0] : null;
             string glyph = nav?.Glyph ?? "\uE80F";
             string title = nav is not null ? _localizationService.GetString(nav.LabelKey) : module.Name;
-            target.Add(new HomeLaunchTile(module.Id, glyph, title, isEmulator));
+            HomeLaunchTile tile = new(module.Id, glyph, title, isEmulator) { MachineType = isEmulator ? nav?.ViewModelType : null };
+            RefreshMachineState(tile);
+            target.Add(tile);
         }
+    }
+
+    private void RefreshMachineStates()
+    {
+        foreach (HomeLaunchTile tile in EmulatorTiles.ToArray())
+        {
+            RefreshMachineState(tile);
+        }
+    }
+
+    private void RefreshMachineState(HomeLaunchTile tile)
+    {
+        if (tile.MachineType is not { } machineType)
+        {
+            return;
+        }
+
+        tile.Activity = MachineViewModelBase.ActivityOf(machineType);
+        tile.StatusText = _localizationService.GetString($"Home_Machine{tile.Activity}");
     }
 
     private void OnLanguageChanged(object? sender, CultureInfo culture)

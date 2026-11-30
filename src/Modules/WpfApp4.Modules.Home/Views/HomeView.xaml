@@ -51,7 +51,8 @@
       <Button Style="{StaticResource HomeLaunchTileButtonStyle}"
               Command="{Binding DataContext.OpenModuleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
               CommandParameter="{Binding ModuleId}"
-              AutomationProperties.Name="{Binding Title}">
+              AutomationProperties.Name="{Binding Title}"
+              AutomationProperties.HelpText="{Binding StatusText}">
         <Grid>
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -82,6 +83,29 @@
                        VerticalAlignment="Center"
                        TextTrimming="CharacterEllipsis" />
           </StackPanel>
+
+          <!-- Machine status dot: grey off, yellow paused, green running. -->
+          <Ellipse Grid.Row="1" Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Center"
+                   AutomationProperties.AutomationId="{Binding ModuleId, StringFormat=MachineStatusDot_{0}}"
+                   AutomationProperties.Name="{Binding StatusText}"
+                   ToolTip="{Binding StatusText}">
+            <Ellipse.Style>
+              <Style TargetType="Ellipse">
+                <Setter Property="Fill" Value="{DynamicResource SystemFillColorNeutralBrush}" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding IsEmulator}" Value="False">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding Activity}" Value="Paused">
+                    <Setter Property="Fill" Value="{DynamicResource SystemFillColorCautionBrush}" />
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding Activity}" Value="Running">
+                    <Setter Property="Fill" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Ellipse.Style>
+          </Ellipse>
 
           <Border Grid.Row="1"
                   HorizontalAlignment="Left"
