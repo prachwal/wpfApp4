@@ -24,7 +24,7 @@ namespace WpfApp4.ViewModels;
 /// console keys (START/SELECT/OPTION/RESET), joystick ports, and full Phase 1–3 emulator contracts.
 /// </summary>
 public sealed partial class Atari800ViewModel :
-    ViewModelBase,
+    MachineViewModelBase,
     IAtariKeyboardSink,
     IEmulatorRuntimeController,
     IEmulatorCaptureController,
@@ -34,8 +34,7 @@ public sealed partial class Atari800ViewModel :
     IEmulatorCartridgeController,
     IEmulatorProfileSelector,
     IEmulatorStateController,
-    IEmulatorDebuggerController,
-    IDisposable
+    IEmulatorDebuggerController
 {
     public const string SpeedRealtime = "100%";
     public const string SpeedUnlimited = "Unlimited";
@@ -44,29 +43,24 @@ public sealed partial class Atari800ViewModel :
     private readonly IUserSettingsService _userSettingsService;
     private readonly ILocalizationService _localizationService;
     private readonly WinMmPcmPlayer _audioPlayer;
-    private readonly DispatcherTimer? _uiPresentTimer;
     private readonly Stopwatch _fpsWatch = Stopwatch.StartNew();
-    private CancellationTokenSource? _emuLoopCts;
-    private Thread? _emuThread;
     private uint[] _uiFrameBuffer = [];
     private uint[] _presentFrameBuffer = [];
     private readonly FrameBlender _frameBlender = new();
     private WriteableBitmap? _screenBitmap;
     private Atari800SaveState? _quickSaveSlot;
     private long _lastPresentedVersion = -1;
-    private long _emuFramesCompleted;
     private long _lastFpsFrameCount;
     private int _debuggerRefreshDivider;
-    private volatile bool _isRunningFlag;
-    private volatile bool _isUnlimitedSpeedFlag;
+    private double _loopFramePeriodSeconds;
     private bool _isSyncingProfile;
-    private bool _disposed;
 
     public Atari800ViewModel(
         Atari800EmulatorSession session,
         IUserSettingsService userSettingsService,
         ILocalizationService localizationService,
         IGamepadInputService? gamepadInputService = null)
+        : base(Application.Current?.Dispatcher ?? Dispatcher.FromThread(Thread.CurrentThread))
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(userSettingsService);
@@ -119,13 +113,6 @@ public sealed partial class Atari800ViewModel :
 
         _userSettingsService.SettingsChanged += OnUserSettingsChanged;
         _localizationService.LanguageChanged += OnLanguageChanged;
-
-        Dispatcher? uiDispatcher = Application.Current?.Dispatcher ?? Dispatcher.FromThread(Thread.CurrentThread);
-        if (uiDispatcher is not null)
-        {
-            _uiPresentTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Render, OnUiPresentTick, uiDispatcher);
-            _uiPresentTimer.Stop();
-        }
     }
 
     public ILocalizationService Loc => _localizationService;
@@ -183,12 +170,6 @@ public sealed partial class Atari800ViewModel :
     public partial ImageSource? ScreenImage { get; set; }
 
     [ObservableProperty]
-    public partial bool IsPoweredOn { get; set; } = true;
-
-    [ObservableProperty]
-    public partial bool IsRunning { get; set; }
-
-    [ObservableProperty]
     public partial bool ShowScanlines { get; set; }
 
     [ObservableProperty]
@@ -230,32 +211,14 @@ public sealed partial class Atari800ViewModel :
     public override void OnNavigatedTo()
     {
         SyncAudioFromSettings(_userSettingsService.Current);
-        if (!IsPoweredOn)
-        {
-            return;
-        }
-
-        IsRunning = true;
-        _isRunningFlag = true;
-        _audioPlayer.SetPaused(_isUnlimitedSpeedFlag);
-        _audioPlayer.Start();
-        StartEmulationThread();
-        _uiPresentTimer?.Start();
-    }
-
-    public override void OnNavigatedFrom()
-    {
-        _uiPresentTimer?.Stop();
-        _audioPlayer.Stop();
-        StopEmulationThread();
-        IsRunning = false;
+        base.OnNavigatedTo();
     }
 
     partial void OnSelectedSpeedModeChanged(string value)
     {
         bool unlimited = string.Equals(value, SpeedUnlimited, StringComparison.OrdinalIgnoreCase);
-        _isUnlimitedSpeedFlag = unlimited;
-        _audioPlayer.SetPaused(!_isRunningFlag || unlimited);
+        IsUnlimited = unlimited;
+        SetAudioPaused(!IsRunRequested || unlimited);
     }
 
     partial void OnSelectedProfileChanged(Atari800Profile value)
@@ -376,24 +339,6 @@ public sealed partial class Atari800ViewModel :
         {
             StatusMessage = _localizationService.GetString("Emulator_BreakpointHitStatus");
         }
-    }
-
-    [RelayCommand]
-    private void TogglePower()
-    {
-        _ = IsPoweredOn ? PowerOff() : PowerOn();
-    }
-
-    [RelayCommand]
-    private void ToggleRunPause()
-    {
-        if (!IsPoweredOn)
-        {
-            _ = PowerOn();
-            return;
-        }
-
-        _ = IsRunning ? Stop() : Start();
     }
 
     [RelayCommand]
@@ -706,11 +651,8 @@ public sealed partial class Atari800ViewModel :
         Atari800EmulatorSession.ReadScreenText(),
         IsPoweredOn);
 
-    public bool PowerOn()
+    protected override void OnPoweringOn()
     {
-        IsPoweredOn = true;
-        IsRunning = true;
-        _isRunningFlag = true;
         _lastPresentedVersion = -1;
         _frameBlender.Reset();
         _screenBitmap = null;
@@ -720,57 +662,14 @@ public sealed partial class Atari800ViewModel :
         SyncAudioFromSettings(_userSettingsService.Current);
         RefreshPeripheralState();
         DispatchUi(PresentLatestFrameOnUi);
-
-        if (_uiPresentTimer is not null)
-        {
-            _audioPlayer.SetPaused(_isUnlimitedSpeedFlag);
-            _audioPlayer.Start();
-            StartEmulationThread();
-            _uiPresentTimer.Start();
-        }
-
-        return true;
     }
 
-    public bool PowerOff()
+    protected override void OnPoweredOff()
     {
-        IsPoweredOn = false;
-        IsRunning = false;
-        _isRunningFlag = false;
-        _uiPresentTimer?.Stop();
-        _audioPlayer.Stop();
-        StopEmulationThread();
         ScreenImage = null;
         _screenBitmap = null;
         _lastPresentedVersion = -1;
         _frameBlender.Reset();
-        return true;
-    }
-
-    public bool Start()
-    {
-        if (!IsPoweredOn)
-        {
-            return PowerOn();
-        }
-
-        IsRunning = true;
-        _isRunningFlag = true;
-        _audioPlayer.SetPaused(_isUnlimitedSpeedFlag);
-        return true;
-    }
-
-    public bool Stop()
-    {
-        if (!IsPoweredOn)
-        {
-            return true;
-        }
-
-        IsRunning = false;
-        _isRunningFlag = false;
-        _audioPlayer.SetPaused(true);
-        return true;
     }
 
     public bool InsertDisk(string filePath, int driveIndex = 0)
@@ -946,10 +845,10 @@ public sealed partial class Atari800ViewModel :
 
     private void ExecuteWithEmulationRestart(Action sessionAction, bool updateStatusFromRoms = false)
     {
-        bool wasActive = _emuThread is not null;
+        bool wasActive = IsLoopActive;
         if (wasActive)
         {
-            StopEmulationThread();
+            StopLoop();
         }
 
         _lastPresentedVersion = -1;
@@ -972,137 +871,64 @@ public sealed partial class Atari800ViewModel :
 
         if (wasActive && IsPoweredOn)
         {
-            IsRunning = true;
-            _isRunningFlag = true;
-            _audioPlayer.SetPaused(_isUnlimitedSpeedFlag);
-            StartEmulationThread();
+            RequestRun();
+            SetAudioPaused(IsUnlimited);
+            StartLoop();
         }
     }
 
-    private void StartEmulationThread()
+    protected override string LoopThreadName => "Atari800-EmulatorLoop";
+
+    protected override double FramePeriodSeconds => _loopFramePeriodSeconds;
+
+    protected override bool CanStepFrame => _session.IsInitialized;
+
+    protected override void StartAudio() => _audioPlayer.Start();
+
+    protected override void StopAudio() => _audioPlayer.Stop();
+
+    protected override void SetAudioPaused(bool paused) => _audioPlayer.SetPaused(paused);
+
+    protected override bool PrepareLoop(CancellationToken cancellationToken)
     {
-        if (_emuThread is not null)
+        bool initialized = _session.EnsureInitialized();
+        DispatchUi(() =>
         {
-            return;
-        }
-
-        CancellationTokenSource cts = new();
-        _emuLoopCts = cts;
-        CancellationToken ct = cts.Token;
-
-        Thread thread = new(() => RunEmulationLoop(ct))
-        {
-            Name = "Atari800-EmulatorLoop",
-            IsBackground = true,
-            Priority = ThreadPriority.AboveNormal
-        };
-        _emuThread = thread;
-        thread.Start();
-    }
-
-    private void StopEmulationThread()
-    {
-        _isRunningFlag = false;
-        CancellationTokenSource? cts = _emuLoopCts;
-        Thread? thread = _emuThread;
-        _emuLoopCts = null;
-        _emuThread = null;
-
-        if (cts is not null)
-        {
-            cts.Cancel();
-            if (thread is not null && thread.IsAlive && thread != Thread.CurrentThread)
+            UpdateRomBadge();
+            if (!initialized)
             {
-                thread.Join(millisecondsTimeout: 400);
+                StatusMessage = _session.RomSourceDescription;
             }
+        });
 
-            cts.Dispose();
-        }
+        // Read once per loop start, as the old loop did: a state load can switch the profile while the loop runs.
+        Atari800Profile profile = _session.SelectedProfile;
+        _loopFramePeriodSeconds = profile.CyclesPerFrame / (double)profile.ClockHz;
+        return true;
     }
 
-    private void RunEmulationLoop(CancellationToken ct)
+    protected override bool StepLoopFrame()
     {
-        try
-        {
-            bool initialized = _session.EnsureInitialized();
-            DispatchUi(() =>
-            {
-                UpdateRomBadge();
-                if (!initialized)
-                {
-                    StatusMessage = _session.RomSourceDescription;
-                }
-            });
-
-            Atari800Profile profile = _session.SelectedProfile;
-            long nextFrameTicks = Stopwatch.GetTimestamp();
-            double tickFrequency = Stopwatch.Frequency;
-            long framePeriodTicks = (long)Math.Round(tickFrequency * profile.CyclesPerFrame / (double)profile.ClockHz);
-
-            while (!ct.IsCancellationRequested)
-            {
-                if (!_isRunningFlag || !_session.IsInitialized)
-                {
-                    Thread.Sleep(16);
-                    nextFrameTicks = Stopwatch.GetTimestamp();
-                    continue;
-                }
-
-                bool hitBreakpoint = _session.StepAndPublishFrame();
-                _ = Interlocked.Increment(ref _emuFramesCompleted);
-
-                if (hitBreakpoint || _session.BreakpointHit)
-                {
-                    _isRunningFlag = false;
-                    _audioPlayer.SetPaused(true);
-                    DispatchUi(() =>
-                    {
-                        IsRunning = false;
-                        ShowDebugger = true;
-                        Debugger.Refresh();
-                        PresentLatestFrameOnUi();
-                        StatusMessage = _localizationService.GetString("Emulator_BreakpointHitStatus");
-                    });
-                    nextFrameTicks = Stopwatch.GetTimestamp();
-                    continue;
-                }
-
-                if (_isUnlimitedSpeedFlag)
-                {
-                    nextFrameTicks = Stopwatch.GetTimestamp();
-                    continue;
-                }
-
-                nextFrameTicks += framePeriodTicks;
-                long now = Stopwatch.GetTimestamp();
-                long remainingTicks = nextFrameTicks - now;
-                if (remainingTicks > 0)
-                {
-                    double remainingMs = remainingTicks * 1000.0 / tickFrequency;
-                    if (remainingMs > 2.5)
-                    {
-                        Thread.Sleep((int)(remainingMs - 2.0));
-                    }
-
-                    while (!ct.IsCancellationRequested && !_isUnlimitedSpeedFlag && Stopwatch.GetTimestamp() < nextFrameTicks)
-                    {
-                        Thread.SpinWait(40);
-                    }
-                }
-                else if (remainingTicks < -framePeriodTicks * 3)
-                {
-                    nextFrameTicks = now;
-                }
-            }
-        }
-        catch (OperationCanceledException)
-        {
-        }
+        bool hitBreakpoint = _session.StepAndPublishFrame();
+        return hitBreakpoint || _session.BreakpointHit;
     }
 
-    private void OnUiPresentTick(object? sender, EventArgs e)
+    protected override void OnBreakpointHit()
     {
-        if (_disposed || !IsPoweredOn)
+        SetAudioPaused(true);
+        DispatchUi(() =>
+        {
+            IsRunning = false;
+            ShowDebugger = true;
+            Debugger.Refresh();
+            PresentLatestFrameOnUi();
+            StatusMessage = _localizationService.GetString("Emulator_BreakpointHitStatus");
+        });
+    }
+
+    protected override void OnPresentTick()
+    {
+        if (IsDisposed || !IsPoweredOn)
         {
             return;
         }
@@ -1121,7 +947,7 @@ public sealed partial class Atari800ViewModel :
 
         if (_fpsWatch.ElapsedMilliseconds >= 500)
         {
-            long currentFrames = Interlocked.Read(ref _emuFramesCompleted);
+            long currentFrames = FramesCompleted;
             double fps = (currentFrames - _lastFpsFrameCount) / _fpsWatch.Elapsed.TotalSeconds;
             _lastFpsFrameCount = currentFrames;
             _fpsWatch.Restart();
@@ -1130,7 +956,7 @@ public sealed partial class Atari800ViewModel :
             double nominalFps = profile.NominalFps;
             double speedPct = fps / nominalFps * 100.0;
             string tvStd = profile.IsPal ? "50 Hz" : "60 Hz";
-            string modeSuffix = _isUnlimitedSpeedFlag ? " MAX" : string.Empty;
+            string modeSuffix = IsUnlimited ? " MAX" : string.Empty;
             TelemetryText = string.Create(CultureInfo.InvariantCulture, $"{tvStd} • {fps:F1} FPS ({speedPct:F0}%{modeSuffix}) • {_session.TotalCycles / 1_000_000.0:F1}M cyc");
         }
     }
@@ -1204,19 +1030,6 @@ public sealed partial class Atari800ViewModel :
         TelemetryText = $"{tvStd} • 0.0 FPS";
     }
 
-    private static void DispatchUi(Action action)
-    {
-        Dispatcher? uiDispatcher = Application.Current?.Dispatcher;
-        if (uiDispatcher is null || uiDispatcher.CheckAccess())
-        {
-            action();
-        }
-        else if (!uiDispatcher.HasShutdownStarted)
-        {
-            _ = uiDispatcher.BeginInvoke(DispatcherPriority.Normal, action);
-        }
-    }
-
     private void OnUserSettingsChanged(object? sender, UserSettings settings)
     {
         SyncAudioFromSettings(settings);
@@ -1250,19 +1063,11 @@ public sealed partial class Atari800ViewModel :
         RefreshPeripheralState();
     }
 
-    public void Dispose()
+    protected override void OnDisposing()
     {
-        if (_disposed)
-        {
-            return;
-        }
-
-        _disposed = true;
-        _uiPresentTimer?.Stop();
         _ = _session.StopWavRecording();
         IsRecordingWav = false;
         _audioPlayer.Dispose();
-        StopEmulationThread();
         _userSettingsService.SettingsChanged -= OnUserSettingsChanged;
         _localizationService.LanguageChanged -= OnLanguageChanged;
     }
