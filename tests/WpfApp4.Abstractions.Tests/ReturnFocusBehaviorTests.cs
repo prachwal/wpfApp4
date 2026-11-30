@@ -63,6 +63,26 @@ public sealed class ReturnFocusBehaviorTests
     }
 
     [Fact]
+    public void ArrowKeysThroughAClosedComboBox_KeepTheFocusOnIt()
+    {
+        RunInWindow((combo, screen, window) =>
+        {
+            combo.Focus();
+
+            foreach ((Key key, int expected) in new[] { (Key.Down, 1), (Key.Up, 0) })
+            {
+                combo.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window), 0, key)
+                {
+                    RoutedEvent = Keyboard.KeyDownEvent
+                });
+
+                Assert.Equal(expected, combo.SelectedIndex);
+                Assert.Same(combo, FocusManager.GetFocusedElement(window));
+            }
+        });
+    }
+
+    [Fact]
     public void SelectionFromTheViewModel_LeavesTheFocusWhereItIs()
     {
         RunInWindow((combo, screen, window) =>
