@@ -729,6 +729,53 @@ public sealed class ZxSpectrumViewModelTests
     });
 
     [Fact]
+    public void Microdrive_ACartridgeIsInOneDriveAtATime_AlsoAcrossMachines() => WithDrive((_, vm, directory) =>
+    {
+        ZxSpectrumEmulatorSession otherSession = SessionWithInterfaceRom();
+        using ZxSpectrumViewModel other = new(otherSession, new StubUserSettingsService(), new StubLocalizationService());
+        Assert.True(other.SelectProfile("zx48"));
+        Assert.True(other.SetExpansionAttached("interface1", true));
+        string path = WriteCartridge(directory);
+        Assert.True(vm.InsertMicrodriveCartridge(0, path));
+
+        Assert.False(other.InsertMicrodriveCartridge(0, path));
+        Assert.StartsWith("Zx_ErrorMdrInUse", other.MicrodriveError, StringComparison.Ordinal);
+        Assert.False(other.InsertMicrodriveCartridge(0, path.ToUpperInvariant()));
+        Assert.False(vm.InsertMicrodriveCartridge(1, path)); // nor in a second drive of the same machine
+
+        // Unplugging the interface keeps the cartridge in its drive.
+        Assert.True(vm.SetExpansionAttached("interface1", false));
+        Assert.False(other.InsertMicrodriveCartridge(0, path));
+        Assert.True(vm.SetExpansionAttached("interface1", true));
+
+        Assert.True(vm.EjectMicrodriveCartridge(0));
+        Assert.True(other.InsertMicrodriveCartridge(0, path));
+        Assert.False(vm.InsertMicrodriveCartridge(0, path));
+
+        // A machine that is gone, as when its tile is removed, holds nothing.
+        otherSession.Dispose();
+        Assert.True(vm.InsertMicrodriveCartridge(0, path));
+
+        // A new cartridge cannot take the place of a held one whose file was deleted meanwhile.
+        File.Delete(path);
+        Assert.False(vm.CreateMicrodriveCartridge(1, path));
+        Assert.False(File.Exists(path));
+    });
+
+    [Fact]
+    public void Microdrive_InsertingTheSameFileAgain_KeepsWhatWasWritten() => WithDrive((session, vm, directory) =>
+    {
+        string path = WriteCartridge(directory);
+        Assert.True(vm.InsertMicrodriveCartridge(0, path));
+        SimulateWrite(session, 0x42);
+
+        Assert.True(vm.InsertMicrodriveCartridge(0, path));
+
+        Assert.Equal(0x42, session.Interface1!.GetCartridge(0)!.ToImage()[0]);
+        Assert.Equal(0x42, File.ReadAllBytes(path)[0]);
+    });
+
+    [Fact]
     public void ZxControllerViewModel_MapsFakeGamepadOntoKempstonPort1()
     {
         ZxSpectrumEmulatorSession session = new();

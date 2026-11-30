@@ -84,6 +84,8 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
     public string Label => "8:";
     public IReadOnlyList<FloppyFormat> Formats => _formats;
     public bool HasDisk => _image is not null || _g64Image is not null;
+    /// <summary>The image file behind the disk; null for none and for a program put on a made-up disk.</summary>
+    public string? ImagePath => _imagePath;
     public string? ImageName { get; private set; }
     public FloppyFormat? Format => _g64Image is not null ? G64Format : _image is null ? null : D64Format;
     public bool IsWritable => (_image is not null || _g64Image is not null) && _writable;

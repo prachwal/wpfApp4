@@ -71,9 +71,14 @@ public sealed partial class DatassetteViewModel : ObservableObject
         try
         {
             ErrorMessage = null;
-            _session.WithCassette(deck => deck.Insert(path, writable: false));
+            _session.InsertTape(path);
             RefreshState();
             return true;
+        }
+        catch (MediaInUseException)
+        {
+            ErrorMessage = Loc.Format("Media_ErrorInUse", Path.GetFileName(path));
+            return false;
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
         {

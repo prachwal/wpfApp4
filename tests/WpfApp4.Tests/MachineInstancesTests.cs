@@ -17,7 +17,7 @@ namespace WpfApp4.Tests;
 /// <summary>The start page machines, over the real machine modules.</summary>
 public sealed class MachineInstancesTests
 {
-    private sealed class MemorySettings : IUserSettingsService
+    internal sealed class MemorySettings : IUserSettingsService
     {
         public UserSettings Current { get; private set; } = new();
 
@@ -46,7 +46,7 @@ public sealed class MachineInstancesTests
     }
 
     // Scope validation makes resolving a machine from the root provider fail, which would create one that no tile shows.
-    private static ServiceProvider BuildProvider(MemorySettings settings)
+    internal static ServiceProvider BuildProvider(MemorySettings settings)
     {
         IConfiguration configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>

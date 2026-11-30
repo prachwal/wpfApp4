@@ -65,6 +65,7 @@ public sealed class CassetteDeck(Func<bool> motorOn, Action<bool> dataIn, Func<b
     public bool HasTape { get { lock (_gate) return _wav is not null || _hasTap; } }
     public string? ImageName { get { lock (_gate) return _path is null ? null : Path.GetFileName(_path); } }
     public bool IsWritable { get; private set; }
+    public string? ImagePath { get { lock (_gate) return _path; } }
     public bool MotorOn => motorOn();
     public CassetteMode Mode { get { lock (_gate) return _mode; } }
     public TimeSpan Position { get { lock (_gate) return TimeSpan.FromSeconds(_position); } }

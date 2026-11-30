@@ -492,6 +492,9 @@
   <data name="Diagnostics_LogsOpenFailedMessage" xml:space="preserve">
     <value>Unable to launch File Explorer for the configured logs directory.</value>
   </data>
+  <data name="Media_ErrorInUse" xml:space="preserve">
+    <value>“{0}” is already in another drive, and one of the two would write to it. Eject it there or turn writing off first.</value>
+  </data>
   <data name="Common_Close" xml:space="preserve">
     <value>Close</value>
   </data>
@@ -1338,6 +1341,9 @@
   </data>
   <data name="Zx_ErrorMdrEmpty" xml:space="preserve">
     <value>The Microdrive is empty.</value>
+  </data>
+  <data name="Zx_ErrorMdrInUse" xml:space="preserve">
+    <value>The cartridge “{0}” is already in another Microdrive (of this or another ZX Spectrum). Eject it there first.</value>
   </data>
   <data name="Zx_ErrorMdrExists" xml:space="preserve">
     <value>The file '{0}' already exists; it was not overwritten.</value>

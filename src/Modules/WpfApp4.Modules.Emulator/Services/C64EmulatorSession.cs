@@ -30,7 +30,7 @@ public sealed record C64RomSetProfile(string Id, string DisplayName, string? Bas
 /// Thread-safe host wrapper around <see cref="C64CycleMachine"/> managing lazy ROM discovery,
 /// background-thread frame stepping, double-buffered BGRA frame publishing, keyboard input, and peripherals.
 /// </summary>
-public sealed class C64EmulatorSession : IDisposable, IWavRecordingSession, IMachineDebugSession
+public sealed class C64EmulatorSession : IDisposable, IMediaHolder, IWavRecordingSession, IMachineDebugSession
 {
     /// <summary>Authentic Pepto / Colodore 16-color C64 palette (BGRA32 little-endian: 0xAARRGGBB).</summary>
     private static readonly uint[] C64PaletteBgra =
@@ -78,6 +78,56 @@ public sealed class C64EmulatorSession : IDisposable, IWavRecordingSession, IMac
         SidModel = SidModel.Mos6581;
         DiskMode = DiskEmulationMode.Hle;
         RomSourceDescription = "Pending...";
+        MediaLocks.Register(this);
+    }
+
+    IReadOnlyList<MediaUse> IMediaHolder.MediaInUse
+    {
+        get
+        {
+            List<MediaUse> media = [];
+            WithDiskDrive(disk =>
+            {
+                if (disk.ImagePath is { } path)
+                {
+                    media.Add(new MediaUse("disk", path, disk.IsWritable));
+                }
+            });
+            WithCassette(deck =>
+            {
+                if (deck.ImagePath is { } path)
+                {
+                    media.Add(new MediaUse("tape", path, deck.IsWritable));
+                }
+            });
+            return media;
+        }
+    }
+
+    /// <summary>
+    /// Puts a disk image into drive 8. SAVE writes to the file unless the file is read-only, which is also how one
+    /// image can be in several machines at once.
+    /// </summary>
+    /// <exception cref="MediaInUseException">Another drive has the image and one of the two would write to it.</exception>
+    public void InsertDisk(string path)
+    {
+        // A .prg goes onto a made-up disk, so its file is only read.
+        bool isProgram = string.Equals(Path.GetExtension(path), ".prg", StringComparison.OrdinalIgnoreCase);
+        bool writable = !isProgram && !(File.Exists(path) && new FileInfo(path).IsReadOnly);
+        lock (MediaLocks.Sync)
+        {
+            MediaLocks.Claim(this, "disk", path, writable);
+            WithDiskDrive(disk => disk.Insert(path, writable));
+        }
+    }
+
+    public void InsertTape(string path)
+    {
+        lock (MediaLocks.Sync)
+        {
+            MediaLocks.Claim(this, "tape", path, writable: false);
+            WithCassette(deck => deck.Insert(path, writable: false));
+        }
     }
 
     public TvStandard Region { get; private set; }
@@ -961,7 +1011,11 @@ public sealed class C64EmulatorSession : IDisposable, IWavRecordingSession, IMac
         return null;
     }
 
-    public void Dispose() => _wavRecorder.Dispose();
+    public void Dispose()
+    {
+        MediaLocks.Unregister(this);
+        _wavRecorder.Dispose();
+    }
 
     internal static uint[] Palette => C64PaletteBgra;
 }

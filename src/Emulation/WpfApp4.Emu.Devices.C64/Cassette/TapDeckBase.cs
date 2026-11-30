@@ -36,6 +36,7 @@ public abstract class TapDeckBase : IDevice, ICassetteDeck, ITapPlaybackSpeedCon
     public bool HasTape { get { lock (_gate) return _hasTape; } }
     public string? ImageName { get { lock (_gate) return _name; } }
     public bool IsWritable { get { lock (_gate) return _writable; } }
+    public string? ImagePath { get { lock (_gate) return _path; } }
     public abstract bool MotorOn { get; }
     public CassetteMode Mode { get { lock (_gate) return _mode; } }
     public TimeSpan Position { get { lock (_gate) return TimeSpan.FromSeconds((double)_elapsedCycles / _clockHz); } }

@@ -20,7 +20,7 @@ public sealed record CpmSaveState(
 /// Thread-safe host of the CP/M computer: 60 Hz stepping, the key queue, the 80x25 terminal, drive A: as a host
 /// folder, .COM loading, debugger access and save states.
 /// </summary>
-public sealed class CpmEmulatorSession : IRasterMachineSession
+public sealed class CpmEmulatorSession : IRasterMachineSession, IDisposable, IMediaHolder
 {
     public const int FramesPerSecond = 60;
     public const int MaxPendingInput = 4096;
@@ -63,7 +63,31 @@ public sealed class CpmEmulatorSession : IRasterMachineSession
         DriveDirectory = DefaultDriveDirectory;
         SelectedProfile = CpmProfile.All[0];
         _machine = CreateMachine(SelectedProfile, _screen);
+        lock (MediaLocks.Sync)
+        {
+            if (MediaLocks.IsTaken(this, DriveSlot, DriveDirectory, writable: true))
+            {
+                SetDriveUnsafe(DriveDirectory, writable: false);
+            }
+
+            MediaLocks.Register(this);
+        }
     }
+
+    private const string DriveSlot = "drive-a";
+
+    IReadOnlyList<MediaUse> IMediaHolder.MediaInUse
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return [new MediaUse(DriveSlot, DriveDirectory, IsDriveWritable)];
+            }
+        }
+    }
+
+    public void Dispose() => MediaLocks.Unregister(this);
 
     public string DefaultDriveDirectory { get; }
 
@@ -142,26 +166,37 @@ public sealed class CpmEmulatorSession : IRasterMachineSession
             return false;
         }
 
+        lock (MediaLocks.Sync)
         lock (_sync)
         {
+            MediaLocks.Claim(this, DriveSlot, directory, writable: false);
             SetDriveUnsafe(Path.GetFullPath(directory), writable: false);
         }
 
         return true;
     }
 
+    /// <summary>Back to the machine's own folder; write protected while another machine has it.</summary>
     public void UseDefaultDrive()
     {
+        lock (MediaLocks.Sync)
         lock (_sync)
         {
-            SetDriveUnsafe(DefaultDriveDirectory, writable: true);
+            SetDriveUnsafe(DefaultDriveDirectory, !MediaLocks.IsTaken(this, DriveSlot, DefaultDriveDirectory, writable: true));
         }
     }
 
+    /// <exception cref="MediaInUseException">Allowing writes to a folder another machine has.</exception>
     public void SetDriveWritable(bool writable)
     {
+        lock (MediaLocks.Sync)
         lock (_sync)
         {
+            if (writable)
+            {
+                MediaLocks.Claim(this, DriveSlot, DriveDirectory, writable: true);
+            }
+
             SetDriveUnsafe(DriveDirectory, writable);
         }
     }

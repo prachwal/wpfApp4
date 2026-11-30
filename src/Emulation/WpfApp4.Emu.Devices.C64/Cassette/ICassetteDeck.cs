@@ -10,6 +10,9 @@ public enum CassetteMode { Stopped, Playing, Recording, Rewinding }
 /// </summary>
 public interface ICassetteDeck
 {
+    /// <summary>The tape file behind the cassette, or null.</summary>
+    string? ImagePath { get; }
+
     string Label { get; }
     bool HasTape { get; }
     string? ImageName { get; }

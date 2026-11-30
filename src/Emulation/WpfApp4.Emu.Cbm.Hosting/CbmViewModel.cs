@@ -93,9 +93,10 @@ public abstract partial class CbmViewModel :
                 return;
             }
 
-            if (_session.DiskPath is { } path)
+            if (_session.DiskPath is { } path && !InsertDisk(path))
             {
-                _ = InsertDisk(path);
+                // Refused, so the disk stays as it was and so does the switch.
+                _ = SetProperty(ref _allowDiskWrites, !value);
             }
         }
     }
@@ -378,6 +379,12 @@ public abstract partial class CbmViewModel :
             OnMachineTick();
             Present();
             return true;
+        }
+        catch (MediaInUseException)
+        {
+            StatusMessage = Loc.Format("Media_ErrorInUse", Path.GetFileName(filePath));
+            OnMachineTick();
+            return false;
         }
         catch (Exception ex) when (IsFileFailure(ex) || ex is InvalidOperationException)
         {

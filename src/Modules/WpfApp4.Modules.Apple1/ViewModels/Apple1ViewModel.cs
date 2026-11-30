@@ -123,6 +123,11 @@ public sealed partial class Apple1ViewModel : RasterMachineViewModel, IEmulatorE
             OnMachineTick();
             return true;
         }
+        catch (MediaInUseException)
+        {
+            StatusMessage = Loc.Format("Media_ErrorInUse", Path.GetFileName(filePath));
+            return false;
+        }
         catch (Exception ex) when (IsFileFailure(ex))
         {
             ReportFileError(filePath);

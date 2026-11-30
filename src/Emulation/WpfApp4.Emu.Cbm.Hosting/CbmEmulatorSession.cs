@@ -31,7 +31,7 @@ public sealed record CbmTapeStatus(string? Name, CassetteMode Mode, TimeSpan Pos
 /// the fitted hardware builds a new machine (a power cycle); the inserted disk, tape and cartridge stay in.
 /// </summary>
 /// <remarks>A derived constructor ends with <see cref="Start"/>.</remarks>
-public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable
+public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable, IMediaHolder
 {
     public const int AudioSampleRate = 44_100;
     public const int MaxPendingInput = 64 * 1024;
@@ -62,6 +62,7 @@ public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable
 
     protected CbmEmulatorSession(Func<string, string?> findRom)
     {
+        MediaLocks.Register(this); // asked about media only, which is empty until one is inserted
         ArgumentNullException.ThrowIfNull(findRom);
         _findRom = findRom;
         SelectedProfileId = string.Empty;
@@ -498,12 +499,37 @@ public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable
     public void InsertDisk(string path, bool writable)
     {
         CheckMedia(path, [.. DiskExtensions]);
+        lock (MediaLocks.Sync)
         lock (Sync)
         {
             IFloppyDrive drive = Drive ?? throw new InvalidOperationException("There is no machine.");
+            bool isProgram = string.Equals(Path.GetExtension(path), ".prg", StringComparison.OrdinalIgnoreCase);
+            MediaLocks.Claim(this, "disk", path, writable && !isProgram);
             drive.Insert(path, writable);
             _disk = (path, writable);
             DiskWritable = drive.IsWritable;
+        }
+    }
+
+    IReadOnlyList<MediaUse> IMediaHolder.MediaInUse
+    {
+        get
+        {
+            lock (Sync)
+            {
+                List<MediaUse> media = [];
+                if (_disk is { } disk)
+                {
+                    media.Add(new MediaUse("disk", disk.Path, DiskWritable));
+                }
+
+                if (_tape is { } tape)
+                {
+                    media.Add(new MediaUse("tape", tape.Path, tape.Writable));
+                }
+
+                return media;
+            }
         }
     }
 
@@ -521,9 +547,11 @@ public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable
     public void InsertTape(string path, bool writable)
     {
         CheckMedia(path, ".tap");
+        lock (MediaLocks.Sync)
         lock (Sync)
         {
             ICassetteDeck deck = Tape ?? throw new InvalidOperationException("There is no machine.");
+            MediaLocks.Claim(this, "tape", path, writable);
             StopTapeUnsafe();
             deck.Insert(path, writable);
             _tape = (path, writable);
@@ -752,6 +780,11 @@ public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable
 
     protected virtual void Dispose(bool disposing)
     {
+        if (disposing)
+        {
+            MediaLocks.Unregister(this);
+        }
+
         if (!disposing)
         {
             return;

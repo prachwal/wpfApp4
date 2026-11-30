@@ -42,7 +42,15 @@ public sealed partial class CpmViewModel : RasterMachineViewModel, IEmulatorProg
         get => _session.IsDriveWritable;
         set
         {
-            _session.SetDriveWritable(value);
+            try
+            {
+                _session.SetDriveWritable(value);
+            }
+            catch (MediaInUseException)
+            {
+                ReportDriveInUse(_session.DriveDirectory);
+            }
+
             OnMachineTick();
         }
     }
@@ -61,13 +69,27 @@ public sealed partial class CpmViewModel : RasterMachineViewModel, IEmulatorProg
         }
 
         IsDriveWritable = attached;
-        return true;
+        return IsDriveWritable == attached;
     }
+
+    private void ReportDriveInUse(string directory) =>
+        StatusMessage = Loc.Format("Media_ErrorInUse", Path.GetFileName(Path.TrimEndingDirectorySeparator(directory)));
 
     /// <summary>The "disk" in drive A: is a folder.</summary>
     public override bool InsertDisk(string filePath, int driveIndex = 0)
     {
-        if (driveIndex != 0 || !_session.MountDrive(filePath))
+        bool mounted;
+        try
+        {
+            mounted = driveIndex == 0 && _session.MountDrive(filePath);
+        }
+        catch (MediaInUseException)
+        {
+            ReportDriveInUse(filePath);
+            return false;
+        }
+
+        if (!mounted)
         {
             StatusMessage = Loc.GetString("Cpm_FolderNotFound");
             return false;

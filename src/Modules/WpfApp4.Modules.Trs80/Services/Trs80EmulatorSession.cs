@@ -24,7 +24,7 @@ public sealed record Trs80DiskStatus(string? Name, bool IsWritable, bool IsConne
 /// Thread-safe host of the TRS-80 Model I: ROMs from the ignored <c>roms/trs80-model-1</c> folder, 60 Hz stepping,
 /// typing, the picture, cassette recorder, disk drive, debugger access and save states.
 /// </summary>
-public sealed class Trs80EmulatorSession : IRasterMachineSession
+public sealed class Trs80EmulatorSession : IRasterMachineSession, IDisposable, IMediaHolder
 {
     public const int FramesPerSecond = 60;
     public const string Level2RomFile = "trs80-level2.rom";
@@ -56,6 +56,7 @@ public sealed class Trs80EmulatorSession : IRasterMachineSession
     /// <param name="findRom">Maps a ROM file name to its path, or null when the user does not have it.</param>
     public Trs80EmulatorSession(Func<string, string?> findRom)
     {
+        MediaLocks.Register(this); // asked about media only, which is empty until one is inserted
         ArgumentNullException.ThrowIfNull(findRom);
         _findRom = findRom;
         byte[]? characters = ReadRom(CharacterRomFile, CharacterRomLength);
@@ -322,12 +323,43 @@ public sealed class Trs80EmulatorSession : IRasterMachineSession
             throw new InvalidDataException("The tape file is too large.");
         }
 
+        lock (MediaLocks.Sync)
         lock (_sync)
         {
+            MediaLocks.Claim(this, "tape", path, writable);
             _cassette.Deck.Stop();
             _cassette.Deck.Insert(path, writable);
         }
     }
+
+    private static string DiskSlot(int drive) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"disk-{drive}");
+
+    IReadOnlyList<MediaUse> IMediaHolder.MediaInUse
+    {
+        get
+        {
+            lock (_sync)
+            {
+                List<MediaUse> media = [];
+                for (int drive = 0; drive < Trs80ExpansionInterface.DriveCount; drive++)
+                {
+                    if (_disk.Drives[drive].ImagePath is { } path)
+                    {
+                        media.Add(new MediaUse(DiskSlot(drive), path, _disk.Drives[drive].IsWritable));
+                    }
+                }
+
+                if (_cassette.Deck.ImagePath is { } tape)
+                {
+                    media.Add(new MediaUse("tape", tape, _cassette.Deck.IsWritable));
+                }
+
+                return media;
+            }
+        }
+    }
+
+    public void Dispose() => MediaLocks.Unregister(this);
 
     /// <summary>play, record, stop, rewind or eject. False when there is no tape or the action is unknown.</summary>
     /// <exception cref="InvalidOperationException">Recording on a protected or foreign-format tape.</exception>
@@ -378,6 +410,7 @@ public sealed class Trs80EmulatorSession : IRasterMachineSession
     /// <exception cref="InvalidOperationException">There is no drive at that position.</exception>
     public void InsertDisk(string path, int drive)
     {
+        lock (MediaLocks.Sync)
         lock (_sync)
         {
             if (!IsDrive(drive) || !HasExpansionInterface)
@@ -385,6 +418,7 @@ public sealed class Trs80EmulatorSession : IRasterMachineSession
                 throw new InvalidOperationException("There is no drive at that position.");
             }
 
+            MediaLocks.Claim(this, DiskSlot(drive), path, writable: false); // inserted write protected
             _disk.Insert(path, drive);
         }
     }
@@ -406,8 +440,14 @@ public sealed class Trs80EmulatorSession : IRasterMachineSession
     /// <summary>The write protect tab. False when there is no disk or the image cannot be written (DMK).</summary>
     public bool SetDiskWritable(int drive, bool writable)
     {
+        lock (MediaLocks.Sync)
         lock (_sync)
         {
+            if (writable && IsDrive(drive) && _disk.Drives[drive].ImagePath is { } path)
+            {
+                MediaLocks.Claim(this, DiskSlot(drive), path, writable: true);
+            }
+
             return IsDrive(drive) && HasExpansionInterface && _disk.Drives[drive].HasDisk && _disk.Drives[drive].SetWritable(writable);
         }
     }

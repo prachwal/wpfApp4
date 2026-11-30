@@ -40,6 +40,20 @@
         <TextBlock Grid.Column="1" Text="{Binding CounterText}" FontFamily="Consolas" FontSize="11" Opacity="0.8" />
       </Grid>
 
+      <TextBlock Text="{Binding ErrorMessage}" AutomationProperties.AutomationId="C64TapeError"
+                 FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8">
+        <TextBlock.Style>
+          <Style TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding ErrorMessage}" Value="{x:Null}">
+                <Setter Property="Visibility" Value="Collapsed" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </TextBlock.Style>
+      </TextBlock>
+
       <WrapPanel>
         <Button Content="{Binding Loc[Emulator_LoadButton]}" Command="{Binding BrowseTapeCommand}" Padding="10,4" Margin="0,0,6,6" />
         <Button Content="{Binding Loc[Emulator_PlayButton]}" Command="{Binding PlayCommand}" Padding="10,4" Margin="0,0,6,6" />

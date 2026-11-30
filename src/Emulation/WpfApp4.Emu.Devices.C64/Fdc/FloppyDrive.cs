@@ -70,6 +70,8 @@ public sealed class FloppyDrive(IFloppyController controller, int index, string 
     public string? ImageName { get; private set; }
     public FloppyFormat? Format { get; private set; }
     public bool IsWritable => _image?.IsWritable ?? false;
+    /// <summary>The raw image file behind the disk, or null.</summary>
+    public string? ImagePath => _imagePath;
     public DriveActivity Activity => controller.GetActivity(index);
 
     public void Insert(string path, bool writable)

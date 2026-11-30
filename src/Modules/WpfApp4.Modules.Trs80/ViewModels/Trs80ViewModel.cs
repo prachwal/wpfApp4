@@ -203,6 +203,12 @@ public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorEx
         {
             done = _session.SetDiskWritable(drive, writable);
         }
+        catch (MediaInUseException)
+        {
+            StatusMessage = Loc.Format("Media_ErrorInUse", Path.GetFileName(_diskPaths[drive] ?? string.Empty));
+            OnMachineTick();
+            return false;
+        }
         catch (Exception ex) when (IsFileFailure(ex))
         {
             ReportFileError(_diskPaths[drive] ?? string.Empty);
@@ -260,6 +266,11 @@ public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorEx
             OnMachineTick();
             return true;
         }
+        catch (MediaInUseException)
+        {
+            StatusMessage = Loc.Format("Media_ErrorInUse", Path.GetFileName(filePath));
+            return false;
+        }
         catch (Exception ex) when (IsFileFailure(ex) || ex is InvalidOperationException)
         {
             ReportFileError(filePath);
@@ -289,6 +300,11 @@ public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorEx
             StatusMessage = Loc.Format("Trs80_TapeInsertedFormat", Path.GetFileName(filePath));
             OnMachineTick();
             return true;
+        }
+        catch (MediaInUseException)
+        {
+            StatusMessage = Loc.Format("Media_ErrorInUse", Path.GetFileName(filePath));
+            return false;
         }
         catch (Exception ex) when (IsFileFailure(ex))
         {

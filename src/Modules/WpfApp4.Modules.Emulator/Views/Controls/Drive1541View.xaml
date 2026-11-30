@@ -39,6 +39,20 @@
 
       <TextBlock Text="{Binding DriveStatusText}" FontFamily="Consolas" FontSize="11" Opacity="0.7" Margin="0,0,0,8" />
 
+      <TextBlock Text="{Binding ErrorMessage}" AutomationProperties.AutomationId="C64DiskError"
+                 FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8">
+        <TextBlock.Style>
+          <Style TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding ErrorMessage}" Value="{x:Null}">
+                <Setter Property="Visibility" Value="Collapsed" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </TextBlock.Style>
+      </TextBlock>
+
       <WrapPanel>
         <Button Content="{Binding Loc[Emulator_MountButton]}" Command="{Binding BrowseDiskCommand}" Padding="10,4" Margin="0,0,6,6" />
         <Button Content="{Binding Loc[Emulator_EjectButton]}" Command="{Binding EjectCommand}" Padding="10,4" Margin="0,0,6,6" />

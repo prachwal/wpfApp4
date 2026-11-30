@@ -22,7 +22,7 @@ public sealed record Apple1TapeStatus(string? Name, CassetteMode Mode, TimeSpan 
 /// Thread-safe host of the Apple I: ROM loading from the ignored <c>roms/apple1</c> folder, 60 Hz stepping, pasted
 /// input, the 40x24 picture, the cassette recorder, debugger access and save states.
 /// </summary>
-public sealed class Apple1EmulatorSession : IRasterMachineSession
+public sealed class Apple1EmulatorSession : IRasterMachineSession, IDisposable, IMediaHolder
 {
     public const int FramesPerSecond = 60;
     public const int MaxPendingInput = 64 * 1024;
@@ -55,6 +55,7 @@ public sealed class Apple1EmulatorSession : IRasterMachineSession
     /// <param name="findRom">Maps a ROM file name to its path, or null when the user does not have it.</param>
     public Apple1EmulatorSession(Func<string, string?> findRom)
     {
+        MediaLocks.Register(this); // asked about media only, which is empty until one is inserted
         ArgumentNullException.ThrowIfNull(findRom);
         _findRom = findRom;
         byte[]? characters = ReadRom(CharacterRomFile, Apple1CharacterRom.Length);
@@ -325,11 +326,26 @@ public sealed class Apple1EmulatorSession : IRasterMachineSession
             throw new InvalidDataException("The tape file is too large.");
         }
 
+        lock (MediaLocks.Sync)
         lock (_sync)
         {
+            MediaLocks.Claim(this, "tape", path, writable);
             _cassette.Insert(path, writable);
         }
     }
+
+    IReadOnlyList<MediaUse> IMediaHolder.MediaInUse
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _cassette.Deck.ImagePath is { } tape ? [new MediaUse("tape", tape, _cassette.Deck.IsWritable)] : [];
+            }
+        }
+    }
+
+    public void Dispose() => MediaLocks.Unregister(this);
 
     /// <summary>play, record, stop, rewind or eject. False when there is no tape or the action is unknown.</summary>
     /// <exception cref="InvalidOperationException">Recording on a protected or foreign-format tape.</exception>

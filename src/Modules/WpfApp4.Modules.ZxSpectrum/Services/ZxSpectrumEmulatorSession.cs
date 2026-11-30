@@ -19,7 +19,7 @@ public readonly record struct ZxTapeState(bool HasTape, bool IsPlaying, string? 
 /// frame stepping across the Sinclair/Amstrad Spectrum, Pentagon 128 and Timex models, double-buffered BGRA frame publishing,
 /// Beeper + AY-3-8912 audio streaming, .tap cassette deck, 8x5 keyboard matrix, and Kempston joystick.
 /// </summary>
-public sealed class ZxSpectrumEmulatorSession : IDisposable, IWavRecordingSession, IMachineDebugSession
+public sealed class ZxSpectrumEmulatorSession : IMediaHolder, IDisposable, IWavRecordingSession, IMachineDebugSession
 {
     public const int FrameWidth = ZxUla.FrameWidth;
     public const int FrameHeight = ZxUla.FrameHeight;
@@ -40,6 +40,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable, IWavRecordingSessio
     public ZxSpectrumEmulatorSession()
     {
         UpdateRomProbeStatus();
+        MediaLocks.Register(this);
     }
 
     public ZxSpectrumModel SelectedModel { get; private set; } = AvailableModels[0];
@@ -483,40 +484,69 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable, IWavRecordingSessio
             return false;
         }
 
-        ZxMdrCartridge cartridge;
-        try
-        {
-            if (new FileInfo(filePath).Length > (ZxMdrCartridge.MaxSectors * ZxMdrCartridge.SectorLength) + 1)
-            {
-                throw new InvalidDataException("Not a .mdr image: the file is larger than a full cartridge.");
-            }
-
-            cartridge = ZxMdrCartridge.Parse(File.ReadAllBytes(filePath));
-            if (new FileInfo(filePath).IsReadOnly)
-            {
-                // A read-only file behaves like a cartridge with its write-protect tab broken off.
-                cartridge.IsWriteProtected = true;
-                cartridge.MarkSaved();
-            }
-        }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-        {
-            error = ZxError.From(ex, filePath, "Zx_ErrorBadMdr");
-            return false;
-        }
-
+        lock (MediaLocks.Sync)
         lock (_sync)
         {
-            if (!TryFlushUnsafe(index, out error))
+            ZxMdrCartridge cartridge;
+            try
             {
+                string fullPath = Path.GetFullPath(filePath);
+                // A cartridge counts as writable even while protected: the tab can be put back in the drive.
+                if (MediaLocks.IsTaken(this, MicrodriveSlot(index), fullPath, writable: true))
+                {
+                    error = new ZxError("Zx_ErrorMdrInUse", Path.GetFileName(fullPath));
+                    return false;
+                }
+
+                // Before reading: the cartridge now in this drive may be this very file.
+                if (!TryFlushUnsafe(index, out error))
+                {
+                    return false;
+                }
+
+                if (new FileInfo(fullPath).Length > (ZxMdrCartridge.MaxSectors * ZxMdrCartridge.SectorLength) + 1)
+                {
+                    throw new InvalidDataException("Not a .mdr image: the file is larger than a full cartridge.");
+                }
+
+                cartridge = ZxMdrCartridge.Parse(File.ReadAllBytes(fullPath));
+                if (new FileInfo(fullPath).IsReadOnly)
+                {
+                    // A read-only file behaves like a cartridge with its write-protect tab broken off.
+                    cartridge.IsWriteProtected = true;
+                    cartridge.MarkSaved();
+                }
+
+                _interface1!.Insert(index, cartridge);
+                _microdrivePaths[index] = fullPath;
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                error = ZxError.From(ex, filePath, "Zx_ErrorBadMdr");
                 return false;
             }
-
-            _interface1!.Insert(index, cartridge);
-            _microdrivePaths[index] = Path.GetFullPath(filePath);
         }
 
         return true;
+    }
+
+    private static string MicrodriveSlot(int index) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"microdrive-{index}");
+
+    IReadOnlyList<MediaUse> IMediaHolder.MediaInUse
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return
+                [
+                    .. Enumerable.Range(0, MicrodriveCount)
+                        // The cartridge stays in its drive while the interface is unplugged.
+                        .Where(i => _microdrivePaths[i] is not null && _interface1?.GetCartridge(i) is not null)
+                        .Select(i => new MediaUse(MicrodriveSlot(i), _microdrivePaths[i]!, Writable: true))
+                ];
+            }
+        }
     }
 
     public bool CreateMicrodriveCartridge(int index, string filePath, out ZxError? error)
@@ -527,6 +557,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable, IWavRecordingSessio
             return false;
         }
 
+        lock (MediaLocks.Sync)
         lock (_sync)
         {
             if (!TryFlushUnsafe(index, out error))
@@ -540,6 +571,13 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable, IWavRecordingSessio
                 if (File.Exists(filePath))
                 {
                     error = new ZxError("Zx_ErrorMdrExists", Path.GetFileName(filePath));
+                    return false;
+                }
+
+                // Its file may have been deleted while the cartridge stayed in a drive.
+                if (MediaLocks.IsTaken(this, MicrodriveSlot(index), filePath, writable: true))
+                {
+                    error = new ZxError("Zx_ErrorMdrInUse", Path.GetFileName(filePath));
                     return false;
                 }
 
@@ -1468,6 +1506,8 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable, IWavRecordingSessio
     public void Dispose()
     {
         SaveMicrodrivesBeforeExit();
+        MediaLocks.Unregister(this);
+
         _wavRecorder.Dispose();
     }
 }

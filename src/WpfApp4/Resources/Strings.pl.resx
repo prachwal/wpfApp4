@@ -492,6 +492,9 @@
   <data name="Diagnostics_LogsOpenFailedMessage" xml:space="preserve">
     <value>Nie udało się uruchomić Eksploratora plików dla skonfigurowanego katalogu logów.</value>
   </data>
+  <data name="Media_ErrorInUse" xml:space="preserve">
+    <value>„{0}” jest już w innym napędzie i jeden z nich zapisywałby do niego. Najpierw wyjmij go tam albo wyłącz zapis.</value>
+  </data>
   <data name="Common_Close" xml:space="preserve">
     <value>Zamknij</value>
   </data>
@@ -1338,6 +1341,9 @@
   </data>
   <data name="Zx_ErrorMdrEmpty" xml:space="preserve">
     <value>W napędzie Microdrive nie ma kartridża.</value>
+  </data>
+  <data name="Zx_ErrorMdrInUse" xml:space="preserve">
+    <value>Kartridż „{0}” jest już w innym napędzie Microdrive (w tej albo innej kopii ZX Spectrum). Najpierw go stamtąd wyjmij.</value>
   </data>
   <data name="Zx_ErrorMdrExists" xml:space="preserve">
     <value>Plik „{0}” już istnieje i nie został nadpisany.</value>

@@ -102,9 +102,14 @@ public sealed partial class Drive1541ViewModel : ObservableObject
         try
         {
             ErrorMessage = null;
-            _session.WithDiskDrive(disk => disk.Insert(path, writable: true));
+            _session.InsertDisk(path);
             RefreshState();
             return true;
+        }
+        catch (MediaInUseException)
+        {
+            ErrorMessage = Loc.Format("Media_ErrorInUse", Path.GetFileName(path));
+            return false;
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
         {
