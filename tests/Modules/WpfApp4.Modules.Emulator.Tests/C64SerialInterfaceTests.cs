@@ -538,4 +538,42 @@ public sealed class C64SerialInterfaceTests
         Assert.False(session.ServesSerialPort);
         Assert.Null(session.InstalledCartridge);
     }
+
+    /// <summary>The interface stays "none" after the game is ejected, so the status line must say what happened.</summary>
+    [Theory]
+    [InlineData("swiftlink-de", true)]
+    [InlineData("userport", false)]
+    public void GameCartridge_SaysWhenItReplacesTheSerialInterface(string interfaceId, bool replaced)
+    {
+        using EmulatorViewModel vm = CreateViewModel(new C64EmulatorSession());
+        vm.Serial.SelectSerialInterface(interfaceId);
+        string cart = WriteGameCartridge();
+        try
+        {
+            Assert.True(vm.InsertCartridge(cart));
+
+            Assert.Equal(replaced, vm.ActionStatusText == "Emulator_SerialInterfaceReplacedByCartridge");
+        }
+        finally
+        {
+            File.Delete(cart);
+        }
+    }
+
+    /// <summary>A remembered SwiftLink stops save states from the first second; the user did not just choose it, so say it at start.</summary>
+    [Theory]
+    [InlineData("swiftlink-de", true)]
+    [InlineData("up9600", false)]
+    public async Task RememberedInterface_ThatBlocksSaveStates_IsExplainedAtStart(string saved, bool explained)
+    {
+        StubUserSettingsService settings = new();
+        await settings.UpdateAsync(s => s with
+        {
+            MachineProfiles = new Dictionary<string, string>(s.MachineProfiles, StringComparer.OrdinalIgnoreCase) { ["c64.serial-interface"] = saved },
+        });
+
+        using EmulatorViewModel vm = new(new C64EmulatorSession(), settings, new StubLocalizationService(), null, []);
+
+        Assert.Equal(explained, vm.ActionStatusText == "Emulator_StateSerialInterfaceUnavailable");
+    }
 }

@@ -1888,6 +1888,9 @@
   <data name="Serial_Interface_Turbo232Df" xml:space="preserve">
     <value>Turbo232 at $DF00</value>
   </data>
+  <data name="Emulator_SerialInterfaceReplacedByCartridge" xml:space="preserve">
+    <value>The cartridge took the expansion port, so the serial interface is now None. It stays None after the cartridge is removed.</value>
+  </data>
   <data name="Emulator_StateSerialInterfaceUnavailable" xml:space="preserve">
     <value>Save states are not available with this serial interface.</value>
   </data>

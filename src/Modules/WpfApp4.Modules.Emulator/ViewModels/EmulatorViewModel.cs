@@ -177,7 +177,14 @@ public sealed partial class EmulatorViewModel :
         Datassette = new DatassetteViewModel(_session, _localizationService);
         CartridgeSlot = new CartridgeSlotViewModel(_session, _localizationService);
         // An insert can take the expansion port from a SwiftLink; the panel must show that even when no UI timer runs.
-        CartridgeSlot.CartridgeInserted += (_, _) => Serial.Refresh();
+        CartridgeSlot.CartridgeInserted += (_, replacedSerialInterface) =>
+        {
+            Serial.Refresh();
+            if (replacedSerialInterface)
+            {
+                ActionStatusText = _localizationService.GetString("Emulator_SerialInterfaceReplacedByCartridge");
+            }
+        };
         Drive1541 = new Drive1541ViewModel(_session, _localizationService, OnDiskModeChanged);
         Controller = new EmulatorControllerViewModel(_session, userSettingsService, _localizationService, gamepadInputService);
         Debugger = new DebuggerViewModel(_session, _localizationService, PresentLatestFrameOnUi);
@@ -211,6 +218,12 @@ public sealed partial class EmulatorViewModel :
         finally
         {
             _isSyncing = false;
+        }
+
+        // A remembered SwiftLink or Turbo232 stops save states from the start, although nothing was chosen in this run.
+        if (SavedSerialInterface() is { } remembered && C64EmulatorSession.UsesExpansionPort(remembered))
+        {
+            ActionStatusText = _localizationService.GetString("Emulator_StateSerialInterfaceUnavailable");
         }
 
         _userSettingsService.SettingsChanged += OnUserSettingsChanged;

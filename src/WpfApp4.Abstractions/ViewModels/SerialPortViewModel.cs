@@ -151,6 +151,7 @@ public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSer
             if (value is not null && value != SelectedDeviceId)
             {
                 _ = AttachSerialDevice(value);
+                OnPropertyChanged(nameof(SelectedDeviceId)); // also after a refusal: the combo box then shows the real value
             }
         }
     }
@@ -217,10 +218,16 @@ public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSer
         return true;
     }
 
-    // The panel's choices are always from the lists, so a refusal cannot happen here.
     private void ApplyLine(int baud, string format, bool rtsCts)
     {
-        _ = ConfigureSerial(baud, format, rtsCts);
+        if (!ConfigureSerial(baud, format, rtsCts))
+        {
+            // Push the values still in use back to the combo boxes.
+            OnPropertyChanged(nameof(SelectedBaud));
+            OnPropertyChanged(nameof(SelectedFormat));
+            OnPropertyChanged(nameof(UseRtsCts));
+        }
+
         Update(now: true);
     }
 

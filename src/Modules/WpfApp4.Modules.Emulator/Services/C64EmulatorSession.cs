@@ -415,17 +415,25 @@ public sealed class C64EmulatorSession : IDisposable
     /// A game cartridge takes the expansion port, which removes a SwiftLink or Turbo232 from it. The choice then falls
     /// back to none; the machine is not rebuilt, and the dead ACIA is no longer served.
     /// </summary>
-    public void GameCartridgeInserted()
+    /// <returns>True when the cartridge replaced a serial interface.</returns>
+    public bool GameCartridgeInserted()
     {
         lock (_sync)
         {
-            if (SerialInterface is C64SerialInterface.SwiftLinkDe or C64SerialInterface.SwiftLinkDf
-                or C64SerialInterface.Turbo232De or C64SerialInterface.Turbo232Df)
+            if (!UsesExpansionPort(SerialInterface))
             {
-                SerialInterface = C64SerialInterface.None;
+                return false;
             }
+
+            SerialInterface = C64SerialInterface.None;
+            return true;
         }
     }
+
+    /// <summary>True for the interfaces that are cartridges (SwiftLink, Turbo232). Save states are refused while one is in.</summary>
+    public static bool UsesExpansionPort(C64SerialInterface serialInterface) =>
+        serialInterface is C64SerialInterface.SwiftLinkDe or C64SerialInterface.SwiftLinkDf
+            or C64SerialInterface.Turbo232De or C64SerialInterface.Turbo232Df;
 
     /// <summary>The computer's end of the virtual RS-232 cable.</summary>
     public SerialSocket SerialSocket { get; } = new();

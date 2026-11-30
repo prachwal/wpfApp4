@@ -21,6 +21,15 @@
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="Auto" />
       </Grid.ColumnDefinitions>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+
+      <!-- A full-width row: beside the toolbar the text ran under it, or wrapped a few letters at a time in a narrow window. -->
+      <TextBlock Grid.Row="1" Grid.ColumnSpan="2" AutomationProperties.AutomationId="EmulatorActionStatusText"
+                 Text="{Binding ActionStatusText}" FontSize="11" Opacity="0.8"
+                 Margin="0,4,0,0" TextWrapping="Wrap" />
 
       <StackPanel Grid.Column="0">
         <TextBlock Text="{Binding Loc[Emulator_Title]}" FontSize="22" FontWeight="SemiBold" />
@@ -37,7 +46,6 @@
                   Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}">
             <TextBlock Text="{Binding AudioBadgeText}" FontFamily="Consolas" FontSize="11" Opacity="0.85" />
           </Border>
-          <TextBlock Text="{Binding ActionStatusText}" FontSize="11" Opacity="0.8" VerticalAlignment="Center" />
         </StackPanel>
       </StackPanel>
 

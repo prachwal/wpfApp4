@@ -551,4 +551,23 @@ public sealed class SerialPortViewModelTests
         ByteRouteServe(socket, new object());
         Assert.Equal(2, factory.Device.Delivered.Count);
     }
+
+    /// <summary>A combo box keeps showing a value the setter refused unless the property is raised again.</summary>
+    [Fact]
+    public void RefusedComboValues_ArePushedBackToThePanel()
+    {
+        using SerialLink link = new([new SilentFactory()]);
+        using SerialPortViewModel panel = new(link, new Texts(), () => true);
+        List<string?> raised = [];
+        panel.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+
+        panel.SelectedDeviceId = "no-such-device";
+        panel.SelectedBaud = 1234;
+        panel.SelectedFormat = "9X9";
+
+        Assert.Equal(string.Empty, panel.SelectedDeviceId);
+        Assert.Contains(nameof(SerialPortViewModel.SelectedDeviceId), raised);
+        Assert.Contains(nameof(SerialPortViewModel.SelectedBaud), raised);
+        Assert.Contains(nameof(SerialPortViewModel.SelectedFormat), raised);
+    }
 }
