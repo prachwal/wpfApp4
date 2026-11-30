@@ -27,6 +27,11 @@ Numery linii z 2026-11-28; szukaj po `Atari800` / `atari800`.
 
 ## Moduł
 
+- **Każda maszyna korzysta z jednej bazy cyklu życia, `MachineViewModelBase`** (`Abstractions`): zasilanie, start, pauza,
+  nawigacja, wątek emulacji z pacingiem, timer prezentacji i zamykanie. Nie pisz własnego wątku ani pętli. Maszyna daje
+  `StepLoopFrame`, dokładny `FramePeriodSeconds` (z zegara i liczby cykli, nie z całkowitej liczby klatek; jeśli stara się
+  nie zmieniać w trakcie pętli, policz go w `PrepareLoop`), zaczepy dźwięku i `OnPoweringOn` / `OnPoweredOff` /
+  `OnDisposing`. Prosta maszyna rastrowa dostaje to przez `RasterMachineViewModel`.
 - Prosta maszyna z obrazem bitmapowym i CPU 6502: sesja implementuje `IRasterMachineSession`, ViewModel dziedziczy
   po `RasterMachineViewModel` (zasilanie, pętla, ekran, stany, PNG, debugger), a widokiem jest wspólny
   `RasterMachineView`; moduł daje tylko panel boczny w `Tag` (wzór: `Apple1Templates.xaml`).

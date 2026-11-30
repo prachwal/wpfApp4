@@ -423,8 +423,6 @@ public abstract partial class RasterMachineViewModel :
 
     public virtual string? StopWavRecording() => null;
 
-    protected override void Dispose(bool disposing) => base.Dispose(disposing);
-
     protected override void OnDisposing() => _localizationService.LanguageChanged -= OnLanguageChanged;
 
     /// <summary>Called a few times a second while running, and after a single frame, to refresh machine panels.</summary>
