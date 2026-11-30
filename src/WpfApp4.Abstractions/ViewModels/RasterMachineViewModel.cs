@@ -126,9 +126,6 @@ public abstract partial class RasterMachineViewModel :
     public partial string SelectedSpeedMode { get; set; } = SpeedRealtime;
 
     [ObservableProperty]
-    public partial bool ShowDebugger { get; set; }
-
-    [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(QuickLoadCommand))]
     public partial bool HasQuickSave { get; set; }
 
@@ -147,11 +144,7 @@ public abstract partial class RasterMachineViewModel :
         set => SelectedSpeedMode = value ? SpeedUnlimited : SpeedRealtime;
     }
 
-    public bool IsDebuggerOpen
-    {
-        get => ShowDebugger;
-        set => ShowDebugger = value;
-    }
+    protected override IMachineDebugSession? DebugSession => _session;
 
     public override void OnNavigatedTo()
     {
@@ -254,8 +247,7 @@ public abstract partial class RasterMachineViewModel :
 
     public bool SelectProfile(string profileId)
     {
-        EmulatorProfileInfo? profile = AvailableProfiles.FirstOrDefault(
-            p => string.Equals(p.Id, profileId, StringComparison.OrdinalIgnoreCase));
+        EmulatorProfileInfo? profile = FindProfile(AvailableProfiles, profileId, p => p.Id);
         if (profile is null)
         {
             return false;
@@ -264,12 +256,6 @@ public abstract partial class RasterMachineViewModel :
         SelectedProfile = profile;
         return string.Equals(_session.SelectedProfileId, profile.Id, StringComparison.Ordinal);
     }
-
-    public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters() => _session.ReadRegisters();
-
-    public byte[] ReadMemory(ushort address, int length) => _session.ReadMemory(address, length);
-
-    public string DisassembleAt(ushort address, int instructionCount) => _session.DisassembleAt(address, instructionCount);
 
     public void StepInstruction()
     {
@@ -297,21 +283,6 @@ public abstract partial class RasterMachineViewModel :
         RefreshDebugger();
         OnMachineTick();
     }
-
-    public bool ToggleBreakpoint(ushort address)
-    {
-        bool added = _session.ToggleBreakpoint(address);
-        RefreshDebugger();
-        return added;
-    }
-
-    public void ClearBreakpoints()
-    {
-        _session.ClearBreakpoints();
-        RefreshDebugger();
-    }
-
-    public IReadOnlyList<ushort> GetBreakpoints() => _session.GetBreakpoints();
 
     bool IEmulatorStateController.QuickSave()
     {
@@ -495,7 +466,7 @@ public abstract partial class RasterMachineViewModel :
 
     partial void OnSelectedSpeedModeChanged(string value) => IsUnlimited = value == SpeedUnlimited;
 
-    partial void OnShowDebuggerChanged(bool value) => RefreshDebugger();
+    protected override void OnDebuggerVisibilityChanged() => RefreshDebugger();
 
     [RelayCommand]
     private void ResetMachine() => _ = Reset();
@@ -568,7 +539,7 @@ public abstract partial class RasterMachineViewModel :
         OnMachineTick();
     }
 
-    private void RefreshDebugger()
+    protected override void RefreshDebugger()
     {
         if (ShowDebugger)
         {

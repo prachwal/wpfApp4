@@ -22,7 +22,7 @@ public sealed record MsxBiosProfile(string Id, string DisplayName, string BiosFi
 /// 60 Hz NTSC frame stepping, double-buffered BGRA frame publishing, AY-3-8910 audio streaming,
 /// floppy disk / cartridge peripherals, keyboard input, joysticks, and VRAM text readout.
 /// </summary>
-public sealed class MsxEmulatorSession : IDisposable, IWavRecordingSession
+public sealed class MsxEmulatorSession : IDisposable, IWavRecordingSession, IMachineDebugSession
 {
     public const int CyclesPer60HzFrame = MsxModel.CyclesPerFrame;
     public const int FrameWidth = Tms9918a.FrameWidth;

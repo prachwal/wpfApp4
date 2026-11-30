@@ -30,7 +30,7 @@ public sealed record C64RomSetProfile(string Id, string DisplayName, string? Bas
 /// Thread-safe host wrapper around <see cref="C64CycleMachine"/> managing lazy ROM discovery,
 /// background-thread frame stepping, double-buffered BGRA frame publishing, keyboard input, and peripherals.
 /// </summary>
-public sealed class C64EmulatorSession : IDisposable, IWavRecordingSession
+public sealed class C64EmulatorSession : IDisposable, IWavRecordingSession, IMachineDebugSession
 {
     /// <summary>Authentic Pepto / Colodore 16-color C64 palette (BGRA32 little-endian: 0xAARRGGBB).</summary>
     private static readonly uint[] C64PaletteBgra =
@@ -349,6 +349,28 @@ public sealed class C64EmulatorSession : IDisposable, IWavRecordingSession
                 return C64Geometry.RasterSize(Region);
             }
         }
+    }
+
+    // The debugger view asks for a bool; the machine is built by the void method above, so the answer is always true.
+    bool IMachineDebugSession.EnsureInitialized()
+    {
+        EnsureInitialized();
+        return true;
+    }
+
+    // The debugger shows the 6502 registers as a list; the list is built here, for the debugger alone.
+    IReadOnlyList<CpuRegisterSnapshot> IMachineDebugSession.ReadRegisters()
+    {
+        C64CpuRegisters regs = ReadCpuRegisters();
+        return
+        [
+            new("PC", regs.Pc, 16),
+            new("A", regs.A, 8),
+            new("X", regs.X, 8),
+            new("Y", regs.Y, 8),
+            new("SP", regs.Sp, 8),
+            new("P", regs.P, 8)
+        ];
     }
 
     public void EnsureInitialized()

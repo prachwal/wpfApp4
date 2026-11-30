@@ -137,9 +137,6 @@ public sealed partial class AmstradViewModel :
     public bool HasTapeDeck => !SelectedModel.HasFloppy;
 
     [ObservableProperty]
-    public partial bool ShowDebugger { get; set; }
-
-    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasFloppyDrive))]
     [NotifyPropertyChangedFor(nameof(HasTapeDeck))]
     [NotifyPropertyChangedFor(nameof(SelectedProfileId))]
@@ -253,8 +250,7 @@ public sealed partial class AmstradViewModel :
             return false;
         }
 
-        CpcModel? match = AvailableModels.FirstOrDefault(
-            m => string.Equals(m.Key, profileId, StringComparison.OrdinalIgnoreCase));
+        CpcModel? match = FindProfile(AvailableModels, profileId, m => m.Key);
         if (match is null)
         {
             return false;
@@ -271,39 +267,19 @@ public sealed partial class AmstradViewModel :
         SetAudioPaused(!IsRunRequested || unlimited);
     }
 
-    partial void OnShowDebuggerChanged(bool value)
+    protected override void OnDebuggerVisibilityChanged()
     {
-        if (value)
+        if (ShowDebugger)
         {
             Debugger.Refresh();
         }
     }
 
+    protected override IMachineDebugSession? DebugSession => _session;
+
+    protected override void RefreshDebugger() => Debugger.Refresh();
+
     public string CpuArchitecture => "Zilog Z80";
-
-    public bool IsDebuggerOpen
-    {
-        get => ShowDebugger;
-        set => ShowDebugger = value;
-    }
-
-    public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
-    {
-        _ = _session.EnsureInitialized();
-        return _session.ReadRegisters();
-    }
-
-    public byte[] ReadMemory(ushort address, int length)
-    {
-        _ = _session.EnsureInitialized();
-        return _session.ReadMemory(address, length);
-    }
-
-    public string DisassembleAt(ushort address, int instructionCount)
-    {
-        _ = _session.EnsureInitialized();
-        return _session.DisassembleAt(address, instructionCount);
-    }
 
     public void StepInstruction()
     {
@@ -315,28 +291,6 @@ public sealed partial class AmstradViewModel :
             Debugger.Refresh();
         }
     }
-
-    public bool ToggleBreakpoint(ushort address)
-    {
-        bool added = _session.ToggleBreakpoint(address);
-        if (ShowDebugger)
-        {
-            Debugger.Refresh();
-        }
-
-        return added;
-    }
-
-    public void ClearBreakpoints()
-    {
-        _session.ClearBreakpoints();
-        if (ShowDebugger)
-        {
-            Debugger.Refresh();
-        }
-    }
-
-    public IReadOnlyList<ushort> GetBreakpoints() => _session.GetBreakpoints();
 
     private void StepSingleFrameFromDebugger()
     {

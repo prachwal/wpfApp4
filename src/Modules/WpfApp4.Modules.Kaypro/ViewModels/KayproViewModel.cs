@@ -134,9 +134,6 @@ public sealed partial class KayproViewModel :
     public Z80DebuggerViewModel Debugger { get; }
 
     [ObservableProperty]
-    public partial bool ShowDebugger { get; set; }
-
-    [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(QuickLoadCommand))]
     public partial bool HasQuickSave { get; set; }
 
@@ -201,39 +198,19 @@ public sealed partial class KayproViewModel :
         PersistSelectedProfile(value.Id);
     }
 
-    partial void OnShowDebuggerChanged(bool value)
+    protected override void OnDebuggerVisibilityChanged()
     {
-        if (value)
+        if (ShowDebugger)
         {
             Debugger.Refresh();
         }
     }
 
+    protected override IMachineDebugSession? DebugSession => _session;
+
+    protected override void RefreshDebugger() => Debugger.Refresh();
+
     public string CpuArchitecture => "Zilog Z80";
-
-    public bool IsDebuggerOpen
-    {
-        get => ShowDebugger;
-        set => ShowDebugger = value;
-    }
-
-    public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
-    {
-        _ = _session.EnsureInitialized();
-        return _session.ReadRegisters();
-    }
-
-    public byte[] ReadMemory(ushort address, int length)
-    {
-        _ = _session.EnsureInitialized();
-        return _session.ReadMemory(address, length);
-    }
-
-    public string DisassembleAt(ushort address, int instructionCount)
-    {
-        _ = _session.EnsureInitialized();
-        return _session.DisassembleAt(address, instructionCount);
-    }
 
     public void StepInstruction()
     {
@@ -248,28 +225,6 @@ public sealed partial class KayproViewModel :
             Debugger.Refresh();
         }
     }
-
-    public bool ToggleBreakpoint(ushort address)
-    {
-        bool added = _session.ToggleBreakpoint(address);
-        if (ShowDebugger)
-        {
-            Debugger.Refresh();
-        }
-
-        return added;
-    }
-
-    public void ClearBreakpoints()
-    {
-        _session.ClearBreakpoints();
-        if (ShowDebugger)
-        {
-            Debugger.Refresh();
-        }
-    }
-
-    public IReadOnlyList<ushort> GetBreakpoints() => _session.GetBreakpoints();
 
     private void StepSingleFrameFromDebugger()
     {
@@ -676,8 +631,7 @@ public sealed partial class KayproViewModel :
             return false;
         }
 
-        KayproProfile? match = AvailableProfiles.FirstOrDefault(
-            p => string.Equals(p.Id, profileId, StringComparison.OrdinalIgnoreCase));
+        KayproProfile? match = FindProfile(AvailableProfiles, profileId, p => p.Id);
         if (match is null)
         {
             return false;

@@ -249,9 +249,6 @@ public sealed partial class EmulatorViewModel :
     public DebuggerViewModel Debugger { get; }
 
     [ObservableProperty]
-    public partial bool ShowDebugger { get; set; }
-
-    [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(QuickLoadCommand))]
     public partial bool HasQuickSave { get; set; }
 
@@ -346,8 +343,7 @@ public sealed partial class EmulatorViewModel :
             return false;
         }
 
-        C64RomSetProfile? match = AvailableRomSets.FirstOrDefault(
-            r => string.Equals(r.Id, profileId, StringComparison.OrdinalIgnoreCase));
+        C64RomSetProfile? match = FindProfile(AvailableRomSets, profileId, r => r.Id);
         if (match is null)
         {
             return false;
@@ -440,45 +436,16 @@ public sealed partial class EmulatorViewModel :
     [RelayCommand]
     private void PulseRestore() => _session.PulseRestore();
 
-    partial void OnShowDebuggerChanged(bool value)
+    protected override void OnDebuggerVisibilityChanged()
     {
-        if (value) Debugger.Refresh();
+        if (ShowDebugger) Debugger.Refresh();
     }
+
+    protected override IMachineDebugSession? DebugSession => _session;
+
+    protected override void RefreshDebugger() => Debugger.Refresh();
 
     public string CpuArchitecture => "MOS 6502";
-
-    public bool IsDebuggerOpen
-    {
-        get => ShowDebugger;
-        set => ShowDebugger = value;
-    }
-
-    public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
-    {
-        _session.EnsureInitialized();
-        C64CpuRegisters regs = _session.ReadCpuRegisters();
-        return
-        [
-            new("PC", regs.Pc, 16),
-            new("A", regs.A, 8),
-            new("X", regs.X, 8),
-            new("Y", regs.Y, 8),
-            new("SP", regs.Sp, 8),
-            new("P", regs.P, 8)
-        ];
-    }
-
-    public byte[] ReadMemory(ushort address, int length)
-    {
-        _session.EnsureInitialized();
-        return _session.ReadMemory(address, length);
-    }
-
-    public string DisassembleAt(ushort address, int instructionCount)
-    {
-        _session.EnsureInitialized();
-        return _session.DisassembleAt(address, instructionCount);
-    }
 
     public void StepInstruction()
     {
@@ -487,21 +454,6 @@ public sealed partial class EmulatorViewModel :
         PresentFrame();
         if (ShowDebugger) Debugger.Refresh();
     }
-
-    public bool ToggleBreakpoint(ushort address)
-    {
-        bool added = _session.ToggleBreakpoint(address);
-        if (ShowDebugger) Debugger.Refresh();
-        return added;
-    }
-
-    public void ClearBreakpoints()
-    {
-        _session.ClearBreakpoints();
-        if (ShowDebugger) Debugger.Refresh();
-    }
-
-    public IReadOnlyList<ushort> GetBreakpoints() => _session.GetBreakpoints();
 
     public string StateFileExtension => ".c64state";
 

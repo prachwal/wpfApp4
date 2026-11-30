@@ -161,9 +161,6 @@ public sealed partial class ZxSpectrumViewModel :
     public Z80DebuggerViewModel Debugger { get; }
 
     [ObservableProperty]
-    public partial bool ShowDebugger { get; set; }
-
-    [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(QuickLoadCommand))]
     public partial bool HasQuickSave { get; set; }
 
@@ -247,39 +244,19 @@ public sealed partial class ZxSpectrumViewModel :
         PersistSelectedProfile(value.Id);
     }
 
-    partial void OnShowDebuggerChanged(bool value)
+    protected override void OnDebuggerVisibilityChanged()
     {
-        if (value)
+        if (ShowDebugger)
         {
             Debugger.Refresh();
         }
     }
 
+    protected override IMachineDebugSession? DebugSession => _session;
+
+    protected override void RefreshDebugger() => Debugger.Refresh();
+
     public string CpuArchitecture => "Zilog Z80";
-
-    public bool IsDebuggerOpen
-    {
-        get => ShowDebugger;
-        set => ShowDebugger = value;
-    }
-
-    public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
-    {
-        _ = _session.EnsureInitialized();
-        return _session.ReadRegisters();
-    }
-
-    public byte[] ReadMemory(ushort address, int length)
-    {
-        _ = _session.EnsureInitialized();
-        return _session.ReadMemory(address, length);
-    }
-
-    public string DisassembleAt(ushort address, int instructionCount)
-    {
-        _ = _session.EnsureInitialized();
-        return _session.DisassembleAt(address, instructionCount);
-    }
 
     public void StepInstruction()
     {
@@ -294,28 +271,6 @@ public sealed partial class ZxSpectrumViewModel :
             Debugger.Refresh();
         }
     }
-
-    public bool ToggleBreakpoint(ushort address)
-    {
-        bool added = _session.ToggleBreakpoint(address);
-        if (ShowDebugger)
-        {
-            Debugger.Refresh();
-        }
-
-        return added;
-    }
-
-    public void ClearBreakpoints()
-    {
-        _session.ClearBreakpoints();
-        if (ShowDebugger)
-        {
-            Debugger.Refresh();
-        }
-    }
-
-    public IReadOnlyList<ushort> GetBreakpoints() => _session.GetBreakpoints();
 
     private void StepSingleFrameFromDebugger()
     {
@@ -1100,8 +1055,7 @@ public sealed partial class ZxSpectrumViewModel :
             return false;
         }
 
-        ZxSpectrumModel? match = AvailableModels.FirstOrDefault(
-            m => string.Equals(m.Id, profileId, StringComparison.OrdinalIgnoreCase));
+        ZxSpectrumModel? match = FindProfile(AvailableModels, profileId, m => m.Id);
         if (match is null)
         {
             return false;

@@ -7,8 +7,11 @@ public sealed record EmulatorProfileInfo(string Id, string DisplayName);
 /// Thread-safe emulated machine with a bitmap picture and a 6502-style debugger, as hosted by
 /// <see cref="ViewModels.RasterMachineViewModel"/>.
 /// </summary>
-public interface IRasterMachineSession
+public interface IRasterMachineSession : IMachineDebugSession
 {
+    // Raster machines are built with the session, so there is nothing to ensure.
+    bool IMachineDebugSession.EnsureInitialized() => true;
+
     int FrameWidth { get; }
 
     int FrameHeight { get; }
@@ -52,18 +55,6 @@ public interface IRasterMachineSession
 
     /// <summary>Draws the screen into a BGRA buffer when it changed since <paramref name="lastVersion"/>.</summary>
     bool TryRender(ref long lastVersion, Span<uint> bgra);
-
-    IReadOnlyList<CpuRegisterSnapshot> ReadRegisters();
-
-    byte[] ReadMemory(ushort address, int length);
-
-    string DisassembleAt(ushort address, int instructionCount);
-
-    bool ToggleBreakpoint(ushort address);
-
-    void ClearBreakpoints();
-
-    IReadOnlyList<ushort> GetBreakpoints();
 
     byte[] SaveState();
 

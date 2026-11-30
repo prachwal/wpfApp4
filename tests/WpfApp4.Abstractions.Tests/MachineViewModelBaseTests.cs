@@ -246,6 +246,10 @@ public sealed class MachineViewModelBaseTests
 
         public override string Title => "activity";
 
+        protected override void RefreshDebugger()
+        {
+        }
+
         protected override string LoopThreadName => "activity-loop";
 
         protected override double FramePeriodSeconds => 0.001;
@@ -275,6 +279,10 @@ public sealed class MachineViewModelBaseTests
         }
 
         public override string Title => "screen";
+
+        protected override void RefreshDebugger()
+        {
+        }
 
         public int DisplayChanges { get; private set; }
 
@@ -323,6 +331,10 @@ public sealed class MachineViewModelBaseTests
         }
 
         public override string Title => "fake";
+
+        protected override void RefreshDebugger()
+        {
+        }
 
         /// <summary>A snapshot: the loop thread records calls while the test reads them.</summary>
         public IReadOnlyList<string> Calls

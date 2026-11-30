@@ -38,6 +38,10 @@ public sealed class MachineViewModelBaseRecordingTests
 
         public override string Title => "recording";
 
+        protected override void RefreshDebugger()
+        {
+        }
+
         public string? FailedPath { get; private set; }
 
         public Exception? FailedException { get; private set; }

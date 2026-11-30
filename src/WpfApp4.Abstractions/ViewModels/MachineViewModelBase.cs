@@ -313,6 +313,10 @@ public abstract partial class MachineViewModelBase : ViewModelBase, IDisposable
         }
     }
 
+    /// <summary>The first profile whose id matches, ignoring case; null when none does.</summary>
+    protected static T? FindProfile<T>(IEnumerable<T> profiles, string id, Func<T, string> idOf) where T : class =>
+        profiles.FirstOrDefault(p => string.Equals(idOf(p), id, StringComparison.OrdinalIgnoreCase));
+
     [RelayCommand]
     private void TogglePower() => _ = IsPoweredOn ? PowerOff() : PowerOn();
 
