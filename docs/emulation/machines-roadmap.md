@@ -209,3 +209,33 @@ Każdy emulator w `WpfApp4` uznaje się za kompletny, gdy spełnia poniższą ch
 - [ ] **Debugger (`IEmulatorDebuggerController`):** podgląd rejestrów, disassembler, podgląd pamięci, krok instrukcji, breakpointy.
 - [ ] **Persystencja (`IEmulatorProfileSelector`):** zapamiętywanie wybranego modelu/ROM-u w `UserSettings`.
 - [ ] **Weryfikacja:** `0` ostrzeżeń, `0` błędów, testy xUnit przechodzą, weryfikacja wizualna przez wbudowany serwer MCP.
+
+## 6. Otwarte ustalenia RS-232 i dysku (celowo bez zmian)
+
+Te punkty zostały świadomie pominięte przy poprawkach RS-232 (gałąź `fix/rs232-minors`): zmiana mogłaby popsuć działające przebiegi CCGMS (`CcgmsTests`), a w repozytorium nie ma dowodu sprzętowego, który by ją rozstrzygał. Przed zmianą potrzebny jest pomiar z prawdziwego sprzętu (przechwycenie linii) albo z maszyny referencyjnej, z opisem warunków pomiaru, a potem test, który ten pomiar odtwarza.
+
+### Czasowanie procesora i układów (wymaga przechwycenia sygnałów)
+
+- **CPU: rozpoznawanie NMI.** Zbocze NMI pojawiające się w ostatnim cyklu instrukcji jest brane zbyt wcześnie (zatrzask zbocza w `Cpu6502`, `Cpu6502.cs`, `RaiseHeldNmi` / `LatchHeldNmiEdge`). Potrzebny przebieg z logic analyzera na linii /NMI, z cyklem, w którym procesor przyjął przerwanie, dla kilku instrukcji kończących się w cyklu zbocza.
+- **CIA: opóźnienie startu i force-load timera.** Start timera i wymuszone załadowanie działają bez opóźnienia (`C64Cia.cs`). Potrzebny pomiar na CIA 6526 odstępu między zapisem rejestru sterującego a pierwszym odliczeniem oraz wpływu force-load na licznik.
+- **CIA: czas wyjścia SDR przy UP9600.** Wyjście SDR (`C64Cia.SerialOutputLevel`) ma około 2 cykle zapasu przy nadawaniu; przesunięcie o te cykle zmieniłoby bity na przewodzie. Potrzebny przebieg TXD z UP9600 przy zegarze 985 248 Hz, z pomiarem zapasu czasowego.
+- **6551: zewnętrzny zegar odbiornika.** `Mos6551` bierze zegar tylko z wewnętrznego generatora (bez wybranej prędkości znak czeka); zewnętrzny zegar RX nie jest zamodelowany. Potrzebny pomiar z układu i program, który z niego korzysta.
+- **BREAK i 1,5 bitu stopu.** Nie ma generowania BREAK ani ramki 1,5 bitu stopu (`SerialLineSettings.StopBits` to liczba całkowita, `SerialFrameCodec`). Potrzebne nagranie BREAK z prawdziwego kabla i pomiar długości bitu stopu w danych układu.
+- **Próbkowanie przy dokładnym stosunku prędkości 2:1.** Zaokrąglenie czasu bitu przy stosunku 2:1 może przesunąć próbkę na granicę bitu. Nie ustalone bez pomiaru ramek przy dwóch prędkościach z tym stosunkiem na sprzęcie.
+
+### Stan dysku 1541 (HLE, `C64DiskDrive` i `D64Image`)
+
+- **Zapis po błędzie w pamięci.** `Save` jest atomowy (plik tymczasowy, potem zamiana), ale gdy zapis się nie uda po zmianie w pamięci (CLOSE, SCRATCH, RENAME, COPY, FORMAT), zmiana zostaje w obrazie jako brudna i trafia na dysk przy następnym wysunięciu. FORMAT (`N`) podmienia obraz przed `Save`. Potrzebny mechanizm migawki i wycofania.
+- **Side sectors w REL.** Odczyt REL idzie przez side sectors (`D64Image`, odczyt rekordu), ale zapis w `WriteFile`, `RenameFile` i COPY nie zapisuje side sectors. Potrzebny prawdziwy plik REL z 1541 jako wzorzec.
+- **Kody błędów.** `DIRECTORY FULL` przy CLOSE zgłasza 25 WRITE ERROR (komunikat nie zawiera „DISK FULL”), a `DISK FULL` w SCRATCH, COPY i RENAME trafia do ogólnej ścieżki i zgłasza 63. Prawdziwy 1541 podaje 72 w obu przypadkach. Potrzebny zrzut kodów z 1541 dla tych przypadków.
+- **OPEN bez typu pliku** jest odrzucany kodem 30. Domyślny typ w prawdziwym 1541 nie jest potwierdzony.
+
+### Port szeregowy i panel (kod działa, nie ma dowodu lub celowo pominięte)
+
+- **6551: echo.** Echo wychodzi na TXD i trafia też do endpointu bajtów. To wynika z opisu układu w karcie katalogowej, nie z przechwycenia sprzętowego.
+- **6551: `EnhancedBaud` po wczytaniu stanu.** Zapisany stan „brak” nie kasuje prędkości ustawionej przez kartridż (Turbo232 nie jest zapisywany w stanie). Decyzja świadoma; zmiana wymaga zapisu kartridża w stanie.
+- **Odczyt `CartridgeNmi` bez blokady w pętli cyklu.** Odczyt jest zwykły (`C64CycleBus.CartridgeNmi`), więc zamrożenie lub wstawienie kartridża z wątku UI jest widoczne przy następnej próbce. Nie zmierzono wpływu na szybkość.
+- **Brak notatki po wyjęciu gry zastępującej SwiftLink.** Interfejs cicho przechodzi na „none” (`C64EmulatorSession.GameCartridgeInserted`). Notatka wymagałaby nowego sygnału z `ISerialInterfaceSelector` i zasad, kiedy znika.
+- **Powód odmowy zapisu stanu tylko dla C64.** `IEmulatorStateRefusal` implementuje wyłącznie `EmulatorViewModel` C64; pozostałe maszyny zwracają `reason: null`.
+- **Fokus po wyborze z listy.** Fokus wraca do ekranu emulatora tylko po wyborze z otwartej listy; zmiana strzałkami na zamkniętym ComboBox zostawia fokus na liście.
+- **Lista identyfikatorów interfejsów.** `SerialInterfaceIds.C64` jest jednym źródłem dla MCP, ale lista w ViewModel C64 jest nadal ręczna; zgodność pilnują testy, nie kompilator (host nie referencuje modułu C64).
