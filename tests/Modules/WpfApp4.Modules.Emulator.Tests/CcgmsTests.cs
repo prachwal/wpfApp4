@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using WpfApp4.Emu.Abstractions.Serial;
 using WpfApp4.Emu.Machines.C64;
@@ -16,14 +17,31 @@ internal static class CcgmsFiles
 {
     private const string DefaultProgram = @"E:\emulators\rs232-terminals\ccgms-0.2\ccgms.prg";
 
-    public static string ProgramPath => Environment.GetEnvironmentVariable("WPFAPP4_CCGMS_PRG") is { Length: > 0 } path
-        ? path
-        : DefaultProgram;
+    /// <summary>SHA-256 of the CCGMS Future 0.2 build the screen texts in these tests were written against.</summary>
+    private const string DefaultProgramSha256 = "33994E835A0C6F3B7B805B0FE97A921266F2F0576B89EA9622887CC2AE92FDE5";
 
-    public static string? SkipReason =>
-        !File.Exists(ProgramPath) ? $"CCGMS Future program not found: {ProgramPath} (set WPFAPP4_CCGMS_PRG)."
-        : FindRomDirectory() is null ? "Real C64 ROMs required: roms/c64."
-        : null;
+    private static string? ExplicitProgram => Environment.GetEnvironmentVariable("WPFAPP4_CCGMS_PRG") is { Length: > 0 } path ? path : null;
+
+    public static string ProgramPath => ExplicitProgram ?? DefaultProgram;
+
+    public static string? SkipReason
+    {
+        get
+        {
+            if (!File.Exists(ProgramPath)) return $"CCGMS Future program not found: {ProgramPath} (set WPFAPP4_CCGMS_PRG).";
+            if (ExplicitProgram is null)
+            {
+                // The default path is a local copy of unknown origin: only the build the tests were written for is run.
+                string actual = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(DefaultProgram)));
+                if (actual != DefaultProgramSha256)
+                {
+                    return $"{DefaultProgram} is not the CCGMS Future 0.2 build the tests expect (SHA-256 {actual}, expected {DefaultProgramSha256}). Set WPFAPP4_CCGMS_PRG to run another build.";
+                }
+            }
+
+            return FindRomDirectory() is null ? "Real C64 ROMs required: roms/c64." : null;
+        }
+    }
 
     private static string? FindRomDirectory()
     {
@@ -279,7 +297,12 @@ internal sealed class CcgmsRig : IDisposable
         }
 
         _session.SendKeyByte(13);
-        Assert.True(WaitFor(() => !Screen().Contains("DIALER/PARAM", StringComparison.Ordinal)), Screen());
+
+        // The menu is closed when its last line ("PRESS <RETURN> TO ABORT.") is gone. The start screen also lists
+        // "DIALER/PARAMS", so that is not a sign of the menu being closed. The start screen's last line ("C=F7 SCREEN TO
+        // BUFF.") must be drawn too, so the check does not pass while the screen is only partly redrawn.
+        Assert.True(WaitFor(() => !Screen().Contains("PRESS <RETURN>", StringComparison.Ordinal)
+            && Screen().Contains("C=F7 SCREEN TO BUFF.", StringComparison.Ordinal)), Screen());
     }
 
     /// <summary>Boots the program and sets the modem and the speed; the cable is then set to match.</summary>
@@ -370,15 +393,17 @@ public sealed class CcgmsTests
         rig.Run(60);
         string before = rig.Screen();
         rig.Run(600);
-        Assert.Equal(before, rig.Screen());
+        string idle = rig.Screen();
+        Assert.True(before == idle, $"the screen changed while idle at 2400 baud\nbefore:\n{before}\nafter:\n{idle}");
 
         // Switch the cable to 1200 and send. The screen must then change (something arrived, garbled) without WORLD.
         rig.Link.Configure(new SerialLineSettings(1200), false);
         Assert.True(rig.Link.Send("WORLD"));
         rig.Run(600);
 
-        Assert.DoesNotContain("WORLD", rig.Screen(), StringComparison.OrdinalIgnoreCase);
-        Assert.NotEqual(before, rig.Screen());
+        string garbled = rig.Screen();
+        Assert.False(garbled.Contains("WORLD", StringComparison.OrdinalIgnoreCase), $"WORLD read at 1200 baud\n{garbled}");
+        Assert.True(before != garbled, $"the screen did not change after the send at 1200 baud\n{garbled}");
     }
 
     [CcgmsTheory]
