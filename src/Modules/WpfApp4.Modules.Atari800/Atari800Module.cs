@@ -22,9 +22,10 @@ public sealed class Atari800Module : IAppModule
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        services.AddSingleton<Atari800EmulatorSession>();
-        services.AddSingleton<Atari800ViewModel>();
-        services.AddSingleton<IEmulatorRuntimeController>(sp => sp.GetRequiredService<Atari800ViewModel>());
+        // One per machine on the start page; see MachineInstances.
+        services.AddScoped<Atari800EmulatorSession>();
+        services.AddScoped<Atari800ViewModel>();
+        services.AddScoped<IEmulatorRuntimeController>(sp => sp.GetRequiredService<Atari800ViewModel>());
     }
 
     public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() =>

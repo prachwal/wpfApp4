@@ -18,6 +18,16 @@ public sealed class InverseBooleanToVisibilityConverter : IValueConverter
     }
 }
 
+/// <summary>A module id to the machine's badge from the application resources; null for a module without one.</summary>
+public sealed class MachineLogoConverter : IValueConverter
+{
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is string moduleId ? Application.Current?.TryFindResource($"MachineLogo.{moduleId}") : null;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        Binding.DoNothing;
+}
+
 public sealed class InverseBooleanConverter : IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)

@@ -22,9 +22,10 @@ public sealed class Plus4Module : IAppModule
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        services.AddSingleton<Plus4EmulatorSession>(_ => new Plus4EmulatorSession());
-        services.AddSingleton<Plus4ViewModel>();
-        services.AddSingleton<IEmulatorRuntimeController>(sp => sp.GetRequiredService<Plus4ViewModel>());
+        // One per machine on the start page; see MachineInstances.
+        services.AddScoped<Plus4EmulatorSession>(_ => new Plus4EmulatorSession());
+        services.AddScoped<Plus4ViewModel>();
+        services.AddScoped<IEmulatorRuntimeController>(sp => sp.GetRequiredService<Plus4ViewModel>());
     }
 
     public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() =>

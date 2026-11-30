@@ -12,10 +12,12 @@ public sealed partial class NavigationService : ObservableObject, INavigationSer
     private readonly ILogger<NavigationService> _logger;
     private readonly Stack<NavigationEntry> _backStack = new();
     private NavigationEntry? _currentEntry;
+    private readonly MachineInstances? _machines;
 
     [ActivatorUtilitiesConstructor]
-    public NavigationService(IServiceProvider serviceProvider, ILogger<NavigationService> logger)
+    public NavigationService(IServiceProvider serviceProvider, ILogger<NavigationService> logger, MachineInstances? machines = null)
     {
+        _machines = machines;
         ArgumentNullException.ThrowIfNull(serviceProvider);
         ArgumentNullException.ThrowIfNull(logger);
 
@@ -70,8 +72,16 @@ public sealed partial class NavigationService : ObservableObject, INavigationSer
 
     public async Task<bool> GoBackAsync()
     {
+        // A machine removed from the start page cannot be gone back to.
+        while (_backStack.TryPeek(out NavigationEntry? top)
+            && top.Parameter is MachineInstance removed && _machines?.Items.Contains(removed) != true)
+        {
+            _ = _backStack.Pop();
+        }
+
         if (_backStack.Count == 0)
         {
+            OnPropertyChanged(nameof(CanGoBack));
             return false;
         }
 
@@ -98,6 +108,12 @@ public sealed partial class NavigationService : ObservableObject, INavigationSer
 
     private async Task<bool> NavigateToCoreAsync(Type viewModelType, object? parameter, bool pushToBackStack)
     {
+        // A machine page asked for by type alone (shortcut, command palette) is the first copy; one is added when there is none.
+        if (parameter is not MachineInstance && _machines?.IsMachine(viewModelType) == true)
+        {
+            parameter = _machines.FirstOrAdd(viewModelType);
+        }
+
         if (_currentEntry is not null
             && _currentEntry.ViewModelType == viewModelType
             && Equals(_currentEntry.Parameter, parameter))
@@ -133,7 +149,9 @@ public sealed partial class NavigationService : ObservableObject, INavigationSer
 
         CurrentViewModel?.OnNavigatedFrom();
 
-        ViewModelBase nextViewModel = (ViewModelBase)_serviceProvider.GetRequiredService(viewModelType);
+        ViewModelBase nextViewModel = parameter is MachineInstance machine && _machines is not null
+            ? _machines.Open(machine)
+            : (ViewModelBase)_serviceProvider.GetRequiredService(viewModelType);
         CurrentViewModel = nextViewModel;
         _currentEntry = new NavigationEntry(viewModelType, parameter);
 

@@ -22,9 +22,10 @@ public sealed class Console6502Module : IAppModule
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        services.AddSingleton<Console6502EmulatorSession>();
-        services.AddSingleton<Console6502ViewModel>();
-        services.AddSingleton<IEmulatorRuntimeController>(sp => sp.GetRequiredService<Console6502ViewModel>());
+        // One per machine on the start page; see MachineInstances.
+        services.AddScoped<Console6502EmulatorSession>();
+        services.AddScoped<Console6502ViewModel>();
+        services.AddScoped<IEmulatorRuntimeController>(sp => sp.GetRequiredService<Console6502ViewModel>());
     }
 
     public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() =>

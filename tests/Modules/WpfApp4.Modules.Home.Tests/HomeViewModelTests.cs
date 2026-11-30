@@ -376,10 +376,7 @@ public sealed class HomeViewModelTests
             catalog,
             Options.Create(new AppOptions { ApplicationTitle = "WpfApp4" }));
 
-        HomeLaunchTile emulatorTile = Assert.Single(vm.EmulatorTiles);
-        Assert.Equal("emulator", emulatorTile.ModuleId);
-        Assert.True(emulatorTile.IsEmulator);
-        Assert.Equal("Commodore 64", emulatorTile.Title);
+        Assert.Empty(vm.EmulatorTiles); // without the machine list there is nothing to show or add
 
         HomeLaunchTile toolTile = Assert.Single(vm.ToolTiles);
         Assert.Equal("media", toolTile.ModuleId);

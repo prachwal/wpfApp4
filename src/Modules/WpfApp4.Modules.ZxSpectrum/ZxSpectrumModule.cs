@@ -22,9 +22,10 @@ public sealed class ZxSpectrumModule : IAppModule
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        services.AddSingleton<ZxSpectrumEmulatorSession>();
-        services.AddSingleton<ZxSpectrumViewModel>();
-        services.AddSingleton<IEmulatorRuntimeController>(sp => sp.GetRequiredService<ZxSpectrumViewModel>());
+        // One per machine on the start page; see MachineInstances.
+        services.AddScoped<ZxSpectrumEmulatorSession>();
+        services.AddScoped<ZxSpectrumViewModel>();
+        services.AddScoped<IEmulatorRuntimeController>(sp => sp.GetRequiredService<ZxSpectrumViewModel>());
     }
 
     public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() =>

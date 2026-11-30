@@ -190,18 +190,20 @@ public sealed class MachineViewModelBaseTests
     public void Activity_FollowsTheMachine_FromOffThroughRunningAndPaused()
     {
         List<MachineActivity> seen = [];
-        void Record() => seen.Add(MachineViewModelBase.ActivityOf(typeof(ActivityMachine)));
-        using ActivityMachine machine = new();
-        Assert.Equal(MachineActivity.Off, MachineViewModelBase.ActivityOf(typeof(ActivityMachine))); // only constructed
+        ActivityMachine? machine = null;
+        void Record() => seen.Add(machine!.Activity);
+        using ActivityMachine other = new();
+        machine = other;
+        Assert.Equal(MachineActivity.Off, other.Activity); // only constructed
         MachineViewModelBase.ActivityChanged += Record;
         try
         {
-            machine.OnNavigatedTo();
-            machine.OnNavigatedFrom(); // leaving the view changes nothing: it keeps running
-            machine.Stop();
-            machine.PowerOff();
-            machine.PowerOn();
-            machine.Dispose();
+            other.OnNavigatedTo();
+            other.OnNavigatedFrom(); // leaving the view changes nothing: it keeps running
+            other.Stop();
+            other.PowerOff();
+            other.PowerOn();
+            other.Dispose();
         }
         finally
         {

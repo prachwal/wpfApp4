@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Windows;
@@ -27,8 +26,6 @@ public enum MachineActivity
 /// </summary>
 public abstract partial class MachineViewModelBase : ViewModelBase, IDisposable
 {
-    // Static, so that reading a state never creates a machine: asking the container would construct it.
-    private static readonly ConcurrentDictionary<Type, MachineActivity> Activities = new();
     private bool _hasRun;
     private readonly DispatcherTimer? _presentTimer;
     private CancellationTokenSource? _loopCancellation;
@@ -57,9 +54,8 @@ public abstract partial class MachineViewModelBase : ViewModelBase, IDisposable
     /// <summary>Raised, on any thread, when the activity of some machine changed.</summary>
     public static event Action? ActivityChanged;
 
-    /// <summary>The activity of the machine with this view model type; <see cref="MachineActivity.Off"/> when none exists.</summary>
-    public static MachineActivity ActivityOf(Type viewModelType) =>
-        Activities.GetValueOrDefault(viewModelType, MachineActivity.Off);
+    /// <summary>What this machine is doing; <see cref="MachineActivity.Off"/> until it first runs and after disposal.</summary>
+    public MachineActivity Activity { get; private set; }
 
     partial void OnIsPoweredOnChanged(bool value)
     {
@@ -83,9 +79,9 @@ public abstract partial class MachineViewModelBase : ViewModelBase, IDisposable
         MachineActivity activity = !IsPoweredOn || !_hasRun ? MachineActivity.Off
             : IsRunning ? MachineActivity.Running
             : MachineActivity.Paused;
-        if (activity != ActivityOf(GetType()))
+        if (activity != Activity)
         {
-            Activities[GetType()] = activity;
+            Activity = activity;
             ActivityChanged?.Invoke();
         }
     }
@@ -474,8 +470,9 @@ public abstract partial class MachineViewModelBase : ViewModelBase, IDisposable
         _presentTimer?.Stop();
         OnDisposing();
         StopLoop();
-        if (Activities.TryRemove(GetType(), out MachineActivity last) && last != MachineActivity.Off)
+        if (Activity != MachineActivity.Off)
         {
+            Activity = MachineActivity.Off;
             ActivityChanged?.Invoke();
         }
     }

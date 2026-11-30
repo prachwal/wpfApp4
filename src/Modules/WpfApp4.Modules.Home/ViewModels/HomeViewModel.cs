@@ -76,8 +76,14 @@ public sealed partial class HomeLaunchTile(string moduleId, string glyph, string
 
     public bool IsEmulator { get; } = isEmulator;
 
-    /// <summary>The view model of the machine behind an emulator tile.</summary>
-    public Type? MachineType { get; init; }
+    /// <summary>The machine behind an emulator tile.</summary>
+    public MachineInstance? Machine { get; init; }
+
+    /// <summary>The automation id suffix: tells copies of one machine apart, which <see cref="ModuleId"/> does not.</summary>
+    public string TileId { get; init; } = moduleId;
+
+    /// <summary>The [+] tile, which opens the list of machines to add.</summary>
+    public bool IsAddTile { get; init; }
 
     /// <summary>Colour of the status dot.</summary>
     [ObservableProperty]
@@ -101,6 +107,8 @@ public sealed partial class HomeLaunchTile(string moduleId, string glyph, string
 
     public string PowerOffText { get; init; } = string.Empty;
 
+    public string RemoveText { get; init; } = string.Empty;
+
     // The context menu is not part of the visual tree, so its commands live on the tile.
     public ICommand? OpenCommand { get; init; }
 
@@ -109,30 +117,18 @@ public sealed partial class HomeLaunchTile(string moduleId, string glyph, string
     public ICommand? ResetCommand { get; init; }
 
     public ICommand? PowerOffCommand { get; init; }
+
+    public ICommand? RemoveCommand { get; init; }
 }
+
+/// <summary>A row of the list that the [+] tile opens.</summary>
+public sealed record MachineChoice(string ModuleId, string Title);
 
 public sealed partial class HomeViewModel : ViewModelBase
 {
     private const string OverviewTabId = "overview";
     private const string WorkspaceModuleId = "workspace";
     private const string SettingsModuleId = "settings";
-
-    private static readonly string[] EmulatorModuleIds =
-    [
-        "emulator",
-        "amstrad",
-        "msx",
-        "zxspectrum",
-        "kaypro",
-        "atari800",
-        "console6502",
-        "apple1",
-        "cpm",
-        "trs80",
-        "vic20",
-        "plus4",
-        "pet"
-    ];
 
     private static readonly string[] ToolModuleIds =
     [
@@ -146,6 +142,8 @@ public sealed partial class HomeViewModel : ViewModelBase
     private readonly ILocalizationService _localizationService;
     private readonly IModuleCatalog _moduleCatalog;
     private readonly IServiceProvider? _serviceProvider;
+    private readonly MachineInstances? _machines;
+    private readonly IDialogService? _dialogService;
     private bool _isActive;
 
     public HomeViewModel(
@@ -155,8 +153,12 @@ public sealed partial class HomeViewModel : ViewModelBase
         IModuleCatalog moduleCatalog,
         IOptions<AppOptions> options,
         IServiceProvider? serviceProvider = null,
-        IEnumerable<HomeTabDescriptor>? tabDescriptors = null)
+        IEnumerable<HomeTabDescriptor>? tabDescriptors = null,
+        MachineInstances? machines = null,
+        IDialogService? dialogService = null)
     {
+        _machines = machines;
+        _dialogService = dialogService;
         ArgumentNullException.ThrowIfNull(navigationService);
         ArgumentNullException.ThrowIfNull(versionProvider);
         ArgumentNullException.ThrowIfNull(localizationService);
@@ -203,6 +205,10 @@ public sealed partial class HomeViewModel : ViewModelBase
 
         _localizationService.LanguageChanged += OnLanguageChanged;
         MachineViewModelBase.ActivityChanged += RefreshMachineStates; // both live as long as the application
+        if (_machines is not null)
+        {
+            _machines.Changed += RefreshLaunchTiles;
+        }
     }
 
     public ILocalizationService Loc => _localizationService;
@@ -225,6 +231,37 @@ public sealed partial class HomeViewModel : ViewModelBase
     public ObservableCollection<HomeLaunchTile> EmulatorTiles { get; }
 
     public ObservableCollection<HomeLaunchTile> ToolTiles { get; }
+
+    public ObservableCollection<MachineChoice> AvailableMachines { get; } = [];
+
+    /// <summary>True while the list of machines to add is shown over the page.</summary>
+    [ObservableProperty]
+    public partial bool IsAddMachineOpen { get; set; }
+
+    [RelayCommand]
+    private void ShowAddMachine()
+    {
+        AvailableMachines.Clear();
+        foreach (ModuleNavigationDescriptor machine in _machines?.Available ?? [])
+        {
+            AvailableMachines.Add(new MachineChoice(machine.Id, _localizationService.GetString(machine.LabelKey)));
+        }
+
+        IsAddMachineOpen = true;
+    }
+
+    [RelayCommand]
+    private void AddMachine(string? moduleId)
+    {
+        IsAddMachineOpen = false;
+        if (_machines is not null && !string.IsNullOrWhiteSpace(moduleId))
+        {
+            _ = _machines.Add(moduleId);
+        }
+    }
+
+    [RelayCommand]
+    private void CancelAddMachine() => IsAddMachineOpen = false;
 
     public bool IsWorkspaceAvailable =>
         Tabs.Any(t => string.Equals(t.Id, WorkspaceModuleId, StringComparison.OrdinalIgnoreCase))
@@ -259,6 +296,7 @@ public sealed partial class HomeViewModel : ViewModelBase
     public override void OnNavigatedFrom()
     {
         _isActive = false;
+        IsAddMachineOpen = false;
         SelectedTab?.Content?.OnNavigatedFrom();
     }
 
@@ -356,15 +394,56 @@ public sealed partial class HomeViewModel : ViewModelBase
 
     private void RefreshLaunchTiles()
     {
-        PopulateLaunchTiles(EmulatorTiles, EmulatorModuleIds, isEmulator: true);
-        PopulateLaunchTiles(ToolTiles, ToolModuleIds, isEmulator: false);
+        PopulateMachineTiles();
+        PopulateToolTiles();
     }
 
-    private void PopulateLaunchTiles(ObservableCollection<HomeLaunchTile> target, string[] moduleIds, bool isEmulator)
+    private void PopulateMachineTiles()
     {
-        target.Clear();
+        EmulatorTiles.Clear();
+        if (_machines is null)
+        {
+            return;
+        }
 
-        foreach (string moduleId in moduleIds)
+        foreach (MachineInstance machine in _machines.Items)
+        {
+            string title = machine.WithNumber(_localizationService.GetString(machine.Machine.LabelKey), " #");
+            HomeLaunchTile tile = new(machine.ModuleId, machine.Machine.Glyph, title, isEmulator: true)
+            {
+                Machine = machine,
+                TileId = machine.Key,
+                OpenText = _localizationService.GetString("Home_LaunchButton"),
+                ResetText = _localizationService.GetString("Home_MenuReset"),
+                PowerOffText = _localizationService.GetString("Home_MenuPowerOff"),
+                RemoveText = _localizationService.GetString("Home_MenuRemove"),
+                OpenCommand = new AsyncRelayCommand(() => _navigationService.NavigateToAsync(machine.Machine.ViewModelType, machine)),
+                ToggleRunCommand = new RelayCommand(() => WithMachine(machine, controller =>
+                    ActivityOf(machine) == MachineActivity.Running ? controller.Stop() : controller.Start())),
+                ResetCommand = new RelayCommand(() => WithMachine(machine, controller => controller.Reset())),
+                PowerOffCommand = new RelayCommand(() => WithMachine(machine, controller => controller.PowerOff())),
+                RemoveCommand = new RelayCommand(() => RemoveMachine(machine, title)),
+            };
+            RefreshMachineState(tile);
+            EmulatorTiles.Add(tile);
+        }
+
+        if (_machines.Available.Count > 0)
+        {
+            EmulatorTiles.Add(new HomeLaunchTile("add", "\uE710", _localizationService.GetString("Home_AddMachine"), isEmulator: false)
+            {
+                IsAddTile = true,
+                OpenText = _localizationService.GetString("Home_AddButton"),
+                OpenCommand = ShowAddMachineCommand,
+            });
+        }
+    }
+
+    private void PopulateToolTiles()
+    {
+        ToolTiles.Clear();
+
+        foreach (string moduleId in ToolModuleIds)
         {
             if (!_moduleCatalog.IsModuleLoaded(moduleId))
             {
@@ -381,33 +460,40 @@ public sealed partial class HomeViewModel : ViewModelBase
             ModuleNavigationDescriptor? nav = navItems.Count > 0 ? navItems[0] : null;
             string glyph = nav?.Glyph ?? "\uE80F";
             string title = nav is not null ? _localizationService.GetString(nav.LabelKey) : module.Name;
-            Type? machineType = isEmulator ? nav?.ViewModelType : null;
             string id = module.Id;
-            HomeLaunchTile tile = new(id, glyph, title, isEmulator)
+            ToolTiles.Add(new HomeLaunchTile(id, glyph, title, isEmulator: false)
             {
-                MachineType = machineType,
                 OpenText = _localizationService.GetString("Home_LaunchButton"),
-                ResetText = _localizationService.GetString("Home_MenuReset"),
-                PowerOffText = _localizationService.GetString("Home_MenuPowerOff"),
                 OpenCommand = new AsyncRelayCommand(() => OpenModuleAsync(id)),
-                ToggleRunCommand = new RelayCommand(() => WithMachine(machineType, machine =>
-                    MachineViewModelBase.ActivityOf(machineType!) == MachineActivity.Running ? machine.Stop() : machine.Start())),
-                ResetCommand = new RelayCommand(() => WithMachine(machineType, machine => machine.Reset())),
-                PowerOffCommand = new RelayCommand(() => WithMachine(machineType, machine => machine.PowerOff())),
-            };
-            RefreshMachineState(tile);
-            target.Add(tile);
+            });
         }
     }
 
-    /// <summary>The only place the start page creates a machine: when the user asks the menu to do something with it.</summary>
-    private void WithMachine(Type? machineType, Func<IEmulatorRuntimeController, bool> action)
+    /// <summary>With opening it, the only way the start page creates a machine: when the user asks the menu to do something with it.</summary>
+    private void WithMachine(MachineInstance machine, Func<IEmulatorRuntimeController, bool> action)
     {
-        if (machineType is not null && _serviceProvider?.GetService(machineType) is IEmulatorRuntimeController machine)
+        if (_machines?.Open(machine) is IEmulatorRuntimeController controller)
         {
-            _ = action(machine);
+            _ = action(controller);
         }
     }
+
+    private void RemoveMachine(MachineInstance machine, string title)
+    {
+        // A machine that is off holds nothing; any other loses its memory and unsaved media.
+        if (ActivityOf(machine) != MachineActivity.Off
+            && _dialogService?.ShowConfirm(
+                _localizationService.GetString("Home_RemoveConfirmTitle"),
+                _localizationService.Format("Home_RemoveConfirmFormat", title)) != DialogResult.Yes)
+        {
+            return;
+        }
+
+        _ = _machines?.Remove(machine);
+    }
+
+    private static MachineActivity ActivityOf(MachineInstance machine) =>
+        (machine.ViewModel as MachineViewModelBase)?.Activity ?? MachineActivity.Off;
 
     private void RefreshMachineStates()
     {
@@ -419,12 +505,12 @@ public sealed partial class HomeViewModel : ViewModelBase
 
     private void RefreshMachineState(HomeLaunchTile tile)
     {
-        if (tile.MachineType is not { } machineType)
+        if (tile.Machine is not { } machine)
         {
             return;
         }
 
-        tile.Activity = MachineViewModelBase.ActivityOf(machineType);
+        tile.Activity = ActivityOf(machine);
         tile.StatusText = _localizationService.GetString($"Home_Machine{tile.Activity}");
         tile.IsActive = tile.Activity != MachineActivity.Off;
         tile.ToggleRunText = _localizationService.GetString(tile.Activity switch

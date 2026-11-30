@@ -21,9 +21,10 @@ public sealed class AmstradModule : IAppModule
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        services.AddSingleton<CpcEmulatorSession>();
-        services.AddSingleton<AmstradViewModel>();
-        services.AddSingleton<IEmulatorRuntimeController>(sp => sp.GetRequiredService<AmstradViewModel>());
+        // One per machine on the start page; see MachineInstances.
+        services.AddScoped<CpcEmulatorSession>();
+        services.AddScoped<AmstradViewModel>();
+        services.AddScoped<IEmulatorRuntimeController>(sp => sp.GetRequiredService<AmstradViewModel>());
     }
 
     public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() =>

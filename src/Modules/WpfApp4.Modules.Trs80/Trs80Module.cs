@@ -22,9 +22,10 @@ public sealed class Trs80Module : IAppModule
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        services.AddSingleton<Trs80EmulatorSession>(_ => new Trs80EmulatorSession());
-        services.AddSingleton<Trs80ViewModel>();
-        services.AddSingleton<IEmulatorRuntimeController>(sp => sp.GetRequiredService<Trs80ViewModel>());
+        // One per machine on the start page; see MachineInstances.
+        services.AddScoped<Trs80EmulatorSession>(_ => new Trs80EmulatorSession());
+        services.AddScoped<Trs80ViewModel>();
+        services.AddScoped<IEmulatorRuntimeController>(sp => sp.GetRequiredService<Trs80ViewModel>());
     }
 
     public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() =>

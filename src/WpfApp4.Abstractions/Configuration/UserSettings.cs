@@ -3,6 +3,9 @@ using WpfApp4.Services;
 
 namespace WpfApp4.Configuration;
 
+/// <summary>A saved start page machine; <see cref="Number"/> tells copies of one machine apart.</summary>
+public sealed record MachineSetting(string ModuleId, int Number, string? ProfileId = null);
+
 public sealed record UserSettings
 {
     public const int MinAutoSaveSeconds = 5;
@@ -48,6 +51,11 @@ public sealed record UserSettings
     [SuppressMessage("Usage", "CA2227:Collection properties should be read only", Justification = "JSON-serializable user settings dictionary.")]
     public Dictionary<string, string> MachineProfiles { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>The machines on the start page.</summary>
+    [SuppressMessage("Design", "CA1002:Do not expose generic lists", Justification = "JSON-serializable user settings collection.")]
+    [SuppressMessage("Usage", "CA2227:Collection properties should be read only", Justification = "JSON-serializable user settings collection.")]
+    public List<MachineSetting> Machines { get; set; } = [];
+
     [SuppressMessage("Design", "CA1002:Do not expose generic lists", Justification = "JSON-serializable user settings collection.")]
     [SuppressMessage("Usage", "CA2227:Collection properties should be read only", Justification = "JSON-serializable user settings collection.")]
     public List<RecentFileEntry> RecentFiles { get; set; } = [];
@@ -89,6 +97,7 @@ public sealed record UserSettings
             && DictionariesEqual(ControllerMappings, other.ControllerMappings)
             && NestedDictionariesEqual(ControllerTargetMappings, other.ControllerTargetMappings)
             && DictionariesEqual(MachineProfiles, other.MachineProfiles)
+            && Machines.SequenceEqual(other.Machines)
             && RecentFiles.SequenceEqual(other.RecentFiles);
     }
 
@@ -151,6 +160,7 @@ public sealed record UserSettings
         hash.Add(ControllerMappings.Count);
         hash.Add(ControllerTargetMappings.Count);
         hash.Add(MachineProfiles.Count);
+        hash.Add(Machines.Count);
 
         foreach (RecentFileEntry entry in RecentFiles)
         {

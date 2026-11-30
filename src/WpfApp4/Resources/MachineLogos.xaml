@@ -1,0 +1,172 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <!--
+    One badge per machine, keyed "MachineLogo.{module id}" and drawn on a 32x32 canvas.
+    Original marks that evoke each machine (colours, a hardware detail); they are not copies of the makers' logos.
+    The colours are fixed on purpose: a badge brings its own background, so it reads in the light and the dark theme.
+    x:Shared="False" because a visual can only have one parent.
+  -->
+
+  <Style x:Key="LogoText" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="Bahnschrift, Segoe UI" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="Foreground" Value="White" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style x:Key="LogoBadge" TargetType="Border">
+    <Setter Property="Width" Value="32" />
+    <Setter Property="Height" Value="32" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="#59808080" />
+  </Style>
+
+  <!-- C64: breadbin blue, two stripes. -->
+  <Viewbox x:Key="MachineLogo.emulator" x:Shared="False">
+    <Border Style="{StaticResource LogoBadge}" Background="#40318D">
+      <Canvas Width="30" Height="30">
+        <TextBlock Style="{StaticResource LogoText}" Canvas.Top="3" Width="30" TextAlignment="Center" FontSize="14" Text="C64" />
+        <Rectangle Canvas.Left="5" Canvas.Top="21" Width="20" Height="2.5" Fill="#7869C4" />
+        <Rectangle Canvas.Left="5" Canvas.Top="24.5" Width="20" Height="2.5" Fill="#E0605A" />
+      </Canvas>
+    </Border>
+  </Viewbox>
+
+  <!-- VIC-20: cream case, the colour blocks of its box art era. -->
+  <Viewbox x:Key="MachineLogo.vic20" x:Shared="False">
+    <Border Style="{StaticResource LogoBadge}" Background="#E8E0C8">
+      <Canvas Width="30" Height="30">
+        <TextBlock Style="{StaticResource LogoText}" Canvas.Top="3" Width="30" TextAlignment="Center" FontSize="14" Foreground="#26303A" Text="VIC" />
+        <Rectangle Canvas.Left="5" Canvas.Top="21" Width="7" Height="5" Fill="#C0392B" />
+        <Rectangle Canvas.Left="11.5" Canvas.Top="21" Width="7" Height="5" Fill="#2E8B57" />
+        <Rectangle Canvas.Left="18" Canvas.Top="21" Width="7" Height="5" Fill="#2563A8" />
+      </Canvas>
+    </Border>
+  </Viewbox>
+
+  <!-- Plus/4: dark case, grey function keys. -->
+  <Viewbox x:Key="MachineLogo.plus4" x:Shared="False">
+    <Border Style="{StaticResource LogoBadge}" Background="#35363A">
+      <Canvas Width="30" Height="30">
+        <TextBlock Style="{StaticResource LogoText}" Canvas.Top="2" Width="30" TextAlignment="Center" FontSize="17" Text="+4" />
+        <Rectangle Canvas.Left="4" Canvas.Top="23" Width="4.5" Height="4" Fill="#B9BBC0" />
+        <Rectangle Canvas.Left="10" Canvas.Top="23" Width="4.5" Height="4" Fill="#B9BBC0" />
+        <Rectangle Canvas.Left="16" Canvas.Top="23" Width="4.5" Height="4" Fill="#B9BBC0" />
+        <Rectangle Canvas.Left="22" Canvas.Top="23" Width="4.5" Height="4" Fill="#B9BBC0" />
+      </Canvas>
+    </Border>
+  </Viewbox>
+
+  <!-- PET: the all-in-one case with its green screen. -->
+  <Viewbox x:Key="MachineLogo.pet" x:Shared="False">
+    <Border Style="{StaticResource LogoBadge}" Background="#C9CDD2">
+      <Canvas Width="30" Height="30">
+        <Path Fill="#101810" Data="M 6,3 H 24 L 26,20 H 4 Z" />
+        <TextBlock Style="{StaticResource LogoText}" Canvas.Top="6" Width="30" TextAlignment="Center" FontSize="9.5" Foreground="#4DFF7A" Text="PET" />
+        <Path Fill="#3A3F45" Data="M 5,22 H 25 L 28,27 H 2 Z" />
+      </Canvas>
+    </Border>
+  </Viewbox>
+
+  <!-- ZX Spectrum: black case, slanted rainbow. -->
+  <Viewbox x:Key="MachineLogo.zxspectrum" x:Shared="False">
+    <Border Style="{StaticResource LogoBadge}" Background="#111111">
+      <Canvas Width="30" Height="30">
+        <TextBlock Style="{StaticResource LogoText}" Canvas.Top="2" Canvas.Left="4" FontSize="14" Text="ZX" />
+        <Path Fill="#E2231A" Data="M 10,30 L 18,16 H 21 L 13,30 Z" />
+        <Path Fill="#F5D000" Data="M 13,30 L 21,16 H 24 L 16,30 Z" />
+        <Path Fill="#1FA34A" Data="M 16,30 L 24,16 H 27 L 19,30 Z" />
+        <Path Fill="#009FE3" Data="M 19,30 L 27,16 H 30 L 22,30 Z" />
+      </Canvas>
+    </Border>
+  </Viewbox>
+
+  <!-- Amstrad CPC: the coloured keys of the CPC 464. -->
+  <Viewbox x:Key="MachineLogo.amstrad" x:Shared="False">
+    <Border Style="{StaticResource LogoBadge}" Background="#232428">
+      <Canvas Width="30" Height="30">
+        <TextBlock Style="{StaticResource LogoText}" Canvas.Top="3" Width="30" TextAlignment="Center" FontSize="13" Text="CPC" />
+        <Rectangle Canvas.Left="4" Canvas.Top="21" Width="6.5" Height="6" RadiusX="1" RadiusY="1" Fill="#D7342C" />
+        <Rectangle Canvas.Left="11.75" Canvas.Top="21" Width="6.5" Height="6" RadiusX="1" RadiusY="1" Fill="#2FA84F" />
+        <Rectangle Canvas.Left="19.5" Canvas.Top="21" Width="6.5" Height="6" RadiusX="1" RadiusY="1" Fill="#2F6FD0" />
+      </Canvas>
+    </Border>
+  </Viewbox>
+
+  <!-- MSX: deep blue, cartridge slot. -->
+  <Viewbox x:Key="MachineLogo.msx" x:Shared="False">
+    <Border Style="{StaticResource LogoBadge}" Background="#14479E">
+      <Canvas Width="30" Height="30">
+        <TextBlock Style="{StaticResource LogoText}" Canvas.Top="4" Width="30" TextAlignment="Center" FontSize="12.5" Text="MSX" />
+        <Rectangle Canvas.Left="5" Canvas.Top="21" Width="20" Height="5" RadiusX="1.5" RadiusY="1.5" Fill="#0A234F" Stroke="#9DBBF0" StrokeThickness="1" />
+      </Canvas>
+    </Border>
+  </Viewbox>
+
+  <!-- Atari 8-bit: silver case, orange console keys. -->
+  <Viewbox x:Key="MachineLogo.atari800" x:Shared="False">
+    <Border Style="{StaticResource LogoBadge}" Background="#B7BABD">
+      <Canvas Width="30" Height="30">
+        <TextBlock Style="{StaticResource LogoText}" Canvas.Top="3" Width="30" TextAlignment="Center" FontSize="13" Foreground="#1C1C1C" Text="800" />
+        <Path Fill="#C45A12" Data="M 4,21 H 9.5 V 27 H 4 Z M 12.25,21 H 17.75 V 27 H 12.25 Z M 20.5,21 H 26 V 27 H 20.5 Z" />
+      </Canvas>
+    </Border>
+  </Viewbox>
+
+  <!-- Kaypro: the metal luggable with its small green CRT. -->
+  <Viewbox x:Key="MachineLogo.kaypro" x:Shared="False">
+    <Border Style="{StaticResource LogoBadge}" Background="#56656F">
+      <Canvas Width="30" Height="30">
+        <Rectangle Canvas.Left="3" Canvas.Top="5" Width="15" Height="17" RadiusX="3" RadiusY="3" Fill="#0D1A10" />
+        <TextBlock Style="{StaticResource LogoText}" Canvas.Left="3" Canvas.Top="7" Width="15" TextAlignment="Center" FontSize="10" Foreground="#59F58A" Text="KP" />
+        <Path Fill="#1E252A" Data="M 21,6 H 27 V 9 H 21 Z M 21,12 H 27 V 15 H 21 Z" />
+        <Rectangle Canvas.Left="3" Canvas.Top="24.5" Width="24" Height="2.5" Fill="#D5DCE0" />
+      </Canvas>
+    </Border>
+  </Viewbox>
+
+  <!-- TRS-80: silver monitor over a black band. -->
+  <Viewbox x:Key="MachineLogo.trs80" x:Shared="False">
+    <Border Style="{StaticResource LogoBadge}" Background="#9EA3A8">
+      <Canvas Width="30" Height="30">
+        <Rectangle Canvas.Left="3" Canvas.Top="3" Width="24" Height="16" RadiusX="2" RadiusY="2" Fill="#14161A" />
+        <TextBlock Style="{StaticResource LogoText}" Canvas.Top="5" Width="30" TextAlignment="Center" FontSize="9.5" Foreground="#E8F0FF" Text="TRS" />
+        <TextBlock Style="{StaticResource LogoText}" Canvas.Top="18.5" Width="30" TextAlignment="Center" FontSize="9.5" Foreground="#14161A" Text="80" />
+      </Canvas>
+    </Border>
+  </Viewbox>
+
+  <!-- Apple I: a bare board in a home-made wooden case. -->
+  <Viewbox x:Key="MachineLogo.apple1" x:Shared="False">
+    <Border Style="{StaticResource LogoBadge}" Background="#7A4A24">
+      <Canvas Width="30" Height="30">
+        <Path Stroke="#A86F3D" StrokeThickness="1" Data="M 0,6 C 10,3 20,10 30,6 M 0,24 C 10,28 20,20 30,25" />
+        <TextBlock Style="{StaticResource LogoText}" Canvas.Top="6" Width="30" TextAlignment="Center" FontSize="15" Foreground="#FFF1D6" Text="A1" />
+      </Canvas>
+    </Border>
+  </Viewbox>
+
+  <!-- CP/M: its prompt, in amber. -->
+  <Viewbox x:Key="MachineLogo.cpm" x:Shared="False">
+    <Border Style="{StaticResource LogoBadge}" Background="#15110A">
+      <Canvas Width="30" Height="30">
+        <TextBlock Style="{StaticResource LogoText}" Canvas.Top="4" Canvas.Left="3" FontFamily="Consolas" FontSize="15" Foreground="#FFB000" Text="A&gt;" />
+        <Rectangle Canvas.Left="20" Canvas.Top="9" Width="6" Height="11" Fill="#FFB000" />
+      </Canvas>
+    </Border>
+  </Viewbox>
+
+  <!-- 6502 board: a 40-pin chip. -->
+  <Viewbox x:Key="MachineLogo.console6502" x:Shared="False">
+    <Border Style="{StaticResource LogoBadge}" Background="#1D6B46">
+      <Canvas Width="30" Height="30">
+        <Path Stroke="#E2C25A" StrokeThickness="2" Data="M 6,4 V 9 M 12,4 V 9 M 18,4 V 9 M 24,4 V 9 M 6,21 V 26 M 12,21 V 26 M 18,21 V 26 M 24,21 V 26" />
+        <Rectangle Canvas.Left="2" Canvas.Top="8" Width="26" Height="14" RadiusX="1" RadiusY="1" Fill="#17181B" />
+        <TextBlock Style="{StaticResource LogoText}" Canvas.Top="9" Width="30" TextAlignment="Center" FontSize="9.5" Text="6502" />
+      </Canvas>
+    </Border>
+  </Viewbox>
+</ResourceDictionary>

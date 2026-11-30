@@ -22,9 +22,10 @@ public sealed class Apple1Module : IAppModule
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        services.AddSingleton<Apple1EmulatorSession>(_ => new Apple1EmulatorSession());
-        services.AddSingleton<Apple1ViewModel>();
-        services.AddSingleton<IEmulatorRuntimeController>(sp => sp.GetRequiredService<Apple1ViewModel>());
+        // One per machine on the start page; see MachineInstances.
+        services.AddScoped<Apple1EmulatorSession>(_ => new Apple1EmulatorSession());
+        services.AddScoped<Apple1ViewModel>();
+        services.AddScoped<IEmulatorRuntimeController>(sp => sp.GetRequiredService<Apple1ViewModel>());
     }
 
     public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() =>

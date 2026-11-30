@@ -222,6 +222,21 @@
   <data name="Home_MenuPowerOff" xml:space="preserve">
     <value>Power off</value>
   </data>
+  <data name="Home_AddMachine" xml:space="preserve">
+    <value>Add machine</value>
+  </data>
+  <data name="Home_AddButton" xml:space="preserve">
+    <value>Add</value>
+  </data>
+  <data name="Home_MenuRemove" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="Home_RemoveConfirmTitle" xml:space="preserve">
+    <value>Remove machine</value>
+  </data>
+  <data name="Home_RemoveConfirmFormat" xml:space="preserve">
+    <value>Remove “{0}”? Its memory and unsaved media will be lost.</value>
+  </data>
   <data name="Home_LaunchButton" xml:space="preserve">
     <value>Open</value>
   </data>

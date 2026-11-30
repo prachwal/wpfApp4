@@ -64,6 +64,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IUserSettingsService, JsonUserSettingsService>();
         services.AddSingleton<ILocalizationService, LocalizationService>();
         services.AddSingleton<IThemeService, ThemeService>();
+        services.AddSingleton<MachineInstances>();
         services.AddSingleton<INavigationService, NavigationService>();
         services.AddSingleton<IDialogService, FluentDialogService>();
         services.AddSingleton<IFileDialogService, WpfFileDialogService>();

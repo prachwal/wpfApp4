@@ -22,9 +22,10 @@ public sealed class Vic20Module : IAppModule
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        services.AddSingleton<Vic20EmulatorSession>(_ => new Vic20EmulatorSession());
-        services.AddSingleton<Vic20ViewModel>();
-        services.AddSingleton<IEmulatorRuntimeController>(sp => sp.GetRequiredService<Vic20ViewModel>());
+        // One per machine on the start page; see MachineInstances.
+        services.AddScoped<Vic20EmulatorSession>(_ => new Vic20EmulatorSession());
+        services.AddScoped<Vic20ViewModel>();
+        services.AddScoped<IEmulatorRuntimeController>(sp => sp.GetRequiredService<Vic20ViewModel>());
     }
 
     public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() =>

@@ -24,12 +24,14 @@ public sealed class HomeTileMenuTests
             OpenText = "open",
             ResetText = "reset",
             PowerOffText = "off",
+            RemoveText = "remove",
             ToggleRunText = "run",
             IsActive = active,
             OpenCommand = Record("open"),
             ToggleRunCommand = Record("run"),
             ResetCommand = Record("reset"),
             PowerOffCommand = Record("off"),
+            RemoveCommand = Record("remove"),
         };
 
         // The view's resources name two converters that App.xaml provides.
@@ -47,14 +49,14 @@ public sealed class HomeTileMenuTests
         button.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle); // let bindings run
 
         MenuItem[] items = [.. menu.Items.OfType<MenuItem>()];
-        Assert.Equal(["open", "run", "reset", "off"], items.Select(item => (string)item.Header));
-        Assert.Equal([true, true, active, active], items.Select(item => item.IsEnabled));
+        Assert.Equal(["open", "run", "reset", "off", "remove"], items.Select(item => (string)item.Header));
+        Assert.Equal([true, true, active, active, true], items.Select(item => item.IsEnabled));
         foreach (MenuItem item in items)
         {
             item.Command.Execute(null);
         }
 
-        Assert.Equal(["open", "run", "reset", "off"], executed);
+        Assert.Equal(["open", "run", "reset", "off", "remove"], executed);
 
         CommunityToolkit.Mvvm.Input.RelayCommand Record(string name) => new(() => executed.Add(name));
     });

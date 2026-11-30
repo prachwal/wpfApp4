@@ -144,7 +144,9 @@ public sealed partial class DependencyInjectionTests : IDisposable
             Type viewModelType = navItems.Count > 0
                 ? Assert.Single(navItems).ViewModelType
                 : homeTabs[module.Id].ViewModelType;
-            object viewModel = provider.GetRequiredService(viewModelType);
+            // A machine lives in a scope of its own. Not through MachineInstances.Add: it would write the real settings file.
+            using IServiceScope? scope = typeof(IEmulatorRuntimeController).IsAssignableFrom(viewModelType) ? provider.CreateScope() : null;
+            object viewModel = (scope?.ServiceProvider ?? provider).GetRequiredService(viewModelType);
             Assert.NotNull(viewModel);
 
             if (module.Id == "workspace")

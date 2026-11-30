@@ -22,9 +22,10 @@ public sealed class PetModule : IAppModule
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        services.AddSingleton<PetEmulatorSession>(_ => new PetEmulatorSession());
-        services.AddSingleton<PetViewModel>();
-        services.AddSingleton<IEmulatorRuntimeController>(sp => sp.GetRequiredService<PetViewModel>());
+        // One per machine on the start page; see MachineInstances.
+        services.AddScoped<PetEmulatorSession>(_ => new PetEmulatorSession());
+        services.AddScoped<PetViewModel>();
+        services.AddScoped<IEmulatorRuntimeController>(sp => sp.GetRequiredService<PetViewModel>());
     }
 
     public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() =>

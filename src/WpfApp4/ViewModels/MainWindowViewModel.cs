@@ -27,6 +27,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private readonly ILogger<MainWindowViewModel> _logger;
     private bool _isSyncingSelection;
     private bool _isSyncingSettings;
+    private readonly MachineInstances? _machines;
 
     public MainWindowViewModel(
         INavigationService navigationService,
@@ -42,8 +43,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
         IModuleCatalog moduleCatalog,
         IServiceProvider serviceProvider,
         IOptions<AppOptions> options,
-        ILogger<MainWindowViewModel> logger)
+        ILogger<MainWindowViewModel> logger,
+        MachineInstances? machines = null)
     {
+        _machines = machines;
         ArgumentNullException.ThrowIfNull(navigationService);
         ArgumentNullException.ThrowIfNull(themeService);
         ArgumentNullException.ThrowIfNull(userSettingsService);
@@ -91,7 +94,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
         TrayIconService.Initialize(WindowTitle);
         UpdateTrayLabels();
 
-        NavigationItems = BuildNavigationItems();
+        RebuildNavigationItems();
+        if (_machines is not null)
+        {
+            _machines.Changed += OnMachinesChanged; // both live as long as the application
+        }
 
         RegisterCoreCommands();
 
@@ -124,7 +131,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public string RuntimeInfo { get; }
 
-    public IReadOnlyList<NavigationItem> NavigationItems { get; }
+    public ObservableCollection<NavigationItem> NavigationItems { get; } = [];
 
     public ObservableCollection<CommandPaletteItem> FilteredCommands { get; } = [];
 
@@ -211,7 +218,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
             return;
         }
 
-        await _navigationService.NavigateToAsync(NavigationItems[index].ViewModelType).ConfigureAwait(true);
+        NavigationItem item = NavigationItems[index];
+        await _navigationService.NavigateToAsync(item.ViewModelType, item.Machine).ConfigureAwait(true);
     }
 
     [RelayCommand]
@@ -318,7 +326,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     private async Task NavigateFromSelectionAsync(NavigationItem item)
     {
-        bool navigated = await _navigationService.NavigateToAsync(item.ViewModelType).ConfigureAwait(true);
+        bool navigated = await _navigationService.NavigateToAsync(item.ViewModelType, item.Machine).ConfigureAwait(true);
         if (!navigated && CurrentViewModel is not null)
         {
             SyncSelectedNavigationItem(CurrentViewModel);
@@ -343,19 +351,48 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    private IReadOnlyList<NavigationItem> BuildNavigationItems()
+    // Machine pages are listed only for the machines on the start page, one entry per copy; other pages always.
+    private void RebuildNavigationItems()
     {
-        return
-        [
-            .. _moduleCatalog.LoadedModules
+        bool wasSyncing = _isSyncingSelection;
+        _isSyncingSelection = true;
+        try
+        {
+            NavigationItems.Clear();
+            foreach (ModuleNavigationDescriptor page in _moduleCatalog.LoadedModules
                 .SelectMany(module => module.GetNavigationItems())
-                .OrderBy(item => item.Order)
-                .Select(item => new NavigationItem(
-                    item.LabelKey,
-                    _localizationService.GetString(item.LabelKey),
-                    item.Glyph,
-                    item.ViewModelType))
-        ];
+                .OrderBy(item => item.Order))
+            {
+                string label = _localizationService.GetString(page.LabelKey);
+                if (_machines?.IsMachine(page.ViewModelType) != true)
+                {
+                    NavigationItems.Add(new NavigationItem(page.LabelKey, label, page.Glyph, page.ViewModelType, page.Id));
+                    continue;
+                }
+
+                foreach (MachineInstance machine in _machines.Items.Where(item => item.ModuleId == page.Id).OrderBy(item => item.Number))
+                {
+                    NavigationItems.Add(new NavigationItem(
+                        page.LabelKey, machine.WithNumber(label, " #"), page.Glyph, page.ViewModelType, page.Id)
+                    {
+                        Machine = machine,
+                    });
+                }
+            }
+        }
+        finally
+        {
+            _isSyncingSelection = wasSyncing;
+        }
+    }
+
+    private void OnMachinesChanged()
+    {
+        RebuildNavigationItems();
+        if (CurrentViewModel is not null)
+        {
+            SyncSelectedNavigationItem(CurrentViewModel);
+        }
     }
 
     private void RegisterCoreCommands()
@@ -426,8 +463,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _isSyncingSelection = true;
         try
         {
-            SelectedNavigationItem = NavigationItems.FirstOrDefault(
-                item => item.ViewModelType == viewModel.GetType());
+            SelectedNavigationItem = NavigationItems.FirstOrDefault(item => item.Machine is { } machine
+                ? ReferenceEquals(machine.ViewModel, viewModel)
+                : item.ViewModelType == viewModel.GetType());
         }
         finally
         {
@@ -457,10 +495,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     private void OnLanguageChanged(object? sender, CultureInfo culture)
     {
-        foreach (NavigationItem item in NavigationItems)
-        {
-            item.Label = _localizationService.GetString(item.LabelKey);
-        }
+        OnMachinesChanged(); // rebuilds every label in the new language
 
         UpdateTrayLabels();
         RegisterCoreCommands();

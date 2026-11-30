@@ -466,7 +466,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 ["type"] = "object",
                 ["properties"] = new JsonObject
                 {
-                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502', 'apple1', 'cpm', 'trs80', 'vic20', 'plus4', 'pet'). Defaults to the active emulator view." },
+                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502', 'apple1', 'cpm', 'trs80', 'vic20', 'plus4', 'pet'). A second copy on the start page is 'vic20-2' and so on (see 'machines' in app_get_state); naming a type that is not on the start page adds it. Defaults to the active emulator view." },
                     ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "disk_insert", "disk_eject", "tape_load", "tape_play", "tape_record", "tape_stop", "tape_rewind", "tape_eject", "cartridge_insert", "cartridge_eject", "microdrive_insert", "microdrive_eject", "microdrive_new", "microdrive_save", "microdrive_protect", "program_load") },
                     ["loadAddress"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 65535, ["description"] = "program_load: RAM address for the raw program (console6502: below $8000; cpm: a .COM file at 256)." },
                     ["startAddress"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 65535, ["description"] = "program_load: start address; defaults to loadAddress." },
@@ -481,7 +481,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 ["type"] = "object",
                 ["properties"] = new JsonObject
                 {
-                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502', 'apple1', 'cpm', 'trs80', 'vic20', 'plus4', 'pet'). Defaults to the active emulator view." },
+                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502', 'apple1', 'cpm', 'trs80', 'vic20', 'plus4', 'pet'). A second copy on the start page is 'vic20-2' and so on (see 'machines' in app_get_state); naming a type that is not on the start page adds it. Defaults to the active emulator view." },
                     ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "power_on", "power_off", "start", "stop", "send_text", "reset", "screenshot", "wav_start", "wav_stop", "select_profile", "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close", "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect", "debug_read_memory", "set_display", "set_speed", "set_joystick", "set_expansion", "serial_attach", "serial_send", "serial_read", "serial_clear", "serial_configure", "serial_interface") },
                     ["text"] = new JsonObject { ["type"] = "string", ["description"] = "Text/command to type into the emulator (e.g. '|CPM\\r' or 'DIR\\r'). apple1: also pastes whole listings; '\\f' presses CLEAR SCREEN. trs80: '\\f' is the CLEAR key, '\\u001b' BREAK. vic20 and plus4: '\\f' is CLR, '\\u001b' RUN/STOP, arrow characters move the cursor; keys without a character in braces: {F1}..{F8}, {HELP}, {HOME}, {CLR}, {DEL}, {INST}, {UP}, {DOWN}, {LEFT}, {RIGHT}, {CTRL+x}, {CBM+x}. pet: the same '\\f', '\\u001b' and arrows, {HOME}, {CLR}, {DEL}, {INST}; it has no CTRL or C=, so a text with those is refused. Profile superpet-6809 starts the Waterloo menu (type a language name, e.g. 'basic\\r', with its language disk inserted); its screenText is ASCII. In Waterloo capital letters are typed with Shift for you; in microAPL send APL symbols as Unicode (e.g. '+/\u2373 4'), screenText shows them the same way." },
                     ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Target file path for screenshot (.png), wav_start (.wav), or save_state/load_state." },
@@ -610,6 +610,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         {
             success = ok,
             action,
+            instanceId = InstanceIdOf(controller),
             status = controller.GetStatus(),
             cartridgeInserted = (controller as IEmulatorCartridgeController)?.IsCartridgeInserted,
             microdrives = (controller as IEmulatorMicrodriveController)?.Microdrives
@@ -722,6 +723,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             reason = !ok && (action is "quicksave" or "quickload" or "save_state" or "load_state")
                 ? (controller as IEmulatorStateRefusal)?.LastStateRefusal
                 : null,
+            instanceId = InstanceIdOf(controller),
             status = controller.GetStatus(),
             display = display is null
                 ? null
@@ -984,6 +986,11 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
     private IEmulatorRuntimeController ResolveEmulatorController(JsonObject args)
     {
         string? machineId = GetOptionalString(args, "machineId");
+        if (_serviceProvider.GetService<MachineInstances>() is { Available.Count: > 0 } machines)
+        {
+            return ResolveMachine(machines, machineId);
+        }
+
         List<IEmulatorRuntimeController> controllers = [.. _serviceProvider.GetServices<IEmulatorRuntimeController>()];
         if (controllers.Count == 0)
         {
@@ -1003,6 +1010,48 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
 
         return controllers[0];
     }
+
+    // The id MCP clients use: the module id, except that the C64 module is "emulator" and its machine "c64".
+    private static string BaseMachineId(string moduleId) => moduleId == "emulator" ? "c64" : moduleId;
+
+    private static string InstanceId(MachineInstance machine) => machine.WithNumber(BaseMachineId(machine.ModuleId));
+
+    /// <summary>
+    /// Only the start page's machines are controlled. Asking for a machine type that is not there adds it, so that every
+    /// loaded machine stays reachable and visible to the user.
+    /// </summary>
+    private IEmulatorRuntimeController ResolveMachine(MachineInstances machines, string? machineId)
+    {
+        MachineInstance? target;
+        if (!string.IsNullOrWhiteSpace(machineId))
+        {
+            target = machines.Items.FirstOrDefault(item => string.Equals(InstanceId(item), machineId, StringComparison.OrdinalIgnoreCase));
+            if (target is null)
+            {
+                ModuleNavigationDescriptor type = machines.Available.FirstOrDefault(
+                    item => string.Equals(BaseMachineId(item.Id), machineId, StringComparison.OrdinalIgnoreCase))
+                    ?? throw new KeyNotFoundException(
+                        $"Emulator '{machineId}' not found. Machines: {string.Join(", ", machines.Items.Select(InstanceId))}. "
+                        + $"Types that can be added: {string.Join(", ", machines.Available.Select(item => BaseMachineId(item.Id)))}.");
+                target = machines.FirstOrAdd(type.ViewModelType);
+            }
+        }
+        else if (_navigationService.CurrentViewModel is IEmulatorRuntimeController active)
+        {
+            return active;
+        }
+        else
+        {
+            target = machines.Items.Count > 0 ? machines.Items[0] : machines.Add(machines.Available[0].Id);
+        }
+
+        return (IEmulatorRuntimeController)machines.Open(target);
+    }
+
+    private string? InstanceIdOf(IEmulatorRuntimeController controller) =>
+        _serviceProvider.GetService<MachineInstances>()?.Items.FirstOrDefault(item => ReferenceEquals(item.ViewModel, controller)) is { } machine
+            ? InstanceId(machine)
+            : null;
 
     private static JsonObject HandleResourcesList() => new()
     {
@@ -1055,6 +1104,8 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         currentViewModel = _navigationService.CurrentViewModel?.GetType().FullName,
         logDirectory = _logReaderService.LogDirectory,
         mcpEndpoint = EndpointUri?.ToString(),
+        machines = _serviceProvider.GetService<MachineInstances>()?.Items.ToArray()
+            .Select(m => new { instanceId = InstanceId(m), moduleId = m.ModuleId, profileId = m.ProfileId, created = m.ViewModel is not null }).ToArray(),
         modules = _moduleCatalog.LoadedModules.Select(m => new { m.Id, m.Name, m.Order }).ToArray(),
         commands = _commandRegistry.Commands.Select(c => new { c.Id, c.Title, c.Category, shortcut = c.ShortcutGesture }).ToArray()
     };

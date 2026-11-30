@@ -179,6 +179,8 @@ public sealed partial class App : Application, IDisposable
         }
         finally
         {
+            // Machines first: they save on the way out and still need the services the host disposes.
+            _host?.Services.GetService<MachineInstances>()?.Dispose();
             Dispose();
             base.OnExit(e);
         }

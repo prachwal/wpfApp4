@@ -22,9 +22,10 @@ public sealed class KayproModule : IAppModule
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        services.AddSingleton<KayproEmulatorSession>();
-        services.AddSingleton<KayproViewModel>();
-        services.AddSingleton<IEmulatorRuntimeController>(sp => sp.GetRequiredService<KayproViewModel>());
+        // One per machine on the start page; see MachineInstances.
+        services.AddScoped<KayproEmulatorSession>();
+        services.AddScoped<KayproViewModel>();
+        services.AddScoped<IEmulatorRuntimeController>(sp => sp.GetRequiredService<KayproViewModel>());
     }
 
     public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() =>

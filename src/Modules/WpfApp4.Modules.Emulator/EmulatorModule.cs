@@ -22,9 +22,10 @@ public sealed class EmulatorModule : IAppModule
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        services.AddSingleton<C64EmulatorSession>();
-        services.AddSingleton<EmulatorViewModel>();
-        services.AddSingleton<IEmulatorRuntimeController>(sp => sp.GetRequiredService<EmulatorViewModel>());
+        // One per machine on the start page; see MachineInstances.
+        services.AddScoped<C64EmulatorSession>();
+        services.AddScoped<EmulatorViewModel>();
+        services.AddScoped<IEmulatorRuntimeController>(sp => sp.GetRequiredService<EmulatorViewModel>());
     }
 
     public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() =>

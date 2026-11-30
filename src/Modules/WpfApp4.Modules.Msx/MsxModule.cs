@@ -21,9 +21,10 @@ public sealed class MsxModule : IAppModule
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        services.AddSingleton<MsxEmulatorSession>();
-        services.AddSingleton<MsxViewModel>();
-        services.AddSingleton<IEmulatorRuntimeController>(sp => sp.GetRequiredService<MsxViewModel>());
+        // One per machine on the start page; see MachineInstances.
+        services.AddScoped<MsxEmulatorSession>();
+        services.AddScoped<MsxViewModel>();
+        services.AddScoped<IEmulatorRuntimeController>(sp => sp.GetRequiredService<MsxViewModel>());
     }
 
     public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() =>

@@ -22,9 +22,10 @@ public sealed class CpmModule : IAppModule
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        services.AddSingleton<CpmEmulatorSession>(_ => new CpmEmulatorSession());
-        services.AddSingleton<CpmViewModel>();
-        services.AddSingleton<IEmulatorRuntimeController>(sp => sp.GetRequiredService<CpmViewModel>());
+        // One per machine on the start page; see MachineInstances.
+        services.AddScoped<CpmEmulatorSession>(_ => new CpmEmulatorSession());
+        services.AddScoped<CpmViewModel>();
+        services.AddScoped<IEmulatorRuntimeController>(sp => sp.GetRequiredService<CpmViewModel>());
     }
 
     public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() =>
