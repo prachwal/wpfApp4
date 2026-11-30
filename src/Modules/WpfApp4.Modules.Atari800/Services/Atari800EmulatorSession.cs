@@ -15,7 +15,7 @@ namespace WpfApp4.Modules.Atari800.Services;
 /// NTSC/PAL frame stepping across Atari 800XL &amp; Atari 800 profiles, double-buffered BGRA frame publishing,
 /// POKEY 44.1 kHz audio streaming, SIO .atr disk drive D1:, cartridge slot (.rom/.car), and keyboard/joystick.
 /// </summary>
-public sealed class Atari800EmulatorSession : IDisposable
+public sealed class Atari800EmulatorSession : IDisposable, IWavRecordingSession
 {
     public const int FrameWidth = AtariGtia.Width;
     public const int FrameHeight = AtariGtia.Height;

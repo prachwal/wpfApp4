@@ -153,8 +153,6 @@ public abstract partial class RasterMachineViewModel :
         set => ShowDebugger = value;
     }
 
-    public virtual bool IsRecordingWav => false;
-
     public override void OnNavigatedTo()
     {
         EnterScreen();
@@ -410,11 +408,6 @@ public abstract partial class RasterMachineViewModel :
             return false;
         }
     }
-
-    // Machines without sound hardware keep these defaults.
-    public virtual bool StartWavRecording(string filePath) => false;
-
-    public virtual string? StopWavRecording() => null;
 
     protected override void OnDisposing() => _localizationService.LanguageChanged -= OnLanguageChanged;
 

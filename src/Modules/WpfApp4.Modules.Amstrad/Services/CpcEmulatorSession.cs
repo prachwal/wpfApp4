@@ -17,7 +17,7 @@ namespace WpfApp4.Modules.Amstrad.Services;
 /// 50 Hz frame stepping, double-buffered BGRA frame publishing (with optional GT65 green phosphor filter),
 /// AY-3-8912 audio streaming, floppy disk / cassette tape peripherals, keyboard input, and OCR screen readout.
 /// </summary>
-public sealed class CpcEmulatorSession : IDisposable
+public sealed class CpcEmulatorSession : IDisposable, IWavRecordingSession
 {
     public const int CyclesPer50HzFrame = 80_000;
     public const int FrameWidth = CpcGateArray.FrameWidth;

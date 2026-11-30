@@ -252,9 +252,6 @@ public sealed partial class EmulatorViewModel :
     public partial bool ShowDebugger { get; set; }
 
     [ObservableProperty]
-    public partial bool IsRecordingWav { get; set; }
-
-    [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(QuickLoadCommand))]
     public partial bool HasQuickSave { get; set; }
 
@@ -717,53 +714,28 @@ public sealed partial class EmulatorViewModel :
         return PngFrameExporter.SaveBgra32(filePath, pixels, width, height);
     }
 
-    public bool StartWavRecording(string filePath)
-    {
-        if (string.IsNullOrWhiteSpace(filePath))
-        {
-            return false;
-        }
+    protected override IWavRecordingSession? WavSession => _session;
 
-        _session.StartWavRecording(filePath);
-        IsRecordingWav = true;
+    protected override (string Title, string FileName, string InitialDirectory, string Filter)? DescribeWavDialog() => (
+        _localizationService.GetString("Emulator_WavTitle"),
+        string.Create(CultureInfo.InvariantCulture, $"c64-sid-{DateTime.Now:yyyyMMdd-HHmmss}.wav"),
+        SampleDirectoryLocator.Resolve("c64") ?? string.Empty,
+        "WAV Audio (*.wav)|*.wav");
+
+    protected override void OnWavStarted(string filePath) =>
         ActionStatusText = _localizationService.Format("Emulator_WavRecordingFormat", Path.GetFileName(filePath));
-        return true;
-    }
 
-    public string? StopWavRecording()
+    protected override void OnWavStopped(string? filePath)
     {
-        string? path = _session.StopWavRecording();
-        IsRecordingWav = false;
-        if (path is not null)
+        if (filePath is not null)
         {
-            ActionStatusText = _localizationService.Format("Emulator_WavSavedFormat", Path.GetFileName(path));
-        }
-
-        return path;
-    }
-
-    [RelayCommand]
-    private void ToggleWavRecording()
-    {
-        if (IsRecordingWav)
-        {
-            _ = StopWavRecording();
-            return;
-        }
-
-        SaveFileDialog dialog = new()
-        {
-            Title = _localizationService.GetString("Emulator_WavTitle"),
-            InitialDirectory = SampleDirectoryLocator.Resolve("c64") ?? string.Empty,
-            FileName = string.Create(CultureInfo.InvariantCulture, $"c64-sid-{DateTime.Now:yyyyMMdd-HHmmss}.wav"),
-            Filter = "WAV Audio (*.wav)|*.wav"
-        };
-
-        if (dialog.ShowDialog() == true)
-        {
-            _ = StartWavRecording(dialog.FileName);
+            ActionStatusText = _localizationService.Format("Emulator_WavSavedFormat", Path.GetFileName(filePath));
         }
     }
+
+    // The C64 used to let the exception escape; the file error is now reported like the other machines do.
+    protected override void OnWavFailed(Exception exception, string filePath) =>
+        ActionStatusText = _localizationService.Format("Emulator_FileErrorFormat", Path.GetFileName(filePath));
 
     // The C64 pixels are square: the picture is not stretched to the 4:3 shape of a CRT.
     protected override bool HasSquarePixels => true;

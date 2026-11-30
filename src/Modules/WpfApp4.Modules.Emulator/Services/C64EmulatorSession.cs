@@ -30,7 +30,7 @@ public sealed record C64RomSetProfile(string Id, string DisplayName, string? Bas
 /// Thread-safe host wrapper around <see cref="C64CycleMachine"/> managing lazy ROM discovery,
 /// background-thread frame stepping, double-buffered BGRA frame publishing, keyboard input, and peripherals.
 /// </summary>
-public sealed class C64EmulatorSession : IDisposable
+public sealed class C64EmulatorSession : IDisposable, IWavRecordingSession
 {
     /// <summary>Authentic Pepto / Colodore 16-color C64 palette (BGRA32 little-endian: 0xAARRGGBB).</summary>
     private static readonly uint[] C64PaletteBgra =

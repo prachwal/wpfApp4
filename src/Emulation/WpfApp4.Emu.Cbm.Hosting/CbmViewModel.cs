@@ -70,8 +70,6 @@ public abstract partial class CbmViewModel :
 
     public override string InputLabel => Loc.GetString($"{_prefix}_InputLabel");
 
-    public override bool IsRecordingWav => _session.IsRecordingWav;
-
     [ObservableProperty]
     public partial string DiskStatusText { get; set; } = string.Empty;
 
@@ -329,7 +327,7 @@ public abstract partial class CbmViewModel :
         }
 
         Serial?.Refresh();
-        OnPropertyChanged(nameof(IsRecordingWav));
+        IsRecordingWav = _session.IsRecordingWav;
         OnPropertyChanged(nameof(DiskHintText));
         DiskStatusText = _session.DiskName is { } disk
             ? $"{disk} • {(_session.DiskWritable ? "RW" : "RO")}"
@@ -442,19 +440,6 @@ public abstract partial class CbmViewModel :
     [RelayCommand]
     private void Tape(string action) => _ = TapeControl(action);
 
-    [RelayCommand]
-    private void ToggleWavRecording()
-    {
-        if (IsRecordingWav)
-        {
-            _ = StopWavRecording();
-            return;
-        }
-
-        SaveFileDialog dialog = new() { Filter = "WAV (*.wav)|*.wav", FileName = $"{MachineId}.wav" };
-        if (dialog.ShowDialog() == true)
-        {
-            _ = StartWavRecording(dialog.FileName);
-        }
-    }
+    protected override (string Title, string FileName, string InitialDirectory, string Filter)? DescribeWavDialog() =>
+        (string.Empty, $"{MachineId}.wav", string.Empty, "WAV (*.wav)|*.wav");
 }

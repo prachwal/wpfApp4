@@ -149,9 +149,6 @@ public sealed partial class AmstradViewModel :
     public partial bool GreenMonitor { get; set; }
 
     [ObservableProperty]
-    public partial bool IsRecordingWav { get; set; }
-
-    [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(QuickLoadCommand))]
     public partial bool HasQuickSave { get; set; }
 
@@ -627,53 +624,28 @@ public sealed partial class AmstradViewModel :
         return PngFrameExporter.SaveBgra32(filePath, pixels, width, height);
     }
 
-    [RelayCommand]
-    private void ToggleWavRecording()
-    {
-        if (IsRecordingWav)
-        {
-            _ = StopWavRecording();
-            return;
-        }
+    protected override IWavRecordingSession? WavSession => _session;
 
-        SaveFileDialog dialog = new()
-        {
-            Title = _localizationService.GetString("Amstrad_Title"),
-            InitialDirectory = SampleDirectoryLocator.Resolve("amstrad") ?? string.Empty,
-            FileName = string.Create(CultureInfo.InvariantCulture, $"cpc-ay-{DateTime.Now:yyyyMMdd-HHmmss}.wav"),
-            Filter = "WAV Audio (*.wav)|*.wav"
-        };
+    protected override (string Title, string FileName, string InitialDirectory, string Filter)? DescribeWavDialog() => (
+        _localizationService.GetString("Amstrad_Title"),
+        string.Create(CultureInfo.InvariantCulture, $"cpc-ay-{DateTime.Now:yyyyMMdd-HHmmss}.wav"),
+        SampleDirectoryLocator.Resolve("amstrad") ?? string.Empty,
+        "WAV Audio (*.wav)|*.wav");
 
-        if (dialog.ShowDialog() == true)
-        {
-            _ = StartWavRecording(dialog.FileName);
-        }
-    }
-
-    public bool StartWavRecording(string filePath)
-    {
-        if (string.IsNullOrWhiteSpace(filePath))
-        {
-            return false;
-        }
-
-        _session.StartWavRecording(filePath);
-        IsRecordingWav = true;
+    protected override void OnWavStarted(string filePath) =>
         StatusMessage = _localizationService.Format("Emulator_WavRecordingFormat", Path.GetFileName(filePath));
-        return true;
-    }
 
-    public string? StopWavRecording()
+    protected override void OnWavStopped(string? filePath)
     {
-        string? path = _session.StopWavRecording();
-        IsRecordingWav = false;
-        if (path is not null)
+        if (filePath is not null)
         {
-            StatusMessage = _localizationService.Format("Emulator_WavSavedFormat", Path.GetFileName(path));
+            StatusMessage = _localizationService.Format("Emulator_WavSavedFormat", Path.GetFileName(filePath));
         }
-
-        return path;
     }
+
+    // The CPC used to let the exception escape; the file error is now reported like the other machines do.
+    protected override void OnWavFailed(Exception exception, string filePath) =>
+        StatusMessage = _localizationService.Format("Emulator_FileErrorFormat", Path.GetFileName(filePath));
 
     public void SendTextInput(string text) => _session.TypeAscii(text);
 

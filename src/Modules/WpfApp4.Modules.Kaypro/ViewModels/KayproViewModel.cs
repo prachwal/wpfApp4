@@ -156,9 +156,6 @@ public sealed partial class KayproViewModel :
     public partial KayproProfile SelectedProfile { get; set; } = KayproEmulatorSession.AvailableProfiles[0];
 
     [ObservableProperty]
-    public partial bool IsRecordingWav { get; set; }
-
-    [ObservableProperty]
     public partial string SelectedSpeedMode { get; set; } = SpeedRealtime;
 
     [ObservableProperty]
@@ -526,28 +523,25 @@ public sealed partial class KayproViewModel :
         }
     }
 
-    [RelayCommand]
-    private void ToggleWavRecording()
+    protected override IWavRecordingSession? WavSession => _session;
+
+    protected override (string Title, string FileName, string InitialDirectory, string Filter)? DescribeWavDialog() => (
+        _localizationService.GetString("Kaypro_WavTitle"),
+        $"{MachineId}-{DateTime.Now:yyyyMMdd-HHmmss}.wav",
+        string.Empty,
+        "WAV Audio (*.wav)|*.wav|All files (*.*)|*.*");
+
+    protected override void OnWavStarted(string filePath) => StatusMessage = Path.GetFileName(filePath);
+
+    protected override void OnWavStopped(string? filePath)
     {
-        if (IsRecordingWav)
+        if (!string.IsNullOrWhiteSpace(filePath))
         {
-            _ = StopWavRecording();
-            return;
-        }
-
-        SaveFileDialog dialog = new()
-        {
-            Title = _localizationService.GetString("Kaypro_WavTitle"),
-            Filter = "WAV Audio (*.wav)|*.wav|All files (*.*)|*.*",
-            DefaultExt = ".wav",
-            FileName = $"{MachineId}-{DateTime.Now:yyyyMMdd-HHmmss}.wav"
-        };
-
-        if (dialog.ShowDialog() == true)
-        {
-            _ = StartWavRecording(dialog.FileName);
+            StatusMessage = Path.GetFileName(filePath);
         }
     }
+
+    protected override void OnWavFailed(Exception exception, string filePath) => StatusMessage = exception.Message;
 
     [RelayCommand]
     private void SendCommandText()
@@ -673,40 +667,6 @@ public sealed partial class KayproViewModel :
             StatusMessage = ex.Message;
             return false;
         }
-    }
-
-    public bool StartWavRecording(string filePath)
-    {
-        if (string.IsNullOrWhiteSpace(filePath))
-        {
-            return false;
-        }
-
-        try
-        {
-            _session.StartWavRecording(filePath);
-            IsRecordingWav = _session.IsRecordingWav;
-            StatusMessage = Path.GetFileName(filePath);
-            return IsRecordingWav;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-        {
-            IsRecordingWav = _session.IsRecordingWav;
-            StatusMessage = ex.Message;
-            return false;
-        }
-    }
-
-    public string? StopWavRecording()
-    {
-        string? path = _session.StopWavRecording();
-        IsRecordingWav = _session.IsRecordingWav;
-        if (!string.IsNullOrWhiteSpace(path))
-        {
-            StatusMessage = Path.GetFileName(path);
-        }
-
-        return path;
     }
 
     public bool SelectProfile(string profileId)
