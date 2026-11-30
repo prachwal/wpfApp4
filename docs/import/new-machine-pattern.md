@@ -32,6 +32,12 @@ Numery linii z 2026-11-28; szukaj po `Atari800` / `atari800`.
   `StepLoopFrame`, dokładny `FramePeriodSeconds` (z zegara i liczby cykli, nie z całkowitej liczby klatek; jeśli stara się
   nie zmieniać w trakcie pętli, policz go w `PrepareLoop`), zaczepy dźwięku i `OnPoweringOn` / `OnPoweredOff` /
   `OnDisposing`. Prosta maszyna rastrowa dostaje to przez `RasterMachineViewModel`.
+- **Ekran, zrzuty, WAV, debugger i zapisy stanu też są w bazie** (`MachineViewModelBase.Screen/.Recording/.Debugging/.States.cs`).
+  Nie kopiuj ich: maszyna podaje źródło klatki (`TryCopyPublishedFrame`, `TryCopyFrameForCapture`), sesje implementują
+  `IWavRecordingSession` i `IMachineDebugSession`, a dla stanów maszyna daje bajty i szybki stan oraz mówi w
+  `TryReportStateFailure`, które wyjątki pokazać (pozostałe mają polecieć dalej). Różnice sprzętowe wyrażaj zaczepami
+  (`HasSquarePixels`, `FiltersPhosphor`, `BlendsScreenshots`); nigdy nie wstawiaj pustego override tylko po to,
+  żeby się zbudowało — tak raz po cichu zepsuł się debugger trzech maszyn.
 - **Maszyna działa w tle** po wyjściu z widoku; zatrzymują się tylko obraz, dźwięk i dokładny pacing. Dźwięk włączaj
   wyłącznie przez zaczepy bazy (`StartAudio` woła ją tylko na ekranie). Odtwarzacz sterowany inaczej musi sprawdzać
   `IsOnScreen` i reagować na `OnScreenChanged` (wzór: `CbmViewModel`). Wszystko, co robisz w `OnPresentTick`, w tle nie

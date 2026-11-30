@@ -9,6 +9,14 @@ Cel końcowy: maszyny pracują w tle, a kafelki na stronie startowej pokazują i
 3. Praca w tle i dźwięk w tle (decyzja o dźwięku jest otwarta).
 4. Kropki stanu i menu na stronie startowej.
 
+## Stan wykonania
+- Etap 1: wykonany. Etap 3 (praca w tle; dźwięk tylko maszyny na ekranie) i etap 4 (kropki i menu): wykonane.
+- Etap 2: wykonany — ekran i zrzuty, nagrywanie WAV, debugger i przebieg zapisów stanu są w bazie. Profile mają różne
+  typy w każdej maszynie, więc wspólne jest tylko wyszukanie po identyfikatorze (`FindProfile`). Reset, telemetria,
+  nośniki i peryferia zostały w maszynach.
+- Dozwolone zmiany zachowania w etapie 2: C64 i CPC pokazują błąd pliku WAV zamiast się wysypać; każde okno zapisu WAV
+  ma `DefaultExt=".wav"`.
+
 ## Cele i nie-cele
 - Cel: zachowanie aplikacji **bez zmian**. To refaktor.
 - Cel: o tym, co dzieje się przy wyjściu z widoku, decyduje jedno miejsce (`MachineViewModelBase.OnNavigatedFrom`).
