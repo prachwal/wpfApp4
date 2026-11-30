@@ -11,20 +11,48 @@ using Xunit.Abstractions;
 
 namespace WpfApp4.Emu.Tests.Machines;
 
-/// <summary>C64 na ukladach cyklowych (VIC-II + CIA z Emulator.Chips.*) z prawdziwymi ROM-ami; pomijany, gdy ROM-ow brak.</summary>
-public sealed class C64CycleMachineTests(ITestOutputHelper output)
+/// <summary>
+/// Gate for the real-file C64 cycle tests: C64_REAL_FILES=1, the real kernal in roms/c64, and every listed file in the
+/// Downloads folder. The reason says which one is missing.
+/// </summary>
+internal static class C64CycleFiles
 {
-    // Testy z prawdziwymi ROM-ami i plikami z Downloads trwaja minute+; wlaczane zmienna C64_REAL_FILES=1.
-    private static bool RealFiles => Environment.GetEnvironmentVariable("C64_REAL_FILES") == "1";
-
     private static readonly string Downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
 
-    private static string? RomDirectory()
+    public static string? SkipReason(string[] downloads)
+    {
+        if (Environment.GetEnvironmentVariable("C64_REAL_FILES") != "1") return "Set C64_REAL_FILES=1 to run the real-ROM C64 cycle tests (minutes long).";
+        if (RomDirectory() is null) return "Real C64 ROMs required: roms/c64/c64-kernal.bin.";
+        string? missing = downloads.FirstOrDefault(name => !File.Exists(Path.Combine(Downloads, name)));
+        return missing is null ? null : $"Local file required: {Path.Combine(Downloads, missing)}";
+    }
+
+    public static string? RomDirectory()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
             if (File.Exists(Path.Combine(dir.FullName, "roms", "c64", "c64-kernal.bin"))) return Path.Combine(dir.FullName, "roms", "c64");
         return null;
     }
+}
+
+/// <summary>Skips the fact unless the real-file gate of <see cref="C64CycleFiles"/> passes for the listed Downloads files.</summary>
+public sealed class C64CycleFactAttribute : FactAttribute
+{
+    public C64CycleFactAttribute(params string[] downloads) => Skip = C64CycleFiles.SkipReason(downloads);
+}
+
+/// <summary>The theory version of <see cref="C64CycleFactAttribute"/>.</summary>
+public sealed class C64CycleTheoryAttribute : TheoryAttribute
+{
+    public C64CycleTheoryAttribute(params string[] downloads) => Skip = C64CycleFiles.SkipReason(downloads);
+}
+
+/// <summary>C64 na ukladach cyklowych (VIC-II + CIA z Emulator.Chips.*) z prawdziwymi ROM-ami; pomijany, gdy ROM-ow brak.</summary>
+public sealed class C64CycleMachineTests(ITestOutputHelper output)
+{
+    private static string? RomDirectory() => C64CycleFiles.RomDirectory();
+
+    private static readonly string Downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
 
     private static string Screen(IC64MachineDisplay display)
     {
@@ -71,10 +99,10 @@ public sealed class C64CycleMachineTests(ITestOutputHelper output)
         if (Environment.GetEnvironmentVariable("C64_DUMP_DIR") is { Length: > 0 } dir) File.WriteAllBytes(Path.Combine(dir, name + ".idx"), indices);
     }
 
-    [Fact]
+    [C64CycleFact]
     public void Boots_ToReady_AndShowsRaster()
     {
-        if (!RealFiles || RomDirectory() is not { } roms) return;
+        var roms = RomDirectory()!;
         var (machine, _, display, _) = Boot(roms);
         machine.Run(1_000_000, CancellationToken.None);
         var screen = Screen(display);
@@ -85,10 +113,10 @@ public sealed class C64CycleMachineTests(ITestOutputHelper output)
         Assert.True(display.FrameVersion > 0, "VIC powinien opublikowac klatki");
     }
 
-    [Fact]
+    [C64CycleFact]
     public void Boots_ToReadyOnNtsc_AndShowsNtscRaster()
     {
-        if (!RealFiles || RomDirectory() is not { } roms) return;
+        var roms = RomDirectory()!;
         var (machine, _, display, _) = Boot(roms, TvStandard.Ntsc);
         machine.Run(1_000_000, CancellationToken.None);
         var screen = Screen(display);
@@ -100,11 +128,11 @@ public sealed class C64CycleMachineTests(ITestOutputHelper output)
         Assert.True(display.FrameVersion > 0, "VIC powinien opublikowac klatki NTSC");
     }
 
-    [Fact]
+    [C64CycleFact("c64-demodiskette.d64")]
     public void Types_And_ListsDiskDirectory()
     {
         var disk = Path.Combine(Downloads, "c64-demodiskette.d64");
-        if (!RealFiles || RomDirectory() is not { } roms || !File.Exists(disk)) return;
+        var roms = RomDirectory()!;
         var (machine, keys, display, drive) = Boot(roms);
         drive.Insert(disk, false);
         Type(machine, keys, "LOAD\"$\",8\r");
@@ -116,13 +144,13 @@ public sealed class C64CycleMachineTests(ITestOutputHelper output)
         Assert.Contains("BLOCKS FREE", screen);
     }
 
-    [Theory]
+    [C64CycleTheory("123Active.prg", "Game Over.prg")]
     [InlineData("123Active.prg")]
     [InlineData("Game Over.prg")]
     public void Prg_LoadsAndRunsWithGraphics(string file)
     {
         var prg = Path.Combine(Downloads, file);
-        if (!RealFiles || RomDirectory() is not { } roms || !File.Exists(prg)) return;
+        var roms = RomDirectory()!;
         var (machine, keys, display, drive) = Boot(roms);
         drive.Insert(prg, false);
         Type(machine, keys, "LOAD\"*\",8,1\r");
@@ -139,11 +167,11 @@ public sealed class C64CycleMachineTests(ITestOutputHelper output)
         Assert.True(indices.Distinct().Count() > 2, "obraz powinien miec wiecej niz tlo i ramke");
     }
 
-    [Fact]
+    [C64CycleFact("Game Over.prg")]
     public void Prg_RasterDemoRunsOnNtsc()
     {
         var prg = Path.Combine(Downloads, "Game Over.prg");
-        if (!RealFiles || RomDirectory() is not { } roms || !File.Exists(prg)) return;
+        var roms = RomDirectory()!;
         var (machine, keys, display, drive) = Boot(roms, TvStandard.Ntsc);
         drive.Insert(prg, false);
         Type(machine, keys, "LOAD\"*\",8,1\r");

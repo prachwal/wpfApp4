@@ -98,9 +98,8 @@ public sealed class PetSerialTests : IDisposable
     {
         OpenAcia();
         // The BASIC polling loop is slower than a byte at 9600 or 300 baud, so the receive register overruns and the
-        // answer loses bytes. Both ends run at 110 baud (control 19, 8N1)
-        // in this test only, as evidence in the task 5 report.
-        Type("POKE61427,19" + (char)13);
+        // answer loses bytes. Both ends run at 110 baud (control 19, 8N1) in this test only.
+        Type("POKE61427,19\r");
         Assert.True(_vm.Serial.AttachSerialDevice("modem"));
         Assert.True(_vm.Serial.ConfigureSerial(110, "8N1", false));
 

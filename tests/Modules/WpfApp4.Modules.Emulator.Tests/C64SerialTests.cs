@@ -1,3 +1,4 @@
+using System.IO;
 using WpfApp4.Emu.Abstractions.Serial;
 using WpfApp4.Modules.Emulator.Services;
 using WpfApp4.Modules.SerialDevices;
@@ -6,15 +7,44 @@ using Xunit;
 
 namespace WpfApp4.Modules.Emulator.Tests;
 
+/// <summary>Where the real C64 ROM set comes from. The ROMs are local, never in the repository.</summary>
+internal static class C64RealRoms
+{
+    private static readonly string[][] Sets =
+    [
+        ["c64-basic.bin", "c64-kernal.bin", "chargen-901225-01.bin"],
+        ["c64-basic-open.rom", "c64-kernal-open.rom", "c64-chargen-open.rom"],
+    ];
+
+    public static string? SkipReason => Sets.Any(IsComplete) ? null
+        : "Real C64 ROMs required: roms/c64 (the original or the open set).";
+
+    private static bool IsComplete(string[] files)
+    {
+        for (string? dir = AppContext.BaseDirectory; !string.IsNullOrEmpty(dir); dir = Path.GetDirectoryName(dir))
+        {
+            if (files.All(file => File.Exists(Path.Combine(dir, "roms", "c64", file)))) return true;
+        }
+
+        return false;
+    }
+}
+
+/// <summary>Skips the test when no real C64 ROM set is present; the test then asserts that the session loaded them.</summary>
+public sealed class C64RealRomFactAttribute : FactAttribute
+{
+    public C64RealRomFactAttribute() => Skip = C64RealRoms.SkipReason;
+}
+
 public sealed class C64SerialTests
 {
-    /// <summary>The C64's own RS-232 routines (300 baud) over the cable; skipped without the real ROMs.</summary>
-    [Fact]
+    /// <summary>The KERNAL's RS-232 routines (OPEN with CHR$(6), 300 baud) send and read text over a terminal on the cable.</summary>
+    [C64RealRomFact]
     public void Kernal_SendsThroughTheCable_AndReadsWhatComesBack()
     {
         using C64EmulatorSession session = new();
         session.EnsureInitialized();
-        if (!session.UsingRealRoms) return;
+        Assert.True(session.UsingRealRoms, "The real C64 ROMs are present in roms/c64 but the session did not load them.");
         using SerialLink link = new([new TerminalPeripheralFactory()]);
         session.SerialSocket.Link = link;
         Assert.True(link.Attach("terminal"));
@@ -42,12 +72,12 @@ public sealed class C64SerialTests
     }
 
     /// <summary>The KERNAL at 2400 baud (CHR$(10)) over a cable set to 2400: the bit time comes from the chip, not from RAM.</summary>
-    [Fact]
+    [C64RealRomFact]
     public void Kernal_At2400Baud_ReadsWhatComesBack()
     {
         using C64EmulatorSession session = new();
         session.EnsureInitialized();
-        if (!session.UsingRealRoms) return;
+        Assert.True(session.UsingRealRoms, "The real C64 ROMs are present in roms/c64 but the session did not load them.");
         using SerialLink link = new([new TerminalPeripheralFactory()]);
         session.SerialSocket.Link = link;
         Assert.True(link.Attach("terminal"));
@@ -80,12 +110,12 @@ public sealed class C64SerialTests
     }
 
     /// <summary>A 300-baud program over a 2400-baud cable must not read cleanly: the frames are wrong on the wire.</summary>
-    [Fact]
+    [C64RealRomFact]
     public void Kernal_At300Baud_OverA2400Cable_DoesNotReadCleanly()
     {
         using C64EmulatorSession session = new();
         session.EnsureInitialized();
-        if (!session.UsingRealRoms) return;
+        Assert.True(session.UsingRealRoms, "The real C64 ROMs are present in roms/c64 but the session did not load them.");
         using SerialLink link = new([new TerminalPeripheralFactory()]);
         session.SerialSocket.Link = link;
         Assert.True(link.Attach("terminal"));

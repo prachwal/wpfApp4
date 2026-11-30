@@ -96,7 +96,7 @@ public sealed class SuperPetMachineTests
     }
 
     [Fact]
-    public void Acia_ShouldExposeRegistersAndReceiveEchoLoopback()
+    public void Acia_ShouldExposeRegistersAndReceiveAByteSentByTheFarEnd()
     {
         var built = SuperPetMachine.Create(CreateRoms());
         var bus = (SuperPetBus)built.Machine.Bus;
