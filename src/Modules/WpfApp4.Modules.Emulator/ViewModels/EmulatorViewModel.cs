@@ -35,7 +35,7 @@ public sealed record SpeedModeOption(EmulatorSpeedMode Mode, string Label);
 /// hardware control panels (Drive 1541, Datassette 1530, Cartridge Slot, Mapped Controller).
 /// </summary>
 public sealed partial class EmulatorViewModel :
-    ViewModelBase,
+    MachineViewModelBase,
     IEmulatorKeyboardSink,
     IEmulatorRuntimeController,
     IEmulatorCaptureController,
@@ -48,8 +48,7 @@ public sealed partial class EmulatorViewModel :
     IEmulatorProfileSelector,
     IEmulatorStateController,
     IEmulatorStateRefusal,
-    IEmulatorDebuggerController,
-    IDisposable
+    IEmulatorDebuggerController
 {
     private const int BootFrameCount = 145;
 
@@ -57,25 +56,19 @@ public sealed partial class EmulatorViewModel :
     private readonly IUserSettingsService _userSettingsService;
     private readonly ILocalizationService _localizationService;
     private readonly WinMmPcmPlayer _audioPlayer;
-    private readonly DispatcherTimer? _uiPresentTimer;
-    private CancellationTokenSource? _emuLoopCts;
-    private Thread? _emuThread;
     private uint[] _uiFrameBuffer = [];
     private uint[] _presentFrameBuffer = [];
     private readonly FrameBlender _frameBlender = new();
     private WriteableBitmap? _screenBitmap;
     private long _lastPresentedVersion;
-    private long _emuFramesCompleted;
     private readonly Stopwatch _fpsWatch = Stopwatch.StartNew();
     private long _lastFpsFrameCount;
-    private volatile bool _isRunningFlag;
-    private volatile bool _isUnlimitedSpeedFlag;
     private volatile bool _hasBootedOnce;
+    private volatile bool _bootRequired;
     private C64SaveState? _quickSaveSlot;
     private string? _stateRefusal;
     private int _debuggerRefreshDivider;
     private bool _isSyncing;
-    private bool _disposed;
 
     /// <summary>The MachineProfiles key of the serial interface the user chose; it is restored at the next start.</summary>
     private const string SerialInterfaceSettingKey = "c64.serial-interface";
@@ -145,6 +138,7 @@ public sealed partial class EmulatorViewModel :
         ILocalizationService localizationService,
         IGamepadInputService? gamepadInputService = null,
         IEnumerable<ISerialPeripheralFactory>? serialDevices = null)
+        : base(Application.Current?.Dispatcher ?? Dispatcher.FromThread(Thread.CurrentThread))
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(userSettingsService);
@@ -228,13 +222,6 @@ public sealed partial class EmulatorViewModel :
 
         _userSettingsService.SettingsChanged += OnUserSettingsChanged;
         _localizationService.LanguageChanged += OnLanguageChanged;
-
-        Dispatcher? uiDispatcher = Application.Current?.Dispatcher ?? Dispatcher.FromThread(Thread.CurrentThread);
-        if (uiDispatcher is not null)
-        {
-            _uiPresentTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Render, OnUiPresentTick, uiDispatcher);
-            _uiPresentTimer.Stop();
-        }
     }
 
     public ILocalizationService Loc => _localizationService;
@@ -297,12 +284,6 @@ public sealed partial class EmulatorViewModel :
     public partial double BootProgressPercent { get; set; }
 
     [ObservableProperty]
-    public partial bool IsRunning { get; set; }
-
-    [ObservableProperty]
-    public partial bool IsPoweredOn { get; set; } = true;
-
-    [ObservableProperty]
     public partial TvStandard SelectedRegion { get; set; }
 
     [ObservableProperty]
@@ -331,25 +312,12 @@ public sealed partial class EmulatorViewModel :
     {
         // Return immediately (0 ms UI block): show splash screen while booting asynchronously on the background thread
         SyncAudioFromSettings(_userSettingsService.Current);
-        if (!IsPoweredOn)
+        if (IsPoweredOn)
         {
-            return;
+            PrepareBoot(!_hasBootedOnce);
         }
 
-        IsRunning = true;
-        _isRunningFlag = true;
-        _audioPlayer.SetPaused(_isUnlimitedSpeedFlag);
-        _audioPlayer.Start();
-        StartEmulationThread(bootRequired: !_hasBootedOnce);
-        _uiPresentTimer?.Start();
-    }
-
-    public override void OnNavigatedFrom()
-    {
-        _uiPresentTimer?.Stop();
-        _audioPlayer.Stop();
-        StopEmulationThread();
-        IsRunning = false;
+        base.OnNavigatedTo();
     }
 
     partial void OnSelectedRegionChanged(TvStandard value)
@@ -433,8 +401,8 @@ public sealed partial class EmulatorViewModel :
     partial void OnSelectedSpeedModeChanged(SpeedModeOption? value)
     {
         bool unlimited = value?.Mode == EmulatorSpeedMode.Unlimited;
-        _isUnlimitedSpeedFlag = unlimited;
-        _audioPlayer.SetPaused(!IsPoweredOn || !_isRunningFlag || unlimited);
+        IsUnlimited = unlimited;
+        SetAudioPaused(!IsPoweredOn || !IsRunRequested || unlimited);
     }
 
     private void OnDiskModeChanged(DiskEmulationMode mode)
@@ -444,8 +412,8 @@ public sealed partial class EmulatorViewModel :
 
     private void ReconfigureAsync(TvStandard region, SidModel sidModel, DiskEmulationMode diskMode, C64RomSetProfile? romSet = null, C64SerialInterface? serialInterface = null)
     {
-        bool wasActive = _emuThread is not null;
-        StopEmulationThread();
+        bool wasActive = IsLoopActive;
+        StopLoop();
         _screenBitmap = null;
         _lastPresentedVersion = -1;
         _frameBlender.Reset();
@@ -453,15 +421,15 @@ public sealed partial class EmulatorViewModel :
         IsBooting = IsPoweredOn;
         BootProgressPercent = 0;
 
-        if (wasActive || _uiPresentTimer is not null)
+        if (wasActive || HasPresentTimer)
         {
             _session.Reconfigure(region, sidModel, diskMode, romSet, serialInterface);
             RefreshPeripherals(); // the rebuild drops the disk and tape; the panels must show that before the thread restarts
             if (wasActive && IsPoweredOn)
             {
-                IsRunning = true;
-                _isRunningFlag = true;
-                StartEmulationThread(bootRequired: true);
+                RequestRun();
+                PrepareBoot(bootRequired: true);
+                StartLoop();
             }
         }
         else
@@ -476,38 +444,6 @@ public sealed partial class EmulatorViewModel :
     }
 
     [RelayCommand]
-    private void TogglePower()
-    {
-        if (IsPoweredOn)
-        {
-            PowerOff();
-        }
-        else
-        {
-            PowerOn();
-        }
-    }
-
-    [RelayCommand]
-    private void ToggleRunPause()
-    {
-        if (!IsPoweredOn)
-        {
-            PowerOn();
-            return;
-        }
-
-        if (IsRunning)
-        {
-            Stop();
-        }
-        else
-        {
-            Start();
-        }
-    }
-
-    [RelayCommand]
     private void ResetMachine()
     {
         if (!IsPoweredOn)
@@ -515,18 +451,18 @@ public sealed partial class EmulatorViewModel :
             return;
         }
 
-        StopEmulationThread();
+        StopLoop();
         _hasBootedOnce = false;
         _lastPresentedVersion = -1;
         _frameBlender.Reset();
         IsBooting = true;
         BootProgressPercent = 0;
         _session.Reset();
-        IsRunning = true;
-        _isRunningFlag = true;
-        if (_uiPresentTimer is not null)
+        RequestRun();
+        if (HasPresentTimer)
         {
-            StartEmulationThread(bootRequired: true);
+            PrepareBoot(bootRequired: true);
+            StartLoop();
         }
     }
 
@@ -961,12 +897,20 @@ public sealed partial class EmulatorViewModel :
         null,
         IsPoweredOn);
 
-    public bool PowerOn()
+    public override bool PowerOn()
     {
-        StopEmulationThread();
-        IsPoweredOn = true;
-        IsRunning = true;
-        _isRunningFlag = true;
+        StopLoop();
+        return base.PowerOn();
+    }
+
+    protected override void StartAudio() => _audioPlayer.Start();
+
+    protected override void StopAudio() => _audioPlayer.Stop();
+
+    protected override void SetAudioPaused(bool paused) => _audioPlayer.SetPaused(paused);
+
+    protected override void OnPoweringOn()
+    {
         _screenBitmap = null;
         _lastPresentedVersion = -1;
         _frameBlender.Reset();
@@ -976,29 +920,14 @@ public sealed partial class EmulatorViewModel :
 
         _session.Reset();
 
-        if (_uiPresentTimer is not null)
+        if (HasPresentTimer)
         {
-            _audioPlayer.SetPaused(_isUnlimitedSpeedFlag);
-            _audioPlayer.Start();
-            StartEmulationThread(bootRequired: true);
-            DispatchUi(() => _uiPresentTimer.Start());
+            PrepareBoot(bootRequired: true);
         }
-
-        return true;
     }
 
-    public bool PowerOff()
+    protected override void OnPoweredOff()
     {
-        IsPoweredOn = false;
-        IsRunning = false;
-        _isRunningFlag = false;
-        IsBooting = false;
-        BootProgressPercent = 0;
-
-        DispatchUi(() => _uiPresentTimer?.Stop());
-        _audioPlayer.Stop();
-        StopEmulationThread();
-
         ScreenImage = null;
         _screenBitmap = null;
         _lastPresentedVersion = -1;
@@ -1006,33 +935,6 @@ public sealed partial class EmulatorViewModel :
         _hasBootedOnce = false;
         IsBooting = false;
         BootProgressPercent = 0;
-        return true;
-    }
-
-    public bool Start()
-    {
-        if (!IsPoweredOn)
-        {
-            return PowerOn();
-        }
-
-        IsRunning = true;
-        _isRunningFlag = true;
-        _audioPlayer.SetPaused(_isUnlimitedSpeedFlag);
-        return true;
-    }
-
-    public bool Stop()
-    {
-        if (!IsPoweredOn)
-        {
-            return true;
-        }
-
-        IsRunning = false;
-        _isRunningFlag = false;
-        _audioPlayer.SetPaused(true);
-        return true;
     }
 
     public bool InsertDisk(string filePath, int driveIndex = 0) => Drive1541.LoadDiskFromPath(filePath);
@@ -1087,167 +989,95 @@ public sealed partial class EmulatorViewModel :
         }
     }
 
-    private void StartEmulationThread(bool bootRequired)
+    /// <summary>The boot splash of a boot that is about to start. Does nothing while the loop runs, as the old thread start did.</summary>
+    private void PrepareBoot(bool bootRequired)
     {
-        if (_emuThread is not null)
+        if (IsLoopActive)
         {
             return;
         }
 
+        _bootRequired = bootRequired;
         if (bootRequired)
         {
             IsBooting = true;
             BootProgressPercent = 5;
         }
-
-        CancellationTokenSource cts = new();
-        _emuLoopCts = cts;
-        CancellationToken ct = cts.Token;
-
-        Thread thread = new(() => RunEmulationLoop(bootRequired, ct))
-        {
-            Name = "C64-EmulatorLoop",
-            IsBackground = true,
-            Priority = ThreadPriority.AboveNormal
-        };
-        _emuThread = thread;
-        thread.Start();
     }
 
-    private void StopEmulationThread()
+    protected override string LoopThreadName => "C64-EmulatorLoop";
+
+    protected override double FramePeriodSeconds
     {
-        _isRunningFlag = false;
-        CancellationTokenSource? cts = _emuLoopCts;
-        Thread? thread = _emuThread;
-        _emuLoopCts = null;
-        _emuThread = null;
-
-        if (cts is not null)
+        get
         {
-            cts.Cancel();
-            if (thread is not null && thread.IsAlive && thread != Thread.CurrentThread)
-            {
-                thread.Join(millisecondsTimeout: 400);
-            }
-
-            cts.Dispose();
+            // Exact hardware frame period: PAL 19656/985248 s (50.1245 Hz), NTSC 17095/1022727 s (59.8261 Hz)
+            C64RegionTiming timing = C64RegionTiming.For(_session.Region == TvStandard.Ntsc);
+            return (double)timing.FrameCycles / timing.ClockHz;
         }
     }
 
-    private void RunEmulationLoop(bool bootRequired, CancellationToken ct)
+    protected override bool PrepareLoop(CancellationToken cancellationToken)
     {
-        try
+        _session.EnsureInitialized();
+        string romBadge = _session.UsingRealRoms
+            ? $"ROM: {_session.RomSourceDescription}"
+            : "ROM: Built-in Test";
+        DispatchUi(() => RomBadgeText = romBadge);
+
+        if (_bootRequired)
         {
-            _session.EnsureInitialized();
-            string romBadge = _session.UsingRealRoms
-                ? $"ROM: {_session.RomSourceDescription}"
-                : "ROM: Built-in Test";
-            DispatchUi(() => RomBadgeText = romBadge);
-
-            if (bootRequired)
+            // Run fast unthrottled boot burst off the UI thread so READY. appears quickly behind the splash screen
+            for (int i = 1; i <= BootFrameCount && !cancellationToken.IsCancellationRequested; i++)
             {
-                // Run fast unthrottled boot burst off the UI thread so READY. appears quickly behind the splash screen
-                for (int i = 1; i <= BootFrameCount && !ct.IsCancellationRequested; i++)
+                _session.StepFrame();
+                if ((i & 7) == 0 || i == BootFrameCount)
                 {
-                    _session.StepFrame();
-                    if ((i & 7) == 0 || i == BootFrameCount)
-                    {
-                        double pct = Math.Min(100.0, i * 100.0 / BootFrameCount);
-                        DispatchUi(() => BootProgressPercent = pct);
-                    }
+                    double pct = Math.Min(100.0, i * 100.0 / BootFrameCount);
+                    DispatchUi(() => BootProgressPercent = pct);
                 }
-
-                if (ct.IsCancellationRequested)
-                {
-                    return;
-                }
-
-                _session.StepAndPublishFrame();
-                _hasBootedOnce = true;
-                DispatchUi(() =>
-                {
-                    BootProgressPercent = 100;
-                    IsBooting = false;
-                });
             }
 
-            long nextFrameTicks = Stopwatch.GetTimestamp();
-            double tickFrequency = Stopwatch.Frequency;
-
-            while (!ct.IsCancellationRequested)
+            if (cancellationToken.IsCancellationRequested)
             {
-                if (!_isRunningFlag)
-                {
-                    Thread.Sleep(16);
-                    nextFrameTicks = Stopwatch.GetTimestamp();
-                    continue;
-                }
-
-                bool hitBreakpoint = _session.StepAndPublishFrame();
-                Interlocked.Increment(ref _emuFramesCompleted);
-
-                if (hitBreakpoint)
-                {
-                    _isRunningFlag = false;
-                    _audioPlayer.SetPaused(true);
-                    DispatchUi(() =>
-                    {
-                        IsRunning = false;
-                        ShowDebugger = true;
-                        Debugger.Refresh();
-                        ActionStatusText = _localizationService.GetString("Emulator_BreakpointHitStatus");
-                    });
-                    continue;
-                }
-
-                if (_isUnlimitedSpeedFlag)
-                {
-                    nextFrameTicks = Stopwatch.GetTimestamp();
-                    continue;
-                }
-
-                // Exact hardware frame period: PAL 19656/985248 s (50.1245 Hz), NTSC 17095/1022727 s (59.8261 Hz)
-                C64RegionTiming timing = C64RegionTiming.For(_session.Region == TvStandard.Ntsc);
-                long framePeriodTicks = (long)Math.Round(tickFrequency * timing.FrameCycles / timing.ClockHz);
-                nextFrameTicks += framePeriodTicks;
-
-                long now = Stopwatch.GetTimestamp();
-                long remainingTicks = nextFrameTicks - now;
-                if (remainingTicks > 0)
-                {
-                    double remainingMs = remainingTicks * 1000.0 / tickFrequency;
-                    if (remainingMs > 2.5)
-                    {
-                        Thread.Sleep((int)(remainingMs - 2.0));
-                    }
-
-                    // Fine sub-millisecond spin-wait for exact 100.00% hardware timing & jitter-free SID audio
-                    while (!ct.IsCancellationRequested && !_isUnlimitedSpeedFlag && Stopwatch.GetTimestamp() < nextFrameTicks)
-                    {
-                        Thread.SpinWait(40);
-                    }
-                }
-                else if (remainingTicks < -framePeriodTicks * 3)
-                {
-                    // Prevent spiral of death after OS sleep/breakpoint
-                    nextFrameTicks = now;
-                }
+                return false;
             }
+
+            _session.StepAndPublishFrame();
+            _hasBootedOnce = true;
+            DispatchUi(() =>
+            {
+                BootProgressPercent = 100;
+                IsBooting = false;
+            });
         }
-        catch (OperationCanceledException)
-        {
-        }
+
+        return true;
     }
 
-    private void OnUiPresentTick(object? sender, EventArgs e)
+    protected override bool StepLoopFrame() => _session.StepAndPublishFrame();
+
+    protected override void OnBreakpointHit()
+    {
+        SetAudioPaused(true);
+        DispatchUi(() =>
+        {
+            IsRunning = false;
+            ShowDebugger = true;
+            Debugger.Refresh();
+            ActionStatusText = _localizationService.GetString("Emulator_BreakpointHitStatus");
+        });
+    }
+
+    protected override void OnPresentTick()
     {
         Serial.Refresh();
-        if (_disposed || !IsPoweredOn)
+        if (IsDisposed || !IsPoweredOn)
         {
             return;
         }
 
-        if (_isRunningFlag && !IsBooting)
+        if (IsRunRequested && !IsBooting)
         {
             Controller.PollAndApply();
         }
@@ -1262,7 +1092,7 @@ public sealed partial class EmulatorViewModel :
 
         if (_fpsWatch.ElapsedMilliseconds >= 500)
         {
-            long currentFrames = Interlocked.Read(ref _emuFramesCompleted);
+            long currentFrames = FramesCompleted;
             double fps = (currentFrames - _lastFpsFrameCount) / _fpsWatch.Elapsed.TotalSeconds;
             _lastFpsFrameCount = currentFrames;
             _fpsWatch.Restart();
@@ -1271,7 +1101,7 @@ public sealed partial class EmulatorViewModel :
             double nominalFps = (double)timing.ClockHz / timing.FrameCycles;
             double speedPct = nominalFps > 0 ? fps / nominalFps * 100.0 : 0;
             string std = SelectedRegion == TvStandard.Ntsc ? "NTSC" : "PAL";
-            string modeSuffix = _isUnlimitedSpeedFlag ? " MAX" : string.Empty;
+            string modeSuffix = IsUnlimited ? " MAX" : string.Empty;
             TelemetryText = string.Create(CultureInfo.InvariantCulture, $"{std} • {fps:F1} FPS ({speedPct:F0}%{modeSuffix}) • {_session.TotalCycles / 1_000_000.0:F1}M cyc");
         }
     }
@@ -1281,19 +1111,6 @@ public sealed partial class EmulatorViewModel :
         Datassette.RefreshState();
         CartridgeSlot.RefreshState();
         Drive1541.RefreshState();
-    }
-
-    private static void DispatchUi(Action action)
-    {
-        Dispatcher? uiDispatcher = Application.Current?.Dispatcher;
-        if (uiDispatcher is null || uiDispatcher.CheckAccess())
-        {
-            action();
-        }
-        else if (!uiDispatcher.HasShutdownStarted)
-        {
-            uiDispatcher.BeginInvoke(DispatcherPriority.Normal, action);
-        }
     }
 
     private void OnUserSettingsChanged(object? sender, Configuration.UserSettings settings)
@@ -1321,19 +1138,16 @@ public sealed partial class EmulatorViewModel :
         }
     }
 
-    public void Dispose()
+    protected override void Dispose(bool disposing)
     {
         Serial.Dispose();
-        if (_disposed)
-        {
-            return;
-        }
+        base.Dispose(disposing);
+    }
 
-        _disposed = true;
-        _uiPresentTimer?.Stop();
+    protected override void OnDisposing()
+    {
         _session.StopWavRecording();
         _audioPlayer.Dispose();
-        StopEmulationThread();
         _userSettingsService.SettingsChanged -= OnUserSettingsChanged;
         _localizationService.LanguageChanged -= OnLanguageChanged;
     }
