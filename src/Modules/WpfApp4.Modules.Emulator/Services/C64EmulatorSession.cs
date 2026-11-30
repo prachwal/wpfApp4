@@ -263,7 +263,7 @@ public sealed class C64EmulatorSession : IDisposable, IWavRecordingSession, IMac
         }
     }
 
-    public byte[] ReadMemory(ushort startAddress, int length)
+    public byte[] ReadMemory(ushort address, int length)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(length);
         byte[] result = new byte[length];
@@ -273,21 +273,21 @@ public sealed class C64EmulatorSession : IDisposable, IWavRecordingSession, IMac
             IBus bus = _built!.Machine.Bus;
             for (int i = 0; i < length; i++)
             {
-                result[i] = bus.Read(unchecked((ushort)(startAddress + i)));
+                result[i] = bus.Read(unchecked((ushort)(address + i)));
             }
         }
 
         return result;
     }
 
-    public string DisassembleAt(ushort startPc, int instructionCount)
+    public string DisassembleAt(ushort address, int instructionCount)
     {
         lock (_sync)
         {
             EnsureInitializedUnsafe();
             IBus bus = _built!.Machine.Bus;
             ushort pc = (ushort)_built.Machine.Cpu.ProgramCounter;
-            return Disassembler6502.Disassemble(startPc, instructionCount, addr => bus.Read(addr), pc, _breakpoints);
+            return Disassembler6502.Disassemble(address, instructionCount, addr => bus.Read(addr), pc, _breakpoints);
         }
     }
 
