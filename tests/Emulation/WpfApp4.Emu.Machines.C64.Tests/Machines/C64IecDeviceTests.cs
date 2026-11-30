@@ -521,6 +521,60 @@ public sealed class C64IecDeviceTests
         }
     }
 
+    /// <summary>BASIC GET#15 sends a TALK for every character: each TALK must give the next byte of the message, not its first.</summary>
+    [Fact]
+    public void StatusIsReadOneBytePerTalkAndTheNextReadAfterTheEndStartsOver()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"cbm-iec-talk-{Guid.NewGuid():N}.d64");
+        try
+        {
+            D64Image.CreateBlank().Save(path);
+            var drive = new C64DiskDrive();
+            drive.Insert(path, writable: true);
+            SendCommand(drive, "R0:A=0:MISSING");
+            const string message = "62, FILE NOT FOUND,00,00\r";
+
+            var received = new StringBuilder();
+            for (var i = 0; i < message.Length; i++)
+            {
+                drive.OpenForHostRead(15, openCommand: false);
+                Assert.True(drive.TryRead(out var value));
+                received.Append((char)value);
+            }
+
+            Assert.Equal(message, received.ToString());
+            AssertStatus(drive, "00, OK,00,00\r");
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    /// <summary>A new error replaces a message that was only partly read: the next TALK gives the new message from its start.</summary>
+    [Fact]
+    public void NewStatusRestartsAPartlyReadMessage()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"cbm-iec-restart-{Guid.NewGuid():N}.d64");
+        try
+        {
+            D64Image.CreateBlank().Save(path);
+            var drive = new C64DiskDrive();
+            drive.Insert(path, writable: true);
+            SendCommand(drive, "R0:A=0:MISSING");
+            drive.OpenForHostRead(15, openCommand: false);
+            for (var i = 0; i < 5; i++) Assert.True(drive.TryRead(out _));
+
+            SendCommand(drive, "S0:*");
+
+            AssertStatus(drive, "33, SYNTAX ERROR,00,00\r");
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
     /// <summary>An OPEN whose name has no type field is a SYNTAX ERROR: its outcome replaces the error of an earlier command.</summary>
     [Fact]
     public void OpenWithoutTypeFieldReportsItsOwnOutcome()

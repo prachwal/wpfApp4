@@ -223,7 +223,8 @@ public sealed class C64DiskDrive : IFloppyDrive, IDevice, ICbmIecDevice
         _iecCollectingName = _iecCollectingData = _iecCollectingCommand = false;
         if (secondaryAddress == 15)
         {
-            _iecStatusPosition = 0;
+            // A message read to its end starts again; a partly read one goes on where the last TALK stopped (GET#15 sends TALK per byte).
+            if (_iecStatusPosition == _iecStatus.Length) _iecStatusPosition = 0;
             return;
         }
         if (_image is null || !_iecChannels.TryGetValue(secondaryAddress, out var channel) || channel.Writable) return;
