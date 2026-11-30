@@ -8,6 +8,15 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Services;
 
+/// <summary>
+/// The copy a machine's scope belongs to, for what must differ between copies, such as a folder on disk. A module that
+/// needs it registers it as scoped; <see cref="MachineInstances"/> sets the number before it creates the machine.
+/// </summary>
+public sealed class MachineCopy
+{
+    public int Number { get; set; } = 1;
+}
+
 /// <summary>One machine the user added to the start page: its own DI scope, so its own session, state and media.</summary>
 public sealed class MachineInstance
 {
@@ -133,9 +142,18 @@ public sealed class MachineInstances : IDisposable
         }
 
         IServiceScope scope = _scopes.CreateScope();
+        if (scope.ServiceProvider.GetService<MachineCopy>() is { } copy)
+        {
+            copy.Number = instance.Number;
+        }
+
         ViewModelBase viewModel = (ViewModelBase)scope.ServiceProvider.GetRequiredService(instance.Machine.ViewModelType);
         instance.Scope = scope;
         instance.ViewModel = viewModel;
+        if (viewModel is MachineViewModelBase machine)
+        {
+            machine.CopySuffix = instance.WithNumber(string.Empty, " #");
+        }
 
         // The shared settings remember one profile per machine type, so each copy restores its own.
         if (viewModel is IEmulatorProfileSelector selector)

@@ -504,7 +504,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     private void UpdateStatusMessage()
     {
-        string activeView = CurrentViewModel?.Title ?? (NavigationItems.Count > 0 ? NavigationItems[0].Label : WindowTitle);
+        string activeView = CurrentViewModel is { } page
+            ? page.Title + (page as MachineViewModelBase)?.CopySuffix
+            : NavigationItems.Count > 0 ? NavigationItems[0].Label : WindowTitle;
         string themeName = _localizationService.GetThemeDisplayName(_themeService.CurrentTheme);
         StatusMessage = _localizationService.Format("StatusBar_Format", activeView, themeName);
     }

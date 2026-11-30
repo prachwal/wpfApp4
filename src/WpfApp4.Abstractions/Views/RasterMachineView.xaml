@@ -24,7 +24,9 @@
       </Grid.ColumnDefinitions>
 
       <StackPanel Grid.Column="0">
-        <TextBlock Text="{Binding Title}" FontSize="22" FontWeight="SemiBold" />
+        <TextBlock FontSize="22" FontWeight="SemiBold">
+          <Run Text="{Binding Title, Mode=OneWay}" /><Run Text="{Binding CopySuffix, Mode=OneWay}" />
+        </TextBlock>
         <Border Padding="8,2" CornerRadius="4" Margin="0,4,0,0" HorizontalAlignment="Left"
                 Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}">
           <TextBlock Text="{Binding TelemetryText}" FontFamily="Consolas" FontSize="11" Opacity="0.85" />

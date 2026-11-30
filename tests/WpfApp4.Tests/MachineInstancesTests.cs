@@ -1,3 +1,4 @@
+using System.IO;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -92,6 +93,21 @@ public sealed class MachineInstancesTests
             _ = one.PowerOff();
             Assert.Equal((type.Id, false, true), (type.Id, one.IsPoweredOn, two.IsPoweredOn));
         }
+    }
+
+    [Fact]
+    public void Copies_AreNumberedOnTheirPages_AndCpmKeepsADriveFolderForEach()
+    {
+        using ServiceProvider provider = BuildProvider(new MemorySettings());
+        MachineInstances machines = provider.GetRequiredService<MachineInstances>();
+        MachineViewModelBase first = (MachineViewModelBase)machines.Open(machines.Add("cpm"));
+        MachineViewModelBase second = (MachineViewModelBase)machines.Open(machines.Add("cpm"));
+
+        Assert.Equal((string.Empty, " #2"), (first.CopySuffix, second.CopySuffix));
+        Assert.Equal(
+            ["CpmDrive", "CpmDrive-2"],
+            new[] { first, second }.Select(machine =>
+                Path.GetFileName(((IEmulatorRuntimeController)machine).GetStatus().MountedDiskPath)));
     }
 
     [Fact]

@@ -54,6 +54,9 @@ public abstract partial class MachineViewModelBase : ViewModelBase, IDisposable
     /// <summary>Raised, on any thread, when the activity of some machine changed.</summary>
     public static event Action? ActivityChanged;
 
+    /// <summary>" #2" and up for a further copy of a machine, shown after its heading; empty for the first one.</summary>
+    public string CopySuffix { get; internal set; } = string.Empty;
+
     /// <summary>What this machine is doing; <see cref="MachineActivity.Off"/> until it first runs and after disposal.</summary>
     public MachineActivity Activity { get; private set; }
 

@@ -39,8 +39,20 @@ public sealed class CpmEmulatorSession : IRasterMachineSession
     private long _version;
 
     public CpmEmulatorSession()
-        : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WpfApp4", "CpmDrive"))
+        : this(DriveDirectoryFor(1))
     {
+    }
+
+    /// <summary>
+    /// The application's drive folder of a copy of the machine, so that copies do not change each other's files: the
+    /// first one keeps "CpmDrive", where the files already are, the others get "CpmDrive-2" and so on.
+    /// </summary>
+    public static string DriveDirectoryFor(int copy)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(copy, 1);
+        return Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WpfApp4",
+            copy == 1 ? "CpmDrive" : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"CpmDrive-{copy}"));
     }
 
     /// <param name="defaultDriveDirectory">The application's own drive folder, used until another one is mounted.</param>

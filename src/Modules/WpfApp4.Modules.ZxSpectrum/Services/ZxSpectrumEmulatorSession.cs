@@ -692,6 +692,19 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable, IWavRecordingSessio
         }
     }
 
+    // Two machines can hold a cartridge of the same name and close in the same second; neither copy may be lost.
+    internal static string FreeRecoveryPath(string folder, string fileName, DateTime time)
+    {
+        string stamp = time.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+        string path = Path.Combine(folder, $"{stamp}-{fileName}");
+        for (int number = 2; File.Exists(path); number++)
+        {
+            path = Path.Combine(folder, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{stamp}-{number}-{fileName}"));
+        }
+
+        return path;
+    }
+
     // Last chance on shutdown: if a cartridge cannot be saved to its own file, keep a copy elsewhere.
     private void SaveMicrodrivesBeforeExit()
     {
@@ -708,7 +721,7 @@ public sealed class ZxSpectrumEmulatorSession : IDisposable, IWavRecordingSessio
                 {
                     string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WpfApp4", "recovery");
                     _ = Directory.CreateDirectory(folder);
-                    string copy = Path.Combine(folder, $"{DateTime.Now:yyyyMMdd-HHmmss}-{Path.GetFileName(_microdrivePaths[i])}");
+                    string copy = FreeRecoveryPath(folder, Path.GetFileName(_microdrivePaths[i])!, DateTime.Now);
                     WriteImageAtomically(copy, cartridge.ToImage(), overwrite: false);
                     cartridge.MarkSaved();
                 }
