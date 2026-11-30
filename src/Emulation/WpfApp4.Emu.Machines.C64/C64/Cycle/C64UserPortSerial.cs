@@ -11,7 +11,7 @@ namespace WpfApp4.Emu.Machines.C64.Cycle;
 /// </summary>
 public sealed class C64UserPortSerial : IDevice, ISerialMachinePort
 {
-    public const int QueueCapacity = 1024;
+    public const int QueueCapacity = 256; // the user port runs at 9600 baud at most; a bigger queue delays XOFF and abort
 
     private readonly C64CycleUserPortAdapter _port;
     private readonly C64Cia _cia1;

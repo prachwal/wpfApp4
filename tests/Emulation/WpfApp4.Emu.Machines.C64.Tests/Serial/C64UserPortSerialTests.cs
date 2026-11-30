@@ -182,13 +182,36 @@ public sealed class C64UserPortSerialTests
     }
 
     [Fact]
-    public void Queue_HoldsOneServeOfTheFastestRate()
+    public void Queue_IsSizedForTheUserPortAndLosslessWhileRtsIsLow()
     {
-        // 230400 baud with 8N1 carries about 460 characters in a 20 ms frame; one serve must be able to queue that many.
+        // The user port never runs above 9600 baud, so its queue holds 256 bytes (the 6551 keeps 1024). With RTS inactive
+        // the computer holds the queue: every queued byte goes out once RTS becomes active, and none is lost.
+        Assert.Equal(256, C64UserPortSerial.QueueCapacity);
         var rig = new Rig();
+        rig.Serial.HonorRts = true;
+        rig.Cia2.Write(3, 0x06);
+        rig.Cia2.Write(1, 0x00); // RTS inactive
         var accepted = 0;
         while (accepted < 10_000 && rig.Serial.TrySendToComputer(0)) accepted++;
+        Assert.Equal(256, accepted);
 
-        Assert.True(accepted >= 461, $"accepted {accepted}");
+        for (var i = 0; i < 10_000; i++)
+        {
+            rig.Serial.Advance(1);
+            Assert.Equal(0x01, rig.Port.PortBPins & 0x01);
+        }
+
+        rig.Cia2.Write(1, 0x02); // RTS active: the queue drains
+        var frames = 0;
+        var previous = rig.Port.PortBPins & 0x01;
+        for (var i = 0; i < 1_500_000 && frames < accepted; i++)
+        {
+            rig.Serial.Advance(1);
+            var level = rig.Port.PortBPins & 0x01;
+            if (previous == 0x01 && level == 0) frames++; // each 0x00 frame begins with a falling start bit
+            previous = level;
+        }
+
+        Assert.Equal(256, frames);
     }
 }
