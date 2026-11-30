@@ -52,7 +52,23 @@
               Command="{Binding DataContext.OpenModuleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
               CommandParameter="{Binding ModuleId}"
               AutomationProperties.Name="{Binding Title}"
-              AutomationProperties.HelpText="{Binding StatusText}">
+              AutomationProperties.HelpText="{Binding StatusText}"
+              AutomationProperties.AutomationId="{Binding ModuleId, StringFormat=HomeTile_{0}}"
+              ContextMenuService.IsEnabled="{Binding IsEmulator}">
+        <Button.ContextMenu>
+          <!-- Right click, or Shift+F10 on a focused tile. -->
+          <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+            <MenuItem AutomationProperties.AutomationId="HomeMenuOpen" Header="{Binding OpenText}"
+                      Command="{Binding OpenCommand}" />
+            <Separator />
+            <MenuItem AutomationProperties.AutomationId="HomeMenuToggleRun" Header="{Binding ToggleRunText}"
+                      Command="{Binding ToggleRunCommand}" />
+            <MenuItem AutomationProperties.AutomationId="HomeMenuReset" Header="{Binding ResetText}"
+                      Command="{Binding ResetCommand}" IsEnabled="{Binding IsActive}" />
+            <MenuItem AutomationProperties.AutomationId="HomeMenuPowerOff" Header="{Binding PowerOffText}"
+                      Command="{Binding PowerOffCommand}" IsEnabled="{Binding IsActive}" />
+          </ContextMenu>
+        </Button.ContextMenu>
         <Grid>
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />

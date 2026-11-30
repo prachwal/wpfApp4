@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Options;
@@ -85,6 +86,29 @@ public sealed partial class HomeLaunchTile(string moduleId, string glyph, string
     /// <summary>The same state in words: the dot's tooltip and the tile's help text, so colour is not the only cue.</summary>
     [ObservableProperty]
     public partial string StatusText { get; set; } = string.Empty;
+
+    /// <summary>True while the machine runs or keeps its state: only then can it be reset or switched off.</summary>
+    [ObservableProperty]
+    public partial bool IsActive { get; set; }
+
+    /// <summary>Label of the menu item that runs, pauses or resumes the machine.</summary>
+    [ObservableProperty]
+    public partial string ToggleRunText { get; set; } = string.Empty;
+
+    public string OpenText { get; init; } = string.Empty;
+
+    public string ResetText { get; init; } = string.Empty;
+
+    public string PowerOffText { get; init; } = string.Empty;
+
+    // The context menu is not part of the visual tree, so its commands live on the tile.
+    public ICommand? OpenCommand { get; init; }
+
+    public ICommand? ToggleRunCommand { get; init; }
+
+    public ICommand? ResetCommand { get; init; }
+
+    public ICommand? PowerOffCommand { get; init; }
 }
 
 public sealed partial class HomeViewModel : ViewModelBase
@@ -121,6 +145,7 @@ public sealed partial class HomeViewModel : ViewModelBase
     private readonly INavigationService _navigationService;
     private readonly ILocalizationService _localizationService;
     private readonly IModuleCatalog _moduleCatalog;
+    private readonly IServiceProvider? _serviceProvider;
     private bool _isActive;
 
     public HomeViewModel(
@@ -141,6 +166,7 @@ public sealed partial class HomeViewModel : ViewModelBase
         _navigationService = navigationService;
         _localizationService = localizationService;
         _moduleCatalog = moduleCatalog;
+        _serviceProvider = serviceProvider;
 
         ApplicationTitle = options.Value.ApplicationTitle;
         ApplicationVersion = versionProvider.InformationalVersion;
@@ -355,9 +381,31 @@ public sealed partial class HomeViewModel : ViewModelBase
             ModuleNavigationDescriptor? nav = navItems.Count > 0 ? navItems[0] : null;
             string glyph = nav?.Glyph ?? "\uE80F";
             string title = nav is not null ? _localizationService.GetString(nav.LabelKey) : module.Name;
-            HomeLaunchTile tile = new(module.Id, glyph, title, isEmulator) { MachineType = isEmulator ? nav?.ViewModelType : null };
+            Type? machineType = isEmulator ? nav?.ViewModelType : null;
+            string id = module.Id;
+            HomeLaunchTile tile = new(id, glyph, title, isEmulator)
+            {
+                MachineType = machineType,
+                OpenText = _localizationService.GetString("Home_LaunchButton"),
+                ResetText = _localizationService.GetString("Home_MenuReset"),
+                PowerOffText = _localizationService.GetString("Home_MenuPowerOff"),
+                OpenCommand = new AsyncRelayCommand(() => OpenModuleAsync(id)),
+                ToggleRunCommand = new RelayCommand(() => WithMachine(machineType, machine =>
+                    MachineViewModelBase.ActivityOf(machineType!) == MachineActivity.Running ? machine.Stop() : machine.Start())),
+                ResetCommand = new RelayCommand(() => WithMachine(machineType, machine => machine.Reset())),
+                PowerOffCommand = new RelayCommand(() => WithMachine(machineType, machine => machine.PowerOff())),
+            };
             RefreshMachineState(tile);
             target.Add(tile);
+        }
+    }
+
+    /// <summary>The only place the start page creates a machine: when the user asks the menu to do something with it.</summary>
+    private void WithMachine(Type? machineType, Func<IEmulatorRuntimeController, bool> action)
+    {
+        if (machineType is not null && _serviceProvider?.GetService(machineType) is IEmulatorRuntimeController machine)
+        {
+            _ = action(machine);
         }
     }
 
@@ -378,6 +426,13 @@ public sealed partial class HomeViewModel : ViewModelBase
 
         tile.Activity = MachineViewModelBase.ActivityOf(machineType);
         tile.StatusText = _localizationService.GetString($"Home_Machine{tile.Activity}");
+        tile.IsActive = tile.Activity != MachineActivity.Off;
+        tile.ToggleRunText = _localizationService.GetString(tile.Activity switch
+        {
+            MachineActivity.Running => "Home_MenuPause",
+            MachineActivity.Paused => "Home_MenuResume",
+            _ => "Home_MenuRunInBackground",
+        });
     }
 
     private void OnLanguageChanged(object? sender, CultureInfo culture)

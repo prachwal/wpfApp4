@@ -207,6 +207,21 @@
   <data name="Home_MachineRunning" xml:space="preserve">
     <value>Running</value>
   </data>
+  <data name="Home_MenuRunInBackground" xml:space="preserve">
+    <value>Run in background</value>
+  </data>
+  <data name="Home_MenuPause" xml:space="preserve">
+    <value>Pause</value>
+  </data>
+  <data name="Home_MenuResume" xml:space="preserve">
+    <value>Resume</value>
+  </data>
+  <data name="Home_MenuReset" xml:space="preserve">
+    <value>Reset</value>
+  </data>
+  <data name="Home_MenuPowerOff" xml:space="preserve">
+    <value>Power off</value>
+  </data>
   <data name="Home_LaunchButton" xml:space="preserve">
     <value>Open</value>
   </data>
