@@ -634,7 +634,7 @@ public sealed partial class Atari800ViewModel :
 
     protected override void OnPoweredOff()
     {
-        ClearScreen();
+        ClearPicture();
     }
 
     public bool InsertDisk(string filePath, int driveIndex = 0)

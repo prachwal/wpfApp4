@@ -611,7 +611,7 @@ public sealed partial class MsxViewModel :
 
     protected override void OnPoweredOff()
     {
-        ClearScreen();
+        ClearPicture();
     }
 
     public bool InsertDisk(string filePath, int driveIndex = 0)

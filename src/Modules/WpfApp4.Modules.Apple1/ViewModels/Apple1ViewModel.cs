@@ -306,7 +306,7 @@ public sealed partial class Apple1ViewModel : RasterMachineViewModel, IEmulatorE
     }
 
     [RelayCommand]
-    private new void ClearScreen()
+    private void ClearScreen()
     {
         if (SendText("\f"))
         {

@@ -991,7 +991,7 @@ public sealed partial class ZxSpectrumViewModel :
         }
 
         RefreshMicrodriveState();
-        ClearScreen();
+        ClearPicture();
     }
 
     public bool InsertDisk(string filePath, int driveIndex = 0)

@@ -188,7 +188,7 @@ public abstract partial class RasterMachineViewModel :
         StopLoop();
         IsPoweredOn = false;
         IsRunning = false;
-        ClearScreen();
+        ClearPicture();
         return true;
     }
 

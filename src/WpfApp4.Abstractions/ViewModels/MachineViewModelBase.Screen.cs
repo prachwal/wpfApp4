@@ -79,7 +79,7 @@ public abstract partial class MachineViewModelBase
     }
 
     /// <summary>For power off: nothing stays on screen.</summary>
-    protected void ClearScreen()
+    protected void ClearPicture()
     {
         ScreenImage = null;
         DiscardScreen();

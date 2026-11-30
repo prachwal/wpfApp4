@@ -887,7 +887,7 @@ public sealed partial class EmulatorViewModel :
 
     protected override void OnPoweredOff()
     {
-        ClearScreen();
+        ClearPicture();
         _hasBootedOnce = false;
         IsBooting = false;
         BootProgressPercent = 0;

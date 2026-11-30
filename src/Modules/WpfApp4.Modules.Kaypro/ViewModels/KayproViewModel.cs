@@ -594,7 +594,7 @@ public sealed partial class KayproViewModel :
 
     protected override void OnPoweredOff()
     {
-        ClearScreen();
+        ClearPicture();
     }
 
     public bool InsertDisk(string filePath, int driveIndex = 0)
