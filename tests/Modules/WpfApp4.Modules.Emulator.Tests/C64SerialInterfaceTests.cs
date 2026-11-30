@@ -2,12 +2,14 @@ using System.Buffers.Binary;
 using System.ComponentModel;
 using System.Globalization;
 using System.IO;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Windows.Threading;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Machines.C64;
 using WpfApp4.Emu.Machines.Commodore;
 using WpfApp4.Emu.Devices;
+using WpfApp4.Emu.Devices.Sid;
 using WpfApp4.Emu.Machines.C64.Cartridges;
 using WpfApp4.Modules.Emulator.Services;
 using WpfApp4.Modules.SerialDevices;
@@ -74,6 +76,30 @@ public sealed class C64SerialInterfaceTests
     /// </summary>
     [Fact]
     public void SerialInterfaceChangeWhileRunning_DropsTheDiskFromTheDrivePanel()
+    {
+        // xUnit runs the test on a worker thread. The dispatcher must belong to a thread of its own, as the app's UI thread does.
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                SerialInterfaceChangeWhileRunningOnItsThread();
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+        })
+        {
+            IsBackground = true,
+        };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        if (failure is not null) ExceptionDispatchInfo.Capture(failure).Throw();
+    }
+
+    private static void SerialInterfaceChangeWhileRunningOnItsThread()
     {
         Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
         try
@@ -409,5 +435,107 @@ public sealed class C64SerialInterfaceTests
         Assert.Empty(serial.SerialInterfaces);
         Assert.Null(serial.SerialInterface);
         Assert.False(serial.SelectSerialInterface("swiftlink-de"));
+    }
+
+    [Fact]
+    public void InvalidCartridge_KeepsTheInterface()
+    {
+        C64EmulatorSession session = new();
+        using EmulatorViewModel vm = CreateViewModel(session);
+        vm.Serial.SelectSerialInterface("swiftlink-de");
+        string bad = Path.Combine(Path.GetTempPath(), $"c64-serial-test-{Guid.NewGuid():N}.crt");
+        File.WriteAllBytes(bad, new byte[100]); // too short to be a CRT file
+        try
+        {
+            Assert.False(vm.CartridgeSlot.LoadCartridgeFromPath(bad));
+
+            Assert.Equal("swiftlink-de", vm.Serial.SerialInterface);
+            Assert.IsType<SwiftLinkCartridge>(session.InstalledCartridge);
+            Assert.False(vm.CartridgeSlot.HasCartridge);
+        }
+        finally
+        {
+            File.Delete(bad);
+        }
+    }
+
+    [Fact]
+    public void QuickSave_StillLoads_AfterRefusedLoads_AndAfterSwitchingBackToUserPort()
+    {
+        C64EmulatorSession session = new();
+        using EmulatorViewModel vm = CreateViewModel(session);
+        IEmulatorStateController state = vm;
+        session.StepFrame();
+        Assert.True(state.QuickSave());
+
+        vm.Serial.SelectSerialInterface("swiftlink-de");
+        session.StepFrame();
+        Assert.False(state.QuickLoad());
+        Assert.False(state.QuickLoad());
+
+        vm.Serial.SelectSerialInterface("userport");
+        session.StepFrame();
+        Assert.True(state.QuickLoad());
+        Assert.Equal("userport", vm.Serial.SerialInterface);
+    }
+
+    [Fact]
+    public void SidProfileAndPowerChanges_KeepTheInterface()
+    {
+        C64EmulatorSession session = new();
+        using EmulatorViewModel vm = CreateViewModel(session);
+        vm.Serial.SelectSerialInterface("swiftlink-df");
+
+        vm.SelectedSidModel = SidModel.Mos8580;
+        Assert.Equal("swiftlink-df", vm.Serial.SerialInterface);
+
+        Assert.True(vm.SelectProfile("open"));
+        Assert.Equal("swiftlink-df", vm.Serial.SerialInterface);
+
+        Assert.True(vm.PowerOn());
+        Assert.True(vm.PowerOff());
+        Assert.True(vm.PowerOn());
+        Assert.Equal("swiftlink-df", vm.Serial.SerialInterface);
+        Assert.Equal(C64SerialInterface.SwiftLinkDf, session.SerialInterface);
+        Assert.IsType<SwiftLinkCartridge>(session.InstalledCartridge);
+    }
+
+    [Theory]
+    [InlineData("swiftlink-de", false, false)]
+    [InlineData("swiftlink-df", true, false)]
+    [InlineData("turbo232-de", false, true)]
+    [InlineData("turbo232-df", true, true)]
+    public void SwiftLinkAndTurboIds_FitTheMatchingCartridge_AndSurviveAReset(string id, bool io2, bool turbo)
+    {
+        C64EmulatorSession session = new();
+        using EmulatorViewModel vm = CreateViewModel(session);
+        Assert.True(vm.Serial.SelectSerialInterface(id));
+
+        SwiftLinkCartridge cartridge = Assert.IsType<SwiftLinkCartridge>(session.InstalledCartridge);
+        Assert.Equal(turbo ? "Turbo232" : "SwiftLink-232", cartridge.Name);
+        // The ACIA answers on $DF00 only for the I/O2 variants; on $DE00 the read is open bus ($FF).
+        Assert.Equal(io2, cartridge.ReadIo2(1) != 0xFF);
+
+        session.Reset();
+        session.StepFrame();
+        Assert.Same(cartridge, session.InstalledCartridge);
+        Assert.True(session.ServesSerialPort);
+        Assert.Equal(id, vm.Serial.SerialInterface);
+    }
+
+    [Fact]
+    public void NoneInterface_CanBeSteppedAndReset()
+    {
+        C64EmulatorSession session = new();
+        using EmulatorViewModel vm = CreateViewModel(session);
+        Assert.True(vm.Serial.SelectSerialInterface("none"));
+
+        for (int i = 0; i < 20; i++) session.StepFrame();
+        session.Reset();
+        session.StepFrame();
+
+        Assert.Equal("none", vm.Serial.SerialInterface);
+        Assert.False(session.ServesSerialPort);
+        Assert.Null(session.InstalledCartridge);
     }
 }

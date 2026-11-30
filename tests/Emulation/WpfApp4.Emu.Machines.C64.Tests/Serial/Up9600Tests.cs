@@ -132,4 +132,64 @@ public sealed class Up9600Tests
         Cycle(cia1, cia2, serial);
         Assert.True(cia2.CntPinHigh);
     }
+
+    /// <summary>
+    /// The CCGMS driver's receive timing: timer B latch 102 (985248 / 9600 is 102.6, so the bits drift a little), and the
+    /// timer is started about 35 cycles after the FLAG of the start bit. Every sample still falls within its bit cell.
+    /// </summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(35)]
+    public void Receive_WithTheDriverLatch102_AndAStartDelayAfterFlag(int startDelay)
+    {
+        var (cia1, cia2, serial, _) = Build();
+        serial.FarSettings = new SerialLineSettings(9600);
+        cia2.Write(6, 102);
+        cia2.Write(7, 0);
+        Assert.True(serial.TrySendToComputer(0x41));
+
+        var flagCycle = -1;
+        for (var i = 0; i < 200 && flagCycle < 0; i++)
+        {
+            Cycle(cia1, cia2, serial);
+            if ((cia2.InterruptLatch & (byte)C64CiaIrqFlags.Flag) != 0) flagCycle = i;
+        }
+
+        Assert.True(flagCycle >= 0, "the start bit must reach FLAG2");
+        for (var i = 0; i < startDelay; i++) Cycle(cia1, cia2, serial);
+        cia2.Write(15, 0x13);
+
+        for (var i = 0; i < 1_000 && (cia2.InterruptLatch & (byte)C64CiaIrqFlags.SerialData) == 0; i++)
+            Cycle(cia1, cia2, serial);
+
+        Assert.NotEqual(0, cia2.InterruptLatch & (byte)C64CiaIrqFlags.SerialData);
+        Assert.Equal(0x82, cia2.SerialData);
+    }
+
+    /// <summary>The same two-byte frame as the test above, with the second SDR write at several offsets after the first.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(20)]
+    public void Send_SecondSdrWriteAtSeveralOffsets_LeavesTheSameFrame(int secondWriteOffset)
+    {
+        var (cia1, cia2, serial, _) = Build();
+        serial.FarSettings = new SerialLineSettings(9600);
+        var received = new List<SerialByte>();
+        serial.FarReceived += received.Add;
+        cia2.Write(0, 0x04);
+        cia2.Write(2, 0x04);
+
+        cia1.Write(4, 51);
+        cia1.Write(5, 0);
+        cia1.Write(14, 0x41);
+        cia1.Write(12, 0x41); // 0 | d0 .. d6 for 0x41
+        for (var i = 0; i < secondWriteOffset; i++) Cycle(cia1, cia2, serial);
+        cia1.Write(12, 0x7F); // d7 | stop and idle ones
+
+        for (var i = 0; i < 3_000 && received.Count == 0; i++)
+            Cycle(cia1, cia2, serial);
+
+        var result = Assert.Single(received);
+        Assert.Equal(new SerialByte(0x41, FramingError: false, ParityError: false), result);
+    }
 }

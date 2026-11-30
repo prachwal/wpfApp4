@@ -26,6 +26,9 @@ public sealed class SerialLineTests
 
         public bool HonorRts { get; set; }
 
+        /// <summary>Opt-in, as the 6551 and the user port do: with HonorRts and RTS low, a byte waits in the link.</summary>
+        public bool HoldWhileRtsLow { get; set; }
+
         public bool WirePlug { get; set; }
 
         public SerialControlLines ComputerLines { get; set; } = new(true, false);
@@ -34,7 +37,7 @@ public sealed class SerialLineTests
 
         public bool TrySendToComputer(byte value)
         {
-            if (Sent.Count >= Limit) return false;
+            if (Sent.Count >= Limit || (HoldWhileRtsLow && HonorRts && !ComputerLines.Rts)) return false;
             Sent.Add(value);
             return true;
         }
@@ -81,6 +84,25 @@ public sealed class SerialLineTests
 
         port.SendFromFarEnd(new SerialByte((byte)'B', false, false));
         Assert.Equal("B", link.ReadTranscript());
+    }
+
+    [Fact]
+    public void HonorRts_QueueHoldsTheBytesUntilTheComputerRaisesRts()
+    {
+        using SerialLink link = new([new TerminalPeripheralFactory()]);
+        link.Configure(new SerialLineSettings(9600), rtsCtsFlow: true);
+        Assert.True(link.Attach("terminal"));
+        SerialSocket socket = new() { Link = link };
+        FakePort port = new() { HoldWhileRtsLow = true, ComputerLines = new SerialControlLines(Dtr: true, Rts: false) };
+
+        Assert.True(link.Send("AB"));
+        socket.Serve(port);
+        socket.Serve(port);
+        Assert.Empty(port.Sent);
+
+        port.ComputerLines = new SerialControlLines(Dtr: true, Rts: true);
+        socket.Serve(port);
+        Assert.Equal("AB", Encoding.ASCII.GetString(port.Sent.ToArray()));
     }
 
     [Fact]
