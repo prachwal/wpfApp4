@@ -9,12 +9,12 @@ namespace WpfApp4.Emu.Tests.Machines;
 
 /// <summary>Timing-sensitive tests run alone: no other test collection runs while they measure.</summary>
 [CollectionDefinition(Name, DisableParallelization = true)]
-public sealed class PerformanceCollection
+public sealed class PerformanceTestGroup
 {
     public const string Name = "C64 performance";
 }
 
-[Collection(PerformanceCollection.Name)]
+[Collection(PerformanceTestGroup.Name)]
 public sealed class C64PerformanceBenchmarkTests(ITestOutputHelper output)
 {
     [Fact]
