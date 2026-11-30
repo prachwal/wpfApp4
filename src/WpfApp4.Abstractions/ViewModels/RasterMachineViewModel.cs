@@ -4,7 +4,6 @@ using System.IO;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
@@ -19,7 +18,7 @@ namespace WpfApp4.ViewModels;
 /// speed, profiles, save states, screenshots and the debugger. Shown by <c>RasterMachineView</c>.
 /// </summary>
 public abstract partial class RasterMachineViewModel :
-    ViewModelBase,
+    MachineViewModelBase,
     IConsoleKeyboardSink,
     IEmulatorRuntimeController,
     IEmulatorCaptureController,
@@ -27,8 +26,7 @@ public abstract partial class RasterMachineViewModel :
     IEmulatorSpeedController,
     IEmulatorProfileSelector,
     IEmulatorStateController,
-    IEmulatorDebuggerController,
-    IDisposable
+    IEmulatorDebuggerController
 {
     public const string SpeedRealtime = "100%";
     public const string SpeedUnlimited = "Unlimited";
@@ -36,23 +34,16 @@ public abstract partial class RasterMachineViewModel :
     private readonly IRasterMachineSession _session;
     private readonly IUserSettingsService _userSettingsService;
     private readonly ILocalizationService _localizationService;
-    private readonly DispatcherTimer? _presentTimer;
     private readonly FrameBlender _frameBlender = new();
     private readonly string _titleKey;
     private readonly uint[] _frame;
     private WriteableBitmap? _bitmap;
-    private CancellationTokenSource? _loopCancellation;
-    private Thread? _loopThread;
     private byte[]? _quickSaveSlot;
     private long _renderedVersion = -1;
     private int _refreshDivider;
     private readonly Stopwatch _fpsWatch = new();
-    private long _emulatedFrames;
     private long _lastFpsFrames;
-    private volatile bool _isRunningFlag;
-    private volatile bool _isUnlimitedFlag;
     private bool _isSyncingProfile;
-    private bool _disposed;
 
     protected RasterMachineViewModel(
         IRasterMachineSession session,
@@ -61,6 +52,8 @@ public abstract partial class RasterMachineViewModel :
         string machineId,
         string titleKey,
         string debuggerMemoryAddressHex)
+        // Tylko dispatcher aplikacji: dispatcher przypadkowego wątku testowego uruchomiłby drugi wątek emulacji.
+        : base(Application.Current?.Dispatcher)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(userSettingsService);
@@ -98,14 +91,6 @@ public abstract partial class RasterMachineViewModel :
         SyncSelectedProfile();
         UpdateTelemetry(0);
         localizationService.LanguageChanged += OnLanguageChanged;
-
-        // Tylko dispatcher aplikacji: dispatcher przypadkowego wątku testowego uruchomiłby drugi wątek emulacji.
-        Dispatcher? dispatcher = Application.Current?.Dispatcher;
-        if (dispatcher is not null)
-        {
-            _presentTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Render, OnPresentTick, dispatcher);
-            _presentTimer.Stop();
-        }
     }
 
     public ILocalizationService Loc => _localizationService;
@@ -141,12 +126,6 @@ public abstract partial class RasterMachineViewModel :
 
     [ObservableProperty]
     public partial ImageSource? ScreenImage { get; set; }
-
-    [ObservableProperty]
-    public partial bool IsPoweredOn { get; set; } = true;
-
-    [ObservableProperty]
-    public partial bool IsRunning { get; set; }
 
     [ObservableProperty]
     public partial bool ShowScanlines { get; set; }
@@ -198,14 +177,7 @@ public abstract partial class RasterMachineViewModel :
         }
     }
 
-    public override void OnNavigatedFrom()
-    {
-        _presentTimer?.Stop();
-        StopLoop();
-        IsRunning = false;
-    }
-
-    public bool PowerOn()
+    public override bool PowerOn()
     {
         _session.PowerCycle();
         _frameBlender.Reset();
@@ -215,9 +187,9 @@ public abstract partial class RasterMachineViewModel :
         return Start();
     }
 
-    public virtual bool PowerOff()
+    public override bool PowerOff()
     {
-        _presentTimer?.Stop();
+        StopPresentTimer();
         StopLoop();
         IsPoweredOn = false;
         IsRunning = false;
@@ -227,33 +199,33 @@ public abstract partial class RasterMachineViewModel :
         return true;
     }
 
-    public bool Start()
+    public override bool Start()
     {
         if (!IsPoweredOn)
         {
             return PowerOn();
         }
 
-        IsRunning = true;
-        _isRunningFlag = true;
-        _lastFpsFrames = Interlocked.Read(ref _emulatedFrames);
+        RequestRun();
+        _lastFpsFrames = FramesCompleted;
         _fpsWatch.Restart();
         Present();
 
         // Without a dispatcher (unit tests) the machine is stepped explicitly with StepSingleFrame.
-        if (_presentTimer is not null)
+        if (HasPresentTimer)
         {
             StartLoop();
-            _presentTimer.Start();
+            StartPresentTimer();
         }
 
         return true;
     }
 
-    public bool Stop()
+    public override bool Stop()
     {
+        // Powered off the base does nothing; the machine still reports that it is not running.
+        _ = base.Stop();
         IsRunning = false;
-        _isRunningFlag = false;
         UpdateTelemetry(_session.TotalCycles);
         return true;
     }
@@ -321,7 +293,7 @@ public abstract partial class RasterMachineViewModel :
         }
 
         bool breakpoint = _session.StepFrame();
-        _ = Interlocked.Increment(ref _emulatedFrames);
+        CountFrame();
         if (breakpoint)
         {
             StatusMessage = _localizationService.GetString("Emulator_BreakpointHitStatus");
@@ -451,29 +423,23 @@ public abstract partial class RasterMachineViewModel :
 
     public virtual string? StopWavRecording() => null;
 
-    public void Dispose()
-    {
-        Dispose(disposing: true);
-        GC.SuppressFinalize(this);
-    }
+    protected override void Dispose(bool disposing) => base.Dispose(disposing);
 
-    protected virtual void Dispose(bool disposing)
-    {
-        if (_disposed || !disposing)
-        {
-            return;
-        }
-
-        _disposed = true;
-        _presentTimer?.Stop();
-        StopLoop();
-        _localizationService.LanguageChanged -= OnLanguageChanged;
-    }
+    protected override void OnDisposing() => _localizationService.LanguageChanged -= OnLanguageChanged;
 
     /// <summary>Called a few times a second while running, and after a single frame, to refresh machine panels.</summary>
     protected virtual void OnMachineTick()
     {
     }
+
+    protected override string LoopThreadName => $"{MachineId}-EmulatorLoop";
+
+    // Read every frame: a PAL/NTSC profile change alters the rate while the loop runs.
+    protected override double FramePeriodSeconds => 1.0 / _session.FramesPerSecond;
+
+    protected override bool StepLoopFrame() => _session.StepFrame();
+
+    protected override bool UsesPreciseTiming => false;
 
     /// <summary>Status shown when a profile cannot be selected.</summary>
     protected virtual string DescribeUnavailableProfile(string profileId) => string.Empty;
@@ -533,19 +499,13 @@ public abstract partial class RasterMachineViewModel :
         });
     }
 
-    partial void OnSelectedSpeedModeChanged(string value) => _isUnlimitedFlag = value == SpeedUnlimited;
+    partial void OnSelectedSpeedModeChanged(string value) => IsUnlimited = value == SpeedUnlimited;
 
     partial void OnPhosphorModeChanged(MonitorPhosphorMode value) => Redraw();
 
     partial void OnEnableFrameBlendingChanged(bool value) => Redraw();
 
     partial void OnShowDebuggerChanged(bool value) => RefreshDebugger();
-
-    [RelayCommand]
-    private void TogglePower() => _ = IsPoweredOn ? PowerOff() : PowerOn();
-
-    [RelayCommand]
-    private void ToggleRunPause() => _ = IsPoweredOn && IsRunning ? Stop() : Start();
 
     [RelayCommand]
     private void ResetMachine() => _ = Reset();
@@ -632,7 +592,7 @@ public abstract partial class RasterMachineViewModel :
         Present();
     }
 
-    private void OnPresentTick(object? sender, EventArgs e)
+    protected override void OnPresentTick()
     {
         Present();
         if (++_refreshDivider % 30 != 0)
@@ -647,7 +607,7 @@ public abstract partial class RasterMachineViewModel :
             StatusMessage = _localizationService.GetString("Emulator_BreakpointHitStatus");
         }
 
-        long frames = Interlocked.Read(ref _emulatedFrames);
+        long frames = FramesCompleted;
         double fps = _fpsWatch.Elapsed.TotalSeconds > 0 ? (frames - _lastFpsFrames) / _fpsWatch.Elapsed.TotalSeconds : 0;
         _lastFpsFrames = frames;
         _fpsWatch.Restart();
@@ -663,72 +623,6 @@ public abstract partial class RasterMachineViewModel :
 
     private void UpdateTelemetry(long cycles, double fps = 0) =>
         TelemetryText = FormatTelemetry(_session.ClockHz, fps, _session.FramesPerSecond, cycles);
-
-    private void StartLoop()
-    {
-        if (_loopThread is not null)
-        {
-            return;
-        }
-
-        CancellationTokenSource cancellation = new();
-        _loopCancellation = cancellation;
-        CancellationToken token = cancellation.Token;
-        _loopThread = new Thread(() => RunLoop(token)) { Name = $"{MachineId}-EmulatorLoop", IsBackground = true };
-        _loopThread.Start();
-    }
-
-    private void StopLoop()
-    {
-        _isRunningFlag = false;
-        _loopCancellation?.Cancel();
-        _ = _loopThread?.Join(millisecondsTimeout: 400);
-        _loopCancellation?.Dispose();
-        _loopCancellation = null;
-        _loopThread = null;
-    }
-
-    private void RunLoop(CancellationToken token)
-    {
-        long next = Stopwatch.GetTimestamp();
-        while (!token.IsCancellationRequested)
-        {
-            if (!_isRunningFlag)
-            {
-                _ = token.WaitHandle.WaitOne(16);
-                next = Stopwatch.GetTimestamp();
-                continue;
-            }
-
-            bool breakpoint = _session.StepFrame();
-            _ = Interlocked.Increment(ref _emulatedFrames);
-            if (breakpoint)
-            {
-                // The present timer sees BreakpointHit and updates the UI.
-                _isRunningFlag = false;
-                continue;
-            }
-
-            if (_isUnlimitedFlag)
-            {
-                next = Stopwatch.GetTimestamp();
-                continue;
-            }
-
-            // Read every frame: a PAL/NTSC profile change alters the rate while the loop runs.
-            long period = Stopwatch.Frequency / _session.FramesPerSecond;
-            next += period;
-            long remaining = next - Stopwatch.GetTimestamp();
-            if (remaining > 0)
-            {
-                _ = token.WaitHandle.WaitOne(TimeSpan.FromSeconds((double)remaining / Stopwatch.Frequency));
-            }
-            else if (remaining < -period * 4)
-            {
-                next = Stopwatch.GetTimestamp();
-            }
-        }
-    }
 
     private void OnLanguageChanged(object? sender, CultureInfo e)
     {
