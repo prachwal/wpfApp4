@@ -2016,4 +2016,5 @@
   <data name="Emulator_PrinterNeedsHle" xml:space="preserve"><value>Drukarka wymaga szybkiego trybu dysku: dokładny 1541 obsługuje magistralę IEC linia po linii.</value></data>
   <data name="Kaypro_PrinterTitle" xml:space="preserve"><value>Drukarka (Centronics, Epson FX-80)</value></data>
   <data name="Kaypro_PrinterStatus" xml:space="preserve"><value>Odebrano: {0} bajtów</value></data>
+  <data name="Serial_Device_Bbs" xml:space="preserve"><value>Lokalny BBS (tablica tekstowa)</value></data>
 </root>

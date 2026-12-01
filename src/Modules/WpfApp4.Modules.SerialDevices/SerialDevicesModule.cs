@@ -27,6 +27,7 @@ public sealed class SerialDevicesModule : IAppModule
         ArgumentNullException.ThrowIfNull(configuration);
         services.AddSingleton<ISerialPeripheralFactory, TerminalPeripheralFactory>();
         services.AddSingleton<ISerialPeripheralFactory, LoopbackPeripheralFactory>();
+        services.AddSingleton<ISerialPeripheralFactory, BbsPeripheralFactory>();
         services.AddSingleton<ISerialPeripheralFactory>(_ => new ModemPeripheralFactory(allowNetwork: false));
         var allowLocal = bool.TryParse(configuration[AllowLocalTargetsKey], out var value) && value;
         services.AddSingleton<ISerialPeripheralFactory>(_ => new ModemPeripheralFactory(allowNetwork: true, allowLocal));

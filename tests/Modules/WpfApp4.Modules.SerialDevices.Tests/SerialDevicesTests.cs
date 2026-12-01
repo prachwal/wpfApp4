@@ -260,14 +260,14 @@ public sealed class SerialDevicesTests
     }
 
     [Fact]
-    public void Module_RegistersFourDevices_AndNoScreen()
+    public void Module_RegistersItsDevices_AndNoScreen()
     {
         SerialDevicesModule module = new();
         ServiceCollection services = new();
         module.RegisterServices(services, new ConfigurationBuilder().Build());
         using var provider = services.BuildServiceProvider();
 
-        Assert.Equal(["terminal", "loopback", "modem", "modem-tcp"], provider.GetServices<ISerialPeripheralFactory>().Select(f => f.Id));
+        Assert.Equal(["terminal", "loopback", "bbs", "modem", "modem-tcp"], provider.GetServices<ISerialPeripheralFactory>().Select(f => f.Id));
         Assert.Empty(module.GetNavigationItems());
         Assert.Empty(module.GetResourceDictionaryUris());
         foreach (var factory in provider.GetServices<ISerialPeripheralFactory>())
