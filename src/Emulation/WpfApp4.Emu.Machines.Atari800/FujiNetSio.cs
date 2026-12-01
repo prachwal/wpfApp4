@@ -3,7 +3,7 @@ using WpfApp4.Emu.Abstractions;
 namespace WpfApp4.Emu.Machines.Atari800;
 
 /// <summary>Adapter systemowego SIO do lokalnego FujiNet-PC.</summary>
-internal sealed class FujiNetSio : IDisposable
+internal sealed partial class FujiNetSio : IDisposable
 {
     private readonly NetSioHub _hub;
     private readonly NetSioTransaction _transaction;

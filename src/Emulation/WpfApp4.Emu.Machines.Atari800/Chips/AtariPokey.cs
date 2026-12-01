@@ -47,7 +47,7 @@ public sealed class AtariPokey : IMemoryMapped, IAudioStreamSource, IAudioStream
     private bool _serialClockOutput, _serialOutputLine = true, _serialOutputPending, _serialTransmitting;
     private bool _twoToneOutput;
     private bool _serialInputLine = true, _serialClockInputLine = true, _serialReceiving, _serialReceiveHalfPhase;
-    private byte _serialOutputData, _serialShiftRegister, _serialBitsRemaining;
+    private byte _serialOutputData, _serialShiftRegister, _serialBitsRemaining, _serialByteOnLine;
     private byte _serialReceiveShiftRegister;
     private int _serialReceiveBitIndex = -1;
     private int _potScanCount;
@@ -79,6 +79,14 @@ public sealed class AtariPokey : IMemoryMapped, IAudioStreamSource, IAudioStream
 
     public void SetConsoleSpeakerSource(bool source) => _consoleSpeakerSource = source;
     public bool Irq => (_irqStatus & GetEffectiveIrqEnable()) != GetEffectiveIrqEnable();
+
+    /// <summary>A byte written to SEROUT has left the shift register (reported as its stop bit begins).</summary>
+    public event Action<byte>? SerialByteSent;
+
+    /// <summary>The transmit rate set by the timer that clocks the output: two underflows per bit.</summary>
+    public int SerialOutputBaud =>
+        (int)(_clockHz / (2 * Math.Max(1, GetAudioPeriod(IsSerialOutputClockedByTimer2() ? 1 : 3, _writeRegisters[8]))));
+
     public bool SerialOutputLine => (_writeRegisters[0x0F] & 0x08) != 0 ? _twoToneOutput : _serialOutputLine;
     public bool SerialClockOutput => _serialClockOutput;
     public bool SerialInputLine => _serialInputLine;
@@ -809,7 +817,7 @@ public sealed class AtariPokey : IMemoryMapped, IAudioStreamSource, IAudioStream
                 return;
             }
 
-            _serialShiftRegister = _serialOutputData;
+            _serialShiftRegister = _serialByteOnLine = _serialOutputData;
             _serialBitsRemaining = 9;
             _serialOutputPending = false;
             _serialTransmitting = true;
@@ -831,6 +839,7 @@ public sealed class AtariPokey : IMemoryMapped, IAudioStreamSource, IAudioStream
         {
             _serialOutputLine = true;
             _serialBitsRemaining = 0;
+            SerialByteSent?.Invoke(_serialByteOnLine);
             return;
         }
 
@@ -838,7 +847,7 @@ public sealed class AtariPokey : IMemoryMapped, IAudioStreamSource, IAudioStream
         _irqStatus &= 0xF7;
         if (_serialOutputPending)
         {
-            _serialShiftRegister = _serialOutputData;
+            _serialShiftRegister = _serialByteOnLine = _serialOutputData;
             _serialBitsRemaining = 9;
             _serialOutputPending = false;
             _serialTransmitting = true;

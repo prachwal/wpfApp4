@@ -74,7 +74,20 @@ public sealed class AtariSioDiskDrive : IFloppyDrive, IDevice
         _driveCpu.Eject();
     }
 
-    internal FujiNetSio? FujiNet { get; set; }
+    private FujiNetSio? _fujiNet;
+
+    /// <summary>The bus whose serial lines go to FujiNet; null for a drive on its own.</summary>
+    internal Atari800Bus? SerialBus { get; set; }
+
+    internal FujiNetSio? FujiNet
+    {
+        get => _fujiNet;
+        set
+        {
+            _fujiNet = value;
+            SerialBus?.AttachSio(value, () => HasDisk);
+        }
+    }
     internal CancellationToken SioCancellationToken { get; set; }
 
     public void Reset() => FujiNet?.Reset();

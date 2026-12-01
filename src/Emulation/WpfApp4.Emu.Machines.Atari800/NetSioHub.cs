@@ -19,6 +19,8 @@ internal sealed class NetSioHub : IAsyncDisposable
     private byte _sequence;
     private int _queued;
     private byte _clientCredit;
+    private int _speed = StandardBaud;
+    public const int StandardBaud = 19_200;
 
     public NetSioHub(int port = 9997)
     {
@@ -42,6 +44,34 @@ internal sealed class NetSioHub : IAsyncDisposable
             GrantCredit();
         }
         return packet;
+    }
+
+    public bool TryReceive([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out byte[]? packet)
+    {
+        if (!_incoming.Reader.TryRead(out packet)) return false;
+        lock (_gate)
+        {
+            _queued--;
+            GrantCredit();
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Tells FujiNet the rate of the bytes that follow: it garbles them when it differs from its own by more than 10%.
+    /// A new client assumes the standard 19200.
+    /// </summary>
+    public bool SetSpeed(int baud)
+    {
+        lock (_gate)
+        {
+            if (baud == _speed) return true;
+            var payload = new byte[4];
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(payload, baud);
+            if (!Send(0x80, payload)) return false;
+            _speed = baud;
+            return true;
+        }
     }
 
     public void ClearIncoming()
@@ -102,6 +132,7 @@ internal sealed class NetSioHub : IAsyncDisposable
             _client = sender;
             _lastSeen = DateTime.UtcNow;
             _clientCredit = Credit;
+            _speed = StandardBaud;
             Reply(sender, 0xC7, Credit);
             return;
         }

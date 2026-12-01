@@ -1,6 +1,6 @@
 # FujiNet dla Atari 800/XL przez NetSIO — projekt
 
-Status: **poziom A sprawdzony z prawdziwym FujiNet-PC** (CONFIG, dysk z karty SD, odczyt HTTP przez `N:`; zob. „Odbiór z prawdziwym FujiNet-PC”). Poziom B nie jest zaimplementowany.
+Status: **poziomy A i B sprawdzone z prawdziwym FujiNet-PC** (A: CONFIG, dysk z karty SD, odczyt HTTP przez `N:`; B: `N:` przez własną procedurę SIO; zob. „Odbiór z prawdziwym FujiNet-PC”).
 
 Legenda pewności: **[N]** dokument i kod `fujinet-emulator-bridge`, **[W]** kod `fujinet-firmware`,
 **[D]** decyzja projektowa, **[?]** niepotwierdzone.
@@ -75,7 +75,14 @@ też model procesora stacji 810, a POKEY ma linie szeregowe wejścia i wyjścia.
 | A (najpierw) | transakcja z pułapki `$E459` idzie przez NetSIO | programy używające systemu: start z dysku, CONFIG, `N:` przez system **[?]** |
 | B | bajty przez POKEY, linia COMMAND z PIA, PROCEED/INTERRUPT | programy z własnymi procedurami i przyspieszone SIO |
 
-Przed poziomem B trzeba sprawdzić, czy linia COMMAND i przerwania szeregowe POKEY są kompletne **[?]**.
+### Poziom B
+
+- **Wysyłanie:** POKEY zgłasza każdy wysłany bajt SEROUT, a szyna linię COMMAND (PIA CB2 ustawione jako wyjście w stanie niskim). Po zwolnieniu linii idzie ramka `11`, `02` (5 B), `18`; przed nią `80`, jeśli prędkość POKEY się zmieniła.
+- **Synchronizacja:** emulacja czeka na `81` (do 100 ms). Przy zapisie `81` niesie `write_size` (dane i suma); po tylu bajtach ostatni idzie jako `09` i emulator znów czeka [N][W]. Pozostałe bajty bez zaplanowanej synchronizacji idą jako `01`.
+- **Odbiór:** ACK trafia do SERIN po 850 µs i czasie jednego bajtu, kolejne bajty co `10 / prędkość` według `80` od FujiNet; POKEY zgłasza przerwanie szeregowe jak przy zwykłym odbiorze.
+- **PROCEED i INTERRUPT:** logika ujemna na CA1 i CB1 układu PIA; w spoczynku obie linie są w stanie wysokim.
+- **Lokalna D1:** gdy jest w niej dyskietka, ramki dla `$31` nie idą do FujiNet. Stacja lokalna działa tylko przez systemowe SIO, więc program z własną procedurą nie dostaje od niej odpowiedzi.
+- **Uproszczenia:** bajty trafiają do SERIN w całości, nie bit po bicie (program próbkujący linię danych przez SKSTAT bit 4 nie zadziała); różnica prędkości nie przekłamuje bajtów odbieranych; nie ma ponowień — to zadanie procedury SIO programu. Linii silnika magnetofonu (`20`/`21`) nie wysyłamy.
 Pierwszeństwo ma lokalny obraz: gdy w D1: jest dyskietka, jej obsługuje emulator, a przy pustej D1: polecenia idą do FujiNet. Pozostałe urządzenia i numery stacji zawsze idą do FujiNet.
 
 ## Zależność od FujiNet‑PC — główne ryzyko
@@ -89,7 +96,7 @@ Pierwszeństwo ma lokalny obraz: gdy w D1: jest dyskietka, jej obsługuje emulat
 
 ## Wątki i oczekiwanie na sieć
 
-Transakcja SIO czeka na odpowiedź w wątku emulacji, pod blokadą sesji, najdłużej przez czas z pola `DTIMLO`. Odczyty stanu FujiNet nie biorą tej blokady, a takt interfejsu czeka na nią najwyżej 20 ms i wtedy pomija odczyt kontrolera oraz odświeżenie debuggera. Inne operacje wymagające sesji (np. polecenia użytkownika lub MCP) mogą w tym czasie czekać. Zatrzymanie pętli (wyłączenie, reset, odłączenie FujiNet) anuluje oczekiwanie.
+Transakcja SIO poziomu A czeka na odpowiedź w wątku emulacji, pod blokadą sesji, najdłużej przez czas z pola `DTIMLO`; poziom B czeka tylko na synchronizację `81`, najwyżej 100 ms. Odczyty stanu FujiNet nie biorą tej blokady, a takt interfejsu czeka na nią najwyżej 20 ms i wtedy pomija odczyt kontrolera oraz odświeżenie debuggera. Inne operacje wymagające sesji (np. polecenia użytkownika lub MCP) mogą w tym czasie czekać. Zatrzymanie pętli (wyłączenie, reset, odłączenie FujiNet) anuluje oczekiwanie.
 
 W Windows wysyłka do zamkniętego portu UDP powoduje błąd `ConnectionReset` przy następnym odbiorze; hub go pomija i działa dalej. Nowy proces FujiNet‑PC na innym porcie źródłowym zostanie przyjęty dopiero po wygaśnięciu poprzedniego klienta (30 s).
 ## Bezpieczeństwo
@@ -127,6 +134,7 @@ Program: `fujinet.exe` z pakietu 2602.2 (poniżej; SHA-256 pakietu sprawdzone), 
 - **Ponawianie ramki polecenia:** FujiNet-PC celowo ignoruje pierwsze polecenie stanu przy starcie CONFIG. Procedura SIO systemu XL ponawia ramkę bez odpowiedzi (`CRETRI = 13`, „number of command frame retries” w listingu OS), więc pułapka `$E459` robi to samo. Bez tego Atari po zimnym starcie trafiało do `READY`. Nie są emulowane: ponowienie po NAK, ponowienie całej operacji (`DRETRI = 1`) ani odstępy czasowe między próbami.
 - **Etap 2:** CONFIG wstał, pokazał kartę SD; dysk testowy zamontowany w D1: (tylko do odczytu) uruchomił się po OPTION, a jego sektor startowy zapisał `$5A` pod `$0600`.
 - **Etap 3:** program startowy przez systemowe SIO (urządzenie `$71`: `O`, `S`, `R`, `C`) odczytał `N:HTTP://127.0.0.1:18080/hello.txt` z lokalnego serwera testowego. Wszystkie operacje zwróciły status 1, a 21 bajtów w pamięci Atari było zgodnych z plikiem; serwer zarejestrował `GET /hello.txt`. Sprawdzony był tylko HTTP GET bez translacji końców linii; program N: był tymczasowy i nie jest częścią repozytorium.
+- **Etap 4 (poziom B):** ten sam program `N:`, ale z własną procedurą SIO na rejestrach POKEY i PIA (odpytywanie IRQST przy wyłączonych przerwaniach IRQ), zamiast `SIOV`. Cztery operacje dały status 1, w tym otwarcie z 256-bajtową ramką danych; 21 bajtów zgodnych, bez ponowień ramki i bez przekroczeń czasu. FujiNet-PC zalogował prędkość emulatora 19040. Program był tymczasowy i nie jest częścią repozytorium. Szybkiego SIO (prędkości powyżej 19200) nie sprawdzono.
 - **Niesprawdzone:** zapis na dyskach FujiNet, hosty TNFS w internecie, pozostałe protokoły `N:`, drukarka, modem, CP/M i inne profile Atari.
 
 ## Uzupełnienie przed implementacją

@@ -37,7 +37,7 @@ public static class Atari800Machine
     private static BuiltMachine Create(Atari800Bus bus, string profileName, string modelName,
         Atari810FirmwareRevision driveFirmware)
     {
-        var drive = new AtariSioDiskDrive(bus.ClockHz, driveFirmware);
+        var drive = new AtariSioDiskDrive(bus.ClockHz, driveFirmware) { SerialBus = bus };
         var cpu = new Cpu6502(new Atari800CpuBus(bus));
         var core = new Atari800CpuCore(cpu, bus, profileName, modelName);
         var machine = new Machine(core, bus, [bus, drive], new MachineTiming(bus.ClockHz));

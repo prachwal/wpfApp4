@@ -163,9 +163,54 @@ public sealed class Atari800Bus : IBus, IDevice, IMachineFrameDisplay<Atari800Fr
         }
     }
 
+    private FujiNetSio? _sio;
+    private bool _sioCommand;
+
+    /// <summary>
+    /// Level B: connects the serial lines (POKEY bytes, PIA command line) to FujiNet-PC, for programs with their own
+    /// SIO routine. <paramref name="localD1"/> says whether D1: belongs to a local disk.
+    /// </summary>
+    internal void AttachSio(FujiNetSio? sio, Func<bool> localD1)
+    {
+        lock (_gate)
+        {
+            if (_sio is not null) Pokey.SerialByteSent -= _sio.OnByteSent;
+            _sio = sio;
+            _sioCommand = false;
+            if (sio is null) return;
+            RaiseSioInputs();
+            sio.BeginSerial(localD1);
+            Pokey.SerialByteSent += sio.OnByteSent;
+        }
+    }
+
+    internal void DeliverSerialByte(byte value)
+    {
+        lock (_gate) Pokey.SetSerialInput(value);
+    }
+
+    // PROCEED and INTERRUPT idle high on the SIO connector, and the command line floats high after a PIA reset.
+    private void RaiseSioInputs()
+    {
+        _sioCommand = false;
+        Pia.SetCa1(true);
+        Pia.SetCb1(true);
+    }
+
+    // The command line is low (asserted) only while CB2 drives it; after a reset it floats high.
+    private void ReportSioCommand()
+    {
+        var asserted = Pia.Cb2OutputEnabled && !Pia.Cb2;
+        if (asserted == _sioCommand) return;
+        _sioCommand = asserted;
+        _sio!.OnCommandLine(asserted);
+    }
+
     public void Advance(long cycles)
     {
         if (cycles <= 0) return;
+        // Outside the bus lock: it may wait for FujiNet's synchronisation response.
+        _sio?.ProcessSerial(this, cycles);
         lock (_gate)
         {
             Antic.Advance(cycles);
@@ -197,6 +242,11 @@ public sealed class Atari800Bus : IBus, IDevice, IMachineFrameDisplay<Atari800Fr
             if (_xl)
                 for (var paddle = 4; paddle < 8; paddle++) Pokey.SetPaddle(paddle, 229);
             Pia.Reset();
+            if (_sio is not null)
+            {
+                RaiseSioInputs();
+                _sio.ResetSerial();
+            }
             Keyboard.Reset();
             _leftCartridge?.Reset();
             _rightCartridge?.Reset();
@@ -214,6 +264,7 @@ public sealed class Atari800Bus : IBus, IDevice, IMachineFrameDisplay<Atari800Fr
             {
                 Antic.ResetForSystemButton();
                 Pia.Reset();
+                if (_sio is not null) RaiseSioInputs();
                 UpdateJoystickInputs();
                 return;
             }
@@ -328,7 +379,12 @@ public sealed class Atari800Bus : IBus, IDevice, IMachineFrameDisplay<Atari800Fr
             return;
         }
         if (address is >= 0xD200 and <= 0xD2FF) { Pokey.Write((uint)(address & 0x0F), value); return; }
-        if (address is >= 0xD300 and <= 0xD3FF) { Pia.Write(PiaRegister(address), value); return; }
+        if (address is >= 0xD300 and <= 0xD3FF)
+        {
+            Pia.Write(PiaRegister(address), value);
+            if (_sio is not null) ReportSioCommand();
+            return;
+        }
         if (address is >= 0xD400 and <= 0xD4FF) { Antic.Write((uint)(address & 0x0F), value); return; }
         if (address is >= 0xD500 and <= 0xD5FF)
         {

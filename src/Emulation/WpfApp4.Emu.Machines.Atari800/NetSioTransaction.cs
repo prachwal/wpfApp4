@@ -8,6 +8,7 @@ internal sealed class NetSioTransaction(NetSioHub hub)
     // command of the CONFIG boot. Not emulated: the retry after a NAK and the device retry (DRETRI = 1).
     private const int CommandFrameRetries = 13;
     private byte _sequence;
+    private int _writeSize;
     private readonly Queue<byte> _bytes = new();
 
     public async Task<int> ExecuteAsync(byte device, byte command, byte aux1, byte aux2,
@@ -19,6 +20,8 @@ internal sealed class NetSioTransaction(NetSioHub hub)
         {
             _bytes.Clear();
             hub.ClearIncoming();
+            // A program with its own SIO routine (level B) may have left another speed behind.
+            if (!hub.SetSpeed(NetSioHub.StandardBaud)) return 138;
             byte[] frame = [device, command, aux1, aux2, 0];
             frame[4] = Checksum(frame.AsSpan(0, 4));
             byte ack = 0;
@@ -55,6 +58,19 @@ internal sealed class NetSioTransaction(NetSioHub hub)
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return 138; }
     }
 
+    /// <summary>
+    /// Sends <paramref name="type"/> with <paramref name="prefix"/> and a new synchronisation number, and waits up to
+    /// 100 ms for the response. Ack is 0 when nobody takes the command. WriteSize is the number of bytes (data and
+    /// checksum) after which the next synchronisation is due.
+    /// </summary>
+    public async Task<(byte Ack, int WriteSize)> SynchronizeAsync(byte type, byte[] prefix, CancellationToken cancellationToken)
+    {
+        byte sequence = _sequence++;
+        if (!hub.Send(type, [.. prefix, sequence])) return (0, 0);
+        byte ack = await WaitForSyncAsync(sequence, cancellationToken).ConfigureAwait(false);
+        return (ack, ack == 0 ? 0 : _writeSize);
+    }
+
     private async Task<byte> WaitForSyncAsync(byte sequence, CancellationToken cancellationToken)
     {
         using var syncTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -65,7 +81,11 @@ internal sealed class NetSioTransaction(NetSioHub hub)
             {
                 byte[] packet = await hub.ReceiveAsync(syncTimeout.Token).ConfigureAwait(false);
                 if (packet.Length >= 6 && packet[0] == 0x81 && packet[1] == sequence)
-                    return packet[2] == 1 ? packet[3] : (byte)0;
+                {
+                    if (packet[2] != 1) return 0;
+                    _writeSize = packet[4] | packet[5] << 8;
+                    return packet[3];
+                }
             }
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return 0; }
