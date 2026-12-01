@@ -1,0 +1,2 @@
+# Raw printer commands must keep their exact bytes on every platform.
+*.prn binary

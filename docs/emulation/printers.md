@@ -10,7 +10,7 @@ Parsery pochodzą z repozytorium `prachwal/c64print` (licencja MIT, ten sam auto
 |---|---|
 | `Mps801` (w `Interpreter.cs`), `Mps803Parser`, `Nl10Parser`, `Fx80Parser` (FX-80 i FX-100), `Plotter1520` | `src/Emulation/WpfApp4.Emu.Devices.Printers` |
 | `PrinterSession` (wydruk w kawałkach) | bez zmian |
-| testy parserów i sesji | `tests/Emulation/WpfApp4.Emu.Devices.Printers.Tests` (61 testów) |
+| testy parserów i sesji | `tests/Emulation/WpfApp4.Emu.Devices.Printers.Tests` oraz przykładowe strumienie bajtów w `Examples/` |
 
 Zmiana: **SkiaSharp zastąpiony własnym rastrem** `PageBitmap` (paleta 8-bitowa: papier, tusz i pisaki plotera) z zapisem PNG. Parsery potrzebowały tylko wypełniania prostokątów, grubych linii przerywanych i pliku PNG, więc aplikacja nie zyskała nowej zależności ani natywnych bibliotek. Plotter nie jest już antyaliasowany, więc jego PNG różni się od oryginału na krawędziach linii.
 
@@ -71,6 +71,8 @@ Kaypro II i 4 mają port równoległy Centronics: bajt trafia na port 08h, strob
 - Surowy zapis nie zachowuje zmian adresu wtórnego IEC. Przy podłączeniu do maszyny adres wtórny jest znany, więc ten problem dotyczy tylko plików.
 
 ## Źródła
+
+Szczegóły (sumy kontrolne dokumentów, przypięty commit VICE, rozbieżności w instrukcjach, dane wzorcowe testów) są w [printers-evidence.md](printers-evidence.md).
 
 Instrukcje i dokumentacja, które posłużyły do implementacji (nie kopiujemy ich treści):
 
