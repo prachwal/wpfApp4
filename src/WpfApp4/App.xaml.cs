@@ -80,6 +80,9 @@ public sealed partial class App : Application, IDisposable
                 themeService.CurrentTheme,
                 localizationService.CurrentCulture.Name);
 
+            // The printout of a machine can fill the screen in a window of its own.
+            WpfApp4.ViewModels.PrintoutPreviewViewModel.FullScreenOpener = WpfApp4.Views.PrintoutFullScreen.Open;
+
             MainWindow mainWindow = _host.Services.GetRequiredService<MainWindow>();
             MainWindow = mainWindow;
             mainWindow.Show();

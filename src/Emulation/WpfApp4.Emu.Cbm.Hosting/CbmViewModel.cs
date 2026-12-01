@@ -34,6 +34,7 @@ public abstract partial class CbmViewModel :
     private readonly string _prefix;
     private readonly WinMmPcmPlayer? _player;
     private bool _allowDiskWrites;
+    private readonly PrintoutPreviewViewModel _printout;
 
     protected CbmViewModel(
         CbmEmulatorSession session,
@@ -52,6 +53,7 @@ public abstract partial class CbmViewModel :
         SerialLink link = new(serialDevices ?? []);
         session.SerialSocket.Link = link;
         Serial = new SerialPortViewModel(link, localizationService, () => session.HasSerialPort);
+        _printout = session.SupportsIecPrinter ? new PrintoutPreviewViewModel(this, localizationService) : PrintoutPreviewViewModel.Unavailable;
 
         // Only the running application has a sound card to feed; tests read the samples themselves.
         if (Application.Current is not null)
@@ -143,6 +145,12 @@ public abstract partial class CbmViewModel :
         : string.Empty;
 
     public IReadOnlyList<string> SavePrintout(string filePath) => _session.SavePrintout(filePath);
+
+    public IReadOnlyList<PrintoutPage> RenderPrintout() => _session.RenderPrintout();
+
+    public byte[] RawPrintout() => _session.RawPrintout();
+
+    public override PrintoutPreviewViewModel Printout => _printout;
 
     public void ClearPrintout()
     {

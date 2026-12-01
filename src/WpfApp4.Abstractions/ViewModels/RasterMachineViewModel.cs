@@ -513,8 +513,12 @@ public abstract partial class RasterMachineViewModel :
         _fpsWatch.Restart();
         UpdateTelemetry(_session.TotalCycles, fps);
         RefreshDebugger();
+        Printout.Refresh();
         OnMachineTick();
     }
+
+    /// <summary>The printout tab next to the monitor; a machine with a printer overrides it, the others never show it.</summary>
+    public virtual PrintoutPreviewViewModel Printout => PrintoutPreviewViewModel.Unavailable;
 
     /// <summary>Clock, emulated frames per second (with the share of full speed) and cycles run.</summary>
     public static string FormatTelemetry(int clockHz, double fps, int nominalFps, long cycles) => string.Create(

@@ -1,3 +1,4 @@
+using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Devices.Serial;
 
 namespace WpfApp4.Emu.Devices.Printers;
@@ -129,6 +130,23 @@ public sealed class IecPrinter : ICbmIecDevice
         foreach (var item in events) stream.Write(item.Data);
         stream.Position = 0;
         return PrinterInterpreter.Render(stream, options);
+    }
+
+    /// <summary>The pages of everything received so far as PNG files, for a preview or an export.</summary>
+    public IReadOnlyList<PrintoutPage> RenderPages(PaperKind paper = PaperKind.A4, int dpi = 150)
+    {
+        using RenderResult result = Render(dpi, paper);
+        return PrintoutPages.From(result, dpi);
+    }
+
+    /// <summary>Every byte received, channel by channel in the order they arrived (names sent with OPEN are not data).</summary>
+    public byte[] RawData()
+    {
+        lock (_sync)
+        {
+            Flush();
+            return [.. _events.SelectMany(item => item.Data)];
+        }
     }
 
     private void Flush()

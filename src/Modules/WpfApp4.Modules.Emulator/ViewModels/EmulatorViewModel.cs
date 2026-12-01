@@ -206,6 +206,13 @@ public sealed partial class EmulatorViewModel :
 
     public IReadOnlyList<string> SavePrintout(string filePath) => _session.SavePrintout(filePath);
 
+    public IReadOnlyList<PrintoutPage> RenderPrintout() => _session.RenderPrintout();
+
+    public byte[] RawPrintout() => _session.RawPrintout();
+
+    /// <summary>The printout tab next to the monitor; it is there while a printer is attached.</summary>
+    public PrintoutPreviewViewModel Printout { get; }
+
     public void ClearPrintout()
     {
         _session.ClearPrintout();
@@ -300,6 +307,7 @@ public sealed partial class EmulatorViewModel :
             () => true,
             interfaceSelector: this,
             interfaceNameKeys: SerialInterfaceNameKeys);
+        Printout = new PrintoutPreviewViewModel(this, localizationService);
         _audioPlayer = new WinMmPcmPlayer(_session.ReadAudioSamples, _session.AudioSampleRate, "C64-SidAudio");
 
         AvailableRegions = [TvStandard.Pal, TvStandard.Ntsc];
@@ -1081,6 +1089,7 @@ public sealed partial class EmulatorViewModel :
         OnPropertyChanged(nameof(IsRrNetAttached));
         OnPropertyChanged(nameof(CanAttachRrNet));
         OnPropertyChanged(nameof(PrinterStatusText));
+        Printout.Refresh();
     }
 
     private void OnUserSettingsChanged(object? sender, Configuration.UserSettings settings)

@@ -45,10 +45,9 @@ public abstract partial class CbmEmulatorSession
         }
     }
 
-    /// <summary>Writes one PNG per page next to <paramref name="filePath"/> (<c>name-0001.png</c>...); empty when nothing was printed.</summary>
-    public IReadOnlyList<string> SavePrintout(string filePath)
+    /// <summary>The pages of everything printed so far, drawn now; empty when nothing was printed.</summary>
+    public IReadOnlyList<PrintoutPage> RenderPrintout()
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         IecPrinter? printer;
         PrinterProfile? profile;
         lock (Sync)
@@ -56,21 +55,23 @@ public abstract partial class CbmEmulatorSession
             printer = _printer;
             profile = _printerProfile;
         }
-        if (printer is null || profile is null || printer.BytesReceived == 0) return [];
-        using RenderResult result = printer.Render(paper: profile.Paper);
-        string full = Path.GetFullPath(filePath);
-        string directory = Path.GetDirectoryName(full)!;
-        string stem = Path.GetFileNameWithoutExtension(full);
-        Directory.CreateDirectory(directory);
-        var files = new List<string>();
-        for (int index = 0; index < result.Pages.Count; index++)
-        {
-            string file = Path.Combine(directory, $"{stem}-{index + 1:D4}.png");
-            using FileStream stream = new(file, FileMode.Create, FileAccess.Write);
-            result.Pages[index].WritePng(stream);
-            files.Add(file);
-        }
-        return files;
+
+        return printer is null || profile is null || printer.BytesReceived == 0 ? [] : printer.RenderPages(profile.Paper);
+    }
+
+    /// <summary>The bytes the printer received.</summary>
+    public byte[] RawPrintout()
+    {
+        IecPrinter? printer;
+        lock (Sync) printer = _printer;
+        return printer?.RawData() ?? [];
+    }
+
+    /// <summary>Writes one PNG per page next to <paramref name="filePath"/> (<c>name-0001.png</c>...); empty when nothing was printed.</summary>
+    public IReadOnlyList<string> SavePrintout(string filePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        return PrintoutExporter.SavePng(RenderPrintout(), filePath);
     }
 
     public void ClearPrintout()

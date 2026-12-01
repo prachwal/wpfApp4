@@ -2017,4 +2017,18 @@
   <data name="Kaypro_PrinterTitle" xml:space="preserve"><value>Printer (Centronics, Epson FX-80)</value></data>
   <data name="Kaypro_PrinterStatus" xml:space="preserve"><value>Received: {0} bytes</value></data>
   <data name="Serial_Device_Bbs" xml:space="preserve"><value>Local BBS (text board)</value></data>
+  <data name="Printout_TabMonitor" xml:space="preserve"><value>Monitor</value></data>
+  <data name="Printout_TabPrintout" xml:space="preserve"><value>Printout</value></data>
+  <data name="Printout_PageText" xml:space="preserve"><value>Page {0} of {1}</value></data>
+  <data name="Printout_FitPage" xml:space="preserve"><value>Whole page</value></data>
+  <data name="Printout_FitWidth" xml:space="preserve"><value>Page width</value></data>
+  <data name="Printout_Export" xml:space="preserve"><value>Export…</value></data>
+  <data name="Printout_ExportTitle" xml:space="preserve"><value>Export the printout</value></data>
+  <data name="Printout_ExportFilter" xml:space="preserve"><value>PNG pages (*.png)|*.png|PDF document (*.pdf)|*.pdf|Printer data (*.prn)|*.prn</value></data>
+  <data name="Printout_Exported" xml:space="preserve"><value>Exported files: {0}</value></data>
+  <data name="Printout_ExportFailed" xml:space="preserve"><value>The printout could not be exported: {0}</value></data>
+  <data name="Printout_Nothing" xml:space="preserve"><value>Nothing has been printed yet.</value></data>
+  <data name="Printout_FullScreen" xml:space="preserve"><value>Full screen</value></data>
+  <data name="Printout_CloseFullScreen" xml:space="preserve"><value>Close (Esc)</value></data>
+  <data name="Printout_Empty" xml:space="preserve"><value>Nothing printed yet. Print from the computer to see the pages here.</value></data>
 </root>

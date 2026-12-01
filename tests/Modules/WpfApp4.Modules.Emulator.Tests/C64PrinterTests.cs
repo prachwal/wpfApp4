@@ -1,4 +1,5 @@
 using System.IO;
+using WpfApp4.Emu.Abstractions;
 using WpfApp4.Modules.Emulator.Services;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
@@ -72,6 +73,23 @@ public sealed class C64PrinterTests
         Run(session, 400);
 
         Assert.Equal(2, session.PrinterStatus?.BytesReceived);
+    }
+
+    [C64RealRomFact]
+    public void ThePreviewGetsPagesAndTheRawBytesFromTheKernalsPrintout()
+    {
+        using C64EmulatorSession session = Booted();
+        Assert.True(session.SetPrinter("mps801"));
+        Assert.Empty(session.RenderPrintout());
+        session.TypeAscii("OPEN4,4:PRINT#4,\"HI\":CLOSE4\r");
+        Run(session, 400);
+
+        PrintoutPage page = Assert.Single(session.RenderPrintout());
+
+        Assert.Equal(new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G' }, page.Png[..4]);
+        Assert.Equal(new byte[] { 0x48, 0x49, 0x0D }, session.RawPrintout());
+        session.ClearPrintout();
+        Assert.Empty(session.RawPrintout());
     }
 
     [C64RealRomFact]
@@ -157,6 +175,26 @@ public sealed class C64PrinterViewModelTests
         Assert.Equal("fx80", session.PrinterStatus?.ProfileId);
         vm.PrinterId = string.Empty;
         Assert.Null(session.PrinterStatus);
+    }
+
+    [Fact]
+    public async Task TheTabAppearsWithThePrinterAndShowsWhatWasPrinted()
+    {
+        using var session = new C64EmulatorSession();
+        using var vm = CreateViewModel(session);
+        await vm.Printout.RefreshAsync();
+        Assert.False(vm.Printout.IsAvailable);
+        Assert.True(vm.Printout.ShowMonitor);
+
+        Assert.True(vm.SetExpansionAttached("printer-mps801", true));
+        await vm.Printout.RefreshAsync();
+
+        Assert.True(vm.Printout.IsAvailable);
+        Assert.Empty(vm.RenderPrintout());
+        Assert.Empty(vm.RawPrintout());
+        Assert.True(vm.SetExpansionAttached("printer-mps801", false));
+        await vm.Printout.RefreshAsync();
+        Assert.False(vm.Printout.IsAvailable);
     }
 
     [Exact1541RomFact]

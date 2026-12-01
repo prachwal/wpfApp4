@@ -66,6 +66,18 @@ Kaypro II i 4 mają port równoległy Centronics: bajt trafia na port 08h, strob
 - **Poprawka magistrali:** przed tą zmianą emulator brał za strob bit 3, za gotowość bit 6, a za silnik napędu bit 4. ROM używa bitu 5 jako silnika (niski = włączony), bitu 6 jako dzwonka, bitu 3 jako gotowości drukarki i bitu 4 jako strobu, więc program drukujący (PIP, Ctrl+P) nigdy nie dostawał gotowej drukarki. Odczyt bitu 6 zwraca teraz stan dzwonka, a nie flagę drukarki.
 - **Ograniczenia:** zapis stanu maszyny nie obejmuje wydruku; zmiana modelu (profilu) rozpoczyna nową kartkę. Strob liczy się na zboczu narastającym, po ustawieniu danych na porcie 08h.
 
+## Podgląd wydruku
+
+Gdy do komputera jest podłączona drukarka, obok monitora pojawia się karta **Wydruk** (pasek „Monitor | Wydruk” nad ekranem). W Kaypro jest ona zawsze, bo jego drukarka jest zawsze podłączona; w PET-ie i maszynach bez drukarki nie ma jej wcale. Karta jest w widokach C64, VIC-20, Plus/4 i Kaypro.
+
+- **Strony:** podgląd pokazuje jedną stronę na raz, z przyciskami ◀ ▶ i napisem „Strona n z m”. Strony są rysowane od nowa tylko wtedy, gdy karta jest otwarta i zadanie się zmieniło (liczba bajtów lub drukarka), w tle, więc emulacja nie zwalnia.
+- **Powiększenie:** „Cała strona”, „Szerokość strony”, 100% oraz − i + (25%, 50%, 75%, 100%, 125%, 150%, 200%, 300%, 400%); większą stronę przewija się suwakami. 100% to jeden piksel strony na jeden piksel ekranu.
+- **Pełny ekran:** przycisk „Pełny ekran” otwiera okno bez ramki na cały ekran z tym samym podglądem; zamyka je Esc, F11 lub „Zamknij (Esc)”. Okno dzieli stan (stronę, powiększenie) z kartą.
+- **Eksport:** „Eksportuj…” zapisuje całe zadanie: strony PNG (`nazwa-0001.png`…), jeden PDF (strona o rozmiarze papieru) albo surowe bajty, które wysłał program (`.prn`); format wybiera rozszerzenie. PDF osadza skompresowane piksele PNG bez zmian w przestrzeni indeksowanej, więc jest mniej więcej tak duży jak PNG. Sprawdzony w czytniku PDF Windows (`Windows.Data.Pdf`) i testem struktury (tablica `xref`).
+- **Automatyzacja:** identyfikatory `MachineMonitorTab`, `MachinePrintoutTab`, `PrintoutPageImage`, `PrintoutPageText`, `PrintoutZoomText`, `PrintoutExportButton`, `PrintoutFullScreenButton`, `PrintoutStatusText`; stan zadania i zapis stron jest też w MCP (`printer`, `printer_save`).
+
+Ograniczenia: podgląd jest migawką całego zadania (nie przewija się razem z drukowaniem), pokazuje papier jako białą kartkę bez perforacji i marginesów fizycznych, a eksport PDF nie ma tekstu do zaznaczania (strona jest obrazem). Tryb pełnoekranowy to okno maksymalizowane bez ramki, nie wyłączny tryb ekranu, więc pasek zadań może zostać widoczny.
+
 ## Czego nie wiemy
 
 - Żaden parser nie był porównany z prawdziwą drukarką ani z wydrukiem referencyjnym z VICE. Testy są autorskie i ustalają tylko brak regresji.

@@ -97,3 +97,52 @@ public sealed class IecPrinterTests
         Assert.Empty(result.Pages);
     }
 }
+
+public sealed class IecPrinterPagesTests
+{
+    private static IecPrinter Printed(PrinterKind kind, int device, byte secondary, params byte[] data)
+    {
+        var printer = new IecPrinter(device, kind);
+        printer.OpenForHostWrite(secondary, openCommand: false);
+        foreach (byte value in data) printer.Write(value);
+        printer.CloseChannel();
+        return printer;
+    }
+
+    [Fact]
+    public void RenderPagesGivesPngPagesWithTheirSizeAndDpi()
+    {
+        IecPrinter printer = Printed(PrinterKind.Mps801, 4, 0, [.. "HELLO\r"u8]);
+
+        var page = Assert.Single(printer.RenderPages(PaperKind.A4, dpi: 72));
+
+        Assert.Equal(72, page.Dpi);
+        Assert.Equal(new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G' }, page.Png[..4]);
+        using var rendered = printer.Render(dpi: 72);
+        Assert.Equal(rendered.Pages[0].Width, page.Width);
+        Assert.Equal(rendered.Pages[0].Height, page.Height);
+    }
+
+    [Fact]
+    public void ANewJobHasNoPages()
+    {
+        Assert.Empty(new IecPrinter(4, PrinterKind.Mps801).RenderPages(PaperKind.A4));
+    }
+
+    [Fact]
+    public void RawDataIsEverythingThePrinterReceivedInOrder()
+    {
+        var printer = new IecPrinter(6, PrinterKind.Commodore1520);
+        printer.OpenForHostWrite(2, openCommand: false);
+        printer.Write((byte)'3');
+        printer.Write(13);
+        printer.CloseChannel();
+        printer.OpenForHostWrite(1, openCommand: false);
+        foreach (byte value in "D1,1\r"u8) printer.Write(value);
+        printer.CloseChannel();
+
+        Assert.Equal([(byte)'3', 13, .. "D1,1\r"u8], printer.RawData());
+        printer.Clear();
+        Assert.Empty(printer.RawData());
+    }
+}

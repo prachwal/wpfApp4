@@ -20,5 +20,6 @@ public sealed class PetPrinterTests
         Assert.DoesNotContain(vm.Expansions, expansion => expansion.Id.StartsWith("printer-", StringComparison.Ordinal));
         Assert.False(vm.SetExpansionAttached("printer-mps801", true));
         Assert.Null(vm.PrinterStatus);
+        Assert.Same(PrintoutPreviewViewModel.Unavailable, vm.Printout); // no tab beside the monitor
     }
 }

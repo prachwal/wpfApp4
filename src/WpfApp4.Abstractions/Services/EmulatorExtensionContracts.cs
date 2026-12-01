@@ -1,3 +1,5 @@
+using WpfApp4.Emu.Abstractions;
+
 namespace WpfApp4.Services;
 
 /// <summary>
@@ -105,6 +107,12 @@ public interface IEmulatorPrinterController
 
     /// <summary>Forgets what was printed, as tearing off the paper.</summary>
     void ClearPrintout();
+
+    /// <summary>The pages of everything printed so far, drawn now; empty when nothing was printed. Costs a render, so a preview asks only when the job changed.</summary>
+    IReadOnlyList<PrintoutPage> RenderPrintout();
+
+    /// <summary>The bytes the printer received, as a program sent them.</summary>
+    byte[] RawPrintout();
 }
 
 /// <summary>Ostatnie polecenie i stan emulowanego adaptera WiC64.</summary>

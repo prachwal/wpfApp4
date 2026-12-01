@@ -45,6 +45,23 @@ public sealed class Vic20PrinterTests
         Assert.False(vm.SetExpansionAttached("printer-laserjet", true));
     }
 
+    [Fact]
+    public async Task TheTabAppearsWithThePrinter()
+    {
+        using Vic20EmulatorSession session = new(_ => null);
+        using Vic20ViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService());
+        await vm.Printout.RefreshAsync();
+        Assert.False(vm.Printout.IsAvailable);
+
+        Assert.True(vm.SetExpansionAttached("printer-fx80", true));
+        await vm.Printout.RefreshAsync();
+
+        Assert.True(vm.Printout.IsAvailable);
+        Assert.Same(vm.Printout, vm.Printout); // one preview per machine copy
+        Assert.NotSame(WpfApp4.ViewModels.PrintoutPreviewViewModel.Unavailable, vm.Printout);
+        Assert.Empty(vm.RenderPrintout());
+    }
+
     /// <summary>The VIC-20 KERNAL's serial routines talk to device 4: OPEN, PRINT# and CLOSE reach the printer as bytes.</summary>
     [Vic20RomFact]
     public void Kernal_PrintsToDevice4_AndTheSheetIsSavedAsPng()

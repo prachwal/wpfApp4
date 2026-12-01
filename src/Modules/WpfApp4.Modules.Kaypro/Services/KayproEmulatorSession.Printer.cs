@@ -1,4 +1,5 @@
 using System.IO;
+using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Machines.Kaypro;
 using WpfApp4.Services;
@@ -30,26 +31,24 @@ public sealed partial class KayproEmulatorSession
             ? new PrinterStatus(PrinterProfileId, PrinterProfiles.Find(PrinterProfileId)!.Name, null, printer.CapturedBytes, printer.CaptureOverflowed)
             : null;
 
+    /// <summary>The pages of everything printed so far, drawn now; empty when nothing was printed.</summary>
+    public IReadOnlyList<PrintoutPage> RenderPrintout()
+    {
+        if (PrinterDevice is not { } printer || printer.CapturedBytes == 0) return [];
+        const int dpi = 150;
+        using var input = new MemoryStream(printer.CapturedData());
+        using RenderResult result = PrinterInterpreter.Render(input, new RenderOptions(PrinterKind.Fx80, Dpi: dpi));
+        return PrintoutPages.From(result, dpi);
+    }
+
+    /// <summary>The bytes the printer received.</summary>
+    public byte[] RawPrintout() => PrinterDevice?.CapturedData() ?? [];
+
     /// <summary>Writes one PNG per page next to <paramref name="filePath"/> (<c>name-0001.png</c>...); empty when nothing was printed.</summary>
     public IReadOnlyList<string> SavePrintout(string filePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
-        if (PrinterDevice is not { } printer || printer.CapturedBytes == 0) return [];
-        using var input = new MemoryStream(printer.CapturedData());
-        using RenderResult result = PrinterInterpreter.Render(input, new RenderOptions(PrinterKind.Fx80, Dpi: 150));
-        string full = Path.GetFullPath(filePath);
-        string directory = Path.GetDirectoryName(full)!;
-        string stem = Path.GetFileNameWithoutExtension(full);
-        Directory.CreateDirectory(directory);
-        var files = new List<string>();
-        for (int index = 0; index < result.Pages.Count; index++)
-        {
-            string file = Path.Combine(directory, $"{stem}-{index + 1:D4}.png");
-            using FileStream stream = new(file, FileMode.Create, FileAccess.Write);
-            result.Pages[index].WritePng(stream);
-            files.Add(file);
-        }
-        return files;
+        return PrintoutExporter.SavePng(RenderPrintout(), filePath);
     }
 
     public void ClearPrintout() => PrinterDevice?.ClearCapture();

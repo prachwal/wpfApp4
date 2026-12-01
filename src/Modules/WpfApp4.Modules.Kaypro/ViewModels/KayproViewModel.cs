@@ -10,6 +10,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using WpfApp4.Configuration;
+using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Machines.Kaypro;
 using WpfApp4.Modules.Kaypro.Behaviors;
 using WpfApp4.Modules.Kaypro.Services;
@@ -71,6 +72,7 @@ public sealed partial class KayproViewModel :
         SerialLink serialLink = new(serialDevices ?? []);
         session.SerialSocket.Link = serialLink;
         Serial = new SerialPortViewModel(serialLink, localizationService, () => true);
+        Printout = new PrintoutPreviewViewModel(this, localizationService);
         _audioPlayer = new WinMmPcmPlayer(_session.ReadAudioSamples, _session.AudioSampleRate, "Kaypro-Audio");
 
         AvailableSpeedModes = [SpeedRealtime, SpeedUnlimited];
@@ -654,6 +656,13 @@ public sealed partial class KayproViewModel :
 
     public IReadOnlyList<string> SavePrintout(string filePath) => _session.SavePrintout(filePath);
 
+    public IReadOnlyList<PrintoutPage> RenderPrintout() => _session.RenderPrintout();
+
+    public byte[] RawPrintout() => _session.RawPrintout();
+
+    /// <summary>The printout tab next to the monitor: the Kaypro's printer is always cabled, so the tab is always there.</summary>
+    public PrintoutPreviewViewModel Printout { get; }
+
     public void ClearPrintout()
     {
         _session.ClearPrintout();
@@ -689,6 +698,7 @@ public sealed partial class KayproViewModel :
     private void RefreshPeripheralState()
     {
         OnPropertyChanged(nameof(PrinterStatusText));
+        Printout.Refresh();
         string? pathA = _session.MountedDiskPathA;
         HasDiskAInserted = !string.IsNullOrWhiteSpace(pathA);
         MountedDiskAName = HasDiskAInserted

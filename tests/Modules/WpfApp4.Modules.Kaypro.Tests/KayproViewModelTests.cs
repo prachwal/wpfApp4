@@ -176,7 +176,7 @@ public sealed class KayproViewModelTests
     }
 
     [Fact]
-    public void KayproViewModel_ExposesThePrinterToMcpAndTheCommands()
+    public async Task KayproViewModel_ExposesThePrinterToMcpAndTheCommands()
     {
         using KayproEmulatorSession session = new();
         using KayproViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService());
@@ -193,9 +193,18 @@ public sealed class KayproViewModelTests
         Assert.Equal(2, printer.PrinterStatus?.BytesReceived);
         Assert.Equal("Kaypro_PrinterStatus:2", vm.PrinterStatusText);
 
+        // The printout tab: the Kaypro's printer is always cabled, so the tab is there and draws what was printed.
+        vm.Printout.SelectPrintoutCommand.Execute(null);
+        await vm.Printout.RefreshAsync();
+        Assert.True(vm.Printout.IsAvailable);
+        Assert.Single(vm.Printout.Pages);
+        Assert.Equal(new byte[] { (byte)'H', (byte)'I' }, printer.RawPrintout());
+
         vm.NewSheetCommand.Execute(null);
 
         Assert.Equal(0, printer.PrinterStatus?.BytesReceived);
+        await vm.Printout.RefreshAsync();
+        Assert.Empty(vm.Printout.Pages);
     }
 
     [Fact]

@@ -2017,4 +2017,18 @@
   <data name="Kaypro_PrinterTitle" xml:space="preserve"><value>Drukarka (Centronics, Epson FX-80)</value></data>
   <data name="Kaypro_PrinterStatus" xml:space="preserve"><value>Odebrano: {0} bajtów</value></data>
   <data name="Serial_Device_Bbs" xml:space="preserve"><value>Lokalny BBS (tablica tekstowa)</value></data>
+  <data name="Printout_TabMonitor" xml:space="preserve"><value>Monitor</value></data>
+  <data name="Printout_TabPrintout" xml:space="preserve"><value>Wydruk</value></data>
+  <data name="Printout_PageText" xml:space="preserve"><value>Strona {0} z {1}</value></data>
+  <data name="Printout_FitPage" xml:space="preserve"><value>Cała strona</value></data>
+  <data name="Printout_FitWidth" xml:space="preserve"><value>Szerokość strony</value></data>
+  <data name="Printout_Export" xml:space="preserve"><value>Eksportuj…</value></data>
+  <data name="Printout_ExportTitle" xml:space="preserve"><value>Eksport wydruku</value></data>
+  <data name="Printout_ExportFilter" xml:space="preserve"><value>Strony PNG (*.png)|*.png|Dokument PDF (*.pdf)|*.pdf|Dane drukarki (*.prn)|*.prn</value></data>
+  <data name="Printout_Exported" xml:space="preserve"><value>Wyeksportowano plików: {0}</value></data>
+  <data name="Printout_ExportFailed" xml:space="preserve"><value>Nie udało się wyeksportować wydruku: {0}</value></data>
+  <data name="Printout_Nothing" xml:space="preserve"><value>Nic jeszcze nie wydrukowano.</value></data>
+  <data name="Printout_FullScreen" xml:space="preserve"><value>Pełny ekran</value></data>
+  <data name="Printout_CloseFullScreen" xml:space="preserve"><value>Zamknij (Esc)</value></data>
+  <data name="Printout_Empty" xml:space="preserve"><value>Nic jeszcze nie wydrukowano. Wydrukuj coś z komputera, a strony pojawią się tutaj.</value></data>
 </root>
