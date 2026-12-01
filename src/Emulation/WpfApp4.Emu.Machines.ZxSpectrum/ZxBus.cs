@@ -37,6 +37,7 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
     private Ay38910? _melodikAy;
     private ZxInterface1? _interface1;
     private ZxBetaDisk? _betaDisk;
+    private ZxSpectranet? _spectranet;
     private long _frameVersion;
     private long _ayRemainder;
     private long _sampleAccumulator;
@@ -114,19 +115,51 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
         }
     }
 
+    /// <summary>
+    /// The Spectranet on the edge connector, or null. It pages its memory on opcode fetches, as Interface 1 does,
+    /// so the two are not fitted together. Reset the machine after changing this.
+    /// </summary>
+    public ZxSpectranet? Spectranet
+    {
+        get => _spectranet;
+        set
+        {
+            if (ReferenceEquals(_spectranet, value))
+            {
+                return;
+            }
+
+            if (_spectranet is not null)
+            {
+                _spectranet.Connect(null);
+                _spectranet.RaiseNmi = null;
+            }
+
+            _spectranet = value;
+            if (_spectranet is not null)
+            {
+                _spectranet.RaiseNmi = () => _cpu?.RaiseNmi();
+                _spectranet.Connect(Memory);
+            }
+
+            ConnectOpcodeFetchObserver();
+        }
+    }
+
     /// <summary>Puts back the machine's own ROM, for example after a snapshot replaced the program.</summary>
     public void ResetPeripheralPaging()
     {
         _interface1?.Reset();
         _betaDisk?.Unpage();
+        _spectranet?.Unpage();
     }
 
-    // The two never meet: Interface 1 is not offered on the Pentagon.
+    // Only one watches at a time: the session fits either the Spectranet or Interface 1, and neither on the Pentagon.
     private void ConnectOpcodeFetchObserver()
     {
         if (_cpu is CpuZ80 z80)
         {
-            z80.OpcodeFetchObserver = (IZ80OpcodeFetchObserver?)_interface1 ?? _betaDisk;
+            z80.OpcodeFetchObserver = (IZ80OpcodeFetchObserver?)_spectranet ?? (IZ80OpcodeFetchObserver?)_interface1 ?? _betaDisk;
         }
     }
 
@@ -176,6 +209,11 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
 
     public byte In(ushort port)
     {
+        if (_spectranet is not null && _spectranet.TryRead(port, out byte cardValue))
+        {
+            return cardValue;
+        }
+
         // While TR-DOS is paged the disk controller owns port $1F, which it shares with Kempston.
         if (_betaDisk is not null && _betaDisk.TryRead(port, out byte diskValue))
         {
@@ -227,6 +265,19 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
 
     public void Out(ushort port, byte value)
     {
+        if (_spectranet is not null)
+        {
+            if (_spectranet.TryWrite(port, value))
+            {
+                return;
+            }
+
+            if ((port & 1) == 0)
+            {
+                _spectranet.LastUlaWrite = value;
+            }
+        }
+
         // The Interface 1 ports never overlap the ULA, paging or AY ports (those have A3 and A4 high).
         if (_interface1 is not null && _interface1.TryWrite(port, value))
         {
@@ -343,6 +394,7 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
         Memory.Reset();
         _interface1?.Reset();
         _betaDisk?.Reset();
+        _spectranet?.Reset();
         Ula.Reset();
         Keyboard.Reset();
         Tape.Reset();
@@ -375,6 +427,7 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
         Ula.EarLevel = Tape.EarLevel;
         Fdc?.Tick((int)Math.Min(cycles, int.MaxValue));
         _betaDisk?.Tick(cycles);
+        _spectranet?.Advance(cycles);
 
         AdvanceAudioAndAy(cycles);
 

@@ -310,7 +310,8 @@
         "Microdrive: 1 napęd, bez zapisu stanu interfejsu; +2 niezweryfikowany.",
         "Pentagon: .trd tylko do odczytu, UI/MCP obsługuje napęd A; brak .scl.",
         "Timex: hi-res 512 px uśredniany do 256 px; brak kartridży DOCK (.dck) i snapshotów .z80 Timexa.",
-        "Bez tłumaczenia: tytuły i filtry okien plików, status kasety (Playing/Stopped/Empty), przyciski F5 Save/F9 Load. Powody niedostępności urządzeń (tylko MCP) są po angielsku; komunikaty błędów są przetłumaczone."
+        "Bez tłumaczenia: tytuły i filtry okien plików, status kasety (Playing/Stopped/Empty), przyciski F5 Save/F9 Load. Powody niedostępności urządzeń (tylko MCP) są po angielsku; komunikaty błędów są przetłumaczone.",
+        "Spectranet (16K/48K/+/128K, nie z Interface 1): TCP klient i UDP, bez nasłuchu, DHCP i ping; zmiany flash tylko w pamięci; z poleceń BASIC karty sprawdzone %connect z PRINT # i INPUT #; TNFS niesprawdzony."
       ]
     },
     {

@@ -1360,6 +1360,24 @@
   <data name="Zx_NetPluggedFormat" xml:space="preserve">
     <value>On the net: other machines with the lead plugged in: {0}</value>
   </data>
+  <data name="Zx_SpectranetTitle" xml:space="preserve">
+    <value>Spectranet (Ethernet)</value>
+  </data>
+  <data name="Zx_SpectranetAttached" xml:space="preserve">
+    <value>Spectranet fitted</value>
+  </data>
+  <data name="Zx_SpectranetHint" xml:space="preserve">
+    <value>The card runs its own firmware and reaches the network through this computer; it cannot call this computer or accept connections. Give it a static address: DHCP does not work. Changes to its flash are lost when the application closes.</value>
+  </data>
+  <data name="Zx_SpectranetNmi" xml:space="preserve">
+    <value>NMI button</value>
+  </data>
+  <data name="Zx_SpectranetOff" xml:space="preserve">
+    <value>Not fitted</value>
+  </data>
+  <data name="Zx_ErrorStateSpectranet" xml:space="preserve">
+    <value>States cannot be saved or loaded while the Spectranet is fitted: a state holds neither its memory nor its connections.</value>
+  </data>
   <data name="Zx_NetHint" xml:space="preserve">
     <value>Plug the lead into at least two ZX Spectrums with Interface 1 and run them. Station number: FORMAT "n";1. Send to station 2: SAVE *"n";2. Receive from station 1: LOAD *"n";1.</value>
   </data>

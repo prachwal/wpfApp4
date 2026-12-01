@@ -34,6 +34,7 @@ public sealed partial class ZxSpectrumViewModel :
     IEmulatorSpeedController,
     IEmulatorJoystickController,
     IEmulatorCopyExpansions,
+    IEmulatorSpectranetStatus,
     IEmulatorMicrodriveController,
     IEmulatorProfileSelector,
     IEmulatorStateController,
@@ -234,6 +235,7 @@ public sealed partial class ZxSpectrumViewModel :
         OnPropertyChanged(nameof(IsKempstonPlugged));
         OnPropertyChanged(nameof(JoystickPorts));
         OnPropertyChanged(nameof(CanAttachInterface1));
+        RefreshSpectranet();
         RefreshMicrodriveState();
         SyncAudioFromSettings(_userSettingsService.Current);
         PersistSelectedProfile(value.Id);
@@ -372,9 +374,21 @@ public sealed partial class ZxSpectrumViewModel :
     bool IEmulatorStateController.QuickLoad() => QuickLoadState();
 
     // A save needs the session initialized; a load only needs the power, as the old code did.
-    protected override bool CanUseState(StateOperation operation, string? filePath) =>
-        base.CanUseState(operation, filePath)
-        && (operation is not (StateOperation.QuickSave or StateOperation.SaveFile) || _session.EnsureInitialized());
+    protected override bool CanUseState(StateOperation operation, string? filePath)
+    {
+        if (!base.CanUseState(operation, filePath))
+        {
+            return false;
+        }
+
+        if (_session.SpectranetStatus is not null)
+        {
+            StatusMessage = Describe(new ZxError("Zx_ErrorStateSpectranet"));
+            return false;
+        }
+
+        return operation is not (StateOperation.QuickSave or StateOperation.SaveFile) || _session.EnsureInitialized();
+    }
 
     protected override object CaptureQuickState() => _session.CaptureSaveState();
 
@@ -531,13 +545,15 @@ public sealed partial class ZxSpectrumViewModel :
         new(Interface1ExpansionId, "ZX Interface 1", CanAttachInterface1, CanAttachInterface1 && IsInterface1Attached,
             Interface1UnavailableReason),
         new(ZxNetExpansionId, "ZX Net", CanConnectZxNet, IsZxNetConnected,
-            CanConnectZxNet ? null : "The ZX Net socket is on the Interface 1: attach it first.")
+            CanConnectZxNet ? null : "The ZX Net socket is on the Interface 1: attach it first."),
+        new(SpectranetExpansionId, "Spectranet", CanAttachSpectranet, CanAttachSpectranet && IsSpectranetAttached,
+            SpectranetUnavailableReason)
     ];
 
     public bool CanConnectZxNet => CanAttachInterface1 && IsInterface1Attached;
 
     /// <summary>The network lead belongs to this copy: plugging every new Spectrum into the net would be wrong.</summary>
-    public IReadOnlyList<string> CopyExpansionIds => [ZxNetExpansionId];
+    public IReadOnlyList<string> CopyExpansionIds => [ZxNetExpansionId, SpectranetExpansionId];
 
     private bool _netLeadWasAttached;
 
@@ -593,6 +609,9 @@ public sealed partial class ZxSpectrumViewModel :
                 IsInterface1Attached = attached;
                 RefreshZxNet();
                 return true;
+            case SpectranetExpansionId when CanAttachSpectranet:
+                IsSpectranetAttached = attached;
+                return true;
             case ZxNetExpansionId when CanConnectZxNet:
                 IsZxNetConnected = attached;
                 return IsZxNetConnected == attached;
@@ -630,12 +649,68 @@ public sealed partial class ZxSpectrumViewModel :
     private const string ZxNetExpansionId = "zxnet";
     private const string Interface1SettingKey = "zxspectrum.interface1";
 
-    public bool CanAttachInterface1 => _session.ModelSupportsInterface1 && _session.HasInterface1Rom;
+    public bool CanAttachInterface1 => _session.ModelSupportsInterface1 && _session.HasInterface1Rom && !_session.IsSpectranetAttached;
 
     private string? Interface1UnavailableReason =>
         !_session.ModelSupportsInterface1 ? "Only the 16K, 48K, Spectrum+ and 128K models are supported."
         : !_session.HasInterface1Rom ? "The ROM if1-2.rom (or if1-1.rom) is missing in roms/zxspectrum."
+        : _session.IsSpectranetAttached ? "Detach the Spectranet first: both page memory on the same addresses."
         : null;
+
+    private const string SpectranetExpansionId = "spectranet";
+
+    public bool CanAttachSpectranet => _session.ModelSupportsSpectranet && _session.HasSpectranetRom && !_session.IsInterface1Attached;
+
+    private string? SpectranetUnavailableReason =>
+        !_session.ModelSupportsSpectranet ? "Only the 16K, 48K, Spectrum+ and 128K models are supported."
+        : !_session.HasSpectranetRom ? "The 128 KB flash image spectranet.rom is missing in roms/zxspectrum."
+        : _session.IsInterface1Attached ? "Detach the ZX Interface 1 first: both page memory on the same addresses."
+        : null;
+
+    public SpectranetStatus? SpectranetStatus => _session.SpectranetStatus;
+
+    [ObservableProperty]
+    public partial bool IsSpectranetAttached { get; set; }
+
+    /// <summary>The paging and the sockets change as the machine runs, so this is polled with the peripherals.</summary>
+    [ObservableProperty]
+    public partial string SpectranetStatusText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(PressSpectranetNmiCommand))]
+    public partial bool HasSpectranet { get; set; }
+
+    partial void OnIsSpectranetAttachedChanged(bool value)
+    {
+        if (_session.IsSpectranetAttached == value)
+        {
+            return;
+        }
+
+        _session.IsSpectranetAttached = value;
+        if (IsPoweredOn && _session.ModelSupportsSpectranet)
+        {
+            _ = Reset();
+        }
+
+        RefreshSpectranet();
+        OnPropertyChanged(nameof(CanAttachInterface1));
+        OnPropertyChanged(nameof(CanConnectZxNet));
+        OnPropertyChanged(nameof(Expansions)); // saved with the start page tile
+    }
+
+    [RelayCommand(CanExecute = nameof(HasSpectranet))]
+    private void PressSpectranetNmi() => _ = _session.PressSpectranetNmi();
+
+    private void RefreshSpectranet()
+    {
+        SpectranetStatus? status = _session.SpectranetStatus;
+        HasSpectranet = status is not null;
+        SpectranetStatusText = status is null
+            ? _localizationService.GetString("Zx_SpectranetOff")
+            : string.Join(Environment.NewLine, status.Sockets);
+        OnPropertyChanged(nameof(CanAttachSpectranet));
+    }
 
     [ObservableProperty]
     public partial bool IsInterface1Attached { get; set; }
@@ -654,6 +729,7 @@ public sealed partial class ZxSpectrumViewModel :
         }
 
         _session.IsInterface1Attached = value;
+        RefreshSpectranet();
         if (IsPoweredOn && CanAttachInterface1)
         {
             _ = Reset();
@@ -1135,6 +1211,7 @@ public sealed partial class ZxSpectrumViewModel :
     private void RefreshPeripheralState()
     {
         RefreshZxNet();
+        RefreshSpectranet();
         RefreshMicrodriveState();
         HasFloppyDrive = _session.SelectedModel.HasFloppyDrive;
         IsBetaDiskDrive = _session.SelectedModel.HasBetaDisk;

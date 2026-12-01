@@ -415,6 +415,8 @@ public sealed class ZxInterface1Tests(ITestOutputHelper output)
 
         public void Reset() => _built.Machine.Reset();
 
+        public WpfApp4.Emu.Runtime.Machine Machine => _built.Machine;
+
         public void RunFrames(int frames)
         {
             for (int i = 0; i < frames; i++) _ = _built.Machine.Run(_frameTStates, CancellationToken.None);

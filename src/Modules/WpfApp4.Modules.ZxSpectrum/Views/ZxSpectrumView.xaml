@@ -456,6 +456,26 @@
             </StackPanel>
           </Border>
 
+          <!-- Spectranet Ethernet card (16K, 48K and 128K; not with Interface 1) -->
+          <Border Style="{DynamicResource FluentCardBorderStyle}"
+                  Padding="14"
+                  Margin="0,0,0,12">
+            <StackPanel>
+              <TextBlock Text="{Binding Loc[Zx_SpectranetTitle]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,8" />
+              <CheckBox AutomationProperties.AutomationId="ZxSpectranetAttachedCheckBox"
+                        Content="{Binding Loc[Zx_SpectranetAttached]}"
+                        IsChecked="{Binding IsSpectranetAttached, Mode=TwoWay}"
+                        IsEnabled="{Binding CanAttachSpectranet}" />
+              <TextBlock Text="{Binding Loc[Zx_SpectranetHint]}" TextWrapping="Wrap" FontSize="11" Opacity="0.75" Margin="0,0,0,8" />
+              <Button AutomationProperties.AutomationId="ZxSpectranetNmiButton"
+                      Content="{Binding Loc[Zx_SpectranetNmi]}"
+                      Command="{Binding PressSpectranetNmiCommand}"
+                      HorizontalAlignment="Left" Margin="0,0,0,6" />
+              <TextBlock AutomationProperties.AutomationId="ZxSpectranetStatusText"
+                         Text="{Binding SpectranetStatusText}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+
           <!-- ZX Interface 1 and Microdrive (48K and 128K) -->
           <Border Style="{DynamicResource FluentCardBorderStyle}"
                   Padding="14"

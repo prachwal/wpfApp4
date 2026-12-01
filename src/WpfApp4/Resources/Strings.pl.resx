@@ -1360,6 +1360,24 @@
   <data name="Zx_NetPluggedFormat" xml:space="preserve">
     <value>W sieci: inne maszyny z podłączonym kablem: {0}</value>
   </data>
+  <data name="Zx_SpectranetTitle" xml:space="preserve">
+    <value>Spectranet (Ethernet)</value>
+  </data>
+  <data name="Zx_SpectranetAttached" xml:space="preserve">
+    <value>Karta Spectranet włożona</value>
+  </data>
+  <data name="Zx_SpectranetHint" xml:space="preserve">
+    <value>Karta wykonuje własne oprogramowanie i łączy się z siecią przez ten komputer; nie może łączyć się z nim samym ani przyjmować połączeń. Nadaj jej stały adres: DHCP nie działa. Zmiany w jej pamięci flash znikają po zamknięciu aplikacji.</value>
+  </data>
+  <data name="Zx_SpectranetNmi" xml:space="preserve">
+    <value>Przycisk NMI</value>
+  </data>
+  <data name="Zx_SpectranetOff" xml:space="preserve">
+    <value>Nie włożona</value>
+  </data>
+  <data name="Zx_ErrorStateSpectranet" xml:space="preserve">
+    <value>Przy włożonej karcie Spectranet nie można zapisać ani wczytać stanu: stan nie obejmuje jej pamięci ani połączeń.</value>
+  </data>
   <data name="Zx_NetHint" xml:space="preserve">
     <value>Podłącz kabel w co najmniej dwóch ZX Spectrum z Interface 1 i uruchom je. Numer stacji: FORMAT "n";1. Wysyłanie do stacji 2: SAVE *"n";2. Odbiór od stacji 1: LOAD *"n";1.</value>
   </data>

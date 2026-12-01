@@ -902,5 +902,13 @@
     "sha256": "C1FF621D7910105D4EE45C31E9FD8FD0D79A545C78B66C69A562EE1FFBAE8D72",
     "crc32": "2CBE8995",
     "source": ""
+  },
+  {
+    "name": "spectranet-flash",
+    "file": "zxspectrum/spectranet.rom",
+    "size": 131072,
+    "sha256": "972504948CA4029BF78CF7C13DCA0571C53445D34746CEC87FFE7E492EAB151B",
+    "crc32": "453A4DCD",
+    "source": "https://raw.githubusercontent.com/speccytools/jsspeccy3/b33f8ede33bb4b124e4bc6582045a0f72f9cc1e4/static/roms/spectranet.rom (Git blob 6892fe498b99bd69fd435d1a65d0359125d9577d; combined flash image, provenance and licence of its parts not established); local testing only"
   }
 ]

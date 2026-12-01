@@ -126,13 +126,25 @@ public sealed class ZxMemory
         RebuildPageMap();
     }
 
+    // The Spectranet's own memory over $0000-$3FFF while it is paged in: 4 KB pages, flash and network registers.
+    private ZxSpectranet? _lowOverlay;
+
+    internal void SetLowOverlay(ZxSpectranet? overlay) => _lowOverlay = overlay;
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public byte Read(ushort address) =>
-        IsHorizontal(address) ? ReadHorizontal(address) : _readPages[address >> 14][address & 0x3FFF];
+        _lowOverlay is not null && address < BankSize ? _lowOverlay.Read(address)
+        : IsHorizontal(address) ? ReadHorizontal(address) : _readPages[address >> 14][address & 0x3FFF];
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Write(ushort address, byte value)
     {
+        if (_lowOverlay is not null && address < BankSize)
+        {
+            _lowOverlay.Write(address, value);
+            return;
+        }
+
         byte[]? page = _writePages[address >> 14];
         if (page is not null && !IsHorizontal(address))
         {

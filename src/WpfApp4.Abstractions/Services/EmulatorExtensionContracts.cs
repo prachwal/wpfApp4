@@ -111,6 +111,15 @@ public interface IEmulatorFujiNetStatus
     FujiNetStatus? FujiNetStatus { get; }
 }
 
+/// <summary>The Spectranet card: whether its memory is paged in, whether the firmware changed its flash, and its four sockets.</summary>
+public sealed record SpectranetStatus(bool IsPaged, bool IsFlashModified, IReadOnlyList<string> Sockets);
+
+/// <summary>Optional state of a Spectranet; null while none is fitted.</summary>
+public interface IEmulatorSpectranetStatus
+{
+    SpectranetStatus? SpectranetStatus { get; }
+}
+
 /// <summary>One drive of a Microdrive chain. <see cref="Index"/> is zero based (BASIC drive = index + 1).</summary>
 public sealed record EmulatorMicrodrive(
     int Index, string? CartridgeName, int SectorCount, bool IsMotorOn, bool IsWriteProtected, bool HasUnsavedChanges);

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using System.IO;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Cpu.Z80;
@@ -37,8 +38,9 @@ public sealed partial class ZxSpectrumEmulatorSession : IMediaHolder, IDisposabl
     private int _frontHeight;
     private long _publishedFrameVersion;
 
-    public ZxSpectrumEmulatorSession()
+    public ZxSpectrumEmulatorSession(IConfiguration? configuration = null)
     {
+        _allowLocalTargets = bool.TryParse(configuration?[AllowLocalTargetsKey], out bool allow) && allow;
         UpdateRomProbeStatus();
         MediaLocks.Register(this);
     }
@@ -491,6 +493,7 @@ public sealed partial class ZxSpectrumEmulatorSession : IMediaHolder, IDisposabl
             lock (_sync)
             {
                 _isInterface1Attached = value;
+                ApplySpectranetUnsafe(); // the two cards page memory the same way: Interface 1 wins
                 ApplyInterface1Unsafe();
             }
         }
@@ -1114,6 +1117,7 @@ public sealed partial class ZxSpectrumEmulatorSession : IMediaHolder, IDisposabl
                 throw new ZxException(new ZxError("Zx_ErrorNotInitialized"));
             }
 
+            RefuseStateWithSpectranetUnsafe();
             ThrowIfInterfaceRomPaged(bus!);
             return ZxSaveState.Capture(bus!, cpu!, TotalCycles);
         }
@@ -1125,6 +1129,7 @@ public sealed partial class ZxSpectrumEmulatorSession : IMediaHolder, IDisposabl
 
         lock (_sync)
         {
+            RefuseStateWithSpectranetUnsafe();
             LastError = null;
             ZxSpectrumModel? targetModel = ZxSpectrumModel.FindById(state.ModelId)
                 ?? throw new ZxException(new ZxError("Zx_ErrorUnknownModel", state.ModelId));
@@ -1155,6 +1160,7 @@ public sealed partial class ZxSpectrumEmulatorSession : IMediaHolder, IDisposabl
                 throw new ZxException(new ZxError("Zx_ErrorNotInitialized"));
             }
 
+            RefuseStateWithSpectranetUnsafe();
             ThrowIfInterfaceRomPaged(bus!);
             if (string.Equals(ext, ".sna", StringComparison.OrdinalIgnoreCase))
             {
@@ -1180,6 +1186,7 @@ public sealed partial class ZxSpectrumEmulatorSession : IMediaHolder, IDisposabl
 
         lock (_sync)
         {
+            RefuseStateWithSpectranetUnsafe();
             LastError = null;
             if (string.Equals(ext, ".sna", StringComparison.OrdinalIgnoreCase))
             {
@@ -1476,6 +1483,7 @@ public sealed partial class ZxSpectrumEmulatorSession : IMediaHolder, IDisposabl
         }
 
         ApplyInterface1Unsafe();
+        ApplySpectranetUnsafe();
 
         HasValidRoms = true;
         RomSourceDescription = SelectedModel.RomFileName;
@@ -1584,6 +1592,7 @@ public sealed partial class ZxSpectrumEmulatorSession : IMediaHolder, IDisposabl
         _ = SetNetCableAttached(false);
         SaveMicrodrivesBeforeExit();
         MediaLocks.Unregister(this);
+        _spectranet?.Dispose();
 
         _wavRecorder.Dispose();
     }
