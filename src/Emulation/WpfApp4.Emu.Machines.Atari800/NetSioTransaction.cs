@@ -3,6 +3,10 @@ namespace WpfApp4.Emu.Machines.Atari800;
 /// <summary>Transakcja systemowego SIO przesyłana przez NetSIO.</summary>
 internal sealed class NetSioTransaction(NetSioHub hub)
 {
+    // The XL OS SIO routine, which the $E459 trap replaces, sends an unanswered command frame again (CRETRI = 13,
+    // "number of command frame retries" in the OS listing). FujiNet-PC relies on it: it ignores the first status
+    // command of the CONFIG boot. Not emulated: the retry after a NAK and the device retry (DRETRI = 1).
+    private const int CommandFrameRetries = 13;
     private byte _sequence;
     private readonly Queue<byte> _bytes = new();
 
@@ -17,10 +21,15 @@ internal sealed class NetSioTransaction(NetSioHub hub)
             hub.ClearIncoming();
             byte[] frame = [device, command, aux1, aux2, 0];
             frame[4] = Checksum(frame.AsSpan(0, 4));
-            if (!hub.Send(0x11, []) || !hub.Send(0x02, frame)) return 138;
-            byte commandSequence = _sequence++;
-            if (!hub.Send(0x18, [commandSequence])) return 138;
-            byte ack = await WaitForSyncAsync(commandSequence, limit.Token).ConfigureAwait(false);
+            byte ack = 0;
+            for (int attempt = 0; attempt <= CommandFrameRetries && ack == 0; attempt++)
+            {
+                if (!hub.Send(0x11, []) || !hub.Send(0x02, frame)) return 138;
+                byte commandSequence = _sequence++;
+                if (!hub.Send(0x18, [commandSequence])) return 138;
+                ack = await WaitForSyncAsync(commandSequence, limit.Token).ConfigureAwait(false);
+            }
+
             if (ack != (byte)'A') return ack == (byte)'N' ? 139 : 138;
 
             if ((direction & 0x80) != 0 && data.Length > 0)

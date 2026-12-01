@@ -1,6 +1,6 @@
 # FujiNet dla Atari 800/XL przez NetSIO — projekt
 
-Status: **w trakcie implementacji**. Powstały hub NetSIO, obsługa transakcji z pułapki SIO oraz sterowanie w interfejsie Atari. Testy z udawanym klientem obejmują połączenie, kredyty, odczyt, zapis i timeout. Uruchomienie CONFIG, urządzenia `N:` oraz poziom B wymagają jeszcze implementacji lub weryfikacji z prawdziwym FujiNet-PC.
+Status: **poziom A sprawdzony z prawdziwym FujiNet-PC** (CONFIG, dysk z karty SD, odczyt HTTP przez `N:`; zob. „Odbiór z prawdziwym FujiNet-PC”). Poziom B nie jest zaimplementowany.
 
 Legenda pewności: **[N]** dokument i kod `fujinet-emulator-bridge`, **[W]** kod `fujinet-firmware`,
 **[D]** decyzja projektowa, **[?]** niepotwierdzone.
@@ -118,6 +118,16 @@ Jedno Atari na jeden port. Pole portu jest w interfejsie, ale **nie zapisuje si�
 Testy automatyczne używają udawanego FujiNet; test z prawdziwym FujiNet‑PC jest ręczny.
 
 Nakład: **średni** dla poziomu A, **duży** z poziomem B.
+
+## Odbiór z prawdziwym FujiNet-PC (2026-12-01)
+
+Program: `fujinet.exe` z pakietu 2602.2 (poniżej; SHA-256 pakietu sprawdzone), `FujiNet v1.5.2 (ATARI)`. Plik nie ma podpisu cyfrowego. Uruchomienie z katalogu `fujinet-pc`: `fujinet.exe -u http://127.0.0.1:8000 -c fnconfig.ini -s SD`. **Bez `-u` panel WWW nasłuchuje na `0.0.0.0:8000`.** Atari 800XL NTSC w aplikacji, FujiNet na porcie 9997.
+
+- **Restart po zimnym resecie:** po pakiecie `FF` program kończy się kodem **75** i oczekuje ponownego uruchomienia; robi to pętla w dołączonym `run-fujinet.bat`. Bez niej Atari zostaje bez FujiNet. Po restarcie nowy proces został przyjęty przez hub od razu.
+- **Ponawianie ramki polecenia:** FujiNet-PC celowo ignoruje pierwsze polecenie stanu przy starcie CONFIG. Procedura SIO systemu XL ponawia ramkę bez odpowiedzi (`CRETRI = 13`, „number of command frame retries” w listingu OS), więc pułapka `$E459` robi to samo. Bez tego Atari po zimnym starcie trafiało do `READY`. Nie są emulowane: ponowienie po NAK, ponowienie całej operacji (`DRETRI = 1`) ani odstępy czasowe między próbami.
+- **Etap 2:** CONFIG wstał, pokazał kartę SD; dysk testowy zamontowany w D1: (tylko do odczytu) uruchomił się po OPTION, a jego sektor startowy zapisał `$5A` pod `$0600`.
+- **Etap 3:** program startowy przez systemowe SIO (urządzenie `$71`: `O`, `S`, `R`, `C`) odczytał `N:HTTP://127.0.0.1:18080/hello.txt` z lokalnego serwera testowego. Wszystkie operacje zwróciły status 1, a 21 bajtów w pamięci Atari było zgodnych z plikiem; serwer zarejestrował `GET /hello.txt`. Sprawdzony był tylko HTTP GET bez translacji końców linii; program N: był tymczasowy i nie jest częścią repozytorium.
+- **Niesprawdzone:** zapis na dyskach FujiNet, hosty TNFS w internecie, pozostałe protokoły `N:`, drukarka, modem, CP/M i inne profile Atari.
 
 ## Uzupełnienie przed implementacją
 

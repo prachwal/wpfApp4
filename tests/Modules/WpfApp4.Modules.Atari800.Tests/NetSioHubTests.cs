@@ -332,6 +332,35 @@ public sealed class NetSioHubTests
         }
     }
 
+    /// <summary>
+    /// FujiNet-PC ignores the first status command of the CONFIG boot (status_wait). The OS SIO routine, which the
+    /// $E459 trap replaces, sends the command frame again (XL OS, CRETRI = 13 command frame retries).
+    /// </summary>
+    [Fact]
+    public async Task Transaction_SendsTheCommandFrameAgain_WhenNobodyAcknowledgesIt()
+    {
+        await using var hub = new NetSioHub(0);
+        using var client = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var address = new IPEndPoint(IPAddress.Loopback, hub.Port);
+        await client.SendAsync(new byte[] { 0xC1 }, address, timeout.Token);
+        await client.ReceiveAsync(timeout.Token);
+        var transaction = new NetSioTransaction(hub);
+        Task<int> result = transaction.ExecuteAsync(0x31, 0x53, 0, 0, 0, [], TimeSpan.FromSeconds(5), timeout.Token);
+
+        await client.ReceiveAsync(timeout.Token); await client.ReceiveAsync(timeout.Token); await client.ReceiveAsync(timeout.Token);
+        await client.SendAsync(new byte[] { 0x81, 0, 0, 0, 0, 0 }, address, timeout.Token); // "not for me"
+        await client.ReceiveAsync(timeout.Token);
+        byte[] again = (await client.ReceiveAsync(timeout.Token)).Buffer;
+        Assert.Equal(new byte[] { 0x02, 0x31, 0x53, 0, 0, 0x84 }, again[..6]);
+        byte[] off = (await client.ReceiveAsync(timeout.Token)).Buffer;
+        Assert.Equal(1, off[1]); // a new synchronization number
+        await client.SendAsync(new byte[] { 0x81, 1, 1, (byte)'A', 0, 0 }, address, timeout.Token);
+        await client.SendAsync(new byte[] { 0x01, (byte)'C' }, address, timeout.Token);
+
+        Assert.Equal(1, await result);
+    }
+
     private sealed class FlatBus : IBus
     {
         private readonly byte[] _memory = new byte[65536];
