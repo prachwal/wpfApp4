@@ -449,6 +449,20 @@
             </StackPanel>
           </Border>
 
+          <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
+            <StackPanel>
+              <TextBlock Text="FujiNet-PC" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,8" />
+              <CheckBox Content="{Binding Loc[Atari800_FujiNetEnable]}" IsChecked="{Binding IsFujiNetAttached, Mode=TwoWay}" />
+              <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                <TextBlock Text="UDP:" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <TextBox Text="{Binding FujiNetPort, UpdateSourceTrigger=LostFocus}" Width="70" />
+                <TextBlock Text="{Binding FujiNetConnectionStatus}" Margin="8,0,0,0" VerticalAlignment="Center" />
+              </StackPanel>
+              <TextBlock Text="{Binding FujiNetDetails}" TextWrapping="Wrap" FontSize="11" Margin="0,8,0,0" />
+              <TextBlock Text="{Binding Loc[Atari800_FujiNetNotice]}" TextWrapping="Wrap" FontSize="11" Opacity="0.8" Margin="0,8,0,0" />
+            </StackPanel>
+          </Border>
+
           <!-- Cartridge Slot (.car / .rom) Card -->
           <Border Style="{DynamicResource FluentCardBorderStyle}"
                   Padding="14"

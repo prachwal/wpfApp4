@@ -27,6 +27,7 @@ public sealed class Atari800EmulatorSession : IMediaHolder, IDisposable, IWavRec
     private readonly WavStreamRecorder _wavRecorder = new();
     private readonly HashSet<ushort> _breakpoints = [];
     private BuiltMachine? _built;
+    private volatile FujiNetSio? _fujiNet;
     private byte[]? _customOsRom;
     private byte[]? _customBasicRom;
     private uint[] _backBuffer = [];
@@ -83,6 +84,41 @@ public sealed class Atari800EmulatorSession : IMediaHolder, IDisposable, IWavRec
                 }
 
                 return 44_100;
+            }
+        }
+    }
+
+    // No session lock: the emulation thread keeps it while it waits for FujiNet, and the UI reads these every tick.
+    public bool FujiNetAttached => _fujiNet is not null;
+    public bool FujiNetConnected => _fujiNet?.Connected ?? false;
+    public int? FujiNetPort => _fujiNet?.Port;
+    public FujiNetStatus? FujiNetStatus =>
+        _fujiNet is { } device ? new(device.Port, device.Connected, device.LastFrame, device.Timeouts) : null;
+
+    /// <summary>Runs <paramref name="action"/> only if the session is free within 20 ms; for work the UI tick can skip.</summary>
+    public bool TryWhileIdle(Action action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        if (!_sync.TryEnter(TimeSpan.FromMilliseconds(20))) return false;
+        try { action(); return true; }
+        finally { _sync.Exit(); }
+    }
+
+    public void SetFujiNet(bool attached, int port = 9997)
+    {
+        lock (_sync)
+        {
+            if (attached == (_fujiNet is not null)) return;
+            if (attached)
+            {
+                _fujiNet = new FujiNetSio(port);
+                if (_built?.Devices["d1"] is AtariSioDiskDrive drive) drive.FujiNet = _fujiNet;
+            }
+            else
+            {
+                if (_built?.Devices["d1"] is AtariSioDiskDrive drive) drive.FujiNet = null;
+                _fujiNet!.Dispose();
+                _fujiNet = null;
             }
         }
     }
@@ -163,7 +199,7 @@ public sealed class Atari800EmulatorSession : IMediaHolder, IDisposable, IWavRec
         }
     }
 
-    public bool StepAndPublishFrame()
+    public bool StepAndPublishFrame(CancellationToken cancellationToken = default)
     {
         lock (_sync)
         {
@@ -173,9 +209,13 @@ public sealed class Atari800EmulatorSession : IMediaHolder, IDisposable, IWavRec
                 return false;
             }
 
+            var drive = (AtariSioDiskDrive)_built!.Devices["d1"];
+            drive.SioCancellationToken = cancellationToken;
+            try
+            {
             if (_breakpoints.Count == 0)
             {
-                RunResult result = _built!.Machine.Run(SelectedProfile.CyclesPerFrame, CancellationToken.None);
+                RunResult result = _built!.Machine.Run(SelectedProfile.CyclesPerFrame, cancellationToken);
                 TotalCycles = _built.Machine.TotalCpuCycles;
                 PublishFrameUnsafe();
                 return result.Reason == StopReason.BreakpointHit;
@@ -191,7 +231,7 @@ public sealed class Atari800EmulatorSession : IMediaHolder, IDisposable, IWavRec
             long frameBudget = SelectedProfile.CyclesPerFrame;
             while (frameCycles < frameBudget)
             {
-                RunResult stepResult = _built!.Machine.Run(1, CancellationToken.None);
+                RunResult stepResult = _built!.Machine.Run(1, cancellationToken);
                 if (stepResult.CyclesExecuted <= 0)
                 {
                     break;
@@ -209,6 +249,8 @@ public sealed class Atari800EmulatorSession : IMediaHolder, IDisposable, IWavRec
             TotalCycles = _built!.Machine.TotalCpuCycles;
             PublishFrameUnsafe();
             return BreakpointHit;
+            }
+            finally { drive.SioCancellationToken = default; }
         }
     }
 
@@ -574,6 +616,7 @@ public sealed class Atari800EmulatorSession : IMediaHolder, IDisposable, IWavRec
     {
         lock (_sync)
         {
+            if (_fujiNet is not null) throw new InvalidOperationException("Nie można zapisać ani wczytać stanu przy podłączonym FujiNet.");
             if (!EnsureInitializedUnsafe() || !TryGetBusAndCpuUnsafe(out Atari800Bus? bus, out IDebuggableCpu? cpu))
             {
                 throw new InvalidOperationException("Atari 800 machine is not initialized.");
@@ -589,6 +632,7 @@ public sealed class Atari800EmulatorSession : IMediaHolder, IDisposable, IWavRec
 
         lock (_sync)
         {
+            if (_fujiNet is not null) throw new InvalidOperationException("Nie można zapisać ani wczytać stanu przy podłączonym FujiNet.");
             LastError = null;
             Atari800Profile targetProfile = Atari800Profile.FindById(state.ProfileId)
                 ?? throw new InvalidDataException($"Unknown Atari 800 profile '{state.ProfileId}'.");
@@ -636,6 +680,7 @@ public sealed class Atari800EmulatorSession : IMediaHolder, IDisposable, IWavRec
     {
         lock (_sync)
         {
+            if (_fujiNet is not null) throw new InvalidOperationException("Nie można zapisać ani wczytać stanu przy podłączonym FujiNet.");
             if (!EnsureInitializedUnsafe() || !TryGetBusAndCpuUnsafe(out Atari800Bus? bus, out IDebuggableCpu? cpu))
             {
                 throw new InvalidOperationException("Atari 800 machine is not initialized.");
@@ -794,6 +839,7 @@ public sealed class Atari800EmulatorSession : IMediaHolder, IDisposable, IWavRec
         }
 
         _built = Atari800Machine.Create(SelectedProfile, osRom, basicRom);
+        ((AtariSioDiskDrive)_built.Devices["d1"]).FujiNet = _fujiNet;
         HasValidRoms = true;
         RomSourceDescription = osFileName ?? $"{SelectedProfile.Id} (custom)";
         TotalCycles = 0;
@@ -922,6 +968,7 @@ public sealed class Atari800EmulatorSession : IMediaHolder, IDisposable, IWavRec
 
     public void Dispose()
     {
+        SetFujiNet(false);
         MediaLocks.Unregister(this);
         _wavRecorder.Dispose();
     }

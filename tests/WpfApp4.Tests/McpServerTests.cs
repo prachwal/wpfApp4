@@ -314,6 +314,20 @@ public sealed class McpServerTests
     }
 
     [Fact]
+    public async Task EmulatorControl_ReportsFujiNetStatus()
+    {
+        FakeEmulator emulator = new() { FujiNetStatus = new(9997, true, "31 52 01 00", 2) };
+        using McpServerHostedService server = CreateServer(emulator: emulator);
+        (bool error, JsonObject payload) = await CallToolAsync(server, "emulator_control",
+            """{"action":"set_expansion","expansionId":"sound","attached":true}""");
+        Assert.False(error);
+        Assert.Equal(9997, payload["fujiNet"]!["port"]!.GetValue<int>());
+        Assert.True(payload["fujiNet"]!["connected"]!.GetValue<bool>());
+        Assert.Equal("31 52 01 00", payload["fujiNet"]!["lastFrame"]!.GetValue<string>());
+        Assert.Equal(2, payload["fujiNet"]!["timeouts"]!.GetValue<int>());
+    }
+
+    [Fact]
     public async Task EmulatorControl_ReportsRrNetStatus()
     {
         FakeEmulator emulator = new() { RrNetStatus = new("02:00:00:00:00:01", 3, 4, 5, "internal") };
@@ -640,6 +654,7 @@ public sealed class McpServerTests
         IEmulatorExpansionController,
         IEmulatorWiC64Status,
         IEmulatorRrNetStatus,
+        IEmulatorFujiNetStatus,
         IEmulatorMicrodriveController,
         IEmulatorDebuggerController,
         IEmulatorSerialHost,
@@ -648,6 +663,7 @@ public sealed class McpServerTests
     {
         public WiC64Status? WiC64Status { get; set; }
         public RrNetStatus? RrNetStatus { get; set; }
+        public FujiNetStatus? FujiNetStatus { get; set; }
 
         public SerialPortViewModel Serial { get; set; } = new(new SerialLink([]), new LocalizationService(), () => true);
 

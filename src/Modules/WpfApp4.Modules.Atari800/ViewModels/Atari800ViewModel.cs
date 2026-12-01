@@ -34,7 +34,10 @@ public sealed partial class Atari800ViewModel :
     IEmulatorCartridgeController,
     IEmulatorProfileSelector,
     IEmulatorStateController,
-    IEmulatorDebuggerController
+    IEmulatorDebuggerController,
+    IEmulatorCopyExpansions,
+    IEmulatorFujiNetStatus,
+    IEmulatorStateRefusal
 {
     public const string SpeedRealtime = "100%";
     public const string SpeedUnlimited = "Unlimited";
@@ -48,6 +51,7 @@ public sealed partial class Atari800ViewModel :
     private int _debuggerRefreshDivider;
     private double _loopFramePeriodSeconds;
     private bool _isSyncingProfile;
+    private CancellationToken _loopToken;
 
     public Atari800ViewModel(
         Atari800EmulatorSession session,
@@ -138,6 +142,43 @@ public sealed partial class Atari800ViewModel :
     public Atari800ControllerViewModel Controller { get; }
 
     public Mos6502DebuggerViewModel Debugger { get; }
+
+    [ObservableProperty]
+    public partial int FujiNetPort { get; set; } = 9997;
+
+    public bool IsFujiNetAttached
+    {
+        get => _session.FujiNetAttached;
+        set => SetExpansionAttached("fujinet", value);
+    }
+
+    public string FujiNetConnectionStatus => _localizationService.GetString(_session.FujiNetConnected
+        ? "Atari800_FujiNetConnected" : "Atari800_FujiNetListening");
+    public FujiNetStatus? FujiNetStatus => _session.FujiNetStatus;
+    public string FujiNetDetails => FujiNetStatus is { } status
+        ? _localizationService.Format("Atari800_FujiNetDetails", status.LastFrame ?? "—", status.Timeouts)
+        : string.Empty;
+    public IReadOnlyList<string> CopyExpansionIds => ["fujinet"];
+    public IReadOnlyList<EmulatorExpansion> Expansions => [new("fujinet", "FujiNet", true, IsFujiNetAttached, null)];
+
+    public bool SetExpansionAttached(string id, bool attached)
+    {
+        if (!string.Equals(id, "fujinet", StringComparison.OrdinalIgnoreCase)) return false;
+        if (attached && (FujiNetPort is < 1 or > 65535)) return false;
+        bool success = true;
+        string? error = null;
+        ExecuteWithEmulationRestart(() =>
+        {
+            try { _session.SetFujiNet(attached, FujiNetPort); }
+            catch (System.Net.Sockets.SocketException ex) { success = false; error = ex.Message; }
+        });
+        if (error is not null) StatusMessage = error;
+        OnPropertyChanged(nameof(IsFujiNetAttached));
+        OnPropertyChanged(nameof(FujiNetConnectionStatus));
+        OnPropertyChanged(nameof(FujiNetDetails));
+        OnPropertyChanged(nameof(Expansions));
+        return success;
+    }
 
     [ObservableProperty]
     public partial bool HasDiskInserted { get; set; }
@@ -326,9 +367,26 @@ public sealed partial class Atari800ViewModel :
     bool IEmulatorStateController.QuickLoad() => QuickLoadState();
 
     // A save needs the session initialized; a load only needs the power, as the old code did.
-    protected override bool CanUseState(StateOperation operation, string? filePath) =>
-        base.CanUseState(operation, filePath)
-        && (operation is not (StateOperation.QuickSave or StateOperation.SaveFile) || _session.EnsureInitialized());
+    protected override bool CanUseState(StateOperation operation, string? filePath)
+    {
+        LastStateRefusal = null;
+        if (!base.CanUseState(operation, filePath))
+        {
+            return false;
+        }
+
+        // The connection to FujiNet-PC cannot be part of a snapshot.
+        if (_session.FujiNetAttached)
+        {
+            LastStateRefusal = _localizationService.GetString("Atari800_FujiNetStateUnavailable");
+            StatusMessage = LastStateRefusal;
+            return false;
+        }
+
+        return operation is not (StateOperation.QuickSave or StateOperation.SaveFile) || _session.EnsureInitialized();
+    }
+
+    public string? LastStateRefusal { get; private set; }
 
     protected override object CaptureQuickState() => _session.CaptureSaveState();
 
@@ -676,6 +734,7 @@ public sealed partial class Atari800ViewModel :
 
     protected override bool PrepareLoop(CancellationToken cancellationToken)
     {
+        _loopToken = cancellationToken;
         bool initialized = _session.EnsureInitialized();
         DispatchUi(() =>
         {
@@ -694,7 +753,7 @@ public sealed partial class Atari800ViewModel :
 
     protected override bool StepLoopFrame()
     {
-        bool hitBreakpoint = _session.StepAndPublishFrame();
+        bool hitBreakpoint = _session.StepAndPublishFrame(_loopToken);
         return hitBreakpoint || _session.BreakpointHit;
     }
 
@@ -720,14 +779,19 @@ public sealed partial class Atari800ViewModel :
 
         if (IsRunning)
         {
-            Controller.PollAndApply();
+            _ = _session.TryWhileIdle(Controller.PollAndApply);
         }
 
         PresentFrame();
         RefreshPeripheralState();
+        if (IsFujiNetAttached)
+        {
+            OnPropertyChanged(nameof(FujiNetConnectionStatus));
+            OnPropertyChanged(nameof(FujiNetDetails));
+        }
         if (ShowDebugger && (++_debuggerRefreshDivider % 6 == 0))
         {
-            Debugger.Refresh();
+            _ = _session.TryWhileIdle(Debugger.Refresh);
         }
 
         if (_fpsWatch.ElapsedMilliseconds >= 500)

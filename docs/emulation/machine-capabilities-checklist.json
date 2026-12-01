@@ -404,7 +404,8 @@
         "Tytuł panelu debuggera wpisany na sztywno po angielsku.",
         "Obrazy dyskietek .xfd.",
         "Kaseta .cas (LoadTape zwraca false).",
-        "Komunikat statusu RESET wpisany na sztywno."
+        "Komunikat statusu RESET wpisany na sztywno.",
+        "FujiNet (NetSIO) działa tylko przez systemowe SIO (poziom A): brak SIO po bajtach przez POKEY; CONFIG i N: niesprawdzone z prawdziwym FujiNet-PC; port UDP (domyślnie 9997) nie zapisuje się z kafelkiem i nie da się go ustawić przez MCP."
       ]
     },
     {

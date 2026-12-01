@@ -131,6 +131,65 @@ public sealed class Atari800ViewModelTests
         Assert.Equal("nav.atari800", commands.Items[0].Id);
     }
 
+    /// <summary>The emulation thread keeps the session lock while it waits for FujiNet; a UI tick must not wait with it.</summary>
+    [Fact]
+    public async Task PresentTick_DoesNotFreezeWhileTheSessionIsBusy()
+    {
+        using Atari800EmulatorSession session = new();
+        FakeGamepadInputService gamepad = new() { NextState = new(true, 0, GamepadButtons.None, 0, 0, 0, 0, 0, 0) };
+        using Atari800ViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService(), gamepad);
+        session.SetFujiNet(true, 0);
+        vm.IsRunning = true;
+        var tick = typeof(Atari800ViewModel).GetMethod("OnPresentTick", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        Lock gate = (Lock)typeof(Atari800EmulatorSession)
+            .GetField("_sync", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(session)!;
+        using ManualResetEventSlim held = new();
+        using ManualResetEventSlim release = new();
+        Thread holder = new(() => { lock (gate) { held.Set(); release.Wait(TimeSpan.FromSeconds(10)); } });
+        holder.Start();
+        Assert.True(held.Wait(TimeSpan.FromSeconds(5)));
+        try
+        {
+            Task ticked = Task.Run(() => tick.Invoke(vm, null));
+            await ticked.WaitAsync(TimeSpan.FromSeconds(2)); // throws TimeoutException when it blocks
+        }
+        finally
+        {
+            release.Set();
+            holder.Join();
+        }
+    }
+
+    [Fact]
+    public void FujiNet_RefusesSaveStates_WithAReasonInsteadOfAnException()
+    {
+        using Atari800EmulatorSession session = new();
+        using Atari800ViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService());
+        session.SetFujiNet(true, 0);
+        IEmulatorStateController states = vm;
+        string file = Path.Combine(Path.GetTempPath(), $"fujinet-{Guid.NewGuid():N}.a8state");
+
+        Assert.False(states.QuickSave());
+        Assert.False(states.SaveStateToFile(file));
+
+        Assert.False(File.Exists(file));
+        Assert.Equal("Atari800_FujiNetStateUnavailable", Assert.IsAssignableFrom<IEmulatorStateRefusal>(vm).LastStateRefusal);
+        Assert.Equal("Atari800_FujiNetStateUnavailable", vm.StatusMessage);
+    }
+
+    [Fact]
+    public void FujiNet_CanBeDetachedAfterPortBecomesInvalid()
+    {
+        using Atari800EmulatorSession session = new();
+        using Atari800ViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService());
+        session.SetFujiNet(true, 0);
+        vm.FujiNetPort = 0;
+
+        Assert.True(vm.SetExpansionAttached("fujinet", false));
+        Assert.False(session.FujiNetAttached);
+        Assert.False(vm.SetExpansionAttached("fujinet", true));
+    }
+
     [Theory]
     [InlineData("atari800xl-ntsc")]
     [InlineData("atari800xl-pal")]

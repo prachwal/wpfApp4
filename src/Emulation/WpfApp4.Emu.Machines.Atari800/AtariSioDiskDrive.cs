@@ -74,7 +74,10 @@ public sealed class AtariSioDiskDrive : IFloppyDrive, IDevice
         _driveCpu.Eject();
     }
 
-    public void Reset() { }
+    internal FujiNetSio? FujiNet { get; set; }
+    internal CancellationToken SioCancellationToken { get; set; }
+
+    public void Reset() => FujiNet?.Reset();
     public void Advance(long cycles)
     {
         _motorCyclesRemaining = Math.Max(0, _motorCyclesRemaining - cycles);
@@ -87,12 +90,17 @@ public sealed class AtariSioDiskDrive : IFloppyDrive, IDevice
         var device = bus.Read(DcbAddress);
         var unit = bus.Read(DcbAddress + 1);
         var command = bus.Read(DcbAddress + 2);
+        var direction = bus.Read(DcbAddress + 3);
         var buffer = (ushort)(bus.Read(DcbAddress + 4) | bus.Read(DcbAddress + 5) << 8);
         var length = bus.Read(DcbAddress + 8) | bus.Read(DcbAddress + 9) << 8;
         var sector = bus.Read(DcbAddress + 10) | bus.Read(DcbAddress + 11) << 8;
-        var status = device == 0x31 && unit == 1
+        var status = device == 0x31 && unit == 1 && (HasDisk || FujiNet is null)
             ? ExecuteCommand(command, buffer, length, sector, bus)
-            : DeviceTimeout;
+            : FujiNet is not null
+                ? FujiNet.Execute(unchecked((byte)(device + Math.Max(1, (int)unit) - 1)), command,
+                    (byte)sector, (byte)(sector >> 8), direction, buffer, length,
+                    bus.Read(DcbAddress + 6), bus, SioCancellationToken)
+                : DeviceTimeout;
         bus.Write(DcbAddress + 3, (byte)status);
         cpu.SetRegister("Y", status);
         cpu.SetRegister("A", status);

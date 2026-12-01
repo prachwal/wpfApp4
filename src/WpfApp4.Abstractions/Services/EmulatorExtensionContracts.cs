@@ -102,6 +102,15 @@ public interface IEmulatorRrNetStatus
     RrNetStatus? RrNetStatus { get; }
 }
 
+/// <summary>Stan połączenia i ostatniej transakcji FujiNet.</summary>
+public sealed record FujiNetStatus(int Port, bool Connected, string? LastFrame, long Timeouts);
+
+/// <summary>Opcjonalny stan połączenia FujiNet.</summary>
+public interface IEmulatorFujiNetStatus
+{
+    FujiNetStatus? FujiNetStatus { get; }
+}
+
 /// <summary>One drive of a Microdrive chain. <see cref="Index"/> is zero based (BASIC drive = index + 1).</summary>
 public sealed record EmulatorMicrodrive(
     int Index, string? CartridgeName, int SectorCount, bool IsMotorOn, bool IsWriteProtected, bool HasUnsavedChanges);
