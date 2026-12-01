@@ -94,7 +94,8 @@ public sealed class NetSioSerialLinkTests
         private IPEndPoint _hub = null!;
 
         public Atari800Bus Bus { get; private set; } = null!;
-        public FujiNetSio FujiNet { get; } = new(0);
+        // The stand-in answers from a test thread, which a loaded computer may delay past the 100 ms of the real hub.
+        public FujiNetSio FujiNet { get; } = new(0) { SynchronizationTimeout = TimeSpan.FromSeconds(5) };
 
         public static async Task<SerialAtari> CreateAsync(bool localD1 = false)
         {

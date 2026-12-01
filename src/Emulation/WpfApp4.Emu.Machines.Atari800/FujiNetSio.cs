@@ -16,6 +16,7 @@ internal sealed partial class FujiNetSio : IDisposable
     }
 
     public bool Connected => _hub.Connected;
+    public TimeSpan SynchronizationTimeout { set => _transaction.SynchronizationTimeout = value; }
     public int Port => _hub.Port;
     public string? LastFrame { get; private set; }
     public long Timeouts => Interlocked.Read(ref _timeouts);

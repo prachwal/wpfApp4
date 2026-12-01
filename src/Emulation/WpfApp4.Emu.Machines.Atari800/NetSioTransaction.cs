@@ -9,6 +9,12 @@ internal sealed class NetSioTransaction(NetSioHub hub)
     private const int CommandFrameRetries = 13;
     private byte _sequence;
     private int _writeSize;
+
+    /// <summary>
+    /// How long to wait for a synchronisation response (100 ms, as in netsiohub). Tests with a stand-in device raise it,
+    /// so that a busy computer does not turn a late answer into a lost one.
+    /// </summary>
+    public TimeSpan SynchronizationTimeout { get; set; } = TimeSpan.FromMilliseconds(100);
     private readonly Queue<byte> _bytes = new();
 
     public async Task<int> ExecuteAsync(byte device, byte command, byte aux1, byte aux2,
@@ -60,7 +66,7 @@ internal sealed class NetSioTransaction(NetSioHub hub)
 
     /// <summary>
     /// Sends <paramref name="type"/> with <paramref name="prefix"/> and a new synchronisation number, and waits up to
-    /// 100 ms for the response. Ack is 0 when nobody takes the command. WriteSize is the number of bytes (data and
+    /// <see cref="SynchronizationTimeout"/> for the response. Ack is 0 when nobody takes the command. WriteSize is the number of bytes (data and
     /// checksum) after which the next synchronisation is due.
     /// </summary>
     public async Task<(byte Ack, int WriteSize)> SynchronizeAsync(byte type, byte[] prefix, CancellationToken cancellationToken)
@@ -74,7 +80,7 @@ internal sealed class NetSioTransaction(NetSioHub hub)
     private async Task<byte> WaitForSyncAsync(byte sequence, CancellationToken cancellationToken)
     {
         using var syncTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        syncTimeout.CancelAfter(TimeSpan.FromMilliseconds(100));
+        syncTimeout.CancelAfter(SynchronizationTimeout);
         try
         {
             while (true)
