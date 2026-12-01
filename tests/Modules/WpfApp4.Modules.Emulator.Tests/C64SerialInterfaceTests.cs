@@ -70,6 +70,50 @@ public sealed class C64SerialInterfaceTests
     private static EmulatorViewModel CreateViewModel(C64EmulatorSession session, params ISerialPeripheralFactory[] devices) =>
         new(session, new StubUserSettingsService(), new StubLocalizationService(), null, devices);
 
+    [Fact]
+    public void RrNetConflictsWithGameCartridgesInBothDirections()
+    {
+        using C64EmulatorSession session = new();
+        using EmulatorViewModel vm = CreateViewModel(session);
+        string file = WriteGameCartridge();
+        try
+        {
+            Assert.True(vm.SetExpansionAttached("rrnet", true));
+            Assert.False(vm.InsertCartridge(file));
+            Assert.Equal("Emulator_RrNetRemoveFirst", vm.CartridgeSlot.ErrorMessage);
+            Assert.True(vm.IsRrNetAttached);
+            Assert.False(vm.IsCartridgeInserted);
+            Assert.True(vm.SetExpansionAttached("rrnet", false));
+            Assert.True(vm.InsertCartridge(file));
+            Assert.False(vm.SetExpansionAttached("rrnet", true));
+            Assert.True(vm.IsCartridgeInserted);
+        }
+        finally { File.Delete(file); }
+    }
+
+    [Fact]
+    public void RrNetStateRefusal_ReportsSpecificReason()
+    {
+        using var session = new C64EmulatorSession();
+        using var vm = CreateViewModel(session);
+        session.StepFrame();
+        Assert.True(vm.SetExpansionAttached("rrnet", true));
+        Assert.False(((IEmulatorStateController)vm).QuickSave());
+        Assert.Equal("Emulator_StateRrNetUnavailable", ((IEmulatorStateRefusal)vm).LastStateRefusal);
+    }
+
+    [Fact]
+    public void RrNetExpansion_AttachesAndDetachesThroughViewModel()
+    {
+        using var session = new C64EmulatorSession();
+        using var vm = CreateViewModel(session);
+        Assert.True(vm.SetExpansionAttached("rrnet", true));
+        Assert.True(vm.IsRrNetAttached);
+        Assert.Contains("rrnet", vm.CopyExpansionIds);
+        Assert.True(vm.SetExpansionAttached("rrnet", false));
+        Assert.False(vm.IsRrNetAttached);
+    }
+
     /// <summary>
     /// A rebuild while the machine runs (emulation thread and UI timer alive) takes the running branch of the reconfigure,
     /// which must still refresh the drive panel. The UI timer needs a dispatcher on this thread.

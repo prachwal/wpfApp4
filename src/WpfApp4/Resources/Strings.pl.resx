@@ -1975,4 +1975,9 @@
   <data name="Emulator_WiC64PortBusy" xml:space="preserve"><value>Przed podłączeniem WiC64 wybierz brak interfejsu szeregowego lub interfejs na porcie rozszerzeń.</value></data>
   <data name="Emulator_StateWiC64Unavailable" xml:space="preserve"><value>Zapis i odczyt stanu są niedostępne przy podłączonym WiC64.</value></data>
   <data name="Emulator_WiC64Status" xml:space="preserve"><value>Polecenie: {0} • Adres: {1} • Status: {2}</value></data>
+  <data name="Emulator_RrNetName" xml:space="preserve"><value>RR-Net (tylko emulowane C64)</value></data>
+  <data name="Emulator_RrNetRemoveFirst" xml:space="preserve"><value>Odłącz RR-Net przed włożeniem kartridża gry.</value></data>
+  <data name="Emulator_RrNetPortBusy" xml:space="preserve"><value>Gniazdo kartridża jest zajęte.</value></data>
+  <data name="Emulator_RrNetStatus" xml:space="preserve"><value>MAC: {0} • Wysłane: {1} • Odebrane: {2} • Odrzucone: {3}</value></data>
+  <data name="Emulator_StateRrNetUnavailable" xml:space="preserve"><value>Zapis i odczyt stanu są niedostępne przy podłączonym RR-Net.</value></data>
 </root>

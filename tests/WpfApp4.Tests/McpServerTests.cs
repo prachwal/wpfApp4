@@ -314,6 +314,21 @@ public sealed class McpServerTests
     }
 
     [Fact]
+    public async Task EmulatorControl_ReportsRrNetStatus()
+    {
+        FakeEmulator emulator = new() { RrNetStatus = new("02:00:00:00:00:01", 3, 4, 5, "internal") };
+        using McpServerHostedService server = CreateServer(emulator: emulator);
+        (bool error, JsonObject payload) = await CallToolAsync(server, "emulator_control",
+            """{"action":"set_expansion","expansionId":"sound","attached":true}""");
+        Assert.False(error);
+        Assert.Equal("02:00:00:00:00:01", payload["rrNet"]!["macAddress"]!.GetValue<string>());
+        Assert.Equal("internal", payload["rrNet"]!["network"]!.GetValue<string>());
+        Assert.Equal(3, payload["rrNet"]!["sentFrames"]!.GetValue<int>());
+        Assert.Equal(4, payload["rrNet"]!["receivedFrames"]!.GetValue<int>());
+        Assert.Equal(5, payload["rrNet"]!["droppedFrames"]!.GetValue<int>());
+    }
+
+    [Fact]
     public async Task EmulatorControl_ReportsWiC64Status()
     {
         FakeEmulator emulator = new() { WiC64Status = new(0x21, "example.test:23", 0, false) };
@@ -624,6 +639,7 @@ public sealed class McpServerTests
         IEmulatorCartridgeController,
         IEmulatorExpansionController,
         IEmulatorWiC64Status,
+        IEmulatorRrNetStatus,
         IEmulatorMicrodriveController,
         IEmulatorDebuggerController,
         IEmulatorSerialHost,
@@ -631,6 +647,7 @@ public sealed class McpServerTests
         IEmulatorStateRefusal
     {
         public WiC64Status? WiC64Status { get; set; }
+        public RrNetStatus? RrNetStatus { get; set; }
 
         public SerialPortViewModel Serial { get; set; } = new(new SerialLink([]), new LocalizationService(), () => true);
 

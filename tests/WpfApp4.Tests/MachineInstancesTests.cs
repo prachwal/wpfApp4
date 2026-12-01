@@ -253,6 +253,7 @@ public sealed class MachineInstancesTests
 
     [Theory]
     [InlineData("wic64", "wiC64")]
+    [InlineData("rrnet", "rrNet")]
     public async Task Mcp_C64NetworkDeviceStaysWithItsCopyAfterRestart(string id, string statusProperty)
     {
         MemorySettings settings = new();

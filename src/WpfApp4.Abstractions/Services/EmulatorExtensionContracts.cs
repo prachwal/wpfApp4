@@ -93,6 +93,15 @@ public interface IEmulatorWiC64Status
     WiC64Status? WiC64Status { get; }
 }
 
+/// <summary>Stan emulowanej karty RR-Net.</summary>
+public sealed record RrNetStatus(string MacAddress, long SentFrames, long ReceivedFrames, long DroppedFrames, string Network);
+
+/// <summary>Opcjonalny stan karty RR-Net.</summary>
+public interface IEmulatorRrNetStatus
+{
+    RrNetStatus? RrNetStatus { get; }
+}
+
 /// <summary>One drive of a Microdrive chain. <see cref="Index"/> is zero based (BASIC drive = index + 1).</summary>
 public sealed record EmulatorMicrodrive(
     int Index, string? CartridgeName, int SectorCount, bool IsMotorOn, bool IsWriteProtected, bool HasUnsavedChanges);

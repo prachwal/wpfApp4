@@ -168,7 +168,8 @@
         "Zmiana interfejsu szeregowego przebudowuje maszynę i gubi wstawiony dysk, kasetę i kartridż wraz z niezapisanymi zmianami w pamięci (jak zmiana regionu, SID i trybu dysku).",
         "Zapis i odczyt stanu są odrzucane z wstawionym kartridżem gry oraz z SwiftLink lub Turbo232.",
         "1541 HLE (CCGMS): odczyt kanału 15 do końca zeruje status (jak prawdziwy 1541); OPEN do zapisu istniejącej nazwy bez @ daje 63 FILE EXISTS (jak prawdziwy 1541), @0: i @: nadpisują, prefiks 0: jest obcinany w OPEN tak jak w LOAD, SAVE i komendach kanału 15; OPEN bez typu pliku używa domyślnych typów 1541 (odczyt dowolnego typu, sa 0 tylko PRG; zapis SEQ, sa 1 PRG); SCRATCH, RENAME i COPY przyjmują tylko nazwę, którą DOS zapisałby bez zmian (bez ? i *, inaczej 33); bufor zapisu jest ograniczony do pojemności dysku (72 DISK FULL przed CLOSE); nieudany zapis nie zmienia obrazu; zapis obrazu na dysk hosta jest atomowy (dowiązanie symboliczne zostaje, a plik zachowuje uprawnienia i atrybuty); obraz 40-ścieżkowy: BAM i przydział obejmują tylko ścieżki 1-35 (ścieżki 36-40 da się czytać, nowe pliki na nie nie trafiają); uszkodzone dowiązanie ścieżka/sektor przy OPEN i komendach kanału 15 daje 66 ILLEGAL TRACK OR SECTOR.",
-        "WiC64: port użytkownika, HTTP/TCP oraz ramki R/E/W. Testy oryginalnego przykładu HTTP i programu SKTP potwierdziły odbiór danych. UDP, aktualizacja firmware i konfiguracja fizycznego Wi-Fi są niedostępne."
+        "WiC64: port użytkownika, HTTP/TCP oraz ramki R/E/W. Testy oryginalnego przykładu HTTP i programu SKTP potwierdziły odbiór danych. UDP, aktualizacja firmware i konfiguracja fizycznego Wi-Fi są niedostępne.",
+        "RR-Net: CS8900A i wewnętrzny przełącznik Ethernet łączą kopie C64. Dostęp do sieci hosta i internetu wymaga osobnej bramy."
       ]
     },
     {

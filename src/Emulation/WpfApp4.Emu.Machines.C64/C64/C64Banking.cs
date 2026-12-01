@@ -215,7 +215,11 @@ public sealed class C64Banking : IBus, IDevice, IC64MachineDisplay, IJoystickInp
     {
         ArgumentNullException.ThrowIfNull(cartridge);
         (cartridge as IC64RamClient)?.AttachRam(address => _ram[address], DmaWriteRam);
-        lock (_gate) _cart = cartridge;
+        lock (_gate)
+        {
+            if (!ReferenceEquals(_cart, cartridge) && _cart is RrNetCartridge previous) previous.Dispose();
+            _cart = cartridge;
+        }
         PressReset();
     }
 
@@ -228,7 +232,11 @@ public sealed class C64Banking : IBus, IDevice, IC64MachineDisplay, IJoystickInp
 
     public void Eject()
     {
-        lock (_gate) _cart = null;
+        lock (_gate)
+        {
+            if (_cart is RrNetCartridge previous) previous.Dispose();
+            _cart = null;
+        }
         PressReset();
     }
 

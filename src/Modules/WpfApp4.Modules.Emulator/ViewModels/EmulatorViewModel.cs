@@ -47,6 +47,7 @@ public sealed partial class EmulatorViewModel :
     IEmulatorCartridgeController,
     IEmulatorCopyExpansions,
     IEmulatorWiC64Status,
+    IEmulatorRrNetStatus,
     IEmulatorProfileSelector,
     IEmulatorStateController,
     IEmulatorStateRefusal,
@@ -112,12 +113,14 @@ public sealed partial class EmulatorViewModel :
 
         if (_session.WiC64Attached && choice.Value is C64SerialInterface.UserPort or C64SerialInterface.Up9600)
             return false;
+        if (_session.RrNetAttached && C64EmulatorSession.UsesExpansionPort(choice.Value)) return false;
 
         if (choice.Value != _session.SerialInterface)
         {
             // The same rebuild as a region or SID change; the cartridge panel follows the new machine.
             ReconfigureAsync(SelectedRegion, SelectedSidModel, _session.DiskMode, serialInterface: choice.Value);
             OnPropertyChanged(nameof(CanAttachWiC64));
+            OnPropertyChanged(nameof(CanAttachRrNet));
             OnPropertyChanged(nameof(Expansions));
             CartridgeSlot.RefreshState();
             _ = _userSettingsService.UpdateAsync(s =>
@@ -146,13 +149,39 @@ public sealed partial class EmulatorViewModel :
             status.LastAddress ?? "—", status.IsBusy ? "…" : status.LastStatus?.ToString(CultureInfo.InvariantCulture) ?? "—")
         : string.Empty;
 
-    public IReadOnlyList<string> CopyExpansionIds => ["wic64"];
+    public bool IsRrNetAttached
+    {
+        get => _session.RrNetAttached;
+        set => SetExpansionAttached("rrnet", value);
+    }
+    public RrNetStatus? RrNetStatus => _session.WithExpansionPort(port =>
+        port?.Cartridge is RrNetCartridge card
+            ? new RrNetStatus(card.MacAddress, card.SentFrames, card.ReceivedFrames, card.DroppedFrames, "internal") : null);
+    public string RrNetStatusText => RrNetStatus is { } status
+        ? _localizationService.Format("Emulator_RrNetStatus", status.MacAddress, status.SentFrames, status.ReceivedFrames, status.DroppedFrames)
+        : string.Empty;
+    public bool CanAttachRrNet => IsRrNetAttached ||
+        (!C64EmulatorSession.UsesExpansionPort(_session.SerialInterface) && _session.InstalledCartridge is null);
+
+    public IReadOnlyList<string> CopyExpansionIds => ["wic64", "rrnet"];
     public IReadOnlyList<EmulatorExpansion> Expansions =>
         [new("wic64", "WiC64", CanAttachWiC64, IsWiC64Attached,
-            CanAttachWiC64 ? null : _localizationService.GetString("Emulator_WiC64PortBusy"))];
+            CanAttachWiC64 ? null : _localizationService.GetString("Emulator_WiC64PortBusy")),
+         new("rrnet", "RR-Net", CanAttachRrNet, IsRrNetAttached,
+            CanAttachRrNet ? null : _localizationService.GetString("Emulator_RrNetPortBusy"))];
 
     public bool SetExpansionAttached(string id, bool attached)
     {
+        if (string.Equals(id, "rrnet", StringComparison.OrdinalIgnoreCase))
+        {
+            bool success = _session.SetRrNetAttached(attached);
+            CartridgeSlot.RefreshState();
+            OnPropertyChanged(nameof(IsRrNetAttached));
+            OnPropertyChanged(nameof(CanAttachRrNet));
+            OnPropertyChanged(nameof(RrNetStatusText));
+            OnPropertyChanged(nameof(Expansions));
+            return success;
+        }
         if (!string.Equals(id, "wic64", StringComparison.OrdinalIgnoreCase)) return false;
         if (!_session.SetWiC64Attached(attached)) return false;
         OnPropertyChanged(nameof(IsWiC64Attached));
@@ -204,6 +233,13 @@ public sealed partial class EmulatorViewModel :
 
         Datassette = new DatassetteViewModel(_session, _localizationService);
         CartridgeSlot = new CartridgeSlotViewModel(_session, _localizationService);
+        CartridgeSlot.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(CartridgeSlotViewModel.HasCartridge)) return;
+            OnPropertyChanged(nameof(IsRrNetAttached));
+            OnPropertyChanged(nameof(CanAttachRrNet));
+            OnPropertyChanged(nameof(Expansions));
+        };
         // An insert can take the expansion port from a SwiftLink; the panel must show that even when no UI timer runs.
         CartridgeSlot.CartridgeInserted += (_, replacedSerialInterface) =>
         {
@@ -504,6 +540,7 @@ public sealed partial class EmulatorViewModel :
     {
         null => null,
         SwiftLinkCartridge => _localizationService.GetString("Emulator_StateSerialInterfaceUnavailable"),
+        RrNetCartridge => _localizationService.GetString("Emulator_StateRrNetUnavailable"),
         _ => _localizationService.GetString("Emulator_StateCartridgeUnavailable"),
     };
 
@@ -958,6 +995,9 @@ public sealed partial class EmulatorViewModel :
         CartridgeSlot.RefreshState();
         Drive1541.RefreshState();
         OnPropertyChanged(nameof(WiC64StatusText));
+        OnPropertyChanged(nameof(RrNetStatusText));
+        OnPropertyChanged(nameof(IsRrNetAttached));
+        OnPropertyChanged(nameof(CanAttachRrNet));
     }
 
     private void OnUserSettingsChanged(object? sender, Configuration.UserSettings settings)

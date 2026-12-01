@@ -56,7 +56,7 @@ public sealed partial class CartridgeSlotViewModel : ObservableObject
     {
         // A SwiftLink or Turbo232 is the serial interface, not a game cartridge, so the slot stays empty for it.
         (bool hasCart, string? name, int hwType, int sizeKb, bool exrom, bool game, bool led) = _session.WithExpansionPort(port =>
-            port?.Cartridge is { } c and not SwiftLinkCartridge
+            port?.Cartridge is { } c and not (SwiftLinkCartridge or RrNetCartridge)
                 ? (true, c.Name, c.HardwareType, c.SizeKb, c.Exrom, c.Game, c.Led)
                 : (false, (string?)null, 0, 0, false, false, false));
 
@@ -76,7 +76,18 @@ public sealed partial class CartridgeSlotViewModel : ObservableObject
         {
             ErrorMessage = null;
             IC64Cartridge cart = CrtFile.Load(path);
-            _session.WithExpansionPort(port => port.Insert(cart));
+            _session.EnsureInitialized();
+            bool inserted = _session.WithExpansionPort(port =>
+            {
+                if (port is null || port.Cartridge is RrNetCartridge) return false;
+                port.Insert(cart);
+                return true;
+            });
+            if (!inserted)
+            {
+                ErrorMessage = Loc.GetString("Emulator_RrNetRemoveFirst");
+                return false;
+            }
             bool replacedSerialInterface = _session.GameCartridgeInserted();
             RefreshState();
             CartridgeInserted?.Invoke(this, replacedSerialInterface);
@@ -128,7 +139,7 @@ public sealed partial class CartridgeSlotViewModel : ObservableObject
         // Ejecting here must not pull out a SwiftLink: the serial interface would then point at a dead ACIA.
         _session.WithExpansionPort(port =>
         {
-            if (port.Cartridge is not SwiftLinkCartridge)
+            if (port.Cartridge is not (SwiftLinkCartridge or RrNetCartridge))
             {
                 port.Eject();
             }

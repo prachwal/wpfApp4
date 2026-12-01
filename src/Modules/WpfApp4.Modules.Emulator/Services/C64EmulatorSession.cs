@@ -169,8 +169,29 @@ public sealed class C64EmulatorSession : IDisposable, IMediaHolder, IWavRecordin
         }
     }
 
-    private void DetachWiC64Unsafe()
+    public bool RrNetAttached => InstalledCartridge is RrNetCartridge;
+
+    public bool SetRrNetAttached(bool attached)
     {
+        lock (_sync)
+        {
+            EnsureInitializedUnsafe();
+            var port = (IC64ExpansionPort)_built!.Devices["bus"];
+            if (attached)
+            {
+                if (port.Cartridge is RrNetCartridge) return true;
+                if (port.Cartridge is not null) return false;
+                port.Insert(RrNetCartridge.ConnectDefault());
+            }
+            else if (port.Cartridge is RrNetCartridge) port.Eject();
+            return true;
+        }
+    }
+
+    private void DetachNetworkDevicesUnsafe()
+    {
+        if (_built?.Devices.TryGetValue("bus", out IDevice? bus) == true && bus is IC64ExpansionPort { Cartridge: RrNetCartridge } expansion)
+            expansion.Eject();
         if (_built?.Devices.TryGetValue("userport", out IDevice? device) == true && device is C64CycleUserPortAdapter port)
             port.SetWiC64Attached(false);
     }
@@ -254,6 +275,7 @@ public sealed class C64EmulatorSession : IDisposable, IMediaHolder, IWavRecordin
         {
             EnsureInitializedUnsafe();
             if (WiC64Attached) throw new InvalidOperationException("Nie można zapisać stanu z podłączonym WiC64.");
+            if (RrNetAttached) throw new InvalidOperationException("Nie można zapisać stanu z podłączonym RR-Net.");
             CpuSnapshot cpu = _built!.Machine.Cpu.Capture();
             C64CycleBus bus = (_built.Devices["bus"] as C64CycleBus)
                 ?? throw new InvalidOperationException("C64 bus does not support save states.");
@@ -278,6 +300,7 @@ public sealed class C64EmulatorSession : IDisposable, IMediaHolder, IWavRecordin
         lock (_sync)
         {
             if (WiC64Attached) throw new InvalidOperationException("Nie można wczytać stanu z podłączonym WiC64.");
+            if (RrNetAttached) throw new InvalidOperationException("Nie można wczytać stanu z podłączonym RR-Net.");
             if (_built is null || Region != state.Region || SidModel != state.SidModel)
             {
                 Region = state.Region;
@@ -472,11 +495,15 @@ public sealed class C64EmulatorSession : IDisposable, IMediaHolder, IWavRecordin
         {
             if (WiC64Attached && serialInterface is C64SerialInterface.UserPort or C64SerialInterface.Up9600)
                 throw new InvalidOperationException("Port użytkownika jest zajęty przez WiC64.");
+            var rrNet = InstalledCartridge as RrNetCartridge;
+            if (rrNet is not null && serialInterface is { } requested && UsesExpansionPort(requested))
+                throw new InvalidOperationException("Gniazdo kartridża jest zajęte przez RR-Net.");
             C64RomSetProfile nextRomSet = romSet ?? SelectedRomSet;
             C64SerialInterface nextSerialInterface = serialInterface ?? SerialInterface;
             BuiltMachine next = CreateMachine(region, sidModel, diskMode, nextRomSet, nextSerialInterface,
                 WiC64Attached, out bool usingRealRoms, out string romSource);
-            DetachWiC64Unsafe();
+            if (rrNet is not null) ((IC64ExpansionPort)next.Devices["bus"]).Insert(rrNet.Reconnect());
+            DetachNetworkDevicesUnsafe();
             _built = next;
             Region = region;
             SidModel = sidModel;
@@ -495,6 +522,7 @@ public sealed class C64EmulatorSession : IDisposable, IMediaHolder, IWavRecordin
         {
             if (_built?.Devices.TryGetValue("userport", out IDevice? device) == true && device is C64CycleUserPortAdapter port)
                 port.WiC64?.Reset();
+            if (InstalledCartridge is RrNetCartridge card) card.Reset();
         }
     }
 
@@ -1045,7 +1073,7 @@ public sealed class C64EmulatorSession : IDisposable, IMediaHolder, IWavRecordin
 
     public void Dispose()
     {
-        lock (_sync) DetachWiC64Unsafe();
+        lock (_sync) DetachNetworkDevicesUnsafe();
         MediaLocks.Unregister(this);
         _wavRecorder.Dispose();
     }

@@ -1975,4 +1975,9 @@
   <data name="Emulator_WiC64PortBusy" xml:space="preserve"><value>Select None or an expansion-port serial interface before attaching WiC64.</value></data>
   <data name="Emulator_StateWiC64Unavailable" xml:space="preserve"><value>Save states are unavailable while WiC64 is attached.</value></data>
   <data name="Emulator_WiC64Status" xml:space="preserve"><value>Command: {0} • Address: {1} • Status: {2}</value></data>
+  <data name="Emulator_RrNetName" xml:space="preserve"><value>RR-Net (emulated C64s only)</value></data>
+  <data name="Emulator_RrNetRemoveFirst" xml:space="preserve"><value>Detach RR-Net before inserting a game cartridge.</value></data>
+  <data name="Emulator_RrNetPortBusy" xml:space="preserve"><value>The cartridge slot is occupied.</value></data>
+  <data name="Emulator_RrNetStatus" xml:space="preserve"><value>MAC: {0} • Sent: {1} • Received: {2} • Dropped: {3}</value></data>
+  <data name="Emulator_StateRrNetUnavailable" xml:space="preserve"><value>Saving and loading states is unavailable while RR-Net is connected.</value></data>
 </root>

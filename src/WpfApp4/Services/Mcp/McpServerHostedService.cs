@@ -761,6 +761,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             joystickPorts = (controller as IEmulatorJoystickController)?.JoystickPorts,
             serial = DescribeSerial(controller),
             wiC64 = (controller as IEmulatorWiC64Status)?.WiC64Status,
+            rrNet = (controller as IEmulatorRrNetStatus)?.RrNetStatus,
             expansions = (controller as IEmulatorExpansionController)?.Expansions
                 .Select(e => new { id = e.Id, name = e.Name, available = e.IsAvailable, attached = e.IsAttached, unavailableReason = e.UnavailableReason }),
             cartridgeInserted = (controller as IEmulatorCartridgeController)?.IsCartridgeInserted,
