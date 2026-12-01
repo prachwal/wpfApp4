@@ -200,7 +200,7 @@ public sealed partial class EmulatorViewModel :
     public PrinterStatus? PrinterStatus => _session.PrinterStatus;
 
     public string PrinterStatusText => PrinterStatus is { } status
-        ? _localizationService.Format("Emulator_PrinterStatus", status.DeviceNumber, status.BytesReceived)
+        ? _localizationService.Format("Emulator_PrinterStatus", status.DeviceNumber ?? 0, status.BytesReceived)
             + (status.Overflowed ? _localizationService.GetString("Emulator_PrinterOverflow") : string.Empty)
         : CanUsePrinter ? string.Empty : _localizationService.GetString("Emulator_PrinterNeedsHle");
 

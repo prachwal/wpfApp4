@@ -357,7 +357,8 @@
       },
       "platformSpecificTodo": [
         "Tytuł panelu debuggera wpisany na sztywno po angielsku.",
-        "RS-232: bajty idą kablem bez ustawień linii (serial_configure nie wpływa na port)."
+        "RS-232: bajty idą kablem bez ustawień linii (serial_configure nie wpływa na port).",
+        "Drukarka Centronics jest zawsze podłączona: bajty z portu 08h i strobu (bit 4 portu 1Ch; gotowość to bit 3, silnik napędu bit 5, dzwonek bit 6, jak w ROM-ie 81-149C) trafiają do pamięci (limit 4 MiB), a printer_save renderuje je jako Epson FX-80 do stron PNG (zob. printers.md). Wcześniej bez pliku wyjściowego drukarka była stale zajęta. Zgodności FX-80 z prawdziwą drukarką nie sprawdzono."
       ]
     },
     {

@@ -32,6 +32,7 @@ public sealed partial class KayproViewModel :
     IEmulatorSpeedController,
     IEmulatorProfileSelector,
     IEmulatorStateController,
+    IEmulatorPrinterController,
     IEmulatorDebuggerController
 {
     public const string SpeedRealtime = "100%";
@@ -644,8 +645,50 @@ public sealed partial class KayproViewModel :
     protected override bool TryCopyFrameForCapture(out uint[] pixels, out int width, out int height) =>
         _session.TryCopyLatestFrameForCapture(out pixels, out width, out height);
 
+    public PrinterStatus? PrinterStatus => _session.PrinterStatus;
+
+    public string PrinterStatusText => PrinterStatus is { } status
+        ? _localizationService.Format("Kaypro_PrinterStatus", status.BytesReceived)
+            + (status.Overflowed ? _localizationService.GetString("Emulator_PrinterOverflow") : string.Empty)
+        : string.Empty;
+
+    public IReadOnlyList<string> SavePrintout(string filePath) => _session.SavePrintout(filePath);
+
+    public void ClearPrintout()
+    {
+        _session.ClearPrintout();
+        OnPropertyChanged(nameof(PrinterStatusText));
+    }
+
+    [RelayCommand]
+    private void SavePrintoutAs()
+    {
+        if (_session.PrinterStatus is not { BytesReceived: > 0 })
+        {
+            StatusMessage = _localizationService.GetString("Emulator_PrinterNothing");
+            return;
+        }
+
+        SaveFileDialog dialog = new()
+        {
+            Title = _localizationService.GetString("Emulator_PrinterSaveTitle"),
+            Filter = "PNG Image (*.png)|*.png",
+            DefaultExt = ".png",
+            FileName = string.Create(CultureInfo.InvariantCulture, $"printout-{DateTime.Now:yyyyMMdd-HHmmss}.png")
+        };
+
+        if (FileDialogs.Show(dialog))
+        {
+            StatusMessage = _localizationService.Format("Emulator_PrinterSavedFormat", _session.SavePrintout(dialog.FileName).Count);
+        }
+    }
+
+    [RelayCommand]
+    private void NewSheet() => ClearPrintout();
+
     private void RefreshPeripheralState()
     {
+        OnPropertyChanged(nameof(PrinterStatusText));
         string? pathA = _session.MountedDiskPathA;
         HasDiskAInserted = !string.IsNullOrWhiteSpace(pathA);
         MountedDiskAName = HasDiskAInserted

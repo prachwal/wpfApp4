@@ -85,7 +85,8 @@ public interface IEmulatorCopyExpansions : IEmulatorExpansionController
 }
 
 /// <summary>A printer or plotter on the computer's IEC bus: what it received, not what it drew (that is <see cref="IEmulatorPrinterController.SavePrintout"/>).</summary>
-public sealed record PrinterStatus(string ProfileId, string Name, int DeviceNumber, int BytesReceived, bool Overflowed);
+/// <param name="DeviceNumber">IEC device number; null for a printer that has none (the Kaypro's Centronics port).</param>
+public sealed record PrinterStatus(string ProfileId, string Name, int? DeviceNumber, int BytesReceived, bool Overflowed);
 
 /// <summary>
 /// Optional contract for computers with a printer on the IEC bus. The printers are expansions named <c>printer-&lt;profile&gt;</c>

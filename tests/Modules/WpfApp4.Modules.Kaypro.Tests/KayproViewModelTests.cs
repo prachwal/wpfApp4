@@ -176,6 +176,29 @@ public sealed class KayproViewModelTests
     }
 
     [Fact]
+    public void KayproViewModel_ExposesThePrinterToMcpAndTheCommands()
+    {
+        using KayproEmulatorSession session = new();
+        using KayproViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService());
+        Assert.True(session.EnsureInitialized());
+        IEmulatorPrinterController printer = Assert.IsAssignableFrom<IEmulatorPrinterController>(vm);
+        Assert.Empty(printer.SavePrintout(Path.Combine(Path.GetTempPath(), "kaypro-vm-never-written.png")));
+        foreach (byte value in "HI"u8)
+        {
+            session.PrinterDeviceForTests.WriteData(value);
+            session.PrinterDeviceForTests.SetStrobe(true);
+            session.PrinterDeviceForTests.SetStrobe(false);
+        }
+
+        Assert.Equal(2, printer.PrinterStatus?.BytesReceived);
+        Assert.Equal("Kaypro_PrinterStatus:2", vm.PrinterStatusText);
+
+        vm.NewSheetCommand.Execute(null);
+
+        Assert.Equal(0, printer.PrinterStatus?.BytesReceived);
+    }
+
+    [Fact]
     public void KayproViewModel_PowerAndRuntimeControllerLifecycle_TransitionsCleanly()
     {
         using KayproEmulatorSession session = new();

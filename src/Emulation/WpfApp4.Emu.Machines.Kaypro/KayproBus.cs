@@ -16,6 +16,13 @@ public sealed class KayproBus : IBus, IPortBus, IDevice, IAudioStreamSource
     public const byte SystemPort = 0x1C;
     public const byte RomBankBit = 0x80;
 
+    // System port 1Ch as the 81-149C ROM uses it: the disk routines (from $0364 in RAM) set and clear bit 5 around a delay, which is
+    // the drive motor (low = on); the bell is bit 6 (BIT 6 / SET 6 from $0416); the LIST routines (from $05EA) read the printer's
+    // ready flag from bit 3 and pulse bit 4 as the strobe after putting the byte on port 08h.
+    private const byte PrinterReadyBit = 0x08;
+    private const byte PrinterStrobeBit = 0x10;
+    private const byte MotorOffBit = 0x20;
+
     private readonly byte[] _ram = new byte[ushort.MaxValue + 1];
     private readonly byte[] _rom;
     private IInterruptible? _cpu;
@@ -136,7 +143,7 @@ public sealed class KayproBus : IBus, IPortBus, IDevice, IAudioStreamSource
             >= 0x04 and <= 0x07 => Sio.In((ushort)(decoded - 0x04)),
             >= 0x08 and <= 0x0B => PioGeneral.In(PioRegister(decoded - 0x08)),
             >= 0x10 and <= 0x13 => Fdc.In((ushort)(decoded - 0x10)),
-            SystemPort => (byte)((_systemPort & ~0x40) | (Printer.Busy ? 0 : 0x40)),
+            SystemPort => (byte)((_systemPort & ~PrinterReadyBit) | (Printer.Busy ? 0 : PrinterReadyBit)),
             >= 0x1D and <= 0x1F => PioSystem.In(PioRegister(decoded - SystemPort)),
             _ => 0xFF
         };
@@ -160,7 +167,7 @@ public sealed class KayproBus : IBus, IPortBus, IDevice, IAudioStreamSource
                 Fdc.Out((ushort)(decoded - 0x10), value);
                 break;
             case SystemPort:
-                Printer.SetStrobe((value & 0x08) != 0);
+                Printer.SetStrobe((value & PrinterStrobeBit) != 0);
                 ApplySystemPortLines(value);
                 break;
             case >= 0x1D and <= 0x1F:
@@ -200,7 +207,7 @@ public sealed class KayproBus : IBus, IPortBus, IDevice, IAudioStreamSource
         }
 
         Fdc.SelectedSide = (value & 0x04) == 0 ? 1 : 0;
-        Fdc.MotorOn = (value & 0x10) == 0;
+        Fdc.MotorOn = (value & MotorOffBit) == 0;
     }
 
     public void Reset()

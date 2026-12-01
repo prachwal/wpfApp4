@@ -54,6 +54,16 @@ Ograniczenia:
 - Drukarka nie odpowiada na kanał stanu (nie ma `TryRead`): programy, które czytają jej status, nie dostaną odpowiedzi.
 - Epson FX-80/FX-100 podłączony do IEC działa tu jak drukarka z interfejsem Commodore, który przekazuje bajty bez zmian; to uproszczenie, a nie model interfejsu.
 
+## Drukarka w Kaypro
+
+Kaypro II i 4 mają port równoległy Centronics: bajt trafia na port 08h, strob to impuls bitu 4 portu systemowego 1Ch, a gotowość drukarki odczytuje się z bitu 3 tego portu (tak robią rutyny LIST oryginalnego ROM-u 81-149C: `BIT 3,A` w `$05EC`, `SET 4,A` i `RES 4,A` w `$05FC`–`$0602`). Drukarka jest w sesji zawsze „podłączona”: `KayproParallelPrinter.Capturing` trzyma bajty w pamięci (limit 4 MiB, powyżej status ma `overflowed`), więc program CP/M, który drukuje (na przykład z włączonym `Ctrl+P`), nie czeka na zajętą drukarkę. Wcześniej bez ścieżki pliku drukarka była stale zajęta, a jedyny sposób odbioru bajtów (`SetOutputPath`) nie był nigdzie udostępniony.
+
+- **Interfejs:** w widoku Kaypro licznik bajtów, „Zapisz wydruk…” (strony PNG) i „Nowa kartka”.
+- **MCP:** `printer_save` i `printer_clear`, stan w polu `printer` (`deviceNumber` jest `null`: port równoległy nie ma adresu).
+- **Profil:** zawsze Epson FX-80, bo z nim sprzedawano Kaypro; to założenie, nie pomiar. Kody innych drukarek (na przykład IBM lub Diablo) wydrukują się jako zwykły tekst z błędami nieznanych sekwencji `ESC`.
+- **Poprawka magistrali:** przed tą zmianą emulator brał za strob bit 3, za gotowość bit 6, a za silnik napędu bit 4. ROM używa bitu 5 jako silnika (niski = włączony), bitu 6 jako dzwonka, bitu 3 jako gotowości drukarki i bitu 4 jako strobu, więc program drukujący (PIP, Ctrl+P) nigdy nie dostawał gotowej drukarki. Odczyt bitu 6 zwraca teraz stan dzwonka, a nie flagę drukarki.
+- **Ograniczenia:** zapis stanu maszyny nie obejmuje wydruku; zmiana modelu (profilu) rozpoczyna nową kartkę. Strob liczy się na zboczu narastającym, po ustawieniu danych na porcie 08h.
+
 ## Czego nie wiemy
 
 - Żaden parser nie był porównany z prawdziwą drukarką ani z wydrukiem referencyjnym z VICE. Testy są autorskie i ustalają tylko brak regresji.

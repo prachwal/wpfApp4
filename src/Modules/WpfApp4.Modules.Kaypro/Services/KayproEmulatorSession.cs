@@ -15,7 +15,7 @@ namespace WpfApp4.Modules.Kaypro.Services;
 /// 60 Hz frame stepping across Kaypro II / 4 profiles, double-buffered BGRA32 CRT rendering,
 /// 1-bit bell PCM streaming, dual 5.25" CP/M floppy drives (A:/B:), and serial ASCII keyboard input.
 /// </summary>
-public sealed class KayproEmulatorSession : IMediaHolder, IDisposable, IWavRecordingSession, IMachineDebugSession
+public sealed partial class KayproEmulatorSession : IMediaHolder, IDisposable, IWavRecordingSession, IMachineDebugSession
 {
     public const int FrameWidth = KayproVideo.FrameWidth;
     public const int FrameHeight = KayproVideo.FrameHeight;
@@ -661,6 +661,7 @@ public sealed class KayproEmulatorSession : IMediaHolder, IDisposable, IWavRecor
 
         byte[] romBytes = ResolveProfileRom(SelectedProfile, out string romDesc);
         _built = KayproMachine.Create(SelectedProfile, bootRom: romBytes);
+        ((KayproParallelPrinter)_built.Devices["printer"]).Capturing = true;
         HasValidRoms = true;
         RomSourceDescription = romDesc;
         TotalCycles = 0;
