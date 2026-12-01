@@ -1,6 +1,6 @@
 # Drukarki Commodore i Epson — renderowanie wydruków
 
-Status: **biblioteka `WpfApp4.Emu.Devices.Printers` przeniesiona z c64print i sprawdzona testami jednostkowymi**. Zgodności ze sprzętem nie sprawdzono (patrz „Czego nie wiemy”). Podłączenie do maszyn opisują kolejne sekcje tego pliku, w miarę jak powstają.
+Status: **biblioteka `WpfApp4.Emu.Devices.Printers` przeniesiona z c64print; drukarki podłączone do C64 jako urządzenia IEC** (sprawdzone testami i na prawdziwym KERNAL-u). Zgodności ze sprzętem nie sprawdzono (patrz „Czego nie wiemy”).
 
 ## Skąd pochodzi kod
 
@@ -29,6 +29,30 @@ Wydruk powstaje po zakończeniu zadania: `PrinterSession` zbiera bajty, a `Compl
 | Commodore 1520 | adresy wtórne 0–7: tekst, ruch i rysowanie, cztery pisaki, rotacja, kreskowanie, reset | czcionka z kresek to przybliżenie; papier obcięty do 96 mm |
 
 Nieznana sekwencja `ESC` o nieznanej długości kończy parsowanie z błędem, bo nie da się bezpiecznie odzyskać synchronizacji. Tryb `Strict` przerywa już na pierwszym błędzie.
+
+## Drukarka na magistrali IEC w C64
+
+`IecPrinter` jest urządzeniem `ICbmIecDevice` obok stacji 1541 (urządzenie 8). Słucha tylko: zapamiętuje bajty każdego kanału (nazwa wysłana przez `OPEN` nie jest wydrukiem), a `Render()` składa z nich strony. Zadanie jest renderowane od nowa przy każdym zapisie, więc parsery zostają bez zmian, a w czasie drukowania nic nie kosztuje.
+
+| Profil | Numer urządzenia | Papier |
+|---|---|---|
+| `mps801`, `mps803`, `nl10`, `fx80` | 4 | A4 |
+| `fx100` | 4 | szeroki fan-fold (381 mm) |
+| `1520` (ploter) | 6 | A4, pas 96 mm |
+
+Użycie w BASIC-u: `OPEN4,4` (adres wtórny 7 = tryb biznesowy: `OPEN4,4,7`), `PRINT#4,"TEKST"`, `CLOSE4`. Ploter: `OPEN6,6,1`, `PRINT#6,"D40,-40"`.
+
+- **Interfejs:** panel „Drukarka (IEC)” w widoku C64: wybór drukarki, licznik bajtów, „Zapisz wydruk…” (strony PNG `nazwa-0001.png`…) i „Nowa kartka”.
+- **MCP:** rozszerzenia `printer-mps801`, `printer-mps803`, `printer-nl10`, `printer-fx80`, `printer-fx100`, `printer-1520` w `set_expansion` (po jednym naraz, bez resetu maszyny); stan w polu `printer`; akcje `printer_save` (`filePath` to nazwa bazowa) i `printer_clear`. Drukarka jest zapamiętywana razem z kafelkiem maszyny (`IEmulatorCopyExpansions`) i podłączana ponownie po przebudowie maszyny.
+- **Limit zadania:** 4 MiB; reszta jest odrzucana, a status ma `overflowed`.
+
+Ograniczenia:
+
+- Tryb **Exact 1541** prowadzi magistralę linia po linii i nie ma urządzeń bajtowych, więc drukarka jest w nim niedostępna (rozszerzenie ma `available: false`, a `Reconfigure` do tego trybu z drukarką jest odrzucane).
+- Tylko C64. VIC-20, Plus/4 i PET mają tę samą magistralę, ale podłączenia nie zrobiono.
+- Zapis stanu maszyny nie obejmuje drukarki ani wydruku.
+- Drukarka nie odpowiada na kanał stanu (nie ma `TryRead`): programy, które czytają jej status, nie dostaną odpowiedzi.
+- Epson FX-80/FX-100 podłączony do IEC działa tu jak drukarka z interfejsem Commodore, który przekazuje bajty bez zmian; to uproszczenie, a nie model interfejsu.
 
 ## Czego nie wiemy
 

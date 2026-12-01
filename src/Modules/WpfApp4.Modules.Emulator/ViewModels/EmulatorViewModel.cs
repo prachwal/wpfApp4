@@ -9,6 +9,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using WpfApp4.Emu.Devices;
+using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Devices.Sid;
 using WpfApp4.Emu.Machines.C64;
 using WpfApp4.Emu.Machines.C64.Cartridges;
@@ -48,6 +49,7 @@ public sealed partial class EmulatorViewModel :
     IEmulatorCopyExpansions,
     IEmulatorWiC64Status,
     IEmulatorRrNetStatus,
+    IEmulatorPrinterController,
     IEmulatorProfileSelector,
     IEmulatorStateController,
     IEmulatorStateRefusal,
@@ -163,15 +165,95 @@ public sealed partial class EmulatorViewModel :
     public bool CanAttachRrNet => IsRrNetAttached ||
         (!C64EmulatorSession.UsesExpansionPort(_session.SerialInterface) && _session.InstalledCartridge is null);
 
-    public IReadOnlyList<string> CopyExpansionIds => ["wic64", "rrnet"];
+    private const string PrinterExpansionPrefix = "printer-";
+
+    /// <summary>The printers are in the same list as the other devices of this copy, so the start page keeps the one that is attached.</summary>
+    public IReadOnlyList<string> CopyExpansionIds => ["wic64", "rrnet", .. PrinterProfiles.All.Select(profile => PrinterExpansionPrefix + profile.Id)];
     public IReadOnlyList<EmulatorExpansion> Expansions =>
         [new("wic64", "WiC64", CanAttachWiC64, IsWiC64Attached,
             CanAttachWiC64 ? null : _localizationService.GetString("Emulator_WiC64PortBusy")),
          new("rrnet", "RR-Net", CanAttachRrNet, IsRrNetAttached,
-            CanAttachRrNet ? null : _localizationService.GetString("Emulator_RrNetPortBusy"))];
+            CanAttachRrNet ? null : _localizationService.GetString("Emulator_RrNetPortBusy")),
+         .. PrinterProfiles.All.Select(profile => new EmulatorExpansion(PrinterExpansionPrefix + profile.Id, profile.Name,
+            CanUsePrinter, _session.PrinterStatus?.ProfileId == profile.Id,
+            CanUsePrinter ? null : _localizationService.GetString("Emulator_PrinterNeedsHle")))];
+
+    /// <summary>A choice of the printer list: an empty id is no printer.</summary>
+    public sealed record PrinterChoice(string Id, string Name);
+
+    public IReadOnlyList<PrinterChoice> PrinterChoices =>
+        [new(string.Empty, _localizationService.GetString("Emulator_PrinterNone")), .. PrinterProfiles.All.Select(profile => new PrinterChoice(profile.Id, profile.Name))];
+
+    /// <summary>The exact 1541 drives the IEC bus line by line, so a printer (a byte-level device) cannot be on it.</summary>
+    public bool CanUsePrinter => _session.DiskMode != DiskEmulationMode.Exact1541;
+
+    public string PrinterId
+    {
+        get => _session.PrinterStatus?.ProfileId ?? string.Empty;
+        set
+        {
+            if (string.IsNullOrEmpty(value)) SetPrinter(_session.PrinterStatus?.ProfileId, false);
+            else SetPrinter(value, true);
+        }
+    }
+
+    public PrinterStatus? PrinterStatus => _session.PrinterStatus;
+
+    public string PrinterStatusText => PrinterStatus is { } status
+        ? _localizationService.Format("Emulator_PrinterStatus", status.DeviceNumber, status.BytesReceived)
+            + (status.Overflowed ? _localizationService.GetString("Emulator_PrinterOverflow") : string.Empty)
+        : CanUsePrinter ? string.Empty : _localizationService.GetString("Emulator_PrinterNeedsHle");
+
+    public IReadOnlyList<string> SavePrintout(string filePath) => _session.SavePrintout(filePath);
+
+    public void ClearPrintout()
+    {
+        _session.ClearPrintout();
+        OnPropertyChanged(nameof(PrinterStatusText));
+    }
+
+    private bool SetPrinter(string? profileId, bool attached)
+    {
+        if (profileId is null || PrinterProfiles.Find(profileId) is not { } profile) return false;
+        bool success = attached
+            ? _session.SetPrinter(profile.Id)
+            : _session.PrinterStatus?.ProfileId != profile.Id || _session.SetPrinter(null);
+        OnPropertyChanged(nameof(PrinterId));
+        OnPropertyChanged(nameof(PrinterStatusText));
+        OnPropertyChanged(nameof(Expansions));
+        return success;
+    }
+
+    [RelayCommand]
+    private void SavePrintoutAs()
+    {
+        if (_session.PrinterStatus is not { BytesReceived: > 0 })
+        {
+            ActionStatusText = _localizationService.GetString("Emulator_PrinterNothing");
+            return;
+        }
+
+        SaveFileDialog dialog = new()
+        {
+            Title = _localizationService.GetString("Emulator_PrinterSaveTitle"),
+            InitialDirectory = SampleDirectoryLocator.Resolve("c64") ?? string.Empty,
+            FileName = string.Create(CultureInfo.InvariantCulture, $"printout-{DateTime.Now:yyyyMMdd-HHmmss}.png"),
+            Filter = "PNG Image (*.png)|*.png"
+        };
+
+        if (FileDialogs.Show(dialog))
+        {
+            ActionStatusText = _localizationService.Format("Emulator_PrinterSavedFormat", _session.SavePrintout(dialog.FileName).Count);
+        }
+    }
+
+    [RelayCommand]
+    private void NewSheet() => ClearPrintout();
 
     public bool SetExpansionAttached(string id, bool attached)
     {
+        if (id.StartsWith(PrinterExpansionPrefix, StringComparison.OrdinalIgnoreCase))
+            return SetPrinter(id[PrinterExpansionPrefix.Length..], attached);
         if (string.Equals(id, "rrnet", StringComparison.OrdinalIgnoreCase))
         {
             bool success = _session.SetRrNetAttached(attached);
@@ -998,6 +1080,7 @@ public sealed partial class EmulatorViewModel :
         OnPropertyChanged(nameof(RrNetStatusText));
         OnPropertyChanged(nameof(IsRrNetAttached));
         OnPropertyChanged(nameof(CanAttachRrNet));
+        OnPropertyChanged(nameof(PrinterStatusText));
     }
 
     private void OnUserSettingsChanged(object? sender, Configuration.UserSettings settings)

@@ -22,7 +22,7 @@ namespace WpfApp4.Modules.Emulator.Tests;
 
 public sealed class C64SerialInterfaceTests
 {
-    private sealed class StubLocalizationService : ILocalizationService
+    internal sealed class StubLocalizationService : ILocalizationService
     {
         public CultureInfo CurrentCulture { get; private set; } = CultureInfo.GetCultureInfo("en-US");
         public string this[string key] => key;
@@ -34,7 +34,7 @@ public sealed class C64SerialInterfaceTests
         public void SetLanguage(string cultureName) => CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
     }
 
-    private sealed class StubUserSettingsService : IUserSettingsService
+    internal sealed class StubUserSettingsService : IUserSettingsService
     {
         public UserSettings Current { get; private set; } = UserSettings.CreateDefault(AppTheme.System);
         public string SettingsFilePath => @"C:\Temp\settings.json";

@@ -2004,4 +2004,14 @@
   <data name="Emulator_StateRrNetUnavailable" xml:space="preserve"><value>Zapis i odczyt stanu są niedostępne przy podłączonym RR-Net.</value></data>
   <data name="Atari800_FujiNetStateUnavailable" xml:space="preserve"><value>Zapis i odczyt stanu są niedostępne przy podłączonym FujiNet.</value></data>
   <data name="Atari800_FujiNetDetails" xml:space="preserve"><value>Ostatnie polecenie: {0} • Przekroczenia czasu: {1}</value></data>
+  <data name="Emulator_PrinterTitle" xml:space="preserve"><value>Drukarka (IEC)</value></data>
+  <data name="Emulator_PrinterNone" xml:space="preserve"><value>Brak</value></data>
+  <data name="Emulator_PrinterStatus" xml:space="preserve"><value>Urządzenie {0} • Odebrano: {1} bajtów</value></data>
+  <data name="Emulator_PrinterOverflow" xml:space="preserve"><value> • zadanie jest za długie, reszta została odrzucona</value></data>
+  <data name="Emulator_PrinterSave" xml:space="preserve"><value>Zapisz wydruk…</value></data>
+  <data name="Emulator_PrinterNewSheet" xml:space="preserve"><value>Nowa kartka</value></data>
+  <data name="Emulator_PrinterSaveTitle" xml:space="preserve"><value>Zapisz wydruk (strony PNG)</value></data>
+  <data name="Emulator_PrinterSavedFormat" xml:space="preserve"><value>Zapisano stron: {0}</value></data>
+  <data name="Emulator_PrinterNothing" xml:space="preserve"><value>Nic jeszcze nie wydrukowano.</value></data>
+  <data name="Emulator_PrinterNeedsHle" xml:space="preserve"><value>Drukarka wymaga szybkiego trybu dysku: dokładny 1541 obsługuje magistralę IEC linia po linii.</value></data>
 </root>

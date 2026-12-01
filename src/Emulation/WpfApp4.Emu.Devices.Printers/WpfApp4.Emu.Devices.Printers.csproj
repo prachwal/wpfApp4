@@ -6,4 +6,9 @@
     <AssemblyName>WpfApp4.Emu.Devices.Printers</AssemblyName>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- ICbmIecDevice: the printer is a device on the Commodore IEC bus. -->
+    <ProjectReference Include="..\WpfApp4.Emu.Devices.C64\WpfApp4.Emu.Devices.C64.csproj" />
+  </ItemGroup>
+
 </Project>

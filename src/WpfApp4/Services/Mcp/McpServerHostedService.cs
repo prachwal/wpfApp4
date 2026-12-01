@@ -506,9 +506,9 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 ["properties"] = new JsonObject
                 {
                     ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502', 'apple1', 'cpm', 'trs80', 'vic20', 'plus4', 'pet'). A second copy on the start page is 'vic20-2' and so on (see 'machines' in app_get_state); an action on a type that is not on the start page adds it, a read-only one (status, screenshot, serial_read, debug_inspect, debug_read_memory) is refused. Defaults to the active emulator view." },
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "power_on", "power_off", "start", "stop", "send_text", "reset", "screenshot", "wav_start", "wav_stop", "select_profile", "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close", "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect", "debug_read_memory", "set_display", "set_speed", "set_joystick", "set_expansion", "serial_attach", "serial_send", "serial_read", "serial_clear", "serial_configure", "serial_interface") },
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "power_on", "power_off", "start", "stop", "send_text", "reset", "screenshot", "wav_start", "wav_stop", "select_profile", "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close", "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect", "debug_read_memory", "set_display", "set_speed", "set_joystick", "set_expansion", "serial_attach", "serial_send", "serial_read", "serial_clear", "serial_configure", "serial_interface", "printer_save", "printer_clear") },
                     ["text"] = new JsonObject { ["type"] = "string", ["description"] = "Text/command to type into the emulator (e.g. '|CPM\\r' or 'DIR\\r'). c64, amstrad, msx and kaypro queue at most 256 characters: a longer text, or one that does not fit what is still waiting, is refused whole (success false). apple1: also pastes whole listings; '\\f' presses CLEAR SCREEN. trs80: '\\f' is the CLEAR key, '\\u001b' BREAK. vic20 and plus4: '\\f' is CLR, '\\u001b' RUN/STOP, arrow characters move the cursor; keys without a character in braces: {F1}..{F8}, {HELP}, {HOME}, {CLR}, {DEL}, {INST}, {UP}, {DOWN}, {LEFT}, {RIGHT}, {CTRL+x}, {CBM+x}. pet: the same '\\f', '\\u001b' and arrows, {HOME}, {CLR}, {DEL}, {INST}; it has no CTRL or C=, so a text with those is refused. Profile superpet-6809 starts the Waterloo menu (type a language name, e.g. 'basic\\r', with its language disk inserted); its screenText is ASCII. In Waterloo capital letters are typed with Shift for you; in microAPL send APL symbols as Unicode (e.g. '+/\u2373 4'), screenText shows them the same way." },
-                    ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Target file path for screenshot (.png), wav_start (.wav), or save_state/load_state." },
+                    ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Target file path for screenshot (.png), wav_start (.wav), or save_state/load_state; printer_save: the base name, pages are written next to it as name-0001.png, name-0002.png..." },
                     ["profileId"] = new JsonObject { ["type"] = "string", ["description"] = "Model or ROM profile ID for select_profile." },
                     ["address"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 65535, ["description"] = "16-bit address for debug_bp_toggle, debug_read_memory and disassembly start." },
                     ["length"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = MaxMemoryReadLength, ["default"] = 64, ["description"] = "Byte count for debug_read_memory (stops at $FFFF)." },
@@ -516,7 +516,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     ["frameBlending"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_display: 50/50 CRT frame blending." },
                     ["phosphorMode"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("color", "green", "amber", "monochrome"), ["description"] = "set_display: monitor phosphor." },
                     ["speed"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("realtime", "unlimited"), ["description"] = "set_speed value." },
-                    ["expansionId"] = new JsonObject { ["type"] = "string", ["description"] = "set_expansion: device id from 'expansions' in the response (ZX: 'kempston', 'melodik', 'interface1', 'zxnet', and 'spectranet' (an Ethernet card on 16K/48K/128K, not with interface1; state in 'spectranet'; its NMI button is the element ZxSpectranetNmiButton; save states are refused while it is fitted); apple1 memory: 'ram8', 'ram16', 'ram32', 'ram48'; cpm: 'drive-a-write' lets programs change files, without a reset; trs80: 'expansion-interface', 'ram4', 'ram16', 'ram32', drives 'drive-0'..'drive-3' and their write enable 'drive-0-write'..'drive-3-write'; the inserted disk shows in the drive's name; vic20: RAM blocks 'ram-0400', 'ram-2000', 'ram-4000', 'ram-a000' (reset the machine) and 'disk-write' lets SAVE change the .d64, without a reset; plus4: 'disk-write' only, the model is the profile and joystickPorts are 1 and 2; pet: 'disk-write' only, no joystick or cartridge; atari800: 'fujinet' connects SIO to a local FujiNet-PC over NetSIO on UDP 127.0.0.1:9997, state in 'fujiNet'; save states are refused while it is attached)." },
+                    ["expansionId"] = new JsonObject { ["type"] = "string", ["description"] = "set_expansion: device id from 'expansions' in the response (ZX: 'kempston', 'melodik', 'interface1', 'zxnet', and 'spectranet' (an Ethernet card on 16K/48K/128K, not with interface1; state in 'spectranet'; its NMI button is the element ZxSpectranetNmiButton; save states are refused while it is fitted); apple1 memory: 'ram8', 'ram16', 'ram32', 'ram48'; cpm: 'drive-a-write' lets programs change files, without a reset; trs80: 'expansion-interface', 'ram4', 'ram16', 'ram32', drives 'drive-0'..'drive-3' and their write enable 'drive-0-write'..'drive-3-write'; the inserted disk shows in the drive's name; vic20: RAM blocks 'ram-0400', 'ram-2000', 'ram-4000', 'ram-a000' (reset the machine) and 'disk-write' lets SAVE change the .d64, without a reset; plus4: 'disk-write' only, the model is the profile and joystickPorts are 1 and 2; pet: 'disk-write' only, no joystick or cartridge; atari800: 'fujinet' connects SIO to a local FujiNet-PC over NetSIO on UDP 127.0.0.1:9997, state in 'fujiNet'; save states are refused while it is attached; c64: a printer on the IEC bus, 'printer-mps801', 'printer-mps803', 'printer-nl10', 'printer-fx80', 'printer-fx100' (device 4) or 'printer-1520' (the plotter, device 6), one at a time, no reset, state in 'printer'; not with the exact 1541 mode)." },
                     ["peripheralId"] = new JsonObject { ["type"] = "string", ["description"] = "serial_attach: device from 'serial.devices' in the response ('terminal', 'loopback', 'modem', 'modem-tcp' which may dial host:port over TCP); empty unplugs. Machines with a serial port: c64, kaypro, vic20, plus4 (Plus/4 profiles), pet (SuperPET profiles). serial_send types 'text' into the terminal; serial_read returns what the computer sent in 'serial.output'." },
                     ["baud"] = new JsonObject { ["type"] = "integer", ["enum"] = new JsonArray(SerialLineOptions.BaudRates.Select(b => (JsonNode?)JsonValue.Create(b)).ToArray()), ["description"] = "serial_configure: line speed of the far end in bits per second; only the panel's values are accepted (see enum); omitted keeps the current value." },
                     ["format"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(SerialLineOptions.Formats.Select(f => (JsonNode?)JsonValue.Create(f)).ToArray()), ["description"] = "serial_configure: data bits, parity and stop bits in the usual short form; only the panel's values are accepted (see enum); omitted keeps the current value." },
@@ -672,6 +672,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
 
         int countArg = Math.Clamp(GetOptionalInt(args, "count") ?? 10, 1, 64);
         object? memory = null;
+        IReadOnlyList<string>? printoutFiles = null;
 
         bool ok = action.ToLowerInvariant() switch
         {
@@ -729,6 +730,10 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             "serial_configure" => ConfigureSerialLine(RequireSerial(controller), args),
             "serial_interface" => SelectSerialInterface(RequireSerial(controller), GetOptionalString(args, "interfaceId")),
             "set_expansion" => ApplyExpansion(controller, GetOptionalString(args, "expansionId"), GetOptionalBool(args, "attached")),
+            "printer_save" => !string.IsNullOrWhiteSpace(filePath)
+                ? (printoutFiles = Require<IEmulatorPrinterController>(controller).SavePrintout(filePath)).Count > 0
+                : throw new ArgumentException("Parameter 'filePath' is required for printer_save."),
+            "printer_clear" => ClearPrintout(Require<IEmulatorPrinterController>(controller)),
             _ => throw new ArgumentException($"Unsupported emulator_control action '{action}'.")
         };
 
@@ -764,6 +769,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             rrNet = (controller as IEmulatorRrNetStatus)?.RrNetStatus,
             fujiNet = (controller as IEmulatorFujiNetStatus)?.FujiNetStatus,
             spectranet = (controller as IEmulatorSpectranetStatus)?.SpectranetStatus,
+            printer = controller is IEmulatorPrinterController printer ? new { status = printer.PrinterStatus, savedFiles = printoutFiles } : null,
             expansions = (controller as IEmulatorExpansionController)?.Expansions
                 .Select(e => new { id = e.Id, name = e.Name, available = e.IsAvailable, attached = e.IsAttached, unavailableReason = e.UnavailableReason }),
             cartridgeInserted = (controller as IEmulatorCartridgeController)?.IsCartridgeInserted,
@@ -976,6 +982,12 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         return unknown is null
             ? joystick.SetJoystick(port, held.Contains("up"), held.Contains("down"), held.Contains("left"), held.Contains("right"), held.Contains("fire"))
             : throw new ArgumentException($"Unknown joystick button '{unknown}'.");
+    }
+
+    private static bool ClearPrintout(IEmulatorPrinterController printer)
+    {
+        printer.ClearPrintout();
+        return true;
     }
 
     private static bool ApplyExpansion(IEmulatorRuntimeController controller, string? id, bool? attached)

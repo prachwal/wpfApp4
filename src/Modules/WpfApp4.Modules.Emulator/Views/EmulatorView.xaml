@@ -388,6 +388,14 @@
           <CheckBox Content="{Binding Loc[Emulator_RrNetName]}" IsChecked="{Binding IsRrNetAttached, Mode=TwoWay}"
                     ToolTipService.ShowOnDisabled="True" IsEnabled="{Binding CanAttachRrNet}" ToolTip="{Binding Loc[Emulator_RrNetPortBusy]}" Margin="8" />
           <TextBlock Text="{Binding RrNetStatusText}" TextWrapping="Wrap" Margin="8,0,8,8" />
+          <TextBlock Text="{Binding Loc[Emulator_PrinterTitle]}" FontWeight="SemiBold" Margin="8,8,8,0" />
+          <ComboBox x:Name="EmulatorPrinterComboBox" ItemsSource="{Binding PrinterChoices}" DisplayMemberPath="Name"
+                    SelectedValuePath="Id" SelectedValue="{Binding PrinterId, Mode=TwoWay}" IsEnabled="{Binding CanUsePrinter}" Margin="8" />
+          <TextBlock x:Name="EmulatorPrinterStatusText" Text="{Binding PrinterStatusText}" TextWrapping="Wrap" Margin="8,0,8,8" />
+          <StackPanel Orientation="Horizontal" Margin="8,0,8,8">
+            <Button x:Name="EmulatorPrinterSaveButton" Content="{Binding Loc[Emulator_PrinterSave]}" Command="{Binding SavePrintoutAsCommand}" Margin="0,0,8,0" />
+            <Button x:Name="EmulatorPrinterClearButton" Content="{Binding Loc[Emulator_PrinterNewSheet]}" Command="{Binding NewSheetCommand}" />
+          </StackPanel>
         </StackPanel>
       </ScrollViewer>
     </Grid>

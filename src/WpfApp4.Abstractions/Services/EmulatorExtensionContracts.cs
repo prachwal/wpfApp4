@@ -84,6 +84,28 @@ public interface IEmulatorCopyExpansions : IEmulatorExpansionController
     IReadOnlyList<string> CopyExpansionIds { get; }
 }
 
+/// <summary>A printer or plotter on the computer's IEC bus: what it received, not what it drew (that is <see cref="IEmulatorPrinterController.SavePrintout"/>).</summary>
+public sealed record PrinterStatus(string ProfileId, string Name, int DeviceNumber, int BytesReceived, bool Overflowed);
+
+/// <summary>
+/// Optional contract for computers with a printer on the IEC bus. The printers are expansions named <c>printer-&lt;profile&gt;</c>
+/// (see <see cref="IEmulatorExpansionController"/>); only one can be attached at a time.
+/// </summary>
+public interface IEmulatorPrinterController
+{
+    /// <summary>The attached printer, or null.</summary>
+    PrinterStatus? PrinterStatus { get; }
+
+    /// <summary>
+    /// Renders everything printed so far and writes one PNG per page next to <paramref name="filePath"/>: <c>name-0001.png</c>,
+    /// <c>name-0002.png</c>... Returns the files; empty when nothing was printed. Existing files are replaced.
+    /// </summary>
+    IReadOnlyList<string> SavePrintout(string filePath);
+
+    /// <summary>Forgets what was printed, as tearing off the paper.</summary>
+    void ClearPrintout();
+}
+
 /// <summary>Ostatnie polecenie i stan emulowanego adaptera WiC64.</summary>
 public sealed record WiC64Status(byte? LastCommand, string? LastAddress, byte? LastStatus, bool IsBusy);
 

@@ -30,7 +30,7 @@ public sealed record C64RomSetProfile(string Id, string DisplayName, string? Bas
 /// Thread-safe host wrapper around <see cref="C64CycleMachine"/> managing lazy ROM discovery,
 /// background-thread frame stepping, double-buffered BGRA frame publishing, keyboard input, and peripherals.
 /// </summary>
-public sealed class C64EmulatorSession : IDisposable, IMediaHolder, IWavRecordingSession, IMachineDebugSession
+public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWavRecordingSession, IMachineDebugSession
 {
     /// <summary>Authentic Pepto / Colodore 16-color C64 palette (BGRA32 little-endian: 0xAARRGGBB).</summary>
     private static readonly uint[] C64PaletteBgra =
@@ -306,6 +306,7 @@ public sealed class C64EmulatorSession : IDisposable, IMediaHolder, IWavRecordin
                 Region = state.Region;
                 SidModel = state.SidModel;
                 _built = CreateMachine(Region, SidModel, DiskMode, SelectedRomSet, SerialInterface, WiC64Attached, out bool usingRealRoms, out string romSource);
+                AttachPrinterUnsafe();
                 UsingRealRoms = usingRealRoms;
                 RomSourceDescription = romSource;
                 SyncBreakpointObserverUnsafe();
@@ -495,6 +496,8 @@ public sealed class C64EmulatorSession : IDisposable, IMediaHolder, IWavRecordin
         {
             if (WiC64Attached && serialInterface is C64SerialInterface.UserPort or C64SerialInterface.Up9600)
                 throw new InvalidOperationException("Port użytkownika jest zajęty przez WiC64.");
+            if (_printer is not null && diskMode == DiskEmulationMode.Exact1541)
+                throw new InvalidOperationException("Magistrala IEC w trybie dokładnego 1541 nie obsługuje drukarki.");
             var rrNet = InstalledCartridge as RrNetCartridge;
             if (rrNet is not null && serialInterface is { } requested && UsesExpansionPort(requested))
                 throw new InvalidOperationException("Gniazdo kartridża jest zajęte przez RR-Net.");
@@ -505,6 +508,7 @@ public sealed class C64EmulatorSession : IDisposable, IMediaHolder, IWavRecordin
             if (rrNet is not null) ((IC64ExpansionPort)next.Devices["bus"]).Insert(rrNet.Reconnect());
             DetachNetworkDevicesUnsafe();
             _built = next;
+            AttachPrinterUnsafe();
             Region = region;
             SidModel = sidModel;
             DiskMode = diskMode;
@@ -938,6 +942,7 @@ public sealed class C64EmulatorSession : IDisposable, IMediaHolder, IWavRecordin
         if (_built is null)
         {
             _built = CreateMachine(Region, SidModel, DiskMode, SelectedRomSet, SerialInterface, WiC64Attached, out bool usingRealRoms, out string romSource);
+            AttachPrinterUnsafe();
             UsingRealRoms = usingRealRoms;
             RomSourceDescription = romSource;
             TotalCycles = 0;
