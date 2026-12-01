@@ -205,6 +205,8 @@ public abstract partial class MachineViewModelBase : ViewModelBase, IDisposable
 
     protected void EnterScreen()
     {
+        // The last frame drawn before the view was left is not the predecessor of the next one: no blending with it.
+        ResetFrameHistory();
         _isOnScreen = true;
         OnScreenChanged();
     }

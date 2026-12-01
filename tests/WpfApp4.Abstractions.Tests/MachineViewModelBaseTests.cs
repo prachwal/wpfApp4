@@ -1,3 +1,4 @@
+using System.Windows.Media.Imaging;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
 using Xunit;
@@ -228,6 +229,22 @@ public sealed class MachineViewModelBaseTests
         Assert.NotEqual(0xFFFFFFFFu, amber[0]);
     }
 
+    /// <summary>Frames drawn before the view was left are not the predecessors of what is there on return.</summary>
+    [Fact]
+    public void ReturningToTheView_DoesNotBlendWithTheFrameFromBeforeItWasLeft()
+    {
+        using ScreenMachine machine = new();
+        machine.EnableFrameBlending = true;
+        machine.OnNavigatedTo();
+        machine.Draw(0xFFFFFFFFu);
+        machine.OnNavigatedFrom();
+
+        machine.OnNavigatedTo();
+        machine.Draw(0xFF000000u);
+
+        Assert.Equal(0xFF000000u, machine.ScreenPixel());
+    }
+
     [Fact]
     public void InitializingDisplayOptions_DrawsNothing()
     {
@@ -314,11 +331,36 @@ public sealed class MachineViewModelBaseTests
 
         protected override bool StepLoopFrame() => false;
 
+        private uint _pixel;
+        private long _version;
+
+        /// <summary>Publishes a new one-pixel frame and presents it.</summary>
+        public void Draw(uint pixel)
+        {
+            _pixel = pixel;
+            _version++;
+            PresentFrame();
+        }
+
+        public uint ScreenPixel()
+        {
+            uint[] pixels = new uint[1];
+            Assert.IsAssignableFrom<BitmapSource>(ScreenImage).CopyPixels(pixels, 4, 0);
+            return pixels[0];
+        }
+
         protected override bool TryCopyPublishedFrame(ref long version, ref uint[] destination, out int width, out int height)
         {
-            width = 0;
-            height = 0;
-            return false;
+            width = 1;
+            height = 1;
+            if (version == _version)
+            {
+                return false;
+            }
+
+            version = _version;
+            destination = [_pixel];
+            return true;
         }
 
         protected override bool TryCopyFrameForCapture(out uint[] pixels, out int width, out int height)
