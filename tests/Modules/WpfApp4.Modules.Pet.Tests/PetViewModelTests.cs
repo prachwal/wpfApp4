@@ -24,7 +24,7 @@ public sealed class PetRomFactAttribute : FactAttribute
     }
 }
 
-public sealed class SuperPetFactAttribute : FactAttribute
+public class SuperPetFactAttribute : FactAttribute
 {
     public SuperPetFactAttribute()
     {
@@ -32,6 +32,20 @@ public sealed class SuperPetFactAttribute : FactAttribute
         if (session.MissingRoms(PetEmulatorSession.SuperPet6809ProfileId).Count > 0)
         {
             Skip = "No Waterloo ROMs in roms/superpet.";
+        }
+    }
+}
+
+/// <summary>Also needs the Waterloo language disk from the local collection.</summary>
+public sealed class SuperPetDiskFactAttribute : SuperPetFactAttribute
+{
+    public const string LanguageDisk = @"E:\emulators\personal-004\roms\pet\test-disks\superpet\SuperPET_WCS-97009.d80";
+
+    public SuperPetDiskFactAttribute()
+    {
+        if (!File.Exists(LanguageDisk))
+        {
+            Skip ??= $"No language disk at {LanguageDisk}.";
         }
     }
 }
@@ -319,12 +333,12 @@ public sealed class PetViewModelTests : IDisposable
         AssertScreen(vm, " 42");
     }
 
-    [SuperPetFact]
+    [SuperPetDiskFact]
     public void MicroApl_TakesUnicodeSymbols_ShowsThem_AndKeepsTheCursorKeys()
     {
         PetViewModel vm = Booted("superpet-6809");
         string disk = PathOf("lang.d80");
-        File.Copy(@"E:\emulators\personal-004\roms\pet\test-disks\superpet\SuperPET_WCS-97009.d80", disk);
+        File.Copy(SuperPetDiskFactAttribute.LanguageDisk, disk);
         Assert.True(vm.InsertDisk(disk));
         Run(vm, 100);
         Type(vm, "apl\r", 4_500);
