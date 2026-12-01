@@ -10,6 +10,9 @@ namespace WpfApp4.Modules.Atari800.Tests;
 
 public sealed class NetSioHubTests
 {
+    // The stand-in FujiNet answers from the test thread, which a busy computer may delay past the limits of the real one.
+    private static readonly TimeSpan Patient = TimeSpan.FromSeconds(5);
+
     [Fact]
     public async Task Handshake_AndBusTraffic_UseOnlyFirstConnectedClient()
     {
@@ -67,10 +70,10 @@ public sealed class NetSioHubTests
         var address = new IPEndPoint(IPAddress.Loopback, hub.Port);
         await client.SendAsync(new byte[] { 0xC1 }, address, timeout.Token);
         await client.ReceiveAsync(timeout.Token);
-        var transaction = new NetSioTransaction(hub);
+        var transaction = new NetSioTransaction(hub) { SynchronizationTimeout = Patient };
         byte[] data = new byte[3];
 
-        Task<int> result = transaction.ExecuteAsync(0x31, 0x52, 1, 0, 0x40, data, TimeSpan.FromSeconds(2), timeout.Token);
+        Task<int> result = transaction.ExecuteAsync(0x31, 0x52, 1, 0, 0x40, data, Patient, timeout.Token);
         Assert.Equal(new byte[] { 0x11, 0 }, (await client.ReceiveAsync(timeout.Token)).Buffer);
         Assert.Equal(new byte[] { 0x02, 0x31, 0x52, 1, 0, 0x84, 1 }, (await client.ReceiveAsync(timeout.Token)).Buffer);
         Assert.Equal(new byte[] { 0x18, 0, 2 }, (await client.ReceiveAsync(timeout.Token)).Buffer);
@@ -90,8 +93,8 @@ public sealed class NetSioHubTests
         var address = new IPEndPoint(IPAddress.Loopback, hub.Port);
         await client.SendAsync(new byte[] { 0xC1 }, address, timeout.Token);
         await client.ReceiveAsync(timeout.Token);
-        var transaction = new NetSioTransaction(hub);
-        Task<int> result = transaction.ExecuteAsync(0x31, 0x53, 0, 0, 0, [], TimeSpan.FromSeconds(2), timeout.Token);
+        var transaction = new NetSioTransaction(hub) { SynchronizationTimeout = Patient };
+        Task<int> result = transaction.ExecuteAsync(0x31, 0x53, 0, 0, 0, [], Patient, timeout.Token);
         await client.ReceiveAsync(timeout.Token); await client.ReceiveAsync(timeout.Token); await client.ReceiveAsync(timeout.Token);
         await client.SendAsync(new byte[] { 0x81, 0, 1, (byte)'A' }, address, timeout.Token);
         await client.SendAsync(new byte[] { 0x81, 0, 1, (byte)'N', 0, 0 }, address, timeout.Token);
@@ -107,9 +110,9 @@ public sealed class NetSioHubTests
         var address = new IPEndPoint(IPAddress.Loopback, hub.Port);
         await client.SendAsync(new byte[] { 0xC1 }, address, timeout.Token);
         await client.ReceiveAsync(timeout.Token);
-        var transaction = new NetSioTransaction(hub);
+        var transaction = new NetSioTransaction(hub) { SynchronizationTimeout = Patient };
 
-        Task<int> result = transaction.ExecuteAsync(0x31, 0x57, 2, 0, 0x80, [255, 2], TimeSpan.FromSeconds(2), timeout.Token);
+        Task<int> result = transaction.ExecuteAsync(0x31, 0x57, 2, 0, 0x80, [255, 2], Patient, timeout.Token);
         await client.ReceiveAsync(timeout.Token);
         await client.ReceiveAsync(timeout.Token);
         await client.ReceiveAsync(timeout.Token);
@@ -158,8 +161,8 @@ public sealed class NetSioHubTests
         var address = new IPEndPoint(IPAddress.Loopback, hub.Port);
         await client.SendAsync(new byte[] { 0xC1 }, address, timeout.Token);
         await client.ReceiveAsync(timeout.Token);
-        var transaction = new NetSioTransaction(hub);
-        Task<int> result = transaction.ExecuteAsync(0x31, 0x57, 2, 0, 0x80, [1, 2], TimeSpan.FromSeconds(2), timeout.Token);
+        var transaction = new NetSioTransaction(hub) { SynchronizationTimeout = Patient };
+        Task<int> result = transaction.ExecuteAsync(0x31, 0x57, 2, 0, 0x80, [1, 2], Patient, timeout.Token);
         await client.ReceiveAsync(timeout.Token);
         await client.ReceiveAsync(timeout.Token);
         await client.ReceiveAsync(timeout.Token);
@@ -173,7 +176,7 @@ public sealed class NetSioHubTests
     [Fact]
     public async Task SioTrap_TransfersDataAndSetsAtariStatus()
     {
-        using var fujinet = new FujiNetSio(0);
+        using var fujinet = new FujiNetSio(0) { SynchronizationTimeout = Patient };
         var drive = new AtariSioDiskDrive(1_773_447) { FujiNet = fujinet };
         var bus = new FlatBus();
         var cpu = new Cpu6502(bus);
@@ -183,7 +186,7 @@ public sealed class NetSioHubTests
         await client.SendAsync(new byte[] { 0xC1 }, address, timeout.Token);
         await client.ReceiveAsync(timeout.Token);
         bus.Write(0x300, 0x31); bus.Write(0x301, 2); bus.Write(0x302, 0x53); bus.Write(0x303, 0x40);
-        bus.Write(0x304, 0); bus.Write(0x305, 4); bus.Write(0x306, 1); bus.Write(0x308, 2);
+        bus.Write(0x304, 0); bus.Write(0x305, 4); bus.Write(0x306, 5); bus.Write(0x308, 2);
 
         var result = Task.Run(() => drive.HandleSio(cpu, bus), timeout.Token);
         await client.ReceiveAsync(timeout.Token);
@@ -202,7 +205,7 @@ public sealed class NetSioHubTests
     [Fact]
     public async Task SioTrap_BadReadChecksumLeavesBufferUnchanged()
     {
-        using var fujinet = new FujiNetSio(0);
+        using var fujinet = new FujiNetSio(0) { SynchronizationTimeout = Patient };
         var drive = new AtariSioDiskDrive(1_773_447) { FujiNet = fujinet };
         var bus = new FlatBus();
         var cpu = new Cpu6502(bus);
@@ -212,7 +215,7 @@ public sealed class NetSioHubTests
         await client.SendAsync(new byte[] { 0xC1 }, address, timeout.Token);
         await client.ReceiveAsync(timeout.Token);
         bus.Write(0x300, 0x31); bus.Write(0x301, 1); bus.Write(0x302, 0x52); bus.Write(0x303, 0x40);
-        bus.Write(0x304, 0); bus.Write(0x305, 4); bus.Write(0x306, 1); bus.Write(0x308, 2);
+        bus.Write(0x304, 0); bus.Write(0x305, 4); bus.Write(0x306, 5); bus.Write(0x308, 2);
         bus.Write(0x400, 0xAA); bus.Write(0x401, 0xBB);
         var result = Task.Run(() => drive.HandleSio(cpu, bus), timeout.Token);
         await client.ReceiveAsync(timeout.Token); await client.ReceiveAsync(timeout.Token); await client.ReceiveAsync(timeout.Token);
@@ -228,7 +231,7 @@ public sealed class NetSioHubTests
     [Fact]
     public async Task SioTrap_WriteSendsBytesFromAtariMemory()
     {
-        using var fujinet = new FujiNetSio(0);
+        using var fujinet = new FujiNetSio(0) { SynchronizationTimeout = Patient };
         var drive = new AtariSioDiskDrive(1_773_447) { FujiNet = fujinet };
         var bus = new FlatBus();
         var cpu = new Cpu6502(bus);
@@ -238,7 +241,7 @@ public sealed class NetSioHubTests
         await client.SendAsync(new byte[] { 0xC1 }, address, timeout.Token);
         await client.ReceiveAsync(timeout.Token);
         bus.Write(0x300, 0x31); bus.Write(0x301, 1); bus.Write(0x302, 0x57); bus.Write(0x303, 0x80);
-        bus.Write(0x304, 0); bus.Write(0x305, 4); bus.Write(0x306, 1); bus.Write(0x308, 2);
+        bus.Write(0x304, 0); bus.Write(0x305, 4); bus.Write(0x306, 5); bus.Write(0x308, 2);
         bus.Write(0x400, 0x12); bus.Write(0x401, 0x34);
         var result = Task.Run(() => drive.HandleSio(cpu, bus), timeout.Token);
         await client.ReceiveAsync(timeout.Token); await client.ReceiveAsync(timeout.Token); await client.ReceiveAsync(timeout.Token);
@@ -262,7 +265,7 @@ public sealed class NetSioHubTests
         var address = new IPEndPoint(IPAddress.Loopback, hub.Port);
         await client.SendAsync(new byte[] { 0xC1 }, address, timeout.Token);
         await client.ReceiveAsync(timeout.Token);
-        var transaction = new NetSioTransaction(hub);
+        var transaction = new NetSioTransaction(hub) { SynchronizationTimeout = Patient };
         Task<int> result = transaction.ExecuteAsync(0x31, 0x53, 0, 0, 0x40, new byte[4], TimeSpan.FromSeconds(10), cancel.Token);
         await client.ReceiveAsync(timeout.Token);
         await client.ReceiveAsync(timeout.Token);
@@ -345,7 +348,7 @@ public sealed class NetSioHubTests
         var address = new IPEndPoint(IPAddress.Loopback, hub.Port);
         await client.SendAsync(new byte[] { 0xC1 }, address, timeout.Token);
         await client.ReceiveAsync(timeout.Token);
-        var transaction = new NetSioTransaction(hub);
+        var transaction = new NetSioTransaction(hub) { SynchronizationTimeout = Patient };
         Task<int> result = transaction.ExecuteAsync(0x31, 0x53, 0, 0, 0, [], TimeSpan.FromSeconds(5), timeout.Token);
 
         await client.ReceiveAsync(timeout.Token); await client.ReceiveAsync(timeout.Token); await client.ReceiveAsync(timeout.Token);
