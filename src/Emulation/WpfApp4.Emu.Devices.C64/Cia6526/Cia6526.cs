@@ -35,6 +35,9 @@ public sealed class Cia6526 : IMemoryMapped
     public byte PortBInput { get; set; } = 0xFF;
     public event Action<byte>? PortAOutput;
     public event Action<byte>? PortBOutput;
+
+    /// <summary>Impuls /PC po dostępie procesora do portu B.</summary>
+    public event Action? PcPulsed;
     public event Action<bool>? SerialOutputChanged;
     public event Action<bool>? CntOutputChanged;
     public bool Irq => (_interruptFlags & _interruptMask) != 0;
@@ -100,7 +103,7 @@ public sealed class Cia6526 : IMemoryMapped
         return register switch
         {
             0 => (byte)((_registers[0] & _registers[2]) | (PortAInput & ~_registers[2])),
-            1 => ReadPortB(),
+            1 => ReadPortBWithPulse(),
             4 => (byte)_timerA, 5 => (byte)(_timerA >> 8), 6 => (byte)_timerB, 7 => (byte)(_timerB >> 8),
             8 or 9 or 10 or 11 => ReadTod(register - 8),
             13 => ReadInterruptControl(),
@@ -114,6 +117,7 @@ public sealed class Cia6526 : IMemoryMapped
         var register = (int)(offset & 0x0F);
         return register switch
         {
+            1 => ReadPortB(),
             8 or 9 or 10 or 11 => _todLatched ? _todReadLatch[register - 8] : _tod[register - 8],
             13 => (byte)(_interruptFlags | (Irq ? 0x80 : 0)),
             _ => Read(offset)
@@ -126,7 +130,7 @@ public sealed class Cia6526 : IMemoryMapped
         switch (register)
         {
             case 0: _registers[0] = value; PortAOutput?.Invoke(GetPortAOutput()); break;
-            case 1: _registers[1] = value; PortBOutput?.Invoke(GetPortBOutput()); break;
+            case 1: _registers[1] = value; PortBOutput?.Invoke(GetPortBOutput()); PcPulsed?.Invoke(); break;
             case 2: _registers[2] = value; PortAOutput?.Invoke(GetPortAOutput()); break;
             case 3: _registers[3] = value; PortBOutput?.Invoke(GetPortBOutput()); break;
             case 4: _timerALatch = (ushort)((_timerALatch & 0xFF00) | value); break;
@@ -209,6 +213,13 @@ public sealed class Cia6526 : IMemoryMapped
     }
 
     private byte GetPortAOutput() => (byte)(_registers[0] & _registers[2]);
+
+    private byte ReadPortBWithPulse()
+    {
+        byte value = ReadPortB();
+        PcPulsed?.Invoke();
+        return value;
+    }
 
     private byte ReadPortB()
     {

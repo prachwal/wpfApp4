@@ -231,17 +231,7 @@ public sealed class MachineInstancesTests
     {
         using ServiceProvider provider = BuildProvider(new MemorySettings());
         MachineInstances machines = provider.GetRequiredService<MachineInstances>();
-        using McpServerHostedService server = new(
-            Options.Create(new AppOptions()),
-            NullLogger<McpServerHostedService>.Instance,
-            new NoLogs(),
-            new NavigationService(provider, NullLogger<NavigationService>.Instance, machines),
-            new CommandRegistry(),
-            provider.GetRequiredService<IModuleCatalog>(),
-            provider.GetRequiredService<ILocalizationService>(),
-            new ThemeService(),
-            new AppVersionProvider(),
-            provider);
+        using McpServerHostedService server = CreateServer(provider, machines);
 
         Assert.True((await Call(server, "emulator_control", """{"action":"status","machineId":"vic20"}""")).IsError);
         Assert.True((await Call(server, "emulator_media", """{"action":"status"}""")).IsError);
@@ -260,6 +250,48 @@ public sealed class MachineInstancesTests
         Assert.False((await Call(server, "machines_control", """{"action":"remove","instanceId":"c64"}""")).IsError);
         Assert.Equal(["vic20"], machines.Items.Select(item => item.Key));
     }
+
+    [Theory]
+    [InlineData("wic64", "wiC64")]
+    public async Task Mcp_C64NetworkDeviceStaysWithItsCopyAfterRestart(string id, string statusProperty)
+    {
+        MemorySettings settings = new();
+        using (ServiceProvider provider = BuildProvider(settings))
+        {
+            MachineInstances machines = provider.GetRequiredService<MachineInstances>();
+            machines.Add("emulator");
+            machines.Add("emulator");
+            using McpServerHostedService server = CreateServer(provider, machines);
+            Assert.False((await Call(server, "emulator_control",
+                """{"action":"serial_interface","machineId":"c64-2","interfaceId":"none"}""")).IsError);
+            var (error, text) = await Call(server, "emulator_control",
+                $$"""{"action":"set_expansion","machineId":"c64-2","expansionId":"{{id}}","attached":true}""");
+            Assert.False(error, text);
+            Assert.NotNull(System.Text.Json.Nodes.JsonNode.Parse(text)![statusProperty]);
+        }
+
+        using ServiceProvider restarted = BuildProvider(settings);
+        MachineInstances restored = restarted.GetRequiredService<MachineInstances>();
+        Assert.Equal([false, true], restored.Items.Select(item =>
+            ((IEmulatorExpansionController)restored.Open(item)).Expansions.Single(e => e.Id == id).IsAttached));
+        using McpServerHostedService restoredServer = CreateServer(restarted, restored);
+        Assert.False((await Call(restoredServer, "emulator_control",
+            $$"""{"action":"set_expansion","machineId":"c64-2","expansionId":"{{id}}","attached":false}""")).IsError);
+        Assert.All(settings.Current.Machines, saved => Assert.Null(saved.Expansions));
+    }
+
+    private static McpServerHostedService CreateServer(ServiceProvider provider, MachineInstances machines) =>
+        new(
+            Options.Create(new AppOptions()),
+            NullLogger<McpServerHostedService>.Instance,
+            new NoLogs(),
+            new NavigationService(provider, NullLogger<NavigationService>.Instance, machines),
+            new CommandRegistry(),
+            provider.GetRequiredService<IModuleCatalog>(),
+            provider.GetRequiredService<ILocalizationService>(),
+            new ThemeService(),
+            new AppVersionProvider(),
+            provider);
 
     private static async Task<(bool IsError, string Text)> Call(McpServerHostedService server, string tool, string arguments)
     {

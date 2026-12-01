@@ -30,11 +30,13 @@ public static class C64CycleMachine
     public static BuiltMachine Create(C64RomSet roms, DiskEmulationMode diskMode = DiskEmulationMode.Hle,
         ReadOnlyMemory<byte> driveRom = default, SidModel sidModel = SidModel.Mos6581, ushort? secondSidAddress = null,
         TvStandard region = TvStandard.Pal, C64VicRevision vicRevision = C64VicRevision.Default,
-        C64SerialInterface serialInterface = C64SerialInterface.UserPort)
+        C64SerialInterface serialInterface = C64SerialInterface.UserPort, bool wiC64 = false)
     {
         ArgumentNullException.ThrowIfNull(roms);
         roms.Validate();
         if (!Enum.IsDefined(serialInterface)) throw new ArgumentOutOfRangeException(nameof(serialInterface));
+        if (wiC64 && serialInterface is C64SerialInterface.UserPort or C64SerialInterface.Up9600)
+            throw new ArgumentException("WiC64 wymaga wolnego portu użytkownika.", nameof(serialInterface));
         if (!Enum.IsDefined(diskMode)) throw new ArgumentOutOfRangeException(nameof(diskMode));
         if (!Enum.IsDefined(sidModel)) throw new ArgumentOutOfRangeException(nameof(sidModel));
         if (!Enum.IsDefined(region)) throw new ArgumentOutOfRangeException(nameof(region));
@@ -50,7 +52,8 @@ public static class C64CycleMachine
         var keyboard = new C64Keyboard();
         var cia1 = new C64Cia(systemClock);
         var cia2 = new C64Cia(systemClock);
-        var userPort = new C64CycleUserPortAdapter(cia2);
+        var userPort = new C64CycleUserPortAdapter(cia2, clockHz);
+        userPort.SetWiC64Attached(wiC64);
         var sid = new Mos6581Sid(sidModel, clockHz);
         var secondSid = secondSidAddress is null ? null : new Mos6581Sid(sidModel, clockHz);
         var bus = new C64CycleBus(roms, keyboard, cia1, cia2, sid, secondSid, secondSidAddress, vicProfile, borderGeometry);
@@ -96,7 +99,7 @@ public static class C64CycleMachine
             bus.Insert(new SwiftLinkCartridge(expansionAcia, io2, turbo));
         }
         var core = new CycleCpuCore(cpu, hostCpu, bus, raster, cias, capture, disk, iecBinding, exactDrive, diskMode, host, serial,
-            sid, secondSid, cia1, cia2);
+            sid, secondSid, cia1, cia2, userPort);
         var machine = new Machine(core, bus, [disk, userPort], new MachineTiming(clockHz));
         var devices = new Dictionary<string, IDevice>(StringComparer.Ordinal)
         {
@@ -148,7 +151,7 @@ public static class C64CycleMachine
     private sealed class CycleCpuCore(Cpu6502 cpu, HostCpu hostCpu, C64CycleBus bus, C64VicIIPalRasterScheduler raster, C64CiaPair cias,
         C64VicIILiveFrameCapture capture, C64DiskDrive disk, C64CycleIecBinding iecBinding,
         Cbm1541DriveMachine? exactDrive, DiskEmulationMode diskMode, C64CycleHost host, C64UserPortSerial? serial,
-        Mos6581Sid sid, Mos6581Sid? secondSid, C64Cia cia1, C64Cia cia2) : IDebuggableCpu, IInterruptible, IMachineSnapshot
+        Mos6581Sid sid, Mos6581Sid? secondSid, C64Cia cia1, C64Cia cia2, C64CycleUserPortAdapter userPort) : IDebuggableCpu, IInterruptible, IMachineSnapshot
     {
         private C64VicIIFrame? _published;
 
@@ -170,6 +173,7 @@ public static class C64CycleMachine
             disk.Reset();
             iecBinding.Reset();
             serial?.Reset();
+            userPort.WiC64?.Reset();
             disk.Reset();
             exactDrive?.Reset();
         }
@@ -205,6 +209,7 @@ public static class C64CycleMachine
                     cias.Tick();
                 }
                 serial?.Advance(1);
+                userPort.WiC64?.Advance(1);
                 if (perCycleDevices) bus.Advance(1);
                 // The cartridge may have raised NMI in this Advance. Sampling again here keeps the edge when the next
                 // cycle's CPU read clears the source before the sample above runs.
@@ -243,6 +248,7 @@ public static class C64CycleMachine
 
         public IReadOnlyDictionary<string, byte[]> CaptureSections()
         {
+            if (userPort.WiC64 is not null) throw new InvalidOperationException("Nie można zapisać stanu z podłączonym WiC64.");
             var sections = new Dictionary<string, byte[]>(StringComparer.Ordinal)
             {
                 ["cpu"] = JsonSerializer.SerializeToUtf8Bytes(Capture()),
@@ -261,6 +267,7 @@ public static class C64CycleMachine
         public void RestoreSections(IReadOnlyDictionary<string, byte[]> sections)
         {
             ArgumentNullException.ThrowIfNull(sections);
+            if (userPort.WiC64 is not null) throw new InvalidOperationException("Nie można wczytać stanu z podłączonym WiC64.");
             var cpuState = Read<CpuSnapshot>(sections, "cpu");
             var busState = Read<C64CycleBusState>(sections, "bus");
             var cia1State = Read<C64CiaState>(sections, "cia1");

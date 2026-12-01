@@ -4,23 +4,26 @@ using WpfApp4.Emu.Chips.C64.Cia;
 namespace WpfApp4.Emu.Machines.C64.Cycle;
 
 /// <summary>Mapuje linie portu użytkownika C64 na CIA2 w modelu cyklowym.</summary>
-public sealed class C64CycleUserPortAdapter : IUserPort, ICiaPortInputSource, IDevice, IDisposable
+public sealed class C64CycleUserPortAdapter : IC64UserPort, ICiaPortInputSource, IDevice, IDisposable
 {
     private readonly C64Cia _cia;
+    private readonly int _clockHz;
     private byte _portAInput = 0xFF;
     private byte _portBInput = 0xFF;
     private byte _lastPortBPins;
     private bool _lastPa2PinHigh;
     private bool _disposed;
 
-    public C64CycleUserPortAdapter(C64Cia cia)
+    public C64CycleUserPortAdapter(C64Cia cia, int clockHz = 985248)
     {
         _cia = cia ?? throw new ArgumentNullException(nameof(cia));
+        _clockHz = clockHz;
         _lastPortBPins = PortBPins;
         _lastPa2PinHigh = Pa2PinHigh;
         _cia.AddInputSource(this);
         _cia.PortAPinsChanged += OnPortAPinsChanged;
         _cia.PortBPinsChanged += OnPortBPinsChanged;
+        _cia.PcPulsed += OnPcPulsed;
     }
 
     public byte PortBPins => (byte)(_cia.PortBPins & _portBInput);
@@ -29,10 +32,23 @@ public sealed class C64CycleUserPortAdapter : IUserPort, ICiaPortInputSource, ID
     public bool Sp2PinHigh => _cia.SerialPortOutput ? _cia.SerialOutputLevel : _cia.SpPinHigh;
     public bool Cnt2PinHigh => _cia.CntPinHigh;
 
+    public event Action? PcPulsed;
     public event Action<byte>? PortBPinsChanged;
     public event Action<bool>? Pa2PinChanged;
 
     public string Name => "C64 CIA2 user port";
+
+    public WiC64UserPort? WiC64 { get; private set; }
+
+    public void SetWiC64Attached(bool attached)
+    {
+        if (attached && WiC64 is null) WiC64 = new WiC64UserPort(this, clockHz: _clockHz);
+        else if (!attached && WiC64 is not null)
+        {
+            WiC64.Dispose();
+            WiC64 = null;
+        }
+    }
 
     public void SetPortBInput(byte levels)
     {
@@ -72,11 +88,15 @@ public sealed class C64CycleUserPortAdapter : IUserPort, ICiaPortInputSource, ID
     public void Dispose()
     {
         if (_disposed) return;
+        SetWiC64Attached(false);
         _cia.RemoveInputSource(this);
         _cia.PortAPinsChanged -= OnPortAPinsChanged;
         _cia.PortBPinsChanged -= OnPortBPinsChanged;
+        _cia.PcPulsed -= OnPcPulsed;
         _disposed = true;
     }
+
+    private void OnPcPulsed() => PcPulsed?.Invoke();
 
     private void OnPortAPinsChanged(byte _)
     {

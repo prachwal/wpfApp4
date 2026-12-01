@@ -313,6 +313,20 @@ public sealed class McpServerTests
         Assert.True(listed["available"]!.GetValue<bool>());
     }
 
+    [Fact]
+    public async Task EmulatorControl_ReportsWiC64Status()
+    {
+        FakeEmulator emulator = new() { WiC64Status = new(0x21, "example.test:23", 0, false) };
+        using McpServerHostedService server = CreateServer(emulator: emulator);
+        (bool error, JsonObject payload) = await CallToolAsync(server, "emulator_control",
+            """{"action":"set_expansion","expansionId":"sound","attached":true}""");
+        Assert.False(error);
+        Assert.Equal(0x21, payload["wiC64"]!["lastCommand"]!.GetValue<int>());
+        Assert.Equal("example.test:23", payload["wiC64"]!["lastAddress"]!.GetValue<string>());
+        Assert.Equal(0, payload["wiC64"]!["lastStatus"]!.GetValue<int>());
+        Assert.False(payload["wiC64"]!["isBusy"]!.GetValue<bool>());
+    }
+
     [Theory]
     [InlineData("""{"action":"set_expansion"}""", "expansionId")]
     [InlineData("""{"action":"set_expansion","expansionId":"sound"}""", "attached")]
@@ -609,12 +623,15 @@ public sealed class McpServerTests
         IEmulatorJoystickController,
         IEmulatorCartridgeController,
         IEmulatorExpansionController,
+        IEmulatorWiC64Status,
         IEmulatorMicrodriveController,
         IEmulatorDebuggerController,
         IEmulatorSerialHost,
         IEmulatorStateController,
         IEmulatorStateRefusal
     {
+        public WiC64Status? WiC64Status { get; set; }
+
         public SerialPortViewModel Serial { get; set; } = new(new SerialLink([]), new LocalizationService(), () => true);
 
         /// <summary>The localized reason every save and load is refused with.</summary>

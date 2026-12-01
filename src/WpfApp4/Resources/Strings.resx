@@ -1972,4 +1972,7 @@
   <data name="Emulator_StateFileMissing" xml:space="preserve">
     <value>The save state file does not exist.</value>
   </data>
+  <data name="Emulator_WiC64PortBusy" xml:space="preserve"><value>Select None or an expansion-port serial interface before attaching WiC64.</value></data>
+  <data name="Emulator_StateWiC64Unavailable" xml:space="preserve"><value>Save states are unavailable while WiC64 is attached.</value></data>
+  <data name="Emulator_WiC64Status" xml:space="preserve"><value>Command: {0} • Address: {1} • Status: {2}</value></data>
 </root>

@@ -4,7 +4,7 @@ using WpfApp4.Emu.Devices.Cia6526;
 namespace WpfApp4.Emu.Machines.C64;
 
 /// <summary>Mapuje port użytkownika C64 na uproszczony CIA 6526.</summary>
-internal sealed class C64LegacyUserPortAdapter : IUserPort, IDevice, IDisposable
+internal sealed class C64LegacyUserPortAdapter : IC64UserPort, IDevice, IDisposable
 {
     private readonly Cia6526 _cia;
     private bool _pa2Input = true;
@@ -24,13 +24,15 @@ internal sealed class C64LegacyUserPortAdapter : IUserPort, IDevice, IDisposable
         _lastPa2PinHigh = Pa2PinHigh;
         _cia.PortAOutput += OnPortAOutput;
         _cia.PortBOutput += OnPortBOutput;
+        _cia.PcPulsed += OnPcPulsed;
     }
 
-    public byte PortBPins => _cia.Read(1);
+    public byte PortBPins => _cia.Peek(1);
     public bool Pa2PinHigh => (_cia.Read(0) & 0x04) != 0;
     public bool Flag2PinHigh => _flag2Input;
     public bool Sp2PinHigh => _cia.SerialPortOutput ? _cia.SerialOutputLevel : _sp2Input;
     public bool Cnt2PinHigh => _cia.SerialPortOutput ? _cia.CntOutputLevel : _cnt2Input;
+    public event Action? PcPulsed;
     public event Action<byte>? PortBPinsChanged;
     public event Action<bool>? Pa2PinChanged;
     public string Name => "C64 legacy user port";
@@ -86,7 +88,10 @@ internal sealed class C64LegacyUserPortAdapter : IUserPort, IDevice, IDisposable
     {
         _cia.PortAOutput -= OnPortAOutput;
         _cia.PortBOutput -= OnPortBOutput;
+        _cia.PcPulsed -= OnPcPulsed;
     }
+
+    private void OnPcPulsed() => PcPulsed?.Invoke();
 
     private void OnPortAOutput(byte _)
     {

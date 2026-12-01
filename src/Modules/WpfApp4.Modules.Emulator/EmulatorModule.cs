@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using WpfApp4.Modules;
 using WpfApp4.Modules.Emulator.Services;
 using WpfApp4.Services;
@@ -23,6 +24,7 @@ public sealed class EmulatorModule : IAppModule
         ArgumentNullException.ThrowIfNull(configuration);
 
         // One per machine on the start page; see MachineInstances.
+        services.TryAddScoped<MachineCopy>();
         services.AddScoped<C64EmulatorSession>();
         services.AddScoped<EmulatorViewModel>();
         services.AddScoped<IEmulatorRuntimeController>(sp => sp.GetRequiredService<EmulatorViewModel>());

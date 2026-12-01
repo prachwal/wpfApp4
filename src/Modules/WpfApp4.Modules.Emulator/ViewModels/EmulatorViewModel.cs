@@ -45,6 +45,8 @@ public sealed partial class EmulatorViewModel :
     IEmulatorSpeedController,
     IEmulatorJoystickController,
     IEmulatorCartridgeController,
+    IEmulatorCopyExpansions,
+    IEmulatorWiC64Status,
     IEmulatorProfileSelector,
     IEmulatorStateController,
     IEmulatorStateRefusal,
@@ -65,7 +67,7 @@ public sealed partial class EmulatorViewModel :
     private bool _isSyncing;
 
     /// <summary>The MachineProfiles key of the serial interface the user chose; it is restored at the next start.</summary>
-    private const string SerialInterfaceSettingKey = "c64.serial-interface";
+    private readonly string _serialInterfaceSettingKey;
 
     /// <summary>The serial interfaces the C64 offers: MCP id, the interface, and the resource key of its name.</summary>
     private static readonly (string Id, C64SerialInterface Value, string NameKey)[] SerialInterfaceChoices =
@@ -85,7 +87,7 @@ public sealed partial class EmulatorViewModel :
 
     /// <summary>The serial interface saved by the user, or null when none is saved or its id is unknown.</summary>
     private C64SerialInterface? SavedSerialInterface() =>
-        _userSettingsService.Current.MachineProfiles.TryGetValue(SerialInterfaceSettingKey, out string? id)
+        _userSettingsService.Current.MachineProfiles.TryGetValue(_serialInterfaceSettingKey, out string? id)
         && SerialInterfaceChoices.FirstOrDefault(c => string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase)) is { Id: not null } choice
             ? choice.Value
             : null;
@@ -108,16 +110,21 @@ public sealed partial class EmulatorViewModel :
             return false;
         }
 
+        if (_session.WiC64Attached && choice.Value is C64SerialInterface.UserPort or C64SerialInterface.Up9600)
+            return false;
+
         if (choice.Value != _session.SerialInterface)
         {
             // The same rebuild as a region or SID change; the cartridge panel follows the new machine.
             ReconfigureAsync(SelectedRegion, SelectedSidModel, _session.DiskMode, serialInterface: choice.Value);
+            OnPropertyChanged(nameof(CanAttachWiC64));
+            OnPropertyChanged(nameof(Expansions));
             CartridgeSlot.RefreshState();
             _ = _userSettingsService.UpdateAsync(s =>
             {
                 Dictionary<string, string> copy = new(s.MachineProfiles, StringComparer.OrdinalIgnoreCase)
                 {
-                    [SerialInterfaceSettingKey] = choice.Id
+                    [_serialInterfaceSettingKey] = choice.Id
                 };
                 return s with { MachineProfiles = copy };
             });
@@ -126,18 +133,50 @@ public sealed partial class EmulatorViewModel :
         return true;
     }
 
+    public bool CanAttachWiC64 => _session.SerialInterface is not (C64SerialInterface.UserPort or C64SerialInterface.Up9600);
+    public bool IsWiC64Attached
+    {
+        get => _session.WiC64Attached;
+        set => SetExpansionAttached("wic64", value);
+    }
+
+    public WiC64Status? WiC64Status => _session.WiC64Status;
+    public string WiC64StatusText => WiC64Status is { } status
+        ? _localizationService.Format("Emulator_WiC64Status", status.LastCommand is { } command ? $"${command:X2}" : "—",
+            status.LastAddress ?? "—", status.IsBusy ? "…" : status.LastStatus?.ToString(CultureInfo.InvariantCulture) ?? "—")
+        : string.Empty;
+
+    public IReadOnlyList<string> CopyExpansionIds => ["wic64"];
+    public IReadOnlyList<EmulatorExpansion> Expansions =>
+        [new("wic64", "WiC64", CanAttachWiC64, IsWiC64Attached,
+            CanAttachWiC64 ? null : _localizationService.GetString("Emulator_WiC64PortBusy"))];
+
+    public bool SetExpansionAttached(string id, bool attached)
+    {
+        if (!string.Equals(id, "wic64", StringComparison.OrdinalIgnoreCase)) return false;
+        if (!_session.SetWiC64Attached(attached)) return false;
+        OnPropertyChanged(nameof(IsWiC64Attached));
+        OnPropertyChanged(nameof(WiC64StatusText));
+        OnPropertyChanged(nameof(Expansions));
+        return true;
+    }
+
     public EmulatorViewModel(
         C64EmulatorSession session,
         IUserSettingsService userSettingsService,
         ILocalizationService localizationService,
         IGamepadInputService? gamepadInputService = null,
-        IEnumerable<ISerialPeripheralFactory>? serialDevices = null)
+        IEnumerable<ISerialPeripheralFactory>? serialDevices = null,
+        MachineCopy? machineCopy = null)
         : base(Application.Current?.Dispatcher ?? Dispatcher.FromThread(Thread.CurrentThread))
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(userSettingsService);
         ArgumentNullException.ThrowIfNull(localizationService);
 
+        _serialInterfaceSettingKey = machineCopy is { Number: > 1 }
+            ? string.Create(CultureInfo.InvariantCulture, $"c64-{machineCopy.Number}.serial-interface")
+            : "c64.serial-interface";
         _session = session;
         _userSettingsService = userSettingsService;
         _localizationService = localizationService;
@@ -459,7 +498,9 @@ public sealed partial class EmulatorViewModel :
     bool IEmulatorStateController.QuickLoad() => QuickLoadState();
 
     /// <summary>Why save states cannot be taken or loaded now, or null. A cartridge in the expansion port stops them.</summary>
-    private string? SaveStateRefusal() => _session.InstalledCartridge switch
+    private string? SaveStateRefusal() => _session.WiC64Attached
+        ? _localizationService.GetString("Emulator_StateWiC64Unavailable")
+        : _session.InstalledCartridge switch
     {
         null => null,
         SwiftLinkCartridge => _localizationService.GetString("Emulator_StateSerialInterfaceUnavailable"),
@@ -736,6 +777,7 @@ public sealed partial class EmulatorViewModel :
 
     protected override void OnPoweredOff()
     {
+        _session.PowerOffNetworkDevices();
         ClearPicture();
         _hasBootedOnce = false;
         IsBooting = false;
@@ -915,6 +957,7 @@ public sealed partial class EmulatorViewModel :
         Datassette.RefreshState();
         CartridgeSlot.RefreshState();
         Drive1541.RefreshState();
+        OnPropertyChanged(nameof(WiC64StatusText));
     }
 
     private void OnUserSettingsChanged(object? sender, Configuration.UserSettings settings)

@@ -382,6 +382,9 @@
           <ContentControl Content="{Binding CartridgeSlot}" />
           <ContentControl Content="{Binding Controller}" />
           <serial:SerialPortCard DataContext="{Binding Serial}" b:ReturnFocusBehavior.TargetAutomationId="EmulatorScreenBorder" />
+          <CheckBox Content="WiC64" IsChecked="{Binding IsWiC64Attached, Mode=TwoWay}"
+                    ToolTipService.ShowOnDisabled="True" IsEnabled="{Binding CanAttachWiC64}" ToolTip="{Binding Loc[Emulator_WiC64PortBusy]}" Margin="8" />
+          <TextBlock Text="{Binding WiC64StatusText}" TextWrapping="Wrap" Margin="8,0,8,8" />
         </StackPanel>
       </ScrollViewer>
     </Grid>

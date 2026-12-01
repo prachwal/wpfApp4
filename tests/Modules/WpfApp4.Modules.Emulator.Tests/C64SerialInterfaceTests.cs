@@ -587,4 +587,55 @@ public sealed class C64SerialInterfaceTests
 
         Assert.Equal(explained, vm.ActionStatusText == "Emulator_StateSerialInterfaceUnavailable");
     }
+
+    [Fact]
+    public void WiC64CopyRestoresItsPortWhileAnotherCopyUsesRs232()
+    {
+        StubUserSettingsService settings = new();
+        MachineCopy second = new() { Number = 2 };
+        using (C64EmulatorSession session = new())
+        using (EmulatorViewModel vm = new(session, settings, new StubLocalizationService(), machineCopy: second))
+        {
+            Assert.True(vm.Serial.SelectSerialInterface("none"));
+            Assert.True(vm.SetExpansionAttached("wic64", true));
+            Assert.Contains("wic64", vm.CopyExpansionIds);
+        }
+        using C64EmulatorSession firstSession = new();
+        using EmulatorViewModel first = new(firstSession, settings, new StubLocalizationService());
+        Assert.True(first.Serial.SelectSerialInterface("up9600"));
+        using C64EmulatorSession restoredSession = new();
+        using EmulatorViewModel restored = new(restoredSession, settings, new StubLocalizationService(), machineCopy: second);
+        Assert.True(((IEmulatorStateController)restored).QuickSave());
+        Assert.True(restored.SetExpansionAttached("wic64", true));
+        Assert.False(((IEmulatorStateController)restored).QuickLoad());
+        Assert.Equal("Emulator_StateWiC64Unavailable", ((IEmulatorStateRefusal)restored).LastStateRefusal);
+        Assert.True(restored.SetExpansionAttached("wic64", false));
+        Assert.True(restored.Serial.SelectSerialInterface("userport"));
+    }
+
+    [Fact]
+    public void WiC64ExpansionKeepsDiskAndRejectsConflictingSerialAndSaveState()
+    {
+        using C64EmulatorSession session = new();
+        using EmulatorViewModel vm = CreateViewModel(session);
+        Assert.False(vm.SetExpansionAttached("wic64", true));
+        Assert.True(vm.Serial.SelectSerialInterface("none"));
+        string disk = Path.Combine(Path.GetTempPath(), $"wic64-test-{Guid.NewGuid():N}.d64");
+        try
+        {
+            D64Image.CreateBlank().Save(disk);
+            vm.PowerOff();
+            Assert.True(vm.Drive1541.LoadDiskFromPath(disk));
+            Assert.True(vm.SetExpansionAttached("wic64", true));
+            Assert.True(session.WiC64Attached);
+            Assert.True(vm.Drive1541.HasDisk);
+            Assert.True(vm.Expansions.Single(e => e.Id == "wic64").IsAttached);
+            Assert.False(vm.Serial.SelectSerialInterface("userport"));
+            Assert.Throws<InvalidOperationException>(session.CaptureSaveState);
+            Assert.True(vm.SetExpansionAttached("wic64", false));
+            Assert.True(vm.Drive1541.HasDisk);
+        }
+        finally { File.Delete(disk); }
+    }
+
 }

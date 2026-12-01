@@ -139,6 +139,42 @@ public sealed class C64EmulatorSession : IDisposable, IMediaHolder, IWavRecordin
     /// <summary>The serial interface the machine is built with; kept across rebuilds.</summary>
     public C64SerialInterface SerialInterface { get; private set; } = C64SerialInterface.UserPort;
 
+    public bool WiC64Attached { get; private set; }
+
+    public WiC64Status? WiC64Status
+    {
+        get
+        {
+            lock (_sync)
+            {
+                if (_built?.Devices.TryGetValue("userport", out IDevice? device) != true ||
+                    device is not C64CycleUserPortAdapter { WiC64: { } wiC64 }) return null;
+                return new WiC64Status(wiC64.LastCommand, wiC64.LastAddress, wiC64.LastStatus, wiC64.IsBusy);
+            }
+        }
+    }
+
+    public bool SetWiC64Attached(bool attached)
+    {
+        lock (_sync)
+        {
+            if (attached && SerialInterface is C64SerialInterface.UserPort or C64SerialInterface.Up9600) return false;
+            if (WiC64Attached == attached) return true;
+            EnsureInitializedUnsafe();
+            ((C64CycleUserPortAdapter)_built!.Devices["userport"]).SetWiC64Attached(attached);
+            WiC64Attached = attached;
+            _built.Machine.Reset();
+            TotalCycles = 0;
+            return true;
+        }
+    }
+
+    private void DetachWiC64Unsafe()
+    {
+        if (_built?.Devices.TryGetValue("userport", out IDevice? device) == true && device is C64CycleUserPortAdapter port)
+            port.SetWiC64Attached(false);
+    }
+
     /// <summary>The cartridge in the expansion port, or null. A SwiftLink or Turbo232 interface shows up here too.</summary>
     public IC64Cartridge? InstalledCartridge => WithExpansionPort(port => port?.Cartridge);
 
@@ -217,6 +253,7 @@ public sealed class C64EmulatorSession : IDisposable, IMediaHolder, IWavRecordin
         lock (_sync)
         {
             EnsureInitializedUnsafe();
+            if (WiC64Attached) throw new InvalidOperationException("Nie można zapisać stanu z podłączonym WiC64.");
             CpuSnapshot cpu = _built!.Machine.Cpu.Capture();
             C64CycleBus bus = (_built.Devices["bus"] as C64CycleBus)
                 ?? throw new InvalidOperationException("C64 bus does not support save states.");
@@ -240,11 +277,12 @@ public sealed class C64EmulatorSession : IDisposable, IMediaHolder, IWavRecordin
         ArgumentNullException.ThrowIfNull(state);
         lock (_sync)
         {
+            if (WiC64Attached) throw new InvalidOperationException("Nie można wczytać stanu z podłączonym WiC64.");
             if (_built is null || Region != state.Region || SidModel != state.SidModel)
             {
                 Region = state.Region;
                 SidModel = state.SidModel;
-                _built = CreateMachine(Region, SidModel, DiskMode, SelectedRomSet, SerialInterface, out bool usingRealRoms, out string romSource);
+                _built = CreateMachine(Region, SidModel, DiskMode, SelectedRomSet, SerialInterface, WiC64Attached, out bool usingRealRoms, out string romSource);
                 UsingRealRoms = usingRealRoms;
                 RomSourceDescription = romSource;
                 SyncBreakpointObserverUnsafe();
@@ -425,41 +463,38 @@ public sealed class C64EmulatorSession : IDisposable, IMediaHolder, IWavRecordin
 
     public void EnsureInitialized()
     {
-        lock (_sync)
-        {
-            if (_built is not null)
-            {
-                return;
-            }
-
-            _built = CreateMachine(Region, SidModel, DiskMode, SelectedRomSet, SerialInterface, out bool usingRealRoms, out string romSource);
-            UsingRealRoms = usingRealRoms;
-            RomSourceDescription = romSource;
-            TotalCycles = 0;
-        }
+        lock (_sync) EnsureInitializedUnsafe();
     }
 
     public void Reconfigure(TvStandard region, SidModel sidModel, DiskEmulationMode diskMode, C64RomSetProfile? romSet = null, C64SerialInterface? serialInterface = null)
     {
         lock (_sync)
         {
+            if (WiC64Attached && serialInterface is C64SerialInterface.UserPort or C64SerialInterface.Up9600)
+                throw new InvalidOperationException("Port użytkownika jest zajęty przez WiC64.");
+            C64RomSetProfile nextRomSet = romSet ?? SelectedRomSet;
+            C64SerialInterface nextSerialInterface = serialInterface ?? SerialInterface;
+            BuiltMachine next = CreateMachine(region, sidModel, diskMode, nextRomSet, nextSerialInterface,
+                WiC64Attached, out bool usingRealRoms, out string romSource);
+            DetachWiC64Unsafe();
+            _built = next;
             Region = region;
             SidModel = sidModel;
             DiskMode = diskMode;
-            if (romSet is not null)
-            {
-                SelectedRomSet = romSet;
-            }
-
-            if (serialInterface is { } choice)
-            {
-                SerialInterface = choice;
-            }
-
-            _built = CreateMachine(Region, SidModel, DiskMode, SelectedRomSet, SerialInterface, out bool usingRealRoms, out string romSource);
+            SelectedRomSet = nextRomSet;
+            SerialInterface = nextSerialInterface;
             UsingRealRoms = usingRealRoms;
             RomSourceDescription = romSource;
             TotalCycles = 0;
+        }
+    }
+
+    public void PowerOffNetworkDevices()
+    {
+        lock (_sync)
+        {
+            if (_built?.Devices.TryGetValue("userport", out IDevice? device) == true && device is C64CycleUserPortAdapter port)
+                port.WiC64?.Reset();
         }
     }
 
@@ -874,7 +909,7 @@ public sealed class C64EmulatorSession : IDisposable, IMediaHolder, IWavRecordin
     {
         if (_built is null)
         {
-            _built = CreateMachine(Region, SidModel, DiskMode, SelectedRomSet, SerialInterface, out bool usingRealRoms, out string romSource);
+            _built = CreateMachine(Region, SidModel, DiskMode, SelectedRomSet, SerialInterface, WiC64Attached, out bool usingRealRoms, out string romSource);
             UsingRealRoms = usingRealRoms;
             RomSourceDescription = romSource;
             TotalCycles = 0;
@@ -887,6 +922,7 @@ public sealed class C64EmulatorSession : IDisposable, IMediaHolder, IWavRecordin
         DiskEmulationMode diskMode,
         C64RomSetProfile romSet,
         C64SerialInterface serialInterface,
+        bool wiC64,
         out bool usingRealRoms,
         out string romSource)
     {
@@ -921,7 +957,8 @@ public sealed class C64EmulatorSession : IDisposable, IMediaHolder, IWavRecordin
             driveRom: driveRom,
             sidModel: sidModel,
             region: region,
-            serialInterface: serialInterface);
+            serialInterface: serialInterface,
+            wiC64: wiC64);
         built.Machine.Reset();
         return built;
     }
@@ -1008,6 +1045,7 @@ public sealed class C64EmulatorSession : IDisposable, IMediaHolder, IWavRecordin
 
     public void Dispose()
     {
+        lock (_sync) DetachWiC64Unsafe();
         MediaLocks.Unregister(this);
         _wavRecorder.Dispose();
     }

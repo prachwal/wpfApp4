@@ -454,6 +454,9 @@ public sealed class C64Cia
     /// </remarks>
     public event Action<byte>? PortBPinsChanged;
 
+    /// <summary>Impuls /PC po dostępie procesora do portu B.</summary>
+    public event Action? PcPulsed;
+
     /// <summary>Wywoływane tuż przed odczytem portu B (synchronizacja matrycy klawiatury).</summary>
     /// <remarks>
     /// Zachowane ze źródła: matryca klawiatury C64 jest skanowana przez porty CIA1, więc wołający
@@ -822,7 +825,11 @@ public sealed class C64Cia
     /// Datasheet: /PC will go low for one cycle following a read or write of PORT B.
     /// Licznik gaszony w <c>Tick</c>, więc impuls trwa dokładnie jeden takt układu.
     /// </remarks>
-    private void PulsePcOutput() => _pcPulseRemaining = 1;
+    private void PulsePcOutput()
+    {
+        _pcPulseRemaining = 1;
+        PcPulsed?.Invoke();
+    }
 
     /// <summary>Wsuwa bit z SP; po 8 bitach bajt wpada do SDR ze zgłoszeniem.</summary>
     /// <remarks>

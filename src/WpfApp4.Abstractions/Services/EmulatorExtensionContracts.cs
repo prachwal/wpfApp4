@@ -84,6 +84,15 @@ public interface IEmulatorCopyExpansions : IEmulatorExpansionController
     IReadOnlyList<string> CopyExpansionIds { get; }
 }
 
+/// <summary>Ostatnie polecenie i stan emulowanego adaptera WiC64.</summary>
+public sealed record WiC64Status(byte? LastCommand, string? LastAddress, byte? LastStatus, bool IsBusy);
+
+/// <summary>Opcjonalny stan WiC64 udostępniany przez emulator.</summary>
+public interface IEmulatorWiC64Status
+{
+    WiC64Status? WiC64Status { get; }
+}
+
 /// <summary>One drive of a Microdrive chain. <see cref="Index"/> is zero based (BASIC drive = index + 1).</summary>
 public sealed record EmulatorMicrodrive(
     int Index, string? CartridgeName, int SectorCount, bool IsMotorOn, bool IsWriteProtected, bool HasUnsavedChanges);

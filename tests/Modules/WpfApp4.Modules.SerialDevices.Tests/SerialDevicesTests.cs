@@ -1,3 +1,4 @@
+using WpfApp4.Emu.Abstractions;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -205,6 +206,15 @@ public sealed class SerialDevicesTests
     [InlineData("2606:2800:220:1::1", false)]
     public void NetworkModem_KnowsWhichAddressesAreThisComputer(string address, bool local) =>
         Assert.Equal(local, ModemPeripheral.IsLocalTarget(IPAddress.Parse(address)));
+
+    [Fact]
+    public void NetworkPolicyBlocksResolvedHostAddressesIncludingMappedIpv4()
+    {
+        HashSet<IPAddress> local = [IPAddress.Parse("192.0.2.9")];
+        Assert.True(HostNetworkPolicy.IsLocalTarget(IPAddress.Parse("192.0.2.9"), local));
+        Assert.True(HostNetworkPolicy.IsLocalTarget(IPAddress.Parse("::ffff:192.0.2.9"), local));
+        Assert.False(HostNetworkPolicy.IsLocalTarget(IPAddress.Parse("192.0.2.10"), local));
+    }
 
     [Fact]
     public void Link_KeepsAByteTheComputerCannotTakeYet_AndRecordsWhatItSends()

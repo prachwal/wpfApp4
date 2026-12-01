@@ -1,3 +1,4 @@
+using WpfApp4.Emu.Abstractions;
 using System.Globalization;
 using System.IO;
 using System.Net;
@@ -247,15 +248,7 @@ public sealed class ModemPeripheral : ISerialPeripheral, ISerialModemLines, ISer
     }
 
     /// <summary>True for an address that leads back to this computer or to the link-local range.</summary>
-    public static bool IsLocalTarget(IPAddress address)
-    {
-        ArgumentNullException.ThrowIfNull(address);
-        if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
-        if (IPAddress.IsLoopback(address) || address.Equals(IPAddress.IPv6Any) || address.IsIPv6LinkLocal) return true;
-        if (address.AddressFamily != AddressFamily.InterNetwork) return false;
-        var bytes = address.GetAddressBytes();
-        return bytes[0] == 0 || (bytes[0] == 169 && bytes[1] == 254);
-    }
+    public static bool IsLocalTarget(IPAddress address) => HostNetworkPolicy.IsLocalTarget(address);
 
     private void Enqueue(byte value)
     {
@@ -303,7 +296,11 @@ public sealed class ModemPeripheral : ISerialPeripheral, ISerialModemLines, ISer
                     dialing.CancelAfter(DialTimeout);
                     // Resolve once and connect to exactly what was checked.
                     var addresses = await Dns.GetHostAddressesAsync(_host, dialing.Token).ConfigureAwait(false);
-                    if (!_modem._allowLocalTargets) addresses = [.. addresses.Where(address => !IsLocalTarget(address))];
+                    if (!_modem._allowLocalTargets)
+                    {
+                        var local = HostNetworkPolicy.LocalAddresses();
+                        addresses = [.. addresses.Where(address => !HostNetworkPolicy.IsLocalTarget(address, local))];
+                    }
                     if (addresses.Length == 0) return;
                     await client.ConnectAsync(addresses, _port, dialing.Token).ConfigureAwait(false);
                 }
