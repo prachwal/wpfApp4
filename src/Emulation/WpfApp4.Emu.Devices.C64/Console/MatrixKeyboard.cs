@@ -113,6 +113,21 @@ public class MatrixKeyboard : IDevice, IConsoleEndpoint, IC64KeyMatrix
         }
     }
 
+    /// <summary>
+    /// Kolejkuje cały tekst albo nic: false, gdy może się nie zmieścić (liczony jest każdy bajt, także ten bez klawisza).
+    /// </summary>
+    public bool TryEnqueueText(ReadOnlySpan<byte> text)
+    {
+        lock (_gate)
+        {
+            // Samotny ESC z poprzedniego wywołania dołoży jeszcze jeden klawisz.
+            if (text.Length > Capacity - _pending.Count - (_escapeState == 1 ? 1 : 0)) return false;
+            foreach (byte value in text) _ = EnqueueHostByte(value);
+            _hasPendingWork = HasWork();
+            return true;
+        }
+    }
+
     public ValueTask WaitForInputSpaceAsync(CancellationToken cancellationToken = default)
     {
         lock (_gate)

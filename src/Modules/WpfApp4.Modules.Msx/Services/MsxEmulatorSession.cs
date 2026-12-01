@@ -711,28 +711,18 @@ public sealed class MsxEmulatorSession : IMediaHolder, IDisposable, IWavRecordin
         }
     }
 
-    public void TypeAscii(string text)
+    /// <summary>False when the text does not fit the keyboard queue; nothing of it is typed then.</summary>
+    public bool TypeAscii(string text)
     {
         if (string.IsNullOrEmpty(text))
         {
-            return;
+            return true;
         }
 
         lock (_sync)
         {
-            if (!EnsureInitializedUnsafe())
-            {
-                return;
-            }
-
-            if (_built!.Devices.TryGetValue("keyboard", out IDevice? dev) && dev is MsxKeyboard keyboard)
-            {
-                foreach (char ch in text)
-                {
-                    byte b = ch == '\n' ? (byte)'\r' : (byte)(ch & 0x7F);
-                    _ = keyboard.TryEnqueueInput(b);
-                }
-            }
+            return !EnsureInitializedUnsafe() || !_built!.Devices.TryGetValue("keyboard", out IDevice? dev) || dev is not MsxKeyboard keyboard ||
+                keyboard.TryEnqueueText([.. text.Select(static ch => ch == '\n' ? (byte)'\r' : (byte)(ch & 0x7F))]);
         }
     }
 

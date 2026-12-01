@@ -397,6 +397,19 @@ public sealed class McpServerTests
         Assert.Empty(emulator.Typed);
     }
 
+    [Fact]
+    public async Task EmulatorControl_SendText_ARefusalSaysWhy()
+    {
+        FakeEmulator emulator = new() { RefusesText = true };
+        using McpServerHostedService server = CreateServer(emulator: emulator);
+
+        (bool error, JsonObject payload) = await CallToolAsync(server, "emulator_control", """{"action":"send_text","text":"HELLO"}""");
+
+        Assert.False(error);
+        Assert.False(payload["success"]!.GetValue<bool>());
+        Assert.Contains("256", payload["reason"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(-1)]
     [InlineData(5001)]
@@ -540,6 +553,25 @@ public sealed class McpServerTests
     }
 
     [Fact]
+    public async Task SerialInterface_ABusyPortIsNotReportedAsAWrongValue()
+    {
+        FakeInterfaceSelector selector = new() { Busy = "up9600" };
+        FakeEmulator emulator = new()
+        {
+            Serial = new SerialPortViewModel(new SerialLink([]), new LocalizationService(), () => true, interfaceSelector: selector),
+        };
+        using McpServerHostedService server = CreateServer(emulator: emulator);
+
+        (bool isError, JsonObject payload) = await CallToolAsync(server, "emulator_control", """{"action":"serial_interface","interfaceId":"up9600"}""");
+
+        Assert.True(isError);
+        string message = payload["error"]!.GetValue<string>();
+        Assert.DoesNotContain("must be one of", message, StringComparison.Ordinal);
+        Assert.Contains("'up9600' cannot be selected", message, StringComparison.Ordinal);
+        Assert.Contains("set_expansion", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task SerialInterface_OnAMachineWithoutAChoice_IsACleanError()
     {
         using McpServerHostedService server = CreateServer(emulator: new FakeEmulator());
@@ -556,9 +588,11 @@ public sealed class McpServerTests
 
         public string CurrentInterfaceId { get; private set; } = "userport";
 
+        public string? Busy { get; init; }
+
         public bool SelectInterface(string id)
         {
-            if (!InterfaceIds.Contains(id))
+            if (!InterfaceIds.Contains(id) || id == Busy)
             {
                 return false;
             }
@@ -684,10 +718,12 @@ public sealed class McpServerTests
         public bool TapeControl(string action) => false;
         public List<string> Typed { get; } = [];
 
+        public bool RefusesText { get; init; }
+
         public bool SendText(string text)
         {
             Typed.Add(text);
-            return true;
+            return !RefusesText;
         }
 
         public bool ShowScanlines { get; set; }

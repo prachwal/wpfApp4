@@ -53,6 +53,20 @@ public sealed class C64Keyboard : IDevice, IConsoleEndpoint, IConsoleBreakEndpoi
         lock (_gate) return EnqueueHostByte(value);
     }
 
+    /// <summary>
+    /// Kolejkuje cały tekst albo nic: false, gdy może się nie zmieścić (liczony jest każdy bajt, także ten bez klawisza).
+    /// </summary>
+    public bool TryEnqueueText(ReadOnlySpan<byte> text)
+    {
+        lock (_gate)
+        {
+            // Rozpoczęta lub odłożona sekwencja ESC dołoży jeszcze jeden klawisz.
+            if (text.Length > Capacity - _pending.Count - (_escapeState != 0 ? 1 : 0)) return false;
+            foreach (byte value in text) _ = EnqueueHostByte(value);
+            return true;
+        }
+    }
+
     public ValueTask WaitForInputSpaceAsync(CancellationToken cancellationToken = default)
     {
         lock (_gate)

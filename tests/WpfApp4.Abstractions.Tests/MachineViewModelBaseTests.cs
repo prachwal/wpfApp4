@@ -245,6 +245,20 @@ public sealed class MachineViewModelBaseTests
         Assert.Equal(0xFF000000u, machine.ScreenPixel());
     }
 
+    /// <summary>Off screen nothing is presented, so the last presented frame is old: a screenshot takes the newest one.</summary>
+    [Fact]
+    public void Screenshot_OfAMachineOffScreen_ShowsTheNewestFrame_NotTheLastPresentedOne()
+    {
+        using ScreenMachine machine = new();
+        machine.OnNavigatedTo();
+        machine.Draw(0xFF000000u);
+        machine.OnNavigatedFrom();
+
+        Assert.True(machine.Compose(out uint[] pixels, out _, out _));
+
+        Assert.Equal(0xFFFFFFFFu, pixels[0]); // ScreenMachine captures white
+    }
+
     [Fact]
     public void InitializingDisplayOptions_DrawsNothing()
     {

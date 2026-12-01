@@ -91,6 +91,16 @@ public sealed class AmstradViewModelTests
         public bool SetVibration(int slotIndex, double leftMotor, double rightMotor) => true;
     }
 
+    [LocalRomFact]
+    public void SendText_LongerThanTheKeyboardQueue_IsRefusedWhole()
+    {
+        CpcEmulatorSession session = new();
+        using AmstradViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService());
+
+        Assert.False(vm.SendText(new string('A', 300)));
+        Assert.True(vm.SendText(new string('A', 256))); // nothing of the refused text was queued
+    }
+
     [Fact]
     public void CpcEmulatorSession_StepsFramesPublishesRasterAndAppliesGreenMonitor()
     {

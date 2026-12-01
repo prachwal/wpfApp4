@@ -38,19 +38,30 @@ public sealed class KayproKeyboard(Z80Sio sio) : IDevice, IConsoleEndpoint
         }
     }
 
-    public void TypeAscii(string text)
+    /// <summary>Queues the whole text or nothing: false when it does not fit.</summary>
+    public bool TypeAscii(string text)
     {
         if (string.IsNullOrEmpty(text))
         {
-            return;
+            return true;
         }
 
-        foreach (char ch in text)
+        lock (_gate)
         {
-            if (ch <= 0x7F)
+            if (text.Count(static ch => ch <= 0x7F) > Capacity - _pending.Count)
             {
-                _ = TryEnqueueInput((byte)ch);
+                return false;
             }
+
+            foreach (char ch in text)
+            {
+                if (ch <= 0x7F)
+                {
+                    _pending.Enqueue((byte)ch);
+                }
+            }
+
+            return true;
         }
     }
 

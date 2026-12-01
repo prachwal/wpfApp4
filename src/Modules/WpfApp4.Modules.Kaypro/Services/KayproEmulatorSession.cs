@@ -515,21 +515,17 @@ public sealed class KayproEmulatorSession : IMediaHolder, IDisposable, IWavRecor
         }
     }
 
-    public void TypeAscii(string text)
+    /// <summary>False when the text does not fit the keyboard queue; nothing of it is typed then.</summary>
+    public bool TypeAscii(string text)
     {
         if (string.IsNullOrEmpty(text))
         {
-            return;
+            return true;
         }
 
         lock (_sync)
         {
-            if (!EnsureInitializedUnsafe() || !TryGetBusAndCpuUnsafe(out KayproBus? bus, out _))
-            {
-                return;
-            }
-
-            bus!.Keyboard.TypeAscii(text);
+            return !EnsureInitializedUnsafe() || !TryGetBusAndCpuUnsafe(out KayproBus? bus, out _) || bus!.Keyboard.TypeAscii(text);
         }
     }
 

@@ -15,3 +15,13 @@ public sealed class CpmDiskFactAttribute : FactAttribute
         if (!session.HasValidRoms || !disk) Skip = "Local CPC ROMs and the sample disk 6128SP_1.DSK are required.";
     }
 }
+
+/// <summary>Needs the local ROMs; without them the test is reported as skipped.</summary>
+public sealed class LocalRomFactAttribute : FactAttribute
+{
+    public LocalRomFactAttribute()
+    {
+        using CpcEmulatorSession session = new();
+        if (!session.HasValidRoms) Skip = "Local ROMs are required.";
+    }
+}

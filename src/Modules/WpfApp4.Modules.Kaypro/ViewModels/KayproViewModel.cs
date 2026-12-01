@@ -416,11 +416,13 @@ public sealed partial class KayproViewModel :
             return;
         }
 
-        _ = SendText(CommandInputText + "\r");
-        CommandInputText = string.Empty;
+        if (SendText(CommandInputText + "\r"))
+        {
+            CommandInputText = string.Empty; // a refused text stays in the box
+        }
     }
 
-    public void SendTextInput(string text) => _session.TypeAscii(text);
+    public void SendTextInput(string text) => _ = _session.TypeAscii(text);
 
     public string MachineId => "kaypro";
 
@@ -490,8 +492,7 @@ public sealed partial class KayproViewModel :
             return false;
         }
 
-        _session.TypeAscii(text);
-        return true;
+        return _session.TypeAscii(text);
     }
 
     public bool Reset()

@@ -719,23 +719,18 @@ public sealed class C64EmulatorSession : IDisposable, IMediaHolder, IWavRecordin
         }
     }
 
-    public void TypeAscii(string text)
+    /// <summary>False when the text does not fit the keyboard queue; nothing of it is typed then.</summary>
+    public bool TypeAscii(string text)
     {
         if (string.IsNullOrEmpty(text))
         {
-            return;
+            return true;
         }
 
         lock (_sync)
         {
-            if (_built is not null && _built.Devices.TryGetValue("keyboard", out IDevice? dev) && dev is C64Keyboard keyboard)
-            {
-                foreach (char ch in text)
-                {
-                    byte b = ch == '\n' ? (byte)'\r' : (byte)(ch & 0x7F);
-                    keyboard.TryEnqueueInput(b);
-                }
-            }
+            return _built is null || !_built.Devices.TryGetValue("keyboard", out IDevice? dev) || dev is not C64Keyboard keyboard ||
+                keyboard.TryEnqueueText([.. text.Select(static ch => ch == '\n' ? (byte)'\r' : (byte)(ch & 0x7F))]);
         }
     }
 

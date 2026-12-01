@@ -184,6 +184,17 @@ public sealed class C64SerialInterfaceTests
     }
 
     [Fact]
+    public void SendText_LongerThanTheKeyboardQueue_IsRefusedWhole()
+    {
+        C64EmulatorSession session = new();
+        using EmulatorViewModel vm = CreateViewModel(session);
+        session.EnsureInitialized();
+
+        Assert.False(vm.SendText(new string('A', 300)));
+        Assert.True(vm.SendText(new string('A', 256))); // nothing of the refused text was queued
+    }
+
+    [Fact]
     public void SelectSerialInterface_UnknownId_ReturnsFalseAndKeepsTheChoice()
     {
         C64EmulatorSession session = new();

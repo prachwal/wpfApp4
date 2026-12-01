@@ -42,6 +42,16 @@ public sealed class MsxViewModelTests
         Assert.Equal((byte)expected, ReadJoystick(bus, (byte)register15));
     }
 
+    [LocalRomFact]
+    public void SendText_LongerThanTheKeyboardQueue_IsRefusedWhole()
+    {
+        MsxEmulatorSession session = new();
+        using MsxViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService());
+
+        Assert.False(vm.SendText(new string('A', 300)));
+        Assert.True(vm.SendText(new string('A', 256))); // nothing of the refused text was queued
+    }
+
     [Fact]
     public void MsxJoystick_TriggerPinDrivenLow_ReadsAsPressed()
     {

@@ -220,6 +220,10 @@ public sealed class KayproViewModelTests
         vm.SendCommandTextCommand.Execute(null);
         Assert.Equal(string.Empty, vm.CommandInputText);
 
+        Assert.True(runtime.Reset());
+        Assert.False(runtime.SendText(new string('A', 300)));
+        Assert.True(runtime.SendText(new string('A', 256))); // nothing of the refused text was queued
+
         Assert.False(runtime.LoadTape("unsupported.tap"));
         Assert.False(runtime.TapeControl("play"));
     }

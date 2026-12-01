@@ -129,7 +129,8 @@ public abstract partial class MachineViewModelBase
         }
 
         int pixelCount = width * height;
-        if (BlendsScreenshots && _frameBlender.PixelCount == pixelCount)
+        // Only on screen is the last presented frame the current one: off screen nothing is presented and it is old.
+        if (BlendsScreenshots && IsOnScreen && _frameBlender.PixelCount == pixelCount)
         {
             _frameBlender.Compose(EnableFrameBlending, pixels.AsSpan(0, pixelCount));
         }

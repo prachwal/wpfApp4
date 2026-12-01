@@ -17,3 +17,13 @@ public sealed class MsxSampleFactAttribute : FactAttribute
             Skip = $"Local MSX ROMs and the sample {sample} are required.";
     }
 }
+
+/// <summary>Needs the local ROMs; without them the test is reported as skipped.</summary>
+public sealed class LocalRomFactAttribute : FactAttribute
+{
+    public LocalRomFactAttribute()
+    {
+        using MsxEmulatorSession session = new();
+        if (!session.HasValidRoms) Skip = "Local ROMs are required.";
+    }
+}

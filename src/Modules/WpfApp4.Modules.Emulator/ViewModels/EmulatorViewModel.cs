@@ -421,8 +421,10 @@ public sealed partial class EmulatorViewModel :
             return;
         }
 
-        _session.TypeAscii(CommandInputText.ToUpperInvariant() + "\r");
-        CommandInputText = string.Empty;
+        if (_session.TypeAscii(CommandInputText.ToUpperInvariant() + "\r"))
+        {
+            CommandInputText = string.Empty; // a refused text stays in the box
+        }
     }
 
     [RelayCommand]
@@ -641,7 +643,7 @@ public sealed partial class EmulatorViewModel :
         }
     }
 
-    public void SendTextInput(string text) => _session.TypeAscii(text);
+    public void SendTextInput(string text) => _ = _session.TypeAscii(text);
 
     public void SendSpecialKey(byte petsciiCode) => _session.SendKeyByte(petsciiCode);
 
@@ -764,8 +766,7 @@ public sealed partial class EmulatorViewModel :
 
     public bool SendText(string text)
     {
-        _session.TypeAscii(text);
-        return true;
+        return _session.TypeAscii(text);
     }
 
     public bool Reset()
