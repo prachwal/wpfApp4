@@ -82,14 +82,14 @@ public sealed class Plus4ViewModelTests : IDisposable
     }
 
     [Fact]
-    public void TwoJoystickPorts_AndOnlyTheDiskWriteExpansion()
+    public void TwoJoystickPorts_AndNoHardwareBesidesTheDiskWriteSwitchAndThePrinters()
     {
         Plus4ViewModel vm = Create(new Plus4EmulatorSession(_ => null));
 
         Assert.Equal([1, 2], vm.JoystickPorts);
         Assert.True(vm.SetJoystick(2, true, false, false, false, false));
         Assert.False(vm.SetJoystick(3, true, false, false, false, false));
-        Assert.Equal(["disk-write"], vm.Expansions.Select(e => e.Id));
+        Assert.Equal(["disk-write"], vm.Expansions.Select(e => e.Id).Where(id => !id.StartsWith("printer-", StringComparison.Ordinal)));
         Assert.False(vm.SetExpansionAttached("ram-2000", true));
         vm.GamepadPort = 3;
         Assert.Equal(1, vm.GamepadPort);

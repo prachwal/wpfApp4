@@ -31,7 +31,7 @@ public sealed record CbmTapeStatus(string? Name, CassetteMode Mode, TimeSpan Pos
 /// the fitted hardware builds a new machine (a power cycle); the inserted disk, tape and cartridge stay in.
 /// </summary>
 /// <remarks>A derived constructor ends with <see cref="Start"/>.</remarks>
-public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable, IMediaHolder
+public abstract partial class CbmEmulatorSession : IRasterMachineSession, IDisposable, IMediaHolder
 {
     public const int AudioSampleRate = 44_100;
     public const int MaxPendingInput = 64 * 1024;
@@ -196,6 +196,7 @@ public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable, I
         {
             SelectedProfileId = profileId;
             _built = Build(profileId, Hardware);
+            AttachPrinterUnsafe();
             OnMachineBuilt();
         }
     }
@@ -893,6 +894,7 @@ public abstract class CbmEmulatorSession : IRasterMachineSession, IDisposable, I
         TotalCycles = 0;
         BreakpointHit = false;
         _version++;
+        AttachPrinterUnsafe();
         OnMachineBuilt();
     }
 

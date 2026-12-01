@@ -34,6 +34,8 @@ public sealed class Vic20EmulatorSession : CbmEmulatorSession
 
     public override bool HasSerialPort => true;
 
+    public override bool SupportsIecPrinter => true;
+
     public override int JoystickPortCount => 1;
 
     public override int FrameWidth => Vic20Bus.CanvasWidth;

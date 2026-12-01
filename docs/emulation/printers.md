@@ -30,9 +30,9 @@ Wydruk powstaje po zakończeniu zadania: `PrinterSession` zbiera bajty, a `Compl
 
 Nieznana sekwencja `ESC` o nieznanej długości kończy parsowanie z błędem, bo nie da się bezpiecznie odzyskać synchronizacji. Tryb `Strict` przerywa już na pierwszym błędzie.
 
-## Drukarka na magistrali IEC w C64
+## Drukarka na magistrali IEC (C64, VIC-20, Plus/4)
 
-`IecPrinter` jest urządzeniem `ICbmIecDevice` obok stacji 1541 (urządzenie 8). Słucha tylko: zapamiętuje bajty każdego kanału (nazwa wysłana przez `OPEN` nie jest wydrukiem), a `Render()` składa z nich strony. Zadanie jest renderowane od nowa przy każdym zapisie, więc parsery zostają bez zmian, a w czasie drukowania nic nie kosztuje.
+`IecPrinter` jest urządzeniem `ICbmIecDevice` obok stacji 1541 (urządzenie 8). Jest podłączona w C64, VIC-20 i wszystkich modelach Plus/4, C16 i C116. VIC-20 i Plus/4 używają wspólnej sesji `CbmEmulatorSession` (jeden kod: `CbmEmulatorSession.Printer.cs`), C64 ma własną sesję. Słucha tylko: zapamiętuje bajty każdego kanału (nazwa wysłana przez `OPEN` nie jest wydrukiem), a `Render()` składa z nich strony. Zadanie jest renderowane od nowa przy każdym zapisie, więc parsery zostają bez zmian, a w czasie drukowania nic nie kosztuje.
 
 | Profil | Numer urządzenia | Papier |
 |---|---|---|
@@ -42,14 +42,16 @@ Nieznana sekwencja `ESC` o nieznanej długości kończy parsowanie z błędem, b
 
 Użycie w BASIC-u: `OPEN4,4` (adres wtórny 7 = tryb biznesowy: `OPEN4,4,7`), `PRINT#4,"TEKST"`, `CLOSE4`. Ploter: `OPEN6,6,1`, `PRINT#6,"D40,-40"`.
 
-- **Interfejs:** panel „Drukarka (IEC)” w widoku C64: wybór drukarki, licznik bajtów, „Zapisz wydruk…” (strony PNG `nazwa-0001.png`…) i „Nowa kartka”.
+- **Interfejs:** panel „Drukarka (IEC)” w widoku C64, VIC-20 i Plus/4: wybór drukarki, licznik bajtów, „Zapisz wydruk…” (strony PNG `nazwa-0001.png`…) i „Nowa kartka”.
 - **MCP:** rozszerzenia `printer-mps801`, `printer-mps803`, `printer-nl10`, `printer-fx80`, `printer-fx100`, `printer-1520` w `set_expansion` (po jednym naraz, bez resetu maszyny); stan w polu `printer`; akcje `printer_save` (`filePath` to nazwa bazowa) i `printer_clear`. Drukarka jest zapamiętywana razem z kafelkiem maszyny (`IEmulatorCopyExpansions`) i podłączana ponownie po przebudowie maszyny.
 - **Limit zadania:** 4 MiB; reszta jest odrzucana, a status ma `overflowed`.
 
 Ograniczenia:
 
 - Tryb **Exact 1541** prowadzi magistralę linia po linii i nie ma urządzeń bajtowych, więc drukarka jest w nim niedostępna (rozszerzenie ma `available: false`, a `Reconfigure` do tego trybu z drukarką jest odrzucane).
-- Tylko C64. VIC-20, Plus/4 i PET mają tę samą magistralę, ale podłączenia nie zrobiono.
+- **PET** nie ma drukarki: jego napęd jest na magistrali IEEE-488, nie na IEC. Rozszerzenia `printer-*` nie ma w jego liście.
+- VIC-20 i Plus/4 nie mają trybu Exact 1541, więc ograniczenie z poprzedniego punktu dotyczy tylko C64.
+- VIC-20 i Plus/4 sprawdzono testami na prawdziwych KERNAL-ach (`OPEN4,4:PRINT#4,"HI":CLOSE4` daje 3 bajty; testy zależą od lokalnych ROM-ów) oraz w działającej aplikacji (strony PNG z MPS-801 na VIC-20 i z FX-80 na Plus/4).
 - Zapis stanu maszyny nie obejmuje drukarki ani wydruku.
 - Drukarka nie odpowiada na kanał stanu (nie ma `TryRead`): programy, które czytają jej status, nie dostaną odpowiedzi.
 - Epson FX-80/FX-100 podłączony do IEC działa tu jak drukarka z interfejsem Commodore, który przekazuje bajty bez zmian; to uproszczenie, a nie model interfejsu.

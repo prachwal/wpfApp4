@@ -9,6 +9,7 @@ using Microsoft.Win32;
 using WpfApp4.Behaviors;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
 
@@ -22,10 +23,12 @@ namespace WpfApp4.Emu.Cbm.Hosting;
 public abstract partial class CbmViewModel :
     RasterMachineViewModel,
     IConsoleKeyHandler,
-    IEmulatorExpansionController,
+    IEmulatorCopyExpansions,
+    IEmulatorPrinterController,
     IEmulatorSerialHost
 {
     private const string DiskWriteExpansionId = "disk-write";
+    private const string PrinterExpansionPrefix = "printer-";
 
     private readonly CbmEmulatorSession _session;
     private readonly string _prefix;
@@ -102,7 +105,88 @@ public abstract partial class CbmViewModel :
     }
 
     public IReadOnlyList<EmulatorExpansion> Expansions =>
-        [.. HardwareExpansions, new EmulatorExpansion(DiskWriteExpansionId, Loc.GetString("Cbm_AllowDiskWrites"), true, AllowDiskWrites, null)];
+    [
+        .. HardwareExpansions,
+        .. SupportsPrinter ? PrinterProfiles.All.Select(profile => new EmulatorExpansion(PrinterExpansionPrefix + profile.Id, profile.Name,
+            true, _session.PrinterStatus?.ProfileId == profile.Id, null)) : [],
+        new EmulatorExpansion(DiskWriteExpansionId, Loc.GetString("Cbm_AllowDiskWrites"), true, AllowDiskWrites, null),
+    ];
+
+    /// <summary>The printers are devices of this copy, so the start page keeps the one that is attached.</summary>
+    public IReadOnlyList<string> CopyExpansionIds =>
+        SupportsPrinter ? [.. PrinterProfiles.All.Select(profile => PrinterExpansionPrefix + profile.Id)] : [];
+
+    /// <summary>True for a machine on the IEC bus; the card of the printer is shown only then.</summary>
+    public bool SupportsPrinter => _session.SupportsIecPrinter;
+
+    /// <summary>A choice of the printer list: an empty id is no printer.</summary>
+    public sealed record PrinterChoice(string Id, string Name);
+
+    public IReadOnlyList<PrinterChoice> PrinterChoices =>
+        [new(string.Empty, Loc.GetString("Emulator_PrinterNone")), .. PrinterProfiles.All.Select(profile => new PrinterChoice(profile.Id, profile.Name))];
+
+    public string PrinterId
+    {
+        get => _session.PrinterStatus?.ProfileId ?? string.Empty;
+        set
+        {
+            if (string.IsNullOrEmpty(value)) SetPrinter(_session.PrinterStatus?.ProfileId, false);
+            else SetPrinter(value, true);
+        }
+    }
+
+    public PrinterStatus? PrinterStatus => _session.PrinterStatus;
+
+    public string PrinterStatusText => PrinterStatus is { } status
+        ? Loc.Format("Emulator_PrinterStatus", status.DeviceNumber ?? 0, status.BytesReceived)
+            + (status.Overflowed ? Loc.GetString("Emulator_PrinterOverflow") : string.Empty)
+        : string.Empty;
+
+    public IReadOnlyList<string> SavePrintout(string filePath) => _session.SavePrintout(filePath);
+
+    public void ClearPrintout()
+    {
+        _session.ClearPrintout();
+        OnPropertyChanged(nameof(PrinterStatusText));
+    }
+
+    private bool SetPrinter(string? profileId, bool attached)
+    {
+        if (profileId is null || PrinterProfiles.Find(profileId) is not { } profile) return false;
+        bool success = attached
+            ? _session.SetPrinter(profile.Id)
+            : _session.PrinterStatus?.ProfileId != profile.Id || _session.SetPrinter(null);
+        OnPropertyChanged(nameof(PrinterId));
+        OnPropertyChanged(nameof(PrinterStatusText));
+        OnPropertyChanged(nameof(Expansions));
+        return success;
+    }
+
+    [RelayCommand]
+    private void SavePrintoutAs()
+    {
+        if (_session.PrinterStatus is not { BytesReceived: > 0 })
+        {
+            StatusMessage = Loc.GetString("Emulator_PrinterNothing");
+            return;
+        }
+
+        SaveFileDialog dialog = new()
+        {
+            Title = Loc.GetString("Emulator_PrinterSaveTitle"),
+            Filter = "PNG Image (*.png)|*.png",
+            DefaultExt = ".png",
+            FileName = string.Create(CultureInfo.InvariantCulture, $"{MachineId}-printout-{DateTime.Now:yyyyMMdd-HHmmss}.png")
+        };
+
+        if (FileDialogs.Show(dialog))
+        {
+            StatusMessage = Loc.Format("Emulator_PrinterSavedFormat", _session.SavePrintout(dialog.FileName).Count);
+        }
+    }
+
+    [RelayCommand]
+    private void NewSheet() => ClearPrintout();
 
     /// <summary>Removable hardware of the machine, besides the permission to write disks.</summary>
     protected virtual IEnumerable<EmulatorExpansion> HardwareExpansions => [];
@@ -172,6 +256,11 @@ public abstract partial class CbmViewModel :
 
     public bool SetExpansionAttached(string id, bool attached)
     {
+        if (id.StartsWith(PrinterExpansionPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return SetPrinter(id[PrinterExpansionPrefix.Length..], attached);
+        }
+
         if (!string.Equals(id, DiskWriteExpansionId, StringComparison.OrdinalIgnoreCase))
         {
             return SetHardwareAttached(id, attached);
