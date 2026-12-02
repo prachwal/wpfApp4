@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>WpfApp4.Emu.Machines.Pc</RootNamespace>
+    <AssemblyName>WpfApp4.Emu.Machines.Pc</AssemblyName>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\WpfApp4.Emu.Abstractions\WpfApp4.Emu.Abstractions.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Runtime\WpfApp4.Emu.Runtime.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Cpu.I8086\WpfApp4.Emu.Cpu.I8086.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Devices.C64\WpfApp4.Emu.Devices.C64.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Devices.Pc\WpfApp4.Emu.Devices.Pc.csproj" />
+  </ItemGroup>
+
+</Project>

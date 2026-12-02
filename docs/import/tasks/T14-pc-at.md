@@ -46,3 +46,7 @@ Według dokumentacji wpf-app plan AT02-AT13 jest otwarty. BIOS w `wpf-app/roms/i
 - [ ] **T14.20** Magistrala AT, kontroler 8042, CMOS RTC, WD1003.
 - [ ] **T14.21** VGA z VGABIOS (licencja sprawdzona).
 - [ ] **T14.22** Otwarte punkty AT z wpf-app przejrzane i spisane jako braki.
+
+## Dodane w trakcie
+
+- [ ] **T14.23** Dokończyć testy z T10, które zależą od 286: Fpu80287Tests, Cpu80286LoadAllTests, QueueProbeTests, CpuDifferential8086Vs286Tests.

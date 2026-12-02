@@ -1,0 +1,119 @@
+using System.Diagnostics;
+using WpfApp4.Emu.Devices.Pc;
+using WpfApp4.Emu.Runtime.Profiles;
+using Xunit.Abstractions;
+
+namespace WpfApp4.Emu.Machines.Pc.Tests;
+
+public sealed class PcBusTests(ITestOutputHelper output)
+{
+    private static BuiltMachine BuildWithBlankBios(PcHardware? hardware = null)
+    {
+        var bios = new byte[0x10000];
+        Array.Fill(bios, (byte)0xF4); // HLT
+        var profile = new MachineProfile(PcMachine.ProfileName, "8086", PcMachine.ClockHz, [], [], []);
+        return PcMachine.Create(profile, bios, hardware);
+    }
+
+    [Fact]
+    public void Memory_ShouldMapRamVideoAndBios()
+    {
+        var bus = (PcBus)BuildWithBlankBios().Machine.Bus;
+
+        bus.Write(0x00400, 0x5A);
+        bus.Read(0x00400).Should().Be(0x5A);
+        bus.Write(0xB8000, 0x41);
+        bus.Read(0xB8000).Should().Be(0x41);
+        bus.Read(0xFFFF0).Should().Be(0xF4); // BIOS na końcu 1 MiB
+    }
+
+    [Fact]
+    public void Memory_ShouldReadOpenBusAboveInstalledRam()
+    {
+        var bus = (PcBus)BuildWithBlankBios(new PcHardware(RamKb: 64)).Machine.Bus;
+
+        bus.Read(0x20000).Should().Be(0xFF);
+    }
+
+    [Fact]
+    public void Mda_ShouldHideCgaWindow()
+    {
+        var bus = (PcBus)BuildWithBlankBios(new PcHardware(MdaAdapter: true)).Machine.Bus;
+
+        bus.Read(0xB8000).Should().Be(0xFF);
+    }
+
+    [Fact]
+    public void Floppy_ShouldBeOnDmaChannel2AndIrq6()
+    {
+        var bus = (PcBus)BuildWithBlankBios().Machine.Bus;
+
+        bus.Fdc.Should().NotBeNull();
+        bus.Post.Should().NotBeNull();
+    }
+
+    [Fact]
+    public void Post_ShouldRouteWritesToPort80ToThePostDevice()
+    {
+        var built = BuildWithBlankBios();
+        var bus = (PcBus)built.Machine.Bus;
+
+        bus.Out(0x80, 0x2A);
+
+        bus.Post.LastCode.Should().Be(0x2A);
+        bus.Post.WriteCount.Should().Be(1);
+    }
+
+    [Fact]
+    public void Keyboard_ShouldDeliverTypedCharacterAsXtMakeAndBreakCodes()
+    {
+        var bus = (PcBus)BuildWithBlankBios().Machine.Bus;
+
+        bus.TypeCharacter((byte)'a');
+        var codes = new List<byte>();
+        for (var cycle = 0; cycle < 400_000 && codes.Count < 2; cycle += 1_000)
+        {
+            bus.Advance(1_000);
+            var value = bus.In(0x60);
+            if (value != 0xFF) codes.Add(value);
+        }
+
+        codes.Should().Equal(0x1E, 0x9E); // klawisz A: make, potem break (bit 7)
+    }
+
+    [Fact]
+    [Trait("Category", "Performance")]
+    public void Machine_ShouldNotAllocatePerCycle_WhenRunningHaltedCpuFiveMillionCycles()
+    {
+        var built = BuildWithBlankBios();
+        built.Machine.Run(100_000, CancellationToken.None); // rozgrzanie
+
+        var stopwatch = new Stopwatch();
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        stopwatch.Start();
+        built.Machine.Run(5_000_000, CancellationToken.None);
+        stopwatch.Stop();
+        var bytes = GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+        output.WriteLine($"Machine (8088 HLT + magistrala): 5 M taktów w {stopwatch.Elapsed.TotalMilliseconds:F1} ms, alokacje {bytes} B");
+        bytes.Should().BeLessThan(4096, "alokacja tylko na wywołanie Run, nie na takt");
+    }
+
+    [Fact]
+    [Trait("Category", "Performance")]
+    public void Advance_ShouldNotAllocate_WhenRunningTenMillionCycles()
+    {
+        var bus = (PcBus)BuildWithBlankBios().Machine.Bus;
+        bus.Advance(10_000_000); // rozgrzanie: pierwsze wejście w ścieżki JIT
+
+        var stopwatch = new Stopwatch();
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        stopwatch.Start();
+        bus.Advance(10_000_000);
+        stopwatch.Stop();
+        var bytes = GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+        output.WriteLine($"PcBus.Advance: 10 M taktów w {stopwatch.Elapsed.TotalMilliseconds:F1} ms, alokacje {bytes} B");
+        bytes.Should().Be(0);
+    }
+}

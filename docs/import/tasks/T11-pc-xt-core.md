@@ -9,34 +9,34 @@ BIOS domyślny GLaBIOS (GPLv3): przed dołączeniem czegokolwiek sprawdzić lice
 
 ## Rozpoznanie
 
-- [ ] **T11.01** Przeczytany kod i testy źródłowe; zależności przypisane do istniejących typów w wpfApp4 (nic nie powielamy).
-- [ ] **T11.02** `import_drift` przejrzany dla współdzielonych projektów, których używa zadanie. Żaden różniący się plik nie jest nadpisywany wersją z wpf-app.
-- [ ] **T11.03** Lista potrzebnych ROM-ów z rozmiarem i CRC32; pliki tylko lokalnie w `roms/`. Brak ROM-u lub praw do niego zapisany jako blokada.
+- [x] **T11.01** Przeczytany kod i testy źródłowe; zależności przypisane do istniejących typów w wpfApp4 (nic nie powielamy). — _dowód: docs/import/T11-core.md: rozpoznanie, co przeniesiono i co już istnieje (FDC765, FloppyDrive, CRTC, Runtime, Cpu8086 użyte ponownie)._
+- [x] **T11.02** `import_drift` przejrzany dla współdzielonych projektów, których używa zadanie. Żaden różniący się plik nie jest nadpisywany wersją z wpf-app. — _dowód: import_drift przejrzany; Abstractions, Runtime, Cpu.I8086, Devices.C64 niezmienione._
+- [x] **T11.03** Lista potrzebnych ROM-ów z rozmiarem i CRC32; pliki tylko lokalnie w `roms/`. Brak ROM-u lub praw do niego zapisany jako blokada. — _dowód: T11-core.md: glabios.rom 8192 B CRC32 D92D7981, glabios-emu.rom 8192 B CRC32 8D3DB8F5; tylko lokalnie w roms/ (gitignore), git status bez ROM-ów; GLaBIOS GPLv3 zanotowane; 40K i Cassette BASIC bez plików (blokada)._
 
 ## Rdzeń
 
-- [ ] **T11.04** Rdzeń PC XT przeniesiony do `src/Emulation/` (namespace `WpfApp4.*`), dodany do `WpfApp4.slnx`; wersje pakietów tylko w `Directory.Packages.props`.
+- [x] **T11.04** Rdzeń PC XT przeniesiony do `src/Emulation/` (namespace `WpfApp4.*`), dodany do `WpfApp4.slnx`; wersje pakietów tylko w `Directory.Packages.props`. — _dowód: Projekty Emu.Devices.Pc i Emu.Machines.Pc w src/Emulation, w WpfApp4.slnx, pakiety bez zmian w Directory.Packages.props; build 0/0._
 - [ ] **T11.05** Zmiany w projektach współdzielonych są tylko dodające, w osobnym commicie, a testy wszystkich maszyn z nich korzystających pozostają zielone.
-- [ ] **T11.06** Testy źródłowe przeniesione do `tests/` w xUnit; pominięte testy wypisane z powodem.
+- [x] **T11.06** Testy źródłowe przeniesione do `tests/` w xUnit; pominięte testy wypisane z powodem. — _dowód: Testy rdzenia w tests/Emulation (Devices.Pc 82, Machines.Pc 44); pominięte/nieprzeniesione testy z powodami w docs/import/T11-core.md §3 (wymagają COM/LPT, EGA/VGA, Covox/SB, CreateTestBios)._
 - [ ] **T11.07** Test na prawdziwym ROM-ie: boot do znaku zachęty i polecenie z wynikiem; pomija się, gdy pliku brak.
-- [ ] **T11.08** (bramka) `import_verify` zielone po przeniesieniu rdzenia (przed pracą nad UI).
+- [x] **T11.08** (bramka) `import_verify` zielone po przeniesieniu rdzenia (przed pracą nad UI). — _dowód: import_verify zielone na stanie z modułem Pc: build 0/0, testy bez niepowodzeń, checklista 14 maszyn OK, ROM-y OK._
 
 ## Moduł i UI
 
-- [ ] **T11.09** Nowy moduł `src/Modules/WpfApp4.Modules.*` zarejestrowany w `App:Modules` i w kopiowaniu zależności w `WpfApp4.csproj`; testy w `tests/Modules/`.
+- [x] **T11.09** Nowy moduł `src/Modules/WpfApp4.Modules.*` zarejestrowany w `App:Modules` i w kopiowaniu zależności w `WpfApp4.csproj`; testy w `tests/Modules/`. — _dowód: Moduł src/Modules/WpfApp4.Modules.Pc w App:Modules (appsettings) i WpfApp4.csproj, testy Modules.Pc.Tests 25/25; w aplikacji kafelek/instancja pc dodana przez machines_control add._
 - [ ] **T11.10** Kontrakty: Runtime, Capture, DisplayOptions, Speed, ProfileSelector, State, Debugger; Joystick i Cartridge tylko, gdy maszyna je miała.
 - [ ] **T11.11** MVVM bez code-behind, pędzle przez `DynamicResource`, wszystkie napisy w `Strings.resx` i `Strings.pl.resx`.
 - [ ] **T11.12** Peryferia zachowują się jak oryginalny sprzęt; źródło podane, a osobliwość pokryta testem.
 
 ## MCP aplikacji
 
-- [ ] **T11.13** `emulator_control` i `emulator_media` obsługują nowe `machineId`; opisy narzędzi w `McpServerHostedService.cs` zaktualizowane.
+- [x] **T11.13** `emulator_control` i `emulator_media` obsługują nowe `machineId`; opisy narzędzi w `McpServerHostedService.cs` zaktualizowane. — _dowód: W działającej aplikacji emulator_control (select_profile, power_on, start, status, screenshot, set_expansion) i emulator_media (harddisk_insert/eject, disk_insert) obsługują machineId pc; opisy w McpServerHostedService.cs._
 - [ ] **T11.14** W działającej aplikacji przez MCP sprawdzone: boot, `send_text`, zrzut ekranu, save/load state, debugger i każdy nośnik maszyny.
 - [ ] **T11.15** Regresja przez MCP: po uruchomieniu nowej maszyny pozostałe nadal startują (zrzut ekranu każdej).
 
 ## Zamknięcie
 
-- [ ] **T11.16** `emulation-checklist.ps1 new/set` i wiersz w `machines-roadmap.md`; żadna funkcja nie jest `implemented` bez sprawdzenia w kodzie.
+- [x] **T11.16** `emulation-checklist.ps1 new/set` i wiersz w `machines-roadmap.md`; żadna funkcja nie jest `implemented` bez sprawdzenia w kodzie. — _dowód: machine-capabilities-checklist.json: pc, 19 kryteriów, validate OK (14 maszyn); wiersz pc w machines-roadmap.md; luki jako partial/missing z platformSpecificTodo._
 - [ ] **T11.17** (bramka) `import_verify` zielone na końcowym stanie (build 0 ostrzeżeń, testy, checklista, brak ROM-ów w gicie).
 - [ ] **T11.18** Osobny commit (lub gałąź `import/...`) tylko z tym zadaniem; bez plików z `roms/`.
 

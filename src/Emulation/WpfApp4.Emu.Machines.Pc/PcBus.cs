@@ -1,0 +1,441 @@
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Cpu.I8086;
+using WpfApp4.Emu.Devices.Crtc;
+using WpfApp4.Emu.Devices.Fdc;
+using WpfApp4.Emu.Devices.Pc;
+
+namespace WpfApp4.Emu.Machines.Pc;
+
+/// <summary>
+/// Magistrala IBM PC/XT, jądro: RAM, BIOS, CGA lub MDA, PIC 8259, PIT 8253, PPI 8255, DMA 8237, FDC 765 i port POST (80h).
+/// Bez kart rozszerzeń (COM/LPT, XT-IDE, AdLib/SB/Covox, EGA/VGA/MCGA, RTC, magnetofon) - patrz docs/import/T11-core.md.
+/// </summary>
+// perf-reviewed 2026-12-02: Read/Write/In/Out/Advance bez alokacji i bez LINQ (zmierzono: PcBus.Advance 10 M taktów = 0 B; 8088 HLT + magistrala 5 M taktów = 0 B na takt, ~10,8 M taktów/s w Release). Kod przeniesiony z wpf-app; przed/po: nie dotyczy (nowe jądro bez kart, brak zmian w ścieżkach gorących względem źródła poza usuniętymi gałęziami kart).
+// perf-todo: T12.01-03 dodały gałęzie Hercules/EGA/XT-IDE w ReadMemory/WriteMemory/In/Out/Advance (sprawdzenia null i bool przy każdym dostępie, zero alokacji). Przed/po nie zmierzono tym samym sposobem (brak działającego benchmarku w tym kroku); do zrobienia przy T12.07 testem PcBusPerformance w Release.
+public sealed class PcBus : IBus, IPortBus, IDevice
+{
+    private const long MdaCharacterClockHz = 18_432 * 98;
+    public const uint VideoStart = 0xB8000;
+    public const uint MonochromeVideoStart = 0xB0000;
+    public const uint BiosStart = 0xF0000;
+    public const uint ConventionalMemoryEnd = 0xA0000;
+    /// <summary>Option ROM karty EGA (C0000h–C7FFFh, 32 KiB po dopełnieniu).</summary>
+    public const uint EgaBiosStart = 0xC0000;
+
+    private readonly byte[] _ram;
+    private readonly byte[] _bios;
+    private readonly PcVideo _video;
+    private readonly Pic8259 _pic;
+    private readonly Pit8253 _pit;
+    private readonly Ppi8255 _ppi;
+    private readonly Crtc6545 _cgaCrtc;
+    private readonly Crtc6545 _mdaCrtc;
+    private readonly Dma8237 _dma = new();
+    private readonly byte[] _dmaPage = new byte[4];
+    // Porty z własnym IPortMapped.Ports (FDC); reszta to jawny przełącznik w In/Out.
+    private readonly Dictionary<ushort, IPortMapped> _portMap = [];
+    private readonly bool _mdaAdapterPresent;
+    private readonly bool _herculesAdapterPresent;
+    private readonly byte[]? _egaBiosRom;
+    private readonly byte[]? _xtIdeRom;
+    private readonly uint _xtIdeRomAddress;
+    private Cpu8086? _cpu;
+    private long _cgaClockRemainder;
+    private long _mdaClockRemainder;
+    // CRTC są widoczne tylko przez porty, więc ich takty zbieramy i nadrabiamy przy dostępie CPU do portu.
+    private long _cgaPendingClocks;
+    private long _mdaPendingClocks;
+    private byte _cgaModeControl = 0x29;
+    private byte _mdaModeControl = 0x29;
+
+    public PcBus(ReadOnlySpan<byte> bios, PcVideo video, Pic8259 pic, Pit8253 pit, Ppi8255 ppi,
+        Crtc6545 cgaCrtc, Crtc6545 mdaCrtc, int ramBytes, bool mdaAdapterPresent, bool herculesAdapterPresent = false,
+        bool egaAdapterPresent = false, ReadOnlySpan<byte> egaBiosRom = default, bool xtIdePresent = false,
+        ReadOnlySpan<byte> xtIdeRom = default, int xtIdeRomAddress = 0xC8000)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(ramBytes, 16 * 1024);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(ramBytes, (int)ConventionalMemoryEnd);
+        if (bios.Length != 0x10000) throw new ArgumentException("BIOS PC musi mieć 64 KiB.", nameof(bios));
+        if (!egaBiosRom.IsEmpty)
+        {
+            if (!egaAdapterPresent) throw new ArgumentException("Option ROM EGA wymaga karty EGA.", nameof(egaBiosRom));
+            if (egaBiosRom.Length != 0x8000) throw new ArgumentException("Option ROM EGA musi mieć 32 KiB (po dopełnieniu).", nameof(egaBiosRom));
+            _egaBiosRom = egaBiosRom.ToArray();
+        }
+        _ram = new byte[ramBytes];
+        _bios = bios.ToArray();
+        _video = video;
+        _pic = pic;
+        _pit = pit;
+        _ppi = ppi;
+        _cgaCrtc = cgaCrtc;
+        _mdaCrtc = mdaCrtc;
+        _mdaAdapterPresent = mdaAdapterPresent;
+        _herculesAdapterPresent = herculesAdapterPresent;
+        Post = new PostCodePort();
+        Fdc = new Fdc765(new FloppyDma(this, 2), () => _pic.RequestIrq(6), PcMachine.ClockHz, false);
+        MapPorts(Fdc);
+        _video.ConfigureHercules(herculesAdapterPresent);
+        if (mdaAdapterPresent || herculesAdapterPresent) _video.SelectAdapter(true);
+        if (egaAdapterPresent)
+        {
+            Ega = new EgaAdapter(ReadCgaStatus);
+            MapPorts(Ega);
+        }
+        if (xtIdePresent)
+        {
+            XtIde = new XtIdeController(PcMachine.ClockHz);
+            MapPorts(XtIde);
+        }
+        if (!xtIdeRom.IsEmpty)
+        {
+            if (!xtIdePresent) throw new ArgumentException("Option ROM XT-IDE wymaga karty XT-IDE.", nameof(xtIdeRom));
+            // Okno zworki „rom” (PcCards.Hdc): 8 KiB, wyrównane do 2 KiB, w C8000h–E0000h; BIOS skanuje sloty co 2 KiB.
+            if (xtIdeRomAddress is < 0xC8000 or > 0xE0000 || xtIdeRomAddress % 0x800 != 0)
+                throw new ArgumentOutOfRangeException(nameof(xtIdeRomAddress), "Option ROM XT-IDE musi zaczynać się w C8000h–E0000h, wyrównany do 2 KiB.");
+            if (xtIdeRom.Length > 0x2000) throw new ArgumentException("Option ROM XT-IDE mieści się w oknie 8 KiB.", nameof(xtIdeRom));
+            _xtIdeRom = xtIdeRom.ToArray();
+            _xtIdeRomAddress = (uint)xtIdeRomAddress;
+        }
+
+        _pit.ChannelOutputChanged += OnTimerOutputChanged;
+        _ppi.ScanCodeConsumed += OnScanCodeConsumed;
+        _ppi.KeyboardResetCompleted += OnScanCodeConsumed;
+        _ppi.Timer2GateChanged += OnTimer2GateChanged;
+        _ppi.SetPortCInput(5, _pit.Channel2Output);
+        ConfigureCrtc(_cgaCrtc, mono: false);
+        ConfigureCrtc(_mdaCrtc, mono: true);
+    }
+
+    public string Name => "IBM PC/XT bus";
+    /// <summary>Kontroler dyskietek 765 (IRQ 6, DMA 2).</summary>
+    public Fdc765 Fdc { get; }
+    /// <summary>Karta EGA (null, gdy zainstalowano CGA/MDA/Hercules).</summary>
+    public EgaAdapter? Ega { get; }
+    /// <summary>Kontroler dysku twardego XT-IDE (null, gdy maszyna jej nie ma).</summary>
+    public XtIdeController? XtIde { get; }
+    /// <summary>Port diagnostyczny 80h (kody POST z BIOS-u).</summary>
+    public PostCodePort Post { get; }
+
+    public void AttachCpu(Cpu8086 cpu) => _cpu = cpu ?? throw new ArgumentNullException(nameof(cpu));
+
+    private void MapPorts(IPortMapped device)
+    {
+        foreach (var range in device.Ports)
+        {
+            for (var port = (int)range.Start; port <= range.End; port++)
+                _portMap.TryAdd((ushort)port, device);
+        }
+    }
+
+    /// <summary>Odczyt przez CPU (bez wait states: model czasu CGA/DRAM nie jest jeszcze przeniesiony).</summary>
+    public byte Read(uint address) => ReadMemory(address);
+
+    /// <summary>Zapis przez CPU.</summary>
+    public void Write(uint address, byte value) => WriteMemory(address, value);
+
+    private byte ReadMemory(uint address)
+    {
+        address &= 0xFFFFF;
+        if (Ega is not null && address is >= EgaAdapter.ApertureStart and < EgaAdapter.ApertureEnd) return Ega.ReadMemory(address);
+        if (_egaBiosRom is not null && address - EgaBiosStart < (uint)_egaBiosRom.Length) return _egaBiosRom[address - EgaBiosStart];
+        if (_xtIdeRom is not null && address - _xtIdeRomAddress < (uint)_xtIdeRom.Length) return _xtIdeRom[address - _xtIdeRomAddress];
+        if (address is >= VideoStart and < VideoStart + PcVideo.MemorySize)
+            return _mdaAdapterPresent || _herculesAdapterPresent ? (byte)0xFF : _video.Read(address - VideoStart);
+        if (_herculesAdapterPresent && address is >= MonochromeVideoStart and < MonochromeVideoStart + PcVideo.HerculesMemorySize)
+            return _video.ReadHerculesMemory(address - MonochromeVideoStart);
+        if (address is >= MonochromeVideoStart and < MonochromeVideoStart + PcVideo.MonochromeMemorySize)
+            return _video.ReadMonochrome(address - MonochromeVideoStart);
+        if (address >= BiosStart) return _bios[address - BiosStart];
+        return address < _ram.Length ? _ram[address] : (byte)0xFF; // powyżej zainstalowanej pamięci magistrala jest pusta
+    }
+
+    private void WriteMemory(uint address, byte value)
+    {
+        address &= 0xFFFFF;
+        if (Ega is not null && address is >= EgaAdapter.ApertureStart and < EgaAdapter.ApertureEnd)
+        {
+            Ega.WriteMemory(address, value);
+        }
+        else if (_egaBiosRom is not null && address - EgaBiosStart < (uint)_egaBiosRom.Length)
+        {
+            // Option ROM jest tylko do odczytu.
+        }
+        else if (address is >= VideoStart and < VideoStart + PcVideo.MemorySize && !_mdaAdapterPresent && !_herculesAdapterPresent && Ega is null)
+        {
+            _video.SelectAdapter(false, _cgaCrtc.StartAddress);
+            _video.Write(address - VideoStart, value);
+        }
+        else if (_herculesAdapterPresent && address is >= MonochromeVideoStart and < MonochromeVideoStart + PcVideo.HerculesMemorySize)
+        {
+            _video.SelectAdapter(true, _mdaCrtc.StartAddress);
+            _video.WriteHerculesMemory(address - MonochromeVideoStart, value);
+        }
+        else if (address is >= MonochromeVideoStart and < MonochromeVideoStart + PcVideo.MonochromeMemorySize)
+        {
+            _video.SelectAdapter(true, _mdaCrtc.StartAddress);
+            _video.WriteMonochrome(address - MonochromeVideoStart, value);
+        }
+        else if (address < _ram.Length) _ram[address] = value;
+    }
+
+    public byte In(ushort port)
+    {
+        if ((_mdaAdapterPresent || _herculesAdapterPresent) && port is >= 0x3D0 and <= 0x3DF) return 0xFF;
+        if (_portMap.TryGetValue(port, out var device)) return device.In(port);
+        return port switch
+        {
+            <= 0x0F => _dma.In(port),
+            >= 0x40 and <= 0x43 => _pit.In(port),
+            0x20 or 0x21 => _pic.In(port),
+            >= 0x60 and <= 0x63 => _ppi.In(port),
+            0x80 => Post.In(port),
+            0x81 => _dmaPage[2],
+            0x82 => _dmaPage[3],
+            0x83 => _dmaPage[1],
+            0x87 => _dmaPage[0],
+            0x3D4 => SyncedCga().SelectedRegister,
+            0x3B4 => SyncedMda().SelectedRegister,
+            0x3D5 => SyncedCga().In(1),
+            0x3B5 => SyncedMda().In(1),
+            0x3DA => ReadCgaStatus(),
+            // EGA nie ma portów MDA (3B4h/3B5h/3BAh): odczyt zwraca 0xFF (wpf-app PcBus.cs:378).
+            0x3B4 or 0x3B5 or 0x3BA when Ega is not null => 0xFF,
+            // Hercules: bit 7 = 0 w czasie pionowego wygaszania (wpf-app PcBus.cs:379).
+            0x3BA when _herculesAdapterPresent => (byte)(ReadMdaStatus() | (SyncedMda().VSync ? 0 : 0x80)),
+            0x3BA => ReadMdaStatus(),
+            _ => 0xFF
+        };
+    }
+
+    public void Out(ushort port, byte value)
+    {
+        if ((_mdaAdapterPresent || _herculesAdapterPresent) && port is >= 0x3D0 and <= 0x3DF) return;
+        if (_portMap.TryGetValue(port, out var device))
+        {
+            device.Out(port, value);
+            return;
+        }
+        switch (port)
+        {
+            case <= 0x0F: _dma.Out(port, value); break;
+            case >= 0x40 and <= 0x43:
+                _pit.Out(port, value);
+                if ((port & 3) is 2 or 3) _ppi.SetPortCInput(5, _pit.Channel2Output);
+                break;
+            case 0x20 or 0x21: _pic.Out(port, value); break;
+            case >= 0x60 and <= 0x63: _ppi.Out(port, value); break;
+            case 0x80: Post.Out(port, value); break;
+            case 0x81: _dmaPage[2] = (byte)(value & 0x0F); break;
+            case 0x82: _dmaPage[3] = (byte)(value & 0x0F); break;
+            case 0x83: _dmaPage[1] = (byte)(value & 0x0F); break;
+            case 0x87: _dmaPage[0] = (byte)(value & 0x0F); break;
+            case 0x3D8:
+                _cgaModeControl = (byte)(value & 0x3F);
+                _video.SetCgaMode(value);
+                _video.SetCgaBlinkEnabled((_cgaModeControl & 0x20) != 0);
+                _video.SetVideoEnabled(false, (_cgaModeControl & 0x08) != 0);
+                break;
+            case 0x3D9: _video.SetCgaColorSelect(value); break;
+            // 3BFh: konfiguracja Hercules (bit 0 = grafika, bit 1 = strona 1), wpf-app PcBus.cs:424.
+            case 0x3B4 or 0x3B5 or 0x3B8 when Ega is not null: break;
+            case 0x3BF when _herculesAdapterPresent: _video.SetHerculesConfiguration(value); break;
+            case 0x3B8:
+                _mdaModeControl = (byte)(value & (_herculesAdapterPresent ? 0x2F : 0x2D));
+                _video.SetHerculesMode(_herculesAdapterPresent && (_mdaModeControl & 0x02) != 0);
+                _video.SelectAdapter(true, _mdaCrtc.StartAddress);
+                _video.SetMonochromeBlinkEnabled((_mdaModeControl & 0x20) != 0);
+                _video.SetVideoEnabled(true, (_mdaModeControl & 0x08) != 0);
+                break;
+            case 0x3D4 or 0x3D5:
+                SyncedCga();
+                _video.SelectAdapter(false);
+                _cgaCrtc.Out((ushort)(port - 0x3D4), value);
+                _video.SetStartAddress(_cgaCrtc.StartAddress);
+                break;
+            case 0x3B4 or 0x3B5:
+                SyncedMda();
+                _video.SelectAdapter(true);
+                _mdaCrtc.Out((ushort)(port - 0x3B4), value);
+                _video.SetStartAddress(_mdaCrtc.StartAddress);
+                break;
+        }
+    }
+
+    private Crtc6545 SyncedCga()
+    {
+        if (_cgaPendingClocks > 0) { var clocks = _cgaPendingClocks; _cgaPendingClocks = 0; _cgaCrtc.Advance(clocks); }
+        return _cgaCrtc;
+    }
+
+    private Crtc6545 SyncedMda()
+    {
+        if (_mdaPendingClocks > 0) { var clocks = _mdaPendingClocks; _mdaPendingClocks = 0; _mdaCrtc.Advance(clocks); }
+        return _mdaCrtc;
+    }
+
+    private byte ReadCgaStatus()
+    {
+        var crtc = SyncedCga();
+        return (byte)(((_cgaModeControl & 0x08) == 0 || !crtc.DisplayEnable ? 0x01 : 0) | (crtc.VerticalRetraceStatus ? 0x08 : 0));
+    }
+
+    private byte ReadMdaStatus()
+    {
+        var crtc = SyncedMda();
+        return (byte)((crtc.HSync ? 0x01 : 0) | ((_mdaModeControl & 0x08) != 0 && crtc.DisplayEnable ? 0x08 : 0));
+    }
+
+    public void Reset()
+    {
+        Array.Clear(_ram);
+        _video.Reset();
+        _video.ConfigureHercules(_herculesAdapterPresent);
+        if (_mdaAdapterPresent || _herculesAdapterPresent) _video.SelectAdapter(true);
+        _pic.Reset();
+        _pit.Reset();
+        _ppi.Reset();
+        _ppi.SetPortCInput(5, _pit.Channel2Output);
+        _dma.Reset();
+        Array.Clear(_dmaPage);
+        Fdc.Reset();
+        Ega?.Reset();
+        XtIde?.Reset();
+        Post.Reset();
+        _cgaCrtc.Reset();
+        _mdaCrtc.Reset();
+        _cgaClockRemainder = 0;
+        _mdaClockRemainder = 0;
+        _cgaPendingClocks = _mdaPendingClocks = 0;
+        _cgaModeControl = 0x29;
+        _mdaModeControl = 0x29;
+        ConfigureCrtc(_cgaCrtc, mono: false);
+        ConfigureCrtc(_mdaCrtc, mono: true);
+    }
+
+    /// <summary>Przesuwa urządzenia o <paramref name="cycles"/> taktów zegara 4,77 MHz (zegar CPU IBM PC 5150).</summary>
+    public void Advance(long cycles)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(cycles);
+        _pit.Advance(cycles);
+        _ppi.Advance(cycles);
+        Fdc.Advance(cycles);
+        Ega?.Advance(cycles);
+        XtIde?.Advance(cycles);
+        // CGA: 3 takty znaku na 8 taktów zegara bazowego; MDA: znak 98 kropek przy 18,432 MHz.
+        var cgaClocks = cycles / 8 * 3;
+        var cgaRemainder = _cgaClockRemainder + cycles % 8 * 3;
+        cgaClocks += cgaRemainder / 8;
+        _cgaClockRemainder = cgaRemainder % 8;
+        _cgaPendingClocks += cgaClocks;
+
+        var mdaClocks = cycles / PcMachine.ClockHz * MdaCharacterClockHz;
+        var mdaRemainder = _mdaClockRemainder + cycles % PcMachine.ClockHz * MdaCharacterClockHz;
+        mdaClocks += mdaRemainder / PcMachine.ClockHz;
+        _mdaClockRemainder = mdaRemainder % PcMachine.ClockHz;
+        _mdaPendingClocks += mdaClocks;
+        if (_cpu is { CanAcceptMaskableInterrupt: true } cpu && _pic.TryAcknowledge(out var vector))
+            cpu.RaiseInterrupt(vector);
+    }
+
+    /// <summary>Wpisuje znak z hosta jako klawisz XT (kody skanowania przez PPI; Ctrl+litera jako Ctrl+klawisz).</summary>
+    public void TypeCharacter(byte value)
+    {
+        if (value == 0x7F) { EnqueueKey(0x53, false); return; } // Delete
+        if (value is >= 1 and <= 26 and not (0x08 or 0x09 or 0x0A or 0x0D))
+        {
+            var (letter, _) = MapKey((byte)(value + 0x40)); // Ctrl+litera
+            if (letter == 0xFF) return;
+            _ppi.TryEnqueueKeyScanCodes([0x1D, letter, (byte)(letter | 0x80), 0x9D]);
+            return;
+        }
+        var (scanCode, shifted) = MapKey(value);
+        if (scanCode != 0xFF) EnqueueKey(scanCode, shifted);
+    }
+
+    private void OnTimerOutputChanged(int channel, bool output)
+    {
+        if (channel == 0 && output) _pic.RequestIrq(0);
+        if (channel == 1 && output) _dma.RequestVerifyTransfer(0);
+        if (channel == 2) _ppi.SetPortCInput(5, output);
+    }
+
+    private void OnTimer2GateChanged(bool enabled) => _pit.SetGate(2, enabled);
+
+    private void OnScanCodeConsumed() => _pic.RequestIrq(1);
+
+    private void EnqueueKey(byte scanCode, bool shifted)
+    {
+        Span<byte> scanCodes = stackalloc byte[4];
+        var count = 0;
+        if (shifted) scanCodes[count++] = 0x2A;
+        scanCodes[count++] = scanCode;
+        scanCodes[count++] = (byte)(scanCode | 0x80);
+        if (shifted) scanCodes[count++] = 0xAA;
+        _ppi.TryEnqueueKeyScanCodes(scanCodes[..count]);
+    }
+
+    private static void ConfigureCrtc(Crtc6545 crtc, bool mono)
+    {
+        ReadOnlySpan<byte> registers = mono
+            ? [0x61, 0x50, 0x52, 0x0F, 0x19, 0x06, 0x19, 0x19, 0x02, 0x0D, 0x0B, 0x0C, 0, 0, 0, 0]
+            : [0x71, 0x50, 0x5A, 0x0A, 0x1F, 0x06, 0x19, 0x1C, 0x02, 0x07, 0x06, 0x07, 0, 0, 0, 0];
+        for (var index = 0; index < registers.Length; index++)
+        {
+            crtc.Out(0, (byte)index);
+            crtc.Out(1, registers[index]);
+        }
+    }
+
+    private static (byte ScanCode, bool Shift) MapKey(byte value)
+    {
+        var character = (char)value;
+        var upper = char.ToUpperInvariant(character);
+        var letter = upper switch
+        {
+            'A' => (byte)0x1E, 'B' => (byte)0x30, 'C' => (byte)0x2E, 'D' => (byte)0x20, 'E' => (byte)0x12,
+            'F' => (byte)0x21, 'G' => (byte)0x22, 'H' => (byte)0x23, 'I' => (byte)0x17, 'J' => (byte)0x24,
+            'K' => (byte)0x25, 'L' => (byte)0x26, 'M' => (byte)0x32, 'N' => (byte)0x31, 'O' => (byte)0x18,
+            'P' => (byte)0x19, 'Q' => (byte)0x10, 'R' => (byte)0x13, 'S' => (byte)0x1F, 'T' => (byte)0x14,
+            'U' => (byte)0x16, 'V' => (byte)0x2F, 'W' => (byte)0x11, 'X' => (byte)0x2D, 'Y' => (byte)0x15,
+            'Z' => (byte)0x2C, _ => (byte)0xFF
+        };
+        if (letter != 0xFF) return (letter, char.IsUpper(character));
+
+        return character switch
+        {
+            '1' => (0x02, false), '!' => (0x02, true), '2' => (0x03, false), '@' => (0x03, true),
+            '3' => (0x04, false), '#' => (0x04, true), '4' => (0x05, false), '$' => (0x05, true),
+            '5' => (0x06, false), '%' => (0x06, true), '6' => (0x07, false), '^' => (0x07, true),
+            '7' => (0x08, false), '&' => (0x08, true), '8' => (0x09, false), '*' => (0x09, true),
+            '9' => (0x0A, false), '(' => (0x0A, true), '0' => (0x0B, false), ')' => (0x0B, true),
+            '-' => (0x0C, false), '_' => (0x0C, true), '=' => (0x0D, false), '+' => (0x0D, true),
+            '\b' => (0x0E, false), '\t' => (0x0F, false), '[' => (0x1A, false), '{' => (0x1A, true),
+            ']' => (0x1B, false), '}' => (0x1B, true), '\r' or '\n' => (0x1C, false),
+            ';' => (0x27, false), ':' => (0x27, true), '\'' => (0x28, false), '"' => (0x28, true),
+            '`' => (0x29, false), '~' => (0x29, true), '\\' => (0x2B, false), '|' => (0x2B, true),
+            ',' => (0x33, false), '<' => (0x33, true), '.' => (0x34, false), '>' => (0x34, true),
+            '/' => (0x35, false), '?' => (0x35, true), ' ' => (0x39, false), '\u001B' => (0x01, false),
+            _ => ((byte)0xFF, false)
+        };
+    }
+
+    /// <summary>Kanał DMA 2 (FDC): bajt do/z pamięci pod adresem strony z portu 81h i adresem z 8237.</summary>
+    private sealed class FloppyDma(PcBus bus, int channel) : IFdcDma
+    {
+        public bool Write(byte value, out bool terminalCount)
+        {
+            if (!bus._dma.TryNextAddress(channel, out var address, out terminalCount)) return false;
+            bus.WriteMemory((uint)(bus._dmaPage[channel] << 16 | address), value);
+            return true;
+        }
+
+        public bool Read(out byte value, out bool terminalCount)
+        {
+            value = 0;
+            if (!bus._dma.TryNextAddress(channel, out var address, out terminalCount)) return false;
+            value = bus.ReadMemory((uint)(bus._dmaPage[channel] << 16 | address));
+            return true;
+        }
+    }
+}
