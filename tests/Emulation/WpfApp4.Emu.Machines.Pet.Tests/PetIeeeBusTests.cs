@@ -1,4 +1,5 @@
 using WpfApp4.Emu.Machines.Pet.Ieee;
+using WpfApp4.Emu.Devices.Printers;
 
 namespace WpfApp4.Emu.Machines.Pet.Tests;
 
@@ -8,6 +9,30 @@ namespace WpfApp4.Emu.Machines.Pet.Tests;
 /// </summary>
 public sealed class PetIeeeBusTests
 {
+    [Fact]
+    public void PrinterAtAddress4_IgnoresOpenNameAndCapturesSelectedChannelWrites()
+    {
+        var bus = new PetIeeeBus();
+        var capture = new PrintCapture();
+        bus.AttachDevice(new PetIeeePrinter(capture));
+
+        Listen(bus, deviceAddress: 4);
+        SendByte(bus, 0xF0);
+        bus.SetAtn(false);
+        SendByte(bus, (byte)'X');
+        bus.SetAtn(true);
+        SendByte(bus, 0x3F);
+
+        Listen(bus, deviceAddress: 4);
+        SendByte(bus, 0x60);
+        bus.SetAtn(false);
+        SendByte(bus, (byte)'H');
+        SendByte(bus, (byte)'I');
+        SendByte(bus, 0x0D);
+
+        Assert.Equal(new byte[] { (byte)'H', (byte)'I', 0x0D }, capture.ToArray());
+    }
+
     [Fact]
     public void ListenAndOpen_ShouldOpenChannelInDevice()
     {

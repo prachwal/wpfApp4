@@ -210,7 +210,9 @@
         "saveStatesF5F9": "implemented",
         "cpuRamDebugger": "implemented"
       },
-      "platformSpecificTodo": []
+      "platformSpecificTodo": [
+        "Centronics CPC przesyła 7-bitowe znaki; emulacja pomija D7 i nie stosuje tablicy translacji znaków firmware'u. Profile FX-80/FX-100 są przybliżeniami, bez porównania z fizyczną drukarką."
+      ]
     },
     {
       "machineId": "msx",
@@ -254,7 +256,8 @@
         "cpuRamDebugger": "implemented"
       },
       "platformSpecificTodo": [
-        "Tytuł panelu debuggera wpisany na sztywno po angielsku."
+        "Tytuł panelu debuggera wpisany na sztywno po angielsku.",
+        "Centronics: porty 90h/91h sprawdzone na VG-8020 BASIC i C-BIOS; znaki graficzne MSX (nagłówek 01h) nie są mapowane, a BIOS-y innych modeli nie mają jeszcze testu ROM."
       ]
     },
     {
@@ -312,7 +315,8 @@
         "Pentagon: .trd tylko do odczytu, UI/MCP obsługuje napęd A; brak .scl.",
         "Timex: hi-res 512 px uśredniany do 256 px; brak kartridży DOCK (.dck) i snapshotów .z80 Timexa.",
         "Bez tłumaczenia: tytuły i filtry okien plików, status kasety (Playing/Stopped/Empty), przyciski F5 Save/F9 Load. Powody niedostępności urządzeń (tylko MCP) są po angielsku; komunikaty błędów są przetłumaczone.",
-        "Spectranet (16K/48K/+/128K, nie z Interface 1): TCP klient i UDP, bez nasłuchu, DHCP i ping; zmiany flash tylko w pamięci; z poleceń BASIC karty sprawdzone %connect z PRINT # i INPUT #; TNFS niesprawdzony."
+        "Spectranet (16K/48K/+/128K, nie z Interface 1): TCP klient i UDP, bez nasłuchu, DHCP i ping; zmiany flash tylko w pamięci; z poleceń BASIC karty sprawdzone %connect z PRINT # i INPUT #; TNFS niesprawdzony.",
+        "ZX Printer jest dostępna tylko na 16K/48K/+; wolny bieg używa przybliżonej prędkości i nie ma jeszcze porównania z drukarką fizyczną ani referencyjnym emulatorem. Zgodność pozostałych modeli nie została potwierdzona."
       ]
     },
     {
@@ -408,7 +412,8 @@
         "Obrazy dyskietek .xfd.",
         "Kaseta .cas (LoadTape zwraca false).",
         "Komunikat statusu RESET wpisany na sztywno.",
-        "FujiNet (NetSIO): przez systemowe SIO i bajt po bajcie przez POKEY (bajty do SERIN w całości, nie bitami; szybkie SIO niesprawdzone); lokalna D1: działa tylko przez systemowe SIO; z prawdziwym FujiNet-PC sprawdzone tylko CONFIG, dysk z SD do odczytu i HTTP GET przez N: (bez zapisu i TNFS); port UDP (domyślnie 9997) nie zapisuje się z kafelkiem i nie da się go ustawić przez MCP."
+        "FujiNet (NetSIO): przez systemowe SIO i bajt po bajcie przez POKEY (bajty do SERIN w całości, nie bitami; szybkie SIO niesprawdzone); lokalna D1: działa tylko przez systemowe SIO; z prawdziwym FujiNet-PC sprawdzone tylko CONFIG, dysk z SD do odczytu i HTTP GET przez N: (bez zapisu i TNFS); port UDP (domyślnie 9997) nie zapisuje się z kafelkiem i nie da się go ustawić przez MCP.",
+        "Drukarka tekstowa FX-80 przez SIO $40 (`printer-fx80`) działa w pułapce SIOV; lokalna drukarka ma pierwszeństwo przed FujiNet dla P:. Testy protokołu przechodzą; wydruk z BASIC-u i eksport w działającej aplikacji pozostają do sprawdzenia. Grafika i programy omijające SIOV nie są obsługiwane."
       ]
     },
     {
@@ -529,7 +534,8 @@
       "platformSpecificTodo": [
         "Brak startu z obrazu dysku CP/M i tablicy skoków BIOS: system (CCP-lite i BDOS) działa po stronie hosta.",
         "BDOS bez dostępu swobodnego i rozmiaru pliku (funkcje 33-37, 40); program, który ich użyje, jest kończony z komunikatem.",
-        "Terminal bez sekwencji sterujących (ADM-3A/VT100); CCP-lite bez ERA, REN, SAVE; 8080 deasemblowany mnemonikami Z80."
+        "Terminal bez sekwencji sterujących (ADM-3A/VT100); CCP-lite bez ERA, REN, SAVE; 8080 deasemblowany mnemonikami Z80.",
+        "Drukarka Centronics odbiera BDOS 5 i echo Ctrl+P; CP/M BIOS oraz przekierowanie IOBYTE do LST: nie są zaimplementowane."
       ]
     },
     {
@@ -573,7 +579,8 @@
         "Brak dźwięku z wyjścia kasety (port $FF), używanego przez gry.",
         "Sprawdzone ROM-y Level II 1.3 i 1.2; wariant 1.4 wymaga przeróbki na małe litery (8-bitowa pamięć wideo) i nie jest obsługiwany.",
         "Dyski: stacje 0-3 w Expansion Interface (interfejs i każdą stację można dodać lub usunąć, co restartuje maszynę; bez interfejsu brak stacji, zegara 40 Hz i najwyżej 16 KB RAM), tylko jednostronne, JV1 35/40/80 ścieżek i DMK tylko do odczytu; sprawdzony NEWDOS/80 w stacji 0 i 1 (DMK i TRSDOS bez prawdziwych obrazów); testowy obraz NEWDOS/80 ma opcję systemową AN=1, więc samo DIR czyta stację 1; MCP podaje jako MountedDiskPath tylko stację 0, pozostałe widać w nazwach rozszerzeń; stan kontrolera dysku, stacji i dysków nie trafia do save state.",
-        "Brak kaset .cas, opcji zegara 2x i generatora bez zestawu małych liter."
+        "Brak kaset .cas, opcji zegara 2x i generatora bez zestawu małych liter.",
+        "Drukarka Centronics przez $37E8 jest dostępna tylko z Expansion Interface; zweryfikowano LPRINT na Level II 1.3, a zgodność pozostałych programów i odmian EI nie była mierzona."
       ]
     },
     {
@@ -730,6 +737,7 @@
         "Stacja IEEE-488 bez emulacji procesora: brak plików REL i komend blokowych; D80 i PRG tylko do odczytu.",
         "BASIC 1 (2001-8) nie zapisuje na dyskietkę, co odpowiada znanemu błędowi IEEE-488 tego ROM-u.",
         "Drugi magnetofon i port użytkownika są w rdzeniu, ale bez UI i MCP.",
+        "Drukarki printer-mps801 i printer-mps803 są opcjonalne na IEEE-488, adres 4; profile przybliżają rodzinę 4022/4023/8023 i obsługują zwykły tekst kanału wtórnego 0.",
         "Stan dyskietki, kasety, klawiatury i trwającej transmisji IEEE-488 nie trafia do save state."
       ]
     }

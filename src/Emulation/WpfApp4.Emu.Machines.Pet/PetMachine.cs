@@ -31,6 +31,7 @@ public static class PetMachine
         IReadOnlyDictionary<string, IDevice> devices = new Dictionary<string, IDevice>(StringComparer.Ordinal)
         {
             ["bus"] = bus,
+            ["ieee"] = ieee,
             ["keyboard"] = keyboard,
             ["cassette"] = cassette1,
             ["cassette2"] = cassette2,

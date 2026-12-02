@@ -13,14 +13,14 @@ Zależy od: [etap 0](00-fundament.md) (host sesji uogólniony na różne magistr
 - Wspólna sesja Commodore (`CbmEmulatorSession`) ma dziś `SupportsIecPrinter`, który dla PET jest `false`, i podłącza drukarkę do `CbmIecBus` z klucza `iec`. PET używa tej samej sesji (`PetEmulatorSession : CbmEmulatorSession`) i modelu widoku (`PetViewModel : CbmViewModel`), a widok to wspólny `RasterMachineView` z `PetTemplates.xaml`.
 - Lokalne ROM-y: `roms/pet/`, `roms/superpet/`. Testy: `tests/Modules/WpfApp4.Modules.Pet.Tests`, `tests/Emulation/WpfApp4.Emu.Machines.Pet.Tests`; istnieje test `ThePetHasNoPrinter`, który **trzeba świadomie zmienić** (jego założenie przestaje być prawdziwe).
 
-## Sprzęt i protokół (**[do weryfikacji]**)
+## Sprzęt i protokół
 
 | Fakt | Jak sprawdzić |
 |---|---|
-| Drukarki PET-ów to urządzenie 4 na IEEE-488; `OPEN4,4` używa adresu wtórnego jak MPS-801 (0 = zwykły, 7 = „business”) | instrukcja CBM 4022/8023; zgodność z `IecPrinter` |
+| PET rezerwuje urządzenia 0–3 dla swoich funkcji; pozostałe adresy IEEE-488 to 4–30. Drukarka 4022 ma domyślny adres pierwotny 4 i obsługuje zwykły wydruk na kanale wtórnym 0. | [instrukcja PET 2001-8](https://retro-bobbel.de/zimmers/cbm/manuals/pet/Pet_User_Manual_Model_2001-8.pdf#page=69), [instrukcja CBM 4022](https://www.manualslib.com/manual/3365821/Commodore-Cbm-Printer-4022.html) |
 | PET BASIC wysyła przez IEEE-488 te same sekwencje LISTEN/SECOND/dane/UNLISTEN, które `PetIeeeBus` już obsługuje dla stacji | `PetIeeeBus` i testy stacji |
-| Znaki to PETSCII (jak C64), z innym zestawem w modelach 2001 i 4000/8000 | zestawy znaków ROM-ów PET |
-| 8023 jest zgodna z Epsonem częściowo; 4022 odpowiada MPS-801 | dokumentacja |
+| Dodatkowe kanały wtórne drukarki PET mają funkcje specyficzne dla modelu; ich znaczenie nie jest wspólne z trybem biznesowym MPS-801 | tabela adresów wtórnych w [instrukcji PET](https://retro-bobbel.de/zimmers/cbm/manuals/pet/Pet_User_Manual_Model_2001-8.pdf#page=154); pierwsza wersja obsługuje tylko kanał 0 |
+| MPS-801 i MPS-803 są przybliżonymi profilami renderowania rodziny drukarek PET, nie emulacją protokołu 4022/8023 | [instrukcja CBM 4022](https://www.manualslib.com/manual/3365821/Commodore-Cbm-Printer-4022.html) |
 
 ## Decyzje
 
@@ -29,38 +29,38 @@ Zależy od: [etap 0](00-fundament.md) (host sesji uogólniony na różne magistr
 | Profil | MPS-801 (4022) jako domyślny; MPS-803 jako drugi; opisać, że to przybliżenie |
 | Opcjonalna czy zawsze | Opcjonalna (`printer-*`), jak na innych maszynach Commodore |
 | Jak uogólnić sesję | `CbmEmulatorSession` przestaje wołać `CbmIecBus` wprost: abstrakcyjna operacja „podłącz/odłącz drukarkę do magistrali maszyny” (przez delegat lub małą abstrakcję) implementowana w sesjach VIC-20/Plus/4 (IEC) i PET (IEEE). Rozstrzygnąć w etapie 0 przy projektowaniu `PrinterHost` |
-| Adapter | `IeeePrinter : IIeeeDevice` obejmuje ten sam rdzeń przechwytywania (zdarzenia per adres wtórny) co `IecPrinter`; nie kopiować logiki |
+| Adapter | `PetIeeePrinter : IIeeeDevice` korzysta ze wspólnego `PrintCapture`; zbiera tekst tylko z domyślnego kanału wtórnego 0 |
 | SuperPET | Ta sama drukarka na obu magistralach (6502 i 6809 ma ten sam sprzęt IEEE); sprawdzić `SuperPetMachine.Create` |
 
 ## Checklista
 
 ### A. Weryfikacja
-- [ ] Spisać, jak PET BASIC komunikuje się z drukarką przez IEEE-488 (sekwencje, adresy wtórne) i potwierdzić, że `PetIeeeBus` przekazuje je do urządzenia o adresie 4.
+- [x] Udokumentowano adres 4, sekwencje LISTEN/SECOND/dane/UNLISTEN i ograniczenia kanałów wtórnych na podstawie instrukcji PET oraz 4022; test magistrali potwierdza przekazanie danych do urządzenia 4.
 
 ### B. Testy (czerwone)
-- [ ] `IeeePrinter`: `OpenName` (nazwa nie jest wydrukiem), `SelectChannel`, `Write` dostarcza bajty per adres wtórny, `EndTransfer`, `CloseFile`; `TryRead` zawsze fałsz; limit i przepełnienie.
-- [ ] `PetIeeeBus`: dołączenie drukarki jako urządzenia 4 obok stacji 8; stacja nadal działa (testy IEEE i dysku bez zmian).
-- [ ] Test na ROM-ie PET (gdy lokalny): `OPEN4,4:PRINT#4,"HI":CLOSE4` daje bajty `H`, `I`, CR; ten sam test na jednym modelu 4000/8000.
-- [ ] Zmieniony `ThePetHasNoPrinter` zastąpiony testem „PET ma drukarkę, a VIC-20 i PET mają jej wspólny kod”.
+- [x] `PetIeeePrinter`: nazwa OPEN pomijana, kanał 0 przechwytywany, urządzenie tylko do zapisu; test magistrali obejmuje transfer.
+- [x] `PetIeeeBus`: drukarka pod adresem 4 działa obok stacji 8; wszystkie 129 testów magistrali i urządzeń PET przechodzą.
+- [x] Test ROM-u: BASIC drukuje `HI` (w tym CR) na PET 4032 i 8032; test SuperPET 6502 również przechodzi.
+- [x] Zmieniony `ThePetHasNoPrinter` zastąpiony testami drukarki PET i wspólnej infrastruktury Commodore.
 
 ### C. Emulacja
-- [ ] `["ieee"] = ieee` w `devices` w `PetMachine` i `SuperPetMachine`.
-- [ ] `IeeePrinter` w warstwie PET; wybór urządzenia pod adresem 4 (i ewentualnie 5-7, jak w IEC, jeśli ma sens).
+- [x] `["ieee"] = ieee` w `devices` w `PetMachine` i `SuperPetMachine`.
+- [x] `PetIeeePrinter` jest dołączana pod adresem 4; przechwytywany jest zwykły tekst kanału wtórnego 0.
 
 ### D. Sesja i widok
-- [ ] Uogólnienie `CbmEmulatorSession` (patrz decyzje); `SupportsPrinter` w miejsce `SupportsIecPrinter` albo oba; **testy VIC-20 i Plus/4 bez zmian asercji**, w tym mutacja „bez ponownego podłączenia po przebudowie”.
-- [ ] `PetEmulatorSession`: drukarka przeżywa zmianę modelu (2001, 4032, 8032, 8096, SuperPET) i resetu.
-- [ ] `PetViewModel`: `Printout` aktywne, rozszerzenia `printer-*`, `PetTemplates.xaml` z `PrinterCard`; karta „Wydruk” pojawia się po podłączeniu.
-- [ ] Testy modelu widoku.
+- [x] `CbmEmulatorSession` obsługuje transport IEC i IEEE-488; regresja testów VIC-20 i Plus/4 przechodzi, w tym przebudowa z podłączoną drukarką.
+- [x] Wydruk pozostaje podłączony po zmianie profilu i resecie; sprawdzają to test ROM-u i test modelu widoku.
+- [x] `PetViewModel` wystawia `Printout` i rozszerzenia `printer-*`; wspólny widok pokazuje `PrinterCard` z tytułem IEEE-488.
+- [x] Testy modelu widoku przechodzą.
 
 ### E. MCP i dokumentacja
-- [ ] Opis `emulator_control` (PET dołączony do listy), `McpServerTests`; `printers.md` (sekcja PET, wzmianka o IEEE-488 i o zmianie założenia z poprzednich etapów), `machines-roadmap.md`, `platformSpecificTodo` komputera `pet`, `validate`.
+- [x] Opis `emulator_control`, testy MCP, `printers.md`, `machines-roadmap.md`, `platformSpecificTodo` i `validate` zaktualizowane.
 
 ### F. Test w aplikacji (MCP)
-- [ ] Tymczasowa kopia `pet`, `printer-mps801`, `OPEN4,4:PRINT#4,"PET PRINTS":CLOSE4`, bajty, karta „Wydruk”, `printer_save`; to samo na SuperPET (profil 6502); posprzątać, porównać ustawienia.
+- [x] PET 4032 i SuperPET 6502: przez MCP podłączono `printer-mps801`, wysłano tekst przez `OPEN4,4`/`PRINT#4`/`CLOSE4`, potwierdzono po 3 bajty i zapisano PNG przez `printer_save`. Kopie usunięto, aplikację zamknięto, ustawienia przywrócono do kopii sprzed prób.
 
 ### G. Odbiór
-- [ ] Definicja ukończenia z [README](README.md); commit `feat(pet): put a printer on the IEEE-488 bus`.
+- [x] Definicja ukończenia z [README](README.md); commit `feat(pet): put a printer on the IEEE-488 bus`.
 
 ## Ryzyka i ograniczenia do opisania
 

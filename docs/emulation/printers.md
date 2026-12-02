@@ -1,6 +1,24 @@
-# Drukarki Commodore i Epson — renderowanie wydruków
+# Emulowane drukarki — Commodore, Epson i Sinclair ZX Printer
 
-Status: **biblioteka `WpfApp4.Emu.Devices.Printers` przeniesiona z c64print; drukarki podłączone do C64 jako urządzenia IEC** (sprawdzone testami i na prawdziwym KERNAL-u). Zgodności ze sprzętem nie sprawdzono (patrz „Czego nie wiemy”).
+Status: **`WpfApp4.Emu.Devices.Printers` przeniesiona z c64print; drukarki IEC Commodore i PET IEEE-488, Centronics Kaypro, CP/M, TRS-80, Amstrad CPC, MSX, Atari SIO i opcjonalna rastrowa ZX Printer są dostępne**. ZX Printer przechodzi testy na oryginalnym ROM-ie 48K; wolny bieg jest przybliżony, a wydruk nie został porównany z urządzeniem fizycznym ani referencyjnym emulatorem.
+
+## Commodore PET i SuperPET
+
+Opcjonalne `printer-mps801` i `printer-mps803` są podłączane jako urządzenie 4 magistrali IEEE-488; BASIC może wysyłać tekst przez `OPEN4,4:PRINT#4,"TEKST":CLOSE4`. Testy z lokalnymi ROM-ami potwierdzają zwykły tekst na PET 4032/8032 oraz SuperPET 6502. Są to profile renderowania przybliżające rodzinę drukarek PET 4022/4023/8023, nie ich dokładne emulacje. Adapter zbiera tekst ze standardowego kanału wtórnego 0; dodatkowe tryby i grafika tych drukarek nie są emulowane. Szczegóły: [plan PET](printers-plan/07-pet.md).
+
+## Atari 800/XL
+
+Opcjonalna drukarka `printer-fx80` korzysta z urządzenia SIO `$40`, polecenia zapisu `W` (`$57`) i statusu `S` (`$53`) przez pułapkę systemową SIOV. Handler OS `P:` wysyła rekordy ATASCII, kończy wiersz `$9B` i dopełnia go spacjami; drukarka raportuje status czterobajtowy `[0, tryb, 6, 0]`. `$4E` oznacza tryb normalny, `$53` boczny; emulacja przyjmuje parametr z AUX2 (handler OS) oraz AUX1 dla bezpośrednich klientów SIO. Wydruk przechodzi przez filtr ATASCII, który zamienia `$9B` na CR/LF.
+
+Gdy drukarka lokalna jest podłączona, przejmuje `$40` przed FujiNet; po jej odłączeniu ramki ponownie trafiają do FujiNet. Zwykła D1: zachowuje dotychczasową obsługę. Testy ROM-u i próba w działającej aplikacji potwierdziły `LPRINT "HI"` i eksport PNG. Obsługiwany jest tekst; ploter 1020, grafika, tryby podwójnej szerokości i własne procedury SIO bez SIOV pozostają poza zakresem. Szczegóły: [plan Atari 800](printers-plan/06-atari800.md), [notatki techniczne Atari](https://bitsavers.trailing-edge.com/pdf/atari/400_800/CO16555_Atari_Home_Computer_Technical_Reference_Notes_1982.pdf#page=181).
+
+## Amstrad CPC
+
+CPC 464/6128 udostępnia opcjonalny port Centronics jako rozszerzenia `printer-fx80` i `printer-fx100`. Firmware `MC PRINT CHAR` (`&BD2B`) przesyła siedem bitów danych przez port z A12=0 i wyzwala znak przejściem bitu 7 z 0 na 1 (sprzęt odwraca `/STROBE`). `MC BUSY PRINTER` (`&BD2E`) odczytuje bit 6 PPI portu B: 1 oznacza zajętość, 0 gotowość. Test lokalnego ROM-u potwierdza, że `PRINT #8,"HI"` emituje `HI` i CR/LF. Zestaw znaków powyżej ASCII nie jest mapowany przez tablicę firmware'u; D7 jest pomijany. Szczegóły protokołu i źródła: [plan CPC](printers-plan/03-amstrad-cpc.md).
+
+## MSX1
+
+MSX1 udostępnia opcjonalne rozszerzenia Centronics `printer-fx80` i `printer-fx100`. Port `91h` przyjmuje pełny bajt danych. Port `90h` bit 1 ma stan 1, gdy drukarka jest zajęta, a bit 0 steruje aktywnym niskim `/STROBE`; firmware zapisuje dane, potem 0, potem `FFh`. `LPRINT "HI"` w lokalnym BIOS-ie VG-8020 BASIC wysyła `HI` i CR/LF. Domyślny profil C-BIOS tylko uruchamia kartridże, więc nie zawiera środowiska BASIC do testu polecenia. Sekwencje graficzne MSX i zgodność innych BIOS-ów są poza zweryfikowanym zakresem. Szczegóły i źródła: [plan MSX](printers-plan/04-msx.md).
 
 ## Skąd pochodzi kod
 
@@ -32,6 +50,14 @@ Nieznana sekwencja `ESC` o nieznanej długości kończy parsowanie z błędem, b
 
 ## Drukarka na magistrali IEC (C64, VIC-20, Plus/4)
 
+## Wspólna architektura przechwytywania i panelu
+
+`PrintCapture` jest wspólnym, ograniczonym do 4 MiB buforem bajtów. `IecPrinter` i `KayproParallelPrinter` używają tego samego bufora, a IEC zachowuje osobny strumień zdarzeń per adres wtórny dla plotera 1520. `PrinterHost` łączy bufor, profil i filtr wejściowy z delegatami podłączania urządzenia, nie znając magistrali konkretnej maszyny. Sesja nadal odpowiada za fizyczne podłączenie i jego odtwarzanie po przebudowie.
+
+Filtr jest cechą komputera, nie profilu drukarki: `IdentityFilter` zachowuje bajty, `LineEndingFilter` normalizuje CR do CR/LF z obsługą granicy porcji, a `AtasciiFilter` tłumaczy znaki sterujące ATASCII. `RawPrintout` i eksport `.prn` zachowują oryginalne bajty przed filtrem; filtr działa tylko przy renderowaniu.
+
+`PrinterPanelViewModel` i kontrolka `PrinterCard` zapewniają wspólne sterowanie wyborem, statusem, zapisem i czyszczeniem. `RasterMachineView` może wyświetlić ten panel przy monitorze na maszynach korzystających ze wspólnego widoku rastrowego. Wspólna funkcja modeli widoku buduje rozszerzenia `printer-*`; nazwy profili pochodzą z `PrinterProfiles`, a opis MCP pobiera identyfikatory IEC z tej samej listy profili.
+
 `IecPrinter` jest urządzeniem `ICbmIecDevice` obok stacji 1541 (urządzenie 8). Jest podłączona w C64, VIC-20 i wszystkich modelach Plus/4, C16 i C116. VIC-20 i Plus/4 używają wspólnej sesji `CbmEmulatorSession` (jeden kod: `CbmEmulatorSession.Printer.cs`), C64 ma własną sesję. Słucha tylko: zapamiętuje bajty każdego kanału (nazwa wysłana przez `OPEN` nie jest wydrukiem), a `Render()` składa z nich strony. Zadanie jest renderowane od nowa przy każdym zapisie, więc parsery zostają bez zmian, a w czasie drukowania nic nie kosztuje.
 
 | Profil | Numer urządzenia | Papier |
@@ -58,6 +84,27 @@ Ograniczenia:
 
 ## Drukarka w Kaypro
 
+## Drukarka w CP/M-lite
+
+Opcjonalne rozszerzenia `printer-fx80` i `printer-fx100` podłączają drukarkę Centronics do BDOS. Funkcja BDOS 5 wysyła bajt z rejestru E na urządzenie listujące `LST:`; funkcja 4 (Punch Output) pozostaje niepodłączona. `Ctrl+P` przełącza echo standardowego wejścia/wyjścia konsoli na drukarkę, więc wyjście BDOS 2 i 9 oraz znaki odbite przez BDOS 1 i 10 trafiają także na `LST:`. Bez wybranej drukarki bajty są odrzucane, a zachowanie dotychczasowych programów nie zmienia się. Bezpośrednie I/O BDOS 6 omija echo.
+
+Drukarkę obsługuje wspólny `PrinterHost`; funkcja listująca BDOS przekazuje mu bajty z programu. Podłączenie i wydruk są poza pamięcią maszyny, dlatego reset, zmiana profilu procesora i wczytanie stanu nie odłączają drukarki ani nie cofają papieru. Stan CP/M v2 zapisuje przełącznik `Ctrl+P`; starszy stan v1 wczytuje się z echem wyłączonym. Panel wyboru, status, podgląd i zapis stron PNG używają wspólnej kontrolki przy terminalu.
+
+Ograniczenia: implementacja CP/M-lite nie ma BIOS-u ani przekierowania IOBYTE dla LST:. Programy wywołujące własny BIOS, a nie BDOS 5, nie trafią do drukarki. Testy używają małych programów `.COM`, bo w `roms/cpm/` nie ma systemu CP/M ani narzędzia `PIP`.
+
+Protokół BDOS 5 (funkcja, rejestr C, znak w E) opisuje [Digital Research, CP/M 2 User's Guide, §8](https://bitsavers.trailing-edge.com/pdf/xerox/820/9R80240_820_Information_Processor_CPM_2.2_Manual_Aug81.pdf#page=69); [CP/M 2.2 System Interface, §5](https://www.gaby.de/cpm/manuals/archive/cpm22htm/ch5.htm) opisuje echo drukarki dla podstawowych funkcji konsoli oraz pominięcie go przez BDOS 6.
+
+## Drukarka w TRS-80 Model I
+
+W Level II BASIC 1.3, `LPRINT` i `LLIST` wysyłają znaki do pamięciowego rejestru `$37E8`; drukarka należy do Expansion Interface, który emuluje parallel port. FX-80 i FX-100 są dostępne jako rozszerzenia `printer-fx80` i `printer-fx100`, gdy EI jest podłączony. `PrinterHost` zachowuje profil i zadanie podczas przebudowy maszyny. Wyłączenie EI usuwa port i ukrywa status drukarki; po ponownym podłączeniu zachowane zadanie i profil wracają. Surowe dane zawierają CR z ROM-u, a `LineEndingFilter` dodaje LF przy renderowaniu.
+
+Zdeasemblowane rutyny z lokalnego ROM-u Level II 1.3 (`roms/trs80-model-1/trs80-level2.rom`): wejście wyjścia drukarki `$058D`; zapis bajtu `$37E8` pod `$05BB`; CR oraz kontrola długości linii `$05BE-$05D0`; odczyt stanu `$05D1`, `AND $F0` pod `$05D4`, gotowość `$30` pod `$05D6`; ROM czeka przez pętlę `$05A6`/`$05B5` aż status będzie gotowy. Dla `LPRINT "HI"` test na prawdziwym ROM-ie potwierdza surowe bajty `48 49 0D` (bez LF). `$05AB` wysyła LF jedynie w osobnej ścieżce sterującej `$0C`.
+
+- **Interfejs:** wspólna karta drukarki pokazuje status i strony; `printer_save` eksportuje PNG, `printer_clear` czyści zadanie, surowe dane można pobrać z `RawPrintout`.
+- **Ograniczenia:** brak podglądu/drukowania grafiki blokowej TRS-80 (bajty 128–191); sprawdzony został `LPRINT` na ROM-ie 1.3, a nie każdy program i odmiana EI.
+
+Źródła: [Computer History Museum, TRS-80 assembly language, rozdział o LPADDR `$37E8` i LPSTAT](https://archive.computerhistory.org/resources/access/text/2019/12/102794072-05-01-acc.pdf#page=130); [TRS-80 Expansion Interface — parallel printer port](https://www.trs-80.org/radio-shack-expansion-interface.html); [Level II BASIC reference — LPRINT](https://www.trs-80.com/sub-reference-level-2-basic.htm).
+
 Kaypro II i 4 mają port równoległy Centronics: bajt trafia na port 08h, strob to impuls bitu 4 portu systemowego 1Ch, a gotowość drukarki odczytuje się z bitu 3 tego portu (tak robią rutyny LIST oryginalnego ROM-u 81-149C: `BIT 3,A` w `$05EC`, `SET 4,A` i `RES 4,A` w `$05FC`–`$0602`). Drukarka jest w sesji zawsze „podłączona”: `KayproParallelPrinter.Capturing` trzyma bajty w pamięci (limit 4 MiB, powyżej status ma `overflowed`), więc program CP/M, który drukuje (na przykład z włączonym `Ctrl+P`), nie czeka na zajętą drukarkę. Wcześniej bez ścieżki pliku drukarka była stale zajęta, a jedyny sposób odbioru bajtów (`SetOutputPath`) nie był nigdzie udostępniony.
 
 - **Interfejs:** w widoku Kaypro licznik bajtów, „Zapisz wydruk…” (strony PNG) i „Nowa kartka”.
@@ -66,6 +113,16 @@ Kaypro II i 4 mają port równoległy Centronics: bajt trafia na port 08h, strob
 - **Poprawka magistrali:** przed tą zmianą emulator brał za strob bit 3, za gotowość bit 6, a za silnik napędu bit 4. ROM używa bitu 5 jako silnika (niski = włączony), bitu 6 jako dzwonka, bitu 3 jako gotowości drukarki i bitu 4 jako strobu, więc program drukujący (PIP, Ctrl+P) nigdy nie dostawał gotowej drukarki. Odczyt bitu 6 zwraca teraz stan dzwonka, a nie flagę drukarki.
 - **Ograniczenia:** zapis stanu maszyny nie obejmuje wydruku; zmiana modelu (profilu) rozpoczyna nową kartkę. Strob liczy się na zboczu narastającym, po ustawieniu danych na porcie 08h.
 
+## Sinclair ZX Printer
+
+ZX Printer jest opcjonalnym rozszerzeniem `zxprinter` na 16K, 48K i Spectrum+. Jest to drukarka rastrowa: ROM sam wysyła punkty przez port `FBh`, a nie tekst do interpretera. Port sprzętowo dekoduje A2=0 i ignoruje pozostałe linie adresowe. D6 wejścia oznacza obecność (0 = podłączona), D0 zatrzaskuje impuls enkodera, D7 sygnał styku papieru; wyjściowe D2 steruje silnikiem, D1 wolnym biegiem, D7 zasilaniem rylca. Każdy zapis kasuje zatrzaśnięte sygnały wejściowe.
+
+- **Czas i raster:** 256 punktów na wiersz; 48K ROM `LPRINT "HI"` daje 8 wierszy glifów zgodnych z fontem w ROM-ie; `COPY` daje 176 pełnych wierszy ekranowych, po czym ROM pozostawia do 255 punktów rozpoczętego wiersza. Pełna prędkość używa około 210 T-stanów na impuls (około 60 µs przy 3,5 MHz). Kontakt papieru modelowany jest jako 32 ms z 48 ms obrotu. Tempo wolnego biegu podwojono jako przybliżenie, bo instrukcja podaje jego stan, ale nie prędkość. Dekodowanie A2=0 obejmuje też aliasy portów; przy kolizji z ULA jej odczyt jest łączony z odczytem drukarki, a zapis trafia do obu urządzeń.
+- **Strona:** co 528 punktowych wierszy (66 wierszy tekstu) powstaje strona 256×528 punktów. Ostatnia strona może być krótsza. Podgląd pokazuje szary papier termiczny z ciemnymi punktami.
+- **Eksport i MCP:** karta „Wydruk” działa jak w pozostałych maszynach. `printer_save` zapisuje strony PNG; w podglądzie można też zapisać PDF albo surowy raster PBM (`.pbm`). Pole statusu `printer.status.countUnit` ma wartość `dots`; `bytesReceived` zawiera liczbę punktów dla wspólnego kontraktu podglądu.
+- **Stan:** reset lub wczytanie stanu zatrzymuje silnik i porzuca niepełny wiersz; zapis stanu nie zawiera drukarki ani wydruku. Ukończone wiersze pozostają na rolce w czasie bieżącej sesji.
+- **Ograniczenia:** współpraca z ROM-ami 128K, +2, +2A/+3, Pentagon i Timex nie została potwierdzona, więc rozszerzenie jest dla nich niedostępne. Wolny bieg jest przybliżony; nie porównano wyjścia z fizyczną drukarką ani referencyjnym emulatorem.
+
 ## Podgląd wydruku
 
 Gdy do komputera jest podłączona drukarka, obok monitora pojawia się karta **Wydruk** (pasek „Monitor | Wydruk” nad ekranem). W Kaypro jest ona zawsze, bo jego drukarka jest zawsze podłączona; w PET-ie i maszynach bez drukarki nie ma jej wcale. Karta jest w widokach C64, VIC-20, Plus/4 i Kaypro.
@@ -73,7 +130,7 @@ Gdy do komputera jest podłączona drukarka, obok monitora pojawia się karta **
 - **Strony:** podgląd pokazuje jedną stronę na raz, z przyciskami ◀ ▶ i napisem „Strona n z m”. Strony są rysowane od nowa tylko wtedy, gdy karta jest otwarta i zadanie się zmieniło (liczba bajtów lub drukarka), w tle, więc emulacja nie zwalnia.
 - **Powiększenie:** „Cała strona”, „Szerokość strony”, 100% oraz − i + (25%, 50%, 75%, 100%, 125%, 150%, 200%, 300%, 400%); większą stronę przewija się suwakami. 100% to jeden piksel strony na jeden piksel ekranu.
 - **Pełny ekran:** przycisk „Pełny ekran” otwiera okno bez ramki na cały ekran z tym samym podglądem; zamyka je Esc, F11 lub „Zamknij (Esc)”. Okno dzieli stan (stronę, powiększenie) z kartą.
-- **Eksport:** „Eksportuj…” zapisuje całe zadanie: strony PNG (`nazwa-0001.png`…), jeden PDF (strona o rozmiarze papieru) albo surowe bajty, które wysłał program (`.prn`); format wybiera rozszerzenie. PDF osadza skompresowane piksele PNG bez zmian w przestrzeni indeksowanej, więc jest mniej więcej tak duży jak PNG. Sprawdzony w czytniku PDF Windows (`Windows.Data.Pdf`) i testem struktury (tablica `xref`).
+- **Eksport:** „Eksportuj…” zapisuje całe zadanie: strony PNG (`nazwa-0001.png`…), jeden PDF (strona o rozmiarze papieru) albo surowe dane urządzenia (`.prn` dla drukarek bajtowych, `.pbm` dla ZX Printera); format wybiera rozszerzenie. PDF osadza skompresowane piksele PNG bez zmian w przestrzeni indeksowanej, więc jest mniej więcej tak duży jak PNG. Sprawdzony w czytniku PDF Windows (`Windows.Data.Pdf`) i testem struktury (tablica `xref`).
 - **Automatyzacja:** identyfikatory `MachineMonitorTab`, `MachinePrintoutTab`, `PrintoutPageImage`, `PrintoutPageText`, `PrintoutZoomText`, `PrintoutExportButton`, `PrintoutFullScreenButton`, `PrintoutStatusText`; stan zadania i zapis stron jest też w MCP (`printer`, `printer_save`).
 
 Ograniczenia: podgląd jest migawką całego zadania (nie przewija się razem z drukowaniem), pokazuje papier jako białą kartkę bez perforacji i marginesów fizycznych, a eksport PDF nie ma tekstu do zaznaczania (strona jest obrazem). Tryb pełnoekranowy to okno maksymalizowane bez ramki, nie wyłączny tryb ekranu, więc pasek zadań może zostać widoczny.

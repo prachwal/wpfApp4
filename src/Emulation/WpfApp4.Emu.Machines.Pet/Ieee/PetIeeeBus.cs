@@ -1,3 +1,5 @@
+using WpfApp4.Emu.Abstractions;
+
 namespace WpfApp4.Emu.Machines.Pet.Ieee;
 
 /// <summary>
@@ -6,7 +8,7 @@ namespace WpfApp4.Emu.Machines.Pet.Ieee;
 /// <c>src/pet/petpia2.c</c> (DIO na porcie A/B, NDAC na CA2, DAV na CB2) oraz maszyna stanów urządzenia
 /// z <c>src/parallel/parallel.c</c> (WaitATN, In1, In2, Out1, Out1a, Out2).
 /// </summary>
-public sealed class PetIeeeBus
+public sealed class PetIeeeBus : IDevice
 {
     private enum State { WaitAtn, In1, In2, OldPet, Out1, Out1a, Out2 }
 
@@ -46,6 +48,10 @@ public sealed class PetIeeeBus
 
     public bool Atn => _atn;
 
+    public string Name => "PET IEEE-488";
+
+    public void Advance(long cycles) { }
+
     public bool Dav => _controllerDav || _deviceDav;
 
     public bool Nrfd => _controllerNrfd || _deviceNrfd;
@@ -62,6 +68,14 @@ public sealed class PetIeeeBus
     {
         ArgumentNullException.ThrowIfNull(device);
         _devices.Add(device);
+    }
+
+    public void DetachDevice(IIeeeDevice device)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        if (ReferenceEquals(_listenerDevice, device)) _listenerDevice = null;
+        if (ReferenceEquals(_talkerDevice, device)) _talkerDevice = null;
+        _devices.Remove(device);
     }
 
     public IReadOnlyList<TraceEntry> GetTraceLog() => _trace;

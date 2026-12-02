@@ -59,7 +59,7 @@ public static class SuperPetMachine
             new MachineTiming(PetModel.Pet8032.ClockHz), continueWhenHalted: true);
         IReadOnlyDictionary<string, IDevice> devices = new Dictionary<string, IDevice>(StringComparer.Ordinal)
         {
-            ["bus"] = bus, ["display"] = petBus, ["keyboard"] = keyboard, ["rs232"] = endpoint,
+            ["bus"] = bus, ["ieee"] = petBus.Ieee!, ["display"] = petBus, ["keyboard"] = keyboard, ["rs232"] = endpoint,
             ["serial-line"] = acia, ["cassette"] = cassette1, ["cassette2"] = cassette2,
             ["userport"] = petBus.UserPort, ["floppy"] = new WpfApp4.Emu.Devices.Fdc.FloppyDriveSet([disk])
         };

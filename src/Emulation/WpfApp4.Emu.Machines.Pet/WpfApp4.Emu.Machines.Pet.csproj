@@ -16,6 +16,7 @@
     <!-- PIA, VIA, CRTC i magnetofon są w projekcie układów, obraz D64 w maszynie C64. -->
     <ProjectReference Include="..\WpfApp4.Emu.Devices.C64\WpfApp4.Emu.Devices.C64.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Machines.C64\WpfApp4.Emu.Machines.C64.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Devices.Printers\WpfApp4.Emu.Devices.Printers.csproj" />
   </ItemGroup>
 
   <ItemGroup>

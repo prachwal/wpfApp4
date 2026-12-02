@@ -1,8 +1,11 @@
 using System.Globalization;
 using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Cbm.Hosting;
 using WpfApp4.Emu.Cpu.M6809;
 using WpfApp4.Emu.Machines.Pet;
+using WpfApp4.Emu.Machines.Pet.Ieee;
+using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Runtime.Profiles;
 using WpfApp4.Services;
 
@@ -15,6 +18,7 @@ namespace WpfApp4.Modules.Pet.Services;
 /// </summary>
 public sealed class PetEmulatorSession : CbmEmulatorSession
 {
+    private PetIeeePrinter? _ieeePrinter;
     public const string DefaultProfileId = PetModelKeys.Pet4032;
     public const string SuperPet6809ProfileId = "superpet-6809";
     public const string SuperPet6502ProfileId = "superpet-6502";
@@ -28,10 +32,26 @@ public sealed class PetEmulatorSession : CbmEmulatorSession
 
     /// <param name="findRom">Maps a ROM file name to its path, or null when the user does not have it.</param>
     public PetEmulatorSession(Func<string, string?> findRom)
-        : base(findRom) => Start(DefaultProfileId);
+        : base(findRom, PrinterTransport.Ieee488) => Start(DefaultProfileId);
 
     // The SuperPET adds an ACIA 6551; the plain PET models have no RS-232.
     public override bool HasSerialPort => IsSuperPet;
+
+    public override bool SupportsIeeePrinter => true;
+
+    protected override void AttachPrinterDeviceUnsafe(PrinterProfile profile, PrintCapture capture)
+    {
+        if (Built?.Devices.TryGetValue("ieee", out IDevice? device) != true || device is not PetIeeeBus ieee) return;
+        _ieeePrinter = new PetIeeePrinter(capture);
+        ieee.AttachDevice(_ieeePrinter);
+    }
+
+    protected override void DetachPrinterDeviceUnsafe()
+    {
+        if (_ieeePrinter is not null && Built?.Devices.TryGetValue("ieee", out IDevice? device) == true && device is PetIeeeBus ieee)
+            ieee.DetachDevice(_ieeePrinter);
+        _ieeePrinter = null;
+    }
 
     public override int JoystickPortCount => 0;
 

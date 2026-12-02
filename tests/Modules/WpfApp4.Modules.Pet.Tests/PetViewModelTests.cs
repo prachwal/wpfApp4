@@ -127,7 +127,7 @@ public sealed class PetViewModelTests : IDisposable
         Assert.IsNotAssignableFrom<IEmulatorCartridgeController>(vm);
         Assert.IsNotAssignableFrom<IEmulatorJoystickController>(vm);
         Assert.Equal(["pet-2001-8", "pet-2001-32", "pet-4032", "pet-8032", "pet-8096", "superpet-6809", "superpet-6502"], vm.AvailableProfileIds);
-        Assert.Equal(["disk-write"], vm.Expansions.Select(e => e.Id));
+        Assert.Equal(["printer-mps801", "printer-mps803", "disk-write"], vm.Expansions.Select(e => e.Id));
         Assert.Equal(".petstate", vm.StateFileExtension);
     }
 
