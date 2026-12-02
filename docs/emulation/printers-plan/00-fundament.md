@@ -61,7 +61,7 @@ Interpretery drukarek dostają bajty tak, jak je wysłał program. Komputery ró
 ### 0.7 Odbiór fundamentu
 
 - [x] Brak zmiany zachowania: pełne testy rozwiązania zielone; testy istniejących drukarek i MCP bez zmiany asercji.
-- [ ] Test w aplikacji na C64: podgląd i eksport działają jak przed refaktorem (porównać zrzut strony z wcześniejszym).
+- [x] Test w aplikacji na C64 przez MCP: przy `printer-mps801` polecenie `OPEN4,4:PRINT#4,"HI":CLOSE4` dało 3 bajty; eksport PNG 1241×1754 jest pikselowo identyczny z wydrukiem z wersji przed refaktorem (`2c4c9d6`). Powtórzono po starcie bez pliku `settings.json`: MCP zgłosił 3 bajty i poprawnie zapisał PNG. Tymczasowe kopie C64 usunięto.
 - [x] Dokumentacja: `printers.md` opisuje architekturę (`PrintCapture`, filtry, `PrinterHost`, panel) w jednym miejscu.
 - [x] Commits `refactor(printers): share capture, filters, and UI` and `refactor(printers): migrate Kaypro to shared hosting`.
 
