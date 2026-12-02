@@ -20,6 +20,8 @@ public static class ZxKeyboardBehavior
 {
     private const int CapsShiftRow = 0;
     private const int CapsShiftCol = 0;
+    private const int SymbolShiftRow = 7;
+    private const int SymbolShiftCol = 1;
 
     public static readonly DependencyProperty SinkProperty = DependencyProperty.RegisterAttached(
         "Sink",
@@ -120,12 +122,20 @@ public static class ZxKeyboardBehavior
         }
 
         ModifierKeys mods = InputModifiers.Current;
+        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (IsExtendedModeShiftChord(key, mods))
+        {
+            sink.SetMatrixKey(CapsShiftRow, CapsShiftCol, true);
+            sink.SetMatrixKey(SymbolShiftRow, SymbolShiftCol, true);
+            e.Handled = true;
+            return;
+        }
+
         if ((mods & (ModifierKeys.Control | ModifierKeys.Alt)) != 0)
         {
             return;
         }
 
-        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
         if (TryMapMatrixCombo(key, out int row, out int col, out bool capsShift))
         {
             if (capsShift)
@@ -162,6 +172,14 @@ public static class ZxKeyboardBehavior
         }
 
         Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (IsExtendedModeShiftChord(key, InputModifiers.Current))
+        {
+            sink.SetMatrixKey(CapsShiftRow, CapsShiftCol, false);
+            sink.SetMatrixKey(SymbolShiftRow, SymbolShiftCol, false);
+            e.Handled = true;
+            return;
+        }
+
         if (TryMapMatrixCombo(key, out int row, out int col, out bool capsShift))
         {
             sink.SetMatrixKey(row, col, false);
@@ -188,7 +206,13 @@ public static class ZxKeyboardBehavior
         sink.SetMatrixKey(4, 3, false);
         sink.SetMatrixKey(4, 4, false);
         sink.SetMatrixKey(7, 0, false);
+        sink.SetMatrixKey(SymbolShiftRow, SymbolShiftCol, false);
     }
+
+    internal static bool IsExtendedModeShiftChord(Key key, ModifierKeys modifiers) =>
+        (modifiers & ModifierKeys.Alt) == 0
+        && (((key is Key.LeftShift or Key.RightShift) && (modifiers & ModifierKeys.Control) != 0)
+            || ((key is Key.LeftCtrl or Key.RightCtrl) && (modifiers & ModifierKeys.Shift) != 0));
 
     private static bool TryMapMatrixCombo(Key key, out int row, out int col, out bool capsShift)
     {

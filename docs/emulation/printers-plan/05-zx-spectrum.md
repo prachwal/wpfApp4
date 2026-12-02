@@ -82,7 +82,7 @@ Kompatybilność modeli 128K/+2/+2A, Pentagonu i Timexa nie została jeszcze spr
 
 ### F. Test w aplikacji (MCP)
 - [x] Na tymczasowym `zxspectrum-4` w profilu 48K ROM wykonał `COPY`; po umieszczeniu piksela w `$4000` drukarka zgłosiła 45 077 punktów, a eksport PNG 256×177 i PDF zawierały niepapierowy piksel. Podgląd wydruku był dostępny. Kopię usunięto, a ustawienia użytkownika przywrócono ze zrzutu sprzed próby.
-- [ ] Aplikacyjny `LPRINT` nie został potwierdzony: skrót `Ctrl+Shift+C` wysłany przez MCP zgłosił obsłużone zdarzenie, ale drukarka nie zarejestrowała punktów. Testy ROM-owe `LPRINT` przechodzą; ograniczenie dotyczy wprowadzania tokenu przez mostek klawiaturowy MCP.
+- [x] Aplikacyjny `LPRINT` potwierdzony przez MCP: `Ctrl+LeftShift` wprowadził ROM w Extended mode, potem `send_text` z `c "HI"` wydrukował dokładnie 2048 punktów. `printer_save` zapisał PNG 256×8; karta „Wydruk” pokazała stronę 1/1 i widoczny obraz. Test ujawnił, że bridge wymaga osobnego zdarzenia klawisza Shift, więc `ZxKeyboardBehavior` mapuje `Ctrl+Left/RightShift` i `Shift+Left/RightCtrl` na oba shifty Spectrum.
 
 ### G. Odbiór
 - [x] Implementacja, testy i dokumentacja spełniają checklistę definicji ukończenia z [README](README.md); commit `c744029 feat(zxspectrum): emulate the ZX Printer`.
