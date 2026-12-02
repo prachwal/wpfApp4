@@ -127,6 +127,7 @@ public sealed class ZxPrinterTests
         spectrum.Bus.ZxPrinter = printer;
         spectrum.Reset();
         spectrum.RunFrames(250);
+        spectrum.Bus.Memory.Write(0x4000, 0x80); // One black pixel in the first raster line.
 
         spectrum.Chord("Z"); // COPY token in the initial K mode
         spectrum.Chord("ENTER");
@@ -140,6 +141,7 @@ public sealed class ZxPrinterTests
         Assert.Equal(176, printer.RowCount);
         spectrum.RunFrames(20);
         Assert.InRange(printer.DotCount, 176 * ZxPrinter.Width, (177 * ZxPrinter.Width) - 1);
+        Assert.Contains(printer.GetRows().Take(176), static row => row.Any(static value => value != 0));
     }
 
     private static string FindRom(string romName)
