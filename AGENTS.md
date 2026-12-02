@@ -31,6 +31,21 @@
 - **Modular Architecture**: Shared contracts in `WpfApp4.Abstractions`; per-page modules in `src/Modules/WpfApp4.Modules.*` dynamically loaded via `App:Modules` in `appsettings.json`.
 - **Versioning & Tests**: Global MSBuild version overrides (`-p:AppVersion=X.Y.Z`) in `Directory.Build.props` (`IAppVersionProvider`); `xUnit` test assemblies aligned 1:1 in `tests/` (`WpfApp4.Tests`, `WpfApp4.Abstractions.Tests`) and `tests/Modules/` (`WpfApp4.Modules.*.Tests`).
 
+## Architecture Map & Working Mode
+- Map of layers, projects and where to look: `docs/architecture.md` (read first on any non-trivial task; update it when a layer or mechanism changes). Dependencies go only downward: app → modules → `WpfApp4.Abstractions` → `src/Emulation` (no WPF there).
+- Do not invent per-machine plumbing. Removable devices go through `ExpansionDefinition`/`ExpansionSet` (`docs/emulation/declarative-extensions-design.md`); PC cards, slots and resources through the card layer (`docs/emulation/card-resource-layer-design.md`). New MCP-visible behaviour is derived from these catalogs, not hand-written per machine.
+- x86 import is tracked by the `wpfapp4-import` MCP server (`import_next`, `import_task`, `import_check`, `import_verify`); never overwrite files that `import_drift` shows as different.
+- Roles: the user sets concept and direction and decides; the assistant plans, delegates and verifies. Delegate implementation to a cheaper model (Haiku), then build, run tests and check in the running app via MCP before reporting. Report plainly, without jargon, and say what was verified and what was not. Do not commit or push unless asked.
+- Persona/jargon (Mechanicus tone) only in chat when the user wants it, never in code, commits or docs.
+
+## Emulation Performance
+- Hot loops (CPU step, bus read/write, device tick, frame render) allocate nothing per cycle: no LINQ, no closures, no boxing, no `string`/`List` creation, no events or logging per cycle (`docs/emulation/machines-roadmap.md` core checklist). Prefer lookup tables/jump tables, `struct`s, `Span<T>`, fixed arrays, `AggressiveInlining` for tiny flag/bus helpers, and batched device ticks.
+- A change in a hot path needs a measurement **before and after with the same method** (Release, best of several runs), and the numbers go in the commit message. Reference results: 6502 inlining + C64 bus fast path, Z80/CPC/AY (`perf:` commits); benchmarks: `Cpu6502PerformanceTests`, `C64PerformanceBenchmarkTests`, `CpcPerformanceBenchmarkTests`. A new CPU or machine core (e.g. x86) gets its own benchmark test of the same kind.
+- A feature that is off by default (an expansion card, a printer, a debugger hook) must cost nothing measurable while it is off; show it with the same before/after measurement (see `docs/emulation/spectranet.md`).
+- Always check whether the code you write or touch in a hot path can be optimised; do it in the same change, not "later".
+- Mark the result with a comment so the next review does not redo it: `// perf-reviewed YYYY-MM-DD: <what was done or why it is already optimal; measured X -> Y>`. Put it on the method or class. Skip code carrying a fresh marker unless the code changed after the date or a new measurement contradicts it. A shortcut with a known ceiling uses `// perf-todo: <ceiling and upgrade path>`.
+- Correctness first: an optimisation must not change test results or timing-accuracy tests. Optimise only what a measurement shows to be hot.
+
 ## Engineering Rules
 - **Central Package Management**: Versions only in `Directory.Packages.props`; never in `.csproj`.
 - **Zero Code-Behind Logic**: Keep `.xaml.cs` to `InitializeComponent()` (and `DataContext` in `MainWindow`).
