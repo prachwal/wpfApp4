@@ -94,6 +94,7 @@
     <Project Path="tests/Emulation/WpfApp4.Emu.Music.Contracts.Tests/WpfApp4.Emu.Music.Contracts.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Music.Ay.Tests/WpfApp4.Emu.Music.Ay.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Music.Sap.Tests/WpfApp4.Emu.Music.Sap.Tests.csproj" />
+    <Project Path="tests/Emulation/WpfApp4.Emu.Music.AdLib.Tests/WpfApp4.Emu.Music.AdLib.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Terminal/">
     <Project Path="tests/Terminal/WpfApp4.Terminal.Tests/WpfApp4.Terminal.Tests.csproj" />

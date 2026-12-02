@@ -7,6 +7,7 @@ using WpfApp4.Emu.Music.Sap;
 using WpfApp4.Emu.Music.Sid;
 using WpfApp4.Emu.Music.Trackers;
 using WpfApp4.Modules;
+using WpfApp4.Modules.Music.Services;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
 
@@ -15,6 +16,7 @@ namespace WpfApp4.Modules.Music;
 public sealed class MusicModule : IAppModule
 {
     public const string ModuleId = "music";
+    public const string AdLibTesterNavId = "music-adlib";
 
     public string Id => ModuleId;
 
@@ -42,11 +44,16 @@ public sealed class MusicModule : IAppModule
         services.AddSingleton<MusicFormatRegistry>(sp => new MusicFormatRegistry(sp.GetServices<IMusicFormat>()));
         services.AddSingleton<MusicViewModel>();
         services.AddSingleton<IMusicPlaybackController>(sp => sp.GetRequiredService<MusicViewModel>());
+
+        services.AddSingleton<IAdLibAudioOutput, WinMmAdLibAudioOutput>();
+        services.AddSingleton<AdLibTesterViewModel>();
+        services.AddSingleton<IAdLibTesterController>(sp => sp.GetRequiredService<AdLibTesterViewModel>());
     }
 
     public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() =>
     [
-        new ModuleNavigationDescriptor(ModuleId, "Nav_Music", "\uE8D6", typeof(MusicViewModel), Order)
+        new ModuleNavigationDescriptor(ModuleId, "Nav_Music", "\uE8D6", typeof(MusicViewModel), Order),
+        new ModuleNavigationDescriptor(AdLibTesterNavId, "Nav_AdLibTester", "\uE8D6", typeof(AdLibTesterViewModel), Order + 1)
     ];
 
     public IReadOnlyList<Uri> GetResourceDictionaryUris() =>

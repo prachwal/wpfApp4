@@ -124,6 +124,25 @@ public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWav
         }
     }
 
+    /// <summary>
+    /// Puts a PRG from memory on a made-up disk in drive 8. No host file is involved, so nothing is locked or written back.
+    /// False when the machine has no drive yet (it is off).
+    /// </summary>
+    public bool InsertProgram(string name, byte[] data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        return WithDiskDrive((disk, _) =>
+        {
+            if (disk is null)
+            {
+                return false;
+            }
+
+            disk.InsertProgram(name, data);
+            return true;
+        });
+    }
+
     public void InsertTape(string path)
     {
         lock (MediaLocks.Sync)
@@ -279,6 +298,8 @@ public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWav
             EnsureInitializedUnsafe();
             if (WiC64Attached) throw new InvalidOperationException("Nie można zapisać stanu z podłączonym WiC64.");
             if (RrNetAttached) throw new InvalidOperationException("Nie można zapisać stanu z podłączonym RR-Net.");
+            if (SecondSidAddress is not null) throw new InvalidOperationException("Nie można zapisać stanu z podłączonym drugim SID-em.");
+            if (ReuSizeKb is not null) throw new InvalidOperationException("Nie można zapisać stanu z podłączonym REU.");
             CpuSnapshot cpu = _built!.Machine.Cpu.Capture();
             C64CycleBus bus = (_built.Devices["bus"] as C64CycleBus)
                 ?? throw new InvalidOperationException("C64 bus does not support save states.");
@@ -304,12 +325,15 @@ public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWav
         {
             if (WiC64Attached) throw new InvalidOperationException("Nie można wczytać stanu z podłączonym WiC64.");
             if (RrNetAttached) throw new InvalidOperationException("Nie można wczytać stanu z podłączonym RR-Net.");
+            if (SecondSidAddress is not null) throw new InvalidOperationException("Nie można wczytać stanu z podłączonym drugim SID-em.");
+            if (ReuSizeKb is not null) throw new InvalidOperationException("Nie można wczytać stanu z podłączonym REU.");
             if (_built is null || Region != state.Region || SidModel != state.SidModel)
             {
                 Region = state.Region;
                 SidModel = state.SidModel;
-                _built = CreateMachine(Region, SidModel, DiskMode, SelectedRomSet, SerialInterface, WiC64Attached, out bool usingRealRoms, out string romSource);
+                _built = CreateMachine(Region, SidModel, DiskMode, SelectedRomSet, SerialInterface, WiC64Attached, SecondSidAddress, ReuSizeKb, out bool usingRealRoms, out string romSource);
                 AttachPrinterUnsafe();
+                ApplyPointerStateUnsafe();
                 UsingRealRoms = usingRealRoms;
                 RomSourceDescription = romSource;
                 SyncBreakpointObserverUnsafe();
@@ -497,29 +521,7 @@ public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWav
     {
         lock (_sync)
         {
-            if (WiC64Attached && serialInterface is C64SerialInterface.UserPort or C64SerialInterface.Up9600)
-                throw new InvalidOperationException("Port użytkownika jest zajęty przez WiC64.");
-            if (_printer is not null && diskMode == DiskEmulationMode.Exact1541)
-                throw new InvalidOperationException("Magistrala IEC w trybie dokładnego 1541 nie obsługuje drukarki.");
-            var rrNet = InstalledCartridge as RrNetCartridge;
-            if (rrNet is not null && serialInterface is { } requested && UsesExpansionPort(requested))
-                throw new InvalidOperationException("Gniazdo kartridża jest zajęte przez RR-Net.");
-            C64RomSetProfile nextRomSet = romSet ?? SelectedRomSet;
-            C64SerialInterface nextSerialInterface = serialInterface ?? SerialInterface;
-            BuiltMachine next = CreateMachine(region, sidModel, diskMode, nextRomSet, nextSerialInterface,
-                WiC64Attached, out bool usingRealRoms, out string romSource);
-            if (rrNet is not null) ((IC64ExpansionPort)next.Devices["bus"]).Insert(rrNet.Reconnect());
-            DetachNetworkDevicesUnsafe();
-            _built = next;
-            AttachPrinterUnsafe();
-            Region = region;
-            SidModel = sidModel;
-            DiskMode = diskMode;
-            SelectedRomSet = nextRomSet;
-            SerialInterface = nextSerialInterface;
-            UsingRealRoms = usingRealRoms;
-            RomSourceDescription = romSource;
-            TotalCycles = 0;
+            RebuildUnsafe(region, sidModel, diskMode, romSet ?? SelectedRomSet, serialInterface ?? SerialInterface, SecondSidAddress, ReuSizeKb);
         }
     }
 
@@ -944,8 +946,9 @@ public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWav
     {
         if (_built is null)
         {
-            _built = CreateMachine(Region, SidModel, DiskMode, SelectedRomSet, SerialInterface, WiC64Attached, out bool usingRealRoms, out string romSource);
+            _built = CreateMachine(Region, SidModel, DiskMode, SelectedRomSet, SerialInterface, WiC64Attached, SecondSidAddress, ReuSizeKb, out bool usingRealRoms, out string romSource);
             AttachPrinterUnsafe();
+            ApplyPointerStateUnsafe();
             UsingRealRoms = usingRealRoms;
             RomSourceDescription = romSource;
             TotalCycles = 0;
@@ -959,6 +962,8 @@ public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWav
         C64RomSetProfile romSet,
         C64SerialInterface serialInterface,
         bool wiC64,
+        ushort? secondSidAddress,
+        int? reuSizeKb,
         out bool usingRealRoms,
         out string romSource)
     {
@@ -994,7 +999,10 @@ public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWav
             sidModel: sidModel,
             region: region,
             serialInterface: serialInterface,
-            wiC64: wiC64);
+            wiC64: wiC64,
+            secondSidAddress: secondSidAddress);
+        // The REU goes in after the machine is built, as a cartridge would: fresh memory on every build (a power cycle).
+        if (reuSizeKb is { } reuKb) ((IC64ExpansionPort)built.Devices["bus"]).Insert(new ReuCartridge(reuKb));
         built.Machine.Reset();
         return built;
     }

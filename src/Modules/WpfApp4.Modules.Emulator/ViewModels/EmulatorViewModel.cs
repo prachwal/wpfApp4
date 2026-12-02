@@ -39,6 +39,7 @@ public sealed partial class EmulatorViewModel :
     MachineViewModelBase,
     IEmulatorKeyboardSink,
     IEmulatorRuntimeController,
+    IEmulatorProgramDiskController,
     IEmulatorCaptureController,
     IEmulatorSerialHost,
     ISerialInterfaceSelector,
@@ -54,13 +55,15 @@ public sealed partial class EmulatorViewModel :
     IEmulatorProfileSelector,
     IEmulatorStateController,
     IEmulatorStateRefusal,
-    IEmulatorDebuggerController
+    IEmulatorDebuggerController,
+    IEmulatorPointerInput
 {
     private const int BootFrameCount = 145;
 
     private readonly C64EmulatorSession _session;
     private readonly IUserSettingsService _userSettingsService;
     private readonly ILocalizationService _localizationService;
+    private readonly ExpansionSet<C64EmulatorSession> _expansionSet;
     private readonly WinMmPcmPlayer _audioPlayer;
     private readonly Stopwatch _fpsWatch = Stopwatch.StartNew();
     private long _lastFpsFrameCount;
@@ -117,6 +120,7 @@ public sealed partial class EmulatorViewModel :
         if (_session.WiC64Attached && choice.Value is C64SerialInterface.UserPort or C64SerialInterface.Up9600)
             return false;
         if (_session.RrNetAttached && C64EmulatorSession.UsesExpansionPort(choice.Value)) return false;
+        if (_session.ReuSizeKb is not null && C64EmulatorSession.UsesExpansionPort(choice.Value)) return false;
 
         if (choice.Value != _session.SerialInterface)
         {
@@ -170,14 +174,15 @@ public sealed partial class EmulatorViewModel :
         [.. PrinterProfiles.For(PrinterTransport.Iec).Select(profile => new PrinterPanelChoice(profile.Id, profile.Name))];
 
     /// <summary>The printers are in the same list as the other devices of this copy, so the start page keeps the one that is attached.</summary>
-    public IReadOnlyList<string> CopyExpansionIds => ["wic64", "rrnet", .. PrinterExpansionViewModel.CopyExpansionIds(PrinterExpansionChoices)];
+    public IReadOnlyList<string> CopyExpansionIds => ["wic64", "rrnet", .. PrinterExpansionViewModel.CopyExpansionIds(PrinterExpansionChoices), .. _expansionSet.CopyExpansionIds];
     public IReadOnlyList<EmulatorExpansion> Expansions =>
         [new("wic64", "WiC64", CanAttachWiC64, IsWiC64Attached,
             CanAttachWiC64 ? null : _localizationService.GetString("Emulator_WiC64PortBusy")),
          new("rrnet", "RR-Net", CanAttachRrNet, IsRrNetAttached,
             CanAttachRrNet ? null : _localizationService.GetString("Emulator_RrNetPortBusy")),
          .. PrinterExpansionViewModel.CreateExpansions(PrinterExpansionChoices, CanUsePrinter, _session.PrinterStatus?.ProfileId,
-            _localizationService.GetString("Emulator_PrinterNeedsHle"))];
+            _localizationService.GetString("Emulator_PrinterNeedsHle")),
+         .. _expansionSet.Expansions];
 
     /// <summary>A choice of the printer list: an empty id is no printer.</summary>
     public sealed record PrinterChoice(string Id, string Name);
@@ -256,6 +261,7 @@ public sealed partial class EmulatorViewModel :
 
     public bool SetExpansionAttached(string id, bool attached)
     {
+        if (_expansionSet.Contains(id)) return _expansionSet.SetAttached(id, attached);
         if (PrinterExpansionViewModel.IsPrinterExpansion(id))
             return PrinterExpansionViewModel.SetAttached(id, attached, SetPrinter);
         if (string.Equals(id, "rrnet", StringComparison.OrdinalIgnoreCase))
@@ -276,6 +282,20 @@ public sealed partial class EmulatorViewModel :
         return true;
     }
 
+    /// <summary>A second SID, REU or pointer device changed: the cartridge panel and the expansion list follow.</summary>
+    private void OnC64ExpansionsChanged()
+    {
+        CartridgeSlot.RefreshState();
+        OnPropertyChanged(nameof(Expansions));
+        OnPropertyChanged(nameof(CanAttachRrNet));
+    }
+
+    /// <summary>MCP: relative 1351 mouse motion; false when the mouse is not fitted.</summary>
+    public bool SetMouse(int deltaX, int deltaY, bool leftButton) => _session.MoveMouse(deltaX, deltaY, leftButton);
+
+    /// <summary>MCP: light pen on a visible pixel; false when the pen is not fitted.</summary>
+    public bool SetLightPen(int x, int y, bool pressed) => _session.SetLightPen(x, y, pressed);
+
     public EmulatorViewModel(
         C64EmulatorSession session,
         IUserSettingsService userSettingsService,
@@ -295,6 +315,7 @@ public sealed partial class EmulatorViewModel :
         _session = session;
         _userSettingsService = userSettingsService;
         _localizationService = localizationService;
+        _expansionSet = new ExpansionSet<C64EmulatorSession>(session, C64Expansions.All, localizationService, OnC64ExpansionsChanged);
         InitializeDisplayOptions(false, MonitorPhosphorMode.Color);
         SerialLink serialLink = new(serialDevices ?? []);
         session.SerialSocket.Link = serialLink;
@@ -913,6 +934,15 @@ public sealed partial class EmulatorViewModel :
     }
 
     public bool InsertDisk(string filePath, int driveIndex = 0) => Drive1541.LoadDiskFromPath(filePath);
+
+    public string? ProgramDiskError { get; private set; }
+
+    public bool InsertProgramDisk(string name, ReadOnlyMemory<byte> prg)
+    {
+        bool ok = Drive1541.LoadProgram(name, prg.ToArray());
+        ProgramDiskError = ok ? null : Loc.GetString("Media_ProgramMountFailed");
+        return ok;
+    }
 
     public bool EjectDisk(int driveIndex = 0)
     {

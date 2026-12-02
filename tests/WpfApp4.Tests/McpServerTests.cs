@@ -160,7 +160,9 @@ public sealed class McpServerTests
         Assert.Contains("windows_list", names);
         Assert.Contains("window_control", names);
         Assert.Contains("ui_inspect_tree", names);
+        Assert.Contains("adlib_tester", names);
         Assert.Contains("music_control", names);
+        Assert.Contains("media_browser", names);
         Assert.Contains("ui_interact", names);
         Assert.Contains("keyboard_send", names);
         Assert.Contains("commands_execute", names);

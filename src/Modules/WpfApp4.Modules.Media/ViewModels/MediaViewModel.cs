@@ -7,34 +7,47 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using WpfApp4.Emu.Abstractions.Media;
 using WpfApp4.Emu.Machines.Commodore;
+using WpfApp4.Emu.Media.Pc;
+using WpfApp4.Modules.Media.Services;
 using WpfApp4.Services;
 
 namespace WpfApp4.ViewModels;
 
 public sealed record MediaPropertyRow(string Key, string Value);
 
+/// <summary>One choice of the partition selector: 0 = first FAT volume, 1-4 = an MBR entry.</summary>
+public sealed record MediaPartitionChoice(int Number, string Label);
+
 /// <summary>
 /// Format-agnostic disk &amp; tape image viewer/editor driven by <see cref="MediaFormatRegistry"/>.
-/// Supports browsing, BASIC/text detokenization, hex dump, sector/tape maps, and D64 editing.
+/// Supports browsing, BASIC/text detokenization, hex dump, sector map and tape timeline, partitions of hard disk images,
+/// mounting a PRG in a C64, and D64 editing. The window and the MCP tool <c>media_browser</c> share these operations.
 /// </summary>
-public sealed partial class MediaViewModel : ViewModelBase
+public sealed partial class MediaViewModel : ViewModelBase, IMediaBrowserController
 {
     private readonly MediaFormatRegistry _registry;
     private readonly ILocalizationService _localizationService;
+    private readonly IProgramMountLocator _programMounts;
+    private readonly IReadOnlyList<string> _supportedExtensions;
     private IMediaImage? _currentImage;
     private byte[]? _currentRawBytes;
     private string? _currentFilePath;
     private bool _isEditableD64;
+    private int _currentPartition;
 
-    public MediaViewModel(MediaFormatRegistry registry, ILocalizationService localizationService)
+    public MediaViewModel(MediaFormatRegistry registry, ILocalizationService localizationService, IProgramMountLocator programMounts)
     {
         ArgumentNullException.ThrowIfNull(registry);
         ArgumentNullException.ThrowIfNull(localizationService);
+        ArgumentNullException.ThrowIfNull(programMounts);
 
         _registry = registry;
         _localizationService = localizationService;
+        _programMounts = programMounts;
+        _supportedExtensions = [.. _registry.Formats.SelectMany(f => f.Extensions).Distinct(StringComparer.OrdinalIgnoreCase)];
 
         SupportedFormatsSummary = string.Join("  •  ", _registry.Formats.Select(f => $"{f.Name} ({string.Join('/', f.Extensions)})"));
+        SectorInfoText = _localizationService.GetString("Media_SectorHint");
         _localizationService.LanguageChanged += OnLanguageChanged;
     }
 
@@ -48,6 +61,17 @@ public sealed partial class MediaViewModel : ViewModelBase
 
     public ObservableCollection<MediaPropertyRow> ImageProperties { get; } = [];
 
+    public ObservableCollection<MediaPartitionChoice> Partitions { get; } = [];
+
+    /// <summary>The open image for the sector map and the timeline; null when none is open.</summary>
+    public IMediaImage? Image => _currentImage;
+
+    public IReadOnlyList<TapeSegment> Segments => _currentImage?.Segments ?? [];
+
+    public bool HasSegments => Segments.Count > 0;
+
+    public bool HasPartitions => Partitions.Count > 0;
+
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ImportPrgCommand))]
     [NotifyCanExecuteChangedFor(nameof(SaveImageCommand))]
@@ -60,6 +84,16 @@ public sealed partial class MediaViewModel : ViewModelBase
     public partial bool CanEditImage { get; set; }
 
     [ObservableProperty]
+    public partial bool IsDisk { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsTape { get; set; }
+
+    /// <summary>Partition of a hard disk image: 0 = first FAT volume, 1-4 = MBR entry. Changing it reopens the image.</summary>
+    [ObservableProperty]
+    public partial int Partition { get; set; }
+
+    [ObservableProperty]
     public partial string ImageTitle { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -68,6 +102,8 @@ public sealed partial class MediaViewModel : ViewModelBase
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ExportSelectedEntryCommand))]
     [NotifyCanExecuteChangedFor(nameof(DeleteSelectedEntryCommand))]
+    [NotifyCanExecuteChangedFor(nameof(MountInC64Command))]
+    [NotifyCanExecuteChangedFor(nameof(MountAndRunInC64Command))]
     public partial MediaEntry? SelectedEntry { get; set; }
 
     [ObservableProperty]
@@ -82,25 +118,48 @@ public sealed partial class MediaViewModel : ViewModelBase
     [ObservableProperty]
     public partial string SectorsSummaryText { get; set; } = string.Empty;
 
+    /// <summary>Sectors of the selected entry, marked on the sector map.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<(int Side, int Track, int Sector)> Highlight { get; set; } = [];
+
+    /// <summary>The sector last picked on the map.</summary>
+    [ObservableProperty]
+    public partial (int Side, int Track, int Sector)? SelectedSector { get; set; }
+
+    [ObservableProperty]
+    public partial string SectorInfoText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string SectorHexText { get; set; } = string.Empty;
+
     [ObservableProperty]
     public partial string? StatusMessage { get; set; }
 
-    public bool LoadImageBytes(string fileName, byte[] data)
+    /// <summary>Segment number of the selected entry on the tape timeline; -1 when none.</summary>
+    public int SelectedSegmentIndex => SelectedEntry?.Index ?? -1;
+
+    public bool LoadImageBytes(string fileName, byte[] data, int partition = 0)
     {
         ArgumentNullException.ThrowIfNull(data);
         try
         {
-            IMediaImage image = _registry.Open(fileName, data);
+            IMediaImage image = _registry.Open(fileName, data, partition);
             _currentImage = image;
             _currentRawBytes = data;
             _currentFilePath = fileName;
+            _currentPartition = partition;
             _isEditableD64 = string.Equals(image.FormatName, "D64", StringComparison.OrdinalIgnoreCase)
                 && data.Length >= D64Image.StandardSize;
 
             HasImage = true;
             CanEditImage = _isEditableD64;
+            IsDisk = image.Kind == MediaKind.Disk;
+            IsTape = image.Kind == MediaKind.Tape;
             ImageTitle = string.IsNullOrWhiteSpace(image.Title) ? Path.GetFileName(fileName) : image.Title;
             ImageSubtitle = $"{image.FormatName} • {image.System} • {image.Kind}";
+
+            RebuildPartitions(fileName, data);
+            Partition = partition;
 
             ImageProperties.Clear();
             foreach (KeyValuePair<string, string> prop in image.Properties)
@@ -114,12 +173,16 @@ public sealed partial class MediaViewModel : ViewModelBase
                 Entries.Add(entry);
             }
 
+            ClearSector();
             SelectedEntry = Entries.Count > 0 ? Entries[0] : null;
             if (SelectedEntry is null)
             {
                 ClearPreview();
             }
 
+            OnPropertyChanged(nameof(Image));
+            OnPropertyChanged(nameof(Segments));
+            OnPropertyChanged(nameof(HasSegments));
             StatusMessage = _localizationService.Format("Media_LoadedStatusFormat", Path.GetFileName(fileName), Entries.Count);
             return true;
         }
@@ -160,9 +223,11 @@ public sealed partial class MediaViewModel : ViewModelBase
 
     partial void OnSelectedEntryChanged(MediaEntry? value)
     {
+        OnPropertyChanged(nameof(SelectedSegmentIndex));
         if (value is null || _currentImage is null)
         {
             ClearPreview();
+            Highlight = [];
             return;
         }
 
@@ -176,6 +241,7 @@ public sealed partial class MediaViewModel : ViewModelBase
         HexDumpText = FormatHexDump(preview.Raw.Span, maxBytes: 4096);
 
         IReadOnlyList<(int Side, int Track, int Sector)> sectors = _currentImage.SectorsOf(value);
+        Highlight = sectors;
         if (sectors.Count > 0)
         {
             SectorsSummaryText = string.Join(", ", sectors.Take(48).Select(s => $"T{s.Track}:S{s.Sector}"))
@@ -188,6 +254,19 @@ public sealed partial class MediaViewModel : ViewModelBase
         else
         {
             SectorsSummaryText = "—";
+        }
+    }
+
+    partial void OnPartitionChanged(int value)
+    {
+        if (value == _currentPartition || _currentRawBytes is null || _currentFilePath is null)
+        {
+            return;
+        }
+
+        if (!LoadImageBytes(_currentFilePath, _currentRawBytes, value))
+        {
+            Partition = _currentPartition;
         }
     }
 
@@ -206,8 +285,17 @@ public sealed partial class MediaViewModel : ViewModelBase
 
         if (FileDialogs.Show(dialog))
         {
-            byte[] data = File.ReadAllBytes(dialog.FileName);
-            LoadImageBytes(dialog.FileName, data);
+            OpenFromPath(dialog.FileName);
+        }
+    }
+
+    /// <summary>Files dropped on the window: the first one is opened.</summary>
+    [RelayCommand]
+    private void DropFiles(string[]? files)
+    {
+        if (files is { Length: > 0 })
+        {
+            OpenFromPath(files[0]);
         }
     }
 
@@ -310,6 +398,28 @@ public sealed partial class MediaViewModel : ViewModelBase
         }
     }
 
+    /// <summary>Sector clicked on the map: shows its state, owner and hex dump, and selects the owning entry.</summary>
+    [RelayCommand]
+    private void SelectSectorFromMap((int Side, int Track, int Sector) location)
+    {
+        _ = SelectSector(location.Side, location.Track, location.Sector);
+    }
+
+    /// <summary>Segment clicked on the timeline: selects the entry with the same number.</summary>
+    [RelayCommand]
+    private void SelectSegmentFromTimeline(int index)
+    {
+        _ = SelectSegment(index);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanMountProgram))]
+    private void MountInC64() => _ = MountProgramCore(run: false);
+
+    [RelayCommand(CanExecute = nameof(CanMountProgram))]
+    private void MountAndRunInC64() => _ = MountProgramCore(run: true);
+
+    private bool CanMountProgram() => _currentImage is not null && SelectedEntry is { Type: "PRG", Size: > 0 };
+
     private void ClearPreview()
     {
         PreviewTitle = string.Empty;
@@ -318,7 +428,247 @@ public sealed partial class MediaViewModel : ViewModelBase
         SectorsSummaryText = "—";
     }
 
+    private void ClearSector()
+    {
+        SelectedSector = null;
+        SectorHexText = string.Empty;
+        SectorInfoText = _localizationService.GetString("Media_SectorHint");
+    }
+
+    private void RebuildPartitions(string fileName, byte[] data)
+    {
+        Partitions.Clear();
+        if (_registry.Detect(fileName, data) is HddMediaFormat)
+        {
+            Partitions.Add(new MediaPartitionChoice(0, _localizationService.GetString("Media_PartitionFirstFat")));
+            foreach (HddMediaFormat.Partition partition in HddMediaFormat.ReadPartitions(data))
+            {
+                long megabytes = partition.Sectors * 512 / 1024 / 1024;
+                Partitions.Add(new MediaPartitionChoice(
+                    partition.Number,
+                    _localizationService.Format("Media_PartitionFormat", partition.Number, partition.TypeName, megabytes, partition.StartLba)));
+            }
+        }
+
+        OnPropertyChanged(nameof(HasPartitions));
+    }
+
+    private bool OpenFromPath(string path, int partition = 0)
+    {
+        try
+        {
+            return LoadImageBytes(path, File.ReadAllBytes(path), partition);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusMessage = ex.Message;
+            return false;
+        }
+    }
+
+    private bool MountProgramCore(bool run)
+    {
+        if (!CanMountProgram() || _currentImage is null || SelectedEntry is null)
+        {
+            StatusMessage = _localizationService.GetString("Media_SelectPrgFirst");
+            return false;
+        }
+
+        ProgramMountTarget? target = _programMounts.Find();
+        if (target is null)
+        {
+            StatusMessage = _localizationService.GetString("Media_NoProgramMachine");
+            return false;
+        }
+
+        string machineName = target.Machine.GetStatus().MachineName;
+        if (!target.Machine.IsPoweredOn)
+        {
+            StatusMessage = _localizationService.Format("Media_ProgramNeedsPowerFormat", machineName);
+            return false;
+        }
+
+        // The PRG goes onto a made-up disk in memory: no host file is involved, so there is no medium lock to take.
+        ReadOnlyMemory<byte> prg = _currentImage.ReadEntry(SelectedEntry);
+        if (!target.Disk.InsertProgramDisk(SelectedEntry.Name, prg))
+        {
+            StatusMessage = target.Disk.ProgramDiskError ?? _localizationService.GetString("Media_ProgramMountFailed");
+            return false;
+        }
+
+        if (run && !target.Machine.SendText("LOAD\"*\",8,1\nRUN\n"))
+        {
+            StatusMessage = _localizationService.GetString("Media_ProgramRunFailed");
+            return false;
+        }
+
+        StatusMessage = _localizationService.Format(run ? "Media_RunningStatusFormat" : "Media_MountedStatusFormat", SelectedEntry.Name, machineName);
+        return true;
+    }
+
     private void OnLanguageChanged(object? sender, CultureInfo e) => OnPropertyChanged(nameof(Title));
+
+    private static string SectorStateName(SectorState state) => state.ToString();
+
+    private string LocalizedSectorState(SectorState state) => state switch
+    {
+        SectorState.Free => _localizationService.GetString("Media_SectorFree"),
+        SectorState.Used => _localizationService.GetString("Media_SectorUsed"),
+        SectorState.System => _localizationService.GetString("Media_SectorSystem"),
+        SectorState.Bad => _localizationService.GetString("Media_SectorBad"),
+        _ => _localizationService.GetString("Media_SectorUnknown"),
+    };
+
+    private void ShowSector(int side, int track, int sector)
+    {
+        if (_currentImage is null)
+        {
+            return;
+        }
+
+        SectorInfo info = _currentImage.GetSector(side, track, sector);
+        ReadOnlyMemory<byte> data = _currentImage.ReadSector(side, track, sector);
+        SelectedSector = (side, track, sector);
+        SectorHexText = FormatHexDump(data.Span, maxBytes: 4096);
+        SectorInfoText = _localizationService.Format("Media_SectorInfoFormat", side, track, sector, LocalizedSectorState(info.State))
+            + OwnerText(info)
+            + (info.Note is null ? string.Empty : $" ({info.Note})");
+
+        if (OwnerOf(info) is { } owner && !ReferenceEquals(SelectedEntry, owner))
+        {
+            SelectedEntry = owner;
+        }
+    }
+
+    private string OwnerText(SectorInfo info) =>
+        OwnerOf(info) is { } owner ? _localizationService.Format("Media_SectorOwnerFormat", owner.Name) : string.Empty;
+
+    private MediaEntry? OwnerOf(SectorInfo info) =>
+        info.EntryIndex >= 0 ? Entries.FirstOrDefault(entry => entry.Index == info.EntryIndex) : null;
+
+    // ---- IMediaBrowserController: the same operations for the MCP tool media_browser ----
+
+    public MediaBrowserState GetState(int limit = 200)
+    {
+        MediaBrowserSector? sector = null;
+        if (_currentImage is not null && SelectedSector is { } location)
+        {
+            SectorInfo info = _currentImage.GetSector(location.Side, location.Track, location.Sector);
+            sector = new MediaBrowserSector(
+                location.Side,
+                location.Track,
+                location.Sector,
+                SectorStateName(info.State),
+                OwnerOf(info)?.Name,
+                info.Note,
+                FormatHexDump(_currentImage.ReadSector(location.Side, location.Track, location.Sector).Span, maxBytes: 4096));
+        }
+
+        return new MediaBrowserState(
+            IsOpen: _currentImage is not null,
+            FileName: _currentFilePath is null ? null : Path.GetFileName(_currentFilePath),
+            Format: _currentImage?.FormatName,
+            System: _currentImage?.System,
+            Kind: _currentImage?.Kind.ToString(),
+            Status: StatusMessage ?? string.Empty,
+            Partition: _currentPartition,
+            Partitions: [.. Partitions.Select(choice => new MediaBrowserPartition(choice.Number, choice.Label))],
+            EntryCount: Entries.Count,
+            Entries: [.. Entries.Take(Math.Clamp(limit, 1, 5000))],
+            SelectedEntryIndex: SelectedEntry?.Index ?? -1,
+            SegmentCount: Segments.Count,
+            Sector: sector,
+            SupportedExtensions: _supportedExtensions);
+    }
+
+    public bool OpenFile(string path, int partition = 0)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        return OpenFromPath(path, partition);
+    }
+
+    public bool SelectPartition(int partition)
+    {
+        if (_currentRawBytes is null || _currentFilePath is null)
+        {
+            StatusMessage = _localizationService.GetString("Media_NoImageOpen");
+            return false;
+        }
+
+        Partition = partition;
+        return _currentPartition == partition;
+    }
+
+    public bool SelectEntry(int index)
+    {
+        if (Entries.FirstOrDefault(entry => entry.Index == index) is not { } entry)
+        {
+            StatusMessage = _localizationService.GetString("Media_NoSuchEntry");
+            return false;
+        }
+
+        SelectedEntry = entry;
+        return true;
+    }
+
+    public bool SelectSegment(int index)
+    {
+        if (!HasSegments || index < 0 || index >= Entries.Count)
+        {
+            StatusMessage = _localizationService.GetString("Media_NoSuchEntry");
+            return false;
+        }
+
+        SelectedEntry = Entries[index];
+        return true;
+    }
+
+    public bool SelectSector(int side, int track, int sector)
+    {
+        DiskGeometryInfo? geometry = _currentImage?.Geometry;
+        if (_currentImage is null || geometry is null || !IsDisk)
+        {
+            StatusMessage = _localizationService.GetString("Media_NoImageOpen");
+            return false;
+        }
+
+        bool inside = side >= 0 && side < geometry.Sides
+            && track >= geometry.FirstTrack && track < geometry.FirstTrack + geometry.Tracks
+            && sector >= 0 && sector < geometry.SectorsOnTrack(side, track);
+        if (!inside)
+        {
+            StatusMessage = _localizationService.GetString("Media_SectorOutOfRange");
+            return false;
+        }
+
+        ShowSector(side, track, sector);
+        return true;
+    }
+
+    public bool ExtractSelected(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        if (_currentImage is null || SelectedEntry is null)
+        {
+            StatusMessage = _localizationService.GetString("Media_NoEntrySelected");
+            return false;
+        }
+
+        try
+        {
+            ReadOnlyMemory<byte> raw = _currentImage.ReadEntry(SelectedEntry);
+            File.WriteAllBytes(path, raw.ToArray());
+            StatusMessage = _localizationService.Format("Media_ExportedStatusFormat", Path.GetFileName(path), raw.Length);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusMessage = ex.Message;
+            return false;
+        }
+    }
+
+    public bool MountProgram(bool run) => MountProgramCore(run);
 
     internal static string FormatHexDump(ReadOnlySpan<byte> data, int maxBytes = 4096)
     {

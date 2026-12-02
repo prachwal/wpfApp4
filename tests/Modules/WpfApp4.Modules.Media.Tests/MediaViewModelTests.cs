@@ -12,19 +12,6 @@ namespace WpfApp4.Modules.Media.Tests;
 
 public sealed class MediaViewModelTests
 {
-    private sealed class StubLocalizationService : ILocalizationService
-    {
-        public CultureInfo CurrentCulture => CultureInfo.InvariantCulture;
-        public string this[string key] => key;
-        public event EventHandler<CultureInfo>? LanguageChanged { add { } remove { } }
-        public event PropertyChangedEventHandler? PropertyChanged { add { } remove { } }
-        public string GetString(string key) => key;
-        public string Format(string key, params object[] args) =>
-            string.Create(CultureInfo.InvariantCulture, $"{key}:{string.Join(',', args)}");
-        public string GetThemeDisplayName(AppTheme theme) => theme.ToString();
-        public void SetLanguage(string cultureName) { }
-    }
-
     private sealed class CustomDummyFormat : IMediaFormat
     {
         public string Id => "dummy";
@@ -70,7 +57,7 @@ public sealed class MediaViewModelTests
     [Fact]
     public void CreateBlankD64_ImportBasicPrg_AndDeleteEntry_WorksEndToEnd()
     {
-        MediaViewModel vm = new(CreateDefaultRegistry(), new StubLocalizationService());
+        MediaViewModel vm = new(CreateDefaultRegistry(), new StubLocalizationService(), new NoProgramMounts());
 
         Assert.True(vm.CreateBlankD64("TEST DISK"));
         Assert.True(vm.HasImage);
@@ -106,7 +93,7 @@ public sealed class MediaViewModelTests
     public void MediaFormatRegistry_SupportsPluggingInCustomFormatsWithoutChangingViewModel()
     {
         MediaFormatRegistry registry = new([new D64MediaFormat(), new CustomDummyFormat()]);
-        MediaViewModel vm = new(registry, new StubLocalizationService());
+        MediaViewModel vm = new(registry, new StubLocalizationService(), new NoProgramMounts());
 
         Assert.Contains("DUMMY (.dmy)", vm.SupportedFormatsSummary, StringComparison.Ordinal);
 

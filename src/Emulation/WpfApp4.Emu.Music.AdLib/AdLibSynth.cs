@@ -119,6 +119,12 @@ public sealed class AdLibSynth : IAudioStreamSource
         }
     }
 
+    /// <summary>Nuta MIDI grana przez głos (-1 = wolny). Tylko do podglądu; nie jest na ścieżce audio.</summary>
+    public int VoiceNote(int voice)
+    {
+        lock (_gate) return _note[voice];
+    }
+
     public void AllNotesOff()
     {
         for (var note = 0; note < 128; note++) NoteOff(note);

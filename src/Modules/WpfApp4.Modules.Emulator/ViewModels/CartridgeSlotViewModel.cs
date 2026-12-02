@@ -54,9 +54,9 @@ public sealed partial class CartridgeSlotViewModel : ObservableObject
 
     public void RefreshState()
     {
-        // A SwiftLink or Turbo232 is the serial interface, not a game cartridge, so the slot stays empty for it.
+        // A SwiftLink or Turbo232 is the serial interface, not a game cartridge, and an REU has its own catalog entry, so the slot stays empty for them.
         (bool hasCart, string? name, int hwType, int sizeKb, bool exrom, bool game, bool led) = _session.WithExpansionPort(port =>
-            port?.Cartridge is { } c and not (SwiftLinkCartridge or RrNetCartridge)
+            port?.Cartridge is { } c and not (SwiftLinkCartridge or RrNetCartridge or ReuCartridge)
                 ? (true, c.Name, c.HardwareType, c.SizeKb, c.Exrom, c.Game, c.Led)
                 : (false, (string?)null, 0, 0, false, false, false));
 
@@ -79,13 +79,13 @@ public sealed partial class CartridgeSlotViewModel : ObservableObject
             _session.EnsureInitialized();
             bool inserted = _session.WithExpansionPort(port =>
             {
-                if (port is null || port.Cartridge is RrNetCartridge) return false;
+                if (port is null || port.Cartridge is RrNetCartridge or ReuCartridge) return false;
                 port.Insert(cart);
                 return true;
             });
             if (!inserted)
             {
-                ErrorMessage = Loc.GetString("Emulator_RrNetRemoveFirst");
+                ErrorMessage = Loc.GetString(_session.ReuSizeKb is null ? "Emulator_RrNetRemoveFirst" : "Emulator_ExpansionPortBusy");
                 return false;
             }
             bool replacedSerialInterface = _session.GameCartridgeInserted();

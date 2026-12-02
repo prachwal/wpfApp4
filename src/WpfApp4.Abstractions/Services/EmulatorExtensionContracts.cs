@@ -232,6 +232,31 @@ public interface IEmulatorProgramController
 }
 
 /// <summary>
+/// Optional contract for machines that run a program held in memory: the program goes onto a made-up, read-only disk
+/// in drive 8 (no host file, so nothing is written back). The user then types LOAD"*",8,1 and RUN, as on a real C64.
+/// </summary>
+public interface IEmulatorProgramDiskController
+{
+    /// <summary>Why the last <see cref="InsertProgramDisk"/> returned false, in the user's language.</summary>
+    string? ProgramDiskError { get; }
+
+    bool InsertProgramDisk(string name, ReadOnlyMemory<byte> prg);
+}
+
+/// <summary>
+/// Optional contract for machines with pointer devices (the C64 1351 mouse and light pen, both in control port 1).
+/// A device that is not fitted refuses the input, so the caller learns it from the result.
+/// </summary>
+public interface IEmulatorPointerInput
+{
+    /// <summary>Relative mouse motion and its left button; false when the mouse is not fitted.</summary>
+    bool SetMouse(int deltaX, int deltaY, bool leftButton);
+
+    /// <summary>Light pen on a pixel of the visible picture (0-based) and its button; false when the pen is not fitted.</summary>
+    bool SetLightPen(int x, int y, bool pressed);
+}
+
+/// <summary>
 /// Machine-agnostic model / ROM profile selection and persistence contract.
 /// </summary>
 public interface IEmulatorProfileSelector

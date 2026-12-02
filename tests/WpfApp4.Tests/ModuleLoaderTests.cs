@@ -184,7 +184,8 @@ public sealed class ModuleLoaderTests : IDisposable
             Type viewModelType;
             if (spec.NavLabelKey is not null)
             {
-                ModuleNavigationDescriptor nav = Assert.Single(module.GetNavigationItems());
+                // A module may offer more than one page (Music: the player and the AdLib tester); the spec's id names the main one.
+                ModuleNavigationDescriptor nav = Assert.Single(module.GetNavigationItems(), item => item.Id == spec.Id);
                 Assert.Equal(spec.Id, nav.Id);
                 Assert.Equal(spec.NavLabelKey, nav.LabelKey);
                 Assert.Equal(spec.Glyph, nav.Glyph);

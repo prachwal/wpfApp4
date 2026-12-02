@@ -2006,6 +2006,11 @@
   <data name="Emulator_RrNetName" xml:space="preserve"><value>RR-Net (tylko emulowane C64)</value></data>
   <data name="Emulator_RrNetRemoveFirst" xml:space="preserve"><value>Odłącz RR-Net przed włożeniem kartridża gry.</value></data>
   <data name="Emulator_RrNetPortBusy" xml:space="preserve"><value>Gniazdo kartridża jest zajęte.</value></data>
+  <data name="Emulator_ExpansionPortBusy" xml:space="preserve"><value>Gniazdo rozszerzeń jest zajęte.</value></data>
+  <data name="Emulator_ControlPortBusy" xml:space="preserve"><value>Port sterowania 1 jest zajęty przez mysz lub pióro świetlne.</value></data>
+  <data name="Emulator_Sid2_D420" xml:space="preserve"><value>Drugi SID pod $D420</value></data>
+  <data name="Emulator_Sid2_D500" xml:space="preserve"><value>Drugi SID pod $D500</value></data>
+  <data name="Emulator_Sid2_DE00" xml:space="preserve"><value>Drugi SID pod $DE00</value></data>
   <data name="Emulator_RrNetStatus" xml:space="preserve"><value>MAC: {0} • Wysłane: {1} • Odebrane: {2} • Odrzucone: {3}</value></data>
   <data name="Emulator_StateRrNetUnavailable" xml:space="preserve"><value>Zapis i odczyt stanu są niedostępne przy podłączonym RR-Net.</value></data>
   <data name="Atari800_FujiNetStateUnavailable" xml:space="preserve"><value>Zapis i odczyt stanu są niedostępne przy podłączonym FujiNet.</value></data>
@@ -2279,5 +2284,161 @@
   </data>
   <data name="Music_Unsupported_Stp" xml:space="preserve">
     <value>Nie można odtworzyć „{0}”: format Sound Tracker Pro (STP) nie jest jeszcze obsługiwany.</value>
+  </data>
+  <data name="Nav_AdLibTester" xml:space="preserve">
+    <value>Tester AdLib</value>
+  </data>
+  <data name="AdLib_Title" xml:space="preserve">
+    <value>Tester AdLib (YM3812)</value>
+  </data>
+  <data name="AdLib_KeyboardHeader" xml:space="preserve">
+    <value>Klawiatura (YM3812 bez PC)</value>
+  </data>
+  <data name="AdLib_KeyboardHint" xml:space="preserve">
+    <value>Klawisze komputera: Z S X D C V G B H N J M (oktawa bazowa) oraz Q 2 W 3 E R 5 T 6 Y 7 U (oktawa wyżej). Dziewięć głosów naraz. Najpierw kliknij klawiaturę, aby ją aktywować.</value>
+  </data>
+  <data name="AdLib_AudioUnavailable" xml:space="preserve">
+    <value>Brak urządzenia audio — dźwięk niedostępny.</value>
+  </data>
+  <data name="AdLib_Preset" xml:space="preserve">
+    <value>Preset</value>
+  </data>
+  <data name="AdLib_Volume" xml:space="preserve">
+    <value>Głośność</value>
+  </data>
+  <data name="AdLib_Octave" xml:space="preserve">
+    <value>Oktawa</value>
+  </data>
+  <data name="AdLib_Feedback" xml:space="preserve">
+    <value>Sprzężenie zwrotne</value>
+  </data>
+  <data name="AdLib_Modulator" xml:space="preserve">
+    <value>Modulator</value>
+  </data>
+  <data name="AdLib_Carrier" xml:space="preserve">
+    <value>Nośna (carrier)</value>
+  </data>
+  <data name="AdLib_Additive" xml:space="preserve">
+    <value>Łączenie addytywne (bez FM)</value>
+  </data>
+  <data name="AdLib_Multiplier" xml:space="preserve">
+    <value>Mnożnik</value>
+  </data>
+  <data name="AdLib_Ksl" xml:space="preserve">
+    <value>KSL</value>
+  </data>
+  <data name="AdLib_TotalLevel" xml:space="preserve">
+    <value>Głośność (TL, 0=max)</value>
+  </data>
+  <data name="AdLib_Attack" xml:space="preserve">
+    <value>Attack</value>
+  </data>
+  <data name="AdLib_Decay" xml:space="preserve">
+    <value>Decay</value>
+  </data>
+  <data name="AdLib_SustainLevel" xml:space="preserve">
+    <value>Poziom sustain</value>
+  </data>
+  <data name="AdLib_Release" xml:space="preserve">
+    <value>Release</value>
+  </data>
+  <data name="AdLib_Waveform" xml:space="preserve">
+    <value>Fala</value>
+  </data>
+  <data name="AdLib_Tremolo" xml:space="preserve">
+    <value>Tremolo</value>
+  </data>
+  <data name="AdLib_Vibrato" xml:space="preserve">
+    <value>Vibrato</value>
+  </data>
+  <data name="AdLib_Sustained" xml:space="preserve">
+    <value>Sustain (EGT)</value>
+  </data>
+  <data name="AdLib_Ksr" xml:space="preserve">
+    <value>KSR</value>
+  </data>
+  <data name="Media_PartitionLabel" xml:space="preserve">
+    <value>Partycja:</value>
+  </data>
+  <data name="Media_PartitionFirstFat" xml:space="preserve">
+    <value>Pierwszy wolumen FAT</value>
+  </data>
+  <data name="Media_PartitionFormat" xml:space="preserve">
+    <value>Partycja {0}: {1}, {2} MB, od sektora {3}</value>
+  </data>
+  <data name="Media_DropHint" xml:space="preserve">
+    <value>Przeciągnij na to okno obraz dysku lub taśmy, aby go otworzyć.</value>
+  </data>
+  <data name="Media_TabSectors" xml:space="preserve">
+    <value>Mapa sektorów</value>
+  </data>
+  <data name="Media_TabTimeline" xml:space="preserve">
+    <value>Oś czasu taśmy</value>
+  </data>
+  <data name="Media_TimelineUnavailable" xml:space="preserve">
+    <value>Ten nośnik nie ma osi czasu. Wybierz blok z listy.</value>
+  </data>
+  <data name="Media_SectorHint" xml:space="preserve">
+    <value>Kliknij sektor na mapie, aby zobaczyć jego zawartość.</value>
+  </data>
+  <data name="Media_SectorInfoFormat" xml:space="preserve">
+    <value>Strona {0}, ścieżka {1}, sektor {2}: {3}</value>
+  </data>
+  <data name="Media_SectorOwnerFormat" xml:space="preserve">
+    <value>, plik: {0}</value>
+  </data>
+  <data name="Media_SectorFree" xml:space="preserve">
+    <value>wolny</value>
+  </data>
+  <data name="Media_SectorUsed" xml:space="preserve">
+    <value>zajęty</value>
+  </data>
+  <data name="Media_SectorSystem" xml:space="preserve">
+    <value>systemowy</value>
+  </data>
+  <data name="Media_SectorBad" xml:space="preserve">
+    <value>błąd odczytu</value>
+  </data>
+  <data name="Media_SectorUnknown" xml:space="preserve">
+    <value>nieznany</value>
+  </data>
+  <data name="Media_SectorOutOfRange" xml:space="preserve">
+    <value>Sektor jest poza obrazem.</value>
+  </data>
+  <data name="Media_MountButton" xml:space="preserve">
+    <value>Zamontuj w C64</value>
+  </data>
+  <data name="Media_MountRunButton" xml:space="preserve">
+    <value>Zamontuj i uruchom</value>
+  </data>
+  <data name="Media_MountedStatusFormat" xml:space="preserve">
+    <value>{0} jest w napędzie 8 ({1}).</value>
+  </data>
+  <data name="Media_RunningStatusFormat" xml:space="preserve">
+    <value>{0} jest w napędzie 8 ({1}); wpisano LOAD i RUN.</value>
+  </data>
+  <data name="Media_ProgramNeedsPowerFormat" xml:space="preserve">
+    <value>Najpierw włącz: {0}.</value>
+  </data>
+  <data name="Media_NoProgramMachine" xml:space="preserve">
+    <value>Nie ma C64, który przyjmie program.</value>
+  </data>
+  <data name="Media_ProgramMountFailed" xml:space="preserve">
+    <value>Nie można włożyć programu do napędu 8.</value>
+  </data>
+  <data name="Media_ProgramRunFailed" xml:space="preserve">
+    <value>Program jest w napędzie 8, ale nie udało się wpisać klawiszy.</value>
+  </data>
+  <data name="Media_SelectPrgFirst" xml:space="preserve">
+    <value>Najpierw wybierz plik PRG.</value>
+  </data>
+  <data name="Media_NoImageOpen" xml:space="preserve">
+    <value>Nie otwarto obrazu.</value>
+  </data>
+  <data name="Media_NoSuchEntry" xml:space="preserve">
+    <value>Brak takiego wpisu.</value>
+  </data>
+  <data name="Media_NoEntrySelected" xml:space="preserve">
+    <value>Najpierw wybierz wpis.</value>
   </data>
 </root>

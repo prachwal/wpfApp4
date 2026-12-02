@@ -5,6 +5,7 @@ using WpfApp4.Emu.Media.Amstrad;
 using WpfApp4.Emu.Media.Commodore;
 using WpfApp4.Emu.Media.Pc;
 using WpfApp4.Modules;
+using WpfApp4.Modules.Media.Services;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
 
@@ -39,7 +40,9 @@ public sealed class MediaModule : IAppModule
         services.AddSingleton<IMediaFormat, CdtMediaFormat>();
 
         services.AddSingleton<MediaFormatRegistry>(sp => new MediaFormatRegistry(sp.GetServices<IMediaFormat>()));
+        services.AddSingleton<IProgramMountLocator, ProgramMountLocator>();
         services.AddSingleton<MediaViewModel>();
+        services.AddSingleton<IMediaBrowserController>(sp => sp.GetRequiredService<MediaViewModel>());
     }
 
     public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() =>

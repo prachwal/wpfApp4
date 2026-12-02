@@ -490,6 +490,37 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 },
                 ["required"] = new JsonArray("action")
             }),
+            BuildToolSchema("adlib_tester", "The AdLib (YM3812) instrument tester: read its state (presets, both operators, the nine voices, audio error) or change it. The actions and their fields are listed in the schema. Needs the Music module.", new JsonObject
+            {
+                ["type"] = "object",
+                ["properties"] = new JsonObject
+                {
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("state", "preset", "operator", "feedback", "additive", "octave", "volume", "note_on", "note_off", "all_notes_off") },
+                    ["name"] = new JsonObject { ["type"] = "string", ["description"] = "preset: a preset name from state.presets (case ignored)." },
+                    ["role"] = new JsonObject { ["type"] = "string", ["enum"] = EnumValues<AdLibOperatorRole>(), ["description"] = "operator: which operator to change." },
+                    ["parameter"] = new JsonObject { ["type"] = "string", ["enum"] = EnumValues<AdLibOperatorParameter>(), ["description"] = "operator: the parameter. The on/off ones take value 0 or 1." },
+                    ["value"] = new JsonObject { ["type"] = "number", ["description"] = "operator, feedback, octave, volume: the number to set. A value outside the allowed range is refused and the error names the range." },
+                    ["enabled"] = new JsonObject { ["type"] = "boolean", ["description"] = "additive: true connects the operators additively (no FM)." },
+                    ["note"] = new JsonObject { ["type"] = "integer", ["description"] = "note_on, note_off: MIDI note number 0-127 (60 is C4)." }
+                },
+                ["required"] = new JsonArray("action")
+            }),
+            BuildToolSchema("media_browser", "The disk and tape browser. 'state' returns the open image, its partitions, entries, selected entry, tape segment count and the sector under the sector map (limit: most entries, default 200). 'open' an image by full path with an optional 'partition' (0 = first FAT volume, 1-4 = an MBR entry of a hard disk image); 'partition' switches the partition of the open hard disk; 'select' an entry by 'index'; 'segment' selects a tape segment by 'index'; 'sector' selects a disk sector by side, track and sector (numbered from 0, as on the map); 'extract' writes the selected entry to 'path'; 'mount_program' puts the selected PRG on drive 8 of a C64 on the start page (one is added when there is none); 'run_program' does the same and types LOAD and RUN. The extensions it opens are in state.supportedExtensions. Needs the Media module.", new JsonObject
+            {
+                ["type"] = "object",
+                ["properties"] = new JsonObject
+                {
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("state", "open", "partition", "select", "segment", "sector", "extract", "mount_program", "run_program") },
+                    ["path"] = new JsonObject { ["type"] = "string", ["description"] = "open: full path of the image; extract: full path of the file to write." },
+                    ["partition"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 4, ["description"] = "open, partition: 0 = first FAT volume, 1-4 = MBR entry of a hard disk image." },
+                    ["index"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["description"] = "select: entry index from state.entries; segment: segment number." },
+                    ["side"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["description"] = "sector: side." },
+                    ["track"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["description"] = "sector: track." },
+                    ["sector"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["description"] = "sector: sector number." },
+                    ["limit"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = 5000, ["description"] = "state: most entries to return." }
+                },
+                ["required"] = new JsonArray("action")
+            }),
             BuildToolSchema("file_dialog", "Native file and folder dialogs cannot be clicked. Call 'answer' first, then click the button that opens the dialog: it takes the answer and is not shown. Covers every file dialog in the application. 'status' says what the last one did.", new JsonObject
             {
                 ["type"] = "object",
@@ -522,7 +553,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 ["properties"] = new JsonObject
                 {
                     ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502', 'apple1', 'cpm', 'trs80', 'pc' (IBM PC/XT), 'vic20', 'plus4', 'pet'). A second copy on the start page is 'vic20-2' and so on (see 'machines' in app_get_state); an action on a type that is not on the start page adds it, a read-only one (status, screenshot, serial_read, debug_inspect, debug_read_memory) is refused. Defaults to the active emulator view." },
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "power_on", "power_off", "start", "stop", "send_text", "reset", "screenshot", "wav_start", "wav_stop", "select_profile", "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close", "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect", "debug_read_memory", "set_display", "set_speed", "set_joystick", "set_expansion", "serial_attach", "serial_send", "serial_read", "serial_clear", "serial_configure", "serial_interface", "printer_save", "printer_clear") },
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "power_on", "power_off", "start", "stop", "send_text", "reset", "screenshot", "wav_start", "wav_stop", "select_profile", "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close", "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect", "debug_read_memory", "set_display", "set_speed", "set_joystick", "set_expansion", "serial_attach", "serial_send", "serial_read", "serial_clear", "serial_configure", "serial_interface", "printer_save", "printer_clear", "set_mouse", "set_light_pen") },
                     ["text"] = new JsonObject { ["type"] = "string", ["description"] = "Text/command to type into the emulator (e.g. '|CPM\\r' or 'DIR\\r'). c64, amstrad, msx and kaypro queue at most 256 characters: a longer text, or one that does not fit what is still waiting, is refused whole (success false). apple1: also pastes whole listings; '\\f' presses CLEAR SCREEN. trs80: '\\f' is the CLEAR key, '\\u001b' BREAK. vic20 and plus4: '\\f' is CLR, '\\u001b' RUN/STOP, arrow characters move the cursor; keys without a character in braces: {F1}..{F8}, {HELP}, {HOME}, {CLR}, {DEL}, {INST}, {UP}, {DOWN}, {LEFT}, {RIGHT}, {CTRL+x}, {CBM+x}. pet: the same '\\f', '\\u001b' and arrows, {HOME}, {CLR}, {DEL}, {INST}; it has no CTRL or C=, so a text with those is refused. Profile superpet-6809 starts the Waterloo menu (type a language name, e.g. 'basic\\r', with its language disk inserted); its screenText is ASCII. In Waterloo capital letters are typed with Shift for you; in microAPL send APL symbols as Unicode (e.g. '+/\u2373 4'), screenText shows them the same way." },
                     ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = $"Target file path for screenshot (.png), wav_start (.wav), or save_state/load_state; printer_save: the base name, pages are written next to it as name-0001.png, name-0002.png... ({PrinterSaveMachineIds} with a printer attached; kaypro always has its Centronics printer rendered as an Epson FX-80)" },
                     ["profileId"] = new JsonObject { ["type"] = "string", ["description"] = "Model or ROM profile ID for select_profile. IBM PC: 'ibm-pc-5150-<card>' or 'ibm-pc-xt-5160-<card>', where card is cga, mda, hercules or ega (changing it starts the machine again)." },
@@ -532,13 +563,19 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     ["frameBlending"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_display: 50/50 CRT frame blending." },
                     ["phosphorMode"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("color", "green", "amber", "monochrome"), ["description"] = "set_display: monitor phosphor." },
                     ["speed"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("realtime", "unlimited"), ["description"] = "set_speed value." },
-                    ["expansionId"] = new JsonObject { ["type"] = "string", ["description"] = $"set_expansion: device id from 'expansions' in the response (IBM PC: 'hdc' XT-IDE card, which resets the machine, and 'drive-a-write' / 'drive-b-write' floppy write enable; ZX:'kempston', 'melodik', 'interface1', 'zxnet', 'spectranet', and 'zxprinter' (ZX Printer on 16K/48K/Spectrum+); 'zxprinter' attaches without resetting; Spectranet is a network card on 16K/48K/128K, not with interface1; state in 'spectranet'; its NMI button is the element ZxSpectranetNmiButton; save states are refused while it is fitted); apple1 memory: 'ram8', 'ram16', 'ram32', 'ram48'; cpm: 'drive-a-write' lets programs change files, without a reset, and Centronics printers {CentronicsPrinterExpansionIds}; amstrad: Centronics printers 'printer-fx80'/'printer-fx100'; msx: Centronics printers 'printer-fx80'/'printer-fx100'; trs80: 'expansion-interface', 'ram4', 'ram16', 'ram32', drives 'drive-0'..'drive-3' and their write enable 'drive-0-write'..'drive-3-write', and Centronics printers 'printer-fx80'/'printer-fx100' when the interface is fitted; the inserted disk shows in the drive\'s name; vic20: RAM blocks 'ram-0400', 'ram-2000', 'ram-4000', 'ram-a000' (reset the machine) and 'disk-write' lets SAVE change the .d64, without a reset; plus4: 'disk-write' and the printers, the model is the profile and joystickPorts are 1 and 2; pet: 'printer-mps801'/'printer-mps803' on IEEE-488 primary address 4, plus 'disk-write'; no joystick or cartridge; atari800: 'fujinet' connects SIO to a local FujiNet-PC over NetSIO on UDP 127.0.0.1:9997, state in 'fujiNet'; save states are refused while it is attached; 'printer-fx80' adds an Epson FX-80 on SIO device $40 and takes priority over FujiNet for P:; on the IEC bus ({IecPrinterMachines}, not the exact 1541 mode): a printer, {IecPrinterExpansionIds}, one at a time, no reset, state in 'printer'; not with the exact 1541 mode)." },
+                    ["expansionId"] = new JsonObject { ["type"] = "string", ["description"] = $"set_expansion: device id from 'expansions' in the response (IBM PC: 'hdc' XT-IDE card, which resets the machine, and 'drive-a-write' / 'drive-b-write' floppy write enable; ZX:'kempston', 'melodik', 'interface1', 'zxnet', 'spectranet', and 'zxprinter' (ZX Printer on 16K/48K/Spectrum+); 'zxprinter' attaches without resetting; Spectranet is a network card on 16K/48K/128K, not with interface1; state in 'spectranet'; its NMI button is the element ZxSpectranetNmiButton; save states are refused while it is fitted); apple1 memory: 'ram8', 'ram16', 'ram32', 'ram48'; cpm: 'drive-a-write' lets programs change files, without a reset, and Centronics printers {CentronicsPrinterExpansionIds}; amstrad: Centronics printers 'printer-fx80'/'printer-fx100'; msx: Centronics printers 'printer-fx80'/'printer-fx100'; trs80: 'expansion-interface', 'ram4', 'ram16', 'ram32', drives 'drive-0'..'drive-3' and their write enable 'drive-0-write'..'drive-3-write', and Centronics printers 'printer-fx80'/'printer-fx100' when the interface is fitted; the inserted disk shows in the drive\'s name; vic20: RAM blocks 'ram-0400', 'ram-2000', 'ram-4000', 'ram-a000' (reset the machine) and 'disk-write' lets SAVE change the .d64, without a reset; plus4: 'disk-write' and the printers, the model is the profile and joystickPorts are 1 and 2; pet: 'printer-mps801'/'printer-mps803' on IEEE-488 primary address 4, plus 'disk-write'; no joystick or cartridge; atari800: 'fujinet' connects SIO to a local FujiNet-PC over NetSIO on UDP 127.0.0.1:9997, state in 'fujiNet'; save states are refused while it is attached; 'printer-fx80' adds an Epson FX-80 on SIO device $40 and takes priority over FujiNet for P:; on the IEC bus ({IecPrinterMachines}, not the exact 1541 mode): a printer, {IecPrinterExpansionIds}, one at a time, no reset, state in 'printer'; not with the exact 1541 mode); c64: 'sid2-d420', 'sid2-d500' and 'sid2-de00' (a second SID at that address, moving it; the machine is rebuilt), 'reu-128', 'reu-256' and 'reu-512' (REU 1700/1764/1750; rebuilds, and is refused with a SwiftLink, RR-Net or game cartridge), 'mouse-1351' and 'light-pen' (control port 1, no reset, they exclude each other; drive them with set_mouse and set_light_pen); save states are refused while a second SID or REU is fitted." },
                     ["peripheralId"] = new JsonObject { ["type"] = "string", ["description"] = "serial_attach: device from 'serial.devices' in the response ('terminal', 'loopback', 'bbs' (a built-in text bulletin board that greets at once and asks for a name; it does not echo what you type), 'modem', 'modem-tcp' which may dial host:port over TCP); empty unplugs. Machines with a serial port: c64, kaypro, vic20, plus4 (Plus/4 profiles), pet (SuperPET profiles). serial_send types 'text' into the terminal; serial_read returns what the computer sent in 'serial.output'." },
                     ["baud"] = new JsonObject { ["type"] = "integer", ["enum"] = new JsonArray(SerialLineOptions.BaudRates.Select(b => (JsonNode?)JsonValue.Create(b)).ToArray()), ["description"] = "serial_configure: line speed of the far end in bits per second; only the panel's values are accepted (see enum); omitted keeps the current value." },
                     ["format"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(SerialLineOptions.Formats.Select(f => (JsonNode?)JsonValue.Create(f)).ToArray()), ["description"] = "serial_configure: data bits, parity and stop bits in the usual short form; only the panel's values are accepted (see enum); omitted keeps the current value." },
                     ["flow"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("none", "rtscts"), ["description"] = "serial_configure: RTS/CTS flow control; omitted keeps the current value." },
                     ["interfaceId"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(SerialInterfaceIds.C64.Select(id => (JsonNode?)JsonValue.Create(id)).ToArray()), ["description"] = "serial_interface: C64 serial interface from 'serial.interfaces' in the response. Choosing one rebuilds the machine; a SwiftLink or Turbo232 takes the expansion port and removes a game cartridge; a game cartridge inserted later sets it to 'none'." },
                     ["attached"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_expansion: plug or unplug the device; many expansions reset the machine, but zxprinter does not." },
+                    ["deltaX"] = new JsonObject { ["type"] = "integer", ["description"] = "set_mouse: horizontal motion in counts of the 1351 mouse (its counter wraps at 64)." },
+                    ["deltaY"] = new JsonObject { ["type"] = "integer", ["description"] = "set_mouse: vertical motion in counts of the 1351 mouse." },
+                    ["leftButton"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_mouse: left button of the 1351." },
+                    ["lightPenX"] = new JsonObject { ["type"] = "integer", ["description"] = "set_light_pen: pixel column of the visible picture, 0 at the left edge." },
+                    ["lightPenY"] = new JsonObject { ["type"] = "integer", ["description"] = "set_light_pen: pixel row of the visible picture, 0 at the top." },
+                    ["lightPenPressed"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_light_pen: the pen's button; the pen latches its position while the button is down." },
                     ["port"] = new JsonObject { ["type"] = "integer", ["default"] = 1, ["description"] = "set_joystick port; see joystickPorts in the response." },
                     ["buttons"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("up", "down", "left", "right", "fire") }, ["description"] = "set_joystick: held buttons, kept until the next call; [] releases." },
                     ["count"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = 64, ["default"] = 10, ["description"] = "Number of disassembly lines for debug_* actions." }
@@ -576,6 +613,8 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 "logs_read" => await HandleLogsReadAsync(args, cancellationToken).ConfigureAwait(false),
                 "machines_control" => await RunOnUiAsync(() => HandleMachinesControl(args), cancellationToken).ConfigureAwait(false),
                 "music_control" => await RunOnUiAsync(() => HandleMusicControl(args), cancellationToken).ConfigureAwait(false),
+                "media_browser" => await RunOnUiAsync(() => HandleMediaBrowser(args), cancellationToken).ConfigureAwait(false),
+                "adlib_tester" => await RunOnUiAsync(() => HandleAdLibTester(args), cancellationToken).ConfigureAwait(false),
                 "file_dialog" => HandleFileDialog(args),
                 "emulator_media" => await RunOnUiAsync(() => HandleEmulatorMedia(args), cancellationToken).ConfigureAwait(false),
                 "emulator_control" => await RunOnUiAsync(() => HandleEmulatorControl(args), cancellationToken).ConfigureAwait(false),
@@ -751,6 +790,14 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             "serial_configure" => ConfigureSerialLine(RequireSerial(controller), args),
             "serial_interface" => SelectSerialInterface(RequireSerial(controller), GetOptionalString(args, "interfaceId")),
             "set_expansion" => ApplyExpansion(controller, GetOptionalString(args, "expansionId"), GetOptionalBool(args, "attached")),
+            "set_mouse" => Require<IEmulatorPointerInput>(controller).SetMouse(
+                GetOptionalInt(args, "deltaX") ?? throw new ArgumentException("Parameter 'deltaX' is required for set_mouse."),
+                GetOptionalInt(args, "deltaY") ?? throw new ArgumentException("Parameter 'deltaY' is required for set_mouse."),
+                GetOptionalBool(args, "leftButton") ?? false),
+            "set_light_pen" => Require<IEmulatorPointerInput>(controller).SetLightPen(
+                GetOptionalInt(args, "lightPenX") ?? throw new ArgumentException("Parameter 'lightPenX' is required for set_light_pen."),
+                GetOptionalInt(args, "lightPenY") ?? throw new ArgumentException("Parameter 'lightPenY' is required for set_light_pen."),
+                GetOptionalBool(args, "lightPenPressed") ?? false),
             "printer_save" => !string.IsNullOrWhiteSpace(filePath)
                 ? (printoutFiles = Require<IEmulatorPrinterController>(controller).SavePrintout(filePath)).Count > 0
                 : throw new ArgumentException("Parameter 'filePath' is required for printer_save."),
@@ -1179,6 +1226,119 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             action,
             loaded,
             state = music.GetState(),
+        };
+    }
+
+    private object HandleAdLibTester(JsonObject args)
+    {
+        IAdLibTesterController tester = _serviceProvider.GetService<IAdLibTesterController>()
+            ?? throw new InvalidOperationException("The AdLib tester is not available. Enable the Music module.");
+        string action = (GetOptionalString(args, "action") ?? "state").ToLowerInvariant();
+        switch (action)
+        {
+            case "state":
+                break;
+            case "preset":
+                string presetName = GetOptionalString(args, "name") ?? throw new ArgumentException("Parameter 'name' is required for preset.");
+                if (!tester.SelectPreset(presetName)) throw new ArgumentException($"Unknown AdLib preset '{presetName}'. The names are in state.presets.");
+                break;
+            case "operator":
+                tester.SetOperatorParameter(
+                    ParseAdLibEnum<AdLibOperatorRole>(args, "role"),
+                    ParseAdLibEnum<AdLibOperatorParameter>(args, "parameter"),
+                    GetOptionalInt(args, "value") ?? throw new ArgumentException("Parameter 'value' is required for operator."));
+                break;
+            case "feedback":
+                tester.SetFeedback(GetOptionalInt(args, "value") ?? throw new ArgumentException("Parameter 'value' is required for feedback."));
+                break;
+            case "additive":
+                tester.SetAdditive(GetOptionalBool(args, "enabled") ?? throw new ArgumentException("Parameter 'enabled' is required for additive."));
+                break;
+            case "octave":
+                tester.SetOctave(GetOptionalInt(args, "value") ?? throw new ArgumentException("Parameter 'value' is required for octave."));
+                break;
+            case "volume":
+                tester.SetVolume(GetOptionalDouble(args, "value") ?? throw new ArgumentException("Parameter 'value' is required for volume."));
+                break;
+            case "note_on":
+                tester.NoteOn(GetOptionalInt(args, "note") ?? throw new ArgumentException("Parameter 'note' is required for note_on."));
+                break;
+            case "note_off":
+                tester.NoteOff(GetOptionalInt(args, "note") ?? throw new ArgumentException("Parameter 'note' is required for note_off."));
+                break;
+            case "all_notes_off":
+                tester.AllNotesOff();
+                break;
+            default:
+                throw new ArgumentException($"Unsupported adlib_tester action '{action}'.");
+        }
+
+        return new
+        {
+            success = true,
+            action,
+            state = tester.GetState(),
+        };
+    }
+
+    private static T ParseAdLibEnum<T>(JsonObject args, string key) where T : struct, Enum
+    {
+        string text = GetOptionalString(args, key) ?? throw new ArgumentException($"Parameter '{key}' is required.");
+        if (Enum.TryParse(text, ignoreCase: true, out T value) && Enum.IsDefined(value)) return value;
+        throw new ArgumentException($"Parameter '{key}' must be one of: {string.Join(", ", Enum.GetNames<T>())}.");
+    }
+
+    private static JsonArray EnumValues<T>() where T : struct, Enum =>
+        new(Enum.GetNames<T>().Select(static name => (JsonNode?)JsonValue.Create(name)).ToArray());
+
+    private object HandleMediaBrowser(JsonObject args)
+    {
+        IMediaBrowserController media = _serviceProvider.GetService<IMediaBrowserController>()
+            ?? throw new InvalidOperationException("The media browser is not available. Enable the Media module.");
+        string action = (GetOptionalString(args, "action") ?? "state").ToLowerInvariant();
+        bool ok = true;
+        switch (action)
+        {
+            case "state":
+                break;
+            case "open":
+                ok = media.OpenFile(
+                    GetOptionalString(args, "path") ?? throw new ArgumentException("Parameter 'path' is required for open."),
+                    GetOptionalInt(args, "partition") ?? 0);
+                break;
+            case "partition":
+                ok = media.SelectPartition(GetOptionalInt(args, "partition") ?? throw new ArgumentException("Parameter 'partition' is required for partition."));
+                break;
+            case "select":
+                ok = media.SelectEntry(GetOptionalInt(args, "index") ?? throw new ArgumentException("Parameter 'index' is required for select."));
+                break;
+            case "segment":
+                ok = media.SelectSegment(GetOptionalInt(args, "index") ?? throw new ArgumentException("Parameter 'index' is required for segment."));
+                break;
+            case "sector":
+                ok = media.SelectSector(
+                    GetOptionalInt(args, "side") ?? throw new ArgumentException("Parameter 'side' is required for sector."),
+                    GetOptionalInt(args, "track") ?? throw new ArgumentException("Parameter 'track' is required for sector."),
+                    GetOptionalInt(args, "sector") ?? throw new ArgumentException("Parameter 'sector' is required for sector."));
+                break;
+            case "extract":
+                ok = media.ExtractSelected(GetOptionalString(args, "path") ?? throw new ArgumentException("Parameter 'path' is required for extract."));
+                break;
+            case "mount_program":
+                ok = media.MountProgram(run: false);
+                break;
+            case "run_program":
+                ok = media.MountProgram(run: true);
+                break;
+            default:
+                throw new ArgumentException($"Unsupported media_browser action '{action}'.");
+        }
+
+        return new
+        {
+            success = ok,
+            action,
+            state = media.GetState(Math.Clamp(GetOptionalInt(args, "limit") ?? 200, 1, 5000)),
         };
     }
 

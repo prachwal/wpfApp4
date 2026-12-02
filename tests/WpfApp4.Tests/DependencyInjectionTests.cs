@@ -141,17 +141,20 @@ public sealed partial class DependencyInjectionTests : IDisposable
                 continue; // a module that only adds services, like the serial devices
             }
 
-            Type viewModelType = navItems.Count > 0
-                ? Assert.Single(navItems).ViewModelType
-                : homeTabs[module.Id].ViewModelType;
-            // A machine lives in a scope of its own. Not through MachineInstances.Add: it would write the real settings file.
-            using IServiceScope? scope = typeof(IEmulatorRuntimeController).IsAssignableFrom(viewModelType) ? provider.CreateScope() : null;
-            object viewModel = (scope?.ServiceProvider ?? provider).GetRequiredService(viewModelType);
-            Assert.NotNull(viewModel);
-
-            if (module.Id == "workspace")
+            IEnumerable<Type> viewModelTypes = navItems.Count > 0
+                ? navItems.Select(item => item.ViewModelType)
+                : [homeTabs[module.Id].ViewModelType];
+            foreach (Type viewModelType in viewModelTypes)
             {
-                Assert.Contains(viewModel, provider.GetServices<IAutoSaveParticipant>());
+                // A machine lives in a scope of its own. Not through MachineInstances.Add: it would write the real settings file.
+                using IServiceScope? scope = typeof(IEmulatorRuntimeController).IsAssignableFrom(viewModelType) ? provider.CreateScope() : null;
+                object viewModel = (scope?.ServiceProvider ?? provider).GetRequiredService(viewModelType);
+                Assert.NotNull(viewModel);
+
+                if (module.Id == "workspace")
+                {
+                    Assert.Contains(viewModel, provider.GetServices<IAutoSaveParticipant>());
+                }
             }
         }
 

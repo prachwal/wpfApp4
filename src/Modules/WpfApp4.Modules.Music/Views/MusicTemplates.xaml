@@ -7,4 +7,8 @@
     <views:MusicView />
   </DataTemplate>
 
+  <DataTemplate DataType="{x:Type vm:AdLibTesterViewModel}">
+    <views:AdLibTesterView />
+  </DataTemplate>
+
 </ResourceDictionary>

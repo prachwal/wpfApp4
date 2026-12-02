@@ -2006,6 +2006,11 @@
   <data name="Emulator_RrNetName" xml:space="preserve"><value>RR-Net (emulated C64s only)</value></data>
   <data name="Emulator_RrNetRemoveFirst" xml:space="preserve"><value>Detach RR-Net before inserting a game cartridge.</value></data>
   <data name="Emulator_RrNetPortBusy" xml:space="preserve"><value>The cartridge slot is occupied.</value></data>
+  <data name="Emulator_ExpansionPortBusy" xml:space="preserve"><value>The expansion port is occupied.</value></data>
+  <data name="Emulator_ControlPortBusy" xml:space="preserve"><value>Control port 1 is occupied by the mouse or light pen.</value></data>
+  <data name="Emulator_Sid2_D420" xml:space="preserve"><value>Second SID at $D420</value></data>
+  <data name="Emulator_Sid2_D500" xml:space="preserve"><value>Second SID at $D500</value></data>
+  <data name="Emulator_Sid2_DE00" xml:space="preserve"><value>Second SID at $DE00</value></data>
   <data name="Emulator_RrNetStatus" xml:space="preserve"><value>MAC: {0} • Sent: {1} • Received: {2} • Dropped: {3}</value></data>
   <data name="Emulator_StateRrNetUnavailable" xml:space="preserve"><value>Saving and loading states is unavailable while RR-Net is connected.</value></data>
   <data name="Atari800_FujiNetStateUnavailable" xml:space="preserve"><value>Save states are unavailable while FujiNet is connected.</value></data>
@@ -2279,5 +2284,161 @@
   </data>
   <data name="Music_Unsupported_Stp" xml:space="preserve">
     <value>Cannot play "{0}": the Sound Tracker Pro (STP) format is not supported yet.</value>
+  </data>
+  <data name="Nav_AdLibTester" xml:space="preserve">
+    <value>AdLib tester</value>
+  </data>
+  <data name="AdLib_Title" xml:space="preserve">
+    <value>AdLib tester (YM3812)</value>
+  </data>
+  <data name="AdLib_KeyboardHeader" xml:space="preserve">
+    <value>Keyboard (YM3812, no PC)</value>
+  </data>
+  <data name="AdLib_KeyboardHint" xml:space="preserve">
+    <value>Computer keys: Z S X D C V G B H N J M (base octave) and Q 2 W 3 E R 5 T 6 Y 7 U (octave up). Nine voices at once. Click the keyboard first to give it focus.</value>
+  </data>
+  <data name="AdLib_AudioUnavailable" xml:space="preserve">
+    <value>No audio device: sound unavailable.</value>
+  </data>
+  <data name="AdLib_Preset" xml:space="preserve">
+    <value>Preset</value>
+  </data>
+  <data name="AdLib_Volume" xml:space="preserve">
+    <value>Volume</value>
+  </data>
+  <data name="AdLib_Octave" xml:space="preserve">
+    <value>Octave</value>
+  </data>
+  <data name="AdLib_Feedback" xml:space="preserve">
+    <value>Feedback</value>
+  </data>
+  <data name="AdLib_Modulator" xml:space="preserve">
+    <value>Modulator</value>
+  </data>
+  <data name="AdLib_Carrier" xml:space="preserve">
+    <value>Carrier</value>
+  </data>
+  <data name="AdLib_Additive" xml:space="preserve">
+    <value>Additive (no FM)</value>
+  </data>
+  <data name="AdLib_Multiplier" xml:space="preserve">
+    <value>Multiplier</value>
+  </data>
+  <data name="AdLib_Ksl" xml:space="preserve">
+    <value>KSL</value>
+  </data>
+  <data name="AdLib_TotalLevel" xml:space="preserve">
+    <value>Total level (0 = max)</value>
+  </data>
+  <data name="AdLib_Attack" xml:space="preserve">
+    <value>Attack</value>
+  </data>
+  <data name="AdLib_Decay" xml:space="preserve">
+    <value>Decay</value>
+  </data>
+  <data name="AdLib_SustainLevel" xml:space="preserve">
+    <value>Sustain level</value>
+  </data>
+  <data name="AdLib_Release" xml:space="preserve">
+    <value>Release</value>
+  </data>
+  <data name="AdLib_Waveform" xml:space="preserve">
+    <value>Waveform</value>
+  </data>
+  <data name="AdLib_Tremolo" xml:space="preserve">
+    <value>Tremolo</value>
+  </data>
+  <data name="AdLib_Vibrato" xml:space="preserve">
+    <value>Vibrato</value>
+  </data>
+  <data name="AdLib_Sustained" xml:space="preserve">
+    <value>Sustain (EGT)</value>
+  </data>
+  <data name="AdLib_Ksr" xml:space="preserve">
+    <value>KSR</value>
+  </data>
+  <data name="Media_PartitionLabel" xml:space="preserve">
+    <value>Partition:</value>
+  </data>
+  <data name="Media_PartitionFirstFat" xml:space="preserve">
+    <value>First FAT volume</value>
+  </data>
+  <data name="Media_PartitionFormat" xml:space="preserve">
+    <value>Partition {0}: {1}, {2} MB, from sector {3}</value>
+  </data>
+  <data name="Media_DropHint" xml:space="preserve">
+    <value>Drop a disk or tape image onto this window to open it.</value>
+  </data>
+  <data name="Media_TabSectors" xml:space="preserve">
+    <value>Sector map</value>
+  </data>
+  <data name="Media_TabTimeline" xml:space="preserve">
+    <value>Tape timeline</value>
+  </data>
+  <data name="Media_TimelineUnavailable" xml:space="preserve">
+    <value>This tape has no timeline. Pick a block in the list instead.</value>
+  </data>
+  <data name="Media_SectorHint" xml:space="preserve">
+    <value>Click a sector on the map to see its contents.</value>
+  </data>
+  <data name="Media_SectorInfoFormat" xml:space="preserve">
+    <value>Side {0}, track {1}, sector {2}: {3}</value>
+  </data>
+  <data name="Media_SectorOwnerFormat" xml:space="preserve">
+    <value>, file: {0}</value>
+  </data>
+  <data name="Media_SectorFree" xml:space="preserve">
+    <value>free</value>
+  </data>
+  <data name="Media_SectorUsed" xml:space="preserve">
+    <value>used</value>
+  </data>
+  <data name="Media_SectorSystem" xml:space="preserve">
+    <value>system</value>
+  </data>
+  <data name="Media_SectorBad" xml:space="preserve">
+    <value>read error</value>
+  </data>
+  <data name="Media_SectorUnknown" xml:space="preserve">
+    <value>unknown</value>
+  </data>
+  <data name="Media_SectorOutOfRange" xml:space="preserve">
+    <value>The sector is outside the image.</value>
+  </data>
+  <data name="Media_MountButton" xml:space="preserve">
+    <value>Mount in C64</value>
+  </data>
+  <data name="Media_MountRunButton" xml:space="preserve">
+    <value>Mount and run</value>
+  </data>
+  <data name="Media_MountedStatusFormat" xml:space="preserve">
+    <value>{0} is in drive 8 of {1}.</value>
+  </data>
+  <data name="Media_RunningStatusFormat" xml:space="preserve">
+    <value>{0} is in drive 8 of {1}; LOAD and RUN were typed.</value>
+  </data>
+  <data name="Media_ProgramNeedsPowerFormat" xml:space="preserve">
+    <value>Turn on {0} first.</value>
+  </data>
+  <data name="Media_NoProgramMachine" xml:space="preserve">
+    <value>No C64 can take the program.</value>
+  </data>
+  <data name="Media_ProgramMountFailed" xml:space="preserve">
+    <value>The program could not be put into drive 8.</value>
+  </data>
+  <data name="Media_ProgramRunFailed" xml:space="preserve">
+    <value>The program is in drive 8, but the keys could not be typed.</value>
+  </data>
+  <data name="Media_SelectPrgFirst" xml:space="preserve">
+    <value>Select a PRG file first.</value>
+  </data>
+  <data name="Media_NoImageOpen" xml:space="preserve">
+    <value>No image is open.</value>
+  </data>
+  <data name="Media_NoSuchEntry" xml:space="preserve">
+    <value>There is no such entry.</value>
+  </data>
+  <data name="Media_NoEntrySelected" xml:space="preserve">
+    <value>Select an entry first.</value>
   </data>
 </root>

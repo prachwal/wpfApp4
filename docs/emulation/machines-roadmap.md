@@ -42,6 +42,7 @@ Maszynowo czytelna checklista oczekiwań znajduje się w [machine-capabilities-c
 | Wybór modelu / zestawu ROM + persystencja | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorProfileSelector` + `UserSettings.MachineProfiles` |
 | Filtr CRT (scanlines) + 4:3 DPI | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | |
 | Pasek komend BASIC/DOS + klawiatura | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | |
+| Rozszerzenia C64: drugi SID, REU, mysz 1351, pióro (`set_expansion`, `set_mouse`, `set_light_pen`) | 🟡 | – | – | – | – | – | Katalog `C64Expansions` (T21). Brak wskazywania myszą/piórem na ekranie i klawiatury ekranowej; RS-232 do pliku i zgoda na TCP z MCP niezrobione |
 | Gamepad → Joystick | ✅ | ✅ | ✅ | ✅ | n/d | ✅ | Kaypro nie ma joysticka |
 | MCP (`emulator_control` / `emulator_media`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | |
 | Zrzut ekranu PNG | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorCaptureController` + `PngFrameExporter` |

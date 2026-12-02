@@ -97,6 +97,19 @@ public sealed partial class Drive1541ViewModel : ObservableObject
         DriveStatusText = IsExact1541Mode ? "Exact 1541 (6502 + VIA) • #8" : "HLE KERNAL • #8";
     }
 
+    /// <summary>Puts a PRG from memory on a made-up disk in drive 8; false when the machine is off.</summary>
+    public bool LoadProgram(string name, byte[] data)
+    {
+        ErrorMessage = null;
+        if (!_session.InsertProgram(name, data))
+        {
+            return false;
+        }
+
+        RefreshState();
+        return true;
+    }
+
     public bool LoadDiskFromPath(string path)
     {
         try
