@@ -4,6 +4,7 @@ using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Cpu.Z80;
 using WpfApp4.Emu.Devices.Cassette;
+using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Machines.Trs80;
 using WpfApp4.RasterDisplay.Glyphs;
 using WpfApp4.Services;
@@ -24,7 +25,7 @@ public sealed record Trs80DiskStatus(string? Name, bool IsWritable, bool IsConne
 /// Thread-safe host of the TRS-80 Model I: ROMs from the ignored <c>roms/trs80-model-1</c> folder, 60 Hz stepping,
 /// typing, the picture, cassette recorder, disk drive, debugger access and save states.
 /// </summary>
-public sealed class Trs80EmulatorSession : IRasterMachineSession, IDisposable, IMediaHolder
+public sealed partial class Trs80EmulatorSession : IRasterMachineSession, IDisposable, IMediaHolder
 {
     public const int FramesPerSecond = 60;
     public const string Level2RomFile = "trs80-level2.rom";
@@ -43,7 +44,8 @@ public sealed class Trs80EmulatorSession : IRasterMachineSession, IDisposable, I
     private readonly Func<string, string?> _findRom;
     private readonly HashSet<ushort> _breakpoints = [];
     private readonly Trs80CassettePort _cassette = new();
-    private readonly Trs80ExpansionInterface _disk = new();
+    private readonly Trs80Printer _printer = new();
+    private readonly Trs80ExpansionInterface _disk;
     private readonly RasterGlyphFont _font;
     private Trs80Machine _machine;
     private long _version;
@@ -59,6 +61,9 @@ public sealed class Trs80EmulatorSession : IRasterMachineSession, IDisposable, I
         MediaLocks.Register(this); // asked about media only, which is empty until one is inserted
         ArgumentNullException.ThrowIfNull(findRom);
         _findRom = findRom;
+        _disk = new Trs80ExpansionInterface(printer: _printer);
+        _printerHost = new PrinterHost(PrinterTransport.Centronics, AttachPrinter, () => new LineEndingFilter());
+        _printerHost.Changed += OnPrinterHostChanged;
         byte[]? characters = ReadRom(CharacterRomFile, CharacterRomLength);
         HasCharacterRom = characters is not null;
         _font = CreateFont(characters);
@@ -359,7 +364,12 @@ public sealed class Trs80EmulatorSession : IRasterMachineSession, IDisposable, I
         }
     }
 
-    public void Dispose() => MediaLocks.Unregister(this);
+    public void Dispose()
+    {
+        _printerHost.Changed -= OnPrinterHostChanged;
+        _printerHost.Dispose();
+        MediaLocks.Unregister(this);
+    }
 
     /// <summary>play, record, stop, rewind or eject. False when there is no tape or the action is unknown.</summary>
     /// <exception cref="InvalidOperationException">Recording on a protected or foreign-format tape.</exception>

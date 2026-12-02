@@ -1,5 +1,6 @@
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Devices.Fdc;
+using WpfApp4.Emu.Devices.Printers;
 
 namespace WpfApp4.Emu.Machines.Trs80;
 
@@ -34,7 +35,7 @@ public sealed class Trs80ExpansionInterface : IMemoryMapped
     private long _clockCycles;
     private bool _clockInterrupt;
 
-    public Trs80ExpansionInterface(long cpuClockHz = Trs80Machine.ClockHz)
+    public Trs80ExpansionInterface(long cpuClockHz = Trs80Machine.ClockHz, Trs80Printer? printer = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(cpuClockHz);
         _clockPeriod = cpuClockHz / ClockInterruptsPerSecond;
@@ -46,6 +47,7 @@ public sealed class Trs80ExpansionInterface : IMemoryMapped
         _drives = [.. Enumerable.Range(0, DriveCount).Select(
             index => new FloppyDrive(_fdc, index, index.ToString(System.Globalization.CultureInfo.InvariantCulture), DiskFormats))];
         _connected[0] = true;
+        Printer = printer;
         _fdc.RecordTypeStatus = RecordType;
     }
 
@@ -58,6 +60,8 @@ public sealed class Trs80ExpansionInterface : IMemoryMapped
     ];
 
     public string Name => "TRS-80 Expansion Interface";
+
+    public Trs80Printer? Printer { get; }
 
     /// <summary>Drive positions 0-3. A disk can only be inserted into a connected one.</summary>
     public IReadOnlyList<FloppyDrive> Drives => _drives;
@@ -81,6 +85,11 @@ public sealed class Trs80ExpansionInterface : IMemoryMapped
 
     public byte Read(uint offset)
     {
+        if (offset == 8)
+        {
+            return Printer?.ReadStatus() ?? 0xFF;
+        }
+
         if (offset < 4)
         {
             byte latch = (byte)((_clockInterrupt ? 0x80 : 0) | (_fdc.InterruptRequest ? 0x40 : 0));
@@ -104,7 +113,11 @@ public sealed class Trs80ExpansionInterface : IMemoryMapped
 
     public void Write(uint offset, byte value)
     {
-        if (offset < 4)
+        if (offset == 8)
+        {
+            Printer?.Write(value);
+        }
+        else if (offset < 4)
         {
             if ((value & 0x0F) != 0)
             {

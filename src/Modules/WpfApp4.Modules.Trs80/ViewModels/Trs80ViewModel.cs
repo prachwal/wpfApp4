@@ -4,13 +4,15 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using WpfApp4.Emu.Machines.Trs80;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Modules.Trs80.Services;
 using WpfApp4.Services;
 
 namespace WpfApp4.ViewModels;
 
 /// <summary>TRS-80 Model I screen: the shared raster machine screen plus cassette, disk and memory.</summary>
-public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorExpansionController
+public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorExpansionController, IEmulatorCopyExpansions, IEmulatorPrinterController, IEmulatorPrinterNotifications
 {
     public const string InterfaceExpansionId = "expansion-interface";
 
@@ -20,14 +22,28 @@ public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorEx
 
     private readonly Trs80EmulatorSession _session;
     private readonly IUserSettingsService _settings;
+    private readonly PrintoutPreviewViewModel _printout;
     private string? _tapePath;
     private readonly string?[] _diskPaths = new string?[Trs80ExpansionInterface.DriveCount];
+
+    private static IReadOnlyList<PrinterPanelChoice> PrinterExpansionChoices =>
+        [.. PrinterProfiles.For(PrinterTransport.Centronics).Select(profile => new PrinterPanelChoice(profile.Id, profile.Name))];
+
+    public override PrinterPanelViewModel? PrinterPanel { get; }
+
+    public event EventHandler? PrinterChanged;
+
+    public IReadOnlyList<string> CopyExpansionIds => PrinterExpansionViewModel.CopyExpansionIds(PrinterExpansionChoices);
 
     public Trs80ViewModel(Trs80EmulatorSession session, IUserSettingsService userSettingsService, ILocalizationService localizationService)
         : base(session, userSettingsService, localizationService, "trs80", "Nav_Trs80", "4000")
     {
         _session = session;
         _settings = userSettingsService;
+        _printout = new PrintoutPreviewViewModel(this, localizationService);
+        PrinterPanel = new PrinterPanelViewModel(this, localizationService, PrinterExpansionChoices,
+            SetPrinterPanelSelection, "Trs80Printer", "Trs80", titleKey: "Emulator_PrinterCentronicsTitle");
+        _session.PrinterChanged += OnSessionPrinterChanged;
         DriveSlots = [.. Enumerable.Range(0, Trs80ExpansionInterface.DriveCount).Select(number => new Trs80DriveSlot(this, number))];
         RestoreHardware(session, userSettingsService.Current.MachineProfiles);
         if (userSettingsService.Current.MachineProfiles.TryGetValue(RamSettingKey, out string? saved)
@@ -106,6 +122,9 @@ public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorEx
                     status.IsWritable, status.Name is null ? Loc.GetString("Trs80_NoDisk") : null));
             }
 
+            expansions.AddRange(PrinterExpansionViewModel.CreateExpansions(
+                PrinterExpansionChoices, hasInterface, PrinterStatus?.ProfileId,
+                Loc.GetString("Trs80_NeedsInterface")));
             return expansions;
         }
     }
@@ -116,6 +135,11 @@ public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorEx
     /// </summary>
     public bool SetExpansionAttached(string id, bool attached)
     {
+        if (PrinterExpansionViewModel.IsPrinterExpansion(id))
+        {
+            return PrinterExpansionViewModel.SetAttached(id, attached, SetPrinter);
+        }
+
         if (string.Equals(id, InterfaceExpansionId, StringComparison.OrdinalIgnoreCase))
         {
             return SetInterface(attached);
@@ -236,6 +260,49 @@ public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorEx
         };
     }
 
+    public PrinterStatus? PrinterStatus => _session.PrinterStatus;
+
+    public override PrintoutPreviewViewModel Printout => _printout;
+
+    public IReadOnlyList<string> SavePrintout(string filePath) => _session.SavePrintout(filePath);
+
+    public void ClearPrintout() => _session.ClearPrintout();
+
+    public IReadOnlyList<PrintoutPage> RenderPrintout() => _session.RenderPrintout();
+
+    public byte[] RawPrintout() => _session.RawPrintout();
+
+    private bool SetPrinter(string profileId, bool attached)
+    {
+        bool success = attached
+            ? _session.SetPrinter(profileId)
+            : PrinterStatus?.ProfileId != profileId || _session.SetPrinter(null);
+        NotifyPrinterProperties();
+        return success;
+    }
+
+    private bool SetPrinterPanelSelection(string? profileId)
+    {
+        bool success = string.IsNullOrEmpty(profileId)
+            ? PrinterStatus is null || _session.SetPrinter(null)
+            : _session.SetPrinter(profileId);
+        NotifyPrinterProperties();
+        return success;
+    }
+
+    private void NotifyPrinterProperties()
+    {
+        OnPropertyChanged(nameof(PrinterStatus));
+        OnPropertyChanged(nameof(Expansions));
+        PrinterPanel?.Refresh();
+    }
+
+    private void OnSessionPrinterChanged(object? sender, EventArgs e)
+    {
+        PrinterChanged?.Invoke(this, EventArgs.Empty);
+        OnPropertyChanged(nameof(Expansions));
+    }
+
     public override bool PowerOff()
     {
         // Switching off ends a recording, so it reaches the file now rather than waiting in memory.
@@ -354,6 +421,9 @@ public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorEx
         OnPropertyChanged(nameof(AvailableRamSizes));
         OnPropertyChanged(nameof(SelectedRamKb));
         OnPropertyChanged(nameof(HasExpansionInterface));
+        OnPropertyChanged(nameof(PrinterStatus));
+        OnPropertyChanged(nameof(Expansions));
+        PrinterPanel?.Refresh();
         foreach (Trs80DriveSlot slot in DriveSlots)
         {
             slot.Refresh();
@@ -370,6 +440,8 @@ public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorEx
         // Closing the application must not lose a recording.
         if (disposing)
         {
+            _session.PrinterChanged -= OnSessionPrinterChanged;
+            PrinterPanel?.Dispose();
             try
             {
                 _ = _session.ControlTape("stop");

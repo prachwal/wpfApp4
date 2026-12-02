@@ -106,9 +106,11 @@ public sealed class Trs80Machine
         CompiledMemoryMap bus = map.Build();
         CpuZ80 cpu = new(bus, new Ports(cassette));
         cassette.WideCharactersChanged = wide => video.WideCharacters = wide;
-        IDevice[] devices = expansionInterface
-            ? [keyboard, video, cassette, disk, new InterruptLine(cpu, disk)]
-            : [keyboard, video, cassette];
+        IDevice[] devices = !expansionInterface
+            ? [keyboard, video, cassette]
+            : disk.Printer is { } printer
+                ? [keyboard, video, cassette, disk, printer, new InterruptLine(cpu, disk)]
+                : [keyboard, video, cassette, disk, new InterruptLine(cpu, disk)];
         Machine machine = new(cpu, bus, devices, new MachineTiming(ClockHz), continueWhenHalted: true);
         machine.Reset();
         return new Trs80Machine(machine, cpu, keyboard, video, cassette, disk, ramKb, expansionInterface);

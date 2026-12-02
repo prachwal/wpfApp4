@@ -55,6 +55,24 @@ public sealed class Trs80RealRomTests
     }
 
     [LocalTrs80Fact(Rom13)]
+    public void Level2Lprint_ShouldSendTextAndCarriageReturnToThePrinter()
+    {
+        Trs80Printer printer = new();
+        WpfApp4.Emu.Devices.Printers.PrintCapture capture = new();
+        printer.Attach(capture);
+        Trs80ExpansionInterface expansion = new(printer: printer);
+        Trs80Machine trs = Trs80Machine.Create(File.ReadAllBytes(LocalTrs80Files.Find(Rom13)!), disk: expansion);
+        Trs80MachineTests.Run(trs, 6_000_000);
+        Queue(trs, "\r");
+        RunUntil(trs, () => trs.Video.ReadText().Contains("READY", StringComparison.Ordinal), 40_000_000);
+        Trs80MachineTests.Run(trs, 1_000_000);
+
+        Type(trs, "LPRINT \"HI\"\r");
+
+        Assert.Equal([(byte)'H', (byte)'I', (byte)13], capture.ToArray());
+    }
+
+    [LocalTrs80Fact(Rom13)]
     public void CsaveAndCload_ShouldRoundTripAProgramThroughAWavTape()
     {
         string tape = Path.Combine(Path.GetTempPath(), $"trs80-csave-{Guid.NewGuid():N}.wav");

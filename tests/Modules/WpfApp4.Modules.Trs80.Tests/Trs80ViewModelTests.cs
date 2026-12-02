@@ -196,10 +196,31 @@ public sealed class Trs80ViewModelTests : IDisposable
         Assert.Equal([0, 1, 2, 3], _vm.DriveSlots.Select(s => s.Number));
         Assert.Equal([true, false, false, false], _vm.DriveSlots.Select(s => s.IsConnected));
         Assert.True(_vm.HasExpansionInterface);
+        Assert.Equal(["printer-fx80", "printer-fx100"], _vm.CopyExpansionIds);
         Assert.Equal(
             ["expansion-interface", "ram4", "ram16", "ram32", "drive-0", "drive-1", "drive-2", "drive-3",
-             "drive-0-write", "drive-1-write", "drive-2-write", "drive-3-write"],
+             "drive-0-write", "drive-1-write", "drive-2-write", "drive-3-write", "printer-fx80", "printer-fx100"],
             _vm.Expansions.Select(e => e.Id));
+    }
+
+    [Fact]
+    public void PrinterStaysSelectedAndKeepsItsJobAcrossRamAndInterfaceRebuilds()
+    {
+        Assert.True(_vm.SetExpansionAttached("printer-fx80", true));
+        _session.PrinterForTests.Write(0x41);
+        Assert.Equal(1, _vm.PrinterStatus?.BytesReceived);
+
+        _vm.SelectedRamKb = 16;
+        Assert.Equal([0x41], _vm.RawPrintout());
+
+        _vm.HasExpansionInterface = false;
+        Assert.Null(_vm.PrinterStatus);
+        Assert.False(Assert.Single(_vm.Expansions, expansion => expansion.Id == "printer-fx80").IsAvailable);
+        Assert.Equal([0x41], _vm.RawPrintout());
+
+        _vm.HasExpansionInterface = true;
+        Assert.Equal("fx80", _vm.PrinterStatus?.ProfileId);
+        Assert.Equal([0x41], _vm.RawPrintout());
     }
 
     [Fact]
