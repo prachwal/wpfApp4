@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>WpfApp4.Terminal</RootNamespace>
+    <AssemblyName>WpfApp4.Terminal</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="WpfApp4.Terminal.Tests" />
+  </ItemGroup>
+
+</Project>

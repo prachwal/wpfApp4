@@ -40,6 +40,9 @@
     <Project Path="src/Emulation/WpfApp4.Emu.Music.Trackers/WpfApp4.Emu.Music.Trackers.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Runtime/WpfApp4.Emu.Runtime.csproj" />
   </Folder>
+  <Folder Name="/src/Terminal/">
+    <Project Path="src/Terminal/WpfApp4.Terminal/WpfApp4.Terminal.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/">
     <Project Path="src/Modules/WpfApp4.Modules.Amstrad/WpfApp4.Modules.Amstrad.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Msx/WpfApp4.Modules.Msx.csproj" />
@@ -86,6 +89,9 @@
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.Vic20.Tests/WpfApp4.Emu.Machines.Vic20.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.Plus4.Tests/WpfApp4.Emu.Machines.Plus4.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.Pet.Tests/WpfApp4.Emu.Machines.Pet.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Terminal/">
+    <Project Path="tests/Terminal/WpfApp4.Terminal.Tests/WpfApp4.Terminal.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Modules/">
     <Project Path="tests/Modules/WpfApp4.Modules.Amstrad.Tests/WpfApp4.Modules.Amstrad.Tests.csproj" />
