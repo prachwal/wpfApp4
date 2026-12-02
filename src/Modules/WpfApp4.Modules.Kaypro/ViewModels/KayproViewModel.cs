@@ -11,6 +11,7 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Machines.Kaypro;
 using WpfApp4.Modules.Kaypro.Behaviors;
 using WpfApp4.Modules.Kaypro.Services;
@@ -34,6 +35,7 @@ public sealed partial class KayproViewModel :
     IEmulatorProfileSelector,
     IEmulatorStateController,
     IEmulatorPrinterController,
+    IEmulatorPrinterNotifications,
     IEmulatorDebuggerController
 {
     public const string SpeedRealtime = "100%";
@@ -73,6 +75,9 @@ public sealed partial class KayproViewModel :
         session.SerialSocket.Link = serialLink;
         Serial = new SerialPortViewModel(serialLink, localizationService, () => true);
         Printout = new PrintoutPreviewViewModel(this, localizationService);
+        PrinterPanel = new PrinterPanelViewModel(this, localizationService, [], null,
+            "KayproPrinter", "kaypro", showSelector: false, titleKey: "Kaypro_PrinterTitle");
+        _session.PrinterChanged += OnSessionPrinterChanged;
         _audioPlayer = new WinMmPcmPlayer(_session.ReadAudioSamples, _session.AudioSampleRate, "Kaypro-Audio");
 
         AvailableSpeedModes = [SpeedRealtime, SpeedUnlimited];
@@ -663,41 +668,29 @@ public sealed partial class KayproViewModel :
     /// <summary>The printout tab next to the monitor: the Kaypro's printer is always cabled, so the tab is always there.</summary>
     public PrintoutPreviewViewModel Printout { get; }
 
+    public PrinterPanelViewModel PrinterPanel { get; }
+
+    public event EventHandler? PrinterChanged;
+
     public void ClearPrintout()
     {
         _session.ClearPrintout();
         OnPropertyChanged(nameof(PrinterStatusText));
+        PrinterPanel.Refresh();
     }
 
     [RelayCommand]
-    private void SavePrintoutAs()
-    {
-        if (_session.PrinterStatus is not { BytesReceived: > 0 })
-        {
-            StatusMessage = _localizationService.GetString("Emulator_PrinterNothing");
-            return;
-        }
-
-        SaveFileDialog dialog = new()
-        {
-            Title = _localizationService.GetString("Emulator_PrinterSaveTitle"),
-            Filter = "PNG Image (*.png)|*.png",
-            DefaultExt = ".png",
-            FileName = string.Create(CultureInfo.InvariantCulture, $"printout-{DateTime.Now:yyyyMMdd-HHmmss}.png")
-        };
-
-        if (FileDialogs.Show(dialog))
-        {
-            StatusMessage = _localizationService.Format("Emulator_PrinterSavedFormat", _session.SavePrintout(dialog.FileName).Count);
-        }
-    }
+    private void SavePrintoutAs() => PrinterPanel.SavePrintoutAsCommand.Execute(null);
 
     [RelayCommand]
-    private void NewSheet() => ClearPrintout();
+    private void NewSheet() => PrinterPanel.NewSheetCommand.Execute(null);
+
+    private void OnSessionPrinterChanged(object? sender, EventArgs e) => PrinterChanged?.Invoke(this, EventArgs.Empty);
 
     private void RefreshPeripheralState()
     {
         OnPropertyChanged(nameof(PrinterStatusText));
+        PrinterPanel.Refresh();
         Printout.Refresh();
         string? pathA = _session.MountedDiskPathA;
         HasDiskAInserted = !string.IsNullOrWhiteSpace(pathA);
@@ -764,6 +757,11 @@ public sealed partial class KayproViewModel :
 
     protected override void Dispose(bool disposing)
     {
+        if (disposing)
+        {
+            _session.PrinterChanged -= OnSessionPrinterChanged;
+            PrinterPanel.Dispose();
+        }
         Serial.Dispose();
         base.Dispose(disposing);
     }

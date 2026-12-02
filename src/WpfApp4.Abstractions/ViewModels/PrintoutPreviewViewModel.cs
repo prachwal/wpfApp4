@@ -233,7 +233,7 @@ public sealed partial class PrintoutPreviewViewModel : ObservableObject
         SaveFileDialog dialog = new()
         {
             Title = Text("Printout_ExportTitle"),
-            Filter = Text("Printout_ExportFilter"),
+            Filter = _loc?.Format("Printout_ExportFilter", _source.RawPrintoutExtension) ?? Text("Printout_ExportFilter"),
             DefaultExt = ".png",
             FileName = string.Create(CultureInfo.InvariantCulture, $"printout-{DateTime.Now:yyyyMMdd-HHmmss}.png"),
         };

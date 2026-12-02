@@ -348,6 +348,7 @@
           </Border>
 
           <!-- Machine specific panel: the module's DataTemplate puts its own template into Tag. -->
+          <views:PrinterCard DataContext="{Binding PrinterPanel}" />
           <ContentControl Content="{Binding}"
                           ContentTemplate="{Binding Tag, RelativeSource={RelativeSource AncestorType=UserControl}}"
                           Focusable="False" />

@@ -10,6 +10,7 @@ using WpfApp4.Emu.Cpu.Mos6502;
 using WpfApp4.Emu.Devices.Cassette;
 using WpfApp4.Emu.Devices.Console;
 using WpfApp4.Emu.Devices.Fdc;
+using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Runtime.Profiles;
 using WpfApp4.Services;
 
@@ -31,7 +32,7 @@ public sealed record CbmTapeStatus(string? Name, CassetteMode Mode, TimeSpan Pos
 /// the fitted hardware builds a new machine (a power cycle); the inserted disk, tape and cartridge stay in.
 /// </summary>
 /// <remarks>A derived constructor ends with <see cref="Start"/>.</remarks>
-public abstract partial class CbmEmulatorSession : IRasterMachineSession, IDisposable, IMediaHolder
+public abstract partial class CbmEmulatorSession : IRasterMachineSession, IDisposable, IMediaHolder, IEmulatorPrinterNotifications
 {
     public const int AudioSampleRate = 44_100;
     public const int MaxPendingInput = 64 * 1024;
@@ -60,15 +61,20 @@ public abstract partial class CbmEmulatorSession : IRasterMachineSession, IDispo
     private (string Path, bool Writable)? _tape;
     private long _version;
 
-    protected CbmEmulatorSession(Func<string, string?> findRom)
+    protected CbmEmulatorSession(Func<string, string?> findRom, PrinterTransport printerTransport = PrinterTransport.Iec)
     {
         MediaLocks.Register(this); // asked about media only, which is empty until one is inserted
         ArgumentNullException.ThrowIfNull(findRom);
         _findRom = findRom;
         SelectedProfileId = string.Empty;
+        PrinterTransport = printerTransport;
+        _printerHost = new PrinterHost(printerTransport, AttachPrinterFromHost, render: RenderPrinterHost);
+        _printerHost.Changed += OnPrinterHostChanged;
     }
 
     protected Lock Sync { get; } = new();
+
+    public PrinterTransport PrinterTransport { get; }
 
     /// <summary>The running machine, or null when ROM files are missing. Use only inside <see cref="Sync"/>.</summary>
     protected BuiltMachine? Built => _built;
@@ -795,6 +801,7 @@ public abstract partial class CbmEmulatorSession : IRasterMachineSession, IDispo
 
         lock (Sync)
         {
+            _printerHost.Dispose();
             StopTapeUnsafe();
         }
 

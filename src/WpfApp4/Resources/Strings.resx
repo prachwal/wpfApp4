@@ -1363,6 +1363,12 @@
   <data name="Zx_SpectranetTitle" xml:space="preserve">
     <value>Spectranet (Ethernet)</value>
   </data>
+  <data name="Zx_PrinterTitle" xml:space="preserve">
+    <value>Sinclair ZX Printer</value>
+  </data>
+  <data name="Zx_PrinterHint" xml:space="preserve">
+    <value>Thermal roll printer for the 16K, 48K and Spectrum+. Export raster data as PBM.</value>
+  </data>
   <data name="Zx_SpectranetAttached" xml:space="preserve">
     <value>Spectranet fitted</value>
   </data>
@@ -2005,8 +2011,14 @@
   <data name="Atari800_FujiNetStateUnavailable" xml:space="preserve"><value>Save states are unavailable while FujiNet is connected.</value></data>
   <data name="Atari800_FujiNetDetails" xml:space="preserve"><value>Last command: {0} • Timeouts: {1}</value></data>
   <data name="Emulator_PrinterTitle" xml:space="preserve"><value>Printer (IEC)</value></data>
+  <data name="Emulator_PrinterCentronicsTitle" xml:space="preserve"><value>Printer (Centronics)</value></data>
+  <data name="Emulator_PrinterSioTitle" xml:space="preserve"><value>Printer (Atari SIO)</value></data>
+  <data name="Emulator_PrinterIeeeTitle" xml:space="preserve"><value>Printer (IEEE-488)</value></data>
   <data name="Emulator_PrinterNone" xml:space="preserve"><value>None</value></data>
   <data name="Emulator_PrinterStatus" xml:space="preserve"><value>Device {0} • Received: {1} bytes</value></data>
+  <data name="Emulator_PrinterStatusGeneric" xml:space="preserve"><value>Received: {0} {1}</value></data>
+  <data name="Emulator_PrinterUnitBytes" xml:space="preserve"><value>bytes</value></data>
+  <data name="Emulator_PrinterUnitDots" xml:space="preserve"><value>dots</value></data>
   <data name="Emulator_PrinterOverflow" xml:space="preserve"><value> • the job is too long, the rest was dropped</value></data>
   <data name="Emulator_PrinterSave" xml:space="preserve"><value>Save printout…</value></data>
   <data name="Emulator_PrinterNewSheet" xml:space="preserve"><value>New sheet</value></data>
@@ -2024,7 +2036,7 @@
   <data name="Printout_FitWidth" xml:space="preserve"><value>Page width</value></data>
   <data name="Printout_Export" xml:space="preserve"><value>Export…</value></data>
   <data name="Printout_ExportTitle" xml:space="preserve"><value>Export the printout</value></data>
-  <data name="Printout_ExportFilter" xml:space="preserve"><value>PNG pages (*.png)|*.png|PDF document (*.pdf)|*.pdf|Printer data (*.prn)|*.prn</value></data>
+  <data name="Printout_ExportFilter" xml:space="preserve"><value>PNG pages (*.png)|*.png|PDF document (*.pdf)|*.pdf|Raw device data (*{0})|*{0}</value></data>
   <data name="Printout_Exported" xml:space="preserve"><value>Exported files: {0}</value></data>
   <data name="Printout_ExportFailed" xml:space="preserve"><value>The printout could not be exported: {0}</value></data>
   <data name="Printout_Nothing" xml:space="preserve"><value>Nothing has been printed yet.</value></data>

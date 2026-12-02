@@ -520,6 +520,8 @@ public abstract partial class RasterMachineViewModel :
     /// <summary>The printout tab next to the monitor; a machine with a printer overrides it, the others never show it.</summary>
     public virtual PrintoutPreviewViewModel Printout => PrintoutPreviewViewModel.Unavailable;
 
+    public virtual PrinterPanelViewModel? PrinterPanel => null;
+
     /// <summary>Clock, emulated frames per second (with the share of full speed) and cycles run.</summary>
     public static string FormatTelemetry(int clockHz, double fps, int nominalFps, long cycles) => string.Create(
         CultureInfo.InvariantCulture,

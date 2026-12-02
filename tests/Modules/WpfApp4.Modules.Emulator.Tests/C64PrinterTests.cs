@@ -117,6 +117,20 @@ public sealed class C64PrinterTests
         Assert.Equal(0, session.PrinterStatus?.BytesReceived);
         Assert.Empty(session.SavePrintout(Path.Combine(Path.GetTempPath(), "never-written.png")));
     }
+
+    [Fact]
+    public void LoadingAMachineStateDoesNotChangeThePrinterConnection()
+    {
+        using var session = new C64EmulatorSession();
+        session.EnsureInitialized();
+        C64SaveState state = session.CaptureSaveState();
+        Assert.True(session.SetPrinter("mps801"));
+
+        session.RestoreSaveState(state);
+
+        Assert.Equal("mps801", session.PrinterStatus?.ProfileId);
+        Assert.Equal(0, session.PrinterStatus?.BytesReceived);
+    }
 }
 
 public sealed class Exact1541RomFactAttribute : FactAttribute

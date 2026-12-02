@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\WpfApp4.Abstractions\WpfApp4.Abstractions.csproj" />
+    <ProjectReference Include="..\Emulation\WpfApp4.Emu.Devices.Printers\WpfApp4.Emu.Devices.Printers.csproj" />
     <ProjectReference Include="..\Modules\WpfApp4.Modules.Home\WpfApp4.Modules.Home.csproj">
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <Private>false</Private>

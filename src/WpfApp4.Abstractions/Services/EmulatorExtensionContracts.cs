@@ -86,16 +86,19 @@ public interface IEmulatorCopyExpansions : IEmulatorExpansionController
     IReadOnlyList<string> CopyExpansionIds { get; }
 }
 
-/// <summary>A printer or plotter on the computer's IEC bus: what it received, not what it drew (that is <see cref="IEmulatorPrinterController.SavePrintout"/>).</summary>
-/// <param name="DeviceNumber">IEC device number; null for a printer that has none (the Kaypro's Centronics port).</param>
-public sealed record PrinterStatus(string ProfileId, string Name, int? DeviceNumber, int BytesReceived, bool Overflowed);
+/// <summary>Captured printer input or progress units; see <see cref="CountUnit"/> (the ZX Printer counts dots).</summary>
+/// <param name="DeviceNumber">IEC device number; null for non-IEC printers such as Centronics and ZX Printer.</param>
+public sealed record PrinterStatus(string ProfileId, string Name, int? DeviceNumber, int BytesReceived, bool Overflowed, string CountUnit = "bytes");
 
 /// <summary>
-/// Optional contract for computers with a printer on the IEC bus. The printers are expansions named <c>printer-&lt;profile&gt;</c>
-/// (see <see cref="IEmulatorExpansionController"/>); only one can be attached at a time.
+/// Optional contract for machines with printout support. IEC printer profiles use expansion ids named
+/// <c>printer-&lt;profile&gt;</c>; machine-specific devices may use another id (ZX uses <c>zxprinter</c>).
 /// </summary>
 public interface IEmulatorPrinterController
 {
+    /// <summary>File extension for <see cref="RawPrintout"/> (normally <c>.prn</c>).</summary>
+    string RawPrintoutExtension => ".prn";
+
     /// <summary>The attached printer, or null.</summary>
     PrinterStatus? PrinterStatus { get; }
 
@@ -113,6 +116,12 @@ public interface IEmulatorPrinterController
 
     /// <summary>The bytes the printer received, as a program sent them.</summary>
     byte[] RawPrintout();
+}
+
+/// <summary>Raised when the attached printer, its job, or its overflow state changes.</summary>
+public interface IEmulatorPrinterNotifications
+{
+    event EventHandler? PrinterChanged;
 }
 
 /// <summary>Ostatnie polecenie i stan emulowanego adaptera WiC64.</summary>

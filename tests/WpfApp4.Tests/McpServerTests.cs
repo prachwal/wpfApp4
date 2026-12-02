@@ -220,6 +220,26 @@ public sealed class McpServerTests
         JsonObject properties = schema["properties"]!.AsObject();
         Assert.True(properties.ContainsKey("address"));
         Assert.True(properties.ContainsKey("count"));
+        string expansionDescription = properties["expansionId"]!["description"]!.GetValue<string>();
+        Assert.Contains("c64, vic20 and plus4", expansionDescription, StringComparison.Ordinal);
+        Assert.Contains("printer-mps801", expansionDescription, StringComparison.Ordinal);
+        Assert.Contains("printer-1520", expansionDescription, StringComparison.Ordinal);
+        Assert.Contains("cpm: 'drive-a-write'", expansionDescription, StringComparison.Ordinal);
+        Assert.Contains("'printer-fx80'", expansionDescription, StringComparison.Ordinal);
+        Assert.Contains("'printer-fx100'", expansionDescription, StringComparison.Ordinal);
+        Assert.Contains("amstrad: Centronics printers", expansionDescription, StringComparison.Ordinal);
+        Assert.Contains("msx: Centronics printers", expansionDescription, StringComparison.Ordinal);
+        Assert.Contains("'zxprinter' (ZX Printer on 16K/48K/Spectrum+)", expansionDescription, StringComparison.Ordinal);
+        Assert.Contains("atari800: 'fujinet'", expansionDescription, StringComparison.Ordinal);
+        Assert.Contains("SIO device $40", expansionDescription, StringComparison.Ordinal);
+        Assert.Contains("device 6", expansionDescription, StringComparison.Ordinal);
+        string saveDescription = properties["filePath"]!["description"]!.GetValue<string>();
+        Assert.Contains("cpm", saveDescription, StringComparison.Ordinal);
+        Assert.Contains("trs80", saveDescription, StringComparison.Ordinal);
+        Assert.Contains("amstrad", saveDescription, StringComparison.Ordinal);
+        Assert.Contains("msx", saveDescription, StringComparison.Ordinal);
+        Assert.Contains("zxspectrum", saveDescription, StringComparison.Ordinal);
+        Assert.Contains("atari800", saveDescription, StringComparison.Ordinal);
     }
 
     private static async Task<(bool IsError, JsonObject Payload)> CallToolAsync(McpServerHostedService server, string tool, string argumentsJson)

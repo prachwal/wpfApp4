@@ -6,6 +6,7 @@ using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Devices;
 using WpfApp4.Emu.Devices.Cassette;
 using WpfApp4.Emu.Devices.Fdc;
+using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Devices.Sid;
 using WpfApp4.Emu.Machines.C64;
 using WpfApp4.Emu.Machines.C64.Cartridges;
@@ -30,7 +31,7 @@ public sealed record C64RomSetProfile(string Id, string DisplayName, string? Bas
 /// Thread-safe host wrapper around <see cref="C64CycleMachine"/> managing lazy ROM discovery,
 /// background-thread frame stepping, double-buffered BGRA frame publishing, keyboard input, and peripherals.
 /// </summary>
-public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWavRecordingSession, IMachineDebugSession
+public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWavRecordingSession, IMachineDebugSession, IEmulatorPrinterNotifications
 {
     /// <summary>Authentic Pepto / Colodore 16-color C64 palette (BGRA32 little-endian: 0xAARRGGBB).</summary>
     private static readonly uint[] C64PaletteBgra =
@@ -74,6 +75,8 @@ public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWav
 
     public C64EmulatorSession()
     {
+        _printerHost = new PrinterHost(PrinterTransport.Iec, AttachPrinterFromHost, render: RenderPrinterHost);
+        _printerHost.Changed += OnPrinterHostChanged;
         Region = TvStandard.Pal;
         SidModel = SidModel.Mos6581;
         DiskMode = DiskEmulationMode.Hle;
@@ -1078,7 +1081,11 @@ public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWav
 
     public void Dispose()
     {
-        lock (_sync) DetachNetworkDevicesUnsafe();
+        lock (_sync)
+        {
+            _printerHost.Dispose();
+            DetachNetworkDevicesUnsafe();
+        }
         MediaLocks.Unregister(this);
         _wavRecorder.Dispose();
     }

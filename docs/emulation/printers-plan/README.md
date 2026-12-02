@@ -8,7 +8,8 @@ Plan wykonawczy do [printers.md](../printers.md). Opisuje, jak dodać drukarkę 
 |---|---|---|
 | C64, VIC-20, Plus/4, C16, C116 | tak, magistrala IEC (urządzenie 4 i 6) | tak |
 | Kaypro II / 4 | tak, Centronics, zawsze podłączona | tak |
-| CP/M, TRS-80, Amstrad CPC, MSX, ZX Spectrum, Atari 800/XL, PET | **nie** | — |
+| ZX Spectrum 16K / 48K / + | tak, opcjonalna ZX Printer (raster przez port `FBh`) | tak |
+| CP/M, TRS-80, Amstrad CPC, MSX, Atari 800/XL, PET | **nie** | — |
 | Apple I, konsola 6502 | nie planujemy (patrz niżej) | — |
 
 Gotowe elementy, z których korzystamy (nie piszemy ich od nowa): interpretery drukarek i raster PNG (`WpfApp4.Emu.Devices.Printers`), podgląd w karcie obok monitora, eksport PNG/PDF/surowe bajty, pełny ekran (`PrintoutPreviewViewModel`, `PrintoutExporter`), kontrakt MCP (`IEmulatorPrinterController`, rozszerzenia `printer-*`, akcje `printer_save` i `printer_clear`).

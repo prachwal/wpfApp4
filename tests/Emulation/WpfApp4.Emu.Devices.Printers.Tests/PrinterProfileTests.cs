@@ -38,4 +38,13 @@ public sealed class PrinterProfileTests
             Assert.DoesNotContain(result.Diagnostics, diagnostic => diagnostic.IsError && diagnostic.Code is not ("MPS_GLYPH_MISSING"));
         }
     }
+
+    [Fact]
+    public void ProfilesAreAvailableByTransport()
+    {
+        Assert.Equal(["mps801", "mps803", "nl10", "fx80", "fx100", "1520"], PrinterProfiles.For(PrinterTransport.Iec).Select(p => p.Id));
+        Assert.Equal(["fx80", "fx100"], PrinterProfiles.For(PrinterTransport.Centronics).Select(p => p.Id));
+        Assert.Equal(["mps801", "mps803"], PrinterProfiles.For(PrinterTransport.Ieee488).Select(p => p.Id));
+        Assert.Equal(["fx80"], PrinterProfiles.For(PrinterTransport.Sio).Select(p => p.Id));
+    }
 }

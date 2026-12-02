@@ -104,4 +104,17 @@ public sealed class Vic20PrinterTests
 
         Assert.Equal(2, vm.PrinterStatus?.BytesReceived);
     }
+
+    [Vic20RomFact]
+    public void LoadingAMachineStateDoesNotChangeThePrinterConnection()
+    {
+        using Vic20EmulatorSession session = new();
+        byte[] state = session.SaveState();
+        Assert.True(session.SetPrinter("mps801"));
+
+        session.LoadState(state);
+
+        Assert.Equal("mps801", session.PrinterStatus?.ProfileId);
+        Assert.Equal(0, session.PrinterStatus?.BytesReceived);
+    }
 }

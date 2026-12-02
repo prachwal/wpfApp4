@@ -3,6 +3,7 @@ using System.IO;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Cpu.Z80;
 using WpfApp4.Emu.Devices.Fdc;
+using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Machines.Kaypro;
 using WpfApp4.Emu.Runtime;
 using WpfApp4.Emu.Runtime.Profiles;
@@ -15,7 +16,7 @@ namespace WpfApp4.Modules.Kaypro.Services;
 /// 60 Hz frame stepping across Kaypro II / 4 profiles, double-buffered BGRA32 CRT rendering,
 /// 1-bit bell PCM streaming, dual 5.25" CP/M floppy drives (A:/B:), and serial ASCII keyboard input.
 /// </summary>
-public sealed partial class KayproEmulatorSession : IMediaHolder, IDisposable, IWavRecordingSession, IMachineDebugSession
+public sealed partial class KayproEmulatorSession : IMediaHolder, IDisposable, IWavRecordingSession, IMachineDebugSession, IEmulatorPrinterNotifications
 {
     public const int FrameWidth = KayproVideo.FrameWidth;
     public const int FrameHeight = KayproVideo.FrameHeight;
@@ -38,6 +39,9 @@ public sealed partial class KayproEmulatorSession : IMediaHolder, IDisposable, I
     public KayproEmulatorSession()
     {
         MediaLocks.Register(this); // asked about media only, which is empty until one is inserted
+        _printerHost = new PrinterHost(PrinterTransport.Centronics, AttachPrinterFromHost);
+        _printerHost.Changed += OnPrinterHostChanged;
+        _printerHost.SetPrinter("fx80");
         _fontBytes = KayproFont.LoadFontOrFallback(out string fontDesc, out bool externalFont);
         FontSourceDescription = fontDesc;
         HasExternalFont = externalFont;
@@ -661,7 +665,7 @@ public sealed partial class KayproEmulatorSession : IMediaHolder, IDisposable, I
 
         byte[] romBytes = ResolveProfileRom(SelectedProfile, out string romDesc);
         _built = KayproMachine.Create(SelectedProfile, bootRom: romBytes);
-        ((KayproParallelPrinter)_built.Devices["printer"]).Capturing = true;
+        AttachPrinterUnsafe();
         HasValidRoms = true;
         RomSourceDescription = romDesc;
         TotalCycles = 0;
@@ -778,6 +782,7 @@ public sealed partial class KayproEmulatorSession : IMediaHolder, IDisposable, I
 
     public void Dispose()
     {
+        _printerHost.Dispose();
         MediaLocks.Unregister(this);
         _wavRecorder.Dispose();
     }

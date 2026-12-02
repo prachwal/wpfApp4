@@ -11,20 +11,19 @@ namespace WpfApp4.Emu.Devices.Printers;
 public sealed class IecPrinter : ICbmIecDevice
 {
     /// <summary>Largest job kept, so that a program that prints forever cannot use all memory.</summary>
-    public const int DefaultMaxBytes = 4 * 1024 * 1024;
+    public const int DefaultMaxBytes = PrintCapture.DefaultMaxBytes;
 
     private readonly Lock _sync = new();
     private readonly List<Plotter1520.InputEvent> _events = [];
     private readonly List<byte> _current = [];
-    private readonly int _maxBytes;
+    private readonly PrintCapture _capture;
     private readonly int _mps803LineSpacing;
     private readonly Nl10CharacterMode _nl10Mode;
     private byte _secondary;
     private byte? _firstSecondary;
     private bool _openCommand;
-    private int _bytes;
 
-    public IecPrinter(int primaryAddress, PrinterKind kind, int maxBytes = DefaultMaxBytes, int mps803LineSpacing = 6, Nl10CharacterMode nl10Mode = Nl10CharacterMode.Cbm)
+    public IecPrinter(int primaryAddress, PrinterKind kind, int maxBytes = DefaultMaxBytes, int mps803LineSpacing = 6, Nl10CharacterMode nl10Mode = Nl10CharacterMode.Cbm, PrintCapture? capture = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(primaryAddress, 4);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(primaryAddress, 30);
@@ -32,7 +31,7 @@ public sealed class IecPrinter : ICbmIecDevice
         if (kind is PrinterKind.Centronics or PrinterKind.Rs232) throw new ArgumentException("A transport profile does not print.", nameof(kind));
         PrimaryAddress = primaryAddress;
         Kind = kind;
-        _maxBytes = maxBytes;
+        _capture = capture ?? new PrintCapture(maxBytes);
         _mps803LineSpacing = mps803LineSpacing;
         _nl10Mode = nl10Mode;
     }
@@ -46,11 +45,11 @@ public sealed class IecPrinter : ICbmIecDevice
     /// <summary>Bytes of the job kept so far (names sent with OPEN are not data and are not counted).</summary>
     public int BytesReceived
     {
-        get { lock (_sync) return _bytes; }
+        get => _capture.Count;
     }
 
     /// <summary>True when the job passed the limit and the rest was dropped.</summary>
-    public bool Overflowed { get; private set; }
+    public bool Overflowed => _capture.Overflowed;
 
     public void OpenForHostWrite(byte secondaryAddress, bool openCommand)
     {
@@ -82,13 +81,8 @@ public sealed class IecPrinter : ICbmIecDevice
         lock (_sync)
         {
             if (_openCommand) return; // the name of OPEN: a printer has no use for it
-            if (_bytes >= _maxBytes)
-            {
-                Overflowed = true;
-                return;
-            }
+            if (!_capture.Add(value)) return;
             _current.Add(value);
-            _bytes++;
         }
     }
 
@@ -105,9 +99,8 @@ public sealed class IecPrinter : ICbmIecDevice
         {
             _events.Clear();
             _current.Clear();
-            _bytes = 0;
+            _capture.Clear();
             _firstSecondary = null;
-            Overflowed = false;
         }
     }
 
@@ -145,7 +138,7 @@ public sealed class IecPrinter : ICbmIecDevice
         lock (_sync)
         {
             Flush();
-            return [.. _events.SelectMany(item => item.Data)];
+            return _capture.ToArray();
         }
     }
 

@@ -1363,6 +1363,12 @@
   <data name="Zx_SpectranetTitle" xml:space="preserve">
     <value>Spectranet (Ethernet)</value>
   </data>
+  <data name="Zx_PrinterTitle" xml:space="preserve">
+    <value>Drukarka Sinclair ZX Printer</value>
+  </data>
+  <data name="Zx_PrinterHint" xml:space="preserve">
+    <value>Termiczna drukarka rolkowa dla modeli 16K, 48K i Spectrum+. Raster można wyeksportować w formacie PBM.</value>
+  </data>
   <data name="Zx_SpectranetAttached" xml:space="preserve">
     <value>Karta Spectranet włożona</value>
   </data>
@@ -2005,8 +2011,14 @@
   <data name="Atari800_FujiNetStateUnavailable" xml:space="preserve"><value>Zapis i odczyt stanu są niedostępne przy podłączonym FujiNet.</value></data>
   <data name="Atari800_FujiNetDetails" xml:space="preserve"><value>Ostatnie polecenie: {0} • Przekroczenia czasu: {1}</value></data>
   <data name="Emulator_PrinterTitle" xml:space="preserve"><value>Drukarka (IEC)</value></data>
+  <data name="Emulator_PrinterCentronicsTitle" xml:space="preserve"><value>Drukarka (Centronics)</value></data>
+  <data name="Emulator_PrinterSioTitle" xml:space="preserve"><value>Drukarka (Atari SIO)</value></data>
+  <data name="Emulator_PrinterIeeeTitle" xml:space="preserve"><value>Drukarka (IEEE-488)</value></data>
   <data name="Emulator_PrinterNone" xml:space="preserve"><value>Brak</value></data>
   <data name="Emulator_PrinterStatus" xml:space="preserve"><value>Urządzenie {0} • Odebrano: {1} bajtów</value></data>
+  <data name="Emulator_PrinterStatusGeneric" xml:space="preserve"><value>Odebrano: {0} {1}</value></data>
+  <data name="Emulator_PrinterUnitBytes" xml:space="preserve"><value>bajtów</value></data>
+  <data name="Emulator_PrinterUnitDots" xml:space="preserve"><value>punktów</value></data>
   <data name="Emulator_PrinterOverflow" xml:space="preserve"><value> • zadanie jest za długie, reszta została odrzucona</value></data>
   <data name="Emulator_PrinterSave" xml:space="preserve"><value>Zapisz wydruk…</value></data>
   <data name="Emulator_PrinterNewSheet" xml:space="preserve"><value>Nowa kartka</value></data>
@@ -2024,7 +2036,7 @@
   <data name="Printout_FitWidth" xml:space="preserve"><value>Szerokość strony</value></data>
   <data name="Printout_Export" xml:space="preserve"><value>Eksportuj…</value></data>
   <data name="Printout_ExportTitle" xml:space="preserve"><value>Eksport wydruku</value></data>
-  <data name="Printout_ExportFilter" xml:space="preserve"><value>Strony PNG (*.png)|*.png|Dokument PDF (*.pdf)|*.pdf|Dane drukarki (*.prn)|*.prn</value></data>
+  <data name="Printout_ExportFilter" xml:space="preserve"><value>Strony PNG (*.png)|*.png|Dokument PDF (*.pdf)|*.pdf|Surowe dane urządzenia (*{0})|*{0}</value></data>
   <data name="Printout_Exported" xml:space="preserve"><value>Wyeksportowano plików: {0}</value></data>
   <data name="Printout_ExportFailed" xml:space="preserve"><value>Nie udało się wyeksportować wydruku: {0}</value></data>
   <data name="Printout_Nothing" xml:space="preserve"><value>Nic jeszcze nie wydrukowano.</value></data>

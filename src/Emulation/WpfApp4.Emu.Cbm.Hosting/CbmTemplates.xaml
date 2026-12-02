@@ -38,22 +38,6 @@
   </DataTemplate>
 
   <!-- Cartridge slot; bound to a CbmHomeViewModel. -->
-  <!-- A printer on the IEC bus (VIC-20, Plus/4); bound to a CbmViewModel. -->
-  <DataTemplate x:Key="CbmPrinterCard">
-    <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
-      <StackPanel>
-        <TextBlock Text="{Binding Loc[Emulator_PrinterTitle]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,8" />
-        <ComboBox AutomationProperties.AutomationId="CbmPrinterComboBox" ItemsSource="{Binding PrinterChoices}" DisplayMemberPath="Name"
-                  SelectedValuePath="Id" SelectedValue="{Binding PrinterId, Mode=TwoWay}" Margin="0,0,0,8" />
-        <TextBlock AutomationProperties.AutomationId="CbmPrinterStatusText" Text="{Binding PrinterStatusText}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8" />
-        <WrapPanel>
-          <Button AutomationProperties.AutomationId="CbmPrinterSaveButton" Content="{Binding Loc[Emulator_PrinterSave]}" Command="{Binding SavePrintoutAsCommand}" Padding="10,4" Margin="0,0,6,6" />
-          <Button AutomationProperties.AutomationId="CbmPrinterClearButton" Content="{Binding Loc[Emulator_PrinterNewSheet]}" Command="{Binding NewSheetCommand}" Padding="10,4" Margin="0,0,6,6" />
-        </WrapPanel>
-      </StackPanel>
-    </Border>
-  </DataTemplate>
-
   <DataTemplate x:Key="CbmCartridgeCard">
     <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
       <StackPanel>

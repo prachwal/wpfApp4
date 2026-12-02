@@ -1,4 +1,3 @@
-using System.IO;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Devices.Serial;
@@ -6,93 +5,90 @@ using WpfApp4.Services;
 
 namespace WpfApp4.Emu.Cbm.Hosting;
 
-/// <summary>A printer or plotter on the IEC bus, next to the 1541 (device 8), for the machines that have that bus.</summary>
+/// <summary>A printer or plotter on the IEC bus, next to the 1541 (device 8), for machines that have that bus.</summary>
 public abstract partial class CbmEmulatorSession
 {
-    private PrinterProfile? _printerProfile;
+    private readonly PrinterHost _printerHost;
     private IecPrinter? _printer;
 
-    /// <summary>True for a machine on the IEC bus (VIC-20, Plus/4); the PET uses IEEE-488 and keeps this false.</summary>
+    public event EventHandler? PrinterChanged;
+
+    private void OnPrinterHostChanged() => PrinterChanged?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>True for a machine on the IEC bus (VIC-20, Plus/4); the PET uses IEEE-488.</summary>
     public virtual bool SupportsIecPrinter => false;
+
+    public virtual bool SupportsIeeePrinter => false;
+
+    public bool SupportsPrinter => SupportsIecPrinter || SupportsIeeePrinter;
 
     public PrinterStatus? PrinterStatus
     {
         get
         {
-            lock (Sync)
-            {
-                return _printer is null || _printerProfile is null
-                    ? null
-                    : new PrinterStatus(_printerProfile.Id, _printerProfile.Name, _printerProfile.DeviceNumber, _printer.BytesReceived, _printer.Overflowed);
-            }
+            PrinterHostStatus? status = _printerHost.Status;
+            PrinterProfile? profile = _printerHost.Profile;
+            return status is null || profile is null
+                ? null
+                : new PrinterStatus(status.ProfileId, status.Name, profile.DeviceNumber, status.BytesReceived, status.Overflowed);
         }
     }
 
-    /// <summary>Puts the printer of the profile on the bus, replacing the one already there; null takes it away. False for an unknown profile or a machine without the bus.</summary>
     public bool SetPrinter(string? profileId)
     {
         lock (Sync)
         {
             PrinterProfile? profile = profileId is null ? null : PrinterProfiles.Find(profileId);
-            if (profileId is not null && profile is null) return false;
-            if (profile is not null && !SupportsIecPrinter) return false;
-            DetachPrinterUnsafe();
-            if (profile is null) return true;
-            _printerProfile = profile;
-            _printer = profile.Create();
-            AttachPrinterUnsafe();
-            return true;
+            if (profileId is not null && (profile is null || !profile.Transports.Contains(PrinterTransport))) return false;
+            if (profile is not null && !SupportsPrinter) return false;
+            return _printerHost.SetPrinter(profileId);
         }
     }
 
-    /// <summary>The pages of everything printed so far, drawn now; empty when nothing was printed.</summary>
-    public IReadOnlyList<PrintoutPage> RenderPrintout()
-    {
-        IecPrinter? printer;
-        PrinterProfile? profile;
-        lock (Sync)
-        {
-            printer = _printer;
-            profile = _printerProfile;
-        }
+    public IReadOnlyList<PrintoutPage> RenderPrintout() => _printerHost.RenderPrintout();
 
-        return printer is null || profile is null || printer.BytesReceived == 0 ? [] : printer.RenderPages(profile.Paper);
-    }
+    public byte[] RawPrintout() => _printerHost.RawPrintout();
 
-    /// <summary>The bytes the printer received.</summary>
-    public byte[] RawPrintout()
-    {
-        IecPrinter? printer;
-        lock (Sync) printer = _printer;
-        return printer?.RawData() ?? [];
-    }
-
-    /// <summary>Writes one PNG per page next to <paramref name="filePath"/> (<c>name-0001.png</c>...); empty when nothing was printed.</summary>
     public IReadOnlyList<string> SavePrintout(string filePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         return PrintoutExporter.SavePng(RenderPrintout(), filePath);
     }
 
-    public void ClearPrintout()
+    public void ClearPrintout() => _printerHost.Clear();
+
+    private void AttachPrinterFromHost(PrinterProfile? profile, PrintCapture? capture)
     {
-        IecPrinter? printer;
-        lock (Sync) printer = _printer;
-        printer?.Clear();
+        DetachPrinterUnsafe();
+        if (profile is null || capture is null) return;
+        AttachPrinterDeviceUnsafe(profile, capture);
     }
 
-    /// <summary>Puts the printer on the bus of the machine that was just built; every place that builds one calls this.</summary>
     private void AttachPrinterUnsafe()
     {
-        if (_printer is not null && _built?.Devices.TryGetValue("iec", out IDevice? bus) == true && bus is CbmIecBus iec)
-            iec.Attach(_printer);
+        if (_printerHost.Profile is { } profile && _printerHost.Capture is { } capture)
+            AttachPrinterDeviceUnsafe(profile, capture);
     }
 
     private void DetachPrinterUnsafe()
     {
+        DetachPrinterDeviceUnsafe();
+        _printer = null;
+    }
+
+    protected virtual void AttachPrinterDeviceUnsafe(PrinterProfile profile, PrintCapture capture)
+    {
+        _printer = profile.Create(capture);
+        if (_built?.Devices.TryGetValue("iec", out IDevice? bus) == true && bus is CbmIecBus iec)
+            iec.Attach(_printer);
+    }
+
+    protected virtual void DetachPrinterDeviceUnsafe()
+    {
         if (_printer is not null && _built?.Devices.TryGetValue("iec", out IDevice? bus) == true && bus is CbmIecBus iec)
             iec.Detach(_printer.PrimaryAddress);
-        _printer = null;
-        _printerProfile = null;
     }
+
+    private IReadOnlyList<PrintoutPage> RenderPrinterHost(PrinterProfile profile, PrintCapture capture) =>
+        profile.Kind == PrinterKind.Commodore1520 ? _printer?.RenderPages(profile.Paper) ?? [] : capture.RenderPages(profile);
 }

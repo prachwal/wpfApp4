@@ -25,16 +25,23 @@ public abstract partial class CbmViewModel :
     IConsoleKeyHandler,
     IEmulatorCopyExpansions,
     IEmulatorPrinterController,
+    IEmulatorPrinterNotifications,
     IEmulatorSerialHost
 {
     private const string DiskWriteExpansionId = "disk-write";
-    private const string PrinterExpansionPrefix = "printer-";
 
     private readonly CbmEmulatorSession _session;
     private readonly string _prefix;
     private readonly WinMmPcmPlayer? _player;
     private bool _allowDiskWrites;
     private readonly PrintoutPreviewViewModel _printout;
+
+    private IReadOnlyList<PrinterPanelChoice> PrinterExpansionChoices =>
+        [.. PrinterProfiles.For(_session.PrinterTransport).Select(profile => new PrinterPanelChoice(profile.Id, profile.Name))];
+
+    public override PrinterPanelViewModel? PrinterPanel { get; }
+
+    public event EventHandler? PrinterChanged;
 
     protected CbmViewModel(
         CbmEmulatorSession session,
@@ -53,7 +60,14 @@ public abstract partial class CbmViewModel :
         SerialLink link = new(serialDevices ?? []);
         session.SerialSocket.Link = link;
         Serial = new SerialPortViewModel(link, localizationService, () => session.HasSerialPort);
-        _printout = session.SupportsIecPrinter ? new PrintoutPreviewViewModel(this, localizationService) : PrintoutPreviewViewModel.Unavailable;
+        _printout = session.SupportsPrinter ? new PrintoutPreviewViewModel(this, localizationService) : PrintoutPreviewViewModel.Unavailable;
+        PrinterPanel = session.SupportsPrinter
+            ? new PrinterPanelViewModel(this, localizationService,
+                [.. PrinterProfiles.For(session.PrinterTransport).Select(profile => new PrinterPanelChoice(profile.Id, profile.Name))],
+                SetPrinterPanelSelection, "CbmPrinter", machineId,
+                titleKey: session.PrinterTransport == PrinterTransport.Ieee488 ? "Emulator_PrinterIeeeTitle" : "Emulator_PrinterTitle")
+            : null;
+        _session.PrinterChanged += OnSessionPrinterChanged;
 
         // Only the running application has a sound card to feed; tests read the samples themselves.
         if (Application.Current is not null)
@@ -109,23 +123,22 @@ public abstract partial class CbmViewModel :
     public IReadOnlyList<EmulatorExpansion> Expansions =>
     [
         .. HardwareExpansions,
-        .. SupportsPrinter ? PrinterProfiles.All.Select(profile => new EmulatorExpansion(PrinterExpansionPrefix + profile.Id, profile.Name,
-            true, _session.PrinterStatus?.ProfileId == profile.Id, null)) : [],
+        .. SupportsPrinter ? PrinterExpansionViewModel.CreateExpansions(PrinterExpansionChoices, true, _session.PrinterStatus?.ProfileId) : [],
         new EmulatorExpansion(DiskWriteExpansionId, Loc.GetString("Cbm_AllowDiskWrites"), true, AllowDiskWrites, null),
     ];
 
     /// <summary>The printers are devices of this copy, so the start page keeps the one that is attached.</summary>
     public IReadOnlyList<string> CopyExpansionIds =>
-        SupportsPrinter ? [.. PrinterProfiles.All.Select(profile => PrinterExpansionPrefix + profile.Id)] : [];
+        SupportsPrinter ? PrinterExpansionViewModel.CopyExpansionIds(PrinterExpansionChoices) : [];
 
     /// <summary>True for a machine on the IEC bus; the card of the printer is shown only then.</summary>
-    public bool SupportsPrinter => _session.SupportsIecPrinter;
+    public bool SupportsPrinter => _session.SupportsPrinter;
 
     /// <summary>A choice of the printer list: an empty id is no printer.</summary>
     public sealed record PrinterChoice(string Id, string Name);
 
     public IReadOnlyList<PrinterChoice> PrinterChoices =>
-        [new(string.Empty, Loc.GetString("Emulator_PrinterNone")), .. PrinterProfiles.All.Select(profile => new PrinterChoice(profile.Id, profile.Name))];
+        [new(string.Empty, Loc.GetString("Emulator_PrinterNone")), .. PrinterExpansionChoices.Select(profile => new PrinterChoice(profile.Id, profile.Name))];
 
     public string PrinterId
     {
@@ -156,6 +169,7 @@ public abstract partial class CbmViewModel :
     {
         _session.ClearPrintout();
         OnPropertyChanged(nameof(PrinterStatusText));
+        PrinterPanel?.Refresh();
     }
 
     private bool SetPrinter(string? profileId, bool attached)
@@ -170,31 +184,24 @@ public abstract partial class CbmViewModel :
         return success;
     }
 
-    [RelayCommand]
-    private void SavePrintoutAs()
+    private bool SetPrinterPanelSelection(string? profileId)
     {
-        if (_session.PrinterStatus is not { BytesReceived: > 0 })
-        {
-            StatusMessage = Loc.GetString("Emulator_PrinterNothing");
-            return;
-        }
-
-        SaveFileDialog dialog = new()
-        {
-            Title = Loc.GetString("Emulator_PrinterSaveTitle"),
-            Filter = "PNG Image (*.png)|*.png",
-            DefaultExt = ".png",
-            FileName = string.Create(CultureInfo.InvariantCulture, $"{MachineId}-printout-{DateTime.Now:yyyyMMdd-HHmmss}.png")
-        };
-
-        if (FileDialogs.Show(dialog))
-        {
-            StatusMessage = Loc.Format("Emulator_PrinterSavedFormat", _session.SavePrintout(dialog.FileName).Count);
-        }
+        bool success = string.IsNullOrEmpty(profileId)
+            ? _session.PrinterStatus is null || _session.SetPrinter(null)
+            : SetPrinter(profileId, true);
+        OnPropertyChanged(nameof(PrinterId));
+        OnPropertyChanged(nameof(PrinterStatusText));
+        OnPropertyChanged(nameof(Expansions));
+        return success;
     }
 
+    private void OnSessionPrinterChanged(object? sender, EventArgs e) => PrinterChanged?.Invoke(this, EventArgs.Empty);
+
     [RelayCommand]
-    private void NewSheet() => ClearPrintout();
+    private void SavePrintoutAs() => PrinterPanel?.SavePrintoutAsCommand.Execute(null);
+
+    [RelayCommand]
+    private void NewSheet() => PrinterPanel?.NewSheetCommand.Execute(null);
 
     /// <summary>Removable hardware of the machine, besides the permission to write disks.</summary>
     protected virtual IEnumerable<EmulatorExpansion> HardwareExpansions => [];
@@ -264,10 +271,8 @@ public abstract partial class CbmViewModel :
 
     public bool SetExpansionAttached(string id, bool attached)
     {
-        if (id.StartsWith(PrinterExpansionPrefix, StringComparison.OrdinalIgnoreCase))
-        {
-            return SetPrinter(id[PrinterExpansionPrefix.Length..], attached);
-        }
+        if (PrinterExpansionViewModel.IsPrinterExpansion(id))
+            return PrinterExpansionViewModel.SetAttached(id, attached, SetPrinter);
 
         if (!string.Equals(id, DiskWriteExpansionId, StringComparison.OrdinalIgnoreCase))
         {
@@ -447,6 +452,8 @@ public abstract partial class CbmViewModel :
     {
         if (disposing)
         {
+            _session.PrinterChanged -= OnSessionPrinterChanged;
+            PrinterPanel?.Dispose();
             Settings.SettingsChanged -= OnSettingsChanged;
             _player?.Dispose();
             Serial.Dispose();
