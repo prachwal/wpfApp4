@@ -740,6 +740,61 @@
         "Drukarki printer-mps801 i printer-mps803 są opcjonalne na IEEE-488, adres 4; profile przybliżają rodzinę 4022/4023/8023 i obsługują zwykły tekst kanału wtórnego 0.",
         "Stan dyskietki, kasety, klawiatury i trwającej transmisji IEEE-488 nie trafia do save state."
       ]
+    },
+    {
+      "machineId": "pc",
+      "displayName": "IBM PC 5150 / XT 5160",
+      "module": "WpfApp4.Modules.Pc",
+      "cpu": "Intel 8088 (4,77 MHz)",
+      "video": "CGA, MDA, Hercules, EGA (wybór w profilu)",
+      "audio": "głośnik PC (PIT 8253 + PPI)",
+      "models": [
+        "ibm-pc-5150-cga",
+        "ibm-pc-5150-mda",
+        "ibm-pc-5150-hercules",
+        "ibm-pc-5150-ega",
+        "ibm-pc-xt-5160-cga",
+        "ibm-pc-xt-5160-mda",
+        "ibm-pc-xt-5160-hercules",
+        "ibm-pc-xt-5160-ega"
+      ],
+      "mediaFormats": [
+        ".img",
+        ".ima",
+        ".dsk",
+        ".raw"
+      ],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "partial",
+        "keyboardAndCommandBar": "partial",
+        "gamepadJoystickMapping": "n/a",
+        "winMmAudioWithUserSettings": "missing",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "missing",
+        "monochromePhosphorFilter": "implemented",
+        "saveStatesF5F9": "missing",
+        "cpuRamDebugger": "partial"
+      },
+      "platformSpecificTodo": [
+        "Zapis stanu wymaga migawki RAM, PIC, PIT, PPI, DMA, FDC, wideo (CGA/MDA/Hercules/EGA), XT-IDE i rejestrów 8088; teraz zwraca odmowę.",
+        "Głośnik PC (PcSpeaker, PIT kanał 2) nie jest podpięty pod WinMM ani pod ustawienia dźwięku.",
+        "Brak źródła dźwięku do nagrywania WAV (patrz głośnik PC).",
+        "Obraz 640x400 (kwadratowe piksele), bez korekcji proporcji 4:3 jak na monitorze CGA; skanlinie i fazowanie z bazy.",
+        "Klawiatura: tylko znaki ASCII (PcBus.TypeCharacter); klawisze funkcyjne, strzałki i Alt/Ctrl z klawiatury hosta nie są mapowane.",
+        "Debuger: rejestry i breakpointy po IP, pamięć tylko 64 KB dolnych (adresy fizyczne); brak deasemblera 8088 (surowe bajty).",
+        "Profile: 5150 i XT 5160 (ten sam rdzeń i BIOS GLaBIOS 8 KB; brak lokalnego XT BIOS). EGA bez option ROM-u: BIOS nie wykrywa karty EGA.",
+        "Reset jest zimnym startem: RAM czyszczony, POST od nowa (brak ciepłego resetu)."
+      ]
     }
   ],
   "futureMachinesFromWpfApp": [

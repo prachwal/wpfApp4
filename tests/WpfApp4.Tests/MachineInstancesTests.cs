@@ -77,7 +77,7 @@ public sealed class MachineInstancesTests
     {
         using ServiceProvider provider = BuildProvider(new MemorySettings());
         MachineInstances machines = provider.GetRequiredService<MachineInstances>();
-        Assert.Equal(13, machines.Available.Count);
+        Assert.Equal(14, machines.Available.Count);
 
         foreach (ModuleNavigationDescriptor type in machines.Available)
         {
@@ -279,6 +279,22 @@ public sealed class MachineInstancesTests
         Assert.False((await Call(restoredServer, "emulator_control",
             $$"""{"action":"set_expansion","machineId":"c64-2","expansionId":"{{id}}","attached":false}""")).IsError);
         Assert.All(settings.Current.Machines, saved => Assert.Null(saved.Expansions));
+    }
+
+    [Theory]
+    [InlineData("msx", "printer-fx80")]
+    [InlineData("msx", "printer-fx100")]
+    public void LegacyExpansionStrings_StillRestore(string moduleId, string expansion)
+    {
+        // Settings written before the catalog existed keep their ids and must still attach the device.
+        MemorySettings settings = new();
+        _ = settings.UpdateAsync(current => current with { Machines = [new MachineSetting(moduleId, 1, null, expansion)] });
+
+        using ServiceProvider provider = BuildProvider(settings);
+        MachineInstances machines = provider.GetRequiredService<MachineInstances>();
+        IEmulatorExpansionController controller = (IEmulatorExpansionController)machines.Open(machines.Items.Single());
+
+        Assert.True(controller.Expansions.Single(e => e.Id == expansion).IsAttached);
     }
 
     private static McpServerHostedService CreateServer(ServiceProvider provider, MachineInstances machines) =>

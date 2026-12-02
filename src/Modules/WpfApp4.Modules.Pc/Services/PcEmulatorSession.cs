@@ -1,0 +1,491 @@
+using System.IO;
+using System.Text;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Cpu.I8086;
+using WpfApp4.Emu.Machines.Pc;
+using WpfApp4.Emu.Runtime;
+using WpfApp4.Emu.Runtime.Profiles;
+using WpfApp4.RasterDisplay.Glyphs;
+using WpfApp4.Services;
+
+namespace WpfApp4.Modules.Pc.Services;
+
+/// <summary>
+/// Thread-safe host of the IBM PC/XT: the machine is built from the selected profile and the ROM in
+/// <c>roms/ibm-pc-5150/</c>, stepped at 60 Hz, drawn into a 640x400 picture, and debugged through the CPU registers.
+/// Media (floppies, XT-IDE hard disk) lives in <see cref="PcEmulatorSession.Media.cs"/>.
+/// </summary>
+public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineDebugSession, IMediaHolder, IDisposable
+{
+    public const int FramesPerSecond = 60;
+    public const int ScreenWidth = 640;
+    public const int ScreenHeight = 400;
+    public const string BiosFile = "ibm-pc-5150-glabios.rom";
+    public const string XtIdeRomFile = "XTIDE_UNIVERSAL_BIOS_r625_XT_300H.ROM";
+    public const string RomFolder = "ibm-pc-5150";
+    private const int RomLength = 0x2000;
+    private const int SliceCycles = 1024;
+    private const uint Background = 0xFF000000;
+
+    /// <summary>Resource keys of the errors a session reports (the view model shows them in the user's language).</summary>
+    public const string ErrorNoMachine = "Pc_Error_NoMachine";
+    public const string ErrorNoHardDisk = "Pc_Error_NoHardDisk";
+    public const string ErrorReadOnlyFile = "Pc_Error_ReadOnlyFile";
+
+    private readonly Lock _sync = new();
+    private readonly Func<string, string?> _findRom;
+    private readonly HashSet<ushort> _breakpoints = [];
+    private readonly PcFrameRenderer _renderer = new(BuiltInRetroFont.Instance);
+    private readonly string?[] _floppyPaths = new string?[2];
+    private readonly bool[] _floppyWritable = new bool[2];
+    private string? _hardDiskPath;
+    private bool _hardDiskWritable;
+    private PcProfile _profile = PcProfiles.Find(PcProfiles.DefaultId)!;
+    private PcBuild? _build;
+    private long _version;
+    private long _totalCycles;
+
+    public PcEmulatorSession()
+        : this(FindLocalRom)
+    {
+    }
+
+    public PcEmulatorSession(Func<string, string?> findRom)
+    {
+        _findRom = findRom ?? throw new ArgumentNullException(nameof(findRom));
+        MediaLocks.Register(this);
+    }
+
+    /// <summary>The last media error as a resource key or a message; null after one that worked.</summary>
+    public string? LastError { get; private set; }
+
+    public int FrameWidth => ScreenWidth;
+
+    public int FrameHeight => ScreenHeight;
+
+    int IRasterMachineSession.FramesPerSecond => FramesPerSecond;
+
+    public int ClockHz => (int)PcMachine.ClockHz;
+
+    public string CpuArchitecture => "Intel 8088";
+
+    public long TotalCycles
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _totalCycles;
+            }
+        }
+    }
+
+    public bool BreakpointHit { get; private set; }
+
+    public IReadOnlyList<EmulatorProfileInfo> Profiles { get; } =
+        [.. PcProfiles.All.Select(profile => new EmulatorProfileInfo(profile.Id, profile.DisplayName))];
+
+    public string SelectedProfileId => _profile.Id;
+
+    /// <summary>The selected profile's card, for the screen (monochrome or colour).</summary>
+    public bool IsMonochrome => _profile.IsMonochrome;
+
+    /// <summary>Whether the BIOS file is in <c>roms/ibm-pc-5150/</c>; without it no machine can start.</summary>
+    public bool HasBios => RomAvailable(BiosFile);
+
+    public bool XtIdeRomAvailable => RomAvailable(XtIdeRomFile);
+
+    /// <summary>True after HLT with interrupts off: only a reset or an interrupt from a device wakes the 8088.</summary>
+    public bool IsHalted
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _build?.Cpu.Halted ?? false;
+            }
+        }
+    }
+
+    /// <summary>The XT-IDE card is fitted in the machine's expansion slot (extension <c>hdc</c>).</summary>
+    public bool HasXtIde { get; private set; }
+
+    /// <summary>Builds the machine when it does not exist yet. False when the BIOS is missing.</summary>
+    bool IMachineDebugSession.EnsureInitialized()
+    {
+        lock (_sync)
+        {
+            return EnsureBuiltUnsafe();
+        }
+    }
+
+    /// <summary>Switches profile and builds the machine again; media stay in their drives.</summary>
+    public bool SelectProfile(string profileId)
+    {
+        if (PcProfiles.Find(profileId) is not { } profile)
+        {
+            return false;
+        }
+
+        lock (_sync)
+        {
+            _profile = profile;
+            DisposeBuildUnsafe();
+            _ = EnsureBuiltUnsafe();
+        }
+
+        return true;
+    }
+
+    /// <summary>Switching on: the machine starts from scratch, RAM included.</summary>
+    public void PowerCycle()
+    {
+        lock (_sync)
+        {
+            DisposeBuildUnsafe();
+            _ = EnsureBuiltUnsafe();
+        }
+    }
+
+    /// <summary>The reset button is a cold start here: the BIOS runs its power-on test again and RAM is cleared.</summary>
+    public void Reset() => PowerCycle();
+
+    /// <summary>
+    /// Fits or removes the XT-IDE card. The machine takes the change when it is reset (the view model does that as the
+    /// expansion requires), so the device is not swapped under a running frame.
+    /// </summary>
+    public void SetXtIde(bool fitted)
+    {
+        lock (_sync)
+        {
+            if (HasXtIde == fitted)
+            {
+                return;
+            }
+
+            HasXtIde = fitted;
+            // Disposing the build releases the image the drive still holds; ejecting first would leave it open.
+            DisposeBuildUnsafe();
+            if (!fitted)
+            {
+                EjectHardDiskUnsafe();
+            }
+        }
+    }
+
+    public bool StepFrame()
+    {
+        lock (_sync)
+        {
+            BreakpointHit = false;
+            if (!EnsureBuiltUnsafe())
+            {
+                return false;
+            }
+
+            var machine = _build!.Built.Machine;
+            long budget = ClockHz / FramesPerSecond;
+            long executed = 0;
+            while (executed < budget && !BreakpointHit)
+            {
+                long cycles = _breakpoints.Count > 0
+                    ? machine.RunInstruction()
+                    : machine.Run(Math.Min(SliceCycles, budget - executed), CancellationToken.None).CyclesExecuted;
+                if (cycles <= 0)
+                {
+                    break;
+                }
+
+                executed += cycles;
+                BreakpointHit = _breakpoints.Contains(_build.Cpu.InstructionPointer);
+            }
+
+            _totalCycles += executed;
+            _version++;
+            return BreakpointHit;
+        }
+    }
+
+    public void StepInstruction()
+    {
+        lock (_sync)
+        {
+            BreakpointHit = false;
+            if (!EnsureBuiltUnsafe())
+            {
+                return;
+            }
+
+            _totalCycles += _build!.Built.Machine.RunInstruction();
+            _version++;
+        }
+    }
+
+    /// <summary>Queues keys for the keyboard; a line feed is dropped, a return presses Enter.</summary>
+    public bool TypeText(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        lock (_sync)
+        {
+            if (!EnsureBuiltUnsafe())
+            {
+                return false;
+            }
+
+            foreach (char c in text)
+            {
+                if (c is '\n' or > '\u007F')
+                {
+                    continue;
+                }
+
+                _build!.Bus.TypeCharacter((byte)c);
+            }
+
+            return true;
+        }
+    }
+
+    public string ReadScreenText()
+    {
+        lock (_sync)
+        {
+            if (_build is null)
+            {
+                return string.Empty;
+            }
+
+            return _renderer.ReadText(_build.Video);
+        }
+    }
+
+    public bool TryRender(ref long lastVersion, Span<uint> bgra)
+    {
+        if (bgra.Length != ScreenWidth * ScreenHeight)
+        {
+            throw new ArgumentException("The buffer must hold one frame.", nameof(bgra));
+        }
+
+        lock (_sync)
+        {
+            if (lastVersion == _version)
+            {
+                return false;
+            }
+
+            lastVersion = _version;
+            if (_build is null)
+            {
+                bgra.Fill(Background);
+            }
+            else
+            {
+                _renderer.Render(_build.Video, _profile.IsMonochrome, bgra);
+            }
+
+            return true;
+        }
+    }
+
+    public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
+    {
+        lock (_sync)
+        {
+            if (_build is null)
+            {
+                return [];
+            }
+
+            List<CpuRegisterSnapshot> registers = [];
+            foreach (RegisterValue register in _build.Cpu.Registers)
+            {
+                registers.Add(new CpuRegisterSnapshot(register.Name, (uint)register.Value, register.Bits));
+            }
+
+            return registers;
+        }
+    }
+
+    /// <summary>One line of the 8088 registers for the debugger.</summary>
+    public string? FormatRegisters(IReadOnlyList<CpuRegisterSnapshot> registers)
+    {
+        ArgumentNullException.ThrowIfNull(registers);
+        StringBuilder text = new();
+        foreach (CpuRegisterSnapshot register in registers)
+        {
+            if (text.Length > 0)
+            {
+                text.Append(' ');
+            }
+
+            text.Append(register.Name).Append('=').Append(register.Value.ToString("X4", System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>Bytes from the memory of the first 64 KB (physical addresses); the 8088 has no disassembler yet, so these are raw bytes.</summary>
+    public byte[] ReadMemory(ushort address, int length)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
+        byte[] bytes = new byte[length];
+        lock (_sync)
+        {
+            if (_build is null)
+            {
+                return bytes;
+            }
+
+            for (int i = 0; i < length; i++)
+            {
+                bytes[i] = _build.Bus.Read((uint)(address + i) & 0xFFFF);
+            }
+        }
+
+        return bytes;
+    }
+
+    public string DisassembleAt(ushort address, int instructionCount)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(instructionCount);
+        const int bytesPerLine = 16;
+        byte[] bytes = ReadMemory(address, Math.Min(instructionCount * 4, 0x1000));
+        StringBuilder text = new();
+        for (int offset = 0; offset < bytes.Length; offset += bytesPerLine)
+        {
+            _ = text.Append((ushort)(address + offset)).Append(':');
+            for (int i = offset; i < Math.Min(offset + bytesPerLine, bytes.Length); i++)
+            {
+                _ = text.Append(' ').Append(bytes[i].ToString("X2", System.Globalization.CultureInfo.InvariantCulture));
+            }
+
+            _ = text.AppendLine();
+        }
+
+        return text.ToString();
+    }
+
+    public bool ToggleBreakpoint(ushort address)
+    {
+        lock (_sync)
+        {
+            if (_breakpoints.Remove(address))
+            {
+                return false;
+            }
+
+            return _breakpoints.Add(address);
+        }
+    }
+
+    public void ClearBreakpoints()
+    {
+        lock (_sync)
+        {
+            _breakpoints.Clear();
+        }
+    }
+
+    /// <summary>Breakpoints match the instruction pointer (IP), in any segment.</summary>
+    public IReadOnlyList<ushort> GetBreakpoints()
+    {
+        lock (_sync)
+        {
+            return [.. _breakpoints.Order()];
+        }
+    }
+
+    /// <summary>Save states need the state of every chip, which is not in the snapshot format yet.</summary>
+    public byte[] SaveState() => throw new NotSupportedException("IBM PC save states are not implemented yet.");
+
+    public void LoadState(byte[] data) => throw new NotSupportedException("IBM PC save states are not implemented yet.");
+
+    public void Dispose()
+    {
+        MediaLocks.Unregister(this);
+        lock (_sync)
+        {
+            DisposeBuildUnsafe();
+        }
+    }
+
+    private bool RomAvailable(string fileName) => _findRom(fileName) is { } path && new FileInfo(path).Length == RomLength;
+
+    /// <summary>Builds the machine unless it exists. False when the BIOS is missing (the screen stays blank).</summary>
+    private bool EnsureBuiltUnsafe()
+    {
+        if (_build is not null)
+        {
+            return true;
+        }
+
+        byte[]? bios = ReadRom(BiosFile);
+        if (bios is null)
+        {
+            LastError = ErrorNoMachine;
+            return false;
+        }
+
+        ReadOnlyMemory<byte> xtIdeRom = HasXtIde && ReadRom(XtIdeRomFile) is { } xtIde ? xtIde : default;
+        var built = PcMachine.Create(PcProfiles.ToMachineProfile(_profile), bios, PcProfiles.Hardware(_profile, HasXtIde), default, xtIdeRom);
+        _build = new PcBuild(built,
+            (WpfApp4.Emu.Cpu.I8086.Cpu8086)built.Machine.Cpu,
+            (PcBus)built.Devices["bus"],
+            built.Devices["video"]);
+        ReattachMediaUnsafe();
+        return true;
+    }
+
+    private void DisposeBuildUnsafe()
+    {
+        if (_build is null)
+        {
+            return;
+        }
+
+        _build.Dispose();
+        _build = null;
+    }
+
+    private byte[]? ReadRom(string fileName)
+    {
+        try
+        {
+            return _findRom(fileName) is { } path && new FileInfo(path).Length == RomLength ? File.ReadAllBytes(path) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static string? FindLocalRom(string fileName)
+    {
+        for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        {
+            string candidate = Path.Combine(directory.FullName, "roms", RomFolder, fileName);
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The built machine and the parts the session talks to.</summary>
+    private sealed class PcBuild(BuiltMachine built, WpfApp4.Emu.Cpu.I8086.Cpu8086 cpu, PcBus bus, WpfApp4.Emu.Abstractions.IDevice video) : IDisposable
+    {
+        public BuiltMachine Built { get; } = built;
+        public WpfApp4.Emu.Cpu.I8086.Cpu8086 Cpu { get; } = cpu;
+        public PcBus Bus { get; } = bus;
+        public WpfApp4.Emu.Abstractions.IDevice Video { get; } = video;
+
+        public WpfApp4.Emu.Devices.Fdc.FloppyDriveSet Floppy => (WpfApp4.Emu.Devices.Fdc.FloppyDriveSet)Built.Devices["floppy"];
+
+        public XtIdeController? Xt => Built.Devices.TryGetValue("hdc", out var device) ? (XtIdeController)device : null;
+
+        public void Dispose() => Xt?.Drive.Dispose();
+    }
+}

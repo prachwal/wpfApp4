@@ -1,0 +1,234 @@
+using System.IO;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Modules.Pc.Services;
+using WpfApp4.Services;
+using Xunit;
+
+namespace WpfApp4.Modules.Pc.Tests;
+
+public sealed class PcEmulatorSessionTests : IDisposable
+{
+    // MOV AX,B800h / MOV ES,AX / MOV BYTE ES:[0],'H' / MOV BYTE ES:[1],07h / HLT
+    internal static readonly byte[] WriteHello = [0xB8, 0x00, 0xB8, 0x8E, 0xC0, 0x26, 0xC6, 0x06, 0x00, 0x00, 0x48, 0x26, 0xC6, 0x06, 0x01, 0x00, 0x07, 0xF4];
+
+    private readonly string _folder = Directory.CreateTempSubdirectory("pc-session").FullName;
+    private readonly List<PcEmulatorSession> _sessions = [];
+
+    public void Dispose()
+    {
+        foreach (PcEmulatorSession session in _sessions)
+        {
+            session.Dispose();
+        }
+
+        Directory.Delete(_folder, recursive: true);
+    }
+
+    internal string BiosPath { get; private set; } = string.Empty;
+
+    /// <summary>A session whose BIOS file is the test program (or no BIOS at all when <paramref name="withBios"/> is false).</summary>
+    internal PcEmulatorSession Session(bool withBios = true, byte[]? program = null)
+    {
+        if (withBios)
+        {
+            BiosPath = Path.Combine(_folder, $"bios-{Guid.NewGuid():N}.rom");
+            File.WriteAllBytes(BiosPath, TestBios(program ?? WriteHello));
+        }
+
+        string bios = BiosPath;
+        PcEmulatorSession session = new(name => withBios && name == PcEmulatorSession.BiosFile ? bios : null);
+        _sessions.Add(session);
+        return session;
+    }
+
+    internal string NewFile(string name, int length)
+    {
+        string path = Path.Combine(_folder, name);
+        File.WriteAllBytes(path, new byte[length]);
+        return path;
+    }
+
+    /// <summary>8 KiB BIOS: the program at its start (FE000h) and the reset jump at FFFF0h.</summary>
+    internal static byte[] TestBios(byte[] program)
+    {
+        byte[] bios = new byte[0x2000];
+        Array.Fill(bios, (byte)0xF4);
+        program.CopyTo(bios, 0);
+        // JMP FAR F000:E000 at the reset vector FFFF0h (offset 1FF0h of the BIOS image).
+        bios[0x1FF0] = 0xEA;
+        bios[0x1FF1] = 0x00;
+        bios[0x1FF2] = 0xE0;
+        bios[0x1FF3] = 0x00;
+        bios[0x1FF4] = 0xF0;
+        return bios;
+    }
+
+    [Fact]
+    public void WithoutBios_NoMachine_AndTheScreenStaysBlank()
+    {
+        PcEmulatorSession session = Session(withBios: false);
+
+        Assert.False(session.HasBios);
+        session.PowerCycle();
+        Assert.False(session.StepFrame());
+        Assert.Equal(string.Empty, session.ReadScreenText());
+
+        long version = -1;
+        uint[] frame = new uint[PcEmulatorSession.ScreenWidth * PcEmulatorSession.ScreenHeight];
+        Assert.True(session.TryRender(ref version, frame));
+        Assert.All(frame, pixel => Assert.Equal(0xFF000000u, pixel));
+    }
+
+    [Fact]
+    public void BiosProgram_WritesToTheScreen_OnTheFirstFrame()
+    {
+        PcEmulatorSession session = Session();
+
+        session.PowerCycle();
+        _ = session.StepFrame();
+
+        Assert.StartsWith("H", session.ReadScreenText(), StringComparison.Ordinal);
+        Assert.True(session.IsHalted);
+    }
+
+    [Fact]
+    public void TextFrame_DrawsTheGlyphInTheLightGrayOfTheAttribute()
+    {
+        PcEmulatorSession session = Session();
+        session.PowerCycle();
+        _ = session.StepFrame();
+
+        long version = -1;
+        uint[] frame = new uint[PcEmulatorSession.ScreenWidth * PcEmulatorSession.ScreenHeight];
+        Assert.True(session.TryRender(ref version, frame));
+        // The attribute 07h is light gray on black; the H in cell 0 has ink pixels and paper pixels.
+        Assert.Contains(0xFFAAAAAAu, frame);
+        Assert.Contains(0xFF000000u, frame);
+        Assert.False(session.TryRender(ref version, frame), "an unchanged frame is not drawn again");
+    }
+
+    [Fact]
+    public void Profiles_ListEveryModelWithEveryCard()
+    {
+        PcEmulatorSession session = Session(withBios: false);
+
+        Assert.Equal(8, session.Profiles.Count);
+        Assert.Equal(8, session.Profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count());
+        Assert.Contains(session.Profiles, p => p.Id == "ibm-pc-xt-5160-ega");
+        Assert.Equal(PcProfilesDefault, session.SelectedProfileId);
+    }
+
+    private const string PcProfilesDefault = "ibm-pc-5150-cga";
+
+    [Fact]
+    public void SelectProfile_SwitchesTheCard_AndRejectsUnknownIds()
+    {
+        PcEmulatorSession session = Session();
+        session.PowerCycle();
+
+        Assert.True(session.SelectProfile("ibm-pc-5150-mda"));
+        Assert.Equal("ibm-pc-5150-mda", session.SelectedProfileId);
+        Assert.True(session.IsMonochrome);
+        Assert.False(session.SelectProfile("ibm-pc-5150-vga"));
+        Assert.Equal("ibm-pc-5150-mda", session.SelectedProfileId);
+    }
+
+    [Fact]
+    public void Floppy_InsertAndEject_ShowInMediaInUse()
+    {
+        PcEmulatorSession session = Session();
+        string disk = NewFile("boot.img", 368640);
+
+        Assert.True(session.InsertDisk(disk, 0));
+        Assert.Equal(Path.GetFullPath(disk), session.FloppyPath(0));
+        IMediaHolder holder = session;
+        MediaUse use = Assert.Single(holder.MediaInUse);
+        Assert.Equal("drive-a", use.Slot);
+        Assert.False(use.Writable);
+
+        Assert.True(session.EjectDisk(0));
+        Assert.Null(session.FloppyPath(0));
+        Assert.Empty(holder.MediaInUse);
+    }
+
+    [Fact]
+    public void Floppy_WritableImage_CannotBeTakenByAnotherMachine()
+    {
+        PcEmulatorSession first = Session();
+        PcEmulatorSession second = Session();
+        string disk = NewFile("shared.img", 368640);
+        Assert.True(first.InsertDisk(disk, 0));
+        Assert.True(first.SetFloppyWritable(0, true));
+
+        Assert.False(second.InsertDisk(disk, 0));
+        Assert.Equal(MediaInUseException.MessageKey, second.LastError);
+        Assert.Null(second.FloppyPath(0));
+    }
+
+    [Fact]
+    public void Floppy_NotAnImageOfAnyFormat_IsRefusedWithTheReason()
+    {
+        PcEmulatorSession session = Session();
+        string junk = NewFile("junk.img", 1000);
+
+        Assert.False(session.InsertDisk(junk, 0));
+        Assert.False(string.IsNullOrEmpty(session.LastError));
+        Assert.Null(session.FloppyPath(0));
+    }
+
+    [Fact]
+    public void HardDisk_NeedsTheXtIdeCard()
+    {
+        PcEmulatorSession session = Session();
+        string image = NewFile("dos.img", 2064384);
+
+        Assert.False(session.InsertHardDisk(image, writable: true));
+        Assert.Equal(PcEmulatorSession.ErrorNoHardDisk, session.LastError);
+        Assert.Null(session.DescribeHardDisk());
+    }
+
+    [Fact]
+    public void HardDisk_WithTheCard_InsertsAndDescribesTheImage()
+    {
+        PcEmulatorSession session = Session();
+        session.SetXtIde(true);
+        string image = NewFile("dos.img", 2064384); // 4 cylinders of 16 heads x 63 sectors
+
+        Assert.True(session.InsertHardDisk(image, writable: true));
+        EmulatorHardDisk? disk = session.DescribeHardDisk();
+        Assert.NotNull(disk);
+        Assert.Equal("dos.img", disk.ImageName);
+        Assert.True(disk.IsWritable);
+        Assert.True(disk.IsConnected);
+        Assert.Contains(((IMediaHolder)session).MediaInUse, use => use.Slot == PcEmulatorSession.HardDiskSlot && use.Writable);
+
+        session.SetXtIde(false);
+        Assert.Null(session.DescribeHardDisk());
+        Assert.Empty(((IMediaHolder)session).MediaInUse);
+    }
+
+    [Fact]
+    public void Registers_AndBreakpoints_ReachTheDebugger()
+    {
+        PcEmulatorSession session = Session();
+        session.PowerCycle();
+
+        var registers = session.ReadRegisters();
+        Assert.Contains(registers, r => r.Name == "AX" && r.BitWidth == 16);
+        Assert.Contains("AX=", session.FormatRegisters(registers), StringComparison.Ordinal);
+
+        Assert.True(session.ToggleBreakpoint(0x0000));
+        Assert.Equal([(ushort)0], session.GetBreakpoints());
+        Assert.False(session.ToggleBreakpoint(0x0000));
+        Assert.Empty(session.GetBreakpoints());
+        Assert.Equal(4, session.ReadMemory(0, 4).Length);
+    }
+
+    [Fact]
+    public void SaveState_IsRefusedUntilTheChipsHaveSnapshots()
+    {
+        PcEmulatorSession session = Session();
+        Assert.Throws<NotSupportedException>(() => session.SaveState());
+        Assert.Throws<NotSupportedException>(() => session.LoadState([]));
+    }
+}

@@ -1,0 +1,72 @@
+# Architektura WpfApp4 w skrócie
+
+Ok. 173 tys. linii C# (127 tys. kod, 45 tys. testy) + 8,6 tys. XAML. Ten plik to mapa: co jest czym i od czego zależy.
+
+## 1. Cztery warstwy (zależności idą tylko w dół)
+
+```
+ Aplikacja        src/WpfApp4                 okno główne, serwer MCP, ustawienia, ładowanie modułów
+     │
+ Moduły UI        src/Modules/*               po jednym na maszynę lub funkcję: widoki + ViewModel
+     │
+ Kontrakty        src/WpfApp4.Abstractions    wspólne interfejsy aplikacji (nawigacja, język, rozszerzenia)
+     │
+ Emulacja         src/Emulation/*             procesory, maszyny, układy, nośniki, muzyka — bez WPF
+```
+
+Zasada: **emulacja nie zna WPF**, moduł UI nie zawiera logiki sprzętu. Dzięki temu emulację da się testować bez okna.
+
+## 2. Co jest w emulacji (~79 tys. linii, ponad połowa projektu)
+
+| Rodzaj | Projekty `WpfApp4.Emu.*` | Rola |
+|---|---|---|
+| Procesory | `Cpu.Mos6502`, `Cpu.Z80`, `Cpu.I8080`, `Cpu.M6809`, `Cpu.I8086` (w imporcie) | sam procesor, bez maszyny |
+| Maszyny | `Machines.C64`, `Vic20`, `Pet`, `Plus4`, `Atari800`, `ZxSpectrum`, `Msx`, `Cpc`, `Cpm`, `Kaypro`, `Trs80`, `Apple1`, `Console6502`, `Machines.Pc` (IBM PC/XT, jądro z importu T11) | procesor + pamięć + układy = komputer |
+| Układy wspólne | `Devices.C64`, `Devices.Ay`, `Devices.Printers`, `Devices.Pc` (PIC, PIT, PPI, DMA, głośnik, POST; import T11) | współdzielone przez kilka maszyn |
+| Nośniki | `Media.Commodore`, `Media.Amstrad`, `Media.Pc` | dyskietki, taśmy, obrazy |
+| Muzyka | `Music.Sid`, `Ay`, `AdLib`, `Trackers`, `Contracts` | odtwarzacz muzyki |
+| Wspólne | `Emu.Abstractions`, `Emu.Runtime`, `Cbm.Hosting` | kontrakty emulacji, pętla uruchomieniowa |
+| Karty PC (nowe) | `Machines.Pc.Configuration` | opis kart, zasobów i plansz x86 |
+
+## 3. Jak działa jedna maszyna
+
+1. Moduł (np. `Modules.Vic20`) rejestruje **scoped** sesję i ViewModel.
+2. `MachineInstances` tworzy kopie: tę samą maszynę można dodać wiele razy (`vic20`, `vic20-2`).
+3. Kafelek na stronie startowej pojawia się, gdy ViewModel implementuje `IEmulatorRuntimeController`.
+4. Sterowanie z zewnątrz idzie przez serwer MCP (`emulator_control`, `machines_control` …), a nie przez osobne ścieżki.
+
+## 4. Rozszerzenia (drukarka, sieć, joystick) — nowy mechanizm
+
+Wcześniej każda maszyna miała własny kod przełączania urządzeń. Teraz:
+
+- **Definicja** (`ExpansionDefinition`) = id, magistrala, nazwy, czy wymaga resetu. Jedno miejsce na rozszerzenie.
+- **`ExpansionSet`** trzyma stan, robi reset gdy trzeba i zgłasza zmianę (zapis do ustawień robi się sam).
+- **Katalog** (`ExpansionInfo`) jest źródłem listy dla UI i opisu narzędzi MCP.
+- Stan: wdrożone na **MSX** (pilot) i **IBM PC** (`hdc`, `drive-a-write`, `drive-b-write`); reszta maszyn do migracji (plan: `declarative-extensions-design.md`).
+
+## 5. Karty i zasoby (pod x86)
+
+Komputery PC to płyta + sloty + karty z zasobami (porty, IRQ, DMA, pamięć). Warstwa kart:
+
+- opisuje płyty, karty i ich zasoby (`MachineConfigurationContracts`),
+- sprawdza konflikty (`ConfigurationValidator`: IRQ, porty, DMA, zajęty slot…),
+- ma gotowe presety w JSON (`Pc.Configuration/Presets`, 18 szt.).
+
+Zrobione: model, walidator, katalog PC, format plików (K1–K3). Moduł `Modules.Pc` (T11 etap 2) bierze z katalogu identyfikatory i nazwy kart (`hdc`) do `ExpansionDefinition`; karta graficzna jest częścią profilu, nie rozszerzeniem. Zostaje: ustawienia per kopia i narzędzie MCP `machine_configure` (K4–K6). Plan: `card-resource-layer-design.md`.
+
+## 6. Jakość
+
+- Budowanie: 0 ostrzeżeń, 0 błędów. Testy: 37 projektów, 2315 zaliczonych, 9 pominiętych (brak ROM-ów).
+- ROM-ów **nigdy** nie ma w repo (testy bez nich się pomijają).
+- Każda zmiana w maszynie aktualizuje `machine-capabilities-checklist.json` i `machines-roadmap.md`.
+
+## 7. Gdzie czego szukać
+
+| Chcę… | Patrz |
+|---|---|
+| dodać maszynę | `machines-roadmap.md`, `scripts/emulation-checklist.ps1 new` |
+| dodać rozszerzenie | `declarative-extensions-design.md` |
+| dodać kartę PC | `card-resource-layer-design.md` (moduł: `src/Modules/WpfApp4.Modules.Pc`, profile w `Machines.Pc/PcProfiles.cs`) |
+| nośniki PC (dyskietki, XT-IDE) | `Modules.Pc/Services/PcEmulatorSession.Media.cs`, `RawHardDiskImage` (zapis z `MediaFileVersion`) |
+| sterować aplikacją | `AGENTS.md` (narzędzia MCP) |
+| śledzić import x86 | narzędzia `wpfapp4-import`, `docs/import/` |

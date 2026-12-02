@@ -1,0 +1,207 @@
+using System.IO;
+using System.Text.RegularExpressions;
+using Microsoft.Extensions.DependencyInjection;
+using WpfApp4.Configuration;
+using WpfApp4.Emu.Machines.Pc.Configuration;
+using WpfApp4.Modules.Pc.Services;
+using WpfApp4.Services;
+using WpfApp4.ViewModels;
+using Xunit;
+using static WpfApp4.Modules.Pc.Tests.Stubs;
+
+namespace WpfApp4.Modules.Pc.Tests;
+
+public sealed class PcViewModelTests : IDisposable
+{
+    private readonly string _folder = Directory.CreateTempSubdirectory("pc-vm").FullName;
+    private readonly StubUserSettingsService _settings = new();
+    private readonly PcEmulatorSession _session;
+    private readonly PcViewModel _vm;
+
+    public PcViewModelTests()
+    {
+        string bios = Path.Combine(_folder, "bios.rom");
+        File.WriteAllBytes(bios, PcEmulatorSessionTests.TestBios(PcEmulatorSessionTests.WriteHello));
+        _session = new PcEmulatorSession(name => name == PcEmulatorSession.BiosFile ? bios : null);
+        _vm = new PcViewModel(_session, _settings, new StubLocalizationService());
+        _ = _vm.Start();
+    }
+
+    public void Dispose()
+    {
+        _vm.Dispose();
+        _session.Dispose();
+        Directory.Delete(_folder, recursive: true);
+    }
+
+    [Fact]
+    public void MachineId_IsPcAndTheTitleComesFromTheNavigationKey()
+    {
+
+        Assert.Equal("pc", _vm.MachineId);
+        Assert.Equal("Nav_Pc", _vm.Title);
+    }
+
+    [Fact]
+    public void Running_ShowsTheProgramOutput()
+    {
+        _vm.StepSingleFrame();
+
+        Assert.StartsWith("H", _vm.GetStatus().ScreenText!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Profiles_AreOfferedAndSelectionIsKept()
+    {
+        Assert.Equal(8, _vm.AvailableProfileIds.Count);
+        Assert.True(_vm.SelectProfile("ibm-pc-xt-5160-hercules"));
+        Assert.Equal("ibm-pc-xt-5160-hercules", _vm.SelectedProfileId);
+        Assert.False(_vm.SelectProfile("ibm-pc-5150-vga"));
+    }
+
+    [Fact]
+    public void CpuArchitecture_IsTheIntel8088()
+    {
+        Assert.Equal("Intel 8088", _vm.CpuArchitecture);
+    }
+
+    [Fact]
+    public void Expansions_AreTheXtIdeCardAndTheWriteEnablesOfBothDrives()
+    {
+        string[] expected = ["hdc", "drive-a-write", "drive-b-write"];
+
+        Assert.Equal(expected, _vm.Expansions.Select(e => e.Id));
+        Assert.Equal(expected, _vm.CopyExpansionIds);
+        Assert.All(_vm.Expansions, e => Assert.True(e.IsAvailable));
+    }
+
+    [Fact]
+    public void XtIdeCard_AttachesThroughTheExpansionAndStaysAttached()
+    {
+        Assert.True(_vm.SetExpansionAttached("hdc", true));
+
+        Assert.True(_vm.HasXtIde);
+        Assert.True(_vm.Expansions.Single(e => e.Id == "hdc").IsAttached);
+        Assert.True(_vm.SetExpansionAttached("hdc", false));
+        Assert.False(_vm.HasXtIde);
+    }
+
+    [Fact]
+    public void WriteEnable_ChangesTheFlagAndNotTheMachine()
+    {
+        string disk = Path.Combine(_folder, "work.img");
+        File.WriteAllBytes(disk, new byte[368640]);
+        Assert.True(_vm.InsertDisk(disk, 0));
+
+        Assert.True(_vm.SetExpansionAttached("drive-a-write", true));
+
+        Assert.True(_vm.IsFloppyAWritable);
+        Assert.True(_vm.Expansions.Single(e => e.Id == "drive-a-write").IsAttached);
+    }
+
+    [Fact]
+    public void InsertDisk_RefusedImage_ReportsTheReasonInTheStatus()
+    {
+        string junk = Path.Combine(_folder, "junk.img");
+        File.WriteAllBytes(junk, new byte[123]);
+
+        Assert.False(_vm.InsertDisk(junk, 0));
+
+        Assert.False(string.IsNullOrEmpty(_vm.StatusMessage));
+        Assert.Null(_vm.GetStatus().MountedDiskPath);
+    }
+
+    [Fact]
+    public void HardDisk_InsertedThroughTheContract_IsSeenInTheHardDiskText()
+    {
+        Assert.True(_vm.SetExpansionAttached("hdc", true));
+        string image = Path.Combine(_folder, "dos.img");
+        File.WriteAllBytes(image, new byte[2064384]);
+
+        Assert.True(((IEmulatorHardDiskController)_vm).InsertHardDisk(image, writable: false));
+
+        Assert.Equal("dos.img", _vm.HardDisk!.ImageName);
+        Assert.Null(_vm.HardDiskError);
+        Assert.Equal("dos.img", _vm.HardDiskText);
+    }
+
+    [Fact]
+    public void HardDisk_WithoutTheCard_ReportsTheMissingCard()
+    {
+        string image = Path.Combine(_folder, "dos.img");
+        File.WriteAllBytes(image, new byte[2064384]);
+
+        Assert.False(((IEmulatorHardDiskController)_vm).InsertHardDisk(image, writable: false));
+
+        Assert.Equal(_vm.Loc.GetString("Pc_Error_NoHardDisk"), _vm.HardDiskError);
+    }
+
+    [Fact]
+    public void Commands_FloppyInsertAndEject_UseTheSameRules()
+    {
+        string disk = Path.Combine(_folder, "b.img");
+        File.WriteAllBytes(disk, new byte[368640]);
+        Assert.True(_vm.InsertDisk(disk, 1));
+        Assert.Equal("b.img", _vm.FloppyBText);
+
+        _vm.EjectFloppyBCommand.Execute(null);
+
+        Assert.Equal(_vm.Loc.GetString("Pc_NoDisk"), _vm.FloppyBText);
+    }
+}
+
+/// <summary>Checks that every resource key the module uses exists in both languages.</summary>
+public sealed class PcResourceTests
+{
+    [Fact]
+    public void KeysUsedByCodeAndXaml_ExistInBothResx()
+    {
+        string root = FindRepositoryRoot();
+        string en = File.ReadAllText(Path.Combine(root, "src", "WpfApp4", "Resources", "Strings.resx"));
+        string pl = File.ReadAllText(Path.Combine(root, "src", "WpfApp4", "Resources", "Strings.pl.resx"));
+        string moduleDir = Path.Combine(root, "src", "Modules", "WpfApp4.Modules.Pc");
+
+        IEnumerable<string> files = Directory.EnumerateFiles(moduleDir, "*.*", SearchOption.AllDirectories)
+            .Where(f => f.EndsWith(".cs", StringComparison.Ordinal) || f.EndsWith(".xaml", StringComparison.Ordinal))
+            .Where(f => !f.Contains("\\obj\\", StringComparison.Ordinal) && !f.Contains("\\bin\\", StringComparison.Ordinal));
+        HashSet<string> keys = [];
+        foreach (string file in files)
+        {
+            string text = File.ReadAllText(file);
+            foreach (Match match in Regex.Matches(text, "(?:GetString|Format|Loc\\[)\\(?\\s*\"?(Pc_[A-Za-z0-9_]+|Nav_Pc|Cmd_GoPc)\"?|Loc\\[(Pc_[A-Za-z0-9_]+)\\]"))
+            {
+                keys.Add(match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value);
+            }
+        }
+
+        Assert.NotEmpty(keys);
+        foreach (string key in keys.Order(StringComparer.Ordinal))
+        {
+            Assert.True(en.Contains($"<data name=\"{key}\"", StringComparison.Ordinal), $"Strings.resx lacks {key}");
+            Assert.True(pl.Contains($"<data name=\"{key}\"", StringComparison.Ordinal), $"Strings.pl.resx lacks {key}");
+        }
+    }
+
+    [Fact]
+    public void CardKeys_ExistInBothResx()
+    {
+        string root = FindRepositoryRoot();
+        string en = File.ReadAllText(Path.Combine(root, "src", "WpfApp4", "Resources", "Strings.resx"));
+        string pl = File.ReadAllText(Path.Combine(root, "src", "WpfApp4", "Resources", "Strings.pl.resx"));
+        Assert.Contains($"<data name=\"{PcCards.Hdc.Caption}\"", en, StringComparison.Ordinal);
+        Assert.Contains($"<data name=\"{PcCards.Hdc.Caption}\"", pl, StringComparison.Ordinal);
+    }
+
+    private static string FindRepositoryRoot()
+    {
+        for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "WpfApp4.slnx")))
+            {
+                return directory.FullName;
+            }
+        }
+
+        throw new DirectoryNotFoundException("WpfApp4.slnx not found above the test output directory.");
+    }
+}

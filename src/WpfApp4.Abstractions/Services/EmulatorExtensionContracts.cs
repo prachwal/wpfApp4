@@ -188,6 +188,25 @@ public interface IEmulatorMicrodriveController
     bool SetMicrodriveWriteProtection(int index, bool writeProtected);
 }
 
+/// <summary>The hard disk of a machine's disk controller (IBM PC: XT-IDE drive C:). <see cref="IsWritable"/> is what the image was opened with.</summary>
+public sealed record EmulatorHardDisk(string? ImageName, bool IsWritable, bool IsConnected, string? Description);
+
+/// <summary>
+/// Optional contract for machines with a fixed disk. <see cref="HardDisk"/> is null while the controller that carries the
+/// disk is not fitted. The image is held open while attached, so the drive can write back to it.
+/// </summary>
+public interface IEmulatorHardDiskController
+{
+    EmulatorHardDisk? HardDisk { get; }
+
+    /// <summary>Why the last insert or eject returned false, in the user's language; null after one that worked.</summary>
+    string? HardDiskError { get; }
+
+    bool InsertHardDisk(string filePath, bool writable);
+
+    bool EjectHardDisk();
+}
+
 /// <summary>
 /// Optional contract for machines with a cartridge slot.
 /// </summary>

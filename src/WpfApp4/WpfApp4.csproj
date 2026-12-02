@@ -79,6 +79,10 @@
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <Private>false</Private>
     </ProjectReference>
+    <ProjectReference Include="..\Modules\WpfApp4.Modules.Pc\WpfApp4.Modules.Pc.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Private>false</Private>
+    </ProjectReference>
     <ProjectReference Include="..\Modules\WpfApp4.Modules.Vic20\WpfApp4.Modules.Vic20.csproj">
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <Private>false</Private>
@@ -130,6 +134,7 @@
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Apple1\WpfApp4.Modules.Apple1.csproj" />
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Cpm\WpfApp4.Modules.Cpm.csproj" />
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Trs80\WpfApp4.Modules.Trs80.csproj" />
+    <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Pc\WpfApp4.Modules.Pc.csproj" />
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Vic20\WpfApp4.Modules.Vic20.csproj" />
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Plus4\WpfApp4.Modules.Plus4.csproj" />
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Pet\WpfApp4.Modules.Pet.csproj" />
@@ -170,6 +175,7 @@
       <_Apple1Deps Include="..\Modules\WpfApp4.Modules.Apple1\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_CpmDeps Include="..\Modules\WpfApp4.Modules.Cpm\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_Trs80Deps Include="..\Modules\WpfApp4.Modules.Trs80\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
+      <_PcDeps Include="..\Modules\WpfApp4.Modules.Pc\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_Vic20Deps Include="..\Modules\WpfApp4.Modules.Vic20\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_Plus4Deps Include="..\Modules\WpfApp4.Modules.Plus4\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_PetDeps Include="..\Modules\WpfApp4.Modules.Pet\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
@@ -203,6 +209,9 @@
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_Trs80Deps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Trs80\"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_PcDeps)"
+          DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Pc\"
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_Vic20Deps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Vic20\"
@@ -262,6 +271,9 @@
           DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.Trs80\"
           SkipUnchangedFiles="true"
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
+    <Copy SourceFiles="@(_PcDeps)"
+          DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.Pc\"
+          SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_Vic20Deps)"
           DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.Vic20\"
           SkipUnchangedFiles="true"
