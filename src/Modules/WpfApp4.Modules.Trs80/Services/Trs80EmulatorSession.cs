@@ -58,7 +58,6 @@ public sealed partial class Trs80EmulatorSession : IRasterMachineSession, IDispo
     /// <param name="findRom">Maps a ROM file name to its path, or null when the user does not have it.</param>
     public Trs80EmulatorSession(Func<string, string?> findRom)
     {
-        MediaLocks.Register(this); // asked about media only, which is empty until one is inserted
         ArgumentNullException.ThrowIfNull(findRom);
         _findRom = findRom;
         _disk = new Trs80ExpansionInterface(printer: _printer);
@@ -71,6 +70,8 @@ public sealed partial class Trs80EmulatorSession : IRasterMachineSession, IDispo
         byte[]? level2 = ReadRom(Level2RomFile, Trs80Machine.RomLength);
         SelectedProfile = Trs80Profile.All.Single(p => p.NeedsLevel2Rom == (level2 is not null));
         _machine = Trs80Machine.Create(level2 ?? Trs80DemoRom.Create(), RamKb, _cassette, _disk);
+        // Register last: MediaLocks may ask MediaInUse from another thread as soon as we are listed, and it reads _disk.
+        MediaLocks.Register(this); // asked about media only, which is empty until one is inserted
     }
 
     public Trs80Profile SelectedProfile { get; private set; }
