@@ -1,5 +1,6 @@
 using System.IO;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Devices.Printers;
 
 namespace WpfApp4.Emu.Machines.Kaypro;
 
@@ -12,44 +13,45 @@ public sealed class KayproParallelPrinter : IDevice
     /// <summary>Default limit of a captured job, so that a program that prints forever cannot use all memory.</summary>
     public const int DefaultCaptureLimit = 4 * 1024 * 1024;
 
-    private readonly Lock _captureLock = new();
-    private readonly List<byte> _captured = [];
+    private PrintCapture _capture = new();
     private string? _outputPath;
     private byte _data;
     private bool _strobe;
 
     public string Name => "Kaypro II parallel printer";
 
+    internal PrintCapture CaptureBuffer
+    {
+        get => _capture;
+        set => _capture = value ?? throw new ArgumentNullException(nameof(value));
+    }
+
     public bool Busy => string.IsNullOrWhiteSpace(_outputPath) && !Capturing;
 
     /// <summary>Keeps every printed byte in memory (see <see cref="CapturedData"/>); the printer is then ready without a file.</summary>
     public bool Capturing { get; set; }
 
-    public int CaptureLimit { get; set; } = DefaultCaptureLimit;
+    public int CaptureLimit { get => _capture.MaxBytes; set => _capture.MaxBytes = value; }
 
     /// <summary>True when a byte was dropped because the capture was full.</summary>
-    public bool CaptureOverflowed { get; private set; }
+    public bool CaptureOverflowed => _capture.Overflowed;
 
     public int CapturedBytes
     {
-        get { lock (_captureLock) return _captured.Count; }
+        get => _capture.Count;
     }
 
     public event Action<byte>? Printed;
 
     public byte[] CapturedData()
     {
-        lock (_captureLock) return [.. _captured];
+        return _capture.ToArray();
     }
 
     /// <summary>Forgets the captured job, as tearing off the paper.</summary>
     public void ClearCapture()
     {
-        lock (_captureLock)
-        {
-            _captured.Clear();
-            CaptureOverflowed = false;
-        }
+        _capture.Clear();
     }
 
     public void SetOutputPath(string? path) =>
@@ -73,14 +75,7 @@ public sealed class KayproParallelPrinter : IDevice
         _strobe = asserted;
     }
 
-    private void Capture(byte value)
-    {
-        lock (_captureLock)
-        {
-            if (_captured.Count >= CaptureLimit) CaptureOverflowed = true;
-            else _captured.Add(value);
-        }
-    }
+    private void Capture(byte value) => _capture.Add(value);
 
     public void Reset() => _strobe = false;
 

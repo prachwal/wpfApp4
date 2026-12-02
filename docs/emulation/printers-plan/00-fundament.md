@@ -63,7 +63,7 @@ Interpretery drukarek dostają bajty tak, jak je wysłał program. Komputery ró
 - [x] Brak zmiany zachowania: pełne testy rozwiązania zielone; testy istniejących drukarek i MCP bez zmiany asercji.
 - [ ] Test w aplikacji na C64: podgląd i eksport działają jak przed refaktorem (porównać zrzut strony z wcześniejszym).
 - [x] Dokumentacja: `printers.md` opisuje architekturę (`PrintCapture`, filtry, `PrinterHost`, panel) w jednym miejscu.
-- [ ] Commit `refactor(printers): share the capture, the filters and the panel between the machines`.
+- [x] Commits `refactor(printers): share capture, filters, and UI` and `refactor(printers): migrate Kaypro to shared hosting`.
 
 ## Ryzyka
 
