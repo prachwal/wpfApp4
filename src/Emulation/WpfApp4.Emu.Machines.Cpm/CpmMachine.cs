@@ -50,7 +50,7 @@ public sealed class CpmMachine
 
     /// <summary>Cold start: the banner and the A&gt; prompt.</summary>
     public static CpmMachine Create(
-        CpmProfile profile, Action<byte> consoleOut, Func<byte?> consoleIn, string? driveDirectory = null)
+        CpmProfile profile, Action<byte> consoleOut, Func<byte?> consoleIn, string? driveDirectory = null, Action<byte>? listOut = null)
     {
         ArgumentNullException.ThrowIfNull(profile);
         CompiledMemoryMap bus = new MemoryMapBuilder().Ram(0, 0x10000).Build();
@@ -60,7 +60,7 @@ public sealed class CpmMachine
         Machine machine = new(cpu, bus, [], new MachineTiming(profile.ClockHz));
         machine.Reset();
 
-        CpmBdos bdos = new(consoleOut, consoleIn, driveDirectory);
+        CpmBdos bdos = new(consoleOut, consoleIn, driveDirectory, listOut);
         CpmMachine cpm = new(machine, cpu, bdos);
         machine.Traps.Add(0x0000, cpm.WarmBoot);
         machine.Traps.Add(0x0005, bdos.Handle);

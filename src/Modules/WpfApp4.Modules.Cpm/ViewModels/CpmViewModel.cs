@@ -3,23 +3,37 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using WpfApp4.Emu.Machines.Cpm;
+using WpfApp4.Emu.Devices.Printers;
+using WpfApp4.Emu.Abstractions;
 using WpfApp4.Modules.Cpm.Services;
 using WpfApp4.Services;
 
 namespace WpfApp4.ViewModels;
 
 /// <summary>CP/M screen: the shared raster machine screen plus drive A: and .COM loading.</summary>
-public sealed partial class CpmViewModel : RasterMachineViewModel, IEmulatorProgramController, IEmulatorExpansionController
+public sealed partial class CpmViewModel : RasterMachineViewModel, IEmulatorProgramController, IEmulatorCopyExpansions, IEmulatorPrinterController, IEmulatorPrinterNotifications
 {
     /// <summary>Expansion id that stands for the drive's write enable switch.</summary>
     public const string DriveWriteExpansionId = "drive-a-write";
 
     private readonly CpmEmulatorSession _session;
+    private readonly PrintoutPreviewViewModel _printout;
+
+    private static IReadOnlyList<PrinterPanelChoice> PrinterExpansionChoices =>
+        [.. PrinterProfiles.For(PrinterTransport.Centronics).Select(profile => new PrinterPanelChoice(profile.Id, profile.Name))];
+
+    public override PrinterPanelViewModel? PrinterPanel { get; }
+
+    public event EventHandler? PrinterChanged;
 
     public CpmViewModel(CpmEmulatorSession session, IUserSettingsService userSettingsService, ILocalizationService localizationService)
         : base(session, userSettingsService, localizationService, "cpm", "Nav_Cpm", "0100")
     {
         _session = session;
+        _printout = new PrintoutPreviewViewModel(this, localizationService);
+        PrinterPanel = new PrinterPanelViewModel(this, localizationService, PrinterExpansionChoices,
+            SetPrinterPanelSelection, "CpmPrinter", "Cpm", titleKey: "Emulator_PrinterCentronicsTitle");
+        _session.PrinterChanged += OnSessionPrinterChanged;
         OnMachineTick();
     }
 
@@ -58,11 +72,20 @@ public sealed partial class CpmViewModel : RasterMachineViewModel, IEmulatorProg
     public IReadOnlyList<EmulatorExpansion> Expansions =>
     [
         new(DriveWriteExpansionId, Loc.GetString("Cpm_DriveWritableLabel"), true, _session.IsDriveWritable, null),
+        .. PrinterExpansionViewModel.CreateExpansions(PrinterExpansionChoices, true, PrinterStatus?.ProfileId),
     ];
+
+    public IReadOnlyList<string> CopyExpansionIds =>
+        [DriveWriteExpansionId, .. PrinterExpansionViewModel.CopyExpansionIds(PrinterExpansionChoices)];
 
     /// <summary>Unlike plug-in hardware, allowing writes does not restart the machine.</summary>
     public bool SetExpansionAttached(string id, bool attached)
     {
+        if (PrinterExpansionViewModel.IsPrinterExpansion(id))
+        {
+            return PrinterExpansionViewModel.SetAttached(id, attached, SetPrinter);
+        }
+
         if (!string.Equals(id, DriveWriteExpansionId, StringComparison.OrdinalIgnoreCase))
         {
             return false;
@@ -115,6 +138,18 @@ public sealed partial class CpmViewModel : RasterMachineViewModel, IEmulatorProg
 
     public override EmulatorRuntimeStatus GetStatus() => base.GetStatus() with { MountedDiskPath = _session.DriveDirectory };
 
+    public PrinterStatus? PrinterStatus => _session.PrinterStatus;
+
+    public IReadOnlyList<string> SavePrintout(string filePath) => _session.SavePrintout(filePath);
+
+    public void ClearPrintout() => _session.ClearPrintout();
+
+    public IReadOnlyList<PrintoutPage> RenderPrintout() => _session.RenderPrintout();
+
+    public byte[] RawPrintout() => _session.RawPrintout();
+
+    public override PrintoutPreviewViewModel Printout => _printout;
+
     public bool LoadProgram(string filePath, ushort loadAddress, ushort? startAddress = null)
     {
         ProgramError = null;
@@ -157,6 +192,47 @@ public sealed partial class CpmViewModel : RasterMachineViewModel, IEmulatorProg
         DrivePathText = _session.DriveDirectory;
         OnPropertyChanged(nameof(IsDriveWritable));
         MachineNoteText = _session.IsHalted ? Loc.GetString("Cpm_Halted") : string.Empty;
+    }
+
+    private bool SetPrinter(string profileId, bool attached)
+    {
+        bool success = attached
+            ? _session.SetPrinter(profileId)
+            : PrinterStatus?.ProfileId != profileId || _session.SetPrinter(null);
+        NotifyPrinterProperties();
+        return success;
+    }
+
+    private bool SetPrinterPanelSelection(string? profileId)
+    {
+        bool success = string.IsNullOrEmpty(profileId)
+            ? PrinterStatus is null || _session.SetPrinter(null)
+            : _session.SetPrinter(profileId);
+        NotifyPrinterProperties();
+        return success;
+    }
+
+    private void NotifyPrinterProperties()
+    {
+        OnPropertyChanged(nameof(PrinterStatus));
+        OnPropertyChanged(nameof(Expansions));
+        PrinterPanel?.Refresh();
+    }
+
+    private void OnSessionPrinterChanged(object? sender, EventArgs e)
+    {
+        PrinterChanged?.Invoke(this, EventArgs.Empty);
+        OnPropertyChanged(nameof(Expansions));
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _session.PrinterChanged -= OnSessionPrinterChanged;
+            PrinterPanel?.Dispose();
+        }
+        base.Dispose(disposing);
     }
 
     private bool FailProgram(string message)

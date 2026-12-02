@@ -8,11 +8,13 @@ namespace WpfApp4.Emu.Machines.Cpm.Tests;
 internal sealed class CpmHost : IDisposable
 {
     private readonly Queue<byte> _keys = new();
+    private readonly List<byte> _printer = [];
 
-    public CpmHost(string profileId = "cpm-8080")
+    public CpmHost(string profileId = "cpm-8080", bool printerConnected = true)
     {
         Drive = Directory.CreateTempSubdirectory("cpm-drive").FullName;
-        Cpm = CpmMachine.Create(CpmProfile.FindById(profileId)!, Receive, () => _keys.TryDequeue(out byte key) ? key : null, Drive);
+        Cpm = CpmMachine.Create(CpmProfile.FindById(profileId)!, Receive, () => _keys.TryDequeue(out byte key) ? key : null, Drive,
+            printerConnected ? _printer.Add : null);
     }
 
     public string Drive { get; }
@@ -20,6 +22,8 @@ internal sealed class CpmHost : IDisposable
     public CpmMachine Cpm { get; }
 
     public StringBuilder Output { get; } = new();
+
+    public IReadOnlyList<byte> Printer => _printer;
 
     public TextScreen Screen { get; } = new();
 
@@ -106,6 +110,70 @@ public sealed class CpmMachineTests
 
         Assert.Equal("Hello\r\nA>", output);
         Assert.True(host.Cpm.IsAtPrompt);
+    }
+
+    [Fact]
+    public void ListOutput_ShouldSendTheCharacterToThePrinter()
+    {
+        using CpmHost host = new();
+
+        _ = host.RunProgram([0x0E, 0x05, 0x1E, (byte)'A', 0xCD, 0x05, 0x00, 0xC7]);
+
+        Assert.Equal([(byte)'A'], host.Printer);
+    }
+
+    [Fact]
+    public void ListOutputWithoutPrinter_ShouldBeDiscardedAndProgramShouldReturn()
+    {
+        using CpmHost host = new(printerConnected: false);
+
+        string output = host.RunProgram([0x0E, 0x05, 0x1E, (byte)'A', 0xCD, 0x05, 0x00, 0xC7]);
+
+        Assert.Empty(host.Printer);
+        Assert.EndsWith("A>", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PunchOutput_ShouldRemainDisconnected()
+    {
+        using CpmHost host = new();
+
+        _ = host.RunProgram([0x0E, 0x04, 0x1E, (byte)'A', 0xCD, 0x05, 0x00, 0xC7]);
+
+        Assert.Empty(host.Printer);
+    }
+
+    [Fact]
+    public void ControlP_ShouldToggleConsoleEchoToTheListDevice()
+    {
+        using CpmHost host = new();
+        host.Type("\u0010A\u0010B");
+        byte[] program =
+        [
+            0x0E, 0x01, 0xCD, 0x05, 0x00,       // console input; CTRL-P enables echo, then reads A
+            0x0E, 0x02, 0x1E, (byte)'X', 0xCD, 0x05, 0x00, // console output
+            0x0E, 0x01, 0xCD, 0x05, 0x00,       // CTRL-P disables echo, then reads B
+            0x0E, 0x02, 0x1E, (byte)'Y', 0xCD, 0x05, 0x00,
+            0xC7,
+        ];
+
+        _ = host.RunProgram(program);
+
+        Assert.Equal("AX", Encoding.ASCII.GetString([.. host.Printer]));
+    }
+
+    [Fact]
+    public void ControlPState_ShouldBeRestoredWithBdosState()
+    {
+        using CpmHost host = new();
+        host.Run();
+        host.Type("\x10");
+        host.Run();
+        CpmBdosState state = host.Cpm.Bdos.CaptureState();
+
+        Assert.True(state.PrinterEcho);
+        host.Cpm.Bdos.RestoreState(state with { PrinterEcho = false });
+        Assert.False(host.Cpm.Bdos.CaptureState().PrinterEcho);
     }
 
     [Fact]

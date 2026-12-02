@@ -4,6 +4,7 @@ using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Abstractions.Terminal;
 using WpfApp4.Emu.Cpu.Z80;
+using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Machines.Cpm;
 using WpfApp4.RasterDisplay.Glyphs;
 using WpfApp4.Services;
@@ -20,12 +21,12 @@ public sealed record CpmSaveState(
 /// Thread-safe host of the CP/M computer: 60 Hz stepping, the key queue, the 80x25 terminal, drive A: as a host
 /// folder, .COM loading, debugger access and save states.
 /// </summary>
-public sealed class CpmEmulatorSession : IRasterMachineSession, IDisposable, IMediaHolder
+public sealed partial class CpmEmulatorSession : IRasterMachineSession, IDisposable, IMediaHolder
 {
     public const int FramesPerSecond = 60;
     public const int MaxPendingInput = 4096;
     private const int SliceCycles = 1024;
-    private const int SaveStateVersion = 1;
+    private const int SaveStateVersion = 2;
     private const long MaxStateFileBytes = 1024 * 1024;
     private const int MemoryLength = 0x10000;
     private const uint Background = 0xFF101418;
@@ -59,6 +60,8 @@ public sealed class CpmEmulatorSession : IRasterMachineSession, IDisposable, IMe
     public CpmEmulatorSession(string defaultDriveDirectory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(defaultDriveDirectory);
+        _printerHost = new PrinterHost(PrinterTransport.Centronics, SetPrinterCapture);
+        _printerHost.Changed += OnPrinterHostChanged;
         DefaultDriveDirectory = Path.GetFullPath(defaultDriveDirectory);
         DriveDirectory = DefaultDriveDirectory;
         SelectedProfile = CpmProfile.All[0];
@@ -87,7 +90,12 @@ public sealed class CpmEmulatorSession : IRasterMachineSession, IDisposable, IMe
         }
     }
 
-    public void Dispose() => MediaLocks.Unregister(this);
+    public void Dispose()
+    {
+        _printerHost.Changed -= OnPrinterHostChanged;
+        _printerHost.Dispose();
+        MediaLocks.Unregister(this);
+    }
 
     public string DefaultDriveDirectory { get; }
 
@@ -252,7 +260,7 @@ public sealed class CpmEmulatorSession : IRasterMachineSession, IDisposable, IMe
     }
 
     /// <summary>
-    /// Queues printable ASCII, Return, backspace, tab, Escape and Ctrl+C. A text that does not fit in the buffer is
+    /// Queues printable ASCII, Return, backspace, tab, Ctrl+P, Escape and Ctrl+C. A text that does not fit in the buffer is
     /// refused as a whole.
     /// </summary>
     public bool TypeText(string text)
@@ -261,7 +269,7 @@ public sealed class CpmEmulatorSession : IRasterMachineSession, IDisposable, IMe
         byte[] keys = [.. text
             .Replace("\r\n", "\r", StringComparison.Ordinal)
             .Replace('\n', '\r')
-            .Where(c => c is >= ' ' and <= '~' or '\r' or '\b' or '\t' or '\u001B' or '\u0003')
+            .Where(c => c is >= ' ' and <= '~' or '\r' or '\b' or '\t' or '\u0010' or '\u001B' or '\u0003')
             .Select(c => (byte)c)];
         lock (_sync)
         {
@@ -393,7 +401,7 @@ public sealed class CpmEmulatorSession : IRasterMachineSession, IDisposable, IMe
         try
         {
             CpmSaveState? state = JsonSerializer.Deserialize<CpmSaveState>(data);
-            if (state is not { Version: SaveStateVersion, Cpu: not null, Screen: not null, Bdos: not null, Command: not null }
+            if (state is not { Version: 1 or SaveStateVersion, Cpu: not null, Screen: not null, Bdos: not null, Command: not null }
                 || state.Ram is not { Length: MemoryLength }
                 || state.PendingInput is not { Length: <= MaxPendingInput }
                 || state.TotalCycles < 0
@@ -440,7 +448,8 @@ public sealed class CpmEmulatorSession : IRasterMachineSession, IDisposable, IMe
     private CpmMachine CreateMachine(CpmProfile profile, TextScreen screen)
     {
         CpmMachine machine = CpmMachine.Create(
-            profile, screen.Write, () => _pendingInput.TryDequeue(out byte key) ? key : null, DriveDirectory);
+            profile, screen.Write, () => _pendingInput.TryDequeue(out byte key) ? key : null, DriveDirectory,
+            value => _printerCapture?.Add(value));
         machine.Bdos.HostWriteProtected = !IsDriveWritable;
         return machine;
     }

@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Modules.Cpm.Services;
@@ -13,6 +14,8 @@ public sealed class CpmViewModelTests : IDisposable
 {
     // MVI C,9 / LXI D,0109h / CALL 5 / RST 0 / "Hello$"
     private static readonly byte[] Hello = [0x0E, 0x09, 0x11, 0x09, 0x01, 0xCD, 0x05, 0x00, 0xC7, .. "Hello$"u8];
+    private static readonly byte[] PrintA = [0x0E, 0x05, 0x1E, (byte)'A', 0xCD, 0x05, 0x00, 0xC7];
+    private static readonly byte[] PrintB = [0x0E, 0x05, 0x1E, (byte)'B', 0xCD, 0x05, 0x00, 0xC7];
 
     private readonly string _folder = Directory.CreateTempSubdirectory("cpm-vm").FullName;
     private readonly StubUserSettingsService _settings = new();
@@ -96,6 +99,77 @@ public sealed class CpmViewModelTests : IDisposable
     }
 
     [Fact]
+    public void PrinterExpansionCapturesListOutputAndSavesAPage()
+    {
+        Run();
+        File.WriteAllBytes(PathOf("print.com"), PrintA);
+
+        Assert.Contains("printer-fx80", _vm.CopyExpansionIds);
+        Assert.True(_vm.SetExpansionAttached("printer-fx80", true));
+        Assert.Equal("fx80", _vm.PrinterPanel!.PrinterId);
+        Assert.True(_vm.PrinterPanel.IsAvailable);
+        Assert.True(_vm.LoadProgram(PathOf("print.com"), 0x0100));
+        Run();
+
+        Assert.Equal(1, _vm.PrinterStatus!.BytesReceived);
+        Assert.Equal([(byte)'A'], _vm.RawPrintout());
+        Assert.Single(_vm.RenderPrintout());
+        IReadOnlyList<string> files = _vm.SavePrintout(PathOf("print"));
+        Assert.Single(files);
+        Assert.True(File.Exists(files[0]));
+
+        Assert.True(_vm.SetExpansionAttached("printer-fx80", false));
+        Assert.Null(_vm.PrinterStatus);
+        Assert.Empty(_vm.RenderPrintout());
+    }
+
+    [Fact]
+    public void PrinterAndJobSurviveProfileRebuildAndStateLoad()
+    {
+        Run();
+        File.WriteAllBytes(PathOf("print-a.com"), PrintA);
+        File.WriteAllBytes(PathOf("print-b.com"), PrintB);
+        Assert.True(_vm.SetExpansionAttached("printer-fx80", true));
+        Assert.True(_vm.LoadProgram(PathOf("print-a.com"), 0x0100));
+        Run();
+        Assert.True(_vm.SaveStateToFile(PathOf("printer.cpmstate")));
+
+        Assert.True(_vm.SelectProfile("cpm-8080"));
+        Assert.Equal("fx80", _vm.PrinterStatus!.ProfileId);
+        Assert.True(_vm.LoadStateFromFile(PathOf("printer.cpmstate")));
+        Assert.Equal(1, _vm.PrinterStatus!.BytesReceived);
+        Assert.True(_vm.LoadProgram(PathOf("print-b.com"), 0x0100));
+        Run();
+
+        Assert.Equal("AB", System.Text.Encoding.ASCII.GetString(_vm.RawPrintout()));
+    }
+
+    [Fact]
+    public void SaveStatePreservesPrinterEchoAndReadsVersionOneStates()
+    {
+        Run();
+        Assert.True(_vm.SetExpansionAttached("printer-fx80", true));
+        Assert.True(_vm.SendText("\u0010"));
+        Run();
+        Assert.True(_vm.SaveStateToFile(PathOf("echo-v2.cpmstate")));
+
+        Assert.True(_vm.LoadStateFromFile(PathOf("echo-v2.cpmstate")));
+        Assert.True(_vm.SendText("Q"));
+        Run();
+        Assert.Contains((byte)'Q', _vm.RawPrintout());
+
+        JsonObject oldState = JsonNode.Parse(File.ReadAllText(PathOf("echo-v2.cpmstate")))!.AsObject();
+        oldState["Version"] = 1;
+        oldState["Bdos"]!.AsObject().Remove("PrinterEcho");
+        File.WriteAllText(PathOf("echo-v1.cpmstate"), oldState.ToJsonString());
+        Assert.True(_vm.LoadStateFromFile(PathOf("echo-v1.cpmstate")));
+        Assert.Equal(1, _vm.PrinterStatus!.BytesReceived);
+        Assert.True(_vm.SendText("R"));
+        Run();
+        Assert.Equal([(byte)'Q'], _vm.RawPrintout());
+    }
+
+    [Fact]
     public void ChosenFolderStartsWriteProtected_UntilTheUserAllowsWrites()
     {
         string drive = Directory.CreateDirectory(PathOf("mine")).FullName;
@@ -117,7 +191,7 @@ public sealed class CpmViewModelTests : IDisposable
         Assert.False(File.Exists(Path.Combine(drive, "NEW.TXT")));
 
         Assert.True(_vm.SetExpansionAttached("drive-a-write", true));
-        Assert.True(Assert.Single(_vm.Expansions).IsAttached);
+        Assert.True(_vm.Expansions.Single(expansion => expansion.Id == CpmViewModel.DriveWriteExpansionId).IsAttached);
         Assert.False(_vm.SetExpansionAttached("other", true));
         Assert.True(_vm.LoadProgram(PathOf("make.com"), 0x0100));
         Run();

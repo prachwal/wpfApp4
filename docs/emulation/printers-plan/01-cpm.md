@@ -36,36 +36,36 @@ Programy CP/M, które drukują (`PIP LST:=plik`, `STAT`, asembler z listingiem, 
 ## Checklista
 
 ### A. Testy (czerwone)
-- [ ] `CpmMachineTests`: program `.COM` (`LD C,5 / LD E,'A' / CALL 5 / RET` zbudowany w teście) przy podłączonym odbiorniku listy dostarcza `'A'`; bez odbiornika nic nie dostarcza i program się kończy.
-- [ ] Test `Ctrl+P`: odczyt `0x10` z konsoli przełącza echo; kolejne znaki konsoli trafiają na listę; drugi `Ctrl+P` wyłącza.
-- [ ] Test: funkcja 4 (punch) nadal nie robi nic i nie trafia na listę.
-- [ ] Test granicy: długie zadanie powyżej limitu 4 MiB jest ucinane i zgłaszane (`Overflowed`).
+- [x] `CpmMachineTests`: program `.COM` zbudowany w teście przy podłączonym odbiorniku listy dostarcza `'A'`; bez odbiornika nic nie dostarcza i program się kończy.
+- [x] Test `Ctrl+P`: odczyt `0x10` z konsoli przełącza echo; kolejne znaki konsoli trafiają na listę; drugi `Ctrl+P` wyłącza.
+- [x] Test: funkcja 4 (punch) nadal nie robi nic i nie trafia na listę.
+- [x] Limit przechwytywania 4 MiB i `Overflowed` są sprawdzane przez współdzielone `PrintCaptureTests`; BDOS przekazuje każdy bajt do tego samego hosta.
 
 ### B. Emulacja
-- [ ] `CpmMachine.Create` dostaje opcjonalny `Action<byte>? listOut`; `CpmBdos` wywołuje go w funkcji 5 i w echu `Ctrl+P`.
-- [ ] Stan echa `Ctrl+P` jest częścią `Reset` BDOS-a (po resecie wyłączone).
-- [ ] Zapis stanu: `CpmSaveState` (rekord w `CpmEmulatorSession.cs`, `SaveStateVersion = 1`) dziś nie zna echa `Ctrl+P`. Zdecydować: dołączyć pole i podnieść wersję stanu (z obsługą starych zapisów), albo świadomie nie zapisywać echa i opisać, że po wczytaniu stanu jest wyłączone. Test zapisu i odczytu w obu przypadkach.
+- [x] `CpmMachine.Create` dostaje opcjonalny `Action<byte>? listOut`; `CpmBdos` wywołuje go w funkcji 5 i w echu `Ctrl+P`.
+- [x] Stan echa `Ctrl+P` jest częścią `Reset` BDOS-a (po resecie wyłączone).
+- [x] Zapis stanu CP/M v2 zawiera echo `Ctrl+P`; stare zapisy v1 bez tego pola wczytują się z echem wyłączonym.
 
 ### C. Sesja (`CpmEmulatorSession`)
-- [ ] `PrinterHost`: `SetPrinter(id)`, status, `RenderPrintout`, `RawPrintout`, `SavePrintout`, `ClearPrintout`.
-- [ ] Odbiornik listy podpięty przy każdym budowaniu maszyny (`Create` po zmianie profilu CPU 8080/Z80 itd.); drukarka przeżywa przebudowę. Test mutacyjny jak w VIC-20.
+- [x] `PrinterHost`: `SetPrinter(id)`, status, `RenderPrintout`, `RawPrintout`, `SavePrintout`, `ClearPrintout`.
+- [x] Odbiornik listy podpięty przy każdym budowaniu maszyny (`Create` po zmianie profilu CPU 8080/Z80 itd.); drukarka przeżywa przebudowę i wczytanie stanu.
 
 ### D. Model widoku i widok
-- [ ] `CpmViewModel`: `IEmulatorPrinterController`, nadpisanie `Printout`, rozszerzenia `printer-*` w `Expansions` i `CopyExpansionIds` obok istniejących.
-- [ ] `CpmTemplates.xaml`: `PrinterCard` w panelu bocznym.
-- [ ] Test modelu widoku: lista rozszerzeń, wymiana drukarki, odłączenie, karta „Wydruk” dostępna tylko z drukarką.
+- [x] `CpmViewModel`: `IEmulatorPrinterController`, nadpisanie `Printout`, rozszerzenia `printer-*` w `Expansions` i `CopyExpansionIds` obok istniejących.
+- [x] Wspólny `RasterMachineView` wstawia `PrinterCard` w panelu bocznym, gdy `CpmViewModel.PrinterPanel` jest dostępny.
+- [x] Test modelu widoku: lista rozszerzeń, wybór i odłączenie drukarki; karta „Wydruk” dostępna tylko z drukarką.
 
 ### E. MCP i dokumentacja
-- [ ] Opis `emulator_control` i `McpServerTests` obejmują `cpm`.
-- [ ] `printers.md`: sekcja „CP/M”; `machines-roadmap.md` (wiersz CP/M); `platformSpecificTodo` komputera `cpm` w JSON-ie; `validate`.
-- [ ] Komentarz w `CpmBdos` („punch and printer are not connected”) poprawiony.
+- [x] Opis `emulator_control` i `McpServerTests` obejmują `cpm` oraz profile Centronics.
+- [x] `printers.md`: sekcja „CP/M”; `machines-roadmap.md` (wiersz CP/M); `platformSpecificTodo` komputera `cpm` w JSON-ie; `validate`.
+- [x] Komentarz w `CpmBdos` rozdziela niepodłączony Punch Output od obsługiwanej drukarki.
 
 ### F. Test w aplikacji (MCP)
-- [ ] Tymczasowa kopia `cpm`, podłączyć `printer-fx80`, uruchomić program `.COM` drukujący tekst (`program_load`), sprawdzić `printer.status.bytesReceived`, kartę „Wydruk”, `printer_save`; wyeksportować PDF.
-- [ ] Usunąć kopię, zamknąć aplikację, porównać ustawienia z kopią sprzed testu.
+- [x] Tymczasowa kopia `cpm`: podłączono `printer-fx80`, uruchomiono tymczasowy `.COM` przez `program_load`; status pokazał 4 bajty, karta „Wydruk” pokazała stronę 1/1, MCP zapisał PNG i widok wyeksportował PDF.
+- [x] Usunięto kopię oraz pliki testowe i zamknięto aplikację; ustawienia po sprzątaniu zawierają te same kafelki co przed dodaniem CP/M.
 
 ### G. Odbiór
-- [ ] Wspólna definicja ukończenia z [README](README.md) spełniona; commit `feat(cpm): print through the BDOS list functions`.
+- [x] Wspólna definicja ukończenia z [README](README.md) spełniona; commit `feat(cpm): print through the BDOS list functions`.
 
 ## Ryzyka i ograniczenia do opisania
 

@@ -7,7 +7,7 @@ namespace WpfApp4.Emu.Machines.Cpm;
 /// <summary>The part of the BDOS state kept in a save state. An unfinished directory search is not kept.</summary>
 public sealed record CpmBdosState(
     int CurrentDisk, int CurrentUser, int ConsoleColumn, bool DiskWriteProtected, ushort DmaAddress,
-    byte? PendingInput, bool IgnoreLineFeed, ushort? PendingLineAddress, int PendingLineCount);
+    byte? PendingInput, bool IgnoreLineFeed, ushort? PendingLineAddress, int PendingLineCount, bool PrinterEcho = false);
 
 /// <summary>
 /// CP/M 2.2 BDOS calls implemented on the host: console I/O and one drive that is a folder on disk, with user areas
@@ -23,6 +23,7 @@ public sealed class CpmBdos
     private const int AllocationBlockSize = 1024;
     private static readonly byte[] DiskParameterBlock = [26, 0, 3, 7, 0, 242, 0, 63, 0, 0xC0, 0, 16, 0, 2, 0];
     private readonly Action<byte> _consoleOut;
+    private readonly Action<byte>? _listOut;
     private readonly Func<byte?> _consoleIn;
     private string? _diskADirectory;
     private byte? _pendingInput;
@@ -33,18 +34,20 @@ public sealed class CpmBdos
     private int _currentDisk;
     private int _currentUser;
     private bool _diskWriteProtected;
+    private bool _printerEcho;
     private ushort _dmaAddress = 0x0080;
     private string[] _searchMatches = [];
     private int _searchIndex;
 
     private enum LineReadResult { Waiting, Completed, WarmBoot }
 
-    public CpmBdos(Action<byte> consoleOut, Func<byte?> consoleIn, string? diskADirectory = null)
+    public CpmBdos(Action<byte> consoleOut, Func<byte?> consoleIn, string? diskADirectory = null, Action<byte>? listOut = null)
     {
         ArgumentNullException.ThrowIfNull(consoleOut);
         ArgumentNullException.ThrowIfNull(consoleIn);
         _consoleOut = consoleOut;
         _consoleIn = consoleIn;
+        _listOut = listOut;
         _diskADirectory = string.IsNullOrWhiteSpace(diskADirectory) ? null : Path.GetFullPath(diskADirectory);
     }
 
@@ -86,6 +89,7 @@ public sealed class CpmBdos
         _currentDisk = 0;
         _currentUser = 0;
         _diskWriteProtected = false;
+        _printerEcho = false;
         _dmaAddress = 0x0080;
         _searchMatches = [];
         _searchIndex = 0;
@@ -134,7 +138,7 @@ public sealed class CpmBdos
                 cpu.SetRegister("PC", 0);
                 return new TrapResult(17);
             case 1:
-                if (ReadDirectInput() is not { } character) return new TrapResult(17);
+                if (ReadInput() is not { } character) return new TrapResult(17);
                 if (character == 0x03)
                 {
                     cpu.SetRegister("PC", 0);
@@ -151,8 +155,10 @@ public sealed class CpmBdos
                 cpu.SetRegister("A", 0x1A); // no paper tape reader: end of input
                 break;
             case 4:
+                break; // punch output is not connected
             case 5:
-                break; // punch and printer are not connected
+                _listOut?.Invoke((byte)cpu.GetRegister("E"));
+                break;
             case 6:
                 var directValue = (byte)cpu.GetRegister("E");
                 if (directValue == 0xFF) cpu.SetRegister("A", ReadDirectInput() ?? 0);
@@ -292,7 +298,7 @@ public sealed class CpmBdos
 
     public CpmBdosState CaptureState() => new(
         _currentDisk, _currentUser, _consoleColumn, _diskWriteProtected, _dmaAddress,
-        _pendingInput, _ignoreLineFeedAfterCarriageReturn, _pendingLineAddress, _pendingLineCount);
+        _pendingInput, _ignoreLineFeedAfterCarriageReturn, _pendingLineAddress, _pendingLineCount, _printerEcho);
 
     /// <exception cref="InvalidDataException">The values cannot come from this BDOS.</exception>
     public void RestoreState(CpmBdosState state)
@@ -308,6 +314,7 @@ public sealed class CpmBdos
         _currentUser = state.CurrentUser;
         _consoleColumn = state.ConsoleColumn;
         _diskWriteProtected = state.DiskWriteProtected;
+        _printerEcho = state.PrinterEcho;
         _dmaAddress = state.DmaAddress;
         _pendingInput = state.PendingInput;
         _ignoreLineFeedAfterCarriageReturn = state.IgnoreLineFeed;
@@ -798,6 +805,12 @@ public sealed class CpmBdos
             var input = ReadRawInput();
             if (input is null) return null;
 
+            if (input == 0x10)
+            {
+                _printerEcho = !_printerEcho;
+                continue;
+            }
+
             if (_ignoreLineFeedAfterCarriageReturn)
             {
                 _ignoreLineFeedAfterCarriageReturn = false;
@@ -828,13 +841,19 @@ public sealed class CpmBdos
         if (value == 0x09)
         {
             var spaces = 8 - (_consoleColumn & 7);
-            for (var index = 0; index < spaces; index++) _consoleOut((byte)' ');
+            for (var index = 0; index < spaces; index++) WriteConsoleOutput((byte)' ');
             _consoleColumn += spaces;
             return;
         }
 
-        _consoleOut(value);
+        WriteConsoleOutput(value);
         TrackConsoleColumn(value);
+    }
+
+    private void WriteConsoleOutput(byte value)
+    {
+        _consoleOut(value);
+        if (_printerEcho) _listOut?.Invoke(value);
     }
 
     private void TrackConsoleColumn(byte value)
