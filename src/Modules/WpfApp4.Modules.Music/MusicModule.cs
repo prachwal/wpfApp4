@@ -26,8 +26,9 @@ public sealed class MusicModule : IAppModule
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        // Register IMusicFormat plugins — SID, AY/YM/VTX, Trackers (PT2/PT3/STC), and AdLib OPL2 (IMF)
+        // Register IMusicFormat plugins — SID, AY (ZXAY/PSG/YM/VTX), Trackers (PT2/PT3/STC), and AdLib OPL2 (IMF)
         services.AddSingleton<IMusicFormat, SidFormat>();
+        services.AddSingleton<IMusicFormat, AyFormat>();
         services.AddSingleton<IMusicFormat, YmFormat>();
         services.AddSingleton<IMusicFormat, PsgFormat>();
         services.AddSingleton<IMusicFormat, VtxFormat>();
@@ -38,6 +39,7 @@ public sealed class MusicModule : IAppModule
 
         services.AddSingleton<MusicFormatRegistry>(sp => new MusicFormatRegistry(sp.GetServices<IMusicFormat>()));
         services.AddSingleton<MusicViewModel>();
+        services.AddSingleton<IMusicPlaybackController>(sp => sp.GetRequiredService<MusicViewModel>());
     }
 
     public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() =>

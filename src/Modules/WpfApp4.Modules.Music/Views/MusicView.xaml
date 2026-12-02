@@ -43,7 +43,8 @@
           </Button.Style>
         </Button>
         <Button Content="{Binding Loc[Music_StopButton]}" Command="{Binding StopCommand}" Padding="10,6" Margin="0,0,6,0" />
-        <Button Content="{Binding Loc[Music_RestartButton]}" Command="{Binding RestartCommand}" Padding="10,6" Margin="0,0,10,0" />
+        <Button Content="{Binding Loc[Music_RestartButton]}" Command="{Binding RestartCommand}" Padding="10,6" Margin="0,0,6,0" />
+        <ToggleButton AutomationProperties.AutomationId="MusicLoopButton" Content="{Binding Loc[Music_LoopButton]}" IsChecked="{Binding IsLooping, Mode=TwoWay}" Padding="10,6" Margin="0,0,10,0" />
         <Button Content="◄" Command="{Binding PreviousSubtuneCommand}" Padding="8,6" Margin="0,0,4,0" />
         <Border Padding="10,5" CornerRadius="4" Margin="0,0,4,0" VerticalAlignment="Center"
                 Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}">

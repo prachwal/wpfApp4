@@ -479,6 +479,17 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 },
                 ["required"] = new JsonArray("action")
             }),
+            BuildToolSchema("music_control", "The music player: 'state' (track, playing, loop, subtune, position, last status); 'load' a music file by full path; 'play', 'pause', 'stop', 'restart', 'next_subtune', 'previous_subtune'; 'loop' with enabled true or false (repeat the track when it ends). Needs the Music module.", new JsonObject
+            {
+                ["type"] = "object",
+                ["properties"] = new JsonObject
+                {
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("state", "load", "play", "pause", "stop", "restart", "next_subtune", "previous_subtune", "loop") },
+                    ["path"] = new JsonObject { ["type"] = "string", ["description"] = "load: full path to a supported music file (SID, AY/ZXAY/PSG/YM/VTX, PT2/PT3/STC, IMF)." },
+                    ["enabled"] = new JsonObject { ["type"] = "boolean", ["description"] = "loop: true repeats the track after its end." }
+                },
+                ["required"] = new JsonArray("action")
+            }),
             BuildToolSchema("file_dialog", "Native file and folder dialogs cannot be clicked. Call 'answer' first, then click the button that opens the dialog: it takes the answer and is not shown. Covers every file dialog in the application. 'status' says what the last one did.", new JsonObject
             {
                 ["type"] = "object",
@@ -564,6 +575,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 "renderer_capture" => HandleRendererCapture(args),
                 "logs_read" => await HandleLogsReadAsync(args, cancellationToken).ConfigureAwait(false),
                 "machines_control" => await RunOnUiAsync(() => HandleMachinesControl(args), cancellationToken).ConfigureAwait(false),
+                "music_control" => await RunOnUiAsync(() => HandleMusicControl(args), cancellationToken).ConfigureAwait(false),
                 "file_dialog" => HandleFileDialog(args),
                 "emulator_media" => await RunOnUiAsync(() => HandleEmulatorMedia(args), cancellationToken).ConfigureAwait(false),
                 "emulator_control" => await RunOnUiAsync(() => HandleEmulatorControl(args), cancellationToken).ConfigureAwait(false),
@@ -1121,6 +1133,54 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         _serviceProvider.GetService<MachineInstances>()?.Items.FirstOrDefault(item => ReferenceEquals(item.ViewModel, controller)) is { } machine
             ? InstanceId(machine)
             : null;
+
+    private object HandleMusicControl(JsonObject args)
+    {
+        IMusicPlaybackController music = _serviceProvider.GetService<IMusicPlaybackController>()
+            ?? throw new InvalidOperationException("The music player is not available. Enable the Music module.");
+        string action = (GetOptionalString(args, "action") ?? "state").ToLowerInvariant();
+        bool loaded = false;
+        switch (action)
+        {
+            case "state":
+                break;
+            case "load":
+                string path = GetOptionalString(args, "path") ?? throw new ArgumentException("Parameter 'path' is required for load.");
+                loaded = music.LoadFile(path);
+                break;
+            case "loop":
+                music.SetLooping(GetOptionalBool(args, "enabled") ?? throw new ArgumentException("Parameter 'enabled' is required for loop."));
+                break;
+            case "play":
+                music.Transport(MusicTransportAction.Play);
+                break;
+            case "pause":
+                music.Transport(MusicTransportAction.Pause);
+                break;
+            case "stop":
+                music.Transport(MusicTransportAction.Stop);
+                break;
+            case "restart":
+                music.Transport(MusicTransportAction.Restart);
+                break;
+            case "next_subtune":
+                music.Transport(MusicTransportAction.NextSubtune);
+                break;
+            case "previous_subtune":
+                music.Transport(MusicTransportAction.PreviousSubtune);
+                break;
+            default:
+                throw new ArgumentException($"Unsupported music_control action '{action}'.");
+        }
+
+        return new
+        {
+            success = action != "load" || loaded,
+            action,
+            loaded,
+            state = music.GetState(),
+        };
+    }
 
     private object HandleMachinesControl(JsonObject args)
     {

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Reflection;
 using System.Globalization;
 using System.Text;
 using WpfApp4.Configuration;
@@ -161,5 +162,91 @@ public sealed class MusicViewModelTests
         Assert.Contains("Ay", vm.TrackChipBadge, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(3, vm.VoiceMeters.Count);
         Assert.Equal(2, vm.Registers.Count);
+    }
+
+    /// <summary>Utwór, który kończy się po pierwszym bloku audio (jak format bez zapętlenia).</summary>
+    private sealed class EndingFormat : IMusicFormat
+    {
+        public EndingPlayer? Player { get; private set; }
+        public string Name => "Ending Test";
+        public MusicChip Chip => MusicChip.Ay;
+        public IReadOnlyList<string> Extensions => [".end"];
+        public bool Probe(ReadOnlySpan<byte> data, string fileName) => true;
+        public IMusicPlayer Load(byte[] data, string fileName) => Player = new EndingPlayer();
+
+        public sealed class EndingPlayer : IMusicPlayer
+        {
+            public int Restarts { get; private set; }
+            public MusicInfo Info { get; } = new("Ends", "", "", "Ending Test", MusicChip.Ay, 1, 1, null);
+            public int SampleRate => 44_100;
+            public IReadOnlyList<string> VoiceNames { get; } = ["Channel A"];
+            public int CurrentSong => 1;
+            public void SelectSong(int song) { }
+            public void Restart() { Restarts++; Ended = false; }
+            public TimeSpan Position => TimeSpan.Zero;
+            public bool Ended { get; private set; }
+            public void Render(short[] master, short[][]? voices, int count)
+            {
+                Array.Clear(master, 0, count);
+                Ended = true;
+            }
+
+            public IReadOnlyList<(string Name, byte Value)> ReadRegisters() => [];
+            public void Dispose() { }
+        }
+    }
+
+    private static void RenderOneAudioBlock(MusicViewModel vm) =>
+        typeof(MusicViewModel).GetMethod("RenderAudioBlock", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .Invoke(vm, [new short[64], 64]);
+
+    [Fact]
+    public void Looping_RestartsEndedTrack_OnlyWhenLoopIsOn()
+    {
+        EndingFormat format = new();
+        using MusicViewModel vm = new(new MusicFormatRegistry([format]), new InMemoryUserSettingsService(), new StubLocalizationService());
+        Assert.True(vm.LoadTrackBytes("tune.end", [1], autoPlay: false));
+        EndingFormat.EndingPlayer player = format.Player!;
+
+        RenderOneAudioBlock(vm);
+        RenderOneAudioBlock(vm);
+        Assert.Equal(0, player.Restarts);
+
+        vm.SetLooping(true);
+        RenderOneAudioBlock(vm);
+        Assert.Equal(1, player.Restarts);
+        Assert.True(vm.GetState().IsLooping);
+    }
+
+    [Fact]
+    public void LoadTrackBytes_ExplainsRecognisedButUnsupportedExtension()
+    {
+        using MusicViewModel vm = new(new MusicFormatRegistry([new SidFormat()]), new InMemoryUserSettingsService(), new StubLocalizationService());
+
+        Assert.False(vm.LoadTrackBytes("ripped.sndh", [1, 2, 3]));
+        Assert.False(vm.HasTrack);
+        Assert.Equal("Music_Unsupported_Sndh", vm.StatusMessage);
+
+        Assert.False(vm.LoadTrackBytes("notes.txt", [1, 2, 3]));
+        Assert.NotEqual("Music_Unsupported_Sndh", vm.StatusMessage);
+    }
+
+    [Fact]
+    public void GetState_ReportsTrackLoopAndSubtune_AndTransportChangesSubtune()
+    {
+        using MusicViewModel vm = new(new MusicFormatRegistry([new SidFormat()]), new InMemoryUserSettingsService(), new StubLocalizationService());
+        Assert.True(vm.LoadTrackBytes("commando.sid", BuildMinimalPsid("Commando", "Rob Hubbard", "1985", songs: 3), autoPlay: false));
+        vm.SetLooping(true);
+
+        MusicPlaybackState state = vm.GetState();
+        Assert.True(state.HasTrack);
+        Assert.False(state.IsPlaying);
+        Assert.True(state.IsLooping);
+        Assert.Equal("Commando", state.Title);
+        Assert.Equal(1, state.CurrentSubtune);
+        Assert.Equal(3, state.SubtuneCount);
+
+        vm.Transport(MusicTransportAction.NextSubtune);
+        Assert.Equal(2, vm.GetState().CurrentSubtune);
     }
 }

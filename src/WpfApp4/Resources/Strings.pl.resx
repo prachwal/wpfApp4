@@ -2250,4 +2250,34 @@
   <data name="Pc_DiskFilter" xml:space="preserve">
     <value>Obrazy dyskietek (*.img;*.ima;*.dsk;*.raw)|*.img;*.ima;*.dsk;*.raw|Wszystkie pliki (*.*)|*.*</value>
   </data>
+  <data name="Music_LoopButton" xml:space="preserve">
+    <value>Zapętl</value>
+  </data>
+  <data name="Music_Unsupported_Sndh" xml:space="preserve">
+    <value>Nie można odtworzyć „{0}”: pliki Atari SNDH zawierają kod procesora 68000, którego emulator nie ma.</value>
+  </data>
+  <data name="Music_Unsupported_Mus" xml:space="preserve">
+    <value>Nie można odtworzyć „{0}”: pliki MUS (Sidplayer) wymagają programu odtwarzającego Sidplayer, który nie jest obsługiwany.</value>
+  </data>
+  <data name="Music_Unsupported_Str" xml:space="preserve">
+    <value>Nie można odtworzyć „{0}”: pliki STR (Sidplayer) wymagają programu odtwarzającego Sidplayer, który nie jest obsługiwany.</value>
+  </data>
+  <data name="Music_Unsupported_Aks" xml:space="preserve">
+    <value>Nie można odtworzyć „{0}”: pliki Arkos Tracker (AKS) nie są obsługiwane.</value>
+  </data>
+  <data name="Music_Unsupported_Asc" xml:space="preserve">
+    <value>Nie można odtworzyć „{0}”: format ASC Sound Master nie jest jeszcze obsługiwany.</value>
+  </data>
+  <data name="Music_Unsupported_Sqt" xml:space="preserve">
+    <value>Nie można odtworzyć „{0}”: format SQ-Tracker (SQT) nie jest jeszcze obsługiwany.</value>
+  </data>
+  <data name="Music_Unsupported_Psc" xml:space="preserve">
+    <value>Nie można odtworzyć „{0}”: format Pro Sound Creator (PSC) nie jest jeszcze obsługiwany.</value>
+  </data>
+  <data name="Music_Unsupported_Pt1" xml:space="preserve">
+    <value>Nie można odtworzyć „{0}”: format Pro Tracker 1 (PT1) nie jest jeszcze obsługiwany.</value>
+  </data>
+  <data name="Music_Unsupported_Stp" xml:space="preserve">
+    <value>Nie można odtworzyć „{0}”: format Sound Tracker Pro (STP) nie jest jeszcze obsługiwany.</value>
+  </data>
 </root>

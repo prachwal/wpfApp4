@@ -21,9 +21,17 @@ public sealed class MusicFormatRegistry
     {
         foreach (IMusicFormat format in Formats)
         {
-            if (format.Probe(data, fileName))
+            try
             {
-                return format;
+                if (format.Probe(data, fileName))
+                {
+                    return format;
+                }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                // Probe nie powinien rzucać; wadliwy format nie może zablokować wyboru pozostałych.
+                continue;
             }
         }
 
@@ -34,7 +42,10 @@ public sealed class MusicFormatRegistry
     {
         ArgumentNullException.ThrowIfNull(data);
         IMusicFormat format = FindFormat(data, fileName)
-            ?? throw new MusicFormatException($"Nieobsługiwany format pliku muzycznego: '{fileName}'.");
+            ?? throw new MusicFormatException($"Nieobsługiwany format pliku muzycznego: '{fileName}'.")
+            {
+                Extension = System.IO.Path.GetExtension(fileName).ToLowerInvariant(),
+            };
         return format.Load(data, fileName);
     }
 }

@@ -42,7 +42,7 @@ public sealed partial class ChipRegisterItem : ObservableObject
 /// <summary>
 /// Chip-agnostic retro music player driven by <see cref="MusicFormatRegistry"/> (SID today; AY, AdLib, Pokey, Trackers via DI).
 /// </summary>
-public sealed partial class MusicViewModel : ViewModelBase, IDisposable
+public sealed partial class MusicViewModel : ViewModelBase, IDisposable, IMusicPlaybackController
 {
     private readonly MusicFormatRegistry _registry;
     private readonly IUserSettingsService _userSettingsService;
@@ -120,6 +120,10 @@ public sealed partial class MusicViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty]
     public partial bool IsPlaying { get; set; }
+
+    /// <summary>Po końcu utworu wraca na początek (dla utworów bez końca bez znaczenia).</summary>
+    [ObservableProperty]
+    public partial bool IsLooping { get; set; }
 
     [ObservableProperty]
     public partial string TrackTitle { get; set; } = string.Empty;
@@ -236,10 +240,78 @@ public sealed partial class MusicViewModel : ViewModelBase, IDisposable
         }
         catch (Exception ex) when (ex is MusicFormatException or IOException or InvalidDataException or ArgumentException)
         {
-            StatusMessage = ex.Message;
+            StatusMessage = ex is MusicFormatException { Extension: { } extension } && UnsupportedReasonKey(extension) is { } key
+                ? _localizationService.Format(key, Path.GetFileName(fileName))
+                : ex.Message;
             return false;
         }
     }
+
+    /// <summary>Komunikat z powodem dla rozpoznawanych, ale nieobsługiwanych rozszerzeń (klucz napisu; null dla innych).</summary>
+    private static string? UnsupportedReasonKey(string extension) => extension switch
+    {
+        ".sndh" => "Music_Unsupported_Sndh",
+        ".mus" => "Music_Unsupported_Mus",
+        ".str" => "Music_Unsupported_Str",
+        ".aks" => "Music_Unsupported_Aks",
+        ".asc" => "Music_Unsupported_Asc",
+        ".sqt" => "Music_Unsupported_Sqt",
+        ".psc" => "Music_Unsupported_Psc",
+        ".pt1" => "Music_Unsupported_Pt1",
+        ".stp" => "Music_Unsupported_Stp",
+        _ => null,
+    };
+
+    public MusicPlaybackState GetState()
+    {
+        lock (_playerLock)
+        {
+            return new MusicPlaybackState(
+                HasTrack,
+                IsPlaying,
+                IsLooping,
+                TrackTitle,
+                _activePlayer?.CurrentSong ?? 0,
+                _activePlayer?.Info.Songs ?? 0,
+                PositionText,
+                StatusMessage);
+        }
+    }
+
+    public bool LoadFile(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        return LoadTrackBytes(Path.GetFileName(path), File.ReadAllBytes(path), autoPlay: true);
+    }
+
+    public void Transport(MusicTransportAction action)
+    {
+        switch (action)
+        {
+            case MusicTransportAction.Play:
+                if (HasTrack && !IsPlaying) TogglePlayPause();
+                break;
+            case MusicTransportAction.Pause:
+                if (IsPlaying) TogglePlayPause();
+                break;
+            case MusicTransportAction.Stop:
+                if (HasTrack) Stop();
+                break;
+            case MusicTransportAction.Restart:
+                if (HasTrack) Restart();
+                break;
+            case MusicTransportAction.PreviousSubtune:
+                if (HasTrack) PreviousSubtune();
+                break;
+            case MusicTransportAction.NextSubtune:
+                if (HasTrack) NextSubtune();
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(action), action, null);
+        }
+    }
+
+    public void SetLooping(bool enabled) => IsLooping = enabled;
 
     [RelayCommand]
     private void OpenTracks()
@@ -410,6 +482,8 @@ public sealed partial class MusicViewModel : ViewModelBase, IDisposable
         SelectedPlaylistItem = null;
     }
 
+    // perf-reviewed 2026-12-02: nowy koszt to dwa odczyty pól (IsLooping, Ended) na blok audio, nie na próbkę; bez alokacji.
+    // Czasu nie mierzono: zmiana jest poniżej szumu względem Render. Pętla próbek nie była zmieniana.
     private void RenderAudioBlock(short[] master, int count)
     {
         lock (_playerLock)
@@ -426,6 +500,9 @@ public sealed partial class MusicViewModel : ViewModelBase, IDisposable
                     _voiceBuffers[i] = new short[count];
             }
 
+            // perf-todo: po końcu utworu restart następuje dopiero w kolejnym bloku, więc ogon bieżącego bloku to cisza (do jednego bufora WinMM).
+            // Płynne zapętlenie: formaty powinny same wracać na pętlę (jak IAyFrameSource), wtedy ta gałąź znika.
+            if (IsLooping && _activePlayer.Ended) _activePlayer.Restart();
             _activePlayer.Render(master, _voiceBuffers, count);
             _scopeBuffer?.Write(0, master.AsSpan(0, count));
 

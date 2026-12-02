@@ -2250,4 +2250,34 @@
   <data name="Pc_DiskFilter" xml:space="preserve">
     <value>Disk images (*.img;*.ima;*.dsk;*.raw)|*.img;*.ima;*.dsk;*.raw|All files (*.*)|*.*</value>
   </data>
+  <data name="Music_LoopButton" xml:space="preserve">
+    <value>Loop</value>
+  </data>
+  <data name="Music_Unsupported_Sndh" xml:space="preserve">
+    <value>Cannot play "{0}": Atari SNDH files contain 68000 CPU code, which the emulator does not have.</value>
+  </data>
+  <data name="Music_Unsupported_Mus" xml:space="preserve">
+    <value>Cannot play "{0}": MUS files (Sidplayer) need the Sidplayer playback program, which is not supported.</value>
+  </data>
+  <data name="Music_Unsupported_Str" xml:space="preserve">
+    <value>Cannot play "{0}": STR files (Sidplayer) need the Sidplayer playback program, which is not supported.</value>
+  </data>
+  <data name="Music_Unsupported_Aks" xml:space="preserve">
+    <value>Cannot play "{0}": Arkos Tracker (AKS) files are not supported.</value>
+  </data>
+  <data name="Music_Unsupported_Asc" xml:space="preserve">
+    <value>Cannot play "{0}": the ASC Sound Master format is not supported yet.</value>
+  </data>
+  <data name="Music_Unsupported_Sqt" xml:space="preserve">
+    <value>Cannot play "{0}": the SQ-Tracker (SQT) format is not supported yet.</value>
+  </data>
+  <data name="Music_Unsupported_Psc" xml:space="preserve">
+    <value>Cannot play "{0}": the Pro Sound Creator (PSC) format is not supported yet.</value>
+  </data>
+  <data name="Music_Unsupported_Pt1" xml:space="preserve">
+    <value>Cannot play "{0}": the Pro Tracker 1 (PT1) format is not supported yet.</value>
+  </data>
+  <data name="Music_Unsupported_Stp" xml:space="preserve">
+    <value>Cannot play "{0}": the Sound Tracker Pro (STP) format is not supported yet.</value>
+  </data>
 </root>

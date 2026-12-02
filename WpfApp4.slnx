@@ -89,6 +89,8 @@
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.Vic20.Tests/WpfApp4.Emu.Machines.Vic20.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.Plus4.Tests/WpfApp4.Emu.Machines.Plus4.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.Pet.Tests/WpfApp4.Emu.Machines.Pet.Tests.csproj" />
+    <Project Path="tests/Emulation/WpfApp4.Emu.Music.Contracts.Tests/WpfApp4.Emu.Music.Contracts.Tests.csproj" />
+    <Project Path="tests/Emulation/WpfApp4.Emu.Music.Ay.Tests/WpfApp4.Emu.Music.Ay.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Terminal/">
     <Project Path="tests/Terminal/WpfApp4.Terminal.Tests/WpfApp4.Terminal.Tests.csproj" />

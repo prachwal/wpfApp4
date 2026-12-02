@@ -82,4 +82,8 @@ public interface IMusicFormat
 }
 
 /// <summary>Plik nie jest poprawny w swoim formacie albo używa nieobsługiwanej funkcji (komunikat po polsku, pokazywany użytkownikowi).</summary>
-public sealed class MusicFormatException(string message, Exception? inner = null) : Exception(message, inner);
+public sealed class MusicFormatException(string message, Exception? inner = null) : Exception(message, inner)
+{
+    /// <summary>Rozszerzenie pliku (z kropką, małymi literami), gdy żaden format nie przyjął pliku; w innych przypadkach null.</summary>
+    public string? Extension { get; init; }
+}
