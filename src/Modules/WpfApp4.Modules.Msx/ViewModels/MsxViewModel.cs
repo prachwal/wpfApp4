@@ -14,6 +14,7 @@ using WpfApp4.Emu.Machines.Msx;
 using WpfApp4.Modules.Msx.Behaviors;
 using WpfApp4.Modules.Msx.Services;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Modules.Msx;
 using WpfApp4.Services;
 
 namespace WpfApp4.ViewModels;
@@ -38,7 +39,8 @@ public sealed partial class MsxViewModel :
     IEmulatorExpansionController,
     IEmulatorCopyExpansions,
     IEmulatorPrinterController,
-    IEmulatorPrinterNotifications
+    IEmulatorPrinterNotifications,
+    IPrinterExpansionHost
 {
     public const string SpeedRealtime = "100%";
     public const string SpeedUnlimited = "Unlimited";
@@ -46,6 +48,7 @@ public sealed partial class MsxViewModel :
     private readonly MsxEmulatorSession _session;
     private readonly IUserSettingsService _userSettingsService;
     private readonly ILocalizationService _localizationService;
+    private readonly ExpansionSet<MsxViewModel> _expansions;
     private readonly WinMmPcmPlayer _audioPlayer;
     private readonly PrintoutPreviewViewModel _printout;
     private readonly Stopwatch _fpsWatch = Stopwatch.StartNew();
@@ -53,14 +56,14 @@ public sealed partial class MsxViewModel :
     private int _debuggerRefreshDivider;
     private bool _isSyncingBiosProfile;
 
-    private static IReadOnlyList<PrinterPanelChoice> PrinterExpansionChoices =>
+    internal static IReadOnlyList<PrinterPanelChoice> PrinterExpansionChoices =>
         [.. PrinterProfiles.For(PrinterTransport.Centronics).Select(profile => new PrinterPanelChoice(profile.Id, profile.Name))];
 
     public PrinterPanelViewModel? PrinterPanel { get; }
 
     public event EventHandler? PrinterChanged;
 
-    public IReadOnlyList<string> CopyExpansionIds => PrinterExpansionViewModel.CopyExpansionIds(PrinterExpansionChoices);
+    public IReadOnlyList<string> CopyExpansionIds => _expansions.CopyExpansionIds;
 
     public MsxViewModel(
         MsxEmulatorSession session,
@@ -76,6 +79,7 @@ public sealed partial class MsxViewModel :
         _session = session;
         _userSettingsService = userSettingsService;
         _localizationService = localizationService;
+        _expansions = new(this, MsxExpansions.All, localizationService, () => OnPropertyChanged(nameof(Expansions)));
         _printout = new PrintoutPreviewViewModel(this, localizationService);
         PrinterPanel = new PrinterPanelViewModel(this, localizationService, PrinterExpansionChoices,
             SetPrinterPanelSelection, "MsxPrinter", "Msx", titleKey: "Emulator_PrinterCentronicsTitle");
@@ -142,11 +146,9 @@ public sealed partial class MsxViewModel :
 
     public PrinterStatus? PrinterStatus => _session.PrinterStatus;
 
-    public IReadOnlyList<EmulatorExpansion> Expansions =>
-        PrinterExpansionViewModel.CreateExpansions(PrinterExpansionChoices, true, PrinterStatus?.ProfileId);
+    public IReadOnlyList<EmulatorExpansion> Expansions => _expansions.Expansions;
 
-    public bool SetExpansionAttached(string id, bool attached) =>
-        PrinterExpansionViewModel.SetAttached(id, attached, SetPrinter);
+    public bool SetExpansionAttached(string id, bool attached) => _expansions.SetAttached(id, attached);
 
     public IReadOnlyList<string> SavePrintout(string filePath) => _session.SavePrintout(filePath);
 
@@ -851,6 +853,8 @@ public sealed partial class MsxViewModel :
         NotifyPrinterProperties();
         return success;
     }
+
+    bool IPrinterExpansionHost.SetPrinter(string profileId, bool attached) => SetPrinter(profileId, attached);
 
     private bool SetPrinterPanelSelection(string? profileId)
     {

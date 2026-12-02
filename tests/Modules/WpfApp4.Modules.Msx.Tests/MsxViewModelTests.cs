@@ -46,6 +46,17 @@ public sealed class MsxViewModelTests
         Assert.Equal([0x41], vm.RawPrintout());
     }
 
+    [Fact]
+    public void Expansions_MatchCatalog()
+    {
+        using MsxEmulatorSession session = new();
+        using MsxViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService());
+
+        Assert.Equal(MsxExpansions.All.Select(d => d.Info.Id), vm.Expansions.Select(e => e.Id));
+        Assert.Equal(["printer-fx80", "printer-fx100"], vm.CopyExpansionIds);
+        Assert.Equal(["printer-fx80", "printer-fx100"], MsxExpansions.All.Select(d => d.Info.Id));
+    }
+
     [LocalRomFact]
     public void MsxBasic_LprintSendsTextAndCrLfToPrinter()
     {

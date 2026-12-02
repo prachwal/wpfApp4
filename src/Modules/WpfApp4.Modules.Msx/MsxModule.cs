@@ -25,6 +25,7 @@ public sealed class MsxModule : IAppModule
         services.AddScoped<MsxEmulatorSession>();
         services.AddScoped<MsxViewModel>();
         services.AddScoped<IEmulatorRuntimeController>(sp => sp.GetRequiredService<MsxViewModel>());
+        services.AddExpansions(MsxExpansions.All);
     }
 
     public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() =>
