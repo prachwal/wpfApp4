@@ -9,6 +9,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using WpfApp4.Configuration;
+using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Machines.Msx;
 using WpfApp4.Modules.Msx.Behaviors;
 using WpfApp4.Modules.Msx.Services;
@@ -33,7 +34,11 @@ public sealed partial class MsxViewModel :
     IEmulatorCartridgeController,
     IEmulatorProfileSelector,
     IEmulatorStateController,
-    IEmulatorDebuggerController
+    IEmulatorDebuggerController,
+    IEmulatorExpansionController,
+    IEmulatorCopyExpansions,
+    IEmulatorPrinterController,
+    IEmulatorPrinterNotifications
 {
     public const string SpeedRealtime = "100%";
     public const string SpeedUnlimited = "Unlimited";
@@ -42,10 +47,20 @@ public sealed partial class MsxViewModel :
     private readonly IUserSettingsService _userSettingsService;
     private readonly ILocalizationService _localizationService;
     private readonly WinMmPcmPlayer _audioPlayer;
+    private readonly PrintoutPreviewViewModel _printout;
     private readonly Stopwatch _fpsWatch = Stopwatch.StartNew();
     private long _lastFpsFrameCount;
     private int _debuggerRefreshDivider;
     private bool _isSyncingBiosProfile;
+
+    private static IReadOnlyList<PrinterPanelChoice> PrinterExpansionChoices =>
+        [.. PrinterProfiles.For(PrinterTransport.Centronics).Select(profile => new PrinterPanelChoice(profile.Id, profile.Name))];
+
+    public PrinterPanelViewModel? PrinterPanel { get; }
+
+    public event EventHandler? PrinterChanged;
+
+    public IReadOnlyList<string> CopyExpansionIds => PrinterExpansionViewModel.CopyExpansionIds(PrinterExpansionChoices);
 
     public MsxViewModel(
         MsxEmulatorSession session,
@@ -61,6 +76,10 @@ public sealed partial class MsxViewModel :
         _session = session;
         _userSettingsService = userSettingsService;
         _localizationService = localizationService;
+        _printout = new PrintoutPreviewViewModel(this, localizationService);
+        PrinterPanel = new PrinterPanelViewModel(this, localizationService, PrinterExpansionChoices,
+            SetPrinterPanelSelection, "MsxPrinter", "Msx", titleKey: "Emulator_PrinterCentronicsTitle");
+        _session.PrinterChanged += OnSessionPrinterChanged;
         InitializeDisplayOptions(false, MonitorPhosphorMode.Color);
         _audioPlayer = new WinMmPcmPlayer(_session.ReadAudioSamples, _session.AudioSampleRate, "MSX-AyAudio");
 
@@ -118,6 +137,24 @@ public sealed partial class MsxViewModel :
     public IReadOnlyList<MsxBiosProfile> AvailableBiosProfiles { get; }
 
     public IReadOnlyList<string> AvailableProfileIds { get; }
+
+    public PrintoutPreviewViewModel Printout => _printout;
+
+    public PrinterStatus? PrinterStatus => _session.PrinterStatus;
+
+    public IReadOnlyList<EmulatorExpansion> Expansions =>
+        PrinterExpansionViewModel.CreateExpansions(PrinterExpansionChoices, true, PrinterStatus?.ProfileId);
+
+    public bool SetExpansionAttached(string id, bool attached) =>
+        PrinterExpansionViewModel.SetAttached(id, attached, SetPrinter);
+
+    public IReadOnlyList<string> SavePrintout(string filePath) => _session.SavePrintout(filePath);
+
+    public void ClearPrintout() => _session.ClearPrintout();
+
+    public IReadOnlyList<PrintoutPage> RenderPrintout() => _session.RenderPrintout();
+
+    public byte[] RawPrintout() => _session.RawPrintout();
 
     public IReadOnlyList<MonitorPhosphorMode> AvailablePhosphorModes { get; }
 
@@ -718,6 +755,7 @@ public sealed partial class MsxViewModel :
 
         PresentFrame();
         RefreshPeripheralState();
+        Printout.Refresh();
         if (ShowDebugger && (++_debuggerRefreshDivider % 6 == 0))
         {
             Debugger.Refresh();
@@ -805,10 +843,43 @@ public sealed partial class MsxViewModel :
         RefreshPeripheralState();
     }
 
+    private bool SetPrinter(string profileId, bool attached)
+    {
+        bool success = attached
+            ? _session.SetPrinter(profileId)
+            : PrinterStatus?.ProfileId != profileId || _session.SetPrinter(null);
+        NotifyPrinterProperties();
+        return success;
+    }
+
+    private bool SetPrinterPanelSelection(string? profileId)
+    {
+        bool success = string.IsNullOrEmpty(profileId)
+            ? PrinterStatus is null || _session.SetPrinter(null)
+            : _session.SetPrinter(profileId);
+        NotifyPrinterProperties();
+        return success;
+    }
+
+    private void NotifyPrinterProperties()
+    {
+        OnPropertyChanged(nameof(PrinterStatus));
+        OnPropertyChanged(nameof(Expansions));
+        PrinterPanel?.Refresh();
+    }
+
+    private void OnSessionPrinterChanged(object? sender, EventArgs e)
+    {
+        PrinterChanged?.Invoke(this, EventArgs.Empty);
+        OnPropertyChanged(nameof(Expansions));
+    }
+
     protected override void OnDisposing()
     {
         _ = _session.StopWavRecording();
         IsRecordingWav = false;
+        _session.PrinterChanged -= OnSessionPrinterChanged;
+        PrinterPanel?.Dispose();
         _audioPlayer.Dispose();
         _userSettingsService.SettingsChanged -= OnUserSettingsChanged;
         _localizationService.LanguageChanged -= OnLanguageChanged;

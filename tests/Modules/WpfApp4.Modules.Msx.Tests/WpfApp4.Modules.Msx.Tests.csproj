@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\WpfApp4.Abstractions\WpfApp4.Abstractions.csproj" />
+    <ProjectReference Include="..\..\..\src\Emulation\WpfApp4.Emu.Devices.Printers\WpfApp4.Emu.Devices.Printers.csproj" />
     <ProjectReference Include="..\..\..\src\Modules\WpfApp4.Modules.Msx\WpfApp4.Modules.Msx.csproj" />
   </ItemGroup>
 

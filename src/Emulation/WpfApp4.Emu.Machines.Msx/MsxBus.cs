@@ -2,6 +2,7 @@ using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Devices.Audio;
 using WpfApp4.Emu.Devices.Ay;
 using WpfApp4.Emu.Devices.Tms9918;
+using WpfApp4.Emu.Devices.Printers;
 
 namespace WpfApp4.Emu.Machines.Msx;
 
@@ -37,11 +38,12 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
     private byte _r15 = IdleRegister15;
     private int _resetRequested;
 
-    public MsxBus(MsxMemory memory, MsxKeyboard keyboard, MsxDiskInterface? disk = null)
+    public MsxBus(MsxMemory memory, MsxKeyboard keyboard, MsxDiskInterface? disk = null, MsxPrinter? printer = null)
     {
         Memory = memory ?? throw new ArgumentNullException(nameof(memory));
         Keyboard = keyboard ?? throw new ArgumentNullException(nameof(keyboard));
         Disk = disk;
+        Printer = printer ?? new MsxPrinter();
         if (disk is not null)
         {
             memory.DiskRead = disk.Read;
@@ -61,6 +63,7 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
     public Ay38910 Ay { get; }
     /// <summary>CF-3300 (okno FDC w slocie 3-1); null bez dysku.</summary>
     public MsxDiskInterface? Disk { get; }
+    public MsxPrinter Printer { get; }
 
     /// <summary>PPI port C: bity 0–3 wiersz klawiatury, 4 silnik kasety (0 = wł.), 5 zapis kasety, 6 LED CAPS, 7 klik.</summary>
     public byte PortC { get; private set; }
@@ -77,6 +80,7 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
         0xA8 => Memory.PrimarySlots,
         0xA9 => Keyboard.ReadRow(PortC & 0x0F),
         0xAA => PortC,
+        0x90 => Printer.ReadStatus(),
         _ => 0xFF,
     };
 
@@ -87,6 +91,8 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
             case 0x98 or 0x99: Vdp.Write(port, value); break;
             case 0xA0: Ay.Out(0, value); break;
             case 0xA1: Ay.Out(1, value); break;
+            case 0x90: Printer.WriteStrobe(value); break;
+            case 0x91: Printer.WriteData(value); break;
             case 0xA8: Memory.PrimarySlots = value; break;
             case 0xAA: PortC = value; break;
             case 0xAB when (value & 0x80) == 0: // set/reset bitu C; słowo trybu ignorowane (MSX: A wyj., B wej., C wyj.)
@@ -103,6 +109,7 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
         Ay.Reset();
         Keyboard.Reset();
         Disk?.Reset();
+        Printer.Reset();
         PortC = 0;
         _r15 = IdleRegister15;
         UpdateJoystickPort();
@@ -132,6 +139,7 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
         _frameCycle = snapshot.FrameCycle;
         _nextLine = snapshot.NextLine;
         _ayRemainder = snapshot.AyRemainder;
+        Printer.Reset();
         Volatile.Write(ref _resetRequested, 0);
         UpdateJoystickPort();
         Vdp.RenderFramePreserveStatus(_indices);

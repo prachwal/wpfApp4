@@ -16,13 +16,14 @@ public static class MsxMachine
     /// <param name="diskRom">ROM dysku CF-3300 (16 KB) → slot 3 rozszerzony, ROM w 3-1, WD2793 (<see cref="MsxDiskInterface"/>) z napędami A: i B:.</param>
     /// <param name="diskImagePath">Obraz 720/360 KB włożony do A: przy starcie (tylko z <paramref name="diskRom"/>).</param>
     public static BuiltMachine Create(byte[] bios, byte[]? diskRom = null, string? diskImagePath = null, bool diskWritable = false,
-        IMsxCartridge? cartridge = null)
+        IMsxCartridge? cartridge = null, MsxPrinter? printer = null)
     {
         ArgumentNullException.ThrowIfNull(bios);
         var memory = new MsxMemory(bios, diskRom) { Cartridge = cartridge };
         var keyboard = new MsxKeyboard(MsxKeyboard.ForBios(bios));
         var disk = diskRom is null ? null : new MsxDiskInterface();
-        var bus = new MsxBus(memory, keyboard, disk);
+        printer ??= new MsxPrinter();
+        var bus = new MsxBus(memory, keyboard, disk, printer);
         var core = new MsxCpuCore(new CpuZ80(bus, bus), bus);
         bus.AttachCpu(core);
         var machine = new Machine(core, bus, [bus], new MachineTiming(MsxModel.ClockHz), continueWhenHalted: true);
@@ -32,6 +33,7 @@ public static class MsxMachine
             ["bus"] = bus,
             ["keyboard"] = keyboard,
             ["ay"] = bus.Ay,
+            ["printer"] = printer,
         };
         if (disk is not null)
         {

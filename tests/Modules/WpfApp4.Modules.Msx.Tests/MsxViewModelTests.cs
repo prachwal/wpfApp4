@@ -28,6 +28,52 @@ public sealed class MsxViewModelTests
         return bus.In(0xA2);
     }
 
+    [Fact]
+    public void PrinterExpansion_CapturesBytesAndSurvivesBiosReconfiguration()
+    {
+        using MsxEmulatorSession session = new();
+        using MsxViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService());
+
+        Assert.Equal(["printer-fx80", "printer-fx100"], vm.CopyExpansionIds);
+        Assert.True(vm.SetExpansionAttached("printer-fx80", true));
+        session.PrinterForTests.WriteData(0x41);
+        session.PrinterForTests.WriteStrobe(0xFE);
+        Assert.Equal(1, vm.PrinterStatus?.BytesReceived);
+
+        vm.SelectedBiosProfile = MsxEmulatorSession.AvailableBiosProfiles.Single(profile => profile.Id == "vg8010");
+
+        Assert.Equal("fx80", vm.PrinterStatus?.ProfileId);
+        Assert.Equal([0x41], vm.RawPrintout());
+    }
+
+    [LocalRomFact]
+    public void MsxBasic_LprintSendsTextAndCrLfToPrinter()
+    {
+        using MsxEmulatorSession session = new();
+        using MsxViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService());
+        Assert.True(vm.SetExpansionAttached("printer-fx80", true));
+        vm.SelectedBiosProfile = MsxEmulatorSession.AvailableBiosProfiles.Single(profile => profile.Id == "vg8020");
+
+        string? screen = null;
+        for (int i = 0; i < 300; i++)
+        {
+            vm.StepSingleFrameForTest();
+            screen = vm.GetStatus().ScreenText;
+            if (screen?.Contains("Ready", StringComparison.OrdinalIgnoreCase) == true)
+            {
+                break;
+            }
+        }
+
+        Assert.True(vm.SendText("\r"));
+        for (int i = 0; i < 20; i++) vm.StepSingleFrameForTest();
+        Assert.True(vm.SendText("LPRINT \"HI\"\r"));
+        for (int i = 0; i < 500 && (vm.PrinterStatus?.BytesReceived ?? 0) < 4; i++) vm.StepSingleFrameForTest();
+
+        Assert.True(vm.RawPrintout().AsSpan().SequenceEqual(new byte[] { 0x48, 0x49, 0x0D, 0x0A }),
+            $"Screen was:\n{vm.GetStatus().ScreenText}");
+    }
+
     [Theory]
     [InlineData(0x0F, 0xEE)] // port 1, pin 8 low, pins 6/7 high: up + fire pressed
     [InlineData(0x1F, 0xFF)] // pin 8 of port 1 high: the stick has no return path

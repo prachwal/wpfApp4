@@ -4,6 +4,7 @@ using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Cpu.Z80;
 using WpfApp4.Emu.Devices.Ay;
 using WpfApp4.Emu.Devices.Fdc;
+using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Devices.Tms9918;
 using WpfApp4.Emu.Machines.Msx;
 using WpfApp4.Emu.Runtime;
@@ -22,7 +23,7 @@ public sealed record MsxBiosProfile(string Id, string DisplayName, string BiosFi
 /// 60 Hz NTSC frame stepping, double-buffered BGRA frame publishing, AY-3-8910 audio streaming,
 /// floppy disk / cartridge peripherals, keyboard input, joysticks, and VRAM text readout.
 /// </summary>
-public sealed class MsxEmulatorSession : IMediaHolder, IDisposable, IWavRecordingSession, IMachineDebugSession
+public sealed partial class MsxEmulatorSession : IMediaHolder, IDisposable, IWavRecordingSession, IMachineDebugSession
 {
     public const int CyclesPer60HzFrame = MsxModel.CyclesPerFrame;
     public const int FrameWidth = Tms9918a.FrameWidth;
@@ -44,6 +45,7 @@ public sealed class MsxEmulatorSession : IMediaHolder, IDisposable, IWavRecordin
     private readonly object _sync = new();
     private readonly object _frameSwapLock = new();
     private readonly WavStreamRecorder _wavRecorder = new();
+    private readonly MsxPrinter _printer = new();
     private readonly MsxCassetteDeck _cassette = new();
     private readonly HashSet<ushort> _breakpoints = [];
     private BuiltMachine? _built;
@@ -55,6 +57,8 @@ public sealed class MsxEmulatorSession : IMediaHolder, IDisposable, IWavRecordin
 
     public MsxEmulatorSession()
     {
+        _printerHost = new PrinterHost(PrinterTransport.Centronics, AttachPrinter, () => new LineEndingFilter());
+        _printerHost.Changed += OnPrinterHostChanged;
         MediaLocks.Register(this); // asked about media only, which is empty until one is inserted
         UpdateRomProbeStatus();
     }
@@ -783,7 +787,7 @@ public sealed class MsxEmulatorSession : IMediaHolder, IDisposable, IWavRecordin
             return false;
         }
 
-        _built = MsxMachine.Create(bios, diskRom);
+        _built = MsxMachine.Create(bios, diskRom, printer: _printer);
         HasValidRoms = true;
         HasFloppyController = diskRom is not null;
         RomSourceDescription = diskRom is not null && diskRomFileName is not null
@@ -992,6 +996,8 @@ public sealed class MsxEmulatorSession : IMediaHolder, IDisposable, IWavRecordin
 
     public void Dispose()
     {
+        _printerHost.Changed -= OnPrinterHostChanged;
+        _printerHost.Dispose();
         MediaLocks.Unregister(this);
         _wavRecorder.Dispose();
     }
