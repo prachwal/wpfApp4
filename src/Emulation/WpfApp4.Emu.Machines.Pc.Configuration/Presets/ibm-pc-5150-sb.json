@@ -1,0 +1,14 @@
+{
+  "schema": 2,
+  "id": "ibm-pc-5150-sb",
+  "name": "IBM PC 5150 z Sound Blasterem",
+  "boardKey": "ibm-pc-5150",
+  "components": [
+    { "componentId": "cga", "slotId": "slot1" },
+    { "componentId": "fdc", "slotId": "slot2", "attachments": { "driveA": { "attachmentId": "floppy-525-360" }, "driveB": { "attachmentId": "floppy-525-360" } } },
+    { "componentId": "hdc", "slotId": "slot3", "attachments": { "hd0": { "attachmentId": "hdd-image", "settings": { "image": "pcdos-games-hdd-32mb.img", "writable": "true" } } } },
+    { "componentId": "multiio", "slotId": "slot4", "settings": { "lpt.port": "0x278" }, "attachments": { "com": { "attachmentId": "serial-mouse" }, "lpt": { "attachmentId": "parallel-none" } } },
+    { "componentId": "sb", "slotId": "slot5" },
+    { "componentId": "coprocessor" }, { "componentId": "cassette" }, { "componentId": "exacttiming" }
+  ]
+}

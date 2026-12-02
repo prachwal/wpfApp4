@@ -1,0 +1,16 @@
+{
+  "schema": 2,
+  "id": "generic-pc-386",
+  "name": "Generic PC 386 (VGA, Sound Blaster, HIMEMX/JEMM386, 16 MB RAM)",
+  "boardKey": "generic-pc-386",
+  "ramKb": 16384,
+  "components": [
+    { "componentId": "fdc-hdc-at", "slotId": "slot1", "attachments": { "driveA": { "attachmentId": "floppy-525-12" }, "driveB": { "attachmentId": "floppy-35-144" }, "hd0": { "attachmentId": "hdd-image", "settings": { "image": "generic-pc-386/generic-pc-386-hdd-60mb.img", "writable": "true" } }, "hd1": { "attachmentId": "hdd-folder", "settings": { "path": "../media/dos/shared" } }, "cd0": { "attachmentId": "cdrom-image", "settings": { "image": "generic-pc-386/wpfapp-cd.iso" } } } },
+    { "componentId": "vga", "slotId": "slot7" },
+    { "componentId": "multiio", "slotId": "slot8", "attachments": { "com": { "attachmentId": "serial-mouse" }, "lpt": { "attachmentId": "parallel-none" } } },
+    { "componentId": "sb", "slotId": "slot6", "settings": { "irq": "5" } },
+    { "componentId": "ne2000", "slotId": "slot4", "attachments": { "lan": { "attachmentId": "net-slirp" } } },
+    { "componentId": "coprocessor" },
+    { "componentId": "ps2mouse" }
+  ]
+}

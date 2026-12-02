@@ -1,0 +1,16 @@
+{
+  "schema": 2,
+  "id": "generic-pc-8086",
+  "name": "Generic PC 8086 (EGA, AdLib, 5,25\" 1,2 MB + 3,5\" 1,44 MB)",
+  "boardKey": "ibm-pc-5160",
+  "ramKb": 640,
+  "parameters": { "cpu": "8086" },
+  "components": [
+    { "componentId": "ega", "slotId": "slot1" },
+    { "componentId": "hdc", "slotId": "slot2", "attachments": { "hd0": { "attachmentId": "hdd-image", "settings": { "image": "generic-pc-8086/generic-pc-8086-hdd-20mb.img", "writable": "true" } } } },
+    { "componentId": "fdc-at", "slotId": "slot3", "attachments": { "driveA": { "attachmentId": "floppy-525-12" }, "driveB": { "attachmentId": "floppy-35-144" } } },
+    { "componentId": "multiio", "slotId": "slot4", "attachments": { "com": { "attachmentId": "serial-mouse" }, "lpt": { "attachmentId": "parallel-none" } } },
+    { "componentId": "adlib", "slotId": "slot5" },
+    { "componentId": "coprocessor" }
+  ]
+}

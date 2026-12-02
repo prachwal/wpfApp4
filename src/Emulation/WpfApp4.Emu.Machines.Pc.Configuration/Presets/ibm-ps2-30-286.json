@@ -1,0 +1,15 @@
+{
+  "schema": 2,
+  "id": "ibm-ps2-30-286",
+  "name": "IBM PS/2 Model 30 286 (standardowy)",
+  "boardKey": "ibm-ps2-30-286",
+  "ramKb": 1024,
+  "components": [
+    { "componentId": "planar-vga" },
+    { "componentId": "planar-fdc-144", "attachments": { "driveA": { "attachmentId": "floppy-35-144" } } },
+    { "componentId": "planar-hdc-at", "attachments": { "hd0": { "attachmentId": "hdd-image", "settings": { "image": "pcdos-games-hdd-32mb.img", "writable": "true" } } } },
+    { "componentId": "planar-serial", "attachments": { "port": { "attachmentId": "serial-mouse" } } },
+    { "componentId": "planar-parallel", "attachments": { "port": { "attachmentId": "parallel-none" } } },
+    { "componentId": "coprocessor" }
+  ]
+}

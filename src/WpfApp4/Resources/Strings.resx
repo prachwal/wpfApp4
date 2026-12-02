@@ -2043,4 +2043,208 @@
   <data name="Printout_FullScreen" xml:space="preserve"><value>Full screen</value></data>
   <data name="Printout_CloseFullScreen" xml:space="preserve"><value>Close (Esc)</value></data>
   <data name="Printout_Empty" xml:space="preserve"><value>Nothing printed yet. Print from the computer to see the pages here.</value></data>
+  <data name="Pc_Card_Coprocessor" xml:space="preserve"><value>Arithmetic coprocessor</value></data>
+  <data name="Pc_Card_Coprocessor_Desc" xml:space="preserve"><value>Intel arithmetic coprocessor (8087 with 8088/8086, 80287 with 80286, 80387 with 80386)</value></data>
+  <data name="Pc_Card_Ps2Mouse" xml:space="preserve"><value>PS/2 mouse</value></data>
+  <data name="Pc_Card_Ps2Mouse_Desc" xml:space="preserve"><value>PS/2 mouse on the auxiliary port of the 8042 controller (IRQ 12; movement and buttons from the host). Requires reset.</value></data>
+  <data name="Pc_Card_Cassette" xml:space="preserve"><value>Cassette recorder</value></data>
+  <data name="Pc_Card_Cassette_Desc" xml:space="preserve"><value>Cassette recorder on the board's DIN connector (ports 61h/62h)</value></data>
+  <data name="Pc_Card_ExactTiming" xml:space="preserve"><value>Prefetch queue</value></data>
+  <data name="Pc_Card_ExactTiming_Desc" xml:space="preserve"><value>Enables the 8088/8086 prefetch queue (experimental mode, slower)</value></data>
+  <data name="Pc_Card_Cga" xml:space="preserve"><value>CGA graphics</value></data>
+  <data name="Pc_Card_Cga_Desc" xml:space="preserve"><value>IBM CGA 80x25/320x200</value></data>
+  <data name="Pc_Card_Mda" xml:space="preserve"><value>Monochrome MDA graphics</value></data>
+  <data name="Pc_Card_Mda_Desc" xml:space="preserve"><value>IBM Monochrome Display Adapter: 80x25 text, monochrome monitor</value></data>
+  <data name="Pc_Card_Hercules" xml:space="preserve"><value>Hercules graphics</value></data>
+  <data name="Pc_Card_Hercules_Desc" xml:space="preserve"><value>Hercules Graphics Card: 80x25 text and 720x348 graphics, 32 KiB</value></data>
+  <data name="Pc_Card_Ega" xml:space="preserve"><value>16-color graphics</value></data>
+  <data name="Pc_Card_Ega_Desc" xml:space="preserve"><value>IBM EGA card: planar memory, graphics modes and EGA monitor (requires reset)</value></data>
+  <data name="Pc_Card_Vga" xml:space="preserve"><value>256-color graphics</value></data>
+  <data name="Pc_Card_Vga_Desc" xml:space="preserve"><value>VGA card (IBM VGA emulation, 256 KB)</value></data>
+  <data name="Pc_Card_AdLib" xml:space="preserve"><value>AdLib OPL2</value></data>
+  <data name="Pc_Card_AdLib_Desc" xml:space="preserve"><value>AdLib YM3812 sound card (388h/389h). When a Sound Blaster is present its FM comes from the SB card, so a separate AdLib is not needed.</value></data>
+  <data name="Pc_Card_Sb" xml:space="preserve"><value>Sound Blaster 2.0</value></data>
+  <data name="Pc_Card_Sb_Desc" xml:space="preserve"><value>Sound Blaster 2.0 card: DSP/DAC + FM OPL2 (default 220h, DMA 1, IRQ 7). Requires reset.</value></data>
+  <data name="Pc_Card_Fdc" xml:space="preserve"><value>IBM floppy controller</value></data>
+  <data name="Pc_Card_Fdc_Desc" xml:space="preserve"><value>IBM Floppy Disk Drive Adapter (8272): 5.25-inch 360 KB drives on connectors A: and B: (requires reset).</value></data>
+  <data name="Pc_Card_FdcAt" xml:space="preserve"><value>AT floppy controller</value></data>
+  <data name="Pc_Card_FdcAt_Desc" xml:space="preserve"><value>AT-compatible floppy controller: 720 KB, 1.2 MB and 1.44 MB drives (IRQ 6, DMA 2; requires machine reset).</value></data>
+  <data name="Pc_Card_GlaDisk" xml:space="preserve"><value>GLaDISK controller</value></data>
+  <data name="Pc_Card_GlaDisk_Desc" xml:space="preserve"><value>GLaDISK floppy card: 3.5-inch 1.44 MB drives (IRQ 6, DMA 2) with an option ROM.</value></data>
+  <data name="Pc_Card_Hdc" xml:space="preserve"><value>XT disk controller</value></data>
+  <data name="Pc_Card_Hdc_Desc" xml:space="preserve"><value>XT hard disk controller (XT-IDE): drives C: and D: on connectors hd0/hd1; the option ROM address is a jumper. Requires reset.</value></data>
+  <data name="Pc_Card_FdcHdcAt" xml:space="preserve"><value>AT disk and floppy controller</value></data>
+  <data name="Pc_Card_FdcHdcAt_Desc" xml:space="preserve"><value>AT Fixed Disk and Diskette Adapter (WD1003): drives A:/B: and disks C:/D: on one card; AT boards only.</value></data>
+  <data name="Pc_Card_Serial" xml:space="preserve"><value>Serial card</value></data>
+  <data name="Pc_Card_Serial_Desc" xml:space="preserve"><value>IBM Asynchronous Communications Adapter: COM connector (address and IRQ set by jumpers; requires reset).</value></data>
+  <data name="Pc_Card_Parallel" xml:space="preserve"><value>Parallel card</value></data>
+  <data name="Pc_Card_Parallel_Desc" xml:space="preserve"><value>IBM Printer Adapter: LPT connector (address and IRQ set by jumpers; requires reset).</value></data>
+  <data name="Pc_Card_MultiIo" xml:space="preserve"><value>Multi-I/O card</value></data>
+  <data name="Pc_Card_MultiIo_Desc" xml:space="preserve"><value>Multi-I/O card: COM, LPT and game connectors in one slot (ports and IRQ set by jumpers; requires reset).</value></data>
+  <data name="Pc_Card_Ne2000" xml:space="preserve"><value>NE2000 network card</value></data>
+  <data name="Pc_Card_Ne2000_Desc" xml:space="preserve"><value>16-bit ISA network card compatible with the Novell NE2000 (DP8390, 32 I/O ports, IRQ 3/9/10/11/12; requires reset).</value></data>
+  <data name="Pc_Card_Mcga" xml:space="preserve"><value>MCGA graphics (on board)</value></data>
+  <data name="Pc_Card_Mcga_Desc" xml:space="preserve"><value>MCGA: 320x200x256, 640x480x2 and CGA-compatible modes; no planar EGA/VGA modes (no sequencer, graphics or attribute controller). Needs the MCGA option ROM for INT 10h modes 11h/13h.</value></data>
+  <data name="Pc_Card_PlanarFdc" xml:space="preserve"><value>3.5-inch floppy controller (on board)</value></data>
+  <data name="Pc_Card_PlanarFdc_Desc" xml:space="preserve"><value>Built-in controller for 3.5-inch 720 KB drives: A: (attached by default) and optionally B:. Emulated as an AT-compatible controller.</value></data>
+  <data name="Pc_Card_PlanarHdc" xml:space="preserve"><value>Hard disk controller (on board)</value></data>
+  <data name="Pc_Card_PlanarHdc_Desc" xml:space="preserve"><value>Built-in hard disk controller (ST-506/MFM, 20 MB). Emulated like XT-IDE (port 300h, option ROM); drive C: is a hdd-image.</value></data>
+  <data name="Pc_Card_PlanarVga" xml:space="preserve"><value>VGA graphics (on board)</value></data>
+  <data name="Pc_Card_PlanarVga_Desc" xml:space="preserve"><value>Built-in VGA adapter (256 KB) with an option ROM at C0000h; VGA modes and MCGA/CGA compatibility. Requires reset.</value></data>
+  <data name="Pc_Card_PlanarFdc144" xml:space="preserve"><value>3.5-inch 1.44 MB floppy controller (on board)</value></data>
+  <data name="Pc_Card_PlanarFdc144_Desc" xml:space="preserve"><value>Built-in controller for 3.5-inch drives: A: and optionally B: in 720 KB and 1.44 MB formats. Emulated as an AT-compatible controller.</value></data>
+  <data name="Pc_Card_PlanarHdcAt" xml:space="preserve"><value>AT disk controller (on board)</value></data>
+  <data name="Pc_Card_PlanarHdcAt_Desc" xml:space="preserve"><value>Built-in AT disk controller (WD1003, ports 1F0h–1F7h, IRQ 14); drive C: is a hdd-image.</value></data>
+  <data name="Pc_Card_PlanarSerial" xml:space="preserve"><value>Serial port (on board)</value></data>
+  <data name="Pc_Card_PlanarSerial_Desc" xml:space="preserve"><value>Built-in serial port COM1 (3F8h, IRQ 4).</value></data>
+  <data name="Pc_Card_PlanarParallel" xml:space="preserve"><value>Parallel port (on board)</value></data>
+  <data name="Pc_Card_PlanarParallel_Desc" xml:space="preserve"><value>Built-in parallel port LPT1 (378h, IRQ 7).</value></data>
+  <data name="Pc_Jumper_Address" xml:space="preserve"><value>Port address</value></data>
+  <data name="Pc_Jumper_ComPort" xml:space="preserve"><value>COM connector</value></data>
+  <data name="Pc_Jumper_LptPort" xml:space="preserve"><value>LPT connector</value></data>
+  <data name="Pc_Jumper_Port" xml:space="preserve"><value>Base port</value></data>
+  <data name="Pc_Jumper_BaseIo" xml:space="preserve"><value>Base I/O address</value></data>
+  <data name="Pc_Jumper_Irq" xml:space="preserve"><value>IRQ</value></data>
+  <data name="Pc_Jumper_Dma" xml:space="preserve"><value>DMA</value></data>
+  <data name="Pc_Jumper_HdcIrq" xml:space="preserve"><value>IRQ line and disk ports (fixed)</value></data>
+  <data name="Pc_Jumper_Rom" xml:space="preserve"><value>ROM address</value></data>
+  <data name="Pc_Att_Floppy525360" xml:space="preserve"><value>5.25-inch 360 KB drive</value></data>
+  <data name="Pc_Att_Floppy525360_Desc" xml:space="preserve"><value>5.25-inch floppy drive, 360 KB (IBM PC/XT)</value></data>
+  <data name="Pc_Att_Floppy52512" xml:space="preserve"><value>5.25-inch 1.2 MB drive</value></data>
+  <data name="Pc_Att_Floppy52512_Desc" xml:space="preserve"><value>5.25-inch floppy drive, 1.2 MB (AT controllers only)</value></data>
+  <data name="Pc_Att_Floppy35720" xml:space="preserve"><value>3.5-inch 720 KB drive</value></data>
+  <data name="Pc_Att_Floppy35720_Desc" xml:space="preserve"><value>3.5-inch floppy drive, 720 KB (AT controllers and the PS/2 on-board controller)</value></data>
+  <data name="Pc_Att_Floppy35144" xml:space="preserve"><value>3.5-inch 1.44 MB drive</value></data>
+  <data name="Pc_Att_Floppy35144_Desc" xml:space="preserve"><value>3.5-inch floppy drive, 1.44 MB (AT controllers only)</value></data>
+  <data name="Pc_Att_HardDiskImage" xml:space="preserve"><value>Virtual disk (image)</value></data>
+  <data name="Pc_Att_HardDiskImage_Desc" xml:space="preserve"><value>Hard disk image; CHS geometry taken from the file size</value></data>
+  <data name="Pc_Att_HardDiskFolder" xml:space="preserve"><value>Disk from a host folder</value></data>
+  <data name="Pc_Att_HardDiskFolder_Desc" xml:space="preserve"><value>Host folder exposed as a FAT16 disk (snapshot at machine start; changes made in DOS do not go back to the folder)</value></data>
+  <data name="Pc_Att_CdRomImage" xml:space="preserve"><value>CD-ROM drive (ISO image)</value></data>
+  <data name="Pc_Att_CdRomImage_Desc" xml:space="preserve"><value>ATAPI CD-ROM drive on the second IDE channel (170h, IRQ 15); .iso or MODE1/2352 .bin image, changeable while running</value></data>
+  <data name="Pc_Att_NoDevice" xml:space="preserve"><value>No device</value></data>
+  <data name="Pc_Att_SerialNone_Desc" xml:space="preserve"><value>COM connector with no device attached</value></data>
+  <data name="Pc_Att_SerialMouse" xml:space="preserve"><value>Microsoft mouse</value></data>
+  <data name="Pc_Att_SerialMouse_Desc" xml:space="preserve"><value>Microsoft mouse attached to the COM connector</value></data>
+  <data name="Pc_Att_SerialHost" xml:space="preserve"><value>RS-232 to host</value></data>
+  <data name="Pc_Att_SerialHost_Desc" xml:space="preserve"><value>COM connector linked to a file, TCP or a host port</value></data>
+  <data name="Pc_Att_ParallelNone_Desc" xml:space="preserve"><value>LPT connector with no device attached</value></data>
+  <data name="Pc_Att_ParallelPrinter" xml:space="preserve"><value>Printer (file)</value></data>
+  <data name="Pc_Att_ParallelPrinter_Desc" xml:space="preserve"><value>Printer writing its output to a file</value></data>
+  <data name="Pc_Att_ParallelCovox" xml:space="preserve"><value>Covox Speech Thing</value></data>
+  <data name="Pc_Att_ParallelCovox_Desc" xml:space="preserve"><value>Covox Speech Thing on the printer connector</value></data>
+  <data name="Pc_Att_GameJoystick" xml:space="preserve"><value>Joystick</value></data>
+  <data name="Pc_Att_GameJoystick_Desc" xml:space="preserve"><value>Gamepad or joystick on the game connector</value></data>
+  <data name="Pc_Att_NetNone" xml:space="preserve"><value>No network (cable unplugged)</value></data>
+  <data name="Pc_Att_NetNone_Desc" xml:space="preserve"><value>Network card with no Ethernet cable connected</value></data>
+  <data name="Pc_Att_NetSlirp" xml:space="preserve"><value>SLIRP NAT (10.0.2.0/24)</value></data>
+  <data name="Pc_Att_NetSlirp_Desc" xml:space="preserve"><value>Built-in user-mode NAT router (DHCP 10.0.2.15, gateway 10.0.2.2, DNS 10.0.2.3)</value></data>
+  <data name="Pc_Att_NetHub" xml:space="preserve"><value>Virtual L2 hub</value></data>
+  <data name="Pc_Att_NetHub_Desc" xml:space="preserve"><value>In-memory virtual Ethernet switch connecting machines with the same hub name</value></data>
+  <data name="Pc_Param_Cpu" xml:space="preserve"><value>Processor</value></data>
+  <data name="Pc_Param_Bios" xml:space="preserve"><value>BIOS</value></data>
+  <data name="Pc_Opt_Cpu8088" xml:space="preserve"><value>Intel 8088, 8-bit bus</value></data>
+  <data name="Pc_Opt_Cpu8086" xml:space="preserve"><value>Intel 8086, 16-bit bus</value></data>
+  <data name="Pc_Opt_Cpu80286" xml:space="preserve"><value>Intel 80286, 16-bit bus</value></data>
+  <data name="Pc_Opt_Cpu80386" xml:space="preserve"><value>Intel 80386, 32-bit bus</value></data>
+  <data name="Pc_Opt_BiosGlabios" xml:space="preserve"><value>Automatic (patched GLaBIOS, if present in roms/)</value></data>
+  <data name="Pc_Opt_BiosAt" xml:space="preserve"><value>Automatic (IBM PC/AT 5170 BIOS, if present in roms/)</value></data>
+  <data name="Pc_Opt_BiosAt5170" xml:space="preserve"><value>Automatic (IBM PC/AT 5170 BIOS)</value></data>
+  <data name="Pc_Opt_BiosBochs386" xml:space="preserve"><value>Automatic (Bochs legacy 386 BIOS, if present in roms/)</value></data>
+  <data name="PcPreset_generic-pc-286-hercules" xml:space="preserve"><value>Generic PC 286 (Hercules, Sound Blaster, 5.25-inch 1.2 MB + 3.5-inch 1.44 MB)</value></data>
+  <data name="PcPreset_generic-pc-286-mda" xml:space="preserve"><value>Generic PC 286 (MDA, Sound Blaster, 5.25-inch 1.2 MB + 3.5-inch 1.44 MB)</value></data>
+  <data name="PcPreset_generic-pc-286" xml:space="preserve"><value>Generic PC 286 (VGA, Sound Blaster, 5.25-inch 1.2 MB + 3.5-inch 1.44 MB)</value></data>
+  <data name="PcPreset_generic-pc-386" xml:space="preserve"><value>Generic PC 386 (VGA, Sound Blaster, HIMEMX/JEMM386, 16 MB RAM)</value></data>
+  <data name="PcPreset_generic-pc-8086" xml:space="preserve"><value>Generic PC 8086 (EGA, AdLib, 5.25-inch 1.2 MB + 3.5-inch 1.44 MB)</value></data>
+  <data name="PcPreset_generic-pc-8088-hercules" xml:space="preserve"><value>Generic PC 8088 (Hercules, AdLib, 2 x 5.25-inch 360 KB)</value></data>
+  <data name="PcPreset_generic-pc-8088-mda" xml:space="preserve"><value>Generic PC 8088 (MDA, AdLib, 2 x 5.25-inch 360 KB)</value></data>
+  <data name="PcPreset_generic-pc-8088" xml:space="preserve"><value>Generic PC 8088 (CGA, AdLib, 2 x 5.25-inch 360 KB)</value></data>
+  <data name="PcPreset_ibm-pc-5150-sb" xml:space="preserve"><value>IBM PC 5150 with Sound Blaster</value></data>
+  <data name="PcPreset_ibm-pc-5150" xml:space="preserve"><value>IBM PC 5150 (standard)</value></data>
+  <data name="PcPreset_ibm-pc-5160-gladisk" xml:space="preserve"><value>IBM PC/XT 5160 + GLaDISK</value></data>
+  <data name="PcPreset_ibm-pc-5160" xml:space="preserve"><value>IBM PC/XT 5160 (standard)</value></data>
+  <data name="PcPreset_ibm-pc-5170" xml:space="preserve"><value>IBM PC/AT 5170 (standard)</value></data>
+  <data name="PcPreset_ibm-ps2-25" xml:space="preserve"><value>IBM PS/2 Model 25 (standard)</value></data>
+  <data name="PcPreset_ibm-ps2-30-286" xml:space="preserve"><value>IBM PS/2 Model 30 286 (standard)</value></data>
+  <data name="PcPreset_ibm-ps2-30" xml:space="preserve"><value>IBM PS/2 Model 30 (standard)</value></data>
+  <data name="PcPreset_ibm-ps2-50" xml:space="preserve"><value>IBM PS/2 Model 50 (standard)</value></data>
+  <data name="PcPreset_ibm-ps2-60" xml:space="preserve"><value>IBM PS/2 Model 60 (standard)</value></data>
+  <data name="Nav_Pc" xml:space="preserve">
+    <value>IBM PC</value>
+  </data>
+  <data name="Cmd_GoPc" xml:space="preserve">
+    <value>Go to IBM PC</value>
+  </data>
+  <data name="Pc_InputLabel" xml:space="preserve">
+    <value>Type to the PC:</value>
+  </data>
+  <data name="Pc_DebugButton" xml:space="preserve">
+    <value>Debugger 8088</value>
+  </data>
+  <data name="Pc_RomMissing" xml:space="preserve">
+    <value>BIOS file missing: roms/ibm-pc-5150/{0} (local only, not in the repository).</value>
+  </data>
+  <data name="Pc_RomNote" xml:space="preserve">
+    <value>BIOS: roms/{0}/{1} (local only, not in the repository)</value>
+  </data>
+  <data name="Pc_NoDisk" xml:space="preserve">
+    <value>(empty)</value>
+  </data>
+  <data name="Pc_NoHardDisk" xml:space="preserve">
+    <value>(no hard disk)</value>
+  </data>
+  <data name="Pc_Halted" xml:space="preserve">
+    <value>Halted: the CPU has stopped. Press Reset.</value>
+  </data>
+  <data name="Pc_XtIdeRomMissing" xml:space="preserve">
+    <value>XT-IDE option ROM missing (roms/ibm-pc-5150/XTIDE_UNIVERSAL_BIOS_r625_XT_300H.ROM): the disk will not boot.</value>
+  </data>
+  <data name="Pc_Error_NoHardDisk" xml:space="preserve">
+    <value>The XT-IDE card is not fitted.</value>
+  </data>
+  <data name="Pc_Error_ReadOnlyFile" xml:space="preserve">
+    <value>The file is read-only. Make it writable to allow writes.</value>
+  </data>
+  <data name="Pc_DriveAWritable" xml:space="preserve">
+    <value>Drive A: write enable</value>
+  </data>
+  <data name="Pc_DriveBWritable" xml:space="preserve">
+    <value>Drive B: write enable</value>
+  </data>
+  <data name="Pc_HardDiskWritable" xml:space="preserve">
+    <value>Hard disk write enable</value>
+  </data>
+  <data name="Pc_XtIdeFitted" xml:space="preserve">
+    <value>XT-IDE card fitted (resets the machine)</value>
+  </data>
+  <data name="Pc_ProfileHeader" xml:space="preserve">
+    <value>Profile</value>
+  </data>
+  <data name="Pc_ProfileHint" xml:space="preserve">
+    <value>Model and graphics card. Changing it starts the machine again; disks stay in their drives.</value>
+  </data>
+  <data name="Pc_FloppyHeader" xml:space="preserve">
+    <value>Floppy drives</value>
+  </data>
+  <data name="Pc_DriveA" xml:space="preserve">
+    <value>Drive A:</value>
+  </data>
+  <data name="Pc_DriveB" xml:space="preserve">
+    <value>Drive B:</value>
+  </data>
+  <data name="Pc_InsertButton" xml:space="preserve">
+    <value>Insert...</value>
+  </data>
+  <data name="Pc_EjectButton" xml:space="preserve">
+    <value>Eject</value>
+  </data>
+  <data name="Pc_HardDiskHeader" xml:space="preserve">
+    <value>Hard disk (XT-IDE, C:)</value>
+  </data>
+  <data name="Pc_Limitations" xml:space="preserve">
+    <value>Limitations: no save states, no 8088 disassembler (raw bytes in the debugger), the XT 5160 uses the 5150 BIOS, EGA without its option ROM, no AT, PS/2 or 386 boards yet.</value>
+  </data>
+  <data name="Pc_DiskFilter" xml:space="preserve">
+    <value>Disk images (*.img;*.ima;*.dsk;*.raw)|*.img;*.ima;*.dsk;*.raw|All files (*.*)|*.*</value>
+  </data>
 </root>

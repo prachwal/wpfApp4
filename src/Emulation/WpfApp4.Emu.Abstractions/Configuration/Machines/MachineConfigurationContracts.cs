@@ -93,12 +93,14 @@ public interface IRomSetCatalog
 /// <summary>
 /// Element do wyboru (karta albo dodatek): zgodność i ograniczenia. <see cref="RequiredBus"/> = null oznacza element bez gniazda
 /// (gniazdo koprocesora, złącza płyty, opcja CPU). <see cref="ExclusiveGroup"/> – w grupie (np. "video") może być najwyżej jeden element.
-/// <see cref="Boards"/> puste = pasuje do każdej płyty. <see cref="Requires"/> – id elementów, które muszą być obecne (np. Covox wymaga lpt1).
+/// <see cref="Boards"/> to jawna lista id płyt (pusta = żadna płyta). <see cref="Requires"/> – id elementów, które muszą być obecne (np. Covox wymaga lpt1).
+/// <see cref="Caption"/> i <see cref="Description"/> to klucze resx (prefiks <c>Pc_</c>), nie tekst. <see cref="OriginalName"/> to nazwa oryginalna (literał).
+/// <see cref="MaxInstances"/> – ile egzemplarzy (gniazd) maszyna umie zbudować (<c>instance-limit</c>).
 /// </summary>
 public sealed record ComponentDescriptor(string Id, ComponentCategory Category, string Code, string Caption, string Description,
     SlotBus? RequiredBus, string? ExclusiveGroup, IReadOnlyList<string> Boards, IReadOnlyList<string> Requires,
     IReadOnlyList<AttachmentPointSpec>? AttachmentPoints = null,
-    ResourceSpec? Resources = null, IReadOnlyList<JumperSpec>? Jumpers = null, string? OriginalName = null)
+    ResourceSpec? Resources = null, IReadOnlyList<JumperSpec>? Jumpers = null, string? OriginalName = null, int MaxInstances = 1)
 {
     public IReadOnlyList<AttachmentPointSpec> Points => AttachmentPoints ?? [];
 
@@ -149,7 +151,9 @@ public sealed record AttachmentPointSpec(string Id, string Kind, string Label, I
 /// Urządzenie podpinane do złącza karty (stacja 3,5" 1,44 MB, dysk twardy, mysz szeregowa, drukarka, Covox…).
 /// <see cref="Cards"/> – id kart, do których pasuje (puste = każda karta ze złączem tego rodzaju).
 /// </summary>
-public sealed record AttachmentDescriptor(string Id, string Kind, string Code, string Caption, string Description, IReadOnlyList<string> Cards);
+/// <see cref="SettingKeys"/> – dozwolone klucze <see cref="PlacedAttachment.Settings"/> (null = urządzenie bez ustawień).
+public sealed record AttachmentDescriptor(string Id, string Kind, string Code, string Caption, string Description, IReadOnlyList<string> Cards,
+    IReadOnlyList<string>? SettingKeys = null);
 
 /// <summary>Urządzenie podpięte do złącza: id z katalogu i ustawienia (np. „image” – plik obrazu, „output” – plik wydruku).</summary>
 public sealed record PlacedAttachment(string AttachmentId, IReadOnlyDictionary<string, string>? Settings = null);
@@ -184,7 +188,8 @@ public sealed record MachineConfiguration(string Id, string Name, string BoardKe
 public enum ConfigurationIssueSeverity { Error, Warning }
 
 /// <summary>Problem konfiguracji; <see cref="Code"/> jest stały (np. "slot-occupied", "bus-mismatch", "exclusive-group", "requires", "unknown-component", "board-mismatch", "resource-conflict", "attachment-unknown", "attachment-point", "attachment-kind", "attachment-card", "jumper-value", "io-overlap", "irq-conflict", "dma-conflict", "memory-overlap", "parameter-unknown", "parameter-value", "romset-unknown", "romset-missing", "planar-required").</summary>
-public sealed record ConfigurationIssue(ConfigurationIssueSeverity Severity, string Code, string Message, string? ComponentId = null, string? SlotId = null, string? ParameterKey = null);
+/// <see cref="Args"/> – identyfikatory i wartości (invariant, bez tekstu UI); host składa komunikat z resx <c>ConfigIssue_&lt;code&gt;</c>.
+public sealed record ConfigurationIssue(ConfigurationIssueSeverity Severity, string Code, IReadOnlyList<string> Args, string? ComponentId = null, string? SlotId = null, string? ParameterKey = null);
 
 public sealed record ConfigurationValidation(IReadOnlyList<ConfigurationIssue> Issues)
 {
