@@ -18,13 +18,14 @@ public static class CpcMachine
     /// <param name="drives">Liczba napędów (1: A:, 2: A: i B:); bez kontrolera ignorowana.</param>
     /// <param name="diskImagePath">Obraz DSK włożony do A: przy starcie (opcjonalny).</param>
     public static BuiltMachine Create(CpcModel model, byte[] rom32k, byte[]? amsdos = null, bool fiftyHz = true,
-        bool ddi1 = false, int drives = 1, string? diskImagePath = null, bool diskWritable = false)
+        bool ddi1 = false, int drives = 1, string? diskImagePath = null, bool diskWritable = false, CpcPrinter? printer = null)
     {
         ArgumentNullException.ThrowIfNull(model);
         var memory = new CpcMemory(rom32k, model.RamKb, amsdos);
         var keyboard = new CpcKeyboard();
         var fdc = model.HasFloppy || ddi1 ? new Upd765(drives, ClockHz) : null;
-        var bus = new CpcBus(memory, keyboard, fiftyHz, fdc);
+        printer ??= new CpcPrinter();
+        var bus = new CpcBus(memory, keyboard, fiftyHz, fdc, printer);
         var cpu = new CpuZ80(bus, bus);
         var core = new CpcCpuCore(model, cpu, bus);
         bus.AttachCpu(core);
@@ -36,6 +37,7 @@ public static class CpcMachine
             ["keyboard"] = keyboard,
             ["cassette"] = bus.Cassette,
             ["ay"] = bus.Ay,
+            ["printer"] = printer,
         };
         if (fdc is not null)
         {

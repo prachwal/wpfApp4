@@ -23,16 +23,17 @@ public sealed class CpcBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<CpcFr
     private JoystickButtons _joystick2;
     private bool _tapeIn;
 
-    public CpcBus(CpcMemory memory, CpcKeyboard keyboard, bool fiftyHz = true, Upd765? fdc = null)
+    public CpcBus(CpcMemory memory, CpcKeyboard keyboard, bool fiftyHz = true, Upd765? fdc = null, CpcPrinter? printer = null)
     {
         Fdc = fdc;
         Memory = memory ?? throw new ArgumentNullException(nameof(memory));
         Keyboard = keyboard ?? throw new ArgumentNullException(nameof(keyboard));
+        Printer = printer ?? new CpcPrinter();
         Crtc = new Crtc6545();
         GateArray = new CpcGateArray(Crtc, memory);
         Ay = new Ay38910(1_000_000);
         Ay.AttachOutput(_pcm);
-        Ppi = new CpcPpi(Ay, keyboard, () => Crtc.VSync, () => _tapeIn, fiftyHz);
+        Ppi = new CpcPpi(Ay, keyboard, () => Crtc.VSync, () => _tapeIn, fiftyHz, () => Printer.IsBusy);
         Cassette = new CassetteDeck(() => Ppi.MotorOn, level => _tapeIn = level, () => Ppi.TapeOut, 4_000_000, "CPC");
         _screenText = new CpcScreenText(memory.Font);
     }
@@ -44,6 +45,7 @@ public sealed class CpcBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<CpcFr
     public CpcGateArray GateArray { get; }
     public Ay38910 Ay { get; }
     public CpcPpi Ppi { get; }
+    public CpcPrinter Printer { get; }
     public CassetteDeck Cassette { get; }
     /// <summary>µPD765 (CPC 6128 / DDI-1); null w gołym 464.</summary>
     public Upd765? Fdc { get; }
@@ -84,6 +86,7 @@ public sealed class CpcBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<CpcFr
             if ((port & 0x0100) == 0) Fdc.SetMotor((value & 1) != 0); // FA7E: silnik obu napędów
             else if ((port & 1) != 0) Fdc.WriteData(value);           // FB7F: dane
         }
+        if ((port & 0x1000) == 0) Printer.Write(value);
     }
 
     public void Reset()
@@ -94,6 +97,7 @@ public sealed class CpcBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<CpcFr
         Ay.Reset();
         Keyboard.Reset();
         Ppi.Reset();
+        Printer.Reset();
         Cassette.Reset();
         Fdc?.Reset();
         _cycleRemainder = 0;

@@ -7,7 +7,8 @@ namespace WpfApp4.Emu.Machines.Cpc;
 /// port C = wiersz klawiatury, silnik i zapis kasety oraz funkcja PSG (bity 7–6).
 /// Własny układ (nie <c>Devices.Pc.Ppi8255</c>, bo Retro nie ciągnie PC). Porty A/C to zatrzaski: kierunek nie jest egzekwowany.
 /// </summary>
-public sealed class CpcPpi(Ay38910 ay, CpcKeyboard keyboard, Func<bool> vsync, Func<bool> tapeIn, bool fiftyHz = true)
+public sealed class CpcPpi(
+    Ay38910 ay, CpcKeyboard keyboard, Func<bool> vsync, Func<bool> tapeIn, bool fiftyHz = true, Func<bool>? printerBusy = null)
 {
     private const int PortBBase = 0x7E; // marka 111 (bity 1–3), /EXP = 1 (bit 5), drukarka zajęta = 1 (bit 6), 50 Hz (bit 4)
     private byte _portA;
@@ -80,6 +81,7 @@ public sealed class CpcPpi(Ay38910 ay, CpcKeyboard keyboard, Func<bool> vsync, F
     {
         var value = PortBBase | (vsync() ? 0x01 : 0) | (tapeIn() ? 0x80 : 0);
         if (!fiftyHz) value &= ~0x10;
+        if (!(printerBusy?.Invoke() ?? true)) value &= ~0x40;
         return (byte)value;
     }
 

@@ -148,6 +148,58 @@ public sealed class AmstradViewModelTests
     }
 
     [Fact]
+    public void PrinterExpansion_CapturesBytesAndSurvivesModelReconfiguration()
+    {
+        using CpcEmulatorSession session = new();
+        using AmstradViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService());
+
+        Assert.Equal(["printer-fx80", "printer-fx100"], vm.CopyExpansionIds);
+        Assert.True(vm.SetExpansionAttached("printer-fx80", true));
+        session.PrinterForTests.Write(0x41);
+        session.PrinterForTests.Write(0xC1);
+        Assert.Equal(1, vm.PrinterStatus?.BytesReceived);
+
+        vm.SelectedModel = CpcModel.Cpc464;
+
+        Assert.Equal("fx80", vm.PrinterStatus?.ProfileId);
+        Assert.Equal([0x41], vm.RawPrintout());
+    }
+
+    [LocalRomFact]
+    public void AmstradBasic_PrintHashEightSendsTextAndLineEndingToPrinter()
+    {
+        using CpcEmulatorSession session = new();
+        using AmstradViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService());
+        Assert.True(vm.SetExpansionAttached("printer-fx80", true));
+
+        string? screen = null;
+        for (int i = 0; i < 100; i++)
+        {
+            vm.StepSingleFrameForTest();
+            screen = vm.GetStatus().ScreenText;
+            if (screen?.Contains("Ready", StringComparison.OrdinalIgnoreCase) == true)
+            {
+                break;
+            }
+        }
+
+        Assert.Contains("Ready", screen, StringComparison.OrdinalIgnoreCase);
+        Assert.True(vm.SendText("\r"));
+        for (int i = 0; i < 20; i++)
+        {
+            vm.StepSingleFrameForTest();
+        }
+        Assert.True(vm.SendText("PRINT #8,\"HI\"\r"));
+        for (int i = 0; i < 300 && (vm.PrinterStatus?.BytesReceived ?? 0) < 4; i++)
+        {
+            vm.StepSingleFrameForTest();
+        }
+
+        Assert.True(vm.RawPrintout().AsSpan().SequenceEqual(new byte[] { 0x48, 0x49, 0x0D, 0x0A }),
+            $"Screen was:\n{vm.GetStatus().ScreenText}");
+    }
+
+    [Fact]
     public void CpcEmulatorSession_ReconfiguresBetween6128And464()
     {
         CpcEmulatorSession session = new();

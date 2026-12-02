@@ -28,6 +28,7 @@
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Devices.C64\WpfApp4.Emu.Devices.C64.csproj" />
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Devices.Ay\WpfApp4.Emu.Devices.Ay.csproj" />
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Machines.Cpc\WpfApp4.Emu.Machines.Cpc.csproj" />
+    <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Devices.Printers\WpfApp4.Emu.Devices.Printers.csproj" />
   </ItemGroup>
 
 </Project>

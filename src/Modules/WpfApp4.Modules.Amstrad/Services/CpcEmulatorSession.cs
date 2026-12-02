@@ -5,6 +5,7 @@ using WpfApp4.Emu.Cpu.Z80;
 using WpfApp4.Emu.Devices.Ay;
 using WpfApp4.Emu.Devices.Cassette;
 using WpfApp4.Emu.Devices.Fdc;
+using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Machines.Cpc;
 using WpfApp4.Emu.Runtime;
 using WpfApp4.Emu.Runtime.Profiles;
@@ -17,7 +18,7 @@ namespace WpfApp4.Modules.Amstrad.Services;
 /// 50 Hz frame stepping, double-buffered BGRA frame publishing (with optional GT65 green phosphor filter),
 /// AY-3-8912 audio streaming, floppy disk / cassette tape peripherals, keyboard input, and OCR screen readout.
 /// </summary>
-public sealed class CpcEmulatorSession : IMediaHolder, IDisposable, IWavRecordingSession, IMachineDebugSession
+public sealed partial class CpcEmulatorSession : IMediaHolder, IDisposable, IWavRecordingSession, IMachineDebugSession
 {
     public const int CyclesPer50HzFrame = 80_000;
     public const int FrameWidth = CpcGateArray.FrameWidth;
@@ -31,6 +32,7 @@ public sealed class CpcEmulatorSession : IMediaHolder, IDisposable, IWavRecordin
     private readonly object _sync = new();
     private readonly object _frameSwapLock = new();
     private readonly WavStreamRecorder _wavRecorder = new();
+    private readonly CpcPrinter _printer = new();
     private readonly HashSet<ushort> _breakpoints = [];
     private BuiltMachine? _built;
     private uint[] _backBuffer = [];
@@ -42,6 +44,8 @@ public sealed class CpcEmulatorSession : IMediaHolder, IDisposable, IWavRecordin
 
     public CpcEmulatorSession()
     {
+        _printerHost = new PrinterHost(PrinterTransport.Centronics, AttachPrinter, () => new LineEndingFilter());
+        _printerHost.Changed += OnPrinterHostChanged;
         MediaLocks.Register(this); // asked about media only, which is empty until one is inserted
         Model = CpcModel.Cpc6128;
         UpdateRomProbeStatus(Model);
@@ -767,7 +771,7 @@ public sealed class CpcEmulatorSession : IMediaHolder, IDisposable, IWavRecordin
             }
         }
 
-        _built = CpcMachine.Create(Model, rom32k, amsdos, fiftyHz: true, ddi1: false, drives: 1);
+        _built = CpcMachine.Create(Model, rom32k, amsdos, fiftyHz: true, ddi1: false, drives: 1, printer: _printer);
         HasValidRoms = true;
         RomSourceDescription = romDesc;
         TotalCycles = 0;
@@ -927,6 +931,8 @@ public sealed class CpcEmulatorSession : IMediaHolder, IDisposable, IWavRecordin
 
     public void Dispose()
     {
+        _printerHost.Changed -= OnPrinterHostChanged;
+        _printerHost.Dispose();
         MediaLocks.Unregister(this);
         _wavRecorder.Dispose();
     }
