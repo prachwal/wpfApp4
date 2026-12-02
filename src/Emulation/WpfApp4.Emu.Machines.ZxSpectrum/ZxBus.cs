@@ -38,6 +38,7 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
     private ZxInterface1? _interface1;
     private ZxBetaDisk? _betaDisk;
     private ZxSpectranet? _spectranet;
+    private ZxPrinter? _zxPrinter;
     private long _frameVersion;
     private long _ayRemainder;
     private long _sampleAccumulator;
@@ -146,6 +147,18 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
         }
     }
 
+    /// <summary>The optional ZX Printer on the expansion port.</summary>
+    public ZxPrinter? ZxPrinter
+    {
+        get => _zxPrinter;
+        set
+        {
+            if (ReferenceEquals(_zxPrinter, value)) return;
+            _zxPrinter?.Reset();
+            _zxPrinter = value;
+        }
+    }
+
     /// <summary>Puts back the machine's own ROM, for example after a snapshot replaced the program.</summary>
     public void ResetPeripheralPaging()
     {
@@ -209,62 +222,68 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
 
     public byte In(ushort port)
     {
+        byte printerValue = 0xFF;
+        bool printerResponds = _zxPrinter?.TryRead(port, out printerValue) ?? false;
+        byte CombinePrinter(byte value) => printerResponds ? (byte)(value & printerValue) : value;
+
         if (_spectranet is not null && _spectranet.TryRead(port, out byte cardValue))
         {
-            return cardValue;
+            return CombinePrinter(cardValue);
         }
 
         // While TR-DOS is paged the disk controller owns port $1F, which it shares with Kempston.
         if (_betaDisk is not null && _betaDisk.TryRead(port, out byte diskValue))
         {
-            return diskValue;
+            return CombinePrinter(diskValue);
         }
 
         // Kempston: only A5 is decoded (software uses IN 31; Fuse calls this "loose" decoding).
         // It takes priority when the same address also selects the ULA keyboard.
         if (IsKempstonAttached && (port & 0x20) == 0)
         {
-            return _kempstonByte;
+            return CombinePrinter(_kempstonByte);
         }
 
         if (_interface1 is not null && _interface1.TryRead(port, out byte interfaceValue))
         {
-            return interfaceValue;
+            return CombinePrinter(interfaceValue);
         }
 
         if (Model.IsTimex)
         {
-            return ReadTimexPort(port);
+            return CombinePrinter(ReadTimexPort(port));
         }
 
         if (Fdc is not null)
         {
             if ((port & 0xF002) == 0x2000)
             {
-                return Fdc.ReadStatus();
+                return CombinePrinter(Fdc.ReadStatus());
             }
 
             if ((port & 0xF002) == 0x3000)
             {
-                return Fdc.ReadData();
+                return CombinePrinter(Fdc.ReadData());
             }
         }
 
         if (Ay is not null && (port & 0xC002) == 0xC000)
         {
-            return Ay.ReadRegister(Ay.SelectedRegister);
+            return CombinePrinter(Ay.ReadRegister(Ay.SelectedRegister));
         }
 
         if ((port & 1) == 0)
         {
-            return Ula.ReadPort(port);
+            return CombinePrinter(Ula.ReadPort(port));
         }
 
-        return 0xFF;
+        return CombinePrinter(0xFF);
     }
 
     public void Out(ushort port, byte value)
     {
+        _zxPrinter?.TryWrite(port, value);
+
         if (_spectranet is not null)
         {
             if (_spectranet.TryWrite(port, value))
@@ -395,6 +414,7 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
         _interface1?.Reset();
         _betaDisk?.Reset();
         _spectranet?.Reset();
+        _zxPrinter?.Reset();
         Ula.Reset();
         Keyboard.Reset();
         Tape.Reset();
@@ -428,6 +448,7 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
         Fdc?.Tick((int)Math.Min(cycles, int.MaxValue));
         _betaDisk?.Tick(cycles);
         _spectranet?.Advance(cycles);
+        _zxPrinter?.Advance(cycles);
 
         AdvanceAudioAndAy(cycles);
 
@@ -474,6 +495,7 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
 
         _ayRemainder = snapshot.AyRemainder;
         _sampleAccumulator = snapshot.SampleAccumulator;
+        _zxPrinter?.Reset();
         _beeperTargetSum = 0;
         _sampleCyclesAccumulated = 0;
         _beeperLp = 0;

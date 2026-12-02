@@ -1484,6 +1484,7 @@ public sealed partial class ZxSpectrumEmulatorSession : IMediaHolder, IDisposabl
 
         ApplyInterface1Unsafe();
         ApplySpectranetUnsafe();
+        ApplyZxPrinterUnsafe();
 
         HasValidRoms = true;
         RomSourceDescription = SelectedModel.RomFileName;

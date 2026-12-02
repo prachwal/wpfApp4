@@ -36,6 +36,7 @@ public sealed partial class ZxSpectrumViewModel :
     IEmulatorCopyExpansions,
     IEmulatorSpectranetStatus,
     IEmulatorMicrodriveController,
+    IEmulatorPrinterController,
     IEmulatorProfileSelector,
     IEmulatorStateController,
     IEmulatorDebuggerController
@@ -68,6 +69,7 @@ public sealed partial class ZxSpectrumViewModel :
         _session = session;
         _userSettingsService = userSettingsService;
         _localizationService = localizationService;
+        Printout = new PrintoutPreviewViewModel(this, _localizationService);
         InitializeDisplayOptions(false, MonitorPhosphorMode.Color);
         _logger = logger ?? NullLogger<ZxSpectrumViewModel>.Instance;
         _audioPlayer = new WinMmPcmPlayer(_session.ReadAudioSamples, _session.AudioSampleRate, "ZX-Audio");
@@ -114,6 +116,7 @@ public sealed partial class ZxSpectrumViewModel :
         }
 
         IsInterface1Attached = _session.IsInterface1Attached;
+        IsZxPrinterAttached = _session.IsZxPrinterAttached;
 
         if (_userSettingsService.Current.MachineProfiles.TryGetValue(MachineId, out string? savedProfileId)
             && !string.IsNullOrWhiteSpace(savedProfileId))
@@ -159,6 +162,20 @@ public sealed partial class ZxSpectrumViewModel :
     public ZxControllerViewModel Controller { get; }
 
     public Z80DebuggerViewModel Debugger { get; }
+
+    public PrintoutPreviewViewModel Printout { get; }
+
+    public string RawPrintoutExtension => ".pbm";
+
+    public PrinterStatus? PrinterStatus => _session.PrinterStatus;
+
+    public IReadOnlyList<PrintoutPage> RenderPrintout() => _session.RenderPrintout();
+
+    public IReadOnlyList<string> SavePrintout(string filePath) => _session.SavePrintout(filePath);
+
+    public void ClearPrintout() => _session.ClearPrintout();
+
+    public byte[] RawPrintout() => _session.RawPrintout();
 
     [ObservableProperty]
     public partial bool HasFloppyDrive { get; set; }
@@ -235,6 +252,8 @@ public sealed partial class ZxSpectrumViewModel :
         OnPropertyChanged(nameof(IsKempstonPlugged));
         OnPropertyChanged(nameof(JoystickPorts));
         OnPropertyChanged(nameof(CanAttachInterface1));
+        OnPropertyChanged(nameof(CanAttachZxPrinter));
+        OnPropertyChanged(nameof(Expansions));
         RefreshSpectranet();
         RefreshMicrodriveState();
         SyncAudioFromSettings(_userSettingsService.Current);
@@ -532,6 +551,7 @@ public sealed partial class ZxSpectrumViewModel :
 
     private const string KempstonExpansionId = "kempston";
     private const string MelodikExpansionId = "melodik";
+    private const string ZxPrinterExpansionId = "zxprinter";
 
     public IReadOnlyList<EmulatorExpansion> Expansions =>
     [
@@ -547,13 +567,15 @@ public sealed partial class ZxSpectrumViewModel :
         new(ZxNetExpansionId, "ZX Net", CanConnectZxNet, IsZxNetConnected,
             CanConnectZxNet ? null : "The ZX Net socket is on the Interface 1: attach it first."),
         new(SpectranetExpansionId, "Spectranet", CanAttachSpectranet, CanAttachSpectranet && IsSpectranetAttached,
-            SpectranetUnavailableReason)
+            SpectranetUnavailableReason),
+        new(ZxPrinterExpansionId, "Sinclair ZX Printer", CanAttachZxPrinter, CanAttachZxPrinter && IsZxPrinterAttached,
+            CanAttachZxPrinter ? null : "Supported on the 16K, 48K and Spectrum+ models.")
     ];
 
     public bool CanConnectZxNet => CanAttachInterface1 && IsInterface1Attached;
 
     /// <summary>The network lead belongs to this copy: plugging every new Spectrum into the net would be wrong.</summary>
-    public IReadOnlyList<string> CopyExpansionIds => [ZxNetExpansionId, SpectranetExpansionId];
+    public IReadOnlyList<string> CopyExpansionIds => [ZxNetExpansionId, SpectranetExpansionId, ZxPrinterExpansionId];
 
     private bool _netLeadWasAttached;
 
@@ -612,6 +634,9 @@ public sealed partial class ZxSpectrumViewModel :
             case SpectranetExpansionId when CanAttachSpectranet:
                 IsSpectranetAttached = attached;
                 return true;
+            case ZxPrinterExpansionId when CanAttachZxPrinter:
+                IsZxPrinterAttached = attached;
+                return true;
             case ZxNetExpansionId when CanConnectZxNet:
                 IsZxNetConnected = attached;
                 return IsZxNetConnected == attached;
@@ -668,6 +693,18 @@ public sealed partial class ZxSpectrumViewModel :
         : null;
 
     public SpectranetStatus? SpectranetStatus => _session.SpectranetStatus;
+
+    public bool CanAttachZxPrinter => _session.ModelSupportsZxPrinter;
+
+    [ObservableProperty]
+    public partial bool IsZxPrinterAttached { get; set; }
+
+    partial void OnIsZxPrinterAttachedChanged(bool value)
+    {
+        _session.IsZxPrinterAttached = value;
+        Printout.Refresh();
+        OnPropertyChanged(nameof(Expansions));
+    }
 
     [ObservableProperty]
     public partial bool IsSpectranetAttached { get; set; }
@@ -1181,6 +1218,7 @@ public sealed partial class ZxSpectrumViewModel :
 
         PresentFrame();
         RefreshPeripheralState();
+        Printout.Refresh();
         if (ShowDebugger && (++_debuggerRefreshDivider % 6 == 0))
         {
             Debugger.Refresh();

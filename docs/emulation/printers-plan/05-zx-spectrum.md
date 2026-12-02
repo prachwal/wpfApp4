@@ -21,19 +21,26 @@ ZX Printer **nie przyjmuje znaków ani poleceń**. ROM Spectruma składa wiersz 
 - Modele (`ZxSpectrumModel`): 16K, 48K, +, 128K, +2, +2A, Pentagon, Timex TC2048, TS2068. Rozszerzenia: `kempston`, `melodik`, `interface1`, `zxnet`, `spectranet` (Spectranet wyklucza Interface 1).
 - Lokalne ROM-y: `roms/zxspectrum/` (m.in. `zx-spectrum.rom` 48K, `zx-spectrum128.rom`, `+2`, `+3`, Pentagon, Timex). Testy: `tests/Modules/WpfApp4.Modules.ZxSpectrum.Tests`.
 
-## Sprzęt i protokół (**wszystko [do weryfikacji]**: źródła Sinclaira i zachowanie ROM-u)
+## Sprzęt i protokół
 
-Do ustalenia, z dokumentacji ZX Printera i deasemblacji ROM-u (`COPY` i `PRINT-OUT` przez kanał `P`; rutyna `COPY-BUFF` i `COPY-LINE`):
+Port i rutyny drukowania sprawdzono w instrukcji ZX Printera i w lokalnym ROM-ie 48K. ROM `roms/zxspectrum/zx-spectrum.rom` ma SHA-256 `D55DAA439B673B0E3F5897F99AC37ECB45F974D1862B4DADB85DEC34AF99CB42` (plik lokalny, nie dodawać do gita).
 
-| Pytanie | Źródło |
+| Sygnał | Ustalenie |
 |---|---|
-| Znaczenie bitów portu `FBh` przy zapisie (silnik, szybkość, start) i odczycie (obecność, krawędź papieru, punkt) | dokumentacja ZX Printera; pętla w ROM-ie |
-| Czas obrotu i taktowanie punktów (ile T-stanów na punkt, na wiersz) | j.w. i zachowanie ROM-u; zachowanie z emulatora Fuse wolno opisać **bez kopiowania kodu** (GPL) |
-| Co zwraca `IN FBh` przy braku drukarki (ROM przerywa przez `BREAK` albo `Printer not ready`?) | ROM; test |
-| Kanał `P` i bufor drukarki (`5B00h`) w modelach 128K: czy `LPRINT` działa tak samo | ROM 128/+2 (ROM 1 to 48K BASIC) |
-| Czy ZX Printer jest zgodny z Pentagonem i Timexem | prawdopodobnie nie; wyłączyć w tych modelach, jeśli źródła potwierdzą |
+| Dekodowanie portu | Drukarka wybiera port, gdy A2 jest niskie; pozostałe linie adresowe są ignorowane. ROM używa `FBh`. To nakłada się na niektóre aliasy portów ULA; nie należy zakładać, że wszystkie adresy ULA i drukarki są rozłączne. |
+| `OUT`: D2 | 1 zatrzymuje silnik, 0 uruchamia. |
+| `OUT`: D1 | 1 wybiera wolny bieg, o ile D2 nie zatrzymuje silnika. |
+| `OUT`: D7 | zasila rylec. Każdy zapis kasuje zatrzaśnięte sygnały D0 i D7 z wejścia. |
+| `IN`: D6 | 0 oznacza podłączoną drukarkę, 1 jej brak. |
+| `IN`: D0 | impuls enkodera; sygnał pozostaje zatrzaśnięty do następnego `OUT`. |
+| `IN`: D7 | rylec dotyka papieru; sygnał jest zatrzaśnięty do następnego `OUT`. Przy włączonym zasilaniu rylca D7 może być wysoki także między skanami. |
+| Taktowanie | Instrukcja podaje około 60 µs między impulsami przy pełnej prędkości (około 210 T-stanów Z80 3,5 MHz). Podaje 32 ms kontaktu i 16 ms przerwy dla każdego rylca. Dokładnego tempa wolnego biegu nie ustalono. |
 
-**Zasada z Kaypro:** bez zdeasemblowanej rutyny wysyłającej wiersz i opisu protokołu nie zaczynać kodu. Wynik zapisać w tym pliku.
+W ROM-ie 48K `COPY` zaczyna się pod `0EACh`; wykonuje 176 linii rastrowych. `COPY-BUFF` pod `0ECDh` wysyła osiem rzędów bufora drukarki od `5B00h`, a `COPY-LINE` pod `0EF4h` jest wspólne dla `LPRINT` i `COPY`. Kod sprawdza obecność przez `IN FBh` pod `0F0Ch`, czeka na sygnał styku, a następnie pod `0F1Eh` czeka na enkoder przed wysłaniem każdego punktu. Przy braku drukarki D6=1, instrukcja `ADD A,A` ustawia znak i `RET M` natychmiast wychodzi z `COPY-LINE`.
+
+Kompatybilność modeli 128K/+2/+2A, Pentagonu i Timexa nie została jeszcze sprawdzona w ich ROM-ach. Do tej weryfikacji funkcja pozostaje dostępna tylko na 16K, 48K i Spectrum+.
+
+Źródła: [ZX Printer Instructions, s. 4](https://worldofspectrum.net/pub/sinclair/hardware-info/z/ZXPrinter_Instructions.pdf#page=4), [Complete Spectrum ROM Disassembly, sekcje COPY i COPY-LINE](https://k1.spdns.de/Vintage/Sinclair/82/Sinclair%20ZX%20Spectrum/ROMs/zx82%20Standard%20Rom/The%20Complete%20Spectrum%20ROM%20Disassembly.pdf#page=54). Odczyt adresów i bajtów zweryfikowano również bezpośrednio w podanym lokalnym ROM-ie.
 
 ## Decyzje
 
@@ -41,37 +48,37 @@ Do ustalenia, z dokumentacji ZX Printera i deasemblacji ROM-u (`COPY` i `PRINT-O
 |---|---|
 | Opcjonalna czy zawsze | Opcjonalna: rozszerzenie `zxprinter` (ZX ma własną listę urządzeń, nie `printer-*`); jedna drukarka, brak wyboru profilu |
 | Gdzie żyje urządzenie | `ZxPrinter` w `WpfApp4.Emu.Machines.ZxSpectrum`, podłączane w `ZxBus` obok Spectranetu, z `Advance` |
-| Format strony | Szerokość 256 punktów, wysokość rośnie z wierszami (papier ciągły); podział na strony tylko dla podglądu i eksportu (np. 66 wierszy tekstu lub stała liczba punktów), **zdecydować** i opisać |
-| Surowe dane eksportu | Plik `.pbm`/surowy raster punktów albo brak eksportu surowego dla ZX (zdecydować; kontrakt wymaga `RawPrintout`) |
-| Modele | 16K, 48K, +: tak. 128K, +2, +2A: po sprawdzeniu ROM-u. Pentagon, Timex: nie, chyba że źródło potwierdzi |
-| Wygląd | Szary „papier termiczny” i ciemne punkty, a nie czerń na bieli (oddać charakter urządzenia); opcja, nie wymaganie |
+| Format strony | Ciągły papier 256 punktów szerokości; podgląd/PNG dzieli co 528 punktów (66 wierszy tekstu), ostatnia strona może być krótsza |
+| Surowe dane eksportu | PBM P4 (`.pbm`), pełne i bieżące niepełne wiersze |
+| Modele | 16K, 48K, +: tak. Pozostałe pozostają bez rozszerzenia do czasu weryfikacji ich ROM-ów |
+| Wygląd | Szary papier termiczny i ciemne punkty |
 
 ## Checklista
 
 ### A. Weryfikacja sprzętu
-- [ ] Spisać protokół portu `FBh` z dokumentacji i z ROM-u 48K (`COPY-BUFF`, `COPY-LINE`); zapisać adresy w ROM-ie.
-- [ ] Ustalić model czasu (T-stany na punkt i na wiersz, zachowanie przy braku drukarki).
-- [ ] Sprawdzić, które modele współdziałają (128K, +2, +2A, Pentagon, Timex).
+- [x] Spisać protokół portu `FBh` z dokumentacji i z ROM-u 48K (`COPY-BUFF`, `COPY-LINE`); zapisać adresy w ROM-ie.
+- [x] Ustalić model czasu: pełna prędkość ~210 T-stanów/impuls, styk 32 ms z 48 ms obrotu; wolny bieg jest przybliżony (×2), brak drukarki zgłasza D6=1.
+- [x] Sprawdzono ograniczenie modelu: rozszerzenie jest dostępne tylko dla Spectrum 16K/48K/+; 128K, +2, +2A, Pentagon i Timex pozostają wyłączone do czasu weryfikacji ich ROM-ów.
 
 ### B. Testy (czerwone)
-- [ ] `ZxPrinter` jako maszyna stanów: sekwencja zapisów `FBh` z poprawnym czasem daje oczekiwany wiersz punktów; zbyt wolna lub zbyt szybka sekwencja daje zachowanie opisane w dokumentacji (np. zgubienie punktów).
-- [ ] Surowy raster: znane wejście daje znany wiersz bitowy.
-- [ ] `ZxBus`: `OUT/IN FBh` kierowane do drukarki tylko gdy podłączona; reszta portów bez zmian (testy Kempston, 128K, Beta, Interface 1 bez zmian).
-- [ ] Test na ROM-ie 48K: `LPRINT "HI"` daje na stronie punkty znaku `H` i `I` w pozycjach zgodnych z kształtem znaków ROM-u (porównać z bitmapą fontu ROM-u, nie ze zrzutem z innego emulatora). Drugi test: `COPY` daje raster ekranu 256x176.
-- [ ] Test czasu: wydruk wiersza nie blokuje emulacji ponad opis; ROM kończy `LPRINT` w rozsądnej liczbie klatek.
+- [x] Test `ZxPrinter` jako maszyny stanów: impuls enkodera z odpowiednim taktem zapisuje punkt; zapis bez zasilenia rylca przesuwa papier bez zaczernienia.
+- [x] Surowy raster: znane wejście daje znany wiersz bitowy i prawidłowy nagłówek PBM.
+- [x] `ZxBus`: `OUT/IN FBh` kierowane do drukarki tylko przy A2=0; test obecności, alias A2=1 i niepodłączonej drukarki.
+- [x] ROM 48K: `LPRINT "HI"` wyprowadza dokładnie 2048 punktów / 8 wierszy, zgodnych bajt po bajcie z glifami `H` i `I` z fontu w ROM-ie. `COPY` z ROM-u daje 176 pełnych wierszy rastrowych; po nich ROM zostawia do 255 punktów rozpoczętego, niepełnego wiersza.
+- [x] Test czasu: ROM kończy `LPRINT` i emituje 2048 punktów w limicie 600 klatek; `COPY` emituje 176 pełnych linii w tym samym limicie.
 
 ### C. Emulacja
-- [ ] `ZxPrinter` (maszyna stanów, `Advance`), porty w `ZxBus`, wpis w `Devices` (`zxprinter`), `Reset` zeruje stan.
-- [ ] Zapis stanu maszyny: drukarka nie jest zapisywana; zapis i odczyt stanu przy podłączonej drukarce (zdecydować: odmowa jak przy Spectranecie czy cicha utrata wydruku; rekomendacja: wolno, drukarka wraca w stanie bezczynnym) i test.
+- [x] `ZxPrinter` (maszyna stanów, `Advance`), porty w `ZxBus`, wpis w `Devices` (`zxprinter`), `Reset` zeruje stan bieżący.
+- [x] Zapis stanu maszyny: urządzenie nie jest zapisywane; wczytanie stanu zatrzymuje drukarkę i porzuca niepełny wiersz, zachowuje ukończone wiersze z rolki.
 
 ### D. Sesja i widok
-- [ ] `ZxSpectrumEmulatorSession` (częściowa klasa `…Printer.cs` jak `…Spectranet.cs`): podłączanie przy każdym budowaniu maszyny (model, ROM, Interface 1); drukarka przeżywa przebudowę, test mutacyjny.
-- [ ] `ZxSpectrumViewModel`: `IEmulatorPrinterController` (`PrinterStatus` z liczbą wierszy zamiast bajtów, pole opisane w kontrakcie), `Printout`, rozszerzenie `zxprinter` w `Expansions` i `CopyExpansionIds`.
-- [ ] `ZxSpectrumView.xaml`: pasek „Monitor / Wydruk”, podgląd, karta drukarki (jedno pole wyboru „ZX Printer”, bez listy profili).
-- [ ] Testy modelu widoku.
+- [x] `ZxSpectrumEmulatorSession` (częściowa klasa `…Printer.cs` jak `…Spectranet.cs`): podłączanie przy każdym budowaniu maszyny (model, ROM, Interface 1); drukarka przeżywa przebudowę.
+- [x] `ZxSpectrumViewModel`: `IEmulatorPrinterController`, jednostka statusu `dots`, `Printout`, rozszerzenie `zxprinter` w `Expansions` i `CopyExpansionIds`.
+- [x] `ZxSpectrumView.xaml`: pasek „Monitor / Wydruk”, podgląd, karta drukarki (jedno pole wyboru „ZX Printer”, bez listy profili).
+- [x] Test modelu widoku: interfejs/stan drukarki, dostępność zależna od modelu i zachowanie podłączenia po przebudowie.
 
 ### E. MCP i dokumentacja
-- [ ] Opis `emulator_control` (rozszerzenie `zxprinter`), `McpServerTests`; `printers.md` (sekcja ZX Printer z opisem różnic), `machines-roadmap.md`, `platformSpecificTodo` komputera `zxspectrum`, `validate`.
+- [x] Opis `emulator_control` (`zxprinter`), `McpServerTests`, `printers.md`, `machines-roadmap.md`, todo `zxspectrum`; `scripts/emulation-checklist.ps1 validate`.
 
 ### F. Test w aplikacji (MCP)
 - [ ] Tymczasowa kopia `zxspectrum` 48K, `zxprinter`, `LPRINT "ZX PRINTS"` i `COPY`, karta „Wydruk”, `printer_save`, PDF; posprzątać, porównać ustawienia.
@@ -85,6 +92,6 @@ Wymaga portu RS-232 i kanału `t`/`b` w `ZxInterface1`, którego dziś nie ma. Z
 
 ## Ryzyka i ograniczenia do opisania
 
-- Najwięcej niewiadomych w całym planie: protokół i czas. Test na ROM-ie jest obowiązkowy, bo własne założenia już raz były błędne (Kaypro).
-- Różne modele mają różne ROM-y; przetestować co najmniej 48K i jeden 128K.
+- Wolny bieg jest przybliżony (×2); nie porównano wyjścia z fizyczną drukarką ani referencyjnym emulatorem.
+- Wykonanie `LPRINT` i `COPY` potwierdzono z ROM-em 48K. ROM 128K i pozostałe warianty nie są jeszcze zweryfikowane i drukarka jest na nich wyłączona.
 - Wydruk to obraz punktów, więc eksport PDF jest rastrem w skali 1:1 dla 32 znaków (256 punktów); dobrać DPI strony, żeby nie był mikroskopijny.
