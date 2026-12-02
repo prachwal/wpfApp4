@@ -218,11 +218,19 @@ public sealed class PcSoundCardsTests(ITestOutputHelper output)
         EnableSpeakerTone(bus, divisor: 1193);
         bus.Out(0x378, 0xC0);
         bus.Advance(1000); // rozgrzewka
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        var watch = Stopwatch.StartNew();
-        for (var i = 0; i < 100; i++) bus.Advance(cycles / 100);
-        watch.Stop();
-        allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        return watch.Elapsed;
+        // Best of three: a per-cycle allocation shows in every run, while a one-off (JIT/tiering under a loaded test host) does not.
+        allocated = long.MaxValue;
+        var best = TimeSpan.MaxValue;
+        for (var run = 0; run < 3; run++)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var watch = Stopwatch.StartNew();
+            for (var i = 0; i < 100; i++) bus.Advance(cycles / 100);
+            watch.Stop();
+            allocated = Math.Min(allocated, GC.GetAllocatedBytesForCurrentThread() - before);
+            if (watch.Elapsed < best) best = watch.Elapsed;
+        }
+
+        return best;
     }
 }

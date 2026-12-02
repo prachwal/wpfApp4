@@ -88,12 +88,17 @@ public sealed class PcBusTests(ITestOutputHelper output)
         var built = BuildWithBlankBios();
         built.Machine.Run(100_000, CancellationToken.None); // rozgrzanie
 
+        // Best of three: a per-cycle allocation shows in every run, while a one-off (JIT/tiering under a loaded test host) does not.
         var stopwatch = new Stopwatch();
-        var allocated = GC.GetAllocatedBytesForCurrentThread();
-        stopwatch.Start();
-        built.Machine.Run(5_000_000, CancellationToken.None);
-        stopwatch.Stop();
-        var bytes = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        var bytes = long.MaxValue;
+        for (var run = 0; run < 3; run++)
+        {
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            stopwatch.Restart();
+            built.Machine.Run(5_000_000, CancellationToken.None);
+            stopwatch.Stop();
+            bytes = Math.Min(bytes, GC.GetAllocatedBytesForCurrentThread() - allocated);
+        }
 
         output.WriteLine($"Machine (8088 HLT + magistrala): 5 M taktów w {stopwatch.Elapsed.TotalMilliseconds:F1} ms, alokacje {bytes} B");
         bytes.Should().BeLessThan(4096, "alokacja tylko na wywołanie Run, nie na takt");
