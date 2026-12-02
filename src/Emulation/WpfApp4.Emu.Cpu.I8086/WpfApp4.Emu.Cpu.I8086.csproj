@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>WpfApp4.Emu.Cpu.I8086</RootNamespace>
+    <AssemblyName>WpfApp4.Emu.Cpu.I8086</AssemblyName>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\WpfApp4.Emu.Abstractions\WpfApp4.Emu.Abstractions.csproj" />
+    <!-- Testy sondujące stan wewnętrzny (kolejka prefetch, ślad magistrali) są internal, jak w źródle. -->
+    <InternalsVisibleTo Include="WpfApp4.Emu.Cpu.I8086.Tests" />
+    <!-- Implementacja pochodzi z projektu Personal.Cpu.Intel8086 (MIT); atrybucja jedzie razem z buildem. -->
+    <None Include="LICENSE.txt" Link="licenses/Cpu8086-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

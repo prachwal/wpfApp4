@@ -1,0 +1,271 @@
+using System.Numerics;
+using System.Text.Json;
+using WpfApp4.Emu.Abstractions;
+
+namespace WpfApp4.Emu.Cpu.I8086;
+
+/// <summary>MUL/IMUL/DIV/IDIV and BCD-adjust instructions.</summary>
+public sealed partial class Cpu8086
+{
+    // --- MUL/IMUL/DIV/IDIV — see docs/emulation/archive/tasks/E24-cpu-8086.md ---
+
+    private void Mul8(byte src)
+    {
+        _state.AX = (ushort)(_state.AL * src);
+        _state.CF = _state.OF = _state.AH != 0;
+        _state.ZF = false; // real Intel silicon always clears ZF here — see docs/emulation/archive/tasks/E24-cpu-8086.md
+        // SF/AF/PF are spec-undefined — left untouched rather than fabricating a formula
+    }
+
+    private void Mul16(ushort src)
+    {
+        uint result = (uint)_state.AX * src;
+        _state.AX = (ushort)result;
+        _state.DX = (ushort)(result >> 16);
+        _state.CF = _state.OF = _state.DX != 0;
+        _state.ZF = false;
+    }
+
+    private void Imul8(byte srcByte)
+    {
+        sbyte src = (sbyte)srcByte;
+        int product = (sbyte)_state.AL * src;
+        // Same REP sign-inversion silicon quirk as IDIV: a REP prefix preceding IMUL negates the
+        // product (see docs/emulation/archive/tasks/E24-cpu-8086.md; not exercised by the SingleStepTests
+        // suite but documented there). CF/OF are computed from the inverted result.
+        if (_repPrefix != RepPrefix.None) product = -product;
+        _state.AX = (ushort)(short)product;
+        _state.CF = _state.OF = _state.AH != ((_state.AL & 0x80) != 0 ? 0xFF : 0x00);
+    }
+
+    private void Imul16(ushort src)
+    {
+        int product = (short)_state.AX * (int)(short)src;
+        if (_repPrefix != RepPrefix.None) product = -product;
+        _state.AX = (ushort)product;
+        _state.DX = (ushort)(product >> 16);
+        _state.CF = _state.OF = product != (int)(short)_state.AX;
+    }
+
+    private void Div8(byte src)
+    {
+        if (src == 0) { ServiceFault(0); return; }
+        int dividend = _state.AX;
+        int quotient = dividend / src;
+        if (quotient > 0xFF) { ServiceFault(0); return; }
+        _state.AH = (byte)(dividend % src);
+        _state.AL = (byte)quotient;
+    }
+
+    private void Div16(ushort src)
+    {
+        if (src == 0) { ServiceFault(0); return; }
+        uint dividend = (uint)((_state.DX << 16) | _state.AX);
+        uint quotient = dividend / src;
+        if (quotient > 0xFFFF) { ServiceFault(0); return; }
+        _state.DX = (ushort)(dividend % src);
+        _state.AX = (ushort)quotient;
+    }
+
+    private void Idiv8(byte srcByte)
+    {
+        sbyte src = (sbyte)srcByte;
+        if (src == 0) { ServiceFault(0); return; }
+        short dividend = (short)_state.AX;
+        int quotient = dividend / src;
+        // Quotient is truncated toward zero, but the range check is on the MAGNITUDE — -128 has
+        // magnitude 128 which exceeds the byte's 127, so it faults even though -128 is otherwise
+        // representable (e.g. 15693 / -122 = -128.63 truncates to -128 and faults). Verified against
+        // the SingleStepTests hardware suite (see the E24 implementation report).
+        if (quotient > 127 || quotient < -127) { ServiceFault(0); return; }
+        // A REP prefix (any of F2/F3) preceding IDIV inverts the sign of the quotient — a real
+        // 8086 silicon quirk captured by the SingleStepTests hardware suite (the overflow check
+        // happens on the true quotient first, then the inversion — so -128 inverts to +128 and
+        // faults). Verified against the E24 implementation report.
+        if (_repPrefix != RepPrefix.None)
+        {
+            quotient = -quotient;
+            if (quotient > 127 || quotient < -127) { ServiceFault(0); return; }
+        }
+        _state.AH = (byte)(sbyte)(dividend % src);
+        _state.AL = (byte)(sbyte)quotient;
+    }
+
+    private void Idiv16(ushort srcWord)
+    {
+        short src = (short)srcWord;
+        if (src == 0) { ServiceFault(0); return; }
+        int dividend = (_state.DX << 16) | _state.AX; // bit pattern reinterpreted as signed 32-bit
+        long quotient = (long)dividend / src; // avoid host overflow for int.MinValue / -1
+        // Same magnitude-based range check as Idiv8 — -32768 has magnitude 32768 which exceeds the
+        // word's 32767, so it faults.
+        if (quotient > short.MaxValue || quotient < -short.MaxValue) { ServiceFault(0); return; }
+        if (_repPrefix != RepPrefix.None)
+        {
+            quotient = -quotient;
+            if (quotient > short.MaxValue || quotient < -short.MaxValue) { ServiceFault(0); return; }
+        }
+        _state.DX = (ushort)(short)(dividend % src);
+        _state.AX = (ushort)(short)quotient;
+    }
+
+    private static int UnsignedDivideCycles(uint highHalf, uint lowHalf, uint divisor, int width)
+    {
+        if (divisor == 0 || highHalf >= divisor) return 60;
+
+        var quotient = ((ulong)highHalf << width) | lowHalf;
+        quotient /= divisor;
+        var remainder = highHalf;
+        var highCarryCount = 0;
+        var mask = (1u << width) - 1;
+        for (var bit = width - 1; bit >= 0; bit--)
+        {
+            var partial = ((ulong)remainder << 1) | ((lowHalf >> bit) & 1);
+            if (partial > mask) highCarryCount++;
+            remainder = (uint)(partial >= divisor ? partial - divisor : partial);
+        }
+
+        var baseCycles = width == 8 ? 80 : 144;
+        return baseCycles + BitOperations.PopCount((uint)quotient) - highCarryCount + 2 * (int)(quotient & 1);
+    }
+
+    private static int SignedDivideCycles(long dividend, long divisor, int width, bool repeatPrefix)
+    {
+        var dividendMagnitude = Math.Abs(dividend);
+        var divisorMagnitude = Math.Abs(divisor);
+        var overhead = (dividend < 0 ? 4 : 0) - (divisor < 0 ? 1 : 0) + (repeatPrefix ? 2 : 0);
+        if (divisorMagnitude == 0 || (dividendMagnitude >> width) >= divisorMagnitude)
+            return 70 + overhead;
+
+        var quotient = dividendMagnitude / divisorMagnitude;
+        var baseCycles = width == 8 ? 101 : 165;
+        var cycles = baseCycles + BitOperations.PopCount((uint)quotient) + 2 * (int)(quotient & 1) + overhead;
+        if (quotient >= (1L << (width - 1))) cycles += 40;
+        return cycles;
+    }
+
+    // --- BCD-adjust instructions — see the E24 implementation report ---
+
+    private void Daa()
+    {
+        byte oldAl = _state.AL;
+        bool oldCf = _state.CF;
+        bool oldAf = _state.AF;
+        _state.CF = false;
+        if ((oldAl & 0x0F) > 9 || oldAf)
+        {
+            _state.AL = (byte)(oldAl + 6);
+            _state.AF = true;
+        }
+        else
+        {
+            _state.AF = false;
+        }
+
+        // Real 8086 silicon differs from the Intel-SDM pseudocode when AF==1: the second
+        // adjustment's threshold is 0x9F (not 0x99), and the +6 step does not itself set CF.
+        // Verified against the SingleStepTests/8086 hardware suite (see the E24 implementation report);
+        // matches MartyPC's 8088 implementation.
+        if (oldAl > (oldAf ? 0x9F : 0x99) || oldCf)
+        {
+            _state.AL = (byte)(_state.AL + 0x60);
+            _state.CF = true;
+        }
+
+        _state.SF = (_state.AL & 0x80) != 0;
+        _state.ZF = _state.AL == 0;
+        _state.PF = EvenParity(_state.AL);
+    }
+
+    private void Das()
+    {
+        byte oldAl = _state.AL;
+        bool oldCf = _state.CF;
+        bool oldAf = _state.AF;
+        _state.CF = false;
+        if ((oldAl & 0x0F) > 9 || oldAf)
+        {
+            _state.AL = (byte)(oldAl - 6);
+            _state.AF = true;
+        }
+        else
+        {
+            _state.AF = false;
+        }
+
+        // Same AF-dependent threshold as DAA (see above).
+        if (oldAl > (oldAf ? 0x9F : 0x99) || oldCf)
+        {
+            _state.AL = (byte)(_state.AL - 0x60);
+            _state.CF = true;
+        }
+
+        _state.SF = (_state.AL & 0x80) != 0;
+        _state.ZF = _state.AL == 0;
+        _state.PF = EvenParity(_state.AL);
+    }
+
+    private void Aaa()
+    {
+        if ((_state.AL & 0x0F) > 9 || _state.AF)
+        {
+            // Real silicon adjusts AH and AL independently (AH+1, AL=(AL+6)&0x0F) — adding 0x106 to
+            // the whole of AX instead is wrong when AL+6 carries out of the low nibble (AL in 0xFA-0xFF).
+            _state.AH = (byte)(_state.AH + 1);
+            _state.AL = (byte)((_state.AL + 6) & 0x0F);
+            _state.AF = true;
+            _state.CF = true;
+        }
+        else
+        {
+            _state.AL = (byte)(_state.AL & 0x0F);
+            _state.AF = false;
+            _state.CF = false;
+        }
+    }
+
+    private void Aas()
+    {
+        if ((_state.AL & 0x0F) > 9 || _state.AF)
+        {
+            // Same independent AH/AL adjustment as AAA (see above).
+            _state.AH = (byte)(_state.AH - 1);
+            _state.AL = (byte)((_state.AL - 6) & 0x0F);
+            _state.AF = true;
+            _state.CF = true;
+        }
+        else
+        {
+            _state.AL = (byte)(_state.AL & 0x0F);
+            _state.AF = false;
+            _state.CF = false;
+        }
+    }
+
+    private void Aam(byte imm8)
+    {
+        if (imm8 == 0)
+        {
+            // Hardware (SingleStepTests): flags are set as for a zero result before #0 is taken.
+            _state.SF = false; _state.ZF = true; _state.PF = true;
+            ServiceFault(0);
+            return;
+        }
+        byte temp = _state.AL;
+        _state.AH = (byte)(temp / imm8);
+        _state.AL = (byte)(temp % imm8);
+        _state.SF = (_state.AL & 0x80) != 0;
+        _state.ZF = _state.AL == 0;
+        _state.PF = EvenParity(_state.AL);
+    }
+
+    private void Aad(byte imm8)
+    {
+        byte al = _state.AL, ah = _state.AH;
+        _state.AL = (byte)(al + ah * imm8);
+        _state.AH = 0;
+        _state.SF = (_state.AL & 0x80) != 0;
+        _state.ZF = _state.AL == 0;
+        _state.PF = EvenParity(_state.AL);
+    }
+}
