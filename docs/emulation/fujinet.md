@@ -67,6 +67,8 @@ ACK lub NAK musi dotrzeć do Atari w oknie **850 µs – 16 ms** czasu Atari. Si
 
 ## Wpięcie w emulator — dwa poziomy
 
+Jeśli w aplikacji jest podłączona lokalna drukarka Atari `printer-fx80`, jej SIO handler przejmuje urządzenie `$40` (P:) przed FujiNet. Po odłączeniu drukarki `$40` wraca do routingu FujiNet. Pozostałe identyfikatory urządzeń, w tym D1: `$31`, zachowują dotychczasowe zasady routingu.
+
 Dziś stacja D1: obsługuje wywołanie systemowe SIO przechwycone pod `$E459` (`AtariSioDiskDrive.HandleSio`); istnieje
 też model procesora stacji 810, a POKEY ma linie szeregowe wejścia i wyjścia.
 

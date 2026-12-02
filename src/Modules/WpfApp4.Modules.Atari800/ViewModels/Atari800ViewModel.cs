@@ -14,6 +14,7 @@ using WpfApp4.Emu.Machines.Atari800;
 using WpfApp4.Modules.Atari800.Behaviors;
 using WpfApp4.Modules.Atari800.Services;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Services;
 
 namespace WpfApp4.ViewModels;
@@ -37,7 +38,9 @@ public sealed partial class Atari800ViewModel :
     IEmulatorDebuggerController,
     IEmulatorCopyExpansions,
     IEmulatorFujiNetStatus,
-    IEmulatorStateRefusal
+    IEmulatorStateRefusal,
+    IEmulatorPrinterController,
+    IEmulatorPrinterNotifications
 {
     public const string SpeedRealtime = "100%";
     public const string SpeedUnlimited = "Unlimited";
@@ -46,12 +49,18 @@ public sealed partial class Atari800ViewModel :
     private readonly IUserSettingsService _userSettingsService;
     private readonly ILocalizationService _localizationService;
     private readonly WinMmPcmPlayer _audioPlayer;
+    private readonly PrintoutPreviewViewModel _printout;
     private readonly Stopwatch _fpsWatch = Stopwatch.StartNew();
     private long _lastFpsFrameCount;
     private int _debuggerRefreshDivider;
     private double _loopFramePeriodSeconds;
     private bool _isSyncingProfile;
     private CancellationToken _loopToken;
+    private static IReadOnlyList<PrinterPanelChoice> PrinterExpansionChoices =>
+        [.. PrinterProfiles.For(PrinterTransport.Sio).Select(profile => new PrinterPanelChoice(profile.Id, profile.Name))];
+
+    public PrinterPanelViewModel PrinterPanel { get; }
+    public event EventHandler? PrinterChanged;
 
     public Atari800ViewModel(
         Atari800EmulatorSession session,
@@ -67,6 +76,10 @@ public sealed partial class Atari800ViewModel :
         _session = session;
         _userSettingsService = userSettingsService;
         _localizationService = localizationService;
+        _printout = new PrintoutPreviewViewModel(this, localizationService);
+        PrinterPanel = new PrinterPanelViewModel(this, localizationService, PrinterExpansionChoices,
+            SetPrinterPanelSelection, "AtariPrinter", "Atari", titleKey: "Emulator_PrinterSioTitle");
+        _session.PrinterChanged += OnSessionPrinterChanged;
         InitializeDisplayOptions(true, MonitorPhosphorMode.Color);
         _audioPlayer = new WinMmPcmPlayer(_session.ReadAudioSamples, _session.AudioSampleRate, "Atari800-Audio");
 
@@ -158,11 +171,26 @@ public sealed partial class Atari800ViewModel :
     public string FujiNetDetails => FujiNetStatus is { } status
         ? _localizationService.Format("Atari800_FujiNetDetails", status.LastFrame ?? "—", status.Timeouts)
         : string.Empty;
-    public IReadOnlyList<string> CopyExpansionIds => ["fujinet"];
-    public IReadOnlyList<EmulatorExpansion> Expansions => [new("fujinet", "FujiNet", true, IsFujiNetAttached, null)];
+    public IReadOnlyList<string> CopyExpansionIds => ["fujinet", .. PrinterExpansionViewModel.CopyExpansionIds(PrinterExpansionChoices)];
+    public IReadOnlyList<EmulatorExpansion> Expansions => [new("fujinet", "FujiNet", true, IsFujiNetAttached, null), ..
+        PrinterExpansionViewModel.CreateExpansions(PrinterExpansionChoices, true, PrinterStatus?.ProfileId)];
+
+    public PrintoutPreviewViewModel Printout => _printout;
+    public PrinterStatus? PrinterStatus => _session.PrinterStatus;
+    public IReadOnlyList<string> SavePrintout(string filePath) => _session.SavePrintout(filePath);
+    public void ClearPrintout() => _session.ClearPrintout();
+    public IReadOnlyList<PrintoutPage> RenderPrintout() => _session.RenderPrintout();
+    public byte[] RawPrintout() => _session.RawPrintout();
 
     public bool SetExpansionAttached(string id, bool attached)
     {
+        if (PrinterExpansionChoices.Any(choice => string.Equals($"printer-{choice.Id}", id, StringComparison.OrdinalIgnoreCase)))
+        {
+            string? profileId = attached ? id["printer-".Length..] : null;
+            bool selected = _session.SetPrinter(profileId);
+            NotifyPrinterProperties();
+            return selected;
+        }
         if (!string.Equals(id, "fujinet", StringComparison.OrdinalIgnoreCase)) return false;
         if (attached && (FujiNetPort is < 1 or > 65535)) return false;
         bool success = true;
@@ -177,7 +205,31 @@ public sealed partial class Atari800ViewModel :
         OnPropertyChanged(nameof(FujiNetConnectionStatus));
         OnPropertyChanged(nameof(FujiNetDetails));
         OnPropertyChanged(nameof(Expansions));
+        PrinterPanel.Refresh();
         return success;
+    }
+
+    private bool SetPrinterPanelSelection(string? profileId)
+    {
+        bool success = string.IsNullOrEmpty(profileId) ? PrinterStatus is null || _session.SetPrinter(null) : _session.SetPrinter(profileId);
+        NotifyPrinterProperties();
+        return success;
+    }
+
+    private void NotifyPrinterProperties()
+    {
+        OnPropertyChanged(nameof(PrinterStatus));
+        OnPropertyChanged(nameof(Expansions));
+        PrinterPanel.Refresh();
+        Printout.Refresh();
+    }
+
+    private void OnSessionPrinterChanged(object? sender, EventArgs e)
+    {
+        PrinterChanged?.Invoke(this, EventArgs.Empty);
+        OnPropertyChanged(nameof(PrinterStatus));
+        OnPropertyChanged(nameof(Expansions));
+        Printout.Refresh();
     }
 
     [ObservableProperty]
@@ -893,6 +945,8 @@ public sealed partial class Atari800ViewModel :
         _ = _session.StopWavRecording();
         IsRecordingWav = false;
         _audioPlayer.Dispose();
+        _session.PrinterChanged -= OnSessionPrinterChanged;
+        PrinterPanel.Dispose();
         _userSettingsService.SettingsChanged -= OnUserSettingsChanged;
         _localizationService.LanguageChanged -= OnLanguageChanged;
     }

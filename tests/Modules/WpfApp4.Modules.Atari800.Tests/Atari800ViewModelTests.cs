@@ -474,6 +474,27 @@ public sealed class Atari800ViewModelTests
     }
 
     [Fact]
+    public void AtariPrinterExpansion_IsExposedAndSurvivesMachineRebuild()
+    {
+        using Atari800EmulatorSession session = new();
+        (byte[] os, byte[]? basic) = CreateSyntheticRoms(Atari800Profile.Atari800XlNtsc);
+        session.ReconfigureWithRoms(Atari800Profile.Atari800XlNtsc, os, basic);
+        using Atari800ViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService());
+
+        Assert.Contains("printer-fx80", vm.CopyExpansionIds);
+        Assert.True(vm.SetExpansionAttached("printer-fx80", true));
+        Assert.Equal("fx80", Assert.IsType<PrinterStatus>(vm.PrinterStatus).ProfileId);
+        Assert.Contains(vm.Expansions, item => item.Id == "printer-fx80" && item.IsAttached);
+
+        session.ReconfigureWithRoms(Atari800Profile.Atari800XlNtsc, os, basic);
+
+        Assert.Equal("fx80", Assert.IsType<PrinterStatus>(vm.PrinterStatus).ProfileId);
+        Assert.Contains(vm.Expansions, item => item.Id == "printer-fx80" && item.IsAttached);
+        Assert.True(vm.SetExpansionAttached("printer-fx80", false));
+        Assert.Null(vm.PrinterStatus);
+    }
+
+    [Fact]
     public void Atari800ViewModel_AtrDiskAndCartridge_InsertAndEjectCleanly()
     {
         using Atari800EmulatorSession session = new();

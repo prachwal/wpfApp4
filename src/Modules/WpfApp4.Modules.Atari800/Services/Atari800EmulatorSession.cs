@@ -4,6 +4,7 @@ using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Machines.Atari800;
 using WpfApp4.Emu.Machines.Atari800.Chips;
+using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Runtime;
 using WpfApp4.Emu.Runtime.Profiles;
 using WpfApp4.Services;
@@ -15,7 +16,7 @@ namespace WpfApp4.Modules.Atari800.Services;
 /// NTSC/PAL frame stepping across Atari 800XL &amp; Atari 800 profiles, double-buffered BGRA frame publishing,
 /// POKEY 44.1 kHz audio streaming, SIO .atr disk drive D1:, cartridge slot (.rom/.car), and keyboard/joystick.
 /// </summary>
-public sealed class Atari800EmulatorSession : IMediaHolder, IDisposable, IWavRecordingSession, IMachineDebugSession
+public sealed partial class Atari800EmulatorSession : IMediaHolder, IDisposable, IWavRecordingSession, IMachineDebugSession
 {
     public const int FrameWidth = AtariGtia.Width;
     public const int FrameHeight = AtariGtia.Height;
@@ -42,6 +43,8 @@ public sealed class Atari800EmulatorSession : IMediaHolder, IDisposable, IWavRec
     public Atari800EmulatorSession()
     {
         MediaLocks.Register(this); // asked about media only, which is empty until one is inserted
+        _printerHost = new PrinterHost(PrinterTransport.Sio, AttachPrinter, () => new AtasciiFilter());
+        _printerHost.Changed += OnPrinterHostChanged;
         UpdateRomProbeStatus();
     }
 
@@ -840,6 +843,7 @@ public sealed class Atari800EmulatorSession : IMediaHolder, IDisposable, IWavRec
 
         _built = Atari800Machine.Create(SelectedProfile, osRom, basicRom);
         ((AtariSioDiskDrive)_built.Devices["d1"]).FujiNet = _fujiNet;
+        AttachPrinter(_printerHost.Profile, _printerHost.Capture);
         HasValidRoms = true;
         RomSourceDescription = osFileName ?? $"{SelectedProfile.Id} (custom)";
         TotalCycles = 0;
@@ -969,6 +973,8 @@ public sealed class Atari800EmulatorSession : IMediaHolder, IDisposable, IWavRec
     public void Dispose()
     {
         SetFujiNet(false);
+        _printerHost.Changed -= OnPrinterHostChanged;
+        _printerHost.Dispose();
         MediaLocks.Unregister(this);
         _wavRecorder.Dispose();
     }

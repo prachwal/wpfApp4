@@ -1,7 +1,8 @@
 <UserControl x:Class="WpfApp4.Views.Atari800View"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:behaviors="clr-namespace:WpfApp4.Modules.Atari800.Behaviors">
+             xmlns:behaviors="clr-namespace:WpfApp4.Modules.Atari800.Behaviors"
+             xmlns:shared="clr-namespace:WpfApp4.Views;assembly=WpfApp4.Abstractions">
   <UserControl.Resources>
     <BooleanToVisibilityConverter x:Key="BoolToVis" />
     <Style x:Key="DirPillStyle" TargetType="Border">
@@ -190,11 +191,16 @@
       <!-- Left: Atari CRT Bezel + Atari BASIC Input Bar -->
       <Grid Grid.Column="0">
         <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
           <RowDefinition Height="*" />
           <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Border Grid.Row="0"
+        <shared:PrintoutTabStrip Grid.Row="0" DataContext="{Binding Printout}" />
+        <shared:PrintoutPreview Grid.Row="1" DataContext="{Binding Printout}"
+                                Visibility="{Binding IsPrintoutTab, Converter={StaticResource BoolToVis}}" />
+        <Border Grid.Row="1"
+                Visibility="{Binding Printout.ShowMonitor, Converter={StaticResource BoolToVis}}"
                 AutomationProperties.AutomationId="AtariScreenBorder"
                 Focusable="True"
                 FocusVisualStyle="{x:Null}"
@@ -263,7 +269,8 @@
         </Border>
 
         <!-- Atari BASIC Command Input Bar -->
-        <Border Grid.Row="1"
+        <Border Grid.Row="2"
+                Visibility="{Binding Printout.ShowMonitor, Converter={StaticResource BoolToVis}}"
                 Style="{DynamicResource FluentCardBorderStyle}"
                 Padding="10"
                 Margin="0,12,0,0">
@@ -301,6 +308,7 @@
       <!-- Right: Collapsible 6502 Debugger, Console Keys, SIO D1:, Cartridge Slot, Joystick -->
       <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
         <StackPanel>
+          <shared:PrinterCard DataContext="{Binding PrinterPanel}" />
           <!-- Collapsible MOS 6502 CPU & Memory Debugger -->
           <Border AutomationProperties.AutomationId="AtariDebuggerPanel"
                   Visibility="{Binding ShowDebugger, Converter={StaticResource BoolToVis}}"

@@ -203,6 +203,34 @@ public sealed class NetSioHubTests
     }
 
     [Fact]
+    public async Task SioTrap_ForwardsPrinterDeviceToFujiNetWhenLocalPrinterIsAbsent()
+    {
+        using var fujinet = new FujiNetSio(0) { SynchronizationTimeout = Patient };
+        var drive = new AtariSioDiskDrive(1_773_447) { FujiNet = fujinet };
+        var bus = new FlatBus();
+        var cpu = new Cpu6502(bus);
+        using var client = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var address = new IPEndPoint(IPAddress.Loopback, fujinet.Port);
+        await client.SendAsync(new byte[] { 0xC1 }, address, timeout.Token);
+        await client.ReceiveAsync(timeout.Token);
+        bus.Write(0x300, 0x40); bus.Write(0x301, 1); bus.Write(0x302, 0x53); bus.Write(0x303, 0x40);
+        bus.Write(0x304, 0); bus.Write(0x305, 4); bus.Write(0x306, 5); bus.Write(0x308, 2);
+
+        var result = Task.Run(() => drive.HandleSio(cpu, bus), timeout.Token);
+        await client.ReceiveAsync(timeout.Token);
+        Assert.Equal(new byte[] { 0x02, 0x40, 0x53, 0, 0, 0x93, 1 }, (await client.ReceiveAsync(timeout.Token)).Buffer);
+        await client.ReceiveAsync(timeout.Token);
+        await client.SendAsync(new byte[] { 0x81, 0, 1, (byte)'A', 0, 0 }, address, timeout.Token);
+        await client.SendAsync(new byte[] { 0x02, (byte)'C', 0x12, 0x34, 0x46 }, address, timeout.Token);
+        await result;
+
+        Assert.Equal(1, bus.Read(0x303));
+        Assert.Equal(0x12, bus.Read(0x400));
+        Assert.Equal(0x34, bus.Read(0x401));
+    }
+
+    [Fact]
     public async Task SioTrap_BadReadChecksumLeavesBufferUnchanged()
     {
         using var fujinet = new FujiNetSio(0) { SynchronizationTimeout = Patient };

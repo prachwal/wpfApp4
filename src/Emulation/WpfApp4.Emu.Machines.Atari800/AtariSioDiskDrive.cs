@@ -2,6 +2,7 @@ using System.Diagnostics;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Devices.Fdc;
+using WpfApp4.Emu.Devices.Printers;
 
 namespace WpfApp4.Emu.Machines.Atari800;
 
@@ -89,6 +90,7 @@ public sealed class AtariSioDiskDrive : IFloppyDrive, IDevice
         }
     }
     internal CancellationToken SioCancellationToken { get; set; }
+    internal AtariSioPrinter? Printer { get; set; }
 
     public void Reset() => FujiNet?.Reset();
     public void Advance(long cycles)
@@ -107,7 +109,11 @@ public sealed class AtariSioDiskDrive : IFloppyDrive, IDevice
         var buffer = (ushort)(bus.Read(DcbAddress + 4) | bus.Read(DcbAddress + 5) << 8);
         var length = bus.Read(DcbAddress + 8) | bus.Read(DcbAddress + 9) << 8;
         var sector = bus.Read(DcbAddress + 10) | bus.Read(DcbAddress + 11) << 8;
-        var status = device == 0x31 && unit == 1 && (HasDisk || FujiNet is null)
+        var aux1 = bus.Read(DcbAddress + 10);
+        var aux2 = bus.Read(DcbAddress + 11);
+        var status = device == 0x40 && unit == 1 && Printer is not null
+            ? Printer.Execute(command, buffer, length, aux1, aux2, bus)
+            : device == 0x31 && unit == 1 && (HasDisk || FujiNet is null)
             ? ExecuteCommand(command, buffer, length, sector, bus)
             : FujiNet is not null
                 ? FujiNet.Execute(unchecked((byte)(device + Math.Max(1, (int)unit) - 1)), command,
@@ -125,7 +131,8 @@ public sealed class AtariSioDiskDrive : IFloppyDrive, IDevice
         cpu.SetRegister("P", flags);
         ReturnFromCall(cpu, bus);
         var cycles = 24 + Math.Min(length, 256) + _userRoutineCycles;
-        if (status == Success && command is 0x57 or 0x4F) cycles = checked(cycles + _rotationCycles);
+        if (status == Success && device == 0x31 && unit == 1 && (command is 0x57 or 0x4F))
+            cycles = checked(cycles + _rotationCycles);
         return new TrapResult(checked((int)cycles));
     }
 
