@@ -81,7 +81,7 @@ Kompatybilność modeli 128K/+2/+2A, Pentagonu i Timexa nie została jeszcze spr
 - [x] Opis `emulator_control` (`zxprinter`), `McpServerTests`, `printers.md`, `machines-roadmap.md`, todo `zxspectrum`; `scripts/emulation-checklist.ps1 validate`.
 
 ### F. Test w aplikacji (MCP)
-- [ ] Tymczasowa kopia `zxspectrum` 48K, `zxprinter`, `LPRINT "ZX PRINTS"` i `COPY`, karta „Wydruk”, `printer_save`, PDF; posprzątać, porównać ustawienia.
+- [ ] Próba MCP: tymczasowa kopia `zxspectrum-3` weszła w profil 48K, rozszerzenie `zxprinter` i podgląd/status `dots` były dostępne. Klawiaturowy mostek MCP nie wprowadził tokenu `LPRINT`, więc `COPY`, eksport PNG/PDF i końcowy test drukowania w aplikacji pozostają do wykonania. Kopię usunięto, aplikację zamknięto, ustawienia odtworzono ze zrzutu sprzed próby.
 
 ### G. Odbiór
 - [ ] Definicja ukończenia z [README](README.md); commit `feat(zxspectrum): emulate the ZX Printer`.
