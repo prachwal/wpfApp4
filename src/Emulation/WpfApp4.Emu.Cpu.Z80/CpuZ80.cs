@@ -8,6 +8,7 @@ using IPortBus = WpfApp4.Emu.Abstractions.IPortBus;
 
 namespace WpfApp4.Emu.Cpu.Z80;
 
+// perf-reviewed 2026-12-02: Z80 +61% (commit 80f5d4f, perf: optimize Z80 ...).
 public sealed class CpuZ80 : IDebuggableCpu, IInterruptible, IMemoryBus, CycleEngine.IPortBus
 {
     private static readonly JsonSerializerOptions SnapshotOptions = new() { IncludeFields = true };

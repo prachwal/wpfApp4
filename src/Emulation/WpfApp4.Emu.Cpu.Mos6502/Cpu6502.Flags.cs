@@ -11,6 +11,7 @@ public partial class Cpu6502Engine
 {
     #region Metody pomocnicze dla flag
 
+    // perf-reviewed 2026-12-02: AggressiveInlining na gorącej ścieżce flag (commit f3be42b, perf(6502)).
     /// <summary>
     /// Sprawdza czy podana flaga jest ustawiona w rejestrze statusu.
     /// </summary>
@@ -19,6 +20,7 @@ public partial class Cpu6502Engine
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool GetFlag(byte flag) => (_p & flag) != 0;
 
+    // perf-reviewed 2026-12-02: AggressiveInlining na gorącej ścieżce flag (commit f3be42b, perf(6502)).
     /// <summary>
     /// Ustawia lub kasuje podaną flagę w rejestrze statusu.
     /// </summary>
@@ -33,6 +35,7 @@ public partial class Cpu6502Engine
             _p &= (byte)~flag;
     }
 
+    // perf-reviewed 2026-12-02: AggressiveInlining na gorącej ścieżce flag (commit f3be42b, perf(6502)).
     /// <summary>
     /// Ustawia flagi Negative i Zero na podstawie wartości.
     /// Wykorzystywane przez instrukcje load i store.

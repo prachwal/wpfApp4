@@ -1,5 +1,6 @@
 namespace WpfApp4.Emu.Machines.Cpc;
 
+// perf-reviewed 2026-12-02: CPC 6128 +65%, 317 FPS (commit 80f5d4f, liczba dla całej maszyny).
 /// <summary>
 /// Pamięć CPC: RAM 64 KB (464) albo 128 KB (6128, osiem bloków po 16 KB), dolny ROM (OS), górny ROM (BASIC = 0, AMSDOS = 7).
 /// Port z personal-003 (<c>Cpc6128MemoryBus</c>): mapowanie banków liczone tylko przy zmianie konfiguracji, nie przy każdym dostępie.

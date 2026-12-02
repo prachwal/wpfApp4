@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 
 namespace WpfApp4.Emu.Cpu.Z80.CycleEngine;
 
+// perf-reviewed 2026-12-02: Z80 +61%: dekodowanie i ścieżki pamięci/cykli z AggressiveInlining (commit 80f5d4f).
 /// <summary>
 /// Rdzeń Z80 w modelu cykl po cyklu. Jeden <see cref="Tick"/> = jeden T-state.
 /// Zaimplementowane: NOP, LD, ALU, operacje 16-bitowe i sterowanie, prefiksy CB/ED/DD/FD, porty i instrukcje blokowe (Z1–Z10).

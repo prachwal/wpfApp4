@@ -68,6 +68,7 @@ public sealed class Cpu6502 : IDebuggableCpu, IInterruptible, ICycleSteppedCpu
         UpdateRegisters();
     }
 
+    // perf-reviewed 2026-12-02: AggressiveInlining; usunięto per-cykl UpdateRegisters (commit f3be42b, perf(6502)).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public BusCycle Tick()
     {
@@ -212,6 +213,7 @@ public sealed class Cpu6502 : IDebuggableCpu, IInterruptible, ICycleSteppedCpu
             LastCycle = null;
         }
 
+        // perf-reviewed 2026-12-02: AggressiveInlining na ścieżce odczytu magistrali (commit f3be42b, perf(6502)).
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public byte Read(ushort address)
         {
@@ -221,6 +223,7 @@ public sealed class Cpu6502 : IDebuggableCpu, IInterruptible, ICycleSteppedCpu
             return value;
         }
 
+        // perf-reviewed 2026-12-02: AggressiveInlining na ścieżce zapisu magistrali (commit f3be42b, perf(6502)).
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Write(ushort address, byte value)
         {

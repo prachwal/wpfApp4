@@ -7,6 +7,7 @@ using WpfApp4.Emu.Devices.Fdc;
 
 namespace WpfApp4.Emu.Machines.Cpc;
 
+// perf-reviewed 2026-12-02: CPC 6128 +65%, 317 FPS (commit 80f5d4f, liczba dla całej maszyny).
 /// <summary>
 /// Magistrala CPC: pamięć (<see cref="CpcMemory"/>), porty dekodowane bitami adresu (jedno OUT może trafić kilka układów,
 /// IN z kilku układów = AND, nieobsłużone = 0xFF) i takt urządzeń: co 4 T (1 µs) Gate Array + CRTC i AY (1 MHz);

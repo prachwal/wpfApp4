@@ -2,6 +2,7 @@ using WpfApp4.Emu.Abstractions;
 
 namespace WpfApp4.Emu.Devices.Crtc;
 
+// perf-reviewed 2026-12-02: cache rejestrów CRTC (commit 80f5d4f). CPC 6128 +65%, 317 FPS (liczba z commita, dla całej maszyny).
 public sealed class Crtc6545 : IMemoryMapped, IPortMapped
 {
     private readonly byte[] _registers = new byte[18];

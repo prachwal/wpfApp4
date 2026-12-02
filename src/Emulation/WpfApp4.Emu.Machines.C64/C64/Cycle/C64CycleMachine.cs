@@ -21,6 +21,7 @@ using WpfApp4.Emu.Machines.Serial;
 
 namespace WpfApp4.Emu.Machines.C64.Cycle;
 
+// perf-reviewed 2026-12-02: DMA stalling liczone tylko przy kartridżu (f3be42b); taktowanie urządzeń per cykl tylko gdy kartridż lub aktywna kaseta (627c1f7). Bez liczb w commitach.
 /// <summary>
 /// C64 na zaimportowanych ukladach cyklowych (VIC-II PAL 6569 albo NTSC 6567R8 + 2x CIA 6526): VIC taktuje maszyne cykl po cyklu
 /// (BA/AEC, badline'y, sprite DMA), a kazdy cykl obejmuje tez CIA, SID, klawiature, kasete i kartridz.

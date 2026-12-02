@@ -2,6 +2,7 @@ using WpfApp4.Emu.Devices.Crtc;
 
 namespace WpfApp4.Emu.Machines.Cpc;
 
+// perf-reviewed 2026-12-02: CPC 6128 +65%, 317 FPS (commit 80f5d4f, liczba dla całej maszyny).
 /// <summary>
 /// Gate Array CPC (40007/40010): pióra i kolory, tryb obrazu, nakładki ROM, licznik przerwań (co 52 HSYNC, synchronizacja z VSYNC)
 /// i rysowanie obrazu na bieżąco – co 1 µs (jeden znak CRTC = 2 bajty RAM = 16 pikseli) do klatki ARGB 768×272.

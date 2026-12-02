@@ -24,6 +24,7 @@ public sealed record Ay38910StateSnapshot(
     long SampleAccumulator,
     int Output);
 
+// perf-reviewed 2026-12-02: AY-3-8910 +114% (commit 80f5d4f).
 /// <summary>Generator dźwięku PSG AY-3-8910/YM2149 z trzema kanałami, szumem i obwiednią.</summary>
 public sealed class Ay38910 : IPortMapped, IMemoryMapped, IPcmOutput
 {

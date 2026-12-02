@@ -2,6 +2,7 @@ using WpfApp4.Emu.Abstractions;
 
 namespace WpfApp4.Emu.Devices.Console;
 
+// perf-reviewed 2026-12-02: zoptymalizowana macierz klawiatury (commit 80f5d4f, bez liczb w commicie).
 /// <summary>
 /// Klawiatura macierzowa (wiersz × 8 kolumn, aktywne 0) z wejściem z konsoli (wyjęte 1:1 z <c>CpcKeyboard</c>):
 /// kolejka klawiszy (naciśnięcie <c>pressCycles</c>, przerwa <c>releaseCycles</c>), sekwencje ESC [ A/B/C/D = kursory.

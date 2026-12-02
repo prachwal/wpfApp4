@@ -39,6 +39,7 @@ public sealed class C64VicIILiveFrameCapture
     /// <summary>The most recently completed settled frame, or null before the first publication.</summary>
     public C64VicIIFrame? LatestFrame { get; private set; }
 
+    // perf-reviewed 2026-12-02: AggressiveInlining (commit 627c1f7, perf(c64)).
     /// <summary>Observes a completed machine cycle and composes its line if this was cycle 63.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Observe(C64VicIIPhaseResult result)

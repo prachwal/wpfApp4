@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 
 namespace WpfApp4.Emu.Devices.Audio;
 
+// perf-reviewed 2026-12-02: bufor PCM zoptymalizowany w ramach AY-3-8910 +114% (commit 80f5d4f).
 /// <summary>Bufor PCM 16-bit mono dla jednego producenta i jednego konsumenta. Przepełnienie gubi najstarsze próbki.</summary>
 public sealed class PcmRing
 {

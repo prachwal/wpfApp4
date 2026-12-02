@@ -49,6 +49,7 @@ public sealed class C64CiaPair
     /// <summary>Adapter magistrali dla okna CIA2.</summary>
     public C64CiaBusAdapter Cia2Bus => C64CiaBusAdapter.ForCia2(_cia2);
 
+    // perf-reviewed 2026-12-02: AggressiveInlining (commit 627c1f7, perf(c64)).
     /// <summary>Taktuje oba układy raz na cykl phi2.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Tick()

@@ -159,6 +159,7 @@ public sealed class C64CycleBus : IBus, IDevice, IC64MachineDisplay, IJoystickIn
         lock (_gate) _vic = vic ?? throw new ArgumentNullException(nameof(vic));
     }
 
+    // perf-reviewed 2026-12-02: ścieżka bez kartridża bez blokady (ROM/RAM) i szybki odczyt RAM (commity 627c1f7 i f3be42b, perf(c64)).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public byte Read(uint address)
     {
@@ -215,6 +216,7 @@ public sealed class C64CycleBus : IBus, IDevice, IC64MachineDisplay, IJoystickIn
         }
     }
 
+    // perf-reviewed 2026-12-02: szybka ścieżka zapisu do RAM poza ekranem gdy brak kartridża (commit f3be42b, perf(6502)).
     public void Write(uint address, byte value)
     {
         if (address > ushort.MaxValue) return;
@@ -456,6 +458,7 @@ public sealed class C64CycleBus : IBus, IDevice, IC64MachineDisplay, IJoystickIn
         }
     }
 
+    // perf-reviewed 2026-12-02: batched device ticks; blokada tylko gdy jest kartridż (commit 627c1f7, perf(c64)).
     /// <summary>Taktuje urzadzenia poza VIC i CIA (te sa taktowane z petli maszyny, bo VIC steruje procesorem).</summary>
     public void Advance(long cycles)
     {
