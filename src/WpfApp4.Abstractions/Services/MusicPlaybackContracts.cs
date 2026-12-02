@@ -12,7 +12,8 @@ public sealed record MusicPlaybackState(
     int CurrentSubtune,
     int SubtuneCount,
     string Position,
-    string? Status);
+    string? Status,
+    IReadOnlyList<string> SupportedExtensions);
 
 /// <summary>Sterowanie odtwarzaczem muzyki z zewnątrz (serwer MCP). Implementuje ViewModel modułu Music.</summary>
 public interface IMusicPlaybackController

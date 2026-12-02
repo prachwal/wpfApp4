@@ -15,6 +15,7 @@
     <Project Path="src/Emulation/WpfApp4.Emu.Devices.C64/WpfApp4.Emu.Devices.C64.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Devices.Printers/WpfApp4.Emu.Devices.Printers.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Devices.Pc/WpfApp4.Emu.Devices.Pc.csproj" />
+    <Project Path="src/Emulation/WpfApp4.Emu.Devices.Pokey/WpfApp4.Emu.Devices.Pokey.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.C64/WpfApp4.Emu.Machines.C64.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Apple1/WpfApp4.Emu.Machines.Apple1.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Pc.Configuration/WpfApp4.Emu.Machines.Pc.Configuration.csproj" />

@@ -485,7 +485,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 ["properties"] = new JsonObject
                 {
                     ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("state", "load", "play", "pause", "stop", "restart", "next_subtune", "previous_subtune", "loop") },
-                    ["path"] = new JsonObject { ["type"] = "string", ["description"] = "load: full path to a supported music file (SID, AY/ZXAY/PSG/YM/VTX, PT2/PT3/STC, IMF)." },
+                    ["path"] = new JsonObject { ["type"] = "string", ["description"] = "load: full path to a supported music file; the extensions the player accepts are listed in state.supportedExtensions." },
                     ["enabled"] = new JsonObject { ["type"] = "boolean", ["description"] = "loop: true repeats the track after its end." }
                 },
                 ["required"] = new JsonArray("action")

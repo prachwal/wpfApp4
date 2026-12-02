@@ -274,7 +274,8 @@ public sealed partial class MusicViewModel : ViewModelBase, IDisposable, IMusicP
                 _activePlayer?.CurrentSong ?? 0,
                 _activePlayer?.Info.Songs ?? 0,
                 PositionText,
-                StatusMessage);
+                StatusMessage,
+                _registry.AllExtensions);
         }
     }
 

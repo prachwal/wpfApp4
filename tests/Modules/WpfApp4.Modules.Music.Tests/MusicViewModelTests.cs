@@ -245,6 +245,7 @@ public sealed class MusicViewModelTests
         Assert.Equal("Commando", state.Title);
         Assert.Equal(1, state.CurrentSubtune);
         Assert.Equal(3, state.SubtuneCount);
+        Assert.Contains(".sid", state.SupportedExtensions); // the MCP tool reads the accepted formats from here
 
         vm.Transport(MusicTransportAction.NextSubtune);
         Assert.Equal(2, vm.GetState().CurrentSubtune);
