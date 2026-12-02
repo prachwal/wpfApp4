@@ -3,17 +3,26 @@ using WpfApp4.Emu.Cpu.I8086;
 using WpfApp4.Emu.Devices.Crtc;
 using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Devices.Pc;
+using WpfApp4.Emu.Music.AdLib;
 
 namespace WpfApp4.Emu.Machines.Pc;
 
 /// <summary>
-/// Magistrala IBM PC/XT, jądro: RAM, BIOS, CGA lub MDA, PIC 8259, PIT 8253, PPI 8255, DMA 8237, FDC 765 i port POST (80h).
-/// Bez kart rozszerzeń (COM/LPT, XT-IDE, AdLib/SB/Covox, EGA/VGA/MCGA, RTC, magnetofon) - patrz docs/import/T11-core.md.
+/// Magistrala IBM PC/XT: RAM, BIOS, CGA lub MDA, PIC 8259, PIT 8253, PPI 8255, DMA 8237, FDC 765, port POST (80h),
+/// głośniczek (dźwięk do hosta), AdLib, Sound Blaster 2.0, Covox na LPT1, LPT1 i port gier (201h).
+/// Pozostałe karty (COM/mysz, XT-IDE w module, EGA/VGA/MCGA, RTC, magnetofon) - patrz docs/import/T11-core.md, T12-cards.md.
 /// </summary>
-// perf-reviewed 2026-12-02: Read/Write/In/Out/Advance bez alokacji i bez LINQ (zmierzono: PcBus.Advance 10 M taktów = 0 B; 8088 HLT + magistrala 5 M taktów = 0 B na takt, ~10,8 M taktów/s w Release). Kod przeniesiony z wpf-app; przed/po: nie dotyczy (nowe jądro bez kart, brak zmian w ścieżkach gorących względem źródła poza usuniętymi gałęziami kart).
+// perf-reviewed 2026-12-02: Read/Write/In/Out/Advance bez alokacji i bez LINQ (zmierzono Release, 10 M taktów: PcBus.Advance 0,3-0,5 ms w HEAD -> 1,5-2,5 ms z próbkowaniem głośniczka, które jest domyślnie włączone, ok. 1,2 ms na 10 M taktów; karty wyłączone to tylko sprawdzenia null; karty włączone 114-192 ms, głównie synteza OPL2 z Emu.Music.AdLib; alokacje tylko przy wzroście bufora PcSpeakerSound).
 // perf-todo: T12.01-03 dodały gałęzie Hercules/EGA/XT-IDE w ReadMemory/WriteMemory/In/Out/Advance (sprawdzenia null i bool przy każdym dostępie, zero alokacji). Przed/po nie zmierzono tym samym sposobem (brak działającego benchmarku w tym kroku); do zrobienia przy T12.07 testem PcBusPerformance w Release.
-public sealed class PcBus : IBus, IPortBus, IDevice
+public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStreamAvailability
 {
+    /// <summary>Port LPT1 (dane), na którym siedzi Covox.</summary>
+    public const ushort Lpt1DataPort = 0x378;
+    /// <summary>Domyślne zworki Sound Blastera z katalogu PcCards (port 220h, IRQ 7, DMA 1).</summary>
+    public const int SoundBlasterPort = 0x220;
+    public const int SoundBlasterIrq = 7;
+    public const int SoundBlasterDmaChannel = 1;
+    public const int Lpt1Irq = 7;
     private const long MdaCharacterClockHz = 18_432 * 98;
     public const uint VideoStart = 0xB8000;
     public const uint MonochromeVideoStart = 0xB0000;
@@ -51,7 +60,8 @@ public sealed class PcBus : IBus, IPortBus, IDevice
     public PcBus(ReadOnlySpan<byte> bios, PcVideo video, Pic8259 pic, Pit8253 pit, Ppi8255 ppi,
         Crtc6545 cgaCrtc, Crtc6545 mdaCrtc, int ramBytes, bool mdaAdapterPresent, bool herculesAdapterPresent = false,
         bool egaAdapterPresent = false, ReadOnlySpan<byte> egaBiosRom = default, bool xtIdePresent = false,
-        ReadOnlySpan<byte> xtIdeRom = default, int xtIdeRomAddress = 0xC8000)
+        ReadOnlySpan<byte> xtIdeRom = default, int xtIdeRomAddress = 0xC8000, bool adLibPresent = false, bool soundBlasterPresent = false,
+        bool covoxPresent = false, bool lpt1Present = false, bool gameJoystickPresent = false)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(ramBytes, 16 * 1024);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(ramBytes, (int)ConventionalMemoryEnd);
@@ -98,6 +108,32 @@ public sealed class PcBus : IBus, IPortBus, IDevice
             _xtIdeRomAddress = (uint)xtIdeRomAddress;
         }
 
+        Speaker = new PcSpeaker(pit, ppi);
+        SpeakerSound = new PcSpeakerSound(Speaker, PcMachine.ClockHz);
+        if (soundBlasterPresent)
+        {
+            SoundBlaster = new SoundBlaster(SoundBlasterPort, PcMachine.ClockHz, new SoundBlasterDma(this, SoundBlasterDmaChannel),
+                () => _pic.RequestIrq(SoundBlasterIrq));
+            MapPorts(SoundBlaster);
+            AdLib = SoundBlaster; // SB 2.0 zawiera OPL2 pod 388h, więc drugiej karty AdLib nie ma
+        }
+        else if (adLibPresent)
+        {
+            AdLib = new AdLibOpl2(PcMachine.ClockHz);
+            MapPorts(AdLib);
+        }
+        if (covoxPresent || lpt1Present)
+        {
+            Lpt1 = new ParallelPort(() => _pic.RequestIrq(Lpt1Irq), Lpt1DataPort);
+            MapPorts(Lpt1);
+        }
+        if (covoxPresent) Covox = new Covox(PcMachine.ClockHz); // Covox leży na LPT1 i podsłuchuje zatrzask danych
+        if (gameJoystickPresent)
+        {
+            GamePort = new PcGamePort(PcMachine.ClockHz);
+            MapPorts(GamePort);
+        }
+
         _pit.ChannelOutputChanged += OnTimerOutputChanged;
         _ppi.ScanCodeConsumed += OnScanCodeConsumed;
         _ppi.KeyboardResetCompleted += OnScanCodeConsumed;
@@ -116,6 +152,49 @@ public sealed class PcBus : IBus, IPortBus, IDevice
     public XtIdeController? XtIde { get; }
     /// <summary>Port diagnostyczny 80h (kody POST z BIOS-u).</summary>
     public PostCodePort Post { get; }
+    /// <summary>Głośniczek 8253/8255 (stan dla hosta, <see cref="ISpeakerSource"/>).</summary>
+    public PcSpeaker Speaker { get; }
+    /// <summary>Głośniczek jako strumień PCM do hosta.</summary>
+    public PcSpeakerSound SpeakerSound { get; }
+    /// <summary>Układ FM (OPL2) pod 388h/389h: osobna karta AdLib albo - gdy jest Sound Blaster - ta sama instancja co <see cref="SoundBlaster"/>.</summary>
+    public AdLibOpl2? AdLib { get; }
+    /// <summary>Sound Blaster 2.0 (220h, IRQ 7, DMA 1); null, gdy karty nie ma.</summary>
+    public SoundBlaster? SoundBlaster { get; }
+    /// <summary>Covox Speech Thing na LPT1; null, gdy karta nie jest w komputerze.</summary>
+    public Covox? Covox { get; }
+    /// <summary>Port równoległy LPT1 (378h, IRQ 7); null, gdy LPT1 nie jest w komputerze.</summary>
+    public ParallelPort? Lpt1 { get; }
+    /// <summary>Port gier (201h); null, gdy karty nie ma (odczyt wtedy zwraca 0xFF).</summary>
+    public PcGamePort? GamePort { get; }
+
+    /// <summary>Głośniczek zawsze jest w komputerze, więc strumień audio istnieje zawsze.</summary>
+    public bool HasAudioStream => true;
+
+    public int SampleRate => PcSpeakerSound.OutputSampleRate;
+
+    /// <summary>Port gier (joystick 1) albo zero portów, gdy karty nie ma.</summary>
+    public int JoystickPorts => GamePort is null ? 0 : 1;
+
+    /// <summary>Miks wyjścia audio: AdLib (z DSP Sound Blastera) tyczy tempo, do niego dochodzi głośniczek i Covox.</summary>
+    public int ReadSamples(Span<short> destination)
+    {
+        var count = destination.Length;
+        if (AdLib is not null) count = AdLib.ReadSamples(destination);
+        else destination.Clear();
+        SpeakerSound.MixInto(destination);
+        Covox?.MixInto(destination);
+        return count;
+    }
+
+    public void SetJoystick(int port, JoystickButtons buttons)
+    {
+        if (GamePort is null || port != 1) return;
+        GamePort.SetAxes((buttons & JoystickButtons.Right) != 0 ? short.MaxValue : (buttons & JoystickButtons.Left) != 0 ? short.MinValue : (short)0,
+            (buttons & JoystickButtons.Down) != 0 ? short.MaxValue : (buttons & JoystickButtons.Up) != 0 ? short.MinValue : (short)0, 0, 0);
+        GamePort.SetButtons((byte)((buttons & JoystickButtons.Fire) != 0 ? 1 : 0));
+    }
+
+    public JoystickButtons GetJoystick(int port) => GamePort is null || port != 1 ? JoystickButtons.None : GamePort.GetJoystick();
 
     public void AttachCpu(Cpu8086 cpu) => _cpu = cpu ?? throw new ArgumentNullException(nameof(cpu));
 
@@ -211,6 +290,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice
     public void Out(ushort port, byte value)
     {
         if ((_mdaAdapterPresent || _herculesAdapterPresent) && port is >= 0x3D0 and <= 0x3DF) return;
+        if (Covox is not null && port == Lpt1DataPort) Covox.Write(value); // Covox podsłuchuje zatrzask danych LPT1 (zapis trafia też do LPT1)
         if (_portMap.TryGetValue(port, out var device))
         {
             device.Out(port, value);
@@ -302,6 +382,11 @@ public sealed class PcBus : IBus, IPortBus, IDevice
         Ega?.Reset();
         XtIde?.Reset();
         Post.Reset();
+        SpeakerSound.Reset();
+        AdLib?.Reset(); // SB: także DSP (SoundBlaster.Reset)
+        Covox?.Reset();
+        Lpt1?.Reset();
+        GamePort?.Reset();
         _cgaCrtc.Reset();
         _mdaCrtc.Reset();
         _cgaClockRemainder = 0;
@@ -322,6 +407,10 @@ public sealed class PcBus : IBus, IPortBus, IDevice
         Fdc.Advance(cycles);
         Ega?.Advance(cycles);
         XtIde?.Advance(cycles);
+        SpeakerSound.Advance(cycles);
+        AdLib?.Advance(cycles); // SB jest tym samym obiektem
+        Covox?.Advance(cycles);
+        GamePort?.Advance(cycles);
         // CGA: 3 takty znaku na 8 taktów zegara bazowego; MDA: znak 98 kropek przy 18,432 MHz.
         var cgaClocks = cycles / 8 * 3;
         var cgaRemainder = _cgaClockRemainder + cycles % 8 * 3;
@@ -421,6 +510,18 @@ public sealed class PcBus : IBus, IPortBus, IDevice
     }
 
     /// <summary>Kanał DMA 2 (FDC): bajt do/z pamięci pod adresem strony z portu 81h i adresem z 8237.</summary>
+    /// <summary>Kanał DMA Sound Blastera (1): bajt z pamięci pod adresem strony z portu 83h, adres i licznik jak w 8237 (wpf-app PcBus.cs:666).</summary>
+    private sealed class SoundBlasterDma(PcBus bus, int channel) : ISoundBlasterDma
+    {
+        public bool ReadByte(out byte value, out bool terminalCount)
+        {
+            value = 0;
+            if (!bus._dma.TryNextAddress(channel, out var address, out terminalCount)) return false;
+            value = bus.ReadMemory((uint)(bus._dmaPage[channel] << 16 | address));
+            return true;
+        }
+    }
+
     private sealed class FloppyDma(PcBus bus, int channel) : IFdcDma
     {
         public bool Write(byte value, out bool terminalCount)

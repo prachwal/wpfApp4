@@ -1,0 +1,128 @@
+using System.IO;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Modules.Pc.Services;
+using WpfApp4.ViewModels;
+using Xunit;
+using static WpfApp4.Modules.Pc.Tests.Stubs;
+
+namespace WpfApp4.Modules.Pc.Tests;
+
+/// <summary>Karty dźwiękowe i port gier w module PC: rozszerzenia, reset przez ExpansionSet, joystick przez MCP, dźwięk i WAV.</summary>
+public sealed class PcSoundCardsModuleTests : IDisposable
+{
+    private readonly string _folder = Directory.CreateTempSubdirectory("pc-sound").FullName;
+    private readonly StubUserSettingsService _settings = new();
+    private readonly PcEmulatorSession _session;
+    private readonly PcViewModel _vm;
+
+    public PcSoundCardsModuleTests()
+    {
+        string bios = Path.Combine(_folder, "bios.rom");
+        File.WriteAllBytes(bios, PcEmulatorSessionTests.TestBios(PcEmulatorSessionTests.WriteHello));
+        _session = new PcEmulatorSession(name => name == PcEmulatorSession.BiosFile ? bios : null);
+        _vm = new PcViewModel(_session, _settings, new StubLocalizationService());
+        _ = _vm.Start();
+    }
+
+    public void Dispose()
+    {
+        _vm.Dispose();
+        _session.Dispose();
+        Directory.Delete(_folder, recursive: true);
+    }
+
+    [Fact]
+    public void SoundBlaster_AttachedThroughTheExpansion_RefusesAdLibAsItsOwnOplIsAlreadyThere()
+    {
+        Assert.True(_vm.SetExpansionAttached("sb", true));
+        Assert.True(_vm.HasSoundBlaster);
+
+        Assert.False(_vm.SetExpansionAttached("adlib", true));
+        Assert.False(_vm.HasAdLib);
+        Assert.False(_vm.Expansions.Single(e => e.Id == "adlib").IsAvailable);
+    }
+
+    [Fact]
+    public void AdLib_AttachesWhenNoSoundBlasterIsFitted()
+    {
+        Assert.True(_vm.SetExpansionAttached("adlib", true));
+
+        Assert.True(_vm.HasAdLib);
+        Assert.True(_vm.Expansions.Single(e => e.Id == "adlib").IsAttached);
+    }
+
+    [Fact]
+    public void Covox_AttachesAndDetachesThroughTheExpansion()
+    {
+        Assert.True(_vm.SetExpansionAttached("parallel-covox", true));
+        Assert.True(_vm.HasCovox);
+
+        Assert.True(_vm.SetExpansionAttached("parallel-covox", false));
+        Assert.False(_vm.HasCovox);
+    }
+
+    [Fact]
+    public void GameJoystick_ExposesPortOneOnlyWhileTheGamePortIsFitted()
+    {
+        Assert.Empty(_vm.JoystickPorts);
+        Assert.NotNull(_vm.JoystickUnavailableReason);
+
+        Assert.True(_vm.SetExpansionAttached("game-joystick", true));
+
+        Assert.Equal([1], _vm.JoystickPorts);
+        Assert.Null(_vm.JoystickUnavailableReason);
+        Assert.False(_vm.SetJoystick(2, false, false, false, false, true));
+        Assert.True(_vm.SetJoystick(1, false, false, false, false, true));
+        Assert.Equal(WpfApp4.Emu.Abstractions.JoystickButtons.Fire, _session.Joystick);
+    }
+
+    [Fact]
+    public void GameJoystick_HeldStateSurvivesAMachineRebuild()
+    {
+        Assert.True(_vm.SetExpansionAttached("game-joystick", true));
+        Assert.True(_vm.SetJoystick(1, false, false, true, false, false));
+
+        _session.PowerCycle();
+
+        Assert.Equal(JoystickButtons.Left, _session.Joystick);
+    }
+
+    [Fact]
+    public void Joystick_DetachingTheGamePortReleasesTheButtons()
+    {
+        Assert.True(_vm.SetExpansionAttached("game-joystick", true));
+        Assert.True(_vm.SetJoystick(1, true, false, false, false, true));
+
+        Assert.True(_vm.SetExpansionAttached("game-joystick", false));
+
+        Assert.Equal(JoystickButtons.None, _session.Joystick);
+    }
+
+    [Fact]
+    public void Audio_WithoutAMachineIsSilentAndAtTheCatalogRate()
+    {
+        var samples = new short[256];
+        samples.AsSpan().Fill(1234);
+
+        Assert.Equal(0, _session.ReadAudioSamples(samples));
+        Assert.All(samples, sample => Assert.Equal(0, sample));
+        Assert.Equal(44_100, PcEmulatorSession.AudioSampleRate);
+    }
+
+    [Fact]
+    public void Audio_WavRecordingWritesTheSoundOfTheMachine()
+    {
+        string path = Path.Combine(_folder, "pc.wav");
+        _session.StepFrame(); // builds the machine: without one there is no sound to record
+
+        _session.StartWavRecording(path);
+        Assert.True(_session.IsRecordingWav);
+        var samples = new short[512];
+        _session.ReadAudioSamples(samples);
+        string? stopped = _session.StopWavRecording();
+
+        Assert.False(_session.IsRecordingWav);
+        Assert.Equal(path, stopped);
+        Assert.True(new FileInfo(path).Length > 44, "a WAV file has a 44-byte header and then the samples");
+    }
+}

@@ -3,6 +3,7 @@ using System.Text;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Cpu.I8086;
+using WpfApp4.Emu.Devices.Pc;
 using WpfApp4.Emu.Machines.Pc;
 using WpfApp4.Emu.Runtime;
 using WpfApp4.Emu.Runtime.Profiles;
@@ -16,7 +17,7 @@ namespace WpfApp4.Modules.Pc.Services;
 /// <c>roms/ibm-pc-5150/</c>, stepped at 60 Hz, drawn into a 640x400 picture, and debugged through the CPU registers.
 /// Media (floppies, XT-IDE hard disk) lives in <see cref="PcEmulatorSession.Media.cs"/>.
 /// </summary>
-public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineDebugSession, IMediaHolder, IDisposable
+public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineDebugSession, IMediaHolder, IWavRecordingSession, IDisposable
 {
     public const int FramesPerSecond = 60;
     public const int ScreenWidth = 640;
@@ -39,8 +40,12 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     private readonly PcFrameRenderer _renderer = new(BuiltInRetroFont.Instance);
     private readonly string?[] _floppyPaths = new string?[2];
     private readonly bool[] _floppyWritable = new bool[2];
+    private readonly WavStreamRecorder _wavRecorder = new();
     private string? _hardDiskPath;
     private bool _hardDiskWritable;
+    private bool _adLib, _soundBlaster, _covox, _gameJoystick;
+    // Stan drążka trzymany przez MCP: przeżywa przebudowę maszyny (reset po włożeniu karty).
+    private JoystickButtons _joystick;
     private PcProfile _profile = PcProfiles.Find(PcProfiles.DefaultId)!;
     private PcBuild? _build;
     private long _version;
@@ -110,6 +115,91 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
     /// <summary>The XT-IDE card is fitted in the machine's expansion slot (extension <c>hdc</c>).</summary>
     public bool HasXtIde { get; private set; }
+
+    /// <summary>AdLib card (OPL2 at 388h). Not together with a Sound Blaster, which has its own OPL2 at the same port.</summary>
+    public bool HasAdLib => _adLib;
+
+    /// <summary>Sound Blaster 2.0 at 220h, IRQ 7, DMA 1 (catalog defaults); includes AdLib.</summary>
+    public bool HasSoundBlaster => _soundBlaster;
+
+    /// <summary>Covox Speech Thing on LPT1 (378h).</summary>
+    public bool HasCovox => _covox;
+
+    /// <summary>Game port at 201h, the joystick's socket.</summary>
+    public bool HasGameJoystick => _gameJoystick;
+
+    /// <summary>Sound samples as the host plays them: the sample rate of <see cref="ReadAudioSamples"/>.</summary>
+    public const int AudioSampleRate = PcSpeakerSound.OutputSampleRate;
+
+    public bool IsRecordingWav => _wavRecorder.IsRecording;
+
+    public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, AudioSampleRate);
+
+    public string? StopWavRecording() => _wavRecorder.Stop();
+
+    /// <summary>Fits or removes the AdLib card; the machine takes it at the next reset (view model).</summary>
+    public void SetAdLib(bool fitted) => SetCard(ref _adLib, fitted);
+
+    public void SetSoundBlaster(bool fitted) => SetCard(ref _soundBlaster, fitted);
+
+    public void SetCovox(bool fitted) => SetCard(ref _covox, fitted);
+
+    public void SetGameJoystick(bool fitted)
+    {
+        SetCard(ref _gameJoystick, fitted);
+        if (!fitted) SetJoystick(JoystickButtons.None);
+    }
+
+    private void SetCard(ref bool field, bool fitted)
+    {
+        lock (_sync)
+        {
+            if (field == fitted) return;
+            field = fitted;
+            DisposeBuildUnsafe(); // BIOS wykrywa kartę przy starcie; następny krok buduje maszynę od nowa
+        }
+    }
+
+    /// <summary>Sound samples for the host, 16-bit mono at <see cref="AudioSampleRate"/>; silence while no machine exists.</summary>
+    public int ReadAudioSamples(Span<short> destination)
+    {
+        PcBus? bus;
+        lock (_sync)
+        {
+            bus = _build?.Bus;
+        }
+
+        if (bus is null)
+        {
+            destination.Clear();
+            return 0;
+        }
+
+        int read = bus.ReadSamples(destination);
+        if (_wavRecorder.IsRecording) _wavRecorder.WriteSamples(destination[..read]);
+        return read;
+    }
+
+    /// <summary>Holds the joystick state (port 1 only) and applies it to the game port of the running machine.</summary>
+    public void SetJoystick(JoystickButtons buttons)
+    {
+        lock (_sync)
+        {
+            _joystick = buttons;
+            _build?.Bus.SetJoystick(1, buttons);
+        }
+    }
+
+    public JoystickButtons Joystick
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _joystick;
+            }
+        }
+    }
 
     /// <summary>Builds the machine when it does not exist yet. False when the BIOS is missing.</summary>
     bool IMachineDebugSession.EnsureInitialized()
@@ -408,6 +498,8 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         {
             DisposeBuildUnsafe();
         }
+
+        _wavRecorder.Dispose();
     }
 
     private bool RomAvailable(string fileName) => _findRom(fileName) is { } path && new FileInfo(path).Length == RomLength;
@@ -428,11 +520,19 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         }
 
         ReadOnlyMemory<byte> xtIdeRom = HasXtIde && ReadRom(XtIdeRomFile) is { } xtIde ? xtIde : default;
-        var built = PcMachine.Create(PcProfiles.ToMachineProfile(_profile), bios, PcProfiles.Hardware(_profile, HasXtIde), default, xtIdeRom);
+        PcHardware hardware = PcProfiles.Hardware(_profile, HasXtIde) with
+        {
+            AdLib = _adLib,
+            SoundBlaster = _soundBlaster,
+            Covox = _covox,
+            GameJoystick = _gameJoystick,
+        };
+        var built = PcMachine.Create(PcProfiles.ToMachineProfile(_profile), bios, hardware, default, xtIdeRom);
         _build = new PcBuild(built,
             (WpfApp4.Emu.Cpu.I8086.Cpu8086)built.Machine.Cpu,
             (PcBus)built.Devices["bus"],
             built.Devices["video"]);
+        _build.Bus.SetJoystick(1, _joystick);
         ReattachMediaUnsafe();
         return true;
     }

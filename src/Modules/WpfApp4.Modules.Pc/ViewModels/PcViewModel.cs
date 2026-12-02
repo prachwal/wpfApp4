@@ -2,6 +2,8 @@ using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
+using WpfApp4.Configuration;
+using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Machines.Pc.Configuration;
 using WpfApp4.Modules.Pc;
 using WpfApp4.Modules.Pc.Services;
@@ -10,23 +12,108 @@ using WpfApp4.Services;
 namespace WpfApp4.ViewModels;
 
 /// <summary>IBM PC/XT screen: the shared raster machine screen plus profile, floppy drives, XT-IDE hard disk and cards.</summary>
-public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpansionController, IEmulatorCopyExpansions, IEmulatorHardDiskController
+public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpansionController, IEmulatorCopyExpansions, IEmulatorHardDiskController,
+    IEmulatorJoystickController
 {
+    private static readonly IReadOnlyList<int> JoystickPortList = [1];
+    private static readonly IReadOnlyList<int> NoJoystickPorts = [];
+
     private readonly PcEmulatorSession _session;
     private readonly ExpansionSet<PcViewModel> _expansions;
+    private readonly IUserSettingsService _settings;
+    private readonly WinMmPcmPlayer _audioPlayer;
     private string? _hardDiskError;
 
     public PcViewModel(PcEmulatorSession session, IUserSettingsService userSettingsService, ILocalizationService localizationService)
         : base(session, userSettingsService, localizationService, PcExpansions.MachineId, "Nav_Pc", "0000")
     {
         _session = session;
+        _settings = userSettingsService;
         _expansions = new(this, PcExpansions.All, localizationService, () => OnPropertyChanged(nameof(Expansions)), () => Reset());
+        _audioPlayer = new WinMmPcmPlayer(_session.ReadAudioSamples, PcEmulatorSession.AudioSampleRate, "PC-Audio");
+        _settings.SettingsChanged += OnUserSettingsChanged;
+        SyncAudioFromSettings(_settings.Current);
         if (!session.HasBios)
         {
             StatusMessage = Loc.Format("Pc_RomMissing", PcEmulatorSession.BiosFile);
         }
 
         OnMachineTick();
+    }
+
+    protected override IWavRecordingSession? WavSession => _session;
+
+    protected override void StartAudio() => _audioPlayer.Start();
+
+    protected override void StopAudio() => _audioPlayer.Stop();
+
+    protected override void SetAudioPaused(bool paused) => _audioPlayer.SetPaused(paused);
+
+    /// <summary>The game port's socket is the only joystick port of the IBM PC (port 1), present while the card is fitted.</summary>
+    public IReadOnlyList<int> JoystickPorts => _session.HasGameJoystick ? JoystickPortList : NoJoystickPorts;
+
+    /// <summary>MCP-facing message (English, as the ZX Spectrum's Kempston note).</summary>
+    public string? JoystickUnavailableReason => _session.HasGameJoystick
+        ? null
+        : "The game port is not fitted. Use set_expansion with expansionId=game-joystick and attached=true.";
+
+    public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire)
+    {
+        if (port != 1 || !_session.HasGameJoystick) return false;
+        JoystickButtons buttons = JoystickButtons.None;
+        if (up) buttons |= JoystickButtons.Up;
+        if (down) buttons |= JoystickButtons.Down;
+        if (left) buttons |= JoystickButtons.Left;
+        if (right) buttons |= JoystickButtons.Right;
+        if (fire) buttons |= JoystickButtons.Fire;
+        _session.SetJoystick(buttons);
+        return true;
+    }
+
+    public bool HasAdLib => _session.HasAdLib;
+
+    public bool HasSoundBlaster => _session.HasSoundBlaster;
+
+    public bool HasCovox => _session.HasCovox;
+
+    public bool HasGameJoystick => _session.HasGameJoystick;
+
+    // ExpansionSet resets the machine and refreshes Expansions after these (ResetsMachine: true).
+    public bool SetAdLib(bool fitted)
+    {
+        _session.SetAdLib(fitted);
+        return true;
+    }
+
+    public bool SetSoundBlaster(bool fitted)
+    {
+        _session.SetSoundBlaster(fitted);
+        return true;
+    }
+
+    public bool SetCovox(bool fitted)
+    {
+        _session.SetCovox(fitted);
+        return true;
+    }
+
+    public bool SetGameJoystick(bool fitted)
+    {
+        _session.SetGameJoystick(fitted);
+        return true;
+    }
+
+    private void OnUserSettingsChanged(object? sender, UserSettings settings) => SyncAudioFromSettings(settings);
+
+    private void SyncAudioFromSettings(UserSettings settings) =>
+        _audioPlayer.UpdateSettings(settings.AudioDeviceId, settings.AudioVolumePercent, settings.AudioMuted);
+
+    protected override void OnDisposing()
+    {
+        base.OnDisposing();
+        _ = _session.StopWavRecording();
+        _audioPlayer.Dispose();
+        _settings.SettingsChanged -= OnUserSettingsChanged;
     }
 
     public override string StateFileExtension => ".pcstate";

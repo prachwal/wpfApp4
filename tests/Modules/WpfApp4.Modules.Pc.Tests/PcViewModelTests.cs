@@ -66,9 +66,9 @@ public sealed class PcViewModelTests : IDisposable
     }
 
     [Fact]
-    public void Expansions_AreTheXtIdeCardAndTheWriteEnablesOfBothDrives()
+    public void Expansions_AreTheCardsOfTheCatalogAndTheWriteEnablesOfBothDrives()
     {
-        string[] expected = ["hdc", "drive-a-write", "drive-b-write"];
+        string[] expected = ["hdc", "drive-a-write", "drive-b-write", "adlib", "sb", "parallel-covox", "game-joystick"];
 
         Assert.Equal(expected, _vm.Expansions.Select(e => e.Id));
         Assert.Equal(expected, _vm.CopyExpansionIds);

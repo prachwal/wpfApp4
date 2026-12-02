@@ -35,11 +35,13 @@ public static class PcMachine
         var cgaCrtc = new Crtc6545();
         var mdaCrtc = new Crtc6545();
         var bus = new PcBus(MapBiosImage(bios.Span), video, pic, pit, ppi, cgaCrtc, mdaCrtc, hardware.RamKb * 1024, hardware.MdaAdapter, hardware.HerculesAdapter,
-            hardware.EgaAdapter, egaRom ?? default, hardware.XtIde, xtIdeRom.Span, hardware.XtIdeRomAddress);
+            hardware.EgaAdapter, egaRom ?? default, hardware.XtIde, xtIdeRom.Span, hardware.XtIdeRomAddress, hardware.AdLib, hardware.SoundBlaster,
+            hardware.Covox, hardware.Lpt1, hardware.GameJoystick);
         // IBM PC 5150 ma 8088 (8-bitowa magistrala); model prefetch włączany flagą ExactTiming.
         var cpu = new Cpu8086(bus, bus, is8088: true, exactTimingEnabled: hardware.ExactTiming);
         bus.AttachCpu(cpu);
-        var speaker = new PcSpeaker(pit, ppi);
+        var speaker = bus.Speaker;
+        // Magistrala jest jedynym IAudioStreamSource maszyny: sumuje głośniczek, AdLib/SB i Covox.
         var machine = new Machine(cpu, bus, [bus], new MachineTiming(ClockHz), continueWhenHalted: true);
 
         IFloppyDrive[] drives = hardware.DriveB
@@ -59,6 +61,10 @@ public static class PcMachine
             ["floppy"] = new FloppyDriveSet(drives),
         };
         if (bus.XtIde is not null) devices["hdc"] = bus.XtIde;
+        if (bus.AdLib is not null) devices["adlib"] = bus.AdLib;
+        if (bus.SoundBlaster is not null) devices["sb"] = bus.SoundBlaster;
+        if (bus.Covox is not null) devices["covox"] = bus.Covox;
+        if (bus.GamePort is not null) devices["gameport"] = bus.GamePort;
         return new BuiltMachine(machine, devices);
 
         FloppyDrive MakeDrive(string label) =>

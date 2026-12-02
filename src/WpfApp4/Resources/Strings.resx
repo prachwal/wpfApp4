@@ -2211,6 +2211,9 @@
   <data name="Pc_DriveBWritable" xml:space="preserve">
     <value>Drive B: write enable</value>
   </data>
+  <data name="Pc_AdLibSbConflict" xml:space="preserve">
+    <value>AdLib and Sound Blaster answer at the same port (388h); Sound Blaster already includes AdLib.</value>
+  </data>
   <data name="Pc_HardDiskWritable" xml:space="preserve">
     <value>Hard disk write enable</value>
   </data>

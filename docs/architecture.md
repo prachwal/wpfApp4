@@ -22,7 +22,7 @@ Zasada: **emulacja nie zna WPF**, moduł UI nie zawiera logiki sprzętu. Dzięki
 |---|---|---|
 | Procesory | `Cpu.Mos6502`, `Cpu.Z80`, `Cpu.I8080`, `Cpu.M6809`, `Cpu.I8086` (w imporcie) | sam procesor, bez maszyny |
 | Maszyny | `Machines.C64`, `Vic20`, `Pet`, `Plus4`, `Atari800`, `ZxSpectrum`, `Msx`, `Cpc`, `Cpm`, `Kaypro`, `Trs80`, `Apple1`, `Console6502`, `Machines.Pc` (IBM PC/XT, jądro z importu T11) | procesor + pamięć + układy = komputer |
-| Układy wspólne | `Devices.C64`, `Devices.Ay`, `Devices.Printers`, `Devices.Pc` (PIC, PIT, PPI, DMA, głośnik, POST; import T11) | współdzielone przez kilka maszyn |
+| Układy wspólne | `Devices.C64`, `Devices.Ay`, `Devices.Printers`, `Devices.Pc` (PIC, PIT, PPI, DMA, głośnik, POST; import T11; karty T12: Sound Blaster, Covox, LPT1, port gier, próbkowanie głośnika) | współdzielone przez kilka maszyn |
 | Nośniki | `Media.Commodore`, `Media.Amstrad`, `Media.Pc` | dyskietki, taśmy, obrazy |
 | Muzyka | `Music.Sid`, `Ay`, `AdLib`, `Trackers`, `Contracts` | odtwarzacz muzyki |
 | Wspólne | `Emu.Abstractions`, `Emu.Runtime`, `Cbm.Hosting` | kontrakty emulacji, pętla uruchomieniowa |
@@ -42,7 +42,7 @@ Wcześniej każda maszyna miała własny kod przełączania urządzeń. Teraz:
 - **Definicja** (`ExpansionDefinition`) = id, magistrala, nazwy, czy wymaga resetu. Jedno miejsce na rozszerzenie.
 - **`ExpansionSet`** trzyma stan, robi reset gdy trzeba i zgłasza zmianę (zapis do ustawień robi się sam).
 - **Katalog** (`ExpansionInfo`) jest źródłem listy dla UI i opisu narzędzi MCP.
-- Stan: wdrożone na **MSX** (pilot) i **IBM PC** (`hdc`, `drive-a-write`, `drive-b-write`); reszta maszyn do migracji (plan: `declarative-extensions-design.md`).
+- Stan: wdrożone na **MSX** (pilot) i **IBM PC** (`hdc`, `drive-a-write`, `drive-b-write`, `adlib`, `sb`, `parallel-covox`, `game-joystick`); reszta maszyn do migracji (plan: `declarative-extensions-design.md`).
 
 ## 5. Karty i zasoby (pod x86)
 
@@ -70,3 +70,4 @@ Zrobione: model, walidator, katalog PC, format plików (K1–K3). Moduł `Module
 | nośniki PC (dyskietki, XT-IDE) | `Modules.Pc/Services/PcEmulatorSession.Media.cs`, `RawHardDiskImage` (zapis z `MediaFileVersion`) |
 | sterować aplikacją | `AGENTS.md` (narzędzia MCP) |
 | śledzić import x86 | narzędzia `wpfapp4-import`, `docs/import/` |
+| terminal VT100 (parser, ekran; biblioteka bez WPF) | `src/Terminal/WpfApp4.Terminal`, testy `tests/Terminal/WpfApp4.Terminal.Tests`; plan: `docs/import/tasks/T09-vt100.md` |

@@ -2211,6 +2211,9 @@
   <data name="Pc_DriveBWritable" xml:space="preserve">
     <value>Stacja B: zapis dozwolony</value>
   </data>
+  <data name="Pc_AdLibSbConflict" xml:space="preserve">
+    <value>AdLib i Sound Blaster odpowiadają pod tym samym portem (388h); Sound Blaster ma już AdLib.</value>
+  </data>
   <data name="Pc_HardDiskWritable" xml:space="preserve">
     <value>Dysk twardy: zapis dozwolony</value>
   </data>
