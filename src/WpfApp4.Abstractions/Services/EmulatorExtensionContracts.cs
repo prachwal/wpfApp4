@@ -310,6 +310,14 @@ public interface IEmulatorOnScreenKeyboard
 }
 
 /// <summary>
+/// A machine copy's first use (its first open after it was added): the machine may mount its default media once, never again.
+/// </summary>
+public interface IEmulatorFirstUseMedia
+{
+    void MountFirstUseMedia();
+}
+
+/// <summary>
 /// Machine-agnostic model / ROM profile selection and persistence contract.
 /// </summary>
 public interface IEmulatorProfileSelector

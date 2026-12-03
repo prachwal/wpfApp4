@@ -42,6 +42,9 @@ public sealed class MachineInstance
     /// <summary>The copy's own attached devices, as saved.</summary>
     public string? Expansions { get; internal set; }
 
+    /// <summary>False until the copy is first opened; then its default media were offered once (see <see cref="IEmulatorFirstUseMedia"/>).</summary>
+    public bool FirstUseDone { get; internal set; }
+
     /// <summary>The machine; null until it is first used, so that listing machines never creates one.</summary>
     public ViewModelBase? ViewModel { get; internal set; }
 
@@ -185,6 +188,14 @@ public sealed class MachineInstances : IDisposable
             Save();
         }
 
+        // Only the first open of a new copy: its default media (e.g. an AT's disk image) is offered once, so a later choice is never overwritten.
+        if (viewModel is IEmulatorFirstUseMedia firstUse && !instance.FirstUseDone)
+        {
+            instance.FirstUseDone = true;
+            Save();
+            firstUse.MountFirstUseMedia();
+        }
+
         // Before the observer is attached: restoring the picture must not write it back.
         if (viewModel is IEmulatorDisplayOptions display && _settings.Current.MachineDisplays.TryGetValue(instance.Key, out MachineDisplaySetting? picture))
         {
@@ -218,7 +229,7 @@ public sealed class MachineInstances : IDisposable
             if (available.FirstOrDefault(item => item.Id == saved.ModuleId) is { } machine
                 && !_items.Any(item => item.ModuleId == saved.ModuleId && item.Number == saved.Number))
             {
-                _items.Add(new MachineInstance(machine, saved.Number, saved.ProfileId) { Expansions = saved.Expansions });
+                _items.Add(new MachineInstance(machine, saved.Number, saved.ProfileId) { Expansions = saved.Expansions, FirstUseDone = saved.FirstUseDone });
             }
         }
 
@@ -367,7 +378,7 @@ public sealed class MachineInstances : IDisposable
     private async Task SaveAsync()
     {
         HashSet<string> loadable = [.. Available.Select(item => item.Id)];
-        MachineSetting[] current = [.. Load().Select(item => new MachineSetting(item.ModuleId, item.Number, item.ProfileId, item.Expansions))];
+        MachineSetting[] current = [.. Load().Select(item => new MachineSetting(item.ModuleId, item.Number, item.ProfileId, item.Expansions, item.FirstUseDone))];
         try
         {
             _ = await _settings.UpdateAsync(

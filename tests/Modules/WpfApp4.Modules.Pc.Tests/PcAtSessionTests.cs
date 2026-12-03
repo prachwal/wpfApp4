@@ -251,6 +251,51 @@ public sealed class PcAtSessionTests : IDisposable
             $"PRINT 6*7 nie dał 42. Ekran: [{session.ReadScreenText().Trim()}]");
     }
 
+    /// <summary>Pierwsze uruchomienie kopii AT montuje pierwszy .img z katalogu jako dysk C:; drugi raz (i przy już podpiętym dysku) nic nie robi.</summary>
+    [Fact]
+    public void MountDefaultHardDisk_MountsTheFirstImageOnce_AndLeavesAChosenDiskAlone()
+    {
+        string library = Directory.CreateDirectory(Path.Combine(_folder, "ibm-pc-at-5170")).FullName;
+        File.WriteAllBytes(Path.Combine(library, "b-second.img"), new byte[35651584]);
+        File.WriteAllBytes(Path.Combine(library, "a-first.img"), new byte[35651584]);
+        PcEmulatorSession session = AtSession(ReadKeyboard);
+
+        Assert.True(session.MountDefaultHardDisk(library));
+        Assert.EndsWith("a-first.img", session.HardDiskPath, StringComparison.Ordinal);
+        Assert.True(session.IsHardDiskWritable);
+
+        // Obraz już podpięty (np. wybrany przez użytkownika): nie zamieniany.
+        Assert.False(session.MountDefaultHardDisk(library));
+        Assert.EndsWith("a-first.img", session.HardDiskPath, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Obraz zajęty w innej maszynie: przy zapisywalnym uchwycie pomijany z komunikatem w LastError; przy tylko-do-odczytu
+    /// montowany jako tylko-do-odczytu. Brak katalogu lub obrazów = bez zmian.
+    /// </summary>
+    [Fact]
+    public void MountDefaultHardDisk_SkipsWhenWritableElsewhere_AndMountsReadOnlyWhenReadOnlyElsewhere()
+    {
+        string library = Directory.CreateDirectory(Path.Combine(_folder, "lib-shared")).FullName;
+        string image = Path.Combine(library, "shared.img");
+        File.WriteAllBytes(image, new byte[35651584]);
+        PcEmulatorSession writer = AtSession(ReadKeyboard);
+        PcEmulatorSession second = AtSession(ReadKeyboard);
+        PcEmulatorSession reader = AtSession(ReadKeyboard);
+
+        Assert.True(writer.MountDefaultHardDisk(library));
+        Assert.False(second.MountDefaultHardDisk(library));
+        Assert.Equal(MediaInUseException.MessageKey, second.LastError);
+        Assert.Null(second.HardDiskPath);
+
+        Assert.True(writer.EjectHardDisk());
+        Assert.True(reader.InsertHardDisk(image, writable: false));
+        Assert.True(second.MountDefaultHardDisk(library));
+        Assert.False(second.IsHardDiskWritable);
+
+        Assert.False(AtSession(ReadKeyboard).MountDefaultHardDisk(Path.Combine(_folder, "missing")));
+    }
+
     private static bool StepUntil(PcEmulatorSession session, Func<bool> condition, int maxFrames)
     {
         for (int i = 0; i < maxFrames; i++)

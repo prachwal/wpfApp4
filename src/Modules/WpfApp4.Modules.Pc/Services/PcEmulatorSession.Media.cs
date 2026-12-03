@@ -244,6 +244,31 @@ public sealed partial class PcEmulatorSession
         }
     }
 
+    /// <summary>
+    /// First use of a new AT copy: mounts the first <c>.img</c> of <paramref name="directory"/> as drive C: when none is mounted.
+    /// Writable when no other machine holds it, read-only otherwise. Returns false (with <see cref="LastError"/> when it failed) if nothing was mounted.
+    /// </summary>
+    public bool MountDefaultHardDisk(string directory)
+    {
+        if (!_profile.IsAt || _hardDiskPath is not null || !Directory.Exists(directory))
+        {
+            return false;
+        }
+
+        string? file = Directory.EnumerateFiles(directory, "*.img").Order(StringComparer.OrdinalIgnoreCase).FirstOrDefault();
+        if (file is null)
+        {
+            return false;
+        }
+
+        if (InsertHardDisk(file, writable: true))
+        {
+            return true;
+        }
+
+        return LastError == MediaInUseException.MessageKey && InsertHardDisk(file, writable: false);
+    }
+
     public bool SetHardDiskWritable(bool writable)
     {
         lock (MediaLocks.Sync)
@@ -383,7 +408,7 @@ public sealed partial class PcEmulatorSession
 
     /// <summary>
     /// CMOS 12h (AT): bez obrazu 0 (BIOS czekałby na dysk w POST, kod 3Eh); z obrazem typ z tabeli BIOS-u zgodny z jego geometrią
-    /// (BIOS sprawdza ostatni cylinder, więc zły typ daje 1790). Geometria bez wpisu w tabeli zostaje przy typie 2 jak dotąd.
+    /// (BIOS sprawdza ostatni cylinder, więc zły typ daje 1790). Geometria spoza tabeli = typ 47 z tabelą użytkownika w CMOS.
     /// </summary>
     private void SyncFixedDiskTypeUnsafe()
     {
@@ -392,15 +417,17 @@ public sealed partial class PcEmulatorSession
             return;
         }
 
-        byte type = 0;
-        if (_hardDiskPath is not null)
+        if (_hardDiskPath is null)
         {
-            type = _build.HardDisk?.Geometry is { } geometry
-                ? AtFixedDiskTypes.TypeFor(geometry.Cylinders, geometry.Heads, geometry.SectorsPerTrack)
-                : (byte)0;
-            if (type == 0) type = AtFixedDiskTypes.FallbackType;
+            at.Cmos.SetFixedDiskType(0);
         }
-
-        at.Cmos.SetFixedDiskType((byte)(type << 4));
+        else if (_build.HardDisk?.Geometry is { } geometry)
+        {
+            AtFixedDiskTypes.WriteCmos(at.Cmos, geometry.Cylinders, geometry.Heads, geometry.SectorsPerTrack);
+        }
+        else
+        {
+            at.Cmos.SetFixedDiskType((byte)(AtFixedDiskTypes.FallbackType << 4));
+        }
     }
 }

@@ -1,13 +1,19 @@
+using WpfApp4.Emu.Devices.Pc;
+
 namespace WpfApp4.Emu.Machines.Pc;
 
 /// <summary>
 /// Tabela typów dysku stałego BIOS-u IBM AT 5170 (ROM F000:E401, wpisy po 16 B; typ 1 = 306/4/17, typ 2 = 615/4/17, …, typ 14).
 /// BIOS po POST sprawdza ostatni cylinder zadeklarowanej geometrii, więc typ w CMOS 12h musi odpowiadać obrazowi:
 /// przy typie 2 obraz 306-cylindrowy daje błąd 1790 (Disk 0 error), bo cylinder 614 nie istnieje.
+/// Geometria spoza tabeli: typ 47 z tabelą użytkownika w CMOS (<see cref="Cmos146818.SetFixedDiskUserType"/>).
 /// </summary>
 public static class AtFixedDiskTypes
 {
-    /// <summary>Domyślny typ CMOS dla obrazu, którego geometria nie jest w tabeli (dotąd stały typ 2).</summary>
+    /// <summary>Typ 47: geometria w CMOS (1Bh–23h), dla obrazów spoza tabeli BIOS-u.</summary>
+    public const byte UserDefinedType = 47;
+
+    /// <summary>Typ CMOS, gdy obraz jest zadeklarowany, ale jego geometria nieznana.</summary>
     public const byte FallbackType = 2;
 
     // Cylindry i głowice typów 1..14; sektorów na ścieżkę w tej tabeli zawsze 17.
@@ -27,5 +33,19 @@ public static class AtFixedDiskTypes
         }
 
         return 0;
+    }
+
+    /// <summary>Zapisuje w CMOS typ z tabeli, gdy geometria w niej jest; inaczej typ 47 z tabelą użytkownika.</summary>
+    public static void WriteCmos(Cmos146818 cmos, int cylinders, int heads, int sectorsPerTrack)
+    {
+        ArgumentNullException.ThrowIfNull(cmos);
+        byte type = TypeFor(cylinders, heads, sectorsPerTrack);
+        if (type == 0)
+        {
+            cmos.SetFixedDiskUserType(cylinders, heads, sectorsPerTrack);
+            return;
+        }
+
+        cmos.SetFixedDiskType((byte)(type << 4));
     }
 }

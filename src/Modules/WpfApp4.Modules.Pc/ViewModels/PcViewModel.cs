@@ -6,6 +6,7 @@ using Microsoft.Win32;
 using WpfApp4.Behaviors;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Media;
 using WpfApp4.Emu.Machines.Pc.Configuration;
 using WpfApp4.Modules.Pc;
 using WpfApp4.Modules.Pc.Services;
@@ -16,7 +17,7 @@ namespace WpfApp4.ViewModels;
 /// <summary>IBM PC/XT screen: the shared raster machine screen plus profile, floppy drives, XT-IDE hard disk and cards.</summary>
 public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpansionController, IEmulatorCopyExpansions, IEmulatorHardDiskController,
     IEmulatorJoystickController, IConsoleKeyHandler, IEmulatorSerialHost, IEmulatorPointerInput, IEmulatorPrinterController, IEmulatorPrinterNotifications,
-    IEmulatorPrinterFileOutput
+    IEmulatorPrinterFileOutput, IEmulatorFirstUseMedia
 {
     private static readonly IReadOnlyList<int> JoystickPortList = [1];
     private static readonly IReadOnlyList<int> NoJoystickPorts = [];
@@ -113,6 +114,11 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
 
     /// <summary>The IBM PC/AT 5170 profile: its WD1003 and EGA are on the board, and most XT cards are not offered.</summary>
     public bool IsAt => _session.IsAt;
+
+    /// <summary>Drive C: of a new AT copy starts from the first image in <c>images/ibm-pc-at-5170/</c> (see <see cref="PcEmulatorSession.MountDefaultHardDisk"/>).</summary>
+    public void MountFirstUseMedia() => _ = _session.MountDefaultHardDisk(ImageLibrary.Discover().MachineDirectory(AtImageFolder));
+
+    private const string AtImageFolder = "ibm-pc-at-5170";
 
     public bool HasAdLib => _session.HasAdLib;
 

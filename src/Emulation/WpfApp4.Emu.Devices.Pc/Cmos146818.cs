@@ -60,6 +60,26 @@ public sealed class Cmos146818 : IPortMapped
     public void SetFixedDiskType(byte type)
     {
         _ram[0x12] = type;
+        _ram[0x19] = 0; // typ 47 (tabela użytkownika) tylko przy SetFixedDiskUserType
+        UpdateChecksum();
+    }
+
+    /// <summary>
+    /// AT, dysk C o geometrii spoza tabeli BIOS-u: typ 47 (12h bity 7–4 = 0Fh, 19h = 47) i tabela użytkownika 1Bh–23h:
+    /// 1Bh–1Ch cylindry (słowo, najpierw młodszy bajt), 1Dh głowice, 1Eh–1Fh write precomp, 20h bajt sterujący (bit 3 = więcej niż 8 głowic),
+    /// 21h–22h landing zone, 23h sektory na ścieżkę. Write precomp i landing zone = liczba cylindrów (konwencja BIOS-ów AT).
+    /// Bity 3–0 CMOS 12h (dysk D:) zostają bez zmian. Suma kontrolna 2Eh–2Fh przeliczana.
+    /// </summary>
+    public void SetFixedDiskUserType(int cylinders, int heads, int sectorsPerTrack)
+    {
+        _ram[0x12] = (byte)(0xF0 | (_ram[0x12] & 0x0F));
+        _ram[0x19] = 47;
+        _ram[0x1B] = (byte)cylinders; _ram[0x1C] = (byte)(cylinders >> 8);
+        _ram[0x1D] = (byte)heads;
+        _ram[0x1E] = (byte)cylinders; _ram[0x1F] = (byte)(cylinders >> 8);
+        _ram[0x20] = (byte)(heads > 8 ? 0x08 : 0x00);
+        _ram[0x21] = (byte)cylinders; _ram[0x22] = (byte)(cylinders >> 8);
+        _ram[0x23] = (byte)sectorsPerTrack;
         UpdateChecksum();
     }
 

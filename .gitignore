@@ -35,6 +35,7 @@ artifacts/
 # Local retro ROMs and fonts (never commit binaries); only the checksum inventory is tracked
 **/roms/*
 !/roms/manifest.json
+/images/**/*.img
 
 # Local sample media & music files (never commit binary samples)
 samples/

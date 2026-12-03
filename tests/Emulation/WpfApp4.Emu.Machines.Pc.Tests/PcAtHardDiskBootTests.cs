@@ -54,6 +54,56 @@ public sealed class PcAtHardDiskBootTests
         }
     }
 
+    /// <summary>
+    /// Obrazy spoza tabeli BIOS-u (1024/4/17, 612/4/17) z typem 47 w CMOS. Pominięte: ROM <c>ibm-pc-at-5170-bios.rom</c> (01/10/84)
+    /// nie czyta CMOS 19h ani 1Bh–23h; typ 15 (CMOS 12h = Fh) wskazuje wpis E4E1h, który jest zerowy, więc BIOS zgłasza 1780 "Disk 0 Failure".
+    /// Zdjąć Skip, gdy będzie BIOS AT z obsługą typu 47 (układ CMOS już jest zgodny z opisem w <c>Cmos146818.SetFixedDiskUserType</c>).
+    /// Obrazy: <c>WPFAPP4_IMAGES_DIR</c> (domyślnie <c>images</c> obok repozytorium wpf-app).
+    /// </summary>
+    [Theory(Skip = "ROM AT 01/10/84 nie obsluguje typu 47 w CMOS (wpis E4E1h zerowy -> 1780); patrz komentarz.")]
+    [InlineData("generic-pc-286/generic-pc-286-hdd-32mb.img", 1024, 4, 17)] // 32 MB, spoza tabeli
+    [InlineData("ibm-pc-5170/freedos-games-hdd-20mb.img", 612, 4, 17)]     // 20 MB, spoza tabeli
+    public void ImageOutsideTheBiosTable_BootsFromDriveC_WithTheUserTable(string relativePath, int cylinders, int heads, int sectors)
+    {
+        var image = FindImage(relativePath);
+        if (image is null || LocalAtRoms.Find(BiosFile) is null)
+        {
+            return; // brak lokalnego obrazu lub ROM-u AT (testy pomijane, jak LocalAtRomFact)
+        }
+
+        var copy = Path.Combine(Path.GetTempPath(), $"wpfapp4-at-hdd-{Guid.NewGuid():N}.img");
+        File.Copy(image, copy);
+        try
+        {
+            var built = Build();
+            var bus = (AtBus)built.Machine.Bus;
+            var (c, h, s) = RawHardDiskImage.DetectGeometry(new FileInfo(copy).Length);
+            Assert.Equal((cylinders, heads, sectors), (c, h, s));
+            Assert.Equal(0, AtFixedDiskTypes.TypeFor(c, h, s));
+            AtFixedDiskTypes.WriteCmos(bus.Cmos, c, h, s);
+            bus.HardDriveC.Insert(copy, writable: true);
+            built.Machine.Reset();
+
+            var screen = Run(built, bus, MaxCycles, text => text.Contains("C:\\>", StringComparison.Ordinal));
+            bus.HardDriveC.Dispose();
+
+            Assert.DoesNotContain("1790", screen, StringComparison.Ordinal);
+            Assert.Contains("C:\\>", screen, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(copy);
+        }
+    }
+
+    private static string? FindImage(string relativePath)
+    {
+        var root = Environment.GetEnvironmentVariable("WPFAPP4_IMAGES_DIR");
+        if (string.IsNullOrWhiteSpace(root)) root = @"C:\Users\przem\source\wpf-app\images";
+        var candidate = Path.Combine(root, relativePath);
+        return File.Exists(candidate) ? candidate : null;
+    }
+
     private static BuiltMachine Build()
     {
         var bios = File.ReadAllBytes(LocalAtRoms.Find(BiosFile)!);
