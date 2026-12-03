@@ -1,5 +1,6 @@
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Cpu.I8086;
+using WpfApp4.Emu.Devices.Cassette;
 using WpfApp4.Emu.Devices.Crtc;
 using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Devices.Pc;
@@ -36,7 +37,11 @@ public static class PcMachine
         var mdaCrtc = new Crtc6545();
         var bus = new PcBus(MapBiosImage(bios.Span), video, pic, pit, ppi, cgaCrtc, mdaCrtc, hardware.RamKb * 1024, hardware.MdaAdapter, hardware.HerculesAdapter,
             hardware.EgaAdapter, egaRom ?? default, hardware.XtIde, xtIdeRom.Span, hardware.XtIdeRomAddress, hardware.AdLib, hardware.SoundBlaster,
-            hardware.Covox, hardware.Lpt1, hardware.GameJoystick);
+            hardware.Covox, hardware.Lpt1, hardware.GameJoystick, hardware.Com1, hardware.SerialMouse, hardware.LptPrinter);
+        // Magnetofon: silnik to PB3 portu 61h (0 = włączony), dane wejściowe to PC4, a dane wyjściowe to wyjście kanału 2 PIT
+        // (wzór: wpf-app PcMachine.cs:63). Taśma liczy od zegara 4,77 MHz, tak jak magistrala.
+        if (hardware.Cassette)
+            bus.Cassette = new CassetteDeck(() => (ppi.PortB & 0x08) == 0, level => ppi.SetPortCInput(4, level), () => pit.Channel2Output, PcMachine.ClockHz, "CAS");
         // IBM PC 5150 ma 8088 (8-bitowa magistrala); model prefetch włączany flagą ExactTiming.
         var cpu = new Cpu8086(bus, bus, is8088: true, exactTimingEnabled: hardware.ExactTiming);
         bus.AttachCpu(cpu);
@@ -65,6 +70,12 @@ public static class PcMachine
         if (bus.SoundBlaster is not null) devices["sb"] = bus.SoundBlaster;
         if (bus.Covox is not null) devices["covox"] = bus.Covox;
         if (bus.GamePort is not null) devices["gameport"] = bus.GamePort;
+        // "serial-line" is the port the session's SerialSocket serves; the mouse replaces the host link on that port.
+        if (bus.Com1 is not null) devices["serial-line"] = bus.Com1;
+        if (bus.Com1 is not null) devices["com1"] = bus.Com1;
+        if (bus.SerialMouse is not null) devices["serial-mouse"] = bus.SerialMouse;
+        if (bus.LptPrinter is not null) devices["lpt1-printer"] = bus.LptPrinter;
+        if (bus.Cassette is not null) devices["cassette"] = bus.Cassette;
         return new BuiltMachine(machine, devices);
 
         // Format rozpoznawany po rozmiarze obrazu (160 KB … 1,44 MB). Kontroler XT nie ma rejestru szybkości transmisji,

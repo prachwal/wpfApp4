@@ -122,3 +122,56 @@ Sound Blaster dziedziczy po nim tak jak w wpf-app.
   uruchomionej aplikacji (zgodnie z poleceniem, MCP `wpfapp4-runtime` nie był używany).
 - **T12.09 `import_verify`** i **T12.10 regresja MCP wszystkich maszyn**: nie wykonano (poza zakresem tego zadania).
 - `import_check`: nie odhaczono.
+
+## Część 3: COM1 z myszą, LPT1 z drukarką, magnetofon WAV (T12.05, T12.06)
+
+Źródło (wpf-app, tylko odczyt): `Devices/Pc/Uart8250.cs`, `Machines/Pc/PcSerialMouse.cs` (czasy 14 ms i 25 ms, ramka 1200 b/s),
+`PcMachine.cs:63` (magnetofon: silnik na PB3 portu 61h, dane wejściowe na PC4, wyjście z kanału 2 PIT). Kod napisany od nowa
+w wpfApp4; magnetofon to istniejący `CassetteDeck` z `Emu.Devices.C64/Cassette` (bez zmian).
+
+| Element | Kod w wpfApp4 | Model i zachowanie | Testy |
+|---|---|---|---|
+| `com1` (COM1) | `Devices.Pc/Uart8250.cs`, `PcBus` (3F8h–3FFh, IRQ 4), `PcMachine` (`serial-line`, `com1`) | UART 8250: DLAB, dzielnik (115200/dzielnik), LCR (format), MCR (DTR/RTS, OUT2 bramkuje IRQ, pętla zwrotna), LSR (DR, THRE, TEMT, błędy), MSR (linie i bity zmian do odczytu), IIR z priorytetami. Ramka trwa tyle taktów, ile bitów przy danym baud. Łącze jak w `Mos6551`: `ISerialMachinePort`, obsługiwane przez `SerialSocket` w `PcEmulatorSession.StepFrame` (raz na klatkę). Zgody modemu TCP bez zmian (rozstrzyga `ISerialNetworkConsent`). | `Uart8250Tests` (9) |
+| `serial-mouse` (mysz Microsoft) | `Devices.Pc/MicrosoftSerialMouse.cs`, `PcBus` | 1200 7N1, po podaniu DTR i RTS na COM1 wysyła „M” (po 14 ms), potem pakiety po 3 bajty: `1 1 LB RB Y7 Y6 X7 X6`, `0 0 X5..X0`, `0 0 Y5..Y0`; ruch w zakresie ±127 na pakiet, reszta w następnym. Wejście hosta przez `set_mouse` (`IEmulatorPointerInput`). Mysz zastępuje łącze hosta na COM1 (sesja nie obsługuje łącza, gdy mysz jest). Wymaga `com1` (`Pc_Com1Required`). | `MicrosoftSerialMouseTests` (3), `PcComLptCassetteTests` (identyfikacja i pakiet przez COM1) |
+| `lpt1-printer` (drukarka LPT1) | `Machines.Pc/PcLptPrinter.cs`, `PcEmulatorSession.Peripherals.cs` | Impuls STROBE (`ParallelPort.Printed`) niesie bajt do `PrinterHost` (profil `fx80`, `Centronics`), plik wyjściowy dopisywany (`IEmulatorPrinterFileOutput`), podgląd i `printer_save` przez `IEmulatorPrinterController`. Wyklucza się z `parallel-covox` (`UnavailableReasonKey` w katalogu i `ArgumentException` w `PcBus`). | `PcComLptCassetteTests` (drukowanie, konflikt z Covoxem), `PcPeripheralsModuleTests` |
+| `cassette` (magnetofon) | `PcMachine.cs` (`CassetteDeck`), `PcEmulatorSession.Peripherals.cs`, `PcEmulatorSession.Media.cs` | Silnik: PB3 portu 61h = 0. Dane do komputera: PC4 (`SetPortCInput(4)`). Dane z komputera: wyjście kanału 2 PIT. Taśma WAV przez `IEmulatorRuntimeController.LoadTape` i `TapeControl` (`tape_load`, `tape_play`, `tape_stop`, `tape_rewind`, `tape_record`, `tape_eject`), slot `cassette` w `MediaLocks`, zapis przez `MediaFileVersion` (zrobiony w `CassetteDeck`). Tylko do odczytu, gdy plik jest tylko do odczytu. | `PcComLptCassetteTests` (silnik z PB3), `PcPeripheralsModuleTests` (wkładanie, odtwarzanie, wyjmowanie) |
+
+Wszystkie cztery są w `PcExpansions` z `ResetsMachine: true` i nazwami z istniejących kluczy zasobów (`Pc_Att_*`, `Pc_Card_*`);
+nowe klucze: `Pc_Com1Required`, `Pc_LptCovoxConflict`, `Pc_Error_NoCassette` (oba `Strings*.resx`).
+
+### Odchylenia od źródła i uproszczenia
+
+- Bity stopu dla słów 5-bitowych: 1,5 modelowane jako 2 (`// ponytail` w `Uart8250`).
+- Pętla zwrotna i „wire plug” w `Uart8250`: bajt wraca od razu, bez czasu ramki.
+- Mysz: bez przyspieszenia kursora (CTMOUSE), bez tryb 5-bajtowego.
+- Format łącza: program wybiera baud i format na UART, a łącze hosta ma swój format (domyślnie 2400 8N1, jak w `Mos6551`).
+  Gdy program pracuje np. na 9600, ustaw `serial_configure` na to samo, inaczej dane po drugiej stronie będą zniekształcone.
+- Łącze COM1 jest obsługiwane raz na klatkę (ok. 16 ms): zmiany DTR/RTS widać z opóźnieniem jednej klatki.
+- Nie dodano panelu portu szeregowego, drukarki ani magnetofonu do widoku PC (XAML); wszystko jest przez MCP i rozszerzenia.
+- Zapis stanu (F5/F9) jest odrzucany przy COM1, magnetofonie i drukarce LPT1 (jak przy innych kartach).
+
+### Wydajność (AGENTS.md)
+
+- `PcBus.Advance`, karty wyłączone (`PcSoundCardsTests.SoundCards_ShouldNotAllocateWhileAdvancing`, Release, 10 M taktów,
+  najlepszy z trzech przebiegów): przed 1,0 ms / 40 B, po 1,0 ms / 40 B (dwa powtórzenia po zmianach). Nowe gałęzie to trzy
+  sprawdzenia null. Oznaczone `// perf-reviewed 2026-12-03` w `PcBus`.
+- Karty włączone: nie mierzono osobno dla COM1, myszy i magnetofonu (test mierzy tylko karty z T12.04). `Uart8250.Advance`
+  ma ścieżkę bezczynną (cztery sprawdzenia pól), `MicrosoftSerialMouse.Advance` bierze blokadę przy każdym wywołaniu
+  (`// perf-todo` w pliku).
+
+### Testy i weryfikacja
+
+- `dotnet build WpfApp4.slnx`: 0 ostrzeżeń, 0 błędów.
+- `Emu.Devices.Pc.Tests`: 103/103. `Emu.Machines.Pc.Tests`: 111/111. `Modules.Pc.Tests`: 43/43.
+- `WpfApp4.Tests` (filtr `McpServerTests|EmulationChecklistTests|ExpansionCatalogTests`): 80/80.
+- `scripts/emulation-checklist.ps1 validate`: OK. Klucze statusów bez zmian (są ogólne); zaktualizowano tekst `platformSpecificTodo`,
+  dodano `.wav` do `mediaFormats` i wiersz w `machines-roadmap.md`.
+
+### Czego nie zrobiono i nie sprawdzono
+
+- Nie uruchamiano aplikacji ani MCP (zadanie tego zabraniało). Dlatego `serial_attach`, `set_mouse`, `printer_save` i `tape_load`
+  na żywo nie są potwierdzone; sprawdzono je testami na poziomie sesji i maszyny.
+- Testy używają pustego BIOS-u (HLT), nie GLaBIOS-u z programem obsługującym COM1 czy LPT1; brak testu z prawdziwym programem.
+- Nie sprawdzono kaset z prawdziwymi nagraniami (poza syntetycznym WAV-em z testu); TAP/CDT nie są w tym kroku.
+- Nie odhaczono `T12.05`, `T12.06` w `docs/import/tasks/T12-pc-xt-peripherals.md` ani `import_check` (robi użytkownik).
+- Nie zrobiono `T12.07` (sprawdzenie w działającej aplikacji), `T12.09`, `T12.10`.

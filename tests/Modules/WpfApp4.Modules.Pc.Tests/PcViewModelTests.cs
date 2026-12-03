@@ -69,11 +69,12 @@ public sealed class PcViewModelTests : IDisposable
     [Fact]
     public void Expansions_AreTheCardsOfTheCatalogAndTheWriteEnablesOfBothDrives()
     {
-        string[] expected = ["hdc", "drive-a-write", "drive-b-write", "adlib", "sb", "parallel-covox", "game-joystick"];
+        string[] expected = ["hdc", "drive-a-write", "drive-b-write", "adlib", "sb", "parallel-covox", "game-joystick", "com1", "serial-mouse", "lpt1-printer", "cassette"];
 
         Assert.Equal(expected, _vm.Expansions.Select(e => e.Id));
         Assert.Equal(expected, _vm.CopyExpansionIds);
-        Assert.All(_vm.Expansions, e => Assert.True(e.IsAvailable));
+        // The serial mouse needs COM1 first, so it reports why it is not available yet.
+        Assert.All(_vm.Expansions.Where(e => e.Id != "serial-mouse"), e => Assert.True(e.IsAvailable));
     }
 
     [Fact]

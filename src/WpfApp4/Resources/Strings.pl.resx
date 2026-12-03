@@ -2250,6 +2250,15 @@
   <data name="Pc_Error_NoHardDisk" xml:space="preserve">
     <value>Karta XT-IDE nie jest zamontowana.</value>
   </data>
+  <data name="Pc_Com1Required" xml:space="preserve">
+    <value>Mysz szeregowa wymaga wcześniej zamontowanego COM1.</value>
+  </data>
+  <data name="Pc_LptCovoxConflict" xml:space="preserve">
+    <value>Drukarka LPT1 i Covox dzielą port 378h; najpierw usuń jedno z nich.</value>
+  </data>
+  <data name="Pc_Error_NoCassette" xml:space="preserve">
+    <value>Magnetofon nie jest zamontowany.</value>
+  </data>
   <data name="Pc_Error_ReadOnlyFile" xml:space="preserve">
     <value>Plik jest tylko do odczytu. Zdejmij atrybut, aby zezwolić na zapis.</value>
   </data>

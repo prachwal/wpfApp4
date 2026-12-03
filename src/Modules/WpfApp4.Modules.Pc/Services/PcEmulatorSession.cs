@@ -4,6 +4,7 @@ using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Cpu.I8086;
 using WpfApp4.Emu.Devices.Pc;
+using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Machines.Pc;
 using WpfApp4.Emu.Runtime;
 using WpfApp4.Emu.Runtime.Profiles;
@@ -60,6 +61,8 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     public PcEmulatorSession(Func<string, string?> findRom)
     {
         _findRom = findRom ?? throw new ArgumentNullException(nameof(findRom));
+        _printerHost = new PrinterHost(PrinterTransport.Centronics, AttachPrinter);
+        _printerHost.Changed += OnPrinterHostChangedInternal;
         MediaLocks.Register(this);
     }
 
@@ -293,6 +296,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             }
 
             _totalCycles += executed;
+            ServeSerialUnsafe();
             _version++;
             return BreakpointHit;
         }
@@ -608,6 +612,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             DisposeBuildUnsafe();
         }
 
+        _printerHost.Dispose();
         _wavRecorder.Dispose();
     }
 
@@ -635,6 +640,10 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             SoundBlaster = _soundBlaster,
             Covox = _covox,
             GameJoystick = _gameJoystick,
+            Com1 = _com1,
+            SerialMouse = _serialMouse,
+            LptPrinter = _lptPrinter,
+            Cassette = _cassette,
         };
         var built = PcMachine.Create(PcProfiles.ToMachineProfile(_profile), bios, hardware, default, xtIdeRom);
         _build = new PcBuild(built,
@@ -643,6 +652,8 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             built.Devices["video"]);
         _build.Bus.SetJoystick(1, _joystick);
         ReattachMediaUnsafe();
+        ReattachTapeUnsafe();
+        AttachPrinterToBuildUnsafe();
         return true;
     }
 

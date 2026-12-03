@@ -2,6 +2,7 @@ using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Cpu.I8086;
 using WpfApp4.Emu.Devices.Crtc;
 using WpfApp4.Emu.Devices.Fdc;
+using WpfApp4.Emu.Devices.Cassette;
 using WpfApp4.Emu.Devices.Pc;
 using WpfApp4.Emu.Music.AdLib;
 
@@ -23,6 +24,9 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     public const int SoundBlasterIrq = 7;
     public const int SoundBlasterDmaChannel = 1;
     public const int Lpt1Irq = 7;
+    /// <summary>COM1: UART 8250 pod 3F8h–3FFh, IRQ 4.</summary>
+    public const ushort Com1BasePort = 0x3F8;
+    public const int Com1Irq = 4;
     private const long MdaCharacterClockHz = 18_432 * 98;
     public const uint VideoStart = 0xB8000;
     public const uint MonochromeVideoStart = 0xB0000;
@@ -61,8 +65,11 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         Crtc6545 cgaCrtc, Crtc6545 mdaCrtc, int ramBytes, bool mdaAdapterPresent, bool herculesAdapterPresent = false,
         bool egaAdapterPresent = false, ReadOnlySpan<byte> egaBiosRom = default, bool xtIdePresent = false,
         ReadOnlySpan<byte> xtIdeRom = default, int xtIdeRomAddress = 0xC8000, bool adLibPresent = false, bool soundBlasterPresent = false,
-        bool covoxPresent = false, bool lpt1Present = false, bool gameJoystickPresent = false)
+        bool covoxPresent = false, bool lpt1Present = false, bool gameJoystickPresent = false, bool com1Present = false, bool serialMousePresent = false,
+        bool lptPrinterPresent = false)
     {
+        if (covoxPresent && lptPrinterPresent) throw new ArgumentException("Covox i drukarka LPT1 dzielą jeden port 378h; wybierz jedno.");
+        if (serialMousePresent && !com1Present) throw new ArgumentException("Mysz szeregowa wymaga COM1.", nameof(serialMousePresent));
         ArgumentOutOfRangeException.ThrowIfLessThan(ramBytes, 16 * 1024);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(ramBytes, (int)ConventionalMemoryEnd);
         if (bios.Length != 0x10000) throw new ArgumentException("BIOS PC musi mieć 64 KiB.", nameof(bios));
@@ -122,12 +129,24 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
             AdLib = new AdLibOpl2(PcMachine.ClockHz);
             MapPorts(AdLib);
         }
-        if (covoxPresent || lpt1Present)
+        if (covoxPresent || lpt1Present || lptPrinterPresent)
         {
             Lpt1 = new ParallelPort(() => _pic.RequestIrq(Lpt1Irq), Lpt1DataPort);
             MapPorts(Lpt1);
         }
         if (covoxPresent) Covox = new Covox(PcMachine.ClockHz); // Covox leży na LPT1 i podsłuchuje zatrzask danych
+        if (lptPrinterPresent) LptPrinter = new PcLptPrinter(Lpt1!);
+        if (com1Present)
+        {
+            Com1 = new Uart8250(() => _pic.RequestIrq(Com1Irq), PcMachine.ClockHz, Com1BasePort);
+            MapPorts(Com1);
+            if (serialMousePresent)
+            {
+                // The mouse is the far end of COM1's cable: it talks at its own fixed format, 1200 7N1.
+                SerialMouse = new MicrosoftSerialMouse(Com1, PcMachine.ClockHz);
+                Com1.FarSettings = MicrosoftSerialMouse.Format;
+            }
+        }
         if (gameJoystickPresent)
         {
             GamePort = new PcGamePort(PcMachine.ClockHz);
@@ -162,6 +181,18 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     public SoundBlaster? SoundBlaster { get; }
     /// <summary>Covox Speech Thing na LPT1; null, gdy karta nie jest w komputerze.</summary>
     public Covox? Covox { get; }
+    /// <summary>Karta szeregowa COM1 (3F8h, IRQ 4); null, gdy karty nie ma. Jej łącze obsługuje <see cref="Uart8250"/> jako <c>ISerialMachinePort</c>.</summary>
+    public Uart8250? Com1 { get; }
+
+    /// <summary>Mysz Microsoft na COM1; null, gdy nie jest podłączona.</summary>
+    public MicrosoftSerialMouse? SerialMouse { get; }
+
+    /// <summary>Drukarka na LPT1; null, gdy nie jest podłączona.</summary>
+    public PcLptPrinter? LptPrinter { get; }
+
+    /// <summary>Magnetofon na złączu DIN; ustawia <see cref="PcMachine"/>, bo potrzebuje PPI i PIT.</summary>
+    public CassetteDeck? Cassette { get; set; }
+
     /// <summary>Port równoległy LPT1 (378h, IRQ 7); null, gdy LPT1 nie jest w komputerze.</summary>
     public ParallelPort? Lpt1 { get; }
     /// <summary>Port gier (201h); null, gdy karty nie ma (odczyt wtedy zwraca 0xFF).</summary>
@@ -370,7 +401,8 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     /// Czy zestaw da się zapisać: EGA, XT-IDE, karty dźwiękowe, LPT1 i port gier nie mają jeszcze migawki stanu.
     /// Domyślny IBM PC (CGA, MDA lub Hercules, bez dodatków) ją ma.
     /// </summary>
-    public bool SaveStateSupported => Ega is null && XtIde is null && AdLib is null && SoundBlaster is null && Covox is null && Lpt1 is null && GamePort is null;
+    public bool SaveStateSupported => Ega is null && XtIde is null && AdLib is null && SoundBlaster is null && Covox is null && Lpt1 is null && GamePort is null
+        && Com1 is null && Cassette is null;
 
     /// <summary>Migawka magistrali i wszystkich układów na niej (bez CPU). Wymaga bezczynnego FDC.</summary>
     public PcBusState CaptureState()
@@ -430,6 +462,9 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         AdLib?.Reset(); // SB: także DSP (SoundBlaster.Reset)
         Covox?.Reset();
         Lpt1?.Reset();
+        Com1?.Reset();
+        SerialMouse?.Reset();
+        LptPrinter?.Reset();
         GamePort?.Reset();
         _cgaCrtc.Reset();
         _mdaCrtc.Reset();
@@ -455,6 +490,10 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         AdLib?.Advance(cycles); // SB jest tym samym obiektem
         Covox?.Advance(cycles);
         GamePort?.Advance(cycles);
+        // perf-reviewed 2026-12-03: COM1, mysz i magnetofon to trzy gałęzie null, gdy wyłączone; PcSoundCardsTests (Release, 10 M taktów, karty wyłączone): 1,0 ms / 40 B przed i po.
+        Com1?.Advance(cycles);
+        SerialMouse?.Advance(cycles);
+        Cassette?.Advance(cycles);
         // CGA: 3 takty znaku na 8 taktów zegara bazowego; MDA: znak 98 kropek przy 18,432 MHz.
         var cgaClocks = cycles / 8 * 3;
         var cgaRemainder = _cgaClockRemainder + cycles % 8 * 3;

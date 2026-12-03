@@ -14,8 +14,13 @@ namespace WpfApp4.Emu.Machines.Pc;
 /// <param name="Covox">Covox Speech Thing na LPT1 (378h); tworzy też LPT1, bo zatrzask danych Covoxa jest na porcie LPT1.</param>
 /// <param name="Lpt1">Port równoległy LPT1 (378h, IRQ 7).</param>
 /// <param name="GameJoystick">Port gier (201h).</param>
+/// <param name="Com1">Karta szeregowa COM1 (UART 8250 pod 3F8h, IRQ 4) z łączem <c>ISerialMachinePort</c>.</param>
+/// <param name="SerialMouse">Mysz Microsoft na COM1; wymaga <see cref="Com1"/>, zastępuje łącze hosta na tym porcie.</param>
+/// <param name="LptPrinter">Drukarka na LPT1 (wymaga <see cref="Lpt1"/>, nie łączy się z Covoxem).</param>
+/// <param name="Cassette">Magnetofon na złączu DIN: silnik na PB3 portu 61h, dane na PC4 i wyjście z kanału 2 PIT.</param>
 public sealed record PcHardware(bool DriveB = true, int RamKb = 640, bool ExactTiming = false, bool MdaAdapter = false, bool HerculesAdapter = false, bool EgaAdapter = false,
-    bool XtIde = false, int XtIdeRomAddress = 0xC8000, bool AdLib = false, bool SoundBlaster = false, bool Covox = false, bool Lpt1 = false, bool GameJoystick = false)
+    bool XtIde = false, int XtIdeRomAddress = 0xC8000, bool AdLib = false, bool SoundBlaster = false, bool Covox = false, bool Lpt1 = false, bool GameJoystick = false,
+    bool Com1 = false, bool SerialMouse = false, bool LptPrinter = false, bool Cassette = false)
 {
     public static PcHardware Full { get; } = new();
 }

@@ -2259,6 +2259,15 @@
   <data name="Pc_DriveBWritable" xml:space="preserve">
     <value>Drive B: write enable</value>
   </data>
+  <data name="Pc_Com1Required" xml:space="preserve">
+    <value>The serial mouse needs COM1 fitted first.</value>
+  </data>
+  <data name="Pc_LptCovoxConflict" xml:space="preserve">
+    <value>The LPT1 printer and the Covox share port 378h; remove one of them first.</value>
+  </data>
+  <data name="Pc_Error_NoCassette" xml:space="preserve">
+    <value>The cassette deck is not fitted.</value>
+  </data>
   <data name="Pc_AdLibSbConflict" xml:space="preserve">
     <value>AdLib and Sound Blaster answer at the same port (388h); Sound Blaster already includes AdLib.</value>
   </data>

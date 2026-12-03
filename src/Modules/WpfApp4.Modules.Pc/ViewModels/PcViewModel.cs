@@ -15,7 +15,8 @@ namespace WpfApp4.ViewModels;
 
 /// <summary>IBM PC/XT screen: the shared raster machine screen plus profile, floppy drives, XT-IDE hard disk and cards.</summary>
 public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpansionController, IEmulatorCopyExpansions, IEmulatorHardDiskController,
-    IEmulatorJoystickController, IConsoleKeyHandler
+    IEmulatorJoystickController, IConsoleKeyHandler, IEmulatorSerialHost, IEmulatorPointerInput, IEmulatorPrinterController, IEmulatorPrinterNotifications,
+    IEmulatorPrinterFileOutput
 {
     private static readonly IReadOnlyList<int> JoystickPortList = [1];
     private static readonly IReadOnlyList<int> NoJoystickPorts = [];
@@ -29,11 +30,20 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     /// <summary>Scan code of the key held down on the screen (0 when none); released with the key or when the screen loses focus.</summary>
     private byte _heldScanCode;
 
-    public PcViewModel(PcEmulatorSession session, IUserSettingsService userSettingsService, ILocalizationService localizationService)
+    /// <summary>The serial port panel: COM1's cable (the link's peripherals: terminal, file, modem, BBS).</summary>
+    public SerialPortViewModel Serial { get; }
+
+    IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
+
+    public PcViewModel(PcEmulatorSession session, IUserSettingsService userSettingsService, ILocalizationService localizationService,
+        IEnumerable<ISerialPeripheralFactory>? serialDevices = null)
         : base(session, userSettingsService, localizationService, PcExpansions.MachineId, "Nav_Pc", "0000")
     {
         _session = session;
         _settings = userSettingsService;
+        SerialLink serialLink = new(serialDevices ?? []);
+        session.SerialSocket.Link = serialLink;
+        Serial = new SerialPortViewModel(serialLink, localizationService, () => _session.HasCom1);
         _expansions = new(this, PcExpansions.All, localizationService, () => OnPropertyChanged(nameof(Expansions)), () => Reset());
         _audioPlayer = new WinMmPcmPlayer(_session.ReadAudioSamples, PcEmulatorSession.AudioSampleRate, "PC-Audio");
         _settings.SettingsChanged += OnUserSettingsChanged;
@@ -108,6 +118,76 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     public bool HasCovox => _session.HasCovox;
 
     public bool HasGameJoystick => _session.HasGameJoystick;
+
+    public bool HasCom1 => _session.HasCom1;
+
+    public bool HasSerialMouse => _session.HasSerialMouse;
+
+    public bool HasLptPrinter => _session.HasLptPrinter;
+
+    public bool HasCassette => _session.HasCassette;
+
+    // ExpansionSet resets the machine after these (ResetsMachine: true).
+    public bool SetCom1(bool fitted)
+    {
+        _session.SetCom1(fitted);
+        return true;
+    }
+
+    public bool SetSerialMouse(bool fitted) => _session.SetSerialMouse(fitted);
+
+    public bool SetLptPrinter(bool fitted)
+    {
+        _session.SetLptPrinter(fitted);
+        return true;
+    }
+
+    public bool SetCassette(bool fitted)
+    {
+        _session.SetCassette(fitted);
+        return true;
+    }
+
+    /// <summary>Host mouse for the Microsoft mouse on COM1 (MCP set_mouse); false when it is not fitted.</summary>
+    public bool SetMouse(int deltaX, int deltaY, bool leftButton) => _session.MoveMouse(deltaX, deltaY, leftButton);
+
+    /// <summary>The IBM PC has no light pen.</summary>
+    public bool SetLightPen(int x, int y, bool pressed) => false;
+
+    public PrinterStatus? PrinterStatus => _session.PrinterStatus;
+
+    public IReadOnlyList<string> SavePrintout(string filePath) => _session.SavePrintout(filePath);
+
+    public void ClearPrintout() => _session.ClearPrintout();
+
+    public IReadOnlyList<PrintoutPage> RenderPrintout() => _session.RenderPrintout();
+
+    public byte[] RawPrintout() => _session.RawPrintout();
+
+    public string? PrinterOutputFile => _session.PrinterOutputFile;
+
+    public void SetPrinterOutputFile(string? filePath) => _session.SetPrinterOutputFile(filePath);
+
+    public event EventHandler? PrinterChanged
+    {
+        add => _session.PrinterChanged += value;
+        remove => _session.PrinterChanged -= value;
+    }
+
+    public override bool LoadTape(string filePath)
+    {
+        bool loaded = _session.LoadTape(filePath);
+        StatusMessage = loaded ? string.Empty : DescribeError(_session.LastError, filePath);
+        OnMachineTick();
+        return loaded;
+    }
+
+    public override bool TapeControl(string action)
+    {
+        bool done = _session.TapeControl(action);
+        OnMachineTick();
+        return done;
+    }
 
     // ExpansionSet resets the machine and refreshes Expansions after these (ResetsMachine: true).
     public bool SetAdLib(bool fitted)
@@ -313,6 +393,7 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         PcEmulatorSession.ErrorNoMachine => Loc.Format("Pc_RomMissing", PcEmulatorSession.BiosFile),
         PcEmulatorSession.ErrorNoHardDisk => Loc.GetString("Pc_Error_NoHardDisk"),
         PcEmulatorSession.ErrorReadOnlyFile => Loc.GetString("Pc_Error_ReadOnlyFile"),
+        PcEmulatorSession.ErrorNoCassette => Loc.GetString("Pc_Error_NoCassette"),
         _ => MediaInUseException.Describe(error, path, Loc),
     };
 

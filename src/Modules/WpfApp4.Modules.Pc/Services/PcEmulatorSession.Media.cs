@@ -310,6 +310,11 @@ public sealed partial class PcEmulatorSession
                     media.Add(new MediaUse(HardDiskSlot, hardDisk, _hardDiskWritable));
                 }
 
+                if (_tapePath is { } tape)
+                {
+                    media.Add(new MediaUse(TapeSlot, tape, _build?.Bus.Cassette?.IsWritable ?? false));
+                }
+
                 return media;
             }
         }
