@@ -42,11 +42,26 @@ public sealed class PcAtRealBiosTests
         Assert.Contains("Personal Computer Basic", ScreenText(bus), StringComparison.Ordinal);
     }
 
-    private static (BuiltMachine Built, AtBus Bus, Cpu80286 Cpu) Boot(bool exactTiming, long cycles)
+    /// <summary>Z kartą EGA i jej option ROM-em (roms/ibm-ega): POST bez 162/401/1780 i ROM BASIC bez F1.</summary>
+    [LocalEgaRomFact]
+    public void RealAtBios_WithEgaOptionRom_ShouldBootToRomBasicWithoutSetupErrors()
+    {
+        var ega = File.ReadAllBytes(LocalEgaRomFactAttribute.Path!);
+        var (_, bus, _) = Boot(exactTiming: false, BasicCycles, ega);
+
+        var screen = ScreenText(bus);
+        Assert.Contains("Personal Computer Basic", screen, StringComparison.Ordinal);
+        Assert.DoesNotContain("401", screen, StringComparison.Ordinal);
+        Assert.DoesNotContain("162", screen, StringComparison.Ordinal);
+        Assert.DoesNotContain("1780", screen, StringComparison.Ordinal);
+    }
+
+    private static (BuiltMachine Built, AtBus Bus, Cpu80286 Cpu) Boot(bool exactTiming, long cycles, byte[]? egaRom = null)
     {
         var path = LocalAtRoms.Find(BiosFile) ?? throw new InvalidOperationException("Brak lokalnego BIOS-u AT.");
         var profile = new MachineProfile(PcAtMachine.ProfileName, "80286", PcAtMachine.ClockHz, [], [], []);
-        var built = PcAtMachine.Create(profile, File.ReadAllBytes(path), hardware: new PcAtHardware(ExactTiming: exactTiming, CmosDirectory: AtTestSupport.TempCmosDirectory()));
+        var built = PcAtMachine.Create(profile, File.ReadAllBytes(path), hardware: new PcAtHardware(ExactTiming: exactTiming, CmosDirectory: AtTestSupport.TempCmosDirectory()),
+            egaBios: egaRom is null ? null : (ReadOnlyMemory<byte>?)egaRom);
         var bus = Assert.IsType<AtBus>(built.Machine.Bus);
         var cpu = Assert.IsType<Cpu80286>(built.Machine.Cpu);
         built.Machine.Reset();

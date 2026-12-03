@@ -61,7 +61,8 @@ public static class PcProfiles
         : new(profile.Id, "8086", PcMachine.ClockHz, [], [], [], DisplayName: profile.DisplayName);
 
     /// <summary>Wyposażenie AT: EGA na płycie, stacja A 1,2 MB, stacja B 1,44 MB, dysk C: na WD1003 (CMOS 12h).</summary>
-    public static PcAtHardware AtHardware() => new(DriveAType: 2, DriveBType: 4, HardDiskInstalled: true);
+    /// <summary>Płyta AT: stacja A 1,2 MB, B 1,44 MB; dysk C nie jest zadeklarowany w CMOS, dopóki sesja nie włoży obrazu.</summary>
+    public static PcAtHardware AtHardware() => new(DriveAType: 2, DriveBType: 4, HardDiskInstalled: false);
 
     /// <summary>Sprzęt płyty dla profilu; <paramref name="xtIde"/> to karta dysku twardego w gnieździe (rozszerzenie <c>hdc</c>).</summary>
     public static PcHardware Hardware(PcProfile profile, bool xtIde) => new(

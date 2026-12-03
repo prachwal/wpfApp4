@@ -32,3 +32,30 @@ internal static class LocalAtRoms
         return null;
     }
 }
+
+/// <summary>Pomija test bez lokalnego ROM-u karty EGA (roms/ibm-ega/ibm-ega-option.rom); ROM-ów nie dołącza się do repozytorium.</summary>
+public sealed class LocalEgaRomFactAttribute : FactAttribute
+{
+    public LocalEgaRomFactAttribute()
+    {
+        Path = FindEgaRom();
+        if (Path is null)
+        {
+            Skip = "Brak lokalnego ROM-u: roms/ibm-ega/ibm-ega-option.rom";
+        }
+    }
+
+    /// <summary>Ścieżka znalezionego ROM-u EGA (null, gdy go nie ma).</summary>
+    public static string? Path { get; private set; }
+
+    private static string? FindEgaRom()
+    {
+        for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        {
+            string candidate = System.IO.Path.Combine(directory.FullName, "roms", "ibm-ega", "ibm-ega-option.rom");
+            if (File.Exists(candidate)) return candidate;
+        }
+
+        return null;
+    }
+}

@@ -173,4 +173,78 @@ public sealed class PcAtSessionTests : IDisposable
         Assert.True(vm.Expansions.Single(e => e.Id == "drive-a-write").IsAvailable);
         Assert.True(vm.Expansions.Single(e => e.Id == "adlib").IsAvailable);
     }
+
+    /// <summary>
+    /// Prawdziwy BIOS AT z lokalnego roms/ (nie ma go w repo). Bez ROM-u EGA BIOS zgłasza 162/401 i czeka na F1 (RESUME):
+    /// tu sprawdzamy ścieżkę klawiatury sesji (SetKey, make i break), a nie tylko sam BIOS.
+    /// </summary>
+    [Fact]
+    public void Keyboard_F1_AtTheBiosResumeScreen_ReachesRomBasic()
+    {
+        string? bios = FindLocalRom(Path.Combine("ibm-pc-at-5170", PcEmulatorSession.AtBiosFile));
+        if (bios is null)
+        {
+            return; // pominięte: brak lokalnego BIOS-u AT
+        }
+
+        PcEmulatorSession session = new(name => name == PcEmulatorSession.AtBiosFile ? bios : null, _folder);
+        _sessions.Add(session);
+        Assert.True(session.SelectProfile(AtProfile));
+        session.PowerCycle();
+
+        Assert.True(StepUntil(session, () => session.ReadScreenText().Contains("RESUME", StringComparison.Ordinal), 2_000),
+            $"BIOS nie doszedł do RESUME. Ekran: [{session.ReadScreenText().Trim()}]");
+        Assert.True(session.SetKey(0x3B, down: true)); // F1: make
+        for (int i = 0; i < 6; i++) _ = session.StepFrame();
+        Assert.True(session.SetKey(0x3B, down: false)); // F1: break
+        Assert.True(StepUntil(session, () => session.ReadScreenText().Contains("Personal Computer Basic", StringComparison.Ordinal), 800),
+            $"F1 nie dotarł do BIOS-u. Ekran: [{session.ReadScreenText().Trim()}]");
+    }
+
+    /// <summary>Z ROM-em EGA (roms/ibm-ega) BIOS AT kończy POST bez 162/401/1780 i wchodzi w ROM BASIC.</summary>
+    [Fact]
+    public void AtWithEgaOptionRom_BootsToRomBasicWithoutSetupErrors()
+    {
+        string? bios = FindLocalRom(Path.Combine("ibm-pc-at-5170", PcEmulatorSession.AtBiosFile));
+        string? ega = FindLocalRom(Path.Combine("ibm-ega", PcEmulatorSession.EgaOptionRomFile));
+        if (bios is null || ega is null)
+        {
+            return; // pominięte: brak lokalnych ROM-ów
+        }
+
+        PcEmulatorSession session = new(name => name == PcEmulatorSession.AtBiosFile ? bios : name == PcEmulatorSession.EgaOptionRomFile ? ega : null, _folder);
+        _sessions.Add(session);
+        Assert.True(session.SelectProfile(AtProfile));
+        session.PowerCycle();
+
+        Assert.True(StepUntil(session, () => session.ReadScreenText().Contains("Personal Computer Basic", StringComparison.Ordinal), 2_000),
+            $"ROM BASIC nie wystartował. Ekran: [{session.ReadScreenText().Trim()}]");
+        string screen = session.ReadScreenText();
+        Assert.DoesNotContain("401", screen, StringComparison.Ordinal);
+        Assert.DoesNotContain("162", screen, StringComparison.Ordinal);
+        Assert.DoesNotContain("1780", screen, StringComparison.Ordinal);
+    }
+
+    private static bool StepUntil(PcEmulatorSession session, Func<bool> condition, int maxFrames)
+    {
+        for (int i = 0; i < maxFrames; i++)
+        {
+            if (condition()) return true;
+            _ = session.StepFrame();
+        }
+
+        return condition();
+    }
+
+    /// <summary>Szuka pliku w roms/ wyżej od katalogu testów (ROM-y są lokalne, nie w repozytorium).</summary>
+    private static string? FindLocalRom(string relative)
+    {
+        for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        {
+            string candidate = Path.Combine(directory.FullName, "roms", relative);
+            if (File.Exists(candidate)) return candidate;
+        }
+
+        return null;
+    }
 }

@@ -1,4 +1,5 @@
 using WpfApp4.Emu.Machines.Pc;
+using WpfApp4.Emu.Runtime.Profiles;
 
 namespace WpfApp4.Emu.Machines.Pc.Tests;
 
@@ -30,5 +31,29 @@ public sealed class AtBusCmosTests
         Assert.Equal(0x20, bus.In(0x71));
         bus.Out(0x70, 0x19);
         Assert.Equal(0, bus.In(0x71));
+    }
+
+    /// <summary>Maszyna składana bez dysku C: CMOS 12h = 0 (BIOS nie czeka na dysk), suma kontrolna 2Eh-2Fh zgodna z 10h-2Dh.</summary>
+    [Fact]
+    public void PcAtMachine_WithoutHardDisk_ClearsType12AndKeepsChecksum()
+    {
+        var dir = AtTestSupport.TempCmosDirectory();
+        var built = PcAtMachine.Create(new MachineProfile(PcAtMachine.ProfileName, "80286", PcAtMachine.ClockHz, [], [], []),
+            new byte[0x10000], hardware: new PcAtHardware(CmosDirectory: dir));
+        var bus = Assert.IsType<AtBus>(built.Machine.Bus);
+
+        bus.Out(0x70, 0x12);
+        Assert.Equal(0x00, bus.In(0x71));
+        int sum = 0;
+        for (byte register = 0x10; register <= 0x2D; register++)
+        {
+            bus.Out(0x70, register);
+            sum += bus.In(0x71);
+        }
+        bus.Out(0x70, 0x2E);
+        int stored = bus.In(0x71) << 8;
+        bus.Out(0x70, 0x2F);
+        stored |= bus.In(0x71);
+        Assert.Equal(sum & 0xFFFF, stored);
     }
 }

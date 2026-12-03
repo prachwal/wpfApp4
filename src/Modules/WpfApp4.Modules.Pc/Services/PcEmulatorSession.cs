@@ -30,6 +30,9 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     public const string XtIdeRomFile = "XTIDE_UNIVERSAL_BIOS_r625_XT_300H.ROM";
     public const string RomFolder = "ibm-pc-5150";
     public const string AtRomFolder = "ibm-pc-at-5170";
+    /// <summary>Option ROM karty EGA (C0000h). Bez niego BIOS AT zgłasza 401 i 162: konfiguracja mówi EGA, a karty nie ma.</summary>
+    public const string EgaOptionRomFile = "ibm-ega-option.rom";
+    public const string EgaRomFolder = "ibm-ega";
     private const int RomLength = 0x2000;
     private const int AtRomLength = 0x10000;
     private const int SliceCycles = 1024;
@@ -43,6 +46,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
     private readonly Lock _sync = new();
     private readonly Func<string, string?> _findRom;
+    private readonly string? _cmosDirectory;
     private readonly HashSet<ushort> _breakpoints = [];
     private readonly PcFrameRenderer _renderer = new(BuiltInRetroFont.Instance);
     private readonly string?[] _floppyPaths = new string?[2];
@@ -64,8 +68,15 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     }
 
     public PcEmulatorSession(Func<string, string?> findRom)
+        : this(findRom, cmosDirectory: null)
+    {
+    }
+
+    /// <param name="cmosDirectory">Katalog CMOS AT; null = domyślny (%LOCALAPPDATA%). Testy podają katalog tymczasowy.</param>
+    public PcEmulatorSession(Func<string, string?> findRom, string? cmosDirectory)
     {
         _findRom = findRom ?? throw new ArgumentNullException(nameof(findRom));
+        _cmosDirectory = cmosDirectory;
         _printerHost = new PrinterHost(PrinterTransport.Centronics, AttachPrinter);
         _printerHost.Changed += OnPrinterHostChangedInternal;
         MediaLocks.Register(this);
@@ -349,8 +360,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
                 return false;
             }
 
-            _build!.SetKey(scanCode, down);
-            return true;
+            return _build!.SetKey(scanCode, down);
         }
     }
 
@@ -657,8 +667,10 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         BuiltMachine built;
         if (_profile.IsAt)
         {
-            PcAtHardware atHardware = PcProfiles.AtHardware() with { AdLib = _adLib, SoundBlaster = _soundBlaster };
-            built = PcAtMachine.Create(PcProfiles.ToMachineProfile(_profile), bios, atHardware);
+            PcAtHardware atHardware = PcProfiles.AtHardware() with { AdLib = _adLib, SoundBlaster = _soundBlaster, CmosDirectory = _cmosDirectory };
+            // Dysk C w CMOS 12h dopiero po włożeniu obrazu (InsertHardDisk); bez obrazu BIOS czeka na dysk i wiesza się w POST.
+            ReadOnlyMemory<byte>? egaRom = atHardware.EgaAdapter && ReadEgaOptionRom() is { } ega ? (ReadOnlyMemory<byte>?)ega : null;
+            built = PcAtMachine.Create(PcProfiles.ToMachineProfile(_profile), bios, atHardware, egaRom);
         }
         else
         {
@@ -679,6 +691,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
         _build = new PcBuild(built);
         _build.Bus?.SetJoystick(1, _joystick);
+        SyncFixedDiskTypeUnsafe();
         ReattachMediaUnsafe();
         ReattachTapeUnsafe();
         AttachPrinterToBuildUnsafe();
@@ -694,6 +707,19 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
         _build.Dispose();
         _build = null;
+    }
+
+    /// <summary>Option ROM EGA (512 B–40 KiB, jak przyjmuje AtBus) albo null, gdy go nie ma lokalnie.</summary>
+    private byte[]? ReadEgaOptionRom()
+    {
+        try
+        {
+            return _findRom(EgaOptionRomFile) is { } path && new FileInfo(path).Length is >= 512 and <= 0xA000 ? File.ReadAllBytes(path) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     private byte[]? ReadRom(string fileName, int length)
@@ -713,7 +739,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     {
         for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
-            foreach (string folder in (ReadOnlySpan<string>)[RomFolder, AtRomFolder])
+            foreach (string folder in (ReadOnlySpan<string>)[RomFolder, AtRomFolder, EgaRomFolder])
             {
                 string candidate = Path.Combine(directory.FullName, "roms", folder, fileName);
                 if (File.Exists(candidate))
@@ -783,18 +809,17 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         /// <summary>The AT has no state snapshot yet (its cards are not in <see cref="PcSaveState"/>); the XT answers from its bus.</summary>
         public bool SaveStateSupported => Bus?.SaveStateSupported ?? false;
 
-        public void SetKey(byte scanCode, bool down)
+        /// <summary>False when the key was not accepted: the AT's 8042 refuses keys while the keyboard is disabled or scanning is off.</summary>
+        public bool SetKey(byte scanCode, bool down)
         {
             if (Bus is not null)
             {
                 Bus.SetKey(scanCode, down);
-                return;
+                return true;
             }
 
-            if (scanCode is >= 0x3B and <= 0x44)
-            {
-                _ = At!.KeyboardController.TrySendKey(FunctionKeysSet2[scanCode - 0x3B], down);
-            }
+            return scanCode is >= 0x3B and <= 0x44
+                && At!.KeyboardController.TrySendKey(FunctionKeysSet2[scanCode - 0x3B], down);
         }
 
         public void TypeCharacter(byte value)

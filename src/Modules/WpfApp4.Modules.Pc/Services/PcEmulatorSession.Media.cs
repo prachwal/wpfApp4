@@ -218,6 +218,7 @@ public sealed partial class PcEmulatorSession
                 _build!.HardDisk!.Insert(filePath, writable);
                 _hardDiskPath = Path.GetFullPath(filePath);
                 _hardDiskWritable = writable;
+                SyncFixedDiskTypeUnsafe();
                 return true;
             }
             catch (MediaInUseException)
@@ -377,5 +378,9 @@ public sealed partial class PcEmulatorSession
         _hardDiskPath = null;
         _hardDiskWritable = false;
         _build?.HardDisk?.Eject();
+        SyncFixedDiskTypeUnsafe();
     }
+
+    /// <summary>CMOS 12h (AT) zgłasza dysk C tylko z obrazem: BIOS bez dysku czeka na niego w POST (kod 3Eh, zawieszenie).</summary>
+    private void SyncFixedDiskTypeUnsafe() => _build?.At?.Cmos.SetFixedDiskType((byte)(_hardDiskPath is null ? 0 : 0x20));
 }

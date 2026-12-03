@@ -61,6 +61,13 @@ public sealed class XtIdeController : IPortMapped, IHardDiskController
 
     public void Advance(long cycles)
     {
+        ApplyPendingMedia();
+        Volatile.Write(ref _clock, _clock + cycles);
+    }
+
+    /// <summary>Podpina kolejkę nośników; poprzedni obraz zamykany jest tu (zapis i zwolnienie pliku). Wywoływane z Advance albo z wątku sesji pod jej blokadą, gdy emulacja stoi.</summary>
+    public void ApplyPendingMedia()
+    {
         while (_pendingMedia.TryDequeue(out var image))
         {
             var previous = _disk;
@@ -69,7 +76,6 @@ public sealed class XtIdeController : IPortMapped, IHardDiskController
             _status = Drdy;
             if (!ReferenceEquals(previous, image)) previous?.Dispose();
         }
-        Volatile.Write(ref _clock, _clock + cycles);
     }
 
     public void Reset()
@@ -243,6 +249,8 @@ public sealed class XtIdeController : IPortMapped, IHardDiskController
 public interface IHardDiskController
 {
     void QueueMedia(IHardDiskImage? image);
+    /// <summary>Podpina kolejkowane nośniki od razu (zamykając poprzednie); wołać tylko, gdy emulacja nie działa.</summary>
+    void ApplyPendingMedia();
     /// <summary>Nośnik dla napędu o danym numerze; kontrolery z jednym napędem używają tylko napędu 0.</summary>
     void QueueMedia(int drive, IHardDiskImage? image) => QueueMedia(image);
     DriveActivity GetActivity();
@@ -272,10 +280,12 @@ public sealed class HardDrive(IHardDiskController controller, string label, int 
         controller.QueueMedia(drive, image);
     }
 
+    /// <summary>Wyjmuje obraz i od razu zamyka plik (kontroler zamyka poprzedni obraz przy podpięciu kolejki). Wołane pod blokadą sesji, gdy emulacja stoi.</summary>
     public void Eject()
     {
         _image = null; ImageName = null; Description = null;
         controller.QueueMedia(drive, null);
+        controller.ApplyPendingMedia();
     }
 
     /// <summary>Zwalnia plik obrazu po zatrzymaniu maszyny (inaczej kolejny start nie otworzy go do zapisu).</summary>

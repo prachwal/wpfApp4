@@ -454,4 +454,48 @@ public sealed class Wd1003ControllerTests
         public void WriteSector(long lba, ReadOnlySpan<byte> source) => source.CopyTo(_data.AsSpan(checked((int)(lba * 512)), 512));
         public void Dispose() { }
     }
+
+    [Fact]
+    public void HardDriveEject_ClosesTheImageFile_EvenWhenTheMachineIsNotRunning()
+    {
+        var bus = new AtBus();
+        var path = Path.Combine(Path.GetTempPath(), $"wd-eject-{Guid.NewGuid():N}.img");
+        File.WriteAllBytes(path, new byte[16 * 63 * 512]); // jeden cylinder
+        try
+        {
+            var drive = new HardDrive(bus.HardDiskController, "C");
+            drive.Insert(path, writable: true);
+            bus.Advance(1); // obraz podpięty do kontrolera
+            drive.Eject(); // bez kolejnego kroku maszyny
+
+            // Plik nie może być już otwarty przez kontroler: wyłączny zapis musi się udać.
+            using var exclusive = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            Assert.True(exclusive.CanWrite);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void HardDriveEject_BeforeAdvance_ClosesTheQueuedImage()
+    {
+        var bus = new AtBus();
+        var path = Path.Combine(Path.GetTempPath(), $"wd-eject-q-{Guid.NewGuid():N}.img");
+        File.WriteAllBytes(path, new byte[16 * 63 * 512]);
+        try
+        {
+            var drive = new HardDrive(bus.HardDiskController, "C");
+            drive.Insert(path, writable: true); // jeszcze w kolejce, bez Advance
+            drive.Eject();
+
+            using var exclusive = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            Assert.True(exclusive.CanWrite);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
 }

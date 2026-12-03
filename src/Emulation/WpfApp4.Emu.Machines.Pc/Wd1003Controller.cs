@@ -7,6 +7,7 @@ namespace WpfApp4.Emu.Machines.Pc;
 /// <summary>AT fixed-disk task-file ports with 16-bit PIO data transfers.</summary>
 // perf-reviewed 2026-12-03: In/Out/InWord/OutWord/Advance bez alokacji (sektor na stosie przez stackalloc, bufor słów w polu, zdarzenia
 // tylko z podpiętym subskrybentem); kolejka nośnika sprawdzana przez IsEmpty, więc pusta kolejka nie kosztuje dequeue.
+// 2026-12-03: pętla kolejki wydzielona do ApplyPendingMedia (Advance wywołuje ją tak samo; pusta kolejka = jeden IsEmpty).
 // Brak pomiaru przed/po (klasa nowa w tym module).
 public sealed class Wd1003Controller(Action? requestIrq14 = null) : IPortMapped, IHardDiskController
 {
@@ -58,7 +59,8 @@ public sealed class Wd1003Controller(Action? requestIrq14 = null) : IPortMapped,
     /// <summary>Nośnik dla napędu 0 (C:) albo 1 (D:); podpinany przy najbliższym <see cref="Advance"/>.</summary>
     public void QueueMedia(int drive, IHardDiskImage? image) => _pendingMedia.Enqueue((drive & 1, image));
 
-    public void Advance(long cycles)
+    /// <summary>Podpina kolejkę nośników; poprzedni obraz zamykany jest tu (zapis i zwolnienie pliku). Wywoływane z Advance albo z wątku sesji pod jej blokadą, gdy emulacja stoi.</summary>
+    public void ApplyPendingMedia()
     {
         while (!_pendingMedia.IsEmpty && _pendingMedia.TryDequeue(out var media))
         {
@@ -71,6 +73,11 @@ public sealed class Wd1003Controller(Action? requestIrq14 = null) : IPortMapped,
             _driveSectorsPerTrack[drive] = image?.SectorsPerTrack ?? 17;
             if (!ReferenceEquals(previous, image)) previous?.Dispose();
         }
+    }
+
+    public void Advance(long cycles)
+    {
+        ApplyPendingMedia();
         _clock += Math.Max(0, cycles);
         if (_sectorDelayArmPending) { _sectorDelayArmPending = false; _nextSectorReadyAt = _clock + NextSectorDelayCycles; }
         if (_nextSectorReadyAt >= 0 && _clock >= _nextSectorReadyAt)
