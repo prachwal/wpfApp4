@@ -27,6 +27,7 @@ Zasada: **emulacja nie zna WPF**, moduł UI nie zawiera logiki sprzętu. Dzięki
 | Nośniki | `Media.Commodore`, `Media.Amstrad`, `Media.Pc` | dyskietki, taśmy, obrazy |
 | Muzyka | `Music.Sid`, `Ay`, `Sap`, `AdLib`, `Trackers`, `Contracts` | odtwarzacz muzyki (`Sap`: format SAP na 6502 + POKEY) |
 | Wspólne | `Emu.Abstractions`, `Emu.Runtime`, `Cbm.Hosting` | kontrakty emulacji, pętla uruchomieniowa |
+| Demonstracje układów (bez WPF) | `ChipDemos` | silnik demonstracji i testery rejestrów; etap 1 (T13.04): PIT, PPI, głośnik PC, VIA, PIA; reszta rodzin w etapie 3 (`docs/import/T13-chipdemos.md`) |
 | Karty PC (nowe) | `Machines.Pc.Configuration` | opis kart, zasobów i plansz x86 |
 
 ## 3. Jak działa jedna maszyna

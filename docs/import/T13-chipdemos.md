@@ -239,3 +239,16 @@ Kolejność etapu 3 wg ryzyka: IBM PC prostsze → AY/OPL2 → C64 → Atari →
 2. Silnik: nowy projekt `src/Emulation/WpfApp4.Emu.ChipDemos` bez WPF; ustawienia przez `IUserSettingsService` (bez kopiowania `chip-demos.json`).
 3. Karty CGA i MCGA: tak, dodać także dla demonstracji (więc w etapie 3 przenosimy brakujące karty).
 4. Atari tylko na układach z wpfApp4 (zgodnie z propozycją); układy 65xx obok timerów PC w etapie 1 (zgodnie z propozycją).
+
+---
+
+## 8. Status etapu 1 (T13.04)
+
+- Projekt: `src/Emulation/WpfApp4.Emu.ChipDemos` (bez WPF, namespace `WpfApp4.Emu.ChipDemos`), testy: `tests/Emulation/WpfApp4.Emu.ChipDemos.Tests`. Oba w `WpfApp4.slnx`.
+- Przeniesiono: `ChipDemo`, `ChipDemoCatalog` (5 dem + testery rejestrów tylko dla PIT 8253, PPI 8255, VIA 6522, PIA 6820), `ChipDemoRunner`, `Tools` (`ChipBus`, `ChipHarness`, `ChipCatalog` ograniczony do 4 układów, `EventRecorder`, `RegisterMap`), `Analysis` (`AudioAnalysis`, `WavFile`), demonstracje `Pit8253ModesDemo`, `PcSpeakerDemo`, `Ppi8255PortsDemo`, `Via6522TimersDemo`, `Pia6820ControlLinesDemo`, `RegisterTesterDemo`.
+- Nie przeniesiono w etapie 1: `HelloToneDemo`, `Picture/` (podglądy), `Pc8088Rig`/`Pc8088Observer`, pozostałe demonstracje (etap 3).
+- Różnice względem wpf-app: tylko przestrzenie nazw (`WpfApp.Emu.*` → `WpfApp4.Emu.*`; `Devices.Pia6820` → `Devices.Pia` zgodnie z wpfApp4). Sygnatury używanych metod `Pit8253`, `Ppi8255`, `PcSpeaker`, `Via6522`, `Pia6820`, `PcmRing` zgodne z wpfApp4 (kompilacja bez poprawek API). Drift plików tych układów nie wpływa na demonstracje etapu 1, ale testy zgodności T13.05 (`import_verify`) jeszcze nie były uruchomione.
+- Testy: 51 zaliczonych, 0 niezaliczonych, 18 pominiętych z powodem w `Skip`: testy zależne od demonstracji etapu 3 (`Pic8259IrqChainDemo`, `Via6522ShiftHandshakeDemo`, `Pia6820LinkDemo`, `SidVoicesDemo`, `Crtc6545Demo`, `PetCrtc80Demo`, `Acia6551Demo`, `Cpu6809AluDemo`, `AyEnvelopesDemo`) oraz testy rodziny na pełnym katalogu (liczby grafik i dźwięku). Asercje nie zostały osłabione.
+- Zasada perf: markery `perf-reviewed 2026-12-03` na `ChipHarness.Run`, `SampleProbes` i `ChipDemo.EmitSample` (kod przeniesiony bez zmian w pętli; bez pomiaru).
+- Nie zrobione w tym kroku: bramka `import_verify` (T13.05), moduł UI (T13.06), kontrakt MCP (T13.07). Checklista w `tasks/T13-chip-demos.md` nie była zmieniana.
+- Odstępstwa kodu od wpf-app (poza przestrzeniami nazw): `ChipCatalog` i `ChipDemoCatalog` ograniczone do etapu 1; w `ChipDemo` `ValuesFor` zwraca `Dictionary` i `ScenarioId` bez `FirstOrDefault` (poprawki analizatorów CA1859/CA1826, bez zmiany zachowania).

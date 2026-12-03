@@ -1,0 +1,118 @@
+using WpfApp4.Emu.ChipDemos;
+using WpfApp4.Emu.ChipDemos.Demos;
+
+namespace WpfApp4.Emu.ChipDemos.Tests.ChipDemos;
+
+public sealed class ChipDemoFamilyTests
+{
+    private static readonly string[] SoundIds = ["hello.tone", "pit8253.speaker", "opl2.voices", "covox.dac", "sb.dsp-dma", "ay8910.tones", "ay8910.tune", "sid.filter", "sid.digi", "sid.voices", "atari.pokey", "atari.pokey.audio"];
+
+    [Fact(Skip = "Liczby i listy rodzin dotyczą pełnego katalogu (etapy 2-3); w etapie 1 katalog ma 5 dem i testery rejestrów."), Trait("Category", "ChipDemos")]
+    public void Family_ShouldFollowCapabilities() { }
+
+    [Fact, Trait("Category", "ChipDemos")]
+    public void Scenarios_ShouldBeEqualById_SoComboBoxSelectionMatchesFreshLists()
+    {
+        foreach (var demo in ChipDemoCatalog.CreateAll().Where(static d => d.Scenarios.Count > 0))
+        {
+            demo.Scenarios.Should().Equal(demo.Scenarios, $"{demo.Id}: lista budowana od nowa musi zawierać równe elementy");
+        }
+    }
+
+    [Fact(Skip = "SidVoicesDemo: Zależy od demonstracji etapu 3 (układ nie jest jeszcze w WpfApp4.Emu.ChipDemos); asercje zostają w źródle wpf-app."), Trait("Category", "ChipDemos")]
+    public void SidVoicesChord_ShouldBeToggle() { }
+
+    [Fact, Trait("Category", "ChipDemos")]
+    public void ActionParameter_ShouldNotBeStoredInValues()
+    {
+        var demo = new ScenarioDemo();
+
+        demo.SetParameter("fire", 1);
+
+        demo.ActionChanges.Should().Be(1);
+        demo.Values["fire"].Should().Be(0);
+    }
+
+    [Fact, Trait("Category", "ChipDemos")]
+    public void SelectScenario_ShouldApplyPresetAndReset()
+    {
+        var demo = new ScenarioDemo();
+        demo.ScenarioId.Should().Be("a");
+
+        demo.SelectScenario("b");
+
+        demo.ScenarioId.Should().Be("b");
+        demo.Values["mode"].Should().Be(1);
+        demo.ResetCount.Should().Be(1);
+        var act = () => demo.SelectScenario("x");
+        act.Should().Throw<KeyNotFoundException>();
+    }
+
+    [Fact, Trait("Category", "ChipDemos")]
+    public void RunScenario_ShouldReturnVerdictWithScenarioPresetValues()
+    {
+        var verdict = new ScenarioDemo().RunScenario("a", CancellationToken.None);
+
+        verdict.Status.Should().Be(VerdictStatus.Passed);
+        verdict.ScenarioId.Should().Be("a");
+        verdict.Parameters["mode"].Should().Be(2);
+        verdict.Checks.Should().ContainSingle();
+    }
+
+    [Fact, Trait("Category", "ChipDemos")]
+    public void AllScenarioDemos_ShouldHaveConsistentScenarios()
+    {
+        var demos = ChipDemoCatalog.CreateAll().Where(static demo => demo.Scenarios.Count > 0).Append(new ScenarioDemo()).ToArray();
+
+        demos.Should().NotBeEmpty();
+        foreach (var demo in demos) AssertScenarioInvariants(demo);
+    }
+
+    private static void AssertScenarioInvariants(ChipDemo demo)
+    {
+        demo.Scenarios.Select(static scenario => scenario.Id).Should().OnlyHaveUniqueItems();
+        foreach (var scenario in demo.Scenarios)
+        {
+            foreach (var (key, value) in scenario.Preset ?? new Dictionary<string, double>())
+            {
+                var parameter = demo.Parameters.Single(parameter => parameter.Key == key);
+                value.Should().BeInRange(parameter.Min, parameter.Max);
+            }
+            foreach (var key in scenario.ParameterKeys ?? Array.Empty<string>()) demo.Parameters.Should().Contain(parameter => parameter.Key == key);
+            demo.RunScenario(scenario.Id, CancellationToken.None).Status.Should().Be(VerdictStatus.Passed);
+        }
+        var scenarioChecks = demo.Scenarios.Sum(scenario => demo.RunScenario(scenario.Id, CancellationToken.None).Checks.Count);
+        var auto = demo.RunAuto(CancellationToken.None);
+        auto.Status.Should().Be(VerdictStatus.Passed);
+        auto.Checks.Count.Should().Be(scenarioChecks);
+    }
+
+    private sealed class ScenarioDemo : ChipDemo
+    {
+        public int ResetCount { get; private set; }
+        public int ActionChanges { get; private set; }
+        public override string Id => "test.scenarios";
+        public override string Chip => "test";
+        public override string Group => "test";
+        public override string Title => "test";
+        public override string Description => "test";
+        public override long ClockHz => 1000;
+        public override DemoCapabilities Capabilities => DemoCapabilities.None;
+        public override IReadOnlyList<DemoParameter> Parameters =>
+        [
+            new("mode", "Tryb", DemoParameterKind.Number, 0, 0, 3),
+            new("fire", "Strzał", DemoParameterKind.Action, 0, 0, 1),
+        ];
+        public override IReadOnlyList<ChipScenario> Scenarios =>
+        [
+            new("a", "A", "opis", new Dictionary<string, double> { ["mode"] = 2 }, ["mode"]),
+            new("b", "B", "opis", new Dictionary<string, double> { ["mode"] = 1 }),
+        ];
+        protected override void OnReset() => ResetCount++;
+        protected override void OnStep(long cycles) { }
+        protected override void OnParameterChanged(string key, double value) { if (key == "fire") ActionChanges++; }
+        protected override IEnumerable<DemoCheck> RunChecks(IReadOnlyDictionary<string, double> values, CancellationToken cancellationToken) => RunAllScenarioChecks(values, cancellationToken);
+        protected override IEnumerable<DemoCheck> RunScenarioChecks(string scenarioId, IReadOnlyDictionary<string, double> values, CancellationToken cancellationToken)
+            => [DemoCheck.Equal($"tryb {scenarioId}", scenarioId == "a" ? 2d : 1d, values["mode"])];
+    }
+}
