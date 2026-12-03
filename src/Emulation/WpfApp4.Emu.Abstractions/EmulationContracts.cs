@@ -50,6 +50,16 @@ public interface ICpuStallSource
     long TakeStallCycles(long cpuCycles);
 }
 
+/// <summary>
+/// Magistrala z żądaniem przerwania czekającym w kontrolerze (PIC). Przy partiach taktów urządzeń Machine wysuwa je przed krok CPU,
+/// gdy CPU może przerwanie przyjąć, bo inaczej krótkie okno STI w pętli bezczynności może minąć między partiami.
+/// </summary>
+public interface IPendingInterruptSource
+{
+    /// <summary>Czy jest niezamaskowane żądanie (tani, może być fałszywie dodatni: bez sprawdzania priorytetu i ISR).</summary>
+    bool InterruptPending { get; }
+}
+
 public interface IPortBus
 {
     byte In(ushort port);

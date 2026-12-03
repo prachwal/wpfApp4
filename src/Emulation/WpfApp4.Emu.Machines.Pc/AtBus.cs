@@ -16,7 +16,7 @@ namespace WpfApp4.Emu.Machines.Pc;
 // perf-reviewed 2026-12-03: In/Out/Read/Write/Advance bez alokacji i bez LINQ; obsługa portów to switch wzorców (bez Dictionary/foreach na IReadOnlyList),
 // opcjonalne karty sprawdzane przez null; pamięć dense do 16 MiB, reszta w stronach 4 KiB alokowanych leniwie. Brak pomiaru przed/po (klasa nowa);
 // do zrobienia: benchmark Release z tą samą metodą co Cpu6502PerformanceTests, gdy AT dostanie własny test wydajności.
-public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAudioStreamSource
+public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAudioStreamSource, IPendingInterruptSource
 {
     private const long MdaCharacterClockHz = 18_432 * 98;
     public const int MinRamBytes = 512 * 1024;
@@ -122,6 +122,8 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
     public Kbc8042 KeyboardController { get; }
     public AtKeyboardConsoleEndpoint KeyboardInput { get; }
     public CascadedPic8259 InterruptController { get; }
+
+    bool IPendingInterruptSource.InterruptPending => InterruptController.UnmaskedRequestPending;
 
     /// <summary>Port szeregowy COM1 (null bez karty).</summary>
     public Uart8250? Com1 { get; }

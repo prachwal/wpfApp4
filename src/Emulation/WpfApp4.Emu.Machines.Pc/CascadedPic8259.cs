@@ -19,6 +19,9 @@ public sealed class CascadedPic8259 : IPortMapped
         }
     }
 
+    /// <summary>Tani test (bez priorytetów): jakiekolwiek niezamaskowane żądanie na master (w tym kaskada z slave). Może być fałszywie dodatnie.</summary>
+    public bool UnmaskedRequestPending => (_master.RequestRegister & ~_master.MaskRegister) != 0;
+
     public Pic8259 Master => _master;
     public Pic8259 Slave => _slave;
     public IReadOnlyList<PortRange> Ports { get; } = [new(0x20, 0x21), new(0xA0, 0xA1)];

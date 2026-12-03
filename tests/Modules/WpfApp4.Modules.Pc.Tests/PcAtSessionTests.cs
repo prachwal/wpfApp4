@@ -225,6 +225,32 @@ public sealed class PcAtSessionTests : IDisposable
         Assert.DoesNotContain("1780", screen, StringComparison.Ordinal);
     }
 
+    /// <summary>send_text na ROM BASIC AT: znaki z TypeText muszą wpisać się w BASIC-u i dać wynik (nie tylko F1 z SetKey).</summary>
+    [Fact]
+    public void TypeText_AtRomBasic_EchoesAndRunsPrint()
+    {
+        string? bios = FindLocalRom(Path.Combine("ibm-pc-at-5170", PcEmulatorSession.AtBiosFile));
+        string? ega = FindLocalRom(Path.Combine("ibm-ega", PcEmulatorSession.EgaOptionRomFile));
+        if (bios is null || ega is null)
+        {
+            return; // pominięte: brak lokalnych ROM-ów
+        }
+
+        PcEmulatorSession session = new(name => name == PcEmulatorSession.AtBiosFile ? bios : name == PcEmulatorSession.EgaOptionRomFile ? ega : null, _folder);
+        _sessions.Add(session);
+        Assert.True(session.SelectProfile(AtProfile));
+        session.PowerCycle();
+        Assert.True(StepUntil(session, () => session.ReadScreenText().Contains("Personal Computer Basic", StringComparison.Ordinal), 2_000),
+            $"ROM BASIC nie wystartował. Ekran: [{session.ReadScreenText().Trim()}]");
+        for (int i = 0; i < 100; i++) _ = session.StepFrame();
+
+        Assert.True(session.TypeText("PRINT 6*7\r"));
+        Assert.True(StepUntil(session, () => session.ReadScreenText().Contains("PRINT 6*7", StringComparison.Ordinal), 600),
+            $"Tekst nie pojawił się na ekranie. Ekran: [{session.ReadScreenText().Trim()}]");
+        Assert.True(StepUntil(session, () => session.ReadScreenText().Contains("42", StringComparison.Ordinal), 1_500),
+            $"PRINT 6*7 nie dał 42. Ekran: [{session.ReadScreenText().Trim()}]");
+    }
+
     private static bool StepUntil(PcEmulatorSession session, Func<bool> condition, int maxFrames)
     {
         for (int i = 0; i < maxFrames; i++)

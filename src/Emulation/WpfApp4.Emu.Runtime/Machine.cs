@@ -21,6 +21,9 @@ public sealed class Machine
     // 0 = wyłączone (każdy krok od razu idzie do urządzeń). Włączone tylko, gdy magistrala synchronizuje dostępy (IDeviceAccessSync).
     private readonly int _deviceBatchCycles;
     private long _pendingDeviceCpuCycles;
+    // Tylko przy partiach: PIC z żądaniem i CPU gotowe przyjąć przerwanie wymuszają wysunięcie partii przed krokiem (patrz IPendingInterruptSource).
+    private readonly IPendingInterruptSource? _pendingInterrupts;
+    private readonly IPicInterruptTarget? _interruptTarget;
 
     public Machine(ICpuCore cpu, IBus bus, IReadOnlyList<IDevice> devices, MachineTiming timing, bool continueWhenHalted = false, int deviceBatchCycles = 0)
     {
@@ -41,6 +44,8 @@ public sealed class Machine
         if (deviceBatchCycles > 0 && bus is IDeviceAccessSync sync)
         {
             _deviceBatchCycles = deviceBatchCycles;
+            _pendingInterrupts = bus as IPendingInterruptSource;
+            _interruptTarget = cpu as IPicInterruptTarget;
             sync.BeforeDeviceAccess = FlushDeviceCycles;
         }
         _devices = devices.ToArray();
@@ -147,6 +152,14 @@ public sealed class Machine
             if (Cpu.Halted && !_continueWhenHalted)
             {
                 return new RunResult(cyclesExecuted, StopReason.Halted);
+            }
+
+            // perf-reviewed 2026-12-03: tani test PIC (bit maski, bez priorytetów) tylko przy partiach; 300 klatek AT BASIC, Release: 485-508 ms przed, 487-559 ms po (wzrost mieści się w szumie).
+            // Przerwanie z PIC w oknie STI: wysuń partię teraz, zanim CPU wykona kolejny krok (AtBus.Advance przyjmie je przy IF=1).
+            if (batchDevices && _pendingDeviceCpuCycles > 0 && _pendingInterrupts is { InterruptPending: true }
+                && _interruptTarget is { CanAcceptMaskableInterrupt: true })
+            {
+                FlushDeviceCycles();
             }
 
             CpuStepResult step;

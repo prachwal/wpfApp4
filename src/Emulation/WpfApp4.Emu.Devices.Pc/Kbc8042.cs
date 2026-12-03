@@ -253,7 +253,9 @@ public sealed class Kbc8042(Action? requestIrq1 = null, Action? clearIrq1 = null
 
     private void QueueOutput(byte value, bool irq = false)
     {
-        if (_outputBufferFull)
+        // Bajty czekające w kolejce idą przed nowym, nawet gdy bufor wyjściowy jest już pusty (PumpOutput czeka na odstęp):
+        // inaczej nowy bajt wyprzedza kolejkę i kody klawiszy przychodzą w złej kolejności.
+        if (_outputBufferFull || _outputQueue.Count > 0)
         {
             if (BufferedOutputCount < 16) _outputQueue.Enqueue(value);
             return;
