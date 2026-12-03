@@ -2645,4 +2645,40 @@
   <data name="Terminal_SerialInvalid" xml:space="preserve">
     <value>Podaj nazwę portu bez spacji i wybierz prędkość z listy.</value>
   </data>
+  <data name="Nav_ChipDemos" xml:space="preserve"><value>Demo układów</value></data>
+  <data name="Cmd_GoChipDemos" xml:space="preserve"><value>Przejdź do demo układów</value></data>
+  <data name="ChipDemos_Title" xml:space="preserve"><value>Demo układów</value></data>
+  <data name="ChipDemos_Intro" xml:space="preserve"><value>Małe programy testowe dla pojedynczych układów: uruchom demo albo jego sprawdzenia, zmieniaj parametry i obserwuj rejestry oraz zdarzenia.</value></data>
+  <data name="ChipDemos_Scenario" xml:space="preserve"><value>Scenariusz</value></data>
+  <data name="ChipDemos_Start" xml:space="preserve"><value>Uruchom</value></data>
+  <data name="ChipDemos_Stop" xml:space="preserve"><value>Stop</value></data>
+  <data name="ChipDemos_Check" xml:space="preserve"><value>Sprawdź</value></data>
+  <data name="ChipDemos_RunAll" xml:space="preserve"><value>Uruchom wszystkie</value></data>
+  <data name="ChipDemos_Result" xml:space="preserve"><value>Wynik</value></data>
+  <data name="ChipDemos_Parameters" xml:space="preserve"><value>Parametry</value></data>
+  <data name="ChipDemos_Registers" xml:space="preserve"><value>Test rejestrów</value></data>
+  <data name="ChipDemos_Leds" xml:space="preserve"><value>Sygnały</value></data>
+  <data name="ChipDemos_Traces" xml:space="preserve"><value>Przebiegi (podsumowanie)</value></data>
+  <data name="ChipDemos_Events" xml:space="preserve"><value>Zdarzenia</value></data>
+  <data name="ChipDemos_ColPassed" xml:space="preserve"><value>Zaliczone</value></data>
+  <data name="ChipDemos_ColName" xml:space="preserve"><value>Nazwa</value></data>
+  <data name="ChipDemos_ColExpected" xml:space="preserve"><value>Oczekiwane</value></data>
+  <data name="ChipDemos_ColActual" xml:space="preserve"><value>Zmierzone</value></data>
+  <data name="ChipDemos_ColOffset" xml:space="preserve"><value>Przesunięcie</value></data>
+  <data name="ChipDemos_ColValue" xml:space="preserve"><value>Wartość</value></data>
+  <data name="ChipDemos_ColText" xml:space="preserve"><value>Opis</value></data>
+  <data name="ChipDemos_ColCycle" xml:space="preserve"><value>Takt</value></data>
+  <data name="ChipDemos_ColSource" xml:space="preserve"><value>Źródło</value></data>
+  <data name="ChipDemos_ColMin" xml:space="preserve"><value>Min</value></data>
+  <data name="ChipDemos_ColMax" xml:space="preserve"><value>Maks.</value></data>
+  <data name="ChipDemos_ColRms" xml:space="preserve"><value>RMS</value></data>
+  <data name="ChipDemos_ColFrequency" xml:space="preserve"><value>Częstotliwość (Hz)</value></data>
+  <data name="ChipDemos_ColPeriod" xml:space="preserve"><value>Okres (takty)</value></data>
+  <data name="ChipDemos_NotRun" xml:space="preserve"><value>Nie uruchomiono. Naciśnij Uruchom albo Sprawdź.</value></data>
+  <data name="ChipDemos_Passed" xml:space="preserve"><value>Zaliczone: {0}/{1} · {2} ms</value></data>
+  <data name="ChipDemos_Failed" xml:space="preserve"><value>Niezaliczone: {0} z {1} · {2} ms</value></data>
+  <data name="ChipDemos_Error" xml:space="preserve"><value>Błąd: {0}</value></data>
+  <data name="ChipDemos_Cancelled" xml:space="preserve"><value>Przerwano.</value></data>
+  <data name="ChipDemos_Running" xml:space="preserve"><value>Trwa…</value></data>
+  <data name="ChipDemos_Clock" xml:space="preserve"><value>Zegar: {0} Hz</value></data>
 </root>

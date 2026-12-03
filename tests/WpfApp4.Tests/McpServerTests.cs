@@ -134,7 +134,8 @@ public sealed class McpServerTests
         ICommandRegistry? commandRegistry = null,
         IRasterDisplaySurface? rasterSurface = null,
         IEmulatorRuntimeController? emulator = null,
-        IRasterDisplayController? rasterController = null)
+        IRasterDisplayController? rasterController = null,
+        IChipDemosController? chipDemos = null)
     {
         AppOptions appOptions = new()
         {
@@ -155,6 +156,11 @@ public sealed class McpServerTests
         if (emulator is not null)
         {
             services.AddSingleton(emulator);
+        }
+
+        if (chipDemos is not null)
+        {
+            services.AddSingleton<IChipDemosController>(chipDemos);
         }
 
         ServiceProvider provider = services.BuildServiceProvider();
@@ -322,6 +328,72 @@ public sealed class McpServerTests
         string[] options = properties["videoConnection"]!["enum"]!.AsArray().Select(v => v!.GetValue<string>()).ToArray();
         Assert.Equal(Enum.GetNames<WpfApp4.Emu.Abstractions.AtariVideoConnection>().Select(n => n.ToLowerInvariant()), options);
         Assert.Contains("set_video_connection", properties["action"]!["enum"]!.AsArray().Select(a => a!.GetValue<string>()));
+    }
+
+    /// <summary>Records what the chip demos tool asks for; the real page is tested in the module's own tests.</summary>
+    private sealed class RecordingChipDemos : IChipDemosController
+    {
+        private static readonly ChipDemoInfo Speaker = new(
+            "pit8253.speaker",
+            "PIT + PPI speaker",
+            "PC speaker",
+            "PIT 8253 + PPI 8255",
+            "IBM PC",
+            "Sound",
+            1_193_182,
+            ["Audio"],
+            [new ChipDemoScenarioInfo("tone", "Tone", "A tone.")],
+            []);
+
+        public List<string> Calls { get; } = [];
+
+        public IReadOnlyList<ChipDemoInfo> Catalog { get; } = [Speaker];
+
+        public ChipDemoStatusInfo GetStatus(int maxEvents)
+        {
+            Calls.Add("status:" + maxEvents);
+            return new ChipDemoStatusInfo(null, null, "Inactive", false, null, [], [], [], [], [], null, null);
+        }
+
+        public void Run(string demoId, string? scenarioId, string mode) => Calls.Add($"run:{demoId}:{scenarioId}:{mode}");
+
+        public void StopRun() => Calls.Add("stop");
+
+        public ChipDemoVerdictInfo? GetResult(string demoId)
+        {
+            Calls.Add("result:" + demoId);
+            return null;
+        }
+
+        public void SetParameter(string demoId, string key, double value) => Calls.Add($"param:{demoId}:{key}:{value}");
+    }
+
+    [Fact]
+    public async Task ChipDemos_ToolSchemaComesFromTheCatalog_AndActionsReachTheController()
+    {
+        RecordingChipDemos demos = new();
+        using McpServerHostedService server = CreateServer(chipDemos: demos);
+
+        string toolsResponse = await server.HandleJsonRpcAsync("""{"jsonrpc":"2.0","id":3,"method":"tools/list"}""");
+        JsonObject tool = JsonNode.Parse(toolsResponse)!["result"]!["tools"]!.AsArray()
+            .Single(t => t!["name"]!.GetValue<string>() == "chip_demos")!.AsObject();
+        Assert.Contains("pit8253.speaker", tool["description"]!.GetValue<string>());
+        Assert.Contains("pit8253.speaker", tool["inputSchema"]!["properties"]!["demo"]!["enum"]!.ToJsonString());
+
+        (bool runError, JsonObject run) = await CallToolAsync(server, "chip_demos", """{"action":"run","demo":"pit8253.speaker","mode":"auto"}""");
+        Assert.False(runError);
+        Assert.True(run["accepted"]!.GetValue<bool>());
+        Assert.Contains("run:pit8253.speaker::auto", demos.Calls);
+
+        (bool paramError, _) = await CallToolAsync(server, "chip_demos", """{"action":"set_param","demo":"pit8253.speaker","key":"frequencyHz","value":440}""");
+        Assert.False(paramError);
+        Assert.Contains("param:pit8253.speaker:frequencyHz:440", demos.Calls);
+
+        (bool missingError, _) = await CallToolAsync(server, "chip_demos", """{"action":"run"}""");
+        Assert.True(missingError);
+
+        (bool unknownError, _) = await CallToolAsync(server, "chip_demos", """{"action":"fly"}""");
+        Assert.True(unknownError);
     }
 
     private static async Task<(bool IsError, JsonObject Payload)> CallToolAsync(McpServerHostedService server, string tool, string argumentsJson)

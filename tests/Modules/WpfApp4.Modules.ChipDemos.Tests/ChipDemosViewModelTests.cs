@@ -1,0 +1,198 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using WpfApp4.Configuration;
+using WpfApp4.Emu.ChipDemos;
+using WpfApp4.Modules.ChipDemos.ViewModels;
+using WpfApp4.Services;
+
+namespace WpfApp4.Modules.ChipDemos.Tests;
+
+public sealed class ChipDemosViewModelTests : IDisposable
+{
+    private const string PitModes = "pit8253.modes";
+    private const string Speaker = "pit8253.speaker";
+
+    private readonly FakeUserSettings _settings = new();
+    private readonly List<ChipDemosViewModel> _viewModels = [];
+
+    public void Dispose()
+    {
+        foreach (ChipDemosViewModel viewModel in _viewModels)
+        {
+            viewModel.Dispose();
+        }
+    }
+
+    private ChipDemosViewModel Create()
+    {
+        ChipDemosViewModel viewModel = new(new FakeLocalization(), _settings, NullLogger<ChipDemosViewModel>.Instance);
+        _viewModels.Add(viewModel);
+        return viewModel;
+    }
+
+    /// <summary>Queued work runs on the thread pool in tests; wait until the queue is empty.</summary>
+    private static async Task WaitIdleAsync(ChipDemosViewModel viewModel)
+    {
+        for (int i = 0; i < 1000 && viewModel.IsBusy; i++)
+        {
+            await Task.Delay(10);
+        }
+
+        viewModel.IsBusy.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Catalog_ListsTheStageOneDemosAndTheRegisterTesters()
+    {
+        ChipDemosViewModel viewModel = Create();
+
+        viewModel.Catalog.Select(demo => demo.Id).Should().Contain(new[] { PitModes, Speaker, "ppi8255.ports", "via6522.timers", "pia6820.control-lines" });
+        viewModel.Catalog.Select(demo => demo.Id).Should().Contain(id => id.StartsWith("regs.", StringComparison.Ordinal));
+        viewModel.Catalog.Single(demo => demo.Id == Speaker).Parameters.Should().Contain(parameter => parameter.Key == "frequencyHz" && parameter.Kind == "Number");
+    }
+
+    [Fact]
+    public async Task Check_RunsTheVerdictOnce_AndKeepsIt()
+    {
+        ChipDemosViewModel viewModel = Create();
+
+        viewModel.Run(PitModes, null, "auto");
+        await WaitIdleAsync(viewModel);
+
+        ChipDemoVerdictInfo? verdict = viewModel.GetResult(PitModes);
+        verdict.Should().NotBeNull();
+        verdict!.Error.Should().BeNull();
+        verdict.Checks.Should().NotBeEmpty();
+        verdict.Status.Should().Be("Passed");
+        viewModel.GetStatus(0).Running.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task InteractiveRun_RunsUntilStop()
+    {
+        ChipDemosViewModel viewModel = Create();
+
+        viewModel.Run(Speaker, null, "interactive");
+        await WaitIdleAsync(viewModel);
+        viewModel.GetStatus(0).Running.Should().BeTrue();
+
+        viewModel.StopRun();
+        await WaitIdleAsync(viewModel);
+        viewModel.GetStatus(0).Running.Should().BeFalse();
+        viewModel.GetStatus(0).State.Should().Be("Active");
+    }
+
+    [Fact]
+    public async Task SetParameter_IsShownInStatus_AndSaved()
+    {
+        ChipDemosViewModel viewModel = Create();
+        viewModel.Run(Speaker, null, "auto");
+        await WaitIdleAsync(viewModel);
+
+        viewModel.SetParameter(Speaker, "frequencyHz", 440);
+
+        viewModel.GetStatus(0).Values.Single(value => value.Key == "frequencyHz").Value.Should().Be(440);
+        _settings.Current.ChipDemoParameters[Speaker]["frequencyHz"].Should().Be(440);
+    }
+
+    [Fact]
+    public void SetParameter_OutOfRange_IsRefused()
+    {
+        ChipDemosViewModel viewModel = Create();
+
+        Action act = () => viewModel.SetParameter(Speaker, "frequencyHz", 1_000_000);
+
+        act.Should().Throw<ArgumentOutOfRangeException>();
+    }
+
+    [Fact]
+    public void UnknownDemo_Scenario_Key_OrMode_IsRefused()
+    {
+        ChipDemosViewModel viewModel = Create();
+
+        Action unknownDemo = () => viewModel.Run("no-such-demo", null, "auto");
+        Action unknownScenario = () => viewModel.Run(PitModes, "no-such-scenario", "auto");
+        Action unknownKey = () => viewModel.SetParameter(Speaker, "no-such-key", 1);
+        Action unknownMode = () => viewModel.Run(PitModes, null, "forever");
+
+        unknownDemo.Should().Throw<KeyNotFoundException>();
+        unknownScenario.Should().Throw<KeyNotFoundException>();
+        unknownKey.Should().Throw<KeyNotFoundException>();
+        unknownMode.Should().Throw<ArgumentException>();
+    }
+
+    [Fact]
+    public void SavedSelectionAndParameters_AreRestored()
+    {
+        _settings.Current = UserSettings.Default with
+        {
+            ChipDemoSelected = Speaker,
+            ChipDemoParameters = new Dictionary<string, Dictionary<string, double>>
+            {
+                [Speaker] = new(StringComparer.Ordinal) { ["frequencyHz"] = 440 },
+            },
+        };
+
+        ChipDemosViewModel viewModel = Create();
+
+        viewModel.GetStatus(0).SelectedId.Should().Be(Speaker);
+        viewModel.GetStatus(0).Values.Single(value => value.Key == "frequencyHz").Value.Should().Be(440);
+    }
+
+    [Fact]
+    public void SavedScenario_IsRestored()
+    {
+        ChipDemosViewModel probe = Create();
+        IReadOnlyList<ChipDemoScenarioInfo> scenarios = probe.Catalog.Single(demo => demo.Id == PitModes).Scenarios;
+        string scenarioId = scenarios[scenarios.Count - 1].Id;
+        _settings.Current = UserSettings.Default with
+        {
+            ChipDemoSelected = PitModes,
+            ChipDemoScenarios = new Dictionary<string, string>(StringComparer.Ordinal) { [PitModes] = scenarioId },
+        };
+
+        ChipDemosViewModel viewModel = Create();
+
+        viewModel.GetStatus(0).ScenarioId.Should().Be(scenarioId);
+    }
+
+    [Fact]
+    public void Settings_CompareTheChipDemoFields()
+    {
+        UserSettings a = UserSettings.Default with { ChipDemoSelected = Speaker };
+        UserSettings b = UserSettings.Default with { ChipDemoSelected = PitModes };
+
+        a.Equals(b).Should().BeFalse();
+        a.Equals(UserSettings.Default with { ChipDemoSelected = Speaker }).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task RunOfAnotherDemo_ShowsItsScenarios_NotThePreviousDemos()
+    {
+        const string Ppi = "ppi8255.ports";
+        ChipDemosViewModel viewModel = Create();
+        viewModel.Selected = viewModel.DemoItems.Single(item => item.Id == PitModes);
+        IReadOnlyList<ChipScenario> ppiScenarios = viewModel.DemoItems.Single(item => item.Id == Ppi).Demo.Scenarios;
+        ChipScenario ppiMode0 = ppiScenarios.Single(scenario => scenario.Id == "mode0");
+
+        // The list must already hold the new demo's scenarios when SelectedScenario changes (what the ComboBox sees).
+        bool selectedAlwaysInList = true;
+        viewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ChipDemosViewModel.SelectedScenario) && viewModel.SelectedScenario is { } selected)
+            {
+                selectedAlwaysInList &= viewModel.Scenarios.Any(scenario => scenario.Title == selected.Title);
+            }
+        };
+
+        viewModel.Run(Ppi, "mode0", "auto");
+
+        viewModel.Selected!.Id.Should().Be(Ppi);
+        viewModel.Scenarios.Select(scenario => scenario.Title).Should().BeEquivalentTo(ppiScenarios.Select(scenario => scenario.Title));
+        viewModel.SelectedScenario!.Id.Should().Be("mode0");
+        viewModel.SelectedScenario.Description.Should().Be(ppiMode0.Description);
+        selectedAlwaysInList.Should().BeTrue();
+        viewModel.GetStatus(0).ScenarioId.Should().Be("mode0");
+        viewModel.GetStatus(0).SelectedId.Should().Be(Ppi);
+        await WaitIdleAsync(viewModel);
+    }
+}

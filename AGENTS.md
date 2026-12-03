@@ -23,6 +23,7 @@
   - `raster_display`: the Raster Display page (`status`, `start`, `stop`, `set` with pattern, refreshMode, fpsLimit, delayFrames, filter, crtStrength); allowed values are returned in `options`. `renderer_capture` also reports a `runtime` block.
   - `logs_read`: read application logs filtered by `minLevel` / `exactLevel`, ISO-8601 time range (`fromTimestamp` / `toTimestamp`), `category`, `search`, `offset`, `limit`, and `order`.
   - `terminal_control`: the VT100 page. `status` lists the allowed values in `options`; `connect` opens the loopback only; `disconnect`, `send_text`, `send_key`, `screen_text`, `set_mode` (80 / 132). MCP never opens TCP, a shell, WSL or a serial port: the user starts those on the page (consent box and button). Contract: `ITerminalController` in `WpfApp4.Abstractions/Services/TerminalContracts.cs`.
+  - `chip_demos`: the Chip demos page (`IChipDemosController` in `WpfApp4.Abstractions/Services/ChipDemoContracts.cs`; module `Modules.ChipDemos`, engine `Emu.ChipDemos`). `list`; `run` (`demo`, optional `scenario`, `mode`: `interactive` keeps it running, `auto` checks once) returns at once, so poll `status` or `result`; `stop`, `status`, `result`, `set_param` (`demo`, `key`, `value`). Demo ids, scenarios and keys are generated from the catalog in the tool schema.
 - Fall back to direct file/shell inspection only when the desktop app is not running.
 
 ## Stack & Architecture

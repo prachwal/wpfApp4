@@ -73,5 +73,6 @@ Zrobione: model, walidator, katalog PC, format plików (K1–K3). Moduł `Module
 | nośniki PC (dyskietki, XT-IDE) | `Modules.Pc/Services/PcEmulatorSession.Media.cs`, `RawHardDiskImage` (zapis z `MediaFileVersion`) |
 | sterować aplikacją | `AGENTS.md` (narzędzia MCP) |
 | śledzić import x86 | narzędzia `wpfapp4-import`, `docs/import/` |
+| strona demonstracji układów (moduł) | `src/Modules/WpfApp4.Modules.ChipDemos`: lista demonstracji wg grupy, uruchomienie, werdykt, parametry, test rejestrów; ustawienia w `UserSettings` (`ChipDemo*`); kontrakt `IChipDemosController` w `WpfApp4.Abstractions`; MCP `chip_demos` (`ChipDemosControlTool`); testy `tests/Modules/WpfApp4.Modules.ChipDemos.Tests` |
 | terminal VT100 (parser, ekran; biblioteka bez WPF) | `src/Terminal/WpfApp4.Terminal`, testy `tests/Terminal/WpfApp4.Terminal.Tests`; plan: `docs/import/tasks/T09-vt100.md` |
 | strona terminala VT100 (moduł) | `src/Modules/WpfApp4.Modules.Terminal`: ekran z czcionki DEC (`IGlyphFontSource` `dec-vt100-10x10`) rysowany przez `TextCellRenderer`; klawisze przez `ConsoleKeyboardBehavior` i `VtKeyEncoder`; połączenia (`ITerminalConnection`): pętla zwrotna, TCP, powłoka ConPTY (cmd, WSL), port szeregowy; każde otwiera tylko użytkownik na stronie; testy `tests/Modules/WpfApp4.Modules.Terminal.Tests`; MCP `terminal_control` (`TerminalControlTool`) |

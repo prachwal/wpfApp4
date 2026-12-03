@@ -75,6 +75,17 @@ public sealed record UserSettings
     [SuppressMessage("Usage", "CA2227:Collection properties should be read only", Justification = "JSON-serializable user settings collection.")]
     public List<RecentFileEntry> RecentFiles { get; set; } = [];
 
+    /// <summary>The chip demo selected on the Chip demos page (its id).</summary>
+    public string? ChipDemoSelected { get; init; }
+
+    /// <summary>The scenario chosen per chip demo (demo id to scenario id).</summary>
+    [SuppressMessage("Usage", "CA2227:Collection properties should be read only", Justification = "JSON-serializable user settings dictionary.")]
+    public Dictionary<string, string> ChipDemoScenarios { get; set; } = new(StringComparer.Ordinal);
+
+    /// <summary>Parameter values per chip demo (demo id to key to value). Actions are not stored.</summary>
+    [SuppressMessage("Usage", "CA2227:Collection properties should be read only", Justification = "JSON-serializable user settings dictionary.")]
+    public Dictionary<string, Dictionary<string, double>> ChipDemoParameters { get; set; } = new(StringComparer.Ordinal);
+
     public static UserSettings Default { get; } = new();
 
     public static UserSettings CreateDefault(AppTheme defaultTheme) => new()
@@ -115,7 +126,10 @@ public sealed record UserSettings
             && Machines.SequenceEqual(other.Machines)
             && MachineDisplays.Count == other.MachineDisplays.Count
             && MachineDisplays.All(pair => other.MachineDisplays.TryGetValue(pair.Key, out MachineDisplaySetting? value) && pair.Value == value)
-            && RecentFiles.SequenceEqual(other.RecentFiles);
+            && RecentFiles.SequenceEqual(other.RecentFiles)
+            && string.Equals(ChipDemoSelected, other.ChipDemoSelected, StringComparison.Ordinal)
+            && DictionariesEqual(ChipDemoScenarios, other.ChipDemoScenarios)
+            && ChipDemoParametersEqual(ChipDemoParameters, other.ChipDemoParameters);
     }
 
     private static bool NestedDictionariesEqual(
@@ -132,6 +146,32 @@ public sealed record UserSettings
             if (!b.TryGetValue(key, out Dictionary<string, string>? otherValue) || !DictionariesEqual(value, otherValue))
             {
                 return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool ChipDemoParametersEqual(Dictionary<string, Dictionary<string, double>> a, Dictionary<string, Dictionary<string, double>> b)
+    {
+        if (a.Count != b.Count)
+        {
+            return false;
+        }
+
+        foreach ((string key, Dictionary<string, double> values) in a)
+        {
+            if (!b.TryGetValue(key, out Dictionary<string, double>? other) || other.Count != values.Count)
+            {
+                return false;
+            }
+
+            foreach ((string name, double value) in values)
+            {
+                if (!other.TryGetValue(name, out double otherValue) || otherValue != value)
+                {
+                    return false;
+                }
             }
         }
 
@@ -179,6 +219,9 @@ public sealed record UserSettings
         hash.Add(MachineProfiles.Count);
         hash.Add(Machines.Count);
         hash.Add(MachineDisplays.Count);
+        hash.Add(ChipDemoSelected, StringComparer.Ordinal);
+        hash.Add(ChipDemoScenarios.Count);
+        hash.Add(ChipDemoParameters.Count);
 
         foreach (RecentFileEntry entry in RecentFiles)
         {

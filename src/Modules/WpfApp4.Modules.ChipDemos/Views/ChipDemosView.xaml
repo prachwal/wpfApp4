@@ -1,0 +1,254 @@
+<UserControl x:Class="WpfApp4.Views.ChipDemosView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:WpfApp4.Controls;assembly=WpfApp4.Abstractions"
+             xmlns:behaviors="clr-namespace:WpfApp4.Behaviors;assembly=WpfApp4.Abstractions">
+  <!-- DataGrid column headers sit outside the visual tree; the proxy hands them the view model. -->
+  <UserControl.Resources>
+    <behaviors:BindingProxy x:Key="Proxy" Data="{Binding}" />
+  </UserControl.Resources>
+  <DockPanel LastChildFill="True">
+    <controls:PageHeader DockPanel.Dock="Top"
+                         Title="{Binding Title}"
+                         Subtitle="{Binding Loc[ChipDemos_Intro]}"
+                         Margin="0,0,0,10" />
+
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="300" />
+        <ColumnDefinition Width="14" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+
+      <!-- Demo list, grouped by the engine's group. -->
+      <ListBox Grid.Column="0"
+               ItemsSource="{Binding DemosView}"
+               SelectedItem="{Binding Selected, Mode=TwoWay}"
+               ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+        <ListBox.GroupStyle>
+          <GroupStyle>
+            <GroupStyle.HeaderTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding Name}"
+                           Margin="4,8,0,4"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+              </DataTemplate>
+            </GroupStyle.HeaderTemplate>
+          </GroupStyle>
+        </ListBox.GroupStyle>
+        <ListBox.ItemTemplate>
+          <DataTemplate>
+            <Grid Margin="0,3">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="22" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Grid.Column="0" Text="{Binding StatusGlyph}" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1">
+                <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Chip}"
+                           FontSize="12"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+              </StackPanel>
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <!-- Detail of the selected demo: run controls, verdict, parameters and what the demo shows. -->
+      <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+        <StackPanel Visibility="{Binding Selected, Converter={StaticResource NullToVisibilityConverter}}">
+          <TextBlock Text="{Binding Selected.Title}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding Selected.Chip}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+          <TextBlock Text="{Binding Selected.ClockText}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+          <TextBlock Text="{Binding Selected.Description}" TextWrapping="Wrap" Margin="0,6,0,10" />
+
+          <StackPanel Orientation="Horizontal" Margin="0,0,0,6"
+                      Visibility="{Binding Selected.HasScenarios, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <TextBlock Text="{Binding Loc[ChipDemos_Scenario]}" VerticalAlignment="Center" Margin="0,0,8,0" />
+            <ComboBox MinWidth="260"
+                      ItemsSource="{Binding Scenarios}"
+                      SelectedItem="{Binding SelectedScenario, Mode=TwoWay}"
+                      DisplayMemberPath="Title" />
+          </StackPanel>
+          <TextBlock Text="{Binding SelectedScenario.Description}"
+                     TextWrapping="Wrap"
+                     Margin="0,0,0,8"
+                     Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+
+          <WrapPanel Margin="0,0,0,8">
+            <Button Content="{Binding Loc[ChipDemos_Start]}" Command="{Binding StartCommand}" Margin="0,0,6,6" Padding="12,5" />
+            <Button Content="{Binding Loc[ChipDemos_Stop]}" Command="{Binding StopCommand}" Margin="0,0,6,6" Padding="12,5" />
+            <Button Content="{Binding Loc[ChipDemos_Check]}" Command="{Binding CheckCommand}" Margin="0,0,6,6" Padding="12,5" />
+            <Button Content="{Binding Loc[ChipDemos_RunAll]}" Command="{Binding RunAllCommand}" Margin="0,0,6,6" Padding="12,5" />
+          </WrapPanel>
+
+          <TextBlock Text="{Binding Error}"
+                     TextWrapping="Wrap"
+                     Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                     Visibility="{Binding Error, Converter={StaticResource StringToVisibilityConverter}}" />
+
+          <!-- Result -->
+          <TextBlock Text="{Binding Loc[ChipDemos_Result]}" FontWeight="SemiBold" FontSize="14" Margin="0,12,0,4" />
+          <TextBlock Text="{Binding Selected.VerdictText}" TextWrapping="Wrap" Margin="0,0,0,6" />
+          <DataGrid ItemsSource="{Binding Selected.LastVerdict.Checks}"
+                    Visibility="{Binding Selected.HasVerdict, Converter={StaticResource BooleanToVisibilityConverter}}"
+                    AutoGenerateColumns="False"
+                    IsReadOnly="True"
+                    CanUserAddRows="False"
+                    HeadersVisibility="Column"
+                    MaxHeight="220">
+            <DataGrid.Columns>
+              <DataGridCheckBoxColumn Header="{Binding Data.Loc[ChipDemos_ColPassed], Source={StaticResource Proxy}}" Binding="{Binding Passed}" Width="Auto" />
+              <DataGridTextColumn Header="{Binding Data.Loc[ChipDemos_ColName], Source={StaticResource Proxy}}" Binding="{Binding Name}" Width="*" />
+              <DataGridTextColumn Header="{Binding Data.Loc[ChipDemos_ColExpected], Source={StaticResource Proxy}}" Binding="{Binding Expected}" Width="*" />
+              <DataGridTextColumn Header="{Binding Data.Loc[ChipDemos_ColActual], Source={StaticResource Proxy}}" Binding="{Binding Actual}" Width="*" />
+            </DataGrid.Columns>
+          </DataGrid>
+
+          <!-- Parameters -->
+          <TextBlock Text="{Binding Loc[ChipDemos_Parameters]}"
+                     FontWeight="SemiBold"
+                     FontSize="14"
+                     Margin="0,12,0,4"
+                     Visibility="{Binding Selected.HasParameters, Converter={StaticResource BooleanToVisibilityConverter}}" />
+          <ItemsControl ItemsSource="{Binding Parameters}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <StackPanel Margin="0,3">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="220" />
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0"
+                               Text="{Binding Parameter.Label}"
+                               VerticalAlignment="Center"
+                               TextWrapping="Wrap"
+                               Visibility="{Binding IsAction, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
+                    <Slider Grid.Column="1"
+                            Minimum="{Binding Parameter.Min}"
+                            Maximum="{Binding Parameter.Max}"
+                            TickFrequency="{Binding Parameter.Step}"
+                            IsSnapToTickEnabled="True"
+                            Value="{Binding Value, Mode=TwoWay}"
+                            Visibility="{Binding IsNumber, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    <ComboBox Grid.Column="1"
+                              ItemsSource="{Binding Parameter.Choices}"
+                              DisplayMemberPath="Label"
+                              SelectedValuePath="Value"
+                              SelectedValue="{Binding Value, Mode=TwoWay}"
+                              Visibility="{Binding IsChoice, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    <CheckBox Grid.Column="1"
+                              VerticalAlignment="Center"
+                              IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                              Visibility="{Binding IsToggle, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    <Button Grid.Column="1"
+                            HorizontalAlignment="Left"
+                            Content="{Binding Parameter.Label}"
+                            Command="{Binding InvokeCommand}"
+                            Padding="12,4"
+                            Visibility="{Binding IsAction, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    <TextBlock Grid.Column="2"
+                               Text="{Binding Value}"
+                               Margin="8,0,0,0"
+                               VerticalAlignment="Center"
+                               Visibility="{Binding IsAction, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
+                  </Grid>
+                  <TextBlock Text="{Binding Error}"
+                             Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                             TextWrapping="Wrap"
+                             Visibility="{Binding Error, Converter={StaticResource StringToVisibilityConverter}}" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <!-- Register test and signals -->
+          <StackPanel Visibility="{Binding Selected.HasRegisters, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <TextBlock Text="{Binding Loc[ChipDemos_Registers]}" FontWeight="SemiBold" FontSize="14" Margin="0,12,0,4" />
+            <DataGrid ItemsSource="{Binding Snapshot.Registers}"
+                      AutoGenerateColumns="False"
+                      IsReadOnly="True"
+                      CanUserAddRows="False"
+                      MaxHeight="240">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="{Binding Data.Loc[ChipDemos_ColName], Source={StaticResource Proxy}}" Binding="{Binding Name}" Width="*" />
+                <DataGridTextColumn Header="{Binding Data.Loc[ChipDemos_ColOffset], Source={StaticResource Proxy}}" Binding="{Binding Offset}" Width="Auto" />
+                <DataGridTextColumn Header="{Binding Data.Loc[ChipDemos_ColValue], Source={StaticResource Proxy}}" Binding="{Binding Hex}" Width="Auto" />
+                <DataGridTextColumn Header="{Binding Data.Loc[ChipDemos_ColText], Source={StaticResource Proxy}}" Binding="{Binding Text}" Width="2*" />
+              </DataGrid.Columns>
+            </DataGrid>
+          </StackPanel>
+
+          <StackPanel Visibility="{Binding Selected.HasLeds, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <TextBlock Text="{Binding Loc[ChipDemos_Leds]}" FontWeight="SemiBold" FontSize="14" Margin="0,12,0,4" />
+            <ItemsControl ItemsSource="{Binding Snapshot.Leds}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <StackPanel Orientation="Horizontal" Margin="0,0,14,4">
+                    <Ellipse Width="10" Height="10" Margin="0,0,6,0" VerticalAlignment="Center"
+                             Fill="{DynamicResource SystemFillColorSuccessBrush}">
+                      <Ellipse.Style>
+                        <Style TargetType="Ellipse">
+                          <Style.Triggers>
+                            <DataTrigger Binding="{Binding Lit}" Value="False">
+                              <Setter Property="Fill" Value="{DynamicResource TextFillColorDisabledBrush}" />
+                            </DataTrigger>
+                          </Style.Triggers>
+                        </Style>
+                      </Ellipse.Style>
+                    </Ellipse>
+                    <TextBlock Text="{Binding Name}" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+
+          <!-- Waveforms: summaries only; no chart in this version. -->
+          <StackPanel Visibility="{Binding Selected.HasWaveform, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <TextBlock Text="{Binding Loc[ChipDemos_Traces]}" FontWeight="SemiBold" FontSize="14" Margin="0,12,0,4" />
+            <DataGrid ItemsSource="{Binding Traces}"
+                      AutoGenerateColumns="False"
+                      IsReadOnly="True"
+                      CanUserAddRows="False"
+                      MaxHeight="200">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="{Binding Data.Loc[ChipDemos_ColName], Source={StaticResource Proxy}}" Binding="{Binding Name}" Width="*" />
+                <DataGridTextColumn Header="{Binding Data.Loc[ChipDemos_ColMin], Source={StaticResource Proxy}}" Binding="{Binding Min, StringFormat=0.000}" Width="Auto" />
+                <DataGridTextColumn Header="{Binding Data.Loc[ChipDemos_ColMax], Source={StaticResource Proxy}}" Binding="{Binding Max, StringFormat=0.000}" Width="Auto" />
+                <DataGridTextColumn Header="{Binding Data.Loc[ChipDemos_ColRms], Source={StaticResource Proxy}}" Binding="{Binding Rms, StringFormat=0.000}" Width="Auto" />
+                <DataGridTextColumn Header="{Binding Data.Loc[ChipDemos_ColFrequency], Source={StaticResource Proxy}}" Binding="{Binding FrequencyHz, StringFormat=0.0}" Width="Auto" />
+                <DataGridTextColumn Header="{Binding Data.Loc[ChipDemos_ColPeriod], Source={StaticResource Proxy}}" Binding="{Binding PeriodCycles, StringFormat=0.0}" Width="Auto" />
+              </DataGrid.Columns>
+            </DataGrid>
+          </StackPanel>
+
+          <!-- Events, newest first -->
+          <StackPanel Visibility="{Binding Selected.HasEvents, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <TextBlock Text="{Binding Loc[ChipDemos_Events]}" FontWeight="SemiBold" FontSize="14" Margin="0,12,0,4" />
+            <DataGrid ItemsSource="{Binding EventsNewestFirst}"
+                      AutoGenerateColumns="False"
+                      IsReadOnly="True"
+                      CanUserAddRows="False"
+                      MaxHeight="240">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="{Binding Data.Loc[ChipDemos_ColCycle], Source={StaticResource Proxy}}" Binding="{Binding Cycle}" Width="Auto" />
+                <DataGridTextColumn Header="{Binding Data.Loc[ChipDemos_ColSource], Source={StaticResource Proxy}}" Binding="{Binding Source}" Width="Auto" />
+                <DataGridTextColumn Header="{Binding Data.Loc[ChipDemos_ColText], Source={StaticResource Proxy}}" Binding="{Binding Text}" Width="*" />
+              </DataGrid.Columns>
+            </DataGrid>
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+  </DockPanel>
+</UserControl>

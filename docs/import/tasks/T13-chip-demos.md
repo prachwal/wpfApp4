@@ -9,14 +9,14 @@ Przenosić rodzinami; demonstracje układów, których tu nie ma, czekają na sw
 
 ## Rozpoznanie
 
-- [ ] **T13.01** Przeczytany kod i testy źródłowe; spisane, co wpfApp4 już ma i czego nie przenosimy.
-- [ ] **T13.02** `import_drift` przejrzany dla współdzielonych projektów; różniących się plików nie nadpisujemy.
-- [ ] **T13.03** Zakres pierwszej wersji spisany w tym pliku i zaakceptowany przez właściciela.
+- [x] **T13.01** Przeczytany kod i testy źródłowe; spisane, co wpfApp4 już ma i czego nie przenosimy. — _dowód: docs/import/T13-chipdemos.md: 71 demonstracji (44 ręczne, 19 testerów rejestrów, 8 podglądów obrazu), odpowiedniki układów w wpfApp4 i lista tego, czego nie przenosimy; commit 1b1b79e._
+- [x] **T13.02** `import_drift` przejrzany dla współdzielonych projektów; różniących się plików nie nadpisujemy. — _dowód: import_drift przejrzany: różnią się Devices.Pc 9 plików, Devices.C64 17, Devices.Ay 2, Devices.Pokey 1, Machines.Atari800 9; żaden nie jest nadpisywany, silnik demonstracji dopasujemy do API wpfApp4._
+- [x] **T13.03** Zakres pierwszej wersji spisany w tym pliku i zaakceptowany przez właściciela. — _dowód: Zakres w docs/import/T13-chipdemos.md zaakceptowany przez właściciela w panelu pytań 2026-12-03 (etapy 1-3, nowy projekt silnika, IUserSettingsService, CGA/MCGA tak); zapis w sekcji Decyzje właściciela, commit 1b1b79e._
 
 ## Implementacja
 
-- [ ] **T13.04** Silnik demonstracji: biblioteka bez WPF w osobnym projekcie, z przeniesionymi testami.
-- [ ] **T13.05** (bramka) `import_verify` zielone po przeniesieniu biblioteki.
+- [x] **T13.04** Silnik demonstracji: biblioteka bez WPF w osobnym projekcie, z przeniesionymi testami. — _dowód: Projekt src/Emulation/WpfApp4.Emu.ChipDemos (bez WPF) i tests/Emulation/WpfApp4.Emu.ChipDemos.Tests w slnx: 51 testów przechodzi, 18 pominiętych z powodem (demonstracje etapu 3); demonstracje PIT, głośnik PC, PPI, VIA, PIA, tester rejestrów; commit._
+- [x] **T13.05** (bramka) `import_verify` zielone po przeniesieniu biblioteki. — _dowód: import_verify zielone po przeniesieniu biblioteki: build 0 ostrzeżeń i 0 błędów, wszystkie testy, checklista OK (14 maszyn), brak ROM-ów w gicie._
 - [ ] **T13.06** Moduł UI (MVVM, `DynamicResource`, napisy en-US i pl-PL), zarejestrowany w `App:Modules`.
 - [ ] **T13.07** Funkcje widoczne i sterowalne przez MCP aplikacji; kontrakt w `WpfApp4.Abstractions`.
 

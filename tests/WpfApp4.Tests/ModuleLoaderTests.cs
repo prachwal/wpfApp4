@@ -37,6 +37,7 @@ public sealed class ModuleLoaderTests : IDisposable
         ("media", "Media Explorer", @"WpfApp4.Modules.Media\WpfApp4.Modules.Media.dll", 70, "Nav_Media", "\uEDA2", "WpfApp4.ViewModels.MediaViewModel", "pack://application:,,,/WpfApp4.Modules.Media;component/Views/MediaTemplates.xaml", "nav.media"),
         ("terminal", "VT100 Terminal", @"WpfApp4.Modules.Terminal\WpfApp4.Modules.Terminal.dll", 70, null, null, "WpfApp4.Modules.Terminal.ViewModels.TerminalViewModel", "pack://application:,,,/WpfApp4.Modules.Terminal;component/Views/TerminalTemplates.xaml", "nav.terminal"),
         ("pc", "IBM PC", @"WpfApp4.Modules.Pc\WpfApp4.Modules.Pc.dll", 71, "Nav_Pc", "", "WpfApp4.ViewModels.PcViewModel", "pack://application:,,,/WpfApp4.Modules.Pc;component/Resources/PcTemplates.xaml", "nav.pc"),
+        ("chipdemos", "Chip demos", @"WpfApp4.Modules.ChipDemos\WpfApp4.Modules.ChipDemos.dll", 72, null, null, "WpfApp4.Modules.ChipDemos.ViewModels.ChipDemosViewModel", "pack://application:,,,/WpfApp4.Modules.ChipDemos;component/Views/ChipDemosTemplates.xaml", "nav.chipdemos"),
         ("music", "Music Player", @"WpfApp4.Modules.Music\WpfApp4.Modules.Music.dll", 75, "Nav_Music", "\uE8D6", "WpfApp4.ViewModels.MusicViewModel", "pack://application:,,,/WpfApp4.Modules.Music;component/Views/MusicTemplates.xaml", "nav.music"),
         ("serial-devices", "RS-232 devices", @"WpfApp4.Modules.SerialDevices\WpfApp4.Modules.SerialDevices.dll", 90, null, null, null, null, null),
         ("settings", "Settings", @"WpfApp4.Modules.Settings\WpfApp4.Modules.Settings.dll", 100, "Nav_Settings", "\uE713", "WpfApp4.ViewModels.SettingsViewModel", "pack://application:,,,/WpfApp4.Modules.Settings;component/Views/SettingsTemplates.xaml", "nav.settings")
@@ -313,6 +314,6 @@ public sealed class ModuleLoaderTests : IDisposable
         ModuleCatalog catalog = ModuleLoader.LoadModules(configuration, NullLogger.Instance, AppContext.BaseDirectory);
 
         Assert.Equal(ExpectedModules.Length, catalog.LoadedModules.Count);
-        Assert.Equal(["home", "workspace", "diagnostics", "emulator", "amstrad", "msx", "raster-display", "zxspectrum", "kaypro", "atari800", "console6502", "apple1", "cpm", "trs80", "vic20", "plus4", "pet", "media", "terminal", "pc", "music", "serial-devices", "settings"], catalog.LoadedModules.Select(m => m.Id));
+        Assert.Equal(["home", "workspace", "diagnostics", "emulator", "amstrad", "msx", "raster-display", "zxspectrum", "kaypro", "atari800", "console6502", "apple1", "cpm", "trs80", "vic20", "plus4", "pet", "media", "terminal", "pc", "chipdemos", "music", "serial-devices", "settings"], catalog.LoadedModules.Select(m => m.Id));
     }
 }
