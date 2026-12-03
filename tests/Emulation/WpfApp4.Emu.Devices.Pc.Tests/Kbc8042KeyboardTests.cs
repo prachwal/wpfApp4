@@ -173,6 +173,18 @@ public sealed class Kbc8042KeyboardTests
         Assert.False(kbc.TrySendKey(0x1C, false));
     }
 
+    // Regresja z AT: bajt wysłany, gdy w kolejce czekają inne, nie wyprzedza ich (BIOS dostawał kody klawiszy w złej kolejności).
+    [Fact]
+    public void KeyOutput_ShouldKeepOrderWhileEarlierBytesWait()
+    {
+        var kbc = NewKbc();
+        SetCommandByte(kbc, 0x01);
+        Assert.True(kbc.TrySendKey(0x1C, true));
+        Assert.True(kbc.TrySendKey(0x1D, true));
+        Assert.True(kbc.TrySendKey(0x1E, true));
+        Assert.Equal([0x1C, 0x1D, 0x1E], Drain(kbc));
+    }
+
     private static Kbc8042 NewTranslatedKbc()
     {
         var kbc = NewKbc();
