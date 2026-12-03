@@ -268,6 +268,8 @@ public sealed class HardDrive(IHardDiskController controller, string label, int 
     public string? ImageName { get; private set; }
     public string? Description { get; private set; }
     public bool IsWritable => _image?.IsWritable ?? false;
+    /// <summary>Geometria włożonego obrazu (C/H/S); null bez obrazu.</summary>
+    public (int Cylinders, int Heads, int SectorsPerTrack)? Geometry => _image is { } image ? (image.Cylinders, image.Heads, image.SectorsPerTrack) : null;
     public DriveActivity Activity => controller.GetActivity(drive);
 
     public void Insert(string path, bool writable) => Attach(RawHardDiskImage.Open(path, writable), Path.GetFileName(path));

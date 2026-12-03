@@ -691,8 +691,8 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
         _build = new PcBuild(built);
         _build.Bus?.SetJoystick(1, _joystick);
-        SyncFixedDiskTypeUnsafe();
         ReattachMediaUnsafe();
+        SyncFixedDiskTypeUnsafe(); // po podpięciu obrazu: typ CMOS 12h liczy się z jego geometrii
         ReattachTapeUnsafe();
         AttachPrinterToBuildUnsafe();
         return true;

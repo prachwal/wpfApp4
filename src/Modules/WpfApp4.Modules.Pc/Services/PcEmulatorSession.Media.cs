@@ -381,6 +381,26 @@ public sealed partial class PcEmulatorSession
         SyncFixedDiskTypeUnsafe();
     }
 
-    /// <summary>CMOS 12h (AT) zgłasza dysk C tylko z obrazem: BIOS bez dysku czeka na niego w POST (kod 3Eh, zawieszenie).</summary>
-    private void SyncFixedDiskTypeUnsafe() => _build?.At?.Cmos.SetFixedDiskType((byte)(_hardDiskPath is null ? 0 : 0x20));
+    /// <summary>
+    /// CMOS 12h (AT): bez obrazu 0 (BIOS czekałby na dysk w POST, kod 3Eh); z obrazem typ z tabeli BIOS-u zgodny z jego geometrią
+    /// (BIOS sprawdza ostatni cylinder, więc zły typ daje 1790). Geometria bez wpisu w tabeli zostaje przy typie 2 jak dotąd.
+    /// </summary>
+    private void SyncFixedDiskTypeUnsafe()
+    {
+        if (_build?.At is not { } at)
+        {
+            return;
+        }
+
+        byte type = 0;
+        if (_hardDiskPath is not null)
+        {
+            type = _build.HardDisk?.Geometry is { } geometry
+                ? AtFixedDiskTypes.TypeFor(geometry.Cylinders, geometry.Heads, geometry.SectorsPerTrack)
+                : (byte)0;
+            if (type == 0) type = AtFixedDiskTypes.FallbackType;
+        }
+
+        at.Cmos.SetFixedDiskType((byte)(type << 4));
+    }
 }
