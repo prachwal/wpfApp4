@@ -221,4 +221,45 @@ public sealed class RasterDisplayViewModelTests
         Assert.Equal(192, surface.Config.Height);
         Assert.Equal(RasterMonitorMode.MonochromeWhite, surface.Config.MonitorMode);
     }
+
+    [Fact]
+    public void RasterController_SetsPatternFilterCrtAndPacingOnTheViewModelAndSurface()
+    {
+        TripleBufferedRasterSurface surface = new();
+        using RasterDisplayViewModel vm = new(surface, new StubLocalizationService(), new StubPopOutWindowService());
+
+        SetThroughController(vm, c =>
+        {
+            c.Pattern = RasterTestPattern.ScrollingBars;
+            c.FilterMode = RasterFilterMode.SharpBilinear;
+            c.CrtStrength = 40;
+            c.RefreshMode = RasterRefreshMode.Unlimited;
+            c.FrameRateLimit = 24;
+            c.DelayFrames = 5;
+        });
+
+        Assert.Equal(RasterTestPattern.ScrollingBars, vm.SelectedTestPattern);
+        Assert.Equal(RasterFilterMode.SharpBilinear, surface.Config.FilterMode);
+        Assert.Equal(40, surface.Config.CrtStrength);
+        Assert.Equal(RasterRefreshMode.Unlimited, vm.RefreshMode);
+        Assert.Equal(24, vm.FrameRateLimit);
+        Assert.Equal(5, vm.DelayFrames);
+    }
+
+    [Fact]
+    public void RasterController_PlayAndHaltToggleRunning()
+    {
+        TripleBufferedRasterSurface surface = new();
+        using RasterDisplayViewModel vm = new(surface, new StubLocalizationService(), new StubPopOutWindowService());
+
+        SetThroughController(vm, c => c.Play());
+        Assert.True(vm.IsRunning);
+
+        SetThroughController(vm, c => c.Halt());
+        Assert.False(vm.IsRunning);
+    }
+
+    // The controller is the interface the MCP host uses; the helper takes it as a parameter.
+    private static void SetThroughController(RasterDisplayViewModel viewModel, Action<IRasterDisplayController> change) =>
+        change(viewModel);
 }

@@ -563,6 +563,18 @@
   <data name="RasterDisplay_TestPatternLabel" xml:space="preserve">
     <value>Wzorzec testowy</value>
   </data>
+  <data name="RasterDisplay_RefreshModeLabel" xml:space="preserve">
+    <value>Pętla odświeżania</value>
+  </data>
+  <data name="RasterDisplay_FrameRateLabel" xml:space="preserve">
+    <value>Limit FPS</value>
+  </data>
+  <data name="RasterDisplay_DelayFramesLabel" xml:space="preserve">
+    <value>Opóźnienie (klatki)</value>
+  </data>
+  <data name="RasterDisplay_CrtStrengthLabel" xml:space="preserve">
+    <value>Efekt CRT (0-100)</value>
+  </data>
   <data name="RasterDisplay_ApplyButton" xml:space="preserve">
     <value>Zastosuj geometrię</value>
   </data>

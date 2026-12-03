@@ -43,6 +43,7 @@ public sealed class RasterDisplayModule : IAppModule
         services.AddSingleton<IGlyphFontSource, AmstradCpcRomFontSource>();
 
         services.AddSingleton<RasterDisplayViewModel>();
+        services.AddSingleton<IRasterDisplayController>(provider => provider.GetRequiredService<RasterDisplayViewModel>());
         services.AddSingleton(new HomeTabDescriptor(ModuleId, "Nav_RasterDisplay", typeof(RasterDisplayViewModel), 20));
     }
 

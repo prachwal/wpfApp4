@@ -14,7 +14,7 @@ using WpfApp4.ViewModels.Machines;
 
 namespace WpfApp4.ViewModels;
 
-public sealed partial class RasterDisplayViewModel : ViewModelBase, IDisposable
+public sealed partial class RasterDisplayViewModel : ViewModelBase, IRasterDisplayController, IDisposable
 {
     private const int TestPatternsTabIndex = 0;
     private const int GlyphTerminalTabIndex = 1;
@@ -52,6 +52,7 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IDisposable
         Rotations = Enum.GetValues<RasterRotation>();
         MonitorModes = Enum.GetValues<RasterMonitorMode>();
         TestPatterns = Enum.GetValues<RasterTestPattern>();
+        RefreshModes = Enum.GetValues<RasterRefreshMode>();
 
         IEnumerable<IGlyphFontSource> sources = glyphFontSources ??
         [
@@ -130,6 +131,8 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IDisposable
 
     public IReadOnlyList<RasterTestPattern> TestPatterns { get; }
 
+    public IReadOnlyList<RasterRefreshMode> RefreshModes { get; }
+
     public IReadOnlyList<RasterGlyphFont> GlyphFonts { get; }
 
     /// <summary>
@@ -190,6 +193,21 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty]
     public partial bool IsBenchmarkMode { get; set; }
+
+    [ObservableProperty]
+    public partial RasterRefreshMode RefreshMode { get; set; }
+
+    /// <summary>Frames per second when <see cref="RasterRefreshMode.Paced"/>; the generator clamps it to 1..1000.</summary>
+    [ObservableProperty]
+    public partial int FrameRateLimit { get; set; } = 60;
+
+    /// <summary>Frames of delay for <see cref="RasterTestPattern.DelayedScene"/>.</summary>
+    [ObservableProperty]
+    public partial int DelayFrames { get; set; } = 30;
+
+    /// <summary>CRT look strength, 0 (off) to <see cref="RasterDisplayConfig.MaxCrtStrength"/>.</summary>
+    [ObservableProperty]
+    public partial int CrtStrength { get; set; }
 
     [ObservableProperty]
     public partial bool IsPopOutOpen { get; set; }
@@ -345,6 +363,20 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IDisposable
         }
     }
 
+    partial void OnRefreshModeChanged(RasterRefreshMode value) => _generator.RefreshMode = value;
+
+    partial void OnFrameRateLimitChanged(int value) => _generator.FrameRateLimit = value;
+
+    partial void OnDelayFramesChanged(int value) => _generator.DelayFrames = value;
+
+    partial void OnCrtStrengthChanged(int value)
+    {
+        if (!_suppressPresetSync)
+        {
+            ApplyActiveConfiguration();
+        }
+    }
+
     partial void OnIsBenchmarkModeChanged(bool value)
     {
         _generator.BenchmarkMode = value;
@@ -377,7 +409,8 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IDisposable
             CropLeft = CropLeft,
             CropTop = CropTop,
             CropRight = CropRight,
-            CropBottom = CropBottom
+            CropBottom = CropBottom,
+            CrtStrength = CrtStrength
         };
 
         try
@@ -468,6 +501,23 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IDisposable
         }
     }
 
+    // IRasterDisplayController (MCP raster_display). Called on the UI thread by the MCP host.
+    public RasterTestPattern Pattern
+    {
+        get => SelectedTestPattern;
+        set => SelectedTestPattern = value;
+    }
+
+    public RasterFilterMode FilterMode
+    {
+        get => SelectedFilterMode;
+        set => SelectedFilterMode = value;
+    }
+
+    public void Play() => StartPlayback();
+
+    public void Halt() => StopPlayback();
+
     public void RefreshMetrics()
     {
         RasterDisplayMetrics m = Surface.Metrics;
@@ -508,7 +558,10 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IDisposable
 
         try
         {
-            RasterDisplayConfig next = machine.BuildRasterConfig(SelectedScalingMode, SelectedFilterMode, SelectedRotation);
+            RasterDisplayConfig next = machine.BuildRasterConfig(SelectedScalingMode, SelectedFilterMode, SelectedRotation) with
+            {
+                CrtStrength = CrtStrength
+            };
             ValidationMessage = string.Empty;
             Surface.Configure(next);
             UpdateDerivedGeometryText(next);
@@ -599,6 +652,7 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IDisposable
         CropTop = config.CropTop;
         CropRight = config.CropRight;
         CropBottom = config.CropBottom;
+        CrtStrength = config.CrtStrength;
     }
 
     private void UpdateDerivedGeometryText(RasterDisplayConfig config)

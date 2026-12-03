@@ -457,7 +457,21 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     ["includeBase64"] = new JsonObject { ["type"] = "boolean", ["description"] = "Include base64 PNG in response (default true when outputPath is omitted)." }
                 }
             }),
-            BuildToolSchema("logs_read", "Read application logs filtered by minimum or exact LogLevel, time range (fromTimestamp/toTimestamp), category, search query, and offset/limit range.", new JsonObject
+            BuildToolSchema("raster_display", "Control the raster display demo source (Raster Display page): action status, start, stop or set. set changes the pattern, refresh loop, FPS limit, delay (for delayedscene), sampling filter and CRT look; a refused value changes nothing. The response reports the current state and the option lists.", new JsonObject
+            {
+                ["type"] = "object",
+                ["properties"] = new JsonObject
+                {
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(RasterActions.Select(a => (JsonNode?)JsonValue.Create(a)).ToArray()), ["default"] = "status" },
+                    ["pattern"] = new JsonObject { ["type"] = "string", ["enum"] = OptionSchema<RasterTestPattern>(), ["description"] = "set: test pattern." },
+                    ["refreshMode"] = new JsonObject { ["type"] = "string", ["enum"] = OptionSchema<RasterRefreshMode>(), ["description"] = "set: paced (fpsLimit frames a second) or unlimited (no pacing)." },
+                    ["fpsLimit"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = IRasterDisplayController.MaxFrameRateLimit, ["description"] = "set: frames a second when paced (default 60)." },
+                    ["delayFrames"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = IRasterDisplayController.MaxDelayFrames, ["description"] = "set: frames of delay for the delayedscene pattern (default 30)." },
+                    ["filter"] = new JsonObject { ["type"] = "string", ["enum"] = OptionSchema<RasterFilterMode>(), ["description"] = "set: sampling filter; sharpbilinear scales on the CPU to the device size." },
+                    ["crtStrength"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = RasterDisplayConfig.MaxCrtStrength, ["description"] = "set: CRT look (scanlines and colour bleed), 0 = off (default)." }
+                }
+            }),
+            BuildToolSchema("logs_read","Read application logs filtered by minimum or exact LogLevel, time range (fromTimestamp/toTimestamp), category, search query, and offset/limit range.", new JsonObject
             {
                 ["type"] = "object",
                 ["properties"] = new JsonObject
@@ -628,6 +642,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 "file_dialog" => HandleFileDialog(args),
                 "emulator_media" => await RunOnUiAsync(() => HandleEmulatorMedia(args), cancellationToken).ConfigureAwait(false),
                 "emulator_control" => await RunOnUiAsync(() => HandleEmulatorControl(args), cancellationToken).ConfigureAwait(false),
+                "raster_display" => await RunOnUiAsync(() => HandleRasterDisplay(args), cancellationToken).ConfigureAwait(false),
                 _ => throw new KeyNotFoundException($"Unknown MCP tool '{toolName}'.")
             };
 
@@ -1803,8 +1818,144 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             frameVersion = surface.FrameVersion,
             savedPath,
             screenshotBase64 = includeBase64 ? Convert.ToBase64String(pngBytes) : null,
-            metrics = surface.Metrics
+            metrics = surface.Metrics,
+            runtime = _serviceProvider.GetService<IRasterDisplayController>() is { } controller ? RasterDisplayState(controller) : null
         };
+    }
+
+    private object HandleRasterDisplay(JsonObject args)
+    {
+        IRasterDisplayController controller = _serviceProvider.GetService<IRasterDisplayController>()
+            ?? throw new InvalidOperationException("IRasterDisplayController is not registered (RasterDisplay module may not be loaded).");
+
+        string action = GetOptionalString(args, "action") ?? "status";
+        switch (action)
+        {
+            case "status":
+                break;
+
+            case "start":
+                controller.Play();
+                break;
+
+            case "stop":
+                controller.Halt();
+                break;
+
+            case "set":
+                ApplyRasterDisplaySettings(controller, args);
+                break;
+
+            default:
+                throw new ArgumentException($"Parameter 'action' must be one of: {string.Join(", ", RasterActions)}.");
+        }
+
+        return new
+        {
+            success = true,
+            state = RasterDisplayState(controller),
+            options = new
+            {
+                patterns = OptionNames<RasterTestPattern>(),
+                refreshModes = OptionNames<RasterRefreshMode>(),
+                filters = OptionNames<RasterFilterMode>(),
+                fpsLimit = new { min = 1, max = IRasterDisplayController.MaxFrameRateLimit },
+                delayFrames = new { min = 1, max = IRasterDisplayController.MaxDelayFrames },
+                crtStrength = new { min = 0, max = RasterDisplayConfig.MaxCrtStrength }
+            }
+        };
+    }
+
+    private static readonly string[] RasterActions = ["status", "start", "stop", "set"];
+
+    private static void ApplyRasterDisplaySettings(IRasterDisplayController controller, JsonObject args)
+    {
+        string? pattern = GetOptionalString(args, "pattern");
+        string? refreshMode = GetOptionalString(args, "refreshMode");
+        int? fpsLimit = GetOptionalInt(args, "fpsLimit");
+        int? delayFrames = GetOptionalInt(args, "delayFrames");
+        string? filter = GetOptionalString(args, "filter");
+        int? crtStrength = GetOptionalInt(args, "crtStrength");
+
+        if (pattern is null && refreshMode is null && fpsLimit is null && delayFrames is null && filter is null && crtStrength is null)
+        {
+            throw new ArgumentException("raster_display set needs 'pattern', 'refreshMode', 'fpsLimit', 'delayFrames', 'filter' or 'crtStrength'.");
+        }
+
+        // Validate everything before the first change, so a refused call changes nothing.
+        RasterTestPattern? patternValue = pattern is null ? null : ParseOption<RasterTestPattern>(pattern, "pattern");
+        RasterRefreshMode? refreshValue = refreshMode is null ? null : ParseOption<RasterRefreshMode>(refreshMode, "refreshMode");
+        RasterFilterMode? filterValue = filter is null ? null : ParseOption<RasterFilterMode>(filter, "filter");
+        ValidateRasterRange(fpsLimit, "fpsLimit", IRasterDisplayController.MaxFrameRateLimit, min: 1);
+        ValidateRasterRange(delayFrames, "delayFrames", IRasterDisplayController.MaxDelayFrames, min: 1);
+        ValidateRasterRange(crtStrength, "crtStrength", RasterDisplayConfig.MaxCrtStrength);
+
+        if (patternValue is { } p)
+        {
+            controller.Pattern = p;
+        }
+
+        if (refreshValue is { } r)
+        {
+            controller.RefreshMode = r;
+        }
+
+        if (fpsLimit is { } fps)
+        {
+            controller.FrameRateLimit = fps;
+        }
+
+        if (delayFrames is { } delay)
+        {
+            controller.DelayFrames = delay;
+        }
+
+        if (filterValue is { } f)
+        {
+            controller.FilterMode = f;
+        }
+
+        if (crtStrength is { } crt)
+        {
+            controller.CrtStrength = crt;
+        }
+    }
+
+    private static object RasterDisplayState(IRasterDisplayController controller) => new
+    {
+        running = controller.IsRunning,
+        pattern = OptionName(controller.Pattern),
+        refreshMode = OptionName(controller.RefreshMode),
+        fpsLimit = controller.FrameRateLimit,
+        delayFrames = controller.DelayFrames,
+        filter = OptionName(controller.FilterMode),
+        crtStrength = controller.CrtStrength
+    };
+
+    // Option names are the enum names in lower case; the lists come from the enums, so they cannot go stale.
+    private static string OptionName<T>(T value) where T : struct, Enum => value.ToString().ToLowerInvariant();
+
+    private static string[] OptionNames<T>() where T : struct, Enum => Enum.GetNames<T>().Select(n => n.ToLowerInvariant()).ToArray();
+
+    private static JsonArray OptionSchema<T>() where T : struct, Enum =>
+        new(OptionNames<T>().Select(n => (JsonNode?)JsonValue.Create(n)).ToArray());
+
+    private static T ParseOption<T>(string value, string name) where T : struct, Enum
+    {
+        if (Enum.TryParse(value, ignoreCase: true, out T parsed) && Enum.IsDefined(parsed))
+        {
+            return parsed;
+        }
+
+        throw new ArgumentException($"Parameter '{name}' must be one of: {string.Join(", ", OptionNames<T>())}.");
+    }
+
+    private static void ValidateRasterRange(int? value, string name, int max, int min = 0)
+    {
+        if (value is { } v && (v < min || v > max))
+        {
+            throw new ArgumentException($"Parameter '{name}' must be between {min} and {max}.");
+        }
     }
 
     private static void ApplyMonitorModeForCapture(uint[] pixels, RasterMonitorMode mode)

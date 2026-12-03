@@ -20,6 +20,7 @@
   - `emulator_media`: disk, tape, cartridge (`cartridge_insert` / `cartridge_eject`) and ZX Microdrive (`microdrive_insert`, `microdrive_eject`, `microdrive_new`, `microdrive_save`, `microdrive_protect`) operations. Emulator writes stay in memory (`unsavedChanges`) until saved or ejected.
   - A new user-facing emulator feature must also be reachable and observable through these tools, backed by a contract in `EmulatorExtensionContracts.cs`.
   - `screen_screenshot` / `renderer_capture`: capture PNG screenshots of any app window, the desktop screen, or the live `IRasterDisplaySurface` framebuffer (raw or PAR-corrected) with geometry & telemetry.
+  - `raster_display`: the Raster Display page (`status`, `start`, `stop`, `set` with pattern, refreshMode, fpsLimit, delayFrames, filter, crtStrength); allowed values are returned in `options`. `renderer_capture` also reports a `runtime` block.
   - `logs_read`: read application logs filtered by `minLevel` / `exactLevel`, ISO-8601 time range (`fromTimestamp` / `toTimestamp`), `category`, `search`, `offset`, `limit`, and `order`.
 - Fall back to direct file/shell inspection only when the desktop app is not running.
 

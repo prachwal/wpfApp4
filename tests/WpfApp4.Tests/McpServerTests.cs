@@ -21,6 +21,27 @@ namespace WpfApp4.Tests;
 
 public sealed class McpServerTests
 {
+    private sealed class StubRasterController : IRasterDisplayController
+    {
+        public bool IsRunning { get; private set; }
+
+        public RasterTestPattern Pattern { get; set; }
+
+        public RasterRefreshMode RefreshMode { get; set; }
+
+        public int FrameRateLimit { get; set; } = 60;
+
+        public int DelayFrames { get; set; } = 30;
+
+        public RasterFilterMode FilterMode { get; set; }
+
+        public int CrtStrength { get; set; }
+
+        public void Play() => IsRunning = true;
+
+        public void Halt() => IsRunning = false;
+    }
+
     private sealed class StubRasterSurface : IRasterDisplaySurface
     {
         private readonly uint[] _pixels;
@@ -106,7 +127,8 @@ public sealed class McpServerTests
         IReadOnlyList<LogEntry>? logs = null,
         ICommandRegistry? commandRegistry = null,
         IRasterDisplaySurface? rasterSurface = null,
-        IEmulatorRuntimeController? emulator = null)
+        IEmulatorRuntimeController? emulator = null,
+        IRasterDisplayController? rasterController = null)
     {
         AppOptions appOptions = new()
         {
@@ -117,6 +139,11 @@ public sealed class McpServerTests
         if (rasterSurface is not null)
         {
             services.AddSingleton(rasterSurface);
+        }
+
+        if (rasterController is not null)
+        {
+            services.AddSingleton<IRasterDisplayController>(rasterController);
         }
 
         if (emulator is not null)
@@ -907,6 +934,61 @@ public sealed class McpServerTests
         public bool ToggleBreakpoint(ushort address) => true;
         public void ClearBreakpoints() { }
         public IReadOnlyList<ushort> GetBreakpoints() => [];
+    }
+
+    [Fact]
+    public async Task RasterDisplayTool_SetsOptionsAndReportsState()
+    {
+        StubRasterController controller = new();
+        using McpServerHostedService server = CreateServer(rasterController: controller);
+
+        string response = await server.HandleJsonRpcAsync("""
+        {
+          "jsonrpc": "2.0",
+          "id": 30,
+          "method": "tools/call",
+          "params": {
+            "name": "raster_display",
+            "arguments": { "action": "set", "pattern": "delayedscene", "refreshMode": "unlimited", "fpsLimit": 24, "delayFrames": 7, "filter": "sharpbilinear", "crtStrength": 35 }
+          }
+        }
+        """);
+
+        JsonObject root = JsonNode.Parse(response)!.AsObject();
+        Assert.False(root["result"]!["isError"]!.GetValue<bool>());
+        JsonObject payload = JsonNode.Parse(root["result"]!["content"]![0]!["text"]!.GetValue<string>())!.AsObject();
+
+        Assert.Equal(RasterTestPattern.DelayedScene, controller.Pattern);
+        Assert.Equal(RasterRefreshMode.Unlimited, controller.RefreshMode);
+        Assert.Equal(24, controller.FrameRateLimit);
+        Assert.Equal(7, controller.DelayFrames);
+        Assert.Equal(RasterFilterMode.SharpBilinear, controller.FilterMode);
+        Assert.Equal(35, controller.CrtStrength);
+        Assert.Equal("delayedscene", payload["state"]!["pattern"]!.GetValue<string>());
+        Assert.Equal(3, payload["options"]!["filters"]!.AsArray().Count);
+    }
+
+    [Fact]
+    public async Task RasterDisplayTool_RefusesBadValueAndChangesNothing()
+    {
+        StubRasterController controller = new();
+        using McpServerHostedService server = CreateServer(rasterController: controller);
+
+        string response = await server.HandleJsonRpcAsync("""
+        {
+          "jsonrpc": "2.0",
+          "id": 31,
+          "method": "tools/call",
+          "params": {
+            "name": "raster_display",
+            "arguments": { "action": "set", "fpsLimit": 30, "filter": "bogus" }
+          }
+        }
+        """);
+
+        JsonObject root = JsonNode.Parse(response)!.AsObject();
+        Assert.True(root["result"]!["isError"]!.GetValue<bool>());
+        Assert.Equal(60, controller.FrameRateLimit);
     }
 
     [Fact]

@@ -563,6 +563,18 @@
   <data name="RasterDisplay_TestPatternLabel" xml:space="preserve">
     <value>Test pattern</value>
   </data>
+  <data name="RasterDisplay_RefreshModeLabel" xml:space="preserve">
+    <value>Refresh loop</value>
+  </data>
+  <data name="RasterDisplay_FrameRateLabel" xml:space="preserve">
+    <value>FPS limit</value>
+  </data>
+  <data name="RasterDisplay_DelayFramesLabel" xml:space="preserve">
+    <value>Delay (frames)</value>
+  </data>
+  <data name="RasterDisplay_CrtStrengthLabel" xml:space="preserve">
+    <value>CRT look (0-100)</value>
+  </data>
   <data name="RasterDisplay_ApplyButton" xml:space="preserve">
     <value>Apply geometry</value>
   </data>

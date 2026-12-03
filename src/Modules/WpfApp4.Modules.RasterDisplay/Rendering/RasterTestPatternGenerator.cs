@@ -5,33 +5,6 @@ using WpfApp4.RasterDisplay;
 namespace WpfApp4.Modules.RasterDisplay.Rendering;
 
 /// <summary>
-/// Built-in test patterns for verifying pixel geometry (PAR), color format conversion, and frame throughput.
-/// </summary>
-public enum RasterTestPattern
-{
-    /// <summary>
-    /// Animated plasma rendered directly into the BGRA32 write buffer (zero-copy path).
-    /// </summary>
-    PlasmaBgra32 = 0,
-
-    /// <summary>
-    /// Aspect calibration pattern with a PAR-compensated circle, pixel checkerboard, and SMPTE-like bars.
-    /// When pixel geometry is configured accurately, the center circle appears perfectly round.
-    /// </summary>
-    AspectCalibrationGrid = 1,
-
-    /// <summary>
-    /// Animated 8-bit palette-indexed waves exercising the 256-entry LUT expansion path.
-    /// </summary>
-    PaletteCycleIndexed8 = 2,
-
-    /// <summary>
-    /// Animated 16-bit RGB565 gradient exercising the AVX2/SSE2 SIMD expansion path.
-    /// </summary>
-    Rgb565Gradient = 3
-}
-
-/// <summary>
 /// High-performance background test frame generator and uncapped FPS benchmark driver.
 /// Uses precomputed lookup tables and unsafe pointer loops to keep CPU overhead minimal.
 /// </summary>
@@ -52,6 +25,14 @@ internal sealed unsafe class RasterTestPatternGenerator : IDisposable
 
     private volatile int _pattern = (int)RasterTestPattern.AspectCalibrationGrid;
     private volatile bool _benchmarkMode;
+    private volatile int _refreshMode = (int)RasterRefreshMode.Paced;
+    private volatile int _frameRateLimit = 60;
+    private volatile int _delayFrames = 30;
+
+    // Scrolling bars: one bar colour per column (rebuilt when the width changes), and the delay line of whole frames.
+    private uint[] _barColumns = [];
+    private uint[][] _delayRing = [];
+    private int _delayRingPixels;
     private int _frameCounter;
     private bool _disposed;
 
@@ -71,6 +52,26 @@ internal sealed unsafe class RasterTestPatternGenerator : IDisposable
     {
         get => _benchmarkMode;
         set => _benchmarkMode = value;
+    }
+
+    public RasterRefreshMode RefreshMode
+    {
+        get => (RasterRefreshMode)_refreshMode;
+        set => _refreshMode = (int)value;
+    }
+
+    /// <summary>Frames per second when paced (see <see cref="RasterRefreshMode.Paced"/>).</summary>
+    public int FrameRateLimit
+    {
+        get => _frameRateLimit;
+        set => _frameRateLimit = Math.Clamp(value, 1, IRasterDisplayController.MaxFrameRateLimit);
+    }
+
+    /// <summary>Frames of delay for <see cref="RasterTestPattern.DelayedScene"/>.</summary>
+    public int DelayFrames
+    {
+        get => _delayFrames;
+        set => _delayFrames = Math.Clamp(value, 1, IRasterDisplayController.MaxDelayFrames);
     }
 
     public bool IsRunning
@@ -143,7 +144,6 @@ internal sealed unsafe class RasterTestPatternGenerator : IDisposable
 
     private void RunLoop(CancellationToken token)
     {
-        long targetFrameTicks = Stopwatch.Frequency / 60;
         long nextTick = Stopwatch.GetTimestamp();
 
         while (!token.IsCancellationRequested)
@@ -159,12 +159,14 @@ internal sealed unsafe class RasterTestPatternGenerator : IDisposable
                 // Safely skip this stale frame and re-sync on the next iteration.
             }
 
-            if (_benchmarkMode)
+            // Unpaced (benchmark switch or RefreshMode.Unlimited): no sleep. Paced: the frame period comes from the limit.
+            if (_benchmarkMode || (RasterRefreshMode)_refreshMode == RasterRefreshMode.Unlimited)
             {
                 nextTick = Stopwatch.GetTimestamp();
                 continue;
             }
 
+            long targetFrameTicks = Stopwatch.Frequency / _frameRateLimit;
             nextTick += targetFrameTicks;
             long now = Stopwatch.GetTimestamp();
             long remaining = nextTick - now;
@@ -212,6 +214,14 @@ internal sealed unsafe class RasterTestPatternGenerator : IDisposable
 
             case RasterTestPattern.Rgb565Gradient:
                 RenderRgb565Gradient(w, h, frame);
+                break;
+
+            case RasterTestPattern.ScrollingBars:
+                RenderScrollingBars(w, h, frame);
+                break;
+
+            case RasterTestPattern.DelayedScene:
+                RenderDelayedScene(w, h, frame);
                 break;
         }
     }
@@ -410,6 +420,98 @@ internal sealed unsafe class RasterTestPatternGenerator : IDisposable
 
         _disposed = true;
         Stop();
+    }
+
+    // perf-reviewed 2026-12-03: no allocation per frame. The bar column table is rebuilt only when the width changes; a row
+    // is two span copies from that table. The delay line is allocated only when its size or length changes.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private void RenderScrollingBars(int width, int height, int frame)
+    {
+        Span<uint> buffer = _surface.AcquireWriteBuffer();
+        if (buffer.Length < width * height)
+        {
+            return;
+        }
+
+        FillScrollingBars(buffer, width, height, frame);
+        _surface.CommitWriteBuffer();
+    }
+
+    // The delayed scene shows what was written DelayFrames frames ago; the live scene is written into the same slot.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private void RenderDelayedScene(int width, int height, int frame)
+    {
+        int count = width * height;
+        Span<uint> buffer = _surface.AcquireWriteBuffer();
+        if (buffer.Length < count)
+        {
+            return;
+        }
+
+        uint[] slot = SelectDelaySlot(count, frame);
+        slot.AsSpan(0, count).CopyTo(buffer);
+        FillScrollingBars(slot.AsSpan(0, count), width, height, frame);
+        _surface.CommitWriteBuffer();
+    }
+
+    private uint[] SelectDelaySlot(int count, int frame)
+    {
+        int delay = _delayFrames;
+        if (_delayRing.Length != delay || _delayRingPixels != count)
+        {
+            _delayRing = new uint[delay][];
+            for (int i = 0; i < delay; i++)
+            {
+                uint[] slot = GC.AllocateUninitializedArray<uint>(count);
+                slot.AsSpan().Fill(0xFF000000u); // black until the first frames have been written
+                _delayRing[i] = slot;
+            }
+
+            _delayRingPixels = count;
+        }
+
+        return _delayRing[frame % delay];
+    }
+
+    private void FillScrollingBars(Span<uint> target, int width, int height, int frame)
+    {
+        if (_barColumns.Length != width)
+        {
+            _barColumns = BuildBarColumns(width);
+        }
+
+        // Colour bars move left by two pixels a frame; the grey band at the bottom stays still as a reference.
+        int offset = (frame * 2) % width;
+        int barRows = height - Math.Max(1, height / 8);
+        for (int y = 0; y < height; y++)
+        {
+            Span<uint> row = target.Slice(y * width, width);
+            if (y >= barRows)
+            {
+                row.Fill(0xFF3A3F4Bu);
+                continue;
+            }
+
+            _barColumns.AsSpan(offset).CopyTo(row);
+            _barColumns.AsSpan(0, offset).CopyTo(row[(width - offset)..]);
+        }
+    }
+
+    private static uint[] BuildBarColumns(int width)
+    {
+        ReadOnlySpan<uint> colors =
+        [
+            0xFFEBEBEBu, 0xFFEBEB10u, 0xFF10EBEBu, 0xFF10EB10u,
+            0xFFEB10EBu, 0xFFEB1010u, 0xFF1010EBu, 0xFF181818u
+        ];
+
+        uint[] columns = GC.AllocateUninitializedArray<uint>(width);
+        for (int x = 0; x < width; x++)
+        {
+            columns[x] = colors[(int)((long)x * colors.Length / width)];
+        }
+
+        return columns;
     }
 
     private static byte[] CreateSinLut()

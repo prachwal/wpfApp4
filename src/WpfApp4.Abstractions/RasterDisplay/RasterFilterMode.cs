@@ -13,5 +13,11 @@ public enum RasterFilterMode
     /// <summary>
     /// Bilinear interpolation for smoother non-integer scaling.
     /// </summary>
-    Linear = 1
+    Linear = 1,
+
+    /// <summary>
+    /// Sharp bilinear: whole source pixels stay sharp and only a thin seam blends neighbours. The picture is scaled to
+    /// the device size on the CPU, so it costs processor time per frame (see the raster viewport).
+    /// </summary>
+    SharpBilinear = 2
 }

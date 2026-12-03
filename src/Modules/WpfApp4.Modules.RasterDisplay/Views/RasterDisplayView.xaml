@@ -229,6 +229,26 @@
                             SelectedItem="{Binding SelectedTestPattern, Mode=TwoWay}"
                             Margin="0,0,0,12" />
 
+                  <Grid Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="8" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                      <TextBlock Text="{Binding Loc[RasterDisplay_RefreshModeLabel]}" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,4" />
+                      <ComboBox ItemsSource="{Binding RefreshModes}" SelectedItem="{Binding RefreshMode, Mode=TwoWay}" />
+                      <TextBlock Text="{Binding Loc[RasterDisplay_FrameRateLabel]}" FontWeight="SemiBold" FontSize="12" Margin="0,8,0,4" />
+                      <Slider Minimum="1" Maximum="240" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding FrameRateLimit, Mode=TwoWay}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                      <TextBlock Text="{Binding Loc[RasterDisplay_DelayFramesLabel]}" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,4" />
+                      <Slider Minimum="1" Maximum="60" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding DelayFrames, Mode=TwoWay}" />
+                      <TextBlock Text="{Binding Loc[RasterDisplay_CrtStrengthLabel]}" FontWeight="SemiBold" FontSize="12" Margin="0,8,0,4" />
+                      <Slider Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding CrtStrength, Mode=TwoWay}" />
+                    </StackPanel>
+                  </Grid>
+
                   <Button Content="{Binding Loc[RasterDisplay_ApplyButton]}"
                           Command="{Binding ApplyConfigCommand}"
                           HorizontalAlignment="Stretch"

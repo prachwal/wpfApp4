@@ -11,6 +11,7 @@ namespace WpfApp4.Modules.RasterDisplay.Controls;
 /// High-performance WPF viewport control for real-time raster display presentation.
 /// Renders directly via a reused <see cref="WriteableBitmap"/> (Bgr32) synchronized to
 /// <see cref="CompositionTarget.Rendering"/> with zero per-frame managed allocations.
+/// Sharp bilinear draws the bitmap at device size (CPU scaling); the other filters let WPF scale it.
 /// </summary>
 public sealed unsafe class RasterDisplayViewport : FrameworkElement
 {
@@ -22,8 +23,10 @@ public sealed unsafe class RasterDisplayViewport : FrameworkElement
         typeof(RasterDisplayViewport),
         new PropertyMetadata(null, OnSurfaceChanged));
 
+    private readonly RasterSharpScaler _sharpScaler = new();
     private TripleBufferedRasterSurface? _tripleSurface;
     private WriteableBitmap? _bitmap;
+    private uint[] _sourceScratch = [];
     private int _bitmapWidth;
     private int _bitmapHeight;
     private int _lastGeneration;
@@ -106,9 +109,10 @@ public sealed unsafe class RasterDisplayViewport : FrameworkElement
 
     private void ApplyConfigVisuals(RasterDisplayConfig config)
     {
-        BitmapScalingMode scalingMode = config.FilterMode == RasterFilterMode.NearestNeighbor
-            ? BitmapScalingMode.NearestNeighbor
-            : BitmapScalingMode.Linear;
+        // Sharp bilinear and nearest neighbour both give WPF a bitmap of the drawn size or a whole-pixel scale.
+        BitmapScalingMode scalingMode = config.FilterMode == RasterFilterMode.Linear
+            ? BitmapScalingMode.Linear
+            : BitmapScalingMode.NearestNeighbor;
 
         if (RenderOptions.GetBitmapScalingMode(this) != scalingMode)
         {
@@ -193,7 +197,17 @@ public sealed unsafe class RasterDisplayViewport : FrameworkElement
             return;
         }
 
-        bool recreated = EnsureBitmap(outW, outH);
+        bool sharp = config.FilterMode == RasterFilterMode.SharpBilinear && _drawRect.Width > 0.0 && _drawRect.Height > 0.0;
+        int dstW = outW;
+        int dstH = outH;
+        if (sharp)
+        {
+            DpiScale dpi = VisualTreeHelper.GetDpi(this);
+            dstW = Math.Max(1, (int)Math.Round(_drawRect.Width * dpi.DpiScaleX));
+            dstH = Math.Max(1, (int)Math.Round(_drawRect.Height * dpi.DpiScaleY));
+        }
+
+        bool recreated = EnsureBitmap(dstW, dstH);
         if (generation != _lastGeneration || recreated)
         {
             _lastGeneration = generation;
@@ -209,23 +223,16 @@ public sealed unsafe class RasterDisplayViewport : FrameworkElement
             uint* dstPtr = (uint*)bitmap.BackBuffer;
             int dstStridePixels = bitmap.BackBufferStride >> 2;
 
-            PixelBlitter.BlitTransformed(
-                srcPixels,
-                dstPtr,
-                config.Width,
-                config.CropLeft,
-                config.CropTop,
-                config.VisibleWidth,
-                config.VisibleHeight,
-                config.Rotation,
-                dstStridePixels);
-
-            if (config.MonitorMode != RasterMonitorMode.Color)
+            if (sharp)
             {
-                PixelBlitter.ApplyMonitorPhosphor(dstPtr, outW, outH, dstStridePixels, config.MonitorMode);
+                ComposeSharp(srcPixels, config, dstPtr, dstStridePixels, outW, outH, dstW, dstH);
+            }
+            else
+            {
+                ComposeDirect(srcPixels, config, dstPtr, dstStridePixels, outW, outH);
             }
 
-            bitmap.AddDirtyRect(new Int32Rect(0, 0, outW, outH));
+            bitmap.AddDirtyRect(new Int32Rect(0, 0, dstW, dstH));
         }
         finally
         {
@@ -240,6 +247,72 @@ public sealed unsafe class RasterDisplayViewport : FrameworkElement
         if (recreated)
         {
             InvalidateVisual();
+        }
+    }
+
+    // perf-todo: CRT look and phosphor are per-pixel passes that run only when switched on (CrtStrength > 0, a monochrome
+    // monitor); off, they cost one comparison each. Not measured in the app yet (no benchmark run for this change).
+    private static void ComposeDirect(uint* srcPixels, RasterDisplayConfig config, uint* dstPtr, int dstStridePixels, int outW, int outH)
+    {
+        PixelBlitter.BlitTransformed(
+            srcPixels,
+            dstPtr,
+            config.Width,
+            config.CropLeft,
+            config.CropTop,
+            config.VisibleWidth,
+            config.VisibleHeight,
+            config.Rotation,
+            dstStridePixels);
+
+        // The CRT look needs a contiguous destination (WPF gives Bgr32 rows of exactly width pixels).
+        if (config.CrtStrength > 0 && dstStridePixels == outW)
+        {
+            RasterCrtEffect.Apply(new Span<uint>(dstPtr, outW * outH), outW, outH, config.CrtStrength);
+        }
+
+        if (config.MonitorMode != RasterMonitorMode.Color)
+        {
+            PixelBlitter.ApplyMonitorPhosphor(dstPtr, outW, outH, dstStridePixels, config.MonitorMode);
+        }
+    }
+
+    private void ComposeSharp(
+        uint* srcPixels,
+        RasterDisplayConfig config,
+        uint* dstPtr,
+        int dstStridePixels,
+        int outW,
+        int outH,
+        int dstW,
+        int dstH)
+    {
+        int count = outW * outH;
+        if (_sourceScratch.Length < count)
+        {
+            _sourceScratch = GC.AllocateUninitializedArray<uint>(count);
+        }
+
+        fixed (uint* scratch = _sourceScratch)
+        {
+            PixelBlitter.BlitTransformed(
+                srcPixels,
+                scratch,
+                config.Width,
+                config.CropLeft,
+                config.CropTop,
+                config.VisibleWidth,
+                config.VisibleHeight,
+                config.Rotation,
+                outW);
+
+            RasterCrtEffect.Apply(new Span<uint>(scratch, count), outW, outH, config.CrtStrength);
+            _sharpScaler.Scale(scratch, outW, outH, dstPtr, dstW, dstH, dstStridePixels);
+        }
+
+        if (config.MonitorMode != RasterMonitorMode.Color)
+        {
+            PixelBlitter.ApplyMonitorPhosphor(dstPtr, dstW, dstH, dstStridePixels, config.MonitorMode);
         }
     }
 

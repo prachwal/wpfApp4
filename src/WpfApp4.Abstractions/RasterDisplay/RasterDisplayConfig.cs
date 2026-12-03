@@ -35,6 +35,13 @@ public sealed record RasterDisplayConfig
 
     public RasterMonitorMode MonitorMode { get; init; } = RasterMonitorMode.Color;
 
+    public const int MaxCrtStrength = 100;
+
+    /// <summary>
+    /// CRT look strength, 0 (off, default) to <see cref="MaxCrtStrength"/>: scanlines and horizontal colour bleed.
+    /// </summary>
+    public int CrtStrength { get; init; }
+
     /// <summary>
     /// Optional character-cell resolution configuration (e.g. 80×25, 80×24, 40×25) for text-mode screens.
     /// </summary>
@@ -136,6 +143,11 @@ public sealed record RasterDisplayConfig
         if (CropTop + CropBottom >= Height)
         {
             throw new ArgumentOutOfRangeException(nameof(CropBottom), "Vertical crop must leave at least 1 visible pixel.");
+        }
+
+        if (CrtStrength is < 0 or > MaxCrtStrength)
+        {
+            throw new ArgumentOutOfRangeException(nameof(CrtStrength), CrtStrength, $"CrtStrength must be between 0 and {MaxCrtStrength}.");
         }
 
         TextScreen?.Validate();
