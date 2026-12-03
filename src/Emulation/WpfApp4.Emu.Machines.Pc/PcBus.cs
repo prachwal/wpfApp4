@@ -66,8 +66,9 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         bool egaAdapterPresent = false, ReadOnlySpan<byte> egaBiosRom = default, bool xtIdePresent = false,
         ReadOnlySpan<byte> xtIdeRom = default, int xtIdeRomAddress = 0xC8000, bool adLibPresent = false, bool soundBlasterPresent = false,
         bool covoxPresent = false, bool lpt1Present = false, bool gameJoystickPresent = false, bool com1Present = false, bool serialMousePresent = false,
-        bool lptPrinterPresent = false)
+        bool lptPrinterPresent = false, bool vgaAdapterPresent = false)
     {
+        if (vgaAdapterPresent && !egaAdapterPresent) throw new ArgumentException("Karta VGA zastępuje EGA; wymaga egaAdapterPresent.", nameof(vgaAdapterPresent));
         if (covoxPresent && lptPrinterPresent) throw new ArgumentException("Covox i drukarka LPT1 dzielą jeden port 378h; wybierz jedno.");
         if (serialMousePresent && !com1Present) throw new ArgumentException("Mysz szeregowa wymaga COM1.", nameof(serialMousePresent));
         ArgumentOutOfRangeException.ThrowIfLessThan(ramBytes, 16 * 1024);
@@ -96,7 +97,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         if (mdaAdapterPresent || herculesAdapterPresent) _video.SelectAdapter(true);
         if (egaAdapterPresent)
         {
-            Ega = new EgaAdapter(ReadCgaStatus);
+            Ega = vgaAdapterPresent ? new VgaAdapter(ReadCgaStatus) : new EgaAdapter(ReadCgaStatus);
             MapPorts(Ega);
         }
         if (xtIdePresent)

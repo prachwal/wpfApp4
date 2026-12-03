@@ -33,6 +33,12 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     /// <summary>Option ROM karty EGA (C0000h). Bez niego BIOS AT zgłasza 401 i 162: konfiguracja mówi EGA, a karty nie ma.</summary>
     public const string EgaOptionRomFile = "ibm-ega-option.rom";
     public const string EgaRomFolder = "ibm-ega";
+    /// <summary>Option ROM karty VGA (C0000h): Bochs LGPL VGABIOS 0.8a, wariant 8086/286. Lokalny plik, nie w repozytorium (licencja LGPL-2.1).</summary>
+    public const string VgaOptionRomFile = "vgabios-lgpl-8086.bin";
+    public const string VgaRomFolder = "ibm-vga";
+    /// <summary>Font 8x16 tekstu VGA (CP437, 4096 B). Bez pliku tekst rysuje wbudowany font.</summary>
+    public const string VgaFontFile = "VGA9.F16";
+    private const int VgaFontLength = 256 * 16;
     private const int RomLength = 0x2000;
     private const int AtRomLength = 0x10000;
     private const int SliceCycles = 1024;
@@ -43,12 +49,13 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     public const string ErrorNoMachine = "Pc_Error_NoMachine";
     public const string ErrorNoHardDisk = "Pc_Error_NoHardDisk";
     public const string ErrorReadOnlyFile = "Pc_Error_ReadOnlyFile";
+    public const string ErrorNoVgaBios = "Pc_Error_NoVgaBios";
 
     private readonly Lock _sync = new();
     private readonly Func<string, string?> _findRom;
     private readonly string? _cmosDirectory;
     private readonly HashSet<ushort> _breakpoints = [];
-    private readonly PcFrameRenderer _renderer = new(BuiltInRetroFont.Instance);
+    private PcFrameRenderer _renderer = new(BuiltInRetroFont.Instance);
     private readonly string?[] _floppyPaths = new string?[2];
     private readonly bool[] _floppyWritable = new bool[2];
     private readonly WavStreamRecorder _wavRecorder = new();
@@ -130,6 +137,9 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
     /// <summary>Where the BIOS file goes, relative to <c>roms/</c>, for the screen's message.</summary>
     public string BiosLocation => $"{RomFolderName}/{BiosFileName}";
+
+    /// <summary>Where the VGA option ROM goes, relative to <c>roms/</c>, for the screen's message (profile VGA only).</summary>
+    public static string VgaBiosLocation => $"{VgaRomFolder}/{VgaOptionRomFile}";
 
     /// <summary>Whether the BIOS file of the selected profile is in <c>roms/</c>; without it no machine can start.</summary>
     public bool HasBios => RomAvailable(BiosFileName, BiosLength);
@@ -664,13 +674,28 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             return false;
         }
 
+        // Profil VGA: option ROM VGA zamiast EGA. Bez pliku nie ma czego podpiąć pod C0000h, więc maszyna się nie uruchamia.
+        byte[]? vgaRom = null;
+        if (UsesVga)
+        {
+            vgaRom = ReadOptionRom(VgaOptionRomFile);
+            if (vgaRom is null)
+            {
+                LastError = ErrorNoVgaBios;
+                return false;
+            }
+        }
+
+        _renderer = new PcFrameRenderer(TextFont());
         BuiltMachine built;
         if (_profile.IsAt)
         {
-            PcAtHardware atHardware = PcProfiles.AtHardware() with { AdLib = _adLib, SoundBlaster = _soundBlaster, CmosDirectory = _cmosDirectory };
+            PcAtHardware atHardware = PcProfiles.AtHardware(_profile) with { AdLib = _adLib, SoundBlaster = _soundBlaster, CmosDirectory = _cmosDirectory };
             // Dysk C w CMOS 12h dopiero po włożeniu obrazu (InsertHardDisk); bez obrazu BIOS czeka na dysk i wiesza się w POST.
-            ReadOnlyMemory<byte>? egaRom = atHardware.EgaAdapter && ReadEgaOptionRom() is { } ega ? (ReadOnlyMemory<byte>?)ega : null;
-            built = PcAtMachine.Create(PcProfiles.ToMachineProfile(_profile), bios, atHardware, egaRom);
+            ReadOnlyMemory<byte>? videoRom = null;
+            if (vgaRom is not null) videoRom = vgaRom;
+            else if (atHardware.EgaAdapter && ReadEgaOptionRom() is { } ega) videoRom = ega;
+            built = PcAtMachine.Create(PcProfiles.ToMachineProfile(_profile), bios, atHardware, videoRom);
         }
         else
         {
@@ -686,7 +711,8 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
                 LptPrinter = _lptPrinter,
                 Cassette = _cassette,
             };
-            built = PcMachine.Create(PcProfiles.ToMachineProfile(_profile), bios, hardware, default, xtIdeRom);
+            ReadOnlyMemory<byte> videoRom = vgaRom ?? [];
+            built = PcMachine.Create(PcProfiles.ToMachineProfile(_profile), bios, hardware, videoRom, xtIdeRom);
         }
 
         _build = new PcBuild(built);
@@ -709,12 +735,28 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         _build = null;
     }
 
+    private bool UsesVga => _profile.Video == PcVideoCard.Vga;
+
+    /// <summary>Font tekstu: <see cref="VgaFontFile"/> w profilu VGA, a w pozostałych przypadkach (i bez pliku) wbudowany 8x16.</summary>
+    private RasterGlyphFont TextFont()
+    {
+        if (!UsesVga || ReadRom(VgaFontFile, VgaFontLength) is not { } bytes)
+        {
+            return BuiltInRetroFont.Instance;
+        }
+
+        return new RasterGlyphFont("ibm-vga-8x16", "IBM VGA 8x16", "Raw VGA 8x16 (CP437)", VgaFontFile, 8, 16, 256, bytes);
+    }
+
     /// <summary>Option ROM EGA (512 B–40 KiB, jak przyjmuje AtBus) albo null, gdy go nie ma lokalnie.</summary>
-    private byte[]? ReadEgaOptionRom()
+    private byte[]? ReadEgaOptionRom() => ReadOptionRom(EgaOptionRomFile);
+
+    /// <summary>Option ROM o dowolnym rozmiarze mieszczącym się w C0000h–C9FFFh (512 B–40 KiB), albo null, gdy go nie ma lokalnie.</summary>
+    private byte[]? ReadOptionRom(string fileName)
     {
         try
         {
-            return _findRom(EgaOptionRomFile) is { } path && new FileInfo(path).Length is >= 512 and <= 0xA000 ? File.ReadAllBytes(path) : null;
+            return _findRom(fileName) is { } path && new FileInfo(path).Length is >= 512 and <= 0xA000 ? File.ReadAllBytes(path) : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -739,7 +781,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     {
         for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
-            foreach (string folder in (ReadOnlySpan<string>)[RomFolder, AtRomFolder, EgaRomFolder])
+            foreach (string folder in (ReadOnlySpan<string>)[RomFolder, AtRomFolder, EgaRomFolder, VgaRomFolder])
             {
                 string candidate = Path.Combine(directory.FullName, "roms", folder, fileName);
                 if (File.Exists(candidate))

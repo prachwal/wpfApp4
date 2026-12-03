@@ -17,6 +17,7 @@ public enum PcVideoCard
     Mda,
     Hercules,
     Ega,
+    Vga,
 }
 
 /// <summary>Profil komputera: model i karta graficzna. Id jest zapisywane w ustawieniach i w MCP (<c>select_profile</c>).</summary>
@@ -35,10 +36,11 @@ public static class PcProfiles
     public static IReadOnlyList<PcProfile> All { get; } =
     [
         .. new[] { (PcModel.Pc5150, "IBM PC 5150"), (PcModel.Xt5160, "IBM PC/XT 5160") }.SelectMany(model =>
-            new[] { PcVideoCard.Cga, PcVideoCard.Mda, PcVideoCard.Hercules, PcVideoCard.Ega }.Select(video =>
+            new[] { PcVideoCard.Cga, PcVideoCard.Mda, PcVideoCard.Hercules, PcVideoCard.Ega, PcVideoCard.Vga }.Select(video =>
                 new PcProfile(ProfileId(model.Item1, video), model.Item1, video, $"{model.Item2} · {VideoName(video)}"))),
-        // The AT board carries the EGA (PcAtHardware.EgaAdapter); MDA and Hercules are not offered on the AT.
+        // The AT board carries the EGA (PcAtHardware.EgaAdapter) or, in the VGA profile, a VGA card in its place; MDA and Hercules are not offered on the AT.
         new PcProfile(ProfileId(PcModel.At5170, PcVideoCard.Ega), PcModel.At5170, PcVideoCard.Ega, $"IBM PC/AT 5170 · {VideoName(PcVideoCard.Ega)}"),
+        new PcProfile(ProfileId(PcModel.At5170, PcVideoCard.Vga), PcModel.At5170, PcVideoCard.Vga, $"IBM PC/AT 5170 · {VideoName(PcVideoCard.Vga)}"),
     ];
 
     /// <summary>Id profilu: <c>ibm-pc-5150-cga</c>, <c>ibm-pc-xt-5160-hercules</c>, <c>ibm-pc-at-5170-ega</c> itd.</summary>
@@ -62,7 +64,8 @@ public static class PcProfiles
 
     /// <summary>Wyposażenie AT: EGA na płycie, stacja A 1,2 MB, stacja B 1,44 MB, dysk C: na WD1003 (CMOS 12h).</summary>
     /// <summary>Płyta AT: stacja A 1,2 MB, B 1,44 MB; dysk C nie jest zadeklarowany w CMOS, dopóki sesja nie włoży obrazu.</summary>
-    public static PcAtHardware AtHardware() => new(DriveAType: 2, DriveBType: 4, HardDiskInstalled: false);
+    public static PcAtHardware AtHardware(PcProfile? profile = null) =>
+        new(DriveAType: 2, DriveBType: 4, HardDiskInstalled: false, VgaAdapter: profile?.Video == PcVideoCard.Vga);
 
     /// <summary>Sprzęt płyty dla profilu; <paramref name="xtIde"/> to karta dysku twardego w gnieździe (rozszerzenie <c>hdc</c>).</summary>
     public static PcHardware Hardware(PcProfile profile, bool xtIde) => new(
@@ -71,7 +74,8 @@ public static class PcProfiles
         ExactTiming: false,
         MdaAdapter: profile.Video == PcVideoCard.Mda,
         HerculesAdapter: profile.Video == PcVideoCard.Hercules,
-        EgaAdapter: profile.Video == PcVideoCard.Ega,
+        EgaAdapter: profile.Video is PcVideoCard.Ega or PcVideoCard.Vga,
+        VgaAdapter: profile.Video == PcVideoCard.Vga,
         XtIde: xtIde);
 
     private static string VideoName(PcVideoCard video) => video switch
@@ -79,6 +83,7 @@ public static class PcProfiles
         PcVideoCard.Cga => "CGA",
         PcVideoCard.Mda => "MDA",
         PcVideoCard.Hercules => "Hercules",
+        PcVideoCard.Vga => "VGA",
         _ => "EGA",
     };
 }

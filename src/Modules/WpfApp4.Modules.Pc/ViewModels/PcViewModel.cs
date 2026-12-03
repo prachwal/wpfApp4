@@ -400,6 +400,7 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     private string DescribeError(string? error, string path) => error switch
     {
         PcEmulatorSession.ErrorNoMachine => Loc.Format("Pc_RomMissing", _session.BiosLocation),
+        PcEmulatorSession.ErrorNoVgaBios => Loc.Format("Pc_RomMissing", PcEmulatorSession.VgaBiosLocation),
         PcEmulatorSession.ErrorNoHardDisk => Loc.GetString("Pc_Error_NoHardDisk"),
         PcEmulatorSession.ErrorReadOnlyFile => Loc.GetString("Pc_Error_ReadOnlyFile"),
         PcEmulatorSession.ErrorNoCassette => Loc.GetString("Pc_Error_NoCassette"),

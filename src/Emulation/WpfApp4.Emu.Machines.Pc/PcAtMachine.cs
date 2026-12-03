@@ -32,7 +32,7 @@ public static class PcAtMachine
             ramBytes: hardware.RamBytes, profile: profile.Name, cmosStorageDirectory: hardware.CmosDirectory, cpuClockHz: clockHz,
             bios: biosBytes, egaAdapter: hardware.EgaAdapter, egaBios: egaBios, adLib: hardware.AdLib, soundBlaster: hardware.SoundBlaster,
             com1: hardware.Com1, serialMouse: hardware.SerialMouse, ps2Mouse: hardware.Ps2Mouse, mdaAdapter: hardware.MdaAdapter,
-            herculesAdapter: hardware.HerculesAdapter);
+            herculesAdapter: hardware.HerculesAdapter, vgaAdapter: hardware.VgaAdapter);
         // Typ z napędu A (360 KB / 1,2 MB / 720 KB / 1,44 MB); płyty PS/2 z planar-fdc-144 mają zawsze 1,44 MB.
         var planar144 = profile.Board?.Planar?.Contains("planar-fdc-144", StringComparer.Ordinal) == true;
         var floppyType = planar144 ? (byte)4 : hardware.DriveAType;
@@ -121,10 +121,11 @@ public static class PcAtMachine
 /// <param name="SerialMouse">Mysz Microsoft na COM1 (wymaga <see cref="Com1"/>).</param>
 /// <param name="SecondHardDisk">Drugi dysk (D:) na kontrolerze WD1003: bity 0–3 CMOS 12h.</param>
 /// <param name="DriveAType">Wpis typu stacji A w CMOS 10h (1 = 360 KB, 2 = 1,2 MB, 3 = 720 KB, 4 = 1,44 MB).</param>
+/// <param name="VgaAdapter">Karta VGA zamiast EGA (wymaga <see cref="EgaAdapter"/>).</param>
 public sealed record PcAtHardware(int RamBytes = 2 * 1024 * 1024, bool ExactTiming = false, bool EgaAdapter = true, bool DriveB = true,
     bool HardDiskInstalled = false, string? CmosDirectory = null, bool Coprocessor = false, byte DriveAType = 2, byte? DriveBType = null,
     bool SecondHardDisk = false, bool AdLib = false, bool SoundBlaster = false, bool Com1 = false, bool SerialMouse = false,
-    bool Ps2Mouse = false, bool MdaAdapter = false, bool HerculesAdapter = false)
+    bool Ps2Mouse = false, bool MdaAdapter = false, bool HerculesAdapter = false, bool VgaAdapter = false)
 {
     public static PcAtHardware Default { get; } = new();
 }

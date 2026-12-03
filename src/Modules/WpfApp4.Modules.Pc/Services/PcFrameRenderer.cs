@@ -13,7 +13,8 @@ internal sealed class PcFrameRenderer
     private const int Columns = 80;
     private const int Rows = 25;
     private const int CellCount = Columns * Rows;
-    private const int MaxGraphicsCount = 720 * 348;
+    // Hercules 720x348; VGA do 640x480 (karta zgłasza do 600 linii, szerokość do 720).
+    private const int MaxGraphicsCount = 720 * 600;
     private const int Width = PcEmulatorSession.ScreenWidth;
     private const int Height = PcEmulatorSession.ScreenHeight;
     private const uint Background = 0xFF000000;
@@ -32,6 +33,7 @@ internal sealed class PcFrameRenderer
     private readonly ushort[] _attributes = new ushort[CellCount];
     private readonly byte[] _graphics = new byte[MaxGraphicsCount];
     private readonly int[] _columnSource = new int[Width];
+    private readonly uint[] _dacPalette = new uint[256];
 
     public PcFrameRenderer(RasterGlyphFont font)
     {
@@ -147,6 +149,13 @@ internal sealed class PcFrameRenderer
         }
 
         _ = display.CopyGraphicsFrameTo(_graphics.AsSpan(0, count));
+        // VGA: indeksy są wpisami 256-kolorowego DAC (paleta z karty); EGA/CGA: 16 kolorów RGBI.
+        bool dac = display is IPcDacDisplay;
+        if (display is IPcDacDisplay dacDisplay)
+        {
+            dacDisplay.CopyDacPaletteTo(_dacPalette);
+        }
+
         for (int x = 0; x < Width; x++)
         {
             _columnSource[x] = x * sourceWidth / Width;
@@ -161,7 +170,7 @@ internal sealed class PcFrameRenderer
                 byte index = _graphics[sourceRow + _columnSource[x]];
                 bgra[target + x] = monochrome
                     ? (index == 0 ? Background : MonochromeBright)
-                    : Palette[index & 0x0F];
+                    : dac ? _dacPalette[index] : Palette[index & 0x0F];
             }
         }
     }

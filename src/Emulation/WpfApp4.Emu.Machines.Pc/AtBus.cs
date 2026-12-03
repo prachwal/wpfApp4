@@ -48,8 +48,10 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
 
     public AtBus(int ramBytes = 2 * 1024 * 1024, string? profile = null, string? cmosStorageDirectory = null, long cpuClockHz = 6_000_000,
         ReadOnlyMemory<byte>? bios = null, bool egaAdapter = true, ReadOnlyMemory<byte>? egaBios = null, bool adLib = false,
-        bool soundBlaster = false, bool com1 = false, bool serialMouse = false, bool ps2Mouse = false, bool mdaAdapter = false, bool herculesAdapter = false)
+        bool soundBlaster = false, bool com1 = false, bool serialMouse = false, bool ps2Mouse = false, bool mdaAdapter = false, bool herculesAdapter = false,
+        bool vgaAdapter = false)
     {
+        if (vgaAdapter && !egaAdapter) throw new ArgumentException("Karta VGA zastępuje EGA; wymaga egaAdapter.", nameof(vgaAdapter));
         ArgumentOutOfRangeException.ThrowIfLessThan(ramBytes, MinRamBytes);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(ramBytes, MaxRamBytes);
         if (bios is { Length: not (0x10000 or 0x40000) }) throw new ArgumentException("PC BIOS must be exactly 64 KiB or 256 KiB.", nameof(bios));
@@ -86,7 +88,7 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
         if (mdaAdapter || herculesAdapter) Video.SelectAdapter(true);
         CgaCrtc = new Crtc6545();
         MdaCrtc = new Crtc6545();
-        if (egaAdapter) Ega = new EgaAdapter(ReadCgaStatus);
+        if (egaAdapter) Ega = vgaAdapter ? new VgaAdapter(ReadCgaStatus) : new EgaAdapter(ReadCgaStatus);
         Fdc = new Fdc765(new AtFloppyDma(this), () => InterruptController.RequestIrq(6), cpuClockHz, atCompatible: true);
         // Sound Blaster 2.0 zawiera OPL2, więc przy obu kartach działa jedna instancja (jak w PcBus).
         if (soundBlaster)

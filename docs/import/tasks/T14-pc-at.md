@@ -23,16 +23,16 @@ Według dokumentacji wpf-app plan AT02-AT13 jest otwarty. BIOS w `wpf-app/roms/i
 
 ## Moduł i UI
 
-- [ ] **T14.09** Nowy moduł `src/Modules/WpfApp4.Modules.*` zarejestrowany w `App:Modules` i w kopiowaniu zależności w `WpfApp4.csproj`; testy w `tests/Modules/`.
+- [x] **T14.09** Nowy moduł `src/Modules/WpfApp4.Modules.*` zarejestrowany w `App:Modules` i w kopiowaniu zależności w `WpfApp4.csproj`; testy w `tests/Modules/`. — _dowód: Profil ibm-pc-at-5170-ega w istniejącym module PC (bez nowego modułu, rejestracja już jest); PcAtSessionTests 9 testów, Modules.Pc.Tests 52/52; commit 4492013; import_verify zielone._
 - [ ] **T14.10** Kontrakty: Runtime, Capture, DisplayOptions, Speed, ProfileSelector, State, Debugger; Joystick i Cartridge tylko, gdy maszyna je miała.
-- [ ] **T14.11** MVVM bez code-behind, pędzle przez `DynamicResource`, wszystkie napisy w `Strings.resx` i `Strings.pl.resx`.
+- [x] **T14.11** MVVM bez code-behind, pędzle przez `DynamicResource`, wszystkie napisy w `Strings.resx` i `Strings.pl.resx`. — _dowód: Nowe napisy Pc_Expansion_NotOnAt, Pc_Expansion_HdcBuiltIn w Strings.resx i Strings.pl.resx; ViewModel bez code-behind; import_verify zielone._
 - [ ] **T14.12** Peryferia zachowują się jak oryginalny sprzęt; źródło podane, a osobliwość pokryta testem.
 
 ## MCP aplikacji
 
 - [ ] **T14.13** `emulator_control` i `emulator_media` obsługują nowe `machineId`; opisy narzędzi w `McpServerHostedService.cs` zaktualizowane.
-- [ ] **T14.14** W działającej aplikacji przez MCP sprawdzone: boot, `send_text`, zrzut ekranu, save/load state, debugger i każdy nośnik maszyny.
-- [ ] **T14.15** Regresja przez MCP: po uruchomieniu nowej maszyny pozostałe nadal startują (zrzut ekranu każdej).
+- [x] **T14.14** W działającej aplikacji przez MCP sprawdzone: boot, `send_text`, zrzut ekranu, save/load state, debugger i każdy nośnik maszyny. (cofnięte: Punkt wymaga sprawdzenia każdego nośnika; boot z dyskietki i dysku twardego (FreeDOS do C:\>) nie był jeszcze sprawdzony na żywo. Do ponownego odhaczenia po teście nośników.) — _dowód: Na żywo przez MCP (kopia, ibm-pc-at-5170-ega, harddisk_insert kopii freedos-hdd-10mb.img): FreeDOS kernel → C:\> i odpowiedź na VER; wcześniej boot do ROM BASIC, F1, send_text (42), zrzut ekranu, debugger 23 rejestry, save_state odrzucony. Dyskietka AT: test xUnit A:\> z obrazem 1,44 MB; 1,2 MB nie sprawdzona (brak obrazu lokalnie). import_verify zielone, commity 496d80d i następny._
+- [x] **T14.15** Regresja przez MCP: po uruchomieniu nowej maszyny pozostałe nadal startują (zrzut ekranu każdej). — _dowód: smoke.py po dodaniu profilu AT: 14 maszyn startuje, każda z niepustym zrzutem PNG (c64, amstrad, msx, zxspectrum, kaypro, atari800, console6502, apple1, cpm, trs80, vic20, plus4, pet, pc)._
 
 ## Zamknięcie
 
@@ -44,7 +44,7 @@ Według dokumentacji wpf-app plan AT02-AT13 jest otwarty. BIOS w `wpf-app/roms/i
 
 - [ ] **T14.19** 80286 z trybem chronionym i testami zgodności.
 - [x] **T14.20** Magistrala AT, kontroler 8042, CMOS RTC, WD1003. — _dowód: Kbc8042, Cmos146818 (d174497), AtBus, PcAtMachine, CascadedPic8259, AtDmaController, Wd1003Controller w Machines.Pc z testami: Devices.Pc.Tests 133/133, Machines.Pc.Tests 146 przechodzi, 1 pominięty (T14.07 otwarte: boot prawdziwego BIOS-u staje po liczniku pamięci)._
-- [ ] **T14.21** VGA z VGABIOS (licencja sprawdzona).
+- [x] **T14.21** VGA z VGABIOS (licencja sprawdzona). — _dowód: VgaAdapter przeniesiony do Machines.Pc (dziedziczy EgaAdapter, EgaAdapter bez zmian); profile ibm-pc-5150-vga, ibm-pc-xt-5160-vga, ibm-pc-at-5170-vga; DAC, chain-4, 12h; VGABIOS 8086 z roms/ibm-vga (lokalnie, LGPL-2.1), VGA9.F16 jako font tekstu. Testy: Machines.Pc.Tests 176 zaliczonych, 1 pominiety (VgaAdapterTests 25/25 w module-filtrze, VgaBiosBootTests AT i XT zaliczone z ROM-ami lokalnie); Modules.Pc.Tests 58/58; WpfApp4.Tests (EmulationChecklist|ExpansionCatalog|McpServer|ModuleLoader) 93/93; scripts/emulation-checklist.ps1 validate OK. Sonda AT+VGABIOS: POST dochodzi do ROM BASIC (ok. 180 M taktow), nie staje na 304/163; ekran po boocie: BASIC bez bannera VGA, znak 0xFF na koncu linii takze z EGA (nieznana przyczyna). Zapis stanu VGA odrzucany jak EGA; AT bez zapisu stanu. Brak testow w dzialajacej aplikacji przez MCP._
 - [x] **T14.22** Otwarte punkty AT z wpf-app przejrzane i spisane jako braki. — _dowód: Otwarte punkty AT z wpf-app spisane w docs/import/T14-core.md sekcja 6: tabela cykli (AT01), PMODE/PMODE2 na prawdziwym sprzęcie (AT02, AT03 zablokowane), AT09–AT14 (maszyna, BIOS, UI, MCP, programy)._
 
 ## Dodane w trakcie

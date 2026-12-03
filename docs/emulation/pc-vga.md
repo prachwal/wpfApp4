@@ -1,0 +1,43 @@
+# Karta VGA w IBM PC / AT (T14.21)
+
+Profile: `ibm-pc-5150-vga`, `ibm-pc-xt-5160-vga`, `ibm-pc-at-5170-vga`. Karta jest w `PcVideoCard.Vga`, a w sprzęcie `PcHardware.VgaAdapter` / `PcAtHardware.VgaAdapter` (wymaga `EgaAdapter`, czyli zajmuje gniazdo EGA).
+
+## Co jest
+
+- `VgaAdapter` (`src/Emulation/WpfApp4.Emu.Machines.Pc/VgaAdapter.cs`) dziedziczy po `EgaAdapter`: sekwenser, CRTC, kontroler grafiki i atrybutów, pamięć planarna i status 3DAh są wspólne z EGA. `EgaAdapter` bez zmian.
+- Porty DAC 3C6h–3C9h (maska PEL, indeks zapisu i odczytu, składowe R-G-B z auto-inkrementacją). Paleta po resecie: kolory 0–15 jak RGBI (kolor 6 brązowy), 16–231 sześcian, 232–255 szarości.
+- Tryb 13h (320×200, 256 kolorów): chain-4, indeks piksela to wpis DAC. Tryb 12h (640×480, 16 kolorów): planarnie, kolor przez paletę atrybutów. Tryb 03h: tekst jak EGA.
+- Wideo w sesji PC (`PcFrameRenderer`): grafika z palety DAC (`IPcDacDisplay`), tekst z `VGA9.F16` (lokalny plik, 8×16); bez pliku wbudowany font.
+- BIOS VGA: `roms/ibm-vga/vgabios-lgpl-8086.bin`, ładowany pod C0000h jak option ROM EGA. Brak pliku: sesja nie uruchamia maszyny i pokazuje komunikat `Pc_RomMissing` z nazwą pliku (`LastError` = `Pc_Error_NoVgaBios`).
+
+## Licencja i pliki
+
+- VGABIOS to Bochs VGABIOS 0.8a (LGPL-2.1), zbudowany ze źródeł w wariancie 8086 (w wpf-app: `tools/vgabios`). Notatka licencyjna: `roms/ibm-vga/vgabios-lgpl.copyright.txt`.
+- `*.bin`, `VGA9.F16` są tylko lokalne (ignorowane przez Git). Nie dodawać ich do repozytorium.
+
+## Sprawdzone
+
+- Testy bez ROM-ów (`VgaAdapterTests`): DAC (zapis, odczyt, rozwinięcie do 8 bitów), tryb 13h (chain-4, piksel → DAC, maska PEL), tryb 12h (640×480, planarnie), montaż karty w XT (EGA + VGA) i AT, odmowa VGA bez EGA.
+- Testy z ROM-ami (`VgaBiosBootTests`, pomijane bez plików): AT i XT z VGABIOS wypisują banner `VGA/VBE Bios` i ustawiają wektor INT 10h na C000h.
+- Ręczna sonda (nie w repozytorium): AT 5170 + VGABIOS + BIOS płyty. POST przechodzi do ROM BASIC przy ok. 180 M taktów. Nie stoi na 304/163. To samo w AT z kartą EGA.
+
+Ekran po starcie AT z VGABIOS (tekst, po zakończeniu POST; banner znika przed BASIC):
+
+```
+The IBM Personal Computer Basic
+Version C1.10 Copyright IBM Corp 1981
+62940 Bytes free
+Ok
+```
+
+Znak `ÿ` pojawia się na końcu niektórych linii także z kartą EGA, więc to wspólna ścieżka tekstu, a nie VGA. Przyczyna nieznana.
+
+## Czego brak
+
+- Zapis stanu: odmowa (`NotSupported`), jak dla EGA. AT także nie ma zapisu stanu.
+- VESA/SVGA, banki pamięci powyżej 256 KiB, rejestry rozszerzone (Tseng, Trident, S3), 132 kolumny.
+- Przerwanie pionowe (3C2h bit 7), overscan.
+- Tekst 9×16 rysowany jest 8 punktami na znak (9. kolumna pominięta).
+- Mode X, split screen, pixel panning, tryby 04h–06h i 480 linii są w kopii `VgaAdapter` z wpf-app, ale ich testów nie przeniesiono i nie są sprawdzone w wpfApp4.
+- Mono porty 3B4h/3BAh na AT są niedostępne (płyta AT zwraca 0xFF); karta działa w trybie kolorowym.
+- Nie sprawdzone w działającej aplikacji przez MCP.

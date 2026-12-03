@@ -112,10 +112,12 @@ public sealed class PcEmulatorSessionTests : IDisposable
     {
         PcEmulatorSession session = Session(withBios: false);
 
-        Assert.Equal(9, session.Profiles.Count);
-        Assert.Equal(9, session.Profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(12, session.Profiles.Count);
+        Assert.Equal(12, session.Profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count());
         Assert.Contains(session.Profiles, p => p.Id == "ibm-pc-xt-5160-ega");
+        Assert.Contains(session.Profiles, p => p.Id == "ibm-pc-xt-5160-vga");
         Assert.Contains(session.Profiles, p => p.Id == "ibm-pc-at-5170-ega");
+        Assert.Contains(session.Profiles, p => p.Id == "ibm-pc-at-5170-vga");
         Assert.Equal(PcProfilesDefault, session.SelectedProfileId);
     }
 
@@ -130,8 +132,21 @@ public sealed class PcEmulatorSessionTests : IDisposable
         Assert.True(session.SelectProfile("ibm-pc-5150-mda"));
         Assert.Equal("ibm-pc-5150-mda", session.SelectedProfileId);
         Assert.True(session.IsMonochrome);
-        Assert.False(session.SelectProfile("ibm-pc-5150-vga"));
+        Assert.False(session.SelectProfile("ibm-pc-5150-xga"));
         Assert.Equal("ibm-pc-5150-mda", session.SelectedProfileId);
+    }
+
+    [Fact]
+    public void VgaProfile_WithoutVgaBios_ReportsTheMissingRomInsteadOfStarting()
+    {
+        PcEmulatorSession session = Session();
+        Assert.True(session.SelectProfile("ibm-pc-5150-vga"));
+
+        session.PowerCycle();
+
+        Assert.Equal(PcEmulatorSession.ErrorNoVgaBios, session.LastError);
+        Assert.Equal("ibm-vga/vgabios-lgpl-8086.bin", PcEmulatorSession.VgaBiosLocation);
+        Assert.Equal("ibm-vga/vgabios-lgpl-8086.bin", PcEmulatorSession.VgaBiosLocation);
     }
 
     [Fact]
