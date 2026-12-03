@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.RegularExpressions;
+using System.Windows.Input;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Machines.Pc.Configuration;
@@ -147,6 +148,17 @@ public sealed class PcViewModelTests : IDisposable
         _vm.EjectFloppyBCommand.Execute(null);
 
         Assert.Equal(_vm.Loc.GetString("Pc_NoDisk"), _vm.FloppyBText);
+    }
+
+    [Fact]
+    public void FunctionKeys_ShouldBeTakenByTheMachineAndOtherKeysLeftToTheTextPath()
+    {
+        Assert.True(_vm.HandleKeyDown(Key.F1, ModifierKeys.None));
+        _vm.HandleKeyUp(Key.F1);
+        Assert.False(_vm.HandleKeyDown(Key.A, ModifierKeys.None));
+        Assert.Equal(0x3B, PcKeyboardMap.ScanCode(Key.F1));
+        Assert.Equal(0x44, PcKeyboardMap.ScanCode(Key.F10));
+        Assert.Equal(0, PcKeyboardMap.ScanCode(Key.F11));
     }
 }
 

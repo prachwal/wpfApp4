@@ -427,6 +427,17 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
             cpu.RaiseInterrupt(vector);
     }
 
+    /// <summary>
+    /// Klawisz XT z kodem skanowania set 1 (np. F1 = 3Bh): wciśnięcie wysyła kod „make”, puszczenie kod „break” (kod | 80h),
+    /// tak jak klawiatura 83-klawiszowa (IBM PC Technical Reference, tabela kodów skanowania). Kod trafia do kolejki PPI, a BIOS
+    /// czyta go w procedurze INT 09h.
+    /// </summary>
+    public void SetKey(byte scanCode, bool down)
+    {
+        if (scanCode is 0 or 0xFF) return;
+        _ppi.TryEnqueueKeyScanCodes([down ? scanCode : (byte)(scanCode | 0x80)]);
+    }
+
     /// <summary>Wpisuje znak z hosta jako klawisz XT (kody skanowania przez PPI; Ctrl+litera jako Ctrl+klawisz).</summary>
     public void TypeCharacter(byte value)
     {

@@ -312,6 +312,21 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         }
     }
 
+    /// <summary>Presses (<paramref name="down"/>) or releases an XT key by its set 1 scan code (e.g. F1 = 0x3B).</summary>
+    public bool SetKey(byte scanCode, bool down)
+    {
+        lock (_sync)
+        {
+            if (!EnsureBuiltUnsafe())
+            {
+                return false;
+            }
+
+            _build!.Bus.SetKey(scanCode, down);
+            return true;
+        }
+    }
+
     /// <summary>Queues keys for the keyboard; a line feed is dropped, a return presses Enter.</summary>
     public bool TypeText(string text)
     {

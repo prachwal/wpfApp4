@@ -1,7 +1,9 @@
 # T11 · IBM PC 5150 / XT 5160: rdzeń (etap 1)
 
-Status: **częściowo**. Jądro maszyny i układy działają, boot prawdziwego GLaBIOS przechodzi POST i zgłasza brak dyskietki.
-Nie zrobiono: boot do znaku zachęty DOS (brak lokalnej dyskietki 360 KB), karty rozszerzeń, UI i MCP (etap 2).
+Status: **częściowo**. Jądro maszyny i układy działają. Boot prawdziwego GLaBIOS z dyskietką DOS 360 KB dochodzi do `A>`,
+a `VER` pokazuje „Version 3.30” (test `PcDosBootTests`, pomijany bez obrazu). Stacja A przyjmuje obrazy 160 KB–1,44 MB.
+Klawisze F1–F10 trafiają do BIOS-u jako kody set 1 (make/break).
+Nie zrobiono: zapis stanu (zwraca odmowę), pełny zakres testów wideo CGA/MDA, karty rozszerzeń i MCP na pełnym zakresie (etap 2).
 Punkty `import_check` nie są odhaczone (robi je użytkownik).
 
 ## 1. Rozpoznanie (T11.01)
@@ -27,7 +29,7 @@ Testy źródłowe: `test/Emulation/WpfApp.Emu.Tests` (`AllPcProfilesBootTests`, 
 | Element | Gdzie w wpfApp4 | Uwagi |
 |---|---|---|
 | Procesor 8088/8086 | `WpfApp4.Emu.Cpu.I8086` (T10) | `Cpu8086(bus, ports, is8088, exactTiming)`; FPU 8087 nie podłączony w etapie 1 |
-| FDC 765, `FloppyDrive`, `FloppyFormats` (360K/720K/1.44M), `DskImage`, `RawDiskImage` | `WpfApp4.Emu.Devices.C64/Fdc` | już istnieje; nie kopiowano. Dyskietki PC: `FloppyFormats.IbmPcXt` (160–360K), `IbmPcAt` (720K/1.2M/1.44M) |
+| FDC 765, `FloppyDrive`, `FloppyFormats` (160K–1.44M), `DskImage`, `RawDiskImage` | `WpfApp4.Emu.Devices.C64/Fdc` | już istnieje; nie kopiowano. Dyskietki PC: `FloppyFormats.IbmPc` (160 KB–1,44 MB, format z rozmiaru pliku) |
 | CRTC 6545 (CGA/MDA) | `WpfApp4.Emu.Devices.C64/Crtc/Crtc6545.cs` | już istnieje; wersja w wpfApp4 jest nowsza (cache rejestrów) |
 | `ISpeakerSource`, `IPostCodeSource`, `IPortMapped`, `IDevice`, `IBus`, `IPortBus`, `IPcGraphicsDisplay`, `ICgaGraphicsDisplay` | `WpfApp4.Emu.Abstractions` | już są (HostSources.cs identyczne co do treści, różnią się końcami linii) |
 | `Machine`, `MachineTiming`, `MachineProfile`, `BuiltMachine`, `ProfileException` | `WpfApp4.Emu.Runtime` | już są |
@@ -39,8 +41,7 @@ Testy źródłowe: `test/Emulation/WpfApp.Emu.Tests` (`AllPcProfilesBootTests`, 
 
 - `WpfApp4.Emu.Devices.C64` (16 różnych): ponownie użyte `Fdc/FloppyDrive.cs`, `Fdc/RawDiskImage.cs`, `Fdc/Wd1793.cs` różnią się od wpf-app; zostawiono wersję wpfApp4.
 - `WpfApp4.Emu.Abstractions` (5 różnych), `WpfApp4.Emu.Runtime` (1 różny), `WpfApp4.Emu.Cpu.I8086` (0 różnych): nie zmieniano.
-- Żaden współdzielony projekt nie został zmieniony w tym etapie. Jedyna zmiana w plikach wspólnych to dopisanie
-  nowych projektów do `WpfApp4.slnx` i wpisy w `docs/architecture.md`.
+- Żaden współdzielony projekt nie został zmieniony w tym etapie (patrz §7, T11.05 — historia commitów).
 
 ### Co wpf-app ma, a wpfApp4 jeszcze nie (poza zakresem etapu 1)
 
@@ -49,33 +50,41 @@ Testy źródłowe: `test/Emulation/WpfApp.Emu.Tests` (`AllPcProfilesBootTests`, 
 `SoundBlaster`, `AdLibOpl2` (w wpfApp4 jest `Music.AdLib`), `Kbc8042`, `Cmos146818`, `CascadedPic8259`, `AtBus`,
 `EgaAdapter`, `VgaAdapter`, `McgaAdapter`, `PcGamePort`, `PcSerialMouse`, `PcCom1Binding`, `Pc386Machine`, `PcAtMachine`.
 
-## 2. Pliki ROM (T11.03)
+## 2. Pliki ROM i obrazy dyskietek (T11.03)
 
 Lokalny katalog: `roms/ibm-pc-5150/` (w repo jest wpisany w `.gitignore` regułą `**/roms/*`; `git status` tych plików nie
 pokazuje, `git check-ignore` potwierdza). Kopiowanie nie było potrzebne, bo ROM-y już tam leżały.
 
 | Plik | Rozmiar | CRC32 | Rola | Stan |
 |---|---|---|---|---|
-| `ibm-pc-5150-glabios.rom` | 8192 B | `D92D7981` | BIOS GLaBIOS 8 KiB (FE000h) | obecny, używany w teście boot |
+| `ibm-pc-5150-glabios.rom` | 8192 B | `D92D7981` | BIOS GLaBIOS 8 KiB (FE000h) | obecny, używany w testach boot |
 | `ibm-pc-5150-glabios-emu.rom` | 8192 B | `8D3DB8F5` | wariant GLaBIOS (emulatorowy) | obecny, nieużywany |
 | `ibm-pc-5150-original-40k.rom` | 40960 B | – | oryginalny zestaw BASIC + BIOS (F6000h–FFFFFh) | **brak** (w wpf-app jest tylko manifest, bez pliku) |
 | `ibm-pc-cassette-basic-32k.rom` | 32768 B | – | IBM Cassette BASIC | **brak** (tylko manifest) |
 
 Licencja: **GLaBIOS jest na GPLv3**. Plików nie dołączono do repo (są w ignorowanym `roms/`); nie dodawać ich do gita.
 
-Obrazy dyskietek DOS (nie ROM-y, nie kopiowano do repo): lokalnie są `E:\emulators\cpu-vibe-011\...\freedos-1.3-boot-144.img`
-(1,44 MB) i `E:\emulators\personal-007\assets\dos\freedos-1.4-boot-720k.img` (720 KB). Żaden nie jest 360 KB, więc
-dysk XT (`IbmPcXt`) ich nie odczyta. Potrzebna jest dyskietka 360 KB albo tryb napędu AT (zadanie T11.21).
+Obrazy dyskietek (nie ROM-y, nie kopiowano do repo):
+
+- 360 KB: `C:\Users\przem\source\wpf-app\media\dos\packages\pc-dos-3.30\IBM330_1.IMA` (PC DOS 3.30, dysk 1, sygnatura 55AA, OEM „IBM  3.3”).
+  Test `PcDosBootTests` szuka go najpierw w zmiennej środowiskowej `WPFAPP4_PC_DOS360`, potem w tej ścieżce.
+- 720 KB: `E:\emulators\personal-007\assets\dos\freedos-1.4-boot-720k.img` (FreeDOS 1.4).
+- 1,44 MB: `E:\emulators\cpu-vibe-011\tests\CpuVibe.IbmPc5150.Tests\Floppies\freedos-1.3-boot-144.img` (FreeDOS 1.3).
 
 ## 3. Testy
 
 | Projekt | Wynik | Uwagi |
 |---|---|---|
-| `tests/Emulation/WpfApp4.Emu.Devices.Pc.Tests` | 82 zaliczone, 0 pominiętych, 0 niepowodzeń | PIC, PIT, PPI, DMA, głośnik, POST, FDC 765, perf układów |
-| `tests/Emulation/WpfApp4.Emu.Machines.Pc.Tests` | 9 zaliczonych, 0 pominiętych, 0 niepowodzeń | pamięć, klawiatura, POST, perf magistrali, **boot GLaBIOS** |
+| `tests/Emulation/WpfApp4.Emu.Devices.Pc.Tests` | 84 zaliczone, 0 pominiętych, 0 niepowodzeń | PIC, PIT, PPI, DMA, głośnik, POST, FDC 765, perf układów, **720K i 1,44M zapis sektora** (`PcFloppyImageSizesTests`) |
+| `tests/Emulation/WpfApp4.Emu.Machines.Pc.Tests` | 63 zaliczone, 0 pominiętych, 0 niepowodzeń | pamięć, klawiatura, POST, perf magistrali, boot GLaBIOS, **boot DOS 3.30 do `A>` i `VER`** (`PcDosBootTests`), **rozmiary obrazów stacji A** i **F1–F10 make/break** (`PcFloppyAndKeyboardTests`) |
+| `tests/Modules/WpfApp4.Modules.Pc.Tests` | 35 zaliczonych, 0 pominiętych, 0 niepowodzeń | w tym klawisze funkcyjne w `PcViewModel` (`FunctionKeys_…`) |
 
-Boot prawdziwego GLaBIOS (`PcRealBiosTests.Boot_ShouldRunPostAndReportNoDisk`, ROM obecny, test wykonany): ekran
-`GLaBIOS … RAM [640 KB OK] Video [CGA] … Disk Boot Fail`. Czas: ok. 1 s.
+Boot prawdziwego GLaBIOS bez dyskietki (`PcRealBiosTests.Boot_ShouldRunPostAndReportNoDisk`): ekran
+`GLaBIOS … RAM [640 KB OK] Video [CGA] … Disk Boot Fail`.
+
+Boot DOS (`PcDosBootTests`): GLaBIOS nie ma zegara RTC, więc pyta o datę („Enter new date”) i godzinę („Enter new time”).
+Test odpowiada na klawiaturze XT (`01-01-80`, `12:00:00`), potem DOS ładuje się do `A>`. Pierwsza próba z datą `12-03-26`
+dała „Invalid date”; nie zbadano dlaczego (format daty BIOS-u), a `01-01-80` jest przyjęta.
 
 Pominięte z powodu (nie przeniesiono, źródłowe testy zależne od części spoza etapu 1):
 
@@ -96,7 +105,14 @@ Pominięte z powodu (nie przeniesiono, źródłowe testy zależne od części sp
   AdLib/SB/Covox, EGA/VGA/MCGA, RTC, GLaDISK, magnetofon, konsolę terminala (ESC-sekwencje), joystick i mysz szeregową,
   model czasu CGA (wait states) i odświeżania DRAM (`TakeStallCycles`), koprocesor 8087. Wpływ: testy zależne od czasu
   dostępu CGA i odświeżania (timing-accuracy) nie są jeszcze możliwe.
-- Wejście klawiatury: `PcBus.TypeCharacter(byte)` zamiast konsoli. Mapowanie znaków z `wpf-app` zachowane, brak parsowania ESC.
+- Wejście klawiatury: `PcBus.TypeCharacter(byte)` dla znaków i **`PcBus.SetKey(scanCode, down)`** dla klawiszy funkcyjnych
+  (kody set 1: F1 = 3Bh … F10 = 44h, puszczenie = kod | 80h; źródło: IBM PC Technical Reference, tabela kodów klawiatury).
+  Ekran PC (`PcViewModel`, `IConsoleKeyHandler`) wysyła F1–F10 przez `PcEmulatorSession.SetKey`; MCP `keyboard_send` z `toElement`
+  idzie tą samą ścieżką. Strzałki i Alt/Ctrl z hosta nie są mapowane.
+- Stacje A/B: `FloppyFormats.IbmPc` (160 KB–1,44 MB), format z rozmiaru obrazu. Kontroler XT (`atCompatible: false`) nie ma
+  rejestru szybkości, więc obrazy 720 KB i 1,44 MB działają z czasem transmisji 250 kb/s; dane są poprawne.
+- Zapis na dyskietkę idzie tak jak w pozostałych maszynach (`RawDiskImage`): sektor trafia do pliku obrazu przez
+  `MediaFileVersion` (kopia `.bak`, plik zmieniony z zewnątrz nie jest nadpisywany). Nie ma buforu w pamięci do zapisu ręcznego.
 - `PcMachine.Create(profile, bios, hardware)` wymaga BIOS-u (brak `CreateTestBios`). Zegar tylko 4 772 727 Hz.
 - `PcHardware` ma `DriveB`, `RamKb`, `ExactTiming`, `MdaAdapter` (zamiast pełnej listy kart).
 - Konstruktor `Fdc765` w wpfApp4 nie ma nazwanego parametru `atCompatibleFloppyController`; użyto pozycyjnego `false`.
@@ -112,11 +128,26 @@ Oznaczenia `// perf-reviewed 2026-12-02` są w `PcBus`, `Pit8253`, `Ppi8255`. Zm
 - PIT 8253 i PPI 8255, 10 M taktów: 0 B.
 
 Porównania przed/po nie zrobiono: kod przeniesiono bez zmian w gorących ścieżkach, a PcBus jest nowym, odchudzonym jądrem.
+Zmiany tej sesji (`SetKey`, mapowanie klawiszy, wybór formatu stacji) nie są w gorącej pętli; nie mierzono.
 
 ## 6. Następne kroki (poza etapem 1)
 
-1. Boot do `A>`: dyskietka 360 KB (DOS 3.3-like lub FreeDOS 360K) w `roms/ibm-pc-5150/`, lub tryb napędu AT dla 720K/1.44M.
-2. Karty (T12): COM/LPT, XT-IDE, AdLib (`Music.AdLib`), SB, Covox, EGA/CGA-kompatybilne karty, konfiguracja (`Pc.Configuration`).
-3. Interfejs i MCP (T11.09–T11.15), `emulation-checklist.ps1 new` i wiersz w `machines-roadmap.md` (T11.16) przy wpięciu do aplikacji.
-   Do tego czasu maszyna nie jest widoczna w `app_get_state`, więc checklisty nie zmieniano.
+1. Karty (T12): COM/LPT, XT-IDE, AdLib (`Music.AdLib`), SB, Covox, EGA/CGA-kompatybilne karty, konfiguracja (`Pc.Configuration`).
+2. Zapis stanu PC (checklista `saveStatesF5F9`: missing).
+3. Interfejs i MCP (T11.14–T11.15): sprawdzenie w działającej aplikacji (boot, zrzut ekranu, debugger, nośniki).
 4. `import_verify` i `import_check` wykonuje użytkownik.
+
+## 7. Audit otwartych punktów T11 (stan na 2026-12-03, bez odhaczania)
+
+Wszystkie punkty są w `docs/import/tasks/T11-pc-xt-core.md`; odhaczanie zostaje po stronie użytkownika.
+
+| Punkt | Ocena | Dowód (plik) |
+|---|---|---|
+| **T11.05** zmiany we wspólnych projektach tylko dodające, w osobnym commicie; testy wszystkich maszyn zielone | **nie zrobione** | Commit `f727293` (etap 1) zmienił `src/Emulation/WpfApp4.Emu.Abstractions/MediaFileVersion.cs` (38 linii, z usunięciami) i testy `WpfApp4.Tests` (`MachineInstancesTests`, `ModuleLoaderTests`, `ViewModelsTests`) w tym samym commicie co rdzeń. Testów wszystkich maszyn nie uruchomiono (pełny zestaw zabroniony w tej pracy). |
+| **T11.10** kontrakty: Runtime, Capture, DisplayOptions, Speed, ProfileSelector, State, Debugger; Joystick/Cartridge tylko jeśli maszyna je ma | **częściowo** | `src/Modules/WpfApp4.Modules.Pc/ViewModels/PcViewModel.cs` (`IEmulatorJoystickController`, `IConsoleKeyHandler`), baza `src/WpfApp4.Abstractions/ViewModels/RasterMachineViewModel.cs` daje Runtime, Capture, DisplayOptions, Speed, ProfileSelector, State, Debugger. Cartridge nie dotyczy PC (słusznie brak). **State nie działa:** `PcEmulatorSession.SaveState()` rzuca `NotSupportedException` (`PcEmulatorSession.cs`), a checklista ma `saveStatesF5F9: missing`. |
+| **T11.11** MVVM bez code-behind, pędzle `DynamicResource`, napisy w `Strings.resx` i `Strings.pl.resx` | **w większości zrobione** | Brak plików `*.xaml.cs` w `src/Modules/WpfApp4.Modules.Pc`; `Resources/PcTemplates.xaml` używa `DynamicResource` (3 razy), bez kolorów na sztywno. `PcResourceTests` sprawdza klucze w obu plikach zasobów. Komunikaty MCP po angielsku są celowo poza UI (jak w ZX). |
+| **T11.12** peryferia jak w oryginale; źródło podane, osobliwość pokryta testem | **częściowo** | Pokryte testami z podanym źródłem: FDC (`Fdc765Tests`, komentarz „Bochs BIOS”, DOR=0Ch), PIC/PIT/PPI/DMA (testy w `Devices.Pc.Tests`), klawiatura make/break (`PcFloppyAndKeyboardTests`), rozmiary stacji (`PcFloppyImageSizesTests`). Brak testu osobliwości CGA/MDA i brak wejścia z pada hosta (checklista `gamepadJoystickMapping` zostawia to w TODO). |
+| **T11.19** PIC 8259, PIT 8253, PPI 8255, DMA 8237 z testami | **zrobione** (wg testów) | `tests/Emulation/WpfApp4.Emu.Devices.Pc.Tests/`: `Pic8259Tests.cs`, `Pit8253Tests.cs`, `Pit8253CycleInvariantTests.cs`, `Ppi8255Tests.cs`, `Dma8237Tests.cs`; projekt: 84 zaliczone. |
+| **T11.20** CGA i MDA | **częściowo** | Tekst CGA działa w prawdziwym boot-cie (ekran `Video [CGA]` i tekst DOS-u w `PcDosBootTests`). MDA: tylko test okna pamięci (`PcBusTests.Mda_ShouldHideCgaWindow`) i rejestr MDA. Brak testów trybów graficznych CGA i tekstu MDA (`PcVideoGraphicsTests`, `PcVideoText40Tests` nie przeniesione, §3). |
+
+Dodatkowo, z zadania: T11.07 (test boot na prawdziwym ROM-ie z odpowiedzią na polecenie), T11.21 (720K/1.44M z testami zapisu), T11.22 (klawiatura XT, boot DOS z lokalnego obrazu) są zrealizowane w tej sesji i pokryte testami; odhaczenie zostaje po stronie użytkownika.

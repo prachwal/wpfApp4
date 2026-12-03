@@ -67,8 +67,10 @@ public static class PcMachine
         if (bus.GamePort is not null) devices["gameport"] = bus.GamePort;
         return new BuiltMachine(machine, devices);
 
+        // Format rozpoznawany po rozmiarze obrazu (160 KB … 1,44 MB). Kontroler XT nie ma rejestru szybkości transmisji,
+        // więc obrazy 720 KB i 1,44 MB działają z czasem 250 kb/s (bez wpływu na dane).
         FloppyDrive MakeDrive(string label) =>
-            new(bus.Fdc, label == "A" ? 0 : 1, label, FloppyFormats.IbmPcXt) { DriveStandard = "5,25″ · 360 KB" };
+            new(bus.Fdc, label == "A" ? 0 : 1, label, FloppyFormats.IbmPc) { DriveStandard = "5,25″ · 360 KB (obrazy 160 KB–1,44 MB)" };
     }
 
     private static byte[] MapBiosImage(ReadOnlySpan<byte> image)

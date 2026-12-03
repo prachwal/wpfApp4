@@ -1,7 +1,9 @@
 using System.IO;
+using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
+using WpfApp4.Behaviors;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Machines.Pc.Configuration;
@@ -13,7 +15,7 @@ namespace WpfApp4.ViewModels;
 
 /// <summary>IBM PC/XT screen: the shared raster machine screen plus profile, floppy drives, XT-IDE hard disk and cards.</summary>
 public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpansionController, IEmulatorCopyExpansions, IEmulatorHardDiskController,
-    IEmulatorJoystickController
+    IEmulatorJoystickController, IConsoleKeyHandler
 {
     private static readonly IReadOnlyList<int> JoystickPortList = [1];
     private static readonly IReadOnlyList<int> NoJoystickPorts = [];
@@ -23,6 +25,9 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     private readonly IUserSettingsService _settings;
     private readonly WinMmPcmPlayer _audioPlayer;
     private string? _hardDiskError;
+
+    /// <summary>Scan code of the key held down on the screen (0 when none); released with the key or when the screen loses focus.</summary>
+    private byte _heldScanCode;
 
     public PcViewModel(PcEmulatorSession session, IUserSettingsService userSettingsService, ILocalizationService localizationService)
         : base(session, userSettingsService, localizationService, PcExpansions.MachineId, "Nav_Pc", "0000")
@@ -48,6 +53,32 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     protected override void StopAudio() => _audioPlayer.Stop();
 
     protected override void SetAudioPaused(bool paused) => _audioPlayer.SetPaused(paused);
+
+    /// <summary>Function keys F1–F10 go to the XT keyboard as make/break codes; other keys keep the text path.</summary>
+    public bool HandleKeyDown(Key key, ModifierKeys modifiers)
+    {
+        byte scanCode = PcKeyboardMap.ScanCode(key);
+        if (scanCode == 0) return false;
+        if (_heldScanCode == scanCode) return true; // autorepeat systemu: ten sam klawisz jest już wciśnięty
+        ReleaseKeys();
+        _heldScanCode = scanCode;
+        _ = _session.SetKey(scanCode, down: true);
+        return true;
+    }
+
+    public void HandleKeyUp(Key key)
+    {
+        byte scanCode = PcKeyboardMap.ScanCode(key);
+        if (scanCode == 0 || _heldScanCode != scanCode) return;
+        ReleaseKeys();
+    }
+
+    public void ReleaseKeys()
+    {
+        if (_heldScanCode == 0) return;
+        _ = _session.SetKey(_heldScanCode, down: false);
+        _heldScanCode = 0;
+    }
 
     /// <summary>The game port's socket is the only joystick port of the IBM PC (port 1), present while the card is fitted.</summary>
     public IReadOnlyList<int> JoystickPorts => _session.HasGameJoystick ? JoystickPortList : NoJoystickPorts;
