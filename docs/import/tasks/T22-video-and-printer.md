@@ -9,8 +9,8 @@ Braki potwierdzone przeszukaniem kodu wpfApp4 w T00.06; ścieżki źródłowe s�
 
 ## Funkcje
 
-- [ ] **T22.01** Atari: wybór połączenia wideo (kompozyt, S-Video, RGB).
-- [ ] **T22.02** Kaypro: wyjście drukarki do pliku wskazanego przez użytkownika.
+- [x] **T22.01** Atari: wybór połączenia wideo (kompozyt, S-Video, RGB). — _dowód: Wybór połączenia wideo Atari (composite/svideo/rgb): ComboBox w widoku, IEmulatorVideoConnection, MCP set_video_connection z enumem z kodu; 3 nowe testy AtariVideoConnectionTests; verify zielone. RGB i S-Video w rdzeniu renderują tak samo (jak w oryginale). Nie sprawdzone w działającej aplikacji._
+- [x] **T22.02** Kaypro: wyjście drukarki do pliku wskazanego przez użytkownika. — _dowód: Drukarka Kaypro do pliku (dopisywanie): SetPrinterOutputFile, FileDialogs.Show, MCP printer_file_attach/detach, IEmulatorPrinterFileOutput; testy KayproPrinterFileTests i KayproPrinterFileViewModelTests (24/24 w projekcie); verify zielone. Nie sprawdzone w działającej aplikacji._
 - [ ] **T22.03** Regulacje monitora CRT (siła, rozlewanie kolorów, nasycenie PAL/NTSC).
 
 ## Zamknięcie

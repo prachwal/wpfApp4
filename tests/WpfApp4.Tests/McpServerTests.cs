@@ -319,6 +319,15 @@ public sealed class McpServerTests
         Assert.Equal(MonitorPhosphorMode.Amber, emulator.PhosphorMode);
         Assert.Equal("Amber", display["display"]!["phosphorMode"]!.GetValue<string>());
 
+        (bool crtError, JsonObject crt) = await CallToolAsync(server, "emulator_control",
+            """{"action":"set_display","crtStrength":60,"colorBleed":35,"saturation":120}""");
+        Assert.False(crtError);
+        Assert.Equal((60, 35, 120), (emulator.CrtStrength, emulator.ColorBleed, emulator.Saturation));
+        Assert.Equal(60, crt["display"]!["crtStrength"]!.GetValue<int>());
+        Assert.Equal(35, crt["display"]!["colorBleed"]!.GetValue<int>());
+        Assert.Equal(120, crt["display"]!["saturation"]!.GetValue<int>());
+        Assert.True(emulator.ShowScanlines); // untouched by a call that does not name it
+
         (bool speedError, JsonObject speed) = await CallToolAsync(server, "emulator_control", """{"action":"set_speed","speed":"unlimited"}""");
         Assert.False(speedError);
         Assert.True(emulator.IsUnlimitedSpeed);
@@ -332,6 +341,9 @@ public sealed class McpServerTests
     [Theory]
     [InlineData("""{"action":"set_display"}""")]
     [InlineData("""{"action":"set_display","showScanlines":true,"phosphorMode":"pink"}""")]
+    [InlineData("""{"action":"set_display","showScanlines":true,"crtStrength":101}""")]
+    [InlineData("""{"action":"set_display","showScanlines":true,"colorBleed":-1}""")]
+    [InlineData("""{"action":"set_display","showScanlines":true,"saturation":201}""")]
     [InlineData("""{"action":"set_speed","speed":"warp"}""")]
     [InlineData("""{"action":"set_joystick","buttons":["up","jump"]}""")]
     [InlineData("""{"action":"set_joystick","port":7,"buttons":[]}""")]
@@ -850,6 +862,9 @@ public sealed class McpServerTests
         public bool ShowScanlines { get; set; }
         public MonitorPhosphorMode PhosphorMode { get; set; }
         public bool EnableFrameBlending { get; set; }
+        public int CrtStrength { get; set; }
+        public int ColorBleed { get; set; }
+        public int Saturation { get; set; } = 100;
         public bool IsUnlimitedSpeed { get; set; }
         public IReadOnlyList<string> VideoConnectionOptions { get; } = ["rgb", "svideo", "composite"];
         public string VideoConnection { get; private set; } = "svideo";

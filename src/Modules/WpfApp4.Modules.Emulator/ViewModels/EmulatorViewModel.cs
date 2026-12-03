@@ -832,6 +832,11 @@ public sealed partial class EmulatorViewModel :
             InvalidateFrame();
             DispatchUi(PresentFrame);
         }
+        else if (ChangesPicture(propertyName))
+        {
+            InvalidateFrame();
+            DispatchUi(PresentFrame);
+        }
     }
 
     public void SendTextInput(string text) => _ = _session.TypeAscii(text);

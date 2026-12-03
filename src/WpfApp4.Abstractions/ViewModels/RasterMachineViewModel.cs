@@ -397,7 +397,7 @@ public abstract partial class RasterMachineViewModel :
 
     protected override void OnDisplayOptionChanged(string propertyName)
     {
-        if (propertyName is nameof(PhosphorMode) or nameof(EnableFrameBlending))
+        if (ChangesPicture(propertyName))
         {
             Redraw();
         }

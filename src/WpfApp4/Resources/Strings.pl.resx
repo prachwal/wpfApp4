@@ -1156,6 +1156,15 @@
   <data name="Zx_ScanlinesLabel" xml:space="preserve">
     <value>CRT</value>
   </data>
+  <data name="Display_CrtStrengthLabel" xml:space="preserve">
+    <value>Siła CRT</value>
+  </data>
+  <data name="Display_ColorBleedLabel" xml:space="preserve">
+    <value>Rozlewanie barw</value>
+  </data>
+  <data name="Display_SaturationLabel" xml:space="preserve">
+    <value>Nasycenie</value>
+  </data>
   <data name="Emulator_FrameBlendButton" xml:space="preserve">
     <value>Poświata CRT</value>
   </data>

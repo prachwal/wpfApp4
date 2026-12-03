@@ -28,7 +28,8 @@ public interface IEmulatorCaptureController
 }
 
 /// <summary>
-/// Machine-agnostic display post-processing options (CRT scanlines, phosphor filter, and temporal frame blending).
+/// Machine-agnostic display post-processing options (CRT scanlines, phosphor filter, temporal frame blending and the
+/// CRT colour adjustments). Defaults leave the picture unchanged: strength 0 (off), bleed 0, saturation 100.
 /// </summary>
 public interface IEmulatorDisplayOptions
 {
@@ -37,6 +38,15 @@ public interface IEmulatorDisplayOptions
     MonitorPhosphorMode PhosphorMode { get; set; }
 
     bool EnableFrameBlending { get; set; }
+
+    /// <summary>Intensity of the CRT colour effect, 0 (off) to 100. It mixes bleed and saturation into the picture.</summary>
+    int CrtStrength { get; set; }
+
+    /// <summary>Horizontal colour bleed (colour smear), 0 to 100.</summary>
+    int ColorBleed { get; set; }
+
+    /// <summary>Colour saturation in percent, 0 to 200; 100 is unchanged (PAL and NTSC differ mainly here).</summary>
+    int Saturation { get; set; }
 }
 
 /// <summary>

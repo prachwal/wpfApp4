@@ -137,6 +137,24 @@
                         FontSize="11"
                         VerticalAlignment="Center"
                         Margin="0,0,8,0" />
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+            <TextBlock Text="{Binding Loc[Display_CrtStrengthLabel]}" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0" />
+            <Slider AutomationProperties.AutomationId="MachineCrtStrengthSlider"
+                    Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
+                    Value="{Binding CrtStrength, Mode=TwoWay}" Width="70" VerticalAlignment="Center" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+            <TextBlock Text="{Binding Loc[Display_ColorBleedLabel]}" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0" />
+            <Slider AutomationProperties.AutomationId="MachineColorBleedSlider"
+                    Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
+                    Value="{Binding ColorBleed, Mode=TwoWay}" Width="70" VerticalAlignment="Center" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+            <TextBlock Text="{Binding Loc[Display_SaturationLabel]}" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0" />
+            <Slider AutomationProperties.AutomationId="MachineSaturationSlider"
+                    Minimum="0" Maximum="200" TickFrequency="1" IsSnapToTickEnabled="True"
+                    Value="{Binding Saturation, Mode=TwoWay}" Width="70" VerticalAlignment="Center" />
+          </StackPanel>
           <ToggleButton AutomationProperties.AutomationId="MachineDebugToggleButton"
                         Content="{Binding DebuggerButtonText}"
                         IsChecked="{Binding ShowDebugger, Mode=TwoWay}"

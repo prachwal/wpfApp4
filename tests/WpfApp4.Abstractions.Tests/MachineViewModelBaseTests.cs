@@ -260,6 +260,26 @@ public sealed class MachineViewModelBaseTests
     }
 
     [Fact]
+    public void CrtColour_DefaultsLeaveThePicture_AndChangingItRedrawsTheScreen()
+    {
+        using ScreenMachine machine = new();
+        Assert.Equal((0, 0, 100), (machine.CrtStrength, machine.ColorBleed, machine.Saturation));
+
+        machine.OnNavigatedTo();
+        machine.Draw(0xFFFF0000u);
+        Assert.Equal(0xFFFF0000u, machine.ScreenPixel());
+
+        int changesBefore = machine.DisplayChanges;
+        machine.CrtStrength = 100;
+        machine.Saturation = 0;
+        Assert.Equal(changesBefore + 2, machine.DisplayChanges);
+
+        // ScreenMachine overrides the change hook without a redraw, so the next frame shows the new settings.
+        machine.Draw(0xFFFF0000u);
+        Assert.Equal(0xFF4C4C4Cu, machine.ScreenPixel()); // grey of the red's luma
+    }
+
+    [Fact]
     public void InitializingDisplayOptions_DrawsNothing()
     {
         using ScreenMachine machine = new();

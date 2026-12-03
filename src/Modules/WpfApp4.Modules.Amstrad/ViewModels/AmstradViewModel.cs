@@ -803,7 +803,7 @@ public sealed partial class AmstradViewModel :
             InvalidateFrame();
             PresentFrame();
         }
-        else if (propertyName == nameof(EnableFrameBlending))
+        else if (ChangesPicture(propertyName))
         {
             InvalidateFrame();
             PresentFrame();

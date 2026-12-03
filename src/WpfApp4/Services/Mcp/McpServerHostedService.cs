@@ -568,6 +568,9 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     ["showScanlines"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_display: CRT scanlines." },
                     ["frameBlending"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_display: 50/50 CRT frame blending." },
                     ["phosphorMode"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("color", "green", "amber", "monochrome"), ["description"] = "set_display: monitor phosphor." },
+                    ["crtStrength"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = CrtColorFilter.MaxStrength, ["description"] = "set_display: CRT colour effect intensity, 0 = off (default)." },
+                    ["colorBleed"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = CrtColorFilter.MaxBleed, ["description"] = "set_display: horizontal colour bleed, 0 = none (default)." },
+                    ["saturation"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = CrtColorFilter.MaxSaturation, ["description"] = "set_display: colour saturation in percent, 100 = unchanged (default)." },
                     ["videoConnection"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(Enum.GetNames<AtariVideoConnection>().Select(name => (JsonNode?)JsonValue.Create(name.ToLowerInvariant())).ToArray()), ["description"] = "set_video_connection: Atari 800 video connection, one of the enum values (the machine's 'videoConnection' in the response is the current one)." },
                     ["speed"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("realtime", "unlimited"), ["description"] = "set_speed value." },
                     ["expansionId"] = new JsonObject { ["type"] = "string", ["description"] = $"set_expansion: device id from 'expansions' in the response (IBM PC: 'hdc' XT-IDE card, which resets the machine, and 'drive-a-write' / 'drive-b-write' floppy write enable; ZX:'kempston', 'melodik', 'interface1', 'zxnet', 'spectranet', and 'zxprinter' (ZX Printer on 16K/48K/Spectrum+); 'zxprinter' attaches without resetting; Spectranet is a network card on 16K/48K/128K, not with interface1; state in 'spectranet'; its NMI button is the element ZxSpectranetNmiButton; save states are refused while it is fitted); apple1 memory: 'ram8', 'ram16', 'ram32', 'ram48'; cpm: 'drive-a-write' lets programs change files, without a reset, and Centronics printers {CentronicsPrinterExpansionIds}; amstrad: Centronics printers 'printer-fx80'/'printer-fx100'; msx: Centronics printers 'printer-fx80'/'printer-fx100'; trs80: 'expansion-interface', 'ram4', 'ram16', 'ram32', drives 'drive-0'..'drive-3' and their write enable 'drive-0-write'..'drive-3-write', and Centronics printers 'printer-fx80'/'printer-fx100' when the interface is fitted; the inserted disk shows in the drive\'s name; vic20: RAM blocks 'ram-0400', 'ram-2000', 'ram-4000', 'ram-a000' (reset the machine) and 'disk-write' lets SAVE change the .d64, without a reset; plus4: 'disk-write' and the printers, the model is the profile and joystickPorts are 1 and 2; pet: 'printer-mps801'/'printer-mps803' on IEEE-488 primary address 4, plus 'disk-write'; no joystick or cartridge; atari800: 'fujinet' connects SIO to a local FujiNet-PC over NetSIO on UDP 127.0.0.1:9997, state in 'fujiNet'; save states are refused while it is attached; 'printer-fx80' adds an Epson FX-80 on SIO device $40 and takes priority over FujiNet for P:; on the IEC bus ({IecPrinterMachines}, not the exact 1541 mode): a printer, {IecPrinterExpansionIds}, one at a time, no reset, state in 'printer'; not with the exact 1541 mode); c64: {c64ExpansionIds}; save states are refused while a second SID or REU is fitted." },
@@ -841,7 +844,15 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             status = controller.GetStatus(),
             display = display is null
                 ? null
-                : new { showScanlines = display.ShowScanlines, frameBlending = display.EnableFrameBlending, phosphorMode = display.PhosphorMode.ToString() },
+                : new
+                {
+                    showScanlines = display.ShowScanlines,
+                    frameBlending = display.EnableFrameBlending,
+                    phosphorMode = display.PhosphorMode.ToString(),
+                    crtStrength = display.CrtStrength,
+                    colorBleed = display.ColorBleed,
+                    saturation = display.Saturation,
+                },
             speed = controller is IEmulatorSpeedController speedState ? (speedState.IsUnlimitedSpeed ? "unlimited" : "realtime") : null,
             joystickPorts = (controller as IEmulatorJoystickController)?.JoystickPorts,
             serial = DescribeSerial(controller),
@@ -1012,15 +1023,34 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             string other => throw new ArgumentException($"Unsupported phosphorMode '{other}'.")
         };
 
-        if (scanlines is null && blending is null && phosphor is null)
+        int? crtStrength = GetOptionalInt(args, "crtStrength");
+        int? colorBleed = GetOptionalInt(args, "colorBleed");
+        int? saturation = GetOptionalInt(args, "saturation");
+
+        if (scanlines is null && blending is null && phosphor is null && crtStrength is null && colorBleed is null && saturation is null)
         {
-            throw new ArgumentException("set_display needs 'showScanlines', 'frameBlending' or 'phosphorMode'.");
+            throw new ArgumentException("set_display needs 'showScanlines', 'frameBlending', 'phosphorMode', 'crtStrength', 'colorBleed' or 'saturation'.");
         }
+
+        ValidateRange(crtStrength, "crtStrength", CrtColorFilter.MaxStrength);
+        ValidateRange(colorBleed, "colorBleed", CrtColorFilter.MaxBleed);
+        ValidateRange(saturation, "saturation", CrtColorFilter.MaxSaturation);
 
         display.ShowScanlines = scanlines ?? display.ShowScanlines;
         display.EnableFrameBlending = blending ?? display.EnableFrameBlending;
         display.PhosphorMode = phosphor ?? display.PhosphorMode;
+        display.CrtStrength = crtStrength ?? display.CrtStrength;
+        display.ColorBleed = colorBleed ?? display.ColorBleed;
+        display.Saturation = saturation ?? display.Saturation;
         return true;
+
+        static void ValidateRange(int? value, string name, int max)
+        {
+            if (value is { } v && (v < 0 || v > max))
+            {
+                throw new ArgumentException($"Parameter '{name}' must be between 0 and {max}.");
+            }
+        }
     }
 
     private static bool ApplyVideoConnection(IEmulatorRuntimeController controller, string? option)

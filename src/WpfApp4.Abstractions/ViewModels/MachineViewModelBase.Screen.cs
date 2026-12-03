@@ -28,6 +28,16 @@ public abstract partial class MachineViewModelBase
     [ObservableProperty]
     public partial MonitorPhosphorMode PhosphorMode { get; set; }
 
+    /// <summary>CRT colour effect intensity; 0 is off (see <see cref="CrtColorFilter"/>).</summary>
+    [ObservableProperty]
+    public partial int CrtStrength { get; set; }
+
+    [ObservableProperty]
+    public partial int ColorBleed { get; set; }
+
+    [ObservableProperty]
+    public partial int Saturation { get; set; } = CrtColorFilter.NeutralSaturation;
+
     /// <summary>Copies the newest frame when it is newer than <paramref name="version"/>, and updates the version.</summary>
     protected abstract bool TryCopyPublishedFrame(ref long version, ref uint[] destination, out int width, out int height);
 
@@ -46,11 +56,15 @@ public abstract partial class MachineViewModelBase
     /// <summary>A display option changed (not raised by <see cref="InitializeDisplayOptions"/>).</summary>
     protected virtual void OnDisplayOptionChanged(string propertyName)
     {
-        if (propertyName is nameof(PhosphorMode) or nameof(EnableFrameBlending))
+        if (ChangesPicture(propertyName))
         {
             RedrawScreen();
         }
     }
+
+    /// <summary>True for the options that change the picture itself, so the frame must be drawn again.</summary>
+    protected static bool ChangesPicture(string propertyName) =>
+        propertyName is nameof(PhosphorMode) or nameof(EnableFrameBlending) or nameof(CrtStrength) or nameof(ColorBleed) or nameof(Saturation);
 
     /// <summary>Sets the options a machine starts with, without drawing.</summary>
     protected void InitializeDisplayOptions(bool frameBlending, MonitorPhosphorMode phosphorMode)
@@ -107,7 +121,7 @@ public abstract partial class MachineViewModelBase
 
         _frameBlender.Push(_publishedFrame.AsSpan(0, pixelCount), _presentedVersion);
         _frameBlender.Compose(EnableFrameBlending, _presentFrame.AsSpan(0, pixelCount));
-        ApplyPhosphor(_presentFrame.AsSpan(0, pixelCount));
+        ApplyPicture(_presentFrame.AsSpan(0, pixelCount), width);
 
         if (_screenBitmap is null || _screenBitmap.PixelWidth != width || _screenBitmap.PixelHeight != height)
         {
@@ -135,12 +149,14 @@ public abstract partial class MachineViewModelBase
             _frameBlender.Compose(EnableFrameBlending, pixels.AsSpan(0, pixelCount));
         }
 
-        ApplyPhosphor(pixels.AsSpan(0, pixelCount));
+        ApplyPicture(pixels.AsSpan(0, pixelCount), width);
         return true;
     }
 
-    private void ApplyPhosphor(Span<uint> pixels)
+    // CRT colour first, then the monitor tint: a green or amber monitor shows its own colour last.
+    private void ApplyPicture(Span<uint> pixels, int width)
     {
+        CrtColorFilter.Apply(pixels, width, CrtStrength, ColorBleed, Saturation);
         if (FiltersPhosphor(PhosphorMode))
         {
             PngFrameExporter.ApplyPhosphorFilter(pixels, PhosphorMode);
@@ -152,6 +168,12 @@ public abstract partial class MachineViewModelBase
     partial void OnEnableFrameBlendingChanged(bool value) => RaiseDisplayOptionChanged(nameof(EnableFrameBlending));
 
     partial void OnShowScanlinesChanged(bool value) => RaiseDisplayOptionChanged(nameof(ShowScanlines));
+
+    partial void OnCrtStrengthChanged(int value) => RaiseDisplayOptionChanged(nameof(CrtStrength));
+
+    partial void OnColorBleedChanged(int value) => RaiseDisplayOptionChanged(nameof(ColorBleed));
+
+    partial void OnSaturationChanged(int value) => RaiseDisplayOptionChanged(nameof(Saturation));
 
     private void RaiseDisplayOptionChanged(string propertyName)
     {
