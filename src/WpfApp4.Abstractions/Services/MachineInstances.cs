@@ -61,7 +61,11 @@ public sealed class MachineInstances : IDisposable
     private readonly IServiceScopeFactory _scopes;
     private readonly IModuleCatalog _modules;
     private readonly IUserSettingsService _settings;
+    private readonly Dictionary<string, CancellationTokenSource> _pendingDisplaySaves = new(StringComparer.OrdinalIgnoreCase);
     private List<MachineInstance>? _items;
+
+    /// <summary>A slider drag changes the picture many times a second; the copy's options are written once it settles.</summary>
+    private static readonly TimeSpan DisplaySaveDelay = TimeSpan.FromMilliseconds(500);
 
     public MachineInstances(IServiceScopeFactory scopes, IModuleCatalog modules, IUserSettingsService settings)
     {
@@ -125,6 +129,7 @@ public sealed class MachineInstances : IDisposable
         // Power off first: it is where a machine saves what must survive.
         (instance.ViewModel as IEmulatorRuntimeController)?.PowerOff();
         Release(instance);
+        ForgetDisplay(instance.Key);
         Save();
         Changed?.Invoke();
         return true;
@@ -180,6 +185,12 @@ public sealed class MachineInstances : IDisposable
             Save();
         }
 
+        // Before the observer is attached: restoring the picture must not write it back.
+        if (viewModel is IEmulatorDisplayOptions display && _settings.Current.MachineDisplays.TryGetValue(instance.Key, out MachineDisplaySetting? picture))
+        {
+            ApplyDisplay(display, picture);
+        }
+
         viewModel.PropertyChanged += OnMachinePropertyChanged;
         return viewModel;
     }
@@ -233,6 +244,12 @@ public sealed class MachineInstances : IDisposable
             return;
         }
 
+        if (sender is IEmulatorDisplayOptions display && IsDisplayProperty(e.PropertyName))
+        {
+            SaveDisplayLater(instance.Key, new MachineDisplaySetting(
+                display.ShowScanlines, display.EnableFrameBlending, display.PhosphorMode, display.CrtStrength, display.ColorBleed, display.Saturation));
+        }
+
         // Each machine names its profile property differently; all of them start with "Selected".
         if (e.PropertyName?.StartsWith("Selected", StringComparison.Ordinal) == true
             && sender is IEmulatorProfileSelector selector
@@ -253,6 +270,95 @@ public sealed class MachineInstances : IDisposable
                 instance.Expansions = attached;
                 Save();
             }
+        }
+    }
+
+    private static bool IsDisplayProperty(string? name) =>
+        name is nameof(IEmulatorDisplayOptions.ShowScanlines) or nameof(IEmulatorDisplayOptions.EnableFrameBlending)
+            or nameof(IEmulatorDisplayOptions.PhosphorMode) or nameof(IEmulatorDisplayOptions.CrtStrength)
+            or nameof(IEmulatorDisplayOptions.ColorBleed) or nameof(IEmulatorDisplayOptions.Saturation);
+
+    private static void ApplyDisplay(IEmulatorDisplayOptions display, MachineDisplaySetting picture)
+    {
+        display.ShowScanlines = picture.ShowScanlines;
+        display.EnableFrameBlending = picture.EnableFrameBlending;
+        display.PhosphorMode = picture.PhosphorMode;
+        display.CrtStrength = picture.CrtStrength;
+        display.ColorBleed = picture.ColorBleed;
+        display.Saturation = picture.Saturation;
+    }
+
+    /// <summary>UI thread only. The newest picture replaces a pending write for the same copy.</summary>
+    private void SaveDisplayLater(string key, MachineDisplaySetting picture)
+    {
+        if (_pendingDisplaySaves.Remove(key, out CancellationTokenSource? pending))
+        {
+            pending.Cancel();
+        }
+
+        if (_settings.Current.MachineDisplays.TryGetValue(key, out MachineDisplaySetting? saved) && saved == picture)
+        {
+            return;
+        }
+
+        CancellationTokenSource next = new();
+        _pendingDisplaySaves[key] = next;
+        _ = SaveDisplayAsync(key, picture, next.Token);
+    }
+
+    private async Task SaveDisplayAsync(string key, MachineDisplaySetting picture, CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(DisplaySaveDelay, token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        // The token is checked again inside the update: a copy removed meanwhile must not come back.
+        await WriteDisplaysAsync(settings => token.IsCancellationRequested
+            ? settings
+            : settings with { MachineDisplays = WithDisplay(settings.MachineDisplays, key, picture) }).ConfigureAwait(false);
+    }
+
+    /// <summary>UI thread only. A copy that is removed loses its picture, so the next copy with this number starts fresh.</summary>
+    private void ForgetDisplay(string key)
+    {
+        if (_pendingDisplaySaves.Remove(key, out CancellationTokenSource? pending))
+        {
+            pending.Cancel();
+        }
+
+        if (_settings.Current.MachineDisplays.ContainsKey(key))
+        {
+            _ = WriteDisplaysAsync(settings => settings with { MachineDisplays = WithoutDisplay(settings.MachineDisplays, key) });
+        }
+    }
+
+    private static Dictionary<string, MachineDisplaySetting> WithDisplay(Dictionary<string, MachineDisplaySetting> displays, string key, MachineDisplaySetting picture)
+    {
+        Dictionary<string, MachineDisplaySetting> copy = new(displays, StringComparer.OrdinalIgnoreCase) { [key] = picture };
+        return copy;
+    }
+
+    private static Dictionary<string, MachineDisplaySetting> WithoutDisplay(Dictionary<string, MachineDisplaySetting> displays, string key)
+    {
+        Dictionary<string, MachineDisplaySetting> copy = new(displays, StringComparer.OrdinalIgnoreCase);
+        _ = copy.Remove(key);
+        return copy;
+    }
+
+    private async Task WriteDisplaysAsync(Func<UserSettings, UserSettings> updater)
+    {
+        try
+        {
+            _ = await _settings.UpdateAsync(updater).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ObjectDisposedException)
+        {
+            System.Diagnostics.Trace.TraceWarning($"The machine picture was not saved: {exception.Message}");
         }
     }
 

@@ -36,7 +36,12 @@ public sealed class MachineInstancesTests
 
         public Task<UserSettings> UpdateAsync(Func<UserSettings, UserSettings> updater, CancellationToken cancellationToken = default)
         {
-            Current = updater(Current);
+            // Like the real service: display writes come from timers on several threads, so each update reads what was last saved.
+            lock (this)
+            {
+                Current = updater(Current);
+            }
+
             SettingsChanged?.Invoke(this, Current);
             return Task.FromResult(Current);
         }
@@ -177,6 +182,109 @@ public sealed class MachineInstancesTests
         // Unplugging is remembered too, and a removed machine takes its lead with it.
         Assert.True(((IEmulatorExpansionController)restored.Open(restored.Items[0])).SetExpansionAttached("zxnet", false));
         Assert.All(settings.Current.Machines, saved => Assert.Null(saved.Expansions));
+    }
+
+    // The picture is drawn on a UI thread: the view models are made and used on one STA thread, as in the app.
+    [Fact]
+    public void DisplayOptions_AreKeptPerCopy_AndComeBackAfterARestart() => OnSta(() =>
+    {
+        MemorySettings settings = new();
+        MachineDisplaySetting firstPicture;
+        MachineDisplaySetting secondPicture;
+        using (ServiceProvider provider = BuildProvider(settings))
+        {
+            MachineInstances machines = provider.GetRequiredService<MachineInstances>();
+            IEmulatorDisplayOptions first = (IEmulatorDisplayOptions)machines.Open(machines.Add("vic20"));
+            IEmulatorDisplayOptions second = (IEmulatorDisplayOptions)machines.Open(machines.Add("vic20"));
+            first.ShowScanlines = true;
+            first.CrtStrength = 40;
+            second.PhosphorMode = MonitorPhosphorMode.Green;
+            firstPicture = Picture(first);
+            secondPicture = Picture(second);
+            WaitUntil(() => Saved(settings, "vic20") == firstPicture && Saved(settings, "vic20-2") == secondPicture);
+        }
+
+        using ServiceProvider restarted = BuildProvider(settings);
+        MachineInstances restoredMachines = restarted.GetRequiredService<MachineInstances>();
+        Assert.Equal([firstPicture, secondPicture], restoredMachines.Items.Select(item => Picture((IEmulatorDisplayOptions)restoredMachines.Open(item))));
+        Assert.Equal(2, settings.Current.MachineDisplays.Count);
+    });
+
+    [Fact]
+    public void DisplayOptions_DefaultsStayUntilAnOptionChanges() => OnSta(() =>
+    {
+        MemorySettings settings = new();
+        using ServiceProvider provider = BuildProvider(settings);
+        MachineInstances machines = provider.GetRequiredService<MachineInstances>();
+        IEmulatorDisplayOptions machine = (IEmulatorDisplayOptions)machines.Open(machines.Add("vic20"));
+
+        Assert.Equal(new MachineDisplaySetting(false, true, MonitorPhosphorMode.Color, 0, 0, 100), Picture(machine));
+        Assert.Empty(settings.Current.MachineDisplays);
+    });
+
+    [Fact]
+    public void DisplayOptions_OfARemovedCopy_AreForgotten_SoItsNumberStartsFresh() => OnSta(() =>
+    {
+        MemorySettings settings = new();
+        using ServiceProvider provider = BuildProvider(settings);
+        MachineInstances machines = provider.GetRequiredService<MachineInstances>();
+        IEmulatorDisplayOptions first = (IEmulatorDisplayOptions)machines.Open(machines.Add("vic20"));
+        MachineInstance second = machines.Add("vic20");
+        IEmulatorDisplayOptions secondMachine = (IEmulatorDisplayOptions)machines.Open(second);
+        MachineDisplaySetting defaults = Picture(secondMachine);
+        secondMachine.Saturation = 150;
+        WaitUntil(() => Saved(settings, "vic20-2") is not null);
+
+        // Removed before its write settles: the picture must not come back.
+        secondMachine.CrtStrength = 20;
+        Assert.True(machines.Remove(second));
+        first.ShowScanlines = true;
+        WaitUntil(() => Saved(settings, "vic20") is not null);
+        Thread.Sleep(700);
+        Assert.False(settings.Current.MachineDisplays.ContainsKey("vic20-2"));
+
+        MachineInstance reused = machines.Add("vic20");
+        Assert.Equal("vic20-2", reused.Key);
+        Assert.Equal(defaults, Picture((IEmulatorDisplayOptions)machines.Open(reused)));
+    });
+
+    private static MachineDisplaySetting Picture(IEmulatorDisplayOptions display) =>
+        new(display.ShowScanlines, display.EnableFrameBlending, display.PhosphorMode, display.CrtStrength, display.ColorBleed, display.Saturation);
+
+    private static MachineDisplaySetting? Saved(MemorySettings settings, string key) =>
+        settings.Current.MachineDisplays.TryGetValue(key, out MachineDisplaySetting? picture) ? picture : null;
+
+    private static void WaitUntil(Func<bool> condition)
+    {
+        for (int attempt = 0; attempt < 400 && !condition(); attempt++)
+        {
+            Thread.Sleep(50);
+        }
+
+        Assert.True(condition());
+    }
+
+    private static void OnSta(Action test)
+    {
+        Exception? failure = null;
+        Thread thread = new(() =>
+        {
+            try
+            {
+                test();
+            }
+            catch (Exception exception)
+            {
+                failure = exception;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        if (failure is not null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
+        }
     }
 
     [Fact]

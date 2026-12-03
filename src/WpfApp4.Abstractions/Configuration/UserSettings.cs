@@ -7,6 +7,15 @@ namespace WpfApp4.Configuration;
 /// <param name="Expansions">Comma separated ids of the copy's own attached devices (see IEmulatorCopyExpansions), or null.</param>
 public sealed record MachineSetting(string ModuleId, int Number, string? ProfileId = null, string? Expansions = null);
 
+/// <summary>The picture options of one machine copy (see <see cref="IEmulatorDisplayOptions"/>), saved under its copy key.</summary>
+public sealed record MachineDisplaySetting(
+    bool ShowScanlines,
+    bool EnableFrameBlending,
+    MonitorPhosphorMode PhosphorMode,
+    int CrtStrength,
+    int ColorBleed,
+    int Saturation);
+
 public sealed record UserSettings
 {
     public const int MinAutoSaveSeconds = 5;
@@ -57,6 +66,10 @@ public sealed record UserSettings
     [SuppressMessage("Usage", "CA2227:Collection properties should be read only", Justification = "JSON-serializable user settings collection.")]
     public List<MachineSetting> Machines { get; set; } = [];
 
+    /// <summary>Picture options per machine copy, keyed by its copy key ("c64", "c64-2"); an entry is removed with its copy.</summary>
+    [SuppressMessage("Usage", "CA2227:Collection properties should be read only", Justification = "JSON-serializable user settings dictionary.")]
+    public Dictionary<string, MachineDisplaySetting> MachineDisplays { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
     [SuppressMessage("Design", "CA1002:Do not expose generic lists", Justification = "JSON-serializable user settings collection.")]
     [SuppressMessage("Usage", "CA2227:Collection properties should be read only", Justification = "JSON-serializable user settings collection.")]
     public List<RecentFileEntry> RecentFiles { get; set; } = [];
@@ -99,6 +112,8 @@ public sealed record UserSettings
             && NestedDictionariesEqual(ControllerTargetMappings, other.ControllerTargetMappings)
             && DictionariesEqual(MachineProfiles, other.MachineProfiles)
             && Machines.SequenceEqual(other.Machines)
+            && MachineDisplays.Count == other.MachineDisplays.Count
+            && MachineDisplays.All(pair => other.MachineDisplays.TryGetValue(pair.Key, out MachineDisplaySetting? value) && pair.Value == value)
             && RecentFiles.SequenceEqual(other.RecentFiles);
     }
 
@@ -162,6 +177,7 @@ public sealed record UserSettings
         hash.Add(ControllerTargetMappings.Count);
         hash.Add(MachineProfiles.Count);
         hash.Add(Machines.Count);
+        hash.Add(MachineDisplays.Count);
 
         foreach (RecentFileEntry entry in RecentFiles)
         {
