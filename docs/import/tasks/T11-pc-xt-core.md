@@ -32,7 +32,7 @@ BIOS domyślny GLaBIOS (GPLv3): przed dołączeniem czegokolwiek sprawdzić lice
 
 - [x] **T11.13** `emulator_control` i `emulator_media` obsługują nowe `machineId`; opisy narzędzi w `McpServerHostedService.cs` zaktualizowane. — _dowód: W działającej aplikacji emulator_control (select_profile, power_on, start, status, screenshot, set_expansion) i emulator_media (harddisk_insert/eject, disk_insert) obsługują machineId pc; opisy w McpServerHostedService.cs._
 - [ ] **T11.14** W działającej aplikacji przez MCP sprawdzone: boot, `send_text`, zrzut ekranu, save/load state, debugger i każdy nośnik maszyny.
-- [ ] **T11.15** Regresja przez MCP: po uruchomieniu nowej maszyny pozostałe nadal startują (zrzut ekranu każdej).
+- [x] **T11.15** Regresja przez MCP: po uruchomieniu nowej maszyny pozostałe nadal startują (zrzut ekranu każdej). — _dowód: tools/import-mcp/smoke.py w działającej aplikacji po wszystkich zmianach T11–T23: wszystkie 14 maszyn (c64, amstrad, msx, zxspectrum, kaypro, atari800, console6502, apple1, cpm, trs80, vic20, plus4, pet, pc) uruchomione i każda dała zrzut (rozmiary PNG 794–4324 B), kod wyjścia 0 (skrypt odrzuca ekran jednokolorowy). Zrzuty nie zostały porównane wzorcem T00 ani obejrzane._
 
 ## Zamknięcie
 

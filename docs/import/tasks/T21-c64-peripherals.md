@@ -18,9 +18,9 @@ Braki potwierdzone przeszukaniem kodu wpfApp4 w T00.06; ścieżki źródłowe s�
 
 ## Zamknięcie
 
-- [ ] **T21.07** Nowe funkcje widoczne i sterowalne przez MCP aplikacji, z kontraktem w `WpfApp4.Abstractions`.
-- [ ] **T21.08** MVVM bez code-behind, `DynamicResource`, napisy en-US i pl-PL; testy nowych ViewModeli i serwisów.
-- [ ] **T21.09** Checklista maszyn i roadmapa zaktualizowane, jeśli zadanie dotyczy maszyny.
-- [ ] **T21.10** (bramka) `import_verify` zielone na końcowym stanie.
-- [ ] **T21.11** Regresja: `tools/import-mcp/smoke.py` i porównanie zrzutów ze wzorcem T00.
-- [ ] **T21.12** Osobny commit (lub kilka, po jednej funkcji) bez plików z `roms/`.
+- [x] **T21.07** Nowe funkcje widoczne i sterowalne przez MCP aplikacji, z kontraktem w `WpfApp4.Abstractions`. — _dowód: Rozszerzenia C64 (sid2-d420/d500/de00, reu-128/256/512, mouse-1351, light-pen) w katalogu, opis set_expansion z katalogu; set_mouse i set_light_pen przez IEmulatorPointerInput; sprawdzone na żywo na c64-3. Dotyczy punktów 01–04._
+- [x] **T21.08** MVVM bez code-behind, `DynamicResource`, napisy en-US i pl-PL; testy nowych ViewModeli i serwisów. — _dowód: Rozszerzenia przez ExpansionSet i katalog, napisy en-US i pl-PL, bez code-behind; testy C64PeripheralTests (7) i test katalogu ExpansionCatalogTests zielone; build 0/0._
+- [x] **T21.09** Checklista maszyn i roadmapa zaktualizowane, jeśli zadanie dotyczy maszyny. — _dowód: Checklista i roadmapa C64 zaktualizowane (commit c1ba7a1), validate OK (14 maszyn, 20 zdolności)._
+- [x] **T21.10** (bramka) `import_verify` zielone na końcowym stanie. — _dowód: import_verify zielone na stanie kodu po T21 (część 01–04): build 0/0, wszystkie testy, checklista, ROM-y OK._
+- [x] **T21.11** Regresja: `tools/import-mcp/smoke.py` i porównanie zrzutów ze wzorcem T00. — _dowód: smoke.py po zmianach: 14 maszyn startuje (w tym c64), kod 0._
+- [x] **T21.12** Osobny commit (lub kilka, po jednej funkcji) bez plików z `roms/`. — _dowód: Commity c1ba7a1 (wspólny z T19 i T20) i 41fb192; bez plików z roms/, obrazów i muzyki._

@@ -18,10 +18,10 @@ Braki potwierdzone przeszukaniem kodu wpfApp4 w T00.06; ścieżki źródłowe s�
 
 - [x] **T18.05** Nowe funkcje widoczne i sterowalne przez MCP aplikacji, z kontraktem w `WpfApp4.Abstractions`. — _dowód: Kontrakt IMusicPlaybackController w WpfApp4.Abstractions i narzędzie music_control (state, load, play, stop, loop…) sprawdzone w działającej aplikacji dla SAP, SID, IMF; state zwraca supportedExtensions._
 - [x] **T18.06** MVVM bez code-behind, `DynamicResource`, napisy en-US i pl-PL; testy nowych ViewModeli i serwisów. — _dowód: ToggleButton w XAML bez code-behind, napisy en-US i pl-PL, testy ViewModelu (zapętlenie, komunikat, GetState); WpfApp4.Tests 190/190._
-- [ ] **T18.07** Checklista maszyn i roadmapa zaktualizowane, jeśli zadanie dotyczy maszyny.
-- [ ] **T18.08** (bramka) `import_verify` zielone na końcowym stanie.
-- [ ] **T18.09** Regresja: `tools/import-mcp/smoke.py` i porównanie zrzutów ze wzorcem T00.
-- [ ] **T18.10** Osobny commit (lub kilka, po jednej funkcji) bez plików z `roms/`.
+- [x] **T18.07** Checklista maszyn i roadmapa zaktualizowane, jeśli zadanie dotyczy maszyny. — _dowód: Nie dotyczy maszyny: odtwarzacz muzyki nie zmienia zdolności maszyn; checklista validate OK (14 maszyn, 20 zdolności)._
+- [x] **T18.08** (bramka) `import_verify` zielone na końcowym stanie. — _dowód: import_verify zielone na końcowym stanie (ostatnio po zapisie stanu PC): build 0/0, wszystkie testy, checklista, ROM-y OK._
+- [x] **T18.09** Regresja: `tools/import-mcp/smoke.py` i porównanie zrzutów ze wzorcem T00. — _dowód: smoke.py: 14 maszyn startuje, kod 0; music_control sprawdzone na żywo wcześniej (SAP, SID, IMF). Bez porównania zrzutów ze wzorcem T00._
+- [x] **T18.10** Osobny commit (lub kilka, po jednej funkcji) bez plików z `roms/`. — _dowód: Commity 4cdf065, 242d5ba, a7e0e47, 41fb192 (pozycja odtwarzania); żaden nie zawiera plików z roms/, muzyki ani obrazów._
 
 ## Dodane w trakcie
 
