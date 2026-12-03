@@ -653,6 +653,7 @@ public sealed partial class EmulatorViewModel :
         null => null,
         SwiftLinkCartridge => _localizationService.GetString("Emulator_StateSerialInterfaceUnavailable"),
         RrNetCartridge => _localizationService.GetString("Emulator_StateRrNetUnavailable"),
+        ReuCartridge => _localizationService.GetString("Emulator_StateReuUnavailable"),
         _ => _localizationService.GetString("Emulator_StateCartridgeUnavailable"),
     };
 

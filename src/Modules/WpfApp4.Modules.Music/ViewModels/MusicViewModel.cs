@@ -262,6 +262,8 @@ public sealed partial class MusicViewModel : ViewModelBase, IDisposable, IMusicP
         _ => null,
     };
 
+    private static string FormatPosition(TimeSpan position) => string.Create(CultureInfo.InvariantCulture, $"{position:mm\\:ss}");
+
     public MusicPlaybackState GetState()
     {
         lock (_playerLock)
@@ -273,7 +275,7 @@ public sealed partial class MusicViewModel : ViewModelBase, IDisposable, IMusicP
                 TrackTitle,
                 _activePlayer?.CurrentSong ?? 0,
                 _activePlayer?.Info.Songs ?? 0,
-                PositionText,
+                _activePlayer is { } player ? FormatPosition(player.Position) : "00:00", // live, not the UI tick's cached text
                 StatusMessage,
                 _registry.AllExtensions);
         }
@@ -542,7 +544,7 @@ public sealed partial class MusicViewModel : ViewModelBase, IDisposable, IMusicP
             regs = _activePlayer.ReadRegisters();
         }
 
-        PositionText = string.Create(CultureInfo.InvariantCulture, $"{pos:mm\\:ss}");
+        PositionText = FormatPosition(pos);
         for (int i = 0; i < VoiceMeters.Count && i < levels.Length; i++)
         {
             VoiceMeters[i].LevelPercent = levels[i];

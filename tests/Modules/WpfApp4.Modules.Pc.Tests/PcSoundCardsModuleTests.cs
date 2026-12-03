@@ -43,6 +43,17 @@ public sealed class PcSoundCardsModuleTests : IDisposable
     }
 
     [Fact]
+    public void AdLibFittedFirst_RefusesSoundBlasterAndKeepsAdLib()
+    {
+        Assert.True(_vm.SetExpansionAttached("adlib", true));
+
+        Assert.False(_vm.SetExpansionAttached("sb", true));
+        Assert.False(_vm.HasSoundBlaster);
+        Assert.True(_vm.HasAdLib);
+        Assert.Equal("Pc_SbAdLibConflict", _vm.Expansions.Single(e => e.Id == "sb").UnavailableReason);
+    }
+
+    [Fact]
     public void AdLib_AttachesWhenNoSoundBlasterIsFitted()
     {
         Assert.True(_vm.SetExpansionAttached("adlib", true));

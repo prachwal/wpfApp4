@@ -196,6 +196,40 @@ public sealed class MusicViewModelTests
         }
     }
 
+    /// <summary>A player that is 75 seconds in, with no UI timer ticking: GetState must still report that.</summary>
+    private sealed class PositionFormat : IMusicFormat
+    {
+        public string Name => "Position Test";
+        public MusicChip Chip => MusicChip.Ay;
+        public IReadOnlyList<string> Extensions => [".pos"];
+        public bool Probe(ReadOnlySpan<byte> data, string fileName) => true;
+        public IMusicPlayer Load(byte[] data, string fileName) => new PositionPlayer();
+
+        private sealed class PositionPlayer : IMusicPlayer
+        {
+            public MusicInfo Info { get; } = new("Clock", "", "", "Position Test", MusicChip.Ay, 1, 1, null);
+            public int SampleRate => 44_100;
+            public int CurrentSong => 1;
+            public TimeSpan Position => TimeSpan.FromSeconds(75);
+            public bool Ended => false;
+            public IReadOnlyList<string> VoiceNames { get; } = ["Channel A"];
+            public void SelectSong(int song) { }
+            public void Restart() { }
+            public void Render(short[] master, short[][]? voices, int count) => Array.Clear(master, 0, count);
+            public IReadOnlyList<(string Name, byte Value)> ReadRegisters() => [];
+            public void Dispose() { }
+        }
+    }
+
+    [Fact]
+    public void GetState_ReportsThePlayersLivePosition_NotTheCachedTimelineText()
+    {
+        using MusicViewModel vm = new(new MusicFormatRegistry([new PositionFormat()]), new InMemoryUserSettingsService(), new StubLocalizationService());
+        Assert.True(vm.LoadTrackBytes("clock.pos", [1], autoPlay: false));
+
+        Assert.Equal("01:15", vm.GetState().Position);
+    }
+
     private static void RenderOneAudioBlock(MusicViewModel vm) =>
         typeof(MusicViewModel).GetMethod("RenderAudioBlock", BindingFlags.NonPublic | BindingFlags.Instance)!
             .Invoke(vm, [new short[64], 64]);

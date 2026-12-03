@@ -2013,6 +2013,7 @@
   <data name="Emulator_Sid2_DE00" xml:space="preserve"><value>Second SID at $DE00</value></data>
   <data name="Emulator_RrNetStatus" xml:space="preserve"><value>MAC: {0} • Sent: {1} • Received: {2} • Dropped: {3}</value></data>
   <data name="Emulator_StateRrNetUnavailable" xml:space="preserve"><value>Saving and loading states is unavailable while RR-Net is connected.</value></data>
+  <data name="Emulator_StateReuUnavailable" xml:space="preserve"><value>Save states are not available while an REU expansion is fitted.</value></data>
   <data name="Atari800_FujiNetStateUnavailable" xml:space="preserve"><value>Save states are unavailable while FujiNet is connected.</value></data>
   <data name="Atari800_FujiNetDetails" xml:space="preserve"><value>Last command: {0} • Timeouts: {1}</value></data>
   <data name="Emulator_PrinterTitle" xml:space="preserve"><value>Printer (IEC)</value></data>
@@ -2218,6 +2219,9 @@
   </data>
   <data name="Pc_AdLibSbConflict" xml:space="preserve">
     <value>AdLib and Sound Blaster answer at the same port (388h); Sound Blaster already includes AdLib.</value>
+  </data>
+  <data name="Pc_SbAdLibConflict" xml:space="preserve">
+    <value>AdLib is fitted and answers at the same port (388h) as the Sound Blaster. Detach AdLib first.</value>
   </data>
   <data name="Pc_HardDiskWritable" xml:space="preserve">
     <value>Hard disk write enable</value>
