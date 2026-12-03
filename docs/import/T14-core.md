@@ -99,3 +99,16 @@ Dodatkowo, w samym kodzie 286:
 
 Następne kroki (etap 2, nie zrobione): magistrala AT (`AtBus`), 8042, CMOS, WD1003, profil `ibm-pc-5170`, BIOS
 z licencją, moduł UI i MCP, dokumentacja `machines-roadmap.md` i checklista (T14.16).
+
+## 7. Lista ROM-ów (T14.03)
+
+Pliki tylko lokalnie w `roms/` (ignorowane przez Git, nie redystrybuowane). Wartości z `zlib.crc32`, sprawdzone 2026-12-03.
+
+| Plik | Rozmiar | CRC32 | Uwagi |
+|---|---|---|---|
+| `ibm-pc-at-5170/ibm-pc-at-5170-bios.rom` | 65536 B | 92AB64AC | BIOS AT z datą 01/10/84; nie czyta typu dysku 47 z CMOS. Prawa: ROM własny użytkownika, tylko do lokalnych testów. |
+| `ibm-ega/ibm-ega-option.rom` | 16384 B | 2F2FBC40 | Option ROM EGA; bez niego BIOS AT zgłasza 162/401. |
+| `ibm-vga/vgabios-lgpl-8086.bin` | 32768 B | FDED1D0B | Bochs LGPL VGABios 0.8a (LGPL-2.1), zbudowany lokalnie dla 8086/286. |
+| `ibm-vga/VGA9.F16` | 4096 B | 3C0AA3EE | Font VGA 9x16, opcjonalny (jest font wbudowany). |
+
+Obrazy dysków (`images/`) też są tylko lokalne i ignorowane przez Git.
