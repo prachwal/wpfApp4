@@ -20,7 +20,7 @@ Zasada: **emulacja nie zna WPF**, moduł UI nie zawiera logiki sprzętu. Dzięki
 
 | Rodzaj | Projekty `WpfApp4.Emu.*` | Rola |
 |---|---|---|
-| Procesory | `Cpu.Mos6502`, `Cpu.Z80`, `Cpu.I8080`, `Cpu.M6809`, `Cpu.I8086` (w imporcie) | sam procesor, bez maszyny |
+| Procesory | `Cpu.Mos6502`, `Cpu.Z80`, `Cpu.I8080`, `Cpu.M6809`, `Cpu.I8086`, `Cpu.I80286` (w imporcie; 286 z trybem chronionym, bez maszyny AT) | sam procesor, bez maszyny |
 | Maszyny | `Machines.C64`, `Vic20`, `Pet`, `Plus4`, `Atari800`, `ZxSpectrum`, `Msx`, `Cpc`, `Cpm`, `Kaypro`, `Trs80`, `Apple1`, `Console6502`, `Machines.Pc` (IBM PC/XT, jądro z importu T11) | procesor + pamięć + układy = komputer |
 | Układy wspólne | `Devices.C64`, `Devices.Ay`, `Devices.Pokey` (POKEY: Atari i format SAP), `Devices.Printers`, `Devices.Pc` (PIC, PIT, PPI, DMA, głośnik, POST; import T11; karty T12: Sound Blaster, Covox, LPT1, port gier, próbkowanie głośnika) | współdzielone przez kilka maszyn |
 | Nośniki | `Media.Commodore`, `Media.Amstrad`, `Media.Pc` | dyskietki, taśmy, obrazy |
