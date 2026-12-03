@@ -1,0 +1,157 @@
+using System.Text;
+using WpfApp4.Emu.Runtime.Profiles;
+
+namespace WpfApp4.Emu.Machines.Pc.Tests;
+
+/// <summary>
+/// Zapis i wczytanie stanu IBM PC (<see cref="PcSaveState"/>): CPU, RAM, PIC, PIT, PPI, DMA, FDC, karta wideo i CRTC.
+/// Test wykonuje mały program (pamięć, tryb CGA przez 3D8h, PIT kanał 0, maska PIC, port 80h), zapisuje stan,
+/// zmienia maszynę, wczytuje do świeżej maszyny i porównuje migawkę bajt po bajcie. Potem obie maszyny biegną dalej
+/// i muszą dać identyczny stan (deterministyczne wznowienie).
+/// </summary>
+public sealed class PcSaveStateTests
+{
+    private const string Profile = PcMachine.ProfileName;
+
+    // Program w BIOS-ie od F000:0000 (reset skacze tam z FFF0h):
+    // mov ax,1234h; mov [0500h],ax; mov byte [0600h],77h; mov al,5Ah; out 80h,al;
+    // mov dx,3D8h; mov al,0Ah; out dx,al; mov al,36h; out 43h,al; mov al,0; out 40h,al; mov al,10h; out 40h,al;
+    // mov al,0FEh; out 21h,al; hlt
+    private static readonly byte[] Program =
+    [
+        0xB8, 0x34, 0x12, 0xA3, 0x00, 0x05, 0xC6, 0x06, 0x00, 0x06, 0x77, 0xB0, 0x5A, 0xE6, 0x80,
+        0xBA, 0xD8, 0x03, 0xB0, 0x0A, 0xEE, 0xB0, 0x36, 0xE6, 0x43, 0xB0, 0x00, 0xE6, 0x40, 0xB0, 0x10, 0xE6, 0x40,
+        0xB0, 0xFE, 0xE6, 0x21, 0xF4,
+    ];
+
+    private static BuiltMachine Build(PcHardware? hardware = null, byte[]? bios = null)
+    {
+        var image = bios ?? BlankBiosWithProgram();
+        var profile = new MachineProfile(Profile, "8086", PcMachine.ClockHz, [], [], []);
+        return PcMachine.Create(profile, image, hardware);
+    }
+
+    private static byte[] BlankBiosWithProgram()
+    {
+        var bios = new byte[0x10000];
+        Array.Fill(bios, (byte)0xF4);
+        Program.CopyTo(bios, 0);
+        new byte[] { 0xEA, 0x00, 0x00, 0x00, 0xF0 }.CopyTo(bios, 0xFFF0);
+        return bios;
+    }
+
+    [Fact]
+    public void RoundTrip_ShouldRestoreEveryChipByteForByte()
+    {
+        var original = Build();
+        original.Machine.Run(5_000, CancellationToken.None);
+        var saved = PcSaveState.Capture(Profile, original.Machine.TotalCpuCycles, original).Serialize();
+
+        // Zmiana maszyny po zapisie: RAM, wideo, licznik PIT i PIC zostają ruszone.
+        var bus = (PcBus)original.Machine.Bus;
+        bus.Write(0x0500, 0x00);
+        bus.Write(0xB8000, (byte)'X');
+        original.Machine.Run(200_000, CancellationToken.None);
+
+        var fresh = Build();
+        var state = PcSaveState.Deserialize(saved);
+        state.RestoreTo(fresh);
+
+        var restoredBus = (PcBus)fresh.Machine.Bus;
+        restoredBus.Read(0x0500).Should().Be(0x34);
+        restoredBus.Read(0x0501).Should().Be(0x12);
+        restoredBus.Read(0x0600).Should().Be(0x77);
+        var video = (PcVideo)fresh.Devices["video"];
+        video.IsGraphics.Should().BeTrue();
+        Assert.IsType<WpfApp4.Emu.Cpu.I8086.Cpu8086>(fresh.Machine.Cpu).AX.Should().Be(0x12FE); // mov al,0FEh at the end of the program
+
+        var again = PcSaveState.Capture(Profile, state.TotalCycles, fresh).Serialize();
+        again.Should().Equal(saved, "restoring and capturing again must give the same bytes");
+    }
+
+    [Fact]
+    public void Resume_AfterRestore_ShouldMatchTheOriginalMachineExactly()
+    {
+        var original = Build();
+        original.Machine.Run(5_000, CancellationToken.None);
+        var saved = PcSaveState.Capture(Profile, original.Machine.TotalCpuCycles, original).Serialize();
+
+        var copy = Build();
+        PcSaveState.Deserialize(saved).RestoreTo(copy);
+
+        original.Machine.Run(300_000, CancellationToken.None);
+        copy.Machine.Run(300_000, CancellationToken.None);
+
+        var a = PcSaveState.Capture(Profile, 0, original).Serialize(); // the cycle counter is kept by the session, not the machine
+        var b = PcSaveState.Capture(Profile, 0, copy).Serialize();
+        b.Should().Equal(a, "timer, interrupt controller and video must advance the same way from the saved point");
+    }
+
+    [Fact]
+    public void Capture_WithEgaCard_ShouldBeRefused()
+    {
+        var built = Build(new PcHardware(EgaAdapter: true));
+        var bus = (PcBus)built.Machine.Bus;
+
+        bus.SaveStateSupported.Should().BeFalse();
+        var act = () => PcSaveState.Capture(Profile, 0, built);
+        act.Should().Throw<NotSupportedException>();
+    }
+
+    [Fact]
+    public void Restore_IntoADifferentVideoCard_ShouldBeRejected()
+    {
+        var cga = Build();
+        cga.Machine.Run(1_000, CancellationToken.None);
+        var saved = PcSaveState.Capture(Profile, cga.Machine.TotalCpuCycles, cga).Serialize();
+
+        var mda = Build(new PcHardware(MdaAdapter: true));
+        var act = () => PcSaveState.Deserialize(saved).RestoreTo(mda);
+        act.Should().Throw<InvalidDataException>();
+    }
+
+    [Fact]
+    public void Deserialize_ShouldRejectDamagedJson()
+    {
+        var act = () => PcSaveState.Deserialize("{not json"u8.ToArray());
+
+        act.Should().Throw<InvalidDataException>();
+    }
+
+    [Fact]
+    public void Deserialize_ShouldRejectAnotherVersion()
+    {
+        var built = Build();
+        var saved = Encoding.UTF8.GetString(PcSaveState.Capture(Profile, 0, built).Serialize());
+        var wrongVersion = Encoding.UTF8.GetBytes(saved.Replace("\"Version\":1,", "\"Version\":2,", StringComparison.Ordinal));
+
+        var act = () => PcSaveState.Deserialize(wrongVersion);
+        act.Should().Throw<InvalidDataException>();
+    }
+}
+
+/// <summary>Ten sam zapis/wczytanie na prawdziwym GLaBIOS (z lokalnego roms/, pomijane bez pliku): POST, przerwania zegara i ekran.</summary>
+public sealed class PcSaveStateRealBiosTests
+{
+    private const string GlaBios = "ibm-pc-5150-glabios.rom";
+
+    [LocalRomFact(GlaBios)]
+    public void RealBios_RoundTripDuringPost_ShouldResumeIdentically()
+    {
+        var image = File.ReadAllBytes(LocalRoms.Find(GlaBios)!);
+        var profile = new WpfApp4.Emu.Runtime.Profiles.MachineProfile(PcMachine.ProfileName, "8086", PcMachine.ClockHz, [], [], []);
+        var original = PcMachine.Create(profile, image);
+        original.Machine.Run(20_000_000, CancellationToken.None);
+        var saved = PcSaveState.Capture(PcMachine.ProfileName, 0, original).Serialize();
+
+        var copy = PcMachine.Create(profile, image);
+        PcSaveState.Deserialize(saved).RestoreTo(copy);
+        PcSaveState.Capture(PcMachine.ProfileName, 0, copy).Serialize().Should().Equal(saved);
+
+        original.Machine.Run(20_000_000, CancellationToken.None);
+        copy.Machine.Run(20_000_000, CancellationToken.None);
+        PcSaveState.Capture(PcMachine.ProfileName, 0, copy).Serialize()
+            .Should().Equal(PcSaveState.Capture(PcMachine.ProfileName, 0, original).Serialize());
+        ((PcVideo)copy.Devices["video"]).TextCells.ToArray().Should().Equal(((PcVideo)original.Devices["video"]).TextCells.ToArray());
+    }
+}

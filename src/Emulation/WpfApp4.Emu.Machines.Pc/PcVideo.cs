@@ -297,6 +297,46 @@ public sealed class PcVideo : ICgaGraphicsDisplay, IDevice
         }
     }
 
+    /// <summary>Migawka pamięci i rejestrów karty do zapisu stanu.</summary>
+    public PcVideoState CaptureState()
+    {
+        lock (_gate)
+        {
+            return new PcVideoState((byte[])_cgaMemory.Clone(), (byte[])_monochromeMemory.Clone(), _startAddress, _monochromeSelected,
+                _cgaVideoEnabled, _monochromeVideoEnabled, _cgaBlinkEnabled, _monochromeBlinkEnabled, _cgaModeControl, _cgaColorSelect,
+                _herculesAdapter, _herculesGraphicsEnabled, _herculesGraphicsMode);
+        }
+    }
+
+    /// <summary>
+    /// Przywraca stan z <see cref="CaptureState"/>. Konfiguracja karty (MDA/Hercules) musi być ta sama co przy zapisie;
+    /// komórki tekstowe są odbudowywane z pamięci, a wersja klatki rośnie, żeby ekran się odświeżył.
+    /// </summary>
+    public void RestoreState(PcVideoState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.HerculesAdapter != _herculesAdapter) throw new System.IO.InvalidDataException("Stan wideo pochodzi z innej karty (CGA/MDA/Hercules).");
+        if (state.CgaMemory.Length != _cgaMemory.Length || state.MonochromeMemory.Length != _monochromeMemory.Length)
+            throw new System.IO.InvalidDataException("Stan wideo ma złą długość pamięci.");
+        lock (_gate)
+        {
+            state.CgaMemory.CopyTo(_cgaMemory, 0);
+            state.MonochromeMemory.CopyTo(_monochromeMemory, 0);
+            _startAddress = state.StartAddress;
+            _monochromeSelected = state.MonochromeSelected;
+            _cgaVideoEnabled = state.CgaVideoEnabled;
+            _monochromeVideoEnabled = state.MonochromeVideoEnabled;
+            _cgaBlinkEnabled = state.CgaBlinkEnabled;
+            _monochromeBlinkEnabled = state.MonochromeBlinkEnabled;
+            _cgaModeControl = state.CgaModeControl;
+            _cgaColorSelect = state.CgaColorSelect;
+            _herculesGraphicsEnabled = state.HerculesGraphicsEnabled;
+            _herculesGraphicsMode = state.HerculesGraphicsMode;
+            for (var index = 0; index < _cells.Length; index++) LoadVisibleCell(index);
+            _frameVersion++;
+        }
+    }
+
     public void Reset()
     {
         lock (_gate)

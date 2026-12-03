@@ -164,6 +164,31 @@ public sealed class Pic8259 : IPortMapped
         }
     }
 
+    /// <summary>Migawka rejestrów IRR/ISR/IMR, wektora i sekwencji ICW/OCW do zapisu stanu.</summary>
+    public Pic8259State CaptureState() => new(_request, _inService, _mask, _vectorBase, _readInService, _initializationStep,
+        _singleMode, _needsIcw4, _autoEoi, _rotateInAutoEoi, _specialMaskMode, _bufferedMode, _isMaster, _cascadeConfiguration, _priorityBase);
+
+    /// <summary>Przywraca stan z <see cref="CaptureState"/>. Nie zgłasza przerwań.</summary>
+    public void RestoreState(Pic8259State state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        _request = state.Request;
+        _inService = state.InService;
+        _mask = state.Mask;
+        _vectorBase = state.VectorBase;
+        _readInService = state.ReadInService;
+        _initializationStep = state.InitializationStep;
+        _singleMode = state.SingleMode;
+        _needsIcw4 = state.NeedsIcw4;
+        _autoEoi = state.AutoEoi;
+        _rotateInAutoEoi = state.RotateInAutoEoi;
+        _specialMaskMode = state.SpecialMaskMode;
+        _bufferedMode = state.BufferedMode;
+        _isMaster = state.IsMaster;
+        _cascadeConfiguration = state.CascadeConfiguration;
+        _priorityBase = state.PriorityBase;
+    }
+
     public void Reset()
     {
         _request = _inService = _mask = 0;

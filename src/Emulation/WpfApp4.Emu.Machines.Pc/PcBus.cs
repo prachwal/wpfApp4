@@ -366,6 +366,50 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         return (byte)((crtc.HSync ? 0x01 : 0) | ((_mdaModeControl & 0x08) != 0 && crtc.DisplayEnable ? 0x08 : 0));
     }
 
+    /// <summary>
+    /// Czy zestaw da się zapisać: EGA, XT-IDE, karty dźwiękowe, LPT1 i port gier nie mają jeszcze migawki stanu.
+    /// Domyślny IBM PC (CGA, MDA lub Hercules, bez dodatków) ją ma.
+    /// </summary>
+    public bool SaveStateSupported => Ega is null && XtIde is null && AdLib is null && SoundBlaster is null && Covox is null && Lpt1 is null && GamePort is null;
+
+    /// <summary>Migawka magistrali i wszystkich układów na niej (bez CPU). Wymaga bezczynnego FDC.</summary>
+    public PcBusState CaptureState()
+    {
+        if (!SaveStateSupported) throw new NotSupportedException("Zestaw z EGA, XT-IDE, dźwiękiem, LPT albo portem gier nie ma jeszcze zapisu stanu.");
+        return new PcBusState(_mdaAdapterPresent, (byte[])_ram.Clone(), (byte[])_dmaPage.Clone(), _cgaModeControl, _mdaModeControl,
+            _cgaClockRemainder, _mdaClockRemainder, _cgaPendingClocks, _mdaPendingClocks,
+            _video.CaptureState(), _pic.CaptureState(), _pit.CaptureState(), _ppi.CaptureState(), _dma.CaptureState(),
+            _cgaCrtc.CaptureState(), _mdaCrtc.CaptureState(), Fdc.CaptureState(), Post.CaptureState());
+    }
+
+    /// <summary>Przywraca stan z <see cref="CaptureState"/>. Zła konfiguracja lub długość RAM zgłasza <see cref="InvalidDataException"/>.</summary>
+    public void RestoreState(PcBusState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (!SaveStateSupported) throw new NotSupportedException("Zestaw z EGA, XT-IDE, dźwiękiem, LPT albo portem gier nie ma jeszcze zapisu stanu.");
+        if (state.MdaAdapter != _mdaAdapterPresent) throw new InvalidDataException("Stan pochodzi z innej karty wideo (CGA/MDA).");
+        if (state.Ram.Length != _ram.Length) throw new InvalidDataException("Stan ma inną wielkość pamięci RAM.");
+        if (state.DmaPage.Length != _dmaPage.Length) throw new InvalidDataException("Stan DMA ma złą liczbę stron pamięci.");
+
+        _video.RestoreState(state.Video); // sprawdza kartę (Hercules) przed zmianą czegokolwiek innego
+        state.Ram.CopyTo(_ram, 0);
+        state.DmaPage.CopyTo(_dmaPage, 0);
+        _cgaModeControl = state.CgaModeControl;
+        _mdaModeControl = state.MdaModeControl;
+        _cgaClockRemainder = state.CgaClockRemainder;
+        _mdaClockRemainder = state.MdaClockRemainder;
+        _cgaPendingClocks = state.CgaPendingClocks;
+        _mdaPendingClocks = state.MdaPendingClocks;
+        _pic.RestoreState(state.Pic);
+        _pit.RestoreState(state.Pit);
+        _ppi.RestoreState(state.Ppi);
+        _dma.RestoreState(state.Dma);
+        _cgaCrtc.RestoreState(state.CgaCrtc);
+        _mdaCrtc.RestoreState(state.MdaCrtc);
+        Fdc.RestoreState(state.Fdc);
+        Post.RestoreState(state.Post);
+    }
+
     public void Reset()
     {
         Array.Clear(_ram);

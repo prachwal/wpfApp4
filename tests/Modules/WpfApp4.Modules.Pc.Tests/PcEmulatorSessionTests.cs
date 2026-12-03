@@ -225,10 +225,39 @@ public sealed class PcEmulatorSessionTests : IDisposable
     }
 
     [Fact]
-    public void SaveState_IsRefusedUntilTheChipsHaveSnapshots()
+    public void SaveState_ThenLoad_BringsTheScreenCyclesAndHaltBack()
     {
         PcEmulatorSession session = Session();
+        session.PowerCycle();
+        _ = session.StepFrame();
+        Assert.StartsWith("H", session.ReadScreenText(), StringComparison.Ordinal);
+        long cyclesAtSave = session.TotalCycles;
+        byte[] state = session.SaveState();
+
+        session.PowerCycle(); // cold start: RAM and screen are blank again
+        Assert.False(session.ReadScreenText().StartsWith("H", StringComparison.Ordinal));
+
+        session.LoadState(state);
+
+        Assert.StartsWith("H", session.ReadScreenText(), StringComparison.Ordinal);
+        Assert.True(session.IsHalted);
+        Assert.Equal(cyclesAtSave, session.TotalCycles);
+    }
+
+    [Fact]
+    public void SaveState_WithEgaCard_IsRefusedWithNotSupported()
+    {
+        PcEmulatorSession session = Session();
+        Assert.True(session.SelectProfile("ibm-pc-xt-5160-ega"));
+
         Assert.Throws<NotSupportedException>(() => session.SaveState());
-        Assert.Throws<NotSupportedException>(() => session.LoadState([]));
+    }
+
+    [Fact]
+    public void LoadState_OfGarbage_IsRejectedAsInvalidData()
+    {
+        PcEmulatorSession session = Session();
+
+        Assert.Throws<InvalidDataException>(() => session.LoadState([1, 2, 3]));
     }
 }

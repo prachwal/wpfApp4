@@ -1,0 +1,29 @@
+using WpfApp4.Emu.Devices.Crtc;
+using WpfApp4.Emu.Devices.Fdc;
+using WpfApp4.Emu.Devices.Pc;
+
+namespace WpfApp4.Emu.Machines.Pc;
+
+/// <summary>
+/// Migawka całej magistrali IBM PC/XT: RAM, układy (PIC, PIT, PPI, DMA, FDC, POST), karta wideo i CRTC, rejestry trybu
+/// i reszta zegarów przeliczeń. CPU jest osobno (<see cref="PcSaveState"/>). Konfiguracja (MDA, Hercules, ROM-y) musi się zgadzać.
+/// </summary>
+public sealed record PcBusState(
+    bool MdaAdapter,
+    byte[] Ram,
+    byte[] DmaPage,
+    byte CgaModeControl,
+    byte MdaModeControl,
+    long CgaClockRemainder,
+    long MdaClockRemainder,
+    long CgaPendingClocks,
+    long MdaPendingClocks,
+    PcVideoState Video,
+    Pic8259State Pic,
+    Pit8253State Pit,
+    Ppi8255State Ppi,
+    Dma8237State Dma,
+    Crtc6545State CgaCrtc,
+    Crtc6545State MdaCrtc,
+    Fdc765State Fdc,
+    PostCodePortState Post);

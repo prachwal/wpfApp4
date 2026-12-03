@@ -115,6 +115,47 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
         complete?.Invoke();
     }
 
+    /// <summary>True while a command runs (its completion is a closure, so it cannot be saved).</summary>
+    public bool IsBusy => _executing;
+
+    /// <summary>Migawka stanu bezczynnego kontrolera. Trwające polecenie nie ma migawki: najpierw trzeba poczekać, aż skończy.</summary>
+    public Fdc765State CaptureState()
+    {
+        if (_executing) throw new InvalidOperationException("Kontroler dyskietek wykonuje polecenie; migawkę można zapisać po jego zakończeniu.");
+        return new Fdc765State(_dor, _motors, _command, _expectedParameters, _parameters.ToArray(), _result.ToArray(),
+            _pendingInterrupts.ToArray(), Volatile.Read(ref _clock), _dataRateKbps, (byte[])_cylinder.Clone(), (bool[])_diskChanged.Clone(),
+            (bool[])_eightyTrack.Clone(), (long[])_lastBusyClock.Clone(), (bool[])_lastBusyWrite.Clone());
+    }
+
+    /// <summary>Przywraca stan z <see cref="CaptureState"/>. Obrazy dysków i kolejka zmian nośnika nie są częścią stanu.</summary>
+    public void RestoreState(Fdc765State state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.Cylinders.Length != Drives || state.DiskChanged.Length != Drives || state.EightyTrack.Length != Drives
+            || state.LastBusyClock.Length != Drives || state.LastBusyWrite.Length != Drives)
+            throw new System.IO.InvalidDataException("Stan FDC: zła liczba napędów.");
+        _dor = state.Dor;
+        _motors = state.Motors;
+        _command = state.Command;
+        _expectedParameters = state.ExpectedParameters;
+        _parameters.Clear();
+        _parameters.AddRange(state.Parameters);
+        _result.Clear();
+        foreach (var value in state.Result) _result.Enqueue(value);
+        _pendingInterrupts.Clear();
+        foreach (var interrupt in state.PendingInterrupts) _pendingInterrupts.Enqueue(interrupt);
+        Volatile.Write(ref _clock, state.Clock);
+        _dataRateKbps = state.DataRateKbps;
+        _executing = false;
+        _delayRemaining = 0;
+        _complete = null;
+        state.Cylinders.CopyTo(_cylinder, 0);
+        state.DiskChanged.CopyTo(_diskChanged, 0);
+        state.EightyTrack.CopyTo(_eightyTrack, 0);
+        state.LastBusyClock.CopyTo(_lastBusyClock, 0);
+        state.LastBusyWrite.CopyTo(_lastBusyWrite, 0);
+    }
+
     public void Reset()
     {
         // Jak Bochs: po resecie DOR = 0Ch (kontroler pracuje, DMA/IRQ włączone). Z DOR=0 pierwszy zapis BIOS-u zgłaszał przerwanie wyjścia z resetu,

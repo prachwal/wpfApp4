@@ -152,6 +152,33 @@ public sealed class Dma8237 : IPortMapped
         return true;
     }
 
+    /// <summary>Migawka kanałów, rejestrów poleceń i żądań do zapisu stanu.</summary>
+    public Dma8237State CaptureState() => new(
+        (ushort[])_address.Clone(), (ushort[])_count.Clone(), (ushort[])_baseAddress.Clone(), (ushort[])_baseCount.Clone(),
+        (byte[])_mode.Clone(), (bool[])_blockTransferActive.Clone(), (bool[])_singleRequestConsumed.Clone(), (bool[])_serviceActive.Clone(),
+        _command, _terminalCount, _request, _mask, _dreq, _highByte, _priorityBase);
+
+    /// <summary>Przywraca stan z <see cref="CaptureState"/>.</summary>
+    public void RestoreState(Dma8237State state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        PcChipStateArrays.Copy(state.Address, _address, nameof(state.Address));
+        PcChipStateArrays.Copy(state.Count, _count, nameof(state.Count));
+        PcChipStateArrays.Copy(state.BaseAddress, _baseAddress, nameof(state.BaseAddress));
+        PcChipStateArrays.Copy(state.BaseCount, _baseCount, nameof(state.BaseCount));
+        PcChipStateArrays.Copy(state.Mode, _mode, nameof(state.Mode));
+        PcChipStateArrays.Copy(state.BlockTransferActive, _blockTransferActive, nameof(state.BlockTransferActive));
+        PcChipStateArrays.Copy(state.SingleRequestConsumed, _singleRequestConsumed, nameof(state.SingleRequestConsumed));
+        PcChipStateArrays.Copy(state.ServiceActive, _serviceActive, nameof(state.ServiceActive));
+        _command = state.Command;
+        _terminalCount = state.TerminalCount;
+        _request = state.Request;
+        _mask = state.Mask;
+        _dreq = state.Dreq;
+        _highByte = state.HighByte;
+        _priorityBase = state.PriorityBase;
+    }
+
     public void Reset()
     {
         _command = _terminalCount = _request = _dreq = 0;

@@ -85,6 +85,26 @@ public sealed class Pit8253 : IPortMapped
         }
     }
 
+    /// <summary>Migawka trzech kanałów i reszty zegara do zapisu stanu.</summary>
+    public Pit8253State CaptureState()
+    {
+        var channels = new Pit8253ChannelState[_channels.Length];
+        for (var index = 0; index < _channels.Length; index++) channels[index] = _channels[index].CaptureState();
+        return new Pit8253State(_clockRemainder, channels);
+    }
+
+    /// <summary>
+    /// Przywraca stan z <see cref="CaptureState"/>. Kanały dostają z powrotem powiadamianie o wyjściu (jak po <c>Configure</c>),
+    /// inaczej przerwanie zegara z kanału 0 nie dotarłoby do PIC po wczytaniu.
+    /// </summary>
+    public void RestoreState(Pit8253State state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.Channels.Length != _channels.Length) throw new System.IO.InvalidDataException("Stan PIT: zła liczba kanałów.");
+        _clockRemainder = state.ClockRemainder;
+        for (var index = 0; index < _channels.Length; index++) _channels[index].RestoreState(state.Channels[index], _notifiers[index]);
+    }
+
     public void Reset()
     {
         _clockRemainder = 0;
@@ -136,6 +156,30 @@ public sealed class Pit8253 : IPortMapped
         private Action<bool> _outputChanged = static _ => { };
 
         public bool Output { get; private set; }
+
+        public Pit8253ChannelState CaptureState() => new(_accessMode, _mode, _writeHighNext, _readHighNext, _countLatched,
+            _latchedCount, _reload, _writeValue, _pendingReload, _hasPendingReload, _remaining, _running, _gate, _loaded, _bcd, Output);
+
+        public void RestoreState(Pit8253ChannelState state, Action<bool> outputChanged)
+        {
+            _accessMode = state.AccessMode;
+            _mode = state.Mode;
+            _writeHighNext = state.WriteHighNext;
+            _readHighNext = state.ReadHighNext;
+            _countLatched = state.CountLatched;
+            _latchedCount = state.LatchedCount;
+            _reload = state.Reload;
+            _writeValue = state.WriteValue;
+            _pendingReload = state.PendingReload;
+            _hasPendingReload = state.HasPendingReload;
+            _remaining = state.Remaining;
+            _running = state.Running;
+            _gate = state.Gate;
+            _loaded = state.Loaded;
+            _bcd = state.Bcd;
+            Output = state.Output;
+            _outputChanged = outputChanged;
+        }
 
         // Wewnętrzne 6/7/8 to jednotaktowe stany impulsu trybów 2/5/4; na zewnątrz pokazujemy tryb programowy.
         public int Mode => _mode switch { 6 => 2, 7 => 5, 8 => 4, _ => _mode };

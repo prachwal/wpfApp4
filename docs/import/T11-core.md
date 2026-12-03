@@ -3,7 +3,9 @@
 Status: **częściowo**. Jądro maszyny i układy działają. Boot prawdziwego GLaBIOS z dyskietką DOS 360 KB dochodzi do `A>`,
 a `VER` pokazuje „Version 3.30” (test `PcDosBootTests`, pomijany bez obrazu). Stacja A przyjmuje obrazy 160 KB–1,44 MB.
 Klawisze F1–F10 trafiają do BIOS-u jako kody set 1 (make/break).
-Nie zrobiono: zapis stanu (zwraca odmowę), pełny zakres testów wideo CGA/MDA, karty rozszerzeń i MCP na pełnym zakresie (etap 2).
+Zapis stanu (F5/F9) działa dla zestawu bez EGA, XT-IDE, kart dźwiękowych, LPT1 i portu gier; te zestawy zwracają odmowę („cannot be saved to a state”).
+Testy wideo CGA (320×200, 640×200, rejestry 3D8h/3D9h, tekst 40 i 80 kolumn) i MDA (atrybuty, 3B8h) są przeniesione i przechodzą bez zmian w rdzeniu.
+Nie zrobiono: karty rozszerzeń i MCP na pełnym zakresie (etap 2), zapis stanu dla kart dźwiękowych i XT-IDE.
 Punkty `import_check` nie są odhaczone (robi je użytkownik).
 
 ## 1. Rozpoznanie (T11.01)
@@ -75,9 +77,9 @@ Obrazy dyskietek (nie ROM-y, nie kopiowano do repo):
 
 | Projekt | Wynik | Uwagi |
 |---|---|---|
-| `tests/Emulation/WpfApp4.Emu.Devices.Pc.Tests` | 84 zaliczone, 0 pominiętych, 0 niepowodzeń | PIC, PIT, PPI, DMA, głośnik, POST, FDC 765, perf układów, **720K i 1,44M zapis sektora** (`PcFloppyImageSizesTests`) |
-| `tests/Emulation/WpfApp4.Emu.Machines.Pc.Tests` | 63 zaliczone, 0 pominiętych, 0 niepowodzeń | pamięć, klawiatura, POST, perf magistrali, boot GLaBIOS, **boot DOS 3.30 do `A>` i `VER`** (`PcDosBootTests`), **rozmiary obrazów stacji A** i **F1–F10 make/break** (`PcFloppyAndKeyboardTests`) |
-| `tests/Modules/WpfApp4.Modules.Pc.Tests` | 35 zaliczonych, 0 pominiętych, 0 niepowodzeń | w tym klawisze funkcyjne w `PcViewModel` (`FunctionKeys_…`) |
+| `tests/Emulation/WpfApp4.Emu.Devices.Pc.Tests` | 91 zaliczonych, 0 pominiętych, 0 niepowodzeń | PIC, PIT, PPI, DMA, głośnik, POST, FDC 765, perf układów, **720K i 1,44M zapis sektora** (`PcFloppyImageSizesTests`), **migawki układów i FDC w trakcie polecenia** (`PcChipStateTests`, `PcFdcStateTests`) |
+| `tests/Emulation/WpfApp4.Emu.Machines.Pc.Tests` | 102 zaliczone, 0 pominiętych, 0 niepowodzeń (bez lokalnych obrazów testy DOS-a się pomijają) | pamięć, klawiatura, POST, perf magistrali, boot GLaBIOS, **boot DOS 3.30 do `A>` i `VER`** (`PcDosBootTests`), **rozmiary obrazów stacji A** i **F1–F10 make/break** (`PcFloppyAndKeyboardTests`), **wideo CGA 320/640, tekst 40/80, MDA** (`PcVideoGraphicsTests`, `PcVideoText40Tests`, `MdaTextTests`), **zapis i wczytanie stanu** z deterministycznym wznowieniem (`PcSaveStateTests`, także na prawdziwym GLaBIOS) |
+| `tests/Modules/WpfApp4.Modules.Pc.Tests` | 37 zaliczonych, 0 pominiętych, 0 niepowodzeń | w tym klawisze funkcyjne w `PcViewModel` (`FunctionKeys_…`), **zapis i wczytanie stanu w sesji** (`SaveState_ThenLoad_…`), odmowa dla EGA |
 
 Boot prawdziwego GLaBIOS bez dyskietki (`PcRealBiosTests.Boot_ShouldRunPostAndReportNoDisk`): ekran
 `GLaBIOS … RAM [640 KB OK] Video [CGA] … Disk Boot Fail`.
@@ -89,7 +91,7 @@ dała „Invalid date”; nie zbadano dlaczego (format daty BIOS-u), a `01-01-80
 Pominięte z powodu (nie przeniesiono, źródłowe testy zależne od części spoza etapu 1):
 
 - `AllPcProfilesBootTests`: wiele profili (AT, PS/2, 386, EGA, XT-IDE); tylko 5150 w etapie 1.
-- `PcMachineTests`, `PcHardwareConfigTests`, `PcConfigBiosTests`, `PcVideoGraphicsTests`, `PcVideoText40Tests`,
+- `PcMachineTests`, `PcHardwareConfigTests`, `PcConfigBiosTests`,
   `PcPeripheralProgramTests`, `PcSerialMouseTests`, `PcBusCovoxTests`, `PcBusSoundBlasterFmTests`,
   `PcHardDiskWritableTests`, `PcPresetsWritableDiskTests`, `PcPointingDeviceCmosTests`, `PcRomProviderBiosPreferenceTests`,
   `PcXtEgaProfileTests`, `XtBootDiagTests`, `CovoxProgramTests`, `EgaAdapterTests`, `Ps2McgaDiagTests`, `FirmwareBootTests`:
@@ -118,6 +120,12 @@ Pominięte z powodu (nie przeniesiono, źródłowe testy zależne od części sp
 - Konstruktor `Fdc765` w wpfApp4 nie ma nazwanego parametru `atCompatibleFloppyController`; użyto pozycyjnego `false`.
 - Źródłowy kod `PostCodePort`, `Pit8253`, `Ppi8255`, `Dma8237`, `PcSpeaker` nie zmieniony poza przestrzenią nazw.
 
+- **Zapis stanu** (`PcSaveState`, JSON UTF-8 jak CPC/Kaypro/MSX): migawka CPU (`CpuSnapshot`), całej magistrali (`PcBusState`: RAM, DMA, PIC, PIT, PPI, POST, FDC, karta wideo i oba CRTC, rejestry 3D8h/3D9h i 3B8h, zegary przeliczeń). Dyskietki i ich obrazy nie są w stanie (zapis idzie do plików od razu); profil z pliku zmienia maszynę.
+  - Zapis czeka najwyżej sekundę emulowanego czasu, aż FDC skończy polecenie: jego domknięcie to delegat, którego nie da się zapisać. Po czasie bez końca zapis zgłasza błąd.
+  - Konfiguracja musi się zgadzać (CGA/MDA/Hercules, RAM); inaczej `InvalidDataException`, a maszyna startuje od zera.
+  - Odmowa (`NotSupportedException`, komunikat `Emulator_StateUnsupportedStatus`) dla EGA, XT-IDE, AdLib, Sound Blastera, Covoxa, LPT1 i portu gier.
+- **Zmiana we wspólnym projekcie (addytywna):** `WpfApp4.Emu.Devices.C64/Fdc/Fdc765.cs` dostał `IsBusy`, `CaptureState`, `RestoreState` (nowy `Fdc765State.cs`). Nic istniejącego nie zmieniono. Przez to `import_drift` pokazuje `Fdc765.cs` jako różny od wpf-app; nie nadpisywano niczego z wpf-app.
+
 ## 5. Wydajność (AGENTS.md, Emulation Performance)
 
 Oznaczenia `// perf-reviewed 2026-12-02` są w `PcBus`, `Pit8253`, `Ppi8255`. Zmierzone w Release/Debug testu (jedna próba):
@@ -133,7 +141,7 @@ Zmiany tej sesji (`SetKey`, mapowanie klawiszy, wybór formatu stacji) nie są w
 ## 6. Następne kroki (poza etapem 1)
 
 1. Karty (T12): COM/LPT, XT-IDE, AdLib (`Music.AdLib`), SB, Covox, EGA/CGA-kompatybilne karty, konfiguracja (`Pc.Configuration`).
-2. Zapis stanu PC (checklista `saveStatesF5F9`: missing).
+2. Zapis stanu PC dla kart EGA, XT-IDE, dźwięku, LPT i portu gier (checklista `saveStatesF5F9`: partial; domyślny zestaw działa).
 3. Interfejs i MCP (T11.14–T11.15): sprawdzenie w działającej aplikacji (boot, zrzut ekranu, debugger, nośniki).
 4. `import_verify` i `import_check` wykonuje użytkownik.
 
@@ -144,10 +152,10 @@ Wszystkie punkty są w `docs/import/tasks/T11-pc-xt-core.md`; odhaczanie zostaje
 | Punkt | Ocena | Dowód (plik) |
 |---|---|---|
 | **T11.05** zmiany we wspólnych projektach tylko dodające, w osobnym commicie; testy wszystkich maszyn zielone | **nie zrobione** | Commit `f727293` (etap 1) zmienił `src/Emulation/WpfApp4.Emu.Abstractions/MediaFileVersion.cs` (38 linii, z usunięciami) i testy `WpfApp4.Tests` (`MachineInstancesTests`, `ModuleLoaderTests`, `ViewModelsTests`) w tym samym commicie co rdzeń. Testów wszystkich maszyn nie uruchomiono (pełny zestaw zabroniony w tej pracy). |
-| **T11.10** kontrakty: Runtime, Capture, DisplayOptions, Speed, ProfileSelector, State, Debugger; Joystick/Cartridge tylko jeśli maszyna je ma | **częściowo** | `src/Modules/WpfApp4.Modules.Pc/ViewModels/PcViewModel.cs` (`IEmulatorJoystickController`, `IConsoleKeyHandler`), baza `src/WpfApp4.Abstractions/ViewModels/RasterMachineViewModel.cs` daje Runtime, Capture, DisplayOptions, Speed, ProfileSelector, State, Debugger. Cartridge nie dotyczy PC (słusznie brak). **State nie działa:** `PcEmulatorSession.SaveState()` rzuca `NotSupportedException` (`PcEmulatorSession.cs`), a checklista ma `saveStatesF5F9: missing`. |
+| **T11.10** kontrakty: Runtime, Capture, DisplayOptions, Speed, ProfileSelector, State, Debugger; Joystick/Cartridge tylko jeśli maszyna je ma | **częściowo** | `src/Modules/WpfApp4.Modules.Pc/ViewModels/PcViewModel.cs` (`IEmulatorJoystickController`, `IConsoleKeyHandler`), baza `src/WpfApp4.Abstractions/ViewModels/RasterMachineViewModel.cs` daje Runtime, Capture, DisplayOptions, Speed, ProfileSelector, State, Debugger. Cartridge nie dotyczy PC (słusznie brak). **State działa częściowo:** `PcEmulatorSession.SaveState/LoadState` zapisują migawkę (`PcSaveState`) dla zestawu bez EGA, XT-IDE, dźwięku, LPT i portu gier; test `PcSaveStateTests` (także na GLaBIOS) i `SaveState_ThenLoad_…` w sesji. Checklista `saveStatesF5F9: partial`. Sprawdzenie w działającej aplikacji przez MCP nie było możliwe (T11.14). |
 | **T11.11** MVVM bez code-behind, pędzle `DynamicResource`, napisy w `Strings.resx` i `Strings.pl.resx` | **w większości zrobione** | Brak plików `*.xaml.cs` w `src/Modules/WpfApp4.Modules.Pc`; `Resources/PcTemplates.xaml` używa `DynamicResource` (3 razy), bez kolorów na sztywno. `PcResourceTests` sprawdza klucze w obu plikach zasobów. Komunikaty MCP po angielsku są celowo poza UI (jak w ZX). |
 | **T11.12** peryferia jak w oryginale; źródło podane, osobliwość pokryta testem | **częściowo** | Pokryte testami z podanym źródłem: FDC (`Fdc765Tests`, komentarz „Bochs BIOS”, DOR=0Ch), PIC/PIT/PPI/DMA (testy w `Devices.Pc.Tests`), klawiatura make/break (`PcFloppyAndKeyboardTests`), rozmiary stacji (`PcFloppyImageSizesTests`). Brak testu osobliwości CGA/MDA i brak wejścia z pada hosta (checklista `gamepadJoystickMapping` zostawia to w TODO). |
 | **T11.19** PIC 8259, PIT 8253, PPI 8255, DMA 8237 z testami | **zrobione** (wg testów) | `tests/Emulation/WpfApp4.Emu.Devices.Pc.Tests/`: `Pic8259Tests.cs`, `Pit8253Tests.cs`, `Pit8253CycleInvariantTests.cs`, `Ppi8255Tests.cs`, `Dma8237Tests.cs`; projekt: 84 zaliczone. |
-| **T11.20** CGA i MDA | **częściowo** | Tekst CGA działa w prawdziwym boot-cie (ekran `Video [CGA]` i tekst DOS-u w `PcDosBootTests`). MDA: tylko test okna pamięci (`PcBusTests.Mda_ShouldHideCgaWindow`) i rejestr MDA. Brak testów trybów graficznych CGA i tekstu MDA (`PcVideoGraphicsTests`, `PcVideoText40Tests` nie przeniesione, §3). |
+| **T11.20** CGA i MDA | **testy przeniesione, zielone** | Tekst CGA w boot-cie (`PcDosBootTests`). Przeniesione z wpf-app i zielone (bez zmian w rdzeniu, bo żaden test nie wykrył błędu): `PcVideoGraphicsTests` (320×200 cztery kolory, 640×200, paleta i intensywność 3D9h, przeplot banków, bramka wideo), `PcVideoText40Tests` (tekst 40 kolumn, także przez porty), tekst 80 kolumn przez port, `MdaTextTests` (atrybuty 00h/01h/07h/70h/87h, start address, wideo wyłączone, rejestr 3B8h). Brak testu osobliwości czasu CGA (wait states), bo model czasu nie jest w jądrze (§4). |
 
 Dodatkowo, z zadania: T11.07 (test boot na prawdziwym ROM-ie z odpowiedzią na polecenie), T11.21 (720K/1.44M z testami zapisu), T11.22 (klawiatura XT, boot DOS z lokalnego obrazu) są zrealizowane w tej sesji i pokryte testami; odhaczenie zostaje po stronie użytkownika.

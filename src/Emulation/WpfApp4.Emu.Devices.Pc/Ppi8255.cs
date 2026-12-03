@@ -106,6 +106,39 @@ public sealed class Ppi8255 : IPortMapped
         }
     }
 
+    /// <summary>Migawka portów, słowa sterującego, kolejki klawiatury i liczników opóźnień do zapisu stanu.</summary>
+    public Ppi8255State CaptureState() => new(
+        (byte[])_ports.Clone(), _control, _portCInputs, _keyboardClockLowCycles, _irqDelayCycles, _keyboardResetPending,
+        _ibfA, _obfA, _intrInA, _intrOutA, _ibfB, _obfB, _intrB, _inputLatchA, _inputLatchB, _inte,
+        PortAInput, PortBInput, _keyboardScanCodes.ToArray());
+
+    /// <summary>Przywraca stan z <see cref="CaptureState"/>. Nie zgłasza zdarzeń (IRQ klawiatury, bramka licznika 2).</summary>
+    public void RestoreState(Ppi8255State state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        PcChipStateArrays.Copy(state.Ports, _ports, nameof(state.Ports));
+        if (state.KeyboardScanCodes.Length > KeyboardScanCodeCapacity) throw new System.IO.InvalidDataException("Stan PPI: kolejka klawiatury jest za długa.");
+        _control = state.Control;
+        _portCInputs = state.PortCInputs;
+        _keyboardClockLowCycles = state.KeyboardClockLowCycles;
+        _irqDelayCycles = state.IrqDelayCycles;
+        _keyboardResetPending = state.KeyboardResetPending;
+        _ibfA = state.IbfA;
+        _obfA = state.ObfA;
+        _intrInA = state.IntrInA;
+        _intrOutA = state.IntrOutA;
+        _ibfB = state.IbfB;
+        _obfB = state.ObfB;
+        _intrB = state.IntrB;
+        _inputLatchA = state.InputLatchA;
+        _inputLatchB = state.InputLatchB;
+        _inte = state.Inte;
+        PortAInput = state.PortAInput;
+        PortBInput = state.PortBInput;
+        _keyboardScanCodes.Clear();
+        foreach (var scanCode in state.KeyboardScanCodes) _keyboardScanCodes.Enqueue(scanCode);
+    }
+
     public void Reset()
     {
         var previousGate = Timer2Gate;

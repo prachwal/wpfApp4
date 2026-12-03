@@ -55,6 +55,24 @@ public sealed class PostCodePort : IPortMapped, IPostCodeSource
         }
     }
 
+    /// <summary>Historia kodów POST do zapisu stanu.</summary>
+    public PostCodePortState CaptureState()
+    {
+        lock (_gate) return new PostCodePortState((byte[])_history.Clone(), _next, _count);
+    }
+
+    /// <summary>Przywraca historię z <see cref="CaptureState"/>.</summary>
+    public void RestoreState(PostCodePortState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        PcChipStateArrays.Copy(state.History, _history, nameof(state.History));
+        lock (_gate)
+        {
+            _next = state.Next;
+            _count = state.Count;
+        }
+    }
+
     public void Reset()
     {
         lock (_gate) { _next = 0; _count = 0; }

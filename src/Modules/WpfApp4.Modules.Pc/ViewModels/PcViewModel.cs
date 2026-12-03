@@ -295,6 +295,18 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     private string FloppyLabel(int driveIndex) =>
         _session.FloppyPath(driveIndex) is { } path ? Path.GetFileName(path) : Loc.GetString("Pc_NoDisk");
 
+    // A setup with EGA, XT-IDE or sound cards has no state snapshot yet: the status line says so, for a quick save or a file.
+    protected override bool TryReportStateFailure(StateOperation operation, Exception exception, string filePath)
+    {
+        if (exception is NotSupportedException)
+        {
+            StatusMessage = Loc.GetString("Emulator_StateUnsupportedStatus");
+            return true;
+        }
+
+        return base.TryReportStateFailure(operation, exception, filePath);
+    }
+
     // Error text for the screen: a session error is a resource key, a file error or an in-use message is shown as it is.
     private string DescribeError(string? error, string path) => error switch
     {

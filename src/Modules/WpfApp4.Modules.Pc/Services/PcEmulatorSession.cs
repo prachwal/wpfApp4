@@ -27,6 +27,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     public const string RomFolder = "ibm-pc-5150";
     private const int RomLength = 0x2000;
     private const int SliceCycles = 1024;
+    private const int FinishSliceCycles = 65_536;
     private const uint Background = 0xFF000000;
 
     /// <summary>Resource keys of the errors a session reports (the view model shows them in the user's language).</summary>
@@ -501,10 +502,103 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         }
     }
 
-    /// <summary>Save states need the state of every chip, which is not in the snapshot format yet.</summary>
-    public byte[] SaveState() => throw new NotSupportedException("IBM PC save states are not implemented yet.");
+    /// <summary>
+    /// Zapis stanu (F5/F9): CPU, RAM, PIC, PIT, PPI, DMA, FDC, karta wideo i CRTC. Dyskietki zostają w napędach (zapis
+    /// idzie do pliku obrazu od razu, nic nie czeka w pamięci). Gdy kontroler dyskietek wykonuje polecenie, maszyna działa
+    /// dalej, aż ono się skończy (najwyżej sekundę emulowanego czasu), bo jego domknięcie nie da się zapisać.
+    /// </summary>
+    /// <exception cref="NotSupportedException">Zestaw ma kartę, której stanu nie ma jeszcze migawki (EGA, XT-IDE, dźwięk, LPT, port gier).</exception>
+    public byte[] SaveState()
+    {
+        lock (_sync)
+        {
+            if (!EnsureBuiltUnsafe())
+            {
+                throw new InvalidOperationException(LastError ?? ErrorNoMachine);
+            }
 
-    public void LoadState(byte[] data) => throw new NotSupportedException("IBM PC save states are not implemented yet.");
+            if (!_build!.Bus.SaveStateSupported)
+            {
+                throw new NotSupportedException("IBM PC: this hardware setup cannot be saved to a state.");
+            }
+
+            FinishDiskCommandUnsafe();
+            return PcSaveState.Capture(_profile.Id, _totalCycles, _build.Built).Serialize();
+        }
+    }
+
+    /// <summary>Wczytuje stan zapisany przez <see cref="SaveState"/>. Profil z pliku zmienia maszynę; media zostają w napędach.</summary>
+    /// <exception cref="InvalidDataException">Plik nie jest stanem IBM PC albo nie pasuje do sprzętu. Maszyna wtedy startuje od zera.</exception>
+    public void LoadState(byte[] data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        PcSaveState state = PcSaveState.Deserialize(data);
+        if (PcProfiles.Find(state.ProfileId) is not { } profile)
+        {
+            throw new InvalidDataException($"Nieznany profil IBM PC w stanie: {state.ProfileId}.");
+        }
+
+        lock (_sync)
+        {
+            if (profile.Id != _profile.Id)
+            {
+                _profile = profile;
+                DisposeBuildUnsafe();
+            }
+
+            if (!EnsureBuiltUnsafe())
+            {
+                throw new InvalidOperationException(LastError ?? ErrorNoMachine);
+            }
+
+            if (!_build!.Bus.SaveStateSupported)
+            {
+                throw new NotSupportedException("IBM PC: this hardware setup cannot be saved to a state.");
+            }
+
+            try
+            {
+                state.RestoreTo(_build.Built);
+            }
+            catch (Exception ex) when (ex is InvalidDataException or ArgumentException)
+            {
+                // Zły plik (np. inna karta wideo) mógł już ruszyć część układów: maszyna startuje od zera, zamiast zostać na pół.
+                DisposeBuildUnsafe();
+                _ = EnsureBuiltUnsafe();
+                throw;
+            }
+
+            _totalCycles = state.TotalCycles;
+            BreakpointHit = false;
+            _version++;
+        }
+    }
+
+    /// <summary>Kończy trwające polecenie kontrolera dyskietek (najwyżej sekundę emulowanego czasu) przed zapisem stanu.</summary>
+    private void FinishDiskCommandUnsafe()
+    {
+        var bus = _build!.Bus;
+        var machine = _build.Built.Machine;
+        long spent = 0;
+        while (bus.Fdc.IsBusy && spent < ClockHz)
+        {
+            long cycles = machine.Run(FinishSliceCycles, CancellationToken.None).CyclesExecuted;
+            if (cycles <= 0)
+            {
+                break;
+            }
+
+            spent += cycles;
+            _totalCycles += cycles;
+        }
+
+        if (bus.Fdc.IsBusy)
+        {
+            throw new InvalidOperationException("IBM PC: the disk operation did not finish in time; try saving again.");
+        }
+
+        _version++;
+    }
 
     public void Dispose()
     {
