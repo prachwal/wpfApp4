@@ -39,6 +39,37 @@ public sealed class PcAtMachineTests
         Assert.Contains("hdc", built.Devices.Keys);
     }
 
+    // Regresja T14.07: BIOS AT wchodzi w tryb chroniony (LGDT, LMSW PE, dalekie JMP przez selektor 0008h o bazie F0000h)
+    // i dalej wykonuje kod z ROM. Bez prawdziwego BIOS-u: CS zostaje selektorem, a kod POST 85h trafia na port 80h.
+    [Fact]
+    public void ProtectedModeFarJump_ShouldKeepRunningRomCodeThroughSelector()
+    {
+        var bios = new byte[0x10000];
+        Array.Fill(bios, (byte)0xFF);
+        byte[] reset = [0xEA, 0x00, 0x00, 0x00, 0xF0]; // JMP F000:0000
+        reset.CopyTo(bios, 0xFFF0);
+        byte[] start = [0x2E, 0x0F, 0x01, 0x16, 0x20, 0x01, 0xB8, 0x01, 0x00, 0x0F, 0x01, 0xF0, 0xEA, 0x20, 0x00, 0x08, 0x00]; // LGDT cs:[0120h]; MOV AX,1; LMSW AX; JMP FAR 0008:0020h
+        start.CopyTo(bios, 0x0000);
+        byte[] gdt = [0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF, 0x00, 0x00, 0x0F, 0x9B, 0x00, 0x00]; // null, kod 0008h: baza F0000h, limit FFFFh
+        gdt.CopyTo(bios, 0x0100);
+        byte[] gdtr = [0x0F, 0x00, 0x00, 0x01, 0x0F, 0x00]; // limit 0010h, baza F0100h
+        gdtr.CopyTo(bios, 0x0120);
+        byte[] pmCode = [0xB0, 0x85, 0xE6, 0x80, 0xF4]; // MOV AL,85h; OUT 80h,AL; HLT
+        pmCode.CopyTo(bios, 0x0020);
+
+        var profile = new MachineProfile(PcAtMachine.ProfileName, "80286", PcAtMachine.ClockHz, [], [], []);
+        var built = PcAtMachine.Create(profile, bios, hardware: PcAtHardware.Default with { CmosDirectory = AtTestSupport.TempCmosDirectory() });
+        var bus = Assert.IsType<AtBus>(built.Machine.Bus);
+        var cpu = Assert.IsType<Cpu80286>(built.Machine.Cpu);
+        built.Machine.Reset();
+        built.Machine.Run(1_000, CancellationToken.None);
+
+        Assert.True(cpu.Halted);
+        Assert.Equal((ushort)0x0008, cpu.CodeSegment);
+        Assert.Equal((ushort)0x0025, cpu.InstructionPointer); // za HLT (0024h)
+        Assert.Equal((byte)0x85, bus.Post.LastCode);
+    }
+
     [Fact]
     public void PitIrq0_ShouldReachThe80286ThroughTheAtPic()
     {
