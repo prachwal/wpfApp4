@@ -1,5 +1,4 @@
 using WpfApp4.Emu.Devices.Pc;
-using WpfApp4.Emu.Machines.Pc;
 
 namespace WpfApp4.Emu.ChipDemos.Demos;
 

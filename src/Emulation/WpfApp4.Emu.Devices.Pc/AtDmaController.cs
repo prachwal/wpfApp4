@@ -1,7 +1,6 @@
 using WpfApp4.Emu.Abstractions;
-using WpfApp4.Emu.Devices.Pc;
 
-namespace WpfApp4.Emu.Machines.Pc;
+namespace WpfApp4.Emu.Devices.Pc;
 
 // perf-reviewed 2026-12-03: TryNextAddress na gorącej ścieżce DMA bez alokacji; strony z tablicy bajtów, bez zdarzeń. Brak pomiaru przed/po (klasa nowa).
 public sealed class AtDmaController : IPortMapped

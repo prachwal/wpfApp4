@@ -1,7 +1,6 @@
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Cpu.I8086;
 using WpfApp4.Emu.Devices.Pc;
-using WpfApp4.Emu.Machines.Pc;
 
 namespace WpfApp4.Emu.ChipDemos.Tools;
 
