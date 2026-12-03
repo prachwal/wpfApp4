@@ -457,6 +457,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     ["includeBase64"] = new JsonObject { ["type"] = "boolean", ["description"] = "Include base64 PNG in response (default true when outputPath is omitted)." }
                 }
             }),
+            TerminalControlTool.Schema(_serviceProvider.GetService<ITerminalController>()),
             BuildToolSchema("raster_display", "Control the raster display demo source (Raster Display page): action status, start, stop or set. set changes the pattern, refresh loop, FPS limit, delay (for delayedscene), sampling filter and CRT look; a refused value changes nothing. The response reports the current state and the option lists.", new JsonObject
             {
                 ["type"] = "object",
@@ -645,6 +646,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 "emulator_media" => await RunOnUiAsync(() => HandleEmulatorMedia(args), cancellationToken).ConfigureAwait(false),
                 "emulator_control" => await RunOnUiAsync(() => HandleEmulatorControl(args), cancellationToken).ConfigureAwait(false),
                 "raster_display" => await RunOnUiAsync(() => HandleRasterDisplay(args), cancellationToken).ConfigureAwait(false),
+                "terminal_control" => await RunOnUiAsync(() => TerminalControlTool.Handle(TerminalControlTool.Resolve(_serviceProvider), args), cancellationToken).ConfigureAwait(false),
                 _ => throw new KeyNotFoundException($"Unknown MCP tool '{toolName}'.")
             };
 

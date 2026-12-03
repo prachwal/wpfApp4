@@ -22,6 +22,7 @@
   - `screen_screenshot` / `renderer_capture`: capture PNG screenshots of any app window, the desktop screen, or the live `IRasterDisplaySurface` framebuffer (raw or PAR-corrected) with geometry & telemetry.
   - `raster_display`: the Raster Display page (`status`, `start`, `stop`, `set` with pattern, refreshMode, fpsLimit, delayFrames, filter, crtStrength); allowed values are returned in `options`. `renderer_capture` also reports a `runtime` block.
   - `logs_read`: read application logs filtered by `minLevel` / `exactLevel`, ISO-8601 time range (`fromTimestamp` / `toTimestamp`), `category`, `search`, `offset`, `limit`, and `order`.
+  - `terminal_control`: the VT100 page. `status` lists the allowed values in `options`; `connect` opens the loopback only; `disconnect`, `send_text`, `send_key`, `screen_text`, `set_mode` (80 / 132). MCP never opens TCP, a shell, WSL or a serial port: the user starts those on the page (consent box and button). Contract: `ITerminalController` in `WpfApp4.Abstractions/Services/TerminalContracts.cs`.
 - Fall back to direct file/shell inspection only when the desktop app is not running.
 
 ## Stack & Architecture

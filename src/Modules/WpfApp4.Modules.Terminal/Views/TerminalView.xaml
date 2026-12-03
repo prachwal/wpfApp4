@@ -1,0 +1,138 @@
+<UserControl x:Class="WpfApp4.Views.TerminalView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:WpfApp4.Controls;assembly=WpfApp4.Abstractions"
+             xmlns:behaviors="clr-namespace:WpfApp4.Behaviors;assembly=WpfApp4.Abstractions">
+  <DockPanel LastChildFill="True">
+    <controls:PageHeader DockPanel.Dock="Top"
+                         Title="{Binding Title}"
+                         Subtitle="{Binding Loc[Terminal_Intro]}"
+                         Margin="0,0,0,10" />
+
+    <Border DockPanel.Dock="Top"
+            Padding="8,6"
+            Margin="0,0,0,12"
+            CornerRadius="8"
+            BorderThickness="1"
+            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
+      <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <Button Content="{Binding Loc[Terminal_ConnectLoopbackButton]}"
+                Command="{Binding ConnectLoopbackCommand}"
+                Margin="0,0,6,0"
+                Padding="12,5" />
+        <Button Content="{Binding Loc[Terminal_DisconnectButton]}"
+                Command="{Binding DisconnectCommand}"
+                Margin="0,0,12,0"
+                Padding="12,5" />
+        <Button Content="{Binding Loc[Terminal_Columns80Button]}"
+                Command="{Binding Use80ColumnsCommand}"
+                Margin="0,0,6,0"
+                Padding="12,5" />
+        <Button Content="{Binding Loc[Terminal_Columns132Button]}"
+                Command="{Binding Use132ColumnsCommand}"
+                Margin="0,0,12,0"
+                Padding="12,5" />
+        <TextBlock Text="{Binding StatusText}"
+                   VerticalAlignment="Center"
+                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+      </WrapPanel>
+    </Border>
+
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="14" />
+        <ColumnDefinition Width="300" />
+      </Grid.ColumnDefinitions>
+
+      <!-- The screen takes the keyboard: keys go to the VT100 encoder through the shared keyboard behavior. -->
+      <Border Grid.Column="0"
+              CornerRadius="10"
+              ClipToBounds="True"
+              BorderThickness="1"
+              BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+              Background="Black"
+              behaviors:ConsoleKeyboardBehavior.Sink="{Binding}">
+        <Image Source="{Binding ScreenImage}"
+               Stretch="Uniform"
+               RenderOptions.BitmapScalingMode="NearestNeighbor" />
+      </Border>
+
+      <StackPanel Grid.Column="2">
+      <Border
+              Padding="14"
+              CornerRadius="8"
+              BorderThickness="1"
+              BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+              Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
+        <StackPanel>
+          <TextBlock Text="{Binding Loc[Terminal_SetupTitle]}"
+                     FontWeight="SemiBold"
+                     Margin="0,0,0,10" />
+          <CheckBox Content="{Binding Loc[Terminal_SetupWide]}" IsChecked="{Binding IsSetupWide, Mode=TwoWay}" Margin="0,0,0,6" />
+          <CheckBox Content="{Binding Loc[Terminal_SetupUnderline]}" IsChecked="{Binding IsSetupUnderlineCursor, Mode=TwoWay}" Margin="0,0,0,6" />
+          <CheckBox Content="{Binding Loc[Terminal_SetupReverse]}" IsChecked="{Binding IsSetupReverseScreen, Mode=TwoWay}" Margin="0,0,0,6" />
+          <CheckBox Content="{Binding Loc[Terminal_SetupBackspace]}" IsChecked="{Binding IsSetupBackspaceDelete, Mode=TwoWay}" Margin="0,0,0,6" />
+          <CheckBox Content="{Binding Loc[Terminal_SetupNewLine]}" IsChecked="{Binding IsSetupNewLine, Mode=TwoWay}" Margin="0,0,0,12" />
+          <Button Content="{Binding Loc[Terminal_SetupSave]}" Command="{Binding SaveSetupCommand}" Padding="12,5" HorizontalAlignment="Left" />
+          <TextBlock Text="{Binding SetupMessage}" Margin="0,10,0,0" TextWrapping="Wrap"
+                     Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+        </StackPanel>
+      </Border>
+
+        <!-- Network: opens only when the consent box is ticked and Connect is clicked. -->
+        <Border Margin="0,12,0,0"
+                Padding="14"
+                CornerRadius="8"
+                BorderThickness="1"
+                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
+          <StackPanel>
+            <TextBlock Text="{Binding Loc[Terminal_NetworkTitle]}" FontWeight="SemiBold" Margin="0,0,0,10" />
+            <TextBlock Text="{Binding Loc[Terminal_TcpHost]}" Margin="0,0,0,2" />
+            <TextBox Text="{Binding TcpHost, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8" />
+            <TextBlock Text="{Binding Loc[Terminal_TcpPort]}" Margin="0,0,0,2" />
+            <TextBox Text="{Binding TcpPort, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10" />
+            <CheckBox Content="{Binding Loc[Terminal_ConsentNetwork]}" IsChecked="{Binding IsNetworkConsentGiven, Mode=TwoWay}" Margin="0,0,0,10" />
+            <Button Content="{Binding Loc[Terminal_ConnectTcpButton]}" Command="{Binding ConnectTcpCommand}" Padding="12,5" HorizontalAlignment="Left" />
+          </StackPanel>
+        </Border>
+
+        <!-- Shell: starts only when the shell consent box is ticked and a Start button is clicked. -->
+        <Border Margin="0,12,0,0"
+                Padding="14"
+                CornerRadius="8"
+                BorderThickness="1"
+                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
+          <StackPanel>
+            <TextBlock Text="{Binding Loc[Terminal_ShellTitle]}" FontWeight="SemiBold" Margin="0,0,0,10" />
+            <CheckBox Content="{Binding Loc[Terminal_ConsentShell]}" IsChecked="{Binding IsShellConsentGiven, Mode=TwoWay}" Margin="0,0,0,10" />
+            <StackPanel Orientation="Horizontal">
+              <Button Content="{Binding Loc[Terminal_StartShellButton]}" Command="{Binding StartLocalShellCommand}" Padding="12,5" Margin="0,0,6,0" />
+              <Button Content="{Binding Loc[Terminal_StartWslButton]}" Command="{Binding StartWslCommand}" Padding="12,5" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- Serial port on this computer: opens on the Connect click only. -->
+        <Border Margin="0,12,0,0"
+                Padding="14"
+                CornerRadius="8"
+                BorderThickness="1"
+                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
+          <StackPanel>
+            <TextBlock Text="{Binding Loc[Terminal_SerialTitle]}" FontWeight="SemiBold" Margin="0,0,0,10" />
+            <TextBlock Text="{Binding Loc[Terminal_SerialPort]}" Margin="0,0,0,2" />
+            <TextBox Text="{Binding SerialPortName, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8" />
+            <TextBlock Text="{Binding Loc[Terminal_SerialBaud]}" Margin="0,0,0,2" />
+            <ComboBox ItemsSource="{Binding SerialBaudRates}" SelectedItem="{Binding SerialBaudRate, Mode=TwoWay}" Margin="0,0,0,10" />
+            <Button Content="{Binding Loc[Terminal_ConnectSerialButton]}" Command="{Binding ConnectSerialCommand}" Padding="12,5" HorizontalAlignment="Left" />
+          </StackPanel>
+        </Border>
+        </StackPanel>
+    </Grid>
+  </DockPanel>
+</UserControl>

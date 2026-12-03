@@ -34,6 +34,7 @@ Zasada: **emulacja nie zna WPF**, moduł UI nie zawiera logiki sprzętu. Dzięki
 2. `MachineInstances` tworzy kopie: tę samą maszynę można dodać wiele razy (`vic20`, `vic20-2`).
 3. Kafelek na stronie startowej pojawia się, gdy ViewModel implementuje `IEmulatorRuntimeController`.
 4. Sterowanie z zewnątrz idzie przez serwer MCP (`emulator_control`, `machines_control` …), a nie przez osobne ścieżki.
+5. Ustawienia obrazu (`IEmulatorDisplayOptions`) każdej kopii są zapisywane w `UserSettings.MachineDisplays` pod kluczem kopii (`c64-2`), przywracane przy otwarciu i usuwane razem z kopią (`MachineInstances`).
 
 ## 4. Rozszerzenia (drukarka, sieć, joystick) — nowy mechanizm
 
@@ -71,3 +72,4 @@ Zrobione: model, walidator, katalog PC, format plików (K1–K3). Moduł `Module
 | sterować aplikacją | `AGENTS.md` (narzędzia MCP) |
 | śledzić import x86 | narzędzia `wpfapp4-import`, `docs/import/` |
 | terminal VT100 (parser, ekran; biblioteka bez WPF) | `src/Terminal/WpfApp4.Terminal`, testy `tests/Terminal/WpfApp4.Terminal.Tests`; plan: `docs/import/tasks/T09-vt100.md` |
+| strona terminala VT100 (moduł) | `src/Modules/WpfApp4.Modules.Terminal`: ekran z czcionki DEC (`IGlyphFontSource` `dec-vt100-10x10`) rysowany przez `TextCellRenderer`; klawisze przez `ConsoleKeyboardBehavior` i `VtKeyEncoder`; połączenia (`ITerminalConnection`): pętla zwrotna, TCP, powłoka ConPTY (cmd, WSL), port szeregowy; każde otwiera tylko użytkownik na stronie; testy `tests/Modules/WpfApp4.Modules.Terminal.Tests`; MCP `terminal_control` (`TerminalControlTool`) |

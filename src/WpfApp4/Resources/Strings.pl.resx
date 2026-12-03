@@ -2495,4 +2495,118 @@
   <data name="Kaypro_PrinterFileTitle" xml:space="preserve"><value>Plik wyjściowy drukarki</value></data>
   <data name="Kaypro_PrinterFileNone" xml:space="preserve"><value>Wyjście drukarki: tylko podgląd, bez pliku</value></data>
   <data name="Kaypro_PrinterFileAttached" xml:space="preserve"><value>Wyjście drukarki jest także dopisywane do: {0}</value></data>
+  <data name="Nav_Terminal" xml:space="preserve">
+    <value>Terminal</value>
+  </data>
+  <data name="Cmd_GoTerminal" xml:space="preserve">
+    <value>Przejdź do terminala (VT100)</value>
+  </data>
+  <data name="Terminal_Title" xml:space="preserve">
+    <value>Terminal VT100</value>
+  </data>
+  <data name="Terminal_Intro" xml:space="preserve">
+    <value>Terminal VT100 na połączeniu z hostem. Kliknięcie w ekran przejmuje klawiaturę.</value>
+  </data>
+  <data name="Terminal_ConnectLoopbackButton" xml:space="preserve">
+    <value>Pętla zwrotna</value>
+  </data>
+  <data name="Terminal_DisconnectButton" xml:space="preserve">
+    <value>Rozłącz</value>
+  </data>
+  <data name="Terminal_Columns80Button" xml:space="preserve">
+    <value>80 kolumn</value>
+  </data>
+  <data name="Terminal_Columns132Button" xml:space="preserve">
+    <value>132 kolumny</value>
+  </data>
+  <data name="Terminal_StatusDisconnected" xml:space="preserve">
+    <value>Brak połączenia</value>
+  </data>
+  <data name="Terminal_StatusConnected" xml:space="preserve">
+    <value>Połączono: {0}</value>
+  </data>
+  <data name="Terminal_StatusError" xml:space="preserve">
+    <value>Połączenie zakończone: {0}</value>
+  </data>
+  <data name="Terminal_FontMissing" xml:space="preserve">
+    <value>Nie znaleziono czcionki DEC VT100 (roms/dec-vt100/23-018E2.bin).</value>
+  </data>
+  <data name="Terminal_NotConnected" xml:space="preserve">
+    <value>Nie jest otwarte połączenie terminala.</value>
+  </data>
+  <data name="Terminal_SetupTitle" xml:space="preserve">
+    <value>SET-UP</value>
+  </data>
+  <data name="Terminal_SetupWide" xml:space="preserve">
+    <value>132 kolumny</value>
+  </data>
+  <data name="Terminal_SetupUnderline" xml:space="preserve">
+    <value>Podkreślony kursor</value>
+  </data>
+  <data name="Terminal_SetupReverse" xml:space="preserve">
+    <value>Odwrócony ekran</value>
+  </data>
+  <data name="Terminal_SetupBackspace" xml:space="preserve">
+    <value>Backspace wysyła DEL</value>
+  </data>
+  <data name="Terminal_SetupNewLine" xml:space="preserve">
+    <value>Enter wysyła CR LF</value>
+  </data>
+  <data name="Terminal_SetupSave" xml:space="preserve">
+    <value>Zapisz SET-UP</value>
+  </data>
+  <data name="Terminal_SetupSaved" xml:space="preserve">
+    <value>Zapisano SET-UP.</value>
+  </data>
+  <data name="Terminal_NetworkTitle" xml:space="preserve">
+    <value>Sieć</value>
+  </data>
+  <data name="Terminal_TcpHost" xml:space="preserve">
+    <value>Host</value>
+  </data>
+  <data name="Terminal_TcpPort" xml:space="preserve">
+    <value>Port</value>
+  </data>
+  <data name="Terminal_ConsentNetwork" xml:space="preserve">
+    <value>Zgadzam się, aby ta strona otwierała połączenie sieciowe</value>
+  </data>
+  <data name="Terminal_ConnectTcpButton" xml:space="preserve">
+    <value>Połącz (TCP)</value>
+  </data>
+  <data name="Terminal_ConsentRequired" xml:space="preserve">
+    <value>Najpierw zaznacz zgodę: strona otwiera połączenie sieciowe tylko wtedy.</value>
+  </data>
+  <data name="Terminal_TcpInvalid" xml:space="preserve">
+    <value>Podaj nazwę hosta bez spacji i port od 1 do 65535.</value>
+  </data>
+  <data name="Terminal_ShellTitle" xml:space="preserve">
+    <value>Powłoka na tym komputerze</value>
+  </data>
+  <data name="Terminal_ConsentShell" xml:space="preserve">
+    <value>Zgadzam się, aby ta strona uruchamiała powłokę na tym komputerze</value>
+  </data>
+  <data name="Terminal_StartShellButton" xml:space="preserve">
+    <value>Uruchom cmd.exe</value>
+  </data>
+  <data name="Terminal_StartWslButton" xml:space="preserve">
+    <value>Uruchom WSL</value>
+  </data>
+  <data name="Terminal_ShellConsentRequired" xml:space="preserve">
+    <value>Najpierw zaznacz zgodę na powłokę: strona uruchamia ją tylko wtedy.</value>
+  </data>
+  <data name="Terminal_SerialTitle" xml:space="preserve">
+    <value>Port szeregowy na tym komputerze</value>
+  </data>
+  <data name="Terminal_SerialPort" xml:space="preserve">
+    <value>Nazwa portu (na przykład COM3)</value>
+  </data>
+  <data name="Terminal_SerialBaud" xml:space="preserve">
+    <value>Prędkość (bit/s)</value>
+  </data>
+  <data name="Terminal_ConnectSerialButton" xml:space="preserve">
+    <value>Połącz (szeregowo)</value>
+  </data>
+  <data name="Terminal_SerialInvalid" xml:space="preserve">
+    <value>Podaj nazwę portu bez spacji i wybierz prędkość z listy.</value>
+  </data>
 </root>

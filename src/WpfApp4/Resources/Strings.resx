@@ -2495,4 +2495,118 @@
   <data name="Kaypro_PrinterFileTitle" xml:space="preserve"><value>Printer output file</value></data>
   <data name="Kaypro_PrinterFileNone" xml:space="preserve"><value>Printer output: screen only, no file</value></data>
   <data name="Kaypro_PrinterFileAttached" xml:space="preserve"><value>Printer output is also appended to: {0}</value></data>
+  <data name="Nav_Terminal" xml:space="preserve">
+    <value>Terminal</value>
+  </data>
+  <data name="Cmd_GoTerminal" xml:space="preserve">
+    <value>Go to Terminal (VT100)</value>
+  </data>
+  <data name="Terminal_Title" xml:space="preserve">
+    <value>VT100 Terminal</value>
+  </data>
+  <data name="Terminal_Intro" xml:space="preserve">
+    <value>A VT100 terminal on a host connection. The screen takes the keyboard when you click it.</value>
+  </data>
+  <data name="Terminal_ConnectLoopbackButton" xml:space="preserve">
+    <value>Loopback</value>
+  </data>
+  <data name="Terminal_DisconnectButton" xml:space="preserve">
+    <value>Disconnect</value>
+  </data>
+  <data name="Terminal_Columns80Button" xml:space="preserve">
+    <value>80 columns</value>
+  </data>
+  <data name="Terminal_Columns132Button" xml:space="preserve">
+    <value>132 columns</value>
+  </data>
+  <data name="Terminal_StatusDisconnected" xml:space="preserve">
+    <value>Not connected</value>
+  </data>
+  <data name="Terminal_StatusConnected" xml:space="preserve">
+    <value>Connected: {0}</value>
+  </data>
+  <data name="Terminal_StatusError" xml:space="preserve">
+    <value>Connection ended: {0}</value>
+  </data>
+  <data name="Terminal_FontMissing" xml:space="preserve">
+    <value>DEC VT100 font not found (roms/dec-vt100/23-018E2.bin).</value>
+  </data>
+  <data name="Terminal_NotConnected" xml:space="preserve">
+    <value>No terminal connection is open.</value>
+  </data>
+  <data name="Terminal_SetupTitle" xml:space="preserve">
+    <value>SET-UP</value>
+  </data>
+  <data name="Terminal_SetupWide" xml:space="preserve">
+    <value>132 columns</value>
+  </data>
+  <data name="Terminal_SetupUnderline" xml:space="preserve">
+    <value>Underline cursor</value>
+  </data>
+  <data name="Terminal_SetupReverse" xml:space="preserve">
+    <value>Reverse screen</value>
+  </data>
+  <data name="Terminal_SetupBackspace" xml:space="preserve">
+    <value>Backspace sends DEL</value>
+  </data>
+  <data name="Terminal_SetupNewLine" xml:space="preserve">
+    <value>Enter sends CR LF</value>
+  </data>
+  <data name="Terminal_SetupSave" xml:space="preserve">
+    <value>Save SET-UP</value>
+  </data>
+  <data name="Terminal_SetupSaved" xml:space="preserve">
+    <value>SET-UP saved.</value>
+  </data>
+  <data name="Terminal_NetworkTitle" xml:space="preserve">
+    <value>Network</value>
+  </data>
+  <data name="Terminal_TcpHost" xml:space="preserve">
+    <value>Host</value>
+  </data>
+  <data name="Terminal_TcpPort" xml:space="preserve">
+    <value>Port</value>
+  </data>
+  <data name="Terminal_ConsentNetwork" xml:space="preserve">
+    <value>I allow this page to open a network connection</value>
+  </data>
+  <data name="Terminal_ConnectTcpButton" xml:space="preserve">
+    <value>Connect (TCP)</value>
+  </data>
+  <data name="Terminal_ConsentRequired" xml:space="preserve">
+    <value>Tick the consent box first: the page opens a network connection only then.</value>
+  </data>
+  <data name="Terminal_TcpInvalid" xml:space="preserve">
+    <value>Enter a host name without spaces and a port from 1 to 65535.</value>
+  </data>
+  <data name="Terminal_ShellTitle" xml:space="preserve">
+    <value>Shell on this computer</value>
+  </data>
+  <data name="Terminal_ConsentShell" xml:space="preserve">
+    <value>I allow this page to start a shell on this computer</value>
+  </data>
+  <data name="Terminal_StartShellButton" xml:space="preserve">
+    <value>Start cmd.exe</value>
+  </data>
+  <data name="Terminal_StartWslButton" xml:space="preserve">
+    <value>Start WSL</value>
+  </data>
+  <data name="Terminal_ShellConsentRequired" xml:space="preserve">
+    <value>Tick the shell consent box first: the page starts a shell only then.</value>
+  </data>
+  <data name="Terminal_SerialTitle" xml:space="preserve">
+    <value>Serial port on this computer</value>
+  </data>
+  <data name="Terminal_SerialPort" xml:space="preserve">
+    <value>Port name (for example COM3)</value>
+  </data>
+  <data name="Terminal_SerialBaud" xml:space="preserve">
+    <value>Speed (bit/s)</value>
+  </data>
+  <data name="Terminal_ConnectSerialButton" xml:space="preserve">
+    <value>Connect (serial)</value>
+  </data>
+  <data name="Terminal_SerialInvalid" xml:space="preserve">
+    <value>Enter a port name without spaces and choose a speed from the list.</value>
+  </data>
 </root>

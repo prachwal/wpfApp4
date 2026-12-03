@@ -59,6 +59,7 @@
     <Project Path="src/Modules/WpfApp4.Modules.Plus4/WpfApp4.Modules.Plus4.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Pet/WpfApp4.Modules.Pet.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.SerialDevices/WpfApp4.Modules.SerialDevices.csproj" />
+    <Project Path="src/Modules/WpfApp4.Modules.Terminal/WpfApp4.Modules.Terminal.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.ZxSpectrum/WpfApp4.Modules.ZxSpectrum.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Diagnostics/WpfApp4.Modules.Diagnostics.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Emulator/WpfApp4.Modules.Emulator.csproj" />
@@ -113,6 +114,7 @@
     <Project Path="tests/Modules/WpfApp4.Modules.Plus4.Tests/WpfApp4.Modules.Plus4.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Pet.Tests/WpfApp4.Modules.Pet.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.SerialDevices.Tests/WpfApp4.Modules.SerialDevices.Tests.csproj" />
+    <Project Path="tests/Modules/WpfApp4.Modules.Terminal.Tests/WpfApp4.Modules.Terminal.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.ZxSpectrum.Tests/WpfApp4.Modules.ZxSpectrum.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Diagnostics.Tests/WpfApp4.Modules.Diagnostics.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Emulator.Tests/WpfApp4.Modules.Emulator.Tests.csproj" />

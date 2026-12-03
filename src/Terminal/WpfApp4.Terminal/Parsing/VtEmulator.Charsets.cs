@@ -11,6 +11,22 @@ public sealed partial class VtEmulator
         '⎺', '⎻', '─', '⎼', '⎽', '├', '┤', '┴', '┬', '│', '≤', '≥', 'π', '≠', '£', '·'
     ];
 
+    /// <summary>The Unicode character a cell shows, with the DEC special graphics and UK sets applied.</summary>
+    internal static char DisplayChar(Cell cell)
+    {
+        if (cell.Set == CharSet.DecSpecialGraphics && cell.Code is >= 0x5F and <= 0x7E)
+        {
+            return DecSpecialGraphics[cell.Code - 0x5F];
+        }
+
+        if (cell.Set == CharSet.Uk && cell.Code == (byte)'#')
+        {
+            return '£';
+        }
+
+        return (char)cell.Code;
+    }
+
     private void DesignateCharacterSet(bool g0, byte final)
     {
         CharSet? characterSet = final switch

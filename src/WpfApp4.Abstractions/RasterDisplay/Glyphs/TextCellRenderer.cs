@@ -23,11 +23,26 @@ public static class TextCellRenderer
             int top = cell / columns * font.GlyphHeight;
             for (int y = 0; y < font.GlyphHeight; y++)
             {
-                int bits = cell == cursorCell && y >= font.GlyphHeight - 2 ? 0xFF : glyph[y];
+                bool cursorRow = cell == cursorCell && y >= font.GlyphHeight - 2;
                 int offset = ((top + y) * width) + left;
+                if (font.BytesPerRow == 1)
+                {
+                    // 8 pixels or fewer: one byte per row (the common case, kept as it was).
+                    int bits = cursorRow ? 0xFF : glyph[y];
+                    for (int x = 0; x < font.GlyphWidth; x++)
+                    {
+                        bgra[offset + x] = (bits & (0x80 >> x)) != 0 ? foreground : background;
+                    }
+
+                    continue;
+                }
+
+                // Wider glyphs (e.g. the 10x10 DEC VT100 font) take BytesPerRow bytes per row, MSB first.
+                int rowStart = y * font.BytesPerRow;
                 for (int x = 0; x < font.GlyphWidth; x++)
                 {
-                    bgra[offset + x] = (bits & (0x80 >> x)) != 0 ? foreground : background;
+                    bool on = cursorRow || (glyph[rowStart + (x >> 3)] & (0x80 >> (x & 7))) != 0;
+                    bgra[offset + x] = on ? foreground : background;
                 }
             }
         }
