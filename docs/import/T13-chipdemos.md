@@ -252,3 +252,54 @@ Kolejność etapu 3 wg ryzyka: IBM PC prostsze → AY/OPL2 → C64 → Atari →
 - Zasada perf: markery `perf-reviewed 2026-12-03` na `ChipHarness.Run`, `SampleProbes` i `ChipDemo.EmitSample` (kod przeniesiony bez zmian w pętli; bez pomiaru).
 - Nie zrobione w tym kroku: bramka `import_verify` (T13.05), moduł UI (T13.06), kontrakt MCP (T13.07). Checklista w `tasks/T13-chip-demos.md` nie była zmieniana.
 - Odstępstwa kodu od wpf-app (poza przestrzeniami nazw): `ChipCatalog` i `ChipDemoCatalog` ograniczone do etapu 1; w `ChipDemo` `ValuesFor` zwraca `Dictionary` i `ScenarioId` bez `FirstOrDefault` (poprawki analizatorów CA1859/CA1826, bez zmiany zachowania).
+
+---
+
+## 9. Status etapu 3a (T13.13): rodzina IBM PC
+
+Zakres: demonstracje z rodziny IBM PC, których typ jest w wpfApp4. Silnik nadal bez WPF; moduł UI i MCP nie wymagały zmian (listę buduje `ChipDemoCatalog.CreateAll()`).
+
+**Przeniesiono (demonstracja, id, testy):**
+
+| Demonstracja | Id | Testy (`tests/Emulation/WpfApp4.Emu.ChipDemos.Tests`) |
+| :--- | :--- | :--- |
+| `Pic8259IrqChainDemo` (PIC, łańcuch IRQ, EOI, OCW3) | `pic8259.irq-chain` | `Pic8259DemoTests` (6 testów, odskoczone ze stubów) |
+| `PicCascadeDemo` (dwa 8259, kaskada AT) | `pic.cascade` | `PicCascadeDemoTests` |
+| `Dma8237Demo` (kanały, TC, auto-init, maski) | `dma8237.transfers` | `Dma8237DemoTests` |
+| `Dma16BitDemo` (DMA 16-bit AT, kanał 5) | `dma.16bit` | `Dma16BitDemoTests` |
+| `Uart8250Demo` (pętla, DLAB, IIR, modem) | `uart8250.loopback` | `Uart8250DemoTests` |
+| `Kbc8042Demo` (8042, set 2 → set 1, BAT, LED) | `kbc.8042` | `Kbc8042DemoTests` |
+| `Cmos146818Demo` (zegar BCD, IRQ8, suma kontrolna) | `cmos.mc146818` | `Cmos146818DemoTests` |
+| `Fdc765Demo` (komendy NEC 765, DMA 2, IRQ6) | `fdc765.commands` | `Fdc765DemoTests` |
+| `Crtc6545Demo` (synchronizacja, kursor, start) | `crtc6545.timing` | `ChipDemoScenarioLiveTests` (odskoczony test CRTC) |
+| `CovoxDemo` (DAC na 378h) | `covox.dac` | `CovoxDemoTests` |
+| `SoundBlasterDemo` (DSP, DMA, IRQ) | `sb.dsp-dma` | `SoundBlasterDemoTests` |
+
+Narzędzia: `Tools/Pc8088Rig` i `Tools/Pc8088Observer` (procesor 8088 z `Cpu8086`), test `Pc8088RigTests`.
+
+Testery rejestrów (`RegisterTesterDemo`) dla PIC, DMA, UART, KBC, CMOS, FDC, CRTC, Covox i Sound Blaster: 9 nowych wpisów w `ChipCatalog` (razem 13 testerów). Istniejące demonstracje etapu 1 bez zmian.
+
+Test `ChipDemoFamilyTests.Family_ShouldFollowCapabilities` przywrócony. Sprawdza regułę rodziny (Frame → graficzne, Audio → dźwiękowe, reszta → scenariuszowe), a nie liczby, bo katalog rośnie etapami.
+
+**Pominięto w tym etapie:**
+
+- `WD1793` (WD1793 w wpfApp4 jest, ale w wpf-app nie ma dla niego demonstracji): nie ma czego przenosić.
+- Podglądy obrazu CGA, MCGA (poza zakresem etapu 3a; w decyzjach właściciela są w etapie 3, osobno).
+- Rodziny C64/6502, Atari, AY/OPL2, PET i Acia: osobne etapy (T13.11, T13.12, pozostałe).
+- Testy Skip pozostające w `tests/Emulation/WpfApp4.Emu.ChipDemos.Tests` (10) dotyczą innych rodzin: `Pia6820LinkDemo` (2), `Via6522ShiftHandshakeDemo` (3), `SidVoicesDemo` (1), `PetCrtc80Demo`, `Acia6551Demo`, `Cpu6809AluDemo`, `AyEnvelopesDemo` (po 1). Asercje nie zostały osłabione.
+
+**Różnice API i odstępstwa od wpf-app:**
+
+- `Uart8250`: wpfApp4 modeluje ramki w taktach. `Receive` zastąpiono przez `TrySendToComputer` + `Advance`, `Transmitted` przez `FarReceived`, `ModemInputs` przez `SetDeviceLines`. Sprawdzenia po wysłaniu przesuwają zegar o dwie ramki (`Settle`). Drugi koniec kabla ustawiony na 9600 bps (`FarSettings`), bo domyślne 2400 bps nie pasuje do dzielnika 12. Liczba i nazwy sprawdzeń bez zmian (19).
+- Zależności silnika: dodano `WpfApp4.Emu.Cpu.I8086` i `WpfApp4.Emu.Machines.Pc`. Klasy `CascadedPic8259` i `AtDmaController` leżą w wpfApp4 w `Machines.Pc`, a nie w `Devices.Pc` jak w wpf-app. Dla właściciela: przeniesienie tych dwóch klas do `Devices.Pc` uwolniłoby silnik od maszyny. Nie robiono tego, bo to zmiana poza `ChipDemos`.
+- Covox nie ma mapy portów (`IDevice`), więc tester używa nowego `ChipBus.Custom`. FDC i Sound Blaster dostają atrapy DMA (`NullFdcDma`, `NullSoundBlasterDma`), bo ich testery nie przesyłają danych.
+- Grupy: FDC zostaje w grupie „Wieloplatformowe” (jak w wpf-app), reszta „IBM PC”.
+
+**Weryfikacja:**
+
+- `dotnet build` z `--no-incremental` dla `WpfApp4.Emu.ChipDemos`, `WpfApp4.Emu.ChipDemos.Tests` i `WpfApp4.Modules.ChipDemos.Tests`: 0 ostrzeżeń, 0 błędów.
+- `WpfApp4.Emu.ChipDemos.Tests`: 128 zaliczonych, 0 niezaliczonych, 10 pominiętych (lista wyżej).
+- `WpfApp4.Modules.ChipDemos.Tests`: 14 zaliczonych (w tym nowy test `Catalog_ListsThePcFamilyWithoutUiChanges`).
+- `WpfApp4.Tests` z filtrem `McpServer|ModuleLoader|DependencyInjection`: zaliczone.
+- Nie sprawdzono: uruchomienie aplikacji i MCP `chip_demos` na żywo (zgodnie z zadaniem), `import_verify` (bramka T13.05/T13.09 nie była częścią zadania).
+- Hot path: `Pc8088Rig.Run` dostał marker `perf-reviewed 2026-12-03` (kod przeniesiony bez zmian, bez pomiaru).

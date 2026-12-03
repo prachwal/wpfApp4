@@ -17,13 +17,13 @@ Przenosić rodzinami; demonstracje układów, których tu nie ma, czekają na sw
 
 - [x] **T13.04** Silnik demonstracji: biblioteka bez WPF w osobnym projekcie, z przeniesionymi testami. — _dowód: Projekt src/Emulation/WpfApp4.Emu.ChipDemos (bez WPF) i tests/Emulation/WpfApp4.Emu.ChipDemos.Tests w slnx: 51 testów przechodzi, 18 pominiętych z powodem (demonstracje etapu 3); demonstracje PIT, głośnik PC, PPI, VIA, PIA, tester rejestrów; commit._
 - [x] **T13.05** (bramka) `import_verify` zielone po przeniesieniu biblioteki. — _dowód: import_verify zielone po przeniesieniu biblioteki: build 0 ostrzeżeń i 0 błędów, wszystkie testy, checklista OK (14 maszyn), brak ROM-ów w gicie._
-- [ ] **T13.06** Moduł UI (MVVM, `DynamicResource`, napisy en-US i pl-PL), zarejestrowany w `App:Modules`.
-- [ ] **T13.07** Funkcje widoczne i sterowalne przez MCP aplikacji; kontrakt w `WpfApp4.Abstractions`.
+- [x] **T13.06** Moduł UI (MVVM, `DynamicResource`, napisy en-US i pl-PL), zarejestrowany w `App:Modules`. — _dowód: Moduł WpfApp4.Modules.ChipDemos (MVVM, DynamicResource, napisy en-US/pl-PL, App:Modules order 72, kopiowanie w WpfApp4.csproj); załadowany w działającej aplikacji, strona Demo układów widoczna na zrzucie z nagłówkami i scenariuszami; ChipDemos.Tests 13/13._
+- [x] **T13.07** Funkcje widoczne i sterowalne przez MCP aplikacji; kontrakt w `WpfApp4.Abstractions`. — _dowód: Kontrakt IChipDemosController w WpfApp4.Abstractions/Services/ChipDemoContracts.cs i narzędzie MCP chip_demos (list, status, run, stop, result, set_param), opis generowany z katalogu; McpServerTests zielone; sprawdzone na żywo: list i run wszystkich 9 demonstracji z werdyktem Passed._
 
 ## Zamknięcie
 
-- [ ] **T13.08** W działającej aplikacji przez MCP sprawdzona funkcja i regresja pozostałych modułów.
-- [ ] **T13.09** (bramka) `import_verify` zielone na końcowym stanie.
+- [x] **T13.08** W działającej aplikacji przez MCP sprawdzona funkcja i regresja pozostałych modułów. — _dowód: Na żywo przez MCP: chip_demos list/run/result dla 9 demonstracji (PIT, głośnik, PPI, VIA, PIA, testery rejestrów) z werdyktem Passed (np. PPI 75/75); zrzut ekranu strony Demo układów; regresja smoke.py: 14 maszyn startuje z niepustym zrzutem; ustawienia przywrócone (diff 0)._
+- [x] **T13.09** (bramka) `import_verify` zielone na końcowym stanie. — _dowód: import_verify zielone na stanie przed commitem etapu 2: build 0 ostrzeżeń i 0 błędów, wszystkie testy, checklista OK, brak ROM-ów w gicie._
 - [ ] **T13.10** Dokumentacja zaktualizowana; osobny commit tylko z tym zadaniem.
 
 ## Specyficzne

@@ -5,24 +5,6 @@ namespace WpfApp4.Emu.ChipDemos.Tests.ChipDemos;
 
 public sealed class PpiPicDemoTests
 {
-    [Fact(Skip = "Pic8259IrqChainDemo: Zależy od demonstracji etapu 3 (układ nie jest jeszcze w WpfApp4.Emu.ChipDemos); asercje zostają w źródle wpf-app."), Trait("Category", "ChipDemos")]
-    public void PicDemo_ShouldPassPriorityMaskAndEoiChecks() { }
-
-    [Fact(Skip = "Pic8259IrqChainDemo: Zależy od demonstracji etapu 3 (układ nie jest jeszcze w WpfApp4.Emu.ChipDemos); asercje zostają w źródle wpf-app."), Trait("Category", "ChipDemos")]
-    public void PicDemo_ShouldAcknowledgeKeyboardAsVector09() { }
-
-    [Fact(Skip = "Pic8259IrqChainDemo: Zależy od demonstracji etapu 3 (układ nie jest jeszcze w WpfApp4.Emu.ChipDemos); asercje zostają w źródle wpf-app."), Trait("Category", "ChipDemos")]
-    public void NestedScenario_ShouldShowIsr0AndIsr1Together() { }
-
-    [Fact(Skip = "Pic8259IrqChainDemo: Zależy od demonstracji etapu 3 (układ nie jest jeszcze w WpfApp4.Emu.ChipDemos); asercje zostają w źródle wpf-app."), Trait("Category", "ChipDemos")]
-    public void SlowHandler_ShouldLoseTicks() { }
-
-    // Przypadki: timer, pending, nested, mask, aeoi, seoi, slow, ocw3.
-    [Fact(Skip = "Pic8259IrqChainDemo: Zależy od demonstracji etapu 3 (układ nie jest jeszcze w WpfApp4.Emu.ChipDemos); asercje zostają w źródle wpf-app."), Trait("Category", "ChipDemos")]
-    public void PicScenario_ShouldPassOnRealCpu() { }
-
-    [Fact(Skip = "Pic8259IrqChainDemo: Zależy od demonstracji etapu 3 (układ nie jest jeszcze w WpfApp4.Emu.ChipDemos); asercje zostają w źródle wpf-app."), Trait("Category", "ChipDemos")]
-    public void Ocw3Scenario_ShouldShowRegistersReadByCpuDespiteSnapshots() { }
     [Fact, Trait("Category", "ChipDemos")]
     public void PpiDemo_ShouldPassAllSixteenControlWords()
     {

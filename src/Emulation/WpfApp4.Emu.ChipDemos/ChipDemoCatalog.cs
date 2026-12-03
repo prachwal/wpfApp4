@@ -3,13 +3,22 @@ using WpfApp4.Emu.ChipDemos.Tools;
 
 namespace WpfApp4.Emu.ChipDemos;
 
-/// <summary>Jedyne źródło listy dem. Etap 1 (T13.04): timery i porty PC oraz wspólne 65xx; testery rejestrów tylko dla tych układów.</summary>
+/// <summary>Jedyne źródło listy dem. Etap 1 (T13.04): timery i porty PC oraz wspólne 65xx. Etap 3a (T13.13): rodzina IBM PC (PIC, DMA, UART, KBC, CMOS, FDC, CRTC, Covox, Sound Blaster); testery rejestrów dla każdego wpisu w <see cref="ChipCatalog"/>.</summary>
 public static class ChipDemoCatalog
 {
     public static IReadOnlyList<Func<ChipDemo>> Factories { get; } =
     [
         static () => new Pit8253ModesDemo(), static () => new PcSpeakerDemo(), static () => new Ppi8255PortsDemo(),
         static () => new Via6522TimersDemo(), static () => new Pia6820ControlLinesDemo(),
+        static () => new Pic8259IrqChainDemo(), static () => new PicCascadeDemo(),
+        static () => new Dma8237Demo(), static () => new Dma16BitDemo(),
+        static () => new Uart8250Demo(),
+        static () => new Kbc8042Demo(),
+        static () => new Cmos146818Demo(),
+        static () => new Fdc765Demo(),
+        static () => new Crtc6545Demo(),
+        static () => new CovoxDemo(),
+        static () => new SoundBlasterDemo(),
         .. ChipCatalog.All.Select(static entry => (Func<ChipDemo>)(() => new RegisterTesterDemo(entry))),
     ];
 

@@ -1,4 +1,6 @@
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Devices.Crtc;
+using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Devices.Pc;
 using WpfApp4.Emu.Devices.Pia;
 using WpfApp4.Emu.Devices.Via6522;
@@ -7,9 +9,19 @@ namespace WpfApp4.Emu.ChipDemos.Tools;
 
 public sealed record ChipCatalogEntry(string Id, string Name, string Group, long ClockHz, Func<IDevice> Create, Func<IDevice, ChipBus> Bus, IReadOnlyList<RegisterInfo> Registers, Func<IDevice, bool>? Irq = null);
 
-/// <summary>Etap 1 (T13.04): układy z demonstracjami timerów i portów. Reszta rodzin dochodzi w etapie 3.</summary>
+/// <summary>Układy z testerem rejestrów. Etap 1 (T13.04): timery i porty; etap 3a (T13.13): rodzina IBM PC z demonstracjami.</summary>
 public static class ChipCatalog
 {
+    private static readonly RegisterInfo[] PicRegisters = [new("ICW1/OCW2", 0, RegisterAccess.WriteOnly), new("IMR", 1, RegisterAccess.ReadWrite, 0xFF, true)];
+    private static readonly RegisterInfo[] DmaRegisters = [new("ADR0", 0, RegisterAccess.ReadWrite), new("CNT0", 1, RegisterAccess.ReadWrite), new("ADR2", 4, RegisterAccess.ReadWrite), new("CNT2", 5, RegisterAccess.ReadWrite), new("STATUS", 8, RegisterAccess.ReadOnly), new("MASK", 0xA, RegisterAccess.WriteOnly), new("MODE", 0xB, RegisterAccess.WriteOnly)];
+    private static readonly RegisterInfo[] UartRegisters = [new("RBR/THR", 0, RegisterAccess.ReadWrite), new("IER", 1, RegisterAccess.ReadWrite, 0x0F, true), new("IIR", 2, RegisterAccess.ReadOnly), new("LCR", 3, RegisterAccess.ReadWrite, 0xFF, true), new("MCR", 4, RegisterAccess.ReadWrite, 0x1F, true), new("LSR", 5, RegisterAccess.ReadOnly), new("MSR", 6, RegisterAccess.ReadOnly), new("SCR", 7, RegisterAccess.ReadWrite, 0xFF, true)];
+    private static readonly RegisterInfo[] KbcRegisters = [new("DATA", 0, RegisterAccess.ReadWrite), new("STATUS", 4, RegisterAccess.ReadOnly)];
+    private static readonly RegisterInfo[] CmosRegisters = [new("INDEX", 0, RegisterAccess.WriteOnly), new("DATA", 1, RegisterAccess.ReadWrite)];
+    private static readonly RegisterInfo[] FdcRegisters = [new("DOR", 2, RegisterAccess.WriteOnly), new("MSR", 4, RegisterAccess.ReadOnly), new("DATA", 5, RegisterAccess.ReadWrite), new("DIR", 7, RegisterAccess.ReadOnly)];
+    private static readonly RegisterInfo[] CrtcRegisters = [new("AR", 0, RegisterAccess.WriteOnly), new("DATA", 1, RegisterAccess.ReadWrite)];
+    private static readonly RegisterInfo[] CovoxRegisters = [new("DAC", 0, RegisterAccess.WriteOnly)];
+    private static readonly RegisterInfo[] SbRegisters = [new("RESET", 6, RegisterAccess.WriteOnly), new("READ", 0xA, RegisterAccess.ReadOnly), new("WRITE/STATUS", 0xC, RegisterAccess.ReadOnly)];
+
     private static readonly RegisterInfo[] PiaRegisters = [new("PRA", 0, RegisterAccess.ReadWrite), new("CRA", 1, RegisterAccess.ReadWrite, 0x3F, true), new("PRB", 2, RegisterAccess.ReadWrite), new("CRB", 3, RegisterAccess.ReadWrite, 0x3F, true)];
     private static readonly RegisterInfo[] ViaRegisters = [new("ORB",0,RegisterAccess.ReadWrite),new("ORA",1,RegisterAccess.ReadWrite),new("DDRB",2,RegisterAccess.ReadWrite,0xFF,true),new("DDRA",3,RegisterAccess.ReadWrite,0xFF,true),new("T1C-L",4,RegisterAccess.ReadWrite),new("T1C-H",5,RegisterAccess.ReadWrite),new("T1L-L",6,RegisterAccess.ReadWrite,0xFF,true),new("T1L-H",7,RegisterAccess.ReadWrite,0xFF,true),new("T2C-L",8,RegisterAccess.ReadWrite),new("T2C-H",9,RegisterAccess.ReadWrite),new("SR",10,RegisterAccess.ReadWrite),new("ACR",11,RegisterAccess.ReadWrite,0xFF,true),new("PCR",12,RegisterAccess.ReadWrite,0xFF,true),new("IFR",13,RegisterAccess.ReadWrite),new("IER",14,RegisterAccess.ReadWrite),new("ORA-NH",15,RegisterAccess.ReadWrite)];
     private static readonly RegisterInfo[] PitRegisters = Enumerable.Range(0, 4).Select(static offset => new RegisterInfo(offset == 3 ? "CTRL" : $"CNT{offset}", offset, offset == 3 ? RegisterAccess.WriteOnly : RegisterAccess.ReadWrite)).ToArray();
@@ -21,8 +33,34 @@ public static class ChipCatalog
         Memory("via6522", "VIA 6522", "Wspólne 65xx", 1_000_000, static () => new Via6522(), ViaRegisters, static d => ((Via6522)d).Irq),
         Ports("pit8253", "PIT 8253", "IBM PC", 1_193_182, static () => new Pit8253(), 0, PitRegisters),
         Ports("ppi8255", "PPI 8255", "IBM PC", 4_772_727, static () => new Ppi8255(), 0, PpiRegisters),
+        Ports("pic8259", "PIC 8259", "IBM PC", 4_772_727, static () => new Pic8259(), 0x20, PicRegisters, static d => ((Pic8259)d).InterruptPending),
+        Ports("dma8237", "DMA 8237", "IBM PC", 4_772_727, static () => new Dma8237(), 0, DmaRegisters),
+        Ports("uart8250", "UART 8250", "IBM PC", 4_772_727, static () => new Uart8250(static () => { }, 4_772_727), 0x3F8, UartRegisters),
+        Ports("kbc8042", "KBC 8042", "IBM PC", 4_772_727, static () => new Kbc8042(), 0x60, KbcRegisters),
+        Ports("cmos146818", "CMOS MC146818", "IBM PC", 32_768, static () => new Cmos146818(cpuClockHz: 32_768), 0x70, CmosRegisters),
+        Ports("fdc765", "NEC µPD765", "Wieloplatformowe", 4_772_727, static () => new Fdc765(NullFdcDma.Instance, static () => { }, 4_772_727), 0x3F0, FdcRegisters),
+        Ports("crtc6545", "CRTC 6545", "IBM PC", 1_789_773, static () => new Crtc6545(), 0, CrtcRegisters),
+        Device("covox", "Covox", "IBM PC", 4_410_000, static () => new Covox(4_410_000), d => ChipBus.Custom(d, static _ => 0xFF, (_, value) => ((Covox)d).Write(value)), CovoxRegisters),
+        Ports("soundblaster", "Sound Blaster 2.0", "IBM PC", 4_772_727, static () => new SoundBlaster(4_772_727, NullSoundBlasterDma.Instance, static () => { }), 0x220, SbRegisters),
     ];
 
     private static ChipCatalogEntry Memory(string id, string name, string group, long clock, Func<IMemoryMapped> create, IReadOnlyList<RegisterInfo> registers, Func<IDevice, bool>? irq = null) => new(id, name, group, clock, create, d => ChipBus.Memory((IMemoryMapped)d), registers, irq);
-    private static ChipCatalogEntry Ports(string id, string name, string group, long clock, Func<IPortMapped> create, ushort basePort, IReadOnlyList<RegisterInfo> registers) => new(id, name, group, clock, create, d => ChipBus.Ports((IPortMapped)d, basePort), registers);
+    private static ChipCatalogEntry Ports(string id, string name, string group, long clock, Func<IPortMapped> create, ushort basePort, IReadOnlyList<RegisterInfo> registers, Func<IDevice, bool>? irq = null) => new(id, name, group, clock, create, d => ChipBus.Ports((IPortMapped)d, basePort), registers, irq);
+    /// <summary>Układ bez mapy portów (np. Covox: jeden zapis na porcie). Magistrala testera jest budowana przez ChipBus.Custom.</summary>
+    private static ChipCatalogEntry Device(string id, string name, string group, long clock, Func<IDevice> create, Func<IDevice, ChipBus> bus, IReadOnlyList<RegisterInfo> registers) => new(id, name, group, clock, create, bus, registers);
+}
+
+/// <summary>Atrapa DMA dla testera FDC: kanał nieaktywny (zapis i odczyt zwracają false).</summary>
+internal sealed class NullFdcDma : IFdcDma
+{
+    public static readonly NullFdcDma Instance = new();
+    public bool Write(byte value, out bool terminalCount) { terminalCount = false; return false; }
+    public bool Read(out byte value, out bool terminalCount) { value = 0; terminalCount = false; return false; }
+}
+
+/// <summary>Atrapa DMA dla testera Sound Blastera: brak danych z pamięci.</summary>
+internal sealed class NullSoundBlasterDma : ISoundBlasterDma
+{
+    public static readonly NullSoundBlasterDma Instance = new();
+    public bool ReadByte(out byte value, out bool terminalCount) { value = 0; terminalCount = false; return false; }
 }

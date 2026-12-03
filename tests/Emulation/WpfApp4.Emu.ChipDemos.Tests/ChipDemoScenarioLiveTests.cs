@@ -7,8 +7,15 @@ public sealed class ChipDemoScenarioLiveTests
 {
     private static readonly string[] RegisterScenarioIds = ["test", "reset", "manual"];
 
-    [Fact(Skip = "Crtc6545Demo: Zależy od demonstracji etapu 3 (układ nie jest jeszcze w WpfApp4.Emu.ChipDemos); asercje zostają w źródle wpf-app."), Trait("Category", "ChipDemos")]
-    public void CrtcStartScenario_ShouldShowStartAddressOnLiveChip() { }
+    [Fact, Trait("Category", "ChipDemos")]
+    public void CrtcStartScenario_ShouldShowStartAddressOnLiveChip()
+    {
+        var demo = new Crtc6545Demo();
+        demo.SelectScenario("start");
+        demo.SetParameter("startAddress", 0x1234);
+
+        demo.Snapshot().Registers.Single(static register => register.Name == "START").Text.Should().Be("1234");
+    }
 
     [Fact(Skip = "PetCrtc80Demo: Zależy od demonstracji etapu 3 (układ nie jest jeszcze w WpfApp4.Emu.ChipDemos); asercje zostają w źródle wpf-app."), Trait("Category", "ChipDemos")]
     public void PetCrtc80ScrollScenario_ShouldShowStartAddressOnLiveChip() { }

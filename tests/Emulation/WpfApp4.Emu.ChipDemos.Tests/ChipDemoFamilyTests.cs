@@ -5,10 +5,23 @@ namespace WpfApp4.Emu.ChipDemos.Tests.ChipDemos;
 
 public sealed class ChipDemoFamilyTests
 {
-    private static readonly string[] SoundIds = ["hello.tone", "pit8253.speaker", "opl2.voices", "covox.dac", "sb.dsp-dma", "ay8910.tones", "ay8910.tune", "sid.filter", "sid.digi", "sid.voices", "atari.pokey", "atari.pokey.audio"];
+    [Fact, Trait("Category", "ChipDemos")]
+    public void Family_ShouldFollowCapabilities()
+    {
+        // Sprawdzamy regułę (Frame → Graficzne, Audio → Dźwiękowe, reszta → Scenariuszowe), a nie liczby:
+        // katalog rośnie etapami (VIC-II, Atari, AY, podglądy obrazu wchodzą później), więc stałe liczby by się rozjeżdżały.
+        var demos = ChipDemoCatalog.CreateAll();
 
-    [Fact(Skip = "Liczby i listy rodzin dotyczą pełnego katalogu (etapy 2-3); w etapie 1 katalog ma 5 dem i testery rejestrów."), Trait("Category", "ChipDemos")]
-    public void Family_ShouldFollowCapabilities() { }
+        foreach (var demo in demos)
+        {
+            var expected = demo.Capabilities.HasFlag(DemoCapabilities.Frame) ? DemoFamily.Graphics
+                : demo.Capabilities.HasFlag(DemoCapabilities.Audio) ? DemoFamily.Sound : DemoFamily.Scenario;
+            demo.Family.Should().Be(expected, demo.Id);
+        }
+
+        var audioIds = demos.Where(static demo => demo.Capabilities.HasFlag(DemoCapabilities.Audio) && !demo.Capabilities.HasFlag(DemoCapabilities.Frame)).Select(static demo => demo.Id).ToArray();
+        demos.Where(static demo => demo.Family == DemoFamily.Sound).Select(static demo => demo.Id).Should().BeEquivalentTo(audioIds);
+    }
 
     [Fact, Trait("Category", "ChipDemos")]
     public void Scenarios_ShouldBeEqualById_SoComboBoxSelectionMatchesFreshLists()

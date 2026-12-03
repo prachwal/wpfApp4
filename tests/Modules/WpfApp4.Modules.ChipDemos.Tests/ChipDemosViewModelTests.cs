@@ -51,6 +51,17 @@ public sealed class ChipDemosViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Catalog_ListsThePcFamilyWithoutUiChanges()
+    {
+        // Lista powstaje z ChipDemoCatalog.CreateAll(), więc nowe demonstracje rodziny IBM PC pojawiają się bez zmian w widoku.
+        ChipDemosViewModel viewModel = Create();
+        string[] pcIds = ["pic8259.irq-chain", "pic.cascade", "dma8237.transfers", "dma.16bit", "uart8250.loopback", "kbc.8042", "cmos.mc146818", "fdc765.commands", "crtc6545.timing", "covox.dac", "sb.dsp-dma", "regs.pic8259", "regs.dma8237", "regs.uart8250", "regs.kbc8042", "regs.cmos146818"];
+
+        viewModel.Catalog.Select(demo => demo.Id).Should().Contain(pcIds);
+        viewModel.Catalog.Count.Should().Be(ChipDemoCatalog.CreateAll().Count);
+    }
+
+    [Fact]
     public async Task Check_RunsTheVerdictOnce_AndKeepsIt()
     {
         ChipDemosViewModel viewModel = Create();
