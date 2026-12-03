@@ -2606,6 +2606,9 @@
   <data name="Terminal_ConsentNetwork" xml:space="preserve">
     <value>I allow this page to open a network connection</value>
   </data>
+  <data name="Terminal_UseTelnet" xml:space="preserve">
+    <value>Telnet (negotiation)</value>
+  </data>
   <data name="Terminal_ConnectTcpButton" xml:space="preserve">
     <value>Connect (TCP)</value>
   </data>

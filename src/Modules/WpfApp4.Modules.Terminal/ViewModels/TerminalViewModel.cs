@@ -48,6 +48,9 @@ public sealed partial class TerminalViewModel : ViewModelBase, ITerminalControll
     private string _statusText = string.Empty;
 
     [ObservableProperty]
+    private bool _useTelnet;
+
+    [ObservableProperty]
     private bool _isSetupWide;
 
     [ObservableProperty]
@@ -160,14 +163,14 @@ public sealed partial class TerminalViewModel : ViewModelBase, ITerminalControll
             return;
         }
 
-        Observe(ConnectTcpAsync(host, TcpPort));
+        Observe(ConnectTcpAsync(host, TcpPort, UseTelnet));
         UpdateStatus();
     }
 
-    private async Task ConnectTcpAsync(string host, int port)
+    private async Task ConnectTcpAsync(string host, int port, bool telnet)
     {
         Stream stream = await _tcpConnector.ConnectAsync(host, port, CancellationToken.None).ConfigureAwait(true);
-        await _session.AttachAsync(new StreamTerminalConnection("tcp", stream)).ConfigureAwait(true);
+        await _session.AttachAsync(new StreamTerminalConnection(telnet ? "telnet" : "tcp", telnet ? new TelnetStream(stream) : stream)).ConfigureAwait(true);
         _lastError = null;
     }
 

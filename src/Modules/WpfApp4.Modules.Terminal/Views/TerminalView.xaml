@@ -94,6 +94,7 @@
             <TextBox Text="{Binding TcpHost, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8" />
             <TextBlock Text="{Binding Loc[Terminal_TcpPort]}" Margin="0,0,0,2" />
             <TextBox Text="{Binding TcpPort, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10" />
+            <CheckBox Content="{Binding Loc[Terminal_UseTelnet]}" IsChecked="{Binding UseTelnet, Mode=TwoWay}" Margin="0,0,0,6" />
             <CheckBox Content="{Binding Loc[Terminal_ConsentNetwork]}" IsChecked="{Binding IsNetworkConsentGiven, Mode=TwoWay}" Margin="0,0,0,10" />
             <Button Content="{Binding Loc[Terminal_ConnectTcpButton]}" Command="{Binding ConnectTcpCommand}" Padding="12,5" HorizontalAlignment="Left" />
           </StackPanel>
