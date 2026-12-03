@@ -630,4 +630,89 @@ public sealed class SerialPortViewModelTests
         Assert.Contains(nameof(SerialPortViewModel.SelectedBaud), raised);
         Assert.Contains(nameof(SerialPortViewModel.SelectedFormat), raised);
     }
+
+    [Fact]
+    public void NetworkSwitch_IsOffUntilThePanelTurnsItOn_AndARefusedDialShowsTheReason()
+    {
+        using SerialLink link = new([new NetworkDeviceFactory()]);
+        using SerialPortViewModel panel = new(link, new Texts(), () => true);
+        _ = panel.AttachSerialDevice("network");
+        NetworkDevice device = link.AttachedPeripheral<NetworkDevice>()!;
+
+        Assert.True(panel.ShowsNetworkConsent);
+        Assert.False(panel.NetworkConsentAllowed);
+        Assert.False(((IEmulatorSerialController)panel).NetworkConsent);
+
+        Assert.True(panel.SendSerial("ATDT 93.184.216.34:23"));
+        Assert.Equal(0, device.Dials);
+        Assert.True(device.DialRefused);
+        panel.Refresh();
+        Assert.Equal("Serial_Net_ConsentRequired", panel.NetworkNoticeText);
+
+        panel.NetworkConsentAllowed = true;
+        Assert.True(device.NetworkConsent);
+        Assert.True(((IEmulatorSerialController)panel).NetworkConsent);
+        Assert.True(panel.SendSerial("ATDT 93.184.216.34:23"));
+        Assert.Equal(1, device.Dials);
+        panel.Refresh();
+        Assert.Equal(string.Empty, panel.NetworkNoticeText);
+    }
+
+    [Fact]
+    public void NetworkSwitch_IsHiddenWithoutANetworkDevice_AndMcpReadsNullThere()
+    {
+        using SerialLink link = new([new SilentFactory(), new NetworkDeviceFactory()]);
+        using SerialPortViewModel panel = new(link, new Texts(), () => true);
+        _ = panel.AttachSerialDevice("silent");
+
+        Assert.False(panel.ShowsNetworkConsent);
+        Assert.Null(((IEmulatorSerialController)panel).NetworkConsent);
+    }
+
+    private sealed class NetworkDevice : ISerialPeripheral, ISerialNetworkConsent, ISerialTextInput
+    {
+        public int Dials { get; private set; }
+
+        public bool CanCallNetwork => true;
+
+        public bool NetworkConsent { get; private set; }
+
+        public bool DialRefused { get; private set; }
+
+        public string Status => "network";
+
+        public void SetNetworkConsent(bool allowed) => NetworkConsent = allowed;
+
+        public bool Send(string text)
+        {
+            if (!NetworkConsent)
+            {
+                DialRefused = true;
+                return true;
+            }
+
+            DialRefused = false;
+            Dials++;
+            return true;
+        }
+
+        public void Receive(byte value) { }
+
+        public bool TryRead(out byte value)
+        {
+            value = 0;
+            return false;
+        }
+
+        public void Dispose() { }
+    }
+
+    private sealed class NetworkDeviceFactory : ISerialPeripheralFactory
+    {
+        public string Id => "network";
+
+        public string NameKey => "Network";
+
+        public ISerialPeripheral Create() => new NetworkDevice();
+    }
 }

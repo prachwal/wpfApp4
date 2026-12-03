@@ -2064,6 +2064,8 @@
   <data name="Serial_File_OutputDialogTitle" xml:space="preserve"><value>Plik na bajty z komputera</value></data>
   <data name="Serial_File_InputDialogTitle" xml:space="preserve"><value>Plik do wysłania do komputera</value></data>
   <data name="Serial_File_Refused" xml:space="preserve"><value>Nie można użyć pliku: {0}</value></data>
+  <data name="Serial_Net_Consent" xml:space="preserve"><value>Zezwól na połączenia sieciowe (modem może wybierać host:port przez TCP)</value></data>
+  <data name="Serial_Net_ConsentRequired" xml:space="preserve"><value>Nie wybrano numeru: połączenia sieciowe są niedozwolone. Zaznacz pole powyżej, aby je zezwolić.</value></data>
   <data name="Serial_File_None" xml:space="preserve"><value>brak</value></data>
   <data name="Osk_Toggle" xml:space="preserve"><value>Klawiatura ekranowa</value></data>
   <data name="Osk_Header" xml:space="preserve"><value>Klawiatura ekranowa (C64)</value></data>

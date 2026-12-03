@@ -1002,6 +1002,8 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             lines = new { dtr = lines.Dtr, rts = lines.Rts, cts = lines.Cts, dsr = lines.Dsr, dcd = lines.Dcd, ri = lines.Ri },
             errors = new { framing = serial.FramingErrors, parity = serial.ParityErrors },
             lineSettingsApply = serial.UsesLineSettings,
+            // Read-only: the user switches network connections on in the serial panel; no MCP action sets it.
+            networkConsent = serial.NetworkConsent,
         };
     }
 

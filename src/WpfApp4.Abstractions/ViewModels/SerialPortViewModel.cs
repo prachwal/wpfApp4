@@ -47,6 +47,10 @@ public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSer
     private string? _shownInterface;
     private SerialLineSnapshot? _shownLines;
     private (long Framing, long Parity, string Culture) _shownErrors = (-1, -1, string.Empty);
+    private bool _shownConsent;
+
+    private ISerialNetworkConsent? AttachedNetworkConsent =>
+        _link.AttachedPeripheral<ISerialNetworkConsent>() is { CanCallNetwork: true } network ? network : null;
 
     /// <param name="interfaceSelector">The machine's choice of serial interface; null when it has none.</param>
     /// <param name="interfaceNameKeys">Resource key of each interface id's name.</param>
@@ -125,6 +129,29 @@ public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSer
     [ObservableProperty]
     public partial string FileNoticeText { get; set; } = string.Empty;
 
+    /// <summary>True while the plugged device may call the network; the panel then shows its switch.</summary>
+    [ObservableProperty]
+    public partial bool ShowsNetworkConsent { get; set; }
+
+    /// <summary>Why the modem did not dial; empty otherwise.</summary>
+    [ObservableProperty]
+    public partial string NetworkNoticeText { get; set; } = string.Empty;
+
+    /// <summary>The panel's switch. Off until the user turns it on here; nothing else can set it.</summary>
+    public bool NetworkConsentAllowed
+    {
+        get => AttachedNetworkConsent?.NetworkConsent ?? false;
+        set
+        {
+            if (AttachedNetworkConsent is { } network)
+            {
+                network.SetNetworkConsent(value);
+            }
+
+            Update(now: true);
+        }
+    }
+
     public IReadOnlyList<int> BaudRates { get; } = SerialLineOptions.BaudRates;
 
     public IReadOnlyList<string> Formats { get; } = SerialLineOptions.Formats;
@@ -155,6 +182,9 @@ public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSer
     public long ParityErrors => _link.ParityErrors;
 
     public bool UsesLineSettings => _link.UsesLineSettings;
+
+    // Read-only for MCP: the setter lives on the panel's switch only.
+    bool? IEmulatorSerialController.NetworkConsent => AttachedNetworkConsent?.NetworkConsent;
 
     public SerialLineSnapshot SerialLines => _link.Lines;
 
@@ -283,6 +313,7 @@ public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSer
 
         ShowsLegacyNote = _link.AttachedId is not null && _link.Route == SerialRoute.Bytes;
         UpdateFileDevice();
+        UpdateNetworkConsent();
 
         // The interface combo box follows the machine, which a cartridge insert can change without a call here.
         if (SerialInterface != _shownInterface)
@@ -399,6 +430,19 @@ public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSer
 
         FileOutputText = file.OutputPath is { } output ? Path.GetFileName(output) : _localization.GetString("Serial_File_None");
         FileInputText = file.InputPath is { } input ? Path.GetFileName(input) : _localization.GetString("Serial_File_None");
+    }
+
+    private void UpdateNetworkConsent()
+    {
+        var network = AttachedNetworkConsent;
+        ShowsNetworkConsent = network is not null;
+        NetworkNoticeText = network is { DialRefused: true } ? _localization.GetString("Serial_Net_ConsentRequired") : string.Empty;
+        bool consent = network?.NetworkConsent ?? false;
+        if (consent != _shownConsent)
+        {
+            _shownConsent = consent;
+            OnPropertyChanged(nameof(NetworkConsentAllowed));
+        }
     }
 
     private string RefusalOrEmpty(bool accepted, string path) =>

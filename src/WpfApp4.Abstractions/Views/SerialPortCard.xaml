@@ -54,6 +54,13 @@
                  Text="{Binding Loc[Serial_LegacyNote]}"
                  FontSize="11" Opacity="0.8" TextWrapping="Wrap" Margin="0,0,0,6"
                  Visibility="{Binding ShowsLegacyNote, Converter={StaticResource BoolToVis}}" />
+      <StackPanel Visibility="{Binding ShowsNetworkConsent, Converter={StaticResource BoolToVis}}" Margin="0,0,0,6">
+        <CheckBox AutomationProperties.AutomationId="SerialNetworkConsentCheckBox"
+                  Content="{Binding Loc[Serial_Net_Consent]}"
+                  IsChecked="{Binding NetworkConsentAllowed, Mode=TwoWay}"
+                  Margin="0,0,0,4" />
+        <TextBlock AutomationProperties.AutomationId="SerialNetworkNoticeText" Text="{Binding NetworkNoticeText}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" />
+      </StackPanel>
       <StackPanel Visibility="{Binding ShowsFileDevice, Converter={StaticResource BoolToVis}}" Margin="0,0,0,6">
         <WrapPanel Margin="0,0,0,4">
           <TextBlock Text="{Binding Loc[Serial_File_Output]}" VerticalAlignment="Center" Margin="0,0,6,0" />

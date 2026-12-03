@@ -667,6 +667,70 @@ public sealed class McpServerTests
     }
 
     [Fact]
+    public async Task SerialNetworkConsent_HasNoMcpAction_AndDialingWithoutItLeavesItOff()
+    {
+        using McpServerHostedService server = CreateServer();
+        string response = await server.HandleJsonRpcAsync("""{"jsonrpc":"2.0","id":5,"method":"tools/list"}""");
+        JsonObject tool = JsonNode.Parse(response)!["result"]!["tools"]!.AsArray()
+            .Select(t => t!.AsObject()).Single(t => t["name"]!.GetValue<string>() == "emulator_control");
+        string[] actions = tool["inputSchema"]!["properties"]!["action"]!["enum"]!.AsArray().Select(a => a!.GetValue<string>()).ToArray();
+        Assert.DoesNotContain(actions, action => action.Contains("consent", StringComparison.OrdinalIgnoreCase) || action.Contains("network", StringComparison.OrdinalIgnoreCase));
+
+        using SerialLink link = new([new NetworkDeviceFactory()]);
+        FakeEmulator emulator = new()
+        {
+            Serial = new SerialPortViewModel(link, new LocalizationService(), () => true),
+        };
+        using McpServerHostedService serverWithDevice = CreateServer(emulator: emulator);
+        _ = await CallToolAsync(serverWithDevice, "emulator_control", """{"action":"serial_attach","peripheralId":"network"}""");
+
+        (bool isError, JsonObject payload) = await CallToolAsync(serverWithDevice, "emulator_control", """{"action":"serial_send","text":"ATDT 93.184.216.34:23\r"}""");
+
+        Assert.False(isError);
+        Assert.False(payload["serial"]!["networkConsent"]!.GetValue<bool>());
+        Assert.False(link.AttachedPeripheral<ISerialNetworkConsent>()!.NetworkConsent);
+    }
+
+    private sealed class NetworkDevice : ISerialPeripheral, ISerialNetworkConsent, ISerialTextInput
+    {
+        public bool CanCallNetwork => true;
+
+        public bool NetworkConsent { get; private set; }
+
+        public bool DialRefused { get; private set; }
+
+        public string Status => "network";
+
+        public void SetNetworkConsent(bool allowed) => NetworkConsent = allowed;
+
+        // Like the modem: a dial without the user's consent is refused.
+        public bool Send(string text)
+        {
+            DialRefused = !NetworkConsent;
+            return true;
+        }
+
+        public void Receive(byte value) { }
+
+        public bool TryRead(out byte value)
+        {
+            value = 0;
+            return false;
+        }
+
+        public void Dispose() { }
+    }
+
+    private sealed class NetworkDeviceFactory : ISerialPeripheralFactory
+    {
+        public string Id => "network";
+
+        public string NameKey => "Network";
+
+        public ISerialPeripheral Create() => new NetworkDevice();
+    }
+
+    [Fact]
     public async Task SerialInterface_SelectsTheInterfaceAndReportsIt()
     {
         FakeInterfaceSelector selector = new();

@@ -15,9 +15,10 @@ namespace WpfApp4.Modules.SerialDevices;
 /// silence on both sides. Number 100 is a built-in echo service. Only a modem created with network access dials
 /// <c>host:port</c> over TCP (raw bytes, no Telnet negotiation). Unless allowed, it never calls this computer or a
 /// link-local address: a program in the emulator must not reach services that trust local callers, such as the
-/// application's own MCP server.
+/// application's own MCP server. A network modem also dials only after the user allows network connections in the
+/// serial panel (<see cref="ISerialNetworkConsent"/>); until then a dial gets NO CARRIER and no socket is opened.
 /// </summary>
-public sealed class ModemPeripheral : ISerialPeripheral, ISerialModemLines, ISerialLineSettingsAware
+public sealed class ModemPeripheral : ISerialPeripheral, ISerialModemLines, ISerialLineSettingsAware, ISerialNetworkConsent
 {
     private const int Capacity = 64 * 1024;
     // Room kept for result codes, so that NO CARRIER arrives even behind a full queue of unread data.
@@ -41,6 +42,9 @@ public sealed class ModemPeripheral : ISerialPeripheral, ISerialModemLines, ISer
     private int _plusCount;
     private bool _dtr;
     private int _connectSpeed = 9600;
+    // Network calls need the user's switch in the serial panel. A new modem is a new plug, so the switch starts off.
+    private bool _networkConsent;
+    private bool _dialRefused;
 
     public ModemPeripheral(bool allowNetwork, TimeProvider? clock = null, bool allowLocalTargets = false)
     {
@@ -49,6 +53,41 @@ public sealed class ModemPeripheral : ISerialPeripheral, ISerialModemLines, ISer
         _clock = clock ?? TimeProvider.System;
         // The line has been quiet "since before the call".
         _lastByteAt = _clock.GetTimestamp() - (long)(GuardTime.TotalSeconds * _clock.TimestampFrequency);
+    }
+
+    /// <summary>Only a modem created with network access can call out; the others have no switch to show.</summary>
+    public bool CanCallNetwork => _allowNetwork;
+
+    public bool NetworkConsent
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _networkConsent;
+            }
+        }
+    }
+
+    public bool DialRefused
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _dialRefused;
+            }
+        }
+    }
+
+    /// <summary>Called by the serial panel only; no MCP action reaches it. Switching it off hangs up a call in progress.</summary>
+    public void SetNetworkConsent(bool allowed)
+    {
+        lock (_gate)
+        {
+            _networkConsent = allowed;
+            if (!allowed) HangUp();
+        }
     }
 
     public string Status
@@ -210,6 +249,7 @@ public sealed class ModemPeripheral : ISerialPeripheral, ISerialModemLines, ISer
     {
         if (number.Length > 0 && number[0] is 'T' or 't' or 'P' or 'p') number = number[1..].Trim();
         HangUp();
+        _dialRefused = false;
         if (number == EchoNumber)
         {
             _echoService = _online = true;
@@ -221,6 +261,14 @@ public sealed class ModemPeripheral : ISerialPeripheral, ISerialModemLines, ISer
         if (_allowNetwork && colon > 0
             && int.TryParse(number[(colon + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out var port) && port is > 0 and <= 65535)
         {
+            // Checked before any socket exists: the program, the panel and MCP all dial through here.
+            if (!_networkConsent)
+            {
+                _dialRefused = true;
+                Answer("NO CARRIER");
+                return;
+            }
+
             var connection = new Connection(this, number[..colon].Trim().ToLowerInvariant(), port);
             _connection = connection;
             connection.Open();

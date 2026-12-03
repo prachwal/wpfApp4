@@ -55,6 +55,25 @@ public interface ISerialFileDevice
     bool SetInputPath(string? path);
 }
 
+/// <summary>
+/// A device that may call the network. It starts without the user's consent; only the serial panel's switch turns it on.
+/// MCP has no action that sets it, and it is reported read-only. Plugging the device in again starts it at off.
+/// </summary>
+public interface ISerialNetworkConsent
+{
+    /// <summary>True when the device can call the network at all; the panel shows the switch only then.</summary>
+    bool CanCallNetwork { get; }
+
+    /// <summary>True once the user has allowed network connections for this plug.</summary>
+    bool NetworkConsent { get; }
+
+    /// <summary>True when the last dial was refused for lack of consent; the next dial clears it.</summary>
+    bool DialRefused { get; }
+
+    /// <summary>Called by the serial panel only. Switching consent off also hangs up a call in progress.</summary>
+    void SetNetworkConsent(bool allowed);
+}
+
 public sealed record SerialLineSnapshot(bool Dtr, bool Rts, bool Cts, bool Dsr, bool Dcd, bool Ri);
 
 /// <summary>The port kind that last served the cable: <see cref="Bytes"/> passes bytes only, <see cref="Lines"/> applies the line settings.</summary>
@@ -513,6 +532,9 @@ public interface IEmulatorSerialController
 
     /// <summary>Switches the serial interface, which rebuilds the machine. False for an unknown id or without a choice.</summary>
     bool SelectSerialInterface(string id);
+
+    /// <summary>Whether the attached device may call the network: true or false when it has that switch, null otherwise. Read-only; no MCP action sets it.</summary>
+    bool? NetworkConsent { get; }
 }
 
 /// <summary>Implemented by emulator view models that have a serial port.</summary>

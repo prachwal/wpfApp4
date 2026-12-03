@@ -157,6 +157,7 @@ public sealed class SerialDevicesTests
         listener.Start();
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
         using var modem = QuietModem(TimeProvider.System, network: true, local: true);
+        modem.SetNetworkConsent(true);
 
         Write(modem, $"ATDT 127.0.0.1:{port}\r");
         using var server = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(10));
@@ -180,6 +181,7 @@ public sealed class SerialDevicesTests
         listener.Start();
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
         using var modem = QuietModem(TimeProvider.System, network: true, local: true);
+        modem.SetNetworkConsent(true);
         Write(modem, $"ATDT 127.0.0.1:{port}\r");
         using var server = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(10));
         _ = ReadUntil(modem, "CONNECT 9600\r\n");
@@ -286,10 +288,77 @@ public sealed class SerialDevicesTests
         listener.Start();
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
         using var modem = QuietModem(TimeProvider.System, network: true);
+        modem.SetNetworkConsent(true);
 
         Write(modem, $"ATDT {host}:{port}\r");
 
         _ = ReadUntil(modem, "NO CARRIER");
         Assert.False(listener.Pending());
+    }
+
+    [Fact]
+    public async Task NetworkModem_DoesNotDial_UntilTheUserAllowsIt()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        using var modem = QuietModem(TimeProvider.System, network: true, local: true);
+        Assert.True(modem.CanCallNetwork);
+        Assert.False(modem.NetworkConsent);
+
+        // The same ATDT the program, the panel or MCP would send.
+        Write(modem, $"ATDT 127.0.0.1:{port}\r");
+        _ = ReadUntil(modem, "NO CARRIER");
+        Assert.True(modem.DialRefused);
+        Assert.Equal("AT", modem.Status);
+        Thread.Sleep(100);
+        Assert.False(listener.Pending());
+
+        modem.SetNetworkConsent(true);
+        Write(modem, $"ATDT 127.0.0.1:{port}\r");
+        using var server = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        _ = ReadUntil(modem, "CONNECT");
+        Assert.False(modem.DialRefused);
+    }
+
+    [Fact]
+    public async Task NetworkModem_SwitchingConsentOffDuringACall_HangsUp()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        using var modem = QuietModem(TimeProvider.System, network: true, local: true);
+        modem.SetNetworkConsent(true);
+        Write(modem, $"ATDT 127.0.0.1:{port}\r");
+        using var server = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        _ = ReadUntil(modem, "CONNECT");
+
+        modem.SetNetworkConsent(false);
+
+        // Hung up like ATH: no carrier, and nothing reported for a call the user ended.
+        Assert.Equal("AT", modem.Status);
+        Assert.False(modem.Lines.Dcd);
+        Assert.False(modem.DialRefused);
+    }
+
+    [Fact]
+    public void NetworkConsent_StartsOffForEveryPlug_AndDetachingOrRecreatingResetsIt()
+    {
+        using SerialLink link = new([new ModemPeripheralFactory(allowNetwork: true, allowLocalTargets: true), new ModemPeripheralFactory(allowNetwork: false)]);
+        Assert.True(link.Attach("modem-tcp"));
+        link.AttachedPeripheral<ISerialNetworkConsent>()!.SetNetworkConsent(true);
+        Assert.True(link.AttachedPeripheral<ISerialNetworkConsent>()!.NetworkConsent);
+
+        Assert.True(link.Attach(null));
+        Assert.True(link.Attach("modem-tcp"));
+        Assert.False(link.AttachedPeripheral<ISerialNetworkConsent>()!.NetworkConsent);
+
+        link.AttachedPeripheral<ISerialNetworkConsent>()!.SetNetworkConsent(true);
+        using SerialLink recreated = new([new ModemPeripheralFactory(allowNetwork: true)]);
+        Assert.True(recreated.Attach("modem-tcp"));
+        Assert.False(recreated.AttachedPeripheral<ISerialNetworkConsent>()!.NetworkConsent);
+
+        Assert.True(link.Attach("modem"));
+        Assert.False(link.AttachedPeripheral<ISerialNetworkConsent>()!.CanCallNetwork);
     }
 }

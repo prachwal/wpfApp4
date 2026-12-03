@@ -2064,6 +2064,8 @@
   <data name="Serial_File_OutputDialogTitle" xml:space="preserve"><value>File for bytes from the computer</value></data>
   <data name="Serial_File_InputDialogTitle" xml:space="preserve"><value>File to send to the computer</value></data>
   <data name="Serial_File_Refused" xml:space="preserve"><value>The file cannot be used: {0}</value></data>
+  <data name="Serial_Net_Consent" xml:space="preserve"><value>Allow network connections (the modem may dial host:port over TCP)</value></data>
+  <data name="Serial_Net_ConsentRequired" xml:space="preserve"><value>Not dialed: network connections are not allowed. Tick the box above to allow them.</value></data>
   <data name="Serial_File_None" xml:space="preserve"><value>none</value></data>
   <data name="Osk_Toggle" xml:space="preserve"><value>On-screen keyboard</value></data>
   <data name="Osk_Header" xml:space="preserve"><value>On-screen keyboard (C64)</value></data>

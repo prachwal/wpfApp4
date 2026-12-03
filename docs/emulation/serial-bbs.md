@@ -37,7 +37,7 @@ Zasady:
 
 `modem-tcp` to jedyne urządzenie, które otwiera połączenia TCP. Numer `host:port` wybiera tylko modem utworzony z dostępem do sieci, a adresy tego komputera i link-local są odrzucane, chyba że `SerialDevices:AllowLocalTargets` jest `true`.
 
-Zgody dla MCP nie ma. `serial_send` wysyła tekst do urządzenia tą samą drogą co panel, więc MCP może wybrać numer przez AT (`ATDT host:port`) bez osobnej zgody użytkownika. To otwarta luka: wymaga osobnej decyzji (np. zgody w panelu zapamiętanej w sesji), nie została zmieniona w T21.06.
+**Zgoda na sieć.** Modem z dostępem do sieci nie wybiera `host:port`, dopóki użytkownik nie zaznaczy w panelu portu RS-232 pola „Zezwól na połączenia sieciowe” (`SerialNetworkConsentCheckBox`). Zgoda startuje na wyłączonej i wraca do wyłączonej przy odłączeniu urządzenia albo przy nowej instancji maszyny. Zgody nie ustawia żadna akcja MCP: `serial_*` tylko ją odczytują, jako `serial.networkConsent` (true/false, a `null` przy urządzeniu bez tego przełącznika). Gdy zgody brak, ATDT (z panelu, z programu w emulatorze albo z `serial_send`) dostaje `NO CARRIER`, nie otwiera gniazda i ustawia powód w panelu („Nie wybrano numeru: połączenia sieciowe są niedozwolone…”). Wyłączenie zgody w trakcie połączenia je przerywa. Reguła `SerialDevices:AllowLocalTargets` działa nadal, ponad zgodą.
 
 ## Ograniczenia
 
