@@ -64,6 +64,15 @@
           <TextBlock Text="{Binding Selected.ClockText}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
           <TextBlock Text="{Binding Selected.Description}" TextWrapping="Wrap" Margin="0,6,0,10" />
 
+          <!-- Picture frame of a graphics demo: the screen of the chip as the demo renders it. -->
+          <Image Source="{Binding FrameImage}"
+                 Stretch="Uniform"
+                 MaxHeight="360"
+                 HorizontalAlignment="Left"
+                 RenderOptions.BitmapScalingMode="NearestNeighbor"
+                 Visibility="{Binding FrameImage, Converter={StaticResource NullToVisibilityConverter}}"
+                 Margin="0,0,0,8" />
+
           <StackPanel Orientation="Horizontal" Margin="0,0,0,6"
                       Visibility="{Binding Selected.HasScenarios, Converter={StaticResource BooleanToVisibilityConverter}}">
             <TextBlock Text="{Binding Loc[ChipDemos_Scenario]}" VerticalAlignment="Center" Margin="0,0,8,0" />

@@ -42,6 +42,15 @@ public sealed class ChipDemoScenarioLiveTests
     }
 
     [Fact, Trait("Category", "ChipDemos")]
+    public void Cpu6809AluDemo_ShouldSnapshotBeforeAnyReset()
+    {
+        // Strona czyta migawkę przy wyborze dema, zanim ktokolwiek wywoła Reset (regresja: NullReferenceException bez CPU w konstruktorze).
+        var demo = new Cpu6809AluDemo();
+
+        demo.Snapshot().Registers.Should().NotBeEmpty();
+    }
+
+    [Fact, Trait("Category", "ChipDemos")]
     public void AyTriangleScenario_ShouldLoadShapeIntoR13OnLiveChip()
     {
         var demo = new AyEnvelopesDemo();

@@ -67,6 +67,13 @@ public sealed record ChipDemoStatusInfo(
     ChipDemoVerdictInfo? Verdict);
 
 /// <summary>
+/// A picture frame of a demo (ARGB, 0xAARRGGBB per pixel, row by row). Width and Height are the frame size;
+/// ResolutionWidth and ResolutionHeight are the mode resolution (equal to the frame size when not stretched);
+/// PixelAspect is the width over height of one frame pixel on a 4:3 screen (1 = square).
+/// </summary>
+public sealed record ChipDemoFrameInfo(int Width, int Height, int ResolutionWidth, int ResolutionHeight, double PixelAspect, long Version, uint[] Argb);
+
+/// <summary>
 /// The chip demos page as seen by MCP. Run and Stop return at once: the page does the work on its own
 /// thread, so read the outcome with <see cref="GetStatus"/> or <see cref="GetResult"/>.
 /// </summary>
@@ -89,4 +96,7 @@ public interface IChipDemosController
 
     /// <summary>Sets one parameter of a demo; throws when the key is unknown or the value is out of range.</summary>
     void SetParameter(string demoId, string key, double value);
+
+    /// <summary>The current picture frame of a demo, or null when the demo has none.</summary>
+    ChipDemoFrameInfo? GetFrame(string demoId);
 }

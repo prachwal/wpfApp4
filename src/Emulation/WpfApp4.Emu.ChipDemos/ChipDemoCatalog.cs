@@ -1,4 +1,5 @@
 using WpfApp4.Emu.ChipDemos.Demos;
+using WpfApp4.Emu.ChipDemos.Picture;
 using WpfApp4.Emu.ChipDemos.Tools;
 
 namespace WpfApp4.Emu.ChipDemos;
@@ -28,6 +29,7 @@ public static class ChipDemoCatalog
         static () => new Cpu6809AluDemo(), static () => new PetCrtc80Demo(),
         static () => new AtariAnticDemo(), static () => new AtariChipDemo("gtia"), static () => new AtariChipDemo("pokey"),
         static () => new AtariPokeyAudioDemo(),
+        ..PictureModeCatalog.Chips.Select(static chip => (Func<ChipDemo>)(() => new PicturePreviewDemo(chip.Key, chip.Chip, chip.Group, chip.Modes))),
         ..ChipCatalog.All.Select(static entry => (Func<ChipDemo>)(() => new RegisterTesterDemo(entry))),
     ];
 

@@ -7,8 +7,11 @@ namespace WpfApp4.Emu.ChipDemos.Demos;
 /// <summary>Wykonuje krótki program MC6809 sprawdzający dodawanie 16-bitowe i zapis D do pamięci.</summary>
 public sealed class Cpu6809AluDemo : ChipDemo
 {
-    private DemoBus _bus = new();
-    private Cpu6809 _cpu = null!;
+    private DemoBus _bus = CreateBus();
+    private Cpu6809 _cpu;
+
+    // Strona czyta rejestry (Snapshot) zanim jakikolwiek Reset wystartuje; CPU musi istnieć od razu, inaczej NullReferenceException.
+    public Cpu6809AluDemo() => _cpu = new Cpu6809(_bus);
 
     public override string Id => "cpu.6809.alu";
     public override string Chip => "Motorola 6809";

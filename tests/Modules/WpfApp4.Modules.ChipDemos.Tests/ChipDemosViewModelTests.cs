@@ -239,4 +239,62 @@ public sealed class ChipDemosViewModelTests : IDisposable
         viewModel.GetStatus(0).SelectedId.Should().Be(Ppi);
         await WaitIdleAsync(viewModel);
     }
+
+    [Fact]
+    public void Catalog_ListsThePictureDemosWithoutUiChanges()
+    {
+        // Podglądy obrazka (etap 3e) pojawiają się z ChipDemoCatalog.CreateAll() bez zmian w widoku; MCGA nie ma jeszcze układu w WpfApp4.
+        ChipDemosViewModel viewModel = Create();
+        string[] pictureIds = ["picture.tms9918", "picture.cga", "picture.ega", "picture.vga", "picture.vicii", "picture.ted", "picture.cpc"];
+
+        viewModel.Catalog.Select(demo => demo.Id).Should().Contain(pictureIds);
+        viewModel.Catalog.Single(demo => demo.Id == "picture.cga").Family.Should().Be("Graphics");
+        viewModel.Catalog.Count.Should().Be(ChipDemoCatalog.CreateAll().Count);
+    }
+
+    [Fact]
+    public void Frame_OfAPictureDemo_IsShownAndSentToMcp()
+    {
+        // Ramka CGA 320×200 jest rysowana na ramce 640×200 (piksel × 2): MCP podaje ją z rozdzielczością trybu i proporcją piksela.
+        ChipDemosViewModel viewModel = Create();
+
+        viewModel.Selected = viewModel.DemoItems.Single(item => item.Id == "picture.cga");
+
+        viewModel.FrameImage.Should().NotBeNull("obraz podglądu jest pokazany na stronie");
+        ChipDemoFrameInfo? frame = viewModel.GetFrame("picture.cga");
+        frame.Should().NotBeNull();
+        (frame!.Width, frame.Height).Should().Be((640, 200));
+        (frame.ResolutionWidth, frame.ResolutionHeight).Should().Be((320, 200));
+        frame.Argb.Length.Should().Be(640 * 200);
+        frame.PixelAspect.Should().BeApproximately((4.0 / 3.0) / (320.0 / 200.0) * 0.5, 0.001);
+    }
+
+    [Fact]
+    public void Frame_OfADemoWithoutFrame_IsNull()
+    {
+        ChipDemosViewModel viewModel = Create();
+
+        viewModel.GetFrame("cpu.6809.alu").Should().BeNull();
+        viewModel.FrameImage.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("auto")]
+    [InlineData("interactive")]
+    public async Task Run_6809Scenario_GivesAVerdict(string mode)
+    {
+        // Regresja: strona czytała migawkę 6809 przed pierwszym resetem i padała (NullReferenceException), więc werdykt nie przychodził.
+        const string Cpu6809 = "cpu.6809.alu";
+        ChipDemosViewModel viewModel = Create();
+
+        viewModel.Run(Cpu6809, null, mode);
+        await WaitIdleAsync(viewModel);
+
+        ChipDemoVerdictInfo? verdict = viewModel.GetResult(Cpu6809);
+        verdict.Should().NotBeNull();
+        verdict!.Status.Should().Be("Passed");
+        verdict.ScenarioId.Should().Be("alu16");
+        viewModel.Error.Should().BeNull();
+        viewModel.GetStatus(0).Running.Should().Be(mode == "interactive");
+    }
 }

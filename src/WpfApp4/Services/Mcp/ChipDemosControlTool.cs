@@ -1,4 +1,7 @@
+using System.IO;
 using System.Text.Json.Nodes;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace WpfApp4.Services.Mcp;
 
@@ -11,7 +14,7 @@ public static class ChipDemosControlTool
     public const string Name = "chip_demos";
 
     /// <summary>Actions of this tool (code, not a hand-written list in the schema).</summary>
-    public static readonly string[] Actions = ["list", "status", "run", "stop", "result", "set_param"];
+    public static readonly string[] Actions = ["list", "status", "run", "stop", "result", "set_param", "frame"];
 
     /// <summary>Run modes: an interactive run keeps the demo running, an auto run checks it once and gives the verdict.</summary>
     public static readonly string[] Modes = ["interactive", "auto"];
@@ -30,7 +33,7 @@ public static class ChipDemosControlTool
         return new JsonObject
         {
             ["name"] = Name,
-            ["description"] = "The chip demonstrations page. 'list' returns the catalog; 'run' selects a demo (and optional scenario) and runs it in mode 'interactive' (keeps running) or 'auto' (checks once); 'stop' stops it; 'status' returns the state, registers, signals, events, waveform summaries and the last verdict; 'result' returns the last verdict of one demo; 'set_param' sets one parameter. run and stop return at once: poll 'status' or 'result' for the outcome. Demos: " + overview + ".",
+            ["description"] = "The chip demonstrations page. 'list' returns the catalog; 'run' selects a demo (and optional scenario) and runs it in mode 'interactive' (keeps running) or 'auto' (checks once); 'stop' stops it; 'status' returns the state, registers, signals, events, waveform summaries and the last verdict; 'result' returns the last verdict of one demo; 'set_param' sets one parameter; 'frame' returns the picture frame of a demo as a PNG (pngBase64, or written to filePath) with its resolution and pixel aspect. run and stop return at once: poll 'status' or 'result' for the outcome. Demos: " + overview + ".",
             ["inputSchema"] = new JsonObject
             {
                 ["type"] = "object",
@@ -43,6 +46,7 @@ public static class ChipDemosControlTool
                     ["key"] = new JsonObject { ["type"] = "string", ["enum"] = ToJsonArray(catalog.SelectMany(demo => demo.Parameters).Select(parameter => parameter.Key).Distinct()), ["description"] = "set_param: parameter key of the demo." },
                     ["value"] = new JsonObject { ["type"] = "number", ["description"] = "set_param: new value, within the parameter's min and max." },
                     ["events"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 512, ["default"] = 50, ["description"] = "status: newest events to return." },
+                    ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "frame: absolute path of the PNG file to write (optional; without it the PNG is returned as pngBase64)." },
                 },
             },
         };
@@ -78,9 +82,54 @@ public static class ChipDemosControlTool
                 double value = args["value"]?.GetValue<double>() ?? throw new ArgumentException("Parameter 'value' is required for set_param.");
                 controller.SetParameter(paramDemo, key, value);
                 return new { action, demo = paramDemo, key, value };
+            case "frame":
+                string frameDemo = Required(args, "demo");
+                ChipDemoFrameInfo frame = controller.GetFrame(frameDemo) ?? throw new InvalidOperationException($"Demo {frameDemo} has no picture frame.");
+                byte[] png = EncodePng(frame);
+                string? savePath = Optional(args, "filePath");
+                string? savedPath = null;
+                if (!string.IsNullOrWhiteSpace(savePath))
+                {
+                    savedPath = Path.GetFullPath(savePath);
+                    string? dir = Path.GetDirectoryName(savedPath);
+                    if (!string.IsNullOrEmpty(dir))
+                    {
+                        Directory.CreateDirectory(dir);
+                    }
+
+                    File.WriteAllBytes(savedPath, png);
+                }
+
+                return new
+                {
+                    action,
+                    demo = frameDemo,
+                    width = frame.Width,
+                    height = frame.Height,
+                    resolution = new { width = frame.ResolutionWidth, height = frame.ResolutionHeight },
+                    pixelAspect = frame.PixelAspect,
+                    version = frame.Version,
+                    bytes = png.Length,
+                    savedPath,
+                    pngBase64 = savedPath is null ? Convert.ToBase64String(png) : null,
+                };
             default:
                 throw new ArgumentException($"Unknown action '{action}'. Allowed: {string.Join(", ", Actions)}.");
         }
+    }
+
+    /// <summary>PNG of the frame as the engine has it (no pixel-aspect stretch; the aspect is in the reply).</summary>
+    private static byte[] EncodePng(ChipDemoFrameInfo frame)
+    {
+        byte[] pixels = new byte[frame.Argb.Length * sizeof(uint)];
+        Buffer.BlockCopy(frame.Argb, 0, pixels, 0, pixels.Length);
+        BitmapSource bitmap = BitmapSource.Create(frame.Width, frame.Height, 96.0, 96.0, PixelFormats.Bgra32, null, pixels, frame.Width * sizeof(uint));
+        bitmap.Freeze();
+        PngBitmapEncoder encoder = new();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using MemoryStream stream = new();
+        encoder.Save(stream);
+        return stream.ToArray();
     }
 
     private static object Options(IChipDemosController controller) => new

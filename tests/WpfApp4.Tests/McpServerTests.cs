@@ -1,3 +1,4 @@
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
@@ -366,6 +367,48 @@ public sealed class McpServerTests
         }
 
         public void SetParameter(string demoId, string key, double value) => Calls.Add($"param:{demoId}:{key}:{value}");
+
+        public ChipDemoFrameInfo? GetFrame(string demoId)
+        {
+            Calls.Add("frame:" + demoId);
+            return demoId == "pit8253.speaker"
+                ? new ChipDemoFrameInfo(2, 2, 2, 2, 1.0, 7, [0xFFFF0000u, 0xFF00FF00u, 0xFF0000FFu, 0xFFFFFFFFu])
+                : null;
+        }
+    }
+
+    [Fact]
+    public async Task ChipDemos_FrameAction_ReturnsPngOrWritesFile()
+    {
+        RecordingChipDemos demos = new();
+        using McpServerHostedService server = CreateServer(chipDemos: demos);
+
+        (bool error, JsonObject frame) = await CallToolAsync(server, "chip_demos", """{"action":"frame","demo":"pit8253.speaker"}""");
+        Assert.False(error);
+        Assert.Equal(2, frame["width"]!.GetValue<int>());
+        Assert.Equal(7L, frame["version"]!.GetValue<long>());
+        byte[] png = Convert.FromBase64String(frame["pngBase64"]!.GetValue<string>());
+        Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, png.Take(4).ToArray());
+        Assert.Null(frame["savedPath"]?.GetValue<string?>());
+
+        string path = Path.Combine(Path.GetTempPath(), $"chip-frame-{Guid.NewGuid():N}.png");
+        try
+        {
+            JsonObject args = new() { ["action"] = "frame", ["demo"] = "pit8253.speaker", ["filePath"] = path };
+            (bool fileError, JsonObject saved) = await CallToolAsync(server, "chip_demos", args.ToJsonString());
+            Assert.False(fileError);
+            Assert.Equal(path, saved["savedPath"]!.GetValue<string>());
+            Assert.Null(saved["pngBase64"]?.GetValue<string?>());
+            Assert.Equal(png, await File.ReadAllBytesAsync(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+
+        (bool missingError, _) = await CallToolAsync(server, "chip_demos", """{"action":"frame","demo":"pit8253.modes"}""");
+        Assert.True(missingError);
+        Assert.Contains("frame:pit8253.modes", demos.Calls);
     }
 
     [Fact]

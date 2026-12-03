@@ -424,3 +424,74 @@ Test `Catalog_ListsAtariFamilyWithoutUiChanges` (`WpfApp4.Modules.ChipDemos.Test
 - `WpfApp4.Tests` z filtrami `McpServer` (74), `ModuleLoader` (13), `DependencyInjection` (8): 95 zaliczonych, 0 niezaliczonych.
 - Nie uruchamiano aplikacji ani MCP na żywo. Nie wykonano `import_verify` ani `import_drift` dla plików Atari.
 - Hot path: demonstracje są poza pętlą emulatora; nie dodano kodu do `Machines.Atari800` ani `Devices.Pokey`. Bez nowych pomiarów i bez markerów `perf-reviewed`.
+
+---
+
+## 13. MCGA (IBM PS/2 25/30): oszacowanie, nie przeniesiono (T15.20)
+
+Stan: w WpfApp4 nie ma klasy MCGA, płyty PS/2 z planarem `mcga` ani podglądu MCGA. Klucze profili PS/2 (`Ps2Model30Key` = `ibm-ps2-30` itd.) są w `PcBoards.cs`, ale bez karty MCGA.
+
+Źródło w wpf-app i rozmiar:
+
+| Część | Plik | Rozmiar | Ocena |
+| :--- | :--- | :--- | :--- |
+| Adapter | `Machines/Pc/McgaAdapter.cs` (z enumem `McgaMode`) | 428 linii | średni |
+| Podgląd | `ChipDemos/Picture/Modes/McgaPictureModes.cs` | 128 linii | mały |
+| Testy adaptera | `McgaAdapterTests`, `McgaModesTests` | 71 + 311 linii | średni |
+| Testy PS/2 | `Ps2FamilyTests`, `Ps2Model30Tests`, `Ps2McgaDiagTests` | 203 + 230 + 63 linii | duży (zależą od płyty) |
+| Wiring płyty | `PcBus`, `PcHardware`, `PcMachine`, `PcSwitches` | ok. 20 odwołań do `mcga` | duży (zależy od T15.04/T15.19) |
+
+Zależności adaptera: tylko `IPcDacDisplay`, `IPortMapped` i `PortRange`, a wszystkie są już w `WpfApp4.Emu.Abstractions`. Nie potrzebuje sekwensera ani kontrolera grafiki VGA (MCGA nie jest podzbiorem VGA). Rejestry CRTC/tryb/kolor są zgodne z CGA i są w samym adapterze.
+
+Oszacowanie: sam adapter z testami to rozmiar średni, bez nowych pakietów. Podgląd jest mały, jeśli adapter już jest. Cała karta razem z płytą PS/2 25/30 to rozmiar duży i zależy od T15.
+
+Propozycja (T15.20):
+1. `McgaAdapter` do `src/Emulation/WpfApp4.Emu.Machines.Pc/` obok `VgaAdapter` (tam są już karty graficzne PC). Przy przenoszeniu: `ReadMemory`/`WriteMemory` są na ścieżce pamięci, więc potrzebny marker `perf-reviewed` i pomiar (`lock (_gate)` w właściwościach też do przeglądu).
+2. Wpięcie do planaru `ibm-ps2-30` (klucz już istnieje) razem z profilami PS/2 z T15.19.
+3. `McgaPictureModes.cs` do `Picture/Modes`, wpis `mcga` w `PictureModeCatalog` i siedem testów MCGA z wpf-app (`PicturePreviewPcTests`, sekcja MCGA) zamiast obecnego testu Skip `Mcga_PreviewTestsWaitForTheMcgaAdapter`.
+
+---
+
+## 14. Status etapu 3e: podglądy obrazu
+
+Zakres: podglądy obrazu w trybach graficznych układów (`picture.<układ>`), z klatką obrazu (`DemoCapabilities.Frame`), rodzina Graphics. Źródło: `wpf-app/src/Emulation/ChipDemos/WpfApp.Emu.ChipDemos/Picture`.
+
+**Przeniesiono (7 demonstracji, 19 trybów):**
+
+| Demonstracja (id) | Układ w WpfApp4 | Tryby | Grupa |
+| :--- | :--- | :--- | :--- |
+| `picture.tms9918` | `Machines.Msx/Tms9918/Tms9918a` | Graphics II, Multicolor (2) | MSX |
+| `picture.cga` | `Machines.Pc/PcVideo` (brak osobnej klasy CGA; tryby CGA programowane przez `SetCgaMode`/`SetCgaColorSelect`/`Write`) | 320 (2 palety × 2 jasności), 640 (5) | IBM PC |
+| `picture.ega` | `Machines.Pc/EgaAdapter` | 0Dh, 0Eh, 10h (3) | IBM PC |
+| `picture.vga` | `Machines.Pc/VgaAdapter` | 13h, 12h (2) | IBM PC |
+| `picture.vicii` | `Devices.VicII/VicII` | hires, multicolor (2) | Commodore |
+| `picture.ted` | `Machines.Plus4/Ted7360` | hires, multicolor (2) | Commodore |
+| `picture.cpc` | `Machines.Cpc/CpcGateArray` + `Devices.Crtc/Crtc6545` | tryb 0, 1, 2 (3) | Amstrad CPC |
+
+Kod trybów przeniesiono bez zmian logiki: zmieniono tylko przestrzenie nazw (`WpfApp.*` → `WpfApp4.*`, VIC-II w `Devices.VicII`, TMS9918 w `Devices.Tms9918`). Wszystkie wywołania API zgodne z wpfApp4 (kompilacja bez poprawek).
+
+Testy (`tests/Emulation/WpfApp4.Emu.ChipDemos.Tests/PicturePreview*Tests.cs`): `PicturePreviewDemoTests` (każdy tryb każdego układu: ramka = kwantyzacja piksel po pikselu, proporcje 4:3, katalog), `PicturePreviewPcTests` (EGA, VGA, CPC/PC), `PicturePreviewCommodoreTests` (ograniczenia komórek VIC-II i TED), `PicturePreviewCpcTests` (pióra CPC). Wynik: wszystkie zaliczone.
+
+**Pominięto z powodem:**
+
+- MCGA (`picture.mcga`, 3 tryby): brak układu w WpfApp4. Patrz §13. Test `Mcga_PreviewTestsWaitForTheMcgaAdapter` jest `Skip` z powodem.
+- Wczytywanie plików obrazu z dysku: `PictureLibrary` (katalog `media/sample-images`), parametr `image` i `PictureFileLoader` (WPF) nie są przeniesione. Katalogu `media/sample-images` nie ma w wpfApp4, więc lista byłaby pusta. Demo pokazuje wzorzec testowy. `PicturePreviewDemo.SetPicture` zostaje w silniku, a UI nie podaje jeszcze obrazu. Do zrobienia: loader WPF w module i parametr `image`. Testy wpf-app `PicturePreviewTests` (loader PNG, galeria `PICTURE_DIAG`) nie są przeniesione z tego samego powodu.
+- Zmieniona asercja: test `Demo_ShouldRenderFrameAndFollowParameters` z wpf-app nie sprawdza już `SelectedPicturePath` (parametru `image` już nie ma). Reszta asercji bez zmian.
+
+**Widok i MCP (minimalne rozszerzenie):**
+
+- Silnik: `ChipDemo.Snapshot().Frame` (ramka ARGB) już istniało; teraz jest pokazywana.
+- Widok `ChipDemosView.xaml`: `Image` pod opisem dema, widoczny, gdy demo ma ramkę (bez logiki w code-behind). `ChipDemosViewModel.FrameImage` zamienia ramkę na obraz WPF (`Services/DemoFrameBitmap.cs`), z proporcją piksela. Obraz jest odświeżany tylko przy zmianie wersji ramki.
+- Kontrakt: `IChipDemosController.GetFrame(demoId)` zwraca `ChipDemoFrameInfo` (rozmiar ramki, rozdzielczość trybu, proporcja piksela, wersja, ARGB).
+- MCP `chip_demos`, akcja `frame` (`demo`, opcjonalnie `filePath`): zwraca PNG w `pngBase64` albo zapisuje do `filePath` (`savedPath`). Odpowiedź ma też `width`, `height`, `resolution`, `pixelAspect`, `version`. PNG jest surowy (bez rozciągnięcia do proporcji); proporcję podaje `pixelAspect`.
+
+**Poprawka: `cpu.6809.alu` nie dawał werdyktu.** Przyczyna: `Cpu6809AluDemo` trzymał CPU jako `null!` i tworzył go dopiero w `OnReset`. Strona czyta migawkę (`Snapshot`) przy wyborze dema, zanim wystartuje jakikolwiek reset, więc `ReadRegisters` rzucało `NullReferenceException`. Wybór dema w `ChipDemosViewModel.Run` padał, więc żaden werdykt nie powstawał. Test jednostkowy przechodził, bo tworzył demo i resetował je ręcznie. Naprawa: CPU tworzony w konstruktorze demo (zmiana tylko w `Cpu6809AluDemo.cs`). Testy regresji: `ChipDemoScenarioLiveTests.Cpu6809AluDemo_ShouldSnapshotBeforeAnyReset` i `ChipDemosViewModelTests.Run_6809Scenario_GivesAVerdict` (tryby auto i interactive). Inne dema tego wzorca nie mają (`= null!` był tylko tutaj).
+
+**Weryfikacja:**
+
+- `dotnet build` `WpfApp4.Emu.ChipDemos` i testów: 0 ostrzeżeń, 0 błędów.
+- `WpfApp4.Emu.ChipDemos.Tests`: 287 zaliczonych, 0 niezaliczonych, 3 pominięte (ACIA, GTIA tryb 9 z etapu 3d, MCGA).
+- `WpfApp4.Modules.ChipDemos.Tests`: 22 zaliczone (w tym `Catalog_ListsThePictureDemosWithoutUiChanges`, `Frame_OfAPictureDemo_IsShownAndSentToMcp`, `Run_6809Scenario_GivesAVerdict`).
+- `WpfApp4.Tests` z filtrem `McpServer|ModuleLoader|DependencyInjection|Localization`: 100 zaliczonych (w tym `ChipDemos_FrameAction_ReturnsPngOrWritesFile`).
+- Nie uruchamiano aplikacji ani MCP na żywo (zgodnie z zadaniem). Nie wykonano `import_verify`.
+- Hot path: podglądy nie są w pętli emulatora (render przy zmianie parametru). Nie dodano kodu do `Machines.*` poza przenoszonymi trybami, które wywołują istniejące adaptery.

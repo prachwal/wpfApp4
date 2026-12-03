@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Windows.Data;
+using System.Windows.Media;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -57,6 +58,14 @@ public sealed partial class ChipDemosViewModel : ViewModelBase, IChipDemosContro
 
     [ObservableProperty]
     private string? _error;
+
+    /// <summary>The picture frame of the selected demo as an image, or null when the demo has none.</summary>
+    [ObservableProperty]
+    private ImageSource? _frameImage;
+
+    // The frame last turned into FrameImage: a live demo gets a new version per step, a picture demo keeps its version until it is re-rendered.
+    private string? _frameShownFor;
+    private long _frameShownVersion = -1;
 
     public ChipDemosViewModel(ILocalizationService localization, IUserSettingsService userSettings, ILogger<ChipDemosViewModel> logger)
     {
@@ -175,6 +184,18 @@ public sealed partial class ChipDemosViewModel : ViewModelBase, IChipDemosContro
     public void StopRun() => _ = Enqueue(StopCoreAsync);
 
     public ChipDemoVerdictInfo? GetResult(string demoId) => ChipDemoContractMapper.Verdict(Find(demoId).LastVerdict);
+
+    public ChipDemoFrameInfo? GetFrame(string demoId)
+    {
+        DemoFrame? frame = Find(demoId).Demo.Snapshot().Frame;
+        if (frame is null)
+        {
+            return null;
+        }
+
+        (int resolutionWidth, int resolutionHeight) = frame.Resolution ?? (frame.Width, frame.Height);
+        return new ChipDemoFrameInfo(frame.Width, frame.Height, resolutionWidth, resolutionHeight, frame.PixelAspect, frame.Version, frame.Pixels);
+    }
 
     public void SetParameter(string demoId, string key, double value)
     {
@@ -420,6 +441,7 @@ public sealed partial class ChipDemosViewModel : ViewModelBase, IChipDemosContro
         {
             Snapshot = null;
             Traces = [];
+            FrameImage = null;
             return;
         }
 
@@ -437,8 +459,28 @@ public sealed partial class ChipDemosViewModel : ViewModelBase, IChipDemosContro
 
         DemoSnapshot snapshot = Selected.Demo.Snapshot();
         Snapshot = snapshot;
+        ShowFrame(snapshot.Frame, Selected.Id);
         long clockHz = Selected.Demo.ClockHz;
         Traces = snapshot.Traces.Select(trace => ChipDemoContractMapper.Trace(trace, clockHz)).ToArray();
+    }
+
+    private void ShowFrame(DemoFrame? frame, string demoId)
+    {
+        if (frame is null)
+        {
+            FrameImage = null;
+            _frameShownFor = null;
+            return;
+        }
+
+        if (frame.Version == _frameShownVersion && demoId == _frameShownFor)
+        {
+            return;
+        }
+
+        _frameShownFor = demoId;
+        _frameShownVersion = frame.Version;
+        FrameImage = DemoFrameBitmap.Create(frame);
     }
 
     /// <summary>Created on the UI thread (when the page opens), because a DispatcherTimer belongs to the thread that makes it.</summary>

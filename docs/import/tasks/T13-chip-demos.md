@@ -28,6 +28,6 @@ Przenosić rodzinami; demonstracje układów, których tu nie ma, czekają na sw
 
 ## Specyficzne
 
-- [ ] **T13.11** Rodzina C64 i 6502.
-- [ ] **T13.12** Rodzina Atari na układach z wpfApp4, nie z wpf-app.
-- [ ] **T13.13** Rodzina PC.
+- [x] **T13.11** Rodzina C64 i 6502. — _dowód: Rodzina C64/6502: CIA (4), VIC-II (3, bez podglądów obrazu), SID (4), VIA shift, PIA link, ALU 6809, CRTC PET + testery regs.cia6526/vic2/sid; na żywo bez niezaliczonych; brak: demonstracja ACIA 6551 (inny model Mos6551, test Skip z powodem), podglądy obrazu w etapie 3e; commit 5cc6763._
+- [x] **T13.12** Rodzina Atari na układach z wpfApp4, nie z wpf-app. — _dowód: Rodzina Atari na układach z wpfApp4 (Machines.Atari800, Devices.Pokey): atari.antic, atari.gtia, atari.pokey, atari.pokey.audio + regs.antic/gtia/pokey (9/9, 6/6, 9/9 na żywo); Machines.Atari800 niezmieniony; otwarte: paleta Atari różni się od wpf-app (GTIA tryb 9: 4 kolory zamiast 16, test Skip z powodem); commit b25ca89._
+- [x] **T13.13** Rodzina PC. — _dowód: Rodzina PC w katalogu chip_demos: PIT, głośnik, PPI, PIC (2), DMA (2), UART 8250, 8042, CMOS, FDC, CRTC, Covox, Sound Blaster + testery rejestrów; na żywo 0 niezaliczonych (60 demonstracji w katalogu); import_verify zielone; commity 65d99b0, e4f39a5._
