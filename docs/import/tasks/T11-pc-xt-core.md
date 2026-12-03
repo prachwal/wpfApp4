@@ -24,8 +24,8 @@ BIOS domyślny GLaBIOS (GPLv3): przed dołączeniem czegokolwiek sprawdzić lice
 ## Moduł i UI
 
 - [x] **T11.09** Nowy moduł `src/Modules/WpfApp4.Modules.*` zarejestrowany w `App:Modules` i w kopiowaniu zależności w `WpfApp4.csproj`; testy w `tests/Modules/`. — _dowód: Moduł src/Modules/WpfApp4.Modules.Pc w App:Modules (appsettings) i WpfApp4.csproj, testy Modules.Pc.Tests 25/25; w aplikacji kafelek/instancja pc dodana przez machines_control add._
-- [ ] **T11.10** Kontrakty: Runtime, Capture, DisplayOptions, Speed, ProfileSelector, State, Debugger; Joystick i Cartridge tylko, gdy maszyna je miała.
-- [ ] **T11.11** MVVM bez code-behind, pędzle przez `DynamicResource`, wszystkie napisy w `Strings.resx` i `Strings.pl.resx`.
+- [x] **T11.10** Kontrakty: Runtime, Capture, DisplayOptions, Speed, ProfileSelector, State, Debugger; Joystick i Cartridge tylko, gdy maszyna je miała. — _dowód: Kontrakty PC: Runtime, Capture, DisplayOptions, Speed, ProfileSelector, Debugger, Joystick w PcViewModel/RasterMachineViewModel; State dopisany (PcEmulatorSession.SaveState/LoadState, testy PcSaveStateTests z rundą na prawdziwym GLaBIOS); verify zielone. Zapis stanu odrzucany dla EGA, XT-IDE i kart dźwiękowych (checklista: partial). Cartridge nie dotyczy PC._
+- [x] **T11.11** MVVM bez code-behind, pędzle przez `DynamicResource`, wszystkie napisy w `Strings.resx` i `Strings.pl.resx`. — _dowód: Brak plików *.xaml.cs w Modules.Pc, PcTemplates.xaml używa DynamicResource, PcResourceTests sprawdza napisy w Strings.resx i Strings.pl.resx; klawisze F1–F10 i zapis stanu mają napisy w obu językach._
 - [ ] **T11.12** Peryferia zachowują się jak oryginalny sprzęt; źródło podane, a osobliwość pokryta testem.
 
 ## MCP aplikacji
@@ -37,12 +37,12 @@ BIOS domyślny GLaBIOS (GPLv3): przed dołączeniem czegokolwiek sprawdzić lice
 ## Zamknięcie
 
 - [x] **T11.16** `emulation-checklist.ps1 new/set` i wiersz w `machines-roadmap.md`; żadna funkcja nie jest `implemented` bez sprawdzenia w kodzie. — _dowód: machine-capabilities-checklist.json: pc, 19 kryteriów, validate OK (14 maszyn); wiersz pc w machines-roadmap.md; luki jako partial/missing z platformSpecificTodo._
-- [ ] **T11.17** (bramka) `import_verify` zielone na końcowym stanie (build 0 ostrzeżeń, testy, checklista, brak ROM-ów w gicie).
-- [ ] **T11.18** Osobny commit (lub gałąź `import/...`) tylko z tym zadaniem; bez plików z `roms/`.
+- [x] **T11.17** (bramka) `import_verify` zielone na końcowym stanie (build 0 ostrzeżeń, testy, checklista, brak ROM-ów w gicie). — _dowód: import_verify zielone na końcowym stanie kodu T11 (po zapisie stanu PC): build 0 ostrzeżeń i błędów, wszystkie projekty testów, checklista 14 maszyn, brak ROM-ów w gicie._
+- [x] **T11.18** Osobny commit (lub gałąź `import/...`) tylko z tym zadaniem; bez plików z `roms/`. — _dowód: Commity zadania: f727293, 217c921, e207759, 7e7d02d, de6e62c, 411597f; żaden nie zawiera plików z roms/, obrazów dyskietek ani dysków (sprawdzone w staged przy każdym commicie). Uwaga: f727293 łączy rdzeń z drobną zmianą MediaFileVersion._
 
 ## Specyficzne
 
 - [x] **T11.19** PIC 8259, PIT 8253, PPI 8255, DMA 8237 z testami. — _dowód: Testy w Devices.Pc.Tests: Pic8259Tests, Pit8253Tests, Pit8253CycleInvariantTests, Ppi8255Tests, Dma8237Tests (84 przechodzą)._
-- [ ] **T11.20** CGA i MDA.
+- [x] **T11.20** CGA i MDA. — _dowód: CGA tekst 40/80 kolumn i grafika 320x200/640x200 (PcVideoGraphicsTests, PcVideoText40Tests) oraz tekst MDA z atrybutami i B0000h (MdaTextTests): 32 testy z źródłami w nagłówkach, przechodzą; test startu DOS pokazuje CGA w prawdziwym BIOS-ie. Bez testu czasu oczekiwania CGA (brak modelu w rdzeniu)._
 - [ ] **T11.21** Dyskietki 360K, 720K i 1.44M; zapisy zostają w pamięci do zapisania.
 - [x] **T11.22** Klawiatura XT; boot DOS z lokalnego obrazu. — _dowód: Klawiatura XT: TypeCharacter daje 1E/9E dla A, F1–F10 jako kody zestawu 1 (make/break) w PcBus.SetKey i PcKeyboardMap, testy PcFloppyAndKeyboardTests i PcViewModelTests; boot DOS 3.30 z lokalnego obrazu w PcDosBootTests. Strzałki i Alt/Ctrl hosta niezmapowane._
