@@ -54,6 +54,21 @@
                  Text="{Binding Loc[Serial_LegacyNote]}"
                  FontSize="11" Opacity="0.8" TextWrapping="Wrap" Margin="0,0,0,6"
                  Visibility="{Binding ShowsLegacyNote, Converter={StaticResource BoolToVis}}" />
+      <StackPanel Visibility="{Binding ShowsFileDevice, Converter={StaticResource BoolToVis}}" Margin="0,0,0,6">
+        <WrapPanel Margin="0,0,0,4">
+          <TextBlock Text="{Binding Loc[Serial_File_Output]}" VerticalAlignment="Center" Margin="0,0,6,0" />
+          <TextBlock AutomationProperties.AutomationId="SerialFileOutputText" Text="{Binding FileOutputText}" FontFamily="Consolas" VerticalAlignment="Center" Margin="0,0,6,0" />
+          <Button AutomationProperties.AutomationId="SerialFileOutputChooseButton" Content="{Binding Loc[Serial_File_Choose]}" Command="{Binding ChooseOutputFileCommand}" Padding="8,3" Margin="0,0,4,0" />
+          <Button AutomationProperties.AutomationId="SerialFileOutputStopButton" Content="{Binding Loc[Serial_File_Stop]}" Command="{Binding StopOutputFileCommand}" Padding="8,3" />
+        </WrapPanel>
+        <WrapPanel Margin="0,0,0,4">
+          <TextBlock Text="{Binding Loc[Serial_File_Input]}" VerticalAlignment="Center" Margin="0,0,6,0" />
+          <TextBlock AutomationProperties.AutomationId="SerialFileInputText" Text="{Binding FileInputText}" FontFamily="Consolas" VerticalAlignment="Center" Margin="0,0,6,0" />
+          <Button AutomationProperties.AutomationId="SerialFileInputChooseButton" Content="{Binding Loc[Serial_File_Choose]}" Command="{Binding ChooseInputFileCommand}" Padding="8,3" Margin="0,0,4,0" />
+          <Button AutomationProperties.AutomationId="SerialFileInputStopButton" Content="{Binding Loc[Serial_File_Stop]}" Command="{Binding StopInputFileCommand}" Padding="8,3" />
+        </WrapPanel>
+        <TextBlock AutomationProperties.AutomationId="SerialFileNoticeText" Text="{Binding FileNoticeText}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" />
+      </StackPanel>
       <TextBox AutomationProperties.AutomationId="SerialOutputTextBox"
                AutomationProperties.Name="{Binding Loc[Serial_Output]}"
                Text="{Binding OutputText, Mode=OneWay}"

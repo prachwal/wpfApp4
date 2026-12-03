@@ -56,7 +56,9 @@ public sealed partial class EmulatorViewModel :
     IEmulatorStateController,
     IEmulatorStateRefusal,
     IEmulatorDebuggerController,
-    IEmulatorPointerInput
+    IEmulatorPointerInput,
+    IEmulatorOnScreenKeyboard,
+    IC64OnScreenKeySink
 {
     private const int BootFrameCount = 145;
 
@@ -64,6 +66,7 @@ public sealed partial class EmulatorViewModel :
     private readonly IUserSettingsService _userSettingsService;
     private readonly ILocalizationService _localizationService;
     private readonly ExpansionSet<C64EmulatorSession> _expansionSet;
+    private readonly C64OnScreenKeyboardViewModel _onScreenKeyboard;
     private readonly WinMmPcmPlayer _audioPlayer;
     private readonly Stopwatch _fpsWatch = Stopwatch.StartNew();
     private long _lastFpsFrameCount;
@@ -296,6 +299,24 @@ public sealed partial class EmulatorViewModel :
     /// <summary>MCP: light pen on a visible pixel; false when the pen is not fitted.</summary>
     public bool SetLightPen(int x, int y, bool pressed) => _session.SetLightPen(x, y, pressed);
 
+    /// <summary>The on-screen keyboard panel; the view binds to it.</summary>
+    public C64OnScreenKeyboardViewModel OnScreenKeyboard => _onScreenKeyboard;
+
+    bool IEmulatorOnScreenKeyboard.IsOnScreenKeyboardVisible
+    {
+        get => _onScreenKeyboard.IsVisible;
+        set => _onScreenKeyboard.IsVisible = value;
+    }
+
+    IReadOnlyList<string> IEmulatorOnScreenKeyboard.OnScreenKeyIds => _onScreenKeyboard.KeyIds;
+
+    bool IEmulatorOnScreenKeyboard.PressOnScreenKey(string keyId) => _onScreenKeyboard.Press(keyId);
+
+    // The on-screen keyboard presses the matrix of the running machine; the same calls as the physical keys' SHIFT and CBM use.
+    void IC64OnScreenKeySink.SetMatrixKey(int row, int column, bool pressed) => _session.SetMatrixKey(row, column, pressed);
+
+    void IC64OnScreenKeySink.PulseRestore() => _session.PulseRestore();
+
     public EmulatorViewModel(
         C64EmulatorSession session,
         IUserSettingsService userSettingsService,
@@ -316,6 +337,7 @@ public sealed partial class EmulatorViewModel :
         _userSettingsService = userSettingsService;
         _localizationService = localizationService;
         _expansionSet = new ExpansionSet<C64EmulatorSession>(session, C64Expansions.All, localizationService, OnC64ExpansionsChanged);
+        _onScreenKeyboard = new C64OnScreenKeyboardViewModel(this, key => localizationService.GetString(key));
         InitializeDisplayOptions(false, MonitorPhosphorMode.Color);
         SerialLink serialLink = new(serialDevices ?? []);
         session.SerialSocket.Link = serialLink;
@@ -1148,6 +1170,7 @@ public sealed partial class EmulatorViewModel :
     private void OnLanguageChanged(object? sender, CultureInfo e)
     {
         OnPropertyChanged(nameof(Title));
+        _onScreenKeyboard.RefreshLegends();
         RefreshPeripherals();
         if (ShowDebugger && (++_debuggerRefreshDivider % 6 == 0))
         {

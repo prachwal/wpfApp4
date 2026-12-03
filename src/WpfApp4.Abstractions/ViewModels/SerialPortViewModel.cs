@@ -1,5 +1,7 @@
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Win32;
 using WpfApp4.Emu.Abstractions.Serial;
 using WpfApp4.Services;
 
@@ -108,6 +110,20 @@ public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSer
     /// <summary>True while a device is plugged in and the machine's port last served the cable with bytes only; false before any frame.</summary>
     [ObservableProperty]
     public partial bool ShowsLegacyNote { get; set; }
+
+    /// <summary>True while the plugged device keeps its bytes in host files; the panel then shows the file rows.</summary>
+    [ObservableProperty]
+    public partial bool ShowsFileDevice { get; set; }
+
+    [ObservableProperty]
+    public partial string FileOutputText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string FileInputText { get; set; } = string.Empty;
+
+    /// <summary>Why the last file choice was refused; empty otherwise.</summary>
+    [ObservableProperty]
+    public partial string FileNoticeText { get; set; } = string.Empty;
 
     public IReadOnlyList<int> BaudRates { get; } = SerialLineOptions.BaudRates;
 
@@ -266,6 +282,7 @@ public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSer
         }
 
         ShowsLegacyNote = _link.AttachedId is not null && _link.Route == SerialRoute.Bytes;
+        UpdateFileDevice();
 
         // The interface combo box follows the machine, which a cartridge insert can change without a call here.
         if (SerialInterface != _shownInterface)
@@ -315,6 +332,77 @@ public sealed partial class SerialPortViewModel : ObservableObject, IEmulatorSer
 
     [RelayCommand]
     private void Clear() => ClearSerialOutput();
+
+    [RelayCommand]
+    private void ChooseOutputFile()
+    {
+        if (_link.AttachedPeripheral<ISerialFileDevice>() is not { } file)
+        {
+            return;
+        }
+
+        // Append never truncates, so the overwrite prompt is off: a chosen file keeps its bytes and gets new ones at its end.
+        SaveFileDialog dialog = new()
+        {
+            Title = _localization.GetString("Serial_File_OutputDialogTitle"),
+            Filter = "All files (*.*)|*.*",
+            OverwritePrompt = false,
+        };
+        if (FileDialogs.Show(dialog))
+        {
+            FileNoticeText = RefusalOrEmpty(file.SetOutputPath(dialog.FileName), dialog.FileName);
+        }
+    }
+
+    [RelayCommand]
+    private void StopOutputFile()
+    {
+        _ = _link.AttachedPeripheral<ISerialFileDevice>()?.SetOutputPath(null);
+        FileNoticeText = string.Empty;
+    }
+
+    [RelayCommand]
+    private void ChooseInputFile()
+    {
+        if (_link.AttachedPeripheral<ISerialFileDevice>() is not { } file)
+        {
+            return;
+        }
+
+        OpenFileDialog dialog = new()
+        {
+            Title = _localization.GetString("Serial_File_InputDialogTitle"),
+            Filter = "All files (*.*)|*.*",
+            CheckFileExists = true,
+        };
+        if (FileDialogs.Show(dialog))
+        {
+            FileNoticeText = RefusalOrEmpty(file.SetInputPath(dialog.FileName), dialog.FileName);
+        }
+    }
+
+    [RelayCommand]
+    private void StopInputFile()
+    {
+        _ = _link.AttachedPeripheral<ISerialFileDevice>()?.SetInputPath(null);
+        FileNoticeText = string.Empty;
+    }
+
+    private void UpdateFileDevice()
+    {
+        var file = _link.AttachedPeripheral<ISerialFileDevice>();
+        ShowsFileDevice = file is not null;
+        if (file is null)
+        {
+            return;
+        }
+
+        FileOutputText = file.OutputPath is { } output ? Path.GetFileName(output) : _localization.GetString("Serial_File_None");
+        FileInputText = file.InputPath is { } input ? Path.GetFileName(input) : _localization.GetString("Serial_File_None");
+    }
+
+    private string RefusalOrEmpty(bool accepted, string path) =>
+        accepted ? string.Empty : _localization.Format("Serial_File_Refused", Path.GetFileName(path));
 
     // Fixed abbreviations, so they are not translated; ● is asserted and ○ is not.
     private static string FormatLines(SerialLineSnapshot lines) =>

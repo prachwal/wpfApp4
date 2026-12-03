@@ -1,4 +1,4 @@
-<UserControl xmlns:conv="clr-namespace:WpfApp4.Converters;assembly=WpfApp4.Abstractions" xmlns:serial="clr-namespace:WpfApp4.Views;assembly=WpfApp4.Abstractions" xmlns:b="clr-namespace:WpfApp4.Behaviors;assembly=WpfApp4.Abstractions" x:Class="WpfApp4.Views.EmulatorView"
+<UserControl xmlns:conv="clr-namespace:WpfApp4.Converters;assembly=WpfApp4.Abstractions" xmlns:serial="clr-namespace:WpfApp4.Views;assembly=WpfApp4.Abstractions" xmlns:emu="clr-namespace:WpfApp4.Views.Emulator" xmlns:b="clr-namespace:WpfApp4.Behaviors;assembly=WpfApp4.Abstractions" x:Class="WpfApp4.Views.EmulatorView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:behaviors="clr-namespace:WpfApp4.Modules.Emulator.Behaviors">
@@ -101,6 +101,11 @@
                   Command="{Binding PulseRestoreCommand}"
                   FontFamily="Consolas"
                   FontSize="11"
+                  Padding="8,5"
+                  Margin="0,0,6,0" />
+          <Button AutomationProperties.AutomationId="EmulatorOnScreenKeyboardButton"
+                  Content="{Binding Loc[Osk_Toggle]}"
+                  Command="{Binding OnScreenKeyboard.ToggleVisibilityCommand}"
                   Padding="8,5"
                   Margin="0,0,8,0" />
           <ComboBox AutomationProperties.AutomationId="EmulatorSpeedComboBox"
@@ -391,6 +396,7 @@
           <ContentControl Content="{Binding Datassette}" />
           <ContentControl Content="{Binding CartridgeSlot}" />
           <ContentControl Content="{Binding Controller}" />
+          <emu:C64OnScreenKeyboardView DataContext="{Binding OnScreenKeyboard}" b:ReturnFocusBehavior.TargetAutomationId="EmulatorScreenBorder" />
           <serial:SerialPortCard DataContext="{Binding Serial}" b:ReturnFocusBehavior.TargetAutomationId="EmulatorScreenBorder" />
           <CheckBox Content="WiC64" IsChecked="{Binding IsWiC64Attached, Mode=TwoWay}"
                     ToolTipService.ShowOnDisabled="True" IsEnabled="{Binding CanAttachWiC64}" ToolTip="{Binding Loc[Emulator_WiC64PortBusy]}" Margin="8" />

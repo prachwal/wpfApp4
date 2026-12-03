@@ -294,6 +294,22 @@ public interface IEmulatorPointerInput
 }
 
 /// <summary>
+/// The C64 on-screen keyboard: its panel and presses of its keys by id (<see cref="OnScreenKeyIds"/>). A press holds the key
+/// for the real hold time, then releases it; a latch (SHIFT, C=, CTRL) toggles and stays held until pressed again.
+/// </summary>
+public interface IEmulatorOnScreenKeyboard
+{
+    /// <summary>Whether the on-screen keyboard panel is shown.</summary>
+    bool IsOnScreenKeyboardVisible { get; set; }
+
+    /// <summary>Every key id the panel has.</summary>
+    IReadOnlyList<string> OnScreenKeyIds { get; }
+
+    /// <summary>Presses a key by id; false for an unknown id.</summary>
+    bool PressOnScreenKey(string keyId);
+}
+
+/// <summary>
 /// Machine-agnostic model / ROM profile selection and persistence contract.
 /// </summary>
 public interface IEmulatorProfileSelector

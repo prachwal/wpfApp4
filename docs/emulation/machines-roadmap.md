@@ -43,7 +43,7 @@ Maszynowo czytelna checklista oczekiwań znajduje się w [machine-capabilities-c
 | Filtr CRT (scanlines) + 4:3 DPI | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | |
 | Regulacje CRT: siła, rozlewanie barw, nasycenie (T22.03) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | `set_display` (`crtStrength` 0-100, domyślnie 0 = wyłączone; `colorBleed` 0-100; `saturation` 0-200, domyślnie 100). Suwaki na wspólnym widoku `RasterMachineView`; w pozostałych widokach tylko MCP. Brak osobnych krzywych PAL/NTSC (jest jedno nasycenie). Ustawienia nie są zapisywane między uruchomieniami (jak scanlines i blending) |
 | Pasek komend BASIC/DOS + klawiatura | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | |
-| Rozszerzenia C64: drugi SID, REU, mysz 1351, pióro (`set_expansion`, `set_mouse`, `set_light_pen`) | 🟡 | – | – | – | – | – | Katalog `C64Expansions` (T21). Brak wskazywania myszą/piórem na ekranie i klawiatury ekranowej; RS-232 do pliku i zgoda na TCP z MCP niezrobione |
+| Rozszerzenia C64: drugi SID, REU, mysz 1351, pióro (`set_expansion`, `set_mouse`, `set_light_pen`) | 🟡 | – | – | – | – | – | Katalog `C64Expansions` (T21). Klawiatura ekranowa (T21.05) i RS-232 do pliku (T21.06) zrobione. Brak wskazywania myszą/piórem na ekranie; zgoda na TCP z MCP niezrobiona (`modem-tcp` otwiera połączenia przez AT z `serial_send`) |
 | Gamepad → Joystick | ✅ | ✅ | ✅ | ✅ | n/d | ✅ | Kaypro nie ma joysticka |
 | MCP (`emulator_control` / `emulator_media`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | |
 | Zrzut ekranu PNG | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorCaptureController` + `PngFrameExporter` |

@@ -267,7 +267,7 @@ public sealed class SerialDevicesTests
         module.RegisterServices(services, new ConfigurationBuilder().Build());
         using var provider = services.BuildServiceProvider();
 
-        Assert.Equal(["terminal", "loopback", "bbs", "modem", "modem-tcp"], provider.GetServices<ISerialPeripheralFactory>().Select(f => f.Id));
+        Assert.Equal(["terminal", "loopback", "bbs", "file", "modem", "modem-tcp"], provider.GetServices<ISerialPeripheralFactory>().Select(f => f.Id));
         Assert.Empty(module.GetNavigationItems());
         Assert.Empty(module.GetResourceDictionaryUris());
         foreach (var factory in provider.GetServices<ISerialPeripheralFactory>())

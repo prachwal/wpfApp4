@@ -20,6 +20,25 @@ BBS **milczy, dopóki komputer nic nie wyśle**. Gdy urządzenie jest podłącza
 
 Zasady wejścia: linia kończy się CR, LF lub CR LF (LF po CR nie jest drugą linią); bajty poza 32–126 są odrzucane; linia dłuższa niż 512 bajtów jest ucinana. Wyjście to ASCII z końcami CR LF. BBS **nie odsyła znaków** (nie ma zdalnego echa), więc terminal musi je pokazywać lokalnie (półdupleks), tak jak w c64print.
 
+## Plik na kablu RS-232 (`file`)
+
+`file` to urządzenie szeregowe obok pozostałych (`FileSerialPeripheralFactory`, moduł `SerialDevices`). Bajty, które komputer wysyła, są dopisywane do pliku wyjściowego. Bajty z pliku wejściowego są podawane komputerowi, aż do końca pliku.
+
+Pliki wybiera użytkownik: przyciski „Wybierz...” w panelu portu RS-232 (okno przez `FileDialogs`). Przez MCP: `serial_attach` z `peripheralId: "file"`, potem kliknięcie przycisku `SerialFileOutputChooseButton` lub `SerialFileInputChooseButton` i odpowiedź przez `file_dialog` (`answer`, potem klik w okno). Podłączenie bez plików jest dozwolone; bez pliku wyjściowego bajty są odrzucane.
+
+Zasady:
+
+- Plik wyjściowy jest tylko dopisywany (`FileMode.Append`), nigdy nie jest obcinany ani przepisywany, więc zmiana pliku na zewnątrz nie zostaje nadpisana. Wybór istniejącego pliku nie pokazuje pytania o nadpisanie, bo bajty idą na jego koniec.
+- Zapis następuje przy końcu linii (CR lub LF), gdy bufor się zapełni i przy odłączeniu. Błąd zapisu (brak miejsca, usunięty plik) zamyka wyjście; status pokazuje `(write failed)`, a emulacja działa dalej.
+- Plik, którego nie da się otworzyć do zapisu (katalog, plik tylko do odczytu), jest odrzucany z komunikatem; poprzedni plik zostaje.
+- Plik wejściowy jest czytany od początku, z udostępnianiem do zapisu. Tekst dopisany później też zostanie wysłany. Po końcu pliku wysyłanie się zatrzymuje.
+
+## Połączenia TCP (`modem-tcp`)
+
+`modem-tcp` to jedyne urządzenie, które otwiera połączenia TCP. Numer `host:port` wybiera tylko modem utworzony z dostępem do sieci, a adresy tego komputera i link-local są odrzucane, chyba że `SerialDevices:AllowLocalTargets` jest `true`.
+
+Zgody dla MCP nie ma. `serial_send` wysyła tekst do urządzenia tą samą drogą co panel, więc MCP może wybrać numer przez AT (`ATDT host:port`) bez osobnej zgody użytkownika. To otwarta luka: wymaga osobnej decyzji (np. zgody w panelu zapamiętanej w sesji), nie została zmieniona w T21.06.
+
 ## Ograniczenia
 
 - ASCII, nie PETSCII: na C64 małe litery z baneru wyświetlają się w trybie wielkich liter jako grafika PETSCII. Program terminalowy z tłumaczeniem ASCII–PETSCII (na przykład CCGMS) pokaże tekst poprawnie. Nie sprawdzono tego z CCGMS.

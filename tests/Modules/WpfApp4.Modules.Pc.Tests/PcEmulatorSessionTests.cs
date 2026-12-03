@@ -235,7 +235,7 @@ public sealed class PcEmulatorSessionTests : IDisposable
         byte[] state = session.SaveState();
 
         session.PowerCycle(); // cold start: RAM and screen are blank again
-        Assert.False(session.ReadScreenText().StartsWith("H", StringComparison.Ordinal));
+        Assert.False(session.ReadScreenText().StartsWith('H'));
 
         session.LoadState(state);
 

@@ -89,6 +89,66 @@ public sealed class SerialPortViewModelTests
         Assert.Equal(20_001, panel.ReadSerialOutput().Length);
     }
 
+    private sealed class FileSilent : ISerialPeripheral, ISerialFileDevice
+    {
+        public string? OutputPath { get; private set; }
+
+        public string? InputPath { get; private set; }
+
+        public string Status => "file";
+
+        public void Receive(byte value) { }
+
+        public bool TryRead(out byte value)
+        {
+            value = 0;
+            return false;
+        }
+
+        public bool SetOutputPath(string? path)
+        {
+            OutputPath = path;
+            return true;
+        }
+
+        public bool SetInputPath(string? path)
+        {
+            InputPath = path;
+            return true;
+        }
+
+        public void Dispose() { }
+    }
+
+    private sealed class FileFactory : ISerialPeripheralFactory
+    {
+        public string Id => "fakefile";
+
+        public string NameKey => "Serial_Device_File";
+
+        public ISerialPeripheral Create() => new FileSilent();
+    }
+
+    [Fact]
+    public void Panel_ShowsTheFileRows_OnlyWhileAFileDeviceIsPlugged()
+    {
+        using SerialLink link = new([new FileFactory(), new SilentFactory()]);
+        using SerialPortViewModel panel = new(link, new Texts(), () => true);
+
+        _ = panel.AttachSerialDevice("fakefile");
+        panel.Refresh();
+        Assert.True(panel.ShowsFileDevice);
+        Assert.Equal("Serial_File_None", panel.FileOutputText);
+
+        _ = link.AttachedPeripheral<ISerialFileDevice>()!.SetOutputPath("out.txt");
+        panel.Refresh();
+        Assert.Equal("out.txt", panel.FileOutputText);
+
+        _ = panel.AttachSerialDevice("silent");
+        panel.Refresh();
+        Assert.False(panel.ShowsFileDevice);
+    }
+
     [Fact]
     public void Panel_RewritesItsTextOnlyAFewTimesASecond()
     {

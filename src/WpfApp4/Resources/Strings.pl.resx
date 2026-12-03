@@ -2056,6 +2056,25 @@
   <data name="Kaypro_PrinterTitle" xml:space="preserve"><value>Drukarka (Centronics, Epson FX-80)</value></data>
   <data name="Kaypro_PrinterStatus" xml:space="preserve"><value>Odebrano: {0} bajtów</value></data>
   <data name="Serial_Device_Bbs" xml:space="preserve"><value>Lokalny BBS (tablica tekstowa)</value></data>
+  <data name="Serial_Device_File" xml:space="preserve"><value>Plik (dopisywanie i odczyt)</value></data>
+  <data name="Serial_File_Output" xml:space="preserve"><value>Plik wyjściowy (bajty z komputera są dopisywane)</value></data>
+  <data name="Serial_File_Input" xml:space="preserve"><value>Plik wejściowy (bajty wysyłane do komputera)</value></data>
+  <data name="Serial_File_Choose" xml:space="preserve"><value>Wybierz...</value></data>
+  <data name="Serial_File_Stop" xml:space="preserve"><value>Zatrzymaj</value></data>
+  <data name="Serial_File_OutputDialogTitle" xml:space="preserve"><value>Plik na bajty z komputera</value></data>
+  <data name="Serial_File_InputDialogTitle" xml:space="preserve"><value>Plik do wysłania do komputera</value></data>
+  <data name="Serial_File_Refused" xml:space="preserve"><value>Nie można użyć pliku: {0}</value></data>
+  <data name="Serial_File_None" xml:space="preserve"><value>brak</value></data>
+  <data name="Osk_Toggle" xml:space="preserve"><value>Klawiatura ekranowa</value></data>
+  <data name="Osk_Header" xml:space="preserve"><value>Klawiatura ekranowa (C64)</value></data>
+  <data name="Osk_Key_Restore" xml:space="preserve"><value>RESTORE</value></data>
+  <data name="Osk_Key_Home" xml:space="preserve"><value>HOME</value></data>
+  <data name="Osk_Key_Del" xml:space="preserve"><value>DEL</value></data>
+  <data name="Osk_Key_Ctrl" xml:space="preserve"><value>CTRL</value></data>
+  <data name="Osk_Key_RunStop" xml:space="preserve"><value>RUN/STOP</value></data>
+  <data name="Osk_Key_Return" xml:space="preserve"><value>RETURN</value></data>
+  <data name="Osk_Key_Shift" xml:space="preserve"><value>SHIFT</value></data>
+  <data name="Osk_Key_Space" xml:space="preserve"><value>SPACE</value></data>
   <data name="Printout_TabMonitor" xml:space="preserve"><value>Monitor</value></data>
   <data name="Printout_TabPrintout" xml:space="preserve"><value>Wydruk</value></data>
   <data name="Printout_PageText" xml:space="preserve"><value>Strona {0} z {1}</value></data>

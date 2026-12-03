@@ -36,6 +36,25 @@ public interface ISerialLineSettingsAware
 /// <summary>Marks a plug that is only wire: TXD to RXD.</summary>
 public interface ISerialWirePlug;
 
+/// <summary>
+/// A device that keeps its bytes in host files the user picks. The panel's file dialogs and the file dialog answer over MCP
+/// set the paths. Files are never truncated: the output is appended to, and the input is read from its start.
+/// </summary>
+public interface ISerialFileDevice
+{
+    /// <summary>The full path the computer's bytes are appended to, or null.</summary>
+    string? OutputPath { get; }
+
+    /// <summary>The full path the bytes for the computer are read from, or null.</summary>
+    string? InputPath { get; }
+
+    /// <summary>Opens the output file for appending (created when missing); null closes it. False, with the previous file kept, when it cannot be written.</summary>
+    bool SetOutputPath(string? path);
+
+    /// <summary>Opens the input file for reading; null closes it. False, with the previous file kept, when it cannot be read.</summary>
+    bool SetInputPath(string? path);
+}
+
 public sealed record SerialLineSnapshot(bool Dtr, bool Rts, bool Cts, bool Dsr, bool Dcd, bool Ri);
 
 /// <summary>The port kind that last served the cable: <see cref="Bytes"/> passes bytes only, <see cref="Lines"/> applies the line settings.</summary>
@@ -230,6 +249,15 @@ public sealed class SerialLink : IDisposable
             {
                 return DeviceLinesCore();
             }
+        }
+    }
+
+    /// <summary>The plugged device when it is a <typeparamref name="T"/>, otherwise null.</summary>
+    public T? AttachedPeripheral<T>() where T : class
+    {
+        lock (_gate)
+        {
+            return _peripheral as T;
         }
     }
 
