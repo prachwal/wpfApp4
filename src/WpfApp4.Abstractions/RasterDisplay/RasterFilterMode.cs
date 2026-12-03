@@ -17,7 +17,7 @@ public enum RasterFilterMode
 
     /// <summary>
     /// Sharp bilinear: whole source pixels stay sharp and only a thin seam blends neighbours. The picture is scaled to
-    /// the device size on the CPU, so it costs processor time per frame (see the raster viewport).
+    /// the device size on the CPU (managed renderer) or on the GPU (shader renderer, see <see cref="RasterRendererMode"/>).
     /// </summary>
     SharpBilinear = 2
 }

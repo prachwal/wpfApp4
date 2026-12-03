@@ -575,6 +575,27 @@
   <data name="RasterDisplay_CrtStrengthLabel" xml:space="preserve">
     <value>CRT look (0-100)</value>
   </data>
+  <data name="RasterDisplay_RendererLabel" xml:space="preserve">
+    <value>Renderer</value>
+  </data>
+  <data name="RasterDisplay_RendererReason_ManagedRequested" xml:space="preserve">
+    <value>Managed renderer (CPU).</value>
+  </data>
+  <data name="RasterDisplay_RendererReason_ShaderActive" xml:space="preserve">
+    <value>Shader renderer (GPU) is drawing.</value>
+  </data>
+  <data name="RasterDisplay_RendererReason_FilterNotSharpBilinear" xml:space="preserve">
+    <value>Shader renderer needs the sharp bilinear filter; managed renderer is used.</value>
+  </data>
+  <data name="RasterDisplay_RendererReason_ShaderNotBuilt" xml:space="preserve">
+    <value>Shaders were not built (Windows SDK fxc not found); managed renderer is used.</value>
+  </data>
+  <data name="RasterDisplay_RendererReason_GpuNoPixelShader2" xml:space="preserve">
+    <value>The graphics adapter does not run pixel shader 2.0; managed renderer is used.</value>
+  </data>
+  <data name="RasterDisplay_RendererReason_CrtNeedsPixelShader3" xml:space="preserve">
+    <value>The CRT look needs pixel shader 3.0; managed renderer is used.</value>
+  </data>
   <data name="RasterDisplay_ApplyButton" xml:space="preserve">
     <value>Apply geometry</value>
   </data>

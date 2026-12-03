@@ -25,4 +25,53 @@
     <InternalsVisibleTo Include="WpfApp4.Modules.RasterDisplay.Tests" />
   </ItemGroup>
 
+  <!--
+    WPF pixel shaders (Shaders/*.fx) are compiled at build time with fxc from the Windows SDK. Only the sources are in git.
+    The compiled .ps files go to obj and are embedded as resources. If fxc is not found the build still succeeds (a normal
+    message, no warning) and the managed renderer is used at runtime. Pass -p:FxcExe=<path> to choose fxc explicitly.
+  -->
+  <PropertyGroup>
+    <RasterShaderSearchRoot>$([System.Environment]::GetFolderPath(SpecialFolder.ProgramFilesX86))\Windows Kits\10\bin</RasterShaderSearchRoot>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <RasterShaderSource Include="Shaders\SharpScale.fx" Profile="ps_2_0" OutputName="SharpScale.ps" />
+    <RasterShaderSource Include="Shaders\Crt.fx" Profile="ps_3_0" OutputName="Crt.ps" />
+  </ItemGroup>
+
+  <!-- Newest x64 fxc under the Windows Kits bin folders (version folders sort by name; the newest SDK is last). -->
+  <Target Name="FindRasterShaderFxc" Condition="'$(FxcExe)' == ''">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -Command &quot;(Get-ChildItem -Path '$(RasterShaderSearchRoot)\*\x64\fxc.exe' -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1).FullName&quot;"
+          ConsoleToMSBuild="true"
+          IgnoreExitCode="true"
+          IgnoreStandardErrorWarningFormat="true"
+          StandardOutputImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="FxcExe" />
+    </Exec>
+  </Target>
+
+  <Target Name="CompileRasterShaders"
+          BeforeTargets="AssignTargetPaths"
+          DependsOnTargets="FindRasterShaderFxc"
+          Condition="'@(RasterShaderSource)' != ''">
+    <!-- Defined here, not at the top: IntermediateOutputPath is only known once the SDK targets are imported. -->
+    <PropertyGroup>
+      <RasterShaderOutDir>$(IntermediateOutputPath)shaders\</RasterShaderOutDir>
+      <RasterShaderCompilerFound Condition="'$(FxcExe)' != '' and Exists('$(FxcExe)')">true</RasterShaderCompilerFound>
+    </PropertyGroup>
+
+    <MakeDir Directories="$(RasterShaderOutDir)" Condition="'$(RasterShaderCompilerFound)' == 'true'" />
+
+    <Exec Condition="'$(RasterShaderCompilerFound)' == 'true'"
+          Command="&quot;$(FxcExe)&quot; /nologo /T %(RasterShaderSource.Profile) /E main /Fo &quot;$(RasterShaderOutDir)%(RasterShaderSource.OutputName)&quot; &quot;%(RasterShaderSource.FullPath)&quot;" />
+
+    <ItemGroup Condition="'$(RasterShaderCompilerFound)' == 'true'">
+      <EmbeddedResource Include="$(RasterShaderOutDir)%(RasterShaderSource.OutputName)"
+                        LogicalName="WpfApp4.Modules.RasterDisplay.Shaders.%(RasterShaderSource.OutputName)" />
+    </ItemGroup>
+
+    <Message Condition="'$(RasterShaderCompilerFound)' != 'true'" Importance="normal"
+             Text="Raster shaders not built: fxc.exe not found (install the Windows SDK). The managed renderer is used." />
+  </Target>
+
 </Project>

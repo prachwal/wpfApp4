@@ -247,6 +247,26 @@ public sealed class RasterDisplayViewModelTests
     }
 
     [Fact]
+    public void RasterController_RendererDefaultsToManaged_AndShaderWithAnotherFilterReportsTheFallback()
+    {
+        TripleBufferedRasterSurface surface = new();
+        using RasterDisplayViewModel vm = new(surface, new StubLocalizationService(), new StubPopOutWindowService());
+
+        Assert.Equal(RasterRendererMode.Managed, vm.Renderer);
+        Assert.Equal(RasterRendererMode.Managed, surface.Config.Renderer);
+
+        SetThroughController(vm, c =>
+        {
+            c.FilterMode = RasterFilterMode.NearestNeighbor;
+            c.Renderer = RasterRendererMode.Shader;
+        });
+
+        Assert.Equal(RasterRendererMode.Shader, surface.Config.Renderer);
+        Assert.Equal(RasterRendererMode.Managed, vm.ActiveRenderer);
+        Assert.Equal(RasterRendererReason.FilterNotSharpBilinear, vm.RendererReason);
+    }
+
+    [Fact]
     public void RasterController_PlayAndHaltToggleRunning()
     {
         TripleBufferedRasterSurface surface = new();

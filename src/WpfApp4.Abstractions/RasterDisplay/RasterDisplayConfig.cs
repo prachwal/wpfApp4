@@ -35,6 +35,9 @@ public sealed record RasterDisplayConfig
 
     public RasterMonitorMode MonitorMode { get; init; } = RasterMonitorMode.Color;
 
+    /// <summary>Requested renderer; the one used is resolved by the raster viewport (see <see cref="RasterRendererMode"/>).</summary>
+    public RasterRendererMode Renderer { get; init; } = RasterRendererMode.Managed;
+
     public const int MaxCrtStrength = 100;
 
     /// <summary>

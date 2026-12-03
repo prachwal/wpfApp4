@@ -2,8 +2,10 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Media.Media3D;
 using WpfApp4.Modules.RasterDisplay.Rendering;
 using WpfApp4.RasterDisplay;
+using WpfApp4.Services;
 
 namespace WpfApp4.Modules.RasterDisplay.Controls;
 
@@ -12,6 +14,8 @@ namespace WpfApp4.Modules.RasterDisplay.Controls;
 /// Renders directly via a reused <see cref="WriteableBitmap"/> (Bgr32) synchronized to
 /// <see cref="CompositionTarget.Rendering"/> with zero per-frame managed allocations.
 /// Sharp bilinear draws the bitmap at device size (CPU scaling); the other filters let WPF scale it.
+/// With the shader renderer (see <see cref="RasterRendererSelector"/>) the raw frame goes to a pixel shader instead,
+/// which does the sharp-bilinear and CRT look on the GPU; the element's Effect replaces its drawing.
 /// </summary>
 public sealed unsafe class RasterDisplayViewport : FrameworkElement
 {
@@ -34,6 +38,13 @@ public sealed unsafe class RasterDisplayViewport : FrameworkElement
     private Rect _drawRect;
     private bool _isRenderingHooked;
     private bool _needsFullBlit = true;
+
+    // Shader renderer: the raw frame (not scaled) is the shader input; the effects are created on first use.
+    private bool _useShader;
+    private WriteableBitmap? _rawBitmap;
+    private ImageBrush? _shaderInput;
+    private RasterShaderEffect? _sharpEffect;
+    private RasterShaderEffect? _crtEffect;
 
     public RasterDisplayViewport()
     {
@@ -120,8 +131,42 @@ public sealed unsafe class RasterDisplayViewport : FrameworkElement
         }
 
         _needsFullBlit = true;
+        ApplyRendererChoice(config);
         RecomputeViewportRect(ActualWidth, ActualHeight, config);
         InvalidateVisual();
+    }
+
+    private void ApplyRendererChoice(RasterDisplayConfig config)
+    {
+        RasterRendererSelection selection = RasterRendererSelector.Resolve(
+            config.Renderer,
+            config.FilterMode,
+            config.CrtStrength,
+            RasterShaderProbe.Current);
+        _useShader = selection.Mode == RasterRendererMode.Shader;
+
+        if (!_useShader)
+        {
+            if (Effect is not null)
+            {
+                Effect = null;
+            }
+
+            return;
+        }
+
+        RasterShaderEffect effect = config.CrtStrength > 0
+            ? _crtEffect ??= new RasterShaderEffect(RasterShaderProbe.CrtResource)
+            : _sharpEffect ??= new RasterShaderEffect(RasterShaderProbe.SharpScaleResource);
+        if (_shaderInput is not null)
+        {
+            effect.Input = _shaderInput;
+        }
+
+        if (!ReferenceEquals(Effect, effect))
+        {
+            Effect = effect;
+        }
     }
 
     protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
@@ -143,6 +188,13 @@ public sealed unsafe class RasterDisplayViewport : FrameworkElement
         double h = ActualHeight;
         if (w <= 0.0 || h <= 0.0)
         {
+            return;
+        }
+
+        if (_useShader)
+        {
+            // The pixel shader replaces this output; it only needs some content to run on.
+            drawingContext.DrawRectangle(Brushes.Transparent, null, new Rect(0.0, 0.0, w, h));
             return;
         }
 
@@ -197,6 +249,12 @@ public sealed unsafe class RasterDisplayViewport : FrameworkElement
             return;
         }
 
+        if (_useShader)
+        {
+            ComposeShaderFrame(surface, srcPixels, config, outW, outH, generation);
+            return;
+        }
+
         bool sharp = config.FilterMode == RasterFilterMode.SharpBilinear && _drawRect.Width > 0.0 && _drawRect.Height > 0.0;
         int dstW = outW;
         int dstH = outH;
@@ -247,6 +305,132 @@ public sealed unsafe class RasterDisplayViewport : FrameworkElement
         if (recreated)
         {
             InvalidateVisual();
+        }
+    }
+
+    // perf-todo: shader path copies the frame once per presented frame (BlitTransformed + monitor phosphor on the CPU,
+    // then WPF uploads it). Not measured in the app yet; the GPU work itself is the pixel shader.
+    private void ComposeShaderFrame(
+        TripleBufferedRasterSurface surface,
+        uint* srcPixels,
+        RasterDisplayConfig config,
+        int outW,
+        int outH,
+        int generation)
+    {
+        bool recreated = EnsureRawBitmap(outW, outH);
+        if (generation != _lastGeneration || recreated)
+        {
+            _lastGeneration = generation;
+            RecomputeViewportRect(ActualWidth, ActualHeight, config);
+        }
+
+        WriteableBitmap bitmap = _rawBitmap!;
+        long blitStart = Stopwatch.GetTimestamp();
+
+        bitmap.Lock();
+        try
+        {
+            uint* dstPtr = (uint*)bitmap.BackBuffer;
+            int dstStridePixels = bitmap.BackBufferStride >> 2;
+            PixelBlitter.BlitTransformed(
+                srcPixels,
+                dstPtr,
+                config.Width,
+                config.CropLeft,
+                config.CropTop,
+                config.VisibleWidth,
+                config.VisibleHeight,
+                config.Rotation,
+                dstStridePixels);
+
+            if (config.MonitorMode != RasterMonitorMode.Color)
+            {
+                PixelBlitter.ApplyMonitorPhosphor(dstPtr, outW, outH, dstStridePixels, config.MonitorMode);
+            }
+
+            bitmap.AddDirtyRect(new Int32Rect(0, 0, outW, outH));
+        }
+        finally
+        {
+            bitmap.Unlock();
+        }
+
+        surface.RecordPresentation(Stopwatch.GetTimestamp() - blitStart);
+        _needsFullBlit = false;
+
+        if (recreated)
+        {
+            InvalidateVisual();
+        }
+    }
+
+    private bool EnsureRawBitmap(int width, int height)
+    {
+        if (_rawBitmap is not null && _rawBitmap.PixelWidth == width && _rawBitmap.PixelHeight == height)
+        {
+            return false;
+        }
+
+        _rawBitmap = new WriteableBitmap(width, height, 96.0, 96.0, PixelFormats.Bgr32, null);
+        _shaderInput = new ImageBrush(_rawBitmap);
+        RenderOptions.SetBitmapScalingMode(_shaderInput, BitmapScalingMode.NearestNeighbor);
+        if (_sharpEffect is not null)
+        {
+            _sharpEffect.Input = _shaderInput;
+        }
+
+        if (_crtEffect is not null)
+        {
+            _crtEffect.Input = _shaderInput;
+        }
+
+        return true;
+    }
+
+    // Places the picture for the shader: Dest is the picture rectangle in element UV, the input brush covers that
+    // rectangle, and Texture gives the frame size and the display pixels per texel. CRT values follow CrtStrength.
+    private void UpdateShaderGeometry(double containerWidth, double containerHeight, RasterDisplayConfig config)
+    {
+        if (_drawRect.Width <= 0.0 || _drawRect.Height <= 0.0 || containerWidth <= 0.0 || containerHeight <= 0.0)
+        {
+            return;
+        }
+
+        DpiScale dpi = VisualTreeHelper.GetDpi(this);
+        Rect dest = new(
+            _drawRect.X / containerWidth,
+            _drawRect.Y / containerHeight,
+            _drawRect.Width / containerWidth,
+            _drawRect.Height / containerHeight);
+        Point4D dest4 = new(dest.X, dest.Y, dest.Width, dest.Height);
+        Point4D texture = new(
+            config.OutputWidth,
+            config.OutputHeight,
+            _drawRect.Width * dpi.DpiScaleX / config.OutputWidth,
+            _drawRect.Height * dpi.DpiScaleY / config.OutputHeight);
+
+        if (_shaderInput is not null)
+        {
+            _shaderInput.Viewport = dest;
+        }
+
+        if (_sharpEffect is not null)
+        {
+            _sharpEffect.Dest = dest4;
+            _sharpEffect.Texture = texture;
+            _sharpEffect.Scanlines = new Point4D(0, 1, 0, 0);
+        }
+
+        if (_crtEffect is not null)
+        {
+            // Managed CRT look in shader terms: scanlines darken the odd rows by up to half, colour bleed and
+            // saturation neutral, no curvature, bloom, glass or vignette (the managed look has none of them).
+            double k = config.CrtStrength / (double)RasterDisplayConfig.MaxCrtStrength;
+            _crtEffect.Dest = dest4;
+            _crtEffect.Texture = texture;
+            _crtEffect.Scanlines = new Point4D(0.5 * k, 2, 0, 0);
+            _crtEffect.Look = new Point4D(0, 1, k, CrtColorFilter.NeutralSaturation / 100.0);
         }
     }
 
@@ -333,6 +517,11 @@ public sealed unsafe class RasterDisplayViewport : FrameworkElement
     {
         _viewportRect = RasterGeometryCalculator.ComputeViewport(containerWidth, containerHeight, config);
         _drawRect = new Rect(_viewportRect.X, _viewportRect.Y, _viewportRect.Width, _viewportRect.Height);
+
+        if (_useShader)
+        {
+            UpdateShaderGeometry(containerWidth, containerHeight, config);
+        }
     }
 
     private static SolidColorBrush CreateFrozenBlackBrush()

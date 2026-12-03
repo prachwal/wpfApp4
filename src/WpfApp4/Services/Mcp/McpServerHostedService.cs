@@ -468,7 +468,8 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     ["refreshMode"] = new JsonObject { ["type"] = "string", ["enum"] = OptionSchema<RasterRefreshMode>(), ["description"] = "set: paced (fpsLimit frames a second) or unlimited (no pacing)." },
                     ["fpsLimit"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = IRasterDisplayController.MaxFrameRateLimit, ["description"] = "set: frames a second when paced (default 60)." },
                     ["delayFrames"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = IRasterDisplayController.MaxDelayFrames, ["description"] = "set: frames of delay for the delayedscene pattern (default 30)." },
-                    ["filter"] = new JsonObject { ["type"] = "string", ["enum"] = OptionSchema<RasterFilterMode>(), ["description"] = "set: sampling filter; sharpbilinear scales on the CPU to the device size." },
+                    ["filter"] = new JsonObject { ["type"] = "string", ["enum"] = OptionSchema<RasterFilterMode>(), ["description"] = "set: sampling filter; sharpbilinear scales to the device size (CPU in managed, GPU in shader)." },
+                    ["renderer"] = new JsonObject { ["type"] = "string", ["enum"] = OptionSchema<RasterRendererMode>(), ["description"] = "set: managed (CPU, default) or shader (GPU pixel shaders for sharp bilinear and CRT; falls back to managed, see rendererReason)." },
                     ["crtStrength"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = RasterDisplayConfig.MaxCrtStrength, ["description"] = "set: CRT look (scanlines and colour bleed), 0 = off (default)." }
                 }
             }),
@@ -1879,6 +1880,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 patterns = OptionNames<RasterTestPattern>(),
                 refreshModes = OptionNames<RasterRefreshMode>(),
                 filters = OptionNames<RasterFilterMode>(),
+                renderers = OptionNames<RasterRendererMode>(),
                 fpsLimit = new { min = 1, max = IRasterDisplayController.MaxFrameRateLimit },
                 delayFrames = new { min = 1, max = IRasterDisplayController.MaxDelayFrames },
                 crtStrength = new { min = 0, max = RasterDisplayConfig.MaxCrtStrength }
@@ -1895,17 +1897,19 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         int? fpsLimit = GetOptionalInt(args, "fpsLimit");
         int? delayFrames = GetOptionalInt(args, "delayFrames");
         string? filter = GetOptionalString(args, "filter");
+        string? renderer = GetOptionalString(args, "renderer");
         int? crtStrength = GetOptionalInt(args, "crtStrength");
 
-        if (pattern is null && refreshMode is null && fpsLimit is null && delayFrames is null && filter is null && crtStrength is null)
+        if (pattern is null && refreshMode is null && fpsLimit is null && delayFrames is null && filter is null && renderer is null && crtStrength is null)
         {
-            throw new ArgumentException("raster_display set needs 'pattern', 'refreshMode', 'fpsLimit', 'delayFrames', 'filter' or 'crtStrength'.");
+            throw new ArgumentException("raster_display set needs 'pattern', 'refreshMode', 'fpsLimit', 'delayFrames', 'filter', 'renderer' or 'crtStrength'.");
         }
 
         // Validate everything before the first change, so a refused call changes nothing.
         RasterTestPattern? patternValue = pattern is null ? null : ParseOption<RasterTestPattern>(pattern, "pattern");
         RasterRefreshMode? refreshValue = refreshMode is null ? null : ParseOption<RasterRefreshMode>(refreshMode, "refreshMode");
         RasterFilterMode? filterValue = filter is null ? null : ParseOption<RasterFilterMode>(filter, "filter");
+        RasterRendererMode? rendererValue = renderer is null ? null : ParseOption<RasterRendererMode>(renderer, "renderer");
         ValidateRasterRange(fpsLimit, "fpsLimit", IRasterDisplayController.MaxFrameRateLimit, min: 1);
         ValidateRasterRange(delayFrames, "delayFrames", IRasterDisplayController.MaxDelayFrames, min: 1);
         ValidateRasterRange(crtStrength, "crtStrength", RasterDisplayConfig.MaxCrtStrength);
@@ -1935,6 +1939,11 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             controller.FilterMode = f;
         }
 
+        if (rendererValue is { } rv)
+        {
+            controller.Renderer = rv;
+        }
+
         if (crtStrength is { } crt)
         {
             controller.CrtStrength = crt;
@@ -1949,6 +1958,9 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         fpsLimit = controller.FrameRateLimit,
         delayFrames = controller.DelayFrames,
         filter = OptionName(controller.FilterMode),
+        renderer = OptionName(controller.Renderer),
+        activeRenderer = OptionName(controller.ActiveRenderer),
+        rendererReason = OptionName(controller.RendererReason),
         crtStrength = controller.CrtStrength
     };
 

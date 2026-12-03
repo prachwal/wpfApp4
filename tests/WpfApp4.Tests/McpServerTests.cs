@@ -37,6 +37,12 @@ public sealed class McpServerTests
 
         public int CrtStrength { get; set; }
 
+        public RasterRendererMode Renderer { get; set; }
+
+        public RasterRendererMode ActiveRenderer => RasterRendererMode.Managed;
+
+        public RasterRendererReason RendererReason => RasterRendererReason.ManagedRequested;
+
         public void Play() => IsRunning = true;
 
         public void Halt() => IsRunning = false;
@@ -1013,7 +1019,7 @@ public sealed class McpServerTests
           "method": "tools/call",
           "params": {
             "name": "raster_display",
-            "arguments": { "action": "set", "pattern": "delayedscene", "refreshMode": "unlimited", "fpsLimit": 24, "delayFrames": 7, "filter": "sharpbilinear", "crtStrength": 35 }
+            "arguments": { "action": "set", "pattern": "delayedscene", "refreshMode": "unlimited", "fpsLimit": 24, "delayFrames": 7, "filter": "sharpbilinear", "crtStrength": 35, "renderer": "shader" }
           }
         }
         """);
@@ -1028,8 +1034,11 @@ public sealed class McpServerTests
         Assert.Equal(7, controller.DelayFrames);
         Assert.Equal(RasterFilterMode.SharpBilinear, controller.FilterMode);
         Assert.Equal(35, controller.CrtStrength);
+        Assert.Equal(RasterRendererMode.Shader, controller.Renderer);
         Assert.Equal("delayedscene", payload["state"]!["pattern"]!.GetValue<string>());
+        Assert.Equal("shader", payload["state"]!["renderer"]!.GetValue<string>());
         Assert.Equal(3, payload["options"]!["filters"]!.AsArray().Count);
+        Assert.Equal(2, payload["options"]!["renderers"]!.AsArray().Count);
     }
 
     [Fact]

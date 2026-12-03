@@ -575,6 +575,27 @@
   <data name="RasterDisplay_CrtStrengthLabel" xml:space="preserve">
     <value>Efekt CRT (0-100)</value>
   </data>
+  <data name="RasterDisplay_RendererLabel" xml:space="preserve">
+    <value>Renderer</value>
+  </data>
+  <data name="RasterDisplay_RendererReason_ManagedRequested" xml:space="preserve">
+    <value>Renderer zarządzany (CPU).</value>
+  </data>
+  <data name="RasterDisplay_RendererReason_ShaderActive" xml:space="preserve">
+    <value>Renderer shaderowy (GPU) rysuje obraz.</value>
+  </data>
+  <data name="RasterDisplay_RendererReason_FilterNotSharpBilinear" xml:space="preserve">
+    <value>Renderer shaderowy wymaga filtra sharp bilinear; używany jest renderer zarządzany.</value>
+  </data>
+  <data name="RasterDisplay_RendererReason_ShaderNotBuilt" xml:space="preserve">
+    <value>Shadery nie zostały zbudowane (nie znaleziono fxc z Windows SDK); używany jest renderer zarządzany.</value>
+  </data>
+  <data name="RasterDisplay_RendererReason_GpuNoPixelShader2" xml:space="preserve">
+    <value>Karta graficzna nie obsługuje pixel shader 2.0; używany jest renderer zarządzany.</value>
+  </data>
+  <data name="RasterDisplay_RendererReason_CrtNeedsPixelShader3" xml:space="preserve">
+    <value>Efekt CRT wymaga pixel shader 3.0; używany jest renderer zarządzany.</value>
+  </data>
   <data name="RasterDisplay_ApplyButton" xml:space="preserve">
     <value>Zastosuj geometrię</value>
   </data>

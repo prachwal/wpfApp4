@@ -49,6 +49,7 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IRasterDispl
         Presets = RasterDisplayPresets.All;
         ScalingModes = Enum.GetValues<RasterScalingMode>();
         FilterModes = Enum.GetValues<RasterFilterMode>();
+        RendererModes = Enum.GetValues<RasterRendererMode>();
         Rotations = Enum.GetValues<RasterRotation>();
         MonitorModes = Enum.GetValues<RasterMonitorMode>();
         TestPatterns = Enum.GetValues<RasterTestPattern>();
@@ -95,6 +96,7 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IRasterDispl
         }
 
         UpdateDerivedGeometryText(surface.Config);
+        UpdateRendererStatus();
         RefreshMetrics();
 
         if (Dispatcher.FromThread(Thread.CurrentThread) is not null)
@@ -124,6 +126,8 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IRasterDispl
     public IReadOnlyList<RasterScalingMode> ScalingModes { get; }
 
     public IReadOnlyList<RasterFilterMode> FilterModes { get; }
+
+    public IReadOnlyList<RasterRendererMode> RendererModes { get; }
 
     public IReadOnlyList<RasterRotation> Rotations { get; }
 
@@ -166,6 +170,12 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IRasterDispl
 
     [ObservableProperty]
     public partial RasterFilterMode SelectedFilterMode { get; set; }
+
+    [ObservableProperty]
+    public partial RasterRendererMode SelectedRenderer { get; set; }
+
+    [ObservableProperty]
+    public partial string RendererStatusText { get; set; } = string.Empty;
 
     [ObservableProperty]
     public partial RasterRotation SelectedRotation { get; set; }
@@ -332,6 +342,16 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IRasterDispl
 
     partial void OnSelectedFilterModeChanged(RasterFilterMode value)
     {
+        UpdateRendererStatus();
+        if (!_suppressPresetSync)
+        {
+            ApplyActiveConfiguration();
+        }
+    }
+
+    partial void OnSelectedRendererChanged(RasterRendererMode value)
+    {
+        UpdateRendererStatus();
         if (!_suppressPresetSync)
         {
             ApplyActiveConfiguration();
@@ -371,6 +391,7 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IRasterDispl
 
     partial void OnCrtStrengthChanged(int value)
     {
+        UpdateRendererStatus();
         if (!_suppressPresetSync)
         {
             ApplyActiveConfiguration();
@@ -410,7 +431,8 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IRasterDispl
             CropTop = CropTop,
             CropRight = CropRight,
             CropBottom = CropBottom,
-            CrtStrength = CrtStrength
+            CrtStrength = CrtStrength,
+            Renderer = SelectedRenderer
         };
 
         try
@@ -514,6 +536,25 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IRasterDispl
         set => SelectedFilterMode = value;
     }
 
+    public RasterRendererMode Renderer
+    {
+        get => SelectedRenderer;
+        set => SelectedRenderer = value;
+    }
+
+    public RasterRendererMode ActiveRenderer => ResolveRenderer().Mode;
+
+    public RasterRendererReason RendererReason => ResolveRenderer().Reason;
+
+    private RasterRendererSelection ResolveRenderer() =>
+        RasterRendererSelector.Resolve(SelectedRenderer, SelectedFilterMode, CrtStrength, RasterShaderProbe.Current);
+
+    private void UpdateRendererStatus()
+    {
+        RasterRendererReason reason = ResolveRenderer().Reason;
+        RendererStatusText = _localizationService.GetString($"RasterDisplay_RendererReason_{reason}");
+    }
+
     public void Play() => StartPlayback();
 
     public void Halt() => StopPlayback();
@@ -560,7 +601,8 @@ public sealed partial class RasterDisplayViewModel : ViewModelBase, IRasterDispl
         {
             RasterDisplayConfig next = machine.BuildRasterConfig(SelectedScalingMode, SelectedFilterMode, SelectedRotation) with
             {
-                CrtStrength = CrtStrength
+                CrtStrength = CrtStrength,
+                Renderer = SelectedRenderer
             };
             ValidationMessage = string.Empty;
             Surface.Configure(next);
