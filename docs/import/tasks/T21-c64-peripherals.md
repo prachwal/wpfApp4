@@ -14,7 +14,7 @@ Braki potwierdzone przeszukaniem kodu wpfApp4 w T00.06; ścieżki źródłowe s�
 - [x] **T21.03** Mysz 1351. — _dowód: Mysz 1351 (mouse-1351) i akcja MCP set_mouse przez IEmulatorPointerInput; na żywo podłączona na c64-3; testy C64PeripheralTests._
 - [x] **T21.04** Pióro świetlne. — _dowód: Pióro świetlne (light-pen) i akcja MCP set_light_pen; na żywo odmowa gdy port 1 zajęty (zgodnie ze sprzętem); testy C64PeripheralTests._
 - [x] **T21.05** Klawiatura ekranowa. — _dowód: Klawiatura ekranowa C64 (C64OnScreenKeyboardViewModel/View), przełącznik w pasku, OskKey_<id>, emulator_control onscreen_keyboard; na żywo na nowej kopii c64-3: panel pokazany, klawisze H i I wpisały 'HI' w BASIC-u (zrzut ekranu), nieznany klawisz odrzucony. Testy C64OnScreenKeyboardTests; verify zielone._
-- [ ] **T21.06** RS-232: plik, potem TCP; połączenia hosta tylko jawnie przez użytkownika, MCP nie otwiera ich bez zgody.
+- [x] **T21.06** RS-232: plik, potem TCP; połączenia hosta tylko jawnie przez użytkownika, MCP nie otwiera ich bez zgody. — _dowód: RS-232: urządzenie plikowe (dopisywanie i plik wejściowy, testy FileSerialPeripheralTests, attach na żywo) oraz TCP przez modem-tcp ze zgodą użytkownika: przełącznik w panelu domyślnie wyłączony, MCP tylko odczytuje networkConsent (na żywo: false po attach i serial_send), odmowa = NO CARRIER bez otwarcia gniazda; testy SerialDevices 67/67, McpServerTests; verify zielone. Okno wyboru pliku i sam przełącznik nie oglądane na ekranie._
 
 ## Zamknięcie
 
