@@ -2,7 +2,9 @@ using System.IO;
 using System.Text;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Cpu.I80286;
 using WpfApp4.Emu.Cpu.I8086;
+using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Devices.Pc;
 using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Machines.Pc;
@@ -24,9 +26,12 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     public const int ScreenWidth = 640;
     public const int ScreenHeight = 400;
     public const string BiosFile = "ibm-pc-5150-glabios.rom";
+    public const string AtBiosFile = "ibm-pc-at-5170-bios.rom";
     public const string XtIdeRomFile = "XTIDE_UNIVERSAL_BIOS_r625_XT_300H.ROM";
     public const string RomFolder = "ibm-pc-5150";
+    public const string AtRomFolder = "ibm-pc-at-5170";
     private const int RomLength = 0x2000;
+    private const int AtRomLength = 0x10000;
     private const int SliceCycles = 1024;
     private const int FinishSliceCycles = 65_536;
     private const uint Background = 0xFF000000;
@@ -75,9 +80,15 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
     int IRasterMachineSession.FramesPerSecond => FramesPerSecond;
 
-    public int ClockHz => (int)PcMachine.ClockHz;
+    public int ClockHz => (int)(_profile.IsAt ? PcAtMachine.ClockHz : PcMachine.ClockHz);
 
-    public string CpuArchitecture => "Intel 8088";
+    public string CpuArchitecture => _profile.IsAt ? "Intel 80286" : "Intel 8088";
+
+    /// <summary>The selected profile is the IBM PC/AT 5170 (80286, WD1003 hard disk on the board).</summary>
+    public bool IsAt => _profile.IsAt;
+
+    /// <summary>A hard disk C: can be mounted: the XT-IDE card, or the AT's own WD1003.</summary>
+    public bool HasHardDisk => HasXtIde || _profile.IsAt;
 
     public long TotalCycles
     {
@@ -100,19 +111,30 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     /// <summary>The selected profile's card, for the screen (monochrome or colour).</summary>
     public bool IsMonochrome => _profile.IsMonochrome;
 
-    /// <summary>Whether the BIOS file is in <c>roms/ibm-pc-5150/</c>; without it no machine can start.</summary>
-    public bool HasBios => RomAvailable(BiosFile);
+    /// <summary>The BIOS file of the selected profile (XT: 8 KiB; AT: 64 KiB).</summary>
+    public string BiosFileName => _profile.IsAt ? AtBiosFile : BiosFile;
 
-    public bool XtIdeRomAvailable => RomAvailable(XtIdeRomFile);
+    /// <summary>The folder under <c>roms/</c> the selected profile reads its files from.</summary>
+    public string RomFolderName => _profile.IsAt ? AtRomFolder : RomFolder;
 
-    /// <summary>True after HLT with interrupts off: only a reset or an interrupt from a device wakes the 8088.</summary>
+    /// <summary>Where the BIOS file goes, relative to <c>roms/</c>, for the screen's message.</summary>
+    public string BiosLocation => $"{RomFolderName}/{BiosFileName}";
+
+    /// <summary>Whether the BIOS file of the selected profile is in <c>roms/</c>; without it no machine can start.</summary>
+    public bool HasBios => RomAvailable(BiosFileName, BiosLength);
+
+    public bool XtIdeRomAvailable => RomAvailable(XtIdeRomFile, RomLength);
+
+    private int BiosLength => _profile.IsAt ? AtRomLength : RomLength;
+
+    /// <summary>True after HLT with interrupts off: only a reset or an interrupt from a device wakes the CPU.</summary>
     public bool IsHalted
     {
         get
         {
             lock (_sync)
             {
-                return _build?.Cpu.Halted ?? false;
+                return _build?.Halted ?? false;
             }
         }
     }
@@ -167,19 +189,19 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     /// <summary>Sound samples for the host, 16-bit mono at <see cref="AudioSampleRate"/>; silence while no machine exists.</summary>
     public int ReadAudioSamples(Span<short> destination)
     {
-        PcBus? bus;
+        PcBuild? build;
         lock (_sync)
         {
-            bus = _build?.Bus;
+            build = _build;
         }
 
-        if (bus is null)
+        if (build is null)
         {
             destination.Clear();
             return 0;
         }
 
-        int read = bus.ReadSamples(destination);
+        int read = build.ReadSamples(destination);
         if (_wavRecorder.IsRecording) _wavRecorder.WriteSamples(destination[..read]);
         return read;
     }
@@ -190,7 +212,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         lock (_sync)
         {
             _joystick = buttons;
-            _build?.Bus.SetJoystick(1, buttons);
+            _build?.Bus?.SetJoystick(1, buttons); // the AT has no game port
         }
     }
 
@@ -292,7 +314,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
                 }
 
                 executed += cycles;
-                BreakpointHit = _breakpoints.Contains(_build.Cpu.InstructionPointer);
+                BreakpointHit = _breakpoints.Contains(_build.InstructionPointer);
             }
 
             _totalCycles += executed;
@@ -317,7 +339,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         }
     }
 
-    /// <summary>Presses (<paramref name="down"/>) or releases an XT key by its set 1 scan code (e.g. F1 = 0x3B).</summary>
+    /// <summary>Presses (<paramref name="down"/>) or releases a key by its set 1 scan code (e.g. F1 = 0x3B).</summary>
     public bool SetKey(byte scanCode, bool down)
     {
         lock (_sync)
@@ -327,7 +349,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
                 return false;
             }
 
-            _build!.Bus.SetKey(scanCode, down);
+            _build!.SetKey(scanCode, down);
             return true;
         }
     }
@@ -350,7 +372,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
                     continue;
                 }
 
-                _build!.Bus.TypeCharacter((byte)c);
+                _build!.TypeCharacter((byte)c);
             }
 
             return true;
@@ -408,7 +430,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             }
 
             List<CpuRegisterSnapshot> registers = [];
-            foreach (RegisterValue register in _build.Cpu.Registers)
+            foreach (RegisterValue register in _build.Registers)
             {
                 registers.Add(new CpuRegisterSnapshot(register.Name, (uint)register.Value, register.Bits));
             }
@@ -449,7 +471,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
             for (int i = 0; i < length; i++)
             {
-                bytes[i] = _build.Bus.Read((uint)(address + i) & 0xFFFF);
+                bytes[i] = _build.Memory.Read((uint)(address + i) & 0xFFFF);
             }
         }
 
@@ -521,7 +543,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
                 throw new InvalidOperationException(LastError ?? ErrorNoMachine);
             }
 
-            if (!_build!.Bus.SaveStateSupported)
+            if (!_build!.SaveStateSupported)
             {
                 throw new NotSupportedException("IBM PC: this hardware setup cannot be saved to a state.");
             }
@@ -555,7 +577,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
                 throw new InvalidOperationException(LastError ?? ErrorNoMachine);
             }
 
-            if (!_build!.Bus.SaveStateSupported)
+            if (!_build!.SaveStateSupported)
             {
                 throw new NotSupportedException("IBM PC: this hardware setup cannot be saved to a state.");
             }
@@ -581,10 +603,9 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     /// <summary>Kończy trwające polecenie kontrolera dyskietek (najwyżej sekundę emulowanego czasu) przed zapisem stanu.</summary>
     private void FinishDiskCommandUnsafe()
     {
-        var bus = _build!.Bus;
-        var machine = _build.Built.Machine;
+        var machine = _build!.Built.Machine;
         long spent = 0;
-        while (bus.Fdc.IsBusy && spent < ClockHz)
+        while (_build.Fdc.IsBusy && spent < ClockHz)
         {
             long cycles = machine.Run(FinishSliceCycles, CancellationToken.None).CyclesExecuted;
             if (cycles <= 0)
@@ -596,7 +617,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             _totalCycles += cycles;
         }
 
-        if (bus.Fdc.IsBusy)
+        if (_build.Fdc.IsBusy)
         {
             throw new InvalidOperationException("IBM PC: the disk operation did not finish in time; try saving again.");
         }
@@ -616,7 +637,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         _wavRecorder.Dispose();
     }
 
-    private bool RomAvailable(string fileName) => _findRom(fileName) is { } path && new FileInfo(path).Length == RomLength;
+    private bool RomAvailable(string fileName, int length) => _findRom(fileName) is { } path && new FileInfo(path).Length == length;
 
     /// <summary>Builds the machine unless it exists. False when the BIOS is missing (the screen stays blank).</summary>
     private bool EnsureBuiltUnsafe()
@@ -626,31 +647,38 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             return true;
         }
 
-        byte[]? bios = ReadRom(BiosFile);
+        byte[]? bios = ReadRom(BiosFileName, BiosLength);
         if (bios is null)
         {
             LastError = ErrorNoMachine;
             return false;
         }
 
-        ReadOnlyMemory<byte> xtIdeRom = HasXtIde && ReadRom(XtIdeRomFile) is { } xtIde ? xtIde : default;
-        PcHardware hardware = PcProfiles.Hardware(_profile, HasXtIde) with
+        BuiltMachine built;
+        if (_profile.IsAt)
         {
-            AdLib = _adLib,
-            SoundBlaster = _soundBlaster,
-            Covox = _covox,
-            GameJoystick = _gameJoystick,
-            Com1 = _com1,
-            SerialMouse = _serialMouse,
-            LptPrinter = _lptPrinter,
-            Cassette = _cassette,
-        };
-        var built = PcMachine.Create(PcProfiles.ToMachineProfile(_profile), bios, hardware, default, xtIdeRom);
-        _build = new PcBuild(built,
-            (WpfApp4.Emu.Cpu.I8086.Cpu8086)built.Machine.Cpu,
-            (PcBus)built.Devices["bus"],
-            built.Devices["video"]);
-        _build.Bus.SetJoystick(1, _joystick);
+            PcAtHardware atHardware = PcProfiles.AtHardware() with { AdLib = _adLib, SoundBlaster = _soundBlaster };
+            built = PcAtMachine.Create(PcProfiles.ToMachineProfile(_profile), bios, atHardware);
+        }
+        else
+        {
+            ReadOnlyMemory<byte> xtIdeRom = HasXtIde && ReadRom(XtIdeRomFile, RomLength) is { } xtIde ? xtIde : default;
+            PcHardware hardware = PcProfiles.Hardware(_profile, HasXtIde) with
+            {
+                AdLib = _adLib,
+                SoundBlaster = _soundBlaster,
+                Covox = _covox,
+                GameJoystick = _gameJoystick,
+                Com1 = _com1,
+                SerialMouse = _serialMouse,
+                LptPrinter = _lptPrinter,
+                Cassette = _cassette,
+            };
+            built = PcMachine.Create(PcProfiles.ToMachineProfile(_profile), bios, hardware, default, xtIdeRom);
+        }
+
+        _build = new PcBuild(built);
+        _build.Bus?.SetJoystick(1, _joystick);
         ReattachMediaUnsafe();
         ReattachTapeUnsafe();
         AttachPrinterToBuildUnsafe();
@@ -668,11 +696,11 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         _build = null;
     }
 
-    private byte[]? ReadRom(string fileName)
+    private byte[]? ReadRom(string fileName, int length)
     {
         try
         {
-            return _findRom(fileName) is { } path && new FileInfo(path).Length == RomLength ? File.ReadAllBytes(path) : null;
+            return _findRom(fileName) is { } path && new FileInfo(path).Length == length ? File.ReadAllBytes(path) : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -680,32 +708,108 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         }
     }
 
+    /// <summary>Looks for the file in <c>roms/ibm-pc-5150/</c> and <c>roms/ibm-pc-at-5170/</c> (the file names differ).</summary>
     private static string? FindLocalRom(string fileName)
     {
         for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
-            string candidate = Path.Combine(directory.FullName, "roms", RomFolder, fileName);
-            if (File.Exists(candidate))
+            foreach (string folder in (ReadOnlySpan<string>)[RomFolder, AtRomFolder])
             {
-                return candidate;
+                string candidate = Path.Combine(directory.FullName, "roms", folder, fileName);
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
             }
         }
 
         return null;
     }
 
-    /// <summary>The built machine and the parts the session talks to.</summary>
-    private sealed class PcBuild(BuiltMachine built, WpfApp4.Emu.Cpu.I8086.Cpu8086 cpu, PcBus bus, WpfApp4.Emu.Abstractions.IDevice video) : IDisposable
+    /// <summary>
+    /// The built machine and the parts the session talks to. The XT (<see cref="PcBus"/>, 8088) and the AT (<see cref="AtBus"/>,
+    /// 80286) differ in bus and CPU; the XT-only parts (game port, cassette, LPT) are null on the AT.
+    /// </summary>
+    private sealed class PcBuild : IDisposable
     {
-        public BuiltMachine Built { get; } = built;
-        public WpfApp4.Emu.Cpu.I8086.Cpu8086 Cpu { get; } = cpu;
-        public PcBus Bus { get; } = bus;
-        public WpfApp4.Emu.Abstractions.IDevice Video { get; } = video;
+        /// <summary>F1–F10 in set 1 (3Bh–44h) and their set 2 make codes, which the AT keyboard controller takes.</summary>
+        private static readonly byte[] FunctionKeysSet2 = [0x05, 0x06, 0x04, 0x0C, 0x03, 0x0B, 0x83, 0x0A, 0x01, 0x09];
 
-        public WpfApp4.Emu.Devices.Fdc.FloppyDriveSet Floppy => (WpfApp4.Emu.Devices.Fdc.FloppyDriveSet)Built.Devices["floppy"];
+        private readonly Cpu8086? _cpu86;
+        private readonly Cpu80286? _cpu286;
 
-        public XtIdeController? Xt => Built.Devices.TryGetValue("hdc", out var device) ? (XtIdeController)device : null;
+        public PcBuild(BuiltMachine built)
+        {
+            Built = built;
+            _cpu86 = built.Machine.Cpu as Cpu8086;
+            _cpu286 = built.Machine.Cpu as Cpu80286;
+            Bus = built.Devices["bus"] as PcBus;
+            At = built.Devices["bus"] as AtBus;
+            Video = built.Devices["video"];
+            Floppy = (FloppyDriveSet)built.Devices["floppy"];
+            Fdc = Bus?.Fdc ?? At!.Fdc;
+            Xt = built.Devices.GetValueOrDefault("hdc") as XtIdeController;
+            HardDisk = Xt?.Drive ?? At?.HardDriveC;
+        }
 
-        public void Dispose() => Xt?.Drive.Dispose();
+        public BuiltMachine Built { get; }
+
+        /// <summary>The XT's bus; null on the AT.</summary>
+        public PcBus? Bus { get; }
+
+        /// <summary>The AT's bus; null on the XT.</summary>
+        public AtBus? At { get; }
+
+        public IBus Memory => Built.Machine.Bus;
+
+        public WpfApp4.Emu.Abstractions.IDevice Video { get; }
+
+        public FloppyDriveSet Floppy { get; }
+
+        public Fdc765 Fdc { get; }
+
+        /// <summary>The XT-IDE card (XT only).</summary>
+        public XtIdeController? Xt { get; }
+
+        /// <summary>Drive C: of either machine: the XT-IDE's drive, or the AT's WD1003 drive.</summary>
+        public HardDrive? HardDisk { get; }
+
+        public IReadOnlyList<RegisterValue> Registers => _cpu86?.Registers ?? _cpu286!.Registers;
+
+        public bool Halted => _cpu86?.Halted ?? _cpu286!.Halted;
+
+        public ushort InstructionPointer => _cpu86?.InstructionPointer ?? _cpu286!.InstructionPointer;
+
+        /// <summary>The AT has no state snapshot yet (its cards are not in <see cref="PcSaveState"/>); the XT answers from its bus.</summary>
+        public bool SaveStateSupported => Bus?.SaveStateSupported ?? false;
+
+        public void SetKey(byte scanCode, bool down)
+        {
+            if (Bus is not null)
+            {
+                Bus.SetKey(scanCode, down);
+                return;
+            }
+
+            if (scanCode is >= 0x3B and <= 0x44)
+            {
+                _ = At!.KeyboardController.TrySendKey(FunctionKeysSet2[scanCode - 0x3B], down);
+            }
+        }
+
+        public void TypeCharacter(byte value)
+        {
+            if (Bus is not null)
+            {
+                Bus.TypeCharacter(value);
+                return;
+            }
+
+            _ = At!.KeyboardInput.TryEnqueueInput(value);
+        }
+
+        public int ReadSamples(Span<short> destination) => Bus is not null ? Bus.ReadSamples(destination) : At!.ReadSamples(destination);
+
+        public void Dispose() => HardDisk?.Dispose();
     }
 }

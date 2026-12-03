@@ -54,7 +54,7 @@ public sealed class PcViewModelTests : IDisposable
     [Fact]
     public void Profiles_AreOfferedAndSelectionIsKept()
     {
-        Assert.Equal(8, _vm.AvailableProfileIds.Count);
+        Assert.Equal(9, _vm.AvailableProfileIds.Count);
         Assert.True(_vm.SelectProfile("ibm-pc-xt-5160-hercules"));
         Assert.Equal("ibm-pc-xt-5160-hercules", _vm.SelectedProfileId);
         Assert.False(_vm.SelectProfile("ibm-pc-5150-vga"));

@@ -11,8 +11,8 @@ public sealed class PcProfilesTests
     [Fact]
     public void AllProfiles_HaveUniqueIdsAndTheCardInTheirName()
     {
-        Assert.Equal(8, PcProfiles.All.Count);
-        Assert.Equal(8, PcProfiles.All.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(9, PcProfiles.All.Count);
+        Assert.Equal(9, PcProfiles.All.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count());
         Assert.All(PcProfiles.All, p => Assert.Contains(p.Video.ToString().ToLowerInvariant(), p.Id, StringComparison.Ordinal));
     }
 

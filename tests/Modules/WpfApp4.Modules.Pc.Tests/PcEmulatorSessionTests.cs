@@ -112,9 +112,10 @@ public sealed class PcEmulatorSessionTests : IDisposable
     {
         PcEmulatorSession session = Session(withBios: false);
 
-        Assert.Equal(8, session.Profiles.Count);
-        Assert.Equal(8, session.Profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(9, session.Profiles.Count);
+        Assert.Equal(9, session.Profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count());
         Assert.Contains(session.Profiles, p => p.Id == "ibm-pc-xt-5160-ega");
+        Assert.Contains(session.Profiles, p => p.Id == "ibm-pc-at-5170-ega");
         Assert.Equal(PcProfilesDefault, session.SelectedProfileId);
     }
 

@@ -7,6 +7,7 @@ public enum PcModel
 {
     Pc5150,
     Xt5160,
+    At5170,
 }
 
 /// <summary>Karta graficzna w gnieździe wideo; wybiera się ją razem z profilem.</summary>
@@ -22,6 +23,9 @@ public enum PcVideoCard
 public sealed record PcProfile(string Id, PcModel Model, PcVideoCard Video, string DisplayName)
 {
     public bool IsMonochrome => Video is PcVideoCard.Mda or PcVideoCard.Hercules;
+
+    /// <summary>IBM PC/AT 5170: 80286 at 6 MHz, 2 MiB RAM, WD1003 hard disk on the board (no XT-IDE card).</summary>
+    public bool IsAt => Model == PcModel.At5170;
 }
 
 public static class PcProfiles
@@ -33,18 +37,31 @@ public static class PcProfiles
         .. new[] { (PcModel.Pc5150, "IBM PC 5150"), (PcModel.Xt5160, "IBM PC/XT 5160") }.SelectMany(model =>
             new[] { PcVideoCard.Cga, PcVideoCard.Mda, PcVideoCard.Hercules, PcVideoCard.Ega }.Select(video =>
                 new PcProfile(ProfileId(model.Item1, video), model.Item1, video, $"{model.Item2} · {VideoName(video)}"))),
+        // The AT board carries the EGA (PcAtHardware.EgaAdapter); MDA and Hercules are not offered on the AT.
+        new PcProfile(ProfileId(PcModel.At5170, PcVideoCard.Ega), PcModel.At5170, PcVideoCard.Ega, $"IBM PC/AT 5170 · {VideoName(PcVideoCard.Ega)}"),
     ];
 
-    /// <summary>Id profilu: <c>ibm-pc-5150-cga</c>, <c>ibm-pc-xt-5160-hercules</c> itd.</summary>
+    /// <summary>Id profilu: <c>ibm-pc-5150-cga</c>, <c>ibm-pc-xt-5160-hercules</c>, <c>ibm-pc-at-5170-ega</c> itd.</summary>
     public static string ProfileId(PcModel model, PcVideoCard video) =>
-        $"{(model == PcModel.Pc5150 ? "ibm-pc-5150" : "ibm-pc-xt-5160")}-{video.ToString().ToLowerInvariant()}";
+        $"{ModelId(model)}-{video.ToString().ToLowerInvariant()}";
+
+    private static string ModelId(PcModel model) => model switch
+    {
+        PcModel.Pc5150 => "ibm-pc-5150",
+        PcModel.Xt5160 => "ibm-pc-xt-5160",
+        _ => "ibm-pc-at-5170",
+    };
 
     public static PcProfile? Find(string id) =>
         All.FirstOrDefault(profile => string.Equals(profile.Id, id, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>Składa wejście dla <see cref="PcMachine.Create"/>: 8088 przy 4,77 MHz, 640 KB, dwie stacje 5,25 cala.</summary>
-    public static MachineProfile ToMachineProfile(PcProfile profile) =>
-        new(profile.Id, "8086", PcMachine.ClockHz, [], [], [], DisplayName: profile.DisplayName);
+    /// <summary>Składa wejście dla <see cref="PcMachine.Create"/> (8088 przy 4,77 MHz) albo <see cref="PcAtMachine.Create"/> (80286 przy 6 MHz).</summary>
+    public static MachineProfile ToMachineProfile(PcProfile profile) => profile.IsAt
+        ? new(profile.Id, "80286", PcAtMachine.ClockHz, [], [], [], DisplayName: profile.DisplayName)
+        : new(profile.Id, "8086", PcMachine.ClockHz, [], [], [], DisplayName: profile.DisplayName);
+
+    /// <summary>Wyposażenie AT: EGA na płycie, stacja A 1,2 MB, stacja B 1,44 MB, dysk C: na WD1003 (CMOS 12h).</summary>
+    public static PcAtHardware AtHardware() => new(DriveAType: 2, DriveBType: 4, HardDiskInstalled: true);
 
     /// <summary>Sprzęt płyty dla profilu; <paramref name="xtIde"/> to karta dysku twardego w gnieździe (rozszerzenie <c>hdc</c>).</summary>
     public static PcHardware Hardware(PcProfile profile, bool xtIde) => new(

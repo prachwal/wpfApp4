@@ -2251,7 +2251,7 @@
     <value>Debuger 8088</value>
   </data>
   <data name="Pc_RomMissing" xml:space="preserve">
-    <value>Brak pliku BIOS: roms/ibm-pc-5150/{0} (tylko lokalnie, nie w repozytorium).</value>
+    <value>Brak pliku BIOS: roms/{0} (tylko lokalnie, nie w repozytorium).</value>
   </data>
   <data name="Pc_RomNote" xml:space="preserve">
     <value>BIOS: roms/{0}/{1} (tylko lokalnie, nie w repozytorium)</value>
@@ -2294,6 +2294,12 @@
   </data>
   <data name="Pc_SbAdLibConflict" xml:space="preserve">
     <value>AdLib jest zamontowany i odpowiada pod tym samym portem (388h) co Sound Blaster. Najpierw odłącz AdLib.</value>
+  </data>
+  <data name="Pc_Expansion_NotOnAt" xml:space="preserve">
+    <value>Nie w IBM PC/AT 5170: ta karta lub port należy do XT.</value>
+  </data>
+  <data name="Pc_Expansion_HdcBuiltIn" xml:space="preserve">
+    <value>AT ma własny kontroler dysku twardego WD1003: użyj gniazda dysku twardego.</value>
   </data>
   <data name="Pc_HardDiskWritable" xml:space="preserve">
     <value>Dysk twardy: zapis dozwolony</value>

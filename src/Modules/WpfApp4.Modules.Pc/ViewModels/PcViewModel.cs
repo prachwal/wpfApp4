@@ -50,7 +50,7 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         SyncAudioFromSettings(_settings.Current);
         if (!session.HasBios)
         {
-            StatusMessage = Loc.Format("Pc_RomMissing", PcEmulatorSession.BiosFile);
+            StatusMessage = Loc.Format("Pc_RomMissing", session.BiosLocation);
         }
 
         OnMachineTick();
@@ -110,6 +110,9 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         _session.SetJoystick(buttons);
         return true;
     }
+
+    /// <summary>The IBM PC/AT 5170 profile: its WD1003 and EGA are on the board, and most XT cards are not offered.</summary>
+    public bool IsAt => _session.IsAt;
 
     public bool HasAdLib => _session.HasAdLib;
 
@@ -248,7 +251,7 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     [ObservableProperty]
     public partial string XtIdeNoteText { get; set; } = string.Empty;
 
-    public string RomNoteText => Loc.Format("Pc_RomNote", PcEmulatorSession.RomFolder, PcEmulatorSession.BiosFile);
+    public string RomNoteText => Loc.Format("Pc_RomNote", _session.RomFolderName, _session.BiosFileName);
 
     public bool IsFloppyAWritable
     {
@@ -390,7 +393,7 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     // Error text for the screen: a session error is a resource key, a file error or an in-use message is shown as it is.
     private string DescribeError(string? error, string path) => error switch
     {
-        PcEmulatorSession.ErrorNoMachine => Loc.Format("Pc_RomMissing", PcEmulatorSession.BiosFile),
+        PcEmulatorSession.ErrorNoMachine => Loc.Format("Pc_RomMissing", _session.BiosLocation),
         PcEmulatorSession.ErrorNoHardDisk => Loc.GetString("Pc_Error_NoHardDisk"),
         PcEmulatorSession.ErrorReadOnlyFile => Loc.GetString("Pc_Error_ReadOnlyFile"),
         PcEmulatorSession.ErrorNoCassette => Loc.GetString("Pc_Error_NoCassette"),

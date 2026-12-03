@@ -5,6 +5,7 @@
     report    what is not "implemented" per machine, plus platformSpecificTodo (design backlog).
     validate  checks the structure and that machines-roadmap.md mentions every machine. Exit code 1 on errors.
     set       changes one capability status of one machine.
+    models    replaces the profile ids of one machine (-Models a,b); they must match AvailableProfileIds.
     new       adds a machine skeleton with every capability "missing".
     set/new save the file only when the result passes the structural rules.
 .EXAMPLE
@@ -17,7 +18,7 @@
 #>
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('report', 'validate', 'set', 'new')]
+    [ValidateSet('report', 'validate', 'set', 'models', 'new')]
     [string]$Action = 'report',
     [string]$Machine,
     [string]$Key,
@@ -111,6 +112,14 @@ switch ($Action) {
         if ($Todo) { $entry.platformSpecificTodo = @(@($entry.platformSpecificTodo) + $Todo) }
         Save-Checklist
         Write-Output "${Machine}: $Key = $Status"
+    }
+    'models' {
+        if (-not ($Machine -and $Models)) { throw 'models requires -Machine and -Models (the complete list, comma separated).' }
+        $entry = Get-MachineEntry $Machine
+        # `pwsh -File` passes "a,b" as one string, so split it here.
+        $entry.models = @($Models | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
+        Save-Checklist
+        Write-Output "${Machine}: models = $($entry.models -join ', ')"
     }
     'new' {
         if (-not ($Machine -and $Name -and $Module -and $Models -and $Formats)) {

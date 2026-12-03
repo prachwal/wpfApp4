@@ -55,17 +55,17 @@ public sealed partial class PcEmulatorSession
         }
     }
 
-    /// <summary>The hard disk as the MCP and the screen see it; null while the XT-IDE card is not fitted.</summary>
+    /// <summary>The hard disk as the MCP and the screen see it; null while the XT-IDE card is not fitted (the AT always has its WD1003).</summary>
     public EmulatorHardDisk? DescribeHardDisk()
     {
         lock (_sync)
         {
-            if (!HasXtIde)
+            if (!HasHardDisk)
             {
                 return null;
             }
 
-            HardDrive? drive = _build?.Xt?.Drive;
+            HardDrive? drive = _build?.HardDisk;
             return new EmulatorHardDisk(
                 Path.GetFileName(_hardDiskPath),
                 _hardDiskWritable,
@@ -189,7 +189,7 @@ public sealed partial class PcEmulatorSession
         }
     }
 
-    /// <summary>Inserts a hard disk image into the XT-IDE card (drive C:). The card must be fitted.</summary>
+    /// <summary>Inserts a hard disk image into drive C: (the XT-IDE card, or the AT's WD1003). The XT card must be fitted.</summary>
     public bool InsertHardDisk(string filePath, bool writable)
     {
         if (string.IsNullOrWhiteSpace(filePath))
@@ -201,7 +201,7 @@ public sealed partial class PcEmulatorSession
         lock (_sync)
         {
             LastError = null;
-            if (!HasXtIde)
+            if (!HasHardDisk)
             {
                 LastError = ErrorNoHardDisk;
                 return false;
@@ -215,7 +215,7 @@ public sealed partial class PcEmulatorSession
             try
             {
                 MediaLocks.Claim(this, HardDiskSlot, filePath, writable);
-                _build!.Xt!.Drive.Insert(filePath, writable);
+                _build!.HardDisk!.Insert(filePath, writable);
                 _hardDiskPath = Path.GetFullPath(filePath);
                 _hardDiskWritable = writable;
                 return true;
@@ -273,7 +273,7 @@ public sealed partial class PcEmulatorSession
                 }
 
                 _hardDiskWritable = writable;
-                _build?.Xt?.Drive.Insert(_hardDiskPath, writable);
+                _build?.HardDisk?.Insert(_hardDiskPath, writable);
                 return true;
             }
             catch (MediaInUseException)
@@ -312,7 +312,7 @@ public sealed partial class PcEmulatorSession
 
                 if (_tapePath is { } tape)
                 {
-                    media.Add(new MediaUse(TapeSlot, tape, _build?.Bus.Cassette?.IsWritable ?? false));
+                    media.Add(new MediaUse(TapeSlot, tape, _build?.Bus?.Cassette?.IsWritable ?? false));
                 }
 
                 return media;
@@ -358,11 +358,11 @@ public sealed partial class PcEmulatorSession
             }
         }
 
-        if (_hardDiskPath is { } hardDisk && _build.Xt is { } xt)
+        if (_hardDiskPath is { } hardDisk && _build.HardDisk is { } drive)
         {
             try
             {
-                xt.Drive.Insert(hardDisk, _hardDiskWritable);
+                drive.Insert(hardDisk, _hardDiskWritable);
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
             {
@@ -376,6 +376,6 @@ public sealed partial class PcEmulatorSession
     {
         _hardDiskPath = null;
         _hardDiskWritable = false;
-        _build?.Xt?.Drive.Eject();
+        _build?.HardDisk?.Eject();
     }
 }

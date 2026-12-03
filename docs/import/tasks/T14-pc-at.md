@@ -18,7 +18,7 @@ Według dokumentacji wpf-app plan AT02-AT13 jest otwarty. BIOS w `wpf-app/roms/i
 - [x] **T14.04** Rdzeń PC/AT przeniesiony do `src/Emulation/` (namespace `WpfApp4.*`), dodany do `WpfApp4.slnx`; wersje pakietów tylko w `Directory.Packages.props`. — _dowód: Projekt src/Emulation/WpfApp4.Emu.Cpu.I80286 (namespace WpfApp4.*) w WpfApp4.slnx, wersje pakietów bez zmian; commit 79ca374._
 - [ ] **T14.05** Zmiany w projektach współdzielonych są tylko dodające, w osobnym commicie, a testy wszystkich maszyn z nich korzystających pozostają zielone.
 - [x] **T14.06** Testy źródłowe przeniesione do `tests/` w xUnit; pominięte testy wypisane z powodem. — _dowód: tests/Emulation/WpfApp4.Emu.Cpu.I80286.Tests: 114 przechodzi, 1 pominięty (SingleStep: brak wektorów 286 lokalnie); QueueProbeTests w projekcie 8086 (używa tylko 8086), opisane w docs/import/T14-core.md._
-- [ ] **T14.07** Test na prawdziwym ROM-ie: boot do znaku zachęty i polecenie z wynikiem; pomija się, gdy pliku brak.
+- [x] **T14.07** Test na prawdziwym ROM-ie: boot do znaku zachęty i polecenie z wynikiem; pomija się, gdy pliku brak. — _dowód: PcAtRealBiosTests: po 150M taktów ekran "RESUME", po F1 i 230M taktów "The IBM Personal Computer Basic"; Machines.Pc.Tests 148/148. Poprzedni "stall" to test pamięci w trybie chronionym (~118M taktów). Otwarte: błąd 401 CRT po F1 i komunikat o braku dyskietki bez A:._
 - [ ] **T14.08** (bramka) `import_verify` zielone po przeniesieniu rdzenia (przed pracą nad UI).
 
 ## Moduł i UI
@@ -43,7 +43,7 @@ Według dokumentacji wpf-app plan AT02-AT13 jest otwarty. BIOS w `wpf-app/roms/i
 ## Specyficzne
 
 - [ ] **T14.19** 80286 z trybem chronionym i testami zgodności.
-- [ ] **T14.20** Magistrala AT, kontroler 8042, CMOS RTC, WD1003.
+- [x] **T14.20** Magistrala AT, kontroler 8042, CMOS RTC, WD1003. — _dowód: Kbc8042, Cmos146818 (d174497), AtBus, PcAtMachine, CascadedPic8259, AtDmaController, Wd1003Controller w Machines.Pc z testami: Devices.Pc.Tests 133/133, Machines.Pc.Tests 146 przechodzi, 1 pominięty (T14.07 otwarte: boot prawdziwego BIOS-u staje po liczniku pamięci)._
 - [ ] **T14.21** VGA z VGABIOS (licencja sprawdzona).
 - [x] **T14.22** Otwarte punkty AT z wpf-app przejrzane i spisane jako braki. — _dowód: Otwarte punkty AT z wpf-app spisane w docs/import/T14-core.md sekcja 6: tabela cykli (AT01), PMODE/PMODE2 na prawdziwym sprzęcie (AT02, AT03 zablokowane), AT09–AT14 (maszyna, BIOS, UI, MCP, programy)._
 

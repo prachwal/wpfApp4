@@ -2251,7 +2251,7 @@
     <value>Debugger 8088</value>
   </data>
   <data name="Pc_RomMissing" xml:space="preserve">
-    <value>BIOS file missing: roms/ibm-pc-5150/{0} (local only, not in the repository).</value>
+    <value>BIOS file missing: roms/{0} (local only, not in the repository).</value>
   </data>
   <data name="Pc_RomNote" xml:space="preserve">
     <value>BIOS: roms/{0}/{1} (local only, not in the repository)</value>
@@ -2294,6 +2294,12 @@
   </data>
   <data name="Pc_SbAdLibConflict" xml:space="preserve">
     <value>AdLib is fitted and answers at the same port (388h) as the Sound Blaster. Detach AdLib first.</value>
+  </data>
+  <data name="Pc_Expansion_NotOnAt" xml:space="preserve">
+    <value>Not on the IBM PC/AT 5170: this card or port belongs to the XT.</value>
+  </data>
+  <data name="Pc_Expansion_HdcBuiltIn" xml:space="preserve">
+    <value>The AT has its own WD1003 hard disk controller: use the hard disk slot instead.</value>
   </data>
   <data name="Pc_HardDiskWritable" xml:space="preserve">
     <value>Hard disk write enable</value>

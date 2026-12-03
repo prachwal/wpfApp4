@@ -103,12 +103,12 @@ public sealed partial class PcEmulatorSession
                 return false;
             }
 
-            if (!EnsureBuiltUnsafe()) return false;
+            if (!EnsureBuiltUnsafe() || _build!.Bus?.Cassette is null) return false; // the AT has no cassette deck
             bool writable = !new FileInfo(filePath).IsReadOnly;
             try
             {
                 MediaLocks.Claim(this, TapeSlot, filePath, writable);
-                _build!.Bus.Cassette!.Insert(filePath, writable);
+                _build!.Bus!.Cassette!.Insert(filePath, writable);
                 _tapePath = Path.GetFullPath(filePath);
                 return true;
             }
@@ -130,7 +130,7 @@ public sealed partial class PcEmulatorSession
     {
         lock (_sync)
         {
-            var deck = _build?.Bus.Cassette;
+            var deck = _build?.Bus?.Cassette;
             if (deck is null) return false;
             switch (action.ToLowerInvariant())
             {
@@ -158,7 +158,7 @@ public sealed partial class PcEmulatorSession
     {
         lock (_sync)
         {
-            _build?.Bus.Cassette?.Eject();
+            _build?.Bus?.Cassette?.Eject();
             _tapePath = null;
         }
     }
@@ -203,28 +203,28 @@ public sealed partial class PcEmulatorSession
             }
 
             _printerOutputFile = full;
-            if (_build?.Bus.LptPrinter is { } printer) printer.SetOutputPath(full);
+            if (_build?.Bus?.LptPrinter is { } printer) printer.SetOutputPath(full);
         }
     }
 
     /// <summary>Called after a build: the printer device takes the host's job buffer and the output file again.</summary>
     private void AttachPrinterToBuildUnsafe()
     {
-        if (_build?.Bus.LptPrinter is not { } printer) return;
+        if (_build?.Bus?.LptPrinter is not { } printer) return;
         printer.CaptureBuffer = _printerHost.Capture;
         printer.SetOutputPath(_printerOutputFile);
     }
 
     private void AttachPrinter(PrinterProfile? profile, PrintCapture? capture)
     {
-        if (_build?.Bus.LptPrinter is not { } printer) return;
+        if (_build?.Bus?.LptPrinter is not { } printer) return;
         printer.CaptureBuffer = profile is null ? null : capture;
     }
 
     /// <summary>Called after a build: the tape goes back into the deck (a rebuilt machine has a new deck).</summary>
     private void ReattachTapeUnsafe()
     {
-        if (_tapePath is not { } path || _build?.Bus.Cassette is not { } deck) return;
+        if (_tapePath is not { } path || _build?.Bus?.Cassette is not { } deck) return;
         try
         {
             deck.Insert(path, !new FileInfo(path).IsReadOnly);
