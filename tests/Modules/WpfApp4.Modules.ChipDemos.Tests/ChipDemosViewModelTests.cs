@@ -73,6 +73,17 @@ public sealed class ChipDemosViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Catalog_ListsC64FamilyWithoutUiChanges()
+    {
+        // Demonstracje CIA, VIC-II, SID, VIA/PIA (link), 6809 i PET CRTC (etap 3c) pojawiają się z ChipDemoCatalog.CreateAll() bez zmian w widoku.
+        ChipDemosViewModel viewModel = Create();
+        string[] c64Ids = ["cia6526.timers", "cia6526.tod", "cia6526.serial", "cia6526.joystick", "vic2.raster", "vic2.sprites", "vic2.modes", "sid.voices", "sid.filter", "sid.digi", "sid.pots", "via6522.shift-handshake", "pia6820.link", "cpu.6809.alu", "pet.crtc80", "regs.cia6526", "regs.vic2", "regs.sid"];
+
+        viewModel.Catalog.Select(demo => demo.Id).Should().Contain(c64Ids);
+        viewModel.Catalog.Count.Should().Be(ChipDemoCatalog.CreateAll().Count);
+    }
+
+    [Fact]
     public async Task Check_RunsTheVerdictOnce_AndKeepsIt()
     {
         ChipDemosViewModel viewModel = Create();

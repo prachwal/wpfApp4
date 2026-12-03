@@ -17,14 +17,29 @@ public sealed class ChipDemoScenarioLiveTests
         demo.Snapshot().Registers.Single(static register => register.Name == "START").Text.Should().Be("1234");
     }
 
-    [Fact(Skip = "PetCrtc80Demo: Zależy od demonstracji etapu 3 (układ nie jest jeszcze w WpfApp4.Emu.ChipDemos); asercje zostają w źródle wpf-app."), Trait("Category", "ChipDemos")]
-    public void PetCrtc80ScrollScenario_ShouldShowStartAddressOnLiveChip() { }
+    [Fact, Trait("Category", "ChipDemos")]
+    public void PetCrtc80ScrollScenario_ShouldShowStartAddressOnLiveChip()
+    {
+        var demo = new PetCrtc80Demo();
+        demo.SelectScenario("scroll");
+        demo.SetParameter("startAddress", 0x0800);
 
-    [Fact(Skip = "Acia6551Demo: Zależy od demonstracji etapu 3 (układ nie jest jeszcze w WpfApp4.Emu.ChipDemos); asercje zostają w źródle wpf-app."), Trait("Category", "ChipDemos")]
+        demo.Snapshot().Registers.Single(static register => register.Name == "R12").Text.Should().Be("start 0800");
+    }
+
+    [Fact(Skip = "Acia6551Demo: w WpfApp4 jest tylko Mos6551 (inny model); wrapper SuperPetAcia6551 z wpf-app nie został przeniesiony. Asercje zostają w źródle wpf-app."), Trait("Category", "ChipDemos")]
     public void AciaTxScenario_ShouldRecordSendOnLiveChip() { }
 
-    [Fact(Skip = "Cpu6809AluDemo: Zależy od demonstracji etapu 3 (układ nie jest jeszcze w WpfApp4.Emu.ChipDemos); asercje zostają w źródle wpf-app."), Trait("Category", "ChipDemos")]
-    public void Cpu6809AluScenario_ShouldStoreSumAfterProgramRuns() { }
+    [Fact, Trait("Category", "ChipDemos")]
+    public void Cpu6809AluScenario_ShouldStoreSumAfterProgramRuns()
+    {
+        var demo = new Cpu6809AluDemo();
+        demo.SelectScenario("alu16");
+        demo.Reset();
+        demo.Step(100);
+
+        demo.Snapshot().Text.Should().Contain("[1000]=12 35");
+    }
 
     [Fact, Trait("Category", "ChipDemos")]
     public void AyTriangleScenario_ShouldLoadShapeIntoR13OnLiveChip()

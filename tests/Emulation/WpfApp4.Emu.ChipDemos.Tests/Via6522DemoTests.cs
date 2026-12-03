@@ -5,15 +5,41 @@ namespace WpfApp4.Emu.ChipDemos.Tests.ChipDemos;
 
 public sealed class Via6522DemoTests
 {
-    [Fact(Skip = "Via6522ShiftHandshakeDemo: Zależy od demonstracji etapu 3 (układ nie jest jeszcze w WpfApp4.Emu.ChipDemos); asercje zostają w źródle wpf-app."), Trait("Category", "ChipDemos")]
-    public void ShiftDemo_ShouldPassExternalAndInternalModes() { }
+    [Fact, Trait("Category", "ChipDemos")]
+    public void ShiftDemo_ShouldPassExternalAndInternalModes()
+    {
+        var verdict = new Via6522ShiftHandshakeDemo().RunAuto(CancellationToken.None);
 
-    [Fact(Skip = "Via6522ShiftHandshakeDemo: Zależy od demonstracji etapu 3 (układ nie jest jeszcze w WpfApp4.Emu.ChipDemos); asercje zostają w źródle wpf-app."), Trait("Category", "ChipDemos")]
-    public void ShiftCa2PulseScenario_ShouldReleaseCa2ForOneCycle() { }
+        verdict.Status.Should().Be(VerdictStatus.Passed, string.Join("; ", verdict.Checks.Where(static check => !check.Passed).Select(static check => $"{check.Name}: {check.Actual}")));
+        verdict.Checks.Should().HaveCount(20);
+    }
 
-    // Przypadki (tryb SR 1, 2, 3; bajt 0xA5, MSB pierwszy): wymagają ShiftHandshake.
-    [Fact(Skip = "Via6522ShiftHandshakeDemo: Zależy od demonstracji etapu 3 (układ nie jest jeszcze w WpfApp4.Emu.ChipDemos); asercje zostają w źródle wpf-app."), Trait("Category", "ChipDemos")]
-    public void ShiftDemo_ShouldClockExternalModeMsbFirst() { }
+    [Fact, Trait("Category", "ChipDemos")]
+    public void ShiftCa2PulseScenario_ShouldReleaseCa2ForOneCycle()
+    {
+        var demo = new Via6522ShiftHandshakeDemo();
+        demo.SelectScenario("ca2pulse");
+        demo.Reset();
+        demo.SetParameter("readOra", 1);
+        demo.Snapshot().Leds.Single(static led => led.Name == "CA2").Lit.Should().BeFalse();
+        demo.Step(1);
+        demo.Snapshot().Leds.Single(static led => led.Name == "CA2").Lit.Should().BeTrue();
+    }
+
+    [Theory, Trait("Category", "ChipDemos")]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void ShiftDemo_ShouldClockExternalModeMsbFirst(int mode)
+    {
+        var demo = new Via6522ShiftHandshakeDemo();
+        demo.Reset();
+        demo.SetParameter("srMode", mode);
+        demo.SetParameter("srValue", 0xA5);
+        for (var bit = 0; bit < 8; bit++) demo.SetParameter("clock", 1);
+
+        demo.Snapshot().Registers.Single(static register => register.Name == "SR").Value.Should().Be(0xA5);
+    }
 
     [Fact, Trait("Category", "ChipDemos")]
     public void TimersDemo_ShouldPass()

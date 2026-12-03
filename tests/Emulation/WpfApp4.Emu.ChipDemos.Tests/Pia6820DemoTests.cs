@@ -5,11 +5,30 @@ namespace WpfApp4.Emu.ChipDemos.Tests.ChipDemos;
 
 public sealed class Pia6820DemoTests
 {
-    [Fact(Skip = "Pia6820LinkDemo: Zależy od demonstracji etapu 3 (układ nie jest jeszcze w WpfApp4.Emu.ChipDemos); asercje zostają w źródle wpf-app."), Trait("Category", "ChipDemos")]
-    public void LinkDemo_ShouldTransferTextExactlyAndRaiseOneIrqPerByte() { }
+    [Fact, Trait("Category", "ChipDemos")]
+    public void LinkDemo_ShouldTransferTextExactlyAndRaiseOneIrqPerByte()
+    {
+        var demo = new Pia6820LinkDemo();
+        var verdict = demo.RunAuto(CancellationToken.None);
 
-    [Fact(Skip = "Pia6820LinkDemo: Zależy od demonstracji etapu 3 (układ nie jest jeszcze w WpfApp4.Emu.ChipDemos); asercje zostają w źródle wpf-app."), Trait("Category", "ChipDemos")]
-    public void LinkScenario_PolishShouldTransferTextOnLiveChip() { }
+        verdict.Status.Should().Be(VerdictStatus.Passed, string.Join("; ", verdict.Checks.Where(static check => !check.Passed).Select(static check => $"{check.Name}: {check.Actual}")));
+        verdict.Checks.Should().HaveCount(6);
+        demo.Reset();
+        demo.Step(10_000);
+        demo.Snapshot().Text.Should().Be("HELLO PIA");
+        demo.Snapshot().Events.Should().Contain(eventItem => eventItem.Text == "ack");
+    }
+
+    [Fact, Trait("Category", "ChipDemos")]
+    public void LinkScenario_PolishShouldTransferTextOnLiveChip()
+    {
+        var demo = new Pia6820LinkDemo();
+        demo.SelectScenario("polish");
+        demo.Reset();
+        demo.Step(40_000);
+
+        demo.Snapshot().Text.Should().Be("ZAZOLC GESLA JAZN");
+    }
 
     [Fact, Trait("Category", "ChipDemos")]
     public void ControlLinesDemo_ShouldPass()

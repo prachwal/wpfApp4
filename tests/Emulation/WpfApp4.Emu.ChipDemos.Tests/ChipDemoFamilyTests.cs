@@ -32,8 +32,11 @@ public sealed class ChipDemoFamilyTests
         }
     }
 
-    [Fact(Skip = "SidVoicesDemo: Zależy od demonstracji etapu 3 (układ nie jest jeszcze w WpfApp4.Emu.ChipDemos); asercje zostają w źródle wpf-app."), Trait("Category", "ChipDemos")]
-    public void SidVoicesChord_ShouldBeToggle() { }
+    [Fact, Trait("Category", "ChipDemos")]
+    public void SidVoicesChord_ShouldBeToggle()
+    {
+        new SidVoicesDemo().Parameters.Should().ContainSingle(static parameter => parameter.Key == "chord" && parameter.Kind == DemoParameterKind.Toggle);
+    }
 
     [Fact, Trait("Category", "ChipDemos")]
     public void ActionParameter_ShouldNotBeStoredInValues()

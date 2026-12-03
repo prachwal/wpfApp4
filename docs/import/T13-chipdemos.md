@@ -339,3 +339,47 @@ Projekt `WpfApp4.Emu.ChipDemos` dostał referencję do `WpfApp4.Emu.Music.AdLib`
 - `WpfApp4.Tests` z filtrem `McpServer|ModuleLoader|DependencyInjection`: 95 zaliczonych.
 - Nie sprawdzono: uruchomienie aplikacji i MCP na żywo (zgodnie z zadaniem), `import_verify`.
 - Hot path: pętle `OnStep` demonstracji AY/OPL2 przepisują próbki przez `EmitSample` (już oznaczone `perf-reviewed 2026-12-03` w `ChipDemo`); bez osobnego pomiaru.
+
+---
+
+## 11. Status etapu 3c (T13.11): rodzina C64 i 6502
+
+Zakres: CIA 6526, VIC-II, SID 6581, testy VIA 6522 (rejestr przesuwny i handshake) i PIA 6820 (łącze dwóch PIA), CPU 6809 (ALU), PET CRTC 80 kolumn oraz testery rejestrów CIA, VIC-II i SID. Silnik nadal bez WPF; moduł UI i MCP bez zmian (lista z `ChipDemoCatalog.CreateAll()`).
+
+**Przeniesiono (demonstracja, id, testy w `tests/Emulation/WpfApp4.Emu.ChipDemos.Tests`):**
+
+| Demonstracja | Id | Testy |
+| :--- | :--- | :--- |
+| `Cia6526TimersDemo`, `Cia6526TodDemo`, `Cia6526SerialDemo`, `Cia6526JoystickDemo` (CIA 6526) | `cia6526.timers`, `cia6526.tod`, `cia6526.serial`, `cia6526.joystick` | `Cia6526DemoTests` (nowy plik) |
+| `VicIIRasterDemo`, `VicIISpritesDemo`, `VicIIModesDemo` (VIC-II, bez podglądów obrazu) | `vic2.raster`, `vic2.sprites`, `vic2.modes` | `VicIIDemoTests` (nowy plik) |
+| `SidVoicesDemo` (SID, trzy głosy i obwiednia) | `sid.voices` | `SidVoicesDemoTests` (nowy plik), `SidVoicesChord_ShouldBeToggle` w `ChipDemoFamilyTests` (przywrócony) |
+| `SidFilterDemo`, `SidDigiDemo`, `SidPotsDemo` (SID, filtr, sample, pady) | `sid.filter`, `sid.digi`, `sid.pots` | `SidAdvancedDemoTests` (nowy plik) |
+| `Via6522ShiftHandshakeDemo` (VIA 6522, rejestr przesuwny i handshake) | `via6522.shift-handshake` | `Via6522DemoTests` (3 testy odskoczone, plik zastąpiony wersją z wpf-app) |
+| `Pia6820LinkDemo` (dwa PIA, przesyłanie bajtów) | `pia6820.link` | `Pia6820DemoTests` (2 testy odskoczone) |
+| `Cpu6809AluDemo` (CPU 6809, ALU 16-bit) | `cpu.6809.alu` | `ChipDemoScenarioLiveTests.Cpu6809AluScenario_*` (odskoczony) |
+| `PetCrtc80Demo` (CRTC 6545, 80 kolumn) | `pet.crtc80` | `ChipDemoScenarioLiveTests.PetCrtc80ScrollScenario_*` (odskoczony) |
+
+Testery rejestrów (`RegisterTesterDemo`): `regs.cia6526`, `regs.vic2`, `regs.sid` (nowe wpisy w `ChipCatalog`; rejestry i tryby odczytu jak w wpf-app). Razem w `ChipCatalog` 18 testerów.
+
+Moduł: nowy test `Catalog_ListsC64FamilyWithoutUiChanges` (`WpfApp4.Modules.ChipDemos.Tests`) sprawdza, że lista pokazuje nowe demonstracje i testery bez zmian UI.
+
+**Pominięto:**
+
+- `Acia6551Demo` (ACIA 6551 SuperPET): demonstracja używa `SuperPetAcia6551` z wpf-app (`Machines/Pet`), którego nie ma w wpfApp4. Typ `Mos6551` (`WpfApp4.Emu.Machines.C64/Serial/`) da się użyć bez maszyny, ale ma inny model: brak `ReceiveByte` (wstrzykiwanie bajtu z błędem parity/framing), `SetModemLines` i odczytu `Peek`; sygnały idą przez `TrySendToComputer` i `SetDeviceLines`. Demonstracja nie została przeniesiona. Test `AciaTxScenario_ShouldRecordSendOnLiveChip` zostaje `Skip` z powodem w komunikacie. Do zrobienia: osobna demonstracja na `Mos6551` (5 scenariuszy).
+- Rodzina SID: w wpf-app są 4 demonstracje SID (`sid.voices` i 3 z `SidAdvancedDemos`), a nie 7 jak w poleceniu. Przeniesiono wszystkie 4.
+- Pozostają w katalogu wpf-app bez zmian: PET (`PetKeyboardPia`, `PetIeee488`, `PetUserPortVia`) i Atari, zgodnie z §4 i etapem 3d.
+
+**Różnice API i odstępstwa od wpf-app:**
+
+- Kod demonstracji CIA, VIC-II, SID, VIA, PIA, 6809 i PET CRTC kompiluje się po zmianie samych przestrzeni nazw (`WpfApp.Emu.*` → `WpfApp4.Emu.*`, `Devices.Pia6820` → `Devices.Pia`). Sygnatury `Cia6526`, `VicII`, `Mos6581Sid`, `Via6522`, `Pia6820`, `Crtc6545` i `Cpu6809` zgodne z wpfApp4.
+- Via6522 w wpfApp4 liczy bit w trybach z zegarem T2 jako 2·(N+2) takty (`ShiftPeriod`), w wpf-app jako N+2. Układu nie zmieniano. Demonstracja `Via6522ShiftHandshakeDemo` ma stałą `T2BitCycles = 2 * (1 + 2)` zamiast 3 w czterech miejscach (tryby 1, 4, 5). Bez tego 2 testy (tryb 1 wejścia i tryb 5 wyjścia z IFR2) nie przechodziły; wszystkie asercje zostały bez zmian.
+- Projekt `WpfApp4.Emu.ChipDemos` dostał referencję do `WpfApp4.Emu.Cpu.M6809` (dla `Cpu6809AluDemo`). Referencji do `Machines.C64` nie dodano, bo ACIA została pominięta.
+
+**Weryfikacja:**
+
+- `dotnet build --no-incremental` dla `WpfApp4.Emu.ChipDemos`, `WpfApp4.Emu.ChipDemos.Tests` i `WpfApp4.Modules.ChipDemos.Tests`: 0 ostrzeżeń, 0 błędów.
+- `WpfApp4.Emu.ChipDemos.Tests`: 166 zaliczonych, 0 niezaliczonych, 1 pominięty (ACIA, z powodem wyżej). Wcześniej w tym projekcie było 9 pominiętych testów z innych rodzin; wszystkie 8 pozostałych przywrócono (Via 3, Pia 2, SID 1, PET CRTC 1, 6809 1). Przywrócone testy nie mają osłabionych asercji.
+- `WpfApp4.Modules.ChipDemos.Tests`: 16 zaliczonych.
+- `WpfApp4.Tests` z filtrem `McpServer|ModuleLoader|DependencyInjection`: 95 zaliczonych.
+- Nie sprawdzono: uruchomienie aplikacji i MCP `chip_demos` na żywo (zgodnie z zadaniem), `import_verify`.
+- Hot path: nowy kod to demonstracje (poza pętlą emulatora) i stała `T2BitCycles`. Bez nowych pomiarów i bez markerów `perf-reviewed`.

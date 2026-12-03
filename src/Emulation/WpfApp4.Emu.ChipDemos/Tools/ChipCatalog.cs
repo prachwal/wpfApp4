@@ -1,10 +1,13 @@
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Devices.Ay;
+using WpfApp4.Emu.Devices.Cia6526;
 using WpfApp4.Emu.Devices.Crtc;
 using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Devices.Pc;
 using WpfApp4.Emu.Devices.Pia;
+using WpfApp4.Emu.Devices.Sid;
 using WpfApp4.Emu.Devices.Via6522;
+using WpfApp4.Emu.Devices.VicII;
 using WpfApp4.Emu.Music.AdLib;
 
 namespace WpfApp4.Emu.ChipDemos.Tools;
@@ -26,6 +29,9 @@ public static class ChipCatalog
     private static readonly RegisterInfo[] OplRegisters = [new("ADDR/STATUS", 0, RegisterAccess.WriteOnly), new("DATA", 1, RegisterAccess.WriteOnly)];
     private static readonly RegisterInfo[] SbRegisters = [new("RESET", 6, RegisterAccess.WriteOnly), new("READ", 0xA, RegisterAccess.ReadOnly), new("WRITE/STATUS", 0xC, RegisterAccess.ReadOnly)];
 
+    private static readonly RegisterInfo[] CiaRegisters = [new("PRA",0,RegisterAccess.ReadWrite),new("PRB",1,RegisterAccess.ReadWrite),new("DDRA",2,RegisterAccess.ReadWrite,0xFF,true),new("DDRB",3,RegisterAccess.ReadWrite,0xFF,true),new("TALO",4,RegisterAccess.ReadWrite),new("TAHI",5,RegisterAccess.ReadWrite),new("TBLO",6,RegisterAccess.ReadWrite),new("TBHI",7,RegisterAccess.ReadWrite),new("TOD10",8,RegisterAccess.ReadWrite),new("TODSEC",9,RegisterAccess.ReadWrite),new("TODMIN",10,RegisterAccess.ReadWrite),new("TODHR",11,RegisterAccess.ReadWrite),new("SDR",12,RegisterAccess.ReadWrite),new("ICR",13,RegisterAccess.Strobe),new("CRA",14,RegisterAccess.ReadWrite),new("CRB",15,RegisterAccess.ReadWrite)];
+    private static readonly RegisterInfo[] VicRegisters = Enumerable.Range(0, 0x2F).Select(static offset => new RegisterInfo($"D{offset:X2}", offset, offset is 0x19 or 0x1A or 0x1E or 0x1F ? RegisterAccess.Strobe : RegisterAccess.ReadWrite, offset is >= 0x20 and <= 0x2E ? (byte)0x0F : (byte)0xFF, offset <= 0x10 || offset is 0x15 or 0x17 or >= 0x1B and <= 0x1D || offset is >= 0x20 and <= 0x2E)).ToArray();
+    private static readonly RegisterInfo[] SidRegisters = Enumerable.Range(0, 0x1D).Select(static offset => new RegisterInfo($"D{offset:X2}", offset, RegisterAccess.ReadWrite)).ToArray();
     private static readonly RegisterInfo[] PiaRegisters = [new("PRA", 0, RegisterAccess.ReadWrite), new("CRA", 1, RegisterAccess.ReadWrite, 0x3F, true), new("PRB", 2, RegisterAccess.ReadWrite), new("CRB", 3, RegisterAccess.ReadWrite, 0x3F, true)];
     private static readonly RegisterInfo[] ViaRegisters = [new("ORB",0,RegisterAccess.ReadWrite),new("ORA",1,RegisterAccess.ReadWrite),new("DDRB",2,RegisterAccess.ReadWrite,0xFF,true),new("DDRA",3,RegisterAccess.ReadWrite,0xFF,true),new("T1C-L",4,RegisterAccess.ReadWrite),new("T1C-H",5,RegisterAccess.ReadWrite),new("T1L-L",6,RegisterAccess.ReadWrite,0xFF,true),new("T1L-H",7,RegisterAccess.ReadWrite,0xFF,true),new("T2C-L",8,RegisterAccess.ReadWrite),new("T2C-H",9,RegisterAccess.ReadWrite),new("SR",10,RegisterAccess.ReadWrite),new("ACR",11,RegisterAccess.ReadWrite,0xFF,true),new("PCR",12,RegisterAccess.ReadWrite,0xFF,true),new("IFR",13,RegisterAccess.ReadWrite),new("IER",14,RegisterAccess.ReadWrite),new("ORA-NH",15,RegisterAccess.ReadWrite)];
     private static readonly RegisterInfo[] PitRegisters = Enumerable.Range(0, 4).Select(static offset => new RegisterInfo(offset == 3 ? "CTRL" : $"CNT{offset}", offset, offset == 3 ? RegisterAccess.WriteOnly : RegisterAccess.ReadWrite)).ToArray();
@@ -35,6 +41,9 @@ public static class ChipCatalog
     [
         Memory("pia6820", "PIA 6820", "Wspólne 65xx", 1_000_000, static () => new Pia6820(), PiaRegisters, static d => ((Pia6820)d).IrqA || ((Pia6820)d).IrqB),
         Memory("via6522", "VIA 6522", "Wspólne 65xx", 1_000_000, static () => new Via6522(), ViaRegisters, static d => ((Via6522)d).Irq),
+        Memory("cia6526", "CIA 6526", "Commodore", Cia6526.PalClockHz, static () => new Cia6526(), CiaRegisters, static d => ((Cia6526)d).Irq),
+        Memory("vic2", "VIC-II", "Commodore", Cia6526.PalClockHz, static () => new VicII(_ => 0, _ => 0), VicRegisters, static d => ((VicII)d).Irq),
+        Memory("sid", "SID", "Commodore", Cia6526.PalClockHz, static () => new Mos6581Sid(), SidRegisters),
         Ports("pit8253", "PIT 8253", "IBM PC", 1_193_182, static () => new Pit8253(), 0, PitRegisters),
         Ports("ppi8255", "PPI 8255", "IBM PC", 4_772_727, static () => new Ppi8255(), 0, PpiRegisters),
         Ports("pic8259", "PIC 8259", "IBM PC", 4_772_727, static () => new Pic8259(), 0x20, PicRegisters, static d => ((Pic8259)d).InterruptPending),

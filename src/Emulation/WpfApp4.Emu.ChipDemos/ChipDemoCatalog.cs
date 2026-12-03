@@ -3,7 +3,7 @@ using WpfApp4.Emu.ChipDemos.Tools;
 
 namespace WpfApp4.Emu.ChipDemos;
 
-/// <summary>Jedyne źródło listy dem. Etap 1 (T13.04): timery i porty PC oraz wspólne 65xx. Etap 3a (T13.13): rodzina IBM PC (PIC, DMA, UART, KBC, CMOS, FDC, CRTC, Covox, Sound Blaster); testery rejestrów dla każdego wpisu w <see cref="ChipCatalog"/>.</summary>
+/// <summary>Jedyne źródło listy dem. Etap 1 (T13.04): timery i porty PC oraz wspólne 65xx. Etap 3a (T13.13): rodzina IBM PC (PIC, DMA, UART, KBC, CMOS, FDC, CRTC, Covox, Sound Blaster); etap 3c (T13.11): CIA, VIC-II, SID, 6502/6809 i PET CRTC; testery rejestrów dla każdego wpisu w <see cref="ChipCatalog"/>.</summary>
 public static class ChipDemoCatalog
 {
     public static IReadOnlyList<Func<ChipDemo>> Factories { get; } =
@@ -21,6 +21,11 @@ public static class ChipDemoCatalog
         static () => new SoundBlasterDemo(),
         static () => new AyTonesDemo(), static () => new AyEnvelopesDemo(), static () => new AyTuneDemo(),
         static () => new AdLibOpl2Demo(),
+        static () => new Cia6526TimersDemo(), static () => new Cia6526TodDemo(), static () => new Cia6526SerialDemo(), static () => new Cia6526JoystickDemo(),
+        static () => new VicIIRasterDemo(), static () => new VicIISpritesDemo(), static () => new VicIIModesDemo(),
+        static () => new SidVoicesDemo(), static () => new SidFilterDemo(), static () => new SidDigiDemo(), static () => new SidPotsDemo(),
+        static () => new Via6522ShiftHandshakeDemo(), static () => new Pia6820LinkDemo(),
+        static () => new Cpu6809AluDemo(), static () => new PetCrtc80Demo(),
         ..ChipCatalog.All.Select(static entry => (Func<ChipDemo>)(() => new RegisterTesterDemo(entry))),
     ];
 
