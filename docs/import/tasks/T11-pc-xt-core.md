@@ -18,7 +18,7 @@ BIOS domyślny GLaBIOS (GPLv3): przed dołączeniem czegokolwiek sprawdzić lice
 - [x] **T11.04** Rdzeń PC XT przeniesiony do `src/Emulation/` (namespace `WpfApp4.*`), dodany do `WpfApp4.slnx`; wersje pakietów tylko w `Directory.Packages.props`. — _dowód: Projekty Emu.Devices.Pc i Emu.Machines.Pc w src/Emulation, w WpfApp4.slnx, pakiety bez zmian w Directory.Packages.props; build 0/0._
 - [ ] **T11.05** Zmiany w projektach współdzielonych są tylko dodające, w osobnym commicie, a testy wszystkich maszyn z nich korzystających pozostają zielone.
 - [x] **T11.06** Testy źródłowe przeniesione do `tests/` w xUnit; pominięte testy wypisane z powodem. — _dowód: Testy rdzenia w tests/Emulation (Devices.Pc 82, Machines.Pc 44); pominięte/nieprzeniesione testy z powodami w docs/import/T11-core.md §3 (wymagają COM/LPT, EGA/VGA, Covox/SB, CreateTestBios)._
-- [ ] **T11.07** Test na prawdziwym ROM-ie: boot do znaku zachęty i polecenie z wynikiem; pomija się, gdy pliku brak.
+- [x] **T11.07** Test na prawdziwym ROM-ie: boot do znaku zachęty i polecenie z wynikiem; pomija się, gdy pliku brak. — _dowód: PcDosBootTests: GLaBIOS + PC DOS 3.30 (lokalny obraz 360K) startuje do A>, wpisanie VER daje 'Version 3.30'; test pomija się bez ROM-u lub obrazu; przechodzi w ok. 3 s (Machines.Pc.Tests 63/63)._
 - [x] **T11.08** (bramka) `import_verify` zielone po przeniesieniu rdzenia (przed pracą nad UI). — _dowód: import_verify zielone na stanie z modułem Pc: build 0/0, testy bez niepowodzeń, checklista 14 maszyn OK, ROM-y OK._
 
 ## Moduł i UI
@@ -42,7 +42,7 @@ BIOS domyślny GLaBIOS (GPLv3): przed dołączeniem czegokolwiek sprawdzić lice
 
 ## Specyficzne
 
-- [ ] **T11.19** PIC 8259, PIT 8253, PPI 8255, DMA 8237 z testami.
+- [x] **T11.19** PIC 8259, PIT 8253, PPI 8255, DMA 8237 z testami. — _dowód: Testy w Devices.Pc.Tests: Pic8259Tests, Pit8253Tests, Pit8253CycleInvariantTests, Ppi8255Tests, Dma8237Tests (84 przechodzą)._
 - [ ] **T11.20** CGA i MDA.
 - [ ] **T11.21** Dyskietki 360K, 720K i 1.44M; zapisy zostają w pamięci do zapisania.
-- [ ] **T11.22** Klawiatura XT; boot DOS z lokalnego obrazu.
+- [x] **T11.22** Klawiatura XT; boot DOS z lokalnego obrazu. — _dowód: Klawiatura XT: TypeCharacter daje 1E/9E dla A, F1–F10 jako kody zestawu 1 (make/break) w PcBus.SetKey i PcKeyboardMap, testy PcFloppyAndKeyboardTests i PcViewModelTests; boot DOS 3.30 z lokalnego obrazu w PcDosBootTests. Strzałki i Alt/Ctrl hosta niezmapowane._
