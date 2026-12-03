@@ -1,0 +1,545 @@
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Cpu.I8086.Fpu;
+using WpfApp4.Emu.Devices.Crtc;
+using WpfApp4.Emu.Devices.Fdc;
+using WpfApp4.Emu.Devices.Pc;
+using WpfApp4.Emu.Music.AdLib;
+
+namespace WpfApp4.Emu.Machines.Pc;
+
+/// <summary>
+/// Magistrala IBM PC/AT 5170: pamięć (do 16 MiB gęsto, dalej stronicowana), BIOS 64 KiB lub 256 KiB z mapowaniem pod 4 GiB,
+/// EGA lub CGA/MDA/Hercules, dwa PIC-i 8259 w kaskadzie (IRQ 8-15 przez slave), DMA 8237 x2 (kanały 0-3 i 4-7 z portami stron),
+/// 8042 (klawiatura i mysz PS/2), CMOS RTC, kontroler WD1003 (dwa dyski), FDC 765 (tryb AT), PIT, PPI, COM1, AdLib/Sound Blaster.
+/// Brak (na razie): VGA, NE2000, host PCI i16 ATAPI CD-ROM, zapis stanu (migawka) i głośnik w miksie dźwięku.
+/// </summary>
+// perf-reviewed 2026-12-03: In/Out/Read/Write/Advance bez alokacji i bez LINQ; obsługa portów to switch wzorców (bez Dictionary/foreach na IReadOnlyList),
+// opcjonalne karty sprawdzane przez null; pamięć dense do 16 MiB, reszta w stronach 4 KiB alokowanych leniwie. Brak pomiaru przed/po (klasa nowa);
+// do zrobienia: benchmark Release z tą samą metodą co Cpu6502PerformanceTests, gdy AT dostanie własny test wydajności.
+public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAudioStreamSource
+{
+    private const long MdaCharacterClockHz = 18_432 * 98;
+    public const int MinRamBytes = 512 * 1024;
+    public const int MaxRamBytes = 64 * 1024 * 1024;
+    private const int DenseRamBytes = 16 * 1024 * 1024;
+    private const int RamPageBytes = 4096;
+    private const int PrefillSamples = AdLibOpl2.OutputSampleRate / 10; // 100 ms zapasu
+    private readonly int _ramBytes;
+    private readonly byte[] _ram;
+    private readonly byte[]?[] _extendedRamPages;
+    private readonly string _profileKey;
+    private readonly byte[]? _bios;
+    private readonly byte[]? _egaBios;
+    private readonly long _cpuClockHz;
+    private readonly bool _mdaAdapterPresent;
+    private readonly bool _herculesAdapterPresent;
+    private IPicInterruptTarget? _cpu;
+    private ICoprocessor8087? _fpu;
+    private byte _systemControlPortA;
+    private byte _systemControlPortB;
+    private byte _manufacturingStatus;
+    private byte _cgaModeControl = 0x29;
+    private byte _mdaModeControl = 0x29;
+    private long _pcClockRemainder;
+    private long _cgaClockRemainder;
+    private long _mdaClockRemainder;
+    private long _refreshCycles;
+    private bool _audioPrimed;
+
+    public AtBus(int ramBytes = 2 * 1024 * 1024, string? profile = null, string? cmosStorageDirectory = null, long cpuClockHz = 6_000_000,
+        ReadOnlyMemory<byte>? bios = null, bool egaAdapter = true, ReadOnlyMemory<byte>? egaBios = null, bool adLib = false,
+        bool soundBlaster = false, bool com1 = false, bool serialMouse = false, bool ps2Mouse = false, bool mdaAdapter = false, bool herculesAdapter = false)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(ramBytes, MinRamBytes);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(ramBytes, MaxRamBytes);
+        if (bios is { Length: not (0x10000 or 0x40000) }) throw new ArgumentException("PC BIOS must be exactly 64 KiB or 256 KiB.", nameof(bios));
+        if (egaBios is { Length: < 512 or > 0xA000 }) throw new ArgumentException("Video option ROM must fit C0000h–C9FFFh.", nameof(egaBios));
+        if (serialMouse && !com1) throw new ArgumentException("Mysz szeregowa wymaga COM1.", nameof(serialMouse));
+        _ramBytes = ramBytes;
+        _ram = new byte[Math.Min(ramBytes, DenseRamBytes)];
+        _extendedRamPages = ramBytes > DenseRamBytes ? new byte[(ramBytes - DenseRamBytes + RamPageBytes - 1) / RamPageBytes][] : [];
+        _profileKey = profile ?? "ibm-pc-at";
+        _bios = bios?.ToArray();
+        _egaBios = egaBios?.ToArray();
+        _cpuClockHz = cpuClockHz;
+        _mdaAdapterPresent = mdaAdapter;
+        _herculesAdapterPresent = herculesAdapter;
+
+        InterruptController = new CascadedPic8259();
+        Dma = new AtDmaController();
+        KeyboardController = new Kbc8042(() => InterruptController.RequestIrq(1), () => InterruptController.ClearIrq(1),
+            () => InterruptController.RequestIrq(12), () => InterruptController.ClearIrq(12)) { MouseAttached = ps2Mouse };
+        KeyboardInput = new AtKeyboardConsoleEndpoint(KeyboardController);
+        Cmos = new Cmos146818(() => InterruptController.RequestIrq(8), cpuClockHz, profile, cmosStorageDirectory, installedRamBytes: ramBytes);
+        Cmos.SetPointingDeviceInstalled(ps2Mouse);
+        HardDiskController = new Wd1003Controller(() => InterruptController.RequestIrq(14));
+        HardDriveC = new HardDrive(HardDiskController, "C");
+        HardDriveD = new HardDrive(HardDiskController, "D", 1);
+
+        Pit = new Pit8253();
+        Ppi = new Ppi8255();
+        Ppi.PortBInput = 0;
+        Pit.SetGate(2, false);
+        SetTimer2Status(Pit.Channel2Output);
+        Video = new PcVideo();
+        Video.ConfigureHercules(herculesAdapter);
+        if (mdaAdapter || herculesAdapter) Video.SelectAdapter(true);
+        CgaCrtc = new Crtc6545();
+        MdaCrtc = new Crtc6545();
+        if (egaAdapter) Ega = new EgaAdapter(ReadCgaStatus);
+        Fdc = new Fdc765(new AtFloppyDma(this), () => InterruptController.RequestIrq(6), cpuClockHz, atCompatible: true);
+        // Sound Blaster 2.0 zawiera OPL2, więc przy obu kartach działa jedna instancja (jak w PcBus).
+        if (soundBlaster)
+        {
+            SoundBlaster = new SoundBlaster(PcBus.SoundBlasterPort, PcMachine.ClockHz, new AtSoundBlasterDma(this, PcBus.SoundBlasterDmaChannel),
+                () => InterruptController.RequestIrq(PcBus.SoundBlasterIrq));
+            AdLib = SoundBlaster;
+        }
+        else if (adLib) AdLib = new AdLibOpl2(PcMachine.ClockHz);
+        Post = new PostCodePort();
+        if (com1)
+        {
+            Com1 = new Uart8250(() => InterruptController.RequestIrq(PcBus.Com1Irq), PcMachine.ClockHz, PcBus.Com1BasePort);
+            if (serialMouse)
+            {
+                SerialMouse = new MicrosoftSerialMouse(Com1, PcMachine.ClockHz);
+                Com1.FarSettings = MicrosoftSerialMouse.Format;
+            }
+        }
+
+        Pit.ChannelOutputChanged += OnTimerOutputChanged;
+        Ppi.SetPortCInput(5, Pit.Channel2Output);
+        ConfigureCrtc(CgaCrtc, false);
+        ConfigureCrtc(MdaCrtc, true);
+        KeyboardController.ResetRequested += OnResetRequested;
+    }
+
+    public string Name => "IBM PC/AT 5170 bus";
+    public int RamBytes => _ramBytes;
+    public string MachineKey => _profileKey;
+
+    public bool A20Enabled => (_systemControlPortA & 2) != 0 || KeyboardController.A20Enabled;
+    public Kbc8042 KeyboardController { get; }
+    public AtKeyboardConsoleEndpoint KeyboardInput { get; }
+    public CascadedPic8259 InterruptController { get; }
+
+    /// <summary>Port szeregowy COM1 (null bez karty).</summary>
+    public Uart8250? Com1 { get; }
+
+    /// <summary>Mysz Microsoft na COM1 (null bez portu szeregowego).</summary>
+    public MicrosoftSerialMouse? SerialMouse { get; }
+
+    /// <summary>Wektor przerwania potwierdzony przez PIC i przekazany do CPU (diagnostyka i testy).</summary>
+    public event Action<byte>? InterruptAcknowledged;
+    public AtDmaController Dma { get; }
+    public Cmos146818 Cmos { get; }
+    public Wd1003Controller HardDiskController { get; }
+    /// <summary>Dysk C: (master) na WD1003; obraz montuje sesja maszyny.</summary>
+    public HardDrive HardDriveC { get; }
+    /// <summary>Dysk D: (slave) na tym samym kontrolerze.</summary>
+    public HardDrive HardDriveD { get; }
+    public Pit8253 Pit { get; }
+    public Ppi8255 Ppi { get; }
+    public Fdc765 Fdc { get; }
+    public PcVideo Video { get; }
+    public Crtc6545 CgaCrtc { get; }
+    public Crtc6545 MdaCrtc { get; }
+    public EgaAdapter? Ega { get; }
+    public PostCodePort Post { get; }
+    public bool NmiMasked => Cmos.NmiMasked;
+    public event Action? ResetRequested;
+
+    /// <summary>Układ FM (OPL2) pod 388h/389h: osobna karta AdLib albo - gdy jest Sound Blaster - ta sama instancja co <see cref="SoundBlaster"/>.</summary>
+    public AdLibOpl2? AdLib { get; }
+    public SoundBlaster? SoundBlaster { get; }
+    public int SampleRate => AdLib?.SampleRate ?? AdLibOpl2.OutputSampleRate;
+    /// <summary>Ile razy odbiorca zastał pusty bufor AdLiba i musiał czekać na nowy zapas.</summary>
+    public long AudioUnderruns { get; private set; }
+
+    /// <summary>Wywoływane przed każdym dostępem CPU do urządzenia; maszyna podpina tu synchronizację partii taktów.</summary>
+    public Action? BeforeDeviceAccess { get; set; }
+
+    /// <summary>Próbki kart dźwiękowych (AdLib, a przy SB także DSP). Po opróżnieniu bufora cisza, aż zbierze się 100 ms zapasu.</summary>
+    public int ReadSamples(Span<short> destination)
+    {
+        if (AdLib is null) { destination.Clear(); return 0; }
+        var buffered = AdLib.AudioStats.Buffered;
+        if (_audioPrimed && buffered < destination.Length) { _audioPrimed = false; AudioUnderruns++; }
+        if (!_audioPrimed)
+        {
+            if (buffered < PrefillSamples) { destination.Clear(); return 0; }
+            _audioPrimed = true;
+        }
+        return AdLib.ReadSamples(destination);
+    }
+
+    public void AttachCpu(IPicInterruptTarget cpu) => _cpu = cpu ?? throw new ArgumentNullException(nameof(cpu));
+
+    /// <summary>Koprocesor x87: jego ERROR# idzie na IRQ13 (wejście 5 slave); F0h zdejmuje to żądanie, F1h resetuje układ.</summary>
+    public void AttachCoprocessor(ICoprocessor8087 fpu)
+    {
+        _fpu = fpu ?? throw new ArgumentNullException(nameof(fpu));
+        fpu.UnmaskedErrorRaised += () => InterruptController.RequestIrq(13);
+    }
+
+    public byte Read(uint address)
+    {
+        var a20Enabled = A20Enabled;
+        if (!a20Enabled) address &= ~0x0010_0000u;
+        if (address < (uint)_ram.Length && address - 0xA0000u >= 0x60000u) return _ram[address];
+        if (address >= 0xC0000u)
+        {
+            if (_egaBios is not null && address - 0xC0000u < (uint)_egaBios.Length) return _egaBios[address - 0xC0000u];
+            if (_bios is not null)
+            {
+                var biosBase = uint.MaxValue - (uint)_bios.Length + 1;
+                if (address >= 0x100000u - (uint)_bios.Length && address < 0x100000u)
+                    return _bios[address - (0x100000u - (uint)_bios.Length)];
+                if (!a20Enabled) biosBase &= ~0x0010_0000u;
+                if (address >= biosBase) return _bios[address - biosBase];
+            }
+            if (address < (uint)_ram.Length) return _ram[address];
+            if (address >= DenseRamBytes && address < (uint)_ramBytes)
+            {
+                var offset = (int)(address - DenseRamBytes);
+                var page = _extendedRamPages[offset >> 12];
+                return page is not null ? page[offset & 0xFFF] : (byte)0;
+            }
+            return 0xFF;
+        }
+        if (address >= 0xA0000u)
+        {
+            // Pamięć wideo bywa zależna od stanu urządzeń: dosynchronizuj zaległe takty.
+            BeforeDeviceAccess?.Invoke();
+            if (Ega is not null && address is >= EgaAdapter.ApertureStart and < EgaAdapter.ApertureEnd) return Ega.ReadMemory(address);
+            if (_herculesAdapterPresent && address is >= 0xB0000 and < 0xB8000) return Video.ReadHerculesMemory(address - 0xB0000);
+            if (address is >= 0xB0000 and < 0xB1000) return Video.ReadMonochrome(address - 0xB0000);
+            if (address is >= 0xB8000 and < 0xBC000 && !_mdaAdapterPresent && !_herculesAdapterPresent) return Video.Read(address - 0xB8000);
+            if ((_mdaAdapterPresent || _herculesAdapterPresent) && address is >= 0xB1000 and < 0xC0000) return 0xFF;
+            if (address < (uint)_ram.Length) return _ram[address];
+        }
+        return 0xFF;
+    }
+
+    public void Write(uint address, byte value)
+    {
+        var a20Enabled = A20Enabled;
+        if (!a20Enabled) address &= ~0x0010_0000u;
+        if (address < (uint)_ram.Length && address - 0xA0000u >= 0x60000u) { _ram[address] = value; return; }
+        if (address is >= 0xA0000 and < 0xC0000) BeforeDeviceAccess?.Invoke();
+        if (Ega is not null && address is >= EgaAdapter.ApertureStart and < EgaAdapter.ApertureEnd) { Ega.WriteMemory(address, value); return; }
+        if (_egaBios is not null && address >= 0xC0000 && address - 0xC0000 < _egaBios.Length) return;
+        if ((_mdaAdapterPresent || _herculesAdapterPresent) && address is >= 0xB8000u and < 0xC0000u) return;
+        if (_mdaAdapterPresent && !_herculesAdapterPresent && address is >= 0xB1000u and < 0xB8000u) return;
+        if (_herculesAdapterPresent && address is >= 0xB0000 and < 0xB8000) { Video.SelectAdapter(true, MdaCrtc.StartAddress); Video.WriteHerculesMemory(address - 0xB0000, value); return; }
+        if (address is >= 0xB0000 and < 0xB1000) { Video.SelectAdapter(true, MdaCrtc.StartAddress); Video.WriteMonochrome(address - 0xB0000, value); return; }
+        if (address is >= 0xB8000 and < 0xBC000 && !_mdaAdapterPresent && !_herculesAdapterPresent) { Video.Write(address - 0xB8000, value); return; }
+        if (_bios is not null)
+        {
+            var biosBase = uint.MaxValue - (uint)_bios.Length + 1;
+            if (address >= 0x100000u - (uint)_bios.Length && address < 0x100000u) return;
+            if (!a20Enabled) biosBase &= ~0x0010_0000u;
+            if (address >= biosBase) return;
+        }
+        if (address < (uint)_ram.Length) { _ram[address] = value; return; }
+        if (address >= DenseRamBytes && address < (uint)_ramBytes)
+        {
+            var offset = (int)(address - DenseRamBytes);
+            var page = _extendedRamPages[offset >> 12] ??= new byte[RamPageBytes];
+            page[offset & 0xFFF] = value;
+        }
+    }
+
+    public byte In(ushort port)
+    {
+        BeforeDeviceAccess?.Invoke();
+        return InCore(port);
+    }
+
+    private byte InCore(ushort port)
+    {
+        if ((_mdaAdapterPresent || _herculesAdapterPresent) && port is >= 0x3D0 and <= 0x3DF) return 0xFF;
+        return port switch
+        {
+            0x60 or 0x64 => KeyboardController.In(port),
+            0x70 or 0x71 => Cmos.In(port),
+            0x80 => _manufacturingStatus,
+            // EGA/VGA pracuje w trybie kolorowym (3Dx): porty monochromatyczne 3Bx nie odpowiadają.
+            0x3B4 or 0x3B5 or 0x3BA when Ega is not null => 0xFF,
+            0x3B4 => MdaCrtc.SelectedRegister,
+            0x3B5 => MdaCrtc.In(1),
+            0x3BA when _herculesAdapterPresent => (byte)(ReadMdaStatus() | (MdaCrtc.VSync ? 0 : 0x80)),
+            0x3BA => ReadMdaStatus(),
+            >= 0x1F0 and <= 0x1F7 or 0x3F6 => HardDiskController.In(port),
+            0x3F4 or 0x3F5 or 0x3F7 => Fdc.In(port),
+            >= 0x40 and <= 0x43 => Pit.In(port),
+            0x61 => (byte)((_systemControlPortB & 0x0F) | (Ppi.PortBInput & 0xF0)),
+            0x62 => Ppi.In(2),
+            0x63 => Ppi.In(3),
+            >= 0x3C0 and <= 0x3CF or 0x3D4 or 0x3D5 or 0x3DA when Ega is not null => Ega.In(port),
+            0x3D4 => CgaCrtc.SelectedRegister,
+            0x3D5 => CgaCrtc.In(1),
+            0x3DA => ReadCgaStatus(),
+            0x20 or 0x21 or 0xA0 or 0xA1 => InterruptController.In(port),
+            <= 0x0F or >= 0x80 and <= 0x8F or >= 0xC0 and <= 0xDF => Dma.In(port),
+            0x92 => _systemControlPortA,
+            _ when AdLib is not null && Handles(AdLib, port) => AdLib.In(port),
+            _ when Com1 is not null && Handles(Com1, port) => Com1.In(port),
+            _ => 0xFF
+        };
+    }
+
+    public void Out(ushort port, byte value)
+    {
+        BeforeDeviceAccess?.Invoke();
+        OutCore(port, value);
+    }
+
+    private void OutCore(ushort port, byte value)
+    {
+        if ((_mdaAdapterPresent || _herculesAdapterPresent) && port is >= 0x3D0 and <= 0x3DF) return;
+        switch (port)
+        {
+            case 0x60 or 0x64: KeyboardController.Out(port, value); break;
+            case 0x70 or 0x71: Cmos.Out(port, value); break;
+            case 0x80:
+                _manufacturingStatus = value;
+                Post.Out(port, value);
+                break;
+            case 0xF0: InterruptController.ClearIrq(13); break; // kasuje zajętość/błąd 80287 (BIOS: OUT F0h,0 przed INT 2)
+            case 0xF1: _fpu?.Reset(); InterruptController.ClearIrq(13); break; // RESET 80287
+            case >= 0x1F0 and <= 0x1F7 or 0x3F6: HardDiskController.Out(port, value); break;
+            case 0x3F2 or 0x3F4 or 0x3F5 or 0x3F7: Fdc.Out(port, value); break;
+            case >= 0x40 and <= 0x43:
+                Pit.Out(port, value);
+                if ((port & 3) is 2 or 3) Ppi.SetPortCInput(5, Pit.Channel2Output);
+                break;
+            case 0x61:
+                _systemControlPortB = (byte)(value & 0x0F);
+                Ppi.Out(1, value);
+                Pit.SetGate(2, (value & 0x01) != 0);
+                break;
+            case 0x62: Ppi.Out(2, value); break;
+            case 0x63: Ppi.Out(3, value); break;
+            case >= 0x3C0 and <= 0x3CF or 0x3D4 or 0x3D5 or 0x3DA when Ega is not null: Ega.Out(port, value); break;
+            case 0x3D4 or 0x3D5: CgaCrtc.Out((ushort)(port - 0x3D4), value); break;
+            case 0x3D8 when _mdaAdapterPresent || _herculesAdapterPresent: break;
+            case 0x3D9 when _mdaAdapterPresent || _herculesAdapterPresent: break;
+            case 0x3D8:
+                _cgaModeControl = value;
+                Video.SetCgaMode(value);
+                Video.SetCgaBlinkEnabled((value & 0x20) != 0);
+                Video.SetVideoEnabled(false, (value & 0x08) != 0);
+                break;
+            case 0x3D9: Video.SetCgaColorSelect(value); break;
+            case 0x3B4 or 0x3B5 or 0x3B8 when !_mdaAdapterPresent && !_herculesAdapterPresent && Ega is not null: break;
+            case 0x3BF when _herculesAdapterPresent: Video.SetHerculesConfiguration(value); break;
+            case 0x3B8:
+                _mdaModeControl = (byte)(value & (_herculesAdapterPresent ? 0x2F : 0x2D));
+                Video.SetHerculesMode(_herculesAdapterPresent && (_mdaModeControl & 0x02) != 0);
+                Video.SelectAdapter(true, MdaCrtc.StartAddress);
+                Video.SetMonochromeBlinkEnabled((value & 0x20) != 0);
+                Video.SetVideoEnabled(true, (value & 0x08) != 0);
+                break;
+            case 0x3B4 or 0x3B5:
+                Video.SelectAdapter(true, MdaCrtc.StartAddress);
+                MdaCrtc.Out((ushort)(port - 0x3B4), value);
+                Video.SetStartAddress(MdaCrtc.StartAddress);
+                break;
+            case 0x20 or 0x21 or 0xA0 or 0xA1: InterruptController.Out(port, value); break;
+            case <= 0x0F or >= 0x80 and <= 0x8F or >= 0xC0 and <= 0xDF: Dma.Out(port, value); break;
+            case 0x92:
+                _systemControlPortA = (byte)(value & 0xFE);
+                if ((value & 1) != 0) ResetRequested?.Invoke();
+                break;
+            case var _ when AdLib is not null && Handles(AdLib, port): AdLib.Out(port, value); break;
+            case var _ when Com1 is not null && Handles(Com1, port): Com1.Out(port, value); break;
+        }
+    }
+
+    /// <summary>Port należy do urządzenia? Indeksowa pętla: bez enumeratora (alokacji) na gorącej ścieżce.</summary>
+    private static bool Handles(IPortMapped device, ushort port)
+    {
+        var ranges = device.Ports;
+        for (var index = 0; index < ranges.Count; index++)
+        {
+            if (ranges[index].Contains(port)) return true;
+        }
+        return false;
+    }
+
+    public ushort InWord(ushort port)
+    {
+        if (port is >= 0x1F0 and <= 0x1F7)
+        {
+            BeforeDeviceAccess?.Invoke();
+            return HardDiskController.InWord(port);
+        }
+        return (ushort)(In(port) | (In(unchecked((ushort)(port + 1))) << 8));
+    }
+
+    public void OutWord(ushort port, ushort value)
+    {
+        if (port is >= 0x1F0 and <= 0x1F7)
+        {
+            BeforeDeviceAccess?.Invoke();
+            HardDiskController.OutWord(port, value);
+            return;
+        }
+        Out(port, (byte)value);
+        Out(unchecked((ushort)(port + 1)), (byte)(value >> 8));
+    }
+
+    public void Reset()
+    {
+        _systemControlPortA = 0;
+        _systemControlPortB = 0;
+        _manufacturingStatus = 0;
+        _mdaModeControl = 0x29;
+        KeyboardController.Reset();
+        KeyboardInput.Reset();
+        Cmos.Reset();
+        Cmos.SetMonochromeDisplay(_mdaAdapterPresent || _herculesAdapterPresent);
+        HardDiskController.Reset();
+        Pit.Reset();
+        Ppi.Reset();
+        Ppi.PortBInput = 0;
+        Pit.SetGate(2, false);
+        SetTimer2Status(Pit.Channel2Output);
+        Fdc.Reset();
+        Post.Reset();
+        Video.Reset();
+        Video.ConfigureHercules(_herculesAdapterPresent);
+        if (_mdaAdapterPresent || _herculesAdapterPresent) Video.SelectAdapter(true);
+        Ega?.Reset();
+        CgaCrtc.Reset();
+        MdaCrtc.Reset();
+        _cgaModeControl = 0x29;
+        _pcClockRemainder = _cgaClockRemainder = _mdaClockRemainder = 0;
+        _refreshCycles = 0;
+        Ppi.SetPortCInput(5, Pit.Channel2Output);
+        ConfigureCrtc(CgaCrtc, false);
+        ConfigureCrtc(MdaCrtc, true);
+        InterruptController.Reset();
+        _fpu?.Reset();
+        Dma.Reset();
+        AdLib?.Reset();
+        Com1?.Reset();
+        SerialMouse?.Reset();
+    }
+
+    /// <summary>Przesuwa urządzenia o <paramref name="cycles"/> taktów zegara CPU (6 MHz); PIT, PPI i karty działają na zegarze PC 4,77 MHz.</summary>
+    public void Advance(long cycles)
+    {
+        var scaled = cycles * PcMachine.ClockHz + _pcClockRemainder;
+        var pcCycles = scaled / _cpuClockHz;
+        _pcClockRemainder = scaled % _cpuClockHz;
+        KeyboardController.Advance(cycles);
+        KeyboardInput.Advance(cycles);
+        Cmos.Advance(cycles);
+        HardDiskController.Advance(cycles);
+        Pit.Advance(pcCycles);
+        Ppi.Advance(pcCycles);
+        AdvanceRefreshToggle(cycles);
+        Ega?.Advance(pcCycles);
+        AdLib?.Advance(pcCycles); // SB jest tym samym obiektem
+        Fdc.Advance(cycles);
+        Com1?.Advance(cycles);
+        SerialMouse?.Advance(cycles);
+        InterruptController.Advance(cycles);
+        Dma.Advance(cycles);
+        if (_cpu is { CanAcceptMaskableInterrupt: true } cpu && InterruptController.TryAcknowledge(out var vector))
+        {
+            cpu.RaiseMaskableInterrupt(vector);
+            InterruptAcknowledged?.Invoke(vector);
+        }
+        // CGA: 3 takty znaku na 8 taktów zegara bazowego; MDA: znak 98 kropek przy 18,432 MHz.
+        var cgaClocks = pcCycles / 8 * 3;
+        var cgaRemainder = _cgaClockRemainder + pcCycles % 8 * 3;
+        cgaClocks += cgaRemainder / 8;
+        _cgaClockRemainder = cgaRemainder % 8;
+        var mdaClocks = pcCycles / PcMachine.ClockHz * MdaCharacterClockHz;
+        var mdaRemainder = _mdaClockRemainder + pcCycles % PcMachine.ClockHz * MdaCharacterClockHz;
+        mdaClocks += mdaRemainder / PcMachine.ClockHz;
+        _mdaClockRemainder = mdaRemainder % PcMachine.ClockHz;
+        if (cgaClocks > 0) CgaCrtc.Advance(cgaClocks);
+        if (mdaClocks > 0) MdaCrtc.Advance(mdaClocks);
+    }
+
+    // Impuls resetu z 8042 (FEh) resetuje system; klawiatura po nim robi BAT i wysyła AAh (BIOS po AEh czeka na ten bajt).
+    private void OnResetRequested()
+    {
+        KeyboardController.SignalKeyboardBat();
+        ResetRequested?.Invoke();
+    }
+
+    private void OnTimerOutputChanged(int channel, bool output)
+    {
+        // 8259 w trybie zboczowym trzyma IRR tylko, dopóki linia IR jest wysoka: spadek OUT0 kasuje niezgłoszone jeszcze IRQ0.
+        if (channel == 0)
+        {
+            if (output) InterruptController.RequestIrq(0);
+            else InterruptController.ClearIrq(0);
+        }
+        if (channel == 2)
+        {
+            Ppi.SetPortCInput(5, output);
+            SetTimer2Status(output);
+        }
+    }
+
+    // Port 61h bit 4 w AT to sprzętowy przerzutnik odświeżania DRAM (~15,085 µs), niezależny od PIT.
+    private void AdvanceRefreshToggle(long cpuCycles)
+    {
+        _refreshCycles += cpuCycles * 1_000_000_000L;
+        var period = _cpuClockHz * 15_085L;
+        var toggles = _refreshCycles / period;
+        _refreshCycles %= period;
+        if ((toggles & 1) != 0) Ppi.PortBInput ^= 0x10;
+    }
+
+    private void SetTimer2Status(bool high) =>
+        Ppi.PortBInput = (byte)((Ppi.PortBInput & ~0x20) | (high ? 0x20 : 0));
+
+    private byte ReadCgaStatus() => (byte)(((_cgaModeControl & 0x08) == 0 || !CgaCrtc.DisplayEnable ? 0x01 : 0) | (CgaCrtc.VerticalRetraceStatus ? 0x08 : 0));
+
+    private byte ReadMdaStatus() => (byte)((MdaCrtc.HSync ? 0x01 : 0) | ((_mdaModeControl & 0x08) != 0 && MdaCrtc.DisplayEnable ? 0x08 : 0));
+
+    private static void ConfigureCrtc(Crtc6545 crtc, bool monochrome)
+    {
+        ReadOnlySpan<byte> registers = monochrome
+            ? [0x61, 0x50, 0x52, 0x0F, 0x19, 0x06, 0x19, 0x19, 0x02, 0x0D, 0x0B, 0x0C, 0, 0, 0, 0]
+            : [0x71, 0x50, 0x5A, 0x0A, 0x1F, 0x06, 0x19, 0x1C, 0x02, 0x07, 0x06, 0x07, 0, 0, 0, 0];
+        for (var i = 0; i < registers.Length; i++) { crtc.Out(0, (byte)i); crtc.Out(1, registers[i]); }
+    }
+
+    /// <summary>Kanał DMA Sound Blastera (8-bitowy, domyślnie 1): bajt z pamięci spod adresu kontrolera DMA AT.</summary>
+    private sealed class AtSoundBlasterDma(AtBus bus, int channel) : ISoundBlasterDma
+    {
+        public bool ReadByte(out byte value, out bool terminalCount)
+        {
+            value = 0;
+            if (!bus.Dma.TryNextAddress(channel, out var address, out terminalCount)) return false;
+            value = bus.Read(address);
+            return true;
+        }
+    }
+
+    /// <summary>Kanał 2 DMA (FDC) w trybie AT: adres ze strony i licznika 8237.</summary>
+    private sealed class AtFloppyDma(AtBus bus) : IFdcDma
+    {
+        public bool Write(byte value, out bool terminalCount)
+        {
+            if (!bus.Dma.TryNextAddress(2, out var address, out terminalCount)) return false;
+            bus.Write(address, value);
+            return true;
+        }
+
+        public bool Read(out byte value, out bool terminalCount)
+        {
+            if (!bus.Dma.TryNextAddress(2, out var address, out terminalCount)) { value = 0; return false; }
+            value = bus.Read(address);
+            return true;
+        }
+    }
+}

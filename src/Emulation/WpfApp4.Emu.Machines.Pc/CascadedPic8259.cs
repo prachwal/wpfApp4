@@ -1,0 +1,89 @@
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Devices.Pc;
+
+namespace WpfApp4.Emu.Machines.Pc;
+
+// perf-reviewed 2026-12-03: dwa Pic8259 w polach, bez alokacji; Advance/TryAcknowledge wołane raz na krok maszyny, bez LINQ. Brak pomiaru przed/po (klasa nowa).
+public sealed class CascadedPic8259 : IPortMapped
+{
+    private readonly Pic8259 _master = new();
+    private readonly Pic8259 _slave = new(0x70);
+
+    public string Name => "Dual Intel 8259A PIC";
+    public bool InterruptPending
+    {
+        get
+        {
+            SynchronizeCascadeRequest();
+            return _master.InterruptPending;
+        }
+    }
+
+    public Pic8259 Master => _master;
+    public Pic8259 Slave => _slave;
+    public IReadOnlyList<PortRange> Ports { get; } = [new(0x20, 0x21), new(0xA0, 0xA1)];
+
+    public void RequestIrq(int irq)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(irq);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(irq, 16);
+        if (irq < 8) _master.RequestIrq(irq);
+        else _slave.RequestIrq(irq - 8);
+        SynchronizeCascadeRequest();
+    }
+
+    /// <summary>Zdejmuje żądanie IRQ (linia poziomowa, np. bufor 8042 już odczytany).</summary>
+    public void ClearIrq(int irq)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(irq);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(irq, 16);
+        if (irq < 8) _master.SetIrqRequest(irq, false);
+        else _slave.SetIrqRequest(irq - 8, false);
+        SynchronizeCascadeRequest();
+    }
+
+    public bool TryAcknowledge(out byte vector)
+    {
+        SynchronizeCascadeRequest();
+        if (!_master.TryAcknowledge(out vector)) return false;
+        if (vector == _master.VectorBase + 2 && _slave.TryAcknowledge(out var slaveVector))
+            vector = slaveVector;
+        SynchronizeCascadeRequest();
+        return true;
+    }
+
+    public byte In(ushort port)
+    {
+        SynchronizeCascadeRequest();
+        return port switch
+        {
+            0x20 or 0x21 => _master.In(port),
+            0xA0 or 0xA1 => _slave.In(port),
+            _ => 0xFF
+        };
+    }
+
+    public void Out(ushort port, byte value)
+    {
+        switch (port)
+        {
+            case 0x20 or 0x21: _master.Out(port, value); break;
+            case 0xA0 or 0xA1: _slave.Out(port, value); break;
+        }
+        SynchronizeCascadeRequest();
+    }
+
+    public void Reset()
+    {
+        _master.Reset();
+        _slave.Reset();
+    }
+
+    public void Advance(long cycles)
+    {
+        _master.Advance(cycles);
+        _slave.Advance(cycles);
+    }
+
+    private void SynchronizeCascadeRequest() => _master.SetIrqRequest(2, _slave.InterruptPending);
+}

@@ -9,15 +9,15 @@ Według dokumentacji wpf-app plan AT02-AT13 jest otwarty. BIOS w `wpf-app/roms/i
 
 ## Rozpoznanie
 
-- [ ] **T14.01** Przeczytany kod i testy źródłowe; zależności przypisane do istniejących typów w wpfApp4 (nic nie powielamy).
-- [ ] **T14.02** `import_drift` przejrzany dla współdzielonych projektów, których używa zadanie. Żaden różniący się plik nie jest nadpisywany wersją z wpf-app.
+- [x] **T14.01** Przeczytany kod i testy źródłowe; zależności przypisane do istniejących typów w wpfApp4 (nic nie powielamy). — _dowód: Przeczytany kod 80286 z wpf-app (14 plików, 5088 linii) i testy; zależności przypisane do istniejących typów (RmOperand, ICoprocessor8087, Fpu80287 z Cpu.I8086 użyte ponownie); docs/import/T14-core.md._
+- [x] **T14.02** `import_drift` przejrzany dla współdzielonych projektów, których używa zadanie. Żaden różniący się plik nie jest nadpisywany wersją z wpf-app. — _dowód: import_drift dla Cpu.I8086: 18 identycznych, 0 różnych, 0 tylko w wpfApp4; żaden różniący się plik nie został nadpisany._
 - [ ] **T14.03** Lista potrzebnych ROM-ów z rozmiarem i CRC32; pliki tylko lokalnie w `roms/`. Brak ROM-u lub praw do niego zapisany jako blokada.
 
 ## Rdzeń
 
-- [ ] **T14.04** Rdzeń PC/AT przeniesiony do `src/Emulation/` (namespace `WpfApp4.*`), dodany do `WpfApp4.slnx`; wersje pakietów tylko w `Directory.Packages.props`.
+- [x] **T14.04** Rdzeń PC/AT przeniesiony do `src/Emulation/` (namespace `WpfApp4.*`), dodany do `WpfApp4.slnx`; wersje pakietów tylko w `Directory.Packages.props`. — _dowód: Projekt src/Emulation/WpfApp4.Emu.Cpu.I80286 (namespace WpfApp4.*) w WpfApp4.slnx, wersje pakietów bez zmian; commit 79ca374._
 - [ ] **T14.05** Zmiany w projektach współdzielonych są tylko dodające, w osobnym commicie, a testy wszystkich maszyn z nich korzystających pozostają zielone.
-- [ ] **T14.06** Testy źródłowe przeniesione do `tests/` w xUnit; pominięte testy wypisane z powodem.
+- [x] **T14.06** Testy źródłowe przeniesione do `tests/` w xUnit; pominięte testy wypisane z powodem. — _dowód: tests/Emulation/WpfApp4.Emu.Cpu.I80286.Tests: 114 przechodzi, 1 pominięty (SingleStep: brak wektorów 286 lokalnie); QueueProbeTests w projekcie 8086 (używa tylko 8086), opisane w docs/import/T14-core.md._
 - [ ] **T14.07** Test na prawdziwym ROM-ie: boot do znaku zachęty i polecenie z wynikiem; pomija się, gdy pliku brak.
 - [ ] **T14.08** (bramka) `import_verify` zielone po przeniesieniu rdzenia (przed pracą nad UI).
 
@@ -45,8 +45,8 @@ Według dokumentacji wpf-app plan AT02-AT13 jest otwarty. BIOS w `wpf-app/roms/i
 - [ ] **T14.19** 80286 z trybem chronionym i testami zgodności.
 - [ ] **T14.20** Magistrala AT, kontroler 8042, CMOS RTC, WD1003.
 - [ ] **T14.21** VGA z VGABIOS (licencja sprawdzona).
-- [ ] **T14.22** Otwarte punkty AT z wpf-app przejrzane i spisane jako braki.
+- [x] **T14.22** Otwarte punkty AT z wpf-app przejrzane i spisane jako braki. — _dowód: Otwarte punkty AT z wpf-app spisane w docs/import/T14-core.md sekcja 6: tabela cykli (AT01), PMODE/PMODE2 na prawdziwym sprzęcie (AT02, AT03 zablokowane), AT09–AT14 (maszyna, BIOS, UI, MCP, programy)._
 
 ## Dodane w trakcie
 
-- [ ] **T14.23** Dokończyć testy z T10, które zależą od 286: Fpu80287Tests, Cpu80286LoadAllTests, QueueProbeTests, CpuDifferential8086Vs286Tests.
+- [x] **T14.23** Dokończyć testy z T10, które zależą od 286: Fpu80287Tests, Cpu80286LoadAllTests, QueueProbeTests, CpuDifferential8086Vs286Tests. — _dowód: Fpu80287Tests 26/26, Cpu80286LoadAllTests 1/1, CpuDifferential8086Vs286Tests 5/5 w Emu.Cpu.I80286.Tests; QueueProbeTests przeniesiony do projektu 8086 (bramka WPFAPP_QPROBE)._
