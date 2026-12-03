@@ -84,6 +84,17 @@ public sealed class ChipDemosViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Catalog_ListsAtariFamilyWithoutUiChanges()
+    {
+        // Demonstracje ANTIC, GTIA, POKEY i POKEY audio (etap 3d) pojawiają się z ChipDemoCatalog.CreateAll() bez zmian w widoku.
+        ChipDemosViewModel viewModel = Create();
+        string[] atariIds = ["atari.antic", "atari.gtia", "atari.pokey", "atari.pokey.audio", "regs.antic", "regs.gtia", "regs.pokey"];
+
+        viewModel.Catalog.Select(demo => demo.Id).Should().Contain(atariIds);
+        viewModel.Catalog.Count.Should().Be(ChipDemoCatalog.CreateAll().Count);
+    }
+
+    [Fact]
     public async Task Check_RunsTheVerdictOnce_AndKeepsIt()
     {
         ChipDemosViewModel viewModel = Create();

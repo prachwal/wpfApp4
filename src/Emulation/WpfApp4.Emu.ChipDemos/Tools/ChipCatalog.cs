@@ -8,6 +8,7 @@ using WpfApp4.Emu.Devices.Pia;
 using WpfApp4.Emu.Devices.Sid;
 using WpfApp4.Emu.Devices.Via6522;
 using WpfApp4.Emu.Devices.VicII;
+using WpfApp4.Emu.Machines.Atari800.Chips;
 using WpfApp4.Emu.Music.AdLib;
 
 namespace WpfApp4.Emu.ChipDemos.Tools;
@@ -27,6 +28,11 @@ public static class ChipCatalog
     private static readonly RegisterInfo[] CovoxRegisters = [new("DAC", 0, RegisterAccess.WriteOnly)];
     private static readonly RegisterInfo[] AyRegisters = Enumerable.Range(0, 16).Select(static offset => new RegisterInfo($"R{offset:X2}", offset, RegisterAccess.ReadWrite)).ToArray();
     private static readonly RegisterInfo[] OplRegisters = [new("ADDR/STATUS", 0, RegisterAccess.WriteOnly), new("DATA", 1, RegisterAccess.WriteOnly)];
+    // Atari 800 (T13.12): zapisy są WriteOnly, bo układ nie zwraca wartości zapisanych; odczyt daje stan wejść lub 0xFF.
+    // SKCTL (zapis) nie ma wpisu: ma ten sam adres co SKSTAT (odczyt), a tester sprawdza jeden kierunek na adres.
+    private static readonly RegisterInfo[] AnticRegisters = [new("DMACTL", 0, RegisterAccess.WriteOnly), new("CHACTL", 1, RegisterAccess.WriteOnly), new("DLISTL", 2, RegisterAccess.WriteOnly), new("DLISTH", 3, RegisterAccess.WriteOnly), new("CHBASE", 9, RegisterAccess.WriteOnly), new("WSYNC", 0xA, RegisterAccess.Strobe), new("VCOUNT", 0xB, RegisterAccess.ReadOnly), new("NMIEN", 0xE, RegisterAccess.WriteOnly), new("NMIST", 0xF, RegisterAccess.ReadOnly)];
+    private static readonly RegisterInfo[] GtiaRegisters = [new("TRIG0", 0x10, RegisterAccess.ReadOnly), new("PAL", 0x14, RegisterAccess.ReadOnly), new("COLPF0", 0x16, RegisterAccess.WriteOnly), new("COLBK", 0x1A, RegisterAccess.WriteOnly), new("PRIOR", 0x1B, RegisterAccess.WriteOnly), new("CONSOL", 0x1F, RegisterAccess.ReadOnly)];
+    private static readonly RegisterInfo[] PokeyRegisters = [new("AUDF1", 0, RegisterAccess.WriteOnly), new("AUDC1", 1, RegisterAccess.WriteOnly), new("AUDF2", 2, RegisterAccess.WriteOnly), new("AUDC2", 3, RegisterAccess.WriteOnly), new("AUDCTL", 8, RegisterAccess.WriteOnly), new("KBCODE", 9, RegisterAccess.ReadOnly), new("RANDOM", 0xA, RegisterAccess.ReadOnly), new("IRQST", 0xE, RegisterAccess.ReadOnly), new("SKSTAT", 0xF, RegisterAccess.ReadOnly)];
     private static readonly RegisterInfo[] SbRegisters = [new("RESET", 6, RegisterAccess.WriteOnly), new("READ", 0xA, RegisterAccess.ReadOnly), new("WRITE/STATUS", 0xC, RegisterAccess.ReadOnly)];
 
     private static readonly RegisterInfo[] CiaRegisters = [new("PRA",0,RegisterAccess.ReadWrite),new("PRB",1,RegisterAccess.ReadWrite),new("DDRA",2,RegisterAccess.ReadWrite,0xFF,true),new("DDRB",3,RegisterAccess.ReadWrite,0xFF,true),new("TALO",4,RegisterAccess.ReadWrite),new("TAHI",5,RegisterAccess.ReadWrite),new("TBLO",6,RegisterAccess.ReadWrite),new("TBHI",7,RegisterAccess.ReadWrite),new("TOD10",8,RegisterAccess.ReadWrite),new("TODSEC",9,RegisterAccess.ReadWrite),new("TODMIN",10,RegisterAccess.ReadWrite),new("TODHR",11,RegisterAccess.ReadWrite),new("SDR",12,RegisterAccess.ReadWrite),new("ICR",13,RegisterAccess.Strobe),new("CRA",14,RegisterAccess.ReadWrite),new("CRB",15,RegisterAccess.ReadWrite)];
@@ -56,7 +62,10 @@ public static class ChipCatalog
         Device("covox", "Covox", "IBM PC", 4_410_000, static () => new Covox(4_410_000), d => ChipBus.Custom(d, static _ => 0xFF, (_, value) => ((Covox)d).Write(value)), CovoxRegisters),
         Memory("ay8910", "AY-3-8910", "MSX / Amstrad CPC", Ay38910.DefaultClockHz, static () => new Ay38910(), AyRegisters),
         Ports("opl2", "AdLib OPL2 (YM3812)", "IBM PC", 4_772_727, static () => new AdLibOpl2(4_772_727), 0x388, OplRegisters),
-        Ports("soundblaster", "Sound Blaster 2.0", "IBM PC", 4_772_727, static () => new SoundBlaster(4_772_727, NullSoundBlasterDma.Instance, static () => { }), 0x220, SbRegisters),
+        Memory("antic", "ANTIC", "Atari 800", AtariPokey.NtscClockHz, static () => new AtariAntic(static _ => 0, new AtariGtia()), AnticRegisters),
+        Memory("gtia", "GTIA", "Atari 800", AtariPokey.NtscClockHz, static () => new AtariGtia(), GtiaRegisters),
+        Memory("pokey", "POKEY", "Atari 800", AtariPokey.NtscClockHz, static () => new AtariPokey(), PokeyRegisters),
+        Ports("soundblaster","Sound Blaster 2.0", "IBM PC", 4_772_727, static () => new SoundBlaster(4_772_727, NullSoundBlasterDma.Instance, static () => { }), 0x220, SbRegisters),
     ];
 
     private static ChipCatalogEntry Memory(string id, string name, string group, long clock, Func<IMemoryMapped> create, IReadOnlyList<RegisterInfo> registers, Func<IDevice, bool>? irq = null) => new(id, name, group, clock, create, d => ChipBus.Memory((IMemoryMapped)d), registers, irq);

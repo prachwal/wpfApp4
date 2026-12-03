@@ -383,3 +383,44 @@ Moduł: nowy test `Catalog_ListsC64FamilyWithoutUiChanges` (`WpfApp4.Modules.Chi
 - `WpfApp4.Tests` z filtrem `McpServer|ModuleLoader|DependencyInjection`: 95 zaliczonych.
 - Nie sprawdzono: uruchomienie aplikacji i MCP `chip_demos` na żywo (zgodnie z zadaniem), `import_verify`.
 - Hot path: nowy kod to demonstracje (poza pętlą emulatora) i stała `T2BitCycles`. Bez nowych pomiarów i bez markerów `perf-reviewed`.
+
+## 12. Status etapu 3d (T13.12): rodzina Atari 800
+
+Zakres: demonstracje ANTIC, GTIA, POKEY i POKEY audio na układach z wpfApp4 (`Machines.Atari800/Chips`, `Devices.Pokey`). Źródło w wpf-app nie było kopiowane jako całość; przeniesiono cztery pliki demonstracji i ich testy.
+
+**Przeniesiono:**
+
+| Demonstracja | Id | Plik w wpfApp4 | Testy |
+| :--- | :--- | :--- | :--- |
+| ANTIC, 14 trybów listy wyświetlania | `atari.antic` | `Demos/AtariAnticDemo.cs` | `AtariChipDemoTests` (`DedicatedChipDemoPasses`, `AnticDemoProvidesAllDisplayModesAndRefreshesFrame`) |
+| GTIA, test podstawowy | `atari.gtia` | `Demos/AtariChipDemo.cs` (`"gtia"`) | `DedicatedChipDemoPasses`; `GtiaModeChoiceUpdatesFrameAndSurvivesReset` pominięta (patrz niżej) |
+| POKEY, klawiatura i Shift | `atari.pokey` | `Demos/AtariChipDemo.cs` (`"pokey"`) | `DedicatedChipDemoPasses`, `GtiaDemoProvidesFrameAndPokeyDemoProvidesAudio` |
+| POKEY, cztery kanały audio | `atari.pokey.audio` | `Demos/AtariPokeyAudioDemo.cs` | `DedicatedChipDemoPasses` |
+
+Testery rejestrów (`ChipCatalog`, po jednym wpisie na układ, id `regs.antic`, `regs.gtia`, `regs.pokey`): ANTIC (DMACTL, DLISTL/H, CHBASE, WSYNC, VCOUNT, NMIEN, NMIST), GTIA (TRIG0, PAL, COLPF0, COLBK, PRIOR, CONSOL), POKEY (AUDF1, AUDC1, AUDF2, AUDC2, AUDCTL, KBCODE, RANDOM, IRQST, SKSTAT). Zapis SKCTL nie jest testowany, bo ma ten sam adres co SKSTAT.
+
+Test `Catalog_ListsAtariFamilyWithoutUiChanges` (`WpfApp4.Modules.ChipDemos.Tests`) sprawdza, że cztery demonstracje i trzy testery są w katalogu bez zmian w widoku.
+
+**Różnice API (wpf-app → wpfApp4):**
+
+- Nazwy typów i sygnatury, których używają demonstracje, są zgodne: `AtariAntic(Func<ushort,byte>, AtariGtia, bool pal, ...)`, `AtariGtia`, `AtariPokey` (`Read`, `Write`, `Advance`, `ReadSamples`, `SetKey`, `ReadAudioRegister`), stałe `CyclesPerLine`, `Width`, `Height`, `PalClockHz`, `NtscClockHz`.
+- Przestrzenie nazw: wpf-app `WpfApp.Emu.Chips.Atari` → wpfApp4 `WpfApp4.Emu.Machines.Atari800.Chips` (ANTIC, GTIA, POKEY; RootNamespace projektu `Devices.Pokey` to też `Machines.Atari800.Chips`).
+- ANTIC i GTIA są w wpfApp4 publicznymi typami z publicznym konstruktorem, więc demonstracje tworzą własne instancje. **Nie zmieniano `Machines.Atari800`** (ani pliku, ani zachowania). Nie było potrzeby dodawać dostępu.
+- Różnica zachowania: `AtariPalette.cs` w wpfApp4 ma inną paletę niż w wpf-app (poziomy luminancji `luminance / 15` zamiast `0.22 + 0.045·L`, nasycenie 0.28 zamiast 0.72, wzór YIQ dla NTSC, `Gray()` z ograniczeniem do 255). Efekt: `GtiaModeChoiceUpdatesFrameAndSurvivesReset` daje dla GTIA 9 cztery kolory zamiast szesnastu. Test pominięto (`Skip` z powodem); asercje nie zmieniano. Do decyzji: która paleta jest właściwa, i wtedy przywrócić test.
+- Zależności projektu `WpfApp4.Emu.ChipDemos`: dodano referencje do `WpfApp4.Emu.Machines.Atari800` i `WpfApp4.Emu.Devices.Pokey`. Nie ma cyklu (żaden z nich nie zależy od ChipDemos).
+
+**Pominięte:**
+
+- Test `GtiaModeChoiceUpdatesFrameAndSurvivesReset` (patrz wyżej).
+- Nie przeniesiono testów z `Devices/Atari` i `Machines` w wpf-app (`AtariAnticTests`, `AtariGtiaTests`, `AtariPokeyTests`, `Atari800MachineTests`): testują układy, nie demonstracje, i nie są częścią etapu 3d.
+- Brak projektu `WpfApp4.Emu.Machines.Atari800.Tests`; testy modułu są w `tests/Modules/WpfApp4.Modules.Atari800.Tests`.
+
+**Weryfikacja:**
+
+- `dotnet build WpfApp4.slnx --no-incremental`: 0 ostrzeżeń, 0 błędów.
+- `WpfApp4.Emu.ChipDemos.Tests`: 172 zaliczone, 0 niezaliczonych, 2 pominięte (ACIA z etapu 3c, GTIA tryb 9 z tego etapu).
+- `WpfApp4.Modules.ChipDemos.Tests`: 17 zaliczonych (w tym nowy `Catalog_ListsAtariFamilyWithoutUiChanges`).
+- `WpfApp4.Modules.Atari800.Tests`: 61 zaliczonych.
+- `WpfApp4.Tests` z filtrami `McpServer` (74), `ModuleLoader` (13), `DependencyInjection` (8): 95 zaliczonych, 0 niezaliczonych.
+- Nie uruchamiano aplikacji ani MCP na żywo. Nie wykonano `import_verify` ani `import_drift` dla plików Atari.
+- Hot path: demonstracje są poza pętlą emulatora; nie dodano kodu do `Machines.Atari800` ani `Devices.Pokey`. Bez nowych pomiarów i bez markerów `perf-reviewed`.

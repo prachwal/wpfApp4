@@ -26,6 +26,8 @@ public static class ChipDemoCatalog
         static () => new SidVoicesDemo(), static () => new SidFilterDemo(), static () => new SidDigiDemo(), static () => new SidPotsDemo(),
         static () => new Via6522ShiftHandshakeDemo(), static () => new Pia6820LinkDemo(),
         static () => new Cpu6809AluDemo(), static () => new PetCrtc80Demo(),
+        static () => new AtariAnticDemo(), static () => new AtariChipDemo("gtia"), static () => new AtariChipDemo("pokey"),
+        static () => new AtariPokeyAudioDemo(),
         ..ChipCatalog.All.Select(static entry => (Func<ChipDemo>)(() => new RegisterTesterDemo(entry))),
     ];
 
