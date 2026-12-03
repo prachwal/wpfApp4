@@ -1,0 +1,241 @@
+# T13 · Demonstracje układów: rozpoznanie i zakres
+
+Status: rozpoznanie (T13.01–T13.03). Bez przenoszenia kodu. Źródło: `..\wpf-app` (tylko odczyt).
+Zadanie: [tasks/T13-chip-demos.md](tasks/T13-chip-demos.md).
+
+---
+
+## 1. Co to jest i jak działa
+
+**Demonstracja układu** to mały program, który sprawdza jeden układ scalony (np. timer 8253, PIA 6820, SID) albo pokazuje jego działanie. Każda demonstracja:
+
+- ma **identyfikator** (np. `pit8253.modes`), **grupę** (np. „IBM PC”), **tytuł** i **zegar**;
+- ma **scenariusze** albo **parametry** (np. tryb grafiki, głośność);
+- po uruchomieniu daje **werdykt**: lista sprawdzeń (przeszło / nie przeszło) i wartości;
+- w zależności od możliwości jest **graficzna** (`Frame`), **dźwiękowa** (`Audio`) albo **scenariuszowa** (reszta). Rodzinę wylicza klasa bazowa `ChipDemo` z pola `Capabilities`.
+
+**Rejestracja.** Wszystkie demonstracje są w jednym miejscu: `ChipDemoCatalog.Factories` (plik `ChipDemoCatalog.cs`). Aplikacja i testy zbiorcze biorą listę stąd. Ta lista ma **71 pozycji** liczonych z katalogu:
+
+- 44 ręcznie napisane demonstracje (`Demos/`),
+- 19 testerów rejestrów (jeden na każdy wpis w `ChipCatalog.All`),
+- 8 podglądów obrazka (jeden na każdy układ w `PictureModeCatalog`).
+
+(Starsze dokumenty wpf-app mówią o 67 demach; to liczba sprzed ostatnich zmian.)
+
+**Silnik** (`WpfApp.Emu.ChipDemos`, ok. 9 000–10 000 linii) to kod bez WPF: klasa `ChipDemo`, `ChipDemoRunner`, narzędzia testowe (`ChipHarness`, `ChipBus`, `RegisterMap`, `EventRecorder`), analiza dźwięku (`AudioAnalysis`, `WavFile`) i podglądy obrazka (`Picture/`, w tym kwantyzacja kolorów `Quantizer`).
+
+**Interfejs** (`WpfApp.Module.ChipDemos`, ok. 1 100 linii C# + XAML) to zakładka „Demo układów” w oknie głównego programu:
+
+- `ChipDemosTabViewModel` (635 linii) — lista demonstracji, uruchamianie, wyniki, odtwarzanie dźwięku (przez `WaveOutSink`), sterowanie padem;
+- `ChipDemoItemViewModel`, `ChipDemoSettings`, `PictureFileLoader`, `DemoLedBrushConverter`;
+- widoki XAML: `ChipDemosTabView`, `DemoControlBar`, `DemoDetailPanel`, `DemoParameterRow`, `DemoResultSection`, `DemoScenarioBar`, `TabTemplates.xaml`;
+- `ChipDemosModule` rejestruje zakładkę w DI.
+
+**Zapis ustawień.** Ustawienia zakładki są w pliku `chip-demos.json`. Domyślna ścieżka to `%LOCALAPPDATA%\WpfApp\chip-demos.json` (`ChipDemoSettings.DefaultPath`). Można ją zmienić w konfiguracji `AppSettings:ChipDemos:SettingsPath`. Plik nie był czytany ani zmieniany w tym rozpoznaniu.
+
+---
+
+## 2. Tabela demonstracji
+
+Liczby linii podane dla pliku źródłowego. Kolumna „wpfApp4” pokazuje odpowiednik w tym repozytorium. „Drift” oznacza, że plik o tej samej nazwie w wpfApp4 **różni się** od wersji w wpf-app (wynik `import_drift`); takich plików nie nadpisujemy.
+
+Skróty w kolumnie „Zależy od (wpf-app)”: `Pc` = `Devices.Pc`, `C64` = `Devices.Cia6526`/`Sid`/`VicII` itd., `Audio` = `Devices.Audio`, `Pet` = `Machines.Pet`.
+
+### 2.1 Wspólne i ogólne
+
+| Plik (wpf-app) | Układ / rodzina | Linie | Zależy od (wpf-app) | Odpowiednik w wpfApp4 | Test w źródle |
+| :--- | :--- | ---: | :--- | :--- | :--- |
+| `Demos/HelloToneDemo.cs` (`hello.tone`) | Generator tonu, test audio | 73 | Audio, Abstractions, Analysis | Brak typu „demo”; audio: `ChipAudio`, `Devices.Ay/Audio/PcmRing` | Tak (`HelloToneDemoTests`) |
+| `Demos/RegisterTesterDemo.cs` (19 wpisów) | Test rejestrów każdego układu z katalogu | 114 | `ChipCatalog` (Devices: Cia, Pia, Via, Vic, Sid, Pit, Ppi, Pic, Dma, Uart, Crtc, Fdc, Ay, Z80 PIO/SIO, WD1793, XT-IDE, POST) | Odpowiedniki: patrz §3 | Tak, zbiorczo (`ChipDemoFamilyTests`) |
+| `Tools/*.cs` (ChipBus, ChipHarness, EventRecorder, RegisterMap, Pc8088Rig, Pc8088Observer) | Narzędzia testowe | 22–130 każdy | Abstractions, Devices | Brak; do napisania | Tak (`ChipDemoToolsTests`, `Pc8088RigTests`) |
+| `ChipDemo.cs`, `ChipDemoCatalog.cs`, `ChipDemoRunner.cs`, `Tools/ChipCatalog.cs` | Klasa bazowa, rejestr, uruchamianie | 188 / 33 / 107 / 61 | Abstractions | Brak; do napisania | Tak (zbiorczo) |
+| `Analysis/AudioAnalysis.cs`, `Analysis/WavFile.cs` | Analiza dźwięku, zapis WAV | 78 / 35 | — | Brak | Tak (`AudioToolsTests`) |
+
+### 2.2 Demonstracje (35 plików w `Demos/`)
+
+| Plik | Układ / rodzina | Linie | Zależy od (wpf-app) | Odpowiednik w wpfApp4 | Test w źródle |
+| :--- | :--- | ---: | :--- | :--- | :--- |
+| `Pit8253ModesDemo.cs` | PIT 8253, tryby liczników (IBM PC) | 281 | Pc | `Devices.Pc/Pit8253.cs` (**drift**) | Tak |
+| `PcSpeakerDemo.cs` | PIT + PPI, głośnik PC | 126 | Abstractions, Audio, Pc | `Devices.Pc/PcSpeaker.cs` (bez driftu) | Tak |
+| `Ppi8255PortsDemo.cs` | PPI 8255, tryb 0 i BSR | 177 | Pc | `Devices.Pc/Ppi8255.cs` (**drift**) | Tak |
+| `Pic8259IrqChainDemo.cs` | PIC 8259, priorytety i EOI | 400 | Pc | `Devices.Pc/Pic8259.cs` (**drift**) | Tak |
+| `PicCascadeDemo.cs` | PIC 8259, kaskada AT | 240 | Pc | `Devices.Pc/Pic8259.cs` (**drift**) | Tak |
+| `Dma8237Demo.cs` | DMA 8237, kanały i transfery | 276 | Pc | `Devices.Pc/Dma8237.cs` (**drift**) | Tak |
+| `Dma16BitDemo.cs` | DMA 8237, tryb 16-bit (AT) | 134 | Pc | `Devices.Pc/Dma8237.cs` (**drift**) | Tak |
+| `Uart8250Demo.cs` | UART 8250, pętla i przerwania | 251 | Pc | `Devices.Pc/Uart8250.cs` (**drift**) | Tak |
+| `Kbc8042Demo.cs` | Kontroler klawiatury 8042 (AT) | 269 | Pc, Tools | `Devices.Pc/Kbc8042.cs` (**drift**) | Tak |
+| `Cmos146818Demo.cs` | MC146818, CMOS i RTC | 139 | Pc | `Devices.Pc/Cmos146818.cs` (**drift**) | Tak |
+| `SoundBlasterDemo.cs` | Sound Blaster, DSP/DMA/IRQ | 298 | Pc, Audio, Analysis | `Devices.Pc/SoundBlaster.cs` (bez driftu) | Tak |
+| `CovoxDemo.cs` | Covox DAC na LPT | 238 | Pc, Audio, Analysis | `Devices.Pc/Covox.cs` (bez driftu) | Tak |
+| `AdLibOpl2Demo.cs` | OPL2 (AdLib) | 281 | Audio, Pc, Analysis | `Music.AdLib/AdLibOpl2.cs` (inny moduł, poza Devices) | Tak |
+| `Fdc765Demo.cs` | NEC 765, komendy, fazy, DMA | 421 | Fdc, Pc | `Devices.C64/Fdc/Fdc765.cs` (**drift**), `Upd765.cs` | Tak |
+| `Crtc6545Demo.cs` | CRTC 6545 | 200 | Crtc | `Devices.C64/Crtc/Crtc6545.cs` (**drift**) | Tak |
+| `Via6522TimersDemo.cs` | VIA 6522, T1/T2/PB7 (wspólne 65xx) | 200 | Via6522 | `Devices.C64/Via6522/Via6522.cs` (**drift**) | Tak |
+| `Via6522ShiftHandshakeDemo.cs` | VIA 6522, rejestr przesuwny | 203 | Via6522 | jw. (**drift**) | Tak |
+| `Pia6820ControlLinesDemo.cs` | PIA 6820, linie CA/CB, IRQ | 160 | Pia6820, Tools | `Devices.C64/Pia/Pia6820.cs` (**drift**) | Tak |
+| `Pia6820LinkDemo.cs` | Dwa PIA, przesyłanie bajtów | 141 | Pia6820, Tools | jw. (**drift**) | Tak |
+| `Cia6526Demos.cs` (4 demo: timery, TOD, szeregowe, joystick) | CIA 6526 (Commodore) | 320 | Cia6526, Abstractions | `Devices.C64/Cia6526/Cia6526.cs` (**drift**) | Tak (`Cia6526DemoTests`) |
+| `VicIIDemos.cs` (3 demo: raster, duszki, tryby) | VIC-II (C64) | 382 | VicII, Abstractions | `Devices.C64/VicII/VicII.cs` (bez driftu) | Tak (`VicIIDemoTests`) |
+| `SidVoicesDemo.cs` | SID, trzy głosy i obwiednia | 178 | Sid, Audio, Analysis | `Devices.C64/Sid/Mos6581Sid.cs` (**drift**) | Tak |
+| `SidAdvancedDemos.cs` (3 demo: filtr, digi, pots) | SID, filtr/sample/pady | 205 | Sid, Audio, Analysis | jw. (**drift**) | Tak |
+| `AyDemos.cs` (3 demo + helper) | AY-3-8910 / YM2149 | 240 | Ay, Audio, Analysis | `Devices.Ay/Ay38910.cs` (**drift**), `Ay/Audio/PcmRing.cs` (**drift**) | Tak (`AyDemoTests`) |
+| `Cpu6809AluDemo.cs` | CPU 6809, ALU 16-bit | 81 | Cpu.M6809 | `Cpu.M6809` (1 plik w driftcie) | Tak |
+| `Acia6551Demo.cs` | ACIA 6551 (SuperPET), RS-232 | 165 | Machines.Serial, Machines.C64.Cycle, Machines.Pet | `Machines.C64/Serial/Mos6551.cs` (w maszynie, nie w Devices) | Tak |
+| `AtariAnticDemo.cs` | ANTIC (Atari 800), tryby obrazu | 156 | Chips.Atari | `Machines.Atari800/Chips/AtariAntic.cs` (drift w katalogu Atari) | Brak bezpośredniego testu |
+| `AtariChipDemo.cs` (`gtia`, `pokey`) | GTIA i POKEY, test podstawowy | 153 | Chips.Atari, Audio | `Machines.Atari800/Chips/AtariGtia.cs`, `Devices.Pokey/AtariPokey.cs` (drift) | Tak (`AtariChipDemoTests`) |
+| `AtariPokeyAudioDemo.cs` | POKEY, cztery kanały dźwięku | 90 | Chips.Atari | `Devices.Pokey/AtariPokey.cs` (drift) | Brak bezpośredniego testu |
+| `PetKeyboardPiaDemo.cs` | PET, skan klawiatury i 50 Hz na PIA1 | 349 | Pia6820, Cpu.Mos6502, Machines.Pet | Pia6820 (drift) + `Machines.Pet` | Tak |
+| `PetIeee488Demo.cs` | PET, IEEE-488, SAVE/LOAD/katalog | 318 | Machines.Pet.Ieee, CbmDos | `Machines.Pet` i `Devices.C64/CbmIec` (częściowo) | Tak |
+| `PetCrtc80Demo.cs` | PET 8032, CRTC 80 kolumn | 178 | Crtc, Pet | `Crtc6545` (drift) + `Machines.Pet` | Tak |
+| `PetUserPortViaDemo.cs` | PET, port użytkownika VIA | 95 | Via6522, Pet | `Via6522` (drift) + `Machines.Pet` | Tak |
+
+### 2.3 Podglądy obrazka (`Picture/`)
+
+| Plik | Układ / tryby | Linie | Zależy od (wpf-app) | Odpowiednik w wpfApp4 | Test w źródle |
+| :--- | :--- | ---: | :--- | :--- | :--- |
+| `PicturePreviewDemo.cs`, `PictureImage.cs`, `PictureLibrary.cs`, `PictureMode.cs`, `PictureModeCatalog.cs` | Wspólne ramy podglądu | 111 / 114 / 24 / 57 / 25 | Abstractions | Brak; do napisania | Tak (`PicturePreview*Tests`, 5 plików) |
+| `Quantizer.cs` | Kwantyzacja kolorów | 262 | — | Brak | Tak (zbiorczo) |
+| `Modes/Tms9918PictureModes.cs` (2 tryby) | TMS9918A (MSX) | 116 | — | `Machines.Msx/Tms9918/Tms9918a.cs` | Tak |
+| `Modes/CgaPictureModes.cs` (5 trybów) | CGA (IBM PC) | 83 | — | **Nie znaleziono klasy CGA** | Tak |
+| `Modes/EgaPictureModes.cs` (3 tryby) | EGA (IBM PC) | 147 | — | `Machines.Pc/EgaAdapter.cs` | Tak |
+| `Modes/VgaPictureModes.cs` (2 tryby) | VGA (IBM PC) | 159 | — | `Machines.Pc/VgaAdapter.cs` | Tak |
+| `Modes/McgaPictureModes.cs` (3 tryby) | MCGA (PS/2) | 128 | — | **Nie znaleziono klasy MCGA** | Tak |
+| `Modes/VicIIPictureModes.cs` (2 tryby) | VIC-II (C64) | 140 | — | `Devices.C64/VicII/VicII.cs` | Tak |
+| `Modes/TedPictureModes.cs` (2 tryby) | TED 7360 (Plus/4) | 139 | — | `Machines.Plus4/Ted7360.cs` | Tak |
+| `Modes/CpcPictureModes.cs` (3 tryby) | Gate Array (CPC) | 92 | — | `Machines.Cpc/CpcGateArray.cs` | Tak |
+
+### 2.4 Interfejs (`src/Features/WpfApp.Module.ChipDemos`) i testy
+
+| Plik | Rola | Linie | Uwagi |
+| :--- | :--- | ---: | :--- |
+| `ChipDemosTabViewModel.cs` | Główny ViewModel zakładki | 635 | Zależy od WPF (`System.Windows`, obrazy, dźwięk WaveOut) |
+| `ChipDemoItemViewModel.cs` | Wiersz listy demo | 124 | |
+| `ChipDemoSettings.cs` | Ustawienia i ścieżka `chip-demos.json` | 65 | |
+| `ChipDemosModule.cs` | Rejestracja w DI (`ITabModule`) | 40 | Wzorzec do przepisania na `src/Modules/WpfApp4.Modules.*` |
+| `PictureFileLoader.cs`, `DemoLedBrushConverter.cs` | Ładowanie obrazka, kolor LED | 31 / 31 | WPF |
+| XAML (`ChipDemosTabView`, `DemoControlBar`, `DemoDetailPanel`, `DemoParameterRow`, `DemoResultSection`, `DemoScenarioBar`, `TabTemplates`) | Widoki | 8–9 linii code-behind każdy | Code-behind bez logiki, zgodnie z zasadami |
+| `test/Application/WpfApp.Tests/ViewModels/ChipDemosTabViewModelTests.cs` | Testy ViewModelu | 841 | Największy test; do przepisania |
+| `test/Application/WpfApp.Tests/Services/JsonChipDemoSettingsStoreTests.cs` | Testy zapisu ustawień | 61 | |
+| `test/Emulation/WpfApp.Emu.Tests/ChipDemos/*.cs` (ok. 50 plików) | Testy demonstracji i narzędzi | 17–225 każdy | Osobny projekt testów w źródle |
+
+---
+
+## 3. Odpowiedniki w wpfApp4 (co już jest)
+
+Układy, które **są** w wpfApp4 (nazwa typu i plik):
+
+| Układ | Typ w wpfApp4 | Miejsce |
+| :--- | :--- | :--- |
+| PIT 8253 | `Pit8253` | `WpfApp4.Emu.Devices.Pc/Pit8253.cs` |
+| PPI 8255 | `Ppi8255` | `WpfApp4.Emu.Devices.Pc/Ppi8255.cs` |
+| PIC 8259 | `Pic8259` | `WpfApp4.Emu.Devices.Pc/Pic8259.cs` |
+| DMA 8237 | `Dma8237` | `WpfApp4.Emu.Devices.Pc/Dma8237.cs` |
+| UART 8250 | `Uart8250` | `WpfApp4.Emu.Devices.Pc/Uart8250.cs` |
+| KBC 8042 | `Kbc8042` | `WpfApp4.Emu.Devices.Pc/Kbc8042.cs` |
+| CMOS/RTC | `Cmos146818` | `WpfApp4.Emu.Devices.Pc/Cmos146818.cs` |
+| Port równoległy / POST | `ParallelPort`, `PostCodePort` | `WpfApp4.Emu.Devices.Pc/` |
+| Głośnik PC, Covox, Sound Blaster | `PcSpeaker`, `Covox`, `SoundBlaster` | `WpfApp4.Emu.Devices.Pc/` |
+| NEC 765 / UPD765 | `Fdc765`, `Upd765` | `WpfApp4.Emu.Devices.C64/Fdc/` |
+| WD1793 | `Wd1793` | `WpfApp4.Emu.Devices.C64/Fdc/` |
+| CRTC 6545 | `Crtc6545` | `WpfApp4.Emu.Devices.C64/Crtc/` |
+| PIA 6820 | `Pia6820` | `WpfApp4.Emu.Devices.C64/Pia/` |
+| VIA 6522 | `Via6522` | `WpfApp4.Emu.Devices.C64/Via6522/` |
+| CIA 6526 | `Cia6526` | `WpfApp4.Emu.Devices.C64/Cia6526/` |
+| VIC-II | `VicII` | `WpfApp4.Emu.Devices.C64/VicII/` |
+| SID 6581 | `Mos6581Sid` | `WpfApp4.Emu.Devices.C64/Sid/` |
+| AY-3-8910 | `Ay38910` | `WpfApp4.Emu.Devices.Ay/` |
+| OPL2 (AdLib) | `AdLibOpl2` | `WpfApp4.Emu.Music.AdLib/` (moduł muzyczny) |
+| POKEY | `AtariPokey` | `WpfApp4.Emu.Devices.Pokey/` |
+| ANTIC, GTIA | `AtariAntic`, `AtariGtia` | `WpfApp4.Emu.Machines.Atari800/Chips/` (w maszynie) |
+| ACIA 6551 | `Mos6551` | `WpfApp4.Emu.Machines.C64/Serial/` (w maszynie) |
+| Z80 PIO / SIO | `Z80Pio`, `Z80Sio` | `WpfApp4.Emu.Machines.Kaypro/Devices/` (w maszynie) |
+| XT-IDE | `XtIdeController` | `WpfApp4.Emu.Machines.Pc/` (w maszynie) |
+| TMS9918 | `Tms9918a` | `WpfApp4.Emu.Machines.Msx/Tms9918/` (w maszynie) |
+| TED 7360 | `Ted7360` | `WpfApp4.Emu.Machines.Plus4/` (w maszynie) |
+| EGA / VGA | `EgaAdapter`, `VgaAdapter` | `WpfApp4.Emu.Machines.Pc/` (w maszynie) |
+| CPC Gate Array | `CpcGateArray` | `WpfApp4.Emu.Machines.Cpc/` (w maszynie) |
+| CPU 6502 / 6809 / 8080 / Z80 / 8086 / 80286 | `Cpu6502`, `Cpu6809`, `Cpu8080`, `CpuZ80`, `Cpu8086`, `Cpu80286` | `WpfApp4.Emu.Cpu.*` |
+| Kaseta, CBM IEC | `CassetteDeck`, `CbmIecBus` | `WpfApp4.Emu.Devices.C64/Cassette/`, `CbmIec/` |
+
+**Brak w wpfApp4 (jako typ):** CGA, MCGA (klas nie znaleziono; EGA/VGA mogą je częściowo obejmować — do sprawdzenia), VIC-I (nie ma w ChipDemos ani w wpfApp4 jako demo).
+
+**Różnice w API (ważne dla T13.12 i etapu 1).** Pliki o tej samej nazwie w obu projektach **różnią się**: `import_drift` pokazuje 9 różnych plików w `Devices.Pc` (w tym Pit8253, Ppi8255, Pic8259, Dma8237, Uart8250, Kbc8042, Cmos146818), 17 w `Devices.C64` (w tym Cia6526, Pia6820, Via6522, Mos6581Sid, Crtc6545, Fdc765, Wd1793; VicII bez driftu), 2 w `Devices.Ay` (Ay38910, PcmRing), 1 w `Devices.Pokey` (AtariPokey) i 9 w `Machines.Atari800`. Nie wiemy jeszcze, czy różnią się nazwy metod, czy tylko zachowanie; to trzeba sprawdzić przy każdej rodzinie. Kod demonstracji nie może zostać skopiowany „jak jest”: trzeba go dopasować do API z wpfApp4 i nie nadpisywać plików wpfApp4.
+
+---
+
+## 4. Czego NIE przenosimy i dlaczego
+
+| Co | Dlaczego |
+| :--- | :--- |
+| Demonstracje ANTIC/GTIA/POKEY jako kopia `Chips.Atari` z wpf-app | Chipy Atari są w wpfApp4 w innym miejscu i z innym API (T13.12). Rodzina ma bazować na `Machines.Atari800` i `Devices.Pokey` z wpfApp4. |
+| Demonstracje PET (`PetKeyboardPia`, `PetIeee488`, `PetCrtc80`, `PetUserPortVia`) jako osobna rodzina | Zależą od maszyny PET, którą trzeba najpierw mieć w wpfApp4 (T07). Do czasu T07 zostają poza zakresem. |
+| Acia6551 (SuperPET) | Zależy od SuperPET (T08, zablokowane prawami do ROM). |
+| Demonstracje Z80 PIO/SIO, XT-IDE w rejestrach | Są w wpfApp4, ale w maszynach (Kaypro, PC). Do przeniesienia po wydzieleniu z maszyn. |
+| CGA i MCGA w podglądzie obrazka | Nie znaleziono ich klas w wpfApp4. Dopiero po zrobieniu tych układów. |
+| Pliki z `bin/` i `obj/` (kopie DLL w wpf-app) | Artefakty, nie kod. |
+| Test `TestFrameDemo`, `ScenarioTestDemo`, `ActionTestDemo`, `StuckDemo`, `KeysScenarioDemo` w testach | Testowe atrapy z projektu testów, nie demonstracje użytkownika. |
+| Zapis `chip-demos.json` bez zmian | Nie kopiujemy pliku z użytkownika. Nowy zapis przez ustawienia wpfApp4 (patrz pytanie 5). |
+| Nadpisanie plików z driftu | Zakaz z zadania T13.02 i z AGENTS.md. |
+
+---
+
+## 5. Propozycja zakresu pierwszej wersji (3 etapy)
+
+Szacunek: **małe** (1–2 dni), **średnie** (3–6 dni), **duże** (ponad tydzień). Szacunki są wstępne.
+
+### Etap 1: silnik biblioteki i rodziny o najmniejszym ryzyku
+
+Projekt: nowy `src/Emulation/WpfApp4.Emu.ChipDemos` (bez WPF, zależy tylko od `WpfApp4.Emu.*` i `WpfApp4.Abstractions`).
+
+- Silnik: `ChipDemo`, `ChipDemoCatalog`, `ChipDemoRunner`, narzędzia (`ChipHarness`, `ChipBus`, `RegisterMap`, `EventRecorder`), analiza dźwięku (`AudioAnalysis`, `WavFile`). Szacunek: **średnie**.
+- Rodzina IBM PC — timery i porty: `Pit8253ModesDemo`, `PcSpeakerDemo`, `Ppi8255PortsDemo`. Szacunek: **średnie** (drift w `Devices.Pc`).
+- Rodzina wspólnych 65xx: `Via6522TimersDemo`, `Pia6820ControlLinesDemo`. Szacunek: **średnie** (drift w `Devices.C64`).
+- Test rejestrów (`RegisterTesterDemo`) dla tych układów. Szacunek: **małe**.
+- Test: przeniesione testy odpowiadających demonstracji, `import_verify` zielone (bramka T13.05). Szacunek: **średnie**.
+
+### Etap 2: moduł UI i kontrakt MCP
+
+- Moduł w `src/Modules/WpfApp4.Modules.ChipDemos` (MVVM, `[ObservableProperty]`, `[RelayCommand]`, `DynamicResource`), napisy w `Strings.resx` i `Strings.pl.resx`, rejestracja przez `App:Modules`. Szacunek: **duże** (ViewModel ma 635 linii w wpf-app).
+- Kontrakt MCP w `WpfApp4.Abstractions` (lista demonstracji, uruchomienie, werdykt, parametry). Szacunek: **średnie**.
+- Zapis ustawień przez `IUserSettingsService`. Szacunek: **małe**.
+- Testy ViewModelu (wzorzec: `ChipDemosTabViewModelTests`). Szacunek: **średnie**.
+
+### Etap 3: pozostałe rodziny
+
+- Rodzina IBM PC: DMA, PIC, UART, KBC, CMOS, FDC, CRTC, Covox, Sound Blaster, PC speaker. Szacunek: **duże** (wiele driftów).
+- Rodzina C64/6502: CIA (4 demo), VIC-II (3), SID (7), CPU 6809. Szacunek: **duże**.
+- Rodzina AY i OPL2 (AY 3 demo, AdLib). Szacunek: **średnie**.
+- Rodzina Atari (T13.12): ANTIC, GTIA, POKEY, POKEY audio, oparte na `Machines.Atari800` z wpfApp4. Szacunek: **duże**.
+- Podglądy obrazka: EGA, VGA, VIC-II, TED, CPC, TMS9918. CGA i MCGA dopiero po ich zrobieniu. Szacunek: **duże**.
+- Rodziny PET i Acia: po T07/T08. Poza tym zakresem.
+
+Kolejność etapu 3 wg ryzyka: IBM PC prostsze → AY/OPL2 → C64 → Atari → obrazki.
+
+---
+
+## 6. Otwarte pytania do właściciela
+
+1. **Gdzie leży silnik?** Domyślnie: nowy projekt `src/Emulation/WpfApp4.Emu.ChipDemos` (bez WPF). Alternatywa: folder w istniejącym projekcie.
+2. **Czy etap 1 obejmuje Via/Pia oprócz PC?** Domyślnie: tak, tylko timery/porty PC plus Via/Pia 65xx (oba mają drift, więc to test zgodności API).
+3. **Czy rodzina Atari ma używać wyłącznie chipów z `Machines.Atari800`?** Domyślnie: tak (T13.12). Jeśli nie, trzeba osobnej warstwy chipów w `Devices`.
+4. **Czy CGA i MCGA mają być w pierwszej wersji?** Domyślnie: nie. Najpierw układy, potem podglądy.
+5. **Gdzie zapisywać ustawienia zakładki?** Domyślnie: przez `IUserSettingsService` wpfApp4, bez kopiowania `chip-demos.json` z `%LOCALAPPDATA%\WpfApp`.
+
+---
+
+## 7. Co sprawdzono i czego nie
+
+- Przeczytano listy plików, nagłówki klas, identyfikatory demonstracji (`Id`, `Group`, `Title`), `ChipDemoCatalog`, `ChipCatalog`, `PictureModeCatalog`, `ChipDemosModule`, `ChipDemoSettings` (tylko ścieżka domyślna).
+- Sprawdzono, które typy istnieją w `src/Emulation/WpfApp4.Emu.*` (szukanie po nazwie klasy).
+- Przeczytano `import_task T13` i `import_drift` (tylko odczyt). Nic nie nadpisano.
+- Przeczytano dokumenty wpf-app `docs/ui/chip-demos-plan.md` i `docs/ui/chip-demos-redesign.md` (nagłówki). Zgodnie z nimi rodzina demonstracji wynika z `Capabilities`; plan opisuje 67 dem i starszą strukturę katalogów.
+- Nie uruchamiano testów wpf-app ani nie kompilowano niczego. Liczba 71 demonstracji jest policzona ręcznie z katalogu, nie z uruchomienia.
+- Nie sprawdzono szczegółowo każdej różnicy w driftach (tylko nazwy plików). Różnice w API trzeba sprawdzić w T13.12 i przy każdej rodzinie.
+- Nie zaznaczano checklisty w `tasks/T13-chip-demos.md`; to zrobi właściciel albo osobny krok.
+
+## Decyzje właściciela (2026-12-03)
+
+1. Zakres: etapy 1-3 wg propozycji.
+2. Silnik: nowy projekt `src/Emulation/WpfApp4.Emu.ChipDemos` bez WPF; ustawienia przez `IUserSettingsService` (bez kopiowania `chip-demos.json`).
+3. Karty CGA i MCGA: tak, dodać także dla demonstracji (więc w etapie 3 przenosimy brakujące karty).
+4. Atari tylko na układach z wpfApp4 (zgodnie z propozycją); układy 65xx obok timerów PC w etapie 1 (zgodnie z propozycją).
