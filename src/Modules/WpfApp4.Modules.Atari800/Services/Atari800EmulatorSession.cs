@@ -39,6 +39,7 @@ public sealed partial class Atari800EmulatorSession : IMediaHolder, IDisposable,
     private bool _optionPressed;
     private bool _selectPressed;
     private bool _startPressed;
+    private AtariVideoConnection _videoConnection = AtariVideoConnection.SVideo;
 
     public Atari800EmulatorSession()
     {
@@ -125,6 +126,23 @@ public sealed partial class Atari800EmulatorSession : IMediaHolder, IDisposable,
             }
         }
     }
+
+    /// <summary>The video connection the picture is made for; it is kept across machine rebuilds.</summary>
+    public AtariVideoConnection VideoConnection
+    {
+        get { lock (_sync) return _videoConnection; }
+    }
+
+    public void SetVideoConnection(AtariVideoConnection connection)
+    {
+        lock (_sync)
+        {
+            _videoConnection = connection;
+            if (_built?.Devices["bus"] is Atari800Bus bus) bus.VideoConnection = connection;
+        }
+    }
+
+    internal Atari800Bus BusForTests => (Atari800Bus)_built!.Devices["bus"];
 
     public bool EnsureInitialized()
     {
@@ -842,6 +860,7 @@ public sealed partial class Atari800EmulatorSession : IMediaHolder, IDisposable,
         }
 
         _built = Atari800Machine.Create(SelectedProfile, osRom, basicRom);
+        ((Atari800Bus)_built.Devices["bus"]).VideoConnection = _videoConnection;
         ((AtariSioDiskDrive)_built.Devices["d1"]).FujiNet = _fujiNet;
         AttachPrinter(_printerHost.Profile, _printerHost.Capture);
         HasValidRoms = true;

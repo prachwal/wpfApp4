@@ -13,6 +13,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using WpfApp4.Configuration;
+using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Modules;
 using WpfApp4.RasterDisplay;
@@ -558,15 +559,16 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 ["properties"] = new JsonObject
                 {
                     ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502', 'apple1', 'cpm', 'trs80', 'pc' (IBM PC/XT), 'vic20', 'plus4', 'pet'). A second copy on the start page is 'vic20-2' and so on (see 'machines' in app_get_state); an action on a type that is not on the start page adds it, a read-only one (status, screenshot, serial_read, debug_inspect, debug_read_memory) is refused. Defaults to the active emulator view." },
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "power_on", "power_off", "start", "stop", "send_text", "reset", "screenshot", "wav_start", "wav_stop", "select_profile", "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close", "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect", "debug_read_memory", "set_display", "set_speed", "set_joystick", "set_expansion", "serial_attach", "serial_send", "serial_read", "serial_clear", "serial_configure", "serial_interface", "printer_save", "printer_clear", "set_mouse", "set_light_pen") },
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "power_on", "power_off", "start", "stop", "send_text", "reset", "screenshot", "wav_start", "wav_stop", "select_profile", "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close", "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect", "debug_read_memory", "set_display", "set_speed", "set_joystick", "set_expansion", "serial_attach", "serial_send", "serial_read", "serial_clear", "serial_configure", "serial_interface", "printer_save", "printer_clear", "printer_file_attach", "printer_file_detach", "set_video_connection", "set_mouse", "set_light_pen") },
                     ["text"] = new JsonObject { ["type"] = "string", ["description"] = "Text/command to type into the emulator (e.g. '|CPM\\r' or 'DIR\\r'). c64, amstrad, msx and kaypro queue at most 256 characters: a longer text, or one that does not fit what is still waiting, is refused whole (success false). apple1: also pastes whole listings; '\\f' presses CLEAR SCREEN. trs80: '\\f' is the CLEAR key, '\\u001b' BREAK. vic20 and plus4: '\\f' is CLR, '\\u001b' RUN/STOP, arrow characters move the cursor; keys without a character in braces: {F1}..{F8}, {HELP}, {HOME}, {CLR}, {DEL}, {INST}, {UP}, {DOWN}, {LEFT}, {RIGHT}, {CTRL+x}, {CBM+x}. pet: the same '\\f', '\\u001b' and arrows, {HOME}, {CLR}, {DEL}, {INST}; it has no CTRL or C=, so a text with those is refused. Profile superpet-6809 starts the Waterloo menu (type a language name, e.g. 'basic\\r', with its language disk inserted); its screenText is ASCII. In Waterloo capital letters are typed with Shift for you; in microAPL send APL symbols as Unicode (e.g. '+/\u2373 4'), screenText shows them the same way." },
-                    ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = $"Target file path for screenshot (.png), wav_start (.wav), or save_state/load_state; printer_save: the base name, pages are written next to it as name-0001.png, name-0002.png... ({PrinterSaveMachineIds} with a printer attached; kaypro always has its Centronics printer rendered as an Epson FX-80)" },
+                    ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = $"Target file path for screenshot (.png), wav_start (.wav), or save_state/load_state; printer_file_attach (Kaypro): the host file the printer appends to, created if missing; printer_save: the base name, pages are written next to it as name-0001.png, name-0002.png... ({PrinterSaveMachineIds} with a printer attached; kaypro always has its Centronics printer rendered as an Epson FX-80)" },
                     ["profileId"] = new JsonObject { ["type"] = "string", ["description"] = "Model or ROM profile ID for select_profile. IBM PC: 'ibm-pc-5150-<card>' or 'ibm-pc-xt-5160-<card>', where card is cga, mda, hercules or ega (changing it starts the machine again)." },
                     ["address"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 65535, ["description"] = "16-bit address for debug_bp_toggle, debug_read_memory and disassembly start." },
                     ["length"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = MaxMemoryReadLength, ["default"] = 64, ["description"] = "Byte count for debug_read_memory (stops at $FFFF)." },
                     ["showScanlines"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_display: CRT scanlines." },
                     ["frameBlending"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_display: 50/50 CRT frame blending." },
                     ["phosphorMode"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("color", "green", "amber", "monochrome"), ["description"] = "set_display: monitor phosphor." },
+                    ["videoConnection"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(Enum.GetNames<AtariVideoConnection>().Select(name => (JsonNode?)JsonValue.Create(name.ToLowerInvariant())).ToArray()), ["description"] = "set_video_connection: Atari 800 video connection, one of the enum values (the machine's 'videoConnection' in the response is the current one)." },
                     ["speed"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("realtime", "unlimited"), ["description"] = "set_speed value." },
                     ["expansionId"] = new JsonObject { ["type"] = "string", ["description"] = $"set_expansion: device id from 'expansions' in the response (IBM PC: 'hdc' XT-IDE card, which resets the machine, and 'drive-a-write' / 'drive-b-write' floppy write enable; ZX:'kempston', 'melodik', 'interface1', 'zxnet', 'spectranet', and 'zxprinter' (ZX Printer on 16K/48K/Spectrum+); 'zxprinter' attaches without resetting; Spectranet is a network card on 16K/48K/128K, not with interface1; state in 'spectranet'; its NMI button is the element ZxSpectranetNmiButton; save states are refused while it is fitted); apple1 memory: 'ram8', 'ram16', 'ram32', 'ram48'; cpm: 'drive-a-write' lets programs change files, without a reset, and Centronics printers {CentronicsPrinterExpansionIds}; amstrad: Centronics printers 'printer-fx80'/'printer-fx100'; msx: Centronics printers 'printer-fx80'/'printer-fx100'; trs80: 'expansion-interface', 'ram4', 'ram16', 'ram32', drives 'drive-0'..'drive-3' and their write enable 'drive-0-write'..'drive-3-write', and Centronics printers 'printer-fx80'/'printer-fx100' when the interface is fitted; the inserted disk shows in the drive\'s name; vic20: RAM blocks 'ram-0400', 'ram-2000', 'ram-4000', 'ram-a000' (reset the machine) and 'disk-write' lets SAVE change the .d64, without a reset; plus4: 'disk-write' and the printers, the model is the profile and joystickPorts are 1 and 2; pet: 'printer-mps801'/'printer-mps803' on IEEE-488 primary address 4, plus 'disk-write'; no joystick or cartridge; atari800: 'fujinet' connects SIO to a local FujiNet-PC over NetSIO on UDP 127.0.0.1:9997, state in 'fujiNet'; save states are refused while it is attached; 'printer-fx80' adds an Epson FX-80 on SIO device $40 and takes priority over FujiNet for P:; on the IEC bus ({IecPrinterMachines}, not the exact 1541 mode): a printer, {IecPrinterExpansionIds}, one at a time, no reset, state in 'printer'; not with the exact 1541 mode); c64: {c64ExpansionIds}; save states are refused while a second SID or REU is fitted." },
                     ["peripheralId"] = new JsonObject { ["type"] = "string", ["description"] = "serial_attach: device from 'serial.devices' in the response ('terminal', 'loopback', 'bbs' (a built-in text bulletin board that greets at once and asks for a name; it does not echo what you type), 'modem', 'modem-tcp' which may dial host:port over TCP); empty unplugs. Machines with a serial port: c64, kaypro, vic20, plus4 (Plus/4 profiles), pet (SuperPET profiles). serial_send types 'text' into the terminal; serial_read returns what the computer sent in 'serial.output'." },
@@ -784,6 +786,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             "debug_inspect" => controller is IEmulatorDebuggerController,
             "debug_read_memory" => (memory = ReadEmulatorMemory(controller, addressArg, GetOptionalInt(args, "length") ?? 64)) is not null,
             "set_display" => ApplyDisplayOptions(controller, args),
+            "set_video_connection" => ApplyVideoConnection(controller, GetOptionalString(args, "videoConnection")),
             "set_speed" => ApplySpeed(controller, GetOptionalString(args, "speed")),
             "set_joystick" => ApplyJoystick(controller, args),
             "serial_attach" => RequireSerial(controller).AttachSerialDevice(GetOptionalString(args, "peripheralId")),
@@ -807,6 +810,10 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 ? (printoutFiles = Require<IEmulatorPrinterController>(controller).SavePrintout(filePath)).Count > 0
                 : throw new ArgumentException("Parameter 'filePath' is required for printer_save."),
             "printer_clear" => ClearPrintout(Require<IEmulatorPrinterController>(controller)),
+            "printer_file_attach" => !string.IsNullOrWhiteSpace(filePath)
+                ? SetPrinterFile(controller, filePath)
+                : throw new ArgumentException("Parameter 'filePath' is required for printer_file_attach."),
+            "printer_file_detach" => SetPrinterFile(controller, null),
             _ => throw new ArgumentException($"Unsupported emulator_control action '{action}'.")
         };
 
@@ -843,6 +850,8 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             fujiNet = (controller as IEmulatorFujiNetStatus)?.FujiNetStatus,
             spectranet = (controller as IEmulatorSpectranetStatus)?.SpectranetStatus,
             printer = controller is IEmulatorPrinterController printer ? new { status = printer.PrinterStatus, savedFiles = printoutFiles } : null,
+            printerFile = (controller as IEmulatorPrinterFileOutput)?.PrinterOutputFile,
+            videoConnection = (controller as IEmulatorVideoConnection)?.VideoConnection,
             expansions = (controller as IEmulatorExpansionController)?.Expansions
                 .Select(e => new { id = e.Id, name = e.Name, available = e.IsAvailable, attached = e.IsAttached, unavailableReason = e.UnavailableReason }),
             cartridgeInserted = (controller as IEmulatorCartridgeController)?.IsCartridgeInserted,
@@ -1011,6 +1020,24 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         display.ShowScanlines = scanlines ?? display.ShowScanlines;
         display.EnableFrameBlending = blending ?? display.EnableFrameBlending;
         display.PhosphorMode = phosphor ?? display.PhosphorMode;
+        return true;
+    }
+
+    private static bool ApplyVideoConnection(IEmulatorRuntimeController controller, string? option)
+    {
+        IEmulatorVideoConnection video = Require<IEmulatorVideoConnection>(controller);
+        if (option is null || !video.SetVideoConnection(option))
+        {
+            throw new ArgumentException($"Parameter 'videoConnection' must be one of: {string.Join(", ", video.VideoConnectionOptions)}.");
+        }
+
+        return true;
+    }
+
+    // Null detaches. The machine's own exception (a file that cannot be opened) becomes the tool error.
+    private static bool SetPrinterFile(IEmulatorRuntimeController controller, string? filePath)
+    {
+        Require<IEmulatorPrinterFileOutput>(controller).SetPrinterOutputFile(filePath);
         return true;
     }
 

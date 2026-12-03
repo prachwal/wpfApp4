@@ -2445,4 +2445,12 @@
   <data name="Media_NoEntrySelected" xml:space="preserve">
     <value>Najpierw wybierz wpis.</value>
   </data>
+  <data name="Atari800_VideoComposite" xml:space="preserve"><value>Kompozyt</value></data>
+  <data name="Atari800_VideoSVideo" xml:space="preserve"><value>S-Video</value></data>
+  <data name="Atari800_VideoRgb" xml:space="preserve"><value>RGB</value></data>
+  <data name="Kaypro_PrinterFileChoose" xml:space="preserve"><value>Plik drukarki...</value></data>
+  <data name="Kaypro_PrinterFileDetach" xml:space="preserve"><value>Odłącz plik</value></data>
+  <data name="Kaypro_PrinterFileTitle" xml:space="preserve"><value>Plik wyjściowy drukarki</value></data>
+  <data name="Kaypro_PrinterFileNone" xml:space="preserve"><value>Wyjście drukarki: tylko podgląd, bez pliku</value></data>
+  <data name="Kaypro_PrinterFileAttached" xml:space="preserve"><value>Wyjście drukarki jest także dopisywane do: {0}</value></data>
 </root>

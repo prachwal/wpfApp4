@@ -109,6 +109,7 @@ Kaypro II i 4 mają port równoległy Centronics: bajt trafia na port 08h, strob
 
 - **Interfejs:** w widoku Kaypro licznik bajtów, „Zapisz wydruk…” (strony PNG) i „Nowa kartka”.
 - **MCP:** `printer_save` i `printer_clear`, stan w polu `printer` (`deviceNumber` jest `null`: port równoległy nie ma adresu).
+- **Plik wyjściowy:** przycisk „Plik drukarki…” w panelu (okno przez `FileDialogs`) albo MCP `printer_file_attach` (`filePath`) i `printer_file_detach`; wynik w polu `printerFile`. Bajty są dopisywane do pliku w trakcie drukowania; istniejący plik zostaje, nigdy nie jest obcinany ani nadpisywany. Plik, którego nie da się otworzyć, zgłasza błąd i nie zmienia ustawienia.
 - **Profil:** zawsze Epson FX-80, bo z nim sprzedawano Kaypro; to założenie, nie pomiar. Kody innych drukarek (na przykład IBM lub Diablo) wydrukują się jako zwykły tekst z błędami nieznanych sekwencji `ESC`.
 - **Poprawka magistrali:** przed tą zmianą emulator brał za strob bit 3, za gotowość bit 6, a za silnik napędu bit 4. ROM używa bitu 5 jako silnika (niski = włączony), bitu 6 jako dzwonka, bitu 3 jako gotowości drukarki i bitu 4 jako strobu, więc program drukujący (PIP, Ctrl+P) nigdy nie dostawał gotowej drukarki. Odczyt bitu 6 zwraca teraz stan dzwonka, a nie flagę drukarki.
 - **Ograniczenia:** zapis stanu maszyny nie obejmuje wydruku; zmiana modelu (profilu) rozpoczyna nową kartkę. Strob liczy się na zboczu narastającym, po ustawieniu danych na porcie 08h.

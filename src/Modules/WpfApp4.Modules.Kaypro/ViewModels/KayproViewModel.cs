@@ -36,6 +36,7 @@ public sealed partial class KayproViewModel :
     IEmulatorStateController,
     IEmulatorPrinterController,
     IEmulatorPrinterNotifications,
+    IEmulatorPrinterFileOutput,
     IEmulatorDebuggerController
 {
     public const string SpeedRealtime = "100%";
@@ -684,6 +685,50 @@ public sealed partial class KayproViewModel :
 
     [RelayCommand]
     private void NewSheet() => PrinterPanel.NewSheetCommand.Execute(null);
+
+    public string? PrinterOutputFile => _session.PrinterOutputFile;
+
+    public string PrinterOutputFileText => PrinterOutputFile is { } path
+        ? _localizationService.Format("Kaypro_PrinterFileAttached", path)
+        : _localizationService.GetString("Kaypro_PrinterFileNone");
+
+    /// <summary>Null detaches. Throws when the file cannot be opened; the MCP tool reports that reason.</summary>
+    public void SetPrinterOutputFile(string? filePath)
+    {
+        _session.SetPrinterOutputFile(filePath);
+        OnPropertyChanged(nameof(PrinterOutputFile));
+        OnPropertyChanged(nameof(PrinterOutputFileText));
+    }
+
+    [RelayCommand]
+    private void ChoosePrinterFile()
+    {
+        SaveFileDialog dialog = new()
+        {
+            Title = _localizationService.GetString("Kaypro_PrinterFileTitle"),
+            FileName = "kaypro-printer.txt",
+            Filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*",
+            OverwritePrompt = false // printing appends, so an existing file is kept, not replaced
+        };
+
+        if (FileDialogs.Show(dialog)) AttachPrinterFile(dialog.FileName);
+    }
+
+    [RelayCommand]
+    private void DetachPrinterFile() => AttachPrinterFile(null);
+
+    private void AttachPrinterFile(string? filePath)
+    {
+        try
+        {
+            SetPrinterOutputFile(filePath);
+            StatusMessage = PrinterOutputFileText;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            StatusMessage = ex.Message;
+        }
+    }
 
     private void OnSessionPrinterChanged(object? sender, EventArgs e) => PrinterChanged?.Invoke(this, EventArgs.Empty);
 

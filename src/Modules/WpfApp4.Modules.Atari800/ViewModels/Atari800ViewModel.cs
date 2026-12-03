@@ -40,10 +40,17 @@ public sealed partial class Atari800ViewModel :
     IEmulatorFujiNetStatus,
     IEmulatorStateRefusal,
     IEmulatorPrinterController,
-    IEmulatorPrinterNotifications
+    IEmulatorPrinterNotifications,
+    IEmulatorVideoConnection
 {
     public const string SpeedRealtime = "100%";
     public const string SpeedUnlimited = "Unlimited";
+
+    // Per copy like the ZX expansions: the shared machine-setting map, keyed by the setting name.
+    private const string VideoConnectionSettingKey = "atari800.video";
+
+    /// <summary>One choice of the video connection; <see cref="Option"/> is the enum name lower-cased, as MCP shows it.</summary>
+    public sealed record VideoConnectionChoice(AtariVideoConnection Connection, string Option, string Label);
 
     private readonly Atari800EmulatorSession _session;
     private readonly IUserSettingsService _userSettingsService;
@@ -87,6 +94,9 @@ public sealed partial class Atari800ViewModel :
         AvailableProfiles = Atari800EmulatorSession.AvailableProfiles;
         AvailableProfileIds = [.. AvailableProfiles.Select(p => p.Id)];
         AvailablePhosphorModes = Enum.GetValues<MonitorPhosphorMode>();
+        AvailableVideoConnections = [.. Enum.GetValues<AtariVideoConnection>().Select(connection => new VideoConnectionChoice(
+            connection, connection.ToString().ToLowerInvariant(), _localizationService.GetString($"Atari800_Video{connection}")))];
+        VideoConnectionOptions = [.. AvailableVideoConnections.Select(c => c.Option)];
         Controller = new Atari800ControllerViewModel(_session, _userSettingsService, _localizationService, gamepadInputService);
         Debugger = new Mos6502DebuggerViewModel(
             title: "Atari 800 · MOS 6502 Debugger",
@@ -123,6 +133,14 @@ public sealed partial class Atari800ViewModel :
         RefreshPeripheralState();
         SyncAudioFromSettings(_userSettingsService.Current);
 
+        if (_userSettingsService.Current.MachineProfiles.TryGetValue(VideoConnectionSettingKey, out string? savedVideo)
+            && AvailableVideoConnections.FirstOrDefault(c => string.Equals(c.Option, savedVideo, StringComparison.OrdinalIgnoreCase)) is { } savedChoice)
+        {
+            _session.SetVideoConnection(savedChoice.Connection);
+        }
+        // Set before the property is first read, so the change handler sees the same value and writes nothing.
+        SelectedVideoConnection = AvailableVideoConnections.First(c => c.Connection == _session.VideoConnection);
+
         _userSettingsService.SettingsChanged += OnUserSettingsChanged;
         _localizationService.LanguageChanged += OnLanguageChanged;
     }
@@ -147,6 +165,43 @@ public sealed partial class Atari800ViewModel :
     public IReadOnlyList<string> AvailableProfileIds { get; }
 
     public IReadOnlyList<MonitorPhosphorMode> AvailablePhosphorModes { get; }
+
+    public IReadOnlyList<VideoConnectionChoice> AvailableVideoConnections { get; }
+
+    public IReadOnlyList<string> VideoConnectionOptions { get; }
+
+    [ObservableProperty]
+    public partial VideoConnectionChoice? SelectedVideoConnection { get; set; }
+
+    public string VideoConnection => _session.VideoConnection.ToString().ToLowerInvariant();
+
+    partial void OnSelectedVideoConnectionChanged(VideoConnectionChoice? value)
+    {
+        if (value is null || value.Connection == _session.VideoConnection) return;
+        _session.SetVideoConnection(value.Connection);
+        PersistVideoConnection(value.Option);
+    }
+
+    public bool SetVideoConnection(string value)
+    {
+        VideoConnectionChoice? choice = AvailableVideoConnections
+            .FirstOrDefault(c => string.Equals(c.Option, value, StringComparison.OrdinalIgnoreCase));
+        if (choice is null) return false;
+        SelectedVideoConnection = choice;
+        return true;
+    }
+
+    private void PersistVideoConnection(string option)
+    {
+        _ = _userSettingsService.UpdateAsync(settings =>
+        {
+            Dictionary<string, string> profiles = new(settings.MachineProfiles, StringComparer.OrdinalIgnoreCase)
+            {
+                [VideoConnectionSettingKey] = option
+            };
+            return settings with { MachineProfiles = profiles };
+        });
+    }
 
     public string SelectedProfileId => SelectedProfile.Id;
 

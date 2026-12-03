@@ -396,6 +396,24 @@
           </Border>
           <serial:SerialPortCard DataContext="{Binding Serial}" b:ReturnFocusBehavior.TargetAutomationId="KayproScreenBorder" />
           <serial:PrinterCard DataContext="{Binding PrinterPanel}" b:ReturnFocusBehavior.TargetAutomationId="KayproScreenBorder" />
+          <StackPanel Margin="0,8,0,0">
+            <TextBlock AutomationProperties.AutomationId="KayproPrinterFileText"
+                       Text="{Binding PrinterOutputFileText}"
+                       TextWrapping="Wrap"
+                       FontSize="11"
+                       Opacity="0.8" />
+            <WrapPanel Margin="0,4,0,0">
+              <Button AutomationProperties.AutomationId="KayproChoosePrinterFileButton"
+                      Content="{Binding Loc[Kaypro_PrinterFileChoose]}"
+                      Command="{Binding ChoosePrinterFileCommand}"
+                      Padding="10,4"
+                      Margin="0,0,6,0" />
+              <Button AutomationProperties.AutomationId="KayproDetachPrinterFileButton"
+                      Content="{Binding Loc[Kaypro_PrinterFileDetach]}"
+                      Command="{Binding DetachPrinterFileCommand}"
+                      Padding="10,4" />
+            </WrapPanel>
+          </StackPanel>
         </StackPanel>
       </ScrollViewer>
     </Grid>

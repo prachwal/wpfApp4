@@ -102,6 +102,12 @@
                     ItemsSource="{Binding AvailableSpeedModes}"
                     SelectedItem="{Binding SelectedSpeedMode, Mode=TwoWay}"
                     Width="96" />
+          <ComboBox AutomationProperties.AutomationId="AtariVideoConnectionComboBox"
+                    ItemsSource="{Binding AvailableVideoConnections}"
+                    SelectedItem="{Binding SelectedVideoConnection, Mode=TwoWay}"
+                    DisplayMemberPath="Label"
+                    Width="120"
+                    Margin="6,0,0,0" />
         </WrapPanel>
         <WrapPanel HorizontalAlignment="Right" VerticalAlignment="Center">
           <Button AutomationProperties.AutomationId="AtariQuickSaveButton"

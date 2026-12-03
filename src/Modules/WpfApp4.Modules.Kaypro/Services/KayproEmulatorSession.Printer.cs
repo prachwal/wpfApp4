@@ -1,3 +1,4 @@
+using System.IO;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Machines.Kaypro;
@@ -9,6 +10,7 @@ namespace WpfApp4.Modules.Kaypro.Services;
 public sealed partial class KayproEmulatorSession
 {
     private readonly PrinterHost _printerHost;
+    private string? _printerOutputFile;
 
     public event EventHandler? PrinterChanged;
 
@@ -42,6 +44,32 @@ public sealed partial class KayproEmulatorSession
 
     public void ClearPrintout() => _printerHost.Clear();
 
+    /// <summary>The host file the printer appends to, or null.</summary>
+    public string? PrinterOutputFile
+    {
+        get { lock (_sync) return _printerOutputFile; }
+    }
+
+    /// <summary>
+    /// Also writes printer output to <paramref name="filePath"/> (appended, created when missing); null detaches.
+    /// A path that cannot be opened throws, so the caller can show why.
+    /// </summary>
+    public void SetPrinterOutputFile(string? filePath)
+    {
+        lock (_sync)
+        {
+            string? full = string.IsNullOrWhiteSpace(filePath) ? null : Path.GetFullPath(filePath);
+            if (full is not null)
+            {
+                // Opening once proves the file is writable before the program prints, and creates it.
+                using (new FileStream(full, FileMode.Append, FileAccess.Write, FileShare.ReadWrite)) { }
+            }
+
+            _printerOutputFile = full;
+            PrinterDevice?.SetOutputPath(full);
+        }
+    }
+
     private void AttachPrinterFromHost(PrinterProfile? profile, PrintCapture? capture)
     {
         if (PrinterDevice is not { } printer) return;
@@ -56,6 +84,7 @@ public sealed partial class KayproEmulatorSession
         {
             printer.CaptureBuffer = capture;
             printer.Capturing = true;
+            printer.SetOutputPath(_printerOutputFile); // a rebuilt machine keeps the file
         }
     }
 }

@@ -65,6 +65,7 @@ public sealed class KayproParallelPrinter : IDevice
         {
             if (_outputPath is not null)
             {
+                // perf-todo: opens the file for every printed byte (a printer is a few bytes per second, not hot); keep one stream open if jobs get large.
                 using FileStream output = new(_outputPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
                 output.WriteByte(_data);
             }

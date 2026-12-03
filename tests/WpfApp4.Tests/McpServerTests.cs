@@ -245,6 +245,52 @@ public sealed class McpServerTests
         Assert.Contains("atari800", saveDescription, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task EmulatorControl_VideoConnectionAndPrinterFile_ReportTheCurrentValue()
+    {
+        FakeEmulator emulator = new();
+        using McpServerHostedService server = CreateServer(emulator: emulator);
+
+        (bool videoError, JsonObject video) = await CallToolAsync(server, "emulator_control",
+            """{"action":"set_video_connection","videoConnection":"composite"}""");
+        Assert.False(videoError);
+        Assert.Equal("composite", video["videoConnection"]!.GetValue<string>());
+
+        (bool badVideoError, _) = await CallToolAsync(server, "emulator_control",
+            """{"action":"set_video_connection","videoConnection":"pal"}""");
+        Assert.True(badVideoError);
+        Assert.Equal("composite", emulator.VideoConnection);
+
+        (bool attachError, JsonObject attached) = await CallToolAsync(server, "emulator_control",
+            """{"action":"printer_file_attach","filePath":"C:\\out\\kaypro.txt"}""");
+        Assert.False(attachError);
+        Assert.Equal("C:\\out\\kaypro.txt", attached["printerFile"]!.GetValue<string>());
+
+        (bool lockedError, _) = await CallToolAsync(server, "emulator_control",
+            """{"action":"printer_file_attach","filePath":"C:\\locked"}""");
+        Assert.True(lockedError);
+        Assert.Equal("C:\\out\\kaypro.txt", emulator.PrinterOutputFile);
+
+        (bool detachError, JsonObject detached) = await CallToolAsync(server, "emulator_control", """{"action":"printer_file_detach"}""");
+        Assert.False(detachError);
+        Assert.Null(detached["printerFile"]);
+    }
+
+    [Fact]
+    public async Task ToolsList_VideoConnectionOptionsAreTheAtariEnumValues()
+    {
+        using McpServerHostedService server = CreateServer();
+
+        string response = await server.HandleJsonRpcAsync("""{"jsonrpc":"2.0","id":5,"method":"tools/list"}""");
+        JsonArray tools = JsonNode.Parse(response)!["result"]!["tools"]!.AsArray();
+        JsonObject tool = tools.Select(t => t!.AsObject()).Single(t => t["name"]!.GetValue<string>() == "emulator_control");
+        JsonObject properties = tool["inputSchema"]!["properties"]!.AsObject();
+
+        string[] options = properties["videoConnection"]!["enum"]!.AsArray().Select(v => v!.GetValue<string>()).ToArray();
+        Assert.Equal(Enum.GetNames<WpfApp4.Emu.Abstractions.AtariVideoConnection>().Select(n => n.ToLowerInvariant()), options);
+        Assert.Contains("set_video_connection", properties["action"]!["enum"]!.AsArray().Select(a => a!.GetValue<string>()));
+    }
+
     private static async Task<(bool IsError, JsonObject Payload)> CallToolAsync(McpServerHostedService server, string tool, string argumentsJson)
     {
         JsonObject request = new()
@@ -682,7 +728,9 @@ public sealed class McpServerTests
         IEmulatorDebuggerController,
         IEmulatorSerialHost,
         IEmulatorStateController,
-        IEmulatorStateRefusal
+        IEmulatorStateRefusal,
+        IEmulatorVideoConnection,
+        IEmulatorPrinterFileOutput
     {
         public WiC64Status? WiC64Status { get; set; }
         public RrNetStatus? RrNetStatus { get; set; }
@@ -803,6 +851,21 @@ public sealed class McpServerTests
         public MonitorPhosphorMode PhosphorMode { get; set; }
         public bool EnableFrameBlending { get; set; }
         public bool IsUnlimitedSpeed { get; set; }
+        public IReadOnlyList<string> VideoConnectionOptions { get; } = ["rgb", "svideo", "composite"];
+        public string VideoConnection { get; private set; } = "svideo";
+        public bool SetVideoConnection(string value)
+        {
+            if (!VideoConnectionOptions.Contains(value, StringComparer.OrdinalIgnoreCase)) return false;
+            VideoConnection = value.ToLowerInvariant();
+            return true;
+        }
+
+        public string? PrinterOutputFile { get; private set; }
+        public void SetPrinterOutputFile(string? filePath)
+        {
+            if (filePath is "C:\\locked") throw new UnauthorizedAccessException("Access to the path is denied.");
+            PrinterOutputFile = filePath;
+        }
         public IReadOnlyList<int> JoystickPorts => [1, 2];
 
         public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire)

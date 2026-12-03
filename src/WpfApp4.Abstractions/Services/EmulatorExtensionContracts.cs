@@ -118,6 +118,33 @@ public interface IEmulatorPrinterController
     byte[] RawPrintout();
 }
 
+/// <summary>
+/// Printer output that is also written to a host file as the program prints. Null path detaches it.
+/// The file is appended to, never truncated; a path that cannot be opened throws (the reason reaches MCP).
+/// </summary>
+public interface IEmulatorPrinterFileOutput
+{
+    /// <summary>The file the printer writes to, or null.</summary>
+    string? PrinterOutputFile { get; }
+
+    void SetPrinterOutputFile(string? filePath);
+}
+
+/// <summary>
+/// Machine with a choice of video connection (Atari 8-bit). Options are the names of the machine's connection enum,
+/// lower-cased, so the list the tools show always matches the code.
+/// </summary>
+public interface IEmulatorVideoConnection
+{
+    IReadOnlyList<string> VideoConnectionOptions { get; }
+
+    /// <summary>The current option, one of <see cref="VideoConnectionOptions"/>.</summary>
+    string VideoConnection { get; }
+
+    /// <summary>Chooses an option (case-insensitive); false when it is not one of <see cref="VideoConnectionOptions"/>.</summary>
+    bool SetVideoConnection(string value);
+}
+
 /// <summary>Raised when the attached printer, its job, or its overflow state changes.</summary>
 public interface IEmulatorPrinterNotifications
 {
