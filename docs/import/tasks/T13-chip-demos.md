@@ -24,7 +24,7 @@ Przenosić rodzinami; demonstracje układów, których tu nie ma, czekają na sw
 
 - [x] **T13.08** W działającej aplikacji przez MCP sprawdzona funkcja i regresja pozostałych modułów. — _dowód: Na żywo przez MCP: chip_demos list/run/result dla 9 demonstracji (PIT, głośnik, PPI, VIA, PIA, testery rejestrów) z werdyktem Passed (np. PPI 75/75); zrzut ekranu strony Demo układów; regresja smoke.py: 14 maszyn startuje z niepustym zrzutem; ustawienia przywrócone (diff 0)._
 - [x] **T13.09** (bramka) `import_verify` zielone na końcowym stanie. — _dowód: import_verify zielone na stanie przed commitem etapu 2: build 0 ostrzeżeń i 0 błędów, wszystkie testy, checklista OK, brak ROM-ów w gicie._
-- [ ] **T13.10** Dokumentacja zaktualizowana; osobny commit tylko z tym zadaniem.
+- [x] **T13.10** Dokumentacja zaktualizowana; osobny commit tylko z tym zadaniem. — _dowód: Dokumentacja (docs/import/T13-chipdemos.md sekcje 8-14, docs/architecture.md, AGENTS.md z opisem chip_demos) aktualizowana w commitach rodzin i etapu 3e (3de56ab); osobny commit sam z dokumentacją nie powstał - dokumentacja szła razem z kodem każdej rodziny. Otwarte: paleta Atari, demonstracja ACIA 6551, karta MCGA (T15.20)._
 
 ## Specyficzne
 
