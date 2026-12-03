@@ -1,9 +1,11 @@
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Devices.Ay;
 using WpfApp4.Emu.Devices.Crtc;
 using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Devices.Pc;
 using WpfApp4.Emu.Devices.Pia;
 using WpfApp4.Emu.Devices.Via6522;
+using WpfApp4.Emu.Music.AdLib;
 
 namespace WpfApp4.Emu.ChipDemos.Tools;
 
@@ -20,6 +22,8 @@ public static class ChipCatalog
     private static readonly RegisterInfo[] FdcRegisters = [new("DOR", 2, RegisterAccess.WriteOnly), new("MSR", 4, RegisterAccess.ReadOnly), new("DATA", 5, RegisterAccess.ReadWrite), new("DIR", 7, RegisterAccess.ReadOnly)];
     private static readonly RegisterInfo[] CrtcRegisters = [new("AR", 0, RegisterAccess.WriteOnly), new("DATA", 1, RegisterAccess.ReadWrite)];
     private static readonly RegisterInfo[] CovoxRegisters = [new("DAC", 0, RegisterAccess.WriteOnly)];
+    private static readonly RegisterInfo[] AyRegisters = Enumerable.Range(0, 16).Select(static offset => new RegisterInfo($"R{offset:X2}", offset, RegisterAccess.ReadWrite)).ToArray();
+    private static readonly RegisterInfo[] OplRegisters = [new("ADDR/STATUS", 0, RegisterAccess.WriteOnly), new("DATA", 1, RegisterAccess.WriteOnly)];
     private static readonly RegisterInfo[] SbRegisters = [new("RESET", 6, RegisterAccess.WriteOnly), new("READ", 0xA, RegisterAccess.ReadOnly), new("WRITE/STATUS", 0xC, RegisterAccess.ReadOnly)];
 
     private static readonly RegisterInfo[] PiaRegisters = [new("PRA", 0, RegisterAccess.ReadWrite), new("CRA", 1, RegisterAccess.ReadWrite, 0x3F, true), new("PRB", 2, RegisterAccess.ReadWrite), new("CRB", 3, RegisterAccess.ReadWrite, 0x3F, true)];
@@ -41,6 +45,8 @@ public static class ChipCatalog
         Ports("fdc765", "NEC µPD765", "Wieloplatformowe", 4_772_727, static () => new Fdc765(NullFdcDma.Instance, static () => { }, 4_772_727), 0x3F0, FdcRegisters),
         Ports("crtc6545", "CRTC 6545", "IBM PC", 1_789_773, static () => new Crtc6545(), 0, CrtcRegisters),
         Device("covox", "Covox", "IBM PC", 4_410_000, static () => new Covox(4_410_000), d => ChipBus.Custom(d, static _ => 0xFF, (_, value) => ((Covox)d).Write(value)), CovoxRegisters),
+        Memory("ay8910", "AY-3-8910", "MSX / Amstrad CPC", Ay38910.DefaultClockHz, static () => new Ay38910(), AyRegisters),
+        Ports("opl2", "AdLib OPL2 (YM3812)", "IBM PC", 4_772_727, static () => new AdLibOpl2(4_772_727), 0x388, OplRegisters),
         Ports("soundblaster", "Sound Blaster 2.0", "IBM PC", 4_772_727, static () => new SoundBlaster(4_772_727, NullSoundBlasterDma.Instance, static () => { }), 0x220, SbRegisters),
     ];
 

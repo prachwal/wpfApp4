@@ -19,7 +19,9 @@ public static class ChipDemoCatalog
         static () => new Crtc6545Demo(),
         static () => new CovoxDemo(),
         static () => new SoundBlasterDemo(),
-        .. ChipCatalog.All.Select(static entry => (Func<ChipDemo>)(() => new RegisterTesterDemo(entry))),
+        static () => new AyTonesDemo(), static () => new AyEnvelopesDemo(), static () => new AyTuneDemo(),
+        static () => new AdLibOpl2Demo(),
+        ..ChipCatalog.All.Select(static entry => (Func<ChipDemo>)(() => new RegisterTesterDemo(entry))),
     ];
 
     public static IReadOnlyList<ChipDemo> CreateAll() => Factories.Select(static factory => factory()).ToArray();

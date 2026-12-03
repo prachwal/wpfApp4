@@ -26,8 +26,15 @@ public sealed class ChipDemoScenarioLiveTests
     [Fact(Skip = "Cpu6809AluDemo: Zależy od demonstracji etapu 3 (układ nie jest jeszcze w WpfApp4.Emu.ChipDemos); asercje zostają w źródle wpf-app."), Trait("Category", "ChipDemos")]
     public void Cpu6809AluScenario_ShouldStoreSumAfterProgramRuns() { }
 
-    [Fact(Skip = "AyEnvelopesDemo: Zależy od demonstracji etapu 3 (układ nie jest jeszcze w WpfApp4.Emu.ChipDemos); asercje zostają w źródle wpf-app."), Trait("Category", "ChipDemos")]
-    public void AyTriangleScenario_ShouldLoadShapeIntoR13OnLiveChip() { }
+    [Fact, Trait("Category", "ChipDemos")]
+    public void AyTriangleScenario_ShouldLoadShapeIntoR13OnLiveChip()
+    {
+        var demo = new AyEnvelopesDemo();
+        demo.SelectScenario("triangle");
+        demo.Reset();
+
+        demo.Snapshot().Registers.Single(static register => register.Name == "R0D").Value.Should().Be(10);
+    }
 
     [Fact, Trait("Category", "ChipDemos")]
     public void RegisterTesterDemos_ShouldBeGroupedAsTools()

@@ -303,3 +303,39 @@ Test `ChipDemoFamilyTests.Family_ShouldFollowCapabilities` przywrócony. Sprawdz
 - `WpfApp4.Tests` z filtrem `McpServer|ModuleLoader|DependencyInjection`: zaliczone.
 - Nie sprawdzono: uruchomienie aplikacji i MCP `chip_demos` na żywo (zgodnie z zadaniem), `import_verify` (bramka T13.05/T13.09 nie była częścią zadania).
 - Hot path: `Pc8088Rig.Run` dostał marker `perf-reviewed 2026-12-03` (kod przeniesiony bez zmian, bez pomiaru).
+
+---
+
+## 10. Status etapu 3b (T13.14): AY-3-8910 i OPL2 (AdLib)
+
+Zakres: rodzina AY-3-8910 / YM2149 oraz OPL2 (AdLib), na układach, które są w wpfApp4. Silnik nadal bez WPF; moduł UI i MCP bez zmian (lista z `ChipDemoCatalog.CreateAll()`).
+
+**Przeniesiono (demonstracja, id, testy w `tests/Emulation/WpfApp4.Emu.ChipDemos.Tests`):**
+
+| Demonstracja | Id | Testy |
+| :--- | :--- | :--- |
+| `AyTonesDemo` (tony, szum, mikser, głośność, porty R14) | `ay8910.tones` | `AyDemoTests` (9 sprawdzeń) |
+| `AyEnvelopesDemo` (16 kształtów obwiedni, okres, restart R13) | `ay8910.envelopes` | `AyDemoTests` (198 sprawdzeń), `ChipDemoScenarioLiveTests.AyTriangleScenario_*` (odskoczony) |
+| `AyTuneDemo` (melodia „Ody do radości”, bas, perkusja na C) | `ay8910.tune` | `AyDemoTests` (3 sprawdzenia; 2 testy: audio i rejestry melodii) |
+| `AdLibOpl2Demo` (wykrywanie timerami, F-Number, ADSR, FM/addytywny, fale, tremolo, wibrato, 9 kanałów, rytm) | `opl2.voices` | `AdLibOpl2DemoTests` (25 sprawdzeń, test interaktywny) |
+
+Testery rejestrów (`RegisterTesterDemo`): `regs.ay8910` (już był w źródle w `ChipCatalog`) i nowy `regs.opl2` (porty 0x388/0x389, tylko zapis). Tester OPL2 nie istnieje w wpf-app; dodany, bo zadanie wymienia testery AdLib.
+
+Projekt `WpfApp4.Emu.ChipDemos` dostał referencję do `WpfApp4.Emu.Music.AdLib` (w dół: Music.AdLib zależy tylko od Music.Contracts i Abstractions).
+
+**Pominięto:** nic z zakresu etapu 3b. Test `AyTriangleScenario_ShouldLoadShapeIntoR13OnLiveChip` został przywrócony (liczba pominiętych testów w projekcie spadła z 10 do 9; pozostałe to rodziny 6502/6809/ACIA/PET/SID, poza tym etapem).
+
+**Różnice API względem wpf-app:**
+
+- `AdLibOpl2` jest w wpfApp4 w `WpfApp4.Emu.Music.AdLib` (w wpf-app w `Devices.Pc`). Użyte członki (`Out`, `In`, `Advance`, `ReadSamples`, `OutputSampleRate`) są zgodne, zmieniono tylko `using`.
+- `Ay38910` i `PcmRing` (`WpfApp4.Emu.Devices.Audio`) — sygnatury użyte w demonstracjach zgodne z wpfApp4 (kompilacja bez poprawek API).
+- Sound: demonstracje AY i OPL2 mają werdykt (checks), nie tylko odsłuch.
+
+**Weryfikacja:**
+
+- `dotnet build` `WpfApp4.Emu.ChipDemos` (`--no-incremental`): 0 ostrzeżeń, 0 błędów.
+- `WpfApp4.Emu.ChipDemos.Tests`: 136 zaliczonych, 0 niezaliczonych, 9 pominiętych (wszystkie z innych rodzin).
+- `WpfApp4.Modules.ChipDemos.Tests`: 15 zaliczonych (w tym nowy `Catalog_ListsAyAndOpl2WithoutUiChanges`).
+- `WpfApp4.Tests` z filtrem `McpServer|ModuleLoader|DependencyInjection`: 95 zaliczonych.
+- Nie sprawdzono: uruchomienie aplikacji i MCP na żywo (zgodnie z zadaniem), `import_verify`.
+- Hot path: pętle `OnStep` demonstracji AY/OPL2 przepisują próbki przez `EmitSample` (już oznaczone `perf-reviewed 2026-12-03` w `ChipDemo`); bez osobnego pomiaru.

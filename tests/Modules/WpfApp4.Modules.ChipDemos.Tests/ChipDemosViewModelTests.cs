@@ -62,6 +62,17 @@ public sealed class ChipDemosViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Catalog_ListsAyAndOpl2WithoutUiChanges()
+    {
+        // Demonstracje AY-3-8910 i AdLib OPL2 (etap 3b) pojawiają się z ChipDemoCatalog.CreateAll() bez zmian w widoku.
+        ChipDemosViewModel viewModel = Create();
+        string[] ayOplIds = ["ay8910.tones", "ay8910.envelopes", "ay8910.tune", "opl2.voices", "regs.ay8910", "regs.opl2"];
+
+        viewModel.Catalog.Select(demo => demo.Id).Should().Contain(ayOplIds);
+        viewModel.Catalog.Count.Should().Be(ChipDemoCatalog.CreateAll().Count);
+    }
+
+    [Fact]
     public async Task Check_RunsTheVerdictOnce_AndKeepsIt()
     {
         ChipDemosViewModel viewModel = Create();
