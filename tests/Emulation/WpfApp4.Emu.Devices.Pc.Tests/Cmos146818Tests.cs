@@ -1,0 +1,170 @@
+using WpfApp4.Emu.Devices.Pc;
+
+namespace WpfApp4.Emu.Tests.Devices;
+
+public sealed class Cmos146818Tests
+{
+    [Fact]
+    public void Clock_ShouldAdvanceInBcd()
+    {
+        var cmos = new Cmos146818(cpuClockHz: 32768);
+        Write(cmos, 0x00, 0x59);
+        Write(cmos, 0x02, 0x34);
+        Write(cmos, 0x04, 0x12);
+        cmos.Advance(32768);
+        Assert.Equal(0x00, Read(cmos, 0x00));
+        Assert.Equal(0x35, Read(cmos, 0x02));
+    }
+
+    [Fact]
+    public void Clock_ShouldAdvanceToNextCentury()
+    {
+        var cmos = new Cmos146818(cpuClockHz: 32768,
+            timeProvider: new FixedClock(new DateTimeOffset(1999, 12, 31, 23, 59, 59, TimeSpan.Zero)));
+
+        cmos.Advance(32768);
+
+        Assert.Equal(0x20, Read(cmos, 0x32));
+        Assert.Equal(0, Read(cmos, 0x09));
+        Assert.Equal(1, Read(cmos, 0x08));
+        Assert.Equal(1, Read(cmos, 0x07));
+    }
+
+    [Fact]
+    public void Alarm_ShouldRequestIrq8AndReadingCShouldClearFlags()
+    {
+        var irqCount = 0;
+        var cmos = new Cmos146818(() => irqCount++, cpuClockHz: 32768);
+        Write(cmos, 0x00, 0x59);
+        Write(cmos, 0x01, 0x00);
+        Write(cmos, 0x03, 0xC0);
+        Write(cmos, 0x05, 0xC0);
+        Write(cmos, 0x0B, 0x22);
+        cmos.Advance(32768);
+        Assert.Equal(1, irqCount);
+        Assert.Equal(0xF0, Read(cmos, 0x0C));
+        Assert.Equal(0, Read(cmos, 0x0C));
+    }
+
+    [Fact]
+    public void PeriodicRateSix_ShouldRequestIrqAt1024Hz()
+    {
+        var irqCount = 0;
+        var cmos = new Cmos146818(() => irqCount++, cpuClockHz: 32768);
+        Write(cmos, 0x0A, 0x26);
+        Write(cmos, 0x0B, 0x40);
+        cmos.Advance(32);
+        Assert.Equal(1, irqCount);
+        Assert.Equal(0xC0, Read(cmos, 0x0C));
+    }
+
+    [Fact]
+    public void ConfigurationWrites_ShouldUpdateChecksumAndPersist()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        try
+        {
+            var cmos = new Cmos146818(profile: "test", storageDirectory: directory,
+                timeProvider: new FixedClock(new DateTimeOffset(2025, 3, 17, 8, 30, 45, TimeSpan.Zero)));
+            Write(cmos, 0x10, 0x22);
+            var checksum = (Read(cmos, 0x2E) << 8) | Read(cmos, 0x2F);
+            Assert.Equal(0x22 + 0x20 + 0x41 + 0x80 + 0x02 + 0x04, checksum);
+            var reloaded = new Cmos146818(profile: "test", storageDirectory: directory,
+                timeProvider: new FixedClock(new DateTimeOffset(2026, 8, 24, 20, 15, 5, TimeSpan.Zero)));
+            Assert.Equal(0x22, Read(reloaded, 0x10));
+            Assert.Equal(0x20, Read(reloaded, 0x04));
+            Assert.Equal(0x05, Read(reloaded, 0x00));
+            Assert.Equal(0x26, Read(reloaded, 0x09));
+            AssertChecksum(reloaded);
+        }
+        finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
+    }
+
+    // Świeży CMOS płyty AT: zasilanie podtrzymane (0Dh bit 7), bajt diagnostyczny czysty (0Eh = 0) i poprawna suma 2Eh/2Fh.
+    [Fact]
+    public void FreshAtCmos_ShouldReportValidPowerAndCleanDiagnosticByte()
+    {
+        var cmos = new Cmos146818(cpuClockHz: 6_000_000, installedRamBytes: 2 * 1024 * 1024);
+        Assert.Equal(0x80, Read(cmos, 0x0D) & 0x80);
+        Assert.Equal(0, Read(cmos, 0x0E));
+        var sum = 0;
+        for (var i = 0x10; i <= 0x2D; i++) sum += Read(cmos, (byte)i);
+        Assert.Equal(sum, (Read(cmos, 0x2E) << 8) | Read(cmos, 0x2F));
+    }
+
+    // UIP trwa ok. 244 µs (około 1464 cykli przy 6 MHz) na każdą sekundę; BIOS AT czeka na jego zejście, zanim odczyta czas.
+    [Fact]
+    public void UpdateInProgress_ShouldLastAboutTwoHundredFortyFourMicrosecondsPerSecond()
+    {
+        var cmos = new Cmos146818(cpuClockHz: 6_000_000, installedRamBytes: 2 * 1024 * 1024);
+        var uipCycles = 0;
+        for (var cycle = 0; cycle < 6_000_000; cycle += 100)
+        {
+            cmos.Advance(100);
+            if ((Read(cmos, 0x0A) & 0x80) != 0) uipCycles += 100;
+        }
+        Assert.InRange(uipCycles, 1_200, 1_700);
+    }
+
+    // Pamięć ponad 16 MiB raportują 34h–35h w blokach 64 KiB; wartości starszych pól pozostają ograniczone do 15 MiB.
+    [Theory]
+    [InlineData(512, 0x0200, 0, 0)]
+    [InlineData(640, 0x0280, 0, 0)]
+    [InlineData(1024, 0x0280, 0, 0)]
+    [InlineData(2048, 0x0280, 1024, 0)]
+    [InlineData(16384, 0x0280, 15360, 0)]
+    [InlineData(32768, 0x0280, 15360, 256)]
+    [InlineData(65536, 0x0280, 15360, 768)]
+    public void SetMemorySize_ShouldWriteBaseExtendedAndAbove16MiBWithChecksum(int ramKb, int baseKb, int extendedKb, int above16MiBBlocks)
+    {
+        var cmos = new Cmos146818(cpuClockHz: 6_000_000, installedRamBytes: 2 * 1024 * 1024);
+
+        cmos.SetMemorySize(ramKb * 1024);
+
+        Assert.Equal(baseKb, ReadWord(cmos, 0x15));
+        Assert.Equal(extendedKb, ReadWord(cmos, 0x17));
+        Assert.Equal(extendedKb, ReadWord(cmos, 0x30));
+        Assert.Equal(above16MiBBlocks, ReadWord(cmos, 0x34));
+        AssertChecksum(cmos);
+    }
+
+    // Plik CMOS jest utrwalany: wartości z poprzedniego startu (2048 KB) muszą ustąpić po SetMemorySize(640 KB).
+    [Fact]
+    public void SetMemorySize_ShouldOverrideMemorySizePersistedByEarlierStart()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        try
+        {
+            var first = new Cmos146818(profile: "test", storageDirectory: directory, installedRamBytes: 2 * 1024 * 1024);
+            Write(first, 0x10, 0x22);
+            Assert.Equal(1024, ReadWord(first, 0x17));
+
+            var reopened = new Cmos146818(profile: "test", storageDirectory: directory, installedRamBytes: 2 * 1024 * 1024);
+            reopened.SetMemorySize(640 * 1024);
+
+            Assert.Equal(0x0280, ReadWord(reopened, 0x15));
+            Assert.Equal(0, ReadWord(reopened, 0x17));
+            Assert.Equal(0, ReadWord(reopened, 0x30));
+            AssertChecksum(reopened);
+        }
+        finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
+    }
+
+    private static int ReadWord(Cmos146818 cmos, byte low) => (Read(cmos, (byte)(low + 1)) << 8) | Read(cmos, low);
+
+    private static void AssertChecksum(Cmos146818 cmos)
+    {
+        var sum = 0;
+        for (var i = 0x10; i <= 0x2D; i++) sum += Read(cmos, (byte)i);
+        Assert.Equal(sum, (Read(cmos, 0x2E) << 8) | Read(cmos, 0x2F));
+    }
+
+    private static void Write(Cmos146818 cmos, byte index, byte value) { cmos.Out(0x70, index); cmos.Out(0x71, value); }
+    private static byte Read(Cmos146818 cmos, byte index) { cmos.Out(0x70, index); return cmos.In(0x71); }
+
+    private sealed class FixedClock(DateTimeOffset timestamp) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => timestamp;
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
+}
