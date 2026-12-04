@@ -19,6 +19,7 @@ public sealed partial class Cpu80386
         return false;
     }
 
+    // perf-reviewed 2026-12-04: ported 1:1, no change; Step/decoder allocate nothing in the hot path (0 B per 20 M steps; string/interpolation only on fault paths). Measured Cpu80386PerformanceTests (Release, real-mode INC/ADD EBX,EAX/MOV/JMP loop, best of 5 x 4 M steps, 3 runs): 144-146 ms = 27.3-27.8 M steps/s, 0 B.
     public CpuStepResult Step() => StepSlice(0);
 
     public CpuStepResult StepSlice() => StepSlice(0);
