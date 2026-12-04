@@ -382,15 +382,15 @@ public sealed class PcHardwareMapperTests
         Assert.DoesNotContain(PcMappingGaps.Network, mapping.Gaps);
         Assert.True(hardware.CdRom); // cd0 holds a cdrom-image: the ATAPI drive is fitted
         Assert.DoesNotContain(PcMappingGaps.CdRom, mapping.Gaps);
-        var network = hardware.Network!; // the preset asks for SLIRP: stored, not connected
-        Assert.Equal("net-none", network.BackendKind);
+        var network = hardware.Network!; // the preset asks for SLIRP: the kind is kept, the card stays a cable to nowhere until the user allows it in the panel
+        Assert.Equal("net-slirp", network.BackendKind);
         Assert.Equal(0x300, network.BasePort);
         Assert.Equal(10, network.Irq);
         Assert.Equal("net-slirp", PcHardwareMapper.RequestedNetworkBackend(Preset("generic-pc-386")));
     }
 
     [Fact]
-    public void Ne2000_TakesPortIrqAndMacFromTheCardJumpersAndTheLanAttachment_AndNeverLeavesNetNone()
+    public void Ne2000_TakesPortIrqMacAndHubNameFromTheCardJumpersAndTheLanAttachment()
     {
         var preset = Preset("generic-pc-386");
         var components = preset.Components.Select(item => item.ComponentId != CardIds.Ne2000 ? item : item with
@@ -402,7 +402,7 @@ public sealed class PcHardwareMapperTests
 
         var network = PcHardwareMapper.Network(configured)!;
 
-        Assert.Equal((0x320, 11, "net-none", "02:00:00:aa:bb:cc"), (network.BasePort, network.Irq, network.BackendKind, network.MacAddress));
+        Assert.Equal((0x320, 11, "net-hub", "02:00:00:aa:bb:cc", "x"), (network.BasePort, network.Irq, network.BackendKind, network.MacAddress, network.HubName));
         Assert.Equal("net-hub", PcHardwareMapper.RequestedNetworkBackend(configured));
         var basic = PcModuleConfigurations.FindBasic("pc386-vga")!; // no other card with a changed jumper
         var withCard = basic with { Components = [.. basic.Components, components.Single(item => item.ComponentId == CardIds.Ne2000)] };

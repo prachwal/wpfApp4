@@ -572,7 +572,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 },
                 ["required"] = new JsonArray("action")
             }),
-            BuildToolSchema("emulator_control", "Control power, execution, reset, profile, speed, display options, joystick, save states, PNG/WAV capture, text input and the CPU debugger (including memory reads) on an active or named emulator. The response also reports, read only, the network card of the Generic PC 386 ('network': NE2000 port, IRQ, MAC, backend net-none or the stored request, frame counters); the host connection is never set from MCP.", new JsonObject
+            BuildToolSchema("emulator_control", "Control power, execution, reset, profile, speed, display options, joystick, save states, PNG/WAV capture, text input and the CPU debugger (including memory reads) on an active or named emulator. The response also reports, read only, the network card of the Generic PC 386 ('network': NE2000 port, IRQ, MAC, backend net-none or, only while the user has ticked the consent box in the panel, net-hub or net-slirp; requestedBackend; consent; allowLocalTargets and allowPrivateTargets from the settings file; frame counters; host: SLIRP connections, bytes and refusals by reason). The consent and the exceptions are never set from MCP.", new JsonObject
             {
                 ["type"] = "object",
                 ["properties"] = new JsonObject
@@ -909,9 +909,9 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             hostFolder = controller is IEmulatorHostFolderStatus hostFolder
                 ? new { status = hostFolder.HostFolderStatus, consent = hostFolder.HostFolderConsent, folders = hostFolder.HostFolders, lastError = hostFolder.HostFolderError, conflicts = hostFolder.HostFolderConflicts }
                 : null,
-            // Read-only: the NE2000 of the Generic PC 386. backend is what is connected (net-none: frames are dropped), requestedBackend what the configuration stores (hub, SLIRP: not connected).
+            // Read-only: the NE2000 of the Generic PC 386. backend is what is connected (net-none: frames are dropped), requestedBackend what the configuration stores (net-hub, net-slirp). Those two connect only while consent is true (the user's box in the panel; no MCP action sets it); host counts what the SLIRP did.
             network = (controller as IEmulatorNetworkStatus)?.Network is { } net
-                ? new { card = net.Card, backend = net.Backend, requestedBackend = net.RequestedBackend, connected = net.Connected, basePort = net.BasePort, irq = net.Irq, mac = net.MacAddress, txFrames = net.TxFrames, rxFrames = net.RxFrames, txBytes = net.TxBytes, rxBytes = net.RxBytes, droppedRxFrames = net.DroppedRxFrames }
+                ? new { card = net.Card, backend = net.Backend, requestedBackend = net.RequestedBackend, connected = net.Connected, consent = net.Consent, allowLocalTargets = net.AllowLocalTargets, allowPrivateTargets = net.AllowPrivateTargets, host = net.Host, basePort = net.BasePort, irq = net.Irq, mac = net.MacAddress, txFrames = net.TxFrames, rxFrames = net.RxFrames, txBytes = net.TxBytes, rxBytes = net.RxBytes, droppedRxFrames = net.DroppedRxFrames }
                 : null,
             wiC64 = (controller as IEmulatorWiC64Status)?.WiC64Status,
             rrNet = (controller as IEmulatorRrNetStatus)?.RrNetStatus,

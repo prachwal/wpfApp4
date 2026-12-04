@@ -4,10 +4,10 @@ namespace WpfApp4.Emu.Devices.Network;
 public readonly record struct Ne2000Stats(long TxPackets, long RxPackets, long TxBytes, long RxBytes, long DroppedRxPackets);
 
 /// <summary>
-/// What the machine mapper hands to the card: where it sits on the bus and which backend it uses. Only <c>net-none</c> exists so far (T16 stage 4);
-/// a host backend (hub, SLIRP) needs the user's consent in the panel and is not reachable from here.
+/// What the machine mapper hands to the card: where it sits on the bus and which backend it uses (<c>net-none</c>, <c>net-hub</c>, <c>net-slirp</c>). The hub and
+/// the SLIRP are a cable to nowhere until the user gives consent in the panel; the consent is not part of this record.
 /// </summary>
-public sealed record Ne2000Config(int BasePort = 0x300, int Irq = 10, string BackendKind = NetworkBackendFactory.NetNone, string? MacAddress = null);
+public sealed record Ne2000Config(int BasePort = 0x300, int Irq = 10, string BackendKind = NetworkBackendFactory.NetNone, string? MacAddress = null, string? HubName = null);
 
 /// <summary>Layer 2 transport under a network card.</summary>
 public interface INetworkBackend : IDisposable

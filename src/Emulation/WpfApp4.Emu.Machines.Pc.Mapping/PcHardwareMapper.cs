@@ -197,17 +197,18 @@ public static class PcHardwareMapper
             : null;
 
     /// <summary>
-    /// The NE2000 of the configuration (port and IRQ from its jumpers, MAC from the <c>lan</c> attachment), or null without the card. The backend is always
-    /// <c>net-none</c>: a configured <c>net-hub</c> or <c>net-slirp</c> is only stored (<see cref="RequestedNetworkBackend"/>); a host connection needs the user's consent
-    /// in the panel and is not built here.
+    /// The NE2000 of the configuration (port and IRQ from its jumpers, MAC and hub name from the <c>lan</c> attachment), or null without the card. The backend kind is
+    /// the attached one (<c>net-none</c>, <c>net-hub</c>, <c>net-slirp</c>); the hub and the SLIRP stay a cable to nowhere until the user ticks the consent box in the
+    /// panel (<c>ConsentGatedBackend</c>), so nothing connects from here.
     /// </summary>
     public static Ne2000Config? Network(MachineConfiguration configuration)
     {
         var card = configuration.Components.FirstOrDefault(item => string.Equals(item.ComponentId, CardIds.Ne2000, StringComparison.OrdinalIgnoreCase));
         if (card is null) return null;
-        var mac = card.Attachments is not null && card.Attachments.TryGetValue("lan", out var lan) ? Setting(lan, "mac") : null;
+        PlacedAttachment? lan = card.Attachments is not null && card.Attachments.TryGetValue("lan", out var found) ? found : null;
+        var kind = lan is null ? NetworkBackendFactory.NetNone : NetworkBackendFactory.Normalize(lan.AttachmentId) ?? NetworkBackendFactory.NetNone;
         return new Ne2000Config(PlacedSettings.Value(PcCards.Ne2000, "port", card.Settings), PlacedSettings.Value(PcCards.Ne2000, "irq", card.Settings),
-            NetworkBackendFactory.NetNone, mac);
+            kind, lan is null ? null : Setting(lan, "mac"), lan is null ? null : Setting(lan, "hub"));
     }
 
     /// <summary>The attachment id chosen on the NE2000's <c>lan</c> point (<c>net-none</c>, <c>net-hub</c>, <c>net-slirp</c>); null without the card; <c>net-none</c> when nothing is attached.</summary>

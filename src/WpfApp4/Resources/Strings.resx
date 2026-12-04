@@ -2698,7 +2698,10 @@
 Connection: {3}
 Frames sent: {4}, received: {5}</value></data>
   <data name="Pc_NetBackendNone" xml:space="preserve"><value>none (cable unplugged, frames are dropped)</value></data>
-  <data name="Pc_NetNotConnected" xml:space="preserve"><value>The configuration asks for {0}. It is saved but not connected: a connection to the host needs your consent here and is not available yet.</value></data>
+  <data name="Pc_NetNotConnected" xml:space="preserve"><value>The configuration asks for {0}. It is a cable to nowhere until you tick the box below.</value></data>
+  <data name="Pc_NetConsent" xml:space="preserve"><value>Allow network connections (this machine may use its hub or reach the Internet; kept off at every start)</value></data>
+  <data name="Pc_NetConsentActive" xml:space="preserve"><value>Network connections are ON for this machine.</value></data>
+  <data name="Pc_NetHostText" xml:space="preserve"><value>Host: TCP {0}, UDP {1}, connections {2}, bytes out {3}, in {4}, refused {5}</value></data>
   <data name="Pc_CdHeader" xml:space="preserve"><value>CD-ROM drive</value></data>
   <data name="Pc_NoCd" xml:space="preserve"><value>No disc</value></data>
   <data name="Pc_CdFilter" xml:space="preserve"><value>CD-ROM image (*.iso;*.bin)|*.iso;*.bin|All files (*.*)|*.*</value></data>

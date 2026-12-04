@@ -3,7 +3,7 @@ using WpfApp4.Emu.Devices.Network;
 namespace WpfApp4.Emu.Devices.Network.Tests;
 
 /// <summary>A two-ended wire for the tests: what one end sends, the other receives. It stands in for a real backend, so the card can be driven from "the network".</summary>
-internal sealed class VirtualEthernetHub(string name)
+internal sealed class TestCable(string name)
 {
     private readonly List<Endpoint> _ends = [];
 
@@ -16,7 +16,7 @@ internal sealed class VirtualEthernetHub(string name)
         return end;
     }
 
-    private sealed class Endpoint(VirtualEthernetHub hub, string name) : INetworkBackend
+    private sealed class Endpoint(TestCable hub, string name) : INetworkBackend
     {
         private readonly Queue<byte[]> _inbox = new();
 

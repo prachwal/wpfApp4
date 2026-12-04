@@ -343,7 +343,7 @@ public sealed class Ne2000Tests
     public void Transmit_ShouldSendShortFramePaddedTo60BytesAndUpdateState_WhenCrTxpSetAndNotStopped()
     {
         // Arrange
-        var hub = new VirtualEthernetHub("tx-pad-hub");
+        var hub = new TestCable("tx-pad-hub");
         using var nicBackend = hub.Connect("nic");
         using var peerBackend = hub.Connect("peer");
         using var nic = CreateNic(nicBackend);
@@ -378,7 +378,7 @@ public sealed class Ne2000Tests
     public void Transmit_ShouldNotSend_WhenCrStpIsSet()
     {
         // Arrange
-        var hub = new VirtualEthernetHub("tx-stop-hub");
+        var hub = new TestCable("tx-stop-hub");
         using var nicBackend = hub.Connect("nic");
         using var peerBackend = hub.Connect("peer");
         using var nic = CreateNic(nicBackend);
@@ -408,7 +408,7 @@ public sealed class Ne2000Tests
     public void Transmit_ShouldLoopBackFrameIntoRxRingWithoutSendingToBackend_WhenTcrLoopbackSet()
     {
         // Arrange
-        var hub = new VirtualEthernetHub("tx-loopback-hub");
+        var hub = new TestCable("tx-loopback-hub");
         using var nicBackend = hub.Connect("nic");
         using var peerBackend = hub.Connect("peer");
         using var nic = CreateNic(nicBackend);
@@ -452,7 +452,7 @@ public sealed class Ne2000Tests
     public void Advance_ShouldReceiveShortAndLongFramesWithHeaderAndFcsLength_WhenValidFramesArrive()
     {
         // Arrange
-        var hub = new VirtualEthernetHub("rx-basic-hub");
+        var hub = new TestCable("rx-basic-hub");
         using var nicBackend = hub.Connect("nic");
         using var peerBackend = hub.Connect("peer");
         using var nic = CreateNic(nicBackend);
@@ -501,7 +501,7 @@ public sealed class Ne2000Tests
     public void Advance_ShouldWrapRingAcrossPstopToPstart_WhenFrameCrossesBoundary()
     {
         // Arrange
-        var hub = new VirtualEthernetHub("rx-wrap-hub");
+        var hub = new TestCable("rx-wrap-hub");
         using var nicBackend = hub.Connect("nic");
         using var peerBackend = hub.Connect("peer");
         using var nic = CreateNic(nicBackend);
@@ -534,7 +534,7 @@ public sealed class Ne2000Tests
     public void Advance_ShouldSetIsrOvwAndIncrementDroppedRxPackets_WhenBnryBlocksCurr()
     {
         // Arrange
-        var hub = new VirtualEthernetHub("rx-overflow-hub");
+        var hub = new TestCable("rx-overflow-hub");
         using var nicBackend = hub.Connect("nic");
         using var peerBackend = hub.Connect("peer");
         using var nic = CreateNic(nicBackend);
@@ -567,7 +567,7 @@ public sealed class Ne2000Tests
         byte expectedNextCurr)
     {
         // Arrange
-        var hub = new VirtualEthernetHub($"rx-conv-{bnry}-{initialCurr}");
+        var hub = new TestCable($"rx-conv-{bnry}-{initialCurr}");
         using var nicBackend = hub.Connect("nic");
         using var peerBackend = hub.Connect("peer");
         using var nic = CreateNic(nicBackend);
@@ -595,7 +595,7 @@ public sealed class Ne2000Tests
     public void Advance_ShouldFilterUnicastBroadcastMulticastPromiscuousAndMonitorModes_AccordingToRcr()
     {
         // Arrange
-        var hub = new VirtualEthernetHub("rx-rcr-hub");
+        var hub = new TestCable("rx-rcr-hub");
         using var nicBackend = hub.Connect("nic");
         using var peerBackend = hub.Connect("peer");
         using var nic = CreateNic(nicBackend);
@@ -669,7 +669,7 @@ public sealed class Ne2000Tests
     public void IrqTracking_ShouldRaiseOnTransitionAndClearOnIsrWrite1ToClearOrImrMask()
     {
         // Arrange
-        var hub = new VirtualEthernetHub("irq-hub");
+        var hub = new TestCable("irq-hub");
         using var nicBackend = hub.Connect("nic");
         using var peerBackend = hub.Connect("peer");
         int raiseCount = 0;
@@ -759,7 +759,7 @@ public sealed class Ne2000Tests
     public void Advance_ShouldAllocateZeroBytes_WhenIdleAfterWarmup()
     {
         // Arrange
-        var hub = new VirtualEthernetHub("alloc-hub");
+        var hub = new TestCable("alloc-hub");
         using var backend = hub.Connect("nic");
         using var nic = CreateNic(backend);
         ConfigureRxRing(nic, pstart: 0x46, pstop: 0x80, bnry: 0x46, curr: 0x47, rcr: 0x00, par: LocalMac);

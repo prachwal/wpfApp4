@@ -152,6 +152,65 @@ public sealed class Pc386SessionTests : IDisposable
         Assert.False(network.Connected);
     }
 
+    [Fact]
+    public void Network_ConsentStartsOff_ConnectsOnlyWhileGiven_AndIsOffAgainAfterAReset()
+    {
+        PcEmulatorSession session = Session();
+        FitNe2000(session, AttachmentIds.NetSlirp);
+
+        Assert.True(session.CanAllowNetwork);
+        Assert.False(session.NetworkConsent);
+        Assert.False(session.DescribeNetwork()!.Consent);
+        Assert.Null(session.DescribeNetwork()!.Host);
+
+        session.NetworkConsent = true;
+        EmulatorNetwork on = session.DescribeNetwork()!;
+        Assert.Equal(("net-slirp", true, true), (on.Backend, on.Connected, on.Consent));
+        Assert.NotNull(on.Host);
+        Assert.Equal(0, on.Host!.TotalConnections);
+        Assert.False(on.AllowLocalTargets);
+        Assert.False(on.AllowPrivateTargets);
+
+        session.NetworkConsent = false;
+        Assert.Equal(("net-none", false), (session.DescribeNetwork()!.Backend, session.DescribeNetwork()!.Connected));
+
+        session.NetworkConsent = true;
+        session.Reset(); // a new build: the consent is not kept
+        Assert.False(session.NetworkConsent);
+        Assert.Equal("net-none", session.DescribeNetwork()!.Backend);
+    }
+
+    [Fact]
+    public void Network_WithNetNone_HasNothingToAllow()
+    {
+        PcEmulatorSession session = Session();
+        FitNe2000(session, AttachmentIds.NetNone);
+
+        Assert.False(session.CanAllowNetwork);
+        session.NetworkConsent = true;
+        Assert.False(session.NetworkConsent);
+        Assert.Equal("net-none", session.DescribeNetwork()!.Backend);
+    }
+
+    [Fact]
+    public void Network_TwoCopiesOnTheHub_GetDifferentMacAddresses_AndEachAllowsForItself()
+    {
+        PcEmulatorSession first = Session();
+        PcEmulatorSession second = Session();
+        FitNe2000(first, AttachmentIds.NetHub);
+        FitNe2000(second, AttachmentIds.NetHub);
+
+        string macFirst = first.DescribeNetwork()!.MacAddress;
+        string macSecond = second.DescribeNetwork()!.MacAddress;
+        Assert.NotEqual(macFirst, macSecond);
+        Assert.StartsWith("52:54:00:12:34:", macFirst);
+
+        first.NetworkConsent = true;
+        Assert.Equal("net-hub", first.DescribeNetwork()!.Backend);
+        Assert.Equal("net-none", second.DescribeNetwork()!.Backend); // the other copy has not agreed
+        Assert.Null(first.DescribeNetwork()!.Host); // the hub has no sockets and no host counters
+    }
+
     private string Iso(string name = "disc.iso")
     {
         string path = Path.Combine(_folder, name);

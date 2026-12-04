@@ -59,10 +59,21 @@ public sealed class Ne2000ResetAndBackendTests
     [Theory]
     [InlineData("net-slirp")]
     [InlineData("net-hub")]
-    public void Factory_RefusesHostBackends_UntilStage5(string kind)
+    [InlineData("NET-HUB")]
+    public void Factory_GivesAConsentGatedBackend_ForHubAndSlirp_ThatStartsAsACableToNowhere(string kind)
     {
-        NetworkBackendFactory.IsKnown(kind).Should().BeFalse();
-        var act = () => NetworkBackendFactory.Create(kind);
+        NetworkBackendFactory.IsKnown(kind).Should().BeTrue();
+        using var backend = (ConsentGatedBackend)NetworkBackendFactory.Create(kind, new NetworkHost());
+        backend.Name.Should().Be("net-none");
+        backend.Connected.Should().BeFalse();
+        backend.Consent.Granted.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Factory_RefusesUnknownKinds()
+    {
+        NetworkBackendFactory.IsKnown("net-wifi").Should().BeFalse();
+        var act = () => NetworkBackendFactory.Create("net-wifi");
         act.Should().Throw<ArgumentOutOfRangeException>();
     }
 

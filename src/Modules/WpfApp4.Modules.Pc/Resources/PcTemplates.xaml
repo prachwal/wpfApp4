@@ -82,7 +82,9 @@
               Visibility="{Binding HasNetwork, Converter={StaticResource BoolToVis}}">
         <StackPanel>
           <TextBlock Text="{Binding Loc[Pc_NetHeader]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,8" />
-          <TextBlock AutomationProperties.AutomationId="PcNetworkText" Text="{Binding NetworkText}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" />
+          <TextBlock AutomationProperties.AutomationId="PcNetworkText" Text="{Binding NetworkText}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,6" />
+          <CheckBox AutomationProperties.AutomationId="PcNetworkConsentCheckBox" Content="{Binding Loc[Pc_NetConsent]}"
+                    IsChecked="{Binding NetworkConsent, Mode=TwoWay}" IsEnabled="{Binding CanAllowNetwork}" />
         </StackPanel>
       </Border>
 

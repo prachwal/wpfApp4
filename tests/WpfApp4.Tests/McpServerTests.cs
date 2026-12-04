@@ -739,6 +739,9 @@ public sealed class McpServerTests
         Assert.Equal("net-none", network["backend"]!.GetValue<string>());
         Assert.Equal("net-slirp", network["requestedBackend"]!.GetValue<string>());
         Assert.False(network["connected"]!.GetValue<bool>());
+        Assert.False(network["consent"]!.GetValue<bool>()); // read only: the user's box in the panel, no action sets it
+        Assert.False(network["allowLocalTargets"]!.GetValue<bool>());
+        Assert.False(network["allowPrivateTargets"]!.GetValue<bool>());
         Assert.Equal(768, network["basePort"]!.GetValue<int>());
         Assert.Equal(10, network["irq"]!.GetValue<int>());
         Assert.Equal(3, network["txFrames"]!.GetValue<long>());

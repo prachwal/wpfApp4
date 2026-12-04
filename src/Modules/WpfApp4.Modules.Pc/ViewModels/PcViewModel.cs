@@ -406,8 +406,22 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
 
     public EmulatorCdRom? CdRom => _session.DescribeCdRom();
 
-    /// <summary>The Generic PC 386 with an NE2000 shows the network card (read only, no consent to give: the backend is net-none).</summary>
+    /// <summary>The Generic PC 386 with an NE2000 shows the network card.</summary>
     public bool HasNetwork => _session.HasNetwork;
+
+    /// <summary>"Allow network connections": lets this copy use its hub or SLIRP. Off for every new copy and build, never kept; only this box sets it (MCP only reads it).</summary>
+    public bool NetworkConsent
+    {
+        get => _session.NetworkConsent;
+        set
+        {
+            _session.NetworkConsent = value;
+            OnMachineTick();
+        }
+    }
+
+    /// <summary>The box is usable while the machine is on and its card has a hub or SLIRP.</summary>
+    public bool CanAllowNetwork => _session.CanAllowNetwork;
 
     public EmulatorNetwork? Network => _session.DescribeNetwork();
 
@@ -443,6 +457,15 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
 
         string line = Loc.Format("Pc_NetText", net.BasePort.ToString("X", System.Globalization.CultureInfo.InvariantCulture), net.Irq, net.MacAddress,
             net.Backend == "net-none" ? Loc.GetString("Pc_NetBackendNone") : net.Backend, net.TxFrames, net.RxFrames);
+        if (net.Consent)
+        {
+            line += Environment.NewLine + Loc.GetString("Pc_NetConsentActive");
+            if (net.Host is { } host)
+            {
+                line += Environment.NewLine + Loc.Format("Pc_NetHostText", host.OpenTcp, host.OpenUdp, host.TotalConnections, host.BytesOut, host.BytesIn, host.DeniedTotal);
+            }
+        }
+
         return net.RequestedBackend == net.Backend ? line : line + Environment.NewLine + Loc.Format("Pc_NetNotConnected", net.RequestedBackend);
     }
 
@@ -487,6 +510,8 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         OnPropertyChanged(nameof(HasCdRom));
         NetworkText = DescribeNetworkText();
         OnPropertyChanged(nameof(HasNetwork));
+        OnPropertyChanged(nameof(NetworkConsent));
+        OnPropertyChanged(nameof(CanAllowNetwork));
         XtIdeNoteText = _session.HasXtIde && !_session.XtIdeRomAvailable ? Loc.GetString("Pc_XtIdeRomMissing") : string.Empty;
         MachineNoteText = DescribeRefusal() ?? (_session.IsHalted ? Loc.GetString("Pc_Halted") : string.Empty);
         OnPropertyChanged(nameof(IsFloppyAWritable));

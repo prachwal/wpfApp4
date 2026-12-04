@@ -123,7 +123,7 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
         if (ne2000 is not null)
         {
             var irq = ne2000.Irq;
-            Ne2000 = new Ne2000(NetworkBackendFactory.Create(ne2000.BackendKind), () => InterruptController.RequestIrq(irq), () => InterruptController.ClearIrq(irq),
+            Ne2000 = new Ne2000(NetworkBackendFactory.Create(ne2000.BackendKind, null, ne2000.HubName), () => InterruptController.RequestIrq(irq), () => InterruptController.ClearIrq(irq),
                 (ushort)ne2000.BasePort, irq, Ne2000.TryParseMacAddress(ne2000.MacAddress, out var mac) ? mac : default);
             _ne2000Base = (ushort)ne2000.BasePort;
             _ne2000Data = ne2000.BasePort + Ne2000DataOffset;

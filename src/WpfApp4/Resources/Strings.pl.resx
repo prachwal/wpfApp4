@@ -2698,7 +2698,10 @@
 Połączenie: {3}
 Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Pc_NetBackendNone" xml:space="preserve"><value>brak (kabel odłączony, ramki są odrzucane)</value></data>
-  <data name="Pc_NetNotConnected" xml:space="preserve"><value>Konfiguracja prosi o: {0}. Jest zapisana, ale nie połączona: połączenie z hostem wymaga Twojej zgody tutaj i na razie nie jest dostępne.</value></data>
+  <data name="Pc_NetNotConnected" xml:space="preserve"><value>Konfiguracja prosi o: {0}. To kabel donikąd, dopóki nie zaznaczysz pola poniżej.</value></data>
+  <data name="Pc_NetConsent" xml:space="preserve"><value>Zezwól na połączenia sieciowe (ta maszyna może używać huba lub wychodzić do Internetu; po każdym starcie wyłączone)</value></data>
+  <data name="Pc_NetConsentActive" xml:space="preserve"><value>Połączenia sieciowe tej maszyny są WŁĄCZONE.</value></data>
+  <data name="Pc_NetHostText" xml:space="preserve"><value>Host: TCP {0}, UDP {1}, połączeń {2}, bajtów wysłanych {3}, odebranych {4}, odmów {5}</value></data>
   <data name="Pc_CdHeader" xml:space="preserve"><value>Napęd CD-ROM</value></data>
   <data name="Pc_NoCd" xml:space="preserve"><value>Brak płyty</value></data>
   <data name="Pc_CdFilter" xml:space="preserve"><value>Obraz CD-ROM (*.iso;*.bin)|*.iso;*.bin|Wszystkie pliki (*.*)|*.*</value></data>

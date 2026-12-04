@@ -289,14 +289,22 @@ public interface IEmulatorCdRomController
 
 /// <summary>
 /// A network card of a machine, as the MCP sees it. <see cref="Backend"/> is what is connected now (<c>net-none</c>: the cable leads nowhere, frames the guest sends
-/// are dropped); <see cref="RequestedBackend"/> is what the configuration stores (<c>net-hub</c>, <c>net-slirp</c>), which is not connected until a later stage and the user's consent.
-/// The frame counters count what the card sent and received, also frames a <c>net-none</c> backend dropped.
+/// are dropped); <see cref="RequestedBackend"/> is what the configuration stores (<c>net-hub</c>, <c>net-slirp</c>). The hub and the SLIRP connect only while
+/// <see cref="Consent"/> is true, which the user sets with the "Allow network connections" box in the machine's panel (per copy, off at every start, never kept) and no
+/// MCP action can set. <see cref="AllowLocalTargets"/> and <see cref="AllowPrivateTargets"/> are the settings-file exceptions (<c>Network:AllowLocalTargets</c>,
+/// <c>Network:AllowPrivateTargets</c>), read only. The frame counters count what the card sent and received, also frames a <c>net-none</c> backend dropped;
+/// <see cref="Host"/> counts what the SLIRP did on the host (null for the hub and without consent).
 /// </summary>
 public sealed record EmulatorNetwork(string Card, string Backend, string RequestedBackend, bool Connected, int BasePort, int Irq, string MacAddress,
-    long TxFrames, long RxFrames, long TxBytes, long RxBytes, long DroppedRxFrames);
+    long TxFrames, long RxFrames, long TxBytes, long RxBytes, long DroppedRxFrames,
+    bool Consent = false, bool AllowLocalTargets = false, bool AllowPrivateTargets = false, EmulatorNetworkHost? Host = null);
+
+/// <summary>What the SLIRP backend did on the host network: sockets open now, connections opened in total, bytes each way, refusals by reason (<c>local</c>, <c>private</c>, <c>port</c>, <c>tcpLimit</c>, ...) and malformed packets.</summary>
+public sealed record EmulatorNetworkHost(long OpenTcp, long OpenUdp, long TotalConnections, long BytesOut, long BytesIn, long DeniedTotal,
+    IReadOnlyDictionary<string, long> Denied, long ParserErrors);
 
 /// <summary>
-/// Optional contract for machines with a network card (Generic PC 386: NE2000). Read only: the connection to the host is never set from MCP;
+/// Optional contract for machines with a network card (Generic PC 386: NE2000). Read only: the consent for a hub or SLIRP connection is never set from MCP;
 /// <see cref="Network"/> is null while the configuration has no card.
 /// </summary>
 public interface IEmulatorNetworkStatus

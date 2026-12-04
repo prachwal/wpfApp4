@@ -116,10 +116,16 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     {
     }
 
-    /// <summary>The constructor the container uses (the logger comes from it).</summary>
     public PcEmulatorSession(ILogger<PcEmulatorSession> logger)
         : this(FindLocalRom, cmosDirectory: null, logger)
     {
+    }
+
+    /// <summary>The constructor the container uses: the logger and the settings (the network options <c>Network:*</c> are read from them once).</summary>
+    public PcEmulatorSession(ILogger<PcEmulatorSession> logger, Microsoft.Extensions.Configuration.IConfiguration configuration)
+        : this(FindLocalRom, cmosDirectory: null, logger)
+    {
+        PcNetworkAudit.EnsureInstalled(logger, configuration);
     }
 
     public PcEmulatorSession(Func<string, string?> findRom, string? cmosDirectory, ILogger logger)
@@ -940,7 +946,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             mapping.ClockHz, [], [], [], DisplayName: _configuration.Name);
         if (mapping.Pc386 is { } mapped386)
         {
-            Pc386Hardware hardware386 = mapped386 with { AdLib = _adLib, SoundBlaster = _soundBlaster, CmosDirectory = _cmosDirectory };
+            Pc386Hardware hardware386 = mapped386 with { AdLib = _adLib, SoundBlaster = _soundBlaster, CmosDirectory = _cmosDirectory, Network = UniqueHubMac(mapped386.Network) };
             ReadOnlyMemory<byte>? videoRom = null;
             if (vgaRom is not null) videoRom = vgaRom;
             else if (hardware386.EgaAdapter && ReadEgaOptionRom() is { } ega) videoRom = ega;
