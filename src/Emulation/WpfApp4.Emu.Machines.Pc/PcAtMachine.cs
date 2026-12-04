@@ -32,7 +32,7 @@ public static class PcAtMachine
             ramBytes: hardware.RamBytes, profile: profile.Name, cmosStorageDirectory: hardware.CmosDirectory, cpuClockHz: clockHz,
             bios: biosBytes, egaAdapter: hardware.EgaAdapter, egaBios: egaBios, adLib: hardware.AdLib, soundBlaster: hardware.SoundBlaster,
             com1: hardware.Com1, serialMouse: hardware.SerialMouse, ps2Mouse: hardware.Ps2Mouse, mdaAdapter: hardware.MdaAdapter,
-            herculesAdapter: hardware.HerculesAdapter, vgaAdapter: hardware.VgaAdapter);
+            herculesAdapter: hardware.HerculesAdapter, vgaAdapter: hardware.VgaAdapter, systemControlPortA: hardware.SystemControlPortA, lpt1: hardware.Lpt1);
         // Typ z napędu A (360 KB / 1,2 MB / 720 KB / 1,44 MB); płyty PS/2 z planar-fdc-144 mają zawsze 1,44 MB.
         var planar144 = profile.Board?.Planar?.Contains("planar-fdc-144", StringComparer.Ordinal) == true;
         var floppyType = planar144 ? (byte)4 : hardware.DriveAType;
@@ -56,8 +56,8 @@ public static class PcAtMachine
 
         // Dokładne taktowanie zostaje na pojedynczych krokach; szybka ścieżka grupuje takty urządzeń (synchronizacja w AtBus).
         var serialMouse = bus.SerialMouse;
-        IDevice[] machineDevices = serialMouse is null ? [bus] : [bus, serialMouse];
-        var machine = new Machine(cpu, bus, machineDevices, new MachineTiming(clockHz), deviceBatchCycles: hardware.ExactTiming ? 0 : 64);
+        // The bus advances COM1 and the mouse itself (on the base clock); listing the mouse here too would tick it a second time on CPU cycles.
+        var machine = new Machine(cpu, bus, [bus], new MachineTiming(clockHz), deviceBatchCycles: hardware.ExactTiming ? 0 : 64);
         bus.ResetRequested += cpu.Reset;
 
         IFloppyDrive[] drives = hardware.DriveB
@@ -86,6 +86,7 @@ public static class PcAtMachine
         if (bus.SoundBlaster is not null) devices["sb"] = bus.SoundBlaster;
         if (bus.Com1 is not null) devices["com1"] = bus.Com1;
         if (serialMouse is not null) devices["serialmouse"] = serialMouse;
+        if (bus.Lpt1 is not null) devices["lpt1"] = bus.Lpt1;
         return new BuiltMachine(machine, devices);
     }
 
@@ -122,10 +123,12 @@ public static class PcAtMachine
 /// <param name="SecondHardDisk">Drugi dysk (D:) na kontrolerze WD1003: bity 0–3 CMOS 12h.</param>
 /// <param name="DriveAType">Wpis typu stacji A w CMOS 10h (1 = 360 KB, 2 = 1,2 MB, 3 = 720 KB, 4 = 1,44 MB).</param>
 /// <param name="VgaAdapter">Karta VGA zamiast EGA (wymaga <see cref="EgaAdapter"/>).</param>
+/// <param name="Lpt1">Port równoległy LPT1 (378h, IRQ 7) bez urządzenia; drukarka, Covox, port gier i magnetofon nie mają tu jeszcze pól.</param>
+/// <param name="SystemControlPortA">Port systemowy 92h płyt PS/2 (bit 1 = A20, bit 0 = szybki reset); wyłączony: port nie odpowiada, jak w 5170.</param>
 public sealed record PcAtHardware(int RamBytes = 2 * 1024 * 1024, bool ExactTiming = false, bool EgaAdapter = true, bool DriveB = true,
     bool HardDiskInstalled = false, string? CmosDirectory = null, bool Coprocessor = false, byte DriveAType = 2, byte? DriveBType = null,
     bool SecondHardDisk = false, bool AdLib = false, bool SoundBlaster = false, bool Com1 = false, bool SerialMouse = false,
-    bool Ps2Mouse = false, bool MdaAdapter = false, bool HerculesAdapter = false, bool VgaAdapter = false)
+    bool Ps2Mouse = false, bool MdaAdapter = false, bool HerculesAdapter = false, bool VgaAdapter = false, bool SystemControlPortA = false, bool Lpt1 = false)
 {
     public static PcAtHardware Default { get; } = new();
 }

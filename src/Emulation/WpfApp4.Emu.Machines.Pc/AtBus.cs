@@ -35,6 +35,9 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
     private readonly bool _herculesAdapterPresent;
     private IPicInterruptTarget? _cpu;
     private ICoprocessor8087? _fpu;
+    private readonly bool _systemControlPortAPresent;
+    private readonly IReadOnlyList<PortRange>? _adLibPorts; // Ports of these two build a new list on every call; asked once, here
+    private readonly IReadOnlyList<PortRange>? _com1Ports;
     private byte _systemControlPortA;
     private byte _systemControlPortB;
     private byte _manufacturingStatus;
@@ -49,7 +52,7 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
     public AtBus(int ramBytes = 2 * 1024 * 1024, string? profile = null, string? cmosStorageDirectory = null, long cpuClockHz = 6_000_000,
         ReadOnlyMemory<byte>? bios = null, bool egaAdapter = true, ReadOnlyMemory<byte>? egaBios = null, bool adLib = false,
         bool soundBlaster = false, bool com1 = false, bool serialMouse = false, bool ps2Mouse = false, bool mdaAdapter = false, bool herculesAdapter = false,
-        bool vgaAdapter = false)
+        bool vgaAdapter = false, bool systemControlPortA = false, bool lpt1 = false)
     {
         if (vgaAdapter && !egaAdapter) throw new ArgumentException("Karta VGA zastępuje EGA; wymaga egaAdapter.", nameof(vgaAdapter));
         ArgumentOutOfRangeException.ThrowIfLessThan(ramBytes, MinRamBytes);
@@ -58,6 +61,7 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
         if (egaBios is { Length: < 512 or > 0xA000 }) throw new ArgumentException("Video option ROM must fit C0000h–C9FFFh.", nameof(egaBios));
         if (serialMouse && !com1) throw new ArgumentException("Mysz szeregowa wymaga COM1.", nameof(serialMouse));
         _ramBytes = ramBytes;
+        _systemControlPortAPresent = systemControlPortA;
         _ram = new byte[Math.Min(ramBytes, DenseRamBytes)];
         _extendedRamPages = ramBytes > DenseRamBytes ? new byte[(ramBytes - DenseRamBytes + RamPageBytes - 1) / RamPageBytes][] : [];
         _profileKey = profile ?? "ibm-pc-at";
@@ -109,11 +113,14 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
             }
         }
 
+        if (lpt1) Lpt1 = new ParallelPort(() => InterruptController.RequestIrq(PcBus.Lpt1Irq), PcBus.Lpt1DataPort);
         Pit.ChannelOutputChanged += OnTimerOutputChanged;
         Ppi.SetPortCInput(5, Pit.Channel2Output);
         ConfigureCrtc(CgaCrtc, false);
         ConfigureCrtc(MdaCrtc, true);
         KeyboardController.ResetRequested += OnResetRequested;
+        _adLibPorts = AdLib?.Ports;
+        _com1Ports = Com1?.Ports;
     }
 
     public string Name => "IBM PC/AT 5170 bus";
@@ -129,6 +136,9 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
 
     /// <summary>Port szeregowy COM1 (null bez karty).</summary>
     public Uart8250? Com1 { get; }
+
+    /// <summary>Port równoległy LPT1 (378h–37Ah, IRQ 7), bez urządzenia na złączu.</summary>
+    public ParallelPort? Lpt1 { get; }
 
     /// <summary>Mysz Microsoft na COM1 (null bez portu szeregowego).</summary>
     public MicrosoftSerialMouse? SerialMouse { get; }
@@ -286,9 +296,10 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
             0x3DA => ReadCgaStatus(),
             0x20 or 0x21 or 0xA0 or 0xA1 => InterruptController.In(port),
             <= 0x0F or >= 0x80 and <= 0x8F or >= 0xC0 and <= 0xDF => Dma.In(port),
-            0x92 => _systemControlPortA,
-            _ when AdLib is not null && Handles(AdLib, port) => AdLib.In(port),
-            _ when Com1 is not null && Handles(Com1, port) => Com1.In(port),
+            0x92 when _systemControlPortAPresent => _systemControlPortA,
+            >= 0x378 and <= 0x37A when Lpt1 is not null => Lpt1.In(port),
+            _ when _adLibPorts is not null && Handles(_adLibPorts, port) => AdLib!.In(port),
+            _ when _com1Ports is not null && Handles(_com1Ports, port) => Com1!.In(port),
             _ => 0xFF
         };
     }
@@ -352,19 +363,22 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
                 break;
             case 0x20 or 0x21 or 0xA0 or 0xA1: InterruptController.Out(port, value); break;
             case <= 0x0F or >= 0x80 and <= 0x8F or >= 0xC0 and <= 0xDF: Dma.Out(port, value); break;
-            case 0x92:
+            // IBM PS/2 Technical Reference, "System Control Port A" (hex 0092), PS/2 boards only (the 5170 has no such port): bit 1 = alternate
+            // gate A20 (ORed here with the 8042 output port, see A20Enabled), bit 0 = alternate hot reset, a pulse that resets the CPU and
+            // always reads back 0. The other bits are kept as a plain latch (the lights, the password latch and the watchdog bit are not modelled).
+            case 0x92 when _systemControlPortAPresent:
                 _systemControlPortA = (byte)(value & 0xFE);
                 if ((value & 1) != 0) ResetRequested?.Invoke();
                 break;
-            case var _ when AdLib is not null && Handles(AdLib, port): AdLib.Out(port, value); break;
-            case var _ when Com1 is not null && Handles(Com1, port): Com1.Out(port, value); break;
+            case >= 0x378 and <= 0x37A when Lpt1 is not null: Lpt1.Out(port, value); break;
+            case var _ when _adLibPorts is not null && Handles(_adLibPorts, port): AdLib!.Out(port, value); break;
+            case var _ when _com1Ports is not null && Handles(_com1Ports, port): Com1!.Out(port, value); break;
         }
     }
 
     /// <summary>Port należy do urządzenia? Indeksowa pętla: bez enumeratora (alokacji) na gorącej ścieżce.</summary>
-    private static bool Handles(IPortMapped device, ushort port)
+    private static bool Handles(IReadOnlyList<PortRange> ranges, ushort port)
     {
-        var ranges = device.Ports;
         for (var index = 0; index < ranges.Count; index++)
         {
             if (ranges[index].Contains(port)) return true;
@@ -429,10 +443,14 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
         Dma.Reset();
         AdLib?.Reset();
         Com1?.Reset();
+        Lpt1?.Reset();
         SerialMouse?.Reset();
     }
 
     /// <summary>Przesuwa urządzenia o <paramref name="cycles"/> taktów zegara CPU (6 MHz); PIT, PPI i karty działają na zegarze PC 4,77 MHz.</summary>
+    // perf-reviewed 2026-12-04: COM1 i mysz dostają teraz takty zegara bazowego (pcCycles, już policzone), bez dodatkowej pracy; port 92h i LPT1 to jedna gałąź na readonly bool/null
+    // w In/Out, a Handles(...) nie buduje już listy zakresów przy każdym nieznanym porcie z COM1/AdLib (było 120 MB / 15 M operacji). Pomiar (Release, AtBusPerformanceTests, najlepszy z 5):
+    // Advance(6) x 5 M @ 6 MHz 629-755 -> 617-665 ms, @ 10 MHz 466-484 -> 471-480 ms (szum); In/Out port x 5 M 56-64 -> 54-58 ms, z COM1 114 ms/120 MB -> 97 ms/0 B; Machine.Run 3 M taktów 28-37 -> 27-32 ms.
     public void Advance(long cycles)
     {
         var scaled = cycles * PcMachine.ClockHz + _pcClockRemainder;
@@ -448,8 +466,8 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
         Ega?.Advance(pcCycles);
         AdLib?.Advance(pcCycles); // SB jest tym samym obiektem
         Fdc.Advance(cycles);
-        Com1?.Advance(cycles);
-        SerialMouse?.Advance(cycles);
+        Com1?.Advance(pcCycles); // UART and mouse count on the 4.77 MHz base clock they were built with (as in PcBus), not on CPU cycles
+        SerialMouse?.Advance(pcCycles);
         InterruptController.Advance(cycles);
         Dma.Advance(cycles);
         if (_cpu is { CanAcceptMaskableInterrupt: true } cpu && InterruptController.TryAcknowledge(out var vector))
