@@ -38,3 +38,7 @@ Rejestry:
 - Renderer (`PcFrameRenderer`): tekst MCGA bierze kolory z DAC (nibble atrybutu to adres palety), grafika przez `IPcDacDisplay` (rastry natywne: 320x200, 640x200, 640x480).
 - Zapis stanu odmawiany (`PcBus.SaveStateSupported` jest false przy MCGA), jak przy EGA.
 - Testy: `McgaAdapterTests` (rejestry i tryby z cytatami, klatki, szyna), `McgaBootTests` (GLaBIOS do „Disk Boot Fail” przez MCGA; pomijany bez lokalnego ROM-u), mapper `PcHardwareMapperTests`, sesja `PcPs2SessionTests`.
+
+## Live check with tools/mcgatest (2026-12-04)
+
+Built with `wsl -e sh tools/mcgatest/build.sh <dir>`, inserted in drive A of the `ibm-ps2-30` preset, booted by GLaBIOS. Screens seen through the in-app MCP: text 80x25 (16 foreground colours), CGA 4, MCGA 11h (checkerboard and frame), MCGA 13h (256-colour DAC gradient grid, cell 255 white). The machine picture is a fixed 640x400 buffer, so mode 11h (640x480) is scaled vertically; the geometry of the original 480 lines is not shown 1:1. CGA 6 was captured but not inspected.
