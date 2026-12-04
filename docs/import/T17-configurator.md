@@ -294,3 +294,15 @@ Luki (świadome):
 - **Podsumowanie przełączników płyty** (`IBoardSwitches`): nie ma go w oknie ani w MCP.
 - **Przeciąganie kart** myszą: nie zrobione (dodawanie przyciskiem z palety do wybranego wolnego gniazda). Bez testów wizualnych (brak infrastruktury STA).
 - Okno nie odświeża się samo po resecie z zewnątrz (przycisk Odśwież i wejście na stronę); zmiany konfiguracji z MCP widzi od razu.
+
+## T17.13 hdd-folder, etap A (2026-12-04)
+
+Zrobione: folder hosta jako dysk twardy **tylko do odczytu** (zapis gościa to etap B).
+
+- `HostFolderPolicy.Resolve(root, path)` (`Emu.Machines.Pc`): ścieżka względna wobec katalogu obrazów (`ImageLibrary`), bez `..`, `.`, dysku, pustych i zakazanych segmentów Windows; po złożeniu pełna ścieżka musi leżeć w korzeniu, a dowiązania (symlink, junction) kończące poza korzeniem są odrzucane.
+- `FolderDiskImage` (`IHardDiskImage`): MBR + FAT16 budowane w pamięci z folderu (nazwy 8.3, `~N` przy kolizji, bez długich nazw, linki nie są śledzone), dane plików czytane z hosta na żądanie. Geometria z tabeli typów BIOS-u AT (`AtFixedDiskTypes.Table`), więc dysk D: AT wpisuje typ w CMOS 12h (`Cmos146818.SetSecondFixedDiskType`). Granice (`ponytail:` w kodzie): treść do ok. 84 MB, najwyżej 2048 wpisów, 512 w katalogu głównym.
+- Sesja PC (`PcEmulatorSession.HostFolder.cs`): `hd1` na AT (dysk D:) i `hd0` na XT-IDE (C:). Zgoda `HostFolderConsent` (pole w panelu PC, domyślnie wyłączone, nie zapisywane); bez zgody folder nie jest podłączony. Folder jest rejestrowany w `MediaLocks` (slot `folder:hdN`, `writable: true`, `Claim` przed `Sync`), zagnieżdżone foldery się wykluczają, drugi komputer dostaje `busy`.
+- Mapper: `hdd-folder` przestał być luką; luką zostaje brak `path` oraz `hd1` na XT-IDE (jeden napęd). `PcHardwareMapper.HardDiskFolders` zwraca żądania.
+- MCP: `app_get_state`/odpowiedź `emulator_control` ma `hostFolder` `{ status, consent, folders }`, tylko do odczytu (`IEmulatorHostFolderStatus`); żadna akcja MCP nie ustawia zgody.
+- Preset `generic-pc-386` nadal się nie zbuduje (brak rekordu 386, T16).
+
