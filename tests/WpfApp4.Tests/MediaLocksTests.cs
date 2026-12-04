@@ -82,6 +82,31 @@ public sealed class MediaLocksTests
     }
 
     [Fact]
+    public void HostFolders_AreWritableMedia_AndNestedOnesConflict()
+    {
+        string root = Directory.CreateTempSubdirectory("wpfapp4-hostfolders-").FullName;
+        try
+        {
+            string outer = Directory.CreateDirectory(Path.Combine(root, "outer")).FullName;
+            string inner = Directory.CreateDirectory(Path.Combine(outer, "inner")).FullName;
+            string sibling = Directory.CreateDirectory(Path.Combine(root, "outer2")).FullName;
+            using Holder first = new();
+            using Holder second = new();
+            first.Media.Add(new MediaUse(MediaLocks.HostFolderSlotPrefix + "hd1", outer, Writable: true));
+
+            Assert.True(MediaLocks.IsTaken(second, MediaLocks.HostFolderSlotPrefix + "hd1", outer, writable: true));
+            Assert.True(MediaLocks.IsTaken(second, MediaLocks.HostFolderSlotPrefix + "hd1", inner, writable: true));
+            Assert.True(MediaLocks.IsTaken(second, "a", Path.Combine(inner, "disk.img"), writable: false)); // a file inside the writing folder
+            Assert.False(MediaLocks.IsTaken(second, MediaLocks.HostFolderSlotPrefix + "hd1", sibling, writable: true)); // "outer2" is not inside "outer"
+            Assert.False(MediaLocks.IsTaken(first, MediaLocks.HostFolderSlotPrefix + "hd1", inner, writable: true)); // the same drive changes its folder
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void AWritingCpmFolder_CoversTheFilesItReaches_AndNoOthers()
     {
         string root = Directory.CreateTempSubdirectory("wpfapp4-reach-").FullName;
