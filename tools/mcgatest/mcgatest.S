@@ -192,8 +192,10 @@ scr_cga6:
 
 scr_m11:
         call    restore
-        mov     ax, 6                   # BIOS sets the CRTC timing registers first
+        mov     ax, 6                   # BIOS first (B8000h cleared); its 6845 values are not valid for the MCGA monitor
         int     0x10
+        mov     si, offset t_m11        # TR Figure 1-49 column "11": 480 lines, negative vertical sync (index 12h = 04h)
+        call    crtc
         mov     dx, 0x3D4               # TR 1-49 Fig. 1-50: index 10h = 1Ah (bit 1 = mode 11)
         mov     al, 0x10
         out     dx, al
@@ -208,7 +210,36 @@ scr_m11:
         out     dx, al
         mov     si, offset p_m11
         call    setp
-        jmp     draw1
+        call    draw1
+        # geometry markers: a one-line row at 0 (frame), 239 and 479 (frame), a one-pixel column at 0 (frame), 319 and 639 (frame)
+        mov     ax, 0xA000
+        mov     es, ax
+        mov     di, 80 * 239            # line 239: 80 bytes of 0xFF
+        mov     cx, 80
+        mov     al, 0xFF
+        rep     stosb
+        mov     di, 39                  # column 319 = bit 0 of byte 39, on all 480 lines
+        mov     cx, 480
+1:      or      byte ptr es:[di], 1
+        add     di, 80
+        loop    1b
+        ret
+
+# crtc: SI -> pairs (index, value) for 3D4h/3D5h, ended by index FFh
+crtc:   cld
+1:      lodsb
+        cmp     al, 0xFF
+        je      2f
+        mov     ah, al
+        lodsb
+        xchg    ah, al                  # AL = index, AH = value
+        mov     dx, 0x3D4
+        out     dx, al
+        inc     dx
+        mov     al, ah
+        out     dx, al
+        jmp     1b
+2:      ret
 
 # setp: SI -> 8 words (segment, height, interleaved, kind, bars, left byte, right byte, words to clear) -> variables
 setp:   push    ds
@@ -310,8 +341,10 @@ next:   inc     bx
 # ================= screen 5: MCGA mode 13h =================
 scr_m13:
         call    restore
-        mov     ax, 4                   # BIOS first (CRTC timing registers, B8000h cleared)
+        mov     ax, 4                   # BIOS first (B8000h cleared)
         int     0x10
+        mov     si, offset t_400        # TR Figure 1-49 column "13": 400 lines (449 in all), positive vertical sync
+        call    crtc
         mov     dx, 0x3D4               # TR 1-49 Fig. 1-49: index 10h = 19h (bit 0 = mode 13)
         mov     al, 0x10
         out     dx, al
@@ -438,6 +471,10 @@ scrtab: .word   scr_text, scr_cga4, scr_cga6, scr_m11, scr_m13
 p_cga4: .word   0xB800, 200, 1, 1, 1, 0xF0, 0x0F, 8192
 p_cga6: .word   0xB800, 200, 1, 0, 2, 0xC0, 0x03, 8192
 p_m11:  .word   0xA000, 480, 0, 0, 3, 0xC0, 0x03, 32768
+
+# TR Figure 1-49: horizontal and vertical registers (index, value), index 12h = sync polarity
+t_m11:  .byte   0x00,0x30, 0x01,0x27, 0x02,0x2A, 0x03,0x26, 0x04,0xFF, 0x05,0x0A, 0x06,0xDF, 0x07,0xE9, 0x09,0x00, 0x12,0x04, 0xFF
+t_400:  .byte   0x00,0x30, 0x01,0x27, 0x02,0x2A, 0x03,0x26, 0x04,0xB0, 0x05,0x0D, 0x06,0x8F, 0x07,0x9B, 0x09,0x00, 0x12,0x46, 0xFF
 
 # x, y, w, h, colour: frame 2 px (white = 255) and four ID bars
 rtab13:
