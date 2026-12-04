@@ -1,6 +1,6 @@
 # Przegląd bezpieczeństwa sieci emulowanych maszyn (hub i SLIRP)
 
-Stan: **projekt do akceptacji właściciela, bez kodu.** Etap 5 zadania T16 (`docs/import/T16-pc386.md`) nie startuje, dopóki właściciel nie odpowie na pytania z §8. Dziś jest tylko karta NE2000 z backendem `net-none` (bez łącza), zob. [ne2000.md](ne2000.md).
+Stan: **zatwierdzony przez właściciela 2026-12-04 i wykonany** (etap 5 zadania T16, `docs/import/T16-pc386.md` §11): hub `net-hub` i własny SLIRP `net-slirp` są w kodzie za zgodą w panelu; decyzje właściciela i odstępstwa od tego projektu są w §11, przegląd kodu z wpf-app w §12. Treść §1-§10 to projekt sprzed kodu, zostawiona bez zmian. Opis karty: [ne2000.md](ne2000.md).
 
 ## 1. Co chcemy dodać
 
@@ -128,3 +128,59 @@ Jedna klasa `HostNetworkGate` (rozszerzenie `HostNetworkPolicy`), jedyne miejsce
 - Kodu SLIRP z wpf-app nie czytałem szczegółowo przy pisaniu (rozmiary i brak P/Invoke wzięte z `T16-pc386.md`); ocena jego jakości to punkt 10 pytań.
 - Wartości limitów są propozycją, nie pomiarem; do potwierdzenia na NE2000 (ISA, ok. 10 Mb/s).
 - Zachowanie systemu operacyjnego przy wielu gniazdach i zapory Windows nie były testowane.
+
+## 11. Decyzje właściciela i co z nich wykonano (2026-12-04)
+
+Właściciel zatwierdził projekt z tymi odpowiedziami na §9: własny SLIRP w C# (bez `libslirp`), loopback i sieci prywatne blokowane domyślnie, odblokowanie **tylko** plikiem ustawień lub zmienną środowiskową, IPv6 pominięte, bez przekierowania portów, zgoda per kopia maszyny, domyślnie wyłączona, niezapamiętywana, bez MCP, porty zablokowane 25, 135-139, 445, 3389, 5985-5986 (22 i 23 dozwolone), limity 64 TCP, 128 UDP, 8 nowych połączeń/s, 4 Mb/s, przegląd kodu z wpf-app przed przeniesieniem.
+
+Odstępstwa od §5 i §8 projektu (wszystkie z decyzji właściciela):
+
+- **Hub też za zgodą** (projekt rekomendował: bez zgody). Pole "Allow network connections" dotyczy hubu i SLIRP; bez zgody oba są kablem donikąd.
+- **Bez zgody SLIRP zachowuje się jak `net-none`** (projekt §5.1 zakładał lokalny DHCP bez pakietów na zewnątrz). Bez zgody nie powstaje SLIRP, hub ani gniazdo; gość widzi to samo co przy `net-none`.
+
+Co jest w kodzie (`src/Emulation/WpfApp4.Emu.Devices.Network`):
+
+- `HostNetworkGate`: jedyne miejsce z gniazdem, rozwiązaniem nazwy i pingiem. Kolejność kontroli: zgoda, adres, port, limity gniazd, tempo nowych połączeń, pasmo. Adres: multicast, 240/4 i rozgłoszenie zawsze zablokowane; loopback, 0/8, link-local i adresy własne hosta (`HostNetworkPolicy`) blokowane, chyba że `Network:AllowLocalTargets=true`; 10/8, 172.16/12, 192.168/16 i 100.64/10 blokowane, chyba że `Network:AllowPrivateTargets=true`; własny prywatny adres hosta liczy się jako lokalny; IPv6 odrzucane (IPv4-mapped liczone jak IPv4). Obie opcje tylko z ustawień (`IConfiguration`: plik `appsettings` albo zmienne `Network__AllowLocalTargets`, `Network__AllowPrivateTargets`); w logu ostrzeżenie, gdy są włączone; panel i MCP ich nie ustawiają (MCP je pokazuje).
+- Nazwa DNS jest rozwiązywana raz, do gościa wraca tylko to, co polityka dopuszcza; gdy nic nie zostaje, gość dostaje NXDOMAIN. Połączenie idzie pod adres liczbowy i przechodzi tę samą kontrolę, więc nie ma drugiego rozwiązania (brak DNS rebinding).
+- Limity (domyślne, `NetworkOptions`): 64 TCP, 128 UDP, 8 nowych połączeń/s, 4 Mb/s (500 000 B/s, wiadro na oba kierunki), ICMP 1/s, DNS 10/s, bezczynność TCP 5 min i UDP 30 s, czas połączenia 10 s, kolejka do hosta 64 KiB per połączenie TCP. Nadmiar danych TCP od gościa nie jest potwierdzany (gość wyśle go ponownie), nadmiar UDP jest odrzucany.
+- Brama 10.0.2.2 i DNS 10.0.2.3 odpowiadają tylko na ARP, DHCP, DNS (A) i ping; cały ruch TCP/UDP do podsieci 10.0.2.0/24 poza DHCP i DNS jest odrzucany (RST dla TCP). Bez nasłuchu, bez przekierowania portów, bez IPv6 (ramka IPv6 jest liczona jako odmowa).
+- `INetworkAudit`: zgoda, każde **nowe** połączenie (protokół, adres po rozwiązaniu, port), odmowy (raz na 10 s na powód, z liczbą pominiętych), ostrzeżenia. Moduł PC zamienia to w `[LoggerMessage]` (`PcNetworkAudit`); treści pakietów i nazw nie są logowane.
+- `ConsentGatedBackend` (hub i SLIRP): zgoda `NetworkConsent` rodzi się wyłączona w każdym nowym backendzie (start, reset maszyny, zmiana profilu), zdjęcie zgody zamyka hub-port albo cały SLIRP z gniazdami. `VirtualEthernetHub`: ramki 14-1518 B, kolejka 64 ramek na port (najstarsze odpada), 5000 ramek/s na port, bez echa do nadawcy, uczenie MAC, ostrzeżenie raz o dwóch kopiach z tym samym MAC. Kopie bez ustawionego `mac` na hubie dostają kolejne adresy 52:54:00:12:34:56, :57, ... (§3.1 "MAC kopii unikalny z automatu").
+- Panel PC: pole `PcNetworkConsentCheckBox` ("Allow network connections", dostępne gdy karta ma hub albo SLIRP i maszyna jest zbudowana), wskaźnik "Network connections are ON" i liczniki hosta. MCP: `emulator_control` pole `network` ma `consent`, `allowLocalTargets`, `allowPrivateTargets`, `host` (połączenia, bajty, odmowy wg powodu), tylko do odczytu; żadna akcja ich nie zmienia (test `SerialNetworkConsent_HasNoMcpAction...` pilnuje listy akcji).
+
+### Testy z §7 (stan)
+
+1. Polityka adresów: `HostNetworkGateTests` (tabela 33 adresów x opcje, dwa wyjątki osobno, multicast zawsze zablokowany).
+2. Zgoda: bez zgody licznik gniazd w fałszywej fabryce = 0 (gate i SLIRP w `ConsentGatedBackend`); zgoda zdjęta zatrzymuje nowe połączenia; zgoda znika po resecie (`Pc386SessionTests`); brak akcji MCP.
+3. Brak gniazd poza bramką: test źródeł (`SocketsDnsAndPing_ExistOnlyInHostNetworkGate`) i fałszywa fabryka.
+4. Parsery: 100 000 losowych i zmutowanych ramek przez wszystkie parsery bez wyjątku (stałe ziarno), 3000 losowych ramek przez backend bez gniazda, ramka dłuższa niż Ethernet; nazwy DNS ze wskaźnikami, za długie i z dziwnymi znakami odrzucane. Nie ma osobnych testów każdego uszkodzenia opcji DHCP/TCP (pokryte losowo, nie wyliczeniowo).
+5. Limity: 65. TCP, 129. UDP, 9. połączenie w sekundzie, pasmo z wstrzykiwanym zegarem, ICMP 1/s, DNS 10/s. Bezczynność TCP 5 min i UDP 30 s: **nie** testowane osobno (kod jest, test z zegarem nie został napisany).
+6. DNS rebinding: `HostNetworkGateTests` i `SlirpTests` (nazwa -> adres prywatny/loopback = NXDOMAIN, jedno wywołanie resolvera).
+7. Hub: dwie kopie, brak echa, zalew nie blokuje drugiego portu, zła długość, limit ramek/s.
+8. E2E na pętli: TCP i UDP z lokalnym serwerem w teście z `AllowLocalTargets=true`; ten sam ruch bez wyjątku kończy się odmową bez gniazda. Pełny scenariusz gościa z NE2000 (DHCP, DNS, połączenie z prawdziwego programu 386) **nie** jest testowany; DHCP, DNS, ARP i ping do bramy są testowane ramkami budowanymi w teście.
+9. Wydajność: `AtBusPerformanceTests` bez zmian w granicach szumu (`docs/import/T16-pc386.md` §11). Przepustowość SLIRP i alokacje na pakiet: **nie** mierzone.
+10. Aplikacja z MCP: patrz `docs/import/T16-pc386.md` §11 (co sprawdzono żywo, co nie).
+
+## 12. Przegląd kodu wpf-app (SLIRP przed przeniesieniem)
+
+Przeczytane w całości: `SlirpNetworkBackend.cs` (1196 linii), `SlirpTcpSession.cs` (693), `SlirpPacket.cs` (946), `SlirpOptions.cs`, `NetworkBackendFactory.cs`, `VirtualEthernetHub.cs` (187) z `C:\Users\przem\source\wpf-app\src\Emulation\Devices\WpfApp.Emu.Devices\Network`. Bez P/Invoke i `unsafe`. Ocena pod politykę z §5; do repo wszedł kod po zmianach z tabeli.
+
+| Znalezisko w wpf-app | Ryzyko | Co zrobiono |
+|---|---|---|
+| Brama 10.0.2.2 jest aliasem hosta: TCP i UDP na bramę łączą się z `127.0.0.1` (komentarz "10.0.2.2 = host" jak w QEMU) | gość dociera do serwera MCP aplikacji i usług lokalnych tylnymi drzwiami | usunięte; brama i DNS odpowiadają tylko ARP, DHCP, DNS, ping; TCP/UDP do 10.0.2.0/24 odrzucane |
+| Syntetyczne DNS `localhost` -> 127.0.0.1 | podpowiada gościowi adres hosta | usunięte (`gateway.slirp` i `dns.slirp` zostają, wskazują adresy bramy) |
+| `AllowExternalNetwork = true` domyślnie, brak zgody | sieć włączona bez wiedzy użytkownika | zastąpione zgodą per kopia i bramką |
+| Żadnego filtra adresów (loopback, prywatne, link-local, własne adresy hosta, multicast, 240/4); rozgłoszenie tylko `255.255.255.255` i `0` | skanowanie sieci domowej, atak na usługi lokalne | `HostNetworkGate.CheckAddress` |
+| Brak listy zablokowanych portów | SMTP, SMB, RDP z komputera użytkownika | lista z §5.3 |
+| DNS przez `Dns.GetHostAddressesAsync` bez filtra wyniku; odpowiedź z adresem prywatnym szła do gościa | DNS rebinding, wyciek nazw wewnętrznych | `ResolveAsync`: raz, filtr, NXDOMAIN; limit 10/s |
+| Parser nazwy DNS: dowolne bajty rzutowane na `char`, wskaźniki kompresji (do 16 skoków), brak limitu długości nazwy | dziwne nazwy trafiają do resolvera systemu, nazwa do 4 KB | wskaźniki odrzucane, nazwa do 253 znaków, etykieta do 63, tylko litery, cyfry, `-`, `_`, `*` |
+| Połączeń TCP/UDP po 64 (UDP 64), brak limitu nowych połączeń/s, brak limitu pasma, brak bezczynności TCP, UDP 60 s | wyczerpanie gniazd i łącza | 64/128, 8/s, 4 Mb/s, TCP 5 min, UDP 30 s |
+| Kolejka danych gościa do gniazda: `Channel` bez ograniczenia | pamięć rośnie bez końca | do 64 KiB w kolejce; nadmiar niepotwierdzany |
+| Połączenie bez własnego limitu czasu (czas z systemu) | wiszące sesje | 10 s |
+| ICMP: `Ping` na dowolny adres bez limitu i filtra | skanowanie ping | przez bramkę: filtr adresu, 1/s, dane do 1400 B |
+| Brak logów i liczników | nie da się zbadać nadużycia | `INetworkAudit`, liczniki w stanie |
+| Gniazda tworzone w trzech plikach | trudno wymusić politykę | tylko `HostNetworkGate` (test źródeł) |
+
+Jakość parsera: sprawdzenia długości przed każdym odczytem, `ReadOnlySpan`, sumy kontrolne IP/TCP/UDP/ICMP weryfikowane, fragmenty IP odrzucane, opcje DHCP czytane z kontrolą granic. Nie znalazłem przepełnienia indeksu; test losowy (100 tys. pakietów) nie rzucił wyjątku. Uwagi, które zostają bez zmian: adres źródłowy IP gościa nie jest sprawdzany (NAT kluczuje po nim, odpowiedzi idą na adres z klucza, więc gość może się tylko podszyć pod siebie); opcje TCP gościa (MSS, skalowanie okna) są ignorowane (MSS 1460 stałe); sesje TCP i UDP działają na zadaniach w tle uruchamianych bez śledzenia (kończą się po anulowaniu tokenu przy zamknięciu sesji); stan retransmisji i FIN-WAIT uproszczony (czas 2 s). To nie jest pełny stos TCP i nie jest przeznaczony do dużej przepustowości.
+
+Nie sprawdzone: zachowanie przy utracie pakietów w sieci rzeczywistej, długie transfery (megabajty) i zgodność z konkretnymi programami DOS/Windows 9x/Linux; zapora Windows.
