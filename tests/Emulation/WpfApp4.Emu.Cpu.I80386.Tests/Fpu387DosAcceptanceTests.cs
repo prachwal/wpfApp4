@@ -9,7 +9,7 @@ namespace WpfApp4.Emu.Cpu.I80386.Tests;
 
 public sealed class Fpu387DosAcceptanceTests
 {
-    [Fact]
+    [DosExeFact("FPU387.EXE")]
     public void DosExecutable_ShouldPrint387OkAndExit()
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);

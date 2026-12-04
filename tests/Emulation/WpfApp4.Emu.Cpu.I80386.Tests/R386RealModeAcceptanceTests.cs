@@ -8,7 +8,7 @@ namespace WpfApp4.Emu.Cpu.I80386.Tests;
 
 public sealed class R386RealModeAcceptanceTests
 {
-    [Fact]
+    [DosExeFact("R386.EXE")]
     public void DosExecutable_ShouldPrint386OkAndExit()
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);

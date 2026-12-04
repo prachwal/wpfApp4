@@ -6,7 +6,7 @@ namespace WpfApp4.Emu.Cpu.I80386.Tests;
 
 public sealed class PM386AcceptanceTests
 {
-    [Fact]
+    [DosExeFact("PM386.EXE")]
     public void Pm386DosExecutable_ShouldDisplayPm32OkAfterProtectedModeChecks()
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);

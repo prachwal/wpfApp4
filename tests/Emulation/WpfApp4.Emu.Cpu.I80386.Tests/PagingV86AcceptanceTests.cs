@@ -6,7 +6,7 @@ namespace WpfApp4.Emu.Cpu.I80386.Tests;
 
 public sealed class PagingV86AcceptanceTests
 {
-    [Theory]
+    [DosExeTheory("PAGING.EXE", "V86.EXE")]
     [InlineData("PAGING.EXE", "PAGING OK")]
     [InlineData("V86.EXE", "V86 OK")]
     public void DosExecutable_ShouldCompleteHeadlessAcceptanceProgram(string fileName, string expected)
