@@ -218,6 +218,7 @@ public sealed partial class PcEmulatorSession
                 _build!.HardDisk!.Insert(filePath, writable);
                 _hardDiskPath = Path.GetFullPath(filePath);
                 _hardDiskWritable = writable;
+                _ = _hostFolders.Remove("hd0"); // the image replaced a shared folder on C:
                 SyncFixedDiskTypeUnsafe();
                 return true;
             }
@@ -336,6 +337,11 @@ public sealed partial class PcEmulatorSession
                     media.Add(new MediaUse(HardDiskSlot, hardDisk, _hardDiskWritable));
                 }
 
+                foreach ((string point, string folder) in _hostFolders)
+                {
+                    media.Add(new MediaUse(MediaLocks.HostFolderSlotPrefix + point, folder, true));
+                }
+
                 if (_tapePath is { } tape)
                 {
                     media.Add(new MediaUse(TapeSlot, tape, _build?.Bus?.Cassette?.IsWritable ?? false));
@@ -417,17 +423,19 @@ public sealed partial class PcEmulatorSession
             return;
         }
 
-        if (_hardDiskPath is null)
-        {
-            at.Cmos.SetFixedDiskType(0);
-        }
-        else if (_build.HardDisk?.Geometry is { } geometry)
+        if (_build.HardDisk?.Geometry is { } geometry)
         {
             AtFixedDiskTypes.WriteCmos(at.Cmos, geometry.Cylinders, geometry.Heads, geometry.SectorsPerTrack);
+        }
+        else if (_hardDiskPath is null)
+        {
+            at.Cmos.SetFixedDiskType(0);
         }
         else
         {
             at.Cmos.SetFixedDiskType((byte)(AtFixedDiskTypes.FallbackType << 4));
         }
+
+        at.Cmos.SetSecondFixedDiskType(_build.At!.HardDriveD.HasDisk ? _secondDiskType : (byte)0); // the two calls above reset drive D:
     }
 }

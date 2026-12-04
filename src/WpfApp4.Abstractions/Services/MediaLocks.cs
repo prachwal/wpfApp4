@@ -93,9 +93,28 @@ public static class MediaLocks
             return wanted.Writable || use.Writable;
         }
 
+        // A host folder shared as a hard disk: one writing folder at a time, and a folder inside another is the same data.
+        if ((IsHostFolder(wanted.Slot) || IsHostFolder(use.Slot)) && (wanted.Writable || use.Writable) && Nested(wanted.Path, use.Path))
+        {
+            return true;
+        }
+
         // A drive that is a folder (CP/M) reaches the files in it. Only a writing one can harm what another drive holds.
         return (wanted.Writable && Reaches(wanted.Path, identity, use.Path, other))
             || (use.Writable && Reaches(use.Path, other, wanted.Path, identity));
+    }
+
+    /// <summary>Slot prefix of a drive that is a host folder shown as a hard disk (<see cref="MediaUse.Slot"/>).</summary>
+    public const string HostFolderSlotPrefix = "folder:";
+
+    private static bool IsHostFolder(string slot) => slot.StartsWith(HostFolderSlotPrefix, StringComparison.Ordinal);
+
+    private static bool Nested(string a, string b)
+    {
+        string first = Path.TrimEndingDirectorySeparator(Path.GetFullPath(a));
+        string second = Path.TrimEndingDirectorySeparator(Path.GetFullPath(b));
+        return first.StartsWith(second + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+            || second.StartsWith(first + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
     }
 
     // CP/M uses the files directly in its folder and in the USER01-USER15 folders below it, and no others.

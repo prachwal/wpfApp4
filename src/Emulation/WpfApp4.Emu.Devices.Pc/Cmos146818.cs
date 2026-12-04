@@ -64,6 +64,13 @@ public sealed class Cmos146818 : IPortMapped
         UpdateChecksum();
     }
 
+    /// <summary>AT, dysk D: typ 1..14 z tabeli BIOS-u w bitach 3–0 CMOS 12h (0 = brak dysku); bity 7–4 (dysk C) zostają. Suma kontrolna przeliczana.</summary>
+    public void SetSecondFixedDiskType(byte type)
+    {
+        _ram[0x12] = (byte)((_ram[0x12] & 0xF0) | (type & 0x0F));
+        UpdateChecksum();
+    }
+
     /// <summary>
     /// AT, dysk C o geometrii spoza tabeli BIOS-u: typ 47 (12h bity 7–4 = 0Fh, 19h = 47) i tabela użytkownika 1Bh–23h:
     /// 1Bh–1Ch cylindry (słowo, najpierw młodszy bajt), 1Dh głowice, 1Eh–1Fh write precomp, 20h bajt sterujący (bit 3 = więcej niż 8 głowic),

@@ -23,6 +23,9 @@ public static class AtFixedDiskTypes
         (733, 5), (900, 15), (820, 3), (855, 5), (855, 7), (306, 8), (733, 7),
     ];
 
+    /// <summary>Typy 1..14 tabeli BIOS-u z geometrią (sektorów na ścieżkę zawsze 17).</summary>
+    public static IEnumerable<(byte Type, int Cylinders, int Heads)> Table => Types.Select((t, i) => ((byte)(i + 1), t.Cylinders, t.Heads));
+
     /// <summary>Numer typu (1..14) o dokładnie takiej geometrii, albo 0 gdy takiego nie ma.</summary>
     public static byte TypeFor(int cylinders, int heads, int sectorsPerTrack)
     {

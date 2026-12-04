@@ -229,6 +229,22 @@ public interface IEmulatorMicrodriveController
 /// <summary>The hard disk of a machine's disk controller (IBM PC: XT-IDE drive C:). <see cref="IsWritable"/> is what the image was opened with.</summary>
 public sealed record EmulatorHardDisk(string? ImageName, bool IsWritable, bool IsConnected, string? Description);
 
+/// <summary>Optional read-only view of a host folder shared as a hard disk (<c>hdd-folder</c>, T17.13).</summary>
+public interface IEmulatorHostFolderStatus
+{
+    /// <summary>One of none, no-consent, ready, mounted, missing, refused, busy (see the PC module's session).</summary>
+    string HostFolderStatus { get; }
+
+    /// <summary>
+    /// Read only for MCP: the user ticks the consent box in the machine's panel, no action sets it. Without it the configured
+    /// host folder is not shown to the guest.
+    /// </summary>
+    bool HostFolderConsent { get; }
+
+    /// <summary>Full paths of the folders the guest sees, by drive (hd0 = C:, hd1 = D:).</summary>
+    IReadOnlyDictionary<string, string> HostFolders { get; }
+}
+
 /// <summary>
 /// Optional contract for machines with a fixed disk. <see cref="HardDisk"/> is null while the controller that carries the
 /// disk is not fitted. The image is held open while attached, so the drive can write back to it.

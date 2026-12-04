@@ -2694,6 +2694,13 @@
   <data name="Pc_Gap_at-peripherals" xml:space="preserve"><value>cassette, Covox, printer or game port on an AT board</value></data>
   <data name="Pc_Gap_network" xml:space="preserve"><value>the network card</value></data>
   <data name="Pc_Gap_cdrom" xml:space="preserve"><value>the CD-ROM drive</value></data>
+  <data name="Pc_HostFolderConsent" xml:space="preserve"><value>Share the host folder with the guest (read only for now)</value></data>
+  <data name="Pc_HostFolder_NoConsent" xml:space="preserve"><value>A host folder is set in the configuration. It is not shown to the machine until you tick the box.</value></data>
+  <data name="Pc_HostFolder_Ready" xml:space="preserve"><value>The folder will be shown to the machine at the next start.</value></data>
+  <data name="Pc_HostFolder_Mounted" xml:space="preserve"><value>The folder is shown to the machine as a hard disk.</value></data>
+  <data name="Pc_HostFolder_Missing" xml:space="preserve"><value>The folder does not exist in the image directory.</value></data>
+  <data name="Pc_HostFolder_Busy" xml:space="preserve"><value>Another machine uses this folder.</value></data>
+  <data name="Pc_HostFolder_Refused" xml:space="preserve"><value>The folder was refused (path, size or number of files).</value></data>
   <data name="Pc_Gap_hdd-folder" xml:space="preserve"><value>a host folder as a hard disk</value></data>
   <data name="Pc_Gap_jumpers" xml:space="preserve"><value>card jumpers other than the defaults</value></data>
   <data name="Pc_Gap_bios" xml:space="preserve"><value>a BIOS chosen by the bios parameter</value></data>

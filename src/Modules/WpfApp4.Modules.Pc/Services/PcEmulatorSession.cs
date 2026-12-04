@@ -301,6 +301,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             }
         }
 
+        RefreshHostFolders();
         SyncHostDevices();
         ConfigurationChanged?.Invoke(this, EventArgs.Empty);
         return true;
@@ -394,6 +395,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             _ = EnsureBuiltUnsafe();
         }
 
+        RefreshHostFolders();
         SyncHostDevices();
         ConfigurationChanged?.Invoke(this, EventArgs.Empty);
         return true;
@@ -417,6 +419,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             ApplyConfigurationUnsafe(configuration);
         }
 
+        RefreshHostFolders();
         SyncHostDevices();
         ConfigurationChanged?.Invoke(this, EventArgs.Empty);
         return true;
@@ -950,7 +953,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         _build = new PcBuild(built);
         _build.Bus?.SetJoystick(1, _joystick);
         ReattachMediaUnsafe();
-        SyncFixedDiskTypeUnsafe(); // po podpięciu obrazu: typ CMOS 12h liczy się z jego geometrii
+        AttachHostFoldersUnsafe(); // also settles the CMOS disk types // po podpięciu obrazu: typ CMOS 12h liczy się z jego geometrii
         ReattachTapeUnsafe();
         AttachPrinterToBuildUnsafe();
         return true;
@@ -1134,7 +1137,11 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
         public int ReadSamples(Span<short> destination) => Bus is not null ? Bus.ReadSamples(destination) : At!.ReadSamples(destination);
 
-        public void Dispose() => HardDisk?.Dispose();
+        public void Dispose()
+        {
+            HardDisk?.Dispose();
+            At?.HardDriveD.Dispose();
+        }
     }
 }
 

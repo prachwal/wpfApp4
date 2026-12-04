@@ -169,6 +169,23 @@ public static class PcHardwareMapper
     public static string? HardDiskImage(MachineConfiguration configuration) =>
         Attachment(configuration, DiskCards, "hd0") is { AttachmentId: AttachmentIds.HardDiskImage } a ? Setting(a, "image") ?? configuration.HardDiskImage : null;
 
+    /// <summary>A hdd-folder attachment: the drive (<c>hd0</c> = C:, <c>hd1</c> = D:) and its <c>path</c> setting (relative to the image directory; null when missing).</summary>
+    public readonly record struct HostFolderRequest(string Point, string? Path);
+
+    /// <summary>The hdd-folder attachments of the disk cards. The path is not checked here: <c>HostFolderPolicy.Resolve</c> does that when the folder is shared.</summary>
+    public static IReadOnlyList<HostFolderRequest> HardDiskFolders(MachineConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        List<HostFolderRequest> folders = [];
+        foreach (var item in configuration.Components)
+        {
+            if (!DiskCards.Contains(item.ComponentId, StringComparer.OrdinalIgnoreCase) || item.Attachments is null) continue;
+            foreach (var (point, attached) in item.Attachments)
+                if (attached.AttachmentId == AttachmentIds.HardDiskFolder) folders.Add(new(point, Setting(attached, "path")));
+        }
+        return folders;
+    }
+
     /// <summary>Image in drive A: (<c>image</c> setting), or null.</summary>
     public static string? FloppyAImage(MachineConfiguration configuration) =>
         Attachment(configuration, FloppyControllers, "driveA") is { } a ? Setting(a, "image") ?? configuration.FloppyAImage : null;
@@ -186,7 +203,9 @@ public static class PcHardwareMapper
             && (at || !string.Equals(item.ComponentId, CardIds.PlanarFdc, StringComparison.OrdinalIgnoreCase))), PcMappingGaps.Fdc720);
         Add(configuration.Has(CardIds.Ne2000), PcMappingGaps.Network);
         Add(Attached(configuration, DiskCards, "cd0", AttachmentIds.CdRomImage) is not null, PcMappingGaps.CdRom);
-        Add(configuration.Components.Any(item => Attachments(item).Any(a => a.AttachmentId == AttachmentIds.HardDiskFolder)), PcMappingGaps.HardDiskFolder);
+        // hdd-folder is mapped (the session shares the folder after the user's consent); a gap remains for what it cannot place:
+        // no path, or drive D: on the XT-IDE card, which has one drive.
+        Add(HardDiskFolders(configuration).Any(folder => folder.Path is null || (!at && folder.Point != "hd0")), PcMappingGaps.HardDiskFolder);
         Add(!JumpersAreDefault(configuration), PcMappingGaps.Jumpers);
         Add(!string.IsNullOrWhiteSpace(configuration.Parameter(BiosParameter)), PcMappingGaps.Bios);
         if (at)

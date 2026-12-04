@@ -56,6 +56,11 @@
           <CheckBox AutomationProperties.AutomationId="PcHardDiskWritableCheckBox" Content="{Binding Loc[Pc_HardDiskWritable]}"
                     IsChecked="{Binding IsHardDiskWritable, Mode=TwoWay}" IsEnabled="{Binding HasXtIde}" Margin="0,0,0,6" />
           <TextBlock Text="{Binding XtIdeNoteText}" FontSize="11" TextWrapping="Wrap" />
+          <StackPanel Visibility="{Binding ShowsHostFolder, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0">
+            <CheckBox AutomationProperties.AutomationId="PcHostFolderConsentCheckBox" Content="{Binding Loc[Pc_HostFolderConsent]}"
+                      IsChecked="{Binding HostFolderConsent, Mode=TwoWay}" Margin="0,0,0,4" />
+            <TextBlock AutomationProperties.AutomationId="PcHostFolderStatusText" Text="{Binding HostFolderStatusText}" FontSize="11" TextWrapping="Wrap" />
+          </StackPanel>
         </StackPanel>
       </Border>
 

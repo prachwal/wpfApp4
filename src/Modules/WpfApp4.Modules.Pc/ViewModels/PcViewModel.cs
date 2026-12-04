@@ -19,7 +19,7 @@ namespace WpfApp4.ViewModels;
 /// <summary>IBM PC/XT screen: the shared raster machine screen plus profile, floppy drives, XT-IDE hard disk and cards.</summary>
 public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpansionController, IEmulatorCopyExpansions, IEmulatorHardDiskController,
     IEmulatorJoystickController, IConsoleKeyHandler, IEmulatorSerialHost, IEmulatorPointerInput, IEmulatorPrinterController, IEmulatorPrinterNotifications,
-    IEmulatorPrinterFileOutput, IEmulatorFirstUseMedia, IEmulatorConfigurationController
+    IEmulatorPrinterFileOutput, IEmulatorFirstUseMedia, IEmulatorConfigurationController, IEmulatorHostFolderStatus
 {
     private static readonly IReadOnlyList<int> JoystickPortList = [1];
     private static readonly IReadOnlyList<int> NoJoystickPorts = [];
@@ -43,6 +43,7 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         : base(session, userSettingsService, localizationService, PcExpansions.MachineId, "Nav_Pc", "0000")
     {
         _session = session;
+        session.ImageRoot = ImageLibrary.Discover().RootDirectory;
         _settings = userSettingsService;
         SerialLink serialLink = new(serialDevices ?? []);
         session.SerialSocket.Link = serialLink;
@@ -79,7 +80,11 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     /// <summary>Why the last start from the stored configuration was refused, in the user's language; null when it was not.</summary>
     public string? ConfigurationRefusal => DescribeRefusal();
 
-    private void OnSessionConfigurationChanged(object? sender, EventArgs e) => OnPropertyChanged(nameof(Configuration));
+    private void OnSessionConfigurationChanged(object? sender, EventArgs e)
+    {
+        OnPropertyChanged(nameof(Configuration));
+        OnMachineTick();
+    }
 
     protected override void StartAudio() => _audioPlayer.Start();
 
@@ -298,6 +303,35 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         }
     }
 
+    /// <summary>Consent box of the panel: share the configured host folder with the guest. Off for every new copy and never kept.</summary>
+    public bool HostFolderConsent
+    {
+        get => _session.HostFolderConsent;
+        set
+        {
+            _session.HostFolderConsent = value;
+            OnMachineTick();
+        }
+    }
+
+    public string HostFolderStatus => _session.HostFolderStatus;
+
+    public IReadOnlyDictionary<string, string> HostFolders => _session.HostFolders;
+
+    /// <summary>The consent box and its status line show only when the configuration has a host folder.</summary>
+    public bool ShowsHostFolder => _session.HostFolderStatus != PcEmulatorSession.HostFolderNone;
+
+    public string HostFolderStatusText => _session.HostFolderStatus switch
+    {
+        PcEmulatorSession.HostFolderNoConsent => Loc.GetString("Pc_HostFolder_NoConsent"),
+        PcEmulatorSession.HostFolderReady => Loc.GetString("Pc_HostFolder_Ready"),
+        PcEmulatorSession.HostFolderMounted => Loc.GetString("Pc_HostFolder_Mounted"),
+        PcEmulatorSession.HostFolderMissing => Loc.GetString("Pc_HostFolder_Missing"),
+        PcEmulatorSession.HostFolderBusy => Loc.GetString("Pc_HostFolder_Busy"),
+        PcEmulatorSession.HostFolderRefused => Loc.GetString("Pc_HostFolder_Refused"),
+        _ => string.Empty,
+    };
+
     /// <summary>The XT-IDE card in the expansion slot; changing it resets the machine.</summary>
     public bool HasXtIde
     {
@@ -397,6 +431,9 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         OnPropertyChanged(nameof(IsFloppyBWritable));
         OnPropertyChanged(nameof(IsHardDiskWritable));
         OnPropertyChanged(nameof(HasXtIde));
+        OnPropertyChanged(nameof(HostFolderConsent));
+        OnPropertyChanged(nameof(ShowsHostFolder));
+        OnPropertyChanged(nameof(HostFolderStatusText));
         OnPropertyChanged(nameof(Expansions));
     }
 

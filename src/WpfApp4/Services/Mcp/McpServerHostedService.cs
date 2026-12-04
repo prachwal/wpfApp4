@@ -899,6 +899,10 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             speed = controller is IEmulatorSpeedController speedState ? (speedState.IsUnlimitedSpeed ? "unlimited" : "realtime") : null,
             joystickPorts = (controller as IEmulatorJoystickController)?.JoystickPorts,
             serial = DescribeSerial(controller),
+            // Read-only: the user ticks the consent box in the machine's panel; no MCP action sets it.
+            hostFolder = controller is IEmulatorHostFolderStatus hostFolder
+                ? new { status = hostFolder.HostFolderStatus, consent = hostFolder.HostFolderConsent, folders = hostFolder.HostFolders }
+                : null,
             wiC64 = (controller as IEmulatorWiC64Status)?.WiC64Status,
             rrNet = (controller as IEmulatorRrNetStatus)?.RrNetStatus,
             fujiNet = (controller as IEmulatorFujiNetStatus)?.FujiNetStatus,
