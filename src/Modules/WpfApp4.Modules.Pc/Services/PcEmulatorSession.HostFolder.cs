@@ -1,4 +1,5 @@
 using System.IO;
+using Microsoft.Extensions.Logging;
 using WpfApp4.Emu.Machines.Pc;
 using WpfApp4.Emu.Machines.Pc.Mapping;
 using WpfApp4.Services;
@@ -25,6 +26,38 @@ public sealed partial class PcEmulatorSession
     private bool _hostFolderConsent;
     private string _hostFolderStatus = HostFolderNone;
     private byte _secondDiskType;
+    private readonly Dictionary<string, FolderDiskImage> _folderImages = new(StringComparer.Ordinal);
+    private readonly object _hostFolderInfoLock = new();
+    private readonly List<string> _hostFolderConflicts = [];
+    private string? _hostFolderError;
+    private Timer? _folderTimer;
+
+    /// <summary>How often changes the guest wrote are copied to the host folder (a flush waits until the guest stops writing).</summary>
+    public const int HostFolderFlushSeconds = 2;
+
+    /// <summary>The last write-back problem (empty folder, full path, a file the host holds open...); null after a flush that worked.</summary>
+    public string? HostFolderError
+    {
+        get
+        {
+            lock (_hostFolderInfoLock)
+            {
+                return _hostFolderError;
+            }
+        }
+    }
+
+    /// <summary>Copies written beside files that the host changed meanwhile (<c>.conflict-*</c>), newest last.</summary>
+    public IReadOnlyList<string> HostFolderConflicts
+    {
+        get
+        {
+            lock (_hostFolderInfoLock)
+            {
+                return [.. _hostFolderConflicts];
+            }
+        }
+    }
 
     /// <summary>The image directory below which folders may be shared; null = nothing may be shared.</summary>
     public string? ImageRoot { get; set; }
@@ -147,7 +180,10 @@ public sealed partial class PcEmulatorSession
         }
     }
 
-    /// <summary>Puts the claimed folders in the drives of the built machine and takes out the ones that are no longer claimed.</summary>
+    /// <summary>
+    /// Puts the claimed folders in the drives of the built machine and takes out the ones that are no longer claimed (their pending
+    /// writes go to the host first). A folder that is in its drive already stays, so what the guest wrote is not dropped.
+    /// </summary>
     private void AttachHostFoldersUnsafe()
     {
         if (_build is null)
@@ -163,12 +199,22 @@ public sealed partial class PcEmulatorSession
                 continue;
             }
 
+            _ = _folderImages.TryGetValue(point, out FolderDiskImage? current);
             if (_hostFolders.TryGetValue(point, out string? path))
             {
+                if (current is not null && drive.HasDisk && string.Equals(current.Folder, path, StringComparison.OrdinalIgnoreCase))
+                {
+                    _hostFolderStatus = HostFolderMounted;
+                    continue; // already in the drive
+                }
+
                 try
                 {
-                    FolderDiskImage image = FolderDiskImage.Build(path);
+                    FolderDiskImage image = FolderDiskImage.Build(path, writable: true);
+                    image.Flushed += OnHostFolderFlushed;
                     drive.Attach(image, Path.GetFileName(path));
+                    _folderImages[point] = image;
+                    StartFolderTimerUnsafe();
                     _hostFolderStatus = HostFolderMounted;
                     if (point == "hd1")
                     {
@@ -182,21 +228,74 @@ public sealed partial class PcEmulatorSession
                     LastError = ex.Message;
                 }
             }
-            else if (point == "hd1")
+            else
             {
-                if (drive.ImageName is not null && _secondDiskType != 0)
+                if (current is not null)
                 {
-                    drive.Eject();
+                    _ = current.Flush(force: true);
+                    _ = _folderImages.Remove(point);
+                    if (drive.HasDisk && _hardDiskPath is null || point == "hd1")
+                    {
+                        drive.Eject(); // closes the image, which writes what is left
+                    }
                 }
 
-                _secondDiskType = 0;
-            }
-            else if (_hardDiskPath is null && drive.HasDisk)
-            {
-                drive.Eject(); // C: held a folder that is no longer shared
+                if (point == "hd1")
+                {
+                    _secondDiskType = 0;
+                }
             }
         }
 
         SyncFixedDiskTypeUnsafe();
     }
+
+    private void StartFolderTimerUnsafe() =>
+        _folderTimer ??= new Timer(_ => FlushHostFolders(force: false), null, TimeSpan.FromSeconds(HostFolderFlushSeconds), TimeSpan.FromSeconds(HostFolderFlushSeconds));
+
+    /// <summary>Writes the guest's changes to the shared folders now (<paramref name="force"/>) or when the guest has stopped writing.</summary>
+    public void FlushHostFolders(bool force)
+    {
+        FolderDiskImage[] images;
+        lock (_sync)
+        {
+            images = [.. _folderImages.Values];
+        }
+
+        foreach (FolderDiskImage image in images)
+        {
+            _ = image.Flush(force);
+        }
+    }
+
+    private void OnHostFolderFlushed(FolderFlushResult result)
+    {
+        lock (_hostFolderInfoLock)
+        {
+            _hostFolderError = result.Errors.Count > 0 ? string.Join(" ", result.Errors) : null;
+            foreach ((string original, string written) in result.Conflicts)
+            {
+                _hostFolderConflicts.Add(written);
+                LogHostFolderConflict(original, written);
+            }
+        }
+
+        if (result.Errors.Count > 0)
+        {
+            LogHostFolderFlushFailed(result.Errors.Count, result.Errors[0]);
+        }
+        else
+        {
+            LogHostFolderFlushed(result.Changes, result.Deleted.Count);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Writing the shared folder failed ({Count} problems), the first: {First}")]
+    private partial void LogHostFolderFlushFailed(int count, string first);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The host changed {Original} meanwhile: the guest's version went to {Written}")]
+    private partial void LogHostFolderConflict(string original, string written);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The shared folder was written: {Changes} changes, {Deleted} moved to .deleted")]
+    private partial void LogHostFolderFlushed(int changes, int deleted);
 }

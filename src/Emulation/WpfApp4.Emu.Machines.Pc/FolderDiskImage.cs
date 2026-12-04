@@ -1,10 +1,11 @@
 using System.Text;
+using WpfApp4.Emu.Abstractions;
 using Microsoft.Win32.SafeHandles;
 
 namespace WpfApp4.Emu.Machines.Pc;
 
 /// <summary>
-/// A host folder shown to the guest as an MBR-partitioned FAT16 hard disk (T17.13, rewritten for wpfApp4). Stage A: read only.
+/// A host folder shown to the guest as an MBR-partitioned FAT16 hard disk (T17.13, rewritten for wpfApp4). Read only, or writable: guest writes are kept in memory and written back to the host files by <see cref="Flush"/> (FolderDiskImage.Write.cs).
 /// The layout (MBR, boot sector, FATs, root directory, subdirectories) is built once in memory; file data is read from the host
 /// files on demand, so a large file costs no memory. Files and folders become 8.3 names (upper case, <c>~N</c> on a clash, no
 /// long names), links are not followed, and the size is one of the geometries of the AT BIOS table (<see cref="AtFixedDiskTypes"/>),
@@ -14,7 +15,7 @@ namespace WpfApp4.Emu.Machines.Pc;
 /// most 2048 entries, at most 512 in the root; add FAT32 or the user type table when that is not enough.
 /// </para>
 /// </summary>
-public sealed class FolderDiskImage : IHardDiskImage
+public sealed partial class FolderDiskImage : IHardDiskImage
 {
     public const int SectorSize = RawHardDiskImage.SectorSize;
     public const int SectorsPerTrackFixed = 17;
@@ -24,6 +25,10 @@ public sealed class FolderDiskImage : IHardDiskImage
     private const int RootSectors = RootEntries * 32 / SectorSize;
     private const int PartitionStart = SectorsPerTrackFixed;
 
+    /// <summary>Folder (at the top of the shared folder) that takes what the guest deletes; it is never shown to the guest.</summary>
+    public const string DeletedFolderName = ".deleted";
+    private const string TempSuffix = ".wpfapp4.tmp";
+
     private static readonly int[] ClusterSizes = [1, 2, 4, 8, 16, 32];
 
     private readonly byte[] _meta;
@@ -31,12 +36,27 @@ public sealed class FolderDiskImage : IHardDiskImage
     private readonly long _dataStart;
     private readonly int _sectorsPerCluster;
     private readonly Extent[] _extents;
+    private readonly object _gate = new();
+    private readonly object _flushGate = new();
+    private readonly Dictionary<long, byte[]> _overlay = [];
+    private readonly Dictionary<string, Known> _known;
+    private readonly string _rootFull;
+    private readonly bool _writable;
+    private readonly int _fatSectors;
+    private HashSet<long> _dirty = [];
+    private long _lastWriteTick;
+    private bool _disposed;
     private SafeFileHandle? _handle;
     private int _handleExtent = -1;
+    private string? _handlePath;
 
-    private FolderDiskImage(string folder, byte[] meta, int metaSectors, long dataStart, int sectorsPerCluster, Extent[] extents, int cylinders, int heads, byte fixedDiskType)
+    private FolderDiskImage(string folder, byte[] meta, int metaSectors, long dataStart, int sectorsPerCluster, Extent[] extents, int cylinders, int heads, byte fixedDiskType, bool writable, int fatSectors, Dictionary<string, Known> known)
     {
         Folder = folder;
+        _rootFull = folder;
+        _writable = writable;
+        _fatSectors = fatSectors;
+        _known = known;
         _meta = meta;
         _metaSectors = metaSectors;
         _dataStart = dataStart;
@@ -58,7 +78,7 @@ public sealed class FolderDiskImage : IHardDiskImage
 
     public long TotalSectors => (long)Cylinders * Heads * SectorsPerTrackFixed;
 
-    public bool IsWritable => false;
+    public bool IsWritable => _writable;
 
     /// <summary>Type 1..14 of the AT BIOS table whose geometry the image has (CMOS 12h).</summary>
     public byte FixedDiskType { get; }
@@ -66,7 +86,24 @@ public sealed class FolderDiskImage : IHardDiskImage
     /// <summary>Number of files and folders shown (without the root).</summary>
     public int EntryCount { get; private init; }
 
-    private readonly record struct Extent(int FirstCluster, int Count, string Path, long Length);
+    private readonly record struct Extent(int FirstCluster, int Count, FileRef File, long Length);
+
+    /// <summary>A host file behind a run of clusters; its path moves when a flush renames or deletes the file.</summary>
+    private sealed class FileRef(string path)
+    {
+        public string Path { get; set; } = path;
+    }
+
+    /// <summary>What the host folder holds for one guest entry (key: short-name path such as <c>DOCS/A.TXT</c>).</summary>
+    private sealed class Known
+    {
+        public required string HostPath { get; set; }
+        public required bool IsDirectory { get; init; }
+        public long Size { get; set; }
+        public int FirstCluster { get; set; }
+        public MediaFileVersion? Version { get; set; }
+        public FileRef? Ref { get; set; }
+    }
 
     private sealed class Node(string path, string shortName, bool isDirectory, long length, DateTime time, bool readOnly)
     {
@@ -80,11 +117,12 @@ public sealed class FolderDiskImage : IHardDiskImage
         public Node? Parent { get; set; }
         public int FirstCluster { get; set; }
         public int ClusterCount { get; set; }
+        public FileRef? Ref { get; set; }
     }
 
     /// <summary>Builds the image of <paramref name="folder"/> (a full path the caller already checked with <see cref="HostFolderPolicy"/>).</summary>
     /// <exception cref="HostFolderException">The folder is missing, too big or has too many entries.</exception>
-    public static FolderDiskImage Build(string folder)
+    public static FolderDiskImage Build(string folder, bool writable = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(folder);
         string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
@@ -124,7 +162,7 @@ public sealed class FolderDiskImage : IHardDiskImage
                 NeededClusters(root, spc, out int dirClusters, out int fileClusters);
                 if ((long)(dirClusters + fileClusters) * 4 <= (long)clusters * 3)
                 {
-                    return Layout(full, root, count, cylinders, heads, type, spc, fat, clusters, dirClusters);
+                    return Layout(full, root, count, cylinders, heads, type, spc, fat, clusters, dirClusters, writable);
                 }
             }
         }
@@ -142,7 +180,7 @@ public sealed class FolderDiskImage : IHardDiskImage
         HashSet<string> used = new(StringComparer.Ordinal);
         foreach (FileSystemInfo info in new DirectoryInfo(directory.Path).EnumerateFileSystemInfos().OrderBy(i => i.Name, StringComparer.OrdinalIgnoreCase).ThenBy(i => i.Name, StringComparer.Ordinal))
         {
-            if (info.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            if (info.Attributes.HasFlag(FileAttributes.ReparsePoint) || (directory.Parent is null && info.Name == DeletedFolderName) || info.Name.EndsWith(TempSuffix, StringComparison.Ordinal))
             {
                 continue; // links are never followed: the target may be outside the folder
             }
@@ -211,7 +249,7 @@ public sealed class FolderDiskImage : IHardDiskImage
 
     }
 
-    private static FolderDiskImage Layout(string folder, Node root, int count, int cylinders, int heads, byte type, int spc, int fatSectors, int clusters, int dirClusters)
+    private static FolderDiskImage Layout(string folder, Node root, int count, int cylinders, int heads, byte type, int spc, int fatSectors, int clusters, int dirClusters, bool writable)
     {
         int clusterBytes = spc * SectorSize;
         long total = (long)cylinders * heads * SectorsPerTrackFixed;
@@ -248,7 +286,8 @@ public sealed class FolderDiskImage : IHardDiskImage
 
                 file.ClusterCount = (int)((file.Length + clusterBytes - 1) / clusterBytes);
                 file.FirstCluster = next;
-                extents.Add(new Extent(next, file.ClusterCount, file.Path, file.Length));
+                file.Ref = new FileRef(file.Path);
+                extents.Add(new Extent(next, file.ClusterCount, file.Ref, file.Length));
                 next += file.ClusterCount;
             }
         }
@@ -291,7 +330,45 @@ public sealed class FolderDiskImage : IHardDiskImage
         WriteMbr(meta, total, heads, partition, partition < 65536 ? (byte)0x04 : (byte)0x06);
         WriteBootSector(meta.AsSpan(PartitionStart * SectorSize, SectorSize), spc, fatSectors, partition, heads);
 
-        return new FolderDiskImage(folder, meta, metaSectors, dataStart, spc, [.. extents], cylinders, heads, type) { EntryCount = count };
+        Dictionary<string, Known> known = new(StringComparer.OrdinalIgnoreCase);
+        if (writable)
+        {
+            foreach (Node directory in directories)
+            {
+                string prefix = directory == root ? string.Empty : GuestPath(directory) + "/";
+                foreach (Node child in directory.Children)
+                {
+                    Known entry = new() { HostPath = child.Path, IsDirectory = child.IsDirectory, Size = child.Length, FirstCluster = child.FirstCluster, Ref = child.Ref };
+                    if (!child.IsDirectory)
+                    {
+                        try
+                        {
+                            entry.Version = MediaFileVersion.Of(child.Path);
+                        }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                        {
+                            entry.Version = null; // unreadable now: the first write goes beside it as a conflict copy
+                        }
+                    }
+
+                    known[prefix + ShortNameText(child.ShortName)] = entry;
+                }
+            }
+        }
+
+        return new FolderDiskImage(folder, meta, metaSectors, dataStart, spc, [.. extents], cylinders, heads, type, writable, fatSectors, known) { EntryCount = count };
+    }
+
+    private static string GuestPath(Node node) => node.Parent is null || node.Parent.Parent is null
+        ? ShortNameText(node.ShortName)
+        : GuestPath(node.Parent) + "/" + ShortNameText(node.ShortName);
+
+    /// <summary>"README  TXT" (8+3 padded) to "README.TXT".</summary>
+    private static string ShortNameText(string padded)
+    {
+        string name = padded[..8].TrimEnd();
+        string extension = padded.Length > 8 ? padded[8..].TrimEnd() : string.Empty;
+        return extension.Length > 0 ? name + "." + extension : name;
     }
 
     private static void WriteWord(Span<byte> table, int index, int value)
@@ -421,7 +498,21 @@ public sealed class FolderDiskImage : IHardDiskImage
             throw new ArgumentOutOfRangeException(nameof(lba));
         }
 
-        Span<byte> sector = destination[..SectorSize];
+        lock (_gate)
+        {
+            if (_overlay.TryGetValue(lba, out byte[]? written))
+            {
+                written.CopyTo(destination);
+                return;
+            }
+
+            ReadBaseLocked(lba, destination[..SectorSize]);
+        }
+    }
+
+    /// <summary>The sector as built from the host (no guest writes); the caller holds <c>_gate</c>.</summary>
+    private void ReadBaseLocked(long lba, Span<byte> sector)
+    {
         if (lba < _metaSectors)
         {
             _meta.AsSpan((int)lba * SectorSize, SectorSize).CopyTo(sector);
@@ -447,13 +538,15 @@ public sealed class FolderDiskImage : IHardDiskImage
 
         try
         {
-            if (_handleExtent != index)
+            string path = extent.File.Path;
+            if (_handleExtent != index || _handlePath != path)
             {
                 _handle?.Dispose();
                 _handle = null;
                 _handleExtent = -1;
-                _handle = File.OpenHandle(extent.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                _handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                 _handleExtent = index;
+                _handlePath = path;
             }
 
             _ = RandomAccess.Read(_handle!, sector[..(int)want], offset);
@@ -492,12 +585,46 @@ public sealed class FolderDiskImage : IHardDiskImage
         return -1;
     }
 
-    public void WriteSector(long lba, ReadOnlySpan<byte> source) =>
-        throw new InvalidOperationException("The folder disk is read only.");
+    public void WriteSector(long lba, ReadOnlySpan<byte> source)
+    {
+        if (!_writable)
+        {
+            throw new InvalidOperationException("The folder disk is read only.");
+        }
 
+        if ((ulong)lba >= (ulong)TotalSectors)
+        {
+            throw new ArgumentOutOfRangeException(nameof(lba));
+        }
+
+        // The array is never changed once stored (a flush reads a copy of the table), so a rewrite swaps it.
+        byte[] copy = source[..SectorSize].ToArray();
+        lock (_gate)
+        {
+            _overlay[lba] = copy;
+            _ = _dirty.Add(lba);
+            _lastWriteTick = Environment.TickCount64;
+        }
+    }
+
+    /// <summary>Writes pending guest changes back to the host (see <see cref="Flush"/>), then closes the image.</summary>
     public void Dispose()
     {
-        _handle?.Dispose();
-        _handle = null;
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (_writable)
+        {
+            _ = Flush(force: true);
+        }
+
+        lock (_gate)
+        {
+            _disposed = true;
+            _handle?.Dispose();
+            _handle = null;
+        }
     }
 }

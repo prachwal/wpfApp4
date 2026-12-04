@@ -2694,10 +2694,10 @@
   <data name="Pc_Gap_at-peripherals" xml:space="preserve"><value>kasety, Covoxa, drukarki ani portu gier na płycie AT</value></data>
   <data name="Pc_Gap_network" xml:space="preserve"><value>karty sieciowej</value></data>
   <data name="Pc_Gap_cdrom" xml:space="preserve"><value>napędu CD-ROM</value></data>
-  <data name="Pc_HostFolderConsent" xml:space="preserve"><value>Udostępnij folder hosta maszynie (na razie tylko do odczytu)</value></data>
+  <data name="Pc_HostFolderConsent" xml:space="preserve"><value>Udostępnij folder hosta maszynie (maszyna może do niego zapisywać)</value></data>
   <data name="Pc_HostFolder_NoConsent" xml:space="preserve"><value>Konfiguracja wskazuje folder hosta. Maszyna go nie widzi, dopóki nie zaznaczysz pola.</value></data>
   <data name="Pc_HostFolder_Ready" xml:space="preserve"><value>Folder zostanie pokazany maszynie przy następnym starcie.</value></data>
-  <data name="Pc_HostFolder_Mounted" xml:space="preserve"><value>Folder jest widoczny dla maszyny jako dysk twardy.</value></data>
+  <data name="Pc_HostFolder_Mounted" xml:space="preserve"><value>Folder jest widoczny dla maszyny jako dysk twardy; to, co zapisze, trafia do folderu co kilka sekund.</value></data>
   <data name="Pc_HostFolder_Missing" xml:space="preserve"><value>Folder nie istnieje w katalogu obrazów.</value></data>
   <data name="Pc_HostFolder_Busy" xml:space="preserve"><value>Inna maszyna używa tego folderu.</value></data>
   <data name="Pc_HostFolder_Refused" xml:space="preserve"><value>Folder odrzucony (ścieżka, rozmiar albo liczba plików).</value></data>

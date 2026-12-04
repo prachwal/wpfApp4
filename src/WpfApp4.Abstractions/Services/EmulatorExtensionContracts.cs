@@ -243,6 +243,12 @@ public interface IEmulatorHostFolderStatus
 
     /// <summary>Full paths of the folders the guest sees, by drive (hd0 = C:, hd1 = D:).</summary>
     IReadOnlyDictionary<string, string> HostFolders { get; }
+
+    /// <summary>The last problem writing the guest's changes back to the folder; null when the last write worked.</summary>
+    string? HostFolderError { get; }
+
+    /// <summary>Copies (<c>.conflict-*</c>) written beside files the host changed meanwhile.</summary>
+    IReadOnlyList<string> HostFolderConflicts { get; }
 }
 
 /// <summary>

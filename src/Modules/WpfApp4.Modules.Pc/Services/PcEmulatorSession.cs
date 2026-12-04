@@ -873,6 +873,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     public void Dispose()
     {
         MediaLocks.Unregister(this);
+        _folderTimer?.Dispose();
         lock (_sync)
         {
             DisposeBuildUnsafe();
@@ -966,7 +967,8 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             return;
         }
 
-        _build.Dispose();
+        _build.Dispose(); // the folder images write what the guest left to the host
+        _folderImages.Clear();
         _build = null;
         _activeConfiguration = null;
     }

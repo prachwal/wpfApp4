@@ -901,7 +901,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             serial = DescribeSerial(controller),
             // Read-only: the user ticks the consent box in the machine's panel; no MCP action sets it.
             hostFolder = controller is IEmulatorHostFolderStatus hostFolder
-                ? new { status = hostFolder.HostFolderStatus, consent = hostFolder.HostFolderConsent, folders = hostFolder.HostFolders }
+                ? new { status = hostFolder.HostFolderStatus, consent = hostFolder.HostFolderConsent, folders = hostFolder.HostFolders, lastError = hostFolder.HostFolderError, conflicts = hostFolder.HostFolderConflicts }
                 : null,
             wiC64 = (controller as IEmulatorWiC64Status)?.WiC64Status,
             rrNet = (controller as IEmulatorRrNetStatus)?.RrNetStatus,
