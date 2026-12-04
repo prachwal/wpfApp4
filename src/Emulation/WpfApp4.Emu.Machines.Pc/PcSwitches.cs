@@ -8,5 +8,5 @@ public static class PcSwitches
     /// bit 0: stacja zainstalowana; bit 1: koprocesor 8087; bit 6: druga stacja (B:) (wpf-app PcSwitches.cs:8).
     /// </summary>
     public static byte Sw1(PcHardware hardware, bool egaOptionRom = false) =>
-        (byte)((hardware.MdaAdapter || hardware.HerculesAdapter ? 0x3D : hardware.EgaAdapter && egaOptionRom ? 0x0D : 0x2D) | (hardware.DriveB ? 0x40 : 0) | (hardware.Coprocessor ? 0x02 : 0));
+        (byte)((hardware.MdaAdapter || hardware.HerculesAdapter ? 0x3D : (hardware.EgaAdapter || hardware.McgaAdapter) && egaOptionRom ? 0x0D : 0x2D) | (hardware.DriveB ? 0x40 : 0) | (hardware.Coprocessor ? 0x02 : 0));
 }

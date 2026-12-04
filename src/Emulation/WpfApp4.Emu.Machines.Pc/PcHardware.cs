@@ -22,10 +22,11 @@ namespace WpfApp4.Emu.Machines.Pc;
 /// <param name="AtCompatibleFdc">Kontroler dyskietek z rejestrem szybkości 3F7h (jak w AT i PS/2); bez niego jak w IBM PC/XT (tylko 3F2h–3F5h).</param>
 /// <param name="Floppy35720">Stacje 3,5″ 720 KB (80 ścieżek, format <c>IbmPcAt</c>) zamiast 5,25″ 360 KB; PS/2 Model 25/30.</param>
 /// <param name="Coprocessor">Koprocesor 8087 (ESC przez CPU, bit 1 przełącznika SW1). Jego wyjście INT/NMI nie jest podłączone.</param>
+/// <param name="McgaAdapter">Video subsystem of the PS/2 Model 25/30 (MCGA: A0000h and B8000h, ports 3C6h-3C9h and 3D4h-3DFh) instead of CGA; excludes EGA, VGA, MDA and Hercules. Option ROM at C0000h optional.</param>
 public sealed record PcHardware(bool DriveB = true, int RamKb = 640, bool ExactTiming = false, bool MdaAdapter = false, bool HerculesAdapter = false, bool EgaAdapter = false,
     bool XtIde = false, int XtIdeRomAddress = 0xC8000, bool AdLib = false, bool SoundBlaster = false, bool Covox = false, bool Lpt1 = false, bool GameJoystick = false,
     bool Com1 = false, bool SerialMouse = false, bool LptPrinter = false, bool Cassette = false, bool VgaAdapter = false,
-    bool AtCompatibleFdc = false, bool Floppy35720 = false, bool Coprocessor = false)
+    bool AtCompatibleFdc = false, bool Floppy35720 = false, bool Coprocessor = false, bool McgaAdapter = false)
 {
     public static PcHardware Full { get; } = new();
 }

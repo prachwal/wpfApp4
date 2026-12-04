@@ -29,7 +29,7 @@ public static class PcMachine
         if (profile.CpuClockHz <= 0)
             throw new ProfileException($"Profil '{profile.Name}' wymaga dodatniego CpuClockHz.");
         var cpuClockHz = profile.CpuClockHz;
-        var egaRom = egaOptionRom.IsEmpty ? null : MapEgaOptionRom(egaOptionRom.Span, hardware.EgaAdapter);
+        var egaRom = egaOptionRom.IsEmpty ? null : MapEgaOptionRom(egaOptionRom.Span, hardware.EgaAdapter || hardware.McgaAdapter);
         if (!xtIdeRom.IsEmpty && !hardware.XtIde) throw new ProfileException("Option ROM XT-IDE wymaga zainstalowanej karty XT-IDE.");
 
         var video = new PcVideo();
@@ -40,7 +40,7 @@ public static class PcMachine
         var mdaCrtc = new Crtc6545();
         var bus = new PcBus(MapBiosImage(bios.Span), video, pic, pit, ppi, cgaCrtc, mdaCrtc, hardware.RamKb * 1024, hardware.MdaAdapter, hardware.HerculesAdapter,
             hardware.EgaAdapter, egaRom ?? default, hardware.XtIde, xtIdeRom.Span, hardware.XtIdeRomAddress, hardware.AdLib, hardware.SoundBlaster,
-            hardware.Covox, hardware.Lpt1, hardware.GameJoystick, hardware.Com1, hardware.SerialMouse, hardware.LptPrinter, vgaAdapterPresent: hardware.VgaAdapter, cpuClockHz: cpuClockHz, atCompatibleFdc: hardware.AtCompatibleFdc);
+            hardware.Covox, hardware.Lpt1, hardware.GameJoystick, hardware.Com1, hardware.SerialMouse, hardware.LptPrinter, vgaAdapterPresent: hardware.VgaAdapter, cpuClockHz: cpuClockHz, atCompatibleFdc: hardware.AtCompatibleFdc, mcgaPresent: hardware.McgaAdapter);
         // Magnetofon: silnik to PB3 portu 61h (0 = włączony), dane wejściowe to PC4, a dane wyjściowe to wyjście kanału 2 PIT
         // (wzór: wpf-app PcMachine.cs:63). Taśma liczy od zegara 4,77 MHz, tak jak magistrala.
         if (hardware.Cassette)
@@ -64,7 +64,7 @@ public static class PcMachine
         var devices = new Dictionary<string, IDevice>(StringComparer.Ordinal)
         {
             ["bus"] = bus,
-            ["video"] = bus.Ega is not null ? bus.Ega : video,
+            ["video"] = bus.Ega is not null ? bus.Ega : bus.Mcga is not null ? bus.Mcga : video,
             ["pic"] = pic,
             ["pit"] = pit,
             ["ppi"] = ppi,

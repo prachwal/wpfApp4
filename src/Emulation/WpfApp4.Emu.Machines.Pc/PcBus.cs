@@ -73,8 +73,10 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         bool egaAdapterPresent = false, ReadOnlySpan<byte> egaBiosRom = default, bool xtIdePresent = false,
         ReadOnlySpan<byte> xtIdeRom = default, int xtIdeRomAddress = 0xC8000, bool adLibPresent = false, bool soundBlasterPresent = false,
         bool covoxPresent = false, bool lpt1Present = false, bool gameJoystickPresent = false, bool com1Present = false, bool serialMousePresent = false,
-        bool lptPrinterPresent = false, bool vgaAdapterPresent = false, long cpuClockHz = PcMachine.ClockHz, bool atCompatibleFdc = false)
+        bool lptPrinterPresent = false, bool vgaAdapterPresent = false, long cpuClockHz = PcMachine.ClockHz, bool atCompatibleFdc = false, bool mcgaPresent = false)
     {
+        if (mcgaPresent && (egaAdapterPresent || mdaAdapterPresent || herculesAdapterPresent))
+            throw new ArgumentException("MCGA (PS/2 25/30) is the only video adapter; it excludes EGA, VGA, MDA and Hercules.", nameof(mcgaPresent));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(cpuClockHz);
         if (vgaAdapterPresent && !egaAdapterPresent) throw new ArgumentException("Karta VGA zastępuje EGA; wymaga egaAdapterPresent.", nameof(vgaAdapterPresent));
         if (covoxPresent && lptPrinterPresent) throw new ArgumentException("Covox i drukarka LPT1 dzielą jeden port 378h; wybierz jedno.");
@@ -84,7 +86,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         if (bios.Length != 0x10000) throw new ArgumentException("BIOS PC musi mieć 64 KiB.", nameof(bios));
         if (!egaBiosRom.IsEmpty)
         {
-            if (!egaAdapterPresent) throw new ArgumentException("Option ROM EGA wymaga karty EGA.", nameof(egaBiosRom));
+            if (!egaAdapterPresent && !mcgaPresent) throw new ArgumentException("Option ROM EGA wymaga karty EGA.", nameof(egaBiosRom));
             if (egaBiosRom.Length != 0x8000) throw new ArgumentException("Option ROM EGA musi mieć 32 KiB (po dopełnieniu).", nameof(egaBiosRom));
             _egaBiosRom = egaBiosRom.ToArray();
         }
@@ -110,6 +112,12 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
             Ega = vgaAdapterPresent ? new VgaAdapter(ReadCgaStatus) : new EgaAdapter(ReadCgaStatus);
             MapPorts(Ega);
         }
+        if (mcgaPresent)
+        {
+            Mcga = new McgaAdapter();
+            MapPorts(Mcga);
+        }
+        _noMdaPorts = egaAdapterPresent || mcgaPresent;
         if (xtIdePresent)
         {
             XtIde = new XtIdeController(PcMachine.ClockHz);
@@ -183,6 +191,12 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     public Fdc765 Fdc { get; }
     /// <summary>Karta EGA (null, gdy zainstalowano CGA/MDA/Hercules).</summary>
     public EgaAdapter? Ega { get; }
+
+    /// <summary>Video subsystem of the PS/2 Model 25/30 (A0000h and B8000h windows, ports 3C6h-3C9h and 3D4h-3DFh); null on every other computer.</summary>
+    public McgaAdapter? Mcga { get; }
+
+    // EGA and MCGA have no MDA ports (3B4h/3B5h/3BAh read 0xFF).
+    private readonly bool _noMdaPorts;
     /// <summary>Kontroler dysku twardego XT-IDE (null, gdy maszyna jej nie ma).</summary>
     public XtIdeController? XtIde { get; }
     /// <summary>Port diagnostyczny 80h (kody POST z BIOS-u).</summary>
@@ -264,6 +278,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     {
         address &= 0xFFFFF;
         if (Ega is not null && address is >= EgaAdapter.ApertureStart and < EgaAdapter.ApertureEnd) return Ega.ReadMemory(address);
+        if (Mcga is not null && McgaAdapter.Owns(address)) return Mcga.ReadMemory(address);
         if (_egaBiosRom is not null && address - EgaBiosStart < (uint)_egaBiosRom.Length) return _egaBiosRom[address - EgaBiosStart];
         if (_xtIdeRom is not null && address - _xtIdeRomAddress < (uint)_xtIdeRom.Length) return _xtIdeRom[address - _xtIdeRomAddress];
         if (address is >= VideoStart and < VideoStart + PcVideo.MemorySize)
@@ -282,6 +297,10 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         if (Ega is not null && address is >= EgaAdapter.ApertureStart and < EgaAdapter.ApertureEnd)
         {
             Ega.WriteMemory(address, value);
+        }
+        else if (Mcga is not null && McgaAdapter.Owns(address))
+        {
+            Mcga.WriteMemory(address, value);
         }
         else if (_egaBiosRom is not null && address - EgaBiosStart < (uint)_egaBiosRom.Length)
         {
@@ -320,13 +339,13 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
             0x82 => _dmaPage[3],
             0x83 => _dmaPage[1],
             0x87 => _dmaPage[0],
+            // EGA nie ma portów MDA (3B4h/3B5h/3BAh): odczyt zwraca 0xFF (wpf-app PcBus.cs:378); MCGA też nie. Przed gałęziami MDA, żeby `when` wygrywało.
+            0x3B4 or 0x3B5 or 0x3BA when _noMdaPorts => 0xFF,
             0x3D4 => SyncedCga().SelectedRegister,
             0x3B4 => SyncedMda().SelectedRegister,
             0x3D5 => SyncedCga().In(1),
             0x3B5 => SyncedMda().In(1),
             0x3DA => ReadCgaStatus(),
-            // EGA nie ma portów MDA (3B4h/3B5h/3BAh): odczyt zwraca 0xFF (wpf-app PcBus.cs:378).
-            0x3B4 or 0x3B5 or 0x3BA when Ega is not null => 0xFF,
             // Hercules: bit 7 = 0 w czasie pionowego wygaszania (wpf-app PcBus.cs:379).
             0x3BA when _herculesAdapterPresent => (byte)(ReadMdaStatus() | (SyncedMda().VSync ? 0 : 0x80)),
             0x3BA => ReadMdaStatus(),
@@ -365,7 +384,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
                 break;
             case 0x3D9: _video.SetCgaColorSelect(value); break;
             // 3BFh: konfiguracja Hercules (bit 0 = grafika, bit 1 = strona 1), wpf-app PcBus.cs:424.
-            case 0x3B4 or 0x3B5 or 0x3B8 when Ega is not null: break;
+            case 0x3B4 or 0x3B5 or 0x3B8 when _noMdaPorts: break;
             case 0x3BF when _herculesAdapterPresent: _video.SetHerculesConfiguration(value); break;
             case 0x3B8:
                 _mdaModeControl = (byte)(value & (_herculesAdapterPresent ? 0x2F : 0x2D));
@@ -418,7 +437,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     /// Domyślny IBM PC (CGA, MDA lub Hercules, bez dodatków) ją ma. Zegar CPU inny niż 4,77 MHz (PS/2 25/30) i koprocesor 8087 nie są
     /// w migawce, więc zapis jest odmawiany (stan niesie tylko resztę skali zegara i nie niesie rejestrów FPU).
     /// </summary>
-    public bool SaveStateSupported => !_scaleClock && _fpu is null && Ega is null && XtIde is null && AdLib is null && SoundBlaster is null && Covox is null && Lpt1 is null && GamePort is null
+    public bool SaveStateSupported => !_scaleClock && _fpu is null && Ega is null && Mcga is null && XtIde is null && AdLib is null && SoundBlaster is null && Covox is null && Lpt1 is null && GamePort is null
         && Com1 is null && Cassette is null;
 
     /// <summary>Migawka magistrali i wszystkich układów na niej (bez CPU). Wymaga bezczynnego FDC.</summary>
@@ -473,6 +492,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         Array.Clear(_dmaPage);
         Fdc.Reset();
         Ega?.Reset();
+        Mcga?.Reset();
         XtIde?.Reset();
         Post.Reset();
         _pcClockRemainder = 0;
@@ -497,6 +517,8 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     }
 
     /// <summary>Przesuwa urządzenia o <paramref name="cycles"/> taktów zegara CPU (4,77 MHz w 5150; inny zegar jest skalowany do zegara bazowego 4,77 MHz).</summary>
+    // perf-reviewed 2026-12-04: MCGA (T15 stage 1b) adds one null check in Advance and in ReadMemory/WriteMemory when off. PcBusTests.Advance_ShouldNotAllocate_WhenCalledInSmallSteps
+    // (Release, Advance(6) x 10 M, best of 5, 3 series each): before 4,77 MHz 305,7-320,4 ms, 8 MHz 435,1-451,2 ms; after 4,77 MHz 310,6-333,8 ms, 8 MHz 440,7-450,3 ms (same noise band); 0 B allocated.
     // perf-reviewed 2026-12-04: zegar CPU inny niż 4,77 MHz (PS/2 25/30, 8 MHz) dodaje jedną gałąź na readonly bool; przy 4,77 MHz skala jest pominięta, przy 8 MHz to jedno
     // mnożenie i dzielenie long, bez alokacji. Pomiar (Release, PcBusTests.Advance_ShouldNotAllocate_WhenCalledInSmallSteps, Advance(6) x 10 M, najlepszy z 5 serii x 5 przebiegów):
     // 4,77 MHz 336,9 -> 305,9 ms (bez różnicy w granicach szumu), 8 MHz 436,8 ms (nowa ścieżka); Machine.Run 5 M taktów HLT 89,2 -> 91,3 ms (szum 89-95 ms w obu seriach).
@@ -515,6 +537,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         _ppi.Advance(deviceCycles);
         Fdc.Advance(cycles); // FDC dostał zegar CPU w konstruktorze
         Ega?.Advance(deviceCycles);
+        Mcga?.Advance(deviceCycles);
         XtIde?.Advance(deviceCycles);
         SpeakerSound.Advance(deviceCycles);
         AdLib?.Advance(deviceCycles); // SB jest tym samym obiektem
