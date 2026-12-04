@@ -20,16 +20,16 @@ Zasada: **emulacja nie zna WPF**, moduł UI nie zawiera logiki sprzętu. Dzięki
 
 | Rodzaj | Projekty `WpfApp4.Emu.*` | Rola |
 |---|---|---|
-| Procesory | `Cpu.Mos6502`, `Cpu.Z80`, `Cpu.I8080`, `Cpu.M6809`, `Cpu.I8086`, `Cpu.I80286` (286 z trybem chronionym; maszyna AT w `Machines.Pc`), `Cpu.I80386` (386: 32-bit, tryb chroniony, V86, stronicowanie, hak 387; sam rdzeń, maszyna 386 w etapie 2 T16) | sam procesor, bez maszyny |
+| Procesory | `Cpu.Mos6502`, `Cpu.Z80`, `Cpu.I8080`, `Cpu.M6809`, `Cpu.I8086`, `Cpu.I80286` (286 z trybem chronionym; maszyna AT w `Machines.Pc`), `Cpu.I80386` (386: 32-bit, tryb chroniony, V86, stronicowanie, hak 387; maszyna `Pc386Machine` w `Machines.Pc`, T16 etap 2) | sam procesor, bez maszyny |
 | Partie urządzeń | `Machine` (`Emu.Runtime`) liczy takty urządzeń partiami, gdy magistrala ma `IDeviceAccessSync`; magistrala z `IPendingInterruptSource` (AT) wymusza wysunięcie partii, gdy PIC ma żądanie, a CPU może je przyjąć | bez tego krótkie okno STI mija między partiami |
-| Maszyny | `Machines.C64`, `Vic20`, `Pet`, `Plus4`, `Atari800`, `ZxSpectrum`, `Msx`, `Cpc`, `Cpm`, `Kaypro`, `Trs80`, `Apple1`, `Console6502`, `Machines.Pc` (IBM PC/XT, jądro z importu T11) | procesor + pamięć + układy = komputer |
+| Maszyny | `Machines.C64`, `Vic20`, `Pet`, `Plus4`, `Atari800`, `ZxSpectrum`, `Msx`, `Cpc`, `Cpm`, `Kaypro`, `Trs80`, `Apple1`, `Console6502`, `Machines.Pc` (IBM PC/XT/AT i Generic PC 386: `PcMachine`, `PcAtMachine`, `Pc386Machine`; 386 używa `AtBus` z 80386, RAM do 64 MiB, A20 przez 8042 i port 92h) | procesor + pamięć + układy = komputer |
 | Układy wspólne | `Devices.C64`, `Devices.Ay`, `Devices.Pokey` (POKEY: Atari i format SAP), `Devices.Printers`, `Devices.Pc` (PIC (także kaskada AT `CascadedPic8259`), PIT, PPI, DMA (także AT `AtDmaController`), głośnik, POST; import T11; karty T12: Sound Blaster, Covox, LPT1, port gier, próbkowanie głośnika) | współdzielone przez kilka maszyn |
 | Nośniki | `Media.Commodore`, `Media.Amstrad`, `Media.Pc` | dyskietki, taśmy, obrazy |
 | Muzyka | `Music.Sid`, `Ay`, `Sap`, `AdLib`, `Trackers`, `Contracts` | odtwarzacz muzyki (`Sap`: format SAP na 6502 + POKEY) |
 | Wspólne | `Emu.Abstractions`, `Emu.Runtime`, `Cbm.Hosting` | kontrakty emulacji, pętla uruchomieniowa |
 | Demonstracje układów (bez WPF) | `ChipDemos` | silnik demonstracji i testery rejestrów; etap 1 (T13.04): PIT, PPI, głośnik PC, VIA, PIA; reszta rodzin w etapie 3 (`docs/import/T13-chipdemos.md`) |
 | Karty PC (nowe) | `Machines.Pc.Configuration` | opis kart, zasobów i plansz x86 |
-| Mapper PC (nowy) | `Machines.Pc.Mapping` | konfiguracja + płyta → `PcHardware` / `PcAtHardware`, `BoardSwitches`, `PcMemoryLayout`, katalog modułu i 12 presetów podstawowych (`PcModuleConfigurations`), kontrola startu (`PcStartCheck`: walidator + `Gaps`); zależy od `Machines.Pc` i `Pc.Configuration` (nie odwrotnie); podpięty do modułu PC (T17 B2) |
+| Mapper PC (nowy) | `Machines.Pc.Mapping` | konfiguracja + płyta → `PcHardware` / `PcAtHardware` / `Pc386Hardware`, `BoardSwitches`, `PcMemoryLayout`, katalog modułu i 13 presetów podstawowych (w tym `pc386-vga`) (`PcModuleConfigurations`), kontrola startu (`PcStartCheck`: walidator + `Gaps`); zależy od `Machines.Pc` i `Pc.Configuration` (nie odwrotnie); podpięty do modułu PC (T17 B2) |
 | Konfigurator (moduł UI) | `src/Modules/WpfApp4.Modules.Configurator` | strona (kafelek na stronie startowej, `nav.configurator`): płyta, gniazda, paleta kart, zworki, złącza, parametry płyty, problemy walidatora, Zastosuj (reset) i Cofnij, biblioteka profili (zapis, wczytanie, usuwanie, import i eksport jednego pliku); zna tylko `WpfApp4.Abstractions` i `Emu.Abstractions` (nie typy PC) |
 
 ## 3. Jak działa jedna maszyna

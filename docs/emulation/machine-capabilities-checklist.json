@@ -763,7 +763,7 @@
       "machineId": "pc",
       "displayName": "IBM PC 5150 / XT 5160",
       "module": "WpfApp4.Modules.Pc",
-      "cpu": "Intel 8088 (4,77 MHz)",
+      "cpu": "Intel 8088 (4,77 MHz); 80386DX (20 MHz, Generic PC 386)",
       "video": "CGA, MDA, Hercules, EGA, VGA (wybór w profilu)",
       "audio": "głośnik PC (PIT 8253 + PPI), AdLib (OPL2), Sound Blaster 2.0, Covox na LPT1",
       "models": [
@@ -778,7 +778,8 @@
         "pc5160-ega",
         "pc5160-vga",
         "pc5170-ega",
-        "pc5170-vga"
+        "pc5170-vga",
+        "pc386-vga"
       ],
       "mediaFormats": [
         ".img",
@@ -824,7 +825,8 @@
         "PS/2 (T15): presety konfiguracji ibm-ps2-25 i ibm-ps2-30 (8086, 8 MHz, MCGA, dyskietka 720 KB), ibm-ps2-30-286, ibm-ps2-50 i ibm-ps2-60 (80286, 10 MHz, VGA planarne, 1,44 MB) stosują się przez konfigurator i MCP (machine_configure load presetId); nie są profilami, więc nie ma ich w models. Własnych BIOS-ów PS/2 nie ma lokalnie: 25 i 30 startują na GLaBIOS XT, 286/50/60 na BIOS-ie AT 5170, czyli bez bajtu modelu i podmodelu (FA/FC) i bez INT 15h AH=C0h. Opcjonalny roms/ibm-ps2-XX/ibm-ps2-XX-bios.rom jest brany, gdy istnieje (sprawdzone tylko na pliku zastępczym z testu).",
         "MCGA (PS/2 25 i 30, docs/emulation/pc-mcga.md): McgaAdapter z rejestrów Model 25 TR. Na żywo przez MCP sprawdzony tekst z DAC i boot GLaBIOS do \"Disk Boot Fail\"; tryby graficzne 11h i 13h tylko testami. Option ROM MCGA (tools/mcgabios, GNU as, napisany od nowa, 2 KB: INT 10h AX=0011h i 0013h, AH=0Fh, AH=0Ch/0Dh, reszta do poprzedniego INT 10h) jest tylko lokalny (roms/ibm-mcga/mcgabios-8086.bin, budowany wsl -e sh tools/mcgabios/build.sh); sprawdzony testami sesji (PcMcgaPictureTests) i nie na żywo w aplikacji; brak AH=01h-0Bh i 0Eh w grafice, stron, XOR pikseli, AH=10h i 1Ah, 256-kolorowej palety domyślnej (TR podaje tylko adresy 0-15, rys. 1-51). Czas i geometria z rejestrów 00h-07h (449/525 linii, 400/480 linii obrazu), tabele BIOS rys. 1-49/1-50, IRQ2 pionowego powrotu i obraz 640x480 w trybie 11h są w kodzie (testy); nadal otwarte wobec TR: układ czcionki w bloku i ładowanie czcionki, zegar kropki, monitor monochromatyczny (docs/emulation/pc-mcga.md). MCGA nie ma podglądu w ChipDemos (McgaPictureModes).",
         "Zegar CPU z konfiguracji: 8 MHz (PS/2 25 i 30, rdzeń XT) i 10 MHz (30-286, 50, 60, rdzeń AT) przy zegarach PIT, UART i FDC liczonych od bazy 4,77 MHz (testy PcClockTests, PcEightMegahertzBootTests, PcAtClockAndSystemPortTests). Planarny kontroler dyskietek AT (rejestr szybkości) daje 720 KB na 25 i 30. 8087 na rdzeniu XT: ESC wykonuje procesor, wyjście INT/NMI koprocesora nie jest podłączone (odmaskowany błąd nie przerywa programu); 80287 na AT ma IRQ13 i porty F0h/F1h.",
-        "PS/2: zapis stanu odmawiany przy MCGA (PS/2 25 i 30; brak migawki MCGA), jak przy EGA. Port 92h (System Control Port A, Model 50 TR rys. 3-25) jest tylko na płytach PS/2 AT (PcAtHardware.SystemControlPortA): A20 i impuls resetu, zatrzask resetu zostaje 1; bit 3 (blokada) kasuje Reset(), bo emulator nie rozróżnia zasilania od przycisku. Brak portów 94h/96h i POS (100h-107h), brak kart MCA (płyty 50 i 60 mają tylko gniazda planarne, zob. docs/emulation/pc-ps2-mca.md)."
+        "PS/2: zapis stanu odmawiany przy MCGA (PS/2 25 i 30; brak migawki MCGA), jak przy EGA. Port 92h (System Control Port A, Model 50 TR rys. 3-25) jest tylko na płytach PS/2 AT (PcAtHardware.SystemControlPortA): A20 i impuls resetu, zatrzask resetu zostaje 1; bit 3 (blokada) kasuje Reset(), bo emulator nie rozróżnia zasilania od przycisku. Brak portów 94h/96h i POS (100h-107h), brak kart MCA (płyty 50 i 60 mają tylko gniazda planarne, zob. docs/emulation/pc-ps2-mca.md).",
+        "Generic PC 386 (T16 etap 2, profil pc386-vga, płyta generic-pc-386): Cpu80386 na AtBus (Pc386Machine), 20 MHz, RAM do 64 MiB (A20 przez 8042 i port 92h, który jest tu zawsze), BIOS Bochs legacy 64 KiB tylko lokalnie w roms/ibm-pc-386/BIOS-bochs-legacy.bin, karta VGA z BIOS-em VGA Bochs (bez niego maszyna się nie uruchamia). Sprawdzone w testach na prawdziwym ROM-ie: POST do komunikatu BIOS-u i start FreeDOS z dyskietki do A:>. Koprocesor 387 domyślnie wyłączony (kafel coprocessor w konfiguratorze). Poza zakresem (luki mappera): NE2000/sieć, ATAPI CD-ROM, host PCI (etapy 3-5). Dysk twardy na WD1003 (ata0 w BIOS-ie Bochs) nie sprawdzony. Zapis stanu odmawiany (jak AT), nie sprawdzone jeszcze w działającej aplikacji przez MCP."
       ]
     }
   ],
