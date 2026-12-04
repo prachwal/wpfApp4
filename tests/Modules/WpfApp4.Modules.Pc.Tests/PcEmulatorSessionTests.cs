@@ -64,6 +64,22 @@ public sealed class PcEmulatorSessionTests : IDisposable
     }
 
     [Fact]
+    public void TextFont_UsesTheCp437FontFileInAProfileWithoutVga()
+    {
+        string fontPath = Path.Combine(_folder, "font.bin");
+        byte[] font = new byte[PcEmulatorSession.VgaFontLength];
+        font[0xCD * 16 + 7] = 0xFF;
+        File.WriteAllBytes(fontPath, font);
+        PcEmulatorSession withFile = new(name => name == PcEmulatorSession.VgaFontFile ? fontPath : null);
+        _sessions.Add(withFile);
+        Assert.True(withFile.SelectProfile("pc5150-cga"));
+
+        Assert.Equal(PcEmulatorSession.VgaFontFile, withFile.TextFont().FileName);
+        Assert.Equal(0xFF, withFile.TextFont().GetGlyphRows(0xCD)[7]);
+        Assert.Same(WpfApp4.RasterDisplay.Glyphs.Cp437RetroFont.Instance, Session().TextFont());
+    }
+
+    [Fact]
     public void WithoutBios_NoMachine_AndTheScreenStaysBlank()
     {
         PcEmulatorSession session = Session(withBios: false);

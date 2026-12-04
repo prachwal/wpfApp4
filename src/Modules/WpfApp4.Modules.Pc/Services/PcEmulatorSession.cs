@@ -58,7 +58,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     public const string McgaRomFolder = "ibm-mcga";
     /// <summary>Font 8x16 tekstu VGA (CP437, 4096 B). Bez pliku tekst rysuje wbudowany font.</summary>
     public const string VgaFontFile = "VGA9.F16";
-    private const int VgaFontLength = 256 * 16;
+    internal const int VgaFontLength = 256 * 16;
     private const int RomLength = 0x2000;
     private const int AtRomLength = 0x10000;
     private const int SliceCycles = 1024;
@@ -1009,12 +1009,12 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
     private bool UsesVga => _configuration.Has(CardIds.Vga) || _configuration.Has(CardIds.PlanarVga);
 
-    /// <summary>Font tekstu: <see cref="VgaFontFile"/> w profilu VGA, a w pozostałych przypadkach (i bez pliku) wbudowany 8x16.</summary>
-    private RasterGlyphFont TextFont()
+    /// <summary>Font tekstu we wszystkich profilach PC: <see cref="VgaFontFile"/> (CP437), a bez pliku Spleen 8x16 przestawiony na CP437.</summary>
+    internal RasterGlyphFont TextFont()
     {
-        if (!UsesVga || ReadRom(VgaFontFile, VgaFontLength) is not { } bytes)
+        if (ReadRom(VgaFontFile, VgaFontLength) is not { } bytes)
         {
-            return BuiltInRetroFont.Instance;
+            return Cp437RetroFont.Instance;
         }
 
         return new RasterGlyphFont("ibm-vga-8x16", "IBM VGA 8x16", "Raw VGA 8x16 (CP437)", VgaFontFile, 8, 16, 256, bytes);

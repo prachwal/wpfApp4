@@ -41,3 +41,7 @@ Znak `ÿ` pojawia się na końcu niektórych linii także z kartą EGA, więc to
 - Mode X, split screen, pixel panning, tryby 04h–06h i 480 linii są w kopii `VgaAdapter` z wpf-app, ale ich testów nie przeniesiono i nie są sprawdzone w wpfApp4.
 - Mono porty 3B4h/3BAh na AT są niedostępne (płyta AT zwraca 0xFF); karta działa w trybie kolorowym.
 - Nie sprawdzone w działającej aplikacji przez MCP.
+
+## Font tekstu (wszystkie profile PC)
+
+`PcEmulatorSession.TextFont()` używa `VGA9.F16` (CP437, 4096 B, lokalne `roms/`) w każdym profilu PC, także CGA/MDA/EGA. Bez pliku: `Cp437RetroFont` (Spleen 8x16 przestawiony na kody CP437 przez tablicę Unicode zasobu; Spleen nie ma ramek podwójnych, więc `═║╔` rysują się jak `─│┌`, a brakujące znaki są puste). `BuiltInRetroFont` (układ Spleena) zostaje dla innych maszyn.
