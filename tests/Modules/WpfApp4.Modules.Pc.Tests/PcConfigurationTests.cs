@@ -81,7 +81,7 @@ public sealed class PcConfigurationTests : IDisposable
     {
         PcEmulatorSession session = Session();
 
-        Assert.False(session.SetConfiguration(Preset("generic-pc-386"))); // the 386 has no hardware record yet
+        Assert.False(session.SetConfiguration(Preset("generic-pc-386") with { BoardKey = "no-such-board" }));
         Assert.Equal(PcModuleConfigurations.DefaultId, session.Configuration.Id);
         Assert.True(session.SetConfiguration(Preset("ibm-ps2-30")));
         Assert.Equal("ibm-ps2-30", session.Configuration.Id);

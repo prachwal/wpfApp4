@@ -39,7 +39,7 @@ public sealed class PcHardwareMapperTests
     public static TheoryData<string, string, string> XtBasic()
     {
         var data = new TheoryData<string, string, string>();
-        foreach (var preset in PcModuleConfigurations.Basic.Where(p => p.BoardKey != PcBoards.Ibm5170Key))
+        foreach (var preset in PcModuleConfigurations.Basic.Where(p => p.BoardKey is not (PcBoards.Ibm5170Key or PcBoards.Generic386Key)))
             data.Add(preset.Id, preset.Components[0].ComponentId, preset.BoardKey);
         return data;
     }
@@ -56,10 +56,10 @@ public sealed class PcHardwareMapperTests
     }
 
     [Fact]
-    public void BasicPresets_AreTwelveWithNewIdsAndNoOldOnes()
+    public void BasicPresets_AreThirteenWithNewIdsAndNoOldOnes()
     {
-        Assert.Equal(12, PcModuleConfigurations.Basic.Count);
-        Assert.Equal(12, PcModuleConfigurations.Basic.Select(p => p.Id).Distinct().Count());
+        Assert.Equal(13, PcModuleConfigurations.Basic.Count);
+        Assert.Equal(13, PcModuleConfigurations.Basic.Select(p => p.Id).Distinct().Count());
         Assert.DoesNotContain(PcModuleConfigurations.Basic, p => p.Id.StartsWith("ibm-", StringComparison.Ordinal));
         Assert.NotNull(PcModuleConfigurations.FindBasic(PcModuleConfigurations.DefaultId));
         Assert.Null(PcModuleConfigurations.FindBasic("ibm-pc-5150-cga"));
@@ -161,11 +161,11 @@ public sealed class PcHardwareMapperTests
     }
 
     [Fact]
-    public void Catalog_HasBoardsOfXtAtAndPs2_ButNot386()
+    public void Catalog_HasBoardsOfXtAtPs2And386()
     {
         Assert.NotNull(PcModuleConfigurations.Catalog.Board(PcBoards.Ibm5160Key));
         Assert.NotNull(PcModuleConfigurations.Catalog.Board(PcBoards.Ibm5170Key));
-        Assert.Null(PcModuleConfigurations.Catalog.Board(PcBoards.Generic386Key));
+        Assert.NotNull(PcModuleConfigurations.Catalog.Board(PcBoards.Generic386Key));
     }
 
     [Fact]
@@ -364,10 +364,44 @@ public sealed class PcHardwareMapperTests
     }
 
     [Fact]
-    public void Generic386_IsRefused_NoRecordYet()
+    public void Generic386_MapsToItsOwnRecord_WithNetworkAndCdRomStillGaps()
     {
-        var error = Assert.Throws<PcMappingException>(() => Map(Preset("generic-pc-386")));
-        Assert.Contains("80386", error.Message);
+        var mapping = Map(Preset("generic-pc-386"));
+
+        Assert.Equal("80386", mapping.Cpu);
+        Assert.Null(mapping.Xt);
+        Assert.Null(mapping.At);
+        var hardware = mapping.Pc386!;
+        Assert.Equal(16 * 1024 * 1024, hardware.RamBytes);
+        Assert.True(hardware.VgaAdapter && hardware.EgaAdapter);
+        Assert.True(hardware.SoundBlaster && hardware.Com1 && hardware.SerialMouse && hardware.Ps2Mouse);
+        Assert.True(hardware.Coprocessor); // the preset places the coprocessor tile; without it the 387 stays off
+        Assert.Equal(20_000_000, mapping.ClockHz);
+        Assert.Contains(PcMappingGaps.Network, mapping.Gaps);
+        Assert.Contains(PcMappingGaps.CdRom, mapping.Gaps);
+    }
+
+    [Fact]
+    public void Generic386Basic_HasNoGaps_AndTheCoprocessorIsOff()
+    {
+        var check = PcStartCheck.Run(PcModuleConfigurations.FindBasic("pc386-vga")!);
+
+        Assert.True(check.CanStart, string.Join(", ", check.InvalidCodes.Concat(check.Gaps)));
+        var hardware = check.Mapping!.Pc386!;
+        Assert.False(hardware.Coprocessor);
+        Assert.True(hardware.VgaAdapter && hardware.DriveB);
+        Assert.Equal((byte)2, hardware.DriveAType);
+        Assert.Equal((byte)4, hardware.DriveBType);
+        Assert.False(hardware.SoundBlaster || hardware.Com1 || hardware.Ps2Mouse);
+    }
+
+    [Fact]
+    public void Generic386_Coprocessor_IsOnlyFittedByTheTile()
+    {
+        var basic = PcModuleConfigurations.FindBasic("pc386-vga")!;
+        var withTile = basic with { Components = [.. basic.Components, new PlacedComponent(PcTileIds.Coprocessor)] };
+
+        Assert.True(PcHardwareMapper.Map(PcModuleConfigurations.Catalog, withTile).Pc386!.Coprocessor);
     }
 
     [Fact]
@@ -423,9 +457,9 @@ public sealed class PcHardwareMapperTests
     }
 
     [Fact]
-    public void EveryXtAndAtPreset_Maps()
+    public void EveryPreset_Maps()
     {
-        foreach (var preset in PcPresets.All.Where(p => p.BoardKey != PcBoards.Generic386Key))
+        foreach (var preset in PcPresets.All)
             Assert.NotNull(Map(preset));
     }
 }

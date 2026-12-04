@@ -12,7 +12,7 @@ public sealed class PcMappingException(string message, IReadOnlyList<string>? co
 }
 
 /// <summary>
-/// Things a configuration asks for that <see cref="PcHardware"/> / <see cref="PcAtHardware"/> cannot express yet. The mapper
+/// Things a configuration asks for that <see cref="PcHardware"/> / <see cref="PcAtHardware"/> / <see cref="Pc386Hardware"/> cannot express yet. The mapper
 /// reports them instead of faking them; the caller (module PC, stage B2) decides whether to refuse the machine.
 /// Open items are tracked in docs/import/T17-configurator.md, section "Etap B1".
 /// </summary>
@@ -41,8 +41,8 @@ public static class PcMappingGaps
     public const string Bios = "bios";
 }
 
-/// <summary>Result of <see cref="PcHardwareMapper.Map"/>: exactly one of <see cref="Xt"/> / <see cref="At"/> is set.</summary>
-public sealed record PcMapping(BoardSpec Board, string Cpu, long ClockHz, PcHardware? Xt, PcAtHardware? At, IReadOnlyList<string> Gaps);
+/// <summary>Result of <see cref="PcHardwareMapper.Map"/>: exactly one of <see cref="Xt"/> / <see cref="At"/> / <see cref="Pc386"/> is set.</summary>
+public sealed record PcMapping(BoardSpec Board, string Cpu, long ClockHz, PcHardware? Xt, PcAtHardware? At, IReadOnlyList<string> Gaps, Pc386Hardware? Pc386 = null);
 
 /// <summary>
 /// MachineConfiguration + BoardSpec to the lean hardware records of Emu.Machines.Pc (rewritten for wpfApp4, not copied from wpf-app).
@@ -63,7 +63,7 @@ public static class PcHardwareMapper
     private static readonly string[] SerialCards = [CardIds.Serial, CardIds.MultiIo, CardIds.PlanarSerial];
     private static readonly string[] ParallelCards = [CardIds.Parallel, CardIds.MultiIo, CardIds.PlanarParallel];
 
-    /// <summary>Validates against <paramref name="catalog"/> and maps; XT family for 8088/8086, AT for 80286.</summary>
+    /// <summary>Validates against <paramref name="catalog"/> and maps; XT family for 8088/8086, AT for 80286, <see cref="Pc386Hardware"/> for 80386.</summary>
     public static PcMapping Map(ConfigurationCatalog catalog, MachineConfiguration configuration, bool hardDiskImage = false, bool secondHardDiskImage = false)
     {
         ArgumentNullException.ThrowIfNull(catalog);
@@ -85,7 +85,8 @@ public static class PcHardwareMapper
         {
             "8088" or "8086" => new(board, cpu, clock, ToXt(configuration, board), null, gaps),
             "80286" => new(board, cpu, clock, null, ToAt(configuration, board, hardDiskImage, secondHardDiskImage), gaps),
-            _ => throw new PcMappingException($"No hardware record for CPU '{cpu}' (80386 is T16)."),
+            "80386" => new(board, cpu, clock, null, null, gaps, ToPc386(configuration, board, hardDiskImage, secondHardDiskImage)),
+            _ => throw new PcMappingException($"No hardware record for CPU '{cpu}'."),
         };
     }
 
@@ -165,6 +166,24 @@ public static class PcHardwareMapper
         SystemControlPortA: PcBoards.Ps2AtBoards.Contains(board.Key, StringComparer.OrdinalIgnoreCase),
         Lpt1: HasAny(configuration, ParallelCards));
 
+    /// <summary>Generic PC 386. NE2000, CD-ROM and the host network are gaps (T16 stages 3-5); the 387 is off unless the coprocessor tile is placed.</summary>
+    public static Pc386Hardware ToPc386(MachineConfiguration configuration, BoardSpec board, bool hardDiskImage = false, bool secondHardDiskImage = false) => new(
+        RamBytes: RamKb(configuration, board) * 1024,
+        EgaAdapter: HasEga(configuration),
+        VgaAdapter: HasVga(configuration),
+        DriveB: HasDriveB(configuration),
+        HardDiskInstalled: hardDiskImage && Attached(configuration, DiskCards, "hd0", AttachmentIds.HardDiskImage) is not null,
+        SecondHardDisk: secondHardDiskImage && Attached(configuration, DiskCards, "hd1", AttachmentIds.HardDiskImage) is not null,
+        Coprocessor: configuration.Has(PcTileIds.Coprocessor),
+        AdLib: configuration.Has(CardIds.AdLib),
+        SoundBlaster: configuration.Has(CardIds.SoundBlaster),
+        Com1: HasAny(configuration, SerialCards),
+        SerialMouse: Attached(configuration, SerialCards, AttachmentIds.SerialMouse) is not null,
+        Ps2Mouse: configuration.Has(PcTileIds.Ps2Mouse),
+        Lpt1: HasAny(configuration, ParallelCards),
+        DriveAType: CmosFloppyType(Attachment(configuration, AtControllers, "driveA")),
+        DriveBType: Attachment(configuration, AtControllers, "driveB") is { } b ? CmosFloppyType(b) : (byte)4);
+
     /// <summary>Image of the hd0 hard disk (<c>image</c> setting of a hdd-image), or null.</summary>
     public static string? HardDiskImage(MachineConfiguration configuration) =>
         Attachment(configuration, DiskCards, "hd0") is { AttachmentId: AttachmentIds.HardDiskImage } a ? Setting(a, "image") ?? configuration.HardDiskImage : null;
@@ -193,7 +212,7 @@ public static class PcHardwareMapper
     /// <summary>Gaps (see <see cref="PcMappingGaps"/>) for a configuration; empty when the records express everything.</summary>
     public static IReadOnlyList<string> Gaps(MachineConfiguration configuration, BoardSpec board)
     {
-        var at = Processor(configuration, board) == "80286";
+        var at = Processor(configuration, board) is "80286" or "80386"; // AT-class: same controllers and peripheral limits
         var gaps = new List<string>();
         void Add(bool condition, string gap) { if (condition && !gaps.Contains(gap)) gaps.Add(gap); }
 

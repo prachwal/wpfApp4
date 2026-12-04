@@ -7,6 +7,7 @@ using WpfApp4.Emu.Abstractions.Configuration;
 using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Cpu.I80286;
+using WpfApp4.Emu.Cpu.I80386;
 using WpfApp4.Emu.Cpu.I8086;
 using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Devices.Pc;
@@ -40,6 +41,11 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     public const string Ps2Model25Key = "ibm-ps2-25";
     public const string Ps2Model30Key = "ibm-ps2-30";
     public const string AtRomFolder = "ibm-pc-at-5170";
+    /// <summary>Generic PC 386: the Bochs legacy BIOS (64 KiB, CRC32 EF444214), local only; fetched by <c>tools/fetch-bochs-bios-legacy.ps1</c>.</summary>
+    public const string Bios386File = "BIOS-bochs-legacy.bin";
+    public const string Rom386Folder = "ibm-pc-386";
+    /// <summary>Image folder of the Generic PC 386 under <c>images/</c> (drive C: of a new copy starts from the first <c>.img</c> there).</summary>
+    public const string Image386Folder = "generic-pc-386";
     /// <summary>Option ROM karty EGA (C0000h). Bez niego BIOS AT zgłasza 401 i 162: konfiguracja mówi EGA, a karty nie ma.</summary>
     public const string EgaOptionRomFile = "ibm-ega-option.rom";
     public const string EgaRomFolder = "ibm-ega";
@@ -139,10 +145,18 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     private static long ConfigurationClockHz(MachineConfiguration configuration) =>
         PcHardwareMapper.ClockHz(configuration, PcModuleConfigurations.Catalog.Board(configuration.BoardKey)!);
 
-    public string CpuArchitecture => RunsAt ? "Intel 80286" : IsPs2XtBoard(_activeConfiguration ?? _configuration) ? "Intel 8086" : "Intel 8088";
+    public string CpuArchitecture => Runs386 ? "Intel 80386" : RunsAt ? "Intel 80286" : IsPs2XtBoard(_activeConfiguration ?? _configuration) ? "Intel 8086" : "Intel 8088";
 
-    /// <summary>The configuration is an AT-class board (80286, WD1003 hard disk on the board).</summary>
+    /// <summary>The configuration is an AT-class board (80286 or 80386, WD1003 hard disk on the board).</summary>
     public bool IsAt => IsAtBoard(_configuration);
+
+    /// <summary>The configuration is the Generic PC 386 (an AT-class board with an 80386).</summary>
+    public bool Is386 => Is386Board(_configuration);
+
+    private bool Runs386 => Is386Board(_activeConfiguration ?? _configuration);
+
+    private static bool Is386Board(MachineConfiguration configuration) =>
+        PcHardwareMapper.Processor(configuration, PcModuleConfigurations.Catalog.Board(configuration.BoardKey)!) == "80386";
 
     /// <summary>The machine that runs (or, without one, the configuration it would be built from) is AT-class.</summary>
     private bool RunsAt => IsAtBoard(_activeConfiguration ?? _configuration);
@@ -151,7 +165,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         configuration.BoardKey is Ps2Model25Key or Ps2Model30Key;
 
     private static bool IsAtBoard(MachineConfiguration configuration) =>
-        PcHardwareMapper.Processor(configuration, PcModuleConfigurations.Catalog.Board(configuration.BoardKey)!) == "80286";
+        PcHardwareMapper.Processor(configuration, PcModuleConfigurations.Catalog.Board(configuration.BoardKey)!) is "80286" or "80386";
 
     /// <summary>A hard disk C: can be mounted: the XT-IDE card, or the AT's own WD1003.</summary>
     public bool HasHardDisk => HasXtIde || IsAt;
@@ -204,11 +218,11 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
     private static bool IsMonochromeConfiguration(MachineConfiguration configuration) => configuration.Has(CardIds.Mda) || configuration.Has(CardIds.Hercules);
 
-    /// <summary>The BIOS file of the configuration (XT: 8 KiB; AT: 64 KiB).</summary>
-    public string BiosFileName => IsAt ? AtBiosFile : BiosFile;
+    /// <summary>The BIOS file of the configuration (XT: 8 KiB; AT and 386: 64 KiB).</summary>
+    public string BiosFileName => Is386 ? Bios386File : IsAt ? AtBiosFile : BiosFile;
 
     /// <summary>The folder under <c>roms/</c> the configuration reads its files from.</summary>
-    public string RomFolderName => IsAt ? AtRomFolder : RomFolder;
+    public string RomFolderName => Is386 ? Rom386Folder : IsAt ? AtRomFolder : RomFolder;
 
     /// <summary>Where the BIOS file goes, relative to <c>roms/</c>, for the screen's message.</summary>
     public string BiosLocation => $"{RomFolderName}/{BiosFileName}";
@@ -919,10 +933,17 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
         _renderer = new PcFrameRenderer(TextFont());
         BuiltMachine built;
-        MachineProfile machineProfile = mapping.At is not null
-            ? new(_configuration.Id, "80286", mapping.ClockHz, [], [], [], DisplayName: _configuration.Name)
-            : new(_configuration.Id, "8086", mapping.ClockHz, [], [], [], DisplayName: _configuration.Name);
-        if (mapping.At is { } mappedAt)
+        MachineProfile machineProfile = new(_configuration.Id, mapping.Cpu == "80386" ? "80386" : mapping.At is not null ? "80286" : "8086",
+            mapping.ClockHz, [], [], [], DisplayName: _configuration.Name);
+        if (mapping.Pc386 is { } mapped386)
+        {
+            Pc386Hardware hardware386 = mapped386 with { AdLib = _adLib, SoundBlaster = _soundBlaster, CmosDirectory = _cmosDirectory };
+            ReadOnlyMemory<byte>? videoRom = null;
+            if (vgaRom is not null) videoRom = vgaRom;
+            else if (hardware386.EgaAdapter && ReadEgaOptionRom() is { } ega) videoRom = ega;
+            built = Pc386Machine.Create(machineProfile, bios, hardware386, videoRom);
+        }
+        else if (mapping.At is { } mappedAt)
         {
             PcAtHardware atHardware = mappedAt with { AdLib = _adLib, SoundBlaster = _soundBlaster, CmosDirectory = _cmosDirectory };
             // Dysk C w CMOS 12h dopiero po włożeniu obrazu (InsertHardDisk); bez obrazu BIOS czeka na dysk i wiesza się w POST.
@@ -1043,7 +1064,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     {
         for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
-            foreach (string folder in (ReadOnlySpan<string>)[RomFolder, AtRomFolder, EgaRomFolder, VgaRomFolder, McgaRomFolder, Ps2Model25Key, Ps2Model30Key, PcBoards.Ps2Model30286Key, PcBoards.Ps2Model50Key, PcBoards.Ps2Model60Key])
+            foreach (string folder in (ReadOnlySpan<string>)[RomFolder, AtRomFolder, Rom386Folder, EgaRomFolder, VgaRomFolder, McgaRomFolder, Ps2Model25Key, Ps2Model30Key, PcBoards.Ps2Model30286Key, PcBoards.Ps2Model50Key, PcBoards.Ps2Model60Key])
             {
                 string candidate = Path.Combine(directory.FullName, "roms", folder, fileName);
                 if (File.Exists(candidate))
@@ -1067,12 +1088,14 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
         private readonly Cpu8086? _cpu86;
         private readonly Cpu80286? _cpu286;
+        private readonly Cpu80386? _cpu386;
 
         public PcBuild(BuiltMachine built)
         {
             Built = built;
             _cpu86 = built.Machine.Cpu as Cpu8086;
             _cpu286 = built.Machine.Cpu as Cpu80286;
+            _cpu386 = built.Machine.Cpu as Cpu80386;
             Bus = built.Devices["bus"] as PcBus;
             At = built.Devices["bus"] as AtBus;
             Video = built.Devices["video"];
@@ -1104,11 +1127,11 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         /// <summary>Drive C: of either machine: the XT-IDE's drive, or the AT's WD1003 drive.</summary>
         public HardDrive? HardDisk { get; }
 
-        public IReadOnlyList<RegisterValue> Registers => _cpu86?.Registers ?? _cpu286!.Registers;
+        public IReadOnlyList<RegisterValue> Registers => _cpu86?.Registers ?? _cpu286?.Registers ?? _cpu386!.Registers;
 
-        public bool Halted => _cpu86?.Halted ?? _cpu286!.Halted;
+        public bool Halted => _cpu86?.Halted ?? _cpu286?.Halted ?? _cpu386!.Halted;
 
-        public ushort InstructionPointer => _cpu86?.InstructionPointer ?? _cpu286!.InstructionPointer;
+        public ushort InstructionPointer => _cpu86?.InstructionPointer ?? _cpu286?.InstructionPointer ?? (ushort)_cpu386!.GetRegister("IP");
 
         /// <summary>The AT has no state snapshot yet (its cards are not in <see cref="PcSaveState"/>); the XT answers from its bus.</summary>
         public bool SaveStateSupported => Bus?.SaveStateSupported ?? false;

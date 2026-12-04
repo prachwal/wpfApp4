@@ -142,8 +142,8 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     /// <summary>The IBM PC/AT 5170 profile: its WD1003 and EGA are on the board, and most XT cards are not offered.</summary>
     public bool IsAt => _session.IsAt;
 
-    /// <summary>Drive C: of a new AT copy starts from the first image in <c>images/ibm-pc-at-5170/</c> (see <see cref="PcEmulatorSession.MountDefaultHardDisk"/>).</summary>
-    public void MountFirstUseMedia() => _ = _session.MountDefaultHardDisk(ImageLibrary.Discover().MachineDirectory(AtImageFolder));
+    /// <summary>Drive C: of a new AT copy starts from the first image in <c>images/ibm-pc-at-5170/</c> (386: <c>images/generic-pc-386/</c>) (see <see cref="PcEmulatorSession.MountDefaultHardDisk"/>).</summary>
+    public void MountFirstUseMedia() => _ = _session.MountDefaultHardDisk(ImageLibrary.Discover().MachineDirectory(_session.Is386 ? PcEmulatorSession.Image386Folder : AtImageFolder));
 
     private const string AtImageFolder = "ibm-pc-at-5170";
 

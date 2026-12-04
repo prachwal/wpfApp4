@@ -13,7 +13,7 @@ namespace WpfApp4.Emu.Machines.Pc;
 /// port 92h, BIOS 64 KiB mapped under 4 GiB). The 387 is off unless <see cref="Pc386Hardware.Coprocessor"/> asks for it. No PCI, NE2000 or ATAPI here (T16 stages 3-5).
 /// </summary>
 // perf-reviewed 2026-12-04: Create runs once per power-on; the run loop is Machine + Cpu80386 + AtBus, none of which this class touches. Cpu80386 reaches the bus
-// through FallbackWideBus (AtBus is not IWideBus), measured with the Pc386 benchmark in Pc386MachineTests.
+// through FallbackWideBus (AtBus is not IWideBus). Measured (Release, Pc386MachineTests.Run_ShouldNotAllocate_AndReportSpeed, JMP $ loop, best of 5): 20 M cycles in 175 ms (~114 M cycles/s, 5.7x real time at 20 MHz), 40 B allocated in total; no before figure, the class is new.
 public static class Pc386Machine
 {
     public const string ProfileName = "generic-pc-386";

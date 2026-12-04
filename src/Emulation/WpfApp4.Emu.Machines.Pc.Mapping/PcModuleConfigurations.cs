@@ -5,7 +5,7 @@ using WpfApp4.Emu.Machines.Pc.Configuration;
 namespace WpfApp4.Emu.Machines.Pc.Mapping;
 
 /// <summary>
-/// What the PC module offers: one catalog for the XT, AT and PS/2 boards (the 386 has no hardware record yet) and the twelve
+/// What the PC module offers: one catalog for the XT, AT, PS/2 and Generic 386 boards and the thirteen
 /// "basic" presets the module lists as profiles (select_profile). A basic preset is a board with a video card and floppy
 /// drives only, so it builds a machine the records express completely; hard disk, sound, COM and LPT are the module's
 /// expansions on top of it. The ids are new on purpose (T17 owner decision 2): there are no aliases for the old ids.
@@ -19,10 +19,10 @@ public static class PcModuleConfigurations
     private static readonly (string Video, string Name)[] XtVideos =
         [(CardIds.Cga, "CGA"), (CardIds.Mda, "MDA"), (CardIds.Hercules, "Hercules"), (CardIds.Ega, "EGA"), (CardIds.Vga, "VGA")];
 
-    /// <summary>The profiles: 5150 and 5160 with each of five video cards, 5170 with EGA or VGA.</summary>
+    /// <summary>The profiles: 5150 and 5160 with each of five video cards, 5170 with EGA or VGA, and the Generic PC 386 with VGA (the Bochs BIOS needs the VGA option ROM).</summary>
     public static IReadOnlyList<MachineConfiguration> Basic { get; } = BuildBasic();
 
-    /// <summary>Boards of the XT, AT and PS/2 families; every card and device; the basic presets and the built-in ones of these boards.</summary>
+    /// <summary>Boards of the XT, AT, PS/2 and Generic 386 families; every card and device; the basic presets and the built-in ones of these boards.</summary>
     public static ConfigurationCatalog Catalog { get; } = BuildCatalog();
 
     public static MachineConfiguration? FindBasic(string id) =>
@@ -30,7 +30,7 @@ public static class PcModuleConfigurations
 
     private static ConfigurationCatalog BuildCatalog()
     {
-        IReadOnlyList<BoardSpec> boards = [.. PcCatalogs.Xt.Boards, .. PcCatalogs.At.Boards, .. PcCatalogs.Ps2.Boards];
+        IReadOnlyList<BoardSpec> boards = [.. PcCatalogs.Xt.Boards, .. PcCatalogs.At.Boards, .. PcCatalogs.Ps2.Boards, .. PcCatalogs.Pc386.Boards];
         return new("pc", boards, PcCards.All, PcAttachments.All, [.. Basic, .. PcPresets.For(boards)]);
     }
 
@@ -58,6 +58,25 @@ public static class PcModuleConfigurations
             });
         }
 
+        // Generic PC 386: floppy A 1.2 MB, B 1.44 MB and VGA only; NE2000, CD-ROM, host folder, sound and the 387 are not in a basic profile
+        // (the network and CD-ROM are gaps until T16 stages 3-5; the 387 is fitted in the configurator).
+        var generic386 = Source("generic-pc-386");
+        list.Add(generic386 with
+        {
+            Id = "pc386-vga",
+            Name = "Generic PC 386 · VGA",
+            BuiltIn = true,
+            Components = [.. generic386.Components
+                .Where(item => item.ComponentId is CardIds.FdcHdcAt or CardIds.Vga)
+                .Select(item => item.ComponentId != CardIds.FdcHdcAt ? item : item with
+                {
+                    Attachments = new Dictionary<string, PlacedAttachment>
+                    {
+                        ["driveA"] = item.Attachments!["driveA"],
+                        ["driveB"] = item.Attachments["driveB"],
+                    },
+                })],
+        });
         return list;
     }
 
