@@ -143,15 +143,17 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     /// <summary>The IBM PC/AT 5170 profile: its WD1003 and EGA are on the board, and most XT cards are not offered.</summary>
     public bool IsAt => _session.IsAt;
 
-    /// <summary>Drive C: of a new AT copy starts from the first image in <c>images/ibm-pc-at-5170/</c> (386: <c>images/generic-pc-386/</c>) (see <see cref="PcEmulatorSession.MountDefaultHardDisk"/>).</summary>
+    /// <summary>
+    /// First use of a new copy: a hard disk C: from the machine's image folder when the profile has a controller, else a boot floppy in A:
+    /// (see <see cref="PcEmulatorSession.MountDefaultHardDisk"/>, <see cref="PcEmulatorSession.MountDefaultFloppy"/>; folders in <c>docs/emulation/pc-default-media.md</c>).
+    /// </summary>
     public void MountFirstUseMedia()
     {
-        string directory = ImageLibrary.Discover().MachineDirectory(_session.Is386 ? PcEmulatorSession.Image386Folder : AtImageFolder);
+        string directory = ImageLibrary.Discover().MachineDirectory(_session.ImageFolderKey);
         _ = _session.MountDefaultHardDisk(directory);
+        _ = _session.MountDefaultFloppy(directory);
         _ = _session.MountDefaultCdRom(directory);
     }
-
-    private const string AtImageFolder = "ibm-pc-at-5170";
 
     public bool HasAdLib => _session.HasAdLib;
 

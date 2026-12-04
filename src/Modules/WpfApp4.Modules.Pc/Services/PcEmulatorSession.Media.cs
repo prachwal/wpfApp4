@@ -400,17 +400,24 @@ public sealed partial class PcEmulatorSession
     }
 
     /// <summary>
-    /// First use of a new AT copy: mounts the first <c>.img</c> of <paramref name="directory"/> as drive C: when none is mounted.
+    /// First use of a new copy: mounts the best <c>.img</c> of <paramref name="directory"/> as drive C: when none is mounted and the machine has a
+    /// controller (the AT's WD1003 or a fitted XT-IDE). Preference: a name starting with the folder name (<c>generic-pc-386-hdd-60mb.img</c>),
+    /// then <c>freedos-hdd-*</c>, then the first; "games" and "floppy" images are never chosen.
     /// Writable when no other machine holds it, read-only otherwise. Returns false (with <see cref="LastError"/> when it failed) if nothing was mounted.
     /// </summary>
     public bool MountDefaultHardDisk(string directory)
     {
-        if (!IsAt || _hardDiskPath is not null || !Directory.Exists(directory))
+        if (!HasHardDisk || _hardDiskPath is not null || _hostFolders.ContainsKey("hd0") || !Directory.Exists(directory))
         {
             return false;
         }
 
-        string? file = Directory.EnumerateFiles(directory, "*.img").Order(StringComparer.OrdinalIgnoreCase).FirstOrDefault();
+        string folderName = Path.GetFileName(Path.TrimEndingDirectorySeparator(directory));
+        string? file = Directory.EnumerateFiles(directory, "*.img")
+            .Where(path => !IsGamesOrFloppyImage(path))
+            .OrderBy(path => ImageRank(Path.GetFileName(path), folderName))
+            .ThenBy(path => path, StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault();
         if (file is null)
         {
             return false;
@@ -423,6 +430,33 @@ public sealed partial class PcEmulatorSession
 
         return LastError == MediaInUseException.MessageKey && InsertHardDisk(file, writable: false);
     }
+
+    /// <summary>
+    /// First use of a new copy without a hard disk (no controller, or no suitable image): puts the first <c>*floppy*.img</c> of
+    /// <paramref name="directory"/> in the empty drive A: (read only, so other machines may hold it too). An image that does not fit the drive is skipped.
+    /// </summary>
+    public bool MountDefaultFloppy(string directory)
+    {
+        if (_hardDiskPath is not null || FloppyPath(0) is not null || !Directory.Exists(directory))
+        {
+            return false;
+        }
+
+        string? file = Directory.EnumerateFiles(directory, "*.img")
+            .Where(path => Path.GetFileName(path).Contains("floppy", StringComparison.OrdinalIgnoreCase))
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault();
+        return file is not null && InsertDisk(file, 0);
+    }
+
+    private static bool IsGamesOrFloppyImage(string path)
+    {
+        string name = Path.GetFileName(path);
+        return name.Contains("games", StringComparison.OrdinalIgnoreCase) || name.Contains("floppy", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static int ImageRank(string name, string folderName) =>
+        name.StartsWith(folderName, StringComparison.OrdinalIgnoreCase) ? 0 : name.StartsWith("freedos-hdd", StringComparison.OrdinalIgnoreCase) ? 1 : 2;
 
     public bool SetHardDiskWritable(bool writable)
     {

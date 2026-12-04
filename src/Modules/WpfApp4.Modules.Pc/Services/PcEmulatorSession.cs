@@ -162,6 +162,9 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     /// <summary>The configuration is the Generic PC 386 (an AT-class board with an 80386).</summary>
     public bool Is386 => Is386Board(_configuration);
 
+    /// <summary>Key of the folder under <c>images/</c> with this machine's default media (<see cref="WpfApp4.Emu.Abstractions.Media.ImageLibrary.MachineFolder"/> maps the XT 5160 and the PS/2 boards to <c>ibm-pc-5150</c>).</summary>
+    public string ImageFolderKey => Is386 ? Image386Folder : _configuration.BoardKey == "ibm-pc-5170" ? "ibm-pc-at-5170" : _configuration.BoardKey;
+
     private bool Runs386 => Is386Board(_activeConfiguration ?? _configuration);
 
     private static bool Is386Board(MachineConfiguration configuration) =>
