@@ -18,27 +18,79 @@ public enum McgaMode
 }
 
 /// <summary>
-/// The video subsystem of the IBM PS/2 Model 25 and 30 (video memory controller gate array, video formatter gate array, 64 KiB of video
+/// Frame geometry derived from the horizontal and vertical registers (TR 1-46, 1-47). All counts are in lines or dot clocks (<see cref="McgaAdapter.DotClockHz"/>).
+/// </summary>
+/// <param name="LineDots">Dot clocks of one line: (index 00h + 2) characters of 16 dot clocks (800 for 31.5 kHz; the +2 is the value that gives the 31.5 kHz of TR 1-38 from index 00h = 30h).</param>
+/// <param name="DisplayDots">Dot clocks of the displayed part of a line: (index 01h + 1) characters of 16 (TR 1-46: 27h = 40 characters).</param>
+/// <param name="VisibleLines">Displayed lines: ninth bit + index 06h, plus 1 (8Fh + 100h gives 400; DFh + 100h gives 480).</param>
+/// <param name="TotalLines">Lines of a frame: vertical total (ninth bit + index 04h) + vertical total adjust (index 05h) + 4 (449 for the 400-line tables, 525 for mode 11: TR 1-47 "525 for 60 Hz").</param>
+/// <param name="VsyncStart">First line of vertical sync: ninth bit + index 07h, plus 1 (412 and 490, the usual 31.5 kHz values).</param>
+/// <param name="VsyncEnd">Line after the last sync line: start + the vertical sync width, the high nibble of index 03h (2 lines; 0 = 16, as in the 6845).</param>
+public readonly record struct McgaTiming(int LineDots, int DisplayDots, int VisibleLines, int TotalLines, int VsyncStart, int VsyncEnd)
+{
+    public long FrameDots => (long)LineDots * TotalLines;
+
+    /// <summary>Horizontal frequency in Hz.</summary>
+    public double LineFrequency => (double)McgaAdapter.DotClockHz / LineDots;
+
+    /// <summary>Vertical frequency in Hz.</summary>
+    public double FrameFrequency => (double)McgaAdapter.DotClockHz / FrameDots;
+
+    /// <summary>
+    /// Computes the geometry from the registers. <paramref name="ninthBit"/> is 100h when index 10h bit 6 is 0 ("the inverse of this bit is used as the
+    /// ninth bit of the vertical compare circuits and must be set to 0", TR 1-50). Returns false when the 31.5 kHz monitor cannot lock to it: a line
+    /// rate outside 30-33 kHz, lines other than 400 (positive vertical sync) or 480 (negative; TR 1-38, 1-51 bit 1 of index 12h), no sync outputs
+    /// (index 12h bit 2), or a sync pulse that is not inside the frame.
+    /// </summary>
+    public static bool TryCompute(int r0, int r1, int r3, int r4, int r5, int r6, int r7, int r10, int r12, out McgaTiming timing)
+    {
+        int ninth = (r10 & 0x40) == 0 ? 0x100 : 0;
+        int vsyncStart = (ninth | r7) + 1;
+        int width = (r3 >> 4) == 0 ? 16 : r3 >> 4;
+        timing = new McgaTiming((r0 + 2) * 16, (r1 + 1) * 16, (ninth | r6) + 1, (ninth | r4) + r5 + 4, vsyncStart, vsyncStart + width);
+        bool positiveVsync = (r12 & 0x02) != 0;
+        double rate = timing.LineFrequency;
+        return (r12 & 0x04) != 0 && rate is >= 30_000 and <= 33_000 && timing.DisplayDots <= timing.LineDots
+            && timing.VisibleLines == (positiveVsync ? 400 : 480)
+            && timing.VsyncStart >= timing.VisibleLines && timing.VsyncEnd <= timing.TotalLines;
+    }
+}
+
+/// <summary>One column of the BIOS initialization tables (TR Figures 1-49 and 1-50): the values the BIOS loads for a mode. -1 where the TR prints XX (not set by the BIOS for the mode).</summary>
+public sealed record McgaModeTable(string Modes, int[] Registers, byte CgaMode, byte BorderControl, byte ExtendedMode)
+{
+    /// <summary>Value of the memory controller register <paramref name="index"/> (00h-14h) in this mode.</summary>
+    public int Register(int index) => Registers[index];
+}
+
+/// <summary>
+/// The video subsystem of the IBM PS/2 Model 25 and 30(video memory controller gate array, video formatter gate array, 64 KiB of video
 /// memory, 256 x 18-bit palette with three 6-bit DACs). Every register below follows IBM PS/2 Model 25 Technical Reference (June 1987),
 /// "Video Subsystem" (the "TR" in the comments, page numbers 1-xx printed in the manual). The PDF text has the "D" of 3Dx often scanned as
 /// "0" ("hex 308" is 3D8h, "hex 304" is 3D4h).
 /// <para>
 /// The mode is told apart as on the real board, not by an invented encoding: mode 13h = memory controller index 10h bit 0 together with
 /// extended mode control (3DDh) bit 2; mode 11h = index 10h bit 1; mode 6 = 3D8h bit 4; modes 4/5 = 3D8h bit 1; else text (TR 1-49, 1-50,
-/// 1-54, 1-56; initialization values TR figures 1-49 and 1-50). Vertical timing registers (indexes 00h-07h, 09h) are stored and read
-/// back, but the picture geometry follows the mode ("the hardware calculates the correct value based on the mode selected", TR 1-45, 1-46).
+/// 1-54, 1-56; initialization values TR figures 1-49 and 1-50, kept in <see cref="ModeTables"/> and loaded by reset and by
+/// <see cref="LoadModeTable"/>).
 /// </para>
 /// <para>
-/// What the TR does not say and this adapter does not do: the source of the IRQ2 line (the interrupt control register is stored, status bit
-/// 6 reads 0), the font self-load (index 12h bit 7 reads 0 at once, the host text font is used), 40-column and 80-column text on 320x400 /
-/// 640x400 other than doubling cells, monochrome display summing ("sums the colors", TR 1-38; the sense bits report a colour display) and
-/// the PEL mask ("mask operations are not supported on the Type 8525", TR 1-60: the register reads back but is not applied).
+/// Timing and size come from the horizontal and vertical registers (indexes 00h-07h): see <see cref="Timing"/>. The picture is 640 wide
+/// and as many lines as the vertical displayed register says (400 or 480, which the monitor tells apart by the polarity of vertical sync,
+/// TR 1-38, 1-52). Registers the monitor cannot lock to (for example the 6845 values a CGA BIOS writes) keep the standard timing of the
+/// current mode, so a generic BIOS still gets a usable picture; real hardware would show no picture then.
+/// </para>
+/// <para>
+/// What the TR does not say and this adapter does not do: the font self-load (index 12h bit 7 reads 0 at once, the host text font is used;
+/// the layout of a font block is not given), monochrome display summing ("sums the colors", TR 1-38; the sense bits report a colour
+/// display) and the PEL mask ("mask operations are not supported on the Type 8525", TR 1-60: the register reads back but is not applied).
 /// </para>
 /// </summary>
-// perf-reviewed 2026-12-04: nothing runs per CPU cycle except Advance (one add, no lock, no allocation). Port and memory access of the
-// adapter allocate nothing; memory access takes no lock (single bytes, the display only needs a coherent-enough picture). Off by default:
-// PcBus holds a null reference then (one extra null check per bus operation, measured in the commit message of the core change).
-public sealed class McgaAdapter : IPcDacDisplay, IPortMapped
+// perf-reviewed 2026-12-04: nothing runs per CPU cycle except Advance (one add and one compare against the next vertical retrace, no lock,
+// no allocation; the retrace itself runs once per frame). Port and memory access of the adapter allocate nothing; memory access takes no
+// lock (single bytes, the display only needs a coherent-enough picture). The status register divides once per read from timing numbers
+// cached at register writes. Off by default: PcBus holds a null reference then (one extra null check per bus operation).
+public sealed class McgaAdapter : IPcDacDisplay, IPcPictureGeometry, IPortMapped
 {
     public const int Columns = 80;
     public const int Rows = 25;
@@ -62,6 +114,35 @@ public sealed class McgaAdapter : IPcDacDisplay, IPortMapped
     private const int RegSyncPolarity = 0x12;
     private const int RegisterCount = 0x40;
 
+    /// <summary>
+    /// The BIOS video initialization tables of TR Figure 1-49 (memory controller, page 1-62) and Figure 1-50 (video formatter, page 1-63), one per
+    /// column: modes 0,1 | 2,3 | 4,5 | 6 | 11 | 13. Index 08h and 20h are reserved; -1 is "XX" in the figure.
+    /// </summary>
+    public static IReadOnlyList<McgaModeTable> ModeTables { get; } =
+    [
+        //            00   01   02   03   04   05   06   07   08  09   0A  0B  0C  0D  0E  0F  10    11    12  13  14
+        Table("0,1", [0x30, 0x27, 0x2A, 0x26, 0xB0, 0x0D, 0x8F, 0x9B, -1, 0x07, 0x06, 0x07, 0, 0, 0, 0, 0x18, 0x30, 0x46, 0x00, 0xFF], 0x28, 0x30, 0x00),
+        Table("2,3", [0x30, 0x27, 0x2A, 0x26, 0xB0, 0x0D, 0x8F, 0x9B, -1, 0x07, 0x06, 0x07, 0, 0, 0, 0, 0x18, 0x30, 0x46, 0x00, 0xFF], 0x29, 0x30, 0x00),
+        Table("4,5", [0x30, 0x27, 0x2A, 0x26, 0xB0, 0x0D, 0x8F, 0x9B, -1, 0x01, -1, -1, 0, 0, -1, -1, 0x18, 0x30, 0x46, -1, -1], 0x0A, 0x30, 0x00),
+        Table("6", [0x30, 0x27, 0x2A, 0x26, 0xB0, 0x0D, 0x8F, 0x9B, -1, 0x01, -1, -1, 0, 0, -1, -1, 0x18, 0x30, 0x46, -1, -1], 0x18, 0x3F, 0x00),
+        Table("11", [0x30, 0x27, 0x2A, 0x26, 0xFF, 0x0A, 0xDF, 0xE9, -1, 0x00, -1, -1, 0, 0, -1, -1, 0x1A, 0x30, 0x04, -1, -1], 0x18, 0x3F, 0x00),
+        Table("13", [0x30, 0x27, 0x2A, 0x26, 0xB0, 0x0D, 0x8F, 0x9B, -1, 0x00, -1, -1, 0, 0, -1, -1, 0x19, 0x30, 0x46, -1, -1], 0x08, 0x30, 0x04),
+    ];
+
+    private static McgaModeTable Table(string modes, int[] registers, byte cgaMode, byte border, byte extended) => new(modes, registers, cgaMode, border, extended);
+
+    /// <summary>The table of a BIOS mode number (0-6, 11, 13); null for any other.</summary>
+    public static McgaModeTable? ModeTableFor(int mode) => mode switch
+    {
+        0 or 1 => ModeTables[0],
+        2 or 3 => ModeTables[1],
+        4 or 5 => ModeTables[2],
+        6 => ModeTables[3],
+        11 => ModeTables[4],
+        13 => ModeTables[5],
+        _ => null,
+    };
+
     private readonly object _gate = new();
     private readonly byte[] _vram = new byte[VramSize];
     private readonly byte[] _regs = new byte[RegisterCount];
@@ -79,8 +160,24 @@ public sealed class McgaAdapter : IPcDacDisplay, IPortMapped
     private byte _dacReadIndex;
     private int _dacComponent;
     private bool _dacReadCycle;
+    private readonly Action? _raiseIrq2;
+    private McgaTiming _timing;
+    private bool _timingFromRegisters;
+    private long _frameClocks = 1;
+    private long _nextRetraceClock = long.MaxValue;
+    private bool _irqLatch;
 
-    public McgaAdapter() => ResetState();
+    /// <summary>Dot clock selected by index 10h bit 4 ("selects the dot clock and must be set to 1", TR 1-50; 25.175 MHz, TR 1-50 read side).</summary>
+    public const long DotClockHz = 25_175_000;
+    /// <summary>Width of the host picture: modes of 320 PELs are shown doubled (TR Figure 1-22: 320 or 640 PELs wide).</summary>
+    public const int PictureWidthPixels = 640;
+
+    /// <param name="raiseIrq2">Called when the vertical retrace interrupt fires (TR 1-70: "vertical retrace interrupt is on IRQ2"); null = not wired.</param>
+    public McgaAdapter(Action? raiseIrq2 = null)
+    {
+        _raiseIrq2 = raiseIrq2;
+        ResetState();
+    }
 
     public string Name => "IBM PS/2 MCGA";
 
@@ -111,8 +208,26 @@ public sealed class McgaAdapter : IPcDacDisplay, IPortMapped
     public bool IsGraphics { get { lock (_gate) return CurrentMode != McgaMode.Text; } }
     bool IPcGraphicsDisplay.IsWideText { get { lock (_gate) return CurrentMode == McgaMode.Text && (_cgaMode & 1) == 0; } }
 
-    /// <summary>Raster lines of the picture on the monitor: 480 for mode 11h, else 400 (TR 1-37: polarity of vertical sync selects 480 or 400 lines).</summary>
-    public int ScanLines { get { lock (_gate) return CurrentMode == McgaMode.Mcga640x480x2 ? 480 : 400; } }
+    /// <summary>Raster lines of the picture on the monitor: 480 or 400 (TR 1-38: polarity of vertical sync selects 480 or 400 lines); follows <see cref="Timing"/>.</summary>
+    public int ScanLines { get { lock (_gate) return _timing.VisibleLines; } }
+
+    /// <summary>Width of the host picture (see <see cref="PictureWidthPixels"/>).</summary>
+    public int PictureWidth => PictureWidthPixels;
+
+    /// <summary>Lines of the host picture: the displayed lines of the vertical registers (400 or 480).</summary>
+    public int PictureHeight { get { lock (_gate) return _timing.VisibleLines; } }
+
+    /// <summary>The timing in force: from registers 00h-07h when the monitor can lock to them, else the standard timing of the mode.</summary>
+    public McgaTiming Timing { get { lock (_gate) return _timing; } }
+
+    /// <summary>True when <see cref="Timing"/> is what the guest programmed; false when the registers were out of the monitor's range and the mode's standard timing is used.</summary>
+    public bool TimingFromRegisters { get { lock (_gate) return _timingFromRegisters; } }
+
+    /// <summary>Base PC clocks (4.77 MHz, <see cref="PcMachine.ClockHz"/>) of one frame.</summary>
+    public long FrameClocks { get { lock (_gate) return _frameClocks; } }
+
+    /// <summary>Vertical retrace interrupt latch (TR 1-51, interrupt control bit 4/6).</summary>
+    public bool IrqLatch { get { lock (_gate) return _irqLatch; } }
 
     /// <summary>Character box height of text modes (TR 1-37: 8x16).</summary>
     public static int CharacterHeight => 16;
@@ -184,9 +299,9 @@ public sealed class McgaAdapter : IPcDacDisplay, IPortMapped
                 case 0x3C9: WriteDac(value); break;
                 case 0x3D4: _index = (byte)(value & 0x3F); return;
                 case 0x3D5: WriteRegister(value); break;
-                case 0x3D8: _cgaMode = (byte)(value & 0x3F); break;       // bits 7,6 reserved (1-54)
+                case 0x3D8: _cgaMode = (byte)(value & 0x3F); UpdateTiming(); break;       // bits 7,6 reserved (1-54)
                 case 0x3D9: _borderControl = (byte)(value & 0x3F); break; // bits 7,6 reserved (1-55)
-                case 0x3DD: _extendedMode = (byte)(value & 0x04); break;  // only bit 2 (256 colours) is a control bit (1-56)
+                case 0x3DD: _extendedMode = (byte)(value & 0x04); UpdateTiming(); break;  // only bit 2 (256 colours) is a control bit (1-56)
                 default: return;
             }
             Interlocked.Increment(ref _frameVersion);
@@ -198,8 +313,83 @@ public sealed class McgaAdapter : IPcDacDisplay, IPortMapped
         lock (_gate) ResetState();
     }
 
-    /// <summary>Clocks of the base PC clock (4.77 MHz); they place the beam for the status register.</summary>
-    public void Advance(long cycles) => _clock += cycles;
+    /// <summary>
+    /// Clocks of the base PC clock (4.77 MHz): they place the beam for the status register and the vertical retrace interrupt.
+    /// Per call one add and one compare; the retrace work runs once per frame.
+    /// </summary>
+    // perf-reviewed 2026-12-04: one add and one compare per call, the retrace (lock, one division) once per frame. PcBusTests.Advance_WithMcga_ShouldNotAllocate_WhenCalledInSmallSteps (Release, Advance(6) x 10 M @ 8 MHz, best of 5, 3 series): before 440.6-446.7 ms, after 450.8-451.5 ms (about 2 percent, 0 B allocated); MCGA off 8 MHz 435.0-475.2 -> 432.3-439.2 ms (no change).
+    public void Advance(long cycles)
+    {
+        _clock += cycles;
+        if (_clock >= _nextRetraceClock) Retrace();
+    }
+
+    /// <summary>
+    /// Start of vertical retrace = end of the displayed lines. TR 1-71 "Interrupt Usage": an interrupt at the end of each vertical display refresh
+    /// time on IRQ2. The latch is set unless the interrupt control register holds it clear (index 11h bit 4 = 0); the interrupt goes out when
+    /// IRQ2 is enabled (bit 5 = 0, TR 1-51). It stays set until software clears it, so no second interrupt comes before that.
+    /// </summary>
+    private void Retrace()
+    {
+        lock (_gate)
+        {
+            bool wasSet = _irqLatch;
+            if ((_regs[RegInterruptControl] & 0x10) != 0) _irqLatch = true;
+            ScheduleRetrace();
+            if (!wasSet && _irqLatch && (_regs[RegInterruptControl] & 0x20) == 0) _raiseIrq2?.Invoke();
+        }
+    }
+
+    private void ScheduleRetrace()
+    {
+        long frameStart = _clock - _clock % _frameClocks;
+        long at = frameStart + (long)_timing.VisibleLines * _frameClocks / _timing.TotalLines;
+        _nextRetraceClock = at > _clock ? at : at + _frameClocks;
+    }
+
+    /// <summary>
+    /// Recomputes the cached frame numbers after a write to indexes 00h-07h, 10h or the mode registers. A guest that programs timing the monitor
+    /// cannot lock to (<see cref="McgaTiming.TryCompute"/>) keeps the standard timing of the current mode, which is the BIOS table of that mode.
+    /// </summary>
+    private void UpdateTiming()
+    {
+        _timingFromRegisters = McgaTiming.TryCompute(_regs[0], _regs[1], _regs[3], _regs[4], _regs[5], _regs[6], _regs[7], _regs[RegModeControl], _regs[RegSyncPolarity], out McgaTiming programmed);
+        if (_timingFromRegisters)
+        {
+            _timing = programmed;
+        }
+        else
+        {
+            McgaModeTable table = CurrentMode == McgaMode.Mcga640x480x2 ? ModeTables[4] : ModeTables[1];
+            _ = McgaTiming.TryCompute(table.Register(0), table.Register(1), table.Register(3), table.Register(4), table.Register(5), table.Register(6), table.Register(7), table.Register(0x10), table.Register(0x12), out _timing);
+        }
+
+        _frameClocks = Math.Max(1, _timing.FrameDots * PcMachine.ClockHz / DotClockHz);
+        ScheduleRetrace();
+    }
+
+    /// <summary>
+    /// Loads the BIOS initialization values of a mode (TR Figures 1-49 and 1-50): the memory controller registers the table lists, 3D8h, 3D9h, 3DDh and
+    /// the PEL mask. Video memory and the palette stay. False for a mode that has no table (BIOS modes 0-6, 11 and 13 have one).
+    /// </summary>
+    public bool LoadModeTable(int mode)
+    {
+        McgaModeTable? table = ModeTableFor(mode);
+        if (table is null) return false;
+        lock (_gate)
+        {
+            for (int index = 0; index < table.Registers.Length; index++)
+                if (table.Registers[index] >= 0) _regs[index] = (byte)table.Registers[index];
+            _cgaMode = table.CgaMode;
+            _borderControl = table.BorderControl;
+            _extendedMode = table.ExtendedMode;
+            _pelMask = 0xFF;
+            UpdateTiming();
+            Interlocked.Increment(ref _frameVersion);
+        }
+
+        return true;
+    }
 
     private void ResetState()
     {
@@ -207,15 +397,11 @@ public sealed class McgaAdapter : IPcDacDisplay, IPortMapped
         Array.Clear(_regs);
         Array.Clear(_dac);
         _index = 0;
-        // State BIOS leaves for mode 3 (TR Figures 1-49, 1-50, 1-51); power-on values themselves are not in the TR.
-        _regs[0x01] = 0x27;                 // 1-45: "loaded with a value of hex 27"
-        _regs[RegModeControl] = 0x18;       // clock + compatibility (modes 0-3)
-        _regs[RegInterruptControl] = 0x30;  // IRQ2 disabled, latch not held
-        _regs[RegSyncPolarity] = 0x46;
-        _cgaMode = 0x29;                    // mode 3: 80x25, blink, video on
-        _borderControl = 0x30;
+        _irqLatch = false;
+        // The TR gives one power-on value: index 01h = 27h (1-46). The rest is the state the BIOS leaves for mode 3 (Figures 1-49, 1-50, 1-51), which
+        // is where the registers start here; the power-on values themselves are not in the TR.
         _extendedMode = 0;
-        _pelMask = 0xFF;                    // 1-60: initialized to FF
+        _ = LoadModeTable(3);               // table of modes 2,3 (also sets 3D8h = 29h, 3D9h = 30h, PEL mask FFh: 1-60 "initialized to FF"); index 01h = 27h as the TR says
         _dacWriteIndex = 0;
         _dacReadIndex = 0;
         _dacComponent = 0;
@@ -249,7 +435,8 @@ public sealed class McgaAdapter : IPcDacDisplay, IPortMapped
         switch (index)
         {
             case RegModeControl: return ReadModeControl();
-            case RegInterruptControl: return (byte)(_regs[index] & 0xBF);   // bit 6 IRQ2 status: no interrupt source is modelled
+            case RegInterruptControl: // 1-51: bit 6 = the memory controller is causing an interrupt: the retrace latch is set and IRQ2 is enabled (bit 5 = 0)
+                return (byte)((_regs[index] & 0xBF) | (_irqLatch && (_regs[index] & 0x20) == 0 ? 0x40 : 0));
             case RegSyncPolarity:
                 // 1-51, 1-52: with interrupt control bit 7 set the Display Sense register is read at index 12h (Figure 1-41: 10 = analog colour display).
                 if ((_regs[RegInterruptControl] & 0x80) != 0) return DisplaySense;
@@ -264,10 +451,12 @@ public sealed class McgaAdapter : IPcDacDisplay, IPortMapped
     private void WriteRegister(byte value)
     {
         int index = _index;
-        // 1-48: Inhibit Write (bit 7 of index 10h) blocks writes to the horizontal and vertical registers (indexes 00h-07h).
+        // 1-49: Inhibit Write (bit 7 of index 10h) blocks writes to the horizontal and vertical registers (indexes 00h-07h).
         if (index <= 0x07 && (_regs[RegModeControl] & 0x80) != 0) return;
         if (index is > 0x14 and not 0x20) return;
         _regs[index] = value;
+        if (index == RegInterruptControl && (value & 0x10) == 0) _irqLatch = false;   // 1-51 bit 4: "holds the interrupt latch clear"
+        else if (index <= 0x07 || index is RegModeControl or RegSyncPolarity) UpdateTiming();
     }
 
     /// <summary>Read side of index 10h (TR Figure 1-38): the circuit returns calculated signals, not what was written.</summary>
@@ -286,20 +475,17 @@ public sealed class McgaAdapter : IPcDacDisplay, IPortMapped
     }
 
     /// <summary>
-    /// Status 3DAh (TR 1-56, Figure 1-45): bit 0 = -display enable (1 while blanked), bit 3 = vertical sync. The TR gives no line counts of the
-    /// frame; the standard 31.5 kHz timings are used: 449 lines at 70 Hz (400-line modes, sync at lines 412-413), 525 lines at 60 Hz (mode 11h, sync at 490-491).
+    /// Status 3DAh (TR 1-56, Figure 1-45): bit 0 = -display enable (1 while blanked: outside the displayed characters of the line or below the displayed
+    /// lines, or with 3D8h bit 3 clear), bit 3 = vertical sync. The beam position follows <see cref="Timing"/> (31.5 kHz line; 449 lines for the
+    /// 400-line tables, 525 for mode 11; sync at lines 412-413 and 490-491). The TR gives no phase between the CPU and the beam: it starts at power on.
     /// </summary>
     private byte ReadStatus()
     {
-        bool lines480 = CurrentMode == McgaMode.Mcga640x480x2;
-        int lines = lines480 ? 525 : 449;
-        long frame = PcMachine.ClockHz / (lines480 ? 60 : 70);
-        long position = _clock % frame;
-        long line = position * lines / frame;
-        long inLine = position * lines % frame * 100 / frame;
-        int visible = lines480 ? 480 : 400;
-        bool vsync = line >= visible + 12 && line < visible + 14;
-        bool blank = line >= visible || inLine >= 80 || (_cgaMode & 0x08) == 0;
+        long dots = _clock % _frameClocks * _timing.FrameDots / _frameClocks;
+        long line = dots / _timing.LineDots;
+        long inLine = dots % _timing.LineDots;
+        bool vsync = line >= _timing.VsyncStart && line < _timing.VsyncEnd;
+        bool blank = line >= _timing.VisibleLines || inLine >= _timing.DisplayDots || (_cgaMode & 0x08) == 0;
         return (byte)((blank ? 0x01 : 0) | (vsync ? 0x08 : 0));
     }
 

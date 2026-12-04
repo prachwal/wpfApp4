@@ -150,4 +150,32 @@ public sealed class PcBusTests(ITestOutputHelper output)
         output.WriteLine($"PcBus.Advance(6) x 10 M @ {clockHz} Hz: najlepszy z 5 = {best:F1} ms, alokacje {bytes} B");
         bytes.Should().Be(0);
     }
+
+    [Fact]
+    [Trait("Category", "Performance")]
+    public void Advance_WithMcga_ShouldNotAllocate_WhenCalledInSmallSteps()
+    {
+        // Same pattern as above on the PS/2 25/30 settings (8 MHz, MCGA on): the adapter adds one add and one compare per call.
+        var bios = new byte[0x10000];
+        Array.Fill(bios, (byte)0xF4);
+        var hardware = new PcHardware(McgaAdapter: true);
+        var bus = (PcBus)PcMachine.Create(new MachineProfile(PcMachine.ProfileName, "8086", 8_000_000, [], [], []), bios, hardware).Machine.Bus;
+        for (var index = 0; index < 1_000_000; index++) bus.Advance(6);
+
+        var best = double.MaxValue;
+        var bytes = long.MaxValue;
+        var stopwatch = new Stopwatch();
+        for (var run = 0; run < 5; run++)
+        {
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            stopwatch.Restart();
+            for (var index = 0; index < 10_000_000; index++) bus.Advance(6);
+            stopwatch.Stop();
+            bytes = Math.Min(bytes, GC.GetAllocatedBytesForCurrentThread() - allocated);
+            best = Math.Min(best, stopwatch.Elapsed.TotalMilliseconds);
+        }
+
+        output.WriteLine($"PcBus.Advance(6) x 10 M, MCGA on, 8 MHz: najlepszy z 5 = {best:F1} ms, alokacje {bytes} B");
+        bytes.Should().Be(0);
+    }
 }

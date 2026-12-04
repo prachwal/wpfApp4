@@ -169,7 +169,7 @@ public sealed class McgaAdapterTests
     public void Mode11_IsOneBitPerPel_80BytesPerLine_480Lines_WithBorderColourAsForeground()
     {
         var mcga = new McgaAdapter();
-        SetMode(mcga, 0x18, 0x3F, 0x1A);   // Figure 1-50, mode 11; 3D9h = 3Fh: border colour 0Fh
+        mcga.LoadModeTable(11).Should().BeTrue();   // Figures 1-49 and 1-50, mode 11: index 10h = 1Ah, 3D8h = 18h, 3D9h = 3Fh (border colour 0Fh), vertical registers for 480 lines
         mcga.WriteMemory(0xA0000 + 80 * 479, 0x80);   // TR 1-43: 38400 bytes at A0000h, MSB is the first PEL
 
         mcga.RasterWidth.Should().Be(640);
@@ -437,5 +437,292 @@ public sealed class McgaAdapterTests
         }
 
         return frame;
+    }
+
+    // ---- initialization tables, timing, picture size, vertical retrace interrupt (TR Figures 1-49, 1-50, pages 1-38, 1-46, 1-47, 1-51, 1-71) ----
+
+    [Theory]
+    [InlineData(0, 0x28, 0x30, 0x00, 0x18, McgaMode.Text)]            // Figure 1-50 modes 0,1: 3D8h = 28h, 3D9h = 30h, 3DDh = 00h
+    [InlineData(1, 0x28, 0x30, 0x00, 0x18, McgaMode.Text)]
+    [InlineData(2, 0x29, 0x30, 0x00, 0x18, McgaMode.Text)]            // modes 2,3: 29h
+    [InlineData(3, 0x29, 0x30, 0x00, 0x18, McgaMode.Text)]
+    [InlineData(4, 0x0A, 0x30, 0x00, 0x18, McgaMode.Cga320x200x4)]    // modes 4,5: 0Ah
+    [InlineData(5, 0x0A, 0x30, 0x00, 0x18, McgaMode.Cga320x200x4)]
+    [InlineData(6, 0x18, 0x3F, 0x00, 0x18, McgaMode.Cga640x200x2)]    // mode 6: 3D8h = 18h, 3D9h = 3Fh
+    [InlineData(11, 0x18, 0x3F, 0x00, 0x1A, McgaMode.Mcga640x480x2)]  // mode 11: index 10h = 1Ah (Figure 1-49)
+    [InlineData(13, 0x08, 0x30, 0x04, 0x19, McgaMode.Mcga320x200x256)] // mode 13: 3D8h = 08h, 3DDh = 04h, index 10h = 19h
+    public void LoadModeTable_SetsTheRegistersOfFigures_1_49_And_1_50(int mode, byte cga, byte border, byte extended, byte index10, McgaMode expected)
+    {
+        var mcga = new McgaAdapter();
+
+        mcga.LoadModeTable(mode).Should().BeTrue();
+
+        mcga.ModeControl.Should().Be(cga);
+        mcga.BorderControl.Should().Be(border);
+        mcga.ExtendedModeControl.Should().Be(extended);
+        mcga.Register(0x10).Should().Be(index10);
+        mcga.Register(0x11).Should().Be(0x30);
+        mcga.PelMask.Should().Be(0xFF);
+        mcga.Mode.Should().Be(expected);
+    }
+
+    [Fact]
+    public void LoadModeTable_RefusesModesWithoutATable()
+    {
+        new McgaAdapter().LoadModeTable(7).Should().BeFalse();   // the figures list 0-6, 11 and 13
+    }
+
+    [Theory]
+    // index: 00 01 02 03 04 05 06 07 09 (Figure 1-49) per column
+    [InlineData(3, 0x30, 0x27, 0x2A, 0x26, 0xB0, 0x0D, 0x8F, 0x9B, 0x07, 0x46)]
+    [InlineData(5, 0x30, 0x27, 0x2A, 0x26, 0xB0, 0x0D, 0x8F, 0x9B, 0x01, 0x46)]
+    [InlineData(6, 0x30, 0x27, 0x2A, 0x26, 0xB0, 0x0D, 0x8F, 0x9B, 0x01, 0x46)]
+    [InlineData(11, 0x30, 0x27, 0x2A, 0x26, 0xFF, 0x0A, 0xDF, 0xE9, 0x00, 0x04)]
+    [InlineData(13, 0x30, 0x27, 0x2A, 0x26, 0xB0, 0x0D, 0x8F, 0x9B, 0x00, 0x46)]
+    public void LoadModeTable_SetsTheCrtcRegisters_OfFigure_1_49(int mode, int r0, int r1, int r2, int r3, int r4, int r5, int r6, int r7, int r9, int r12)
+    {
+        var mcga = new McgaAdapter();
+        mcga.LoadModeTable(mode);
+
+        int[] expected = [r0, r1, r2, r3, r4, r5, r6, r7];
+        for (int index = 0; index < expected.Length; index++) mcga.Register(index).Should().Be((byte)expected[index], $"index {index:X2}h");
+        mcga.Register(0x09).Should().Be((byte)r9);
+        mcga.Register(0x12).Should().Be((byte)r12);   // 46h = positive vertical sync (400 lines), 04h = negative (480 lines): TR 1-38, 1-51
+    }
+
+    [Fact]
+    public void Reset_LoadsTheTableOfModes2And3()
+    {
+        var mcga = new McgaAdapter();
+        mcga.Out(0x3D4, 0x04); mcga.Out(0x3D5, 0x11);
+        mcga.LoadModeTable(11);
+        mcga.Reset();
+
+        // TR 1-46: index 01h = 27h after reset; the other values are the BIOS state of Figure 1-49 / 1-50 modes 2,3.
+        mcga.Register(0x01).Should().Be(0x27);
+        mcga.Register(0x04).Should().Be(0xB0);
+        mcga.Register(0x10).Should().Be(0x18);
+        mcga.ModeControl.Should().Be(0x29);
+        mcga.BorderControl.Should().Be(0x30);
+        mcga.PelMask.Should().Be(0xFF);
+        mcga.Mode.Should().Be(McgaMode.Text);
+        mcga.PictureHeight.Should().Be(400);
+    }
+
+    [Theory]
+    [InlineData(3, 400, 449, 412, 414)]    // 400-line tables: displayed 8Fh + 100h + 1 = 400; total 1B0h + 0Dh + 4 = 449; sync 9Bh + 100h + 1 = 412, 2 lines wide (index 03h = 26h)
+    [InlineData(13, 400, 449, 412, 414)]
+    [InlineData(11, 480, 525, 490, 492)]   // mode 11: DFh -> 480, FFh + 100h + 0Ah + 4 = 525 ("525 for 60 Hz", TR 1-47), E9h -> 490
+    public void Timing_FromTheTables_GivesTheLineCounts_OfTheMonitorModes(int mode, int visible, int total, int syncStart, int syncEnd)
+    {
+        var mcga = new McgaAdapter();
+        mcga.LoadModeTable(mode);
+
+        mcga.TimingFromRegisters.Should().BeTrue();
+        McgaTiming timing = mcga.Timing;
+        timing.VisibleLines.Should().Be(visible);
+        timing.TotalLines.Should().Be(total);
+        timing.VsyncStart.Should().Be(syncStart);
+        timing.VsyncEnd.Should().Be(syncEnd);
+        timing.LineDots.Should().Be(800);                   // (30h + 2) x 16 dot clocks at 25.175 MHz
+        timing.DisplayDots.Should().Be(640);                // (27h + 1) x 16
+        timing.LineFrequency.Should().BeApproximately(31_500, 100);   // TR 1-38: "31.5 kHz analog ... display"
+        mcga.PictureHeight.Should().Be(visible);
+        mcga.ScanLines.Should().Be(visible);
+        mcga.PictureWidth.Should().Be(640);
+    }
+
+    [Fact]
+    public void Timing_FrameRates_AreTheOnesOfTheMonitor()
+    {
+        var mcga = new McgaAdapter();
+        mcga.Timing.FrameFrequency.Should().BeApproximately(70.08, 0.05);   // 400 lines
+        mcga.FrameClocks.Should().BeCloseTo(PcMachine.ClockHz * 449L * 800 / McgaAdapter.DotClockHz, 2);
+        mcga.LoadModeTable(11);
+        mcga.Timing.FrameFrequency.Should().BeApproximately(59.94, 0.05);   // 480 lines, "525 for 60 Hz"
+        mcga.FrameClocks.Should().BeCloseTo(PcMachine.ClockHz * 525L * 800 / McgaAdapter.DotClockHz, 2);
+    }
+
+    [Fact]
+    public void VerticalRegisters_ChangeTheNumberOfLines_AndTheSizeOfThePicture()
+    {
+        var mcga = new McgaAdapter();
+        // A program (or BIOS) that loads the 480-line values by hand into a text mode: vertical displayed DFh (+ ninth bit), total FFh + 0Ah, sync E9h, negative sync.
+        foreach ((int index, int value) in new[] { (0x04, 0xFF), (0x05, 0x0A), (0x06, 0xDF), (0x07, 0xE9), (0x12, 0x04) })
+        {
+            mcga.Out(0x3D4, (byte)index); mcga.Out(0x3D5, (byte)value);
+        }
+
+        mcga.Mode.Should().Be(McgaMode.Text);
+        mcga.TimingFromRegisters.Should().BeTrue();
+        mcga.Timing.TotalLines.Should().Be(525);
+        mcga.PictureHeight.Should().Be(480);   // the picture follows the registers, not the mode
+    }
+
+    [Fact]
+    public void Timing_ThatTheMonitorCannotLockTo_KeepsTheStandardTimingOfTheMode()
+    {
+        var mcga = new McgaAdapter();
+        // The 6845 values of a CGA BIOS for 80x25 text: 71h total, 50h displayed, 1Fh/06h vertical total/adjust, 19h rows, 1Ch sync. 113+2 characters = 13.7 kHz.
+        foreach ((int index, int value) in new[] { (0x00, 0x71), (0x01, 0x50), (0x02, 0x5A), (0x03, 0x0F), (0x04, 0x1F), (0x05, 0x06), (0x06, 0x19), (0x07, 0x1C) })
+        {
+            mcga.Out(0x3D4, (byte)index); mcga.Out(0x3D5, (byte)value);
+        }
+
+        mcga.TimingFromRegisters.Should().BeFalse();
+        mcga.PictureHeight.Should().Be(400);
+        mcga.Timing.TotalLines.Should().Be(449);
+        // Mode 11 selected with such registers still gets the 480-line standard timing.
+        mcga.Out(0x3D4, 0x10); mcga.Out(0x3D5, 0x1A);
+        mcga.PictureHeight.Should().Be(480);
+        mcga.Timing.TotalLines.Should().Be(525);
+    }
+
+    [Fact]
+    public void InhibitWrite_KeepsTheTimingRegisters_ButNotTheOthers()
+    {
+        var mcga = new McgaAdapter();
+        mcga.Out(0x3D4, 0x10); mcga.Out(0x3D5, 0x98);   // TR 1-49 bit 7: "prevents any writes to the horizontal and vertical registers"
+        mcga.Out(0x3D4, 0x04); mcga.Out(0x3D5, 0x11);
+        mcga.Out(0x3D4, 0x07); mcga.Out(0x3D5, 0x11);
+        mcga.Out(0x3D4, 0x0C); mcga.Out(0x3D5, 0x12);   // start of screen is not a horizontal/vertical register
+
+        mcga.Register(0x04).Should().Be(0xB0);
+        mcga.Register(0x07).Should().Be(0x9B);
+        mcga.Register(0x0C).Should().Be(0x12);
+        mcga.Timing.TotalLines.Should().Be(449);
+    }
+
+    /// <summary>Advances a fresh adapter to the beam position of <paramref name="line"/>, <paramref name="dot"/> dots into it (the adapter clock starts at 0).</summary>
+    private static McgaAdapter AtBeam(int mode, int line, int dot)
+    {
+        var mcga = new McgaAdapter();
+        mcga.LoadModeTable(mode);
+        McgaTiming timing = mcga.Timing;
+        mcga.Advance(((long)line * timing.LineDots + dot) * mcga.FrameClocks / timing.FrameDots + 1);
+        return mcga;
+    }
+
+    [Theory]
+    [InlineData(3, 410, 0x01)]   // below the 400 displayed lines: -display enable = 1 (blanked); no vertical sync yet
+    [InlineData(3, 411, 0x01)]
+    [InlineData(3, 412, 0x09)]   // vertical sync at lines 412-413 (start 9Bh + 1, width 2)
+    [InlineData(3, 413, 0x09)]
+    [InlineData(3, 414, 0x01)]
+    [InlineData(11, 489, 0x01)]
+    [InlineData(11, 490, 0x09)]  // mode 11: E9h + 100h + 1 = 490
+    [InlineData(11, 491, 0x09)]
+    [InlineData(11, 492, 0x01)]
+    public void Status_VerticalSync_FollowsTheVerticalRegisters(int mode, int line, int expected)
+    {
+        AtBeam(mode, line, 10).In(0x3DA).Should().Be((byte)expected);   // TR 1-56, Figure 1-45: bit 3 = vertical sync, bit 0 = -display enable
+    }
+
+    [Theory]
+    [InlineData(3, 100, 10, 0x00)]    // inside the 640 displayed dots of a displayed line: display enabled
+    [InlineData(3, 100, 620, 0x00)]
+    [InlineData(3, 100, 660, 0x01)]   // (27h + 1) x 16 = 640 dots displayed, then horizontal blanking (one 4.77 MHz clock is 5.3 dots, so the dots are not on the edge)
+    [InlineData(3, 399, 10, 0x00)]
+    [InlineData(3, 400, 10, 0x01)]    // line 400 is the first below the displayed lines
+    [InlineData(11, 479, 10, 0x00)]
+    [InlineData(11, 480, 10, 0x01)]   // mode 11: 480 displayed lines
+    public void Status_DisplayEnable_FollowsTheDisplayedLinesAndCharacters(int mode, int line, int dot, int expected)
+    {
+        AtBeam(mode, line, dot).In(0x3DA).Should().Be((byte)expected);
+    }
+
+    [Fact]
+    public void Status_VerticalSyncRepeatsOncePerFrame()
+    {
+        var mcga = new McgaAdapter();
+        mcga.LoadModeTable(11);
+        long step = mcga.FrameClocks / 5250;     // about a tenth of a line
+        int risingEdges = 0;
+        bool previous = false;
+        for (long clock = 0; clock < mcga.FrameClocks * 3; clock += step)
+        {
+            mcga.Advance(step);
+            bool vsync = (mcga.In(0x3DA) & 0x08) != 0;
+            if (vsync && !previous) risingEdges++;
+            previous = vsync;
+        }
+
+        risingEdges.Should().BeInRange(2, 3);   // three frames of 525 lines
+    }
+
+    [Fact]
+    public void Status_DisplayDisabled_BlanksTheWholeFrame()
+    {
+        var mcga = AtBeam(3, 100, 10);
+        mcga.Out(0x3D8, 0x21);   // 3D8h bit 3 clear: no video
+
+        mcga.In(0x3DA).Should().Be(0x01);
+    }
+
+    private static void IrqControl(McgaAdapter mcga, byte value) { mcga.Out(0x3D4, 0x11); mcga.Out(0x3D5, value); }
+
+    [Fact]
+    public void VerticalRetraceInterrupt_FiresAtTheEndOfTheDisplayedLines_WhenEnabledAsInTheTr()
+    {
+        int interrupts = 0;
+        var mcga = new McgaAdapter(() => interrupts++);
+        // TR 1-71: "1. Clear bit 4 to clear the interrupt latch. 2. Clear bit 5 to enable the interrupt. 3. Set bit 4 to enable the latch."
+        IrqControl(mcga, 0x00);
+        IrqControl(mcga, 0x10);
+        long retrace = 400L * mcga.FrameClocks / 449;
+
+        mcga.Advance(retrace - 20);
+        interrupts.Should().Be(0);
+        (mcga.In(0x3DA) & 0x08).Should().Be(0);
+        mcga.Advance(40);
+        interrupts.Should().Be(1);
+        mcga.Out(0x3D4, 0x11);
+        (mcga.In(0x3D5) & 0x40).Should().Be(0x40);   // TR 1-51 bit 6: the memory controller is causing an interrupt
+
+        mcga.Advance(mcga.FrameClocks);              // the latch is still set: no second interrupt before software clears it
+        interrupts.Should().Be(1);
+
+        IrqControl(mcga, 0x00);                      // clear the latch
+        mcga.Out(0x3D4, 0x11);
+        (mcga.In(0x3D5) & 0x40).Should().Be(0);
+        IrqControl(mcga, 0x10);
+        mcga.Advance(mcga.FrameClocks);
+        interrupts.Should().Be(2);
+    }
+
+    [Fact]
+    public void VerticalRetraceInterrupt_DoesNotFire_WhenDisabledOrHeldClear()
+    {
+        int interrupts = 0;
+        var mcga = new McgaAdapter(() => interrupts++);
+        // Reset value 30h: bit 5 = 1 (IRQ2 disabled), bit 4 = 1 (latch not held clear): the latch sets, the status bit stays 0, no interrupt.
+        mcga.Advance(mcga.FrameClocks * 2);
+        interrupts.Should().Be(0);
+        mcga.IrqLatch.Should().BeTrue();
+        mcga.Out(0x3D4, 0x11);
+        (mcga.In(0x3D5) & 0x40).Should().Be(0);
+
+        IrqControl(mcga, 0x00);                      // bit 4 = 0: the latch is held clear, even with the interrupt enabled
+        mcga.Advance(mcga.FrameClocks * 2);
+        interrupts.Should().Be(0);
+        mcga.IrqLatch.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Bus_WiresTheRetraceInterruptToIrq2()
+    {
+        PcBus.McgaIrq.Should().Be(2);   // TR 1-71: "The vertical retrace interrupt is on IRQ2"
+    }
+
+    [Fact]
+    public void Modes4And5_IgnoreTheBwBit()
+    {
+        var mcga = new McgaAdapter();
+        mcga.LoadModeTable(4);
+        mcga.WriteMemory(0xB8000, 0b01_10_11_00);
+        byte[] colour = Frame(mcga);
+        mcga.Out(0x3D8, 0x0E);   // 3D8h bit 2 (B&W) set: TR 1-54 gives it a meaning only "in modes 6 and 11"; Figure 1-50 lists 0Ah for modes 4,5
+
+        Frame(mcga).Should().Equal(colour);
     }
 }

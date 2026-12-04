@@ -25,6 +25,8 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     public const int SoundBlasterIrq = 7;
     public const int SoundBlasterDmaChannel = 1;
     public const int Lpt1Irq = 7;
+    /// <summary>Vertical retrace interrupt of the MCGA (IBM PS/2 Model 25 TR 1-71: IRQ2).</summary>
+    public const int McgaIrq = 2;
     /// <summary>COM1: UART 8250 pod 3F8h–3FFh, IRQ 4.</summary>
     public const ushort Com1BasePort = 0x3F8;
     public const int Com1Irq = 4;
@@ -114,7 +116,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         }
         if (mcgaPresent)
         {
-            Mcga = new McgaAdapter();
+            Mcga = new McgaAdapter(() => _pic.RequestIrq(McgaIrq));
             MapPorts(Mcga);
         }
         _noMdaPorts = egaAdapterPresent || mcgaPresent;
