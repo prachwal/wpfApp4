@@ -1,0 +1,188 @@
+# T17 · Projektant konfiguracji maszyn: rozpoznanie
+
+Status: **tylko rozpoznanie** (T17.01–T17.03), stan na 2026-12-04. Nie zmieniono żadnego kodu i niczego nie zatwierdzono.
+Punkty w `docs/import/tasks/T17-configurator.md` nie są odhaczone (robi je użytkownik).
+
+Najważniejsze w czterech zdaniach:
+
+1. Cała warstwa "dane i reguły" jest już w wpfApp4 (kontrakty, walidator, plik, katalog płyt/kart/załączników, 18 presetów). Zrobiono ją w T12 według `docs/emulation/card-resource-layer-design.md` (kroki K1-K3).
+2. Brakuje trzech rzeczy: (a) **mapper** konfiguracja → sprzęt maszyny i podpięcie go do modułu PC, (b) **zapis i MCP** (kroki K4-K6 tamtego projektu: kontrakt kontrolera, pole w ustawieniach kopii, narzędzie `machine_configure`), (c) **okno projektanta** (WPF).
+3. Moduł PC buduje dziś maszynę z `PcProfiles` (model + karta graficzna), a nie z konfiguracji. Żeby PS/2 25/30/30-286/50/60 i MCGA (T15) działały jako konfiguracje płyt, moduł musi umieć zbudować maszynę z `MachineConfiguration`. To najtrudniejszy kawałek T17, a nie okno.
+4. Źródło (`wpf-app`) nie ma żadnej obsługi MCP dla konfiguracji. MCP trzeba zaprojektować po naszej stronie (jest już opisane w §5 projektu kart).
+
+Źródło (tylko odczyt): `wpf-app/src/Features/WpfApp.Module.Emulator/ConfigurationDesigner` (13 plików, ok. 2,6 tys. linii) i `wpf-app/src/Emulation/Machines/WpfApp.Emu.Machines/Families/Pc/Configurations` (12 plików, ok. 1,7 tys. linii) plus `Definitions/PcDefinitions.cs`, `PcMachineDefinition.cs`.
+Katalog `%LOCALAPPDATA%\WpfApp\*` (profile użytkownika źródła) nie był czytany. Uwaga: w wpfApp4 `EmulationOptions.ConfigurationsDirectory` nadal wskazuje właśnie tam (`Emu.Machines.C64/Options/EmulationOptions.cs:11`); trzeba to poprawić, zanim powstanie biblioteka profili (patrz §4).
+
+## 1. Co projektant robi dla użytkownika (zwykłymi słowami)
+
+- Pokazuje **płytę główną** wybranej maszyny (np. IBM PC/AT, PS/2 Model 50) z jej gniazdami rozszerzeń (ISA 8-bit, ISA 16-bit, MCA).
+- Użytkownik **przeciąga karty** (grafika, dźwięk, port szeregowy, sieć, kontroler dysku) do gniazd, przenosi je między gniazdami albo wyrzuca z powrotem do palety.
+- Na karcie ustawia **zworki** (adres portu, IRQ, DMA, adres ROM) jak na prawdziwej karcie. Okno liczy zasoby (porty, IRQ, DMA, pamięć) i **pokazuje konflikty** od razu, np. dwie karty na tym samym IRQ 7.
+- Na złączach kart (stacja A:, dysk C:, COM, LPT, sieć) **podpina urządzenia**: obraz dyskietki, obraz dysku, folder hosta jako dysk, obraz CD, drukarka, mysz, sieć.
+- Ustawia **parametry płyty**: procesor (8088/8086), pamięć RAM, zegar, wybór BIOS-u, tryb dokładnego czasowania.
+- Pokazuje **podsumowanie przełączników** płyty (ile stacji, jaki monitor, koprocesor, RAM), tak jak ustawiłby je użytkownik prawdziwego komputera.
+- **Zapisuje** konfigurację jako profil użytkownika, zapisuje pod nową nazwą, usuwa, cofa zmiany, importuje i eksportuje plik `.json`. Presety wbudowane (np. IBM PC 5150, PS/2 30) są tylko do odczytu; edytuje się ich kopię.
+- Przy zamykaniu z niezapisanymi zmianami pyta: zapisz / odrzuć / wróć. Sam **nie uruchamia maszyny**; maszyna buduje się z zapisanej konfiguracji przy starcie.
+
+## 2. Co jest w źródle, co ma wpfApp4, czego brakuje
+
+Oznaczenia: **jest** = nic do roboty; **NOWY** = nowy plik; **DODATEK** = zmiana tylko dodająca w istniejącym (współdzielonym) projekcie.
+`import_drift` (2026-12-04) dla `WpfApp4.Emu.Abstractions`: 37 identycznych, 6 różnych, 9 tylko w wpfApp4. Cztery z sześciu różnych to właśnie pliki konfiguracji (`MachineConfigurationContracts.cs`, `ConfigurationValidator.cs`, `ConfigurationFile.cs`, `PlacedSettings.cs`; różnią się celowo wg projektu kart), do tego `EmulationContracts.cs` i `Media/MediaContracts.cs`. **Żadnego z tych plików nie nadpisujemy kopią ze źródła.**
+
+### 2.1 Biblioteka (bez WPF)
+
+| Element źródła | Co robi | Co jest w wpfApp4 | Czego brakuje | Rodzaj |
+|---|---|---|---|---|
+| `MachineConfigurationContracts.cs` (243 l.) | Rekordy: płyta, gniazdo, karta, zworka, złącze, konfiguracja, interfejsy katalogów, walidatora i sklepu | `Emu.Abstractions/Configuration/Machines/MachineConfigurationContracts.cs` (248 l.), zmieniony wg K1 (`MaxInstances`, `Args` w `ConfigurationIssue`) | nic | jest |
+| `ConfigurationValidator.cs` (197 l.) | 24 kody problemów, zasoby per egzemplarz, `ResourceArbiter` | `ConfigurationValidator.cs` (187 l.) w Abstractions, na `ConfigurationCatalog`; bez wiedzy o płytach (`ram-low` usunięte) | nic (testy: patrz 2.3) | jest |
+| `ConfigurationFile.cs` (87 l.) + `ConfigurationMigration.cs` (89 l.) | Odczyt/zapis JSON, migracja schematu 1 → 2 | `ConfigurationFile.cs` (117 l.): `Parse`, `Serialize`, `Write` (atomowy), limity 1 MiB / głębokość 16 / id `[a-z0-9-]`; schemat 1 odrzucany z podpowiedzią (decyzja D3) | `Read(path)` z limitem rozmiaru **przed** odczytem (patrz §4); migracji nie przenosimy | DODATEK w `ConfigurationFile.cs` |
+| `PlacedSettings.cs` (161 l.) | Zasoby ze zworek, ustawienia kart i urządzeń | `PlacedSettings.cs` (61 l., tylko zworki) | nic | jest |
+| `ComponentCatalog.cs` (269 l.), `BoardCatalog.cs` (88), `AttachmentCatalog.cs` (71) | Katalogi kart, płyt (z `machine.json`), urządzeń | `Pc.Configuration/PcCards.cs`, `PcBoards.cs` (w kodzie, 9 płyt), `PcAttachments.cs`, `PcCatalogs.cs` (`Xt`, `At`, `Ps2`, `Pc386`), `ConfigurationCatalog` | nic | jest |
+| `machines/configurations/pc/*.json` (18) | Presety | `Pc.Configuration/Presets/*.json` (18, zasoby osadzone), `PcPresets.cs` | nic | jest |
+| `ConfigurationStore.cs` (147 l.) | Presety (tylko do odczytu) + profile użytkownika w katalogu; zapis/usuwanie/`NewId`/`Changed`; uszkodzony plik pomijany z logiem | `IConfigurationStore` (tylko interfejs, `MachineConfigurationContracts.cs:233`) | implementacja sklepu na katalogu `%LOCALAPPDATA%\WpfApp4\configurations` | **NOWY** (T17.12) |
+| `BoardSwitches.cs` (120 l.) | Podsumowanie "przełączników" z konfiguracji (XT: SW1 przez `PcSwitches.Sw1`; AT/386/PS/2: wpisy CMOS) | `IBoardSwitches` (interfejs), `PcSwitches` w `Machines.Pc` (12 l., jest funkcja SW1) | klasa `BoardSwitches` (zależy od mappera) | **NOWY** w `Machines.Pc.Configuration` lub nowym projekcie mappera |
+| `PcMemoryLayout.cs` (35 l.) | Podział RAM conventional/extended do CMOS i podsumowania | brak | mały plik | **NOWY** |
+| `PcHardwareMapper.cs` (310 l.) | Konfiguracja → `PcHardware` / `PcAtHardware` / `Pc386Hardware`; wybór BIOS-u z kontrolą ścieżki; obrazy dysków, dyskietki, CD, drukarki | brak (T15: "to rdzeń konfiguratora") | cały mapper, przepisany pod rekordy wpfApp4 (patrz §3) | **NOWY** |
+| `FolderDiskImage.cs` (188 l.) | Buduje obraz FAT16 z folderu hosta (urządzenie `hdd-folder`) | brak | jeden plik; osobna decyzja, czy w ogóle przenosić (pytanie 4) | **NOWY** (opcjonalny) |
+
+### 2.2 Okno projektanta (WPF)
+
+| Element źródła | Co robi | Czego brakuje | Rodzaj |
+|---|---|---|---|
+| `ConfigurationDesignerViewModel.cs` (1157 l.) | Cała logika: wybór konfiguracji, upuszczanie kart (`TryDropOnSlot`), złącza (`TryAttach`), zworki (`SetCardSetting`), parametry płyty, zapis/eksport/import/usuń/cofnij, pytanie o zamknięcie | do przeniesienia i rozbicia (jeden plik 1157 l. to za dużo; `AGENTS.md`: zero logiki w code-behind, napisy z resx) | **NOWY** (T17.06) |
+| `ConfigurationItemViewModels.cs` (287 l.), `CardResources.cs` (71 l.) | Elementy listy, grupy parametrów, zwięzłe podsumowanie zasobów karty | przenieść | **NOWY** |
+| `ConfigurationDesignerView.xaml` (550 l.) + `.xaml.cs` (171 l.), `ConfigurationWindow.xaml(.cs)` | Widok z przeciąganiem i oknem modalnym | przenieść; code-behind (171 l.) ma logikę przeciągania, trzeba ją wyprowadzić do zachowań (behaviors) lub VM, bo `AGENTS.md` dopuszcza tylko `InitializeComponent()`; kolory przez `DynamicResource`; wszystkie napisy z `Strings.resx`/`Strings.pl.resx` (źródło ma je zapisane na sztywno po polsku, także `AttachmentSettingFields`) | **NOWY** |
+| `ConfigurationDialogService.cs`, `ConfigurationDialogTypes.cs`, `IConfigurationPrompts.cs`, `WpfConfigurationPrompts.cs`, `ImageNameSuggester.cs` | Otwieranie okna modalnego, pytania, podpowiedzi nazw obrazów z `images/<płyta>/` | kontrakt `IConfigurationDialogService` już jest (`ConfigurationDialogContracts.cs`); okno modalne ma być w naszej aplikacji przez `FileDialogs.Show` dla plików; podpowiedzi obrazów mają użyć biblioteki mediów wpfApp4 (do sprawdzenia w T20, `ImageLibrary` nie istnieje w wpfApp4) | **NOWY** |
+| `ConfigurationDesignerServiceCollectionExtensions.cs`, `EmulatorTabViewModel.ConfigurationDialog.cs`, `Hosts/WpfApp/ConfigureArguments.cs` (`--configure`) | Rejestracja, przycisk w zakładce Emulatory, tryb wiersza poleceń | rejestracja w `App:Modules`; tryb `--configure` **pomijamy** (YAGNI; w wpfApp4 MCP i okno wystarczą) | **NOWY** (rejestracja), reszta pominięta |
+
+### 2.3 Testy źródłowe
+
+- Biblioteka: `AttachmentCatalogTests` (4), `BoardSwitchesTests` (5), `ConfigurationMigrationTests` (13, **nie przenosimy**), `CpuParameterTests` (11), `JumperValidationTests` (9), `PcMemoryLayoutTests` (2); do tego walidator i plik w `ConfigurationValidatorTests`/`ConfigurationFileTests` (wg projektu kart ok. 340 l.).
+- UI (`test/Application/WpfApp.Tests/ViewModels/ConfigurationDesigner`, 17 plików, ok. 130 testów): VM, plik, złącza, zworki, PS/2, wybór, okno, testy wizualne (`*VisualTests`, wymagają WPF i wątku STA).
+- W wpfApp4 jest `tests/Emulation/WpfApp4.Emu.Abstractions.Tests` i `tests/Emulation/WpfApp4.Emu.Machines.Pc.Configuration.Tests` (`PcCatalogTests`, `PcPresetTests`). Nie sprawdzano w tym zadaniu, które testy walidatora i pliku już tam są; przed T17.04 zrobić diff nazw testów względem źródła i przenieść tylko brakujące.
+- `ConfigurationPs2Tests` (8) i `Ps2FamilyTests`/`Ps2Model30Tests` (T15) testują mapper i `Build`; tu będą potrzebne po powstaniu mappera.
+
+## 3. Jak konfiguracja staje się działającą maszyną
+
+### 3.1 Jak robi to źródło
+
+1. `PcXtDefinition`/`PcAtDefinition`/`Pc386Definition` (`Definitions/PcDefinitions.cs`, 166 l.) mają jeden `Build(context, profile)`. Biorą **aktywną konfigurację** (`ActiveConfiguration(context)`), z katalogu płyt dobierają `BoardSpec` i wołają `PcHardwareMapper.ToXt` / `ToAt` / `To386`.
+2. Mapper zamienia karty i podpięte urządzenia na rekord sprzętu: RAM i zegar (z listy płyty, inaczej domyślne), `Com1`/`Lpt1` z karty szeregowej/równoległej/wielofunkcyjnej, `DriveB`, dysk twardy, EGA/VGA/MCGA/MDA/Hercules, Sound Blaster, AdLib, Covox, sieć NE2000, CD-ROM, mysz PS/2, koprocesor, tryb dokładnego czasowania. Ustawienia zworek idą do `PcHardwareConfig`.
+3. Wybór procesora (8088/8086) z parametru `cpu`, BIOS-u z parametru `bios` (ścieżka względem `roms/`, **nie może wychodzić poza ten katalog**, plik musi istnieć).
+4. `MountMedia` wkłada obrazy (hd0, hd1, CD, dyskietka A:) wskazane w złączach; brak pliku = pusty napęd, nie błąd.
+5. Dla PS/2 `Ps2BiosOverride` bierze opcjonalny `roms/<klucz>/<klucz>-bios.rom`, a bez niego zastępczy BIOS (GLaBIOS XT dla 25/30, BIOS AT dla 286).
+
+### 3.2 Jak robi to wpfApp4 i czego trzeba
+
+Dziś: `PcEmulatorSession` trzyma `PcProfile` (model + karta graficzna), a w `Build` (`PcEmulatorSession.cs` ok. l. 690-715) woła `PcProfiles.Hardware(...)`/`AtHardware(...)` oraz `PcMachine.Create` / `PcAtMachine.Create`. Rozszerzenia (`PcExpansions`) są scope `Copy` i zapisywane w `MachineSetting.Expansions`. Profile dla MCP to `PcProfiles.All` (`AvailableProfileIds`). `MachineSetting` nie ma pola konfiguracji.
+
+Żeby PS/2 25/30/30-286/50/60 i MCGA były konfiguracjami płyt (decyzja właściciela z T15: profile PS/2 czekają na konfigurator), moduł potrzebuje:
+
+1. **Źródła prawdy "konfiguracja kopii"**: `MachineConfiguration` zapisana per kopia (K4: pole `Configuration` w `MachineSetting`, `IEmulatorConfigurationController`), z domyślną konfiguracją wyprowadzoną z dzisiejszego profilu (profil `ibm-pc-5150-cga` → preset `ibm-pc-5150`), żeby istniejące kopie i ustawienia nadal się wczytywały.
+2. **Mappera** `PcHardwareMapper` w wpfApp4, który tłumaczy konfigurację na **istniejące** rekordy `PcHardware` i `PcAtHardware` (oraz `Pc386Hardware` dopiero w T16). Nie kopiujemy pliku ze źródła; przepisujemy na pętlę po kartach (tak jak zapisał projekt kart), bo rekordy wpfApp4 są odchudzone (T11: 18 pól, brak MCGA, zegara, kontrolera AT). Mapper zwraca też MachineProfile (CPU, zegar) i opis BIOS-u.
+3. **Pól, których rekordy sprzętu jeszcze nie mają**, a PS/2 ich wymaga (T15, wszystko DODATEK z wartościami domyślnymi = dzisiejsze zachowanie): zegar 8/10 MHz zamiast stałej `PcMachine.ClockHz`/`PcAtMachine.ClockHz` (w `PcBus` ok. 13 miejsc, gorąca ścieżka: pomiar przed/po wg `AGENTS.md`), `AtCompatibleFloppyController` (720 KB), `McgaAdapter` (T15 etap 3), RAM do 15 MB na 286.
+4. **Przełączenia `PcEmulatorSession`** z `_profile` na `_configuration`: `Build` bierze sprzęt z mappera; `SelectProfile` na PC staje się "wczytaj preset i resetuj"; `AvailableProfileIds` zwraca id presetów rodziny (zachować stare id profili jako aliasy, żeby nie zepsuć testów i MCP). Moduł jeden (`pc`), a katalog jest per rodzina (`PcCatalogs.Xt/At/Ps2/Pc386`); decyzja D4 z projektu kart zostaje otwarta (pytanie 1).
+5. **Rozszerzeń jako widoku obecności** (K5): `ConfigurationExpansions.Definitions` zamiast ręcznej listy `PcExpansions`. To zmienia obecne id rozszerzeń PC (`com1`, `lpt1-printer`, `serial-mouse`, `cassette`...), więc najpierw zostają obie listy, a stara znika dopiero po przeniesieniu wszystkich scenariuszy (`ExpansionCatalogTests`).
+6. **Walidacji przed startem**: start lub reset z błędami walidatora jest odrzucany, działająca maszyna zostaje nietknięta (K6).
+7. **Zapisu stanu**: `PcSaveState` ma odmówić dla konfiguracji, których nie umie zapisać (MCGA, karty bez migawki), jak dziś dla EGA i XT-IDE w XT.
+
+Wniosek: PS/2 jako **konfiguracje** = T17.04 (mapper) + K4/K5 + T15 etapy 1-3 (sprzęt). Okno projektanta nie jest do tego potrzebne, wystarczy MCP; okno można zrobić na końcu.
+
+## 4. Bezpieczeństwo: pliki konfiguracji to dane niezaufane (T17.11)
+
+Plik `.json` może pochodzić z internetu albo z innej instalacji. Zasady:
+
+| Zagrożenie | Stan | Co zrobić |
+|---|---|---|
+| Wielki plik | `Parse(string)` odrzuca > 1 MiB, ale tekst jest już w pamięci | `Read(path)`: najpierw `FileInfo.Length` (limit `MaxBytes`), czytać strumieniem z limitem; odmowa dla plików specjalnych (urządzenia `\\.\`, nazwy zarezerwowane) |
+| Głębokie zagnieżdżenie | `MaxDepth = 16` | jest; dodać test |
+| Liczby elementów | brak limitów | limit liczby kart (np. 32), złączy, wpisów `Parameters`/`Settings` (np. 64) i długości tekstu (np. 260 dla ścieżki, 64 dla id) |
+| Identyfikatory | regex `[a-z0-9-]` dla `id`, `boardKey`, `componentId`, `slotId`, `attachmentId` | jest; `Settings`/`Parameters` (wartości) nie są sprawdzane w pliku, tylko w walidatorze względem zworek; dodać test, że wartość spoza opcji nie przechodzi |
+| Ścieżki obrazów (`image`, `path`, `output`, `host`) | maszyna rozwiązuje je przy montażu | **zabronić ścieżek bezwzględnych i `..` w pliku**; ścieżka względna liczona od katalogu obrazów kopii; bezwzględną wybiera tylko użytkownik w oknie (`FileDialogs.Show`), nie plik. Montaż tylko przez `IMediaHolder`/`MediaLocks`/`MediaFileVersion` (AGENTS.md); brak pliku = pusty napęd z powiadomieniem |
+| Parametr `bios` | źródło sprawdza, że ścieżka zostaje w `roms/` | zachować dokładnie tę kontrolę (porównanie po `GetFullPath`, także dowiązania symboliczne) i dodać test z `..\..` |
+| `hdd-folder` (folder hosta jako dysk) | źródło buduje obraz z dowolnego katalogu | **nie przenosić na razie** (pytanie 4): odczyt dowolnego folderu hosta przez plik z sieci to wyciek danych |
+| `serial-host` (`host`: plik / TCP / port) i sieć (`net-slirp`, `net-hub`) | źródło przyjmuje tekst z pliku | wartość z pliku **nie otwiera** TCP ani portu: zgoda użytkownika jak w `modem-tcp` (pole zgody w panelu, nie w pliku); MCP nie ustawia zgody |
+| Nadpisanie presetu / cudzego pliku | źródło: id presetu zajęte = pomija profil | zachować; zapis tylko do katalogu biblioteki, nazwa pliku z id po walidacji regexem, nigdy ze ścieżki z pliku |
+| Zapis | `.tmp` + `File.Move` | jest; dodać: zapis nie podąża za dowiązaniem poza katalog biblioteki |
+| Katalog biblioteki | `EmulationOptions.ConfigurationsDirectory` wskazuje `...\WpfApp\configurations` (katalog źródła!) | poprawić na `WpfApp4\configurations` przed T17.12; **nie importować hurtem** profili źródła (import pojedynczo przez `machine_configure load filePath`) |
+
+Testy do dodania w T17.11: za duży plik (przed odczytem), głębokość 17, 33 karty, `image: "..\\..\\Windows\\x"`, `image: "C:\\x"`, `bios: "..\\x"`, id z wielkimi literami/spacją, plik z BOM i z dwoma kluczami `id`, zablokowany plik, plik tylko do odczytu przy zapisie.
+
+## 5. Plan etapowy, MCP, ryzyka
+
+Kolejność wynika z tego, co blokuje T15. Każdy etap to osobny commit z zielonym buildem (`dotnet build WpfApp4.slnx --nologo -v minimal`, potem testy z filtrem). Zadania T17.xx w nawiasach.
+
+### Etap A: zapis i kontrakt kontrolera (K4 z projektu kart)
+
+1. `src/WpfApp4.Abstractions/Services/EmulatorExtensionContracts.cs`: `IEmulatorConfigurationController` (`Catalog`, `Configuration`, `ActiveConfiguration`, `SetConfiguration`). DODATEK.
+2. `src/WpfApp4.Abstractions/Configuration/UserSettings.cs`: 5. pole `string? Configuration = null` w `MachineSetting` (**uwaga**: dziś rekord ma też `FirstUseDone`; nowe pole dopisać na końcu z wartością domyślną). `MachineInstances.cs`: odtwarzanie po profilu, zapis przy zmianie.
+3. `ConfigurationFile.Read(path)` z limitem rozmiaru (T17.11).
+4. Testy: `MachineInstancesTests` (zapis per kopia, stary ustawienie bez pola, uszkodzony JSON w logu), `ConfigurationFileTests` (limity z §4).
+
+### Etap B: mapper i podpięcie modułu PC (T17.04, T17.05)
+
+1. **NOWY** `src/Emulation/WpfApp4.Emu.Machines.Pc.Configuration/PcHardwareMapper.cs`? Mapper zna `PcHardware`/`PcAtHardware` z `Emu.Machines.Pc`, a ten projekt nie może odwoływać się do `Pc.Configuration`, jeśli ta zależność idzie w drugą stronę. Do sprawdzenia przy starcie etapu; jeśli kolizja, **NOWY** projekt `WpfApp4.Emu.Machines.Pc.Mapping` (net10.0, bez WPF). Rekomendacja: sprawdzić i zdecydować w T17.04.
+2. `PcMemoryLayout.cs`, `BoardSwitches.cs` (NOWE, przeniesione z testami `BoardSwitchesTests`, `PcMemoryLayoutTests`, `CpuParameterTests`).
+3. DODATKI w `Emu.Machines.Pc` z T15 (zegar, kontroler 720 KB, MCGA później); pomiar `PcBus.Advance` przed/po z tą samą metodą, wynik w commicie.
+4. `PcEmulatorSession`: `Build` z mappera; domyślna konfiguracja z dzisiejszego profilu (zgodność wsteczna); `PcProfiles` zostaje jako alias do presetów, dopóki testy go używają.
+5. Testy: mapper dla 5150/5160/5170 daje te same rekordy co `PcProfiles.Hardware`/`AtHardware` (test równoważności), potem dla PS/2 (po T15). Istniejące testy modułu PC muszą przejść bez zmian.
+6. `import_verify` zielone (T17.05).
+
+### Etap C: MCP `machine_configure` i most do rozszerzeń (K5, K6; T17.07, T17.12 część MCP)
+
+- Narzędzie `machine_configure` (osobne od `emulator_control`): `get`, `set`, `apply`, `revert`, `load` (`presetId` albo `filePath`), `save` (`filePath`), plus `delete`/`list` dla biblioteki profili. Wszystko wg §4 projektu kart. `get` zwraca karty z gniazdami, zworki, zasoby szesnastkowo, złącza, `issues` (kod, treść w języku UI), `freeSlots`, `resetPending`, a z `includeCatalog` także katalog opcji.
+- **Wymóg AGENTS.md**: każda funkcja projektanta (dodanie/usunięcie karty, zworka, urządzenie na złączu, parametr płyty, zapis/usuń/importuj/eksportuj, podsumowanie przełączników) ma być osiągalna i obserwowalna przez MCP; kontrakt w `EmulatorExtensionContracts.cs`. Projekt `set` jako pełna zamiana konfiguracji (D5); jeśli agenci MCP będą mieli kłopot z edycją JSON, dopisać operacje `place`, `jumper`, `attach`.
+- Pliki: `EmulatorExtensionContracts.cs`, `ExpansionInfo.cs` (nowe wartości enumów `Configuration`, `Isa`, `Mca`), `ConfigurationExpansions.cs`, `McpServerHostedService.cs`, `Services/Mcp/ConfigurationPayload.cs` (czysta funkcja), klucze `ConfigIssue_*` i `Pc_Unavailable_*` w obu `.resx`. Zmiany w `McpServerHostedService.cs` i `.mcp.json` opisać w `AGENTS.md` (lista narzędzi).
+- Okno projektanta musi korzystać z tych samych usług co MCP (ten sam walidator i sklep), żeby nie było dwóch ścieżek.
+- Zapis profili użytkownika: `ConfigurationStore` w `%LOCALAPPDATA%\WpfApp4\configurations`, `Changed`, `NewId`, uszkodzony plik pomijany z wpisem w logu.
+
+### Etap D: okno projektanta (T17.06)
+
+- Nowy moduł `src/Modules/WpfApp4.Modules.Configurator` (wpis w `App:Modules` w `appsettings.json`, `PcModule` bez zmian), VM podzielone na: płytę i gniazda, paletę, zworki, złącza, parametry, plik/biblioteka. `Strings.resx`/`Strings.pl.resx` dla każdego napisu, `DynamicResource`, `[ObservableProperty]`/`[RelayCommand]`, `[LoggerMessage]`. Przeciąganie przez zachowania/zdarzenia WPF bez logiki w code-behind.
+- Moduł wymaga widoku `ConfigurationCatalog` z DI modułu PC (uwaga na `ModuleAssemblyLoadContext`: współdzielone są tylko `WpfApp4.Abstractions` i `WpfApp4.Emu.Abstractions`; katalog jest instancją typu współdzielonego, więc OK, ale moduł UI nie może odwoływać się do typów `Pc.Configuration` wprost; test jak `ExpansionCatalogTests`).
+- Testy: VM bez WPF (xUnit); testy wizualne tylko jeśli wątek STA jest już używany w testach wpfApp4.
+
+### Etap E: zamknięcie (T17.08–T17.10)
+
+- W działającej aplikacji przez MCP: `machine_configure get` na świeżej kopii PC, włożenie karty z konfliktem (`issues`), poprawa zworki, `apply` (reset), boot, zrzut ekranu; regresja pozostałych modułów (`app_get_state`, `logs_read`). Plik z `..\` w `image` musi być odrzucony.
+- Aktualizacja `docs/architecture.md`, `docs/emulation/card-resource-layer-design.md` (status K4-K6), `machine-capabilities-checklist.json` i `machines-roadmap.md` (przez `scripts/emulation-checklist.ps1`; tylko to, co potwierdzone w kodzie), `AGENTS.md` (`machine_configure`). Osobny commit tylko z T17.
+
+### Ryzyka
+
+- **Rozmiar**: samo okno to ok. 2,6 tys. linii źródła, a moduł PC zmienia sposób budowy maszyny. Rekomendacja: etapy A-C dają konfigurowalne PC przez MCP bez UI i odblokowują T15; okno (D) dopiero po nich.
+- **Gorąca ścieżka**: zegar 8/10 MHz w `PcBus` i flagi MCGA/FDC. Zero kosztu przy wyłączonych funkcjach, dowód pomiarem przed/po (AGENTS.md, benchmarki `PcBus`).
+- **Zgodność wsteczna**: istniejące kopie PC z `ProfileId` i `Expansions` w `settings.json` muszą się wczytać; id rozszerzeń PC nie mogą zniknąć bez aliasu.
+- **Różnice kodu**: cztery pliki konfiguracji w Abstractions różnią się od źródła; każda zmiana tylko ręcznie i tylko dodająca.
+- **Duplikacja ze źródłem**: kopie z `WpfApp.` na `WpfApp4.` bez zrozumienia reguł dały już raz błędy (T11); mapper przepisujemy, nie kopiujemy.
+- **BIOS PS/2**: IBM PS/2 BIOS-ów nie ma; PS/2 jedzie na GLaBIOS (25/30) i BIOS AT (286) z opisem `partial` w checkliście (T15). Konfigurator tego nie zmienia.
+- **MCA**: płyty 50 i 60 mają gniazda `mca`, ale katalog nie ma kart MCA; w projektancie gniazda MCA są puste i walidator zwraca `bus-mismatch` dla kart ISA.
+- **Testy wizualne** (`*VisualTests`) źródła zależą od WPF i STA; przenosić tylko jeśli infrastruktura już jest.
+- **Prywatność**: `EmulationOptions.ConfigurationsDirectory` wskazuje na katalog `WpfApp`; nie czytać go, poprawić domyślną ścieżkę (§4).
+
+## Decyzje właściciela (2026-12-04)
+
+1. Najpierw konfiguracje przez MCP (etapy A-C), okno projektanta w etapie D.
+2. Identyfikatory profili PC robimy od nowa, w czysty sposób: bez aliasów starych id; zapisane kopie maszyn trzeba zmigrować lub zastąpić.
+3. `hdd-folder` przenosimy od razu, z zabezpieczeniami z sekcji 4 (ścieżki, zgoda użytkownika, brak wyjścia poza wskazany folder).
+4. Biblioteka: osobny katalog plików konfiguracji + pole w settings.json; import profili ze źródła tylko pojedynczo.
+5. Jeden moduł PC (domyślna odpowiedź, nie pytano).
+
+## 6. Pytania do właściciela (max 5, z rekomendacją)
+
+1. **Jeden moduł PC z czterema katalogami, czy moduł na rodzinę (XT/AT/PS/2/386)?** (D4 projektu kart.) Rekomendacja: zostać przy jednym module `pc` i wybierać katalog z płyty konfiguracji; osobne moduły dopiero, gdy rodzina dostanie własną stronę.
+2. **Czy robić okno projektanta od razu, czy najpierw konfiguracje przez MCP (etapy A-C)?** Rekomendacja: najpierw A-C (PS/2 jako konfiguracje bez UI), okno w etapie D po sprawdzeniu, że MCP wystarcza do testów.
+3. **Czy stare id profili PC (`ibm-pc-5150-cga` itd.) zostają jako aliasy presetów?** Rekomendacja: tak, bo są w zapisanych ustawieniach i w testach; usunąć po jednym wydaniu.
+4. **Czy przenosić `hdd-folder` (dysk z folderu hosta, `FolderDiskImage`)?** Rekomendacja: nie w pierwszej wersji (ryzyko odczytu dowolnego folderu z pliku z sieci); wrócić po decyzji o zgodzie użytkownika jak przy `modem-tcp`.
+5. **Czy biblioteka profili użytkownika ma być osobnym katalogiem (`%LOCALAPPDATA%\WpfApp4\configurations`, wiele plików), czy tylko pole w `settings.json` per kopia?** Rekomendacja: oba: pole per kopia (aktywna konfiguracja) i katalog dla nazwanych profili do wielokrotnego użytku; import profili źródła tylko pojedynczo.
+
+## 7. Podsumowanie
+
+- Już jest: kontrakty, walidator, plik (limity 1 MiB, głębokość 16, id `[a-z0-9-]`), katalog 9 płyt i kart, urządzenia i 18 presetów (w tym 5 PS/2), `ConfigurationCatalog`, interfejsy sklepu, przełączników i okna.
+- Brakuje: mapper (`PcHardwareMapper`), `BoardSwitches`, `PcMemoryLayout`, sklep na katalogu, `Read(path)` z limitem przed odczytem, kontroler i pole konfiguracji w `MachineSetting`, narzędzie MCP `machine_configure`, moduł okna.
+- Moduł PC buduje dziś z `PcProfiles`; PS/2 jako konfiguracje wymagają mappera i dodatków T15 (zegar 8/10 MHz, kontroler 720 KB, MCGA), nie okna.
+- Zasada nadrzędna: nie nadpisywać czterech plików konfiguracji w Abstractions (różnią się od źródła); mapper przepisać, nie kopiować.
+- Bezpieczeństwo: pliki traktować jako niezaufane (limity przed odczytem, zakaz ścieżek bezwzględnych i `..`, brak `hdd-folder`, sieć tylko za zgodą użytkownika).
+- Źródło nie ma MCP dla konfiguracji; kontrakt i narzędzie (`machine_configure`) wg `card-resource-layer-design.md` §4-§6.
+- Kolejność: A (zapis, kontrakt) → B (mapper, moduł PC) → C (MCP) → D (okno) → E (zamknięcie).
+- Ryzyka: rozmiar okna (ok. 2,6 tys. l.), gorąca ścieżka `PcBus`, zgodność wsteczna ustawień, brak BIOS-u PS/2.
+- Do decyzji: pytania 1-5 w §6.
