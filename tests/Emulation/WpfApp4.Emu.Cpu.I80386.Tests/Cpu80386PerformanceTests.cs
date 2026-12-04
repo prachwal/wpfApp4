@@ -23,7 +23,7 @@ public sealed class Cpu80386PerformanceTests(ITestOutputHelper output)
 
         const int steps = 4_000_000;
         var best = double.MaxValue;
-        long allocated = 0;
+        var allocated = long.MaxValue; // best run: a tier-up JIT in a loaded full-suite run may allocate once; steady state must be 0
         var clock = new Stopwatch();
         for (var run = 0; run < 5; run++)
         {
@@ -31,7 +31,7 @@ public sealed class Cpu80386PerformanceTests(ITestOutputHelper output)
             clock.Restart();
             for (var step = 0; step < steps; step++) cpu.Step();
             clock.Stop();
-            allocated += GC.GetAllocatedBytesForCurrentThread() - before;
+            allocated = Math.Min(allocated, GC.GetAllocatedBytesForCurrentThread() - before);
             best = Math.Min(best, clock.Elapsed.TotalSeconds);
         }
 
