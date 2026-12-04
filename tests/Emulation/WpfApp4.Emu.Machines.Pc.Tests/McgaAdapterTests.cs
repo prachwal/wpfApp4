@@ -329,4 +329,113 @@ public sealed class McgaAdapterTests
         mcga.In(0x3C6).Should().Be(0xFF);
         mcga.ReadMemory(0xB8000).Should().Be((byte)' ');
     }
+    [Fact]
+    public void Text40_ShowsEachCellTwice_AndTheLastOf40Columns()
+    {
+        var mcga = new McgaAdapter();
+        mcga.Out(0x3D8, 0x28);   // TR 1-54: bit 0 = 0 selects 40 columns (modes 0 and 1)
+        mcga.WriteMemory(0xB8000, (byte)'A');
+        mcga.WriteMemory(0xB8001, 0x07);
+        mcga.WriteMemory(0xB8000 + (24 * 40 + 39) * 2, (byte)'Z');
+        mcga.WriteMemory(0xB8000 + (24 * 40 + 39) * 2 + 1, 0x17);
+
+        byte[] cells = new byte[2000];
+        ushort[] attributes = new ushort[2000];
+        mcga.CopyFrameTo(cells, attributes);
+
+        cells[0].Should().Be((byte)'A');
+        cells[1].Should().Be((byte)'A');
+        cells[24 * 80 + 78].Should().Be((byte)'Z');
+        cells[24 * 80 + 79].Should().Be((byte)'Z');
+        attributes[24 * 80 + 79].Should().Be(0x17);
+    }
+
+    [Fact]
+    public void Text_WithVideoDisabled_ShowsBlankCells()
+    {
+        var mcga = new McgaAdapter();
+        mcga.WriteMemory(0xB8000, (byte)'A');
+        mcga.Out(0x3D8, 0x21);   // TR 1-54: bit 3 = 0 turns the video off
+
+        mcga.TextCells[0].Should().Be((byte)' ');
+    }
+
+    [Fact]
+    public void Dac_ExpandsSixBitComponentsToEightBits_AndIgnoresBits7And6()
+    {
+        var mcga = new McgaAdapter();
+        mcga.Out(0x3C8, 0x80);
+        foreach (byte value in (ReadOnlySpan<byte>)[0x3F, 0x20, 0x00, 0x7F, 0xC0, 0x01]) mcga.Out(0x3C9, value);   // TR Figure 1-48: bits 7,6 not used
+
+        uint[] palette = new uint[McgaAdapter.DacEntries];
+        mcga.CopyDacPaletteTo(palette);
+
+        palette[0x80].Should().Be(0xFFFF8200u, "6-bit 3Fh = FFh, 20h = 82h, 00h = 00h");
+        palette[0x81].Should().Be(0xFFFF0004u, "7Fh keeps 3Fh, C0h keeps 00h, 01h = 04h");
+    }
+
+    /// <summary>
+    /// Random video memory against a reference written from the TR alone (Figures 1-25, 1-28, 1-29, 1-43, 1-44): mode 4/5 and 6 take even lines from B8000h and odd lines from BA000h,
+    /// 80 bytes per line; mode 11 is 80 bytes per line linear from A0000h; mode 13 is one byte per PEL from A0000h. The mask of the PEL register is not applied (TR 1-60).
+    /// </summary>
+    [Theory]
+    [InlineData(0x0A, 0x30, 0x18, 0x00, 320, 200)]
+    [InlineData(0x0A, 0x05, 0x18, 0x00, 320, 200)]
+    [InlineData(0x18, 0x3C, 0x18, 0x00, 640, 200)]
+    [InlineData(0x1C, 0x3C, 0x18, 0x00, 640, 200)]
+    [InlineData(0x18, 0x3A, 0x1A, 0x00, 640, 480)]
+    [InlineData(0x08, 0x30, 0x19, 0x04, 320, 200)]
+    public void Graphics_MatchesAnIndependentReference_OnRandomMemory(byte cgaMode, byte border, byte index10, byte extended, int width, int height)
+    {
+        for (int seed = 0; seed < 20; seed++)
+        {
+            var random = new Random(seed * 7919 + cgaMode);
+            var mcga = new McgaAdapter();
+            byte[] vram = new byte[0x10000];
+            random.NextBytes(vram);
+            bool linear = width == 640 && height == 480 || width == 320 && cgaMode == 0x08;
+            int length = linear ? (height == 480 ? 38400 : 64000) : 0x4000;
+            for (int offset = 0; offset < length; offset++)
+            {
+                mcga.WriteMemory((linear ? 0xA0000u : 0xB8000u) + (uint)offset, vram[offset]);
+            }
+
+            SetMode(mcga, cgaMode, border, index10, extended);
+            byte[] actual = Frame(mcga);
+            byte[] expected = Reference(vram, cgaMode, border, width, height, linear);
+
+            actual.Should().Equal(expected, $"seed {seed}, mode {cgaMode:X2}");
+        }
+    }
+
+    private static byte[] Reference(byte[] vram, byte cgaMode, byte border, int width, int height, bool linear)
+    {
+        byte[] frame = new byte[width * height];
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                if (linear && width == 320)
+                {
+                    frame[y * width + x] = vram[y * 320 + x];
+                    continue;
+                }
+
+                int row = linear ? y * 80 : (y & 1) * 0x2000 + (y >> 1) * 80;
+                if (width == 640)
+                {
+                    int bit = (vram[row + x / 8] >> (7 - x % 8)) & 1;
+                    frame[y * width + x] = bit == 0 ? (byte)0 : (cgaMode & 0x04) != 0 ? (byte)7 : (byte)(border & 0x0F);   // TR 1-54: B&W bit picks address 07h
+                }
+                else
+                {
+                    int colour = (vram[row + x / 4] >> (6 - 2 * (x % 4))) & 3;
+                    int set = (border >> 5) & 1, intensity = (border & 0x10) != 0 ? 8 : 0;
+                    frame[y * width + x] = colour == 0 ? (byte)(border & 0x0F) : (byte)(colour * 2 + set + intensity);   // Figure 1-44
+                }
+            }
+        }
+
+        return frame;
+    }
 }

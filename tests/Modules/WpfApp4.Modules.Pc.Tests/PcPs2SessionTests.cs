@@ -177,6 +177,45 @@ public sealed class PcPs2SessionTests : IDisposable
         Assert.True(screen.Contains("Personal Computer Basic", StringComparison.Ordinal), $"No disk: the AT BIOS ends in ROM BASIC. Screen: [{screen.Trim()}]");
     }
 
+    /// <summary>
+    /// T15.07: the ibm-ps2-50 preset on the real local AT BIOS and VGA option ROM reaches ROM BASIC, takes typed text (TypeText, as send_text does)
+    /// and answers a command. Skipped without the local ROMs. The MCGA boot of the 25/30 (real GLaBIOS to "Disk Boot Fail") is McgaBootTests.
+    /// </summary>
+    [Fact]
+    public void RealAtBios_Ps2Model50_AcceptsATypedCommandInRomBasic()
+    {
+        string? bios = FindLocalRom(Path.Combine("ibm-pc-at-5170", PcEmulatorSession.AtBiosFile));
+        string? vga = FindLocalRom(Path.Combine("ibm-vga", PcEmulatorSession.VgaOptionRomFile));
+        if (bios is null || vga is null)
+        {
+            return; // skipped: the ROMs are local only
+        }
+
+        PcEmulatorSession session = Session(name => name == PcEmulatorSession.AtBiosFile ? bios : name == PcEmulatorSession.VgaOptionRomFile ? vga : null);
+        Assert.True(session.SetConfiguration(Preset("ibm-ps2-50")));
+        Assert.True(StepUntil(session, () => session.ReadScreenText().Contains("Personal Computer Basic", StringComparison.Ordinal), 6_000),
+            $"ROM BASIC did not start. Screen: [{session.ReadScreenText().Trim()}]");
+        for (int frame = 0; frame < 100; frame++) _ = session.StepFrame();
+
+        Assert.True(session.TypeText("PRINT 2+2\r"));
+
+        Assert.True(StepUntil(session, () => session.ReadScreenText().Contains("PRINT 2+2", StringComparison.Ordinal), 600),
+            $"The text did not reach the screen. Screen: [{session.ReadScreenText().Trim()}]");
+        Assert.True(StepUntil(session, () => session.ReadScreenText().Split('\n').Any(line => line.Trim() == "4"), 1_500),
+            $"PRINT 2+2 gave no 4. Screen: [{session.ReadScreenText().Trim()}]");
+    }
+
+    private static bool StepUntil(PcEmulatorSession session, Func<bool> condition, int maxFrames)
+    {
+        for (int frame = 0; frame < maxFrames; frame++)
+        {
+            _ = session.StepFrame();
+            if (frame % 5 == 0 && condition()) return true;
+        }
+
+        return condition();
+    }
+
     private static string? FindLocalRom(string relative)
     {
         for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
