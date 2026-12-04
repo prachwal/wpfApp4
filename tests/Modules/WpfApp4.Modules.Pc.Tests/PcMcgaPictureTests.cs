@@ -34,11 +34,11 @@ public sealed class PcMcgaPictureTests : IDisposable
 
     private static byte[] Crtc(int index, int value) => [.. Out(0x3D4, index), .. Out(0x3D5, value)];
 
-    private PcEmulatorSession Run(byte[] program)
+    private PcEmulatorSession Run(byte[] program, string? optionRom = null)
     {
         string bios = Path.Combine(_folder, PcEmulatorSession.BiosFile);
         File.WriteAllBytes(bios, PcEmulatorSessionTests.TestBios(program));
-        PcEmulatorSession session = new(name => name == PcEmulatorSession.BiosFile ? bios : null);
+        PcEmulatorSession session = new(name => name == PcEmulatorSession.BiosFile ? bios : name == PcEmulatorSession.McgaOptionRomFile ? optionRom : null);
         _sessions.Add(session);
         Assert.True(session.SetConfiguration(PcPresets.All.Single(item => item.Id == "ibm-ps2-30")));
         for (int frame = 0; frame < 3; frame++) _ = session.StepFrame();
@@ -235,5 +235,137 @@ public sealed class PcMcgaPictureTests : IDisposable
         for (int frame = 0; frame < 57; frame++) _ = session.StepFrame();
 
         Assert.Equal(20, Interrupts(session));   // the handler wrote 30h (bit 5 = 1) at the 20th and no further interrupt came in the remaining 40 or more
+    }
+
+    // ---- the option ROM (tools/mcgabios, built locally into roms/ibm-mcga; the tests do nothing when the file is missing) ----
+
+    private static string? FindOptionRom()
+    {
+        for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        {
+            string candidate = Path.Combine(directory.FullName, "roms", PcEmulatorSession.McgaRomFolder, PcEmulatorSession.McgaOptionRomFile);
+            if (File.Exists(candidate)) return candidate;
+        }
+
+        return null;
+    }
+
+    /// <summary>The mode set clears 64 KiB with REP STOSW on the 8086 (hundreds of thousands of cycles), so the program gets more frames than <see cref="Run"/> gives.</summary>
+    private PcEmulatorSession RunRom(byte[] program, string rom)
+    {
+        PcEmulatorSession session = Run(program, rom);
+        for (int frame = 0; frame < 30; frame++) _ = session.StepFrame();
+        return session;
+    }
+
+    private const int Int10Seen = 0x0600;      // the stand-in for the BIOS INT 10h stores AX here and returns
+    private const int ModeResult = 0x0602;     // AX of AH=0Fh
+    private const int PixelResult = 0x0604;    // AX of the last AH=0Dh
+    private const int PixelResult2 = 0x0606;
+
+    private static byte[] Int10(int ax) => [0xB8, (byte)ax, (byte)(ax >> 8), 0xCD, 0x10];
+
+    private static byte[] Pixel(int ah, int al, int x, int y) => [0xB9, (byte)x, (byte)(x >> 8), 0xBA, (byte)y, (byte)(y >> 8), .. Int10(ah << 8 | al)];
+
+    private static byte[] Store(int address) => [0xA3, (byte)address, (byte)(address >> 8)];   // mov [address], ax
+
+    /// <summary>Test BIOS: stand-in INT 10h (stores AX at 0000:0600), the option ROM init as the BIOS scan calls it (C000:0003), then <paramref name="body"/>.</summary>
+    private static byte[] WithOptionRom(params byte[][] body)
+    {
+        byte[] Main(int stub) =>
+        [
+            0xFA, 0x31, 0xC0, 0x8E, 0xD8, 0x8E, 0xD0, 0xBC, 0x00, 0x70,                         // cli ; xor ax,ax ; mov ds,ax ; mov ss,ax ; mov sp,7000h
+            0xC7, 0x06, 0x40, 0x00, (byte)stub, (byte)(stub >> 8), 0xC7, 0x06, 0x42, 0x00, 0x00, 0xF0,   // INT 10h -> F000:stub
+            0x9A, 0x03, 0x00, 0x00, 0xC0,                                                        // call far C000:0003 (the option ROM hooks INT 10h)
+            .. body.SelectMany(part => part),
+            0xF4,
+        ];
+        int stubOffset = 0xE000 + Main(0).Length;
+        return [.. Main(stubOffset), .. Store(Int10Seen), 0xCF];                                 // stub: mov [0600h], ax ; iret
+    }
+
+    [Fact]
+    public void OptionRom_HasTheHeaderAndChecksum_OfAnOptionRom()
+    {
+        if (FindOptionRom() is not { } rom) return;
+        byte[] image = File.ReadAllBytes(rom);
+
+        Assert.Equal(0x55, image[0]);
+        Assert.Equal(0xAA, image[1]);
+        Assert.Equal(image.Length / 512, image[2]);
+        Assert.Equal(0, image.Length % 2048);
+        Assert.Equal(0, image.Sum(value => value) % 256);
+    }
+
+    [Fact]
+    public void OptionRom_Mode13_Is400LinesWithPixelsFromInt10_AndTheModeIsReported()
+    {
+        if (FindOptionRom() is not { } rom) return;
+        byte[] program = WithOptionRom(
+            Poke(0xA000, 0, 0x0F),                    // left over in the memory: the mode set clears it
+            Int10(0x0013),
+            Pixel(0x0C, 0x0F, 10, 20),                // white, palette address 15 (TR Figure 1-51)
+            Pixel(0x0C, 0x04, 319, 199),              // red = 2Ah,00h,00h
+            Pixel(0x0C, 0x0F, 320, 0),                // outside: ignored
+            Pixel(0x0D, 0x00, 10, 20), Store(PixelResult),
+            Pixel(0x0D, 0x00, 11, 20), Store(PixelResult2),
+            Int10(0x0F00), Store(ModeResult));
+        PcEmulatorSession session = RunRom(program, rom);
+
+        Assert.Equal(640, session.FrameWidth);
+        Assert.Equal(400, session.FrameHeight);
+        uint[] picture = Picture(session);
+        Assert.Equal(White, picture[40 * 640 + 20]);     // PEL (10,20) is 2x2 dots
+        Assert.Equal(White, picture[41 * 640 + 21]);
+        Assert.Equal(0xFFAA0000u, picture[398 * 640 + 638]);
+        Assert.Equal(Black, picture[0]);                  // cleared by the mode set
+        Assert.Equal(4 + 4, picture.Count(pixel => pixel != Black));   // the two PELs only
+        Assert.Equal(0x0F, session.ReadMemory(PixelResult, 1)[0]);
+        Assert.Equal(0x00, session.ReadMemory(PixelResult2, 1)[0]);
+        Assert.Equal([0x13, 40], session.ReadMemory(ModeResult, 2));   // AL = mode, AH = columns
+        Assert.Equal([0x13], session.ReadMemory(0x449, 1));            // BDA mode 0040:0049
+    }
+
+    [Fact]
+    public void OptionRom_Mode11_Is480LinesWithPixelsFromInt10()
+    {
+        if (FindOptionRom() is not { } rom) return;
+        byte[] program = WithOptionRom(
+            Int10(0x0011),
+            Pixel(0x0C, 0x01, 0, 0),
+            Pixel(0x0C, 0x01, 639, 479),
+            Pixel(0x0C, 0x01, 8, 100), Pixel(0x0C, 0x00, 8, 100),    // set, then cleared
+            Pixel(0x0D, 0x00, 639, 479), Store(PixelResult),
+            Pixel(0x0D, 0x00, 638, 479), Store(PixelResult2),
+            Int10(0x0F00), Store(ModeResult));
+        PcEmulatorSession session = RunRom(program, rom);
+
+        Assert.Equal(480, session.FrameHeight);
+        uint[] picture = Picture(session);
+        Assert.Equal(White, picture[0]);
+        Assert.Equal(White, picture[479 * 640 + 639]);
+        Assert.Equal(Black, picture[1]);
+        Assert.Equal(Black, picture[100 * 640 + 8]);
+        Assert.Equal(2, picture.Count(pixel => pixel != Black));
+        Assert.Equal(0x01, session.ReadMemory(PixelResult, 1)[0]);
+        Assert.Equal(0x00, session.ReadMemory(PixelResult2, 1)[0]);
+        Assert.Equal([0x11, 80], session.ReadMemory(ModeResult, 2));
+    }
+
+    [Fact]
+    public void OptionRom_PassesOtherModesAndCalls_OnToThePreviousInt10_AndPutsTheTextRegistersBack()
+    {
+        if (FindOptionRom() is not { } rom) return;
+        byte[] program = WithOptionRom(
+            Int10(0x0013),
+            Int10(0x0003),                            // the BIOS gets it; before that the ROM clears 3DDh and index 10h (else 13h would stay)
+            Store(PixelResult),                       // AX on return: the stand-in left it alone
+            Poke(0xB800, 0, 'A'), Poke(0xB800, 1, 0x07),
+            Int10(0x1234));                           // an AH the ROM does not know goes on as well
+        PcEmulatorSession session = RunRom(program, rom);
+
+        Assert.Equal(0x1234, session.ReadMemory(Int10Seen, 2) is [var low, var high] ? low | high << 8 : -1);
+        Assert.Equal(400, session.FrameHeight);
+        Assert.StartsWith("A", session.ReadScreenText(), StringComparison.Ordinal);   // text mode again: the B8000h window is shown as characters
     }
 }

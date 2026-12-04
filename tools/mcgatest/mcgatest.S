@@ -1,9 +1,10 @@
 # mcgatest - MCGA video test (IBM PS/2 Model 25/30) as a bootable floppy, no DOS. GNU as, 8086 instructions only.
 #
-# Boot sector (7C00h) loads 8 more sectors to 7E00h with INT 13h AH=02h, then shows five screens, advanced with INT 16h:
+# Boot sector (7C00h) loads 8 more sectors to 7E00h with INT 13h AH=02h, then shows seven screens, advanced with INT 16h:
 #   1 text 80x25 (mode 3, INT 10h)    2 CGA 320x200x4 (mode 4, INT 10h)    3 CGA 640x200x2 (mode 6, INT 10h)
 #   4 MCGA mode 11h 640x480x2         5 MCGA mode 13h 320x200x256
-# Modes 11h and 13h are set straight through the ports (the XT BIOS of the machine has no INT 10h for them). Register
+#   6 MCGA mode 11h through INT 10h (needs the option ROM of tools/mcgabios)    7 MCGA mode 13h through INT 10h (same)
+# Screens 4 and 5: modes 11h and 13h are set straight through the ports (the XT BIOS of the machine has no INT 10h for them). Register
 # source: IBM PS/2 Model 25 Technical Reference (Jun 1987), "Video Subsystem" (TR page numbers 1-xx below):
 #   mode 11h: memory controller index 10h (3D4h/3D5h) = 1Ah, 3D8h = 18h, 3D9h = 3Fh   (TR 1-49, 1-50, Fig. 1-50)
 #   mode 13h: index 10h = 19h, 3DDh = 04h, 3D8h = 08h, 3D9h = 30h                      (TR 1-49, 1-56, Fig. 1-49)
@@ -68,15 +69,15 @@ show:
         int     0x16                    # wait for a key
         cmp     al, '1'
         jb      nxt
-        cmp     al, '5'
+        cmp     al, '7'
         ja      nxt
-        sub     al, '1'                 # keys 1-5 jump to a screen
+        sub     al, '1'                 # keys 1-7 jump to a screen
         xor     ah, ah
         mov     word ptr [cur], ax
         jmp     show
 nxt:    mov     ax, word ptr [cur]
         inc     ax
-        cmp     ax, 5
+        cmp     ax, 7
         jb      1f
         xor     ax, ax
 1:      mov     word ptr [cur], ax
@@ -467,8 +468,85 @@ rect13:
         jnz     1b
         ret
 
+# ================= screens 6 and 7: modes 11h and 13h through INT 10h of the option ROM (tools/mcgabios) =================
+# Pixels by INT 10h AH=0Ch only. Same picture rules as screens 4 and 5: N white bars at the top left (N = screen number - 1), frame.
+        .macro BOX x, y, w, h, c
+        mov     word ptr [rx], \x
+        mov     word ptr [ry], \y
+        mov     word ptr [rw], \w
+        mov     word ptr [rh], \h
+        mov     word ptr [rc], \c
+        call    box
+        .endm
+
+scr_i11:
+        call    restore
+        mov     ax, 0x0011              # INT 10h AX=0011h: the option ROM sets TR Fig. 1-49/1-50 column 11
+        int     0x10
+        BOX     0, 0, 640, 2, 1
+        BOX     0, 478, 640, 2, 1
+        BOX     0, 0, 2, 480, 1
+        BOX     638, 0, 2, 480, 1
+        BOX     8, 4, 8, 6, 1
+        BOX     24, 4, 8, 6, 1
+        BOX     40, 4, 8, 6, 1
+        BOX     56, 4, 8, 6, 1
+        BOX     72, 4, 8, 6, 1
+        BOX     0, 239, 640, 1, 1       # geometry markers as on screen 4
+        BOX     319, 0, 1, 480, 1
+        ret
+
+scr_i13:
+        call    restore
+        mov     ax, 0x0013              # INT 10h AX=0013h: column 13, palette addresses 0-15 of Fig. 1-51
+        int     0x10
+        BOX     0, 0, 320, 2, 15
+        BOX     0, 198, 320, 2, 15
+        BOX     0, 0, 2, 200, 15
+        BOX     318, 0, 2, 200, 15
+        BOX     8, 4, 8, 6, 15
+        BOX     24, 4, 8, 6, 15
+        BOX     40, 4, 8, 6, 15
+        BOX     56, 4, 8, 6, 15
+        BOX     72, 4, 8, 6, 15
+        BOX     88, 4, 8, 6, 15
+        xor     si, si                  # 16 swatches, colour = palette address, 15x40 px at (32+16k, 40)
+1:      mov     ax, si
+        mov     cl, 4
+        shl     ax, cl
+        add     ax, 32
+        mov     word ptr [rx], ax
+        mov     word ptr [ry], 40
+        mov     word ptr [rw], 15
+        mov     word ptr [rh], 40
+        mov     word ptr [rc], si
+        push    si
+        call    box
+        pop     si
+        inc     si
+        cmp     si, 16
+        jb      1b
+        ret
+
+# box: filled rectangle by INT 10h AH=0Ch (rx, ry, rw, rh, rc); the ROM keeps every register but AX
+box:    mov     dx, word ptr [ry]
+        mov     si, word ptr [rh]
+1:      mov     cx, word ptr [rx]
+        mov     di, word ptr [rw]
+2:      mov     ax, word ptr [rc]
+        mov     ah, 0x0C
+        xor     bx, bx
+        int     0x10
+        inc     cx
+        dec     di
+        jnz     2b
+        inc     dx
+        dec     si
+        jnz     1b
+        ret
+
 # ================= data =================
-scrtab: .word   scr_text, scr_cga4, scr_cga6, scr_m11, scr_m13
+scrtab: .word   scr_text, scr_cga4, scr_cga6, scr_m11, scr_m13, scr_i11, scr_i13
 
 # segment, height, interleaved, kind, bars, left frame byte, right frame byte, words to clear
 p_cga4: .word   0xB800, 200, 1, 1, 1, 0xF0, 0x0F, 8192
@@ -496,8 +574,8 @@ pal16:  .byte   0x00,0x00,0x00, 0x00,0x00,0x2A, 0x00,0x2A,0x00, 0x00,0x2A,0x2A
         .byte   0x15,0x15,0x15, 0x15,0x15,0x3F, 0x15,0x3F,0x15, 0x15,0x3F,0x3F
         .byte   0x3F,0x15,0x15, 0x3F,0x15,0x3F, 0x3F,0x3F,0x15, 0x3F,0x3F,0x3F
 
-s_t1:   .asciz  "MCGA TEST 1/5 - TEXT 80x25 (MODE 3)"
-s_t2:   .asciz  "Any key: next screen. 1-5: jump (1 text, 2 CGA4, 3 CGA6, 4 MCGA 11h, 5 MCGA 13h)."
+s_t1:   .asciz  "MCGA TEST 1/7 - TEXT 80x25 (MODE 3)"
+s_t2:   .asciz  "Any key: next screen. 1-5: jump (1 text, 2 CGA4, 3 CGA6, 4 MCGA 11h, 5 MCGA 13h, 6-7 the same by INT 10h)."
 s_t3:   .asciz  "Graphics screens: number of white bars at top left = screen number - 1."
 s_fg:   .asciz  "FOREGROUND COLOUR "
 s_bg:   .asciz  "BACKGROUND COLOURS 0-F:"
