@@ -107,6 +107,8 @@ Autorski kod napisany od nowa (nie ma w nim niczego z poprzedniej iteracji poza 
 | AH=0Fh, AH=0Ch, AH=0Dh | w trybie 11h i 13h: tryb/kolumny/strona; zapis i odczyt piksela (bez XOR, poza ekranem ignorowane); w innych trybach dalej do BIOS-u |
 | wszystko inne | poprzedni INT 10h (`jmp far` z `0040:00F0`, obszar ICA w BDA, bo ROM nie ma pamięci zapisywalnej) |
 
+Init (skan ROM-ów GLaBIOS, far call `C000:0003`): ROM zachowuje flagi wywołującego (POST ma przerwania wyłączone, bez STI), ustawia bity 5-4 słowa wyposażenia `0040:0010` na 10b (SW1 z ROM-em mówi „EGA-like” = 00b, a GLaBIOS po skanie ROM-ów kończy beepem 33h, gdy bity są 00b: pusty ekran) i ustawia tryb 3 przez własne INT 10h. Test z prawdziwym GLaBIOS: `RealGlaBios_*` (baner i „Disk Boot Fail” z ROM-em i bez, oraz dyskietka ustawiająca tryb 13h/11h przez INT 10h).
+
 Nie ma: AH=01h-0Bh i 0Eh w trybach graficznych (kursor, przewijanie, znaki), stron, XOR pikseli, AH=10h (DAC) i AH=1Ah, generatora znaków (AH=11h). Testy (`PcMcgaPictureTests.OptionRom_*`): program 8086 w sesji `ibm-ps2-30` ustawia tryb przez INT 10h, rysuje piksele przez AH=0Ch, a test sprawdza obraz 640x400 / 640x480, kolory, odczyt AH=0Dh, AH=0Fh i przekazanie AX=0003h oraz nieznanego AH do poprzedniego INT 10h; bez pliku ROM-u testy nic nie robią (ROM budowany ręcznie). Na żywo w aplikacji NIE sprawdzone: ekrany 6 i 7 `mcgatest` używają tego ROM-u.
 
 ## CGA 6 w `mcgatest` był szary (wyjaśnione)

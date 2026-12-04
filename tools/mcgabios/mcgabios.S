@@ -52,6 +52,7 @@
 _start:
         .byte   0x55, 0xAA, 4           # signature, length in blocks of 512 B (4 = 2 KB; the last byte makes the sum 0)
 # ---- init (the BIOS calls C000:0003) ----
+        pushf                           # the BIOS scans during POST with interrupts off: keep the caller's flag (no STI here)
         push    ax
         push    dx
         push    ds
@@ -72,11 +73,15 @@ _start:
         cli
         mov     word ptr [0x40], offset int10
         mov     word ptr [0x42], cs
-        sti
+        and     byte ptr [0x410], 0xCF  # equipment word 0040:0010 bits 5-4 = 10b (80x25 colour). SW1 says EGA-like (00b), and GLaBIOS stops with
+        or      byte ptr [0x410], 0x20  # a beep code (33h, after its ROM scan at E26A) when the bits are still 00b: a video ROM must set them
+        mov     ax, 3                   # and, like every video option ROM, leave a text mode: GLaBIOS skips its own mode set when SW1 says EGA-like
+        int     0x10
 1:      pop     es
         pop     ds
         pop     dx
         pop     ax
+        popf
         retf
 
 # ================= INT 10h =================

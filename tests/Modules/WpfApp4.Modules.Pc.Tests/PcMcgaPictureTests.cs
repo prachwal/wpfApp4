@@ -368,4 +368,85 @@ public sealed class PcMcgaPictureTests : IDisposable
         Assert.Equal(400, session.FrameHeight);
         Assert.StartsWith("A", session.ReadScreenText(), StringComparison.Ordinal);   // text mode again: the B8000h window is shown as characters
     }
+
+    private static string? FindLocalRom(string relative)
+    {
+        for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        {
+            string candidate = Path.Combine(directory.FullName, "roms", relative);
+            if (File.Exists(candidate)) return candidate;
+        }
+
+        return null;
+    }
+
+    private PcEmulatorSession RealGlaBios(string glabios, string? optionRom)
+    {
+        PcEmulatorSession session = new(name => name == PcEmulatorSession.BiosFile ? glabios : name == PcEmulatorSession.McgaOptionRomFile ? optionRom : null);
+        _sessions.Add(session);
+        Assert.True(session.SetConfiguration(PcPresets.All.Single(item => item.Id == "ibm-ps2-30")));
+        return session;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RealGlaBios_WithAndWithoutTheOptionRom_ReachesTheBannerAndDiskBootFail(bool withOptionRom)
+    {
+        string? glabios = FindLocalRom(Path.Combine("ibm-pc-5150", PcEmulatorSession.BiosFile));
+        string? rom = FindOptionRom();
+        if (glabios is null || withOptionRom && rom is null) return;   // skipped: the ROMs are local only
+
+        PcEmulatorSession session = RealGlaBios(glabios, withOptionRom ? rom : null);
+        string screen = string.Empty;
+        for (int frame = 0; frame < 3_000 && !screen.Contains("Disk Boot Fail", StringComparison.Ordinal); frame++)
+        {
+            _ = session.StepFrame();
+            if (frame % 10 == 0) screen = session.ReadScreenText();
+        }
+
+        Assert.Contains("GLaBIOS", screen, StringComparison.Ordinal);
+        Assert.Contains("Disk Boot Fail", screen, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Regression: with the option ROM fitted GLaBIOS used to stop at a beep code with a blank screen, because the ROM left the equipment word video bits
+    /// (0040:0010 bits 5-4) at 00b, which GLaBIOS treats as "no video" after its ROM scan, and because the init enabled interrupts (STI) in the middle of POST.
+    /// Now a boot sector on a floppy sets the mode through INT 10h of the ROM and draws a pixel.
+    /// </summary>
+    [Theory]
+    [InlineData(0x13, 400)]
+    [InlineData(0x11, 480)]
+    public void RealGlaBios_WithTheOptionRom_BootsAFloppyThatSetsAMcgaModeThroughInt10(int mode, int lines)
+    {
+        string? glabios = FindLocalRom(Path.Combine("ibm-pc-5150", PcEmulatorSession.BiosFile));
+        if (glabios is null || FindOptionRom() is not { } rom) return;   // skipped: the ROMs are local only
+
+        byte[] image = new byte[737280];
+        byte[] code =
+        [
+            .. Int10(mode),                                          // AX = 0013h or 0011h
+            .. Pixel(0x0C, mode == 0x13 ? 0x0F : 0x01, 10, 20),       // white pixel at (10,20)
+            0xEB, 0xFE,                                              // jmp $
+        ];
+        code.CopyTo(image, 0);
+        image[510] = 0x55;
+        image[511] = 0xAA;
+        string disk = Path.Combine(_folder, "boot.img");
+        File.WriteAllBytes(disk, image);
+        PcEmulatorSession session = RealGlaBios(glabios, rom);
+        Assert.True(session.InsertDisk(disk, 0));
+
+        int white = mode == 0x13 ? 40 * 640 + 20 : 20 * 640 + 10;     // mode 13h: PEL is 2x2 dots
+        for (int frame = 0; frame < 3_000; frame++)
+        {
+            _ = session.StepFrame();
+            if (frame % 20 == 0 && session.FrameHeight == lines && Picture(session)[white] == White) break;
+        }
+
+        Assert.Equal(lines, session.FrameHeight);
+        uint[] picture = Picture(session);
+        Assert.Equal(White, picture[white]);
+        Assert.Equal(mode == 0x13 ? 4 : 1, picture.Count(pixel => pixel == White));
+    }
 }
