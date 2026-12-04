@@ -420,6 +420,32 @@ public sealed class PcHardwareMapperTests
     }
 
     [Fact]
+    public void Generic386Preset_StartsInFull_WithTheSoundBlasterJumpersMapped()
+    {
+        var check = PcStartCheck.Run(Preset("generic-pc-386"));
+
+        Assert.True(check.CanStart, string.Join(", ", check.InvalidCodes.Concat(check.Gaps)));
+        Assert.DoesNotContain(PcMappingGaps.Jumpers, check.Gaps);
+        Assert.Equal(new SoundBlasterConfig(0x220, 5, 1), check.Mapping!.Pc386!.SoundBlasterJumpers); // the preset sets IRQ 5
+    }
+
+    [Fact]
+    public void SoundBlasterJumpers_AreMappedOnAtBoards_AndStayAGapOnTheXt()
+    {
+        var preset = Preset("generic-pc-386");
+        var components = preset.Components.Select(item => item.ComponentId != CardIds.SoundBlaster ? item : item with
+        {
+            Settings = new Dictionary<string, string> { ["port"] = "0x240", ["irq"] = "3", ["dma"] = "3" },
+        }).ToList();
+        var configured = preset with { Components = components };
+
+        Assert.Equal(new SoundBlasterConfig(0x240, 3, 3), PcHardwareMapper.SoundBlasterJumpers(configured));
+        Assert.DoesNotContain(PcMappingGaps.Jumpers, PcHardwareMapper.Gaps(configured, PcBoards.Generic386));
+        Assert.Null(PcHardwareMapper.SoundBlasterJumpers(preset with { Components = preset.Components.Where(item => item.ComponentId != CardIds.SoundBlaster).ToList() }));
+        Assert.Contains(PcMappingGaps.Jumpers, Map(Preset("ibm-pc-5150-sb")).Gaps); // PcBus keeps the fixed 220h / IRQ 7 / DMA 1 (lpt.port still differs there)
+    }
+
+    [Fact]
     public void Generic386Basic_HasNoGaps_AndTheCoprocessorIsOff()
     {
         var check = PcStartCheck.Run(PcModuleConfigurations.FindBasic("pc386-vga")!);

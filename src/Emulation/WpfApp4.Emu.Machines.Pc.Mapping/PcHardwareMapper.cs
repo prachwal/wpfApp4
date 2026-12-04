@@ -165,7 +165,8 @@ public static class PcHardwareMapper
         HerculesAdapter: configuration.Has(CardIds.Hercules),
         VgaAdapter: HasVga(configuration),
         SystemControlPortA: PcBoards.Ps2AtBoards.Contains(board.Key, StringComparer.OrdinalIgnoreCase),
-        Lpt1: HasAny(configuration, ParallelCards));
+        Lpt1: HasAny(configuration, ParallelCards),
+        SoundBlasterJumpers: SoundBlasterJumpers(configuration));
 
     /// <summary>Generic PC 386. The NE2000 maps to the card with the net-none backend (a hub or SLIRP attachment is stored, not connected: T16 stage 5); the CD-ROM (cd0) maps to the ATAPI drive; the 387 is off unless the coprocessor tile is placed.</summary>
     public static Pc386Hardware ToPc386(MachineConfiguration configuration, BoardSpec board, bool hardDiskImage = false, bool secondHardDiskImage = false) => new(
@@ -184,8 +185,16 @@ public static class PcHardwareMapper
         Lpt1: HasAny(configuration, ParallelCards),
         CdRom: Attached(configuration, DiskCards, "cd0", AttachmentIds.CdRomImage) is not null,
         Network: Network(configuration),
+        SoundBlasterJumpers: SoundBlasterJumpers(configuration),
         DriveAType: CmosFloppyType(Attachment(configuration, AtControllers, "driveA")),
         DriveBType: Attachment(configuration, AtControllers, "driveB") is { } b ? CmosFloppyType(b) : (byte)4);
+
+    /// <summary>Port, IRQ and DMA of the Sound Blaster from its jumpers (AT and 386 boards), or null without the card.</summary>
+    public static SoundBlasterConfig? SoundBlasterJumpers(MachineConfiguration configuration) =>
+        configuration.Find(CardIds.SoundBlaster) is { } card
+            ? new SoundBlasterConfig(PlacedSettings.Value(PcCards.SoundBlaster, "port", card.Settings), PlacedSettings.Value(PcCards.SoundBlaster, "irq", card.Settings),
+                PlacedSettings.Value(PcCards.SoundBlaster, "dma", card.Settings))
+            : null;
 
     /// <summary>
     /// The NE2000 of the configuration (port and IRQ from its jumpers, MAC from the <c>lan</c> attachment), or null without the card. The backend is always
@@ -251,7 +260,7 @@ public static class PcHardwareMapper
         // hdd-folder is mapped (the session shares the folder after the user's consent); a gap remains for what it cannot place:
         // no path, or drive D: on the XT-IDE card, which has one drive.
         Add(HardDiskFolders(configuration).Any(folder => folder.Path is null || (!at && folder.Point != "hd0")), PcMappingGaps.HardDiskFolder);
-        Add(!JumpersAreDefault(configuration, Processor(configuration, board) == "80386"), PcMappingGaps.Jumpers);
+        Add(!JumpersAreDefault(configuration, Processor(configuration, board) == "80386", at), PcMappingGaps.Jumpers);
         Add(!string.IsNullOrWhiteSpace(configuration.Parameter(BiosParameter)), PcMappingGaps.Bios);
         if (at)
             Add(configuration.Has(PcTileIds.Cassette) || Attached(configuration, ParallelCards, AttachmentIds.ParallelCovox) is not null
@@ -285,16 +294,16 @@ public static class PcHardwareMapper
         _ => 2,
     };
 
-    private static bool JumpersAreDefault(MachineConfiguration configuration, bool ne2000Mapped)
+    private static bool JumpersAreDefault(MachineConfiguration configuration, bool ne2000Mapped, bool soundBlasterMapped)
     {
         foreach (var item in configuration.Components)
         {
             if (item.Settings is null || item.Settings.Count == 0) continue;
             var card = PcCards.All.FirstOrDefault(c => string.Equals(c.Id, item.ComponentId, StringComparison.OrdinalIgnoreCase));
             if (card is null) continue;
-            // Hdc "rom" is expressed by XtIdeRomAddress and the NE2000 port and IRQ by Pc386Hardware.Network (386 board); every other non-default jumper is not.
+            // Hdc "rom" is expressed by XtIdeRomAddress and the NE2000 port and IRQ by Pc386Hardware.Network (386 board), the Sound Blaster jumpers by SoundBlasterJumpers (AT and 386 boards); every other non-default jumper is not.
             foreach (var jumper in card.JumperList)
-                if (!(card.Id == CardIds.Hdc && jumper.Key == "rom") && !(ne2000Mapped && card.Id == CardIds.Ne2000) && PlacedSettings.Chosen(jumper, item.Settings).Value != jumper.Default)
+                if (!(card.Id == CardIds.Hdc && jumper.Key == "rom") && !(ne2000Mapped && card.Id == CardIds.Ne2000) && !(soundBlasterMapped && card.Id == CardIds.SoundBlaster) && PlacedSettings.Chosen(jumper, item.Settings).Value != jumper.Default)
                     return false;
         }
         return true;

@@ -32,7 +32,8 @@ public static class PcAtMachine
             ramBytes: hardware.RamBytes, profile: profile.Name, cmosStorageDirectory: hardware.CmosDirectory, cpuClockHz: clockHz,
             bios: biosBytes, egaAdapter: hardware.EgaAdapter, egaBios: egaBios, adLib: hardware.AdLib, soundBlaster: hardware.SoundBlaster,
             com1: hardware.Com1, serialMouse: hardware.SerialMouse, ps2Mouse: hardware.Ps2Mouse, mdaAdapter: hardware.MdaAdapter,
-            herculesAdapter: hardware.HerculesAdapter, vgaAdapter: hardware.VgaAdapter, systemControlPortA: hardware.SystemControlPortA, lpt1: hardware.Lpt1);
+            herculesAdapter: hardware.HerculesAdapter, vgaAdapter: hardware.VgaAdapter, systemControlPortA: hardware.SystemControlPortA, lpt1: hardware.Lpt1,
+            soundBlasterJumpers: hardware.SoundBlasterJumpers);
         // Typ z napędu A (360 KB / 1,2 MB / 720 KB / 1,44 MB); płyty PS/2 z planar-fdc-144 mają zawsze 1,44 MB.
         var planar144 = profile.Board?.Planar?.Contains("planar-fdc-144", StringComparer.Ordinal) == true;
         var floppyType = planar144 ? (byte)4 : hardware.DriveAType;
@@ -118,6 +119,7 @@ public static class PcAtMachine
 /// <param name="Ps2Mouse">Mysz PS/2 na porcie pomocniczym 8042 (IRQ12).</param>
 /// <param name="AdLib">Karta AdLib (OPL2 pod 388h/389h).</param>
 /// <param name="SoundBlaster">Sound Blaster 2.0 (220h, IRQ 7, DMA 1); zawiera AdLib.</param>
+/// <param name="SoundBlasterJumpers">Port, IRQ i DMA karty Sound Blaster (zworki); null = 220h, IRQ 7, DMA 1.</param>
 /// <param name="Com1">Karta szeregowa COM1 (3F8h, IRQ 4).</param>
 /// <param name="SerialMouse">Mysz Microsoft na COM1 (wymaga <see cref="Com1"/>).</param>
 /// <param name="SecondHardDisk">Drugi dysk (D:) na kontrolerze WD1003: bity 0–3 CMOS 12h.</param>
@@ -128,7 +130,8 @@ public static class PcAtMachine
 public sealed record PcAtHardware(int RamBytes = 2 * 1024 * 1024, bool ExactTiming = false, bool EgaAdapter = true, bool DriveB = true,
     bool HardDiskInstalled = false, string? CmosDirectory = null, bool Coprocessor = false, byte DriveAType = 2, byte? DriveBType = null,
     bool SecondHardDisk = false, bool AdLib = false, bool SoundBlaster = false, bool Com1 = false, bool SerialMouse = false,
-    bool Ps2Mouse = false, bool MdaAdapter = false, bool HerculesAdapter = false, bool VgaAdapter = false, bool SystemControlPortA = false, bool Lpt1 = false)
+    bool Ps2Mouse = false, bool MdaAdapter = false, bool HerculesAdapter = false, bool VgaAdapter = false, bool SystemControlPortA = false, bool Lpt1 = false,
+    SoundBlasterConfig? SoundBlasterJumpers = null)
 {
     public static PcAtHardware Default { get; } = new();
 }

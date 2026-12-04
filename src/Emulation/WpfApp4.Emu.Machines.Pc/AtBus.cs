@@ -56,7 +56,7 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
     public AtBus(int ramBytes = 2 * 1024 * 1024, string? profile = null, string? cmosStorageDirectory = null, long cpuClockHz = 6_000_000,
         ReadOnlyMemory<byte>? bios = null, bool egaAdapter = true, ReadOnlyMemory<byte>? egaBios = null, bool adLib = false,
         bool soundBlaster = false, bool com1 = false, bool serialMouse = false, bool ps2Mouse = false, bool mdaAdapter = false, bool herculesAdapter = false,
-        bool vgaAdapter = false, bool systemControlPortA = false, bool lpt1 = false, bool cdRom = false, Ne2000Config? ne2000 = null)
+        bool vgaAdapter = false, bool systemControlPortA = false, bool lpt1 = false, bool cdRom = false, Ne2000Config? ne2000 = null, SoundBlasterConfig? soundBlasterJumpers = null)
     {
         if (vgaAdapter && !egaAdapter) throw new ArgumentException("Karta VGA zastępuje EGA; wymaga egaAdapter.", nameof(vgaAdapter));
         ArgumentOutOfRangeException.ThrowIfLessThan(ramBytes, MinRamBytes);
@@ -101,8 +101,10 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
         // Sound Blaster 2.0 zawiera OPL2, więc przy obu kartach działa jedna instancja (jak w PcBus).
         if (soundBlaster)
         {
-            SoundBlaster = new SoundBlaster(PcBus.SoundBlasterPort, PcMachine.ClockHz, new AtSoundBlasterDma(this, PcBus.SoundBlasterDmaChannel),
-                () => InterruptController.RequestIrq(PcBus.SoundBlasterIrq));
+            var sb = soundBlasterJumpers ?? new SoundBlasterConfig();
+            var sbIrq = sb.Irq == 2 ? 9 : sb.Irq; // the AT redirects the XT's IRQ 2 pin to IRQ 9
+            SoundBlaster = new SoundBlaster(sb.BasePort, PcMachine.ClockHz, new AtSoundBlasterDma(this, sb.Dma),
+                () => InterruptController.RequestIrq(sbIrq));
             AdLib = SoundBlaster;
         }
         else if (adLib) AdLib = new AdLibOpl2(PcMachine.ClockHz);

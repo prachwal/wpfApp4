@@ -30,3 +30,6 @@ public sealed record PcHardware(bool DriveB = true, int RamKb = 640, bool ExactT
 {
     public static PcHardware Full { get; } = new();
 }
+
+/// <summary>Sound Blaster jumpers as fitted on the card (SB 2.0 manual: base 220h or 240h, IRQ 2/3/5/7, 8-bit DMA 0/1/3). IRQ 2 is wired to IRQ 9 on an AT (the cascade line). Used by the AT and 386 boards.</summary>
+public sealed record SoundBlasterConfig(int BasePort = 0x220, int Irq = 7, int Dma = 1);

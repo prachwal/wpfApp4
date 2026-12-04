@@ -40,7 +40,7 @@ public static class Pc386Machine
             ramBytes: hardware.RamBytes, profile: profile.Name, cmosStorageDirectory: hardware.CmosDirectory, cpuClockHz: clockHz,
             bios: biosBytes, egaAdapter: hardware.EgaAdapter, egaBios: videoBios, adLib: hardware.AdLib, soundBlaster: hardware.SoundBlaster,
             com1: hardware.Com1, serialMouse: hardware.SerialMouse, ps2Mouse: hardware.Ps2Mouse, vgaAdapter: hardware.VgaAdapter,
-            systemControlPortA: true, lpt1: hardware.Lpt1, cdRom: hardware.CdRom, ne2000: hardware.Network); // port 92h (fast A20) is on every 386 chipset board
+            systemControlPortA: true, lpt1: hardware.Lpt1, cdRom: hardware.CdRom, ne2000: hardware.Network, soundBlasterJumpers: hardware.SoundBlasterJumpers); // port 92h (fast A20) is on every 386 chipset board
         bus.Cmos.SetFloppyDriveTypes(hardware.DriveAType, hardware.DriveB ? hardware.DriveBType : (byte)0);
         if (hardware.DriveB) bus.Fdc.SetEightyTrackDrive(1, hardware.DriveBType >= 2);
         bus.Fdc.SetEightyTrackDrive(0, hardware.DriveAType >= 2);
@@ -97,11 +97,12 @@ public static class Pc386Machine
 /// <param name="Coprocessor">80387 (CR0.ET, IRQ13, ports F0h/F1h, CMOS 14h bit 1); off by default, switched on in the configurator.</param>
 /// <param name="CdRom">ATAPI CD-ROM drive on the secondary IDE channel (170h, IRQ 15); off by default, it costs nothing while off.</param>
 /// <param name="Network">NE2000 network card (port, IRQ, MAC, backend); null = no card, which costs nothing. The backend is <c>net-none</c> so far (T16 stage 4).</param>
+/// <param name="SoundBlasterJumpers">Port, IRQ and DMA of the Sound Blaster card; null = 220h, IRQ 7, DMA 1.</param>
 /// <param name="DriveAType">CMOS 10h type of drive A (1 = 360 KB, 2 = 1.2 MB, 3 = 720 KB, 4 = 1.44 MB).</param>
 public sealed record Pc386Hardware(int RamBytes = 16 * 1024 * 1024, bool EgaAdapter = true, bool VgaAdapter = false, bool DriveB = true,
     string? CmosDirectory = null, bool HardDiskInstalled = false, bool SecondHardDisk = false, bool Coprocessor = false,
     bool AdLib = false, bool SoundBlaster = false, bool Com1 = false, bool SerialMouse = false, bool Ps2Mouse = false, bool Lpt1 = false,
-    byte DriveAType = 2, byte DriveBType = 4, bool CdRom = false, Ne2000Config? Network = null)
+    byte DriveAType = 2, byte DriveBType = 4, bool CdRom = false, Ne2000Config? Network = null, SoundBlasterConfig? SoundBlasterJumpers = null)
 {
     public static Pc386Hardware Default { get; } = new();
 }
