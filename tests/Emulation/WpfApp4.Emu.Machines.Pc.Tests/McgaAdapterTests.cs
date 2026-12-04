@@ -191,6 +191,23 @@ public sealed class McgaAdapterTests
     }
 
     [Fact]
+    public void Mode6_AsACgaBiosSetsIt_IsGrey_AndWithTheTableValue18h_UsesTheBorderColour()
+    {
+        // GLaBIOS (CGA code) sets mode 6 with 3D8h = 1Eh, 3D9h = 3Fh. On the MCGA 3D8h bit 2 is B&W (TR 1-54): foreground = palette address 07h (grey 2Ah),
+        // not the border colour 0Fh. The MCGA BIOS value is 18h (Figure 1-49, column 6), which gives the 3D9h colour.
+        var mcga = new McgaAdapter();
+        SetMode(mcga, 0x1E, 0x3F, 0x18);
+        mcga.WriteMemory(0xB8000, 0x80);
+
+        Frame(mcga)[0].Should().Be(0x07);
+        mcga.Out(0x3D8, 0x18);
+        Frame(mcga)[0].Should().Be(0x0F);
+        var palette = new uint[McgaAdapter.DacEntries];
+        mcga.CopyDacPaletteTo(palette);
+        palette[0x0F].Should().Be(0xFFFFFFFFu);   // Figure 1-51: address 0Fh = 3Fh,3Fh,3Fh
+    }
+
+    [Fact]
     public void Mode6_UsesInterleavedScanLinesAtB8000()
     {
         var mcga = new McgaAdapter();

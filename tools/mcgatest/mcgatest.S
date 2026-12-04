@@ -186,6 +186,9 @@ scr_cga6:
         call    restore
         mov     ax, 6                   # INT 10h mode 6: 3D8h bit 4 (TR 1-54)
         int     0x10
+        mov     dx, 0x3D8               # the CGA BIOS writes 1Eh: 3D8h bit 2 is B&W on the MCGA, foreground would be palette address 07h
+        mov     al, 0x18                # (grey, TR 1-54). TR Fig. 1-49 column 6: 3D8h = 18h, so the foreground is the 3D9h colour (white)
+        out     dx, al
         mov     si, offset p_cga6
         call    setp
         jmp     draw1
