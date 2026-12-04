@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <NoWarn>$(NoWarn);CA1707</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="FluentAssertions" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Moq" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="coverlet.collector" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="FluentAssertions" />
+    <Using Include="Moq" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Emulation\WpfApp4.Emu.Cpu.I80386\WpfApp4.Emu.Cpu.I80386.csproj" />
+    <ProjectReference Include="..\..\..\src\Emulation\WpfApp4.Emu.Cpu.I8086\WpfApp4.Emu.Cpu.I8086.csproj" />
+    <ProjectReference Include="..\..\..\src\Emulation\WpfApp4.Emu.Runtime\WpfApp4.Emu.Runtime.csproj" />
+    <ProjectReference Include="..\..\..\src\Emulation\WpfApp4.Emu.Machines.Pc\WpfApp4.Emu.Machines.Pc.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="80386-errata-exclusions.txt;80386-revocation_list.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

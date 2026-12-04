@@ -1,0 +1,12 @@
+# Local exclusions for the pinned 386EX corpus at commit 459d49fbe6280e9ed46fee887b58dacd9cb880ab.
+# Intel386 EX Specification Update, erratum 7: IDIV overflow may fail to raise interrupt 0 and produce an incorrect quotient.
+# These are the nine observed 8-bit signed-overflow vectors matching that documented symptom.
+F6.7.MOO.gz#469
+F6.7.MOO.gz#516
+F6.7.MOO.gz#850
+F6.7.MOO.gz#1265
+F6.7.MOO.gz#1754
+F6.7.MOO.gz#2348
+67F6.7.MOO.gz#375
+67F6.7.MOO.gz#460
+67F6.7.MOO.gz#516

@@ -21,6 +21,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\Emulation\WpfApp4.Emu.Cpu.I8086\WpfApp4.Emu.Cpu.I8086.csproj" />
+    <ProjectReference Include="..\..\..\src\Emulation\WpfApp4.Emu.Cpu.I80386\WpfApp4.Emu.Cpu.I80386.csproj" />
+    <ProjectReference Include="..\..\..\src\Emulation\WpfApp4.Emu.Runtime\WpfApp4.Emu.Runtime.csproj" />
+    <ProjectReference Include="..\..\..\src\Emulation\WpfApp4.Emu.Machines.Pc\WpfApp4.Emu.Machines.Pc.csproj" />
   </ItemGroup>
 
 </Project>
