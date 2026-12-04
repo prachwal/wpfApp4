@@ -557,17 +557,17 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 },
                 ["required"] = new JsonArray("action")
             }),
-            BuildToolSchema("emulator_media", "Control floppy disk, IBM PC hard disk, cassette tape, cartridge and Microdrive slots on an active or named emulator (C64, Amstrad CPC, IBM PC, etc.).", new JsonObject
+            BuildToolSchema("emulator_media", "Control floppy disk, IBM PC hard disk, IBM PC 386 CD-ROM, cassette tape, cartridge and Microdrive slots on an active or named emulator (C64, Amstrad CPC, IBM PC, etc.).", new JsonObject
             {
                 ["type"] = "object",
                 ["properties"] = new JsonObject
                 {
                     ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502', 'apple1', 'cpm', 'trs80', 'pc' (IBM PC/XT), 'vic20', 'plus4', 'pet'). A second copy on the start page is 'vic20-2' and so on (see 'machines' in app_get_state); an action on a type that is not on the start page adds it, a read-only one (status, screenshot, serial_read, debug_inspect, debug_read_memory) is refused. Defaults to the active emulator view." },
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "disk_insert", "disk_eject", "tape_load", "tape_play", "tape_record", "tape_stop", "tape_rewind", "tape_eject", "cartridge_insert", "cartridge_eject", "microdrive_insert", "microdrive_eject", "microdrive_new", "microdrive_save", "microdrive_protect", "harddisk_insert", "harddisk_eject", "program_load") },
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "disk_insert", "disk_eject", "tape_load", "tape_play", "tape_record", "tape_stop", "tape_rewind", "tape_eject", "cartridge_insert", "cartridge_eject", "microdrive_insert", "microdrive_eject", "microdrive_new", "microdrive_save", "microdrive_protect", "harddisk_insert", "harddisk_eject", "cdrom_insert", "cdrom_eject", "program_load") },
                     ["loadAddress"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 65535, ["description"] = "program_load: RAM address for the raw program (console6502: below $8000; cpm: a .COM file at 256)." },
                     ["startAddress"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 65535, ["description"] = "program_load: start address; defaults to loadAddress." },
                     ["writeProtected"] = new JsonObject { ["type"] = "boolean", ["description"] = "microdrive_protect: set or clear the cartridge write protection. harddisk_insert: true opens the IBM PC hard disk read-only (default: writable)." },
-                    ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Absolute path to a disk (.dsk/.trd/.d64/.atr; cpm: a folder; IBM PC: a floppy image .img/.ima/.dsk/.raw of 160 KB to 1.44 MB (format from the file size), or a raw hard disk image for harddisk_insert), tape (.cdt/.tap/.t64), cartridge (.crt/.rom/.car) or Microdrive (.mdr) image." },
+                    ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Absolute path to a disk (.dsk/.trd/.d64/.atr; cpm: a folder; IBM PC: a floppy image .img/.ima/.dsk/.raw of 160 KB to 1.44 MB (format from the file size), or a raw hard disk image for harddisk_insert; Generic PC 386: a CD image for cdrom_insert, .iso or a raw MODE1/2352 .bin, read only so the same file may be in several machines), tape (.cdt/.tap/.t64), cartridge (.crt/.rom/.car) or Microdrive (.mdr) image." },
                     ["driveIndex"] = new JsonObject { ["type"] = "integer", ["default"] = 0, ["description"] = "Drive number. trs80: 0-3 (fit it first with set_expansion). IBM PC: 0 = A:, 1 = B: for disk_insert and disk_eject." }
                 },
                 ["required"] = new JsonArray("action")
@@ -723,6 +723,10 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 ? Require<IEmulatorHardDiskController>(controller).InsertHardDisk(filePath, GetOptionalBool(args, "writeProtected") != true)
                 : throw new ArgumentException("Parameter 'filePath' is required for harddisk_insert."),
             "harddisk_eject" => Require<IEmulatorHardDiskController>(controller).EjectHardDisk(),
+            "cdrom_insert" => !string.IsNullOrWhiteSpace(filePath)
+                ? Require<IEmulatorCdRomController>(controller).InsertCdRom(filePath)
+                : throw new ArgumentException("Parameter 'filePath' is required for cdrom_insert."),
+            "cdrom_eject" => Require<IEmulatorCdRomController>(controller).EjectCdRom(),
             "program_load" => ApplyProgramLoad(controller, filePath, GetOptionalInt(args, "loadAddress"), GetOptionalInt(args, "startAddress")),
             _ => throw new ArgumentException($"Unsupported emulator_media action '{action}'.")
         };
@@ -734,6 +738,8 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             instanceId = InstanceIdOf(controller),
             status = controller.GetStatus(),
             cartridgeInserted = (controller as IEmulatorCartridgeController)?.IsCartridgeInserted,
+            cdRom = (controller as IEmulatorCdRomController)?.CdRom is { } cd ? new { image = cd.ImageName, hasDisc = cd.HasDisc, removalPrevented = cd.RemovalPrevented, description = cd.Description } : null,
+            cdRomError = (controller as IEmulatorCdRomController)?.CdRomError,
             microdrives = (controller as IEmulatorMicrodriveController)?.Microdrives
                 .Select(d => new { driveIndex = d.Index, cartridge = d.CartridgeName, sectors = d.SectorCount, motorOn = d.IsMotorOn, writeProtected = d.IsWriteProtected, unsavedChanges = d.HasUnsavedChanges })
         };

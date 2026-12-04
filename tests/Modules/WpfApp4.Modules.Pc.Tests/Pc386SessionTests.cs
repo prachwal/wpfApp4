@@ -1,5 +1,8 @@
 using System.IO;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
+using WpfApp4.Emu.Machines.Pc.Configuration;
+using WpfApp4.Services;
 using WpfApp4.Modules.Pc.Services;
 using Xunit;
 
@@ -89,5 +92,111 @@ public sealed class Pc386SessionTests : IDisposable
         Assert.NotNull(session.ActiveConfiguration);
         Assert.True(session.IsHalted);
         Assert.Equal(0x12345678u, session.ReadRegisters().Single(r => r.Name == "EAX").Value);
+    }
+
+    private static void FitCdRom(PcEmulatorSession session)
+    {
+        Assert.True(session.SetConfiguration(WithCdRom(session.Configuration)));
+        session.Reset(); // a running machine keeps the drives it was built with
+    }
+
+    private static MachineConfiguration WithCdRom(MachineConfiguration configuration) => configuration with
+    {
+        Components = [.. configuration.Components.Select(item => item.ComponentId != CardIds.FdcHdcAt ? item : item with
+        {
+            Attachments = new Dictionary<string, PlacedAttachment>(item.Attachments!) { ["cd0"] = new(AttachmentIds.CdRomImage) },
+        })],
+    };
+
+    private string Iso(string name = "disc.iso")
+    {
+        string path = Path.Combine(_folder, name);
+        File.WriteAllBytes(path, new byte[4 * 2048]);
+        return path;
+    }
+
+    [Fact]
+    public void CdRom_IsAbsentFromTheBasicProfile_AndRefusedThere()
+    {
+        PcEmulatorSession session = Session();
+
+        Assert.False(session.HasCdRom);
+        Assert.Null(session.DescribeCdRom());
+        Assert.False(session.InsertCdRom(Iso()));
+        Assert.Equal(PcEmulatorSession.ErrorNoCdRom, session.LastError);
+    }
+
+    [Fact]
+    public void CdRom_InsertAndEject_ShowTheDiscAndTheMachineBuildsWithTheDrive()
+    {
+        PcEmulatorSession session = Session();
+        FitCdRom(session);
+        Assert.True(session.HasCdRom);
+        Assert.Equal(new EmulatorCdRom(null, false, false, null), session.DescribeCdRom());
+
+        Assert.True(session.InsertCdRom(Iso()));
+
+        EmulatorCdRom disc = session.DescribeCdRom()!;
+        Assert.Equal("disc.iso", disc.ImageName);
+        Assert.True(disc.HasDisc);
+        Assert.Contains("4 x 2048", disc.Description, StringComparison.Ordinal);
+        Assert.Contains(((IMediaHolder)session).MediaInUse, use => use is { Slot: PcEmulatorSession.CdRomSlot, Writable: false });
+
+        Assert.True(session.EjectCdRom());
+        Assert.False(session.DescribeCdRom()!.HasDisc);
+        Assert.DoesNotContain(((IMediaHolder)session).MediaInUse, use => use.Slot == PcEmulatorSession.CdRomSlot);
+    }
+
+    [Fact]
+    public void CdRom_SameFileInTwoMachines_IsAllowedBecauseItIsReadOnly_AndAWritingDriveStillConflicts()
+    {
+        PcEmulatorSession first = Session();
+        FitCdRom(first);
+        PcEmulatorSession second = Session();
+        FitCdRom(second);
+        string iso = Iso();
+
+        Assert.True(first.InsertCdRom(iso));
+        Assert.True(second.InsertCdRom(iso));
+        Assert.True(MediaLocks.IsTaken(first, "drive-a", iso, writable: true)); // a floppy drive that writes the same file is refused
+    }
+
+    [Fact]
+    public void CdRom_RefusesAMissingFile_AndAFileTooShortForASector()
+    {
+        PcEmulatorSession session = Session();
+        FitCdRom(session);
+
+        Assert.False(session.InsertCdRom(Path.Combine(_folder, "none.iso")));
+        Assert.Equal(PcEmulatorSession.ErrorCdFileMissing, session.LastError);
+        string tiny = Path.Combine(_folder, "tiny.iso");
+        File.WriteAllBytes(tiny, new byte[10]);
+        Assert.False(session.InsertCdRom(tiny));
+        Assert.False(session.DescribeCdRom()!.HasDisc);
+    }
+
+    [Fact]
+    public void CdRom_SurvivesARebuildOfTheMachine()
+    {
+        PcEmulatorSession session = Session();
+        FitCdRom(session);
+        Assert.True(session.InsertCdRom(Iso()));
+
+        session.StepFrame();
+        session.Reset();
+
+        Assert.True(session.DescribeCdRom()!.HasDisc);
+    }
+
+    [Fact]
+    public void CdRom_FirstUseMountsTheFirstIsoOfTheImageFolder()
+    {
+        PcEmulatorSession session = Session();
+        FitCdRom(session);
+        _ = Iso("b.iso");
+        _ = Iso("a.iso");
+
+        Assert.True(session.MountDefaultCdRom(_folder));
+        Assert.Equal("a.iso", session.DescribeCdRom()!.ImageName);
     }
 }

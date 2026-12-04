@@ -728,6 +728,30 @@ public sealed class McpServerTests
     }
 
     [Fact]
+    public async Task EmulatorMedia_CdRom_InsertsEjectsAndReportsTheDisc()
+    {
+        using McpServerHostedService server = CreateServer(emulator: new FakeEmulator());
+
+        (bool insertError, JsonObject inserted) = await CallToolAsync(server, "emulator_media", """{"action":"cdrom_insert","filePath":"disc.iso"}""");
+        Assert.False(insertError);
+        Assert.True(inserted["success"]!.GetValue<bool>());
+        Assert.Equal("disc.iso", inserted["cdRom"]!["image"]!.GetValue<string>());
+        Assert.True(inserted["cdRom"]!["hasDisc"]!.GetValue<bool>());
+
+        (bool refused, JsonObject reason) = await CallToolAsync(server, "emulator_media", """{"action":"cdrom_insert","filePath":"disc.txt"}""");
+        Assert.False(refused);
+        Assert.False(reason["success"]!.GetValue<bool>());
+        Assert.Equal("Not a CD image.", reason["cdRomError"]!.GetValue<string>());
+
+        (bool noPath, _) = await CallToolAsync(server, "emulator_media", """{"action":"cdrom_insert"}""");
+        Assert.True(noPath);
+
+        (bool ejectError, JsonObject ejected) = await CallToolAsync(server, "emulator_media", """{"action":"cdrom_eject"}""");
+        Assert.False(ejectError);
+        Assert.False(ejected["cdRom"]!["hasDisc"]!.GetValue<bool>());
+    }
+
+    [Fact]
     public async Task EmulatorMedia_CartridgeInsertAndEject_UsesCartridgeContract()
     {
         using McpServerHostedService server = CreateServer(emulator: new FakeEmulator());
@@ -973,6 +997,7 @@ public sealed class McpServerTests
         IEmulatorSpeedController,
         IEmulatorJoystickController,
         IEmulatorCartridgeController,
+        IEmulatorCdRomController,
         IEmulatorExpansionController,
         IEmulatorWiC64Status,
         IEmulatorRrNetStatus,
@@ -1153,6 +1178,23 @@ public sealed class McpServerTests
         public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire)
         {
             Joystick = (port, up, down, left, right, fire);
+            return true;
+        }
+
+        private string? _cdImage;
+        public EmulatorCdRom? CdRom => new(_cdImage, _cdImage is not null, false, null);
+        public string? CdRomError { get; private set; }
+
+        public bool InsertCdRom(string filePath)
+        {
+            CdRomError = filePath.EndsWith(".iso", StringComparison.Ordinal) ? null : "Not a CD image.";
+            if (CdRomError is null) _cdImage = filePath;
+            return CdRomError is null;
+        }
+
+        public bool EjectCdRom()
+        {
+            _cdImage = null;
             return true;
         }
 

@@ -137,4 +137,31 @@ public sealed class Pc386MachineTests(ITestOutputHelper output)
         output.WriteLine($"Pc386 Run 20 M cycles (JMP $ loop): best of 5 = {best:F1} ms, allocations {bytes} B");
         Assert.True(bytes < 4096, $"Run allocated {bytes} B");
     }
+
+    [Fact]
+    public void CdRom_ShouldAnswerOnTheSecondaryChannel_OnlyWhenFitted()
+    {
+        var without = Assert.IsType<AtBus>(Pc386Machine.Create(Profile, hardware: Pc386Hardware.Default with { CmosDirectory = AtTestSupport.TempCmosDirectory() }).Machine.Bus);
+        Assert.Null(without.CdController);
+        Assert.Equal(0xFF, without.In(0x177)); // nothing there, as before
+
+        var bus = Assert.IsType<AtBus>(Pc386Machine.Create(Profile, hardware: Pc386Hardware.Default with { CdRom = true, CmosDirectory = AtTestSupport.TempCmosDirectory() }).Machine.Bus);
+        Assert.NotNull(bus.CdController);
+        Assert.Equal(0x14, bus.In(0x174)); // the ATAPI signature on the secondary channel
+        Assert.Equal(0xEB, bus.In(0x175));
+    }
+
+    [Fact]
+    public void CdRom_IdentifyPacketDevice_ShouldWorkThroughTheBusWithWordAccessAndRaiseIrq15()
+    {
+        var bus = Assert.IsType<AtBus>(Pc386Machine.Create(Profile, hardware: Pc386Hardware.Default with { CdRom = true, CmosDirectory = AtTestSupport.TempCmosDirectory() }).Machine.Bus);
+        bus.Out(0x176, 0xA0);
+        bus.Out(0x177, 0xA1); // IDENTIFY PACKET DEVICE
+        Assert.NotEqual(0, bus.In(0x177) & 0x08);
+        Assert.Equal(0x8580, bus.InWord(0x170));
+        Assert.NotEqual(0, bus.InterruptController.Slave.RequestRegister & 0x80); // IRQ 15 = slave line 7
+
+        bus.Out(0x376, 0x04); // SRST
+        Assert.Equal(0x80, bus.In(0x376));
+    }
 }

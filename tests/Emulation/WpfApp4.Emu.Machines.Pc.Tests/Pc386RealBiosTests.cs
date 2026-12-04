@@ -1,5 +1,6 @@
 using WpfApp4.Emu.Cpu.I80386;
 using WpfApp4.Emu.Devices.Fdc;
+using WpfApp4.Emu.Media.Pc;
 using WpfApp4.Emu.Runtime.Profiles;
 using Xunit.Abstractions;
 
@@ -51,6 +52,29 @@ public sealed class Pc386RealBiosTests(ITestOutputHelper output)
 
         output.WriteLine(screen);
         Assert.Contains(@"A:\>",screen, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A bootable El Torito CD (local image, see <see cref="LocalCdIsoFactAttribute"/>) on the ATAPI drive: the Bochs BIOS finds it with IDENTIFY PACKET DEVICE and
+    /// reads the boot catalog with READ(10), starts the floppy image it holds and the guest reaches its start-up menu (msdos622.iso).
+    /// </summary>
+    [LocalCdIsoFact]
+    public void BochsBios_ShouldBootAnElToritoCdThroughTheAtapiDrive()
+    {
+        var (built, bus, _) = Build(new Pc386Hardware(CdRom: true));
+        bus.CdController!.SetMedia(IsoImage.Open(LocalCdIsoFactAttribute.Path!));
+        bus.Cmos.SetBootOrder(3, 1); // CD-ROM first, then the floppy (CMOS 3Dh, 3 = CD-ROM)
+        built.Machine.Reset();
+        var screen = string.Empty;
+        for (long total = 0; total < 1_200_000_000 && !screen.Contains("Press any key", StringComparison.Ordinal); total += 20_000_000)
+        {
+            for (long chunk = 0; chunk < 20_000_000; chunk += 200_000) built.Machine.Run(200_000, CancellationToken.None);
+            screen = ScreenText(bus);
+        }
+
+        output.WriteLine(screen);
+        Assert.DoesNotContain("No bootable device", screen, StringComparison.Ordinal);
+        Assert.Contains("MS-DOS 6.22 StartUp", screen, StringComparison.Ordinal); // the menu of msdos622.iso, read from the disc through ATAPI
     }
 
     private static string ScreenText(AtBus bus)

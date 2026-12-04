@@ -2693,6 +2693,11 @@
   <data name="Pc_Gap_coprocessor" xml:space="preserve"><value>the 8087 coprocessor on an XT board</value></data>
   <data name="Pc_Gap_at-peripherals" xml:space="preserve"><value>cassette, Covox, printer or game port on an AT board</value></data>
   <data name="Pc_Gap_network" xml:space="preserve"><value>the network card</value></data>
+  <data name="Pc_CdHeader" xml:space="preserve"><value>CD-ROM drive</value></data>
+  <data name="Pc_NoCd" xml:space="preserve"><value>No disc</value></data>
+  <data name="Pc_CdFilter" xml:space="preserve"><value>CD-ROM image (*.iso;*.bin)|*.iso;*.bin|All files (*.*)|*.*</value></data>
+  <data name="Pc_Error_NoCdRom" xml:space="preserve"><value>This machine has no CD-ROM drive (add a cdrom-image to cd0).</value></data>
+  <data name="Pc_Error_CdFileMissing" xml:space="preserve"><value>The CD image file was not found.</value></data>
   <data name="Pc_Gap_cdrom" xml:space="preserve"><value>the CD-ROM drive</value></data>
   <data name="Pc_HostFolderConsent" xml:space="preserve"><value>Share the host folder with the guest (the machine can write to it)</value></data>
   <data name="Pc_HostFolder_NoConsent" xml:space="preserve"><value>A host folder is set in the configuration. It is not shown to the machine until you tick the box.</value></data>

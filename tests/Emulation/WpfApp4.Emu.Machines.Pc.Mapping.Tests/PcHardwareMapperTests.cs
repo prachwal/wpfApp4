@@ -364,7 +364,7 @@ public sealed class PcHardwareMapperTests
     }
 
     [Fact]
-    public void Generic386_MapsToItsOwnRecord_WithNetworkAndCdRomStillGaps()
+    public void Generic386_MapsToItsOwnRecord_WithTheCdRomMappedAndOnlyTheNetworkAGap()
     {
         var mapping = Map(Preset("generic-pc-386"));
 
@@ -378,7 +378,9 @@ public sealed class PcHardwareMapperTests
         Assert.True(hardware.Coprocessor); // the preset places the coprocessor tile; without it the 387 stays off
         Assert.Equal(20_000_000, mapping.ClockHz);
         Assert.Contains(PcMappingGaps.Network, mapping.Gaps);
-        Assert.Contains(PcMappingGaps.CdRom, mapping.Gaps);
+        Assert.True(hardware.CdRom); // cd0 holds a cdrom-image: the ATAPI drive is fitted
+        Assert.DoesNotContain(PcMappingGaps.CdRom, mapping.Gaps);
+        Assert.Contains(PcMappingGaps.Network, mapping.Gaps); // stage 4 closes it
     }
 
     [Fact]
@@ -461,5 +463,20 @@ public sealed class PcHardwareMapperTests
     {
         foreach (var preset in PcPresets.All)
             Assert.NotNull(Map(preset));
+    }
+
+    [Fact]
+    public void CdRomOnAnotherBoard_IsStillAGap_BecauseOnlyThe386HasTheAtapiDrive()
+    {
+        var at = PcModuleConfigurations.FindBasic("pc5170-ega")!;
+        var withCd = at with
+        {
+            Components = [.. at.Components.Select(item => item.ComponentId != CardIds.FdcHdcAt ? item : item with
+            {
+                Attachments = new Dictionary<string, PlacedAttachment>(item.Attachments!) { ["cd0"] = new(AttachmentIds.CdRomImage) },
+            })],
+        };
+
+        Assert.Contains(PcMappingGaps.CdRom, Map(withCd).Gaps);
     }
 }

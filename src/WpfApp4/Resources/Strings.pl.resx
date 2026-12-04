@@ -2693,6 +2693,11 @@
   <data name="Pc_Gap_coprocessor" xml:space="preserve"><value>koprocesora 8087 na płycie XT</value></data>
   <data name="Pc_Gap_at-peripherals" xml:space="preserve"><value>kasety, Covoxa, drukarki ani portu gier na płycie AT</value></data>
   <data name="Pc_Gap_network" xml:space="preserve"><value>karty sieciowej</value></data>
+  <data name="Pc_CdHeader" xml:space="preserve"><value>Napęd CD-ROM</value></data>
+  <data name="Pc_NoCd" xml:space="preserve"><value>Brak płyty</value></data>
+  <data name="Pc_CdFilter" xml:space="preserve"><value>Obraz CD-ROM (*.iso;*.bin)|*.iso;*.bin|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="Pc_Error_NoCdRom" xml:space="preserve"><value>Ta maszyna nie ma napędu CD-ROM (dodaj cdrom-image na złączu cd0).</value></data>
+  <data name="Pc_Error_CdFileMissing" xml:space="preserve"><value>Nie znaleziono pliku obrazu CD.</value></data>
   <data name="Pc_Gap_cdrom" xml:space="preserve"><value>napędu CD-ROM</value></data>
   <data name="Pc_HostFolderConsent" xml:space="preserve"><value>Udostępnij folder hosta maszynie (maszyna może do niego zapisywać)</value></data>
   <data name="Pc_HostFolder_NoConsent" xml:space="preserve"><value>Konfiguracja wskazuje folder hosta. Maszyna go nie widzi, dopóki nie zaznaczysz pola.</value></data>

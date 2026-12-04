@@ -1,7 +1,11 @@
 using System.IO;
+using Microsoft.Extensions.Logging;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Devices.Fdc;
+using WpfApp4.Emu.Devices.Pc;
 using WpfApp4.Emu.Machines.Pc;
+using WpfApp4.Emu.Machines.Pc.Mapping;
+using WpfApp4.Emu.Media.Pc;
 using WpfApp4.Services;
 
 namespace WpfApp4.Modules.Pc.Services;
@@ -13,6 +17,9 @@ namespace WpfApp4.Modules.Pc.Services;
 public sealed partial class PcEmulatorSession
 {
     public const string HardDiskSlot = "hd0";
+    public const string CdRomSlot = "cd0";
+
+    private string? _cdPath;
 
     public static string FloppySlot(int index) => index == 0 ? "drive-a" : "drive-b";
 
@@ -72,6 +79,153 @@ public sealed partial class PcEmulatorSession
                 drive?.HasDisk ?? false,
                 drive is { HasDisk: true } ? drive.Description : null);
         }
+    }
+
+    /// <summary>
+    /// The machine has the ATAPI CD-ROM drive (the Generic PC 386 with a <c>cdrom-image</c> on <c>cd0</c>). A running machine keeps the drives it was
+    /// built with: a drive added to the configuration appears at the next reset (<c>machine_configure apply</c>).
+    /// </summary>
+    public bool HasCdRom
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _build is not null ? _build.Cd is not null : Is386 && PcHardwareMapper.HasCdRom(_configuration);
+            }
+        }
+    }
+
+    /// <summary>The disc image in the CD-ROM drive, or null for an empty tray (the guest can eject it too).</summary>
+    public string? CdPath
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return CurrentCdPathUnsafe();
+            }
+        }
+    }
+
+    /// <summary>The CD-ROM drive as the MCP and the screen see it; null while the configuration has no drive.</summary>
+    public EmulatorCdRom? DescribeCdRom()
+    {
+        lock (_sync)
+        {
+            if (!HasCdRom)
+            {
+                return null;
+            }
+
+            string? path = CurrentCdPathUnsafe();
+            AtapiCdController? drive = _build?.Cd;
+            return new EmulatorCdRom(path is null ? null : Path.GetFileName(path), path is not null, drive?.RemovalPrevented ?? false, CdDescription);
+        }
+    }
+
+    private string? CdDescription { get; set; }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "CD-ROM: disc {Name} inserted ({Sectors} blocks of 2048 B)")]
+    private partial void LogCdRomInserted(string name, long sectors);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "CD-ROM: disc ejected")]
+    private partial void LogCdRomEjected();
+
+    /// <summary>The guest may eject the disc (START STOP UNIT); the path is then stale and is dropped here.</summary>
+    private string? CurrentCdPathUnsafe()
+    {
+        if (_cdPath is not null && _build?.Cd is { HasMedia: false })
+        {
+            _cdPath = null;
+            CdDescription = null;
+        }
+
+        return _cdPath;
+    }
+
+    /// <summary>Puts a CD image (.iso, or a raw .bin of one data track) in the drive. The disc is read only, so any number of machines may hold the same file.</summary>
+    public bool InsertCdRom(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            return false;
+        }
+
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            LastError = null;
+            if (!HasCdRom)
+            {
+                LastError = ErrorNoCdRom;
+                return false;
+            }
+
+            if (!File.Exists(filePath))
+            {
+                LastError = ErrorCdFileMissing;
+                return false;
+            }
+
+            if (!EnsureBuiltUnsafe())
+            {
+                return false;
+            }
+
+            if (_build?.Cd is not { } drive)
+            {
+                LastError = ErrorNoCdRom; // the running machine was built before the drive was added: it needs a reset
+                return false;
+            }
+
+            try
+            {
+                MediaLocks.Claim(this, CdRomSlot, filePath, writable: false);
+                IsoImage image = IsoImage.Open(filePath);
+                drive.SetMedia(image);
+                _cdPath = Path.GetFullPath(filePath);
+                string discName = Path.GetFileName(filePath);
+                LogCdRomInserted(discName, image.TotalSectors);
+                CdDescription = $"{image.TotalSectors * IsoImage.SectorSize / 1_048_576.0:0.#} MB, {image.TotalSectors} x 2048 B{(image.IsRaw ? ", raw 2352" : string.Empty)}";
+                return true;
+            }
+            catch (MediaInUseException)
+            {
+                LastError = MediaInUseException.MessageKey;
+                return false;
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+            {
+                LastError = ex.Message;
+                return false;
+            }
+        }
+    }
+
+    public bool EjectCdRom()
+    {
+        lock (_sync)
+        {
+            LastError = null;
+            _cdPath = null;
+            CdDescription = null;
+            _build?.Cd?.SetMedia(null);
+            LogCdRomEjected();
+            return true;
+        }
+    }
+
+    /// <summary>First use of a new 386 copy: mounts the first <c>.iso</c> of <paramref name="directory"/> when the drive is empty (read only, so no other machine can be in the way).</summary>
+    public bool MountDefaultCdRom(string directory)
+    {
+        if (!HasCdRom || _cdPath is not null || !Directory.Exists(directory))
+        {
+            return false;
+        }
+
+        string? file = Directory.EnumerateFiles(directory, "*.iso").Order(StringComparer.OrdinalIgnoreCase).FirstOrDefault();
+        return file is not null && InsertCdRom(file);
     }
 
     /// <summary>Inserts an image into drive A (0) or B (1); the drive keeps the write setting it has.</summary>
@@ -337,6 +491,11 @@ public sealed partial class PcEmulatorSession
                     media.Add(new MediaUse(HardDiskSlot, hardDisk, _hardDiskWritable));
                 }
 
+                if (CurrentCdPathUnsafe() is { } disc)
+                {
+                    media.Add(new MediaUse(CdRomSlot, disc, false));
+                }
+
                 foreach ((string point, string folder) in _hostFolders)
                 {
                     media.Add(new MediaUse(MediaLocks.HostFolderSlotPrefix + point, folder, true));
@@ -386,6 +545,19 @@ public sealed partial class PcEmulatorSession
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
             {
                 _floppyPaths[i] = null;
+                LastError = ex.Message;
+            }
+        }
+
+        if (_cdPath is { } disc && _build.Cd is { } cd)
+        {
+            try
+            {
+                cd.SetMedia(IsoImage.Open(disc));
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+            {
+                _cdPath = null;
                 LastError = ex.Message;
             }
         }

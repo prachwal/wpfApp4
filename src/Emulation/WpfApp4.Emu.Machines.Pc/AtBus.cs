@@ -11,7 +11,7 @@ namespace WpfApp4.Emu.Machines.Pc;
 /// Magistrala IBM PC/AT 5170: pamięć (do 16 MiB gęsto, dalej stronicowana), BIOS 64 KiB lub 256 KiB z mapowaniem pod 4 GiB,
 /// EGA lub CGA/MDA/Hercules, dwa PIC-i 8259 w kaskadzie (IRQ 8-15 przez slave), DMA 8237 x2 (kanały 0-3 i 4-7 z portami stron),
 /// 8042 (klawiatura i mysz PS/2), CMOS RTC, kontroler WD1003 (dwa dyski), FDC 765 (tryb AT), PIT, PPI, COM1, AdLib/Sound Blaster.
-/// Brak (na razie): VGA, NE2000, host PCI i16 ATAPI CD-ROM, zapis stanu (migawka) i głośnik w miksie dźwięku.
+/// ATAPI CD-ROM na drugim kanale IDE (opcjonalny, <see cref="CdController"/>). Brak (na razie): NE2000, host PCI, zapis stanu (migawka) i głośnik w miksie dźwięku.
 /// </summary>
 // perf-reviewed 2026-12-03: In/Out/Read/Write/Advance bez alokacji i bez LINQ; obsługa portów to switch wzorców (bez Dictionary/foreach na IReadOnlyList),
 // opcjonalne karty sprawdzane przez null; pamięć dense do 16 MiB, reszta w stronach 4 KiB alokowanych leniwie. Brak pomiaru przed/po (klasa nowa);
@@ -52,7 +52,7 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
     public AtBus(int ramBytes = 2 * 1024 * 1024, string? profile = null, string? cmosStorageDirectory = null, long cpuClockHz = 6_000_000,
         ReadOnlyMemory<byte>? bios = null, bool egaAdapter = true, ReadOnlyMemory<byte>? egaBios = null, bool adLib = false,
         bool soundBlaster = false, bool com1 = false, bool serialMouse = false, bool ps2Mouse = false, bool mdaAdapter = false, bool herculesAdapter = false,
-        bool vgaAdapter = false, bool systemControlPortA = false, bool lpt1 = false)
+        bool vgaAdapter = false, bool systemControlPortA = false, bool lpt1 = false, bool cdRom = false)
     {
         if (vgaAdapter && !egaAdapter) throw new ArgumentException("Karta VGA zastępuje EGA; wymaga egaAdapter.", nameof(vgaAdapter));
         ArgumentOutOfRangeException.ThrowIfLessThan(ramBytes, MinRamBytes);
@@ -113,6 +113,7 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
             }
         }
 
+        if (cdRom) CdController = new AtapiCdController(() => InterruptController.RequestIrq(15));
         if (lpt1) Lpt1 = new ParallelPort(() => InterruptController.RequestIrq(PcBus.Lpt1Irq), PcBus.Lpt1DataPort);
         Pit.ChannelOutputChanged += OnTimerOutputChanged;
         Ppi.SetPortCInput(5, Pit.Channel2Output);
@@ -148,6 +149,9 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
     public AtDmaController Dma { get; }
     public Cmos146818 Cmos { get; }
     public Wd1003Controller HardDiskController { get; }
+
+    /// <summary>ATAPI CD-ROM on the secondary IDE channel (170h-177h, 376h, IRQ 15); null without the drive (the ports then read FFh as before).</summary>
+    public AtapiCdController? CdController { get; }
     /// <summary>Dysk C: (master) na WD1003; obraz montuje sesja maszyny.</summary>
     public HardDrive HardDriveC { get; }
     /// <summary>Dysk D: (slave) na tym samym kontrolerze.</summary>
@@ -298,6 +302,7 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
             <= 0x0F or >= 0x80 and <= 0x8F or >= 0xC0 and <= 0xDF => Dma.In(port),
             0x92 when _systemControlPortAPresent => _systemControlPortA,
             >= 0x378 and <= 0x37A when Lpt1 is not null => Lpt1.In(port),
+            >= 0x170 and <= 0x177 or 0x376 when CdController is not null => CdController.In(port),
             _ when _adLibPorts is not null && Handles(_adLibPorts, port) => AdLib!.In(port),
             _ when _com1Ports is not null && Handles(_com1Ports, port) => Com1!.In(port),
             _ => 0xFF
@@ -377,6 +382,7 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
                 if (pulse) ResetRequested?.Invoke();
                 break;
             case >= 0x378 and <= 0x37A when Lpt1 is not null: Lpt1.Out(port, value); break;
+            case >= 0x170 and <= 0x177 or 0x376 when CdController is not null: CdController.Out(port, value); break;
             case var _ when _adLibPorts is not null && Handles(_adLibPorts, port): AdLib!.Out(port, value); break;
             case var _ when _com1Ports is not null && Handles(_com1Ports, port): Com1!.Out(port, value); break;
         }
@@ -394,6 +400,11 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
 
     public ushort InWord(ushort port)
     {
+        if (CdController is not null && port == 0x170)
+        {
+            BeforeDeviceAccess?.Invoke();
+            return CdController.InWord(port);
+        }
         if (port is >= 0x1F0 and <= 0x1F7)
         {
             BeforeDeviceAccess?.Invoke();
@@ -404,6 +415,12 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
 
     public void OutWord(ushort port, ushort value)
     {
+        if (CdController is not null && port == 0x170)
+        {
+            BeforeDeviceAccess?.Invoke();
+            CdController.OutWord(port, value);
+            return;
+        }
         if (port is >= 0x1F0 and <= 0x1F7)
         {
             BeforeDeviceAccess?.Invoke();
@@ -425,6 +442,7 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
         Cmos.Reset();
         Cmos.SetMonochromeDisplay(_mdaAdapterPresent || _herculesAdapterPresent);
         HardDiskController.Reset();
+        CdController?.Reset();
         Pit.Reset();
         Ppi.Reset();
         Ppi.PortBInput = 0;
@@ -466,6 +484,7 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
         KeyboardInput.Advance(cycles);
         Cmos.Advance(cycles);
         HardDiskController.Advance(cycles);
+        CdController?.Advance(cycles);
         Pit.Advance(pcCycles);
         Ppi.Advance(pcCycles);
         AdvanceRefreshToggle(cycles);

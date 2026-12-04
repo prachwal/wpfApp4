@@ -267,6 +267,26 @@ public interface IEmulatorHardDiskController
     bool EjectHardDisk();
 }
 
+/// <summary>The ATAPI CD-ROM drive of a machine. <see cref="RemovalPrevented"/>: the guest locked the tray (PREVENT MEDIUM REMOVAL).</summary>
+public sealed record EmulatorCdRom(string? ImageName, bool HasDisc, bool RemovalPrevented, string? Description);
+
+/// <summary>
+/// Optional contract for machines with a CD-ROM drive (Generic PC 386: ATAPI on the secondary IDE channel). A disc is an <c>.iso</c> or a raw
+/// 2352-byte <c>.bin</c> of one data track and is read only, so the same file may be in several machines. The guest can eject it (START STOP UNIT)
+/// unless it locked the tray; <see cref="CdRom"/> then shows an empty drive. <see cref="CdRom"/> is null while the configuration has no drive.
+/// </summary>
+public interface IEmulatorCdRomController
+{
+    EmulatorCdRom? CdRom { get; }
+
+    /// <summary>Why the last insert or eject returned false, in the user's language; null after one that worked.</summary>
+    string? CdRomError { get; }
+
+    bool InsertCdRom(string filePath);
+
+    bool EjectCdRom();
+}
+
 /// <summary>
 /// Optional contract for machines with a cartridge slot.
 /// </summary>

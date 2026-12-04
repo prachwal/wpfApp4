@@ -166,7 +166,7 @@ public static class PcHardwareMapper
         SystemControlPortA: PcBoards.Ps2AtBoards.Contains(board.Key, StringComparer.OrdinalIgnoreCase),
         Lpt1: HasAny(configuration, ParallelCards));
 
-    /// <summary>Generic PC 386. NE2000, CD-ROM and the host network are gaps (T16 stages 3-5); the 387 is off unless the coprocessor tile is placed.</summary>
+    /// <summary>Generic PC 386. NE2000 and the host network are gaps (T16 stages 4-5); the CD-ROM (cd0) maps to the ATAPI drive; the 387 is off unless the coprocessor tile is placed.</summary>
     public static Pc386Hardware ToPc386(MachineConfiguration configuration, BoardSpec board, bool hardDiskImage = false, bool secondHardDiskImage = false) => new(
         RamBytes: RamKb(configuration, board) * 1024,
         EgaAdapter: HasEga(configuration),
@@ -181,8 +181,12 @@ public static class PcHardwareMapper
         SerialMouse: Attached(configuration, SerialCards, AttachmentIds.SerialMouse) is not null,
         Ps2Mouse: configuration.Has(PcTileIds.Ps2Mouse),
         Lpt1: HasAny(configuration, ParallelCards),
+        CdRom: Attached(configuration, DiskCards, "cd0", AttachmentIds.CdRomImage) is not null,
         DriveAType: CmosFloppyType(Attachment(configuration, AtControllers, "driveA")),
         DriveBType: Attachment(configuration, AtControllers, "driveB") is { } b ? CmosFloppyType(b) : (byte)4);
+
+    /// <summary>The configuration has a CD-ROM drive (a <c>cdrom-image</c> on <c>cd0</c>).</summary>
+    public static bool HasCdRom(MachineConfiguration configuration) => Attached(configuration, DiskCards, "cd0", AttachmentIds.CdRomImage) is not null;
 
     /// <summary>Image of the hd0 hard disk (<c>image</c> setting of a hdd-image), or null.</summary>
     public static string? HardDiskImage(MachineConfiguration configuration) =>
@@ -221,7 +225,7 @@ public static class PcHardwareMapper
         Add(configuration.Components.Any(item => Attachments(item).Any(a => a.AttachmentId == AttachmentIds.Floppy35720)
             && (at || !string.Equals(item.ComponentId, CardIds.PlanarFdc, StringComparison.OrdinalIgnoreCase))), PcMappingGaps.Fdc720);
         Add(configuration.Has(CardIds.Ne2000), PcMappingGaps.Network);
-        Add(Attached(configuration, DiskCards, "cd0", AttachmentIds.CdRomImage) is not null, PcMappingGaps.CdRom);
+        Add(Attached(configuration, DiskCards, "cd0", AttachmentIds.CdRomImage) is not null && Processor(configuration, board) != "80386", PcMappingGaps.CdRom); // only the 386 board has the ATAPI drive
         // hdd-folder is mapped (the session shares the folder after the user's consent); a gap remains for what it cannot place:
         // no path, or drive D: on the XT-IDE card, which has one drive.
         Add(HardDiskFolders(configuration).Any(folder => folder.Path is null || (!at && folder.Point != "hd0")), PcMappingGaps.HardDiskFolder);

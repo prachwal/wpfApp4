@@ -59,7 +59,7 @@ public static class PcModuleConfigurations
         }
 
         // Generic PC 386: floppy A 1.2 MB, B 1.44 MB and VGA only; NE2000, CD-ROM, host folder, sound and the 387 are not in a basic profile
-        // (the network and CD-ROM are gaps until T16 stages 3-5; the 387 is fitted in the configurator).
+        // (the network is a gap until T16 stages 4-5; the CD-ROM maps to the ATAPI drive; the 387 is fitted in the configurator).
         var generic386 = Source("generic-pc-386");
         list.Add(generic386 with
         {

@@ -10,7 +10,7 @@ namespace WpfApp4.Emu.Machines.Pc;
 
 /// <summary>
 /// Generic PC 386: an 80386DX (<see cref="Cpu80386"/>, 20 MHz) on the AT bus (<see cref="AtBus"/>: RAM above 1 MiB up to 64 MiB, A20 through the 8042 and
-/// port 92h, BIOS 64 KiB mapped under 4 GiB). The 387 is off unless <see cref="Pc386Hardware.Coprocessor"/> asks for it. No PCI, NE2000 or ATAPI here (T16 stages 3-5).
+/// port 92h, BIOS 64 KiB mapped under 4 GiB). The 387 is off unless <see cref="Pc386Hardware.Coprocessor"/> asks for it. No PCI or NE2000 here (T16 stages 4-5); the ATAPI CD-ROM (secondary IDE, <see cref="AtBus.CdController"/>) is fitted with <see cref="Pc386Hardware.CdRom"/>.
 /// </summary>
 // perf-reviewed 2026-12-04: Create runs once per power-on; the run loop is Machine + Cpu80386 + AtBus, none of which this class touches. Cpu80386 reaches the bus
 // through FallbackWideBus (AtBus is not IWideBus). Measured (Release, Pc386MachineTests.Run_ShouldNotAllocate_AndReportSpeed, JMP $ loop, best of 5): 20 M cycles in 175 ms (~114 M cycles/s, 5.7x real time at 20 MHz), 40 B allocated in total; no before figure, the class is new.
@@ -39,7 +39,7 @@ public static class Pc386Machine
             ramBytes: hardware.RamBytes, profile: profile.Name, cmosStorageDirectory: hardware.CmosDirectory, cpuClockHz: clockHz,
             bios: biosBytes, egaAdapter: hardware.EgaAdapter, egaBios: videoBios, adLib: hardware.AdLib, soundBlaster: hardware.SoundBlaster,
             com1: hardware.Com1, serialMouse: hardware.SerialMouse, ps2Mouse: hardware.Ps2Mouse, vgaAdapter: hardware.VgaAdapter,
-            systemControlPortA: true, lpt1: hardware.Lpt1); // port 92h (fast A20) is on every 386 chipset board
+            systemControlPortA: true, lpt1: hardware.Lpt1, cdRom: hardware.CdRom); // port 92h (fast A20) is on every 386 chipset board
         bus.Cmos.SetFloppyDriveTypes(hardware.DriveAType, hardware.DriveB ? hardware.DriveBType : (byte)0);
         if (hardware.DriveB) bus.Fdc.SetEightyTrackDrive(1, hardware.DriveBType >= 2);
         bus.Fdc.SetEightyTrackDrive(0, hardware.DriveAType >= 2);
@@ -93,11 +93,12 @@ public static class Pc386Machine
 
 /// <summary>Equipment of the Generic PC 386 board.</summary>
 /// <param name="Coprocessor">80387 (CR0.ET, IRQ13, ports F0h/F1h, CMOS 14h bit 1); off by default, switched on in the configurator.</param>
+/// <param name="CdRom">ATAPI CD-ROM drive on the secondary IDE channel (170h, IRQ 15); off by default, it costs nothing while off.</param>
 /// <param name="DriveAType">CMOS 10h type of drive A (1 = 360 KB, 2 = 1.2 MB, 3 = 720 KB, 4 = 1.44 MB).</param>
 public sealed record Pc386Hardware(int RamBytes = 16 * 1024 * 1024, bool EgaAdapter = true, bool VgaAdapter = false, bool DriveB = true,
     string? CmosDirectory = null, bool HardDiskInstalled = false, bool SecondHardDisk = false, bool Coprocessor = false,
     bool AdLib = false, bool SoundBlaster = false, bool Com1 = false, bool SerialMouse = false, bool Ps2Mouse = false, bool Lpt1 = false,
-    byte DriveAType = 2, byte DriveBType = 4)
+    byte DriveAType = 2, byte DriveBType = 4, bool CdRom = false)
 {
     public static Pc386Hardware Default { get; } = new();
 }

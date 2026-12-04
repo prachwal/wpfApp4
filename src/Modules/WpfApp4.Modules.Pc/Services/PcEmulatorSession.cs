@@ -67,6 +67,8 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     /// <summary>Resource keys of the errors a session reports (the view model shows them in the user's language).</summary>
     public const string ErrorNoMachine = "Pc_Error_NoMachine";
     public const string ErrorNoHardDisk = "Pc_Error_NoHardDisk";
+    public const string ErrorNoCdRom = "Pc_Error_NoCdRom";
+    public const string ErrorCdFileMissing = "Pc_Error_CdFileMissing";
     public const string ErrorReadOnlyFile = "Pc_Error_ReadOnlyFile";
     public const string ErrorNoVgaBios = "Pc_Error_NoVgaBios";
     /// <summary>The configuration has validator errors (the codes are in <see cref="ConfigurationRefusal"/>).</summary>
@@ -1103,6 +1105,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             Fdc = Bus?.Fdc ?? At!.Fdc;
             Xt = built.Devices.GetValueOrDefault("hdc") as XtIdeController;
             HardDisk = Xt?.Drive ?? At?.HardDriveC;
+            Cd = At?.CdController;
         }
 
         public BuiltMachine Built { get; }
@@ -1126,6 +1129,9 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
         /// <summary>Drive C: of either machine: the XT-IDE's drive, or the AT's WD1003 drive.</summary>
         public HardDrive? HardDisk { get; }
+
+        /// <summary>The ATAPI CD-ROM of the 386 board; null when the configuration has none.</summary>
+        public AtapiCdController? Cd { get; }
 
         public IReadOnlyList<RegisterValue> Registers => _cpu86?.Registers ?? _cpu286?.Registers ?? _cpu386!.Registers;
 
@@ -1166,6 +1172,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         {
             HardDisk?.Dispose();
             At?.HardDriveD.Dispose();
+            Cd?.SetMedia(null); // closes the image file
         }
     }
 }

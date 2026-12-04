@@ -19,7 +19,7 @@ namespace WpfApp4.ViewModels;
 /// <summary>IBM PC/XT screen: the shared raster machine screen plus profile, floppy drives, XT-IDE hard disk and cards.</summary>
 public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpansionController, IEmulatorCopyExpansions, IEmulatorHardDiskController,
     IEmulatorJoystickController, IConsoleKeyHandler, IEmulatorSerialHost, IEmulatorPointerInput, IEmulatorPrinterController, IEmulatorPrinterNotifications,
-    IEmulatorPrinterFileOutput, IEmulatorFirstUseMedia, IEmulatorConfigurationController, IEmulatorHostFolderStatus
+    IEmulatorPrinterFileOutput, IEmulatorFirstUseMedia, IEmulatorConfigurationController, IEmulatorHostFolderStatus, IEmulatorCdRomController
 {
     private static readonly IReadOnlyList<int> JoystickPortList = [1];
     private static readonly IReadOnlyList<int> NoJoystickPorts = [];
@@ -29,6 +29,7 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     private readonly IUserSettingsService _settings;
     private readonly WinMmPcmPlayer _audioPlayer;
     private string? _hardDiskError;
+    private string? _cdRomError;
 
     /// <summary>Scan code of the key held down on the screen (0 when none); released with the key or when the screen loses focus.</summary>
     private byte _heldScanCode;
@@ -143,7 +144,12 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     public bool IsAt => _session.IsAt;
 
     /// <summary>Drive C: of a new AT copy starts from the first image in <c>images/ibm-pc-at-5170/</c> (386: <c>images/generic-pc-386/</c>) (see <see cref="PcEmulatorSession.MountDefaultHardDisk"/>).</summary>
-    public void MountFirstUseMedia() => _ = _session.MountDefaultHardDisk(ImageLibrary.Discover().MachineDirectory(_session.Is386 ? PcEmulatorSession.Image386Folder : AtImageFolder));
+    public void MountFirstUseMedia()
+    {
+        string directory = ImageLibrary.Discover().MachineDirectory(_session.Is386 ? PcEmulatorSession.Image386Folder : AtImageFolder);
+        _ = _session.MountDefaultHardDisk(directory);
+        _ = _session.MountDefaultCdRom(directory);
+    }
 
     private const string AtImageFolder = "ibm-pc-at-5170";
 
@@ -392,6 +398,34 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         return ejected;
     }
 
+    /// <summary>The Generic PC 386 with a CD-ROM attachment shows the CD card.</summary>
+    public bool HasCdRom => _session.HasCdRom;
+
+    [ObservableProperty]
+    public partial string CdRomText { get; set; } = string.Empty;
+
+    public EmulatorCdRom? CdRom => _session.DescribeCdRom();
+
+    public string? CdRomError => _cdRomError;
+
+    public bool InsertCdRom(string filePath)
+    {
+        bool inserted = _session.InsertCdRom(filePath);
+        _cdRomError = inserted ? null : DescribeError(_session.LastError, filePath);
+        StatusMessage = _cdRomError ?? string.Empty;
+        OnMachineTick();
+        return inserted;
+    }
+
+    public bool EjectCdRom()
+    {
+        _ = _session.EjectCdRom();
+        _cdRomError = null;
+        StatusMessage = string.Empty;
+        OnMachineTick();
+        return true;
+    }
+
     public EmulatorHardDisk? HardDisk => _session.DescribeHardDisk();
 
     public string? HardDiskError => _hardDiskError;
@@ -429,6 +463,8 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         HardDiskText = _session.DescribeHardDisk() is { } disk
             ? disk.ImageName ?? Loc.GetString("Pc_NoDisk")
             : Loc.GetString("Pc_NoHardDisk");
+        CdRomText = _session.DescribeCdRom() is { } cd ? cd.ImageName ?? Loc.GetString("Pc_NoCd") : string.Empty;
+        OnPropertyChanged(nameof(HasCdRom));
         XtIdeNoteText = _session.HasXtIde && !_session.XtIdeRomAvailable ? Loc.GetString("Pc_XtIdeRomMissing") : string.Empty;
         MachineNoteText = DescribeRefusal() ?? (_session.IsHalted ? Loc.GetString("Pc_Halted") : string.Empty);
         OnPropertyChanged(nameof(IsFloppyAWritable));
@@ -486,6 +522,8 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         PcEmulatorSession.ErrorConfigInvalid or PcEmulatorSession.ErrorConfigUnsupported => DescribeRefusal() ?? string.Empty,
         PcEmulatorSession.ErrorNoVgaBios => Loc.Format("Pc_RomMissing", PcEmulatorSession.VgaBiosLocation),
         PcEmulatorSession.ErrorNoHardDisk => Loc.GetString("Pc_Error_NoHardDisk"),
+        PcEmulatorSession.ErrorNoCdRom => Loc.GetString("Pc_Error_NoCdRom"),
+        PcEmulatorSession.ErrorCdFileMissing => Loc.GetString("Pc_Error_CdFileMissing"),
         PcEmulatorSession.ErrorReadOnlyFile => Loc.GetString("Pc_Error_ReadOnlyFile"),
         PcEmulatorSession.ErrorNoCassette => Loc.GetString("Pc_Error_NoCassette"),
         _ => MediaInUseException.Describe(error, path, Loc),
@@ -509,9 +547,15 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     [RelayCommand]
     private void EjectHardDiskImage() => _ = EjectHardDisk();
 
-    private void PickFile(Action<string> insert)
+    [RelayCommand]
+    private void PickCdRom() => PickFile(path => InsertCdRom(path), "Pc_CdFilter");
+
+    [RelayCommand]
+    private void EjectCdRomImage() => _ = EjectCdRom();
+
+    private void PickFile(Action<string> insert, string filterKey = "Pc_DiskFilter")
     {
-        OpenFileDialog dialog = new() { Filter = Loc.GetString("Pc_DiskFilter") };
+        OpenFileDialog dialog = new() { Filter = Loc.GetString(filterKey) };
         if (FileDialogs.Show(dialog))
         {
             insert(dialog.FileName);
