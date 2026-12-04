@@ -94,17 +94,34 @@ Nadal otwarte (z TR nie da się ustalić):
 4. **Podział stałych +2/+4**: patrz wyżej (nie ma ich w TR).
 5. **Monitor monochromatyczny** (sumowanie kolorów do zielonego, TR 1-38): konfiguracja nie ma wyboru typu ekranu MCGA; renderer zna tylko flagę monochromatyczną całej konfiguracji.
 6. **Faza wiązki względem CPU** po resecie i dokładne granice poziomego wygaszania (granica to koniec 40. znaku; sync poziomy start/szerokość z indeksów 02h/03h nie wpływa na status).
-7. **Option ROM MCGA**: brak. Bez niego działają tryby przez rejestry (GLaBIOS, INT 10h nie zna 11h/13h/palety). Opcjonalny plik `roms/ibm-mcga/mcgabios-8086.bin` (55 AA, 512 B-40 KiB) idzie pod `C0000h`; wtedy SW1 zgłasza „EGA-like” (0Dh). Źródło `tools/mcgabios` z wpf-app używa kodowania 3D8h bity 6-7, więc przed zbudowaniem trzeba je przepisać na rejestry z tabeli powyżej.
+7. **Palety 256-kolorowej w trybie 13h**: TR rys. 1-51 podaje tylko adresy 0-15, option ROM ładuje te 16 i zostawia resztę DAC bez zmian (zera po resecie). Domyślna paleta 256 kolorów prawdziwego BIOS-u MCGA nie jest w TR.
+
+## Option ROM MCGA (`tools/mcgabios`)
+
+Autorski kod napisany od nowa (nie ma w nim niczego z poprzedniej iteracji poza zarysem struktury; kodowanie trybów bitami 6-7 portu 3D8h nie istnieje). Źródło `mcgabios.S`, budowa `wsl -e sh tools/mcgabios/build.sh [katalog]` z PowerShella (Git Bash przepisuje ścieżki), domyślnie do `roms/ibm-mcga/mcgabios-8086.bin` (git ignoruje `roms/`; binarki nie commituje się). **GNU as zamiast as86**: bin86 nie ma w WSL i nie będzie; GNU as z `.arch i8086` i `.code16` odrzuca instrukcje spoza 8086, więc ROM jest 8086-owy tak jak `mcgatest`. Wynik: 2048 B, `55 AA 04`, suma wszystkich bajtów 0 mod 256 (ostatni bajt liczy `build.sh`; test `OptionRom_HasTheHeaderAndChecksum_OfAnOptionRom`). Sesja szuka pliku pod `C0000h` (`PcEmulatorSession.McgaOptionRomFile`).
+
+| Wywołanie INT 10h | Zachowanie |
+|---|---|
+| AH=00h, AL=11h lub 13h (bit 7 = bez czyszczenia) | rejestry kolumny 11 albo 13 z rys. 1-49 i 1-50 (indeksy 00h-07h, 09h, 10h, 11h, 12h, 3D8h, 3D9h, 3DDh) wpisane portami, paleta 0-15 z rys. 1-51, BDA (tryb, kolumny, długość bufora, wiersze, 3D8h, 3D9h, strona, kursory), czyszczenie 64 KiB pamięci |
+| AH=00h, AL=0-6 | przed BIOS-em: 3DDh = 0, indeks 10h = 18h, pionowe rejestry tabeli 400 linii (inaczej po 11h/13h zostałby tryb graficzny); potem poprzedni INT 10h; po nim paleta 0-15 i, w trybie 6, 3D8h = 18h (kolumna 6 rys. 1-49; CGA BIOS pisze 1Eh, bit 2 = B&W, foreground byłby szary, zob. TR 1-54) |
+| AH=0Fh, AH=0Ch, AH=0Dh | w trybie 11h i 13h: tryb/kolumny/strona; zapis i odczyt piksela (bez XOR, poza ekranem ignorowane); w innych trybach dalej do BIOS-u |
+| wszystko inne | poprzedni INT 10h (`jmp far` z `0040:00F0`, obszar ICA w BDA, bo ROM nie ma pamięci zapisywalnej) |
+
+Nie ma: AH=01h-0Bh i 0Eh w trybach graficznych (kursor, przewijanie, znaki), stron, XOR pikseli, AH=10h (DAC) i AH=1Ah, generatora znaków (AH=11h). Testy (`PcMcgaPictureTests.OptionRom_*`): program 8086 w sesji `ibm-ps2-30` ustawia tryb przez INT 10h, rysuje piksele przez AH=0Ch, a test sprawdza obraz 640x400 / 640x480, kolory, odczyt AH=0Dh, AH=0Fh i przekazanie AX=0003h oraz nieznanego AH do poprzedniego INT 10h; bez pliku ROM-u testy nic nie robią (ROM budowany ręcznie). Na żywo w aplikacji NIE sprawdzone: ekrany 6 i 7 `mcgatest` używają tego ROM-u.
+
+## CGA 6 w `mcgatest` był szary (wyjaśnione)
+
+GLaBIOS (kod CGA) wpisuje do 3D8h dla trybu 6 wartość `1Eh`; na MCGA bit 2 to B&W (TR 1-54, rys. 1-42: „palette addresses hex 00 and 07 are the two colors used in modes 6 and 11”), więc pierwszy plan to adres 07h (szary 2Ah), nie kolor z 3D9h (3Fh → adres 0Fh, biały). Adapter jest zgodny z TR, błąd był w testerze: ekran 3 ustawia teraz 3D8h = 18h (kolumna 6 rys. 1-49) po INT 10h. Test `Mode6_AsACgaBiosSetsIt_IsGrey_AndWithTheTableValue18h_UsesTheBorderColour` pilnuje obu zachowań.
 
 ## Sesja i testy
 
 - Renderer (`PcFrameRenderer`): tekst MCGA bierze kolory z DAC (nibble atrybutu to adres palety), grafika przez `IPcDacDisplay` (rastry natywne: 320x200, 640x200, 640x480), skala całkowita do obrazu zgłoszonego przez `IPcPictureGeometry`.
 - Zapis stanu odmawiany (`PcBus.SaveStateSupported` jest false przy MCGA), jak przy EGA.
-- Testy: `McgaAdapterTests` (rejestry, tabele, czas, status 3DAh, IRQ2, Inhibit Write; z cytatami), `PcMcgaPictureTests` (sesja: 11h 480 linii ze znacznikami w pikselach, 13h i tryb 6 po 400 linii, odpowiedź na rozmiar bufora), `McgaBootTests` (GLaBIOS do „Disk Boot Fail” przez MCGA; pomijany bez lokalnego ROM-u), mapper `PcHardwareMapperTests`, sesja `PcPs2SessionTests`, pomiar `PcBusTests.Advance_WithMcga_*`.
+- Testy: `McgaAdapterTests` (rejestry, tabele, czas, status 3DAh, IRQ2, Inhibit Write, B&W w trybie 6; z cytatami), `PcMcgaPictureTests` (sesja: 11h 480 linii ze znacznikami w pikselach, 13h i tryb 6 po 400 linii, odpowiedź na rozmiar bufora, przerwanie IRQ2 przez CPU: program 8086 ustawia INT 0Ah i PIC, ok. 70 przerwań na sekundę, po zapisie bitu 5 indeksu 11h żadnego, oraz option ROM), `McgaBootTests` (GLaBIOS do „Disk Boot Fail” przez MCGA; pomijany bez lokalnego ROM-u), mapper `PcHardwareMapperTests`, sesja `PcPs2SessionTests`, pomiar `PcBusTests.Advance_WithMcga_*`.
 
 ## Live check with tools/mcgatest
 
-Built with `wsl -e sh tools/mcgatest/build.sh <dir>`, inserted in drive A of the `ibm-ps2-30` preset, booted by GLaBIOS. Screens: text 80x25 (16 foreground colours), CGA 4, CGA 6, MCGA 11h (checkerboard, frame, geometry markers), MCGA 13h (256-colour DAC gradient grid, cell 255 white).
+Built with `wsl -e sh tools/mcgatest/build.sh <dir>`, inserted in drive A of the `ibm-ps2-30` preset, booted by GLaBIOS. Screens: text 80x25 (16 foreground colours), CGA 4, CGA 6 (white, 3D8h = 18h), MCGA 11h (checkerboard, frame, geometry markers), MCGA 13h (256-colour DAC gradient grid, cell 255 white), and 6 and 7: modes 11h and 13h through INT 10h of the option ROM (frame, bars, 16 swatches).
 
 - 2026-12-04, before the timing change: text, CGA 4, 11h and 13h seen through the in-app MCP; the machine picture was a fixed 640x400 buffer, so 11h was scaled vertically and the 480 lines were not shown 1:1. CGA 6 was captured but not inspected.
 - After the timing change (not yet seen live): the 11h screen programs the TR column "11" (vertical registers, negative sync) and draws markers on lines 0, 239, 479 and columns 0, 319, 639; the picture should be 640x480 with all six markers at the edges and the centre. 13h programs the 400-line column and should be 640x400 (each PEL 2x2).

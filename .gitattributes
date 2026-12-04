@@ -1,1 +1,2 @@
 tools/mcgatest/build.sh text eol=lf
+tools/mcgabios/build.sh text eol=lf
