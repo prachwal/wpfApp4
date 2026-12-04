@@ -1736,6 +1736,26 @@ public sealed class McpServerTests
         Assert.Empty(afterDelete["library"]!.AsArray());
     }
 
+    [Fact]
+    public async Task MachineConfigure_Save_WithAnotherName_CreatesANewProfile_AndKeepsTheOld()
+    {
+        FakeEmulator emulator = new();
+        using LibraryDirectory library = new();
+        using McpServerHostedService server = CreateServer(emulator: emulator, configurationStore: library.Store());
+
+        _ = await CallToolAsync(server, "machine_configure", """{"action":"save","name":"My XT"}""");
+        (_, JsonObject again) = await CallToolAsync(server, "machine_configure", """{"action":"save","name":"My XT"}"""); // same name: overwrites
+        (bool error, JsonObject other) = await CallToolAsync(server, "machine_configure", """{"action":"save","name":"Other XT"}"""); // another name: new profile
+
+        Assert.False(error);
+        Assert.Equal("my-xt", again["configuration"]!["id"]!.GetValue<string>());
+        Assert.Equal("other-xt", other["configuration"]!["id"]!.GetValue<string>());
+        Assert.True(File.Exists(Path.Combine(library.Path, "my-xt.json")));
+        Assert.True(File.Exists(Path.Combine(library.Path, "other-xt.json")));
+        Assert.Equal(2, Directory.GetFiles(library.Path, "*.json").Length);
+        Assert.Equal("My XT", ConfigurationFile.Read(Path.Combine(library.Path, "my-xt.json")).Name);
+    }
+
     private static int GetFreeTcpPort()
     {
         using TcpListener listener = new(IPAddress.Loopback, 0);

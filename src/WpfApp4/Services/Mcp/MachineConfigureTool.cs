@@ -40,7 +40,7 @@ public static class MachineConfigureTool
                 + "'get' returns the saved configuration, cards (slot, jumpers, resources as hex ranges, connectors), freeSlots, valid, issues (code and message in the UI language), resetPending (a running machine was built from another configuration) and, with includeCatalog, what can be put on the board. "
                 + "'set' replaces the whole configuration (configuration: the JSON of 'get', schema 2); one with errors is stored too, so it can be corrected. 'place', 'remove', 'jumper', 'attach' and 'detach' change one thing (componentId, optional slotId, key/value, pointId, attachmentId, settings); 'board' sets ramKb and/or clockHz (one of the board's options) and 'parameter' sets a board parameter (key such as cpu, value one of its options). "
                 + "Nothing resets the machine except 'apply' (and set_expansion): the machine is built from the saved configuration at its next power-on or reset; 'apply' resets it now and is refused, with the reason, when the configuration has errors or asks for something the machine cannot do yet. 'revert' returns to what the running machine was built from. "
-                + "'load' takes presetId (a built-in preset or a library profile) or filePath (an absolute .json file; size, ids and paths are checked, no path may be absolute or contain '..'). 'save' stores the configuration in the profile library (name, optional filePath inside the library directory); 'list' and 'delete' (configId) work on the library. "
+                + "'load' takes presetId (a built-in preset or a library profile) or filePath (an absolute .json file; size, ids and paths are checked, no path may be absolute or contain '..'). 'save' stores the configuration in the profile library (name, optional filePath inside the library directory): the same name as the current configuration overwrites its profile, another name creates a NEW profile (new id from the name) and the old one stays; 'list' and 'delete' (configId) work on the library. "
                 + "Serial-host and network devices are stored only: connections open when the user consents in the machine's panel, never from here. " + overview + ".",
             ["inputSchema"] = new JsonObject
             {
@@ -52,7 +52,7 @@ public static class MachineConfigureTool
                     ["configuration"] = new JsonObject { ["type"] = "object", ["description"] = "set: the whole configuration (id, name, boardKey, components, optional ramKb, clockHz, parameters, schema 2)." },
                     ["presetId"] = new JsonObject { ["type"] = "string", ["description"] = "load: id of a built-in preset or a library profile." },
                     ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "load: absolute path of a .json configuration file. save: optional path inside the library directory; the file name without .json is the profile id." },
-                    ["name"] = new JsonObject { ["type"] = "string", ["description"] = "save: the profile's name (default: the configuration's name)." },
+                    ["name"] = new JsonObject { ["type"] = "string", ["description"] = "save: the profile's name (default: the configuration's name). A name different from the current configuration's creates a new profile; the old one is kept." },
                     ["configId"] = new JsonObject { ["type"] = "string", ["description"] = "delete: id of a library profile (a built-in preset cannot be deleted)." },
                     ["includeCatalog"] = new JsonObject { ["type"] = "boolean", ["description"] = "get: also return the catalog (boards, presets, cards that fit the board with jumper options and connector devices)." },
                     ["componentId"] = new JsonObject { ["type"] = "string", ["description"] = "place, remove, jumper, attach, detach: a card id." },
@@ -113,7 +113,10 @@ public static class MachineConfigureTool
                 break;
             case "save":
                 changed = false;
-                ConfigurationWorkflow.Store(controller, ConfigurationWorkflow.SaveToLibrary(controller, store, Text(args, "name"), Text(args, "filePath")));
+                // Like "save as new" in the designer: another name than the current one makes a new profile and the old one stays.
+                string? saveName = Text(args, "name");
+                ConfigurationWorkflow.Store(controller, ConfigurationWorkflow.SaveToLibrary(controller, store, saveName, Text(args, "filePath"),
+                    asNew: saveName is not null && saveName != controller.Configuration.Name));
                 break;
             case "apply":
                 note = ConfigurationWorkflow.Apply(machine, controller, text);
