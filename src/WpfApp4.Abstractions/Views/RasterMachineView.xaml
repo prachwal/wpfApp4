@@ -366,7 +366,18 @@
           </Border>
 
           <!-- Machine specific panel: the module's DataTemplate puts its own template into Tag. -->
-          <views:PrinterCard DataContext="{Binding PrinterPanel}" />
+          <views:PrinterCard DataContext="{Binding PrinterPanel}">
+            <!-- A machine without a printer panel (the PC) would show an empty card: a null DataContext leaves the card's own Visibility binding unset. -->
+            <views:PrinterCard.Style>
+              <Style TargetType="views:PrinterCard">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding DataContext, RelativeSource={RelativeSource Self}}" Value="{x:Null}">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </views:PrinterCard.Style>
+          </views:PrinterCard>
           <ContentControl Content="{Binding}"
                           ContentTemplate="{Binding Tag, RelativeSource={RelativeSource AncestorType=UserControl}}"
                           Focusable="False" />
