@@ -379,10 +379,10 @@ public sealed class HostNetworkGateTests
             gate.NoteDenied(DenyReason.Port, "tcp");
         }
 
-        audit.Events.Where(e => e.StartsWith("denied:Port")).Should().Equal("denied:Port:tcp:0");
+        audit.Events.Where(e => e.StartsWith("denied:Port", StringComparison.Ordinal)).Should().Equal("denied:Port:tcp:0");
         clock.Now += 10_000;
         gate.NoteDenied(DenyReason.Port, "tcp");
-        audit.Events.Where(e => e.StartsWith("denied:Port")).Should().Equal("denied:Port:tcp:0", "denied:Port:tcp:4");
+        audit.Events.Where(e => e.StartsWith("denied:Port", StringComparison.Ordinal)).Should().Equal("denied:Port:tcp:0", "denied:Port:tcp:4");
     }
 
     [Fact]

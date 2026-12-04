@@ -434,22 +434,22 @@ public sealed class SlirpTests
             return;
         }
 
-        SlirpPacket.TryParseArp(payload, out _, out _, out _, out _, out _);
+        _ = SlirpPacket.TryParseArp(payload, out _, out _, out _, out _, out _);
         if (SlirpPacket.TryParseIpv4(payload, out _, out uint src, out uint dst, out ReadOnlySpan<byte> ip))
         {
             SlirpPacket.TryParseTcp(ip, src, dst, out _, out _, out _, out _, out _, out _, out _);
             if (SlirpPacket.TryParseUdp(ip, src, dst, out _, out _, out ReadOnlySpan<byte> udp))
             {
-                SlirpPacket.TryParseDhcpRequest(udp, out _, out _);
-                SlirpPacket.TryParseDnsQuery(udp, out _);
+                _ = SlirpPacket.TryParseDhcpRequest(udp, out _, out _);
+                _ = SlirpPacket.TryParseDnsQuery(udp, out _);
             }
 
-            SlirpPacket.TryParseIcmpEcho(ip, out _, out _, out _, out _, out _);
+            _ = SlirpPacket.TryParseIcmpEcho(ip, out _, out _, out _, out _, out _);
         }
 
         // The parsers that do not check a checksum first get the raw bytes too.
-        SlirpPacket.TryParseDhcpRequest(payload, out _, out _);
-        SlirpPacket.TryParseDnsQuery(payload, out _);
+        _ = SlirpPacket.TryParseDhcpRequest(payload, out _, out _);
+        _ = SlirpPacket.TryParseDnsQuery(payload, out _);
         SlirpPacket.TryParseTcp(payload, 1, 2, out _, out _, out _, out _, out _, out _, out _);
     }
 

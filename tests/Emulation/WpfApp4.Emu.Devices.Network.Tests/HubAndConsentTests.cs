@@ -140,7 +140,7 @@ public sealed class HubAndConsentTests
         a.SendFrame(Frame(Broadcast, MacA));
         b.SendFrame(Frame(Broadcast, MacA));
         a.SendFrame(Frame(Broadcast, MacA));
-        audit.Events.Count(e => e.StartsWith("notice:Hub x")).Should().Be(1);
+        audit.Events.Count(e => e.StartsWith("notice:Hub x", StringComparison.Ordinal)).Should().Be(1);
 
         b.Dispose();
         hub.PortCount.Should().Be(1);
