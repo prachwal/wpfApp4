@@ -46,6 +46,9 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     /// <summary>Option ROM karty VGA (C0000h): Bochs LGPL VGABIOS 0.8a, wariant 8086/286. Lokalny plik, nie w repozytorium (licencja LGPL-2.1).</summary>
     public const string VgaOptionRomFile = "vgabios-lgpl-8086.bin";
     public const string VgaRomFolder = "ibm-vga";
+    /// <summary>Optional option ROM of the PS/2 25/30 MCGA (C0000h, 55 AA, 512 B-40 KiB; built locally from tools/mcgabios, never in the repository). Without it the BIOS works in the CGA-compatible text and graphics modes.</summary>
+    public const string McgaOptionRomFile = "mcgabios-8086.bin";
+    public const string McgaRomFolder = "ibm-mcga";
     /// <summary>Font 8x16 tekstu VGA (CP437, 4096 B). Bez pliku tekst rysuje wbudowany font.</summary>
     public const string VgaFontFile = "VGA9.F16";
     private const int VgaFontLength = 256 * 16;
@@ -930,7 +933,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
                 LptPrinter = _lptPrinter,
                 Cassette = _cassette,
             };
-            ReadOnlyMemory<byte> videoRom = vgaRom ?? [];
+            ReadOnlyMemory<byte> videoRom = vgaRom ?? (hardware.McgaAdapter && ReadOptionRom(McgaOptionRomFile) is { } mcga ? mcga : []);
             built = PcMachine.Create(machineProfile, bios, hardware, videoRom, xtIdeRom);
         }
 
@@ -1026,7 +1029,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     {
         for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
-            foreach (string folder in (ReadOnlySpan<string>)[RomFolder, AtRomFolder, EgaRomFolder, VgaRomFolder, Ps2Model25Key, Ps2Model30Key, PcBoards.Ps2Model30286Key, PcBoards.Ps2Model50Key, PcBoards.Ps2Model60Key])
+            foreach (string folder in (ReadOnlySpan<string>)[RomFolder, AtRomFolder, EgaRomFolder, VgaRomFolder, McgaRomFolder, Ps2Model25Key, Ps2Model30Key, PcBoards.Ps2Model30286Key, PcBoards.Ps2Model50Key, PcBoards.Ps2Model60Key])
             {
                 string candidate = Path.Combine(directory.FullName, "roms", folder, fileName);
                 if (File.Exists(candidate))

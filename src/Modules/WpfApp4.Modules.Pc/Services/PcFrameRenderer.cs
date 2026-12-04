@@ -1,4 +1,5 @@
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Machines.Pc;
 using WpfApp4.RasterDisplay.Glyphs;
 
 namespace WpfApp4.Modules.Pc.Services;
@@ -58,7 +59,7 @@ internal sealed class PcFrameRenderer
         if (video is IPcMachineDisplay text)
         {
             _ = text.CopyFrameTo(_cells, _attributes);
-            RenderText(monochrome, bgra);
+            RenderText(monochrome, text as McgaAdapter, bgra);
             return;
         }
 
@@ -99,9 +100,16 @@ internal sealed class PcFrameRenderer
         return builder.ToString();
     }
 
-    private void RenderText(bool monochrome, Span<uint> bgra)
+    // MCGA text (TR 1-40): the attribute nibbles are palette addresses, so the colours come from the DAC; EGA/CGA/VGA text keeps the fixed RGBI colours.
+    private void RenderText(bool monochrome, McgaAdapter? mcga, Span<uint> bgra)
     {
         int glyphHeight = _font.GlyphHeight;
+        bool dacColours = mcga is not null && !monochrome;
+        if (dacColours)
+        {
+            mcga!.CopyDacPaletteTo(_dacPalette);
+        }
+
         for (int cell = 0; cell < CellCount; cell++)
         {
             byte attribute = (byte)_attributes[cell];
@@ -114,6 +122,11 @@ internal sealed class PcFrameRenderer
                 bool reverse = (attribute & 0x77) == 0x70;
                 foreground = reverse ? Background : bright ? MonochromeBright : MonochromeNormal;
                 background = reverse ? MonochromeNormal : Background;
+            }
+            else if (dacColours)
+            {
+                foreground = _dacPalette[attribute & 0x0F];
+                background = _dacPalette[(attribute >> 4) & 0x0F];
             }
             else
             {

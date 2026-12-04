@@ -8,8 +8,8 @@ using Xunit;
 namespace WpfApp4.Modules.Pc.Tests;
 
 /// <summary>
-/// T15: IBM PS/2 Model 25 and 30 built from the configuration presets (no profiles of their own). MCGA does not exist yet (stage 1b), so the
-/// presets are refused at start; the 8 MHz XT core (boot of the real GLaBIOS) is covered in Emu.Machines.Pc.Tests (PcEightMegahertzBootTests).
+/// T15: IBM PS/2 Model 25 and 30 built from the configuration presets (no profiles of their own), with the MCGA (stage 1b). The 8 MHz XT core with the MCGA
+/// (boot of the real GLaBIOS) is covered in Emu.Machines.Pc.Tests (McgaBootTests).
 /// </summary>
 public sealed class PcPs2SessionTests : IDisposable
 {
@@ -45,16 +45,31 @@ public sealed class PcPs2SessionTests : IDisposable
     [Theory]
     [InlineData("ibm-ps2-25")]
     [InlineData("ibm-ps2-30")]
-    public void ThePresetWithMcga_IsRefusedAtStart_WithTheMcgaGapOnly(string board)
+    public void ThePreset_Applies_AndRunsAt8MegahertzThroughTheMcga(string board)
     {
-        PcEmulatorSession session = Session(_ => null);
+        string bios = WriteFile(PcEmulatorSession.BiosFile, PcEmulatorSessionTests.TestBios(PcEmulatorSessionTests.WriteHello));
+        PcEmulatorSession session = Session(name => name == PcEmulatorSession.BiosFile ? bios : null);
         Assert.True(session.SetConfiguration(Preset(board)));
 
-        Assert.False(session.StepFrame());
+        _ = session.StepFrame();
 
-        Assert.Null(session.ActiveConfiguration);
-        Assert.Equal(PcEmulatorSession.ErrorConfigUnsupported, session.LastError);
-        Assert.Equal([PcMappingGaps.Mcga], session.ConfigurationRefusal!.Items);
+        Assert.Null(session.ConfigurationRefusal);
+        Assert.Equal(board, session.ActiveConfiguration!.Id);
+        Assert.Equal(8_000_000, session.ClockHz);
+        Assert.StartsWith("H", session.ReadScreenText(), StringComparison.Ordinal); // the text comes out of the MCGA window at B8000h
+    }
+
+    [Theory]
+    [InlineData("ibm-ps2-25")]
+    [InlineData("ibm-ps2-30")]
+    public void ThePreset_RefusesSaveState_BecauseTheMcgaHasNoSnapshot(string board)
+    {
+        string bios = WriteFile(PcEmulatorSession.BiosFile, PcEmulatorSessionTests.TestBios(PcEmulatorSessionTests.WriteHello));
+        PcEmulatorSession session = Session(name => name == PcEmulatorSession.BiosFile ? bios : null);
+        Assert.True(session.SetConfiguration(Preset(board)));
+        _ = session.StepFrame();
+
+        Assert.Throws<NotSupportedException>(() => session.SaveState());
     }
 
     [Theory]

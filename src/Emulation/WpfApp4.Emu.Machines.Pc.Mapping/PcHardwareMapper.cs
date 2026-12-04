@@ -23,7 +23,7 @@ public static class PcMappingGaps
     /// 25/30 and 10 MHz PS/2 286 are no gap any more, so nothing reports it.
     /// </summary>
     public const string Clock = "clock";
-    /// <summary>MCGA (PS/2 25/30): no adapter exists yet (T15 stage 1b), so the start is refused instead of building a CGA.</summary>
+    /// <summary>MCGA outside an XT-class board (PS/2 25/30 map to <c>McgaAdapter</c>, T15 stage 1b); the AT record has no MCGA.</summary>
     public const string Mcga = "mcga";
     /// <summary>3.5" 720 KB drive on a controller other than the PS/2 planar one (T15). The planar FDC of PS/2 25/30 is mapped.</summary>
     public const string Fdc720 = "fdc-720k";
@@ -114,7 +114,7 @@ public static class PcHardwareMapper
         return path;
     }
 
-    /// <summary>XT family (5150, 5160, PS/2 25/30). The PS/2 planar FDC is AT-compatible (3F7h) with 3.5" 720 KB drives; MCGA is a gap until the adapter exists.</summary>
+    /// <summary>XT family (5150, 5160, PS/2 25/30). The PS/2 planar FDC is AT-compatible (3F7h) with 3.5" 720 KB drives; the MCGA card maps to <c>McgaAdapter</c>.</summary>
     public static PcHardware ToXt(MachineConfiguration configuration, BoardSpec board)
     {
         var rom = configuration.Find(CardIds.Hdc) is { } hdc ? PlacedSettings.Value(PcCards.Hdc, "rom", hdc.Settings) : DefaultXtIdeRomAddress;
@@ -139,7 +139,8 @@ public static class PcHardwareMapper
             VgaAdapter: HasVga(configuration),
             AtCompatibleFdc: configuration.Has(CardIds.PlanarFdc),
             Floppy35720: configuration.Has(CardIds.PlanarFdc),
-            Coprocessor: configuration.Has(PcTileIds.Coprocessor));
+            Coprocessor: configuration.Has(PcTileIds.Coprocessor),
+            McgaAdapter: configuration.Has(CardIds.Mcga));
     }
 
     /// <summary>AT family (5170, PS/2 30 286 / 50 / 60 as far as the record goes). <paramref name="hardDiskImage"/>: the caller found the hd0 image.</summary>
@@ -179,7 +180,7 @@ public static class PcHardwareMapper
         var gaps = new List<string>();
         void Add(bool condition, string gap) { if (condition && !gaps.Contains(gap)) gaps.Add(gap); }
 
-        Add(configuration.Has(CardIds.Mcga), PcMappingGaps.Mcga);
+        Add(at && configuration.Has(CardIds.Mcga), PcMappingGaps.Mcga);
         // The planar FDC of an XT-class PS/2 maps its 720 KB drive; any other 720 KB drive is still not expressible.
         Add(configuration.Components.Any(item => Attachments(item).Any(a => a.AttachmentId == AttachmentIds.Floppy35720)
             && (at || !string.Equals(item.ComponentId, CardIds.PlanarFdc, StringComparison.OrdinalIgnoreCase))), PcMappingGaps.Fdc720);

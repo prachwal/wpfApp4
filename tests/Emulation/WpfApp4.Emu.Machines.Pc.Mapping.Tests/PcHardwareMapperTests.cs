@@ -138,8 +138,8 @@ public sealed class PcHardwareMapperTests
     public void StartCheck_RefusesWhatTheRecordsCannotDo_AndTellsWhat()
     {
         var ps2 = PcStartCheck.Run(Preset("ibm-ps2-30"));
-        Assert.False(ps2.CanStart);
-        Assert.Contains(PcMappingGaps.Mcga, ps2.Gaps);
+        Assert.True(ps2.CanStart, string.Join(", ", ps2.InvalidCodes.Concat(ps2.Gaps))); // MCGA maps to McgaAdapter (T15 stage 1b)
+        Assert.DoesNotContain(PcMappingGaps.Mcga, ps2.Gaps);
         Assert.DoesNotContain(PcMappingGaps.Clock, ps2.Gaps); // 8 MHz on an XT-class board is no gap
 
         var ps286 = PcStartCheck.Run(Preset("ibm-ps2-30-286"));
@@ -268,13 +268,21 @@ public sealed class PcHardwareMapperTests
     [Theory]
     [InlineData("ibm-ps2-25")]
     [InlineData("ibm-ps2-30")]
-    public void Ps2XtPresets_AreRefusedForMcga_UntilTheAdapterExists(string preset)
+    public void Ps2XtPresets_MapTheMcgaCardToTheMcgaAdapter_WithNoGap(string preset)
     {
         var check = PcStartCheck.Run(Preset(preset));
 
-        Assert.Equal([PcMappingGaps.Mcga], Map(Preset(preset)).Gaps);
-        Assert.False(check.CanStart);
-        Assert.Contains(PcMappingGaps.Mcga, check.Gaps);
+        Assert.Empty(Map(Preset(preset)).Gaps);
+        Assert.True(check.CanStart, string.Join(", ", check.InvalidCodes.Concat(check.Gaps)));
+        Assert.True(Map(Preset(preset)).Xt!.McgaAdapter);
+    }
+
+    [Fact]
+    public void Mcga_OnAnAtBoard_IsStillAGap()
+    {
+        var config = Preset("ibm-ps2-50") with { Components = [.. Preset("ibm-ps2-50").Components, new PlacedComponent(CardIds.Mcga)] };
+
+        Assert.Contains(PcMappingGaps.Mcga, PcHardwareMapper.Gaps(config, PcBoards.Ps2Model50));
     }
 
     [Theory]
@@ -299,7 +307,7 @@ public sealed class PcHardwareMapperTests
         Assert.True(hardware.Coprocessor);
         Assert.True(hardware.ExactTiming);
         Assert.Equal(640, hardware.RamKb);
-        Assert.False(hardware.EgaAdapter || hardware.VgaAdapter || hardware.MdaAdapter || hardware.HerculesAdapter, "no video card of its own: the XT record builds a CGA (MCGA is a gap)");
+        Assert.True(hardware.McgaAdapter, "the video subsystem of the board is the MCGA");
     }
 
     [Fact]
