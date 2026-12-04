@@ -29,6 +29,7 @@ Zasada: **emulacja nie zna WPF**, moduł UI nie zawiera logiki sprzętu. Dzięki
 | Wspólne | `Emu.Abstractions`, `Emu.Runtime`, `Cbm.Hosting` | kontrakty emulacji, pętla uruchomieniowa |
 | Demonstracje układów (bez WPF) | `ChipDemos` | silnik demonstracji i testery rejestrów; etap 1 (T13.04): PIT, PPI, głośnik PC, VIA, PIA; reszta rodzin w etapie 3 (`docs/import/T13-chipdemos.md`) |
 | Karty PC (nowe) | `Machines.Pc.Configuration` | opis kart, zasobów i plansz x86 |
+| Mapper PC (nowy) | `Machines.Pc.Mapping` | konfiguracja + płyta → `PcHardware` / `PcAtHardware`, `BoardSwitches`, `PcMemoryLayout`; zależy od `Machines.Pc` i `Pc.Configuration` (nie odwrotnie), jeszcze nie podpięty do modułu PC |
 
 ## 3. Jak działa jedna maszyna
 
@@ -55,7 +56,7 @@ Komputery PC to płyta + sloty + karty z zasobami (porty, IRQ, DMA, pamięć). W
 - sprawdza konflikty (`ConfigurationValidator`: IRQ, porty, DMA, zajęty slot…),
 - ma gotowe presety w JSON (`Pc.Configuration/Presets`, 18 szt.).
 
-Zrobione: model, walidator, katalog PC, format plików (K1–K3). Moduł `Modules.Pc` (T11 etap 2) bierze z katalogu identyfikatory i nazwy kart (`hdc`) do `ExpansionDefinition`; karta graficzna jest częścią profilu, nie rozszerzeniem. T17 etap A (zapis i kontrakt, bez zmian w maszynach): ustawienia per kopia (`MachineSetting.Configuration`) i kontrakt `IEmulatorConfigurationController`. Zostaje: mapper konfiguracja → sprzęt PC (etap B) i narzędzie MCP `machine_configure` (K5–K6). Plan: `card-resource-layer-design.md`.
+Zrobione: model, walidator, katalog PC, format plików (K1–K3). Moduł `Modules.Pc` (T11 etap 2) bierze z katalogu identyfikatory i nazwy kart (`hdc`) do `ExpansionDefinition`; karta graficzna jest częścią profilu, nie rozszerzeniem. T17 etap A (zapis i kontrakt, bez zmian w maszynach): ustawienia per kopia (`MachineSetting.Configuration`) i kontrakt `IEmulatorConfigurationController`. T17 etap B1: mapper w `Machines.Pc.Mapping` (bez UI, moduł PC jeszcze z `PcProfiles`; braki rekordów sprzętu jako lista `Gaps`, patrz `docs/import/T17-configurator.md`). Zostaje: podpięcie modułu (B2) i narzędzie MCP `machine_configure` (K5–K6). Plan: `card-resource-layer-design.md`.
 
 ## 6. Jakość
 

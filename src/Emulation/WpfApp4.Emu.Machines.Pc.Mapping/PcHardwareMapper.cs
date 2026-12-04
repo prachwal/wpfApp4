@@ -1,0 +1,246 @@
+using WpfApp4.Emu.Abstractions.Configuration;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
+using WpfApp4.Emu.Machines.Pc.Configuration;
+
+namespace WpfApp4.Emu.Machines.Pc.Mapping;
+
+/// <summary>Configuration cannot be mapped (unknown board or card, validator errors, a CPU no record exists for).</summary>
+public sealed class PcMappingException(string message) : Exception(message);
+
+/// <summary>
+/// Things a configuration asks for that <see cref="PcHardware"/> / <see cref="PcAtHardware"/> cannot express yet. The mapper
+/// reports them instead of faking them; the caller (module PC, stage B2) decides whether to refuse the machine.
+/// Open items are tracked in docs/import/T17-configurator.md, section "Etap B1".
+/// </summary>
+public static class PcMappingGaps
+{
+    /// <summary>Board clock differs from the machine constant (PcMachine/PcAtMachine.ClockHz); 8/10 MHz boards (T15).</summary>
+    public const string Clock = "clock";
+    public const string Mcga = "mcga";
+    /// <summary>3.5" 720 KB drive or AT-compatible FDC on an XT board (T15).</summary>
+    public const string Fdc720 = "fdc-720k";
+    public const string FdcAtCompatible = "fdc-at-compatible";
+    /// <summary>8087 on an XT board: <see cref="PcHardware"/> has no coprocessor field.</summary>
+    public const string Coprocessor = "coprocessor";
+    /// <summary>Cassette, LPT1, Covox, printer or game port on an AT board: <see cref="PcAtHardware"/> has no such field.</summary>
+    public const string AtPeripherals = "at-peripherals";
+    public const string Network = "network";
+    public const string CdRom = "cdrom";
+    public const string HardDiskFolder = "hdd-folder";
+    /// <summary>A jumper (SB, COM, LPT port/IRQ/DMA) differs from the fixed value the records assume.</summary>
+    public const string Jumpers = "jumpers";
+}
+
+/// <summary>Result of <see cref="PcHardwareMapper.Map"/>: exactly one of <see cref="Xt"/> / <see cref="At"/> is set.</summary>
+public sealed record PcMapping(BoardSpec Board, string Cpu, long ClockHz, PcHardware? Xt, PcAtHardware? At, IReadOnlyList<string> Gaps);
+
+/// <summary>
+/// MachineConfiguration + BoardSpec to the lean hardware records of Emu.Machines.Pc (rewritten for wpfApp4, not copied from wpf-app).
+/// Pure: no files are opened except by <see cref="BiosPath"/>. COM1/LPT1 come from the serial/parallel/multi-I/O/planar card,
+/// DriveB from a driveB attachment on a floppy controller, XtIde from the hdc card, Covox/printer/mouse from LPT/COM attachments.
+/// </summary>
+public static class PcHardwareMapper
+{
+    public const string CpuParameter = "cpu";
+    public const string BiosParameter = ConfigurationFile.BiosParameter;
+
+    private static readonly string[] FloppyControllers = [CardIds.Fdc, CardIds.FdcAt, CardIds.FdcGlaDisk, CardIds.FdcHdcAt, CardIds.PlanarFdc, CardIds.PlanarFdc144];
+    private static readonly string[] AtControllers = [CardIds.FdcAt, CardIds.FdcGlaDisk, CardIds.FdcHdcAt, CardIds.PlanarFdc144];
+    private static readonly string[] DiskCards = [CardIds.Hdc, CardIds.FdcHdcAt, CardIds.PlanarHdc, CardIds.PlanarHdcAt];
+    private static readonly string[] SerialCards = [CardIds.Serial, CardIds.MultiIo, CardIds.PlanarSerial];
+    private static readonly string[] ParallelCards = [CardIds.Parallel, CardIds.MultiIo, CardIds.PlanarParallel];
+
+    /// <summary>Validates against <paramref name="catalog"/> and maps; XT family for 8088/8086, AT for 80286.</summary>
+    public static PcMapping Map(ConfigurationCatalog catalog, MachineConfiguration configuration, bool hardDiskImage = false, bool secondHardDiskImage = false)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(configuration);
+        var board = catalog.Board(configuration.BoardKey)
+            ?? throw new PcMappingException($"Unknown board '{configuration.BoardKey}'.");
+        foreach (var item in configuration.Components)
+            if (catalog.Component(item.ComponentId) is null)
+                throw new PcMappingException($"Unknown card '{item.ComponentId}'.");
+        var errors = new ConfigurationValidator(catalog).Validate(configuration).Issues
+            .Where(issue => issue.Severity == ConfigurationIssueSeverity.Error).Select(issue => issue.Code).ToArray();
+        if (errors.Length > 0)
+            throw new PcMappingException($"Configuration '{configuration.Id}' is invalid: {string.Join(", ", errors)}.");
+
+        var cpu = Processor(configuration, board);
+        var clock = ClockHz(configuration, board);
+        var gaps = Gaps(configuration, board);
+        return cpu switch
+        {
+            "8088" or "8086" => new(board, cpu, clock, ToXt(configuration, board), null, gaps),
+            "80286" => new(board, cpu, clock, null, ToAt(configuration, board, hardDiskImage, secondHardDiskImage), gaps),
+            _ => throw new PcMappingException($"No hardware record for CPU '{cpu}' (80386 is T16)."),
+        };
+    }
+
+    public static string Processor(MachineConfiguration configuration, BoardSpec board) =>
+        configuration.Parameter(CpuParameter, BoardProcessor(board))!;
+
+    public static string BoardProcessor(BoardSpec board) =>
+        board.ParameterList.FirstOrDefault(parameter => parameter.Key == CpuParameter)?.Default ?? CoprocessorNaming.DefaultCpu;
+
+    public static int RamKb(MachineConfiguration configuration, BoardSpec board) => Within(configuration.RamKb, board.RamKb, board.DefaultRamKb);
+
+    public static long ClockHz(MachineConfiguration configuration, BoardSpec board) => Within(configuration.ClockHz, board.ClocksHz, board.DefaultClockHz);
+
+    /// <summary>
+    /// Full path of the BIOS chosen by the <c>bios</c> parameter, or null when none is chosen. The path stays inside
+    /// <paramref name="romDirectory"/> (<see cref="ConfigurationFile.ResolveBios"/>) and the file must exist.
+    /// </summary>
+    public static string? BiosPath(string romDirectory, MachineConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        var value = configuration.Parameter(BiosParameter);
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var path = ConfigurationFile.ResolveBios(romDirectory, value);
+        if (!File.Exists(path))
+            throw new ConfigurationFileException($"BIOS '{value}' is missing from the roms directory.");
+        return path;
+    }
+
+    /// <summary>XT family (5150, 5160, PS/2 25/30 as far as the record goes).</summary>
+    public static PcHardware ToXt(MachineConfiguration configuration, BoardSpec board)
+    {
+        var rom = configuration.Find(CardIds.Hdc) is { } hdc ? PlacedSettings.Value(PcCards.Hdc, "rom", hdc.Settings) : 0xC8000;
+        return new PcHardware(
+            DriveB: HasDriveB(configuration),
+            RamKb: RamKb(configuration, board),
+            ExactTiming: ExactTiming(configuration, board),
+            MdaAdapter: configuration.Has(CardIds.Mda),
+            HerculesAdapter: configuration.Has(CardIds.Hercules),
+            EgaAdapter: HasEga(configuration),
+            XtIde: configuration.Has(CardIds.Hdc) || configuration.Has(CardIds.PlanarHdc),
+            XtIdeRomAddress: rom,
+            AdLib: configuration.Has(CardIds.AdLib),
+            SoundBlaster: configuration.Has(CardIds.SoundBlaster),
+            Covox: Attached(configuration, ParallelCards, AttachmentIds.ParallelCovox) is not null,
+            Lpt1: HasAny(configuration, ParallelCards),
+            GameJoystick: Attached(configuration, [CardIds.MultiIo], AttachmentIds.GameJoystick) is not null,
+            Com1: HasAny(configuration, SerialCards),
+            SerialMouse: Attached(configuration, SerialCards, AttachmentIds.SerialMouse) is not null,
+            LptPrinter: Attached(configuration, ParallelCards, AttachmentIds.ParallelPrinter) is not null,
+            Cassette: configuration.Has(PcTileIds.Cassette),
+            VgaAdapter: HasVga(configuration));
+    }
+
+    /// <summary>AT family (5170, PS/2 30 286 / 50 / 60 as far as the record goes). <paramref name="hardDiskImage"/>: the caller found the hd0 image.</summary>
+    public static PcAtHardware ToAt(MachineConfiguration configuration, BoardSpec board, bool hardDiskImage = false, bool secondHardDiskImage = false) => new(
+        RamBytes: RamKb(configuration, board) * 1024,
+        ExactTiming: ExactTiming(configuration, board),
+        EgaAdapter: HasEga(configuration),
+        DriveB: HasDriveB(configuration),
+        HardDiskInstalled: hardDiskImage && Attached(configuration, DiskCards, "hd0", AttachmentIds.HardDiskImage) is not null,
+        Coprocessor: configuration.Has(PcTileIds.Coprocessor),
+        DriveAType: CmosFloppyType(Attachment(configuration, AtControllers, "driveA")),
+        DriveBType: Attachment(configuration, AtControllers, "driveB") is { } b ? CmosFloppyType(b) : null,
+        SecondHardDisk: secondHardDiskImage && Attached(configuration, DiskCards, "hd1", AttachmentIds.HardDiskImage) is not null,
+        AdLib: configuration.Has(CardIds.AdLib),
+        SoundBlaster: configuration.Has(CardIds.SoundBlaster),
+        Com1: HasAny(configuration, SerialCards),
+        SerialMouse: Attached(configuration, SerialCards, AttachmentIds.SerialMouse) is not null,
+        Ps2Mouse: configuration.Has(PcTileIds.Ps2Mouse),
+        MdaAdapter: configuration.Has(CardIds.Mda),
+        HerculesAdapter: configuration.Has(CardIds.Hercules),
+        VgaAdapter: HasVga(configuration));
+
+    /// <summary>Image of the hd0 hard disk (<c>image</c> setting of a hdd-image), or null.</summary>
+    public static string? HardDiskImage(MachineConfiguration configuration) =>
+        Attachment(configuration, DiskCards, "hd0") is { AttachmentId: AttachmentIds.HardDiskImage } a ? Setting(a, "image") ?? configuration.HardDiskImage : null;
+
+    /// <summary>Image in drive A: (<c>image</c> setting), or null.</summary>
+    public static string? FloppyAImage(MachineConfiguration configuration) =>
+        Attachment(configuration, FloppyControllers, "driveA") is { } a ? Setting(a, "image") ?? configuration.FloppyAImage : null;
+
+    /// <summary>Gaps (see <see cref="PcMappingGaps"/>) for a configuration; empty when the records express everything.</summary>
+    public static IReadOnlyList<string> Gaps(MachineConfiguration configuration, BoardSpec board)
+    {
+        var at = Processor(configuration, board) == "80286";
+        var gaps = new List<string>();
+        void Add(bool condition, string gap) { if (condition && !gaps.Contains(gap)) gaps.Add(gap); }
+
+        Add(ClockHz(configuration, board) != (at ? PcAtMachine.ClockHz : PcMachine.ClockHz), PcMappingGaps.Clock);
+        Add(configuration.Has(CardIds.Mcga), PcMappingGaps.Mcga);
+        Add(configuration.Components.Any(item => Attachments(item).Any(a => a.AttachmentId == AttachmentIds.Floppy35720)), PcMappingGaps.Fdc720);
+        Add(configuration.Has(CardIds.PlanarFdc), PcMappingGaps.Fdc720);
+        Add(configuration.Has(CardIds.Ne2000), PcMappingGaps.Network);
+        Add(Attached(configuration, DiskCards, "cd0", AttachmentIds.CdRomImage) is not null, PcMappingGaps.CdRom);
+        Add(configuration.Components.Any(item => Attachments(item).Any(a => a.AttachmentId == AttachmentIds.HardDiskFolder)), PcMappingGaps.HardDiskFolder);
+        Add(!JumpersAreDefault(configuration), PcMappingGaps.Jumpers);
+        if (at)
+            Add(configuration.Has(PcTileIds.Cassette) || HasAny(configuration, ParallelCards) || Attached(configuration, [CardIds.MultiIo], AttachmentIds.GameJoystick) is not null,
+                PcMappingGaps.AtPeripherals);
+        else
+        {
+            Add(configuration.Has(PcTileIds.Coprocessor), PcMappingGaps.Coprocessor);
+            Add(configuration.Components.Any(item => AtControllers.Contains(item.ComponentId, StringComparer.OrdinalIgnoreCase)), PcMappingGaps.FdcAtCompatible);
+        }
+        return gaps;
+    }
+
+    private static bool ExactTiming(MachineConfiguration configuration, BoardSpec board) =>
+        board.OnboardList.Contains(PcTileIds.ExactTiming) ? configuration.Has(PcTileIds.ExactTiming) : board.TimingOrDefault.ExactPrefetch;
+
+    private static bool HasVga(MachineConfiguration configuration) => configuration.Has(CardIds.Vga) || configuration.Has(CardIds.PlanarVga);
+
+    /// <summary>The records need EGA set for VGA too ("VGA instead of EGA").</summary>
+    private static bool HasEga(MachineConfiguration configuration) => configuration.Has(CardIds.Ega) || HasVga(configuration);
+
+    private static bool HasDriveB(MachineConfiguration configuration) => Attachment(configuration, FloppyControllers, "driveB") is not null;
+
+    private static bool HasAny(MachineConfiguration configuration, string[] cards) => cards.Any(configuration.Has);
+
+    /// <summary>CMOS 10h drive type: 1 = 360 KB, 2 = 1.2 MB, 3 = 720 KB, 4 = 1.44 MB.</summary>
+    private static byte CmosFloppyType(PlacedAttachment? attached) => attached?.AttachmentId switch
+    {
+        AttachmentIds.Floppy525360 => 1,
+        AttachmentIds.Floppy35720 => 3,
+        AttachmentIds.Floppy35144 => 4,
+        _ => 2,
+    };
+
+    private static bool JumpersAreDefault(MachineConfiguration configuration)
+    {
+        foreach (var item in configuration.Components)
+        {
+            if (item.Settings is null || item.Settings.Count == 0) continue;
+            var card = PcCards.All.FirstOrDefault(c => string.Equals(c.Id, item.ComponentId, StringComparison.OrdinalIgnoreCase));
+            if (card is null) continue;
+            // Hdc "rom" is expressed by XtIdeRomAddress; every other non-default jumper is not.
+            foreach (var jumper in card.JumperList)
+                if (!(card.Id == CardIds.Hdc && jumper.Key == "rom") && PlacedSettings.Chosen(jumper, item.Settings).Value != jumper.Default)
+                    return false;
+        }
+        return true;
+    }
+
+    private static IEnumerable<PlacedAttachment> Attachments(PlacedComponent item) => item.Attachments?.Values ?? [];
+
+    private static PlacedAttachment? Attachment(MachineConfiguration configuration, string[] cards, string point)
+    {
+        foreach (var item in configuration.Components)
+            if (cards.Contains(item.ComponentId, StringComparer.OrdinalIgnoreCase) && item.Attachments is not null
+                && item.Attachments.TryGetValue(point, out var attached))
+                return attached;
+        return null;
+    }
+
+    /// <summary>Any attachment with the given id on the given cards (any point), or on <paramref name="point"/> when given.</summary>
+    private static PlacedAttachment? Attached(MachineConfiguration configuration, string[] cards, string point, string attachmentId) =>
+        Attachment(configuration, cards, point) is { } a && a.AttachmentId == attachmentId ? a : null;
+
+    private static PlacedAttachment? Attached(MachineConfiguration configuration, string[] cards, string attachmentId) =>
+        configuration.Components.Where(item => cards.Contains(item.ComponentId, StringComparer.OrdinalIgnoreCase))
+            .SelectMany(Attachments).FirstOrDefault(a => a.AttachmentId == attachmentId);
+
+    private static string? Setting(PlacedAttachment attached, string key) =>
+        attached.Settings is not null && attached.Settings.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value) ? value : null;
+
+    private static int Within(int? value, IReadOnlyList<int> allowed, int fallback) =>
+        value is { } chosen && (allowed.Count == 0 || allowed.Contains(chosen)) ? chosen : fallback;
+
+    private static long Within(long? value, IReadOnlyList<long> allowed, long fallback) =>
+        value is { } chosen && (allowed.Count == 0 || allowed.Contains(chosen)) ? chosen : fallback;
+}

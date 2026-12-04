@@ -199,3 +199,30 @@ Nie zrobione: rejestracja `ConfigurationStore` w DI (czeka na moduł PC, etap B/
 - Kolejność: A (zapis, kontrakt) → B (mapper, moduł PC) → C (MCP) → D (okno) → E (zamknięcie).
 - Ryzyka: rozmiar okna (ok. 2,6 tys. l.), gorąca ścieżka `PcBus`, zgodność wsteczna ustawień, brak BIOS-u PS/2.
 - Do decyzji: pytania 1-5 w §6.
+
+## Etap B1: mapper (2026-12-04, bez UI, moduł PC jeszcze z `PcProfiles`)
+
+Zrobione (dodatkowo, bez commita; nic w gorącej ścieżce, `PcProfiles` bez zmian):
+
+- **Gdzie**: nowy projekt `src/Emulation/WpfApp4.Emu.Machines.Pc.Mapping` (net10.0, bez WPF; w `WpfApp4.slnx`) z testami `tests/Emulation/WpfApp4.Emu.Machines.Pc.Mapping.Tests`. Zależności: `Emu.Abstractions`, `Machines.Pc`, `Pc.Configuration`. Kolizji nie ma (`Machines.Pc` nie zna `Pc.Configuration` i odwrotnie), ale mapper w jednym z nich wciągnąłby maszynę do katalogu danych albo katalog do maszyny, więc osobny projekt jest czystszy.
+- `PcHardwareMapper`: `Map(catalog, configuration, hardDiskImage, secondHardDiskImage)` waliduje (nieznana płyta, nieznana karta, błędy walidatora = `PcMappingException`), wybiera rodzinę po parametrze `cpu` (8088/8086 = `PcHardware`, 80286 = `PcAtHardware`, 80386 = odmowa do T16) i zwraca `PcMapping` (płyta, CPU, zegar płyty, rekord, lista `Gaps`). Osobno: `ToXt`, `ToAt`, `Processor`, `RamKb`, `ClockHz`, `HardDiskImage`, `FloppyAImage`, `Gaps`, `BiosPath(romDirectory, configuration)` (przez `ConfigurationFile.ResolveBios`: `..`, ścieżka bezwzględna i dowiązanie poza `roms/` odrzucone, brak pliku = błąd, pusty parametr = null).
+- `BoardSwitches` (XT: SW1 z `PcSwitches.Sw1`; AT: wpisy w stylu CMOS; PS/2 i 386 zwracają pustą listę do T15/T16) i `PcMemoryLayout`. Napisy to polskie literały jak w źródle; przeniesienie do resx w etapie D.
+- Testy (65): równoważność z `PcProfiles` (XT: wszystkie 10 profili 5150/5160 x 5 kart wideo, pełna równość rekordu; AT: profile EGA i VGA), presety 5150/5160/5170 w całości = rekord profilu + wypisane różnice (COM1, LPT1, mysz szeregowa, kaseta, exacttiming, koprocesor), brak pliku obrazu = brak dysku, jumpery, PS/2 30 i 30-286, odmowa 386, nieznana płyta/karta, błędy walidatora, `bios` w `roms/`, testy przeniesione z `BoardSwitchesTests`, `CpuParameterTests`, `PcMemoryLayoutTests` (xUnit, bez FluentAssertions).
+- Różnice wobec źródła: SW1 dla CGA to `0x6D`, nie `0x6F` (rekord XT nie ma bitu koprocesora); `EgaAdapter` jest ustawiane też dla VGA (rekordy wpfApp4 mówią "VGA zamiast EGA"); `DriveBType` jest null bez stacji B.
+- Znalezisko: w konfiguracji karta VGA (C0000-C95FF) nakłada się na ROM XT-IDE pod domyślnym C8000 (`memory-overlap`); `PcProfiles` tego nie sprawdza. Test przesuwa ROM na CA000.
+
+### TODO: czego rekordy sprzętu jeszcze nie wyrażają (mapper zgłasza w `Gaps`, niczego nie udaje)
+
+Wszystkie to dodatki do `Emu.Machines.Pc` z wartościami domyślnymi = dzisiejsze zachowanie; zegar i FDC dotykają gorącej ścieżki (pomiar `PcBus` przed/po, AGENTS.md).
+
+- [ ] `clock`: zegar 8 MHz (PS/2 25/30) i 10 MHz (30-286, 50, 60) z płyty; maszyny mają stałe `PcMachine.ClockHz`/`PcAtMachine.ClockHz`. (T15 etap 1)
+- [ ] `fdc-720k`: stacja 3,5" 720 KB i kontroler planarny PS/2; `PcHardware` nie ma kontrolera zgodnego z AT. (T15)
+- [ ] `fdc-at-compatible` (XT): kontroler AT-owy/GLaDISK na płycie XT. (T15)
+- [ ] `mcga`: karta MCGA PS/2 25/30; brak pola i adaptera. (T15 etap 3)
+- [ ] `coprocessor` (XT): 8087 w `PcHardware`; AT ma pole `Coprocessor`.
+- [ ] `at-peripherals`: kaseta, LPT1, Covox, drukarka, port gier na `PcAtHardware`.
+- [ ] `network`, `cdrom`: NE2000 i CD-ROM (rekordy nie mają pól; źródło ma `Ne2000Config`, `CdRom`).
+- [ ] `hdd-folder`: decyzja właściciela nr 3 (przenosić z zabezpieczeniami z §4); w B1 nie przeniesione.
+- [ ] `jumpers`: porty/IRQ/DMA SB, COM i LPT inne niż stałe w rekordach (jedyny wyjątek: okno ROM XT-IDE = `XtIdeRomAddress`).
+- [ ] Ustawienia zworek dla urządzeń (`PcHardwareConfig` w źródle) i `Pc386Hardware` (T16).
+- [ ] Podpięcie modułu PC (B2): `PcEmulatorSession.Build` z mappera, nowe id profili bez aliasów (decyzja właściciela nr 2), odmowa startu przy niepustych `Gaps`, których maszyna nie umie, `import_verify`.

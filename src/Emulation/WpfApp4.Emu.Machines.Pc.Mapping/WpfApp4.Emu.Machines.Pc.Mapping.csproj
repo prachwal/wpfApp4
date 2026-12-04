@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>WpfApp4.Emu.Machines.Pc.Mapping</RootNamespace>
+    <AssemblyName>WpfApp4.Emu.Machines.Pc.Mapping</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\WpfApp4.Emu.Abstractions\WpfApp4.Emu.Abstractions.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Machines.Pc\WpfApp4.Emu.Machines.Pc.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Machines.Pc.Configuration\WpfApp4.Emu.Machines.Pc.Configuration.csproj" />
+  </ItemGroup>
+
+</Project>
