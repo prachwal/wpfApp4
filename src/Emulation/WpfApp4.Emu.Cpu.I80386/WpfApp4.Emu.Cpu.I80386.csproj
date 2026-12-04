@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>WpfApp4.Emu.Cpu.I80386</RootNamespace>
+    <AssemblyName>WpfApp4.Emu.Cpu.I80386</AssemblyName>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\WpfApp4.Emu.Abstractions\WpfApp4.Emu.Abstractions.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Cpu.I8086\WpfApp4.Emu.Cpu.I8086.csproj" />
+    <InternalsVisibleTo Include="WpfApp4.Emu.Cpu.I80386.Tests" />
+  </ItemGroup>
+
+</Project>
