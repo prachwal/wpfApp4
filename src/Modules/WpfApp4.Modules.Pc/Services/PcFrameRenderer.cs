@@ -5,7 +5,7 @@ using WpfApp4.RasterDisplay.Glyphs;
 namespace WpfApp4.Modules.Pc.Services;
 
 /// <summary>
-/// Draws the IBM PC picture into a 640x400 buffer: text cells with the built-in 8x16 font, or the graphics raster
+/// Draws the IBM PC picture into a 640-wide buffer (400 lines; 400 or 480 for the MCGA): text cells with the built-in 8x16 font, or the graphics raster
 /// (CGA/EGA colour indices, Hercules pixels) stretched to the frame. Buffers are allocated once; a frame allocates nothing.
 /// </summary>
 // perf-todo: not yet measured against a Release baseline; the per-pixel loops are plain, the next step is row copies for the text.
@@ -47,7 +47,10 @@ internal sealed class PcFrameRenderer
         _font = font;
     }
 
-    /// <summary>Draws the picture of <paramref name="video"/>: graphics when the adapter is in a graphics mode, else text.</summary>
+    /// <summary>
+    /// Draws the picture of <paramref name="video"/>: graphics when the adapter is in a graphics mode, else text. The buffer is 640 wide; its height is
+    /// 400 lines, or the picture height of an adapter that has one (<see cref="IPcPictureGeometry"/>: the MCGA, 400 or 480 lines).
+    /// </summary>
     public void Render(IDevice video, bool monochrome, Span<uint> bgra)
     {
         if (video is IPcGraphicsDisplay { IsGraphics: true } graphics)
@@ -60,6 +63,12 @@ internal sealed class PcFrameRenderer
         {
             _ = text.CopyFrameTo(_cells, _attributes);
             RenderText(monochrome, text as McgaAdapter, bgra);
+            if (bgra.Length > Width * Height)
+            {
+                // Lines below the 25 text rows (a 480-line picture in a text mode) stay dark.
+                bgra[(Width * Height)..].Fill(Background);
+            }
+
             return;
         }
 
@@ -169,18 +178,38 @@ internal sealed class PcFrameRenderer
             dacDisplay.CopyDacPaletteTo(_dacPalette);
         }
 
+        // MCGA: the picture has the size of the monitor timing, and the raster is shown 1:1 in whole multiples (320 -> 640 wide, 200 -> 400 lines
+        // doubled as the double-scanned modes are; 640x480 as it is). Parts of the picture the raster does not cover stay dark.
+        int pictureHeight = bgra.Length / Width;
+        bool geometry = display is IPcPictureGeometry;
+        int xScale = geometry ? Math.Max(1, Width / sourceWidth) : 1;
+        int yScale = geometry ? Math.Max(1, pictureHeight / sourceHeight) : 1;
         for (int x = 0; x < Width; x++)
         {
-            _columnSource[x] = x * sourceWidth / Width;
+            _columnSource[x] = geometry ? (x / xScale < sourceWidth ? x / xScale : -1) : x * sourceWidth / Width;
         }
 
-        for (int y = 0; y < Height; y++)
+        for (int y = 0; y < pictureHeight; y++)
         {
-            int sourceRow = (y * sourceHeight / Height) * sourceWidth;
+            int row = geometry ? y / yScale : y * sourceHeight / pictureHeight;
+            int sourceRow = row * sourceWidth;
             int target = y * Width;
+            if (row >= sourceHeight)
+            {
+                bgra.Slice(target, Width).Fill(Background);
+                continue;
+            }
+
             for (int x = 0; x < Width; x++)
             {
-                byte index = _graphics[sourceRow + _columnSource[x]];
+                int column = _columnSource[x];
+                if (column < 0)
+                {
+                    bgra[target + x] = Background;
+                    continue;
+                }
+
+                byte index = _graphics[sourceRow + column];
                 bgra[target + x] = monochrome
                     ? (index == 0 ? Background : MonochromeBright)
                     : dac ? _dacPalette[index] : Palette[index & 0x0F];

@@ -35,7 +35,7 @@ public abstract partial class RasterMachineViewModel :
     private readonly IUserSettingsService _userSettingsService;
     private readonly ILocalizationService _localizationService;
     private readonly string _titleKey;
-    private readonly uint[] _frame;
+    private uint[] _frame;
     private int _refreshDivider;
     private readonly Stopwatch _fpsWatch = new();
     private long _lastFpsFrames;
@@ -377,6 +377,12 @@ public abstract partial class RasterMachineViewModel :
     {
         width = _session.FrameWidth;
         height = _session.FrameHeight;
+        // A session whose picture changes size with the mode (the PC MCGA: 400 or 480 lines) gets a buffer of the new size; other machines never change it.
+        if (_frame.Length != width * height)
+        {
+            _frame = new uint[width * height];
+        }
+
         destination = _frame;
         return _session.TryRender(ref version, _frame);
     }
@@ -384,11 +390,11 @@ public abstract partial class RasterMachineViewModel :
     // The old screenshot ignored whether a frame was rendered: it always saved the newest one.
     protected override bool TryCopyFrameForCapture(out uint[] pixels, out int width, out int height)
     {
-        pixels = new uint[_frame.Length];
-        long version = -1;
-        _ = _session.TryRender(ref version, pixels);
         width = _session.FrameWidth;
         height = _session.FrameHeight;
+        pixels = new uint[width * height];
+        long version = -1;
+        _ = _session.TryRender(ref version, pixels);
         return true;
     }
 

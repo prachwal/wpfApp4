@@ -128,7 +128,8 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
     public int FrameWidth => ScreenWidth;
 
-    public int FrameHeight => ScreenHeight;
+    /// <summary>Lines of the picture: 400, or what the video adapter asks for (the MCGA: 400 or 480 by its vertical timing).</summary>
+    public int FrameHeight => _build?.Video is IPcPictureGeometry geometry ? geometry.PictureHeight : ScreenHeight;
 
     int IRasterMachineSession.FramesPerSecond => FramesPerSecond;
 
@@ -610,13 +611,21 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
     public bool TryRender(ref long lastVersion, Span<uint> bgra)
     {
-        if (bgra.Length != ScreenWidth * ScreenHeight)
-        {
-            throw new ArgumentException("The buffer must hold one frame.", nameof(bgra));
-        }
-
         lock (_sync)
         {
+            // The size follows the adapter (MCGA: 400 or 480 lines). A buffer cut for an earlier size waits for the next call: the caller reads FrameHeight again.
+            bool variable = _build?.Video is IPcPictureGeometry;
+            int height = _build?.Video is IPcPictureGeometry geometry ? geometry.PictureHeight : ScreenHeight;
+            if (bgra.Length != ScreenWidth * height)
+            {
+                if (variable)
+                {
+                    return false;
+                }
+
+                throw new ArgumentException("The buffer must hold one frame.", nameof(bgra));
+            }
+
             if (lastVersion == _version)
             {
                 return false;
