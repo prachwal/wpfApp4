@@ -137,10 +137,10 @@ public sealed class Cpu80386PagingTests
         cpu.LinearBus.Read(0x1234).Should().Be(0x22);
     }
 
-    [Fact(Skip = "wpfApp4 AtBus/Kbc8042 differ from wpf-app: A20 stays on after port 92h bit 1 is cleared (last assertion fails). Machine issue, to verify in T16 stage 2.")]
+    [Fact]
     public void Paging_ShouldApplyA20AfterLinearToPhysicalTranslation()
     {
-        var bus = new global::WpfApp4.Emu.Machines.Pc.AtBus(global::WpfApp4.Emu.Machines.Pc.AtBus.MaxRamBytes);
+        var bus = new global::WpfApp4.Emu.Machines.Pc.AtBus(global::WpfApp4.Emu.Machines.Pc.AtBus.MaxRamBytes, systemControlPortA: true); // port 92h exists only on PS/2 boards (IBM PS/2 Model 50 TR fig. 3-25)
         var cpu = new Cpu80386(bus, Moq.Mock.Of<IPortBus>());
         cpu.State.CR0 = 0x80000000;
         cpu.State.CR3 = 0x1000;

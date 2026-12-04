@@ -1,0 +1,103 @@
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Cpu.I80386;
+using WpfApp4.Emu.Cpu.I8086.Fpu;
+using WpfApp4.Emu.Devices.Fdc;
+using WpfApp4.Emu.Devices.Pc;
+using WpfApp4.Emu.Runtime;
+using WpfApp4.Emu.Runtime.Profiles;
+
+namespace WpfApp4.Emu.Machines.Pc;
+
+/// <summary>
+/// Generic PC 386: an 80386DX (<see cref="Cpu80386"/>, 20 MHz) on the AT bus (<see cref="AtBus"/>: RAM above 1 MiB up to 64 MiB, A20 through the 8042 and
+/// port 92h, BIOS 64 KiB mapped under 4 GiB). The 387 is off unless <see cref="Pc386Hardware.Coprocessor"/> asks for it. No PCI, NE2000 or ATAPI here (T16 stages 3-5).
+/// </summary>
+// perf-reviewed 2026-12-04: Create runs once per power-on; the run loop is Machine + Cpu80386 + AtBus, none of which this class touches. Cpu80386 reaches the bus
+// through FallbackWideBus (AtBus is not IWideBus), measured with the Pc386 benchmark in Pc386MachineTests.
+public static class Pc386Machine
+{
+    public const string ProfileName = "generic-pc-386";
+    public const long ClockHz = 20_000_000;
+
+    /// <summary>Built-in test BIOS: HLT at F000:0000 and a far jump there from the reset vector.</summary>
+    public static byte[] CreateTestBios() => PcAtMachine.CreateTestBios();
+
+    /// <param name="bios">BIOS 64 KiB or 256 KiB; without it the built-in test (HLT at F000:0000) runs.</param>
+    /// <param name="videoBios">Optional option ROM of the video card (55 AA) at C0000h; needs <see cref="Pc386Hardware.EgaAdapter"/>.</param>
+    public static BuiltMachine Create(MachineProfile profile, ReadOnlyMemory<byte>? bios = null, Pc386Hardware? hardware = null, ReadOnlyMemory<byte>? videoBios = null)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        if (!string.Equals(profile.Cpu, "80386", StringComparison.OrdinalIgnoreCase))
+            throw new ProfileException($"Profile '{profile.Name}' needs an 80386 CPU.");
+        if (profile.CpuClockHz <= 0)
+            throw new ProfileException($"Profile '{profile.Name}' needs a positive CpuClockHz.");
+
+        hardware ??= Pc386Hardware.Default;
+        var biosBytes = bios?.ToArray() ?? CreateTestBios();
+        var clockHz = profile.CpuClockHz;
+        var bus = new AtBus(
+            ramBytes: hardware.RamBytes, profile: profile.Name, cmosStorageDirectory: hardware.CmosDirectory, cpuClockHz: clockHz,
+            bios: biosBytes, egaAdapter: hardware.EgaAdapter, egaBios: videoBios, adLib: hardware.AdLib, soundBlaster: hardware.SoundBlaster,
+            com1: hardware.Com1, serialMouse: hardware.SerialMouse, ps2Mouse: hardware.Ps2Mouse, vgaAdapter: hardware.VgaAdapter,
+            systemControlPortA: true, lpt1: hardware.Lpt1); // port 92h (fast A20) is on every 386 chipset board
+        bus.Cmos.SetFloppyDriveTypes(hardware.DriveAType, hardware.DriveB ? hardware.DriveBType : (byte)0);
+        if (hardware.DriveB) bus.Fdc.SetEightyTrackDrive(1, hardware.DriveBType >= 2);
+        bus.Fdc.SetEightyTrackDrive(0, hardware.DriveAType >= 2);
+        bus.Cmos.SetFixedDiskType((byte)((hardware.HardDiskInstalled ? 0x20 : 0x00) | (hardware.SecondHardDisk ? 0x02 : 0x00)));
+        // Boot order for the Bochs BIOS (CMOS 3Dh: 1 = floppy, 2 = hard disk): the disk first when there is one, else the floppy.
+        bus.Cmos.SetBootOrder(hardware.HardDiskInstalled ? (byte)2 : (byte)1, hardware.HardDiskInstalled ? (byte)1 : (byte)2);
+        bus.Cmos.SetCoprocessorInstalled(hardware.Coprocessor);
+        bus.Cmos.SetMemorySize(hardware.RamBytes);
+        var cpu = new Cpu80386(bus, bus);
+        bus.AttachCpu(cpu);
+        if (hardware.Coprocessor)
+        {
+            var fpu = new Fpu80387(new Fpu8087State(), bus, cpu);
+            bus.AttachCoprocessor(fpu);
+            cpu.AttachCoprocessor(fpu);
+        }
+
+        // COM1 and its mouse are advanced by the bus itself (see PcAtMachine).
+        var machine = new Machine(cpu, bus, [bus], new MachineTiming(clockHz), continueWhenHalted: true, deviceBatchCycles: 64);
+        bus.ResetRequested += cpu.Reset;
+
+        IFloppyDrive[] drives = hardware.DriveB
+            ? [new FloppyDrive(bus.Fdc, 0, "A", FloppyFormats.IbmPcAt) { DriveStandard = PcAtMachine.DriveStandard(hardware.DriveAType) },
+               new FloppyDrive(bus.Fdc, 1, "B", FloppyFormats.IbmPcAt) { DriveStandard = PcAtMachine.DriveStandard(hardware.DriveBType) }]
+            : [new FloppyDrive(bus.Fdc, 0, "A", FloppyFormats.IbmPcAt) { DriveStandard = PcAtMachine.DriveStandard(hardware.DriveAType) }];
+        var devices = new Dictionary<string, IDevice>(StringComparer.Ordinal)
+        {
+            ["bus"] = bus,
+            ["console"] = bus.KeyboardInput,
+            ["keyboard"] = bus.KeyboardController,
+            ["pic"] = bus.InterruptController,
+            ["dma"] = bus.Dma,
+            ["cmos"] = bus.Cmos,
+            ["floppy"] = new FloppyDriveSet(drives),
+            ["hdc"] = bus.HardDiskController,
+            ["floppycontroller"] = bus.Fdc,
+            ["pit"] = bus.Pit,
+            ["ppi"] = bus.Ppi,
+            ["video"] = bus.Ega is not null ? bus.Ega : bus.Video,
+            ["post"] = bus.Post,
+            ["speaker"] = new PcSpeaker(bus.Pit, bus.Ppi),
+        };
+        if (bus.AdLib is not null) devices["adlib"] = bus.AdLib;
+        if (bus.SoundBlaster is not null) devices["sb"] = bus.SoundBlaster;
+        if (bus.Com1 is not null) devices["com1"] = bus.Com1;
+        if (bus.SerialMouse is not null) devices["serialmouse"] = bus.SerialMouse;
+        if (bus.Lpt1 is not null) devices["lpt1"] = bus.Lpt1;
+        return new BuiltMachine(machine, devices);
+    }
+}
+
+/// <summary>Equipment of the Generic PC 386 board.</summary>
+/// <param name="Coprocessor">80387 (CR0.ET, IRQ13, ports F0h/F1h, CMOS 14h bit 1); off by default, switched on in the configurator.</param>
+/// <param name="DriveAType">CMOS 10h type of drive A (1 = 360 KB, 2 = 1.2 MB, 3 = 720 KB, 4 = 1.44 MB).</param>
+public sealed record Pc386Hardware(int RamBytes = 16 * 1024 * 1024, bool EgaAdapter = true, bool VgaAdapter = false, bool DriveB = true,
+    string? CmosDirectory = null, bool HardDiskInstalled = false, bool SecondHardDisk = false, bool Coprocessor = false,
+    bool AdLib = false, bool SoundBlaster = false, bool Com1 = false, bool SerialMouse = false, bool Ps2Mouse = false, bool Lpt1 = false,
+    byte DriveAType = 2, byte DriveBType = 4)
+{
+    public static Pc386Hardware Default { get; } = new();
+}

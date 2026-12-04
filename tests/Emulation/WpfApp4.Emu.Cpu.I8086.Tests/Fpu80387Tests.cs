@@ -245,15 +245,14 @@ public sealed class Fpu80387Tests
         for (var i = 0; i < 8; i++) Assert.Equal(i + 0.25, state.Stack[i]);
     }
 
-    [Fact(Skip = "Pc386Machine does not exist in wpfApp4 yet (T16 stage 2); enable with PC386_MACHINE.")]
+    [Fact]
     public void Pc386Machine_ShouldRunFsinFcosAndFprem1Through80387()
     {
-#if PC386_MACHINE
         var bios = Pc386Machine.CreateTestBios();
         byte[] biosEntry = [0xEA, 0x00, 0x05, 0x00, 0x00]; // JMP 0000:0500 from the reset entry
         biosEntry.CopyTo(bios, 0);
         var profile = new MachineProfile(Pc386Machine.ProfileName, "80386", Pc386Machine.ClockHz, [], [], []);
-        var built = Pc386Machine.Create(profile, bios, new Pc386Hardware(Coprocessor: true));
+        var built = Pc386Machine.Create(profile, bios, new Pc386Hardware(Coprocessor: true, CmosDirectory: Path.Combine(Path.GetTempPath(), "wpfapp4-tests-cmos")));
         var bus = Assert.IsType<AtBus>(built.Machine.Bus);
         var cpu = Assert.IsType<Cpu80386>(built.Machine.Cpu);
         byte[] program =
@@ -272,7 +271,6 @@ public sealed class Fpu80387Tests
         Assert.Equal(Math.Cos(1), ReadDouble(bus, 0x308), 14);
         Assert.Equal(-1, ReadDouble(bus, 0x310));
         Assert.Equal(0x10L, cpu.GetRegister("CR0") & 0x10); // ET identifies the attached 80387.
-#endif
     }
 
     [Fact]

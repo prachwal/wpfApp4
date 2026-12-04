@@ -91,7 +91,7 @@ public static class PcAtMachine
     }
 
     /// <summary>Opis standardu napędu z typu CMOS 10h (1 = 360 KB, 2 = 1,2 MB, 3 = 720 KB, 4 = 1,44 MB).</summary>
-    private static string? DriveStandard(byte cmosType) => cmosType switch
+    internal static string? DriveStandard(byte cmosType) => cmosType switch
     {
         1 => "5,25″ · 360 KB",
         2 => "5,25″ · 1,2 MB",
