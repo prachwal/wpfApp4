@@ -71,6 +71,108 @@ public sealed class PcPs2SessionTests : IDisposable
         Assert.True(session.HasBios);
     }
 
+    /// <summary>64 KiB BIOS: the program at F000:E000 and the reset jump at FFFF0h.</summary>
+    private static byte[] AtBios(byte[] program)
+    {
+        byte[] bios = new byte[0x10000];
+        Array.Fill(bios, (byte)0xF4);
+        program.CopyTo(bios, 0xE000);
+        byte[] resetVector = [0xEA, 0x00, 0xE0, 0x00, 0xF0];
+        resetVector.CopyTo(bios, 0xFFF0);
+        return bios;
+    }
+
+    private string WriteFile(string name, byte[] bytes)
+    {
+        string path = Path.Combine(_folder, name);
+        File.WriteAllBytes(path, bytes);
+        return path;
+    }
+
+    [Theory]
+    [InlineData("ibm-ps2-30-286")]
+    [InlineData("ibm-ps2-50")]
+    [InlineData("ibm-ps2-60")]
+    public void TheAtPreset_Applies_AndRunsAtTenMegahertzWithVga(string board)
+    {
+        string bios = WriteFile(PcEmulatorSession.AtBiosFile, AtBios(PcEmulatorSessionTests.WriteHello));
+        string vga = WriteFile(PcEmulatorSession.VgaOptionRomFile, new byte[0x8000]);
+        PcEmulatorSession session = Session(name => name == PcEmulatorSession.AtBiosFile ? bios : name == PcEmulatorSession.VgaOptionRomFile ? vga : null);
+
+        Assert.True(session.SetConfiguration(Preset(board)));
+        _ = session.StepFrame();
+
+        Assert.Null(session.ConfigurationRefusal);
+        Assert.Equal(board, session.ActiveConfiguration!.Id);
+        Assert.Equal(10_000_000, session.ClockHz);
+        Assert.Equal("Intel 80286", session.CpuArchitecture);
+        Assert.StartsWith("H", session.ReadScreenText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnOwnAtBios_IsTakenBeforeTheAtBios_AndOnly64Kib()
+    {
+        string own = WriteFile("ibm-ps2-50-bios.rom", AtBios(PcEmulatorSessionTests.WriteHello));
+        string vga = WriteFile(PcEmulatorSession.VgaOptionRomFile, new byte[0x8000]);
+        PcEmulatorSession session = Session(name => name == "ibm-ps2-50-bios.rom" ? own : name == PcEmulatorSession.VgaOptionRomFile ? vga : null);
+        Assert.True(session.SetConfiguration(Preset("ibm-ps2-50")));
+
+        Assert.True(session.HasBios);
+        _ = session.StepFrame();
+        Assert.StartsWith("H", session.ReadScreenText(), StringComparison.Ordinal);
+
+        string small = WriteFile("ibm-ps2-60-bios.rom", new byte[0x2000]);
+        PcEmulatorSession other = Session(name => name == "ibm-ps2-60-bios.rom" ? small : null);
+        Assert.True(other.SetConfiguration(Preset("ibm-ps2-60")));
+        Assert.False(other.HasBios); // an 8 KiB file does not fit the AT bus
+    }
+
+    /// <summary>The real AT BIOS with the VGA option ROM on the PS/2 286 presets reaches the VGA banner and, with no disk, ROM BASIC. Skipped without the local ROMs.</summary>
+    [Theory]
+    [InlineData("ibm-ps2-30-286")]
+    [InlineData("ibm-ps2-50")]
+    [InlineData("ibm-ps2-60")]
+    public void RealAtBios_WithVga_BootsThePs2Preset_ToRomBasic(string board)
+    {
+        string? bios = FindLocalRom(Path.Combine("ibm-pc-at-5170", PcEmulatorSession.AtBiosFile));
+        string? vga = FindLocalRom(Path.Combine("ibm-vga", PcEmulatorSession.VgaOptionRomFile));
+        if (bios is null || vga is null)
+        {
+            return; // skipped: the ROMs are local only
+        }
+
+        PcEmulatorSession session = Session(name => name == PcEmulatorSession.AtBiosFile ? bios : name == PcEmulatorSession.VgaOptionRomFile ? vga : null);
+        Assert.True(session.SetConfiguration(Preset(board)));
+
+        string screen = string.Empty;
+        for (int frame = 0; frame < 3_000 && !screen.Contains("VGA/VBE Bios", StringComparison.Ordinal); frame++)
+        {
+            _ = session.StepFrame();
+            if (frame % 10 == 0) screen = session.ReadScreenText();
+        }
+
+        Assert.True(screen.Contains("VGA/VBE Bios", StringComparison.Ordinal), $"Screen: [{screen.Trim()}]");
+        Assert.Equal(board, session.ActiveConfiguration?.Id);
+        for (int frame = 0; frame < 3_000 && !screen.Contains("Personal Computer Basic", StringComparison.Ordinal); frame++)
+        {
+            _ = session.StepFrame();
+            if (frame % 20 == 0) screen = session.ReadScreenText();
+        }
+
+        Assert.True(screen.Contains("Personal Computer Basic", StringComparison.Ordinal), $"No disk: the AT BIOS ends in ROM BASIC. Screen: [{screen.Trim()}]");
+    }
+
+    private static string? FindLocalRom(string relative)
+    {
+        for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        {
+            string candidate = Path.Combine(directory.FullName, "roms", relative);
+            if (File.Exists(candidate)) return candidate;
+        }
+
+        return null;
+    }
+
     [Fact]
     public void TheOwnBiosOfTheOtherModel_IsNotUsed()
     {

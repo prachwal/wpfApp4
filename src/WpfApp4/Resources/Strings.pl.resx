@@ -2691,7 +2691,7 @@
   <data name="Pc_Gap_fdc-720k" xml:space="preserve"><value>stacji 3,5" 720 KB ani planarnego kontrolera dyskietek</value></data>
   <data name="Pc_Gap_fdc-at-compatible" xml:space="preserve"><value>kontrolera dyskietek zgodnego z AT na płycie XT</value></data>
   <data name="Pc_Gap_coprocessor" xml:space="preserve"><value>koprocesora 8087 na płycie XT</value></data>
-  <data name="Pc_Gap_at-peripherals" xml:space="preserve"><value>kasety, LPT1, Covoxa, drukarki ani portu gier na płycie AT</value></data>
+  <data name="Pc_Gap_at-peripherals" xml:space="preserve"><value>kasety, Covoxa, drukarki ani portu gier na płycie AT</value></data>
   <data name="Pc_Gap_network" xml:space="preserve"><value>karty sieciowej</value></data>
   <data name="Pc_Gap_cdrom" xml:space="preserve"><value>napędu CD-ROM</value></data>
   <data name="Pc_Gap_hdd-folder" xml:space="preserve"><value>folderu hosta jako dysku twardego</value></data>

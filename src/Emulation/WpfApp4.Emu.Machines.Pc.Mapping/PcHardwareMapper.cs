@@ -19,8 +19,8 @@ public sealed class PcMappingException(string message, IReadOnlyList<string>? co
 public static class PcMappingGaps
 {
     /// <summary>
-    /// AT board whose clock differs from <see cref="PcAtMachine.ClockHz"/> (10 MHz PS/2 286, T15 stage 2). XT-class boards take their clock
-    /// from the configuration (<see cref="PcMapping.ClockHz"/>), so 8 MHz PS/2 25/30 is no gap.
+    /// Kept for the module's gap names. Both families take their clock from the configuration (<see cref="PcMapping.ClockHz"/>): 8 MHz PS/2
+    /// 25/30 and 10 MHz PS/2 286 are no gap any more, so nothing reports it.
     /// </summary>
     public const string Clock = "clock";
     /// <summary>MCGA (PS/2 25/30): no adapter exists yet (T15 stage 1b), so the start is refused instead of building a CGA.</summary>
@@ -30,7 +30,7 @@ public static class PcMappingGaps
     public const string FdcAtCompatible = "fdc-at-compatible";
     /// <summary>Kept for the module's gap names: <see cref="PcHardware.Coprocessor"/> now carries the 8087 on XT-class boards.</summary>
     public const string Coprocessor = "coprocessor";
-    /// <summary>Cassette, LPT1, Covox, printer or game port on an AT board: <see cref="PcAtHardware"/> has no such field.</summary>
+    /// <summary>Cassette, Covox, printer or game port on an AT board: <see cref="PcAtHardware"/> has no such field (a bare LPT1 has: <see cref="PcAtHardware.Lpt1"/>).</summary>
     public const string AtPeripherals = "at-peripherals";
     public const string Network = "network";
     public const string CdRom = "cdrom";
@@ -160,7 +160,9 @@ public static class PcHardwareMapper
         Ps2Mouse: configuration.Has(PcTileIds.Ps2Mouse),
         MdaAdapter: configuration.Has(CardIds.Mda),
         HerculesAdapter: configuration.Has(CardIds.Hercules),
-        VgaAdapter: HasVga(configuration));
+        VgaAdapter: HasVga(configuration),
+        SystemControlPortA: PcBoards.Ps2AtBoards.Contains(board.Key, StringComparer.OrdinalIgnoreCase),
+        Lpt1: HasAny(configuration, ParallelCards));
 
     /// <summary>Image of the hd0 hard disk (<c>image</c> setting of a hdd-image), or null.</summary>
     public static string? HardDiskImage(MachineConfiguration configuration) =>
@@ -178,7 +180,6 @@ public static class PcHardwareMapper
         void Add(bool condition, string gap) { if (condition && !gaps.Contains(gap)) gaps.Add(gap); }
 
         Add(configuration.Has(CardIds.Mcga), PcMappingGaps.Mcga);
-        Add(at && ClockHz(configuration, board) != PcAtMachine.ClockHz, PcMappingGaps.Clock);
         // The planar FDC of an XT-class PS/2 maps its 720 KB drive; any other 720 KB drive is still not expressible.
         Add(configuration.Components.Any(item => Attachments(item).Any(a => a.AttachmentId == AttachmentIds.Floppy35720)
             && (at || !string.Equals(item.ComponentId, CardIds.PlanarFdc, StringComparison.OrdinalIgnoreCase))), PcMappingGaps.Fdc720);
@@ -188,7 +189,8 @@ public static class PcHardwareMapper
         Add(!JumpersAreDefault(configuration), PcMappingGaps.Jumpers);
         Add(!string.IsNullOrWhiteSpace(configuration.Parameter(BiosParameter)), PcMappingGaps.Bios);
         if (at)
-            Add(configuration.Has(PcTileIds.Cassette) || HasAny(configuration, ParallelCards) || Attached(configuration, [CardIds.MultiIo], AttachmentIds.GameJoystick) is not null,
+            Add(configuration.Has(PcTileIds.Cassette) || Attached(configuration, ParallelCards, AttachmentIds.ParallelCovox) is not null
+                || Attached(configuration, ParallelCards, AttachmentIds.ParallelPrinter) is not null || Attached(configuration, [CardIds.MultiIo], AttachmentIds.GameJoystick) is not null,
                 PcMappingGaps.AtPeripherals);
         else
         {

@@ -174,15 +174,15 @@ public sealed class PcConfigurationTests : IDisposable
         vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
 
         Assert.Same(PcModuleConfigurations.Catalog, controller.Catalog);
-        Assert.True(controller.SetConfiguration(Preset("ibm-ps2-50")));
+        Assert.True(controller.SetConfiguration(Preset("ibm-ps2-30"))); // MCGA does not exist yet: the start is refused
         Assert.Contains(nameof(IEmulatorConfigurationController.Configuration), changed);
-        Assert.Equal("ibm-ps2-50", controller.Configuration.Id);
+        Assert.Equal("ibm-ps2-30", controller.Configuration.Id);
 
         _ = session.StepFrame();
         vm.StepSingleFrame();
 
         Assert.Contains("Pc_Error_ConfigUnsupported", vm.MachineNoteText, StringComparison.Ordinal);
-        Assert.Contains("Pc_Gap_clock", vm.MachineNoteText, StringComparison.Ordinal);
+        Assert.Contains("Pc_Gap_mcga", vm.MachineNoteText, StringComparison.Ordinal);
     }
 
     [Fact]

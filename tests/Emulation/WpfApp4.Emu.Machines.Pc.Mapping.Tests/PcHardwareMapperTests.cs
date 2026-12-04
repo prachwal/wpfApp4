@@ -128,7 +128,7 @@ public sealed class PcHardwareMapperTests
     {
         var mapped = Map(Preset("ibm-pc-5170"));
 
-        Assert.Equal(LegacyAt(vga: false) with { DriveB = false, DriveBType = null, Com1 = true, SerialMouse = true, Coprocessor = true }, mapped.At);
+        Assert.Equal(LegacyAt(vga: false) with { DriveB = false, DriveBType = null, Com1 = true, SerialMouse = true, Coprocessor = true, Lpt1 = true }, mapped.At);
         Assert.Equal("80286", mapped.Cpu);
         Assert.Equal(PcAtMachine.ClockHz, mapped.ClockHz);
         Assert.Null(mapped.Xt);
@@ -143,8 +143,7 @@ public sealed class PcHardwareMapperTests
         Assert.DoesNotContain(PcMappingGaps.Clock, ps2.Gaps); // 8 MHz on an XT-class board is no gap
 
         var ps286 = PcStartCheck.Run(Preset("ibm-ps2-30-286"));
-        Assert.False(ps286.CanStart);
-        Assert.Contains(PcMappingGaps.Clock, ps286.Gaps);
+        Assert.True(ps286.CanStart, string.Join(", ", ps286.InvalidCodes.Concat(ps286.Gaps))); // 10 MHz is no gap any more (T15 stage 2)
 
         var withBios = PcStartCheck.Run(PcModuleConfigurations.FindBasic("pc5150-cga")! with { Parameters = new Dictionary<string, string> { ["bios"] = "x/y.rom" } });
         Assert.False(withBios.CanStart); // the validator or the "bios" gap: either way a BIOS file other than the fixed one is never used silently
@@ -223,9 +222,47 @@ public sealed class PcHardwareMapperTests
     [InlineData("ibm-ps2-30-286")]
     [InlineData("ibm-ps2-50")]
     [InlineData("ibm-ps2-60")]
-    public void Ps2AtPresets_StillReportTheTenMegahertzClock(string preset)
+    public void Ps2AtPresets_HaveNoGap_AndMapTo10MegahertzAtHardwareWithPlanarParts(string preset)
     {
-        Assert.Contains(PcMappingGaps.Clock, Map(Preset(preset)).Gaps);
+        var mapping = Map(Preset(preset), image: true);
+        var hardware = mapping.At!;
+
+        Assert.Empty(mapping.Gaps);
+        Assert.True(PcStartCheck.Run(Preset(preset)).CanStart);
+        Assert.Equal("80286", mapping.Cpu);
+        Assert.Equal(10_000_000, mapping.ClockHz);
+        Assert.True(hardware.VgaAdapter && hardware.EgaAdapter);
+        Assert.Equal(4, hardware.DriveAType); // planar 1.44 MB
+        Assert.False(hardware.DriveB);
+        Assert.True(hardware.HardDiskInstalled);
+        Assert.True(hardware.Com1 && hardware.SerialMouse);
+        Assert.True(hardware.Lpt1);
+        Assert.True(hardware.Coprocessor);
+        Assert.True(hardware.SystemControlPortA); // port 92h is a PS/2 planar part
+    }
+
+    [Fact]
+    public void The5170_HasNoPort92_AndStaysAtSixMegahertz()
+    {
+        var mapping = Map(Preset("ibm-pc-5170"));
+
+        Assert.Equal(PcAtMachine.ClockHz, mapping.ClockHz);
+        Assert.False(mapping.At!.SystemControlPortA);
+        Assert.True(mapping.At.Lpt1); // its parallel card is a bare LPT1 now, no longer a gap
+    }
+
+    [Fact]
+    public void AtBoard_StillRefusesAPrinterOrCovoxOnLpt1()
+    {
+        var config = Preset("ibm-ps2-50");
+        config = config with
+        {
+            Components = [.. config.Components.Select(c => c.ComponentId == CardIds.PlanarParallel
+                ? c with { Attachments = new Dictionary<string, PlacedAttachment> { ["port"] = new(AttachmentIds.ParallelPrinter) } }
+                : c)],
+        };
+
+        Assert.Contains(PcMappingGaps.AtPeripherals, PcHardwareMapper.Gaps(config, PcBoards.Ps2Model50));
     }
 
     [Theory]
