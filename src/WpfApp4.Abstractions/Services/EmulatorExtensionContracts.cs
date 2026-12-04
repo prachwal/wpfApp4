@@ -1,4 +1,5 @@
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
 
 namespace WpfApp4.Services;
 
@@ -380,4 +381,22 @@ public interface IEmulatorDebuggerController
     void ClearBreakpoints();
 
     IReadOnlyList<ushort> GetBreakpoints();
+}
+
+/// <summary>Machines built from a board, cards in slots and devices on card connectors (PC family).</summary>
+public interface IEmulatorConfigurationController
+{
+    ConfigurationCatalog Catalog { get; }
+
+    /// <summary>The saved configuration; the machine is built from it at the next power-on or reset.</summary>
+    MachineConfiguration Configuration { get; }
+
+    /// <summary>What the running machine was built from; null while powered off.</summary>
+    MachineConfiguration? ActiveConfiguration { get; }
+
+    /// <summary>
+    /// Stores the configuration and raises PropertyChanged(Configuration); false for a board outside the catalog.
+    /// Errors from the validator do not block storing, only starting.
+    /// </summary>
+    bool SetConfiguration(MachineConfiguration configuration);
 }

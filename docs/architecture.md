@@ -55,7 +55,7 @@ Komputery PC to płyta + sloty + karty z zasobami (porty, IRQ, DMA, pamięć). W
 - sprawdza konflikty (`ConfigurationValidator`: IRQ, porty, DMA, zajęty slot…),
 - ma gotowe presety w JSON (`Pc.Configuration/Presets`, 18 szt.).
 
-Zrobione: model, walidator, katalog PC, format plików (K1–K3). Moduł `Modules.Pc` (T11 etap 2) bierze z katalogu identyfikatory i nazwy kart (`hdc`) do `ExpansionDefinition`; karta graficzna jest częścią profilu, nie rozszerzeniem. Zostaje: ustawienia per kopia i narzędzie MCP `machine_configure` (K4–K6). Plan: `card-resource-layer-design.md`.
+Zrobione: model, walidator, katalog PC, format plików (K1–K3). Moduł `Modules.Pc` (T11 etap 2) bierze z katalogu identyfikatory i nazwy kart (`hdc`) do `ExpansionDefinition`; karta graficzna jest częścią profilu, nie rozszerzeniem. T17 etap A (zapis i kontrakt, bez zmian w maszynach): ustawienia per kopia (`MachineSetting.Configuration`) i kontrakt `IEmulatorConfigurationController`. Zostaje: mapper konfiguracja → sprzęt PC (etap B) i narzędzie MCP `machine_configure` (K5–K6). Plan: `card-resource-layer-design.md`.
 
 ## 6. Jakość
 
@@ -69,6 +69,7 @@ Zrobione: model, walidator, katalog PC, format plików (K1–K3). Moduł `Module
 |---|---|
 | dodać maszynę | `machines-roadmap.md`, `scripts/emulation-checklist.ps1 new` |
 | dodać rozszerzenie | `declarative-extensions-design.md` |
+| konfiguracja kopii maszyny (zapis, plik, biblioteka profili) | `IEmulatorConfigurationController` (`EmulatorExtensionContracts.cs`); `MachineSetting.Configuration` w `UserSettings.cs` (zwarty JSON schema 2), odtwarzane i zapisywane w `MachineInstances` (po profilu, przed rozszerzeniami; nieczytelny tekst zostaje z wpisem w logu); plik: `Emu.Abstractions/Configuration/Machines/ConfigurationFile.cs` (`Read` z limitem rozmiaru przed odczytem, limity 32 karty / 64 wpisy / id 64 / ścieżka 260, bez ścieżek bezwzględnych i `..`, `ResolveBios` trzyma BIOS w `roms/`); biblioteka profili: `WpfApp4.Abstractions/Services/ConfigurationStore.cs` (`%LOCALAPPDATA%\WpfApp4\configurations`, `EmulationOptions.ConfigurationsDirectory`); plan: `docs/import/T17-configurator.md` |
 | dodać kartę PC | `card-resource-layer-design.md` (moduł: `src/Modules/WpfApp4.Modules.Pc`, profile w `Machines.Pc/PcProfiles.cs`) |
 | nośniki PC (dyskietki, XT-IDE) | `Modules.Pc/Services/PcEmulatorSession.Media.cs`, `RawHardDiskImage` (zapis z `MediaFileVersion`) |
 | sterować aplikacją | `AGENTS.md` (narzędzia MCP) |

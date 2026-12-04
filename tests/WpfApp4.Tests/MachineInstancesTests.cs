@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using WpfApp4.Configuration;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Modules;
 using WpfApp4.Services;
 using WpfApp4.Services.Mcp;
@@ -433,5 +434,179 @@ public sealed class MachineInstancesTests
         public Task<IReadOnlyList<LogEntry>> ReadLogsAsync(
             LogLevel? minimumLevel = null, string? searchText = null, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<LogEntry>>([]);
+    }
+
+    // A machine with a board configuration, standing in for the PC module: only the contract is under test.
+    private sealed class ConfigurableMachine : MachineViewModelStub, IEmulatorConfigurationController
+    {
+        private MachineConfiguration _configuration = new("default", "Default", "xt", []);
+
+        public ConfigurationCatalog Catalog { get; } = new("fake", [], [], [], []);
+
+        public MachineConfiguration Configuration => _configuration;
+
+        public MachineConfiguration? ActiveConfiguration => null;
+
+        public bool SetConfiguration(MachineConfiguration configuration)
+        {
+            _configuration = configuration;
+            OnPropertyChanged(nameof(Configuration));
+            return true;
+        }
+    }
+
+    private abstract class MachineViewModelStub : ViewModelBase, IEmulatorRuntimeController
+    {
+        public override string Title => "Fake";
+
+        public string MachineId => "fakecfg";
+
+        public bool IsPoweredOn => false;
+
+        public bool IsRunning => false;
+
+        public EmulatorRuntimeStatus GetStatus() => throw new NotSupportedException();
+
+        public bool PowerOn() => false;
+
+        public bool PowerOff() => true;
+
+        public bool Start() => false;
+
+        public bool Stop() => false;
+
+        public bool InsertDisk(string filePath, int driveIndex = 0) => false;
+
+        public bool EjectDisk(int driveIndex = 0) => false;
+
+        public bool LoadTape(string filePath) => false;
+
+        public bool TapeControl(string action) => false;
+
+        public bool SendText(string text) => false;
+
+        public bool Reset() => false;
+    }
+
+    private sealed class FakeModule : IAppModule
+    {
+        public string Id => "fakecfg";
+
+        public string Name => "Fake";
+
+        public int Order => 1;
+
+        public void RegisterServices(IServiceCollection services, IConfiguration configuration) => services.AddScoped<ConfigurableMachine>();
+
+        public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() => [new(Id, "Fake", "X", typeof(ConfigurableMachine), 1)];
+
+        public IReadOnlyList<Uri> GetResourceDictionaryUris() => [];
+    }
+
+    private sealed class FakeCatalog : IModuleCatalog
+    {
+        public IReadOnlyList<IAppModule> LoadedModules { get; } = [new FakeModule()];
+
+        public IReadOnlyList<LoadedModuleInfo> Entries => [];
+
+        public bool IsModuleLoaded(string moduleId) => moduleId == "fakecfg";
+
+        public IAppModule? GetModule(string moduleId) => LoadedModules.FirstOrDefault(module => module.Id == moduleId);
+    }
+
+    private sealed class Warnings : ILoggerProvider, ILogger
+    {
+        public List<string> Messages { get; } = [];
+
+        public ILogger CreateLogger(string categoryName) => this;
+
+        public void Dispose()
+        {
+        }
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Messages.Add(logLevel + ": " + formatter(state, exception));
+    }
+
+    private static ServiceProvider BuildFakeProvider(MemorySettings settings, Warnings log)
+    {
+        ServiceCollection services = new();
+        services.AddSingleton<IUserSettingsService>(settings);
+        services.AddSingleton<IModuleCatalog>(new FakeCatalog());
+        services.AddSingleton<MachineInstances>();
+        services.AddLogging(builder => builder.AddProvider(log));
+        services.AddScoped<ConfigurableMachine>();
+        return services.BuildServiceProvider(validateScopes: true);
+    }
+
+    private static MachineConfiguration Board(string id) => new(id, id, "xt", [new PlacedComponent("cga", "slot1")]);
+
+    [Fact]
+    public void Configuration_SavedPerCopy_AndRestoredAfterProfile()
+    {
+        MemorySettings settings = new();
+        Warnings log = new();
+        using (ServiceProvider provider = BuildFakeProvider(settings, log))
+        {
+            MachineInstances machines = provider.GetRequiredService<MachineInstances>();
+            ConfigurableMachine first = (ConfigurableMachine)machines.Open(machines.Add("fakecfg"));
+            ConfigurableMachine second = (ConfigurableMachine)machines.Open(machines.Add("fakecfg"));
+            Assert.True(first.SetConfiguration(Board("one")));
+            Assert.True(second.SetConfiguration(Board("two")));
+        }
+
+        Assert.Equal(["one", "two"], settings.Current.Machines.Select(item => ConfigurationFile.Parse(item.Configuration!).Id));
+
+        using ServiceProvider restarted = BuildFakeProvider(settings, log);
+        MachineInstances restored = restarted.GetRequiredService<MachineInstances>();
+        Assert.Equal(
+            ["one", "two"],
+            restored.Items.Select(item => ((ConfigurableMachine)restored.Open(item)).Configuration.Id));
+        Assert.Equal("cga", ((ConfigurableMachine)restored.Open(restored.Items[0])).Configuration.Components[0].ComponentId);
+        Assert.Empty(log.Messages);
+    }
+
+    [Fact]
+    public void LegacySettingWithoutConfiguration_StillLoads()
+    {
+        // A settings.json written before the field existed has no "Configuration" key (the real service uses default JSON options).
+        UserSettings legacy = System.Text.Json.JsonSerializer.Deserialize<UserSettings>(
+            """{"Machines":[{"ModuleId":"fakecfg","Number":1,"ProfileId":"p"}]}""")!;
+        MachineSetting saved = Assert.Single(legacy.Machines);
+        Assert.Null(saved.Configuration);
+        Assert.True(saved.FirstUseDone);
+
+        MemorySettings settings = new();
+        _ = settings.SaveAsync(legacy);
+        using ServiceProvider provider = BuildFakeProvider(settings, new Warnings());
+        MachineInstances machines = provider.GetRequiredService<MachineInstances>();
+
+        ConfigurableMachine machine = (ConfigurableMachine)machines.Open(Assert.Single(machines.Items));
+
+        Assert.Equal("default", machine.Configuration.Id);
+    }
+
+    [Fact]
+    public void CorruptConfiguration_IsLoggedAndKept()
+    {
+        MemorySettings settings = new();
+        _ = settings.SaveAsync(new UserSettings { Machines = [new MachineSetting("fakecfg", 1, Configuration: "{ not json")] });
+        Warnings log = new();
+        using ServiceProvider provider = BuildFakeProvider(settings, log);
+        MachineInstances machines = provider.GetRequiredService<MachineInstances>();
+
+        ConfigurableMachine machine = (ConfigurableMachine)machines.Open(Assert.Single(machines.Items));
+
+        // The copy starts with its own default, the text stays saved until the user changes the configuration.
+        Assert.Equal("default", machine.Configuration.Id);
+        Assert.Equal("{ not json", Assert.Single(settings.Current.Machines).Configuration);
+        Assert.Contains(log.Messages, message => message.StartsWith("Warning:", StringComparison.Ordinal) && message.Contains("fakecfg", StringComparison.Ordinal));
+
+        Assert.True(machine.SetConfiguration(Board("fixed")));
+        Assert.Equal("fixed", ConfigurationFile.Parse(Assert.Single(settings.Current.Machines).Configuration!).Id);
     }
 }

@@ -8,7 +8,7 @@ public sealed class EmulationOptions
     public string ImageDirectory { get; set; } = "images";
     public string ProfilesDirectory { get; set; } = "machines";
     /// <summary>Katalog profili użytkownika (konfiguracje płyta + karty); presety wbudowane są w podkatalogach <c>machines/configurations</c>.</summary>
-    public string ConfigurationsDirectory { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WpfApp", "configurations");
+    public string ConfigurationsDirectory { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WpfApp4", "configurations");
     public string CpmDiskDirectory { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WpfApp", "cpm-drive");
     public string? KayproRomPath { get; set; }
     public string? Trs80RomPath { get; set; }

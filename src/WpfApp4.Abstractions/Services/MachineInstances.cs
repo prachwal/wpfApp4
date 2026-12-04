@@ -2,6 +2,9 @@ using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Configuration;
 using WpfApp4.Modules;
 using WpfApp4.ViewModels;
@@ -42,6 +45,9 @@ public sealed class MachineInstance
     /// <summary>The copy's own attached devices, as saved.</summary>
     public string? Expansions { get; internal set; }
 
+    /// <summary>The copy's board configuration as compact JSON, as saved; kept as text even when it cannot be read now.</summary>
+    public string? Configuration { get; internal set; }
+
     /// <summary>False until the copy is first opened; then its default media were offered once (see <see cref="IEmulatorFirstUseMedia"/>).</summary>
     public bool FirstUseDone { get; internal set; }
 
@@ -59,18 +65,19 @@ public sealed class MachineInstance
 /// The machines on the start page. Machine modules register their session and view model as scoped, and every machine
 /// here gets a scope of its own: resolving a machine from the root provider would create one that nothing shows.
 /// </summary>
-public sealed class MachineInstances : IDisposable
+public sealed partial class MachineInstances : IDisposable
 {
     private readonly IServiceScopeFactory _scopes;
     private readonly IModuleCatalog _modules;
     private readonly IUserSettingsService _settings;
+    private readonly ILogger _logger;
     private readonly Dictionary<string, CancellationTokenSource> _pendingDisplaySaves = new(StringComparer.OrdinalIgnoreCase);
     private List<MachineInstance>? _items;
 
     /// <summary>A slider drag changes the picture many times a second; the copy's options are written once it settles.</summary>
     private static readonly TimeSpan DisplaySaveDelay = TimeSpan.FromMilliseconds(500);
 
-    public MachineInstances(IServiceScopeFactory scopes, IModuleCatalog modules, IUserSettingsService settings)
+    public MachineInstances(IServiceScopeFactory scopes, IModuleCatalog modules, IUserSettingsService settings, ILogger<MachineInstances>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(scopes);
         ArgumentNullException.ThrowIfNull(modules);
@@ -79,6 +86,7 @@ public sealed class MachineInstances : IDisposable
         _scopes = scopes;
         _modules = modules;
         _settings = settings;
+        _logger = logger ?? NullLogger<MachineInstances>.Instance;
     }
 
     /// <summary>Raised after a machine was added or removed.</summary>
@@ -172,6 +180,19 @@ public sealed class MachineInstances : IDisposable
             _ = selector.SelectProfile(saved);
         }
 
+        // After the profile (a profile may replace the configuration), before the devices. Text that cannot be read stays saved until the next change.
+        if (viewModel is IEmulatorConfigurationController configurable && instance.Configuration is { } savedConfiguration)
+        {
+            try
+            {
+                _ = configurable.SetConfiguration(ConfigurationFile.Parse(savedConfiguration));
+            }
+            catch (ConfigurationFileException exception)
+            {
+                LogConfigurationUnreadable(instance.Key, exception.Message);
+            }
+        }
+
         // After the profile: it decides which devices fit. One that cannot be attached now stays saved.
         if (viewModel is IEmulatorCopyExpansions expansions && instance.Expansions is { } attached)
         {
@@ -229,7 +250,7 @@ public sealed class MachineInstances : IDisposable
             if (available.FirstOrDefault(item => item.Id == saved.ModuleId) is { } machine
                 && !_items.Any(item => item.ModuleId == saved.ModuleId && item.Number == saved.Number))
             {
-                _items.Add(new MachineInstance(machine, saved.Number, saved.ProfileId) { Expansions = saved.Expansions, FirstUseDone = saved.FirstUseDone });
+                _items.Add(new MachineInstance(machine, saved.Number, saved.ProfileId) { Expansions = saved.Expansions, FirstUseDone = saved.FirstUseDone, Configuration = saved.Configuration });
             }
         }
 
@@ -268,6 +289,16 @@ public sealed class MachineInstances : IDisposable
         {
             instance.ProfileId = selector.SelectedProfileId;
             Save();
+        }
+
+        if (e.PropertyName == nameof(IEmulatorConfigurationController.Configuration) && sender is IEmulatorConfigurationController configurable)
+        {
+            string text = ConfigurationFile.Serialize(configurable.Configuration);
+            if (instance.Configuration != text)
+            {
+                instance.Configuration = text;
+                Save();
+            }
         }
 
         if (e.PropertyName == nameof(IEmulatorExpansionController.Expansions) && sender is IEmulatorCopyExpansions expansions)
@@ -373,12 +404,15 @@ public sealed class MachineInstances : IDisposable
         }
     }
 
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The saved configuration of machine {Key} cannot be read and is kept as it is: {Reason}")]
+    private partial void LogConfigurationUnreadable(string key, string reason);
+
     private void Save() => _ = SaveAsync();
 
     private async Task SaveAsync()
     {
         HashSet<string> loadable = [.. Available.Select(item => item.Id)];
-        MachineSetting[] current = [.. Load().Select(item => new MachineSetting(item.ModuleId, item.Number, item.ProfileId, item.Expansions, item.FirstUseDone))];
+        MachineSetting[] current = [.. Load().Select(item => new MachineSetting(item.ModuleId, item.Number, item.ProfileId, item.Expansions, item.FirstUseDone, item.Configuration))];
         try
         {
             _ = await _settings.UpdateAsync(

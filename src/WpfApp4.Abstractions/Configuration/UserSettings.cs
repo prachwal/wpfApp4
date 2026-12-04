@@ -6,7 +6,8 @@ namespace WpfApp4.Configuration;
 /// <summary>A saved start page machine; <see cref="Number"/> tells copies of one machine apart.</summary>
 /// <param name="Expansions">Comma separated ids of the copy's own attached devices (see IEmulatorCopyExpansions), or null.</param>
 /// <param name="FirstUseDone">True once the copy was first opened and its default media was offered (see IEmulatorFirstUseMedia). Saved copies default to true.</param>
-public sealed record MachineSetting(string ModuleId, int Number, string? ProfileId = null, string? Expansions = null, bool FirstUseDone = true);
+/// <param name="Configuration">The copy's board configuration as compact JSON (see IEmulatorConfigurationController), or null.</param>
+public sealed record MachineSetting(string ModuleId, int Number, string? ProfileId = null, string? Expansions = null, bool FirstUseDone = true, string? Configuration = null);
 
 /// <summary>The picture options of one machine copy (see <see cref="IEmulatorDisplayOptions"/>), saved under its copy key.</summary>
 public sealed record MachineDisplaySetting(

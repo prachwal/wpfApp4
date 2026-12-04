@@ -21,13 +21,29 @@ public static class ConfigurationFile
 
     public const int MaxDepth = 16;
 
-    private static readonly Regex Identifier = new("^[a-z0-9-]+$", RegexOptions.CultureInvariant);
+    /// <summary>Limity danych niezaufanych (T17.11): karty, wpisy Parameters/Settings/Attachments, długość id i ścieżki.</summary>
+    public const int MaxCards = 32;
+
+    public const int MaxEntries = 64;
+
+    public const int MaxIdLength = 64;
+
+    public const int MaxPathLength = 260;
+
+    /// <summary>Ustawienia urządzeń i pola, których wartość jest ścieżką w katalogu użytkownika: bez ścieżek bezwzględnych i bez "..".</summary>
+    private static readonly string[] PathKeys = ["image", "path", "output", "host"];
+
+    /// <summary>Parametr płyty ze ścieżką względem katalogu <c>roms</c> (zob. <see cref="ResolveBios"/>).</summary>
+    public const string BiosParameter = "bios";
+
+    private static readonly Regex Identifier = new(@"^[a-z0-9-]+\z", RegexOptions.CultureInvariant);
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = false,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         MaxDepth = MaxDepth,
+        AllowDuplicateProperties = false,
     };
 
     private static readonly JsonSerializerOptions JsonIndented = new(Json) { WriteIndented = true };
@@ -35,6 +51,7 @@ public static class ConfigurationFile
     public static MachineConfiguration Parse(string json)
     {
         ArgumentNullException.ThrowIfNull(json);
+        json = json.TrimStart('\uFEFF');
         if (Encoding.UTF8.GetByteCount(json) > MaxBytes)
             throw new ConfigurationFileException($"Plik konfiguracji jest za duży (limit {MaxBytes / 1024} KiB).");
         if (string.IsNullOrWhiteSpace(json)) throw new ConfigurationFileException("Plik konfiguracji jest pusty.");
@@ -65,7 +82,105 @@ public static class ConfigurationFile
             throw new ConfigurationFileException("Brak wymaganego pola: components[].componentId.");
 
         CheckIdentifiers(configuration);
+        CheckLimits(configuration);
         return configuration;
+    }
+
+    /// <summary>
+    /// Czyta plik z dysku jako dane niezaufane: rozmiar sprawdzany przez <see cref="FileInfo"/> PRZED odczytem, odczyt strumieniem z limitem,
+    /// odmowa dla urządzeń i nazw zarezerwowanych. Każdy błąd wejścia-wyjścia (np. plik zablokowany) to <see cref="ConfigurationFileException"/>.
+    /// </summary>
+    public static MachineConfiguration Read(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        if (IsSpecialName(path)) throw new ConfigurationFileException($"Nie można otworzyć '{path}': to nazwa urządzenia, nie plik.");
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists) throw new ConfigurationFileException($"Nie znaleziono pliku '{path}'.");
+            if (info.Length > MaxBytes) throw new ConfigurationFileException($"Plik konfiguracji jest za duży (limit {MaxBytes / 1024} KiB).");
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var buffer = new byte[MaxBytes + 1];
+            var total = 0;
+            int read;
+            while (total < buffer.Length && (read = stream.Read(buffer, total, buffer.Length - total)) > 0) total += read;
+            if (total > MaxBytes) throw new ConfigurationFileException($"Plik konfiguracji jest za duży (limit {MaxBytes / 1024} KiB).");
+            return Parse(Encoding.UTF8.GetString(buffer, 0, total));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        {
+            throw new ConfigurationFileException($"Nie można odczytać pliku '{path}': {exception.Message}", exception);
+        }
+    }
+
+    /// <summary>Poprawny identyfikator: <c>[a-z0-9-]</c>, do <see cref="MaxIdLength"/> znaków.</summary>
+    public static bool IsValidIdentifier(string? value) => value is { Length: > 0 and <= MaxIdLength } && Identifier.IsMatch(value);
+
+    /// <summary>
+    /// Ścieżka BIOS-u z parametru <c>bios</c>: musi zostać w <paramref name="romDirectory"/> (porównanie po <see cref="Path.GetFullPath(string)"/>,
+    /// a istniejący plik będący dowiązaniem nie może wskazywać poza ten katalog). Zwraca pełną ścieżkę.
+    /// </summary>
+    public static string ResolveBios(string romDirectory, string value)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(romDirectory);
+        CheckRelativePath(BiosParameter, value);
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(romDirectory)) + Path.DirectorySeparatorChar;
+        var full = Path.GetFullPath(Path.Combine(root, value));
+        if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+            throw new ConfigurationFileException($"Parametr bios '{value}' wychodzi poza katalog roms.");
+        if (File.Exists(full) && File.ResolveLinkTarget(full, returnFinalTarget: true) is { } target
+            && !Path.GetFullPath(target.FullName).StartsWith(root, StringComparison.OrdinalIgnoreCase))
+            throw new ConfigurationFileException($"Parametr bios '{value}' jest dowiązaniem poza katalog roms.");
+        return full;
+    }
+
+    private static bool IsSpecialName(string path)
+    {
+        if (path.StartsWith(@"\\.\", StringComparison.Ordinal) || path.StartsWith(@"\\?\", StringComparison.Ordinal)) return true;
+        var name = Path.GetFileNameWithoutExtension(path).TrimEnd(' ', '.');
+        return name.ToUpperInvariant() is "CON" or "PRN" or "AUX" or "NUL" or "CONIN$" or "CONOUT$"
+            || (name.Length == 4 && (name.StartsWith("COM", StringComparison.OrdinalIgnoreCase) || name.StartsWith("LPT", StringComparison.OrdinalIgnoreCase)) && char.IsAsciiDigit(name[3]));
+    }
+
+    private static void CheckRelativePath(string field, string value)
+    {
+        if (value.Length > MaxPathLength)
+            throw new ConfigurationFileException($"Pole '{field}' jest za długie (limit {MaxPathLength} znaków).");
+        if (Path.IsPathRooted(value) || value.StartsWith('/') || value.StartsWith('\\') || (value.Length > 1 && value[1] == ':'))
+            throw new ConfigurationFileException($"Pole '{field}': ścieżka bezwzględna '{value}' jest niedozwolona w pliku.");
+        if (value.Split('/', '\\').Any(part => part == ".."))
+            throw new ConfigurationFileException($"Pole '{field}': ścieżka z '..' jest niedozwolona w pliku.");
+    }
+
+    private static void CheckEntries(string field, IReadOnlyDictionary<string, string>? entries)
+    {
+        if (entries is null) return;
+        if (entries.Count > MaxEntries) throw new ConfigurationFileException($"Pole '{field}' ma za dużo wpisów (limit {MaxEntries}).");
+        foreach (var (key, value) in entries)
+        {
+            if (key.Length > MaxIdLength) throw new ConfigurationFileException($"Pole '{field}': klucz jest za długi (limit {MaxIdLength} znaków).");
+            if (value is null) throw new ConfigurationFileException($"Pole '{field}': brak wartości dla '{key}'.");
+            if (value.Length > MaxPathLength) throw new ConfigurationFileException($"Pole '{field}.{key}' jest za długie (limit {MaxPathLength} znaków).");
+            if (PathKeys.Contains(key, StringComparer.OrdinalIgnoreCase) || key.Equals(BiosParameter, StringComparison.OrdinalIgnoreCase))
+                CheckRelativePath($"{field}.{key}", value);
+        }
+    }
+
+    private static void CheckLimits(MachineConfiguration configuration)
+    {
+        if (configuration.Components.Count > MaxCards)
+            throw new ConfigurationFileException($"Za dużo kart w konfiguracji (limit {MaxCards}).");
+        if (configuration.Id!.Length > MaxIdLength) throw new ConfigurationFileException($"Identyfikator jest za długi (limit {MaxIdLength} znaków).");
+        if (configuration.HardDiskImage is { } disk) CheckRelativePath("hardDiskImage", disk);
+        if (configuration.FloppyAImage is { } floppy) CheckRelativePath("floppyAImage", floppy);
+        CheckEntries("parameters", configuration.Parameters);
+        foreach (var placed in configuration.Components)
+        {
+            CheckEntries("components[].settings", placed.Settings);
+            if (placed.Attachments is null) continue;
+            if (placed.Attachments.Count > MaxEntries) throw new ConfigurationFileException($"Pole 'attachments' ma za dużo wpisów (limit {MaxEntries}).");
+            foreach (var attached in placed.Attachments.Values) CheckEntries("attachments[].settings", attached.Settings);
+        }
     }
 
     /// <summary>JSON pliku (camelCase). <paramref name="indented"/> dla czytelnego zapisu ręcznego.</summary>
@@ -110,6 +225,8 @@ public static class ConfigurationFile
         }
         foreach (var identifier in identifiers)
         {
+            if (identifier.Length > MaxIdLength)
+                throw new ConfigurationFileException($"Identyfikator jest za długi (limit {MaxIdLength} znaków).");
             if (!Identifier.IsMatch(identifier))
                 throw new ConfigurationFileException($"Nieprawidłowy identyfikator '{identifier}': dozwolone są małe litery, cyfry i myślnik.");
         }

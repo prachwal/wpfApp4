@@ -159,6 +159,19 @@ Kolejność wynika z tego, co blokuje T15. Każdy etap to osobny commit z zielon
 - **Testy wizualne** (`*VisualTests`) źródła zależą od WPF i STA; przenosić tylko jeśli infrastruktura już jest.
 - **Prywatność**: `EmulationOptions.ConfigurationsDirectory` wskazuje na katalog `WpfApp`; nie czytać go, poprawić domyślną ścieżkę (§4).
 
+## Etap A: zrobione / nie zrobione (2026-12-04)
+
+Zrobione (dodatkowo, istniejące testy zielone, bez commita):
+
+- `IEmulatorConfigurationController` (`EmulatorExtensionContracts.cs`).
+- `MachineSetting.Configuration` (5. i ostatnie pole z wartością `null`); `MachineInstances` odtwarza je po profilu, przed rozszerzeniami, i zapisuje przy zmianie. Stary `settings.json` bez pola się wczytuje; nieczytelny tekst zostaje w ustawieniach i trafia do logu.
+- `ConfigurationFile.Read(path)` (`FileInfo` przed odczytem, strumień z limitem, odmowa nazw urządzeń, plik zablokowany = `ConfigurationFileException`); limity z §4; zakaz ścieżek bezwzględnych i `..` w `image`/`path`/`output`/`host`/`hardDiskImage`/`floppyAImage`/`bios`; `ResolveBios`; BOM; zdublowane klucze odrzucane; identyfikator kończy się dokładnie na `[a-z0-9-]` (`\z`).
+- `ConfigurationStore` (`WpfApp4.Abstractions/Services`): presety tylko do odczytu + pliki `<id>.json`, zapis tmp + `Move`, odmowa zapisu przez dowiązanie `.tmp`, uszkodzony plik pominięty z logiem, `Changed`, `NewId`. `EmulationOptions.ConfigurationsDirectory` wskazuje `WpfApp4\configurations`.
+- Testy: `ConfigurationFileTests` (+ limity z §4), `ConfigurationStoreTests`, `MachineInstancesTests` (3 nowe, atrapa maszyny), `EmulationOptionsTests`.
+- Zmiana presetu `generic-pc-386.json`: `hdd-folder` miał `path` `../media/dos/shared` (`..` jest teraz zabronione w pliku); jest `generic-pc-386/shared` (względem katalogu obrazów).
+
+Nie zrobione: rejestracja `ConfigurationStore` w DI (czeka na moduł PC, etap B/C), implementacja kontrolera w module PC, `machine_configure`, wywołanie `ResolveBios` (mapper, etap B), `import_verify`. Sklep nie widzi zmian plików z zewnątrz do następnego zapisu lub `Refresh()`.
+
 ## Decyzje właściciela (2026-12-04)
 
 1. Najpierw konfiguracje przez MCP (etapy A-C), okno projektanta w etapie D.
