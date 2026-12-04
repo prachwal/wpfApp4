@@ -297,7 +297,7 @@ Luki (świadome):
 
 ## T17.13 hdd-folder, etap A (2026-12-04)
 
-Zrobione: folder hosta jako dysk twardy **tylko do odczytu** (zapis gościa to etap B).
+Zrobione: folder hosta jako dysk twardy (odczyt; zapis gościa opisany w etapie B poniżej).
 
 - `HostFolderPolicy.Resolve(root, path)` (`Emu.Machines.Pc`): ścieżka względna wobec katalogu obrazów (`ImageLibrary`), bez `..`, `.`, dysku, pustych i zakazanych segmentów Windows; po złożeniu pełna ścieżka musi leżeć w korzeniu, a dowiązania (symlink, junction) kończące poza korzeniem są odrzucane.
 - `FolderDiskImage` (`IHardDiskImage`): MBR + FAT16 budowane w pamięci z folderu (nazwy 8.3, `~N` przy kolizji, bez długich nazw, linki nie są śledzone), dane plików czytane z hosta na żądanie. Geometria z tabeli typów BIOS-u AT (`AtFixedDiskTypes.Table`), więc dysk D: AT wpisuje typ w CMOS 12h (`Cmos146818.SetSecondFixedDiskType`). Granice (`ponytail:` w kodzie): treść do ok. 84 MB, najwyżej 2048 wpisów, 512 w katalogu głównym.
@@ -305,4 +305,16 @@ Zrobione: folder hosta jako dysk twardy **tylko do odczytu** (zapis gościa to e
 - Mapper: `hdd-folder` przestał być luką; luką zostaje brak `path` oraz `hd1` na XT-IDE (jeden napęd). `PcHardwareMapper.HardDiskFolders` zwraca żądania.
 - MCP: `app_get_state`/odpowiedź `emulator_control` ma `hostFolder` `{ status, consent, folders }`, tylko do odczytu (`IEmulatorHostFolderStatus`); żadna akcja MCP nie ustawia zgody.
 - Preset `generic-pc-386` nadal się nie zbuduje (brak rekordu 386, T16).
+
+## T17.13 hdd-folder, etap B: zapis gościa na host (2026-12-04)
+
+- Gość zapisuje sektory do nakładki w pamięci (`FolderDiskImage.WriteSector`), nigdy bezpośrednio na host. `Flush` odczytuje wolumen FAT16 w stanie, jaki zostawił gość (nakładka na obrazie z hosta), porównuje go z tym, co ma folder, i stosuje różnicę. Obraz ma stały rozmiar (typ z tabeli BIOS-u), więc folder nie urośnie ponad dysk, a pełny dysk jest błędem gościa.
+- Nazwy: tylko 8.3 od gościa. Istniejące pliki hosta zachowują długie nazwy (mapowanie krótka nazwa → plik hosta jest stałe, z etapu A). Nazwy z zakazanymi znakami Windows i nazwy urządzeń (`CON`, `NUL`, `COM1`...) są pomijane z błędem.
+- Zmieniony plik hosta nie jest nadpisywany: `MediaFileVersion.PathToWrite` daje kopię `.conflict-*` obok, `Wrote` powiadamia użytkownika (ten sam mechanizm co obrazy dysków), nowa ścieżka jest dalej używana.
+- Usunięcie przez gościa przenosi plik lub folder do `.deleted` w folderze (nazwa z datą), nigdy kasowanie. Zmiana nazwy przez gościa zmienia nazwę pliku hosta; nowy plik, który tylko zajął numer klastra skasowanego, nie jest uznawany za zmianę nazwy (stara treść trafia do `.deleted`).
+- Cel zapisu przechodzi kontrolę po rozwiązaniu pełnych ścieżek: poza folderem, pod dowiązaniem albo dowiązanie jako cel = błąd, nic nie jest zapisywane, zmiany czekają na kolejną próbę. Zapis przez plik tymczasowy `*.wpfapp4.tmp` + `File.Move`.
+- Kiedy: tło co ok. 2 s (`PcEmulatorSession.HostFolderFlushSeconds`), ale dopiero gdy gość 500 ms nie pisał (FAT i katalog zapisują się osobno); wymuszone przy wyrzuceniu obrazu, zmianie zgody lub konfiguracji, resecie (przebudowa maszyny) i zamknięciu (`Dispose` obrazu robi `Flush`). Zmiana układu dysku przez gościa (np. format) = błąd, nic nie jest zapisywane.
+- Błędy: `[LoggerMessage]` w sesji, a w MCP `hostFolder.lastError` i `hostFolder.conflicts` (tylko do odczytu).
+- Granice (`ponytail:` w kodzie): długie nazwy VFAT tworzone przez gościa nie są rozumiane (plik dostaje nazwę 8.3 na hoście); nakładka trzyma wszystkie sektory zapisane przez gościa do końca życia obrazu (najwyżej rozmiar dysku); daty z wpisów gościa nie są kopiowane do plików hosta; nadpisanie pliku przez gościa jest zwykłym zapisem (poprzednia wersja nie trafia do `.deleted`, chroni ją tylko kontrola zmiany na hoście).
+- Testy: `HostFolderWriteTests` (m.in. 40 losowych serii operacji gościa: tworzenie, nadpisanie, kasowanie, katalogi, zmiana nazwy; stan folderu zgodny z modelem i nic poza folderem; konflikt; `.deleted`; dowiązania; zamknięcie bez utraty danych).
 
