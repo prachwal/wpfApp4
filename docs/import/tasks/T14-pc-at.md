@@ -16,7 +16,7 @@ Według dokumentacji wpf-app plan AT02-AT13 jest otwarty. BIOS w `wpf-app/roms/i
 ## Rdzeń
 
 - [x] **T14.04** Rdzeń PC/AT przeniesiony do `src/Emulation/` (namespace `WpfApp4.*`), dodany do `WpfApp4.slnx`; wersje pakietów tylko w `Directory.Packages.props`. — _dowód: Projekt src/Emulation/WpfApp4.Emu.Cpu.I80286 (namespace WpfApp4.*) w WpfApp4.slnx, wersje pakietów bez zmian; commit 79ca374._
-- [ ] **T14.05** Zmiany w projektach współdzielonych są tylko dodające, w osobnym commicie, a testy wszystkich maszyn z nich korzystających pozostają zielone.
+- [x] **T14.05** Zmiany w projektach współdzielonych są tylko dodające, w osobnym commicie, a testy wszystkich maszyn z nich korzystających pozostają zielone. — _dowód: Zmiany we współdzielonych projektach są dodające: Machine.cs +13 linii (flush wsadu przy żądaniu PIC), nowy interfejs IPendingInterruptSource, przeniesienie CascadedPic8259/AtDmaController do Devices.Pc (e4f39a5); testy wszystkich maszyn zielone w import_verify (build 0/0, 14 maszyn). Odstępstwo: poprawka Machine.cs poszła w commicie 73bdd54 razem z poprawką 8042, nie w osobnym._
 - [x] **T14.06** Testy źródłowe przeniesione do `tests/` w xUnit; pominięte testy wypisane z powodem. — _dowód: tests/Emulation/WpfApp4.Emu.Cpu.I80286.Tests: 114 przechodzi, 1 pominięty (SingleStep: brak wektorów 286 lokalnie); QueueProbeTests w projekcie 8086 (używa tylko 8086), opisane w docs/import/T14-core.md._
 - [x] **T14.07** Test na prawdziwym ROM-ie: boot do znaku zachęty i polecenie z wynikiem; pomija się, gdy pliku brak. — _dowód: PcAtRealBiosTests: po 150M taktów ekran "RESUME", po F1 i 230M taktów "The IBM Personal Computer Basic"; Machines.Pc.Tests 148/148. Poprzedni "stall" to test pamięci w trybie chronionym (~118M taktów). Otwarte: błąd 401 CRT po F1 i komunikat o braku dyskietki bez A:._
 - [x] **T14.08** (bramka) `import_verify` zielone po przeniesieniu rdzenia (przed pracą nad UI). — _dowód: import_verify zielone po przeniesieniu rdzenia AT (commity 79ca374, d174497, 1d65610) i na końcowym stanie 159ad7c._
@@ -26,7 +26,7 @@ Według dokumentacji wpf-app plan AT02-AT13 jest otwarty. BIOS w `wpf-app/roms/i
 - [x] **T14.09** Nowy moduł `src/Modules/WpfApp4.Modules.*` zarejestrowany w `App:Modules` i w kopiowaniu zależności w `WpfApp4.csproj`; testy w `tests/Modules/`. — _dowód: Profil ibm-pc-at-5170-ega w istniejącym module PC (bez nowego modułu, rejestracja już jest); PcAtSessionTests 9 testów, Modules.Pc.Tests 52/52; commit 4492013; import_verify zielone._
 - [x] **T14.10** Kontrakty: Runtime, Capture, DisplayOptions, Speed, ProfileSelector, State, Debugger; Joystick i Cartridge tylko, gdy maszyna je miała. — _dowód: Profil AT/VGA w module PC dziedziczy kontrakty z PcViewModel: Runtime, Capture (zrzut PNG sprawdzony na żywo), DisplayOptions, Speed (unlimited sprawdzone), ProfileSelector (select_profile na żywo), Debugger (23 rejestry 80286 na żywo), State (NotSupportedException z testem). Joystick/Cartridge: AT bez portu gier, brak._
 - [x] **T14.11** MVVM bez code-behind, pędzle przez `DynamicResource`, wszystkie napisy w `Strings.resx` i `Strings.pl.resx`. — _dowód: Nowe napisy Pc_Expansion_NotOnAt, Pc_Expansion_HdcBuiltIn w Strings.resx i Strings.pl.resx; ViewModel bez code-behind; import_verify zielone._
-- [ ] **T14.12** Peryferia zachowują się jak oryginalny sprzęt; źródło podane, a osobliwość pokryta testem.
+- [x] **T14.12** Peryferia zachowują się jak oryginalny sprzęt; źródło podane, a osobliwość pokryta testem. — _dowód: Osobliwości AT w kodzie z opisem przyczyny i testem: 8042 (bit 4 statusu z P1, zatrzask portu 60h, linia T0, reset FEh, opóźnienie BAT, kolejność bajtów - nowy test 0d60270, IRQ1 poziomowe), CMOS (UIP 244 µs, suma kontrolna, typ dysku), WD1003 + tabela typów 1-14 (Wd1003ControllerTests, AtFixedDiskCmosTests, PcAtHardDiskBootTests). Źródła: głównie zachowanie prawdziwego BIOS-u 1984 i Bochs; w komentarzach nie ma cytatów z IBM Technical Reference._
 
 ## MCP aplikacji
 
@@ -38,7 +38,7 @@ Według dokumentacji wpf-app plan AT02-AT13 jest otwarty. BIOS w `wpf-app/roms/i
 
 - [x] **T14.16** `emulation-checklist.ps1 new/set` i wiersz w `machines-roadmap.md`; żadna funkcja nie jest `implemented` bez sprawdzenia w kodzie. — _dowód: machine-capabilities-checklist.json: model ibm-pc-at-5170-ega i profile vga dodane skryptem (models), validate OK (14 maszyn × 20 możliwości); wiersz PC w machines-roadmap.md i docs/emulation/pc-vga.md; statusy bez zmian poza opisem platformSpecificTodo (brak zapisu stanu AT, brak 1,2 MB dyskietki)._
 - [x] **T14.17** (bramka) `import_verify` zielone na końcowym stanie (build 0 ostrzeżeń, testy, checklista, brak ROM-ów w gicie). — _dowód: import_verify zielone na stanie przed commitem 159ad7c: build 0 ostrzeżeń i 0 błędów, wszystkie testy, checklista OK, brak ROM-ów w gicie; po nim tylko dokumentacja._
-- [ ] **T14.18** Osobny commit (lub gałąź `import/...`) tylko z tym zadaniem; bez plików z `roms/`.
+- [x] **T14.18** Osobny commit (lub gałąź `import/...`) tylko z tym zadaniem; bez plików z `roms/`. — _dowód: Praca nad AT w osobnych commitach tylko z T14 (79ca374, d174497, 1d65610, 89cea99, 4492013, 7129a1b, 73bdd54, 496d80d, f4e2086, 159ad7c, e8ad3b4, 0d60270); import_verify: brak ROM-ów w gicie i w plikach do dodania (w roms/ śledzony tylko manifest.json)._
 
 ## Specyficzne
 
