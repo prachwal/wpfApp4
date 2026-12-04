@@ -127,3 +127,6 @@ Built with `wsl -e sh tools/mcgatest/build.sh <dir>`, inserted in drive A of the
 
 - 2026-12-04, before the timing change: text, CGA 4, 11h and 13h seen through the in-app MCP; the machine picture was a fixed 640x400 buffer, so 11h was scaled vertically and the 480 lines were not shown 1:1. CGA 6 was captured but not inspected.
 - After the timing change (not yet seen live): the 11h screen programs the TR column "11" (vertical registers, negative sync) and draws markers on lines 0, 239, 479 and columns 0, 319, 639; the picture should be 640x480 with all six markers at the edges and the centre. 13h programs the 400-line column and should be 640x400 (each PEL 2x2).
+
+Live check 2 (2026-12-04, with the local option ROM): mcgatest screen 3 (CGA 6) is white after the 3D8h = 18h fix, screen 6 (INT 10h AX=0011h through the option ROM) is 640x480 with the geometry markers, screen 7 (INT 10h AX=0013h) shows the 16 palette colours at 640x400.
+
