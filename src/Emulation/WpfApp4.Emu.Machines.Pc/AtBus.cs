@@ -2,6 +2,7 @@ using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Cpu.I8086.Fpu;
 using WpfApp4.Emu.Devices.Crtc;
 using WpfApp4.Emu.Devices.Fdc;
+using WpfApp4.Emu.Devices.Network;
 using WpfApp4.Emu.Devices.Pc;
 using WpfApp4.Emu.Music.AdLib;
 
@@ -11,7 +12,7 @@ namespace WpfApp4.Emu.Machines.Pc;
 /// Magistrala IBM PC/AT 5170: pamięć (do 16 MiB gęsto, dalej stronicowana), BIOS 64 KiB lub 256 KiB z mapowaniem pod 4 GiB,
 /// EGA lub CGA/MDA/Hercules, dwa PIC-i 8259 w kaskadzie (IRQ 8-15 przez slave), DMA 8237 x2 (kanały 0-3 i 4-7 z portami stron),
 /// 8042 (klawiatura i mysz PS/2), CMOS RTC, kontroler WD1003 (dwa dyski), FDC 765 (tryb AT), PIT, PPI, COM1, AdLib/Sound Blaster.
-/// ATAPI CD-ROM na drugim kanale IDE (opcjonalny, <see cref="CdController"/>). Brak (na razie): NE2000, host PCI, zapis stanu (migawka) i głośnik w miksie dźwięku.
+/// ATAPI CD-ROM na drugim kanale IDE (opcjonalny, <see cref="CdController"/>). NE2000 (opcjonalna, <see cref="Ne2000"/>, backend net-none). Brak (na razie): host PCI, zapis stanu (migawka) i głośnik w miksie dźwięku.
 /// </summary>
 // perf-reviewed 2026-12-03: In/Out/Read/Write/Advance bez alokacji i bez LINQ; obsługa portów to switch wzorców (bez Dictionary/foreach na IReadOnlyList),
 // opcjonalne karty sprawdzane przez null; pamięć dense do 16 MiB, reszta w stronach 4 KiB alokowanych leniwie. Brak pomiaru przed/po (klasa nowa);
@@ -38,6 +39,9 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
     private readonly bool _systemControlPortAPresent;
     private readonly IReadOnlyList<PortRange>? _adLibPorts; // Ports of these two build a new list on every call; asked once, here
     private readonly IReadOnlyList<PortRange>? _com1Ports;
+    private const int Ne2000DataOffset = 0x10;
+    private readonly ushort _ne2000Base;
+    private readonly int _ne2000Data = -1; // port of the remote DMA data register, or -1 without the card (one compare in InWord/OutWord)
     private byte _systemControlPortA;
     private byte _systemControlPortB;
     private byte _manufacturingStatus;
@@ -52,7 +56,7 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
     public AtBus(int ramBytes = 2 * 1024 * 1024, string? profile = null, string? cmosStorageDirectory = null, long cpuClockHz = 6_000_000,
         ReadOnlyMemory<byte>? bios = null, bool egaAdapter = true, ReadOnlyMemory<byte>? egaBios = null, bool adLib = false,
         bool soundBlaster = false, bool com1 = false, bool serialMouse = false, bool ps2Mouse = false, bool mdaAdapter = false, bool herculesAdapter = false,
-        bool vgaAdapter = false, bool systemControlPortA = false, bool lpt1 = false, bool cdRom = false)
+        bool vgaAdapter = false, bool systemControlPortA = false, bool lpt1 = false, bool cdRom = false, Ne2000Config? ne2000 = null)
     {
         if (vgaAdapter && !egaAdapter) throw new ArgumentException("Karta VGA zastępuje EGA; wymaga egaAdapter.", nameof(vgaAdapter));
         ArgumentOutOfRangeException.ThrowIfLessThan(ramBytes, MinRamBytes);
@@ -114,6 +118,14 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
         }
 
         if (cdRom) CdController = new AtapiCdController(() => InterruptController.RequestIrq(15));
+        if (ne2000 is not null)
+        {
+            var irq = ne2000.Irq;
+            Ne2000 = new Ne2000(NetworkBackendFactory.Create(ne2000.BackendKind), () => InterruptController.RequestIrq(irq), () => InterruptController.ClearIrq(irq),
+                (ushort)ne2000.BasePort, irq, Ne2000.TryParseMacAddress(ne2000.MacAddress, out var mac) ? mac : default);
+            _ne2000Base = (ushort)ne2000.BasePort;
+            _ne2000Data = ne2000.BasePort + Ne2000DataOffset;
+        }
         if (lpt1) Lpt1 = new ParallelPort(() => InterruptController.RequestIrq(PcBus.Lpt1Irq), PcBus.Lpt1DataPort);
         Pit.ChannelOutputChanged += OnTimerOutputChanged;
         Ppi.SetPortCInput(5, Pit.Channel2Output);
@@ -152,6 +164,9 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
 
     /// <summary>ATAPI CD-ROM on the secondary IDE channel (170h-177h, 376h, IRQ 15); null without the drive (the ports then read FFh as before).</summary>
     public AtapiCdController? CdController { get; }
+
+    /// <summary>NE2000 network card (default 300h-31Fh, IRQ 10); null without the card (the ports then read FFh as before). Its backend is <c>net-none</c> so far.</summary>
+    public Ne2000? Ne2000 { get; }
     /// <summary>Dysk C: (master) na WD1003; obraz montuje sesja maszyny.</summary>
     public HardDrive HardDriveC { get; }
     /// <summary>Dysk D: (slave) na tym samym kontrolerze.</summary>
@@ -305,6 +320,7 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
             >= 0x170 and <= 0x177 or 0x376 when CdController is not null => CdController.In(port),
             _ when _adLibPorts is not null && Handles(_adLibPorts, port) => AdLib!.In(port),
             _ when _com1Ports is not null && Handles(_com1Ports, port) => Com1!.In(port),
+            _ when Ne2000 is not null && (ushort)(port - _ne2000Base) < 32 => Ne2000.In(port),
             _ => 0xFF
         };
     }
@@ -385,6 +401,7 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
             case >= 0x170 and <= 0x177 or 0x376 when CdController is not null: CdController.Out(port, value); break;
             case var _ when _adLibPorts is not null && Handles(_adLibPorts, port): AdLib!.Out(port, value); break;
             case var _ when _com1Ports is not null && Handles(_com1Ports, port): Com1!.Out(port, value); break;
+            case var _ when Ne2000 is not null && (ushort)(port - _ne2000Base) < 32: Ne2000.Out(port, value); break;
         }
     }
 
@@ -400,6 +417,11 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
 
     public ushort InWord(ushort port)
     {
+        if (port == _ne2000Data)
+        {
+            BeforeDeviceAccess?.Invoke();
+            return Ne2000!.InWord(port);
+        }
         if (CdController is not null && port == 0x170)
         {
             BeforeDeviceAccess?.Invoke();
@@ -415,6 +437,12 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
 
     public void OutWord(ushort port, ushort value)
     {
+        if (port == _ne2000Data)
+        {
+            BeforeDeviceAccess?.Invoke();
+            Ne2000!.OutWord(port, value);
+            return;
+        }
         if (CdController is not null && port == 0x170)
         {
             BeforeDeviceAccess?.Invoke();
@@ -443,6 +471,7 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
         Cmos.SetMonochromeDisplay(_mdaAdapterPresent || _herculesAdapterPresent);
         HardDiskController.Reset();
         CdController?.Reset();
+        Ne2000?.Reset();
         Pit.Reset();
         Ppi.Reset();
         Ppi.PortBInput = 0;
@@ -472,6 +501,7 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
     }
 
     /// <summary>Przesuwa urządzenia o <paramref name="cycles"/> taktów zegara CPU (6 MHz); PIT, PPI i karty działają na zegarze PC 4,77 MHz.</summary>
+    // perf-reviewed 2026-12-04: NE2000 (T16 stage 4) off = one null check in Advance, Reset and (last, only for unknown ports) In/Out, one int compare in InWord/OutWord (_ne2000Data == -1). Measured (Release, AtBusPerformanceTests, best of 5, 3 runs, before -> after): Advance(6) x 5 M @ 6 MHz 588-613 -> 589-600 ms, @ 10 MHz 449-456 -> 459-469 ms; In/Out unknown port x 5 M 55.3-57.1 -> 56.8-61.7 ms; Machine.Run 3 M cycles 26.7-30.3 -> 26.7-30.2 ms; 0 B allocated both. The ~2-3 % on the two micro loops is at the edge of run-to-run noise.
     // perf-reviewed 2026-12-04: COM1 i mysz dostają teraz takty zegara bazowego (pcCycles, już policzone), bez dodatkowej pracy; port 92h i LPT1 to jedna gałąź na readonly bool/null
     // w In/Out, a Handles(...) nie buduje już listy zakresów przy każdym nieznanym porcie z COM1/AdLib (było 120 MB / 15 M operacji). Pomiar (Release, AtBusPerformanceTests, najlepszy z 5):
     // Advance(6) x 5 M @ 6 MHz 629-755 -> 617-665 ms, @ 10 MHz 466-484 -> 471-480 ms (szum); In/Out port x 5 M 56-64 -> 54-58 ms, z COM1 114 ms/120 MB -> 97 ms/0 B; Machine.Run 3 M taktów 28-37 -> 27-32 ms.
@@ -485,6 +515,7 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
         Cmos.Advance(cycles);
         HardDiskController.Advance(cycles);
         CdController?.Advance(cycles);
+        Ne2000?.Advance(cycles);
         Pit.Advance(pcCycles);
         Ppi.Advance(pcCycles);
         AdvanceRefreshToggle(cycles);

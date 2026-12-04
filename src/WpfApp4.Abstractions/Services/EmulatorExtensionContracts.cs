@@ -288,6 +288,23 @@ public interface IEmulatorCdRomController
 }
 
 /// <summary>
+/// A network card of a machine, as the MCP sees it. <see cref="Backend"/> is what is connected now (<c>net-none</c>: the cable leads nowhere, frames the guest sends
+/// are dropped); <see cref="RequestedBackend"/> is what the configuration stores (<c>net-hub</c>, <c>net-slirp</c>), which is not connected until a later stage and the user's consent.
+/// The frame counters count what the card sent and received, also frames a <c>net-none</c> backend dropped.
+/// </summary>
+public sealed record EmulatorNetwork(string Card, string Backend, string RequestedBackend, bool Connected, int BasePort, int Irq, string MacAddress,
+    long TxFrames, long RxFrames, long TxBytes, long RxBytes, long DroppedRxFrames);
+
+/// <summary>
+/// Optional contract for machines with a network card (Generic PC 386: NE2000). Read only: the connection to the host is never set from MCP;
+/// <see cref="Network"/> is null while the configuration has no card.
+/// </summary>
+public interface IEmulatorNetworkStatus
+{
+    EmulatorNetwork? Network { get; }
+}
+
+/// <summary>
 /// Optional contract for machines with a cartridge slot.
 /// </summary>
 public interface IEmulatorCartridgeController

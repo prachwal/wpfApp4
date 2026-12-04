@@ -2692,7 +2692,13 @@
   <data name="Pc_Gap_fdc-at-compatible" xml:space="preserve"><value>kontrolera dyskietek zgodnego z AT na płycie XT</value></data>
   <data name="Pc_Gap_coprocessor" xml:space="preserve"><value>koprocesora 8087 na płycie XT</value></data>
   <data name="Pc_Gap_at-peripherals" xml:space="preserve"><value>kasety, Covoxa, drukarki ani portu gier na płycie AT</value></data>
-  <data name="Pc_Gap_network" xml:space="preserve"><value>karty sieciowej</value></data>
+  <data name="Pc_Gap_network" xml:space="preserve"><value>karty sieciowej (ma ją tylko płyta Generic PC 386)</value></data>
+  <data name="Pc_NetHeader" xml:space="preserve"><value>Karta sieciowa (NE2000)</value></data>
+  <data name="Pc_NetText" xml:space="preserve"><value>Port {0}h, IRQ {1}, MAC {2}
+Połączenie: {3}
+Ramki wysłane: {4}, odebrane: {5}</value></data>
+  <data name="Pc_NetBackendNone" xml:space="preserve"><value>brak (kabel odłączony, ramki są odrzucane)</value></data>
+  <data name="Pc_NetNotConnected" xml:space="preserve"><value>Konfiguracja prosi o: {0}. Jest zapisana, ale nie połączona: połączenie z hostem wymaga Twojej zgody tutaj i na razie nie jest dostępne.</value></data>
   <data name="Pc_CdHeader" xml:space="preserve"><value>Napęd CD-ROM</value></data>
   <data name="Pc_NoCd" xml:space="preserve"><value>Brak płyty</value></data>
   <data name="Pc_CdFilter" xml:space="preserve"><value>Obraz CD-ROM (*.iso;*.bin)|*.iso;*.bin|Wszystkie pliki (*.*)|*.*</value></data>

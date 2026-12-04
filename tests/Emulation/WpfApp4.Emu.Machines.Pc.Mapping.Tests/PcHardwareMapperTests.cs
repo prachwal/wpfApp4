@@ -215,7 +215,9 @@ public sealed class PcHardwareMapperTests
         Assert.DoesNotContain(PcMappingGaps.Coprocessor, Map(Preset("ibm-pc-5150")).Gaps); // PcHardware.Coprocessor carries the 8087 now
         Assert.Contains(PcMappingGaps.AtPeripherals, Map(Preset("ibm-pc-5170")).Gaps); // cassette: no field on PcAtHardware
         Assert.Contains(PcMappingGaps.FdcAtCompatible, Map(Preset("ibm-pc-5160-gladisk")).Gaps);
-        Assert.Contains(PcMappingGaps.Network, PcHardwareMapper.Gaps(Preset("generic-pc-386"), PcBoards.Generic386));
+        Assert.DoesNotContain(PcMappingGaps.Network, PcHardwareMapper.Gaps(Preset("generic-pc-386"), PcBoards.Generic386)); // T16 stage 4: the NE2000 maps with net-none
+        var at = Preset("ibm-pc-5170");
+        Assert.Contains(PcMappingGaps.Network, PcHardwareMapper.Gaps(at with { Components = [.. at.Components, new PlacedComponent(CardIds.Ne2000, "slot7")] }, PcBoards.Ibm5170)); // only the 386 board has the card
     }
 
     [Theory]
@@ -364,7 +366,7 @@ public sealed class PcHardwareMapperTests
     }
 
     [Fact]
-    public void Generic386_MapsToItsOwnRecord_WithTheCdRomMappedAndOnlyTheNetworkAGap()
+    public void Generic386_MapsToItsOwnRecord_WithTheCdRomAndTheNe2000Mapped()
     {
         var mapping = Map(Preset("generic-pc-386"));
 
@@ -377,10 +379,44 @@ public sealed class PcHardwareMapperTests
         Assert.True(hardware.SoundBlaster && hardware.Com1 && hardware.SerialMouse && hardware.Ps2Mouse);
         Assert.True(hardware.Coprocessor); // the preset places the coprocessor tile; without it the 387 stays off
         Assert.Equal(20_000_000, mapping.ClockHz);
-        Assert.Contains(PcMappingGaps.Network, mapping.Gaps);
+        Assert.DoesNotContain(PcMappingGaps.Network, mapping.Gaps);
         Assert.True(hardware.CdRom); // cd0 holds a cdrom-image: the ATAPI drive is fitted
         Assert.DoesNotContain(PcMappingGaps.CdRom, mapping.Gaps);
-        Assert.Contains(PcMappingGaps.Network, mapping.Gaps); // stage 4 closes it
+        var network = hardware.Network!; // the preset asks for SLIRP: stored, not connected
+        Assert.Equal("net-none", network.BackendKind);
+        Assert.Equal(0x300, network.BasePort);
+        Assert.Equal(10, network.Irq);
+        Assert.Equal("net-slirp", PcHardwareMapper.RequestedNetworkBackend(Preset("generic-pc-386")));
+    }
+
+    [Fact]
+    public void Ne2000_TakesPortIrqAndMacFromTheCardJumpersAndTheLanAttachment_AndNeverLeavesNetNone()
+    {
+        var preset = Preset("generic-pc-386");
+        var components = preset.Components.Select(item => item.ComponentId != CardIds.Ne2000 ? item : item with
+        {
+            Settings = new Dictionary<string, string> { ["port"] = "0x320", ["irq"] = "11" },
+            Attachments = new Dictionary<string, PlacedAttachment> { ["lan"] = new("net-hub", new Dictionary<string, string> { ["mac"] = "02:00:00:aa:bb:cc", ["hub"] = "x" }) },
+        }).ToList();
+        var configured = preset with { Components = components };
+
+        var network = PcHardwareMapper.Network(configured)!;
+
+        Assert.Equal((0x320, 11, "net-none", "02:00:00:aa:bb:cc"), (network.BasePort, network.Irq, network.BackendKind, network.MacAddress));
+        Assert.Equal("net-hub", PcHardwareMapper.RequestedNetworkBackend(configured));
+        var basic = PcModuleConfigurations.FindBasic("pc386-vga")!; // no other card with a changed jumper
+        var withCard = basic with { Components = [.. basic.Components, components.Single(item => item.ComponentId == CardIds.Ne2000)] };
+        Assert.DoesNotContain(PcMappingGaps.Jumpers, PcHardwareMapper.Gaps(withCard, PcBoards.Generic386)); // port and IRQ are expressed on the 386 board
+    }
+
+    [Fact]
+    public void WithoutTheCard_ThereIsNoNetwork()
+    {
+        var preset = Preset("generic-pc-386");
+        var without = preset with { Components = preset.Components.Where(item => item.ComponentId != CardIds.Ne2000).ToList() };
+
+        Assert.Null(PcHardwareMapper.Network(without));
+        Assert.Null(PcHardwareMapper.RequestedNetworkBackend(without));
     }
 
     [Fact]

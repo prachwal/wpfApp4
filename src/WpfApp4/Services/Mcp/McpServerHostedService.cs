@@ -572,7 +572,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 },
                 ["required"] = new JsonArray("action")
             }),
-            BuildToolSchema("emulator_control", "Control power, execution, reset, profile, speed, display options, joystick, save states, PNG/WAV capture, text input and the CPU debugger (including memory reads) on an active or named emulator.", new JsonObject
+            BuildToolSchema("emulator_control", "Control power, execution, reset, profile, speed, display options, joystick, save states, PNG/WAV capture, text input and the CPU debugger (including memory reads) on an active or named emulator. The response also reports, read only, the network card of the Generic PC 386 ('network': NE2000 port, IRQ, MAC, backend net-none or the stored request, frame counters); the host connection is never set from MCP.", new JsonObject
             {
                 ["type"] = "object",
                 ["properties"] = new JsonObject
@@ -908,6 +908,10 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             // Read-only: the user ticks the consent box in the machine's panel; no MCP action sets it.
             hostFolder = controller is IEmulatorHostFolderStatus hostFolder
                 ? new { status = hostFolder.HostFolderStatus, consent = hostFolder.HostFolderConsent, folders = hostFolder.HostFolders, lastError = hostFolder.HostFolderError, conflicts = hostFolder.HostFolderConflicts }
+                : null,
+            // Read-only: the NE2000 of the Generic PC 386. backend is what is connected (net-none: frames are dropped), requestedBackend what the configuration stores (hub, SLIRP: not connected).
+            network = (controller as IEmulatorNetworkStatus)?.Network is { } net
+                ? new { card = net.Card, backend = net.Backend, requestedBackend = net.RequestedBackend, connected = net.Connected, basePort = net.BasePort, irq = net.Irq, mac = net.MacAddress, txFrames = net.TxFrames, rxFrames = net.RxFrames, txBytes = net.TxBytes, rxBytes = net.RxBytes, droppedRxFrames = net.DroppedRxFrames }
                 : null,
             wiC64 = (controller as IEmulatorWiC64Status)?.WiC64Status,
             rrNet = (controller as IEmulatorRrNetStatus)?.RrNetStatus,

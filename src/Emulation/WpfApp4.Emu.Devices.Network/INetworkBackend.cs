@@ -1,0 +1,53 @@
+namespace WpfApp4.Emu.Devices.Network;
+
+/// <summary>Traffic counters of a network card; plain longs, so reading them costs nothing on the hot path.</summary>
+public readonly record struct Ne2000Stats(long TxPackets, long RxPackets, long TxBytes, long RxBytes, long DroppedRxPackets);
+
+/// <summary>
+/// What the machine mapper hands to the card: where it sits on the bus and which backend it uses. Only <c>net-none</c> exists so far (T16 stage 4);
+/// a host backend (hub, SLIRP) needs the user's consent in the panel and is not reachable from here.
+/// </summary>
+public sealed record Ne2000Config(int BasePort = 0x300, int Irq = 10, string BackendKind = NetworkBackendFactory.NetNone, string? MacAddress = null);
+
+/// <summary>Layer 2 transport under a network card.</summary>
+public interface INetworkBackend : IDisposable
+{
+    string Name { get; }
+
+    /// <summary>True when frames can reach another machine or the host. The card reports it; the guest sees no difference (no link status register on the NE2000).</summary>
+    bool Connected { get; }
+
+    void SendFrame(ReadOnlySpan<byte> frame);
+
+    bool TryReceiveFrame(Span<byte> buffer, out int length);
+
+    void Reset();
+}
+
+/// <summary>An Ethernet cable that leads nowhere: every frame the guest sends is dropped and nothing ever arrives. The default.</summary>
+public sealed class NullNetworkBackend : INetworkBackend
+{
+    public static NullNetworkBackend Instance { get; } = new();
+
+    public string Name => NetworkBackendFactory.NetNone;
+
+    public bool Connected => false;
+
+    public void SendFrame(ReadOnlySpan<byte> frame)
+    {
+    }
+
+    public bool TryReceiveFrame(Span<byte> buffer, out int length)
+    {
+        length = 0;
+        return false;
+    }
+
+    public void Reset()
+    {
+    }
+
+    public void Dispose()
+    {
+    }
+}

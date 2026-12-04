@@ -1,6 +1,7 @@
 using WpfApp4.Emu.Abstractions.Configuration;
 using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Emu.Machines.Pc.Configuration;
+using WpfApp4.Emu.Devices.Network;
 
 namespace WpfApp4.Emu.Machines.Pc.Mapping;
 
@@ -166,7 +167,7 @@ public static class PcHardwareMapper
         SystemControlPortA: PcBoards.Ps2AtBoards.Contains(board.Key, StringComparer.OrdinalIgnoreCase),
         Lpt1: HasAny(configuration, ParallelCards));
 
-    /// <summary>Generic PC 386. NE2000 and the host network are gaps (T16 stages 4-5); the CD-ROM (cd0) maps to the ATAPI drive; the 387 is off unless the coprocessor tile is placed.</summary>
+    /// <summary>Generic PC 386. The NE2000 maps to the card with the net-none backend (a hub or SLIRP attachment is stored, not connected: T16 stage 5); the CD-ROM (cd0) maps to the ATAPI drive; the 387 is off unless the coprocessor tile is placed.</summary>
     public static Pc386Hardware ToPc386(MachineConfiguration configuration, BoardSpec board, bool hardDiskImage = false, bool secondHardDiskImage = false) => new(
         RamBytes: RamKb(configuration, board) * 1024,
         EgaAdapter: HasEga(configuration),
@@ -182,8 +183,29 @@ public static class PcHardwareMapper
         Ps2Mouse: configuration.Has(PcTileIds.Ps2Mouse),
         Lpt1: HasAny(configuration, ParallelCards),
         CdRom: Attached(configuration, DiskCards, "cd0", AttachmentIds.CdRomImage) is not null,
+        Network: Network(configuration),
         DriveAType: CmosFloppyType(Attachment(configuration, AtControllers, "driveA")),
         DriveBType: Attachment(configuration, AtControllers, "driveB") is { } b ? CmosFloppyType(b) : (byte)4);
+
+    /// <summary>
+    /// The NE2000 of the configuration (port and IRQ from its jumpers, MAC from the <c>lan</c> attachment), or null without the card. The backend is always
+    /// <c>net-none</c>: a configured <c>net-hub</c> or <c>net-slirp</c> is only stored (<see cref="RequestedNetworkBackend"/>); a host connection needs the user's consent
+    /// in the panel and is not built here.
+    /// </summary>
+    public static Ne2000Config? Network(MachineConfiguration configuration)
+    {
+        var card = configuration.Components.FirstOrDefault(item => string.Equals(item.ComponentId, CardIds.Ne2000, StringComparison.OrdinalIgnoreCase));
+        if (card is null) return null;
+        var mac = card.Attachments is not null && card.Attachments.TryGetValue("lan", out var lan) ? Setting(lan, "mac") : null;
+        return new Ne2000Config(PlacedSettings.Value(PcCards.Ne2000, "port", card.Settings), PlacedSettings.Value(PcCards.Ne2000, "irq", card.Settings),
+            NetworkBackendFactory.NetNone, mac);
+    }
+
+    /// <summary>The attachment id chosen on the NE2000's <c>lan</c> point (<c>net-none</c>, <c>net-hub</c>, <c>net-slirp</c>); null without the card; <c>net-none</c> when nothing is attached.</summary>
+    public static string? RequestedNetworkBackend(MachineConfiguration configuration) =>
+        configuration.Components.FirstOrDefault(item => string.Equals(item.ComponentId, CardIds.Ne2000, StringComparison.OrdinalIgnoreCase)) is { } card
+            ? card.Attachments is not null && card.Attachments.TryGetValue("lan", out var lan) ? lan.AttachmentId : AttachmentIds.NetNone
+            : null;
 
     /// <summary>The configuration has a CD-ROM drive (a <c>cdrom-image</c> on <c>cd0</c>).</summary>
     public static bool HasCdRom(MachineConfiguration configuration) => Attached(configuration, DiskCards, "cd0", AttachmentIds.CdRomImage) is not null;
@@ -224,12 +246,12 @@ public static class PcHardwareMapper
         // The planar FDC of an XT-class PS/2 maps its 720 KB drive; any other 720 KB drive is still not expressible.
         Add(configuration.Components.Any(item => Attachments(item).Any(a => a.AttachmentId == AttachmentIds.Floppy35720)
             && (at || !string.Equals(item.ComponentId, CardIds.PlanarFdc, StringComparison.OrdinalIgnoreCase))), PcMappingGaps.Fdc720);
-        Add(configuration.Has(CardIds.Ne2000), PcMappingGaps.Network);
+        Add(configuration.Has(CardIds.Ne2000) && Processor(configuration, board) != "80386", PcMappingGaps.Network); // only the 386 board has the NE2000 (net-none; hub and SLIRP are stored, not connected)
         Add(Attached(configuration, DiskCards, "cd0", AttachmentIds.CdRomImage) is not null && Processor(configuration, board) != "80386", PcMappingGaps.CdRom); // only the 386 board has the ATAPI drive
         // hdd-folder is mapped (the session shares the folder after the user's consent); a gap remains for what it cannot place:
         // no path, or drive D: on the XT-IDE card, which has one drive.
         Add(HardDiskFolders(configuration).Any(folder => folder.Path is null || (!at && folder.Point != "hd0")), PcMappingGaps.HardDiskFolder);
-        Add(!JumpersAreDefault(configuration), PcMappingGaps.Jumpers);
+        Add(!JumpersAreDefault(configuration, Processor(configuration, board) == "80386"), PcMappingGaps.Jumpers);
         Add(!string.IsNullOrWhiteSpace(configuration.Parameter(BiosParameter)), PcMappingGaps.Bios);
         if (at)
             Add(configuration.Has(PcTileIds.Cassette) || Attached(configuration, ParallelCards, AttachmentIds.ParallelCovox) is not null
@@ -263,16 +285,16 @@ public static class PcHardwareMapper
         _ => 2,
     };
 
-    private static bool JumpersAreDefault(MachineConfiguration configuration)
+    private static bool JumpersAreDefault(MachineConfiguration configuration, bool ne2000Mapped)
     {
         foreach (var item in configuration.Components)
         {
             if (item.Settings is null || item.Settings.Count == 0) continue;
             var card = PcCards.All.FirstOrDefault(c => string.Equals(c.Id, item.ComponentId, StringComparison.OrdinalIgnoreCase));
             if (card is null) continue;
-            // Hdc "rom" is expressed by XtIdeRomAddress; every other non-default jumper is not.
+            // Hdc "rom" is expressed by XtIdeRomAddress and the NE2000 port and IRQ by Pc386Hardware.Network (386 board); every other non-default jumper is not.
             foreach (var jumper in card.JumperList)
-                if (!(card.Id == CardIds.Hdc && jumper.Key == "rom") && PlacedSettings.Chosen(jumper, item.Settings).Value != jumper.Default)
+                if (!(card.Id == CardIds.Hdc && jumper.Key == "rom") && !(ne2000Mapped && card.Id == CardIds.Ne2000) && PlacedSettings.Chosen(jumper, item.Settings).Value != jumper.Default)
                     return false;
         }
         return true;

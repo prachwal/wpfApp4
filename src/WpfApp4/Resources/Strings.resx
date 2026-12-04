@@ -2692,7 +2692,13 @@
   <data name="Pc_Gap_fdc-at-compatible" xml:space="preserve"><value>an AT-compatible floppy controller on an XT board</value></data>
   <data name="Pc_Gap_coprocessor" xml:space="preserve"><value>the 8087 coprocessor on an XT board</value></data>
   <data name="Pc_Gap_at-peripherals" xml:space="preserve"><value>cassette, Covox, printer or game port on an AT board</value></data>
-  <data name="Pc_Gap_network" xml:space="preserve"><value>the network card</value></data>
+  <data name="Pc_Gap_network" xml:space="preserve"><value>the network card (only the Generic PC 386 board has one)</value></data>
+  <data name="Pc_NetHeader" xml:space="preserve"><value>Network card (NE2000)</value></data>
+  <data name="Pc_NetText" xml:space="preserve"><value>Port {0}h, IRQ {1}, MAC {2}
+Connection: {3}
+Frames sent: {4}, received: {5}</value></data>
+  <data name="Pc_NetBackendNone" xml:space="preserve"><value>none (cable unplugged, frames are dropped)</value></data>
+  <data name="Pc_NetNotConnected" xml:space="preserve"><value>The configuration asks for {0}. It is saved but not connected: a connection to the host needs your consent here and is not available yet.</value></data>
   <data name="Pc_CdHeader" xml:space="preserve"><value>CD-ROM drive</value></data>
   <data name="Pc_NoCd" xml:space="preserve"><value>No disc</value></data>
   <data name="Pc_CdFilter" xml:space="preserve"><value>CD-ROM image (*.iso;*.bin)|*.iso;*.bin|All files (*.*)|*.*</value></data>

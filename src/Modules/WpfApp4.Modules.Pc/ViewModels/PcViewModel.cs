@@ -19,7 +19,7 @@ namespace WpfApp4.ViewModels;
 /// <summary>IBM PC/XT screen: the shared raster machine screen plus profile, floppy drives, XT-IDE hard disk and cards.</summary>
 public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpansionController, IEmulatorCopyExpansions, IEmulatorHardDiskController,
     IEmulatorJoystickController, IConsoleKeyHandler, IEmulatorSerialHost, IEmulatorPointerInput, IEmulatorPrinterController, IEmulatorPrinterNotifications,
-    IEmulatorPrinterFileOutput, IEmulatorFirstUseMedia, IEmulatorConfigurationController, IEmulatorHostFolderStatus, IEmulatorCdRomController
+    IEmulatorPrinterFileOutput, IEmulatorFirstUseMedia, IEmulatorConfigurationController, IEmulatorHostFolderStatus, IEmulatorCdRomController, IEmulatorNetworkStatus
 {
     private static readonly IReadOnlyList<int> JoystickPortList = [1];
     private static readonly IReadOnlyList<int> NoJoystickPorts = [];
@@ -406,6 +406,14 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
 
     public EmulatorCdRom? CdRom => _session.DescribeCdRom();
 
+    /// <summary>The Generic PC 386 with an NE2000 shows the network card (read only, no consent to give: the backend is net-none).</summary>
+    public bool HasNetwork => _session.HasNetwork;
+
+    public EmulatorNetwork? Network => _session.DescribeNetwork();
+
+    [ObservableProperty]
+    public partial string NetworkText { get; set; } = string.Empty;
+
     public string? CdRomError => _cdRomError;
 
     public bool InsertCdRom(string filePath)
@@ -424,6 +432,18 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         StatusMessage = string.Empty;
         OnMachineTick();
         return true;
+    }
+
+    private string DescribeNetworkText()
+    {
+        if (_session.DescribeNetwork() is not { } net)
+        {
+            return string.Empty;
+        }
+
+        string line = Loc.Format("Pc_NetText", net.BasePort.ToString("X", System.Globalization.CultureInfo.InvariantCulture), net.Irq, net.MacAddress,
+            net.Backend == "net-none" ? Loc.GetString("Pc_NetBackendNone") : net.Backend, net.TxFrames, net.RxFrames);
+        return net.RequestedBackend == net.Backend ? line : line + Environment.NewLine + Loc.Format("Pc_NetNotConnected", net.RequestedBackend);
     }
 
     public EmulatorHardDisk? HardDisk => _session.DescribeHardDisk();
@@ -465,6 +485,8 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
             : Loc.GetString("Pc_NoHardDisk");
         CdRomText = _session.DescribeCdRom() is { } cd ? cd.ImageName ?? Loc.GetString("Pc_NoCd") : string.Empty;
         OnPropertyChanged(nameof(HasCdRom));
+        NetworkText = DescribeNetworkText();
+        OnPropertyChanged(nameof(HasNetwork));
         XtIdeNoteText = _session.HasXtIde && !_session.XtIdeRomAvailable ? Loc.GetString("Pc_XtIdeRomMissing") : string.Empty;
         MachineNoteText = DescribeRefusal() ?? (_session.IsHalted ? Loc.GetString("Pc_Halted") : string.Empty);
         OnPropertyChanged(nameof(IsFloppyAWritable));

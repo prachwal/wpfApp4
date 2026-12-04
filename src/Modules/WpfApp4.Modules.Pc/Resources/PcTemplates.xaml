@@ -78,6 +78,14 @@
         </StackPanel>
       </Border>
 
+      <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12"
+              Visibility="{Binding HasNetwork, Converter={StaticResource BoolToVis}}">
+        <StackPanel>
+          <TextBlock Text="{Binding Loc[Pc_NetHeader]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,8" />
+          <TextBlock AutomationProperties.AutomationId="PcNetworkText" Text="{Binding NetworkText}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+
       <TextBlock Text="{Binding Loc[Pc_Limitations]}" FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
     </StackPanel>
   </DataTemplate>

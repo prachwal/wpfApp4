@@ -728,6 +728,24 @@ public sealed class McpServerTests
     }
 
     [Fact]
+    public async Task EmulatorControl_Status_ReportsTheNetworkCardReadOnly_AndOffersNoActionToConnect()
+    {
+        using McpServerHostedService server = CreateServer(emulator: new FakeEmulator());
+
+        (bool isError, JsonObject payload) = await CallToolAsync(server, "emulator_control", """{"action":"status"}""");
+
+        Assert.False(isError);
+        JsonNode network = payload["network"]!;
+        Assert.Equal("net-none", network["backend"]!.GetValue<string>());
+        Assert.Equal("net-slirp", network["requestedBackend"]!.GetValue<string>());
+        Assert.False(network["connected"]!.GetValue<bool>());
+        Assert.Equal(768, network["basePort"]!.GetValue<int>());
+        Assert.Equal(10, network["irq"]!.GetValue<int>());
+        Assert.Equal(3, network["txFrames"]!.GetValue<long>());
+        Assert.Equal("52:54:00:12:34:56", network["mac"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task EmulatorMedia_CdRom_InsertsEjectsAndReportsTheDisc()
     {
         using McpServerHostedService server = CreateServer(emulator: new FakeEmulator());
@@ -998,6 +1016,7 @@ public sealed class McpServerTests
         IEmulatorJoystickController,
         IEmulatorCartridgeController,
         IEmulatorCdRomController,
+        IEmulatorNetworkStatus,
         IEmulatorExpansionController,
         IEmulatorWiC64Status,
         IEmulatorRrNetStatus,
@@ -1183,6 +1202,8 @@ public sealed class McpServerTests
 
         private string? _cdImage;
         public EmulatorCdRom? CdRom => new(_cdImage, _cdImage is not null, false, null);
+
+        public EmulatorNetwork? Network => new("ne2000", "net-none", "net-slirp", false, 0x300, 10, "52:54:00:12:34:56", 3, 0, 180, 0, 0);
         public string? CdRomError { get; private set; }
 
         public bool InsertCdRom(string filePath)

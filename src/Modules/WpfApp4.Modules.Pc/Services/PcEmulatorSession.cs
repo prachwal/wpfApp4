@@ -10,6 +10,7 @@ using WpfApp4.Emu.Cpu.I80286;
 using WpfApp4.Emu.Cpu.I80386;
 using WpfApp4.Emu.Cpu.I8086;
 using WpfApp4.Emu.Devices.Fdc;
+using WpfApp4.Emu.Devices.Network;
 using WpfApp4.Emu.Devices.Pc;
 using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Machines.Pc;
@@ -980,6 +981,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         AttachHostFoldersUnsafe(); // also settles the CMOS disk types // po podpięciu obrazu: typ CMOS 12h liczy się z jego geometrii
         ReattachTapeUnsafe();
         AttachPrinterToBuildUnsafe();
+        LogNetworkBuiltUnsafe();
         return true;
     }
 
@@ -1106,6 +1108,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             Xt = built.Devices.GetValueOrDefault("hdc") as XtIdeController;
             HardDisk = Xt?.Drive ?? At?.HardDriveC;
             Cd = At?.CdController;
+            Network = At?.Ne2000;
         }
 
         public BuiltMachine Built { get; }
@@ -1132,6 +1135,9 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
         /// <summary>The ATAPI CD-ROM of the 386 board; null when the configuration has none.</summary>
         public AtapiCdController? Cd { get; }
+
+        /// <summary>The NE2000 of the 386 board; null when the configuration has none.</summary>
+        public Ne2000? Network { get; }
 
         public IReadOnlyList<RegisterValue> Registers => _cpu86?.Registers ?? _cpu286?.Registers ?? _cpu386!.Registers;
 
@@ -1173,6 +1179,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             HardDisk?.Dispose();
             At?.HardDriveD.Dispose();
             Cd?.SetMedia(null); // closes the image file
+            Network?.Dispose();
         }
     }
 }

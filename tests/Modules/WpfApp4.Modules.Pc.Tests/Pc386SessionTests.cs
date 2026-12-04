@@ -108,6 +108,50 @@ public sealed class Pc386SessionTests : IDisposable
         })],
     };
 
+    private static void FitNe2000(PcEmulatorSession session, string attachment)
+    {
+        Assert.True(session.SetConfiguration(session.Configuration with
+        {
+            Components = [.. session.Configuration.Components, new PlacedComponent(CardIds.Ne2000, "slot4",
+                Attachments: new Dictionary<string, PlacedAttachment> { ["lan"] = new(attachment) })],
+        }));
+        session.Reset(); // a running machine keeps the cards it was built with
+    }
+
+    [Fact]
+    public void Network_IsAbsentFromTheBasicProfile()
+    {
+        PcEmulatorSession session = Session();
+
+        Assert.False(session.HasNetwork);
+        Assert.Null(session.DescribeNetwork());
+    }
+
+    [Fact]
+    public void Network_Ne2000WithNetNone_IsBuiltAndReportedNotConnected()
+    {
+        PcEmulatorSession session = Session();
+        FitNe2000(session, AttachmentIds.NetNone);
+
+        Assert.True(session.HasNetwork);
+        EmulatorNetwork network = session.DescribeNetwork()!;
+        Assert.Equal(("ne2000", "net-none", "net-none", false, 0x300, 10), (network.Card, network.Backend, network.RequestedBackend, network.Connected, network.BasePort, network.Irq));
+        Assert.Equal("52:54:00:12:34:56", network.MacAddress);
+        Assert.Equal(0, network.TxFrames + network.RxFrames);
+    }
+
+    [Fact]
+    public void Network_SlirpInTheConfiguration_IsStoredAndReportedButTheCardStaysOnNetNone()
+    {
+        PcEmulatorSession session = Session();
+        FitNe2000(session, AttachmentIds.NetSlirp);
+
+        EmulatorNetwork network = session.DescribeNetwork()!;
+        Assert.Equal("net-none", network.Backend);
+        Assert.Equal("net-slirp", network.RequestedBackend);
+        Assert.False(network.Connected);
+    }
+
     private string Iso(string name = "disc.iso")
     {
         string path = Path.Combine(_folder, name);
