@@ -91,15 +91,14 @@ public sealed class PcConfigurationTests : IDisposable
     public void AConfigurationWithGaps_IsRefusedAtStart_WithTheReasons()
     {
         PcEmulatorSession session = Session();
-        Assert.True(session.SetConfiguration(Preset("ibm-ps2-30")));
+        Assert.True(session.SetConfiguration(Preset("ibm-ps2-30-286"))); // the 10 MHz AT board is still a gap (T15 stage 2)
 
         Assert.False(session.StepFrame());
 
         Assert.Null(session.ActiveConfiguration);
         Assert.Equal(PcEmulatorSession.ErrorConfigUnsupported, session.LastError);
         Assert.NotNull(session.ConfigurationRefusal);
-        Assert.Contains(PcMappingGaps.Mcga, session.ConfigurationRefusal!.Items);
-        Assert.Contains(PcMappingGaps.Clock, session.ConfigurationRefusal.Items);
+        Assert.Contains(PcMappingGaps.Clock, session.ConfigurationRefusal!.Items);
     }
 
     [Fact]
@@ -124,7 +123,7 @@ public sealed class PcConfigurationTests : IDisposable
         PcEmulatorSession session = Session();
         _ = session.StepFrame();
         long cycles = session.TotalCycles;
-        Assert.True(session.SetConfiguration(Preset("ibm-ps2-30")));
+        Assert.True(session.SetConfiguration(Preset("ibm-ps2-30-286")));
 
         session.PowerCycle();
 

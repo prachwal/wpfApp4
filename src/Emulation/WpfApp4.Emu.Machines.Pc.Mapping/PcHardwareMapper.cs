@@ -18,13 +18,17 @@ public sealed class PcMappingException(string message, IReadOnlyList<string>? co
 /// </summary>
 public static class PcMappingGaps
 {
-    /// <summary>Board clock differs from the machine constant (PcMachine/PcAtMachine.ClockHz); 8/10 MHz boards (T15).</summary>
+    /// <summary>
+    /// AT board whose clock differs from <see cref="PcAtMachine.ClockHz"/> (10 MHz PS/2 286, T15 stage 2). XT-class boards take their clock
+    /// from the configuration (<see cref="PcMapping.ClockHz"/>), so 8 MHz PS/2 25/30 is no gap.
+    /// </summary>
     public const string Clock = "clock";
+    /// <summary>Kept for the module's gap names; MCGA on PS/2 25/30 is a substitution (<see cref="PcMappingSubstitutions.McgaAsCga"/>), no longer a gap.</summary>
     public const string Mcga = "mcga";
-    /// <summary>3.5" 720 KB drive or AT-compatible FDC on an XT board (T15).</summary>
+    /// <summary>3.5" 720 KB drive on a controller other than the PS/2 planar one (T15). The planar FDC of PS/2 25/30 is mapped.</summary>
     public const string Fdc720 = "fdc-720k";
     public const string FdcAtCompatible = "fdc-at-compatible";
-    /// <summary>8087 on an XT board: <see cref="PcHardware"/> has no coprocessor field.</summary>
+    /// <summary>Kept for the module's gap names: <see cref="PcHardware.Coprocessor"/> now carries the 8087 on XT-class boards.</summary>
     public const string Coprocessor = "coprocessor";
     /// <summary>Cassette, LPT1, Covox, printer or game port on an AT board: <see cref="PcAtHardware"/> has no such field.</summary>
     public const string AtPeripherals = "at-peripherals";
@@ -37,8 +41,23 @@ public static class PcMappingGaps
     public const string Bios = "bios";
 }
 
+/// <summary>
+/// Things the machine builds differently from the configuration, said out loud: the machine starts, but not with exactly what was asked
+/// for. Unlike a gap this does not refuse the start.
+/// </summary>
+public static class PcMappingSubstitutions
+{
+    /// <summary>The MCGA card of PS/2 25/30 is built as a CGA (T15 stage 1a; MCGA hardware is stage 1b).</summary>
+    public const string McgaAsCga = "mcga-as-cga";
+}
+
 /// <summary>Result of <see cref="PcHardwareMapper.Map"/>: exactly one of <see cref="Xt"/> / <see cref="At"/> is set.</summary>
-public sealed record PcMapping(BoardSpec Board, string Cpu, long ClockHz, PcHardware? Xt, PcAtHardware? At, IReadOnlyList<string> Gaps);
+public sealed record PcMapping(BoardSpec Board, string Cpu, long ClockHz, PcHardware? Xt, PcAtHardware? At, IReadOnlyList<string> Gaps,
+    IReadOnlyList<string>? Substitutions = null)
+{
+    /// <summary>What was built instead of what the configuration asked for (see <see cref="PcMappingSubstitutions"/>); empty when nothing.</summary>
+    public IReadOnlyList<string> SubstitutionList => Substitutions ?? [];
+}
 
 /// <summary>
 /// MachineConfiguration + BoardSpec to the lean hardware records of Emu.Machines.Pc (rewritten for wpfApp4, not copied from wpf-app).
@@ -79,7 +98,7 @@ public static class PcHardwareMapper
         var gaps = Gaps(configuration, board);
         return cpu switch
         {
-            "8088" or "8086" => new(board, cpu, clock, ToXt(configuration, board), null, gaps),
+            "8088" or "8086" => new(board, cpu, clock, ToXt(configuration, board), null, gaps, Substitutions(configuration)),
             "80286" => new(board, cpu, clock, null, ToAt(configuration, board, hardDiskImage, secondHardDiskImage), gaps),
             _ => throw new PcMappingException($"No hardware record for CPU '{cpu}' (80386 is T16)."),
         };
@@ -110,7 +129,11 @@ public static class PcHardwareMapper
         return path;
     }
 
-    /// <summary>XT family (5150, 5160, PS/2 25/30 as far as the record goes).</summary>
+    /// <summary>Substitutions (see <see cref="PcMappingSubstitutions"/>) of an XT-class configuration.</summary>
+    public static IReadOnlyList<string> Substitutions(MachineConfiguration configuration) =>
+        configuration.Has(CardIds.Mcga) ? [PcMappingSubstitutions.McgaAsCga] : [];
+
+    /// <summary>XT family (5150, 5160, PS/2 25/30). The PS/2 planar FDC is AT-compatible (3F7h) with 3.5" 720 KB drives; the MCGA card is built as CGA.</summary>
     public static PcHardware ToXt(MachineConfiguration configuration, BoardSpec board)
     {
         var rom = configuration.Find(CardIds.Hdc) is { } hdc ? PlacedSettings.Value(PcCards.Hdc, "rom", hdc.Settings) : DefaultXtIdeRomAddress;
@@ -132,7 +155,10 @@ public static class PcHardwareMapper
             SerialMouse: Attached(configuration, SerialCards, AttachmentIds.SerialMouse) is not null,
             LptPrinter: Attached(configuration, ParallelCards, AttachmentIds.ParallelPrinter) is not null,
             Cassette: configuration.Has(PcTileIds.Cassette),
-            VgaAdapter: HasVga(configuration));
+            VgaAdapter: HasVga(configuration),
+            AtCompatibleFdc: configuration.Has(CardIds.PlanarFdc),
+            Floppy35720: configuration.Has(CardIds.PlanarFdc),
+            Coprocessor: configuration.Has(PcTileIds.Coprocessor));
     }
 
     /// <summary>AT family (5170, PS/2 30 286 / 50 / 60 as far as the record goes). <paramref name="hardDiskImage"/>: the caller found the hd0 image.</summary>
@@ -170,10 +196,10 @@ public static class PcHardwareMapper
         var gaps = new List<string>();
         void Add(bool condition, string gap) { if (condition && !gaps.Contains(gap)) gaps.Add(gap); }
 
-        Add(ClockHz(configuration, board) != (at ? PcAtMachine.ClockHz : PcMachine.ClockHz), PcMappingGaps.Clock);
-        Add(configuration.Has(CardIds.Mcga), PcMappingGaps.Mcga);
-        Add(configuration.Components.Any(item => Attachments(item).Any(a => a.AttachmentId == AttachmentIds.Floppy35720)), PcMappingGaps.Fdc720);
-        Add(configuration.Has(CardIds.PlanarFdc), PcMappingGaps.Fdc720);
+        Add(at && ClockHz(configuration, board) != PcAtMachine.ClockHz, PcMappingGaps.Clock);
+        // The planar FDC of an XT-class PS/2 maps its 720 KB drive; any other 720 KB drive is still not expressible.
+        Add(configuration.Components.Any(item => Attachments(item).Any(a => a.AttachmentId == AttachmentIds.Floppy35720)
+            && (at || !string.Equals(item.ComponentId, CardIds.PlanarFdc, StringComparison.OrdinalIgnoreCase))), PcMappingGaps.Fdc720);
         Add(configuration.Has(CardIds.Ne2000), PcMappingGaps.Network);
         Add(Attached(configuration, DiskCards, "cd0", AttachmentIds.CdRomImage) is not null, PcMappingGaps.CdRom);
         Add(configuration.Components.Any(item => Attachments(item).Any(a => a.AttachmentId == AttachmentIds.HardDiskFolder)), PcMappingGaps.HardDiskFolder);
@@ -184,7 +210,6 @@ public static class PcHardwareMapper
                 PcMappingGaps.AtPeripherals);
         else
         {
-            Add(configuration.Has(PcTileIds.Coprocessor), PcMappingGaps.Coprocessor);
             Add(configuration.Components.Any(item => AtControllers.Contains(item.ComponentId, StringComparer.OrdinalIgnoreCase)), PcMappingGaps.FdcAtCompatible);
         }
         return gaps;

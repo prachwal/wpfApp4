@@ -15,10 +15,10 @@ public sealed class BoardSwitchesTests
     private static string Value(IReadOnlyList<SwitchSummaryItem> items, string label) => items.Single(item => item.Label == label).Value;
 
     [Theory]
-    [InlineData("generic-pc-8088", "2 (A:, B:)", "CGA 80x25", "0x6D")]
-    [InlineData("generic-pc-8086", "2 (A:, B:)", "EGA / VGA (karta EGA)", "0x4D")]
-    [InlineData("ibm-pc-5150", "2 (A:, B:)", "CGA 80x25", "0x6D")]
-    [InlineData("generic-pc-8088-mda", "2 (A:, B:)", "MDA / Hercules", "0x7D")]
+    [InlineData("generic-pc-8088", "2 (A:, B:)", "CGA 80x25", "0x6F")]
+    [InlineData("generic-pc-8086", "2 (A:, B:)", "EGA / VGA (karta EGA)", "0x4F")]
+    [InlineData("ibm-pc-5150", "2 (A:, B:)", "CGA 80x25", "0x6F")]
+    [InlineData("generic-pc-8088-mda", "2 (A:, B:)", "MDA / Hercules", "0x7F")]
     public void XtPresets_DescribeSwitchesAsTheBiosReadsThem(string preset, string floppies, string monitor, string sw1)
     {
         var items = Switches.Describe(Preset(preset));

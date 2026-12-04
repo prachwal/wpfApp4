@@ -36,6 +36,9 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     public const string AtBiosFile = "ibm-pc-at-5170-bios.rom";
     public const string XtIdeRomFile = "XTIDE_UNIVERSAL_BIOS_r625_XT_300H.ROM";
     public const string RomFolder = "ibm-pc-5150";
+    /// <summary>PS/2 Model 25 and 30: an optional own BIOS <c>roms/&lt;board&gt;/&lt;board&gt;-bios.rom</c> (8 KiB, 40 KiB or 64 KiB) before the GLaBIOS XT.</summary>
+    public const string Ps2Model25Key = "ibm-ps2-25";
+    public const string Ps2Model30Key = "ibm-ps2-30";
     public const string AtRomFolder = "ibm-pc-at-5170";
     /// <summary>Option ROM karty EGA (C0000h). Bez niego BIOS AT zgłasza 401 i 162: konfiguracja mówi EGA, a karty nie ma.</summary>
     public const string EgaOptionRomFile = "ibm-ega-option.rom";
@@ -126,16 +129,28 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
     int IRasterMachineSession.FramesPerSecond => FramesPerSecond;
 
-    // A configuration with another board clock is refused at start (gap "clock"), so these two constants are always right.
-    public int ClockHz => (int)(RunsAt ? PcAtMachine.ClockHz : PcMachine.ClockHz);
+    // The AT keeps its constant (a configuration with another AT board clock is refused at start: gap "clock"); the XT family takes the
+    // clock of the configuration (8 MHz on PS/2 25/30).
+    public int ClockHz => (int)ConfigurationClockHz(_activeConfiguration ?? _configuration);
 
-    public string CpuArchitecture => RunsAt ? "Intel 80286" : "Intel 8088";
+    private static long ConfigurationClockHz(MachineConfiguration configuration) =>
+        IsAtBoard(configuration)
+            ? PcAtMachine.ClockHz
+            : PcHardwareMapper.ClockHz(configuration, PcModuleConfigurations.Catalog.Board(configuration.BoardKey)!);
+
+    public string CpuArchitecture => RunsAt ? "Intel 80286" : IsPs2XtBoard(_activeConfiguration ?? _configuration) ? "Intel 8086" : "Intel 8088";
+
+    /// <summary>What the machine is built as instead of what the configuration asks for (e.g. MCGA as CGA); empty when nothing.</summary>
+    public IReadOnlyList<string> Substitutions => PcHardwareMapper.Substitutions(_activeConfiguration ?? _configuration);
 
     /// <summary>The configuration is an AT-class board (80286, WD1003 hard disk on the board).</summary>
     public bool IsAt => IsAtBoard(_configuration);
 
     /// <summary>The machine that runs (or, without one, the configuration it would be built from) is AT-class.</summary>
     private bool RunsAt => IsAtBoard(_activeConfiguration ?? _configuration);
+
+    private static bool IsPs2XtBoard(MachineConfiguration configuration) =>
+        configuration.BoardKey is Ps2Model25Key or Ps2Model30Key;
 
     private static bool IsAtBoard(MachineConfiguration configuration) =>
         PcHardwareMapper.Processor(configuration, PcModuleConfigurations.Catalog.Board(configuration.BoardKey)!) == "80286";
@@ -204,7 +219,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     public static string VgaBiosLocation => $"{VgaRomFolder}/{VgaOptionRomFile}";
 
     /// <summary>Whether the BIOS file of the selected profile is in <c>roms/</c>; without it no machine can start.</summary>
-    public bool HasBios => RomAvailable(BiosFileName, BiosLength);
+    public bool HasBios => RomAvailable(BiosFileName, BiosLength) || Ps2BiosFile(_configuration) is { } own && (RomAvailable(own, 0x2000) || RomAvailable(own, 0xA000) || RomAvailable(own, 0x10000));
 
     public bool XtIdeRomAvailable => RomAvailable(XtIdeRomFile, RomLength);
 
@@ -470,6 +485,9 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The PC configuration {Id} cannot start: {Reasons}")]
     private partial void LogConfigurationRefused(string id, string reasons);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The PC configuration {Id} is built with a substitution: {Substitution}")]
+    private partial void LogConfigurationSubstituted(string id, string substitution);
 
     /// <summary>Switching on: the machine starts from scratch, RAM included. A configuration that is refused leaves a running machine as it is.</summary>
     public void PowerCycle()
@@ -873,7 +891,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             return false;
         }
 
-        byte[]? bios = ReadRom(BiosFileName, BiosLength);
+        byte[]? bios = ReadBios();
         if (bios is null)
         {
             LastError = ErrorNoMachine;
@@ -896,7 +914,12 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         BuiltMachine built;
         MachineProfile machineProfile = mapping.At is not null
             ? new(_configuration.Id, "80286", PcAtMachine.ClockHz, [], [], [], DisplayName: _configuration.Name)
-            : new(_configuration.Id, "8086", PcMachine.ClockHz, [], [], [], DisplayName: _configuration.Name);
+            : new(_configuration.Id, "8086", mapping.ClockHz, [], [], [], DisplayName: _configuration.Name);
+        foreach (string substitution in mapping.SubstitutionList)
+        {
+            LogConfigurationSubstituted(_configuration.Id, substitution);
+        }
+
         if (mapping.At is { } mappedAt)
         {
             PcAtHardware atHardware = mappedAt with { AdLib = _adLib, SoundBlaster = _soundBlaster, CmosDirectory = _cmosDirectory };
@@ -976,6 +999,27 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         }
     }
 
+    /// <summary>The BIOS to boot: PS/2 25/30 take their own file when it is in roms/ (8, 40 or 64 KiB), otherwise the GLaBIOS XT / AT BIOS.</summary>
+    private byte[]? ReadBios()
+    {
+        if (Ps2BiosFile(_configuration) is { } own)
+        {
+            foreach (int length in (ReadOnlySpan<int>)[0x2000, 0xA000, 0x10000])
+            {
+                if (ReadRom(own, length) is { } bytes)
+                {
+                    return bytes;
+                }
+            }
+        }
+
+        return ReadRom(BiosFileName, BiosLength);
+    }
+
+    /// <summary>File name of the optional own BIOS of a PS/2 25/30 configuration, e.g. <c>ibm-ps2-30-bios.rom</c>; null on other boards.</summary>
+    public static string? Ps2BiosFile(MachineConfiguration configuration) =>
+        IsPs2XtBoard(configuration) ? $"{configuration.BoardKey}-bios.rom" : null;
+
     private byte[]? ReadRom(string fileName, int length)
     {
         try
@@ -993,7 +1037,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     {
         for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
-            foreach (string folder in (ReadOnlySpan<string>)[RomFolder, AtRomFolder, EgaRomFolder, VgaRomFolder])
+            foreach (string folder in (ReadOnlySpan<string>)[RomFolder, AtRomFolder, EgaRomFolder, VgaRomFolder, Ps2Model25Key, Ps2Model30Key])
             {
                 string candidate = Path.Combine(directory.FullName, "roms", folder, fileName);
                 if (File.Exists(candidate))

@@ -111,7 +111,7 @@ public sealed class PcHardwareMapperTests
     {
         var mapped = Map(Preset("ibm-pc-5150"));
 
-        Assert.Equal(LegacyXt(CardIds.Cga, xtIde: true) with { XtIdeRomAddress = 0xCA000, Com1 = true, Lpt1 = true, SerialMouse = true, Cassette = true, ExactTiming = true }, mapped.Xt);
+        Assert.Equal(LegacyXt(CardIds.Cga, xtIde: true) with { XtIdeRomAddress = 0xCA000, Com1 = true, Lpt1 = true, SerialMouse = true, Cassette = true, ExactTiming = true, Coprocessor = true }, mapped.Xt);
         Assert.Equal("8088", mapped.Cpu);
         Assert.Equal(PcMachine.ClockHz, mapped.ClockHz);
         Assert.Null(mapped.At);
@@ -137,9 +137,8 @@ public sealed class PcHardwareMapperTests
     [Fact]
     public void StartCheck_RefusesWhatTheRecordsCannotDo_AndTellsWhat()
     {
-        var ps2 = PcStartCheck.Run(Preset("ibm-ps2-30"));
+        var ps2 = PcStartCheck.Run(Preset("ibm-ps2-30-286"));
         Assert.False(ps2.CanStart);
-        Assert.Contains(PcMappingGaps.Mcga, ps2.Gaps);
         Assert.Contains(PcMappingGaps.Clock, ps2.Gaps);
 
         var withBios = PcStartCheck.Run(PcModuleConfigurations.FindBasic("pc5150-cga")! with { Parameters = new Dictionary<string, string> { ["bios"] = "x/y.rom" } });
@@ -209,24 +208,93 @@ public sealed class PcHardwareMapperTests
     [Fact]
     public void Gaps_AreReportedInsteadOfFaked()
     {
-        Assert.Contains(PcMappingGaps.Coprocessor, Map(Preset("ibm-pc-5150")).Gaps);
+        Assert.DoesNotContain(PcMappingGaps.Coprocessor, Map(Preset("ibm-pc-5150")).Gaps); // PcHardware.Coprocessor carries the 8087 now
         Assert.Contains(PcMappingGaps.AtPeripherals, Map(Preset("ibm-pc-5170")).Gaps); // cassette: no field on PcAtHardware
         Assert.Contains(PcMappingGaps.FdcAtCompatible, Map(Preset("ibm-pc-5160-gladisk")).Gaps);
         Assert.Contains(PcMappingGaps.Network, PcHardwareMapper.Gaps(Preset("generic-pc-386"), PcBoards.Generic386));
     }
 
     [Theory]
-    [InlineData("ibm-ps2-25", PcMappingGaps.Clock, PcMappingGaps.Mcga)]
-    [InlineData("ibm-ps2-30", PcMappingGaps.Clock, PcMappingGaps.Mcga)]
-    [InlineData("ibm-ps2-30", PcMappingGaps.Fdc720, PcMappingGaps.Mcga)]
-    [InlineData("ibm-ps2-30-286", PcMappingGaps.Clock, PcMappingGaps.Clock)]
-    [InlineData("ibm-ps2-50", PcMappingGaps.Clock, PcMappingGaps.Clock)]
-    public void Ps2Presets_ReportEightAndTenMegahertzMcgaAnd720KGaps(string preset, string first, string second)
+    [InlineData("ibm-ps2-30-286")]
+    [InlineData("ibm-ps2-50")]
+    [InlineData("ibm-ps2-60")]
+    public void Ps2AtPresets_StillReportTheTenMegahertzClock(string preset)
     {
-        var gaps = Map(Preset(preset)).Gaps;
+        Assert.Contains(PcMappingGaps.Clock, Map(Preset(preset)).Gaps);
+    }
 
-        Assert.Contains(first, gaps);
-        Assert.Contains(second, gaps);
+    [Theory]
+    [InlineData("ibm-ps2-25")]
+    [InlineData("ibm-ps2-30")]
+    public void Ps2XtPresets_HaveNoGap_AndSayThatMcgaIsBuiltAsCga(string preset)
+    {
+        var mapping = Map(Preset(preset));
+        var check = PcStartCheck.Run(Preset(preset));
+
+        Assert.Empty(mapping.Gaps);
+        Assert.True(check.CanStart, string.Join(", ", check.InvalidCodes.Concat(check.Gaps)));
+        Assert.Equal([PcMappingSubstitutions.McgaAsCga], mapping.SubstitutionList);
+    }
+
+    [Theory]
+    [InlineData("ibm-ps2-25")]
+    [InlineData("ibm-ps2-30")]
+    public void Ps2XtPresets_MapTo8MegahertzHardwareWithPlanarParts(string preset)
+    {
+        var mapping = Map(Preset(preset));
+        var hardware = mapping.Xt!;
+
+        Assert.Equal("8086", mapping.Cpu);
+        Assert.Equal(8_000_000, mapping.ClockHz);
+        Assert.True(hardware.AtCompatibleFdc);
+        Assert.True(hardware.Floppy35720);
+        Assert.False(hardware.DriveB);
+        Assert.True(hardware.Com1 && hardware.SerialMouse);
+        Assert.True(hardware.Lpt1);
+        Assert.False(hardware.LptPrinter);
+        Assert.False(hardware.Covox);
+        Assert.True(hardware.XtIde);
+        Assert.Equal(PcHardwareMapper.DefaultXtIdeRomAddress, hardware.XtIdeRomAddress);
+        Assert.True(hardware.Coprocessor);
+        Assert.True(hardware.ExactTiming);
+        Assert.Equal(640, hardware.RamKb);
+        Assert.False(hardware.EgaAdapter || hardware.VgaAdapter || hardware.MdaAdapter || hardware.HerculesAdapter, "MCGA is built as CGA");
+    }
+
+    [Fact]
+    public void Ps2Xt_ClockAndRamFollowTheConfiguration()
+    {
+        var config = Preset("ibm-ps2-30") with { RamKb = 512 };
+
+        Assert.Equal(512, Map(config).Xt!.RamKb);
+        Assert.Equal(8_000_000, Map(config with { ClockHz = 12_345 }).ClockHz); // not on the board's list: board default
+    }
+
+    [Fact]
+    public void Ps2Xt_A720DriveOnAnotherControllerIsStillAGap()
+    {
+        var config = Preset("ibm-pc-5160") with
+        {
+            Components = [.. Preset("ibm-pc-5160").Components.Select(c => c.ComponentId == CardIds.Fdc
+                ? c with { ComponentId = CardIds.FdcAt, Attachments = new Dictionary<string, PlacedAttachment> { ["driveA"] = new(AttachmentIds.Floppy35720) } }
+                : c)],
+        };
+
+        var gaps = PcHardwareMapper.Gaps(config, PcBoards.Ibm5160);
+
+        Assert.Contains(PcMappingGaps.Fdc720, gaps);
+        Assert.Contains(PcMappingGaps.FdcAtCompatible, gaps);
+    }
+
+    [Fact]
+    public void Xt5150_StaysAtItsOwnClock_NoFloppy35_NoAtFdc()
+    {
+        var mapping = Map(Preset("ibm-pc-5150"));
+
+        Assert.Equal(PcMachine.ClockHz, mapping.ClockHz);
+        Assert.False(mapping.Xt!.AtCompatibleFdc);
+        Assert.False(mapping.Xt.Floppy35720);
+        Assert.Empty(mapping.SubstitutionList);
     }
 
     [Fact]
