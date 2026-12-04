@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>WpfApp4.Modules.Configurator</RootNamespace>
+    <AssemblyName>WpfApp4.Modules.Configurator</AssemblyName>
+    <!-- WPF ThemeMode API is marked experimental (WPF0001) in .NET 9/10 -->
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+  </ItemGroup>
+
+  <!-- Only the shared assemblies (the module load context shares WpfApp4.Abstractions and WpfApp4.Emu.Abstractions); no Pc.Configuration types here. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\WpfApp4.Abstractions\WpfApp4.Abstractions.csproj">
+      <Private>false</Private>
+    </ProjectReference>
+    <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Abstractions\WpfApp4.Emu.Abstractions.csproj">
+      <Private>false</Private>
+    </ProjectReference>
+  </ItemGroup>
+
+</Project>

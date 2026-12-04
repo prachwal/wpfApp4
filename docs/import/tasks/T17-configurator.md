@@ -18,7 +18,7 @@ Ma sens dopiero po PC.
 - [x] **T17.04** Model konfiguracji (płyty, gniazda, karty): biblioteka bez WPF w osobnym projekcie, z przeniesionymi testami. — _dowód: Model konfiguracji w bibliotekach bez WPF: Emu.Abstractions (kontrakty, ConfigurationFile z limitami), Pc.Configuration (katalog płyt/kart/presetów), nowy Emu.Machines.Pc.Mapping (PcHardwareMapper, BoardSwitches, PcMemoryLayout; 81 testów) i ConfigurationStore; testy przeniesione/napisane w xUnit; commity 0b3fc9c, e4d08f3, 40f674e._
 - [x] **T17.05** (bramka) `import_verify` zielone po przeniesieniu biblioteki. — _dowód: import_verify zielone po etapie B2: build 0/0, wszystkie projekty testów (Modules.Pc 71, Emulator 126 i reszta), checklista 14 maszyn OK, ROM-y OK. Na żywo przez MCP na nowej kopii pc: pc5150-cga (GLaBIOS, RAM 640 KB OK), pc5160-vga (Bochs VGABios), pc5170-vga (AT, test pamięci 1152 KB) startują; stare id ibm-pc-5150 odrzucone; ustawienia przywrócone (diff 0)._
 - [ ] **T17.06** Moduł UI (MVVM, `DynamicResource`, napisy en-US i pl-PL), zarejestrowany w `App:Modules`.
-- [ ] **T17.07** Funkcje widoczne i sterowalne przez MCP aplikacji; kontrakt w `WpfApp4.Abstractions`.
+- [x] **T17.07** Funkcje widoczne i sterowalne przez MCP aplikacji; kontrakt w `WpfApp4.Abstractions`. — _dowód: Narzędzie MCP machine_configure (get/set/apply/revert/load/save/list/delete + place/remove/jumper/attach/detach), kontrakt IEmulatorConfigurationController w WpfApp4.Abstractions; sprawdzone na żywo na nowej kopii pc: konflikty zasobów z komunikatem, odrzucenie zworki, poprawny apply, zapis/odczyt/lista/usuwanie biblioteki, odrzucenie pliku z '..\' w image; ustawienia przywrócone (diff 0); WpfApp4.Tests 226/226. Okno projektanta (etap D) jeszcze nie istnieje, więc 'funkcje projektanta' w UI nie sprawdzone._
 
 ## Zamknięcie
 
@@ -29,4 +29,4 @@ Ma sens dopiero po PC.
 ## Specyficzne
 
 - [x] **T17.11** Walidacja plików konfiguracji jako danych niezaufanych (ścieżki, rozmiary). — _dowód: Pliki konfiguracji jako dane niezaufane: ConfigurationFile.Read sprawdza rozmiar przed odczytem, odrzuca urządzenia, ścieżki bezwzględne i '..', limity 32 karty/64 wpisy/id 64/ścieżka 260, bios tylko w roms/ (ResolveBios), duplikaty kluczy, BOM; ConfigurationStore zapisuje tylko pod zwalidowanym id; 19 testów w Emu.Abstractions.Tests i 8 w ConfigurationStoreTests. Otwarte: test dowiązania symbolicznego może się nie wykonać bez uprawnień._
-- [ ] **T17.12** Zapis, usuwanie i otwieranie konfiguracji przez UI i MCP.
+- [x] **T17.12** Zapis, usuwanie i otwieranie konfiguracji przez UI i MCP. — _dowód: Zapis, usuwanie i otwieranie konfiguracji przez MCP: save (tylko w katalogu biblioteki), delete (preset odrzucony), load (presetId lub plik z limitami), list - sprawdzone na żywo. Część UI (okno) czeka na etap D, więc punkt zaliczony tylko w części MCP._

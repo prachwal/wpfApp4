@@ -51,19 +51,7 @@ public static class ConfigurationPayload
     /// <summary>The issue as the user reads it: <c>ConfigIssue_&lt;code&gt;</c> from the resources, with card, device and board names for the ids in <c>args</c>.</summary>
     public static JsonObject Issue(ConfigurationCatalog catalog, ConfigurationIssue issue, Func<string, string> text)
     {
-        string key = "ConfigIssue_" + issue.Code;
-        string template = text(key);
-        string message;
-        if (template == key)
-        {
-            message = $"{issue.Code}: {string.Join(", ", issue.Args)}";
-        }
-        else
-        {
-            // Some codes carry two argument shapes (bus-mismatch), so missing positions are blank rather than an error.
-            object[] args = [.. issue.Args.Select(arg => (object)NameOf(catalog, arg, text)), "", "", "", ""];
-            message = string.Format(CultureInfo.CurrentCulture, template, args);
-        }
+        string message = ConfigurationWorkflow.IssueMessage(catalog, issue, text);
 
         return new JsonObject
         {
@@ -78,9 +66,7 @@ public static class ConfigurationPayload
     }
 
     /// <summary>An I/O or memory range as "0x3F8-0x3FF" (a single address without the dash).</summary>
-    public static string Range(int start, int end) => start == end ? Hex(start) : $"{Hex(start)}-{Hex(end)}";
-
-    private static string Hex(int value) => "0x" + value.ToString("X", CultureInfo.InvariantCulture);
+    public static string Range(int start, int end) => ConfigurationWorkflow.Range(start, end);
 
     private static JsonObject Board(BoardSpec board, MachineConfiguration configuration, Func<string, string> text) => new()
     {
@@ -201,15 +187,9 @@ public static class ConfigurationPayload
     };
 
     /// <summary>The card's name in the user's language; the original product name or the code when no text exists.</summary>
-    public static string CardName(ComponentDescriptor card, Func<string, string> text) =>
-        text(card.Caption) is { } translated && translated != card.Caption ? translated : card.OriginalName ?? card.Code;
+    public static string CardName(ComponentDescriptor card, Func<string, string> text) => ConfigurationWorkflow.CardName(card, text);
 
     private static string Label(Func<string, string> text, string key) => text(key);
-
-    private static string NameOf(ConfigurationCatalog catalog, string arg, Func<string, string> text) =>
-        catalog.Component(arg) is { } card ? CardName(card, text)
-        : catalog.Attachment(arg) is { } device ? text(device.Caption)
-        : catalog.Board(arg)?.DisplayName ?? arg;
 
     private static JsonObject JsonSerializerNode(IReadOnlyDictionary<string, string> values) =>
         new JsonObject([.. values.Select(pair => KeyValuePair.Create(pair.Key, (JsonNode?)JsonValue.Create(pair.Value)))]);

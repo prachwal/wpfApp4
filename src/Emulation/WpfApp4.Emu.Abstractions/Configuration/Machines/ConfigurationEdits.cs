@@ -12,7 +12,7 @@ public sealed record EditResult(MachineConfiguration? Configuration, string? Err
 /// An edit checks only what it needs to make sense (the card exists, the slot is free and fits); the validator still judges the result.
 /// Error codes: <c>unknown-card</c>, <c>unknown-board</c>, <c>wrong-board</c>, <c>already-present</c>, <c>no-free-slot</c>, <c>unknown-slot</c>,
 /// <c>slot-occupied</c>, <c>bus-mismatch</c>, <c>not-present</c>, <c>built-in</c>, <c>unknown-jumper</c>, <c>jumper-value</c>,
-/// <c>unknown-point</c>, <c>unknown-device</c>, <c>device-not-allowed</c>.
+/// <c>unknown-point</c>, <c>unknown-device</c>, <c>device-not-allowed</c>, <c>ram-value</c>, <c>clock-value</c>, <c>unknown-parameter</c>, <c>parameter-value</c>.
 /// </summary>
 public static class ConfigurationEdits
 {
@@ -101,6 +101,25 @@ public static class ConfigurationEdits
         Dictionary<string, PlacedAttachment> attachments = new(placed.Attachments);
         _ = attachments.Remove(pointId);
         return Replace(configuration, placed, placed with { Attachments = attachments.Count == 0 ? null : attachments });
+    }
+
+    /// <summary>Sets the board's RAM (KB) and/or clock (Hz) to one of the values the board offers; null leaves it as it is.</summary>
+    public static EditResult SetBoard(ConfigurationCatalog catalog, MachineConfiguration configuration, int? ramKb, long? clockHz)
+    {
+        if (catalog.Board(configuration.BoardKey) is not { } board) return Fail("unknown-board", configuration.BoardKey);
+        if (ramKb is { } ram && !board.RamKb.Contains(ram)) return Fail("ram-value", ram.ToString(System.Globalization.CultureInfo.InvariantCulture), string.Join(", ", board.RamKb));
+        if (clockHz is { } clock && !board.ClocksHz.Contains(clock)) return Fail("clock-value", clock.ToString(System.Globalization.CultureInfo.InvariantCulture), string.Join(", ", board.ClocksHz));
+        return new(configuration with { RamKb = ramKb ?? configuration.RamKb, ClockHz = clockHz ?? configuration.ClockHz });
+    }
+
+    /// <summary>Sets a board parameter (cpu, bios, region...) to one of its listed options.</summary>
+    public static EditResult SetParameter(ConfigurationCatalog catalog, MachineConfiguration configuration, string key, string value)
+    {
+        if (catalog.Board(configuration.BoardKey) is not { } board) return Fail("unknown-board", configuration.BoardKey);
+        if (board.ParameterList.FirstOrDefault(item => item.Key == key) is not { } parameter) return Fail("unknown-parameter", key, string.Join(", ", board.ParameterList.Select(item => item.Key)));
+        if (!parameter.Options.Any(item => item.Value == value)) return Fail("parameter-value", value, string.Join(", ", parameter.Options.Select(item => item.Value)));
+        Dictionary<string, string> parameters = new(configuration.Parameters ?? new Dictionary<string, string>()) { [key] = value };
+        return new(configuration with { Parameters = parameters });
     }
 
     /// <summary>The placed card: by slot when given, else the first one with that id.</summary>

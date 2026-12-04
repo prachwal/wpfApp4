@@ -1551,7 +1551,7 @@ public sealed class McpServerTests
         JsonObject tool = tools.Single(t => t!["name"]!.GetValue<string>() == "machine_configure")!.AsObject();
 
         string[] actions = [.. tool["inputSchema"]!["properties"]!["action"]!["enum"]!.AsArray().Select(a => a!.GetValue<string>())];
-        Assert.Equal(["get", "set", "apply", "revert", "load", "save", "list", "delete", "place", "remove", "jumper", "attach", "detach"], actions);
+        Assert.Equal(["get", "set", "apply", "revert", "load", "save", "list", "delete", "place", "remove", "jumper", "attach", "detach", "board", "parameter"], actions);
         string description = tool["description"]!.GetValue<string>();
         Assert.Contains("fake: boards xt; cards cga, serial", description);
         Assert.Contains("never from here", description);
@@ -1661,6 +1661,27 @@ public sealed class McpServerTests
 
         (bool twiceError, _) = await CallToolAsync(server, "machine_configure", """{"action":"place","componentId":"cga"}""");
         Assert.True(twiceError);
+    }
+
+    [Fact]
+    public async Task MachineConfigure_BoardAndParameter_UseTheBoardsOwnOptions()
+    {
+        FakeEmulator emulator = new();
+        using LibraryDirectory library = new();
+        using McpServerHostedService server = CreateServer(emulator: emulator, configurationStore: library.Store());
+
+        (bool ramError, _) = await CallToolAsync(server, "machine_configure", """{"action":"board","ramKb":256}""");
+        Assert.False(ramError);
+        Assert.Equal(256, emulator.Configuration.RamKb);
+
+        (bool badRam, JsonObject refused) = await CallToolAsync(server, "machine_configure", """{"action":"board","ramKb":100}""");
+        Assert.True(badRam);
+        Assert.Contains("ram-value", refused["error"]!.GetValue<string>());
+        Assert.Equal(256, emulator.Configuration.RamKb);
+
+        (bool badParameter, JsonObject unknown) = await CallToolAsync(server, "machine_configure", """{"action":"parameter","key":"cpu","value":"8088"}""");
+        Assert.True(badParameter);
+        Assert.Contains("unknown-parameter", unknown["error"]!.GetValue<string>());
     }
 
     [Fact]

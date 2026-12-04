@@ -259,3 +259,38 @@ Zrobione:
 - **Testy**: `ConfigurationEditsTests` (Pc.Mapping.Tests: edycje i most), `ConfigurationPayloadTests` i 8 testów `MachineConfigure_*` w `McpServerTests` (schemat, get, set, apply, nieznana płyta i preset, place/attach/detach, plik z `..\`, biblioteka), 5 testów mostu w `PcConfigurationTests`.
 
 Nie zrobione: okno projektanta (etap D), `import_verify` (nie uruchamiany), ustawianie parametrów płyty (`ramKb`, `clockHz`, `parameters`) osobną operacją (tylko przez `set`), podniesienie `MaxInstances` kart.
+
+
+## Etap D: okno projektanta (2026-12-04, bez commita)
+
+Zrobione:
+
+- **Moduł** `src/Modules/WpfApp4.Modules.Configurator` (id `configurator`, kolejność 73, wpis w `App:Modules`, kafelek-zakładka na stronie startowej `Nav_Configurator`, komenda `nav.configurator`). Zna tylko `WpfApp4.Abstractions` i `WpfApp4.Emu.Abstractions` (test sprawdza, że jego zestaw nie odwołuje się do `WpfApp4.Emu.Machines.*`); katalog bierze z `IEmulatorConfigurationController.Catalog` wybranej kopii maszyny.
+- **Jedna ścieżka z MCP**: wspólny kod przeniesiony do `WpfApp4.Abstractions/Services/ConfigurationWorkflow.cs` (zapis po kontroli pliku, `Apply` z odmową walidatora i maszyny, `Revert`, wczytanie presetu i pliku, zapis i usuwanie w bibliotece, `Export`, teksty zgłoszeń `ConfigIssue_*`, nazwy kart). `MachineConfigureTool` i `ConfigurationPayload` wołają to samo, a `ConfigurationEdits` (place, remove, jumper, attach, detach) jest wspólne. Dodane `ConfigurationEdits.SetBoard` i `SetParameter` oraz akcje MCP `board` (`ramKb`, `clockHz`) i `parameter` (`key`, `value`), żeby okno nie miało nic, czego MCP nie ma.
+- **Widok**: wybór kopii maszyny (lista z `MachineInstances`, ta sama co `machineId` w MCP), gniazda z kartami i zasobami (hex), paleta kart z powodem, dla którego karty nie da się teraz dodać, zworki i złącza wybranej karty, RAM, zegar i parametry płyty (cpu, bios), lista problemów walidatora w języku UI, wolne gniazda, status "zbudowana z tej konfiguracji / wymaga resetu", Zastosuj (reset, z tekstem odmowy maszyny), Cofnij, Odśwież i biblioteka (preset lub profil: wczytaj, zapisz, usuń; import i eksport jednego pliku przez `FileDialogs.Show`, więc `file_dialog` MCP je obsługuje). Każda zmiana zapisuje się w maszynie od razu (jak w MCP); maszyna bierze ją przy Zastosuj.
+- **Zasady UI**: ViewModel z `[ObservableProperty]`/`[RelayCommand]`/`[LoggerMessage]`, code-behind tylko `InitializeComponent()`, `DynamicResource`, wszystkie napisy w `Strings.resx` i `Strings.pl.resx` (`Configurator_*`, `Nav_Configurator`, `Cmd_GoConfigurator`), `AutomationId` na elementach (`ConfigApplyButton`, `ConfigSlotsList`, `ConfigPaletteList`, `ConfigJumper_<klucz>` ...).
+- **Testy**: `tests/Modules/WpfApp4.Modules.Configurator.Tests` (22: wiersze i paleta, dodanie karty do wybranego lub pierwszego wolnego gniazda, odmowa, wyjęcie, zworka, złącze, RAM/zegar/parametr, konflikt i odmowa Zastosuj, odmowa maszyny, wyłączona maszyna, Cofnij, zmiana z zewnątrz, biblioteka, eksport i import, plik z `..\`, ten sam wynik co `ConfigurationEdits`), `ConfiguratorModuleTests` (moduł w DI z katalogiem i sklepem), `ConfigurationEditsTests` (`SetBoard`, `SetParameter`), `McpServerTests` (`board`, `parameter`, lista akcji).
+
+Czy wszystko z okna jest w MCP (sprawdzone):
+
+| Okno | MCP `machine_configure` |
+|---|---|
+| wybór kopii | `machineId` (`pc`, `pc-2`) |
+| dodaj, wyjmij kartę | `place`, `remove` |
+| zworka | `jumper` |
+| urządzenie na złączu | `attach`, `detach` |
+| RAM, zegar | `board` (nowe) |
+| parametr płyty (cpu, bios) | `parameter` (nowe) |
+| problemy, wolne gniazda, status | `get` (`issues`, `freeSlots`, `valid`, `resetPending`, `refusal`) |
+| Zastosuj, Cofnij | `apply`, `revert` |
+| wczytaj preset lub profil, plik | `load` (`presetId`, `filePath`) |
+| zapisz, usuń, lista | `save`, `delete`, `list` |
+
+Luki (świadome):
+
+- **Eksport do dowolnego pliku**: okno zapisuje tam, gdzie wskaże użytkownik; MCP zapisuje tylko w katalogu biblioteki (`save`), a JSON konfiguracji można odczytać z `get`. Bez zmiany: MCP nie ma pisać poza biblioteką.
+- **Zapisz jako nowy**: okno robi nowy profil, gdy nazwa różni się od nazwy bieżącej konfiguracji (`SaveToLibrary(asNew)`); MCP `save` z `name` zmienia nazwę, ale zostawia id profilu.
+- **Pliki BIOS z katalogu `roms/`** jako opcje parametru `bios`: ani okno, ani `get` ich nie wyliczają (opcje statyczne); wybór pliku tylko przez `set`.
+- **Podsumowanie przełączników płyty** (`IBoardSwitches`): nie ma go w oknie ani w MCP.
+- **Przeciąganie kart** myszą: nie zrobione (dodawanie przyciskiem z palety do wybranego wolnego gniazda). Bez testów wizualnych (brak infrastruktury STA).
+- Okno nie odświeża się samo po resecie z zewnątrz (przycisk Odśwież i wejście na stronę); zmiany konfiguracji z MCP widzi od razu.

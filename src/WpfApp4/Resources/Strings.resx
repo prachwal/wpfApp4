@@ -2731,4 +2731,75 @@
   <data name="ConfigIssue_romset-missing" xml:space="preserve"><value>ROM files of the set '{0}' are missing.</value></data>
   <data name="Machine_ProfileFallback" xml:space="preserve"><value>The saved profile "{1}" of machine {0} no longer exists. It started with "{2}" instead.</value></data>
   <data name="Machine_ProfileFallbackTitle" xml:space="preserve"><value>Saved profile not restored</value></data>
+  <data name="Nav_Configurator" xml:space="preserve"><value>Configurator</value></data>
+  <data name="Cmd_GoConfigurator" xml:space="preserve"><value>Go to configurator</value></data>
+  <data name="Configurator_Title" xml:space="preserve"><value>Configurator</value></data>
+  <data name="Configurator_Intro" xml:space="preserve"><value>Board, cards in slots, jumpers and devices of a machine copy. Changes are stored in the machine at once; Apply resets it so it is built from them.</value></data>
+  <data name="Configurator_Machine" xml:space="preserve"><value>Machine</value></data>
+  <data name="Configurator_Apply" xml:space="preserve"><value>Apply (reset)</value></data>
+  <data name="Configurator_Revert" xml:space="preserve"><value>Revert</value></data>
+  <data name="Configurator_Refresh" xml:space="preserve"><value>Refresh</value></data>
+  <data name="Configurator_NoMachine" xml:space="preserve"><value>There is no machine with a configuration on the start page. Add an IBM PC there first.</value></data>
+  <data name="Configurator_Library" xml:space="preserve"><value>Library</value></data>
+  <data name="Configurator_Load" xml:space="preserve"><value>Load</value></data>
+  <data name="Configurator_Save" xml:space="preserve"><value>Save</value></data>
+  <data name="Configurator_Delete" xml:space="preserve"><value>Delete</value></data>
+  <data name="Configurator_Import" xml:space="preserve"><value>Import file</value></data>
+  <data name="Configurator_Export" xml:space="preserve"><value>Export file</value></data>
+  <data name="Configurator_Board" xml:space="preserve"><value>Board</value></data>
+  <data name="Configurator_Ram" xml:space="preserve"><value>Memory (KB)</value></data>
+  <data name="Configurator_Clock" xml:space="preserve"><value>Clock (Hz)</value></data>
+  <data name="Configurator_Slots" xml:space="preserve"><value>Slots</value></data>
+  <data name="Configurator_Remove" xml:space="preserve"><value>Remove</value></data>
+  <data name="Configurator_Issues" xml:space="preserve"><value>Problems</value></data>
+  <data name="Configurator_Palette" xml:space="preserve"><value>Cards</value></data>
+  <data name="Configurator_AddCard" xml:space="preserve"><value>Add card</value></data>
+  <data name="Configurator_RemoveCard" xml:space="preserve"><value>Remove card</value></data>
+  <data name="Configurator_ImportTitle" xml:space="preserve"><value>Import configuration</value></data>
+  <data name="Configurator_ExportTitle" xml:space="preserve"><value>Export configuration</value></data>
+  <data name="Configurator_FileFilter" xml:space="preserve"><value>Configuration (*.json)|*.json</value></data>
+  <data name="Configurator_Applied" xml:space="preserve"><value>The machine was reset and built from this configuration.</value></data>
+  <data name="Configurator_AppliedPoweredOff" xml:space="preserve"><value>The machine is powered off: the configuration is used at the next power-on.</value></data>
+  <data name="Configurator_Reverted" xml:space="preserve"><value>Back to the configuration the machine was built from.</value></data>
+  <data name="Configurator_Saved" xml:space="preserve"><value>Saved to the library: {0}.</value></data>
+  <data name="Configurator_Deleted" xml:space="preserve"><value>Deleted from the library: {0}.</value></data>
+  <data name="Configurator_Imported" xml:space="preserve"><value>Imported: {0}.</value></data>
+  <data name="Configurator_Exported" xml:space="preserve"><value>Exported to {0}.</value></data>
+  <data name="Configurator_EditRefused" xml:space="preserve"><value>The change was refused: {0}</value></data>
+  <data name="Configurator_Error" xml:space="preserve"><value>Error</value></data>
+  <data name="Configurator_Warning" xml:space="preserve"><value>Warning</value></data>
+  <data name="Configurator_Valid" xml:space="preserve"><value>The configuration is valid.</value></data>
+  <data name="Configurator_Invalid" xml:space="preserve"><value>The configuration has {0} error(s) and cannot be started.</value></data>
+  <data name="Configurator_NoFreeSlots" xml:space="preserve"><value>No free slots.</value></data>
+  <data name="Configurator_FreeSlots" xml:space="preserve"><value>Free slots: {0}.</value></data>
+  <data name="Configurator_StatusOff" xml:space="preserve"><value>The machine is powered off; it is built from this configuration at the next power-on.</value></data>
+  <data name="Configurator_StatusPending" xml:space="preserve"><value>The running machine was built from another configuration: Apply resets it.</value></data>
+  <data name="Configurator_StatusCurrent" xml:space="preserve"><value>The running machine was built from this configuration.</value></data>
+  <data name="Configurator_OnBoard" xml:space="preserve"><value>On the board</value></data>
+  <data name="Configurator_EmptySlot" xml:space="preserve"><value>(empty)</value></data>
+  <data name="Configurator_NoDevice" xml:space="preserve"><value>(nothing connected)</value></data>
+  <data name="Configurator_SlotFormat" xml:space="preserve"><value>Slot {0}</value></data>
+  <data name="Configurator_Bus_Isa8" xml:space="preserve"><value>ISA 8-bit</value></data>
+  <data name="Configurator_Bus_Isa16" xml:space="preserve"><value>ISA 16-bit</value></data>
+  <data name="Configurator_Bus_Mca" xml:space="preserve"><value>Micro Channel</value></data>
+  <data name="Configurator_Io" xml:space="preserve"><value>I/O</value></data>
+  <data name="Configurator_Irq" xml:space="preserve"><value>IRQ</value></data>
+  <data name="Configurator_Dma" xml:space="preserve"><value>DMA</value></data>
+  <data name="Configurator_Memory" xml:space="preserve"><value>Memory</value></data>
+  <data name="Configurator_Category_Video" xml:space="preserve"><value>Video</value></data>
+  <data name="Configurator_Category_Sound" xml:space="preserve"><value>Sound</value></data>
+  <data name="Configurator_Category_Storage" xml:space="preserve"><value>Storage</value></data>
+  <data name="Configurator_Category_Floppy" xml:space="preserve"><value>Floppy</value></data>
+  <data name="Configurator_Category_Serial" xml:space="preserve"><value>Serial</value></data>
+  <data name="Configurator_Category_Parallel" xml:space="preserve"><value>Parallel</value></data>
+  <data name="Configurator_Category_Coprocessor" xml:space="preserve"><value>Coprocessor</value></data>
+  <data name="Configurator_Category_Timing" xml:space="preserve"><value>Timing</value></data>
+  <data name="Configurator_Category_Network" xml:space="preserve"><value>Network</value></data>
+  <data name="Configurator_Category_Misc" xml:space="preserve"><value>Other</value></data>
+  <data name="Configurator_Place_unknown-card" xml:space="preserve"><value>Unknown card.</value></data>
+  <data name="Configurator_Place_wrong-board" xml:space="preserve"><value>Does not fit this board.</value></data>
+  <data name="Configurator_Place_already-present" xml:space="preserve"><value>Already on the board.</value></data>
+  <data name="Configurator_Place_no-free-slot" xml:space="preserve"><value>No free slot that fits.</value></data>
+  <data name="Configurator_Place_slot-occupied" xml:space="preserve"><value>The slot is taken.</value></data>
+  <data name="Configurator_Place_bus-mismatch" xml:space="preserve"><value>Does not fit the slot.</value></data>
 </root>

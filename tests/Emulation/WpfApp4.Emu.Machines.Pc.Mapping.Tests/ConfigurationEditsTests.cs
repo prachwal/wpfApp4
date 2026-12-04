@@ -97,4 +97,22 @@ public sealed class ConfigurationEditsTests
         Assert.Equal("conflict", edit.Error);
         Assert.Equal("Pc_Unavailable_Conflict", PcExpansionConfiguration.KeyFor(edit.Error!));
     }
+
+    [Fact]
+    public void Board_AcceptsOnlyTheBoardsRamAndClock_AndParametersOnlyFromTheirOptions()
+    {
+        MachineConfiguration config = Basic();
+        BoardSpec board = Catalog.Board(config.BoardKey)!;
+        int ram = board.RamKb[^1];
+
+        Assert.Equal(ram, ConfigurationEdits.SetBoard(Catalog, config, ram, null).Configuration!.RamKb);
+        Assert.Equal("ram-value", ConfigurationEdits.SetBoard(Catalog, config, 3, null).Error);
+        Assert.Equal("clock-value", ConfigurationEdits.SetBoard(Catalog, config, null, 1).Error);
+        Assert.Equal(board.ClocksHz[0], ConfigurationEdits.SetBoard(Catalog, config, null, board.ClocksHz[0]).Configuration!.ClockHz);
+
+        ParameterSpec cpu = board.ParameterList.First(item => item.Key == "cpu");
+        Assert.Equal(cpu.Options[0].Value, ConfigurationEdits.SetParameter(Catalog, config, "cpu", cpu.Options[0].Value).Configuration!.Parameter("cpu"));
+        Assert.Equal("parameter-value", ConfigurationEdits.SetParameter(Catalog, config, "cpu", "z80").Error);
+        Assert.Equal("unknown-parameter", ConfigurationEdits.SetParameter(Catalog, config, "nope", "x").Error);
+    }
 }

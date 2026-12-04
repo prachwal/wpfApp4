@@ -109,6 +109,10 @@
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <Private>false</Private>
     </ProjectReference>
+    <ProjectReference Include="..\Modules\WpfApp4.Modules.Configurator\WpfApp4.Modules.Configurator.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Private>false</Private>
+    </ProjectReference>
     <ProjectReference Include="..\Modules\WpfApp4.Modules.Media\WpfApp4.Modules.Media.csproj">
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <Private>false</Private>
@@ -151,6 +155,7 @@
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.SerialDevices\WpfApp4.Modules.SerialDevices.csproj" />
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Terminal\WpfApp4.Modules.Terminal.csproj" />
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.ChipDemos\WpfApp4.Modules.ChipDemos.csproj" />
+    <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Configurator\WpfApp4.Modules.Configurator.csproj" />
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Media\WpfApp4.Modules.Media.csproj" />
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Music\WpfApp4.Modules.Music.csproj" />
     <_AppModuleProject Include="..\Modules\WpfApp4.Modules.Settings\WpfApp4.Modules.Settings.csproj" />
