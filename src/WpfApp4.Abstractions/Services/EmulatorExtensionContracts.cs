@@ -399,4 +399,10 @@ public interface IEmulatorConfigurationController
     /// Errors from the validator do not block storing, only starting.
     /// </summary>
     bool SetConfiguration(MachineConfiguration configuration);
+
+    /// <summary>
+    /// Why the last start or reset from the stored configuration was refused (validator errors, or something the machine cannot build yet),
+    /// in the user's language; null when it was not refused. A refused start leaves a running machine untouched.
+    /// </summary>
+    string? ConfigurationRefusal => null;
 }

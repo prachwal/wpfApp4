@@ -1,8 +1,10 @@
 namespace WpfApp4.Services;
 
-public enum ExpansionScope { Copy, MachineType }
+/// <summary><see cref="Configuration"/>: the device is a card of a machine configuration (see machine_configure), not a separate switch saved with the copy.</summary>
+public enum ExpansionScope { Copy, MachineType, Configuration }
 
-public enum ExpansionBus { ExpansionPort, Centronics, Iec, Ieee488, Sio, UserPort, JoystickPort, Memory, Disk, Network, Internal }
+/// <summary><see cref="Isa"/> and <see cref="Mca"/>: cards of the PC bus slots.</summary>
+public enum ExpansionBus { ExpansionPort, Centronics, Iec, Ieee488, Sio, UserPort, JoystickPort, Memory, Disk, Network, Internal, Isa, Mca }
 
 /// <summary>What the host may know about a device without a running machine: MCP descriptions, docs, tests.</summary>
 public sealed record ExpansionInfo(

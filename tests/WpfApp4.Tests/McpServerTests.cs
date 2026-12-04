@@ -11,6 +11,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using WpfApp4.Configuration;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.RasterDisplay;
 using WpfApp4.Services;
 using WpfApp4.Services.Mcp;
@@ -136,7 +137,8 @@ public sealed class McpServerTests
         IRasterDisplaySurface? rasterSurface = null,
         IEmulatorRuntimeController? emulator = null,
         IRasterDisplayController? rasterController = null,
-        IChipDemosController? chipDemos = null)
+        IChipDemosController? chipDemos = null,
+        ConfigurationStore? configurationStore = null)
     {
         AppOptions appOptions = new()
         {
@@ -162,6 +164,12 @@ public sealed class McpServerTests
         if (chipDemos is not null)
         {
             services.AddSingleton<IChipDemosController>(chipDemos);
+        }
+
+        if (configurationStore is not null)
+        {
+            services.AddSingleton(configurationStore);
+            services.AddSingleton(FakeConfigurable.CatalogOfTheTests);
         }
 
         ServiceProvider provider = services.BuildServiceProvider();
@@ -938,6 +946,27 @@ public sealed class McpServerTests
         }
     }
 
+    /// <summary>A small board with three 8-bit slots, a video card, a serial card (two allowed) and a mouse, enough to exercise machine_configure.</summary>
+    private static class FakeConfigurable
+    {
+        private static ResourceSpec Port(int io, int irq) => new(Io: [new(io, io + 7)], Irq: irq);
+
+        public static readonly ConfigurationCatalog CatalogOfTheTests = new(
+            "fake",
+            [new("xt", "Test XT", [new("slot1", SlotBus.Isa8, "Slot 1"), new("slot2", SlotBus.Isa8, "Slot 2"), new("slot3", SlotBus.Isa8, "Slot 3")], [64, 256], 64, [4_770_000], 4_770_000)],
+            [
+                new("cga", ComponentCategory.Video, "CGA", "Pc_Card_Cga", "Pc_Card_Cga_Desc", SlotBus.Isa8, "video", ["xt"], [], OriginalName: "CGA card"),
+                new("serial", ComponentCategory.Serial, "COM", "Pc_Card_Serial", "Pc_Card_Serial_Desc", SlotBus.Isa8, null, ["xt"], [],
+                    AttachmentPoints: [new("port", AttachmentKinds.Serial, "COM")],
+                    Jumpers: [new("port", "Pc_Jumper_Address", [new("0x3F8", "COM1", Port(0x3F8, 4)), new("0x2F8", "COM2", Port(0x2F8, 3))], "0x3F8")],
+                    MaxInstances: 2),
+            ],
+            [new("serial-mouse", AttachmentKinds.Serial, "MOUSE", "Pc_Att_SerialMouse", "Pc_Att_SerialMouse_Desc", [])],
+            [new("test-preset", "Test preset", "xt", [new("cga", "slot1")])]);
+
+        public static readonly MachineConfiguration Empty = new("test-preset", "Test preset", "xt", [new("cga", "slot1")]);
+    }
+
     private sealed class FakeEmulator :
         IEmulatorRuntimeController,
         IEmulatorDisplayOptions,
@@ -954,7 +983,8 @@ public sealed class McpServerTests
         IEmulatorStateController,
         IEmulatorStateRefusal,
         IEmulatorVideoConnection,
-        IEmulatorPrinterFileOutput
+        IEmulatorPrinterFileOutput,
+        IEmulatorConfigurationController
     {
         public WiC64Status? WiC64Status { get; set; }
         public RrNetStatus? RrNetStatus { get; set; }
@@ -1049,6 +1079,27 @@ public sealed class McpServerTests
 
         public (int Port, bool Up, bool Down, bool Left, bool Right, bool Fire) Joystick { get; private set; }
         public string MachineId => "fake";
+
+        public ConfigurationCatalog Catalog => FakeConfigurable.CatalogOfTheTests;
+
+        public MachineConfiguration Configuration { get; private set; } = FakeConfigurable.Empty;
+
+        public MachineConfiguration? ActiveConfiguration { get; set; }
+
+        public string? ConfigurationRefusal { get; set; }
+
+        public int ResetCalls { get; private set; }
+
+        public bool SetConfiguration(MachineConfiguration configuration)
+        {
+            if (Catalog.Board(configuration.BoardKey) is null)
+            {
+                return false;
+            }
+
+            Configuration = configuration;
+            return true;
+        }
         public bool IsPoweredOn => true;
         public bool IsRunning => false;
         public EmulatorRuntimeStatus GetStatus() => new(MachineId, "Fake", false, null, null, null, null);
@@ -1056,7 +1107,11 @@ public sealed class McpServerTests
         public bool PowerOff() => true;
         public bool Start() => true;
         public bool Stop() => true;
-        public bool Reset() => true;
+        public bool Reset()
+        {
+            ResetCalls++;
+            return true;
+        }
         public bool InsertDisk(string filePath, int driveIndex = 0) => false;
         public bool EjectDisk(int driveIndex = 0) => false;
         public bool LoadTape(string filePath) => false;
@@ -1472,6 +1527,192 @@ public sealed class McpServerTests
         thread.Start();
         thread.Join();
         Assert.Null(failure);
+    }
+
+    private sealed class LibraryDirectory : IDisposable
+    {
+        public string Path { get; } = Directory.CreateTempSubdirectory("machine-configure").FullName;
+
+        public ConfigurationStore Store() => new(FakeConfigurable.CatalogOfTheTests.Presets, Path);
+
+        public void Dispose() => Directory.Delete(Path, recursive: true);
+    }
+
+    private static string TwoSerialsOnOnePort() =>
+        """{"id":"clash","name":"Clash","boardKey":"xt","schema":2,"components":[{"componentId":"cga","slotId":"slot1"},{"componentId":"serial","slotId":"slot2"},{"componentId":"serial","slotId":"slot3"}]}""";
+
+    [Fact]
+    public async Task MachineConfigure_ToolSchema_ListsActionsAndTheCatalogOfTheMachine()
+    {
+        using LibraryDirectory library = new();
+        using McpServerHostedService server = CreateServer(emulator: new FakeEmulator(), configurationStore: library.Store());
+
+        JsonArray tools = JsonNode.Parse(await server.HandleJsonRpcAsync("""{"jsonrpc":"2.0","id":3,"method":"tools/list"}"""))!["result"]!["tools"]!.AsArray();
+        JsonObject tool = tools.Single(t => t!["name"]!.GetValue<string>() == "machine_configure")!.AsObject();
+
+        string[] actions = [.. tool["inputSchema"]!["properties"]!["action"]!["enum"]!.AsArray().Select(a => a!.GetValue<string>())];
+        Assert.Equal(["get", "set", "apply", "revert", "load", "save", "list", "delete", "place", "remove", "jumper", "attach", "detach"], actions);
+        string description = tool["description"]!.GetValue<string>();
+        Assert.Contains("fake: boards xt; cards cga, serial", description);
+        Assert.Contains("never from here", description);
+    }
+
+    [Fact]
+    public async Task MachineConfigure_Get_ListsCardsResourcesAndIssues()
+    {
+        FakeEmulator emulator = new();
+        using LibraryDirectory library = new();
+        using McpServerHostedService server = CreateServer(emulator: emulator, configurationStore: library.Store());
+        _ = await CallToolAsync(server, "machine_configure", $$"""{"action":"set","configuration":{{TwoSerialsOnOnePort()}}}""");
+
+        (bool isError, JsonObject get) = await CallToolAsync(server, "machine_configure", """{"action":"get","includeCatalog":true}""");
+
+        Assert.False(isError);
+        Assert.False(get["valid"]!.GetValue<bool>());
+        JsonObject serial = get["cards"]!.AsArray()[1]!.AsObject();
+        Assert.Equal("slot2", serial["slot"]!.GetValue<string>());
+        Assert.Equal("0x3F8-0x3FF", serial["resources"]!["io"]![0]!.GetValue<string>());
+        Assert.Equal(4, serial["resources"]!["irq"]![0]!.GetValue<int>());
+        Assert.Equal("0x3F8", serial["jumpers"]![0]!["value"]!.GetValue<string>());
+        Assert.Equal("port", serial["connectors"]![0]!["id"]!.GetValue<string>());
+        Assert.Empty(get["freeSlots"]!.AsArray());
+        JsonArray issues = get["issues"]!.AsArray();
+        Assert.Contains(issues, issue => issue!["code"]!.GetValue<string>() == "io-overlap");
+        Assert.DoesNotContain("io-overlap:", issues.First(issue => issue!["code"]!.GetValue<string>() == "io-overlap")!["message"]!.GetValue<string>());
+        Assert.Equal("serial", get["catalog"]!["cards"]![1]!["id"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task MachineConfigure_Set_StoresInvalidAndReportsResetPending()
+    {
+        FakeEmulator emulator = new() { ActiveConfiguration = FakeConfigurable.Empty };
+        using LibraryDirectory library = new();
+        using McpServerHostedService server = CreateServer(emulator: emulator, configurationStore: library.Store());
+
+        (bool isError, JsonObject result) = await CallToolAsync(server, "machine_configure", $$"""{"action":"set","configuration":{{TwoSerialsOnOnePort()}}}""");
+
+        Assert.False(isError);
+        Assert.Equal("clash", emulator.Configuration.Id);
+        Assert.True(result["resetPending"]!.GetValue<bool>());
+        Assert.Equal(0, emulator.ResetCalls);
+
+        (_, JsonObject reverted) = await CallToolAsync(server, "machine_configure", """{"action":"revert"}""");
+        Assert.Equal("test-preset", emulator.Configuration.Id);
+        Assert.False(reverted["resetPending"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task MachineConfigure_Apply_ResetsAValidConfiguration_AndRefusesErrorsWithTheFirstThree()
+    {
+        FakeEmulator emulator = new();
+        using LibraryDirectory library = new();
+        using McpServerHostedService server = CreateServer(emulator: emulator, configurationStore: library.Store());
+        _ = await CallToolAsync(server, "machine_configure", $$"""{"action":"set","configuration":{{TwoSerialsOnOnePort()}}}""");
+
+        (bool refused, JsonObject error) = await CallToolAsync(server, "machine_configure", """{"action":"apply"}""");
+        Assert.True(refused);
+        Assert.Contains("Configuration 'clash' has errors", error["error"]!.GetValue<string>());
+        Assert.Equal(0, emulator.ResetCalls);
+
+        _ = await CallToolAsync(server, "machine_configure", """{"action":"jumper","componentId":"serial","slotId":"slot3","key":"port","value":"0x2F8"}""");
+        (bool ok, JsonObject applied) = await CallToolAsync(server, "machine_configure", """{"action":"apply"}""");
+        Assert.False(ok);
+        Assert.True(applied["valid"]!.GetValue<bool>());
+        Assert.Equal(1, emulator.ResetCalls);
+
+        emulator.ConfigurationRefusal = "The machine cannot do this yet.";
+        (bool unsupported, JsonObject why) = await CallToolAsync(server, "machine_configure", """{"action":"apply"}""");
+        Assert.True(unsupported);
+        Assert.Equal("The machine cannot do this yet.", why["error"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task MachineConfigure_UnknownBoardAndUnknownPreset_ListTheAllowedValues()
+    {
+        using LibraryDirectory library = new();
+        using McpServerHostedService server = CreateServer(emulator: new FakeEmulator(), configurationStore: library.Store());
+
+        (bool boardError, JsonObject board) = await CallToolAsync(server, "machine_configure",
+            """{"action":"set","configuration":{"id":"x","name":"X","boardKey":"nope","schema":2,"components":[]}}""");
+        (bool presetError, JsonObject preset) = await CallToolAsync(server, "machine_configure", """{"action":"load","presetId":"missing"}""");
+
+        Assert.True(boardError);
+        Assert.Contains("one of: xt", board["error"]!.GetValue<string>());
+        Assert.True(presetError);
+        Assert.Contains("test-preset", preset["error"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task MachineConfigure_PlaceAttachAndDetach_ChangeOneThingAtATime()
+    {
+        FakeEmulator emulator = new();
+        using LibraryDirectory library = new();
+        using McpServerHostedService server = CreateServer(emulator: emulator, configurationStore: library.Store());
+
+        (bool placeError, JsonObject placed) = await CallToolAsync(server, "machine_configure", """{"action":"place","componentId":"serial"}""");
+        Assert.False(placeError);
+        Assert.Equal("slot2", placed["cards"]![1]!["slot"]!.GetValue<string>());
+
+        _ = await CallToolAsync(server, "machine_configure", """{"action":"attach","componentId":"serial","pointId":"port","attachmentId":"serial-mouse"}""");
+        Assert.Equal("serial-mouse", emulator.Configuration.Find("serial")!.Attachments!["port"].AttachmentId);
+
+        _ = await CallToolAsync(server, "machine_configure", """{"action":"detach","componentId":"serial","pointId":"port"}""");
+        Assert.Null(emulator.Configuration.Find("serial")!.Attachments);
+
+        (bool twiceError, _) = await CallToolAsync(server, "machine_configure", """{"action":"place","componentId":"cga"}""");
+        Assert.True(twiceError);
+    }
+
+    [Fact]
+    public async Task MachineConfigure_LoadFile_GoesThroughTheFileChecks()
+    {
+        FakeEmulator emulator = new();
+        using LibraryDirectory library = new();
+        using McpServerHostedService server = CreateServer(emulator: emulator, configurationStore: library.Store());
+        string good = Path.Combine(library.Path, "outside", "good.json");
+        string bad = Path.Combine(library.Path, "outside", "bad.json");
+        _ = Directory.CreateDirectory(Path.GetDirectoryName(good)!);
+        File.WriteAllText(good, TwoSerialsOnOnePort());
+        File.WriteAllText(bad, """{"id":"bad","name":"Bad","boardKey":"xt","schema":2,"components":[{"componentId":"serial","slotId":"slot2","attachments":{"port":{"attachmentId":"serial-mouse","settings":{"image":"..\\..\\Windows\\x"}}}}]}""");
+
+        (bool goodError, _) = await CallToolAsync(server, "machine_configure", $$"""{"action":"load","filePath":{{JsonValue.Create(good)!.ToJsonString()}}}""");
+        (bool badError, JsonObject rejected) = await CallToolAsync(server, "machine_configure", $$"""{"action":"load","filePath":{{JsonValue.Create(bad)!.ToJsonString()}}}""");
+        (bool relativeError, _) = await CallToolAsync(server, "machine_configure", """{"action":"load","filePath":"good.json"}""");
+
+        Assert.False(goodError);
+        Assert.Equal("clash", emulator.Configuration.Id);
+        Assert.True(badError);
+        Assert.Contains("..", rejected["error"]!.GetValue<string>());
+        Assert.True(relativeError);
+        Assert.Equal("clash", emulator.Configuration.Id); // the refused file changed nothing
+    }
+
+    [Fact]
+    public async Task MachineConfigure_Library_SavesInsideItsDirectoryOnly_ListsAndDeletes()
+    {
+        FakeEmulator emulator = new();
+        using LibraryDirectory library = new();
+        using McpServerHostedService server = CreateServer(emulator: emulator, configurationStore: library.Store());
+
+        // The configuration came from a built-in preset, so it is saved under a new id.
+        (bool saveError, JsonObject saved) = await CallToolAsync(server, "machine_configure", """{"action":"save","name":"My XT"}""");
+        Assert.False(saveError);
+        Assert.Equal("my-xt", saved["configuration"]!["id"]!.GetValue<string>());
+        Assert.True(File.Exists(Path.Combine(library.Path, "my-xt.json")));
+
+        (bool outsideError, _) = await CallToolAsync(server, "machine_configure",
+            $$"""{"action":"save","filePath":{{JsonValue.Create(Path.Combine(Path.GetTempPath(), "elsewhere.json"))!.ToJsonString()}}}""");
+        Assert.True(outsideError);
+
+        (_, JsonObject list) = await CallToolAsync(server, "machine_configure", """{"action":"list"}""");
+        Assert.Equal("my-xt", list["library"]![0]!["id"]!.GetValue<string>());
+        Assert.Equal("test-preset", list["presets"]![0]!["id"]!.GetValue<string>());
+
+        (bool presetDelete, _) = await CallToolAsync(server, "machine_configure", """{"action":"delete","configId":"test-preset"}""");
+        (bool deleteError, JsonObject afterDelete) = await CallToolAsync(server, "machine_configure", """{"action":"delete","configId":"my-xt"}""");
+        Assert.True(presetDelete);
+        Assert.False(deleteError);
+        Assert.Empty(afterDelete["library"]!.AsArray());
     }
 
     private static int GetFreeTcpPort()

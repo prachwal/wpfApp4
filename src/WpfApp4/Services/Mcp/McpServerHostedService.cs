@@ -14,6 +14,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Modules;
 using WpfApp4.RasterDisplay;
@@ -459,6 +460,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             }),
             TerminalControlTool.Schema(_serviceProvider.GetService<ITerminalController>()),
             ChipDemosControlTool.Schema(_serviceProvider.GetService<IChipDemosController>()),
+            MachineConfigureTool.Schema(_serviceProvider.GetServices<ConfigurationCatalog>()),
             BuildToolSchema("raster_display", "Control the raster display demo source (Raster Display page): action status, start, stop or set. set changes the pattern, refresh loop, FPS limit, delay (for delayedscene), sampling filter and CRT look; a refused value changes nothing. The response reports the current state and the option lists.", new JsonObject
             {
                 ["type"] = "object",
@@ -650,6 +652,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 "raster_display" => await RunOnUiAsync(() => HandleRasterDisplay(args), cancellationToken).ConfigureAwait(false),
                 "terminal_control" => await RunOnUiAsync(() => TerminalControlTool.Handle(TerminalControlTool.Resolve(_serviceProvider), args), cancellationToken).ConfigureAwait(false),
                 "chip_demos" => await RunOnUiAsync(() => ChipDemosControlTool.Handle(ChipDemosControlTool.Resolve(_serviceProvider), args), cancellationToken).ConfigureAwait(false),
+                "machine_configure" => await RunOnUiAsync(() => HandleMachineConfigure(args), cancellationToken).ConfigureAwait(false),
                 _ => throw new KeyNotFoundException($"Unknown MCP tool '{toolName}'.")
             };
 
@@ -747,6 +750,23 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         return programs.LoadProgram(filePath, (ushort)loadAddress.Value, (ushort?)startAddress)
             ? true
             : throw new ArgumentException(programs.ProgramError ?? "The program could not be loaded.");
+    }
+
+    private object HandleMachineConfigure(JsonObject args)
+    {
+        string action = (GetOptionalString(args, "action") ?? "get").ToLowerInvariant();
+        ConfigurationStore? store = _serviceProvider.GetService<ConfigurationStore>();
+        if (MachineConfigureTool.IsLibraryOnly(action))
+        {
+            LogMachineConfigure(action, null);
+            return MachineConfigureTool.Library(store, action, args);
+        }
+
+        IEmulatorRuntimeController machine = ResolveEmulatorController(args, mayAdd: !MachineConfigureTool.IsReadOnly(action));
+        IEmulatorConfigurationController controller = Require<IEmulatorConfigurationController>(machine);
+        string? instanceId = InstanceIdOf(machine);
+        LogMachineConfigure(action, instanceId ?? machine.MachineId);
+        return MachineConfigureTool.Handle(machine, controller, instanceId, store, action, args, _localizationService.GetString);
     }
 
     private object HandleEmulatorControl(JsonObject args)
@@ -2239,6 +2259,9 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Embedded MCP server stopped.")]
     private static partial void LogMcpStopped(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "MCP machine_configure {Action} on '{Machine}'.")]
+    private partial void LogMachineConfigure(string action, string? machine);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "MCP JSON-RPC method '{Method}' failed.")]
     private static partial void LogMcpRequestFailed(ILogger logger, string method, Exception exception);

@@ -72,7 +72,8 @@ public sealed class PcViewModelTests : IDisposable
         string[] expected = ["hdc", "drive-a-write", "drive-b-write", "adlib", "sb", "parallel-covox", "game-joystick", "com1", "serial-mouse", "lpt1-printer", "cassette"];
 
         Assert.Equal(expected, _vm.Expansions.Select(e => e.Id));
-        Assert.Equal(expected, _vm.CopyExpansionIds);
+        // The cards are part of the configuration (saved with it); only the write enables are saved as copy expansions.
+        Assert.Equal(["drive-a-write", "drive-b-write"], _vm.CopyExpansionIds);
         // The serial mouse needs COM1 first, so it reports why it is not available yet.
         Assert.All(_vm.Expansions.Where(e => e.Id != "serial-mouse"), e => Assert.True(e.IsAvailable));
     }

@@ -35,6 +35,8 @@ public sealed class PcConfigurationTests : IDisposable
         return session;
     }
 
+    private static readonly string[] FillerCards = ["hdc", "serial", "parallel"];
+
     private static MachineConfiguration Preset(string id) => PcPresets.All.Single(item => item.Id == id);
 
     [Fact]
@@ -229,6 +231,86 @@ public sealed class PcConfigurationTests : IDisposable
         }
 
         Assert.True(found, $"The option ROM was not announced. Screen: [{session.ReadScreenText().Trim()}]");
+    }
+
+    // T17 stage C, K5 bridge: fitting an expansion edits the configuration, and the configuration alone says what is fitted.
+    [Fact]
+    public void FittingAnExpansion_EditsTheConfiguration_AndRemovingItTakesItOut()
+    {
+        PcEmulatorSession session = Session();
+
+        Assert.True(session.SetAdLib(true));
+        Assert.True(session.Configuration.Has("adlib"));
+        Assert.True(session.HasAdLib);
+
+        Assert.True(session.SetAdLib(false));
+        Assert.False(session.Configuration.Has("adlib"));
+        Assert.False(session.HasAdLib);
+    }
+
+    [Fact]
+    public void ADeviceTheConfigurationProvides_DoesNotComeBackAfterItWasRemoved()
+    {
+        PcEmulatorSession session = Session();
+        Assert.True(session.SetAdLib(true));
+        string saved = ConfigurationFile.Serialize(session.Configuration);
+        Assert.True(session.SetAdLib(false));
+        string withoutIt = ConfigurationFile.Serialize(session.Configuration);
+
+        // A restart restores the saved configuration into a new session: only what it holds is fitted.
+        PcEmulatorSession restarted = Session();
+        Assert.True(restarted.SetConfiguration(ConfigurationFile.Parse(withoutIt)));
+        Assert.False(restarted.HasAdLib);
+        Assert.True(restarted.SetConfiguration(ConfigurationFile.Parse(saved)));
+        Assert.True(restarted.HasAdLib);
+        Assert.True(restarted.SetConfiguration(ConfigurationFile.Parse(withoutIt)));
+        Assert.False(restarted.HasAdLib); // an old switch is not "or"-ed back in
+    }
+
+    [Fact]
+    public void TheGamePort_NeedsTheMultiIoCard_WhichAlsoCarriesCom1()
+    {
+        PcEmulatorSession session = Session();
+
+        Assert.True(session.SetGameJoystick(true));
+
+        Assert.True(session.Configuration.Has("multiio"));
+        Assert.True(session.HasGameJoystick);
+        Assert.True(session.HasCom1);
+        Assert.False(session.SetCom1(false)); // the multi-I/O card cannot lose COM1 on its own
+        Assert.True(session.SetGameJoystick(false));
+        Assert.False(session.HasGameJoystick);
+    }
+
+    [Fact]
+    public void TheMouseAndThePrinter_ArePlacedOnTheirPorts()
+    {
+        PcEmulatorSession session = Session();
+
+        Assert.False(session.SetSerialMouse(true)); // no COM1 yet
+        Assert.True(session.SetCom1(true));
+        Assert.True(session.SetSerialMouse(true));
+        Assert.True(session.SetLptPrinter(true));
+
+        Assert.True(session.HasSerialMouse);
+        Assert.True(session.HasLptPrinter);
+        Assert.True(session.Configuration.Has("parallel"));
+        Assert.True(session.SetCom1(false));
+        Assert.False(session.HasSerialMouse); // the mouse was on the card that went
+    }
+
+    [Fact]
+    public void ACardThatHasNoFreeSlot_IsRefusedWithAReason()
+    {
+        PcEmulatorSession session = Session();
+        MachineConfiguration full = session.Configuration with
+        {
+            Components = [.. session.Configuration.Components, .. FillerCards.Select((id, index) => new PlacedComponent(id, $"slot{index + 3}"))],
+        };
+        Assert.True(session.SetConfiguration(full));
+
+        Assert.False(session.SetAdLib(true));
+        Assert.Equal("Pc_Unavailable_NoFreeSlot", session.UnavailableKey("adlib", true));
     }
 
     private static string? FindLocalRom(string relative)

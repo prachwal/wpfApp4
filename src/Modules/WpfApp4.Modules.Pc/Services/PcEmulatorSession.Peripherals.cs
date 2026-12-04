@@ -1,5 +1,9 @@
 using System.IO;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Configuration;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
+using WpfApp4.Emu.Machines.Pc.Configuration;
+using WpfApp4.Emu.Machines.Pc.Mapping;
 using WpfApp4.Emu.Abstractions.Serial;
 using WpfApp4.Emu.Devices.Cassette;
 using WpfApp4.Emu.Devices.Printers;
@@ -47,34 +51,17 @@ public sealed partial class PcEmulatorSession
         }
     }
 
-    /// <summary>Fits or removes COM1. Removing it also removes the mouse on it. The machine takes the change at the next build.</summary>
-    public void SetCom1(bool fitted)
-    {
-        if (!fitted && _serialMouse) SetCard(ref _serialMouse, false);
-        SetCard(ref _com1, fitted);
-    }
+    /// <summary>Fits or removes COM1 (the serial card; the mouse on it goes with it). The machine takes the change at the next build.</summary>
+    public bool SetCom1(bool fitted) => SetDevice(PcExpansionConfiguration.Com1, fitted);
 
     /// <summary>Fits or removes the Microsoft mouse on COM1; false when COM1 is not fitted.</summary>
-    public bool SetSerialMouse(bool fitted)
-    {
-        if (fitted && !_com1) return false;
-        SetCard(ref _serialMouse, fitted);
-        return true;
-    }
+    public bool SetSerialMouse(bool fitted) => (!fitted || _com1) && SetDevice(PcExpansionConfiguration.SerialMouse, fitted);
 
     /// <summary>Fits or removes the LPT1 printer. The printer host is given the FX-80 profile while it is fitted.</summary>
-    public void SetLptPrinter(bool fitted)
-    {
-        SetCard(ref _lptPrinter, fitted);
-        _ = _printerHost.SetPrinter(fitted ? PrinterProfileId : null);
-    }
+    public bool SetLptPrinter(bool fitted) => SetDevice(PcExpansionConfiguration.LptPrinter, fitted);
 
     /// <summary>Fits or removes the cassette deck; a tape in it is ejected when the deck goes.</summary>
-    public void SetCassette(bool fitted)
-    {
-        if (!fitted) EjectTape();
-        SetCard(ref _cassette, fitted);
-    }
+    public bool SetCassette(bool fitted) => SetDevice(PcTileIds.Cassette, fitted);
 
     /// <summary>Host mouse motion and button for the Microsoft mouse; false when it is not fitted.</summary>
     public bool MoveMouse(int deltaX, int deltaY, bool leftButton)

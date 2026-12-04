@@ -31,6 +31,9 @@ public sealed partial class ConfigurationStore : IConfigurationStore
 
     public event Action? Changed;
 
+    /// <summary>The library directory (full path); the only place profiles are written to.</summary>
+    public string LibraryDirectory => _directory;
+
     public IReadOnlyList<MachineConfiguration> All
     {
         get

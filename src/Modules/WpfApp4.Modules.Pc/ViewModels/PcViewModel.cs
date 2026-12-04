@@ -76,6 +76,9 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         return stored;
     }
 
+    /// <summary>Why the last start from the stored configuration was refused, in the user's language; null when it was not.</summary>
+    public string? ConfigurationRefusal => DescribeRefusal();
+
     private void OnSessionConfigurationChanged(object? sender, EventArgs e) => OnPropertyChanged(nameof(Configuration));
 
     protected override void StartAudio() => _audioPlayer.Start();
@@ -158,22 +161,19 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     // ExpansionSet resets the machine after these (ResetsMachine: true).
     public bool SetCom1(bool fitted)
     {
-        _session.SetCom1(fitted);
-        return true;
+        return _session.SetCom1(fitted);
     }
 
     public bool SetSerialMouse(bool fitted) => _session.SetSerialMouse(fitted);
 
     public bool SetLptPrinter(bool fitted)
     {
-        _session.SetLptPrinter(fitted);
-        return true;
+        return _session.SetLptPrinter(fitted);
     }
 
     public bool SetCassette(bool fitted)
     {
-        _session.SetCassette(fitted);
-        return true;
+        return _session.SetCassette(fitted);
     }
 
     /// <summary>Host mouse for the Microsoft mouse on COM1 (MCP set_mouse); false when it is not fitted.</summary>
@@ -220,26 +220,22 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     // ExpansionSet resets the machine and refreshes Expansions after these (ResetsMachine: true).
     public bool SetAdLib(bool fitted)
     {
-        _session.SetAdLib(fitted);
-        return true;
+        return _session.SetAdLib(fitted);
     }
 
     public bool SetSoundBlaster(bool fitted)
     {
-        _session.SetSoundBlaster(fitted);
-        return true;
+        return _session.SetSoundBlaster(fitted);
     }
 
     public bool SetCovox(bool fitted)
     {
-        _session.SetCovox(fitted);
-        return true;
+        return _session.SetCovox(fitted);
     }
 
     public bool SetGameJoystick(bool fitted)
     {
-        _session.SetGameJoystick(fitted);
-        return true;
+        return _session.SetGameJoystick(fitted);
     }
 
     private void OnUserSettingsChanged(object? sender, UserSettings settings) => SyncAudioFromSettings(settings);
@@ -323,10 +319,13 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     /// <summary>Called by the XT-IDE expansion; the reset that follows is done by the expansion set.</summary>
     public bool SetXtIde(bool fitted)
     {
-        _session.SetXtIde(fitted);
+        bool changed = _session.SetXtIde(fitted);
         OnMachineTick();
-        return true;
+        return changed;
     }
+
+    /// <summary>Why the configuration refuses fitting or removing the expansion (a <c>Pc_Unavailable_*</c> key), or null.</summary>
+    public string? UnavailableKey(string expansionId, bool fitted) => _session.UnavailableKey(expansionId, fitted);
 
     public bool IsFloppyWritable(int driveIndex) => _session.IsFloppyWritable(driveIndex);
 

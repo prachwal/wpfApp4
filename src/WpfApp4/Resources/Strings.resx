@@ -2697,6 +2697,38 @@
   <data name="Pc_Gap_hdd-folder" xml:space="preserve"><value>a host folder as a hard disk</value></data>
   <data name="Pc_Gap_jumpers" xml:space="preserve"><value>card jumpers other than the defaults</value></data>
   <data name="Pc_Gap_bios" xml:space="preserve"><value>a BIOS chosen by the bios parameter</value></data>
+  <data name="Pc_Unavailable_NoFreeSlot" xml:space="preserve"><value>No free slot of the right kind on this board.</value></data>
+  <data name="Pc_Unavailable_Board" xml:space="preserve"><value>This card does not belong on this board.</value></data>
+  <data name="Pc_Unavailable_BuiltIn" xml:space="preserve"><value>It is built into the board or into another card, so it cannot be removed on its own.</value></data>
+  <data name="Pc_Unavailable_Requires" xml:space="preserve"><value>A port or card it needs is not fitted.</value></data>
+  <data name="Pc_Unavailable_Conflict" xml:space="preserve"><value>It would clash with a card that is already fitted (see machine_configure issues).</value></data>
+  <data name="ConfigIssue_unknown-board" xml:space="preserve"><value>The board '{0}' is not in the catalog.</value></data>
+  <data name="ConfigIssue_unknown-component" xml:space="preserve"><value>'{0}' is not a known card.</value></data>
+  <data name="ConfigIssue_unknown-slot" xml:space="preserve"><value>The board has no slot '{0}'.</value></data>
+  <data name="ConfigIssue_no-slot" xml:space="preserve"><value>{0} needs a slot.</value></data>
+  <data name="ConfigIssue_slot-occupied" xml:space="preserve"><value>Slot {0} already holds {1}.</value></data>
+  <data name="ConfigIssue_bus-mismatch" xml:space="preserve"><value>{0} does not fit the slot it is in ({1} card, {2} slot).</value></data>
+  <data name="ConfigIssue_board-mismatch" xml:space="preserve"><value>{0} cannot be used on the board {1}.</value></data>
+  <data name="ConfigIssue_exclusive-group" xml:space="preserve"><value>{0} and {1} cannot be fitted together: only one card of this kind.</value></data>
+  <data name="ConfigIssue_requires" xml:space="preserve"><value>{0} needs {1}.</value></data>
+  <data name="ConfigIssue_duplicate-component" xml:space="preserve"><value>{0} is fitted more than once.</value></data>
+  <data name="ConfigIssue_instance-limit" xml:space="preserve"><value>{0}: the machine can build at most {1}.</value></data>
+  <data name="ConfigIssue_jumper-value" xml:space="preserve"><value>{0}: '{2}' is not a setting of the jumper '{1}'.</value></data>
+  <data name="ConfigIssue_bad-setting" xml:space="preserve"><value>{0} has no setting '{1}'.</value></data>
+  <data name="ConfigIssue_io-overlap" xml:space="preserve"><value>{0} and {1} use the same I/O ports.</value></data>
+  <data name="ConfigIssue_irq-conflict" xml:space="preserve"><value>{0} and {1} use the same interrupt (IRQ).</value></data>
+  <data name="ConfigIssue_dma-conflict" xml:space="preserve"><value>{0} and {1} use the same DMA channel.</value></data>
+  <data name="ConfigIssue_memory-overlap" xml:space="preserve"><value>{0} and {1} use overlapping memory addresses.</value></data>
+  <data name="ConfigIssue_attachment-point" xml:space="preserve"><value>{0} has no connector '{1}'.</value></data>
+  <data name="ConfigIssue_attachment-unknown" xml:space="preserve"><value>'{0}' is not a known device.</value></data>
+  <data name="ConfigIssue_attachment-kind" xml:space="preserve"><value>{0} does not fit a {1} connector.</value></data>
+  <data name="ConfigIssue_attachment-card" xml:space="preserve"><value>{0} cannot be connected to {1}.</value></data>
+  <data name="ConfigIssue_parameter-unknown" xml:space="preserve"><value>The board has no parameter '{0}'.</value></data>
+  <data name="ConfigIssue_parameter-value" xml:space="preserve"><value>'{1}' is not a value of the parameter '{0}'.</value></data>
+  <data name="ConfigIssue_ram-value" xml:space="preserve"><value>{0} KB of RAM is not offered by the board {1}.</value></data>
+  <data name="ConfigIssue_planar-required" xml:space="preserve"><value>{0} is built into the board and must stay in the configuration.</value></data>
+  <data name="ConfigIssue_romset-unknown" xml:space="preserve"><value>The ROM set '{0}' is not known.</value></data>
+  <data name="ConfigIssue_romset-missing" xml:space="preserve"><value>ROM files of the set '{0}' are missing.</value></data>
   <data name="Machine_ProfileFallback" xml:space="preserve"><value>The saved profile "{1}" of machine {0} no longer exists. It started with "{2}" instead.</value></data>
   <data name="Machine_ProfileFallbackTitle" xml:space="preserve"><value>Saved profile not restored</value></data>
 </root>

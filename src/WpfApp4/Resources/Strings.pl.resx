@@ -2697,6 +2697,38 @@
   <data name="Pc_Gap_hdd-folder" xml:space="preserve"><value>folderu hosta jako dysku twardego</value></data>
   <data name="Pc_Gap_jumpers" xml:space="preserve"><value>zworek kart innych niż domyślne</value></data>
   <data name="Pc_Gap_bios" xml:space="preserve"><value>BIOS-u wybranego parametrem bios</value></data>
+  <data name="Pc_Unavailable_NoFreeSlot" xml:space="preserve"><value>Brak wolnego gniazda odpowiedniego rodzaju na tej płycie.</value></data>
+  <data name="Pc_Unavailable_Board" xml:space="preserve"><value>Ta karta nie pasuje do tej płyty.</value></data>
+  <data name="Pc_Unavailable_BuiltIn" xml:space="preserve"><value>Jest wbudowane w płytę lub w inną kartę, więc nie można go usunąć osobno.</value></data>
+  <data name="Pc_Unavailable_Requires" xml:space="preserve"><value>Brakuje portu lub karty, której to wymaga.</value></data>
+  <data name="Pc_Unavailable_Conflict" xml:space="preserve"><value>Kolidowałoby z zamontowaną już kartą (zobacz issues w machine_configure).</value></data>
+  <data name="ConfigIssue_unknown-board" xml:space="preserve"><value>Płyty '{0}' nie ma w katalogu.</value></data>
+  <data name="ConfigIssue_unknown-component" xml:space="preserve"><value>'{0}' nie jest znaną kartą.</value></data>
+  <data name="ConfigIssue_unknown-slot" xml:space="preserve"><value>Płyta nie ma gniazda '{0}'.</value></data>
+  <data name="ConfigIssue_no-slot" xml:space="preserve"><value>{0} wymaga gniazda.</value></data>
+  <data name="ConfigIssue_slot-occupied" xml:space="preserve"><value>Gniazdo {0} jest już zajęte przez {1}.</value></data>
+  <data name="ConfigIssue_bus-mismatch" xml:space="preserve"><value>{0} nie pasuje do gniazda ({1} karta, {2} gniazdo).</value></data>
+  <data name="ConfigIssue_board-mismatch" xml:space="preserve"><value>{0} nie można użyć na płycie {1}.</value></data>
+  <data name="ConfigIssue_exclusive-group" xml:space="preserve"><value>{0} i {1} nie mogą być razem: dozwolona jest jedna karta tego rodzaju.</value></data>
+  <data name="ConfigIssue_requires" xml:space="preserve"><value>{0} wymaga: {1}.</value></data>
+  <data name="ConfigIssue_duplicate-component" xml:space="preserve"><value>{0} jest zamontowane więcej niż raz.</value></data>
+  <data name="ConfigIssue_instance-limit" xml:space="preserve"><value>{0}: maszyna zbuduje najwyżej {1}.</value></data>
+  <data name="ConfigIssue_jumper-value" xml:space="preserve"><value>{0}: '{2}' nie jest ustawieniem zworki '{1}'.</value></data>
+  <data name="ConfigIssue_bad-setting" xml:space="preserve"><value>{0} nie ma ustawienia '{1}'.</value></data>
+  <data name="ConfigIssue_io-overlap" xml:space="preserve"><value>{0} i {1} używają tych samych portów we/wy.</value></data>
+  <data name="ConfigIssue_irq-conflict" xml:space="preserve"><value>{0} i {1} używają tego samego przerwania (IRQ).</value></data>
+  <data name="ConfigIssue_dma-conflict" xml:space="preserve"><value>{0} i {1} używają tego samego kanału DMA.</value></data>
+  <data name="ConfigIssue_memory-overlap" xml:space="preserve"><value>{0} i {1} używają nakładających się adresów pamięci.</value></data>
+  <data name="ConfigIssue_attachment-point" xml:space="preserve"><value>{0} nie ma złącza '{1}'.</value></data>
+  <data name="ConfigIssue_attachment-unknown" xml:space="preserve"><value>'{0}' nie jest znanym urządzeniem.</value></data>
+  <data name="ConfigIssue_attachment-kind" xml:space="preserve"><value>{0} nie pasuje do złącza {1}.</value></data>
+  <data name="ConfigIssue_attachment-card" xml:space="preserve"><value>{0} nie można podłączyć do {1}.</value></data>
+  <data name="ConfigIssue_parameter-unknown" xml:space="preserve"><value>Płyta nie ma parametru '{0}'.</value></data>
+  <data name="ConfigIssue_parameter-value" xml:space="preserve"><value>'{1}' nie jest wartością parametru '{0}'.</value></data>
+  <data name="ConfigIssue_ram-value" xml:space="preserve"><value>Płyta {1} nie oferuje {0} KB pamięci RAM.</value></data>
+  <data name="ConfigIssue_planar-required" xml:space="preserve"><value>{0} jest wbudowane w płytę i musi zostać w konfiguracji.</value></data>
+  <data name="ConfigIssue_romset-unknown" xml:space="preserve"><value>Zestaw ROM '{0}' nie jest znany.</value></data>
+  <data name="ConfigIssue_romset-missing" xml:space="preserve"><value>Brakuje plików ROM zestawu '{0}'.</value></data>
   <data name="Machine_ProfileFallback" xml:space="preserve"><value>Zapisany profil "{1}" maszyny {0} już nie istnieje. Uruchomiono ją z profilem "{2}".</value></data>
   <data name="Machine_ProfileFallbackTitle" xml:space="preserve"><value>Nie przywrócono zapisanego profilu</value></data>
 </root>

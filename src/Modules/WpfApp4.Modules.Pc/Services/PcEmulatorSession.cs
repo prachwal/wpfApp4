@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Configuration;
 using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Cpu.I80286;
@@ -245,26 +246,73 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
     public string? StopWavRecording() => _wavRecorder.Stop();
 
-    /// <summary>Fits or removes the AdLib card; the machine takes it at the next reset (view model).</summary>
-    public void SetAdLib(bool fitted) => SetCard(ref _adLib, fitted);
+    /// <summary>Fits or removes the AdLib card; the machine takes it at the next reset (view model). False when the configuration cannot take the change.</summary>
+    public bool SetAdLib(bool fitted) => SetDevice(CardIds.AdLib, fitted);
 
-    public void SetSoundBlaster(bool fitted) => SetCard(ref _soundBlaster, fitted);
+    public bool SetSoundBlaster(bool fitted) => SetDevice(CardIds.SoundBlaster, fitted);
 
-    public void SetCovox(bool fitted) => SetCard(ref _covox, fitted);
+    public bool SetCovox(bool fitted) => SetDevice(AttachmentIds.ParallelCovox, fitted);
 
-    public void SetGameJoystick(bool fitted)
+    public bool SetGameJoystick(bool fitted)
     {
-        SetCard(ref _gameJoystick, fitted);
-        if (!fitted) SetJoystick(JoystickButtons.None);
+        bool changed = SetDevice(AttachmentIds.GameJoystick, fitted);
+        if (changed && !fitted) SetJoystick(JoystickButtons.None);
+        return changed;
     }
 
-    private void SetCard(ref bool field, bool fitted)
+    /// <summary>
+    /// The bridge between the expansions and the configuration (K5): fitting or removing a device edits the stored configuration
+    /// (<see cref="PcExpansionConfiguration"/>), so the configuration alone says what is fitted and survives a restart. The BIOS detects
+    /// cards at start, so the running machine is dropped and built again from the configuration at the next step.
+    /// </summary>
+    private bool SetDevice(string id, bool fitted)
     {
         lock (_sync)
         {
-            if (field == fitted) return;
-            field = fitted;
-            DisposeBuildUnsafe(); // BIOS wykrywa kartę przy starcie; następny krok buduje maszynę od nowa
+            EditResult edit = PcExpansionConfiguration.Toggle(Catalog, _configuration, id, fitted);
+            if (!edit.Ok)
+            {
+                return false;
+            }
+
+            if (ReferenceEquals(edit.Configuration, _configuration))
+            {
+                return true;
+            }
+
+            ApplyConfigurationUnsafe(edit.Configuration!);
+            DisposeBuildUnsafe();
+            if (!HasHardDisk)
+            {
+                EjectHardDiskUnsafe(); // after the dispose: it released the image the drive held
+            }
+        }
+
+        SyncHostDevices();
+        ConfigurationChanged?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
+
+    /// <summary>The printer and the tape follow what the configuration provides (a printer is given when LPT1 has one, a tape goes with the deck).</summary>
+    private void SyncHostDevices()
+    {
+        if ((_printerHost.Status is null) == _lptPrinter)
+        {
+            _ = _printerHost.SetPrinter(_lptPrinter ? PrinterProfileId : null);
+        }
+
+        if (!_cassette && TapePath is not null)
+        {
+            EjectTape();
+        }
+    }
+
+    /// <summary>Why fitting or removing the device is refused by the configuration, as a <c>Pc_Unavailable_*</c> resource key; null when it is possible.</summary>
+    public string? UnavailableKey(string id, bool fitted)
+    {
+        lock (_sync)
+        {
+            return PcExpansionConfiguration.UnavailableKey(Catalog, _configuration, id, fitted);
         }
     }
 
@@ -333,6 +381,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             _ = EnsureBuiltUnsafe();
         }
 
+        SyncHostDevices();
         ConfigurationChanged?.Invoke(this, EventArgs.Empty);
         return true;
     }
@@ -355,6 +404,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             ApplyConfigurationUnsafe(configuration);
         }
 
+        SyncHostDevices();
         ConfigurationChanged?.Invoke(this, EventArgs.Empty);
         return true;
     }
@@ -368,29 +418,31 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             _profileId = listed.Id;
         }
 
-        // ponytail: the expansions (hdc, adlib, sb, covox, joystick, com1, mouse, lpt, cassette) stay session switches seeded from the
-        // configuration; fitting or removing one does not rewrite the configuration (K5 bridge, T17 stage C).
+        // The nine expansions (hdc, adlib, sb, covox, joystick, com1, mouse, lpt, cassette) are the configuration seen from the machine: the
+        // flags are derived from it (never "or"-ed), so a device the configuration no longer provides does not come back after a restart.
         var board = Catalog.Board(configuration.BoardKey)!;
         if (IsAtBoard(configuration))
         {
             PcAtHardware at = PcHardwareMapper.ToAt(configuration, board);
-            _adLib |= at.AdLib;
-            _soundBlaster |= at.SoundBlaster;
-            _com1 |= at.Com1;
-            _serialMouse |= at.SerialMouse && _com1;
+            HasXtIde = false;
+            _adLib = at.AdLib;
+            _soundBlaster = at.SoundBlaster;
+            _covox = _gameJoystick = _lptPrinter = _cassette = false;
+            _com1 = at.Com1;
+            _serialMouse = at.SerialMouse && _com1;
             return;
         }
 
         PcHardware xt = PcHardwareMapper.ToXt(configuration, board);
-        HasXtIde |= xt.XtIde;
-        _adLib |= xt.AdLib;
-        _soundBlaster |= xt.SoundBlaster;
-        _covox |= xt.Covox;
-        _gameJoystick |= xt.GameJoystick;
-        _com1 |= xt.Com1;
-        _serialMouse |= xt.SerialMouse && _com1;
-        _lptPrinter |= xt.LptPrinter;
-        _cassette |= xt.Cassette;
+        HasXtIde = xt.XtIde;
+        _adLib = xt.AdLib;
+        _soundBlaster = xt.SoundBlaster;
+        _covox = xt.Covox;
+        _gameJoystick = xt.GameJoystick;
+        _com1 = xt.Com1;
+        _serialMouse = xt.SerialMouse && _com1;
+        _lptPrinter = xt.LptPrinter;
+        _cassette = xt.Cassette;
     }
 
     /// <summary>
@@ -441,24 +493,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     /// Fits or removes the XT-IDE card. The machine takes the change when it is reset (the view model does that as the
     /// expansion requires), so the device is not swapped under a running frame.
     /// </summary>
-    public void SetXtIde(bool fitted)
-    {
-        lock (_sync)
-        {
-            if (HasXtIde == fitted)
-            {
-                return;
-            }
-
-            HasXtIde = fitted;
-            // Disposing the build releases the image the drive still holds; ejecting first would leave it open.
-            DisposeBuildUnsafe();
-            if (!fitted)
-            {
-                EjectHardDiskUnsafe();
-            }
-        }
-    }
+    public bool SetXtIde(bool fitted) => SetDevice(CardIds.Hdc, fitted);
 
     public bool StepFrame()
     {
