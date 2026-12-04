@@ -20,7 +20,7 @@ Zasada: **emulacja nie zna WPF**, moduł UI nie zawiera logiki sprzętu. Dzięki
 
 | Rodzaj | Projekty `WpfApp4.Emu.*` | Rola |
 |---|---|---|
-| Procesory | `Cpu.Mos6502`, `Cpu.Z80`, `Cpu.I8080`, `Cpu.M6809`, `Cpu.I8086`, `Cpu.I80286` (286 z trybem chronionym; maszyna AT w `Machines.Pc`) | sam procesor, bez maszyny |
+| Procesory | `Cpu.Mos6502`, `Cpu.Z80`, `Cpu.I8080`, `Cpu.M6809`, `Cpu.I8086`, `Cpu.I80286` (286 z trybem chronionym; maszyna AT w `Machines.Pc`), `Cpu.I80386` (386: 32-bit, tryb chroniony, V86, stronicowanie, hak 387; sam rdzeń, maszyna 386 w etapie 2 T16) | sam procesor, bez maszyny |
 | Partie urządzeń | `Machine` (`Emu.Runtime`) liczy takty urządzeń partiami, gdy magistrala ma `IDeviceAccessSync`; magistrala z `IPendingInterruptSource` (AT) wymusza wysunięcie partii, gdy PIC ma żądanie, a CPU może je przyjąć | bez tego krótkie okno STI mija między partiami |
 | Maszyny | `Machines.C64`, `Vic20`, `Pet`, `Plus4`, `Atari800`, `ZxSpectrum`, `Msx`, `Cpc`, `Cpm`, `Kaypro`, `Trs80`, `Apple1`, `Console6502`, `Machines.Pc` (IBM PC/XT, jądro z importu T11) | procesor + pamięć + układy = komputer |
 | Układy wspólne | `Devices.C64`, `Devices.Ay`, `Devices.Pokey` (POKEY: Atari i format SAP), `Devices.Printers`, `Devices.Pc` (PIC (także kaskada AT `CascadedPic8259`), PIT, PPI, DMA (także AT `AtDmaController`), głośnik, POST; import T11; karty T12: Sound Blaster, Covox, LPT1, port gier, próbkowanie głośnika) | współdzielone przez kilka maszyn |
