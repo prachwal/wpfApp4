@@ -137,9 +137,14 @@ public sealed class PcHardwareMapperTests
     [Fact]
     public void StartCheck_RefusesWhatTheRecordsCannotDo_AndTellsWhat()
     {
-        var ps2 = PcStartCheck.Run(Preset("ibm-ps2-30-286"));
+        var ps2 = PcStartCheck.Run(Preset("ibm-ps2-30"));
         Assert.False(ps2.CanStart);
-        Assert.Contains(PcMappingGaps.Clock, ps2.Gaps);
+        Assert.Contains(PcMappingGaps.Mcga, ps2.Gaps);
+        Assert.DoesNotContain(PcMappingGaps.Clock, ps2.Gaps); // 8 MHz on an XT-class board is no gap
+
+        var ps286 = PcStartCheck.Run(Preset("ibm-ps2-30-286"));
+        Assert.False(ps286.CanStart);
+        Assert.Contains(PcMappingGaps.Clock, ps286.Gaps);
 
         var withBios = PcStartCheck.Run(PcModuleConfigurations.FindBasic("pc5150-cga")! with { Parameters = new Dictionary<string, string> { ["bios"] = "x/y.rom" } });
         Assert.False(withBios.CanStart); // the validator or the "bios" gap: either way a BIOS file other than the fixed one is never used silently
@@ -226,14 +231,13 @@ public sealed class PcHardwareMapperTests
     [Theory]
     [InlineData("ibm-ps2-25")]
     [InlineData("ibm-ps2-30")]
-    public void Ps2XtPresets_HaveNoGap_AndSayThatMcgaIsBuiltAsCga(string preset)
+    public void Ps2XtPresets_AreRefusedForMcga_UntilTheAdapterExists(string preset)
     {
-        var mapping = Map(Preset(preset));
         var check = PcStartCheck.Run(Preset(preset));
 
-        Assert.Empty(mapping.Gaps);
-        Assert.True(check.CanStart, string.Join(", ", check.InvalidCodes.Concat(check.Gaps)));
-        Assert.Equal([PcMappingSubstitutions.McgaAsCga], mapping.SubstitutionList);
+        Assert.Equal([PcMappingGaps.Mcga], Map(Preset(preset)).Gaps);
+        Assert.False(check.CanStart);
+        Assert.Contains(PcMappingGaps.Mcga, check.Gaps);
     }
 
     [Theory]
@@ -258,7 +262,7 @@ public sealed class PcHardwareMapperTests
         Assert.True(hardware.Coprocessor);
         Assert.True(hardware.ExactTiming);
         Assert.Equal(640, hardware.RamKb);
-        Assert.False(hardware.EgaAdapter || hardware.VgaAdapter || hardware.MdaAdapter || hardware.HerculesAdapter, "MCGA is built as CGA");
+        Assert.False(hardware.EgaAdapter || hardware.VgaAdapter || hardware.MdaAdapter || hardware.HerculesAdapter, "no video card of its own: the XT record builds a CGA (MCGA is a gap)");
     }
 
     [Fact]
@@ -294,7 +298,6 @@ public sealed class PcHardwareMapperTests
         Assert.Equal(PcMachine.ClockHz, mapping.ClockHz);
         Assert.False(mapping.Xt!.AtCompatibleFdc);
         Assert.False(mapping.Xt.Floppy35720);
-        Assert.Empty(mapping.SubstitutionList);
     }
 
     [Fact]

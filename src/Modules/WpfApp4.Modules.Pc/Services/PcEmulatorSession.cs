@@ -140,9 +140,6 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
     public string CpuArchitecture => RunsAt ? "Intel 80286" : IsPs2XtBoard(_activeConfiguration ?? _configuration) ? "Intel 8086" : "Intel 8088";
 
-    /// <summary>What the machine is built as instead of what the configuration asks for (e.g. MCGA as CGA); empty when nothing.</summary>
-    public IReadOnlyList<string> Substitutions => PcHardwareMapper.Substitutions(_activeConfiguration ?? _configuration);
-
     /// <summary>The configuration is an AT-class board (80286, WD1003 hard disk on the board).</summary>
     public bool IsAt => IsAtBoard(_configuration);
 
@@ -485,9 +482,6 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The PC configuration {Id} cannot start: {Reasons}")]
     private partial void LogConfigurationRefused(string id, string reasons);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "The PC configuration {Id} is built with a substitution: {Substitution}")]
-    private partial void LogConfigurationSubstituted(string id, string substitution);
 
     /// <summary>Switching on: the machine starts from scratch, RAM included. A configuration that is refused leaves a running machine as it is.</summary>
     public void PowerCycle()
@@ -915,11 +909,6 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         MachineProfile machineProfile = mapping.At is not null
             ? new(_configuration.Id, "80286", PcAtMachine.ClockHz, [], [], [], DisplayName: _configuration.Name)
             : new(_configuration.Id, "8086", mapping.ClockHz, [], [], [], DisplayName: _configuration.Name);
-        foreach (string substitution in mapping.SubstitutionList)
-        {
-            LogConfigurationSubstituted(_configuration.Id, substitution);
-        }
-
         if (mapping.At is { } mappedAt)
         {
             PcAtHardware atHardware = mappedAt with { AdLib = _adLib, SoundBlaster = _soundBlaster, CmosDirectory = _cmosDirectory };

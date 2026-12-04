@@ -23,7 +23,7 @@ public static class PcMappingGaps
     /// from the configuration (<see cref="PcMapping.ClockHz"/>), so 8 MHz PS/2 25/30 is no gap.
     /// </summary>
     public const string Clock = "clock";
-    /// <summary>Kept for the module's gap names; MCGA on PS/2 25/30 is a substitution (<see cref="PcMappingSubstitutions.McgaAsCga"/>), no longer a gap.</summary>
+    /// <summary>MCGA (PS/2 25/30): no adapter exists yet (T15 stage 1b), so the start is refused instead of building a CGA.</summary>
     public const string Mcga = "mcga";
     /// <summary>3.5" 720 KB drive on a controller other than the PS/2 planar one (T15). The planar FDC of PS/2 25/30 is mapped.</summary>
     public const string Fdc720 = "fdc-720k";
@@ -41,23 +41,8 @@ public static class PcMappingGaps
     public const string Bios = "bios";
 }
 
-/// <summary>
-/// Things the machine builds differently from the configuration, said out loud: the machine starts, but not with exactly what was asked
-/// for. Unlike a gap this does not refuse the start.
-/// </summary>
-public static class PcMappingSubstitutions
-{
-    /// <summary>The MCGA card of PS/2 25/30 is built as a CGA (T15 stage 1a; MCGA hardware is stage 1b).</summary>
-    public const string McgaAsCga = "mcga-as-cga";
-}
-
 /// <summary>Result of <see cref="PcHardwareMapper.Map"/>: exactly one of <see cref="Xt"/> / <see cref="At"/> is set.</summary>
-public sealed record PcMapping(BoardSpec Board, string Cpu, long ClockHz, PcHardware? Xt, PcAtHardware? At, IReadOnlyList<string> Gaps,
-    IReadOnlyList<string>? Substitutions = null)
-{
-    /// <summary>What was built instead of what the configuration asked for (see <see cref="PcMappingSubstitutions"/>); empty when nothing.</summary>
-    public IReadOnlyList<string> SubstitutionList => Substitutions ?? [];
-}
+public sealed record PcMapping(BoardSpec Board, string Cpu, long ClockHz, PcHardware? Xt, PcAtHardware? At, IReadOnlyList<string> Gaps);
 
 /// <summary>
 /// MachineConfiguration + BoardSpec to the lean hardware records of Emu.Machines.Pc (rewritten for wpfApp4, not copied from wpf-app).
@@ -98,7 +83,7 @@ public static class PcHardwareMapper
         var gaps = Gaps(configuration, board);
         return cpu switch
         {
-            "8088" or "8086" => new(board, cpu, clock, ToXt(configuration, board), null, gaps, Substitutions(configuration)),
+            "8088" or "8086" => new(board, cpu, clock, ToXt(configuration, board), null, gaps),
             "80286" => new(board, cpu, clock, null, ToAt(configuration, board, hardDiskImage, secondHardDiskImage), gaps),
             _ => throw new PcMappingException($"No hardware record for CPU '{cpu}' (80386 is T16)."),
         };
@@ -129,11 +114,7 @@ public static class PcHardwareMapper
         return path;
     }
 
-    /// <summary>Substitutions (see <see cref="PcMappingSubstitutions"/>) of an XT-class configuration.</summary>
-    public static IReadOnlyList<string> Substitutions(MachineConfiguration configuration) =>
-        configuration.Has(CardIds.Mcga) ? [PcMappingSubstitutions.McgaAsCga] : [];
-
-    /// <summary>XT family (5150, 5160, PS/2 25/30). The PS/2 planar FDC is AT-compatible (3F7h) with 3.5" 720 KB drives; the MCGA card is built as CGA.</summary>
+    /// <summary>XT family (5150, 5160, PS/2 25/30). The PS/2 planar FDC is AT-compatible (3F7h) with 3.5" 720 KB drives; MCGA is a gap until the adapter exists.</summary>
     public static PcHardware ToXt(MachineConfiguration configuration, BoardSpec board)
     {
         var rom = configuration.Find(CardIds.Hdc) is { } hdc ? PlacedSettings.Value(PcCards.Hdc, "rom", hdc.Settings) : DefaultXtIdeRomAddress;
@@ -196,6 +177,7 @@ public static class PcHardwareMapper
         var gaps = new List<string>();
         void Add(bool condition, string gap) { if (condition && !gaps.Contains(gap)) gaps.Add(gap); }
 
+        Add(configuration.Has(CardIds.Mcga), PcMappingGaps.Mcga);
         Add(at && ClockHz(configuration, board) != PcAtMachine.ClockHz, PcMappingGaps.Clock);
         // The planar FDC of an XT-class PS/2 maps its 720 KB drive; any other 720 KB drive is still not expressible.
         Add(configuration.Components.Any(item => Attachments(item).Any(a => a.AttachmentId == AttachmentIds.Floppy35720)
