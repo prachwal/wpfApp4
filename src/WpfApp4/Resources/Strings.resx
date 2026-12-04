@@ -2684,4 +2684,19 @@
   <data name="ChipDemos_Cancelled" xml:space="preserve"><value>Cancelled.</value></data>
   <data name="ChipDemos_Running" xml:space="preserve"><value>Running…</value></data>
   <data name="ChipDemos_Clock" xml:space="preserve"><value>Clock: {0} Hz</value></data>
+  <data name="Pc_Error_ConfigInvalid" xml:space="preserve"><value>The configuration cannot start, it has errors: {0}.</value></data>
+  <data name="Pc_Error_ConfigUnsupported" xml:space="preserve"><value>The configuration cannot start, this PC emulation cannot do yet: {0}.</value></data>
+  <data name="Pc_Gap_clock" xml:space="preserve"><value>a board clock other than 4.77 MHz (XT) or 6 MHz (AT)</value></data>
+  <data name="Pc_Gap_mcga" xml:space="preserve"><value>the MCGA video</value></data>
+  <data name="Pc_Gap_fdc-720k" xml:space="preserve"><value>a 720 KB 3.5" drive or the planar floppy controller</value></data>
+  <data name="Pc_Gap_fdc-at-compatible" xml:space="preserve"><value>an AT-compatible floppy controller on an XT board</value></data>
+  <data name="Pc_Gap_coprocessor" xml:space="preserve"><value>the 8087 coprocessor on an XT board</value></data>
+  <data name="Pc_Gap_at-peripherals" xml:space="preserve"><value>cassette, LPT1, Covox, printer or game port on an AT board</value></data>
+  <data name="Pc_Gap_network" xml:space="preserve"><value>the network card</value></data>
+  <data name="Pc_Gap_cdrom" xml:space="preserve"><value>the CD-ROM drive</value></data>
+  <data name="Pc_Gap_hdd-folder" xml:space="preserve"><value>a host folder as a hard disk</value></data>
+  <data name="Pc_Gap_jumpers" xml:space="preserve"><value>card jumpers other than the defaults</value></data>
+  <data name="Pc_Gap_bios" xml:space="preserve"><value>a BIOS chosen by the bios parameter</value></data>
+  <data name="Machine_ProfileFallback" xml:space="preserve"><value>The saved profile "{1}" of machine {0} no longer exists. It started with "{2}" instead.</value></data>
+  <data name="Machine_ProfileFallbackTitle" xml:space="preserve"><value>Saved profile not restored</value></data>
 </root>

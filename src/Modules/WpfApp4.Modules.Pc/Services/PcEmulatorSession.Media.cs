@@ -250,7 +250,7 @@ public sealed partial class PcEmulatorSession
     /// </summary>
     public bool MountDefaultHardDisk(string directory)
     {
-        if (!_profile.IsAt || _hardDiskPath is not null || !Directory.Exists(directory))
+        if (!IsAt || _hardDiskPath is not null || !Directory.Exists(directory))
         {
             return false;
         }

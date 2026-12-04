@@ -767,18 +767,18 @@
       "video": "CGA, MDA, Hercules, EGA, VGA (wybór w profilu)",
       "audio": "głośnik PC (PIT 8253 + PPI), AdLib (OPL2), Sound Blaster 2.0, Covox na LPT1",
       "models": [
-        "ibm-pc-5150-cga",
-        "ibm-pc-5150-mda",
-        "ibm-pc-5150-hercules",
-        "ibm-pc-5150-ega",
-        "ibm-pc-5150-vga",
-        "ibm-pc-xt-5160-cga",
-        "ibm-pc-xt-5160-mda",
-        "ibm-pc-xt-5160-hercules",
-        "ibm-pc-xt-5160-ega",
-        "ibm-pc-xt-5160-vga",
-        "ibm-pc-at-5170-ega",
-        "ibm-pc-at-5170-vga"
+        "pc5150-cga",
+        "pc5150-mda",
+        "pc5150-hercules",
+        "pc5150-ega",
+        "pc5150-vga",
+        "pc5160-cga",
+        "pc5160-mda",
+        "pc5160-hercules",
+        "pc5160-ega",
+        "pc5160-vga",
+        "pc5170-ega",
+        "pc5170-vga"
       ],
       "mediaFormats": [
         ".img",
@@ -819,8 +819,8 @@
         "Profile: 5150 i XT 5160 (ten sam rdzeń i BIOS GLaBIOS 8 KB; brak lokalnego XT BIOS). EGA bez option ROM-u: BIOS nie wykrywa karty EGA.",
         "Reset jest zimnym startem: RAM czyszczony, POST od nowa (brak ciepłego resetu).",
         "Zapis i wczytanie stanu (F5/F9) działa dla domyślnego zestawu (CPU 8088, RAM, PIC, PIT, PPI, DMA, FDC, karta CGA/MDA/Hercules, CRTC). Brak migawki dla EGA, XT-IDE, AdLib, Sound Blastera, Covoxa, LPT1 i portu gier: zapis zwraca odmowę (NotSupported). Dyskietki zostają w napędach (zapis idzie do plików od razu). Zapis czeka najwyżej sekundę emulowanego czasu, aż FDC skończy polecenie.",
-        "IBM PC/AT 5170 (ibm-pc-at-5170-ega): 80286 przy 6 MHz, 2 MiB RAM, EGA na plycie, BIOS 64 KiB tylko lokalnie w roms/ibm-pc-at-5170/. Stacje 1,2 MB i 1,44 MB oraz dysk C: na WD1003 wbudowanym w plyte (insert/eject). Klawiatura przez 8042 (F1-F10 jako kody set 2). Brak zapisu stanu AT (odmowa NotSupported), COM1, LPT1, port gier i magnetofon niedostepne (odmowa set_expansion). Bez MDA i Hercules dla AT; VGA tylko w profilu ibm-pc-at-5170-vga. Debuger rejestrow 286 bez deasemblera. Nie sprawdzone jeszcze w dzialajacej aplikacji przez MCP.",
-        "VGA (ibm-pc-5150-vga, ibm-pc-xt-5160-vga, ibm-pc-at-5170-vga; T14.21): tryby 13h i 12h przez DAC, tekst z VGA9.F16 (8 punktów z 9); brak VESA, 132 kolumn, przerwania pionowego i overscanu; VGABIOS 0.8a LGPL tylko lokalnie w roms/ibm-vga; bez sprawdzenia w działającej aplikacji przez MCP. Zob. docs/emulation/pc-vga.md."
+        "IBM PC/AT 5170 (pc5170-ega): 80286 przy 6 MHz, 2 MiB RAM, EGA na plycie, BIOS 64 KiB tylko lokalnie w roms/ibm-pc-at-5170/. Stacje 1,2 MB i 1,44 MB oraz dysk C: na WD1003 wbudowanym w plyte (insert/eject). Klawiatura przez 8042 (F1-F10 jako kody set 2). Brak zapisu stanu AT (odmowa NotSupported), COM1, LPT1, port gier i magnetofon niedostepne (odmowa set_expansion). Bez MDA i Hercules dla AT; VGA tylko w profilu pc5170-vga. Debuger rejestrow 286 bez deasemblera. Nie sprawdzone jeszcze w dzialajacej aplikacji przez MCP.",
+        "VGA (pc5150-vga, pc5160-vga, pc5170-vga; T14.21): tryby 13h i 12h przez DAC, tekst z VGA9.F16 (8 punktów z 9); brak VESA, 132 kolumn, przerwania pionowego i overscanu; VGABIOS 0.8a LGPL tylko lokalnie w roms/ibm-vga; bez sprawdzenia w działającej aplikacji przez MCP. Zob. docs/emulation/pc-vga.md."
       ]
     }
   ],

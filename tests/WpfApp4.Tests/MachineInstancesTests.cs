@@ -52,7 +52,7 @@ public sealed class MachineInstancesTests
     }
 
     // Scope validation makes resolving a machine from the root provider fail, which would create one that no tile shows.
-    internal static ServiceProvider BuildProvider(MemorySettings settings)
+    internal static ServiceProvider BuildProvider(MemorySettings settings, Action<IServiceCollection>? configure = null)
     {
         IConfiguration configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -75,7 +75,44 @@ public sealed class MachineInstancesTests
             module.RegisterServices(services, configuration);
         }
 
+        configure?.Invoke(services);
         return services.BuildServiceProvider(validateScopes: true);
+    }
+
+    private sealed class InlineDispatcher : IDispatcherService
+    {
+        public bool CheckAccess() => true;
+
+        public Task InvokeAsync(Action action)
+        {
+            action();
+            return Task.CompletedTask;
+        }
+
+        public Task InvokeAsync(Func<Task> asyncAction) => asyncAction();
+    }
+
+    [Fact]
+    public void SavedPcProfileFromAnOlderVersion_FallsBackToTheDefault_WithALogAndANotification()
+    {
+        MemorySettings settings = new();
+        _ = settings.UpdateAsync(current => current with { Machines = [new MachineSetting("pc", 1, "ibm-pc-5150-mda")] });
+        Warnings log = new();
+        NotificationService notifications = new(NullLogger<NotificationService>.Instance, TimeProvider.System, new InlineDispatcher());
+        using ServiceProvider provider = BuildProvider(settings, services =>
+        {
+            services.AddLogging(builder => builder.AddProvider(log));
+            services.AddSingleton<INotificationService>(notifications);
+        });
+        MachineInstances machines = provider.GetRequiredService<MachineInstances>();
+
+        IEmulatorProfileSelector machine = (IEmulatorProfileSelector)machines.Open(Assert.Single(machines.Items));
+
+        Assert.Equal("pc5150-cga", machine.SelectedProfileId);
+        Assert.Equal("pc5150-cga", Assert.Single(settings.Current.Machines).ProfileId);
+        Assert.Contains(log.Messages, message => message.StartsWith("Warning:", StringComparison.Ordinal) && message.Contains("ibm-pc-5150-mda", StringComparison.Ordinal));
+        NotificationMessage note = Assert.Single(notifications.Notifications);
+        Assert.Contains("ibm-pc-5150-mda", note.Message, StringComparison.Ordinal);
     }
 
     [Fact]

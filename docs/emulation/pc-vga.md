@@ -1,6 +1,6 @@
 # Karta VGA w IBM PC / AT (T14.21)
 
-Profile: `ibm-pc-5150-vga`, `ibm-pc-xt-5160-vga`, `ibm-pc-at-5170-vga`. Karta jest w `PcVideoCard.Vga`, a w sprzęcie `PcHardware.VgaAdapter` / `PcAtHardware.VgaAdapter` (wymaga `EgaAdapter`, czyli zajmuje gniazdo EGA).
+Profile: `pc5150-vga`, `pc5160-vga`, `pc5170-vga`. Karta jest w `PcVideoCard.Vga`, a w sprzęcie `PcHardware.VgaAdapter` / `PcAtHardware.VgaAdapter` (wymaga `EgaAdapter`, czyli zajmuje gniazdo EGA).
 
 ## Co jest
 

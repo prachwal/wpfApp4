@@ -155,13 +155,13 @@ public static class PcCards
         Caption: "Pc_Card_Hdc", Description: "Pc_Card_Hdc_Desc",
         RequiredBus: SlotBus.Isa8, ExclusiveGroup: null, Boards: PcBoards.XtBoards, Requires: [],
         AttachmentPoints: [new("hd0", AttachmentKinds.HardDisk, "C:"), new("hd1", AttachmentKinds.HardDisk, "D:")],
-        // Porty 300h-30Fh i 506h (rejestr sterujący) jak w schemacie wpf-app; okno option ROM-u to zworka "rom" (8 KiB).
+        // Porty 300h-30Fh i 506h (rejestr sterujący) jak w schemacie wpf-app; okno option ROM-u to zworka "rom" (8 KiB); domyślnie CA000h, bo BIOS VGA zajmuje C0000-C95FF (C8000h dawało memory-overlap).
         Resources: new(Io: [new(0x300, 0x30F), new(0x506, 0x506)]),
         Jumpers:
         [
             new("rom", "Pc_Jumper_Rom",
                 [RomWindow(0xC8000), RomWindow(0xCA000), RomWindow(0xCC000), RomWindow(0xCE000), RomWindow(0xD0000), RomWindow(0xE0000)],
-                "0xC8000"),
+                "0xCA000"),
         ],
         OriginalName: "Fixed Disk Controller (XT-IDE)");
 

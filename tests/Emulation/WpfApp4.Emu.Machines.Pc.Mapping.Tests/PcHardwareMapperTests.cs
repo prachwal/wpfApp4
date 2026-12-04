@@ -29,50 +29,89 @@ public sealed class PcHardwareMapperTests
         return source with { Components = components };
     }
 
-    public static TheoryData<string, string> XtProfiles()
+    /// <summary>The records the old PcProfiles built (removed in T17 B2): XT board, drive B, 640 KB, video card by profile.</summary>
+    private static PcHardware LegacyXt(string video, bool xtIde) => new(
+        DriveB: true, RamKb: 640, ExactTiming: false, MdaAdapter: video == CardIds.Mda, HerculesAdapter: video == CardIds.Hercules,
+        EgaAdapter: video is CardIds.Ega or CardIds.Vga, VgaAdapter: video == CardIds.Vga, XtIde: xtIde);
+
+    private static PcAtHardware LegacyAt(bool vga) => new(DriveAType: 2, DriveBType: 4, HardDiskInstalled: false, VgaAdapter: vga);
+
+    public static TheoryData<string, string, string> XtBasic()
     {
-        var data = new TheoryData<string, string>();
-        foreach (var profile in PcProfiles.All.Where(p => !p.IsAt))
-            data.Add(profile.Id, profile.Model == PcModel.Pc5150 ? "ibm-pc-5150" : "ibm-pc-5160");
+        var data = new TheoryData<string, string, string>();
+        foreach (var preset in PcModuleConfigurations.Basic.Where(p => p.BoardKey != PcBoards.Ibm5170Key))
+            data.Add(preset.Id, preset.Components[0].ComponentId, preset.BoardKey);
         return data;
     }
 
     [Theory]
-    [MemberData(nameof(XtProfiles))]
-    public void Xt_ProfileEquivalentConfiguration_EqualsPcProfilesHardware(string profileId, string preset)
+    [MemberData(nameof(XtBasic))]
+    public void Xt_BasicPreset_EqualsTheRecordTheOldProfileBuilt(string id, string video, string board)
     {
-        var profile = PcProfiles.Find(profileId)!;
-        var video = profile.Video.ToString().ToLowerInvariant();
+        var check = PcStartCheck.Run(PcModuleConfigurations.FindBasic(id)!);
 
-        // A VGA BIOS (C0000-C95FF) overlaps the XT-IDE ROM at its default C8000, so the validator needs the ROM moved.
-        var vga = profile.Video == PcVideoCard.Vga;
-        var config = ProfileLike(preset, video);
-        if (vga)
-            config = config with { Components = [.. config.Components.Select(c => c.ComponentId == CardIds.Hdc ? c with { Settings = new Dictionary<string, string> { ["rom"] = "0xCA000" } } : c)] };
-
-        var mapped = Map(config).Xt;
-
-        Assert.Equal(PcProfiles.Hardware(profile, xtIde: true) with { XtIdeRomAddress = vga ? 0xCA000 : 0xC8000 }, mapped);
-    }
-
-    [Theory]
-    [InlineData("ibm-pc-at-5170-ega", CardIds.Ega)]
-    [InlineData("ibm-pc-at-5170-vga", CardIds.Vga)]
-    public void At_ProfileEquivalentConfiguration_EqualsPcProfilesAtHardware(string profileId, string video)
-    {
-        var mapped = Map(ProfileLike("ibm-pc-5170", video, addDriveB1440: true)).At;
-
-        Assert.Equal(PcProfiles.AtHardware(PcProfiles.Find(profileId)), mapped);
+        Assert.True(check.CanStart, string.Join(", ", check.InvalidCodes.Concat(check.Gaps)));
+        Assert.Equal(LegacyXt(video, xtIde: false) with { XtIdeRomAddress = PcHardwareMapper.DefaultXtIdeRomAddress }, check.Mapping!.Xt);
+        Assert.Equal(board, check.Mapping.Board.Key);
     }
 
     [Fact]
-    public void Preset5150_AddsOnlyTheTilesPcProfilesDoesNotModel()
+    public void BasicPresets_AreTwelveWithNewIdsAndNoOldOnes()
     {
-        var profile = PcProfiles.Find("ibm-pc-5150-cga")!;
+        Assert.Equal(12, PcModuleConfigurations.Basic.Count);
+        Assert.Equal(12, PcModuleConfigurations.Basic.Select(p => p.Id).Distinct().Count());
+        Assert.DoesNotContain(PcModuleConfigurations.Basic, p => p.Id.StartsWith("ibm-", StringComparison.Ordinal));
+        Assert.NotNull(PcModuleConfigurations.FindBasic(PcModuleConfigurations.DefaultId));
+        Assert.Null(PcModuleConfigurations.FindBasic("ibm-pc-5150-cga"));
+        Assert.All(PcModuleConfigurations.Basic, p => Assert.True(PcStartCheck.Run(p).CanStart, p.Id));
+    }
 
+    [Theory]
+    [InlineData("pc5170-ega", false)]
+    [InlineData("pc5170-vga", true)]
+    public void At_BasicPreset_MapsTheOldAtRecord(string id, bool vga)
+    {
+        var mapping = PcStartCheck.Run(PcModuleConfigurations.FindBasic(id)!).Mapping!;
+
+        Assert.Equal(LegacyAt(vga), mapping.At);
+        Assert.Equal("80286", mapping.Cpu);
+    }
+
+    [Theory]
+    [MemberData(nameof(XtProfiles))]
+    public void Xt_ProfileEquivalentConfigurationWithXtIde_EqualsTheOldRecord(string video, string preset)
+    {
+        // The XT-IDE ROM default (CA000) no longer overlaps the VGA BIOS (C0000-C95FF), so no card needs a jumper change.
+        var mapped = Map(ProfileLike(preset, video)).Xt;
+
+        Assert.Equal(LegacyXt(video, xtIde: true) with { XtIdeRomAddress = 0xCA000 }, mapped);
+    }
+
+    public static TheoryData<string, string> XtProfiles()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var video in new[] { CardIds.Cga, CardIds.Mda, CardIds.Hercules, CardIds.Ega, CardIds.Vga })
+            foreach (var preset in new[] { "ibm-pc-5150", "ibm-pc-5160" })
+                data.Add(video, preset);
+        return data;
+    }
+
+    [Theory]
+    [InlineData(CardIds.Ega)]
+    [InlineData(CardIds.Vga)]
+    public void At_ProfileEquivalentConfiguration_EqualsTheOldRecord(string video)
+    {
+        var mapped = Map(ProfileLike("ibm-pc-5170", video, addDriveB1440: true)).At;
+
+        Assert.Equal(LegacyAt(video == CardIds.Vga), mapped);
+    }
+
+    [Fact]
+    public void Preset5150_AddsOnlyTheTilesTheBasicPresetsLeaveOut()
+    {
         var mapped = Map(Preset("ibm-pc-5150"));
 
-        Assert.Equal(PcProfiles.Hardware(profile, xtIde: true) with { Com1 = true, Lpt1 = true, SerialMouse = true, Cassette = true, ExactTiming = true }, mapped.Xt);
+        Assert.Equal(LegacyXt(CardIds.Cga, xtIde: true) with { XtIdeRomAddress = 0xCA000, Com1 = true, Lpt1 = true, SerialMouse = true, Cassette = true, ExactTiming = true }, mapped.Xt);
         Assert.Equal("8088", mapped.Cpu);
         Assert.Equal(PcMachine.ClockHz, mapped.ClockHz);
         Assert.Null(mapped.At);
@@ -85,14 +124,45 @@ public sealed class PcHardwareMapperTests
     }
 
     [Fact]
-    public void Preset5170_AddsOnlyTheTilesPcProfilesDoesNotModel()
+    public void Preset5170_AddsOnlyTheTilesTheBasicPresetsLeaveOut()
     {
         var mapped = Map(Preset("ibm-pc-5170"));
 
-        Assert.Equal(PcProfiles.AtHardware(PcProfiles.Find("ibm-pc-at-5170-ega")) with { DriveB = false, DriveBType = null, Com1 = true, SerialMouse = true, Coprocessor = true }, mapped.At);
+        Assert.Equal(LegacyAt(vga: false) with { DriveB = false, DriveBType = null, Com1 = true, SerialMouse = true, Coprocessor = true }, mapped.At);
         Assert.Equal("80286", mapped.Cpu);
         Assert.Equal(PcAtMachine.ClockHz, mapped.ClockHz);
         Assert.Null(mapped.Xt);
+    }
+
+    [Fact]
+    public void StartCheck_RefusesWhatTheRecordsCannotDo_AndTellsWhat()
+    {
+        var ps2 = PcStartCheck.Run(Preset("ibm-ps2-30"));
+        Assert.False(ps2.CanStart);
+        Assert.Contains(PcMappingGaps.Mcga, ps2.Gaps);
+        Assert.Contains(PcMappingGaps.Clock, ps2.Gaps);
+
+        var withBios = PcStartCheck.Run(PcModuleConfigurations.FindBasic("pc5150-cga")! with { Parameters = new Dictionary<string, string> { ["bios"] = "x/y.rom" } });
+        Assert.False(withBios.CanStart); // the validator or the "bios" gap: either way a BIOS file other than the fixed one is never used silently
+    }
+
+    [Fact]
+    public void StartCheck_ReportsValidatorCodes()
+    {
+        var config = PcModuleConfigurations.FindBasic("pc5150-cga")! with { Components = [.. PcModuleConfigurations.FindBasic("pc5150-cga")!.Components, new PlacedComponent(CardIds.Mcga)] };
+
+        var check = PcStartCheck.Run(config);
+
+        Assert.False(check.CanStart);
+        Assert.NotEmpty(check.InvalidCodes);
+    }
+
+    [Fact]
+    public void Catalog_HasBoardsOfXtAtAndPs2_ButNot386()
+    {
+        Assert.NotNull(PcModuleConfigurations.Catalog.Board(PcBoards.Ibm5160Key));
+        Assert.NotNull(PcModuleConfigurations.Catalog.Board(PcBoards.Ibm5170Key));
+        Assert.Null(PcModuleConfigurations.Catalog.Board(PcBoards.Generic386Key));
     }
 
     [Fact]
@@ -123,7 +193,7 @@ public sealed class PcHardwareMapperTests
 
         Assert.True(hardware.SoundBlaster);
         Assert.False(hardware.AdLib);
-        Assert.Equal(0xC8000, hardware.XtIdeRomAddress);
+        Assert.Equal(0xCA000, hardware.XtIdeRomAddress);
 
         var rom = config with { Components = [.. config.Components.Select(c => c.ComponentId == CardIds.Hdc ? c with { Settings = new Dictionary<string, string> { ["rom"] = "0xD0000" } } : c)] };
         Assert.Equal(0xD0000, Map(rom).Xt!.XtIdeRomAddress);

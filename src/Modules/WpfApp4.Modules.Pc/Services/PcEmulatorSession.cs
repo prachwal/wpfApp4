@@ -1,6 +1,9 @@
 using System.IO;
 using System.Text;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Cpu.I80286;
 using WpfApp4.Emu.Cpu.I8086;
@@ -8,6 +11,8 @@ using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Devices.Pc;
 using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Machines.Pc;
+using WpfApp4.Emu.Machines.Pc.Configuration;
+using WpfApp4.Emu.Machines.Pc.Mapping;
 using WpfApp4.Emu.Runtime;
 using WpfApp4.Emu.Runtime.Profiles;
 using WpfApp4.RasterDisplay.Glyphs;
@@ -16,7 +21,8 @@ using WpfApp4.Services;
 namespace WpfApp4.Modules.Pc.Services;
 
 /// <summary>
-/// Thread-safe host of the IBM PC/XT: the machine is built from the selected profile and the ROM in
+/// Thread-safe host of the IBM PC/XT/AT: the machine is built from a <see cref="MachineConfiguration"/> (through
+/// <see cref="PcHardwareMapper"/>) and the ROM in
 /// <c>roms/ibm-pc-5150/</c>, stepped at 60 Hz, drawn into a 640x400 picture, and debugged through the CPU registers.
 /// Media (floppies, XT-IDE hard disk) lives in <see cref="PcEmulatorSession.Media.cs"/>.
 /// </summary>
@@ -50,6 +56,10 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     public const string ErrorNoHardDisk = "Pc_Error_NoHardDisk";
     public const string ErrorReadOnlyFile = "Pc_Error_ReadOnlyFile";
     public const string ErrorNoVgaBios = "Pc_Error_NoVgaBios";
+    /// <summary>The configuration has validator errors (the codes are in <see cref="ConfigurationRefusal"/>).</summary>
+    public const string ErrorConfigInvalid = "Pc_Error_ConfigInvalid";
+    /// <summary>The configuration asks for something the PC hardware records cannot do yet (the gap names are in <see cref="ConfigurationRefusal"/>).</summary>
+    public const string ErrorConfigUnsupported = "Pc_Error_ConfigUnsupported";
 
     private readonly Lock _sync = new();
     private readonly Func<string, string?> _findRom;
@@ -64,7 +74,12 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     private bool _adLib, _soundBlaster, _covox, _gameJoystick;
     // Stan drążka trzymany przez MCP: przeżywa przebudowę maszyny (reset po włożeniu karty).
     private JoystickButtons _joystick;
-    private PcProfile _profile = PcProfiles.Find(PcProfiles.DefaultId)!;
+    private readonly ILogger _logger;
+    private MachineConfiguration _configuration = PcModuleConfigurations.FindBasic(PcModuleConfigurations.DefaultId)!;
+    // What the running machine was built from; null while there is no machine.
+    private MachineConfiguration? _activeConfiguration;
+    // The listed profile that was selected last; a configuration of another id does not change it.
+    private string _profileId = PcModuleConfigurations.DefaultId;
     private PcBuild? _build;
     private long _version;
     private long _totalCycles;
@@ -81,9 +96,21 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
     /// <param name="cmosDirectory">Katalog CMOS AT; null = domyślny (%LOCALAPPDATA%). Testy podają katalog tymczasowy.</param>
     public PcEmulatorSession(Func<string, string?> findRom, string? cmosDirectory)
+        : this(findRom, cmosDirectory, NullLogger<PcEmulatorSession>.Instance)
+    {
+    }
+
+    /// <summary>The constructor the container uses (the logger comes from it).</summary>
+    public PcEmulatorSession(ILogger<PcEmulatorSession> logger)
+        : this(FindLocalRom, cmosDirectory: null, logger)
+    {
+    }
+
+    public PcEmulatorSession(Func<string, string?> findRom, string? cmosDirectory, ILogger logger)
     {
         _findRom = findRom ?? throw new ArgumentNullException(nameof(findRom));
         _cmosDirectory = cmosDirectory;
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _printerHost = new PrinterHost(PrinterTransport.Centronics, AttachPrinter);
         _printerHost.Changed += OnPrinterHostChangedInternal;
         MediaLocks.Register(this);
@@ -98,15 +125,22 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
     int IRasterMachineSession.FramesPerSecond => FramesPerSecond;
 
-    public int ClockHz => (int)(_profile.IsAt ? PcAtMachine.ClockHz : PcMachine.ClockHz);
+    // A configuration with another board clock is refused at start (gap "clock"), so these two constants are always right.
+    public int ClockHz => (int)(RunsAt ? PcAtMachine.ClockHz : PcMachine.ClockHz);
 
-    public string CpuArchitecture => _profile.IsAt ? "Intel 80286" : "Intel 8088";
+    public string CpuArchitecture => RunsAt ? "Intel 80286" : "Intel 8088";
 
-    /// <summary>The selected profile is the IBM PC/AT 5170 (80286, WD1003 hard disk on the board).</summary>
-    public bool IsAt => _profile.IsAt;
+    /// <summary>The configuration is an AT-class board (80286, WD1003 hard disk on the board).</summary>
+    public bool IsAt => IsAtBoard(_configuration);
+
+    /// <summary>The machine that runs (or, without one, the configuration it would be built from) is AT-class.</summary>
+    private bool RunsAt => IsAtBoard(_activeConfiguration ?? _configuration);
+
+    private static bool IsAtBoard(MachineConfiguration configuration) =>
+        PcHardwareMapper.Processor(configuration, PcModuleConfigurations.Catalog.Board(configuration.BoardKey)!) == "80286";
 
     /// <summary>A hard disk C: can be mounted: the XT-IDE card, or the AT's own WD1003.</summary>
-    public bool HasHardDisk => HasXtIde || _profile.IsAt;
+    public bool HasHardDisk => HasXtIde || IsAt;
 
     public long TotalCycles
     {
@@ -121,19 +155,46 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
     public bool BreakpointHit { get; private set; }
 
+    /// <summary>The profiles (select_profile): the basic presets of <see cref="PcModuleConfigurations"/>. Other configurations come through <see cref="SetConfiguration"/>.</summary>
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; } =
-        [.. PcProfiles.All.Select(profile => new EmulatorProfileInfo(profile.Id, profile.DisplayName))];
+        [.. PcModuleConfigurations.Basic.Select(preset => new EmulatorProfileInfo(preset.Id, preset.Name))];
 
-    public string SelectedProfileId => _profile.Id;
+    public string SelectedProfileId => _profileId;
 
-    /// <summary>The selected profile's card, for the screen (monochrome or colour).</summary>
-    public bool IsMonochrome => _profile.IsMonochrome;
+    /// <summary>The catalog of the boards, cards and devices this module can describe.</summary>
+    public static ConfigurationCatalog Catalog => PcModuleConfigurations.Catalog;
 
-    /// <summary>The BIOS file of the selected profile (XT: 8 KiB; AT: 64 KiB).</summary>
-    public string BiosFileName => _profile.IsAt ? AtBiosFile : BiosFile;
+    /// <summary>The stored configuration; the machine is built from it at the next power-on or reset.</summary>
+    public MachineConfiguration Configuration => _configuration;
 
-    /// <summary>The folder under <c>roms/</c> the selected profile reads its files from.</summary>
-    public string RomFolderName => _profile.IsAt ? AtRomFolder : RomFolder;
+    /// <summary>What the running machine was built from; null while there is none.</summary>
+    public MachineConfiguration? ActiveConfiguration
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _activeConfiguration;
+            }
+        }
+    }
+
+    /// <summary>Why the last start was refused (validator errors or things the hardware cannot do); null when it was not refused.</summary>
+    public PcConfigurationRefusal? ConfigurationRefusal { get; private set; }
+
+    /// <summary>Raised after <see cref="Configuration"/> changed (not under the session lock).</summary>
+    public event EventHandler? ConfigurationChanged;
+
+    /// <summary>The stored configuration's card, for the screen (monochrome or colour); the running machine decides while there is one.</summary>
+    public bool IsMonochrome => IsMonochromeConfiguration(_activeConfiguration ?? _configuration);
+
+    private static bool IsMonochromeConfiguration(MachineConfiguration configuration) => configuration.Has(CardIds.Mda) || configuration.Has(CardIds.Hercules);
+
+    /// <summary>The BIOS file of the configuration (XT: 8 KiB; AT: 64 KiB).</summary>
+    public string BiosFileName => IsAt ? AtBiosFile : BiosFile;
+
+    /// <summary>The folder under <c>roms/</c> the configuration reads its files from.</summary>
+    public string RomFolderName => IsAt ? AtRomFolder : RomFolder;
 
     /// <summary>Where the BIOS file goes, relative to <c>roms/</c>, for the screen's message.</summary>
     public string BiosLocation => $"{RomFolderName}/{BiosFileName}";
@@ -146,7 +207,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
     public bool XtIdeRomAvailable => RomAvailable(XtIdeRomFile, RomLength);
 
-    private int BiosLength => _profile.IsAt ? AtRomLength : RomLength;
+    private int BiosLength => IsAt ? AtRomLength : RomLength;
 
     /// <summary>True after HLT with interrupts off: only a reset or an interrupt from a device wakes the CPU.</summary>
     public bool IsHalted
@@ -257,29 +318,117 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         }
     }
 
-    /// <summary>Switches profile and builds the machine again; media stay in their drives.</summary>
+    /// <summary>Switches to a basic preset and builds the machine again; media stay in their drives. False for an id that is not listed.</summary>
     public bool SelectProfile(string profileId)
     {
-        if (PcProfiles.Find(profileId) is not { } profile)
+        if (PcModuleConfigurations.FindBasic(profileId) is not { } preset)
         {
             return false;
         }
 
         lock (_sync)
         {
-            _profile = profile;
+            ApplyConfigurationUnsafe(preset);
             DisposeBuildUnsafe();
             _ = EnsureBuiltUnsafe();
         }
 
+        ConfigurationChanged?.Invoke(this, EventArgs.Empty);
         return true;
     }
 
-    /// <summary>Switching on: the machine starts from scratch, RAM included.</summary>
+    /// <summary>
+    /// Stores the configuration. A running machine is not touched: it is built from this at the next power-on or reset, and
+    /// only then is the configuration checked (a refused start leaves the running machine alone). False for a board the catalog
+    /// does not know. Devices the configuration provides are switched on (expansions the user attached stay).
+    /// </summary>
+    public bool SetConfiguration(MachineConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        if (Catalog.Board(configuration.BoardKey) is null)
+        {
+            return false;
+        }
+
+        lock (_sync)
+        {
+            ApplyConfigurationUnsafe(configuration);
+        }
+
+        ConfigurationChanged?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
+
+    private void ApplyConfigurationUnsafe(MachineConfiguration configuration)
+    {
+        _configuration = configuration;
+        ConfigurationRefusal = null; // not checked yet: that happens when the machine is built
+        if (PcModuleConfigurations.FindBasic(configuration.Id) is { } listed)
+        {
+            _profileId = listed.Id;
+        }
+
+        // ponytail: the expansions (hdc, adlib, sb, covox, joystick, com1, mouse, lpt, cassette) stay session switches seeded from the
+        // configuration; fitting or removing one does not rewrite the configuration (K5 bridge, T17 stage C).
+        var board = Catalog.Board(configuration.BoardKey)!;
+        if (IsAtBoard(configuration))
+        {
+            PcAtHardware at = PcHardwareMapper.ToAt(configuration, board);
+            _adLib |= at.AdLib;
+            _soundBlaster |= at.SoundBlaster;
+            _com1 |= at.Com1;
+            _serialMouse |= at.SerialMouse && _com1;
+            return;
+        }
+
+        PcHardware xt = PcHardwareMapper.ToXt(configuration, board);
+        HasXtIde |= xt.XtIde;
+        _adLib |= xt.AdLib;
+        _soundBlaster |= xt.SoundBlaster;
+        _covox |= xt.Covox;
+        _gameJoystick |= xt.GameJoystick;
+        _com1 |= xt.Com1;
+        _serialMouse |= xt.SerialMouse && _com1;
+        _lptPrinter |= xt.LptPrinter;
+        _cassette |= xt.Cassette;
+    }
+
+    /// <summary>
+    /// Whether the machine can be built from the stored configuration; when not, <see cref="LastError"/> and
+    /// <see cref="ConfigurationRefusal"/> say why and a warning is logged. Never degrades: gaps refuse the whole start.
+    /// </summary>
+    private bool TryCheckConfigurationUnsafe(out PcMapping mapping)
+    {
+        PcStartCheck check = PcStartCheck.Run(_configuration);
+        if (check.CanStart)
+        {
+            mapping = check.Mapping!;
+            ConfigurationRefusal = null;
+            return true;
+        }
+
+        mapping = null!;
+        ConfigurationRefusal = check.Mapping is null
+            ? new PcConfigurationRefusal(ErrorConfigInvalid, check.InvalidCodes.Count > 0 ? check.InvalidCodes : [check.InvalidReason ?? string.Empty])
+            : new PcConfigurationRefusal(ErrorConfigUnsupported, check.Gaps);
+        LastError = ConfigurationRefusal.Key;
+        LogConfigurationRefused(_configuration.Id, string.Join(", ", ConfigurationRefusal.Items));
+        return false;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The PC configuration {Id} cannot start: {Reasons}")]
+    private partial void LogConfigurationRefused(string id, string reasons);
+
+    /// <summary>Switching on: the machine starts from scratch, RAM included. A configuration that is refused leaves a running machine as it is.</summary>
     public void PowerCycle()
     {
         lock (_sync)
         {
+            if (!TryCheckConfigurationUnsafe(out _))
+            {
+                return;
+            }
+
             DisposeBuildUnsafe();
             _ = EnsureBuiltUnsafe();
         }
@@ -433,7 +582,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             }
             else
             {
-                _renderer.Render(_build.Video, _profile.IsMonochrome, bgra);
+                _renderer.Render(_build.Video, IsMonochromeConfiguration(_activeConfiguration ?? _configuration), bgra);
             }
 
             return true;
@@ -569,7 +718,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             }
 
             FinishDiskCommandUnsafe();
-            return PcSaveState.Capture(_profile.Id, _totalCycles, _build.Built).Serialize();
+            return PcSaveState.Capture((_activeConfiguration ?? _configuration).Id, _totalCycles, _build.Built).Serialize();
         }
     }
 
@@ -579,16 +728,33 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     {
         ArgumentNullException.ThrowIfNull(data);
         PcSaveState state = PcSaveState.Deserialize(data);
-        if (PcProfiles.Find(state.ProfileId) is not { } profile)
+        bool switched = false;
+        try
         {
-            throw new InvalidDataException($"Nieznany profil IBM PC w stanie: {state.ProfileId}.");
+            LoadStateCore(state, ref switched);
         }
+        finally
+        {
+            if (switched)
+            {
+                ConfigurationChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }
+    }
 
+    private void LoadStateCore(PcSaveState state, ref bool switched)
+    {
         lock (_sync)
         {
-            if (profile.Id != _profile.Id)
+            // The state names the configuration it was taken from: the one in use, or one of the listed profiles.
+            MachineConfiguration? source = string.Equals(state.ProfileId, (_activeConfiguration ?? _configuration).Id, StringComparison.Ordinal)
+                ? null
+                : PcModuleConfigurations.FindBasic(state.ProfileId)
+                    ?? throw new InvalidDataException($"Nieznany profil IBM PC w stanie: {state.ProfileId}.");
+            if (source is not null)
             {
-                _profile = profile;
+                ApplyConfigurationUnsafe(source);
+                switched = true;
                 DisposeBuildUnsafe();
             }
 
@@ -667,6 +833,11 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             return true;
         }
 
+        if (!TryCheckConfigurationUnsafe(out PcMapping mapping))
+        {
+            return false;
+        }
+
         byte[]? bios = ReadRom(BiosFileName, BiosLength);
         if (bios is null)
         {
@@ -688,20 +859,24 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
         _renderer = new PcFrameRenderer(TextFont());
         BuiltMachine built;
-        if (_profile.IsAt)
+        MachineProfile machineProfile = mapping.At is not null
+            ? new(_configuration.Id, "80286", PcAtMachine.ClockHz, [], [], [], DisplayName: _configuration.Name)
+            : new(_configuration.Id, "8086", PcMachine.ClockHz, [], [], [], DisplayName: _configuration.Name);
+        if (mapping.At is { } mappedAt)
         {
-            PcAtHardware atHardware = PcProfiles.AtHardware(_profile) with { AdLib = _adLib, SoundBlaster = _soundBlaster, CmosDirectory = _cmosDirectory };
+            PcAtHardware atHardware = mappedAt with { AdLib = _adLib, SoundBlaster = _soundBlaster, CmosDirectory = _cmosDirectory };
             // Dysk C w CMOS 12h dopiero po włożeniu obrazu (InsertHardDisk); bez obrazu BIOS czeka na dysk i wiesza się w POST.
             ReadOnlyMemory<byte>? videoRom = null;
             if (vgaRom is not null) videoRom = vgaRom;
             else if (atHardware.EgaAdapter && ReadEgaOptionRom() is { } ega) videoRom = ega;
-            built = PcAtMachine.Create(PcProfiles.ToMachineProfile(_profile), bios, atHardware, videoRom);
+            built = PcAtMachine.Create(machineProfile, bios, atHardware, videoRom);
         }
         else
         {
             ReadOnlyMemory<byte> xtIdeRom = HasXtIde && ReadRom(XtIdeRomFile, RomLength) is { } xtIde ? xtIde : default;
-            PcHardware hardware = PcProfiles.Hardware(_profile, HasXtIde) with
+            PcHardware hardware = mapping.Xt! with
             {
+                XtIde = HasXtIde,
                 AdLib = _adLib,
                 SoundBlaster = _soundBlaster,
                 Covox = _covox,
@@ -712,9 +887,10 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
                 Cassette = _cassette,
             };
             ReadOnlyMemory<byte> videoRom = vgaRom ?? [];
-            built = PcMachine.Create(PcProfiles.ToMachineProfile(_profile), bios, hardware, videoRom, xtIdeRom);
+            built = PcMachine.Create(machineProfile, bios, hardware, videoRom, xtIdeRom);
         }
 
+        _activeConfiguration = _configuration;
         _build = new PcBuild(built);
         _build.Bus?.SetJoystick(1, _joystick);
         ReattachMediaUnsafe();
@@ -733,9 +909,10 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
         _build.Dispose();
         _build = null;
+        _activeConfiguration = null;
     }
 
-    private bool UsesVga => _profile.Video == PcVideoCard.Vga;
+    private bool UsesVga => _configuration.Has(CardIds.Vga) || _configuration.Has(CardIds.PlanarVga);
 
     /// <summary>Font tekstu: <see cref="VgaFontFile"/> w profilu VGA, a w pozostałych przypadkach (i bez pliku) wbudowany 8x16.</summary>
     private RasterGlyphFont TextFont()
@@ -880,3 +1057,6 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         public void Dispose() => HardDisk?.Dispose();
     }
 }
+
+/// <summary>Why a configuration was refused at start: <see cref="Key"/> is a session error key, <see cref="Items"/> the validator codes or the gap names.</summary>
+public sealed record PcConfigurationRefusal(string Key, IReadOnlyList<string> Items);

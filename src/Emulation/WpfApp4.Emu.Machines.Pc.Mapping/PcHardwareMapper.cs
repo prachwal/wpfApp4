@@ -5,7 +5,11 @@ using WpfApp4.Emu.Machines.Pc.Configuration;
 namespace WpfApp4.Emu.Machines.Pc.Mapping;
 
 /// <summary>Configuration cannot be mapped (unknown board or card, validator errors, a CPU no record exists for).</summary>
-public sealed class PcMappingException(string message) : Exception(message);
+public sealed class PcMappingException(string message, IReadOnlyList<string>? codes = null) : Exception(message)
+{
+    /// <summary>Validator error codes behind "invalid configuration" (empty for other causes).</summary>
+    public IReadOnlyList<string> Codes { get; } = codes ?? [];
+}
 
 /// <summary>
 /// Things a configuration asks for that <see cref="PcHardware"/> / <see cref="PcAtHardware"/> cannot express yet. The mapper
@@ -29,6 +33,8 @@ public static class PcMappingGaps
     public const string HardDiskFolder = "hdd-folder";
     /// <summary>A jumper (SB, COM, LPT port/IRQ/DMA) differs from the fixed value the records assume.</summary>
     public const string Jumpers = "jumpers";
+    /// <summary>The <c>bios</c> parameter picks a BIOS file; the PC module reads its fixed BIOS files only.</summary>
+    public const string Bios = "bios";
 }
 
 /// <summary>Result of <see cref="PcHardwareMapper.Map"/>: exactly one of <see cref="Xt"/> / <see cref="At"/> is set.</summary>
@@ -43,6 +49,9 @@ public static class PcHardwareMapper
 {
     public const string CpuParameter = "cpu";
     public const string BiosParameter = ConfigurationFile.BiosParameter;
+
+    /// <summary>XT-IDE option ROM window when the configuration has no hdc card to say otherwise (the card's jumper default).</summary>
+    public const int DefaultXtIdeRomAddress = 0xCA000;
 
     private static readonly string[] FloppyControllers = [CardIds.Fdc, CardIds.FdcAt, CardIds.FdcGlaDisk, CardIds.FdcHdcAt, CardIds.PlanarFdc, CardIds.PlanarFdc144];
     private static readonly string[] AtControllers = [CardIds.FdcAt, CardIds.FdcGlaDisk, CardIds.FdcHdcAt, CardIds.PlanarFdc144];
@@ -63,7 +72,7 @@ public static class PcHardwareMapper
         var errors = new ConfigurationValidator(catalog).Validate(configuration).Issues
             .Where(issue => issue.Severity == ConfigurationIssueSeverity.Error).Select(issue => issue.Code).ToArray();
         if (errors.Length > 0)
-            throw new PcMappingException($"Configuration '{configuration.Id}' is invalid: {string.Join(", ", errors)}.");
+            throw new PcMappingException($"Configuration '{configuration.Id}' is invalid: {string.Join(", ", errors)}.", errors);
 
         var cpu = Processor(configuration, board);
         var clock = ClockHz(configuration, board);
@@ -104,7 +113,7 @@ public static class PcHardwareMapper
     /// <summary>XT family (5150, 5160, PS/2 25/30 as far as the record goes).</summary>
     public static PcHardware ToXt(MachineConfiguration configuration, BoardSpec board)
     {
-        var rom = configuration.Find(CardIds.Hdc) is { } hdc ? PlacedSettings.Value(PcCards.Hdc, "rom", hdc.Settings) : 0xC8000;
+        var rom = configuration.Find(CardIds.Hdc) is { } hdc ? PlacedSettings.Value(PcCards.Hdc, "rom", hdc.Settings) : DefaultXtIdeRomAddress;
         return new PcHardware(
             DriveB: HasDriveB(configuration),
             RamKb: RamKb(configuration, board),
@@ -169,6 +178,7 @@ public static class PcHardwareMapper
         Add(Attached(configuration, DiskCards, "cd0", AttachmentIds.CdRomImage) is not null, PcMappingGaps.CdRom);
         Add(configuration.Components.Any(item => Attachments(item).Any(a => a.AttachmentId == AttachmentIds.HardDiskFolder)), PcMappingGaps.HardDiskFolder);
         Add(!JumpersAreDefault(configuration), PcMappingGaps.Jumpers);
+        Add(!string.IsNullOrWhiteSpace(configuration.Parameter(BiosParameter)), PcMappingGaps.Bios);
         if (at)
             Add(configuration.Has(PcTileIds.Cassette) || HasAny(configuration, ParallelCards) || Attached(configuration, [CardIds.MultiIo], AttachmentIds.GameJoystick) is not null,
                 PcMappingGaps.AtPeripherals);

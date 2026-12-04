@@ -11,7 +11,7 @@ namespace WpfApp4.Modules.Pc.Tests;
 /// <summary>The IBM PC/AT 5170 profile: its 64 KiB BIOS, the 8042 keyboard, the floppies and the WD1003 hard disk.</summary>
 public sealed class PcAtSessionTests : IDisposable
 {
-    internal const string AtProfile = "ibm-pc-at-5170-ega";
+    internal const string AtProfile = "pc5170-ega";
     private const int AtClockHz = 6_000_000;
 
     // Polls the 8042 status (64h, bit 0), reads the scan code (60h) and stores it at 0500h, forever.
@@ -71,7 +71,7 @@ public sealed class PcAtSessionTests : IDisposable
         Assert.Equal(AtClockHz, session.ClockHz);
         Assert.Equal("Intel 80286", session.CpuArchitecture);
 
-        Assert.True(session.SelectProfile("ibm-pc-5150-cga"));
+        Assert.True(session.SelectProfile("pc5150-cga"));
         Assert.False(session.IsAt);
         Assert.Equal(4_772_727, session.ClockHz);
     }

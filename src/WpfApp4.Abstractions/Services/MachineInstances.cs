@@ -177,7 +177,12 @@ public sealed partial class MachineInstances : IDisposable
         // The shared settings remember one profile per machine type, so each copy restores its own.
         if (viewModel is IEmulatorProfileSelector selector && instance.ProfileId is { } saved && saved != selector.SelectedProfileId)
         {
-            _ = selector.SelectProfile(saved);
+            if (!selector.SelectProfile(saved))
+            {
+                // E.g. an id from an older version: the copy stays on its default profile, and the user is told instead of it changing silently.
+                LogProfileNotRestored(instance.Key, saved, selector.SelectedProfileId);
+                NotifyProfileNotRestored(scope.ServiceProvider, instance.Key, saved, selector.SelectedProfileId);
+            }
         }
 
         // After the profile (a profile may replace the configuration), before the devices. Text that cannot be read stays saved until the next change.
@@ -401,6 +406,17 @@ public sealed partial class MachineInstances : IDisposable
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ObjectDisposedException)
         {
             System.Diagnostics.Trace.TraceWarning($"The machine picture was not saved: {exception.Message}");
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The saved profile '{ProfileId}' of machine {Key} cannot be used; it starts with '{Fallback}'")]
+    private partial void LogProfileNotRestored(string key, string profileId, string fallback);
+
+    private static void NotifyProfileNotRestored(IServiceProvider services, string key, string profileId, string fallback)
+    {
+        if (services.GetService<INotificationService>() is { } notifications && services.GetService<ILocalizationService>() is { } localization)
+        {
+            _ = notifications.ShowWarning(localization.GetString("Machine_ProfileFallbackTitle"), localization.Format("Machine_ProfileFallback", key, profileId, fallback));
         }
     }
 

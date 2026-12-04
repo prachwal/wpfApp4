@@ -114,14 +114,14 @@ public sealed class PcEmulatorSessionTests : IDisposable
 
         Assert.Equal(12, session.Profiles.Count);
         Assert.Equal(12, session.Profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count());
-        Assert.Contains(session.Profiles, p => p.Id == "ibm-pc-xt-5160-ega");
-        Assert.Contains(session.Profiles, p => p.Id == "ibm-pc-xt-5160-vga");
-        Assert.Contains(session.Profiles, p => p.Id == "ibm-pc-at-5170-ega");
-        Assert.Contains(session.Profiles, p => p.Id == "ibm-pc-at-5170-vga");
+        Assert.Contains(session.Profiles, p => p.Id == "pc5160-ega");
+        Assert.Contains(session.Profiles, p => p.Id == "pc5160-vga");
+        Assert.Contains(session.Profiles, p => p.Id == "pc5170-ega");
+        Assert.Contains(session.Profiles, p => p.Id == "pc5170-vga");
         Assert.Equal(PcProfilesDefault, session.SelectedProfileId);
     }
 
-    private const string PcProfilesDefault = "ibm-pc-5150-cga";
+    private const string PcProfilesDefault = "pc5150-cga";
 
     [Fact]
     public void SelectProfile_SwitchesTheCard_AndRejectsUnknownIds()
@@ -129,18 +129,18 @@ public sealed class PcEmulatorSessionTests : IDisposable
         PcEmulatorSession session = Session();
         session.PowerCycle();
 
-        Assert.True(session.SelectProfile("ibm-pc-5150-mda"));
-        Assert.Equal("ibm-pc-5150-mda", session.SelectedProfileId);
+        Assert.True(session.SelectProfile("pc5150-mda"));
+        Assert.Equal("pc5150-mda", session.SelectedProfileId);
         Assert.True(session.IsMonochrome);
-        Assert.False(session.SelectProfile("ibm-pc-5150-xga"));
-        Assert.Equal("ibm-pc-5150-mda", session.SelectedProfileId);
+        Assert.False(session.SelectProfile("pc5150-xga"));
+        Assert.Equal("pc5150-mda", session.SelectedProfileId);
     }
 
     [Fact]
     public void VgaProfile_WithoutVgaBios_ReportsTheMissingRomInsteadOfStarting()
     {
         PcEmulatorSession session = Session();
-        Assert.True(session.SelectProfile("ibm-pc-5150-vga"));
+        Assert.True(session.SelectProfile("pc5150-vga"));
 
         session.PowerCycle();
 
@@ -264,7 +264,7 @@ public sealed class PcEmulatorSessionTests : IDisposable
     public void SaveState_WithEgaCard_IsRefusedWithNotSupported()
     {
         PcEmulatorSession session = Session();
-        Assert.True(session.SelectProfile("ibm-pc-xt-5160-ega"));
+        Assert.True(session.SelectProfile("pc5160-ega"));
 
         Assert.Throws<NotSupportedException>(() => session.SaveState());
     }

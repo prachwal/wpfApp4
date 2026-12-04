@@ -6,8 +6,10 @@ using Microsoft.Win32;
 using WpfApp4.Behaviors;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Emu.Abstractions.Media;
 using WpfApp4.Emu.Machines.Pc.Configuration;
+using WpfApp4.Emu.Machines.Pc.Mapping;
 using WpfApp4.Modules.Pc;
 using WpfApp4.Modules.Pc.Services;
 using WpfApp4.Services;
@@ -17,7 +19,7 @@ namespace WpfApp4.ViewModels;
 /// <summary>IBM PC/XT screen: the shared raster machine screen plus profile, floppy drives, XT-IDE hard disk and cards.</summary>
 public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpansionController, IEmulatorCopyExpansions, IEmulatorHardDiskController,
     IEmulatorJoystickController, IConsoleKeyHandler, IEmulatorSerialHost, IEmulatorPointerInput, IEmulatorPrinterController, IEmulatorPrinterNotifications,
-    IEmulatorPrinterFileOutput, IEmulatorFirstUseMedia
+    IEmulatorPrinterFileOutput, IEmulatorFirstUseMedia, IEmulatorConfigurationController
 {
     private static readonly IReadOnlyList<int> JoystickPortList = [1];
     private static readonly IReadOnlyList<int> NoJoystickPorts = [];
@@ -48,6 +50,7 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         _expansions = new(this, PcExpansions.All, localizationService, () => OnPropertyChanged(nameof(Expansions)), () => Reset());
         _audioPlayer = new WinMmPcmPlayer(_session.ReadAudioSamples, PcEmulatorSession.AudioSampleRate, "PC-Audio");
         _settings.SettingsChanged += OnUserSettingsChanged;
+        session.ConfigurationChanged += OnSessionConfigurationChanged;
         SyncAudioFromSettings(_settings.Current);
         if (!session.HasBios)
         {
@@ -58,6 +61,22 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     }
 
     protected override IWavRecordingSession? WavSession => _session;
+
+    public ConfigurationCatalog Catalog => PcEmulatorSession.Catalog;
+
+    public MachineConfiguration Configuration => _session.Configuration;
+
+    public MachineConfiguration? ActiveConfiguration => _session.ActiveConfiguration;
+
+    /// <summary>Stores the configuration; the machine takes it at the next power-on or reset. False for a board the PC catalog does not have.</summary>
+    public bool SetConfiguration(MachineConfiguration configuration)
+    {
+        bool stored = _session.SetConfiguration(configuration);
+        OnMachineTick(); // the devices the configuration provides show in the expansions
+        return stored;
+    }
+
+    private void OnSessionConfigurationChanged(object? sender, EventArgs e) => OnPropertyChanged(nameof(Configuration));
 
     protected override void StartAudio() => _audioPlayer.Start();
 
@@ -234,6 +253,7 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         _ = _session.StopWavRecording();
         _audioPlayer.Dispose();
         _settings.SettingsChanged -= OnUserSettingsChanged;
+        _session.ConfigurationChanged -= OnSessionConfigurationChanged;
     }
 
     public override string StateFileExtension => ".pcstate";
@@ -373,7 +393,7 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
             ? disk.ImageName ?? Loc.GetString("Pc_NoDisk")
             : Loc.GetString("Pc_NoHardDisk");
         XtIdeNoteText = _session.HasXtIde && !_session.XtIdeRomAvailable ? Loc.GetString("Pc_XtIdeRomMissing") : string.Empty;
-        MachineNoteText = _session.IsHalted ? Loc.GetString("Pc_Halted") : string.Empty;
+        MachineNoteText = DescribeRefusal() ?? (_session.IsHalted ? Loc.GetString("Pc_Halted") : string.Empty);
         OnPropertyChanged(nameof(IsFloppyAWritable));
         OnPropertyChanged(nameof(IsFloppyBWritable));
         OnPropertyChanged(nameof(IsHardDiskWritable));
@@ -396,10 +416,34 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         return base.TryReportStateFailure(operation, exception, filePath);
     }
 
+    private static readonly Dictionary<string, string> GapKeys = new(StringComparer.Ordinal)
+    {
+        [PcMappingGaps.Clock] = "Pc_Gap_clock",
+        [PcMappingGaps.Mcga] = "Pc_Gap_mcga",
+        [PcMappingGaps.Fdc720] = "Pc_Gap_fdc-720k",
+        [PcMappingGaps.FdcAtCompatible] = "Pc_Gap_fdc-at-compatible",
+        [PcMappingGaps.Coprocessor] = "Pc_Gap_coprocessor",
+        [PcMappingGaps.AtPeripherals] = "Pc_Gap_at-peripherals",
+        [PcMappingGaps.Network] = "Pc_Gap_network",
+        [PcMappingGaps.CdRom] = "Pc_Gap_cdrom",
+        [PcMappingGaps.HardDiskFolder] = "Pc_Gap_hdd-folder",
+        [PcMappingGaps.Jumpers] = "Pc_Gap_jumpers",
+        [PcMappingGaps.Bios] = "Pc_Gap_bios",
+    };
+
+    /// <summary>Why the stored configuration was refused at start, in the user's language; null when it was not refused.</summary>
+    private string? DescribeRefusal() => _session.ConfigurationRefusal switch
+    {
+        { Key: PcEmulatorSession.ErrorConfigInvalid } refusal => Loc.Format("Pc_Error_ConfigInvalid", string.Join(", ", refusal.Items)),
+        { } refusal => Loc.Format("Pc_Error_ConfigUnsupported", string.Join(", ", refusal.Items.Select(gap => GapKeys.TryGetValue(gap, out string? key) ? Loc.GetString(key) : gap))),
+        _ => null,
+    };
+
     // Error text for the screen: a session error is a resource key, a file error or an in-use message is shown as it is.
     private string DescribeError(string? error, string path) => error switch
     {
         PcEmulatorSession.ErrorNoMachine => Loc.Format("Pc_RomMissing", _session.BiosLocation),
+        PcEmulatorSession.ErrorConfigInvalid or PcEmulatorSession.ErrorConfigUnsupported => DescribeRefusal() ?? string.Empty,
         PcEmulatorSession.ErrorNoVgaBios => Loc.Format("Pc_RomMissing", PcEmulatorSession.VgaBiosLocation),
         PcEmulatorSession.ErrorNoHardDisk => Loc.GetString("Pc_Error_NoHardDisk"),
         PcEmulatorSession.ErrorReadOnlyFile => Loc.GetString("Pc_Error_ReadOnlyFile"),
