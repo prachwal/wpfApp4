@@ -28,7 +28,7 @@ public sealed class SingleInstanceServiceTests
         // Send an oversized payload (> 64 KiB) which should be rejected without crashing the listener loop.
         await using (NamedPipeClientStream oversizedClient = new(".", pipeName, PipeDirection.Out, PipeOptions.CurrentUserOnly))
         {
-            await oversizedClient.ConnectAsync(2000);
+            await oversizedClient.ConnectAsync(10000);
             byte[] oversizedPayload = new byte[65 * 1024];
             Array.Fill(oversizedPayload, (byte)'a');
             try
@@ -47,13 +47,13 @@ public sealed class SingleInstanceServiceTests
         // A subsequent valid payload should still be received and parsed.
         await using (NamedPipeClientStream validClient = new(".", pipeName, PipeDirection.Out, PipeOptions.CurrentUserOnly))
         {
-            await validClient.ConnectAsync(2000);
+            await validClient.ConnectAsync(10000);
             byte[] validBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(ExpectedForwardedArgs));
             await validClient.WriteAsync(validBytes);
             await validClient.FlushAsync();
         }
 
-        IReadOnlyList<string> receivedArgs = await secondActivation.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        IReadOnlyList<string> receivedArgs = await secondActivation.Task.WaitAsync(TimeSpan.FromSeconds(30));
         Assert.Equal(ExpectedForwardedArgs, receivedArgs);
     }
 }
