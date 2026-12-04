@@ -164,4 +164,76 @@ public sealed class PcMcgaPictureTests : IDisposable
         Assert.Equal(-1, version);
         Assert.True(session.TryRender(ref version, new uint[640 * 480]));
     }
+
+    // ---- vertical retrace interrupt through the CPU (TR 1-51, 1-71): IRQ2 = INT 0Ah ----
+
+    private const int CounterAddress = 0x0500;
+
+    /// <summary>
+    /// 8086 program: PIC (base vector 08h, IRQ2 unmasked), INT 0Ah vector at F000:handler, memory controller index 11h per TR 1-71 (clear bit 4, clear bit 5, set bit 4),
+    /// then an idle loop. The handler counts in 0000:0500, acknowledges the PIC and re-arms the latch (clear bit 4, set bit 4); with <paramref name="stopAfter"/> &gt; 0 it writes
+    /// 30h (bit 5 = 1: IRQ2 disabled) instead of re-arming once the count reaches it.
+    /// </summary>
+    private static byte[] RetraceCounterProgram(int stopAfter)
+    {
+        byte[] handler =
+        [
+            0x50, 0x52,                                   // push ax ; push dx
+            0xFF, 0x06, CounterAddress & 0xFF, CounterAddress >> 8,   // inc word ptr [counter]  (DS = 0 from the main program)
+            .. stopAfter > 0 ? StopOrRearm(stopAfter) : Rearm(),
+            .. Out(0x20, 0x20),                           // EOI
+            0x5A, 0x58, 0xCF,                             // pop dx ; pop ax ; iret
+        ];
+        byte[] Setup(int handlerOffset) =>
+        [
+            0xFA, 0x31, 0xC0, 0x8E, 0xD8, 0x8E, 0xD0, 0xBC, 0x00, 0x70,                         // cli ; xor ax,ax ; mov ds,ax ; mov ss,ax ; mov sp,7000h
+            0xC7, 0x06, 0x28, 0x00, (byte)handlerOffset, (byte)(handlerOffset >> 8),            // mov word ptr [0028h], handler  (INT 0Ah)
+            0xC7, 0x06, 0x2A, 0x00, 0x00, 0xF0,                                                  // mov word ptr [002Ah], F000h
+            .. Out(0x20, 0x13), .. Out(0x21, 0x08), .. Out(0x21, 0x09), .. Out(0x21, 0xFB),     // 8259: ICW1 (edge, single, ICW4), ICW2 = 08h, ICW4 = 09h, IMR: IRQ2 open
+            .. Crtc(0x11, 0x00), .. Crtc(0x11, 0x10),                                             // TR 1-71: clear bits 4 and 5 (latch cleared, IRQ2 enabled), set bit 4
+            0xFB, 0xEB, 0xFE,                                                                   // sti ; jmp $
+        ];
+        int length = Setup(0).Length;
+        return [.. Setup(0xE000 + length), .. handler];
+
+        static byte[] Rearm() => [.. Out(0x3D4, 0x11), .. Out(0x3D5, 0x00), .. Out(0x3D5, 0x10)];
+        static byte[] StopOrRearm(int count)
+        {
+            byte[] rearm = Rearm();
+            byte[] stop = [.. Out(0x3D4, 0x11), .. Out(0x3D5, 0x30)];
+            return
+            [
+                0x83, 0x3E, CounterAddress & 0xFF, CounterAddress >> 8, (byte)count,   // cmp word ptr [counter], count
+                0x75, (byte)(stop.Length + 2),                                                // jne rearm
+                .. stop, 0xEB, (byte)rearm.Length,                                            // disable ; jmp done
+                .. rearm,
+            ];
+        }
+    }
+
+    private static int Interrupts(PcEmulatorSession session)
+    {
+        byte[] bytes = session.ReadMemory(CounterAddress, 2);
+        return bytes[0] | bytes[1] << 8;
+    }
+
+    [Fact]
+    public void RetraceInterrupt_ReachesTheCpuOncePerFrame_At70Hz()
+    {
+        // 400-line tables of reset: 449 lines of 800 dot clocks at 25.175 MHz = 70.08 Hz (TR 1-38, 1-47). The handler re-arms the latch each time (TR 1-71).
+        PcEmulatorSession session = Run(RetraceCounterProgram(stopAfter: 0));   // 3 frames of 1/60 s
+        for (int frame = 0; frame < 57; frame++) _ = session.StepFrame();       // 60 in all: one second
+
+        int count = Interrupts(session);
+        Assert.InRange(count, 69, 71);   // 70.08 per second, minus the start of the program
+    }
+
+    [Fact]
+    public void RetraceInterrupt_DoesNotArrive_AfterIrq2IsDisabledInIndex11h()
+    {
+        PcEmulatorSession session = Run(RetraceCounterProgram(stopAfter: 20));
+        for (int frame = 0; frame < 57; frame++) _ = session.StepFrame();
+
+        Assert.Equal(20, Interrupts(session));   // the handler wrote 30h (bit 5 = 1) at the 20th and no further interrupt came in the remaining 40 or more
+    }
 }
