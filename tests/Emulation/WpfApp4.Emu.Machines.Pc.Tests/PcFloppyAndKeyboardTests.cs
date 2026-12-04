@@ -71,6 +71,20 @@ public sealed class PcFloppyAndKeyboardTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData((byte)0x48)] // Up
+    [InlineData((byte)0x50)] // Down
+    [InlineData((byte)0x4B)] // Left
+    [InlineData((byte)0x4D)] // Right
+    public void ArrowKeys_OnTheXtKeyboard_AreNumericPadScanCodesWithoutTheE0Prefix(byte make)
+    {
+        // The 83-key keyboard has no separate arrows: they are the numeric pad keys 48h/50h/4Bh/4Dh, single bytes (IBM 5150/5160 Technical Reference, keyboard scan codes).
+        var bus = (PcBus)Build().Machine.Bus;
+
+        ReceiveAfterKey(bus, () => bus.SetKey(make, down: true)).Should().Equal(make);
+        ReceiveAfterKey(bus, () => bus.SetKey(make, down: false)).Should().Equal((byte)(make | 0x80));
+    }
+
     [Fact]
     public void TypeCharacter_ShouldStillSendMakeAndBreakForLetters()
     {

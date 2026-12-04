@@ -588,7 +588,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         }
     }
 
-    /// <summary>Presses (<paramref name="down"/>) or releases a key by its set 1 scan code (e.g. F1 = 0x3B).</summary>
+    /// <summary>Presses (<paramref name="down"/>) or releases a key by its set 1 scan code (e.g. F1 = 0x3B, arrows 0x48/0x50/0x4B/0x4D).</summary>
     public bool SetKey(byte scanCode, bool down)
     {
         lock (_sync)
@@ -1166,6 +1166,13 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             {
                 Bus.SetKey(scanCode, down);
                 return true;
+            }
+
+            // The AT keyboard has separate arrow keys: set 2 with the E0 prefix (E0 75 up, E0 72 down, E0 6B left, E0 74 right), which the 8042 translates to E0 48 ... for the BIOS.
+            if (scanCode is 0x48 or 0x50 or 0x4B or 0x4D)
+            {
+                byte set2 = scanCode switch { 0x48 => 0x75, 0x50 => 0x72, 0x4B => 0x6B, _ => 0x74 };
+                return At!.KeyboardController.TrySendKey(set2, down, extended: true);
             }
 
             return scanCode is >= 0x3B and <= 0x44

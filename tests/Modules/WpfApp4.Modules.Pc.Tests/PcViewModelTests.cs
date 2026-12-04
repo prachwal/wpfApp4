@@ -153,6 +153,17 @@ public sealed class PcViewModelTests : IDisposable
     }
 
     [Fact]
+    public void ArrowKeys_AreTakenByTheMachineAsNumericPadScanCodes()
+    {
+        Assert.Equal(0x48, PcKeyboardMap.ScanCode(Key.Up));
+        Assert.Equal(0x50, PcKeyboardMap.ScanCode(Key.Down));
+        Assert.Equal(0x4B, PcKeyboardMap.ScanCode(Key.Left));
+        Assert.Equal(0x4D, PcKeyboardMap.ScanCode(Key.Right));
+        Assert.True(_vm.HandleKeyDown(Key.Down, ModifierKeys.None));
+        _vm.HandleKeyUp(Key.Down);
+    }
+
+    [Fact]
     public void FunctionKeys_ShouldBeTakenByTheMachineAndOtherKeysLeftToTheTextPath()
     {
         Assert.True(_vm.HandleKeyDown(Key.F1, ModifierKeys.None));
