@@ -440,9 +440,11 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             return false;
         }
 
+        lock (MediaLocks.Sync)
         lock (_sync)
         {
             ApplyConfigurationUnsafe(configuration);
+            StageConfiguredMediaUnsafe();
         }
 
         RefreshHostFolders();

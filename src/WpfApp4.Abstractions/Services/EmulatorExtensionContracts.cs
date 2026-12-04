@@ -249,6 +249,9 @@ public interface IEmulatorHostFolderStatus
 
     /// <summary>Copies (<c>.conflict-*</c>) written beside files the host changed meanwhile.</summary>
     IReadOnlyList<string> HostFolderConflicts { get; }
+
+    /// <summary>Images the configuration names that were not mounted (file not found, path refused, in use), one line each ("hd0: path: reason"); empty when all went in.</summary>
+    IReadOnlyList<string> ConfiguredMediaProblems { get; }
 }
 
 /// <summary>

@@ -907,7 +907,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             serial = DescribeSerial(controller),
             // Read-only: the user ticks the consent box in the machine's panel; no MCP action sets it.
             hostFolder = controller is IEmulatorHostFolderStatus hostFolder
-                ? new { status = hostFolder.HostFolderStatus, consent = hostFolder.HostFolderConsent, folders = hostFolder.HostFolders, lastError = hostFolder.HostFolderError, conflicts = hostFolder.HostFolderConflicts }
+                ? new { status = hostFolder.HostFolderStatus, consent = hostFolder.HostFolderConsent, folders = hostFolder.HostFolders, lastError = hostFolder.HostFolderError, conflicts = hostFolder.HostFolderConflicts, mediaProblems = hostFolder.ConfiguredMediaProblems }
                 : null,
             // Read-only: the NE2000 of the Generic PC 386. backend is what is connected (net-none: frames are dropped), requestedBackend what the configuration stores (net-hub, net-slirp). Those two connect only while consent is true (the user's box in the panel; no MCP action sets it); host counts what the SLIRP did.
             network = (controller as IEmulatorNetworkStatus)?.Network is { } net

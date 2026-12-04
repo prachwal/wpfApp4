@@ -557,6 +557,108 @@ public sealed partial class PcEmulatorSession
         return false;
     }
 
+    private readonly List<string> _configuredMediaProblems = [];
+
+    /// <summary>Images the configuration names that could not be mounted (missing file, refused path, in use elsewhere), one line each; empty when all went in.</summary>
+    public IReadOnlyList<string> ConfiguredMediaProblems
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return [.. _configuredMediaProblems];
+            }
+        }
+    }
+
+    /// <summary>
+    /// The images the stored configuration names go into the drives (they win over the first-use defaults). Nothing is built here: the paths are
+    /// kept like those of a manual insert, so the next build (power-on or reset, <c>machine_configure apply</c>) puts them in the drives
+    /// (<see cref="ReattachMediaUnsafe"/>). The paths come from a file, so each goes through <see cref="HostFolderPolicy"/> (relative, no <c>..</c>,
+    /// below <see cref="ImageRoot"/>). A missing file or a refusal is logged and listed in <see cref="ConfiguredMediaProblems"/>; it never throws.
+    /// Needs <see cref="MediaLocks.Sync"/> and <c>_sync</c>.
+    /// </summary>
+    private void StageConfiguredMediaUnsafe()
+    {
+        _configuredMediaProblems.Clear();
+        foreach (PcHardwareMapper.ConfiguredImage image in PcHardwareMapper.ConfiguredImages(_configuration))
+        {
+            string? problem = null;
+            try
+            {
+                string path = ImageRoot is null ? throw new HostFolderException("The image directory is unknown.") : HostFolderPolicy.Resolve(ImageRoot, image.Path);
+                problem = !File.Exists(path) ? "image not found" : StageImageUnsafe(image, path);
+            }
+            catch (HostFolderException ex)
+            {
+                problem = ex.Message;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                problem = ex.Message;
+            }
+
+            if (problem is not null)
+            {
+                _configuredMediaProblems.Add($"{image.Point}: {image.Path}: {problem}");
+                LogConfiguredMediaProblem(image.Point, image.Path, problem);
+            }
+        }
+    }
+
+    /// <summary>Claims the file for the drive and keeps its path; returns the reason when the drive cannot have it.</summary>
+    private string? StageImageUnsafe(PcHardwareMapper.ConfiguredImage image, string path)
+    {
+        string slot = image.Point switch { "hd0" => HardDiskSlot, "driveA" => FloppySlot(0), "driveB" => FloppySlot(1), _ => CdRomSlot };
+        if (image.Point == "hd0" && !HasHardDisk) return "the machine has no hard disk controller";
+        if (image.Point == "cd0" && !(Is386 && PcHardwareMapper.HasCdRom(_configuration))) return "the machine has no CD-ROM drive";
+        bool writable = image.Writable && (!new FileInfo(path).IsReadOnly);
+        try
+        {
+            MediaLocks.Claim(this, slot, path, writable);
+        }
+        catch (MediaInUseException) when (writable)
+        {
+            writable = false; // another machine writes it: read only, as the first-use mount does
+            try
+            {
+                MediaLocks.Claim(this, slot, path, writable: false);
+            }
+            catch (MediaInUseException)
+            {
+                return "the file is in use by another drive";
+            }
+        }
+        catch (MediaInUseException)
+        {
+            return "the file is in use by another drive";
+        }
+
+        string full = Path.GetFullPath(path);
+        switch (image.Point)
+        {
+            case "hd0":
+                _hardDiskPath = full;
+                _hardDiskWritable = writable;
+                _ = _hostFolders.Remove("hd0");
+                break;
+            case "driveA":
+            case "driveB":
+                int drive = image.Point == "driveA" ? 0 : 1;
+                _floppyPaths[drive] = full;
+                _floppyWritable[drive] = writable;
+                break;
+            default:
+                _cdPath = full;
+                break;
+        }
+
+        return null;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Configured image for {Point} not mounted ({Path}): {Reason}")]
+    private partial void LogConfiguredMediaProblem(string point, string path, string reason);
+
     /// <summary>After a build the drives hold the same media again, as a power cycle does not eject a disk.</summary>
     private void ReattachMediaUnsafe()
     {

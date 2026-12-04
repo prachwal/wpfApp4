@@ -330,6 +330,8 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
 
     public IReadOnlyList<string> HostFolderConflicts => _session.HostFolderConflicts;
 
+    public IReadOnlyList<string> ConfiguredMediaProblems => _session.ConfiguredMediaProblems;
+
     /// <summary>The consent box and its status line show only when the configuration has a host folder.</summary>
     public bool ShowsHostFolder => _session.HostFolderStatus != PcEmulatorSession.HostFolderNone;
 

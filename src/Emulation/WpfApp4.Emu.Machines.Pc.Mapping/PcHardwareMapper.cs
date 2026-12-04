@@ -245,6 +245,22 @@ public static class PcHardwareMapper
     public static string? FloppyAImage(MachineConfiguration configuration) =>
         Attachment(configuration, FloppyControllers, "driveA") is { } a ? Setting(a, "image") ?? configuration.FloppyAImage : null;
 
+    /// <summary>An image the configuration names for a drive: <c>Point</c> is hd0, driveA, driveB or cd0; <c>Path</c> as stored (relative to the image directory, not checked here); <c>Writable</c> from the <c>writable</c> setting (a CD never is).</summary>
+    public readonly record struct ConfiguredImage(string Point, string Path, bool Writable);
+
+    /// <summary>The images the configuration puts in the drives (hd0 <c>hdd-image</c>, driveA, driveB, cd0 <c>cdrom-image</c>); the session mounts them, the paths are checked there.</summary>
+    public static IReadOnlyList<ConfiguredImage> ConfiguredImages(MachineConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        List<ConfiguredImage> images = [];
+        static bool On(PlacedAttachment? a) => a is not null && string.Equals(Setting(a, "writable"), "true", StringComparison.OrdinalIgnoreCase);
+        if (HardDiskImage(configuration) is { } disk) images.Add(new("hd0", disk, On(Attachment(configuration, DiskCards, "hd0"))));
+        if (FloppyAImage(configuration) is { } a) images.Add(new("driveA", a, On(Attachment(configuration, FloppyControllers, "driveA"))));
+        if (Attachment(configuration, FloppyControllers, "driveB") is { } b && Setting(b, "image") is { } bImage) images.Add(new("driveB", bImage, On(b)));
+        if (Attached(configuration, DiskCards, "cd0", AttachmentIds.CdRomImage) is { } cd && Setting(cd, "image") is { } cdImage) images.Add(new("cd0", cdImage, false));
+        return images;
+    }
+
     /// <summary>Gaps (see <see cref="PcMappingGaps"/>) for a configuration; empty when the records express everything.</summary>
     public static IReadOnlyList<string> Gaps(MachineConfiguration configuration, BoardSpec board)
     {

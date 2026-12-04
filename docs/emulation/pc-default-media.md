@@ -21,3 +21,9 @@ Folder per board (`PcEmulatorSession.ImageFolderKey`, then `ImageLibrary.Machine
 PS/2 shares the `ibm-pc-5150` folder because `ImageLibrary.MachineFolder` already maps those boards there (their disks are DOS images for the same 8086/286 class); a dedicated `ibm-ps2-*` folder would need a new alias. The `generic-pc-8088/8086/286` folders have no board in the catalog yet, so nothing reads them. `ibm-pc-5170` holds only games images and is not read.
 
 Tests: `PcDefaultMediaTests` (fake images in temporary folders).
+
+## Images named by a configuration (preset, `machine_configure`, saved copy)
+
+`PcEmulatorSession.SetConfiguration` (also used when a copy starts with a saved configuration) puts the images the configuration names in the drives: `hd0` `hdd-image` (`image`, `writable`), `driveA` / `driveB` (`image`, `writable`), `cd0` `cdrom-image` (`image`, always read only). They win over the first-use defaults above (`MountFirstUseMedia` skips a drive that already has a path). Nothing is built at that moment: the paths are kept like a manual insert and the drives take them at the next build (power-on, reset, `machine_configure apply`).
+
+Paths are untrusted (they come from a file): each one goes through `HostFolderPolicy.Resolve(ImageRoot, path)` (relative, no `..`, no drive, below the image directory, links checked). `writable` is the string `true`; absent means read only. A file another machine writes is mounted read only. A missing file or a refused path never throws: it is logged (warning) and listed in the MCP state as `hostFolder.mediaProblems` (`"hd0: generic-pc-8088/x.img: image not found"`). Tests: `PcConfiguredMediaTests`.
