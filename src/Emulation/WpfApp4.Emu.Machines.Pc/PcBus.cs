@@ -1,5 +1,6 @@
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Cpu.I8086;
+using WpfApp4.Emu.Cpu.I8086.Fpu;
 using WpfApp4.Emu.Devices.Crtc;
 using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Devices.Cassette;
@@ -53,6 +54,12 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     private readonly byte[]? _xtIdeRom;
     private readonly uint _xtIdeRomAddress;
     private Cpu8086? _cpu;
+    private ICoprocessor8087? _fpu;
+    // Zegar CPU maszyny. Układy (PIT, PPI, CRTC, UART, karty dźwiękowe) liczą na zegarze bazowym IBM PC 4,77 MHz (PcMachine.ClockHz),
+    // więc przy innym zegarze CPU (PS/2 25/30: 8 MHz) Advance przelicza takty wymierną skalą, jak AtBus. Przy 4,77 MHz skala jest wyłączona.
+    private readonly long _cpuClockHz;
+    private readonly bool _scaleClock;
+    private long _pcClockRemainder;
     private long _cgaClockRemainder;
     private long _mdaClockRemainder;
     // CRTC są widoczne tylko przez porty, więc ich takty zbieramy i nadrabiamy przy dostępie CPU do portu.
@@ -66,8 +73,9 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         bool egaAdapterPresent = false, ReadOnlySpan<byte> egaBiosRom = default, bool xtIdePresent = false,
         ReadOnlySpan<byte> xtIdeRom = default, int xtIdeRomAddress = 0xC8000, bool adLibPresent = false, bool soundBlasterPresent = false,
         bool covoxPresent = false, bool lpt1Present = false, bool gameJoystickPresent = false, bool com1Present = false, bool serialMousePresent = false,
-        bool lptPrinterPresent = false, bool vgaAdapterPresent = false)
+        bool lptPrinterPresent = false, bool vgaAdapterPresent = false, long cpuClockHz = PcMachine.ClockHz, bool atCompatibleFdc = false)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(cpuClockHz);
         if (vgaAdapterPresent && !egaAdapterPresent) throw new ArgumentException("Karta VGA zastępuje EGA; wymaga egaAdapterPresent.", nameof(vgaAdapterPresent));
         if (covoxPresent && lptPrinterPresent) throw new ArgumentException("Covox i drukarka LPT1 dzielą jeden port 378h; wybierz jedno.");
         if (serialMousePresent && !com1Present) throw new ArgumentException("Mysz szeregowa wymaga COM1.", nameof(serialMousePresent));
@@ -80,6 +88,8 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
             if (egaBiosRom.Length != 0x8000) throw new ArgumentException("Option ROM EGA musi mieć 32 KiB (po dopełnieniu).", nameof(egaBiosRom));
             _egaBiosRom = egaBiosRom.ToArray();
         }
+        _cpuClockHz = cpuClockHz;
+        _scaleClock = cpuClockHz != PcMachine.ClockHz;
         _ram = new byte[ramBytes];
         _bios = bios.ToArray();
         _video = video;
@@ -91,7 +101,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         _mdaAdapterPresent = mdaAdapterPresent;
         _herculesAdapterPresent = herculesAdapterPresent;
         Post = new PostCodePort();
-        Fdc = new Fdc765(new FloppyDma(this, 2), () => _pic.RequestIrq(6), PcMachine.ClockHz, false);
+        Fdc = new Fdc765(new FloppyDma(this, 2), () => _pic.RequestIrq(6), cpuClockHz, atCompatibleFdc);
         MapPorts(Fdc);
         _video.ConfigureHercules(herculesAdapterPresent);
         if (mdaAdapterPresent || herculesAdapterPresent) _video.SelectAdapter(true);
@@ -164,6 +174,11 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     }
 
     public string Name => "IBM PC/XT bus";
+    /// <summary>Zegar CPU w Hz (4 772 727 w IBM PC/XT, 8 MHz w PS/2 Model 25/30).</summary>
+    public long CpuClockHz => _cpuClockHz;
+
+    /// <summary>Podłącza 8087 (tylko do resetu i do decyzji o zapisie stanu; ESC obsługuje CPU).</summary>
+    public void AttachCoprocessor(ICoprocessor8087 fpu) => _fpu = fpu ?? throw new ArgumentNullException(nameof(fpu));
     /// <summary>Kontroler dyskietek 765 (IRQ 6, DMA 2).</summary>
     public Fdc765 Fdc { get; }
     /// <summary>Karta EGA (null, gdy zainstalowano CGA/MDA/Hercules).</summary>
@@ -400,9 +415,10 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
 
     /// <summary>
     /// Czy zestaw da się zapisać: EGA, XT-IDE, karty dźwiękowe, LPT1 i port gier nie mają jeszcze migawki stanu.
-    /// Domyślny IBM PC (CGA, MDA lub Hercules, bez dodatków) ją ma.
+    /// Domyślny IBM PC (CGA, MDA lub Hercules, bez dodatków) ją ma. Zegar CPU inny niż 4,77 MHz (PS/2 25/30) i koprocesor 8087 nie są
+    /// w migawce, więc zapis jest odmawiany (stan niesie tylko resztę skali zegara i nie niesie rejestrów FPU).
     /// </summary>
-    public bool SaveStateSupported => Ega is null && XtIde is null && AdLib is null && SoundBlaster is null && Covox is null && Lpt1 is null && GamePort is null
+    public bool SaveStateSupported => !_scaleClock && _fpu is null && Ega is null && XtIde is null && AdLib is null && SoundBlaster is null && Covox is null && Lpt1 is null && GamePort is null
         && Com1 is null && Cassette is null;
 
     /// <summary>Migawka magistrali i wszystkich układów na niej (bez CPU). Wymaga bezczynnego FDC.</summary>
@@ -459,6 +475,8 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         Ega?.Reset();
         XtIde?.Reset();
         Post.Reset();
+        _pcClockRemainder = 0;
+        _fpu?.Reset();
         SpeakerSound.Reset();
         AdLib?.Reset(); // SB: także DSP (SoundBlaster.Reset)
         Covox?.Reset();
@@ -478,32 +496,43 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         ConfigureCrtc(_mdaCrtc, mono: true);
     }
 
-    /// <summary>Przesuwa urządzenia o <paramref name="cycles"/> taktów zegara 4,77 MHz (zegar CPU IBM PC 5150).</summary>
+    /// <summary>Przesuwa urządzenia o <paramref name="cycles"/> taktów zegara CPU (4,77 MHz w 5150; inny zegar jest skalowany do zegara bazowego 4,77 MHz).</summary>
+    // perf-reviewed 2026-12-04: zegar CPU inny niż 4,77 MHz (PS/2 25/30, 8 MHz) dodaje jedną gałąź na readonly bool; przy 4,77 MHz skala jest pominięta, przy 8 MHz to jedno
+    // mnożenie i dzielenie long, bez alokacji. Pomiar (Release, PcBusTests.Advance_ShouldNotAllocate_WhenCalledInSmallSteps, Advance(6) x 10 M, najlepszy z 5 serii x 5 przebiegów):
+    // 4,77 MHz 336,9 -> 305,9 ms (bez różnicy w granicach szumu), 8 MHz 436,8 ms (nowa ścieżka); Machine.Run 5 M taktów HLT 89,2 -> 91,3 ms (szum 89-95 ms w obu seriach).
     public void Advance(long cycles)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(cycles);
-        _pit.Advance(cycles);
-        _ppi.Advance(cycles);
-        Fdc.Advance(cycles);
-        Ega?.Advance(cycles);
-        XtIde?.Advance(cycles);
-        SpeakerSound.Advance(cycles);
-        AdLib?.Advance(cycles); // SB jest tym samym obiektem
-        Covox?.Advance(cycles);
-        GamePort?.Advance(cycles);
+        var deviceCycles = cycles;
+        if (_scaleClock)
+        {
+            var scaled = cycles * PcMachine.ClockHz + _pcClockRemainder;
+            deviceCycles = scaled / _cpuClockHz;
+            _pcClockRemainder = scaled % _cpuClockHz;
+        }
+
+        _pit.Advance(deviceCycles);
+        _ppi.Advance(deviceCycles);
+        Fdc.Advance(cycles); // FDC dostał zegar CPU w konstruktorze
+        Ega?.Advance(deviceCycles);
+        XtIde?.Advance(deviceCycles);
+        SpeakerSound.Advance(deviceCycles);
+        AdLib?.Advance(deviceCycles); // SB jest tym samym obiektem
+        Covox?.Advance(deviceCycles);
+        GamePort?.Advance(deviceCycles);
         // perf-reviewed 2026-12-03: COM1, mysz i magnetofon to trzy gałęzie null, gdy wyłączone; PcSoundCardsTests (Release, 10 M taktów, karty wyłączone): 1,0 ms / 40 B przed i po.
-        Com1?.Advance(cycles);
-        SerialMouse?.Advance(cycles);
-        Cassette?.Advance(cycles);
+        Com1?.Advance(deviceCycles);
+        SerialMouse?.Advance(deviceCycles);
+        Cassette?.Advance(deviceCycles);
         // CGA: 3 takty znaku na 8 taktów zegara bazowego; MDA: znak 98 kropek przy 18,432 MHz.
-        var cgaClocks = cycles / 8 * 3;
-        var cgaRemainder = _cgaClockRemainder + cycles % 8 * 3;
+        var cgaClocks = deviceCycles / 8 * 3;
+        var cgaRemainder = _cgaClockRemainder + deviceCycles % 8 * 3;
         cgaClocks += cgaRemainder / 8;
         _cgaClockRemainder = cgaRemainder % 8;
         _cgaPendingClocks += cgaClocks;
 
-        var mdaClocks = cycles / PcMachine.ClockHz * MdaCharacterClockHz;
-        var mdaRemainder = _mdaClockRemainder + cycles % PcMachine.ClockHz * MdaCharacterClockHz;
+        var mdaClocks = deviceCycles / PcMachine.ClockHz * MdaCharacterClockHz;
+        var mdaRemainder = _mdaClockRemainder + deviceCycles % PcMachine.ClockHz * MdaCharacterClockHz;
         mdaClocks += mdaRemainder / PcMachine.ClockHz;
         _mdaClockRemainder = mdaRemainder % PcMachine.ClockHz;
         _mdaPendingClocks += mdaClocks;

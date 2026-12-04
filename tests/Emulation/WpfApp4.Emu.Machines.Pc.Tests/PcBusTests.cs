@@ -121,4 +121,33 @@ public sealed class PcBusTests(ITestOutputHelper output)
         output.WriteLine($"PcBus.Advance: 10 M taktów w {stopwatch.Elapsed.TotalMilliseconds:F1} ms, alokacje {bytes} B");
         bytes.Should().Be(0);
     }
+
+    [Theory]
+    [Trait("Category", "Performance")]
+    [InlineData(PcMachine.ClockHz)]
+    [InlineData(8_000_000L)]
+    public void Advance_ShouldNotAllocate_WhenCalledInSmallSteps(long clockHz)
+    {
+        // The per-instruction pattern of Machine.Run: many calls of a few cycles each. Best of five, same method for every clock.
+        var bios = new byte[0x10000];
+        Array.Fill(bios, (byte)0xF4);
+        var bus = (PcBus)PcMachine.Create(new MachineProfile(PcMachine.ProfileName, "8086", clockHz, [], [], []), bios).Machine.Bus;
+        for (var index = 0; index < 1_000_000; index++) bus.Advance(6);
+
+        var best = double.MaxValue;
+        var bytes = long.MaxValue;
+        var stopwatch = new Stopwatch();
+        for (var run = 0; run < 5; run++)
+        {
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            stopwatch.Restart();
+            for (var index = 0; index < 10_000_000; index++) bus.Advance(6);
+            stopwatch.Stop();
+            bytes = Math.Min(bytes, GC.GetAllocatedBytesForCurrentThread() - allocated);
+            best = Math.Min(best, stopwatch.Elapsed.TotalMilliseconds);
+        }
+
+        output.WriteLine($"PcBus.Advance(6) x 10 M @ {clockHz} Hz: najlepszy z 5 = {best:F1} ms, alokacje {bytes} B");
+        bytes.Should().Be(0);
+    }
 }

@@ -1,5 +1,6 @@
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Cpu.I8086;
+using WpfApp4.Emu.Cpu.I8086.Fpu;
 using WpfApp4.Emu.Devices.Cassette;
 using WpfApp4.Emu.Devices.Crtc;
 using WpfApp4.Emu.Devices.Fdc;
@@ -12,9 +13,10 @@ namespace WpfApp4.Emu.Machines.Pc;
 public static class PcMachine
 {
     public const string ProfileName = "ibm-pc-5150";
+    /// <summary>Zegar IBM PC 5150 i zegar bazowy układów (PIT, PPI, CRTC, UART). Inny zegar CPU (PS/2 25/30: 8 MHz) ustawia profil.</summary>
     public const long ClockHz = 4_772_727;
 
-    /// <summary>Składa IBM PC 5150 (8088 przy 4,77 MHz) z podanym BIOS-em (8 KiB GLaBIOS, 40 KiB lub 64 KiB).</summary>
+    /// <summary>Składa IBM PC 5150 (8088 przy 4,77 MHz) albo PS/2 25/30 (8086 przy zegarze profilu) z podanym BIOS-em (8 KiB GLaBIOS, 40 KiB lub 64 KiB).</summary>
     /// <param name="egaOptionRom">Opcjonalny option ROM EGA (sygnatura 55 AA, 512 B–32 KiB), mapowany pod C0000h; wymaga <see cref="PcHardware.EgaAdapter"/>.</param>
     /// <param name="xtIdeRom">Opcjonalny option ROM XT-IDE (do 8 KiB, pod adresem z <see cref="PcHardware.XtIdeRomAddress"/>); wymaga <see cref="PcHardware.XtIde"/>.</param>
     public static BuiltMachine Create(MachineProfile profile, ReadOnlyMemory<byte> bios, PcHardware? hardware = null, ReadOnlyMemory<byte> egaOptionRom = default,
@@ -24,8 +26,9 @@ public static class PcMachine
         hardware ??= PcHardware.Full;
         if (!string.Equals(profile.Cpu, "8086", StringComparison.OrdinalIgnoreCase))
             throw new ProfileException($"Profil '{profile.Name}' IBM PC 5150 wymaga CPU 8086.");
-        if (profile.CpuClockHz != ClockHz)
-            throw new ProfileException($"Profil '{profile.Name}' wymaga CpuClockHz={ClockHz}.");
+        if (profile.CpuClockHz <= 0)
+            throw new ProfileException($"Profil '{profile.Name}' wymaga dodatniego CpuClockHz.");
+        var cpuClockHz = profile.CpuClockHz;
         var egaRom = egaOptionRom.IsEmpty ? null : MapEgaOptionRom(egaOptionRom.Span, hardware.EgaAdapter);
         if (!xtIdeRom.IsEmpty && !hardware.XtIde) throw new ProfileException("Option ROM XT-IDE wymaga zainstalowanej karty XT-IDE.");
 
@@ -37,7 +40,7 @@ public static class PcMachine
         var mdaCrtc = new Crtc6545();
         var bus = new PcBus(MapBiosImage(bios.Span), video, pic, pit, ppi, cgaCrtc, mdaCrtc, hardware.RamKb * 1024, hardware.MdaAdapter, hardware.HerculesAdapter,
             hardware.EgaAdapter, egaRom ?? default, hardware.XtIde, xtIdeRom.Span, hardware.XtIdeRomAddress, hardware.AdLib, hardware.SoundBlaster,
-            hardware.Covox, hardware.Lpt1, hardware.GameJoystick, hardware.Com1, hardware.SerialMouse, hardware.LptPrinter, vgaAdapterPresent: hardware.VgaAdapter);
+            hardware.Covox, hardware.Lpt1, hardware.GameJoystick, hardware.Com1, hardware.SerialMouse, hardware.LptPrinter, vgaAdapterPresent: hardware.VgaAdapter, cpuClockHz: cpuClockHz, atCompatibleFdc: hardware.AtCompatibleFdc);
         // Magnetofon: silnik to PB3 portu 61h (0 = włączony), dane wejściowe to PC4, a dane wyjściowe to wyjście kanału 2 PIT
         // (wzór: wpf-app PcMachine.cs:63). Taśma liczy od zegara 4,77 MHz, tak jak magistrala.
         if (hardware.Cassette)
@@ -45,9 +48,15 @@ public static class PcMachine
         // IBM PC 5150 ma 8088 (8-bitowa magistrala); model prefetch włączany flagą ExactTiming.
         var cpu = new Cpu8086(bus, bus, is8088: true, exactTimingEnabled: hardware.ExactTiming);
         bus.AttachCpu(cpu);
+        if (hardware.Coprocessor)
+        {
+            var fpu = new Fpu8087(new Fpu8087State(), bus, cpu);
+            cpu.AttachCoprocessor(fpu);
+            bus.AttachCoprocessor(fpu);
+        }
         var speaker = bus.Speaker;
         // Magistrala jest jedynym IAudioStreamSource maszyny: sumuje głośniczek, AdLib/SB i Covox.
-        var machine = new Machine(cpu, bus, [bus], new MachineTiming(ClockHz), continueWhenHalted: true);
+        var machine = new Machine(cpu, bus, [bus], new MachineTiming(cpuClockHz), continueWhenHalted: true);
 
         IFloppyDrive[] drives = hardware.DriveB
             ? [MakeDrive("A"), MakeDrive("B")]
@@ -79,9 +88,10 @@ public static class PcMachine
         return new BuiltMachine(machine, devices);
 
         // Format rozpoznawany po rozmiarze obrazu (160 KB … 1,44 MB). Kontroler XT nie ma rejestru szybkości transmisji,
-        // więc obrazy 720 KB i 1,44 MB działają z czasem 250 kb/s (bez wpływu na dane).
-        FloppyDrive MakeDrive(string label) =>
-            new(bus.Fdc, label == "A" ? 0 : 1, label, FloppyFormats.IbmPc) { DriveStandard = "5,25″ · 360 KB (obrazy 160 KB–1,44 MB)" };
+        // więc obrazy 720 KB i 1,44 MB działają z czasem 250 kb/s (bez wpływu na dane). PS/2 25/30: stacja 3,5″ 720 KB (80 ścieżek).
+        FloppyDrive MakeDrive(string label) => hardware.Floppy35720
+            ? new(bus.Fdc, label == "A" ? 0 : 1, label, FloppyFormats.IbmPcAt) { DriveStandard = "3,5″ · 720 KB" }
+            : new(bus.Fdc, label == "A" ? 0 : 1, label, FloppyFormats.IbmPc) { DriveStandard = "5,25″ · 360 KB (obrazy 160 KB–1,44 MB)" };
     }
 
     private static byte[] MapBiosImage(ReadOnlySpan<byte> image)
