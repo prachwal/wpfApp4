@@ -4,7 +4,7 @@ namespace WpfApp4.Emu.Machines.Pc.Tests;
 
 /// <summary>
 /// T15 stage 2 core: the AT takes its CPU clock from the profile (PS/2 286: 10 MHz) with COM1 and the mouse on the 4.77 MHz base clock, the
-/// optional LPT1, and System Control Port A (92h: bit 1 = A20, bit 0 = fast reset; IBM PS/2 Technical Reference), which only PS/2 boards have.
+/// optional LPT1, and System Control Port A (92h: bit 1 = A20, bit 0 = hot reset latch; IBM PS/2 Model 50 Technical Reference, System Control Port A, rys. 3-25), which only PS/2 boards have.
 /// </summary>
 public sealed class PcAtClockAndSystemPortTests
 {
@@ -119,8 +119,9 @@ public sealed class PcAtClockAndSystemPortTests
         Assert.True(A20Open(bus)); // 92h alone still holds it
     }
 
+    // Source for the Port92 tests: IBM PS/2 Model 50 Technical Reference, System Control Port A, rys. 3-25 (fig. 3-25).
     [Fact]
-    public void Port92_BitZero_PulsesAFastReset_AndReadsBackZero()
+    public void Port92_BitZero_PulsesOnA0To1Write_AndTheLatchStaysOneUntilWrittenZeroOrSystemReset()
     {
         var bus = (AtBus)Build(Ps2Clock, new PcAtHardware(SystemControlPortA: true)).Machine.Bus;
         var resets = 0;
@@ -129,9 +130,32 @@ public sealed class PcAtClockAndSystemPortTests
         bus.Out(0x92, 0x02);
         Assert.Equal(0, resets);
         bus.Out(0x92, 0x03);
-
         Assert.Equal(1, resets);
-        Assert.Equal(0x02, bus.In(0x92) & 0x03); // A20 stays as written, the reset bit reads 0
+        Assert.Equal(0x03, bus.In(0x92)); // the latch stays 1 and A20 is kept (the hot reset resets only the CPU)
+
+        bus.Out(0x92, 0x03); // 1->1 is no new edge
+        Assert.Equal(1, resets);
+
+        bus.Out(0x92, 0x02); // a write of 0 clears the latch
+        Assert.Equal(0x02, bus.In(0x92));
+        bus.Out(0x92, 0x03);
+        Assert.Equal(2, resets);
+
+        bus.Reset(); // a system reset clears the latch
+        Assert.Equal(0x00, bus.In(0x92));
+    }
+
+    [Fact]
+    public void Port92_LightsLatch_WatchdogAndReservedBitsReadZero_LockLatchIsNotClearedByWrites()
+    {
+        var bus = (AtBus)Build(Ps2Clock, new PcAtHardware(SystemControlPortA: true)).Machine.Bus;
+        Assert.Equal(0x00, bus.In(0x92));
+
+        bus.Out(0x92, 0xFC); // bits 7,6,5,4,3,2 and nothing else
+        Assert.Equal(0xC8, bus.In(0x92)); // 7,6 lights and 3 lock latch only; 5,4 (watchdog read only) and 2 read 0
+
+        bus.Out(0x92, 0x00);
+        Assert.Equal(0x08, bus.In(0x92)); // lights cleared, the lock latch stays (power-on reset only)
     }
 
     [Fact]

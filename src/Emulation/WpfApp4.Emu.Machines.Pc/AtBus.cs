@@ -363,12 +363,18 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
                 break;
             case 0x20 or 0x21 or 0xA0 or 0xA1: InterruptController.Out(port, value); break;
             case <= 0x0F or >= 0x80 and <= 0x8F or >= 0xC0 and <= 0xDF: Dma.Out(port, value); break;
-            // IBM PS/2 Technical Reference, "System Control Port A" (hex 0092), PS/2 boards only (the 5170 has no such port): bit 1 = alternate
-            // gate A20 (ORed here with the 8042 output port, see A20Enabled), bit 0 = alternate hot reset, a pulse that resets the CPU and
-            // always reads back 0. The other bits are kept as a plain latch (the lights, the password latch and the watchdog bit are not modelled).
+            // IBM PS/2 Model 50 Technical Reference, System Control Port A (hex 0092), fig. 3-25; PS/2 boards only (the 5170 has no such port):
+            // bits 7,6 = fixed-disk lights (latch, 0 after reset), bit 5 and 2 reserved (0), bit 4 = watchdog timeout (read only, not modelled: 0),
+            // bit 3 = security lock latch (once set it is cleared only by a power-on reset, never by a write or by the hot reset),
+            // bit 1 = alternate gate A20 (0 after reset; ORed here with the 8042 output port, see A20Enabled),
+            // bit 0 = alternate hot reset: a 0->1 write pulses a CPU reset (only the CPU, the bus is not reset, so A20 is kept), the latch STAYS 1
+            // after that reset and reads back (POST: 0 = cold start, 1 = return from protected mode); a system reset (Reset) or a write of 0 clears it.
+            // The figure does not say whether the hot reset clears A20; the current behaviour (CPU-only reset, A20 kept) is retained.
+            // Reset() cannot tell a power-on from a reset button, so it clears bit 3 too (documented gap).
             case 0x92 when _systemControlPortAPresent:
-                _systemControlPortA = (byte)(value & 0xFE);
-                if ((value & 1) != 0) ResetRequested?.Invoke();
+                var pulse = (value & 1) != 0 && (_systemControlPortA & 1) == 0;
+                _systemControlPortA = (byte)((value & 0xC3) | (_systemControlPortA & 0x08) | (value & 0x08));
+                if (pulse) ResetRequested?.Invoke();
                 break;
             case >= 0x378 and <= 0x37A when Lpt1 is not null: Lpt1.Out(port, value); break;
             case var _ when _adLibPorts is not null && Handles(_adLibPorts, port): AdLib!.Out(port, value); break;
