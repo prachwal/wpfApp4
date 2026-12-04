@@ -41,3 +41,6 @@ artifacts/
 samples/
 
 __pycache__/
+
+# mcgatest build output (build.sh writes outside the repo by default)
+tools/mcgatest/out/
