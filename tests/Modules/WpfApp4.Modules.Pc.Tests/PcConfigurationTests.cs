@@ -312,6 +312,41 @@ public sealed class PcConfigurationTests : IDisposable
         Assert.Equal("Pc_Unavailable_NoFreeSlot", session.UnavailableKey("adlib", true));
     }
 
+    [Fact]
+    public void InsertHardDisk_WhenResetPendingAfterAddingController_ReturnsFalseWithoutThrowing()
+    {
+        PcEmulatorSession session = Session();
+        _ = session.StepFrame();
+        Assert.NotNull(session.ActiveConfiguration);
+
+        MachineConfiguration withHdc = PcModuleConfigurations.FindBasic("pc5150-cga")! with
+        {
+            Components = [.. PcModuleConfigurations.FindBasic("pc5150-cga")!.Components, new PlacedComponent(CardIds.Hdc, "slot3")],
+        };
+        Assert.True(session.SetConfiguration(withHdc));
+        Assert.True(session.HasHardDisk);
+
+        string tempImg = Path.Combine(Path.GetTempPath(), $"wpfapp4-hdd-{Guid.NewGuid():N}.img");
+        try
+        {
+            File.WriteAllBytes(tempImg, new byte[306 * 4 * 17 * 512]);
+            Assert.False(session.InsertHardDisk(tempImg, writable: false));
+            Assert.Equal(PcEmulatorSession.ErrorNoHardDisk, session.LastError);
+
+            session.Reset();
+            Assert.True(session.InsertHardDisk(tempImg, writable: false));
+            Assert.Null(session.LastError);
+        }
+        finally
+        {
+            session.EjectHardDisk();
+            if (File.Exists(tempImg))
+            {
+                File.Delete(tempImg);
+            }
+        }
+    }
+
     private static string? FindLocalRom(string relative)
     {
         for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)

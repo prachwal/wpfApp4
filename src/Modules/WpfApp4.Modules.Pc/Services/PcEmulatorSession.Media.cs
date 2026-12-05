@@ -366,10 +366,16 @@ public sealed partial class PcEmulatorSession
                 return false;
             }
 
+            if (_build?.HardDisk is not { } hardDisk)
+            {
+                LastError = ErrorNoHardDisk; // the running machine was built before the controller was added: it needs a reset
+                return false;
+            }
+
             try
             {
                 MediaLocks.Claim(this, HardDiskSlot, filePath, writable);
-                _build!.HardDisk!.Insert(filePath, writable);
+                hardDisk.Insert(filePath, writable);
                 _hardDiskPath = Path.GetFullPath(filePath);
                 _hardDiskWritable = writable;
                 _ = _hostFolders.Remove("hd0"); // the image replaced a shared folder on C:

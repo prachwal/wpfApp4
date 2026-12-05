@@ -28,8 +28,11 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     private readonly ExpansionSet<PcViewModel> _expansions;
     private readonly IUserSettingsService _settings;
     private readonly WinMmPcmPlayer _audioPlayer;
+    private readonly PcProfileMediaStore _profileMedia;
     private string? _hardDiskError;
     private string? _cdRomError;
+    private string _lastProfileId;
+    private bool _restoringProfileMedia;
 
     /// <summary>Scan code of the key held down on the screen (0 when none); released with the key or when the screen loses focus.</summary>
     private byte _heldScanCode;
@@ -40,10 +43,12 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
 
     public PcViewModel(PcEmulatorSession session, IUserSettingsService userSettingsService, ILocalizationService localizationService,
-        IEnumerable<ISerialPeripheralFactory>? serialDevices = null)
+        IEnumerable<ISerialPeripheralFactory>? serialDevices = null, PcProfileMediaStore? profileMedia = null)
         : base(session, userSettingsService, localizationService, PcExpansions.MachineId, "Nav_Pc", "0000")
     {
         _session = session;
+        _profileMedia = profileMedia ?? new PcProfileMediaStore();
+        _lastProfileId = session.SelectedProfileId;
         session.ImageRoot = ImageLibrary.Discover().RootDirectory;
         _settings = userSettingsService;
         SerialLink serialLink = new(serialDevices ?? []);
@@ -83,6 +88,12 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
 
     private void OnSessionConfigurationChanged(object? sender, EventArgs e)
     {
+        if (!_restoringProfileMedia && !string.Equals(_lastProfileId, _session.SelectedProfileId, StringComparison.OrdinalIgnoreCase))
+        {
+            _lastProfileId = _session.SelectedProfileId;
+            _ = RestoreSavedHardDisk();
+        }
+
         OnPropertyChanged(nameof(Configuration));
         OnMachineTick();
     }
@@ -150,9 +161,41 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     public void MountFirstUseMedia()
     {
         string directory = ImageLibrary.Discover().MachineDirectory(_session.ImageFolderKey);
-        _ = _session.MountDefaultHardDisk(directory);
+        if (!RestoreSavedHardDisk())
+        {
+            _ = _session.MountDefaultHardDisk(directory);
+        }
         _ = _session.MountDefaultFloppy(directory);
         _ = _session.MountDefaultCdRom(directory);
+    }
+
+    private bool RestoreSavedHardDisk()
+    {
+        if (_restoringProfileMedia || _profileMedia.GetHardDisk(_session.SelectedProfileId) is not { } saved || !File.Exists(saved.HardDiskPath))
+        {
+            return false;
+        }
+
+        _restoringProfileMedia = true;
+        try
+        {
+            if (!_session.HasHardDisk && !_session.IsAt)
+            {
+                _ = SetExpansionAttached(CardIds.Hdc, true);
+            }
+
+            if (!_session.HasHardDisk)
+            {
+                return false;
+            }
+
+            return _session.InsertHardDisk(saved.HardDiskPath, saved.Writable)
+                || (saved.Writable && _session.InsertHardDisk(saved.HardDiskPath, writable: false));
+        }
+        finally
+        {
+            _restoringProfileMedia = false;
+        }
     }
 
     public bool HasAdLib => _session.HasAdLib;
@@ -480,6 +523,11 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     public bool InsertHardDisk(string filePath, bool writable)
     {
         bool inserted = _session.InsertHardDisk(filePath, writable);
+        if (inserted && !_restoringProfileMedia)
+        {
+            _profileMedia.SetHardDisk(_session.SelectedProfileId, filePath, writable);
+        }
+
         _hardDiskError = inserted ? null : DescribeError(_session.LastError, filePath);
         StatusMessage = _hardDiskError ?? string.Empty;
         OnMachineTick();
@@ -489,6 +537,11 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     public bool EjectHardDisk()
     {
         _ = _session.EjectHardDisk();
+        if (!_restoringProfileMedia)
+        {
+            _profileMedia.SetHardDisk(_session.SelectedProfileId, null, false);
+        }
+
         _hardDiskError = null;
         StatusMessage = string.Empty;
         OnMachineTick();
