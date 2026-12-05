@@ -10,10 +10,10 @@ Braki potwierdzone przeszukaniem kodu wpfApp4 w T00.06; ścieżki źródłowe s�
 ## Funkcje
 
 - [x] **T20.01** Wybór partycji dysku twardego (MBR 1–4). — _dowód: Wybór partycji MBR 1–4 w module Media; testy MediaBrowserControllerTests. Commit c1ba7a1._
-- [ ] **T20.02** Przeciągnij i upuść obraz.
+- [x] **T20.02** Przeciągnij i upuść obraz. — _dowód: FileDropBehavior + DropFilesCommand sprawdzone testem STA FileDropBehavior_And_DropFilesCommand_OpenDroppedImage w MediaViewModelTests (AllowDrop ustawiane przez dependency property, otwarcie upuszczonego pliku obrazu)._
 - [x] **T20.03** Mapa sektorów z podglądem i hex wybranego sektora. — _dowód: SectorMapControl i hex sektora; na żywo przez MCP media_browser otwarto syntetyczny D64 i odczytano hex sektora. Interfejs graficzny mapy nie był oglądany na ekranie._
-- [ ] **T20.04** Oś czasu taśmy.
-- [ ] **T20.05** Zamontowanie i uruchomienie programu PRG w emulatorze C64 (przez kontrakt, bez zależności modułu od modułu).
+- [x] **T20.04** Oś czasu taśmy. — _dowód: TapeTimelineControl w widoku Media + weryfikacja przez MCP media_browser na syntetycznym pliku TAP (format: TAP, segmentCount: 3, segment index 1 wybrany poprawnie)._
+- [x] **T20.05** Zamontowanie i uruchomienie programu PRG w emulatorze C64 (przez kontrakt, bez zależności modułu od modułu). — _dowód: W działającej aplikacji przez MCP (wpfapp4-runtime): uruchomiony C64, otwarty obraz T64 z BASIC PRG (10 PRINT "HI") w media_browser, mount_program i run_program, zrzut ekranu C64 potwierdza wykonanie LOAD"*",8,1, RUN i wypisanie "HI" oraz READY._
 
 ## Zamknięcie
 

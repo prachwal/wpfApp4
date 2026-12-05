@@ -104,4 +104,54 @@ public sealed class MediaViewModelTests
         Assert.Single(vm.Entries);
         Assert.Equal("HELLO RETRO", vm.PreviewText);
     }
+
+    [Fact]
+    public void FileDropBehavior_And_DropFilesCommand_OpenDroppedImage()
+    {
+        Exception? threadError = null;
+        Thread sta = new(() =>
+        {
+            try
+            {
+                MediaFormatRegistry registry = new([new D64MediaFormat(), new CustomDummyFormat()]);
+                MediaViewModel vm = new(registry, new StubLocalizationService(), new NoProgramMounts());
+                System.Windows.Controls.Border target = new();
+                Assert.False(target.AllowDrop);
+
+                Behaviors.FileDropBehavior.SetDropCommand(target, vm.DropFilesCommand);
+                Assert.True(target.AllowDrop);
+                Assert.Same(vm.DropFilesCommand, Behaviors.FileDropBehavior.GetDropCommand(target));
+
+                string tempDmy = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"wpfapp4-drop-{Guid.NewGuid():N}.dmy");
+                try
+                {
+                    System.IO.File.WriteAllBytes(tempDmy, "HELLO RETRO"u8.ToArray());
+                    vm.DropFilesCommand.Execute(new[] { tempDmy });
+
+                    Assert.True(vm.HasImage);
+                    Assert.Single(vm.Entries);
+                    Assert.Equal("HELLO RETRO", vm.PreviewText);
+                }
+                finally
+                {
+                    if (System.IO.File.Exists(tempDmy))
+                    {
+                        System.IO.File.Delete(tempDmy);
+                    }
+                }
+
+                Behaviors.FileDropBehavior.SetDropCommand(target, null);
+                Assert.False(target.AllowDrop);
+            }
+            catch (Exception ex)
+            {
+                threadError = ex;
+            }
+        });
+        sta.SetApartmentState(ApartmentState.STA);
+        sta.Start();
+        sta.Join();
+
+        Assert.Null(threadError);
+    }
 }
