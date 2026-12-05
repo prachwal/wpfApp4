@@ -1,8 +1,5 @@
 namespace WpfApp4.Emu.Devices.Fdc;
 
-/// <summary>Stan lampki napędu (dyskietki lub dysku twardego).</summary>
-public enum DriveActivity { Idle, Read, Write }
-
 /// <summary>Standard fizycznego formatu dyskietki. Niezależny od maszyny — napęd deklaruje, które formaty przyjmuje.</summary>
 public sealed record FloppyFormat(string Id, string Name, DiskGeometry Geometry, string Extensions = "*.img;*.ima;*.dsk;*.raw;*.bin", long? ImageSizeOverride = null)
 {

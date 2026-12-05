@@ -3,6 +3,9 @@ using System.Text.RegularExpressions;
 using System.Windows.Input;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Configuration;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
+using WpfApp4.Emu.Abstractions.Serial;
+using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Machines.Pc.Configuration;
 using WpfApp4.Modules.Pc.Services;
 using WpfApp4.Services;
@@ -24,7 +27,11 @@ public sealed class PcViewModelTests : IDisposable
         string bios = Path.Combine(_folder, "bios.rom");
         File.WriteAllBytes(bios, PcEmulatorSessionTests.TestBios(PcEmulatorSessionTests.WriteHello));
         _session = new PcEmulatorSession(name => name == PcEmulatorSession.BiosFile ? bios : null);
-        _vm = new PcViewModel(_session, _settings, new StubLocalizationService());
+        _vm = new PcViewModel(
+            _session,
+            _settings,
+            new StubLocalizationService(),
+            profileMedia: new PcProfileMediaStore(Path.Combine(_folder, "pc-profile-media.json")));
         _ = _vm.Start();
     }
 
@@ -172,6 +179,211 @@ public sealed class PcViewModelTests : IDisposable
         Assert.Equal(0x3B, PcKeyboardMap.ScanCode(Key.F1));
         Assert.Equal(0x44, PcKeyboardMap.ScanCode(Key.F10));
         Assert.Equal(0, PcKeyboardMap.ScanCode(Key.F11));
+    }
+
+    [Theory]
+    [InlineData("pc5170-ega")]
+    [InlineData("pc386-vga")]
+    public void AtAnd386Profiles_HaveBuiltInHardDisk_AndDisallowXtIdeToggle(string profileId)
+    {
+        Assert.False(_vm.HasHardDisk);
+        Assert.False(_vm.HasXtIde);
+        Assert.True(_vm.CanToggleXtIde);
+
+        Assert.True(_vm.SelectProfile(profileId));
+
+        Assert.True(_vm.HasHardDisk);
+        Assert.False(_vm.HasXtIde);
+        Assert.False(_vm.CanToggleXtIde);
+    }
+
+    [Fact]
+    public void DriveActivity_UpdatesOnTickWhenSessionActivityChanges_AndStaysIdleWhenUnchanged()
+    {
+        // Turn on FDC motor A (0x3F2 <- 0x1C), trigger XT-IDE write (0x30E <- 0x30),
+        // spin ~1.1M cycles (past XT-IDE hold time), then turn off motor A (0x3F2 <- 0x0C) and HLT.
+        byte[] activityBios =
+        [
+            0xBA, 0xF2, 0x03, // MOV DX, 03F2h
+            0xB0, 0x1C,       // MOV AL, 1Ch
+            0xEE,             // OUT DX, AL
+            0xBA, 0x0E, 0x03, // MOV DX, 030Eh
+            0xB0, 0x30,       // MOV AL, 30h
+            0xEE,             // OUT DX, AL
+            0xB9, 0xFF, 0xFF, // MOV CX, FFFFh
+            0xE2, 0xFE,       // LOOP $
+            0xBA, 0xF2, 0x03, // MOV DX, 03F2h
+            0xB0, 0x0C,       // MOV AL, 0Ch
+            0xEE,             // OUT DX, AL
+            0xF4,             // HLT
+        ];
+        string bios = Path.Combine(_folder, "activity-bios.rom");
+        File.WriteAllBytes(bios, PcEmulatorSessionTests.TestBios(activityBios));
+        using PcEmulatorSession session = new(name => name == PcEmulatorSession.BiosFile ? bios : null);
+        using PcViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService());
+        Assert.True(vm.SetExpansionAttached("hdc", true));
+        string hdd = Path.Combine(_folder, "activity.img");
+        File.WriteAllBytes(hdd, new byte[2064384]);
+        Assert.True(vm.InsertHardDisk(hdd, writable: true));
+        Assert.True(vm.Start());
+
+        Assert.Equal(DriveActivity.Idle, vm.FloppyAActivity);
+        Assert.Equal(DriveActivity.Idle, vm.HardDiskActivity);
+
+        vm.StepSingleFrame();
+
+        Assert.Equal(DriveActivity.Read, vm.FloppyAActivity);
+        Assert.Equal(DriveActivity.Write, vm.HardDiskActivity);
+
+        List<string?> changed = [];
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        vm.StepSingleFrame();
+        Assert.DoesNotContain(nameof(PcViewModel.FloppyAActivity), changed);
+        Assert.DoesNotContain(nameof(PcViewModel.HardDiskActivity), changed);
+
+        for (int i = 0; i < 18; i++)
+        {
+            vm.StepSingleFrame();
+        }
+
+        Assert.Equal(DriveActivity.Idle, vm.FloppyAActivity);
+        Assert.Equal(DriveActivity.Idle, vm.HardDiskActivity);
+
+        changed.Clear();
+        vm.StepSingleFrame();
+        Assert.Equal(DriveActivity.Idle, vm.FloppyAActivity);
+        Assert.Equal(DriveActivity.Idle, vm.HardDiskActivity);
+        Assert.DoesNotContain(nameof(PcViewModel.FloppyAActivity), changed);
+        Assert.DoesNotContain(nameof(PcViewModel.HardDiskActivity), changed);
+    }
+
+    [Fact]
+    public async Task LptPrinter_EnablesPcPrinterPanelAndPrintout_AndTracksOutputFileText()
+    {
+        await _vm.Printout.RefreshAsync();
+        Assert.False(_vm.PcPrinterPanel.IsAvailable);
+        Assert.False(_vm.Printout.IsAvailable);
+
+        Assert.True(_vm.SetExpansionAttached("lpt1-printer", true));
+        await _vm.Printout.RefreshAsync();
+
+        Assert.True(_vm.PcPrinterPanel.IsAvailable);
+        Assert.True(_vm.Printout.IsAvailable);
+
+        string outputPath = Path.Combine(_folder, "lpt1.txt");
+        _vm.SetPrinterOutputFile(outputPath);
+        Assert.Equal($"Pc_PrinterFileAttached:{Path.GetFullPath(outputPath)}", _vm.PrinterOutputFileText);
+
+        _vm.SetPrinterOutputFile(null);
+        Assert.Equal("Pc_PrinterFileNone", _vm.PrinterOutputFileText);
+    }
+
+    [Fact]
+    public void Serial_RefreshesOnMachineTick_WhenCom1FittedWithoutMouseAndPortsTabActive()
+    {
+        TestSerialPeripheral peripheral = new();
+        using PcEmulatorSession session = new(name => name == PcEmulatorSession.BiosFile ? Path.Combine(_folder, "bios.rom") : null);
+        using PcViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService(), [new TestSerialFactory(peripheral)]);
+        Assert.True(vm.Start());
+        Assert.True(vm.SetExpansionAttached("com1", true));
+        Assert.True(vm.HasCom1);
+        Assert.False(vm.HasSerialMouse);
+        Assert.True(vm.Serial.AttachSerialDevice("test-serial"));
+        Assert.Equal("ready", vm.Serial.StatusText);
+
+        // On tab 0 (Media), OnMachineTick does not refresh Serial.
+        peripheral.CurrentStatus = "while-media-tab";
+        vm.StepSingleFrame();
+        Assert.Equal("ready", vm.Serial.StatusText);
+
+        // Switching to tab 2 (Ports & I/O) refreshes Serial immediately, and subsequent ticks refresh it too.
+        vm.ActiveSideTabIndex = 2;
+        Assert.Equal("while-media-tab", vm.Serial.StatusText);
+
+        peripheral.CurrentStatus = "on-ports-tick";
+        vm.StepSingleFrame();
+        Assert.Equal("on-ports-tick", vm.Serial.StatusText);
+    }
+
+    [Fact]
+    public void HardwareEditor_SetsResetPending_AndRevertOrApplyClearsIt()
+    {
+        _vm.StepSingleFrame();
+        Assert.NotNull(_vm.ActiveConfiguration);
+        Assert.False(_vm.ResetPending);
+        Assert.False(_vm.HasAdLib);
+
+        ConfigPaletteItem adlib = _vm.HardwareEditor.Palette.Single(p => p.CardId == "adlib");
+        _vm.HardwareEditor.SelectedPaletteItem = adlib;
+        _vm.HardwareEditor.AddCardCommand.Execute(null);
+
+        Assert.True(_vm.ResetPending);
+        MachineConfiguration activeBeforeRevert = _vm.ActiveConfiguration!;
+
+        _vm.RevertConfigurationCommand.Execute(null);
+
+        Assert.False(_vm.ResetPending);
+        Assert.Same(activeBeforeRevert, _vm.ActiveConfiguration);
+        Assert.False(_vm.HasAdLib);
+
+        _vm.HardwareEditor.SelectedPaletteItem = _vm.HardwareEditor.Palette.Single(p => p.CardId == "adlib");
+        _vm.HardwareEditor.AddCardCommand.Execute(null);
+        Assert.True(_vm.ResetPending);
+
+        _vm.ApplyConfigurationCommand.Execute(null);
+
+        Assert.False(_vm.ResetPending);
+        Assert.True(_vm.HasAdLib);
+        Assert.NotSame(activeBeforeRevert, _vm.ActiveConfiguration);
+    }
+
+    [Fact]
+    public void OnMachineTick_WithNoStateChange_EmitsNoRedundantNotificationsAndKeepsExpansionsInstance()
+    {
+        _vm.StepSingleFrame();
+        IReadOnlyList<EmulatorExpansion> expansionsBefore = _vm.Expansions;
+
+        List<string?> changed = [];
+        _vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        _vm.StepSingleFrame();
+        _vm.StepSingleFrame();
+
+        Assert.DoesNotContain(nameof(PcViewModel.HasCdRom), changed);
+        Assert.DoesNotContain(nameof(PcViewModel.HasNetwork), changed);
+        Assert.DoesNotContain(nameof(PcViewModel.IsFloppyAWritable), changed);
+        Assert.DoesNotContain(nameof(PcViewModel.Expansions), changed);
+        Assert.Same(expansionsBefore, _vm.Expansions);
+    }
+
+    [Fact]
+    public void ShowCommandInput_IsFalse_AndQuickPresetsIncludeNewConfigs()
+    {
+        Assert.False(_vm.ShowCommandInput);
+        string[] presetIds = [.. _vm.HardwareEditor.Presets.Select(p => p.Value)];
+        Assert.Contains("pc-386-vga-sb", presetIds);
+        Assert.Contains("pc-286-ega-adlib", presetIds);
+        Assert.Contains("pc-8086-cga-adlib", presetIds);
+    }
+
+    private sealed class TestSerialPeripheral : ISerialPeripheral
+    {
+        public string CurrentStatus { get; set; } = "ready";
+        public string Status => CurrentStatus;
+        public void Receive(byte value) { }
+        public bool TryRead(out byte value)
+        {
+            value = 0;
+            return false;
+        }
+        public void Dispose() { }
+    }
+
+    private sealed class TestSerialFactory(TestSerialPeripheral peripheral) : ISerialPeripheralFactory
+    {
+        public string Id => "test-serial";
+        public string NameKey => "TestSerial";
+        public ISerialPeripheral Create() => peripheral;
     }
 }
 

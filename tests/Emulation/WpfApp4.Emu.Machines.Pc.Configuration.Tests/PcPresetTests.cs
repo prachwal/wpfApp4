@@ -10,7 +10,7 @@ public sealed class PcPresetTests
     [Fact]
     public void EveryPreset_IsValidWithoutIssues()
     {
-        Assert.Equal(18, PcPresets.All.Count);
+        Assert.Equal(21, PcPresets.All.Count);
 
         foreach (var preset in PcPresets.All)
         {

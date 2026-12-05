@@ -1,0 +1,137 @@
+<UserControl x:Class="WpfApp4.Modules.Pc.Views.PcSidePanelView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:WpfApp4.Controls;assembly=WpfApp4.Abstractions"
+             xmlns:conv="clr-namespace:WpfApp4.Converters;assembly=WpfApp4.Abstractions"
+             xmlns:pcViews="clr-namespace:WpfApp4.Modules.Pc.Views"
+             Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+  <UserControl.Resources>
+    <BooleanToVisibilityConverter x:Key="BoolToVis" />
+    <conv:StringToVisibilityConverter x:Key="StringToVis" />
+    <conv:IntEqualsConverter x:Key="IntEquals" />
+
+    <Style x:Key="SegmentedTabRadioStyle" TargetType="RadioButton">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+      <Setter Property="Padding" Value="8,6" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Border x:Name="TabBorder"
+                    Background="{TemplateBinding Background}"
+                    BorderBrush="Transparent"
+                    BorderThickness="0,0,0,2"
+                    CornerRadius="4"
+                    Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="TabBorder" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+              </Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="TabBorder" Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+                <Setter TargetName="TabBorder" Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </UserControl.Resources>
+
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <!-- Pinned Alert Zone -->
+    <StackPanel Grid.Row="0">
+      <controls:InfoBanner AutomationProperties.AutomationId="PcResetPendingBanner"
+                           Severity="Warning"
+                           Message="{Binding Loc[Pc_ResetPendingBanner]}"
+                           Visibility="{Binding ResetPending, Converter={StaticResource BoolToVis}}"
+                           Margin="0,0,0,8">
+        <controls:InfoBanner.ExtraContent>
+          <WrapPanel>
+            <Button AutomationProperties.AutomationId="PcApplyConfigButton"
+                    Content="{Binding Loc[Pc_ApplyConfig]}"
+                    Command="{Binding ApplyConfigurationCommand}"
+                    Padding="10,4"
+                    Margin="0,0,6,0" />
+            <Button AutomationProperties.AutomationId="PcRevertConfigButton"
+                    Content="{Binding Loc[Pc_RevertConfig]}"
+                    Command="{Binding RevertConfigurationCommand}"
+                    Padding="10,4" />
+          </WrapPanel>
+        </controls:InfoBanner.ExtraContent>
+      </controls:InfoBanner>
+
+      <controls:InfoBanner Severity="Error"
+                           Message="{Binding MachineNoteText}"
+                           MessageAutomationId="PcMachineNoteText"
+                           Visibility="{Binding MachineNoteText, Converter={StaticResource StringToVis}}"
+                           Margin="0,0,0,8" />
+    </StackPanel>
+
+    <!-- 3-Tab Segmented Switcher -->
+    <Border Grid.Row="1"
+            Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
+            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            CornerRadius="6"
+            Padding="3"
+            Margin="0,0,0,10">
+      <UniformGrid Columns="3">
+        <RadioButton AutomationProperties.AutomationId="PcMediaTabButton"
+                     GroupName="PcSideTabs"
+                     Style="{StaticResource SegmentedTabRadioStyle}"
+                     Content="{Binding Loc[Pc_Tab_Media]}"
+                     IsChecked="{Binding ActiveSideTabIndex, Converter={StaticResource IntEquals}, ConverterParameter=0, Mode=TwoWay}" />
+        <RadioButton AutomationProperties.AutomationId="PcHardwareTabButton"
+                     GroupName="PcSideTabs"
+                     Style="{StaticResource SegmentedTabRadioStyle}"
+                     Content="{Binding Loc[Pc_Tab_Hardware]}"
+                     IsChecked="{Binding ActiveSideTabIndex, Converter={StaticResource IntEquals}, ConverterParameter=1, Mode=TwoWay}" />
+        <RadioButton AutomationProperties.AutomationId="PcPortsTabButton"
+                     GroupName="PcSideTabs"
+                     Style="{StaticResource SegmentedTabRadioStyle}"
+                     Content="{Binding Loc[Pc_Tab_Ports]}"
+                     IsChecked="{Binding ActiveSideTabIndex, Converter={StaticResource IntEquals}, ConverterParameter=2, Mode=TwoWay}" />
+      </UniformGrid>
+    </Border>
+
+    <!-- Virtualized TabContent -->
+    <TabControl Grid.Row="2"
+                AutomationProperties.AutomationId="PcSideTabControl"
+                SelectedIndex="{Binding ActiveSideTabIndex, Mode=TwoWay}"
+                BorderThickness="0"
+                Background="Transparent"
+                Padding="0">
+      <TabControl.ItemContainerStyle>
+        <Style TargetType="TabItem">
+          <Setter Property="Visibility" Value="Collapsed" />
+        </Style>
+      </TabControl.ItemContainerStyle>
+      <TabItem Header="{Binding Loc[Pc_Tab_Media]}">
+        <pcViews:PcMediaTab />
+      </TabItem>
+      <TabItem Header="{Binding Loc[Pc_Tab_Hardware]}">
+        <pcViews:PcHardwareTab />
+      </TabItem>
+      <TabItem Header="{Binding Loc[Pc_Tab_Ports]}">
+        <pcViews:PcPortsTab />
+      </TabItem>
+    </TabControl>
+  </Grid>
+</UserControl>

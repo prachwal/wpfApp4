@@ -2238,6 +2238,9 @@
   <data name="PcPreset_ibm-ps2-30" xml:space="preserve"><value>IBM PS/2 Model 30 (standard)</value></data>
   <data name="PcPreset_ibm-ps2-50" xml:space="preserve"><value>IBM PS/2 Model 50 (standard)</value></data>
   <data name="PcPreset_ibm-ps2-60" xml:space="preserve"><value>IBM PS/2 Model 60 (standard)</value></data>
+  <data name="PcPreset_pc-386-vga-sb" xml:space="preserve"><value>386 (VGA, Sound Blaster, HDD)</value></data>
+  <data name="PcPreset_pc-286-ega-adlib" xml:space="preserve"><value>286 (EGA, AdLib, HDD)</value></data>
+  <data name="PcPreset_pc-8086-cga-adlib" xml:space="preserve"><value>8086 (CGA, AdLib, HDD)</value></data>
   <data name="Nav_Pc" xml:space="preserve">
     <value>IBM PC</value>
   </data>
@@ -2723,6 +2726,15 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Pc_Unavailable_BuiltIn" xml:space="preserve"><value>It is built into the board or into another card, so it cannot be removed on its own.</value></data>
   <data name="Pc_Unavailable_Requires" xml:space="preserve"><value>A port or card it needs is not fitted.</value></data>
   <data name="Pc_Unavailable_Conflict" xml:space="preserve"><value>It would clash with a card that is already fitted (see machine_configure issues).</value></data>
+  <data name="Pc_NoTape" xml:space="preserve"><value>No tape</value></data>
+  <data name="Pc_TapeFilter" xml:space="preserve"><value>Cassette images (*.cas;*.tap;*.wav)|*.cas;*.tap;*.wav|All files (*.*)|*.*</value></data>
+  <data name="Pc_PrinterFileTitle" xml:space="preserve"><value>Printer output file</value></data>
+  <data name="Pc_PrinterFileAttached" xml:space="preserve"><value>Printer file: {0}</value></data>
+  <data name="Pc_PrinterFileNone" xml:space="preserve"><value>No output file</value></data>
+  <data name="Pc_HostFolder_Paths" xml:space="preserve"><value>Shared folders: {0}</value></data>
+  <data name="Pc_HostFolder_ConflictsCount" xml:space="preserve"><value>Write conflicts (.conflict-*): {0}</value></data>
+  <data name="Pc_HddControllerBuiltIn" xml:space="preserve"><value>WD1003 (built-in)</value></data>
+  <data name="Pc_HddControllerXtIde" xml:space="preserve"><value>XT-IDE (ISA)</value></data>
   <data name="ConfigIssue_unknown-board" xml:space="preserve"><value>The board '{0}' is not in the catalog.</value></data>
   <data name="ConfigIssue_unknown-component" xml:space="preserve"><value>'{0}' is not a known card.</value></data>
   <data name="ConfigIssue_unknown-slot" xml:space="preserve"><value>The board has no slot '{0}'.</value></data>
@@ -2823,4 +2835,44 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Configurator_Place_no-free-slot" xml:space="preserve"><value>No free slot that fits.</value></data>
   <data name="Configurator_Place_slot-occupied" xml:space="preserve"><value>The slot is taken.</value></data>
   <data name="Configurator_Place_bus-mismatch" xml:space="preserve"><value>Does not fit the slot.</value></data>
+  <data name="Emulator_StateMenuButton" xml:space="preserve"><value>State</value></data>
+  <data name="Emulator_PerfPaused" xml:space="preserve"><value>Paused</value></data>
+  <data name="Emulator_SpeedRealtime" xml:space="preserve"><value>100%</value></data>
+  <data name="Emulator_SpeedUnlimited" xml:space="preserve"><value>Unlimited</value></data>
+  <data name="Emulator_DisplayOptionsButton" xml:space="preserve"><value>Display / CRT</value></data>
+  <data name="Emulator_ResetDisplayButton" xml:space="preserve"><value>Reset CRT</value></data>
+  <data name="Pc_Tab_Media" xml:space="preserve"><value>Drives &amp; Media</value></data>
+  <data name="Pc_Tab_Hardware" xml:space="preserve"><value>Hardware &amp; Cards</value></data>
+  <data name="Pc_Tab_Ports" xml:space="preserve"><value>Ports &amp; I/O</value></data>
+  <data name="Pc_Section_Hardware" xml:space="preserve"><value>PC HARDWARE</value></data>
+  <data name="Pc_Section_Floppies" xml:space="preserve"><value>FLOPPY DRIVES</value></data>
+  <data name="Pc_Section_MassStorage" xml:space="preserve"><value>HARD DISK &amp; CD-ROM</value></data>
+  <data name="Pc_Section_HostFolder" xml:space="preserve"><value>HOST FOLDER</value></data>
+  <data name="Pc_Section_Board" xml:space="preserve"><value>BOARD &amp; MEMORY</value></data>
+  <data name="Pc_Section_Com1" xml:space="preserve"><value>SERIAL PORT COM1</value></data>
+  <data name="Pc_Section_Lpt1" xml:space="preserve"><value>PRINTER LPT1</value></data>
+  <data name="Pc_ResetPendingBanner" xml:space="preserve"><value>Hardware configuration changed. Apply (reset) to rebuild the machine.</value></data>
+  <data name="Pc_ApplyConfig" xml:space="preserve"><value>Apply (Reset)</value></data>
+  <data name="Pc_RevertConfig" xml:space="preserve"><value>Revert</value></data>
+  <data name="Pc_OpenConfigurator" xml:space="preserve"><value>Configure…</value></data>
+  <data name="Pc_DriveC" xml:space="preserve"><value>Hard disk C:</value></data>
+  <data name="Pc_WritableShort" xml:space="preserve"><value>Write</value></data>
+  <data name="Pc_ConfiguredMediaProblemsHeader" xml:space="preserve"><value>Unmounted configured media:</value></data>
+  <data name="Pc_TapeHeader" xml:space="preserve"><value>Cassette deck</value></data>
+  <data name="Pc_Tape_Play" xml:space="preserve"><value>Play</value></data>
+  <data name="Pc_Tape_Stop" xml:space="preserve"><value>Stop</value></data>
+  <data name="Pc_Tape_Rewind" xml:space="preserve"><value>Rewind</value></data>
+  <data name="Pc_Tape_Record" xml:space="preserve"><value>Record</value></data>
+  <data name="Pc_SerialMouseActiveHint" xml:space="preserve"><value>Microsoft serial mouse is attached to COM1 (RS-232 cable inactive).</value></data>
+  <data name="Pc_PrinterFileChoose" xml:space="preserve"><value>Output file…</value></data>
+  <data name="Pc_PrinterFileDetach" xml:space="preserve"><value>Stop file</value></data>
+  <data name="Pc_IoSummaryHeader" xml:space="preserve"><value>Sound &amp; Input Devices</value></data>
+  <data name="Pc_IoSummaryHint" xml:space="preserve"><value>Change audio cards, game port, and mice in Hardware &amp; Cards.</value></data>
+  <data name="Pc_Io_SerialMouse" xml:space="preserve"><value>Serial mouse (COM1)</value></data>
+  <data name="Pc_Hardware_Onboard" xml:space="preserve"><value>Built-in:</value></data>
+  <data name="Pc_Hardware_Switches" xml:space="preserve"><value>Board switches:</value></data>
+  <data name="Pc_Hardware_SelectedSlot" xml:space="preserve"><value>Selected slot</value></data>
+  <data name="Emulator_ExpandScreenButton" xml:space="preserve"><value>Expand screen (F11)</value></data>
+  <data name="Pc_PresetLabel" xml:space="preserve"><value>Quick preset:</value></data>
+  <data name="Pc_ApplyPresetButton" xml:space="preserve"><value>Apply</value></data>
 </root>

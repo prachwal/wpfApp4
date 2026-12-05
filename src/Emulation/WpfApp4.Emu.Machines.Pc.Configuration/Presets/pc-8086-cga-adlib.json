@@ -1,0 +1,15 @@
+{
+  "schema": 2,
+  "id": "pc-8086-cga-adlib",
+  "name": "8086 (CGA, AdLib, HDD)",
+  "boardKey": "ibm-pc-5160",
+  "ramKb": 640,
+  "parameters": { "cpu": "8086" },
+  "components": [
+    { "componentId": "cga", "slotId": "slot1" },
+    { "componentId": "fdc", "slotId": "slot2", "attachments": { "driveA": { "attachmentId": "floppy-525-360" }, "driveB": { "attachmentId": "floppy-525-360" } } },
+    { "componentId": "hdc", "slotId": "slot3", "attachments": { "hd0": { "attachmentId": "hdd-image", "settings": { "image": "generic-pc-8088/generic-pc-8088-hdd-20mb.img", "writable": "true" } } } },
+    { "componentId": "multiio", "slotId": "slot4", "attachments": { "com": { "attachmentId": "serial-mouse" }, "lpt": { "attachmentId": "parallel-none" } } },
+    { "componentId": "adlib", "slotId": "slot5" }
+  ]
+}

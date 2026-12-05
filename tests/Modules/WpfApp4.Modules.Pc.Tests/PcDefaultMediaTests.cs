@@ -72,7 +72,7 @@ public sealed class PcDefaultMediaTests : IDisposable
     }
 
     [Fact]
-    public void HardDisk_PrefersTheFolderNamedImage_ThenFreedos_AndNeverGamesOrFloppy()
+    public void HardDisk_PrefersTheFolderNamedImage_ThenFreedos_FallsBackToGames_AndNeverFloppy()
     {
         string root = Directory.CreateTempSubdirectory("root").FullName;
         string named = Directory.CreateDirectory(Path.Combine(root, "generic-pc-386")).FullName;
@@ -87,7 +87,34 @@ public sealed class PcDefaultMediaTests : IDisposable
         Assert.Equal("freedos-hdd-10mb.img|", Mounted(Session("pc5170-ega"), freedos));
 
         string onlyGames = Library(("pcdos-games-hdd-32mb.img", Hdd10));
-        Assert.Equal("|", Mounted(Session("pc5170-ega"), onlyGames));
+        Assert.Equal("pcdos-games-hdd-32mb.img|", Mounted(Session("pc5170-ega"), onlyGames));
+
+        string onlyFloppy = Library(("boot-floppy.img", Floppy144));
+        Assert.False(Session("pc5170-ega").MountDefaultHardDisk(onlyFloppy));
+    }
+
+    [Fact]
+    public void MountDefaultFloppy_SkipsIncompatibleSize_AndMountsNextMatchingImgOrIma()
+    {
+        const int Floppy360 = 368_640;
+        string directory = Library(
+            ("a-floppy-invalid.img", 1000),
+            ("b-floppy-360.ima", Floppy360));
+
+        PcEmulatorSession xt = Session("pc5150-cga");
+        Assert.True(xt.MountDefaultFloppy(directory));
+        Assert.Equal("b-floppy-360.ima", Path.GetFileName(xt.FloppyPath(0)));
+        Assert.Null(xt.LastError);
+    }
+
+    [Fact]
+    public void CandidateImageDirectories_Includes8088FallbackOnlyForXtProfiles()
+    {
+        IReadOnlyList<string> xtDirs = Session("pc5150-cga").CandidateImageDirectories("ibm-pc-5150");
+        Assert.Contains(xtDirs, d => d.EndsWith("generic-pc-8088", StringComparison.OrdinalIgnoreCase));
+
+        IReadOnlyList<string> atDirs = Session("pc5170-ega").CandidateImageDirectories("ibm-pc-at-5170");
+        Assert.DoesNotContain(atDirs, d => d.EndsWith("generic-pc-8088", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

@@ -96,7 +96,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     private MachineConfiguration? _activeConfiguration;
     // The listed profile that was selected last; a configuration of another id does not change it.
     private string _profileId = PcModuleConfigurations.DefaultId;
-    private PcBuild? _build;
+    private volatile PcBuild? _build;
     private long _version;
     private long _totalCycles;
 

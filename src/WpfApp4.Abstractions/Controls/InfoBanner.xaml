@@ -112,7 +112,8 @@
           </TextBlock.Style>
         </TextBlock>
 
-        <TextBlock Text="{Binding Message, ElementName=Root}"
+        <TextBlock AutomationProperties.AutomationId="{Binding MessageAutomationId, ElementName=Root}"
+                   Text="{Binding Message, ElementName=Root}"
                    TextWrapping="Wrap"
                    Visibility="{Binding Message, ElementName=Root, Converter={StaticResource StringToVisibilityConverter}}">
           <TextBlock.Style>
@@ -129,6 +130,10 @@
             </Style>
           </TextBlock.Style>
         </TextBlock>
+
+        <ContentPresenter Content="{Binding ExtraContent, ElementName=Root}"
+                          Visibility="{Binding ExtraContent, ElementName=Root, Converter={StaticResource NullToVisibilityConverter}}"
+                          Margin="0,8,0,0" />
       </StackPanel>
 
       <Button Grid.Column="2"

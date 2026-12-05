@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Globalization;
 using System.IO;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -8,31 +10,71 @@ using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Emu.Abstractions.Media;
+using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Machines.Pc.Configuration;
 using WpfApp4.Emu.Machines.Pc.Mapping;
+using WpfApp4.Modules;
 using WpfApp4.Modules.Pc;
 using WpfApp4.Modules.Pc.Services;
 using WpfApp4.Services;
 
 namespace WpfApp4.ViewModels;
 
-/// <summary>IBM PC/XT screen: the shared raster machine screen plus profile, floppy drives, XT-IDE hard disk and cards.</summary>
+/// <summary>IBM PC/XT/AT/386 screen: the shared raster machine screen plus profile, floppy drives, hard disk, CD-ROM, tape, ports, and hardware editor.</summary>
 public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpansionController, IEmulatorCopyExpansions, IEmulatorHardDiskController,
     IEmulatorJoystickController, IConsoleKeyHandler, IEmulatorSerialHost, IEmulatorPointerInput, IEmulatorPrinterController, IEmulatorPrinterNotifications,
     IEmulatorPrinterFileOutput, IEmulatorFirstUseMedia, IEmulatorConfigurationController, IEmulatorHostFolderStatus, IEmulatorCdRomController, IEmulatorNetworkStatus
 {
     private static readonly IReadOnlyList<int> JoystickPortList = [1];
     private static readonly IReadOnlyList<int> NoJoystickPorts = [];
+    private static readonly BoardSwitches SwitchesDescriber = new(PcEmulatorSession.Catalog);
 
     private readonly PcEmulatorSession _session;
     private readonly ExpansionSet<PcViewModel> _expansions;
     private readonly IUserSettingsService _settings;
     private readonly WinMmPcmPlayer _audioPlayer;
     private readonly PcProfileMediaStore _profileMedia;
+    private readonly INavigationService? _navigationService;
+    private readonly IModuleCatalog? _moduleCatalog;
     private string? _hardDiskError;
     private string? _cdRomError;
     private string _lastProfileId;
     private bool _restoringProfileMedia;
+
+    // Diff-snapshot cache to eliminate redundant PropertyChanged notifications and allocations in OnMachineTick().
+    private CultureInfo? _lastCulture;
+    private string? _lastFloppyAPath;
+    private string? _lastFloppyBPath;
+    private bool _lastFloppyAWritable;
+    private bool _lastFloppyBWritable;
+    private string? _lastHardDiskPath;
+    private bool _lastHardDiskWritable;
+    private bool _lastHasHardDisk;
+    private bool _lastHasXtIde;
+    private bool _lastXtIdeRomAvailable;
+    private string? _lastCdPath;
+    private bool _lastHasCdRom;
+    private string? _lastTapePath;
+    private bool _lastHasCassette;
+    private bool _lastIsHalted;
+    private PcConfigurationRefusal? _lastRefusal;
+    private MachineConfiguration? _lastActiveConfiguration;
+    private string _lastHostFolderStatus = string.Empty;
+    private bool _lastHostFolderConsent;
+    private string? _lastHostFolderError;
+    private int _lastHostFolderConflictCount = -1;
+    private int _lastHostFolderCount = -1;
+    private int _lastConfiguredProblemsCount = -1;
+    private bool _lastHasNetwork;
+    private bool _lastNetworkConsent;
+    private bool _lastCanAllowNetwork;
+    private NetworkCountersSnapshot _lastNetSnapshot;
+    private bool _lastHasCom1;
+    private bool _lastHasSerialMouse;
+    private bool _lastHasLptPrinter;
+    private string? _lastPrinterOutputFile;
+    private IReadOnlyList<EmulatorExpansion>? _cachedExpansions;
+    private bool _initialized;
 
     /// <summary>Scan code of the key held down on the screen (0 when none); released with the key or when the screen loses focus.</summary>
     private byte _heldScanCode;
@@ -42,32 +84,69 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
 
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
 
-    public PcViewModel(PcEmulatorSession session, IUserSettingsService userSettingsService, ILocalizationService localizationService,
-        IEnumerable<ISerialPeripheralFactory>? serialDevices = null, PcProfileMediaStore? profileMedia = null)
+    public PcViewModel(
+        PcEmulatorSession session,
+        IUserSettingsService userSettingsService,
+        ILocalizationService localizationService,
+        IEnumerable<ISerialPeripheralFactory>? serialDevices = null,
+        PcProfileMediaStore? profileMedia = null,
+        INavigationService? navigationService = null,
+        IModuleCatalog? moduleCatalog = null)
         : base(session, userSettingsService, localizationService, PcExpansions.MachineId, "Nav_Pc", "0000")
     {
         _session = session;
         _profileMedia = profileMedia ?? new PcProfileMediaStore();
+        _navigationService = navigationService;
+        _moduleCatalog = moduleCatalog;
         _lastProfileId = session.SelectedProfileId;
         session.ImageRoot = ImageLibrary.Discover().RootDirectory;
         _settings = userSettingsService;
         SerialLink serialLink = new(serialDevices ?? []);
         session.SerialSocket.Link = serialLink;
         Serial = new SerialPortViewModel(serialLink, localizationService, () => _session.HasCom1);
-        _expansions = new(this, PcExpansions.All, localizationService, () => OnPropertyChanged(nameof(Expansions)), () => Reset());
+        Printout = new PrintoutPreviewViewModel(this, localizationService);
+        PcPrinterPanel = new PrinterPanelViewModel(this, localizationService, [], null, "PcPrinter", "pc", showSelector: false);
+        HardwareEditor = new MachineConfigurationEditorViewModel(localizationService);
+        HardwareEditor.PropertyChanged += OnHardwareEditorPropertyChanged;
+
+        _expansions = new(this, PcExpansions.All, localizationService, InvalidateExpansions, () => Reset());
         _audioPlayer = new WinMmPcmPlayer(_session.ReadAudioSamples, PcEmulatorSession.AudioSampleRate, "PC-Audio");
         _settings.SettingsChanged += OnUserSettingsChanged;
-        session.ConfigurationChanged += OnSessionConfigurationChanged;
+        _session.ConfigurationChanged += OnSessionConfigurationChanged;
+        localizationService.LanguageChanged += OnPcLanguageChanged;
+
         SyncAudioFromSettings(_settings.Current);
         if (!session.HasBios)
         {
             StatusMessage = Loc.Format("Pc_RomMissing", session.BiosLocation);
         }
 
-        OnMachineTick();
+        HardwareEditor.Attach(this, this);
+        RebuildPcSummary();
+        _initialized = true;
+        if (_session.HardDiskPath is null && _session.FloppyPath(0) is null)
+        {
+            RestoreSavedProfileMedia();
+        }
+
+        RefreshState(forceAll: true);
     }
 
     protected override IWavRecordingSession? WavSession => _session;
+
+    public override bool UseRightPanelScrollViewer => false;
+
+    public override double RightPanelMaxWidth => 520;
+
+    public override bool ShowCommandInput => false;
+
+    public override PrintoutPreviewViewModel Printout { get; }
+
+    /// <summary>LPT1 printer panel rendered inside the Ports &amp; I/O tab rather than above the PC tab strip.</summary>
+    public PrinterPanelViewModel PcPrinterPanel { get; }
+
+    /// <summary>Shared configuration editor for the Hardware &amp; Cards tab.</summary>
+    public MachineConfigurationEditorViewModel HardwareEditor { get; }
 
     public ConfigurationCatalog Catalog => PcEmulatorSession.Catalog;
 
@@ -75,11 +154,33 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
 
     public MachineConfiguration? ActiveConfiguration => _session.ActiveConfiguration;
 
+    public bool ResetPending => HardwareEditor?.ResetPending ?? false;
+
+    [ObservableProperty]
+    public partial int ActiveSideTabIndex { get; set; }
+
+    partial void OnActiveSideTabIndexChanged(int value)
+    {
+        if (!_initialized)
+        {
+            return;
+        }
+
+        if (value == 0)
+        {
+            RefreshMediaTabLazy(force: true);
+        }
+        else if (value == 2)
+        {
+            RefreshPortsTabLazy(force: true);
+        }
+    }
+
     /// <summary>Stores the configuration; the machine takes it at the next power-on or reset. False for a board the PC catalog does not have.</summary>
     public bool SetConfiguration(MachineConfiguration configuration)
     {
         bool stored = _session.SetConfiguration(configuration);
-        OnMachineTick(); // the devices the configuration provides show in the expansions
+        OnMachineTick();
         return stored;
     }
 
@@ -91,11 +192,24 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         if (!_restoringProfileMedia && !string.Equals(_lastProfileId, _session.SelectedProfileId, StringComparison.OrdinalIgnoreCase))
         {
             _lastProfileId = _session.SelectedProfileId;
-            _ = RestoreSavedHardDisk();
+            EnsureProfileBootMedia(replaceForProfileSwitch: PcHardwareMapper.ConfiguredImages(_session.Configuration).Count == 0);
         }
 
         OnPropertyChanged(nameof(Configuration));
-        OnMachineTick();
+        OnPropertyChanged(nameof(ActiveConfiguration));
+        OnPropertyChanged(nameof(ConfigurationRefusal));
+        OnPropertyChanged(nameof(RomNoteText));
+        InvalidateExpansions();
+        OnPropertyChanged(nameof(HasAdLib));
+        OnPropertyChanged(nameof(HasSoundBlaster));
+        OnPropertyChanged(nameof(HasCovox));
+        OnPropertyChanged(nameof(HasGameJoystick));
+        OnPropertyChanged(nameof(HasCom1));
+        OnPropertyChanged(nameof(HasSerialMouse));
+        OnPropertyChanged(nameof(HasLptPrinter));
+        OnPropertyChanged(nameof(IsAt));
+        RebuildPcSummary();
+        RefreshState(forceAll: true);
     }
 
     protected override void StartAudio() => _audioPlayer.Start();
@@ -154,48 +268,188 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     /// <summary>The IBM PC/AT 5170 profile: its WD1003 and EGA are on the board, and most XT cards are not offered.</summary>
     public bool IsAt => _session.IsAt;
 
+    /// <summary>True when either XT-IDE or the AT's built-in WD1003 controller is present.</summary>
+    public bool HasHardDisk => _session.HasHardDisk;
+
+    /// <summary>True on XT boards where the user can toggle the ISA XT-IDE card.</summary>
+    public bool CanToggleXtIde => !_session.IsAt;
+
+    public override void OnNavigatedTo()
+    {
+        if (_session.HardDiskPath is null && _session.FloppyPath(0) is null)
+        {
+            EnsureProfileBootMedia();
+            RefreshState(forceAll: true);
+        }
+
+        base.OnNavigatedTo();
+    }
+
     /// <summary>
-    /// First use of a new copy: a hard disk C: from the machine's image folder when the profile has a controller, else a boot floppy in A:
+    /// First use of a new copy: restores saved per-profile media or mounts default boot media from candidate directories
     /// (see <see cref="PcEmulatorSession.MountDefaultHardDisk"/>, <see cref="PcEmulatorSession.MountDefaultFloppy"/>; folders in <c>docs/emulation/pc-default-media.md</c>).
     /// </summary>
     public void MountFirstUseMedia()
     {
-        string directory = ImageLibrary.Discover().MachineDirectory(_session.ImageFolderKey);
-        if (!RestoreSavedHardDisk())
-        {
-            _ = _session.MountDefaultHardDisk(directory);
-        }
-        _ = _session.MountDefaultFloppy(directory);
-        _ = _session.MountDefaultCdRom(directory);
+        EnsureProfileBootMedia();
+        RefreshState(forceAll: true);
     }
 
-    private bool RestoreSavedHardDisk()
+    private void RestoreSavedProfileMedia()
     {
-        if (_restoringProfileMedia || _profileMedia.GetHardDisk(_session.SelectedProfileId) is not { } saved || !File.Exists(saved.HardDiskPath))
+        if (_restoringProfileMedia || _profileMedia.GetEntry(_session.SelectedProfileId) is not { } saved)
         {
-            return false;
+            return;
         }
 
         _restoringProfileMedia = true;
         try
+        {
+            ApplySavedEntry(saved);
+        }
+        finally
+        {
+            _restoringProfileMedia = false;
+        }
+    }
+
+    private void ApplySavedEntry(PcProfileMediaEntry saved)
+    {
+        RestoreSavedFloppy(0, saved.FloppyAPath, saved.FloppyAWritable);
+        RestoreSavedFloppy(1, saved.FloppyBPath, saved.FloppyBWritable);
+
+        if (_session.HasCdRom && _session.CdPath is null && !string.IsNullOrWhiteSpace(saved.CdRomPath) && File.Exists(saved.CdRomPath))
+        {
+            _ = _session.InsertCdRom(saved.CdRomPath);
+        }
+
+        if (_session.HardDiskPath is null
+            && !_session.HostFolders.ContainsKey(PcEmulatorSession.HardDiskSlot)
+            && !string.IsNullOrWhiteSpace(saved.HardDiskPath)
+            && File.Exists(saved.HardDiskPath))
         {
             if (!_session.HasHardDisk && !_session.IsAt)
             {
                 _ = SetExpansionAttached(CardIds.Hdc, true);
             }
 
-            if (!_session.HasHardDisk)
+            if (_session.HasHardDisk)
             {
-                return false;
+                _ = _session.InsertHardDisk(saved.HardDiskPath, saved.HardDiskWritable)
+                    || (saved.HardDiskWritable && _session.InsertHardDisk(saved.HardDiskPath, writable: false));
+            }
+        }
+    }
+
+    private void EnsureProfileBootMedia(bool replaceForProfileSwitch = false)
+    {
+        if (_restoringProfileMedia)
+        {
+            return;
+        }
+
+        _restoringProfileMedia = true;
+        try
+        {
+            if (replaceForProfileSwitch)
+            {
+                _ = _session.EjectHardDisk();
+                _ = _session.EjectDisk(0);
+                _ = _session.EjectDisk(1);
+                _ = _session.EjectCdRom();
             }
 
-            return _session.InsertHardDisk(saved.HardDiskPath, saved.Writable)
-                || (saved.Writable && _session.InsertHardDisk(saved.HardDiskPath, writable: false));
+            if (_profileMedia.GetEntry(_session.SelectedProfileId) is { } saved)
+            {
+                ApplySavedEntry(saved);
+            }
+
+            IReadOnlyList<string> candidateDirectories = _session.CandidateImageDirectories(_session.ImageFolderKey);
+
+            if (_session.HardDiskPath is null && !_session.HostFolders.ContainsKey(PcEmulatorSession.HardDiskSlot))
+            {
+                if (_session.HasHardDisk)
+                {
+                    _ = TryMountDefaultHardDisk(candidateDirectories);
+                }
+                else if (!_session.IsAt)
+                {
+                    _ = TryMountDefaultFloppy(candidateDirectories);
+                    if (_session.FloppyPath(0) is null && _session.XtIdeRomAvailable && candidateDirectories.Count > 0)
+                    {
+                        if (SetExpansionAttached(CardIds.Hdc, true) && !TryMountDefaultHardDisk(candidateDirectories))
+                        {
+                            _ = SetExpansionAttached(CardIds.Hdc, false);
+                        }
+                    }
+                }
+            }
+
+            if (_session.HardDiskPath is null && _session.FloppyPath(0) is null)
+            {
+                _ = TryMountDefaultFloppy(candidateDirectories);
+            }
+
+            if (_session.HasCdRom && _session.CdPath is null)
+            {
+                foreach (string directory in candidateDirectories)
+                {
+                    if (_session.MountDefaultCdRom(directory))
+                    {
+                        break;
+                    }
+                }
+            }
         }
         finally
         {
             _restoringProfileMedia = false;
         }
+    }
+
+    private void RestoreSavedFloppy(int driveIndex, string? path, bool writable)
+    {
+        if (_session.FloppyPath(driveIndex) is not null || string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            return;
+        }
+
+        if (_session.IsFloppyWritable(driveIndex) != writable)
+        {
+            _ = _session.SetFloppyWritable(driveIndex, writable);
+        }
+
+        if (!_session.InsertDisk(path, driveIndex) && writable)
+        {
+            _ = _session.SetFloppyWritable(driveIndex, false);
+            _ = _session.InsertDisk(path, driveIndex);
+        }
+    }
+
+    private bool TryMountDefaultHardDisk(IReadOnlyList<string> candidateDirectories)
+    {
+        foreach (string directory in candidateDirectories)
+        {
+            if (_session.MountDefaultHardDisk(directory))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool TryMountDefaultFloppy(IReadOnlyList<string> candidateDirectories)
+    {
+        foreach (string directory in candidateDirectories)
+        {
+            if (_session.MountDefaultFloppy(directory))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public bool HasAdLib => _session.HasAdLib;
@@ -215,22 +469,13 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     public bool HasCassette => _session.HasCassette;
 
     // ExpansionSet resets the machine after these (ResetsMachine: true).
-    public bool SetCom1(bool fitted)
-    {
-        return _session.SetCom1(fitted);
-    }
+    public bool SetCom1(bool fitted) => _session.SetCom1(fitted);
 
     public bool SetSerialMouse(bool fitted) => _session.SetSerialMouse(fitted);
 
-    public bool SetLptPrinter(bool fitted)
-    {
-        return _session.SetLptPrinter(fitted);
-    }
+    public bool SetLptPrinter(bool fitted) => _session.SetLptPrinter(fitted);
 
-    public bool SetCassette(bool fitted)
-    {
-        return _session.SetCassette(fitted);
-    }
+    public bool SetCassette(bool fitted) => _session.SetCassette(fitted);
 
     /// <summary>Host mouse for the Microsoft mouse on COM1 (MCP set_mouse); false when it is not fitted.</summary>
     public bool SetMouse(int deltaX, int deltaY, bool leftButton) => _session.MoveMouse(deltaX, deltaY, leftButton);
@@ -242,7 +487,11 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
 
     public IReadOnlyList<string> SavePrintout(string filePath) => _session.SavePrintout(filePath);
 
-    public void ClearPrintout() => _session.ClearPrintout();
+    public void ClearPrintout()
+    {
+        _session.ClearPrintout();
+        PcPrinterPanel.Refresh();
+    }
 
     public IReadOnlyList<PrintoutPage> RenderPrintout() => _session.RenderPrintout();
 
@@ -250,7 +499,51 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
 
     public string? PrinterOutputFile => _session.PrinterOutputFile;
 
-    public void SetPrinterOutputFile(string? filePath) => _session.SetPrinterOutputFile(filePath);
+    public string PrinterOutputFileText => PrinterOutputFile is { } path
+        ? Loc.Format("Pc_PrinterFileAttached", path)
+        : Loc.GetString("Pc_PrinterFileNone");
+
+    public void SetPrinterOutputFile(string? filePath)
+    {
+        _session.SetPrinterOutputFile(filePath);
+        _lastPrinterOutputFile = _session.PrinterOutputFile;
+        OnPropertyChanged(nameof(PrinterOutputFile));
+        OnPropertyChanged(nameof(PrinterOutputFileText));
+        UpdatePortsNetworkBadge();
+    }
+
+    [RelayCommand]
+    private void ChoosePrinterFile()
+    {
+        SaveFileDialog dialog = new()
+        {
+            Title = Loc.GetString("Pc_PrinterFileTitle"),
+            FileName = "pc-printer.txt",
+            Filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*",
+            OverwritePrompt = false,
+        };
+
+        if (FileDialogs.Show(dialog))
+        {
+            AttachPrinterFile(dialog.FileName);
+        }
+    }
+
+    [RelayCommand]
+    private void DetachPrinterFile() => AttachPrinterFile(null);
+
+    private void AttachPrinterFile(string? filePath)
+    {
+        try
+        {
+            SetPrinterOutputFile(filePath);
+            StatusMessage = PrinterOutputFileText;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            StatusMessage = ex.Message;
+        }
+    }
 
     public event EventHandler? PrinterChanged
     {
@@ -274,30 +567,34 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     }
 
     // ExpansionSet resets the machine and refreshes Expansions after these (ResetsMachine: true).
-    public bool SetAdLib(bool fitted)
-    {
-        return _session.SetAdLib(fitted);
-    }
+    public bool SetAdLib(bool fitted) => _session.SetAdLib(fitted);
 
-    public bool SetSoundBlaster(bool fitted)
-    {
-        return _session.SetSoundBlaster(fitted);
-    }
+    public bool SetSoundBlaster(bool fitted) => _session.SetSoundBlaster(fitted);
 
-    public bool SetCovox(bool fitted)
-    {
-        return _session.SetCovox(fitted);
-    }
+    public bool SetCovox(bool fitted) => _session.SetCovox(fitted);
 
-    public bool SetGameJoystick(bool fitted)
-    {
-        return _session.SetGameJoystick(fitted);
-    }
+    public bool SetGameJoystick(bool fitted) => _session.SetGameJoystick(fitted);
 
     private void OnUserSettingsChanged(object? sender, UserSettings settings) => SyncAudioFromSettings(settings);
 
     private void SyncAudioFromSettings(UserSettings settings) =>
         _audioPlayer.UpdateSettings(settings.AudioDeviceId, settings.AudioVolumePercent, settings.AudioMuted);
+
+    private void OnPcLanguageChanged(object? sender, CultureInfo culture)
+    {
+        RebuildPcSummary();
+        InvalidateExpansions();
+        RefreshState(forceAll: true);
+    }
+
+    private void OnHardwareEditorPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(MachineConfigurationEditorViewModel.ResetPending) or null or "")
+        {
+            OnPropertyChanged(nameof(ResetPending));
+            RebuildPcSummary();
+        }
+    }
 
     protected override void OnDisposing()
     {
@@ -306,6 +603,10 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         _audioPlayer.Dispose();
         _settings.SettingsChanged -= OnUserSettingsChanged;
         _session.ConfigurationChanged -= OnSessionConfigurationChanged;
+        Loc.LanguageChanged -= OnPcLanguageChanged;
+        HardwareEditor.PropertyChanged -= OnHardwareEditorPropertyChanged;
+        HardwareEditor.Dispose();
+        PcPrinterPanel.Dispose();
     }
 
     public override string StateFileExtension => ".pcstate";
@@ -321,13 +622,73 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     public partial string FloppyBText { get; set; } = string.Empty;
 
     [ObservableProperty]
+    public partial bool HasFloppyA { get; private set; }
+
+    [ObservableProperty]
+    public partial bool HasFloppyB { get; private set; }
+
+    [ObservableProperty]
+    public partial DriveActivity FloppyAActivity { get; private set; }
+
+    [ObservableProperty]
+    public partial DriveActivity FloppyBActivity { get; private set; }
+
+    [ObservableProperty]
     public partial string HardDiskText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool HasHardDiskMedia { get; private set; }
+
+    [ObservableProperty]
+    public partial DriveActivity HardDiskActivity { get; private set; }
 
     [ObservableProperty]
     public partial string MachineNoteText { get; set; } = string.Empty;
 
     [ObservableProperty]
     public partial string XtIdeNoteText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool HasTapeInserted { get; private set; }
+
+    [ObservableProperty]
+    public partial string TapePathText { get; private set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial PcHardwareSummary PcSummary { get; private set; } = PcHardwareSummary.Empty;
+
+    [ObservableProperty]
+    public partial string BoardSummaryText { get; private set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string HardwareBadgeText { get; private set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string FloppyBadgeText { get; private set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string MassStorageBadgeText { get; private set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string HostFolderBadgeText { get; private set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string CassetteBadgeText { get; private set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string PortsNetworkBadgeText { get; private set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool HasHostFolderErrors { get; private set; }
+
+    [ObservableProperty]
+    public partial bool HasHostFolderConflicts { get; private set; }
+
+    [ObservableProperty]
+    public partial string HostFoldersSummaryText { get; private set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string ConfiguredMediaProblemsText { get; private set; } = string.Empty;
 
     public string RomNoteText => Loc.Format("Pc_RomNote", _session.RomFolderName, _session.BiosFileName);
 
@@ -348,7 +709,12 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         get => _session.IsHardDiskWritable;
         set
         {
-            _ = _session.SetHardDiskWritable(value);
+            bool changed = _session.SetHardDiskWritable(value);
+            if (changed && !_restoringProfileMedia && _session.HardDiskPath is { } path)
+            {
+                _profileMedia.SetHardDisk(_session.SelectedProfileId, path, value);
+            }
+
             StatusMessage = DescribeError(_session.LastError, _session.HardDiskPath ?? string.Empty);
             OnMachineTick();
         }
@@ -396,7 +762,13 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         set => _ = SetExpansionAttached(CardIds.Hdc, value);
     }
 
-    public IReadOnlyList<EmulatorExpansion> Expansions => _expansions.Expansions;
+    public IReadOnlyList<EmulatorExpansion> Expansions => _cachedExpansions ??= _expansions.Expansions;
+
+    private void InvalidateExpansions()
+    {
+        _cachedExpansions = null;
+        OnPropertyChanged(nameof(Expansions));
+    }
 
     public IReadOnlyList<string> CopyExpansionIds => _expansions.CopyExpansionIds;
 
@@ -424,6 +796,16 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     {
         bool changed = _session.SetFloppyWritable(driveIndex, writable);
         StatusMessage = changed ? string.Empty : DescribeError(_session.LastError, _session.FloppyPath(driveIndex) ?? string.Empty);
+        if (changed)
+        {
+            if (!_restoringProfileMedia && _session.FloppyPath(driveIndex) is { } path)
+            {
+                _profileMedia.SetFloppy(_session.SelectedProfileId, driveIndex, path, writable);
+            }
+
+            InvalidateExpansions();
+        }
+
         OnMachineTick();
         return changed;
     }
@@ -432,6 +814,11 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     public override bool InsertDisk(string filePath, int driveIndex = 0)
     {
         bool inserted = _session.InsertDisk(filePath, driveIndex);
+        if (inserted && !_restoringProfileMedia)
+        {
+            _profileMedia.SetFloppy(_session.SelectedProfileId, driveIndex, filePath, _session.IsFloppyWritable(driveIndex));
+        }
+
         StatusMessage = inserted ? string.Empty : DescribeError(_session.LastError, filePath);
         OnMachineTick();
         return inserted;
@@ -440,6 +827,11 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     public override bool EjectDisk(int driveIndex = 0)
     {
         bool ejected = _session.EjectDisk(driveIndex);
+        if (ejected && !_restoringProfileMedia)
+        {
+            _profileMedia.SetFloppy(_session.SelectedProfileId, driveIndex, null, false);
+        }
+
         StatusMessage = string.Empty;
         OnMachineTick();
         return ejected;
@@ -450,6 +842,9 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
 
     [ObservableProperty]
     public partial string CdRomText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool HasCdRomMedia { get; private set; }
 
     public EmulatorCdRom? CdRom => _session.DescribeCdRom();
 
@@ -480,6 +875,11 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     public bool InsertCdRom(string filePath)
     {
         bool inserted = _session.InsertCdRom(filePath);
+        if (inserted && !_restoringProfileMedia)
+        {
+            _profileMedia.SetCdRom(_session.SelectedProfileId, filePath);
+        }
+
         _cdRomError = inserted ? null : DescribeError(_session.LastError, filePath);
         StatusMessage = _cdRomError ?? string.Empty;
         OnMachineTick();
@@ -489,20 +889,20 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     public bool EjectCdRom()
     {
         _ = _session.EjectCdRom();
+        if (!_restoringProfileMedia)
+        {
+            _profileMedia.SetCdRom(_session.SelectedProfileId, null);
+        }
+
         _cdRomError = null;
         StatusMessage = string.Empty;
         OnMachineTick();
         return true;
     }
 
-    private string DescribeNetworkText()
+    private string FormatNetworkText(EmulatorNetwork net)
     {
-        if (_session.DescribeNetwork() is not { } net)
-        {
-            return string.Empty;
-        }
-
-        string line = Loc.Format("Pc_NetText", net.BasePort.ToString("X", System.Globalization.CultureInfo.InvariantCulture), net.Irq, net.MacAddress,
+        string line = Loc.Format("Pc_NetText", net.BasePort.ToString("X", CultureInfo.InvariantCulture), net.Irq, net.MacAddress,
             net.Backend == "net-none" ? Loc.GetString("Pc_NetBackendNone") : net.Backend, net.TxFrames, net.RxFrames);
         if (net.Consent)
         {
@@ -553,36 +953,394 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     protected override void OnMachineTick()
     {
         // The base class can call this before the constructor above has finished.
-        if (_session is null)
+        if (_session is null || !_initialized)
         {
             return;
         }
 
-        FloppyAText = FloppyLabel(0);
-        FloppyBText = FloppyLabel(1);
-        HardDiskText = _session.DescribeHardDisk() is { } disk
-            ? disk.ImageName ?? Loc.GetString("Pc_NoDisk")
-            : Loc.GetString("Pc_NoHardDisk");
-        CdRomText = _session.DescribeCdRom() is { } cd ? cd.ImageName ?? Loc.GetString("Pc_NoCd") : string.Empty;
-        OnPropertyChanged(nameof(HasCdRom));
-        NetworkText = DescribeNetworkText();
-        OnPropertyChanged(nameof(HasNetwork));
-        OnPropertyChanged(nameof(NetworkConsent));
-        OnPropertyChanged(nameof(CanAllowNetwork));
-        XtIdeNoteText = _session.HasXtIde && !_session.XtIdeRomAvailable ? Loc.GetString("Pc_XtIdeRomMissing") : string.Empty;
-        MachineNoteText = DescribeRefusal() ?? (_session.IsHalted ? Loc.GetString("Pc_Halted") : string.Empty);
-        OnPropertyChanged(nameof(IsFloppyAWritable));
-        OnPropertyChanged(nameof(IsFloppyBWritable));
-        OnPropertyChanged(nameof(IsHardDiskWritable));
-        OnPropertyChanged(nameof(HasXtIde));
-        OnPropertyChanged(nameof(HostFolderConsent));
-        OnPropertyChanged(nameof(ShowsHostFolder));
-        OnPropertyChanged(nameof(HostFolderStatusText));
-        OnPropertyChanged(nameof(Expansions));
+        RefreshState(forceAll: false);
     }
 
-    private string FloppyLabel(int driveIndex) =>
-        _session.FloppyPath(driveIndex) is { } path ? Path.GetFileName(path) : Loc.GetString("Pc_NoDisk");
+    private void RefreshState(bool forceAll)
+    {
+        CultureInfo currentCulture = CultureInfo.CurrentUICulture;
+        if (!Equals(_lastCulture, currentCulture))
+        {
+            _lastCulture = currentCulture;
+            forceAll = true;
+        }
+
+        // Live drive activity LEDs: lock-free volatile read, PropertyChanged fires only on state transitions.
+        FloppyAActivity = _session.GetFloppyActivity(0);
+        FloppyBActivity = _session.GetFloppyActivity(1);
+        HardDiskActivity = _session.GetHardDiskActivity();
+
+        // ActiveConfiguration / Refusal transitions (e.g. PowerOff / Reset) keep summary and editor synced.
+        MachineConfiguration? activeConfig = _session.ActiveConfiguration;
+        PcConfigurationRefusal? refusal = _session.ConfigurationRefusal;
+        bool activeChanged = !ReferenceEquals(_lastActiveConfiguration, activeConfig);
+        bool refusalChanged = !Equals(_lastRefusal, refusal);
+        if (activeChanged || refusalChanged)
+        {
+            _lastActiveConfiguration = activeConfig;
+            if (activeChanged)
+            {
+                OnPropertyChanged(nameof(ActiveConfiguration));
+            }
+
+            if (refusalChanged)
+            {
+                OnPropertyChanged(nameof(ConfigurationRefusal));
+            }
+
+            HardwareEditor.Rebuild();
+            RebuildPcSummary();
+        }
+
+        // Floppy drives A: & B:
+        string? floppyAPath = _session.FloppyPath(0);
+        string? floppyBPath = _session.FloppyPath(1);
+        bool floppyAWritable = _session.IsFloppyWritable(0);
+        bool floppyBWritable = _session.IsFloppyWritable(1);
+        bool floppyChanged = forceAll
+            || !string.Equals(_lastFloppyAPath, floppyAPath, StringComparison.Ordinal)
+            || !string.Equals(_lastFloppyBPath, floppyBPath, StringComparison.Ordinal);
+
+        if (floppyChanged)
+        {
+            _lastFloppyAPath = floppyAPath;
+            _lastFloppyBPath = floppyBPath;
+            HasFloppyA = floppyAPath is not null;
+            HasFloppyB = floppyBPath is not null;
+            FloppyAText = floppyAPath is not null ? Path.GetFileName(floppyAPath) : Loc.GetString("Pc_NoDisk");
+            FloppyBText = floppyBPath is not null ? Path.GetFileName(floppyBPath) : Loc.GetString("Pc_NoDisk");
+            FloppyBadgeText = $"{(floppyAPath is not null ? Path.GetFileName(floppyAPath) : "—")} | {(floppyBPath is not null ? Path.GetFileName(floppyBPath) : "—")}";
+        }
+
+        bool floppyWritableChanged = false;
+        if (forceAll || _lastFloppyAWritable != floppyAWritable)
+        {
+            floppyWritableChanged |= _lastFloppyAWritable != floppyAWritable;
+            _lastFloppyAWritable = floppyAWritable;
+            OnPropertyChanged(nameof(IsFloppyAWritable));
+        }
+
+        if (forceAll || _lastFloppyBWritable != floppyBWritable)
+        {
+            floppyWritableChanged |= _lastFloppyBWritable != floppyBWritable;
+            _lastFloppyBWritable = floppyBWritable;
+            OnPropertyChanged(nameof(IsFloppyBWritable));
+        }
+
+        if (floppyWritableChanged && _cachedExpansions is not null)
+        {
+            InvalidateExpansions();
+        }
+
+        // Hard disk C: & CD-ROM
+        string? hardDiskPath = _session.HardDiskPath;
+        bool hardDiskWritable = _session.IsHardDiskWritable;
+        bool hasHardDisk = _session.HasHardDisk;
+        bool hasXtIde = _session.HasXtIde;
+        bool xtIdeRomAvailable = _session.XtIdeRomAvailable;
+        string? cdPath = _session.CdPath;
+        bool hasCdRom = _session.HasCdRom;
+
+        bool massStorageChanged = forceAll
+            || !string.Equals(_lastHardDiskPath, hardDiskPath, StringComparison.Ordinal)
+            || _lastHasHardDisk != hasHardDisk
+            || _lastHasXtIde != hasXtIde
+            || !string.Equals(_lastCdPath, cdPath, StringComparison.Ordinal)
+            || _lastHasCdRom != hasCdRom;
+
+        if (forceAll || _lastHasHardDisk != hasHardDisk)
+        {
+            _lastHasHardDisk = hasHardDisk;
+            OnPropertyChanged(nameof(HasHardDisk));
+        }
+
+        if (forceAll || _lastHasXtIde != hasXtIde)
+        {
+            _lastHasXtIde = hasXtIde;
+            OnPropertyChanged(nameof(HasXtIde));
+            OnPropertyChanged(nameof(CanToggleXtIde));
+        }
+
+        if (forceAll || _lastHardDiskWritable != hardDiskWritable)
+        {
+            _lastHardDiskWritable = hardDiskWritable;
+            OnPropertyChanged(nameof(IsHardDiskWritable));
+        }
+
+        if (forceAll || _lastXtIdeRomAvailable != xtIdeRomAvailable || _lastHasXtIde != hasXtIde)
+        {
+            _lastXtIdeRomAvailable = xtIdeRomAvailable;
+            XtIdeNoteText = hasXtIde && !xtIdeRomAvailable ? Loc.GetString("Pc_XtIdeRomMissing") : string.Empty;
+        }
+
+        if (forceAll || _lastHasCdRom != hasCdRom)
+        {
+            _lastHasCdRom = hasCdRom;
+            OnPropertyChanged(nameof(HasCdRom));
+        }
+
+        if (massStorageChanged)
+        {
+            _lastHardDiskPath = hardDiskPath;
+            _lastCdPath = cdPath;
+            HasHardDiskMedia = hasHardDisk && hardDiskPath is not null;
+            HardDiskText = hasHardDisk
+                ? (hardDiskPath is not null ? Path.GetFileName(hardDiskPath) : Loc.GetString("Pc_NoDisk"))
+                : Loc.GetString("Pc_NoHardDisk");
+
+            HasCdRomMedia = hasCdRom && cdPath is not null;
+            CdRomText = hasCdRom
+                ? (cdPath is not null ? Path.GetFileName(cdPath) : Loc.GetString("Pc_NoCd"))
+                : string.Empty;
+
+            string controller = IsAt
+                ? Loc.GetString("Pc_HddControllerBuiltIn")
+                : hasXtIde ? Loc.GetString("Pc_HddControllerXtIde") : "—";
+            string hddPart = HasHardDiskMedia ? Path.GetFileName(hardDiskPath!) : string.Empty;
+            string cdPart = HasCdRomMedia ? $"CD: {Path.GetFileName(cdPath!)}" : string.Empty;
+            MassStorageBadgeText = JoinNonEmpty(" · ", controller, hddPart, cdPart);
+        }
+
+        // Cassette deck
+        bool hasCassette = _session.HasCassette;
+        string? tapePath = _session.TapePath;
+        if (forceAll || _lastHasCassette != hasCassette)
+        {
+            _lastHasCassette = hasCassette;
+            OnPropertyChanged(nameof(HasCassette));
+        }
+
+        if (forceAll || _lastHasCassette != hasCassette || !string.Equals(_lastTapePath, tapePath, StringComparison.Ordinal))
+        {
+            _lastTapePath = tapePath;
+            HasTapeInserted = tapePath is not null;
+            TapePathText = tapePath is not null ? Path.GetFileName(tapePath) : Loc.GetString("Pc_NoTape");
+            CassetteBadgeText = TapePathText;
+        }
+
+        // Machine refusal / CPU halted note
+        bool isHalted = _session.IsHalted;
+        if (forceAll || refusalChanged || _lastIsHalted != isHalted)
+        {
+            _lastRefusal = refusal;
+            _lastIsHalted = isHalted;
+            MachineNoteText = DescribeRefusal() ?? (isHalted ? Loc.GetString("Pc_Halted") : string.Empty);
+        }
+
+        // Host folder status & consent flags
+        string hostFolderStatus = _session.HostFolderStatus;
+        bool hostFolderConsent = _session.HostFolderConsent;
+        bool hostFolderStatusChanged = forceAll || !string.Equals(_lastHostFolderStatus, hostFolderStatus, StringComparison.Ordinal);
+        bool hostFolderConsentChanged = forceAll || _lastHostFolderConsent != hostFolderConsent;
+        if (hostFolderStatusChanged)
+        {
+            bool wasShowing = _lastHostFolderStatus != PcEmulatorSession.HostFolderNone && _lastHostFolderStatus.Length > 0;
+            bool nowShowing = hostFolderStatus != PcEmulatorSession.HostFolderNone;
+            _lastHostFolderStatus = hostFolderStatus;
+            if (forceAll || wasShowing != nowShowing)
+            {
+                OnPropertyChanged(nameof(ShowsHostFolder));
+            }
+
+            OnPropertyChanged(nameof(HostFolderStatus));
+            OnPropertyChanged(nameof(HostFolderStatusText));
+        }
+
+        if (hostFolderConsentChanged)
+        {
+            _lastHostFolderConsent = hostFolderConsent;
+            OnPropertyChanged(nameof(HostFolderConsent));
+        }
+
+        // Network / COM1 / LPT1 flags
+        bool hasNetwork = _session.HasNetwork;
+        bool networkConsent = _session.NetworkConsent;
+        bool canAllowNetwork = _session.CanAllowNetwork;
+        bool hasCom1 = _session.HasCom1;
+        bool hasSerialMouse = _session.HasSerialMouse;
+        bool hasLptPrinter = _session.HasLptPrinter;
+        string? printerFile = _session.PrinterOutputFile;
+
+        bool networkFlagsChanged = forceAll || _lastHasNetwork != hasNetwork || _lastNetworkConsent != networkConsent || _lastCanAllowNetwork != canAllowNetwork;
+        bool serialFlagsChanged = forceAll || _lastHasCom1 != hasCom1 || _lastHasSerialMouse != hasSerialMouse;
+        bool printerFlagsChanged = forceAll || _lastHasLptPrinter != hasLptPrinter || !string.Equals(_lastPrinterOutputFile, printerFile, StringComparison.Ordinal);
+
+        if (forceAll || _lastHasNetwork != hasNetwork)
+        {
+            _lastHasNetwork = hasNetwork;
+            OnPropertyChanged(nameof(HasNetwork));
+        }
+
+        if (forceAll || _lastNetworkConsent != networkConsent)
+        {
+            _lastNetworkConsent = networkConsent;
+            OnPropertyChanged(nameof(NetworkConsent));
+        }
+
+        if (forceAll || _lastCanAllowNetwork != canAllowNetwork)
+        {
+            _lastCanAllowNetwork = canAllowNetwork;
+            OnPropertyChanged(nameof(CanAllowNetwork));
+        }
+
+        _lastHasCom1 = hasCom1;
+        _lastHasSerialMouse = hasSerialMouse;
+        _lastHasLptPrinter = hasLptPrinter;
+        if (forceAll || !string.Equals(_lastPrinterOutputFile, printerFile, StringComparison.Ordinal))
+        {
+            _lastPrinterOutputFile = printerFile;
+            OnPropertyChanged(nameof(PrinterOutputFile));
+            OnPropertyChanged(nameof(PrinterOutputFileText));
+        }
+
+        // Lazy refresh for inactive tabs
+        if (ActiveSideTabIndex == 0 || forceAll)
+        {
+            RefreshMediaTabLazy(forceAll || hostFolderStatusChanged || hostFolderConsentChanged);
+        }
+
+        if (ActiveSideTabIndex == 2 || forceAll)
+        {
+            RefreshPortsTabLazy(forceAll || networkFlagsChanged || serialFlagsChanged || printerFlagsChanged);
+        }
+        else if (networkFlagsChanged || serialFlagsChanged || printerFlagsChanged)
+        {
+            UpdatePortsNetworkBadge();
+        }
+    }
+
+    private void RefreshMediaTabLazy(bool force)
+    {
+        if (ShowsHostFolder)
+        {
+            string? error = _session.HostFolderError;
+            IReadOnlyList<string> conflicts = _session.HostFolderConflicts;
+            IReadOnlyDictionary<string, string> folders = _session.HostFolders;
+
+            if (force
+                || !string.Equals(_lastHostFolderError, error, StringComparison.Ordinal)
+                || _lastHostFolderConflictCount != conflicts.Count
+                || _lastHostFolderCount != folders.Count)
+            {
+                _lastHostFolderError = error;
+                _lastHostFolderConflictCount = conflicts.Count;
+                _lastHostFolderCount = folders.Count;
+                HasHostFolderErrors = !string.IsNullOrWhiteSpace(error);
+                HasHostFolderConflicts = conflicts.Count > 0;
+                HostFoldersSummaryText = folders.Count == 0
+                    ? string.Empty
+                    : Loc.Format("Pc_HostFolder_Paths", string.Join(", ", folders.Select(kv => $"{kv.Key}: {Path.GetFileName(kv.Value)}")));
+                HostFolderBadgeText = conflicts.Count > 0
+                    ? $"{folders.Count} · {Loc.Format("Pc_HostFolder_ConflictsCount", conflicts.Count)}"
+                    : $"{folders.Count} · {HostFolderStatusText}";
+            }
+        }
+        else if (force || _lastHostFolderCount != 0 || _lastHostFolderConflictCount != 0 || _lastHostFolderError is not null)
+        {
+            _lastHostFolderError = null;
+            _lastHostFolderConflictCount = 0;
+            _lastHostFolderCount = 0;
+            HasHostFolderErrors = false;
+            HasHostFolderConflicts = false;
+            HostFoldersSummaryText = string.Empty;
+            HostFolderBadgeText = string.Empty;
+        }
+
+        IReadOnlyList<string> problems = _session.ConfiguredMediaProblems;
+        if (force || _lastConfiguredProblemsCount != problems.Count)
+        {
+            _lastConfiguredProblemsCount = problems.Count;
+            ConfiguredMediaProblemsText = problems.Count == 0 ? string.Empty : string.Join(Environment.NewLine, problems);
+        }
+    }
+
+    private void RefreshPortsTabLazy(bool force)
+    {
+        if (_session.HasNetwork)
+        {
+            if (_session.DescribeNetwork() is { } net)
+            {
+                NetworkCountersSnapshot snapshot = NetworkCountersSnapshot.From(net);
+                if (force || !_lastNetSnapshot.Equals(snapshot))
+                {
+                    _lastNetSnapshot = snapshot;
+                    NetworkText = FormatNetworkText(net);
+                }
+            }
+            else if (force || NetworkText.Length > 0)
+            {
+                _lastNetSnapshot = default;
+                NetworkText = string.Empty;
+            }
+        }
+        else if (force || NetworkText.Length > 0)
+        {
+            _lastNetSnapshot = default;
+            NetworkText = string.Empty;
+        }
+
+        if (_session.HasCom1 && !_session.HasSerialMouse)
+        {
+            Serial.Refresh();
+        }
+
+        if (_session.HasLptPrinter)
+        {
+            PcPrinterPanel.Refresh();
+        }
+
+        UpdatePortsNetworkBadge();
+    }
+
+    private void UpdatePortsNetworkBadge()
+    {
+        List<string> parts = [];
+        if (_session.HasNetwork)
+        {
+            parts.Add(_session.NetworkConsent ? "NE2000 ON" : "NE2000");
+        }
+
+        if (_session.HasCom1)
+        {
+            parts.Add(_session.HasSerialMouse ? "COM1 Mouse" : "COM1");
+        }
+
+        if (_session.HasLptPrinter)
+        {
+            parts.Add("LPT1");
+        }
+
+        PortsNetworkBadgeText = string.Join(" · ", parts);
+    }
+
+    private void RebuildPcSummary()
+    {
+        MachineConfiguration config = _session.Configuration;
+        ConfigurationValidation validation = new ConfigurationValidator(Catalog).Validate(config);
+        IReadOnlyList<SwitchSummaryItem> switches = SwitchesDescriber.Describe(config);
+        PcHardwareSummary summary = PcHardwareSummary.Build(
+            Catalog,
+            config,
+            validation,
+            Loc.GetString,
+            ResetPending,
+            IsPoweredOn,
+            switches);
+        PcSummary = summary;
+        BoardSummaryText = $"{summary.BoardName} · {summary.MemoryAndClock}";
+        string hddSuffix = IsAt
+            ? Loc.GetString("Pc_HddControllerBuiltIn")
+            : _session.HasXtIde ? Loc.GetString("Pc_HddControllerXtIde") : string.Empty;
+        HardwareBadgeText = JoinNonEmpty(" · ", summary.CompactBadge, hddSuffix);
+    }
+
+    private static string JoinNonEmpty(string separator, params string[] parts) =>
+        string.Join(separator, parts.Where(static p => !string.IsNullOrWhiteSpace(p)));
 
     // A setup with EGA, XT-IDE or sound cards has no state snapshot yet: the status line says so, for a quick save or a file.
     protected override bool TryReportStateFailure(StateOperation operation, Exception exception, string filePath)
@@ -637,10 +1395,28 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     private void InsertFloppyA() => PickFile(path => InsertDisk(path, 0));
 
     [RelayCommand]
+    private void DropFloppyA(string? path)
+    {
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            _ = InsertDisk(path, 0);
+        }
+    }
+
+    [RelayCommand]
     private void EjectFloppyA() => _ = EjectDisk(0);
 
     [RelayCommand]
     private void InsertFloppyB() => PickFile(path => InsertDisk(path, 1));
+
+    [RelayCommand]
+    private void DropFloppyB(string? path)
+    {
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            _ = InsertDisk(path, 1);
+        }
+    }
 
     [RelayCommand]
     private void EjectFloppyB() => _ = EjectDisk(1);
@@ -649,13 +1425,72 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     private void PickHardDisk() => PickFile(path => InsertHardDisk(path, IsHardDiskWritable));
 
     [RelayCommand]
+    private void DropHardDisk(string? path)
+    {
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            _ = InsertHardDisk(path, IsHardDiskWritable);
+        }
+    }
+
+    [RelayCommand]
     private void EjectHardDiskImage() => _ = EjectHardDisk();
 
     [RelayCommand]
     private void PickCdRom() => PickFile(path => InsertCdRom(path), "Pc_CdFilter");
 
     [RelayCommand]
+    private void DropCdRom(string? path)
+    {
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            _ = InsertCdRom(path);
+        }
+    }
+
+    [RelayCommand]
     private void EjectCdRomImage() => _ = EjectCdRom();
+
+    [RelayCommand]
+    private void LoadTapeFile() => PickFile(path => _ = LoadTape(path), "Pc_TapeFilter");
+
+    public IRelayCommand<string?> TapeControlCommand => ExecuteTapeControlCommand;
+
+    [RelayCommand]
+    private void ExecuteTapeControl(string? action)
+    {
+        if (!string.IsNullOrWhiteSpace(action))
+        {
+            _ = TapeControl(action);
+        }
+    }
+
+    [RelayCommand]
+    private void ApplyConfiguration() => HardwareEditor.ApplyCommand.Execute(null);
+
+    [RelayCommand]
+    private void RevertConfiguration() => HardwareEditor.RevertCommand.Execute(null);
+
+    [RelayCommand]
+    private void OpenInConfigurator()
+    {
+        if (_navigationService is null || _moduleCatalog is null)
+        {
+            return;
+        }
+
+        IReadOnlyList<ModuleNavigationDescriptor>? homeNav = _moduleCatalog.GetModule("home")?.GetNavigationItems();
+        Type? homeType = homeNav is { Count: > 0 } ? homeNav[0].ViewModelType : null;
+        if (homeType is null)
+        {
+            return;
+        }
+
+        string machineKey = string.IsNullOrEmpty(CopySuffix)
+            ? MachineId
+            : $"{MachineId}-{CopySuffix.TrimStart(' ', '#')}";
+        _ = _navigationService.NavigateToAsync(homeType, new HomeTabNavigationRequest("configurator", machineKey));
+    }
 
     private void PickFile(Action<string> insert, string filterKey = "Pc_DiskFilter")
     {
@@ -664,5 +1499,34 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         {
             insert(dialog.FileName);
         }
+    }
+
+    private readonly record struct NetworkCountersSnapshot(
+        string Backend,
+        string RequestedBackend,
+        bool Consent,
+        long TxFrames,
+        long RxFrames,
+        long DroppedRxFrames,
+        long OpenTcp,
+        long OpenUdp,
+        long TotalConnections,
+        long BytesOut,
+        long BytesIn,
+        long DeniedTotal)
+    {
+        public static NetworkCountersSnapshot From(EmulatorNetwork net) => new(
+            net.Backend,
+            net.RequestedBackend,
+            net.Consent,
+            net.TxFrames,
+            net.RxFrames,
+            net.DroppedRxFrames,
+            net.Host?.OpenTcp ?? 0,
+            net.Host?.OpenUdp ?? 0,
+            net.Host?.TotalConnections ?? 0,
+            net.Host?.BytesOut ?? 0,
+            net.Host?.BytesIn ?? 0,
+            net.Host?.DeniedTotal ?? 0);
     }
 }

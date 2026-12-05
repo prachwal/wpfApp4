@@ -8,5 +8,7 @@
   <conv:InverseBooleanConverter x:Key="InverseBooleanConverter" />
   <conv:StringToVisibilityConverter x:Key="StringToVisibilityConverter" />
   <conv:NullToVisibilityConverter x:Key="NullToVisibilityConverter" />
+  <conv:IntEqualsConverter x:Key="IntEqualsConverter" />
+  <conv:StringJoinConverter x:Key="StringJoinConverter" />
 
 </ResourceDictionary>

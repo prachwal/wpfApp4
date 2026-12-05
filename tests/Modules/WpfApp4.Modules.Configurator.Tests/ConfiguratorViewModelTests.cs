@@ -3,6 +3,7 @@ using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Modules.Configurator.Services;
 using WpfApp4.Modules.Configurator.ViewModels;
 using WpfApp4.Services;
+using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.Configurator.Tests;
 

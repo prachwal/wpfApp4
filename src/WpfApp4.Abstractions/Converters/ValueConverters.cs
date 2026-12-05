@@ -78,3 +78,34 @@ public sealed class NullToVisibilityConverter : IValueConverter
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         Binding.DoNothing;
 }
+
+public sealed class IntEqualsConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is int current && TryParseParameter(parameter, out int expected) && current == expected;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is true && TryParseParameter(parameter, out int expected) ? expected : Binding.DoNothing;
+
+    private static bool TryParseParameter(object? parameter, out int result)
+    {
+        if (parameter is int i)
+        {
+            result = i;
+            return true;
+        }
+
+        return int.TryParse(parameter?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out result);
+    }
+}
+
+public sealed class StringJoinConverter : IValueConverter
+{
+    public string Separator { get; set; } = Environment.NewLine;
+
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is IEnumerable<string> items ? string.Join(Separator, items) : string.Empty;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        Binding.DoNothing;
+}

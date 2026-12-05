@@ -2238,6 +2238,9 @@
   <data name="PcPreset_ibm-ps2-30" xml:space="preserve"><value>IBM PS/2 Model 30 (standardowy)</value></data>
   <data name="PcPreset_ibm-ps2-50" xml:space="preserve"><value>IBM PS/2 Model 50 (standardowy)</value></data>
   <data name="PcPreset_ibm-ps2-60" xml:space="preserve"><value>IBM PS/2 Model 60 (standardowy)</value></data>
+  <data name="PcPreset_pc-386-vga-sb" xml:space="preserve"><value>386 (VGA, Sound Blaster, HDD)</value></data>
+  <data name="PcPreset_pc-286-ega-adlib" xml:space="preserve"><value>286 (EGA, AdLib, HDD)</value></data>
+  <data name="PcPreset_pc-8086-cga-adlib" xml:space="preserve"><value>8086 (CGA, AdLib, HDD)</value></data>
   <data name="Nav_Pc" xml:space="preserve">
     <value>IBM PC</value>
   </data>
@@ -2723,6 +2726,15 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Pc_Unavailable_BuiltIn" xml:space="preserve"><value>Jest wbudowane w płytę lub w inną kartę, więc nie można go usunąć osobno.</value></data>
   <data name="Pc_Unavailable_Requires" xml:space="preserve"><value>Brakuje portu lub karty, której to wymaga.</value></data>
   <data name="Pc_Unavailable_Conflict" xml:space="preserve"><value>Kolidowałoby z zamontowaną już kartą (zobacz issues w machine_configure).</value></data>
+  <data name="Pc_NoTape" xml:space="preserve"><value>Brak kasety</value></data>
+  <data name="Pc_TapeFilter" xml:space="preserve"><value>Obrazy kaset (*.cas;*.tap;*.wav)|*.cas;*.tap;*.wav|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="Pc_PrinterFileTitle" xml:space="preserve"><value>Plik wyjściowy drukarki</value></data>
+  <data name="Pc_PrinterFileAttached" xml:space="preserve"><value>Plik drukarki: {0}</value></data>
+  <data name="Pc_PrinterFileNone" xml:space="preserve"><value>Brak pliku wyjściowego</value></data>
+  <data name="Pc_HostFolder_Paths" xml:space="preserve"><value>Udostępnione foldery: {0}</value></data>
+  <data name="Pc_HostFolder_ConflictsCount" xml:space="preserve"><value>Konflikty zapisu (.conflict-*): {0}</value></data>
+  <data name="Pc_HddControllerBuiltIn" xml:space="preserve"><value>WD1003 (wbudowany)</value></data>
+  <data name="Pc_HddControllerXtIde" xml:space="preserve"><value>XT-IDE (ISA)</value></data>
   <data name="ConfigIssue_unknown-board" xml:space="preserve"><value>Płyty '{0}' nie ma w katalogu.</value></data>
   <data name="ConfigIssue_unknown-component" xml:space="preserve"><value>'{0}' nie jest znaną kartą.</value></data>
   <data name="ConfigIssue_unknown-slot" xml:space="preserve"><value>Płyta nie ma gniazda '{0}'.</value></data>
@@ -2823,4 +2835,44 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Configurator_Place_no-free-slot" xml:space="preserve"><value>Brak wolnego pasującego gniazda.</value></data>
   <data name="Configurator_Place_slot-occupied" xml:space="preserve"><value>Gniazdo jest zajęte.</value></data>
   <data name="Configurator_Place_bus-mismatch" xml:space="preserve"><value>Nie pasuje do gniazda.</value></data>
+  <data name="Emulator_StateMenuButton" xml:space="preserve"><value>Stan</value></data>
+  <data name="Emulator_PerfPaused" xml:space="preserve"><value>Pauza</value></data>
+  <data name="Emulator_SpeedRealtime" xml:space="preserve"><value>100%</value></data>
+  <data name="Emulator_SpeedUnlimited" xml:space="preserve"><value>Unlimited</value></data>
+  <data name="Emulator_DisplayOptionsButton" xml:space="preserve"><value>Obraz / CRT</value></data>
+  <data name="Emulator_ResetDisplayButton" xml:space="preserve"><value>Resetuj CRT</value></data>
+  <data name="Pc_Tab_Media" xml:space="preserve"><value>Napędy i nośniki</value></data>
+  <data name="Pc_Tab_Hardware" xml:space="preserve"><value>Sprzęt i karty</value></data>
+  <data name="Pc_Tab_Ports" xml:space="preserve"><value>Porty i I/O</value></data>
+  <data name="Pc_Section_Hardware" xml:space="preserve"><value>SPRZĘT PC</value></data>
+  <data name="Pc_Section_Floppies" xml:space="preserve"><value>DYSKIETKI</value></data>
+  <data name="Pc_Section_MassStorage" xml:space="preserve"><value>DYSK TWARDY I CD-ROM</value></data>
+  <data name="Pc_Section_HostFolder" xml:space="preserve"><value>FOLDER HOSTA</value></data>
+  <data name="Pc_Section_Board" xml:space="preserve"><value>PŁYTA GŁÓWNA I PAMIĘĆ</value></data>
+  <data name="Pc_Section_Com1" xml:space="preserve"><value>PORT SZEREGOWY COM1</value></data>
+  <data name="Pc_Section_Lpt1" xml:space="preserve"><value>DRUKARKA LPT1</value></data>
+  <data name="Pc_ResetPendingBanner" xml:space="preserve"><value>Konfiguracja sprzętu została zmieniona. Kliknij Zastosuj (Reset), aby przebudować maszynę.</value></data>
+  <data name="Pc_ApplyConfig" xml:space="preserve"><value>Zastosuj (Reset)</value></data>
+  <data name="Pc_RevertConfig" xml:space="preserve"><value>Cofnij</value></data>
+  <data name="Pc_OpenConfigurator" xml:space="preserve"><value>Konfiguruj…</value></data>
+  <data name="Pc_DriveC" xml:space="preserve"><value>Dysk twardy C:</value></data>
+  <data name="Pc_WritableShort" xml:space="preserve"><value>Zapis</value></data>
+  <data name="Pc_ConfiguredMediaProblemsHeader" xml:space="preserve"><value>Niezamontowane nośniki z konfiguracji:</value></data>
+  <data name="Pc_TapeHeader" xml:space="preserve"><value>Magnetofon kasetowy</value></data>
+  <data name="Pc_Tape_Play" xml:space="preserve"><value>Odtwórz</value></data>
+  <data name="Pc_Tape_Stop" xml:space="preserve"><value>Stop</value></data>
+  <data name="Pc_Tape_Rewind" xml:space="preserve"><value>Przewiń</value></data>
+  <data name="Pc_Tape_Record" xml:space="preserve"><value>Nagraj</value></data>
+  <data name="Pc_SerialMouseActiveHint" xml:space="preserve"><value>Do portu COM1 podpięta jest mysz szeregowa Microsoft (kabel RS-232 nieaktywny).</value></data>
+  <data name="Pc_PrinterFileChoose" xml:space="preserve"><value>Plik wyjściowy…</value></data>
+  <data name="Pc_PrinterFileDetach" xml:space="preserve"><value>Odłącz plik</value></data>
+  <data name="Pc_IoSummaryHeader" xml:space="preserve"><value>Urządzenia dźwięku i wejścia</value></data>
+  <data name="Pc_IoSummaryHint" xml:space="preserve"><value>Karty dźwiękowe, port gier i myszy zmienisz w zakładce Sprzęt i karty.</value></data>
+  <data name="Pc_Io_SerialMouse" xml:space="preserve"><value>Mysz szeregowa (COM1)</value></data>
+  <data name="Pc_Hardware_Onboard" xml:space="preserve"><value>Wbudowane:</value></data>
+  <data name="Pc_Hardware_Switches" xml:space="preserve"><value>Przełączniki płyty:</value></data>
+  <data name="Pc_Hardware_SelectedSlot" xml:space="preserve"><value>Wybrane gniazdo</value></data>
+  <data name="Emulator_ExpandScreenButton" xml:space="preserve"><value>Powiększ ekran (F11)</value></data>
+  <data name="Pc_PresetLabel" xml:space="preserve"><value>Szybki preset:</value></data>
+  <data name="Pc_ApplyPresetButton" xml:space="preserve"><value>Zastosuj</value></data>
 </root>

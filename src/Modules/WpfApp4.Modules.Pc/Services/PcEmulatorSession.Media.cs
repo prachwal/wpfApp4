@@ -1,6 +1,7 @@
 using System.IO;
 using Microsoft.Extensions.Logging;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Media;
 using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Devices.Pc;
 using WpfApp4.Emu.Machines.Pc;
@@ -38,6 +39,25 @@ public sealed partial class PcEmulatorSession
         {
             return index is 0 or 1 && _floppyWritable[index];
         }
+    }
+
+    /// <summary>Live LED state of floppy drive A: (0) or B: (1), read lock-free from volatile controller state.</summary>
+    public DriveActivity GetFloppyActivity(int drive)
+    {
+        if (drive is not (0 or 1))
+        {
+            return DriveActivity.Idle;
+        }
+
+        PcBuild? build = _build;
+        return build?.Fdc.GetActivity(drive) ?? DriveActivity.Idle;
+    }
+
+    /// <summary>Live LED state of hard disk C: (XT-IDE or AT WD1003), read lock-free from volatile controller state.</summary>
+    public DriveActivity GetHardDiskActivity()
+    {
+        PcBuild? build = _build;
+        return build?.HardDisk?.Activity ?? DriveActivity.Idle;
     }
 
     public string? HardDiskPath
@@ -406,9 +426,78 @@ public sealed partial class PcEmulatorSession
     }
 
     /// <summary>
+    /// Returns candidate image directories for <paramref name="imageFolderKey"/> in priority order:
+    /// discovered <c>images/&lt;folder&gt;</c> first, then sibling <c>../wpf-app/images/&lt;folder&gt;</c> (if present on disk),
+    /// with <c>generic-pc-8088</c> fallback for XT profiles (<c>!IsAt</c>).
+    /// </summary>
+    public IReadOnlyList<string> CandidateImageDirectories(string imageFolderKey)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(imageFolderKey);
+        ImageLibrary library = ImageLibrary.Discover();
+        string? siblingRoot = FindSiblingWpfAppImagesRoot(library.RootDirectory);
+
+        List<string> folderKeys = [imageFolderKey];
+        if (string.Equals(imageFolderKey, "ibm-pc-at-5170", StringComparison.OrdinalIgnoreCase))
+        {
+            folderKeys.Add("ibm-pc-5170");
+        }
+
+        if (!IsAt && !folderKeys.Contains("generic-pc-8088", StringComparer.OrdinalIgnoreCase))
+        {
+            folderKeys.Add("generic-pc-8088");
+        }
+
+        List<string> directories = [];
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+
+        foreach (string key in folderKeys)
+        {
+            AddIfNonEmpty(library.MachineDirectory(key));
+            if (siblingRoot is not null)
+            {
+                AddIfNonEmpty(Path.Combine(siblingRoot, ImageLibrary.MachineFolder(key)));
+            }
+        }
+
+        return directories;
+
+        void AddIfNonEmpty(string dir)
+        {
+            string full = Path.GetFullPath(dir);
+            if (seen.Add(full) && Directory.Exists(full) && Directory.EnumerateFiles(full).Any())
+            {
+                directories.Add(full);
+            }
+        }
+    }
+
+    private static string? FindSiblingWpfAppImagesRoot(string discoveredRoot)
+    {
+        string relativeToDiscovered = Path.GetFullPath(Path.Combine(discoveredRoot, "..", "..", "wpf-app", "images"));
+        if (Directory.Exists(relativeToDiscovered))
+        {
+            return relativeToDiscovered;
+        }
+
+        foreach (string startDirectory in new[] { AppContext.BaseDirectory, Environment.CurrentDirectory })
+        {
+            for (DirectoryInfo? current = new(startDirectory); current is not null; current = current.Parent)
+            {
+                string candidate = Path.Combine(current.FullName, "wpf-app", "images");
+                if (Directory.Exists(candidate))
+                {
+                    return candidate;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// First use of a new copy: mounts the best <c>.img</c> of <paramref name="directory"/> as drive C: when none is mounted and the machine has a
-    /// controller (the AT's WD1003 or a fitted XT-IDE). Preference: a name starting with the folder name (<c>generic-pc-386-hdd-60mb.img</c>),
-    /// then <c>freedos-hdd-*</c>, then the first; "games" and "floppy" images are never chosen.
+    /// controller (the AT's WD1003 or a fitted XT-IDE). Preference: non-games/non-floppy images (folder-named, then <c>freedos-hdd-*</c>, then alphabetical),
+    /// falling back to <c>*games*.img</c> (excluding <c>*floppy*</c>) if no other HDD image exists.
     /// Writable when no other machine holds it, read-only otherwise. Returns false (with <see cref="LastError"/> when it failed) if nothing was mounted.
     /// </summary>
     public bool MountDefaultHardDisk(string directory)
@@ -419,27 +508,29 @@ public sealed partial class PcEmulatorSession
         }
 
         string folderName = Path.GetFileName(Path.TrimEndingDirectorySeparator(directory));
-        string? file = Directory.EnumerateFiles(directory, "*.img")
-            .Where(path => !IsGamesOrFloppyImage(path))
-            .OrderBy(path => ImageRank(Path.GetFileName(path), folderName))
-            .ThenBy(path => path, StringComparer.OrdinalIgnoreCase)
-            .FirstOrDefault();
-        if (file is null)
+        foreach (string file in Directory.EnumerateFiles(directory, "*.img")
+            .Where(path => !IsFloppyImage(path))
+            .OrderBy(path => IsGamesImage(path) ? 1 : 0)
+            .ThenBy(path => ImageRank(Path.GetFileName(path), folderName))
+            .ThenBy(path => path, StringComparer.OrdinalIgnoreCase))
         {
-            return false;
+            if (InsertHardDisk(file, writable: true))
+            {
+                return true;
+            }
+
+            if (LastError == MediaInUseException.MessageKey && InsertHardDisk(file, writable: false))
+            {
+                return true;
+            }
         }
 
-        if (InsertHardDisk(file, writable: true))
-        {
-            return true;
-        }
-
-        return LastError == MediaInUseException.MessageKey && InsertHardDisk(file, writable: false);
+        return false;
     }
 
     /// <summary>
-    /// First use of a new copy without a hard disk (no controller, or no suitable image): puts the first <c>*floppy*.img</c> of
-    /// <paramref name="directory"/> in the empty drive A: (read only, so other machines may hold it too). An image that does not fit the drive is skipped.
+    /// First use of a new copy without a hard disk (no controller, or no suitable image): tries all matching floppy <c>*.img</c>/<c>*.ima</c>
+    /// candidates in <paramref name="directory"/> in order until one fits drive A: (read only, so other machines may hold it too).
     /// </summary>
     public bool MountDefaultFloppy(string directory)
     {
@@ -448,18 +539,26 @@ public sealed partial class PcEmulatorSession
             return false;
         }
 
-        string? file = Directory.EnumerateFiles(directory, "*.img")
-            .Where(path => Path.GetFileName(path).Contains("floppy", StringComparison.OrdinalIgnoreCase))
-            .Order(StringComparer.OrdinalIgnoreCase)
-            .FirstOrDefault();
-        return file is not null && InsertDisk(file, 0);
+        foreach (string file in Directory.EnumerateFiles(directory, "*.img")
+            .Concat(Directory.EnumerateFiles(directory, "*.ima"))
+            .Where(IsFloppyImage)
+            .Order(StringComparer.OrdinalIgnoreCase))
+        {
+            if (InsertDisk(file, 0))
+            {
+                return true;
+            }
+        }
+
+        LastError = null;
+        return false;
     }
 
-    private static bool IsGamesOrFloppyImage(string path)
-    {
-        string name = Path.GetFileName(path);
-        return name.Contains("games", StringComparison.OrdinalIgnoreCase) || name.Contains("floppy", StringComparison.OrdinalIgnoreCase);
-    }
+    private static bool IsFloppyImage(string path) =>
+        Path.GetFileName(path).Contains("floppy", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsGamesImage(string path) =>
+        Path.GetFileName(path).Contains("games", StringComparison.OrdinalIgnoreCase);
 
     private static int ImageRank(string name, string folderName) =>
         name.StartsWith(folderName, StringComparison.OrdinalIgnoreCase) ? 0 : name.StartsWith("freedos-hdd", StringComparison.OrdinalIgnoreCase) ? 1 : 2;
@@ -593,6 +692,15 @@ public sealed partial class PcEmulatorSession
             try
             {
                 string path = ImageRoot is null ? throw new HostFolderException("The image directory is unknown.") : HostFolderPolicy.Resolve(ImageRoot, image.Path);
+                if (!File.Exists(path) && FindSiblingWpfAppImagesRoot(ImageRoot) is { } siblingRoot)
+                {
+                    string siblingPath = HostFolderPolicy.Resolve(siblingRoot, image.Path);
+                    if (File.Exists(siblingPath))
+                    {
+                        path = siblingPath;
+                    }
+                }
+
                 problem = !File.Exists(path) ? "image not found" : StageImageUnsafe(image, path);
             }
             catch (HostFolderException ex)
@@ -751,5 +859,10 @@ public sealed partial class PcEmulatorSession
         }
 
         at.Cmos.SetSecondFixedDiskType(_build.At!.HardDriveD.HasDisk ? _secondDiskType : (byte)0); // the two calls above reset drive D:
+        if (Runs386)
+        {
+            bool hasC = _hardDiskPath is not null;
+            at.Cmos.SetBootOrder(hasC ? (byte)2 : (byte)1, hasC ? (byte)1 : (byte)2);
+        }
     }
 }

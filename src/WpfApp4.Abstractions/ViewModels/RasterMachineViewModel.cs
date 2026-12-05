@@ -39,6 +39,7 @@ public abstract partial class RasterMachineViewModel :
     private int _refreshDivider;
     private readonly Stopwatch _fpsWatch = new();
     private long _lastFpsFrames;
+    private double _lastFps;
     private bool _isSyncingProfile;
 
     protected RasterMachineViewModel(
@@ -131,7 +132,27 @@ public abstract partial class RasterMachineViewModel :
     public partial string TelemetryText { get; set; } = string.Empty;
 
     [ObservableProperty]
+    public partial string PerformanceBadgeText { get; set; } = "0%";
+
+    [ObservableProperty]
+    public partial string PerformanceState { get; set; } = "Paused";
+
+    [ObservableProperty]
     public partial string StatusMessage { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool IsDisplayToolbarExpanded { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsScreenExpanded { get; set; }
+
+    public bool HasWavRecording => WavSession is not null;
+
+    public virtual bool UseRightPanelScrollViewer => true;
+
+    public virtual double RightPanelMaxWidth => 440;
+
+    public virtual bool ShowCommandInput => true;
 
     public bool IsUnlimitedSpeed
     {
@@ -175,6 +196,7 @@ public abstract partial class RasterMachineViewModel :
         IsPoweredOn = false;
         IsRunning = false;
         ClearPicture();
+        UpdateTelemetry(_session.TotalCycles);
         return true;
     }
 
@@ -188,6 +210,7 @@ public abstract partial class RasterMachineViewModel :
         RequestRun();
         _lastFpsFrames = FramesCompleted;
         _fpsWatch.Restart();
+        UpdateTelemetry(_session.TotalCycles, _lastFps);
         Present();
 
         // Without a dispatcher (unit tests) the machine is stepped explicitly with StepSingleFrame.
@@ -435,12 +458,20 @@ public abstract partial class RasterMachineViewModel :
         });
     }
 
-    partial void OnSelectedSpeedModeChanged(string value) => IsUnlimited = value == SpeedUnlimited;
+    partial void OnSelectedSpeedModeChanged(string value)
+    {
+        IsUnlimited = value == SpeedUnlimited;
+        OnPropertyChanged(nameof(IsUnlimitedSpeed));
+        UpdatePerformanceBadge(_lastFps);
+    }
 
     protected override void OnDebuggerVisibilityChanged() => RefreshDebugger();
 
     [RelayCommand]
     private void ResetMachine() => _ = Reset();
+
+    [RelayCommand]
+    private void ToggleScreenExpanded() => IsScreenExpanded = !IsScreenExpanded;
 
     [RelayCommand]
     private void SendCommandText()
@@ -457,6 +488,14 @@ public abstract partial class RasterMachineViewModel :
         {
             _ = SaveScreenshotToFile(dialog.FileName);
         }
+    }
+
+    [RelayCommand]
+    private void ResetDisplayOptions()
+    {
+        CrtStrength = 0;
+        ColorBleed = 0;
+        Saturation = CrtColorFilter.NeutralSaturation;
     }
 
     private string StateFilter => $"{Title} (*{StateFileExtension})|*{StateFileExtension}";
@@ -533,8 +572,33 @@ public abstract partial class RasterMachineViewModel :
         CultureInfo.InvariantCulture,
         $"{clockHz / 1_000_000.0:0.###} MHz • {fps:F1} FPS ({fps / nominalFps * 100.0:F0}%) • {cycles / 1_000_000.0:F1}M cyc");
 
-    private void UpdateTelemetry(long cycles, double fps = 0) =>
+    protected void UpdateTelemetry(long cycles, double fps = 0)
+    {
+        _lastFps = fps;
         TelemetryText = FormatTelemetry(_session.ClockHz, fps, _session.FramesPerSecond, cycles);
+        UpdatePerformanceBadge(fps);
+    }
+
+    private void UpdatePerformanceBadge(double fps)
+    {
+        if (!IsRunRequested || !IsPoweredOn)
+        {
+            PerformanceState = "Paused";
+            PerformanceBadgeText = _localizationService.GetString("Emulator_PerfPaused");
+            return;
+        }
+
+        double pct = _session.FramesPerSecond > 0 ? fps / _session.FramesPerSecond * 100.0 : 0.0;
+        if (IsUnlimitedSpeed)
+        {
+            PerformanceState = "Unlimited";
+            PerformanceBadgeText = string.Create(CultureInfo.InvariantCulture, $"{pct:F0}% MAX");
+            return;
+        }
+
+        PerformanceBadgeText = string.Create(CultureInfo.InvariantCulture, $"{pct:F0}%");
+        PerformanceState = pct >= 98.0 ? "Full" : "Slow";
+    }
 
     private void OnLanguageChanged(object? sender, CultureInfo e)
     {
@@ -542,6 +606,7 @@ public abstract partial class RasterMachineViewModel :
         OnPropertyChanged(nameof(InputLabel));
         OnPropertyChanged(nameof(DebuggerButtonText));
         Debugger.Title = DebuggerTitle();
+        UpdatePerformanceBadge(_lastFps);
         OnMachineTick();
     }
 }

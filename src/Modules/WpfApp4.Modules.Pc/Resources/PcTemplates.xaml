@@ -1,97 +1,11 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:vm="clr-namespace:WpfApp4.ViewModels"
-                    xmlns:views="clr-namespace:WpfApp4.Views;assembly=WpfApp4.Abstractions">
-
-  <BooleanToVisibilityConverter x:Key="BoolToVis" />
+                    xmlns:views="clr-namespace:WpfApp4.Views;assembly=WpfApp4.Abstractions"
+                    xmlns:pcViews="clr-namespace:WpfApp4.Modules.Pc.Views">
 
   <DataTemplate x:Key="PcSidePanel">
-    <StackPanel>
-      <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
-        <StackPanel>
-          <TextBlock Text="{Binding Loc[Pc_ProfileHeader]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,4" />
-          <TextBlock Text="{Binding Loc[Pc_ProfileHint]}" FontSize="11" Opacity="0.8" TextWrapping="Wrap" Margin="0,0,0,8" />
-          <TextBlock Text="{Binding RomNoteText}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,4" />
-          <TextBlock AutomationProperties.AutomationId="PcMachineNoteText" Text="{Binding MachineNoteText}" FontSize="11" TextWrapping="Wrap" />
-        </StackPanel>
-      </Border>
-
-      <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
-        <StackPanel>
-          <TextBlock Text="{Binding Loc[Pc_FloppyHeader]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,8" />
-          <TextBlock Text="{Binding Loc[Pc_DriveA]}" FontSize="12" />
-          <TextBlock AutomationProperties.AutomationId="PcFloppyAText" Text="{Binding FloppyAText}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,4" />
-          <WrapPanel>
-            <Button AutomationProperties.AutomationId="PcInsertFloppyAButton" Content="{Binding Loc[Pc_InsertButton]}"
-                    Command="{Binding InsertFloppyACommand}" Padding="10,4" Margin="0,0,6,6" />
-            <Button AutomationProperties.AutomationId="PcEjectFloppyAButton" Content="{Binding Loc[Pc_EjectButton]}"
-                    Command="{Binding EjectFloppyACommand}" Padding="10,4" Margin="0,0,6,6" />
-          </WrapPanel>
-          <CheckBox AutomationProperties.AutomationId="PcFloppyAWritableCheckBox" Content="{Binding Loc[Pc_DriveAWritable]}"
-                    IsChecked="{Binding IsFloppyAWritable, Mode=TwoWay}" Margin="0,0,0,10" />
-
-          <TextBlock Text="{Binding Loc[Pc_DriveB]}" FontSize="12" />
-          <TextBlock AutomationProperties.AutomationId="PcFloppyBText" Text="{Binding FloppyBText}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,4" />
-          <WrapPanel>
-            <Button AutomationProperties.AutomationId="PcInsertFloppyBButton" Content="{Binding Loc[Pc_InsertButton]}"
-                    Command="{Binding InsertFloppyBCommand}" Padding="10,4" Margin="0,0,6,6" />
-            <Button AutomationProperties.AutomationId="PcEjectFloppyBButton" Content="{Binding Loc[Pc_EjectButton]}"
-                    Command="{Binding EjectFloppyBCommand}" Padding="10,4" Margin="0,0,6,6" />
-          </WrapPanel>
-          <CheckBox AutomationProperties.AutomationId="PcFloppyBWritableCheckBox" Content="{Binding Loc[Pc_DriveBWritable]}"
-                    IsChecked="{Binding IsFloppyBWritable, Mode=TwoWay}" />
-        </StackPanel>
-      </Border>
-
-      <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
-        <StackPanel>
-          <TextBlock Text="{Binding Loc[Pc_HardDiskHeader]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,8" />
-          <CheckBox AutomationProperties.AutomationId="PcXtIdeCheckBox" Content="{Binding Loc[Pc_XtIdeFitted]}"
-                    IsChecked="{Binding HasXtIde, Mode=TwoWay}" Margin="0,0,0,8" />
-          <TextBlock AutomationProperties.AutomationId="PcHardDiskText" Text="{Binding HardDiskText}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,4" />
-          <WrapPanel>
-            <Button AutomationProperties.AutomationId="PcPickHardDiskButton" Content="{Binding Loc[Pc_InsertButton]}"
-                    Command="{Binding PickHardDiskCommand}" IsEnabled="{Binding HasXtIde}" Padding="10,4" Margin="0,0,6,6" />
-            <Button AutomationProperties.AutomationId="PcEjectHardDiskButton" Content="{Binding Loc[Pc_EjectButton]}"
-                    Command="{Binding EjectHardDiskImageCommand}" IsEnabled="{Binding HasXtIde}" Padding="10,4" Margin="0,0,6,6" />
-          </WrapPanel>
-          <CheckBox AutomationProperties.AutomationId="PcHardDiskWritableCheckBox" Content="{Binding Loc[Pc_HardDiskWritable]}"
-                    IsChecked="{Binding IsHardDiskWritable, Mode=TwoWay}" IsEnabled="{Binding HasXtIde}" Margin="0,0,0,6" />
-          <TextBlock Text="{Binding XtIdeNoteText}" FontSize="11" TextWrapping="Wrap" />
-          <StackPanel Visibility="{Binding ShowsHostFolder, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0">
-            <CheckBox AutomationProperties.AutomationId="PcHostFolderConsentCheckBox" Content="{Binding Loc[Pc_HostFolderConsent]}"
-                      IsChecked="{Binding HostFolderConsent, Mode=TwoWay}" Margin="0,0,0,4" />
-            <TextBlock AutomationProperties.AutomationId="PcHostFolderStatusText" Text="{Binding HostFolderStatusText}" FontSize="11" TextWrapping="Wrap" />
-          </StackPanel>
-        </StackPanel>
-      </Border>
-
-      <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12"
-              Visibility="{Binding HasCdRom, Converter={StaticResource BoolToVis}}">
-        <StackPanel>
-          <TextBlock Text="{Binding Loc[Pc_CdHeader]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,8" />
-          <TextBlock AutomationProperties.AutomationId="PcCdRomText" Text="{Binding CdRomText}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,4" />
-          <WrapPanel>
-            <Button AutomationProperties.AutomationId="PcPickCdRomButton" Content="{Binding Loc[Pc_InsertButton]}"
-                    Command="{Binding PickCdRomCommand}" Padding="10,4" Margin="0,0,6,6" />
-            <Button AutomationProperties.AutomationId="PcEjectCdRomButton" Content="{Binding Loc[Pc_EjectButton]}"
-                    Command="{Binding EjectCdRomImageCommand}" Padding="10,4" Margin="0,0,6,6" />
-          </WrapPanel>
-        </StackPanel>
-      </Border>
-
-      <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12"
-              Visibility="{Binding HasNetwork, Converter={StaticResource BoolToVis}}">
-        <StackPanel>
-          <TextBlock Text="{Binding Loc[Pc_NetHeader]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,8" />
-          <TextBlock AutomationProperties.AutomationId="PcNetworkText" Text="{Binding NetworkText}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,6" />
-          <CheckBox AutomationProperties.AutomationId="PcNetworkConsentCheckBox" Content="{Binding Loc[Pc_NetConsent]}"
-                    IsChecked="{Binding NetworkConsent, Mode=TwoWay}" IsEnabled="{Binding CanAllowNetwork}" />
-        </StackPanel>
-      </Border>
-
-      <TextBlock Text="{Binding Loc[Pc_Limitations]}" FontSize="11" Opacity="0.75" TextWrapping="Wrap" />
-    </StackPanel>
+    <pcViews:PcSidePanelView />
   </DataTemplate>
 
   <DataTemplate DataType="{x:Type vm:PcViewModel}">

@@ -80,6 +80,18 @@ public partial class InfoBanner : UserControl
         typeof(InfoBanner),
         new PropertyMetadata(null));
 
+    public static readonly DependencyProperty MessageAutomationIdProperty = DependencyProperty.Register(
+        nameof(MessageAutomationId),
+        typeof(string),
+        typeof(InfoBanner),
+        new PropertyMetadata(null));
+
+    public static readonly DependencyProperty ExtraContentProperty = DependencyProperty.Register(
+        nameof(ExtraContent),
+        typeof(object),
+        typeof(InfoBanner),
+        new PropertyMetadata(null));
+
     public InfoBanner()
     {
         InitializeComponent();
@@ -143,6 +155,18 @@ public partial class InfoBanner : UserControl
     {
         get => (string?)GetValue(CloseButtonLabelProperty);
         set => SetValue(CloseButtonLabelProperty, value);
+    }
+
+    public string? MessageAutomationId
+    {
+        get => (string?)GetValue(MessageAutomationIdProperty);
+        set => SetValue(MessageAutomationIdProperty, value);
+    }
+
+    public object? ExtraContent
+    {
+        get => GetValue(ExtraContentProperty);
+        set => SetValue(ExtraContentProperty, value);
     }
 
     public object? CloseCommandParameter

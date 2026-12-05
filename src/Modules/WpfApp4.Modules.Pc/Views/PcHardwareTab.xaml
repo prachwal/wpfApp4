@@ -1,0 +1,344 @@
+<UserControl x:Class="WpfApp4.Modules.Pc.Views.PcHardwareTab"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:WpfApp4.Controls;assembly=WpfApp4.Abstractions"
+             xmlns:conv="clr-namespace:WpfApp4.Converters;assembly=WpfApp4.Abstractions"
+             Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+  <UserControl.Resources>
+    <BooleanToVisibilityConverter x:Key="BoolToVis" />
+    <conv:StringToVisibilityConverter x:Key="StringToVis" />
+    <conv:NullToVisibilityConverter x:Key="NullToVis" />
+  </UserControl.Resources>
+
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel>
+      <!-- Quick Preset -->
+      <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="12,8" Margin="0,0,0,10">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <TextBlock Grid.Column="0"
+                     Text="{Binding Loc[Pc_PresetLabel]}"
+                     VerticalAlignment="Center"
+                     FontSize="12"
+                     FontWeight="SemiBold"
+                     Margin="0,0,8,0" />
+          <ComboBox Grid.Column="1"
+                    AutomationProperties.AutomationId="PcPresetCombo"
+                    ItemsSource="{Binding HardwareEditor.Presets}"
+                    DisplayMemberPath="Label"
+                    SelectedItem="{Binding HardwareEditor.SelectedPreset, Mode=TwoWay}"
+                    Margin="0,0,8,0" />
+          <Button Grid.Column="2"
+                  AutomationProperties.AutomationId="PcApplyPresetButton"
+                  Content="{Binding Loc[Pc_ApplyPresetButton]}"
+                  Command="{Binding HardwareEditor.ApplyPresetCommand}"
+                  Padding="10,5" />
+        </Grid>
+      </Border>
+
+      <!-- Overview + Open Full Configurator -->
+      <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="12" Margin="0,0,0,10">
+        <StackPanel>
+          <Grid Margin="0,0,0,6">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+              <TextBlock Text="{Binding PcSummary.BoardName}" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding PcSummary.MemoryAndClock}" FontFamily="Consolas" FontSize="11" Opacity="0.8" />
+            </StackPanel>
+            <Button Grid.Column="1"
+                    AutomationProperties.AutomationId="PcOpenConfiguratorButton"
+                    Content="{Binding Loc[Pc_OpenConfigurator]}"
+                    Command="{Binding OpenInConfiguratorCommand}"
+                    Padding="10,5"
+                    VerticalAlignment="Center" />
+          </Grid>
+
+          <TextBlock Text="{Binding RomNoteText}" FontFamily="Consolas" FontSize="11" Opacity="0.85" TextWrapping="Wrap" Margin="0,0,0,4" />
+          <TextBlock Text="{Binding PcSummary.Status}" FontSize="11" Opacity="0.8" TextWrapping="Wrap" />
+
+          <!-- Onboard chips -->
+          <StackPanel Margin="0,8,0,0">
+            <StackPanel.Style>
+              <Style TargetType="StackPanel">
+                <Setter Property="Visibility" Value="Visible" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding PcSummary.Onboard.Count}" Value="0">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </StackPanel.Style>
+            <TextBlock Text="{Binding Loc[Pc_Hardware_Onboard]}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4" />
+            <ItemsControl ItemsSource="{Binding PcSummary.Onboard}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Padding="6,2" Margin="0,0,4,4" CornerRadius="4"
+                          Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
+                          BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                          BorderThickness="1">
+                    <TextBlock Text="{Binding}" FontSize="11" />
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+
+          <!-- DIP switches / CMOS summary -->
+          <StackPanel Margin="0,6,0,0">
+            <StackPanel.Style>
+              <Style TargetType="StackPanel">
+                <Setter Property="Visibility" Value="Visible" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding PcSummary.Switches.Count}" Value="0">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </StackPanel.Style>
+            <TextBlock Text="{Binding Loc[Pc_Hardware_Switches]}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4" />
+            <ItemsControl ItemsSource="{Binding PcSummary.Switches}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Grid Margin="0,1">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="{Binding Label}" FontSize="11" Opacity="0.8" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="1" Text="{Binding Value}" FontFamily="Consolas" FontSize="11" Margin="8,0,0,0" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- Board Parameters (RAM, Clock, CPU/BIOS) -->
+      <Expander Style="{DynamicResource SectionExpanderStyle}"
+                IsExpanded="True"
+                Header="{Binding Loc[Pc_Section_Board]}"
+                controls:SectionBadgeBehavior.Badge="{Binding BoardSummaryText}">
+        <StackPanel>
+          <Grid Margin="0,0,0,6">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="110" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="{Binding Loc[Configurator_Ram]}" VerticalAlignment="Center" FontSize="12" />
+            <ComboBox Grid.Column="1"
+                      AutomationProperties.AutomationId="PcBoardRamCombo"
+                      ItemsSource="{Binding HardwareEditor.BoardRamOptions}"
+                      SelectedItem="{Binding HardwareEditor.SelectedRamKb, Mode=TwoWay}" />
+          </Grid>
+
+          <Grid Margin="0,0,0,6">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="110" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="{Binding Loc[Configurator_Clock]}" VerticalAlignment="Center" FontSize="12" />
+            <ComboBox Grid.Column="1"
+                      AutomationProperties.AutomationId="PcBoardClockCombo"
+                      ItemsSource="{Binding HardwareEditor.BoardClockOptions}"
+                      SelectedItem="{Binding HardwareEditor.SelectedClockHz, Mode=TwoWay}" />
+          </Grid>
+
+          <ItemsControl ItemsSource="{Binding HardwareEditor.BoardParameters}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Grid Margin="0,0,0,6">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="110" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="{Binding Label}" VerticalAlignment="Center" FontSize="12" TextWrapping="Wrap" />
+                  <ComboBox Grid.Column="1"
+                            ItemsSource="{Binding Options}"
+                            DisplayMemberPath="Label"
+                            SelectedItem="{Binding Selected, Mode=TwoWay}" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Expander>
+
+      <!-- Expansion Slots, Selected Slot Jumpers/Connectors & Card Palette -->
+      <Expander Style="{DynamicResource SectionExpanderStyle}"
+                IsExpanded="True"
+                Header="{Binding Loc[Configurator_Slots]}"
+                controls:SectionBadgeBehavior.Badge="{Binding HardwareEditor.FreeSlotsText}">
+        <StackPanel>
+          <ListBox AutomationProperties.AutomationId="PcSlotsList"
+                   ItemsSource="{Binding HardwareEditor.Rows}"
+                   SelectedItem="{Binding HardwareEditor.SelectedSlot, Mode=TwoWay}"
+                   MaxHeight="250"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                   Margin="0,0,0,8">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <Grid Margin="0,3">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+
+                  <StackPanel Grid.Column="0" Width="88" Margin="0,0,8,0">
+                    <TextBlock Text="{Binding SlotText}" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding BusText}" FontSize="10" Opacity="0.7" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+
+                  <StackPanel Grid.Column="1">
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock Text="⚠ "
+                                 Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                                 Visibility="{Binding HasConflict, Converter={StaticResource BoolToVis}}"
+                                 FontSize="12" />
+                      <TextBlock Text="{Binding CardName}" FontSize="12" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding ResourcesText}"
+                               FontFamily="Consolas"
+                               FontSize="10"
+                               Opacity="0.75"
+                               TextWrapping="Wrap"
+                               Visibility="{Binding ResourcesText, Converter={StaticResource StringToVis}}" />
+                  </StackPanel>
+
+                  <Button Grid.Column="2"
+                          Command="{Binding RemoveCommand}"
+                          Content="{Binding DataContext.Loc[Configurator_Remove], RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          Visibility="{Binding CanRemove, Converter={StaticResource BoolToVis}}"
+                          Padding="8,3"
+                          FontSize="11"
+                          VerticalAlignment="Center"
+                          Margin="6,0,0,0" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+
+          <!-- Selected Slot Details (Jumpers & Connectors) -->
+          <Border Style="{DynamicResource FluentCardBorderStyle}"
+                  Padding="10"
+                  Margin="0,0,0,8"
+                  Visibility="{Binding HardwareEditor.SelectedSlot, Converter={StaticResource NullToVis}}">
+            <StackPanel DataContext="{Binding HardwareEditor.SelectedSlot}">
+              <TextBlock Text="{Binding DataContext.Loc[Pc_Hardware_SelectedSlot], RelativeSource={RelativeSource AncestorType=UserControl}}"
+                         FontSize="10" Opacity="0.7" />
+              <TextBlock Text="{Binding CardName}" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding Description}" FontSize="11" Opacity="0.8" TextWrapping="Wrap" Margin="0,2,0,6" />
+
+              <ItemsControl ItemsSource="{Binding Jumpers}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Grid Margin="0,2">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="115" />
+                        <ColumnDefinition Width="*" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Text="{Binding Label}" FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap" />
+                      <ComboBox Grid.Column="1"
+                                ItemsSource="{Binding Options}"
+                                DisplayMemberPath="Label"
+                                SelectedItem="{Binding Selected, Mode=TwoWay}" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <ItemsControl ItemsSource="{Binding Connectors}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Grid Margin="0,2">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="115" />
+                        <ColumnDefinition Width="*" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Text="{Binding Label}" FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap" />
+                      <ComboBox Grid.Column="1"
+                                ItemsSource="{Binding Devices}"
+                                DisplayMemberPath="Label"
+                                SelectedItem="{Binding Selected, Mode=TwoWay}" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+
+          <!-- Card Palette -->
+          <TextBlock Text="{Binding Loc[Configurator_Palette]}" FontWeight="SemiBold" FontSize="12" Margin="0,2,0,4" />
+          <ListBox AutomationProperties.AutomationId="PcPaletteList"
+                   ItemsSource="{Binding HardwareEditor.Palette}"
+                   SelectedItem="{Binding HardwareEditor.SelectedPaletteItem, Mode=TwoWay}"
+                   MaxHeight="190"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                   Margin="0,0,0,6">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <StackPanel Margin="0,2" ToolTip="{Binding Description}">
+                  <TextBlock Text="{Binding Name}" FontSize="12" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding Category}" FontSize="10" Opacity="0.7" />
+                  <TextBlock Text="{Binding AvailabilityText}"
+                             FontSize="10"
+                             TextWrapping="Wrap"
+                             Foreground="{DynamicResource SystemFillColorCautionBrush}"
+                             Visibility="{Binding AvailabilityText, Converter={StaticResource StringToVis}}" />
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <Button AutomationProperties.AutomationId="PcAddCardButton"
+                  Content="{Binding Loc[Configurator_AddCard]}"
+                  Command="{Binding HardwareEditor.AddCardCommand}"
+                  HorizontalAlignment="Left"
+                  Padding="10,5" />
+        </StackPanel>
+      </Expander>
+
+      <!-- Validator Status & Issues -->
+      <Expander Style="{DynamicResource SectionExpanderStyle}"
+                IsExpanded="True"
+                Header="{Binding Loc[Configurator_Issues]}"
+                controls:SectionBadgeBehavior.Badge="{Binding HardwareEditor.ValidityText}">
+        <StackPanel>
+          <TextBlock Text="{Binding HardwareEditor.ValidityText}" FontSize="12" Margin="0,0,0,4" />
+          <ItemsControl AutomationProperties.AutomationId="PcIssuesList" ItemsSource="{Binding HardwareEditor.Issues}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Margin="0,2" FontSize="11" TextWrapping="Wrap">
+                  <Run Text="{Binding SeverityText, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=": " /><Run Text="{Binding Text, Mode=OneWay}" />
+                </TextBlock>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Text="{Binding HardwareEditor.Message}"
+                     FontSize="11"
+                     TextWrapping="Wrap"
+                     Visibility="{Binding HardwareEditor.Message, Converter={StaticResource StringToVis}}"
+                     Margin="0,4,0,0" />
+          <TextBlock Text="{Binding HardwareEditor.RefusalText}"
+                     FontSize="11"
+                     Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                     TextWrapping="Wrap"
+                     Visibility="{Binding HardwareEditor.RefusalText, Converter={StaticResource StringToVis}}"
+                     Margin="0,4,0,0" />
+        </StackPanel>
+      </Expander>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

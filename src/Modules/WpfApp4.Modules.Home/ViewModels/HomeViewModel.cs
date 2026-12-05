@@ -145,6 +145,7 @@ public sealed partial class HomeViewModel : ViewModelBase
     private readonly MachineInstances? _machines;
     private readonly IDialogService? _dialogService;
     private bool _isActive;
+    private object? _pendingTabParameter;
 
     public HomeViewModel(
         INavigationService navigationService,
@@ -280,22 +281,37 @@ public sealed partial class HomeViewModel : ViewModelBase
     {
         _isActive = true;
 
-        if (parameter is string tabId && !string.IsNullOrWhiteSpace(tabId))
+        (string? tabId, object? tabParameter) = parameter switch
+        {
+            HomeTabNavigationRequest request => (request.TabId, request.TabParameter),
+            string text => (text, (object?)null),
+            _ => (null, null),
+        };
+
+        if (!string.IsNullOrWhiteSpace(tabId))
         {
             HomeTabItem? targetTab = Tabs.FirstOrDefault(t => string.Equals(t.Id, tabId, StringComparison.OrdinalIgnoreCase));
-            if (targetTab is not null && !ReferenceEquals(SelectedTab, targetTab))
+            if (targetTab is not null)
             {
-                SelectedTab = targetTab;
+                if (!ReferenceEquals(SelectedTab, targetTab))
+                {
+                    _pendingTabParameter = tabParameter;
+                    SelectedTab = targetTab;
+                    return;
+                }
+
+                SelectedTab?.EnsureContent()?.OnNavigatedTo(tabParameter);
                 return;
             }
         }
 
-        SelectedTab?.EnsureContent()?.OnNavigatedTo();
+        SelectedTab?.EnsureContent()?.OnNavigatedTo(tabParameter);
     }
 
     public override void OnNavigatedFrom()
     {
         _isActive = false;
+        _pendingTabParameter = null;
         IsAddMachineOpen = false;
         SelectedTab?.Content?.OnNavigatedFrom();
     }
@@ -307,8 +323,10 @@ public sealed partial class HomeViewModel : ViewModelBase
             return;
         }
 
+        object? parameter = _pendingTabParameter;
+        _pendingTabParameter = null;
         oldValue?.Content?.OnNavigatedFrom();
-        newValue?.EnsureContent()?.OnNavigatedTo();
+        newValue?.EnsureContent()?.OnNavigatedTo(parameter);
     }
 
     [RelayCommand]

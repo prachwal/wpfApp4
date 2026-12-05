@@ -115,7 +115,10 @@ public sealed class Wd1003Controller(Action? requestIrq14 = null) : IPortMapped,
             case 0x1F3: _sectorNumber = value; break;
             case 0x1F4: _cylinderLow = value; break;
             case 0x1F5: _cylinderHigh = value; break;
-            case 0x1F6: _driveHead = value; break;
+            case 0x1F6:
+                _driveHead = value;
+                if (_phase == Phase.Idle) _status = _disk is null ? (byte)0 : (byte)(Drdy | Dsc);
+                break;
             case 0x1F7: ExecuteCommand(value); break;
             case 0x3F6:
                 _control = value;

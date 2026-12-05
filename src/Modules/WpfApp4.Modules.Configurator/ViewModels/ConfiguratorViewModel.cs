@@ -4,7 +4,6 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using WpfApp4.Emu.Abstractions.Configuration;
 using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Modules.Configurator.Services;
 using WpfApp4.Services;
@@ -27,13 +26,17 @@ public sealed partial class ConfiguratorViewModel : ViewModelBase, IDisposable
     private readonly ILogger<ConfiguratorViewModel> _logger;
     private IEmulatorRuntimeController? _machine;
     private IEmulatorConfigurationController? _controller;
-    private INotifyPropertyChanged? _watched;
     private string? _openKey;
-    private bool _editing;
+    private string? _pendingMachineKey;
+    private bool _building;
     private bool _disposed;
 
-    public ConfiguratorViewModel(ILocalizationService localization, IConfigurableMachines machines, IConfigurationFileDialogs dialogs,
-        ConfigurationStore? store = null, ILogger<ConfiguratorViewModel>? logger = null)
+    public ConfiguratorViewModel(
+        ILocalizationService localization,
+        IConfigurableMachines machines,
+        IConfigurationFileDialogs dialogs,
+        ConfigurationStore? store = null,
+        ILogger<ConfiguratorViewModel>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(machines);
@@ -43,6 +46,12 @@ public sealed partial class ConfiguratorViewModel : ViewModelBase, IDisposable
         _dialogs = dialogs;
         _store = store;
         _logger = logger ?? NullLogger<ConfiguratorViewModel>.Instance;
+
+        Editor = new MachineConfigurationEditorViewModel(localization);
+        Editor.PropertyChanged += OnEditorPropertyChanged;
+        Editor.ConfigurationApplied += LogApplied;
+        Editor.ConfigurationApplyRefused += LogRefused;
+
         _machines.Changed += OnMachinesChanged;
         _localization.LanguageChanged += OnLanguageChanged;
         if (_store is not null)
@@ -53,6 +62,8 @@ public sealed partial class ConfiguratorViewModel : ViewModelBase, IDisposable
         RefreshMachines();
     }
 
+    public MachineConfigurationEditorViewModel Editor { get; }
+
     public override string Title => _localization.GetString("Configurator_Title");
 
     public ILocalizationService Loc => _localization;
@@ -60,86 +71,104 @@ public sealed partial class ConfiguratorViewModel : ViewModelBase, IDisposable
     public bool HasLibrary => _store is not null;
 
     [ObservableProperty]
-    private IReadOnlyList<ConfigurableMachine> _machineChoices = [];
+    public partial IReadOnlyList<ConfigurableMachine> MachineChoices { get; set; } = [];
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasMachine)), NotifyPropertyChangedFor(nameof(HasNoMachine))]
-    private ConfigurableMachine? _selectedMachine;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasMachine))]
+    [NotifyPropertyChangedFor(nameof(HasNoMachine))]
+    public partial ConfigurableMachine? SelectedMachine { get; set; }
 
     public bool HasMachine => SelectedMachine is not null && _controller is not null;
 
     public bool HasNoMachine => !HasMachine;
 
-    [ObservableProperty]
-    private string _configurationName = string.Empty;
+    public string ConfigurationName => Editor.ConfigurationName;
 
-    [ObservableProperty]
-    private string _boardName = string.Empty;
+    public string BoardName => Editor.BoardName;
 
-    [ObservableProperty]
-    private IReadOnlyList<int> _ramOptions = [];
+    public IReadOnlyList<int> RamOptions => Editor.RamOptions;
 
-    [ObservableProperty]
-    private int _selectedRamKb;
+    public int SelectedRamKb
+    {
+        get => Editor.SelectedRamKb;
+        set => Editor.SelectedRamKb = value;
+    }
 
-    [ObservableProperty]
-    private IReadOnlyList<long> _clockOptions = [];
+    public IReadOnlyList<long> ClockOptions => Editor.ClockOptions;
 
-    [ObservableProperty]
-    private long _selectedClockHz;
+    public long SelectedClockHz
+    {
+        get => Editor.SelectedClockHz;
+        set => Editor.SelectedClockHz = value;
+    }
 
-    [ObservableProperty]
-    private IReadOnlyList<ConfigParameterViewModel> _parameters = [];
+    public IReadOnlyList<ConfigParameterViewModel> Parameters => Editor.Parameters;
 
-    [ObservableProperty]
-    private IReadOnlyList<ConfigSlotRowViewModel> _rows = [];
+    public IReadOnlyList<ConfigSlotRowViewModel> Rows => Editor.Rows;
 
-    [ObservableProperty]
-    private ConfigSlotRowViewModel? _selectedRow;
+    public ConfigSlotRowViewModel? SelectedRow
+    {
+        get => Editor.SelectedRow;
+        set => Editor.SelectedRow = value;
+    }
 
-    [ObservableProperty]
-    private IReadOnlyList<ConfigPaletteItem> _palette = [];
+    public IReadOnlyList<ConfigPaletteItem> Palette => Editor.Palette;
 
-    [ObservableProperty]
-    private ConfigPaletteItem? _selectedPaletteItem;
+    public ConfigPaletteItem? SelectedPaletteItem
+    {
+        get => Editor.SelectedPaletteItem;
+        set => Editor.SelectedPaletteItem = value;
+    }
 
-    [ObservableProperty]
-    private IReadOnlyList<ConfigIssueItem> _issues = [];
+    public IReadOnlyList<ConfigIssueItem> Issues => Editor.Issues;
 
-    [ObservableProperty]
-    private string _validityText = string.Empty;
+    public string ValidityText => Editor.ValidityText;
 
-    [ObservableProperty]
-    private string _freeSlotsText = string.Empty;
+    public string FreeSlotsText => Editor.FreeSlotsText;
 
-    [ObservableProperty]
-    private string _statusText = string.Empty;
+    public string StatusText => Editor.StatusText;
 
-    [ObservableProperty]
-    private bool _resetPending;
+    public bool ResetPending => Editor.ResetPending;
 
     /// <summary>Why the machine refused the last start or reset from this configuration (its own text), or empty.</summary>
-    [ObservableProperty]
-    private string _refusalText = string.Empty;
+    public string RefusalText => Editor.RefusalText;
+
+    public string Message => Editor.Message;
+
+    public bool MessageIsError => Editor.MessageIsError;
 
     [ObservableProperty]
-    private string _message = string.Empty;
+    public partial IReadOnlyList<ConfigProfileItem> Profiles { get; set; } = [];
 
     [ObservableProperty]
-    private bool _messageIsError;
+    public partial ConfigProfileItem? SelectedProfile { get; set; }
 
     [ObservableProperty]
-    private IReadOnlyList<ConfigProfileItem> _profiles = [];
+    public partial string ProfileName { get; set; } = string.Empty;
 
-    [ObservableProperty]
-    private ConfigProfileItem? _selectedProfile;
+    public IRelayCommand AddCardCommand => Editor.AddCardCommand;
 
-    [ObservableProperty]
-    private string _profileName = string.Empty;
+    public IRelayCommand RemoveSelectedCardCommand => Editor.RemoveSelectedCardCommand;
 
-    public override void OnNavigatedTo()
+    public IRelayCommand ApplyCommand => Editor.ApplyCommand;
+
+    public IRelayCommand RevertCommand => Editor.RevertCommand;
+
+    /// <summary>The selected machine's configuration, as a copy for tests and bindings; null without a machine.</summary>
+    public MachineConfiguration? CurrentConfiguration => Editor.CurrentConfiguration;
+
+    public override void OnNavigatedTo() => OnNavigatedTo(null);
+
+    public override void OnNavigatedTo(object? parameter)
     {
+        if (parameter is string machineKey && !string.IsNullOrWhiteSpace(machineKey))
+        {
+            _pendingMachineKey = machineKey;
+        }
+
         RefreshMachines();
-        Rebuild();
+        Editor.Rebuild();
+        RebuildLibrary();
     }
 
     partial void OnSelectedMachineChanged(ConfigurableMachine? value)
@@ -149,7 +178,6 @@ public sealed partial class ConfiguratorViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        Unwatch();
         _openKey = value?.Key;
         _machine = null;
         _controller = null;
@@ -158,39 +186,18 @@ public sealed partial class ConfiguratorViewModel : ViewModelBase, IDisposable
             try
             {
                 (_machine, _controller) = value.Open();
-                _watched = _controller as INotifyPropertyChanged;
-                if (_watched is not null)
-                {
-                    _watched.PropertyChanged += OnControllerChanged;
-                }
             }
             catch (Exception exception) when (exception is InvalidOperationException or InvalidCastException or ArgumentException)
             {
                 LogOpenFailed(value.Key, exception);
-                Fail(exception.Message);
+                Editor.SetError(exception.Message);
             }
         }
 
         OnPropertyChanged(nameof(HasMachine));
         OnPropertyChanged(nameof(HasNoMachine));
-        SelectedRow = null;
-        Rebuild();
-    }
-
-    partial void OnSelectedRamKbChanged(int value)
-    {
-        if (!_building && value != 0 && _controller is { } controller)
-        {
-            Edit("board", () => ConfigurationEdits.SetBoard(controller.Catalog, controller.Configuration, value, null));
-        }
-    }
-
-    partial void OnSelectedClockHzChanged(long value)
-    {
-        if (!_building && value != 0 && _controller is { } controller)
-        {
-            Edit("board", () => ConfigurationEdits.SetBoard(controller.Catalog, controller.Configuration, null, value));
-        }
+        Editor.Attach(_machine, _controller);
+        RebuildLibrary();
     }
 
     partial void OnSelectedProfileChanged(ConfigProfileItem? value)
@@ -204,93 +211,16 @@ public sealed partial class ConfiguratorViewModel : ViewModelBase, IDisposable
         DeleteProfileCommand.NotifyCanExecuteChanged();
     }
 
-    private bool _building;
-
     private bool CanLoadProfile() => HasMachine && SelectedProfile is not null;
 
     private bool CanDeleteProfile() => SelectedProfile is { BuiltIn: false };
-
-    /// <summary>The selected machine's configuration, as a copy for tests and bindings; null without a machine.</summary>
-    public MachineConfiguration? CurrentConfiguration => _controller?.Configuration;
-
-    [RelayCommand]
-    private void AddCard()
-    {
-        if (_controller is not { } controller || SelectedPaletteItem is not { } item)
-        {
-            return;
-        }
-
-        // A free slot picked in the list takes the card; otherwise the first free slot that fits.
-        string? slot = SelectedRow is { IsEmpty: true, SlotId: { } picked } ? picked : null;
-        Edit("place", () => ConfigurationEdits.Place(controller.Catalog, controller.Configuration, item.CardId, slot));
-    }
-
-    [RelayCommand]
-    private void RemoveSelectedCard()
-    {
-        if (SelectedRow is { CanRemove: true } row)
-        {
-            RemoveRow(row);
-        }
-    }
-
-    [RelayCommand]
-    private void Apply()
-    {
-        if (_machine is not { } machine || _controller is not { } controller)
-        {
-            return;
-        }
-
-        try
-        {
-            string? note = ConfigurationWorkflow.Apply(machine, controller, _localization.GetString);
-            Rebuild();
-            if (note is null)
-            {
-                Info(_localization.GetString("Configurator_Applied"));
-            }
-            else
-            {
-                Info(_localization.GetString("Configurator_AppliedPoweredOff"));
-            }
-
-            LogApplied(controller.Configuration.Id);
-        }
-        catch (InvalidOperationException exception)
-        {
-            // The text is the validator's errors or the machine's own refusal.
-            Rebuild();
-            Fail(exception.Message);
-            LogRefused(controller.Configuration.Id, exception.Message);
-        }
-    }
-
-    [RelayCommand]
-    private void Revert()
-    {
-        if (_controller is not { } controller)
-        {
-            return;
-        }
-
-        try
-        {
-            RunStoring(() => ConfigurationWorkflow.Revert(controller));
-            Info(_localization.GetString("Configurator_Reverted"));
-        }
-        catch (InvalidOperationException exception)
-        {
-            Fail(exception.Message);
-        }
-    }
 
     [RelayCommand]
     private void Refresh()
     {
         RefreshMachines();
-        Rebuild();
+        Editor.Rebuild();
+        RebuildLibrary();
     }
 
     [RelayCommand(CanExecute = nameof(CanLoadProfile))]
@@ -301,7 +231,7 @@ public sealed partial class ConfiguratorViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        Try(() => RunStoring(() => ConfigurationWorkflow.Store(controller, ConfigurationWorkflow.LoadPreset(controller.Catalog, _store, profile.Id))));
+        Try(() => Editor.RunStoring(() => ConfigurationWorkflow.Store(controller, ConfigurationWorkflow.LoadPreset(controller.Catalog, _store, profile.Id))));
     }
 
     [RelayCommand]
@@ -316,8 +246,9 @@ public sealed partial class ConfiguratorViewModel : ViewModelBase, IDisposable
         Try(() =>
         {
             MachineConfiguration saved = ConfigurationWorkflow.SaveToLibrary(controller, _store, name, asNew: name is not null && name != controller.Configuration.Name);
-            RunStoring(() => ConfigurationWorkflow.Store(controller, saved));
-            Info(_localization.Format("Configurator_Saved", saved.Name));
+            Editor.RunStoring(() => ConfigurationWorkflow.Store(controller, saved));
+            RebuildLibrary();
+            Editor.SetInfo(_localization.Format("Configurator_Saved", saved.Name));
         });
     }
 
@@ -332,7 +263,8 @@ public sealed partial class ConfiguratorViewModel : ViewModelBase, IDisposable
         Try(() =>
         {
             ConfigurationWorkflow.DeleteFromLibrary(_store, profile.Id);
-            Info(_localization.Format("Configurator_Deleted", profile.Name));
+            RebuildLibrary();
+            Editor.SetInfo(_localization.Format("Configurator_Deleted", profile.Name));
         });
     }
 
@@ -346,8 +278,8 @@ public sealed partial class ConfiguratorViewModel : ViewModelBase, IDisposable
 
         Try(() =>
         {
-            RunStoring(() => ConfigurationWorkflow.Store(controller, ConfigurationWorkflow.LoadFile(path)));
-            Info(_localization.Format("Configurator_Imported", controller.Configuration.Name));
+            Editor.RunStoring(() => ConfigurationWorkflow.Store(controller, ConfigurationWorkflow.LoadFile(path)));
+            Editor.SetInfo(_localization.Format("Configurator_Imported", controller.Configuration.Name));
         });
     }
 
@@ -362,7 +294,7 @@ public sealed partial class ConfiguratorViewModel : ViewModelBase, IDisposable
         Try(() =>
         {
             ConfigurationWorkflow.Export(controller.Configuration, path);
-            Info(_localization.Format("Configurator_Exported", path));
+            Editor.SetInfo(_localization.Format("Configurator_Exported", path));
         });
     }
 
@@ -374,72 +306,15 @@ public sealed partial class ConfiguratorViewModel : ViewModelBase, IDisposable
         }
 
         _disposed = true;
-        Unwatch();
+        Editor.PropertyChanged -= OnEditorPropertyChanged;
+        Editor.ConfigurationApplied -= LogApplied;
+        Editor.ConfigurationApplyRefused -= LogRefused;
+        Editor.Dispose();
         _machines.Changed -= OnMachinesChanged;
         _localization.LanguageChanged -= OnLanguageChanged;
         if (_store is not null)
         {
             _store.Changed -= OnStoreChanged;
-        }
-    }
-
-    private void RemoveRow(ConfigSlotRowViewModel row)
-    {
-        if (_controller is { } controller && row.CardId is { } cardId)
-        {
-            Edit("remove", () => ConfigurationEdits.Remove(controller.Catalog, controller.Configuration, cardId, row.SlotId));
-        }
-    }
-
-    private void OnJumperChanged(ConfigJumperViewModel jumper)
-    {
-        if (_building || _controller is not { } controller || SelectedRow is not { CardId: { } cardId } row || jumper.Selected is not { } option)
-        {
-            return;
-        }
-
-        Edit("jumper", () => ConfigurationEdits.SetJumper(controller.Catalog, controller.Configuration, cardId, row.SlotId, jumper.Key, option.Value));
-    }
-
-    private void OnParameterChanged(ConfigParameterViewModel parameter)
-    {
-        if (_building || _controller is not { } controller || parameter.Selected is not { } option)
-        {
-            return;
-        }
-
-        Edit("parameter", () => ConfigurationEdits.SetParameter(controller.Catalog, controller.Configuration, parameter.Key, option.Value));
-    }
-
-    private void OnConnectorChanged(ConfigConnectorViewModel connector)
-    {
-        if (_building || _controller is not { } controller || SelectedRow is not { CardId: { } cardId } row || connector.Selected is not { } device)
-        {
-            return;
-        }
-
-        Edit(device.Value.Length == 0 ? "detach" : "attach", () => device.Value.Length == 0
-            ? ConfigurationEdits.Detach(controller.Configuration, cardId, row.SlotId, connector.Id)
-            : ConfigurationEdits.Attach(controller.Catalog, controller.Configuration, cardId, row.SlotId, connector.Id, device.Value));
-    }
-
-    /// <summary>Runs an edit of the configuration and shows the result; a refused edit is shown as a message and nothing changes.</summary>
-    private void Edit(string action, Func<EditResult> edit)
-    {
-        if (_controller is not { } controller)
-        {
-            return;
-        }
-
-        try
-        {
-            RunStoring(() => ConfigurationWorkflow.Edit(controller, edit(), action));
-            Message = string.Empty;
-        }
-        catch (ArgumentException exception)
-        {
-            Rebuild();
-            Fail(_localization.Format("Configurator_EditRefused", exception.Message));
         }
     }
 
@@ -451,44 +326,27 @@ public sealed partial class ConfiguratorViewModel : ViewModelBase, IDisposable
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
         {
-            Rebuild();
-            Fail(exception.Message);
+            Editor.Rebuild();
+            Editor.SetError(exception.Message);
         }
     }
 
-    /// <summary>The machine raises a change for its own store; the page rebuilds once, afterwards.</summary>
-    private void RunStoring(Action store)
+    private void OnEditorPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        _editing = true;
-        try
+        if (e.PropertyName is
+            nameof(MachineConfigurationEditorViewModel.BoardRamOptions) or
+            nameof(MachineConfigurationEditorViewModel.SelectedRam) or
+            nameof(MachineConfigurationEditorViewModel.BoardClockOptions) or
+            nameof(MachineConfigurationEditorViewModel.SelectedClock) or
+            nameof(MachineConfigurationEditorViewModel.BoardParameters) or
+            nameof(MachineConfigurationEditorViewModel.SelectedSlot))
         {
-            store();
+            return;
         }
-        finally
+
+        if (!string.IsNullOrEmpty(e.PropertyName))
         {
-            _editing = false;
-        }
-
-        Rebuild();
-    }
-
-    private void Info(string text)
-    {
-        Message = text;
-        MessageIsError = false;
-    }
-
-    private void Fail(string text)
-    {
-        Message = text;
-        MessageIsError = true;
-    }
-
-    private void OnControllerChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (!_editing && e.PropertyName is nameof(IEmulatorConfigurationController.Configuration) or nameof(IEmulatorConfigurationController.ActiveConfiguration) or null or "")
-        {
-            Rebuild();
+            OnPropertyChanged(e.PropertyName);
         }
     }
 
@@ -497,36 +355,28 @@ public sealed partial class ConfiguratorViewModel : ViewModelBase, IDisposable
     private void OnLanguageChanged(object? sender, CultureInfo culture)
     {
         OnPropertyChanged(nameof(Title));
-        Rebuild();
+        RebuildLibrary();
     }
 
-    private void OnStoreChanged()
-    {
-        _building = true;
-        try
-        {
-            RebuildLibrary();
-        }
-        finally
-        {
-            _building = false;
-        }
-    }
+    private void OnStoreChanged() => RebuildLibrary();
 
-    private void Unwatch()
-    {
-        if (_watched is not null)
-        {
-            _watched.PropertyChanged -= OnControllerChanged;
-            _watched = null;
-        }
-    }
-
-    /// <summary>Re-reads the list of machine copies; keeps the selection when its copy is still there.</summary>
+    /// <summary>Re-reads the list of machine copies; keeps the selection when its copy is still there or honours a pending preselection.</summary>
     private void RefreshMachines()
     {
         IReadOnlyList<ConfigurableMachine> list = _machines.List();
         MachineChoices = list;
+
+        if (_pendingMachineKey is { } pendingKey)
+        {
+            ConfigurableMachine? target = list.FirstOrDefault(item => string.Equals(item.Key, pendingKey, StringComparison.OrdinalIgnoreCase));
+            _pendingMachineKey = null;
+            if (target is not null)
+            {
+                SelectedMachine = target;
+                return;
+            }
+        }
+
         if (SelectedMachine is { } current)
         {
             ConfigurableMachine? same = list.FirstOrDefault(item => item.Key == current.Key);
@@ -547,210 +397,30 @@ public sealed partial class ConfiguratorViewModel : ViewModelBase, IDisposable
         }
     }
 
-    /// <summary>Reads the machine's configuration again and rebuilds everything the page shows from it.</summary>
-    private void Rebuild()
+    private void RebuildLibrary()
     {
         _building = true;
         try
         {
-            RebuildCore();
-            RebuildLibrary();
+            if (_store is null || _controller is not { } controller)
+            {
+                Profiles = [];
+                return;
+            }
+
+            string? keep = SelectedProfile?.Id;
+            Profiles =
+            [
+                .. _store.All
+                    .Where(item => controller.Catalog.Board(item.BoardKey) is not null)
+                    .Select(item => new ConfigProfileItem(item.Id, item.Name, controller.Catalog.Board(item.BoardKey)!.DisplayName, item.BuiltIn)),
+            ];
+            SelectedProfile = Profiles.FirstOrDefault(item => item.Id == keep);
         }
         finally
         {
             _building = false;
         }
-    }
-
-    private void RebuildCore()
-    {
-        string Text(string key) => _localization.GetString(key);
-        if (_controller is not { } controller)
-        {
-            Rows = [];
-            Palette = [];
-            Issues = [];
-            Parameters = [];
-            ConfigurationName = string.Empty;
-            BoardName = string.Empty;
-            ValidityText = string.Empty;
-            FreeSlotsText = string.Empty;
-            StatusText = string.Empty;
-            RefusalText = string.Empty;
-            ResetPending = false;
-            return;
-        }
-
-        ConfigurationCatalog catalog = controller.Catalog;
-        MachineConfiguration configuration = controller.Configuration;
-        BoardSpec? board = catalog.Board(configuration.BoardKey);
-        ConfigurationName = configuration.Name;
-        BoardName = board?.DisplayName ?? configuration.BoardKey;
-
-        RamOptions = board?.RamKb ?? [];
-        SelectedRamKb = configuration.RamKb ?? board?.DefaultRamKb ?? 0;
-        ClockOptions = board?.ClocksHz ?? [];
-        SelectedClockHz = configuration.ClockHz ?? board?.DefaultClockHz ?? 0;
-        Parameters =
-        [
-            .. (board?.ParameterList ?? []).Select(parameter =>
-            {
-                List<ConfigChoice> options = [.. parameter.Options.Select(option => new ConfigChoice(option.Value, Text(option.Label)))];
-                string chosen = configuration.Parameter(parameter.Key, parameter.Default) ?? parameter.Default;
-                return new ConfigParameterViewModel(parameter.Key, Text(parameter.Label), options, options.FirstOrDefault(item => item.Value == chosen), OnParameterChanged);
-            }),
-        ];
-
-        // Rows: every slot (with its card or empty), then the parts that have no slot (built into the board, coprocessor...).
-        string? keepSlot = SelectedRow?.SlotId;
-        string? keepCard = SelectedRow?.CardId;
-        List<ConfigSlotRowViewModel> rows = [];
-        HashSet<PlacedComponent> shown = [];
-        foreach (SlotSpec slot in board?.Slots ?? [])
-        {
-            PlacedComponent? placed = configuration.Components.FirstOrDefault(item => item.SlotId == slot.Id);
-            if (placed is not null)
-            {
-                _ = shown.Add(placed);
-            }
-
-            rows.Add(Row(catalog, board!, slot, placed, Text));
-        }
-
-        foreach (PlacedComponent placed in configuration.Components.Where(item => !shown.Contains(item)))
-        {
-            rows.Add(Row(catalog, board, null, placed, Text));
-        }
-
-        Rows = rows;
-        SelectedRow = rows.FirstOrDefault(item => item.SlotId == keepSlot && item.CardId == keepCard && (keepSlot is not null || keepCard is not null))
-            ?? rows.FirstOrDefault(item => item.SlotId is not null && item.SlotId == keepSlot);
-
-        // Card palette: what fits the board, with the reason a card cannot be added now.
-        Palette =
-        [
-            .. catalog.CompatibleWith(configuration.BoardKey)
-                .Where(card => board is null || !board.PlanarList.Contains(card.Id, StringComparer.OrdinalIgnoreCase))
-                .Select(card =>
-                {
-                    EditResult dry = ConfigurationEdits.Place(catalog, configuration, card.Id);
-                    return new ConfigPaletteItem(card.Id, ConfigurationWorkflow.CardName(card, Text), Text(card.Description), Text("Configurator_Category_" + card.Category),
-                        dry.Ok ? string.Empty : ReasonText(dry.Error));
-                }),
-        ];
-        SelectedPaletteItem = Palette.FirstOrDefault(item => item.CardId == SelectedPaletteItem?.CardId);
-
-        ConfigurationValidation validation = new ConfigurationValidator(catalog).Validate(configuration);
-        Issues =
-        [
-            .. validation.Issues.Select(issue => new ConfigIssueItem(issue.Severity == ConfigurationIssueSeverity.Error,
-                Text(issue.Severity == ConfigurationIssueSeverity.Error ? "Configurator_Error" : "Configurator_Warning"),
-                ConfigurationWorkflow.IssueMessage(catalog, issue, Text), issue.SlotId, issue.ComponentId)),
-        ];
-        int errors = validation.Issues.Count(issue => issue.Severity == ConfigurationIssueSeverity.Error);
-        ValidityText = validation.IsValid
-            ? Text("Configurator_Valid")
-            : _localization.Format("Configurator_Invalid", errors);
-
-        HashSet<string> taken = [.. configuration.Components.Where(item => item.SlotId is not null).Select(item => item.SlotId!)];
-        List<string> free = [.. (board?.Slots ?? []).Where(slot => !taken.Contains(slot.Id)).Select(slot => SlotText(slot, Text))];
-        FreeSlotsText = free.Count == 0 ? Text("Configurator_NoFreeSlots") : _localization.Format("Configurator_FreeSlots", string.Join(", ", free));
-
-        MachineConfiguration? active = controller.ActiveConfiguration;
-        ResetPending = active is not null && ConfigurationFile.Serialize(active) != ConfigurationFile.Serialize(configuration);
-        RefusalText = controller.ConfigurationRefusal ?? string.Empty;
-        StatusText = active is null ? Text("Configurator_StatusOff")
-            : ResetPending ? Text("Configurator_StatusPending")
-            : Text("Configurator_StatusCurrent");
-        OnPropertyChanged(nameof(CurrentConfiguration));
-    }
-
-    private ConfigSlotRowViewModel Row(ConfigurationCatalog catalog, BoardSpec? board, SlotSpec? slot, PlacedComponent? placed, Func<string, string> text)
-    {
-        string slotText = slot is null ? text("Configurator_OnBoard") : SlotText(slot, text);
-        string busText = slot is null ? string.Empty : text("Configurator_Bus_" + slot.Bus);
-        if (placed is null)
-        {
-            return new ConfigSlotRowViewModel(slot?.Id, slotText, busText, null, text("Configurator_EmptySlot"), string.Empty, string.Empty, false, [], [], RemoveRow);
-        }
-
-        ComponentDescriptor? card = catalog.Component(placed.ComponentId);
-        if (card is null)
-        {
-            return new ConfigSlotRowViewModel(slot?.Id, slotText, busText, placed.ComponentId, placed.ComponentId, string.Empty, string.Empty, false, [], [], RemoveRow);
-        }
-
-        List<ConfigJumperViewModel> jumpers = [];
-        foreach (JumperSpec jumper in card.JumperList)
-        {
-            List<ConfigChoice> options = [.. jumper.Options.Select(option => new ConfigChoice(option.Value, option.Label))];
-            string chosen = PlacedSettings.Chosen(jumper, placed.Settings).Value;
-            jumpers.Add(new ConfigJumperViewModel(jumper.Key, text(jumper.Label), options, options.FirstOrDefault(item => item.Value == chosen), OnJumperChanged));
-        }
-
-        List<ConfigConnectorViewModel> connectors = [];
-        foreach (AttachmentPointSpec point in card.Points)
-        {
-            List<ConfigChoice> devices = [new ConfigChoice(string.Empty, text("Configurator_NoDevice")), .. catalog.CompatibleWith(card.Id, point.Id).Select(device => new ConfigChoice(device.Id, text(device.Caption)))];
-            string attached = placed.Attachments is not null && placed.Attachments.TryGetValue(point.Id, out PlacedAttachment? found) ? found.AttachmentId : string.Empty;
-            connectors.Add(new ConfigConnectorViewModel(point.Id, point.Label, devices, devices.FirstOrDefault(item => item.Value == attached) ?? devices[0], OnConnectorChanged));
-        }
-
-        bool builtIn = board is not null && board.PlanarList.Contains(card.Id, StringComparer.OrdinalIgnoreCase);
-        return new ConfigSlotRowViewModel(slot?.Id, slotText, busText, card.Id, ConfigurationWorkflow.CardName(card, text), text(card.Description),
-            ResourcesText(card, placed, text), !builtIn, jumpers, connectors, RemoveRow);
-    }
-
-    private static string SlotText(SlotSpec slot, Func<string, string> text)
-    {
-        string digits = new([.. slot.Id.Where(char.IsAsciiDigit)]);
-        return digits.Length == 0 ? slot.Label : string.Format(CultureInfo.CurrentCulture, text("Configurator_SlotFormat"), digits);
-    }
-
-    private string ReasonText(string? code)
-    {
-        string key = "Configurator_Place_" + code;
-        string text = _localization.GetString(key);
-        return text == key ? code ?? string.Empty : text;
-    }
-
-    /// <summary>Ports and memory as hex ranges, IRQ and DMA as numbers, from the card's fixed resources and its chosen jumper options.</summary>
-    private static string ResourcesText(ComponentDescriptor card, PlacedComponent placed, Func<string, string> text)
-    {
-        List<ResourceClaim> claims = [.. PlacedSettings.Claims(card, placed)];
-        List<string> parts = [];
-        AddPart(parts, text("Configurator_Io"), claims.Where(claim => claim.Kind == ResourceKind.PortRange).Select(claim => ConfigurationWorkflow.Range(claim.Start, claim.End)));
-        AddPart(parts, text("Configurator_Irq"), claims.Where(claim => claim.Kind == ResourceKind.Irq).Select(claim => claim.Start.ToString(CultureInfo.InvariantCulture)));
-        AddPart(parts, text("Configurator_Dma"), claims.Where(claim => claim.Kind == ResourceKind.Dma).Select(claim => claim.Start.ToString(CultureInfo.InvariantCulture)));
-        AddPart(parts, text("Configurator_Memory"), claims.Where(claim => claim.Kind == ResourceKind.Memory).Select(claim => ConfigurationWorkflow.Range(claim.Start, claim.End)));
-        return string.Join("; ", parts);
-    }
-
-    private static void AddPart(List<string> parts, string label, IEnumerable<string> values)
-    {
-        string joined = string.Join(", ", values);
-        if (joined.Length > 0)
-        {
-            parts.Add($"{label}: {joined}");
-        }
-    }
-
-    private void RebuildLibrary()
-    {
-        if (_store is null || _controller is not { } controller)
-        {
-            Profiles = [];
-            return;
-        }
-
-        string? keep = SelectedProfile?.Id;
-        Profiles =
-        [
-            .. _store.All
-                .Where(item => controller.Catalog.Board(item.BoardKey) is not null)
-                .Select(item => new ConfigProfileItem(item.Id, item.Name, controller.Catalog.Board(item.BoardKey)!.DisplayName, item.BuiltIn)),
-        ];
-        SelectedProfile = Profiles.FirstOrDefault(item => item.Id == keep);
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Configurator applied configuration '{ConfigurationId}'.")]

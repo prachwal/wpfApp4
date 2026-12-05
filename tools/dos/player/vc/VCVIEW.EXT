@@ -1,10 +1,10 @@
-mod:	@C:\PLAYER.EXE !:!\!.!
-imf:	@C:\PLAYER.EXE !:!\!.!
-wlf:	@C:\PLAYER.EXE !:!\!.!
-raw:	@C:\PLAYER.EXE !:!\!.!
-rad:	@C:\PLAYER.EXE !:!\!.!
-ras:	@C:\PLAYER.EXE !:!\!.!
-amd:	@C:\PLAYER.EXE !:!\!.!
+mod:	@C:\WPFAPP\AUDIO\PLAYER.EXE !:!\!.!
+imf:	@C:\WPFAPP\AUDIO\PLAYER.EXE !:!\!.!
+wlf:	@C:\WPFAPP\AUDIO\PLAYER.EXE !:!\!.!
+raw:	@C:\WPFAPP\AUDIO\PLAYER.EXE !:!\!.!
+rad:	@C:\WPFAPP\AUDIO\PLAYER.EXE !:!\!.!
+ras:	@C:\WPFAPP\AUDIO\PLAYER.EXE !:!\!.!
+amd:	@C:\WPFAPP\AUDIO\PLAYER.EXE !:!\!.!
 lzh:	arcview.exe
 ice:	arcview.exe
 arj:	arcview.exe
