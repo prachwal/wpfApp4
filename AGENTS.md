@@ -87,7 +87,9 @@ When a change touches an emulated machine (`src/Emulation/WpfApp4.Emu.Machines.*
   - Batch independent reads, searches, and edits in parallel; never re-read unchanged files.
   - Read only needed line ranges on large files; keep rules/skills concise (progressive disclosure).
   - Run one chained verification command after all edits using terse output (`--nologo -v minimal`).
-  - Suggest `/compact` when main conversation history grows long.
+  - Delegate any task with `3+` edits or `2+` files (docs, `.resx`, refactors, edit→build→test loops) to `invoke_subagent` (`flash` / `flash_lite`) instead of running multi-turn loops in the main context.
+  - On Windows here, `rg` is not installed: use PowerShell `Select-String` directly, and pass `python -u` for background scripts.
+  - Suggest `/compact` after finishing a major milestone or when context exceeds ~150k tokens.
 
 ## Verification
 ```powershell

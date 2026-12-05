@@ -12,3 +12,10 @@ The app's `HttpListener` may fail to start inside the restricted shell. When tha
 Verify the connection with `GET /health`, then JSON-RPC `initialize`, `tools/list`, and `tools/call` with `app_get_state`. A successful health response alone does not verify tool calls. Keep the app process alive while issuing MCP requests. If process lifetime is tied to the launching command, run startup and the MCP calls in one elevated command/session.
 
 For runtime checks, use a temporary machine instance through `machines_control`, verify behavior with `emulator_control` or `emulator_media`, then remove the temporary instance. Check logs through `logs_read` if startup or a tool call fails.
+
+## Schema & Scripting Tips (avoid retries)
+- `app_get_state` / `machines_control`: items use `instanceId` and `moduleId` (not `id`/`type`); `machines_control` `add` takes `type` and returns `instanceId`; `open` and `remove` take `instanceId`.
+- `emulator_control` `status`: `screenText` and `isRunning` are nested under `status` (`resp["status"]["screenText"]`).
+- `emulator_media` `harddisk_insert`: uses `writeProtected: true` for read-only (default writable), not `writable`.
+- Boot/POST verification: switch to `set_speed` `"unlimited"` while polling `screenText`, then restore `"realtime"`.
+- Run verification scripts with `python -u` (unbuffered stdout) and terminate `WpfApp4.exe` in a `finally` block.
