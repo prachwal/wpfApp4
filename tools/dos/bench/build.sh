@@ -1,15 +1,34 @@
 #!/usr/bin/env bash
-# Builds the DOS benchmarks in tools/bench for the disk image: Open Watcom 16-bit DOS (run in WSL: wsl -d Ubuntu-26.04).
-#   DHRY8.EXE   Dhrystone 2.1 (Weicker, public domain), 8086/8088 code (-0)
-#   DHRY2.EXE   same sources, 80286 code (-2): only for AT-class machines
-# Results: *.EXE beside this file. Copy to the image with tools/make-xt-hdd.py (the BENCH folder).
+# Builds DHRY8.EXE, DHRY2.EXE, BENCH.COM and FRACTAL.EXE into OUT_DIR (default: artifacts/dos-obj/bench).
 set -euo pipefail
-cd "$(dirname "$0")/dhry"
+src="$(cd "$(dirname "$0")" && pwd)"
+root="$(cd "$src/../../.." && pwd)"
+out="${1:-$root/artifacts/dos-obj/bench}"
+mkdir -p "$out"
+out="$(cd "$out" && pwd)"
+
 export WATCOM="${WATCOM:-$HOME/watcom}"
 export PATH="$WATCOM/binl64:$PATH"
 export INCLUDE="$WATCOM/h"
-wcl -zq -bt=dos -0 -ms -os -fpc -fe=../DHRY8.EXE dhry_1.c dhry_2.c
-wcl -zq -bt=dos -2 -ms -os -fpc -fe=../DHRY2.EXE dhry_1.c dhry_2.c
-rm -f ./*.o ./*.obj ./*.err
-cd ..
-for f in DHRY8.EXE DHRY2.EXE; do echo "$f: $(stat -c %s "$f") B"; done
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+
+wcl -zq -bt=dos -0 -ms -os -fpc -fe="$out/DHRY8.EXE" "$src/dhry/dhry_1.c" "$src/dhry/dhry_2.c"
+wcl -zq -bt=dos -2 -ms -os -fpc -fe="$out/DHRY2.EXE" "$src/dhry/dhry_1.c" "$src/dhry/dhry_2.c"
+
+as --32 -o bench.o "$src/dosbench/bench.S"
+ld -m elf_i386 -Ttext=0x100 --oformat binary -o "$out/BENCH.COM" bench.o
+
+wcc -zq -bt=dos -0 -ms -os -s -fpi87 -dFRACTAL_FIXED -dRENDER=render_soft -fo=soft.o "$src/fractal/render.c"
+wcc -zq -bt=dos -0 -ms -os -s -fpi87 -dRENDER=render_x87 -fo=x87.o "$src/fractal/render.c"
+wcl -zq -bt=dos -0 -ms -os -s -fpi87 -I"$src/../tui" -fe="$out/FRACTAL.EXE" \
+    "$src/fractal/fractal.c" "$src/../tui/tui.c" "$src/../tui/tuitimer.c" soft.o x87.o
+
+cp -f "$src/BENCHALL.BAT" "$out/BENCHALL.BAT"
+cp -f "$src/BENCH286.BAT" "$out/BENCH286.BAT"
+
+for f in DHRY8.EXE DHRY2.EXE BENCH.COM FRACTAL.EXE; do
+    echo "$f: $(stat -c %s "$out/$f") B"
+done

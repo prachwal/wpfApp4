@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Iterates over every tool folder in tools/dos/*, builds its artifacts in WSL,
+# Iterates over every tool folder in tools/dos/*, builds its artifacts into artifacts/dos-obj/<name>,
 # and stages them into artifacts/dos-tree/ matching the DOS disk layout (8.3).
+# Deleting artifacts/ leaves the repository clean and everything can be rebuilt from scratch.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 DOS_DIR="$ROOT/tools/dos"
+OBJ_ROOT="$ROOT/artifacts/dos-obj"
 TREE_DIR="$ROOT/artifacts/dos-tree"
 FLOPPY_DIR="$ROOT/artifacts/dos-floppies"
 
@@ -12,8 +14,8 @@ export WATCOM="${WATCOM:-$HOME/watcom}"
 export PATH="$WATCOM/binl64:$PATH"
 export INCLUDE="$WATCOM/h"
 
-rm -rf "$TREE_DIR" "$FLOPPY_DIR"
-mkdir -p "$TREE_DIR" "$FLOPPY_DIR"
+rm -rf "$OBJ_ROOT" "$TREE_DIR" "$FLOPPY_DIR"
+mkdir -p "$OBJ_ROOT" "$TREE_DIR" "$FLOPPY_DIR"
 
 validate_8_3() {
   local rel="$1"
@@ -45,30 +47,30 @@ for dir in "$DOS_DIR"/*/; do
   if [[ "$name" == "mcgatest" ]]; then
     bash "$dir/build.sh" "$FLOPPY_DIR"
   else
-    bash "$dir/build.sh"
+    out_dir="$OBJ_ROOT/$name"
+    bash "$dir/build.sh" "$out_dir"
+    if [[ -f "$dir/install.txt" ]]; then
+      while IFS= read -r raw_line || [[ -n "$raw_line" ]]; do
+        line="${raw_line%%#*}"
+        line="$(echo "$line" | xargs)"
+        [[ -z "$line" ]] && continue
+        src_rel="${line%%->*}"
+        dst_rel="${line#*->}"
+        src_rel="$(echo "$src_rel" | xargs)"
+        dst_rel="$(echo "$dst_rel" | xargs)"
+        validate_8_3 "$dst_rel"
+        src_file="$out_dir/$src_rel"
+        if [[ ! -f "$src_file" ]]; then
+          echo "ERROR: missing built artifact '$src_file' declared in $name/install.txt" >&2
+          exit 1
+        fi
+        mkdir -p "$TREE_DIR/$(dirname "$dst_rel")"
+        cp -f "$src_file" "$TREE_DIR/$dst_rel"
+        staged_count=$((staged_count + 1))
+      done < "$dir/install.txt"
+    fi
   fi
   built_count=$((built_count + 1))
-
-  if [[ -f "$dir/install.txt" ]]; then
-    while IFS= read -r raw_line || [[ -n "$raw_line" ]]; do
-      line="${raw_line%%#*}"
-      line="$(echo "$line" | xargs)"
-      [[ -z "$line" ]] && continue
-      src="${line%%->*}"
-      dst="${line#*->}"
-      src="$(echo "$src" | xargs)"
-      dst="$(echo "$dst" | xargs)"
-      validate_8_3 "$dst"
-      src_file="$dir/$src"
-      if [[ ! -f "$src_file" ]]; then
-        echo "ERROR: missing built artifact '$src_file' declared in $name/install.txt" >&2
-        exit 1
-      fi
-      mkdir -p "$TREE_DIR/$(dirname "$dst")"
-      cp -f "$src_file" "$TREE_DIR/$dst"
-      staged_count=$((staged_count + 1))
-    done < "$dir/install.txt"
-  fi
 done
 
-echo "DONE: built $built_count tools, staged $staged_count artifacts into artifacts/dos-tree/"
+echo "DONE: built $built_count modules, staged $staged_count artifacts into artifacts/dos-tree/"

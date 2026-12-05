@@ -1,14 +1,33 @@
-# tools/pctest
+# pctest — testy peryferiów IBM PC, trybu chronionego 286/386 i FPU 387
 
-Own DOS test programs for the 80386 core (`R386`, `PM386`, `FPU387`, `PAGING`, `V86`). Only the `.ASM` sources are in git; the `.EXE` files are not.
+Zbiór programów testowych DOS (C + Open Watcom `wcl`, assembler `wasm`) dla kart rozszerzeń PC oraz jąder CPU `80286` / `80386` / `80387`. Źródła znajdują się w repozytorium; binaria `.EXE` buduje się lokalnie w WSL ([`build.sh`](build.sh)).
 
-Syntax is MASM/Open Watcom `wasm` (`.386`, `.model small`, `segment ... use16`, `assume`). Build, e.g. with Open Watcom:
+---
 
-    wasm -zq -3 -ms -fo=r386.obj R386.ASM
-    wcl -zq -bt=dos -3 -ms -os -s -fe=R386.EXE r386.obj
+## 1. Testy peryferiów i portów (C + `tools/dos/tui`, kod 8086 `-0 -ms`)
 
-(`-2` instead of `-3` for `PM386`; see `build.sh` in the wpf-app repository, `tools/pctest/build.sh`, for the exact flags.) Put the resulting `.EXE` next to the sources.
+| Plik źródłowy | Wynik / cel na obrazie | Badany sprzęt i zasada działania |
+|---|---|---|
+| [`adlibtest.c`](adlibtest.c) | `ADLIBTEST.EXE` → `DEMOS/TEST/ADLIBTES.EXE` | **AdLib / OPL2 (`388h`/`389h`)**: wykrycie układu przez timer 1 (zapis z opóźnieniami `6` i `35` odczytów `388h`), następnie nuta A4 (`440 Hz`) na kanale 0 przez ~3 s i reset rejestrów `01h..F5h` (`ADLIB OK` / `ADLIB NOT FOUND`). |
+| [`comtest.c`](comtest.c) | `COMTEST.EXE` → `DEMOS/TEST/COMTEST.EXE` | **COM1 UART 8250 (`3F8h`)**: ustawienie `1200 baud 8N1`, wewnętrzny loopback (`MCR` bit 4), test zwrotny oraz wysyłka `"HELLO FROM PC"` do hosta (`COM LOOP OK` / `COM TX OK`). |
+| [`covoxtest.c`](covoxtest.c), [`covisr.asm`](covisr.asm) | `COVOXTEST.EXE` → `DEMOS/TEST/COVOXTES.EXE` | **Covox Speech Thing (`LPT1` dane `378h`)**: przeprogramowanie PIT na `7000..22050 Hz`; szybka procedura `INT 8` w asemblerze (`covisr.asm`, łańcuchowanie do BIOS co `18,2 Hz`) odtwarza 5 tablic po 256 próbek (sinus 440 Hz, trójkąt, prostokąt, szum, rampa) bez dotykania `379h`/`37Ah`. Tryb `/T` automatycznie testuje wszystkie 5 przebiegów (`COVOX TEST OK`). |
+| [`gametest.c`](gametest.c) | `GAMETEST.EXE` → `DEMOS/TEST/GAMETEST.EXE` | **Port gier (`201h`)**: wyzwolenie monostabilnych timerów (`outp(0x201, 0)`), zliczanie czasu opadania osi `X1`/`Y1` oraz odczyt przycisków 1–4 (`B=xx X=xxxx Y=xxxx`). |
+| [`lpttest.c`](lpttest.c) | `LPTTEST.EXE` → `DEMOS/TEST/LPTTEST.EXE` | **LPT1 (`378h`–`37Ah`)**: sprawdzenie linii `BUSY#` (bit 7 rejestru `379h`), wystawienie znaków na `378h` i wyzwolenie impulsu `STROBE` na `37Ah` (`0x0D` → `0x0C`). |
+| [`mousetest.c`](mousetest.c) | `MOUSETEST.EXE` → `DEMOS/TEST/MOUSETES.EXE` | **Mysz szeregowa Microsoft (`COM1 3F8h`)**: `1200 baud 7N1`, podniesienie DTR/RTS, oczekiwanie na bajt identyfikacji `'M'` (`4Dh`) oraz do 3 pakietów ruchu po 3 bajty (`MOUSE ID=4D`, `MOUSE PKT`). |
+| [`sbtest.c`](sbtest.c) | `SBTEST.EXE` → `DEMOS/TEST/SBTEST.EXE` | **Sound Blaster 2.0 (`220h`, `DMA 1`, `IRQ 7`)**: reset DSP (`226h`), odczyt wersji 2.01, alokacja bufora `4096 B` bez przekraczania granicy `64 KiB`, 8-bitowy transfer auto-init `22 222 Hz` z sinusem i oczekiwaniem na przerwania `IRQ 7` (`SB OK`). |
 
-Missing in WSL: Open Watcom (`wasm`, `wcl`; wpf-app expects it in `~/watcom`). WSL has only GNU `as`/`ld`/`objcopy`, which cannot assemble this source without a rewrite (MASM directives, DOS MZ output with relocations), so there is no GNU `build.sh`.
+---
 
-The acceptance tests in `WpfApp4.Emu.Cpu.I80386.Tests` skip with this message when an `.EXE` is absent.
+## 2. Testy trybu chronionego 80286 i 80386 / FPU 387 / DOS4GW
+
+| Plik źródłowy | Wynik / cel na obrazie | Zakres weryfikacji |
+|---|---|---|
+| [`PMODE.ASM`](PMODE.ASM) | *(niebudowany domyślnie przez `build.sh`)* | **80286 Protected Mode**: włączenie A20 przez 8042, `LGDT`/`LIDT`, przejście `LMSW` w tryb chroniony, test pamięci powyżej 1 MiB oraz obsługa `#GP` po przekroczeniu limitu segmentu (`PM OK`). |
+| [`PMODE2.ASM`](PMODE2.ASM) | *(niebudowany domyślnie przez `build.sh`)* | **80286 Task Gate**: wywołanie drugiego zadania 286 przez bramkę zadania i powrót `IRET` przez `backlink` (`PM2 OK`). |
+| [`R386.ASM`](R386.ASM) | `R386.EXE` → `DEMOS/TEST/R386.EXE` | **80386 Real Mode**: 32-bitowe rejestry i instrukcje 80386 w trybie rzeczywistym + wyjście `INT 21h` (używane też przez testy akceptacyjne `WpfApp4.Emu.Cpu.I80386.Tests`). |
+| [`PM386.ASM`](PM386.ASM) | `PM386.EXE` → `DEMOS/TEST/PM386.EXE` | **80386 32-bit Protected Mode**: pamięć wysoka, powrót z wyjątków, zagnieżdżony `IRET` zadania. |
+| [`PAGING.ASM`](PAGING.ASM) | `PAGING.EXE` → `DEMOS/TEST/PAGING.EXE` | **80386 Stronicowanie**: dwupoziomowe tablice stron, przemapowanie pamięci, wyjątek `#PF`, bity `A`/`D`. |
+| [`V86.ASM`](V86.ASM) | `V86.EXE` → `DEMOS/TEST/V86.EXE` | **80386 Virtual 8086 Mode**: wejście przez `IRET`, powrót do monitora przez `INT`/IRQ, sprawdzenie `IOPL` i bitmapy I/O w `TSS`. |
+| [`FPU387.ASM`](FPU387.ASM) | `FPU387.EXE` → `DEMOS/TEST/FPU387.EXE` | **80387 FPU**: funkcje trygonometryczne (`FSIN`/`FCOS`), reszta (`FPREM1`), zapis/odtworzenie stanu FPU. |
+| [`DOS4GWRT.C`](DOS4GWRT.C) | `DOS4GWRT.EXE` | **32-bit DOS/4GW (`wcl386`)**: alokacja `4 MiB` płaskiej pamięci powyżej 1 MiB i weryfikacja wzorca `i ^ 0x38603860`. |
+| [`build_emsrt.py`](build_emsrt.py) | `EMSRT.COM` (opcjonalnie, wymaga `keystone-engine`) | Generuje test zgodności sterownika EMS. |

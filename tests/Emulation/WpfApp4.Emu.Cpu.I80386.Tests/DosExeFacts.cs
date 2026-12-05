@@ -21,6 +21,10 @@ internal static class DosExe
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
+            var objPath = Path.Combine(dir.FullName, "artifacts", "dos-obj", "pctest", exe);
+            if (File.Exists(objPath)) return objPath;
+            var treePath = Path.Combine(dir.FullName, "artifacts", "dos-tree", "DEMOS", "TEST", exe);
+            if (File.Exists(treePath)) return treePath;
             var dosPath = Path.Combine(dir.FullName, "tools", "dos", "pctest", exe);
             if (File.Exists(dosPath)) return dosPath;
             var legacyPath = Path.Combine(dir.FullName, "tools", "pctest", exe);

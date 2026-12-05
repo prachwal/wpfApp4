@@ -118,12 +118,52 @@ def update_imgview_associations(fat, dry_run: bool) -> int:
     return changed
 
 
-def sync_one_image(mod, img_path: Path, tree_files: list[tuple[str, bytes, str]], dry_run: bool) -> tuple[int, int, int, str]:
+def clean_tool_binaries(fat, dry_run: bool) -> int:
+    """Removes old .EXE/.COM binaries in DEMOS/, BENCH/, TOOLS/ and root PLAYER.EXE / VIDDEMO.EXE."""
+    removed = 0
+
+    def delete_entry(off: int):
+        nonlocal removed
+        removed += 1
+        if not dry_run:
+            fat.free_file(off)
+            fat.data[off] = 0xE5
+
+    def clean_dir(cluster: int):
+        for off in fat.entry_offsets(cluster):
+            raw = fat.data[off:off + 11]
+            if raw[0] in (0x00, 0xE5, 0x2E) or fat.data[off + 11] == 0x0F:
+                continue
+            attr = fat.data[off + 11]
+            if attr & 0x10:
+                sub = struct.unpack_from("<H", fat.data, off + 26)[0]
+                clean_dir(sub)
+            elif attr & 0x08 == 0:
+                ext = raw[8:11].decode("ascii", errors="replace").strip().upper()
+                if ext in ("EXE", "COM"):
+                    delete_entry(off)
+
+    for folder in ("DEMOS", "BENCH", "TOOLS"):
+        off = fat.find(0, short_name(folder))
+        if off is not None and (fat.data[off + 11] & 0x10) != 0:
+            sub = struct.unpack_from("<H", fat.data, off + 26)[0]
+            clean_dir(sub)
+
+    for root_exe in ("PLAYER.EXE", "VIDDEMO.EXE"):
+        off = fat.find(0, short_name(root_exe))
+        if off is not None and (fat.data[off + 11] & 0x10) == 0:
+            delete_entry(off)
+
+    return removed
+
+
+def sync_one_image(mod, img_path: Path, tree_files: list[tuple[str, bytes, str]], dry_run: bool, clean: bool) -> tuple[int, int, int, int, str]:
     try:
         fat = mod.Fat(img_path)
     except (Exception, SystemExit) as ex:
-        return 0, 0, 0, f"SKIP ({ex})"
+        return 0, 0, 0, 0, f"SKIP ({ex})"
 
+    removed = clean_tool_binaries(fat, dry_run) if clean else 0
     added = updated = unchanged = 0
     imgview_present = False
     for rel_dos, data, src_hash in tree_files:
@@ -147,16 +187,17 @@ def sync_one_image(mod, img_path: Path, tree_files: list[tuple[str, bytes, str]]
     if imgview_present:
         updated += update_imgview_associations(fat, dry_run)
 
-    if not dry_run and (added > 0 or updated > 0):
+    if not dry_run and (removed > 0 or added > 0 or updated > 0):
         fat.save()
 
-    return added, updated, unchanged, "OK"
+    return removed, added, updated, unchanged, "OK"
 
 
 def main():
     parser = argparse.ArgumentParser(description="Deploy staged DOS artifacts to PC FAT HDD images.")
     parser.add_argument("--tree", type=Path, default=ROOT / "artifacts" / "dos-tree")
     parser.add_argument("--images", type=Path, nargs="+", default=[ROOT / "images"])
+    parser.add_argument("--clean", action="store_true", help="Remove old tool .EXE/.COM binaries in DEMOS, BENCH, TOOLS before syncing.")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
@@ -171,7 +212,7 @@ def main():
             data = p.read_bytes()
             tree_files.append((rel_dos, data, hashlib.sha256(data).hexdigest()))
 
-    print(f"Loaded {len(tree_files)} artifacts from {args.tree} (dry_run={args.dry_run})")
+    print(f"Loaded {len(tree_files)} artifacts from {args.tree} (clean={args.clean}, dry_run={args.dry_run})")
 
     total_imgs = 0
     for img_root in args.images:
@@ -183,8 +224,8 @@ def main():
                 print(f"  {img}: SKIP (floppy)")
                 continue
             total_imgs += 1
-            added, updated, unchanged, status = sync_one_image(mod, img, tree_files, args.dry_run)
-            print(f"  {img}: {status} | added={added} updated={updated} unchanged={unchanged}")
+            removed, added, updated, unchanged, status = sync_one_image(mod, img, tree_files, args.dry_run, args.clean)
+            print(f"  {img}: {status} | removed={removed} added={added} updated={updated} unchanged={unchanged}")
 
     print(f"Processed {total_imgs} HDD images.")
 
