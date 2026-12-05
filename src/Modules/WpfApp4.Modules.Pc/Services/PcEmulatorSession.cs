@@ -959,7 +959,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         }
         else if (mapping.At is { } mappedAt)
         {
-            PcAtHardware atHardware = mappedAt with { AdLib = _adLib, SoundBlaster = _soundBlaster, CmosDirectory = _cmosDirectory };
+            PcAtHardware atHardware = mappedAt with { AdLib = _adLib, SoundBlaster = _soundBlaster, CmosDirectory = _cmosDirectory, Network = UniqueHubMac(mappedAt.Network) };
             // Dysk C w CMOS 12h dopiero po włożeniu obrazu (InsertHardDisk); bez obrazu BIOS czeka na dysk i wiesza się w POST.
             ReadOnlyMemory<byte>? videoRom = null;
             if (vgaRom is not null) videoRom = vgaRom;

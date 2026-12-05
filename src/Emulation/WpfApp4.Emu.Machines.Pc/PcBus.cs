@@ -53,6 +53,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     private readonly bool _mdaAdapterPresent;
     private readonly bool _herculesAdapterPresent;
     private readonly byte[]? _egaBiosRom;
+    private readonly ushort _lpt1DataPort;
     private readonly byte[]? _xtIdeRom;
     private readonly uint _xtIdeRomAddress;
     private Cpu8086? _cpu;
@@ -75,7 +76,8 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         bool egaAdapterPresent = false, ReadOnlySpan<byte> egaBiosRom = default, bool xtIdePresent = false,
         ReadOnlySpan<byte> xtIdeRom = default, int xtIdeRomAddress = 0xC8000, bool adLibPresent = false, bool soundBlasterPresent = false,
         bool covoxPresent = false, bool lpt1Present = false, bool gameJoystickPresent = false, bool com1Present = false, bool serialMousePresent = false,
-        bool lptPrinterPresent = false, bool vgaAdapterPresent = false, long cpuClockHz = PcMachine.ClockHz, bool atCompatibleFdc = false, bool mcgaPresent = false)
+        bool lptPrinterPresent = false, bool vgaAdapterPresent = false, long cpuClockHz = PcMachine.ClockHz, bool atCompatibleFdc = false, bool mcgaPresent = false,
+        SoundBlasterConfig? soundBlasterJumpers = null, PcPortConfig? com1Jumpers = null, PcPortConfig? lpt1Jumpers = null)
     {
         if (mcgaPresent && (egaAdapterPresent || mdaAdapterPresent || herculesAdapterPresent))
             throw new ArgumentException("MCGA (PS/2 25/30) is the only video adapter; it excludes EGA, VGA, MDA and Hercules.", nameof(mcgaPresent));
@@ -136,12 +138,19 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
             _xtIdeRomAddress = (uint)xtIdeRomAddress;
         }
 
+        var lptBase = (ushort)(lpt1Jumpers?.BasePort ?? Lpt1DataPort);
+        var lptIrq = lpt1Jumpers?.Irq ?? Lpt1Irq;
+        _lpt1DataPort = lptBase;
+        var comBase = (ushort)(com1Jumpers?.BasePort ?? Com1BasePort);
+        var comIrq = com1Jumpers?.Irq ?? Com1Irq;
+
         Speaker = new PcSpeaker(pit, ppi);
         SpeakerSound = new PcSpeakerSound(Speaker, PcMachine.ClockHz);
         if (soundBlasterPresent)
         {
-            SoundBlaster = new SoundBlaster(SoundBlasterPort, PcMachine.ClockHz, new SoundBlasterDma(this, SoundBlasterDmaChannel),
-                () => _pic.RequestIrq(SoundBlasterIrq));
+            var sb = soundBlasterJumpers ?? new SoundBlasterConfig();
+            SoundBlaster = new SoundBlaster(sb.BasePort, PcMachine.ClockHz, new SoundBlasterDma(this, sb.Dma),
+                () => _pic.RequestIrq(sb.Irq));
             MapPorts(SoundBlaster);
             AdLib = SoundBlaster; // SB 2.0 zawiera OPL2 pod 388h, więc drugiej karty AdLib nie ma
         }
@@ -152,14 +161,14 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         }
         if (covoxPresent || lpt1Present || lptPrinterPresent)
         {
-            Lpt1 = new ParallelPort(() => _pic.RequestIrq(Lpt1Irq), Lpt1DataPort);
+            Lpt1 = new ParallelPort(() => _pic.RequestIrq(lptIrq), lptBase);
             MapPorts(Lpt1);
         }
         if (covoxPresent) Covox = new Covox(PcMachine.ClockHz); // Covox leży na LPT1 i podsłuchuje zatrzask danych
         if (lptPrinterPresent) LptPrinter = new PcLptPrinter(Lpt1!);
         if (com1Present)
         {
-            Com1 = new Uart8250(() => _pic.RequestIrq(Com1Irq), PcMachine.ClockHz, Com1BasePort);
+            Com1 = new Uart8250(() => _pic.RequestIrq(comIrq), PcMachine.ClockHz, comBase);
             MapPorts(Com1);
             if (serialMousePresent)
             {
@@ -358,7 +367,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     public void Out(ushort port, byte value)
     {
         if ((_mdaAdapterPresent || _herculesAdapterPresent) && port is >= 0x3D0 and <= 0x3DF) return;
-        if (Covox is not null && port == Lpt1DataPort) Covox.Write(value); // Covox podsłuchuje zatrzask danych LPT1 (zapis trafia też do LPT1)
+        if (Covox is not null && port == _lpt1DataPort) Covox.Write(value); // Covox podsłuchuje zatrzask danych LPT1 (zapis trafia też do LPT1)
         if (_portMap.TryGetValue(port, out var device))
         {
             device.Out(port, value);

@@ -40,7 +40,8 @@ public static class PcMachine
         var mdaCrtc = new Crtc6545();
         var bus = new PcBus(MapBiosImage(bios.Span), video, pic, pit, ppi, cgaCrtc, mdaCrtc, hardware.RamKb * 1024, hardware.MdaAdapter, hardware.HerculesAdapter,
             hardware.EgaAdapter, egaRom ?? default, hardware.XtIde, xtIdeRom.Span, hardware.XtIdeRomAddress, hardware.AdLib, hardware.SoundBlaster,
-            hardware.Covox, hardware.Lpt1, hardware.GameJoystick, hardware.Com1, hardware.SerialMouse, hardware.LptPrinter, vgaAdapterPresent: hardware.VgaAdapter, cpuClockHz: cpuClockHz, atCompatibleFdc: hardware.AtCompatibleFdc, mcgaPresent: hardware.McgaAdapter);
+            hardware.Covox, hardware.Lpt1, hardware.GameJoystick, hardware.Com1, hardware.SerialMouse, hardware.LptPrinter, vgaAdapterPresent: hardware.VgaAdapter, cpuClockHz: cpuClockHz, atCompatibleFdc: hardware.AtCompatibleFdc, mcgaPresent: hardware.McgaAdapter,
+            soundBlasterJumpers: hardware.SoundBlasterJumpers, com1Jumpers: hardware.Com1Jumpers, lpt1Jumpers: hardware.Lpt1Jumpers);
         // Magnetofon: silnik to PB3 portu 61h (0 = włączony), dane wejściowe to PC4, a dane wyjściowe to wyjście kanału 2 PIT
         // (wzór: wpf-app PcMachine.cs:63). Taśma liczy od zegara 4,77 MHz, tak jak magistrala.
         if (hardware.Cassette)

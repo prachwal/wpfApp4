@@ -142,7 +142,10 @@ public static class PcHardwareMapper
             AtCompatibleFdc: configuration.Has(CardIds.PlanarFdc),
             Floppy35720: configuration.Has(CardIds.PlanarFdc),
             Coprocessor: configuration.Has(PcTileIds.Coprocessor),
-            McgaAdapter: configuration.Has(CardIds.Mcga));
+            McgaAdapter: configuration.Has(CardIds.Mcga),
+            SoundBlasterJumpers: SoundBlasterJumpers(configuration),
+            Com1Jumpers: SerialJumpers(configuration),
+            Lpt1Jumpers: ParallelJumpers(configuration));
     }
 
     /// <summary>AT family (5170, PS/2 30 286 / 50 / 60 as far as the record goes). <paramref name="hardDiskImage"/>: the caller found the hd0 image.</summary>
@@ -166,7 +169,10 @@ public static class PcHardwareMapper
         VgaAdapter: HasVga(configuration),
         SystemControlPortA: PcBoards.Ps2AtBoards.Contains(board.Key, StringComparer.OrdinalIgnoreCase),
         Lpt1: HasAny(configuration, ParallelCards),
-        SoundBlasterJumpers: SoundBlasterJumpers(configuration));
+        SoundBlasterJumpers: SoundBlasterJumpers(configuration),
+        Com1Jumpers: SerialJumpers(configuration),
+        Lpt1Jumpers: ParallelJumpers(configuration),
+        Network: Network(configuration));
 
     /// <summary>Generic PC 386. The NE2000 maps to the card with the net-none backend (a hub or SLIRP attachment is stored, not connected: T16 stage 5); the CD-ROM (cd0) maps to the ATAPI drive; the 387 is off unless the coprocessor tile is placed.</summary>
     public static Pc386Hardware ToPc386(MachineConfiguration configuration, BoardSpec board, bool hardDiskImage = false, bool secondHardDiskImage = false) => new(
@@ -186,15 +192,39 @@ public static class PcHardwareMapper
         CdRom: Attached(configuration, DiskCards, "cd0", AttachmentIds.CdRomImage) is not null,
         Network: Network(configuration),
         SoundBlasterJumpers: SoundBlasterJumpers(configuration),
+        Com1Jumpers: SerialJumpers(configuration),
+        Lpt1Jumpers: ParallelJumpers(configuration),
         DriveAType: CmosFloppyType(Attachment(configuration, AtControllers, "driveA")),
         DriveBType: Attachment(configuration, AtControllers, "driveB") is { } b ? CmosFloppyType(b) : (byte)4);
 
-    /// <summary>Port, IRQ and DMA of the Sound Blaster from its jumpers (AT and 386 boards), or null without the card.</summary>
+    /// <summary>Port, IRQ and DMA of the Sound Blaster from its jumpers, or null without the card.</summary>
     public static SoundBlasterConfig? SoundBlasterJumpers(MachineConfiguration configuration) =>
         configuration.Find(CardIds.SoundBlaster) is { } card
             ? new SoundBlasterConfig(PlacedSettings.Value(PcCards.SoundBlaster, "port", card.Settings), PlacedSettings.Value(PcCards.SoundBlaster, "irq", card.Settings),
                 PlacedSettings.Value(PcCards.SoundBlaster, "dma", card.Settings))
             : null;
+
+    /// <summary>Base I/O port and IRQ of the serial card (<c>Serial</c> or <c>MultiIo</c>) from its jumpers, or null without one.</summary>
+    public static PcPortConfig? SerialJumpers(MachineConfiguration configuration) =>
+        PortJumper(configuration, (CardIds.Serial, PcCards.Serial, "port"), (CardIds.MultiIo, PcCards.MultiIo, "com.port"));
+
+    /// <summary>Base I/O port and IRQ of the parallel card (<c>Parallel</c> or <c>MultiIo</c>) from its jumpers, or null without one.</summary>
+    public static PcPortConfig? ParallelJumpers(MachineConfiguration configuration) =>
+        PortJumper(configuration, (CardIds.Parallel, PcCards.Parallel, "port"), (CardIds.MultiIo, PcCards.MultiIo, "lpt.port"));
+
+    private static PcPortConfig? PortJumper(MachineConfiguration configuration, params (string Id, ComponentDescriptor Card, string Key)[] candidates)
+    {
+        foreach (var (id, card, key) in candidates)
+        {
+            if (configuration.Find(id) is not { } placed) continue;
+            var jumper = card.JumperList.FirstOrDefault(j => j.Key == key);
+            if (jumper is null) continue;
+            var chosen = PlacedSettings.Chosen(jumper, placed.Settings);
+            if (chosen.Resources?.Io is { Count: > 0 } io && chosen.Resources.Irq is { } irq)
+                return new PcPortConfig(io[0].Start, irq);
+        }
+        return null;
+    }
 
     /// <summary>
     /// The NE2000 of the configuration (port and IRQ from its jumpers, MAC and hub name from the <c>lan</c> attachment), or null without the card. The backend kind is
@@ -272,12 +302,12 @@ public static class PcHardwareMapper
         // The planar FDC of an XT-class PS/2 maps its 720 KB drive; any other 720 KB drive is still not expressible.
         Add(configuration.Components.Any(item => Attachments(item).Any(a => a.AttachmentId == AttachmentIds.Floppy35720)
             && (at || !string.Equals(item.ComponentId, CardIds.PlanarFdc, StringComparison.OrdinalIgnoreCase))), PcMappingGaps.Fdc720);
-        Add(configuration.Has(CardIds.Ne2000) && Processor(configuration, board) != "80386", PcMappingGaps.Network); // only the 386 board has the NE2000 (net-none; hub and SLIRP are stored, not connected)
+        Add(configuration.Has(CardIds.Ne2000) && !at, PcMappingGaps.Network); // AT (286) and 386 boards map the NE2000
         Add(Attached(configuration, DiskCards, "cd0", AttachmentIds.CdRomImage) is not null && Processor(configuration, board) != "80386", PcMappingGaps.CdRom); // only the 386 board has the ATAPI drive
         // hdd-folder is mapped (the session shares the folder after the user's consent); a gap remains for what it cannot place:
         // no path, or drive D: on the XT-IDE card, which has one drive.
         Add(HardDiskFolders(configuration).Any(folder => folder.Path is null || (!at && folder.Point != "hd0")), PcMappingGaps.HardDiskFolder);
-        Add(!JumpersAreDefault(configuration, Processor(configuration, board) == "80386", at), PcMappingGaps.Jumpers);
+        Add(!JumpersAreDefault(configuration, at), PcMappingGaps.Jumpers);
         Add(!string.IsNullOrWhiteSpace(configuration.Parameter(BiosParameter)), PcMappingGaps.Bios);
         if (at)
             Add(configuration.Has(PcTileIds.Cassette) || Attached(configuration, ParallelCards, AttachmentIds.ParallelCovox) is not null
@@ -311,17 +341,26 @@ public static class PcHardwareMapper
         _ => 2,
     };
 
-    private static bool JumpersAreDefault(MachineConfiguration configuration, bool ne2000Mapped, bool soundBlasterMapped)
+    private static bool JumpersAreDefault(MachineConfiguration configuration, bool ne2000Mapped)
     {
         foreach (var item in configuration.Components)
         {
             if (item.Settings is null || item.Settings.Count == 0) continue;
             var card = PcCards.All.FirstOrDefault(c => string.Equals(c.Id, item.ComponentId, StringComparison.OrdinalIgnoreCase));
             if (card is null) continue;
-            // Hdc "rom" is expressed by XtIdeRomAddress and the NE2000 port and IRQ by Pc386Hardware.Network (386 board), the Sound Blaster jumpers by SoundBlasterJumpers (AT and 386 boards); every other non-default jumper is not.
+            // Hdc "rom", SoundBlaster, Serial, Parallel, MultiIo (com.port/lpt.port) and NE2000 (AT/386) jumpers are all mapped to hardware;
+            // only FdcHdcAt "hdc-irq" (single option) or NE2000 on XT remain unmapped.
             foreach (var jumper in card.JumperList)
-                if (!(card.Id == CardIds.Hdc && jumper.Key == "rom") && !(ne2000Mapped && card.Id == CardIds.Ne2000) && !(soundBlasterMapped && card.Id == CardIds.SoundBlaster) && PlacedSettings.Chosen(jumper, item.Settings).Value != jumper.Default)
+            {
+                bool mapped = (card.Id == CardIds.Hdc && jumper.Key == "rom")
+                    || (ne2000Mapped && card.Id == CardIds.Ne2000)
+                    || card.Id == CardIds.SoundBlaster
+                    || (card.Id == CardIds.Serial && jumper.Key == "port")
+                    || (card.Id == CardIds.Parallel && jumper.Key == "port")
+                    || (card.Id == CardIds.MultiIo && jumper.Key is "com.port" or "lpt.port");
+                if (!mapped && PlacedSettings.Chosen(jumper, item.Settings).Value != jumper.Default)
                     return false;
+            }
         }
         return true;
     }

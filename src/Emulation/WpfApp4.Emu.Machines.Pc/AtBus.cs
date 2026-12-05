@@ -37,8 +37,9 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
     private IPicInterruptTarget? _cpu;
     private ICoprocessor8087? _fpu;
     private readonly bool _systemControlPortAPresent;
-    private readonly IReadOnlyList<PortRange>? _adLibPorts; // Ports of these two build a new list on every call; asked once, here
+    private readonly IReadOnlyList<PortRange>? _adLibPorts; // Ports of these build a new list on every call; asked once, here
     private readonly IReadOnlyList<PortRange>? _com1Ports;
+    private readonly IReadOnlyList<PortRange>? _lpt1Ports;
     private const int Ne2000DataOffset = 0x10;
     private readonly ushort _ne2000Base;
     private readonly int _ne2000Data = -1; // port of the remote DMA data register, or -1 without the card (one compare in InWord/OutWord)
@@ -56,7 +57,8 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
     public AtBus(int ramBytes = 2 * 1024 * 1024, string? profile = null, string? cmosStorageDirectory = null, long cpuClockHz = 6_000_000,
         ReadOnlyMemory<byte>? bios = null, bool egaAdapter = true, ReadOnlyMemory<byte>? egaBios = null, bool adLib = false,
         bool soundBlaster = false, bool com1 = false, bool serialMouse = false, bool ps2Mouse = false, bool mdaAdapter = false, bool herculesAdapter = false,
-        bool vgaAdapter = false, bool systemControlPortA = false, bool lpt1 = false, bool cdRom = false, Ne2000Config? ne2000 = null, SoundBlasterConfig? soundBlasterJumpers = null)
+        bool vgaAdapter = false, bool systemControlPortA = false, bool lpt1 = false, bool cdRom = false, Ne2000Config? ne2000 = null, SoundBlasterConfig? soundBlasterJumpers = null,
+        PcPortConfig? com1Jumpers = null, PcPortConfig? lpt1Jumpers = null)
     {
         if (vgaAdapter && !egaAdapter) throw new ArgumentException("Karta VGA zastępuje EGA; wymaga egaAdapter.", nameof(vgaAdapter));
         ArgumentOutOfRangeException.ThrowIfLessThan(ramBytes, MinRamBytes);
@@ -111,7 +113,9 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
         Post = new PostCodePort();
         if (com1)
         {
-            Com1 = new Uart8250(() => InterruptController.RequestIrq(PcBus.Com1Irq), PcMachine.ClockHz, PcBus.Com1BasePort);
+            var comBase = (ushort)(com1Jumpers?.BasePort ?? PcBus.Com1BasePort);
+            var comIrq = com1Jumpers?.Irq ?? PcBus.Com1Irq;
+            Com1 = new Uart8250(() => InterruptController.RequestIrq(comIrq), PcMachine.ClockHz, comBase);
             if (serialMouse)
             {
                 SerialMouse = new MicrosoftSerialMouse(Com1, PcMachine.ClockHz);
@@ -128,7 +132,12 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
             _ne2000Base = (ushort)ne2000.BasePort;
             _ne2000Data = ne2000.BasePort + Ne2000DataOffset;
         }
-        if (lpt1) Lpt1 = new ParallelPort(() => InterruptController.RequestIrq(PcBus.Lpt1Irq), PcBus.Lpt1DataPort);
+        if (lpt1)
+        {
+            var lptBase = (ushort)(lpt1Jumpers?.BasePort ?? PcBus.Lpt1DataPort);
+            var lptIrq = lpt1Jumpers?.Irq ?? PcBus.Lpt1Irq;
+            Lpt1 = new ParallelPort(() => InterruptController.RequestIrq(lptIrq), lptBase);
+        }
         Pit.ChannelOutputChanged += OnTimerOutputChanged;
         Ppi.SetPortCInput(5, Pit.Channel2Output);
         ConfigureCrtc(CgaCrtc, false);
@@ -136,6 +145,7 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
         KeyboardController.ResetRequested += OnResetRequested;
         _adLibPorts = AdLib?.Ports;
         _com1Ports = Com1?.Ports;
+        _lpt1Ports = Lpt1?.Ports;
     }
 
     public string Name => "IBM PC/AT 5170 bus";
@@ -318,7 +328,7 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
             0x20 or 0x21 or 0xA0 or 0xA1 => InterruptController.In(port),
             <= 0x0F or >= 0x80 and <= 0x8F or >= 0xC0 and <= 0xDF => Dma.In(port),
             0x92 when _systemControlPortAPresent => _systemControlPortA,
-            >= 0x378 and <= 0x37A when Lpt1 is not null => Lpt1.In(port),
+            _ when _lpt1Ports is not null && Handles(_lpt1Ports, port) => Lpt1!.In(port),
             >= 0x170 and <= 0x177 or 0x376 when CdController is not null => CdController.In(port),
             _ when _adLibPorts is not null && Handles(_adLibPorts, port) => AdLib!.In(port),
             _ when _com1Ports is not null && Handles(_com1Ports, port) => Com1!.In(port),
@@ -399,7 +409,7 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
                 _systemControlPortA = (byte)((value & 0xC3) | (_systemControlPortA & 0x08) | (value & 0x08));
                 if (pulse) ResetRequested?.Invoke();
                 break;
-            case >= 0x378 and <= 0x37A when Lpt1 is not null: Lpt1.Out(port, value); break;
+            case var _ when _lpt1Ports is not null && Handles(_lpt1Ports, port): Lpt1!.Out(port, value); break;
             case >= 0x170 and <= 0x177 or 0x376 when CdController is not null: CdController.Out(port, value); break;
             case var _ when _adLibPorts is not null && Handles(_adLibPorts, port): AdLib!.Out(port, value); break;
             case var _ when _com1Ports is not null && Handles(_com1Ports, port): Com1!.Out(port, value); break;

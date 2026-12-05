@@ -21,7 +21,7 @@ public sealed partial class PcEmulatorSession
         {
             lock (_sync)
             {
-                return _build is not null ? _build.Network is not null : Is386 && PcHardwareMapper.Network(_configuration) is not null;
+                return _build is not null ? _build.Network is not null : IsAt && PcHardwareMapper.Network(_configuration) is not null;
             }
         }
     }
@@ -32,7 +32,7 @@ public sealed partial class PcEmulatorSession
         lock (_sync)
         {
             Ne2000? card = _build?.Network;
-            Ne2000Config? config = card is null ? (Is386 ? PcHardwareMapper.Network(_configuration) : null) : null;
+            Ne2000Config? config = card is null ? (IsAt ? PcHardwareMapper.Network(_configuration) : null) : null;
             if (card is null && config is null)
             {
                 return null;

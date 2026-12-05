@@ -91,14 +91,14 @@ public sealed class PcConfigurationTests : IDisposable
     public void AConfigurationWithGaps_IsRefusedAtStart_WithTheReasons()
     {
         PcEmulatorSession session = Session();
-        Assert.True(session.SetConfiguration(Preset("ibm-pc-5150-sb")));
+        Assert.True(session.SetConfiguration(Preset("ibm-pc-5170"))); // AT cassette: at-peripherals gap
 
         Assert.False(session.StepFrame());
 
         Assert.Null(session.ActiveConfiguration);
         Assert.Equal(PcEmulatorSession.ErrorConfigUnsupported, session.LastError);
         Assert.NotNull(session.ConfigurationRefusal);
-        Assert.Equal([PcMappingGaps.Jumpers], session.ConfigurationRefusal!.Items);
+        Assert.Equal([PcMappingGaps.AtPeripherals], session.ConfigurationRefusal!.Items);
     }
 
     [Fact]
@@ -123,7 +123,7 @@ public sealed class PcConfigurationTests : IDisposable
         PcEmulatorSession session = Session();
         _ = session.StepFrame();
         long cycles = session.TotalCycles;
-        Assert.True(session.SetConfiguration(Preset("ibm-pc-5150-sb"))); // LPT1 at 278h: the jumpers gap
+        Assert.True(session.SetConfiguration(Preset("ibm-pc-5170"))); // AT cassette: the at-peripherals gap
 
         session.PowerCycle();
 
@@ -174,15 +174,15 @@ public sealed class PcConfigurationTests : IDisposable
         vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
 
         Assert.Same(PcModuleConfigurations.Catalog, controller.Catalog);
-        Assert.True(controller.SetConfiguration(Preset("ibm-pc-5150-sb"))); // a jumper the records cannot express: refused
+        Assert.True(controller.SetConfiguration(Preset("ibm-pc-5170"))); // AT cassette: refused
         Assert.Contains(nameof(IEmulatorConfigurationController.Configuration), changed);
-        Assert.Equal("ibm-pc-5150-sb", controller.Configuration.Id);
+        Assert.Equal("ibm-pc-5170", controller.Configuration.Id);
 
         _ = session.StepFrame();
         vm.StepSingleFrame();
 
         Assert.Contains("Pc_Error_ConfigUnsupported", vm.MachineNoteText, StringComparison.Ordinal);
-        Assert.Contains("Pc_Gap_jumpers", vm.MachineNoteText, StringComparison.Ordinal);
+        Assert.Contains("Pc_Gap_at-peripherals", vm.MachineNoteText, StringComparison.Ordinal);
     }
 
     [Fact]

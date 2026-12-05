@@ -26,10 +26,14 @@ namespace WpfApp4.Emu.Machines.Pc;
 public sealed record PcHardware(bool DriveB = true, int RamKb = 640, bool ExactTiming = false, bool MdaAdapter = false, bool HerculesAdapter = false, bool EgaAdapter = false,
     bool XtIde = false, int XtIdeRomAddress = 0xC8000, bool AdLib = false, bool SoundBlaster = false, bool Covox = false, bool Lpt1 = false, bool GameJoystick = false,
     bool Com1 = false, bool SerialMouse = false, bool LptPrinter = false, bool Cassette = false, bool VgaAdapter = false,
-    bool AtCompatibleFdc = false, bool Floppy35720 = false, bool Coprocessor = false, bool McgaAdapter = false)
+    bool AtCompatibleFdc = false, bool Floppy35720 = false, bool Coprocessor = false, bool McgaAdapter = false,
+    SoundBlasterConfig? SoundBlasterJumpers = null, PcPortConfig? Com1Jumpers = null, PcPortConfig? Lpt1Jumpers = null)
 {
     public static PcHardware Full { get; } = new();
 }
 
-/// <summary>Sound Blaster jumpers as fitted on the card (SB 2.0 manual: base 220h or 240h, IRQ 2/3/5/7, 8-bit DMA 0/1/3). IRQ 2 is wired to IRQ 9 on an AT (the cascade line). Used by the AT and 386 boards.</summary>
+/// <summary>Sound Blaster jumpers as fitted on the card (SB 2.0 manual: base 220h or 240h, IRQ 2/3/5/7, 8-bit DMA 0/1/3). IRQ 2 is wired to IRQ 9 on an AT (the cascade line).</summary>
 public sealed record SoundBlasterConfig(int BasePort = 0x220, int Irq = 7, int Dma = 1);
+
+/// <summary>Base I/O port and IRQ jumper settings for a serial (COM1–COM4) or parallel (LPT1–LPT2) port.</summary>
+public sealed record PcPortConfig(int BasePort, int Irq);
