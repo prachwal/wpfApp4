@@ -847,7 +847,8 @@ public sealed partial class PcEmulatorSession
 
         if (_build.HardDisk?.Geometry is { } geometry)
         {
-            AtFixedDiskTypes.WriteCmos(at.Cmos, geometry.Cylinders, geometry.Heads, geometry.SectorsPerTrack);
+            // IBM PC/AT 5170 BIOS (01/10/84) does not support CMOS user type 47 (reports 1780-Disk 0 Failure); use best-fit ROM table type 1..14.
+            AtFixedDiskTypes.WriteCmos(at.Cmos, geometry.Cylinders, geometry.Heads, geometry.SectorsPerTrack, allowUserType47: Runs386);
         }
         else if (_hardDiskPath is null)
         {

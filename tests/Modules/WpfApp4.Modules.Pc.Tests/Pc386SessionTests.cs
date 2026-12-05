@@ -302,4 +302,23 @@ public sealed class Pc386SessionTests : IDisposable
         Assert.True(session.MountDefaultCdRom(_folder));
         Assert.Equal("a.iso", session.DescribeCdRom()!.ImageName);
     }
+
+    [Fact]
+    public void SoundBlasterPreset_ProducesAudioSamples()
+    {
+        PcEmulatorSession session = Session();
+        MachineConfiguration preset = PcPresets.All.Single(p => p.Id == "pc-386-vga-sb");
+        Assert.True(session.SetConfiguration(preset));
+        Assert.True(session.HasSoundBlaster);
+        session.Reset();
+
+        for (int i = 0; i < 12; i++)
+        {
+            _ = session.StepFrame();
+        }
+
+        short[] buffer = new short[882];
+        int read = session.ReadAudioSamples(buffer);
+        Assert.True(read > 0, $"Expected > 0 samples from 386 Sound Blaster, got {read}");
+    }
 }

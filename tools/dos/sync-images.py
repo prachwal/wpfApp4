@@ -208,7 +208,7 @@ def update_imgview_associations(fat, dry_run: bool, simulated_vc: dict[str, byte
 
 
 def clean_tool_binaries(fat, dry_run: bool, will_have_vc: bool = False) -> int:
-    """Removes old .EXE/.COM/.BAT tool binaries, emptied tool subdirs, and root strays."""
+    """Removes obsolete DEMOS/BENCH/TOOLS trees, old .EXE/.COM/.BAT binaries in WPFAPP, and root strays."""
     removed = 0
 
     def delete_entry(off: int):
@@ -218,7 +218,7 @@ def clean_tool_binaries(fat, dry_run: bool, will_have_vc: bool = False) -> int:
             fat.free_file(off)
             fat.data[off] = 0xE5
 
-    def clean_dir(cluster: int) -> bool:
+    def clean_dir(cluster: int, delete_all: bool = False) -> bool:
         has_remaining = False
         for off in fat.entry_offsets(cluster):
             b = fat.data[off]
@@ -232,27 +232,37 @@ def clean_tool_binaries(fat, dry_run: bool, will_have_vc: bool = False) -> int:
             attr = fat.data[off + 11]
             if attr & 0x10:
                 sub = struct.unpack_from("<H", fat.data, off + 26)[0]
-                if clean_dir(sub):
+                is_empty = clean_dir(sub, delete_all=delete_all) if sub >= 2 else True
+                if delete_all or is_empty:
                     delete_entry(off)
                 else:
                     has_remaining = True
             elif (attr & 0x08) == 0:
                 ext = raw[8:11].decode("ascii", errors="replace").strip().upper()
-                if ext in ("EXE", "COM", "BAT"):
+                if delete_all or ext in ("EXE", "COM", "BAT"):
                     delete_entry(off)
                 else:
                     has_remaining = True
             else:
-                has_remaining = True
+                if delete_all:
+                    delete_entry(off)
+                else:
+                    has_remaining = True
         return not has_remaining
 
-    for folder in ("DEMOS", "BENCH", "TOOLS", "WPFAPP"):
+    for folder in ("DEMOS", "BENCH", "TOOLS"):
         off = fat.find(0, short_name(folder))
         if off is not None and (fat.data[off + 11] & 0x10) != 0:
             sub = struct.unpack_from("<H", fat.data, off + 26)[0]
-            is_empty = clean_dir(sub)
-            if is_empty and folder in ("DEMOS", "BENCH", "TOOLS"):
-                delete_entry(off)
+            if sub >= 2:
+                clean_dir(sub, delete_all=True)
+            delete_entry(off)
+
+    wpfapp_off = fat.find(0, short_name("WPFAPP"))
+    if wpfapp_off is not None and (fat.data[wpfapp_off + 11] & 0x10) != 0:
+        sub = struct.unpack_from("<H", fat.data, wpfapp_off + 26)[0]
+        if sub >= 2:
+            clean_dir(sub, delete_all=False)
 
     root_strays = ["PLAYER.EXE", "VIDDEMO.EXE"]
     if will_have_vc or find_existing_file(fat, "VC/VC.COM") is not None:
@@ -515,7 +525,7 @@ def main():
     parser = argparse.ArgumentParser(description="Deploy staged DOS artifacts to PC FAT HDD images.")
     parser.add_argument("--tree", type=Path, default=ROOT / "artifacts" / "dos-tree")
     parser.add_argument("--images", type=Path, nargs="+", default=[ROOT / "images"])
-    parser.add_argument("--clean", action="store_true", help="Remove old tool .EXE/.COM/.BAT binaries in DEMOS, BENCH, TOOLS, WPFAPP and root strays before syncing.")
+    parser.add_argument("--clean", action="store_true", help="Remove obsolete DEMOS/BENCH/TOOLS folders, old .EXE/.COM/.BAT binaries in WPFAPP, and root strays before syncing.")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 

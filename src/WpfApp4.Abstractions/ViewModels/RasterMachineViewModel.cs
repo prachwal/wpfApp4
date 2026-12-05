@@ -177,6 +177,8 @@ public abstract partial class RasterMachineViewModel :
         }
 
         // It ran in the background: keep it running or paused as it is.
+        SetAudioPaused(!IsRunRequested || IsUnlimited);
+        StartAudio();
         Present();
         StartPresentTimer();
     }
@@ -192,6 +194,7 @@ public abstract partial class RasterMachineViewModel :
     public override bool PowerOff()
     {
         StopPresentTimer();
+        StopAudio();
         StopLoop();
         IsPoweredOn = false;
         IsRunning = false;
@@ -212,10 +215,16 @@ public abstract partial class RasterMachineViewModel :
         _fpsWatch.Restart();
         UpdateTelemetry(_session.TotalCycles, _lastFps);
         Present();
+        SetAudioPaused(IsUnlimited);
 
         // Without a dispatcher (unit tests) the machine is stepped explicitly with StepSingleFrame.
         if (HasPresentTimer)
         {
+            if (IsOnScreen)
+            {
+                StartAudio();
+            }
+
             StartLoop();
             if (IsOnScreen)
             {
@@ -460,7 +469,9 @@ public abstract partial class RasterMachineViewModel :
 
     partial void OnSelectedSpeedModeChanged(string value)
     {
-        IsUnlimited = value == SpeedUnlimited;
+        bool unlimited = value == SpeedUnlimited;
+        IsUnlimited = unlimited;
+        SetAudioPaused(!IsRunRequested || unlimited);
         OnPropertyChanged(nameof(IsUnlimitedSpeed));
         UpdatePerformanceBadge(_lastFps);
     }

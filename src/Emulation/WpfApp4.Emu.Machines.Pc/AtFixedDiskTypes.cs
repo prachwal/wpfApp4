@@ -38,11 +38,34 @@ public static class AtFixedDiskTypes
         return 0;
     }
 
-    /// <summary>Zapisuje w CMOS typ z tabeli, gdy geometria w niej jest; inaczej typ 47 z tabelą użytkownika.</summary>
-    public static void WriteCmos(Cmos146818 cmos, int cylinders, int heads, int sectorsPerTrack)
+    /// <summary>Największy typ (1..14) z tabeli BIOS-u 5170 mieszczący się w geometrii obrazu (te same głowice i 17 sektorów), albo 0.</summary>
+    public static byte BestFitTypeFor(int cylinders, int heads, int sectorsPerTrack)
+    {
+        if (sectorsPerTrack != 17) return 0;
+        byte bestType = 0;
+        int bestCylinders = 0;
+        for (var i = 0; i < Types.Length; i++)
+        {
+            if (Types[i].Heads == heads && Types[i].Cylinders <= cylinders && Types[i].Cylinders > bestCylinders)
+            {
+                bestCylinders = Types[i].Cylinders;
+                bestType = (byte)(i + 1);
+            }
+        }
+
+        return bestType;
+    }
+
+    /// <summary>Zapisuje w CMOS typ z tabeli, gdy geometria w niej jest; inaczej typ 47 z tabelą użytkownika (lub najlepszy typ 1..14, gdy <paramref name="allowUserType47"/> == false).</summary>
+    public static void WriteCmos(Cmos146818 cmos, int cylinders, int heads, int sectorsPerTrack, bool allowUserType47 = true)
     {
         ArgumentNullException.ThrowIfNull(cmos);
         byte type = TypeFor(cylinders, heads, sectorsPerTrack);
+        if (type == 0 && !allowUserType47)
+        {
+            type = BestFitTypeFor(cylinders, heads, sectorsPerTrack);
+        }
+
         if (type == 0)
         {
             cmos.SetFixedDiskUserType(cylinders, heads, sectorsPerTrack);

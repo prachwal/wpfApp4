@@ -40,7 +40,7 @@ staged_count=0
 
 for dir in "$DOS_DIR"/*/; do
   name="$(basename "$dir")"
-  [[ "$name" == "lib" ]] && continue
+  [[ "$name" == "lib" || "$name" == "bootfloppy" ]] && continue
   [[ -f "$dir/build.sh" ]] || continue
 
   echo "=== Building tools/dos/$name ==="
@@ -72,5 +72,8 @@ for dir in "$DOS_DIR"/*/; do
   fi
   built_count=$((built_count + 1))
 done
+
+echo "=== Building tools/dos/bootfloppy ==="
+bash "$DOS_DIR/bootfloppy/build.sh" "$TREE_DIR" "$FLOPPY_DIR"
 
 echo "DONE: built $built_count modules, staged $staged_count artifacts into artifacts/dos-tree/"
