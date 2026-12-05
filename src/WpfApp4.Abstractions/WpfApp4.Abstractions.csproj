@@ -7,6 +7,7 @@
     <AssemblyName>WpfApp4.Abstractions</AssemblyName>
     <!-- WPF ThemeMode API is marked experimental (WPF0001) in .NET 9/10 -->
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
+    <AbstractionsShaderSearchRoot>$([System.Environment]::GetFolderPath(SpecialFolder.ProgramFilesX86))\Windows Kits\10\bin</AbstractionsShaderSearchRoot>
   </PropertyGroup>
 
   <ItemGroup>
@@ -23,5 +24,42 @@
   <ItemGroup>
     <ProjectReference Include="..\Emulation\WpfApp4.Emu.Abstractions\WpfApp4.Emu.Abstractions.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <AbstractionsShaderSource Include="Shaders\SharpScale.fx" Profile="ps_2_0" OutputName="SharpScale.ps" />
+  </ItemGroup>
+
+  <Target Name="FindAbstractionsShaderFxc" Condition="'$(FxcExe)' == ''">
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -Command &quot;(Get-ChildItem -Path '$(AbstractionsShaderSearchRoot)\*\x64\fxc.exe' -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1).FullName&quot;"
+          ConsoleToMSBuild="true"
+          IgnoreExitCode="true"
+          IgnoreStandardErrorWarningFormat="true"
+          StandardOutputImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="FxcExe" />
+    </Exec>
+  </Target>
+
+  <Target Name="CompileAbstractionsShaders"
+          BeforeTargets="AssignTargetPaths"
+          DependsOnTargets="FindAbstractionsShaderFxc"
+          Condition="'@(AbstractionsShaderSource)' != ''">
+    <PropertyGroup>
+      <AbstractionsShaderOutDir>$(IntermediateOutputPath)shaders\</AbstractionsShaderOutDir>
+      <AbstractionsShaderCompilerFound Condition="'$(FxcExe)' != '' and Exists('$(FxcExe)')">true</AbstractionsShaderCompilerFound>
+    </PropertyGroup>
+
+    <MakeDir Directories="$(AbstractionsShaderOutDir)" Condition="'$(AbstractionsShaderCompilerFound)' == 'true'" />
+
+    <Exec Condition="'$(AbstractionsShaderCompilerFound)' == 'true'"
+          Command="&quot;$(FxcExe)&quot; /nologo /T %(AbstractionsShaderSource.Profile) /E main /Fo &quot;$(AbstractionsShaderOutDir)%(AbstractionsShaderSource.OutputName)&quot; &quot;%(AbstractionsShaderSource.FullPath)&quot;" />
+
+    <ItemGroup Condition="'$(AbstractionsShaderCompilerFound)' == 'true'">
+      <EmbeddedResource Include="$(AbstractionsShaderOutDir)%(AbstractionsShaderSource.OutputName)"
+                        LogicalName="WpfApp4.Shaders.%(AbstractionsShaderSource.OutputName)" />
+    </ItemGroup>
+
+    <Message Condition="'$(AbstractionsShaderCompilerFound)' != 'true'" Importance="normal"
+             Text="Abstractions shaders not built: fxc.exe not found (install the Windows SDK). HighQuality scaling fallback is used." />
+  </Target>
 
 </Project>

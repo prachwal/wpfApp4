@@ -284,7 +284,7 @@ public sealed partial class MachineInstances : IDisposable
         if (sender is IEmulatorDisplayOptions display && IsDisplayProperty(e.PropertyName))
         {
             SaveDisplayLater(instance.Key, new MachineDisplaySetting(
-                display.ShowScanlines, display.EnableFrameBlending, display.PhosphorMode, display.CrtStrength, display.ColorBleed, display.Saturation));
+                display.ShowScanlines, display.EnableFrameBlending, display.PhosphorMode, display.CrtStrength, display.ColorBleed, display.Saturation, display.ScalingMode));
         }
 
         // Each machine names its profile property differently; all of them start with "Selected".
@@ -323,7 +323,8 @@ public sealed partial class MachineInstances : IDisposable
     private static bool IsDisplayProperty(string? name) =>
         name is nameof(IEmulatorDisplayOptions.ShowScanlines) or nameof(IEmulatorDisplayOptions.EnableFrameBlending)
             or nameof(IEmulatorDisplayOptions.PhosphorMode) or nameof(IEmulatorDisplayOptions.CrtStrength)
-            or nameof(IEmulatorDisplayOptions.ColorBleed) or nameof(IEmulatorDisplayOptions.Saturation);
+            or nameof(IEmulatorDisplayOptions.ColorBleed) or nameof(IEmulatorDisplayOptions.Saturation)
+            or nameof(IEmulatorDisplayOptions.ScalingMode);
 
     private static void ApplyDisplay(IEmulatorDisplayOptions display, MachineDisplaySetting picture)
     {
@@ -333,6 +334,7 @@ public sealed partial class MachineInstances : IDisposable
         display.CrtStrength = picture.CrtStrength;
         display.ColorBleed = picture.ColorBleed;
         display.Saturation = picture.Saturation;
+        display.ScalingMode = picture.ScalingMode;
     }
 
     /// <summary>UI thread only. The newest picture replaces a pending write for the same copy.</summary>

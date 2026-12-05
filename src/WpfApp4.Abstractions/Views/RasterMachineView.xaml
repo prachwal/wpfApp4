@@ -13,10 +13,22 @@
   <UserControl.InputBindings>
     <KeyBinding Key="F5" Command="{Binding QuickSaveCommand}" />
     <KeyBinding Key="F9" Command="{Binding QuickLoadCommand}" />
-    <KeyBinding Key="F11" Command="{Binding ToggleScreenExpandedCommand}" />
+    <KeyBinding Key="F11" Command="{Binding ToggleFullScreenCommand}" />
+    <KeyBinding Key="Return" Modifiers="Alt" Command="{Binding ToggleFullScreenCommand}" />
+    <KeyBinding Key="F11" Modifiers="Shift" Command="{Binding ToggleScreenExpandedCommand}" />
   </UserControl.InputBindings>
 
-  <Grid Margin="20,16,20,16">
+  <Grid>
+    <Grid.Style>
+      <Style TargetType="Grid">
+        <Setter Property="Margin" Value="20,16,20,16" />
+        <Style.Triggers>
+          <DataTrigger Binding="{Binding IsFullScreen}" Value="True">
+            <Setter Property="Margin" Value="0" />
+          </DataTrigger>
+        </Style.Triggers>
+      </Style>
+    </Grid.Style>
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
@@ -25,6 +37,16 @@
 
     <!-- Header & Compact Transport Toolbar + Collapsible Display Drawer -->
     <Grid Grid.Row="0" Margin="0,0,0,10">
+      <Grid.Style>
+        <Style TargetType="Grid">
+          <Setter Property="Visibility" Value="Visible" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding IsFullScreen}" Value="True">
+              <Setter Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </Grid.Style>
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
@@ -218,6 +240,13 @@
                       IsChecked="{Binding IsScreenExpanded, Mode=TwoWay}"
                       Padding="10,5"
                       Margin="0,2,6,2" />
+        <ToggleButton AutomationProperties.AutomationId="MachineFullScreenToggle"
+                      Content="{Binding Loc[Emulator_FullScreenButton]}"
+                      ToolTip="{Binding Loc[Emulator_FullScreenTooltip]}"
+                      IsChecked="{Binding IsFullScreen, Mode=OneWay}"
+                      Command="{Binding ToggleFullScreenCommand}"
+                      Padding="10,5"
+                      Margin="0,2,6,2" />
         <ToggleButton AutomationProperties.AutomationId="MachineDebugToggleButton"
                       Content="{Binding DebuggerButtonText}"
                       IsChecked="{Binding ShowDebugger, Mode=TwoWay}"
@@ -238,6 +267,13 @@
                     ItemsSource="{Binding AvailablePhosphorModes}"
                     SelectedItem="{Binding PhosphorMode, Mode=TwoWay}"
                     Width="96"
+                    FontSize="11"
+                    Margin="0,2,10,2" />
+          <ComboBox AutomationProperties.AutomationId="MachineScalingModeComboBox"
+                    ItemsSource="{Binding AvailableScalingModes}"
+                    SelectedItem="{Binding ScalingMode, Mode=TwoWay}"
+                    ToolTip="{Binding Loc[Display_ScalingModeTooltip]}"
+                    Width="104"
                     FontSize="11"
                     Margin="0,2,10,2" />
           <CheckBox AutomationProperties.AutomationId="MachineScanlinesCheckBox"
@@ -288,8 +324,18 @@
                          MessageAutomationId="MachineStatusText"
                          Message="{Binding StatusMessage}"
                          Severity="Info"
-                         Visibility="{Binding StatusMessage, Converter={StaticResource StringToVis}}"
-                         Margin="0,0,0,10" />
+                         Margin="0,0,0,10">
+      <controls:InfoBanner.Style>
+        <Style TargetType="controls:InfoBanner">
+          <Setter Property="Visibility" Value="{Binding StatusMessage, Converter={StaticResource StringToVis}}" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding IsFullScreen}" Value="True">
+              <Setter Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </controls:InfoBanner.Style>
+    </controls:InfoBanner>
 
     <!-- Main 2-Column Content Area with Resizable GridSplitter -->
     <Grid Grid.Row="2">
@@ -305,6 +351,9 @@
             <Setter Property="Grid.ColumnSpan" Value="1" />
             <Style.Triggers>
               <DataTrigger Binding="{Binding IsScreenExpanded}" Value="True">
+                <Setter Property="Grid.ColumnSpan" Value="3" />
+              </DataTrigger>
+              <DataTrigger Binding="{Binding IsFullScreen}" Value="True">
                 <Setter Property="Grid.ColumnSpan" Value="3" />
               </DataTrigger>
             </Style.Triggers>
@@ -328,45 +377,59 @@
                   Focusable="True"
                   FocusVisualStyle="{x:Null}"
                   Cursor="IBeam"
-                  behaviors:ConsoleKeyboardBehavior.Sink="{Binding}"
-                  Background="#FF0C1014"
-                  BorderThickness="2"
-                  CornerRadius="10"
-                  Padding="12">
+                  behaviors:ConsoleKeyboardBehavior.Sink="{Binding}">
             <Border.Style>
               <Style TargetType="Border">
+                <Setter Property="Background" Value="#FF0C1014" />
                 <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+                <Setter Property="BorderThickness" Value="2" />
+                <Setter Property="CornerRadius" Value="10" />
+                <Setter Property="Padding" Value="12" />
                 <Style.Triggers>
                   <Trigger Property="IsKeyboardFocused" Value="True">
                     <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
                   </Trigger>
+                  <DataTrigger Binding="{Binding IsFullScreen}" Value="True">
+                    <Setter Property="Background" Value="#FF000000" />
+                    <Setter Property="BorderThickness" Value="0" />
+                    <Setter Property="CornerRadius" Value="0" />
+                    <Setter Property="Padding" Value="0" />
+                  </DataTrigger>
                 </Style.Triggers>
               </Style>
             </Border.Style>
             <Grid>
-              <Image AutomationProperties.AutomationId="MachineScreenImage"
-                     Source="{Binding ScreenImage}"
-                     Stretch="Uniform"
-                     RenderOptions.BitmapScalingMode="NearestNeighbor" />
+              <controls:PixelPerfectViewport Source="{Binding ScreenImage}"
+                                             ScalingMode="{Binding ScalingMode}"
+                                             SnapsToDevicePixels="True"
+                                             UseLayoutRounding="True">
+                <Grid>
+                  <Image AutomationProperties.AutomationId="MachineScreenImage"
+                         Source="{Binding ScreenImage}"
+                         behaviors:HostMouseBehavior.Sink="{Binding}"
+                         Stretch="Fill"
+                         SnapsToDevicePixels="True" />
 
-              <!-- Optional CRT Scanlines Overlay -->
-              <Rectangle IsHitTestVisible="False"
-                         Visibility="{Binding ShowScanlines, Converter={StaticResource BoolToVis}}">
-                <Rectangle.Fill>
-                  <DrawingBrush TileMode="Tile" Viewport="0,0,1,4" ViewportUnits="Absolute">
-                    <DrawingBrush.Drawing>
-                      <DrawingGroup>
-                        <GeometryDrawing Brush="Transparent">
-                          <GeometryDrawing.Geometry><RectangleGeometry Rect="0,0,1,2" /></GeometryDrawing.Geometry>
-                        </GeometryDrawing>
-                        <GeometryDrawing Brush="#55000000">
-                          <GeometryDrawing.Geometry><RectangleGeometry Rect="0,2,1,2" /></GeometryDrawing.Geometry>
-                        </GeometryDrawing>
-                      </DrawingGroup>
-                    </DrawingBrush.Drawing>
-                  </DrawingBrush>
-                </Rectangle.Fill>
-              </Rectangle>
+                  <!-- Optional CRT Scanlines Overlay -->
+                  <Rectangle IsHitTestVisible="False"
+                             Visibility="{Binding ShowScanlines, Converter={StaticResource BoolToVis}}">
+                    <Rectangle.Fill>
+                      <DrawingBrush TileMode="Tile" Viewport="0,0,1,4" ViewportUnits="Absolute">
+                        <DrawingBrush.Drawing>
+                          <DrawingGroup>
+                            <GeometryDrawing Brush="Transparent">
+                              <GeometryDrawing.Geometry><RectangleGeometry Rect="0,0,1,2" /></GeometryDrawing.Geometry>
+                            </GeometryDrawing>
+                            <GeometryDrawing Brush="#55000000">
+                              <GeometryDrawing.Geometry><RectangleGeometry Rect="0,2,1,2" /></GeometryDrawing.Geometry>
+                            </GeometryDrawing>
+                          </DrawingGroup>
+                        </DrawingBrush.Drawing>
+                      </DrawingBrush>
+                    </Rectangle.Fill>
+                  </Rectangle>
+                </Grid>
+              </controls:PixelPerfectViewport>
 
               <TextBlock AutomationProperties.AutomationId="MachinePoweredOffBanner"
                          Text="{Binding Loc[Machine_PoweredOffBanner]}"
@@ -388,15 +451,40 @@
                   </Style>
                 </TextBlock.Style>
               </TextBlock>
+
+              <Button AutomationProperties.AutomationId="MachineExitFullScreenButton"
+                      Command="{Binding ExitFullScreenCommand}"
+                      Content="{Binding Loc[Emulator_ExitFullScreenButton]}"
+                      HorizontalAlignment="Right"
+                      VerticalAlignment="Top"
+                      Margin="12"
+                      Padding="10,5"
+                      Panel.ZIndex="10">
+                <Button.Style>
+                  <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Setter Property="Opacity" Value="0.3" />
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding IsFullScreen}" Value="True">
+                        <Setter Property="Visibility" Value="Visible" />
+                      </DataTrigger>
+                      <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="Opacity" Value="0.95" />
+                      </Trigger>
+                    </Style.Triggers>
+                  </Style>
+                </Button.Style>
+              </Button>
             </Grid>
           </Border>
 
           <!-- Console input bar -->
-          <Border Grid.Row="1"
-                  Style="{DynamicResource FluentCardBorderStyle}"
-                  Padding="10"
-                  Margin="0,12,0,0"
-                  Visibility="{Binding ShowCommandInput, Converter={StaticResource BoolToVis}}">
+          <Grid Grid.Row="1"
+                Visibility="{Binding IsFullScreen, Converter={StaticResource InvBoolToVis}}">
+            <Border Style="{DynamicResource FluentCardBorderStyle}"
+                    Padding="10"
+                    Margin="0,12,0,0"
+                    Visibility="{Binding ShowCommandInput, Converter={StaticResource BoolToVis}}">
             <Grid>
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
@@ -425,7 +513,8 @@
                       Command="{Binding SendCommandTextCommand}"
                       Padding="12,5" />
             </Grid>
-          </Border>
+            </Border>
+          </Grid>
         </Grid>
       </Grid>
 
@@ -437,14 +526,27 @@
                     ResizeDirection="Columns"
                     ResizeBehavior="PreviousAndNext"
                     Background="Transparent"
-                    ShowsPreview="False"
-                    Visibility="{Binding IsScreenExpanded, Converter={StaticResource InvBoolToVis}}" />
+                    ShowsPreview="False">
+        <GridSplitter.Style>
+          <Style TargetType="GridSplitter">
+            <Setter Property="Visibility" Value="Visible" />
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding IsScreenExpanded}" Value="True">
+                <Setter Property="Visibility" Value="Collapsed" />
+              </DataTrigger>
+              <DataTrigger Binding="{Binding IsFullScreen}" Value="True">
+                <Setter Property="Visibility" Value="Collapsed" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </GridSplitter.Style>
+      </GridSplitter>
 
       <ContentControl Grid.Column="2"
-                      Focusable="False"
-                      Visibility="{Binding IsScreenExpanded, Converter={StaticResource InvBoolToVis}}">
+                      Focusable="False">
         <ContentControl.Style>
           <Style TargetType="ContentControl">
+            <Setter Property="Visibility" Value="Visible" />
             <Setter Property="Template">
               <Setter.Value>
                 <ControlTemplate TargetType="ContentControl">
@@ -455,6 +557,12 @@
               </Setter.Value>
             </Setter>
             <Style.Triggers>
+              <DataTrigger Binding="{Binding IsScreenExpanded}" Value="True">
+                <Setter Property="Visibility" Value="Collapsed" />
+              </DataTrigger>
+              <DataTrigger Binding="{Binding IsFullScreen}" Value="True">
+                <Setter Property="Visibility" Value="Collapsed" />
+              </DataTrigger>
               <DataTrigger Binding="{Binding UseRightPanelScrollViewer}" Value="False">
                 <Setter Property="Template">
                   <Setter.Value>

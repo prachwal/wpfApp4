@@ -71,6 +71,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IClipboardService, WpfClipboardService>();
         services.AddSingleton<IShellService, WindowsShellService>();
         services.AddSingleton<IWindowStateService, WindowStateService>();
+        services.AddSingleton<IWindowFullscreenService, WindowFullscreenService>();
         services.AddSingleton<Func<DialogViewModel, FluentDialogWindow>>(
             _ => viewModel => new FluentDialogWindow { DataContext = viewModel });
         services.TryAddSingleton<IModuleCatalog>(ModuleCatalog.Empty);

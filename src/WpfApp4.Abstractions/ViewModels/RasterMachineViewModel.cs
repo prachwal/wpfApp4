@@ -34,6 +34,7 @@ public abstract partial class RasterMachineViewModel :
     private readonly IRasterMachineSession _session;
     private readonly IUserSettingsService _userSettingsService;
     private readonly ILocalizationService _localizationService;
+    private readonly IWindowFullscreenService _fullscreenService;
     private readonly string _titleKey;
     private uint[] _frame;
     private int _refreshDivider;
@@ -48,7 +49,8 @@ public abstract partial class RasterMachineViewModel :
         ILocalizationService localizationService,
         string machineId,
         string titleKey,
-        string debuggerMemoryAddressHex)
+        string debuggerMemoryAddressHex,
+        IWindowFullscreenService? fullscreenService = null)
         // Tylko dispatcher aplikacji: dispatcher przypadkowego wątku testowego uruchomiłby drugi wątek emulacji.
         : base(Application.Current?.Dispatcher)
     {
@@ -59,6 +61,7 @@ public abstract partial class RasterMachineViewModel :
         _session = session;
         _userSettingsService = userSettingsService;
         _localizationService = localizationService;
+        _fullscreenService = fullscreenService ?? WindowFullscreenService.Current;
         _titleKey = titleKey;
         _frame = new uint[session.FrameWidth * session.FrameHeight];
         MachineId = machineId;
@@ -88,6 +91,8 @@ public abstract partial class RasterMachineViewModel :
         AvailableProfileIds = [.. session.Profiles.Select(p => p.Id)];
         SyncSelectedProfile();
         UpdateTelemetry(0);
+        IsFullScreen = _fullscreenService.IsFullScreen;
+        _fullscreenService.FullScreenChanged += OnFullScreenChanged;
         localizationService.LanguageChanged += OnLanguageChanged;
     }
 
@@ -117,6 +122,8 @@ public abstract partial class RasterMachineViewModel :
 
     public IReadOnlyList<MonitorPhosphorMode> AvailablePhosphorModes { get; } = Enum.GetValues<MonitorPhosphorMode>();
 
+    public IReadOnlyList<MonitorScalingMode> AvailableScalingModes { get; } = Enum.GetValues<MonitorScalingMode>();
+
     public string SelectedProfileId => _session.SelectedProfileId;
 
     [ObservableProperty]
@@ -145,6 +152,9 @@ public abstract partial class RasterMachineViewModel :
 
     [ObservableProperty]
     public partial bool IsScreenExpanded { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsFullScreen { get; set; }
 
     public bool HasWavRecording => WavSession is not null;
 
@@ -377,7 +387,11 @@ public abstract partial class RasterMachineViewModel :
         }
     }
 
-    protected override void OnDisposing() => _localizationService.LanguageChanged -= OnLanguageChanged;
+    protected override void OnDisposing()
+    {
+        _localizationService.LanguageChanged -= OnLanguageChanged;
+        _fullscreenService.FullScreenChanged -= OnFullScreenChanged;
+    }
 
     /// <summary>Called a few times a second while running, and after a single frame, to refresh machine panels.</summary>
     protected virtual void OnMachineTick()
@@ -485,6 +499,12 @@ public abstract partial class RasterMachineViewModel :
     private void ToggleScreenExpanded() => IsScreenExpanded = !IsScreenExpanded;
 
     [RelayCommand]
+    private void ToggleFullScreen() => _fullscreenService.ToggleFullScreen();
+
+    [RelayCommand]
+    private void ExitFullScreen() => _fullscreenService.SetFullScreen(false);
+
+    [RelayCommand]
     private void SendCommandText()
     {
         _ = SendText(CommandInputText + "\r");
@@ -507,6 +527,7 @@ public abstract partial class RasterMachineViewModel :
         CrtStrength = 0;
         ColorBleed = 0;
         Saturation = CrtColorFilter.NeutralSaturation;
+        ScalingMode = MonitorScalingMode.Fit;
     }
 
     private string StateFilter => $"{Title} (*{StateFileExtension})|*{StateFileExtension}";
@@ -610,6 +631,8 @@ public abstract partial class RasterMachineViewModel :
         PerformanceBadgeText = string.Create(CultureInfo.InvariantCulture, $"{pct:F0}%");
         PerformanceState = pct >= 98.0 ? "Full" : "Slow";
     }
+
+    private void OnFullScreenChanged(object? sender, bool isFullScreen) => IsFullScreen = isFullScreen;
 
     private void OnLanguageChanged(object? sender, CultureInfo e)
     {

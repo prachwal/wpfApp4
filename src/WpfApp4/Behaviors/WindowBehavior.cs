@@ -42,6 +42,20 @@ public static class WindowBehavior
             typeof(WindowBehavior),
             new PropertyMetadata(null, OnTrayIconServiceChanged));
 
+    public static readonly DependencyProperty IsFullScreenProperty =
+        DependencyProperty.RegisterAttached(
+            "IsFullScreen",
+            typeof(bool),
+            typeof(WindowBehavior),
+            new PropertyMetadata(false, OnIsFullScreenChanged));
+
+    private static readonly DependencyProperty FullscreenRestoreStateProperty =
+        DependencyProperty.RegisterAttached(
+            "FullscreenRestoreState",
+            typeof(FullscreenRestoreState),
+            typeof(WindowBehavior),
+            new PropertyMetadata(null));
+
     private static readonly DependencyProperty IsClosingHookedProperty =
         DependencyProperty.RegisterAttached(
             "IsClosingHooked",
@@ -123,6 +137,18 @@ public static class WindowBehavior
         obj.SetValue(TrayIconServiceProperty, value);
     }
 
+    public static bool GetIsFullScreen(DependencyObject obj)
+    {
+        ArgumentNullException.ThrowIfNull(obj);
+        return (bool)obj.GetValue(IsFullScreenProperty);
+    }
+
+    public static void SetIsFullScreen(DependencyObject obj, bool value)
+    {
+        ArgumentNullException.ThrowIfNull(obj);
+        obj.SetValue(IsFullScreenProperty, value);
+    }
+
     private static void OnWindowStateServiceChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not Window window || e.NewValue is not IWindowStateService service)
@@ -184,6 +210,50 @@ public static class WindowBehavior
             TrayWindowSubscription subscription = new(window, newService);
             window.SetValue(TraySubscriptionProperty, subscription);
         }
+    }
+
+    private static void OnIsFullScreenChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not Window window || e.NewValue is not bool fullScreen)
+        {
+            return;
+        }
+
+        if (e.OldValue is bool oldValue && oldValue == fullScreen)
+        {
+            return;
+        }
+
+        if (fullScreen)
+        {
+            EnsureClosingHooked(window);
+            window.SetValue(
+                FullscreenRestoreStateProperty,
+                new FullscreenRestoreState(window.WindowStyle, window.ResizeMode, window.WindowState));
+
+            // Maximized -> borderless maximized requires dropping to Normal first so WPF covers the taskbar.
+            if (window.WindowState == WindowState.Maximized)
+            {
+                window.WindowState = WindowState.Normal;
+            }
+
+            window.ResizeMode = ResizeMode.NoResize;
+            window.WindowStyle = WindowStyle.None;
+            window.WindowState = WindowState.Maximized;
+        }
+        else
+        {
+            RestoreFromFullScreen(window);
+        }
+    }
+
+    private static void RestoreFromFullScreen(Window window)
+    {
+        FullscreenRestoreState? saved = window.GetValue(FullscreenRestoreStateProperty) as FullscreenRestoreState;
+        window.ClearValue(FullscreenRestoreStateProperty);
+        window.WindowStyle = saved?.WindowStyle ?? WindowStyle.SingleBorderWindow;
+        window.ResizeMode = saved?.ResizeMode ?? ResizeMode.CanResize;
+        window.WindowState = saved?.WindowState ?? WindowState.Normal;
     }
 
     private static void OnDialogResultChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -257,12 +327,19 @@ public static class WindowBehavior
             return;
         }
 
+        if (GetIsFullScreen(window))
+        {
+            RestoreFromFullScreen(window);
+        }
+
         IWindowStateService? stateService = GetWindowStateService(window);
         if (stateService is not null)
         {
             stateService.SaveAsync(window).GetAwaiter().GetResult();
         }
     }
+
+    private sealed record FullscreenRestoreState(WindowStyle WindowStyle, ResizeMode ResizeMode, WindowState WindowState);
 
     private sealed class TrayWindowSubscription
     {

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Configuration.Machines;
 
@@ -12,6 +13,17 @@ public enum MonitorPhosphorMode
     Green = 1,
     Amber = 2,
     Monochrome = 3
+}
+
+/// <summary>How the emulated framebuffer is scaled inside the viewport.</summary>
+public enum MonitorScalingMode
+{
+    /// <summary>Fills the viewport preserving 4:3 CRT aspect ratio using GPU sharp-bilinear scaling (with smooth high-quality fallback) and zero uneven pixel distortion.</summary>
+    Fit = 0,
+
+    /// <summary>Exact whole-number physical pixel multiples (1x, 2x, 3x...) with nearest-neighbour sampling — zero uneven pixel distortion. Falls back to Fit when smaller than 1x.</summary>
+    [SuppressMessage("Naming", "CA1720:Identifier contains type name", Justification = "Domain term for whole-number pixel scaling.")]
+    Integer = 1,
 }
 
 /// <summary>
@@ -48,6 +60,8 @@ public interface IEmulatorDisplayOptions
 
     /// <summary>Colour saturation in percent, 0 to 200; 100 is unchanged (PAL and NTSC differ mainly here).</summary>
     int Saturation { get; set; }
+
+    MonitorScalingMode ScalingMode { get => MonitorScalingMode.Fit; set { } }
 }
 
 /// <summary>

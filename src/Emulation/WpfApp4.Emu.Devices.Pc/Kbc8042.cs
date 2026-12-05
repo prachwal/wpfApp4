@@ -2,7 +2,7 @@ using WpfApp4.Emu.Abstractions;
 
 namespace WpfApp4.Emu.Devices.Pc;
 
-// perf-reviewed 2026-12-03: przeniesione 1:1 z wpf-app (zmiana tylko przestrzeni nazw); In/Out/Advance bez alokacji (kolejki i lista reużywane, bez LINQ i lambd); nie mierzono, kod nieruszony.
+// perf-reviewed 2026-12-05: In/Out/Advance bez alokacji (kolejki i lista reużywane, bez LINQ i lambd); DrainHostMouse() uses a single volatile flag check on the idle hot path with zero allocations and zero locking when no host pointer event arrived.
 public sealed class Kbc8042(Action? requestIrq1 = null, Action? clearIrq1 = null, Action? requestIrq12 = null, Action? clearIrq12 = null) : IPortMapped
 {
     private static readonly Dictionary<byte, byte> Set2ToSet1 = new Dictionary<byte, byte>
@@ -52,8 +52,9 @@ public sealed class Kbc8042(Action? requestIrq1 = null, Action? clearIrq1 = null
     private long _controllerSelfTestDelayCycles;
 
     // Mysz PS/2 (port pomocniczy). Wartości po resecie: strumień wyłączony, 100 próbek/s, rozdzielczość 4 zliczenia/mm, skalowanie 1:1.
-    private bool _mouseStreaming;
-    private bool _mouseRemote;
+    private volatile bool _mouseStreaming;
+    private volatile bool _mouseRemote;
+    private volatile bool _mouseAttached;
     private bool _mouseScaling21;
     private byte _mouseResolution = 2;
     private byte _mouseSampleRate = 100;
@@ -62,13 +63,19 @@ public sealed class Kbc8042(Action? requestIrq1 = null, Action? clearIrq1 = null
     private int _mouseDy;
     private byte _mouseButtons;
     private byte _mouseReportedButtons;
+    private readonly Lock _mouseGate = new();
+    private volatile bool _hasPendingHostMouse;
+    private int _pendingMouseDx, _pendingMouseDy;
+    private byte _pendingMouseButtons;
 
     /// <summary>
     /// Czy do portu pomocniczego jest podłączona mysz hosta (kafelek ps2mouse). Przy false 8042 nadal odpowiada ACK-iem na D4h
     /// (BIOS Bochs w INT 15h/C2h czeka w nieskończonej pętli na bajt z portu 60h, gdy mysz milczy), ale mysz nigdy nie wysyła ruchu
     /// i nie zgłasza IRQ12: sterownik widzi nieruchome urządzenie, a BIOS nie wisi.
     /// </summary>
-    public bool MouseAttached { get; set; }
+    public bool MouseAttached { get => _mouseAttached; set => _mouseAttached = value; }
+
+    public bool IsMouseReporting => _mouseAttached && (_mouseStreaming || _mouseRemote);
 
     public string Name => "Intel 8042 keyboard controller";
     public bool A20Enabled => (_outputPort & 2) != 0;
@@ -126,6 +133,12 @@ public sealed class Kbc8042(Action? requestIrq1 = null, Action? clearIrq1 = null
         ResetMouse();
         _mouseButtons = 0;
         _mouseReportedButtons = 0;
+        lock (_mouseGate)
+        {
+            _pendingMouseDx = _pendingMouseDy = 0;
+            _pendingMouseButtons = 0;
+            _hasPendingHostMouse = false;
+        }
         _lastOutput = 0xAA;
         _keyboardScanSet = 2;
         _ledState = 0;
@@ -152,6 +165,7 @@ public sealed class Kbc8042(Action? requestIrq1 = null, Action? clearIrq1 = null
             _scheduled.RemoveAt(0);
         }
         if (!_outputBufferFull && _outputQueue.Count > 0 && _elapsedCycles >= _nextOutputDueCycles) PumpOutput();
+        DrainHostMouse();
         FlushMouseMotion();
         PumpAux();
         if (!_controllerSelfTestPending) return;
@@ -421,7 +435,13 @@ public sealed class Kbc8042(Action? requestIrq1 = null, Action? clearIrq1 = null
             case 0xFF: ResetMouse(); _auxQueue.Enqueue(0xFA); _auxQueue.Enqueue(0xAA); _auxQueue.Enqueue(0x00); break;
             case 0xF6: ResetMouse(); _auxQueue.Enqueue(0xFA); break;
             case 0xF5: _mouseStreaming = false; _auxQueue.Enqueue(0xFA); break;
-            case 0xF4: _mouseStreaming = true; _mouseDx = _mouseDy = 0; _auxQueue.Enqueue(0xFA); break;
+            case 0xF4:
+                DrainHostMouse();
+                _mouseStreaming = true;
+                _mouseDx = _mouseDy = 0;
+                _mouseReportedButtons = _mouseButtons;
+                _auxQueue.Enqueue(0xFA);
+                break;
             case 0xF2: _auxQueue.Enqueue(0xFA); _auxQueue.Enqueue(0x00); break;
             case 0xF0: _mouseRemote = true; _auxQueue.Enqueue(0xFA); break;
             case 0xEA: _mouseRemote = false; _auxQueue.Enqueue(0xFA); break;
@@ -435,7 +455,7 @@ public sealed class Kbc8042(Action? requestIrq1 = null, Action? clearIrq1 = null
                 _auxQueue.Enqueue(_mouseResolution);
                 _auxQueue.Enqueue(_mouseSampleRate);
                 break;
-            case 0xEB: _auxQueue.Enqueue(0xFA); EnqueueMousePacket(); break;
+            case 0xEB: _auxQueue.Enqueue(0xFA); DrainHostMouse(); EnqueueMousePacket(); break;
             case 0xE8: case 0xF3: _mouseAuxCommand = value; _auxQueue.Enqueue(0xFA); _expectAuxParameter = true; break;
             default: _auxQueue.Enqueue(0xFA); break;
         }
@@ -448,22 +468,51 @@ public sealed class Kbc8042(Action? requestIrq1 = null, Action? clearIrq1 = null
         _mouseResolution = 2;
         _mouseSampleRate = 100;
         _mouseDx = _mouseDy = 0;
+        lock (_mouseGate)
+        {
+            _pendingMouseDx = _pendingMouseDy = 0;
+        }
     }
 
     /// <summary>
     /// Ruch myszy z hosta: <paramref name="dx"/> dodatnie w prawo, <paramref name="dy"/> dodatnie w dół (jak współrzędne ekranu; do pakietu trafia zanegowane),
-    /// <paramref name="buttons"/>: bit 0 lewy, bit 1 prawy, bit 2 środkowy. Ruch kumuluje się do wysłania pakietu w <see cref="Advance"/>.
+    /// <paramref name="buttons"/>: bit 0 lewy, bit 1 prawy, bit 2 środkowy. Ruch kumuluje się bezpiecznie wielowątkowo do wysłania pakietu w <see cref="Advance"/>.
     /// Zwraca false, gdy myszy nie podłączono albo sterownik jej nie włączył (F4 / tryb zdalny); wtedy zapamiętywane są tylko przyciski.
     /// </summary>
     public bool TryMoveMouse(int dx, int dy, byte buttons)
     {
-        _mouseButtons = (byte)(buttons & 7);
-        if (!MouseAttached || !(_mouseStreaming || _mouseRemote)) return false;
-        _mouseDx += dx;
-        _mouseDy -= dy;
-        FlushMouseMotion();
-        PumpAux();
-        return true;
+        lock (_mouseGate)
+        {
+            _pendingMouseButtons = (byte)(buttons & 7);
+            if (!_mouseAttached || !(_mouseStreaming || _mouseRemote))
+            {
+                _hasPendingHostMouse = true;
+                return false;
+            }
+
+            _pendingMouseDx = (int)Math.Clamp((long)_pendingMouseDx + dx, short.MinValue, short.MaxValue);
+            _pendingMouseDy = (int)Math.Clamp((long)_pendingMouseDy - dy, short.MinValue, short.MaxValue);
+            _hasPendingHostMouse = true;
+            return true;
+        }
+    }
+
+    // perf-reviewed 2026-12-05: single volatile flag check on the idle hot path with zero allocations and zero locking when no host pointer event arrived.
+    private void DrainHostMouse()
+    {
+        if (!_hasPendingHostMouse) return;
+        lock (_mouseGate)
+        {
+            _mouseButtons = _pendingMouseButtons;
+            if (_mouseAttached && (_mouseStreaming || _mouseRemote))
+            {
+                _mouseDx += _pendingMouseDx;
+                _mouseDy += _pendingMouseDy;
+            }
+
+            _pendingMouseDx = _pendingMouseDy = 0;
+            _hasPendingHostMouse = false;
+        }
     }
 
     private void FlushMouseMotion()

@@ -38,6 +38,9 @@ public abstract partial class MachineViewModelBase
     [ObservableProperty]
     public partial int Saturation { get; set; } = CrtColorFilter.NeutralSaturation;
 
+    [ObservableProperty]
+    public partial MonitorScalingMode ScalingMode { get; set; } = MonitorScalingMode.Fit;
+
     /// <summary>Copies the newest frame when it is newer than <paramref name="version"/>, and updates the version.</summary>
     protected abstract bool TryCopyPublishedFrame(ref long version, ref uint[] destination, out int width, out int height);
 
@@ -174,6 +177,8 @@ public abstract partial class MachineViewModelBase
     partial void OnColorBleedChanged(int value) => RaiseDisplayOptionChanged(nameof(ColorBleed));
 
     partial void OnSaturationChanged(int value) => RaiseDisplayOptionChanged(nameof(Saturation));
+
+    partial void OnScalingModeChanged(MonitorScalingMode value) => RaiseDisplayOptionChanged(nameof(ScalingMode));
 
     private void RaiseDisplayOptionChanged(string propertyName)
     {

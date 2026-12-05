@@ -16,7 +16,8 @@ public sealed record MachineDisplaySetting(
     MonitorPhosphorMode PhosphorMode,
     int CrtStrength,
     int ColorBleed,
-    int Saturation);
+    int Saturation,
+    MonitorScalingMode ScalingMode = MonitorScalingMode.Fit);
 
 public sealed record UserSettings
 {

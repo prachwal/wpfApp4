@@ -172,6 +172,9 @@
   <data name="Cmd_TogglePane" xml:space="preserve">
     <value>Przełącz panel nawigacji</value>
   </data>
+  <data name="Cmd_ToggleFullScreen" xml:space="preserve">
+    <value>Przełącz pełny ekran</value>
+  </data>
   <data name="StatusBar_Format" xml:space="preserve">
     <value>Widok: {0}  •  Motyw: {1}</value>
   </data>
@@ -2239,6 +2242,7 @@
   <data name="PcPreset_ibm-ps2-50" xml:space="preserve"><value>IBM PS/2 Model 50 (standardowy)</value></data>
   <data name="PcPreset_ibm-ps2-60" xml:space="preserve"><value>IBM PS/2 Model 60 (standardowy)</value></data>
   <data name="PcPreset_pc-386-vga-sb" xml:space="preserve"><value>386 (VGA, Sound Blaster, HDD)</value></data>
+  <data name="PcPreset_pc-386-win311" xml:space="preserve"><value>386 (Windows 3.11, VGA, Sound Blaster)</value></data>
   <data name="PcPreset_pc-286-ega-adlib" xml:space="preserve"><value>286 (EGA, AdLib, HDD)</value></data>
   <data name="PcPreset_pc-8086-cga-adlib" xml:space="preserve"><value>8086 (CGA, AdLib, HDD)</value></data>
   <data name="Nav_Pc" xml:space="preserve">
@@ -2872,7 +2876,11 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Pc_Hardware_Onboard" xml:space="preserve"><value>Wbudowane:</value></data>
   <data name="Pc_Hardware_Switches" xml:space="preserve"><value>Przełączniki płyty:</value></data>
   <data name="Pc_Hardware_SelectedSlot" xml:space="preserve"><value>Wybrane gniazdo</value></data>
-  <data name="Emulator_ExpandScreenButton" xml:space="preserve"><value>Powiększ ekran (F11)</value></data>
+  <data name="Emulator_ExpandScreenButton" xml:space="preserve"><value>Ukryj panel</value></data>
+  <data name="Emulator_FullScreenButton" xml:space="preserve"><value>Pełny ekran (F11)</value></data>
+  <data name="Emulator_FullScreenTooltip" xml:space="preserve"><value>Przełącz tryb pełnoekranowy (F11 lub Alt+Enter)</value></data>
+  <data name="Emulator_ExitFullScreenButton" xml:space="preserve"><value>Wyjdź z pełnego ekranu (F11)</value></data>
+  <data name="Display_ScalingModeTooltip" xml:space="preserve"><value>Skalowanie ekranu: Fit (dopasuj do wielkości GUI, ostre piksele 4:3 bez zniekształceń) lub Integer (ścisłe wielokrotności 1x/2x/3x)</value></data>
   <data name="Pc_PresetLabel" xml:space="preserve"><value>Szybki preset:</value></data>
   <data name="Pc_ApplyPresetButton" xml:space="preserve"><value>Zastosuj</value></data>
   <data name="Pc_HostFolder_Choose" xml:space="preserve"><value>Wybierz folder...</value></data>

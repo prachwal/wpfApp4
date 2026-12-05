@@ -478,6 +478,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             _covox = _gameJoystick = _lptPrinter = _cassette = false;
             _com1 = at.Com1;
             _serialMouse = at.SerialMouse && _com1;
+            _ps2Mouse = at.Ps2Mouse;
             return;
         }
 
@@ -489,6 +490,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         _gameJoystick = xt.GameJoystick;
         _com1 = xt.Com1;
         _serialMouse = xt.SerialMouse && _com1;
+        _ps2Mouse = false;
         _lptPrinter = xt.LptPrinter;
         _cassette = xt.Cassette;
     }

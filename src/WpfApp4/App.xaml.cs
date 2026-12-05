@@ -82,6 +82,7 @@ public sealed partial class App : Application, IDisposable
 
             // The printout of a machine can fill the screen in a window of its own.
             WpfApp4.ViewModels.PrintoutPreviewViewModel.FullScreenOpener = WpfApp4.Views.PrintoutFullScreen.Open;
+            WindowFullscreenService.Current = _host.Services.GetRequiredService<IWindowFullscreenService>();
 
             MainWindow mainWindow = _host.Services.GetRequiredService<MainWindow>();
             MainWindow = mainWindow;

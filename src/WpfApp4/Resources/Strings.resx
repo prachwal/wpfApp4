@@ -172,6 +172,9 @@
   <data name="Cmd_TogglePane" xml:space="preserve">
     <value>Toggle navigation pane</value>
   </data>
+  <data name="Cmd_ToggleFullScreen" xml:space="preserve">
+    <value>Toggle Fullscreen</value>
+  </data>
   <data name="StatusBar_Format" xml:space="preserve">
     <value>View: {0}  •  Theme: {1}</value>
   </data>
@@ -2239,6 +2242,7 @@
   <data name="PcPreset_ibm-ps2-50" xml:space="preserve"><value>IBM PS/2 Model 50 (standard)</value></data>
   <data name="PcPreset_ibm-ps2-60" xml:space="preserve"><value>IBM PS/2 Model 60 (standard)</value></data>
   <data name="PcPreset_pc-386-vga-sb" xml:space="preserve"><value>386 (VGA, Sound Blaster, HDD)</value></data>
+  <data name="PcPreset_pc-386-win311" xml:space="preserve"><value>386 (Windows 3.11, VGA, Sound Blaster)</value></data>
   <data name="PcPreset_pc-286-ega-adlib" xml:space="preserve"><value>286 (EGA, AdLib, HDD)</value></data>
   <data name="PcPreset_pc-8086-cga-adlib" xml:space="preserve"><value>8086 (CGA, AdLib, HDD)</value></data>
   <data name="Nav_Pc" xml:space="preserve">
@@ -2872,7 +2876,11 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Pc_Hardware_Onboard" xml:space="preserve"><value>Built-in:</value></data>
   <data name="Pc_Hardware_Switches" xml:space="preserve"><value>Board switches:</value></data>
   <data name="Pc_Hardware_SelectedSlot" xml:space="preserve"><value>Selected slot</value></data>
-  <data name="Emulator_ExpandScreenButton" xml:space="preserve"><value>Expand screen (F11)</value></data>
+  <data name="Emulator_ExpandScreenButton" xml:space="preserve"><value>Expand screen</value></data>
+  <data name="Emulator_FullScreenButton" xml:space="preserve"><value>Fullscreen (F11)</value></data>
+  <data name="Emulator_FullScreenTooltip" xml:space="preserve"><value>Toggle fullscreen mode (F11 or Alt+Enter)</value></data>
+  <data name="Emulator_ExitFullScreenButton" xml:space="preserve"><value>Exit fullscreen (F11)</value></data>
+  <data name="Display_ScalingModeTooltip" xml:space="preserve"><value>Screen scaling: Fit (scales to GUI size with sharp, distortion-free 4:3 pixels) or Integer (strict 1x/2x/3x pixel multiples)</value></data>
   <data name="Pc_PresetLabel" xml:space="preserve"><value>Quick preset:</value></data>
   <data name="Pc_ApplyPresetButton" xml:space="preserve"><value>Apply</value></data>
   <data name="Pc_HostFolder_Choose" xml:space="preserve"><value>Choose folder...</value></data>

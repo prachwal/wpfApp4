@@ -218,6 +218,127 @@ public sealed class Kbc8042KeyboardTests
         Assert.Equal(0xFA, kbc.In(0x60));
     }
 
+    [Fact]
+    public void Ps2Mouse_ReturnsFalseWhenUnattachedOrDisabled_AndDoesNotQueueMotion()
+    {
+        var kbc = NewKbc();
+        Assert.False(kbc.IsMouseReporting);
+        Assert.False(kbc.TryMoveMouse(10, 5, 1));
+        kbc.Advance(10_000);
+        Assert.Empty(Drain(kbc));
+
+        kbc.MouseAttached = true;
+        Assert.False(kbc.IsMouseReporting);
+        Assert.False(kbc.TryMoveMouse(10, 5, 1));
+        kbc.Advance(10_000);
+        Assert.Empty(Drain(kbc));
+
+        kbc.Out(0x64, 0xD4);
+        kbc.Out(0x60, 0xF4);
+        Assert.True(kbc.IsMouseReporting);
+        Assert.Equal([0xFA], Drain(kbc));
+
+        kbc.Out(0x64, 0xD4);
+        kbc.Out(0x60, 0xF5);
+        Assert.False(kbc.IsMouseReporting);
+        Assert.Equal([0xFA], Drain(kbc));
+        Assert.False(kbc.TryMoveMouse(1, 1, 0));
+    }
+
+    [Fact]
+    public void Ps2Mouse_TryMoveMouseAndAdvance_DeliversPacketWithSignsButtonsAndIrq12()
+    {
+        var irq12Raised = 0;
+        var irq12Cleared = 0;
+        var kbc = new Kbc8042(requestIrq12: () => irq12Raised++, clearIrq12: () => irq12Cleared++);
+        Drain(kbc);
+        SetCommandByte(kbc, 0x03);
+        kbc.MouseAttached = true;
+
+        kbc.Out(0x64, 0xD4);
+        kbc.Out(0x60, 0xF4);
+        Assert.Equal([0xFA], Drain(kbc));
+        irq12Raised = 0;
+        irq12Cleared = 0;
+
+        Assert.True(kbc.TryMoveMouse(-5, 7, 0b101));
+        Assert.Equal(0, kbc.In(0x64) & 1);
+        Assert.Equal(0, irq12Raised);
+
+        kbc.Advance(1);
+        Assert.Equal(1, irq12Raised);
+
+        var packet = new List<byte>();
+        while ((kbc.In(0x64) & 1) != 0)
+        {
+            Assert.NotEqual(0, kbc.In(0x64) & 0x20);
+            packet.Add(kbc.In(0x60));
+            kbc.Advance(1);
+        }
+
+        Assert.Equal([0x3D, 0xFB, 0xF9], packet);
+        Assert.Equal(3, irq12Raised);
+        Assert.Equal(3, irq12Cleared);
+    }
+
+    [Fact]
+    public void Ps2Mouse_MultipleQueuedMovesBeforeAdvance_AccumulateIntoPacket()
+    {
+        var kbc = NewKbc();
+        kbc.MouseAttached = true;
+        kbc.Out(0x64, 0xD4);
+        kbc.Out(0x60, 0xF4);
+        Assert.Equal([0xFA], Drain(kbc));
+
+        Assert.True(kbc.TryMoveMouse(3, 4, 1));
+        Assert.True(kbc.TryMoveMouse(5, -1, 2));
+        Assert.True(kbc.TryMoveMouse(-2, 1, 4));
+        Assert.Equal(0, kbc.In(0x64) & 1);
+
+        kbc.Advance(1);
+        Assert.Equal([0x2C, 0x06, 0xFC], Drain(kbc));
+    }
+
+    [Fact]
+    public void Ps2Mouse_RemoteMode_ReadDataDrainsLatestHostMotion()
+    {
+        var kbc = NewKbc();
+        kbc.MouseAttached = true;
+        kbc.Out(0x64, 0xD4);
+        kbc.Out(0x60, 0xF0);
+        Assert.True(kbc.IsMouseReporting);
+        Assert.Equal([0xFA], Drain(kbc));
+
+        Assert.True(kbc.TryMoveMouse(4, -3, 1));
+        kbc.Advance(10_000);
+        Assert.Empty(Drain(kbc));
+
+        Assert.True(kbc.TryMoveMouse(2, 1, 2));
+        kbc.Out(0x64, 0xD4);
+        kbc.Out(0x60, 0xEB);
+        Assert.Equal([0xFA, 0x0A, 0x06, 0x02], Drain(kbc));
+    }
+
+    [Fact]
+    public void Ps2Mouse_Reset_ClearsPendingHostMotion()
+    {
+        var kbc = NewKbc();
+        kbc.MouseAttached = true;
+        kbc.Out(0x64, 0xD4);
+        kbc.Out(0x60, 0xF4);
+        Assert.Equal([0xFA], Drain(kbc));
+
+        Assert.True(kbc.TryMoveMouse(10, 10, 1));
+        kbc.Reset();
+        Drain(kbc);
+
+        kbc.Out(0x64, 0xD4);
+        kbc.Out(0x60, 0xF4);
+        Assert.Equal([0xFA], Drain(kbc));
+        kbc.Advance(10_000);
+        Assert.Empty(Drain(kbc));
+    }
+
     private static Kbc8042 NewKbc(Action? requestIrq1 = null)
     {
         var kbc = new Kbc8042(requestIrq1);

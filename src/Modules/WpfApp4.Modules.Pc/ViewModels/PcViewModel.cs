@@ -71,6 +71,7 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     private NetworkCountersSnapshot _lastNetSnapshot;
     private bool _lastHasCom1;
     private bool _lastHasSerialMouse;
+    private bool _lastHasPs2Mouse;
     private bool _lastHasLptPrinter;
     private string? _lastPrinterOutputFile;
     private IReadOnlyList<EmulatorExpansion>? _cachedExpansions;
@@ -208,6 +209,8 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         OnPropertyChanged(nameof(HasGameJoystick));
         OnPropertyChanged(nameof(HasCom1));
         OnPropertyChanged(nameof(HasSerialMouse));
+        OnPropertyChanged(nameof(HasPs2Mouse));
+        OnPropertyChanged(nameof(HostMouseActive));
         OnPropertyChanged(nameof(HasLptPrinter));
         OnPropertyChanged(nameof(IsAt));
         RebuildPcSummary();
@@ -508,6 +511,8 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     public bool HasCom1 => _session.HasCom1;
 
     public bool HasSerialMouse => _session.HasSerialMouse;
+
+    public bool HasPs2Mouse => _session.HasPs2Mouse;
 
     public bool HasLptPrinter => _session.HasLptPrinter;
 
@@ -1236,6 +1241,7 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         bool canAllowNetwork = _session.CanAllowNetwork;
         bool hasCom1 = _session.HasCom1;
         bool hasSerialMouse = _session.HasSerialMouse;
+        bool hasPs2Mouse = _session.HasPs2Mouse;
         bool hasLptPrinter = _session.HasLptPrinter;
         string? printerFile = _session.PrinterOutputFile;
 
@@ -1261,8 +1267,24 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
             OnPropertyChanged(nameof(CanAllowNetwork));
         }
 
+        if (forceAll || _lastHasSerialMouse != hasSerialMouse || _lastHasPs2Mouse != hasPs2Mouse)
+        {
+            if (forceAll || _lastHasSerialMouse != hasSerialMouse)
+            {
+                OnPropertyChanged(nameof(HasSerialMouse));
+            }
+
+            if (forceAll || _lastHasPs2Mouse != hasPs2Mouse)
+            {
+                OnPropertyChanged(nameof(HasPs2Mouse));
+            }
+
+            OnPropertyChanged(nameof(HostMouseActive));
+        }
+
         _lastHasCom1 = hasCom1;
         _lastHasSerialMouse = hasSerialMouse;
+        _lastHasPs2Mouse = hasPs2Mouse;
         _lastHasLptPrinter = hasLptPrinter;
         if (forceAll || !string.Equals(_lastPrinterOutputFile, printerFile, StringComparison.Ordinal))
         {

@@ -15,7 +15,8 @@
         b:WindowBehavior.WindowStateService="{Binding WindowStateService}"
         b:WindowBehavior.ClosingCommand="{Binding ConfirmExitCommand}"
         b:WindowBehavior.MinimizeToTray="{Binding MinimizeToTray}"
-        b:WindowBehavior.TrayIconService="{Binding TrayIconService}">
+        b:WindowBehavior.TrayIconService="{Binding TrayIconService}"
+        b:WindowBehavior.IsFullScreen="{Binding IsFullScreen}">
 
   <Window.InputBindings>
     <KeyBinding Key="K" Modifiers="Control" Command="{Binding ToggleCommandPaletteCommand}" />
@@ -25,6 +26,8 @@
     <KeyBinding Key="Left" Modifiers="Alt" Command="{Binding GoBackCommand}" />
     <KeyBinding Key="OemComma" Modifiers="Control" Command="{Binding OpenSettingsCommand}" />
     <KeyBinding Key="B" Modifiers="Control" Command="{Binding TogglePaneCommand}" />
+    <KeyBinding Key="F11" Command="{Binding ToggleFullScreenCommand}" />
+    <KeyBinding Key="Return" Modifiers="Alt" Command="{Binding ToggleFullScreenCommand}" />
   </Window.InputBindings>
 
   <Grid>
@@ -50,6 +53,9 @@
             <Style.Triggers>
               <DataTrigger Binding="{Binding IsPaneOpen}" Value="False">
                 <Setter Property="Width" Value="58" />
+              </DataTrigger>
+              <DataTrigger Binding="{Binding IsFullScreen}" Value="True">
+                <Setter Property="Visibility" Value="Collapsed" />
               </DataTrigger>
             </Style.Triggers>
           </Style>
@@ -145,8 +151,18 @@
       <Grid Grid.Column="1">
         <ContentControl Content="{Binding CurrentViewModel}"
                         HorizontalContentAlignment="Stretch"
-                        VerticalContentAlignment="Stretch"
-                        Margin="28,24" />
+                        VerticalContentAlignment="Stretch">
+          <ContentControl.Style>
+            <Style TargetType="ContentControl">
+              <Setter Property="Margin" Value="28,24" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding IsFullScreen}" Value="True">
+                  <Setter Property="Margin" Value="0" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </ContentControl.Style>
+        </ContentControl>
 
         <ItemsControl ItemsSource="{Binding NotificationService.Notifications}"
                       HorizontalAlignment="Right"
@@ -193,10 +209,22 @@
 
     <!-- Status Bar -->
     <Border Grid.Row="1"
-            Visibility="{Binding IsStatusBarVisible, Converter={StaticResource BooleanToVisibilityConverter}}"
             BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
             BorderThickness="0,1,0,0"
             Padding="16,8">
+      <Border.Style>
+        <Style TargetType="Border">
+          <Setter Property="Visibility" Value="Visible" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding IsStatusBarVisible}" Value="False">
+              <Setter Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding IsFullScreen}" Value="True">
+              <Setter Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </Border.Style>
       <Grid>
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />

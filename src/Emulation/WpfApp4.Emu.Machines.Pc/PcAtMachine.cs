@@ -87,7 +87,7 @@ public static class PcAtMachine
         if (bus.AdLib is not null) devices["adlib"] = bus.AdLib;
         if (bus.SoundBlaster is not null) devices["sb"] = bus.SoundBlaster;
         if (bus.Com1 is not null) devices["com1"] = bus.Com1;
-        if (serialMouse is not null) devices["serialmouse"] = serialMouse;
+        if (serialMouse is not null) devices["serial-mouse"] = serialMouse;
         if (bus.Lpt1 is not null) devices["lpt1"] = bus.Lpt1;
         if (bus.Ne2000 is not null) devices["network"] = bus.Ne2000;
         return new BuiltMachine(machine, devices);

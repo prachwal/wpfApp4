@@ -25,7 +25,7 @@ public sealed partial class PcEmulatorSession
     /// <summary>The printer profile the LPT1 printer uses (Epson FX-80, the same one the Kaypro uses).</summary>
     public const string PrinterProfileId = "fx80";
 
-    private bool _com1, _serialMouse, _lptPrinter, _cassette;
+    private bool _com1, _serialMouse, _ps2Mouse, _lptPrinter, _cassette;
     private string? _tapePath;
     private string? _printerOutputFile;
 
@@ -37,6 +37,10 @@ public sealed partial class PcEmulatorSession
     public bool HasCom1 => _com1;
 
     public bool HasSerialMouse => _serialMouse;
+
+    public bool HasPs2Mouse => _ps2Mouse;
+
+    public bool HasMouse => _serialMouse || _ps2Mouse;
 
     public bool HasLptPrinter => _lptPrinter;
 
@@ -63,17 +67,28 @@ public sealed partial class PcEmulatorSession
     /// <summary>Fits or removes the cassette deck; a tape in it is ejected when the deck goes.</summary>
     public bool SetCassette(bool fitted) => SetDevice(PcTileIds.Cassette, fitted);
 
-    /// <summary>Host mouse motion and button for the Microsoft mouse; false when it is not fitted.</summary>
-    public bool MoveMouse(int deltaX, int deltaY, bool leftButton)
+    /// <summary>Host mouse motion and button for the PS/2 or Microsoft serial mouse; false when none is active.</summary>
+    public bool MoveMouse(int deltaX, int deltaY, bool leftButton, bool rightButton = false, bool middleButton = false)
     {
-        lock (_sync)
+        // perf-reviewed 2026-12-05: no _sync here. The host mouse calls this at pointer rate from the UI thread, and _sync is held while a frame runs;
+        // _build is volatile and the device map does not change after the build, both PS/2 KBC and serial mouse lock internally.
+        if (_ps2Mouse && _build?.At?.KeyboardController is { } kbc)
         {
-            if (!_serialMouse || !EnsureBuiltUnsafe()) return false;
-            if (_build!.Built.Devices.GetValueOrDefault("serial-mouse") is not WpfApp4.Emu.Devices.Pc.MicrosoftSerialMouse mouse) return false;
+            byte buttons = (byte)((leftButton ? 1 : 0) | (rightButton ? 2 : 0) | (middleButton ? 4 : 0));
+            if (kbc.TryMoveMouse(deltaX, deltaY, buttons))
+            {
+                return true;
+            }
+        }
+
+        if (_serialMouse && _build?.Built.Devices.GetValueOrDefault("serial-mouse") is WpfApp4.Emu.Devices.Pc.MicrosoftSerialMouse mouse)
+        {
             mouse.Move(deltaX, deltaY);
-            mouse.SetButtons(leftButton, right: false);
+            mouse.SetButtons(leftButton, rightButton);
             return true;
         }
+
+        return false;
     }
 
     /// <summary>Inserts a tape file (read-only file: read-only tape). Refused with <see cref="ErrorNoCassette"/> when the deck is not fitted.</summary>

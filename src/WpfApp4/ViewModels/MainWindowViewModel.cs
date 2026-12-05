@@ -25,6 +25,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private readonly IModuleCatalog _moduleCatalog;
     private readonly IServiceProvider _serviceProvider;
     private readonly ILogger<MainWindowViewModel> _logger;
+    private readonly IWindowFullscreenService _fullscreenService;
     private bool _isSyncingSelection;
     private bool _isSyncingSettings;
     private readonly MachineInstances? _machines;
@@ -44,9 +45,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
         IServiceProvider serviceProvider,
         IOptions<AppOptions> options,
         ILogger<MainWindowViewModel> logger,
-        MachineInstances? machines = null)
+        MachineInstances? machines = null,
+        IWindowFullscreenService? fullscreenService = null)
     {
         _machines = machines;
+        _fullscreenService = fullscreenService ?? WindowFullscreenService.Current;
         ArgumentNullException.ThrowIfNull(navigationService);
         ArgumentNullException.ThrowIfNull(themeService);
         ArgumentNullException.ThrowIfNull(userSettingsService);
@@ -106,6 +109,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _themeService.ThemeChanged += OnThemeChanged;
         _userSettingsService.SettingsChanged += OnSettingsChanged;
         _localizationService.LanguageChanged += OnLanguageChanged;
+        IsFullScreen = _fullscreenService.IsFullScreen;
+        _fullscreenService.FullScreenChanged += OnFullScreenChanged;
 
         if (NavigationItems.Count > 0)
         {
@@ -151,6 +156,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public partial bool IsPaneOpen { get; set; }
 
     [ObservableProperty]
+    public partial bool IsFullScreen { get; set; }
+
+    [ObservableProperty]
     public partial bool MinimizeToTray { get; set; }
 
     [ObservableProperty]
@@ -166,6 +174,12 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         IsPaneOpen = !IsPaneOpen;
     }
+
+    [RelayCommand]
+    private void ToggleFullScreen() => _fullscreenService.ToggleFullScreen();
+
+    [RelayCommand]
+    private void ExitFullScreen() => _fullscreenService.SetFullScreen(false);
 
     [RelayCommand(CanExecute = nameof(CanGoBack))]
     private async Task GoBackAsync()
@@ -417,6 +431,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
             TogglePane));
 
         CommandRegistry.Register(new CommandPaletteItem(
+            "view.fullscreen",
+            _localizationService.GetString("Cmd_ToggleFullScreen"),
+            viewCategory,
+            "F11",
+            ToggleFullScreen));
+
+        CommandRegistry.Register(new CommandPaletteItem(
             "app.command_palette",
             _localizationService.GetString("CommandPalette_OpenTitle"),
             appCategory,
@@ -492,6 +513,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
             _isSyncingSettings = false;
         }
     }
+
+    private void OnFullScreenChanged(object? sender, bool isFullScreen) => IsFullScreen = isFullScreen;
 
     private void OnLanguageChanged(object? sender, CultureInfo culture)
     {

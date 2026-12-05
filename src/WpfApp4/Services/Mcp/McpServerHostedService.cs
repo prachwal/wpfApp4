@@ -366,14 +366,14 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 ["type"] = "object",
                 ["properties"] = new JsonObject()
             }),
-            BuildToolSchema("window_control", "Control an open WPF window: activate, minimize, maximize, restore, close, move_resize, or capture a PNG screenshot.", new JsonObject
+            BuildToolSchema("window_control", "Control an open WPF window: activate, minimize, maximize, restore, close, move_resize, fullscreen, exit_fullscreen, or capture a PNG screenshot.", new JsonObject
             {
                 ["type"] = "object",
                 ["properties"] = new JsonObject
                 {
                     ["windowIndex"] = new JsonObject { ["type"] = "integer", ["description"] = "0-based window index from windows_list." },
                     ["titleContains"] = new JsonObject { ["type"] = "string", ["description"] = "Case-insensitive substring match against window title." },
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("activate", "minimize", "maximize", "restore", "close", "move_resize", "screenshot") },
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("activate", "minimize", "maximize", "restore", "close", "move_resize", "fullscreen", "exit_fullscreen", "screenshot") },
                     ["left"] = new JsonObject { ["type"] = "number" },
                     ["top"] = new JsonObject { ["type"] = "number" },
                     ["width"] = new JsonObject { ["type"] = "number" },
@@ -587,6 +587,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     ["showScanlines"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_display: CRT scanlines." },
                     ["frameBlending"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_display: 50/50 CRT frame blending." },
                     ["phosphorMode"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("color", "green", "amber", "monochrome"), ["description"] = "set_display: monitor phosphor." },
+                    ["scalingMode"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("integer", "fit"), ["description"] = "set_display: monitor scaling mode ('integer' for exact physical pixel multiples, 'fit' for 4:3 smooth scaling)." },
                     ["crtStrength"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = CrtColorFilter.MaxStrength, ["description"] = "set_display: CRT colour effect intensity, 0 = off (default)." },
                     ["colorBleed"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = CrtColorFilter.MaxBleed, ["description"] = "set_display: horizontal colour bleed, 0 = none (default)." },
                     ["saturation"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = CrtColorFilter.MaxSaturation, ["description"] = "set_display: colour saturation in percent, 100 = unchanged (default)." },
@@ -898,6 +899,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     showScanlines = display.ShowScanlines,
                     frameBlending = display.EnableFrameBlending,
                     phosphorMode = display.PhosphorMode.ToString(),
+                    scalingMode = display.ScalingMode.ToString().ToLowerInvariant(),
                     crtStrength = display.CrtStrength,
                     colorBleed = display.ColorBleed,
                     saturation = display.Saturation,
@@ -1082,14 +1084,21 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             "monochrome" => MonitorPhosphorMode.Monochrome,
             string other => throw new ArgumentException($"Unsupported phosphorMode '{other}'.")
         };
+        MonitorScalingMode? scalingMode = GetOptionalString(args, "scalingMode")?.ToLowerInvariant() switch
+        {
+            null => null,
+            "integer" => MonitorScalingMode.Integer,
+            "fit" => MonitorScalingMode.Fit,
+            string other => throw new ArgumentException($"Unsupported scalingMode '{other}'.")
+        };
 
         int? crtStrength = GetOptionalInt(args, "crtStrength");
         int? colorBleed = GetOptionalInt(args, "colorBleed");
         int? saturation = GetOptionalInt(args, "saturation");
 
-        if (scanlines is null && blending is null && phosphor is null && crtStrength is null && colorBleed is null && saturation is null)
+        if (scanlines is null && blending is null && phosphor is null && crtStrength is null && colorBleed is null && saturation is null && scalingMode is null)
         {
-            throw new ArgumentException("set_display needs 'showScanlines', 'frameBlending', 'phosphorMode', 'crtStrength', 'colorBleed' or 'saturation'.");
+            throw new ArgumentException("set_display needs 'showScanlines', 'frameBlending', 'phosphorMode', 'crtStrength', 'colorBleed', 'saturation' or 'scalingMode'.");
         }
 
         ValidateRange(crtStrength, "crtStrength", CrtColorFilter.MaxStrength);
@@ -1099,6 +1108,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         display.ShowScanlines = scanlines ?? display.ShowScanlines;
         display.EnableFrameBlending = blending ?? display.EnableFrameBlending;
         display.PhosphorMode = phosphor ?? display.PhosphorMode;
+        display.ScalingMode = scalingMode ?? display.ScalingMode;
         display.CrtStrength = crtStrength ?? display.CrtStrength;
         display.ColorBleed = colorBleed ?? display.ColorBleed;
         display.Saturation = saturation ?? display.Saturation;
@@ -1635,6 +1645,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         culture = _localizationService.CurrentCulture.Name,
         theme = _themeService.CurrentTheme.ToString(),
         currentViewModel = _navigationService.CurrentViewModel?.GetType().FullName,
+        isFullScreen = (_serviceProvider.GetService<IWindowFullscreenService>() ?? WindowFullscreenService.Current).IsFullScreen,
         logDirectory = _logReaderService.LogDirectory,
         mcpEndpoint = EndpointUri?.ToString(),
         machines = _serviceProvider.GetService<MachineInstances>()?.Items.ToArray().Select(DescribeMachine).ToArray(),
@@ -1642,10 +1653,26 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         commands = _commandRegistry.Commands.Select(c => new { c.Id, c.Title, c.Category, shortcut = c.ShortcutGesture }).ToArray()
     };
 
-    private static Task<WpfUiAutomationBridge.WindowControlResult> HandleWindowControlAsync(JsonObject args, CancellationToken cancellationToken)
+    private async Task<WpfUiAutomationBridge.WindowControlResult> HandleWindowControlAsync(JsonObject args, CancellationToken cancellationToken)
     {
         string action = GetOptionalString(args, "action") ?? throw new ArgumentException("Missing 'action'.");
-        return WpfUiAutomationBridge.ControlWindowAsync(
+        if (string.Equals(action, "fullscreen", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(action, "exit_fullscreen", StringComparison.OrdinalIgnoreCase))
+        {
+            bool fullScreen = string.Equals(action, "fullscreen", StringComparison.OrdinalIgnoreCase);
+            IWindowFullscreenService fullscreen = _serviceProvider.GetService<IWindowFullscreenService>() ?? WindowFullscreenService.Current;
+            await RunOnUiAsync(() =>
+            {
+                fullscreen.SetFullScreen(fullScreen);
+                return true;
+            }, cancellationToken).ConfigureAwait(false);
+
+            return new WpfUiAutomationBridge.WindowControlResult(
+                true,
+                fullScreen ? "Window entered fullscreen." : "Window exited fullscreen.");
+        }
+
+        return await WpfUiAutomationBridge.ControlWindowAsync(
             GetOptionalInt(args, "windowIndex"),
             GetOptionalString(args, "titleContains"),
             action,
@@ -1654,7 +1681,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             GetOptionalDouble(args, "width"),
             GetOptionalDouble(args, "height"),
             GetOptionalString(args, "outputPath"),
-            cancellationToken);
+            cancellationToken).ConfigureAwait(false);
     }
 
     private static Task<IReadOnlyList<WpfUiAutomationBridge.UiElementSnapshot>> HandleInspectTreeAsync(JsonObject args, CancellationToken cancellationToken)

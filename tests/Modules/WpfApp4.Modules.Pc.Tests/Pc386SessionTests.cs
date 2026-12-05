@@ -4,6 +4,7 @@ using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Emu.Machines.Pc.Configuration;
 using WpfApp4.Services;
 using WpfApp4.Modules.Pc.Services;
+using WpfApp4.ViewModels;
 using Xunit;
 
 namespace WpfApp4.Modules.Pc.Tests;
@@ -15,6 +16,29 @@ public sealed class Pc386SessionTests : IDisposable
 
     // MOV EAX,12345678h (66 B8 ...) / HLT: only an 80386 core keeps the whole EAX.
     private static readonly byte[] LoadEax = [0x66, 0xB8, 0x78, 0x56, 0x34, 0x12, 0xF4];
+
+    // Clears startup BAT (AAh), enables KBC aux port (A8h -> 64h) and PS/2 mouse streaming (D4h -> 64h, F4h -> 60h),
+    // consumes FAh, then polls port 64h bit 0 to read 3 packet bytes into 0000:0500..0502 and halts.
+    private static readonly byte[] Ps2MouseReadPacket =
+    [
+        0x31, 0xC0,             // XOR AX, AX
+        0x8E, 0xD8,             // MOV DS, AX
+        0xE4, 0x60,             // IN AL, 60h (clear startup BAT AAh)
+        0xB0, 0xA8, 0xE6, 0x64, // MOV AL, A8h; OUT 64h, AL
+        0xB0, 0xD4, 0xE6, 0x64, // MOV AL, D4h; OUT 64h, AL
+        0xB0, 0xF4, 0xE6, 0x60, // MOV AL, F4h; OUT 60h, AL
+        0xE4, 0x60,             // IN AL, 60h (ACK FAh)
+        0xBF, 0x00, 0x05,       // MOV DI, 0500h
+        0xB9, 0x03, 0x00,       // MOV CX, 3
+        0xE4, 0x64,             // wait_byte: IN AL, 64h
+        0xA8, 0x01,             // TEST AL, 1
+        0x74, 0xFA,             // JZ wait_byte
+        0xE4, 0x60,             // IN AL, 60h
+        0x88, 0x05,             // MOV [DI], AL
+        0x47,                   // INC DI
+        0xE2, 0xF3,             // LOOP wait_byte
+        0xF4,                   // HLT
+    ];
 
     private readonly string _folder = Directory.CreateTempSubdirectory("pc-386").FullName;
     private readonly List<PcEmulatorSession> _sessions = [];
@@ -29,12 +53,12 @@ public sealed class Pc386SessionTests : IDisposable
         Directory.Delete(_folder, recursive: true);
     }
 
-    private PcEmulatorSession Session(bool withBios = true)
+    private PcEmulatorSession Session(bool withBios = true, byte[]? program = null)
     {
         string bios = Path.Combine(_folder, "bios.bin");
         byte[] image = new byte[0x10000];
         Array.Fill(image, (byte)0xF4);
-        LoadEax.CopyTo(image, 0xE000);
+        (program ?? LoadEax).CopyTo(image, 0xE000);
         new byte[] { 0xEA, 0x00, 0xE0, 0x00, 0xF0 }.CopyTo(image, 0xFFF0); // JMP FAR F000:E000
         File.WriteAllBytes(bios, image);
         string vga = Path.Combine(_folder, "vga.bin");
@@ -92,6 +116,70 @@ public sealed class Pc386SessionTests : IDisposable
         Assert.NotNull(session.ActiveConfiguration);
         Assert.True(session.IsHalted);
         Assert.Equal(0x12345678u, session.ReadRegisters().Single(r => r.Name == "EAX").Value);
+    }
+
+    [Fact]
+    public void SerialMouse_IsReachedByTheHostMouse_On386()
+    {
+        // The 386 once registered its mouse under another name than the session looked for, so the host mouse never arrived.
+        PcEmulatorSession session = Session();
+        Assert.False(session.MoveMouse(1, 1, false));
+
+        Assert.True(session.SetCom1(true));
+        Assert.True(session.SetSerialMouse(true));
+        session.StepFrame();
+
+        Assert.True(session.MoveMouse(3, -2, leftButton: true, rightButton: true));
+    }
+
+    [Fact]
+    public void Ps2Mouse_ReceivesHostMotion_OnceGuestEnablesStreaming()
+    {
+        PcEmulatorSession session = Session(program: Ps2MouseReadPacket);
+        FitPs2Mouse(session);
+        Assert.True(session.HasPs2Mouse);
+        Assert.True(session.HasMouse);
+
+        session.StepFrame();
+        Assert.False(session.IsHalted);
+
+        Assert.True(session.MoveMouse(5, -3, leftButton: true, rightButton: false, middleButton: true));
+        session.StepFrame();
+
+        Assert.True(session.IsHalted);
+        Assert.Equal([0x0D, 0x05, 0x03], session.ReadMemory(0x0500, 3));
+    }
+
+    [Fact]
+    public void PcViewModel_HostMouseSync_DoesNotHomeSlam_AndMoveIsOneToOne()
+    {
+        PcEmulatorSession session = Session(program: Ps2MouseReadPacket);
+        FitPs2Mouse(session);
+        using PcViewModel vm = new(
+            session,
+            new Stubs.StubUserSettingsService(),
+            new Stubs.StubLocalizationService(),
+            profileMedia: new PcProfileMediaStore(Path.Combine(_folder, "pc-profile-media.json")));
+        Assert.True(vm.HostMouseActive);
+        Assert.True(vm.Start());
+
+        vm.StepSingleFrame();
+        vm.HostMouseSync(120, 80);
+        vm.HostMouseMove(7, 5);
+        vm.StepSingleFrame();
+
+        Assert.True(session.IsHalted);
+        // Header: 0x08 | signY (0x20) = 0x28; dx = 7; dy = -5 (0xFB). No -3000 corner slam, 1:1 X and Y.
+        Assert.Equal([0x28, 0x07, 0xFB], session.ReadMemory(0x0500, 3));
+    }
+
+    private static void FitPs2Mouse(PcEmulatorSession session)
+    {
+        Assert.True(session.SetConfiguration(session.Configuration with
+        {
+            Components = [.. session.Configuration.Components, new PlacedComponent("ps2mouse")],
+        }));
+        session.Reset(); // a running machine keeps the devices it was built with
     }
 
     private static void FitCdRom(PcEmulatorSession session)

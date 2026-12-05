@@ -87,7 +87,7 @@ public static class Pc386Machine
         if (bus.AdLib is not null) devices["adlib"] = bus.AdLib;
         if (bus.SoundBlaster is not null) devices["sb"] = bus.SoundBlaster;
         if (bus.Com1 is not null) devices["com1"] = bus.Com1;
-        if (bus.SerialMouse is not null) devices["serialmouse"] = bus.SerialMouse;
+        if (bus.SerialMouse is not null) devices["serial-mouse"] = bus.SerialMouse;
         if (bus.Lpt1 is not null) devices["lpt1"] = bus.Lpt1;
         if (bus.Ne2000 is not null) devices["network"] = bus.Ne2000;
         return new BuiltMachine(machine, devices);
