@@ -78,6 +78,8 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
 
     /// <summary>Scan code of the key held down on the screen (0 when none); released with the key or when the screen loses focus.</summary>
     private byte _heldScanCode;
+    private byte _heldModifier;
+    private bool _altFromFlag;
 
     /// <summary>The serial port panel: COM1's cable (the link's peripherals: terminal, file, modem, BBS).</summary>
     public SerialPortViewModel Serial { get; }
@@ -221,10 +223,31 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     /// <summary>Function keys F1–F10 go to the XT keyboard as make/break codes; other keys keep the text path.</summary>
     public bool HandleKeyDown(Key key, ModifierKeys modifiers)
     {
+        byte modifier = PcKeyboardMap.ModifierScanCode(key);
+        if (modifier != 0)
+        {
+            // Alt stays down beside the next key (the single held key below is released on its own), so Alt+F1 reaches the BIOS as a chord.
+            if (_heldModifier != modifier)
+            {
+                _heldModifier = modifier;
+                _ = _session.SetKey(modifier, down: true);
+            }
+
+            return true;
+        }
+
         byte scanCode = PcKeyboardMap.ScanCode(key);
         if (scanCode == 0) return false;
         if (_heldScanCode == scanCode) return true; // autorepeat systemu: ten sam klawisz jest już wciśnięty
-        ReleaseKeys();
+        ReleaseKey();
+        if ((modifiers & ModifierKeys.Alt) != 0 && _heldModifier == 0)
+        {
+            // A chord whose Alt arrived only as a modifier flag (keys injected through MCP): Alt goes down for this key alone.
+            _heldModifier = PcKeyboardMap.ModifierScanCode(Key.LeftAlt);
+            _altFromFlag = true;
+            _ = _session.SetKey(_heldModifier, down: true);
+        }
+
         _heldScanCode = scanCode;
         _ = _session.SetKey(scanCode, down: true);
         return true;
@@ -232,16 +255,38 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
 
     public void HandleKeyUp(Key key)
     {
+        byte modifier = PcKeyboardMap.ModifierScanCode(key);
+        if (modifier != 0)
+        {
+            ReleaseModifier();
+            return;
+        }
+
         byte scanCode = PcKeyboardMap.ScanCode(key);
         if (scanCode == 0 || _heldScanCode != scanCode) return;
-        ReleaseKeys();
+        ReleaseKey();
     }
 
     public void ReleaseKeys()
     {
+        ReleaseKey();
+        ReleaseModifier();
+    }
+
+    private void ReleaseKey()
+    {
         if (_heldScanCode == 0) return;
         _ = _session.SetKey(_heldScanCode, down: false);
         _heldScanCode = 0;
+        if (_altFromFlag) ReleaseModifier();
+    }
+
+    private void ReleaseModifier()
+    {
+        _altFromFlag = false;
+        if (_heldModifier == 0) return;
+        _ = _session.SetKey(_heldModifier, down: false);
+        _heldModifier = 0;
     }
 
     /// <summary>The game port's socket is the only joystick port of the IBM PC (port 1), present while the card is fitted.</summary>
@@ -732,6 +777,34 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     }
 
     public string HostFolderStatus => _session.HostFolderStatus;
+
+    /// <summary>Name typed for "New folder"; created directly below the image directory.</summary>
+    [ObservableProperty]
+    public partial string NewHostFolderName { get; set; } = string.Empty;
+
+    /// <summary>Why the last "Choose folder" / "New folder" was refused; empty when it worked.</summary>
+    [ObservableProperty]
+    public partial string HostFolderActionMessage { get; private set; } = string.Empty;
+
+    [RelayCommand]
+    private void ChooseHostFolder()
+    {
+        OpenFolderDialog dialog = new() { InitialDirectory = _session.ImageRoot };
+        if (FileDialogs.Show(dialog))
+        {
+            FinishHostFolderAction(_session.ChooseHostFolder(dialog.FolderName), "Pc_HostFolder_OutsideRoot");
+        }
+    }
+
+    [RelayCommand]
+    private void NewHostFolder() =>
+        FinishHostFolderAction(_session.CreateHostFolder(NewHostFolderName), "Pc_HostFolder_BadName");
+
+    private void FinishHostFolderAction(string? refusal, string refusalKey)
+    {
+        HostFolderActionMessage = refusal is null ? string.Empty : Loc.GetString(refusal.Contains("outside", StringComparison.Ordinal) ? "Pc_HostFolder_OutsideRoot" : refusalKey);
+        OnMachineTick();
+    }
 
     public IReadOnlyDictionary<string, string> HostFolders => _session.HostFolders;
 

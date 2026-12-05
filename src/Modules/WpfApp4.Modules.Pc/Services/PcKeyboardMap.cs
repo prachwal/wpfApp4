@@ -20,4 +20,10 @@ public static class PcKeyboardMap
         Key.Down => 0x50,
         _ => 0,
     };
+
+    /// <summary>
+    /// Left Alt (38h): held together with the key pressed next, so BIOS INT 9 sees Alt+F1 (Volkov Commander drive menu, 6800h).
+    /// Left Ctrl and Right Alt are left out on purpose: Windows sends them as a pair for AltGr, which types characters through the text path.
+    /// </summary>
+    public static byte ModifierScanCode(Key key) => key == Key.LeftAlt ? (byte)0x38 : (byte)0;
 }

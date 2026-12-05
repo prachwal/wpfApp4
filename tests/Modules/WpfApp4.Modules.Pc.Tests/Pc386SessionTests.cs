@@ -219,9 +219,26 @@ public sealed class Pc386SessionTests : IDisposable
     }
 
     [Fact]
-    public void CdRom_IsAbsentFromTheBasicProfile_AndRefusedThere()
+    public void CdRom_IsInTheBasicProfile()
     {
         PcEmulatorSession session = Session();
+
+        Assert.True(session.HasCdRom);
+        Assert.NotNull(session.DescribeCdRom());
+    }
+
+    [Fact]
+    public void CdRom_IsRefusedWhenTheConfigurationHasNone()
+    {
+        PcEmulatorSession session = Session();
+        Assert.True(session.SetConfiguration(session.Configuration with
+        {
+            Components = [.. session.Configuration.Components.Select(item => item.ComponentId != CardIds.FdcHdcAt ? item : item with
+            {
+                Attachments = item.Attachments!.Where(pair => pair.Key != "cd0").ToDictionary(pair => pair.Key, pair => pair.Value),
+            })],
+        }));
+        session.Reset();
 
         Assert.False(session.HasCdRom);
         Assert.Null(session.DescribeCdRom());

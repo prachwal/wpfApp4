@@ -5,7 +5,7 @@
   "boardKey": "generic-pc-386",
   "ramKb": 16384,
   "components": [
-    { "componentId": "fdc-hdc-at", "slotId": "slot1", "attachments": { "driveA": { "attachmentId": "floppy-525-12" }, "driveB": { "attachmentId": "floppy-35-144" }, "hd0": { "attachmentId": "hdd-image", "settings": { "image": "generic-pc-386/freedos-hdd-10mb.img", "writable": "true" } } } },
+    { "componentId": "fdc-hdc-at", "slotId": "slot1", "attachments": { "driveA": { "attachmentId": "floppy-525-12" }, "driveB": { "attachmentId": "floppy-35-144" }, "hd0": { "attachmentId": "hdd-image", "settings": { "image": "generic-pc-386/freedos-hdd-10mb.img", "writable": "true" } }, "hd1": { "attachmentId": "hdd-folder", "settings": { "path": "pc-386-vga-sb/shared" } }, "cd0": { "attachmentId": "cdrom-image", "settings": { "image": "generic-pc-386/wpfapp-cd.iso" } } } },
     { "componentId": "vga", "slotId": "slot7" },
     { "componentId": "multiio", "slotId": "slot8", "attachments": { "com": { "attachmentId": "serial-mouse" }, "lpt": { "attachmentId": "parallel-none" } } },
     { "componentId": "sb", "slotId": "slot6", "settings": { "irq": "5" } },

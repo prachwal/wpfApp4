@@ -2875,4 +2875,8 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Emulator_ExpandScreenButton" xml:space="preserve"><value>Expand screen (F11)</value></data>
   <data name="Pc_PresetLabel" xml:space="preserve"><value>Quick preset:</value></data>
   <data name="Pc_ApplyPresetButton" xml:space="preserve"><value>Apply</value></data>
+  <data name="Pc_HostFolder_Choose" xml:space="preserve"><value>Choose folder...</value></data>
+  <data name="Pc_HostFolder_New" xml:space="preserve"><value>New folder</value></data>
+  <data name="Pc_HostFolder_OutsideRoot" xml:space="preserve"><value>The folder must be inside the image directory.</value></data>
+  <data name="Pc_HostFolder_BadName" xml:space="preserve"><value>The folder name is not valid (no separators or '..').</value></data>
 </root>

@@ -201,6 +201,7 @@ Zoptymalizowana pod szybkie operacje na mediach podczas pracy w DOS/BIOS, bez pr
     - drugi dysk twardy **D:** (gdy konfiguracja posiada `hd1`, lub zwarta etykieta trybu kontrolera).
   - Na płytach XT (gdy `CanToggleXtIde == true`, czyli `!IsAt`) pod kafelkami znajduje się przełącznik `PcXtIdeCheckBox` z informacją o wymaganiu resetu lub komunikatem o braku ROM-u XT-IDE (`XtIdeNoteText`). Na AT/386 przełącznik ten jest zablokowany/ukryty z czytelnym opisem kontrolera wbudowanego (`WD1003 (wbudowany)`).
 - **`Expander` `FOLDER HOSTA (hdd-folder)` (widoczny gdy `ShowsHostFolder == true`, `Section.Badge` ze statusem i liczbą konfliktów)**:
+  - Domyślnie każdy preset AT ma `hd1` = `hdd-folder` ze ścieżką `<presetId>/shared` (względną do katalogu obrazów); folder powstaje dopiero po zgodzie użytkownika. Przyciski `PcHostFolderChooseButton` (wybór istniejącego folderu, tylko w katalogu obrazów) i `PcHostFolderNewButton` (nowy folder o podanej nazwie) zapisują `path` w konfiguracji; z MCP: `machine_configure` `attach` (`hdd-folder`, `settings.path`). Zgody nie da się ustawić z MCP.
   - `PcHostFolderConsentCheckBox` (zawsze kontrolowany ręcznie przez użytkownika), `PcHostFolderStatusText`.
   - Lista zmapowanych napędów (`hd0` = `C:`, `hd1` = `D:`) ze ścieżkami względnymi/nazwami folderów z `HostFolders`.
   - Ostrzeżenie o błędzie zapisu (`HostFolderError`) oraz zliczenie/lista plików konfliktowych `.conflict-*` (`HostFolderConflicts`).

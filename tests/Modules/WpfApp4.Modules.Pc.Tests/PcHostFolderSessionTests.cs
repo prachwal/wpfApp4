@@ -133,14 +133,71 @@ public sealed class PcHostFolderSessionTests : IDisposable
     }
 
     [Fact]
-    public void AMissingFolder_IsReportedAndNothingIsMounted()
+    public void AMissingFolder_IsCreatedOnConsent_NotBefore()
     {
         PcEmulatorSession session = NewSession(createFolder: false);
+        string folder = Path.Combine(_root, "shared");
+
+        Assert.False(Directory.Exists(folder));
+        Assert.Equal(PcEmulatorSession.HostFolderNoConsent, session.HostFolderStatus);
 
         session.HostFolderConsent = true;
 
-        Assert.Equal(PcEmulatorSession.HostFolderMissing, session.HostFolderStatus);
-        Assert.Empty(session.HostFolders);
+        Assert.True(Directory.Exists(folder));
+        Assert.NotEqual(PcEmulatorSession.HostFolderMissing, session.HostFolderStatus);
+    }
+
+    [Fact]
+    public void ChooseHostFolder_StoresARelativePath_AndRefusesOutsideTheRoot()
+    {
+        PcEmulatorSession session = NewSession();
+        string inside = Directory.CreateDirectory(Path.Combine(_root, "mine", "docs")).FullName;
+
+        Assert.Null(session.ChooseHostFolder(inside));
+        Assert.Equal("mine/docs", PcHardwareMapper.HardDiskFolders(session.Configuration).Single().Path);
+        Assert.False(session.HostFolderConsent);
+
+        string outside = Directory.CreateTempSubdirectory("pc-outside").FullName;
+        try
+        {
+            Assert.NotNull(session.ChooseHostFolder(outside));
+            Assert.NotNull(session.ChooseHostFolder(_root));
+            Assert.Equal("mine/docs", PcHardwareMapper.HardDiskFolders(session.Configuration).Single().Path);
+        }
+        finally
+        {
+            Directory.Delete(outside);
+        }
+    }
+
+    [Fact]
+    public void CreateHostFolder_CreatesUnderTheRoot_AndValidatesTheName()
+    {
+        PcEmulatorSession session = NewSession();
+
+        Assert.Null(session.CreateHostFolder("fresh"));
+        Assert.True(Directory.Exists(Path.Combine(_root, "fresh")));
+        Assert.Equal("fresh", PcHardwareMapper.HardDiskFolders(session.Configuration).Single().Path);
+
+        foreach (string bad in (string[])["", " ", "..", "a/b", "a\\b", "x..y", "C:", "name."])
+        {
+            Assert.NotNull(session.CreateHostFolder(bad));
+        }
+    }
+
+    [Theory]
+    [InlineData("generic-pc-286")]
+    [InlineData("generic-pc-286-mda")]
+    [InlineData("generic-pc-286-hercules")]
+    [InlineData("generic-pc-386")]
+    [InlineData("ibm-pc-5170")]
+    [InlineData("pc-286-ega-adlib")]
+    [InlineData("pc-386-vga-sb")]
+    public void AtPresets_ShareADefaultFolder(string presetId)
+    {
+        MachineConfiguration preset = PcModuleConfigurations.Catalog.Presets.Single(p => p.Id == presetId);
+
+        Assert.Equal($"{presetId}/shared", PcHardwareMapper.HardDiskFolders(preset).Single().Path);
     }
 
     [Fact]

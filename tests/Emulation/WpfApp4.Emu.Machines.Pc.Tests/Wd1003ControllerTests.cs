@@ -151,6 +151,24 @@ public sealed class Wd1003ControllerTests
     }
 
     [Fact]
+    public void EmptySlave_ShouldNotEchoProbeWrites()
+    {
+        var controller = new Wd1003Controller();
+        var drive = new HardDrive(controller, "C");
+        drive.Attach(new TestDisk(writable: false), "c.img");
+        controller.Advance(1);
+        controller.Out(0x1F6, 0xB0); // select slave, none attached
+        controller.Out(0x1F2, 0x55);
+        controller.Out(0x1F3, 0xAA);
+        Assert.Equal(0, controller.In(0x1F2));
+        Assert.Equal(0, controller.In(0x1F3));
+        controller.Out(0x1F6, 0xA0); // master still works
+        controller.Out(0x1F2, 0x55);
+        Assert.Equal(0x55, controller.In(0x1F2));
+        drive.Dispose();
+    }
+
+    [Fact]
     public void SetParameters_ShouldAcceptType2Geometry()
     {
         var controller = new Wd1003Controller();

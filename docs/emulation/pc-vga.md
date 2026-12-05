@@ -8,6 +8,8 @@ Profile: `pc5150-vga`, `pc5160-vga`, `pc5170-vga`. Karta jest w `PcVideoCard.Vga
 - Porty DAC 3C6h–3C9h (maska PEL, indeks zapisu i odczytu, składowe R-G-B z auto-inkrementacją). Paleta po resecie: kolory 0–15 jak RGBI (kolor 6 brązowy), 16–231 sześcian, 232–255 szarości.
 - Tryb 13h (320×200, 256 kolorów): chain-4, indeks piksela to wpis DAC. Tryb 12h (640×480, 16 kolorów): planarnie, kolor przez paletę atrybutów. Tryb 03h: tekst jak EGA.
 - Wideo w sesji PC (`PcFrameRenderer`): grafika z palety DAC (`IPcDacDisplay`), tekst z `VGA9.F16` (lokalny plik, 8×16); bez pliku wbudowany font.
+- Rozmiar obrazu (`IPcPictureGeometry`): szerokość 640, wysokość w grafice = linie wyświetlane CRTC (12h + przepełnienie, 200–600), w tekście 400. Tryb 12h daje obraz 640×480, 10h 640×350 (linie 1:1, żadna nie wypada ani się nie powtarza), 13h/0Dh/0Eh/04h–06h 640×400 (200 linii podwojonych, 320 punktów podwojonych). Szerokość, która nie dzieli 640 (Mode X 360), jest skalowana do 640. Proporcje 4:3 trzyma widok (DPI bitmapy liczone z wysokości), jak dla MCGA.
+- Rysowanie poza blokadą emulacji: `PcEmulatorSession.TryRender` pod blokadą `_sync` tylko kopiuje stan karty (`PcFrameRenderer.Capture`: komórki tekstu, indeksy rastra, DAC, flagi trybu), a rysuje bez niej (`Draw`). Gdy klatka się właśnie emuluje, `TryRender` nie czeka: prosi `StepFrame` o kopię na końcu klatki i oddaje `false` (rysuje starszą pełną kopię, jeśli wywołujący jej nie widział). Dotyczy wszystkich kart PC. Pomiar: `PcVgaPerformanceBenchmarkTests` (b).
 - BIOS VGA: `roms/ibm-vga/vgabios-lgpl-8086.bin`, ładowany pod C0000h jak option ROM EGA. Brak pliku: sesja nie uruchamia maszyny i pokazuje komunikat `Pc_RomMissing` z nazwą pliku (`LastError` = `Pc_Error_NoVgaBios`).
 
 ## Licencja i pliki

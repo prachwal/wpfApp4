@@ -2875,4 +2875,8 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Emulator_ExpandScreenButton" xml:space="preserve"><value>Powiększ ekran (F11)</value></data>
   <data name="Pc_PresetLabel" xml:space="preserve"><value>Szybki preset:</value></data>
   <data name="Pc_ApplyPresetButton" xml:space="preserve"><value>Zastosuj</value></data>
+  <data name="Pc_HostFolder_Choose" xml:space="preserve"><value>Wybierz folder...</value></data>
+  <data name="Pc_HostFolder_New" xml:space="preserve"><value>Nowy folder</value></data>
+  <data name="Pc_HostFolder_OutsideRoot" xml:space="preserve"><value>Folder musi leżeć w katalogu obrazów.</value></data>
+  <data name="Pc_HostFolder_BadName" xml:space="preserve"><value>Nazwa folderu jest niepoprawna (bez separatorów i „..”).</value></data>
 </root>

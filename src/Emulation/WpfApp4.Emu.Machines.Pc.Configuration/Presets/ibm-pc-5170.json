@@ -4,7 +4,7 @@
   "name": "IBM PC/AT 5170 (standardowy)",
   "boardKey": "ibm-pc-5170",
   "components": [
-    { "componentId": "fdc-hdc-at", "slotId": "slot1", "attachments": { "driveA": { "attachmentId": "floppy-525-12" }, "hd0": { "attachmentId": "hdd-image", "settings": { "image": "pcdos-games-hdd-32mb.img", "writable": "true" } } } },
+    { "componentId": "fdc-hdc-at", "slotId": "slot1", "attachments": { "driveA": { "attachmentId": "floppy-525-12" }, "hd0": { "attachmentId": "hdd-image", "settings": { "image": "pcdos-games-hdd-32mb.img", "writable": "true" } }, "hd1": { "attachmentId": "hdd-folder", "settings": { "path": "ibm-pc-5170/shared" } } } },
     { "componentId": "ega", "slotId": "slot7" },
     { "componentId": "multiio", "slotId": "slot8", "attachments": { "com": { "attachmentId": "serial-mouse" }, "lpt": { "attachmentId": "parallel-none" } } },
     { "componentId": "coprocessor" }, { "componentId": "cassette" }

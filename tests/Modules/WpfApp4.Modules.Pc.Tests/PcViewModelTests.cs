@@ -181,6 +181,17 @@ public sealed class PcViewModelTests : IDisposable
         Assert.Equal(0, PcKeyboardMap.ScanCode(Key.F11));
     }
 
+    [Fact]
+    public void LeftAlt_IsHeldBesideTheNextKey_SoAltF1IsAChord()
+    {
+        Assert.Equal(0x38, PcKeyboardMap.ModifierScanCode(Key.LeftAlt));
+        Assert.Equal(0, PcKeyboardMap.ModifierScanCode(Key.RightAlt)); // AltGr types characters
+        Assert.True(_vm.HandleKeyDown(Key.LeftAlt, ModifierKeys.Alt));
+        Assert.True(_vm.HandleKeyDown(Key.F1, ModifierKeys.Alt));
+        _vm.HandleKeyUp(Key.F1);
+        _vm.HandleKeyUp(Key.LeftAlt);
+    }
+
     [Theory]
     [InlineData("pc5170-ega")]
     [InlineData("pc386-vga")]

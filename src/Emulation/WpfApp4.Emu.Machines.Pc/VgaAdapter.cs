@@ -12,7 +12,7 @@ namespace WpfApp4.Emu.Machines.Pc;
 /// </summary>
 // perf-todo: T14.21 karta VGA z wpf-app, bez pomiaru przed/po (Release, ta sama metoda). Dostęp do pamięci i portów nie alokuje
 // (stackalloc w RenderLine, bufor linii kasowany tylko przy zmianie szerokości); bez pomiaru nie ma `perf-reviewed`. Tylko profile VGA.
-public sealed class VgaAdapter : EgaAdapter, IPcDacDisplay, IPortMapped
+public sealed class VgaAdapter : EgaAdapter, IPcDacDisplay, IPcPictureGeometry, IPortMapped
 {
     public const int DacEntries = 256;
     private const int MaxGraphicsHeight = 600;
@@ -81,6 +81,23 @@ public sealed class VgaAdapter : EgaAdapter, IPcDacDisplay, IPortMapped
     public override int GraphicsWidth => RendersRaster ? GetGeometry().Width : base.GraphicsWidth;
 
     public override int GraphicsHeight => RendersRaster ? GetGeometry().Height : base.GraphicsHeight;
+
+    /// <summary>Width of the host picture: 640 (320-dot modes doubled).</summary>
+    public int PictureWidth => 640;
+
+    /// <summary>
+    /// Lines of the host picture. Graphics: the displayed lines of the CRTC (12h + overflow), so 640x480 (12h) and 640x350 (10h) are shown 1:1 and the
+    /// 200-line modes (13h, 0Dh, 0Eh, CGA 04h-06h, all double-scanned to 400) twice. Text: 400, the 25 rows of the 8x16 renderer font.
+    /// </summary>
+    public int PictureHeight
+    {
+        get
+        {
+            if (!IsGraphics) return 400;
+            var geometry = GetGeometry();
+            return Math.Clamp(Math.Max(geometry.DisplayLines, geometry.Height), 200, MaxGraphicsHeight);
+        }
+    }
 
     /// <summary>Wersja klatki z fazą kursora i mrugania tekstu (zmienia się co 16 ramek, gdy kursor albo mruganie jest włączone).</summary>
     public override long FrameVersion

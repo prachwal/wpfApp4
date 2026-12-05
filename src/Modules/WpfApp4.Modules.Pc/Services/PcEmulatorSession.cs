@@ -78,6 +78,10 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     public const string ErrorConfigUnsupported = "Pc_Error_ConfigUnsupported";
 
     private readonly Lock _sync = new();
+    // Guards the snapshot in _renderer between Capture (under _sync) and Draw (without _sync). Order: _renderSync may wait for _sync only before the
+    // first snapshot; under _sync it is only tried, never waited for.
+    private readonly Lock _renderSync = new();
+    private volatile bool _captureRequested;
     private readonly Func<string, string?> _findRom;
     private readonly string? _cmosDirectory;
     private readonly HashSet<ushort> _breakpoints = [];
@@ -569,6 +573,11 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             _totalCycles += executed;
             ServeSerialUnsafe();
             _version++;
+            if (_captureRequested)
+            {
+                CaptureForRenderUnsafe();
+            }
+
             return BreakpointHit;
         }
     }
@@ -640,40 +649,102 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         }
     }
 
+    /// <summary>
+    /// Draws the newest frame. The emulation lock is held only to copy the video state (<see cref="PcFrameRenderer.Capture"/>); drawing runs outside it
+    /// under <see cref="_renderSync"/>. While a frame is being emulated the call does not wait for it: it asks <see cref="StepFrame"/> to take the
+    /// snapshot at the end of the frame and returns false, so the next call draws it. Only the very first frame of a renderer is waited for.
+    /// </summary>
+    // perf-reviewed 2026-12-05: render moved out of the StepFrame lock (snapshot under the lock, draw outside, no wait for a running frame).
+    // PcVgaPerformanceBenchmarkTests (b), Release, 386 VGA, VGA-writing guest in 12h: flat out with a 16 ms renderer 8.1 -> 32.6 renders/s, TryRender
+    // avg 103 -> 0.5 ms (max 116 -> 0.9 ms); paced 60 Hz back-to-back 38 -> 60 renders/s, avg 17.0 -> 1.5 ms (max 72.6 -> 1.9 ms). Emulation speed unchanged.
     public bool TryRender(ref long lastVersion, Span<uint> bgra)
     {
-        lock (_sync)
+        // The size follows the adapter (MCGA: 400 or 480 lines, VGA graphics its displayed lines). A buffer cut for an earlier size waits for the next call:
+        // the caller reads FrameHeight again.
+        bool variable = _build?.Video is IPcPictureGeometry;
+        if (bgra.Length != ScreenWidth * FrameHeight)
         {
-            // The size follows the adapter (MCGA: 400 or 480 lines). A buffer cut for an earlier size waits for the next call: the caller reads FrameHeight again.
-            bool variable = _build?.Video is IPcPictureGeometry;
-            int height = _build?.Video is IPcPictureGeometry geometry ? geometry.PictureHeight : ScreenHeight;
-            if (bgra.Length != ScreenWidth * height)
-            {
-                if (variable)
-                {
-                    return false;
-                }
-
-                throw new ArgumentException("The buffer must hold one frame.", nameof(bgra));
-            }
-
-            if (lastVersion == _version)
+            if (variable)
             {
                 return false;
             }
 
-            lastVersion = _version;
-            if (_build is null)
+            throw new ArgumentException("The buffer must hold one frame.", nameof(bgra));
+        }
+
+        lock (_renderSync)
+        {
+            // Always ask for the frame running now: a tick that finds the snapshot current used to ask for nothing, so the next frame was never captured (+1 present tick; measured -4..5 ms avg).
+            _captureRequested = true;
+            PcFrameRenderer renderer = _renderer;
+            if (renderer.SnapshotVersion != Volatile.Read(ref _version) || bgra.Length != ScreenWidth * renderer.SnapshotHeight)
             {
-                bgra.Fill(Background);
-            }
-            else
-            {
-                _renderer.Render(_build.Video, IsMonochromeConfiguration(_activeConfiguration ?? _configuration), bgra);
+                // The snapshot is behind the machine. Idle machine (paused, between paced frames): take it now. Running: StepFrame takes it at the
+                // end of the frame, and meanwhile the older (whole) snapshot is drawn if the caller has not seen it.
+                bool locked;
+                if (renderer.SnapshotVersion == long.MinValue)
+                {
+                    _sync.Enter();
+                    locked = true;
+                }
+                else
+                {
+                    locked = _sync.TryEnter();
+                }
+
+                if (locked)
+                {
+                    try
+                    {
+                        CaptureLockedUnsafe(_renderer);
+                    }
+                    finally
+                    {
+                        _sync.Exit();
+                    }
+                }
+                else
+                {
+                    _captureRequested = true;
+                }
+
+                renderer = _renderer;
             }
 
+            if (renderer.SnapshotVersion == long.MinValue || renderer.SnapshotVersion == lastVersion || bgra.Length != ScreenWidth * renderer.SnapshotHeight)
+            {
+                return false;
+            }
+
+            lastVersion = renderer.SnapshotVersion;
+            renderer.Draw(bgra);
             return true;
         }
+    }
+
+    // Under _sync, at the end of a frame: the renderer may be drawing on another thread, so the snapshot is skipped (and stays requested) rather than waited for.
+    private void CaptureForRenderUnsafe()
+    {
+        if (!_renderSync.TryEnter())
+        {
+            return;
+        }
+
+        try
+        {
+            CaptureLockedUnsafe(_renderer);
+        }
+        finally
+        {
+            _renderSync.Exit();
+        }
+    }
+
+    // Under both _sync and _renderSync.
+    private void CaptureLockedUnsafe(PcFrameRenderer renderer)
+    {
+        _captureRequested = false;
+        renderer.Capture(_build?.Video, IsMonochromeConfiguration(_activeConfiguration ?? _configuration), _version);
     }
 
     public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
@@ -1173,6 +1244,12 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             {
                 byte set2 = scanCode switch { 0x48 => 0x75, 0x50 => 0x72, 0x4B => 0x6B, _ => 0x74 };
                 return At!.KeyboardController.TrySendKey(set2, down, extended: true);
+            }
+
+            // Left Alt: set 2 code 11h, which the 8042 translates to 38h (the table in Kbc8042 maps 0x11 -> 0x38). Without it Alt+F1 (Volkov Commander drive menu) reached the BIOS as plain F1.
+            if (scanCode == 0x38)
+            {
+                return At!.KeyboardController.TrySendKey(0x11, down);
             }
 
             return scanCode is >= 0x3B and <= 0x44

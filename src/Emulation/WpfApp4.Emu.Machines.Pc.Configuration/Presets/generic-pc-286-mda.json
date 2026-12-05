@@ -4,7 +4,7 @@
   "name": "Generic PC 286 (MDA, Sound Blaster, 5,25\" 1,2 MB + 3,5\" 1,44 MB)",
   "boardKey": "ibm-pc-5170",
   "components": [
-    { "componentId": "fdc-hdc-at", "slotId": "slot1", "attachments": { "driveA": { "attachmentId": "floppy-525-12" }, "driveB": { "attachmentId": "floppy-35-144" }, "hd0": { "attachmentId": "hdd-image", "settings": { "image": "generic-pc-286/pcdos-games-hdd-32mb.img", "writable": "true" } } } },
+    { "componentId": "fdc-hdc-at", "slotId": "slot1", "attachments": { "driveA": { "attachmentId": "floppy-525-12" }, "driveB": { "attachmentId": "floppy-35-144" }, "hd0": { "attachmentId": "hdd-image", "settings": { "image": "generic-pc-286/pcdos-games-hdd-32mb.img", "writable": "true" } }, "hd1": { "attachmentId": "hdd-folder", "settings": { "path": "generic-pc-286-mda/shared" } } } },
     { "componentId": "mda", "slotId": "slot7" },
     { "componentId": "multiio", "slotId": "slot8", "attachments": { "com": { "attachmentId": "serial-mouse" }, "lpt": { "attachmentId": "parallel-none" } } },
     { "componentId": "sb", "slotId": "slot6", "settings": { "irq": "5" } },

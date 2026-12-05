@@ -1,6 +1,8 @@
 using System.IO;
 using Microsoft.Extensions.Logging;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Emu.Machines.Pc;
+using WpfApp4.Emu.Machines.Pc.Configuration;
 using WpfApp4.Emu.Machines.Pc.Mapping;
 using WpfApp4.Services;
 
@@ -156,8 +158,16 @@ public sealed partial class PcEmulatorSession
             string path = HostFolderPolicy.Resolve(ImageRoot, request.Path);
             if (!Directory.Exists(path))
             {
-                _hostFolderStatus = HostFolderMissing;
-                return;
+                // The consent is given and the path passed the policy (below ImageRoot), so a default folder is created on demand.
+                try
+                {
+                    _ = Directory.CreateDirectory(path);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    _hostFolderStatus = HostFolderMissing;
+                    return;
+                }
             }
 
             if (request.Point == "hd0" && _hardDiskPath is not null)
@@ -178,6 +188,72 @@ public sealed partial class PcEmulatorSession
             _hostFolderStatus = HostFolderRefused;
             LastError = ex.Message;
         }
+    }
+
+    /// <summary>A single folder name for "New folder": no separators, no dots-only name, no characters Windows forbids.</summary>
+    public static bool IsValidFolderName(string? name) =>
+        !string.IsNullOrWhiteSpace(name) && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && name is not ("." or "..")
+        && name.Trim() == name && name[^1] != '.' && !name.Contains("..", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Stores <paramref name="fullPath"/> (a folder the user chose) as the <c>path</c> of the hd1 hdd-folder attachment, relative to
+    /// <see cref="ImageRoot"/>. The policy is not widened: a folder outside the root is refused. Never touches the consent.
+    /// </summary>
+    /// <returns>Null when stored, else the reason (English, for the status line).</returns>
+    public string? ChooseHostFolder(string fullPath)
+    {
+        if (ImageRoot is null)
+        {
+            return "The image directory is unknown.";
+        }
+
+        string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(ImageRoot));
+        string chosen = Path.TrimEndingDirectorySeparator(Path.GetFullPath(fullPath));
+        if (!HostFolderPolicy.IsInside(root, chosen) || string.Equals(root, chosen, StringComparison.OrdinalIgnoreCase))
+        {
+            return "The folder is outside the image directory.";
+        }
+
+        return StoreHostFolder(Path.GetRelativePath(root, chosen).Replace(Path.DirectorySeparatorChar, '/'), create: false);
+    }
+
+    /// <summary>Creates <paramref name="name"/> directly under <see cref="ImageRoot"/> and stores it as the hd1 folder.</summary>
+    /// <returns>Null when done, else the reason.</returns>
+    public string? CreateHostFolder(string? name) =>
+        IsValidFolderName(name) ? StoreHostFolder(name!, create: true) : "The folder name is not valid.";
+
+    private string? StoreHostFolder(string relative, bool create)
+    {
+        if (ImageRoot is null || !IsAt)
+        {
+            return "The folder cannot be placed.";
+        }
+
+        try
+        {
+            string full = HostFolderPolicy.Resolve(ImageRoot, relative);
+            if (create)
+            {
+                _ = Directory.CreateDirectory(full);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return ex.Message;
+        }
+
+        MachineConfiguration current = _configuration;
+        PlacedComponent[] components = [.. current.Components];
+        int index = Array.FindIndex(components, c => c.ComponentId == CardIds.FdcHdcAt);
+        if (index < 0)
+        {
+            return "The folder cannot be placed.";
+        }
+
+        Dictionary<string, PlacedAttachment> attachments = new(components[index].Attachments ?? new Dictionary<string, PlacedAttachment>());
+        attachments["hd1"] = new PlacedAttachment(AttachmentIds.HardDiskFolder, new Dictionary<string, string> { ["path"] = relative });
+        components[index] = components[index] with { Attachments = attachments };
+        return SetConfiguration(current with { Components = components }) ? null : "The configuration was refused.";
     }
 
     /// <summary>

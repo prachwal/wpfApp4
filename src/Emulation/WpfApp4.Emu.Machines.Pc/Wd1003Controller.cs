@@ -93,6 +93,8 @@ public sealed class Wd1003Controller(Action? requestIrq14 = null) : IPortMapped,
         0x1F1 when _byteReadPending => ReadDataByteHigh(),
         0x1F1 when _phase is Phase.Reading or Phase.Identifying => (byte)(_readWord >> 8),
         0x1F1 => _error,
+        // An empty slot has no task file: the BIOS write/read-back probe (0x55/0xAA) must fail, else it reports "Unknown device".
+        0x1F2 or 0x1F3 or 0x1F4 or 0x1F5 when _disk is null => 0,
         0x1F2 => _sectorCount,
         0x1F3 => _sectorNumber,
         0x1F4 => _cylinderLow,

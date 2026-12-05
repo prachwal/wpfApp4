@@ -55,3 +55,7 @@ tools/dos/**/*.obj
 tools/dos/**/*.o
 tools/dos/**/*.err
 tools/dos/**/*.img
+
+# Local default media: CD image and the shared host folder of the PC profiles
+/images/generic-pc-386/wpfapp-cd.iso
+/images/share/

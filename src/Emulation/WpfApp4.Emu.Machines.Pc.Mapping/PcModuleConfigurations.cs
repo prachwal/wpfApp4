@@ -58,8 +58,8 @@ public static class PcModuleConfigurations
             });
         }
 
-        // Generic PC 386: floppy A 1.2 MB, B 1.44 MB and VGA only; NE2000, CD-ROM, host folder, sound and the 387 are not in a basic profile
-        // (the NE2000 maps with net-none; the CD-ROM maps to the ATAPI drive; the 387 is fitted in the configurator).
+        // Generic PC 386: floppy A 1.2 MB, B 1.44 MB, VGA and the CD-ROM (ATAPI, cd0) and the shared host folder (hd1, seen only after the user's consent);
+        // NE2000, sound and the 387 are not in a basic profile (the NE2000 maps with net-none; the 387 is fitted in the configurator).
         var generic386 = Source("generic-pc-386");
         list.Add(generic386 with
         {
@@ -74,6 +74,8 @@ public static class PcModuleConfigurations
                     {
                         ["driveA"] = item.Attachments!["driveA"],
                         ["driveB"] = item.Attachments["driveB"],
+                        ["hd1"] = item.Attachments["hd1"],
+                        ["cd0"] = item.Attachments["cd0"],
                     },
                 })],
         });

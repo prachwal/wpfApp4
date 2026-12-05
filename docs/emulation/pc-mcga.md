@@ -72,7 +72,7 @@ Zachowanie adaptera:
 
 ## Obraz w sesji (400 / 480 linii)
 
-Obraz maszyny ma stałą szerokość 640 i wysokość według `PictureHeight`: tryb 11h to **640x480 linii 1:1**, tryby 13h, 4, 5, 6 i tekst to **640x400** (tryby 320x200 podwojone w poziomie i w pionie, jak podwójnie skanowane tryby z rys. 1-22). Karty CGA/MDA/Hercules/EGA/VGA zostają przy 640x400. Zmiana rozmiaru idzie istniejącym mechanizmem widoku (`TryCopyPublishedFrame` odtwarza bitmapę, zrzut ekranu i `renderer_capture` zgłaszają rozmiar bieżącego obrazu).
+Obraz maszyny ma stałą szerokość 640 i wysokość według `PictureHeight`: tryb 11h to **640x480 linii 1:1**, tryby 13h, 4, 5, 6 i tekst to **640x400** (tryby 320x200 podwojone w poziomie i w pionie, jak podwójnie skanowane tryby z rys. 1-22). Karty CGA/MDA/Hercules/EGA zostają przy 640x400; VGA ma ten sam mechanizm (`docs/emulation/pc-vga.md`: 12h 640x480, 10h 640x350). Zmiana rozmiaru idzie istniejącym mechanizmem widoku (`TryCopyPublishedFrame` odtwarza bitmapę, zrzut ekranu i `renderer_capture` zgłaszają rozmiar bieżącego obrazu).
 
 ## Pytania otwarte z TR: stan
 

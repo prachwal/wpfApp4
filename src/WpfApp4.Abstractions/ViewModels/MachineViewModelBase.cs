@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -378,6 +379,35 @@ public abstract partial class MachineViewModelBase : ViewModelBase, IDisposable
     }
 
     private void RunLoop(CancellationToken token)
+    {
+        // The default Windows timer tick is 15.6 ms: a wait for the rest of a 16.7 ms frame then takes 15-31 ms. 1 ms while the loop runs
+        // (PcVgaPerformanceBenchmarkTests (c): frame interval stdev 4.4 -> 0.6 ms, frames >2 ms off the 60 Hz grid 11% -> 0%); given back when it ends.
+        bool timerRaised = TimerResolution.timeBeginPeriod(1) == 0;
+        try
+        {
+            RunLoopCore(token);
+        }
+        finally
+        {
+            if (timerRaised)
+            {
+                _ = TimerResolution.timeEndPeriod(1);
+            }
+        }
+    }
+
+    private static class TimerResolution
+    {
+        [DllImport("winmm.dll")]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern uint timeBeginPeriod(uint period);
+
+        [DllImport("winmm.dll")]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern uint timeEndPeriod(uint period);
+    }
+
+    private void RunLoopCore(CancellationToken token)
     {
         try
         {

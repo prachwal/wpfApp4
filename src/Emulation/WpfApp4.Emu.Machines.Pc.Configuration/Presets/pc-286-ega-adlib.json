@@ -4,7 +4,7 @@
   "name": "286 (EGA, AdLib, HDD)",
   "boardKey": "ibm-pc-5170",
   "components": [
-    { "componentId": "fdc-hdc-at", "slotId": "slot1", "attachments": { "driveA": { "attachmentId": "floppy-525-12" }, "driveB": { "attachmentId": "floppy-35-144" }, "hd0": { "attachmentId": "hdd-image", "settings": { "image": "ibm-pc-5170/freedos-games-hdd-20mb.img", "writable": "true" } } } },
+    { "componentId": "fdc-hdc-at", "slotId": "slot1", "attachments": { "driveA": { "attachmentId": "floppy-525-12" }, "driveB": { "attachmentId": "floppy-35-144" }, "hd0": { "attachmentId": "hdd-image", "settings": { "image": "ibm-pc-5170/freedos-games-hdd-20mb.img", "writable": "true" } }, "hd1": { "attachmentId": "hdd-folder", "settings": { "path": "pc-286-ega-adlib/shared" } } } },
     { "componentId": "ega", "slotId": "slot7" },
     { "componentId": "multiio", "slotId": "slot8", "attachments": { "com": { "attachmentId": "serial-mouse" }, "lpt": { "attachmentId": "parallel-none" } } },
     { "componentId": "adlib", "slotId": "slot6" }

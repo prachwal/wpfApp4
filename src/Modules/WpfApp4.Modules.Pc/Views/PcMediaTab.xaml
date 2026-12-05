@@ -192,6 +192,26 @@
                     Content="{Binding Loc[Pc_HostFolderConsent]}"
                     IsChecked="{Binding HostFolderConsent, Mode=TwoWay}"
                     Margin="0,0,0,6" />
+          <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+            <Button AutomationProperties.AutomationId="PcHostFolderChooseButton"
+                    Content="{Binding Loc[Pc_HostFolder_Choose]}"
+                    Command="{Binding ChooseHostFolderCommand}"
+                    Margin="0,0,6,0" />
+            <TextBox AutomationProperties.AutomationId="PcHostFolderNewNameBox"
+                     Text="{Binding NewHostFolderName, UpdateSourceTrigger=PropertyChanged}"
+                     MinWidth="120"
+                     Margin="0,0,6,0" />
+            <Button AutomationProperties.AutomationId="PcHostFolderNewButton"
+                    Content="{Binding Loc[Pc_HostFolder_New]}"
+                    Command="{Binding NewHostFolderCommand}" />
+          </StackPanel>
+          <TextBlock AutomationProperties.AutomationId="PcHostFolderActionText"
+                     Text="{Binding HostFolderActionMessage}"
+                     FontSize="11"
+                     Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                     TextWrapping="Wrap"
+                     Visibility="{Binding HostFolderActionMessage, Converter={StaticResource StringToVis}}"
+                     Margin="0,0,0,4" />
           <TextBlock AutomationProperties.AutomationId="PcHostFolderStatusText"
                      Text="{Binding HostFolderStatusText}"
                      FontSize="11"
