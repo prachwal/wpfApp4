@@ -1,0 +1,12 @@
+mod:	@C:\PLAYER.EXE !:!\!.!
+imf:	@C:\PLAYER.EXE !:!\!.!
+wlf:	@C:\PLAYER.EXE !:!\!.!
+raw:	@C:\PLAYER.EXE !:!\!.!
+rad:	@C:\PLAYER.EXE !:!\!.!
+ras:	@C:\PLAYER.EXE !:!\!.!
+amd:	@C:\PLAYER.EXE !:!\!.!
+zip:	pkunzip -d !.!
+arj:	arj x -v -y !.!
+lzh:	lha x !.!
+asm:	tasm /w0/m9 !;
+	tlink /t !;

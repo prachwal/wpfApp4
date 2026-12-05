@@ -12,10 +12,9 @@ public sealed class Fpu387DosAcceptanceTests
     [DosExeFact("FPU387.EXE")]
     public void DosExecutable_ShouldPrint387OkAndExit()
     {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
-        while (root is not null && !File.Exists(Path.Combine(root.FullName, "tools", "pctest", "FPU387.EXE"))) root = root.Parent;
-        root.Should().NotBeNull();
-        var image = File.ReadAllBytes(Path.Combine(root!.FullName, "tools", "pctest", "FPU387.EXE"));
+        var path = DosExe.FindPath("FPU387.EXE");
+        path.Should().NotBeNull();
+        var image = File.ReadAllBytes(path!);
         BinaryPrimitives.ReadUInt16LittleEndian(image).Should().Be(0x5A4D);
         var headerBytes = BinaryPrimitives.ReadUInt16LittleEndian(image.AsSpan(8)) * 16;
         var moduleBytes = image.AsSpan(headerBytes).ToArray();

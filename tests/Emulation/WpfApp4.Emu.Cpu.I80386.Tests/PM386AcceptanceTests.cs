@@ -9,11 +9,9 @@ public sealed class PM386AcceptanceTests
     [DosExeFact("PM386.EXE")]
     public void Pm386DosExecutable_ShouldDisplayPm32OkAfterProtectedModeChecks()
     {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
-        while (root is not null && !File.Exists(Path.Combine(root.FullName, "tools", "pctest", "PM386.EXE"))) root = root.Parent;
-        root.Should().NotBeNull();
-        var path = Path.Combine(root!.FullName, "tools", "pctest", "PM386.EXE");
-        var image = File.ReadAllBytes(path);
+        var path = DosExe.FindPath("PM386.EXE");
+        path.Should().NotBeNull();
+        var image = File.ReadAllBytes(path!);
         image.Length.Should().BeGreaterThan(28);
         BinaryPrimitives.ReadUInt16LittleEndian(image).Should().Be(0x5A4D);
         var headerBytes = BinaryPrimitives.ReadUInt16LittleEndian(image.AsSpan(8)) * 16;

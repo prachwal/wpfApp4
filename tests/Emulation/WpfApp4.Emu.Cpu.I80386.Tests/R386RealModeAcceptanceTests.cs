@@ -11,10 +11,9 @@ public sealed class R386RealModeAcceptanceTests
     [DosExeFact("R386.EXE")]
     public void DosExecutable_ShouldPrint386OkAndExit()
     {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
-        while (root is not null && !File.Exists(Path.Combine(root.FullName, "tools", "pctest", "R386.EXE"))) root = root.Parent;
-        root.Should().NotBeNull();
-        var image = File.ReadAllBytes(Path.Combine(root!.FullName, "tools", "pctest", "R386.EXE"));
+        var path = DosExe.FindPath("R386.EXE");
+        path.Should().NotBeNull();
+        var image = File.ReadAllBytes(path!);
         BinaryPrimitives.ReadUInt16LittleEndian(image).Should().Be(0x5A4D);
         var headerBytes = BinaryPrimitives.ReadUInt16LittleEndian(image.AsSpan(8)) * 16;
         var moduleBytes = image.AsSpan(headerBytes).ToArray();

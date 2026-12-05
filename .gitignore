@@ -42,10 +42,15 @@ samples/
 
 __pycache__/
 
-# mcgatest build output (build.sh writes outside the repo by default)
-tools/mcgatest/out/
-
-# DOS test programs are built locally from the .ASM sources (tools/pctest/README.md)
-tools/pctest/*.EXE
-tools/pctest/*.exe
-tools/pctest/*.obj
+# DOS tools build output & binaries (only sources are tracked in git)
+artifacts/
+tools/dos/**/out/
+tools/dos/**/*.EXE
+tools/dos/**/*.exe
+tools/dos/**/*.COM
+tools/dos/**/*.com
+tools/dos/**/*.OBJ
+tools/dos/**/*.obj
+tools/dos/**/*.o
+tools/dos/**/*.err
+tools/dos/**/*.img

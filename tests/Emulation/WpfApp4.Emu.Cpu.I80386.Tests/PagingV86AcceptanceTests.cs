@@ -11,10 +11,9 @@ public sealed class PagingV86AcceptanceTests
     [InlineData("V86.EXE", "V86 OK")]
     public void DosExecutable_ShouldCompleteHeadlessAcceptanceProgram(string fileName, string expected)
     {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
-        while (root is not null && !File.Exists(Path.Combine(root.FullName, "tools", "pctest", fileName))) root = root.Parent;
-        root.Should().NotBeNull();
-        var image = File.ReadAllBytes(Path.Combine(root!.FullName, "tools", "pctest", fileName));
+        var path = DosExe.FindPath(fileName);
+        path.Should().NotBeNull();
+        var image = File.ReadAllBytes(path!);
         image.Length.Should().BeGreaterThan(28);
         BinaryPrimitives.ReadUInt16LittleEndian(image).Should().Be(0x5A4D);
         var headerBytes = BinaryPrimitives.ReadUInt16LittleEndian(image.AsSpan(8)) * 16;

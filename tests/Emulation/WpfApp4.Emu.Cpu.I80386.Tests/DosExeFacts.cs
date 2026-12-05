@@ -17,10 +17,20 @@ internal sealed class DosExeTheoryAttribute : TheoryAttribute
 
 internal static class DosExe
 {
-    public static string? MissingReason(string exe)
+    public static string? FindPath(string exe)
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-            if (File.Exists(Path.Combine(dir.FullName, "tools", "pctest", exe))) return null;
-        return $"tools/pctest/{exe} is not in the repo; build it from the .ASM source with Open Watcom (see tools/pctest/README.md).";
+        {
+            var dosPath = Path.Combine(dir.FullName, "tools", "dos", "pctest", exe);
+            if (File.Exists(dosPath)) return dosPath;
+            var legacyPath = Path.Combine(dir.FullName, "tools", "pctest", exe);
+            if (File.Exists(legacyPath)) return legacyPath;
+        }
+        return null;
     }
+
+    public static string? MissingReason(string exe) =>
+        FindPath(exe) is not null
+            ? null
+            : $"tools/dos/pctest/{exe} is not in the repo; build it from the .ASM source with Open Watcom (see tools/dos/pctest/README.md).";
 }
