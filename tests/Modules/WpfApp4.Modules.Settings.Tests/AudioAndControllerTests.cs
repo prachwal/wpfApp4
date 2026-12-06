@@ -125,9 +125,17 @@ public sealed class AudioAndControllerTests
             new("1", 1, "Headphones (USB DAC)", 2, false)
         ];
 
+        public List<AudioInputDeviceInfo> InputDevices { get; } =
+        [
+            new(IAudioDeviceService.DefaultDeviceId, -1, "System Default (Wave Mapper)", 1, true),
+            new("winmm-in:0", 0, "Microphone (USB)", 1, false)
+        ];
+
         public List<(string? DeviceId, int VolumePercent)> PlayedTones { get; } = [];
 
         public IReadOnlyList<AudioOutputDeviceInfo> GetOutputDevices() => Devices;
+
+        public IReadOnlyList<AudioInputDeviceInfo> GetInputDevices() => InputDevices;
 
         public Task PlayTestToneAsync(string? deviceId, int volumePercent, CancellationToken cancellationToken = default)
         {
@@ -180,11 +188,14 @@ public sealed class AudioAndControllerTests
 
         Assert.Equal(3, vm.AvailableAudioDevices.Count);
         Assert.Equal(IAudioDeviceService.DefaultDeviceId, vm.SelectedAudioDeviceId);
+        Assert.Equal(2, vm.AvailableAudioInputDevices.Count);
+        Assert.Equal(IAudioDeviceService.DefaultDeviceId, vm.SelectedAudioInputDeviceId);
         Assert.Equal(80, vm.AudioVolumePercent);
         Assert.False(vm.AudioMuted);
         Assert.False(vm.HasUnsavedChanges);
 
         vm.SelectedAudioDeviceId = "1";
+        vm.SelectedAudioInputDeviceId = "winmm-in:0";
         vm.AudioVolumePercent = 65;
         Assert.True(vm.HasUnsavedChanges);
 
@@ -199,12 +210,14 @@ public sealed class AudioAndControllerTests
 
         await vm.SaveCommand.ExecuteAsync(null);
         Assert.Equal("1", settingsService.Current.AudioDeviceId);
+        Assert.Equal("winmm-in:0", settingsService.Current.AudioInputDeviceId);
         Assert.Equal(65, settingsService.Current.AudioVolumePercent);
         Assert.True(settingsService.Current.AudioMuted);
         Assert.False(vm.HasUnsavedChanges);
 
         await vm.ResetDefaultsCommand.ExecuteAsync(null);
         Assert.Equal(IAudioDeviceService.DefaultDeviceId, vm.SelectedAudioDeviceId);
+        Assert.Equal(IAudioDeviceService.DefaultDeviceId, vm.SelectedAudioInputDeviceId);
         Assert.Equal(80, vm.AudioVolumePercent);
         Assert.False(vm.AudioMuted);
     }

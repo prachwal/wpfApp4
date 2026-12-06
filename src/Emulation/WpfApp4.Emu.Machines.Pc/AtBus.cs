@@ -630,7 +630,7 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
         for (var i = 0; i < registers.Length; i++) { crtc.Out(0, (byte)i); crtc.Out(1, registers[i]); }
     }
 
-    /// <summary>Kanał DMA Sound Blastera (8-bitowy, domyślnie 1): bajt z pamięci spod adresu kontrolera DMA AT.</summary>
+    /// <summary>Kanał DMA Sound Blastera (8-bitowy, domyślnie 1): transfer bajtu z lub do pamięci spod adresu kontrolera DMA AT.</summary>
     private sealed class AtSoundBlasterDma(AtBus bus, int channel) : ISoundBlasterDma
     {
         public bool ReadByte(out byte value, out bool terminalCount)
@@ -638,6 +638,13 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
             value = 0;
             if (!bus.Dma.TryNextAddress(channel, out var address, out terminalCount)) return false;
             value = bus.Read(address);
+            return true;
+        }
+
+        public bool WriteByte(byte value, out bool terminalCount)
+        {
+            if (!bus.Dma.TryNextAddress(channel, out var address, out terminalCount)) return false;
+            bus.Write(address, value);
             return true;
         }
     }

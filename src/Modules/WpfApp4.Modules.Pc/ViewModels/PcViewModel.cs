@@ -33,6 +33,7 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     private readonly ExpansionSet<PcViewModel> _expansions;
     private readonly IUserSettingsService _settings;
     private readonly WinMmPcmPlayer _audioPlayer;
+    private readonly WinMmPcmRecorder _audioRecorder;
     private readonly PcProfileMediaStore _profileMedia;
     private readonly INavigationService? _navigationService;
     private readonly IModuleCatalog? _moduleCatalog;
@@ -117,6 +118,7 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
 
         _expansions = new(this, PcExpansions.All, localizationService, InvalidateExpansions, () => Reset());
         _audioPlayer = new WinMmPcmPlayer(_session.ReadAudioSamples, PcEmulatorSession.AudioSampleRate, "PC-Audio");
+        _audioRecorder = new WinMmPcmRecorder(_session.WriteAudioInputSamples, PcEmulatorSession.AudioSampleRate, "PC-AudioIn");
         _settings.SettingsChanged += OnUserSettingsChanged;
         _session.ConfigurationChanged += OnSessionConfigurationChanged;
         localizationService.LanguageChanged += OnPcLanguageChanged;
@@ -225,14 +227,41 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         OnPropertyChanged(nameof(HasLptPrinter));
         OnPropertyChanged(nameof(IsAt));
         RebuildPcSummary();
+        if (_audioPlayer.IsRunning)
+        {
+            if (_session.HasSoundBlaster)
+            {
+                _audioRecorder.Start();
+            }
+            else
+            {
+                _audioRecorder.Stop();
+            }
+        }
+
         RefreshState(forceAll: true);
     }
 
-    protected override void StartAudio() => _audioPlayer.Start();
+    protected override void StartAudio()
+    {
+        _audioPlayer.Start();
+        if (_session.HasSoundBlaster)
+        {
+            _audioRecorder.Start();
+        }
+    }
 
-    protected override void StopAudio() => _audioPlayer.Stop();
+    protected override void StopAudio()
+    {
+        _audioPlayer.Stop();
+        _audioRecorder.Stop();
+    }
 
-    protected override void SetAudioPaused(bool paused) => _audioPlayer.SetPaused(paused);
+    protected override void SetAudioPaused(bool paused)
+    {
+        _audioPlayer.SetPaused(paused);
+        _audioRecorder.SetPaused(paused);
+    }
 
     /// <summary>Function keys F1–F10 go to the XT keyboard as make/break codes; other keys keep the text path.</summary>
     public bool HandleKeyDown(Key key, ModifierKeys modifiers)
@@ -654,8 +683,11 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
 
     private void OnUserSettingsChanged(object? sender, UserSettings settings) => SyncAudioFromSettings(settings);
 
-    private void SyncAudioFromSettings(UserSettings settings) =>
+    private void SyncAudioFromSettings(UserSettings settings)
+    {
         _audioPlayer.UpdateSettings(settings.AudioDeviceId, settings.AudioVolumePercent, settings.AudioMuted);
+        _audioRecorder.UpdateDevice(settings.AudioInputDeviceId);
+    }
 
     private void OnPcLanguageChanged(object? sender, CultureInfo culture)
     {
@@ -679,6 +711,7 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         base.OnDisposing();
         _ = _session.StopWavRecording();
         _audioPlayer.Dispose();
+        _audioRecorder.Dispose();
         _settings.SettingsChanged -= OnUserSettingsChanged;
         _session.ConfigurationChanged -= OnSessionConfigurationChanged;
         Loc.LanguageChanged -= OnPcLanguageChanged;

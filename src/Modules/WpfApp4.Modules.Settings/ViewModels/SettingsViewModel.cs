@@ -87,6 +87,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
         ];
 
         AvailableAudioDevices = _audioDeviceService.GetOutputDevices();
+        AvailableAudioInputDevices = _audioDeviceService.GetInputDevices();
         AvailableControllerSlots = [0, 1, 2, 3];
         AvailableTargetDevices = TargetDeviceProfileCatalog.All;
         ControllerProfiles =
@@ -144,6 +145,12 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty]
     public partial string SelectedAudioDeviceId { get; set; } = IAudioDeviceService.DefaultDeviceId;
+
+    [ObservableProperty]
+    public partial IReadOnlyList<AudioInputDeviceInfo> AvailableAudioInputDevices { get; set; } = [];
+
+    [ObservableProperty]
+    public partial string SelectedAudioInputDeviceId { get; set; } = IAudioDeviceService.DefaultDeviceId;
 
     [ObservableProperty]
     public partial int AudioVolumePercent { get; set; } = 80;
@@ -237,6 +244,15 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     }
 
     partial void OnSelectedAudioDeviceIdChanged(string value)
+    {
+        if (!_isSyncing)
+        {
+            ClearStatusFeedback();
+            UpdateDraftState();
+        }
+    }
+
+    partial void OnSelectedAudioInputDeviceIdChanged(string value)
     {
         if (!_isSyncing)
         {
@@ -381,6 +397,12 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
         {
             SelectedAudioDeviceId = IAudioDeviceService.DefaultDeviceId;
         }
+
+        AvailableAudioInputDevices = _audioDeviceService.GetInputDevices();
+        if (!AvailableAudioInputDevices.Any(d => string.Equals(d.Id, SelectedAudioInputDeviceId, StringComparison.Ordinal)))
+        {
+            SelectedAudioInputDeviceId = IAudioDeviceService.DefaultDeviceId;
+        }
     }
 
     [RelayCommand]
@@ -473,6 +495,9 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
         string audioDeviceId = string.IsNullOrWhiteSpace(SelectedAudioDeviceId)
             ? IAudioDeviceService.DefaultDeviceId
             : SelectedAudioDeviceId;
+        string audioInputDeviceId = string.IsNullOrWhiteSpace(SelectedAudioInputDeviceId)
+            ? IAudioDeviceService.DefaultDeviceId
+            : SelectedAudioInputDeviceId;
         int audioVolume = Math.Clamp(AudioVolumePercent, 0, 100);
         bool audioMuted = AudioMuted;
         string controllerProfileId = SelectedControllerProfile?.ProfileId ?? XboxControllerViewModel.Id;
@@ -493,6 +518,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
                 AutoSaveIntervalSeconds = autoSaveIntervalSeconds,
                 Language = language,
                 AudioDeviceId = audioDeviceId,
+                AudioInputDeviceId = audioInputDeviceId,
                 AudioVolumePercent = audioVolume,
                 AudioMuted = audioMuted,
                 ControllerProfileId = controllerProfileId,
@@ -618,6 +644,9 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
             SelectedAudioDeviceId = string.IsNullOrWhiteSpace(settings.AudioDeviceId)
                 ? IAudioDeviceService.DefaultDeviceId
                 : settings.AudioDeviceId;
+            SelectedAudioInputDeviceId = string.IsNullOrWhiteSpace(settings.AudioInputDeviceId)
+                ? IAudioDeviceService.DefaultDeviceId
+                : settings.AudioInputDeviceId;
             AudioVolumePercent = Math.Clamp(settings.AudioVolumePercent, 0, 100);
             AudioMuted = settings.AudioMuted;
             SelectedControllerSlotIndex = Math.Clamp(settings.ControllerSlotIndex, 0, IGamepadInputService.MaxSlots - 1);
@@ -672,6 +701,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
             || AutoSaveIntervalSeconds != saved.AutoSaveIntervalSeconds
             || !string.Equals(SelectedLanguage, saved.Language, StringComparison.Ordinal)
             || !string.Equals(SelectedAudioDeviceId, saved.AudioDeviceId, StringComparison.Ordinal)
+            || !string.Equals(SelectedAudioInputDeviceId, saved.AudioInputDeviceId, StringComparison.Ordinal)
             || AudioVolumePercent != saved.AudioVolumePercent
             || AudioMuted != saved.AudioMuted
             || !string.Equals(currentProfileId, saved.ControllerProfileId, StringComparison.OrdinalIgnoreCase)

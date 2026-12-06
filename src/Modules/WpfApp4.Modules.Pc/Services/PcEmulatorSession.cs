@@ -380,6 +380,10 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         return read;
     }
 
+    /// <summary>Forwards host PCM audio input samples (44.1 kHz, 16-bit mono) to the Sound Blaster ADC ring buffer.</summary>
+    public void WriteAudioInputSamples(ReadOnlySpan<short> samples) =>
+        (_build?.Built.Devices.GetValueOrDefault("sb") as SoundBlaster)?.WriteInputSamples(samples);
+
     /// <summary>Holds the joystick state (port 1 only) and applies it to the game port of the running machine.</summary>
     public void SetJoystick(JoystickButtons buttons)
     {

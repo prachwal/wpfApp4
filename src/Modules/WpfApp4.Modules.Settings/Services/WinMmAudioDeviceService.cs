@@ -56,6 +56,49 @@ public sealed class WinMmAudioDeviceService : IAudioDeviceService
         return devices;
     }
 
+    public IReadOnlyList<AudioInputDeviceInfo> GetInputDevices()
+    {
+        List<AudioInputDeviceInfo> devices =
+        [
+            new AudioInputDeviceInfo(
+                IAudioDeviceService.DefaultDeviceId,
+                -1,
+                "System Default (Wave Mapper)",
+                1,
+                IsDefault: true)
+        ];
+
+        uint count;
+        try
+        {
+            count = NativeMethods.waveInGetNumDevs();
+        }
+        catch (DllNotFoundException)
+        {
+            return devices;
+        }
+
+        uint structSize = (uint)Marshal.SizeOf<NativeMethods.WaveInCaps>();
+        for (uint i = 0; i < count; i++)
+        {
+            if (NativeMethods.waveInGetDevCaps(new UIntPtr(i), out NativeMethods.WaveInCaps caps, structSize) == 0)
+            {
+                string name = string.IsNullOrWhiteSpace(caps.ProductName)
+                    ? string.Create(CultureInfo.InvariantCulture, $"Audio Input #{i + 1}")
+                    : caps.ProductName.Trim();
+
+                devices.Add(new AudioInputDeviceInfo(
+                    string.Create(CultureInfo.InvariantCulture, $"winmm-in:{i}"),
+                    (int)i,
+                    name,
+                    Math.Max(1, (int)caps.Channels),
+                    IsDefault: false));
+            }
+        }
+
+        return devices;
+    }
+
     public Task PlayTestToneAsync(string? deviceId, int volumePercent, CancellationToken cancellationToken = default)
     {
         int clampedVolume = Math.Clamp(volumePercent, 0, 100);
@@ -184,6 +227,19 @@ public sealed class WinMmAudioDeviceService : IAudioDeviceService
             public uint Support;
         }
 
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        internal struct WaveInCaps
+        {
+            public ushort Mid;
+            public ushort Pid;
+            public uint DriverVersion;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+            public string ProductName;
+            public uint Formats;
+            public ushort Channels;
+            public ushort Reserved1;
+        }
+
         [StructLayout(LayoutKind.Sequential)]
         internal struct WaveFormatEx
         {
@@ -240,5 +296,13 @@ public sealed class WinMmAudioDeviceService : IAudioDeviceService
         [DllImport("winmm.dll")]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         internal static extern uint waveOutClose(nint hwo);
+
+        [DllImport("winmm.dll")]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern uint waveInGetNumDevs();
+
+        [DllImport("winmm.dll", CharSet = CharSet.Unicode)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+        internal static extern uint waveInGetDevCaps(UIntPtr uDeviceID, out WaveInCaps pwic, uint cbwic);
     }
 }

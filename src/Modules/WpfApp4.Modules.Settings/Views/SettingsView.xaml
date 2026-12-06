@@ -270,6 +270,17 @@
             </StackPanel>
           </controls:SettingRow>
 
+          <controls:SettingRow Title="{Binding Loc[Settings_AudioInputDeviceLabel]}"
+                               Description="{Binding Loc[Settings_AudioInputDeviceDescription]}"
+                               ShowDivider="True">
+            <ComboBox AutomationProperties.AutomationId="AudioInputDeviceComboBox"
+                      ItemsSource="{Binding AvailableAudioInputDevices}"
+                      DisplayMemberPath="Name"
+                      SelectedValuePath="Id"
+                      SelectedValue="{Binding SelectedAudioInputDeviceId, Mode=TwoWay}"
+                      Width="260" />
+          </controls:SettingRow>
+
           <controls:SettingRow Title="{Binding Loc[Settings_AudioVolumeLabel]}"
                                Description="{Binding Loc[Settings_AudioVolumeDescription]}"
                                ShowDivider="True">

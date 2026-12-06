@@ -682,6 +682,12 @@
   <data name="Settings_AudioDeviceDescription" xml:space="preserve">
     <value>Hardware device used by emulator sound synthesis.</value>
   </data>
+  <data name="Settings_AudioInputDeviceLabel" xml:space="preserve">
+    <value>Audio input device</value>
+  </data>
+  <data name="Settings_AudioInputDeviceDescription" xml:space="preserve">
+    <value>Microphone or line-in device mapped to Sound Blaster recording.</value>
+  </data>
   <data name="Settings_AudioRefreshButton" xml:space="preserve">
     <value>Refresh</value>
   </data>

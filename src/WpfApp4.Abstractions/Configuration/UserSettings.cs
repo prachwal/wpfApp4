@@ -43,6 +43,8 @@ public sealed record UserSettings
 
     public string AudioDeviceId { get; init; } = IAudioDeviceService.DefaultDeviceId;
 
+    public string AudioInputDeviceId { get; init; } = IAudioDeviceService.DefaultDeviceId;
+
     public int AudioVolumePercent { get; init; } = 80;
 
     public bool AudioMuted { get; init; }
@@ -116,6 +118,7 @@ public sealed record UserSettings
             && Equals(WindowPlacement, other.WindowPlacement)
             && IsNavigationPaneOpen == other.IsNavigationPaneOpen
             && string.Equals(AudioDeviceId, other.AudioDeviceId, StringComparison.Ordinal)
+            && string.Equals(AudioInputDeviceId, other.AudioInputDeviceId, StringComparison.Ordinal)
             && AudioVolumePercent == other.AudioVolumePercent
             && AudioMuted == other.AudioMuted
             && string.Equals(ControllerProfileId, other.ControllerProfileId, StringComparison.Ordinal)
@@ -210,6 +213,7 @@ public sealed record UserSettings
         hash.Add(WindowPlacement);
         hash.Add(IsNavigationPaneOpen);
         hash.Add(AudioDeviceId, StringComparer.Ordinal);
+        hash.Add(AudioInputDeviceId, StringComparer.Ordinal);
         hash.Add(AudioVolumePercent);
         hash.Add(AudioMuted);
         hash.Add(ControllerProfileId, StringComparer.Ordinal);

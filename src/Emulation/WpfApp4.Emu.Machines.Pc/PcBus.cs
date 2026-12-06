@@ -696,7 +696,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     }
 
     /// <summary>Kanał DMA 2 (FDC): bajt do/z pamięci pod adresem strony z portu 81h i adresem z 8237.</summary>
-    /// <summary>Kanał DMA Sound Blastera (1): bajt z pamięci pod adresem strony z portu 83h, adres i licznik jak w 8237 (wpf-app PcBus.cs:666).</summary>
+    /// <summary>Kanał DMA Sound Blastera (1): bajt z/do pamięci pod adresem strony z portu 83h, adres i licznik jak w 8237 (wpf-app PcBus.cs:666).</summary>
     private sealed class SoundBlasterDma(PcBus bus, int channel) : ISoundBlasterDma
     {
         public bool ReadByte(out byte value, out bool terminalCount)
@@ -704,6 +704,13 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
             value = 0;
             if (!bus._dma.TryNextAddress(channel, out var address, out terminalCount)) return false;
             value = bus.ReadMemory((uint)(bus._dmaPage[channel] << 16 | address));
+            return true;
+        }
+
+        public bool WriteByte(byte value, out bool terminalCount)
+        {
+            if (!bus._dma.TryNextAddress(channel, out var address, out terminalCount)) return false;
+            bus.WriteMemory((uint)(bus._dmaPage[channel] << 16 | address), value);
             return true;
         }
     }
