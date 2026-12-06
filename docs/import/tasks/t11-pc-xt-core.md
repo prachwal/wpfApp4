@@ -9,15 +9,15 @@ BIOS domyślny GLaBIOS (GPLv3): przed dołączeniem czegokolwiek sprawdzić lice
 
 ## Rozpoznanie
 
-- [x] **T11.01** Przeczytany kod i testy źródłowe; zależności przypisane do istniejących typów w wpfApp4 (nic nie powielamy). — _dowód: docs/import/T11-core.md: rozpoznanie, co przeniesiono i co już istnieje (FDC765, FloppyDrive, CRTC, Runtime, Cpu8086 użyte ponownie)._
+- [x] **T11.01** Przeczytany kod i testy źródłowe; zależności przypisane do istniejących typów w wpfApp4 (nic nie powielamy). — _dowód: docs/import/t11-core.md: rozpoznanie, co przeniesiono i co już istnieje (FDC765, FloppyDrive, CRTC, Runtime, Cpu8086 użyte ponownie)._
 - [x] **T11.02** `import_drift` przejrzany dla współdzielonych projektów, których używa zadanie. Żaden różniący się plik nie jest nadpisywany wersją z wpf-app. — _dowód: import_drift przejrzany; Abstractions, Runtime, Cpu.I8086, Devices.C64 niezmienione._
-- [x] **T11.03** Lista potrzebnych ROM-ów z rozmiarem i CRC32; pliki tylko lokalnie w `roms/`. Brak ROM-u lub praw do niego zapisany jako blokada. — _dowód: T11-core.md: glabios.rom 8192 B CRC32 D92D7981, glabios-emu.rom 8192 B CRC32 8D3DB8F5; tylko lokalnie w roms/ (gitignore), git status bez ROM-ów; GLaBIOS GPLv3 zanotowane; 40K i Cassette BASIC bez plików (blokada)._
+- [x] **T11.03** Lista potrzebnych ROM-ów z rozmiarem i CRC32; pliki tylko lokalnie w `roms/`. Brak ROM-u lub praw do niego zapisany jako blokada. — _dowód: t11-core.md: glabios.rom 8192 B CRC32 D92D7981, glabios-emu.rom 8192 B CRC32 8D3DB8F5; tylko lokalnie w roms/ (gitignore), git status bez ROM-ów; GLaBIOS GPLv3 zanotowane; 40K i Cassette BASIC bez plików (blokada)._
 
 ## Rdzeń
 
 - [x] **T11.04** Rdzeń PC XT przeniesiony do `src/Emulation/` (namespace `WpfApp4.*`), dodany do `WpfApp4.slnx`; wersje pakietów tylko w `Directory.Packages.props`. — _dowód: Projekty Emu.Devices.Pc i Emu.Machines.Pc w src/Emulation, w WpfApp4.slnx, pakiety bez zmian w Directory.Packages.props; build 0/0._
 - [x] **T11.05** Zmiany w projektach współdzielonych są tylko dodające, w osobnym commicie, a testy wszystkich maszyn z nich korzystających pozostają zielone. — _dowód: Odstępstwo zaakceptowane przez właściciela (2026-12-03): wspólna zmiana MediaFileVersion trafiła do commita f727293 razem z rdzeniem PC; zmiany w Fdc765 (IsBusy, CaptureState, RestoreState) są tylko dodające; testy wszystkich maszyn zielone w import_verify._
-- [x] **T11.06** Testy źródłowe przeniesione do `tests/` w xUnit; pominięte testy wypisane z powodem. — _dowód: Testy rdzenia w tests/Emulation (Devices.Pc 82, Machines.Pc 44); pominięte/nieprzeniesione testy z powodami w docs/import/T11-core.md §3 (wymagają COM/LPT, EGA/VGA, Covox/SB, CreateTestBios)._
+- [x] **T11.06** Testy źródłowe przeniesione do `tests/` w xUnit; pominięte testy wypisane z powodem. — _dowód: Testy rdzenia w tests/Emulation (Devices.Pc 82, Machines.Pc 44); pominięte/nieprzeniesione testy z powodami w docs/import/t11-core.md §3 (wymagają COM/LPT, EGA/VGA, Covox/SB, CreateTestBios)._
 - [x] **T11.07** Test na prawdziwym ROM-ie: boot do znaku zachęty i polecenie z wynikiem; pomija się, gdy pliku brak. — _dowód: PcDosBootTests: GLaBIOS + PC DOS 3.30 (lokalny obraz 360K) startuje do A>, wpisanie VER daje 'Version 3.30'; test pomija się bez ROM-u lub obrazu; przechodzi w ok. 3 s (Machines.Pc.Tests 63/63)._
 - [x] **T11.08** (bramka) `import_verify` zielone po przeniesieniu rdzenia (przed pracą nad UI). — _dowód: import_verify zielone na stanie z modułem Pc: build 0/0, testy bez niepowodzeń, checklista 14 maszyn OK, ROM-y OK._
 

@@ -1,7 +1,7 @@
 # T13 · Demonstracje układów: rozpoznanie i zakres
 
 Status: rozpoznanie (T13.01–T13.03). Bez przenoszenia kodu. Źródło: `..\wpf-app` (tylko odczyt).
-Zadanie: [tasks/T13-chip-demos.md](tasks/T13-chip-demos.md).
+Zadanie: [tasks/t13-chip-demos.md](tasks/t13-chip-demos.md).
 
 ---
 
@@ -231,7 +231,7 @@ Kolejność etapu 3 wg ryzyka: IBM PC prostsze → AY/OPL2 → C64 → Atari →
 - Przeczytano dokumenty wpf-app `docs/ui/chip-demos-plan.md` i `docs/ui/chip-demos-redesign.md` (nagłówki). Zgodnie z nimi rodzina demonstracji wynika z `Capabilities`; plan opisuje 67 dem i starszą strukturę katalogów.
 - Nie uruchamiano testów wpf-app ani nie kompilowano niczego. Liczba 71 demonstracji jest policzona ręcznie z katalogu, nie z uruchomienia.
 - Nie sprawdzono szczegółowo każdej różnicy w driftach (tylko nazwy plików). Różnice w API trzeba sprawdzić w T13.12 i przy każdej rodzinie.
-- Nie zaznaczano checklisty w `tasks/T13-chip-demos.md`; to zrobi właściciel albo osobny krok.
+- Nie zaznaczano checklisty w `tasks/t13-chip-demos.md`; to zrobi właściciel albo osobny krok.
 
 ## Decyzje właściciela (2026-12-03)
 
@@ -250,7 +250,7 @@ Kolejność etapu 3 wg ryzyka: IBM PC prostsze → AY/OPL2 → C64 → Atari →
 - Różnice względem wpf-app: tylko przestrzenie nazw (`WpfApp.Emu.*` → `WpfApp4.Emu.*`; `Devices.Pia6820` → `Devices.Pia` zgodnie z wpfApp4). Sygnatury używanych metod `Pit8253`, `Ppi8255`, `PcSpeaker`, `Via6522`, `Pia6820`, `PcmRing` zgodne z wpfApp4 (kompilacja bez poprawek API). Drift plików tych układów nie wpływa na demonstracje etapu 1, ale testy zgodności T13.05 (`import_verify`) jeszcze nie były uruchomione.
 - Testy: 51 zaliczonych, 0 niezaliczonych, 18 pominiętych z powodem w `Skip`: testy zależne od demonstracji etapu 3 (`Pic8259IrqChainDemo`, `Via6522ShiftHandshakeDemo`, `Pia6820LinkDemo`, `SidVoicesDemo`, `Crtc6545Demo`, `PetCrtc80Demo`, `Acia6551Demo`, `Cpu6809AluDemo`, `AyEnvelopesDemo`) oraz testy rodziny na pełnym katalogu (liczby grafik i dźwięku). Asercje nie zostały osłabione.
 - Zasada perf: markery `perf-reviewed 2026-12-03` na `ChipHarness.Run`, `SampleProbes` i `ChipDemo.EmitSample` (kod przeniesiony bez zmian w pętli; bez pomiaru).
-- Nie zrobione w tym kroku: bramka `import_verify` (T13.05), moduł UI (T13.06), kontrakt MCP (T13.07). Checklista w `tasks/T13-chip-demos.md` nie była zmieniana.
+- Nie zrobione w tym kroku: bramka `import_verify` (T13.05), moduł UI (T13.06), kontrakt MCP (T13.07). Checklista w `tasks/t13-chip-demos.md` nie była zmieniana.
 - Odstępstwa kodu od wpf-app (poza przestrzeniami nazw): `ChipCatalog` i `ChipDemoCatalog` ograniczone do etapu 1; w `ChipDemo` `ValuesFor` zwraca `Dictionary` i `ScenarioId` bez `FirstOrDefault` (poprawki analizatorów CA1859/CA1826, bez zmiany zachowania).
 
 ---

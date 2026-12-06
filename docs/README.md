@@ -1,0 +1,26 @@
+# Dokumentacja WpfApp4
+
+Dokumentacja jest podzielona według celu: orientacja w projekcie, działające funkcje emulacji, śledzenie migracji oraz materiały rozwojowe.
+
+## Mapa
+
+| Obszar | Zawartość | Punkt wejścia |
+|---|---|---|
+| Architektura | Warstwy, projekty i zależności rozwiązania | [architecture.md](architecture.md) |
+| Emulacja | Inwentarz maszyn, sprzęt, urządzenia, nośniki, sieć i zgodność | [machines-roadmap.md](emulation/machines-roadmap.md) |
+| Migracja | Audyty i zadania przenoszenia funkcji z poprzedniego repozytorium | [import/README.md](import/README.md) |
+| Rozwój | Specyfikacje i plany implementacji | [development/](development/) |
+| Wzorce dokumentów | Minimalny szablon i reguły utrzymania | [documentation-standard.md](documentation-standard.md) |
+| Audyt i plan porządkowania | Zakres obecnych treści i brakujące działy | [documentation-audit.md](documentation-audit.md) |
+| MCP | Porównanie tematów dokumentacji z interfejsem runtime MCP | [mcp-coverage.md](mcp-coverage.md) |
+
+## Dokumenty emulacji
+
+- Dokumentacja funkcji i urządzeń pozostaje w `emulation/` i jest grupowana według tematu, np. [drukarki](emulation/printers.md), [sieć](emulation/ne2000.md) i [szeregowy BBS](emulation/serial-bbs.md).
+- Projekty techniczne opisujące konkretną funkcję pozostają obok jej dokumentacji i są wyraźnie oznaczone jako projekty.
+- Plany implementacji są w [emulation/plans/](emulation/plans/), w tym [plan drukarek](emulation/plans/printers/README.md).
+- Inwentarz i checklisty pozostają bezpośrednio w `emulation/`, ponieważ są wspólnym indeksem dla wielu maszyn.
+
+## Zasada utrzymania
+
+Przy dodawaniu dokumentu wybierz jeden obszar z mapy i zastosuj [standard dokumentacji](documentation-standard.md). Dokumentacja opisująca zachowanie produktu powinna wskazywać interfejs MCP, jeśli istnieje; braki i ograniczenia są rejestrowane w macierzy MCP.

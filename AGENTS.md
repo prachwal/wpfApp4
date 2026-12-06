@@ -39,7 +39,7 @@
 - **Versioning & Tests**: Global MSBuild version overrides (`-p:AppVersion=X.Y.Z`) in `Directory.Build.props` (`IAppVersionProvider`); `xUnit` test assemblies aligned 1:1 in `tests/` (`WpfApp4.Tests`, `WpfApp4.Abstractions.Tests`) and `tests/Modules/` (`WpfApp4.Modules.*.Tests`).
 
 ## Architecture Map & Working Mode
-- Map of layers, projects and where to look: `docs/architecture.md` (read first on any non-trivial task; update it when a layer or mechanism changes). Dependencies go only downward: app → modules → `WpfApp4.Abstractions` → `src/Emulation` (no WPF there).
+- Documentation entry point and structure: `docs/README.md`; follow `docs/documentation-standard.md` when adding or changing docs. Validate links with `pwsh -NoProfile -File scripts/validate-docs.ps1`. Map of layers, projects and where to look: `docs/architecture.md` (read first on any non-trivial task; update it when a layer or mechanism changes). Dependencies go only downward: app → modules → `WpfApp4.Abstractions` → `src/Emulation` (no WPF there).
 - Do not invent per-machine plumbing. Removable devices go through `ExpansionDefinition`/`ExpansionSet` (`docs/emulation/declarative-extensions-design.md`); PC cards, slots and resources through the card layer (`docs/emulation/card-resource-layer-design.md`). New MCP-visible behaviour is derived from these catalogs, not hand-written per machine.
 - x86 import is tracked by the `wpfapp4-import` MCP server (`import_next`, `import_task`, `import_check`, `import_verify`); never overwrite files that `import_drift` shows as different.
 - Roles: the user sets concept and direction and decides; the assistant plans, delegates and verifies. Delegate implementation to a cheaper model (Haiku), then build, run tests and check in the running app via MCP before reporting. Report plainly, without jargon, and say what was verified and what was not. Do not commit or push unless asked.
@@ -67,6 +67,7 @@ When a change touches an emulated machine (`src/Emulation/WpfApp4.Emu.Machines.*
 1. Update `docs/emulation/machine-capabilities-checklist.json` and the tables in `docs/emulation/machines-roadmap.md` for anything that changed: machines, profile IDs, media formats, capabilities.
 2. Verify each claim against the code (profiles: `AvailableProfileIds`; media: file dialog filters and load methods). Never mark a capability `implemented` without finding it. Otherwise use `partial`, `missing` or `n/a` (see `statusValues`) and describe gaps in `platformSpecificTodo`.
 3. `EmulationChecklistTests` (`tests/WpfApp4.Tests`) checks machine IDs, profile IDs, joystick status and cartridge formats against the MCP contracts, and runs the script's `validate`. All other fields need the manual check above. If it fails, fix the checklist or the module; do not weaken the test.
+4. Update the matching feature documentation and `docs/mcp-coverage.md` if its MCP surface changed, following `docs/documentation-standard.md`.
 
 **Use the script instead of hand-editing statuses** (`pwsh -File scripts/emulation-checklist.ps1 <action>`):
 - Start design work with `report [-Machine <id>]`: it lists every gap and `platformSpecificTodo`.

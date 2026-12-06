@@ -1,6 +1,6 @@
 # Przegląd bezpieczeństwa sieci emulowanych maszyn (hub i SLIRP)
 
-Stan: **zatwierdzony przez właściciela 2026-12-04 i wykonany** (etap 5 zadania T16, `docs/import/T16-pc386.md` §11): hub `net-hub` i własny SLIRP `net-slirp` są w kodzie za zgodą w panelu; decyzje właściciela i odstępstwa od tego projektu są w §11, przegląd kodu z wpf-app w §12. Treść §1-§10 to projekt sprzed kodu, zostawiona bez zmian. Opis karty: [ne2000.md](ne2000.md).
+Stan: **zatwierdzony przez właściciela 2026-12-04 i wykonany** (etap 5 zadania T16, `docs/import/t16-pc386.md` §11): hub `net-hub` i własny SLIRP `net-slirp` są w kodzie za zgodą w panelu; decyzje właściciela i odstępstwa od tego projektu są w §11, przegląd kodu z wpf-app w §12. Treść §1-§10 to projekt sprzed kodu, zostawiona bez zmian. Opis karty: [ne2000.md](ne2000.md).
 
 ## 1. Co chcemy dodać
 
@@ -125,7 +125,7 @@ Jedna klasa `HostNetworkGate` (rozszerzenie `HostNetworkPolicy`), jedyne miejsce
 
 ## 10. Czego ten dokument nie sprawdza
 
-- Kodu SLIRP z wpf-app nie czytałem szczegółowo przy pisaniu (rozmiary i brak P/Invoke wzięte z `T16-pc386.md`); ocena jego jakości to punkt 10 pytań.
+- Kodu SLIRP z wpf-app nie czytałem szczegółowo przy pisaniu (rozmiary i brak P/Invoke wzięte z `t16-pc386.md`); ocena jego jakości to punkt 10 pytań.
 - Wartości limitów są propozycją, nie pomiarem; do potwierdzenia na NE2000 (ISA, ok. 10 Mb/s).
 - Zachowanie systemu operacyjnego przy wielu gniazdach i zapory Windows nie były testowane.
 
@@ -158,8 +158,8 @@ Co jest w kodzie (`src/Emulation/WpfApp4.Emu.Devices.Network`):
 6. DNS rebinding: `HostNetworkGateTests` i `SlirpTests` (nazwa -> adres prywatny/loopback = NXDOMAIN, jedno wywołanie resolvera).
 7. Hub: dwie kopie, brak echa, zalew nie blokuje drugiego portu, zła długość, limit ramek/s.
 8. E2E na pętli: TCP i UDP z lokalnym serwerem w teście z `AllowLocalTargets=true`; ten sam ruch bez wyjątku kończy się odmową bez gniazda. Pełny scenariusz gościa z NE2000 (DHCP, DNS, połączenie z prawdziwego programu 386) **nie** jest testowany; DHCP, DNS, ARP i ping do bramy są testowane ramkami budowanymi w teście.
-9. Wydajność: `AtBusPerformanceTests` bez zmian w granicach szumu (`docs/import/T16-pc386.md` §11). Przepustowość SLIRP i alokacje na pakiet: **nie** mierzone.
-10. Aplikacja z MCP: patrz `docs/import/T16-pc386.md` §11 (co sprawdzono żywo, co nie).
+9. Wydajność: `AtBusPerformanceTests` bez zmian w granicach szumu (`docs/import/t16-pc386.md` §11). Przepustowość SLIRP i alokacje na pakiet: **nie** mierzone.
+10. Aplikacja z MCP: patrz `docs/import/t16-pc386.md` §11 (co sprawdzono żywo, co nie).
 
 ## 12. Przegląd kodu wpf-app (SLIRP przed przeniesieniem)
 

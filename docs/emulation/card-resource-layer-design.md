@@ -1,6 +1,6 @@
 # Warstwa kart i zasobów (PC/ISA/MCA) — projekt
 
-Status: **projekt, nic nie zaimplementowano**. Dotyczy importu T10-T17 (`docs/import/tasks/T1*.md`) i integracji z
+Status: **projekt, nic nie zaimplementowano**. Dotyczy importu T10-T17 (`docs/import/tasks/t1*.md`) i integracji z
 `ExpansionSet` (`declarative-extensions-design.md`). Numery linii sprawdzone na `a968680` i drzewie roboczym z pilotem
 MSX. Ścieżki `wpf-app` są względne wobec `..\wpf-app` (repozytorium referencyjne, tylko do odczytu).
 

@@ -1,7 +1,7 @@
 # T14 · IBM PC/AT 5170: rdzeń 80286 (etap 1)
 
 Status: **rdzeń CPU 80286 przeniesiony, zbudowany i przetestowany** (tryb rzeczywisty i chroniony). Nie zrobiono
-magistrali AT, maszyny, modułu, UI ani MCP (etapy 2+). Punkty w `docs/import/tasks/T14-pc-at.md` nie są odhaczone
+magistrali AT, maszyny, modułu, UI ani MCP (etapy 2+). Punkty w `docs/import/tasks/t14-pc-at.md` nie są odhaczone
 (robi je użytkownik, `import_check`).
 
 ## 1. Rozpoznanie (T14.01–T14.03)

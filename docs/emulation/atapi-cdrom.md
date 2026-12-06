@@ -6,7 +6,7 @@ Napęd CD-ROM ATAPI na drugim kanale IDE (master): porty 170h-177h i 376h, IRQ 1
 
 Tylko Generic PC 386 i tylko gdy konfiguracja ma `cdrom-image` na złączu `cd0` karty `fdc-hdc-at` (preset `generic-pc-386` ma; profil podstawowy `pc386-vga` nie ma). Dodanie napędu przez MCP: `machine_configure` `attach` (`cd0`, `cdrom-image`), potem `apply` (jedyny reset; bez niego pracująca maszyna zostaje z napędami, z którymi ją zbudowano, a `cdrom_insert` zwraca `success: false`). Inne płyty z `cd0` nadal odrzucają start luką `cdrom`.
 
-Wyłączony napęd nic nie kosztuje: `AtBus.CdController` jest `null`, porty 170h-177h/376h czytają się jak dotąd (FFh), a w `In`/`Out`/`Advance` dochodzi jedno porównanie z `null` (pomiar w T16-pc386.md, etap 3).
+Wyłączony napęd nic nie kosztuje: `AtBus.CdController` jest `null`, porty 170h-177h/376h czytają się jak dotąd (FFh), a w `In`/`Out`/`Advance` dochodzi jedno porównanie z `null` (pomiar w t16-pc386.md, etap 3).
 
 ## Źródła
 

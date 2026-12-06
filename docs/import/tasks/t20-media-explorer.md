@@ -19,7 +19,7 @@ Braki potwierdzone przeszukaniem kodu wpfApp4 w T00.06; ścieżki źródłowe s�
 
 - [x] **T20.06** Nowe funkcje widoczne i sterowalne przez MCP aplikacji, z kontraktem w `WpfApp4.Abstractions`. — _dowód: Narzędzie MCP media_browser, kontrakt IMediaBrowserController w MediaBrowserContracts.cs oraz IEmulatorProgramDiskController w EmulatorExtensionContracts.cs._
 - [x] **T20.07** MVVM bez code-behind, `DynamicResource`, napisy en-US i pl-PL; testy nowych ViewModeli i serwisów. — _dowód: Bez code-behind, DynamicResource, napisy en-US i pl-PL; 17 nowych testów MediaBrowserControllerTests. Build 0/0._
-- [x] **T20.08** Checklista maszyn i roadmapa zaktualizowane, jeśli zadanie dotyczy maszyny. — _dowód: Przeglądarka nośników nie zmienia zdolności maszyn; kontrakt montowania PRG w C64 (IEmulatorProgramDiskController) opisany w docs/import/T20-media.md; validate OK._
+- [x] **T20.08** Checklista maszyn i roadmapa zaktualizowane, jeśli zadanie dotyczy maszyny. — _dowód: Przeglądarka nośników nie zmienia zdolności maszyn; kontrakt montowania PRG w C64 (IEmulatorProgramDiskController) opisany w docs/import/t20-media.md; validate OK._
 - [x] **T20.09** (bramka) `import_verify` zielone na końcowym stanie. — _dowód: import_verify zielone po ostatniej zmianie kodu: build 0/0, wszystkie testy, checklista, ROM-y OK._
 - [x] **T20.10** Regresja: `tools/import-mcp/smoke.py` i porównanie zrzutów ze wzorcem T00. — _dowód: smoke.py po zmianach T20: 14 maszyn startuje, kod 0._
 - [x] **T20.11** Osobny commit (lub kilka, po jednej funkcji) bez plików z `roms/`. — _dowód: Commit c1ba7a1 (wspólny z T19 i T21), bez plików z roms/._

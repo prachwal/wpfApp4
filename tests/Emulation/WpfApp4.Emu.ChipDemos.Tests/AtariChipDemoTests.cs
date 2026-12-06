@@ -33,7 +33,7 @@ public sealed class AtariChipDemoTests
 
     // Pominięty: paleta GTIA w wpfApp4 (AtariPalette: Gray() i wzór YIQ) różni się od wpf-app. Dla trybu GTIA 9
     // ramka ma 4 kolory zamiast 16, więc oczekiwana liczba kolorów z wpf-app nie pasuje. Asercji nie zmieniano.
-    // Do przywrócenia po ustaleniu, która paleta jest właściwa (docs/import/T13-chipdemos.md, sekcja 12).
+    // Do przywrócenia po ustaleniu, która paleta jest właściwa (docs/import/t13-chipdemos.md, sekcja 12).
     [Fact(Skip = "Paleta GTIA w wpfApp4 różni się od wpf-app: tryb GTIA 9 daje 4 kolory, nie 16 (T13.12).")]
     public void GtiaModeChoiceUpdatesFrameAndSurvivesReset()
     {

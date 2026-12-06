@@ -173,5 +173,5 @@ nowe klucze: `Pc_Com1Required`, `Pc_LptCovoxConflict`, `Pc_Error_NoCassette` (ob
   na żywo nie są potwierdzone; sprawdzono je testami na poziomie sesji i maszyny.
 - Testy używają pustego BIOS-u (HLT), nie GLaBIOS-u z programem obsługującym COM1 czy LPT1; brak testu z prawdziwym programem.
 - Nie sprawdzono kaset z prawdziwymi nagraniami (poza syntetycznym WAV-em z testu); TAP/CDT nie są w tym kroku.
-- Nie odhaczono `T12.05`, `T12.06` w `docs/import/tasks/T12-pc-xt-peripherals.md` ani `import_check` (robi użytkownik).
+- Nie odhaczono `T12.05`, `T12.06` w `docs/import/tasks/t12-pc-xt-peripherals.md` ani `import_check` (robi użytkownik).
 - Nie zrobiono `T12.07` (sprawdzenie w działającej aplikacji), `T12.09`, `T12.10`.

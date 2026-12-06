@@ -9,9 +9,9 @@ Ma sens dopiero po PC.
 
 ## Rozpoznanie
 
-- [x] **T17.01** Przeczytany kod i testy źródłowe; spisane, co wpfApp4 już ma i czego nie przenosimy. — _dowód: docs/import/T17-configurator.md: opisane co robi projektant, co wpfApp4 już ma (kontrakty, walidator, plik z limitami, katalogi 9 płyt/kart, 18 presetów w tym 5 PS/2) a czego brak (PcHardwareMapper, BoardSwitches, sklep profili, kontroler, machine_configure, okno projektanta); błąd ścieżki ConfigurationsDirectory wskazującej na katalog wpf-app odnotowany._
+- [x] **T17.01** Przeczytany kod i testy źródłowe; spisane, co wpfApp4 już ma i czego nie przenosimy. — _dowód: docs/import/t17-configurator.md: opisane co robi projektant, co wpfApp4 już ma (kontrakty, walidator, plik z limitami, katalogi 9 płyt/kart, 18 presetów w tym 5 PS/2) a czego brak (PcHardwareMapper, BoardSwitches, sklep profili, kontroler, machine_configure, okno projektanta); błąd ścieżki ConfigurationsDirectory wskazującej na katalog wpf-app odnotowany._
 - [x] **T17.02** `import_drift` przejrzany dla współdzielonych projektów; różniących się plików nie nadpisujemy. — _dowód: import_drift: Emu.Abstractions 37 identycznych, 6 różnych, 9 tylko w wpfApp4; cztery różne to pliki konfiguracji (MachineConfigurationContracts, ConfigurationValidator, ConfigurationFile, PlacedSettings) - nie nadpisujemy; EmulationContracts.cs i MediaContracts.cs też różne._
-- [x] **T17.03** Zakres pierwszej wersji spisany w tym pliku i zaakceptowany przez właściciela. — _dowód: Zakres i plan etapowy A-E w docs/import/T17-configurator.md, zaakceptowany przez właściciela w panelu pytań 2026-12-04 (MCP przed oknem, id od nowa, hdd-folder od razu z zabezpieczeniami, katalog+settings); zapis w sekcji Decyzje właściciela, commit w repo._
+- [x] **T17.03** Zakres pierwszej wersji spisany w tym pliku i zaakceptowany przez właściciela. — _dowód: Zakres i plan etapowy A-E w docs/import/t17-configurator.md, zaakceptowany przez właściciela w panelu pytań 2026-12-04 (MCP przed oknem, id od nowa, hdd-folder od razu z zabezpieczeniami, katalog+settings); zapis w sekcji Decyzje właściciela, commit w repo._
 
 ## Implementacja
 
@@ -24,7 +24,7 @@ Ma sens dopiero po PC.
 
 - [x] **T17.08** W działającej aplikacji przez MCP sprawdzona funkcja i regresja pozostałych modułów. — _dowód: Na żywo przez MCP i UI: strona Konfigurator (dodanie kart, zworka, konflikty, apply odrzucony z komunikatem), machine_configure get/set/apply/save/load/list/delete na nowej kopii pc, plik z '..\' odrzucony. Regresja: smoke.py - wszystkie 14 maszyn startuje z niepustym zrzutem (c64, amstrad, msx, zxspectrum, kaypro, atari800, console6502, apple1, cpm, trs80, vic20, plus4, pet, pc/pc5150-cga); ustawienia przywrócone (diff 0). Nie sprawdzone na żywo: Revert, zapis/odczyt biblioteki z okna, dialogi importu/eksportu, udany apply z bootem._
 - [x] **T17.09** (bramka) `import_verify` zielone na końcowym stanie. — _dowód: import_verify zielone na końcowym stanie po etapie D (commit 308c1ee): build 0 ostrzeżeń i 0 błędów, wszystkie projekty testów bez niepowodzeń, checklista 14 maszyn OK, brak ROM-ów w gicie._
-- [x] **T17.10** Dokumentacja zaktualizowana; osobny commit tylko z tym zadaniem. — _dowód: Dokumentacja: docs/import/T17-configurator.md (rozpoznanie, decyzje, Etapy A-D z tabelą okno-MCP), docs/architecture.md (wiersze konfiguracji, mapper, moduł Configurator), AGENTS.md (narzędzie machine_configure); osobnego commita tylko z dokumentacją nie było, dokumentacja szła z kodem etapów (0b3fc9c, e4d08f3, 40f674e, 0a3f87d, 308c1ee)._
+- [x] **T17.10** Dokumentacja zaktualizowana; osobny commit tylko z tym zadaniem. — _dowód: Dokumentacja: docs/import/t17-configurator.md (rozpoznanie, decyzje, Etapy A-D z tabelą okno-MCP), docs/architecture.md (wiersze konfiguracji, mapper, moduł Configurator), AGENTS.md (narzędzie machine_configure); osobnego commita tylko z dokumentacją nie było, dokumentacja szła z kodem etapów (0b3fc9c, e4d08f3, 40f674e, 0a3f87d, 308c1ee)._
 
 ## Specyficzne
 

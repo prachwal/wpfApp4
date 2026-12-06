@@ -6,7 +6,7 @@
 
 **Architecture:** `MachineViewModelBase` grows in partial files (`.Screen.cs`, `.Recording.cs`, `.Debugging.cs`, `.States.cs`). A machine keeps only what its hardware needs, expressed as hooks. `RasterMachineViewModel` uses the same members.
 
-**Spec:** `docs/superpowers/specs/2026-11-30-machine-base-design.md` (stage 2).
+**Spec:** `docs/development/specs/2026-11-30-machine-base-design.md` (stage 2).
 
 ## Global Constraints
 - Refactor. **Behaviour must not change**, except where a task says so explicitly. No XAML edits: every bound property and command name stays (`ScreenImage`, `ShowScanlines`, `EnableFrameBlending`, `PhosphorMode`, `IsRecordingWav`, `ShowDebugger`, `HasQuickSave`, `ToggleWavRecordingCommand`, `CaptureScreenshotCommand`, `QuickSaveCommand`, `QuickLoadCommand`, `SaveStateFileCommand`, `LoadStateFileCommand`).

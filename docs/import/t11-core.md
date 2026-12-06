@@ -147,7 +147,7 @@ Zmiany tej sesji (`SetKey`, mapowanie klawiszy, wybór formatu stacji) nie są w
 
 ## 7. Audit otwartych punktów T11 (stan na 2026-12-03, bez odhaczania)
 
-Wszystkie punkty są w `docs/import/tasks/T11-pc-xt-core.md`; odhaczanie zostaje po stronie użytkownika.
+Wszystkie punkty są w `docs/import/tasks/t11-pc-xt-core.md`; odhaczanie zostaje po stronie użytkownika.
 
 | Punkt | Ocena | Dowód (plik) |
 |---|---|---|

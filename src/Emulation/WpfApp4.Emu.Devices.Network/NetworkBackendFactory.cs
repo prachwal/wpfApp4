@@ -58,7 +58,7 @@ public static class NetworkBackendFactory
 /// this one machine copy, is never stored and only the panel sets it. The card calls it on the emulation thread, the consent changes on the UI thread.
 /// </summary>
 // perf-reviewed 2026-12-04: only exists when the configuration attaches net-hub or net-slirp; per frame it adds one volatile read and one interface call, no allocation;
-// without a card or with net-none nothing of it exists (AtBusPerformanceTests unchanged within noise, see docs/import/T16-pc386.md stage 5).
+// without a card or with net-none nothing of it exists (AtBusPerformanceTests unchanged within noise, see docs/import/t16-pc386.md stage 5).
 public sealed class ConsentGatedBackend : INetworkBackend
 {
     private readonly NetworkHost _host;

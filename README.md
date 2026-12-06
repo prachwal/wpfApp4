@@ -2,6 +2,8 @@
 
 Nowoczesny szkielet (placeholder) aplikacji desktopowej **WPF na .NET 10** skonfigurowany zgodnie z aktualnymi praktykami.
 
+Dokumentacja projektu: [indeks dokumentacji](docs/README.md).
+
 ## Kluczowe elementy konfiguracji
 
 - **.NET 10 (`net10.0-windows`)** oraz **C# 14** (`Nullable`, `ImplicitUsings`, `AnalysisLevel=latest-recommended`).

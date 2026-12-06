@@ -3,7 +3,7 @@ namespace WpfApp4.Emu.ChipDemos.Picture;
 /// <summary>
 /// Demo „podgląd obrazka” dla jednego układu: pokazuje obraz (wzorzec testowy albo obraz podany przez <see cref="SetPicture"/>) w wybranym trybie graficznym tego układu.
 /// Parametry: tryb, dithering. Dekodowanie plików graficznych nie należy do silnika; warstwa UI podaje obraz przez <see cref="SetPicture"/>
-/// (wczytywanie plików z dysku: docs/import/T13-chipdemos.md §14).
+/// (wczytywanie plików z dysku: docs/import/t13-chipdemos.md §14).
 /// Wynik auto: dla każdego trybu wzorzec testowy zakodowany i wyrenderowany przez układ musi zgadzać się piksel po pikselu z oczekiwaniem po kwantyzacji.
 /// </summary>
 public sealed class PicturePreviewDemo : ChipDemo

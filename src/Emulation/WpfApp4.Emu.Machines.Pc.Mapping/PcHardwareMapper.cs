@@ -15,7 +15,7 @@ public sealed class PcMappingException(string message, IReadOnlyList<string>? co
 /// <summary>
 /// Things a configuration asks for that <see cref="PcHardware"/> / <see cref="PcAtHardware"/> / <see cref="Pc386Hardware"/> cannot express yet. The mapper
 /// reports them instead of faking them; the caller (module PC, stage B2) decides whether to refuse the machine.
-/// Open items are tracked in docs/import/T17-configurator.md, section "Etap B1".
+/// Open items are tracked in docs/import/t17-configurator.md, section "Etap B1".
 /// </summary>
 public static class PcMappingGaps
 {

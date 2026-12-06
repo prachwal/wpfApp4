@@ -9,9 +9,9 @@ Przenosić rodzinami; demonstracje układów, których tu nie ma, czekają na sw
 
 ## Rozpoznanie
 
-- [x] **T13.01** Przeczytany kod i testy źródłowe; spisane, co wpfApp4 już ma i czego nie przenosimy. — _dowód: docs/import/T13-chipdemos.md: 71 demonstracji (44 ręczne, 19 testerów rejestrów, 8 podglądów obrazu), odpowiedniki układów w wpfApp4 i lista tego, czego nie przenosimy; commit 1b1b79e._
+- [x] **T13.01** Przeczytany kod i testy źródłowe; spisane, co wpfApp4 już ma i czego nie przenosimy. — _dowód: docs/import/t13-chipdemos.md: 71 demonstracji (44 ręczne, 19 testerów rejestrów, 8 podglądów obrazu), odpowiedniki układów w wpfApp4 i lista tego, czego nie przenosimy; commit 1b1b79e._
 - [x] **T13.02** `import_drift` przejrzany dla współdzielonych projektów; różniących się plików nie nadpisujemy. — _dowód: import_drift przejrzany: różnią się Devices.Pc 9 plików, Devices.C64 17, Devices.Ay 2, Devices.Pokey 1, Machines.Atari800 9; żaden nie jest nadpisywany, silnik demonstracji dopasujemy do API wpfApp4._
-- [x] **T13.03** Zakres pierwszej wersji spisany w tym pliku i zaakceptowany przez właściciela. — _dowód: Zakres w docs/import/T13-chipdemos.md zaakceptowany przez właściciela w panelu pytań 2026-12-03 (etapy 1-3, nowy projekt silnika, IUserSettingsService, CGA/MCGA tak); zapis w sekcji Decyzje właściciela, commit 1b1b79e._
+- [x] **T13.03** Zakres pierwszej wersji spisany w tym pliku i zaakceptowany przez właściciela. — _dowód: Zakres w docs/import/t13-chipdemos.md zaakceptowany przez właściciela w panelu pytań 2026-12-03 (etapy 1-3, nowy projekt silnika, IUserSettingsService, CGA/MCGA tak); zapis w sekcji Decyzje właściciela, commit 1b1b79e._
 
 ## Implementacja
 
@@ -24,7 +24,7 @@ Przenosić rodzinami; demonstracje układów, których tu nie ma, czekają na sw
 
 - [x] **T13.08** W działającej aplikacji przez MCP sprawdzona funkcja i regresja pozostałych modułów. — _dowód: Na żywo przez MCP: chip_demos list/run/result dla 9 demonstracji (PIT, głośnik, PPI, VIA, PIA, testery rejestrów) z werdyktem Passed (np. PPI 75/75); zrzut ekranu strony Demo układów; regresja smoke.py: 14 maszyn startuje z niepustym zrzutem; ustawienia przywrócone (diff 0)._
 - [x] **T13.09** (bramka) `import_verify` zielone na końcowym stanie. — _dowód: import_verify zielone na stanie przed commitem etapu 2: build 0 ostrzeżeń i 0 błędów, wszystkie testy, checklista OK, brak ROM-ów w gicie._
-- [x] **T13.10** Dokumentacja zaktualizowana; osobny commit tylko z tym zadaniem. — _dowód: Dokumentacja (docs/import/T13-chipdemos.md sekcje 8-14, docs/architecture.md, AGENTS.md z opisem chip_demos) aktualizowana w commitach rodzin i etapu 3e (3de56ab); osobny commit sam z dokumentacją nie powstał - dokumentacja szła razem z kodem każdej rodziny. Otwarte: paleta Atari, demonstracja ACIA 6551, karta MCGA (T15.20)._
+- [x] **T13.10** Dokumentacja zaktualizowana; osobny commit tylko z tym zadaniem. — _dowód: Dokumentacja (docs/import/t13-chipdemos.md sekcje 8-14, docs/architecture.md, AGENTS.md z opisem chip_demos) aktualizowana w commitach rodzin i etapu 3e (3de56ab); osobny commit sam z dokumentacją nie powstał - dokumentacja szła razem z kodem każdej rodziny. Otwarte: paleta Atari, demonstracja ACIA 6551, karta MCGA (T15.20)._
 
 ## Specyficzne
 

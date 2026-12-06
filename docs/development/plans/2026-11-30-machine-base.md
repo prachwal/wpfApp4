@@ -8,7 +8,7 @@
 
 **Tech Stack:** .NET 10, WPF, CommunityToolkit.Mvvm, xUnit 2.9.3.
 
-**Spec:** `docs/superpowers/specs/2026-11-30-machine-base-design.md`
+**Spec:** `docs/development/specs/2026-11-30-machine-base-design.md`
 
 ## Global Constraints
 - This is a refactor. **Behaviour must not change.** No XAML edits. No new features. No background running yet.

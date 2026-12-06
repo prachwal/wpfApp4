@@ -40,6 +40,10 @@ jobs:
         with:
           dotnet-version: "10.0.x"
 
+      - name: Validate documentation links and structure
+        shell: pwsh
+        run: ./scripts/validate-docs.ps1
+
       - name: Compute application version (+0.0.1)
         id: version
         shell: pwsh

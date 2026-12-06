@@ -1,7 +1,7 @@
 # T17 · Projektant konfiguracji maszyn: rozpoznanie
 
 Status: **tylko rozpoznanie** (T17.01–T17.03), stan na 2026-12-04. Nie zmieniono żadnego kodu i niczego nie zatwierdzono.
-Punkty w `docs/import/tasks/T17-configurator.md` nie są odhaczone (robi je użytkownik).
+Punkty w `docs/import/tasks/t17-configurator.md` nie są odhaczone (robi je użytkownik).
 
 Najważniejsze w czterech zdaniach:
 

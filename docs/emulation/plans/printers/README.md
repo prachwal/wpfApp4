@@ -1,6 +1,6 @@
 # Plan: drukarki w pozostałych komputerach
 
-Plan wykonawczy do [printers.md](../printers.md). Opisuje, jak dodać drukarkę do komputerów, które jej jeszcze nie mają, w kolejności z uzgodnienia. Każdy komputer ma własny plik z checklistą; ten plik trzyma kolejność, zasady wspólne i definicję ukończenia.
+Plan wykonawczy do [printers.md](../../printers.md). Opisuje, jak dodać drukarkę do komputerów, które jej jeszcze nie mają, w kolejności z uzgodnienia. Każdy komputer ma własny plik z checklistą; ten plik trzyma kolejność, zasady wspólne i definicję ukończenia.
 
 ## Stan wyjściowy
 

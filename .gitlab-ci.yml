@@ -69,6 +69,7 @@ build_and_publish:
   tags:
     - windows
   script:
+    - pwsh -NoProfile -File scripts/validate-docs.ps1
     - dotnet restore WpfApp4.slnx
     - dotnet build WpfApp4.slnx -c Release --no-restore -p:AppVersion=$env:APP_VERSION
     - dotnet test WpfApp4.slnx -c Release --no-build --verbosity normal

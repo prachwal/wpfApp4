@@ -12,7 +12,7 @@ namespace WpfApp4.Emu.Machines.Pc;
 /// <summary>
 /// Magistrala IBM PC/XT: RAM, BIOS, CGA lub MDA, PIC 8259, PIT 8253, PPI 8255, DMA 8237, FDC 765, port POST (80h),
 /// głośniczek (dźwięk do hosta), AdLib, Sound Blaster 2.0, Covox na LPT1, LPT1 i port gier (201h).
-/// Pozostałe karty (COM/mysz, XT-IDE w module, EGA/VGA/MCGA, RTC, magnetofon) - patrz docs/import/T11-core.md, T12-cards.md.
+/// Pozostałe karty (COM/mysz, XT-IDE w module, EGA/VGA/MCGA, RTC, magnetofon) - patrz docs/import/t11-core.md, t12-cards.md.
 /// </summary>
 // perf-reviewed 2026-12-02: Read/Write/In/Out/Advance bez alokacji i bez LINQ (zmierzono Release, 10 M taktów: PcBus.Advance 0,3-0,5 ms w HEAD -> 1,5-2,5 ms z próbkowaniem głośniczka, które jest domyślnie włączone, ok. 1,2 ms na 10 M taktów; karty wyłączone to tylko sprawdzenia null; karty włączone 114-192 ms, głównie synteza OPL2 z Emu.Music.AdLib; alokacje tylko przy wzroście bufora PcSpeakerSound).
 // perf-todo: T12.01-03 dodały gałęzie Hercules/EGA/XT-IDE w ReadMemory/WriteMemory/In/Out/Advance (sprawdzenia null i bool przy każdym dostępie, zero alokacji). Przed/po nie zmierzono tym samym sposobem (brak działającego benchmarku w tym kroku); do zrobienia przy T12.07 testem PcBusPerformance w Release.

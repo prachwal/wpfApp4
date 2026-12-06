@@ -165,6 +165,6 @@ public sealed class PicturePreviewPcTests
 
     // --- MCGA ---
 
-    [Fact(Skip = "MCGA (IBM PS/2 25/30) nie ma jeszcze układu w WpfApp4: brak adaptera i podglądu. Oszacowanie i plan: docs/import/T13-chipdemos.md §13; po T15.")]
+    [Fact(Skip = "MCGA (IBM PS/2 25/30) nie ma jeszcze układu w WpfApp4: brak adaptera i podglądu. Oszacowanie i plan: docs/import/t13-chipdemos.md §13; po T15.")]
     public void Mcga_PreviewTestsWaitForTheMcgaAdapter() { }
 }

@@ -7,24 +7,24 @@ Stan procesu to wyłącznie checklisty w [tasks/](tasks/). Zmieniaj je przez MCP
 
 | Zadanie | Zakres | Poziom | Zależy od |
 | :--- | :--- | :--- | :--- |
-| [T00](tasks/T00-baseline.md) | Zabezpieczenie i audyt różnic | przygotowanie | – |
-| [T01](tasks/T01-console6502.md) | Konsola 6502 (wzorzec modułu) | bardzo łatwe | T00 |
-| [T02](tasks/T02-apple1.md) | Apple I | łatwe | T01 |
-| [T03](tasks/T03-cpm.md) | CP/M 8080 i Z80 | łatwe | T01 |
-| [T04](tasks/T04-trs80.md) | TRS-80 Model I | łatwe | T01 |
-| [T05](tasks/T05-vic20.md) | VIC-20 | średnie | T01 |
-| [T06](tasks/T06-plus4.md) | Plus/4, C16, C116 | średnie | T05 |
-| [T07](tasks/T07-pet.md) | PET | trudne | T05 |
-| [T08](tasks/T08-superpet.md) | SuperPET (opcjonalne, zablokowane: prawa do ROM) | trudne | T07 |
-| [T09](tasks/T09-vt100.md) | Terminal VT100 | trudne | T00 |
-| [T10](tasks/T10-cpu-8086.md) | Procesor 8086/8088 i 8087 | trudne | T00 |
-| [T11](tasks/T11-pc-xt-core.md) | PC 5150/XT: rdzeń | bardzo trudne | T10 |
-| [T12](tasks/T12-pc-xt-peripherals.md) | PC XT: karty i porty | bardzo trudne | T11 |
-| [T13](tasks/T13-chip-demos.md) | Demonstracje układów | trudne | T11 |
-| [T14](tasks/T14-pc-at.md) | PC/AT 286 i VGA | bardzo trudne | T12 |
-| [T15](tasks/T15-ps2.md) | PS/2 | bardzo trudne | T14 |
-| [T16](tasks/T16-pc-386.md) | PC 386, sieć, CD-ROM | najtrudniejsze | T14 |
-| [T17](tasks/T17-configurator.md) | Projektant konfiguracji | najtrudniejsze | T12 |
+| [T00](tasks/t00-baseline.md) | Zabezpieczenie i audyt różnic | przygotowanie | – |
+| [T01](tasks/t01-console6502.md) | Konsola 6502 (wzorzec modułu) | bardzo łatwe | T00 |
+| [T02](tasks/t02-apple1.md) | Apple I | łatwe | T01 |
+| [T03](tasks/t03-cpm.md) | CP/M 8080 i Z80 | łatwe | T01 |
+| [T04](tasks/t04-trs80.md) | TRS-80 Model I | łatwe | T01 |
+| [T05](tasks/t05-vic20.md) | VIC-20 | średnie | T01 |
+| [T06](tasks/t06-plus4.md) | Plus/4, C16, C116 | średnie | T05 |
+| [T07](tasks/t07-pet.md) | PET | trudne | T05 |
+| [T08](tasks/t08-superpet.md) | SuperPET (opcjonalne, zablokowane: prawa do ROM) | trudne | T07 |
+| [T09](tasks/t09-vt100.md) | Terminal VT100 | trudne | T00 |
+| [T10](tasks/t10-cpu-8086.md) | Procesor 8086/8088 i 8087 | trudne | T00 |
+| [T11](tasks/t11-pc-xt-core.md) | PC 5150/XT: rdzeń | bardzo trudne | T10 |
+| [T12](tasks/t12-pc-xt-peripherals.md) | PC XT: karty i porty | bardzo trudne | T11 |
+| [T13](tasks/t13-chip-demos.md) | Demonstracje układów | trudne | T11 |
+| [T14](tasks/t14-pc-at.md) | PC/AT 286 i VGA | bardzo trudne | T12 |
+| [T15](tasks/t15-ps2.md) | PS/2 | bardzo trudne | T14 |
+| [T16](tasks/t16-pc-386.md) | PC 386, sieć, CD-ROM | najtrudniejsze | T14 |
+| [T17](tasks/t17-configurator.md) | Projektant konfiguracji | najtrudniejsze | T12 |
 
 ### Braki w funkcjach wspólnych (z audytu T00.06)
 
@@ -33,12 +33,12 @@ więc te bierz świadomie (`import_task`), gdy mają mieć pierwszeństwo.
 
 | Zadanie | Zakres | Poziom |
 | :--- | :--- | :--- |
-| [T18](tasks/T18-music-formats.md) | Muzyka: komunikaty, pętla, ZXAY, SAP | łatwe, SAP trudne |
-| [T19](tasks/T19-adlib-tester.md) | Tester AdLib | łatwe |
-| [T20](tasks/T20-media-explorer.md) | Przeglądarka nośników | średnie |
-| [T21](tasks/T21-c64-peripherals.md) | Peryferia C64 z gotowym rdzeniem | średnie |
-| [T22](tasks/T22-video-and-printer.md) | Wideo Atari, CRT, drukarka Kaypro | średnie |
-| [T23](tasks/T23-framebuffer.md) | Shadery CRT i demonstracje | trudne |
+| [T18](tasks/t18-music-formats.md) | Muzyka: komunikaty, pętla, ZXAY, SAP | łatwe, SAP trudne |
+| [T19](tasks/t19-adlib-tester.md) | Tester AdLib | łatwe |
+| [T20](tasks/t20-media-explorer.md) | Przeglądarka nośników | średnie |
+| [T21](tasks/t21-c64-peripherals.md) | Peryferia C64 z gotowym rdzeniem | średnie |
+| [T22](tasks/t22-video-and-printer.md) | Wideo Atari, CRT, drukarka Kaypro | średnie |
+| [T23](tasks/t23-framebuffer.md) | Shadery CRT i demonstracje | trudne |
 
 Wzorzec dodawania maszyny: [new-machine-pattern.md](new-machine-pattern.md).
 
