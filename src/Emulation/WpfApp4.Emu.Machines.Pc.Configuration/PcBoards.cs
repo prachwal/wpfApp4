@@ -49,7 +49,7 @@ public static class PcBoards
         ],
         Planar: [],
         Timing: new(ExactPrefetch: false, DramRefresh: new(Enabled: false, StealClocks: 4), CgaWaitStates: new("off", 0)),
-        Onboard: ["coprocessor", "ps2mouse", "cassette", "exacttiming"]);
+        Onboard: ["coprocessor", "ps2mouse", "virtmouse", "cassette", "exacttiming"]);
 
     public static readonly BoardSpec Generic386 = new("generic-pc-386", "Generic PC 386",
         [new("slot1", SlotBus.Isa16, "Gniazdo ISA 16-bit 1"), new("slot2", SlotBus.Isa16, "Gniazdo ISA 16-bit 2"), new("slot3", SlotBus.Isa16, "Gniazdo ISA 16-bit 3"), new("slot4", SlotBus.Isa16, "Gniazdo ISA 16-bit 4"), new("slot5", SlotBus.Isa16, "Gniazdo ISA 16-bit 5"), new("slot6", SlotBus.Isa16, "Gniazdo ISA 16-bit 6"), new("slot7", SlotBus.Isa16, "Gniazdo ISA 16-bit 7"), new("slot8", SlotBus.Isa16, "Gniazdo ISA 16-bit 8")],
@@ -60,7 +60,7 @@ public static class PcBoards
         ],
         Planar: [],
         Timing: null,
-        Onboard: ["coprocessor", "ps2mouse"]);
+        Onboard: ["coprocessor", "ps2mouse", "virtmouse"]);
 
     public static readonly BoardSpec Ps2Model25 = new("ibm-ps2-25", "IBM PS/2 Model 25 (8525)",
         [new("slot1", SlotBus.Isa8, "Gniazdo 1"), new("slot2", SlotBus.Isa8, "Gniazdo 2")],

@@ -146,4 +146,25 @@ public sealed class HostMouseBehaviorTests
         Assert.False(ok);
         Assert.False(insidePicture);
     }
+
+    [Theory]
+    [InlineData(0.0, 0.0, 640, 400, 0, 0)]
+    [InlineData(640.0, 400.0, 640, 400, 65535, 65535)]
+    [InlineData(320.0, 200.0, 640, 400, 32768, 32768)]
+    [InlineData(-10.0, 500.0, 640, 400, 0, 65535)]
+    [InlineData(100.0, 100.0, 0, 400, 0, 0)]
+    [InlineData(100.0, 100.0, 640, 0, 0, 0)]
+    public void MapPictureToAbsolute_NormalizesAndClampsCoordinates(
+        double pictureX,
+        double pictureY,
+        int pixelWidth,
+        int pixelHeight,
+        ushort expectedX,
+        ushort expectedY)
+    {
+        var (x, y) = HostMouseBehavior.MapPictureToAbsolute(new Point(pictureX, pictureY), pixelWidth, pixelHeight);
+
+        Assert.Equal(expectedX, x);
+        Assert.Equal(expectedY, y);
+    }
 }

@@ -481,6 +481,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             _serialMouse = at.SerialMouse && (_com1 || _com2);
             _serialMouseOnCom2 = _serialMouse && at.SerialMouseOnCom2 && _com2;
             _ps2Mouse = at.Ps2Mouse;
+            _virtMouse = at.VirtMouse;
             return;
         }
 
@@ -495,6 +496,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         _serialMouse = xt.SerialMouse && (_com1 || _com2);
         _serialMouseOnCom2 = _serialMouse && xt.SerialMouseOnCom2 && _com2;
         _ps2Mouse = false;
+        _virtMouse = false;
         _lptPrinter = xt.LptPrinter;
         _cassette = xt.Cassette;
     }

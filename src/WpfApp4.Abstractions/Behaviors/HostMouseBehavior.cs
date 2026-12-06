@@ -21,6 +21,12 @@ public interface IHostMouseSink
     void HostMouseButtons(bool left, bool right);
 
     void HostMouseButtons(bool left, bool right, bool middle) => HostMouseButtons(left, right);
+
+    /// <summary>True when the sink consumes normalized absolute coordinates (0..65535) via <see cref="HostMouseAbsolute"/>.</summary>
+    bool HostMouseUsesAbsolute => false;
+
+    /// <summary>Pointer update with normalized absolute coordinates (0..65535) and button states.</summary>
+    void HostMouseAbsolute(ushort x, ushort y, bool left, bool right, bool middle) { }
 }
 
 /// <summary>
@@ -108,6 +114,19 @@ public static class HostMouseBehavior
         return true;
     }
 
+    /// <summary>Maps picture pixel coordinates into normalized 16-bit absolute coordinates (0..65535).</summary>
+    public static (ushort X, ushort Y) MapPictureToAbsolute(Point picture, int pixelWidth, int pixelHeight)
+    {
+        if (pixelWidth <= 0 || pixelHeight <= 0)
+        {
+            return (0, 0);
+        }
+
+        double u = Math.Clamp(picture.X / pixelWidth, 0.0, 1.0);
+        double v = Math.Clamp(picture.Y / pixelHeight, 0.0, 1.0);
+        return ((ushort)Math.Round(u * 65535.0), (ushort)Math.Round(v * 65535.0));
+    }
+
     private static void OnSinkChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not Image image) return;
@@ -135,7 +154,8 @@ public static class HostMouseBehavior
     }
 
     /// <summary>Host position to picture pixels: accounts for DIP aspect ratio, stretch mode, and letterbox/pillarbox margins.</summary>
-    private static bool TryToPicture(Image image, Point host, out Point picture, out double scaleX, out double scaleY, out bool insidePicture)
+    private static bool TryToPicture(
+        Image image, Point host, out Point picture, out double scaleX, out double scaleY, out bool insidePicture, out int pixelWidth, out int pixelHeight)
     {
         if (image.Source is not BitmapSource { PixelWidth: > 0, PixelHeight: > 0 } source)
         {
@@ -143,16 +163,20 @@ public static class HostMouseBehavior
             scaleX = 0;
             scaleY = 0;
             insidePicture = false;
+            pixelWidth = 0;
+            pixelHeight = 0;
             return false;
         }
 
+        pixelWidth = source.PixelWidth;
+        pixelHeight = source.PixelHeight;
         return TryMapHostToPicture(
             image.ActualWidth,
             image.ActualHeight,
             source.Width,
             source.Height,
-            source.PixelWidth,
-            source.PixelHeight,
+            pixelWidth,
+            pixelHeight,
             image.Stretch,
             host,
             out picture,
@@ -184,12 +208,24 @@ public static class HostMouseBehavior
         var sink = ActiveSink(image);
         image.Cursor = sink is not null ? Cursors.Arrow : null;
         var position = e.GetPosition(image);
-        if (sink is null || !TryToPicture(image, position, out var picture, out _, out _, out bool insidePicture) || !insidePicture)
+        if (sink is null || !TryToPicture(image, position, out var picture, out _, out _, out bool insidePicture, out int pixelWidth, out int pixelHeight) || !insidePicture)
         {
             return;
         }
 
         image.SetValue(LastProperty, position);
+        if (sink.HostMouseUsesAbsolute)
+        {
+            var (absX, absY) = MapPictureToAbsolute(picture, pixelWidth, pixelHeight);
+            sink.HostMouseAbsolute(
+                absX,
+                absY,
+                e.LeftButton == MouseButtonState.Pressed,
+                e.RightButton == MouseButtonState.Pressed,
+                e.MiddleButton == MouseButtonState.Pressed);
+            return;
+        }
+
         sink.HostMouseSync(picture.X, picture.Y);
     }
 
@@ -207,7 +243,7 @@ public static class HostMouseBehavior
         if (sink is null) return;
 
         var position = e.GetPosition(image);
-        if (!TryToPicture(image, position, out var picture, out double scaleX, out double scaleY, out bool insidePicture))
+        if (!TryToPicture(image, position, out var picture, out double scaleX, out double scaleY, out bool insidePicture, out int pixelWidth, out int pixelHeight))
         {
             return;
         }
@@ -215,6 +251,19 @@ public static class HostMouseBehavior
         if (!insidePicture && !image.IsMouseCaptured)
         {
             image.ClearValue(LastProperty);
+            return;
+        }
+
+        if (sink.HostMouseUsesAbsolute)
+        {
+            var (absX, absY) = MapPictureToAbsolute(picture, pixelWidth, pixelHeight);
+            sink.HostMouseAbsolute(
+                absX,
+                absY,
+                e.LeftButton == MouseButtonState.Pressed,
+                e.RightButton == MouseButtonState.Pressed,
+                e.MiddleButton == MouseButtonState.Pressed);
+            image.SetValue(LastProperty, position);
             return;
         }
 
@@ -244,10 +293,19 @@ public static class HostMouseBehavior
             FocusNearestFocusableAncestor(image);
         }
 
-        sink.HostMouseButtons(
-            e.LeftButton == MouseButtonState.Pressed,
-            e.RightButton == MouseButtonState.Pressed,
-            e.MiddleButton == MouseButtonState.Pressed);
+        bool left = e.LeftButton == MouseButtonState.Pressed;
+        bool right = e.RightButton == MouseButtonState.Pressed;
+        bool middle = e.MiddleButton == MouseButtonState.Pressed;
+        if (sink.HostMouseUsesAbsolute
+            && TryToPicture(image, e.GetPosition(image), out var picture, out _, out _, out _, out int pixelWidth, out int pixelHeight))
+        {
+            var (absX, absY) = MapPictureToAbsolute(picture, pixelWidth, pixelHeight);
+            sink.HostMouseAbsolute(absX, absY, left, right, middle);
+        }
+        else
+        {
+            sink.HostMouseButtons(left, right, middle);
+        }
 
         if (e.ButtonState == MouseButtonState.Pressed)
         {

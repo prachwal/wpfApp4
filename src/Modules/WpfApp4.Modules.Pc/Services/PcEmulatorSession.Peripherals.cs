@@ -6,6 +6,7 @@ using WpfApp4.Emu.Machines.Pc.Configuration;
 using WpfApp4.Emu.Machines.Pc.Mapping;
 using WpfApp4.Emu.Abstractions.Serial;
 using WpfApp4.Emu.Devices.Cassette;
+using WpfApp4.Emu.Devices.Pc;
 using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Machines.Pc;
 using WpfApp4.Services;
@@ -25,7 +26,7 @@ public sealed partial class PcEmulatorSession
     /// <summary>The printer profile the LPT1 printer uses (Epson FX-80, the same one the Kaypro uses).</summary>
     public const string PrinterProfileId = "fx80";
 
-    private bool _com1, _com2, _serialMouse, _serialMouseOnCom2, _ps2Mouse, _lptPrinter, _cassette;
+    private bool _com1, _com2, _serialMouse, _serialMouseOnCom2, _ps2Mouse, _virtMouse, _lptPrinter, _cassette;
     private string? _tapePath;
     private string? _printerOutputFile;
 
@@ -46,7 +47,9 @@ public sealed partial class PcEmulatorSession
 
     public bool HasPs2Mouse => _ps2Mouse;
 
-    public bool HasMouse => _serialMouse || _ps2Mouse;
+    public bool HasVirtMouse => _virtMouse;
+
+    public bool HasMouse => _virtMouse || _serialMouse || _ps2Mouse;
 
     public bool HasLptPrinter => _lptPrinter;
 
@@ -95,6 +98,20 @@ public sealed partial class PcEmulatorSession
         }
 
         return false;
+    }
+
+    /// <summary>Updates the virtual absolute mouse position and buttons; false when it is not fitted.</summary>
+    public bool SetAbsoluteMouse(ushort x, ushort y, bool leftButton, bool rightButton = false, bool middleButton = false)
+    {
+        // perf-reviewed 2026-12-06: no _sync here; _build is volatile and VirtualAbsoluteMouse locks internally.
+        if (!_virtMouse || _build?.Built.Devices.GetValueOrDefault("virtmouse") is not VirtualAbsoluteMouse vm)
+        {
+            return false;
+        }
+
+        byte buttons = (byte)((leftButton ? 1 : 0) | (rightButton ? 2 : 0) | (middleButton ? 4 : 0));
+        vm.SetState(x, y, buttons);
+        return true;
     }
 
     /// <summary>Inserts a tape file (read-only file: read-only tape). Refused with <see cref="ErrorNoCassette"/> when the deck is not fitted.</summary>

@@ -60,7 +60,7 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
         bool soundBlaster = false, bool com1 = false, bool serialMouse = false, bool ps2Mouse = false, bool mdaAdapter = false, bool herculesAdapter = false,
         bool vgaAdapter = false, bool systemControlPortA = false, bool lpt1 = false, bool cdRom = false, Ne2000Config? ne2000 = null, SoundBlasterConfig? soundBlasterJumpers = null,
         PcPortConfig? com1Jumpers = null, PcPortConfig? lpt1Jumpers = null,
-        bool com2 = false, PcPortConfig? com2Jumpers = null, bool serialMouseOnCom2 = false)
+        bool com2 = false, PcPortConfig? com2Jumpers = null, bool serialMouseOnCom2 = false, bool virtMouse = false)
     {
         if (vgaAdapter && !egaAdapter) throw new ArgumentException("Karta VGA zastępuje EGA; wymaga egaAdapter.", nameof(vgaAdapter));
         ArgumentOutOfRangeException.ThrowIfLessThan(ramBytes, MinRamBytes);
@@ -133,6 +133,7 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
             mousePort.FarSettings = MicrosoftSerialMouse.Format;
         }
 
+        if (virtMouse) VirtMouse = new VirtualAbsoluteMouse(() => InterruptController.RequestIrq(VirtualAbsoluteMouse.DefaultIrq));
         if (cdRom) CdController = new AtapiCdController(() => InterruptController.RequestIrq(15));
         if (ne2000 is not null)
         {
@@ -180,6 +181,9 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
 
     /// <summary>Mysz Microsoft na COM1 (null bez portu szeregowego).</summary>
     public MicrosoftSerialMouse? SerialMouse { get; }
+
+    /// <summary>Virtual absolute mouse (ports 310h–317h, IRQ 12); null when not fitted.</summary>
+    public VirtualAbsoluteMouse? VirtMouse { get; }
 
     /// <summary>Wektor przerwania potwierdzony przez PIC i przekazany do CPU (diagnostyka i testy).</summary>
     public event Action<byte>? InterruptAcknowledged;
@@ -346,6 +350,7 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
             _ when _adLibPorts is not null && Handles(_adLibPorts, port) => AdLib!.In(port),
             _ when _com1Ports is not null && Handles(_com1Ports, port) => Com1!.In(port),
             _ when _com2Ports is not null && Handles(_com2Ports, port) => Com2!.In(port),
+            >= 0x310 and <= 0x317 when VirtMouse is not null => VirtMouse.In(port),
             _ when Ne2000 is not null && (ushort)(port - _ne2000Base) < 32 => Ne2000.In(port),
             _ => 0xFF
         };
@@ -428,6 +433,7 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
             case var _ when _adLibPorts is not null && Handles(_adLibPorts, port): AdLib!.Out(port, value); break;
             case var _ when _com1Ports is not null && Handles(_com1Ports, port): Com1!.Out(port, value); break;
             case var _ when _com2Ports is not null && Handles(_com2Ports, port): Com2!.Out(port, value); break;
+            case >= 0x310 and <= 0x317 when VirtMouse is not null: VirtMouse.Out(port, value); break;
             case var _ when Ne2000 is not null && (ushort)(port - _ne2000Base) < 32: Ne2000.Out(port, value); break;
         }
     }
@@ -526,6 +532,7 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
         Com2?.Reset();
         Lpt1?.Reset();
         SerialMouse?.Reset();
+        VirtMouse?.Reset();
     }
 
     /// <summary>Przesuwa urządzenia o <paramref name="cycles"/> taktów zegara CPU (6 MHz); PIT, PPI i karty działają na zegarze PC 4,77 MHz.</summary>
@@ -554,6 +561,8 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
         Com1?.Advance(pcCycles); // UART and mouse count on the 4.77 MHz base clock they were built with (as in PcBus), not on CPU cycles
         Com2?.Advance(pcCycles);
         SerialMouse?.Advance(pcCycles);
+        // perf-reviewed 2026-12-06: single null check when off
+        VirtMouse?.Advance(pcCycles);
         InterruptController.Advance(cycles);
         Dma.Advance(cycles);
         if (_cpu is { CanAcceptMaskableInterrupt: true } cpu && InterruptController.TryAcknowledge(out var vector))

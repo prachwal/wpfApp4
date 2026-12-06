@@ -16,8 +16,8 @@ public sealed class PcCatalogTests
     {
         ["ibm-pc-5150"] = ["coprocessor", "cassette", "exacttiming", "cga", "mda", "hercules", "ega", "vga", "adlib", "sb", "fdc", "fdc-at", "fdc-gladisk", "hdc", "serial", "parallel", "multiio"],
         ["ibm-pc-5160"] = ["coprocessor", "cassette", "exacttiming", "cga", "mda", "hercules", "ega", "vga", "adlib", "sb", "fdc", "fdc-at", "fdc-gladisk", "hdc", "serial", "parallel", "multiio"],
-        ["ibm-pc-5170"] = ["coprocessor", "ps2mouse", "cassette", "exacttiming", "cga", "mda", "hercules", "ega", "vga", "adlib", "sb", "fdc-at", "fdc-hdc-at", "serial", "parallel", "multiio", "ne2000"],
-        ["generic-pc-386"] = ["coprocessor", "ps2mouse", "cassette", "exacttiming", "cga", "ega", "vga", "adlib", "sb", "fdc-hdc-at", "serial", "parallel", "multiio", "ne2000"],
+        ["ibm-pc-5170"] = ["coprocessor", "ps2mouse", "virtmouse", "cassette", "exacttiming", "cga", "mda", "hercules", "ega", "vga", "adlib", "sb", "fdc-at", "fdc-hdc-at", "serial", "parallel", "multiio", "ne2000"],
+        ["generic-pc-386"] = ["coprocessor", "ps2mouse", "virtmouse", "cassette", "exacttiming", "cga", "ega", "vga", "adlib", "sb", "fdc-hdc-at", "serial", "parallel", "multiio", "ne2000"],
         ["ibm-ps2-25"] = ["coprocessor", "adlib", "sb", "mcga", "planar-fdc", "planar-hdc", "planar-serial", "planar-parallel"],
         ["ibm-ps2-30"] = ["coprocessor", "adlib", "sb", "mcga", "planar-fdc", "planar-hdc", "planar-serial", "planar-parallel"],
         ["ibm-ps2-30-286"] = ["coprocessor", "adlib", "sb", "ne2000", "planar-vga", "planar-fdc-144", "planar-hdc-at", "planar-serial", "planar-parallel"],

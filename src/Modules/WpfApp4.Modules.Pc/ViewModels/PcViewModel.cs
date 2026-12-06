@@ -74,6 +74,7 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     private bool _lastHasSerialMouse;
     private bool _lastHasSerialCable;
     private bool _lastHasPs2Mouse;
+    private bool _lastHasVirtMouse;
     private bool _lastHasLptPrinter;
     private string? _lastPrinterOutputFile;
     private IReadOnlyList<EmulatorExpansion>? _cachedExpansions;
@@ -218,7 +219,9 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         OnPropertyChanged(nameof(IsSerialCableOnCom2WithMouse));
         OnPropertyChanged(nameof(SerialSectionHeader));
         OnPropertyChanged(nameof(HasPs2Mouse));
+        OnPropertyChanged(nameof(HasVirtMouse));
         OnPropertyChanged(nameof(HostMouseActive));
+        OnPropertyChanged(nameof(HostMouseUsesAbsolute));
         OnPropertyChanged(nameof(HasLptPrinter));
         OnPropertyChanged(nameof(IsAt));
         RebuildPcSummary();
@@ -535,6 +538,8 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         : Loc["Pc_Section_Com1"];
 
     public bool HasPs2Mouse => _session.HasPs2Mouse;
+
+    public bool HasVirtMouse => _session.HasVirtMouse;
 
     public bool HasLptPrinter => _session.HasLptPrinter;
 
@@ -1267,6 +1272,7 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         bool hasSerialMouse = _session.HasSerialMouse;
         bool hasSerialCable = _session.HasSerialCable;
         bool hasPs2Mouse = _session.HasPs2Mouse;
+        bool hasVirtMouse = _session.HasVirtMouse;
         bool hasLptPrinter = _session.HasLptPrinter;
         string? printerFile = _session.PrinterOutputFile;
 
@@ -1292,7 +1298,7 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
             OnPropertyChanged(nameof(CanAllowNetwork));
         }
 
-        if (forceAll || _lastHasSerialMouse != hasSerialMouse || _lastHasPs2Mouse != hasPs2Mouse)
+        if (forceAll || _lastHasSerialMouse != hasSerialMouse || _lastHasPs2Mouse != hasPs2Mouse || _lastHasVirtMouse != hasVirtMouse)
         {
             if (forceAll || _lastHasSerialMouse != hasSerialMouse)
             {
@@ -1302,6 +1308,12 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
             if (forceAll || _lastHasPs2Mouse != hasPs2Mouse)
             {
                 OnPropertyChanged(nameof(HasPs2Mouse));
+            }
+
+            if (forceAll || _lastHasVirtMouse != hasVirtMouse)
+            {
+                OnPropertyChanged(nameof(HasVirtMouse));
+                OnPropertyChanged(nameof(HostMouseUsesAbsolute));
             }
 
             OnPropertyChanged(nameof(HostMouseActive));
@@ -1340,6 +1352,7 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         _lastHasSerialMouse = hasSerialMouse;
         _lastHasSerialCable = hasSerialCable;
         _lastHasPs2Mouse = hasPs2Mouse;
+        _lastHasVirtMouse = hasVirtMouse;
         _lastHasLptPrinter = hasLptPrinter;
         if (forceAll || !string.Equals(_lastPrinterOutputFile, printerFile, StringComparison.Ordinal))
         {

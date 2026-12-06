@@ -558,4 +558,34 @@ public sealed class PcHardwareMapperTests
         Assert.True(hardware.SerialMouse);
         Assert.False(hardware.SerialMouseOnCom2);
     }
+
+    [Fact]
+    public void VirtMouse_MapsOnAtAnd386Boards()
+    {
+        var atConfig = new MachineConfiguration(
+            Id: "test-at-virtmouse",
+            Name: "Test AT",
+            BoardKey: PcBoards.Ibm5170Key,
+            Components: [new PlacedComponent(CardIds.Ega, "slot1"), new PlacedComponent(PcTileIds.VirtMouse)],
+            RamKb: 2048,
+            ClockHz: 6_000_000,
+            Parameters: new Dictionary<string, string> { ["cpu"] = "80286" });
+
+        var atMapping = Map(atConfig);
+        Assert.NotNull(atMapping.At);
+        Assert.True(atMapping.At!.VirtMouse);
+
+        var config386 = new MachineConfiguration(
+            Id: "test-386-virtmouse",
+            Name: "Test 386",
+            BoardKey: PcBoards.Generic386Key,
+            Components: [new PlacedComponent(CardIds.Vga, "slot1"), new PlacedComponent(PcTileIds.VirtMouse)],
+            RamKb: 16384,
+            ClockHz: 20_000_000,
+            Parameters: new Dictionary<string, string> { ["cpu"] = "80386" });
+
+        var mapping386 = Map(config386);
+        Assert.NotNull(mapping386.Pc386);
+        Assert.True(mapping386.Pc386!.VirtMouse);
+    }
 }

@@ -2119,6 +2119,8 @@
   <data name="Pc_Card_Coprocessor_Desc" xml:space="preserve"><value>Koprocesor arytmetyczny Intel (8087 z 8088/8086, 80287 z 80286, 80387 z 80386)</value></data>
   <data name="Pc_Card_Ps2Mouse" xml:space="preserve"><value>Mysz PS/2</value></data>
   <data name="Pc_Card_Ps2Mouse_Desc" xml:space="preserve"><value>Mysz PS/2 na porcie pomocniczym kontrolera 8042 (IRQ 12; ruch i przyciski z hosta). Wymaga resetu.</value></data>
+  <data name="Pc_Card_VirtMouse" xml:space="preserve"><value>Wirtualna mysz absolutna</value></data>
+  <data name="Pc_Card_VirtMouse_Desc" xml:space="preserve"><value>Wirtualne urządzenie wskazujące o współrzędnych absolutnych (porty 310h–317h, IRQ 12; płynne mapowanie kursora hosta). Wymaga resetu.</value></data>
   <data name="Pc_Card_Cassette" xml:space="preserve"><value>Magnetofon</value></data>
   <data name="Pc_Card_Cassette_Desc" xml:space="preserve"><value>Magnetofon kasetowy na złączu DIN płyty (port 61h/62h)</value></data>
   <data name="Pc_Card_ExactTiming" xml:space="preserve"><value>Kolejka prefetch</value></data>

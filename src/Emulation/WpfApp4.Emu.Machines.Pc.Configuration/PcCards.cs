@@ -66,6 +66,12 @@ public static class PcCards
         RequiredBus: null, ExclusiveGroup: null, Boards: [PcBoards.Generic386Key, PcBoards.Ibm5170Key], Requires: [],
         Resources: new(Irq: 12), OriginalName: "PS/2 Mouse (8042 auxiliary port)");
 
+    public static readonly ComponentDescriptor VirtMouse = new(
+        Id: PcTileIds.VirtMouse, Category: ComponentCategory.Misc, Code: "VMOUSE",
+        Caption: "Pc_Card_VirtMouse", Description: "Pc_Card_VirtMouse_Desc",
+        RequiredBus: null, ExclusiveGroup: null, Boards: [PcBoards.Generic386Key, PcBoards.Ibm5170Key], Requires: [],
+        Resources: new(Io: [new(0x310, 0x317)], Irq: 12), OriginalName: "Virtual Absolute Mouse (310h, IRQ 12)");
+
     public static readonly ComponentDescriptor Cassette = new(
         Id: "cassette", Category: ComponentCategory.Storage, Code: "CAS",
         Caption: "Pc_Card_Cassette", Description: "Pc_Card_Cassette_Desc",
@@ -302,7 +308,7 @@ public static class PcCards
     /// <summary>Wszystkie elementy katalogu (karty i planar) w kolejności wpf-app.</summary>
     public static IReadOnlyList<ComponentDescriptor> All { get; } =
     [
-        Coprocessor, Ps2Mouse, Cassette, ExactTiming, Cga, Mda, Hercules, Ega, Vga, AdLib, SoundBlaster, Fdc, FdcAt, FdcGlaDisk, Hdc,
+        Coprocessor, Ps2Mouse, VirtMouse, Cassette, ExactTiming, Cga, Mda, Hercules, Ega, Vga, AdLib, SoundBlaster, Fdc, FdcAt, FdcGlaDisk, Hdc,
         FdcHdcAt, Serial, Parallel, MultiIo, Ne2000, Mcga, PlanarFdc, PlanarHdc, PlanarVga, PlanarFdc144, PlanarHdcAt, PlanarSerial,
         PlanarParallel,
     ];

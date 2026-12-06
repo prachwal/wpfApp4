@@ -35,7 +35,7 @@ public static class PcAtMachine
             com1: hardware.Com1, serialMouse: hardware.SerialMouse, ps2Mouse: hardware.Ps2Mouse, mdaAdapter: hardware.MdaAdapter,
             herculesAdapter: hardware.HerculesAdapter, vgaAdapter: hardware.VgaAdapter, systemControlPortA: hardware.SystemControlPortA, lpt1: hardware.Lpt1,
             ne2000: hardware.Network, soundBlasterJumpers: hardware.SoundBlasterJumpers, com1Jumpers: hardware.Com1Jumpers, lpt1Jumpers: hardware.Lpt1Jumpers,
-            com2: hardware.Com2, com2Jumpers: hardware.Com2Jumpers, serialMouseOnCom2: hardware.SerialMouseOnCom2);
+            com2: hardware.Com2, com2Jumpers: hardware.Com2Jumpers, serialMouseOnCom2: hardware.SerialMouseOnCom2, virtMouse: hardware.VirtMouse);
         // Typ z napędu A (360 KB / 1,2 MB / 720 KB / 1,44 MB); płyty PS/2 z planar-fdc-144 mają zawsze 1,44 MB.
         var planar144 = profile.Board?.Planar?.Contains("planar-fdc-144", StringComparer.Ordinal) == true;
         var floppyType = planar144 ? (byte)4 : hardware.DriveAType;
@@ -96,6 +96,7 @@ public static class PcAtMachine
         if (serialMouse is not null) devices["serial-mouse"] = serialMouse;
         if (bus.Lpt1 is not null) devices["lpt1"] = bus.Lpt1;
         if (bus.Ne2000 is not null) devices["network"] = bus.Ne2000;
+        if (bus.VirtMouse is not null) devices["virtmouse"] = bus.VirtMouse;
         return new BuiltMachine(machine, devices);
     }
 
@@ -140,7 +141,7 @@ public sealed record PcAtHardware(int RamBytes = 2 * 1024 * 1024, bool ExactTimi
     bool SecondHardDisk = false, bool AdLib = false, bool SoundBlaster = false, bool Com1 = false, bool SerialMouse = false,
     bool Ps2Mouse = false, bool MdaAdapter = false, bool HerculesAdapter = false, bool VgaAdapter = false, bool SystemControlPortA = false, bool Lpt1 = false,
     SoundBlasterConfig? SoundBlasterJumpers = null, PcPortConfig? Com1Jumpers = null, PcPortConfig? Lpt1Jumpers = null, Ne2000Config? Network = null,
-    bool Com2 = false, PcPortConfig? Com2Jumpers = null, bool SerialMouseOnCom2 = false)
+    bool Com2 = false, PcPortConfig? Com2Jumpers = null, bool SerialMouseOnCom2 = false, bool VirtMouse = false)
 {
     public static PcAtHardware Default { get; } = new();
 }

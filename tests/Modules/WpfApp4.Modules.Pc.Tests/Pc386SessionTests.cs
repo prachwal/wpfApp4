@@ -429,25 +429,25 @@ public sealed class Pc386SessionTests : IDisposable
     }
 
     [Fact]
-    public void Win311Preset_ServesCom2Cable_WhileSerialMouseDrivesCom1()
+    public void Win311Preset_UsesVirtualAbsoluteMouse_AndServesSerialCableOnCom1()
     {
-        // Wait for CTS on COM2 (2FEh bit 4), configure 8N1 (03h -> 2FBh), transmit 'Z' (2F8h), then HLT.
-        // CTS goes active after frame 1 when ServeSerialUnsafe attaches the loopback device to COM2.
-        byte[] transmitCom2 =
+        // Wait for CTS on COM1 (3FEh bit 4), configure 8N1 (03h -> 3FBh), transmit 'Z' (3F8h), then HLT.
+        // CTS goes active after frame 1 when ServeSerialUnsafe attaches the loopback device to COM1.
+        byte[] transmitCom1 =
         [
-            0xBA, 0xFE, 0x02, // MOV DX, 02FEh (MSR)
+            0xBA, 0xFE, 0x03, // MOV DX, 03FEh (MSR)
             0xEC,             // wait_cts: IN AL, DX
             0xA8, 0x10,       // TEST AL, 10h
             0x74, 0xFB,       // JZ wait_cts
-            0xBA, 0xFB, 0x02, // MOV DX, 02FBh (LCR)
+            0xBA, 0xFB, 0x03, // MOV DX, 03FBh (LCR)
             0xB0, 0x03,       // MOV AL, 03h (8N1)
             0xEE,             // OUT DX, AL
-            0xBA, 0xF8, 0x02, // MOV DX, 02F8h (THR)
+            0xBA, 0xF8, 0x03, // MOV DX, 03F8h (THR)
             0xB0, (byte)'Z',  // MOV AL, 'Z'
             0xEE,             // OUT DX, AL
             0xF4,             // HLT
         ];
-        PcEmulatorSession session = Session(program: transmitCom2);
+        PcEmulatorSession session = Session(program: transmitCom1);
         LoopbackPeripheral loopback = new();
         using PcViewModel vm = new(
             session,
@@ -463,24 +463,26 @@ public sealed class Pc386SessionTests : IDisposable
 
         Assert.True(session.HasCom1);
         Assert.True(session.HasCom2);
-        Assert.True(session.HasSerialMouse);
+        Assert.False(session.HasSerialMouse);
+        Assert.True(session.HasVirtMouse);
         Assert.True(session.HasSerialCable);
         Assert.True(vm.HasCom1);
         Assert.True(vm.HasCom2);
         Assert.True(vm.HasAnyCom);
-        Assert.True(vm.HasSerialMouse);
+        Assert.False(vm.HasSerialMouse);
+        Assert.True(vm.HasVirtMouse);
         Assert.True(vm.HasSerialCable);
         Assert.False(vm.IsSerialCableBlockedByMouse);
-        Assert.True(vm.IsSerialCableOnCom2WithMouse);
+        Assert.False(vm.IsSerialCableOnCom2WithMouse);
         Assert.True(vm.Serial.IsSerialAvailable);
 
         Assert.True(vm.Serial.AttachSerialDevice("loopback"));
         Assert.True(vm.Serial.ConfigureSerial(9600, "8N1", rtsCts: false));
-        _ = session.StepFrame(); // frame 1: ServeSerialUnsafe hooks FarReceived and raises CTS on COM2
-        _ = session.StepFrame(); // frame 2: guest sees CTS, transmits 'Z' on COM2, and halts
+        _ = session.StepFrame(); // frame 1: ServeSerialUnsafe hooks FarReceived and raises CTS on COM1
+        _ = session.StepFrame(); // frame 2: guest sees CTS, transmits 'Z' on COM1, and halts
         Assert.True(session.IsHalted);
         Assert.Equal([(byte)'Z'], loopback.Received);
-        Assert.True(session.MoveMouse(4, -2, leftButton: true));
+        Assert.True(session.SetAbsoluteMouse(32768, 16384, leftButton: true));
     }
 
     private sealed class LoopbackPeripheral : ISerialPeripheral

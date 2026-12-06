@@ -42,7 +42,7 @@ public static class Pc386Machine
             com1: hardware.Com1, serialMouse: hardware.SerialMouse, ps2Mouse: hardware.Ps2Mouse, vgaAdapter: hardware.VgaAdapter,
             systemControlPortA: true, lpt1: hardware.Lpt1, cdRom: hardware.CdRom, ne2000: hardware.Network, soundBlasterJumpers: hardware.SoundBlasterJumpers,
             com1Jumpers: hardware.Com1Jumpers, lpt1Jumpers: hardware.Lpt1Jumpers,
-            com2: hardware.Com2, com2Jumpers: hardware.Com2Jumpers, serialMouseOnCom2: hardware.SerialMouseOnCom2); // port 92h (fast A20) is on every 386 chipset board
+            com2: hardware.Com2, com2Jumpers: hardware.Com2Jumpers, serialMouseOnCom2: hardware.SerialMouseOnCom2, virtMouse: hardware.VirtMouse); // port 92h (fast A20) is on every 386 chipset board
         bus.Cmos.SetFloppyDriveTypes(hardware.DriveAType, hardware.DriveB ? hardware.DriveBType : (byte)0);
         if (hardware.DriveB) bus.Fdc.SetEightyTrackDrive(1, hardware.DriveBType >= 2);
         bus.Fdc.SetEightyTrackDrive(0, hardware.DriveAType >= 2);
@@ -96,6 +96,7 @@ public static class Pc386Machine
         if (bus.SerialMouse is not null) devices["serial-mouse"] = bus.SerialMouse;
         if (bus.Lpt1 is not null) devices["lpt1"] = bus.Lpt1;
         if (bus.Ne2000 is not null) devices["network"] = bus.Ne2000;
+        if (bus.VirtMouse is not null) devices["virtmouse"] = bus.VirtMouse;
         return new BuiltMachine(machine, devices);
     }
 }
@@ -111,7 +112,7 @@ public sealed record Pc386Hardware(int RamBytes = 16 * 1024 * 1024, bool EgaAdap
     bool AdLib = false, bool SoundBlaster = false, bool Com1 = false, bool SerialMouse = false, bool Ps2Mouse = false, bool Lpt1 = false,
     byte DriveAType = 2, byte DriveBType = 4, bool CdRom = false, Ne2000Config? Network = null, SoundBlasterConfig? SoundBlasterJumpers = null,
     PcPortConfig? Com1Jumpers = null, PcPortConfig? Lpt1Jumpers = null,
-    bool Com2 = false, PcPortConfig? Com2Jumpers = null, bool SerialMouseOnCom2 = false)
+    bool Com2 = false, PcPortConfig? Com2Jumpers = null, bool SerialMouseOnCom2 = false, bool VirtMouse = false)
 {
     public static Pc386Hardware Default { get; } = new();
 }
