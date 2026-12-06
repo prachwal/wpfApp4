@@ -86,7 +86,7 @@ public static class PcHardwareMapper
         {
             "8088" or "8086" => new(board, cpu, clock, ToXt(configuration, board), null, gaps),
             "80286" => new(board, cpu, clock, null, ToAt(configuration, board, hardDiskImage, secondHardDiskImage), gaps),
-            "80386" => new(board, cpu, clock, null, null, gaps, ToPc386(configuration, board, hardDiskImage, secondHardDiskImage)),
+            "80386" or "80486" or "80486sx" or "80486dx" or "80486dx2" => new(board, cpu, clock, null, null, gaps, ToPc386(configuration, board, hardDiskImage, secondHardDiskImage)),
             _ => throw new PcMappingException($"No hardware record for CPU '{cpu}'."),
         };
     }
@@ -369,7 +369,7 @@ public static class PcHardwareMapper
     /// <summary>Gaps (see <see cref="PcMappingGaps"/>) for a configuration; empty when the records express everything.</summary>
     public static IReadOnlyList<string> Gaps(MachineConfiguration configuration, BoardSpec board)
     {
-        var at = Processor(configuration, board) is "80286" or "80386"; // AT-class: same controllers and peripheral limits
+        var at = Processor(configuration, board) is "80286" or "80386" or "80486" or "80486sx" or "80486dx" or "80486dx2"; // AT-class: same controllers and peripheral limits
         var gaps = new List<string>();
         void Add(bool condition, string gap) { if (condition && !gaps.Contains(gap)) gaps.Add(gap); }
 
@@ -378,7 +378,7 @@ public static class PcHardwareMapper
         Add(configuration.Components.Any(item => Attachments(item).Any(a => a.AttachmentId == AttachmentIds.Floppy35720)
             && (at || !string.Equals(item.ComponentId, CardIds.PlanarFdc, StringComparison.OrdinalIgnoreCase))), PcMappingGaps.Fdc720);
         Add(configuration.Has(CardIds.Ne2000) && !at, PcMappingGaps.Network); // AT (286) and 386 boards map the NE2000
-        Add(Attached(configuration, DiskCards, "cd0", AttachmentIds.CdRomImage) is not null && Processor(configuration, board) != "80386", PcMappingGaps.CdRom); // only the 386 board has the ATAPI drive
+        Add(Attached(configuration, DiskCards, "cd0", AttachmentIds.CdRomImage) is not null && Processor(configuration, board) is not ("80386" or "80486" or "80486sx" or "80486dx" or "80486dx2"), PcMappingGaps.CdRom); // only the 386/486 board has the ATAPI drive
         // hdd-folder is mapped (the session shares the folder after the user's consent); a gap remains for what it cannot place:
         // no path, or drive D: on the XT-IDE card, which has one drive.
         Add(HardDiskFolders(configuration).Any(folder => folder.Path is null || (!at && folder.Point != "hd0")), PcMappingGaps.HardDiskFolder);

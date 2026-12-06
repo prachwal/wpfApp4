@@ -1,5 +1,8 @@
 using System.Diagnostics;
 using WpfApp4.Emu.Cpu.I80386;
+using WpfApp4.Emu.Cpu.I8086;
+using WpfApp4.Emu.Cpu.I8086.Fpu;
+using WpfApp4.Emu.Machines.Pc;
 using WpfApp4.Emu.Runtime;
 using WpfApp4.Emu.Runtime.Profiles;
 using Xunit.Abstractions;
@@ -25,6 +28,20 @@ public sealed class Pc386MachineTests(ITestOutputHelper output)
         Assert.Equal(16 * 1024 * 1024, ((AtBus)built.Machine.Bus).RamBytes);
         Assert.Contains("hdc", built.Devices.Keys);
         Assert.DoesNotContain("com1", built.Devices.Keys);
+    }
+
+    [Theory]
+    [InlineData("80486", Cpu80386Model.I80486DX)]
+    [InlineData("80486sx", Cpu80386Model.I80486SX)]
+    [InlineData("80486dx", Cpu80386Model.I80486DX)]
+    [InlineData("80486dx2", Cpu80386Model.I80486DX2)]
+    public void Create_ShouldBuildTheSelected80486Model(string cpuName, Cpu80386Model expected)
+    {
+        var profile = new MachineProfile("generic-pc-486", cpuName, 33_000_000, [], [], []);
+        var built = Pc386Machine.Create(profile, hardware: Pc386Hardware.Default with { CmosDirectory = AtTestSupport.TempCmosDirectory() });
+
+        Assert.Equal(expected, Assert.IsType<Cpu80386>(built.Machine.Cpu).Model);
+        Assert.NotEqual(0u, Assert.IsType<Cpu80386>(built.Machine.Cpu).GetRegister("CR0") & 0x10);
     }
 
     [Fact]
@@ -88,6 +105,28 @@ public sealed class Pc386MachineTests(ITestOutputHelper output)
 
         var withFpu = (Cpu80386)Build(new Pc386Hardware(Coprocessor: true)).Machine.Cpu;
         Assert.Equal(0x10L, withFpu.GetRegister("CR0") & 0x10);
+    }
+
+    [Theory]
+    [InlineData("80386", false, true)]
+    [InlineData("80486dx", false, true)]
+    [InlineData("80486dx", true, false)]
+    public void FpuUnmaskedError_ShouldUseIrq13Unless486NeIsEnabled(string cpuName, bool neEnabled, bool expectedIrq13)
+    {
+        var profile = new MachineProfile("generic-pc-486", cpuName, 33_000_000, [], [], []);
+        var hardware = Pc386Hardware.Default with { CmosDirectory = AtTestSupport.TempCmosDirectory() };
+        var built = Pc386Machine.Create(profile, hardware: hardware);
+        var cpu = Assert.IsType<Cpu80386>(built.Machine.Cpu);
+        var bus = Assert.IsType<AtBus>(built.Machine.Bus);
+        uint cr0 = unchecked((uint)cpu.GetRegister("CR0"));
+        cpu.SetRegister("CR0", (cr0 & ~0x20u) | (neEnabled ? 0x20u : 0u));
+        var fpu = new FakeCoprocessor();
+        cpu.AttachCoprocessor(fpu);
+        bus.AttachCoprocessor(fpu);
+
+        fpu.RaiseError();
+
+        Assert.Equal(expectedIrq13, (bus.InterruptController.Slave.RequestRegister & 0x20) != 0);
     }
 
     [Fact]
@@ -195,5 +234,16 @@ public sealed class Pc386MachineTests(ITestOutputHelper output)
         bus.Out(0x2F9, 0x02);
         Assert.NotEqual(0, bus.InterruptController.Master.RequestRegister & (1 << 3));
         Assert.Equal(0, bus.InterruptController.Master.RequestRegister & (1 << 4));
+    }
+
+    private sealed class FakeCoprocessor : ICoprocessor8087
+    {
+        public event Action? UnmaskedErrorRaised;
+        public bool Busy => false;
+        public void RaiseError() => UnmaskedErrorRaised?.Invoke();
+        public void Reset() { }
+        public void Execute(byte esc, byte modrm, RmOperand operand) { }
+        public int DrainBusyCycles() => 0;
+        public void Elapse(int cycles) { }
     }
 }

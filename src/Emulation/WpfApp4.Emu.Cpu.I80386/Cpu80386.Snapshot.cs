@@ -9,7 +9,7 @@ public sealed partial class Cpu80386
 
     public CpuSnapshot Capture()
     {
-        var state = new CpuSnapshotState(State, TotalCycles, InterruptVector, _interruptShadow, IsInstructionSliceContinuation, _repeatContinuation);
+        var state = new CpuSnapshotState(State, TotalCycles, InterruptVector, _interruptShadow, IsInstructionSliceContinuation, _repeatContinuation, Model, State.RawEflags, _pendingNativeFpuError);
         return new CpuSnapshot(Name, 1, JsonSerializer.SerializeToUtf8Bytes(state, SnapshotOptions));
     }
 
@@ -20,7 +20,12 @@ public sealed partial class Cpu80386
             throw new ArgumentException("Migawka nie pasuje do rdzenia Intel 80386.", nameof(snapshot));
         var restored = JsonSerializer.Deserialize<CpuSnapshotState>(snapshot.State, SnapshotOptions)
             ?? throw new ArgumentException("Nieprawidłowa migawka Intel 80386.", nameof(snapshot));
+        if (restored.Model != Model)
+            throw new ArgumentException("Migawka ma inny model procesora.", nameof(snapshot));
         State = restored.State ?? throw new ArgumentException("Migawka nie zawiera stanu Intel 80386.", nameof(snapshot));
+        _pendingNativeFpuError = restored.PendingNativeFpuError;
+        State.EflagsMask = Cpu80386State.GetEflagsMask(Model);
+        if (restored.RawEflags is uint rawEflags) State.RawEflags = rawEflags;
         FlushTlb();
         TotalCycles = restored.TotalCycles;
         InterruptVector = restored.InterruptVector;
@@ -36,5 +41,8 @@ public sealed partial class Cpu80386
         byte InterruptVector,
         bool InterruptShadow,
         bool InstructionSliceContinuation,
-        Cpu80386RepeatContinuation? RepeatContinuation = null);
+        Cpu80386RepeatContinuation? RepeatContinuation = null,
+        Cpu80386Model Model = Cpu80386Model.I80386DX,
+        uint? RawEflags = null,
+        bool PendingNativeFpuError = false);
 }

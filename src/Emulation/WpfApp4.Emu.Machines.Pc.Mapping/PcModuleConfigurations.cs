@@ -79,6 +79,40 @@ public static class PcModuleConfigurations
                     },
                 })],
         });
+        var generic486 = Source("generic-pc-486");
+        var generic486Components = generic486.Components
+            .Where(item => item.ComponentId is CardIds.FdcHdcAt or CardIds.Vga)
+            .Select(item => item.ComponentId != CardIds.FdcHdcAt ? item : item with
+            {
+                Attachments = new Dictionary<string, PlacedAttachment>
+                {
+                    ["driveA"] = item.Attachments!["driveA"],
+                    ["driveB"] = item.Attachments["driveB"],
+                    ["hd1"] = item.Attachments["hd1"],
+                    ["cd0"] = item.Attachments["cd0"],
+                },
+            })
+            .ToArray();
+        foreach (var (id, name, cpu, clockHz) in new[]
+        {
+            ("pc486sx-vga", "Generic PC 486SX · VGA", "80486sx", 25_000_000L),
+            ("pc486dx-vga", "Generic PC 486DX · VGA", "80486dx", 33_000_000L),
+            ("pc486dx2-vga", "Generic PC 486DX2 · VGA", "80486dx2", 66_000_000L),
+        })
+        {
+            list.Add(generic486 with
+            {
+                Id = id,
+                Name = name,
+                BuiltIn = true,
+                ClockHz = clockHz,
+                Parameters = new Dictionary<string, string>(generic486.Parameters ?? new Dictionary<string, string>())
+                {
+                    [PcHardwareMapper.CpuParameter] = cpu,
+                },
+                Components = [.. generic486Components],
+            });
+        }
         return list;
     }
 

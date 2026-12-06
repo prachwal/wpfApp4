@@ -2323,6 +2323,9 @@
   <data name="Pc_Opt_Cpu8086" xml:space="preserve"><value>Intel 8086, 16-bit bus</value></data>
   <data name="Pc_Opt_Cpu80286" xml:space="preserve"><value>Intel 80286, 16-bit bus</value></data>
   <data name="Pc_Opt_Cpu80386" xml:space="preserve"><value>Intel 80386, 32-bit bus</value></data>
+  <data name="Pc_Opt_Cpu80486Dx" xml:space="preserve"><value>Intel 80486DX, integrated FPU</value></data>
+  <data name="Pc_Opt_Cpu80486Sx" xml:space="preserve"><value>Intel 80486SX, no FPU</value></data>
+  <data name="Pc_Opt_Cpu80486Dx2" xml:space="preserve"><value>Intel 80486DX2, integrated FPU + CPUID</value></data>
   <data name="Pc_Opt_BiosGlabios" xml:space="preserve"><value>Automatic (patched GLaBIOS, if present in roms/)</value></data>
   <data name="Pc_Opt_BiosAt" xml:space="preserve"><value>Automatic (IBM PC/AT 5170 BIOS, if present in roms/)</value></data>
   <data name="Pc_Opt_BiosAt5170" xml:space="preserve"><value>Automatic (IBM PC/AT 5170 BIOS)</value></data>
@@ -2331,6 +2334,7 @@
   <data name="PcPreset_generic-pc-286-mda" xml:space="preserve"><value>Generic PC 286 (MDA, Sound Blaster, 5.25-inch 1.2 MB + 3.5-inch 1.44 MB)</value></data>
   <data name="PcPreset_generic-pc-286" xml:space="preserve"><value>Generic PC 286 (VGA, Sound Blaster, 5.25-inch 1.2 MB + 3.5-inch 1.44 MB)</value></data>
   <data name="PcPreset_generic-pc-386" xml:space="preserve"><value>Generic PC 386 (VGA, Sound Blaster, HIMEMX/JEMM386, 16 MB RAM)</value></data>
+  <data name="PcPreset_generic-pc-486" xml:space="preserve"><value>Generic PC 486 (VGA, Sound Blaster, 16 MB RAM)</value></data>
   <data name="PcPreset_generic-pc-8086" xml:space="preserve"><value>Generic PC 8086 (EGA, AdLib, 5.25-inch 1.2 MB + 3.5-inch 1.44 MB)</value></data>
   <data name="PcPreset_generic-pc-8088-hercules" xml:space="preserve"><value>Generic PC 8088 (Hercules, AdLib, 2 x 5.25-inch 360 KB)</value></data>
   <data name="PcPreset_generic-pc-8088-mda" xml:space="preserve"><value>Generic PC 8088 (MDA, AdLib, 2 x 5.25-inch 360 KB)</value></data>

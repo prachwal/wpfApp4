@@ -12,6 +12,7 @@ public static class PcBoards
     public const string Ibm5160Key = "ibm-pc-5160";
     public const string Ibm5170Key = "ibm-pc-5170";
     public const string Generic386Key = "generic-pc-386";
+    public const string Generic486Key = "generic-pc-486";
     public const string Ps2Model25Key = "ibm-ps2-25";
     public const string Ps2Model30Key = "ibm-ps2-30";
     public const string Ps2Model30286Key = "ibm-ps2-30-286";
@@ -61,6 +62,20 @@ public static class PcBoards
         Planar: [],
         Timing: null,
         Onboard: ["coprocessor", "ps2mouse", "virtmouse"]);
+
+    public static readonly BoardSpec Generic486 = Generic386 with
+    {
+        Key = Generic486Key,
+        DisplayName = "Generic PC 486",
+        RamKb = [4096, 8192, 16384, 32768, 65536],
+        DefaultRamKb = 16384,
+        ClocksHz = [25000000, 33000000, 50000000, 66000000],
+        DefaultClockHz = 33000000L,
+        Parameters = [
+            new("cpu", "Pc_Param_Cpu", ParameterKind.Model, [new("80486dx", "Pc_Opt_Cpu80486Dx"), new("80486sx", "Pc_Opt_Cpu80486Sx"), new("80486dx2", "Pc_Opt_Cpu80486Dx2")], "80486dx"),
+            new("bios", "Pc_Param_Bios", ParameterKind.Choice, [new("", "Pc_Opt_BiosBochs386")], "", Files: new("ibm-pc-386", "BIOS-bochs-legacy.bin", 65536))
+        ]
+    };
 
     public static readonly BoardSpec Ps2Model25 = new("ibm-ps2-25", "IBM PS/2 Model 25 (8525)",
         [new("slot1", SlotBus.Isa8, "Gniazdo 1"), new("slot2", SlotBus.Isa8, "Gniazdo 2")],
@@ -118,13 +133,13 @@ public static class PcBoards
         Onboard: ["coprocessor", "virtmouse"]);
 
     /// <summary>Płyty z magistralą ISA (XT, AT, generic 386): karty ISA 8-bit i 16-bit.</summary>
-    public static readonly IReadOnlyList<string> IsaBoards = [Ibm5150Key, Ibm5160Key, Ibm5170Key, Generic386Key];
+    public static readonly IReadOnlyList<string> IsaBoards = [Ibm5150Key, Ibm5160Key, Ibm5170Key, Generic386Key, Generic486Key];
 
     public static readonly IReadOnlyList<string> XtBoards = [Ibm5150Key, Ibm5160Key];
 
     public static readonly IReadOnlyList<string> XtAtBoards = [Ibm5150Key, Ibm5160Key, Ibm5170Key];
 
-    public static readonly IReadOnlyList<string> AtAndGenericBoards = [Ibm5170Key, Generic386Key];
+    public static readonly IReadOnlyList<string> AtAndGenericBoards = [Ibm5170Key, Generic386Key, Generic486Key];
 
     /// <summary>PS/2 model 25 i 30 (płyta XT): planar MCGA i kontrolery 720 KB, bez wyjątków ISA.</summary>
     public static readonly IReadOnlyList<string> Ps2XtBoards = [Ps2Model25Key, Ps2Model30Key];
@@ -137,5 +152,5 @@ public static class PcBoards
 
     public static readonly IReadOnlyList<string> Ps2Boards = [Ps2Model25Key, Ps2Model30Key, Ps2Model30286Key, Ps2Model50Key, Ps2Model60Key];
 
-    public static IReadOnlyList<BoardSpec> All { get; } = [Ibm5150, Ibm5160, Ibm5170, Generic386, Ps2Model25, Ps2Model30, Ps2Model30286, Ps2Model50, Ps2Model60];
+    public static IReadOnlyList<BoardSpec> All { get; } = [Ibm5150, Ibm5160, Ibm5170, Generic386, Generic486, Ps2Model25, Ps2Model30, Ps2Model30286, Ps2Model50, Ps2Model60];
 }

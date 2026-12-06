@@ -117,11 +117,19 @@ public sealed partial class Cpu80386
         if (cache.Valid && (cache.AccessRights & 0x1E) == 0x12)
         {
             if ((ulong)offset + (uint)((width >> 3) - 1) <= cache.Limit)
-                return unchecked(cache.Base + offset);
+            {
+                var address = unchecked(cache.Base + offset);
+                if (!CheckAlignment(address, width))
+                    throw new Cpu80386FaultException(17, "Niewyrównany dostęp do pamięci (#AC).", 0);
+                return address;
+            }
             throw new Cpu80386FaultException(segment == Cpu80386SegmentRegister.SS ? (byte)12 : (byte)13, "Operand przekracza limit segmentu.");
         }
         ValidateSegmentAddress(cache, segment, offset, width, write, (State.CR0 & 1) != 0 && (State.RawEflags & 0x20000) == 0);
-        return unchecked(cache.Base + offset);
+        var linearAddress = unchecked(cache.Base + offset);
+        if (!CheckAlignment(linearAddress, width))
+            throw new Cpu80386FaultException(17, "Niewyrównany dostęp do pamięci (#AC).", 0);
+        return linearAddress;
     }
 
     private bool TryCheckedAddress(Cpu80386SegmentRegister segment, uint offset, int width, bool write, out uint linearAddress)
@@ -132,7 +140,7 @@ public sealed partial class Cpu80386
             if ((ulong)offset + (uint)((width >> 3) - 1) <= cache.Limit)
             {
                 linearAddress = unchecked(cache.Base + offset);
-                return true;
+                return CheckAlignment(linearAddress, width);
             }
             linearAddress = 0;
             return SetPendingFault(segment == Cpu80386SegmentRegister.SS ? (byte)12 : (byte)13, "Operand przekracza limit segmentu.");
@@ -162,7 +170,25 @@ public sealed partial class Cpu80386
             return SetPendingFault(vector, "Operand przekracza limit segmentu.");
         }
         linearAddress = unchecked(cache.Base + offset);
-        return true;
+        return CheckAlignment(linearAddress, width);
+    }
+
+    private bool AlignmentCheckEnabled => _is486 && (State.CR0 & 0x40000u) != 0
+        && (State.RawEflags & 0x40000u) != 0 && CurrentPrivilegeLevel == 3;
+
+    private bool CheckAlignment(uint linearAddress, int width)
+    {
+        if (!AlignmentCheckEnabled) return true;
+        var mask = width switch
+        {
+            16 => 1u,
+            32 => 3u,
+            48 => 1u,
+            >= 64 => 7u,
+            _ => 0u
+        };
+        if (mask == 0 || (linearAddress & mask) == 0) return true;
+        return SetPendingFault(17, "Niewyrównany dostęp do pamięci (#AC)");
     }
 
     private static void ValidateSegmentAddress(Cpu80386SegmentCache cache, Cpu80386SegmentRegister segment, uint offset, int width, bool write, bool protectedMode)

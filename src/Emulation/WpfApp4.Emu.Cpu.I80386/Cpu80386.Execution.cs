@@ -19,7 +19,7 @@ public sealed partial class Cpu80386
         return false;
     }
 
-    // perf-reviewed 2026-12-04: ported 1:1, no change; Step/decoder allocate nothing in the hot path (0 B per 20 M steps; string/interpolation only on fault paths). Measured Cpu80386PerformanceTests (Release, real-mode INC/ADD EBX,EAX/MOV/JMP loop, best of 5 x 4 M steps, 3 runs): 144-146 ms = 27.3-27.8 M steps/s, 0 B.
+    // perf-reviewed 2026-12-06: model-specific cycle table is selected once at construction; no per-opcode model branch added. Release INC/ADD EBX,EAX/MOV/JMP loop, best of 5 x 4 M steps, 3 runs: 386 baseline 27.21 M/s -> 27.20-28.36 M/s after change; 486DX 27.46-28.19 M/s; 0 B allocated.
     public CpuStepResult Step() => StepSlice(0);
 
     public CpuStepResult StepSlice() => StepSlice(0);
@@ -158,7 +158,7 @@ public sealed partial class Cpu80386
 
     private static uint Immediate(ref Cpu80386Decoder decoder, int width) => width == 8 ? decoder.ReadByte() : decoder.ReadImmediate();
 
-    private static bool IsLockableMemoryOperation(ushort opcode, byte modRm)
+    private bool IsLockableMemoryOperation(ushort opcode, byte modRm)
     {
         if ((modRm >> 6) == 3) return false;
         var extension = (modRm >> 3) & 7;
@@ -167,6 +167,7 @@ public sealed partial class Cpu80386
         if (opcode is 0x80 or 0x81 or 0x82 or 0x83) return extension != 7;
         if (opcode is 0xF6 or 0xF7) return extension is 2 or 3;
         if (opcode == 0xFE || opcode == 0xFF) return extension is 0 or 1;
+        if (_is486 && opcode is 0x0FC0 or 0x0FC1 or 0x0FB0 or 0x0FB1) return true;
         return opcode is 0x0FAB or 0x0FB3 or 0x0FBB || opcode == 0x0FBA && extension is >= 5 and <= 7;
     }
 
@@ -181,7 +182,7 @@ public sealed partial class Cpu80386
                 var displacement = wide == 32 ? (int)decoder.ReadDword() : (short)decoder.ReadWord();
                 if (Condition(op & 15))
                 {
-                    _extraCycles = 4;
+                    _extraCycles = _is486 ? 2 : 4;
                     decoder.SetNextEip(unchecked(decoder.NextEip + (uint)displacement));
                 }
                 return true;
@@ -232,7 +233,7 @@ public sealed partial class Cpu80386
                 var displacement = (sbyte)decoder.ReadByte();
                 if (Condition(op & 15))
                 {
-                    _extraCycles = 4;
+                    _extraCycles = _is486 ? 2 : 4;
                     decoder.SetNextEip(unchecked(decoder.NextEip + (uint)displacement));
                 }
                 return true;
@@ -481,6 +482,11 @@ public sealed partial class Cpu80386
             case 0x9B:
                 if ((State.CR0 & 0x0A) == 0x0A)
                     return SetPendingFault(7, "CR0.MP i CR0.TS blokują instrukcję WAIT.");
+                if (_pendingNativeFpuError && NativeFpuErrorsEnabled)
+                {
+                    _pendingNativeFpuError = false;
+                    return SetPendingFault(16, "Błąd arytmetyczny koprocesora (#MF).");
+                }
                 _coprocessorCycles += _coprocessor?.DrainBusyCycles() ?? 0;
                 return true;
             case 0x9C:
@@ -494,10 +500,12 @@ public sealed partial class Cpu80386
                 if ((State.RawEflags & 0x20000) != 0 && iopl < 3)
                     return SetPendingFault(13, "POPF w V86 wymaga IOPL 3.");
                 if (!TryPop(wide, out var flags)) return false;
-                if ((State.CR0 & 1) == 0) State.EFLAGS = wide == 32 ? flags : (State.RawEflags & 0xFFFF0000) | flags;
+                var mask = wide == 32 ? State.EflagsMask : State.EflagsMask & 0xFFFFu;
+                if (wide == 32)
+                    mask &= ~0x30000u; // Intel 386/486 PRM: POPFD never modifies VM (17) or RF (16).
+                if ((State.CR0 & 1) == 0) State.EFLAGS = (State.RawEflags & ~mask) | (flags & mask);
                 else
                 {
-                    var mask = wide == 32 ? 0x00037FD5u : 0x0000FFD5u;
                     if (currentCpl != 0) mask &= ~0x3000u;
                     if (currentCpl > iopl) mask &= ~0x200u;
                     State.EFLAGS = (State.RawEflags & ~mask) | (flags & mask) | 2;

@@ -31,7 +31,7 @@ public sealed partial class Cpu80386
         var nextFs = LinearBus.ReadWord(target.Base + 88); var nextGs = LinearBus.ReadWord(target.Base + 92);
         var nextLdtr = LinearBus.ReadWord(target.Base + 96);
         var nextIoMap = LinearBus.ReadWord(target.Base + 102);
-        if ((nextCr3 & 0xFFF) != 0) throw new Cpu80386FaultException(10, "TSS zawiera nieprawidłowe CR3.", error);
+        if ((nextCr3 & (_is486 ? 0xFE7u : 0xFFFu)) != 0) throw new Cpu80386FaultException(10, "TSS zawiera nieprawidłowe CR3.", error);
         var newCpl = (byte)(nextCs & 3);
 
         var old = State.TrCache;

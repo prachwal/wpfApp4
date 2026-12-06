@@ -366,7 +366,9 @@ public sealed class Cpu80386ExtendedTests
             0x66, 0x0F, 0xAF, 0xC3, 0x66, 0x0F, 0xA4, 0xC3, 1, 0x66, 0x0F, 0xA3, 0xC3,
             0x66, 0x98, 0x66, 0x99, 0x66, 0x0F, 0xB4, 0x06, 0, 0x20];
         var (cpu, bus) = Create(program); bus.Put(0x2000, 0x1234, 32); bus.Put(0x2004, 0x1000, 16);
-        for (var i = 0; i < 100; i++) { cpu.State.EIP = 0x100; cpu.State.EBX = 0x12345678; for (var j = 0; j < 9; j++) cpu.Step(); }
+        var warmupFaulted = false;
+        for (var i = 0; i < 100; i++) { cpu.State.EIP = 0x100; cpu.State.EBX = 0x12345678; for (var j = 0; j < 9; j++) { cpu.Step(); warmupFaulted |= cpu.LastFaultVector is not null; } }
+        warmupFaulted.Should().BeFalse();
         var before = GC.GetAllocatedBytesForCurrentThread();
         for (var i = 0; i < 1000; i++) { cpu.State.EIP = 0x100; cpu.State.EBX = 0x12345678; for (var j = 0; j < 9; j++) cpu.Step(); }
         (GC.GetAllocatedBytesForCurrentThread() - before).Should().Be(0);

@@ -128,8 +128,11 @@ public sealed class PcEmulatorSessionTests : IDisposable
     {
         PcEmulatorSession session = Session(withBios: false);
 
-        Assert.Equal(13, session.Profiles.Count);
-        Assert.Equal(13, session.Profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(16, session.Profiles.Count);
+        Assert.Equal(16, session.Profiles.Select(p => p.Id).Distinct(StringComparer.Ordinal).Count());
+        Assert.Contains(session.Profiles, p => p.Id == "pc486sx-vga");
+        Assert.Contains(session.Profiles, p => p.Id == "pc486dx-vga");
+        Assert.Contains(session.Profiles, p => p.Id == "pc486dx2-vga");
         Assert.Contains(session.Profiles, p => p.Id == "pc5160-ega");
         Assert.Contains(session.Profiles, p => p.Id == "pc5160-vga");
         Assert.Contains(session.Profiles, p => p.Id == "pc5170-ega");

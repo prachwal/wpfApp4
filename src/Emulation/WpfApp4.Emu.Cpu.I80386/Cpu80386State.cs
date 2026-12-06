@@ -41,9 +41,10 @@ public sealed class Cpu80386State
     public byte DH { get => (byte)(Gpr[2] >> 8); set => Gpr[2] = (Gpr[2] & 0xFFFF00FF) | ((uint)value << 8); }
 
     private uint _eflags = 2;
+    internal uint EflagsMask { get; set; } = 0x00037FD5u;
     internal uint RawEflags { get => _eflags; set => _eflags = value; }
     // Intel 80386 PRM 2.3.4/4.1.1: RF/VM are present; AC/ID and other reserved bits are not.
-    public uint EFLAGS { get => _eflags; set => _eflags = (value & 0x00037FD5u) | 2; }
+    public uint EFLAGS { get => _eflags; set => _eflags = (value & EflagsMask) | 2; }
     public ushort Flags { get => (ushort)_eflags; set => EFLAGS = (_eflags & 0xFFFF0000) | value; }
 
     public ushort CS { get => SegmentSelectors[1]; set => SegmentSelectors[1] = value; }
@@ -69,6 +70,9 @@ public sealed class Cpu80386State
     public uint DR3 { get; set; }
     public uint DR6 { get; set; }
     public uint DR7 { get; set; }
+    public uint TR3 { get; set; }
+    public uint TR4 { get; set; }
+    public uint TR5 { get; set; }
     public uint TR6 { get; set; }
     public uint TR7 { get; set; }
     public uint GdtrBase { get; set; }
@@ -86,13 +90,31 @@ public sealed class Cpu80386State
     public byte MaskableInterruptVector { get; set; }
     public bool PendingNmi { get; set; }
 
-    public void Reset()
+    public void Reset() => Reset(Cpu80386Model.I80386DX);
+
+    internal static uint GetEflagsMask(Cpu80386Model model) => model switch
+    {
+        Cpu80386Model.I80386DX => 0x00037FD5u,
+        Cpu80386Model.I80486SX or Cpu80386Model.I80486DX => 0x00077FD5u,
+        Cpu80386Model.I80486DX2 => 0x00277FD5u,
+        _ => throw new ArgumentOutOfRangeException(nameof(model))
+    };
+
+    internal void Reset(Cpu80386Model model)
     {
         // Intel 80386 PRM 10.1/10.2; Intel386 DX datasheet 231630-011, table 2-7.
         // https://pdos.csail.mit.edu/6.828/2016/readings/i386/s10_02.htm
         // Undefined registers/bits use deterministic zero, not an asserted hardware reset value.
         EAX = EBX = ECX = ESI = EDI = EBP = ESP = 0;
-        EDX = 0x0300; // DH identifies 386; this model uses stepping ID 0 and zero undefined upper bits.
+        EflagsMask = GetEflagsMask(model);
+        EDX = model switch
+        {
+            Cpu80386Model.I80386DX => 0x00000300u,
+            Cpu80386Model.I80486SX => 0x00000420u,
+            Cpu80386Model.I80486DX => 0x00000410u,
+            Cpu80386Model.I80486DX2 => 0x00000430u,
+            _ => throw new ArgumentOutOfRangeException(nameof(model))
+        };
         EIP = 0xFFF0;
         EFLAGS = 2;
         CS = 0xF000;
@@ -100,7 +122,8 @@ public sealed class Cpu80386State
         CsCache = new(CS, 0xFFFF0000, 0xFFFF, 0x9B, false, false, true);
         DsCache = SsCache = EsCache = FsCache = GsCache = new(0, 0, 0xFFFF, 0x93, false, false, true);
         // PRM 10.1: ET is 0 without a 387 (or with a 287). FPU attachment is deferred to I307.
-        CR0 = CR2 = CR3 = DR0 = DR1 = DR2 = DR3 = DR6 = DR7 = TR6 = TR7 = 0;
+        CR0 = model == Cpu80386Model.I80386DX ? 0 : 0x60000010u;
+        CR2 = CR3 = DR0 = DR1 = DR2 = DR3 = DR6 = DR7 = TR3 = TR4 = TR5 = TR6 = TR7 = 0;
         ProtectedModeEntryCplZero = false;
         GdtrBase = IdtrBase = 0;
         GdtrLimit = LdtrSelector = TrSelector = IoMapBase = 0;

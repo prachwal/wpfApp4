@@ -160,12 +160,12 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     private static long ConfigurationClockHz(MachineConfiguration configuration) =>
         PcHardwareMapper.ClockHz(configuration, PcModuleConfigurations.Catalog.Board(configuration.BoardKey)!);
 
-    public string CpuArchitecture => Runs386 ? "Intel 80386" : RunsAt ? "Intel 80286" : IsPs2XtBoard(_activeConfiguration ?? _configuration) ? "Intel 8086" : "Intel 8088";
+    public string CpuArchitecture => Runs486 ? CpuName(PcHardwareMapper.Processor(_activeConfiguration ?? _configuration, PcModuleConfigurations.Catalog.Board((_activeConfiguration ?? _configuration).BoardKey)!)) : Runs386 ? "Intel 80386" : RunsAt ? "Intel 80286" : IsPs2XtBoard(_activeConfiguration ?? _configuration) ? "Intel 8086" : "Intel 8088";
 
-    /// <summary>The configuration is an AT-class board (80286 or 80386, WD1003 hard disk on the board).</summary>
+    /// <summary>The configuration is an AT-class board (80286, 80386 or 80486, WD1003 hard disk on the board).</summary>
     public bool IsAt => IsAtBoard(_configuration);
 
-    /// <summary>The configuration is the Generic PC 386 (an AT-class board with an 80386).</summary>
+    /// <summary>The configuration uses the 32-bit Pc386Machine core (80386 or 80486).</summary>
     public bool Is386 => Is386Board(_configuration);
 
     /// <summary>Key of the folder under <c>images/</c> with this machine's default media (<see cref="WpfApp4.Emu.Abstractions.Media.ImageLibrary.MachineFolder"/> maps the XT 5160 and the PS/2 boards to <c>ibm-pc-5150</c>).</summary>
@@ -173,8 +173,20 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
     private bool Runs386 => Is386Board(_activeConfiguration ?? _configuration);
 
+    private bool Runs486 => Is486Board(_activeConfiguration ?? _configuration);
+
+    private static bool Is486Board(MachineConfiguration configuration) =>
+        PcHardwareMapper.Processor(configuration, PcModuleConfigurations.Catalog.Board(configuration.BoardKey)!) is "80486" or "80486sx" or "80486dx" or "80486dx2";
+
+    private static string CpuName(string cpu) => cpu switch
+    {
+        "80486sx" => "Intel 80486SX",
+        "80486dx2" => "Intel 80486DX2",
+        _ => "Intel 80486DX"
+    };
+
     private static bool Is386Board(MachineConfiguration configuration) =>
-        PcHardwareMapper.Processor(configuration, PcModuleConfigurations.Catalog.Board(configuration.BoardKey)!) == "80386";
+        PcHardwareMapper.Processor(configuration, PcModuleConfigurations.Catalog.Board(configuration.BoardKey)!) is "80386" or "80486" or "80486sx" or "80486dx" or "80486dx2";
 
     /// <summary>The machine that runs (or, without one, the configuration it would be built from) is AT-class.</summary>
     private bool RunsAt => IsAtBoard(_activeConfiguration ?? _configuration);
@@ -183,7 +195,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         configuration.BoardKey is Ps2Model25Key or Ps2Model30Key;
 
     private static bool IsAtBoard(MachineConfiguration configuration) =>
-        PcHardwareMapper.Processor(configuration, PcModuleConfigurations.Catalog.Board(configuration.BoardKey)!) is "80286" or "80386";
+        PcHardwareMapper.Processor(configuration, PcModuleConfigurations.Catalog.Board(configuration.BoardKey)!) is "80286" or "80386" or "80486" or "80486sx" or "80486dx" or "80486dx2";
 
     /// <summary>A hard disk C: can be mounted: the XT-IDE card, or the AT's own WD1003.</summary>
     public bool HasHardDisk => HasXtIde || IsAt;
@@ -505,7 +517,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         // The nine expansions (hdc, adlib, sb, covox, joystick, com1, mouse, lpt, cassette) are the configuration seen from the machine: the
         // flags are derived from it (never "or"-ed), so a device the configuration no longer provides does not come back after a restart.
         var board = Catalog.Board(configuration.BoardKey)!;
-        if (IsAtBoard(configuration))
+        if (!Is386Board(configuration) && IsAtBoard(configuration))
         {
             PcAtHardware at = PcHardwareMapper.ToAt(configuration, board);
             HasXtIde = false;
@@ -518,6 +530,22 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             _serialMouseOnCom2 = _serialMouse && at.SerialMouseOnCom2 && _com2;
             _ps2Mouse = at.Ps2Mouse;
             _virtMouse = at.VirtMouse;
+            return;
+        }
+
+        if (Is386Board(configuration))
+        {
+            Pc386Hardware pc386 = PcHardwareMapper.ToPc386(configuration, board);
+            HasXtIde = false;
+            _adLib = pc386.AdLib;
+            _soundBlaster = pc386.SoundBlaster;
+            _com1 = pc386.Com1;
+            _com2 = pc386.Com2;
+            _serialMouse = pc386.SerialMouse && (_com1 || _com2);
+            _serialMouseOnCom2 = _serialMouse && pc386.SerialMouseOnCom2 && _com2;
+            _ps2Mouse = pc386.Ps2Mouse;
+            _virtMouse = pc386.VirtMouse;
+            _covox = _gameJoystick = _lptPrinter = _cassette = false;
             return;
         }
 
@@ -1062,7 +1090,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
         _renderer = new PcFrameRenderer(TextFont());
         BuiltMachine built;
-        MachineProfile machineProfile = new(_configuration.Id, mapping.Cpu == "80386" ? "80386" : mapping.At is not null ? "80286" : "8086",
+        MachineProfile machineProfile = new(_configuration.Id, mapping.Pc386 is not null ? mapping.Cpu : mapping.At is not null ? "80286" : "8086",
             mapping.ClockHz, [], [], [], DisplayName: _configuration.Name);
         if (mapping.Pc386 is { } mapped386)
         {

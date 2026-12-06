@@ -8,12 +8,13 @@ public sealed partial class Cpu80386
         if ((int)State.CR0 >= 0) return linearAddress;
 
         var user = !supervisor && (CurrentPrivilegeLevel == 3 || (State.RawEflags & 0x20000) != 0);
+        var writeProtect = _is486 && !user && write && (State.CR0 & 0x10000u) != 0;
         var linearPage = linearAddress >> 12;
         var slot = (int)(linearPage & (TlbEntries - 1));
         var cached = _tlb[slot];
         if (cached.Generation == _tlbGeneration && cached.LinearPage == linearPage)
         {
-            if (user && !cached.UserAccessible || write && user && !cached.Writable)
+            if (user && !cached.UserAccessible || write && (user || writeProtect) && !cached.Writable)
                 throw PageFault(linearAddress, present: true, write, user);
             if (write && !cached.Dirty)
             {
@@ -40,7 +41,7 @@ public sealed partial class Cpu80386
 
         var writable = (directoryEntry & tableEntry & 2) != 0;
         var userAccessible = (directoryEntry & tableEntry & 4) != 0;
-        if (user && !userAccessible || write && user && !writable)
+        if (user && !userAccessible || write && (user || writeProtect) && !writable)
         {
             if ((tableEntry & 0x20) == 0)
             {

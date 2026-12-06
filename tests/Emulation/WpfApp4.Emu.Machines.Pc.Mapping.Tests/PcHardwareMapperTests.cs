@@ -39,7 +39,7 @@ public sealed class PcHardwareMapperTests
     public static TheoryData<string, string, string> XtBasic()
     {
         var data = new TheoryData<string, string, string>();
-        foreach (var preset in PcModuleConfigurations.Basic.Where(p => p.BoardKey is not (PcBoards.Ibm5170Key or PcBoards.Generic386Key)))
+        foreach (var preset in PcModuleConfigurations.Basic.Where(p => p.BoardKey is not (PcBoards.Ibm5170Key or PcBoards.Generic386Key or PcBoards.Generic486Key)))
             data.Add(preset.Id, preset.Components[0].ComponentId, preset.BoardKey);
         return data;
     }
@@ -56,14 +56,30 @@ public sealed class PcHardwareMapperTests
     }
 
     [Fact]
-    public void BasicPresets_AreThirteenWithNewIdsAndNoOldOnes()
+    public void BasicPresets_AreSixteenWithNewIdsAndNoOldOnes()
     {
-        Assert.Equal(13, PcModuleConfigurations.Basic.Count);
-        Assert.Equal(13, PcModuleConfigurations.Basic.Select(p => p.Id).Distinct().Count());
+        Assert.Equal(16, PcModuleConfigurations.Basic.Count);
+        Assert.Equal(16, PcModuleConfigurations.Basic.Select(p => p.Id).Distinct().Count());
         Assert.DoesNotContain(PcModuleConfigurations.Basic, p => p.Id.StartsWith("ibm-", StringComparison.Ordinal));
         Assert.NotNull(PcModuleConfigurations.FindBasic(PcModuleConfigurations.DefaultId));
         Assert.Null(PcModuleConfigurations.FindBasic("ibm-pc-5150-cga"));
         Assert.All(PcModuleConfigurations.Basic, p => Assert.True(PcStartCheck.Run(p).CanStart, p.Id));
+    }
+
+    [Theory]
+    [InlineData("pc486sx-vga", "80486sx", 25_000_000L)]
+    [InlineData("pc486dx-vga", "80486dx", 33_000_000L)]
+    [InlineData("pc486dx2-vga", "80486dx2", 66_000_000L)]
+    public void Generic486BasicPresets_ShouldMapToPc386HardwareWithExactCpuIdAndClock(string profileId, string expectedCpu, long expectedClockHz)
+    {
+        var configuration = PcModuleConfigurations.FindBasic(profileId)!;
+        var check = PcStartCheck.Run(configuration);
+
+        Assert.True(check.CanStart, string.Join(", ", check.InvalidCodes.Concat(check.Gaps)));
+        Assert.Equal(PcBoards.Generic486Key, check.Mapping!.Board.Key);
+        Assert.Equal(expectedCpu, check.Mapping.Cpu);
+        Assert.Equal(expectedClockHz, check.Mapping.ClockHz);
+        Assert.NotNull(check.Mapping.Pc386);
     }
 
     [Theory]

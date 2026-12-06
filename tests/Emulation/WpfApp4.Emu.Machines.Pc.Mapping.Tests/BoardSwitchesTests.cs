@@ -120,8 +120,21 @@ public sealed class BoardSwitchesTests
     [InlineData("8088", "8087")]
     [InlineData("8086", "8087")]
     [InlineData("80286", "80287")]
+    [InlineData("80386", "80387")]
+    [InlineData("80486sx", "80487SX")]
+    [InlineData("80486dx", "487 (wbudowany)")]
+    [InlineData("80486dx2", "487 (wbudowany)")]
     public void CoprocessorNaming_FollowsProcessor(string cpu, string coprocessor) =>
         Assert.Equal(coprocessor, CoprocessorNaming.For(cpu));
+
+    [Theory]
+    [InlineData("8088", "Intel 8088")]
+    [InlineData("80386", "Intel 80386")]
+    [InlineData("80486sx", "Intel 80486SX")]
+    [InlineData("80486dx", "Intel 80486DX")]
+    [InlineData("80486dx2", "Intel 80486DX2")]
+    public void ProcessorName_Formats486VariantsInUppercase(string cpu, string expected) =>
+        Assert.Equal(expected, CoprocessorNaming.ProcessorName(cpu));
 
     [Theory]
     [InlineData(64, 64, 0, 0)]

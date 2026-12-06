@@ -8,7 +8,17 @@ public sealed partial class Cpu80386
     private void WriteCr0(uint value)
     {
         var previous = State.CR0;
-        var next = (value & 0x8000000Fu) | (previous & 0x10u);
+        uint next;
+        if (_is486)
+        {
+            if ((value & 0x80000001u) == 0x80000000u || (value & 0x60000000u) == 0x20000000u)
+                throw new Cpu80386FaultException(13, "Nieprawidłowa kombinacja bitów CR0.");
+            next = (value & 0xE005002Fu) | 0x10u;
+        }
+        else
+        {
+            next = (value & 0x8000000Fu) | (previous & 0x10u);
+        }
         if ((previous & 1) == 0 && (next & 1) != 0) State.ProtectedModeEntryCplZero = true;
         else if ((previous & 1) != 0 && (next & 1) == 0) State.ProtectedModeEntryCplZero = false;
         State.CR0 = next;
@@ -21,6 +31,26 @@ public sealed partial class Cpu80386
         var width = decoder.OperandSize32 ? 32 : 16;
         switch (opcode)
         {
+            case >= 0x0FC8 and <= 0x0FCF:
+                if (!_is486) throw new Cpu80386FaultException(6, "BSWAP wymaga procesora 80486.");
+                ExecuteBswap(opcode);
+                return;
+            case 0x0FC0 or 0x0FC1:
+                if (!_is486) throw new Cpu80386FaultException(6, "XADD wymaga procesora 80486.");
+                ExecuteXadd(ref decoder, opcode == 0x0FC0 ? 8 : width);
+                return;
+            case 0x0FB0 or 0x0FB1:
+                if (!_is486) throw new Cpu80386FaultException(6, "CMPXCHG wymaga procesora 80486.");
+                ExecuteCmpxchg(ref decoder, opcode == 0x0FB0 ? 8 : width);
+                return;
+            case 0x0F08 or 0x0F09:
+                if (!_is486) throw new Cpu80386FaultException(6, "INVD/WBINVD wymaga procesora 80486.");
+                if ((State.CR0 & 1) != 0) RequireRingZero();
+                return;
+            case 0x0FA2:
+                if (!_supportsCpuid) throw new Cpu80386FaultException(6, "CPUID nie jest dostępny dla tego modelu CPU.");
+                ExecuteCpuid();
+                return;
             case 0x0F00: ExecuteSystemGroup00(ref decoder); return;
             case 0x0F01: ExecuteSystemGroup01(ref decoder); return;
             case 0x0F02: case 0x0F03: ExecuteDescriptorQuery(ref decoder, opcode, width); return;
@@ -64,9 +94,19 @@ public sealed partial class Cpu80386
                 }
                 else
                 {
-                    if (index is not (6 or 7)) throw new Cpu80386FaultException(6, "Niedozwolony numer TR.");
-                    value = index == 6 ? State.TR6 : State.TR7;
-                    if (!fromSpecial) { if (index == 6) State.TR6 = ReadRegister(operand.RegisterIndex, 32); else State.TR7 = ReadRegister(operand.RegisterIndex, 32); }
+                    if (index is not (6 or 7) && !(_is486 && index is 3 or 4 or 5))
+                        throw new Cpu80386FaultException(6, "Niedozwolony numer TR.");
+                    value = index switch { 3 => State.TR3, 4 => State.TR4, 5 => State.TR5, 6 => State.TR6, _ => State.TR7 };
+                    if (!fromSpecial)
+                    {
+                        value = ReadRegister(operand.RegisterIndex, 32);
+                        switch (index)
+                        {
+                            case 3: State.TR3 = value; break; case 4: State.TR4 = value; break;
+                            case 5: State.TR5 = value; break; case 6: State.TR6 = value; break;
+                            default: State.TR7 = value; break;
+                        }
+                    }
                     else WriteRegister(operand.RegisterIndex, 32, value);
                 }
                 return;

@@ -3,6 +3,7 @@ using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Emu.Abstractions.Serial;
 using WpfApp4.Emu.Machines.Pc.Configuration;
+using WpfApp4.Emu.Machines.Pc.Mapping;
 using WpfApp4.Services;
 using WpfApp4.Modules.Pc.Services;
 using WpfApp4.ViewModels;
@@ -94,6 +95,24 @@ public sealed class Pc386SessionTests : IDisposable
         Assert.True(session.SelectProfile("pc5170-ega"));
         Assert.False(session.Is386);
         Assert.Equal("Intel 80286", session.CpuArchitecture);
+    }
+
+    [Theory]
+    [InlineData("pc486sx-vga", "Intel 80486SX")]
+    [InlineData("pc486dx-vga", "Intel 80486DX")]
+    [InlineData("pc486dx2-vga", "Intel 80486DX2")]
+    public void Configuration_ShouldReportTheSelected486Model(string profileId, string expectedArchitecture)
+    {
+        PcEmulatorSession session = Session(withBios: false);
+        Assert.True(session.SetConfiguration(PcModuleConfigurations.FindBasic(profileId)!));
+
+        Assert.Equal(expectedArchitecture, session.CpuArchitecture);
+        Assert.True(session.IsAt);
+        Assert.True(session.Is386);
+        Assert.Equal(PcEmulatorSession.Bios386File, session.BiosFileName);
+        Assert.Equal(PcEmulatorSession.Rom386Folder, session.RomFolderName);
+        Assert.Equal("generic-pc-386", session.ImageFolderKey);
+        Assert.True(session.HasCdRom);
     }
 
     [Fact]

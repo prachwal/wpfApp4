@@ -28,8 +28,14 @@ public static class Pc386Machine
     public static BuiltMachine Create(MachineProfile profile, ReadOnlyMemory<byte>? bios = null, Pc386Hardware? hardware = null, ReadOnlyMemory<byte>? videoBios = null)
     {
         ArgumentNullException.ThrowIfNull(profile);
-        if (!string.Equals(profile.Cpu, "80386", StringComparison.OrdinalIgnoreCase))
-            throw new ProfileException($"Profile '{profile.Name}' needs an 80386 CPU.");
+        var model = profile.Cpu.ToLowerInvariant() switch
+        {
+            "80386" => Cpu80386Model.I80386DX,
+            "80486" or "80486dx" => Cpu80386Model.I80486DX,
+            "80486sx" => Cpu80386Model.I80486SX,
+            "80486dx2" => Cpu80386Model.I80486DX2,
+            _ => throw new ProfileException($"Profile '{profile.Name}' needs an 80386 or 80486 CPU.")
+        };
         if (profile.CpuClockHz <= 0)
             throw new ProfileException($"Profile '{profile.Name}' needs a positive CpuClockHz.");
 
@@ -49,11 +55,13 @@ public static class Pc386Machine
         bus.Cmos.SetFixedDiskType((byte)((hardware.HardDiskInstalled ? 0x20 : 0x00) | (hardware.SecondHardDisk ? 0x02 : 0x00)));
         // Boot order for the Bochs BIOS (CMOS 3Dh: 1 = floppy, 2 = hard disk): the disk first when there is one, else the floppy.
         bus.Cmos.SetBootOrder(hardware.HardDiskInstalled ? (byte)2 : (byte)1, hardware.HardDiskInstalled ? (byte)1 : (byte)2);
-        bus.Cmos.SetCoprocessorInstalled(hardware.Coprocessor);
+        var integratedFpu = model is Cpu80386Model.I80486DX or Cpu80386Model.I80486DX2;
+        var hasCoprocessor = integratedFpu || hardware.Coprocessor;
+        bus.Cmos.SetCoprocessorInstalled(hasCoprocessor);
         bus.Cmos.SetMemorySize(hardware.RamBytes);
-        var cpu = new Cpu80386(bus, bus);
+        var cpu = new Cpu80386(bus, bus, model);
         bus.AttachCpu(cpu);
-        if (hardware.Coprocessor)
+        if (hasCoprocessor)
         {
             var fpu = new Fpu80387(new Fpu8087State(), bus, cpu);
             bus.AttachCoprocessor(fpu);

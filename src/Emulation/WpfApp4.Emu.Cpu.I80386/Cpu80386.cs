@@ -19,7 +19,7 @@ public sealed partial class Cpu80386 : IDebuggableCpu, IInterruptible, IPicInter
         ("CS", 16), ("DS", 16), ("SS", 16), ("ES", 16), ("FS", 16), ("GS", 16),
         ("CR0", 32), ("CR2", 32), ("CR3", 32),
         ("DR0", 32), ("DR1", 32), ("DR2", 32), ("DR3", 32), ("DR6", 32), ("DR7", 32),
-        ("TR6", 32), ("TR7", 32)
+        ("TR3", 32), ("TR4", 32), ("TR5", 32), ("TR6", 32), ("TR7", 32)
     ];
     private readonly RegisterValue[] _registers = new RegisterValue[RegisterDefinitions.Length];
     private const int TlbEntries = 4096;
@@ -35,12 +35,20 @@ public sealed partial class Cpu80386 : IDebuggableCpu, IInterruptible, IPicInter
     private readonly IWideBus _pagedLinearBus;
     private readonly IWideBus _pagedSystemLinearBus;
     private readonly IWordPortBus? _wordPorts;
+    private readonly bool _is486;
+    private readonly bool _supportsCpuid;
+    private readonly byte[] _baseOpcodeCycles;
     internal IWideBus LinearBus => (int)State.CR0 >= 0 ? _physicalBus : _pagedLinearBus;
     internal IWideBus SystemLinearBus => (int)State.CR0 >= 0 ? _physicalBus : _pagedSystemLinearBus;
     internal IPortBus Ports { get; }
 
-    public Cpu80386(IBus bus, IPortBus ports)
+    public Cpu80386(IBus bus, IPortBus ports, Cpu80386Model model = Cpu80386Model.I80386DX)
     {
+        if (!Enum.IsDefined(model)) throw new ArgumentOutOfRangeException(nameof(model));
+        Model = model;
+        _is486 = model != Cpu80386Model.I80386DX;
+        _supportsCpuid = model == Cpu80386Model.I80486DX2;
+        _baseOpcodeCycles = _is486 ? BaseOpcodeCycles486 : BaseOpcodeCycles;
         Bus = bus ?? throw new ArgumentNullException(nameof(bus));
         _physicalBus = bus as IWideBus ?? new FallbackWideBus(bus);
         _pagedLinearBus = new LinearMemoryBus(this);
@@ -50,7 +58,15 @@ public sealed partial class Cpu80386 : IDebuggableCpu, IInterruptible, IPicInter
         Reset();
     }
 
-    public string Name => "Intel 80386";
+    public Cpu80386Model Model { get; }
+    public string Name => Model switch
+    {
+        Cpu80386Model.I80386DX => "Intel 80386",
+        Cpu80386Model.I80486SX => "Intel 80486SX",
+        Cpu80386Model.I80486DX => "Intel 80486DX",
+        Cpu80386Model.I80486DX2 => "Intel 80486DX2",
+        _ => throw new InvalidOperationException("Nieznany model CPU.")
+    };
     public long TotalCycles { get; private set; }
     public bool Halted => State.Halted;
     public bool IsInstructionSliceContinuation { get; private set; }
@@ -90,6 +106,7 @@ public sealed partial class Cpu80386 : IDebuggableCpu, IInterruptible, IPicInter
         "CR0" => State.CR0, "CR2" => State.CR2, "CR3" => State.CR3,
         "DR0" => State.DR0, "DR1" => State.DR1, "DR2" => State.DR2,
         "DR3" => State.DR3, "DR6" => State.DR6, "DR7" => State.DR7,
+        "TR3" => State.TR3, "TR4" => State.TR4, "TR5" => State.TR5,
         "TR6" => State.TR6, "TR7" => State.TR7,
         _ => throw new ArgumentException($"Nieznany rejestr 80386: {name}.", nameof(name))
     };
@@ -129,6 +146,7 @@ public sealed partial class Cpu80386 : IDebuggableCpu, IInterruptible, IPicInter
             case "DR0": State.DR0 = dword; break; case "DR1": State.DR1 = dword; break;
             case "DR2": State.DR2 = dword; break; case "DR3": State.DR3 = dword; break;
             case "DR6": State.DR6 = dword; break; case "DR7": State.DR7 = dword; break;
+            case "TR3": State.TR3 = dword; break; case "TR4": State.TR4 = dword; break; case "TR5": State.TR5 = dword; break;
             case "TR6": State.TR6 = dword; break; case "TR7": State.TR7 = dword; break;
             default: throw new ArgumentException($"Nieznany rejestr 80386: {name}.", nameof(name));
         }
@@ -137,8 +155,9 @@ public sealed partial class Cpu80386 : IDebuggableCpu, IInterruptible, IPicInter
     public void Reset()
     {
         if (!State.Shutdown) LastShutdownFault = null;
-        State.Reset();
-        if (_coprocessor is Fpu80387) State.CR0 |= 0x10;
+        State.Reset(Model);
+        _pendingNativeFpuError = false;
+        if (_is486 || _coprocessor is Fpu80387) State.CR0 |= 0x10;
         FlushTlb();
         _interruptShadow = _setsInterruptShadow = false;
         _repeatContinuation = null;
@@ -250,6 +269,14 @@ public sealed partial class Cpu80386 : IDebuggableCpu, IInterruptible, IPicInter
             Array.Clear(_tlb);
             _tlbGeneration = 1;
         }
+    }
+
+    private void InvalidateTlbPage(uint linearAddress)
+    {
+        var linearPage = linearAddress >> 12;
+        var slot = (int)(linearPage & (TlbEntries - 1));
+        if (_tlb[slot].Generation == _tlbGeneration && _tlb[slot].LinearPage == linearPage)
+            _tlb[slot] = default;
     }
 
 }

@@ -1,4 +1,5 @@
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Cpu.I80386;
 using WpfApp4.Emu.Cpu.I8086.Fpu;
 using WpfApp4.Emu.Devices.Crtc;
 using WpfApp4.Emu.Devices.Fdc;
@@ -241,7 +242,11 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
     public void AttachCoprocessor(ICoprocessor8087 fpu)
     {
         _fpu = fpu ?? throw new ArgumentNullException(nameof(fpu));
-        fpu.UnmaskedErrorRaised += () => InterruptController.RequestIrq(13);
+        fpu.UnmaskedErrorRaised += () =>
+        {
+            if (_cpu is not Cpu80386 cpu || !cpu.NativeFpuErrorsEnabled)
+                InterruptController.RequestIrq(13);
+        };
     }
 
     public byte Read(uint address)

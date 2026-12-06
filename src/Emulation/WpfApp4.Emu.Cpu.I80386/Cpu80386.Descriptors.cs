@@ -47,6 +47,12 @@ public sealed partial class Cpu80386
                 WriteCr0((State.CR0 & ~0x0Fu) | lowBits);
                 return; // LMSW
             }
+            case 7:
+                if (!_is486) throw new Cpu80386FaultException(6, "INVLPG wymaga procesora 80486.");
+                if ((State.CR0 & 1) != 0) RequireRingZero();
+                if (operand.IsRegister) throw new Cpu80386FaultException(6, "INVLPG wymaga operandu pamięciowego.");
+                InvalidateTlbPage(unchecked(SegmentCache(operand.Segment).Base + operand.Offset));
+                return;
             default: throw new Cpu80386FaultException(6, "Niedozwolone rozszerzenie 0F01.");
         }
     }

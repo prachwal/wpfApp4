@@ -39,6 +39,7 @@ internal struct Cpu80386Decoder
     public Cpu80386RepeatPrefix RepeatPrefix { get; private set; }
     public bool LockPrefix { get; private set; }
     public bool HasDecodedModRm { get; private set; }
+    public byte ModRmByte { get; private set; }
     public int ModRmReg { get; private set; }
     public int BytesRead => (int)(_offset - StartEip);
     public uint NextEip => unchecked((uint)_offset);
@@ -66,6 +67,7 @@ internal struct Cpu80386Decoder
         RepeatPrefix = saved.RepeatPrefix;
         LockPrefix = saved.LockPrefix;
         HasDecodedModRm = false;
+        ModRmByte = 0;
         ModRmReg = 0;
         StartEip = saved.StartEip;
     }
@@ -94,6 +96,7 @@ internal struct Cpu80386Decoder
         RepeatPrefix = Cpu80386RepeatPrefix.None;
         LockPrefix = false;
         HasDecodedModRm = false;
+        ModRmByte = 0;
         ModRmReg = 0;
     }
 
@@ -294,6 +297,7 @@ internal struct Cpu80386Decoder
     {
         var modrm = ReadByte();
         HasDecodedModRm = true;
+        ModRmByte = modrm;
         ModRmReg = (modrm >> 3) & 7;
         var mod = modrm >> 6;
         var rm = modrm & 7;

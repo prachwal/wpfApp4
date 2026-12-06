@@ -63,7 +63,7 @@ public static class PcCards
     public static readonly ComponentDescriptor Ps2Mouse = new(
         Id: "ps2mouse", Category: ComponentCategory.Misc, Code: "PS/2",
         Caption: "Pc_Card_Ps2Mouse", Description: "Pc_Card_Ps2Mouse_Desc",
-        RequiredBus: null, ExclusiveGroup: null, Boards: [PcBoards.Generic386Key, PcBoards.Ibm5170Key], Requires: [],
+        RequiredBus: null, ExclusiveGroup: null, Boards: [PcBoards.Generic386Key, PcBoards.Generic486Key, PcBoards.Ibm5170Key], Requires: [],
         Resources: new(Irq: 12), OriginalName: "PS/2 Mouse (8042 auxiliary port)");
 
     public static readonly ComponentDescriptor VirtMouse = new(
@@ -236,7 +236,7 @@ public static class PcCards
         Id: CardIds.Ne2000, Category: ComponentCategory.Network, Code: "ETH",
         Caption: "Pc_Card_Ne2000", Description: "Pc_Card_Ne2000_Desc",
         RequiredBus: SlotBus.Isa16, ExclusiveGroup: null,
-        Boards: [PcBoards.Ibm5170Key, PcBoards.Generic386Key, PcBoards.Ps2Model30286Key], Requires: [],
+        Boards: [PcBoards.Ibm5170Key, PcBoards.Generic386Key, PcBoards.Generic486Key, PcBoards.Ps2Model30286Key], Requires: [],
         AttachmentPoints: [new("lan", AttachmentKinds.Network, "Sieć")],
         Jumpers:
         [

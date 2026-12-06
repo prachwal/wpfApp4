@@ -3,6 +3,7 @@ namespace WpfApp4.Emu.Cpu.I80386;
 public sealed partial class Cpu80386
 {
     private static readonly byte[] BaseOpcodeCycles = CreateBaseOpcodeCycles();
+    private static readonly byte[] BaseOpcodeCycles486 = CreateBaseOpcodeCycles486();
 
     private static byte[] CreateBaseOpcodeCycles()
     {
@@ -25,13 +26,42 @@ public sealed partial class Cpu80386
         return table;
     }
 
+    private static byte[] CreateBaseOpcodeCycles486()
+    {
+        var table = new byte[256];
+        Array.Fill(table, (byte)1);
+        table[0x9A] = 13;
+        table[0x9B] = 3;
+        table[0xA4] = table[0xA5] = table[0xAA] = table[0xAB] = 5;
+        table[0xA6] = table[0xA7] = table[0xAC] = table[0xAD] = table[0xAE] = table[0xAF] = 5;
+        table[0xC2] = 5;
+        table[0xC3] = 5;
+        table[0xCA] = table[0xCB] = 8;
+        table[0xCF] = 15;
+        table[0xD7] = 4;
+        table[0xE8] = 3;
+        table[0xE9] = table[0xEB] = 1;
+        table[0xEA] = 11;
+        return table;
+    }
+
     // PRM 1986 base clocks, simplified by family. They assume no wait states or bus contention;
     // elapsed machine time may be higher. Unlisted implemented operations use a stable 2-clock floor.
     private int InstructionCycles(in Cpu80386Decoder decoder)
     {
         var opcode = decoder.Opcode;
-        if (opcode < 0x100) return BaseOpcodeCycles[opcode] + _extraCycles;
-        if (opcode is >= 0x0F80 and <= 0x0F8F) return 3 + _extraCycles;
+        if (opcode < 0x100) return _baseOpcodeCycles[opcode] + _extraCycles;
+        if (opcode is >= 0x0F80 and <= 0x0F8F) return (_is486 ? 1 : 3) + _extraCycles;
+        if (_is486)
+        {
+            if (opcode is >= 0x0FC8 and <= 0x0FCF) return 1;
+            if (opcode is 0x0FC0 or 0x0FC1) return (decoder.ModRmByte >> 6) == 3 ? 3 : 4;
+            if (opcode is 0x0FB0 or 0x0FB1) return 6;
+            if (opcode == 0x0F08) return 15;
+            if (opcode == 0x0F09) return 5;
+            if (opcode == 0x0FA2) return 14;
+            if (opcode == 0x0F01 && decoder.ModRmReg == 7) return 12;
+        }
         if (opcode == 0x0F00) return decoder.ModRmReg switch { 2 => 20, 3 => 23, 4 => 10, 5 => 15, _ => 2 };
         if (opcode == 0x0F01) return decoder.ModRmReg is 0 or 1 ? 9 : 11;
         if (opcode == 0x0F02) return 15;

@@ -367,7 +367,8 @@ public sealed partial class Cpu80386
                 || !TryStackValue(bytes * 2, out var vmFlags))
                 return false;
             var vmCs = (ushort)vmCsWord;
-            var vmRestoredFlags = (State.RawEflags & ~0x00017FD5u) | (vmFlags & 0x00017FD5u);
+            var vmFlagMask = State.EflagsMask & ~0x00020000u;
+            var vmRestoredFlags = (State.RawEflags & ~vmFlagMask) | (vmFlags & vmFlagMask);
             vmRestoredFlags = (vmRestoredFlags & ~0x3000u) | (State.RawEflags & 0x3000u);
             State.EFLAGS = vmRestoredFlags;
             LoadRealSegment(1, vmCs);
@@ -438,7 +439,8 @@ public sealed partial class Cpu80386
             SetStackPointer(outerStackPointer);
         }
         else SetStackPointer(unchecked(oldSp + bytes * 3));
-        var restored = (State.RawEflags & ~0x00037FD5u) | (newFlags & 0x00037FD5u);
+        var flagMask = width == 32 ? State.EflagsMask : State.EflagsMask & 0xFFFFu;
+        var restored = (State.RawEflags & ~flagMask) | (newFlags & flagMask);
         if (oldCpl != 0) restored = (restored & ~0x3000u) | (State.RawEflags & 0x3000u);
         if (oldCpl > oldIopl) restored = (restored & ~0x200u) | (State.RawEflags & 0x200u);
         State.EFLAGS = restored;

@@ -91,6 +91,7 @@
     <Project Path="tests/Emulation/WpfApp4.Emu.Cpu.I8086.Tests/WpfApp4.Emu.Cpu.I8086.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Cpu.I80286.Tests/WpfApp4.Emu.Cpu.I80286.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Cpu.I80386.Tests/WpfApp4.Emu.Cpu.I80386.Tests.csproj" />
+    <Project Path="tests/Emulation/WpfApp4.Emu.Cpu.I80486.Tests/WpfApp4.Emu.Cpu.I80486.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.C64.Tests/WpfApp4.Emu.Machines.C64.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.Apple1.Tests/WpfApp4.Emu.Machines.Apple1.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Devices.Printers.Tests/WpfApp4.Emu.Devices.Printers.Tests.csproj" />

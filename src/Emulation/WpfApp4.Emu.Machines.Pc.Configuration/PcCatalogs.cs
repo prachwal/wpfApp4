@@ -24,7 +24,7 @@ public static class PcCatalogs
         Family(Ps2MachineId, [PcBoards.Ps2Model25, PcBoards.Ps2Model30, PcBoards.Ps2Model30286, PcBoards.Ps2Model50, PcBoards.Ps2Model60]);
 
     /// <summary>Generic PC 386.</summary>
-    public static ConfigurationCatalog Pc386 { get; } = Family(Pc386MachineId, [PcBoards.Generic386]);
+    public static ConfigurationCatalog Pc386 { get; } = Family(Pc386MachineId, [PcBoards.Generic386, PcBoards.Generic486]);
 
     private static ConfigurationCatalog Family(string machineId, IReadOnlyList<BoardSpec> boards) =>
         new(machineId, boards, PcCards.All, PcAttachments.All, PcPresets.For(boards));
