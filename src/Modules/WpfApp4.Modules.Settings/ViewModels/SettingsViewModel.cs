@@ -355,6 +355,10 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     {
         _gamepadPollTimer?.Stop();
         StopAudioInputTest();
+        if (CanSave)
+        {
+            _ = SaveAsync(CancellationToken.None);
+        }
     }
 
     public void PollGamepadOnce()

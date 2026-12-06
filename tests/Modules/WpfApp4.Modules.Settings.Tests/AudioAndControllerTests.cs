@@ -546,4 +546,25 @@ public sealed class AudioAndControllerTests
             "Microphone (USB) • Settings_AudioInputChannel_RightOnly • 48000 Hz • 8-bit",
             vm.AudioInputActiveSummary);
     }
+
+    [Fact]
+    public void SettingsViewModel_OnNavigatedFrom_AutoSavesValidPendingChanges()
+    {
+        InMemoryUserSettingsService settingsService = new();
+        FakeAudioDeviceService audioService = new();
+        FakeGamepadInputService gamepadService = new();
+        using SettingsViewModel vm = CreateViewModel(settingsService, audioService, gamepadService);
+
+        vm.SelectedAudioInputDeviceId = "winmm-in:0";
+        vm.SelectedAudioInputSampleRate = 11_025;
+        vm.SelectedAudioInputBitsPerSample = 8;
+        Assert.True(vm.HasUnsavedChanges);
+
+        vm.OnNavigatedFrom();
+
+        Assert.False(vm.HasUnsavedChanges);
+        Assert.Equal("winmm-in:0", settingsService.Current.AudioInputDeviceId);
+        Assert.Equal(11_025, settingsService.Current.AudioInputSampleRate);
+        Assert.Equal(8, settingsService.Current.AudioInputBitsPerSample);
+    }
 }
