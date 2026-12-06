@@ -19,7 +19,7 @@ public static class PcTileIds
     /// <summary>Mysz PS/2 na porcie pomocniczym 8042 (tylko płyty z 8042: AT i 386); element konfiguracji, nie kafelek starego modelu, więc poza <see cref="All"/>.</summary>
     public const string Ps2Mouse = "ps2mouse";
 
-    /// <summary>Wirtualna mysz absolutna (310h–317h, IRQ 12; tylko płyty AT i 386).</summary>
+    /// <summary>Wirtualna mysz absolutna (310h–317h; IRQ 12 na płytach AT/386).</summary>
     public const string VirtMouse = "virtmouse";
 
     /// <summary>Wszystkie klucze w kolejności kafelków.</summary>

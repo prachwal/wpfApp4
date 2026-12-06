@@ -1,15 +1,13 @@
 ; =============================================================================
-; WPFMOUSE.ASM - Windows 3.1 Virtual Absolute Mouse Driver (16-bit NE DLL)
-; Talks to WpfApp4 VirtualAbsoluteMouse on I/O ports 0x310..0x317, IRQ 12 (INT 74h)
-; Exports (Windows 3.1 DDK ordinals):
-;   @1 Inquire
-;   @2 Enable
-;   @3 Disable
-;   @4 MouseGetIntVect
-;   @5 WEP
+; WPFMWIN.ASM - Windows 3.1 Virtual Absolute Mouse Driver (16-bit NE DLL)
+; Build with -dCPU_LEVEL=286 or -dCPU_LEVEL=386
 ; =============================================================================
 
+IFDEF CPU_386
+.386
+ELSE
 .286
+ENDIF
 
 VMM_BASE        equ 0310h
 VMM_STATUS      equ 0310h
@@ -32,7 +30,7 @@ SF_ABSOLUTE     equ 8000h
 
 DGROUP GROUP _DATA
 
-_DATA SEGMENT WORD PUBLIC 'DATA'
+_DATA SEGMENT WORD PUBLIC 'DATA' USE16
     event_proc_off  dw 0
     event_proc_seg  dw 0
     old_int74_off   dw 0
@@ -43,21 +41,15 @@ _DATA SEGMENT WORD PUBLIC 'DATA'
     prev_y          dw 0FFFFh
 _DATA ENDS
 
-_TEXT SEGMENT WORD PUBLIC 'CODE'
+_TEXT SEGMENT WORD PUBLIC 'CODE' USE16
     ASSUME cs:_TEXT, ds:DGROUP
 
-; -----------------------------------------------------------------------------
-; LibMain / DLL entry point (returns AX = 1)
-; -----------------------------------------------------------------------------
 PUBLIC LibEntry
 LibEntry PROC FAR
     mov     ax, 1
     retf
 LibEntry ENDP
 
-; -----------------------------------------------------------------------------
-; @5 GetSetMouseData / @6 CplApplet / @7 PowerEventProc (Windows 3.11 stubs)
-; -----------------------------------------------------------------------------
 PUBLIC GetSetMouseData
 GetSetMouseData PROC FAR
     xor     ax, ax
@@ -76,19 +68,12 @@ PowerEventProc PROC FAR
     retf
 PowerEventProc ENDP
 
-; -----------------------------------------------------------------------------
-; @8 WEP(WORD bSystemExit) -> WORD FAR PASCAL
-; -----------------------------------------------------------------------------
 PUBLIC WEP
 WEP PROC FAR
     mov     ax, 1
     retf    2
 WEP ENDP
 
-; -----------------------------------------------------------------------------
-; @1 Inquire(LPMOUSEINFO lpMouseInfo) -> WORD FAR PASCAL
-; Returns size of MOUSEINFO (14 bytes).
-; -----------------------------------------------------------------------------
 PUBLIC Inquire
 Inquire PROC FAR
     push    bp
@@ -100,9 +85,8 @@ Inquire PROC FAR
     mov     ax, DGROUP
     mov     ds, ax
 
-    les     di, dword ptr [bp+6]    ; es:di = lpMouseInfo
+    les     di, dword ptr [bp+6]
 
-    ; Probe virtual mouse signature 'W', 'M' at 0x316..0x317
     mov     dx, VMM_SIG0
     in      al, dx
     cmp     al, 'W'
@@ -112,22 +96,22 @@ Inquire PROC FAR
     cmp     al, 'M'
     jne     short inq_not_found
 
-    mov     byte ptr es:[di+0], 1       ; msExist = 1
+    mov     byte ptr es:[di+0], 1
     jmp     short inq_fill_rest
 
 inq_not_found:
-    mov     byte ptr es:[di+0], 0       ; msExist = 0
+    mov     byte ptr es:[di+0], 0
 
 inq_fill_rest:
-    mov     byte ptr es:[di+1], 0       ; msRelative = 0 (absolute pointing device)
-    mov     word ptr es:[di+2], 2       ; msNumButtons = 2
-    mov     word ptr es:[di+4], 60      ; msRate = 60 Hz
-    mov     word ptr es:[di+6], 0       ; msXThreshold = 0
-    mov     word ptr es:[di+8], 0       ; msYThreshold = 0
-    mov     word ptr es:[di+10], 0      ; msXRes = 0
-    mov     word ptr es:[di+12], 0      ; msYRes = 0
+    mov     byte ptr es:[di+1], 0
+    mov     word ptr es:[di+2], 2
+    mov     word ptr es:[di+4], 60
+    mov     word ptr es:[di+6], 0
+    mov     word ptr es:[di+8], 0
+    mov     word ptr es:[di+10], 0
+    mov     word ptr es:[di+12], 0
 
-    mov     ax, 14                      ; sizeof(MOUSEINFO)
+    mov     ax, 14
 
     pop     ds
     pop     es
@@ -136,9 +120,6 @@ inq_fill_rest:
     retf    4
 Inquire ENDP
 
-; -----------------------------------------------------------------------------
-; @2 Enable(LPFN_MOUSEEVENT lpEventProc) -> VOID FAR PASCAL
-; -----------------------------------------------------------------------------
 PUBLIC Enable
 Enable PROC FAR
     push    bp
@@ -151,7 +132,6 @@ Enable PROC FAR
     mov     ax, DGROUP
     mov     ds, ax
 
-    ; Save lpEventProc
     mov     ax, word ptr [bp+6]
     mov     word ptr [event_proc_off], ax
     mov     ax, word ptr [bp+8]
@@ -160,7 +140,6 @@ Enable PROC FAR
     cmp     byte ptr [is_enabled], 0
     jne     short ena_done
 
-    ; Probe signature
     mov     dx, VMM_SIG0
     in      al, dx
     cmp     al, 'W'
@@ -170,13 +149,11 @@ Enable PROC FAR
     cmp     al, 'M'
     jne     short ena_done
 
-    ; Save old INT 74h vector
     mov     ax, 3500h + MOUSE_VEC
     int     21h
     mov     word ptr [old_int74_off], bx
     mov     word ptr [old_int74_seg], es
 
-    ; Hook INT 74h -> irq12_isr
     push    ds
     push    cs
     pop     ds
@@ -185,7 +162,6 @@ Enable PROC FAR
     int     21h
     pop     ds
 
-    ; Unmask IRQ 12 (slave PIC bit 4) and IRQ 2 cascade (master PIC bit 2)
     in      al, 0A1h
     and     al, 0EFh
     out     0A1h, al
@@ -194,7 +170,6 @@ Enable PROC FAR
     and     al, 0FBh
     out     021h, al
 
-    ; Reset cached state and enable virtual mouse IRQ (port 0x310 = 1)
     mov     byte ptr [prev_buttons], 0
     mov     word ptr [prev_x], 0FFFFh
     mov     word ptr [prev_y], 0FFFFh
@@ -213,9 +188,6 @@ ena_done:
     retf    4
 Enable ENDP
 
-; -----------------------------------------------------------------------------
-; @3 Disable(VOID) -> VOID FAR PASCAL
-; -----------------------------------------------------------------------------
 PUBLIC Disable
 Disable PROC FAR
     push    ds
@@ -227,12 +199,10 @@ Disable PROC FAR
     cmp     byte ptr [is_enabled], 0
     je      short dis_done
 
-    ; Disable virtual mouse IRQ
     mov     dx, VMM_STATUS
     xor     al, al
     out     dx, al
 
-    ; Restore old INT 74h vector
     push    ds
     mov     dx, word ptr [old_int74_off]
     mov     ax, word ptr [old_int74_seg]
@@ -249,32 +219,29 @@ dis_done:
     retf
 Disable ENDP
 
-; -----------------------------------------------------------------------------
-; @4 MouseGetIntVect(VOID) -> WORD FAR PASCAL
-; -----------------------------------------------------------------------------
 PUBLIC MouseGetIntVect
 MouseGetIntVect PROC FAR
     mov     ax, MOUSE_VEC
     retf
 MouseGetIntVect ENDP
 
-; -----------------------------------------------------------------------------
-; Hardware ISR for IRQ 12 (INT 74h)
-; -----------------------------------------------------------------------------
 irq12_isr PROC FAR
+IFDEF CPU_386
+    pusha
+ELSE
     push    ax
     push    bx
     push    cx
     push    dx
     push    si
     push    di
+ENDIF
     push    ds
     push    es
 
     mov     ax, DGROUP
     mov     ds, ax
 
-    ; Latch snapshot by reading status port 0x310
     mov     dx, VMM_STATUS
     in      al, dx
     test    al, 01h
@@ -282,7 +249,6 @@ irq12_isr PROC FAR
     jmp     isr_eoi
 isr_present:
 
-    ; Read X (BX)
     mov     dx, VMM_X_HI
     in      al, dx
     mov     bh, al
@@ -290,7 +256,6 @@ isr_present:
     in      al, dx
     mov     bl, al
 
-    ; Read Y (CX)
     mov     dx, VMM_Y_HI
     in      al, dx
     mov     ch, al
@@ -298,22 +263,18 @@ isr_present:
     in      al, dx
     mov     cl, al
 
-    ; Read Buttons (AL)
     mov     dx, VMM_BUTTONS
     in      al, dx
-    and     al, 03h                 ; bit 0 = left, bit 1 = right
+    and     al, 03h
 
-    ; Send EOI to slave PIC (0xA0) and master PIC (0x20)
     push    ax
     mov     al, 20h
     out     0A0h, al
     out     020h, al
     pop     ax
 
-    ; Build Windows 3.1 event_proc flags in SI temporarily, then move to AX
-    xor     si, si                  ; flags = 0
+    xor     si, si
 
-    ; Check movement
     cmp     bx, word ptr [prev_x]
     jne     short isr_moved
     cmp     cx, word ptr [prev_y]
@@ -326,10 +287,9 @@ isr_moved:
 isr_check_buttons:
     mov     ah, byte ptr [prev_buttons]
     mov     byte ptr [prev_buttons], al
-    xor     ah, al                  ; ah = changed button bits
+    xor     ah, al
     jz      short isr_dispatch
 
-    ; Button 1 (Left, bit 0)
     test    ah, 01h
     jz      short isr_check_b2
     test    al, 01h
@@ -340,7 +300,6 @@ isr_b1_down:
     or      si, SF_B1_DOWN
 
 isr_check_b2:
-    ; Button 2 (Right, bit 1)
     test    ah, 02h
     jz      short isr_dispatch
     test    al, 02h
@@ -359,9 +318,9 @@ isr_dispatch:
 
     mov     ax, si
     or      ax, SF_ABSOLUTE
-    mov     dx, 2                   ; number of buttons
-    xor     si, si                  ; extra info low
-    xor     di, di                  ; extra info high
+    mov     dx, 2
+    xor     si, si
+    xor     di, di
     call    dword ptr [event_proc_off]
     jmp     short isr_exit
 
@@ -373,12 +332,16 @@ isr_eoi:
 isr_exit:
     pop     es
     pop     ds
+IFDEF CPU_386
+    popa
+ELSE
     pop     di
     pop     si
     pop     dx
     pop     cx
     pop     bx
     pop     ax
+ENDIF
     iret
 irq12_isr ENDP
 

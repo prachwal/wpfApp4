@@ -161,4 +161,36 @@ public sealed class VirtualAbsoluteMouseTests
         Assert.False(withoutMouse.Devices.ContainsKey("virtmouse"));
         Assert.Equal((byte)0xFF, busOff.In(0x316));
     }
+
+    [Fact]
+    public void XtMachine_ExposesVirtMousePorts_WhenFitted()
+    {
+        var bios = new byte[0x2000];
+        Array.Fill(bios, (byte)0xF4);
+        var profile = new WpfApp4.Emu.Runtime.Profiles.MachineProfile(PcMachine.ProfileName, "8086", PcMachine.ClockHz, [], [], []);
+
+        var withMouse = PcMachine.Create(profile, bios, new PcHardware(VirtMouse: true));
+        var xtBus = Assert.IsType<PcBus>(withMouse.Machine.Bus);
+        Assert.NotNull(xtBus.VirtMouse);
+        Assert.Same(xtBus.VirtMouse, withMouse.Devices["virtmouse"]);
+        Assert.False(xtBus.SaveStateSupported);
+        Assert.Equal((byte)'W', xtBus.In(0x316));
+        Assert.Equal((byte)'M', xtBus.In(0x317));
+
+        xtBus.Out(0x310, 1);
+        xtBus.VirtMouse!.SetState(0x4000, 0x8000, 0x01);
+        xtBus.Advance(64);
+        Assert.Equal((byte)0x03, xtBus.In(0x310));
+        Assert.Equal((byte)0x00, xtBus.In(0x311));
+        Assert.Equal((byte)0x40, xtBus.In(0x312));
+        Assert.Equal((byte)0x00, xtBus.In(0x313));
+        Assert.Equal((byte)0x80, xtBus.In(0x314));
+        Assert.Equal((byte)0x01, xtBus.In(0x315));
+
+        var withoutMouse = PcMachine.Create(profile, bios, new PcHardware(VirtMouse: false));
+        var busOff = Assert.IsType<PcBus>(withoutMouse.Machine.Bus);
+        Assert.Null(busOff.VirtMouse);
+        Assert.False(withoutMouse.Devices.ContainsKey("virtmouse"));
+        Assert.Equal((byte)0xFF, busOff.In(0x316));
+    }
 }

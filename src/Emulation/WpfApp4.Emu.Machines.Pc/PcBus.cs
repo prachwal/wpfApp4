@@ -81,7 +81,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         bool covoxPresent = false, bool lpt1Present = false, bool gameJoystickPresent = false, bool com1Present = false, bool serialMousePresent = false,
         bool lptPrinterPresent = false, bool vgaAdapterPresent = false, long cpuClockHz = PcMachine.ClockHz, bool atCompatibleFdc = false, bool mcgaPresent = false,
         SoundBlasterConfig? soundBlasterJumpers = null, PcPortConfig? com1Jumpers = null, PcPortConfig? lpt1Jumpers = null,
-        bool com2Present = false, PcPortConfig? com2Jumpers = null, bool serialMouseOnCom2 = false)
+        bool com2Present = false, PcPortConfig? com2Jumpers = null, bool serialMouseOnCom2 = false, bool virtMousePresent = false)
     {
         if (mcgaPresent && (egaAdapterPresent || mdaAdapterPresent || herculesAdapterPresent))
             throw new ArgumentException("MCGA (PS/2 25/30) is the only video adapter; it excludes EGA, VGA, MDA and Hercules.", nameof(mcgaPresent));
@@ -195,6 +195,11 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
             GamePort = new PcGamePort(PcMachine.ClockHz);
             MapPorts(GamePort);
         }
+        if (virtMousePresent)
+        {
+            VirtMouse = new VirtualAbsoluteMouse();
+            MapPorts(VirtMouse);
+        }
 
         _pit.ChannelOutputChanged += OnTimerOutputChanged;
         _ppi.ScanCodeConsumed += OnScanCodeConsumed;
@@ -253,6 +258,8 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     public ParallelPort? Lpt1 { get; }
     /// <summary>Port gier (201h); null, gdy karty nie ma (odczyt wtedy zwraca 0xFF).</summary>
     public PcGamePort? GamePort { get; }
+    /// <summary>Wirtualna mysz absolutna (310h–317h); null, gdy nie jest zamontowana.</summary>
+    public VirtualAbsoluteMouse? VirtMouse { get; }
 
     /// <summary>Głośniczek zawsze jest w komputerze, więc strumień audio istnieje zawsze.</summary>
     public bool HasAudioStream => true;
@@ -464,7 +471,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     /// w migawce, więc zapis jest odmawiany (stan niesie tylko resztę skali zegara i nie niesie rejestrów FPU).
     /// </summary>
     public bool SaveStateSupported => !_scaleClock && _fpu is null && Ega is null && Mcga is null && XtIde is null && AdLib is null && SoundBlaster is null && Covox is null && Lpt1 is null && GamePort is null
-        && Com1 is null && Com2 is null && Cassette is null;
+        && Com1 is null && Com2 is null && Cassette is null && VirtMouse is null;
 
     /// <summary>Migawka magistrali i wszystkich układów na niej (bez CPU). Wymaga bezczynnego FDC.</summary>
     public PcBusState CaptureState()
@@ -532,6 +539,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         SerialMouse?.Reset();
         LptPrinter?.Reset();
         GamePort?.Reset();
+        VirtMouse?.Reset();
         _cgaCrtc.Reset();
         _mdaCrtc.Reset();
         _cgaClockRemainder = 0;
@@ -576,6 +584,8 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         Com2?.Advance(deviceCycles);
         SerialMouse?.Advance(deviceCycles);
         Cassette?.Advance(deviceCycles);
+        // perf-reviewed 2026-12-06: single null check when off
+        VirtMouse?.Advance(deviceCycles);
         // CGA: 3 takty znaku na 8 taktów zegara bazowego; MDA: znak 98 kropek przy 18,432 MHz.
         var cgaClocks = deviceCycles / 8 * 3;
         var cgaRemainder = _cgaClockRemainder + deviceCycles % 8 * 3;

@@ -27,7 +27,7 @@ public static class PcBoards
         ],
         Planar: [],
         Timing: new(ExactPrefetch: true, DramRefresh: new(Enabled: true, StealClocks: 4), CgaWaitStates: new("average", 5.8125)),
-        Onboard: ["coprocessor", "cassette", "exacttiming"]);
+        Onboard: ["coprocessor", "virtmouse", "cassette", "exacttiming"]);
 
     public static readonly BoardSpec Ibm5160 = new("ibm-pc-5160", "IBM PC/XT 5160",
         [new("slot1", SlotBus.Isa8, "Gniazdo 1"), new("slot2", SlotBus.Isa8, "Gniazdo 2"), new("slot3", SlotBus.Isa8, "Gniazdo 3"), new("slot4", SlotBus.Isa8, "Gniazdo 4"), new("slot5", SlotBus.Isa8, "Gniazdo 5"), new("slot6", SlotBus.Isa8, "Gniazdo 6"), new("slot7", SlotBus.Isa8, "Gniazdo 7"), new("slot8", SlotBus.Isa8, "Gniazdo 8")],
@@ -38,7 +38,7 @@ public static class PcBoards
         ],
         Planar: [],
         Timing: new(ExactPrefetch: true, DramRefresh: new(Enabled: true, StealClocks: 4), CgaWaitStates: new("average", 5.8125)),
-        Onboard: ["coprocessor", "cassette", "exacttiming"]);
+        Onboard: ["coprocessor", "virtmouse", "cassette", "exacttiming"]);
 
     public static readonly BoardSpec Ibm5170 = new("ibm-pc-5170", "IBM PC/AT 5170",
         [new("slot1", SlotBus.Isa16, "Gniazdo 1"), new("slot2", SlotBus.Isa16, "Gniazdo 2"), new("slot3", SlotBus.Isa16, "Gniazdo 3"), new("slot4", SlotBus.Isa16, "Gniazdo 4"), new("slot5", SlotBus.Isa16, "Gniazdo 5"), new("slot6", SlotBus.Isa16, "Gniazdo 6"), new("slot7", SlotBus.Isa8, "Gniazdo 7"), new("slot8", SlotBus.Isa8, "Gniazdo 8")],
@@ -71,7 +71,7 @@ public static class PcBoards
         ],
         Planar: ["mcga", "planar-fdc", "planar-hdc", "planar-serial", "planar-parallel"],
         Timing: new(ExactPrefetch: true, DramRefresh: new(Enabled: true, StealClocks: 4), CgaWaitStates: new("off", 0)),
-        Onboard: ["coprocessor"]);
+        Onboard: ["coprocessor", "virtmouse"]);
 
     public static readonly BoardSpec Ps2Model30 = new("ibm-ps2-30", "IBM PS/2 Model 30 (8530)",
         [new("slot1", SlotBus.Isa8, "Gniazdo 1"), new("slot2", SlotBus.Isa8, "Gniazdo 2"), new("slot3", SlotBus.Isa8, "Gniazdo 3")],
@@ -82,7 +82,7 @@ public static class PcBoards
         ],
         Planar: ["mcga", "planar-fdc", "planar-hdc", "planar-serial", "planar-parallel"],
         Timing: new(ExactPrefetch: true, DramRefresh: new(Enabled: true, StealClocks: 4), CgaWaitStates: new("off", 0)),
-        Onboard: ["coprocessor"]);
+        Onboard: ["coprocessor", "virtmouse"]);
 
     public static readonly BoardSpec Ps2Model30286 = new("ibm-ps2-30-286", "IBM PS/2 Model 30 286 (8530)",
         [new("slot1", SlotBus.Isa16, "Gniazdo 1"), new("slot2", SlotBus.Isa16, "Gniazdo 2"), new("slot3", SlotBus.Isa16, "Gniazdo 3")],
@@ -93,7 +93,7 @@ public static class PcBoards
         ],
         Planar: ["planar-vga", "planar-fdc-144", "planar-hdc-at", "planar-serial", "planar-parallel"],
         Timing: null,
-        Onboard: ["coprocessor"]);
+        Onboard: ["coprocessor", "virtmouse"]);
 
     public static readonly BoardSpec Ps2Model50 = new("ibm-ps2-50", "IBM PS/2 Model 50 (8550)",
         [new("slot1", SlotBus.Mca, "Gniazdo MCA 1"), new("slot2", SlotBus.Mca, "Gniazdo MCA 2"), new("slot3", SlotBus.Mca, "Gniazdo MCA 3"), new("slot4", SlotBus.Mca, "Gniazdo MCA 4")],
@@ -104,7 +104,7 @@ public static class PcBoards
         ],
         Planar: ["planar-vga", "planar-fdc-144", "planar-hdc-at", "planar-serial", "planar-parallel"],
         Timing: null,
-        Onboard: ["coprocessor"]);
+        Onboard: ["coprocessor", "virtmouse"]);
 
     public static readonly BoardSpec Ps2Model60 = new("ibm-ps2-60", "IBM PS/2 Model 60 (8560)",
         [new("slot1", SlotBus.Mca, "Gniazdo MCA 1"), new("slot2", SlotBus.Mca, "Gniazdo MCA 2"), new("slot3", SlotBus.Mca, "Gniazdo MCA 3"), new("slot4", SlotBus.Mca, "Gniazdo MCA 4"), new("slot5", SlotBus.Mca, "Gniazdo MCA 5"), new("slot6", SlotBus.Mca, "Gniazdo MCA 6"), new("slot7", SlotBus.Mca, "Gniazdo MCA 7"), new("slot8", SlotBus.Mca, "Gniazdo MCA 8")],
@@ -115,7 +115,7 @@ public static class PcBoards
         ],
         Planar: ["planar-vga", "planar-fdc-144", "planar-hdc-at", "planar-serial", "planar-parallel"],
         Timing: null,
-        Onboard: ["coprocessor"]);
+        Onboard: ["coprocessor", "virtmouse"]);
 
     /// <summary>Płyty z magistralą ISA (XT, AT, generic 386): karty ISA 8-bit i 16-bit.</summary>
     public static readonly IReadOnlyList<string> IsaBoards = [Ibm5150Key, Ibm5160Key, Ibm5170Key, Generic386Key];

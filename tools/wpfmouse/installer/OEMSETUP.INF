@@ -1,0 +1,6 @@
+[disks]
+    1 =. ,"WpfApp4 Virtual Mouse Setup Disk",disk1
+
+[pointing.device]
+wpf386 = 1:win31\wpfm386.drv,"WpfApp4 Virtual Absolute Mouse (386+)",x:*vmd
+wpf286 = 1:win31\wpfm286.drv,"WpfApp4 Virtual Absolute Mouse (286)",x:*vmd

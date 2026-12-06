@@ -1,0 +1,46 @@
+@ECHO OFF
+ECHO ============================================================
+ECHO  WpfApp4 Virtual Absolute Mouse - Installer (DOS / Win 3.1)
+ECHO ============================================================
+ECHO.
+
+A:\CPUCHECK.COM
+IF ERRORLEVEL 3 GOTO CPU386
+IF ERRORLEVEL 2 GOTO CPU286
+IF ERRORLEVEL 1 GOTO CPU8086
+GOTO CPU8086
+
+:CPU8086
+SET DOSDRV=A:\DOS\WPFM8086.COM
+SET WINDRV=
+ECHO Selected driver: 8086/8088 (XT / PS/2 Model 25/30)
+GOTO DO_DOS
+
+:CPU286
+SET DOSDRV=A:\DOS\WPFM286.COM
+SET WINDRV=A:\WIN31\WPFM286.DRV
+ECHO Selected driver: 80286 (AT / PS/2 Model 30-286/50/60)
+GOTO DO_DOS
+
+:CPU386
+SET DOSDRV=A:\DOS\WPFM386.COM
+SET WINDRV=A:\WIN31\WPFM386.DRV
+ECHO Selected driver: 80386+ (32-bit optimized)
+
+:DO_DOS
+IF NOT EXIST C:\MOUSE\NUL MD C:\MOUSE
+COPY /Y %DOSDRV% C:\MOUSE\WPFMOUSE.COM > NUL
+ECHO Installed DOS driver: C:\MOUSE\WPFMOUSE.COM
+ECHO.
+ECHO Add C:\MOUSE\WPFMOUSE.COM to C:\AUTOEXEC.BAT to load at boot.
+
+IF "%WINDRV%"=="" GOTO DONE
+IF NOT EXIST C:\WINDOWS\SYSTEM\NUL GOTO DONE
+COPY /Y %WINDRV% C:\WINDOWS\SYSTEM\WPFMOUSE.DRV > NUL
+ECHO Installed Windows 3.1 driver: C:\WINDOWS\SYSTEM\WPFMOUSE.DRV
+ECHO Set mouse.drv=wpfmouse.drv in [boot] of C:\WINDOWS\SYSTEM.INI
+ECHO (or choose "Other mouse" in Windows Setup using A:\OEMSETUP.INF).
+
+:DONE
+ECHO.
+ECHO Installation complete.

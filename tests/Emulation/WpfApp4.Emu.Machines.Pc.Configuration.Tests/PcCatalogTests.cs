@@ -14,15 +14,15 @@ public sealed class PcCatalogTests
     /// </summary>
     private static readonly Dictionary<string, string[]> ExpectedCompatibility = new(StringComparer.Ordinal)
     {
-        ["ibm-pc-5150"] = ["coprocessor", "cassette", "exacttiming", "cga", "mda", "hercules", "ega", "vga", "adlib", "sb", "fdc", "fdc-at", "fdc-gladisk", "hdc", "serial", "parallel", "multiio"],
-        ["ibm-pc-5160"] = ["coprocessor", "cassette", "exacttiming", "cga", "mda", "hercules", "ega", "vga", "adlib", "sb", "fdc", "fdc-at", "fdc-gladisk", "hdc", "serial", "parallel", "multiio"],
+        ["ibm-pc-5150"] = ["coprocessor", "virtmouse", "cassette", "exacttiming", "cga", "mda", "hercules", "ega", "vga", "adlib", "sb", "fdc", "fdc-at", "fdc-gladisk", "hdc", "serial", "parallel", "multiio"],
+        ["ibm-pc-5160"] = ["coprocessor", "virtmouse", "cassette", "exacttiming", "cga", "mda", "hercules", "ega", "vga", "adlib", "sb", "fdc", "fdc-at", "fdc-gladisk", "hdc", "serial", "parallel", "multiio"],
         ["ibm-pc-5170"] = ["coprocessor", "ps2mouse", "virtmouse", "cassette", "exacttiming", "cga", "mda", "hercules", "ega", "vga", "adlib", "sb", "fdc-at", "fdc-hdc-at", "serial", "parallel", "multiio", "ne2000"],
         ["generic-pc-386"] = ["coprocessor", "ps2mouse", "virtmouse", "cassette", "exacttiming", "cga", "ega", "vga", "adlib", "sb", "fdc-hdc-at", "serial", "parallel", "multiio", "ne2000"],
-        ["ibm-ps2-25"] = ["coprocessor", "adlib", "sb", "mcga", "planar-fdc", "planar-hdc", "planar-serial", "planar-parallel"],
-        ["ibm-ps2-30"] = ["coprocessor", "adlib", "sb", "mcga", "planar-fdc", "planar-hdc", "planar-serial", "planar-parallel"],
-        ["ibm-ps2-30-286"] = ["coprocessor", "adlib", "sb", "ne2000", "planar-vga", "planar-fdc-144", "planar-hdc-at", "planar-serial", "planar-parallel"],
-        ["ibm-ps2-50"] = ["coprocessor", "planar-vga", "planar-fdc-144", "planar-hdc-at", "planar-serial", "planar-parallel"],
-        ["ibm-ps2-60"] = ["coprocessor", "planar-vga", "planar-fdc-144", "planar-hdc-at", "planar-serial", "planar-parallel"],
+        ["ibm-ps2-25"] = ["coprocessor", "virtmouse", "adlib", "sb", "mcga", "planar-fdc", "planar-hdc", "planar-serial", "planar-parallel"],
+        ["ibm-ps2-30"] = ["coprocessor", "virtmouse", "adlib", "sb", "mcga", "planar-fdc", "planar-hdc", "planar-serial", "planar-parallel"],
+        ["ibm-ps2-30-286"] = ["coprocessor", "virtmouse", "adlib", "sb", "ne2000", "planar-vga", "planar-fdc-144", "planar-hdc-at", "planar-serial", "planar-parallel"],
+        ["ibm-ps2-50"] = ["coprocessor", "virtmouse", "planar-vga", "planar-fdc-144", "planar-hdc-at", "planar-serial", "planar-parallel"],
+        ["ibm-ps2-60"] = ["coprocessor", "virtmouse", "planar-vga", "planar-fdc-144", "planar-hdc-at", "planar-serial", "planar-parallel"],
     };
 
     private static readonly Regex KebabCase = new("^[a-z0-9]+(-[a-z0-9]+)*$", RegexOptions.CultureInvariant);

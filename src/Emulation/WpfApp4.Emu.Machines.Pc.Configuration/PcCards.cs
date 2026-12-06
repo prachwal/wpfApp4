@@ -69,7 +69,7 @@ public static class PcCards
     public static readonly ComponentDescriptor VirtMouse = new(
         Id: PcTileIds.VirtMouse, Category: ComponentCategory.Misc, Code: "VMOUSE",
         Caption: "Pc_Card_VirtMouse", Description: "Pc_Card_VirtMouse_Desc",
-        RequiredBus: null, ExclusiveGroup: null, Boards: [PcBoards.Generic386Key, PcBoards.Ibm5170Key], Requires: [],
+        RequiredBus: null, ExclusiveGroup: null, Boards: Everywhere, Requires: [],
         Resources: new(Io: [new(0x310, 0x317)], Irq: 12), OriginalName: "Virtual Absolute Mouse (310h, IRQ 12)");
 
     public static readonly ComponentDescriptor Cassette = new(

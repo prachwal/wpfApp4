@@ -14,7 +14,7 @@ public static class PcModuleConfigurations
 {
     public const string DefaultId = "pc5150-cga";
 
-    private static readonly string[] ExtraCards = [CardIds.MultiIo, PcTileIds.Cassette, PcTileIds.ExactTiming, PcTileIds.Coprocessor, CardIds.Hdc];
+    private static readonly string[] ExtraCards = [CardIds.MultiIo, PcTileIds.Cassette, PcTileIds.ExactTiming, PcTileIds.Coprocessor, PcTileIds.VirtMouse, CardIds.Hdc];
 
     private static readonly (string Video, string Name)[] XtVideos =
         [(CardIds.Cga, "CGA"), (CardIds.Mda, "MDA"), (CardIds.Hercules, "Hercules"), (CardIds.Ega, "EGA"), (CardIds.Vga, "VGA")];

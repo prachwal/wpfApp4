@@ -6,7 +6,7 @@
   "components": [
     { "componentId": "cga", "slotId": "slot1" },
     { "componentId": "fdc-gladisk", "slotId": "slot2", "attachments": { "driveA": { "attachmentId": "floppy-35-144", "settings": { "image": "freedos-floppy-144.img", "writable": "false" } } } },
-    { "componentId": "multiio", "slotId": "slot4", "attachments": { "com": { "attachmentId": "serial-mouse" }, "lpt": { "attachmentId": "parallel-none" } } },
-    { "componentId": "coprocessor" }, { "componentId": "cassette" }, { "componentId": "exacttiming" }
+    { "componentId": "multiio", "slotId": "slot4", "attachments": { "com": { "attachmentId": "serial-none" }, "lpt": { "attachmentId": "parallel-none" } } },
+    { "componentId": "coprocessor" }, { "componentId": "cassette" }, { "componentId": "exacttiming" }, { "componentId": "virtmouse" }
   ]
 }

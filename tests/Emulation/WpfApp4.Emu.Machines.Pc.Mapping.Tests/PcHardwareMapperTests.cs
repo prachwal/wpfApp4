@@ -14,7 +14,7 @@ public sealed class PcHardwareMapperTests
 
     private static PcMapping Map(MachineConfiguration config, bool image = false) => PcHardwareMapper.Map(CatalogOf(config), config, image);
 
-    private static readonly string[] ExtraTiles = [CardIds.MultiIo, PcTileIds.Cassette, PcTileIds.ExactTiming, PcTileIds.Coprocessor];
+    private static readonly string[] ExtraTiles = [CardIds.MultiIo, PcTileIds.Cassette, PcTileIds.ExactTiming, PcTileIds.Coprocessor, PcTileIds.VirtMouse];
 
     /// <summary>What PcProfiles models: the preset without COM/LPT/cassette/exact timing tiles, and the video card swapped.</summary>
     private static MachineConfiguration ProfileLike(string preset, string video, bool addDriveB1440 = false)
@@ -111,7 +111,7 @@ public sealed class PcHardwareMapperTests
     {
         var mapped = Map(Preset("ibm-pc-5150"));
 
-        Assert.Equal(LegacyXt(CardIds.Cga, xtIde: true) with { XtIdeRomAddress = 0xCA000, Com1 = true, Lpt1 = true, SerialMouse = true, Cassette = true, ExactTiming = true, Coprocessor = true }, mapped.Xt);
+        Assert.Equal(LegacyXt(CardIds.Cga, xtIde: true) with { XtIdeRomAddress = 0xCA000, Com1 = true, Lpt1 = true, VirtMouse = true, Cassette = true, ExactTiming = true, Coprocessor = true }, mapped.Xt);
         Assert.Equal("8088", mapped.Cpu);
         Assert.Equal(PcMachine.ClockHz, mapped.ClockHz);
         Assert.Null(mapped.At);
@@ -128,7 +128,7 @@ public sealed class PcHardwareMapperTests
     {
         var mapped = Map(Preset("ibm-pc-5170"));
 
-        Assert.Equal(LegacyAt(vga: false) with { DriveB = false, DriveBType = null, Com1 = true, SerialMouse = true, Coprocessor = true, Lpt1 = true }, mapped.At);
+        Assert.Equal(LegacyAt(vga: false) with { DriveB = false, DriveBType = null, Com1 = true, VirtMouse = true, Coprocessor = true, Lpt1 = true }, mapped.At);
         Assert.Equal("80286", mapped.Cpu);
         Assert.Equal(PcAtMachine.ClockHz, mapped.ClockHz);
         Assert.Null(mapped.Xt);
@@ -237,7 +237,8 @@ public sealed class PcHardwareMapperTests
         Assert.Equal(4, hardware.DriveAType); // planar 1.44 MB
         Assert.False(hardware.DriveB);
         Assert.True(hardware.HardDiskInstalled);
-        Assert.True(hardware.Com1 && hardware.SerialMouse);
+        Assert.True(hardware.Com1 && hardware.VirtMouse);
+        Assert.False(hardware.SerialMouse);
         Assert.True(hardware.Lpt1);
         Assert.True(hardware.Coprocessor);
         Assert.True(hardware.SystemControlPortA); // port 92h is a PS/2 planar part
@@ -300,7 +301,8 @@ public sealed class PcHardwareMapperTests
         Assert.True(hardware.AtCompatibleFdc);
         Assert.True(hardware.Floppy35720);
         Assert.False(hardware.DriveB);
-        Assert.True(hardware.Com1 && hardware.SerialMouse);
+        Assert.True(hardware.Com1 && hardware.VirtMouse);
+        Assert.False(hardware.SerialMouse);
         Assert.True(hardware.Lpt1);
         Assert.False(hardware.LptPrinter);
         Assert.False(hardware.Covox);
@@ -353,7 +355,8 @@ public sealed class PcHardwareMapperTests
         var mapped = Map(Preset("ibm-ps2-30"));
 
         Assert.Equal(8_000_000, mapped.ClockHz);
-        Assert.True(mapped.Xt!.Com1 && mapped.Xt.Lpt1 && mapped.Xt.SerialMouse && mapped.Xt.XtIde);
+        Assert.True(mapped.Xt!.Com1 && mapped.Xt.Lpt1 && mapped.Xt.VirtMouse && mapped.Xt.XtIde);
+        Assert.False(mapped.Xt.SerialMouse);
     }
 
     [Fact]
@@ -376,7 +379,8 @@ public sealed class PcHardwareMapperTests
         var hardware = mapping.Pc386!;
         Assert.Equal(16 * 1024 * 1024, hardware.RamBytes);
         Assert.True(hardware.VgaAdapter && hardware.EgaAdapter);
-        Assert.True(hardware.SoundBlaster && hardware.Com1 && hardware.SerialMouse && hardware.Ps2Mouse);
+        Assert.True(hardware.SoundBlaster && hardware.Com1 && hardware.VirtMouse);
+        Assert.False(hardware.SerialMouse || hardware.Ps2Mouse);
         Assert.True(hardware.Coprocessor); // the preset places the coprocessor tile; without it the 387 stays off
         Assert.Equal(20_000_000, mapping.ClockHz);
         Assert.DoesNotContain(PcMappingGaps.Network, mapping.Gaps);
@@ -384,7 +388,7 @@ public sealed class PcHardwareMapperTests
         Assert.DoesNotContain(PcMappingGaps.CdRom, mapping.Gaps);
         var network = hardware.Network!; // the preset asks for SLIRP: the kind is kept, the card stays a cable to nowhere until the user allows it in the panel
         Assert.Equal("net-slirp", network.BackendKind);
-        Assert.Equal(0x300, network.BasePort);
+        Assert.Equal(0x320, network.BasePort);
         Assert.Equal(10, network.Irq);
         Assert.Equal("net-slirp", PcHardwareMapper.RequestedNetworkBackend(Preset("generic-pc-386")));
     }
@@ -587,5 +591,23 @@ public sealed class PcHardwareMapperTests
         var mapping386 = Map(config386);
         Assert.NotNull(mapping386.Pc386);
         Assert.True(mapping386.Pc386!.VirtMouse);
+    }
+
+    [Fact]
+    public void VirtMouse_MapsOnXtBoards()
+    {
+        var xtConfig = new MachineConfiguration(
+            Id: "test-xt-virtmouse",
+            Name: "Test XT",
+            BoardKey: PcBoards.Ibm5150Key,
+            Components: [new PlacedComponent(CardIds.Cga, "slot1"), new PlacedComponent(PcTileIds.VirtMouse)],
+            RamKb: 640,
+            ClockHz: 4_772_727,
+            Parameters: new Dictionary<string, string> { ["cpu"] = "8088" });
+
+        var check = PcStartCheck.Run(xtConfig);
+        Assert.True(check.CanStart, string.Join(", ", check.InvalidCodes.Concat(check.Gaps)));
+        Assert.NotNull(check.Mapping?.Xt);
+        Assert.True(check.Mapping!.Xt!.VirtMouse);
     }
 }
