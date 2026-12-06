@@ -1,5 +1,6 @@
 using System.IO;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Devices.Pc;
 using WpfApp4.Modules.Pc.Services;
 using WpfApp4.ViewModels;
 using Xunit;
@@ -135,5 +136,16 @@ public sealed class PcSoundCardsModuleTests : IDisposable
         Assert.False(_session.IsRecordingWav);
         Assert.Equal(path, stopped);
         Assert.True(new FileInfo(path).Length > 44, "a WAV file has a 44-byte header and then the samples");
+    }
+
+    [Fact]
+    public void SoundBlaster_InputSourceSurvivesMachineRebuild()
+    {
+        Assert.True(_vm.SetExpansionAttached("sb", true));
+        _session.SetSoundBlasterInputSource(SoundBlasterInputSource.OutputLoopback);
+        _session.PowerCycle();
+        _session.StepFrame();
+
+        Assert.Equal(SoundBlasterInputSource.OutputLoopback, _session.ActiveSoundBlasterInputSource);
     }
 }

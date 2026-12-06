@@ -16,12 +16,15 @@ public sealed class WinMmPcmRecorder : IDisposable
     private const int BufferDurationMs = 20;
 
     private readonly Action<ReadOnlySpan<short>> _writeSamples;
-    private readonly int _sampleRate;
     private readonly string _threadName;
     private readonly object _stateLock = new();
     private CancellationTokenSource? _cts;
     private Thread? _audioThread;
     private string _deviceId = IAudioDeviceService.DefaultDeviceId;
+    private AudioInputChannelMode _channelMode = AudioInputChannelMode.MonoMix;
+    private int _gainPercent = 100;
+    private int _sampleRate;
+    private int _bitsPerSample = 16;
     private volatile bool _paused;
     private volatile bool _reopenRequested;
     private bool _disposed;
@@ -32,23 +35,39 @@ public sealed class WinMmPcmRecorder : IDisposable
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sampleRate);
 
         _writeSamples = writeSamples;
-        _sampleRate = sampleRate;
+        _sampleRate = Math.Clamp(sampleRate, 11_025, 48_000);
         _threadName = threadName;
     }
 
     public bool IsRunning => _audioThread is not null;
 
-    public void UpdateDevice(string? deviceId)
+    public void UpdateDevice(string? deviceId) => UpdateSettings(deviceId);
+
+    public void UpdateSettings(
+        string? deviceId,
+        AudioInputChannelMode channelMode = AudioInputChannelMode.MonoMix,
+        int gainPercent = 100,
+        int sampleRate = 44_100,
+        int bitsPerSample = 16)
     {
         string normalizedDevice = string.IsNullOrWhiteSpace(deviceId)
             ? IAudioDeviceService.DefaultDeviceId
             : deviceId;
+        int clampedGain = Math.Clamp(gainPercent, 0, 200);
+        int clampedSampleRate = Math.Clamp(sampleRate, 11_025, 48_000);
+        int normalizedBits = bitsPerSample == 8 ? 8 : 16;
 
         lock (_stateLock)
         {
-            if (!string.Equals(_deviceId, normalizedDevice, StringComparison.OrdinalIgnoreCase))
+            bool deviceChanged = !string.Equals(_deviceId, normalizedDevice, StringComparison.OrdinalIgnoreCase);
+            bool formatChanged = _sampleRate != clampedSampleRate || _bitsPerSample != normalizedBits;
+            _deviceId = normalizedDevice;
+            _channelMode = channelMode;
+            _gainPercent = clampedGain;
+            _sampleRate = clampedSampleRate;
+            _bitsPerSample = normalizedBits;
+            if (deviceChanged || formatChanged)
             {
-                _deviceId = normalizedDevice;
                 _reopenRequested = true;
             }
         }
@@ -132,56 +151,175 @@ public sealed class WinMmPcmRecorder : IDisposable
         return WaveMapper;
     }
 
+    public static void ProcessInputSamples(
+        ReadOnlySpan<short> source,
+        Span<short> destination,
+        ushort channels,
+        AudioInputChannelMode channelMode,
+        int gainPercent)
+    {
+        int clampedGain = Math.Clamp(gainPercent, 0, 200);
+        int frames = channels == 2 ? Math.Min(source.Length / 2, destination.Length) : Math.Min(source.Length, destination.Length);
+        if (clampedGain == 0)
+        {
+            destination[..frames].Clear();
+            return;
+        }
+
+        double scale = clampedGain / 100.0;
+        if (channels == 2)
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                int sample = channelMode switch
+                {
+                    AudioInputChannelMode.LeftOnly => source[i * 2],
+                    AudioInputChannelMode.RightOnly => source[(i * 2) + 1],
+                    _ => (source[i * 2] + source[(i * 2) + 1]) >> 1
+                };
+                destination[i] = clampedGain == 100
+                    ? (short)sample
+                    : (short)Math.Clamp((int)Math.Round(sample * scale), short.MinValue, short.MaxValue);
+            }
+
+            return;
+        }
+
+        for (int i = 0; i < frames; i++)
+        {
+            short sample = source[i];
+            destination[i] = clampedGain == 100
+                ? sample
+                : (short)Math.Clamp((int)Math.Round(sample * scale), short.MinValue, short.MaxValue);
+        }
+    }
+
+    internal static int ProcessInputBytes(
+        ReadOnlySpan<byte> rawBytes,
+        int captureChannels,
+        AudioInputChannelMode channelMode,
+        int gainPercent,
+        Span<short> monoDestination)
+    {
+        int clampedGain = Math.Clamp(gainPercent, 0, 200);
+        int channels = captureChannels == 2 ? 2 : 1;
+        int frames = channels == 2
+            ? Math.Min(rawBytes.Length / 2, monoDestination.Length)
+            : Math.Min(rawBytes.Length, monoDestination.Length);
+        if (frames <= 0)
+        {
+            return 0;
+        }
+
+        if (clampedGain == 0)
+        {
+            monoDestination[..frames].Clear();
+            return frames;
+        }
+
+        double scale = clampedGain / 100.0;
+        if (channels == 2)
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                int left = (rawBytes[i * 2] - 128) << 8;
+                int right = (rawBytes[(i * 2) + 1] - 128) << 8;
+                int sample = channelMode switch
+                {
+                    AudioInputChannelMode.LeftOnly => left,
+                    AudioInputChannelMode.RightOnly => right,
+                    _ => (left + right) >> 1
+                };
+                monoDestination[i] = clampedGain == 100
+                    ? (short)sample
+                    : (short)Math.Clamp((int)Math.Round(sample * scale), short.MinValue, short.MaxValue);
+            }
+
+            return frames;
+        }
+
+        for (int i = 0; i < frames; i++)
+        {
+            int sample = (rawBytes[i] - 128) << 8;
+            monoDestination[i] = clampedGain == 100
+                ? (short)sample
+                : (short)Math.Clamp((int)Math.Round(sample * scale), short.MinValue, short.MaxValue);
+        }
+
+        return frames;
+    }
+
+    private static uint TryOpenWaveIn(uint deviceId, ushort channels, int sampleRate, int bitsPerSample, out IntPtr hWaveIn)
+    {
+        ushort bytesPerSample = (ushort)(bitsPerSample / 8);
+        NativeMethods.WaveFormatEx format = new()
+        {
+            FormatTag = WaveFormatPcm,
+            Channels = channels,
+            SamplesPerSec = (uint)sampleRate,
+            AvgBytesPerSec = (uint)(sampleRate * channels * bytesPerSample),
+            BlockAlign = (ushort)(channels * bytesPerSample),
+            BitsPerSample = (ushort)bitsPerSample,
+            Size = 0
+        };
+
+        return NativeMethods.waveInOpen(
+            out hWaveIn,
+            deviceId,
+            ref format,
+            IntPtr.Zero,
+            IntPtr.Zero,
+            0);
+    }
+
     private void RunAudioLoop(CancellationToken ct)
     {
-        int samplesPerBuffer = Math.Max(256, _sampleRate * BufferDurationMs / 1000);
-        int byteLength = samplesPerBuffer * sizeof(short);
+        short[] monoScratch = [];
 
         while (!ct.IsCancellationRequested)
         {
             uint targetDeviceId;
+            int sampleRate;
+            int bitsPerSample;
             lock (_stateLock)
             {
                 targetDeviceId = ResolveDeviceId(_deviceId);
+                sampleRate = _sampleRate;
+                bitsPerSample = _bitsPerSample;
                 _reopenRequested = false;
             }
 
+            int samplesPerBuffer = Math.Max(256, sampleRate * BufferDurationMs / 1000);
+            if (monoScratch.Length < samplesPerBuffer)
+            {
+                monoScratch = new short[samplesPerBuffer];
+            }
+
             IntPtr hWaveIn = IntPtr.Zero;
-            short[][] buffers = new short[BufferCount][];
+            byte[][] buffers = new byte[BufferCount][];
             GCHandle[] pinnedBuffers = new GCHandle[BufferCount];
             IntPtr[] headerPtrs = new IntPtr[BufferCount];
             int headerSize = Marshal.SizeOf<NativeMethods.WaveHdr>();
 
             try
             {
-                NativeMethods.WaveFormatEx format = new()
+                ushort openedChannels = 2;
+                uint openResult = TryOpenWaveIn(targetDeviceId, openedChannels, sampleRate, bitsPerSample, out hWaveIn);
+                if (openResult != 0)
                 {
-                    FormatTag = WaveFormatPcm,
-                    Channels = 1,
-                    SamplesPerSec = (uint)_sampleRate,
-                    AvgBytesPerSec = (uint)(_sampleRate * sizeof(short)),
-                    BlockAlign = sizeof(short),
-                    BitsPerSample = 16,
-                    Size = 0
-                };
-
-                uint openResult = NativeMethods.waveInOpen(
-                    out hWaveIn,
-                    targetDeviceId,
-                    ref format,
-                    IntPtr.Zero,
-                    IntPtr.Zero,
-                    0);
+                    openedChannels = 1;
+                    openResult = TryOpenWaveIn(targetDeviceId, openedChannels, sampleRate, bitsPerSample, out hWaveIn);
+                }
 
                 if (openResult != 0 && targetDeviceId != WaveMapper)
                 {
-                    openResult = NativeMethods.waveInOpen(
-                        out hWaveIn,
-                        WaveMapper,
-                        ref format,
-                        IntPtr.Zero,
-                        IntPtr.Zero,
-                        0);
+                    openedChannels = 2;
+                    openResult = TryOpenWaveIn(WaveMapper, openedChannels, sampleRate, bitsPerSample, out hWaveIn);
+                    if (openResult != 0)
+                    {
+                        openedChannels = 1;
+                        openResult = TryOpenWaveIn(WaveMapper, openedChannels, sampleRate, bitsPerSample, out hWaveIn);
+                    }
                 }
 
                 if (openResult != 0)
@@ -189,9 +327,13 @@ public sealed class WinMmPcmRecorder : IDisposable
                     return;
                 }
 
+                int bytesPerSample = bitsPerSample / 8;
+                int bytesPerFrame = openedChannels * bytesPerSample;
+                int byteLength = samplesPerBuffer * bytesPerFrame;
+
                 for (int i = 0; i < BufferCount; i++)
                 {
-                    buffers[i] = new short[samplesPerBuffer];
+                    buffers[i] = new byte[byteLength];
                     pinnedBuffers[i] = GCHandle.Alloc(buffers[i], GCHandleType.Pinned);
                     headerPtrs[i] = Marshal.AllocHGlobal(headerSize);
                     NativeMethods.WaveHdr hdr = new()
@@ -218,10 +360,40 @@ public sealed class WinMmPcmRecorder : IDisposable
                         NativeMethods.WaveHdr hdr = Marshal.PtrToStructure<NativeMethods.WaveHdr>(headerPtrs[i]);
                         if ((hdr.Flags & WhdrDone) != 0)
                         {
-                            int recordedSamples = (int)Math.Min(hdr.BytesRecorded / sizeof(short), (uint)samplesPerBuffer);
-                            if (!_paused && recordedSamples > 0)
+                            int recordedBytes = (int)Math.Min(hdr.BytesRecorded, (uint)byteLength);
+                            recordedBytes -= recordedBytes % bytesPerFrame;
+                            int recordedFrames = recordedBytes / bytesPerFrame;
+                            if (!_paused && recordedFrames > 0)
                             {
-                                _writeSamples(buffers[i].AsSpan(0, recordedSamples));
+                                AudioInputChannelMode channelMode;
+                                int gainPercent;
+                                lock (_stateLock)
+                                {
+                                    channelMode = _channelMode;
+                                    gainPercent = _gainPercent;
+                                }
+
+                                if (bitsPerSample == 8)
+                                {
+                                    int processed = ProcessInputBytes(
+                                        buffers[i].AsSpan(0, recordedBytes),
+                                        openedChannels,
+                                        channelMode,
+                                        gainPercent,
+                                        monoScratch.AsSpan(0, recordedFrames));
+                                    _writeSamples(monoScratch.AsSpan(0, processed));
+                                }
+                                else
+                                {
+                                    ReadOnlySpan<short> recordedShorts = MemoryMarshal.Cast<byte, short>(buffers[i].AsSpan(0, recordedBytes));
+                                    ProcessInputSamples(
+                                        recordedShorts,
+                                        monoScratch.AsSpan(0, recordedFrames),
+                                        openedChannels,
+                                        channelMode,
+                                        gainPercent);
+                                    _writeSamples(monoScratch.AsSpan(0, recordedFrames));
+                                }
                             }
 
                             _ = NativeMethods.waveInAddBuffer(hWaveIn, headerPtrs[i], (uint)headerSize);

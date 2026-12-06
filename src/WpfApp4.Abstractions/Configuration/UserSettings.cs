@@ -49,6 +49,22 @@ public sealed record UserSettings
 
     public bool AudioMuted { get; init; }
 
+    public AudioOutputChannelMode AudioOutputChannelMode { get; init; } = AudioOutputChannelMode.Both;
+
+    public AudioInputChannelMode AudioInputChannelMode { get; init; } = AudioInputChannelMode.MonoMix;
+
+    public AudioInputSource AudioInputSource { get; init; } = AudioInputSource.HostInput;
+
+    public int AudioInputVolumePercent { get; init; } = 100;
+
+    public int AudioOutputSampleRate { get; init; } = 44_100;
+
+    public int AudioOutputBufferMs { get; init; } = 20;
+
+    public int AudioInputSampleRate { get; init; } = 44_100;
+
+    public int AudioInputBitsPerSample { get; init; } = 16;
+
     public string ControllerProfileId { get; init; } = "xbox";
 
     public int ControllerSlotIndex { get; init; }
@@ -121,6 +137,14 @@ public sealed record UserSettings
             && string.Equals(AudioInputDeviceId, other.AudioInputDeviceId, StringComparison.Ordinal)
             && AudioVolumePercent == other.AudioVolumePercent
             && AudioMuted == other.AudioMuted
+            && AudioOutputChannelMode == other.AudioOutputChannelMode
+            && AudioInputChannelMode == other.AudioInputChannelMode
+            && AudioInputSource == other.AudioInputSource
+            && AudioInputVolumePercent == other.AudioInputVolumePercent
+            && AudioOutputSampleRate == other.AudioOutputSampleRate
+            && AudioOutputBufferMs == other.AudioOutputBufferMs
+            && AudioInputSampleRate == other.AudioInputSampleRate
+            && AudioInputBitsPerSample == other.AudioInputBitsPerSample
             && string.Equals(ControllerProfileId, other.ControllerProfileId, StringComparison.Ordinal)
             && ControllerSlotIndex == other.ControllerSlotIndex
             && ControllerDeadzonePercent == other.ControllerDeadzonePercent
@@ -216,6 +240,14 @@ public sealed record UserSettings
         hash.Add(AudioInputDeviceId, StringComparer.Ordinal);
         hash.Add(AudioVolumePercent);
         hash.Add(AudioMuted);
+        hash.Add(AudioOutputChannelMode);
+        hash.Add(AudioInputChannelMode);
+        hash.Add(AudioInputSource);
+        hash.Add(AudioInputVolumePercent);
+        hash.Add(AudioOutputSampleRate);
+        hash.Add(AudioOutputBufferMs);
+        hash.Add(AudioInputSampleRate);
+        hash.Add(AudioInputBitsPerSample);
         hash.Add(ControllerProfileId, StringComparer.Ordinal);
         hash.Add(ControllerSlotIndex);
         hash.Add(ControllerDeadzonePercent);

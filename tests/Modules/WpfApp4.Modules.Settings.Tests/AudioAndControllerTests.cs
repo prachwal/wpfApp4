@@ -133,13 +133,24 @@ public sealed class AudioAndControllerTests
 
         public List<(string? DeviceId, int VolumePercent)> PlayedTones { get; } = [];
 
+        public List<(string? DeviceId, int VolumePercent, AudioOutputChannelMode ChannelMode, int SampleRate)> PlayedToneDetails { get; } = [];
+
         public IReadOnlyList<AudioOutputDeviceInfo> GetOutputDevices() => Devices;
 
         public IReadOnlyList<AudioInputDeviceInfo> GetInputDevices() => InputDevices;
 
-        public Task PlayTestToneAsync(string? deviceId, int volumePercent, CancellationToken cancellationToken = default)
+        public Task PlayTestToneAsync(string? deviceId, int volumePercent, CancellationToken cancellationToken = default) =>
+            PlayTestToneAsync(deviceId, volumePercent, AudioOutputChannelMode.Both, 44_100, cancellationToken);
+
+        public Task PlayTestToneAsync(
+            string? deviceId,
+            int volumePercent,
+            AudioOutputChannelMode channelMode,
+            int sampleRate = 44_100,
+            CancellationToken cancellationToken = default)
         {
             PlayedTones.Add((deviceId, volumePercent));
+            PlayedToneDetails.Add((deviceId, volumePercent, channelMode, sampleRate));
             return Task.CompletedTask;
         }
     }
@@ -192,27 +203,53 @@ public sealed class AudioAndControllerTests
         Assert.Equal(IAudioDeviceService.DefaultDeviceId, vm.SelectedAudioInputDeviceId);
         Assert.Equal(80, vm.AudioVolumePercent);
         Assert.False(vm.AudioMuted);
+        Assert.Equal(AudioOutputChannelMode.Both, vm.SelectedAudioOutputChannelMode);
+        Assert.Equal(AudioInputSource.HostInput, vm.SelectedAudioInputSource);
+        Assert.Equal(AudioInputChannelMode.MonoMix, vm.SelectedAudioInputChannelMode);
+        Assert.Equal(100, vm.AudioInputVolumePercent);
+        Assert.Equal(44_100, vm.SelectedAudioOutputSampleRate);
+        Assert.Equal(20, vm.SelectedAudioOutputBufferMs);
+        Assert.Equal(44_100, vm.SelectedAudioInputSampleRate);
+        Assert.Equal(16, vm.SelectedAudioInputBitsPerSample);
         Assert.False(vm.HasUnsavedChanges);
 
         vm.SelectedAudioDeviceId = "1";
         vm.SelectedAudioInputDeviceId = "winmm-in:0";
         vm.AudioVolumePercent = 65;
+        vm.SelectedAudioOutputChannelMode = AudioOutputChannelMode.Left;
+        vm.SelectedAudioInputSource = AudioInputSource.Combined;
+        vm.SelectedAudioInputChannelMode = AudioInputChannelMode.RightOnly;
+        vm.AudioInputVolumePercent = 150;
+        vm.SelectedAudioOutputSampleRate = 48_000;
+        vm.SelectedAudioOutputBufferMs = 40;
+        vm.SelectedAudioInputSampleRate = 22_050;
+        vm.SelectedAudioInputBitsPerSample = 8;
         Assert.True(vm.HasUnsavedChanges);
 
         await vm.PlayAudioTestToneCommand.ExecuteAsync(null);
         Assert.Single(audioService.PlayedTones);
         Assert.Equal(("1", 65), audioService.PlayedTones[0]);
+        Assert.Equal(("1", 65, AudioOutputChannelMode.Left, 48_000), audioService.PlayedToneDetails[0]);
 
         vm.AudioMuted = true;
         await vm.PlayAudioTestToneCommand.ExecuteAsync(null);
         Assert.Equal(2, audioService.PlayedTones.Count);
         Assert.Equal(("1", 0), audioService.PlayedTones[1]);
+        Assert.Equal(("1", 0, AudioOutputChannelMode.Left, 48_000), audioService.PlayedToneDetails[1]);
 
         await vm.SaveCommand.ExecuteAsync(null);
         Assert.Equal("1", settingsService.Current.AudioDeviceId);
         Assert.Equal("winmm-in:0", settingsService.Current.AudioInputDeviceId);
         Assert.Equal(65, settingsService.Current.AudioVolumePercent);
         Assert.True(settingsService.Current.AudioMuted);
+        Assert.Equal(AudioOutputChannelMode.Left, settingsService.Current.AudioOutputChannelMode);
+        Assert.Equal(AudioInputSource.Combined, settingsService.Current.AudioInputSource);
+        Assert.Equal(AudioInputChannelMode.RightOnly, settingsService.Current.AudioInputChannelMode);
+        Assert.Equal(150, settingsService.Current.AudioInputVolumePercent);
+        Assert.Equal(48_000, settingsService.Current.AudioOutputSampleRate);
+        Assert.Equal(40, settingsService.Current.AudioOutputBufferMs);
+        Assert.Equal(22_050, settingsService.Current.AudioInputSampleRate);
+        Assert.Equal(8, settingsService.Current.AudioInputBitsPerSample);
         Assert.False(vm.HasUnsavedChanges);
 
         await vm.ResetDefaultsCommand.ExecuteAsync(null);
@@ -220,6 +257,107 @@ public sealed class AudioAndControllerTests
         Assert.Equal(IAudioDeviceService.DefaultDeviceId, vm.SelectedAudioInputDeviceId);
         Assert.Equal(80, vm.AudioVolumePercent);
         Assert.False(vm.AudioMuted);
+        Assert.Equal(AudioOutputChannelMode.Both, vm.SelectedAudioOutputChannelMode);
+        Assert.Equal(AudioInputSource.HostInput, vm.SelectedAudioInputSource);
+        Assert.Equal(AudioInputChannelMode.MonoMix, vm.SelectedAudioInputChannelMode);
+        Assert.Equal(100, vm.AudioInputVolumePercent);
+        Assert.Equal(44_100, vm.SelectedAudioOutputSampleRate);
+        Assert.Equal(20, vm.SelectedAudioOutputBufferMs);
+        Assert.Equal(44_100, vm.SelectedAudioInputSampleRate);
+        Assert.Equal(16, vm.SelectedAudioInputBitsPerSample);
+    }
+
+    [Fact]
+    public void WinMmPcmPlayer_ExpandMonoToStereo_MapsChannelsAsConfigured()
+    {
+        short[] mono = [1000, -2000];
+        short[] stereo = new short[4];
+
+        WinMmPcmPlayer.ExpandMonoToStereo(mono, stereo, AudioOutputChannelMode.Left);
+        Assert.Equal(new short[] { 1000, 0, -2000, 0 }, stereo);
+
+        WinMmPcmPlayer.ExpandMonoToStereo(mono, stereo, AudioOutputChannelMode.Right);
+        Assert.Equal(new short[] { 0, 1000, 0, -2000 }, stereo);
+
+        WinMmPcmPlayer.ExpandMonoToStereo(mono, stereo, AudioOutputChannelMode.Both);
+        Assert.Equal(new short[] { 1000, 1000, -2000, -2000 }, stereo);
+    }
+
+    [Fact]
+    public void WinMmPcmRecorder_ProcessInputSamples_DownmixesAndAppliesClampedGain()
+    {
+        short[] stereo = [10_000, -2_000, 20_000, -20_000];
+        short[] mono = new short[2];
+
+        WinMmPcmRecorder.ProcessInputSamples(stereo, mono, 2, AudioInputChannelMode.MonoMix, 100);
+        Assert.Equal(new short[] { 4_000, 0 }, mono);
+
+        WinMmPcmRecorder.ProcessInputSamples(stereo, mono, 2, AudioInputChannelMode.LeftOnly, 200);
+        Assert.Equal(new short[] { 20_000, short.MaxValue }, mono);
+
+        WinMmPcmRecorder.ProcessInputSamples(stereo, mono, 2, AudioInputChannelMode.RightOnly, 50);
+        Assert.Equal(new short[] { -1_000, -10_000 }, mono);
+
+        WinMmPcmRecorder.ProcessInputSamples(new short[] { 12_000, -12_000 }, mono, 1, AudioInputChannelMode.RightOnly, 300);
+        Assert.Equal(new short[] { 24_000, -24_000 }, mono);
+
+        WinMmPcmRecorder.ProcessInputSamples(stereo, mono, 2, AudioInputChannelMode.MonoMix, 0);
+        Assert.Equal(new short[] { 0, 0 }, mono);
+    }
+
+    [Fact]
+    public void WinMmPcmRecorder_ProcessInputBytes_Converts8BitUnsignedWithChannelsAndGain()
+    {
+        byte[] monoBytes = [0, 128, 255];
+        short[] monoOut = new short[3];
+
+        int monoCount = WinMmPcmRecorder.ProcessInputBytes(monoBytes, 1, AudioInputChannelMode.MonoMix, 100, monoOut);
+        Assert.Equal(3, monoCount);
+        Assert.Equal(new short[] { short.MinValue, 0, 32_512 }, monoOut);
+
+        byte[] stereoBytes = [168, 88, 228, 28]; // (+40, -40) << 8 = (+10240, -10240), (+100, -100) << 8 = (+25600, -25600)
+        short[] stereoOut = new short[2];
+
+        int mixCount = WinMmPcmRecorder.ProcessInputBytes(stereoBytes, 2, AudioInputChannelMode.MonoMix, 100, stereoOut);
+        Assert.Equal(2, mixCount);
+        Assert.Equal(new short[] { 0, 0 }, stereoOut);
+
+        _ = WinMmPcmRecorder.ProcessInputBytes(stereoBytes, 2, AudioInputChannelMode.LeftOnly, 200, stereoOut);
+        Assert.Equal(new short[] { 20_480, short.MaxValue }, stereoOut);
+
+        _ = WinMmPcmRecorder.ProcessInputBytes(stereoBytes, 2, AudioInputChannelMode.RightOnly, 50, stereoOut);
+        Assert.Equal(new short[] { -5_120, -12_800 }, stereoOut);
+
+        _ = WinMmPcmRecorder.ProcessInputBytes(stereoBytes, 2, AudioInputChannelMode.MonoMix, 0, stereoOut);
+        Assert.Equal(new short[] { 0, 0 }, stereoOut);
+    }
+
+    [Fact]
+    public void UserSettings_AudioChannelProperties_ParticipateInEqualityAndHashCode()
+    {
+        UserSettings baseline = UserSettings.Default;
+        UserSettings changedOutput = baseline with { AudioOutputChannelMode = AudioOutputChannelMode.Right };
+        UserSettings changedInputMode = baseline with { AudioInputChannelMode = AudioInputChannelMode.LeftOnly };
+        UserSettings changedSource = baseline with { AudioInputSource = AudioInputSource.OutputLoopback };
+        UserSettings changedGain = baseline with { AudioInputVolumePercent = 140 };
+        UserSettings changedOutRate = baseline with { AudioOutputSampleRate = 48_000 };
+        UserSettings changedOutBuf = baseline with { AudioOutputBufferMs = 40 };
+        UserSettings changedInRate = baseline with { AudioInputSampleRate = 22_050 };
+        UserSettings changedInBits = baseline with { AudioInputBitsPerSample = 8 };
+
+        Assert.NotEqual(baseline, changedOutput);
+        Assert.NotEqual(baseline, changedInputMode);
+        Assert.NotEqual(baseline, changedSource);
+        Assert.NotEqual(baseline, changedGain);
+        Assert.NotEqual(baseline, changedOutRate);
+        Assert.NotEqual(baseline, changedOutBuf);
+        Assert.NotEqual(baseline, changedInRate);
+        Assert.NotEqual(baseline, changedInBits);
+        Assert.NotEqual(baseline.GetHashCode(), changedGain.GetHashCode());
+        Assert.NotEqual(baseline.GetHashCode(), changedOutRate.GetHashCode());
+        Assert.NotEqual(baseline.GetHashCode(), changedOutBuf.GetHashCode());
+        Assert.NotEqual(baseline.GetHashCode(), changedInRate.GetHashCode());
+        Assert.NotEqual(baseline.GetHashCode(), changedInBits.GetHashCode());
     }
 
     [Fact]
@@ -369,5 +507,43 @@ public sealed class AudioAndControllerTests
     {
         double actual = XInputGamepadService.NormalizeAxis(raw, deadzone);
         Assert.Equal(expected, actual, precision: 4);
+    }
+
+    [Theory]
+    [InlineData(0, -60.0)]
+    [InlineData(-100, -60.0)]
+    [InlineData(32767, 0.0)]
+    [InlineData(16384, -6.0206)]
+    public void SettingsViewModel_AmplitudeToDb_ConvertsAndClamps(short peakSample, double expectedDb)
+    {
+        double actual = SettingsViewModel.AmplitudeToDb(peakSample);
+        Assert.Equal(expectedDb, actual, precision: 3);
+    }
+
+    [Fact]
+    public void SettingsViewModel_AudioInputActiveSummary_TracksDeviceChannelRateAndDepth()
+    {
+        InMemoryUserSettingsService settingsService = new();
+        FakeAudioDeviceService audioService = new();
+        FakeGamepadInputService gamepadService = new();
+        using SettingsViewModel vm = CreateViewModel(settingsService, audioService, gamepadService);
+
+        Assert.Equal(
+            "System Default (Wave Mapper) • Settings_AudioInputChannel_MonoMix • 44100 Hz • 16-bit",
+            vm.AudioInputActiveSummary);
+        Assert.Equal(SettingsViewModel.MinAudioDb, vm.AudioInputLevelDb);
+        Assert.Equal(SettingsViewModel.MinAudioDb, vm.AudioInputPeakDb);
+        Assert.Equal("-∞ dB", vm.AudioInputLevelDbText);
+        Assert.Equal("Settings_AudioInputPeakFormat:-∞ dB", vm.AudioInputPeakDbText);
+        Assert.Empty(vm.AudioInputDbHistory);
+
+        vm.SelectedAudioInputDeviceId = "winmm-in:0";
+        vm.SelectedAudioInputChannelMode = AudioInputChannelMode.RightOnly;
+        vm.SelectedAudioInputSampleRate = 48_000;
+        vm.SelectedAudioInputBitsPerSample = 8;
+
+        Assert.Equal(
+            "Microphone (USB) • Settings_AudioInputChannel_RightOnly • 48000 Hz • 8-bit",
+            vm.AudioInputActiveSummary);
     }
 }

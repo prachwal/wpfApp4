@@ -16,7 +16,6 @@ public sealed class WinMmPcmPlayer : IDisposable
     private const int BufferDurationMs = 20;
 
     private readonly Func<Span<short>, int> _readSamples;
-    private readonly int _sampleRate;
     private readonly string _threadName;
     private readonly object _stateLock = new();
     private CancellationTokenSource? _cts;
@@ -24,6 +23,9 @@ public sealed class WinMmPcmPlayer : IDisposable
     private string _deviceId = IAudioDeviceService.DefaultDeviceId;
     private int _volumePercent = 80;
     private bool _muted;
+    private AudioOutputChannelMode _outputChannel = AudioOutputChannelMode.Both;
+    private int _outputSampleRate;
+    private int _bufferDurationMs = BufferDurationMs;
     private volatile bool _paused;
     private volatile bool _reopenRequested;
     private bool _disposed;
@@ -34,26 +36,40 @@ public sealed class WinMmPcmPlayer : IDisposable
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sampleRate);
 
         _readSamples = readSamples;
-        _sampleRate = sampleRate;
+        _outputSampleRate = Math.Clamp(sampleRate, 11_025, 48_000);
         _threadName = threadName;
     }
 
     public bool IsRunning => _audioThread is not null;
 
-    public void UpdateSettings(string? deviceId, int volumePercent, bool muted)
+    public void UpdateSettings(
+        string? deviceId,
+        int volumePercent,
+        bool muted,
+        AudioOutputChannelMode outputChannel = AudioOutputChannelMode.Both,
+        int sampleRate = 44_100,
+        int bufferMs = 20)
     {
         string normalizedDevice = string.IsNullOrWhiteSpace(deviceId)
             ? IAudioDeviceService.DefaultDeviceId
             : deviceId;
         int clampedVolume = Math.Clamp(volumePercent, 0, 100);
+        int clampedSampleRate = Math.Clamp(sampleRate, 11_025, 48_000);
+        int clampedBufferMs = Math.Clamp(bufferMs, 10, 100);
 
         lock (_stateLock)
         {
             bool deviceChanged = !string.Equals(_deviceId, normalizedDevice, StringComparison.OrdinalIgnoreCase);
+            bool wasStereo = _outputChannel != AudioOutputChannelMode.Both;
+            bool isStereo = outputChannel != AudioOutputChannelMode.Both;
+            bool formatChanged = _outputSampleRate != clampedSampleRate || _bufferDurationMs != clampedBufferMs;
             _deviceId = normalizedDevice;
             _volumePercent = clampedVolume;
             _muted = muted;
-            if (deviceChanged)
+            _outputChannel = outputChannel;
+            _outputSampleRate = clampedSampleRate;
+            _bufferDurationMs = clampedBufferMs;
+            if (deviceChanged || wasStereo != isStereo || formatChanged)
             {
                 _reopenRequested = true;
             }
@@ -158,19 +174,102 @@ public sealed class WinMmPcmPlayer : IDisposable
         }
     }
 
+    public static void ExpandMonoToStereo(ReadOnlySpan<short> mono, Span<short> stereo, AudioOutputChannelMode outputChannel)
+    {
+        int frames = Math.Min(mono.Length, stereo.Length / 2);
+        switch (outputChannel)
+        {
+            case AudioOutputChannelMode.Left:
+                for (int i = 0; i < frames; i++)
+                {
+                    stereo[i * 2] = mono[i];
+                    stereo[(i * 2) + 1] = 0;
+                }
+
+                break;
+
+            case AudioOutputChannelMode.Right:
+                for (int i = 0; i < frames; i++)
+                {
+                    stereo[i * 2] = 0;
+                    stereo[(i * 2) + 1] = mono[i];
+                }
+
+                break;
+
+            default:
+                for (int i = 0; i < frames; i++)
+                {
+                    short sample = mono[i];
+                    stereo[i * 2] = sample;
+                    stereo[(i * 2) + 1] = sample;
+                }
+
+                break;
+        }
+    }
+
+    private static uint TryOpenWaveOut(uint targetDeviceId, ushort channels, int sampleRate, out IntPtr hWaveOut)
+    {
+        NativeMethods.WaveFormatEx format = new()
+        {
+            FormatTag = WaveFormatPcm,
+            Channels = channels,
+            SamplesPerSec = (uint)sampleRate,
+            AvgBytesPerSec = (uint)(sampleRate * channels * sizeof(short)),
+            BlockAlign = (ushort)(channels * sizeof(short)),
+            BitsPerSample = 16,
+            Size = 0
+        };
+
+        uint openResult = NativeMethods.waveOutOpen(
+            out hWaveOut,
+            targetDeviceId,
+            ref format,
+            IntPtr.Zero,
+            IntPtr.Zero,
+            0);
+
+        if (openResult != 0 && targetDeviceId != WaveMapper)
+        {
+            openResult = NativeMethods.waveOutOpen(
+                out hWaveOut,
+                WaveMapper,
+                ref format,
+                IntPtr.Zero,
+                IntPtr.Zero,
+                0);
+        }
+
+        return openResult;
+    }
+
     private void RunAudioLoop(CancellationToken ct)
     {
-        int samplesPerBuffer = Math.Max(256, _sampleRate * BufferDurationMs / 1000);
-        int byteLength = samplesPerBuffer * sizeof(short);
+        short[] monoScratch = [];
 
         while (!ct.IsCancellationRequested)
         {
             uint targetDeviceId;
+            bool useStereo;
+            int sampleRate;
+            int bufferDurationMs;
             lock (_stateLock)
             {
                 targetDeviceId = ResolveDeviceId(_deviceId);
+                useStereo = _outputChannel != AudioOutputChannelMode.Both;
+                sampleRate = _outputSampleRate;
+                bufferDurationMs = _bufferDurationMs;
                 _reopenRequested = false;
             }
+
+            int samplesPerBuffer = Math.Max(256, sampleRate * bufferDurationMs / 1000);
+            if (monoScratch.Length < samplesPerBuffer)
+            {
+                monoScratch = new short[samplesPerBuffer];
+            }
+
+            Span<short> monoScratchSpan = monoScratch.AsSpan(0, samplesPerBuffer);
 
             IntPtr hWaveOut = IntPtr.Zero;
             short[][] buffers = new short[BufferCount][];
@@ -180,34 +279,12 @@ public sealed class WinMmPcmPlayer : IDisposable
 
             try
             {
-                NativeMethods.WaveFormatEx format = new()
+                ushort openedChannels = useStereo ? (ushort)2 : (ushort)1;
+                uint openResult = TryOpenWaveOut(targetDeviceId, openedChannels, sampleRate, out hWaveOut);
+                if (openResult != 0 && openedChannels == 2)
                 {
-                    FormatTag = WaveFormatPcm,
-                    Channels = 1,
-                    SamplesPerSec = (uint)_sampleRate,
-                    AvgBytesPerSec = (uint)(_sampleRate * sizeof(short)),
-                    BlockAlign = sizeof(short),
-                    BitsPerSample = 16,
-                    Size = 0
-                };
-
-                uint openResult = NativeMethods.waveOutOpen(
-                    out hWaveOut,
-                    targetDeviceId,
-                    ref format,
-                    IntPtr.Zero,
-                    IntPtr.Zero,
-                    0);
-
-                if (openResult != 0 && targetDeviceId != WaveMapper)
-                {
-                    openResult = NativeMethods.waveOutOpen(
-                        out hWaveOut,
-                        WaveMapper,
-                        ref format,
-                        IntPtr.Zero,
-                        IntPtr.Zero,
-                        0);
+                    openedChannels = 1;
+                    openResult = TryOpenWaveOut(targetDeviceId, openedChannels, sampleRate, out hWaveOut);
                 }
 
                 if (openResult != 0)
@@ -216,9 +293,12 @@ public sealed class WinMmPcmPlayer : IDisposable
                     continue;
                 }
 
+                int bufferSamples = samplesPerBuffer * openedChannels;
+                int byteLength = bufferSamples * sizeof(short);
+
                 for (int i = 0; i < BufferCount; i++)
                 {
-                    buffers[i] = new short[samplesPerBuffer];
+                    buffers[i] = new short[bufferSamples];
                     pinnedBuffers[i] = GCHandle.Alloc(buffers[i], GCHandleType.Pinned);
                     headerPtrs[i] = Marshal.AllocHGlobal(headerSize);
                     NativeMethods.WaveHdr hdr = new()
@@ -229,7 +309,7 @@ public sealed class WinMmPcmPlayer : IDisposable
                     };
                     Marshal.StructureToPtr(hdr, headerPtrs[i], false);
                     _ = NativeMethods.waveOutPrepareHeader(hWaveOut, headerPtrs[i], (uint)headerSize);
-                    FillBuffer(buffers[i]);
+                    FillBuffer(buffers[i], monoScratchSpan, openedChannels);
                     _ = NativeMethods.waveOutWrite(hWaveOut, headerPtrs[i], (uint)headerSize);
                 }
 
@@ -241,7 +321,7 @@ public sealed class WinMmPcmPlayer : IDisposable
                         NativeMethods.WaveHdr hdr = Marshal.PtrToStructure<NativeMethods.WaveHdr>(headerPtrs[i]);
                         if ((hdr.Flags & WhdrDone) != 0)
                         {
-                            FillBuffer(buffers[i]);
+                            FillBuffer(buffers[i], monoScratchSpan, openedChannels);
                             _ = NativeMethods.waveOutWrite(hWaveOut, headerPtrs[i], (uint)headerSize);
                             submittedAny = true;
                         }
@@ -289,7 +369,7 @@ public sealed class WinMmPcmPlayer : IDisposable
         }
     }
 
-    private void FillBuffer(short[] buffer)
+    private void FillBuffer(short[] buffer, Span<short> monoScratch, ushort channels)
     {
         if (_paused)
         {
@@ -299,14 +379,24 @@ public sealed class WinMmPcmPlayer : IDisposable
 
         int vol;
         bool muted;
+        AudioOutputChannelMode channelMode;
         lock (_stateLock)
         {
             vol = _volumePercent;
             muted = _muted;
+            channelMode = _outputChannel;
         }
 
-        _ = _readSamples(buffer);
-        ApplyVolume(buffer, vol, muted);
+        if (channels == 1)
+        {
+            _ = _readSamples(buffer);
+            ApplyVolume(buffer, vol, muted);
+            return;
+        }
+
+        _ = _readSamples(monoScratch);
+        ApplyVolume(monoScratch, vol, muted);
+        ExpandMonoToStereo(monoScratch, buffer, channelMode);
     }
 
     private static class NativeMethods

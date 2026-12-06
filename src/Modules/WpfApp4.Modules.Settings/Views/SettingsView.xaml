@@ -270,15 +270,43 @@
             </StackPanel>
           </controls:SettingRow>
 
-          <controls:SettingRow Title="{Binding Loc[Settings_AudioInputDeviceLabel]}"
-                               Description="{Binding Loc[Settings_AudioInputDeviceDescription]}"
+          <controls:SettingRow Title="{Binding Loc[Settings_AudioOutputChannelLabel]}"
+                               Description="{Binding Loc[Settings_AudioOutputChannelDescription]}"
                                ShowDivider="True">
-            <ComboBox AutomationProperties.AutomationId="AudioInputDeviceComboBox"
-                      ItemsSource="{Binding AvailableAudioInputDevices}"
-                      DisplayMemberPath="Name"
-                      SelectedValuePath="Id"
-                      SelectedValue="{Binding SelectedAudioInputDeviceId, Mode=TwoWay}"
+            <ComboBox AutomationProperties.AutomationId="AudioOutputChannelComboBox"
+                      ItemsSource="{Binding AvailableOutputChannels}"
+                      DisplayMemberPath="Label"
+                      SelectedValuePath="Value"
+                      SelectedValue="{Binding SelectedAudioOutputChannelMode, Mode=TwoWay}"
                       Width="260" />
+          </controls:SettingRow>
+
+          <controls:SettingRow Title="{Binding Loc[Settings_AudioOutputParamsLabel]}"
+                               Description="{Binding Loc[Settings_AudioOutputParamsDescription]}"
+                               ShowDivider="True">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <TextBlock Text="{Binding Loc[Settings_AudioSampleRateLabel]}"
+                         Opacity="0.75"
+                         VerticalAlignment="Center"
+                         Margin="0,0,6,0" />
+              <ComboBox AutomationProperties.AutomationId="AudioOutputSampleRateComboBox"
+                        ItemsSource="{Binding AvailableOutputSampleRates}"
+                        DisplayMemberPath="Label"
+                        SelectedValuePath="Value"
+                        SelectedValue="{Binding SelectedAudioOutputSampleRate, Mode=TwoWay}"
+                        Width="115"
+                        Margin="0,0,12,0" />
+              <TextBlock Text="{Binding Loc[Settings_AudioBufferLabel]}"
+                         Opacity="0.75"
+                         VerticalAlignment="Center"
+                         Margin="0,0,6,0" />
+              <ComboBox AutomationProperties.AutomationId="AudioOutputBufferComboBox"
+                        ItemsSource="{Binding AvailableOutputBuffers}"
+                        DisplayMemberPath="Label"
+                        SelectedValuePath="Value"
+                        SelectedValue="{Binding SelectedAudioOutputBufferMs, Mode=TwoWay}"
+                        Width="95" />
+            </StackPanel>
           </controls:SettingRow>
 
           <controls:SettingRow Title="{Binding Loc[Settings_AudioVolumeLabel]}"
@@ -308,6 +336,144 @@
                       Padding="12,6" />
             </StackPanel>
           </controls:SettingRow>
+
+          <controls:SettingRow Title="{Binding Loc[Settings_AudioInputDeviceLabel]}"
+                               Description="{Binding Loc[Settings_AudioInputDeviceDescription]}"
+                               ShowDivider="True">
+            <ComboBox AutomationProperties.AutomationId="AudioInputDeviceComboBox"
+                      ItemsSource="{Binding AvailableAudioInputDevices}"
+                      DisplayMemberPath="Name"
+                      SelectedValuePath="Id"
+                      SelectedValue="{Binding SelectedAudioInputDeviceId, Mode=TwoWay}"
+                      Width="260" />
+          </controls:SettingRow>
+
+          <controls:SettingRow Title="{Binding Loc[Settings_AudioInputSourceLabel]}"
+                               Description="{Binding Loc[Settings_AudioInputSourceDescription]}"
+                               ShowDivider="True">
+            <ComboBox AutomationProperties.AutomationId="AudioInputSourceComboBox"
+                      ItemsSource="{Binding AvailableInputSources}"
+                      DisplayMemberPath="Label"
+                      SelectedValuePath="Value"
+                      SelectedValue="{Binding SelectedAudioInputSource, Mode=TwoWay}"
+                      Width="260" />
+          </controls:SettingRow>
+
+          <controls:SettingRow Title="{Binding Loc[Settings_AudioInputChannelLabel]}"
+                               Description="{Binding Loc[Settings_AudioInputChannelDescription]}"
+                               ShowDivider="True">
+            <ComboBox AutomationProperties.AutomationId="AudioInputChannelComboBox"
+                      ItemsSource="{Binding AvailableInputChannels}"
+                      DisplayMemberPath="Label"
+                      SelectedValuePath="Value"
+                      SelectedValue="{Binding SelectedAudioInputChannelMode, Mode=TwoWay}"
+                      Width="260" />
+          </controls:SettingRow>
+
+          <controls:SettingRow Title="{Binding Loc[Settings_AudioInputParamsLabel]}"
+                               Description="{Binding Loc[Settings_AudioInputParamsDescription]}"
+                               ShowDivider="True">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <TextBlock Text="{Binding Loc[Settings_AudioSampleRateLabel]}"
+                         Opacity="0.75"
+                         VerticalAlignment="Center"
+                         Margin="0,0,6,0" />
+              <ComboBox AutomationProperties.AutomationId="AudioInputSampleRateComboBox"
+                        ItemsSource="{Binding AvailableInputSampleRates}"
+                        DisplayMemberPath="Label"
+                        SelectedValuePath="Value"
+                        SelectedValue="{Binding SelectedAudioInputSampleRate, Mode=TwoWay}"
+                        Width="115"
+                        Margin="0,0,12,0" />
+              <TextBlock Text="{Binding Loc[Settings_AudioBitDepthLabel]}"
+                         Opacity="0.75"
+                         VerticalAlignment="Center"
+                         Margin="0,0,6,0" />
+              <ComboBox AutomationProperties.AutomationId="AudioInputBitsComboBox"
+                        ItemsSource="{Binding AvailableInputBitDepths}"
+                        DisplayMemberPath="Label"
+                        SelectedValuePath="Value"
+                        SelectedValue="{Binding SelectedAudioInputBitsPerSample, Mode=TwoWay}"
+                        Width="95" />
+            </StackPanel>
+          </controls:SettingRow>
+
+          <controls:SettingRow Title="{Binding Loc[Settings_AudioInputVolumeLabel]}"
+                               Description="{Binding Loc[Settings_AudioInputVolumeDescription]}"
+                               ShowDivider="True">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <Slider AutomationProperties.AutomationId="AudioInputVolumeSlider"
+                      Minimum="0"
+                      Maximum="200"
+                      Value="{Binding AudioInputVolumePercent, Mode=TwoWay}"
+                      Width="200"
+                      VerticalAlignment="Center"
+                      Margin="0,0,10,0" />
+              <TextBlock Text="{Binding AudioInputVolumePercent, StringFormat={}{0}%}"
+                         FontFamily="Consolas"
+                         FontWeight="SemiBold"
+                         Width="48"
+                         VerticalAlignment="Center" />
+            </StackPanel>
+          </controls:SettingRow>
+
+          <controls:SettingRow Title="{Binding Loc[Settings_AudioInputTesterLabel]}"
+                               Description="{Binding Loc[Settings_AudioInputTesterDescription]}">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <Button AutomationProperties.AutomationId="AudioInputTestButton"
+                      Content="{Binding AudioInputTestButtonText}"
+                      Command="{Binding ToggleAudioInputTestCommand}"
+                      Padding="12,6"
+                      Margin="0,0,12,0" />
+              <ProgressBar AutomationProperties.AutomationId="AudioInputLevelBar"
+                           Minimum="0"
+                           Maximum="100"
+                           Value="{Binding AudioInputLevelPercent, Mode=OneWay}"
+                           Width="120"
+                           Height="10"
+                           VerticalAlignment="Center"
+                           Margin="0,0,8,0" />
+              <TextBlock AutomationProperties.AutomationId="AudioInputLevelDbText"
+                         Text="{Binding AudioInputLevelDbText}"
+                         FontFamily="Consolas"
+                         FontWeight="SemiBold"
+                         Width="68"
+                         VerticalAlignment="Center"
+                         Margin="0,0,10,0" />
+              <TextBlock AutomationProperties.AutomationId="AudioInputPeakDbText"
+                         Text="{Binding AudioInputPeakDbText}"
+                         FontFamily="Consolas"
+                         Opacity="0.75"
+                         MinWidth="96"
+                         VerticalAlignment="Center"
+                         Margin="0,0,12,0" />
+              <CheckBox AutomationProperties.AutomationId="AudioInputMonitorCheckBox"
+                        Content="{Binding Loc[Settings_AudioInputMonitorLabel]}"
+                        IsChecked="{Binding AudioInputMonitorEnabled, Mode=TwoWay}"
+                        VerticalAlignment="Center" />
+            </StackPanel>
+          </controls:SettingRow>
+
+          <StackPanel Margin="0,10,0,0">
+            <TextBlock AutomationProperties.AutomationId="AudioInputActiveSummaryText"
+                       Text="{Binding AudioInputActiveSummary}"
+                       FontSize="12"
+                       Opacity="0.8"
+                       TextTrimming="CharacterEllipsis"
+                       Margin="0,0,0,6" />
+            <Border CornerRadius="6"
+                    BorderThickness="1"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    Background="{DynamicResource ControlFillColorDefaultBrush}"
+                    Padding="6">
+              <controls:AudioLevelChart AutomationProperties.AutomationId="AudioInputDbChart"
+                                        Height="96"
+                                        Samples="{Binding AudioInputDbHistory}"
+                                        PeakDb="{Binding AudioInputPeakDb}"
+                                        GridBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                                        TextBrush="{DynamicResource TextFillColorSecondaryBrush}" />
+            </Border>
+          </StackPanel>
         </StackPanel>
       </Border>
 

@@ -16,6 +16,8 @@ namespace WpfApp4.ViewModels;
 
 public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
 {
+    public const double MinAudioDb = -60.0;
+    private const int MaxDbHistorySamples = 60;
     private const string DiagnosticsModuleId = "diagnostics";
 
     private readonly IThemeService _themeService;
@@ -27,8 +29,18 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     private readonly IAudioDeviceService _audioDeviceService;
     private readonly IGamepadInputService _gamepadInputService;
     private readonly ILogger<SettingsViewModel> _logger;
+    private readonly Dispatcher? _uiDispatcher;
+    private readonly SynchronizationContext? _syncContext;
     private readonly DispatcherTimer? _gamepadPollTimer;
     private readonly Dictionary<string, Dictionary<string, string>> _draftTargetMappings = new(StringComparer.Ordinal);
+    private readonly MonitorPcmRing _monitorRing = new();
+    private readonly List<double> _audioInputDbHistoryBuffer = new(MaxDbHistorySamples);
+    private WinMmPcmRecorder? _inputTestRecorder;
+    private WinMmPcmPlayer? _inputMonitorPlayer;
+    private volatile bool _monitorEnabled;
+    private int _smoothedInputLevel;
+    private double _smoothedInputDb = MinAudioDb;
+    private double _peakInputDb = MinAudioDb;
     private bool _isSyncing;
     private bool _disposed;
     private string? _statusFeedbackKey;
@@ -63,6 +75,8 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
         _navigationService = navigationService;
         _moduleCatalog = moduleCatalog;
         _logger = logger;
+        _uiDispatcher = Dispatcher.FromThread(Thread.CurrentThread);
+        _syncContext = SynchronizationContext.Current;
         _audioDeviceService = audioDeviceService ?? new WinMmAudioDeviceService();
         _gamepadInputService = gamepadInputService ?? new XInputGamepadService();
 
@@ -88,6 +102,48 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
 
         AvailableAudioDevices = _audioDeviceService.GetOutputDevices();
         AvailableAudioInputDevices = _audioDeviceService.GetInputDevices();
+        AvailableOutputChannels =
+        [
+            new AudioOption<AudioOutputChannelMode>(AudioOutputChannelMode.Both, _localizationService.GetString("Settings_AudioOutputChannel_Both")),
+            new AudioOption<AudioOutputChannelMode>(AudioOutputChannelMode.Left, _localizationService.GetString("Settings_AudioOutputChannel_Left")),
+            new AudioOption<AudioOutputChannelMode>(AudioOutputChannelMode.Right, _localizationService.GetString("Settings_AudioOutputChannel_Right"))
+        ];
+        AvailableInputSources =
+        [
+            new AudioOption<AudioInputSource>(AudioInputSource.HostInput, _localizationService.GetString("Settings_AudioInputSource_HostInput")),
+            new AudioOption<AudioInputSource>(AudioInputSource.OutputLoopback, _localizationService.GetString("Settings_AudioInputSource_OutputLoopback")),
+            new AudioOption<AudioInputSource>(AudioInputSource.Combined, _localizationService.GetString("Settings_AudioInputSource_Combined"))
+        ];
+        AvailableInputChannels =
+        [
+            new AudioOption<AudioInputChannelMode>(AudioInputChannelMode.MonoMix, _localizationService.GetString("Settings_AudioInputChannel_MonoMix")),
+            new AudioOption<AudioInputChannelMode>(AudioInputChannelMode.LeftOnly, _localizationService.GetString("Settings_AudioInputChannel_LeftOnly")),
+            new AudioOption<AudioInputChannelMode>(AudioInputChannelMode.RightOnly, _localizationService.GetString("Settings_AudioInputChannel_RightOnly"))
+        ];
+        AvailableOutputSampleRates =
+        [
+            new AudioOption<int>(22_050, "22050 Hz"),
+            new AudioOption<int>(44_100, "44100 Hz"),
+            new AudioOption<int>(48_000, "48000 Hz")
+        ];
+        AvailableOutputBuffers =
+        [
+            new AudioOption<int>(10, "10 ms"),
+            new AudioOption<int>(20, "20 ms"),
+            new AudioOption<int>(40, "40 ms")
+        ];
+        AvailableInputSampleRates =
+        [
+            new AudioOption<int>(11_025, "11025 Hz"),
+            new AudioOption<int>(22_050, "22050 Hz"),
+            new AudioOption<int>(44_100, "44100 Hz"),
+            new AudioOption<int>(48_000, "48000 Hz")
+        ];
+        AvailableInputBitDepths =
+        [
+            new AudioOption<int>(8, _localizationService.GetString("Settings_AudioInputBits_8")),
+            new AudioOption<int>(16, _localizationService.GetString("Settings_AudioInputBits_16"))
+        ];
         AvailableControllerSlots = [0, 1, 2, 3];
         AvailableTargetDevices = TargetDeviceProfileCatalog.All;
         ControllerProfiles =
@@ -103,6 +159,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
 
         AvailableSourceControllers = BuildSourceControllerList();
         ApplyFromSettings(_userSettingsService.Current);
+        AudioInputPeakDbText = FormatPeakDbText(MinAudioDb);
 
         _themeService.ThemeChanged += OnThemeChanged;
         _localizationService.LanguageChanged += OnLanguageChanged;
@@ -124,6 +181,20 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     public IReadOnlyList<ThemeOption> AvailableThemes { get; }
 
     public IReadOnlyList<LanguageOption> AvailableLanguages { get; }
+
+    public IReadOnlyList<AudioOption<AudioOutputChannelMode>> AvailableOutputChannels { get; }
+
+    public IReadOnlyList<AudioOption<AudioInputSource>> AvailableInputSources { get; }
+
+    public IReadOnlyList<AudioOption<AudioInputChannelMode>> AvailableInputChannels { get; }
+
+    public IReadOnlyList<AudioOption<int>> AvailableOutputSampleRates { get; }
+
+    public IReadOnlyList<AudioOption<int>> AvailableOutputBuffers { get; }
+
+    public IReadOnlyList<AudioOption<int>> AvailableInputSampleRates { get; }
+
+    public IReadOnlyList<AudioOption<int>> AvailableInputBitDepths { get; }
 
     public IReadOnlyList<int> AvailableControllerSlots { get; }
 
@@ -157,6 +228,61 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty]
     public partial bool AudioMuted { get; set; }
+
+    [ObservableProperty]
+    public partial AudioOutputChannelMode SelectedAudioOutputChannelMode { get; set; } = AudioOutputChannelMode.Both;
+
+    [ObservableProperty]
+    public partial AudioInputSource SelectedAudioInputSource { get; set; } = AudioInputSource.HostInput;
+
+    [ObservableProperty]
+    public partial AudioInputChannelMode SelectedAudioInputChannelMode { get; set; } = AudioInputChannelMode.MonoMix;
+
+    [ObservableProperty]
+    public partial int AudioInputVolumePercent { get; set; } = 100;
+
+    [ObservableProperty]
+    public partial int SelectedAudioOutputSampleRate { get; set; } = 44_100;
+
+    [ObservableProperty]
+    public partial int SelectedAudioOutputBufferMs { get; set; } = 20;
+
+    [ObservableProperty]
+    public partial int SelectedAudioInputSampleRate { get; set; } = 44_100;
+
+    [ObservableProperty]
+    public partial int SelectedAudioInputBitsPerSample { get; set; } = 16;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AudioInputTestButtonText))]
+    public partial bool IsAudioInputTesting { get; set; }
+
+    [ObservableProperty]
+    public partial int AudioInputLevelPercent { get; set; }
+
+    [ObservableProperty]
+    public partial double AudioInputLevelDb { get; set; } = MinAudioDb;
+
+    [ObservableProperty]
+    public partial double AudioInputPeakDb { get; set; } = MinAudioDb;
+
+    [ObservableProperty]
+    public partial string AudioInputLevelDbText { get; set; } = "-∞ dB";
+
+    [ObservableProperty]
+    public partial string AudioInputPeakDbText { get; set; } = "Peak: -∞ dB";
+
+    [ObservableProperty]
+    public partial IReadOnlyList<double> AudioInputDbHistory { get; set; } = [];
+
+    [ObservableProperty]
+    public partial string AudioInputActiveSummary { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool AudioInputMonitorEnabled { get; set; }
+
+    public string AudioInputTestButtonText => _localizationService.GetString(
+        IsAudioInputTesting ? "Settings_AudioInputTestStopButton" : "Settings_AudioInputTestStartButton");
 
     [ObservableProperty]
     public partial ControllerProfileViewModelBase? SelectedControllerProfile { get; set; }
@@ -228,6 +354,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     public override void OnNavigatedFrom()
     {
         _gamepadPollTimer?.Stop();
+        StopAudioInputTest();
     }
 
     public void PollGamepadOnce()
@@ -243,39 +370,69 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
         profile.UpdateFromState(state);
     }
 
-    partial void OnSelectedAudioDeviceIdChanged(string value)
-    {
-        if (!_isSyncing)
-        {
-            ClearStatusFeedback();
-            UpdateDraftState();
-        }
-    }
+    partial void OnSelectedAudioDeviceIdChanged(string value) => OnDraftAudioSettingChanged();
+
+    partial void OnAvailableAudioInputDevicesChanged(IReadOnlyList<AudioInputDeviceInfo> value) => UpdateAudioInputActiveSummary();
 
     partial void OnSelectedAudioInputDeviceIdChanged(string value)
     {
-        if (!_isSyncing)
+        UpdateAudioInputActiveSummary();
+        OnDraftAudioSettingChanged();
+    }
+
+    partial void OnAudioVolumePercentChanged(int value) => OnDraftAudioSettingChanged();
+
+    partial void OnAudioMutedChanged(bool value) => OnDraftAudioSettingChanged();
+
+    partial void OnSelectedAudioOutputChannelModeChanged(AudioOutputChannelMode value) => OnDraftAudioSettingChanged();
+
+    partial void OnSelectedAudioInputSourceChanged(AudioInputSource value) => OnDraftAudioSettingChanged(affectsLiveTester: false);
+
+    partial void OnSelectedAudioInputChannelModeChanged(AudioInputChannelMode value)
+    {
+        UpdateAudioInputActiveSummary();
+        OnDraftAudioSettingChanged();
+    }
+
+    partial void OnAudioInputVolumePercentChanged(int value) => OnDraftAudioSettingChanged();
+
+    partial void OnSelectedAudioOutputSampleRateChanged(int value) => OnDraftAudioSettingChanged(affectsLiveTester: false);
+
+    partial void OnSelectedAudioOutputBufferMsChanged(int value) => OnDraftAudioSettingChanged();
+
+    partial void OnSelectedAudioInputSampleRateChanged(int value)
+    {
+        UpdateAudioInputActiveSummary();
+        OnDraftAudioSettingChanged();
+    }
+
+    partial void OnSelectedAudioInputBitsPerSampleChanged(int value)
+    {
+        UpdateAudioInputActiveSummary();
+        OnDraftAudioSettingChanged();
+    }
+
+    partial void OnAudioInputMonitorEnabledChanged(bool value)
+    {
+        _monitorEnabled = value;
+        if (IsAudioInputTesting)
         {
-            ClearStatusFeedback();
-            UpdateDraftState();
+            SyncAudioInputTestDevices();
         }
     }
 
-    partial void OnAudioVolumePercentChanged(int value)
+    private void OnDraftAudioSettingChanged(bool affectsLiveTester = true)
     {
-        if (!_isSyncing)
+        if (_isSyncing)
         {
-            ClearStatusFeedback();
-            UpdateDraftState();
+            return;
         }
-    }
 
-    partial void OnAudioMutedChanged(bool value)
-    {
-        if (!_isSyncing)
+        ClearStatusFeedback();
+        UpdateDraftState();
+        if (affectsLiveTester && IsAudioInputTesting)
         {
-            ClearStatusFeedback();
-            UpdateDraftState();
+            SyncAudioInputTestDevices();
         }
     }
 
@@ -409,7 +566,252 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
     private Task PlayAudioTestToneAsync(CancellationToken cancellationToken)
     {
         int effectiveVolume = AudioMuted ? 0 : Math.Clamp(AudioVolumePercent, 0, 100);
-        return _audioDeviceService.PlayTestToneAsync(SelectedAudioDeviceId, effectiveVolume, cancellationToken);
+        return _audioDeviceService.PlayTestToneAsync(
+            SelectedAudioDeviceId,
+            effectiveVolume,
+            SelectedAudioOutputChannelMode,
+            SelectedAudioOutputSampleRate,
+            cancellationToken);
+    }
+
+    [RelayCommand]
+    private void ToggleAudioInputTest()
+    {
+        if (IsAudioInputTesting)
+        {
+            StopAudioInputTest();
+        }
+        else
+        {
+            StartAudioInputTest();
+        }
+    }
+
+    private void StartAudioInputTest()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        StopAudioInputTest();
+        _smoothedInputLevel = 0;
+        _smoothedInputDb = MinAudioDb;
+        _peakInputDb = MinAudioDb;
+        _audioInputDbHistoryBuffer.Clear();
+        for (int i = 0; i < MaxDbHistorySamples; i++)
+        {
+            _audioInputDbHistoryBuffer.Add(MinAudioDb);
+        }
+
+        AudioInputDbHistory = [.. _audioInputDbHistoryBuffer];
+        _monitorRing.Clear();
+        _monitorEnabled = AudioInputMonitorEnabled;
+        _inputTestRecorder = new WinMmPcmRecorder(
+            OnInputTestSamples,
+            SelectedAudioInputSampleRate,
+            "Settings-AudioInTest");
+        _inputMonitorPlayer = new WinMmPcmPlayer(
+            ReadMonitorSamples,
+            SelectedAudioInputSampleRate,
+            "Settings-AudioMonitor");
+
+        IsAudioInputTesting = true;
+        SyncAudioInputTestDevices();
+        _inputTestRecorder.Start();
+    }
+
+    private void StopAudioInputTest()
+    {
+        IsAudioInputTesting = false;
+        _smoothedInputLevel = 0;
+        _smoothedInputDb = MinAudioDb;
+        _peakInputDb = MinAudioDb;
+        _audioInputDbHistoryBuffer.Clear();
+        AudioInputLevelPercent = 0;
+        AudioInputLevelDb = MinAudioDb;
+        AudioInputPeakDb = MinAudioDb;
+        AudioInputLevelDbText = FormatDbText(MinAudioDb);
+        AudioInputPeakDbText = FormatPeakDbText(MinAudioDb);
+        AudioInputDbHistory = [];
+
+        WinMmPcmRecorder? recorder = _inputTestRecorder;
+        _inputTestRecorder = null;
+        recorder?.Dispose();
+
+        WinMmPcmPlayer? monitor = _inputMonitorPlayer;
+        _inputMonitorPlayer = null;
+        monitor?.Dispose();
+
+        _monitorRing.Clear();
+    }
+
+    private void SyncAudioInputTestDevices()
+    {
+        _inputTestRecorder?.UpdateSettings(
+            SelectedAudioInputDeviceId,
+            SelectedAudioInputChannelMode,
+            AudioInputVolumePercent,
+            SelectedAudioInputSampleRate,
+            SelectedAudioInputBitsPerSample);
+        _inputMonitorPlayer?.UpdateSettings(
+            SelectedAudioDeviceId,
+            AudioVolumePercent,
+            AudioMuted,
+            SelectedAudioOutputChannelMode,
+            SelectedAudioInputSampleRate,
+            SelectedAudioOutputBufferMs);
+
+        if (!IsAudioInputTesting || _inputMonitorPlayer is null)
+        {
+            return;
+        }
+
+        if (AudioInputMonitorEnabled)
+        {
+            _inputMonitorPlayer.Start();
+        }
+        else
+        {
+            _inputMonitorPlayer.Stop();
+            _monitorRing.Clear();
+        }
+    }
+
+    private void OnInputTestSamples(ReadOnlySpan<short> samples)
+    {
+        if (!IsAudioInputTesting || _disposed)
+        {
+            return;
+        }
+
+        int maxAbs = 0;
+        foreach (short sample in samples)
+        {
+            int abs = sample == short.MinValue ? short.MaxValue : Math.Abs((int)sample);
+            if (abs > maxAbs)
+            {
+                maxAbs = abs;
+            }
+        }
+
+        int rawPercent = (int)Math.Clamp(Math.Round(maxAbs * 100.0 / short.MaxValue), 0, 100);
+        int smoothed = rawPercent >= _smoothedInputLevel
+            ? rawPercent
+            : (int)((_smoothedInputLevel * 0.7) + (rawPercent * 0.3));
+        _smoothedInputLevel = smoothed;
+
+        double db = AmplitudeToDb((short)Math.Min(maxAbs, short.MaxValue));
+        double smoothedDb = db >= _smoothedInputDb
+            ? db
+            : Math.Clamp((_smoothedInputDb * 0.7) + (db * 0.3), MinAudioDb, 0.0);
+        _smoothedInputDb = smoothedDb;
+
+        double peakDb = db >= _peakInputDb
+            ? db
+            : Math.Max(smoothedDb, Math.Max(MinAudioDb, _peakInputDb - 0.5));
+        _peakInputDb = peakDb;
+
+        PostAudioInputMetrics(smoothed, db, smoothedDb, peakDb);
+
+        if (_monitorEnabled)
+        {
+            _monitorRing.Write(samples);
+        }
+    }
+
+    internal static double AmplitudeToDb(short peakSample) =>
+        peakSample <= 0
+            ? MinAudioDb
+            : Math.Clamp(20.0 * Math.Log10(peakSample / 32768.0), MinAudioDb, 0.0);
+
+    private static string FormatDbText(double db) =>
+        db <= -59.5 ? "-∞ dB" : $"{db:F1} dB";
+
+    private string FormatPeakDbText(double peakDb) =>
+        _localizationService.Format("Settings_AudioInputPeakFormat", FormatDbText(peakDb));
+
+    private void UpdateAudioInputActiveSummary()
+    {
+        string? deviceName = null;
+        if (AvailableAudioInputDevices is { Count: > 0 } devices)
+        {
+            for (int i = 0; i < devices.Count; i++)
+            {
+                if (string.Equals(devices[i].Id, SelectedAudioInputDeviceId, StringComparison.Ordinal))
+                {
+                    deviceName = devices[i].Name;
+                    break;
+                }
+            }
+
+            deviceName ??= devices[0].Name;
+        }
+
+        deviceName ??= SelectedAudioInputDeviceId;
+
+        string? channelLabel = null;
+        if (AvailableInputChannels is { Count: > 0 } channels)
+        {
+            for (int i = 0; i < channels.Count; i++)
+            {
+                if (channels[i].Value == SelectedAudioInputChannelMode)
+                {
+                    channelLabel = channels[i].Label;
+                    break;
+                }
+            }
+        }
+
+        channelLabel ??= SelectedAudioInputChannelMode.ToString();
+
+        AudioInputActiveSummary =
+            $"{deviceName} • {channelLabel} • {SelectedAudioInputSampleRate} Hz • {SelectedAudioInputBitsPerSample}-bit";
+    }
+
+    private int ReadMonitorSamples(Span<short> destination) => _monitorRing.Read(destination);
+
+    private void PostAudioInputMetrics(int level, double sampleDb, double smoothedDb, double peakDb)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        void ApplyMetrics()
+        {
+            if (_disposed || !IsAudioInputTesting)
+            {
+                return;
+            }
+
+            AudioInputLevelPercent = level;
+            AudioInputLevelDb = smoothedDb;
+            AudioInputPeakDb = peakDb;
+            AudioInputLevelDbText = FormatDbText(smoothedDb);
+            AudioInputPeakDbText = FormatPeakDbText(peakDb);
+
+            if (_audioInputDbHistoryBuffer.Count >= MaxDbHistorySamples)
+            {
+                _audioInputDbHistoryBuffer.RemoveAt(0);
+            }
+
+            _audioInputDbHistoryBuffer.Add(sampleDb);
+            AudioInputDbHistory = [.. _audioInputDbHistoryBuffer];
+        }
+
+        if (_uiDispatcher is not null)
+        {
+            _ = _uiDispatcher.BeginInvoke(ApplyMetrics);
+        }
+        else if (_syncContext is not null)
+        {
+            _syncContext.Post(_ => ApplyMetrics(), null);
+        }
+        else
+        {
+            ApplyMetrics();
+        }
     }
 
     partial void OnSelectedThemeChanged(AppTheme value)
@@ -500,6 +902,20 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
             : SelectedAudioInputDeviceId;
         int audioVolume = Math.Clamp(AudioVolumePercent, 0, 100);
         bool audioMuted = AudioMuted;
+        AudioOutputChannelMode audioOutputChannelMode = SelectedAudioOutputChannelMode;
+        AudioInputSource audioInputSource = SelectedAudioInputSource;
+        AudioInputChannelMode audioInputChannelMode = SelectedAudioInputChannelMode;
+        int audioInputVolume = Math.Clamp(AudioInputVolumePercent, 0, 200);
+        int audioOutputSampleRate = SelectedAudioOutputSampleRate is 22_050 or 44_100 or 48_000
+            ? SelectedAudioOutputSampleRate
+            : 44_100;
+        int audioOutputBufferMs = SelectedAudioOutputBufferMs is 10 or 20 or 40
+            ? SelectedAudioOutputBufferMs
+            : 20;
+        int audioInputSampleRate = SelectedAudioInputSampleRate is 11_025 or 22_050 or 44_100 or 48_000
+            ? SelectedAudioInputSampleRate
+            : 44_100;
+        int audioInputBitsPerSample = SelectedAudioInputBitsPerSample == 8 ? 8 : 16;
         string controllerProfileId = SelectedControllerProfile?.ProfileId ?? XboxControllerViewModel.Id;
         int controllerSlot = Math.Clamp(SelectedControllerSlotIndex, 0, IGamepadInputService.MaxSlots - 1);
         int controllerDeadzone = Math.Clamp(ControllerDeadzonePercent, 0, 50);
@@ -521,6 +937,14 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
                 AudioInputDeviceId = audioInputDeviceId,
                 AudioVolumePercent = audioVolume,
                 AudioMuted = audioMuted,
+                AudioOutputChannelMode = audioOutputChannelMode,
+                AudioInputSource = audioInputSource,
+                AudioInputChannelMode = audioInputChannelMode,
+                AudioInputVolumePercent = audioInputVolume,
+                AudioOutputSampleRate = audioOutputSampleRate,
+                AudioOutputBufferMs = audioOutputBufferMs,
+                AudioInputSampleRate = audioInputSampleRate,
+                AudioInputBitsPerSample = audioInputBitsPerSample,
                 ControllerProfileId = controllerProfileId,
                 ControllerSlotIndex = controllerSlot,
                 ControllerDeadzonePercent = controllerDeadzone,
@@ -622,6 +1046,47 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
             themeOption.Label = _localizationService.GetThemeDisplayName(themeOption.Value);
         }
 
+        foreach (AudioOption<AudioOutputChannelMode> option in AvailableOutputChannels)
+        {
+            option.Label = _localizationService.GetString(option.Value switch
+            {
+                AudioOutputChannelMode.Left => "Settings_AudioOutputChannel_Left",
+                AudioOutputChannelMode.Right => "Settings_AudioOutputChannel_Right",
+                _ => "Settings_AudioOutputChannel_Both"
+            });
+        }
+
+        foreach (AudioOption<AudioInputSource> option in AvailableInputSources)
+        {
+            option.Label = _localizationService.GetString(option.Value switch
+            {
+                AudioInputSource.OutputLoopback => "Settings_AudioInputSource_OutputLoopback",
+                AudioInputSource.Combined => "Settings_AudioInputSource_Combined",
+                _ => "Settings_AudioInputSource_HostInput"
+            });
+        }
+
+        foreach (AudioOption<AudioInputChannelMode> option in AvailableInputChannels)
+        {
+            option.Label = _localizationService.GetString(option.Value switch
+            {
+                AudioInputChannelMode.LeftOnly => "Settings_AudioInputChannel_LeftOnly",
+                AudioInputChannelMode.RightOnly => "Settings_AudioInputChannel_RightOnly",
+                _ => "Settings_AudioInputChannel_MonoMix"
+            });
+        }
+
+        foreach (AudioOption<int> option in AvailableInputBitDepths)
+        {
+            option.Label = _localizationService.GetString(option.Value == 8
+                ? "Settings_AudioInputBits_8"
+                : "Settings_AudioInputBits_16");
+        }
+
+        OnPropertyChanged(nameof(AudioInputTestButtonText));
+        AudioInputPeakDbText = FormatPeakDbText(AudioInputPeakDb);
+        UpdateAudioInputActiveSummary();
+
         UpdateDraftState();
 
         if (_statusFeedbackKey is not null)
@@ -649,6 +1114,20 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
                 : settings.AudioInputDeviceId;
             AudioVolumePercent = Math.Clamp(settings.AudioVolumePercent, 0, 100);
             AudioMuted = settings.AudioMuted;
+            SelectedAudioOutputChannelMode = settings.AudioOutputChannelMode;
+            SelectedAudioInputSource = settings.AudioInputSource;
+            SelectedAudioInputChannelMode = settings.AudioInputChannelMode;
+            AudioInputVolumePercent = Math.Clamp(settings.AudioInputVolumePercent, 0, 200);
+            SelectedAudioOutputSampleRate = settings.AudioOutputSampleRate is 22_050 or 44_100 or 48_000
+                ? settings.AudioOutputSampleRate
+                : 44_100;
+            SelectedAudioOutputBufferMs = settings.AudioOutputBufferMs is 10 or 20 or 40
+                ? settings.AudioOutputBufferMs
+                : 20;
+            SelectedAudioInputSampleRate = settings.AudioInputSampleRate is 11_025 or 22_050 or 44_100 or 48_000
+                ? settings.AudioInputSampleRate
+                : 44_100;
+            SelectedAudioInputBitsPerSample = settings.AudioInputBitsPerSample == 8 ? 8 : 16;
             SelectedControllerSlotIndex = Math.Clamp(settings.ControllerSlotIndex, 0, IGamepadInputService.MaxSlots - 1);
             ControllerDeadzonePercent = Math.Clamp(settings.ControllerDeadzonePercent, 0, 50);
             SelectedControllerProfile = ControllerProfiles.FirstOrDefault(
@@ -679,6 +1158,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
             _isSyncing = false;
         }
 
+        UpdateAudioInputActiveSummary();
         UpdateDraftState();
     }
 
@@ -704,6 +1184,14 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
             || !string.Equals(SelectedAudioInputDeviceId, saved.AudioInputDeviceId, StringComparison.Ordinal)
             || AudioVolumePercent != saved.AudioVolumePercent
             || AudioMuted != saved.AudioMuted
+            || SelectedAudioOutputChannelMode != saved.AudioOutputChannelMode
+            || SelectedAudioInputSource != saved.AudioInputSource
+            || SelectedAudioInputChannelMode != saved.AudioInputChannelMode
+            || AudioInputVolumePercent != saved.AudioInputVolumePercent
+            || SelectedAudioOutputSampleRate != saved.AudioOutputSampleRate
+            || SelectedAudioOutputBufferMs != saved.AudioOutputBufferMs
+            || SelectedAudioInputSampleRate != saved.AudioInputSampleRate
+            || SelectedAudioInputBitsPerSample != saved.AudioInputBitsPerSample
             || !string.Equals(currentProfileId, saved.ControllerProfileId, StringComparison.OrdinalIgnoreCase)
             || SelectedControllerSlotIndex != saved.ControllerSlotIndex
             || ControllerDeadzonePercent != saved.ControllerDeadzonePercent
@@ -848,6 +1336,7 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
         }
 
         _disposed = true;
+        StopAudioInputTest();
         _gamepadPollTimer?.Stop();
         _themeService.ThemeChanged -= OnThemeChanged;
         _localizationService.LanguageChanged -= OnLanguageChanged;
@@ -877,4 +1366,63 @@ public sealed partial class SettingsViewModel : ViewModelBase, IDisposable
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Settings reset to defaults.")]
     private static partial void LogSettingsReset(ILogger logger);
+
+    private sealed class MonitorPcmRing
+    {
+        private readonly short[] _buffer = new short[16_384];
+        private readonly Lock _lock = new();
+        private int _head;
+        private int _tail;
+        private int _count;
+
+        public void Write(ReadOnlySpan<short> samples)
+        {
+            lock (_lock)
+            {
+                foreach (short sample in samples)
+                {
+                    if (_count == _buffer.Length)
+                    {
+                        _head = (_head + 1) % _buffer.Length;
+                        _count--;
+                    }
+
+                    _buffer[_tail] = sample;
+                    _tail = (_tail + 1) % _buffer.Length;
+                    _count++;
+                }
+            }
+        }
+
+        public int Read(Span<short> destination)
+        {
+            lock (_lock)
+            {
+                int toRead = Math.Min(destination.Length, _count);
+                for (int i = 0; i < toRead; i++)
+                {
+                    destination[i] = _buffer[_head];
+                    _head = (_head + 1) % _buffer.Length;
+                }
+
+                _count -= toRead;
+                if (toRead < destination.Length)
+                {
+                    destination[toRead..].Clear();
+                }
+
+                return toRead;
+            }
+        }
+
+        public void Clear()
+        {
+            lock (_lock)
+            {
+                _head = 0;
+                _tail = 0;
+                _count = 0;
+            }
+        }
+    }
 }

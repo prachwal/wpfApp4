@@ -99,7 +99,15 @@ public sealed class WinMmAudioDeviceService : IAudioDeviceService
         return devices;
     }
 
-    public Task PlayTestToneAsync(string? deviceId, int volumePercent, CancellationToken cancellationToken = default)
+    public Task PlayTestToneAsync(string? deviceId, int volumePercent, CancellationToken cancellationToken = default) =>
+        PlayTestToneAsync(deviceId, volumePercent, AudioOutputChannelMode.Both, 44_100, cancellationToken);
+
+    public Task PlayTestToneAsync(
+        string? deviceId,
+        int volumePercent,
+        AudioOutputChannelMode channelMode,
+        int sampleRate = 44_100,
+        CancellationToken cancellationToken = default)
     {
         int clampedVolume = Math.Clamp(volumePercent, 0, 100);
         if (clampedVolume == 0)
@@ -107,8 +115,9 @@ public sealed class WinMmAudioDeviceService : IAudioDeviceService
             return Task.CompletedTask;
         }
 
+        int validSampleRate = sampleRate is 22_050 or 44_100 or 48_000 ? sampleRate : 44_100;
         uint targetDeviceId = ResolveDeviceId(deviceId);
-        return Task.Run(() => PlayToneCore(targetDeviceId, clampedVolume, cancellationToken), cancellationToken);
+        return Task.Run(() => PlayToneCore(targetDeviceId, clampedVolume, channelMode, validSampleRate, cancellationToken), cancellationToken);
     }
 
     private static uint ResolveDeviceId(string? deviceId)
@@ -127,49 +136,77 @@ public sealed class WinMmAudioDeviceService : IAudioDeviceService
         return WaveMapper;
     }
 
-    private static void PlayToneCore(uint deviceId, int volumePercent, CancellationToken cancellationToken)
+    private static uint TryOpenWaveOut(uint deviceId, ushort channels, int sampleRate, out nint hWaveOut)
     {
-        const int sampleRate = 44100;
-        const int durationMs = 240;
-        int sampleCount = sampleRate * durationMs / 1000;
-        short[] pcm = new short[sampleCount];
-
-        double gain = (volumePercent / 100.0) * 0.35 * short.MaxValue;
-        // Two-note retro chime (A4 440 Hz -> E5 659.25 Hz)
-        int split = sampleCount / 2;
-        for (int i = 0; i < sampleCount; i++)
-        {
-            double freq = i < split ? 440.0 : 659.25;
-            double env = 1.0;
-            int local = i < split ? i : i - split;
-            int localLen = i < split ? split : sampleCount - split;
-            if (local < 400)
-            {
-                env = local / 400.0;
-            }
-            else if (local > localLen - 600)
-            {
-                env = Math.Max(0.0, (localLen - local) / 600.0);
-            }
-
-            double sample = Math.Sin(2.0 * Math.PI * freq * i / sampleRate) * gain * env;
-            pcm[i] = (short)Math.Clamp(sample, short.MinValue, short.MaxValue);
-        }
-
         NativeMethods.WaveFormatEx format = new()
         {
             FormatTag = WaveFormatPcm,
-            Channels = 1,
-            SamplesPerSec = sampleRate,
-            AvgBytesPerSec = sampleRate * sizeof(short),
-            BlockAlign = sizeof(short),
+            Channels = channels,
+            SamplesPerSec = (uint)sampleRate,
+            AvgBytesPerSec = (uint)(sampleRate * channels * sizeof(short)),
+            BlockAlign = (ushort)(channels * sizeof(short)),
             BitsPerSample = 16,
             Size = 0
         };
 
-        if (NativeMethods.waveOutOpen(out nint hWaveOut, deviceId, ref format, 0, 0, 0) != 0)
+        return NativeMethods.waveOutOpen(out hWaveOut, deviceId, ref format, 0, 0, 0);
+    }
+
+    private static void PlayToneCore(
+        uint deviceId,
+        int volumePercent,
+        AudioOutputChannelMode channelMode,
+        int sampleRate,
+        CancellationToken cancellationToken)
+    {
+        const int durationMs = 240;
+        int frameCount = sampleRate * durationMs / 1000;
+        short[] mono = new short[frameCount];
+
+        double gain = (volumePercent / 100.0) * 0.35 * short.MaxValue;
+        // Two-note retro chime (A4 440 Hz -> E5 659.25 Hz)
+        int split = frameCount / 2;
+        int fadeInSamples = Math.Max(1, sampleRate * 400 / 44_100);
+        int fadeOutSamples = Math.Max(1, sampleRate * 600 / 44_100);
+        for (int i = 0; i < frameCount; i++)
         {
-            return;
+            double freq = i < split ? 440.0 : 659.25;
+            double env = 1.0;
+            int local = i < split ? i : i - split;
+            int localLen = i < split ? split : frameCount - split;
+            if (local < fadeInSamples)
+            {
+                env = local / (double)fadeInSamples;
+            }
+            else if (local > localLen - fadeOutSamples)
+            {
+                env = Math.Max(0.0, (localLen - local) / (double)fadeOutSamples);
+            }
+
+            double sample = Math.Sin(2.0 * Math.PI * freq * i / sampleRate) * gain * env;
+            mono[i] = (short)Math.Clamp(sample, short.MinValue, short.MaxValue);
+        }
+
+        ushort openedChannels = channelMode == AudioOutputChannelMode.Both ? (ushort)1 : (ushort)2;
+        if (TryOpenWaveOut(deviceId, openedChannels, sampleRate, out nint hWaveOut) != 0)
+        {
+            if (openedChannels != 2 || TryOpenWaveOut(deviceId, 1, sampleRate, out hWaveOut) != 0)
+            {
+                return;
+            }
+
+            openedChannels = 1;
+        }
+
+        short[] pcm;
+        if (openedChannels == 2)
+        {
+            pcm = new short[frameCount * 2];
+            WinMmPcmPlayer.ExpandMonoToStereo(mono, pcm, channelMode);
+        }
+        else
+        {
+            pcm = mono;
         }
 
         GCHandle handle = GCHandle.Alloc(pcm, GCHandleType.Pinned);

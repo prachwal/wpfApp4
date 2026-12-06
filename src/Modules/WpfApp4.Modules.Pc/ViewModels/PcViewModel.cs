@@ -11,6 +11,7 @@ using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Emu.Abstractions.Media;
 using WpfApp4.Emu.Devices.Fdc;
+using WpfApp4.Emu.Devices.Pc;
 using WpfApp4.Emu.Machines.Pc.Configuration;
 using WpfApp4.Emu.Machines.Pc.Mapping;
 using WpfApp4.Modules;
@@ -80,6 +81,8 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     private string? _lastPrinterOutputFile;
     private IReadOnlyList<EmulatorExpansion>? _cachedExpansions;
     private bool _initialized;
+    private bool _audioPaused;
+    private AudioInputSource _audioInputSource = AudioInputSource.HostInput;
 
     /// <summary>Scan code of the key held down on the screen (0 when none); released with the key or when the screen loses focus.</summary>
     private byte _heldScanCode;
@@ -229,7 +232,7 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         RebuildPcSummary();
         if (_audioPlayer.IsRunning)
         {
-            if (_session.HasSoundBlaster)
+            if (_session.HasSoundBlaster && _audioInputSource != AudioInputSource.OutputLoopback)
             {
                 _audioRecorder.Start();
             }
@@ -245,7 +248,7 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     protected override void StartAudio()
     {
         _audioPlayer.Start();
-        if (_session.HasSoundBlaster)
+        if (_session.HasSoundBlaster && _audioInputSource != AudioInputSource.OutputLoopback)
         {
             _audioRecorder.Start();
         }
@@ -259,8 +262,9 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
 
     protected override void SetAudioPaused(bool paused)
     {
+        _audioPaused = paused;
         _audioPlayer.SetPaused(paused);
-        _audioRecorder.SetPaused(paused);
+        _audioRecorder.SetPaused(paused || _audioInputSource == AudioInputSource.OutputLoopback);
     }
 
     /// <summary>Function keys F1–F10 go to the XT keyboard as make/break codes; other keys keep the text path.</summary>
@@ -685,8 +689,36 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
 
     private void SyncAudioFromSettings(UserSettings settings)
     {
-        _audioPlayer.UpdateSettings(settings.AudioDeviceId, settings.AudioVolumePercent, settings.AudioMuted);
-        _audioRecorder.UpdateDevice(settings.AudioInputDeviceId);
+        _audioInputSource = settings.AudioInputSource;
+        _audioPlayer.UpdateSettings(
+            settings.AudioDeviceId,
+            settings.AudioVolumePercent,
+            settings.AudioMuted,
+            settings.AudioOutputChannelMode,
+            sampleRate: PcEmulatorSession.AudioSampleRate,
+            bufferMs: settings.AudioOutputBufferMs);
+        _audioRecorder.UpdateSettings(
+            settings.AudioInputDeviceId,
+            settings.AudioInputChannelMode,
+            settings.AudioInputVolumePercent,
+            settings.AudioInputSampleRate,
+            settings.AudioInputBitsPerSample);
+        _session.SetSoundBlasterInputSource((SoundBlasterInputSource)settings.AudioInputSource);
+        _session.SetSoundBlasterInputSampleRate(settings.AudioInputSampleRate);
+
+        bool disableHostCapture = settings.AudioInputSource == AudioInputSource.OutputLoopback;
+        _audioRecorder.SetPaused(_audioPaused || disableHostCapture);
+        if (_audioPlayer.IsRunning)
+        {
+            if (_session.HasSoundBlaster && !disableHostCapture)
+            {
+                _audioRecorder.Start();
+            }
+            else
+            {
+                _audioRecorder.Stop();
+            }
+        }
     }
 
     private void OnPcLanguageChanged(object? sender, CultureInfo culture)

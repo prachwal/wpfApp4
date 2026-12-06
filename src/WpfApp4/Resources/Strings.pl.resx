@@ -703,6 +703,102 @@
   <data name="Settings_AudioTestButton" xml:space="preserve">
     <value>Dźwięk testowy</value>
   </data>
+  <data name="Settings_AudioOutputChannelLabel" xml:space="preserve">
+    <value>Mapowanie kanału wyjścia</value>
+  </data>
+  <data name="Settings_AudioOutputChannelDescription" xml:space="preserve">
+    <value>Kieruj dźwięk mono emulatora na oba kanały, tylko lewy albo tylko prawy.</value>
+  </data>
+  <data name="Settings_AudioOutputChannel_Both" xml:space="preserve">
+    <value>Mono / L+P (Oba kanały)</value>
+  </data>
+  <data name="Settings_AudioOutputChannel_Left" xml:space="preserve">
+    <value>Tylko lewy kanał</value>
+  </data>
+  <data name="Settings_AudioOutputChannel_Right" xml:space="preserve">
+    <value>Tylko prawy kanał</value>
+  </data>
+  <data name="Settings_AudioInputSourceLabel" xml:space="preserve">
+    <value>Źródło wejścia Sound Blaster</value>
+  </data>
+  <data name="Settings_AudioInputSourceDescription" xml:space="preserve">
+    <value>Wybierz mikrofon/wejście liniowe hosta, wewnętrzną pętlę zwrotną wyjścia Sound Blaster lub oba zmiksowane.</value>
+  </data>
+  <data name="Settings_AudioInputSource_HostInput" xml:space="preserve">
+    <value>Mikrofon / Wejście liniowe hosta</value>
+  </data>
+  <data name="Settings_AudioInputSource_OutputLoopback" xml:space="preserve">
+    <value>Wyjście Sound Blaster (Loopback)</value>
+  </data>
+  <data name="Settings_AudioInputSource_Combined" xml:space="preserve">
+    <value>Mikrofon + Wyjście (Miks)</value>
+  </data>
+  <data name="Settings_AudioInputChannelLabel" xml:space="preserve">
+    <value>Mapowanie kanału wejścia</value>
+  </data>
+  <data name="Settings_AudioInputChannelDescription" xml:space="preserve">
+    <value>Wybierz miks mono (L+P), lewy kanał (Mikrofon / L) lub prawy kanał (Line-In / P) z wejścia stereo.</value>
+  </data>
+  <data name="Settings_AudioInputChannel_MonoMix" xml:space="preserve">
+    <value>Miks mono (L+P)</value>
+  </data>
+  <data name="Settings_AudioInputChannel_LeftOnly" xml:space="preserve">
+    <value>Lewy kanał (Mikrofon / L)</value>
+  </data>
+  <data name="Settings_AudioInputChannel_RightOnly" xml:space="preserve">
+    <value>Prawy kanał (Line-In / P)</value>
+  </data>
+  <data name="Settings_AudioInputVolumeLabel" xml:space="preserve">
+    <value>Wzmocnienie / głośność wejścia</value>
+  </data>
+  <data name="Settings_AudioInputVolumeDescription" xml:space="preserve">
+    <value>Reguluj poziom wzmocnienia wejścia nagrywania Sound Blaster (0–200%).</value>
+  </data>
+  <data name="Settings_AudioOutputParamsLabel" xml:space="preserve">
+    <value>Parametry wyjścia audio</value>
+  </data>
+  <data name="Settings_AudioOutputParamsDescription" xml:space="preserve">
+    <value>Ustaw częstotliwość próbkowania testu oraz bufor opóźnienia wyjścia (mniejszy zmniejsza opóźnienie, większy zapobiega trzaskom).</value>
+  </data>
+  <data name="Settings_AudioSampleRateLabel" xml:space="preserve">
+    <value>Próbkowanie</value>
+  </data>
+  <data name="Settings_AudioBufferLabel" xml:space="preserve">
+    <value>Bufor</value>
+  </data>
+  <data name="Settings_AudioInputParamsLabel" xml:space="preserve">
+    <value>Parametry wejścia audio</value>
+  </data>
+  <data name="Settings_AudioInputParamsDescription" xml:space="preserve">
+    <value>Wybierz częstotliwość próbkowania oraz głębię bitową nagrywania Sound Blaster i testu wejścia.</value>
+  </data>
+  <data name="Settings_AudioBitDepthLabel" xml:space="preserve">
+    <value>Głębia</value>
+  </data>
+  <data name="Settings_AudioInputBits_8" xml:space="preserve">
+    <value>8-bit</value>
+  </data>
+  <data name="Settings_AudioInputBits_16" xml:space="preserve">
+    <value>16-bit</value>
+  </data>
+  <data name="Settings_AudioInputTesterLabel" xml:space="preserve">
+    <value>Tester wejścia audio</value>
+  </data>
+  <data name="Settings_AudioInputTesterDescription" xml:space="preserve">
+    <value>Sprawdź na żywo poziom sygnału z mikrofonu / wejścia liniowego i opcjonalnie włącz odsłuch na wyjściu.</value>
+  </data>
+  <data name="Settings_AudioInputTestStartButton" xml:space="preserve">
+    <value>Testuj wejście</value>
+  </data>
+  <data name="Settings_AudioInputTestStopButton" xml:space="preserve">
+    <value>Zatrzymaj test</value>
+  </data>
+  <data name="Settings_AudioInputMonitorLabel" xml:space="preserve">
+    <value>Odsłuch</value>
+  </data>
+  <data name="Settings_AudioInputPeakFormat" xml:space="preserve">
+    <value>Szczyt: {0}</value>
+  </data>
   <data name="Settings_ControllerTitle" xml:space="preserve">
     <value>Kontrolery i tester na żywo</value>
   </data>

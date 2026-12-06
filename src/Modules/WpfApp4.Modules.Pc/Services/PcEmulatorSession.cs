@@ -92,6 +92,8 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     private string? _hardDiskPath;
     private bool _hardDiskWritable;
     private bool _adLib, _soundBlaster, _covox, _gameJoystick;
+    private SoundBlasterInputSource _sbInputSource = SoundBlasterInputSource.HostInput;
+    private int _sbInputSampleRate = AudioSampleRate;
     // Stan drążka trzymany przez MCP: przeżywa przebudowę maszyny (reset po włożeniu karty).
     private JoystickButtons _joystick;
     private readonly ILogger _logger;
@@ -383,6 +385,36 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     /// <summary>Forwards host PCM audio input samples (44.1 kHz, 16-bit mono) to the Sound Blaster ADC ring buffer.</summary>
     public void WriteAudioInputSamples(ReadOnlySpan<short> samples) =>
         (_build?.Built.Devices.GetValueOrDefault("sb") as SoundBlaster)?.WriteInputSamples(samples);
+
+    /// <summary>Active Sound Blaster ADC input source on the currently built machine, or null if no SB is built.</summary>
+    public SoundBlasterInputSource? ActiveSoundBlasterInputSource =>
+        (_build?.Built.Devices.GetValueOrDefault("sb") as SoundBlaster)?.InputSource;
+
+    /// <summary>Sets the Sound Blaster ADC input source routing and preserves it across machine rebuilds.</summary>
+    public void SetSoundBlasterInputSource(SoundBlasterInputSource source)
+    {
+        lock (_sync)
+        {
+            _sbInputSource = source;
+            if (_build?.Built.Devices.GetValueOrDefault("sb") is SoundBlaster sb)
+            {
+                sb.InputSource = source;
+            }
+        }
+    }
+
+    /// <summary>Sets the Sound Blaster ADC host input sample rate in Hz and preserves it across machine rebuilds.</summary>
+    public void SetSoundBlasterInputSampleRate(int sampleRate)
+    {
+        lock (_sync)
+        {
+            _sbInputSampleRate = Math.Clamp(sampleRate, 8_000, 96_000);
+            if (_build?.Built.Devices.GetValueOrDefault("sb") is SoundBlaster sb)
+            {
+                sb.InputSampleRate = _sbInputSampleRate;
+            }
+        }
+    }
 
     /// <summary>Holds the joystick state (port 1 only) and applies it to the game port of the running machine.</summary>
     public void SetJoystick(JoystickButtons buttons)
@@ -1072,6 +1104,12 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
         _activeConfiguration = _configuration;
         _build = new PcBuild(built);
+        if (_build.Built.Devices.GetValueOrDefault("sb") is SoundBlaster sb)
+        {
+            sb.InputSource = _sbInputSource;
+            sb.InputSampleRate = _sbInputSampleRate;
+        }
+
         _build.Bus?.SetJoystick(1, _joystick);
         ReattachMediaUnsafe();
         AttachHostFoldersUnsafe(); // also settles the CMOS disk types // po podpięciu obrazu: typ CMOS 12h liczy się z jego geometrii
