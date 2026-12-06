@@ -120,6 +120,7 @@ public static class PcHardwareMapper
     public static PcHardware ToXt(MachineConfiguration configuration, BoardSpec board)
     {
         var rom = configuration.Find(CardIds.Hdc) is { } hdc ? PlacedSettings.Value(PcCards.Hdc, "rom", hdc.Settings) : DefaultXtIdeRomAddress;
+        var serial = MapSerialPorts(configuration);
         return new PcHardware(
             DriveB: HasDriveB(configuration),
             RamKb: RamKb(configuration, board),
@@ -134,8 +135,8 @@ public static class PcHardwareMapper
             Covox: Attached(configuration, ParallelCards, AttachmentIds.ParallelCovox) is not null,
             Lpt1: HasAny(configuration, ParallelCards),
             GameJoystick: Attached(configuration, [CardIds.MultiIo], AttachmentIds.GameJoystick) is not null,
-            Com1: HasAny(configuration, SerialCards),
-            SerialMouse: Attached(configuration, SerialCards, AttachmentIds.SerialMouse) is not null,
+            Com1: serial.Com1,
+            SerialMouse: serial.SerialMouse,
             LptPrinter: Attached(configuration, ParallelCards, AttachmentIds.ParallelPrinter) is not null,
             Cassette: configuration.Has(PcTileIds.Cassette),
             VgaAdapter: HasVga(configuration),
@@ -144,58 +145,75 @@ public static class PcHardwareMapper
             Coprocessor: configuration.Has(PcTileIds.Coprocessor),
             McgaAdapter: configuration.Has(CardIds.Mcga),
             SoundBlasterJumpers: SoundBlasterJumpers(configuration),
-            Com1Jumpers: SerialJumpers(configuration),
-            Lpt1Jumpers: ParallelJumpers(configuration));
+            Com1Jumpers: serial.Com1Jumpers,
+            Lpt1Jumpers: ParallelJumpers(configuration),
+            Com2: serial.Com2,
+            Com2Jumpers: serial.Com2Jumpers,
+            SerialMouseOnCom2: serial.SerialMouseOnCom2);
     }
 
     /// <summary>AT family (5170, PS/2 30 286 / 50 / 60 as far as the record goes). <paramref name="hardDiskImage"/>: the caller found the hd0 image.</summary>
-    public static PcAtHardware ToAt(MachineConfiguration configuration, BoardSpec board, bool hardDiskImage = false, bool secondHardDiskImage = false) => new(
-        RamBytes: RamKb(configuration, board) * 1024,
-        ExactTiming: ExactTiming(configuration, board),
-        EgaAdapter: HasEga(configuration),
-        DriveB: HasDriveB(configuration),
-        HardDiskInstalled: hardDiskImage && Attached(configuration, DiskCards, "hd0", AttachmentIds.HardDiskImage) is not null,
-        Coprocessor: configuration.Has(PcTileIds.Coprocessor),
-        DriveAType: CmosFloppyType(Attachment(configuration, AtControllers, "driveA")),
-        DriveBType: Attachment(configuration, AtControllers, "driveB") is { } b ? CmosFloppyType(b) : null,
-        SecondHardDisk: secondHardDiskImage && Attached(configuration, DiskCards, "hd1", AttachmentIds.HardDiskImage) is not null,
-        AdLib: configuration.Has(CardIds.AdLib),
-        SoundBlaster: configuration.Has(CardIds.SoundBlaster),
-        Com1: HasAny(configuration, SerialCards),
-        SerialMouse: Attached(configuration, SerialCards, AttachmentIds.SerialMouse) is not null,
-        Ps2Mouse: configuration.Has(PcTileIds.Ps2Mouse),
-        MdaAdapter: configuration.Has(CardIds.Mda),
-        HerculesAdapter: configuration.Has(CardIds.Hercules),
-        VgaAdapter: HasVga(configuration),
-        SystemControlPortA: PcBoards.Ps2AtBoards.Contains(board.Key, StringComparer.OrdinalIgnoreCase),
-        Lpt1: HasAny(configuration, ParallelCards),
-        SoundBlasterJumpers: SoundBlasterJumpers(configuration),
-        Com1Jumpers: SerialJumpers(configuration),
-        Lpt1Jumpers: ParallelJumpers(configuration),
-        Network: Network(configuration));
+    public static PcAtHardware ToAt(MachineConfiguration configuration, BoardSpec board, bool hardDiskImage = false, bool secondHardDiskImage = false)
+    {
+        var serial = MapSerialPorts(configuration);
+        return new(
+            RamBytes: RamKb(configuration, board) * 1024,
+            ExactTiming: ExactTiming(configuration, board),
+            EgaAdapter: HasEga(configuration),
+            DriveB: HasDriveB(configuration),
+            HardDiskInstalled: hardDiskImage && Attached(configuration, DiskCards, "hd0", AttachmentIds.HardDiskImage) is not null,
+            Coprocessor: configuration.Has(PcTileIds.Coprocessor),
+            DriveAType: CmosFloppyType(Attachment(configuration, AtControllers, "driveA")),
+            DriveBType: Attachment(configuration, AtControllers, "driveB") is { } b ? CmosFloppyType(b) : null,
+            SecondHardDisk: secondHardDiskImage && Attached(configuration, DiskCards, "hd1", AttachmentIds.HardDiskImage) is not null,
+            AdLib: configuration.Has(CardIds.AdLib),
+            SoundBlaster: configuration.Has(CardIds.SoundBlaster),
+            Com1: serial.Com1,
+            SerialMouse: serial.SerialMouse,
+            Ps2Mouse: configuration.Has(PcTileIds.Ps2Mouse),
+            MdaAdapter: configuration.Has(CardIds.Mda),
+            HerculesAdapter: configuration.Has(CardIds.Hercules),
+            VgaAdapter: HasVga(configuration),
+            SystemControlPortA: PcBoards.Ps2AtBoards.Contains(board.Key, StringComparer.OrdinalIgnoreCase),
+            Lpt1: HasAny(configuration, ParallelCards),
+            SoundBlasterJumpers: SoundBlasterJumpers(configuration),
+            Com1Jumpers: serial.Com1Jumpers,
+            Lpt1Jumpers: ParallelJumpers(configuration),
+            Network: Network(configuration),
+            Com2: serial.Com2,
+            Com2Jumpers: serial.Com2Jumpers,
+            SerialMouseOnCom2: serial.SerialMouseOnCom2);
+    }
 
     /// <summary>Generic PC 386. The NE2000 maps to the card with the net-none backend (a hub or SLIRP attachment is stored, not connected: T16 stage 5); the CD-ROM (cd0) maps to the ATAPI drive; the 387 is off unless the coprocessor tile is placed.</summary>
-    public static Pc386Hardware ToPc386(MachineConfiguration configuration, BoardSpec board, bool hardDiskImage = false, bool secondHardDiskImage = false) => new(
-        RamBytes: RamKb(configuration, board) * 1024,
-        EgaAdapter: HasEga(configuration),
-        VgaAdapter: HasVga(configuration),
-        DriveB: HasDriveB(configuration),
-        HardDiskInstalled: hardDiskImage && Attached(configuration, DiskCards, "hd0", AttachmentIds.HardDiskImage) is not null,
-        SecondHardDisk: secondHardDiskImage && Attached(configuration, DiskCards, "hd1", AttachmentIds.HardDiskImage) is not null,
-        Coprocessor: configuration.Has(PcTileIds.Coprocessor),
-        AdLib: configuration.Has(CardIds.AdLib),
-        SoundBlaster: configuration.Has(CardIds.SoundBlaster),
-        Com1: HasAny(configuration, SerialCards),
-        SerialMouse: Attached(configuration, SerialCards, AttachmentIds.SerialMouse) is not null,
-        Ps2Mouse: configuration.Has(PcTileIds.Ps2Mouse),
-        Lpt1: HasAny(configuration, ParallelCards),
-        CdRom: Attached(configuration, DiskCards, "cd0", AttachmentIds.CdRomImage) is not null,
-        Network: Network(configuration),
-        SoundBlasterJumpers: SoundBlasterJumpers(configuration),
-        Com1Jumpers: SerialJumpers(configuration),
-        Lpt1Jumpers: ParallelJumpers(configuration),
-        DriveAType: CmosFloppyType(Attachment(configuration, AtControllers, "driveA")),
-        DriveBType: Attachment(configuration, AtControllers, "driveB") is { } b ? CmosFloppyType(b) : (byte)4);
+    public static Pc386Hardware ToPc386(MachineConfiguration configuration, BoardSpec board, bool hardDiskImage = false, bool secondHardDiskImage = false)
+    {
+        var serial = MapSerialPorts(configuration);
+        return new(
+            RamBytes: RamKb(configuration, board) * 1024,
+            EgaAdapter: HasEga(configuration),
+            VgaAdapter: HasVga(configuration),
+            DriveB: HasDriveB(configuration),
+            HardDiskInstalled: hardDiskImage && Attached(configuration, DiskCards, "hd0", AttachmentIds.HardDiskImage) is not null,
+            SecondHardDisk: secondHardDiskImage && Attached(configuration, DiskCards, "hd1", AttachmentIds.HardDiskImage) is not null,
+            Coprocessor: configuration.Has(PcTileIds.Coprocessor),
+            AdLib: configuration.Has(CardIds.AdLib),
+            SoundBlaster: configuration.Has(CardIds.SoundBlaster),
+            Com1: serial.Com1,
+            SerialMouse: serial.SerialMouse,
+            Ps2Mouse: configuration.Has(PcTileIds.Ps2Mouse),
+            Lpt1: HasAny(configuration, ParallelCards),
+            CdRom: Attached(configuration, DiskCards, "cd0", AttachmentIds.CdRomImage) is not null,
+            Network: Network(configuration),
+            SoundBlasterJumpers: SoundBlasterJumpers(configuration),
+            Com1Jumpers: serial.Com1Jumpers,
+            Lpt1Jumpers: ParallelJumpers(configuration),
+            DriveAType: CmosFloppyType(Attachment(configuration, AtControllers, "driveA")),
+            DriveBType: Attachment(configuration, AtControllers, "driveB") is { } b ? CmosFloppyType(b) : (byte)4,
+            Com2: serial.Com2,
+            Com2Jumpers: serial.Com2Jumpers,
+            SerialMouseOnCom2: serial.SerialMouseOnCom2);
+    }
 
     /// <summary>Port, IRQ and DMA of the Sound Blaster from its jumpers, or null without the card.</summary>
     public static SoundBlasterConfig? SoundBlasterJumpers(MachineConfiguration configuration) =>
@@ -206,7 +224,61 @@ public static class PcHardwareMapper
 
     /// <summary>Base I/O port and IRQ of the serial card (<c>Serial</c> or <c>MultiIo</c>) from its jumpers, or null without one.</summary>
     public static PcPortConfig? SerialJumpers(MachineConfiguration configuration) =>
-        PortJumper(configuration, (CardIds.Serial, PcCards.Serial, "port"), (CardIds.MultiIo, PcCards.MultiIo, "com.port"));
+        MapSerialPorts(configuration).Com1Jumpers;
+
+    private static (bool Com1, PcPortConfig? Com1Jumpers, bool Com2, PcPortConfig? Com2Jumpers, bool SerialMouse, bool SerialMouseOnCom2) MapSerialPorts(MachineConfiguration configuration)
+    {
+        List<(PcPortConfig Port, bool HasMouse)> cards = [];
+        foreach (var item in configuration.Components)
+        {
+            if (string.Equals(item.ComponentId, CardIds.Serial, StringComparison.OrdinalIgnoreCase))
+            {
+                if (PortFromJumper(PcCards.Serial, "port", item.Settings) is { } port)
+                    cards.Add((port, HasAttachment(item, "port", AttachmentIds.SerialMouse)));
+            }
+            else if (string.Equals(item.ComponentId, CardIds.MultiIo, StringComparison.OrdinalIgnoreCase))
+            {
+                if (PortFromJumper(PcCards.MultiIo, "com.port", item.Settings) is { } port)
+                    cards.Add((port, HasAttachment(item, "com", AttachmentIds.SerialMouse)));
+            }
+            else if (string.Equals(item.ComponentId, CardIds.PlanarSerial, StringComparison.OrdinalIgnoreCase))
+            {
+                cards.Add((new PcPortConfig(0x3F8, 4), HasAttachment(item, "port", AttachmentIds.SerialMouse)));
+            }
+        }
+
+        if (cards.Count == 0)
+            return (false, null, false, null, false, false);
+        if (cards.Count == 1)
+            return (true, cards[0].Port, false, null, cards[0].HasMouse, false);
+
+        cards.Sort(static (a, b) => ComOrder(a.Port.BasePort).CompareTo(ComOrder(b.Port.BasePort)));
+        var c0 = cards[0];
+        var c1 = cards[1];
+        return (true, c0.Port, true, c1.Port, c0.HasMouse || c1.HasMouse, !c0.HasMouse && c1.HasMouse);
+
+        static int ComOrder(int basePort) => basePort switch
+        {
+            0x3F8 => 0,
+            0x2F8 => 1,
+            0x3E8 => 2,
+            0x2E8 => 3,
+            _ => 4,
+        };
+
+        static bool HasAttachment(PlacedComponent item, string point, string attachmentId) =>
+            item.Attachments is not null && item.Attachments.TryGetValue(point, out var a) && a.AttachmentId == attachmentId;
+
+        static PcPortConfig? PortFromJumper(ComponentDescriptor card, string key, IReadOnlyDictionary<string, string>? settings)
+        {
+            var jumper = card.JumperList.FirstOrDefault(j => j.Key == key);
+            if (jumper is null) return null;
+            var chosen = PlacedSettings.Chosen(jumper, settings);
+            return chosen.Resources?.Io is { Count: > 0 } io && chosen.Resources.Irq is { } irq
+                ? new PcPortConfig(io[0].Start, irq)
+                : null;
+        }
+    }
 
     /// <summary>Base I/O port and IRQ of the parallel card (<c>Parallel</c> or <c>MultiIo</c>) from its jumpers, or null without one.</summary>
     public static PcPortConfig? ParallelJumpers(MachineConfiguration configuration) =>

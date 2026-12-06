@@ -41,7 +41,8 @@ public static class PcMachine
         var bus = new PcBus(MapBiosImage(bios.Span), video, pic, pit, ppi, cgaCrtc, mdaCrtc, hardware.RamKb * 1024, hardware.MdaAdapter, hardware.HerculesAdapter,
             hardware.EgaAdapter, egaRom ?? default, hardware.XtIde, xtIdeRom.Span, hardware.XtIdeRomAddress, hardware.AdLib, hardware.SoundBlaster,
             hardware.Covox, hardware.Lpt1, hardware.GameJoystick, hardware.Com1, hardware.SerialMouse, hardware.LptPrinter, vgaAdapterPresent: hardware.VgaAdapter, cpuClockHz: cpuClockHz, atCompatibleFdc: hardware.AtCompatibleFdc, mcgaPresent: hardware.McgaAdapter,
-            soundBlasterJumpers: hardware.SoundBlasterJumpers, com1Jumpers: hardware.Com1Jumpers, lpt1Jumpers: hardware.Lpt1Jumpers);
+            soundBlasterJumpers: hardware.SoundBlasterJumpers, com1Jumpers: hardware.Com1Jumpers, lpt1Jumpers: hardware.Lpt1Jumpers,
+            com2Present: hardware.Com2, com2Jumpers: hardware.Com2Jumpers, serialMouseOnCom2: hardware.SerialMouseOnCom2);
         // Magnetofon: silnik to PB3 portu 61h (0 = włączony), dane wejściowe to PC4, a dane wyjściowe to wyjście kanału 2 PIT
         // (wzór: wpf-app PcMachine.cs:63). Taśma liczy od zegara 4,77 MHz, tak jak magistrala.
         if (hardware.Cassette)
@@ -80,9 +81,13 @@ public static class PcMachine
         if (bus.SoundBlaster is not null) devices["sb"] = bus.SoundBlaster;
         if (bus.Covox is not null) devices["covox"] = bus.Covox;
         if (bus.GamePort is not null) devices["gameport"] = bus.GamePort;
-        // "serial-line" is the port the session's SerialSocket serves; the mouse replaces the host link on that port.
-        if (bus.Com1 is not null) devices["serial-line"] = bus.Com1;
         if (bus.Com1 is not null) devices["com1"] = bus.Com1;
+        if (bus.Com2 is not null) devices["com2"] = bus.Com2;
+        // "serial-line" is the port the session's SerialSocket serves; a port occupied by the serial mouse is excluded.
+        Uart8250? hostSerial = bus.SerialMouse is null
+            ? bus.Com1 ?? bus.Com2
+            : hardware.SerialMouseOnCom2 ? bus.Com1 : bus.Com2;
+        if (hostSerial is not null) devices["serial-line"] = hostSerial;
         if (bus.SerialMouse is not null) devices["serial-mouse"] = bus.SerialMouse;
         if (bus.LptPrinter is not null) devices["lpt1-printer"] = bus.LptPrinter;
         if (bus.Cassette is not null) devices["cassette"] = bus.Cassette;

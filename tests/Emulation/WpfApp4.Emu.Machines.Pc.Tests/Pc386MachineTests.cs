@@ -164,4 +164,36 @@ public sealed class Pc386MachineTests(ITestOutputHelper output)
         bus.Out(0x376, 0x04); // SRST
         Assert.Equal(0x80, bus.In(0x376));
     }
+
+    [Fact]
+    public void Com2_WithCom1SerialMouse_RegistersSerialLineOnCom2_AndFiresIrq3Independently()
+    {
+        var built = Build(Pc386Hardware.Default with
+        {
+            Com1 = true,
+            SerialMouse = true,
+            Com2 = true,
+            Com2Jumpers = new PcPortConfig(0x2F8, 3),
+        });
+        var bus = Assert.IsType<AtBus>(built.Machine.Bus);
+
+        Assert.True(built.Devices.ContainsKey("com1"));
+        Assert.True(built.Devices.ContainsKey("com2"));
+        Assert.True(built.Devices.ContainsKey("serial-mouse"));
+        Assert.Same(built.Devices["com2"], built.Devices["serial-line"]);
+        Assert.NotNull(bus.Com1);
+        Assert.NotNull(bus.Com2);
+
+        // Scratchpad registers on COM1 (3FFh) and COM2 (2FFh) remain independent.
+        bus.Out(0x3FF, 0x3A);
+        bus.Out(0x2FF, 0x7C);
+        Assert.Equal(0x3A, bus.In(0x3FF));
+        Assert.Equal(0x7C, bus.In(0x2FF));
+
+        // Enable OUT2 (MCR bit 3) + THRE interrupt (IER bit 1) on COM2 and verify IRQ 3.
+        bus.Out(0x2FC, 0x08);
+        bus.Out(0x2F9, 0x02);
+        Assert.NotEqual(0, bus.InterruptController.Master.RequestRegister & (1 << 3));
+        Assert.Equal(0, bus.InterruptController.Master.RequestRegister & (1 << 4));
+    }
 }

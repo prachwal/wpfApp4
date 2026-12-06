@@ -39,6 +39,7 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
     private readonly bool _systemControlPortAPresent;
     private readonly IReadOnlyList<PortRange>? _adLibPorts; // Ports of these build a new list on every call; asked once, here
     private readonly IReadOnlyList<PortRange>? _com1Ports;
+    private readonly IReadOnlyList<PortRange>? _com2Ports;
     private readonly IReadOnlyList<PortRange>? _lpt1Ports;
     private const int Ne2000DataOffset = 0x10;
     private readonly ushort _ne2000Base;
@@ -58,14 +59,16 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
         ReadOnlyMemory<byte>? bios = null, bool egaAdapter = true, ReadOnlyMemory<byte>? egaBios = null, bool adLib = false,
         bool soundBlaster = false, bool com1 = false, bool serialMouse = false, bool ps2Mouse = false, bool mdaAdapter = false, bool herculesAdapter = false,
         bool vgaAdapter = false, bool systemControlPortA = false, bool lpt1 = false, bool cdRom = false, Ne2000Config? ne2000 = null, SoundBlasterConfig? soundBlasterJumpers = null,
-        PcPortConfig? com1Jumpers = null, PcPortConfig? lpt1Jumpers = null)
+        PcPortConfig? com1Jumpers = null, PcPortConfig? lpt1Jumpers = null,
+        bool com2 = false, PcPortConfig? com2Jumpers = null, bool serialMouseOnCom2 = false)
     {
         if (vgaAdapter && !egaAdapter) throw new ArgumentException("Karta VGA zastępuje EGA; wymaga egaAdapter.", nameof(vgaAdapter));
         ArgumentOutOfRangeException.ThrowIfLessThan(ramBytes, MinRamBytes);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(ramBytes, MaxRamBytes);
         if (bios is { Length: not (0x10000 or 0x40000) }) throw new ArgumentException("PC BIOS must be exactly 64 KiB or 256 KiB.", nameof(bios));
         if (egaBios is { Length: < 512 or > 0xA000 }) throw new ArgumentException("Video option ROM must fit C0000h–C9FFFh.", nameof(egaBios));
-        if (serialMouse && !com1) throw new ArgumentException("Mysz szeregowa wymaga COM1.", nameof(serialMouse));
+        if (serialMouse && !(serialMouseOnCom2 ? com2 : com1))
+            throw new ArgumentException(serialMouseOnCom2 ? "Mysz szeregowa wymaga COM2." : "Mysz szeregowa wymaga COM1.", nameof(serialMouse));
         _ramBytes = ramBytes;
         _systemControlPortAPresent = systemControlPortA;
         _ram = new byte[Math.Min(ramBytes, DenseRamBytes)];
@@ -116,11 +119,18 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
             var comBase = (ushort)(com1Jumpers?.BasePort ?? PcBus.Com1BasePort);
             var comIrq = com1Jumpers?.Irq ?? PcBus.Com1Irq;
             Com1 = new Uart8250(() => InterruptController.RequestIrq(comIrq), PcMachine.ClockHz, comBase);
-            if (serialMouse)
-            {
-                SerialMouse = new MicrosoftSerialMouse(Com1, PcMachine.ClockHz);
-                Com1.FarSettings = MicrosoftSerialMouse.Format;
-            }
+        }
+        if (com2)
+        {
+            var com2Base = (ushort)(com2Jumpers?.BasePort ?? PcBus.Com2BasePort);
+            var com2Irq = com2Jumpers?.Irq ?? PcBus.Com2Irq;
+            Com2 = new Uart8250(() => InterruptController.RequestIrq(com2Irq), PcMachine.ClockHz, com2Base);
+        }
+        if (serialMouse)
+        {
+            var mousePort = serialMouseOnCom2 ? Com2! : Com1!;
+            SerialMouse = new MicrosoftSerialMouse(mousePort, PcMachine.ClockHz);
+            mousePort.FarSettings = MicrosoftSerialMouse.Format;
         }
 
         if (cdRom) CdController = new AtapiCdController(() => InterruptController.RequestIrq(15));
@@ -145,6 +155,7 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
         KeyboardController.ResetRequested += OnResetRequested;
         _adLibPorts = AdLib?.Ports;
         _com1Ports = Com1?.Ports;
+        _com2Ports = Com2?.Ports;
         _lpt1Ports = Lpt1?.Ports;
     }
 
@@ -161,6 +172,8 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
 
     /// <summary>Port szeregowy COM1 (null bez karty).</summary>
     public Uart8250? Com1 { get; }
+    /// <summary>Drugi port szeregowy COM2 (null bez drugiej karty).</summary>
+    public Uart8250? Com2 { get; }
 
     /// <summary>Port równoległy LPT1 (378h–37Ah, IRQ 7), bez urządzenia na złączu.</summary>
     public ParallelPort? Lpt1 { get; }
@@ -332,6 +345,7 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
             >= 0x170 and <= 0x177 or 0x376 when CdController is not null => CdController.In(port),
             _ when _adLibPorts is not null && Handles(_adLibPorts, port) => AdLib!.In(port),
             _ when _com1Ports is not null && Handles(_com1Ports, port) => Com1!.In(port),
+            _ when _com2Ports is not null && Handles(_com2Ports, port) => Com2!.In(port),
             _ when Ne2000 is not null && (ushort)(port - _ne2000Base) < 32 => Ne2000.In(port),
             _ => 0xFF
         };
@@ -413,6 +427,7 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
             case >= 0x170 and <= 0x177 or 0x376 when CdController is not null: CdController.Out(port, value); break;
             case var _ when _adLibPorts is not null && Handles(_adLibPorts, port): AdLib!.Out(port, value); break;
             case var _ when _com1Ports is not null && Handles(_com1Ports, port): Com1!.Out(port, value); break;
+            case var _ when _com2Ports is not null && Handles(_com2Ports, port): Com2!.Out(port, value); break;
             case var _ when Ne2000 is not null && (ushort)(port - _ne2000Base) < 32: Ne2000.Out(port, value); break;
         }
     }
@@ -508,6 +523,7 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
         Dma.Reset();
         AdLib?.Reset();
         Com1?.Reset();
+        Com2?.Reset();
         Lpt1?.Reset();
         SerialMouse?.Reset();
     }
@@ -534,7 +550,9 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
         Ega?.Advance(pcCycles);
         AdLib?.Advance(pcCycles); // SB jest tym samym obiektem
         Fdc.Advance(cycles);
+        // perf-reviewed 2026-12-05: COM2 off is a single null check in InCore/OutCore/Advance, 0 B allocated
         Com1?.Advance(pcCycles); // UART and mouse count on the 4.77 MHz base clock they were built with (as in PcBus), not on CPU cycles
+        Com2?.Advance(pcCycles);
         SerialMouse?.Advance(pcCycles);
         InterruptController.Advance(cycles);
         Dma.Advance(cycles);

@@ -25,16 +25,22 @@ public sealed partial class PcEmulatorSession
     /// <summary>The printer profile the LPT1 printer uses (Epson FX-80, the same one the Kaypro uses).</summary>
     public const string PrinterProfileId = "fx80";
 
-    private bool _com1, _serialMouse, _ps2Mouse, _lptPrinter, _cassette;
+    private bool _com1, _com2, _serialMouse, _serialMouseOnCom2, _ps2Mouse, _lptPrinter, _cassette;
     private string? _tapePath;
     private string? _printerOutputFile;
 
     private readonly PrinterHost _printerHost;
 
-    /// <summary>The computer's end of the virtual RS-232 cable on COM1.</summary>
+    /// <summary>The computer's end of the virtual RS-232 cable (COM1, or COM2 when COM1 carries the serial mouse).</summary>
     public SerialSocket SerialSocket { get; } = new();
 
     public bool HasCom1 => _com1;
+
+    public bool HasCom2 => _com2;
+
+    public bool SerialMouseOnCom2 => _serialMouseOnCom2;
+
+    public bool HasSerialCable => (_com1 && !(_serialMouse && !_serialMouseOnCom2)) || (_com2 && !(_serialMouse && _serialMouseOnCom2));
 
     public bool HasSerialMouse => _serialMouse;
 
@@ -239,15 +245,13 @@ public sealed partial class PcEmulatorSession
     }
 
     /// <summary>
-    /// Serves COM1's cable to the link once per frame. While the mouse is fitted it is the far end of COM1, so the link is
-    /// not served on that port.
+    /// Serves the active RS-232 port (<c>serial-line</c>) to the link once per frame; ports occupied by the serial mouse
+    /// do not register <c>serial-line</c>.
     /// </summary>
     private void ServeSerialUnsafe()
     {
         var devices = _build?.Built.Devices;
-        ISerialMachinePort? port = devices is not null && !devices.ContainsKey("serial-mouse")
-            ? devices.GetValueOrDefault("serial-line") as ISerialMachinePort
-            : null;
+        ISerialMachinePort? port = devices?.GetValueOrDefault("serial-line") as ISerialMachinePort;
         SerialSocket.Serve(port);
     }
 

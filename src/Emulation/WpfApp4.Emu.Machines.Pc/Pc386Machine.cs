@@ -41,7 +41,8 @@ public static class Pc386Machine
             bios: biosBytes, egaAdapter: hardware.EgaAdapter, egaBios: videoBios, adLib: hardware.AdLib, soundBlaster: hardware.SoundBlaster,
             com1: hardware.Com1, serialMouse: hardware.SerialMouse, ps2Mouse: hardware.Ps2Mouse, vgaAdapter: hardware.VgaAdapter,
             systemControlPortA: true, lpt1: hardware.Lpt1, cdRom: hardware.CdRom, ne2000: hardware.Network, soundBlasterJumpers: hardware.SoundBlasterJumpers,
-            com1Jumpers: hardware.Com1Jumpers, lpt1Jumpers: hardware.Lpt1Jumpers); // port 92h (fast A20) is on every 386 chipset board
+            com1Jumpers: hardware.Com1Jumpers, lpt1Jumpers: hardware.Lpt1Jumpers,
+            com2: hardware.Com2, com2Jumpers: hardware.Com2Jumpers, serialMouseOnCom2: hardware.SerialMouseOnCom2); // port 92h (fast A20) is on every 386 chipset board
         bus.Cmos.SetFloppyDriveTypes(hardware.DriveAType, hardware.DriveB ? hardware.DriveBType : (byte)0);
         if (hardware.DriveB) bus.Fdc.SetEightyTrackDrive(1, hardware.DriveBType >= 2);
         bus.Fdc.SetEightyTrackDrive(0, hardware.DriveAType >= 2);
@@ -87,6 +88,11 @@ public static class Pc386Machine
         if (bus.AdLib is not null) devices["adlib"] = bus.AdLib;
         if (bus.SoundBlaster is not null) devices["sb"] = bus.SoundBlaster;
         if (bus.Com1 is not null) devices["com1"] = bus.Com1;
+        if (bus.Com2 is not null) devices["com2"] = bus.Com2;
+        Uart8250? hostSerial = bus.SerialMouse is null
+            ? bus.Com1 ?? bus.Com2
+            : hardware.SerialMouseOnCom2 ? bus.Com1 : bus.Com2;
+        if (hostSerial is not null) devices["serial-line"] = hostSerial;
         if (bus.SerialMouse is not null) devices["serial-mouse"] = bus.SerialMouse;
         if (bus.Lpt1 is not null) devices["lpt1"] = bus.Lpt1;
         if (bus.Ne2000 is not null) devices["network"] = bus.Ne2000;
@@ -104,7 +110,8 @@ public sealed record Pc386Hardware(int RamBytes = 16 * 1024 * 1024, bool EgaAdap
     string? CmosDirectory = null, bool HardDiskInstalled = false, bool SecondHardDisk = false, bool Coprocessor = false,
     bool AdLib = false, bool SoundBlaster = false, bool Com1 = false, bool SerialMouse = false, bool Ps2Mouse = false, bool Lpt1 = false,
     byte DriveAType = 2, byte DriveBType = 4, bool CdRom = false, Ne2000Config? Network = null, SoundBlasterConfig? SoundBlasterJumpers = null,
-    PcPortConfig? Com1Jumpers = null, PcPortConfig? Lpt1Jumpers = null)
+    PcPortConfig? Com1Jumpers = null, PcPortConfig? Lpt1Jumpers = null,
+    bool Com2 = false, PcPortConfig? Com2Jumpers = null, bool SerialMouseOnCom2 = false)
 {
     public static Pc386Hardware Default { get; } = new();
 }

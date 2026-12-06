@@ -30,15 +30,19 @@
         </StackPanel>
       </Expander>
 
-      <!-- Serial Port COM1 -->
+      <!-- Serial Port COM1 / COM2 -->
       <Expander Style="{DynamicResource SectionExpanderStyle}"
                 IsExpanded="True"
-                Visibility="{Binding HasCom1, Converter={StaticResource BoolToVis}}"
-                Header="{Binding Loc[Pc_Section_Com1]}">
+                Visibility="{Binding HasAnyCom, Converter={StaticResource BoolToVis}}"
+                Header="{Binding SerialSectionHeader}">
         <StackPanel>
           <controls:InfoBanner Severity="Info"
                                Message="{Binding Loc[Pc_SerialMouseActiveHint]}"
-                               Visibility="{Binding HasSerialMouse, Converter={StaticResource BoolToVis}}"
+                               Visibility="{Binding IsSerialCableBlockedByMouse, Converter={StaticResource BoolToVis}}"
+                               Margin="0,0,0,8" />
+          <controls:InfoBanner Severity="Info"
+                               Message="{Binding Loc[Pc_SerialMouseCom1CableCom2Hint]}"
+                               Visibility="{Binding IsSerialCableOnCom2WithMouse, Converter={StaticResource BoolToVis}}"
                                Margin="0,0,0,8" />
           <views:SerialPortCard DataContext="{Binding Serial}" />
         </StackPanel>

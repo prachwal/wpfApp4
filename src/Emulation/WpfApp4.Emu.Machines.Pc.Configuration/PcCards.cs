@@ -194,7 +194,7 @@ public static class PcCards
                  Port(0x3E8, "COM3 (3E8h, IRQ4)", 0x3EF, 4), Port(0x2E8, "COM4 (2E8h, IRQ3)", 0x2EF, 3)], "0x3F8"),
         ],
         OriginalName: "IBM Asynchronous Communications Adapter",
-        MaxInstances: 1); // 2, gdy mapper T12 zbuduje drugi UART
+        MaxInstances: 2);
 
     public static readonly ComponentDescriptor Parallel = new(
         Id: CardIds.Parallel, Category: ComponentCategory.Parallel, Code: "LPT",

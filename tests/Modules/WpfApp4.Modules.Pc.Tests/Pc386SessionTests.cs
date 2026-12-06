@@ -1,6 +1,7 @@
 using System.IO;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Configuration.Machines;
+using WpfApp4.Emu.Abstractions.Serial;
 using WpfApp4.Emu.Machines.Pc.Configuration;
 using WpfApp4.Services;
 using WpfApp4.Modules.Pc.Services;
@@ -425,5 +426,93 @@ public sealed class Pc386SessionTests : IDisposable
         short[] buffer = new short[882];
         int read = session.ReadAudioSamples(buffer);
         Assert.True(read > 0, $"Expected > 0 samples from 386 Sound Blaster, got {read}");
+    }
+
+    [Fact]
+    public void Win311Preset_ServesCom2Cable_WhileSerialMouseDrivesCom1()
+    {
+        // Wait for CTS on COM2 (2FEh bit 4), configure 8N1 (03h -> 2FBh), transmit 'Z' (2F8h), then HLT.
+        // CTS goes active after frame 1 when ServeSerialUnsafe attaches the loopback device to COM2.
+        byte[] transmitCom2 =
+        [
+            0xBA, 0xFE, 0x02, // MOV DX, 02FEh (MSR)
+            0xEC,             // wait_cts: IN AL, DX
+            0xA8, 0x10,       // TEST AL, 10h
+            0x74, 0xFB,       // JZ wait_cts
+            0xBA, 0xFB, 0x02, // MOV DX, 02FBh (LCR)
+            0xB0, 0x03,       // MOV AL, 03h (8N1)
+            0xEE,             // OUT DX, AL
+            0xBA, 0xF8, 0x02, // MOV DX, 02F8h (THR)
+            0xB0, (byte)'Z',  // MOV AL, 'Z'
+            0xEE,             // OUT DX, AL
+            0xF4,             // HLT
+        ];
+        PcEmulatorSession session = Session(program: transmitCom2);
+        LoopbackPeripheral loopback = new();
+        using PcViewModel vm = new(
+            session,
+            new Stubs.StubUserSettingsService(),
+            new Stubs.StubLocalizationService(),
+            serialDevices: [new LoopbackFactory(loopback)],
+            profileMedia: new PcProfileMediaStore(Path.Combine(_folder, "pc-profile-media.json")));
+
+        MachineConfiguration win311 = PcPresets.All.Single(p => p.Id == "pc-386-win311");
+        Assert.True(session.SetConfiguration(win311));
+        session.Reset();
+        vm.ActiveSideTabIndex = 2;
+
+        Assert.True(session.HasCom1);
+        Assert.True(session.HasCom2);
+        Assert.True(session.HasSerialMouse);
+        Assert.True(session.HasSerialCable);
+        Assert.True(vm.HasCom1);
+        Assert.True(vm.HasCom2);
+        Assert.True(vm.HasAnyCom);
+        Assert.True(vm.HasSerialMouse);
+        Assert.True(vm.HasSerialCable);
+        Assert.False(vm.IsSerialCableBlockedByMouse);
+        Assert.True(vm.IsSerialCableOnCom2WithMouse);
+        Assert.True(vm.Serial.IsSerialAvailable);
+
+        Assert.True(vm.Serial.AttachSerialDevice("loopback"));
+        Assert.True(vm.Serial.ConfigureSerial(9600, "8N1", rtsCts: false));
+        _ = session.StepFrame(); // frame 1: ServeSerialUnsafe hooks FarReceived and raises CTS on COM2
+        _ = session.StepFrame(); // frame 2: guest sees CTS, transmits 'Z' on COM2, and halts
+        Assert.True(session.IsHalted);
+        Assert.Equal([(byte)'Z'], loopback.Received);
+        Assert.True(session.MoveMouse(4, -2, leftButton: true));
+    }
+
+    private sealed class LoopbackPeripheral : ISerialPeripheral
+    {
+        private readonly Queue<byte> _echo = new();
+        public List<byte> Received { get; } = [];
+        public string Status => "loopback";
+        public void Receive(byte value)
+        {
+            Received.Add(value);
+            _echo.Enqueue(value);
+        }
+
+        public bool TryRead(out byte value)
+        {
+            if (_echo.Count > 0)
+            {
+                value = _echo.Dequeue();
+                return true;
+            }
+
+            value = 0;
+            return false;
+        }
+
+        public void Dispose() { }
+    }
+
+    private sealed class LoopbackFactory(LoopbackPeripheral peripheral) : ISerialPeripheralFactory
+    {
+        public string Id => "loopback";
+        public string NameKey => "Loopback";
+        public ISerialPeripheral Create() => peripheral;
     }
 }

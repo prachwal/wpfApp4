@@ -70,7 +70,9 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     private bool _lastCanAllowNetwork;
     private NetworkCountersSnapshot _lastNetSnapshot;
     private bool _lastHasCom1;
+    private bool _lastHasCom2;
     private bool _lastHasSerialMouse;
+    private bool _lastHasSerialCable;
     private bool _lastHasPs2Mouse;
     private bool _lastHasLptPrinter;
     private string? _lastPrinterOutputFile;
@@ -106,7 +108,7 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         _settings = userSettingsService;
         SerialLink serialLink = new(serialDevices ?? []);
         session.SerialSocket.Link = serialLink;
-        Serial = new SerialPortViewModel(serialLink, localizationService, () => _session.HasCom1);
+        Serial = new SerialPortViewModel(serialLink, localizationService, () => _session.HasSerialCable);
         Printout = new PrintoutPreviewViewModel(this, localizationService);
         PcPrinterPanel = new PrinterPanelViewModel(this, localizationService, [], null, "PcPrinter", "pc", showSelector: false);
         HardwareEditor = new MachineConfigurationEditorViewModel(localizationService);
@@ -208,7 +210,13 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         OnPropertyChanged(nameof(HasCovox));
         OnPropertyChanged(nameof(HasGameJoystick));
         OnPropertyChanged(nameof(HasCom1));
+        OnPropertyChanged(nameof(HasCom2));
+        OnPropertyChanged(nameof(HasAnyCom));
+        OnPropertyChanged(nameof(HasSerialCable));
         OnPropertyChanged(nameof(HasSerialMouse));
+        OnPropertyChanged(nameof(IsSerialCableBlockedByMouse));
+        OnPropertyChanged(nameof(IsSerialCableOnCom2WithMouse));
+        OnPropertyChanged(nameof(SerialSectionHeader));
         OnPropertyChanged(nameof(HasPs2Mouse));
         OnPropertyChanged(nameof(HostMouseActive));
         OnPropertyChanged(nameof(HasLptPrinter));
@@ -510,7 +518,21 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
 
     public bool HasCom1 => _session.HasCom1;
 
+    public bool HasCom2 => _session.HasCom2;
+
+    public bool HasAnyCom => _session.HasCom1 || _session.HasCom2;
+
+    public bool HasSerialCable => _session.HasSerialCable;
+
     public bool HasSerialMouse => _session.HasSerialMouse;
+
+    public bool IsSerialCableBlockedByMouse => _session.HasSerialMouse && !_session.HasSerialCable;
+
+    public bool IsSerialCableOnCom2WithMouse => _session.HasSerialMouse && _session.HasSerialCable && _session.HasCom2 && !_session.SerialMouseOnCom2;
+
+    public string SerialSectionHeader => _session.HasCom2
+        ? (_session.HasSerialMouse && !_session.SerialMouseOnCom2 ? Loc["Pc_Section_Com2"] : Loc["Pc_Section_Com1Com2"])
+        : Loc["Pc_Section_Com1"];
 
     public bool HasPs2Mouse => _session.HasPs2Mouse;
 
@@ -634,6 +656,7 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     {
         RebuildPcSummary();
         InvalidateExpansions();
+        OnPropertyChanged(nameof(SerialSectionHeader));
         RefreshState(forceAll: true);
     }
 
@@ -1235,18 +1258,20 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
             OnPropertyChanged(nameof(HostFolderConsent));
         }
 
-        // Network / COM1 / LPT1 flags
+        // Network / COM1 / COM2 / LPT1 flags
         bool hasNetwork = _session.HasNetwork;
         bool networkConsent = _session.NetworkConsent;
         bool canAllowNetwork = _session.CanAllowNetwork;
         bool hasCom1 = _session.HasCom1;
+        bool hasCom2 = _session.HasCom2;
         bool hasSerialMouse = _session.HasSerialMouse;
+        bool hasSerialCable = _session.HasSerialCable;
         bool hasPs2Mouse = _session.HasPs2Mouse;
         bool hasLptPrinter = _session.HasLptPrinter;
         string? printerFile = _session.PrinterOutputFile;
 
         bool networkFlagsChanged = forceAll || _lastHasNetwork != hasNetwork || _lastNetworkConsent != networkConsent || _lastCanAllowNetwork != canAllowNetwork;
-        bool serialFlagsChanged = forceAll || _lastHasCom1 != hasCom1 || _lastHasSerialMouse != hasSerialMouse;
+        bool serialFlagsChanged = forceAll || _lastHasCom1 != hasCom1 || _lastHasCom2 != hasCom2 || _lastHasSerialMouse != hasSerialMouse || _lastHasSerialCable != hasSerialCable;
         bool printerFlagsChanged = forceAll || _lastHasLptPrinter != hasLptPrinter || !string.Equals(_lastPrinterOutputFile, printerFile, StringComparison.Ordinal);
 
         if (forceAll || _lastHasNetwork != hasNetwork)
@@ -1282,8 +1307,38 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
             OnPropertyChanged(nameof(HostMouseActive));
         }
 
+        if (serialFlagsChanged)
+        {
+            if (forceAll || _lastHasCom1 != hasCom1)
+            {
+                OnPropertyChanged(nameof(HasCom1));
+            }
+
+            if (forceAll || _lastHasCom2 != hasCom2)
+            {
+                OnPropertyChanged(nameof(HasCom2));
+            }
+
+            if (forceAll || _lastHasCom1 != hasCom1 || _lastHasCom2 != hasCom2)
+            {
+                OnPropertyChanged(nameof(HasAnyCom));
+            }
+
+            if (forceAll || _lastHasSerialCable != hasSerialCable)
+            {
+                OnPropertyChanged(nameof(HasSerialCable));
+            }
+
+            OnPropertyChanged(nameof(IsSerialCableBlockedByMouse));
+            OnPropertyChanged(nameof(IsSerialCableOnCom2WithMouse));
+            OnPropertyChanged(nameof(SerialSectionHeader));
+            Serial.Refresh();
+        }
+
         _lastHasCom1 = hasCom1;
+        _lastHasCom2 = hasCom2;
         _lastHasSerialMouse = hasSerialMouse;
+        _lastHasSerialCable = hasSerialCable;
         _lastHasPs2Mouse = hasPs2Mouse;
         _lastHasLptPrinter = hasLptPrinter;
         if (forceAll || !string.Equals(_lastPrinterOutputFile, printerFile, StringComparison.Ordinal))
@@ -1379,7 +1434,7 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
             NetworkText = string.Empty;
         }
 
-        if (_session.HasCom1 && !_session.HasSerialMouse)
+        if (_session.HasSerialCable)
         {
             Serial.Refresh();
         }
@@ -1402,7 +1457,12 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
 
         if (_session.HasCom1)
         {
-            parts.Add(_session.HasSerialMouse ? "COM1 Mouse" : "COM1");
+            parts.Add(_session.HasSerialMouse && !_session.SerialMouseOnCom2 ? "COM1 Mouse" : "COM1");
+        }
+
+        if (_session.HasCom2)
+        {
+            parts.Add(_session.HasSerialMouse && _session.SerialMouseOnCom2 ? "COM2 Mouse" : "COM2");
         }
 
         if (_session.HasLptPrinter)

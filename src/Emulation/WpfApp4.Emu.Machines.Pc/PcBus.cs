@@ -30,6 +30,9 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     /// <summary>COM1: UART 8250 pod 3F8h–3FFh, IRQ 4.</summary>
     public const ushort Com1BasePort = 0x3F8;
     public const int Com1Irq = 4;
+    /// <summary>COM2: UART 8250 pod 2F8h–2FFh, IRQ 3.</summary>
+    public const ushort Com2BasePort = 0x2F8;
+    public const int Com2Irq = 3;
     private const long MdaCharacterClockHz = 18_432 * 98;
     public const uint VideoStart = 0xB8000;
     public const uint MonochromeVideoStart = 0xB0000;
@@ -77,14 +80,16 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         ReadOnlySpan<byte> xtIdeRom = default, int xtIdeRomAddress = 0xC8000, bool adLibPresent = false, bool soundBlasterPresent = false,
         bool covoxPresent = false, bool lpt1Present = false, bool gameJoystickPresent = false, bool com1Present = false, bool serialMousePresent = false,
         bool lptPrinterPresent = false, bool vgaAdapterPresent = false, long cpuClockHz = PcMachine.ClockHz, bool atCompatibleFdc = false, bool mcgaPresent = false,
-        SoundBlasterConfig? soundBlasterJumpers = null, PcPortConfig? com1Jumpers = null, PcPortConfig? lpt1Jumpers = null)
+        SoundBlasterConfig? soundBlasterJumpers = null, PcPortConfig? com1Jumpers = null, PcPortConfig? lpt1Jumpers = null,
+        bool com2Present = false, PcPortConfig? com2Jumpers = null, bool serialMouseOnCom2 = false)
     {
         if (mcgaPresent && (egaAdapterPresent || mdaAdapterPresent || herculesAdapterPresent))
             throw new ArgumentException("MCGA (PS/2 25/30) is the only video adapter; it excludes EGA, VGA, MDA and Hercules.", nameof(mcgaPresent));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(cpuClockHz);
         if (vgaAdapterPresent && !egaAdapterPresent) throw new ArgumentException("Karta VGA zastępuje EGA; wymaga egaAdapterPresent.", nameof(vgaAdapterPresent));
         if (covoxPresent && lptPrinterPresent) throw new ArgumentException("Covox i drukarka LPT1 dzielą jeden port 378h; wybierz jedno.");
-        if (serialMousePresent && !com1Present) throw new ArgumentException("Mysz szeregowa wymaga COM1.", nameof(serialMousePresent));
+        if (serialMousePresent && !(serialMouseOnCom2 ? com2Present : com1Present))
+            throw new ArgumentException(serialMouseOnCom2 ? "Mysz szeregowa wymaga COM2." : "Mysz szeregowa wymaga COM1.", nameof(serialMousePresent));
         ArgumentOutOfRangeException.ThrowIfLessThan(ramBytes, 16 * 1024);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(ramBytes, (int)ConventionalMemoryEnd);
         if (bios.Length != 0x10000) throw new ArgumentException("BIOS PC musi mieć 64 KiB.", nameof(bios));
@@ -143,6 +148,8 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         _lpt1DataPort = lptBase;
         var comBase = (ushort)(com1Jumpers?.BasePort ?? Com1BasePort);
         var comIrq = com1Jumpers?.Irq ?? Com1Irq;
+        var com2Base = (ushort)(com2Jumpers?.BasePort ?? Com2BasePort);
+        var com2Irq = com2Jumpers?.Irq ?? Com2Irq;
 
         Speaker = new PcSpeaker(pit, ppi);
         SpeakerSound = new PcSpeakerSound(Speaker, PcMachine.ClockHz);
@@ -170,12 +177,18 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         {
             Com1 = new Uart8250(() => _pic.RequestIrq(comIrq), PcMachine.ClockHz, comBase);
             MapPorts(Com1);
-            if (serialMousePresent)
-            {
-                // The mouse is the far end of COM1's cable: it talks at its own fixed format, 1200 7N1.
-                SerialMouse = new MicrosoftSerialMouse(Com1, PcMachine.ClockHz);
-                Com1.FarSettings = MicrosoftSerialMouse.Format;
-            }
+        }
+        if (com2Present)
+        {
+            Com2 = new Uart8250(() => _pic.RequestIrq(com2Irq), PcMachine.ClockHz, com2Base);
+            MapPorts(Com2);
+        }
+        if (serialMousePresent)
+        {
+            var mousePort = serialMouseOnCom2 ? Com2! : Com1!;
+            // The mouse is the far end of its port's cable: it talks at its own fixed format, 1200 7N1.
+            SerialMouse = new MicrosoftSerialMouse(mousePort, PcMachine.ClockHz);
+            mousePort.FarSettings = MicrosoftSerialMouse.Format;
         }
         if (gameJoystickPresent)
         {
@@ -224,6 +237,8 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     public Covox? Covox { get; }
     /// <summary>Karta szeregowa COM1 (3F8h, IRQ 4); null, gdy karty nie ma. Jej łącze obsługuje <see cref="Uart8250"/> jako <c>ISerialMachinePort</c>.</summary>
     public Uart8250? Com1 { get; }
+    /// <summary>Druga karta szeregowa COM2 (2F8h, IRQ 3); null, gdy karty nie ma.</summary>
+    public Uart8250? Com2 { get; }
 
     /// <summary>Mysz Microsoft na COM1; null, gdy nie jest podłączona.</summary>
     public MicrosoftSerialMouse? SerialMouse { get; }
@@ -449,7 +464,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     /// w migawce, więc zapis jest odmawiany (stan niesie tylko resztę skali zegara i nie niesie rejestrów FPU).
     /// </summary>
     public bool SaveStateSupported => !_scaleClock && _fpu is null && Ega is null && Mcga is null && XtIde is null && AdLib is null && SoundBlaster is null && Covox is null && Lpt1 is null && GamePort is null
-        && Com1 is null && Cassette is null;
+        && Com1 is null && Com2 is null && Cassette is null;
 
     /// <summary>Migawka magistrali i wszystkich układów na niej (bez CPU). Wymaga bezczynnego FDC.</summary>
     public PcBusState CaptureState()
@@ -513,6 +528,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         Covox?.Reset();
         Lpt1?.Reset();
         Com1?.Reset();
+        Com2?.Reset();
         SerialMouse?.Reset();
         LptPrinter?.Reset();
         GamePort?.Reset();
@@ -555,7 +571,9 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         Covox?.Advance(deviceCycles);
         GamePort?.Advance(deviceCycles);
         // perf-reviewed 2026-12-03: COM1, mysz i magnetofon to trzy gałęzie null, gdy wyłączone; PcSoundCardsTests (Release, 10 M taktów, karty wyłączone): 1,0 ms / 40 B przed i po.
+        // perf-reviewed 2026-12-05: COM2 off is a single null check in Advance, 0 B allocated.
         Com1?.Advance(deviceCycles);
+        Com2?.Advance(deviceCycles);
         SerialMouse?.Advance(deviceCycles);
         Cassette?.Advance(deviceCycles);
         // CGA: 3 takty znaku na 8 taktów zegara bazowego; MDA: znak 98 kropek przy 18,432 MHz.

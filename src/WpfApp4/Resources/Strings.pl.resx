@@ -2242,7 +2242,7 @@
   <data name="PcPreset_ibm-ps2-50" xml:space="preserve"><value>IBM PS/2 Model 50 (standardowy)</value></data>
   <data name="PcPreset_ibm-ps2-60" xml:space="preserve"><value>IBM PS/2 Model 60 (standardowy)</value></data>
   <data name="PcPreset_pc-386-vga-sb" xml:space="preserve"><value>386 (VGA, Sound Blaster, HDD)</value></data>
-  <data name="PcPreset_pc-386-win311" xml:space="preserve"><value>386 (Windows 3.11, VGA, Sound Blaster)</value></data>
+  <data name="PcPreset_pc-386-win311" xml:space="preserve"><value>386 (Windows 3.11, VGA, Sound Blaster, CD-ROM)</value></data>
   <data name="PcPreset_pc-286-ega-adlib" xml:space="preserve"><value>286 (EGA, AdLib, HDD)</value></data>
   <data name="PcPreset_pc-8086-cga-adlib" xml:space="preserve"><value>8086 (CGA, AdLib, HDD)</value></data>
   <data name="Nav_Pc" xml:space="preserve">
@@ -2854,6 +2854,8 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Pc_Section_HostFolder" xml:space="preserve"><value>FOLDER HOSTA</value></data>
   <data name="Pc_Section_Board" xml:space="preserve"><value>PŁYTA GŁÓWNA I PAMIĘĆ</value></data>
   <data name="Pc_Section_Com1" xml:space="preserve"><value>PORT SZEREGOWY COM1</value></data>
+  <data name="Pc_Section_Com2" xml:space="preserve"><value>PORT SZEREGOWY COM2</value></data>
+  <data name="Pc_Section_Com1Com2" xml:space="preserve"><value>PORTY SZEREGOWE COM1 / COM2</value></data>
   <data name="Pc_Section_Lpt1" xml:space="preserve"><value>DRUKARKA LPT1</value></data>
   <data name="Pc_ResetPendingBanner" xml:space="preserve"><value>Konfiguracja sprzętu została zmieniona. Kliknij Zastosuj (Reset), aby przebudować maszynę.</value></data>
   <data name="Pc_ApplyConfig" xml:space="preserve"><value>Zastosuj (Reset)</value></data>
@@ -2868,6 +2870,7 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Pc_Tape_Rewind" xml:space="preserve"><value>Przewiń</value></data>
   <data name="Pc_Tape_Record" xml:space="preserve"><value>Nagraj</value></data>
   <data name="Pc_SerialMouseActiveHint" xml:space="preserve"><value>Do portu COM1 podpięta jest mysz szeregowa Microsoft (kabel RS-232 nieaktywny).</value></data>
+  <data name="Pc_SerialMouseCom1CableCom2Hint" xml:space="preserve"><value>Mysz szeregowa Microsoft jest na COM1; kabel RS-232 jest aktywny na COM2 (2F8h, IRQ 3).</value></data>
   <data name="Pc_PrinterFileChoose" xml:space="preserve"><value>Plik wyjściowy…</value></data>
   <data name="Pc_PrinterFileDetach" xml:space="preserve"><value>Odłącz plik</value></data>
   <data name="Pc_IoSummaryHeader" xml:space="preserve"><value>Urządzenia dźwięku i wejścia</value></data>

@@ -38,10 +38,37 @@ public sealed class PcComLptCassetteTests
     [Fact]
     public void SerialDevices_ExposeTheirPorts_ForTheSession()
     {
-        var built = Build(new PcHardware(Com1: true, SerialMouse: true));
+        var plainCom1 = Build(new PcHardware(Com1: true));
+        plainCom1.Devices.Should().ContainKey("serial-line").WhoseValue.Should().BeSameAs(plainCom1.Devices["com1"]);
 
-        built.Devices.Should().ContainKey("serial-line").WhoseValue.Should().BeSameAs(built.Devices["com1"]);
-        built.Devices.Should().ContainKey("serial-mouse");
+        var mouseOnlyCom1 = Build(new PcHardware(Com1: true, SerialMouse: true));
+        mouseOnlyCom1.Devices.Should().ContainKey("com1");
+        mouseOnlyCom1.Devices.Should().ContainKey("serial-mouse");
+        mouseOnlyCom1.Devices.Should().NotContainKey("serial-line");
+
+        var mouseCom1CableCom2 = Build(new PcHardware(Com1: true, Com2: true, SerialMouse: true));
+        mouseCom1CableCom2.Devices.Should().ContainKey("com1");
+        mouseCom1CableCom2.Devices.Should().ContainKey("com2");
+        mouseCom1CableCom2.Devices.Should().ContainKey("serial-mouse");
+        mouseCom1CableCom2.Devices.Should().ContainKey("serial-line").WhoseValue.Should().BeSameAs(mouseCom1CableCom2.Devices["com2"]);
+    }
+
+    [Fact]
+    public void Com2_OnPcBus_WorksIndependentlyOfCom1_AndFiresIrq3()
+    {
+        var built = Build(new PcHardware(Com1: true, Com2: true, SerialMouse: true));
+        var bus = (PcBus)built.Machine.Bus;
+
+        bus.Com2.Should().NotBeNull();
+        bus.Out(0x3FF, 0x11);
+        bus.Out(0x2FF, 0x22);
+        bus.In(0x3FF).Should().Be(0x11);
+        bus.In(0x2FF).Should().Be(0x22);
+
+        bus.Out(0x2FC, 0x08); // MCR OUT2
+        bus.Out(0x2F9, 0x02); // IER THRE
+        bus.Out(0x20, 0x0A);  // OCW3 read IRR
+        (bus.In(0x20) & (1 << PcBus.Com2Irq)).Should().NotBe(0);
     }
 
     [Fact]

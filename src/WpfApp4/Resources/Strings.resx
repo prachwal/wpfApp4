@@ -2242,7 +2242,7 @@
   <data name="PcPreset_ibm-ps2-50" xml:space="preserve"><value>IBM PS/2 Model 50 (standard)</value></data>
   <data name="PcPreset_ibm-ps2-60" xml:space="preserve"><value>IBM PS/2 Model 60 (standard)</value></data>
   <data name="PcPreset_pc-386-vga-sb" xml:space="preserve"><value>386 (VGA, Sound Blaster, HDD)</value></data>
-  <data name="PcPreset_pc-386-win311" xml:space="preserve"><value>386 (Windows 3.11, VGA, Sound Blaster)</value></data>
+  <data name="PcPreset_pc-386-win311" xml:space="preserve"><value>386 (Windows 3.11, VGA, Sound Blaster, CD-ROM)</value></data>
   <data name="PcPreset_pc-286-ega-adlib" xml:space="preserve"><value>286 (EGA, AdLib, HDD)</value></data>
   <data name="PcPreset_pc-8086-cga-adlib" xml:space="preserve"><value>8086 (CGA, AdLib, HDD)</value></data>
   <data name="Nav_Pc" xml:space="preserve">
@@ -2854,6 +2854,8 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Pc_Section_HostFolder" xml:space="preserve"><value>HOST FOLDER</value></data>
   <data name="Pc_Section_Board" xml:space="preserve"><value>BOARD &amp; MEMORY</value></data>
   <data name="Pc_Section_Com1" xml:space="preserve"><value>SERIAL PORT COM1</value></data>
+  <data name="Pc_Section_Com2" xml:space="preserve"><value>SERIAL PORT COM2</value></data>
+  <data name="Pc_Section_Com1Com2" xml:space="preserve"><value>SERIAL PORTS COM1 / COM2</value></data>
   <data name="Pc_Section_Lpt1" xml:space="preserve"><value>PRINTER LPT1</value></data>
   <data name="Pc_ResetPendingBanner" xml:space="preserve"><value>Hardware configuration changed. Apply (reset) to rebuild the machine.</value></data>
   <data name="Pc_ApplyConfig" xml:space="preserve"><value>Apply (Reset)</value></data>
@@ -2868,6 +2870,7 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Pc_Tape_Rewind" xml:space="preserve"><value>Rewind</value></data>
   <data name="Pc_Tape_Record" xml:space="preserve"><value>Record</value></data>
   <data name="Pc_SerialMouseActiveHint" xml:space="preserve"><value>Microsoft serial mouse is attached to COM1 (RS-232 cable inactive).</value></data>
+  <data name="Pc_SerialMouseCom1CableCom2Hint" xml:space="preserve"><value>Microsoft serial mouse is on COM1; RS-232 cable is active on COM2 (2F8h, IRQ 3).</value></data>
   <data name="Pc_PrinterFileChoose" xml:space="preserve"><value>Output file…</value></data>
   <data name="Pc_PrinterFileDetach" xml:space="preserve"><value>Stop file</value></data>
   <data name="Pc_IoSummaryHeader" xml:space="preserve"><value>Sound &amp; Input Devices</value></data>

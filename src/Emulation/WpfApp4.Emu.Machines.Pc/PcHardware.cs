@@ -15,7 +15,7 @@ namespace WpfApp4.Emu.Machines.Pc;
 /// <param name="Lpt1">Port równoległy LPT1 (378h, IRQ 7).</param>
 /// <param name="GameJoystick">Port gier (201h).</param>
 /// <param name="Com1">Karta szeregowa COM1 (UART 8250 pod 3F8h, IRQ 4) z łączem <c>ISerialMachinePort</c>.</param>
-/// <param name="SerialMouse">Mysz Microsoft na COM1; wymaga <see cref="Com1"/>, zastępuje łącze hosta na tym porcie.</param>
+/// <param name="SerialMouse">Mysz Microsoft na porcie szeregowym (COM1 lub COM2); zastępuje łącze hosta na tym porcie.</param>
 /// <param name="LptPrinter">Drukarka na LPT1 (wymaga <see cref="Lpt1"/>, nie łączy się z Covoxem).</param>
 /// <param name="Cassette">Magnetofon na złączu DIN: silnik na PB3 portu 61h, dane na PC4 i wyjście z kanału 2 PIT.</param>
 /// <param name="VgaAdapter">Karta VGA zamiast EGA (wymaga <see cref="EgaAdapter"/>): DAC 3C6h–3C9h, tryby 13h i 12h; option ROM VGA pod C0000h.</param>
@@ -23,11 +23,15 @@ namespace WpfApp4.Emu.Machines.Pc;
 /// <param name="Floppy35720">Stacje 3,5″ 720 KB (80 ścieżek, format <c>IbmPcAt</c>) zamiast 5,25″ 360 KB; PS/2 Model 25/30.</param>
 /// <param name="Coprocessor">Koprocesor 8087 (ESC przez CPU, bit 1 przełącznika SW1). Jego wyjście INT/NMI nie jest podłączone.</param>
 /// <param name="McgaAdapter">Video subsystem of the PS/2 Model 25/30 (MCGA: A0000h and B8000h, ports 3C6h-3C9h and 3D4h-3DFh) instead of CGA; excludes EGA, VGA, MDA and Hercules. Option ROM at C0000h optional.</param>
+/// <param name="Com2">Druga karta szeregowa COM2 (domyślnie UART 8250 pod 2F8h, IRQ 3).</param>
+/// <param name="Com2Jumpers">Port i IRQ drugiego portu szeregowego (zworki); null = 2F8h, IRQ 3.</param>
+/// <param name="SerialMouseOnCom2">Gdy true, mysz Microsoft podpięta jest do COM2 zamiast COM1.</param>
 public sealed record PcHardware(bool DriveB = true, int RamKb = 640, bool ExactTiming = false, bool MdaAdapter = false, bool HerculesAdapter = false, bool EgaAdapter = false,
     bool XtIde = false, int XtIdeRomAddress = 0xC8000, bool AdLib = false, bool SoundBlaster = false, bool Covox = false, bool Lpt1 = false, bool GameJoystick = false,
     bool Com1 = false, bool SerialMouse = false, bool LptPrinter = false, bool Cassette = false, bool VgaAdapter = false,
     bool AtCompatibleFdc = false, bool Floppy35720 = false, bool Coprocessor = false, bool McgaAdapter = false,
-    SoundBlasterConfig? SoundBlasterJumpers = null, PcPortConfig? Com1Jumpers = null, PcPortConfig? Lpt1Jumpers = null)
+    SoundBlasterConfig? SoundBlasterJumpers = null, PcPortConfig? Com1Jumpers = null, PcPortConfig? Lpt1Jumpers = null,
+    bool Com2 = false, PcPortConfig? Com2Jumpers = null, bool SerialMouseOnCom2 = false)
 {
     public static PcHardware Full { get; } = new();
 }

@@ -541,4 +541,21 @@ public sealed class PcHardwareMapperTests
 
         Assert.Contains(PcMappingGaps.CdRom, Map(withCd).Gaps);
     }
+
+    [Fact]
+    public void Win311Preset_ValidatesAndMapsCom1MouseAndCom2Host_WithoutGaps()
+    {
+        var preset = Preset("pc-386-win311");
+        var check = PcStartCheck.Run(preset);
+
+        Assert.True(check.CanStart, string.Join(", ", check.InvalidCodes.Concat(check.Gaps)));
+        Assert.Empty(check.Gaps);
+        var hardware = check.Mapping!.Pc386!;
+        Assert.True(hardware.Com1);
+        Assert.Equal(new PcPortConfig(0x3F8, 4), hardware.Com1Jumpers);
+        Assert.True(hardware.Com2);
+        Assert.Equal(new PcPortConfig(0x2F8, 3), hardware.Com2Jumpers);
+        Assert.True(hardware.SerialMouse);
+        Assert.False(hardware.SerialMouseOnCom2);
+    }
 }
