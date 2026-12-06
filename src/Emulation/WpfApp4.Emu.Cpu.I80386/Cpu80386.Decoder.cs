@@ -119,6 +119,77 @@ internal struct Cpu80386Decoder
         return table;
     }
 
+    public static bool TryDecodeFromFirstByte(
+        Cpu80386State state,
+        IWideBus bus,
+        uint fetchBase,
+        uint codeLimit,
+        bool codeDefault32Bit,
+        uint startEip,
+        byte firstByte,
+        out Cpu80386Decoder decoder,
+        out string? faultMessage,
+        out ushort faultErrorCode)
+    {
+        var offset = (ulong)startEip + 1UL;
+        var maxOffset = Math.Min((ulong)codeLimit, (ulong)startEip + 14UL);
+        // PRM 17.1: real/V86 defaults are 16-bit; protected-mode defaults come from CS.D.
+        var default32 = (state.CR0 & 1) != 0 && (state.RawEflags & 0x20000) == 0 && codeDefault32Bit;
+        var operandSize32 = default32;
+        var addressSize32 = default32;
+        var segmentOverride = Cpu80386SegmentRegister.None;
+        var repeatPrefix = Cpu80386RepeatPrefix.None;
+        var lockPrefix = false;
+        var value = firstByte;
+        while (true)
+        {
+            var prefixKind = PrefixKinds[value];
+            if (prefixKind == 0)
+            {
+                ushort opcode;
+                if (value == 0x0F)
+                {
+                    if (offset > maxOffset)
+                    {
+                        decoder = new Cpu80386Decoder(state, bus, fetchBase, maxOffset, offset, startEip, 0, operandSize32, addressSize32, segmentOverride, repeatPrefix, lockPrefix);
+                        decoder.DescribeFetchFault(out faultMessage, out faultErrorCode);
+                        return false;
+                    }
+                    opcode = (ushort)(0x0F00 | bus.Read(unchecked(fetchBase + (uint)offset++)));
+                }
+                else
+                {
+                    opcode = value;
+                }
+                decoder = new Cpu80386Decoder(state, bus, fetchBase, maxOffset, offset, startEip, opcode, operandSize32, addressSize32, segmentOverride, repeatPrefix, lockPrefix);
+                faultMessage = null;
+                faultErrorCode = 0;
+                return true;
+            }
+            switch (prefixKind)
+            {
+                case 1: operandSize32 = !default32; break;
+                case 2: addressSize32 = !default32; break;
+                case 3: segmentOverride = Cpu80386SegmentRegister.ES; break;
+                case 4: segmentOverride = Cpu80386SegmentRegister.CS; break;
+                case 5: segmentOverride = Cpu80386SegmentRegister.SS; break;
+                case 6: segmentOverride = Cpu80386SegmentRegister.DS; break;
+                case 7: segmentOverride = Cpu80386SegmentRegister.FS; break;
+                case 8: segmentOverride = Cpu80386SegmentRegister.GS; break;
+                case 9: lockPrefix = true; break;
+                case 10: repeatPrefix = Cpu80386RepeatPrefix.Repne; break;
+                case 11: repeatPrefix = Cpu80386RepeatPrefix.Repe; break;
+            }
+            if (offset > maxOffset)
+            {
+                decoder = new Cpu80386Decoder(state, bus, fetchBase, maxOffset, offset, startEip, 0, operandSize32, addressSize32, segmentOverride, repeatPrefix, lockPrefix);
+                decoder.DescribeFetchFault(out faultMessage, out faultErrorCode);
+                return false;
+            }
+            value = bus.Read(unchecked(fetchBase + (uint)offset++));
+        }
+    }
+
     public static bool TryDecode(
         Cpu80386State state,
         IWideBus bus,

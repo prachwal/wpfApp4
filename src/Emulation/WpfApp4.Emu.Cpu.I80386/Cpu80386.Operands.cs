@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using WpfApp4.Emu.Abstractions;
 
 namespace WpfApp4.Emu.Cpu.I80386;
@@ -176,9 +177,17 @@ public sealed partial class Cpu80386
     private bool AlignmentCheckEnabled => _is486 && (State.CR0 & 0x40000u) != 0
         && (State.RawEflags & 0x40000u) != 0 && CurrentPrivilegeLevel == 3;
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool CheckAlignment(uint linearAddress, int width)
     {
-        if (!AlignmentCheckEnabled) return true;
+        if (!_is486 || (State.CR0 & 0x40000u) == 0) return true;
+        return CheckAlignmentSlow(linearAddress, width);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private bool CheckAlignmentSlow(uint linearAddress, int width)
+    {
+        if ((State.RawEflags & 0x40000u) == 0 || CurrentPrivilegeLevel != 3) return true;
         var mask = width switch
         {
             16 => 1u,
@@ -218,20 +227,66 @@ public sealed partial class Cpu80386
         else State.Gpr[4] = (State.Gpr[4] & 0xFFFF0000) | (ushort)value;
     }
 
-    private uint ReadLinear(uint address, int width) => width switch
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private uint ReadLinear(uint address, int width)
     {
-        8 => LinearBus.Read(address),
-        16 => LinearBus.ReadWord(address),
-        _ => LinearBus.ReadDword(address)
+        if ((int)State.CR0 < 0) return ReadLinearPaged(address, width);
+        return width switch
+        {
+            8 => _physicalBus.Read(address),
+            16 => _physicalBus.ReadWord(address),
+            _ => _physicalBus.ReadDword(address)
+        };
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private uint ReadLinearPaged(uint address, int width) => width switch
+    {
+        8 => _physicalBus.Read(TranslateLinearReadPaged(address, supervisor: false)),
+        16 => (address & 0xFFFu) <= 0xFFEu
+            ? _physicalBus.ReadWord(TranslateLinearReadPaged(address, supervisor: false))
+            : _pagedLinearBus.ReadWord(address),
+        _ => (address & 0xFFFu) <= 0xFFCu
+            ? _physicalBus.ReadDword(TranslateLinearReadPaged(address, supervisor: false))
+            : _pagedLinearBus.ReadDword(address)
     };
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void WriteLinear(uint address, int width, uint value)
+    {
+        if ((int)State.CR0 < 0)
+        {
+            WriteLinearPaged(address, width, value);
+            return;
+        }
+        switch (width)
+        {
+            case 8: _physicalBus.Write(address, (byte)value); break;
+            case 16: _physicalBus.WriteWord(address, (ushort)value); break;
+            default: _physicalBus.WriteDword(address, value); break;
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void WriteLinearPaged(uint address, int width, uint value)
     {
         switch (width)
         {
-            case 8: LinearBus.Write(address, (byte)value); break;
-            case 16: LinearBus.WriteWord(address, (ushort)value); break;
-            default: LinearBus.WriteDword(address, value); break;
+            case 8:
+                _physicalBus.Write(TranslateLinearWritePaged(address, supervisor: false), (byte)value);
+                break;
+            case 16:
+                if ((address & 0xFFFu) <= 0xFFEu)
+                    _physicalBus.WriteWord(TranslateLinearWritePaged(address, supervisor: false), (ushort)value);
+                else
+                    _pagedLinearBus.WriteWord(address, (ushort)value);
+                break;
+            default:
+                if ((address & 0xFFFu) <= 0xFFCu)
+                    _physicalBus.WriteDword(TranslateLinearWritePaged(address, supervisor: false), value);
+                else
+                    _pagedLinearBus.WriteDword(address, value);
+                break;
         }
     }
 

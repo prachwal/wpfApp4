@@ -7,7 +7,7 @@ namespace WpfApp4.Emu.Cpu.I80386;
 /// <summary>
 /// 80386DX real-mode integer core. Protected-mode descriptor validation, paging and snapshots remain separate work.
 /// </summary>
-public sealed partial class Cpu80386 : IDebuggableCpu, IInterruptible, IPicInterruptTarget, ICpuShutdownState, ICpuInstructionSlice, ICoprocessorHost
+public sealed partial class Cpu80386 : IDebuggableCpu, IInterruptible, IPicInterruptTarget, ICpuShutdownState, ICpuInstructionSlice, ICpuBatchRunner, ICoprocessorHost
 {
     private static readonly (string Name, int Bits)[] RegisterDefinitions =
     [
@@ -25,6 +25,10 @@ public sealed partial class Cpu80386 : IDebuggableCpu, IInterruptible, IPicInter
     private const int TlbEntries = 4096;
     private readonly Cpu80386TlbEntry[] _tlb = new Cpu80386TlbEntry[TlbEntries];
     private uint _tlbGeneration = 1;
+    private uint _codeTlbGeneration;
+    private uint _codeTlbLinearPage;
+    private uint _codeTlbPhysicalPage;
+    private bool _codeTlbUser;
     private bool _interruptShadow;
     private bool _setsInterruptShadow;
     private Cpu80386RepeatContinuation? _repeatContinuation;
@@ -196,31 +200,31 @@ public sealed partial class Cpu80386 : IDebuggableCpu, IInterruptible, IPicInter
 
     private sealed class LinearMemoryBus(Cpu80386 cpu, bool supervisor = false) : IWideBus
     {
-        public byte Read(uint address) => cpu._physicalBus.Read(cpu.TranslateLinearAddress(address, supervisor: supervisor));
+        public byte Read(uint address) => cpu._physicalBus.Read(cpu.TranslateLinearReadPaged(address, supervisor));
 
         public void Write(uint address, byte value)
         {
-            var physicalAddress = cpu.TranslateLinearAddress(address, write: true, supervisor: supervisor);
+            var physicalAddress = cpu.TranslateLinearWritePaged(address, supervisor);
             cpu._physicalBus.Write(physicalAddress, value);
         }
 
         public ushort ReadWord(uint address)
         {
             if ((address & 0xFFFu) <= 0xFFEu)
-                return cpu._physicalBus.ReadWord(cpu.TranslateLinearAddress(address, supervisor: supervisor));
-            var p0 = cpu.TranslateLinearAddress(address, supervisor: supervisor);
-            var p1 = cpu.TranslateLinearAddress(unchecked(address + 1), supervisor: supervisor);
+                return cpu._physicalBus.ReadWord(cpu.TranslateLinearReadPaged(address, supervisor));
+            var p0 = cpu.TranslateLinearReadPaged(address, supervisor);
+            var p1 = cpu.TranslateLinearReadPaged(unchecked(address + 1), supervisor);
             return (ushort)(cpu._physicalBus.Read(p0) | (cpu._physicalBus.Read(p1) << 8));
         }
 
         public uint ReadDword(uint address)
         {
             if ((address & 0xFFFu) <= 0xFFCu)
-                return cpu._physicalBus.ReadDword(cpu.TranslateLinearAddress(address, supervisor: supervisor));
-            var p0 = cpu.TranslateLinearAddress(address, supervisor: supervisor);
-            var p1 = cpu.TranslateLinearAddress(unchecked(address + 1), supervisor: supervisor);
-            var p2 = cpu.TranslateLinearAddress(unchecked(address + 2), supervisor: supervisor);
-            var p3 = cpu.TranslateLinearAddress(unchecked(address + 3), supervisor: supervisor);
+                return cpu._physicalBus.ReadDword(cpu.TranslateLinearReadPaged(address, supervisor));
+            var p0 = cpu.TranslateLinearReadPaged(address, supervisor);
+            var p1 = cpu.TranslateLinearReadPaged(unchecked(address + 1), supervisor);
+            var p2 = cpu.TranslateLinearReadPaged(unchecked(address + 2), supervisor);
+            var p3 = cpu.TranslateLinearReadPaged(unchecked(address + 3), supervisor);
             return cpu._physicalBus.Read(p0)
                 | ((uint)cpu._physicalBus.Read(p1) << 8)
                 | ((uint)cpu._physicalBus.Read(p2) << 16)
@@ -231,11 +235,11 @@ public sealed partial class Cpu80386 : IDebuggableCpu, IInterruptible, IPicInter
         {
             if ((address & 0xFFFu) <= 0xFFEu)
             {
-                cpu._physicalBus.WriteWord(cpu.TranslateLinearAddress(address, write: true, supervisor: supervisor), value);
+                cpu._physicalBus.WriteWord(cpu.TranslateLinearWritePaged(address, supervisor), value);
                 return;
             }
-            var p0 = cpu.TranslateLinearAddress(address, write: true, supervisor: supervisor);
-            var p1 = cpu.TranslateLinearAddress(unchecked(address + 1), write: true, supervisor: supervisor);
+            var p0 = cpu.TranslateLinearWritePaged(address, supervisor);
+            var p1 = cpu.TranslateLinearWritePaged(unchecked(address + 1), supervisor);
             cpu._physicalBus.Write(p0, (byte)value);
             cpu._physicalBus.Write(p1, (byte)(value >> 8));
         }
@@ -244,13 +248,13 @@ public sealed partial class Cpu80386 : IDebuggableCpu, IInterruptible, IPicInter
         {
             if ((address & 0xFFFu) <= 0xFFCu)
             {
-                cpu._physicalBus.WriteDword(cpu.TranslateLinearAddress(address, write: true, supervisor: supervisor), value);
+                cpu._physicalBus.WriteDword(cpu.TranslateLinearWritePaged(address, supervisor), value);
                 return;
             }
-            var p0 = cpu.TranslateLinearAddress(address, write: true, supervisor: supervisor);
-            var p1 = cpu.TranslateLinearAddress(unchecked(address + 1), write: true, supervisor: supervisor);
-            var p2 = cpu.TranslateLinearAddress(unchecked(address + 2), write: true, supervisor: supervisor);
-            var p3 = cpu.TranslateLinearAddress(unchecked(address + 3), write: true, supervisor: supervisor);
+            var p0 = cpu.TranslateLinearWritePaged(address, supervisor);
+            var p1 = cpu.TranslateLinearWritePaged(unchecked(address + 1), supervisor);
+            var p2 = cpu.TranslateLinearWritePaged(unchecked(address + 2), supervisor);
+            var p3 = cpu.TranslateLinearWritePaged(unchecked(address + 3), supervisor);
             cpu._physicalBus.Write(p0, (byte)value);
             cpu._physicalBus.Write(p1, (byte)(value >> 8));
             cpu._physicalBus.Write(p2, (byte)(value >> 16));
@@ -259,10 +263,11 @@ public sealed partial class Cpu80386 : IDebuggableCpu, IInterruptible, IPicInter
     }
 
     private readonly record struct Cpu80386TlbEntry(
-        uint Generation, uint LinearPage, uint PhysicalPage, uint PteAddress, bool Writable, bool UserAccessible, bool Dirty);
+        uint Generation, uint LinearPage, uint PhysicalPage, uint PteAddress, byte Flags);
 
     private void FlushTlb()
     {
+        _codeTlbGeneration = 0;
         unchecked { _tlbGeneration++; }
         if (_tlbGeneration == 0)
         {
@@ -274,6 +279,8 @@ public sealed partial class Cpu80386 : IDebuggableCpu, IInterruptible, IPicInter
     private void InvalidateTlbPage(uint linearAddress)
     {
         var linearPage = linearAddress >> 12;
+        if (_codeTlbLinearPage == linearPage)
+            _codeTlbGeneration = 0;
         var slot = (int)(linearPage & (TlbEntries - 1));
         if (_tlb[slot].Generation == _tlbGeneration && _tlb[slot].LinearPage == linearPage)
             _tlb[slot] = default;

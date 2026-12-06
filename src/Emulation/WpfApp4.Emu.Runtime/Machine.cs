@@ -17,6 +17,7 @@ public sealed class Machine
     private readonly ICpuStallSource? _stallSource;
     private readonly ICpuShutdownState? _shutdownState;
     private readonly ICpuInstructionSlice? _instructionSlice;
+    private readonly ICpuBatchRunner? _batchRunner;
     // Szybka ścieżka (RunFast): takty CPU zbierane są i przekazywane urządzeniom partiami zamiast przy każdym kroku.
     // 0 = wyłączone (każdy krok od razu idzie do urządzeń). Włączone tylko, gdy magistrala synchronizuje dostępy (IDeviceAccessSync).
     private readonly int _deviceBatchCycles;
@@ -40,6 +41,7 @@ public sealed class Machine
         _stallSource = bus as ICpuStallSource;
         _shutdownState = cpu as ICpuShutdownState;
         _instructionSlice = cpu as ICpuInstructionSlice;
+        _batchRunner = cpu as ICpuBatchRunner;
         // Partię włączamy tylko, gdy magistrala potrafi dosynchronizować urządzenia przed dostępem CPU.
         if (deviceBatchCycles > 0 && bus is IDeviceAccessSync sync)
         {
@@ -163,6 +165,23 @@ public sealed class Machine
             }
 
             CpuStepResult step;
+            if (batchDevices && _batchRunner is not null)
+            {
+                var remaining = Math.Min(cpuCycleBudget - cyclesExecuted, _deviceBatchCycles - _pendingDeviceCpuCycles);
+                var batchCycles = _batchRunner.StepBatch((int)Math.Max(1, remaining), out var halted);
+                if (batchCycles <= 0)
+                {
+                    throw new InvalidOperationException("Krok CPU musi zużyć co najmniej jeden cykl.");
+                }
+                AdvanceBatched(batchCycles, ref cyclesExecuted);
+                if (ResetAfterCpuShutdown()) continue;
+                if ((halted || Cpu.Halted) && !_continueWhenHalted)
+                {
+                    return new RunResult(cyclesExecuted, StopReason.Halted);
+                }
+                continue;
+            }
+
             if (_instructionSlice is not null)
             {
                 var maxCycles = 0;

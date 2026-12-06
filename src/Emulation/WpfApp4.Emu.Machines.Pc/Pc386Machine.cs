@@ -69,7 +69,8 @@ public static class Pc386Machine
         }
 
         // COM1 and its mouse are advanced by the bus itself (see PcAtMachine).
-        var machine = new Machine(cpu, bus, [bus], new MachineTiming(clockHz), continueWhenHalted: true, deviceBatchCycles: 64);
+        var batchCycles = (int)Math.Clamp(clockHz / 312_500L, 64L, 256L);
+        var machine = new Machine(cpu, bus, [bus], new MachineTiming(clockHz), continueWhenHalted: true, deviceBatchCycles: batchCycles);
         bus.ResetRequested += cpu.Reset;
 
         IFloppyDrive[] drives = hardware.DriveB

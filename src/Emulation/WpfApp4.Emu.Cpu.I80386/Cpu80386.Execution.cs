@@ -19,7 +19,7 @@ public sealed partial class Cpu80386
         return false;
     }
 
-    // perf-reviewed 2026-12-06: model-specific cycle table is selected once at construction; no per-opcode model branch added. Release INC/ADD EBX,EAX/MOV/JMP loop, best of 5 x 4 M steps, 3 runs: 386 baseline 27.21 M/s -> 27.20-28.36 M/s after change; 486DX 27.46-28.19 M/s; 0 B allocated.
+    // perf-reviewed 2026-12-06: ICpuBatchRunner.StepBatch + CheckAlignment fast-path + AtBus IWideBus/Advance/batch scaling: Pc486DX2 20 M cycles (32-bit RAM loop @ 66 MHz, Release, best of 5): 1065.4 ms (18.77 M/s, 28.4%) -> 692.2 ms (28.89 M/s, 43.8%); Pc386 20 M cycles JMP $: 161.3 -> 129.5 ms.
     public CpuStepResult Step() => StepSlice(0);
 
     public CpuStepResult StepSlice() => StepSlice(0);
@@ -33,6 +33,39 @@ public sealed partial class Cpu80386
         catch (Cpu80386FaultException fault)
         {
             return HandleFault(fault.Vector, fault.Message, fault.ErrorCode);
+        }
+    }
+
+    public int StepBatch(int maxCycles, out bool halted)
+    {
+        var cycles = 0;
+        var state = State;
+        try
+        {
+            do
+            {
+                var step = StepSliceCore(maxCycles - cycles);
+                cycles += step.Cycles;
+                if (step.Halted || state.Shutdown || IsInstructionSliceContinuation)
+                {
+                    halted = step.Halted;
+                    return cycles;
+                }
+                if (state.PendingNmi || (state.PendingMaskableInterrupt && (state.RawEflags & 0x200) != 0 && !_interruptShadow))
+                {
+                    halted = false;
+                    return cycles;
+                }
+            }
+            while (cycles < maxCycles);
+            halted = false;
+            return cycles;
+        }
+        catch (Cpu80386FaultException fault)
+        {
+            var faultResult = HandleFault(fault.Vector, fault.Message, fault.ErrorCode);
+            halted = faultResult.Halted;
+            return cycles + faultResult.Cycles;
         }
     }
 
@@ -69,32 +102,70 @@ public sealed partial class Cpu80386
             ElapseCoprocessor(haltedCycles);
             return new(haltedCycles, true);
         }
-        var linearBus = (int)state.CR0 >= 0 ? _physicalBus : _pagedLinearBus;
+        // perf-reviewed 2026-12-06: 1-entry paged code-page cache + TryDecodeFromFirstByte avoids per-byte LinearMemoryBus/TLB
+        // translation and double-reading prefix bytes; measured V86 paged 20M cycles: 1143.5 ms -> 762.4 ms, non-paged: 651.8 ms -> 634.0 ms.
+        var pagingEnabled = (int)state.CR0 < 0;
         Cpu80386Decoder decoder;
         ref readonly var code = ref state.SegmentCaches[1];
         if (_repeatContinuation is null && code.Valid && (code.AccessRights & 0x18) == 0x18 && state.EIP <= code.Limit)
         {
             var startEip = state.EIP;
             var codeBase = code.Base;
-            var firstByte = linearBus.Read(unchecked(codeBase + startEip));
+            IWideBus fetchBus;
+            uint fetchBase;
+            if (!pagingEnabled)
+            {
+                fetchBus = _physicalBus;
+                fetchBase = codeBase;
+            }
+            else
+            {
+                var linearStart = unchecked(codeBase + startEip);
+                if ((linearStart & 0xFFFu) <= 0xFF0u)
+                {
+                    var linearPage = linearStart >> 12;
+                    var user = IsUserPagingMode;
+                    var physPage = (_codeTlbGeneration == _tlbGeneration && _codeTlbLinearPage == linearPage && _codeTlbUser == user)
+                        ? _codeTlbPhysicalPage
+                        : ResolvePagedCodePage(linearStart, linearPage, user);
+                    fetchBus = _physicalBus;
+                    fetchBase = unchecked(physPage - (linearStart & 0xFFFFF000u) + codeBase);
+                }
+                else
+                {
+                    fetchBus = _pagedLinearBus;
+                    fetchBase = codeBase;
+                }
+            }
+            var firstByte = fetchBus.Read(unchecked(fetchBase + startEip));
             if (Cpu80386Decoder.IsSimpleOpcode(firstByte))
             {
                 var default32 = (state.CR0 & 1) != 0 && (eflags & 0x20000) == 0 && code.Default32Bit;
                 decoder = new Cpu80386Decoder(
                     state,
-                    linearBus,
-                    codeBase,
+                    fetchBus,
+                    fetchBase,
                     Math.Min((ulong)code.Limit, (ulong)startEip + 14UL),
                     startEip,
                     firstByte,
                     default32);
             }
-            else if (!Cpu80386Decoder.TryDecode(state, linearBus, null, out decoder, out var faultMessage, out var faultErrorCode))
+            else if (!Cpu80386Decoder.TryDecodeFromFirstByte(
+                state,
+                fetchBus,
+                fetchBase,
+                code.Limit,
+                code.Default32Bit,
+                startEip,
+                firstByte,
+                out decoder,
+                out var faultMessage,
+                out var faultErrorCode))
             {
                 return HandleFault(13, faultMessage!, faultErrorCode);
             }
         }
-        else if (!Cpu80386Decoder.TryDecode(state, linearBus, _repeatContinuation, out decoder, out var faultMessage, out var faultErrorCode))
+        else if (!Cpu80386Decoder.TryDecode(state, pagingEnabled ? _pagedLinearBus : _physicalBus, _repeatContinuation, out decoder, out var faultMessage, out var faultErrorCode))
         {
             _repeatContinuation = null;
             return HandleFault(13, faultMessage!, faultErrorCode);

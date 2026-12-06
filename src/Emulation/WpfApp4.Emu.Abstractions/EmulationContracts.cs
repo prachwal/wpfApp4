@@ -121,6 +121,12 @@ public interface ICpuInstructionSlice
     CpuStepResult StepSlice(int maxCycles) => StepSlice();
 }
 
+/// <summary>Optional fast-path for CPUs that can execute a small cycle batch with a single dispatch and fault boundary.</summary>
+public interface ICpuBatchRunner
+{
+    int StepBatch(int maxCycles, out bool halted);
+}
+
 public interface IInterruptible
 {
     void SetIrq(bool asserted);

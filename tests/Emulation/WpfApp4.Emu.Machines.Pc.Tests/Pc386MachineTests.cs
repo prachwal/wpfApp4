@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Cpu.I80386;
 using WpfApp4.Emu.Cpu.I8086;
 using WpfApp4.Emu.Cpu.I8086.Fpu;
@@ -178,6 +179,112 @@ public sealed class Pc386MachineTests(ITestOutputHelper output)
     }
 
     [Fact]
+    [Trait("Category", "Performance")]
+    public void Run486Dx2_Ram32Loop_ShouldNotAllocate_AndReportSpeed()
+    {
+        const long clockHz = 66_000_000L;
+        var profile486 = new MachineProfile("generic-pc-486", "80486dx2", clockHz, [], [], []);
+        var built = Pc386Machine.Create(
+            profile486,
+            Pc386Machine.CreateTestBios(),
+            new Pc386Hardware(EgaAdapter: true, VgaAdapter: true, CmosDirectory: AtTestSupport.TempCmosDirectory()));
+        var bus = Assert.IsType<AtBus>(built.Machine.Bus);
+        var cpu = Assert.IsType<Cpu80386>(built.Machine.Cpu);
+        // 0000:0200: MOV EAX,[0400]; ADD EAX,EBX; MOV [0400],EAX; DEC ECX; JNZ 0200 (infinite 32-bit RAM loop)
+        byte[] program =
+        [
+            0x66, 0xA1, 0x00, 0x04,       // mov eax, [0x0400]
+            0x66, 0x01, 0xD8,             // add eax, ebx
+            0x66, 0xA3, 0x00, 0x04,       // mov [0x0400], eax
+            0x66, 0x49,                   // dec ecx
+            0x75, 0xF1                    // jnz 0200 (never 0 when ecx=0 initially? wait: ecx=0 -> dec=FFFFFFFF != 0)
+        ];
+        for (var i = 0; i < program.Length; i++) bus.Write((uint)(0x200 + i), program[i]);
+        cpu.SetRegister("CS", 0);
+        cpu.SetRegister("EIP", 0x200);
+        cpu.SetRegister("EBX", 1);
+        cpu.SetRegister("ECX", 0);
+        built.Machine.Run(200_000, CancellationToken.None);
+
+        const long budget = 20_000_000;
+        var bestMs = double.MaxValue;
+        var bytes = long.MaxValue;
+        for (var run = 0; run < 5; run++)
+        {
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            var watch = Stopwatch.StartNew();
+            built.Machine.Run(budget, CancellationToken.None);
+            watch.Stop();
+            bytes = Math.Min(bytes, GC.GetAllocatedBytesForCurrentThread() - allocated);
+            bestMs = Math.Min(bestMs, watch.Elapsed.TotalMilliseconds);
+        }
+
+        var mCyclesPerSec = budget / (bestMs * 1000.0);
+        var realtimePct = (mCyclesPerSec * 1_000_000.0 / clockHz) * 100.0;
+        output.WriteLine($"Pc486DX2 20 M cycles (32-bit RAM loop @ 66 MHz): best of 5 = {bestMs:F1} ms, {mCyclesPerSec:F2} M cycles/s ({realtimePct:F1}% real-time), allocations {bytes} B");
+        Assert.True(bytes < 4096, $"Run allocated {bytes} B");
+    }
+
+    [Fact]
+    [Trait("Category", "Performance")]
+    public void Run486Dx2_V86PagedRam32Loop_ShouldNotAllocate_AndReportSpeed()
+    {
+        const long clockHz = 66_000_000L;
+        var profile486 = new MachineProfile("generic-pc-486", "80486dx2", clockHz, [], [], []);
+        var built = Pc386Machine.Create(
+            profile486,
+            Pc386Machine.CreateTestBios(),
+            new Pc386Hardware(EgaAdapter: true, VgaAdapter: true, CmosDirectory: AtTestSupport.TempCmosDirectory()));
+        var bus = Assert.IsType<AtBus>(built.Machine.Bus);
+        var wide = Assert.IsAssignableFrom<IWideBus>(bus);
+        var cpu = Assert.IsType<Cpu80386>(built.Machine.Cpu);
+
+        // Identity-mapped 4 KB page directory at 0x10000 and page table 0 at 0x11000 (Present | Writable | User).
+        wide.WriteDword(0x10000, 0x11007u);
+        wide.WriteDword(0x11000, 0x00007u);
+
+        // Same 32-bit RAM loop, executed in V86 mode with paging enabled (mirrors FreeDOS + Jemm386).
+        byte[] program =
+        [
+            0x66, 0xA1, 0x00, 0x04,       // mov eax, [0x0400]
+            0x66, 0x01, 0xD8,             // add eax, ebx
+            0x66, 0xA3, 0x00, 0x04,       // mov [0x0400], eax
+            0x66, 0x49,                   // dec ecx
+            0x75, 0xF1                    // jnz 0200
+        ];
+        for (var i = 0; i < program.Length; i++) bus.Write((uint)(0x200 + i), program[i]);
+        cpu.SetRegister("CS", 0);
+        cpu.SetRegister("DS", 0);
+        cpu.SetRegister("EIP", 0x200);
+        cpu.SetRegister("EBX", 1);
+        cpu.SetRegister("ECX", 0);
+        cpu.SetRegister("CR3", 0x10000u);
+        cpu.SetRegister("CR0", 0x80000011u); // PG | ET | PE
+        cpu.SetRegister("EFLAGS", cpu.GetRegister("EFLAGS") | 0x20000u); // VM (V86 mode)
+
+        built.Machine.Run(200_000, CancellationToken.None);
+        Assert.True(wide.ReadDword(0x0400) > 1000, "Expected V86 paged loop to execute and increment [0x0400].");
+
+        const long budget = 20_000_000;
+        var bestMs = double.MaxValue;
+        var bytes = long.MaxValue;
+        for (var run = 0; run < 5; run++)
+        {
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            var watch = Stopwatch.StartNew();
+            built.Machine.Run(budget, CancellationToken.None);
+            watch.Stop();
+            bytes = Math.Min(bytes, GC.GetAllocatedBytesForCurrentThread() - allocated);
+            bestMs = Math.Min(bestMs, watch.Elapsed.TotalMilliseconds);
+        }
+
+        var mCyclesPerSec = budget / (bestMs * 1000.0);
+        var realtimePct = (mCyclesPerSec * 1_000_000.0 / clockHz) * 100.0;
+        output.WriteLine($"Pc486DX2 20 M cycles (V86 paged 32-bit RAM loop @ 66 MHz): best of 5 = {bestMs:F1} ms, {mCyclesPerSec:F2} M cycles/s ({realtimePct:F1}% real-time), allocations {bytes} B");
+        Assert.True(bytes < 4096, $"Run allocated {bytes} B");
+    }
+
+    [Fact]
     public void CdRom_ShouldAnswerOnTheSecondaryChannel_OnlyWhenFitted()
     {
         var without = Assert.IsType<AtBus>(Pc386Machine.Create(Profile, hardware: Pc386Hardware.Default with { CmosDirectory = AtTestSupport.TempCmosDirectory() }).Machine.Bus);
@@ -234,6 +341,44 @@ public sealed class Pc386MachineTests(ITestOutputHelper output)
         bus.Out(0x2F9, 0x02);
         Assert.NotEqual(0, bus.InterruptController.Master.RequestRegister & (1 << 3));
         Assert.Equal(0, bus.InterruptController.Master.RequestRegister & (1 << 4));
+    }
+
+    [Fact]
+    public void WideBus_ShouldHandleRamBiosVideoBoundaryAndA20WrapCorrectly()
+    {
+        var bios = Pc386Machine.CreateTestBios();
+        var built = Build(Pc386Hardware.Default with { EgaAdapter = true, VgaAdapter = true }, bios);
+        var bus = Assert.IsType<AtBus>(built.Machine.Bus);
+        var wide = Assert.IsAssignableFrom<IWideBus>(bus);
+
+        // Dense RAM 16-bit and 32-bit
+        wide.WriteDword(0x1000, 0x12345678u);
+        Assert.Equal(0x12345678u, wide.ReadDword(0x1000));
+        wide.WriteWord(0x1002, 0xABCD);
+        Assert.Equal(0xABCDu, wide.ReadWord(0x1002));
+        Assert.Equal(0xABCD5678u, wide.ReadDword(0x1000));
+
+        // Boundary before VGA aperture (0x9FFFF..0xA0000) must sync/split cleanly
+        var synced = false;
+        bus.BeforeDeviceAccess = () => synced = true;
+        wide.WriteWord(0x9FFFF, 0xBEEF);
+        Assert.Equal(0xEF, bus.Read(0x9FFFF));
+        Assert.True(synced);
+
+        // BIOS ROM write is ignored; 32-bit read matches byte reads
+        var romDword = wide.ReadDword(0xFFFF0);
+        wide.WriteDword(0xFFFF0, 0);
+        Assert.Equal(romDword, wide.ReadDword(0xFFFF0));
+
+        // A20 disabled: 0xFFFFF (BIOS ROM) + 1 wraps to 0x00000 instead of 0x100000
+        var biosLast = bus.Read(0xFFFFF);
+        bus.Out(0x92, 0x02);
+        bus.Write(0x100000, 0x33);
+        bus.Out(0x92, 0x00);
+        bus.Write(0x00000, 0x22);
+        Assert.Equal((ushort)(biosLast | (0x22 << 8)), wide.ReadWord(0xFFFFF));
+        bus.Out(0x92, 0x02);
+        Assert.Equal((ushort)(biosLast | (0x33 << 8)), wide.ReadWord(0xFFFFF));
     }
 
     private sealed class FakeCoprocessor : ICoprocessor8087

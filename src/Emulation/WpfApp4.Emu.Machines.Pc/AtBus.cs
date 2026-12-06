@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Cpu.I80386;
 using WpfApp4.Emu.Cpu.I8086.Fpu;
@@ -18,7 +19,7 @@ namespace WpfApp4.Emu.Machines.Pc;
 // perf-reviewed 2026-12-03: In/Out/Read/Write/Advance bez alokacji i bez LINQ; obsługa portów to switch wzorców (bez Dictionary/foreach na IReadOnlyList),
 // opcjonalne karty sprawdzane przez null; pamięć dense do 16 MiB, reszta w stronach 4 KiB alokowanych leniwie. Brak pomiaru przed/po (klasa nowa);
 // do zrobienia: benchmark Release z tą samą metodą co Cpu6502PerformanceTests, gdy AT dostanie własny test wydajności.
-public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAudioStreamSource, IPendingInterruptSource
+public sealed class AtBus : IWideBus, IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAudioStreamSource, IPendingInterruptSource
 {
     private const long MdaCharacterClockHz = 18_432 * 98;
     public const int MinRamBytes = 512 * 1024;
@@ -33,6 +34,7 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
     private readonly byte[]? _bios;
     private readonly byte[]? _egaBios;
     private readonly long _cpuClockHz;
+    private readonly long _refreshPeriod;
     private readonly bool _mdaAdapterPresent;
     private readonly bool _herculesAdapterPresent;
     private IPicInterruptTarget? _cpu;
@@ -78,6 +80,7 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
         _bios = bios?.ToArray();
         _egaBios = egaBios?.ToArray();
         _cpuClockHz = cpuClockHz;
+        _refreshPeriod = cpuClockHz * 15_085L;
         _mdaAdapterPresent = mdaAdapter;
         _herculesAdapterPresent = herculesAdapter;
 
@@ -288,6 +291,47 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
         return 0xFF;
     }
 
+    public ushort ReadWord(uint address)
+    {
+        var a20Enabled = A20Enabled;
+        if (!a20Enabled) address &= ~0x0010_0000u;
+        if ((address < 0x9FFFFu || (a20Enabled && address >= 0x100000u)) && address + 1 < (uint)_ram.Length)
+            return BinaryPrimitives.ReadUInt16LittleEndian(_ram.AsSpan((int)address, 2));
+        if (_bios is not null)
+        {
+            var lowBiosBase = 0x100000u - (uint)_bios.Length;
+            if (address >= lowBiosBase && address + 1 < 0x100000u)
+                return BinaryPrimitives.ReadUInt16LittleEndian(_bios.AsSpan((int)(address - lowBiosBase), 2));
+            var highBiosBase = uint.MaxValue - (uint)_bios.Length + 1;
+            if (!a20Enabled) highBiosBase &= ~0x0010_0000u;
+            if (address >= highBiosBase && address <= uint.MaxValue - 1)
+                return BinaryPrimitives.ReadUInt16LittleEndian(_bios.AsSpan((int)(address - highBiosBase), 2));
+        }
+        return (ushort)(Read(address) | (Read(unchecked(address + 1)) << 8));
+    }
+
+    public uint ReadDword(uint address)
+    {
+        var a20Enabled = A20Enabled;
+        if (!a20Enabled) address &= ~0x0010_0000u;
+        if ((address <= 0x9FFFCu || (a20Enabled && address >= 0x100000u)) && address + 3 < (uint)_ram.Length)
+            return BinaryPrimitives.ReadUInt32LittleEndian(_ram.AsSpan((int)address, 4));
+        if (_bios is not null)
+        {
+            var lowBiosBase = 0x100000u - (uint)_bios.Length;
+            if (address >= lowBiosBase && address + 3 < 0x100000u)
+                return BinaryPrimitives.ReadUInt32LittleEndian(_bios.AsSpan((int)(address - lowBiosBase), 4));
+            var highBiosBase = uint.MaxValue - (uint)_bios.Length + 1;
+            if (!a20Enabled) highBiosBase &= ~0x0010_0000u;
+            if (address >= highBiosBase && address <= uint.MaxValue - 3)
+                return BinaryPrimitives.ReadUInt32LittleEndian(_bios.AsSpan((int)(address - highBiosBase), 4));
+        }
+        return (uint)(Read(address)
+            | (Read(unchecked(address + 1)) << 8)
+            | (Read(unchecked(address + 2)) << 16)
+            | (Read(unchecked(address + 3)) << 24));
+    }
+
     public void Write(uint address, byte value)
     {
         var a20Enabled = A20Enabled;
@@ -315,6 +359,34 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
             var page = _extendedRamPages[offset >> 12] ??= new byte[RamPageBytes];
             page[offset & 0xFFF] = value;
         }
+    }
+
+    public void WriteWord(uint address, ushort value)
+    {
+        var a20Enabled = A20Enabled;
+        if (!a20Enabled) address &= ~0x0010_0000u;
+        if ((address < 0x9FFFFu || (a20Enabled && address >= 0x100000u)) && address + 1 < (uint)_ram.Length)
+        {
+            BinaryPrimitives.WriteUInt16LittleEndian(_ram.AsSpan((int)address, 2), value);
+            return;
+        }
+        Write(address, (byte)value);
+        Write(unchecked(address + 1), (byte)(value >> 8));
+    }
+
+    public void WriteDword(uint address, uint value)
+    {
+        var a20Enabled = A20Enabled;
+        if (!a20Enabled) address &= ~0x0010_0000u;
+        if ((address <= 0x9FFFCu || (a20Enabled && address >= 0x100000u)) && address + 3 < (uint)_ram.Length)
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(_ram.AsSpan((int)address, 4), value);
+            return;
+        }
+        Write(address, (byte)value);
+        Write(unchecked(address + 1), (byte)(value >> 8));
+        Write(unchecked(address + 2), (byte)(value >> 16));
+        Write(unchecked(address + 3), (byte)(value >> 24));
     }
 
     public byte In(ushort port)
@@ -559,15 +631,17 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
         Pit.Advance(pcCycles);
         Ppi.Advance(pcCycles);
         AdvanceRefreshToggle(cycles);
-        Ega?.Advance(pcCycles);
-        AdLib?.Advance(pcCycles); // SB jest tym samym obiektem
+        if (pcCycles > 0)
+        {
+            Ega?.Advance(pcCycles);
+            AdLib?.Advance(pcCycles); // SB jest tym samym obiektem
+            Com1?.Advance(pcCycles); // UART and mouse count on the 4.77 MHz base clock they were built with (as in PcBus), not on CPU cycles
+            Com2?.Advance(pcCycles);
+            SerialMouse?.Advance(pcCycles);
+            // perf-reviewed 2026-12-06: single null check when off
+            VirtMouse?.Advance(pcCycles);
+        }
         Fdc.Advance(cycles);
-        // perf-reviewed 2026-12-05: COM2 off is a single null check in InCore/OutCore/Advance, 0 B allocated
-        Com1?.Advance(pcCycles); // UART and mouse count on the 4.77 MHz base clock they were built with (as in PcBus), not on CPU cycles
-        Com2?.Advance(pcCycles);
-        SerialMouse?.Advance(pcCycles);
-        // perf-reviewed 2026-12-06: single null check when off
-        VirtMouse?.Advance(pcCycles);
         InterruptController.Advance(cycles);
         Dma.Advance(cycles);
         if (_cpu is { CanAcceptMaskableInterrupt: true } cpu && InterruptController.TryAcknowledge(out var vector))
@@ -575,17 +649,25 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
             cpu.RaiseMaskableInterrupt(vector);
             InterruptAcknowledged?.Invoke(vector);
         }
-        // CGA: 3 takty znaku na 8 taktów zegara bazowego; MDA: znak 98 kropek przy 18,432 MHz.
-        var cgaClocks = pcCycles / 8 * 3;
-        var cgaRemainder = _cgaClockRemainder + pcCycles % 8 * 3;
-        cgaClocks += cgaRemainder / 8;
-        _cgaClockRemainder = cgaRemainder % 8;
-        var mdaClocks = pcCycles / PcMachine.ClockHz * MdaCharacterClockHz;
-        var mdaRemainder = _mdaClockRemainder + pcCycles % PcMachine.ClockHz * MdaCharacterClockHz;
-        mdaClocks += mdaRemainder / PcMachine.ClockHz;
-        _mdaClockRemainder = mdaRemainder % PcMachine.ClockHz;
-        if (cgaClocks > 0) CgaCrtc.Advance(cgaClocks);
-        if (mdaClocks > 0) MdaCrtc.Advance(mdaClocks);
+        if (pcCycles > 0)
+        {
+            // CGA: 3 takty znaku na 8 taktów zegara bazowego (EgaAdapter używa ReadCgaStatus do synchronizacji pionowej).
+            var cgaClocks = pcCycles / 8 * 3;
+            var cgaRemainder = _cgaClockRemainder + pcCycles % 8 * 3;
+            cgaClocks += cgaRemainder / 8;
+            _cgaClockRemainder = cgaRemainder % 8;
+            if (cgaClocks > 0) CgaCrtc.Advance(cgaClocks);
+
+            if (_mdaAdapterPresent || _herculesAdapterPresent)
+            {
+                // MDA: znak 98 kropek przy 18,432 MHz.
+                var mdaClocks = pcCycles / PcMachine.ClockHz * MdaCharacterClockHz;
+                var mdaRemainder = _mdaClockRemainder + pcCycles % PcMachine.ClockHz * MdaCharacterClockHz;
+                mdaClocks += mdaRemainder / PcMachine.ClockHz;
+                _mdaClockRemainder = mdaRemainder % PcMachine.ClockHz;
+                if (mdaClocks > 0) MdaCrtc.Advance(mdaClocks);
+            }
+        }
     }
 
     // Impuls resetu z 8042 (FEh) resetuje system; klawiatura po nim robi BAT i wysyła AAh (BIOS po AEh czeka na ten bajt).
@@ -614,9 +696,9 @@ public sealed class AtBus : IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAud
     private void AdvanceRefreshToggle(long cpuCycles)
     {
         _refreshCycles += cpuCycles * 1_000_000_000L;
-        var period = _cpuClockHz * 15_085L;
-        var toggles = _refreshCycles / period;
-        _refreshCycles %= period;
+        if (_refreshCycles < _refreshPeriod) return;
+        var toggles = _refreshCycles / _refreshPeriod;
+        _refreshCycles %= _refreshPeriod;
         if ((toggles & 1) != 0) Ppi.PortBInput ^= 0x10;
     }
 

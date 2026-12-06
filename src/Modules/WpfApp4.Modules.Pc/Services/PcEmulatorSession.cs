@@ -61,7 +61,6 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     internal const int VgaFontLength = 256 * 16;
     private const int RomLength = 0x2000;
     private const int AtRomLength = 0x10000;
-    private const int SliceCycles = 1024;
     private const int FinishSliceCycles = 65_536;
     private const uint Background = 0xFF000000;
 
@@ -628,18 +627,23 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             var machine = _build!.Built.Machine;
             long budget = ClockHz / FramesPerSecond;
             long executed = 0;
-            while (executed < budget && !BreakpointHit)
+            if (_breakpoints.Count == 0)
             {
-                long cycles = _breakpoints.Count > 0
-                    ? machine.RunInstruction()
-                    : machine.Run(Math.Min(SliceCycles, budget - executed), CancellationToken.None).CyclesExecuted;
-                if (cycles <= 0)
+                executed = machine.Run(budget, CancellationToken.None).CyclesExecuted;
+            }
+            else
+            {
+                while (executed < budget && !BreakpointHit)
                 {
-                    break;
-                }
+                    long cycles = machine.RunInstruction();
+                    if (cycles <= 0)
+                    {
+                        break;
+                    }
 
-                executed += cycles;
-                BreakpointHit = _breakpoints.Contains(_build.InstructionPointer);
+                    executed += cycles;
+                    BreakpointHit = _breakpoints.Contains(_build.InstructionPointer);
+                }
             }
 
             _totalCycles += executed;
