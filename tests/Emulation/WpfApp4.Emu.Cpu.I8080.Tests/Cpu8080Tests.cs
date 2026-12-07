@@ -195,6 +195,19 @@ public sealed class Cpu8080Tests
         Assert.Equal(1, cpu.GetRegister("PC"));
     }
 
+    [Fact]
+    public void Registers_ShouldReflectCurrentState_WhenReadAfterStep()
+    {
+        var (cpu, _) = Create([0x3C, 0x3C]); // INR A twice
+
+        cpu.Step();
+        Assert.Equal(1, cpu.Registers[0].Value);
+
+        cpu.Step();
+
+        Assert.Equal(2, cpu.Registers[0].Value);
+    }
+
     private static (Cpu8080 Cpu,CompiledMemoryMap Bus) Create(byte[] program,IPortBus? ports=null)
     {
         var bus=new MemoryMapBuilder().Ram(0,0x10000).Build();
