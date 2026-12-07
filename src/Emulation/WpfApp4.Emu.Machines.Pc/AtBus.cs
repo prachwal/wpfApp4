@@ -19,7 +19,7 @@ namespace WpfApp4.Emu.Machines.Pc;
 // perf-reviewed 2026-12-03: In/Out/Read/Write/Advance bez alokacji i bez LINQ; obsługa portów to switch wzorców (bez Dictionary/foreach na IReadOnlyList),
 // opcjonalne karty sprawdzane przez null; pamięć dense do 16 MiB, reszta w stronach 4 KiB alokowanych leniwie. Brak pomiaru przed/po (klasa nowa);
 // do zrobienia: benchmark Release z tą samą metodą co Cpu6502PerformanceTests, gdy AT dostanie własny test wydajności.
-public sealed class AtBus : IWideBus, IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAudioStreamSource, IPendingInterruptSource
+public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceAccessSync, IAudioStreamSource, IPendingInterruptSource
 {
     private const long MdaCharacterClockHz = 18_432 * 98;
     public const int MinRamBytes = 512 * 1024;
@@ -166,6 +166,9 @@ public sealed class AtBus : IWideBus, IBus, IWordPortBus, IDevice, IDeviceAccess
 
     public string Name => "IBM PC/AT 5170 bus";
     public int RamBytes => _ramBytes;
+    byte[] IDirectRamBus.DenseRam => _ram;
+    uint IDirectRamBus.LowRamEnd => 0xA0000u;
+    uint IDirectRamBus.HighRamStart => 0x100000u;
     public string MachineKey => _profileKey;
 
     public bool A20Enabled => (_systemControlPortA & 2) != 0 || KeyboardController.A20Enabled;

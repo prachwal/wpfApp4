@@ -140,6 +140,4 @@ public sealed partial class Cpu80386
         var errorCode = (ushort)((present ? 1 : 0) | (write ? 2 : 0) | (user ? 4 : 0));
         return new Cpu80386FaultException(14, "Brak dostępu do strony 80386.", errorCode);
     }
-
-    private uint ReadPhysicalDword(uint address) => _physicalBus.ReadDword(address);
 }

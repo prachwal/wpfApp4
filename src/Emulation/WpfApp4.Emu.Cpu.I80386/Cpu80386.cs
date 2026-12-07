@@ -35,6 +35,10 @@ public sealed partial class Cpu80386 : IDebuggableCpu, IInterruptible, IPicInter
     internal Cpu80386State State { get; private set; } = new();
     internal IBus Bus { get; }
     private readonly IWideBus _physicalBus;
+    private readonly IDirectRamBus? _directRamBus;
+    private readonly byte[]? _denseRam;
+    private readonly uint _lowRamEnd;
+    private readonly uint _highRamStart;
     // Bez stronicowania adres liniowy == fizyczny: pomijamy warstwę tłumaczenia na każdy bajt (gorąca ścieżka).
     private readonly IWideBus _pagedLinearBus;
     private readonly IWideBus _pagedSystemLinearBus;
@@ -55,6 +59,10 @@ public sealed partial class Cpu80386 : IDebuggableCpu, IInterruptible, IPicInter
         _baseOpcodeCycles = _is486 ? BaseOpcodeCycles486 : BaseOpcodeCycles;
         Bus = bus ?? throw new ArgumentNullException(nameof(bus));
         _physicalBus = bus as IWideBus ?? new FallbackWideBus(bus);
+        _directRamBus = bus as IDirectRamBus;
+        _denseRam = _directRamBus?.DenseRam;
+        _lowRamEnd = _directRamBus?.LowRamEnd ?? 0;
+        _highRamStart = _directRamBus?.HighRamStart ?? 0;
         _pagedLinearBus = new LinearMemoryBus(this);
         _pagedSystemLinearBus = new LinearMemoryBus(this, supervisor: true);
         Ports = ports ?? throw new ArgumentNullException(nameof(ports));

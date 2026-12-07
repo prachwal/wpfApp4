@@ -31,6 +31,14 @@ public interface IWideBus : IBus
     }
 }
 
+public interface IDirectRamBus : IWideBus
+{
+    byte[] DenseRam { get; }
+    uint LowRamEnd { get; }
+    uint HighRamStart { get; }
+    bool A20Enabled { get; }
+}
+
 /// <summary>
 /// Magistrala, która przed każdym dostępem do urządzenia (porty, pamięć wideo) woła <see cref="BeforeDeviceAccess"/>.
 /// Pozwala maszynie dosynchronizować urządzenia z taktami zebranymi w partię, zanim CPU zobaczy ich stan.
