@@ -134,7 +134,7 @@ public sealed partial class Cpu80386
 
     private uint CheckedAddress(Cpu80386SegmentRegister segment, uint offset, int width, bool write = false)
     {
-        var cache = State.SegmentCaches[(int)segment];
+        ref readonly var cache = ref State.SegmentCaches[(int)segment];
         if (cache.Valid && (cache.AccessRights & 0x1E) == 0x12)
         {
             if ((ulong)offset + (uint)((width >> 3) - 1) <= cache.Limit)
@@ -155,7 +155,7 @@ public sealed partial class Cpu80386
 
     private bool TryCheckedAddress(Cpu80386SegmentRegister segment, uint offset, int width, bool write, out uint linearAddress)
     {
-        var cache = State.SegmentCaches[(int)segment];
+        ref readonly var cache = ref State.SegmentCaches[(int)segment];
         if (cache.Valid && (cache.AccessRights & 0x1E) == 0x12)
         {
             if ((ulong)offset + (uint)((width >> 3) - 1) <= cache.Limit)

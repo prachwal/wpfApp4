@@ -287,8 +287,7 @@ public sealed partial class Cpu80386 : IDebuggableCpu, IInterruptible, IPicInter
     private void InvalidateTlbPage(uint linearAddress)
     {
         var linearPage = linearAddress >> 12;
-        if (_codeTlbLinearPage == linearPage)
-            _codeTlbGeneration = 0;
+        if (_codeTlbLinearPage == linearPage) _codeTlbGeneration = 0;
         var slot = (int)(linearPage & (TlbEntries - 1));
         if (_tlb[slot].Generation == _tlbGeneration && _tlb[slot].LinearPage == linearPage)
             _tlb[slot] = default;

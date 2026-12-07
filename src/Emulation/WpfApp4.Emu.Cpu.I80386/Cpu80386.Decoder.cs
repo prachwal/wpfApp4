@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using WpfApp4.Emu.Abstractions;
 
 namespace WpfApp4.Emu.Cpu.I80386;
@@ -80,18 +81,20 @@ internal struct Cpu80386Decoder
         uint codeBase,
         ulong maxOffset,
         uint startEip,
+        ulong offset,
         ushort opcode,
-        bool default32)
+        bool operandSize32,
+        bool addressSize32)
     {
         _state = state;
         _bus = bus;
         _codeBase = codeBase;
         _maxOffset = maxOffset;
-        _offset = (ulong)startEip + 1;
+        _offset = offset;
         StartEip = startEip;
         Opcode = opcode;
-        OperandSize32 = default32;
-        AddressSize32 = default32;
+        OperandSize32 = operandSize32;
+        AddressSize32 = addressSize32;
         SegmentOverride = Cpu80386SegmentRegister.None;
         RepeatPrefix = Cpu80386RepeatPrefix.None;
         LockPrefix = false;
@@ -303,6 +306,7 @@ internal struct Cpu80386Decoder
         ModRmReg = 0;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public byte ReadByte()
     {
         if (_offset > _maxOffset) ThrowFetchFault();
@@ -334,6 +338,7 @@ internal struct Cpu80386Decoder
         throw new Cpu80386DecodeFaultException(message, errorCode);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ushort ReadWord()
     {
         if (_offset + 1 <= _maxOffset)
@@ -346,6 +351,7 @@ internal struct Cpu80386Decoder
         return (ushort)(low | (ReadByte() << 8));
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public uint ReadDword()
     {
         if (_offset + 3 <= _maxOffset)

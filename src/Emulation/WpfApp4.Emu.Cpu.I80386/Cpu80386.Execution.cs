@@ -72,8 +72,11 @@ public sealed partial class Cpu80386
     [MethodImpl(MethodImplOptions.NoInlining)]
     private CpuStepResult StepSliceCore(int maxCycles)
     {
-        LastFaultVector = null;
-        LastFaultMessage = null;
+        if (LastFaultVector is not null)
+        {
+            LastFaultVector = null;
+            LastFaultMessage = null;
+        }
         IsInstructionSliceContinuation = false;
         _extraCycles = 0;
         var blockedInterrupt = _interruptShadow;
@@ -83,27 +86,30 @@ public sealed partial class Cpu80386
         var eflags = state.RawEflags;
         var suppressTrap = (eflags & 0x10000) != 0;
 
-        if (state.PendingNmi || (state.PendingMaskableInterrupt && (eflags & 0x200) != 0 && !blockedInterrupt))
+        if (state.PendingNmi || state.PendingMaskableInterrupt || state.Halted)
         {
-            _repeatContinuation = null;
-            var nmi = state.PendingNmi;
-            var vector = nmi ? (byte)2 : state.MaskableInterruptVector;
-            if (nmi) state.PendingNmi = false; else state.PendingMaskableInterrupt = false;
-            DeliverInterrupt(vector, state.EIP, software: false);
-            TotalCycles += 50;
-            ElapseCoprocessor(50);
-            return new(50, false);
+            if (state.PendingNmi || (state.PendingMaskableInterrupt && (eflags & 0x200) != 0 && !blockedInterrupt))
+            {
+                _repeatContinuation = null;
+                var nmi = state.PendingNmi;
+                var vector = nmi ? (byte)2 : state.MaskableInterruptVector;
+                if (nmi) state.PendingNmi = false; else state.PendingMaskableInterrupt = false;
+                DeliverInterrupt(vector, state.EIP, software: false);
+                TotalCycles += 50;
+                ElapseCoprocessor(50);
+                return new(50, false);
+            }
+            if (state.Halted)
+            {
+                _repeatContinuation = null;
+                var haltedCycles = maxCycles > 0 ? Math.Max(2, maxCycles & ~1) : 2;
+                TotalCycles += haltedCycles;
+                ElapseCoprocessor(haltedCycles);
+                return new(haltedCycles, true);
+            }
         }
-        if (state.Halted)
-        {
-            _repeatContinuation = null;
-            var haltedCycles = maxCycles > 0 ? Math.Max(2, maxCycles & ~1) : 2;
-            TotalCycles += haltedCycles;
-            ElapseCoprocessor(haltedCycles);
-            return new(haltedCycles, true);
-        }
-        // perf-reviewed 2026-12-06: 1-entry paged code-page cache + TryDecodeFromFirstByte avoids per-byte LinearMemoryBus/TLB
-        // translation and double-reading prefix bytes; measured V86 paged 20M cycles: 1143.5 ms -> 762.4 ms, non-paged: 651.8 ms -> 634.0 ms.
+        // perf-reviewed 2026-12-07: 1-entry paged code-page cache + 0x66 single-prefix fast-path + FPU idle skip + ref readonly segment cache + lean StepSliceCore;
+        // measured Pc486DX2 20M cycles (Release, best of 5): V86 paged 805.0 ms (37.6%) -> 623.9 ms (32.06 M cyc/s, 48.6%), non-paged 654.2 ms (46.3%) -> 572.4 ms (34.94 M cyc/s, 52.9%), 40 B.
         var pagingEnabled = (int)state.CR0 < 0;
         Cpu80386Decoder decoder;
         ref readonly var code = ref state.SegmentCaches[1];
@@ -147,8 +153,34 @@ public sealed partial class Cpu80386
                     fetchBase,
                     Math.Min((ulong)code.Limit, (ulong)startEip + 14UL),
                     startEip,
+                    (ulong)startEip + 1UL,
                     firstByte,
+                    default32,
                     default32);
+            }
+            else if (firstByte == 0x66 && (ulong)startEip + 1UL <= code.Limit)
+            {
+                var secondByte = fetchBus.Read(unchecked(fetchBase + startEip + 1u));
+                if (Cpu80386Decoder.IsSimpleOpcode(secondByte))
+                {
+                    var default32 = (state.CR0 & 1) != 0 && (eflags & 0x20000) == 0 && code.Default32Bit;
+                    decoder = new Cpu80386Decoder(
+                        state,
+                        fetchBus,
+                        fetchBase,
+                        Math.Min((ulong)code.Limit, (ulong)startEip + 14UL),
+                        startEip,
+                        (ulong)startEip + 2UL,
+                        secondByte,
+                        !default32,
+                        default32);
+                }
+                else if (!Cpu80386Decoder.TryDecodeFromFirstByte(
+                    state, fetchBus, fetchBase, code.Limit, code.Default32Bit, startEip, firstByte,
+                    out decoder, out var faultMessage, out var faultErrorCode))
+                {
+                    return HandleFault(13, faultMessage!, faultErrorCode);
+                }
             }
             else if (!Cpu80386Decoder.TryDecodeFromFirstByte(
                 state,
@@ -175,7 +207,7 @@ public sealed partial class Cpu80386
             return HandleFault(6, "LOCK bez operandu pamięciowego modyfikowanego przez instrukcję.", 0);
         if (!ExecuteControl(ref decoder, maxCycles))
             return HandleFault(_pendingFaultVector, _pendingFaultMessage!, _pendingFaultErrorCode);
-        var instructionCycles = InstructionCycles(in decoder) + _coprocessorCycles;
+        var instructionCycles = (decoder.Opcode < 0x100 ? _baseOpcodeCycles[decoder.Opcode] + _extraCycles : InstructionCycles(in decoder)) + _coprocessorCycles;
         if (suppressTrap) state.RawEflags &= ~0x10000u; // PRM 12.3: successful ordinary instructions clear RF.
         state.EIP = IsInstructionSliceContinuation ? decoder.StartEip : decoder.NextEip;
         if (IsInstructionSliceContinuation) _repeatContinuation = decoder.CaptureRepeatContinuation();
