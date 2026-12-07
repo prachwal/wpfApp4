@@ -16,7 +16,7 @@ public sealed partial class Cpu80386
     private bool IsUserPagingMode
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => (State.RawEflags & 0x20000u) != 0 || (!State.ProtectedModeEntryCplZero && (State.SegmentSelectors[1] & 3) == 3);
+        get => (State.SystemEflags & 0x20000u) != 0 || (!State.ProtectedModeEntryCplZero && (State.SegmentSelectors[1] & 3) == 3);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

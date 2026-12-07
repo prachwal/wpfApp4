@@ -3,7 +3,7 @@ namespace WpfApp4.Emu.Cpu.I80386;
 /// <summary>Protected-mode helpers used by 386 control-register transitions and far control transfers.</summary>
 public sealed partial class Cpu80386
 {
-    private byte CurrentPrivilegeLevel => (State.RawEflags & 0x20000) != 0 ? (byte)3 : State.ProtectedModeEntryCplZero ? (byte)0 : (byte)(State.SegmentSelectors[1] & 3);
+    private byte CurrentPrivilegeLevel => (State.SystemEflags & 0x20000) != 0 ? (byte)3 : State.ProtectedModeEntryCplZero ? (byte)0 : (byte)(State.SegmentSelectors[1] & 3);
     private static ushort SelectorErrorCode(ushort selector) => (ushort)(selector & 0xFFFC);
 
     private bool TryReadDescriptor(ushort selector, out Cpu80386SegmentCache cache, out byte type, out uint address,

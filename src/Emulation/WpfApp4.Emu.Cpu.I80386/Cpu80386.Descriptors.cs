@@ -201,7 +201,7 @@ public sealed partial class Cpu80386
     }
 
     /// <summary>Tryb chroniony właściwy: PE=1 i bez V86. SLDT/STR/LLDT/LTR/VERR/VERW/LAR/LSL/ARPL w trybie rzeczywistym i V86 zgłaszają #UD.</summary>
-    private bool InProtectedModeProper => (State.CR0 & 1) != 0 && (State.RawEflags & 0x20000) == 0;
+    private bool InProtectedModeProper => (State.CR0 & 1) != 0 && (State.SystemEflags & 0x20000) == 0;
 
     private void ExecuteAdjustRpl(ref Cpu80386Decoder decoder)
     {

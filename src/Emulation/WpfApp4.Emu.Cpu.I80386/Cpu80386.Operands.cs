@@ -12,11 +12,17 @@ internal class Cpu80386FaultException(byte vector, string message, ushort errorC
 
 public sealed partial class Cpu80386
 {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void RefreshA20()
+    {
+        if (_directRamBus is not null) _cachedA20Enabled = _directRamBus.A20Enabled;
+    }
+
     // perf-reviewed 2026-12-07: direct dense RAM accesses for physical data; best stage run real 639.6 -> 615.0 ms and V86 paged 701.8 -> 665.2 ms; final confirmation 639.6 -> 634.4 ms and 701.8 -> 673.0 ms, 40 B each.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool IsDirectRam(uint address, uint size) => _denseRam is { } ram
         && ((ulong)address + size <= _lowRamEnd && (ulong)address + size <= (uint)ram.Length
-            || (address >= _highRamStart && (ulong)address + size <= (uint)ram.Length && _directRamBus!.A20Enabled));
+            || (address >= _highRamStart && (ulong)address + size <= (uint)ram.Length && _cachedA20Enabled));
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private byte ReadPhysicalByte(uint address) => IsDirectRam(address, 1) ? _denseRam![address] : _physicalBus.Read(address);
@@ -80,6 +86,7 @@ public sealed partial class Cpu80386
         else _pagedSystemLinearBus.WriteDword(address, value);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static uint WidthMask(int width) => width == 32 ? uint.MaxValue : (1u << width) - 1;
     private static long Signed(uint value, int width) => width == 32 ? (int)value : width == 16 ? (short)value : (sbyte)value;
 
@@ -87,10 +94,12 @@ public sealed partial class Cpu80386
 
     private void SetGeneral(int index, uint value) => State.Gpr[index] = value;
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private uint ReadRegister(int index, int width) => width == 8
         ? (State.Gpr[index & 3] >> ((index & 4) << 1)) & 0xFF
         : State.Gpr[index] & WidthMask(width);
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void WriteRegister(int index, int width, uint value)
     {
         if (width == 8)
@@ -129,7 +138,7 @@ public sealed partial class Cpu80386
 
     private void LoadSegment(int segment, ushort selector)
     {
-        if ((State.CR0 & 1) == 0 || (State.EFLAGS & 0x20000) != 0)
+        if ((State.CR0 & 1) == 0 || (State.SystemEflags & 0x20000) != 0)
         {
             LoadRealSegment(segment, selector);
             if (_is486) _extraCycles += 2;
@@ -198,27 +207,30 @@ public sealed partial class Cpu80386
             }
             throw new Cpu80386FaultException(segment == Cpu80386SegmentRegister.SS ? (byte)12 : (byte)13, "Operand przekracza limit segmentu.");
         }
-        ValidateSegmentAddress(cache, segment, offset, width, write, (State.CR0 & 1) != 0 && (State.RawEflags & 0x20000) == 0);
+        ValidateSegmentAddress(cache, segment, offset, width, write, (State.CR0 & 1) != 0 && (State.SystemEflags & 0x20000) == 0);
         var linearAddress = unchecked(cache.Base + offset);
         if (!CheckAlignment(linearAddress, width))
             throw new Cpu80386FaultException(17, "Niewyrównany dostęp do pamięci (#AC).", 0);
         return linearAddress;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool TryCheckedAddress(Cpu80386SegmentRegister segment, uint offset, int width, bool write, out uint linearAddress)
     {
         ref readonly var cache = ref State.SegmentCaches[(int)segment];
-        if (cache.Valid && (cache.AccessRights & 0x1E) == 0x12)
+        if (cache.Valid && (cache.AccessRights & 0x1E) == 0x12 && (ulong)offset + (uint)((width >> 3) - 1) <= cache.Limit)
         {
-            if ((ulong)offset + (uint)((width >> 3) - 1) <= cache.Limit)
-            {
-                linearAddress = unchecked(cache.Base + offset);
-                return CheckAlignment(linearAddress, width);
-            }
-            linearAddress = 0;
-            return SetPendingFault(segment == Cpu80386SegmentRegister.SS ? (byte)12 : (byte)13, "Operand przekracza limit segmentu.");
+            linearAddress = unchecked(cache.Base + offset);
+            return (!_is486 || (State.CR0 & 0x40000u) == 0) || CheckAlignmentSlow(linearAddress, width);
         }
-        var protectedMode = (State.CR0 & 1) != 0 && (State.RawEflags & 0x20000) == 0;
+        return TryCheckedAddressSlow(segment, offset, width, write, out linearAddress);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private bool TryCheckedAddressSlow(Cpu80386SegmentRegister segment, uint offset, int width, bool write, out uint linearAddress)
+    {
+        ref readonly var cache = ref State.SegmentCaches[(int)segment];
+        var protectedMode = (State.CR0 & 1) != 0 && (State.SystemEflags & 0x20000) == 0;
         var vector = segment == Cpu80386SegmentRegister.SS ? (byte)12 : (byte)13;
         if (!cache.Valid)
         {
@@ -247,7 +259,7 @@ public sealed partial class Cpu80386
     }
 
     private bool AlignmentCheckEnabled => _is486 && (State.CR0 & 0x40000u) != 0
-        && (State.RawEflags & 0x40000u) != 0 && CurrentPrivilegeLevel == 3;
+        && (State.SystemEflags & 0x40000u) != 0 && CurrentPrivilegeLevel == 3;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool CheckAlignment(uint linearAddress, int width)
@@ -259,7 +271,7 @@ public sealed partial class Cpu80386
     [MethodImpl(MethodImplOptions.NoInlining)]
     private bool CheckAlignmentSlow(uint linearAddress, int width)
     {
-        if ((State.RawEflags & 0x40000u) == 0 || CurrentPrivilegeLevel != 3) return true;
+        if ((State.SystemEflags & 0x40000u) == 0 || CurrentPrivilegeLevel != 3) return true;
         var mask = width switch
         {
             16 => 1u,
@@ -291,8 +303,19 @@ public sealed partial class Cpu80386
             throw new Cpu80386FaultException(vector, "Operand przekracza limit segmentu.");
     }
 
-    private uint StackAddressMask => (State.CR0 & 1) != 0 && State.SsCache.Default32Bit ? uint.MaxValue : 0xFFFFu;
-    private uint StackPointer => StackAddressMask == uint.MaxValue ? State.Gpr[4] : (ushort)State.Gpr[4];
+    private uint StackAddressMask
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => (State.CR0 & 1) != 0 && State.SsCache.Default32Bit ? uint.MaxValue : 0xFFFFu;
+    }
+
+    private uint StackPointer
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => StackAddressMask == uint.MaxValue ? State.Gpr[4] : (ushort)State.Gpr[4];
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void SetStackPointer(uint value)
     {
         if (StackAddressMask == uint.MaxValue) State.Gpr[4] = value;
@@ -300,65 +323,61 @@ public sealed partial class Cpu80386
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private uint ReadLinear(uint address, int width)
-    {
-        if ((int)State.CR0 < 0) return ReadLinearPaged(address, width);
-        return width switch
-        {
-            8 => ReadPhysicalByte(address),
-            16 => ReadPhysicalWord(address),
-            _ => ReadPhysicalDword(address)
-        };
-    }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private uint ReadLinearPaged(uint address, int width) => width switch
-    {
-        8 => ReadPhysicalByte(TranslateLinearReadPaged(address, supervisor: false)),
-        16 => (address & 0xFFFu) <= 0xFFEu
-            ? ReadPhysicalWord(TranslateLinearReadPaged(address, supervisor: false))
-            : _pagedLinearBus.ReadWord(address),
-        _ => (address & 0xFFFu) <= 0xFFCu
-            ? ReadPhysicalDword(TranslateLinearReadPaged(address, supervisor: false))
-            : _pagedLinearBus.ReadDword(address)
-    };
+    private byte ReadLinearByte(uint address)
+        => ReadPhysicalByte((int)State.CR0 >= 0 ? address : TranslateLinearReadPaged(address, supervisor: false));
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void WriteLinear(uint address, int width, uint value)
+    private ushort ReadLinearWord(uint address)
     {
-        if ((int)State.CR0 < 0)
-        {
-            WriteLinearPaged(address, width, value);
-            return;
-        }
-        switch (width)
-        {
-            case 8: WritePhysicalByte(address, (byte)value); break;
-            case 16: WritePhysicalWord(address, (ushort)value); break;
-            default: WritePhysicalDword(address, value); break;
-        }
+        if ((int)State.CR0 >= 0) return ReadPhysicalWord(address);
+        return (address & 0xFFFu) <= 0xFFEu
+            ? ReadPhysicalWord(TranslateLinearReadPaged(address, supervisor: false))
+            : _pagedLinearBus.ReadWord(address);
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private void WriteLinearPaged(uint address, int width, uint value)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private uint ReadLinearDword(uint address)
+    {
+        if ((int)State.CR0 >= 0) return ReadPhysicalDword(address);
+        return (address & 0xFFFu) <= 0xFFCu
+            ? ReadPhysicalDword(TranslateLinearReadPaged(address, supervisor: false))
+            : _pagedLinearBus.ReadDword(address);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void WriteLinearByte(uint address, byte value)
+        => WritePhysicalByte((int)State.CR0 >= 0 ? address : TranslateLinearWritePaged(address, supervisor: false), value);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void WriteLinearWord(uint address, ushort value)
+    {
+        if ((int)State.CR0 >= 0) { WritePhysicalWord(address, value); return; }
+        if ((address & 0xFFFu) <= 0xFFEu) WritePhysicalWord(TranslateLinearWritePaged(address, supervisor: false), value);
+        else _pagedLinearBus.WriteWord(address, value);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void WriteLinearDword(uint address, uint value)
+    {
+        if ((int)State.CR0 >= 0) { WritePhysicalDword(address, value); return; }
+        if ((address & 0xFFFu) <= 0xFFCu) WritePhysicalDword(TranslateLinearWritePaged(address, supervisor: false), value);
+        else _pagedLinearBus.WriteDword(address, value);
+    }
+
+    private uint ReadLinear(uint address, int width) => width switch
+    {
+        8 => ReadLinearByte(address),
+        16 => ReadLinearWord(address),
+        _ => ReadLinearDword(address)
+    };
+
+    private void WriteLinear(uint address, int width, uint value)
     {
         switch (width)
         {
-            case 8:
-                WritePhysicalByte(TranslateLinearWritePaged(address, supervisor: false), (byte)value);
-                break;
-            case 16:
-                if ((address & 0xFFFu) <= 0xFFEu)
-                    WritePhysicalWord(TranslateLinearWritePaged(address, supervisor: false), (ushort)value);
-                else
-                    _pagedLinearBus.WriteWord(address, (ushort)value);
-                break;
-            default:
-                if ((address & 0xFFFu) <= 0xFFCu)
-                    WritePhysicalDword(TranslateLinearWritePaged(address, supervisor: false), value);
-                else
-                    _pagedLinearBus.WriteDword(address, value);
-                break;
+            case 8: WriteLinearByte(address, (byte)value); break;
+            case 16: WriteLinearWord(address, (ushort)value); break;
+            default: WriteLinearDword(address, value); break;
         }
     }
 
@@ -449,13 +468,19 @@ public sealed partial class Cpu80386
 
     private void OutputCore(ushort port, int width, uint value)
     {
-        if (width == 8) { Ports.Out(port, (byte)value); return; }
-        if (_wordPorts is not null)
+        if (width == 8)
+        {
+            Ports.Out(port, (byte)value);
+        }
+        else if (_wordPorts is not null)
         {
             _wordPorts.OutWord(port, (ushort)value);
             if (width == 32) _wordPorts.OutWord(unchecked((ushort)(port + 2)), (ushort)(value >> 16));
-            return;
         }
-        for (var i = 0; i < width / 8; i++) Ports.Out(unchecked((ushort)(port + i)), (byte)(value >> (8 * i)));
+        else
+        {
+            for (var i = 0; i < width / 8; i++) Ports.Out(unchecked((ushort)(port + i)), (byte)(value >> (8 * i)));
+        }
+        RefreshA20();
     }
 }

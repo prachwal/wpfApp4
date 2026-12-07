@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace WpfApp4.Emu.Cpu.I80386;
 
@@ -6,7 +7,19 @@ namespace WpfApp4.Emu.Cpu.I80386;
 public sealed partial class Cpu80386
 {
     private const uint CarryFlag = 1, ParityFlag = 4, AuxiliaryFlag = 0x10, ZeroFlag = 0x40, SignFlag = 0x80, OverflowFlag = 0x800;
-    private bool Flag(uint flag) => (State.RawEflags & flag) != 0;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool Flag(uint flag) => flag switch
+    {
+        CarryFlag => State.GetCarryFlag(),
+        ZeroFlag => State.GetZeroFlag(),
+        SignFlag => State.GetSignFlag(),
+        OverflowFlag => State.GetOverflowFlag(),
+        ParityFlag => State.GetParityFlag(),
+        AuxiliaryFlag => State.GetAuxiliaryFlag(),
+        _ => (State.SystemEflags & flag) != 0
+    };
+
     private void SetFlag(uint flag, bool value) => State.RawEflags = value ? State.RawEflags | flag : State.RawEflags & ~flag;
 
     private void SetResultFlags(uint result, int width)
@@ -22,58 +35,57 @@ public sealed partial class Cpu80386
     private uint Alu(int operation, uint left, uint right, int width)
     {
         var mask = WidthMask(width);
-        var sign = 1u << (width - 1);
+        left &= mask;
+        right &= mask;
+        var shift = (byte)(32 - width);
         uint result;
-        var flags = State.RawEflags;
-        if (operation is 1 or 4 or 6)
+        switch (operation)
         {
-            result = operation == 1 ? left | right : operation == 4 ? left & right : left ^ right;
-            flags &= ~(CarryFlag | OverflowFlag);
-            // AF is undefined for logical operations, so it is preserved.
-        }
-        else
-        {
-            var carry = (operation is 2 or 3) && (flags & CarryFlag) != 0 ? 1u : 0u;
-            bool cf, of;
-            if (operation is 0 or 2)
+            case 0: // ADD
+                result = unchecked(left + right) & mask;
+                State.SetLazyAdd(left, right, result, shift);
+                return result;
+            case 1: // OR
+                result = left | right;
+                State.SetLazyLogic(result, shift);
+                return result;
+            case 2: // ADC
             {
-                var raw = (ulong)left + right + carry;
-                result = (uint)(raw & mask);
-                cf = raw > mask;
-                of = (~(left ^ right) & (left ^ result) & sign) != 0;
+                var carry = State.GetCarryFlag() ? 1u : 0u;
+                result = unchecked(left + right + carry) & mask;
+                if (carry == 0) State.SetLazyAdd(left, right, result, shift);
+                else State.SetLazyAdc1(left, right, result, shift);
+                return result;
             }
-            else
+            case 3: // SBB
             {
+                var carry = State.GetCarryFlag() ? 1u : 0u;
                 result = unchecked(left - right - carry) & mask;
-                cf = (ulong)left < (ulong)right + carry;
-                of = ((left ^ right) & (left ^ result) & sign) != 0;
+                if (carry == 0) State.SetLazySub(left, right, result, shift);
+                else State.SetLazySbb1(left, right, result, shift);
+                return result;
             }
-            flags &= ~(CarryFlag | OverflowFlag | AuxiliaryFlag);
-            if (cf) flags |= CarryFlag;
-            if (of) flags |= OverflowFlag;
-            if (((left ^ right ^ result) & 0x10) != 0) flags |= AuxiliaryFlag;
+            case 4: // AND
+                result = left & right;
+                State.SetLazyLogic(result, shift);
+                return result;
+            case 6: // XOR
+                result = left ^ right;
+                State.SetLazyLogic(result, shift);
+                return result;
+            default: // SUB (5) or CMP (7)
+                result = unchecked(left - right) & mask;
+                State.SetLazySub(left, right, result, shift);
+                return result;
         }
-        result &= mask;
-        flags &= ~(SignFlag | ZeroFlag | ParityFlag);
-        if ((result & sign) != 0) flags |= SignFlag;
-        if (result == 0) flags |= ZeroFlag;
-        if ((BitOperations.PopCount(result & 0xFF) & 1) == 0) flags |= ParityFlag;
-        State.RawEflags = flags;
-        return result;
     }
 
     private uint Increment(uint value, int width, bool decrement)
     {
         var mask = WidthMask(width);
-        var sign = 1u << (width - 1);
+        value &= mask;
         var result = (decrement ? unchecked(value - 1) : unchecked(value + 1)) & mask;
-        var flags = State.RawEflags & ~(OverflowFlag | AuxiliaryFlag | SignFlag | ZeroFlag | ParityFlag);
-        if ((decrement ? value : result) == sign) flags |= OverflowFlag;
-        if (((value ^ 1 ^ result) & 0x10) != 0) flags |= AuxiliaryFlag;
-        if ((result & sign) != 0) flags |= SignFlag;
-        if (result == 0) flags |= ZeroFlag;
-        if ((BitOperations.PopCount(result & 0xFF) & 1) == 0) flags |= ParityFlag;
-        State.RawEflags = flags;
+        State.SetLazyIncDec(value, result, (byte)(32 - width), decrement ? LazyFlagOp.Dec : LazyFlagOp.Inc);
         return result;
     }
 
@@ -125,9 +137,15 @@ public sealed partial class Cpu80386
     {
         count &= 31;
         if (count == 0) return value;
+        var result = ComputeShift(operation, value, width, count, State.RawEflags, out var flags);
+        State.RawEflags = flags;
+        return result;
+    }
+
+    private static uint ComputeShift(int operation, uint value, int width, int count, uint flags, out uint updatedFlags)
+    {
         var mask = WidthMask(width);
         var sign = 1u << (width - 1);
-        var flags = State.RawEflags;
         var carry = (flags & CarryFlag) != 0;
         uint result;
         switch (operation)
@@ -232,7 +250,7 @@ public sealed partial class Cpu80386
             };
             flags = overflow ? flags | OverflowFlag : flags & ~OverflowFlag;
         }
-        State.RawEflags = flags;
+        updatedFlags = flags;
         return result;
     }
 }

@@ -143,7 +143,7 @@ public sealed partial class Cpu80386
     {
         if ((State.CR0 & 1) == 0) return true;
         // V86 (VM=1): IOPL nie zwalnia z bitmapy I/O w TSS.
-        if ((State.RawEflags & 0x20000) == 0 && CurrentPrivilegeLevel <= ((State.RawEflags >> 12) & 3)) return true;
+        if ((State.SystemEflags & 0x20000) == 0 && CurrentPrivilegeLevel <= ((State.SystemEflags >> 12) & 3)) return true;
         if (!State.TrCache.Valid || State.IoMapBase > State.TrCache.Limit)
             return SetPendingFault(13, "Brak mapy uprawnień I/O.");
         var bytes = width >> 3;

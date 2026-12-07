@@ -1,4 +1,19 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
+
 namespace WpfApp4.Emu.Cpu.I80386;
+
+internal enum LazyFlagOp : byte
+{
+    None = 0,
+    Logic = 1,
+    Add = 2,
+    Adc1 = 3,
+    Sub = 4,
+    Sbb1 = 5,
+    Inc = 6,
+    Dec = 7
+}
 
 /// <summary>Hidden segment state; Limit is the effective byte limit, including descriptor granularity.</summary>
 public readonly record struct Cpu80386SegmentCache(
@@ -40,12 +55,275 @@ public sealed class Cpu80386State
     public byte DL { get => (byte)Gpr[2]; set => Gpr[2] = (Gpr[2] & 0xFFFFFF00) | value; }
     public byte DH { get => (byte)(Gpr[2] >> 8); set => Gpr[2] = (Gpr[2] & 0xFFFF00FF) | ((uint)value << 8); }
 
+    // perf-reviewed 2026-12-07: width-agnostic Lazy Flags (_lazyFlagOp/_lazyShift/_lazyLeft/_lazyRight/_lazyResult) + disjoint SystemEflags;
+    // combined with Pre-Decode Cache: Pc486DX2 20M cycles 653.4 -> 264.2 ms (114.7%) & V86 paged 669.6 -> 274.7 ms (110.3%), Cpu80386 Step 175.1 -> 165.5 ms (0 B).
+    internal const uint CarryFlag = 1u;
+    internal const uint ParityFlag = 4u;
+    internal const uint AuxiliaryFlag = 0x10u;
+    internal const uint ZeroFlag = 0x40u;
+    internal const uint SignFlag = 0x80u;
+    internal const uint OverflowFlag = 0x800u;
+    internal const uint StatusFlagsMask = CarryFlag | ParityFlag | AuxiliaryFlag | ZeroFlag | SignFlag | OverflowFlag;
+
     private uint _eflags = 2;
+    internal LazyFlagOp _lazyFlagOp;
+    internal byte _lazyShift;
+    internal uint _lazyLeft;
+    internal uint _lazyRight;
+    internal uint _lazyResult;
+
     internal uint EflagsMask { get; set; } = 0x00037FD5u;
-    internal uint RawEflags { get => _eflags; set => _eflags = value; }
+
+    internal uint SystemEflags
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => _eflags;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void SetSystemFlags(uint bits) => _eflags |= bits;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void ClearSystemFlags(uint bits) => _eflags &= ~bits;
+
+    internal uint RawEflags
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => _lazyFlagOp == LazyFlagOp.None ? _eflags : MaterializeFlags();
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        set
+        {
+            _eflags = value;
+            _lazyFlagOp = LazyFlagOp.None;
+        }
+    }
+
     // Intel 80386 PRM 2.3.4/4.1.1: RF/VM are present; AC/ID and other reserved bits are not.
-    public uint EFLAGS { get => _eflags; set => _eflags = (value & EflagsMask) | 2; }
-    public ushort Flags { get => (ushort)_eflags; set => EFLAGS = (_eflags & 0xFFFF0000) | value; }
+    public uint EFLAGS
+    {
+        get => RawEflags;
+        set
+        {
+            _eflags = (value & EflagsMask) | 2u;
+            _lazyFlagOp = LazyFlagOp.None;
+        }
+    }
+
+    public ushort Flags
+    {
+        get => (ushort)RawEflags;
+        set => EFLAGS = (RawEflags & 0xFFFF0000u) | value;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal uint MaterializeFlags()
+    {
+        var op = _lazyFlagOp;
+        var shift = _lazyShift;
+        var left = _lazyLeft;
+        var right = _lazyRight;
+        var result = _lazyResult;
+        var flags = _eflags;
+        if (op == LazyFlagOp.Logic)
+        {
+            flags &= ~(CarryFlag | OverflowFlag | SignFlag | ZeroFlag | ParityFlag);
+        }
+        else if (op >= LazyFlagOp.Inc)
+        {
+            flags &= ~(OverflowFlag | AuxiliaryFlag | SignFlag | ZeroFlag | ParityFlag);
+            if (((op == LazyFlagOp.Dec ? left : result) << shift) == 0x80000000u) flags |= OverflowFlag;
+            if (((left ^ 1u ^ result) & 0x10u) != 0) flags |= AuxiliaryFlag;
+        }
+        else
+        {
+            flags &= ~StatusFlagsMask;
+            bool cf, of;
+            if (op <= LazyFlagOp.Adc1)
+            {
+                cf = op == LazyFlagOp.Add ? result < left : result <= left;
+                of = (int)((~(left ^ right) & (left ^ result)) << shift) < 0;
+            }
+            else
+            {
+                cf = op == LazyFlagOp.Sub ? left < right : left <= right;
+                of = (int)(((left ^ right) & (left ^ result)) << shift) < 0;
+            }
+            if (cf) flags |= CarryFlag;
+            if (of) flags |= OverflowFlag;
+            if (((left ^ right ^ result) & 0x10u) != 0) flags |= AuxiliaryFlag;
+        }
+        if ((int)(result << shift) < 0) flags |= SignFlag;
+        if (result == 0) flags |= ZeroFlag;
+        if ((BitOperations.PopCount(result & 0xFFu) & 1) == 0) flags |= ParityFlag;
+        _eflags = flags;
+        _lazyFlagOp = LazyFlagOp.None;
+        return flags;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void SetLazyAdd(uint left, uint right, uint result, byte shift)
+    {
+        _lazyLeft = left;
+        _lazyRight = right;
+        _lazyResult = result;
+        _lazyShift = shift;
+        _lazyFlagOp = LazyFlagOp.Add;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void SetLazyAdc1(uint left, uint right, uint result, byte shift)
+    {
+        _lazyLeft = left;
+        _lazyRight = right;
+        _lazyResult = result;
+        _lazyShift = shift;
+        _lazyFlagOp = LazyFlagOp.Adc1;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void SetLazySub(uint left, uint right, uint result, byte shift)
+    {
+        _lazyLeft = left;
+        _lazyRight = right;
+        _lazyResult = result;
+        _lazyShift = shift;
+        _lazyFlagOp = LazyFlagOp.Sub;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void SetLazySbb1(uint left, uint right, uint result, byte shift)
+    {
+        _lazyLeft = left;
+        _lazyRight = right;
+        _lazyResult = result;
+        _lazyShift = shift;
+        _lazyFlagOp = LazyFlagOp.Sbb1;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void SetLazyLogic(uint result, byte shift)
+    {
+        if (_lazyFlagOp >= LazyFlagOp.Add)
+            _eflags = (_eflags & ~AuxiliaryFlag) | ((_lazyLeft ^ _lazyRight ^ _lazyResult) & AuxiliaryFlag);
+        _lazyResult = result;
+        _lazyShift = shift;
+        _lazyFlagOp = LazyFlagOp.Logic;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void SetLazyIncDec(uint value, uint result, byte shift, LazyFlagOp op)
+    {
+        if (_lazyFlagOp is not LazyFlagOp.None and < LazyFlagOp.Inc)
+            _eflags = GetCarryFlag() ? (_eflags | CarryFlag) : (_eflags & ~CarryFlag);
+        _lazyLeft = value;
+        _lazyRight = 1u;
+        _lazyResult = result;
+        _lazyShift = shift;
+        _lazyFlagOp = op;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal bool GetZeroFlag() => _lazyFlagOp != LazyFlagOp.None ? _lazyResult == 0 : (_eflags & ZeroFlag) != 0;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal bool GetSignFlag() => _lazyFlagOp != LazyFlagOp.None ? (int)(_lazyResult << _lazyShift) < 0 : (_eflags & SignFlag) != 0;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal bool GetCarryFlag() => _lazyFlagOp switch
+    {
+        LazyFlagOp.None or LazyFlagOp.Inc or LazyFlagOp.Dec => (_eflags & CarryFlag) != 0,
+        LazyFlagOp.Logic => false,
+        LazyFlagOp.Add => _lazyResult < _lazyLeft,
+        LazyFlagOp.Sub => _lazyLeft < _lazyRight,
+        LazyFlagOp.Adc1 => _lazyResult <= _lazyLeft,
+        _ => _lazyLeft <= _lazyRight
+    };
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal bool GetOverflowFlag() => _lazyFlagOp switch
+    {
+        LazyFlagOp.None => (_eflags & OverflowFlag) != 0,
+        LazyFlagOp.Logic => false,
+        LazyFlagOp.Add or LazyFlagOp.Adc1 => (int)((~(_lazyLeft ^ _lazyRight) & (_lazyLeft ^ _lazyResult)) << _lazyShift) < 0,
+        LazyFlagOp.Sub or LazyFlagOp.Sbb1 => (int)(((_lazyLeft ^ _lazyRight) & (_lazyLeft ^ _lazyResult)) << _lazyShift) < 0,
+        LazyFlagOp.Inc => (_lazyResult << _lazyShift) == 0x80000000u,
+        _ => (_lazyLeft << _lazyShift) == 0x80000000u
+    };
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal bool GetParityFlag() => _lazyFlagOp != LazyFlagOp.None
+        ? (BitOperations.PopCount(_lazyResult & 0xFFu) & 1) == 0
+        : (_eflags & ParityFlag) != 0;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal bool GetAuxiliaryFlag() => _lazyFlagOp >= LazyFlagOp.Add
+        ? ((_lazyLeft ^ _lazyRight ^ _lazyResult) & AuxiliaryFlag) != 0
+        : (_eflags & AuxiliaryFlag) != 0;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void SetCarryFlag(bool value)
+    {
+        if (_lazyFlagOp is LazyFlagOp.None or LazyFlagOp.Inc or LazyFlagOp.Dec)
+        {
+            if (value) _eflags |= CarryFlag;
+            else _eflags &= ~CarryFlag;
+            return;
+        }
+        var flags = MaterializeFlags();
+        _eflags = value ? flags | CarryFlag : flags & ~CarryFlag;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void ToggleCarryFlag()
+    {
+        if (_lazyFlagOp is LazyFlagOp.None or LazyFlagOp.Inc or LazyFlagOp.Dec)
+        {
+            _eflags ^= CarryFlag;
+            return;
+        }
+        var flags = MaterializeFlags();
+        _eflags = flags ^ CarryFlag;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal bool EvaluateCondition(int condition)
+    {
+        if (condition == 4) return GetZeroFlag();
+        if (condition == 5) return !GetZeroFlag();
+        if (_lazyFlagOp == LazyFlagOp.Sub)
+        {
+            switch (condition)
+            {
+                case 2: return _lazyLeft < _lazyRight;
+                case 3: return _lazyLeft >= _lazyRight;
+                case 6: return _lazyLeft <= _lazyRight;
+                case 7: return _lazyLeft > _lazyRight;
+                case 8: return (int)(_lazyResult << _lazyShift) < 0;
+                case 9: return (int)(_lazyResult << _lazyShift) >= 0;
+                case 12: return (int)(_lazyLeft << _lazyShift) < (int)(_lazyRight << _lazyShift);
+                case 13: return (int)(_lazyLeft << _lazyShift) >= (int)(_lazyRight << _lazyShift);
+                case 14: return (int)(_lazyLeft << _lazyShift) <= (int)(_lazyRight << _lazyShift);
+                case 15: return (int)(_lazyLeft << _lazyShift) > (int)(_lazyRight << _lazyShift);
+            }
+        }
+        return condition switch
+        {
+            0 => GetOverflowFlag(),
+            1 => !GetOverflowFlag(),
+            2 => GetCarryFlag(),
+            3 => !GetCarryFlag(),
+            6 => GetCarryFlag() || GetZeroFlag(),
+            7 => !GetCarryFlag() && !GetZeroFlag(),
+            8 => GetSignFlag(),
+            9 => !GetSignFlag(),
+            10 => GetParityFlag(),
+            11 => !GetParityFlag(),
+            12 => GetSignFlag() != GetOverflowFlag(),
+            13 => GetSignFlag() == GetOverflowFlag(),
+            14 => GetZeroFlag() || GetSignFlag() != GetOverflowFlag(),
+            _ => !GetZeroFlag() && GetSignFlag() == GetOverflowFlag()
+        };
+    }
 
     public ushort CS { get => SegmentSelectors[1]; set => SegmentSelectors[1] = value; }
     public ushort DS { get => SegmentSelectors[3]; set => SegmentSelectors[3] = value; }

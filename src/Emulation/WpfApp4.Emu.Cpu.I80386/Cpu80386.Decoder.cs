@@ -143,7 +143,7 @@ internal struct Cpu80386Decoder
         var offset = (ulong)startEip + 1UL;
         var maxOffset = Math.Min((ulong)codeLimit, (ulong)startEip + 14UL);
         // PRM 17.1: real/V86 defaults are 16-bit; protected-mode defaults come from CS.D.
-        var default32 = (state.CR0 & 1) != 0 && (state.RawEflags & 0x20000) == 0 && codeDefault32Bit;
+        var default32 = (state.CR0 & 1) != 0 && (state.SystemEflags & 0x20000) == 0 && codeDefault32Bit;
         var operandSize32 = default32;
         var addressSize32 = default32;
         var segmentOverride = Cpu80386SegmentRegister.None;
@@ -229,7 +229,7 @@ internal struct Cpu80386Decoder
         var maxOffset = Math.Min((ulong)code.Limit, offset + 14UL);
         var codeBase = code.Base;
         // PRM 17.1: real/V86 defaults are 16-bit; protected-mode defaults come from CS.D.
-        var default32 = (state.CR0 & 1) != 0 && (state.RawEflags & 0x20000) == 0 && code.Default32Bit;
+        var default32 = (state.CR0 & 1) != 0 && (state.SystemEflags & 0x20000) == 0 && code.Default32Bit;
         var operandSize32 = default32;
         var addressSize32 = default32;
         var segmentOverride = Cpu80386SegmentRegister.None;

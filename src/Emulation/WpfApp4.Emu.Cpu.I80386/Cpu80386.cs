@@ -33,6 +33,7 @@ public sealed partial class Cpu80386 : IDebuggableCpu, IInterruptible, IPicInter
     private bool _cachedPhysCodeA20;
     private byte[]? _cachedCodeBuffer;
     private int _cachedCodePageOffset;
+    private bool _cachedA20Enabled = true;
     private bool _interruptShadow;
     private bool _setsInterruptShadow;
     private Cpu80386RepeatContinuation? _repeatContinuation;
@@ -175,8 +176,10 @@ public sealed partial class Cpu80386 : IDebuggableCpu, IInterruptible, IPicInter
         _pendingNativeFpuError = false;
         if (_is486 || _coprocessor is Fpu80387) State.CR0 |= 0x10;
         FlushTlb();
+        Array.Clear(_decodeCache);
         _cachedPhysCodePage = uint.MaxValue;
         _cachedCodeBuffer = null;
+        RefreshA20();
         _interruptShadow = _setsInterruptShadow = false;
         _repeatContinuation = null;
         IsInstructionSliceContinuation = false;
@@ -193,7 +196,7 @@ public sealed partial class Cpu80386 : IDebuggableCpu, IInterruptible, IPicInter
         if (asserted) State.MaskableInterruptVector = InterruptVector;
     }
 
-    public bool CanAcceptMaskableInterrupt => (State.EFLAGS & 0x200) != 0
+    public bool CanAcceptMaskableInterrupt => (State.SystemEflags & 0x200) != 0
         && !_interruptShadow && !State.PendingNmi && !State.PendingMaskableInterrupt;
 
     public void RaiseMaskableInterrupt(byte vector)

@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace WpfApp4.Emu.Cpu.I80386;
 
@@ -225,7 +226,7 @@ public sealed partial class Cpu80386
             {
                 var operand = decoder.DecodeModRm();
                 if (operand.IsRegister) throw new Cpu80386FaultException(6, "LSS/LFS/LGS wymaga operandu pamięciowego.");
-                var wrapsAlignedPointer = ((State.CR0 & 1) == 0 || (State.EFLAGS & 0x20000) != 0)
+                var wrapsAlignedPointer = ((State.CR0 & 1) == 0 || (State.SystemEflags & 0x20000) != 0)
                     && WrapsRealModeFarPointer(decoder.AddressSize32, operand.Offset, width);
                 if (!wrapsAlignedPointer) CheckedAddress(operand.Segment, operand.Offset, width + 16);
                 var offset = wrapsAlignedPointer
@@ -253,16 +254,6 @@ public sealed partial class Cpu80386
         }
     }
 
-    private bool Condition(int condition) => condition switch
-    {
-        0 => Flag(OverflowFlag), 1 => !Flag(OverflowFlag),
-        2 => Flag(CarryFlag), 3 => !Flag(CarryFlag),
-        4 => Flag(ZeroFlag), 5 => !Flag(ZeroFlag),
-        6 => Flag(CarryFlag) || Flag(ZeroFlag), 7 => !Flag(CarryFlag) && !Flag(ZeroFlag),
-        8 => Flag(SignFlag), 9 => !Flag(SignFlag),
-        10 => Flag(ParityFlag), 11 => !Flag(ParityFlag),
-        12 => Flag(SignFlag) != Flag(OverflowFlag), 13 => Flag(SignFlag) == Flag(OverflowFlag),
-        14 => Flag(ZeroFlag) || Flag(SignFlag) != Flag(OverflowFlag),
-        _ => !Flag(ZeroFlag) && Flag(SignFlag) == Flag(OverflowFlag)
-    };
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool Condition(int condition) => State.EvaluateCondition(condition);
 }

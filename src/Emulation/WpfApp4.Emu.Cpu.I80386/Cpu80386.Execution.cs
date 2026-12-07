@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 using WpfApp4.Emu.Abstractions;
 
@@ -36,26 +37,142 @@ public sealed partial class Cpu80386
         }
     }
 
+    // perf-reviewed 2026-12-07: 8192-entry 32-byte Direct-Mapped Pre-Decode Cache (64-bit RawBytes & ModeTag validation, hoisted mode invariants + active code-page buffer in StepBatch) + width-agnostic Lazy Flags + cached _cachedA20Enabled;
+    // measured Pc486DX2 20M cycles @ 66 MHz (Release, best of 5): 32-bit RAM loop 653.4 ms (30.61 M cyc/s, 46.4%) -> 264.2 ms (75.71 M cyc/s, 114.7%, 40 B), V86 paged 669.6 ms (29.87 M cyc/s, 45.3%) -> 274.7 ms (72.79 M cyc/s, 110.3%, 40 B); Cpu80386 Step 175.1 -> 165.5 ms (0 B), Cpu80486 BSWAP Step 172.4 -> 159.1 ms (0 B).
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public int StepBatch(int maxCycles, out bool halted)
     {
         var cycles = 0;
         var state = State;
+        if (LastFaultVector is not null)
+        {
+            LastFaultVector = null;
+            LastFaultMessage = null;
+        }
+        RefreshA20();
+        var activeLinearPage = uint.MaxValue;
+        byte[]? activePageBuf = null;
+        var activePageOffset = 0;
+        uint activePhysPage = 0;
+        uint csBase = 0;
+        uint csLimit = 0;
+        byte modeTag = 0;
+        var pagingEnabled = false;
+        var canRunFast = false;
+
+        void RefreshFastMode()
+        {
+            if (_directRamBus is not null && _repeatContinuation is null && (state.SystemEflags & 0x10100u) == 0)
+            {
+                ref readonly var cs = ref state.SegmentCaches[1];
+                if (cs.Valid && (cs.AccessRights & 0x18) == 0x18)
+                {
+                    csBase = cs.Base;
+                    csLimit = cs.Limit;
+                    pagingEnabled = (int)state.CR0 < 0;
+                    modeTag = (state.CR0 & 1u) != 0 && (state.SystemEflags & 0x20000u) == 0 && cs.Default32Bit ? (byte)2 : (byte)1;
+                    canRunFast = true;
+                    return;
+                }
+            }
+            canRunFast = false;
+        }
+
+        RefreshFastMode();
         try
         {
             do
             {
+                if (state.PendingNmi || state.Halted || (state.PendingMaskableInterrupt && (state.SystemEflags & 0x200u) != 0 && !_interruptShadow))
+                {
+                    if (cycles > 0)
+                    {
+                        halted = state.Halted;
+                        return cycles;
+                    }
+                }
+                else if (canRunFast)
+                {
+                    var startEip = state.EIP;
+                    if (startEip <= csLimit)
+                    {
+                        var linearAddr = unchecked(csBase + startEip);
+                        if ((linearAddr & 0xFFFu) <= 0xFF0u)
+                        {
+                            var linearPage = linearAddr >> 12;
+                            if (linearPage != activeLinearPage)
+                            {
+                                uint physPage;
+                                if (!pagingEnabled)
+                                {
+                                    physPage = linearAddr & 0xFFFFF000u;
+                                }
+                                else
+                                {
+                                    var user = IsUserPagingMode;
+                                    physPage = (_codeTlbGeneration == _tlbGeneration && _codeTlbLinearPage == linearPage && _codeTlbUser == user)
+                                        ? _codeTlbPhysicalPage
+                                        : ResolvePagedCodePage(linearAddr, linearPage, user);
+                                }
+                                if (_directRamBus!.TryGetCodePage(physPage, out var buf, out var off))
+                                {
+                                    activeLinearPage = linearPage;
+                                    activePageBuf = buf;
+                                    activePageOffset = off;
+                                    activePhysPage = physPage;
+                                }
+                                else
+                                {
+                                    activeLinearPage = uint.MaxValue;
+                                    activePageBuf = null;
+                                }
+                            }
+                            if (activePageBuf is not null)
+                            {
+                                var pageOffset = (int)(linearAddr & 0xFFFu);
+                                var raw8 = BitConverter.ToUInt64(activePageBuf, activePageOffset + pageOffset);
+                                var physAddr = activePhysPage | (uint)pageOffset;
+                                ref var insn = ref _decodeCache[(int)((physAddr ^ (physAddr >> 11)) & (DecodeCacheSize - 1))];
+                                if (insn.ModeTag != modeTag || (raw8 & insn.ByteMask) != insn.RawBytes)
+                                {
+                                    if (!TryPopulateDecodeCache(raw8, modeTag, ref insn))
+                                        goto Fallback;
+                                }
+                                if (insn.ExecKind != (byte)FastOp.Fallback && (ulong)startEip + insn.Length - 1UL <= csLimit)
+                                {
+                                    var insnCycles = ExecuteFast(in insn, startEip);
+                                    if (insnCycles == 0)
+                                    {
+                                        var faultRes = HandleFault(_pendingFaultVector, _pendingFaultMessage!, _pendingFaultErrorCode);
+                                        halted = faultRes.Halted;
+                                        return cycles + faultRes.Cycles;
+                                    }
+                                    _interruptShadow = false;
+                                    TotalCycles += insnCycles;
+                                    if (_coprocessorActive) ElapseCoprocessor(insnCycles);
+                                    cycles += insnCycles;
+                                    continue;
+                                }
+                            }
+                        }
+                    }
+                }
+            Fallback:
                 var step = StepSliceCore(maxCycles - cycles);
+                activeLinearPage = uint.MaxValue;
+                activePageBuf = null;
                 cycles += step.Cycles;
                 if (step.Halted || state.Shutdown || IsInstructionSliceContinuation)
                 {
                     halted = step.Halted;
                     return cycles;
                 }
-                if (state.PendingNmi || (state.PendingMaskableInterrupt && (state.RawEflags & 0x200) != 0 && !_interruptShadow))
+                if (state.PendingNmi || (state.PendingMaskableInterrupt && (state.SystemEflags & 0x200u) != 0 && !_interruptShadow))
                 {
                     halted = false;
                     return cycles;
                 }
+                RefreshFastMode();
             }
             while (cycles < maxCycles);
             halted = false;
@@ -77,18 +194,19 @@ public sealed partial class Cpu80386
             LastFaultVector = null;
             LastFaultMessage = null;
         }
+        RefreshA20();
         IsInstructionSliceContinuation = false;
         _extraCycles = 0;
         var blockedInterrupt = _interruptShadow;
         _interruptShadow = false;
         _setsInterruptShadow = false;
         var state = State;
-        var eflags = state.RawEflags;
-        var suppressTrap = (eflags & 0x10000) != 0;
+        var sysEflags = state.SystemEflags;
+        var suppressTrap = (sysEflags & 0x10000) != 0;
 
         if (state.PendingNmi || state.PendingMaskableInterrupt || state.Halted)
         {
-            if (state.PendingNmi || (state.PendingMaskableInterrupt && (eflags & 0x200) != 0 && !blockedInterrupt))
+            if (state.PendingNmi || (state.PendingMaskableInterrupt && (sysEflags & 0x200) != 0 && !blockedInterrupt))
             {
                 _repeatContinuation = null;
                 var nmi = state.PendingNmi;
@@ -121,10 +239,11 @@ public sealed partial class Cpu80386
             IWideBus fetchBus;
             byte[]? pageBuffer = null;
             uint fetchBase;
+            uint physStart = 0;
             if (!pagingEnabled)
             {
                 fetchBus = _physicalBus;
-                var physStart = unchecked(codeBase + startEip);
+                physStart = unchecked(codeBase + startEip);
                 if ((physStart & 0xFFFu) <= 0xFF0u
                     && GetCodePageBuffer(physStart, startEip, out var bufBase) is { } buf)
                 {
@@ -147,7 +266,7 @@ public sealed partial class Cpu80386
                         ? _codeTlbPhysicalPage
                         : ResolvePagedCodePage(linearStart, linearPage, user);
                     fetchBus = _physicalBus;
-                    var physStart = physPage | (linearStart & 0xFFFu);
+                    physStart = physPage | (linearStart & 0xFFFu);
                     if (GetCodePageBuffer(physStart, startEip, out var bufBase) is { } buf)
                     {
                         pageBuffer = buf;
@@ -169,7 +288,7 @@ public sealed partial class Cpu80386
                 : fetchBus.Read(unchecked(fetchBase + startEip));
             if (Cpu80386Decoder.IsSimpleOpcode(firstByte))
             {
-                var default32 = (state.CR0 & 1) != 0 && (eflags & 0x20000) == 0 && code.Default32Bit;
+                var default32 = (state.CR0 & 1) != 0 && (sysEflags & 0x20000) == 0 && code.Default32Bit;
                 decoder = new Cpu80386Decoder(
                     state,
                     fetchBus,
@@ -189,7 +308,7 @@ public sealed partial class Cpu80386
                     : fetchBus.Read(unchecked(fetchBase + startEip + 1u));
                 if (Cpu80386Decoder.IsSimpleOpcode(secondByte))
                 {
-                    var default32 = (state.CR0 & 1) != 0 && (eflags & 0x20000) == 0 && code.Default32Bit;
+                    var default32 = (state.CR0 & 1) != 0 && (sysEflags & 0x20000) == 0 && code.Default32Bit;
                     decoder = new Cpu80386Decoder(
                         state,
                         fetchBus,
@@ -236,11 +355,11 @@ public sealed partial class Cpu80386
         if (!ExecuteControl(ref decoder, maxCycles))
             return HandleFault(_pendingFaultVector, _pendingFaultMessage!, _pendingFaultErrorCode);
         var instructionCycles = (decoder.Opcode < 0x100 ? _baseOpcodeCycles[decoder.Opcode] + _extraCycles : InstructionCycles(in decoder)) + _coprocessorCycles;
-        if (suppressTrap) state.RawEflags &= ~0x10000u; // PRM 12.3: successful ordinary instructions clear RF.
+        if (suppressTrap) state.ClearSystemFlags(0x10000u); // PRM 12.3: successful ordinary instructions clear RF.
         state.EIP = IsInstructionSliceContinuation ? decoder.StartEip : decoder.NextEip;
         if (IsInstructionSliceContinuation) _repeatContinuation = decoder.CaptureRepeatContinuation();
         if (_setsInterruptShadow) _interruptShadow = true;
-        if ((state.RawEflags & 0x100) != 0 && !suppressTrap)
+        if ((state.SystemEflags & 0x100) != 0 && !suppressTrap)
         {
             _repeatContinuation = null;
             var trapCycles = FaultOrInterruptCycles();
@@ -263,7 +382,7 @@ public sealed partial class Cpu80386
             return null;
         }
         var physPage = physAddr & 0xFFFFF000u;
-        var a20 = _directRamBus.A20Enabled;
+        var a20 = _cachedA20Enabled;
         if (_cachedPhysCodePage != physPage || _cachedPhysCodeA20 != a20)
             ResolveCodePageBuffer(physPage, a20);
         if (_cachedCodeBuffer is { } buffer)
@@ -298,7 +417,7 @@ public sealed partial class Cpu80386
         ? 50
         : (State.CR0 & 1) == 0
             ? 26
-            : (State.RawEflags & 0x20000) != 0 || CurrentPrivilegeLevel > 0 ? 71 : 44;
+            : (State.SystemEflags & 0x20000) != 0 || CurrentPrivilegeLevel > 0 ? 71 : 44;
 
     private CpuStepResult HandleFault(byte vector, string message, ushort errorCode)
     {
@@ -331,7 +450,7 @@ public sealed partial class Cpu80386
         var ip = LinearBus.ReadWord(State.IdtrBase + entry);
         var cs = LinearBus.ReadWord(State.IdtrBase + entry + 2);
         Push(State.Flags, 16); Push(State.CS, 16); Push(returnIp, 16);
-        State.RawEflags &= ~0x00010300u;
+        State.ClearSystemFlags(0x00010300u);
         LoadRealSegment(1, cs); State.EIP = ip; State.Halted = false;
     }
 
@@ -577,13 +696,13 @@ public sealed partial class Cpu80386
                 if (!TryReadOperand(operand, wide, out target)) return false;
                 if (!TryReadOperand(operand with { Offset = unchecked(operand.Offset + (uint)(wide >> 3)) }, 16, out cs)) return false;
             }
-            if (operand.Reg == 3 && (State.CR0 & 1) != 0 && (State.RawEflags & 0x20000) == 0)
+            if (operand.Reg == 3 && (State.CR0 & 1) != 0 && (State.SystemEflags & 0x20000) == 0)
             {
                 CallProtectedFar((ushort)cs, decoder.NextEip, wide, target);
                 decoder.SetNextEipExact(State.EIP);
                 return true;
             }
-            if (operand.Reg == 5 && (State.CR0 & 1) != 0 && (State.RawEflags & 0x20000) == 0
+            if (operand.Reg == 5 && (State.CR0 & 1) != 0 && (State.SystemEflags & 0x20000) == 0
                 && TryReadDescriptor((ushort)cs, out var taskDescriptor, out var taskType, out _) && taskType == 9)
             {
                 var taskDpl = (taskDescriptor.AccessRights >> 5) & 3;
@@ -594,7 +713,7 @@ public sealed partial class Cpu80386
                 return true;
             }
             if (operand.Reg == 3 && (!TryPush(State.CS, wide) || !TryPush(decoder.NextEip, wide))) return false;
-            if (operand.Reg == 5 && (State.CR0 & 1) != 0 && (State.RawEflags & 0x20000) == 0)
+            if (operand.Reg == 5 && (State.CR0 & 1) != 0 && (State.SystemEflags & 0x20000) == 0)
                 LoadProtectedCodeSegment((ushort)cs, target);
             else LoadRealSegment(1, (ushort)cs);
             decoder.SetNextEipExact(target);
@@ -669,14 +788,14 @@ public sealed partial class Cpu80386
                 _coprocessorCycles += _coprocessor?.DrainBusyCycles() ?? 0;
                 return true;
             case 0x9C:
-                if ((State.RawEflags & 0x20000) != 0 && ((State.RawEflags >> 12) & 3) < 3)
+                if ((State.SystemEflags & 0x20000) != 0 && ((State.SystemEflags >> 12) & 3) < 3)
                     return SetPendingFault(13, "PUSHF w V86 wymaga IOPL 3.");
                 return TryPush(State.RawEflags, wide);
             case 0x9D:
             {
                 var currentCpl = CurrentPrivilegeLevel;
-                var iopl = (State.RawEflags >> 12) & 3;
-                if ((State.RawEflags & 0x20000) != 0 && iopl < 3)
+                var iopl = (State.SystemEflags >> 12) & 3;
+                if ((State.SystemEflags & 0x20000) != 0 && iopl < 3)
                     return SetPendingFault(13, "POPF w V86 wymaga IOPL 3.");
                 if (!TryPop(wide, out var flags)) return false;
                 var mask = wide == 32 ? State.EflagsMask : State.EflagsMask & 0xFFFFu;
@@ -697,7 +816,7 @@ public sealed partial class Cpu80386
             {
                 var operand = decoder.DecodeModRm();
                 if (operand.IsRegister) return SetPendingFault(6, "LES/LDS wymaga operandu pamięciowego.");
-                var wrapsAlignedPointer = ((State.CR0 & 1) == 0 || (State.RawEflags & 0x20000) != 0)
+                var wrapsAlignedPointer = ((State.CR0 & 1) == 0 || (State.SystemEflags & 0x20000) != 0)
                     && WrapsRealModeFarPointer(decoder.AddressSize32, operand.Offset, wide);
                 uint offset, selector;
                 if (wrapsAlignedPointer)
@@ -735,7 +854,7 @@ public sealed partial class Cpu80386
             case 0xCA or 0xCB:
             {
                 var adjust = op == 0xCA ? decoder.ReadWord() : 0;
-                if ((State.CR0 & 1) != 0 && (State.RawEflags & 0x20000) == 0) { ReturnProtectedFar(ref decoder, wide, (ushort)adjust); return true; }
+                if ((State.CR0 & 1) != 0 && (State.SystemEflags & 0x20000) == 0) { ReturnProtectedFar(ref decoder, wide, (ushort)adjust); return true; }
                 var sp = StackPointer;
                 if (!TryReadStack(sp, wide, out var ip)) return false;
                 if (!TryReadStack(unchecked((ushort)(sp + (wide >> 3))), wide, out var cs)) return false;
@@ -754,7 +873,7 @@ public sealed partial class Cpu80386
                 decoder.SetNextEipExact(State.EIP);
                 return true;
             case 0xCE:
-                if ((State.RawEflags & 0x800) != 0)
+                if (State.GetOverflowFlag())
                 {
                     if (!TryDeliverInterrupt(4, decoder.NextEip, software: true)) return false;
                     decoder.SetNextEipExact(State.EIP);
@@ -765,7 +884,7 @@ public sealed partial class Cpu80386
             {
                 if ((State.CR0 & 1) != 0)
                 {
-                    if ((State.RawEflags & 0x20000) == 0 && (State.RawEflags & 0x4000) != 0)
+                    if ((State.SystemEflags & 0x20000) == 0 && (State.SystemEflags & 0x4000) != 0)
                     {
                         if (!State.TrCache.Valid || State.TrCache.Limit < 1)
                             return SetPendingFault(10, "Bieżący TSS nie ma backlink.", SelectorErrorCode(State.TrSelector));
@@ -823,7 +942,7 @@ public sealed partial class Cpu80386
                     count = decoder.AddressSize32 ? unchecked(count - 1) : unchecked((ushort)(count - 1));
                     if (decoder.AddressSize32) State.ECX = count; else State.CX = (ushort)count;
                 }
-                var zero = (State.RawEflags & ZeroFlag) != 0;
+                var zero = State.GetZeroFlag();
                 var take = op switch { 0xE0 => count != 0 && !zero, 0xE1 => count != 0 && zero, 0xE2 => count != 0, _ => count == 0 };
                 var displacement = (sbyte)decoder.ReadByte();
                 if (take) decoder.SetNextEip(unchecked(decoder.NextEip + (uint)displacement));
@@ -844,13 +963,13 @@ public sealed partial class Cpu80386
             case 0x9A or 0xEA:
             {
                 var target = decoder.ReadImmediate(); var cs = decoder.ReadWord();
-                if (op == 0x9A && (State.CR0 & 1) != 0 && (State.RawEflags & 0x20000) == 0)
+                if (op == 0x9A && (State.CR0 & 1) != 0 && (State.SystemEflags & 0x20000) == 0)
                 {
                     CallProtectedFar(cs, decoder.NextEip, wide, target);
                     decoder.SetNextEipExact(State.EIP);
                     return true;
                 }
-                if (op == 0xEA && (State.CR0 & 1) != 0 && (State.RawEflags & 0x20000) == 0
+                if (op == 0xEA && (State.CR0 & 1) != 0 && (State.SystemEflags & 0x20000) == 0
                     && TryReadDescriptor(cs, out var taskDescriptor, out var taskType, out _) && taskType == 9)
                 {
                     var taskDpl = (taskDescriptor.AccessRights >> 5) & 3;
@@ -861,7 +980,7 @@ public sealed partial class Cpu80386
                     return true;
                 }
                 if (op == 0x9A) { if (!TryPush(State.CS, wide) || !TryPush(decoder.NextEip, wide)) return false; }
-                if ((State.CR0 & 1) != 0 && (State.RawEflags & 0x20000) == 0) LoadProtectedCodeSegment(cs, target);
+                if ((State.CR0 & 1) != 0 && (State.SystemEflags & 0x20000) == 0) LoadProtectedCodeSegment(cs, target);
                 else LoadRealSegment(1, cs);
                 decoder.SetNextEipExact(target);
                 return true;
@@ -871,7 +990,7 @@ public sealed partial class Cpu80386
                     return SetPendingFault(13, "HLT wymaga CPL 0.");
                 State.Halted = true;
                 return true;
-            case 0xF5: State.RawEflags ^= 1; return true;
+            case 0xF5: State.ToggleCarryFlag(); return true;
             case 0xF6 or 0xF7:
             {
                 var operand = decoder.DecodeModRm();
@@ -890,18 +1009,18 @@ public sealed partial class Cpu80386
                     default: return true;
                 }
             }
-            case 0xF8: State.RawEflags &= ~1u; return true;
-            case 0xF9: State.RawEflags |= 1; return true;
+            case 0xF8: State.SetCarryFlag(false); return true;
+            case 0xF9: State.SetCarryFlag(true); return true;
             case 0xFA:
-                if ((State.CR0 & 1) != 0 && CurrentPrivilegeLevel > ((State.RawEflags >> 12) & 3))
+                if ((State.CR0 & 1) != 0 && CurrentPrivilegeLevel > ((State.SystemEflags >> 12) & 3))
                     return SetPendingFault(13, "CLI wymaga CPL <= IOPL.");
-                State.RawEflags &= ~0x200u; return true;
+                State.ClearSystemFlags(0x200u); return true;
             case 0xFB:
-                if ((State.CR0 & 1) != 0 && CurrentPrivilegeLevel > ((State.RawEflags >> 12) & 3))
+                if ((State.CR0 & 1) != 0 && CurrentPrivilegeLevel > ((State.SystemEflags >> 12) & 3))
                     return SetPendingFault(13, "STI wymaga CPL <= IOPL.");
-                State.RawEflags |= 0x200u; _setsInterruptShadow = true; return true;
-            case 0xFC: State.RawEflags &= ~0x400u; return true;
-            case 0xFD: State.RawEflags |= 0x400u; return true;
+                State.SetSystemFlags(0x200u); _setsInterruptShadow = true; return true;
+            case 0xFC: State.ClearSystemFlags(0x400u); return true;
+            case 0xFD: State.SetSystemFlags(0x400u); return true;
             case 0x06: return TryPush(State.ES, wide);
             case 0x0E: return TryPush(State.CS, wide);
             case 0x16: return TryPush(State.SS, wide);
@@ -1099,10 +1218,10 @@ public sealed partial class Cpu80386
         var sourceOffset = address32 ? State.Gpr[6] : (ushort)State.Gpr[6];
         var destinationOffset = address32 ? State.Gpr[7] : (ushort)State.Gpr[7];
         var sourceSegment = decoder.SegmentOverride == Cpu80386SegmentRegister.None ? Cpu80386SegmentRegister.DS : decoder.SegmentOverride;
-        var step = (State.RawEflags & 0x400) != 0 ? unchecked((uint)-bytes) : (uint)bytes;
+        var step = (State.SystemEflags & 0x400) != 0 ? unchecked((uint)-bytes) : (uint)bytes;
 
         var isIoString = opcode is >= 0x6C and <= 0x6F;
-        var maxIterations = repeated && maxCycles > 0 && !isIoString && (State.RawEflags & 0x100) == 0
+        var maxIterations = repeated && maxCycles > 0 && !isIoString && (State.SystemEflags & 0x100) == 0
             ? Math.Max(1, maxCycles / 7)
             : 1;
         var conditional = opcode is 0xA6 or 0xA7 or 0xAE or 0xAF;
@@ -1226,7 +1345,7 @@ public sealed partial class Cpu80386
             count = address32 ? unchecked(count - 1) : unchecked((ushort)(count - 1));
             if (pagingEnabled)
                 CommitStringState(usesSource, sourceOffset, usesDest, destinationOffset, address32, true, count);
-            if (count == 0 || (conditional && (repe ? (State.RawEflags & ZeroFlag) == 0 : (State.RawEflags & ZeroFlag) != 0)))
+            if (count == 0 || (conditional && (repe ? !State.GetZeroFlag() : State.GetZeroFlag())))
                 break;
             if (iterations >= maxIterations)
             {
@@ -1290,6 +1409,7 @@ public sealed partial class Cpu80386
         WriteStack(sp, value, width); SetStackPointer(sp);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool TryPush(uint value, int width)
     {
         var mask = StackAddressMask;
@@ -1299,6 +1419,7 @@ public sealed partial class Cpu80386
         return true;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool TryPop(int width, out uint value)
     {
         var mask = StackAddressMask;
@@ -1330,6 +1451,7 @@ public sealed partial class Cpu80386
 
     private void WriteStack(uint sp, uint value, int width) => WriteLinear(CheckedAddress(Cpu80386SegmentRegister.SS, sp, width, write: true), width, value);
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool TryReadStack(uint sp, int width, out uint value)
     {
         if (!TryCheckedAddress(Cpu80386SegmentRegister.SS, sp, width, write: false, out var address))
@@ -1341,6 +1463,7 @@ public sealed partial class Cpu80386
         return true;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool TryWriteStack(uint sp, uint value, int width)
     {
         if (!TryCheckedAddress(Cpu80386SegmentRegister.SS, sp, width, write: true, out var address))
@@ -1367,7 +1490,7 @@ public sealed partial class Cpu80386
         PushFaultWord(State.Flags);
         PushFaultWord(State.CS);
         PushFaultWord(State.IP);
-        State.RawEflags &= ~0x00010300u; // Interrupt entry clears TF, IF and RF.
+        State.ClearSystemFlags(0x00010300u); // Interrupt entry clears TF, IF and RF.
         LoadRealSegment(1, cs);
         State.EIP = ip;
         State.Halted = false;

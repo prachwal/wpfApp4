@@ -297,8 +297,8 @@ public sealed partial class Cpu80386
             State.EsCache = State.DsCache = State.FsCache = State.GsCache = default;
         }
         State.EIP = offset;
-        State.RawEflags &= ~(0x100u | 0x10000u | 0x4000u | 0x20000u);
-        if (type is 0x06 or 0x0E) State.RawEflags &= ~0x200u;
+        State.ClearSystemFlags(0x100u | 0x10000u | 0x4000u | 0x20000u);
+        if (type is 0x06 or 0x0E) State.ClearSystemFlags(0x200u);
         State.Halted = false;
         if (software)
         {
@@ -374,8 +374,8 @@ public sealed partial class Cpu80386
     private bool ExecuteProtectedIret(ref Cpu80386Decoder decoder, int width)
     {
         var oldCpl = CurrentPrivilegeLevel;
-        var oldIopl = (State.RawEflags >> 12) & 3;
-        var virtual8086 = (State.RawEflags & 0x20000) != 0;
+        var oldIopl = (State.SystemEflags >> 12) & 3;
+        var virtual8086 = (State.SystemEflags & 0x20000) != 0;
         var bytes = (uint)(width >> 3);
         var oldSp = StackPointer;
         if (virtual8086 && oldIopl < 3)
