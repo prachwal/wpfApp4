@@ -1,10 +1,11 @@
+using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 using WpfApp4.Emu.Abstractions;
 
 namespace WpfApp4.Emu.Cpu.I80386;
 
-internal enum Cpu80386SegmentRegister { None = -1, ES, CS, SS, DS, FS, GS }
-internal enum Cpu80386RepeatPrefix { None, Repne, Repe }
+internal enum Cpu80386SegmentRegister : sbyte { None = -1, ES, CS, SS, DS, FS, GS }
+internal enum Cpu80386RepeatPrefix : byte { None, Repne, Repe }
 internal readonly record struct Cpu80386RepeatContinuation(
     ushort Opcode, bool OperandSize32, bool AddressSize32, Cpu80386SegmentRegister SegmentOverride,
     Cpu80386RepeatPrefix RepeatPrefix, bool LockPrefix, uint StartEip, uint NextEip);
@@ -29,6 +30,7 @@ internal struct Cpu80386Decoder
 {
     private readonly Cpu80386State _state;
     private readonly IWideBus _bus;
+    private readonly byte[]? _pageBuffer;
     private readonly uint _codeBase;
     private readonly ulong _maxOffset;
     private ulong _offset;
@@ -58,6 +60,7 @@ internal struct Cpu80386Decoder
     {
         _state = state;
         _bus = bus;
+        _pageBuffer = null;
         _codeBase = code.Base;
         _maxOffset = Math.Min((ulong)code.Limit, (ulong)saved.StartEip + 14UL);
         _offset = saved.NextEip;
@@ -78,6 +81,7 @@ internal struct Cpu80386Decoder
     internal Cpu80386Decoder(
         Cpu80386State state,
         IWideBus bus,
+        byte[]? pageBuffer,
         uint codeBase,
         ulong maxOffset,
         uint startEip,
@@ -88,6 +92,7 @@ internal struct Cpu80386Decoder
     {
         _state = state;
         _bus = bus;
+        _pageBuffer = pageBuffer;
         _codeBase = codeBase;
         _maxOffset = maxOffset;
         _offset = offset;
@@ -125,6 +130,7 @@ internal struct Cpu80386Decoder
     public static bool TryDecodeFromFirstByte(
         Cpu80386State state,
         IWideBus bus,
+        byte[]? pageBuffer,
         uint fetchBase,
         uint codeLimit,
         bool codeDefault32Bit,
@@ -154,17 +160,18 @@ internal struct Cpu80386Decoder
                 {
                     if (offset > maxOffset)
                     {
-                        decoder = new Cpu80386Decoder(state, bus, fetchBase, maxOffset, offset, startEip, 0, operandSize32, addressSize32, segmentOverride, repeatPrefix, lockPrefix);
+                        decoder = new Cpu80386Decoder(state, bus, pageBuffer, fetchBase, maxOffset, offset, startEip, 0, operandSize32, addressSize32, segmentOverride, repeatPrefix, lockPrefix);
                         decoder.DescribeFetchFault(out faultMessage, out faultErrorCode);
                         return false;
                     }
-                    opcode = (ushort)(0x0F00 | bus.Read(unchecked(fetchBase + (uint)offset++)));
+                    var extAddr = unchecked(fetchBase + (uint)offset++);
+                    opcode = (ushort)(0x0F00 | (pageBuffer is not null ? pageBuffer[(int)extAddr] : bus.Read(extAddr)));
                 }
                 else
                 {
                     opcode = value;
                 }
-                decoder = new Cpu80386Decoder(state, bus, fetchBase, maxOffset, offset, startEip, opcode, operandSize32, addressSize32, segmentOverride, repeatPrefix, lockPrefix);
+                decoder = new Cpu80386Decoder(state, bus, pageBuffer, fetchBase, maxOffset, offset, startEip, opcode, operandSize32, addressSize32, segmentOverride, repeatPrefix, lockPrefix);
                 faultMessage = null;
                 faultErrorCode = 0;
                 return true;
@@ -185,11 +192,12 @@ internal struct Cpu80386Decoder
             }
             if (offset > maxOffset)
             {
-                decoder = new Cpu80386Decoder(state, bus, fetchBase, maxOffset, offset, startEip, 0, operandSize32, addressSize32, segmentOverride, repeatPrefix, lockPrefix);
+                decoder = new Cpu80386Decoder(state, bus, pageBuffer, fetchBase, maxOffset, offset, startEip, 0, operandSize32, addressSize32, segmentOverride, repeatPrefix, lockPrefix);
                 decoder.DescribeFetchFault(out faultMessage, out faultErrorCode);
                 return false;
             }
-            value = bus.Read(unchecked(fetchBase + (uint)offset++));
+            var nextAddr = unchecked(fetchBase + (uint)offset++);
+            value = pageBuffer is not null ? pageBuffer[(int)nextAddr] : bus.Read(nextAddr);
         }
     }
 
@@ -231,7 +239,7 @@ internal struct Cpu80386Decoder
         {
             if (offset > maxOffset)
             {
-                decoder = new Cpu80386Decoder(state, bus, codeBase, maxOffset, offset, startEip, 0, operandSize32, addressSize32, segmentOverride, repeatPrefix, lockPrefix);
+                decoder = new Cpu80386Decoder(state, bus, null, codeBase, maxOffset, offset, startEip, 0, operandSize32, addressSize32, segmentOverride, repeatPrefix, lockPrefix);
                 decoder.DescribeFetchFault(out faultMessage, out faultErrorCode);
                 return false;
             }
@@ -244,7 +252,7 @@ internal struct Cpu80386Decoder
                 {
                     if (offset > maxOffset)
                     {
-                        decoder = new Cpu80386Decoder(state, bus, codeBase, maxOffset, offset, startEip, 0, operandSize32, addressSize32, segmentOverride, repeatPrefix, lockPrefix);
+                        decoder = new Cpu80386Decoder(state, bus, null, codeBase, maxOffset, offset, startEip, 0, operandSize32, addressSize32, segmentOverride, repeatPrefix, lockPrefix);
                         decoder.DescribeFetchFault(out faultMessage, out faultErrorCode);
                         return false;
                     }
@@ -254,7 +262,7 @@ internal struct Cpu80386Decoder
                 {
                     opcode = value;
                 }
-                decoder = new Cpu80386Decoder(state, bus, codeBase, maxOffset, offset, startEip, opcode, operandSize32, addressSize32, segmentOverride, repeatPrefix, lockPrefix);
+                decoder = new Cpu80386Decoder(state, bus, null, codeBase, maxOffset, offset, startEip, opcode, operandSize32, addressSize32, segmentOverride, repeatPrefix, lockPrefix);
                 faultMessage = null;
                 faultErrorCode = 0;
                 return true;
@@ -279,6 +287,7 @@ internal struct Cpu80386Decoder
     private Cpu80386Decoder(
         Cpu80386State state,
         IWideBus bus,
+        byte[]? pageBuffer,
         uint codeBase,
         ulong maxOffset,
         ulong offset,
@@ -292,6 +301,7 @@ internal struct Cpu80386Decoder
     {
         _state = state;
         _bus = bus;
+        _pageBuffer = pageBuffer;
         _codeBase = codeBase;
         _maxOffset = maxOffset;
         _offset = offset;
@@ -310,7 +320,8 @@ internal struct Cpu80386Decoder
     public byte ReadByte()
     {
         if (_offset > _maxOffset) ThrowFetchFault();
-        return _bus.Read(unchecked(_codeBase + (uint)_offset++));
+        var addr = unchecked(_codeBase + (uint)_offset++);
+        return _pageBuffer is not null ? _pageBuffer[(int)addr] : _bus.Read(addr);
     }
 
     private void DescribeFetchFault(out string message, out ushort errorCode)
@@ -343,9 +354,11 @@ internal struct Cpu80386Decoder
     {
         if (_offset + 1 <= _maxOffset)
         {
-            var value = _bus.ReadWord(unchecked(_codeBase + (uint)_offset));
+            var addr = unchecked(_codeBase + (uint)_offset);
             _offset += 2;
-            return value;
+            return _pageBuffer is not null
+                ? BinaryPrimitives.ReadUInt16LittleEndian(_pageBuffer.AsSpan((int)addr, 2))
+                : _bus.ReadWord(addr);
         }
         var low = ReadByte();
         return (ushort)(low | (ReadByte() << 8));
@@ -356,9 +369,11 @@ internal struct Cpu80386Decoder
     {
         if (_offset + 3 <= _maxOffset)
         {
-            var value = _bus.ReadDword(unchecked(_codeBase + (uint)_offset));
+            var addr = unchecked(_codeBase + (uint)_offset);
             _offset += 4;
-            return value;
+            return _pageBuffer is not null
+                ? BinaryPrimitives.ReadUInt32LittleEndian(_pageBuffer.AsSpan((int)addr, 4))
+                : _bus.ReadDword(addr);
         }
         var low = ReadWord();
         return low | ((uint)ReadWord() << 16);
@@ -366,7 +381,11 @@ internal struct Cpu80386Decoder
 
     public uint ReadImmediate() => OperandSize32 ? ReadDword() : ReadWord();
     public uint ReadAddress() => AddressSize32 ? ReadDword() : ReadWord();
-    public byte PeekByte() => _bus.Read(unchecked(_codeBase + (uint)_offset));
+    public byte PeekByte()
+    {
+        var addr = unchecked(_codeBase + (uint)_offset);
+        return _pageBuffer is not null ? _pageBuffer[(int)addr] : _bus.Read(addr);
+    }
     public Cpu80386RepeatContinuation CaptureRepeatContinuation() => new(
         Opcode, OperandSize32, AddressSize32, SegmentOverride, RepeatPrefix, LockPrefix, StartEip, NextEip);
 

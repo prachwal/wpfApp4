@@ -29,6 +29,10 @@ public sealed partial class Cpu80386 : IDebuggableCpu, IInterruptible, IPicInter
     private uint _codeTlbLinearPage;
     private uint _codeTlbPhysicalPage;
     private bool _codeTlbUser;
+    private uint _cachedPhysCodePage = uint.MaxValue;
+    private bool _cachedPhysCodeA20;
+    private byte[]? _cachedCodeBuffer;
+    private int _cachedCodePageOffset;
     private bool _interruptShadow;
     private bool _setsInterruptShadow;
     private Cpu80386RepeatContinuation? _repeatContinuation;
@@ -171,6 +175,8 @@ public sealed partial class Cpu80386 : IDebuggableCpu, IInterruptible, IPicInter
         _pendingNativeFpuError = false;
         if (_is486 || _coprocessor is Fpu80387) State.CR0 |= 0x10;
         FlushTlb();
+        _cachedPhysCodePage = uint.MaxValue;
+        _cachedCodeBuffer = null;
         _interruptShadow = _setsInterruptShadow = false;
         _repeatContinuation = null;
         IsInstructionSliceContinuation = false;

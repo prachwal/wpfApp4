@@ -35,6 +35,32 @@ public sealed class Cpu80486CycleTests
         cpu.TotalCycles.Should().Be(4);
     }
 
+    [Fact]
+    public void IntAndSegmentLoad_ShouldUseIntel486Timings()
+    {
+        // Real-mode INT 0x21: 30 clocks on 486DX vs 37 clocks on 386DX.
+        var (cpu486, bus486) = Create([0xCD, 0x21]);
+        cpu486.SetRegister("SP", 0x1000);
+        bus486.Put(0x21 * 4, [0x00, 0x02, 0x00, 0x00]); // IVT[0x21] = 0000:0200
+        cpu486.Step();
+        cpu486.TotalCycles.Should().Be(30);
+
+        var bus386 = new FlatBus();
+        var cpu386 = new Cpu80386(bus386, new NullPorts(), Cpu80386Model.I80386DX);
+        cpu386.SetRegister("CS", 0);
+        cpu386.SetRegister("EIP", 0x100);
+        cpu386.SetRegister("SP", 0x1000);
+        bus386.Put(0x100, [0xCD, 0x21]);
+        bus386.Put(0x21 * 4, [0x00, 0x02, 0x00, 0x00]);
+        cpu386.Step();
+        cpu386.TotalCycles.Should().Be(37);
+
+        // Real-mode MOV DS, AX: 3 clocks on 486DX.
+        var (cpuMov, _) = Create([0x8E, 0xD8]);
+        cpuMov.Step();
+        cpuMov.TotalCycles.Should().Be(3);
+    }
+
     private static (Cpu80386 Cpu, FlatBus Bus) Create(byte[] program)
     {
         var bus = new FlatBus();

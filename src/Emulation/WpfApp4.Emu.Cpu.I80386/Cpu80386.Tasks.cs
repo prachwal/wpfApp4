@@ -151,7 +151,7 @@ public sealed partial class Cpu80386
         {
             var currentPort = unchecked((ushort)(port + i));
             var mapOffset = (uint)State.IoMapBase + (uint)(currentPort >> 3);
-            if (mapOffset > State.TrCache.Limit || (SystemLinearBus.Read(State.TrCache.Base + mapOffset) & (1 << (currentPort & 7))) != 0)
+            if (mapOffset > State.TrCache.Limit || (ReadSystemByte(State.TrCache.Base + mapOffset) & (1 << (currentPort & 7))) != 0)
                 return SetPendingFault(13, "Bitmapa TSS blokuje port I/O.");
         }
         return true;

@@ -165,16 +165,32 @@ public sealed partial class Cpu80386
         var offset = is286 ? (uint)(newCpl * 4 + 2) : (uint)(newCpl * 8 + 4);
         var last = offset + (is286 ? 3u : 5u);
         if (last > tr.Limit) return false;
-        var bus = system ? SystemLinearBus : LinearBus;
-        if (is286)
+        if (system)
         {
-            stackPointer = bus.ReadWord(tr.Base + offset);
-            stackSelector = bus.ReadWord(tr.Base + offset + 2);
+            if (is286)
+            {
+                stackPointer = ReadSystemWord(tr.Base + offset);
+                stackSelector = ReadSystemWord(tr.Base + offset + 2);
+            }
+            else
+            {
+                stackPointer = ReadSystemDword(tr.Base + offset);
+                stackSelector = ReadSystemWord(tr.Base + offset + 4);
+            }
         }
         else
         {
-            stackPointer = bus.ReadDword(tr.Base + offset);
-            stackSelector = bus.ReadWord(tr.Base + offset + 4);
+            var bus = LinearBus;
+            if (is286)
+            {
+                stackPointer = bus.ReadWord(tr.Base + offset);
+                stackSelector = bus.ReadWord(tr.Base + offset + 2);
+            }
+            else
+            {
+                stackPointer = bus.ReadDword(tr.Base + offset);
+                stackSelector = bus.ReadWord(tr.Base + offset + 4);
+            }
         }
         return true;
     }

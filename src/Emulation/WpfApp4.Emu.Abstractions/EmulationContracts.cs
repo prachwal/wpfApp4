@@ -37,6 +37,7 @@ public interface IDirectRamBus : IWideBus
     uint LowRamEnd { get; }
     uint HighRamStart { get; }
     bool A20Enabled { get; }
+    bool TryGetCodePage(uint physicalPage, out byte[] buffer, out int pageOffset);
 }
 
 /// <summary>

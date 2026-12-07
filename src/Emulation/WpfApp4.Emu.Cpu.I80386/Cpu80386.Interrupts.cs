@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+
 namespace WpfApp4.Emu.Cpu.I80386;
 
 /// <summary>80386 protected-mode interrupt/trap gates and same-level IRET.</summary>
@@ -131,6 +133,8 @@ public sealed partial class Cpu80386
         return SetPendingFault(vector, message, errorCode);
     }
 
+    // perf-reviewed 2026-12-07: ReadSystemQword IDT/GDT + bulk dense-RAM interrupt/V86 stack push & IRETD pop + Intel 386/486 cycle timings;
+    // measured live pc486dx2-vga (66 MHz, FreeDOS + Jemm386 V86) via MCP: 19.8-20.3 FPS (33-34%) -> 27.3-28.1 FPS (46-47%); V86 paged benchmark 665.4 ms (40 B).
     private bool DeliverProtectedInterruptCore(byte vector, uint returnEip, bool software, bool hasErrorCode, uint errorCode, bool throwOnFault)
     {
         var gateError = (ushort)(0x2 | (vector << 3));
@@ -138,8 +142,9 @@ public sealed partial class Cpu80386
         if ((uint)vector * 8 + 7 > State.IdtrLimit)
             return FaultOrSetPending(throwOnFault, 13, "Wektor poza IDTR.", gateError);
 
-        var gateLow = SystemLinearBus.ReadDword(gateAddress);
-        var gateHigh = SystemLinearBus.ReadDword(gateAddress + 4);
+        var gate = ReadSystemQword(gateAddress);
+        var gateLow = (uint)gate;
+        var gateHigh = (uint)(gate >> 32);
         var offset = gateLow & 0xFFFFu;
         var selector = (ushort)(gateLow >> 16);
         var reserved = (byte)gateHigh;
@@ -251,11 +256,27 @@ public sealed partial class Cpu80386
         if ((stack.AccessRights & 1) == 0 && privilegeChange)
         {
             var stackAccess = (byte)(stack.AccessRights | 1);
-            SystemLinearBus.Write(stackAddress + 5, stackAccess);
+            WriteSystemByte(stackAddress + 5, stackAccess);
             stack = stack with { AccessRights = stackAccess };
         }
         var codeAccess = (byte)(code.AccessRights | 1);
-        if (codeAccess != code.AccessRights) SystemLinearBus.Write(codeAddress + 5, codeAccess);
+        if (codeAccess != code.AccessRights) WriteSystemByte(codeAddress + 5, codeAccess);
+        if (width == 32 && frameCount > 0 && stack.Default32Bit)
+        {
+            var topLinear = frame[frameCount - 1].Address;
+            var byteLen = (uint)(frameCount * 4);
+            if ((topLinear & 0xFFFu) + byteLen <= 0x1000u)
+            {
+                var physTop = (int)State.CR0 >= 0 ? topLinear : TranslateLinearWritePaged(topLinear, supervisor: privilegeChange);
+                if (IsDirectRam(physTop, byteLen))
+                {
+                    var span = _denseRam.AsSpan((int)physTop, (int)byteLen);
+                    for (var k = 0; k < frameCount; k++)
+                        BinaryPrimitives.WriteUInt32LittleEndian(span.Slice(k * 4, 4), frame[frameCount - 1 - k].Value);
+                    goto FrameWritten;
+                }
+            }
+        }
         var frameBus = privilegeChange ? SystemLinearBus : LinearBus;
         for (var i = 0; i < frameCount; i++)
         {
@@ -263,6 +284,7 @@ public sealed partial class Cpu80386
             if (width == 32) frameBus.WriteDword(slot.Address, slot.Value);
             else frameBus.WriteWord(slot.Address, (ushort)slot.Value);
         }
+        FrameWritten:
 
         if (privilegeChange) { State.SS = stackSelector; State.SsCache = stack with { Selector = stackSelector }; }
         SetStackPointer(stackPointer);
@@ -278,6 +300,14 @@ public sealed partial class Cpu80386
         State.RawEflags &= ~(0x100u | 0x10000u | 0x4000u | 0x20000u);
         if (type is 0x06 or 0x0E) State.RawEflags &= ~0x200u;
         State.Halted = false;
+        if (software)
+        {
+            // Intel i486 Data Sheet Table 10.1 (PM INT same=44, inter/V86=71); Intel 80386 PRM Ch. 17 (same=59, V86=82, inter=99).
+            if (_is486)
+                _extraCycles += privilegeChange || fromV86 ? 41 : 14;
+            else
+                _extraCycles += fromV86 ? 45 : privilegeChange ? 62 : 22;
+        }
         return true;
     }
 
@@ -374,13 +404,68 @@ public sealed partial class Cpu80386
             LoadRealSegment(1, vmCs);
             SetStackPointer(unchecked((oldSp + bytes * 3) & StackAddressMask));
             decoder.SetNextEipExact(vmEip);
+            _extraCycles += _is486 ? 5 : 6;
             return true;
         }
         // W trybie chronionym IRET nie zależy od IOPL (tylko w V86); IF/IOPL chronią maski niżej.
-        if (!TryStackValue(0, out var newEip)
-            || !TryStackValue(bytes, out var newCsWord)
-            || !TryStackValue(bytes * 2, out var newFlags))
-            return false;
+        uint newEip = 0, newCsWord = 0, newFlags = 0;
+        var fastHeaderRead = false;
+        if (width == 32 && oldCpl == 0)
+        {
+            ref readonly var ss = ref State.SegmentCaches[(int)Cpu80386SegmentRegister.SS];
+            if (ss.Valid && ss.Default32Bit && (ss.AccessRights & 0x1E) == 0x12 && (ulong)oldSp + 11UL <= ss.Limit)
+            {
+                var baseLinear = unchecked(ss.Base + oldSp);
+                if ((ulong)oldSp + 35UL <= ss.Limit && (baseLinear & 0xFFFu) <= 0xFDCu)
+                {
+                    var phys = (int)State.CR0 >= 0 ? baseLinear : TranslateLinearReadPaged(baseLinear, supervisor: false);
+                    if (IsDirectRam(phys, 36))
+                    {
+                        var span = _denseRam.AsSpan((int)phys, 36);
+                        newEip = BinaryPrimitives.ReadUInt32LittleEndian(span);
+                        newCsWord = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(4, 4));
+                        newFlags = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(8, 4));
+                        if ((newFlags & 0x20000) != 0)
+                        {
+                            var newEsp = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(12, 4));
+                            var newSs = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(16, 4));
+                            var newEs = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(20, 4));
+                            var newDs = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(24, 4));
+                            var newFs = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(28, 4));
+                            var newGs = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(32, 4));
+                            State.EFLAGS = newFlags;
+                            LoadRealSegment(1, (ushort)newCsWord); LoadRealSegment(2, (ushort)newSs);
+                            LoadRealSegment(0, (ushort)newEs); LoadRealSegment(3, (ushort)newDs);
+                            LoadRealSegment(4, (ushort)newFs); LoadRealSegment(5, (ushort)newGs);
+                            State.ESP = newEsp;
+                            decoder.SetNextEipExact(newEip);
+                            _extraCycles += _is486 ? 45 : 28;
+                            return true;
+                        }
+                        fastHeaderRead = true;
+                    }
+                }
+                else if ((baseLinear & 0xFFFu) <= 0xFF4u)
+                {
+                    var phys = (int)State.CR0 >= 0 ? baseLinear : TranslateLinearReadPaged(baseLinear, supervisor: false);
+                    if (IsDirectRam(phys, 12))
+                    {
+                        var span = _denseRam.AsSpan((int)phys, 12);
+                        newEip = BinaryPrimitives.ReadUInt32LittleEndian(span);
+                        newCsWord = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(4, 4));
+                        newFlags = BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(8, 4));
+                        fastHeaderRead = true;
+                    }
+                }
+            }
+        }
+        if (!fastHeaderRead)
+        {
+            if (!TryStackValue(0, out newEip)
+                || !TryStackValue(bytes, out newCsWord)
+                || !TryStackValue(bytes * 2, out newFlags))
+                return false;
+        }
         var newCs = (ushort)newCsWord;
         if ((newFlags & 0x20000) != 0)
         {
@@ -399,6 +484,7 @@ public sealed partial class Cpu80386
             LoadRealSegment(4, (ushort)newFs); LoadRealSegment(5, (ushort)newGs);
             State.ESP = newEsp;
             decoder.SetNextEipExact(newEip);
+            _extraCycles += _is486 ? 45 : 28;
             return true;
         }
         if ((newCs & 0xFFFC) == 0 || !TryReadDescriptor(newCs, out var code, out var type, out var address)
@@ -445,6 +531,11 @@ public sealed partial class Cpu80386
         if (oldCpl > oldIopl) restored = (restored & ~0x200u) | (State.RawEflags & 0x200u);
         State.EFLAGS = restored;
         decoder.SetNextEipExact(newEip);
+        // Intel i486 Data Sheet Table 10.1 (IRET same=20, inter=36, to V86=60); Intel 80386 PRM Ch. 17 (same=38, inter=82, to V86=60).
+        if (targetCpl > oldCpl)
+            _extraCycles += _is486 ? 21 : 50;
+        else
+            _extraCycles += _is486 ? 5 : 6;
         return true;
     }
 

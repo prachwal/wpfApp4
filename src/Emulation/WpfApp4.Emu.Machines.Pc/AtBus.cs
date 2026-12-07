@@ -169,6 +169,62 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
     byte[] IDirectRamBus.DenseRam => _ram;
     uint IDirectRamBus.LowRamEnd => 0xA0000u;
     uint IDirectRamBus.HighRamStart => 0x100000u;
+
+    bool IDirectRamBus.TryGetCodePage(uint physicalPage, out byte[] buffer, out int pageOffset)
+    {
+        physicalPage &= 0xFFFFF000u;
+        var a20 = A20Enabled;
+        if (!a20) physicalPage &= ~0x0010_0000u;
+        if ((ulong)physicalPage + 0x1000UL <= 0xA0000UL && (ulong)physicalPage + 0x1000UL <= (uint)_ram.Length)
+        {
+            buffer = _ram;
+            pageOffset = (int)physicalPage;
+            return true;
+        }
+        if (_egaBios is not null && physicalPage >= 0xC0000u && (ulong)(physicalPage - 0xC0000u) + 0x1000UL <= (uint)_egaBios.Length)
+        {
+            buffer = _egaBios;
+            pageOffset = (int)(physicalPage - 0xC0000u);
+            return true;
+        }
+        if (_bios is not null && (uint)_bios.Length >= 0x1000u)
+        {
+            var lowBiosBase = 0x100000u - (uint)_bios.Length;
+            if (physicalPage >= lowBiosBase && (ulong)(physicalPage - lowBiosBase) + 0x1000UL <= (uint)_bios.Length)
+            {
+                buffer = _bios;
+                pageOffset = (int)(physicalPage - lowBiosBase);
+                return true;
+            }
+            var highBiosBase = uint.MaxValue - (uint)_bios.Length + 1u;
+            if (!a20) highBiosBase &= ~0x0010_0000u;
+            if (physicalPage >= highBiosBase && (ulong)(physicalPage - highBiosBase) + 0x1000UL <= (uint)_bios.Length)
+            {
+                buffer = _bios;
+                pageOffset = (int)(physicalPage - highBiosBase);
+                return true;
+            }
+        }
+        if (physicalPage >= 0x100000u && (ulong)physicalPage + 0x1000UL <= (uint)_ram.Length)
+        {
+            buffer = _ram;
+            pageOffset = (int)physicalPage;
+            return true;
+        }
+        if (physicalPage >= DenseRamBytes && (ulong)physicalPage + 0x1000UL <= (uint)_ramBytes)
+        {
+            var ext = _extendedRamPages[(physicalPage - DenseRamBytes) >> 12];
+            if (ext is not null)
+            {
+                buffer = ext;
+                pageOffset = 0;
+                return true;
+            }
+        }
+        buffer = null!;
+        pageOffset = 0;
+        return false;
+    }
     public string MachineKey => _profileKey;
 
     public bool A20Enabled => (_systemControlPortA & 2) != 0 || KeyboardController.A20Enabled;

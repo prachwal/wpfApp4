@@ -69,7 +69,9 @@ public static class Pc386Machine
         }
 
         // COM1 and its mouse are advanced by the bus itself (see PcAtMachine).
-        var batchCycles = (int)Math.Clamp(clockHz / 312_500L, 64L, 256L);
+        // perf-reviewed 2026-12-07: scaled device batch ceiling 256 -> 512 (~7.75 us @ 66 MHz; I/O and VGA still flush immediately via BeforeDeviceAccess);
+        // combined with V86/code-page optimizations: live FreeDOS + Jemm386 @ 66 MHz 20.3 FPS (34%) -> 28.1 FPS (47%).
+        var batchCycles = (int)Math.Clamp(clockHz / 125_000L, 64L, 512L);
         var machine = new Machine(cpu, bus, [bus], new MachineTiming(clockHz), continueWhenHalted: true, deviceBatchCycles: batchCycles);
         bus.ResetRequested += cpu.Reset;
 

@@ -94,10 +94,11 @@ public sealed partial class Cpu80386
                 var nmi = state.PendingNmi;
                 var vector = nmi ? (byte)2 : state.MaskableInterruptVector;
                 if (nmi) state.PendingNmi = false; else state.PendingMaskableInterrupt = false;
+                var interruptCycles = FaultOrInterruptCycles();
                 DeliverInterrupt(vector, state.EIP, software: false);
-                TotalCycles += 50;
-                ElapseCoprocessor(50);
-                return new(50, false);
+                TotalCycles += interruptCycles;
+                ElapseCoprocessor(interruptCycles);
+                return new(interruptCycles, false);
             }
             if (state.Halted)
             {
@@ -118,11 +119,22 @@ public sealed partial class Cpu80386
             var startEip = state.EIP;
             var codeBase = code.Base;
             IWideBus fetchBus;
+            byte[]? pageBuffer = null;
             uint fetchBase;
             if (!pagingEnabled)
             {
                 fetchBus = _physicalBus;
-                fetchBase = codeBase;
+                var physStart = unchecked(codeBase + startEip);
+                if ((physStart & 0xFFFu) <= 0xFF0u
+                    && GetCodePageBuffer(physStart, startEip, out var bufBase) is { } buf)
+                {
+                    pageBuffer = buf;
+                    fetchBase = bufBase;
+                }
+                else
+                {
+                    fetchBase = codeBase;
+                }
             }
             else
             {
@@ -135,7 +147,16 @@ public sealed partial class Cpu80386
                         ? _codeTlbPhysicalPage
                         : ResolvePagedCodePage(linearStart, linearPage, user);
                     fetchBus = _physicalBus;
-                    fetchBase = unchecked(physPage - (linearStart & 0xFFFFF000u) + codeBase);
+                    var physStart = physPage | (linearStart & 0xFFFu);
+                    if (GetCodePageBuffer(physStart, startEip, out var bufBase) is { } buf)
+                    {
+                        pageBuffer = buf;
+                        fetchBase = bufBase;
+                    }
+                    else
+                    {
+                        fetchBase = unchecked(physPage - (linearStart & 0xFFFFF000u) + codeBase);
+                    }
                 }
                 else
                 {
@@ -143,13 +164,16 @@ public sealed partial class Cpu80386
                     fetchBase = codeBase;
                 }
             }
-            var firstByte = fetchBus.Read(unchecked(fetchBase + startEip));
+            var firstByte = pageBuffer is not null
+                ? pageBuffer[(int)unchecked(fetchBase + startEip)]
+                : fetchBus.Read(unchecked(fetchBase + startEip));
             if (Cpu80386Decoder.IsSimpleOpcode(firstByte))
             {
                 var default32 = (state.CR0 & 1) != 0 && (eflags & 0x20000) == 0 && code.Default32Bit;
                 decoder = new Cpu80386Decoder(
                     state,
                     fetchBus,
+                    pageBuffer,
                     fetchBase,
                     Math.Min((ulong)code.Limit, (ulong)startEip + 14UL),
                     startEip,
@@ -160,13 +184,16 @@ public sealed partial class Cpu80386
             }
             else if (firstByte == 0x66 && (ulong)startEip + 1UL <= code.Limit)
             {
-                var secondByte = fetchBus.Read(unchecked(fetchBase + startEip + 1u));
+                var secondByte = pageBuffer is not null
+                    ? pageBuffer[(int)unchecked(fetchBase + startEip + 1u)]
+                    : fetchBus.Read(unchecked(fetchBase + startEip + 1u));
                 if (Cpu80386Decoder.IsSimpleOpcode(secondByte))
                 {
                     var default32 = (state.CR0 & 1) != 0 && (eflags & 0x20000) == 0 && code.Default32Bit;
                     decoder = new Cpu80386Decoder(
                         state,
                         fetchBus,
+                        pageBuffer,
                         fetchBase,
                         Math.Min((ulong)code.Limit, (ulong)startEip + 14UL),
                         startEip,
@@ -176,7 +203,7 @@ public sealed partial class Cpu80386
                         default32);
                 }
                 else if (!Cpu80386Decoder.TryDecodeFromFirstByte(
-                    state, fetchBus, fetchBase, code.Limit, code.Default32Bit, startEip, firstByte,
+                    state, fetchBus, pageBuffer, fetchBase, code.Limit, code.Default32Bit, startEip, firstByte,
                     out decoder, out var faultMessage, out var faultErrorCode))
                 {
                     return HandleFault(13, faultMessage!, faultErrorCode);
@@ -185,6 +212,7 @@ public sealed partial class Cpu80386
             else if (!Cpu80386Decoder.TryDecodeFromFirstByte(
                 state,
                 fetchBus,
+                pageBuffer,
                 fetchBase,
                 code.Limit,
                 code.Default32Bit,
@@ -215,31 +243,79 @@ public sealed partial class Cpu80386
         if ((state.RawEflags & 0x100) != 0 && !suppressTrap)
         {
             _repeatContinuation = null;
+            var trapCycles = FaultOrInterruptCycles();
             DeliverInterrupt(1, state.EIP, software: false);
-            TotalCycles += instructionCycles + 50;
-            ElapseCoprocessor(instructionCycles + 50);
-            return new(instructionCycles + 50, false);
+            TotalCycles += instructionCycles + trapCycles;
+            ElapseCoprocessor(instructionCycles + trapCycles);
+            return new(instructionCycles + trapCycles, false);
         }
         TotalCycles += instructionCycles;
         ElapseCoprocessor(instructionCycles);
         return new(instructionCycles, state.Halted);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private byte[]? GetCodePageBuffer(uint physAddr, uint startEip, out uint bufBase)
+    {
+        if (_directRamBus is null)
+        {
+            bufBase = 0;
+            return null;
+        }
+        var physPage = physAddr & 0xFFFFF000u;
+        var a20 = _directRamBus.A20Enabled;
+        if (_cachedPhysCodePage != physPage || _cachedPhysCodeA20 != a20)
+            ResolveCodePageBuffer(physPage, a20);
+        if (_cachedCodeBuffer is { } buffer)
+        {
+            bufBase = unchecked((uint)_cachedCodePageOffset + (physAddr & 0xFFFu) - startEip);
+            return buffer;
+        }
+        bufBase = 0;
+        return null;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ResolveCodePageBuffer(uint physPage, bool a20)
+    {
+        if (_directRamBus!.TryGetCodePage(physPage, out var buf, out var off))
+        {
+            _cachedPhysCodePage = physPage;
+            _cachedPhysCodeA20 = a20;
+            _cachedCodeBuffer = buf;
+            _cachedCodePageOffset = off;
+        }
+        else
+        {
+            _cachedPhysCodePage = uint.MaxValue;
+            _cachedCodeBuffer = null;
+        }
+    }
+
+    // Intel i486 Data Sheet Table 10.1 (real=26, PM same=44, PM inter/V86=71); Intel 80386 PRM Ch. 17 (50 baseline).
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private int FaultOrInterruptCycles() => !_is486
+        ? 50
+        : (State.CR0 & 1) == 0
+            ? 26
+            : (State.RawEflags & 0x20000) != 0 || CurrentPrivilegeLevel > 0 ? 71 : 44;
+
     private CpuStepResult HandleFault(byte vector, string message, ushort errorCode)
     {
         LastFaultVector = vector;
         LastFaultMessage = message;
+        var faultCycles = FaultOrInterruptCycles();
         if ((State.CR0 & 1) != 0)
         {
             DeliverProtectedFault(vector, message, errorCode);
-            TotalCycles += 50;
-            ElapseCoprocessor(50);
-            return new(50, State.Halted);
+            TotalCycles += faultCycles;
+            ElapseCoprocessor(faultCycles);
+            return new(faultCycles, State.Halted);
         }
         DeliverRealModeFault(vector);
-        TotalCycles += 50;
-        ElapseCoprocessor(50);
-        return new(50, false);
+        TotalCycles += faultCycles;
+        ElapseCoprocessor(faultCycles);
+        return new(faultCycles, false);
     }
 
     private void DeliverRealModeInterrupt(byte vector, ushort returnIp)
@@ -682,6 +758,7 @@ public sealed partial class Cpu80386
                 {
                     if (!TryDeliverInterrupt(4, decoder.NextEip, software: true)) return false;
                     decoder.SetNextEipExact(State.EIP);
+                    _extraCycles += (State.CR0 & 1) != 0 ? (_is486 ? 27 : 34) : (_is486 ? 25 : 32);
                 }
                 return true;
             case 0xCF:

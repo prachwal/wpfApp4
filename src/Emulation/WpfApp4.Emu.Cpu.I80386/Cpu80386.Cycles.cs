@@ -19,6 +19,9 @@ public sealed partial class Cpu80386
         table[0xC2] = 11;
         table[0xC3] = 10;
         table[0xCA] = table[0xCB] = 15;
+        table[0xCC] = 33;
+        table[0xCD] = 37;
+        table[0xCE] = 3;
         table[0xCF] = 32;
         table[0xD7] = 11;
         table[0xE8] = table[0xE9] = table[0xEB] = 7;
@@ -37,6 +40,9 @@ public sealed partial class Cpu80386
         table[0xC2] = 5;
         table[0xC3] = 5;
         table[0xCA] = table[0xCB] = 8;
+        table[0xCC] = 26;
+        table[0xCD] = 30;
+        table[0xCE] = 3;
         table[0xCF] = 15;
         table[0xD7] = 4;
         table[0xE8] = 3;

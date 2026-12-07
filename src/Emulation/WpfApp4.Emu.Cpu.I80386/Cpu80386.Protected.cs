@@ -30,7 +30,7 @@ public sealed partial class Cpu80386
         if ((selector & 0xFFF8) == 0 || tableOffset + 7 > tableLimit) return false;
 
         address = unchecked(tableBase + tableOffset);
-        var descriptor = SystemLinearBus.ReadDword(address) | ((ulong)SystemLinearBus.ReadDword(address + 4) << 32);
+        var descriptor = ReadSystemQword(address);
         var access = (byte)(descriptor >> 40);
         type = (byte)(access & 0x0F);
         var limit = (uint)((descriptor & 0xFFFF) | ((descriptor >> 32) & 0x000F0000));
@@ -75,7 +75,7 @@ public sealed partial class Cpu80386
         if ((type & 1) == 0)
         {
             access |= 1;
-            SystemLinearBus.Write(address + 5, access);
+            WriteSystemByte(address + 5, access);
         }
         var currentSelector = (ushort)((selector & 0xFFFC) | cpl);
         State.CS = currentSelector;

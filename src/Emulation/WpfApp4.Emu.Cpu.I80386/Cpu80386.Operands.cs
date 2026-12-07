@@ -25,11 +25,60 @@ public sealed partial class Cpu80386
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private uint ReadPhysicalDword(uint address) => IsDirectRam(address, 4) ? BinaryPrimitives.ReadUInt32LittleEndian(_denseRam.AsSpan((int)address, 4)) : _physicalBus.ReadDword(address);
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private ulong ReadPhysicalQword(uint address) => IsDirectRam(address, 8)
+        ? BinaryPrimitives.ReadUInt64LittleEndian(_denseRam.AsSpan((int)address, 8))
+        : _physicalBus.ReadDword(address) | ((ulong)_physicalBus.ReadDword(unchecked(address + 4)) << 32);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void WritePhysicalByte(uint address, byte value) { if (IsDirectRam(address, 1)) _denseRam![address] = value; else _physicalBus.Write(address, value); }
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void WritePhysicalWord(uint address, ushort value) { if (IsDirectRam(address, 2)) BinaryPrimitives.WriteUInt16LittleEndian(_denseRam.AsSpan((int)address, 2), value); else _physicalBus.WriteWord(address, value); }
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void WritePhysicalDword(uint address, uint value) { if (IsDirectRam(address, 4)) BinaryPrimitives.WriteUInt32LittleEndian(_denseRam.AsSpan((int)address, 4), value); else _physicalBus.WriteDword(address, value); }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private byte ReadSystemByte(uint address) => ReadPhysicalByte((int)State.CR0 >= 0 ? address : TranslateLinearReadPaged(address, supervisor: true));
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private ushort ReadSystemWord(uint address) => (int)State.CR0 >= 0
+        ? ReadPhysicalWord(address)
+        : (address & 0xFFFu) <= 0xFFEu
+            ? ReadPhysicalWord(TranslateLinearReadPaged(address, supervisor: true))
+            : _pagedSystemLinearBus.ReadWord(address);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private uint ReadSystemDword(uint address) => (int)State.CR0 >= 0
+        ? ReadPhysicalDword(address)
+        : (address & 0xFFFu) <= 0xFFCu
+            ? ReadPhysicalDword(TranslateLinearReadPaged(address, supervisor: true))
+            : _pagedSystemLinearBus.ReadDword(address);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private ulong ReadSystemQword(uint address)
+    {
+        if ((int)State.CR0 >= 0) return ReadPhysicalQword(address);
+        if ((address & 0xFFFu) <= 0xFF8u)
+            return ReadPhysicalQword(TranslateLinearReadPaged(address, supervisor: true));
+        return _pagedSystemLinearBus.ReadDword(address) | ((ulong)_pagedSystemLinearBus.ReadDword(unchecked(address + 4)) << 32);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void WriteSystemByte(uint address, byte value) => WritePhysicalByte((int)State.CR0 >= 0 ? address : TranslateLinearWritePaged(address, supervisor: true), value);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void WriteSystemWord(uint address, ushort value)
+    {
+        if ((int)State.CR0 >= 0) { WritePhysicalWord(address, value); return; }
+        if ((address & 0xFFFu) <= 0xFFEu) WritePhysicalWord(TranslateLinearWritePaged(address, supervisor: true), value);
+        else _pagedSystemLinearBus.WriteWord(address, value);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void WriteSystemDword(uint address, uint value)
+    {
+        if ((int)State.CR0 >= 0) { WritePhysicalDword(address, value); return; }
+        if ((address & 0xFFFu) <= 0xFFCu) WritePhysicalDword(TranslateLinearWritePaged(address, supervisor: true), value);
+        else _pagedSystemLinearBus.WriteDword(address, value);
+    }
 
     private static uint WidthMask(int width) => width == 32 ? uint.MaxValue : (1u << width) - 1;
     private static long Signed(uint value, int width) => width == 32 ? (int)value : width == 16 ? (short)value : (sbyte)value;
@@ -83,6 +132,7 @@ public sealed partial class Cpu80386
         if ((State.CR0 & 1) == 0 || (State.EFLAGS & 0x20000) != 0)
         {
             LoadRealSegment(segment, selector);
+            if (_is486) _extraCycles += 2;
             return;
         }
         if (segment == 1) throw new Cpu80386FaultException(6, "MOV nie może ładować CS.");
@@ -130,6 +180,8 @@ public sealed partial class Cpu80386
 
         State.SegmentSelectors[segment] = selector;
         State.SegmentCaches[segment] = cache;
+        // Intel i486 Data Sheet Table 10.1 (PM MOV Sreg = 9 clocks); Intel 80386 PRM Ch. 17 (PM MOV Sreg = 18 clocks).
+        _extraCycles += _is486 ? 8 : 16;
     }
 
     private uint CheckedAddress(Cpu80386SegmentRegister segment, uint offset, int width, bool write = false)
