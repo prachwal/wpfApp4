@@ -43,6 +43,9 @@ samples/
 
 __pycache__/
 
+# Downloaded external CPU conformance vectors (see WPFAPP_SST68K)
+tests/Emulation/WpfApp4.Emu.Cpu.M68000.Tests/Vectors/SingleStepTests-m68000/
+
 # DOS tools build output & binaries (only sources are tracked in git)
 artifacts/
 tools/dos/**/out/

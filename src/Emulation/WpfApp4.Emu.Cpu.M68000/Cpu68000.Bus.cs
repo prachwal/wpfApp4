@@ -1,0 +1,100 @@
+using System.Buffers.Binary;
+using WpfApp4.Emu.Abstractions;
+
+namespace WpfApp4.Emu.Cpu.M68000;
+
+public sealed partial class Cpu68000
+{
+    internal ushort FetchExtensionWord()
+    {
+        var value = _ird;
+        _ird = _irc;
+        _pc = (_pc + 2) & 0x00FF_FFFF;
+        _exceptionReturnPc = _pc;
+        _irc = ReadWord((_pc + 2) & 0x00FF_FFFF, CurrentProgramFunctionCode);
+        return value;
+    }
+    internal uint FetchExtensionLong() => ((uint)FetchExtensionWord() << 16) | FetchExtensionWord();
+
+    internal byte ReadByte(uint address, M68kFunctionCode? functionCode = null)
+    {
+        address &= 0x00FF_FFFF;
+        var value = _m68kBus is not null ? _m68kBus.ReadByte(address, functionCode ?? CurrentDataFunctionCode) : _bus.Read(address);
+        CheckBusError();
+        return value;
+    }
+
+    internal void WriteByte(uint address, byte value, M68kFunctionCode? functionCode = null)
+    {
+        address &= 0x00FF_FFFF;
+        if (_m68kBus is not null) _m68kBus.WriteByte(address, value, functionCode ?? CurrentDataFunctionCode);
+        else _bus.Write(address, value);
+        CheckBusError();
+    }
+
+    internal ushort ReadWord(uint address, M68kFunctionCode? functionCode = null)
+    {
+        var logicalAddress = address;
+        address &= 0x00FF_FFFF;
+        if ((address & 1) != 0) { RaiseAddressError(logicalAddress, false, functionCode ?? CurrentDataFunctionCode); return 0; }
+        ushort value;
+        if (_bus is IDirectBigEndianRamBus direct && address + 1 < direct.DirectRamEnd && address + 1 < direct.DirectRam.Length)
+            value = BinaryPrimitives.ReadUInt16BigEndian(direct.DirectRam.AsSpan((int)address, 2));
+        else if (_m68kBus is not null) value = _m68kBus.ReadWordBigEndian(address, functionCode ?? CurrentDataFunctionCode);
+        else value = (ushort)((_bus.Read(address) << 8) | _bus.Read((address + 1) & 0x00FF_FFFF));
+        CheckBusError();
+        return value;
+    }
+
+    internal void WriteWord(uint address, ushort value, M68kFunctionCode? functionCode = null)
+    {
+        var logicalAddress = address;
+        address &= 0x00FF_FFFF;
+        if ((address & 1) != 0) { RaiseAddressError(logicalAddress, true, functionCode ?? CurrentDataFunctionCode); return; }
+        if (_bus is IDirectBigEndianRamBus direct && address + 1 < direct.DirectRamEnd && address + 1 < direct.DirectRam.Length)
+            BinaryPrimitives.WriteUInt16BigEndian(direct.DirectRam.AsSpan((int)address, 2), value);
+        else if (_m68kBus is not null) _m68kBus.WriteWordBigEndian(address, value, functionCode ?? CurrentDataFunctionCode);
+        else { _bus.Write(address, (byte)(value >> 8)); _bus.Write((address + 1) & 0x00FF_FFFF, (byte)value); }
+        CheckBusError();
+    }
+
+    internal uint ReadLong(uint address, M68kFunctionCode? functionCode = null)
+    {
+        var exceptionCycles = _exceptionCycles;
+        var high = ReadWord(address, functionCode);
+        if (_shutdown || _exceptionCycles != exceptionCycles) return 0;
+        return ((uint)high << 16) | ReadWord((address + 2) & 0x00FF_FFFF, functionCode);
+    }
+
+    private uint ReadLongPreDecrement(uint address)
+    {
+        if ((address & 1) != 0) { RaiseAddressError(address, false, CurrentDataFunctionCode); return 0; }
+        var exceptionCycles = _exceptionCycles;
+        var low = ReadWord((address + 2) & 0x00FF_FFFF);
+        if (_shutdown || _exceptionCycles != exceptionCycles) return 0;
+        var high = ReadWord(address);
+        return (uint)high << 16 | low;
+    }
+
+    internal void WriteLong(uint address, uint value, M68kFunctionCode? functionCode = null)
+    {
+        var exceptionCycles = _exceptionCycles;
+        WriteWord(address, (ushort)(value >> 16), functionCode);
+        if (!_shutdown && _exceptionCycles == exceptionCycles) WriteWord((address + 2) & 0x00FF_FFFF, (ushort)value, functionCode);
+    }
+
+
+    private void WriteLongPreDecrement(uint address, uint value)
+    {
+        if ((address & 1) != 0) { RaiseAddressError(address, true, CurrentDataFunctionCode); return; }
+        var exceptionCycles = _exceptionCycles;
+        WriteWord((address + 2) & 0x00FF_FFFF, (ushort)value);
+        if (!_shutdown && _exceptionCycles == exceptionCycles) WriteWord(address, (ushort)(value >> 16));
+    }
+
+
+    private void CheckBusError()
+    {
+        if (_m68kBus?.ConsumeBusError() == true) RaiseBusError();
+    }
+}

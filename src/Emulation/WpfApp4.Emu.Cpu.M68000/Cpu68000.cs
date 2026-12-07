@@ -1,0 +1,202 @@
+using System.Buffers.Binary;
+using System.Text;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Debugging;
+
+namespace WpfApp4.Emu.Cpu.M68000;
+
+/// <summary>Instruction-level Motorola MC68000 core foundation.</summary>
+public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatchRunner, ICpuShutdownState
+{
+    private const ushort SupervisorBit = 0x2000;
+    private readonly IBus _bus;
+    private readonly IM68kBus? _m68kBus;
+    private readonly RegisterValue[] _registers = CreateRegisters();
+    private readonly uint[] _dataAddress = new uint[16];
+    private uint _pc;
+    private uint _usp;
+    private uint _ssp;
+    private ushort _sr;
+    private ushort _ird;
+    private ushort _irc;
+    private long _totalCycles;
+    private int _exceptionCycles;
+    private uint _exceptionReturnPc;
+    private uint _instructionPc;
+    private ushort _instructionIrc;
+    private ushort _instructionOpcode;
+    private bool _halted;
+    private bool _shutdown;
+    private bool _irq;
+    private int _interruptLevel;
+
+    public Cpu68000(IBus bus)
+    {
+        ArgumentNullException.ThrowIfNull(bus);
+        _bus = bus;
+        _m68kBus = bus as IM68kBus;
+        Reset();
+    }
+
+    public string Name => "Motorola 68000";
+    public long TotalCycles => _totalCycles;
+    public bool Halted => _halted;
+    public bool Shutdown => _shutdown;
+    public uint ProgramCounter => _pc & 0x00FF_FFFF;
+    public IReadOnlyList<RegisterValue> Registers { get { UpdateRegisters(); return _registers; } }
+
+    public void Reset()
+    {
+        Array.Clear(_dataAddress);
+        _usp = _ssp = 0;
+        _sr = 0x2700;
+        _pc = 0;
+        _totalCycles = 0;
+        _exceptionCycles = 0;
+        _halted = _shutdown = false;
+        _irq = false;
+        _interruptLevel = 0;
+        try
+        {
+            _ssp = ReadLong(0, M68kFunctionCode.SupervisorProgram);
+            _dataAddress[15] = _ssp;
+            _pc = ReadLong(4, M68kFunctionCode.SupervisorProgram) & 0x00FF_FFFF;
+            _ird = ReadWord(_pc, M68kFunctionCode.SupervisorProgram);
+            _irc = ReadWord(_pc + 2, M68kFunctionCode.SupervisorProgram);
+        }
+        catch (IndexOutOfRangeException)
+        {
+            _pc = _ird = _irc = 0;
+        }
+        UpdateRegisters();
+    }
+
+    public CpuStepResult Step()
+    {
+        if (_halted || _shutdown) return new CpuStepResult(0, _halted);
+        _exceptionCycles = 0;
+        var opcode = _ird;
+        _instructionOpcode = opcode;
+        _instructionPc = _pc;
+        _instructionIrc = _irc;
+        _ird = _irc;
+        _pc = (_pc + 2) & 0x00FF_FFFF;
+        _exceptionReturnPc = _pc;
+        _irc = ReadWord((_pc + 2) & 0x00FF_FFFF, CurrentProgramFunctionCode);
+        if (_exceptionCycles != 0)
+        {
+            _totalCycles += _exceptionCycles;
+            UpdateRegisters();
+            return new CpuStepResult(_exceptionCycles, _halted);
+        }
+        var cycles = Execute(opcode) + _exceptionCycles;
+        _totalCycles += cycles;
+        UpdateRegisters();
+        return new CpuStepResult(cycles, _halted);
+    }
+
+    public int StepBatch(int maxCycles, out bool halted)
+    {
+        if (maxCycles <= 0) { halted = _halted || _shutdown; return 0; }
+        var cycles = 0;
+        while (cycles < maxCycles && !_halted && !_shutdown)
+            cycles += Step().Cycles;
+        halted = _halted || _shutdown;
+        return cycles;
+    }
+
+    public void SetIrq(bool asserted) => _irq = asserted;
+    public void RaiseNmi() => SetInterruptLevel(7);
+    public void SetInterruptLevel(int level) => _interruptLevel = Math.Clamp(level, 0, 7);
+
+    public long GetRegister(string name) => name.ToUpperInvariant() switch
+    {
+        "PC" => _pc, "SR" => _sr, "CCR" => _sr & 0x1F, "USP" => _usp, "SSP" => _ssp,
+        "SP" => _dataAddress[15],
+        _ when TryRegister(name, out var index) => _dataAddress[index],
+        _ => throw new ArgumentException($"Unknown register: {name}.", nameof(name))
+    };
+
+    public void SetRegister(string name, long value)
+    {
+        var key = name.ToUpperInvariant();
+        switch (key)
+        {
+            case "PC": _pc = (uint)value & 0x00FF_FFFF; break;
+            case "SR": SetStatusRegister((ushort)value); break;
+            case "CCR": _sr = (ushort)((_sr & 0xFFE0) | ((ushort)value & 0x1F)); break;
+            case "USP": _usp = (uint)value; if (!Supervisor) _dataAddress[15] = _usp; break;
+            case "SSP": _ssp = (uint)value; if (Supervisor) _dataAddress[15] = _ssp; break;
+            case "SP": _dataAddress[15] = (uint)value; SyncStackPointer(); break;
+            default:
+                if (!TryRegister(key, out var index)) throw new ArgumentException($"Unknown register: {name}.", nameof(name));
+                _dataAddress[index] = (uint)value;
+                if (index == 15) SyncStackPointer();
+                break;
+        }
+    }
+
+    public CpuSnapshot Capture()
+    {
+        using var stream = new MemoryStream(96);
+        using var writer = new BinaryWriter(stream, Encoding.UTF8, true);
+        foreach (var value in _dataAddress) writer.Write(value);
+        writer.Write(_pc); writer.Write(_usp); writer.Write(_ssp); writer.Write(_sr);
+        writer.Write(_ird); writer.Write(_irc); writer.Write(_totalCycles);
+        writer.Write(_halted); writer.Write(_shutdown); writer.Write(_irq); writer.Write(_interruptLevel);
+        return new CpuSnapshot(Name, 1, stream.ToArray());
+    }
+
+    public void Restore(CpuSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (snapshot.CpuName != Name || snapshot.FormatVersion != 1) throw new ArgumentException("Incompatible 68000 snapshot.", nameof(snapshot));
+        using var stream = new MemoryStream(snapshot.State, false);
+        using var reader = new BinaryReader(stream);
+        for (var i = 0; i < _dataAddress.Length; i++) _dataAddress[i] = reader.ReadUInt32();
+        _pc = reader.ReadUInt32() & 0x00FF_FFFF; _usp = reader.ReadUInt32(); _ssp = reader.ReadUInt32();
+        _sr = reader.ReadUInt16(); _ird = reader.ReadUInt16(); _irc = reader.ReadUInt16();
+        _totalCycles = reader.ReadInt64(); _halted = reader.ReadBoolean(); _shutdown = reader.ReadBoolean();
+        _irq = reader.ReadBoolean(); _interruptLevel = reader.ReadInt32();
+        UpdateRegisters();
+    }
+
+    private bool Supervisor => (_sr & SupervisorBit) != 0;
+    private M68kFunctionCode CurrentProgramFunctionCode => Supervisor ? M68kFunctionCode.SupervisorProgram : M68kFunctionCode.UserProgram;
+    private M68kFunctionCode CurrentDataFunctionCode => Supervisor ? M68kFunctionCode.SupervisorData : M68kFunctionCode.UserData;
+
+    private void SetStatusRegister(ushort value)
+    {
+        var wasSupervisor = Supervisor;
+        _sr = (ushort)(value & 0xA71F);
+        if (wasSupervisor == Supervisor) return;
+        if (wasSupervisor) { _ssp = _dataAddress[15]; _dataAddress[15] = _usp; }
+        else { _usp = _dataAddress[15]; _dataAddress[15] = _ssp; }
+    }
+
+    private void SyncStackPointer() { if (Supervisor) _ssp = _dataAddress[15]; else _usp = _dataAddress[15]; }
+
+    private static RegisterValue[] CreateRegisters()
+    {
+        var result = new RegisterValue[19];
+        for (var i = 0; i < 8; i++) result[i] = new RegisterValue($"D{i}", 0, 32);
+        for (var i = 0; i < 8; i++) result[8 + i] = new RegisterValue($"A{i}", 0, 32);
+        result[16] = new RegisterValue("PC", 0, 24); result[17] = new RegisterValue("SR", 0, 16); result[18] = new RegisterValue("CCR", 0, 5);
+        return result;
+    }
+
+    private void UpdateRegisters()
+    {
+        for (var i = 0; i < 16; i++) _registers[i] = _registers[i] with { Value = _dataAddress[i] };
+        _registers[16] = _registers[16] with { Value = _pc };
+        _registers[17] = _registers[17] with { Value = _sr };
+        _registers[18] = _registers[18] with { Value = _sr & 0x1F };
+    }
+
+    private static bool TryRegister(string name, out int index)
+    {
+        if (name.Length == 2 && name[0] is 'D' or 'A' && name[1] is >= '0' and <= '7')
+        { index = name[1] - '0' + (name[0] == 'A' ? 8 : 0); return true; }
+        index = 0; return false;
+    }
+}

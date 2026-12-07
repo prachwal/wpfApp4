@@ -1,0 +1,133 @@
+using WpfApp4.Emu.Abstractions;
+
+namespace WpfApp4.Emu.Cpu.M68000;
+
+public sealed partial class Cpu68000
+{
+    private bool _handlingFault;
+    private bool _moveDestinationWrite;
+
+    internal void RaiseException(int vector)
+        => RaiseExceptionFrame(vector, false, 0, false);
+
+    private void RaiseExceptionFrame(int vector, bool groupZero, uint accessAddress, bool write, M68kFunctionCode? accessFunctionCodeOverride = null)
+    {
+        if (_handlingFault) { _shutdown = true; _halted = true; return; }
+        _handlingFault = true;
+        try
+        {
+            if (groupZero) _exceptionCycles += 50;
+            var oldSr = _sr;
+            var accessFunctionCode = accessFunctionCodeOverride ?? CurrentDataFunctionCode;
+            SetStatusRegister((ushort)(_sr | 0x2000));
+            _sr = (ushort)(_sr & ~0x8000); // clear trace while preserving supervisor mode
+            if (groupZero)
+            {
+                _dataAddress[15] = unchecked(_dataAddress[15] - 14);
+                var frame = _dataAddress[15];
+                WriteWord(frame + 8, oldSr, M68kFunctionCode.SupervisorData);
+                var immediateOperation = _instructionOpcode & 0x0F00;
+                var absoluteAddressOperand = ((_instructionOpcode >> 3) & 7) == 7 && (_instructionOpcode & 7) <= 1;
+                var top = _instructionOpcode >> 12;
+                var unaryDataOperation = top == 4 && (_instructionOpcode & 0xFF00) is 0x4000 or 0x4200 or 0x4400 or 0x4600 or 0x4A00;
+                var chkDataOperation = (_instructionOpcode & 0xF1C0) == 0x4180;
+                var absoluteDataOperand = absoluteAddressOperand && (top is 0 or 1 or 2 or 3 or 5 or 8 or 9 or 11 or 12 or 13 || unaryDataOperation || chkDataOperation);
+                var stackedPc = _moveDestinationWrite && top is 2 or 3 && ((_instructionOpcode >> 3) & 7) == 7 && (_instructionOpcode & 7) <= 1 && ((_instructionOpcode >> 6) & 7) <= 4
+                    ? unchecked(_pc + 2) & 0x00FF_FFFF
+                    : _moveDestinationWrite && top is 2 or 3 && ((_instructionOpcode >> 3) & 7) >= 2 && ((_instructionOpcode >> 6) & 7) == 7 && ((_instructionOpcode >> 9) & 7) == 1
+                    ? unchecked(_pc - 2) & 0x00FF_FFFF
+                    : absoluteDataOperand
+                    ? _pc & 0x00FF_FFFF
+                    : top == 2 && ((_instructionOpcode >> 3) & 7) == 4 && !_moveDestinationWrite
+                        ? unchecked(_instructionPc + 2) & 0x00FF_FFFF
+                    : top is 1 or 2 or 3 && ((_instructionOpcode >> 3) & 7) == 4
+                        ? unchecked(_instructionPc + 4) & 0x00FF_FFFF
+                    : top == 4 && (_instructionOpcode & 0xF1C0) == 0x4180 && ((_instructionOpcode >> 3) & 7) == 4
+                        ? unchecked(_instructionPc + 4) & 0x00FF_FFFF
+                    : top == 4 && (_instructionOpcode & 0xFF00) is 0x4000 or 0x4200 or 0x4400 or 0x4600 or 0x4A00
+                        && ((_instructionOpcode >> 3) & 7) == 4
+                        && ((_instructionOpcode >> 6) & 3) == 1
+                        ? unchecked(_instructionPc + 4) & 0x00FF_FFFF
+                    : (top == 8 && ((_instructionOpcode >> 6) & 7) is 3 or 7 || top == 12 && ((_instructionOpcode >> 6) & 7) is 3 or 7)
+                        && ((_instructionOpcode >> 3) & 7) == 4
+                        ? unchecked(_instructionPc + 4) & 0x00FF_FFFF
+                    : top is 1 or 2 or 3 && ((_instructionOpcode >> 6) & 7) > 1
+                        ? _moveDestinationWrite
+                            ? (((_instructionOpcode >> 6) & 7) is 5 or 6 || ((_instructionOpcode >> 6) & 7) == 7)
+                                ? _pc & 0x00FF_FFFF
+                                : unchecked(_pc + 2) & 0x00FF_FFFF
+                            : unchecked(_instructionPc + 2) & 0x00FF_FFFF
+                    : top == 0 && immediateOperation is 0x0000 or 0x0200 or 0x0400 or 0x0600 or 0x0A00 or 0x0C00
+                        ? unchecked(_pc + (((_instructionOpcode >> 3) & 7) == 4 && ((_instructionOpcode >> 6) & 3) == 1 ? 2u : 0u) - (((_instructionOpcode >> 3) & 7) is 5 or 6 ? 2u : 0u)) & 0x00FF_FFFF
+                    : top == 14 && ((_instructionOpcode >> 6) & 3) == 3 && (((_instructionOpcode >> 3) & 7) == 4 || ((_instructionOpcode >> 3) & 7) == 7 && (_instructionOpcode & 7) <= 1)
+                        ? unchecked(_instructionPc + (((_instructionOpcode & 0x3F) == 0x39) ? 6u : 4u)) & 0x00FF_FFFF
+                    : (top is 8 or 9 or 11 or 12 or 13) && ((_instructionOpcode >> 3) & 7) == 4 && ((_instructionOpcode >> 6) & 3) == 1
+                        ? unchecked(_instructionPc + 4) & 0x00FF_FFFF
+                    : (top is 9 or 11 or 13) && ((_instructionOpcode >> 3) & 7) == 4 && ((_instructionOpcode >> 6) & 7) == 3
+                        ? unchecked(_instructionPc + 4) & 0x00FF_FFFF
+                    : top == 5 && ((_instructionOpcode >> 3) & 7) == 4 && ((_instructionOpcode >> 6) & 3) == 1
+                        ? unchecked(_instructionPc + 4) & 0x00FF_FFFF
+                    : (_instructionOpcode & 0xF138) is 0x9108 or 0xB108 or 0xD108
+                        ? unchecked(_instructionPc + 4) & 0x00FF_FFFF
+                    : (_instructionOpcode & 0xFB80) == 0x4880
+                    ? unchecked(_pc + 2)
+                    : (_instructionOpcode & 0xFFC0) == 0x40C0
+                        ? unchecked(_pc + (((_instructionOpcode >> 3) & 7) == 4 ? 2u : 0u)
+                            - (((_instructionOpcode >> 3) & 7) is 5 or 6 || ((_instructionOpcode >> 3) & 7) == 7 && ((_instructionOpcode & 7) is 2 or 3) ? 2u : 0u)) & 0x00FF_FFFF
+                    : (_instructionOpcode & 0xFFC0) is 0x44C0 or 0x46C0
+                        ? unchecked(((_instructionOpcode >> 3) & 7) == 4
+                            ? _pc + 2
+                            : ((_instructionOpcode >> 3) & 7) == 7 && (_instructionOpcode & 7) <= 1
+                                ? _pc
+                                : _instructionPc + 2) & 0x00FF_FFFF
+                    : (_instructionOpcode & 0xF000) is 0x2000 or 0x3000
+                        && ((_instructionOpcode >> 6) & 7) == 1
+                        && (((_instructionOpcode & 0xF000) == 0x3000 && ((_instructionOpcode >> 3) & 7) == 4)
+                            || ((_instructionOpcode >> 3) & 7) == 7 && (_instructionOpcode & 7) <= 1)
+                            ? unchecked(_pc + (((_instructionOpcode >> 3) & 7) == 4 ? 2u : 0u)) & 0x00FF_FFFF
+                    : (_instructionOpcode & 0xF000) == 0x2000
+                        && ((_instructionOpcode >> 3) & 7) == 0
+                        && ((_instructionOpcode >> 6) & 7) is 2 or 3 or 4
+                        && _pc == ((_instructionPc + 2) & 0x00FF_FFFF)
+                            ? unchecked(_pc + 2) & 0x00FF_FFFF
+                    : (_instructionOpcode & 0xF0F8) == 0x50C8
+                        ? unchecked(_instructionPc + 4) & 0x00FF_FFFF
+                    : (_instructionOpcode & 0xFFC0) == 0x4E80
+                        ? _exceptionReturnPc
+                    : (_instructionOpcode & 0xF000) == 0x6000 && ((_instructionOpcode >> 8) & 15) == 1
+                        ? _pc & 0x00FF_FFFF
+                    : (_instructionOpcode & 0xFFF8) is >= 0x4E58 and <= 0x4E5F
+                        ? unchecked(_instructionPc + 4) & 0x00FF_FFFF
+                    : unchecked(_instructionPc + 2) & 0x00FF_FFFF;
+                WriteLong(frame + 10, stackedPc, M68kFunctionCode.SupervisorData);
+                var predecrementWriteFault = _moveDestinationWrite && (_instructionOpcode >> 12) == 3 && ((_instructionOpcode >> 6) & 7) == 4;
+                var stackedInstruction = predecrementWriteFault ? _ird : _instructionOpcode;
+                WriteWord(frame + 6, stackedInstruction, M68kFunctionCode.SupervisorData);
+                WriteLong(frame + 2, accessAddress, M68kFunctionCode.SupervisorData);
+                var readCycle = !write || (_instructionOpcode & 0xFFC0) == 0x40C0;
+                var status = (ushort)((stackedInstruction & 0xFFE0) | (readCycle ? 0x10 : 0) | (byte)accessFunctionCode);
+                WriteWord(frame, status, M68kFunctionCode.SupervisorData);
+            }
+            else
+            {
+                _dataAddress[15] = unchecked(_dataAddress[15] - 4);
+                var stackedPc = vector == 8 ? _instructionPc : vector is 10 or 11 ? unchecked(_pc - 2) : _pc;
+                WriteLong(_dataAddress[15], stackedPc, M68kFunctionCode.SupervisorData);
+                _dataAddress[15] = unchecked(_dataAddress[15] - 2);
+                WriteWord(_dataAddress[15], oldSr, M68kFunctionCode.SupervisorData);
+            }
+            _ssp = _dataAddress[15];
+            if (!_shutdown)
+            {
+                _pc = ReadLong((uint)(vector * 4), M68kFunctionCode.SupervisorProgram) & 0x00FF_FFFF;
+                _ird = ReadWord(_pc, M68kFunctionCode.SupervisorProgram);
+                _irc = ReadWord((_pc + 2) & 0x00FF_FFFF, M68kFunctionCode.SupervisorProgram);
+            }
+        }
+        finally { _handlingFault = false; }
+    }
+
+    internal void RaiseAddressError(uint address, bool write, M68kFunctionCode? functionCode = null)
+        => RaiseExceptionFrame(3, true, address, write, functionCode);
+    internal void RaiseBusError() => RaiseExceptionFrame(2, true, 0, false);
+}
