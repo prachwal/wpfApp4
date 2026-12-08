@@ -67,7 +67,7 @@ public sealed class AmigaMachineClock(AmigaBus bus, Cpu68000 cpu) : IDevice
         {
             lineTicks -= AmigaProfile.CpuCyclesPerLine;
             DrawLine();
-            bus.CiaB.ClockCnt();
+            bus.CiaB.ClockTod(); // CIA-B counts horizontal sync, CIA-A vertical
             bus.Keyboard.ClockLine(bus.CiaA);
             Line++;
             if (Line == AmigaProfile.LinesPerFrame)

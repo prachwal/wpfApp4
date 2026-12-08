@@ -2,6 +2,12 @@ using WpfApp4.Emu.Abstractions;
 
 namespace WpfApp4.Emu.Devices.Cia6526;
 
+/// <summary>Everything a save state needs; the four TOD bytes are packed with register 8 lowest.</summary>
+public readonly record struct Cia6526State(byte Pra, byte Prb, byte Ddra, byte Ddrb, byte Sdr, byte Cra, byte Crb,
+    ushort TimerA, ushort TimerALatch, ushort TimerB, ushort TimerBLatch, byte InterruptFlags, byte InterruptMask,
+    uint Tod, uint Alarm, uint TodReadLatch, bool TodLatched, bool TodStopped);
+
+/// <summary>MOS 6526 CIA; with <see cref="Is8520"/> the Amiga's 8520.</summary>
 public sealed class Cia6526 : IMemoryMapped
 {
     private readonly record struct TimerAdvanceResult(long Underflows, long CyclesSinceLastUnderflow);
@@ -30,7 +36,14 @@ public sealed class Cia6526 : IMemoryMapped
         Reset();
     }
 
-    public string Name => "CIA 6526";
+    /// <summary>
+    /// The 8520: TOD is a 24-bit binary counter that only its pin advances, and writing a timer's high byte in
+    /// one-shot mode starts it (Amiga Hardware Reference Manual, appendix F). Everything else is the 6526.
+    /// </summary>
+    public bool Is8520 { get; init; }
+    public string Name => Is8520 ? "CIA 8520" : "CIA 6526";
+    /// <summary>The port A pins as read, without the cost of a register access.</summary>
+    public byte PortALevels => (byte)((_registers[0] & _registers[2]) | (PortAInput & ~_registers[2]));
     public byte PortAInput { get; set; } = 0xFF;
     public byte PortBInput { get; set; } = 0xFF;
     public event Action<byte>? PortAOutput;
@@ -88,6 +101,7 @@ public sealed class Cia6526 : IMemoryMapped
         ArgumentOutOfRangeException.ThrowIfNegative(pulses);
         _todExternallyClocked = true;
         if (_todStopped || pulses == 0) return;
+        if (Is8520) { AdvanceTodCounter(pulses); return; }
 
         var pulsesPerTenth = (_registers[14] & 0x80) != 0 ? 5 : 6;
         var tenths = pulses / pulsesPerTenth;
@@ -136,12 +150,14 @@ public sealed class Cia6526 : IMemoryMapped
             case 4: _timerALatch = (ushort)((_timerALatch & 0xFF00) | value); break;
             case 5:
                 _timerALatch = (ushort)((_timerALatch & 0x00FF) | (value << 8));
-                if ((_registers[14] & 1) == 0) _timerA = _timerALatch;
+                if (Is8520 && (_registers[14] & 8) != 0) { _timerA = _timerALatch; Write(14, (byte)(_registers[14] | 1)); }
+                else if ((_registers[14] & 1) == 0) _timerA = _timerALatch;
                 break;
             case 6: _timerBLatch = (ushort)((_timerBLatch & 0xFF00) | value); break;
             case 7:
                 _timerBLatch = (ushort)((_timerBLatch & 0x00FF) | (value << 8));
-                if ((_registers[15] & 1) == 0) _timerB = _timerBLatch;
+                if (Is8520 && (_registers[15] & 8) != 0) { _timerB = _timerBLatch; Write(15, (byte)(_registers[15] | 1)); }
+                else if ((_registers[15] & 1) == 0) _timerB = _timerBLatch;
                 break;
             case 8 or 9 or 10 or 11: WriteTod(register - 8, value); break;
             case 12: WriteSerialData(value); break;
@@ -174,22 +190,26 @@ public sealed class Cia6526 : IMemoryMapped
         }
     }
 
+    // perf-reviewed 2026-12-08: a running timer that does not underflow is one compare and subtract; no allocation.
     public void Advance(long cycles)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(cycles);
-        if (cycles > 0) ClearTimerOutputPulses();
+        if (cycles > 0 && (_timerAPb6 | _timerBPb7)) ClearTimerOutputPulses(); // nothing to clear when both are low
         if ((_registers[14] & 0x21) == 1)
         {
-            var underflowsA = AdvanceTimer(ref _timerA, _timerALatch, cycles, (_registers[14] & 8) != 0);
-            HandleTimerAUnderflows(underflowsA);
+            if (cycles <= _timerA) _timerA -= (ushort)cycles; // the common case, without the underflow bookkeeping
+            else HandleTimerAUnderflows(AdvanceTimer(ref _timerA, _timerALatch, cycles, (_registers[14] & 8) != 0));
         }
-        var timerBMode = (_registers[15] >> 5) & 3;
-        if ((_registers[15] & 1) != 0 && timerBMode == 0)
+        if ((_registers[15] & 0x61) == 1) // running and counting the clock
         {
-            var underflowsB = AdvanceTimer(ref _timerB, _timerBLatch, cycles, (_registers[15] & 8) != 0);
-            HandleTimerBUnderflows(underflowsB, underflowsB.CyclesSinceLastUnderflow == 0);
+            if (cycles <= _timerB) _timerB -= (ushort)cycles;
+            else
+            {
+                var underflowsB = AdvanceTimer(ref _timerB, _timerBLatch, cycles, (_registers[15] & 8) != 0);
+                HandleTimerBUnderflows(underflowsB, underflowsB.CyclesSinceLastUnderflow == 0);
+            }
         }
-        AdvanceTod(cycles);
+        if (!Is8520) AdvanceTod(cycles);
     }
 
     public void Reset()
@@ -339,7 +359,8 @@ public sealed class Cia6526 : IMemoryMapped
 
     private byte ReadTod(int index)
     {
-        if (index == 3 && !_todLatched)
+        if (Is8520 && index == 3) return 0xFF; // no fourth register
+        if (index == (Is8520 ? 2 : 3) && !_todLatched)
         {
             Array.Copy(_tod, _todReadLatch, 4);
             _todLatched = true;
@@ -351,8 +372,9 @@ public sealed class Cia6526 : IMemoryMapped
 
     private void WriteTod(int index, byte value)
     {
+        if (Is8520 && index == 3) return;
         var target = (_registers[15] & 0x80) != 0 ? _alarm : _tod;
-        if (target == _tod && index == 3) _todStopped = true;
+        if (target == _tod && (Is8520 ? index != 0 : index == 3)) _todStopped = true;
         target[index] = value;
         if (target == _tod && index == 0) _todStopped = false;
     }
@@ -368,6 +390,36 @@ public sealed class Cia6526 : IMemoryMapped
         _todCycles = fractionalNumerator % _clockHz;
 
         AdvanceTodTicks(tenths);
+    }
+
+    private void AdvanceTodCounter(long pulses)
+    {
+        var now = Pack(_tod);
+        var untilAlarm = (Pack(_alarm) - now) & 0xFFFFFF;
+        if (pulses >= (untilAlarm == 0 ? 0x1000000 : untilAlarm)) _interruptFlags |= 4;
+        Unpack((uint)(now + pulses) & 0xFFFFFF, _tod);
+    }
+
+    private static uint Pack(ReadOnlySpan<byte> bytes) => (uint)(bytes[0] | (bytes[1] << 8) | (bytes[2] << 16) | (bytes[3] << 24));
+    private static void Unpack(uint value, Span<byte> bytes)
+    {
+        for (var i = 0; i < 4; i++) bytes[i] = (byte)(value >> (8 * i));
+    }
+
+    // Not captured: a serial byte half way through and the PB6/PB7 timer output levels.
+    public Cia6526State Capture() => new(_registers[0], _registers[1], _registers[2], _registers[3], _registers[12],
+        _registers[14], _registers[15], _timerA, _timerALatch, _timerB, _timerBLatch, _interruptFlags, _interruptMask,
+        Pack(_tod), Pack(_alarm), Pack(_todReadLatch), _todLatched, _todStopped);
+
+    public void Restore(in Cia6526State state)
+    {
+        Reset();
+        (_registers[0], _registers[1], _registers[2], _registers[3]) = (state.Pra, state.Prb, state.Ddra, state.Ddrb);
+        (_registers[12], _registers[14], _registers[15]) = (state.Sdr, state.Cra, state.Crb);
+        (_timerA, _timerALatch, _timerB, _timerBLatch) = (state.TimerA, state.TimerALatch, state.TimerB, state.TimerBLatch);
+        (_interruptFlags, _interruptMask) = (state.InterruptFlags, state.InterruptMask);
+        Unpack(state.Tod, _tod); Unpack(state.Alarm, _alarm); Unpack(state.TodReadLatch, _todReadLatch);
+        (_todLatched, _todStopped) = (state.TodLatched, state.TodStopped);
     }
 
     private void AdvanceTodTicks(long tenths)

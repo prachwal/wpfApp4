@@ -58,7 +58,7 @@ public sealed class AmigaCiaAndBusTests
     public void CiaTodAndAlarmAreBinary24BitAndSurviveSnapshot()
     {
         AmigaCia8520 cia = new();
-        cia.WriteRegister(8, 0xFE); cia.WriteRegister(9, 0xFF); cia.WriteRegister(10, 0x00);
+        cia.WriteRegister(10, 0x00); cia.WriteRegister(9, 0xFF); cia.WriteRegister(8, 0xFE); // low byte last: it starts TOD
         cia.WriteRegister(15, 0x80); // CRB7 routes TOD writes to the alarm.
         cia.WriteRegister(8, 0x00); cia.WriteRegister(9, 0x00); cia.WriteRegister(10, 0x01);
         cia.WriteRegister(15, 0x00);
@@ -100,6 +100,77 @@ public sealed class AmigaCiaAndBusTests
         Assert.Equal(0xFFFF, bus.ReadWordBigEndian(0xDFF096, M68kFunctionCode.SupervisorData));
     }
 
+    // Amiga Hardware Reference Manual, appendix F (8520): the three places where it differs from the 6526 or was missing.
+    [Theory]
+    [InlineData(4, 5, 14, 0x01)]
+    [InlineData(6, 7, 15, 0x02)]
+    public void WritingTheHighByteInOneShotModeStartsTheTimer(int low, int high, int control, int flag)
+    {
+        AmigaCia8520 cia = new();
+        cia.WriteRegister(control, 0x08); // one-shot, not started
+        cia.WriteRegister(low, 2);
+        cia.WriteRegister(high, 0);
+        Assert.Equal(0x09, cia.ReadRegister(control));
+
+        cia.AdvanceEClock(3);
+
+        Assert.Equal(flag, cia.ReadRegister(13) & flag);
+        Assert.Equal(0x08, cia.ReadRegister(control)); // stopped again
+    }
+
+    [Fact]
+    public void TodStopsOnAWriteToItsUpperBytesUntilTheLowByteIsWritten()
+    {
+        AmigaCia8520 cia = new();
+        cia.WriteRegister(10, 0x00); cia.WriteRegister(9, 0x01);
+        cia.ClockTod();
+        Assert.Equal(0x000100u, cia.Capture().Tod);
+
+        AmigaCia8520 restored = new(); restored.Restore(cia.Capture());
+        restored.ClockTod();
+        Assert.Equal(0x000100u, restored.Capture().Tod); // still stopped after a save state
+
+        restored.WriteRegister(8, 0xFF);
+        restored.ClockTod();
+        Assert.Equal(0x000200u, restored.Capture().Tod);
+    }
+
+    [Fact]
+    public void CiaATodCountsFramesAndCiaBTodCountsLines()
+    {
+        AmigaMachine machine = CreateIdleMachine();
+
+        machine.Machine.Run(AmigaProfile.FrameCycles + AmigaProfile.CpuCyclesPerLine * 5, CancellationToken.None);
+
+        Assert.Equal(1u, machine.Bus.CiaA.Capture().Tod);
+        Assert.InRange(machine.Bus.CiaB.Capture().Tod, 317u, 318u); // 312 lines and 5 more
+    }
+
+    [Fact]
+    public void TimerAShowsOnPortBBit6AndShiftsTheSerialPortOut()
+    {
+        AmigaCia8520 cia = new();
+        cia.WriteRegister(4, 1); cia.WriteRegister(5, 0);
+        cia.WriteRegister(14, 0x47); // serial output, toggle on PB6, start
+        Assert.Equal(0x40, cia.ReadRegister(1) & 0x40);
+        cia.AdvanceEClock(2);
+        Assert.Equal(0, cia.ReadRegister(1) & 0x40);
+
+        cia.ReadRegister(13);
+        cia.WriteRegister(12, 0xA5);
+        for (int i = 0; i < 40; i++) cia.AdvanceEClock(2); // eight bits, two underflows each
+
+        Assert.Equal(0x08, cia.ReadRegister(13) & 0x08);
+    }
+
+    private static AmigaMachine CreateIdleMachine()
+    {
+        byte[] rom = new byte[0x40000];
+        rom[1] = 7; rom[2] = 0xF0; rom[6] = 1; // SSP $0007F000, PC $00000100 in the ROM overlay
+        rom[0x100] = 0x60; rom[0x101] = 0xFE; // BRA to itself
+        return AmigaMachine.Create(AmigaProfile.All[0], rom);
+    }
+
     // DiagROM flashes the background with move.b VHPOSR -> COLOR00 while it waits for a key.
     [Fact]
     public void AByteWrittenToACustomRegisterLandsInBothHalves()
@@ -114,10 +185,7 @@ public sealed class AmigaCiaAndBusTests
     [Fact]
     public void VhposrAndVposrFollowTheBeam()
     {
-        byte[] rom = new byte[0x40000];
-        rom[1] = 7; rom[2] = 0xF0; rom[6] = 1; // SSP, PC=$F80100...
-        rom[0x100] = 0x60; rom[0x101] = 0xFE; // BRA to itself
-        AmigaMachine machine = AmigaMachine.Create(AmigaProfile.All[0], rom);
+        AmigaMachine machine = CreateIdleMachine();
         machine.Machine.Run(AmigaProfile.CpuCyclesPerLine * 300 + 100, CancellationToken.None);
 
         int line = machine.Clock.Line, clock = machine.Clock.LineCycleRemainder / 2;
