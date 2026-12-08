@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Machines.Amiga;
 
@@ -31,15 +33,121 @@ public sealed class AmigaInputTests
     }
 
     [Fact]
-    public void WithoutAHandshakeTheKeyboardGoesOnAfterItsTimeout()
+    public void AfterPowerUpTheKeyboardClocksSyncBitsUntilAcknowledgedThenSendsItsKeyStream()
+    {
+        AmigaMachine machine = PowerOn();
+
+        Run(machine, 45 * AmigaProfile.FrameCycles); // 0.9 s: seven bits, one every 143 ms
+        Assert.Equal(0, machine.Bus.CiaA.ReadRegister(13) & 0x08);
+        Run(machine, 15 * AmigaProfile.FrameCycles);
+        Assert.Equal(0x08, machine.Bus.CiaA.ReadRegister(13) & 0x08); // the eighth bit completes a byte
+        Assert.Equal(0x00, machine.Bus.CiaA.ReadRegister(12));
+
+        Handshake(machine);
+        Assert.Equal(0xFD, Next(machine));
+        Assert.Equal(0xFE, Next(machine));
+        Assert.Equal(-1, Next(machine));
+    }
+
+    [Fact]
+    public void KeysHeldAtPowerUpAreReportedInsideTheStream()
+    {
+        AmigaMachine machine = PowerOn();
+        machine.Bus.Keyboard.SetKey(Escape, true);
+        Run(machine, 60 * AmigaProfile.FrameCycles);
+        Handshake(machine);
+
+        Assert.Equal(0xFD, Next(machine));
+        Assert.Equal(Escape, Next(machine));
+        Assert.Equal(0xFE, Next(machine));
+    }
+
+    [Fact]
+    public void ALostHandshakeIsRecoveredByResyncingAndRepeatingTheCode()
     {
         AmigaMachine machine = Create();
         machine.Bus.Keyboard.SetKey(Escape, true);
-        machine.Bus.Keyboard.SetKey(Escape, false);
+        Run(machine, 20 * Line);
+        Assert.Equal(0x75, machine.Bus.CiaA.ReadRegister(12));
+        machine.Bus.CiaA.ReadRegister(13);
 
-        Run(machine, 8 * AmigaProfile.FrameCycles); // 160 ms, more than the 143 ms limit
+        Run(machine, 75 * AmigaProfile.FrameCycles); // 143 ms of silence, then eight resync bits
+        Assert.Equal(0x08, machine.Bus.CiaA.ReadRegister(13) & 0x08);
+        Handshake(machine);
 
-        Assert.Equal(0x74, machine.Bus.CiaA.ReadRegister(12));
+        Assert.Equal(0xF9, Next(machine));
+        Assert.Equal(Escape, Next(machine));
+        Assert.Equal(-1, Next(machine));
+    }
+
+    [Fact]
+    public void AFullBufferReportsTheOverflowAfterWhatItKept()
+    {
+        AmigaMachine machine = Create();
+        for (int i = 0; i < AmigaKeyboard.Capacity; i++)
+        {
+            machine.Bus.Keyboard.SetKey(Escape, true);
+            machine.Bus.Keyboard.SetKey(Escape, false);
+        }
+
+        for (int i = 0; i < AmigaKeyboard.Capacity; i++) Assert.NotEqual(-1, Next(machine));
+        Assert.Equal(0xFA, Next(machine));
+        Assert.Equal(-1, Next(machine));
+    }
+
+    [Fact]
+    public void CtrlAndBothAmigaKeysResetTheMachine()
+    {
+        AmigaMachine machine = Create();
+        machine.Bus.WriteWordBigEndian(AmigaBus.CustomStart + 0x096, 0x8200, M68kFunctionCode.SupervisorData);
+        machine.Bus.CiaA.WriteRegister(2, 0x03);
+
+        machine.Bus.Keyboard.SetKey(0x63, true);
+        machine.Bus.Keyboard.SetKey(0x66, true);
+        Run(machine, Line);
+        Assert.Equal(0x0200, machine.Bus.Custom.Dmacon);
+        machine.Bus.Keyboard.SetKey(0x67, true);
+        Run(machine, Line);
+
+        Assert.Equal(0, machine.Bus.Custom.Dmacon);
+        Assert.True(machine.Bus.OverlayEnabled);
+        Assert.True(machine.Clock.TotalFrames == 0 && machine.Clock.Line <= 1);
+    }
+
+    [Fact]
+    public void TheKeyboardAndAHalfShiftedByteSurviveASaveState()
+    {
+        AmigaMachine machine = PowerOn();
+        Run(machine, 24 * AmigaProfile.FrameCycles); // a few sync bits are in the shift register
+        machine.Bus.Keyboard.SetKey(Escape, true);
+        string json = JsonSerializer.Serialize(machine.Capture());
+
+        AmigaMachine restored = PowerOn();
+        restored.Restore(JsonSerializer.Deserialize<AmigaMachineSnapshot>(json)!);
+        Run(restored, 36 * AmigaProfile.FrameCycles); // only the remaining bits
+
+        Assert.Equal(0x08, restored.Bus.CiaA.ReadRegister(13) & 0x08);
+        Handshake(restored);
+        Assert.Equal(0xFD, Next(restored));
+        Assert.Equal(Escape, Next(restored));
+        Assert.Equal(0xC5, Next(restored)); // the host no longer holds it
+        Assert.Equal(0xFE, Next(restored));
+    }
+
+    [Fact]
+    public void ASaveStateFromBeforeTheKeyboardAndSerialStateStillLoads()
+    {
+        AmigaMachine machine = Create();
+        JsonNode json = JsonSerializer.SerializeToNode(machine.Capture())!;
+        JsonObject bus = json["Bus"]!.AsObject();
+        bus.Remove("Keyboard");
+        foreach (string cia in new[] { "CiaA", "CiaB" }) { bus[cia]!.AsObject().Remove("Serial"); bus[cia]!.AsObject().Remove("TodStopped"); }
+
+        AmigaMachine restored = PowerOn();
+        restored.Restore(json.Deserialize<AmigaMachineSnapshot>()!);
+        restored.Bus.Keyboard.SetKey(Escape, true);
+
+        Assert.Equal(Escape, Next(restored)); // an old state had a keyboard that was already talking
     }
 
     [Fact]
@@ -100,7 +208,25 @@ public sealed class AmigaInputTests
         Assert.Equal(0xFB00, Word(machine, 0x016));
     }
 
+    // A machine whose keyboard has been acknowledged and has sent its power-up stream.
     private static AmigaMachine Create()
+    {
+        AmigaMachine machine = PowerOn();
+        Run(machine, 60 * AmigaProfile.FrameCycles);
+        Handshake(machine);
+        Assert.Equal(0xFD, Next(machine));
+        Assert.Equal(0xFE, Next(machine));
+        return machine;
+    }
+
+    private static void Handshake(AmigaMachine machine)
+    {
+        machine.Bus.CiaA.ReadRegister(13);
+        machine.Bus.CiaA.WriteRegister(14, 0x40);
+        machine.Bus.CiaA.WriteRegister(14, 0x00);
+    }
+
+    private static AmigaMachine PowerOn()
     {
         byte[] rom = new byte[256 * 1024];
         rom[1] = 7; rom[2] = 0xF0; rom[6] = 1;

@@ -5,7 +5,11 @@ namespace WpfApp4.Emu.Devices.Cia6526;
 /// <summary>Everything a save state needs; the four TOD bytes are packed with register 8 lowest.</summary>
 public readonly record struct Cia6526State(byte Pra, byte Prb, byte Ddra, byte Ddrb, byte Sdr, byte Cra, byte Crb,
     ushort TimerA, ushort TimerALatch, ushort TimerB, ushort TimerBLatch, byte InterruptFlags, byte InterruptMask,
-    uint Tod, uint Alarm, uint TodReadLatch, bool TodLatched, bool TodStopped);
+    uint Tod, uint Alarm, uint TodReadLatch, bool TodLatched, bool TodStopped, Cia6526SerialState? Serial = null);
+
+/// <summary>The shift register mid byte, the input pins' last levels and the PB6/PB7 timer outputs.</summary>
+public sealed record Cia6526SerialState(byte Shift, byte Buffer, int BitsIn, int BitsLeft, bool PinHigh, bool OutputHigh,
+    bool CntOutputHigh, bool HalfPhase, bool Active, bool Buffered, bool CntHigh, bool FlagHigh, bool TimerAOutput, bool TimerBOutput);
 
 /// <summary>MOS 6526 CIA; with <see cref="Is8520"/> the Amiga's 8520.</summary>
 public sealed class Cia6526 : IMemoryMapped
@@ -169,6 +173,9 @@ public sealed class Cia6526 : IMemoryMapped
             {
                 var previousPortBOutput = GetPortBOutput();
                 var wasStarted = (_registers[14] & 1) != 0;
+                // Turning the serial port round restarts the bit count: the Amiga's keyboard handshake gets back in
+                // step this way. Left to the 8520 so that the C64 behaves as before.
+                if (Is8520 && ((value ^ _registers[14]) & 0x40) != 0) { _serialBitsIn = 0; _serialShift = 0; }
                 _registers[14] = (byte)(value & ~0x10);
                 if ((value & 0x10) != 0) _timerA = _timerALatch;
                 if ((value & 0x04) == 0) _timerAPb6 = false;
@@ -406,10 +413,12 @@ public sealed class Cia6526 : IMemoryMapped
         for (var i = 0; i < 4; i++) bytes[i] = (byte)(value >> (8 * i));
     }
 
-    // Not captured: a serial byte half way through and the PB6/PB7 timer output levels.
+    // Not captured: the 6526's own TOD divider.
     public Cia6526State Capture() => new(_registers[0], _registers[1], _registers[2], _registers[3], _registers[12],
         _registers[14], _registers[15], _timerA, _timerALatch, _timerB, _timerBLatch, _interruptFlags, _interruptMask,
-        Pack(_tod), Pack(_alarm), Pack(_todReadLatch), _todLatched, _todStopped);
+        Pack(_tod), Pack(_alarm), Pack(_todReadLatch), _todLatched, _todStopped,
+        new(_serialShift, _serialBuffer, _serialBitsIn, _serialBitsLeft, _spPinHigh, _spOutputLevel, _cntOutputLevel,
+            _serialHalfPhase, _serialActive, _serialBuffered, _cntHigh, _flagHigh, _timerAPb6, _timerBPb7));
 
     public void Restore(in Cia6526State state)
     {
@@ -420,6 +429,11 @@ public sealed class Cia6526 : IMemoryMapped
         (_interruptFlags, _interruptMask) = (state.InterruptFlags, state.InterruptMask);
         Unpack(state.Tod, _tod); Unpack(state.Alarm, _alarm); Unpack(state.TodReadLatch, _todReadLatch);
         (_todLatched, _todStopped) = (state.TodLatched, state.TodStopped);
+        if (state.Serial is not { } serial) return;
+        (_serialShift, _serialBuffer, _serialBitsIn, _serialBitsLeft) = (serial.Shift, serial.Buffer, serial.BitsIn, serial.BitsLeft);
+        (_spPinHigh, _spOutputLevel, _cntOutputLevel) = (serial.PinHigh, serial.OutputHigh, serial.CntOutputHigh);
+        (_serialHalfPhase, _serialActive, _serialBuffered) = (serial.HalfPhase, serial.Active, serial.Buffered);
+        (_cntHigh, _flagHigh, _timerAPb6, _timerBPb7) = (serial.CntHigh, serial.FlagHigh, serial.TimerAOutput, serial.TimerBOutput);
     }
 
     private void AdvanceTodTicks(long tenths)

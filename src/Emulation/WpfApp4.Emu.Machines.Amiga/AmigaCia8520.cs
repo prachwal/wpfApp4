@@ -5,7 +5,7 @@ namespace WpfApp4.Emu.Machines.Amiga;
 public sealed record AmigaCia8520Snapshot(byte Pra, byte Prb, byte Ddra, byte Ddrb,
     ushort TimerALatch, ushort TimerBLatch, ushort TimerA, ushort TimerB, uint Tod, uint Alarm,
     uint TodReadLatch, bool TodLatched, byte Shift, byte IcrFlags, byte IcrMask, byte Cra, byte Crb, byte InputA, byte InputB,
-    bool TodStopped = false);
+    bool TodStopped = false, Cia6526SerialState? Serial = null);
 
 /// <summary>
 /// The shared <see cref="Cia6526"/> in its 8520 variant, wired the Amiga way: timers get E-clock ticks, TOD gets a
@@ -52,15 +52,21 @@ public sealed class AmigaCia8520
         UpdateIrq();
     }
 
+    /// <summary>The FLAG pin: the disk index on CIA-B, the printer's acknowledge on CIA-A.</summary>
+    public void SetFlag(bool high) { _chip.SetFlag(high); UpdateIrq(); }
+
     /// <summary>A byte clocked in by the device on SP and CNT, most significant bit first.</summary>
     public void ReceiveSerial(byte value)
     {
-        for (int bit = 7; bit >= 0; bit--)
-        {
-            _chip.SetSerialPin(((value >> bit) & 1) != 0);
-            _chip.SetCnt(true);
-            _chip.SetCnt(false);
-        }
+        for (int bit = 7; bit >= 0; bit--) ReceiveSerialBit(((value >> bit) & 1) != 0);
+    }
+
+    /// <summary>One CNT pulse with SP at the given level.</summary>
+    public void ReceiveSerialBit(bool high)
+    {
+        _chip.SetSerialPin(high);
+        _chip.SetCnt(true);
+        _chip.SetCnt(false);
         UpdateIrq();
     }
 
@@ -71,13 +77,13 @@ public sealed class AmigaCia8520
         Cia6526State s = _chip.Capture();
         return new(s.Pra, s.Prb, s.Ddra, s.Ddrb, s.TimerALatch, s.TimerBLatch, s.TimerA, s.TimerB, s.Tod, s.Alarm,
             s.TodReadLatch, s.TodLatched, s.Sdr, s.InterruptFlags, s.InterruptMask, s.Cra, s.Crb,
-            _chip.PortAInput, _chip.PortBInput, s.TodStopped);
+            _chip.PortAInput, _chip.PortBInput, s.TodStopped, s.Serial);
     }
 
     public void Restore(AmigaCia8520Snapshot s)
     {
         _chip.Restore(new Cia6526State(s.Pra, s.Prb, s.Ddra, s.Ddrb, s.Shift, s.Cra, s.Crb, s.TimerA, s.TimerALatch,
-            s.TimerB, s.TimerBLatch, s.IcrFlags, s.IcrMask, s.Tod, s.Alarm, s.TodReadLatch, s.TodLatched, s.TodStopped));
+            s.TimerB, s.TimerBLatch, s.IcrFlags, s.IcrMask, s.Tod, s.Alarm, s.TodReadLatch, s.TodLatched, s.TodStopped, s.Serial));
         SetInputs(s.InputA, s.InputB);
         UpdateIrq();
     }

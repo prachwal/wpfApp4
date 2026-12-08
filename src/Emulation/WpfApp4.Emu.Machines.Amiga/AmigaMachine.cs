@@ -29,7 +29,9 @@ public sealed class AmigaMachine : IMachineFrameDisplay
         custom.Beam = clock;
         Machine machine = new(cpu, bus, [clock], new MachineTiming(profile.CpuClockHz), continueWhenHalted: true);
         machine.Reset();
-        return new AmigaMachine(machine, bus, clock);
+        AmigaMachine amiga = new(machine, bus, clock);
+        clock.KeyboardReset = amiga.Reset;
+        return amiga;
     }
     public void Reset() { Bus.ResetDevices(); Machine.Reset(); ((Cpu68000)Machine.Cpu).SetInterruptLevel(Bus.InterruptLevel); }
     public AmigaMachineSnapshot Capture() => new(Machine.Cpu.Capture(), Bus.Capture(), Bus.Custom.Denise.Capture(),
@@ -51,6 +53,8 @@ public sealed class AmigaMachine : IMachineFrameDisplay
 public sealed class AmigaMachineClock(AmigaBus bus, Cpu68000 cpu) : IDevice
 {
     public string Name => "Amiga OCS raster and CIA clocks";
+    /// <summary>Ctrl and both Amiga keys: the keyboard pulls reset.</summary>
+    internal Action? KeyboardReset { get; set; }
     public int Line { get; private set; }
     public int LineCycleRemainder { get; private set; }
     public int EClockRemainder { get; private set; }
@@ -69,6 +73,7 @@ public sealed class AmigaMachineClock(AmigaBus bus, Cpu68000 cpu) : IDevice
             DrawLine();
             bus.CiaB.ClockTod(); // CIA-B counts horizontal sync, CIA-A vertical
             bus.Keyboard.ClockLine(bus.CiaA);
+            if (bus.Keyboard.ResetPending) { KeyboardReset?.Invoke(); return; }
             Line++;
             if (Line == AmigaProfile.LinesPerFrame)
             {

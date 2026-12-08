@@ -3065,7 +3065,7 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Amiga_FirmwareHeader" xml:space="preserve"><value>Lokalny ROM Kickstart</value></data>
   <data name="Amiga_RomReady" xml:space="preserve"><value>Lokalny ROM Kickstart został wczytany.</value></data>
   <data name="Amiga_RomMissing" xml:space="preserve"><value>Nie znaleziono ROM-u w roms/amiga. Uruchamianie kodu gościa jest wyłączone.</value></data>
-  <data name="Amiga_Limitations" xml:space="preserve"><value>Bazowy PAL OCS: brak Blittera, sprite’ów, DMA dysku, audio Pauli, joysticka i trybów ECS. Timing rastra jest liczony liniami. Klawisze Amiga: PageUp i PageDown, Help: Insert.</value></data>
+  <data name="Amiga_Limitations" xml:space="preserve"><value>Bazowy PAL OCS: brak Blittera, sprite’ów, DMA dysku, audio Pauli, joysticka i trybów ECS. Timing rastra jest liczony liniami. Klawisze Amiga: PageUp i PageDown, Help: Insert. Reset: Ctrl i oba klawisze Amiga.</value></data>
   <data name="Amiga_ProfileA500_512K" xml:space="preserve"><value>A500 PAL OCS (512 KiB Chip RAM)</value></data>
   <data name="Amiga_ProfileA500_1M" xml:space="preserve"><value>A500 PAL OCS (512 KiB Chip + 512 KiB Slow RAM)</value></data>
   <data name="Nav_X68000" xml:space="preserve"><value>Sharp X68000</value></data>

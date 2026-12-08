@@ -163,6 +163,83 @@ public sealed class AmigaCiaAndBusTests
         Assert.Equal(0x08, cia.ReadRegister(13) & 0x08);
     }
 
+    // Gary decodes only part of the address: Hardware Reference Manual, appendix D (memory map).
+    [Fact]
+    public void ChipRamRepeatsThroughTheFirstTwoMegabytes()
+    {
+        (AmigaBus bus, _) = CreateBus();
+        DisableOverlay(bus);
+        bus.WriteByte(0x001000, 0x5A, M68kFunctionCode.SupervisorData);
+        Assert.Equal(0x5A, bus.ReadByte(0x081000, M68kFunctionCode.SupervisorData));
+        bus.WriteByte(0x181001, 0xA5, M68kFunctionCode.SupervisorData);
+        Assert.Equal(0xA5, bus.ChipRam[0x1001]);
+    }
+
+    [Fact]
+    public void CiasAnswerWhereverA12OrA13SelectsThem()
+    {
+        (AmigaBus bus, _) = CreateBus();
+        bus.WriteByte(0xA0E201, 0x03, M68kFunctionCode.SupervisorData); // CIA-A DDRA through a mirror
+        Assert.Equal(0x03, bus.CiaA.ReadRegister(2));
+        bus.WriteWordBigEndian(0xBFC200, 0x1122, M68kFunctionCode.SupervisorData); // both selected, each on its half
+        Assert.Equal(0x11, bus.CiaB.ReadRegister(2));
+        Assert.Equal(0x22, bus.CiaA.ReadRegister(2));
+    }
+
+    [Theory]
+    [InlineData(0, 0xC0009Au, true)]  // no slow RAM: the custom chips show through
+    [InlineData(0, 0xDF109Au, true)]  // and repeat every 512 bytes
+    [InlineData(1, 0xC0009Au, false)] // slow RAM there
+    [InlineData(1, 0xC8009Au, true)]  // above it
+    [InlineData(0, 0xDC009Au, false)] // the clock's place, empty on an A500
+    public void CustomChipsShowThroughWhereNothingElseAnswers(int profile, uint address, bool isCustom)
+    {
+        byte[] rom = new byte[0x40000];
+        AmigaBus bus = new(rom, AmigaProfile.All[profile], new AmigaCustomChips(new AmigaDenise()), new AmigaCia8520(), new AmigaCia8520());
+
+        bus.WriteWordBigEndian(address, 0xC008, M68kFunctionCode.SupervisorData);
+
+        Assert.Equal(isCustom ? 0x4008 : 0, bus.Custom.Intena);
+    }
+
+    [Fact]
+    public void TheResetInstructionResetsTheChipsButKeepsMemory()
+    {
+        byte[] rom = new byte[0x40000];
+        rom[1] = 7; rom[2] = 0xF0; rom[6] = 1;
+        rom[0x100] = 0x4E; rom[0x101] = 0x70; // RESET
+        rom[0x102] = 0x60; rom[0x103] = 0xFE;
+        AmigaMachine machine = AmigaMachine.Create(AmigaProfile.All[0], rom);
+        machine.Bus.ChipRam[0x2000] = 0x77;
+        machine.Bus.WriteWordBigEndian(0xDFF096, 0x8200, M68kFunctionCode.SupervisorData);
+        machine.Bus.CiaA.WriteRegister(2, 0x03);
+
+        machine.Machine.RunInstruction();
+
+        Assert.Equal(0, machine.Bus.Custom.Dmacon);
+        Assert.Equal(0, machine.Bus.CiaA.ReadRegister(2));
+        Assert.True(machine.Bus.OverlayEnabled);
+        Assert.Equal(0x77, machine.Bus.ChipRam[0x2000]);
+        Assert.Equal(0x102u, machine.Machine.Cpu.ProgramCounter); // the processor goes on
+    }
+
+    [Fact]
+    public void AFallingEdgeOnFlagRaisesTheCiaInterrupt()
+    {
+        AmigaCia8520 cia = new();
+        cia.WriteRegister(13, 0x90);
+        cia.SetFlag(true);
+        Assert.False(cia.IrqAsserted);
+        cia.SetFlag(false); // the disk index pulse is wired here on CIA-B
+        Assert.True(cia.IrqAsserted);
+    }
+
+    private static void DisableOverlay(AmigaBus bus)
+    {
+        bus.WriteByte(0xBFE201, 1, M68kFunctionCode.SupervisorData);
+        bus.WriteByte(0xBFE001, 0, M68kFunctionCode.SupervisorData);
+    }
+
     private static AmigaMachine CreateIdleMachine()
     {
         byte[] rom = new byte[0x40000];
