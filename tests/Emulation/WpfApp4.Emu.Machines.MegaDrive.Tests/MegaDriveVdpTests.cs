@@ -1,0 +1,130 @@
+using Xunit;
+
+namespace WpfApp4.Emu.Machines.MegaDrive.Tests;
+
+public sealed class MegaDriveVdpTests
+{
+    [Fact]
+    public void ControlPortCombinesTwoCommandWordsAndFifoDrainsOnVdpSlots()
+    {
+        var vdp = new MegaDriveVdp();
+        WriteRegister(vdp, 15, 2);
+        WriteCommand(vdp, 0x0000, code: 1);
+
+        vdp.WriteWord(0, 0x1234);
+        Assert.Equal(1, vdp.FifoCount);
+        vdp.Advance(112, MegaDriveProfile.All[0]);
+
+        MegaDriveVdpSnapshot state = vdp.Capture();
+        Assert.Equal(0, vdp.FifoCount);
+        Assert.Equal((byte)0x12, state.Vram[0]);
+        Assert.Equal((byte)0x34, state.Vram[1]);
+    }
+
+    [Fact]
+    public void FillDmaIsSeededByDataPortAndTransfersSubsequentBytes()
+    {
+        var vdp = new MegaDriveVdp();
+        WriteRegister(vdp, 1, 0x50); // display on, DMA enabled
+        WriteRegister(vdp, 15, 1);
+        WriteRegister(vdp, 19, 3);
+        WriteRegister(vdp, 20, 0);
+        WriteRegister(vdp, 23, 0x80); // fill mode
+        WriteCommand(vdp, 0x0100, code: 1);
+
+        vdp.WriteWord(0, 0x00AB);
+        Assert.True(vdp.DmaActive);
+        vdp.Advance(112 * 3, MegaDriveProfile.All[0]);
+
+        MegaDriveVdpSnapshot state = vdp.Capture();
+        Assert.False(vdp.DmaActive);
+        Assert.Equal((byte)0xAB, state.Vram[0x0100]);
+        Assert.Equal((byte)0xAB, state.Vram[0x0101]);
+        Assert.Equal((byte)0xAB, state.Vram[0x0102]);
+    }
+
+    [Fact]
+    public void VramCopyDmaCopiesBytesFromItsIndependentSourceCounter()
+    {
+        var vdp = new MegaDriveVdp();
+        WriteRegister(vdp, 1, 0x50); WriteRegister(vdp, 15, 1);
+        WriteCommand(vdp, 0x0100, code: 1); vdp.WriteWord(0, 0xABCD);
+        vdp.Advance(112, MegaDriveProfile.All[0]);
+        Assert.Equal((byte)0xAB, vdp.Capture().Vram[0x0100]);
+        WriteRegister(vdp, 19, 2); WriteRegister(vdp, 20, 0);
+        WriteRegister(vdp, 21, 0); WriteRegister(vdp, 22, 1); WriteRegister(vdp, 23, 0xC0);
+        WriteCommand(vdp, 0x0200, code: 0x21);
+        vdp.Advance(224, MegaDriveProfile.All[0]);
+
+        MegaDriveVdpSnapshot state = vdp.Capture();
+        Assert.True(state.Vram[0x0200] == 0xAB, $"dst={state.Vram[0x0200]:X2}, src={state.Vram[0x0100]:X2}, address={state.Address:X}, code={state.Code:X2}, mode={state.DmaMode}, words={state.DmaWordsProcessed}, active={state.DmaActive}, len={state.DmaLength}");
+        Assert.Equal((byte)0xCD, state.Vram[0x0201]);
+    }
+
+    [Theory]
+    [InlineData(true, false, 0xFFFF0000u)]
+    [InlineData(false, true, 0xFF00FF00u)]
+    public void WindowAndPlaneRespectPriority(bool planeIsHigh, bool windowIsHigh, uint expectedPixel)
+    {
+        var vdp = new MegaDriveVdp();
+        MegaDriveVdpSnapshot state = vdp.Capture();
+        state.Registers[1] = 0x50; // display on and window enable
+        state.Registers[2] = 8;    // plane A at $2000
+        state.Registers[3] = 0x10; // window at $4000
+        state.Registers[4] = 0x20; // plane B wraps to empty map at $0000
+        state.Registers[12] = 0;   // H32
+        state.Registers[17] = 0x80; state.Registers[18] = 0x80; // window covers top-left
+        state.Vram[0x2000] = (byte)((planeIsHigh ? 0x80 : 0) | 0x00);
+        state.Vram[0x2001] = 0x01; // plane A tile 1
+        state.Vram[0x4000] = (byte)(windowIsHigh ? 0x80 : 0); state.Vram[0x4001] = 0x02; // window tile 2
+        Array.Fill(state.Vram, (byte)0x11, 32, 32);
+        Array.Fill(state.Vram, (byte)0x22, 64, 32);
+        state.Cram[1] = 0x000E; // red
+        state.Cram[2] = 0x00E0; // green
+        vdp.Restore(state);
+        vdp.Advance(MegaDriveVdp.MasterCyclesPerLine, MegaDriveProfile.All[0]);
+
+        Assert.Equal(expectedPixel, vdp.Frame.Span[8 * MegaDriveVdp.Width + 32]);
+    }
+
+    [Fact]
+    public void VerticalAndHorizontalInterruptsSetStatusAndAcknowledge()
+    {
+        var vdp = new MegaDriveVdp();
+        WriteRegister(vdp, 1, 0x20);
+        vdp.Advance((long)(MegaDriveProfile.All[0].VisibleLines + 1) * MegaDriveVdp.MasterCyclesPerLine, MegaDriveProfile.All[0]);
+        Assert.Equal(6, vdp.InterruptLevel);
+        Assert.NotEqual(0, vdp.ReadWord(4) & 0x80);
+        Assert.Equal(0, vdp.InterruptLevel);
+
+        WriteRegister(vdp, 0, 0x10);
+        vdp.Advance(MegaDriveVdp.MasterCyclesPerLine, MegaDriveProfile.All[0]);
+        Assert.Equal(4, vdp.InterruptLevel);
+        Assert.Equal((ushort)28, vdp.AcknowledgeInterrupt(4));
+        Assert.Equal(0, vdp.InterruptLevel);
+    }
+
+    [Theory]
+    [InlineData(0, 8)]
+    [InlineData(1, 0)]
+    public void NtscAndPalVisibleLinesMapIntoThe240PixelOutput(int profileIndex, int expectedFirstRow)
+    {
+        var vdp = new MegaDriveVdp();
+        MegaDriveVdpSnapshot state = vdp.Capture();
+        state.Cram[0] = 0x000E;
+        vdp.Restore(state);
+        vdp.Advance(MegaDriveVdp.MasterCyclesPerLine, MegaDriveProfile.All[profileIndex]);
+
+        Assert.Equal(0xFFFF0000u, vdp.Frame.Span[expectedFirstRow * MegaDriveVdp.Width + MegaDriveVdp.Width / 2]);
+        if (profileIndex == 0) Assert.Equal(0u, vdp.Frame.Span[MegaDriveVdp.Width / 2]);
+    }
+
+    private static void WriteRegister(MegaDriveVdp vdp, byte register, byte value) =>
+        vdp.WriteWord(4, (ushort)(0x8000 | (register << 8) | value));
+
+    private static void WriteCommand(MegaDriveVdp vdp, ushort address, byte code)
+    {
+        vdp.WriteWord(4, (ushort)(((code & 3) << 14) | (address & 0x3FFF)));
+        vdp.WriteWord(4, (ushort)(((code >> 2) << 4) | ((address >> 14) & 3)));
+    }
+}

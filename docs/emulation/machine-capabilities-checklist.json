@@ -968,9 +968,9 @@
       "machineId": "atarist",
       "displayName": "Atari ST",
       "module": "WpfApp4.Modules.AtariSt",
-      "cpu": "",
-      "video": "",
-      "audio": "",
+      "cpu": "Motorola 68000 (7.670/7.601 MHz) + Zilog Z80 (3.580/3.547 MHz); instruction-level timing",
+      "video": "Mode 5 320x240 output; H32/H40, Plane A/B, Window, sprites and line-level raster",
+      "audio": "SN76489 tones/noise plus simplified YM2612 FM and DAC PCM at 44.1 kHz",
       "models": [
         "st-520-pal",
         "st-1040-pal",
@@ -1007,6 +1007,52 @@
         "IKBD keyboard supports basic ASCII letters, digits, space, return, backspace and tab; punctuation and full key matrix are not mapped.",
         "Shared debugger contract uses 16-bit addresses and only exposes the low 64 KiB.",
         "Boot smoke requires a local 192 KiB EmuTOS or TOS image and has not been run here."
+      ]
+    },
+    {
+      "machineId": "megadrive",
+      "displayName": "Sega Mega Drive / Genesis",
+      "module": "WpfApp4.Modules.MegaDrive",
+      "cpu": "Motorola 68000 + Zilog Z80 (instruction-level timing)",
+      "video": "Mega Drive Mode 5 VDP; line-boundary rendering and approximate DMA/FIFO timing",
+      "audio": "SN76489-style PSG + approximate YM2612 FM/DAC",
+      "models": [
+        "megadrive-ntsc",
+        "megadrive-pal"
+      ],
+      "mediaFormats": [
+        ".md",
+        ".bin",
+        ".gen"
+      ],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "n/a",
+        "gamepadJoystickMapping": "implemented",
+        "winMmAudioWithUserSettings": "implemented",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "implemented",
+        "monochromePhosphorFilter": "n/a",
+        "crtColorAdjustments": "implemented",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "partial"
+      },
+      "platformSpecificTodo": [
+        "CPU cores execute whole instructions; VDP raster-register writes are applied at line boundaries, not at their exact pixel positions.",
+        "VDP FIFO, DMA slot budgets, one-cycle-per-word 68k DMA stalls, and the approximately 2,573-master-tick (VDP clock ÷2) Z80 VBlank pulse are not cycle-exact.",
+        "YM2612 output is a simplified sine/operator approximation; exact operator algorithms, envelope rates, detune, LFO, busy timing, and DAC behavior are not cycle-accurate.",
+        "Cartridge ROMs are raw read-only images up to 4 MiB; SRAM is captured in save states but not written back to cartridge files. TMSS and special mappers are absent.",
+        "Shared debugger contract exposes only low 64 KiB; Z80 debugger is not surfaced."
       ]
     }
   ],

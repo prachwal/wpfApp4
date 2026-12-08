@@ -1,0 +1,188 @@
+using WpfApp4.Emu.Abstractions;
+
+namespace WpfApp4.Emu.Machines.MegaDrive;
+
+public sealed record Ym2612Snapshot(byte[][] Registers, byte[] AddressLatch, double[] Phase, float[] Envelope,
+    byte[] EnvelopeStage, bool[] KeyOn, int TimerA, int TimerB, int TimerACounter, int TimerBCounter,
+    byte TimerMode, byte Status, byte Dac, bool DacEnabled, int BusyCycles, long ClockRemainder,
+    long SamplePhase, short[] Samples, int SampleRead, int SampleWrite, float LastDac);
+
+/// <summary>Two-bank six-channel FM/ DAC device. Envelope and operator stepping are sample-rate approximations.</summary>
+public sealed class Ym2612 : IAudioStreamAvailability
+{
+    private const int RingSize = 16384;
+    private const int OperatorsPerChannel = 4;
+    private static readonly float[] TotalLevel = CreateTotalLevelTable();
+    private readonly byte[][] _registers = [new byte[256], new byte[256]];
+    private readonly byte[] _addressLatch = new byte[2];
+    private readonly double[] _phase = new double[24];
+    private readonly float[] _envelope = new float[24];
+    private readonly byte[] _envelopeStage = new byte[24];
+    private readonly bool[] _keyOn = new bool[24];
+    private readonly short[] _samples = new short[RingSize];
+    private int _timerA, _timerB, _timerACounter, _timerBCounter, _busyCycles;
+    private byte _timerMode, _status, _dac;
+    private bool _dacEnabled;
+    private long _clockRemainder, _samplePhase;
+    private int _sampleRead, _sampleWrite;
+    private float _lastDac;
+
+    public const int OutputSampleRate = 44_100;
+    public int SampleRate => OutputSampleRate;
+    public bool HasAudioStream => true;
+    public byte Status => (byte)(_status | (_busyCycles > 0 ? 0x80 : 0));
+
+    public byte ReadStatus(int bank = 0) => Status;
+    public void WriteAddress(int bank, byte address) => _addressLatch[bank & 1] = address;
+    public void WriteData(int bank, byte value)
+    {
+        bank &= 1;
+        byte address = _addressLatch[bank];
+        _registers[bank][address] = value;
+        _busyCycles = 32;
+        if (bank == 0)
+        {
+            if (address == 0x24) _timerA = (_timerA & 3) | (value << 2);
+            else if (address == 0x25) _timerA = (_timerA & 0x3FC) | (value & 3);
+            else if (address == 0x26) _timerB = value;
+            else if (address == 0x27) { _timerMode = value; if ((value & 0x10) != 0) _status &= 0xFD; if ((value & 0x20) != 0) _status &= 0xFE; }
+            else if (address == 0x2A) _dac = value;
+            else if (address == 0x2B) _dacEnabled = (value & 0x80) != 0;
+            else if (address == 0x28) SetKeys(value);
+        }
+    }
+
+    public Ym2612Snapshot Capture() => new(_registers.Select(static x => (byte[])x.Clone()).ToArray(), (byte[])_addressLatch.Clone(),
+        (double[])_phase.Clone(), (float[])_envelope.Clone(), (byte[])_envelopeStage.Clone(), (bool[])_keyOn.Clone(),
+        _timerA, _timerB, _timerACounter, _timerBCounter, _timerMode, _status, _dac, _dacEnabled, _busyCycles,
+        _clockRemainder, _samplePhase, (short[])_samples.Clone(), _sampleRead, _sampleWrite, _lastDac);
+
+    public void Restore(Ym2612Snapshot s)
+    {
+        if (s.Registers.Length != 2 || s.Registers[0].Length != 256 || s.Registers[1].Length != 256 || s.Samples.Length != RingSize) throw new ArgumentException("Invalid YM2612 snapshot.", nameof(s));
+        for (int i = 0; i < 2; i++) s.Registers[i].CopyTo(_registers[i], 0);
+        s.AddressLatch.CopyTo(_addressLatch, 0); s.Phase.CopyTo(_phase, 0); s.Envelope.CopyTo(_envelope, 0); s.EnvelopeStage.CopyTo(_envelopeStage, 0); s.KeyOn.CopyTo(_keyOn, 0);
+        _timerA=s.TimerA; _timerB=s.TimerB; _timerACounter=s.TimerACounter; _timerBCounter=s.TimerBCounter; _timerMode=s.TimerMode; _status=s.Status;
+        _dac=s.Dac; _dacEnabled=s.DacEnabled; _busyCycles=s.BusyCycles; _clockRemainder=s.ClockRemainder; _samplePhase=s.SamplePhase;
+        s.Samples.CopyTo(_samples, 0); _sampleRead=s.SampleRead; _sampleWrite=s.SampleWrite; _lastDac=s.LastDac;
+    }
+
+    public void Reset()
+    {
+        foreach (byte[] bank in _registers) Array.Clear(bank);
+        Array.Clear(_addressLatch); Array.Clear(_phase); Array.Clear(_envelope); Array.Clear(_envelopeStage); Array.Clear(_keyOn); Array.Clear(_samples);
+        _timerA=_timerB=_timerACounter=_timerBCounter=_busyCycles=0; _timerMode=_status=_dac=0; _dacEnabled=false;
+        _clockRemainder=_samplePhase=0; _sampleRead=_sampleWrite=0; _lastDac=0;
+    }
+
+    public void Advance(long chipCycles, int chipClockHz)
+    {
+        if (chipCycles <= 0) return;
+        _busyCycles = Math.Max(0, _busyCycles - (int)Math.Min(int.MaxValue, chipCycles));
+        if ((_timerMode & 1) != 0) TickTimerA(chipCycles);
+        if ((_timerMode & 2) != 0) TickTimerB(chipCycles);
+        _samplePhase += chipCycles * (long)OutputSampleRate;
+        while (_samplePhase >= chipClockHz)
+        {
+            _samplePhase -= chipClockHz;
+            Enqueue(RenderSample());
+        }
+    }
+
+    public int ReadSamples(Span<short> destination)
+    {
+        int count = 0;
+        while (count < destination.Length && _sampleRead != _sampleWrite)
+        { destination[count++] = _samples[_sampleRead]; _sampleRead = (_sampleRead + 1) & (RingSize - 1); }
+        return count;
+    }
+
+    private void SetKeys(byte value)
+    {
+        int channelBits = value & 3;
+        int channel = channelBits == 3 ? 2 : channelBits;
+        int bank = (value >> 2) & 1;
+        channel += bank * 3;
+        for (int op = 0; op < OperatorsPerChannel; op++)
+        {
+            int index = channel * OperatorsPerChannel + op;
+            bool on = (value & (0x10 << op)) != 0;
+            if (on && !_keyOn[index]) { _envelopeStage[index] = 1; _envelope[index] = 0; }
+            else if (!on && _keyOn[index]) _envelopeStage[index] = 4;
+            _keyOn[index] = on;
+        }
+    }
+
+    private void TickTimerA(long cycles)
+    {
+        int period = Math.Max(1, (1024 - _timerA) * 72);
+        _timerACounter += (int)Math.Min(int.MaxValue, cycles);
+        if (_timerACounter >= period) { _timerACounter %= period; if ((_timerMode & 4) != 0) _status |= 2; }
+    }
+    private void TickTimerB(long cycles)
+    {
+        int period = Math.Max(1, (256 - _timerB) * 1152);
+        _timerBCounter += (int)Math.Min(int.MaxValue, cycles);
+        if (_timerBCounter >= period) { _timerBCounter %= period; if ((_timerMode & 8) != 0) _status |= 1; }
+    }
+
+    private short RenderSample()
+    {
+        float mix = 0;
+        Span<float> output = stackalloc float[4];
+        for (int channel = 0; channel < 6; channel++)
+        {
+            if (_dacEnabled && channel == 5) continue;
+            int bank = channel / 3, localChannel = channel % 3;
+            int fnum = _registers[bank][0xA0 + localChannel] | ((_registers[bank][0xA4 + localChannel] & 7) << 8);
+            int block = (_registers[bank][0xA4 + localChannel] >> 3) & 7;
+            double channelFrequency = Math.Max(1, fnum) * Math.Pow(2, block - 1) * 0.0000006;
+            output.Clear();
+            for (int op = 0; op < 4; op++)
+            {
+                int index = channel * 4 + op;
+                int regSlot = SlotRegister(op);
+                byte multiple = _registers[bank][0x30 + localChannel + regSlot * 4];
+                double multipleValue = multiple & 15;
+                _phase[index] += channelFrequency * (multipleValue == 0 ? 0.5 : multipleValue);
+                if (_phase[index] >= 1) _phase[index] -= Math.Floor(_phase[index]);
+                AdvanceEnvelope(index, _registers[bank][0x50 + localChannel + regSlot * 4], _registers[bank][0x60 + localChannel + regSlot * 4], _registers[bank][0x80 + localChannel + regSlot * 4]);
+                int tl = _registers[bank][0x40 + localChannel + regSlot * 4] & 0x7F;
+                double mod = op == 0 ? 0 : output[op - 1] * 0.25;
+                output[op] = (float)(Math.Sin((_phase[index] + mod) * Math.Tau) * _envelope[index] * TotalLevel[tl]);
+            }
+            int algorithm = _registers[bank][0xB0 + localChannel] & 7;
+            float channelOut = algorithm switch
+            {
+                0 => output[3], 1 => output[2] + output[3], 2 => output[1] + output[3], 3 => output[1] + output[3],
+                4 => output[1] + output[3], 5 => output[0] + output[1] + output[2] + output[3],
+                6 => output[1] + output[2] + output[3], _ => output[0] + output[1] + output[2] + output[3]
+            };
+            byte pan = _registers[bank][0xB4 + localChannel];
+            if ((pan & 0x80) != 0 || (pan & 0xC0) == 0) mix += channelOut * 0.5f;
+        }
+        _lastDac = _dacEnabled ? (_dac - 128) / 128f : 0;
+        mix += _lastDac;
+        return (short)Math.Clamp((int)(mix * 8192), short.MinValue, short.MaxValue);
+    }
+
+    private void AdvanceEnvelope(int index, byte attack, byte decay, byte sustain)
+    {
+        switch (_envelopeStage[index])
+        {
+            case 1: _envelope[index] = Math.Min(1, _envelope[index] + (attack & 31) / 256f + 0.002f); if (_envelope[index] >= 1) _envelopeStage[index] = 2; break;
+            case 2: _envelope[index] = Math.Max(0.1f, _envelope[index] - ((decay & 31) + 1) / 4096f); if (_envelope[index] <= 0.1f) _envelopeStage[index] = 3; break;
+            case 3: _envelope[index] = Math.Max(0.03f, _envelope[index] - ((sustain & 15) + 1) / 65536f); break;
+            case 4: _envelope[index] = Math.Max(0, _envelope[index] - 0.002f); if (_envelope[index] == 0) _envelopeStage[index] = 0; break;
+        }
+    }
+
+    private static int SlotRegister(int operatorIndex) => operatorIndex switch { 0 => 0, 1 => 2, 2 => 1, _ => 3 };
+    private static float[] CreateTotalLevelTable()
+    {
+        var table = new float[128];
+        for (int i = 0; i < table.Length; i++) table[i] = (float)Math.Pow(10, -i / 40.0);
+        return table;
+    }
+    private void Enqueue(short sample) { int next = (_sampleWrite + 1) & (RingSize - 1); if (next == _sampleRead) _sampleRead = (_sampleRead + 1) & (RingSize - 1); _samples[_sampleWrite] = sample; _sampleWrite = next; }
+}

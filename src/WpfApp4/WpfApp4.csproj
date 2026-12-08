@@ -71,6 +71,7 @@
       <_Console6502Deps Include="..\Modules\WpfApp4.Modules.Console6502\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_Console68000Deps Include="..\Modules\WpfApp4.Modules.Console68000\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_AtariStDeps Include="..\Modules\WpfApp4.Modules.AtariSt\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
+      <_MegaDriveDeps Include="..\Modules\WpfApp4.Modules.MegaDrive\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_SinclairQlDeps Include="..\Modules\WpfApp4.Modules.SinclairQl\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_MacintoshDeps Include="..\Modules\WpfApp4.Modules.Macintosh\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_Apple1Deps Include="..\Modules\WpfApp4.Modules.Apple1\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
@@ -109,6 +110,9 @@
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_AtariStDeps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.AtariSt\"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_MegaDriveDeps)"
+          DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.MegaDrive\"
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_SinclairQlDeps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.SinclairQl\"
@@ -186,6 +190,10 @@
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
     <Copy SourceFiles="@(_AtariStDeps)"
           DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.AtariSt\"
+          SkipUnchangedFiles="true"
+          Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
+    <Copy SourceFiles="@(_MegaDriveDeps)"
+          DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.MegaDrive\"
           SkipUnchangedFiles="true"
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
     <Copy SourceFiles="@(_SinclairQlDeps)"
