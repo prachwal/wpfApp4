@@ -21,8 +21,10 @@ public sealed class SinclairQlEmulatorSession : IRasterMachineSession, IEmulator
     private readonly QlMicrodriveImage?[] _driveImages = new QlMicrodriveImage?[2];
     private readonly string?[] _drivePaths = new string?[2];
     private readonly MediaFileVersion?[] _driveVersions = new MediaFileVersion?[2];
+    private readonly bool[] _driveWritable = new bool[2];
     private readonly bool[] _driveChanged = new bool[2];
     private SinclairQlMachine _machine;
+    private bool _hasRom;
     private long _frameVersion;
 
     public SinclairQlEmulatorSession() : this(FindLocalRom) { }
@@ -32,13 +34,14 @@ public sealed class SinclairQlEmulatorSession : IRasterMachineSession, IEmulator
         ArgumentNullException.ThrowIfNull(findRom);
         _findRom = findRom;
         SelectedProfile = SinclairQlProfile.All[0];
-        _machine = CreateMachine(SelectedProfile);
+        _machine = CreateMachine(SelectedProfile, out _hasRom);
         MediaLocks.Register(this);
     }
 
     private readonly Func<string, string?> _findRom;
     public SinclairQlProfile SelectedProfile { get; private set; }
-    public bool HasRom => TryReadRom(SelectedProfile, out _);
+    public bool HasRom { get { lock (_sync) return _hasRom; } }
+    internal string? LastMediaErrorPath { get; private set; }
     public int FrameWidth => Zx8301Video.Width;
     public int FrameHeight => Zx8301Video.Height;
     int IRasterMachineSession.FramesPerSecond => FramesPerSecond;
@@ -50,12 +53,12 @@ public sealed class SinclairQlEmulatorSession : IRasterMachineSession, IEmulator
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; } = [.. SinclairQlProfile.All.Select(p => new EmulatorProfileInfo(p.Id, p.DisplayName))];
     public IReadOnlyList<EmulatorMicrodrive> Microdrives
     {
-        get { lock (_sync) return [.. Enumerable.Range(0, 2).Select(i => new EmulatorMicrodrive(i, _drivePaths[i] is null ? null : Path.GetFileName(_drivePaths[i]), 0, _machine.Peripheral.IsMicrodriveMotorOn, _machine.Peripheral.IsMicrodriveWriteProtected(i), _driveChanged[i]))]; }
+        get { lock (_sync) { PollDriveDirty(); return [.. Enumerable.Range(0, 2).Select(i => new EmulatorMicrodrive(i, _drivePaths[i] is null ? null : Path.GetFileName(_drivePaths[i]), 0, _machine.Peripheral.IsMicrodriveMotorOn, _machine.Peripheral.IsMicrodriveWriteProtected(i), _driveChanged[i]))]; } }
     }
     public string? MicrodriveError { get; private set; }
     public IReadOnlyList<MediaUse> MediaInUse
     {
-        get { lock (_sync) return [.. Enumerable.Range(0, 2).Where(i => _drivePaths[i] is not null).Select(i => new MediaUse($"mdv{i + 1}", _drivePaths[i]!, true))]; }
+        get { lock (_sync) return [.. Enumerable.Range(0, 2).Where(i => _drivePaths[i] is not null).Select(i => new MediaUse($"mdv{i + 1}", _drivePaths[i]!, _driveWritable[i]))]; }
     }
 
     public bool SelectProfile(string profileId)
@@ -82,11 +85,12 @@ public sealed class SinclairQlEmulatorSession : IRasterMachineSession, IEmulator
                 BreakpointHit = _breakpoints.Contains((ushort)_machine.Machine.Cpu.ProgramCounter);
             }
             TotalCycles += executed;
+            PollDriveDirty();
             _frameVersion++;
             return BreakpointHit;
         }
     }
-    public void StepInstruction() { lock (_sync) { TotalCycles += _machine.Machine.RunInstruction(); _frameVersion++; } }
+    public void StepInstruction() { lock (_sync) { TotalCycles += _machine.Machine.RunInstruction(); PollDriveDirty(); _frameVersion++; } }
     public bool TypeText(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -125,14 +129,15 @@ public sealed class SinclairQlEmulatorSession : IRasterMachineSession, IEmulator
                     throw new InvalidDataException("Insert the same Microdrive cartridges before loading this state.");
             }
         }
-        SinclairQlMachine machine = CreateMachine(profile);
+        SinclairQlMachine machine = CreateMachine(profile, out bool hasRom);
         machine.Restore(state.Machine);
         lock (_sync)
         {
-            _machine = machine; SelectedProfile = profile; TotalCycles = state.TotalCycles; BreakpointHit = false;
+            _machine = machine; SelectedProfile = profile; _hasRom = hasRom; TotalCycles = state.TotalCycles; BreakpointHit = false;
             for (int i = 0; i < 2; i++)
             {
                 _driveImages[i] = machine.Peripheral.GetMicrodriveImage(i);
+                _driveWritable[i] = _driveImages[i] is not null && !machine.Peripheral.IsMicrodriveWriteProtected(i);
                 _driveChanged[i] = _driveImages[i] is not null;
             }
             _frameVersion++;
@@ -155,70 +160,126 @@ public sealed class SinclairQlEmulatorSession : IRasterMachineSession, IEmulator
     public IReadOnlyList<ushort> GetBreakpoints() { lock (_sync) return [.. _breakpoints.Order().Select(static address => (ushort)address)]; }
     public bool InsertMicrodriveCartridge(int index, string filePath)
     {
-        if (index is < 0 or > 1 || !File.Exists(filePath) || !string.Equals(Path.GetExtension(filePath), ".mdv", StringComparison.OrdinalIgnoreCase)) return FailMedia("Invalid .mdv file or drive index.");
+        if (index is < 0 or > 1 || !File.Exists(filePath) || !string.Equals(Path.GetExtension(filePath), ".mdv", StringComparison.OrdinalIgnoreCase))
+        {
+            LastMediaErrorPath = null;
+            return FailMedia("Invalid .mdv file or drive index.");
+        }
         try
         {
+            bool writable = !new FileInfo(filePath).IsReadOnly;
             MediaFileVersion version = MediaFileVersion.Of(filePath);
             byte[] data = File.ReadAllBytes(filePath); QlMicrodriveImage image = QlMicrodriveImage.Parse(data);
             lock (MediaLocks.Sync) lock (_sync)
             {
-                MediaLocks.Claim(this, $"mdv{index + 1}", filePath, true);
+                MediaLocks.Claim(this, $"mdv{index + 1}", filePath, writable);
                 _machine.Peripheral.EjectMicrodrive(index);
-                _machine.Peripheral.InsertMicrodrive(index, image, true);
-                _driveImages[index] = image; _drivePaths[index] = Path.GetFullPath(filePath); _driveVersions[index] = version; _driveChanged[index] = false;
+                _machine.Peripheral.InsertMicrodrive(index, image, writable);
+                _driveImages[index] = image; _drivePaths[index] = Path.GetFullPath(filePath); _driveVersions[index] = version; _driveWritable[index] = writable; _driveChanged[index] = false;
             }
-            MicrodriveError = null; return true;
+            LastMediaErrorPath = null; MicrodriveError = null; return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) { return FailMedia(ex.Message); }
+        catch (MediaInUseException)
+        {
+            LastMediaErrorPath = filePath;
+            return FailMedia(MediaInUseException.MessageKey);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            LastMediaErrorPath = null;
+            return FailMedia(ex.Message);
+        }
     }
-    public bool EjectMicrodriveCartridge(int index) { if (index is < 0 or > 1) return FailMedia("Invalid Microdrive index."); if (_driveChanged[index] && !SaveMicrodriveCartridge(index)) return false; lock (MediaLocks.Sync) lock (_sync) { _machine.Peripheral.EjectMicrodrive(index); _driveImages[index] = null; _drivePaths[index] = null; _driveVersions[index] = null; _driveChanged[index] = false; } return true; }
+    public bool EjectMicrodriveCartridge(int index)
+    {
+        if (index is < 0 or > 1) { LastMediaErrorPath = null; return FailMedia("Invalid Microdrive index."); }
+        bool needsSave;
+        lock (_sync) { PollDriveDirty(); needsSave = _driveChanged[index]; }
+        if (needsSave && !SaveMicrodriveCartridge(index)) return false;
+        lock (MediaLocks.Sync) lock (_sync)
+        {
+            _machine.Peripheral.EjectMicrodrive(index);
+            _driveImages[index] = null; _drivePaths[index] = null; _driveVersions[index] = null; _driveWritable[index] = false; _driveChanged[index] = false;
+        }
+        LastMediaErrorPath = null; MicrodriveError = null;
+        return true;
+    }
     public bool CreateMicrodriveCartridge(int index, string filePath)
     {
-        if (index is < 0 or > 1 || File.Exists(filePath)) return FailMedia("Cannot create Microdrive image.");
+        if (index is < 0 or > 1 || File.Exists(filePath)) { LastMediaErrorPath = null; return FailMedia("Cannot create Microdrive image."); }
         try { using (FileStream stream = new(filePath, FileMode.CreateNew, FileAccess.Write, FileShare.None)) stream.Write(new byte[QlMicrodriveImage.StreamLength]); return InsertMicrodriveCartridge(index, filePath); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return FailMedia(ex.Message); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { LastMediaErrorPath = null; return FailMedia(ex.Message); }
     }
     public bool SaveMicrodriveCartridge(int index)
     {
-        if (index is < 0 or > 1 || _drivePaths[index] is not { } path || _driveVersions[index] is not { } version) return FailMedia("No Microdrive image to save.");
+        if (index is < 0 or > 1 || _drivePaths[index] is not { } path || _driveVersions[index] is not { } version) { LastMediaErrorPath = null; return FailMedia("No Microdrive image to save."); }
         try
         {
             lock (_sync)
             {
-                byte[] bytes = _machine.Peripheral.Capture().DriveStreams[index] ?? _driveImages[index]!.CopyStream();
+                PollDriveDirty();
+                byte[] bytes = _machine.Peripheral.GetMicrodriveImage(index)?.CopyStream() ?? _driveImages[index]!.CopyStream();
                 string destination = version.PathToWrite(path); string temp = destination + ".tmp";
                 File.WriteAllBytes(temp, bytes); File.Move(temp, destination, true); version.Wrote(path, destination);
                 _drivePaths[index] = destination; _driveChanged[index] = false;
             }
-            MicrodriveError = null; return true;
+            LastMediaErrorPath = null; MicrodriveError = null; return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return FailMedia(ex.Message); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { LastMediaErrorPath = null; return FailMedia(ex.Message); }
     }
     public bool SetMicrodriveWriteProtection(int index, bool writeProtected)
     {
-        if (index is < 0 or > 1 || _driveImages[index] is null) return false;
-        lock (_sync) _machine.Peripheral.SetMicrodriveWritable(index, !writeProtected);
+        if (index is < 0 or > 1) return false;
+        lock (MediaLocks.Sync) lock (_sync)
+        {
+            if (_driveImages[index] is null) return false;
+            if (!writeProtected && _drivePaths[index] is { } path)
+            {
+                if (File.Exists(path) && new FileInfo(path).IsReadOnly)
+                {
+                    LastMediaErrorPath = null;
+                    return FailMedia("Microdrive image file is read-only.");
+                }
+                try { MediaLocks.Claim(this, $"mdv{index + 1}", path, true); }
+                catch (MediaInUseException)
+                {
+                    LastMediaErrorPath = path;
+                    return FailMedia(MediaInUseException.MessageKey);
+                }
+            }
+            _driveWritable[index] = !writeProtected;
+            _machine.Peripheral.SetMicrodriveWritable(index, !writeProtected);
+            LastMediaErrorPath = null;
+            MicrodriveError = null;
+        }
         return true;
     }
     public void Dispose() => MediaLocks.Unregister(this);
 
+    private void PollDriveDirty()
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            if (_machine.Peripheral.ConsumeDriveDirty(i)) _driveChanged[i] = true;
+        }
+    }
     private bool FailMedia(string error) { MicrodriveError = error; return false; }
     private void ReplaceMachine(SinclairQlProfile profile)
     {
-        _machine = CreateMachine(profile);
-        for (int i = 0; i < 2; i++) if (_driveImages[i] is { } image) _machine.Peripheral.InsertMicrodrive(i, image, true);
+        _machine = CreateMachine(profile, out _hasRom);
+        for (int i = 0; i < 2; i++) if (_driveImages[i] is { } image) _machine.Peripheral.InsertMicrodrive(i, image, _driveWritable[i]);
         SelectedProfile = profile; TotalCycles = 0; BreakpointHit = false; _frameVersion++;
     }
-    private SinclairQlMachine CreateMachine(SinclairQlProfile profile)
+    private static SinclairQlMachine CreateMachine(SinclairQlProfile profile, Func<string, string?> findRom, out bool hasRom)
     {
-        byte[] rom = TryReadRom(profile, out byte[]? data) ? data! : new byte[SinclairQlBus.RomLength];
-        SinclairQlMachine machine = SinclairQlMachine.Create(profile, rom);
-        machine.Peripheral.MicrodriveWritten += index => _driveChanged[index] = true;
-        return machine;
+        hasRom = TryReadRom(findRom, profile, out byte[]? data);
+        byte[] rom = hasRom ? data! : new byte[SinclairQlBus.RomLength];
+        return SinclairQlMachine.Create(profile, rom);
     }
-    private bool TryReadRom(SinclairQlProfile profile, out byte[]? bytes)
+    private SinclairQlMachine CreateMachine(SinclairQlProfile profile, out bool hasRom) => CreateMachine(profile, _findRom, out hasRom);
+    private static bool TryReadRom(Func<string, string?> findRom, SinclairQlProfile profile, out byte[]? bytes)
     {
-        bytes = null; try { if (_findRom(profile.RomFileName) is { } path && new FileInfo(path).Length == SinclairQlBus.RomLength) bytes = File.ReadAllBytes(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        bytes = null; try { if (findRom(profile.RomFileName) is { } path && new FileInfo(path).Length == SinclairQlBus.RomLength) bytes = File.ReadAllBytes(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         return bytes is not null;
     }
     private static string? FindLocalRom(string fileName)

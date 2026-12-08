@@ -18,7 +18,7 @@ ROM-y nie są częścią repozytorium. Bez właściwego pliku emulator tworzy pu
 - RAM dekodowany pod `$000000–$3FFFFF` po wyłączeniu overlay i mirrorowany modulo rozmiaru profilu.
 - VIA 6522 pod `$EFE1FE–$EFFFFE`, odbicia co `$200`, even byte lane. Współdzielony VIA z `Devices.C64` taktowany jest przez dzielnik CPU `/10`. PA4 overlay wykorzystuje efektywny stan linii z ORA/DDRA i wejścia; samo zapisanie ORA nie zmienia linii, jeśli DDRA pozostawia PA4 jako wejście.
 - Monochromatyczny framebuffer 512×342, MSB-first, czytany bezpośrednio z RAM: strona główna zaczyna się `RAM size - 0x5900`; druga `RAM size - 0xD900`, wybierana bitem 6 portu A.
-- Provider próbek audio wydobywa 370 próbek z parzystych bajtów słów RAM na klatkę. PA3 wybiera stronę (`RAM size - 0x0300` albo `RAM size - 0x5F00`), PB7 wycisza. Próbki są dostępne przez `IAudioStreamSource`, lecz nie są jeszcze podłączone do odtwarzacza modułu ani nagrywania WAV.
+- Provider próbek audio wydobywa 370 próbek z parzystych bajtów słów RAM na klatkę. PA3 wybiera stronę (`RAM size - 0x0300` albo `RAM size - 0x5F00`), PB7 wycisza. Próbki są dostępne przez `MacVideoAudio` (`MacintoshMachine.VideoAudio` implementujący `IAudioStreamAvailability` / `IAudioStreamSource`), lecz nie są jeszcze podłączone do `Machine.AudioStreamSource`, odtwarzacza modułu ani nagrywania WAV.
 - Snapshot obejmuje CPU, RAM, VIA, resztę dzielnika `/10`, framebuffer i bufor audio.
 - Moduł WPF używa standardowego widoku rastrowego, scoped DI, runtime controller, wyboru profilu, save states i debuggera. Kontrakt debuggera ogranicza adres do dolnych 64 KiB.
 

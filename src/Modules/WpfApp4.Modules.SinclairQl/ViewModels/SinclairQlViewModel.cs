@@ -16,7 +16,9 @@ public sealed partial class SinclairQlViewModel : RasterMachineViewModel, IEmula
     public string FirmwareStatus => _session.HasRom ? Loc.GetString("SinclairQl_RomReady") : Loc.GetString("SinclairQl_RomMissing");
     public override string DebuggerButtonText => Loc.GetString("Debugger_Debug68000");
     public IReadOnlyList<EmulatorMicrodrive> Microdrives => _session.Microdrives;
-    public string? MicrodriveError => _session.MicrodriveError;
+    public string? MicrodriveError => _session.MicrodriveError == MediaInUseException.MessageKey && _session.LastMediaErrorPath is { } path
+        ? MediaInUseException.Describe(_session.MicrodriveError, path, Loc)
+        : _session.MicrodriveError;
 
     public bool InsertMicrodriveCartridge(int index, string filePath) => _session.InsertMicrodriveCartridge(index, filePath);
     public bool EjectMicrodriveCartridge(int index) => _session.EjectMicrodriveCartridge(index);
@@ -37,12 +39,12 @@ public sealed partial class SinclairQlViewModel : RasterMachineViewModel, IEmula
         {
             StatusMessage = Loc.Format("SinclairQl_MicrodriveInserted", dialog.FileName);
         }
-        else if (!string.IsNullOrEmpty(_session.MicrodriveError)) StatusMessage = _session.MicrodriveError;
+        else if (!string.IsNullOrEmpty(MicrodriveError)) StatusMessage = MicrodriveError;
     }
 
     [CommunityToolkit.Mvvm.Input.RelayCommand]
     private void EjectCartridge()
     {
-        if (!_session.EjectMicrodriveCartridge(SelectedDrive) && !string.IsNullOrEmpty(_session.MicrodriveError)) StatusMessage = _session.MicrodriveError;
+        if (!_session.EjectMicrodriveCartridge(SelectedDrive) && !string.IsNullOrEmpty(MicrodriveError)) StatusMessage = MicrodriveError;
     }
 }

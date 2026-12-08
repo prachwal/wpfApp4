@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using WpfApp4.Emu.Abstractions;
 
 namespace WpfApp4.Emu.Machines.AtariSt;
@@ -8,7 +7,10 @@ public sealed record AtariStIkbdSnapshot(byte[] Receive, JoystickButtons[] Joyst
 
 public sealed class AtariStIkbd : IDevice
 {
-    private readonly ConcurrentQueue<byte> _receive = new();
+    private const int ReceiveCapacity = 128;
+    private readonly byte[] _receive = new byte[ReceiveCapacity];
+    private int _receiveHead;
+    private int _receiveCount;
     private readonly Mfp68901 _mfp;
     private readonly JoystickButtons[] _joysticks = new JoystickButtons[2];
     private byte _control;
@@ -20,16 +22,22 @@ public sealed class AtariStIkbd : IDevice
 
     public AtariStIkbd(Mfp68901 mfp) => _mfp = mfp;
     public string Name => "Atari ST IKBD / ACIA";
-    public byte Status => (byte)(0x02 | (_receive.IsEmpty ? 0 : 0x01) | (IrqEnabled && !_receive.IsEmpty ? 0x80 : 0));
+    public byte Status => (byte)(0x02 | (_receiveCount == 0 ? 0 : 0x01) | (IrqEnabled && _receiveCount != 0 ? 0x80 : 0));
     private bool IrqEnabled => (_control & 0x80) != 0;
     public const int JoystickPorts = 2;
-    public AtariStIkbdSnapshot CaptureState() => new(_receive.ToArray(), (JoystickButtons[])_joysticks.Clone(), _control, _lastData, _mouseButtons, _mouseX, _mouseY, _expectResetParameter);
+    public AtariStIkbdSnapshot CaptureState()
+    {
+        var receive = new byte[_receiveCount];
+        for (int i = 0; i < _receiveCount; i++) receive[i] = _receive[(_receiveHead + i) & (ReceiveCapacity - 1)];
+        return new(receive, (JoystickButtons[])_joysticks.Clone(), _control, _lastData, _mouseButtons, _mouseX, _mouseY, _expectResetParameter);
+    }
     public void RestoreState(AtariStIkbdSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         if (snapshot.Joysticks.Length != 2) throw new ArgumentException("Invalid IKBD snapshot.", nameof(snapshot));
-        while (_receive.TryDequeue(out _)) { }
-        foreach (var value in snapshot.Receive) _receive.Enqueue(value);
+        _receiveHead = 0;
+        _receiveCount = 0;
+        foreach (var value in snapshot.Receive) EnqueueByte(value);
         Array.Copy(snapshot.Joysticks, _joysticks, 2);
         _control = snapshot.Control; _lastData = snapshot.LastData; _mouseButtons = snapshot.MouseButtons;
         _mouseX = snapshot.MouseX; _mouseY = snapshot.MouseY; _expectResetParameter = snapshot.ExpectResetParameter;
@@ -39,7 +47,7 @@ public sealed class AtariStIkbd : IDevice
     public byte Read(int register)
     {
         if ((register & 1) == 0) return Status;
-        if (_receive.TryDequeue(out var value)) _lastData = value;
+        if (TryDequeue(out var value)) _lastData = value;
         UpdateAciaLine();
         return _lastData;
     }
@@ -65,11 +73,12 @@ public sealed class AtariStIkbd : IDevice
     public JoystickButtons GetJoystick(int port) => (uint)port < 2 ? _joysticks[port] : throw new ArgumentOutOfRangeException(nameof(port));
     public void MouseSync(double x, double y) { _mouseX = (int)Math.Round(x); _mouseY = (int)Math.Round(y); SendMousePacket(0, 0); }
     public void MouseMove(double dx, double dy) { var x = (int)Math.Clamp(Math.Round(dx), -127, 127); var y = (int)Math.Clamp(Math.Round(dy), -127, 127); _mouseX = (_mouseX + x) & 0xFFFF; _mouseY = (_mouseY + y) & 0xFFFF; SendMousePacket(x, y); }
-    public void MouseButtons(bool left, bool right) { var next = (byte)((left ? 1 : 0) | (right ? 2 : 0)); if (_mouseButtons != next) { _mouseButtons = next; SendMousePacket(0, 0); } }
+    public void MouseButtons(bool left, bool right) { var next = (byte)((left ? 0x02 : 0) | (right ? 0x01 : 0)); if (_mouseButtons != next) { _mouseButtons = next; SendMousePacket(0, 0); } }
 
     public void Reset()
     {
-        while (_receive.TryDequeue(out _)) { }
+        _receiveHead = 0;
+        _receiveCount = 0;
         _control = 0;
         _expectResetParameter = false;
         _lastData = 0;
@@ -100,11 +109,25 @@ public sealed class AtariStIkbd : IDevice
         Enqueue((byte)dx);
         Enqueue((byte)dy);
     }
-    private void Enqueue(byte value) { _receive.Enqueue(value); UpdateAciaLine(); }
+    private void Enqueue(byte value) { EnqueueByte(value); UpdateAciaLine(); }
+    private void EnqueueByte(byte value)
+    {
+        if (_receiveCount >= ReceiveCapacity) return;
+        _receive[(_receiveHead + _receiveCount) & (ReceiveCapacity - 1)] = value;
+        _receiveCount++;
+    }
+    private bool TryDequeue(out byte value)
+    {
+        if (_receiveCount == 0) { value = 0; return false; }
+        value = _receive[_receiveHead];
+        _receiveHead = (_receiveHead + 1) & (ReceiveCapacity - 1);
+        _receiveCount--;
+        return true;
+    }
     private void UpdateAciaLine()
     {
         var gpip = _mfp.GpipInput;
-        _mfp.GpipInput = !_receive.IsEmpty ? (byte)(gpip & 0xEF) : (byte)(gpip | 0x10);
+        _mfp.GpipInput = _receiveCount != 0 ? (byte)(gpip & 0xEF) : (byte)(gpip | 0x10);
     }
     private static byte JoystickByte(JoystickButtons buttons) => (byte)(((buttons & JoystickButtons.Up) != 0 ? 1 : 0)
         | ((buttons & JoystickButtons.Down) != 0 ? 2 : 0) | ((buttons & JoystickButtons.Left) != 0 ? 4 : 0)

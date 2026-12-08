@@ -38,20 +38,20 @@ public sealed class AtariStShifter
     {
         var address = (int)(offset & 0x7F);
         if (address == 0x60) return _resolution;
-        if (address >= 0x40 && address <= 0x5E) return (byte)(_palette[(address - 0x40) >> 1] >> ((address & 1) == 0 ? 8 : 0));
-        return _registers[address];
+        if (address is >= 0x40 and <= 0x5F) return (byte)(_palette[(address - 0x40) >> 1] >> ((address & 1) == 0 ? 8 : 0));
+        return address < _registers.Length ? _registers[address] : (byte)0xFF;
     }
     public void Write(uint offset, byte value)
     {
         var address = (int)(offset & 0x7F);
         if (address == 0x60) { _resolution = (byte)(value & 3); return; }
-        if (address >= 0x40 && address <= 0x5E)
+        if (address is >= 0x40 and <= 0x5F)
         {
             var index = (address - 0x40) >> 1;
             _palette[index] = (ushort)((_palette[index] & ((address & 1) == 0 ? 0x00FF : 0xFF00)) | ((address & 1) == 0 ? value << 8 : value));
             return;
         }
-        _registers[address] = value;
+        if (address < _registers.Length) _registers[address] = value;
     }
     public void AcknowledgeInterrupt(int level)
     { if (level == 4) _vblPending = false; else if (level == 2) _hblPending = false; }

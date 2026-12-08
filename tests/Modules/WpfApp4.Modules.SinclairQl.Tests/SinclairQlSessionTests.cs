@@ -44,4 +44,58 @@ public sealed class SinclairQlSessionTests
         }
         finally { File.Delete(path); }
     }
+
+    [Fact]
+    public void HasRomCachesProbeUntilProfileChangeOrPowerCycle()
+    {
+        int calls = 0;
+        using SinclairQlEmulatorSession session = new(_ => { calls++; return null; });
+        Assert.Equal(1, calls);
+        Assert.False(session.HasRom);
+        Assert.False(session.HasRom);
+        Assert.Equal(1, calls);
+        Assert.True(session.SelectProfile("ql-mg"));
+        Assert.False(session.HasRom);
+        Assert.Equal(2, calls);
+        session.PowerCycle();
+        Assert.Equal(3, calls);
+    }
+
+    [Fact]
+    public void WriteProtectionIsPreservedAcrossReplaceMachineAndReflectedInMediaInUse()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"ql-wp-{Guid.NewGuid():N}.mdv");
+        File.WriteAllBytes(path, new byte[WpfApp4.Emu.Machines.SinclairQl.QlMicrodriveImage.StreamLength]);
+        try
+        {
+            using SinclairQlEmulatorSession first = new(_ => null);
+            using SinclairQlEmulatorSession second = new(_ => null);
+            Assert.True(first.InsertMicrodriveCartridge(0, path));
+            Assert.True(first.SetMicrodriveWriteProtection(0, true));
+            Assert.True(first.Microdrives[0].IsWriteProtected);
+            Assert.Contains(first.MediaInUse, media => media.Slot == "mdv1" && !media.Writable);
+
+            Assert.True(first.SelectProfile("ql-mg"));
+            Assert.True(first.Microdrives[0].IsWriteProtected);
+            Assert.Contains(first.MediaInUse, media => media.Slot == "mdv1" && !media.Writable);
+            Assert.True(first.EjectMicrodriveCartridge(0));
+
+            File.SetAttributes(path, FileAttributes.ReadOnly);
+            Assert.True(first.InsertMicrodriveCartridge(0, path));
+            Assert.True(first.Microdrives[0].IsWriteProtected);
+            Assert.Contains(first.MediaInUse, media => media.Slot == "mdv1" && !media.Writable);
+            Assert.True(second.InsertMicrodriveCartridge(0, path));
+            File.SetAttributes(path, FileAttributes.Normal);
+            Assert.False(first.SetMicrodriveWriteProtection(0, false));
+            Assert.Equal(WpfApp4.Services.MediaInUseException.MessageKey, first.MicrodriveError);
+        }
+        finally
+        {
+            if (File.Exists(path))
+            {
+                File.SetAttributes(path, FileAttributes.Normal);
+                File.Delete(path);
+            }
+        }
+    }
 }

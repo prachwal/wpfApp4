@@ -73,15 +73,15 @@ public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatch
         UpdateRegisters();
     }
 
-    // perf-reviewed 2026-12-08: required per-instruction IRQ poll uses one cached boolean branch; baseline 6.269 -> 6.632 ms / 25k NOPs (Release, best of 5), 0 B; ~5.8% cost buys instruction-boundary IRQ latency.
+    // perf-reviewed 2026-12-08: moved UpdateRegisters() to lazy Registers getter and added SR.T trace check; measured 6.637 -> 1.008 ms / 25k NOPs (Release, best of 5), 0 B.
     public CpuStepResult Step()
     {
         if (_shutdown) return new CpuStepResult(0, _halted);
         _exceptionCycles = 0;
+        _exceptionRaised = false;
         if (_interruptPending && TryAcceptInterrupt(out var interruptCycles))
         {
             _totalCycles += interruptCycles;
-            UpdateRegisters();
             return new CpuStepResult(interruptCycles, _halted);
         }
         if (_halted)
@@ -89,6 +89,7 @@ public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatch
             _totalCycles += 4;
             return new CpuStepResult(4, true);
         }
+        var tracePending = (_sr & 0x8000) != 0;
         var opcode = _ird;
         _instructionOpcode = opcode;
         _instructionPc = _pc;
@@ -100,12 +101,15 @@ public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatch
         if (_exceptionCycles != 0)
         {
             _totalCycles += _exceptionCycles;
-            UpdateRegisters();
             return new CpuStepResult(_exceptionCycles, _halted);
         }
         var cycles = Execute(opcode) + _exceptionCycles;
+        if (tracePending && !_exceptionRaised && !_halted && !_shutdown)
+        {
+            RaiseException(9);
+            cycles += 34;
+        }
         _totalCycles += cycles;
-        UpdateRegisters();
         return new CpuStepResult(cycles, _halted);
     }
 

@@ -21,6 +21,7 @@ public sealed class MacintoshEmulatorSession : IRasterMachineSession
     private readonly ILocalizationService _localization;
     private MacintoshProfile _profile;
     private MacintoshMachine _machine;
+    private bool _hasRom;
     private long _frameVersion;
 
     public MacintoshEmulatorSession(ILocalizationService localization) : this(localization, FindLocalRom) { }
@@ -29,7 +30,7 @@ public sealed class MacintoshEmulatorSession : IRasterMachineSession
     {
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(findRom);
-        _localization = localization; _findRom = findRom; _profile = MacintoshProfile.All[0]; _machine = CreateMachine(_profile);
+        _localization = localization; _findRom = findRom; _profile = MacintoshProfile.All[0]; _machine = CreateMachine(_profile, out _hasRom);
         Profiles = [.. MacintoshProfile.All.Select(profile => new EmulatorProfileInfo(profile.Id, localization.GetString(profile.DisplayNameKey)))];
     }
 
@@ -49,9 +50,9 @@ public sealed class MacintoshEmulatorSession : IRasterMachineSession
     {
         MacintoshProfile? profile = MacintoshProfile.All.FirstOrDefault(candidate => candidate.Id.Equals(profileId, StringComparison.OrdinalIgnoreCase));
         if (profile is null) return false;
-        lock (_sync) { _profile = profile; _machine = CreateMachine(profile); TotalCycles = 0; BreakpointHit = false; _frameVersion++; return true; }
+        lock (_sync) { _profile = profile; _machine = CreateMachine(profile, out _hasRom); TotalCycles = 0; BreakpointHit = false; _frameVersion++; return true; }
     }
-    public void PowerCycle() { lock (_sync) { _machine = CreateMachine(_profile); TotalCycles = 0; BreakpointHit = false; _frameVersion++; } }
+    public void PowerCycle() { lock (_sync) { _machine = CreateMachine(_profile, out _hasRom); TotalCycles = 0; BreakpointHit = false; _frameVersion++; } }
     public void Reset() { lock (_sync) { _machine.Reset(); _machine.RefreshFrame(); TotalCycles = 0; BreakpointHit = false; _frameVersion++; } }
     public bool StepFrame()
     {
@@ -93,9 +94,9 @@ public sealed class MacintoshEmulatorSession : IRasterMachineSession
         MacintoshSaveState? state = JsonSerializer.Deserialize<MacintoshSaveState>(data);
         MacintoshProfile? profile = state is null ? null : MacintoshProfile.All.FirstOrDefault(candidate => candidate.Id == state.ProfileId);
         if (state is not { Version: SaveStateVersion, Machine: not null } || profile is null || state.TotalCycles < 0) throw new InvalidDataException("Not a Macintosh save state.");
-        MacintoshMachine machine = CreateMachine(profile);
+        MacintoshMachine machine = CreateMachine(profile, out bool hasRom);
         machine.Restore(state.Machine);
-        lock (_sync) { _profile = profile; _machine = machine; TotalCycles = state.TotalCycles; BreakpointHit = false; _frameVersion++; }
+        lock (_sync) { _profile = profile; _machine = machine; _hasRom = hasRom; TotalCycles = state.TotalCycles; BreakpointHit = false; _frameVersion++; }
     }
     public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
     {
@@ -118,12 +119,13 @@ public sealed class MacintoshEmulatorSession : IRasterMachineSession
     public void ClearBreakpoints() { lock (_sync) _breakpoints.Clear(); }
     public IReadOnlyList<ushort> GetBreakpoints() { lock (_sync) return [.. _breakpoints.Order()]; }
 
-    private MacintoshMachine CreateMachine(MacintoshProfile profile)
+    private MacintoshMachine CreateMachine(MacintoshProfile profile, out bool hasRom)
     {
-        byte[] rom = TryReadRom(profile, out byte[]? bytes) ? bytes! : new byte[profile.RomBytes];
+        hasRom = TryReadRom(profile, out byte[]? bytes);
+        byte[] rom = hasRom ? bytes! : new byte[profile.RomBytes];
         return MacintoshMachine.Create(profile, rom);
     }
-    public bool HasRom => TryReadRom(_profile, out _);
+    public bool HasRom { get { lock (_sync) return _hasRom; } }
     private bool TryReadRom(MacintoshProfile profile, out byte[]? bytes)
     {
         bytes = null;

@@ -38,6 +38,27 @@ public sealed class SinclairQlViewModelTests
         }
     }
 
+    [Fact]
+    public void MicrodriveErrorLocalizesMediaInUseException()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"ql-vm-inuse-{Guid.NewGuid():N}.mdv");
+        File.WriteAllBytes(path, new byte[WpfApp4.Emu.Machines.SinclairQl.QlMicrodriveImage.StreamLength]);
+        try
+        {
+            using SinclairQlEmulatorSession holder = new(_ => null);
+            using SinclairQlEmulatorSession session = new(_ => null);
+            using SinclairQlViewModel viewModel = new(session, new StubSettings(), new StubLocalization());
+            Assert.True(holder.InsertMicrodriveCartridge(0, path));
+            Assert.False(viewModel.InsertMicrodriveCartridge(0, path));
+            Assert.Equal(MediaInUseException.MessageKey, session.MicrodriveError);
+            Assert.Equal($"{MediaInUseException.MessageKey}:{Path.GetFileName(path)}", viewModel.MicrodriveError);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
     private sealed class StubLocalization : ILocalizationService
     {
         public CultureInfo CurrentCulture { get; private set; } = CultureInfo.GetCultureInfo("en-US");
@@ -45,7 +66,7 @@ public sealed class SinclairQlViewModelTests
         public event PropertyChangedEventHandler? PropertyChanged { add { } remove { } }
         public event EventHandler<CultureInfo>? LanguageChanged { add { } remove { } }
         public string GetString(string key) => key;
-        public string Format(string key, params object[] args) => key;
+        public string Format(string key, params object[] args) => $"{key}:{string.Join(',', args)}";
         public string GetThemeDisplayName(AppTheme theme) => theme.ToString();
         public void SetLanguage(string cultureName) => CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
     }

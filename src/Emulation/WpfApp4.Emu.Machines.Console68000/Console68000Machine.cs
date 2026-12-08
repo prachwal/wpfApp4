@@ -24,7 +24,9 @@ public sealed class Console68000Machine
         // The MC68000 reads SSP and PC from addresses 0 and 4. The specified ROM lives at F00000,
         // so mirror only the two reset vectors into RAM; PC then enters ROM at F00008.
         Array.Copy(Console68000Firmware.BuildRom(), 0, bus.DirectRam, 0, 8);
-        Machine machine = new(new Cpu68000(bus), bus, [], new MachineTiming(clockHz));
+        Cpu68000 cpu = new(bus);
+        bus.AttachCpu(cpu);
+        Machine machine = new(cpu, bus, [bus], new MachineTiming(clockHz), continueWhenHalted: true);
         return new Console68000Machine(machine, bus, console);
     }
 

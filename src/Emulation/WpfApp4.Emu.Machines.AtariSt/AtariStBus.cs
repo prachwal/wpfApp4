@@ -62,7 +62,6 @@ public sealed class AtariStBus : IM68kBus, IDevice, IAudioStreamAvailability
         if (address < IoStart) return 0xFF;
         if (IsUser(functionCode)) { _busError = true; return 0xFF; }
         if (address is >= 0x00FF_8200 and <= 0x00FF_8260) return _shifter.Read(address - 0x00FF_8200);
-        if (address is >= 0x00FF_8240 and <= 0x00FF_825F) return _shifter.Read(address - 0x00FF_8200);
         if (address == 0x00FF_8800) return _ym.ReadRegister(_ym.SelectedRegister);
         if (address is >= 0x00FF_FA01 and <= 0x00FF_FA2F) return ((address & 1) != 0) ? _mfp.Read((int)((address - 0x00FF_FA01) >> 1)) : (byte)0xFF;
         if (address == 0x00FF_FC00) return _ikbd.Read(0);
@@ -87,7 +86,6 @@ public sealed class AtariStBus : IM68kBus, IDevice, IAudioStreamAvailability
         if (address < IoStart) return;
         if (IsUser(functionCode)) { _busError = true; return; }
         if (address is >= 0x00FF_8200 and <= 0x00FF_8260) { _shifter.Write(address - 0x00FF_8200, value); return; }
-        if (address is >= 0x00FF_8240 and <= 0x00FF_825F) { _shifter.Write(address - 0x00FF_8200, value); return; }
         if (address == 0x00FF_8800) { _ym.Out(0, value); return; }
         if (address == 0x00FF_8802) { _ym.WriteRegister(_ym.SelectedRegister, value); return; }
         if (address is >= 0x00FF_FA01 and <= 0x00FF_FA2F) { if ((address & 1) != 0) _mfp.Write((int)((address - 0x00FF_FA01) >> 1), value); return; }
@@ -107,8 +105,12 @@ public sealed class AtariStBus : IM68kBus, IDevice, IAudioStreamAvailability
         if (address >= IoStart && IsUser(functionCode)) { _busError = true; return; }
         if (address is >= 0x00FF_8604 and <= 0x00FF_860D && (address & 1) == 0)
         { _dma.WriteWord(address & AddressMask, value); return; }
-        if (address is 0x00FF_8800 or 0x00FF_8802)
-        { if (address < 0x00FF_8802) _ym.Out(0, (byte)value); else _ym.WriteRegister(_ym.SelectedRegister, (byte)value); return; }
+        if (address is >= 0x00FF_8800 and <= 0x00FF_88FF)
+        {
+            byte data = (byte)(value >> 8);
+            if ((address & 2) == 0) _ym.Out(0, data); else _ym.WriteRegister(_ym.SelectedRegister, data);
+            return;
+        }
         WriteByte(address, (byte)(value >> 8), functionCode);
         WriteByte(address + 1, (byte)value, functionCode);
     }

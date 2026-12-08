@@ -131,6 +131,41 @@ public sealed class Console68000MachineTests
         Assert.Equal(1, machine.Bus.Read(Console68000Bus.ControlAddress));
     }
 
+    [Fact]
+    public void ControlRegisterIrqEnabledAssertsAndClearsLevelOneInterrupt()
+    {
+        List<byte> output = [];
+        Console68000Machine machine = Console68000Machine.Create(output.Add);
+        // Level 1 autovector (vector 25 at $000064) -> $001200
+        machine.Bus.DirectRam[0x64] = 0x00; machine.Bus.DirectRam[0x65] = 0x00;
+        machine.Bus.DirectRam[0x66] = 0x12; machine.Bus.DirectRam[0x67] = 0x00;
+        // Main program at $1000: STOP #$2000; BRA.S -2
+        byte[] mainProgram = [0x4E, 0x72, 0x20, 0x00, 0x60, 0xFE];
+        // ISR at $1200: MOVE.B $00FF0004,D0; MOVE.B D0,$00FF0000; RTE
+        byte[] isr = [0x10, 0x39, 0x00, 0xFF, 0x00, 0x04, 0x13, 0xC0, 0x00, 0xFF, 0x00, 0x00, 0x4E, 0x73];
+        machine.LoadBinary(isr, 0x1200);
+        machine.LoadProgram(0x1000, mainProgram);
+        ((WpfApp4.Emu.Abstractions.Debugging.IDebuggableCpu)machine.Machine.Cpu).SetRegister("SR", 0x2000);
+
+        // Input queued while IrqEnabled=0 must not fire interrupt.
+        machine.Bus.EnqueueInput((byte)'A');
+        machine.Machine.Run(200, CancellationToken.None);
+        Assert.Empty(output);
+        Assert.True(machine.Machine.Cpu.Halted);
+
+        // Enable IRQ via $FF0006 -> fires level 1, ISR pops 'A' (emptying queue) and echoes it.
+        machine.Bus.Write(Console68000Bus.ControlAddress, 1);
+        machine.Machine.Run(200, CancellationToken.None);
+        Assert.Equal(new byte[] { (byte)'A' }, output);
+        Assert.Equal(0x1004u, machine.Machine.Cpu.ProgramCounter);
+
+        // Disabling IrqEnabled clears pending interrupt when input is queued.
+        machine.Bus.Write(Console68000Bus.ControlAddress, 0);
+        machine.Bus.EnqueueInput((byte)'B');
+        machine.Machine.Run(200, CancellationToken.None);
+        Assert.Equal(new byte[] { (byte)'A' }, output);
+    }
+
     private static bool ContainsSequence(byte[] source, byte[] sequence)
     {
         for (int start = 0; start <= source.Length - sequence.Length; start++)

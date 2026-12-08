@@ -204,6 +204,7 @@ public sealed class MegaDriveZ80Bus : IBus, IPortBus
             int port = (int)(address & 3), bank = port >> 1;
             if ((port & 1) == 0) Ym?.WriteAddress(bank, value); else Ym?.WriteData(bank, value);
         }
+        else if (address == 0x7F11) _mainBus.Psg.Write(value);
     }
     public byte In(ushort port) => (port & 0xFF) == 0x00 ? Ym?.ReadStatus(0) ?? (byte)0xFF : (port & 0xFF) == 0x02 ? Ym?.ReadStatus(1) ?? (byte)0xFF : (byte)0xFF;
     public void Out(ushort port, byte value) { if ((port & 0xFF) == 0x11) _mainBus.Psg.Write(value); }

@@ -72,5 +72,5 @@ public sealed class MacintoshMachine : IMachineFrameDisplay
         if (snapshot.Ram.Length != Bus.Ram.Length || snapshot.Frame.Length != _frame.Length || snapshot.Audio.Length != MacVideoAudio.SamplesPerFrame) throw new ArgumentException("Invalid Macintosh snapshot.", nameof(snapshot));
         Machine.Cpu.Restore(snapshot.Cpu); snapshot.Ram.CopyTo(Bus.Ram, 0); Via.RestoreState(snapshot.Via); _viaClock.RestoreRemainder(snapshot.ViaClockRemainder); _frameCycles = snapshot.FrameCycles; snapshot.Frame.CopyTo(_frame, 0); VideoAudio.RestoreAudio(snapshot.Audio, snapshot.AudioRead, snapshot.AudioCount); Bus.SetOverlay(snapshot.Overlay);
     }
-    public void Reset() { Bus.Reset(); Machine.Reset(); Bus.Reset(); _frameCycles = 0; }
+    public void Reset() { Bus.Reset(); Machine.Reset(); _frameCycles = 0; }
 }

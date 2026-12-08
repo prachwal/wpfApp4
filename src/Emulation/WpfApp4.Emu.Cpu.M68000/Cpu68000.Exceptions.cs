@@ -6,6 +6,7 @@ public sealed partial class Cpu68000
 {
     private bool _handlingFault;
     private bool _moveDestinationWrite;
+    private bool _exceptionRaised;
 
     internal void RaiseException(int vector)
         => RaiseExceptionFrame(vector, false, 0, false);
@@ -14,6 +15,7 @@ public sealed partial class Cpu68000
     {
         if (_handlingFault) { _shutdown = true; _halted = true; return; }
         _handlingFault = true;
+        _exceptionRaised = true;
         try
         {
             if (groupZero) _exceptionCycles += 50;

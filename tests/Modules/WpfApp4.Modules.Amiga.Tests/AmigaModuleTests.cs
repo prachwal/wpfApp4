@@ -26,13 +26,15 @@ public sealed class AmigaModuleTests
 
         Assert.Same(viewModel, controller);
         Assert.Equal("amiga", controller.MachineId);
-        Assert.False(session.HasRom);
-        Assert.False(session.StepFrame());
-        Assert.Equal(0, session.TotalCycles);
         Assert.Equal(ProfileIds, session.Profiles.Select(profile => profile.Id));
-        byte[] save = session.SaveState();
-        session.Reset(); session.LoadState(save);
-        Assert.Equal("a500-pal-512k", session.SelectedProfileId);
+
+        AmigaEmulatorSession missingRomSession = new(new StubLocalization(), () => null);
+        Assert.False(missingRomSession.HasRom);
+        Assert.False(missingRomSession.StepFrame());
+        Assert.Equal(0, missingRomSession.TotalCycles);
+        byte[] save = missingRomSession.SaveState();
+        missingRomSession.Reset(); missingRomSession.LoadState(save);
+        Assert.Equal("a500-pal-512k", missingRomSession.SelectedProfileId);
     }
     private static readonly string[] ProfileIds = ["a500-pal-512k", "a500-pal-1m"];
 

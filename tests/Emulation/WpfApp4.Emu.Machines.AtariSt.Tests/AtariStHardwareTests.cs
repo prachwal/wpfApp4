@@ -99,23 +99,83 @@ public sealed class AtariStHardwareTests
     }
 
     [Theory]
-    [InlineData(0x40, 0x4D, 0x4C)]
-    [InlineData(0x48, 0x4D, 0x4C)]
+    [InlineData(0x40, 0x47, 0x46)]
+    [InlineData(0x48, 0x47, 0x46)]
     public void MfpAcknowledgesHighestPriorityAndHonorsEoiMode(byte vectorRegister, byte first, byte second)
     {
         var mfp = new Mfp68901();
         mfp.Write(0x0B, vectorRegister);
         mfp.Write(1, 0x00); // falling edge on GPIP4/5
-        mfp.Write(3, 0x30); // enable interrupt sources 12 and 13
-        mfp.Write(9, 0x30); // unmask both
+        mfp.Write(4, 0xC0); // enable interrupt sources 6 and 7
+        mfp.Write(10, 0xC0); // unmask both
         mfp.GpipInput = 0xCF;
         Assert.Equal(first, mfp.Acknowledge());
         if (vectorRegister == 0x40)
         {
             Assert.Equal(0xFF, mfp.Acknowledge());
-            mfp.Write(7, 0x00); // software EOI clears in-service source 13
+            mfp.Write(8, 0x00); // software EOI clears in-service source 7
         }
         Assert.Equal(second, mfp.Acknowledge());
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 1)]
+    [InlineData(2, 2)]
+    [InlineData(3, 3)]
+    [InlineData(4, 6)]
+    [InlineData(5, 7)]
+    [InlineData(6, 14)]
+    [InlineData(7, 15)]
+    public void MfpGpipPinsMapToHardwareInterruptSources(int gpipPin, int expectedSource)
+    {
+        var mfp = new Mfp68901();
+        mfp.Write(0x0B, 0x40);
+        mfp.Write(1, 0x00); // falling edge on all GPIP pins
+        mfp.Write(3, 0xFF); // enable sources 8..15
+        mfp.Write(4, 0xFF); // enable sources 0..7
+        mfp.Write(9, 0xFF); // unmask sources 8..15
+        mfp.Write(10, 0xFF); // unmask sources 0..7
+        mfp.GpipInput = (byte)(0xFF & ~(1 << gpipPin));
+        Assert.Equal((byte)(0x40 | expectedSource), mfp.Acknowledge());
+    }
+
+    [Fact]
+    public void YmWriteWordBigEndianUsesHighByteAcrossMirrorRange()
+    {
+        var (bus, _, _, _, _, _) = Create();
+        bus.WriteWordBigEndian(0x00FF_8800, 0x0355, M68kFunctionCode.SupervisorData);
+        bus.WriteWordBigEndian(0x00FF_8802, 0x0A11, M68kFunctionCode.SupervisorData);
+        Assert.Equal(0x0A, bus.ReadByte(0x00FF_8800, M68kFunctionCode.SupervisorData));
+
+        bus.WriteWordBigEndian(0x00FF_8804, 0x0299, M68kFunctionCode.SupervisorData);
+        bus.WriteWordBigEndian(0x00FF_8806, 0x3477, M68kFunctionCode.SupervisorData);
+        Assert.Equal(0x34, bus.ReadByte(0x00FF_8800, M68kFunctionCode.SupervisorData));
+    }
+
+    [Fact]
+    public void IkbdMouseButtonsFollowAtariStBitsAndRingBufferDoesNotAllocate()
+    {
+        var mfp = new Mfp68901();
+        var ikbd = new AtariStIkbd(mfp);
+
+        ikbd.MouseButtons(left: true, right: false);
+        Assert.Equal(0xFA, ikbd.Read(1));
+        Assert.Equal(0x00, ikbd.Read(1));
+        Assert.Equal(0x00, ikbd.Read(1));
+
+        ikbd.MouseButtons(left: false, right: true);
+        Assert.Equal(0xF9, ikbd.Read(1));
+        Assert.Equal(0x00, ikbd.Read(1));
+        Assert.Equal(0x00, ikbd.Read(1));
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 64; i++)
+        {
+            ikbd.SendKey(0x1E, true);
+            _ = ikbd.Read(1);
+        }
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
     }
 
     [Fact]
@@ -205,7 +265,7 @@ public sealed class AtariStHardwareTests
         var bus = machine.Bus;
         bus.Ram[0x200] = 0x4E; bus.Ram[0x201] = 0x72; // STOP #$2000
         bus.Ram[0x202] = 0x20; bus.Ram[0x203] = 0x00;
-        bus.Ram[0x134] = 0x00; bus.Ram[0x135] = 0x00; bus.Ram[0x136] = 0x03; bus.Ram[0x137] = 0x00; // MFP source 13 vector
+        bus.Ram[0x11C] = 0x00; bus.Ram[0x11D] = 0x00; bus.Ram[0x11E] = 0x03; bus.Ram[0x11F] = 0x00; // MFP source 7 vector
         ((IDebuggableCpu)machine.Machine.Cpu).SetRegister("PC", 0x200);
         var stopped = machine.Machine.Run(4, CancellationToken.None);
         Assert.Equal(4, stopped.CyclesExecuted);
@@ -214,8 +274,8 @@ public sealed class AtariStHardwareTests
         Assert.Equal(8, idle.CyclesExecuted);
         Assert.Equal(12, machine.Machine.TotalCpuCycles);
         machine.Mfp.Write(0x0B, 0x40);
-        machine.Mfp.Write(1, 0x00); machine.Mfp.Write(3, 0x20); machine.Mfp.Write(9, 0x20);
-        machine.Mfp.GpipInput = 0xDF; // GPIP5 falling edge -> MFP source 13
+        machine.Mfp.Write(1, 0x00); machine.Mfp.Write(4, 0x80); machine.Mfp.Write(10, 0x80);
+        machine.Mfp.GpipInput = 0xDF; // GPIP5 falling edge -> MFP source 7
         bus.Advance(4);
         machine.Machine.Run(44, CancellationToken.None);
         Assert.False(machine.Machine.Cpu.Halted);

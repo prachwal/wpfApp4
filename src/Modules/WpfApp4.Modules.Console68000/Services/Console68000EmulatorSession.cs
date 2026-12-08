@@ -10,7 +10,7 @@ using WpfApp4.Services;
 
 namespace WpfApp4.Modules.Console68000.Services;
 
-/// <summary>Contents of a <c>.c65state</c> file.</summary>
+/// <summary>Contents of a <c>.c68state</c> file.</summary>
 public sealed record Console68000SaveState(
     int Version, string ProfileId, long TotalCycles, Console68000MachineSnapshot Machine,
     byte[] Screen, int CursorColumn, int CursorRow, byte[] PendingInput);

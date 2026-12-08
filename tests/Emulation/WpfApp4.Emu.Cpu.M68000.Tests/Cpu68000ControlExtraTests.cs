@@ -58,6 +58,49 @@ public sealed class Cpu68000ControlExtraTests
         Assert.Equal(0x7FAL, cpu.GetRegister("SSP"));
     }
 
+    [Fact]
+    public void TraceMode_RaisesVector9AfterInstructionAndClearsTraceInHandler()
+    {
+        var bus = CreateBus(0x702A, 0x4E71); // MOVEQ #42,D0 ; NOP
+        bus.WriteLong(9 * 4, 0x0000_0300);
+        bus.WriteWord(0x300, 0x4E71); // NOP in trace handler
+        var cpu = new Cpu68000(bus);
+        cpu.SetRegister("SR", 0x8000); // User mode, T=1
+
+        Assert.Equal(38, cpu.Step().Cycles);
+
+        Assert.Equal(42L, cpu.GetRegister("D0"));
+        Assert.Equal(0x300u, cpu.ProgramCounter);
+        Assert.Equal(0x2000L, cpu.GetRegister("SR")); // T cleared, S=1
+        Assert.Equal(0x7FAL, cpu.GetRegister("SSP"));
+        Assert.Equal((ushort)0x8000, bus.ReadWord(0x7FA)); // Stacked SR has T=1
+        Assert.Equal(0x0000_0202u, bus.ReadLong(0x7FC)); // Stacked PC is next instruction
+
+        Assert.Equal(4, cpu.Step().Cycles);
+        Assert.Equal(0x302u, cpu.ProgramCounter);
+    }
+
+    [Fact]
+    public void TraceMode_MoveToSrClearingTraceStillTracesOnce()
+    {
+        var bus = CreateBus(0x46FC, 0x2000, 0x4E71); // MOVE #$2000,SR ; NOP
+        bus.WriteLong(9 * 4, 0x0000_0300);
+        bus.WriteWord(0x300, 0x4E71); // NOP in trace handler
+        var cpu = new Cpu68000(bus);
+        cpu.SetRegister("SR", 0xA700); // Supervisor mode, T=1, IPL=7
+
+        Assert.Equal(50, cpu.Step().Cycles);
+
+        Assert.Equal(0x300u, cpu.ProgramCounter);
+        Assert.Equal(0x2000L, cpu.GetRegister("SR"));
+        Assert.Equal(0x7FAL, cpu.GetRegister("SSP"));
+        Assert.Equal((ushort)0x2000, bus.ReadWord(0x7FA));
+        Assert.Equal(0x0000_0204u, bus.ReadLong(0x7FC));
+
+        Assert.Equal(4, cpu.Step().Cycles);
+        Assert.Equal(0x302u, cpu.ProgramCounter);
+    }
+
     private static TestBus CreateBus(params ushort[] words)
     {
         var bus = new TestBus();
@@ -72,6 +115,8 @@ public sealed class Cpu68000ControlExtraTests
         private readonly byte[] _memory = new byte[1 << 20];
         public byte Read(uint address) => _memory[address];
         public void Write(uint address, byte value) => _memory[address] = value;
+        public ushort ReadWord(uint address) => (ushort)((Read(address) << 8) | Read(address + 1));
+        public uint ReadLong(uint address) => (uint)((ReadWord(address) << 16) | ReadWord(address + 2));
         public void WriteLong(uint address, uint value)
         {
             Write(address, (byte)(value >> 24)); Write(address + 1, (byte)(value >> 16));

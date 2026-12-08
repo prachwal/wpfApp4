@@ -213,6 +213,22 @@ public sealed class QlHardwareTests
     }
 
     [Fact]
+    public void MicrodriveWriteSetsAndConsumesDriveDirtyFlag()
+    {
+        QlMicrodriveImage image = QlMicrodriveImage.Parse(new byte[QlMicrodriveImage.StreamLength]);
+        Zx8302Peripheral io = new(new Zx8301Video(), _ => { });
+        io.InsertMicrodrive(0, image, writable: true);
+        io.Write(0x02, 0x10);
+        io.Write(0x20, 0x04);
+        io.Write(0x22, 0xAB);
+        Assert.False(io.ConsumeDriveDirty(0));
+        io.Advance(300);
+        Assert.Equal(0xAB, image.ReadByte(0));
+        Assert.True(io.ConsumeDriveDirty(0));
+        Assert.False(io.ConsumeDriveDirty(0));
+    }
+
+    [Fact]
     public void MachineSnapshotRestoresCpuMemoryRtcAndVideo()
     {
         SinclairQlMachine machine = SinclairQlMachine.Create(SinclairQlProfile.All[0], new byte[SinclairQlBus.RomLength]);
@@ -266,7 +282,7 @@ public sealed class SinclairQlRomSmokeTests
         string romPath = LocalQlRomFactAttribute.FindLocalRom()!;
         SinclairQlProfile profile = SinclairQlProfile.All.First(p => string.Equals(p.RomFileName, Path.GetFileName(romPath), StringComparison.OrdinalIgnoreCase));
         SinclairQlMachine machine = SinclairQlMachine.Create(profile, File.ReadAllBytes(romPath));
-        machine.Machine.Run(10_000, CancellationToken.None);
+        machine.Machine.Run(1_500_000, CancellationToken.None);
         Assert.InRange(machine.Machine.Cpu.ProgramCounter, 0u, SinclairQlBus.AddressMask);
         uint[] pixels = new uint[512 * 256];
         machine.CopyFrameTo(pixels);

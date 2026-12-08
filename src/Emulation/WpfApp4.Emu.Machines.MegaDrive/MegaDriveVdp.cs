@@ -354,7 +354,7 @@ public sealed class MegaDriveVdp
         int baseAddress = (_registers[5] & (h40 ? 0x7E : 0x7F)) << 9;
         int maximum = h40 ? 80 : 64, lineMaximum = h40 ? 20 : 16, drawn = 0;
         int entry = 0, visited = 0;
-        while (visited++ < maximum && entry != 0x7F)
+        while (visited++ < maximum)
         {
             int address = (baseAddress + entry * 8) & 0xFFFF;
             int y = (((_vram[address] << 8) | _vram[(address + 1) & 0xFFFF]) & 0x1FF) - 128;
@@ -387,6 +387,7 @@ public sealed class MegaDriveVdp
                     { _indices[dest] = (byte)((((attr >> 13) & 3) * 16) + color); _priorities[dest] = (attr & 0x8000) != 0; }
                 }
             }
+            if (next == 0 || next >= maximum) break;
             entry = next;
         }
     }

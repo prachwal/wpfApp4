@@ -22,10 +22,10 @@ public sealed class Zx8302Peripheral : IDevice
     private long _microdriveCycleRemainder;
     private readonly QlMicrodriveImage?[] _drives = new QlMicrodriveImage?[2];
     private readonly bool[] _driveWritable = new bool[2];
+    private readonly bool[] _driveDirty = new bool[2];
     private readonly int[] _drivePosition = new int[2];
     private byte _driveData;
     public int InterruptLevel { get; private set; }
-    public event Action<int>? MicrodriveWritten;
 
     public Zx8302Peripheral(Zx8301Video video, Action<int> setInterruptLevel, uint rtcSeconds = 0)
     {
@@ -49,6 +49,13 @@ public sealed class Zx8302Peripheral : IDevice
     public bool IsMicrodriveWriteProtected(int index) => _drives[index] is not null && !_driveWritable[index];
     public bool IsMicrodriveMotorOn => (_transmitControl & 0x18) == 0x10;
     public void SetMicrodriveWritable(int index, bool writable) { if (_drives[index] is not null) _driveWritable[index] = writable; }
+    public bool ConsumeDriveDirty(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)index, 2u);
+        bool dirty = _driveDirty[index];
+        _driveDirty[index] = false;
+        return dirty;
+    }
 
     public void SignalInterrupt(byte sources)
     {
@@ -62,6 +69,7 @@ public sealed class Zx8302Peripheral : IDevice
         ArgumentNullException.ThrowIfNull(image);
         _drives[index] = image;
         _driveWritable[index] = writable;
+        _driveDirty[index] = false;
         _drivePosition[index] = 0;
     }
 
@@ -71,6 +79,7 @@ public sealed class Zx8302Peripheral : IDevice
         QlMicrodriveImage? image = _drives[index];
         _drives[index] = null;
         _driveWritable[index] = false;
+        _driveDirty[index] = false;
         _drivePosition[index] = 0;
         return image;
     }
@@ -159,6 +168,7 @@ public sealed class Zx8302Peripheral : IDevice
         _driveData = snapshot.DriveData;
         Array.Copy(snapshot.DrivePositions, _drivePosition, 2);
         Array.Copy(snapshot.DriveWritable, _driveWritable, 2);
+        Array.Clear(_driveDirty);
         for (int i = 0; i < 2; i++) _drives[i] = snapshot.DriveStreams[i] is { } bytes ? QlMicrodriveImage.Parse(bytes) : null;
         Ipc.Restore(snapshot.Ipc); _video.Restore(snapshot.Video); UpdateInterrupt();
     }
@@ -196,7 +206,7 @@ public sealed class Zx8302Peripheral : IDevice
             QlMicrodriveImage? drive = _drives[selected];
             if (drive is null) { _microdriveStatus |= 0x08; _pending |= 0x01; UpdateInterrupt(); continue; }
             int position = _drivePosition[selected];
-            if ((_control & 0x04) != 0 && _driveWritable[selected]) { drive.WriteByte(position, _driveData); MicrodriveWritten?.Invoke(selected); }
+            if ((_control & 0x04) != 0 && _driveWritable[selected]) { drive.WriteByte(position, _driveData); _driveDirty[selected] = true; }
             else _driveData = drive.ReadByte(position);
             position++;
             if (position == QlMicrodriveImage.StreamLength) { position = 0; _pending |= 0x01; _microdriveStatus |= 0x08; }

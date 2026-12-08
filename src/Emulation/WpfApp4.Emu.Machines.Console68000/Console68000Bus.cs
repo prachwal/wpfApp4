@@ -1,10 +1,11 @@
 using System.Buffers.Binary;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Cpu.M68000;
 
 namespace WpfApp4.Emu.Machines.Console68000;
 
 /// <summary>24-bit 68000 console bus: RAM, immutable monitor ROM and four byte-wide console registers.</summary>
-public sealed class Console68000Bus : IDirectBigEndianRamBus
+public sealed class Console68000Bus : IDirectBigEndianRamBus, IDevice
 {
     public const int RamSize = 0x100000;
     public const uint RomStart = 0xF00000;
@@ -17,6 +18,7 @@ public sealed class Console68000Bus : IDirectBigEndianRamBus
     private int _inputRead;
     private int _inputCount;
     private byte _control;
+    private Cpu68000? _cpu;
 
     public Console68000Bus(byte[] rom, Action<byte> output)
     {
@@ -29,9 +31,20 @@ public sealed class Console68000Bus : IDirectBigEndianRamBus
 
     public byte[] DirectRam { get; } = new byte[RamSize];
     public uint DirectRamEnd => RamSize;
+    public string Name => "Console 68000 bus";
     public Action<byte> Output { get; }
     public bool IrqEnabled => (_control & 1) != 0;
     public bool InputAvailable => _inputCount != 0;
+
+    public void AttachCpu(Cpu68000 cpu)
+    {
+        _cpu = cpu;
+        UpdateInterrupt();
+    }
+
+    public void Reset() => ResetInput();
+
+    public void Advance(long cycles) => UpdateInterrupt();
 
     public Console68000BusSnapshot Capture() => new([.. Enumerable.Range(0, _inputCount).Select(index => _input[(_inputRead + index) % _input.Length])], _control);
 
@@ -43,6 +56,7 @@ public sealed class Console68000Bus : IDirectBigEndianRamBus
         _inputCount = snapshot.PendingInput.Length;
         snapshot.PendingInput.CopyTo(_input, 0);
         _control = snapshot.Control;
+        UpdateInterrupt();
     }
 
     public void EnqueueInput(byte value)
@@ -50,6 +64,7 @@ public sealed class Console68000Bus : IDirectBigEndianRamBus
         if (_inputCount == _input.Length) return;
         _input[(_inputRead + _inputCount) % _input.Length] = value;
         _inputCount++;
+        UpdateInterrupt();
     }
 
     public byte Read(uint address) => ReadByte(address & 0xFFFFFF, M68kFunctionCode.UserData);
@@ -77,7 +92,7 @@ public sealed class Console68000Bus : IDirectBigEndianRamBus
         switch (address)
         {
             case OutputAddress: Output(value); break;
-            case ControlAddress: _control = value; break;
+            case ControlAddress: _control = value; UpdateInterrupt(); break;
         }
     }
 
@@ -90,13 +105,16 @@ public sealed class Console68000Bus : IDirectBigEndianRamBus
         WriteByte(address + 1, (byte)value, functionCode);
     }
 
-    public void ResetInput() { _inputRead = 0; _inputCount = 0; _control = 0; }
+    public void ResetInput() { _inputRead = 0; _inputCount = 0; _control = 0; UpdateInterrupt(); }
 
     private byte PopInput()
     {
         byte result = _input[_inputRead];
         _inputRead = (_inputRead + 1) % _input.Length;
         _inputCount--;
+        UpdateInterrupt();
         return result;
     }
+
+    private void UpdateInterrupt() => _cpu?.SetInterruptLevel(IrqEnabled && _inputCount > 0 ? 1 : 0);
 }

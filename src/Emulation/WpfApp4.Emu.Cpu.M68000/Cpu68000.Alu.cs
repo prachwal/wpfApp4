@@ -40,41 +40,6 @@ public sealed partial class Cpu68000
         {
             if (size == 0) { cycles = 0; return false; }
             var direction = (opcode & 0x0100) != 0;
-            var operation = (opcode >> 8) & 0xF;
-            if (((opcode >> 6) & 3) is 3)
-            {
-                // DIV and MUL word forms.
-                var mode = (opcode >> 3) & 7; var eaReg = opcode & 7;
-                var source = ReadEffectiveAddress(mode, eaReg, 2);
-                var destinationReg = (opcode >> 9) & 7;
-                if (top == 12)
-                {
-                    var product = (opcode & 0x0100) == 0
-                        ? _dataAddress[destinationReg] * source
-                        : (uint)((int)(short)_dataAddress[destinationReg] * (short)source);
-                    _dataAddress[destinationReg] = product; SetLogicFlags(product, 4); cycles = 38;
-                }
-                else if (top == 8)
-                {
-                    if (source == 0) RaiseException(5);
-                    else if ((opcode & 0x0100) == 0)
-                    {
-                        var dividend = _dataAddress[destinationReg]; var quotient = dividend / source; var remainder = dividend % source;
-                        if (quotient > 0xFFFF) SetFlag(OverflowFlag, true);
-                        else { _dataAddress[destinationReg] = remainder << 16 | quotient; SetLogicFlags(quotient, 2); }
-                    }
-                    else
-                    {
-                        var dividend = (int)_dataAddress[destinationReg]; var divisor = (short)source;
-                        var quotient = (long)dividend / divisor; var remainder = dividend % divisor;
-                        if (quotient is < short.MinValue or > short.MaxValue) SetFlag(OverflowFlag, true);
-                        else { _dataAddress[destinationReg] = (uint)((ushort)remainder << 16 | (ushort)(short)quotient); SetLogicFlags((uint)quotient, 2); }
-                    }
-                    cycles = 140;
-                }
-                else { cycles = 0; return false; }
-                return true;
-            }
             var reg = (opcode >> 9) & 7;
             var eaMode = (opcode >> 3) & 7; var eaRegister = opcode & 7;
             var isCompare = top == 11 && !direction;

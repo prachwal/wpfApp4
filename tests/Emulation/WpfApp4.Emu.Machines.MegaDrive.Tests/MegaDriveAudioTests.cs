@@ -42,4 +42,20 @@ public sealed class MegaDriveAudioTests
         Assert.Equal(1, ym.ReadSamples(samples));
         Assert.NotEqual((short)0, samples[0]);
     }
+
+    [Fact]
+    public void Z80MemoryWriteTo7F11DrivesPsg()
+    {
+        var machine = MegaDriveMachine.Create(MegaDriveProfile.All[0]);
+        machine.Z80Bus.WriteDirect(0x7F11, 0x82); // tone 0 low period bits
+        machine.Z80Bus.WriteDirect(0x7F11, 0x00); // tone 0 high bits
+        machine.Z80Bus.WriteDirect(0x7F11, 0x90); // tone 0 full volume
+        machine.Bus.Psg.Advance(53_693_175, 53_693_175);
+        Span<short> samples = stackalloc short[256];
+
+        int count = machine.Bus.Psg.ReadSamples(samples);
+
+        Assert.Equal(256, count);
+        Assert.Contains(samples.ToArray(), static sample => sample != 0);
+    }
 }

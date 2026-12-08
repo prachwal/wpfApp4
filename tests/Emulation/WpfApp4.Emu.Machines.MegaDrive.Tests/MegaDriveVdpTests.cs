@@ -119,6 +119,45 @@ public sealed class MegaDriveVdpTests
         if (profileIndex == 0) Assert.Equal(0u, vdp.Frame.Span[MegaDriveVdp.Width / 2]);
     }
 
+    [Fact]
+    public void SpriteListStopsWhenLinkIsZeroAfterSpriteZero()
+    {
+        var vdp = new MegaDriveVdp();
+        MegaDriveVdpSnapshot state = vdp.Capture();
+        state.Registers[1] = 0x40;  // display on
+        state.Registers[2] = 0x10;  // plane A at $4000 (empty)
+        state.Registers[4] = 0x02;  // plane B at $4000 (empty)
+        state.Registers[5] = 0x00;  // sprite attribute table at $0000
+        state.Registers[12] = 0x00; // H32
+
+        // Sprite 0 at (0, 0), 1x1, link = 0, tile 1 (color 1 = red)
+        state.Vram[0] = 0x00; state.Vram[1] = 128; // Y = 0
+        state.Vram[2] = 0x00; state.Vram[3] = 0;   // size 1x1, link = 0
+        state.Vram[4] = 0x00; state.Vram[5] = 1;   // tile 1
+        state.Vram[6] = 0x00; state.Vram[7] = 128; // X = 0
+
+        // Sprite 1 at (16, 0), 1x1, link = 0, tile 2 (color 2 = green) — must not be visited
+        state.Vram[8] = 0x00; state.Vram[9] = 128;
+        state.Vram[10] = 0x00; state.Vram[11] = 0;
+        state.Vram[12] = 0x00; state.Vram[13] = 2;
+        state.Vram[14] = 0x00; state.Vram[15] = 128 + 16;
+
+        Array.Fill(state.Vram, (byte)0x11, 32, 32);
+        Array.Fill(state.Vram, (byte)0x22, 64, 32);
+        state.Cram[1] = 0x000E; // red
+        state.Cram[2] = 0x00E0; // green
+        vdp.Restore(state);
+
+        vdp.Advance(MegaDriveVdp.MasterCyclesPerLine, MegaDriveProfile.All[0]);
+
+        int xOffset = (MegaDriveVdp.Width - 256) / 2;
+        int row = 8 * MegaDriveVdp.Width;
+        Assert.Equal(0xFFFF0000u, vdp.Frame.Span[row + xOffset]);
+        Assert.Equal(0xFF000000u, vdp.Frame.Span[row + xOffset + 16]);
+        ushort status = vdp.ReadWord(4);
+        Assert.Equal(0, status & 0x0060); // no sprite overflow (0x40) or collision (0x20)
+    }
+
     private static void WriteRegister(MegaDriveVdp vdp, byte register, byte value) =>
         vdp.WriteWord(4, (ushort)(0x8000 | (register << 8) | value));
 

@@ -15,6 +15,7 @@ public sealed partial class AtariStViewModel : RasterMachineViewModel, IEmulator
     private readonly ILocalizationService _localization;
     private readonly IUserSettingsService _settings;
     private readonly WinMmPcmPlayer _audioPlayer;
+    private string? _attemptedDiskPath;
     public AtariStViewModel(AtariStEmulatorSession session, IUserSettingsService settings, ILocalizationService localization)
         : base(session, settings, localization, "atarist", "Nav_AtariSt", "000200")
     {
@@ -28,7 +29,7 @@ public sealed partial class AtariStViewModel : RasterMachineViewModel, IEmulator
     public bool HasRom => _session.HasRom;
     public bool IsDiskInserted => _session.MountedDiskPath is not null;
     public string DiskName => _session.MountedDiskPath is { } path ? Path.GetFileName(path) : Loc.GetString("AtariSt_NoDisk");
-    public string? MediaError => _session.LastError == MediaInUseException.MessageKey && _session.MountedDiskPath is { } path
+    public string? MediaError => _session.LastError == MediaInUseException.MessageKey && _attemptedDiskPath is { } path
         ? MediaInUseException.Describe(_session.LastError, path, _localization)
         : _session.LastError;
     public IReadOnlyList<int> JoystickPorts { get; } = [0, 1];
@@ -39,12 +40,14 @@ public sealed partial class AtariStViewModel : RasterMachineViewModel, IEmulator
     protected override void SetAudioPaused(bool paused) => _audioPlayer.SetPaused(paused);
     public override bool InsertDisk(string filePath, int driveIndex = 0)
     {
+        if (driveIndex == 0) _attemptedDiskPath = filePath;
         bool result = driveIndex == 0 && _session.InsertDisk(filePath);
         OnPropertyChanged(nameof(IsDiskInserted)); OnPropertyChanged(nameof(DiskName)); OnPropertyChanged(nameof(MediaError));
         return result;
     }
     public override bool EjectDisk(int driveIndex = 0)
     {
+        if (driveIndex == 0) _attemptedDiskPath = null;
         bool result = driveIndex == 0 && _session.EjectDisk();
         OnPropertyChanged(nameof(IsDiskInserted)); OnPropertyChanged(nameof(DiskName)); OnPropertyChanged(nameof(MediaError));
         return result;
@@ -73,13 +76,7 @@ public sealed partial class AtariStViewModel : RasterMachineViewModel, IEmulator
     }
 
     [RelayCommand]
-    private void EjectDisk()
-    {
-        _session.EjectDisk();
-        OnPropertyChanged(nameof(IsDiskInserted));
-        OnPropertyChanged(nameof(DiskName));
-        OnPropertyChanged(nameof(MediaError));
-    }
+    private void EjectDisk() => EjectDisk(0);
 
     private void OnSettingsChanged(object? sender, UserSettings settings) => UpdateAudioSettings(settings);
     private void UpdateAudioSettings(UserSettings settings) => _audioPlayer.UpdateSettings(settings.AudioDeviceId, settings.AudioVolumePercent, settings.AudioMuted);

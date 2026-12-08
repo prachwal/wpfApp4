@@ -151,7 +151,13 @@ public sealed class Mfp68901 : IDevice
     private void DetectEdges()
     {
         var edges = (byte)((_previousInput ^ _input) & (_registers[1] ^ _previousInput));
-        for (var bit = 0; bit < 8; bit++) if ((edges & (1 << bit)) != 0) SetPending(8 + bit);
+        for (var bit = 0; bit < 8; bit++)
+        {
+            if ((edges & (1 << bit)) != 0)
+            {
+                SetPending(bit switch { < 4 => bit, 4 => 6, 5 => 7, _ => 8 + bit });
+            }
+        }
         _previousInput = _input;
     }
     private int FindPendingSource()

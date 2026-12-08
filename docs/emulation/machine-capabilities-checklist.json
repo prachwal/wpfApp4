@@ -935,9 +935,7 @@
         "mac-512k",
         "mac-plus"
       ],
-      "mediaFormats": [
-        ".rom"
-      ],
+      "mediaFormats": [],
       "checklist": {
         "powerOnOff": "implemented",
         "startStopPause": "implemented",
@@ -968,9 +966,9 @@
       "machineId": "atarist",
       "displayName": "Atari ST",
       "module": "WpfApp4.Modules.AtariSt",
-      "cpu": "Motorola 68000 (7.670/7.601 MHz) + Zilog Z80 (3.580/3.547 MHz); instruction-level timing",
-      "video": "Mode 5 320x240 output; H32/H40, Plane A/B, Window, sprites and line-level raster",
-      "audio": "SN76489 tones/noise plus simplified YM2612 FM and DAC PCM at 44.1 kHz",
+      "cpu": "Motorola 68000 @ 8.02 MHz",
+      "video": "Shifter (320x200x16, 640x200x4, 640x400x2)",
+      "audio": "YM2149 (3-channel PSG)",
       "models": [
         "st-520-pal",
         "st-1040-pal",
@@ -1069,11 +1067,11 @@
       "mediaFormats": [],
       "checklist": {
         "powerOnOff": "implemented",
-        "startStopPause": "implemented",
+        "startStopPause": "partial",
         "reset": "implemented",
         "speedModes": "implemented",
         "telemetryFpsAndCycles": "implemented",
-        "profileOrRomSelector": "implemented",
+        "profileOrRomSelector": "partial",
         "crtScanlinesAndAspect4x3": "partial",
         "keyboardAndCommandBar": "n/a",
         "gamepadJoystickMapping": "n/a",
@@ -1159,12 +1157,12 @@
         "telemetryFpsAndCycles": "implemented",
         "profileOrRomSelector": "partial",
         "crtScanlinesAndAspect4x3": "partial",
-        "keyboardAndCommandBar": "n/a",
+        "keyboardAndCommandBar": "missing",
         "gamepadJoystickMapping": "missing",
         "winMmAudioWithUserSettings": "missing",
         "mcpIntegration": "implemented",
         "localizationPlAndEn": "implemented",
-        "zeroWarningsAndUnitTests": "implemented",
+        "zeroWarningsAndUnitTests": "partial",
         "profilePersistence": "implemented",
         "pngScreenshot": "implemented",
         "wavAudioRecording": "missing",

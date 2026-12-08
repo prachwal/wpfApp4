@@ -34,6 +34,22 @@ public sealed class MacintoshModuleTests
         Assert.Equal("mac-128k", session.SelectedProfileId);
     }
 
+    [Fact]
+    public void HasRomCachesProbeUntilProfileChangeOrPowerCycle()
+    {
+        int calls = 0;
+        MacintoshEmulatorSession session = new(new StubLocalization(), _ => { calls++; return null; });
+        Assert.Equal(1, calls);
+        Assert.False(session.HasRom);
+        Assert.False(session.HasRom);
+        Assert.Equal(1, calls);
+        Assert.True(session.SelectProfile("mac-plus"));
+        Assert.False(session.HasRom);
+        Assert.Equal(2, calls);
+        session.PowerCycle();
+        Assert.Equal(3, calls);
+    }
+
     private sealed class StubLocalization : ILocalizationService
     {
         public CultureInfo CurrentCulture { get; private set; } = CultureInfo.GetCultureInfo("en-US");

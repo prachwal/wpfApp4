@@ -55,6 +55,36 @@ public sealed class AtariStSessionTests
         finally { File.Delete(path); }
     }
 
+    [Fact]
+    public void ViewModelMediaErrorUsesAttemptedPathWhenDiskIsInUse()
+    {
+        string pathA = Path.Combine(Path.GetTempPath(), $"atarist-a-{Guid.NewGuid():N}.st");
+        string pathB = Path.Combine(Path.GetTempPath(), $"atarist-b-{Guid.NewGuid():N}.st");
+        File.WriteAllBytes(pathA, new byte[80 * 2 * 9 * 512]);
+        File.WriteAllBytes(pathB, new byte[80 * 2 * 9 * 512]);
+        try
+        {
+            using AtariStEmulatorSession first = new(new StubLocalization(), _ => null);
+            using AtariStEmulatorSession second = new(new StubLocalization(), _ => null);
+            using AtariStViewModel vm = new(second, new StubUserSettingsService(), new StubLocalization());
+            Assert.True(first.InsertDisk(pathA));
+
+            // Attempt with no disk mounted in second: must describe pathA, not null/raw key.
+            Assert.False(vm.InsertDisk(pathA));
+            Assert.Equal($"{MediaInUseException.MessageKey}:{Path.GetFileName(pathA)}", vm.MediaError);
+
+            // Mount pathB in second, then attempt pathA: must describe pathA, not previous pathB.
+            Assert.True(vm.InsertDisk(pathB));
+            Assert.False(vm.InsertDisk(pathA));
+            Assert.Equal($"{MediaInUseException.MessageKey}:{Path.GetFileName(pathA)}", vm.MediaError);
+        }
+        finally
+        {
+            File.Delete(pathA);
+            File.Delete(pathB);
+        }
+    }
+
     private sealed class StubLocalization : ILocalizationService
     {
         public CultureInfo CurrentCulture { get; private set; } = CultureInfo.GetCultureInfo("en-US");
@@ -62,8 +92,19 @@ public sealed class AtariStSessionTests
         public event PropertyChangedEventHandler? PropertyChanged { add { } remove { } }
         public event EventHandler<CultureInfo>? LanguageChanged { add { } remove { } }
         public string GetString(string key) => key;
-        public string Format(string key, params object[] args) => key;
+        public string Format(string key, params object[] args) => $"{key}:{string.Join(",", args)}";
         public string GetThemeDisplayName(AppTheme theme) => theme.ToString();
         public void SetLanguage(string cultureName) => CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
+    }
+
+    private sealed class StubUserSettingsService : IUserSettingsService
+    {
+        public UserSettings Current { get; private set; } = UserSettings.CreateDefault(AppTheme.System);
+        public string SettingsFilePath => string.Empty;
+        public event EventHandler<UserSettings>? SettingsChanged { add { } remove { } }
+        public Task<UserSettings> LoadAsync(CancellationToken cancellationToken = default) => Task.FromResult(Current);
+        public Task SaveAsync(UserSettings settings, CancellationToken cancellationToken = default) { Current = settings; return Task.CompletedTask; }
+        public Task<UserSettings> UpdateAsync(Func<UserSettings, UserSettings> updater, CancellationToken cancellationToken = default) { Current = updater(Current); return Task.FromResult(Current); }
+        public Task<UserSettings> ResetToDefaultsAsync(CancellationToken cancellationToken = default) => Task.FromResult(Current = UserSettings.CreateDefault(AppTheme.System));
     }
 }
