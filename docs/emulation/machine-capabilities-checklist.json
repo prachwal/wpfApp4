@@ -1096,6 +1096,49 @@
         "Vblank/video timing is approximate; debugger memory view is limited to 16-bit addresses.",
         "Audio output is absent."
       ]
+    },
+    {
+      "machineId": "amiga",
+      "displayName": "Commodore Amiga 500",
+      "module": "WpfApp4.Modules.Amiga",
+      "cpu": "Motorola 68000 PAL 7.09379 MHz, instruction-level timing; OCS A500 bus with effective CIA-A OVL",
+      "video": "320x256 PAL OCS LoRes indexed bitplane renderer with RGB12 palette; raster updates at line boundaries; 1-5 planes (HAM/EHB unsupported)",
+      "audio": "No Paula audio output implemented",
+      "models": [
+        "a500-pal-512k",
+        "a500-pal-1m"
+      ],
+      "mediaFormats": [],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "partial",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "partial",
+        "keyboardAndCommandBar": "missing",
+        "gamepadJoystickMapping": "missing",
+        "winMmAudioWithUserSettings": "missing",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "partial",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "missing",
+        "monochromePhosphorFilter": "n/a",
+        "crtColorAdjustments": "partial",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "partial"
+      },
+      "platformSpecificTodo": [
+        "No local Kickstart ROM is distributed; without roms/amiga/kick13.rom or kick204.rom guest execution is disabled.",
+        "No Copper, Blitter, sprites, HAM/EHB/Dual Playfield or ECS register set.",
+        "No Paula disk/audio DMA or ADF insertion; ADF is not raw MFM.",
+        "No CIA keyboard shift protocol, mouse, joystick, or serial input. CIA timer/TOD external-event timing is approximate.",
+        "No stereo audio contract; audio and WAV capture are not implemented.",
+        "No cycle-exact DMA slot arbitration; raster register effects are line-granular. Debugger view is limited to 16-bit addresses."
+      ]
     }
   ],
   "futureMachinesFromWpfApp": [

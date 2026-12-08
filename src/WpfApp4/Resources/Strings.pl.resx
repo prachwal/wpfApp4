@@ -3057,4 +3057,12 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="AppleLisa_Limitations" xml:space="preserve"><value>Bazowy model Lisa 2/5. Klawiatura, rozruch, SCC, napęd dyskietek i handshaking ProFile nie są zaimplementowane. Widget Lisa 2/10 nie jest emulowany.</value></data>
   <data name="AppleLisa_Profile_Lisa2_5" xml:space="preserve"><value>Lisa 2/5 (512 KiB)</value></data>
   <data name="AppleLisa_Profile_Lisa2_10" xml:space="preserve"><value>Lisa 2/10 (1 MiB, Widget nieemulowany)</value></data>
+  <data name="Nav_Amiga" xml:space="preserve"><value>Commodore Amiga 500</value></data>
+  <data name="Amiga_InputUnavailable" xml:space="preserve"><value>Obsługa klawiatury i joysticka nie jest zaimplementowana.</value></data>
+  <data name="Amiga_FirmwareHeader" xml:space="preserve"><value>Lokalny ROM Kickstart</value></data>
+  <data name="Amiga_RomReady" xml:space="preserve"><value>Lokalny ROM Kickstart został wczytany.</value></data>
+  <data name="Amiga_RomMissing" xml:space="preserve"><value>Nie znaleziono ROM-u w roms/amiga. Uruchamianie kodu gościa jest wyłączone.</value></data>
+  <data name="Amiga_Limitations" xml:space="preserve"><value>Bazowy PAL OCS: brak Coppera, Blittera, DMA dysku, audio Pauli, klawiatury, myszy, joysticka i trybów ECS. Timing rastra jest liczony liniami.</value></data>
+  <data name="Amiga_ProfileA500_512K" xml:space="preserve"><value>A500 PAL OCS (512 KiB Chip RAM)</value></data>
+  <data name="Amiga_ProfileA500_1M" xml:space="preserve"><value>A500 PAL OCS (512 KiB Chip + 512 KiB Slow RAM)</value></data>
 </root>

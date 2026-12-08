@@ -1,0 +1,51 @@
+using WpfApp4.Emu.Machines.Amiga;
+
+namespace WpfApp4.Emu.Machines.Amiga.Tests;
+
+public sealed class AmigaDeniseTests
+{
+    [Fact]
+    public void OneBitplaneUsesMsbFirstPixelsAndRgb12Palette()
+    {
+        AmigaDenise denise = new(); byte[] chip = new byte[AmigaProfile.ChipRamBytes];
+        chip[0x1000] = 0x80;
+        denise.WriteRegister(0x100, 0x1000); denise.WriteRegister(0x180, 0); denise.WriteRegister(0x182, 0x0F00);
+        denise.WriteRegister(0x0E0, 0); denise.WriteRegister(0x0E2, 0x1000);
+        denise.RenderScanline(chip, 0);
+        Assert.Equal(0xFFFF0000u, denise.Frame[0]);
+        Assert.Equal(0xFF000000u, denise.Frame[1]);
+        Assert.Equal(0x1028u, denise.Capture().BitplanePointers[0]);
+    }
+
+    [Fact]
+    public void DeniseSnapshotRestoresPalettePointersAndRenderedFrame()
+    {
+        AmigaDenise denise = new(); byte[] chip = new byte[AmigaProfile.ChipRamBytes];
+        chip[0x2000] = 0x80;
+        denise.WriteRegister(0x100, 0x1000); denise.WriteRegister(0x182, 0x00F0);
+        denise.WriteRegister(0x0E0, 0); denise.WriteRegister(0x0E2, 0x2000); denise.RenderScanline(chip, 0);
+        AmigaDeniseSnapshot snapshot = denise.Capture();
+        denise.WriteRegister(0x182, 0x0F00); denise.RenderScanline(chip, 0);
+        denise.Restore(snapshot);
+        Assert.Equal(0xFF00FF00u, denise.Frame[0]);
+        Assert.Equal(snapshot.BitplanePointers[0], denise.Capture().BitplanePointers[0]);
+    }
+
+    [Fact]
+    public void SixPlaneHamOrEhbInputIsSafelyLimitedToIndexedPalette()
+    {
+        AmigaDenise denise = new(); byte[] chip = new byte[AmigaProfile.ChipRamBytes];
+        for (int plane = 0; plane < 6; plane++)
+        {
+            denise.WriteRegister((ushort)(0x0E0 + plane * 4), 0);
+            denise.WriteRegister((ushort)(0x0E2 + plane * 4), (ushort)(0x1000 + plane * 0x100));
+            chip[0x1000 + plane * 0x100] = 0x80;
+        }
+        denise.WriteRegister(0x100, 0x6000);
+        denise.WriteRegister(0x1BE, 0x0F00);
+
+        denise.RenderScanline(chip, 0);
+
+        Assert.Equal(0xFFFF0000u, denise.Frame[0]);
+    }
+}

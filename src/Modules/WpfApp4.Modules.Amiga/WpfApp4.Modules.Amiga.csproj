@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF><RootNamespace>WpfApp4.Modules.Amiga</RootNamespace><AssemblyName>WpfApp4.Modules.Amiga</AssemblyName><NoWarn>$(NoWarn);WPF0001</NoWarn></PropertyGroup>
+  <ItemGroup><PackageReference Include="CommunityToolkit.Mvvm"/><PackageReference Include="Microsoft.Extensions.Hosting"/></ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\WpfApp4.Abstractions\WpfApp4.Abstractions.csproj"><Private>false</Private></ProjectReference>
+    <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Abstractions\WpfApp4.Emu.Abstractions.csproj"/>
+    <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Runtime\WpfApp4.Emu.Runtime.csproj"/>
+    <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Cpu.M68000\WpfApp4.Emu.Cpu.M68000.csproj"/>
+    <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Machines.Amiga\WpfApp4.Emu.Machines.Amiga.csproj"/>
+  </ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="WpfApp4.Modules.Amiga.Tests"/></ItemGroup>
+</Project>

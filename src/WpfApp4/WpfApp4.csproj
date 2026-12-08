@@ -75,6 +75,7 @@
       <_SinclairQlDeps Include="..\Modules\WpfApp4.Modules.SinclairQl\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_MacintoshDeps Include="..\Modules\WpfApp4.Modules.Macintosh\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_AppleLisaDeps Include="..\Modules\WpfApp4.Modules.AppleLisa\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
+      <_AmigaDeps Include="..\Modules\WpfApp4.Modules.Amiga\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_Apple1Deps Include="..\Modules\WpfApp4.Modules.Apple1\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_CpmDeps Include="..\Modules\WpfApp4.Modules.Cpm\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_Trs80Deps Include="..\Modules\WpfApp4.Modules.Trs80\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
@@ -123,6 +124,9 @@
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_AppleLisaDeps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.AppleLisa\"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_AmigaDeps)"
+          DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Amiga\"
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_Apple1Deps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Apple1\"
@@ -210,6 +214,10 @@
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
     <Copy SourceFiles="@(_AppleLisaDeps)"
           DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.AppleLisa\"
+          SkipUnchangedFiles="true"
+          Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
+    <Copy SourceFiles="@(_AmigaDeps)"
+          DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.Amiga\"
           SkipUnchangedFiles="true"
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
     <Copy SourceFiles="@(_Apple1Deps)"

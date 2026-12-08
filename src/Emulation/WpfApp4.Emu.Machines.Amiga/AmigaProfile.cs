@@ -1,0 +1,17 @@
+namespace WpfApp4.Emu.Machines.Amiga;
+
+public sealed record AmigaProfile(string Id, string DisplayNameKey, int SlowRamBytes, int CpuClockHz)
+{
+    public const int ChipRamBytes = 512 * 1024;
+    public const int LinesPerFrame = 312;
+    public const int CpuCyclesPerLine = 454;
+    public const int Width = 320;
+    public const int Height = 256;
+    public const int FrameCycles = LinesPerFrame * CpuCyclesPerLine;
+    public static readonly IReadOnlyList<AmigaProfile> All =
+    [
+        new("a500-pal-512k", "Amiga_ProfileA500_512K", 0, 7_093_790),
+        new("a500-pal-1m", "Amiga_ProfileA500_1M", 512 * 1024, 7_093_790)
+    ];
+    public double FramesPerSecond => (double)CpuClockHz / FrameCycles;
+}

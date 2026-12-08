@@ -14,6 +14,7 @@ Dokumentacja jest podzielona według celu: orientacja w projekcie, działające 
 | Atari ST | Profile, Shifter, MFP, YM2149, IKBD, DMA i ograniczenia | [atari-st.md](emulation/atari-st.md) |
 | Sega Mega Drive / Genesis | Magistrala, VDP, kontrolery, audio i ograniczenia | [megadrive.md](emulation/megadrive.md) |
 | Apple Lisa | MMU, magistrala, framebuffer i ograniczenia | [apple-lisa.md](emulation/apple-lisa.md) |
+| Commodore Amiga 500 | OCS PAL baseline, pamięć, CIA, wideo i ograniczenia | [amiga.md](emulation/amiga.md) |
 | Migracja | Audyty i zadania przenoszenia funkcji z poprzedniego repozytorium | [import/README.md](import/README.md) |
 | Rozwój | Specyfikacje i plany implementacji | [development/](development/) |
 | Wzorce dokumentów | Minimalny szablon i reguły utrzymania | [documentation-standard.md](documentation-standard.md) |
