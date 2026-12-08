@@ -32,6 +32,7 @@ public sealed class AmigaBus : IM68kBus
         if (rom.Length is not (256 * 1024 or 512 * 1024)) throw new ArgumentException("Kickstart ROM must be 256 or 512 KiB.", nameof(rom));
         if (profile.SlowRamBytes is not (0 or 512 * 1024)) throw new ArgumentOutOfRangeException(nameof(profile));
         _rom = rom.ToArray(); _slowRam = new byte[profile.SlowRamBytes];
+        Custom.Blitter.Attach(_chipRam);
         CiaA.IrqChanged = active => Custom.SetInterruptSource(3, active);
         CiaB.IrqChanged = active => Custom.SetInterruptSource(13, active);
         CiaA.SerialOutputEnded = Keyboard.Handshake;

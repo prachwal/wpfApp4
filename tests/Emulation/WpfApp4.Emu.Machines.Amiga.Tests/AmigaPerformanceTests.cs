@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Machines.Amiga;
 using Xunit.Abstractions;
 
@@ -25,6 +26,78 @@ public sealed class AmigaPerformanceTests(ITestOutputHelper output)
         }
         output.WriteLine($"Release best-of-5: {Stopwatch.GetElapsedTime(0, best).TotalMilliseconds:F3} ms / 3 rendered frames, 0 B allocated.");
     }
+    [Fact]
+    public void ClockFramesWithCopperWaitingBestOfFiveAllocatesZeroBytes()
+    {
+        byte[] rom = new byte[256 * 1024];
+        rom[1] = 7; rom[2] = 0xF0; rom[6] = 1; rom[0x100] = 0x60; rom[0x101] = 0xFE;
+        AmigaMachine machine = AmigaMachine.Create(AmigaProfile.All[0], rom);
+        machine.Reset();
+        machine.Bus.ChipRam[0x1000] = 0xFF; machine.Bus.ChipRam[0x1001] = 0xFF; machine.Bus.ChipRam[0x1002] = 0xFF; machine.Bus.ChipRam[0x1003] = 0xFE;
+        WriteCustom(machine, 0x080, 0); WriteCustom(machine, 0x082, 0x1000); WriteCustom(machine, 0x088, 0);
+        WriteCustom(machine, AmigaCustomChips.DmaconOffset, 0x8380);
+        for (int warm = 0; warm < 3; warm++) AdvanceFrames(machine, 10);
+        long best = long.MaxValue;
+        for (int pass = 0; pass < 5; pass++)
+        {
+            long allocated = GC.GetAllocatedBytesForCurrentThread(); long start = Stopwatch.GetTimestamp();
+            AdvanceFrames(machine, 100);
+            long elapsed = Stopwatch.GetTimestamp() - start;
+            Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - allocated); best = Math.Min(best, elapsed);
+        }
+        output.WriteLine($"Release best-of-5: {Stopwatch.GetElapsedTime(0, best).TotalMilliseconds:F3} ms / 100 frames, 0 B allocated.");
+    }
+    [Fact]
+    public void BlitterBlitsBestOfFiveAllocatesZeroBytes()
+    {
+        byte[] rom = new byte[256 * 1024];
+        rom[1] = 7; rom[2] = 0xF0; rom[6] = 1; rom[0x100] = 0x60; rom[0x101] = 0xFE;
+        AmigaMachine machine = AmigaMachine.Create(AmigaProfile.All[0], rom);
+        machine.Reset();
+        for (int i = 0; i < machine.Bus.ChipRam.Length; i++) machine.Bus.ChipRam[i] = (byte)(i * 37 + (i >> 8));
+        WriteCustom(machine, AmigaCustomChips.DmaconOffset, 0x8240);
+        for (int warm = 0; warm < 3; warm++) BlitBatch(machine, 20);
+        const int blitsPerPass = 20;
+        long best = long.MaxValue;
+        for (int pass = 0; pass < 5; pass++)
+        {
+            long allocated = GC.GetAllocatedBytesForCurrentThread();
+            long ticks = BlitBatch(machine, blitsPerPass);
+            Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - allocated);
+            best = Math.Min(best, ticks);
+        }
+        output.WriteLine($"Release best-of-5: {Stopwatch.GetElapsedTime(0, best).TotalMilliseconds / blitsPerPass * 1000:F1} us per blit (4096 words, USEA/B/C/D, minterm XOR3, inclusive fill), 0 B allocated.");
+    }
+
+    // Times only the register writes that start each blit (the blit runs when BLTSIZE is written); the wait for BBUSY is outside the timer.
+    private static long BlitBatch(AmigaMachine machine, int count)
+    {
+        long ticks = 0;
+        for (int blit = 0; blit < count; blit++)
+        {
+            long start = Stopwatch.GetTimestamp();
+            WriteCustom(machine, 0x040, 0x0F96); // ASH 0, USEA/USEB/USEC/USED, LF XOR3
+            WriteCustom(machine, 0x042, 0x0008); // inclusive fill
+            WriteCustom(machine, 0x044, 0xFFFF); WriteCustom(machine, 0x046, 0xFFFF);
+            SetPointer(machine, 0x050, 0x1000); SetPointer(machine, 0x04C, 0x6000);
+            SetPointer(machine, 0x048, 0xB000); SetPointer(machine, 0x054, 0x10000);
+            WriteCustom(machine, 0x058, 0x4010); // 256 rows of 16 words
+            ticks += Stopwatch.GetTimestamp() - start;
+            for (int i = 0; i < 100_000 && machine.Bus.Custom.Blitter.Busy; i++) machine.Clock.Advance(64);
+        }
+        return ticks;
+    }
+    private static void SetPointer(AmigaMachine machine, ushort register, uint address)
+    {
+        WriteCustom(machine, register, (ushort)(address >> 16));
+        WriteCustom(machine, (ushort)(register + 2), (ushort)address);
+    }
+
+    private static void AdvanceFrames(AmigaMachine machine, int frames)
+    { for (int frame = 0; frame < frames; frame++) machine.Clock.Advance(AmigaProfile.FrameCycles); }
+    private static void WriteCustom(AmigaMachine machine, ushort register, ushort value) =>
+        machine.Bus.WriteWordBigEndian(AmigaBus.CustomStart + register, value, M68kFunctionCode.SupervisorData);
+
     private static void RenderFrame(AmigaDenise denise, byte[] ram)
     { for (int line = 0; line < AmigaProfile.Height; line++) denise.RenderScanline(ram, line); }
 }

@@ -6,8 +6,8 @@ public sealed record AmigaCopperSnapshot(uint List1, uint List2, uint Pc, bool D
 /// OCS Copper (Amiga Hardware Reference Manual, chapter 2): MOVE, WAIT and SKIP against the beam position.
 /// The machine runs it twice per line, before and after the line is drawn, so a change affects whole lines.
 /// </summary>
-// ponytail: horizontal time is only what WAIT needs (4 colour clocks per instruction, no DMA slot arbitration),
-// and the blitter-finished bit is ignored while there is no blitter.
+// ponytail: horizontal time is only what WAIT needs (4 colour clocks per instruction, no DMA slot arbitration);
+// the blitter-finished bit is only a busy flag (see AmigaBlitter), not the blitter's real completion point.
 public sealed class AmigaCopper
 {
     /// <summary>Colour clocks on a PAL line.</summary>
@@ -39,7 +39,7 @@ public sealed class AmigaCopper
 
     public void StartLine() => _horizontal = 0;
 
-    // perf-reviewed 2026-12-08: no allocation; a waiting list costs one fetch and one compare per call.
+    // perf-reviewed 2026-12-08: no allocation; a waiting list costs one fetch and one compare per call. Blitter BFD check moved after the match so the scan loop is unchanged (an in-loop check cost JIT codegen); clock benchmark min 6.74 -> 6.75 ms.
     public void Run(ReadOnlySpan<byte> chipRam, int line, int untilHorizontal, AmigaCustomChips custom)
     {
         int mask = chipRam.Length - 1;
@@ -58,17 +58,21 @@ public sealed class AmigaCopper
             }
             else if ((second & 1) == 0)
             {
+                // BFD = 0 also waits for the blitter to be idle: a busy blitter means no match on this line.
                 int position = _horizontal;
                 while (position <= LastWaitPosition && !Reached(first, second, line, position)) position += 2;
                 if (position > LastWaitPosition) return; // not on this line
                 if (position >= untilHorizontal) return; // later on this line
+                if ((second & 0x8000) == 0 && custom.Blitter.Busy) return; // BFD = 0: the wait also needs an idle blitter; retried later
                 _pc += 4;
                 // Waking and fetching again takes long enough that a wait at the end of line 255 resumes on line 256.
                 _horizontal = position + 6;
             }
             else
             {
-                _pc += Reached(first, second, line, _horizontal) ? 8u : 4u;
+                // SKIP obeys BFD like WAIT: a busy blitter with BFD = 0 means no match.
+                bool blockedByBlitter = custom.Blitter.Busy && (second & 0x8000) == 0;
+                _pc += Reached(first, second, line, _horizontal) && !blockedByBlitter ? 8u : 4u;
                 _horizontal += 4;
             }
         }

@@ -1,6 +1,6 @@
 namespace WpfApp4.Emu.Machines.Amiga;
 
-public sealed record AmigaCustomSnapshot(ushort Dmacon, ushort Intena, ushort Intreq, ushort Adkcon, AmigaCopperSnapshot? Copper = null, ushort Mouse = 0, ushort PotGo = 0);
+public sealed record AmigaCustomSnapshot(ushort Dmacon, ushort Intena, ushort Intreq, ushort Adkcon, AmigaCopperSnapshot? Copper = null, ushort Mouse = 0, ushort PotGo = 0, AmigaBlitterSnapshot? Blitter = null);
 
 /// <summary>Partial OCS custom register block: interrupt/DMA control, Copper and Denise registers.</summary>
 public sealed class AmigaCustomChips(AmigaDenise denise)
@@ -14,6 +14,7 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
     private ushort _potgo; // output enable and data bits of the four pot pins
     public AmigaDenise Denise { get; } = denise ?? throw new ArgumentNullException(nameof(denise));
     public AmigaCopper Copper { get; } = new();
+    public AmigaBlitter Blitter { get; } = new();
     public int InterruptLevel { get; private set; }
     public ushort Dmacon => _dmacon;
     public ushort Intena => _intena;
@@ -27,7 +28,7 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
 
     public ushort ReadRegister(ushort offset) => offset switch
     {
-        0x002 => _dmacon,
+        0x002 => (ushort)(_dmacon | (Blitter.Busy ? 0x4000 : 0) | (Blitter.Zero ? 0x2000 : 0)), // DMACONR: BBUSY, BZERO
         0x004 => (ushort)((Beam?.Line ?? 0) >> 8),                      // VPOSR: V8; PAL OCS Agnus id 0
         0x006 => (ushort)(((Beam?.Line ?? 0) << 8) | ((Beam?.LineCycleRemainder ?? 0) >> 1)), // VHPOSR: V7-V0, colour clock
         0x00A => (ushort)((_mouseY << 8) | _mouseX),                    // JOY0DAT
@@ -42,12 +43,14 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
     {
         switch (offset)
         {
-            case DmaconOffset: _dmacon = SetClear(_dmacon, value); break;
+            case DmaconOffset: _dmacon = SetClear(_dmacon, (ushort)(value & ~0x6000)); Blitter.DmaChanged(_dmacon); break; // BBUSY and BZERO are read only
             case IntenaOffset: _intena = SetClear(_intena, value); UpdateInterrupt(); break;
             case IntreqOffset: _intreq = SetClear(_intreq, value); UpdateInterrupt(); break;
             case AdkconOffset: _adkcon = SetClear(_adkcon, value); break;
             case 0x034: _potgo = value; break; // POTGO
-            default: if (!Copper.WriteRegister(offset, value)) Denise.WriteRegister(offset, value); break;
+            default:
+                if (!Copper.WriteRegister(offset, value) && !Blitter.WriteRegister(offset, value, _dmacon)) Denise.WriteRegister(offset, value);
+                break;
         }
     }
     public void SetInterruptSource(int bit, bool active)
@@ -56,9 +59,9 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
         _intreq = active ? (ushort)(_intreq | mask) : (ushort)(_intreq & ~mask);
         UpdateInterrupt();
     }
-    public AmigaCustomSnapshot Capture() => new(_dmacon, _intena, _intreq, _adkcon, Copper.Capture(), (ushort)((_mouseY << 8) | _mouseX), _potgo);
-    public void Restore(AmigaCustomSnapshot s) { _dmacon=s.Dmacon; _intena=s.Intena; _intreq=s.Intreq; _adkcon=s.Adkcon; _mouseX=(byte)s.Mouse; _mouseY=(byte)(s.Mouse >> 8); _potgo=s.PotGo; if (s.Copper is null) Copper.Reset(); else Copper.Restore(s.Copper); UpdateInterrupt(); }
-    public void Reset() { _dmacon=_intena=_intreq=_adkcon=0; InterruptLevel=0; _mouseX=_mouseY=0; _potgo=0; RightMouseButton=false; Copper.Reset(); }
+    public AmigaCustomSnapshot Capture() => new(_dmacon, _intena, _intreq, _adkcon, Copper.Capture(), (ushort)((_mouseY << 8) | _mouseX), _potgo, Blitter.Capture());
+    public void Restore(AmigaCustomSnapshot s) { _dmacon=s.Dmacon; _intena=s.Intena; _intreq=s.Intreq; _adkcon=s.Adkcon; _mouseX=(byte)s.Mouse; _mouseY=(byte)(s.Mouse >> 8); _potgo=s.PotGo; if (s.Copper is null) Copper.Reset(); else Copper.Restore(s.Copper); if (s.Blitter is null) Blitter.Reset(); else Blitter.Restore(s.Blitter); UpdateInterrupt(); }
+    public void Reset() { _dmacon=_intena=_intreq=_adkcon=0; InterruptLevel=0; _mouseX=_mouseY=0; _potgo=0; RightMouseButton=false; Copper.Reset(); Blitter.Reset(); }
     private static ushort SetClear(ushort current, ushort value) => (value & 0x8000) != 0
         ? (ushort)(current | (value & 0x7FFF)) : (ushort)(current & ~(value & 0x7FFF));
     private void UpdateInterrupt()

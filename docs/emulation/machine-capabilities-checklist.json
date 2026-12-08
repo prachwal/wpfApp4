@@ -1131,7 +1131,8 @@
       },
       "platformSpecificTodo": [
         "No local Kickstart ROM is distributed; without roms/amiga/kick13.rom or kick204.rom guest execution is disabled.",
-        "No Blitter, sprites, HAM/EHB/Dual Playfield, interlace, DIW/DDF windows, VPOSR/VHPOSR or ECS register set.",
+        "Blitter: no DMA slot arbitration; the blit is computed when DMA allows it, and BBUSY counts estimated cycles only while DMAEN and BLTEN are set.",
+        "No sprites, HAM/EHB/Dual Playfield, interlace, DIW/DDF windows or ECS register set.",
         "No Paula disk/audio DMA or ADF insertion; ADF is not raw MFM.",
         "No joystick or serial input; the keyboard has no power-up stream or resync codes. CIA timer/TOD external-event timing is approximate.",
         "No stereo audio contract; audio and WAV capture are not implemented.",
