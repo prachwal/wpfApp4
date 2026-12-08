@@ -69,6 +69,34 @@ public sealed class AmigaPerformanceTests(ITestOutputHelper output)
         output.WriteLine($"Release best-of-5: {Stopwatch.GetElapsedTime(0, best).TotalMilliseconds / blitsPerPass * 1000:F1} us per blit (4096 words, USEA/B/C/D, minterm XOR3, inclusive fill), 0 B allocated.");
     }
 
+    [Fact]
+    public void FloppyRotationWithDiskDmaBestOfFiveAllocatesZeroBytes()
+    {
+        byte[] rom = new byte[256 * 1024];
+        rom[1] = 7; rom[2] = 0xF0; rom[6] = 1; rom[0x100] = 0x60; rom[0x101] = 0xFE;
+        AmigaMachine machine = AmigaMachine.Create(AmigaProfile.All[0], rom);
+        machine.Reset();
+        machine.Bus.Floppy.Insert(0, new byte[AmigaFloppy.ImageBytes], writeProtected: false);
+        machine.Bus.WriteByte(0xBFD100, 0xFF, M68kFunctionCode.SupervisorData);
+        machine.Bus.WriteByte(0xBFD300, 0xFF, M68kFunctionCode.SupervisorData);
+        machine.Bus.WriteByte(0xBFD100, 0x77, M68kFunctionCode.SupervisorData); // DF0 selected, motor on
+        WriteCustom(machine, AmigaCustomChips.DmaconOffset, 0x8210);
+        SetPointer(machine, 0x020, 0x4000);
+        for (int warm = 0; warm < 3; warm++) { ArmDisk(machine); AdvanceFrames(machine, 10); }
+        long best = long.MaxValue;
+        for (int pass = 0; pass < 5; pass++)
+        {
+            ArmDisk(machine);
+            long allocated = GC.GetAllocatedBytesForCurrentThread(); long start = Stopwatch.GetTimestamp();
+            AdvanceFrames(machine, 100);
+            long elapsed = Stopwatch.GetTimestamp() - start;
+            Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - allocated); best = Math.Min(best, elapsed);
+        }
+        output.WriteLine($"Release best-of-5: {Stopwatch.GetElapsedTime(0, best).TotalMilliseconds:F3} ms / 100 frames with the motor on and a 16383 word read DMA (first 2.6 frames), 0 B allocated.");
+    }
+    // DSKLEN written twice (DMAEN, 16383 words): the read DMA runs from the head position.
+    private static void ArmDisk(AmigaMachine machine) { WriteCustom(machine, 0x024, 0xBFFF); WriteCustom(machine, 0x024, 0xBFFF); }
+
     // Times only the register writes that start each blit (the blit runs when BLTSIZE is written); the wait for BBUSY is outside the timer.
     private static long BlitBatch(AmigaMachine machine, int count)
     {

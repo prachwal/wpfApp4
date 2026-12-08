@@ -33,16 +33,28 @@ public sealed class AmigaBus : IM68kBus
         if (profile.SlowRamBytes is not (0 or 512 * 1024)) throw new ArgumentOutOfRangeException(nameof(profile));
         _rom = rom.ToArray(); _slowRam = new byte[profile.SlowRamBytes];
         Custom.Blitter.Attach(_chipRam);
+        Custom.Floppy.Attach(_chipRam);
         CiaA.IrqChanged = active => Custom.SetInterruptSource(3, active);
         CiaB.IrqChanged = active => Custom.SetInterruptSource(13, active);
         CiaA.SerialOutputEnded = Keyboard.Handshake;
+        CiaB.PortBPinsChanged = Custom.Floppy.SetDriveControl;
+        Custom.Floppy.PinsChanged = UpdateCiaAInputs;
         Reset();
     }
 
     public AmigaCustomChips Custom { get; }
     public AmigaKeyboard Keyboard { get; } = new();
+    /// <summary>The floppy drives DF0 and DF1: insert and eject images, read the dirty flag.</summary>
+    public AmigaFloppy Floppy => Custom.Floppy;
     /// <summary>Left button on CIA-A PA6 (port 1 fire), right on POTGOR; both read low while pressed.</summary>
-    public void SetMouseButtons(bool left, bool right) { _leftButton = left; CiaA.SetInputs(left ? (byte)0xBF : (byte)0xFF, 0xFF); Custom.RightMouseButton = right; }
+    public void SetMouseButtons(bool left, bool right) { _leftButton = left; UpdateCiaAInputs(); Custom.RightMouseButton = right; }
+    // PA6 is the left button (low while pressed); PA5-PA2 are the drive status pins of the selected drive.
+    private void UpdateCiaAInputs()
+    {
+        byte portA = Custom.Floppy.CiaAPins;
+        if (_leftButton) portA &= 0xBF;
+        CiaA.SetInputs(portA, 0xFF);
+    }
     /// <summary>The 68000's RESET pulls /RST: both CIAs (so OVL comes back) and the custom chips, not the memory.</summary>
     public void OnResetInstruction()
     {
@@ -105,7 +117,10 @@ public sealed class AmigaBus : IM68kBus
     public void Restore(AmigaBusSnapshot s)
     {
         if (s.ChipRam.Length != _chipRam.Length || s.SlowRam.Length != _slowRam.Length) throw new ArgumentException("Invalid Amiga bus snapshot.", nameof(s));
-        s.ChipRam.CopyTo(_chipRam, 0); s.SlowRam.CopyTo(_slowRam, 0); Custom.Restore(s.Custom); CiaA.Restore(s.CiaA); CiaB.Restore(s.CiaB); Keyboard.Restore(s.Keyboard); _busError = false;
+        // The CIAs go first: restoring CIA-B resets it, which reports its pins, and the custom chips (the drives) must win.
+        s.ChipRam.CopyTo(_chipRam, 0); s.SlowRam.CopyTo(_slowRam, 0); CiaA.Restore(s.CiaA); CiaB.Restore(s.CiaB); Custom.Restore(s.Custom);
+        if (s.Custom.Floppy is null) Custom.Floppy.SetDriveControl(CiaB.PortBPins); // an old state: the drive lines follow port B
+        UpdateCiaAInputs(); Keyboard.Restore(s.Keyboard); _busError = false;
     }
     public void Reset()
     {

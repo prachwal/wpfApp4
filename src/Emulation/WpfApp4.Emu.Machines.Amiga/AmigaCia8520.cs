@@ -20,8 +20,16 @@ public sealed class AmigaCia8520
     public Action<bool>? IrqChanged { get; set; }
     /// <summary>The serial port left output mode: how the computer acknowledges a key.</summary>
     public Action? SerialOutputEnded { get; set; }
+    /// <summary>The port B pin levels after a write to PRB or DDRB, a timer's toggle or a reset (the disk drive lines on CIA-B).</summary>
+    public Action<byte>? PortBPinsChanged { get; set; }
     public bool OverlayEnabled => _overlay;
     public bool IrqAsserted => _chip.Irq;
+
+    public AmigaCia8520() => _chip.PortBOutput += OnPortBOutput;
+
+    /// <summary>Port B pin levels: outputs from PRB where DDRB is set, the input latch elsewhere.</summary>
+    // ponytail: timer outputs on PB6/PB7 are not folded in; the disk lines are plain port bits.
+    public byte PortBPins => (byte)((_chip.Peek(1) & _chip.Peek(3)) | (_chip.PortBInput & ~_chip.Peek(3)));
 
     public byte ReadRegister(int register)
     {
@@ -88,12 +96,17 @@ public sealed class AmigaCia8520
         UpdateIrq();
     }
 
+    // The input pins belong to the outside world (mouse, drives), so a reset leaves them as they are.
     public void Reset()
     {
         _chip.Reset();
-        SetInputs(0xFF, 0xFF);
+        _chip.SetFlag(true); // the FLAG pin idles high, so the next index pulse is a falling edge
+        UpdateOverlay();
         UpdateIrq();
+        PortBPinsChanged?.Invoke(PortBPins);
     }
+
+    private void OnPortBOutput(byte _) => PortBPinsChanged?.Invoke(PortBPins);
 
     private void UpdateOverlay() => _overlay = (_chip.PortALevels & 1) != 0;
 

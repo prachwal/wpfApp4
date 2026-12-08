@@ -10,6 +10,8 @@ public sealed class AmigaBlitterTests
     private const uint SrcA = 0x1000, SrcB = 0x1100, SrcC = 0x1200, Dst = 0x1300;
     private const uint LineBase = 0x4000; // a 64 x 16 pixel plane, 8 bytes a row
     private const uint Black = 0xFF000000, Red = 0xFFFF0000;
+    private static readonly int[] SingRowPixels = [16, 8, 18, 7, 20, 6, 22, 5];
+    private static readonly int[] OddPixelsOnRow8 = [17, 8, 19, 8, 21, 8];
 
     [Fact]
     public void CopyShiftsAndMasksWordsAcrossTheLine()
@@ -286,7 +288,7 @@ public sealed class AmigaBlitterTests
         StartLine(machine, 16, 8, 7, 3, 0x18, sing: true);
         Finish(machine);
 
-        Assert.Equal(Pairs(new[] { 16, 8, 18, 7, 20, 6, 22, 5 }), Sorted(DrawnPixels(machine)));
+        Assert.Equal(Pairs(SingRowPixels), Sorted(DrawnPixels(machine)));
     }
 
     [Fact]
@@ -298,7 +300,7 @@ public sealed class AmigaBlitterTests
         StartLine(machine, 16, 8, 5, 0, 0x10, sing: false, bdat: 0xAAAA);
         Finish(machine);
 
-        Assert.Equal(Pairs(new[] { 17, 8, 19, 8, 21, 8 }), Sorted(DrawnPixels(machine)));
+        Assert.Equal(Pairs(OddPixelsOnRow8), Sorted(DrawnPixels(machine)));
     }
 
     [Fact]

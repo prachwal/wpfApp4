@@ -73,6 +73,8 @@ public sealed class AmigaMachineClock(AmigaBus bus, Cpu68000 cpu) : IDevice
         {
             lineTicks -= AmigaProfile.CpuCyclesPerLine;
             DrawLine();
+            int floppy = bus.Custom.Floppy.ScanlineTick(bus.Custom.Dmacon, bus.Custom.Adkcon);
+            if (floppy != 0) RaiseFloppyEvents(floppy);
             bus.CiaB.ClockTod(); // CIA-B counts horizontal sync, CIA-A vertical
             bus.Keyboard.ClockLine(bus.CiaA);
             if (bus.Keyboard.ResetPending) { KeyboardReset?.Invoke(); return; }
@@ -85,6 +87,12 @@ public sealed class AmigaMachineClock(AmigaBus bus, Cpu68000 cpu) : IDevice
         }
         LineCycleRemainder = (int)lineTicks;
         cpu.SetInterruptLevel(bus.InterruptLevel);
+    }
+    private void RaiseFloppyEvents(int events)
+    {
+        if ((events & AmigaFloppy.IndexFlag) != 0) { bus.CiaB.SetFlag(false); bus.CiaB.SetFlag(true); } // index pulse on CIA-B FLAG
+        if ((events & AmigaFloppy.SyncFlag) != 0) bus.Custom.SetInterruptSource(12, true); // DSKSYN
+        if ((events & AmigaFloppy.BlockFlag) != 0) bus.Custom.SetInterruptSource(1, true); // DSKBLK
     }
     // perf-reviewed 2026-12-08: Release, best of 7 (4 runs), 100 frames with the 640-wide frame: 75.5 -> 77.6 ms with Copper DMA off, 83.0 ms with a waiting list; 0 B.
     private void DrawLine()

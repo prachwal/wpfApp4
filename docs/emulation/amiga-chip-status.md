@@ -13,16 +13,16 @@ obowiązuje. Aktualizacja: 2026-12-08.
 | Układ | Ile | Działa | Brakuje |
 |---|---|---|---|
 | **68000** (procesor) | **99,6%** (zmierzone) | instrukcje, flagi, liczba cykli | spowalniania przez układy graficzne; `STOP` odbiega w testach |
-| **CIA 8520** ×2 | **100%** funkcji | porty, timery z wyjściami PB6/PB7, przerwania, TOD, port szeregowy, wejście FLAG, pełny zapis stanu | dokładności co do cyklu; na FLAG nic jeszcze nie jest podłączone (brak stacji), a wyjście /PC nie jest wyprowadzone (brak portu równoległego) |
-| **Gary** (dekodowanie adresów) | **100%** dekodowania A500 | RAM z odbiciami, ROM i jego nakładka po starcie, CIA w całym bloku, układy specjalne widoczne pod `$C00000`, instrukcja `RESET`, reset z klawiatury | logiki silnika stacji (dojdzie razem ze stacją) |
+| **CIA 8520** ×2 | **100%** funkcji | porty, timery z wyjściami PB6/PB7, przerwania, TOD, port szeregowy, wejście FLAG (impuls indeksu stacji), pełny zapis stanu | dokładności co do cyklu; wyjście /PC nie jest wyprowadzone (brak portu równoległego) |
+| **Gary** (dekodowanie adresów) | **100%** dekodowania A500 | RAM z odbiciami, ROM i jego nakładka po starcie, CIA w całym bloku, układy specjalne widoczne pod `$C00000`, instrukcja `RESET`, reset z klawiatury | nic w tym układzie; logika napędów jest w rdzeniu stacji, zob. wiersz Paula |
 | **Kontroler klawiatury** | **100%** protokołu A500 | kody klawiszy, potwierdzanie, Caps Lock, sekwencja startowa, odzyskiwanie synchronizacji, przepełnienie bufora, Ctrl+Amiga+Amiga | bufor ma 256 kodów zamiast 10, żeby mieściło się wklejanie tekstu |
-| **Agnus** (DMA, Copper, Blitter) | ~45% | Copper; Blitter (kopiowanie z przesunięciem i maskami, minterm, wypełnianie, tryb liniowy, BZERO, BBUSY i przerwanie BLIT); pozycja promienia; pobieranie obrazu | DMA sprite'ów, dysku i dźwięku; arbitraż slotów DMA dla Blittera (czas Blittera jest szacowany) |
-| **Paula** (dźwięk, dysk) | ~25% | przerwania, prawy przycisk myszy | **dźwięku**, **stacji dyskietek**, portu szeregowego |
+| **Agnus** (DMA, Copper, Blitter) | ~45% | Copper; Blitter (kopiowanie z przesunięciem i maskami, minterm, wypełnianie, tryb liniowy, BZERO, BBUSY i przerwanie BLIT); pozycja promienia; pobieranie obrazu | DMA sprite'ów i dźwięku; arbitraż slotów DMA dla Blittera i dysku (czas Blittera jest szacowany) |
+| **Paula** (dźwięk, dysk) | ~35% | przerwania, prawy przycisk myszy; stacje DF0 i DF1 w rdzeniu (linie sterowania CIA-B, statusy CIA-A, obrót ścieżki MFM, DMA dysku: odczyt z synchronizacją i zapis z dekodowaniem do obrazu ADF) | **dźwięku**, portu szeregowego, wpięcia stacji do modułu (interfejs i MCP) |
 | **Denise** (obraz) | ~20% | paleta, tryby 320 i 640 | **sprite'ów**, przewijania, okna obrazu, HAM i EHB, dwóch warstw, przeplotu |
 
 Autokonfiguracja rozszerzeń nie należy do Gary'ego: robią ją same karty, a pusta szyna odpowiada poprawnie (DiagROM widzi 0 kart).
 
-W ogóle nie ma stacji dyskietek, joysticka, portu równoległego ani zegara czasu rzeczywistego.
+Stacje dyskietek są tylko w rdzeniu: aplikacja jeszcze nie pozwala włożyć ani wyjąć dyskietki. Nie ma joysticka, portu równoległego ani zegara czasu rzeczywistego.
 
 ## Skąd te liczby
 
@@ -30,8 +30,9 @@ W ogóle nie ma stacji dyskietek, joysticka, portu równoległego ani zegara cza
 - **CIA, Gary, klawiatura:** „100%” znaczy wszystkie funkcje z powyższej listy, pokryte testami `AmigaCiaAndBusTests` i `AmigaInputTests`. DiagROM 2.0 przechodzi swoje sześć testów CIA, dekoduje klawisze i poprawnie wykrywa pamięć w obu profilach.
 - **Agnus, Paula, Denise:** szacunek z listy funkcji układu, nie pomiar.
 - **Blitter:** pokryty testami `AmigaBlitterTests` (kopiowanie z przesunięciem i maskami, minterm, zejście w dół, wypełnianie włączające i wyłączające, BZERO, linie we wszystkich ośmiu oktantach, SING, czas BBUSY i przerwanie, oczekiwanie Coppera na Blitter, zapis stanu). Czas trwania to szacunek w cyklach procesora, nie pomiar z układu.
+- **Stacja dyskietek:** pokryta testami `AmigaFloppyTests` (kodowanie MFM i sumy kontrolne z ręcznie policzonymi bitami, odczyt przez rejestry jak w trackdisk, zapis z powrotem do obrazu, kroki, TK0, CHNG, WPRO, RDY, indeks na FLAG, podwójny zapis DSKLEN, zapis stanu). Model ma jedną pozycję obrotu i jeden bufor ścieżki dla wybranego napędu; ścieżka zapisana jest dekodowana do obrazu dopiero po zakończeniu zapisu.
 - Restartowanie licznika bitów portu szeregowego 8520 przy zmianie kierunku jest odtworzone z pamięci o zachowaniu układu, bez sprawdzenia w nocie katalogowej.
 
 ## Następne kroki
 
-Do uruchomienia Workbencha potrzeba przede wszystkim stacji dyskietek, a także prawdziwego Kickstartu (lokalny `kick204.rom` to DiagROM). Blitter działa, ale bez arbitrażu slotów DMA, więc wpływa to tylko na czas, nie na wynik.
+Do uruchomienia Workbencha potrzeba przede wszystkim podłączenia stacji dyskietek do modułu (rdzeń ją już ma), a także prawdziwego Kickstartu (lokalny `kick204.rom` to DiagROM). Blitter działa, ale bez arbitrażu slotów DMA, więc wpływa to tylko na czas, nie na wynik.
