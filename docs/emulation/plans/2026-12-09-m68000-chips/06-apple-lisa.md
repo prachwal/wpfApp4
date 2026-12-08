@@ -1,0 +1,51 @@
+# Apple Lisa (`applelisa`)
+
+## Stan
+
+plan. Aktualizacja: 2026-12-09. Reguły: [README.md](README.md). Opis: [apple-lisa.md](../../apple-lisa.md).
+
+Projekt: `src/Emulation/WpfApp4.Emu.Machines.AppleLisa`. **Brak ROM-u** `roms/applelisa/boot_h.rom`. Źródła: Apple Lisa
+Hardware Manual i sterowniki MAME `apple/lisa.cpp`, `lisammu.cpp` (linki w opisie maszyny). Z MAME bierz fakty, nie kod.
+
+Adresy fizyczne już zdekodowane w `AppleLisaBus`: pamięć stacji `$00C000` (1 KiB na nieparzystych), SCC `$00D241`,
+VIA równoległy `$00D901` (co 8), VIA klawiatury `$00DD81` (co 2).
+
+**Wszystkie zadania zaczynają się od tabeli [ZE ŹRÓDŁA].** Bez zatwierdzonej tabeli Luna nie pisze kodu: protokoły
+Lisy nie są w tym planie podane, bo nie zostały sprawdzone.
+
+## L1. COPS: klawiatura, mysz, zegar, wyłącznik
+
+Mikrokontroler COPS421 po drugiej stronie VIA klawiatury (HLE, bez emulacji jego kodu).
+
+- [ ] Tabela: handshake, komendy, kody klawiszy, pakiety myszy, format zegara.
+- [ ] Testy na poziomie rejestrów VIA: reset i identyfikator klawiatury, klawisz, ruch myszy, zegar, przerwanie
+  poziomu 2.
+- [ ] Moduł: klawiatura, `send_text`, `IHostMouseSink`.
+- [ ] **Odbiór (wymaga ROM-u):** test startowy przechodzi do menu wyboru dysku.
+
+## L2. Obraz i głośnik
+
+- [ ] Tabela: czas ramki i wygaszania, rejestr statusu, kontrast, głośnik (rejestr przesuwny VIA, głośność).
+- [ ] Testy przerwania pionowego i tonu; `IAudioStreamSource`.
+
+## L3. Stacja dyskietek
+
+Kontroler z własnym procesorem; z 68000 rozmawia przez 1 KiB wspólnej pamięci (HLE).
+
+- [ ] Tabela: bajty poleceń, statusu i bufora, bit „gotowe”, przerwanie.
+- [ ] Format `.dc42` bierz z `MacDiskImage` (M6 w [04-macintosh.md](04-macintosh.md)); przenieś go do projektu mediów,
+  nie kopiuj.
+- [ ] Testy: odczyt i zapis sektora ze znacznikami; brak dyskietki; ochrona pliku.
+
+## L4. ProFile
+
+Dysk równoległy na drugim VIA, bloki po 532 bajty (512 danych + 20 znaczników).
+
+- [ ] Tabela handshake'u i poleceń; testy odczytu, zapisu i błędnego bloku; ochrona pliku.
+- [ ] **Odbiór (wymaga ROM-u i obrazu):** start Lisa OS albo komunikat ROM-u o tym samym kroku, który opisze raport.
+
+## L5. SCC (wymaga S3)
+
+- [ ] Tabela adresów kanałów; podłączenie do wspólnego panelu szeregowego jak w A2.
+
+Poza zakresem: dysk Widget w Lisie 2/10, Macintosh XL.

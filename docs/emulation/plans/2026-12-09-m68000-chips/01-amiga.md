@@ -1,0 +1,92 @@
+# Amiga 500 (`amiga`)
+
+## Stan
+
+plan. Aktualizacja: 2026-12-09. Reguły: [README.md](README.md). Stan układów: [amiga-chip-status.md](../../amiga-chip-status.md).
+
+Projekt: `src/Emulation/WpfApp4.Emu.Machines.Amiga`, moduł `src/Modules/WpfApp4.Modules.Amiga`. Sprite'y są w `main` od
+commita `34e4387`. Obraz bez sprite'ów ma testy z sumami kontrolnymi
+(`AmigaDenisePinnedOutputTests`); muszą przechodzić bez zmian. Źródło: Amiga Hardware Reference Manual (HRM).
+
+## A1. Dźwięk Pauli (wymaga S2)
+
+**Pliki:** nowy `AmigaPaulaAudio.cs`, `AmigaCustomChips.cs`, `AmigaMachine.cs`, sesja i view model modułu, testy
+`AmigaPaulaAudioTests.cs`.
+
+**Rejestry:** kanał x pod `$0A0 + x*$10`: LCH +0, LCL +2, LEN +4 (słowa, 0 = 65536), PER +6 (takty zegara kolorów
+3546895 Hz, 0 = 65536), VOL +8 (0..64), DAT +$A. DMACON bity 0–3 i DMAEN. INTREQ bity 7–10.
+
+**Zachowanie:**
+- Start DMA: zatrzaśnij LC i LEN, zgłoś AUDx (program wpisuje wtedy następne LC/LEN). Co okres jeden bajt ze znakiem,
+  najpierw starszy. Po LEN słowach ponownie wczytaj LC/LEN i zgłoś AUDx.
+- DMA wyłączone: zapis CPU do AUDxDAT gra dwa bajty i zgłasza AUDx; powtarza, dopóki przerwanie jest obsługiwane,
+  staje, gdy AUDx w INTREQ nadal jest ustawione na końcu słowa.
+- Przy DMA okres poniżej 113 działa jak 113 (`ponytail:`).
+- ADKCON bity 0–3: słowa kanału x modulują głośność kanału x+1, a x milczy; bity 4–7: okres; oba naraz: słowa na
+  zmianę głośność i okres. Kanał 3 niczego nie moduluje.
+- Miks: lewy = kanały 0 i 3, prawy = 1 i 2, próbka razy głośność. Filtr diody: niski stan CIA-A PA1 włącza filtr
+  dolnoprzepustowy jednobiegunowy około 3,2 kHz (`ponytail:`).
+
+- [ ] Testy: kolejność bajtów i okres; ponowne wczytanie i przerwanie; tryb CPU; obcięcie głośności do 64; modulacja
+  głośności i okresu; lewy/prawy; migawka w środku próbki.
+- [ ] Wszystkie kanały bez pracy: jedno sprawdzenie na linię (cisza nadal powstaje).
+- [ ] Moduł: `IWavRecordingSession`, ustawienia dźwięku użytkownika, MCP nagrywanie WAV.
+
+**Odbiór:** DiagROM (`kick204.rom`) test dźwięku; nagraj WAV przez MCP i sprawdź, że kanały 0/3 są z lewej.
+
+## A2. Port szeregowy Pauli
+
+**Pliki:** nowy `AmigaPaulaSerial.cs`, `AmigaCustomChips.cs`, CIA-B w maszynie, sesja i panel modułu, `AGENTS.md`
+(lista maszyn z portem szeregowym).
+
+**Rejestry:** SERDAT `$030` (dane i bit stopu), SERPER `$032` (bit 15 = 9 bitów danych, 14–0 dzielnik,
+baud = 3546895/(n+1)), SERDATR `$018` (15 OVRUN, 14 RBF, 13 TBE, 12 TSRE, 11 poziom RXD, 9–8 stop/dane9, 7–0 dane).
+INTREQ bit 0 TBE (bufor przeszedł do rejestru przesuwnego), bit 11 RBF. RBF w SERDATR odbija RBF w INTREQ; skasowanie
+RBF kasuje OVRUN. ADKCON bit 11 (UARTBRK) trzyma TXD nisko. CIA-B PRA: 7 /DTR, 6 /RTS (wyjścia), 5 /CD, 4 /CTS, 3 /DSR
+(wejścia, aktywne zero); bity 2–0 należą do portu równoległego i zostają wysoko.
+
+**Połączenie:** jak w module Kaypro lub VIC-20: `IEmulatorSerialController`, panel, MCP `serial_attach`, `serial_send`,
+`serial_read`, `serial_clear`, `serial_configure`. Reguły zgody na sieć bez zmian.
+
+- [ ] Testy: pętla zwrotna, oba przerwania, przepełnienie, 9 bitów, czas znaku z SERPER, migawka.
+- [ ] Nic nie podłączone i nic do wysłania: zerowy koszt.
+
+**Odbiór:** `serial_attach loopback`, potem terminal; w Workbenchu `SER:` odbiera echo.
+
+## A3. Joystick
+
+**Pliki:** `AmigaCustomChips.cs` (JOY1DAT), CIA-A, sesja i view model modułu (`set_joystick`).
+
+**Rejestry:** JOY0DAT `$00A` (port 1, tam siedzi mysz), JOY1DAT `$00C` (port 2). Joystick cyfrowy: prawo = bit 1,
+lewo = bit 9, dół = bit 0 XOR bit 1, góra = bit 8 XOR bit 9. Ogień: CIA-A PRA bit 7 (port 2), bit 6 (port 1), aktywne
+zero.
+
+- [ ] Test na każdy kierunek i skos (odczytaj bity tak, jak robi to gra) oraz ogień.
+- [ ] Checklista `gamepadJoystickMapping`; MCP `set_joystick` trzyma stan do `buttons: []`.
+
+**Odbiór:** DiagROM, test joysticka.
+
+## A4. Drobne braki z recenzji
+
+Każdy punkt ma własny test i osobny commit.
+
+- [ ] Kolizje w HiRes próbkują oba piksele HiRes pod pikselem sprite'a (`AmigaDenise.Sprites.cs`).
+- [ ] Kolizje są obcięte do poziomego okna obrazu.
+- [ ] OCS pokazuje sprite'y w linii dopiero po zapisie BPL1DAT: odtwórz albo opisz w `amiga.md`. **[ZE ŹRÓDŁA]**
+- [ ] Wskaźniki bitplanów i modula z nieparzystym bitem są maskowane.
+- [ ] HAM uwzględnia piksele na lewo od pierwszego punktu ramki (trzymany kolor).
+- [ ] Bez DMA bitplanów w wygaszaniu pionowym; pionowe okno działa jak przerzutnik (start/stop), nie porównanie
+  zakresu. **[ZE ŹRÓDŁA]**
+- [ ] Testy: bramka DMAEN+SPREN (także wyłączenie w środku sprite'a), zapis rejestrów sprite'a przez układy,
+  priorytet w podwójnej warstwie.
+- [ ] Teksty: `Amiga_Limitations` mówi, że kolizje są „wykrywane”, nie „rysowane”; po polsku „sprite'y”; dokumenty nie
+  nazywają początku sprite'a (HSTART − $80) wątpliwym.
+- [ ] Szybki ruch myszy: ponad 127 jednostek w jednej klatce zawija 8-bitowe liczniki i wskaźnik cofa się. Kolejkuj
+  ruch w sesji i oddawaj go po porcji na klatkę.
+
+## A5. Arbitraż slotów DMA (opcjonalne, na końcu)
+
+Czas magistrali zabierany procesorowi przez bitplany, sprite'y, dźwięk, dysk, Copper i Blitter. Duża zmiana w gorącej
+pętli. **Nie zaczynaj bez zgody użytkownika.** Najpierw krótki projekt (tabela slotów z HRM, sposób pomiaru).
+
+Poza zakresem: ECS i AGA, port równoległy, zegar z A501.

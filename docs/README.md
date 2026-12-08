@@ -27,7 +27,7 @@ Dokumentacja jest podzielona według celu: orientacja w projekcie, działające 
 
 - Dokumentacja funkcji i urządzeń pozostaje w `emulation/` i jest grupowana według tematu, np. [drukarki](emulation/printers.md), [sieć](emulation/ne2000.md) i [szeregowy BBS](emulation/serial-bbs.md).
 - Projekty techniczne opisujące konkretną funkcję pozostają obok jej dokumentacji i są wyraźnie oznaczone jako projekty.
-- Plany implementacji są w [emulation/plans/](emulation/plans/), w tym [plan drukarek](emulation/plans/printers/README.md), [plan implementacji Motorola 68000](emulation/plans/2026-12-07-cpu-m68000-plan.md) oraz [plany maszyn 68000](emulation/plans/m68000/README.md).
+- Plany implementacji są w [emulation/plans/](emulation/plans/), w tym [plan drukarek](emulation/plans/printers/README.md), [plan implementacji Motorola 68000](emulation/plans/2026-12-07-cpu-m68000-plan.md) oraz [plany maszyn 68000](emulation/plans/m68000/README.md) i [plan układów 68000](emulation/plans/2026-12-09-m68000-chips/README.md).
 - Inwentarz i checklisty pozostają bezpośrednio w `emulation/`, ponieważ są wspólnym indeksem dla wielu maszyn.
 
 ## Zasada utrzymania
