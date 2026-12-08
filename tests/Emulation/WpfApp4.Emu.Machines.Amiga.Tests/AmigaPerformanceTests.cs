@@ -4,6 +4,9 @@ using Xunit.Abstractions;
 
 namespace WpfApp4.Emu.Machines.Amiga.Tests;
 
+// Alone: a collection triggered by another test skews the per-thread allocation counter.
+[CollectionDefinition(nameof(AmigaPerformanceTests), DisableParallelization = true)]
+[Collection(nameof(AmigaPerformanceTests))]
 public sealed class AmigaPerformanceTests(ITestOutputHelper output)
 {
     [Fact]

@@ -13,8 +13,23 @@ public sealed class AmigaDeniseTests
         denise.WriteRegister(0x0E0, 0); denise.WriteRegister(0x0E2, 0x1000);
         denise.RenderScanline(chip, 0);
         Assert.Equal(0xFFFF0000u, denise.Frame[0]);
-        Assert.Equal(0xFF000000u, denise.Frame[1]);
+        Assert.Equal(0xFFFF0000u, denise.Frame[1]); // a LoRes pixel is two frame pixels wide
+        Assert.Equal(0xFF000000u, denise.Frame[2]);
         Assert.Equal(0x1028u, denise.Capture().BitplanePointers[0]);
+    }
+
+    [Fact]
+    public void HiResDrawsOneFramePixelPerBitAndFetches80BytesALine()
+    {
+        AmigaDenise denise = new(); byte[] chip = new byte[AmigaProfile.ChipRamBytes];
+        chip[0x1000] = 0x80; chip[0x1000 + 79] = 0x01;
+        denise.WriteRegister(0x100, 0x9000); denise.WriteRegister(0x182, 0x0F00);
+        denise.WriteRegister(0x0E0, 0); denise.WriteRegister(0x0E2, 0x1000);
+        denise.RenderScanline(chip, 0);
+        Assert.Equal(0xFFFF0000u, denise.Frame[0]);
+        Assert.Equal(0xFF000000u, denise.Frame[1]);
+        Assert.Equal(0xFFFF0000u, denise.Frame[639]);
+        Assert.Equal(0x1000u + 80, denise.Capture().BitplanePointers[0]);
     }
 
     [Fact]

@@ -70,11 +70,48 @@ public sealed class AmigaEmulatorSession : IRasterMachineSession
         }
     }
     public void StepInstruction() { lock (_sync) { if (!_hasRom) return; TotalCycles += _machine.Machine.RunInstruction(); _frameVersion++; } }
-    public bool TypeText(string text) => false;
+    /// <summary>Presses and releases the keys for a text; refused whole when a character has no key or it does not fit.</summary>
+    public bool TypeText(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        lock (_sync)
+        {
+            AmigaKeyboard keyboard = _machine.Bus.Keyboard;
+            int codes = 0;
+            foreach (char character in text)
+            {
+                if (!AmigaKeyMap.TryGetCharacter(character, out _, out bool shift)) return false;
+                codes += shift ? 4 : 2;
+            }
+
+            if (!_hasRom || codes > AmigaKeyboard.Capacity - keyboard.Waiting) return false;
+            foreach (char character in text)
+            {
+                _ = AmigaKeyMap.TryGetCharacter(character, out byte code, out bool shift);
+                if (shift) keyboard.SetKey(AmigaKeyMap.LeftShift, true);
+                keyboard.SetKey(code, true);
+                keyboard.SetKey(code, false);
+                if (shift) keyboard.SetKey(AmigaKeyMap.LeftShift, false);
+            }
+
+            return true;
+        }
+    }
+    public void SetKey(byte code, bool down) { lock (_sync) _machine.Bus.Keyboard.SetKey(code, down); }
+    public void ReleaseKeys() { lock (_sync) _machine.Bus.Keyboard.ReleaseAll(); }
+    public bool SetMouse(int deltaX, int deltaY, bool leftButton, bool rightButton = false)
+    {
+        lock (_sync)
+        {
+            _machine.Bus.Custom.MoveMouse(deltaX, deltaY);
+            _machine.Bus.SetMouseButtons(leftButton, rightButton);
+            return _hasRom;
+        }
+    }
     public string ReadScreenText() => string.Empty;
     public bool TryRender(ref long lastVersion, Span<uint> bgra)
     {
-        if (bgra.Length != FrameWidth * FrameHeight) throw new ArgumentException("Amiga frame must be 320x256.", nameof(bgra));
+        if (bgra.Length != FrameWidth * FrameHeight) throw new ArgumentException("Amiga frame must be 640x256.", nameof(bgra));
         lock (_sync) { if (lastVersion == _frameVersion) return false; _machine.CopyFrameTo(bgra); lastVersion = _frameVersion; return true; }
     }
     public byte[] SaveState()

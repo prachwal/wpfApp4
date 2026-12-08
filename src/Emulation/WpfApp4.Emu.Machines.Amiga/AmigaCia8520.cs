@@ -15,6 +15,8 @@ public sealed class AmigaCia8520
     private bool _irq;
 
     public Action<bool>? IrqChanged { get; set; }
+    /// <summary>The serial port left output mode: how the computer acknowledges a key.</summary>
+    public Action? SerialOutputEnded { get; set; }
     public byte EffectivePortA => (byte)((_pra & _ddra) | (_inputA & ~_ddra));
     public byte PortAOutput => _pra;
     public byte DataDirectionA => _ddra;
@@ -28,7 +30,7 @@ public sealed class AmigaCia8520
             0 => EffectivePortA, 1 => (byte)((_prb & _ddrb) | (_inputB & ~_ddrb)), 2 => _ddra, 3 => _ddrb,
             4 => (byte)_timerA, 5 => (byte)(_timerA >> 8), 6 => (byte)_timerB, 7 => (byte)(_timerB >> 8),
             8 => ReadTodLow(), 9 => (byte)((_todLatched ? _todReadLatch : _tod) >> 8), 10 => ReadTodHigh(),
-            11 => _shift,
+            12 => _shift,
             13 => ReadIcr(), 14 => _cra, 15 => _crb, _ => 0xFF
         };
         return value;
@@ -48,7 +50,7 @@ public sealed class AmigaCia8520
             case 10: SetTodByte(16, value); break;
             case 12: _shift = value; break;
             case 13: if ((value & 0x80) != 0) _icrMask |= (byte)(value & 0x1F); else _icrMask &= (byte)~value; UpdateIrq(); break;
-            case 14: _cra = (byte)(value & 0xEF); if ((value & 0x10) != 0) _timerA = _timerALatch; break;
+            case 14: if ((_cra & ~value & 0x40) != 0) SerialOutputEnded?.Invoke(); _cra = (byte)(value & 0xEF); if ((value & 0x10) != 0) _timerA = _timerALatch; break;
             case 15: _crb = (byte)(value & 0xEF); if ((value & 0x10) != 0) _timerB = _timerBLatch; break;
         }
     }
@@ -73,6 +75,8 @@ public sealed class AmigaCia8520
         _tod = (_tod + 1) & 0x00FF_FFFF;
         if (_tod == _alarm) { _icrFlags |= 4; UpdateIrq(); }
     }
+    /// <summary>A byte clocked in by the device on the serial port.</summary>
+    public void ReceiveSerial(byte value) { _shift = value; _icrFlags |= 8; UpdateIrq(); }
     public void SetInputs(byte portA, byte portB) { _inputA = portA; _inputB = portB; }
     public AmigaCia8520Snapshot Capture() => new(_pra, _prb, _ddra, _ddrb, _timerALatch, _timerBLatch, _timerA, _timerB,
         _tod, _alarm, _todReadLatch, _todLatched, _shift, _icrFlags, _icrMask, _cra, _crb, _inputA, _inputB);

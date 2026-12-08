@@ -28,10 +28,14 @@ public sealed class AmigaBus : IM68kBus
         _rom = rom.ToArray(); _slowRam = new byte[profile.SlowRamBytes];
         CiaA.IrqChanged = active => Custom.SetInterruptSource(3, active);
         CiaB.IrqChanged = active => Custom.SetInterruptSource(13, active);
+        CiaA.SerialOutputEnded = Keyboard.Handshake;
         Reset();
     }
 
     public AmigaCustomChips Custom { get; }
+    public AmigaKeyboard Keyboard { get; } = new();
+    /// <summary>Left button on CIA-A PA6 (port 1 fire), right on POTGOR; both read low while pressed.</summary>
+    public void SetMouseButtons(bool left, bool right) { CiaA.SetInputs(left ? (byte)0xBF : (byte)0xFF, 0xFF); Custom.RightMouseButton = right; }
     public AmigaCia8520 CiaA { get; }
     public AmigaCia8520 CiaB { get; }
     public byte[] ChipRam => _chipRam;
@@ -64,11 +68,8 @@ public sealed class AmigaBus : IM68kBus
         if (TryCia(address, out AmigaCia8520? cia, out int register, out bool correctLane)) { if (correctLane) cia.WriteRegister(register, value); return; }
         if (address is >= CustomStart and < 0xDFF200)
         {
-            ushort offset = (ushort)(address & 0x1FE);
-            if (offset is AmigaCustomChips.DmaconOffset or AmigaCustomChips.IntenaOffset or AmigaCustomChips.IntreqOffset or AmigaCustomChips.AdkconOffset) return;
-            ushort prior = Custom.ReadRegister(offset);
-            ushort next = (address & 1) == 0 ? (ushort)((prior & 0x00FF) | (value << 8)) : (ushort)((prior & 0xFF00) | value);
-            Custom.WriteRegister(offset, next);
+            // The 68000 puts a byte on both halves of the data bus and the custom chips ignore the byte strobes.
+            Custom.WriteRegister((ushort)(address & 0x1FE), (ushort)((value << 8) | value));
         }
     }
     public ushort ReadWordBigEndian(uint address, M68kFunctionCode functionCode)
@@ -95,10 +96,10 @@ public sealed class AmigaBus : IM68kBus
     }
     public void Reset()
     {
-        Array.Clear(_chipRam); Array.Clear(_slowRam); _busError = false; Custom.Reset(); Custom.Denise.Reset(); CiaA.Reset(); CiaB.Reset();
+        Array.Clear(_chipRam); Array.Clear(_slowRam); _busError = false; Custom.Reset(); Custom.Denise.Reset(); CiaA.Reset(); CiaB.Reset(); Keyboard.Reset();
     }
     public void ResetDevices()
-    { _busError = false; Custom.Reset(); Custom.Denise.Reset(); CiaA.Reset(); CiaB.Reset(); }
+    { _busError = false; Custom.Reset(); Custom.Denise.Reset(); CiaA.Reset(); CiaB.Reset(); Keyboard.Reset(); }
     private bool TryCia(uint address, out AmigaCia8520 cia, out int register, out bool correctLane)
     {
         if (address is >= CiaBStart and < 0xBFE000)

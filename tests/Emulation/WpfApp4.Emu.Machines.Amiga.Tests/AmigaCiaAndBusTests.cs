@@ -100,6 +100,32 @@ public sealed class AmigaCiaAndBusTests
         Assert.Equal(0xFFFF, bus.ReadWordBigEndian(0xDFF096, M68kFunctionCode.SupervisorData));
     }
 
+    // DiagROM flashes the background with move.b VHPOSR -> COLOR00 while it waits for a key.
+    [Fact]
+    public void AByteWrittenToACustomRegisterLandsInBothHalves()
+    {
+        (AmigaBus bus, AmigaDenise denise) = CreateBus();
+        bus.WriteByte(0xDFF180, 0x05, M68kFunctionCode.SupervisorData);
+        Assert.Equal(0x505, denise.Capture().Colors[0]);
+        bus.WriteByte(0xDFF183, 0x0A, M68kFunctionCode.SupervisorData); // odd address, same rule
+        Assert.Equal(0xA0A, denise.Capture().Colors[1]);
+    }
+
+    [Fact]
+    public void VhposrAndVposrFollowTheBeam()
+    {
+        byte[] rom = new byte[0x40000];
+        rom[1] = 7; rom[2] = 0xF0; rom[6] = 1; // SSP, PC=$F80100...
+        rom[0x100] = 0x60; rom[0x101] = 0xFE; // BRA to itself
+        AmigaMachine machine = AmigaMachine.Create(AmigaProfile.All[0], rom);
+        machine.Machine.Run(AmigaProfile.CpuCyclesPerLine * 300 + 100, CancellationToken.None);
+
+        int line = machine.Clock.Line, clock = machine.Clock.LineCycleRemainder / 2;
+        Assert.InRange(line, 300, 301);
+        Assert.Equal(1, machine.Bus.ReadWordBigEndian(0xDFF004, M68kFunctionCode.SupervisorData));
+        Assert.Equal(((line & 0xFF) << 8) | clock, machine.Bus.ReadWordBigEndian(0xDFF006, M68kFunctionCode.SupervisorData));
+    }
+
     private static (AmigaBus Bus, AmigaDenise Denise) CreateBus(int romSize = 0x40000, byte fill = 0xEA)
     {
         byte[] rom = new byte[romSize]; Array.Fill(rom, fill);

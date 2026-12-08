@@ -1,24 +1,32 @@
 # Commodore Amiga 500 emulation
 
-The `amiga` module is an intentionally partial PAL OCS baseline. It provides the MC68000 memory map and overlay, two CIA8520 register/timer devices, custom-chip interrupt/DMA control registers, and a basic LoRes bitplane renderer. The model is useful for focused hardware tests; it is not a bootable Amiga yet.
+The `amiga` module is an intentionally partial PAL OCS baseline. It provides the MC68000 memory map and overlay, two CIA8520 register/timer devices, custom-chip interrupt/DMA control registers, the Copper, and a LoRes/HiRes bitplane renderer. It is not a bootable Amiga yet; DiagROM 2.0 reaches its main menu and takes keyboard and mouse input.
 
 ## Profiles and local firmware
 
 - `a500-pal-512k`: 512 KiB Chip RAM.
 - `a500-pal-1m`: 512 KiB Chip RAM plus 512 KiB Slow RAM at `$C00000`.
-- A local 256 KiB `kick13.rom` or 512 KiB `kick204.rom` may be placed under `roms/amiga/`. No Kickstart image is included. When no supported ROM is found, the UI disables guest CPU stepping.
+- A local 256 KiB `kick13.rom` or 512 KiB `kick204.rom` may be placed under `roms/amiga/`. No ROM image is included. Only the file name and size are checked, so a diagnostic ROM such as [DiagROM](https://www.diagrom.com) runs under the same name; its main menu appears after about 80 seconds of emulated time. When no supported ROM is found, the UI disables guest CPU stepping.
 
 The 256 KiB image is mirrored through `$F80000-$FFFFFF` and appears at `$FC0000-$FFFFFF`; a 512 KiB image fills `$F80000-$FFFFFF`. Reset overlay maps the ROM low until CIA-A's effective PA0 output is driven low through PRA/DDRA.
 
 ## Implemented hardware
 
-The bus decodes Chip RAM, optional Slow RAM, CIA byte lanes, custom registers and Kickstart aliases. CIA-A is on the lower byte lane and CIA-B on the upper lane. CIA8520 includes port/DDR state, E-clock timers A/B, a binary 24-bit TOD/alarm, ICR mask set/clear and read-to-clear flags. The custom register block implements DMACON, INTENA, INTREQ and ADKCON SET/CLR writes and the Paula interrupt priority levels.
+The bus decodes Chip RAM, optional Slow RAM, CIA byte lanes, custom registers and Kickstart aliases. CIA-A is on the lower byte lane and CIA-B on the upper lane. CIA8520 includes port/DDR state, E-clock timers A/B, a binary 24-bit TOD/alarm, ICR mask set/clear and read-to-clear flags. The custom register block implements DMACON, INTENA, INTREQ and ADKCON SET/CLR writes and the Paula interrupt priority levels. VPOSR and VHPOSR read the beam position (line and colour clock, at instruction granularity), and a byte written to a custom register lands in both halves of the word, as on a real 68000 bus. DiagROM uses both to flash the background colour while it waits for a key, so coloured bands there are expected.
 
-Denise currently renders OCS LoRes indexed bitplanes (1–5 planes) and RGB12 palette entries to a 320×256 frame. Six-plane HAM/EHB, bitplane fetch and raster timing are line-granular. Snapshots include CPU, RAM, CIA, custom-register, Denise and clock state.
+The Copper executes MOVE, WAIT and SKIP while DMACON has DMAEN and COPEN, restarts from COP1LC at every vertical blank, obeys COPJMP1/2 and the COPCON protection of registers below `$80`, and can raise its interrupt. It runs before and after each line is drawn, so a change affects whole lines; DMA slots are not arbitrated and the blitter-finished bit is ignored.
+
+Denise renders OCS indexed bitplanes, LoRes (1–5 planes) and HiRes (1–4 planes), with RGB12 palette entries to a 640×256 frame that starts at beam line `$2C`; LoRes pixels are doubled. Bitplanes are drawn only while DMACON has DMAEN and BPLEN. DIWSTRT/DIWSTOP and DDFSTRT/DDFSTOP are ignored, so only the standard PAL window is shown. The vertical blank interrupt is raised at line 0. Bitplane fetch and raster timing are line-granular. Snapshots include CPU, RAM, CIA, custom-register, Copper, Denise and clock state.
+
+## Keyboard and mouse
+
+The A500 keyboard sends raw key codes through CIA-A's serial port (rotated and inverted, with the serial interrupt) and waits for the handshake pulse, or 143 ms. Host keys are mapped by position (US layout) while the screen has the focus; PageUp/PageDown (or the Windows keys) are the Amiga keys and Insert is Help. F1–F10 go to the Amiga while the screen is focused, so F5/F9 quick save and load work only with the focus elsewhere. `send_text` types the same keys. There is no power-up key stream or resync protocol.
+
+The port 1 mouse drives the `JOY0DAT` counters; the left button is CIA-A PA6 and the right one `POTGOR` bit 10, both active low. The host mouse over the screen moves it relatively, one count per LoRes pixel. `set_mouse` moves it and holds the left button; it has no right button.
 
 ## Limitations
 
-Copper, Blitter, sprites, HiRes, HAM, EHB, Dual Playfield and ECS are not implemented. Paula disk/audio DMA is absent; no ADF disk insertion or MFM stream is supported. ADF is a sector image (80×2×11×512), not raw tracks. Keyboard shift protocol, mouse, joystick, and host audio/WAV are absent. CIA timer external inputs and TOD source are approximate, and `Cpu68000` is instruction-level, so there is no cycle-exact DMA slot arbitration. The debugger contract exposes only the low 16-bit address window.
+Blitter, sprites, HAM, EHB, Dual Playfield, interlace and ECS are not implemented. Raster position registers (VPOSR/VHPOSR) and the serial port are not implemented. Paula disk/audio DMA is absent; no ADF disk insertion or MFM stream is supported. ADF is a sector image (80×2×11×512), not raw tracks. Joystick and host audio/WAV are absent. CIA timer external inputs and TOD source are approximate, and `Cpu68000` is instruction-level, so there is no cycle-exact DMA slot arbitration. The debugger contract exposes only the low 16-bit address window.
 
 ## Hardware references
 

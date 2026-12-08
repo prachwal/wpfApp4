@@ -3061,11 +3061,11 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="AppleLisa_Profile_Lisa2_5" xml:space="preserve"><value>Lisa 2/5 (512 KiB)</value></data>
   <data name="AppleLisa_Profile_Lisa2_10" xml:space="preserve"><value>Lisa 2/10 (1 MiB, Widget not emulated)</value></data>
   <data name="Nav_Amiga" xml:space="preserve"><value>Commodore Amiga 500</value></data>
-  <data name="Amiga_InputUnavailable" xml:space="preserve"><value>Keyboard and joystick input are not implemented.</value></data>
+  <data name="Amiga_InputLabel" xml:space="preserve"><value>Amiga keyboard text</value></data>
   <data name="Amiga_FirmwareHeader" xml:space="preserve"><value>Local Kickstart ROM</value></data>
   <data name="Amiga_RomReady" xml:space="preserve"><value>Local Kickstart ROM loaded.</value></data>
   <data name="Amiga_RomMissing" xml:space="preserve"><value>No ROM found in roms/amiga. Guest execution is disabled.</value></data>
-  <data name="Amiga_Limitations" xml:space="preserve"><value>PAL OCS baseline: no Copper, Blitter, disk DMA, Paula audio, keyboard, mouse, joystick, or ECS modes. Raster timing is line-granular.</value></data>
+  <data name="Amiga_Limitations" xml:space="preserve"><value>PAL OCS baseline: no Blitter, sprites, disk DMA, Paula audio, joystick, or ECS modes. Raster timing is line-granular. Amiga keys: PageUp and PageDown, Help: Insert.</value></data>
   <data name="Amiga_ProfileA500_512K" xml:space="preserve"><value>A500 PAL OCS (512 KiB Chip RAM)</value></data>
   <data name="Amiga_ProfileA500_1M" xml:space="preserve"><value>A500 PAL OCS (512 KiB Chip + 512 KiB Slow RAM)</value></data>
   <data name="Nav_X68000" xml:space="preserve"><value>Sharp X68000</value></data>
