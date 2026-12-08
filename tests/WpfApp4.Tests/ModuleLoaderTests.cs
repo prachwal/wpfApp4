@@ -29,10 +29,11 @@ public sealed class ModuleLoaderTests : IDisposable
         ("atari800", "Atari 800 / 800XL", @"WpfApp4.Modules.Atari800\WpfApp4.Modules.Atari800.dll", 62, "Nav_Atari800", "\uE7FC", "WpfApp4.ViewModels.Atari800ViewModel", "pack://application:,,,/WpfApp4.Modules.Atari800;component/Resources/Atari800Templates.xaml", "nav.atari800"),
         ("console6502", "6502 Console", @"WpfApp4.Modules.Console6502\WpfApp4.Modules.Console6502.dll", 63, "Nav_Console6502", "\uE756", "WpfApp4.ViewModels.Console6502ViewModel", "pack://application:,,,/WpfApp4.Modules.Console6502;component/Resources/Console6502Templates.xaml", "nav.console6502"),
         ("console68000", "68000 Console", @"WpfApp4.Modules.Console68000\WpfApp4.Modules.Console68000.dll", 63, "Nav_Console68000", "", "WpfApp4.ViewModels.Console68000ViewModel", "pack://application:,,,/WpfApp4.Modules.Console68000;component/Resources/Console68000Templates.xaml", "nav.console68000"),
-        ("sinclairql", "Sinclair QL", @"WpfApp4.Modules.SinclairQl\WpfApp4.Modules.SinclairQl.dll", 64, "Nav_SinclairQl", "", "WpfApp4.ViewModels.SinclairQlViewModel", "pack://application:,,,/WpfApp4.Modules.SinclairQl;component/Resources/SinclairQlTemplates.xaml", "nav.sinclairql"),
-        ("macintosh", "Macintosh Classic", @"WpfApp4.Modules.Macintosh\WpfApp4.Modules.Macintosh.dll", 65, "Nav_Macintosh", "", "WpfApp4.ViewModels.MacintoshViewModel", "pack://application:,,,/WpfApp4.Modules.Macintosh;component/Resources/MacintoshTemplates.xaml", "nav.macintosh"),
         ("apple1", "Apple I", @"WpfApp4.Modules.Apple1\WpfApp4.Modules.Apple1.dll", 64, "Nav_Apple1", "\uE756", "WpfApp4.ViewModels.Apple1ViewModel", "pack://application:,,,/WpfApp4.Modules.Apple1;component/Resources/Apple1Templates.xaml", "nav.apple1"),
+        ("atarist", "Atari ST", @"WpfApp4.Modules.AtariSt\WpfApp4.Modules.AtariSt.dll", 64, "Nav_AtariSt", "\uE7FC", "WpfApp4.Modules.AtariSt.AtariStViewModel", "pack://application:,,,/WpfApp4.Modules.AtariSt;component/Resources/AtariStTemplates.xaml", "nav.atarist"),
+        ("sinclairql", "Sinclair QL", @"WpfApp4.Modules.SinclairQl\WpfApp4.Modules.SinclairQl.dll", 64, "Nav_SinclairQl", "", "WpfApp4.ViewModels.SinclairQlViewModel", "pack://application:,,,/WpfApp4.Modules.SinclairQl;component/Resources/SinclairQlTemplates.xaml", "nav.sinclairql"),
         ("cpm", "CP/M", @"WpfApp4.Modules.Cpm\WpfApp4.Modules.Cpm.dll", 65, "Nav_Cpm", "\uE756", "WpfApp4.ViewModels.CpmViewModel", "pack://application:,,,/WpfApp4.Modules.Cpm;component/Resources/CpmTemplates.xaml", "nav.cpm"),
+        ("macintosh", "Macintosh Classic", @"WpfApp4.Modules.Macintosh\WpfApp4.Modules.Macintosh.dll", 65, "Nav_Macintosh", "", "WpfApp4.ViewModels.MacintoshViewModel", "pack://application:,,,/WpfApp4.Modules.Macintosh;component/Resources/MacintoshTemplates.xaml", "nav.macintosh"),
         ("trs80", "TRS-80 Model I", @"WpfApp4.Modules.Trs80\WpfApp4.Modules.Trs80.dll", 66, "Nav_Trs80", "\uE756", "WpfApp4.ViewModels.Trs80ViewModel", "pack://application:,,,/WpfApp4.Modules.Trs80;component/Resources/Trs80Templates.xaml", "nav.trs80"),
         ("vic20", "VIC-20", @"WpfApp4.Modules.Vic20\WpfApp4.Modules.Vic20.dll", 67, "Nav_Vic20", "\uE756", "WpfApp4.ViewModels.Vic20ViewModel", "pack://application:,,,/WpfApp4.Modules.Vic20;component/Resources/Vic20Templates.xaml", "nav.vic20"),
         ("plus4", "Commodore Plus/4", @"WpfApp4.Modules.Plus4\WpfApp4.Modules.Plus4.dll", 68, "Nav_Plus4", "\uE756", "WpfApp4.ViewModels.Plus4ViewModel", "pack://application:,,,/WpfApp4.Modules.Plus4;component/Resources/Plus4Templates.xaml", "nav.plus4"),
@@ -123,7 +124,7 @@ public sealed class ModuleLoaderTests : IDisposable
     }
 
     [Fact]
-    public void LoadModules_WhenAllFourModulesEnabled_LoadsAllInOrderAndRegistersServicesNavigationResourcesAndCommands()
+    public void LoadModules_WhenConfiguredModulesEnabled_LoadsAllInOrderAndRegistersServicesNavigationResourcesAndCommands()
     {
         foreach (var spec in ExpectedModules)
         {
@@ -300,7 +301,7 @@ public sealed class ModuleLoaderTests : IDisposable
     }
 
     [Fact]
-    public void LoadModules_WithAutoDiscovery_DiscoversAllFourPageModulesRecursively()
+    public void LoadModules_WithAutoDiscovery_DiscoversAllPageModulesRecursively()
     {
         foreach (var spec in ExpectedModules)
         {
@@ -318,6 +319,6 @@ public sealed class ModuleLoaderTests : IDisposable
         ModuleCatalog catalog = ModuleLoader.LoadModules(configuration, NullLogger.Instance, AppContext.BaseDirectory);
 
         Assert.Equal(ExpectedModules.Length, catalog.LoadedModules.Count);
-        Assert.Equal(["home", "workspace", "diagnostics", "emulator", "amstrad", "msx", "raster-display", "zxspectrum", "kaypro", "atari800", "console6502", "console68000", "sinclairql", "macintosh", "apple1", "cpm", "trs80", "vic20", "plus4", "pet", "media", "terminal", "pc", "chipdemos", "configurator", "music", "serial-devices", "settings"], catalog.LoadedModules.Select(m => m.Id));
+        Assert.Equal(["home", "workspace", "diagnostics", "emulator", "amstrad", "msx", "raster-display", "zxspectrum", "kaypro", "atari800", "console6502", "console68000", "apple1", "atarist", "sinclairql", "cpm", "macintosh", "trs80", "vic20", "plus4", "pet", "media", "terminal", "pc", "chipdemos", "configurator", "music", "serial-devices", "settings"], catalog.LoadedModules.Select(m => m.Id));
     }
 }

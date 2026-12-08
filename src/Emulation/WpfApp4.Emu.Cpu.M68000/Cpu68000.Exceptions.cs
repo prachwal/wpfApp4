@@ -129,5 +129,6 @@ public sealed partial class Cpu68000
 
     internal void RaiseAddressError(uint address, bool write, M68kFunctionCode? functionCode = null)
         => RaiseExceptionFrame(3, true, address, write, functionCode);
-    internal void RaiseBusError() => RaiseExceptionFrame(2, true, 0, false);
+    internal void RaiseBusError(uint address, bool write, M68kFunctionCode functionCode)
+        => RaiseExceptionFrame(2, true, address, write, functionCode);
 }

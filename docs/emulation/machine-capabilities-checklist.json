@@ -963,6 +963,51 @@
       "platformSpecificTodo": [
         "Keyboard/text, joystick, SCC/mouse, VSYNC/CA1, IWM/floppy/media, SCSI and bootable system ROM support are absent. Audio samples are not connected to host playback/WAV. Video has no raster interrupt/overscan timing. Shared debugger addresses stop at 16 bits; Mac Plus is limited to 1 MiB RAM."
       ]
+    },
+    {
+      "machineId": "atarist",
+      "displayName": "Atari ST",
+      "module": "WpfApp4.Modules.AtariSt",
+      "cpu": "",
+      "video": "",
+      "audio": "",
+      "models": [
+        "st-520-pal",
+        "st-1040-pal",
+        "st-1040-mono"
+      ],
+      "mediaFormats": [
+        ".st",
+        ".msa"
+      ],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "partial",
+        "gamepadJoystickMapping": "implemented",
+        "winMmAudioWithUserSettings": "implemented",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "partial",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "implemented",
+        "monochromePhosphorFilter": "implemented",
+        "crtColorAdjustments": "implemented",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "partial"
+      },
+      "platformSpecificTodo": [
+        "Atari ST lacks ACSI, a complete IKBD key/command set, and host MIDI; Shifter and MFP are not cycle-exact.",
+        "IKBD keyboard supports basic ASCII letters, digits, space, return, backspace and tab; punctuation and full key matrix are not mapped.",
+        "Shared debugger contract uses 16-bit addresses and only exposes the low 64 KiB.",
+        "Boot smoke requires a local 192 KiB EmuTOS or TOS image and has not been run here."
+      ]
     }
   ],
   "futureMachinesFromWpfApp": [

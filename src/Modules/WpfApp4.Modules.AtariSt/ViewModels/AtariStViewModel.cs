@@ -1,0 +1,93 @@
+using System.IO;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.Win32;
+using WpfApp4.Configuration;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Modules.AtariSt.Services;
+using WpfApp4.Services;
+using WpfApp4.ViewModels;
+
+namespace WpfApp4.Modules.AtariSt;
+
+public sealed partial class AtariStViewModel : RasterMachineViewModel, IEmulatorJoystickController, IEmulatorPointerInput
+{
+    private readonly AtariStEmulatorSession _session;
+    private readonly ILocalizationService _localization;
+    private readonly IUserSettingsService _settings;
+    private readonly WinMmPcmPlayer _audioPlayer;
+    public AtariStViewModel(AtariStEmulatorSession session, IUserSettingsService settings, ILocalizationService localization)
+        : base(session, settings, localization, "atarist", "Nav_AtariSt", "000200")
+    {
+        _session = session; _localization = localization; _settings = settings;
+        _audioPlayer = new WinMmPcmPlayer(session.ReadAudioSamples, session.AudioSampleRate, "AtariST-Audio");
+        _settings.SettingsChanged += OnSettingsChanged;
+        UpdateAudioSettings(_settings.Current);
+    }
+    public override string StateFileExtension => ".atari-state";
+    public override string InputLabel => Loc.GetString("AtariSt_InputLabel");
+    public bool HasRom => _session.HasRom;
+    public bool IsDiskInserted => _session.MountedDiskPath is not null;
+    public string DiskName => _session.MountedDiskPath is { } path ? Path.GetFileName(path) : Loc.GetString("AtariSt_NoDisk");
+    public string? MediaError => _session.LastError == MediaInUseException.MessageKey && _session.MountedDiskPath is { } path
+        ? MediaInUseException.Describe(_session.LastError, path, _localization)
+        : _session.LastError;
+    public IReadOnlyList<int> JoystickPorts { get; } = [0, 1];
+    public string? JoystickUnavailableReason => null;
+    protected override IWavRecordingSession? WavSession => _session;
+    protected override void StartAudio() => _audioPlayer.Start();
+    protected override void StopAudio() => _audioPlayer.Stop();
+    protected override void SetAudioPaused(bool paused) => _audioPlayer.SetPaused(paused);
+    public override bool InsertDisk(string filePath, int driveIndex = 0)
+    {
+        bool result = driveIndex == 0 && _session.InsertDisk(filePath);
+        OnPropertyChanged(nameof(IsDiskInserted)); OnPropertyChanged(nameof(DiskName)); OnPropertyChanged(nameof(MediaError));
+        return result;
+    }
+    public override bool EjectDisk(int driveIndex = 0)
+    {
+        bool result = driveIndex == 0 && _session.EjectDisk();
+        OnPropertyChanged(nameof(IsDiskInserted)); OnPropertyChanged(nameof(DiskName)); OnPropertyChanged(nameof(MediaError));
+        return result;
+    }
+
+    public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire)
+    {
+        if (port is < 0 or > 1) return false;
+        JoystickButtons state = (up ? JoystickButtons.Up : 0) | (down ? JoystickButtons.Down : 0)
+            | (left ? JoystickButtons.Left : 0) | (right ? JoystickButtons.Right : 0) | (fire ? JoystickButtons.Fire : 0);
+        _session.SetJoystick(port, state); return true;
+    }
+    public bool SetMouse(int deltaX, int deltaY, bool leftButton) => _session.SetMouse(deltaX, deltaY, leftButton);
+    public bool SetLightPen(int x, int y, bool pressed) => false;
+
+    [RelayCommand]
+    private void InsertDisk()
+    {
+        OpenFileDialog dialog = new()
+        {
+            Title = _localization.GetString("AtariSt_DiskBrowseTitle"),
+            Filter = _localization.GetString("AtariSt_DiskFilter"),
+            CheckFileExists = true
+        };
+        if (FileDialogs.Show(dialog)) InsertDisk(dialog.FileName);
+    }
+
+    [RelayCommand]
+    private void EjectDisk()
+    {
+        _session.EjectDisk();
+        OnPropertyChanged(nameof(IsDiskInserted));
+        OnPropertyChanged(nameof(DiskName));
+        OnPropertyChanged(nameof(MediaError));
+    }
+
+    private void OnSettingsChanged(object? sender, UserSettings settings) => UpdateAudioSettings(settings);
+    private void UpdateAudioSettings(UserSettings settings) => _audioPlayer.UpdateSettings(settings.AudioDeviceId, settings.AudioVolumePercent, settings.AudioMuted);
+    protected override void OnDisposing()
+    {
+        _session.StopWavRecording();
+        _audioPlayer.Dispose();
+        _settings.SettingsChanged -= OnSettingsChanged;
+        base.OnDisposing();
+    }
+}

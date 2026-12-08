@@ -171,9 +171,7 @@ public sealed partial class Cpu68000
             else
             {
                 SetStatusRegister(_instructionIrc);
-                _pc = _instructionPc;
-                _ird = opcode;
-                _irc = _instructionIrc;
+                SetPcAndPrefetch((_instructionPc + 4) & 0x00FF_FFFF);
                 _halted = true;
                 cycles = 4;
             }

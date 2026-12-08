@@ -86,6 +86,92 @@ public sealed class Cpu68000FoundationTests
         Assert.Equal(0x00001235u, (uint)(bus.Memory[0x0FF4] << 24 | bus.Memory[0x0FF5] << 16 | bus.Memory[0x0FF6] << 8 | bus.Memory[0x0FF7]));
     }
 
+    [Fact]
+    public void BusErrorFramePreservesAddressDirectionAndFunctionCode()
+    {
+        var bus = new FaultBus();
+        bus.WriteLong(0, 0x1000);
+        bus.WriteLong(4, 0x200);
+        bus.WriteLong(8, 0x300);
+        var cpu = new Cpu68000(bus);
+
+        bus.FaultNextAccess = true;
+        _ = cpu.ReadByte(0x123456, M68kFunctionCode.UserData);
+
+        Assert.Equal(0x300u, cpu.ProgramCounter);
+        Assert.Equal(0x0FF2L, cpu.GetRegister("SP"));
+        Assert.Equal(0x00123456u, ReadLong(bus.Memory, 0x0FF4));
+        Assert.Equal((byte)0x11, bus.Memory[0x0FF3]); // read cycle, User Data FC
+
+        bus.WriteLong(8, 0x300);
+        cpu.Reset();
+        bus.FaultNextAccess = true;
+        cpu.WriteByte(0x654321, 0xAA, M68kFunctionCode.UserProgram);
+
+        Assert.Equal(0x00654321u, ReadLong(bus.Memory, 0x0FF4));
+        Assert.Equal((byte)0x02, bus.Memory[0x0FF3]); // write cycle, User Program FC
+    }
+
+    [Fact]
+    public void MaskedInterruptWaitsThenAcknowledgesVectorAndWakesStop()
+    {
+        var bus = new FaultBus();
+        bus.WriteLong(0, 0x1000);
+        bus.WriteLong(4, 0x200);
+        bus.WriteLong(0x64, 0x300); // level 1 autovector
+        bus.WriteWord(0x200, 0x4E72); // STOP #$2000
+        bus.WriteWord(0x202, 0x2100);
+        bus.WriteWord(0x204, 0x4E71); // next instruction
+        var cpu = new Cpu68000(bus);
+
+        Assert.Equal(4, cpu.Step().Cycles);
+        Assert.True(cpu.Halted);
+        Assert.Equal(0x204u, cpu.ProgramCounter);
+        cpu.SetInterruptLevel(1);
+        Assert.Equal(4, cpu.Step().Cycles); // STOP still advances clocks while masked
+
+        cpu.SetRegister("SR", 0x2000); // level 1 is now unmasked
+        var result = cpu.Step();
+
+        Assert.Equal(44, result.Cycles);
+        Assert.False(cpu.Halted);
+        Assert.Equal(0x300u, cpu.ProgramCounter);
+        Assert.Equal(1, bus.LastAcknowledgedLevel);
+        Assert.Equal(0x2100L, cpu.GetRegister("SR"));
+        Assert.Equal(0x204u, ReadLong(bus.Memory, 0x0FFC));
+    }
+
+    private static uint ReadLong(byte[] memory, int address) =>
+        (uint)(memory[address] << 24 | memory[address + 1] << 16 | memory[address + 2] << 8 | memory[address + 3]);
+
+    private sealed class FaultBus : IM68kBus
+    {
+        public readonly byte[] Memory = new byte[1 << 24];
+        public bool FaultNextAccess;
+        public int LastAcknowledgedLevel;
+        private bool _busError;
+
+        public byte Read(uint address) => Memory[address];
+        public void Write(uint address, byte value) => Memory[address] = value;
+        public byte ReadByte(uint address, M68kFunctionCode functionCode)
+        {
+            if (FaultNextAccess) { FaultNextAccess = false; _busError = true; return 0; }
+            return Memory[address];
+        }
+        public void WriteByte(uint address, byte value, M68kFunctionCode functionCode)
+        {
+            if (FaultNextAccess) { FaultNextAccess = false; _busError = true; return; }
+            Memory[address] = value;
+        }
+        public ushort ReadWordBigEndian(uint address, M68kFunctionCode functionCode) => (ushort)((Memory[address] << 8) | Memory[address + 1]);
+        public void WriteWordBigEndian(uint address, ushort value, M68kFunctionCode functionCode) { WriteByte(address, (byte)(value >> 8), functionCode); WriteByte(address + 1, (byte)value, functionCode); }
+        public byte AcknowledgeInterrupt(int level) { LastAcknowledgedLevel = level; return 0xFF; }
+        public bool ConsumeBusError() { var pending = _busError; _busError = false; return pending; }
+        public void WriteLong(int address, uint value)
+        { WriteWord((uint)address, (ushort)(value >> 16)); WriteWord((uint)address + 2, (ushort)value); }
+        public void WriteWord(uint address, ushort value) { Memory[address] = (byte)(value >> 8); Memory[address + 1] = (byte)value; }
+    }
+
     private sealed class TestBus : IBus
     {
         public readonly byte[] Memory = new byte[1 << 20];

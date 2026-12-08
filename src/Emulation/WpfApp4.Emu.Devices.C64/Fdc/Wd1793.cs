@@ -2,6 +2,12 @@ using WpfApp4.Emu.Abstractions;
 
 namespace WpfApp4.Emu.Devices.Fdc;
 
+public sealed record Wd1793Snapshot(byte Status, byte Track, byte Sector, byte Data, byte Command, int Drive, int Side,
+    int TransferIndex, int TargetTrack, int TargetHeadTrack, long CyclesRemaining, byte[]? Transfer, bool Writing,
+    bool TransferStarted, bool LastStepIn, bool HeadLoaded, bool Type2Status, bool MotorOn, byte ForceInterruptConditions,
+    long IndexPhaseCycles, long Clock, bool InterruptRequest, int[] HeadTracks,
+    long[] LastBusyClock, bool[] LastBusyWrite);
+
 public sealed class Wd1793 : IPortMapped, IFloppyController
 {
     private const byte Busy = 0x01, DataRequest = 0x02, Index = 0x02, LostData = 0x04, TrackZero = 0x04, RecordNotFoundOrSeekError = 0x10, HeadLoadedOrWriteFault = 0x20, WriteProtect = 0x40, NotReady = 0x80;
@@ -54,6 +60,30 @@ public sealed class Wd1793 : IPortMapped, IFloppyController
 
     public string Name => "WD1793";
     public bool InterruptRequest { get; private set; }
+    /// <summary>Cycles until the next command/byte event, used by byte-DMA adapters that must service DRQ at its edge.</summary>
+    public long CyclesUntilEvent => _cyclesRemaining > 0 ? _cyclesRemaining : long.MaxValue;
+    public Wd1793Snapshot CaptureState() => new(_status, _track, _sector, _data, _command, _drive, _side,
+        _transferIndex, _targetTrack, _targetHeadTrack, _cyclesRemaining, _transfer is null ? null : (byte[])_transfer.Clone(),
+        _writing, _transferStarted, _lastStepIn, _headLoaded, _type2Status, _motorOn, _forceInterruptConditions,
+        _indexPhaseCycles, _clock, InterruptRequest, (int[])_headTracks.Clone(),
+        (long[])_lastBusyClock.Clone(), (bool[])_lastBusyWrite.Clone());
+
+    public void RestoreState(Wd1793Snapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (snapshot.HeadTracks.Length != 4 || snapshot.LastBusyClock.Length != 4 || snapshot.LastBusyWrite.Length != 4)
+            throw new ArgumentException("Invalid WD1793 snapshot.", nameof(snapshot));
+        _status = snapshot.Status; _track = snapshot.Track; _sector = snapshot.Sector; _data = snapshot.Data; _command = snapshot.Command;
+        _drive = snapshot.Drive; _side = snapshot.Side; _transferIndex = snapshot.TransferIndex; _targetTrack = snapshot.TargetTrack;
+        _targetHeadTrack = snapshot.TargetHeadTrack; _cyclesRemaining = snapshot.CyclesRemaining;
+        _transfer = snapshot.Transfer is null ? null : (byte[])snapshot.Transfer.Clone(); _writing = snapshot.Writing;
+        _transferStarted = snapshot.TransferStarted; _lastStepIn = snapshot.LastStepIn; _headLoaded = snapshot.HeadLoaded;
+        _type2Status = snapshot.Type2Status; _motorOn = snapshot.MotorOn; _forceInterruptConditions = snapshot.ForceInterruptConditions;
+        _indexPhaseCycles = snapshot.IndexPhaseCycles; _clock = snapshot.Clock; InterruptRequest = snapshot.InterruptRequest;
+        Array.Copy(snapshot.HeadTracks, _headTracks, 4);
+        Array.Copy(snapshot.LastBusyClock, _lastBusyClock, 4); Array.Copy(snapshot.LastBusyWrite, _lastBusyWrite, 4);
+        _pendingMedia.Clear();
+    }
     public bool Drq => (_status & DataRequest) != 0;
     public bool MotorOn
     {

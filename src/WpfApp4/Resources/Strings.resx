@@ -3026,4 +3026,16 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Macintosh_Profile_128K" xml:space="preserve"><value>Macintosh 128K</value></data>
   <data name="Macintosh_Profile_512K" xml:space="preserve"><value>Macintosh 512K</value></data>
   <data name="Macintosh_Profile_Plus" xml:space="preserve"><value>Macintosh Plus (1 MiB RAM)</value></data>
+  <data name="Nav_AtariSt" xml:space="preserve"><value>Atari ST</value></data>
+  <data name="AtariSt_Profile_520Pal" xml:space="preserve"><value>Atari 520ST PAL (512 KiB)</value></data>
+  <data name="AtariSt_Profile_1040Pal" xml:space="preserve"><value>Atari 1040ST PAL (1 MiB)</value></data>
+  <data name="AtariSt_Profile_1040Mono" xml:space="preserve"><value>Atari 1040ST monochrome (1 MiB)</value></data>
+  <data name="AtariSt_InputLabel" xml:space="preserve"><value>Keyboard text (IKBD)</value></data>
+  <data name="AtariSt_MediaHeader" xml:space="preserve"><value>Floppy disk</value></data>
+  <data name="AtariSt_NoDisk" xml:space="preserve"><value>No disk inserted</value></data>
+  <data name="AtariSt_InsertDisk" xml:space="preserve"><value>Insert disk…</value></data>
+  <data name="AtariSt_EjectDisk" xml:space="preserve"><value>Eject</value></data>
+  <data name="AtariSt_DiskBrowseTitle" xml:space="preserve"><value>Insert Atari ST floppy image</value></data>
+  <data name="AtariSt_DiskFilter" xml:space="preserve"><value>Atari ST disk images (*.st;*.msa)|*.st;*.msa|All files (*.*)|*.*</value></data>
+  <data name="AtariSt_RomMissing" xml:space="preserve"><value>TOS 1.04 ROM not found. Place a legally obtained 192 KiB image at roms/atarist/tos104.img.</value></data>
 </root>

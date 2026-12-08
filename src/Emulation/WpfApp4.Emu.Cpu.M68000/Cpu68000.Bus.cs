@@ -19,17 +19,19 @@ public sealed partial class Cpu68000
     internal byte ReadByte(uint address, M68kFunctionCode? functionCode = null)
     {
         address &= 0x00FF_FFFF;
-        var value = _m68kBus is not null ? _m68kBus.ReadByte(address, functionCode ?? CurrentDataFunctionCode) : _bus.Read(address);
-        CheckBusError();
+        var fc = functionCode ?? CurrentDataFunctionCode;
+        var value = _m68kBus is not null ? _m68kBus.ReadByte(address, fc) : _bus.Read(address);
+        CheckBusError(address, false, fc);
         return value;
     }
 
     internal void WriteByte(uint address, byte value, M68kFunctionCode? functionCode = null)
     {
         address &= 0x00FF_FFFF;
-        if (_m68kBus is not null) _m68kBus.WriteByte(address, value, functionCode ?? CurrentDataFunctionCode);
+        var fc = functionCode ?? CurrentDataFunctionCode;
+        if (_m68kBus is not null) _m68kBus.WriteByte(address, value, fc);
         else _bus.Write(address, value);
-        CheckBusError();
+        CheckBusError(address, true, fc);
     }
 
     internal ushort ReadWord(uint address, M68kFunctionCode? functionCode = null)
@@ -37,12 +39,13 @@ public sealed partial class Cpu68000
         var logicalAddress = address;
         address &= 0x00FF_FFFF;
         if ((address & 1) != 0) { RaiseAddressError(logicalAddress, false, functionCode ?? CurrentDataFunctionCode); return 0; }
+        var fc = functionCode ?? CurrentDataFunctionCode;
         ushort value;
         if (_bus is IDirectBigEndianRamBus direct && address + 1 < direct.DirectRamEnd && address + 1 < direct.DirectRam.Length)
             value = BinaryPrimitives.ReadUInt16BigEndian(direct.DirectRam.AsSpan((int)address, 2));
-        else if (_m68kBus is not null) value = _m68kBus.ReadWordBigEndian(address, functionCode ?? CurrentDataFunctionCode);
+        else if (_m68kBus is not null) value = _m68kBus.ReadWordBigEndian(address, fc);
         else value = (ushort)((_bus.Read(address) << 8) | _bus.Read((address + 1) & 0x00FF_FFFF));
-        CheckBusError();
+        CheckBusError(address, false, fc);
         return value;
     }
 
@@ -51,11 +54,12 @@ public sealed partial class Cpu68000
         var logicalAddress = address;
         address &= 0x00FF_FFFF;
         if ((address & 1) != 0) { RaiseAddressError(logicalAddress, true, functionCode ?? CurrentDataFunctionCode); return; }
+        var fc = functionCode ?? CurrentDataFunctionCode;
         if (_bus is IDirectBigEndianRamBus direct && address + 1 < direct.DirectRamEnd && address + 1 < direct.DirectRam.Length)
             BinaryPrimitives.WriteUInt16BigEndian(direct.DirectRam.AsSpan((int)address, 2), value);
-        else if (_m68kBus is not null) _m68kBus.WriteWordBigEndian(address, value, functionCode ?? CurrentDataFunctionCode);
+        else if (_m68kBus is not null) _m68kBus.WriteWordBigEndian(address, value, fc);
         else { _bus.Write(address, (byte)(value >> 8)); _bus.Write((address + 1) & 0x00FF_FFFF, (byte)value); }
-        CheckBusError();
+        CheckBusError(address, true, fc);
     }
 
     internal uint ReadLong(uint address, M68kFunctionCode? functionCode = null)
@@ -93,8 +97,8 @@ public sealed partial class Cpu68000
     }
 
 
-    private void CheckBusError()
+    private void CheckBusError(uint address, bool write, M68kFunctionCode functionCode)
     {
-        if (_m68kBus?.ConsumeBusError() == true) RaiseBusError();
+        if (_m68kBus?.ConsumeBusError() == true) RaiseBusError(address, write, functionCode);
     }
 }
