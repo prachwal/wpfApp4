@@ -1576,7 +1576,17 @@
   <data name="Emulator_FileErrorFormat" xml:space="preserve">
     <value>Cannot use the file {0}.</value>
   </data>
-  <data name="Console6502_InputLabel" xml:space="preserve">
+  <data name="Console68000_ProgramFilter" xml:space="preserve"><value>Binary program (*.bin)|*.bin</value></data>
+  <data name="Console68000_ProgramDoesNotFit" xml:space="preserve"><value>Program does not fit in RAM.</value></data>
+  <data name="Console68000_LoadAddressLabel" xml:space="preserve"><value>Load address (hex):</value></data>
+  <data name="Console68000_StartAddressLabel" xml:space="preserve"><value>Start address (optional):</value></data>
+  <data name="Console68000_ProgramLoadedFormat" xml:space="preserve"><value>Loaded {0} at ${1}.</value></data>
+  <data name="Console68000_InputLabel" xml:space="preserve"><value>Console input:</value></data>
+  <data name="Console68000_LoadProgramButton" xml:space="preserve"><value>Load BIN file</value></data>
+  <data name="Console68000_ProgramHeader" xml:space="preserve"><value>Binary program</value></data>
+  <data name="Console68000_ProgramHint" xml:space="preserve"><value>Load a raw .bin file into RAM.</value></data>
+  <data name="Console68000_BadAddress" xml:space="preserve"><value>Invalid hexadecimal address.</value></data>
+  <data name="Nav_Console68000" xml:space="preserve"><value>68000 Console</value></data>  <data name="Console6502_InputLabel" xml:space="preserve">
     <value>Console input:</value>
   </data>
   <data name="Console6502_ProgramFilter" xml:space="preserve">

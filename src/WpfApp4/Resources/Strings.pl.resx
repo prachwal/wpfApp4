@@ -1576,7 +1576,17 @@
   <data name="Emulator_FileErrorFormat" xml:space="preserve">
     <value>Nie można użyć pliku {0}.</value>
   </data>
-  <data name="Console6502_InputLabel" xml:space="preserve">
+  <data name="Console68000_ProgramFilter" xml:space="preserve"><value>Program binarny (*.bin)|*.bin</value></data>
+  <data name="Console68000_ProgramDoesNotFit" xml:space="preserve"><value>Program nie mieści się w RAM.</value></data>
+  <data name="Console68000_LoadAddressLabel" xml:space="preserve"><value>Adres ładowania (hex):</value></data>
+  <data name="Console68000_StartAddressLabel" xml:space="preserve"><value>Adres startu (opcjonalny):</value></data>
+  <data name="Console68000_ProgramLoadedFormat" xml:space="preserve"><value>Wczytano {0} pod adres ${1}.</value></data>
+  <data name="Console68000_InputLabel" xml:space="preserve"><value>Wejście konsoli:</value></data>
+  <data name="Console68000_LoadProgramButton" xml:space="preserve"><value>Wczytaj plik BIN</value></data>
+  <data name="Console68000_ProgramHeader" xml:space="preserve"><value>Program binarny</value></data>
+  <data name="Console68000_ProgramHint" xml:space="preserve"><value>Wczytaj surowy plik .bin do pamięci RAM.</value></data>
+  <data name="Console68000_BadAddress" xml:space="preserve"><value>Nieprawidłowy adres hex.</value></data>
+  <data name="Nav_Console68000" xml:space="preserve"><value>Konsola 68000</value></data>  <data name="Console6502_InputLabel" xml:space="preserve">
     <value>Wejście konsoli:</value>
   </data>
   <data name="Console6502_ProgramFilter" xml:space="preserve">

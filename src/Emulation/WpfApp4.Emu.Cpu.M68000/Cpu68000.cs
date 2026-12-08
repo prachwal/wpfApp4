@@ -122,7 +122,7 @@ public sealed partial class Cpu68000 : IDebuggableCpu, IInterruptible, ICpuBatch
         var key = name.ToUpperInvariant();
         switch (key)
         {
-            case "PC": _pc = (uint)value & 0x00FF_FFFF; break;
+            case "PC": SetPcAndPrefetch((uint)value & 0x00FF_FFFF); break;
             case "SR": SetStatusRegister((ushort)value); break;
             case "CCR": _sr = (ushort)((_sr & 0xFFE0) | ((ushort)value & 0x1F)); break;
             case "USP": _usp = (uint)value; if (!Supervisor) _dataAddress[15] = _usp; break;

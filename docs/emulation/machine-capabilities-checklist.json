@@ -835,6 +835,49 @@
         "ATAPI CD-ROM (T16 etap 3, docs/emulation/atapi-cdrom.md): napęd na drugim kanale IDE (170h, 376h, IRQ 15) tylko na Generic PC 386 i tylko gdy konfiguracja ma cdrom-image na cd0 (profil pc386-vga go nie ma: machine_configure attach cd0 cdrom-image i apply; preset generic-pc-386 ma). Obraz .iso albo surowy .bin MODE1/2352 lub MODE2 forma 1, tylko do odczytu, wymiana przez emulator_media cdrom_insert/cdrom_eject i przycisk w panelu; ten sam plik może być w kilku maszynach (MediaLocks, slot cd0, bez zapisu). Sprawdzone na prawdziwym BIOS-ie Bochs: wykrycie napędu, rozruch El Torito z msdos622.iso do menu MS-DOS 6.22 (test lokalny, pomijany bez ROM-u i obrazu). Brak: DMA (PACKET z bitem DMA kończy się ABRT), audio CD, READ CD, GET CONFIGURATION, wiele sesji i ścieżek, czas operacji. Nie sprawdzone w działającej aplikacji przez MCP, jeśli nie opisano inaczej w docs/import/t16-pc386.md.",
         "NE2000 (T16 etap 4, docs/emulation/ne2000.md): karta DP8390 na AtBus tylko w Generic PC 386 i tylko gdy konfiguracja ma kartę ne2000 (port 300h-360h i IRQ 3/9/10/11/12 ze zworek, MAC z załącznika lan; preset generic-pc-386 ma ją, profil pc386-vga nie). Backendy (etap 5): net-none (ramki gościa odrzucane), net-hub (wirtualny przełącznik L2 w pamięci między kopiami) i net-slirp (własny SLIRP 10.0.2.0/24, TCP/UDP/ICMP echo na hosta przez HostNetworkGate); hub i SLIRP są kablem donikąd, dopóki użytkownik nie zaznaczy w panelu pola Allow network connections (per kopia, po każdym starcie/resecie wyłączone, MCP tylko czyta consent). Loopback i sieci prywatne zablokowane, odblokowanie tylko ustawieniami Network:AllowLocalTargets/AllowPrivateTargets. Stan tylko do odczytu w polu network odpowiedzi emulator_control (backend, requestedBackend, consent, allowLocalTargets, allowPrivateTargets, host z licznikami i odmowami, port, IRQ, MAC, liczniki ramek). Sprawdzone testami: rejestry, PROM, zdalne DMA bajtami i słowami, pierścień odbiorczy i przepełnienie, filtr adresów, pętla wewnętrzna, IRQ przez kaskadę PIC, REP INSW z 386. Brak: sprawdzenie huba i SLIRP w działającej aplikacji przez MCP i prawdziwym programem gościa (testy: ramki budowane w teście, serwer na pętli), IPv6 i przekierowanie portów (świadomie pominięte), czas operacji, błędy CRC i kolizje, test ze sterownikiem DOS (packet driver) i sprawdzenie w działającej aplikacji przez MCP; zgodność z arkuszem DP8390D sprawdzona z opisu rejestrów, nie z dokumentem. Preset generic-pc-386 startuje w całości: zworki Sound Blastera (port 220h/240h, IRQ 2/3/5/7, DMA 0/1/3) mapują się na AtBus (płyty AT i 386; IRQ 2 = IRQ 9), na płycie XT zostają luką jumpers."
       ]
+    },
+    {
+      "machineId": "console68000",
+      "displayName": "68000 Console",
+      "module": "WpfApp4.Modules.Console68000",
+      "cpu": "Motorola MC68000",
+      "video": "",
+      "audio": "",
+      "models": [
+        "console68000-4mhz",
+        "console68000-8mhz",
+        "console68000-16mhz"
+      ],
+      "mediaFormats": [
+        ".bin"
+      ],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "n/a",
+        "keyboardAndCommandBar": "implemented",
+        "gamepadJoystickMapping": "n/a",
+        "winMmAudioWithUserSettings": "n/a",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "n/a",
+        "monochromePhosphorFilter": "n/a",
+        "crtColorAdjustments": "n/a",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "partial"
+      },
+      "platformSpecificTodo": [
+          "Monitor D/G/M/? działa tylko na stałym zakresie/adresie $001000; brak parsera adresów i zapisu wartości hex.",
+          "Rejestr $FF0006 przechowuje maskę, ale wejście nie zgłasza jeszcze IRQ poziomu 1.",
+        "Wspólny debugger UI adresuje dolne 64 KiB; CPU i RAM mają przestrzeń 24-bitową."
+      ]
     }
   ],
   "futureMachinesFromWpfApp": [
