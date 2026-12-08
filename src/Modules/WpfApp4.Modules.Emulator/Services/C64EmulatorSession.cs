@@ -3,6 +3,7 @@ using System.IO;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Serial;
 using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Cpu.Mos6502;
 using WpfApp4.Emu.Devices;
 using WpfApp4.Emu.Devices.Cassette;
 using WpfApp4.Emu.Devices.Fdc;
@@ -1024,7 +1025,7 @@ public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWav
 
         usingRealRoms = false;
         romSource = "Built-in Test ROM";
-        return C64Machine.CreateTestRoms();
+        return C64CycleMachine.CreateTestRoms();
     }
 
     private static IEnumerable<C64RomSetProfile> GetRomSetCandidates(C64RomSetProfile preferred)

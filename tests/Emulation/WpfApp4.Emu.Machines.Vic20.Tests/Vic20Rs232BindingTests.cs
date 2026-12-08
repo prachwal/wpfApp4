@@ -25,7 +25,7 @@ public sealed class Vic20Rs232BindingTests
     }
 
     [Fact]
-    public void HostByteIsClockedOntoPb0AndPulsesCb1()
+    public void HostByteIsClockedOntoPb0AndCb1()
     {
         var built = CreateMachine();
         var bus = Assert.IsType<Vic20Bus>(built.Machine.Bus);
@@ -39,13 +39,16 @@ public sealed class Vic20Rs232BindingTests
         binding.Advance(0);
         Assert.Equal(0, port.PortBPins & 0x01);
         Assert.False(port.Flag2PinHigh);
+        Assert.NotEqual(0, bus.Via1.Peek(13) & 0x10);
 
         binding.Advance(1);
-        Assert.True(port.Flag2PinHigh);
+        Assert.False(port.Flag2PinHigh);
         binding.Advance(6);
         Assert.Equal(0, port.PortBPins & 0x01);
+        Assert.False(port.Flag2PinHigh);
         binding.Advance(1);
         Assert.NotEqual(0, port.PortBPins & 0x01);
+        Assert.True(port.Flag2PinHigh);
     }
 
     [Fact]

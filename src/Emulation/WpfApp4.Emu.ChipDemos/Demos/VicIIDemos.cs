@@ -1,20 +1,21 @@
 using WpfApp4.Emu.Abstractions;
-using WpfApp4.Emu.Devices.VicII;
+using WpfApp4.Emu.ChipDemos.Tools;
+using WpfApp4.Emu.Chips.C64.VicII;
 
 namespace WpfApp4.Emu.ChipDemos.Demos;
 
 /// <summary>Pokazuje raster IRQ, bad lines i zmianę koloru ramki układu VIC-II.</summary>
 public sealed class VicIIRasterDemo : ChipDemo
 {
-    private static readonly uint[] Palette = [0xFF000000,0xFFFFFFFF,0xFF813338,0xFF75CEC8,0xFF8E3C97,0xFF56AC4D,0xFF2E2C9B,0xFFEDF171,0xFF8E5029,0xFF553800,0xFFC46C71,0xFF4A4A4A,0xFF7B7B7B,0xFFA9FF9F,0xFF706DEB,0xFFB2B2B2];
+    private static ReadOnlySpan<uint> Palette => CycleVicIIHost.DefaultPalette;
     private byte[] _memory = new byte[0x4000];
     private byte[] _color = new byte[0x400];
-    private VicII _vic = new(_ => 0, _ => 0);
+    private CycleVicIIHost _vic = new(_ => 0, _ => 0);
     private int _nextLine;
     private int _irqCount;
     private bool _lastBa;
-    private int CyclesPerLine => Values["region"] == 0 ? VicII.CyclesPerLine : VicII.NtscCyclesPerLine;
-    private int RasterLines => Values["region"] == 0 ? VicII.PalRasterLines : VicII.NtscRasterLines;
+    private int CyclesPerLine => Values["region"] == 0 ? C64VicIITimingProfile.Pal6569.CyclesPerLine : C64VicIITimingProfile.Ntsc6567R8.CyclesPerLine;
+    private int RasterLines => Values["region"] == 0 ? C64VicIITimingProfile.Pal6569.LinesPerFrame : C64VicIITimingProfile.Ntsc6567R8.LinesPerFrame;
     public override string Id => "vic2.raster";
     public override string Chip => "VIC-II";
     public override string Group => "Commodore";
@@ -34,15 +35,9 @@ public sealed class VicIIRasterDemo : ChipDemo
 
     protected override void OnStep(long cycles)
     {
-        var remaining = cycles;
-        while (remaining > 0)
+        for (long i = 0; i < cycles; i++)
         {
-            var rasterCycle = _vic.RasterCycle;
-            var nextBoundary = rasterCycle < 11 ? 11 : rasterCycle < 54 ? 54 : CyclesPerLine;
-            var step = (int)Math.Min(remaining, nextBoundary - rasterCycle);
-            if (step == 0) step = 1;
-            _vic.Advance(step);
-            remaining -= step;
+            _vic.Advance(1);
             var ba = _vic.BaLow;
             if (ba != _lastBa) { Record("BA", ba ? "LOW" : "HIGH"); Trace("BA", TraceKind.Digital, ClockHz, ba ? 0 : 1); _lastBa = ba; }
             if (_vic.Irq) HandleRasterIrq();
@@ -56,14 +51,13 @@ public sealed class VicIIRasterDemo : ChipDemo
         foreach (var raster in new[] { 0, 100, 255, 300 })
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var region = VicIIRegion.Pal;
-            var vic = CreateVic(region, 3);
+            var vic = CreateVic(ntsc: false, 3);
             SetRasterCompare(vic, raster);
             vic.Write(0x1A, 1);
             var irqLines = new List<int>();
-            for (var line = 0; line < VicII.PalRasterLines * 2; line++)
+            for (var cycle = 0; cycle < C64VicIITimingProfile.Pal6569.TotalCyclesPerFrame * 2; cycle++)
             {
-                vic.Advance(VicII.CyclesPerLine);
+                vic.Advance(1);
                 if (!vic.Irq) continue;
                 irqLines.Add(vic.RasterLine);
                 vic.Write(0x19, 1);
@@ -71,37 +65,37 @@ public sealed class VicIIRasterDemo : ChipDemo
             yield return DemoCheck.True($"Raster IRQ w linii {raster}, 2 ramki", irqLines.SequenceEqual([raster, raster]), $"{raster}, {raster}", string.Join(", ", irqLines));
         }
 
-        var palFrames = CountFrames(VicIIRegion.Pal, 985_248);
-        var ntscFrames = CountFrames(VicIIRegion.Ntsc, 1_022_727);
+        var palFrames = CountFrames(ntsc: false, 985_248);
+        var ntscFrames = CountFrames(ntsc: true, 1_022_727);
         yield return DemoCheck.True("Częstotliwość ramek PAL/NTSC", Math.Abs(palFrames - 50) <= 1 && Math.Abs(ntscFrames - 60) <= 1, "PAL 50 ±1, NTSC 60 ±1", $"PAL={palFrames}, NTSC={ntscFrames}");
 
-        var badLineVic = CreateVic(VicIIRegion.Pal, 3);
-        badLineVic.Advance(0x33L * VicII.CyclesPerLine);
+        var badLineVic = CreateVic(ntsc: false, 3);
+        badLineVic.Advance(0x33L * C64VicIITimingProfile.Pal6569.CyclesPerLine);
         var baCycles = 0;
-        for (var cycle = 0; cycle < VicII.CyclesPerLine; cycle++) { if (badLineVic.BaLow) baCycles++; badLineVic.Advance(1); }
+        for (var cycle = 0; cycle < C64VicIITimingProfile.Pal6569.CyclesPerLine; cycle++) { badLineVic.Advance(1); if (badLineVic.BaLow) baCycles++; }
         yield return DemoCheck.Equal("BA nisko przez 43 takty bad line", 43, baCycles);
 
-        var frameVic = CreateVic(VicIIRegion.Pal, 3);
+        var frameVic = CreateVic(ntsc: false, 3);
         var barColor = (int)values["barColor"];
         frameVic.Write(0x20, (byte)barColor);
-        for (var line = 0; line < VicII.PalRasterLines; line++) frameVic.Advance(VicII.CyclesPerLine);
-        var rasterPixelY = 36 + (101 - 0x33);
+        frameVic.Advance(C64VicIITimingProfile.Pal6569.TotalCyclesPerFrame);
+        var rasterPixelY = frameVic.BorderTop + (101 - 0x33);
         yield return DemoCheck.Equal("Kolor ramki w wierszu N+1", Palette[barColor], frameVic.FrameBuffer[rasterPixelY * frameVic.FrameWidth]);
-        frameVic.Write(0x1A, 1); frameVic.Write(0x12, 1); frameVic.Advance(VicII.CyclesPerLine);
+        frameVic.Write(0x1A, 1); frameVic.Write(0x12, 1); frameVic.Advance(C64VicIITimingProfile.Pal6569.CyclesPerLine + 1);
         var beforeClear = frameVic.Irq; frameVic.Write(0x19, 1);
         yield return DemoCheck.True("Zapis jedynki w D019 kasuje IRQ", beforeClear && !frameVic.Irq, "IRQ wyzerowane", $"IRQ={frameVic.Irq}");
 
         // Licznik linii: D012 to młodsze 8 bitów, D011 b7 to bit 8 (linia 300 = 0x12C -> D012=0x2C, b7=1).
-        var lineVic = CreateVic(VicIIRegion.Pal, 3);
-        lineVic.Advance(300L * VicII.CyclesPerLine);
+        var lineVic = CreateVic(ntsc: false, 3);
+        lineVic.Advance(300L * C64VicIITimingProfile.Pal6569.CyclesPerLine);
         var lineLow = lineVic.Read(0x12); var lineHigh = (lineVic.Read(0x11) & 0x80) != 0;
         yield return DemoCheck.True("Licznik linii: D012 i D011 b7 dla linii 300", lineLow == 0x2C && lineHigh, "D012=2C, D011 b7=1", $"D012={lineLow:X2}, b7={lineHigh}");
 
         // Ramka: 312 linii PAL, po ostatniej linii licznik klatek rośnie o 1 i raster wraca do 0.
-        var wrapVic = CreateVic(VicIIRegion.Pal, 3);
-        wrapVic.Advance(311L * VicII.CyclesPerLine); var beforeWrap = wrapVic.FrameCount;
-        wrapVic.Advance(VicII.CyclesPerLine);
-        yield return DemoCheck.True("Ramka PAL: 312 linii, licznik klatek +1", beforeWrap == 0 && wrapVic.FrameCount == 1 && wrapVic.RasterLine == 0, "klatka po 312 liniach, raster=0", $"przed={beforeWrap}, po={wrapVic.FrameCount}, linia={wrapVic.RasterLine}");
+        var wrapVic = CreateVic(ntsc: false, 3);
+        wrapVic.Advance(311L * C64VicIITimingProfile.Pal6569.CyclesPerLine); var beforeWrap = wrapVic.FrameCount;
+        wrapVic.Advance(C64VicIITimingProfile.Pal6569.CyclesPerLine);
+        yield return DemoCheck.True("Ramka PAL: 312 linii, licznik klatek +1", beforeWrap == 0 && wrapVic.FrameCount == 1 && wrapVic.RasterLine == 0, "klatka po 312 linii, raster=0", $"przed={beforeWrap}, po={wrapVic.FrameCount}, linia={wrapVic.RasterLine}");
     }
 
     protected override IReadOnlyList<RegisterView> ReadRegisters() => [new("D011",0x11,_vic.Read(0x11)),new("D012",0x12,_vic.Read(0x12)),new("D019",0x19,_vic.Read(0x19)),new("D01A",0x1A,_vic.Read(0x1A)),new("RASTER",0x12,(byte)_vic.RasterLine)];
@@ -114,7 +108,7 @@ public sealed class VicIIRasterDemo : ChipDemo
         Array.Fill(_color, (byte)1);
         Array.Fill(_memory, (byte)1, 0x400, 1000);
         Array.Fill(_memory, (byte)0xAA, 0x1008, 8);
-        _vic = CreateVic(Values["region"] == 0 ? VicIIRegion.Pal : VicIIRegion.Ntsc, (int)Values["yscroll"]);
+        _vic = CreateVic(Values["region"] != 0, (int)Values["yscroll"]);
         _irqCount = 0; _lastBa = false;
         _nextLine = (int)Values["rasterLine"];
         SetRasterCompare(_vic, _nextLine);
@@ -134,29 +128,30 @@ public sealed class VicIIRasterDemo : ChipDemo
         Trace("IRQ", TraceKind.Digital, ClockHz, 0);
     }
 
-    private VicII CreateVic(VicIIRegion region, int yscroll)
+    private CycleVicIIHost CreateVic(bool ntsc, int yscroll)
     {
         _memory[0x18] = _memory[0x19] = _memory[0x1A] = 0;
-        var vic = new VicII(address => _memory[address & 0x3FFF], address => _color[address & 0x3FF], region);
+        var vic = new CycleVicIIHost(address => _memory[address & 0x3FFF], address => _color[address & 0x3FF], ntsc);
         vic.Write(0x18, 0x14);
         vic.Write(0x11, (byte)(0x10 | yscroll));
+        vic.Write(0x16, 0x08);
         return vic;
     }
 
-    private static void SetRasterCompare(VicII vic, int line)
+    private static void SetRasterCompare(CycleVicIIHost vic, int line)
     {
         vic.Write(0x11, (byte)(0x10 | (line >= 256 ? 0x80 : 0) | (vic.Read(0x11) & 7)));
         vic.Write(0x12, (byte)line);
     }
 
-    private static int CountFrames(VicIIRegion region, long clockHz)
+    private static int CountFrames(bool ntsc, long clockHz)
     {
-        var cyclesPerLine = region == VicIIRegion.Pal ? VicII.CyclesPerLine : VicII.NtscCyclesPerLine;
-        var vic = new VicII(_ => 0, _ => 0, region);
+        var cyclesPerLine = ntsc ? C64VicIITimingProfile.Ntsc6567R8.CyclesPerLine : C64VicIITimingProfile.Pal6569.CyclesPerLine;
+        var vic = new CycleVicIIHost(_ => 0, _ => 0, ntsc);
         var frames = 0; long remaining = clockHz;
         while (remaining > 0)
         {
-            var step = Math.Min(remaining, cyclesPerLine - vic.RasterCycle);
+            var step = Math.Min(remaining, cyclesPerLine - vic.RasterCycle + 1);
             var previousLine = vic.RasterLine;
             vic.Advance(step); remaining -= step;
             if (vic.RasterLine < previousLine) frames++;
@@ -171,7 +166,7 @@ public sealed class VicIISpritesDemo : ChipDemo
     private const uint SpriteColor = 0xFF813338;
     private readonly byte[] _memory = new byte[0x4000];
     private readonly byte[] _color = new byte[0x400];
-    private VicII _vic = new(_ => 0, _ => 0);
+    private CycleVicIIHost _vic = new(_ => 0, _ => 0);
     private int _sprite0X = 100, _sprite0Y = 100, _sprite1X = 180, _sprite1Y = 100;
     public override string Id => "vic2.sprites";
     public override string Chip => "VIC-II";
@@ -213,19 +208,19 @@ public sealed class VicIISpritesDemo : ChipDemo
         cancellationToken.ThrowIfCancellationRequested();
         var vic=CreateVic(false); SetPosition(vic,0,100,100); vic.Write(0x15,1); RenderFrame(vic);
         var spritePixels=CountPixels(vic.FrameBuffer,SpriteColor);
-        var expectedX=108; var expectedY=86;
-        yield return DemoCheck.True("Sprite 0 renderuje 24×21 pikseli",spritePixels==504&&vic.FrameBuffer[expectedY*vic.FrameWidth+expectedX]==SpriteColor,"504 piksele od (108,86)",$"{spritePixels} pikseli, ({expectedX},{expectedY})={vic.FrameBuffer[expectedY*vic.FrameWidth+expectedX]:X8}");
+        var expectedX=108; var expectedY=vic.BorderTop+(101-0x33);
+        yield return DemoCheck.True("Sprite 0 renderuje 24×21 pikseli",spritePixels==504&&vic.FrameBuffer[expectedY*vic.FrameWidth+expectedX]==SpriteColor,$"504 piksele od ({expectedX},{expectedY})",$"{spritePixels} pikseli, ({expectedX},{expectedY})={vic.FrameBuffer[expectedY*vic.FrameWidth+expectedX]:X8}");
 
         vic=CreateVic(false); SetPosition(vic,0,100,100); SetPosition(vic,1,180,100); vic.Write(0x15,3); RenderFrame(vic);
         yield return DemoCheck.Equal("Oddzielne sprite'y nie kolidują",(byte)0,vic.Read(0x1E));
 
         vic=CreateVic(false); SetPosition(vic,0,100,100); SetPosition(vic,1,100,100); vic.Write(0x15,3); vic.Write(0x1A,4); RenderFrame(vic);
-        var collision=vic.Read(0x1E); var collisionIrq=(vic.Read(0x19)&4)!=0; var irq=vic.Irq; var cleared=vic.Read(0x1E)==0;
+        var irq=vic.Irq; var collision=vic.Read(0x1E); var collisionIrq=(vic.Read(0x19)&4)!=0; var cleared=vic.Read(0x1E)==0;
         yield return DemoCheck.True("Kolizja sprite-sprite i IRQ D019 b2",collision==3&&collisionIrq&&irq&&cleared,"D01E=03, IRQ=1, drugi odczyt=00",$"D01E={collision:X2}, D019 b2={collisionIrq}, IRQ={irq}, clear={cleared}");
 
         vic=CreateVic(true); SetPosition(vic,0,100,100); vic.Write(0x15,1); vic.Write(0x1A,2); RenderFrame(vic);
-        var background=vic.Read(0x1F); var backgroundIrq=(vic.Read(0x19)&2)!=0; var backgroundCleared=vic.Read(0x1F)==0;
-        yield return DemoCheck.True("Kolizja sprite-tło i IRQ D019 b1",(background&1)!=0&&backgroundIrq&&vic.Irq&&backgroundCleared,"D01F b0=1, IRQ=1, drugi odczyt=00",$"D01F={background:X2}, IRQ={backgroundIrq}, clear={backgroundCleared}");
+        var backgroundIrqLatch=vic.Irq; var background=vic.Read(0x1F); var backgroundIrq=(vic.Read(0x19)&2)!=0; var backgroundCleared=vic.Read(0x1F)==0;
+        yield return DemoCheck.True("Kolizja sprite-tło i IRQ D019 b1",(background&1)!=0&&backgroundIrq&&backgroundIrqLatch&&backgroundCleared,"D01F b0=1, IRQ=1, drugi odczyt=00",$"D01F={background:X2}, IRQ={backgroundIrq}, clear={backgroundCleared}");
 
         vic=CreateVic(true); SetPosition(vic,0,100,100); vic.Write(0x15,1); vic.Write(0x1B,1); RenderFrame(vic);
         var priorityPixel=vic.FrameBuffer[expectedY*vic.FrameWidth+expectedX];
@@ -240,10 +235,11 @@ public sealed class VicIISpritesDemo : ChipDemo
         vic=CreateVic(false); SetPosition(vic,0,100,100); vic.Write(0x1C,1); vic.Write(0x25,5); vic.Write(0x26,6); _memory[0x2000]=0x6C; _memory[0x2001]=0; _memory[0x2002]=0; vic.Write(0x15,1); RenderFrame(vic);
         yield return DemoCheck.True("Tryb multicolor używa trzech kolorów",vic.FrameBuffer[expectedY*vic.FrameWidth+108]==0xFF56AC4D&&vic.FrameBuffer[expectedY*vic.FrameWidth+110]==SpriteColor&&vic.FrameBuffer[expectedY*vic.FrameWidth+112]==0xFF2E2C9B,"D025/D027/D026 na kolejnych parach","sprawdzone piksele 0, 2 i 4");
 
-        // D017 b0: rozciągnięcie Y duszka 21 wierszy -> 42 linie rastra (linie 101..142 = wiersze ramki 86..127).
+        // D017 b0: rozciągnięcie Y duszka 21 wierszy -> 42 linie rastra (linie 101..142 = wiersze ramki expectedY..expectedY+41).
         vic=CreateVic(false); SetPosition(vic,0,100,100); vic.Write(0x15,1); vic.Write(0x17,1); RenderFrame(vic);
         var expandedPixels=CountPixels(vic.FrameBuffer,SpriteColor);
-        yield return DemoCheck.True("Rozciągnięcie Y podwaja wiersze duszka", expandedPixels==1008&&vic.FrameBuffer[127*vic.FrameWidth+expectedX]==SpriteColor&&vic.FrameBuffer[128*vic.FrameWidth+expectedX]!=SpriteColor, "24×42 = 1008 pikseli, ostatni wiersz 127, wiersz 128 wolny", $"{expandedPixels} pikseli");
+        var lastRow = expectedY + 41;
+        yield return DemoCheck.True("Rozciągnięcie Y podwaja wiersze duszka", expandedPixels==1008&&vic.FrameBuffer[lastRow*vic.FrameWidth+expectedX]==SpriteColor&&vic.FrameBuffer[(lastRow+1)*vic.FrameWidth+expectedX]!=SpriteColor, $"24×42 = 1008 pikseli, ostatni wiersz {lastRow}, wiersz {lastRow+1} wolny", $"{expandedPixels} pikseli");
     }
 
     private void Configure(bool foreground)
@@ -254,11 +250,11 @@ public sealed class VicIISpritesDemo : ChipDemo
         _vic.Write(0x1B,(byte)(Values["priority"]!=0?1:0));_vic.Write(0x1A,(byte)Values["irqMask"]);
     }
 
-    private VicII CreateVic(bool foreground)
+    private CycleVicIIHost CreateVic(bool foreground)
     {
         PrepareMemory(foreground);
-        var vic=new VicII(address=>_memory[address&0x3FFF],address=>_color[address&0x3FF]);
-        vic.Write(0x18,0x14);vic.Write(0x11,(byte)(foreground?0x10:0));vic.Write(0x21,0);
+        var vic=new CycleVicIIHost(address=>_memory[address&0x3FFF],address=>_color[address&0x3FF]);
+        vic.Write(0x18,0x14);vic.Write(0x11,0x1B);vic.Write(0x16,0x08);vic.Write(0x21,0);
         vic.Write(0x27,2);vic.Write(0x28,3);vic.Write(0x25,5);vic.Write(0x26,6);
         return vic;
     }
@@ -277,26 +273,26 @@ public sealed class VicIISpritesDemo : ChipDemo
         }
     }
 
-    private static void SetPosition(VicII vic,int sprite,int x,int y)
+    private static void SetPosition(CycleVicIIHost vic,int sprite,int x,int y)
     {
         vic.Write((uint)(sprite*2),(byte)x);vic.Write((uint)(sprite*2+1),(byte)y);
         var msb=vic.Read(0x10);vic.Write(0x10,(byte)(x>=256?msb|1<<sprite:msb&~(1<<sprite)));
     }
 
-    private static void RenderFrame(VicII vic){for(var line=0;line<VicII.PalRasterLines;line++)vic.Advance(VicII.CyclesPerLine);}
+    private static void RenderFrame(CycleVicIIHost vic) => vic.Advance(2L * C64VicIITimingProfile.Pal6569.TotalCyclesPerFrame);
     private static int CountPixels(ReadOnlySpan<uint> pixels,uint color){var count=0;foreach(var pixel in pixels)if(pixel==color)count++;return count;}
 }
 
 /// <summary>Pokazuje tryby grafiki VIC-II (tekst hires/multicolor, ECM, bitmapa hires/multicolor) na znanej zawartości pamięci i sprawdza piksele.</summary>
 public sealed class VicIIModesDemo : ChipDemo
 {
-    private static readonly uint[] Palette = [0xFF000000,0xFFFFFFFF,0xFF813338,0xFF75CEC8,0xFF8E3C97,0xFF56AC4D,0xFF2E2C9B,0xFFEDF171,0xFF8E5029,0xFF553800,0xFFC46C71,0xFF4A4A4A,0xFF7B7B7B,0xFFA9FF9F,0xFF706DEB,0xFFB2B2B2];
+    private static ReadOnlySpan<uint> Palette => CycleVicIIHost.DefaultPalette;
     private static readonly string[] ModeNames = ["tekst hires", "tekst multicolor", "ECM", "bitmapa hires", "bitmapa multicolor"];
     // Glif znaku 1: wiersze 0x81, 0x42... (wiersz 0 = tusz na pikselach 0 i 7).
     private static readonly byte[] Glyph = [0x81,0x42,0x24,0x18,0x18,0x24,0x42,0x81];
     private readonly byte[] _memory = new byte[0x4000];
     private readonly byte[] _color = new byte[0x400];
-    private VicII _vic = new(_ => 0, _ => 0);
+    private CycleVicIIHost _vic = new(_ => 0, _ => 0);
     public override string Id => "vic2.modes";
     public override string Chip => "VIC-II";
     public override string Group => "Commodore";
@@ -338,8 +334,8 @@ public sealed class VicIIModesDemo : ChipDemo
         // ECM razem z BMM jest trybem nieprawidłowym: okno 320x200 jest czarne mimo bitmapy z tuszem.
         var invalidMemory = new byte[0x4000]; var invalidColor = new byte[0x400];
         var invalid = Create(3, invalidMemory, invalidColor);
-        invalid.Write(0x11, 0x78);
-        invalid.Advance((long)VicII.CyclesPerLine * VicII.PalRasterLines);
+        invalid.Write(0x11, 0x7B);
+        invalid.Advance(2L * C64VicIITimingProfile.Pal6569.TotalCyclesPerFrame);
         var litInvalid = 0;
         for (var y = 0; y < 200; y++) for (var x = 0; x < 320; x++) if (Pixel(invalid, x, y) != Palette[0]) litInvalid++;
         yield return DemoCheck.Equal("ECM+BMM (tryb nieprawidłowy): okno czarne", 0, litInvalid);
@@ -351,8 +347,8 @@ public sealed class VicIIModesDemo : ChipDemo
 
     private void Configure() => _vic = Create((int)Values["mode"], _memory, _color);
 
-    // Stan pamięci dla trybu: znak 1 w ekranie $400 (kolor RAM 2 albo 0x0B), bitmapa w $2000 (tryb bitmapowy), D018 i D011 bez przewijania Y.
-    private static VicII Create(int mode, byte[] memory, byte[] color)
+    // Stan pamięci dla trybu: znak 1 w ekranie $400 (kolor RAM 2 albo 0x0B), bitmapa w $2000 (tryb bitmapowy), D018 i D011 (YSCROLL=3).
+    private static CycleVicIIHost Create(int mode, byte[] memory, byte[] color)
     {
         Array.Clear(memory); Array.Clear(color);
         var bitmap = mode is 3 or 4;
@@ -362,21 +358,21 @@ public sealed class VicIIModesDemo : ChipDemo
         color[0] = mode switch { 0 => 2, 1 => 0x0B, 2 => 2, _ => 6 };
         if (bitmap) memory[0x2000] = mode == 3 ? (byte)0x80 : (byte)0xE4;
 
-        var vic = new VicII(address => memory[address & 0x3FFF], address => color[address & 0x3FF]);
+        var vic = new CycleVicIIHost(address => memory[address & 0x3FFF], address => color[address & 0x3FF]);
         vic.Write(0x18, (byte)(bitmap ? 0x18 : 0x14));
-        vic.Write(0x11, (byte)(mode switch { 2 => 0x58, 3 or 4 => 0x38, _ => 0x18 }));
-        vic.Write(0x16, (byte)(mode is 1 or 4 ? 0x10 : 0));
+        vic.Write(0x11, (byte)(mode switch { 2 => 0x5B, 3 or 4 => 0x3B, _ => 0x1B }));
+        vic.Write(0x16, (byte)(mode is 1 or 4 ? 0x18 : 0x08));
         vic.Write(0x20, 6); vic.Write(0x21, 0);
         vic.Write(0x22, (byte)(mode == 1 ? 2 : 7)); vic.Write(0x23, 5);
         return vic;
     }
 
-    private static VicII Render(int mode)
+    private static CycleVicIIHost Render(int mode)
     {
         var vic = Create(mode, new byte[0x4000], new byte[0x400]);
-        vic.Advance((long)VicII.CyclesPerLine * VicII.PalRasterLines);
+        vic.Advance(2L * C64VicIITimingProfile.Pal6569.TotalCyclesPerFrame);
         return vic;
     }
 
-    private static uint Pixel(VicII vic, int x, int y) => vic.FrameBuffer[(vic.BorderTop + y) * vic.FrameWidth + VicII.BorderLeft + x];
+    private static uint Pixel(CycleVicIIHost vic, int x, int y) => vic.FrameBuffer[(vic.BorderTop + y) * vic.FrameWidth + vic.BorderLeft + x];
 }

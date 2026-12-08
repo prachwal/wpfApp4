@@ -3,8 +3,8 @@ using WpfApp4.Emu.Chips.C64.VicII;
 using WpfApp4.Emu.Devices;
 using WpfApp4.Emu.Devices.Cia6526;
 using WpfApp4.Emu.Devices.Sid;
-using WpfApp4.Emu.Devices.VicII;
 using WpfApp4.Emu.Machines.C64;
+using WpfApp4.Emu.Machines.C64.Cycle;
 
 namespace WpfApp4.Emu.Tests.Machines;
 
@@ -32,11 +32,10 @@ public sealed class C64RegionTimingTests
         var profile = ntsc ? C64RegionProfile.Ntsc : C64RegionProfile.Pal;
         var vic = ntsc ? C64VicIITimingProfile.Ntsc6567R8 : C64VicIITimingProfile.Pal6569;
 
-        Assert.Equal(timing.ClockHz, ntsc ? C64Machine.NtscClockHz : C64Machine.PalClockHz);
+        Assert.Equal(timing.ClockHz, ntsc ? C64CycleMachine.NtscClockHz : C64CycleMachine.PalClockHz);
         Assert.Equal(timing.ClockHz, (int)(ntsc ? Mos6581Sid.NtscClockHz : Mos6581Sid.PalClockHz));
         Assert.Equal(timing.ClockHz, ntsc ? C64Cia.NtscClockHz : C64Cia.PalClockHz);
         if (!ntsc) Assert.Equal(Cia6526.PalClockHz, timing.ClockHz);
-        Assert.Equal((timing.CyclesPerLine, timing.LinesPerFrame), ntsc ? (VicII.NtscCyclesPerLine, VicII.NtscRasterLines) : (VicII.CyclesPerLine, VicII.PalRasterLines));
         Assert.Equal((timing.CyclesPerLine, timing.LinesPerFrame, timing.FrameCycles), (vic.CyclesPerLine, vic.LinesPerFrame, vic.TotalCyclesPerFrame));
         Assert.Equal((timing.ClockHz, timing.TodInputHz, timing.FrameCycles), (profile.ClockHz, profile.TodInputHz, profile.FrameCycles));
     }

@@ -1,3 +1,4 @@
+using WpfApp4.Emu.Abstractions.Chips;
 using WpfApp4.Emu.Devices.Crtc;
 using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Devices.Pc;

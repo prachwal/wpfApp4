@@ -28,6 +28,62 @@ namespace WpfApp4.Emu.Machines.C64.Cycle;
 /// </summary>
 public static class C64CycleMachine
 {
+    public const string ProfileName = "c64";
+    public const int PalClockHz = 985_248;
+    public const int NtscClockHz = 1_022_727;
+
+    /// <summary>Creates a small in-source KERNAL image that displays HELLO without third-party ROMs.</summary>
+    public static C64RomSet CreateTestRoms()
+    {
+        byte[] program =
+        [
+            0xA9, 0x08, 0x8D, 0x00, 0x04,       // $E000: LDA #$08 ; STA $0400 ('H')
+            0xA9, 0x05, 0x8D, 0x01, 0x04,       // $E005: LDA #$05 ; STA $0401 ('E')
+            0xA9, 0x0C, 0x8D, 0x02, 0x04,       // $E00A: LDA #$0C ; STA $0402 ('L')
+            0x8D, 0x03, 0x04,                   // $E00F: STA $0403 ('L')
+            0xA9, 0x0F, 0x8D, 0x04, 0x04,       // $E012: LDA #$0F ; STA $0404 ('O')
+            0xA9, 0x01,                         // $E017: LDA #$01 (White)
+            0x8D, 0x00, 0xD8,                   // $E019: STA $D800
+            0x8D, 0x01, 0xD8,                   // $E01C: STA $D801
+            0x8D, 0x02, 0xD8,                   // $E01F: STA $D802
+            0x8D, 0x03, 0xD8,                   // $E022: STA $D803
+            0x8D, 0x04, 0xD8,                   // $E025: STA $D804
+            0xA9, 0x02, 0x8D, 0x20, 0xD0,       // $E028: LDA #$02 ; STA $D020 (Border = Red)
+            0xA9, 0x06, 0x8D, 0x21, 0xD0,       // $E02D: LDA #$06 ; STA $D021 (Background = Blue)
+            0xA9, 0xC8, 0x8D, 0x16, 0xD0,       // $E032: LDA #$C8 ; STA $D016 (40 columns)
+            0xA9, 0x16, 0x8D, 0x18, 0xD0,       // $E037: LDA #$16 ; STA $D018 (Screen $0400, Chargen $1800)
+            0xA9, 0x1B, 0x8D, 0x11, 0xD0,       // $E03C: LDA #$1B ; STA $D011 (Screen ON, 25 rows)
+            0x4C, 0x41, 0xE0                    // $E041: JMP $E041
+        ];
+        return CreateTestRoms(program);
+    }
+
+    public static C64RomSet CreateTestRoms(ReadOnlySpan<byte> program, ushort irqVector = 0xE000, ushort nmiVector = 0xE000)
+    {
+        var basic = new byte[C64RomSet.BasicSize];
+        var kernal = new byte[C64RomSet.KernalSize];
+        var chargen = new byte[C64RomSet.ChargenSize];
+        Array.Fill(basic, (byte)0xFF);
+        Array.Fill(kernal, (byte)0xFF);
+        Array.Fill(chargen, (byte)0x00);
+        WriteTestGlyph(chargen, 8, [0x81, 0x81, 0x81, 0xFF, 0x81, 0x81, 0x81, 0x00]); // H
+        WriteTestGlyph(chargen, 5, [0xFF, 0x80, 0x80, 0xFC, 0x80, 0x80, 0xFF, 0x00]); // E
+        WriteTestGlyph(chargen, 12, [0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0xFF, 0x00]); // L
+        WriteTestGlyph(chargen, 15, [0x7E, 0x81, 0x81, 0x81, 0x81, 0x81, 0x7E, 0x00]); // O
+        program.CopyTo(kernal);
+        WriteVector(kernal, 0x1FFA, nmiVector);
+        WriteVector(kernal, 0x1FFC, 0xE000);
+        WriteVector(kernal, 0x1FFE, irqVector);
+        return new C64RomSet(basic, kernal, chargen);
+    }
+
+    private static void WriteTestGlyph(byte[] chargen, int code, ReadOnlySpan<byte> rows) => rows.CopyTo(chargen.AsSpan(2048 + (code * 8), 8));
+
+    private static void WriteVector(byte[] kernal, int offset, ushort address)
+    {
+        kernal[offset] = (byte)address;
+        kernal[offset + 1] = (byte)(address >> 8);
+    }
     public static BuiltMachine Create(C64RomSet roms, DiskEmulationMode diskMode = DiskEmulationMode.Hle,
         ReadOnlyMemory<byte> driveRom = default, SidModel sidModel = SidModel.Mos6581, ushort? secondSidAddress = null,
         TvStandard region = TvStandard.Pal, C64VicRevision vicRevision = C64VicRevision.Default,
@@ -156,7 +212,7 @@ public static class C64CycleMachine
     {
         private C64VicIIFrame? _published;
 
-        public string MachineKey => C64Machine.ProfileName;
+        public string MachineKey => ProfileName;
 
         public string Name => "MOS 6510";
         public long TotalCycles => cpu.TotalCycles;

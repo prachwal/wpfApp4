@@ -1,5 +1,6 @@
 using System.Globalization;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Chips;
 using WpfApp4.Emu.ChipDemos.Analysis;
 using WpfApp4.Emu.Devices.Audio;
 using WpfApp4.Emu.Devices.Pc;

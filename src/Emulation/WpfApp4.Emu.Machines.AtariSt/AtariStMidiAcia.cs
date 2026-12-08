@@ -7,20 +7,18 @@ public sealed record AtariStMidiAciaSnapshot(byte Control, byte LastTransmitted,
 /// <summary>Separate MC6850 MIDI ACIA; no host MIDI backend is connected by this MVP.</summary>
 public sealed class AtariStMidiAcia : IDevice
 {
-    private byte _control;
-    private byte _lastTransmitted;
-    private byte _receiveData = 0xFF;
+    private readonly Mc6850Acia _acia = new(receiveCapacity: 16, defaultReceiveData: 0xFF);
     public string Name => "Atari ST MIDI ACIA";
-    public byte Read(int register) => (register & 1) == 0 ? (byte)(_control == 0 ? 0x02 : 0x02) : _receiveData;
-    public void Write(int register, byte value)
-    {
-        if ((register & 1) == 0) _control = value;
-        else _lastTransmitted = value;
-    }
-    public byte LastTransmitted => _lastTransmitted;
-    public AtariStMidiAciaSnapshot CaptureState() => new(_control, _lastTransmitted, _receiveData);
+    public byte Status => _acia.Status;
+    public byte LastTransmitted => _acia.LastTransmitted;
+    public byte Read(int register) => _acia.Read(register);
+    public void Write(int register, byte value) => _acia.Write(register, value);
+    public AtariStMidiAciaSnapshot CaptureState() => new(_acia.Control, _acia.LastTransmitted, _acia.ReceiveData);
     public void RestoreState(AtariStMidiAciaSnapshot snapshot)
-    { ArgumentNullException.ThrowIfNull(snapshot); _control = snapshot.Control; _lastTransmitted = snapshot.LastTransmitted; _receiveData = snapshot.ReceiveData; }
-    public void Reset() { _control = 0; _lastTransmitted = 0; _receiveData = 0xFF; }
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        _acia.RestoreState(snapshot.Control, snapshot.LastTransmitted, snapshot.ReceiveData, []);
+    }
+    public void Reset() => _acia.Reset();
     public void Advance(long cycles) { }
 }

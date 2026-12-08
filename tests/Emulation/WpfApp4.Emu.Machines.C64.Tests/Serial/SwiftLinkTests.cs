@@ -139,7 +139,7 @@ public sealed class SwiftLinkTests
             0x40,                   // RTI
         ];
         handler.CopyTo(program, 0x100);
-        var roms = C64Machine.CreateTestRoms(program, nmiVector: 0xE100);
+        var roms = C64CycleMachine.CreateTestRoms(program, nmiVector: 0xE100);
         var built = C64CycleMachine.Create(roms, serialInterface: C64SerialInterface.SwiftLinkDe);
         var acia = Assert.IsType<Mos6551>(built.Devices["serial-line"]);
         var bus = built.Machine.Bus;

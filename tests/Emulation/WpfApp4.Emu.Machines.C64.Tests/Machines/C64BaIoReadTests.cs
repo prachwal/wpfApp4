@@ -24,7 +24,7 @@ public sealed class C64BaIoReadTests
             0xAD, 0x0D, 0xDD, 0x29, 0x01, 0xF0, 0xF9,                         // $E014: LDA $DD0D ; AND #1 ; BEQ $E014
             0xEE, 0x00, 0xC0, 0xD0, 0x03, 0xEE, 0x01, 0xC0, 0x4C, 0x14, 0xE0, // INC $C000/1 ; JMP $E014
         ];
-        var built = C64CycleMachine.Create(C64Machine.CreateTestRoms(program));
+        var built = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms(program));
         var bus = built.Machine.Bus;
         bus.Write(0xC000, 0);
         bus.Write(0xC001, 0);

@@ -1,4 +1,5 @@
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Chips;
 using WpfApp4.Emu.Cpu.I8086;
 using WpfApp4.Emu.Cpu.I8086.Fpu;
 using WpfApp4.Emu.Devices.Crtc;

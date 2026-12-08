@@ -222,8 +222,49 @@ public sealed class AtariStHardwareTests
         ikbd.Write(0, 0x95); // RX interrupt enable
         ikbd.Write(1, 0x80); ikbd.Write(1, 0x01);
         Assert.Equal(0x03, ikbd.Status & 3);
+        Assert.Equal(0x83, ikbd.Status);
         Assert.Equal(0xF0, ikbd.Read(1));
+        Assert.Equal(0x02, ikbd.Status);
         Assert.Equal(0x10, mfp.GpipInput & 0x10);
+    }
+
+    [Fact]
+    public void Mc6850AciaHandlesControlMasterResetAndMidiAciaRoundTripsSnapshot()
+    {
+        byte transmitted = 0;
+        int stateChanges = 0;
+        Mc6850Acia acia = new(receiveCapacity: 8, defaultReceiveData: 0xAA, onTransmit: b => transmitted = b, onStateChanged: () => stateChanges++);
+
+        Assert.Equal(0x02, acia.Read(0));
+        Assert.Equal(0xAA, acia.Read(1));
+
+        acia.Write(0, 0x95); // RX IRQ enabled
+        acia.Write(1, 0x42);
+        Assert.Equal(0x42, transmitted);
+        Assert.True(acia.TryEnqueue(0x55));
+        Assert.Equal(0x83, acia.Read(0)); // TDRE | RDRF | IRQ
+        Assert.Equal(0x55, acia.Read(1));
+        Assert.Equal(0x02, acia.Read(0));
+
+        acia.Enqueue(0x11);
+        acia.Write(0, 0x03); // master reset
+        Assert.Equal(0, acia.ReceiveCount);
+        Assert.Equal(0x02, acia.Status);
+        Assert.Equal(0xAA, acia.Read(1));
+        Assert.True(stateChanges > 0);
+
+        AtariStMidiAcia midi = new();
+        Assert.Equal(0x02, midi.Read(0));
+        Assert.Equal(0xFF, midi.Read(1));
+        midi.Write(0, 0x95);
+        midi.Write(1, 0x90);
+        Assert.Equal(0x90, midi.LastTransmitted);
+        AtariStMidiAciaSnapshot snap = midi.CaptureState();
+        midi.Reset();
+        Assert.Equal(0x00, midi.LastTransmitted);
+        midi.RestoreState(snap);
+        Assert.Equal(0x90, midi.LastTransmitted);
+        Assert.Equal(0x95, midi.CaptureState().Control);
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Chips;
 using WpfApp4.Emu.Devices.Audio;
 using WpfApp4.Emu.Devices.Ay;
 using WpfApp4.Emu.Devices.Tms9918;
@@ -23,6 +24,7 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
 {
     private const int TextRows = 24;
     private readonly PcmRing _pcm = new(Ay38910.SampleRateHz);
+    private readonly Ppi8255 _ppi = new();
     private readonly byte[] _indices = new byte[Tms9918a.FrameSize];
     private readonly uint[] _frame = new uint[Tms9918a.FrameSize];
     private readonly Lock _frameLock = new();
@@ -53,6 +55,7 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
         Ay = new Ay38910(1_789_773);
         Ay.AttachOutput(_pcm);
         Ay.PortBOutput += value => { _r15 = value; UpdateJoystickPort(); };
+        _ppi.Out(3, 0x82); // tryb 0: A wyjście (sloty), B wejście (klawiatura), C wyjście (wiersz/kaseta/klik)
         UpdateJoystickPort();
     }
 
@@ -64,9 +67,10 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
     /// <summary>CF-3300 (okno FDC w slocie 3-1); null bez dysku.</summary>
     public MsxDiskInterface? Disk { get; }
     public MsxPrinter Printer { get; }
+    public Ppi8255 Ppi => _ppi;
 
     /// <summary>PPI port C: bity 0–3 wiersz klawiatury, 4 silnik kasety (0 = wł.), 5 zapis kasety, 6 LED CAPS, 7 klik.</summary>
-    public byte PortC { get; private set; }
+    public byte PortC => _ppi.PortC;
 
     public void AttachCpu(IInterruptible cpu) => _cpu = cpu ?? throw new ArgumentNullException(nameof(cpu));
 
@@ -78,11 +82,17 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
         0x98 or 0x99 => Vdp.Read(port),
         0xA2 => Ay.ReadRegister(Ay.SelectedRegister),
         0xA8 => Memory.PrimarySlots,
-        0xA9 => Keyboard.ReadRow(PortC & 0x0F),
-        0xAA => PortC,
+        0xA9 => ReadPpiPortB(),
+        0xAA => _ppi.In(2),
         0x90 => Printer.ReadStatus(),
         _ => 0xFF,
     };
+
+    private byte ReadPpiPortB()
+    {
+        _ppi.PortBInput = Keyboard.ReadRow(_ppi.PortC & 0x0F);
+        return _ppi.In(1);
+    }
 
     public void Out(ushort port, byte value)
     {
@@ -93,11 +103,15 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
             case 0xA1: Ay.Out(1, value); break;
             case 0x90: Printer.WriteStrobe(value); break;
             case 0x91: Printer.WriteData(value); break;
-            case 0xA8: Memory.PrimarySlots = value; break;
-            case 0xAA: PortC = value; break;
+            case 0xA8:
+                Memory.PrimarySlots = value;
+                _ppi.Out(0, value);
+                break;
+            case 0xAA:
+                _ppi.Out(2, value);
+                break;
             case 0xAB when (value & 0x80) == 0: // set/reset bitu C; słowo trybu ignorowane (MSX: A wyj., B wej., C wyj.)
-                var bit = 1 << ((value >> 1) & 7);
-                PortC = (byte)((value & 1) != 0 ? PortC | bit : PortC & ~bit);
+                _ppi.Out(3, value);
                 break;
         }
     }
@@ -110,7 +124,8 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
         Keyboard.Reset();
         Disk?.Reset();
         Printer.Reset();
-        PortC = 0;
+        _ppi.Reset();
+        _ppi.Out(3, 0x82);
         _r15 = IdleRegister15;
         UpdateJoystickPort();
         _frameCycle = 0;
@@ -120,7 +135,7 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
     }
 
     public MsxBusStateSnapshot CaptureState() => new(
-        PortC,
+        _ppi.PortC,
         _r15,
         _frameCycle,
         _nextLine,
@@ -134,7 +149,10 @@ public sealed class MsxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<MsxFr
         ArgumentOutOfRangeException.ThrowIfGreaterThan(snapshot.NextLine, 192);
         ArgumentOutOfRangeException.ThrowIfNegative(snapshot.AyRemainder);
 
-        PortC = snapshot.PortC;
+        _ppi.Reset();
+        _ppi.Out(3, 0x82);
+        _ppi.Out(0, Memory.PrimarySlots);
+        _ppi.Out(2, snapshot.PortC);
         _r15 = snapshot.R15;
         _frameCycle = snapshot.FrameCycle;
         _nextLine = snapshot.NextLine;

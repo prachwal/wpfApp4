@@ -1,6 +1,29 @@
-using WpfApp4.Emu.Abstractions;
+using System.IO;
+using System.Runtime.CompilerServices;
 
-namespace WpfApp4.Emu.Devices.Pc;
+namespace WpfApp4.Emu.Abstractions.Chips;
+
+/// <summary>8255 PPI: zatrzaski portów A/B/C, słowo sterujące, kolejka kodów klawiatury i liczniki opóźnień.</summary>
+public sealed record Ppi8255State(
+    byte[] Ports,
+    byte Control,
+    byte PortCInputs,
+    long KeyboardClockLowCycles,
+    long IrqDelayCycles,
+    bool KeyboardResetPending,
+    bool IbfA,
+    bool ObfA,
+    bool IntrInA,
+    bool IntrOutA,
+    bool IbfB,
+    bool ObfB,
+    bool IntrB,
+    byte InputLatchA,
+    byte InputLatchB,
+    byte Inte,
+    byte PortAInput,
+    byte PortBInput,
+    byte[] KeyboardScanCodes);
 
 // perf-reviewed 2026-12-02: kolejka kodów klawiatury bez alokacji w Advance (10 M taktów = 0 B, PcChipPerformanceTests). Kod bez zmian względem wpf-app poza przestrzenią nazw.
 public sealed class Ppi8255 : IPortMapped
@@ -116,8 +139,13 @@ public sealed class Ppi8255 : IPortMapped
     public void RestoreState(Ppi8255State state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        PcChipStateArrays.Copy(state.Ports, _ports, nameof(state.Ports));
-        if (state.KeyboardScanCodes.Length > KeyboardScanCodeCapacity) throw new System.IO.InvalidDataException("Stan PPI: kolejka klawiatury jest za długa.");
+        ArgumentNullException.ThrowIfNull(state.Ports);
+        ArgumentNullException.ThrowIfNull(state.KeyboardScanCodes);
+        if (state.Ports.Length != _ports.Length)
+            throw new InvalidDataException($"Stan układu: tablica {nameof(state.Ports)} ma {state.Ports.Length} elementów, oczekiwano {_ports.Length}.");
+        if (state.KeyboardScanCodes.Length > KeyboardScanCodeCapacity)
+            throw new InvalidDataException("Stan PPI: kolejka klawiatury jest za długa.");
+        state.Ports.CopyTo(_ports, 0);
         _control = state.Control;
         _portCInputs = state.PortCInputs;
         _keyboardClockLowCycles = state.KeyboardClockLowCycles;
@@ -169,8 +197,14 @@ public sealed class Ppi8255 : IPortMapped
         }
     }
 
+    /// <summary>Zatrzask wyjściowy portu A.</summary>
+    public byte PortA => _ports[0];
+
     /// <summary>Port B (5150: bit 0 = bramka timera 2, bit 1 = dane głośniczka).</summary>
     public byte PortB => _ports[1];
+
+    /// <summary>Zatrzask wyjściowy portu C.</summary>
+    public byte PortC => _ports[2];
 
     /// <summary>Przełączniki SW1 płyty 5150 (bit 0 = stacja dyskietek, bity 6-7 = liczba stacji − 1).</summary>
     public byte Sw1 { get; set; } = 0x2C;
@@ -188,21 +222,56 @@ public sealed class Ppi8255 : IPortMapped
         return scanCode;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private byte ReadPort(int index, byte inputMask, byte inputValue = 0xFF) =>
         (byte)((_ports[index] & ~inputMask) | (inputValue & inputMask));
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private byte GetPortBInput() => _ibm5150
         ? (_control & 0x02) != 0 ? (byte)0xFF : (byte)0x00
         : (_control & 0x02) != 0 ? PortBInput : (byte)0x00;
 
-    private bool Timer2Gate => (_control & 0x02) != 0 || (_ports[1] & 0x01) != 0;
+    private bool Timer2Gate
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => (_control & 0x02) != 0 || (_ports[1] & 0x01) != 0;
+    }
 
-    private int GroupAMode => (_control & 0x40) != 0 ? 2 : (_control & 0x20) != 0 ? 1 : 0;
-    private int GroupBMode => (_control & 0x04) != 0 ? 1 : 0;
-    private bool PortAInputDir => (_control & 0x10) != 0;
-    private bool PortBInputDir => (_control & 0x02) != 0;
-    private bool PortAUsesInputLatch => GroupAMode == 2 || (GroupAMode == 1 && PortAInputDir);
-    private bool PortAOutputHandshake => GroupAMode == 2 || (GroupAMode == 1 && !PortAInputDir);
+    private int GroupAMode
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => (_control & 0x40) != 0 ? 2 : (_control & 0x20) != 0 ? 1 : 0;
+    }
+
+    private int GroupBMode
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => (_control & 0x04) != 0 ? 1 : 0;
+    }
+
+    private bool PortAInputDir
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => (_control & 0x10) != 0;
+    }
+
+    private bool PortBInputDir
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => (_control & 0x02) != 0;
+    }
+
+    private bool PortAUsesInputLatch
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => GroupAMode == 2 || (GroupAMode == 1 && PortAInputDir);
+    }
+
+    private bool PortAOutputHandshake
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => GroupAMode == 2 || (GroupAMode == 1 && !PortAInputDir);
+    }
 
     private void ClearHandshake()
     {
@@ -317,7 +386,11 @@ public sealed class Ppi8255 : IPortMapped
         else if (!_obfB && (_inte & 0x04) != 0) _intrB = true;
     }
 
-    private byte PortCInputMask => (byte)((((_control >> 3) & 1) != 0 ? 0xF0 : 0) | ((_control & 1) != 0 ? 0x0F : 0));
+    private byte PortCInputMask
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => (byte)((((_control >> 3) & 1) != 0 ? 0xF0 : 0) | ((_control & 1) != 0 ? 0x0F : 0));
+    }
 
     private void WriteControl(byte value)
     {

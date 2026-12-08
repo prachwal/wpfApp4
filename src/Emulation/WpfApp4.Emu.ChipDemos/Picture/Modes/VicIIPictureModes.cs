@@ -1,9 +1,10 @@
-using WpfApp4.Emu.Devices.VicII;
+using WpfApp4.Emu.ChipDemos.Tools;
+using WpfApp4.Emu.Chips.C64.VicII;
 
 namespace WpfApp4.Emu.ChipDemos.Picture.Modes;
 
 /// <summary>
-/// Wspólne programowanie VIC-II (PAL): 16 KB pamięci wideo, 1 KB RAM kolorów, ramka 384×272 z oknem 320×200 w (<see cref="VicII.BorderLeft"/>, <see cref="VicII.BorderTop"/>).
+/// Wspólne programowanie VIC-II (PAL): 16 KB pamięci wideo, 1 KB RAM kolorów, ramka 384×272 z oknem 320×200 w (<see cref="CycleVicIIHost.BorderLeft"/>, <see cref="CycleVicIIHost.BorderTop"/>).
 /// Paleta jest odczytana z samego układu: kolor ramki ($D020) trafia do piksela (0,0) ramki, więc każdy z 16 kolorów da się zmierzyć.
 /// </summary>
 public abstract class VicIIPictureMode : PictureMode
@@ -18,28 +19,28 @@ public abstract class VicIIPictureMode : PictureMode
         var palette = new uint[16];
         for (var index = 0; index < 16; index++)
         {
-            var vic = new VicII(static _ => 0, static _ => 0);
+            var vic = new CycleVicIIHost(static _ => 0, static _ => 0);
             vic.Write(0x20, (byte)index);
-            vic.Advance((long)VicII.CyclesPerLine * VicII.PalRasterLines);
+            vic.Advance(2L * C64VicIITimingProfile.Pal6569.TotalCyclesPerFrame);
             palette[index] = vic.FrameBuffer[0];
         }
         return palette;
     }
 
-    /// <summary>Ramka: wszystkie linie rastra jednej klatki PAL; okno 320×200 zaczyna się w (BorderLeft, BorderTop).</summary>
-    protected static PictureRender Capture(VicII vic, int width, int height, int scaleX, uint[] expected)
+    /// <summary>Ramka: wszystkie linie rastra jednej ustabilizowanej klatki PAL; okno 320×200 zaczyna się w (BorderLeft, BorderTop).</summary>
+    protected static PictureRender Capture(CycleVicIIHost vic, int width, int height, int scaleX, uint[] expected)
     {
-        vic.Advance((long)VicII.CyclesPerLine * VicII.PalRasterLines);
+        vic.Advance(2L * C64VicIITimingProfile.Pal6569.TotalCyclesPerFrame);
         var pixels = vic.FrameBuffer.ToArray();
-        return new PictureRender(new DemoFrame(vic.FrameWidth, vic.FrameHeight, pixels, 0), VicII.BorderLeft, vic.BorderTop, scaleX, 1, width, height, expected);
+        return new PictureRender(new DemoFrame(vic.FrameWidth, vic.FrameHeight, pixels, 0), vic.BorderLeft, vic.BorderTop, scaleX, 1, width, height, expected);
     }
 
     /// <summary>Nowy układ z pustą pamięcią: obraz i kolory zapisuje tryb.</summary>
-    protected static (VicII Vic, byte[] Memory, byte[] Color) NewChip()
+    protected static (CycleVicIIHost Vic, byte[] Memory, byte[] Color) NewChip()
     {
         var memory = new byte[0x4000];
         var color = new byte[0x400];
-        var vic = new VicII(address => memory[address & 0x3FFF], address => color[address & 0x3FF]);
+        var vic = new CycleVicIIHost(address => memory[address & 0x3FFF], address => color[address & 0x3FF]);
         return (vic, memory, color);
     }
 }

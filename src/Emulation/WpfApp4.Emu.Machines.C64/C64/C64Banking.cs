@@ -3,7 +3,7 @@ using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Machines.C64.Cartridges;
 using WpfApp4.Emu.Devices.Cia6526;
 using WpfApp4.Emu.Devices.Sid;
-using WpfApp4.Emu.Devices.VicII;
+using WpfApp4.Emu.Chips.C64.VicII;
 using WpfApp4.Emu.Devices.Serial;
 
 namespace WpfApp4.Emu.Machines.C64;
@@ -38,7 +38,7 @@ public sealed class C64Banking : IBus, IDevice, IC64MachineDisplay, IJoystickInp
     private readonly ushort? _secondSidAddress;
     private readonly int _clockHz;
     private readonly int _todInputHz;
-    private VicII? _vic;
+    private C64VicIIRegisters? _vic;
     private long _todPhase;
     private byte _portDirection;
     private byte _portData;
@@ -75,20 +75,15 @@ public sealed class C64Banking : IBus, IDevice, IC64MachineDisplay, IJoystickInp
     int IMachineDisplay.Rows => CellRows;
     public long FrameVersion { get { lock (_gate) return VersionLocked(); } }
 
-    // W trybie rastrowym każda ukończona klatka VIC to nowa wersja obrazu.
-    private long VersionLocked() => _frameVersion + (_vic?.RasterActive == true ? _vic.FrameCount : 0);
+    private long VersionLocked() => _frameVersion;
 
-    public bool RasterActive { get { lock (_gate) return _vic?.RasterActive == true; } }
+    public bool RasterActive => false;
 
-    public (int Width, int Height) RasterSize => _vic is { } vic ? (vic.FrameWidth, vic.FrameHeight) : (0, 0);
+    public (int Width, int Height) RasterSize => (0, 0);
 
     public long CopyRasterTo(Span<byte> colorIndices)
     {
-        lock (_gate)
-        {
-            _vic?.CopyFrameIndices(colorIndices);
-            return VersionLocked();
-        }
+        lock (_gate) return VersionLocked();
     }
     public ReadOnlySpan<byte> TextCells { get { lock (_gate) { CopyFrame(); return _codes; } } }
     public ReadOnlySpan<byte> Colors { get { lock (_gate) { CopyFrame(); return _colors; } } }
@@ -128,7 +123,7 @@ public sealed class C64Banking : IBus, IDevice, IC64MachineDisplay, IJoystickInp
         }
     }
 
-    public void AttachVic(VicII vic)
+    public void AttachVic(C64VicIIRegisters vic)
     {
         lock (_gate) _vic = vic ?? throw new ArgumentNullException(nameof(vic));
     }
@@ -337,7 +332,6 @@ public sealed class C64Banking : IBus, IDevice, IC64MachineDisplay, IJoystickInp
             _secondSid?.Advance(cycles);
             Cassette?.Advance(cycles);
             _cart?.Advance(cycles);
-            _vic?.Advance(cycles);
             AdvanceTodClock(cycles);
         }
     }
@@ -364,7 +358,7 @@ public sealed class C64Banking : IBus, IDevice, IC64MachineDisplay, IJoystickInp
         if (IsSecondSidAddress(address)) return _secondSid!.Read(address & 0x1F);
         return address switch
         {
-            >= 0xD000 and <= 0xD3FF => _vic?.Read((address - 0xD000) & 0x3F) ?? 0xFF,
+            >= 0xD000 and <= 0xD3FF => _vic?.Read((ushort)((address - 0xD000) & 0x3F)) ?? 0xFF,
             >= 0xD400 and <= 0xD7FF => ReadPrimarySid(address - 0xD400),
             >= 0xD800 and <= 0xDBFF => ReadColorRam((ushort)(address - 0xD800)),
             >= 0xDC00 and <= 0xDCFF => ReadCia1(address - 0xDC00),
@@ -385,7 +379,7 @@ public sealed class C64Banking : IBus, IDevice, IC64MachineDisplay, IJoystickInp
         switch (address)
         {
             case >= 0xD000 and <= 0xD3FF:
-                _vic?.Write((address - 0xD000) & 0x3F, value);
+                _vic?.Write((ushort)((address - 0xD000) & 0x3F), value);
                 if ((address & 0x3F) is 0x11 or 0x12 or 0x16 or 0x18 or 0x20 or 0x21 or 0x22 or 0x23 or 0x24)
                     _frameVersion++;
                 break;
@@ -495,11 +489,11 @@ public sealed class C64Banking : IBus, IDevice, IC64MachineDisplay, IJoystickInp
     {
         var vic = _vic;
         var bank = (~_cia2.Read(0u)) & 0x03;
-        var registers = vic?.Read(0x18) ?? 0x14;
+        var registers = vic?.Read((ushort)0x18) ?? 0x14;
         var screenBase = ((registers >> 4) & 0x0F) * 0x400;
-        var extendedColor = vic is not null && (vic.Read(0x11) & 0x40) != 0;
-        var multicolor = vic is not null && (vic.Read(0x16) & 0x10) != 0;
-        var defaultBackground = (byte)((vic?.Read(0x21) ?? 6) & 0x0F);
+        var extendedColor = vic is not null && (vic.Read((ushort)0x11) & 0x40) != 0;
+        var multicolor = vic is not null && (vic.Read((ushort)0x16) & 0x10) != 0;
+        var defaultBackground = (byte)((vic?.Read((ushort)0x21) ?? 6) & 0x0F);
         for (var index = 0; index < CellCount; index++)
         {
             var code = ReadVicMemoryLocked((ushort)(screenBase + index));
@@ -508,10 +502,10 @@ public sealed class C64Banking : IBus, IDevice, IC64MachineDisplay, IJoystickInp
             _colors[index] = _colorRam[index];
             _cellModes[index] = extendedColor ? (byte)2 : multicolor && (color & 0x08) != 0 ? (byte)1 : (byte)0;
             _cellBackgrounds[index] = extendedColor
-                ? (byte)((vic?.Read((uint)(0x21 + (code >> 6))) ?? 0) & 0x0F)
+                ? (byte)((vic?.Read((ushort)(0x21 + (code >> 6))) ?? 0) & 0x0F)
                 : defaultBackground;
         }
-        _borderColor = (byte)((vic?.Read(0x20) ?? 14) & 0x0F);
+        _borderColor = (byte)((vic?.Read((ushort)0x20) ?? 14) & 0x0F);
         _backgroundColor = defaultBackground;
     }
 
@@ -521,7 +515,7 @@ public sealed class C64Banking : IBus, IDevice, IC64MachineDisplay, IJoystickInp
         if (address < bank || address >= bank + 0x4000) return false;
         var vicAddress = (int)(address - bank);
         if (bank is 0 or 0x8000 && vicAddress is >= 0x1000 and < 0x2000) return false;
-        var screenBase = (((_vic?.Read(0x18) ?? 0x14) >> 4) & 0x0F) * 0x400;
+        var screenBase = (((_vic?.Read((ushort)0x18) ?? 0x14) >> 4) & 0x0F) * 0x400;
         return ((vicAddress - screenBase) & 0x3FFF) < CellCount;
     }
 

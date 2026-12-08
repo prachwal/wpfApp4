@@ -7,18 +7,18 @@ using WpfApp4.Emu.Devices;
 
 namespace WpfApp4.Emu.Tests.Machines;
 
-/// <summary>Centralny wybór PAL/NTSC (C64RegionProfile) oraz zgodność z nim obu maszyn (cyklowej i legacy), magistrali i geometrii obrazu.</summary>
+/// <summary>Centralny wybór PAL/NTSC (C64RegionProfile) oraz zgodność z nim maszyny, magistrali i geometrii obrazu.</summary>
 public sealed class C64RegionTests
 {
-    public static TheoryData<TvStandard, bool> RegionsAndMachines => new()
+    public static TheoryData<TvStandard> Regions => new()
     {
-        { TvStandard.Pal, true }, { TvStandard.Pal, false }, { TvStandard.Ntsc, true }, { TvStandard.Ntsc, false },
+        TvStandard.Pal, TvStandard.Ntsc,
     };
 
-    private static BuiltMachine BuildMachine(TvStandard region, bool cycle) =>
-        cycle ? C64CycleMachine.Create(C64Machine.CreateTestRoms(), region: region) : C64Machine.Create(C64Machine.CreateTestRoms(), region);
+    private static BuiltMachine BuildMachine(TvStandard region) =>
+        C64CycleMachine.Create(C64CycleMachine.CreateTestRoms(), region: region);
 
-    private static Machine Build(TvStandard region, bool cycle) => BuildMachine(region, cycle).Machine;
+    private static Machine Build(TvStandard region) => BuildMachine(region).Machine;
 
     [Theory]
     [InlineData(TvStandard.Pal, 985_248, 50, 63, 312, 272)]
@@ -67,15 +67,15 @@ public sealed class C64RegionTests
     }
 
     [Theory]
-    [MemberData(nameof(RegionsAndMachines))]
-    public void Machine_ShouldUseProfileClock(TvStandard region, bool cycle) =>
-        Assert.Equal(C64RegionProfile.For(region).ClockHz, Build(region, cycle).Timing.CpuClockHz);
+    [MemberData(nameof(Regions))]
+    public void Machine_ShouldUseProfileClock(TvStandard region) =>
+        Assert.Equal(C64RegionProfile.For(region).ClockHz, Build(region).Timing.CpuClockHz);
 
     [Theory]
-    [MemberData(nameof(RegionsAndMachines))]
-    public void RasterSize_ShouldMatchGeometryUsedByTheDisplay(TvStandard region, bool cycle)
+    [MemberData(nameof(Regions))]
+    public void RasterSize_ShouldMatchGeometryUsedByTheDisplay(TvStandard region)
     {
-        var display = Assert.IsAssignableFrom<IC64MachineDisplay>(Build(region, cycle).Bus);
+        var display = Assert.IsAssignableFrom<IC64MachineDisplay>(Build(region).Bus);
 
         // jeden rozmiar w maszynie, w profilu i w renderze UI (inaczej UI odrzuca raster z duszkami i bitmapą)
         Assert.Equal((C64RegionProfile.VisibleWidth, C64RegionProfile.For(region).VisibleHeight), display.RasterSize);
@@ -83,10 +83,10 @@ public sealed class C64RegionTests
     }
 
     [Theory]
-    [MemberData(nameof(RegionsAndMachines))]
-    public void RasterCounter_ShouldWrapAtProfileLinesPerFrame(TvStandard region, bool cycle)
+    [MemberData(nameof(Regions))]
+    public void RasterCounter_ShouldWrapAtProfileLinesPerFrame(TvStandard region)
     {
-        var machine = Build(region, cycle);
+        var machine = Build(region);
         var profile = C64RegionProfile.For(region);
         var maxLine = 0;
         for (var step = 0; step < 3 * profile.FrameCycles / 61; step++)
@@ -99,14 +99,13 @@ public sealed class C64RegionTests
     }
 
     [Theory]
-    [MemberData(nameof(RegionsAndMachines))]
-    public void FrameRate_ShouldMatchProfileFrameCycles(TvStandard region, bool cycle)
+    [MemberData(nameof(Regions))]
+    public void FrameRate_ShouldMatchProfileFrameCycles(TvStandard region)
     {
-        var built = BuildMachine(region, cycle);
+        var built = BuildMachine(region);
         var machine = built.Machine;
         var profile = C64RegionProfile.For(region);
-        // legacy liczy klatki w VIC, cyklowa publikuje je przez magistralę
-        long Frames() => cycle ? ((IMachineDisplay)machine.Bus).FrameVersion : ((WpfApp4.Emu.Devices.VicII.VicII)built.Devices["vic"]).FrameCount;
+        long Frames() => ((IMachineDisplay)machine.Bus).FrameVersion;
         machine.Run(2 * profile.FrameCycles, CancellationToken.None);
         var before = Frames();
 
@@ -122,7 +121,7 @@ public sealed class C64RegionTests
     public void LightPen_ShouldAcceptExactlyTheVisibleLines(TvStandard region)
     {
         var height = C64RegionProfile.For(region).VisibleHeight;
-        IC64LightPenInput NewPen() => Assert.IsAssignableFrom<IC64LightPenInput>(C64CycleMachine.Create(C64Machine.CreateTestRoms(), region: region).Machine.Bus);
+        IC64LightPenInput NewPen() => Assert.IsAssignableFrom<IC64LightPenInput>(C64CycleMachine.Create(C64CycleMachine.CreateTestRoms(), region: region).Machine.Bus);
 
         Assert.True(NewPen().TriggerLightPenAtVisiblePixel(0, height - 1));
         Assert.False(NewPen().TriggerLightPenAtVisiblePixel(0, height)); // osobna maszyna: zatrzask pióra działa raz na klatkę
@@ -131,7 +130,7 @@ public sealed class C64RegionTests
     // --- NTSC z wcześniejszą rewizją VIC-II 6567R56A (wybór w UI: "Układ VIC-II") ---
 
     private static BuiltMachine BuildR56A() =>
-        C64CycleMachine.Create(C64Machine.CreateTestRoms(), region: TvStandard.Ntsc, vicRevision: C64VicRevision.Ntsc6567R56A);
+        C64CycleMachine.Create(C64CycleMachine.CreateTestRoms(), region: TvStandard.Ntsc, vicRevision: C64VicRevision.Ntsc6567R56A);
 
     [Fact]
     public void R56A_ShouldDescribeTheEarlyNtscChip()
@@ -193,6 +192,9 @@ public sealed class C64RegionTests
     }
 
     [Fact]
-    public void LegacyMachine_ShouldRejectTheR56ARevision() =>
-        Assert.Throws<ArgumentException>(() => C64Machine.Create(C64Machine.CreateTestRoms(), TvStandard.Ntsc, vicRevision: C64VicRevision.Ntsc6567R56A));
+    public void CycleMachine_ShouldSupportTheR56ARevision()
+    {
+        var built = BuildR56A();
+        Assert.Equal((384, 234), Assert.IsAssignableFrom<IC64MachineDisplay>(built.Machine.Bus).RasterSize);
+    }
 }

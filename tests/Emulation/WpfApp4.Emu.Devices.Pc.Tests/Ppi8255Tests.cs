@@ -1,4 +1,4 @@
-using WpfApp4.Emu.Devices.Pc;
+using WpfApp4.Emu.Abstractions.Chips;
 
 namespace WpfApp4.Emu.Tests.Devices;
 

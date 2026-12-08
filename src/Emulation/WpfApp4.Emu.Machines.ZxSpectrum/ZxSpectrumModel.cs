@@ -155,7 +155,7 @@ public sealed record ZxSpectrumModel(
     /// <summary>RAM in 16 KB banks.</summary>
     public int RamBankCount => Has128Paging ? 8 : Kind == ZxModelKind.Spectrum16 ? 1 : 3;
 
-    /// <summary>The +3 has a 3" drive on a uPD765.</summary>
+    /// <summary>The +3 has a 3" drive on a µPD765 (Fdc765 in PIO mode).</summary>
     public bool HasPlus3Disk => Kind == ZxModelKind.SpectrumPlus3;
 
     /// <summary>The Pentagon has the Beta 128 interface and TR-DOS.</summary>

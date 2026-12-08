@@ -92,7 +92,7 @@ public sealed class Up9600Tests
     [Fact]
     public void Create_Up9600_AttachesTheUp9600Serial()
     {
-        var built = C64CycleMachine.Create(C64Machine.CreateTestRoms(), serialInterface: C64SerialInterface.Up9600);
+        var built = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms(), serialInterface: C64SerialInterface.Up9600);
 
         var serial = Assert.IsType<C64UserPortSerial>(built.Devices["serial-line"]);
         Assert.Equal("C64 user port serial (UP9600)", serial.Name);
@@ -101,7 +101,7 @@ public sealed class Up9600Tests
     [Fact]
     public void Create_None_AttachesNoSerialPort()
     {
-        var built = C64CycleMachine.Create(C64Machine.CreateTestRoms(), serialInterface: C64SerialInterface.None);
+        var built = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms(), serialInterface: C64SerialInterface.None);
 
         Assert.False(built.Devices.ContainsKey("serial-line"));
     }

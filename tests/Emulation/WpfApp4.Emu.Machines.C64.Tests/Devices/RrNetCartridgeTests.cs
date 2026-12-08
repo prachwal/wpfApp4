@@ -13,10 +13,8 @@ public sealed class RrNetCartridgeTests
         return frame;
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void TwoC64ProgramsExchangeBroadcastFrame(bool cycleMachine)
+    [Fact]
+    public void TwoC64ProgramsExchangeBroadcastFrame()
     {
         var network = new VirtualEthernetSwitch();
         using var left = network.Connect();
@@ -59,10 +57,10 @@ public sealed class RrNetCartridgeTests
         ushort halt = (ushort)(0xE000 + tx.Count);
         tx.AddRange([0x4C, (byte)halt, (byte)(halt >> 8)]);
 
-        var rxRoms = C64Machine.CreateTestRoms([.. rx]);
-        var txRoms = C64Machine.CreateTestRoms([.. tx]);
-        var receiver = cycleMachine ? C64CycleMachine.Create(rxRoms) : C64Machine.Create(rxRoms);
-        var sender = cycleMachine ? C64CycleMachine.Create(txRoms) : C64Machine.Create(txRoms);
+        var rxRoms = C64CycleMachine.CreateTestRoms([.. rx]);
+        var txRoms = C64CycleMachine.CreateTestRoms([.. tx]);
+        var receiver = C64CycleMachine.Create(rxRoms);
+        var sender = C64CycleMachine.Create(txRoms);
         Assert.IsAssignableFrom<IC64ExpansionPort>(receiver.Machine.Bus).Insert(receiverCard);
         Assert.IsAssignableFrom<IC64ExpansionPort>(sender.Machine.Bus).Insert(senderCard);
         receiver.Machine.Run(2000, CancellationToken.None);
@@ -75,10 +73,8 @@ public sealed class RrNetCartridgeTests
         Assert.Equal(1, receiverCard.ReceivedFrames);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void CpuProgramDetectsControllerThroughIo1(bool cycleMachine)
+    [Fact]
+    public void CpuProgramDetectsControllerThroughIo1()
     {
         var network = new VirtualEthernetSwitch();
         using var link = network.Connect();
@@ -91,23 +87,21 @@ public sealed class RrNetCartridgeTests
             0xAD, 0x05, 0xDE, 0x8D, 0x01, 0xC0,
             0x4C, 0x1F, 0xE0
         ];
-        var roms = C64Machine.CreateTestRoms(program);
-        var built = cycleMachine ? C64CycleMachine.Create(roms) : C64Machine.Create(roms);
+        var roms = C64CycleMachine.CreateTestRoms(program);
+        var built = C64CycleMachine.Create(roms);
         Assert.IsAssignableFrom<IC64ExpansionPort>(built.Machine.Bus).Insert(new RrNetCartridge(link));
         built.Machine.Run(2000, CancellationToken.None);
         Assert.Equal(0x0E, built.Machine.Bus.Read(0xC000));
         Assert.Equal(0x63, built.Machine.Bus.Read(0xC001));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void CartridgeRegistersAreVisibleThroughC64ExpansionBus(bool cycleMachine)
+    [Fact]
+    public void CartridgeRegistersAreVisibleThroughC64ExpansionBus()
     {
         var network = new VirtualEthernetSwitch();
         using var link = network.Connect();
-        var roms = C64Machine.CreateTestRoms([0xEA]);
-        var built = cycleMachine ? C64CycleMachine.Create(roms) : C64Machine.Create(roms);
+        var roms = C64CycleMachine.CreateTestRoms([0xEA]);
+        var built = C64CycleMachine.Create(roms);
         var bus = built.Machine.Bus;
         var expansion = Assert.IsAssignableFrom<IC64ExpansionPort>(bus);
         expansion.Insert(new RrNetCartridge(link));

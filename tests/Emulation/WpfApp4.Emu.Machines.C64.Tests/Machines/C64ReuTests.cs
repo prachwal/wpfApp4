@@ -240,14 +240,10 @@ public sealed class C64ReuTests
         Assert.Equal((byte)0x42, reu.Memory[0]);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Reu_ShouldExecutePendingCommandOnBusWriteToFf00(bool cycle)
+    [Fact]
+    public void Reu_ShouldExecutePendingCommandOnBusWriteToFf00()
     {
-        var built = cycle
-            ? C64CycleMachine.Create(C64Machine.CreateTestRoms())
-            : C64Machine.Create(C64Machine.CreateTestRoms());
+        var built = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms());
         var bus = built.Machine.Bus;
         var reu = new ReuCartridge(256);
         ((IC64ExpansionPort)bus).Insert(reu);
@@ -264,14 +260,10 @@ public sealed class C64ReuTests
         Assert.Equal((byte)0x42, reu.Memory[0]);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Reu_Dma_ShouldAddOneCpuStallCyclePerTransferredByte(bool cycle)
+    [Fact]
+    public void Reu_Dma_ShouldAddOneCpuStallCyclePerTransferredByte()
     {
-        var built = cycle
-            ? C64CycleMachine.Create(C64Machine.CreateTestRoms())
-            : C64Machine.Create(C64Machine.CreateTestRoms());
+        var built = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms());
         var bus = built.Machine.Bus;
         var reu = new ReuCartridge(256);
         ((IC64ExpansionPort)bus).Insert(reu);
@@ -295,14 +287,10 @@ public sealed class C64ReuTests
         Assert.Equal((byte)0x22, reu.Memory[1]);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Reu_Dma256Bytes_ShouldSteal256CpuCycles(bool cycle)
+    [Fact]
+    public void Reu_Dma256Bytes_ShouldSteal256CpuCycles()
     {
-        var built = cycle
-            ? C64CycleMachine.Create(C64Machine.CreateTestRoms())
-            : C64Machine.Create(C64Machine.CreateTestRoms());
+        var built = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms());
         var bus = built.Machine.Bus;
         var reu = new ReuCartridge(256);
         ((IC64ExpansionPort)bus).Insert(reu);
@@ -322,14 +310,10 @@ public sealed class C64ReuTests
         Assert.Equal((byte)0xFF, reu.Memory[255]);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Reu_VerifyMismatch_ShouldStopDmaAfterOneByte(bool cycle)
+    [Fact]
+    public void Reu_VerifyMismatch_ShouldStopDmaAfterOneByte()
     {
-        var built = cycle
-            ? C64CycleMachine.Create(C64Machine.CreateTestRoms())
-            : C64Machine.Create(C64Machine.CreateTestRoms());
+        var built = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms());
         var bus = built.Machine.Bus;
         var reu = new ReuCartridge(256);
         ((IC64ExpansionPort)bus).Insert(reu);
@@ -350,13 +334,11 @@ public sealed class C64ReuTests
     }
 
     [Theory]
-    [InlineData(false, TvStandard.Pal)]
-    [InlineData(true, TvStandard.Pal)]
-    [InlineData(false, TvStandard.Ntsc)]
-    [InlineData(true, TvStandard.Ntsc)]
-    public void Reu_ShouldTransferThroughTheBusIo2WindowOnBothMachines(bool cycle, TvStandard region)
+    [InlineData(TvStandard.Pal)]
+    [InlineData(TvStandard.Ntsc)]
+    public void Reu_ShouldTransferThroughTheBusIo2WindowOnCycleMachine(TvStandard region)
     {
-        var built = cycle ? C64CycleMachine.Create(C64Machine.CreateTestRoms(), region: region) : C64Machine.Create(C64Machine.CreateTestRoms(), region);
+        var built = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms(), region: region);
         var bus = built.Machine.Bus;
         var reu = new ReuCartridge(512);
         ((IC64ExpansionPort)bus).Insert(reu);
@@ -377,7 +359,7 @@ public sealed class C64ReuTests
     [Fact]
     public void Reu_ShouldRaiseTheCartridgeIrqLineOnTheBus()
     {
-        var bus = C64Machine.Create(C64Machine.CreateTestRoms()).Machine.Bus;
+        var bus = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms()).Machine.Bus;
         var port = (IC64ExpansionPort)bus;
         port.Insert(new ReuCartridge(256));
         bus.Write(0xDF09, 0xC0);
@@ -387,17 +369,13 @@ public sealed class C64ReuTests
         bus.Write(0xDF01, Stash);
 
         Assert.True(port.Cartridge!.Irq);
-        Assert.True(Assert.IsType<C64Banking>(bus).CartridgeIrq);
+        Assert.True(Assert.IsType<C64CycleBus>(bus).CartridgeIrq);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Reu1700_ShouldExposeStatusWithoutThe256KbSizeBitOnTheBus(bool cycle)
+    [Fact]
+    public void Reu1700_ShouldExposeStatusWithoutThe256KbSizeBitOnTheBus()
     {
-        var built = cycle
-            ? C64CycleMachine.Create(C64Machine.CreateTestRoms())
-            : C64Machine.Create(C64Machine.CreateTestRoms());
+        var built = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms());
         var bus = built.Machine.Bus;
         var reu = new ReuCartridge(128);
         ((IC64ExpansionPort)bus).Insert(reu);

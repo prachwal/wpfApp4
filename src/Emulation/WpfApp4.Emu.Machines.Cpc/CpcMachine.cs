@@ -23,7 +23,7 @@ public static class CpcMachine
         ArgumentNullException.ThrowIfNull(model);
         var memory = new CpcMemory(rom32k, model.RamKb, amsdos);
         var keyboard = new CpcKeyboard();
-        var fdc = model.HasFloppy || ddi1 ? new Upd765(drives, ClockHz) : null;
+        var fdc = model.HasFloppy || ddi1 ? new Fdc765(drives, ClockHz, FdcTransferMode.Pio) : null;
         printer ??= new CpcPrinter();
         var bus = new CpcBus(memory, keyboard, fiftyHz, fdc, printer);
         var cpu = new CpuZ80(bus, bus);

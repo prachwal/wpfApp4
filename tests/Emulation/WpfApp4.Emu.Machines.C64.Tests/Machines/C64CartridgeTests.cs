@@ -34,12 +34,12 @@ public sealed class C64CartridgeTests
         public void ReleaseNmi() => Nmi = false;
     }
 
-    private static (C64Banking Bus, Machine Machine) NewBus(Action<C64Banking>? setup = null)
+    private static (C64CycleBus Bus, Machine Machine) NewBus(Action<C64CycleBus>? setup = null)
     {
         var roms = new C64RomSet(Enumerable.Repeat((byte)0xBA, C64RomSet.BasicSize).ToArray(),
             Enumerable.Repeat((byte)0xEE, C64RomSet.KernalSize).ToArray(), Enumerable.Repeat((byte)0xC4, C64RomSet.ChargenSize).ToArray());
-        var built = C64Machine.Create(roms);
-        var bus = Assert.IsType<C64Banking>(built.Machine.Bus);
+        var built = C64CycleMachine.Create(roms);
+        var bus = Assert.IsType<C64CycleBus>(built.Machine.Bus);
         setup?.Invoke(bus);
         return (bus, built.Machine);
     }
@@ -92,17 +92,15 @@ public sealed class C64CartridgeTests
         Assert.Equal(value, write?.Value);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Freeze_ShouldRunCartridgeNmiHandlerOncePerRisingEdge(bool cycleMachine)
+    [Fact]
+    public void Freeze_ShouldRunCartridgeNmiHandlerOncePerRisingEdge()
     {
         var program = Enumerable.Repeat((byte)0xEA, 0x104).ToArray();
         program[0] = 0x4C; program[1] = 0x00; program[2] = 0xE0; // JMP $E000
         program[0x100] = 0xEE; program[0x101] = 0x00; program[0x102] = 0xC0; // INC $C000
         program[0x103] = 0x40; // RTI
-        var roms = C64Machine.CreateTestRoms(program, nmiVector: 0xE100);
-        var built = cycleMachine ? C64CycleMachine.Create(roms) : C64Machine.Create(roms);
+        var roms = C64CycleMachine.CreateTestRoms(program, nmiVector: 0xE100);
+        var built = C64CycleMachine.Create(roms);
         var bus = built.Machine.Bus;
         var port = Assert.IsAssignableFrom<IC64ExpansionPort>(bus);
         var cart = new FakeCartridge(false, true);

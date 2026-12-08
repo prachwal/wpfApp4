@@ -43,28 +43,6 @@ public sealed record Pit8253ChannelState(
 /// <summary>8253 PIT: trzy kanały i reszta zegara wejściowego (1,19 MHz z zegara CPU).</summary>
 public sealed record Pit8253State(long ClockRemainder, Pit8253ChannelState[] Channels);
 
-/// <summary>8255 PPI: zatrzaski portów A/B/C, słowo sterujące, kolejka kodów klawiatury i liczniki opóźnień.</summary>
-public sealed record Ppi8255State(
-    byte[] Ports,
-    byte Control,
-    byte PortCInputs,
-    long KeyboardClockLowCycles,
-    long IrqDelayCycles,
-    bool KeyboardResetPending,
-    bool IbfA,
-    bool ObfA,
-    bool IntrInA,
-    bool IntrOutA,
-    bool IbfB,
-    bool ObfB,
-    bool IntrB,
-    byte InputLatchA,
-    byte InputLatchB,
-    byte Inte,
-    byte PortAInput,
-    byte PortBInput,
-    byte[] KeyboardScanCodes);
-
 /// <summary>8237 DMA: adresy i liczniki bieżące i bazowe, tryby, żądania i flagi bajtu młodszego/starszego.</summary>
 public sealed record Dma8237State(
     ushort[] Address,

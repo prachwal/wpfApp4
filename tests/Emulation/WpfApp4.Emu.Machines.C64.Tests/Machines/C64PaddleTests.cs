@@ -8,19 +8,13 @@ namespace WpfApp4.Emu.Tests.Machines;
 public sealed class C64PaddleTests
 {
     [Theory]
-    [InlineData(1, false, TvStandard.Pal)]
-    [InlineData(1, false, TvStandard.Ntsc)]
-    [InlineData(2, false, TvStandard.Pal)]
-    [InlineData(2, false, TvStandard.Ntsc)]
-    [InlineData(1, true, TvStandard.Pal)]
-    [InlineData(1, true, TvStandard.Ntsc)]
-    [InlineData(2, true, TvStandard.Pal)]
-    [InlineData(2, true, TvStandard.Ntsc)]
-    public void SelectedPaddle_ShouldReachSidPotRegisters(int port, bool cycle, TvStandard region)
+    [InlineData(1, TvStandard.Pal)]
+    [InlineData(1, TvStandard.Ntsc)]
+    [InlineData(2, TvStandard.Pal)]
+    [InlineData(2, TvStandard.Ntsc)]
+    public void SelectedPaddle_ShouldReachSidPotRegisters(int port, TvStandard region)
     {
-        var built = cycle
-            ? C64CycleMachine.Create(C64Machine.CreateTestRoms(), region: region)
-            : C64Machine.Create(C64Machine.CreateTestRoms(), region);
+        var built = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms(), region: region);
         var bus = built.Machine.Bus;
         var paddles = Assert.IsAssignableFrom<IPaddleInput>(bus);
         paddles.SetPaddle(1, new PaddleState(0x24, 0x68, false));
@@ -39,7 +33,7 @@ public sealed class C64PaddleTests
     [InlineData(2, 0xDC00)]
     public void PaddleButton_ShouldPullItsPortFireLineLow(int port, int ciaAddress)
     {
-        var bus = C64Machine.Create(C64Machine.CreateTestRoms()).Machine.Bus;
+        var bus = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms()).Machine.Bus;
         var paddles = Assert.IsAssignableFrom<IPaddleInput>(bus);
         paddles.SetPaddle(port, new PaddleState(0xFF, 0xFF, true));
 

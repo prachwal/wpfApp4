@@ -1,4 +1,5 @@
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Chips;
 using WpfApp4.Emu.Devices.Ay;
 using WpfApp4.Emu.Devices.Cia6526;
 using WpfApp4.Emu.Devices.Crtc;
@@ -7,7 +8,6 @@ using WpfApp4.Emu.Devices.Pc;
 using WpfApp4.Emu.Devices.Pia;
 using WpfApp4.Emu.Devices.Sid;
 using WpfApp4.Emu.Devices.Via6522;
-using WpfApp4.Emu.Devices.VicII;
 using WpfApp4.Emu.Machines.Atari800.Chips;
 using WpfApp4.Emu.Music.AdLib;
 
@@ -48,7 +48,7 @@ public static class ChipCatalog
         Memory("pia6820", "PIA 6820", "Wspólne 65xx", 1_000_000, static () => new Pia6820(), PiaRegisters, static d => ((Pia6820)d).IrqA || ((Pia6820)d).IrqB),
         Memory("via6522", "VIA 6522", "Wspólne 65xx", 1_000_000, static () => new Via6522(), ViaRegisters, static d => ((Via6522)d).Irq),
         Memory("cia6526", "CIA 6526", "Commodore", Cia6526.PalClockHz, static () => new Cia6526(), CiaRegisters, static d => ((Cia6526)d).Irq),
-        Memory("vic2", "VIC-II", "Commodore", Cia6526.PalClockHz, static () => new VicII(_ => 0, _ => 0), VicRegisters, static d => ((VicII)d).Irq),
+        Memory("vic2", "VIC-II", "Commodore", Cia6526.PalClockHz, static () => new CycleVicIIHost(static _ => 0, static _ => 0), VicRegisters, static d => ((CycleVicIIHost)d).Irq),
         Memory("sid", "SID", "Commodore", Cia6526.PalClockHz, static () => new Mos6581Sid(), SidRegisters),
         Ports("pit8253", "PIT 8253", "IBM PC", 1_193_182, static () => new Pit8253(), 0, PitRegisters),
         Ports("ppi8255", "PPI 8255", "IBM PC", 4_772_727, static () => new Ppi8255(), 0, PpiRegisters),

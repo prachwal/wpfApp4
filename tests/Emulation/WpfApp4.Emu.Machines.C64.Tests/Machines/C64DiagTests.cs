@@ -52,8 +52,7 @@ public sealed class C64DiagTests(ITestOutputHelper output)
         var path = Environment.GetEnvironmentVariable("C64_DIAG_FILE");
         if (Environment.GetEnvironmentVariable("C64_DIAG") != "1" || path is null || RomDirectory() is not { } roms) return;
         var set = new C64RomSet(File.ReadAllBytes(Path.Combine(roms, "c64-basic.bin")), File.ReadAllBytes(Path.Combine(roms, "c64-kernal.bin")), File.ReadAllBytes(Path.Combine(roms, "chargen-901225-01.bin")));
-        var legacy = Environment.GetEnvironmentVariable("C64_DIAG_LEGACY") == "1";
-        var built = legacy ? C64Machine.Create(set) : C64CycleMachine.Create(set);
+        var built = C64CycleMachine.Create(set);
         var machine = built.Machine;
         var keys = (IConsoleEndpoint)built.Devices["keyboard"];
         var display = (IC64MachineDisplay)machine.Bus;
@@ -119,7 +118,7 @@ public sealed class C64DiagTests(ITestOutputHelper output)
                     var sz = display.RasterSize;
                     var px = new byte[sz.Width * sz.Height];
                     display.CopyRasterTo(px);
-                    File.WriteAllBytes(Path.Combine(fireDir, $"fire_{(legacy ? "legacy" : "cycle")}_p{port}_{i}.idx"), px);
+                    File.WriteAllBytes(Path.Combine(fireDir, $"fire_cycle_p{port}_{i}.idx"), px);
                 }
             }
             joystick.SetJoystick(port, JoystickButtons.None);

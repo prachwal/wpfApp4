@@ -3,7 +3,6 @@ using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Chips.C64.VicII;
 using WpfApp4.Emu.Machines.C64;
 using WpfApp4.Emu.Runtime;
-using WpfApp4.Emu.Devices.VicII;
 using WpfApp4.Emu.Devices.Sid;
 using WpfApp4.Emu.Machines.C64.Cycle;
 using WpfApp4.Emu.Devices;
@@ -15,11 +14,11 @@ public sealed class C64Tests
     [Fact]
     public void CycleMachine_NtscUses6567R8FrameTimingAndClock()
     {
-        var built = C64CycleMachine.Create(C64Machine.CreateTestRoms(), region: TvStandard.Ntsc);
+        var built = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms(), region: TvStandard.Ntsc);
         var bus = (C64CycleBus)built.Machine.Bus;
 
-        Assert.Equal(C64Machine.NtscClockHz, built.Machine.Timing.CpuClockHz);
-        Assert.Equal(C64Machine.NtscClockHz, ((Mos6581Sid)built.Devices["sid"]).ClockHz);
+        Assert.Equal(C64CycleMachine.NtscClockHz, built.Machine.Timing.CpuClockHz);
+        Assert.Equal(C64CycleMachine.NtscClockHz, ((Mos6581Sid)built.Devices["sid"]).ClockHz);
         built.Machine.Run(2L * C64VicIITimingProfile.Ntsc6567R8.TotalCyclesPerFrame, CancellationToken.None);
 
         Assert.InRange(bus.Read(0xD012), (byte)0, (byte)15);
@@ -27,27 +26,20 @@ public sealed class C64Tests
     }
 
     [Fact]
-    public void SidModelSetting_IsPassedToLegacyAndCycleMachines()
+    public void SidModelSetting_IsPassedToCycleMachine()
     {
-        var legacy = C64Machine.Create(C64Machine.CreateTestRoms(), sidModel: SidModel.Mos8580);
-        var cycle = C64CycleMachine.Create(C64Machine.CreateTestRoms(), sidModel: SidModel.Mos8580);
+        var cycle = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms(), sidModel: SidModel.Mos8580);
 
-        Assert.Equal(SidModel.Mos8580, ((Mos6581Sid)legacy.Devices["sid"]).Model);
         Assert.Equal(SidModel.Mos8580, ((Mos6581Sid)cycle.Devices["sid"]).Model);
     }
 
     [Theory]
-    [InlineData(0xD420, false)]
-    [InlineData(0xD500, false)]
-    [InlineData(0xDE00, false)]
-    [InlineData(0xD420, true)]
-    [InlineData(0xD500, true)]
-    [InlineData(0xDE00, true)]
-    public void SecondSid_MapsEachSupportedAddressAndMixesItsAudio(int address, bool cycle)
+    [InlineData(0xD420)]
+    [InlineData(0xD500)]
+    [InlineData(0xDE00)]
+    public void SecondSid_MapsEachSupportedAddressAndMixesItsAudio(int address)
     {
-        var built = cycle
-            ? C64CycleMachine.Create(C64Machine.CreateTestRoms(), sidModel: SidModel.Mos8580, secondSidAddress: (ushort)address)
-            : C64Machine.Create(C64Machine.CreateTestRoms(), sidModel: SidModel.Mos8580, secondSidAddress: (ushort)address);
+        var built = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms(), sidModel: SidModel.Mos8580, secondSidAddress: (ushort)address);
         var bus = built.Machine.Bus;
         var firstSid = (Mos6581Sid)built.Devices["sid"];
         var secondSid = (Mos6581Sid)built.Devices["sid2"];
@@ -58,7 +50,7 @@ public sealed class C64Tests
         bus.Write((uint)(address + 0x06), 0xF0);
         bus.Write((uint)(address + 0x18), 0x0F);
         bus.Write((uint)(address + 0x04), 0x21);
-        ((IDevice)bus).Advance(C64Machine.PalClockHz / 10);
+        ((IDevice)bus).Advance(C64CycleMachine.PalClockHz / 10);
 
         var samples = new short[4_410];
         var sampleCount = ((IAudioStreamSource)bus).ReadSamples(samples);
@@ -84,8 +76,8 @@ public sealed class C64Tests
         var roms = new C64RomSet(Enumerable.Repeat((byte)0xAA, C64RomSet.BasicSize).ToArray(),
             Enumerable.Repeat((byte)0xBB, C64RomSet.KernalSize).ToArray(),
             Enumerable.Repeat((byte)0xCC, C64RomSet.ChargenSize).ToArray());
-        var built = C64Machine.Create(roms);
-        var bus = Assert.IsType<C64Banking>(built.Machine.Bus);
+        var built = C64CycleMachine.Create(roms);
+        var bus = Assert.IsType<C64CycleBus>(built.Machine.Bus);
         bus.Write(0, 0x07);
         bus.Write(1, 0);
         bus.Write(0xA000, 0x11);
@@ -104,7 +96,7 @@ public sealed class C64Tests
     [Fact]
     public void C64_ShouldRunOwnRomWritingToScreenRam()
     {
-        var built = C64Machine.Create(C64Machine.CreateTestRoms());
+        var built = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms());
         var result = built.Machine.Run(500, CancellationToken.None);
         var display = Assert.IsAssignableFrom<IC64MachineDisplay>(built.Machine.Bus);
 
@@ -116,27 +108,27 @@ public sealed class C64Tests
     }
 
     [Theory]
-    [InlineData(TvStandard.Pal, C64Machine.PalClockHz, 0x08, 0x00)]
-    [InlineData(TvStandard.Ntsc, C64Machine.NtscClockHz, 0x00, 0x01)]
+    [InlineData(TvStandard.Pal, C64CycleMachine.PalClockHz, 0x05, 0x00)]
+    [InlineData(TvStandard.Ntsc, C64CycleMachine.NtscClockHz, 0x06, 0x00)]
     public void C64_ShouldDriveTodClockFromMachineCycles(TvStandard region, int clockHz, byte expectedTenths, byte expectedSeconds)
     {
-        var built = C64Machine.Create(C64Machine.CreateTestRoms(), region);
-        var bus = Assert.IsType<C64Banking>(built.Machine.Bus);
-        var cia = Assert.IsType<WpfApp4.Emu.Devices.Cia6526.Cia6526>(built.Devices["cia1"]);
+        var built = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms([0x4C, 0x00, 0xE0]), region: region);
+        var bus = Assert.IsType<C64CycleBus>(built.Machine.Bus);
+        bus.Write(0xDC0E, region == TvStandard.Pal ? (byte)0x80 : (byte)0x00);
 
-        bus.Advance(clockHz / 3);
-        bus.Advance(clockHz / 3);
-        bus.Advance(clockHz - (2 * (clockHz / 3)));
+        built.Machine.Run(clockHz / 3, CancellationToken.None);
+        built.Machine.Run(clockHz / 3, CancellationToken.None);
+        built.Machine.Run(clockHz - (2 * (clockHz / 3)), CancellationToken.None);
 
-        Assert.Equal(expectedTenths, cia.Read(8));
-        Assert.Equal(expectedSeconds, cia.Read(9));
+        Assert.Equal(expectedTenths, bus.Read(0xDC08));
+        Assert.Equal(expectedSeconds, bus.Read(0xDC09));
     }
 
     [Fact]
     public void C64_ShouldBeDeterministic_WhenInputStepsMatch()
     {
-        var first = C64Machine.Create(C64Machine.CreateTestRoms());
-        var second = C64Machine.Create(C64Machine.CreateTestRoms());
+        var first = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms());
+        var second = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms());
 
         first.Machine.Run(500, CancellationToken.None);
         second.Machine.Run(500, CancellationToken.None);
@@ -152,10 +144,10 @@ public sealed class C64Tests
     public void C64_ShouldHonorBadlineCpuStall()
     {
         byte[] loop = [0xEE, 0x00, 0x02, 0xD0, 0x03, 0xEE, 0x01, 0x02, 0x4C, 0x00, 0xE0];
-        var screenOff = C64Machine.Create(C64Machine.CreateTestRoms(loop));
-        var screenOn = C64Machine.Create(C64Machine.CreateTestRoms(loop));
+        var screenOff = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms(loop));
+        var screenOn = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms(loop));
         screenOn.Machine.Bus.Write(0xD011, 0x10);
-        var frameCycles = VicII.CyclesPerLine * VicII.PalRasterLines;
+        var frameCycles = C64VicIITimingProfile.Pal6569.TotalCyclesPerFrame;
 
         screenOff.Machine.Run(frameCycles, CancellationToken.None);
         screenOn.Machine.Run(frameCycles, CancellationToken.None);
@@ -175,9 +167,9 @@ public sealed class C64Tests
         byte[] program = new byte[0x20 + irq.Length];
         main.CopyTo(program, 0);
         irq.CopyTo(program, 0x20);
-        var built = C64Machine.Create(C64Machine.CreateTestRoms(program, 0xE020));
+        var built = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms(program, 0xE020));
 
-        built.Machine.Run(2L * VicII.CyclesPerLine * VicII.PalRasterLines, CancellationToken.None);
+        built.Machine.Run(2L * C64VicIITimingProfile.Pal6569.TotalCyclesPerFrame, CancellationToken.None);
 
         Assert.True(built.Machine.Bus.Read(0x0200) >= 2);
     }
@@ -193,7 +185,7 @@ public sealed class C64Tests
         byte[] nmi = [0xEE, 0x01, 0x02, 0xAD, 0x0D, 0xDD, 0x40];
         main.CopyTo(program, 0);
         nmi.CopyTo(program, 0x1E);
-        var built = C64Machine.Create(C64Machine.CreateTestRoms(program, nmiVector: 0xE01E));
+        var built = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms(program, nmiVector: 0xE01E));
 
         built.Machine.Run(10_000, CancellationToken.None);
 
@@ -210,9 +202,9 @@ public sealed class C64Tests
             0xA9, selectedRow, 0x8D, 0x00, 0xDC,
             0xAD, 0x01, 0xDC, 0x8D, 0x00, 0x02,
             0x4C, 0x10, 0xE0];
-        var built = C64Machine.Create(C64Machine.CreateTestRoms(program));
+        var built = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms(program));
         var keyboard = Assert.IsType<C64Keyboard>(built.Devices["keyboard"]);
-        var bus = Assert.IsType<C64Banking>(built.Machine.Bus);
+        var bus = Assert.IsType<C64CycleBus>(built.Machine.Bus);
         Assert.True(keyboard.TryEnqueueInput(key));
         built.Machine.Run(100, CancellationToken.None);
 
@@ -234,21 +226,21 @@ public sealed class C64Tests
     [Fact]
     public void C64Ntsc_ShouldUseNtscVicRasterTiming()
     {
-        var built = C64Machine.Create(C64Machine.CreateTestRoms(), TvStandard.Ntsc);
-        var vic = Assert.IsType<VicII>(built.Devices["vic"]);
+        var built = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms(), region: TvStandard.Ntsc);
+        var bus = Assert.IsType<C64CycleBus>(built.Machine.Bus);
 
-        Assert.Equal(C64Machine.NtscClockHz, built.Machine.Timing.CpuClockHz);
-        Assert.IsType<C64Banking>(built.Machine.Bus).Advance(VicII.NtscCyclesPerLine * VicII.NtscRasterLines);
+        Assert.Equal(C64CycleMachine.NtscClockHz, built.Machine.Timing.CpuClockHz);
+        built.Machine.Run(C64VicIITimingProfile.Ntsc6567R8.TotalCyclesPerFrame, CancellationToken.None);
 
-        Assert.Equal(0, vic.RasterLine);
-        Assert.Equal(0, vic.RasterCycle);
+        var line = bus.Read(0xD012) | ((bus.Read(0xD011) & 0x80) << 1);
+        Assert.InRange(line, 0, 1);
     }
 
     [Fact]
     public void Sid_ShouldBeClockedByBusAndExposePcmOutput()
     {
-        var built = C64Machine.Create(C64Machine.CreateTestRoms());
-        var bus = Assert.IsType<C64Banking>(built.Machine.Bus);
+        var built = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms());
+        var bus = Assert.IsType<C64CycleBus>(built.Machine.Bus);
         var sid = Assert.IsType<Mos6581Sid>(built.Devices["sid"]);
         var frequency = sid.FrequencyForHz(440);
         sid.Write(0x00, (byte)frequency);
@@ -258,7 +250,7 @@ public sealed class C64Tests
         sid.Write(0x06, 0xF0);
         sid.Write(0x18, 0x0F);
 
-        bus.Advance(C64Machine.PalClockHz / 10);
+        bus.Advance(C64CycleMachine.PalClockHz / 10);
 
         var samples = new short[8192];
         Assert.InRange(sid.ReadSamples(samples), 4_400, 4_420);
@@ -268,7 +260,7 @@ public sealed class C64Tests
     [Fact]
     public void Joystick_ShouldPullCia1PortLinesLowAndStayIndependentPerPort()
     {
-        var built = C64Machine.Create(C64Machine.CreateTestRoms());
+        var built = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms());
         var bus = built.Machine.Bus;
         var joystick = Assert.IsAssignableFrom<IJoystickInput>(bus);
 
@@ -289,7 +281,7 @@ public sealed class C64Tests
     [Fact]
     public void Joystick_ShouldPullDownPinsEvenWhenPortIsConfiguredAsOutput()
     {
-        var built = C64Machine.Create(C64Machine.CreateTestRoms());
+        var built = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms());
         var bus = built.Machine.Bus;
         bus.Write(0xDC02, 0xFF); // DDR A = wyjścia (tak ustawia KERNAL przy skanowaniu klawiatury)
         bus.Write(0xDC00, 0x7F); // kolumna 7

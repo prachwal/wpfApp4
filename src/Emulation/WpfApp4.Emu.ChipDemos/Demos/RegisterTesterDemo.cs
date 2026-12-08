@@ -109,6 +109,6 @@ public sealed class RegisterTesterDemo : ChipDemo
 
     private void PrepareGenericDevice(IDevice device)
     {
-        if (_entry.Id == "ppi8255") ((WpfApp4.Emu.Devices.Pc.Ppi8255)device).Out(3, 0x80);
+        if (_entry.Id == "ppi8255") ((WpfApp4.Emu.Abstractions.Chips.Ppi8255)device).Out(3, 0x80);
     }
 }

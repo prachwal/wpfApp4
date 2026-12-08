@@ -1,6 +1,6 @@
-# Układy maszyn 68000: plan dla Codex i Luna
+# Układy maszyn 68000: plan prac
 
-> **Dla wykonawcy:** czytaj ten plik i **jeden** plik maszyny. Wykonuj jedno zadanie naraz. Pola `- [ ]` służą do śledzenia.
+> **Dla wykonawcy:** przeczytaj ten plik i dokument zadania. Wykonuj jedno zadanie naraz. Pola `- [ ]` służą do śledzenia.
 
 **Cel:** doimplementować brakujące układy w istniejących maszynach z 68000: Amiga 500, Sinclair QL, Atari ST,
 Macintosh, Apple Lisa, Sharp X68000 (oraz drobne rzeczy w Mega Drive i konsoli 68000).
@@ -18,34 +18,34 @@ Moduł w `src/Modules` tylko łączy układ z oknem, mediami, dźwiękiem i MCP.
 
 plan. Aktualizacja: 2026-12-09.
 
-## Role
+## Współpraca
 
-| Rola | Model | Robi |
-|---|---|---|
-| **Codex (koordynator i recenzent)** | mocniejszy niż Luna (`/model`) | wybiera zadanie, zleca je Lunie, sprawdza różnice i testy, uruchamia aplikację, commituje |
-| **Luna (wykonawca)** | `gpt-6-luna` | pisze test, kod i dokumentację **jednego** zadania; nie commituje i nie wychodzi poza listę plików |
+Użytkownik ustala kierunek i zatwierdza decyzje produktowe. Zadanie można wykonać samodzielnie albo delegować, jeśli
+dostępne narzędzia i zakres na to pozwalają. Delegowanie nie zmienia zakresu ani zasad repozytorium. Nie commituj,
+nie wypychaj zmian i nie scalaj gałęzi bez wyraźnej prośby użytkownika.
 
-Użytkownik decyduje o kierunku, scalaniu gałęzi i wysyłaniu na serwer.
+## Zanim zaczniesz
 
-## Zanim zaczniesz (koordynator)
-
-1. W tym samym katalogu pracują inne narzędzia (2026-12-09: Antigravity przy scalaniu układów, Claude).
-   **Nie pracuj we wspólnym katalogu.** Dla każdej maszyny zrób osobny worktree z gałęzią `chips/<maszyna>` od `main`,
-   dopiero gdy scalanie układów i ten plan są zacommitowane.
-2. Skopiuj do worktree lokalny katalog `roms/` (jest ignorowany przez git i **nigdy** nie trafia do repozytorium).
-3. Sprawdź `pwsh -File scripts/emulation-checklist.ps1 report -Machine <id>` i bieżący kod: plan opisuje stan
-   z 2026-12-09, inne prace mogły przenieść klasy.
-4. Zadanie Claude, **nie bierz go:** bezpieczeństwo plików dyskietek w Atari ST.
+1. Sprawdź `git status` i ustal właściwe miejsce pracy, jeśli są równoległe zmiany. Nie zakładaj, że `main` jest
+   aktualną bazą ani że wolno tworzyć worktree lub gałąź bez uzgodnienia.
+2. Sprawdź `pwsh -NoProfile -File scripts/emulation-checklist.ps1 report -Machine <id>` i bieżący kod. Plan opisuje
+   stan z 2026-12-09; prace równoległe mogły przenieść lub zmienić klasy.
+3. ROM-y są lokalnymi, opcjonalnymi plikami ignorowanymi przez Git. Nie kopiuj ich automatycznie ani nie pobieraj.
+   Bez ROM-u wykonaj testy możliwe do uruchomienia i opisz odbiór systemowy jako niezweryfikowany.
+4. Bezpieczeństwo plików dyskietek Atari ST jest równoległym zadaniem innej osoby. Nie modyfikuj tych samych plików;
+   sprawdź stan bieżący przed rozpoczęciem.
 
 ## Reguły dla każdego zadania
 
-1. Najpierw test, uruchomienie (ma **nie przejść**), potem minimalny kod, ten sam test (ma przejść).
+1. Dla zmiany kodu najpierw dodaj test regresyjny, uruchom go (ma **nie przejść**), następnie wprowadź minimalną
+   poprawkę i uruchom ten sam test. Dla prac dokumentacyjnych opisz kryterium weryfikacji zamiast tworzyć sztuczny test.
 2. Nie zgaduj sprzętu. Przy znaczniku **[ZE ŹRÓDŁA]** pierwszym krokiem jest przepisanie tabeli rejestrów i protokołu
    z podanego źródła do dokumentu maszyny; koordynator zatwierdza ją **przed** kodem. Gdy źródło mówi inaczej niż
    plan, wygrywa źródło, a różnicę zapisujesz w raporcie.
 3. Zachowanie jak w sprzęcie (bity, aktywny poziom, dekodowanie adresów). Każda taka osobliwość ma test.
-4. Ścieżki gorące: zero alokacji, pomiar przed i po (Release, najlepszy z kilku), znacznik
-   `// perf-reviewed RRRR-MM-DD: ...`, liczby w opisie commita. Funkcja wyłączona nie kosztuje nic mierzalnego.
+4. Gdy zmiana dotyka gorącej ścieżki albo dodaje funkcję stale sprawdzaną w pętli emulacji, stosuj reguły wydajności
+   z `AGENTS.md`: pomiar przed i po tą samą metodą w Release oraz komentarz `perf-reviewed`. Nie wymagaj pomiaru dla
+   kodu, który nie wpływa na wydajność.
 5. Nowy stan w migawce to parametr opcjonalny z wartością domyślną, żeby stare zapisy się wczytywały.
 6. Plik z hosta: `IMediaHolder`, `MediaLocks.Claim` pod `MediaLocks.Sync`, `MediaFileVersion`; plik zmieniony na
    zewnątrz dostaje kopię `.conflict-*`. Wzór: `AmigaEmulatorSession`.
@@ -54,7 +54,8 @@ Użytkownik decyduje o kierunku, scalaniu gałęzi i wysyłaniu na serwer.
    Zgody sieciowe i portów hosta zostają u użytkownika, MCP ich nie ustawia.
 9. W tej samej zmianie: checklista (tylko skryptem `emulation-checklist.ps1`), `machines-roadmap.md`, dokument
    maszyny, `docs/mcp-coverage.md` gdy zmienia się MCP.
-10. 0 ostrzeżeń, 0 błędów. Testy bez ROM-u pomijają się z czytelnym powodem.
+10. Build ma 0 ostrzeżeń i 0 błędów. Testy zależne od ROM-u są pomijane z czytelnym powodem; pozostałe testy muszą
+    działać bez firmware.
 
 ## Czego recenzent szuka najpierw
 
@@ -64,7 +65,7 @@ Użytkownik decyduje o kierunku, scalaniu gałęzi i wysyłaniu na serwer.
 4. Brak ROM-u lub zły rozmiar pliku wywraca moduł zamiast dać komunikat.
 5. Przerwanie nie gaśnie po obsłużeniu (maszyna wisi w procedurze przerwania) albo gaśnie samo przy potwierdzeniu.
 
-## Weryfikacja i commit
+## Weryfikacja
 
 ```powershell
 dotnet build WpfApp4.slnx --nologo -v minimal
@@ -75,41 +76,36 @@ pwsh -NoProfile -File scripts/emulation-checklist.ps1 validate
 pwsh -NoProfile -File scripts/validate-docs.ps1
 ```
 
-Po testach koordynator uruchamia aplikację i sprawdza zadanie przez MCP `wpfapp4-runtime` (`machines_control`,
-`emulator_control`, `emulator_media`, zrzut ekranu) zgodnie z polem **Odbiór**. Zielone testy to za mało: błąd
-w obrazie Amigi (2026-12-08) przeszedł wszystkie testy i wyszedł dopiero po uruchomieniu Workbencha.
+Po testach, jeśli aplikacja działa, zweryfikuj zadanie przez MCP `wpfapp4-runtime` (`machines_control`,
+`emulator_control`, `emulator_media`, zrzut ekranu) zgodnie z polem **Odbiór**. Gdy brakuje ROM-u lub aplikacji,
+zapisz ograniczenie i wykonaj dostępne kontrole. Zielone testy nie zastępują odbioru w działającej maszynie.
 
-Commit po każdym zadaniu na gałęzi `chips/<maszyna>`, z wymienionymi plikami. Bez `push` i bez scalania.
+Po zakończeniu opisz zmienione zachowanie, wyniki weryfikacji oraz to, czego nie udało się sprawdzić. Commit, push,
+worktree i scalanie wykonuj tylko na wyraźną prośbę użytkownika.
 
-## Raport Luny (po każdym zadaniu)
+## Raport po każdym zadaniu
 
 Cztery punkty: co działa, wynik testów (liczby), czego **nie** sprawdzono, gdzie plan nie zgadzał się z kodem lub
 źródłem. Po trzech nieudanych poprawkach koordynator przerywa i pyta użytkownika.
 
-## Kolejność
+## Kolejność i zależności
 
-Najpierw maszyny, które da się uruchomić z prawdziwym ROM-em.
+Kolejność uwzględnia zależności techniczne. Brak ROM-u ogranicza odbiór systemowy, ale nie blokuje prac możliwych do
+zweryfikowania testami.
 
-| # | Plik | Firmware lokalnie | Uwagi |
-|---|---|---|---|
-| 1 | [00-wspolne.md](00-wspolne.md) S1, S2 | nie dotyczy | debugger 24-bit i dźwięk stereo; potrzebne dalej |
-| 2 | [01-amiga.md](01-amiga.md) | **jest** (`kick13.rom`) | |
-| 3 | [02-sinclair-ql.md](02-sinclair-ql.md) | **jest** (`ql_js.rom`) | |
-| 4 | [03-atari-st.md](03-atari-st.md) | **jest** (EmuTOS) | |
-| 5 | [00-wspolne.md](00-wspolne.md) S3, S4 | nie dotyczy | SCC i MFP dla Maca i X68000 |
-| 6 | [04-macintosh.md](04-macintosh.md) | **brak** | bez ROM-u tylko testy jednostkowe |
-| 7 | [05-x68000.md](05-x68000.md) | **brak** | jak wyżej |
-| 8 | [06-apple-lisa.md](06-apple-lisa.md) | **brak** | najwięcej protokołów do ustalenia ze źródeł |
-| 9 | [07-megadrive-i-konsola.md](07-megadrive-i-konsola.md) | nie dotyczy | opcjonalne |
+| Etap | Zadania | Zależności |
+|---|---|---|
+| Etap | Zadania | Zależności |
+|---|---|---|
+| 1 | [00-wspolne.md](00-wspolne.md) S1 | brak; ułatwia diagnostykę maszyn 68000 |
+| 2 | [00-wspolne.md](00-wspolne.md) S2 | przed A1 i X7 |
+| 3 | [01-amiga.md](01-amiga.md) A1–A4; [02-sinclair-ql.md](02-sinclair-ql.md) Q1–Q6; [03-atari-st.md](03-atari-st.md) T1, T3, T4 | A1 wymaga S2; pozostałe mogą iść niezależnie po sprawdzeniu kodu i źródeł |
+| 4 | [00-wspolne.md](00-wspolne.md) S3 i S4 | S3 przed zadaniami SCC; S4 przed T2 i X1 |
+| 5 | [03-atari-st.md](03-atari-st.md) T2; [04-macintosh.md](04-macintosh.md) M1–M7; [05-x68000.md](05-x68000.md) X1–X8; [06-apple-lisa.md](06-apple-lisa.md) L1–L5 | wymagane układy wspólne: S3 i/lub S4 według oznaczeń w zadaniach |
+| 6 | [07-megadrive-i-konsola.md](07-megadrive-i-konsola.md) | opcjonalne; G2 wymaga osobnej zgody zgodnie z opisem |
 
-Brak firmware dla Maca, Lisy i X68000: nie znaleziono po nazwach plików w `E:\emulators` ani w
-`kod\personal-004` (2026-12-09). Przed krokiem 6 poproś użytkownika o pliki; nie pobieraj ich sam.
+## Punkt startowy
 
-## Polecenie startowe dla koordynatora
-
-```text
-Przeczytaj AGENTS.md i docs/emulation/plans/2026-12-09-m68000-chips/README.md. Jesteś koordynatorem i recenzentem.
-Weź pierwsze niezrobione zadanie według tabeli "Kolejność". Zleć je Lunie (gpt-6-luna) z tym README, plikiem maszyny
-i numerem zadania. Po jej raporcie sam uruchom komendy z "Weryfikacja i commit", przejrzyj różnice według "Czego
-recenzent szuka najpierw", sprawdź "Odbiór" w aplikacji, zacommituj na gałęzi chips/<maszyna> i przejdź dalej.
-```
+Wybierz pierwsze niezakończone zadanie z tabeli, sprawdź jego zależności i aktualny stan kodu, a następnie wykonaj
+reguły z sekcji „Reguły dla każdego zadania”. Nie rozpoczynaj zadania, gdy jego wymagany układ wspólny nie jest
+gotowy; najpierw zaktualizuj plan, jeśli stan kodu lub źródeł różni się od założeń.

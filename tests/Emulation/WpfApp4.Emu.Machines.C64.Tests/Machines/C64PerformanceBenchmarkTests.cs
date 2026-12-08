@@ -25,7 +25,7 @@ public sealed class C64PerformanceBenchmarkTests(ITestOutputHelper output)
         const int measuredFrames = 250;
         C64RegionTiming timing = C64RegionTiming.Pal;
 
-        var built = C64CycleMachine.Create(C64Machine.CreateTestRoms());
+        var built = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms());
         built.Machine.Reset();
 
         // Warmup JIT

@@ -8,10 +8,8 @@ namespace WpfApp4.Emu.Tests.Devices;
 
 public sealed class RrNetIp65Tests
 {
-    [Ip65Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void TwoStationsResolveArpAndExchangeUnicastUdp(bool cycle)
+    [Ip65Fact]
+    public void TwoStationsResolveArpAndExchangeUnicastUdp()
     {
         byte[] binary = File.ReadAllBytes(Environment.GetEnvironmentVariable("RRNET_IP65_PROBE")!);
         var network = new VirtualEthernetSwitch();
@@ -21,8 +19,8 @@ public sealed class RrNetIp65Tests
 
         BuiltMachine Start(RrNetCartridge card, byte station)
         {
-            var roms = C64Machine.CreateTestRoms([0xEA]);
-            var built = cycle ? C64CycleMachine.Create(roms) : C64Machine.Create(roms);
+            var roms = C64CycleMachine.CreateTestRoms([0xEA]);
+            var built = C64CycleMachine.Create(roms);
             var bus = built.Machine.Bus;
             Assert.IsAssignableFrom<IC64ExpansionPort>(bus).Insert(card);
             built.Machine.Run(50, CancellationToken.None);
@@ -81,9 +79,9 @@ public sealed class RrNetIp65Tests
     }
 }
 
-public sealed class Ip65TheoryAttribute : TheoryAttribute
+public sealed class Ip65FactAttribute : FactAttribute
 {
-    public Ip65TheoryAttribute()
+    public Ip65FactAttribute()
     {
         if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("RRNET_IP65_PROBE")))
             Skip = "Test wymaga lokalnej kompilacji ip65 wskazanej przez RRNET_IP65_PROBE (docs/emulation/rr-net.md).";

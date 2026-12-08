@@ -62,7 +62,7 @@ public sealed class WiC64UserPortTests
         }
         ushort loop = (ushort)(0xE000 + program.Count);
         program.AddRange([0x4C, (byte)loop, (byte)(loop >> 8)]);
-        var built = C64CycleMachine.Create(C64Machine.CreateTestRoms(program.ToArray()),
+        var built = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms(program.ToArray()),
             serialInterface: C64SerialInterface.None, wiC64: true);
         built.Machine.Reset();
         built.Machine.Run(10000, CancellationToken.None);
@@ -76,8 +76,8 @@ public sealed class WiC64UserPortTests
     [Fact]
     public void UserPortSerialConflictsButExpansionSerialCanCoexist()
     {
-        Assert.Throws<ArgumentException>(() => C64CycleMachine.Create(C64Machine.CreateTestRoms(), wiC64: true));
-        var built = C64CycleMachine.Create(C64Machine.CreateTestRoms(), serialInterface: C64SerialInterface.SwiftLinkDe, wiC64: true);
+        Assert.Throws<ArgumentException>(() => C64CycleMachine.Create(C64CycleMachine.CreateTestRoms(), wiC64: true));
+        var built = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms(), serialInterface: C64SerialInterface.SwiftLinkDe, wiC64: true);
         Assert.IsType<WiC64UserPort>(Assert.IsType<C64CycleUserPortAdapter>(built.Devices["userport"]).WiC64);
     }
 

@@ -3,6 +3,13 @@ using WpfApp4.Emu.Abstractions;
 
 namespace WpfApp4.Emu.Devices.Fdc;
 
+/// <summary>Tryb przesyłania danych kontrolera NEC µPD765: DMA (IBM PC) albo PIO bez DMA/TC (Amstrad CPC, ZX Spectrum +3).</summary>
+public enum FdcTransferMode
+{
+    Dma,
+    Pio,
+}
+
 /// <summary>Kanał DMA, przez który kontroler przesyła dane do/z pamięci (w PC: 8237 kanał 2).</summary>
 public interface IFdcDma
 {
@@ -13,26 +20,40 @@ public interface IFdcDma
 }
 
 /// <summary>
-/// Kontroler dyskietek NEC µPD765 jak w IBM PC (porty 3F2/3F4/3F5). Polecenia wykonują się atomowo po krótkim opóźnieniu;
-/// dane idą przez DMA w całości, a na końcu zgłaszane jest IRQ6. Zakres: Read/Write Data, Read ID, Format Track, Recalibrate, Seek, Sense*, Specify.
+/// Kontroler dyskietek NEC µPD765 / Intel 8272 w trybie DMA (IBM PC, porty 3F2/3F4/3F5/3F7, obrazy <see cref="IDiskImage"/>)
+/// albo bez DMA i linii TC (Amstrad CPC 6128 / DDI-1, ZX Spectrum +3, odpytywanie MSR i obrazy <see cref="DskImage"/>).
 /// </summary>
 public sealed class Fdc765 : IPortMapped, IFloppyController
 {
+    /// <summary>Bajt danych co 32 µs (250 kbit/s MFM) przy zegarze CPU 4 MHz w trybie PIO.</summary>
+    public const int CyclesPerByte = 128;
+
     private const int Drives = 4, CommandDelayCycles = 20_000, TrackStepCycles = 5_000;
-    private readonly IFdcDma _dma;
-    private readonly Action _raiseIrq;
+
+    private enum PioPhase { Idle, Command, Execution, Result }
+
+    private readonly FdcTransferMode _transferMode;
+    private readonly int _driveCount;
+    private readonly IFdcDma? _dma;
+    private readonly Action? _raiseIrq;
     private readonly long _cpuClockHz;
     private readonly long _activityHoldCycles;
     private readonly bool _hasDataRateRegister;
     private readonly IDiskImage?[] _images = new IDiskImage?[Drives];
+    private readonly DskImage?[] _dskImages = new DskImage?[Drives];
     private readonly byte[] _cylinder = new byte[Drives];
     private readonly bool[] _diskChanged = new bool[Drives];
-    private readonly ConcurrentQueue<(int Drive, IDiskImage? Image)> _pendingMedia = new();
+    private readonly int[] _readIdIndex = new int[Drives];
+    private readonly ConcurrentQueue<(int Drive, bool IsDsk, IDiskImage? Image, DskImage? Dsk)> _pendingMedia = new();
     private readonly long[] _lastBusyClock = Enumerable.Repeat(long.MinValue / 2, Drives).ToArray();
     private readonly bool[] _lastBusyWrite = new bool[Drives];
     private readonly Queue<byte[]> _pendingInterrupts = new();
     private readonly List<byte> _parameters = [];
     private readonly Queue<byte> _result = new();
+    private readonly byte[] _pioCommand = new byte[9];
+    private readonly byte[] _pioResult = new byte[7];
+    private readonly bool[] _eightyTrack = new bool[Drives];
+
     private byte _dor = 0x0C, _command;
     private int _expectedParameters;
     private long _delayRemaining, _clock;
@@ -41,7 +62,13 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
     private Action? _complete;
     private volatile byte _motors;
 
-    private readonly bool[] _eightyTrack = new bool[Drives];
+    private PioPhase _pioPhase;
+    private int _pioCommandLength, _pioCommandIndex, _pioResultCount, _pioResultIndex;
+    private byte[] _pioBuffer = [];
+    private int _pioBufferLength, _pioBufferIndex;
+    private long _overrunCycles;
+    private DskSector? _pioSector;
+    private bool _motor;
 
     /// <summary>Napęd 80-ścieżkowy (1,2 MB i większe): dla nośnika 40-ścieżkowego BIOS wysyła pozycję 2×cylinder (double-step).</summary>
     public void SetEightyTrackDrive(int drive, bool eightyTrack) => _eightyTrack[drive] = eightyTrack;
@@ -55,14 +82,42 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
     private int DiskTrack(int drive, IDiskImage image) => DoubleStep(drive, image) ? _cylinder[drive] >> 1 : _cylinder[drive];
 
     public Fdc765(IFdcDma dma, Action raiseIrq, long cpuClockHz, bool atCompatible = false)
+        : this(Drives, cpuClockHz, FdcTransferMode.Dma, dma, raiseIrq, atCompatible)
     {
-        _dma = dma; _raiseIrq = raiseIrq; _cpuClockHz = cpuClockHz; _activityHoldCycles = cpuClockHz / 8;
+    }
+
+    /// <param name="driveCount">Podłączone napędy (CPC/ZX +3: 1 albo 2, PC: 4).</param>
+    public Fdc765(
+        int driveCount = 2,
+        long cpuClockHz = 4_000_000,
+        FdcTransferMode transferMode = FdcTransferMode.Pio,
+        IFdcDma? dma = null,
+        Action? raiseIrq = null,
+        bool atCompatible = false)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(driveCount, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(driveCount, Drives);
+        if (transferMode == FdcTransferMode.Dma)
+        {
+            ArgumentNullException.ThrowIfNull(dma);
+            ArgumentNullException.ThrowIfNull(raiseIrq);
+        }
+
+        _transferMode = transferMode;
+        _driveCount = driveCount;
+        _dma = dma;
+        _raiseIrq = raiseIrq;
+        _cpuClockHz = cpuClockHz;
+        _activityHoldCycles = cpuClockHz / 8;
         _hasDataRateRegister = atCompatible;
         _dataRateKbps = atCompatible ? 500 : 250;
     }
 
     public string Name => "NEC 765";
+    public FdcTransferMode TransferMode => _transferMode;
+    public int DriveCount => _driveCount;
     public int DataRateKbps => _dataRateKbps;
+    public bool MotorOn => _transferMode == FdcTransferMode.Pio ? _motor : _motors != 0;
 
     /// <summary>Rejestry 3F2h–3F5h (oraz 3F7h rejestru prędkości na kontrolerze zgodnym z AT).</summary>
     public IReadOnlyList<PortRange> Ports => _hasDataRateRegister
@@ -72,9 +127,43 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
     public void QueueMedia(int drive, IDiskImage? image)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(drive);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(drive, Drives);
-        _pendingMedia.Enqueue((drive, image));
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(drive, _driveCount);
+        _pendingMedia.Enqueue((drive, IsDsk: false, image, null));
     }
+
+    /// <summary>Zmiana nośnika DSK z wątku UI; stosowana w najbliższym <see cref="Advance"/> (wątek emulacji).</summary>
+    public void QueueDisk(int drive, DskImage? image)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(drive);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(drive, _driveCount);
+        _pendingMedia.Enqueue((drive, IsDsk: true, null, image));
+    }
+
+    /// <summary>Natychmiastowe włożenie obrazu DSK (wątek emulacji, testy, obraz z konfiguracji przed startem).</summary>
+    public void InsertDisk(int drive, DskImage? image)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(drive);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(drive, _driveCount);
+        _dskImages[drive] = image;
+        _readIdIndex[drive] = 0;
+    }
+
+    public DskImage? Disk(int drive)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(drive);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(drive, _driveCount);
+        return _dskImages[drive];
+    }
+
+    public int Cylinder(int drive)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(drive);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(drive, _driveCount);
+        return _cylinder[drive];
+    }
+
+    /// <summary>Silnik wspólny dla wszystkich napędów w trybie PIO (CPC: port FA7E bit 0, ZX +3: port 1FFD bit 3).</summary>
+    public void SetMotor(bool on) => _motor = on;
 
     /// <summary>Lampka świeci przy włączonym silniku (jak w stacji IBM) i przy pracy; zapis ma osobny kolor.</summary>
     public DriveActivity GetActivity(int drive)
@@ -86,7 +175,7 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
 
     public byte In(ushort port) => (port & 7) switch
     {
-        4 => MainStatus(),
+        4 => ReadStatus(),
         5 => ReadData(),
         7 when _hasDataRateRegister => _diskChanged[_dor & 3] ? (byte)0x80 : (byte)0,
         _ => 0xFF
@@ -96,16 +185,61 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
     {
         switch (port & 7)
         {
-            case 2: WriteDor(value); break;
+            case 2 when _transferMode == FdcTransferMode.Dma: WriteDor(value); break;
             case 5: WriteData(value); break;
             case 7 when _hasDataRateRegister: _dataRateKbps = (value & 3) switch { 0 => 500, 1 => 300, 2 => 250, _ => 1_000 }; break;
         }
     }
 
+    public byte ReadStatus() => _transferMode == FdcTransferMode.Pio ? ReadPioStatus() : MainStatus();
+
+    public byte ReadData() => _transferMode == FdcTransferMode.Pio
+        ? ReadPioData()
+        : (_result.Count > 0 ? _result.Dequeue() : (byte)0);
+
+    public void WriteData(byte value)
+    {
+        if (_transferMode == FdcTransferMode.Pio)
+        {
+            WritePioData(value);
+            return;
+        }
+        if (_executing || _result.Count > 0) return;
+        if (_parameters.Count == 0)
+        {
+            _command = value;
+            _expectedParameters = (value & 0x1F) switch
+            {
+                0x03 => 2, 0x04 => 1, 0x05 or 0x06 => 8, 0x07 => 1, 0x08 => 0, 0x0A => 1, 0x0D => 5, 0x0F => 2,
+                _ => -1
+            };
+            if (_expectedParameters < 0) { _result.Enqueue(0x80); return; }
+        }
+        _parameters.Add(value);
+        if (_parameters.Count - 1 == _expectedParameters) ExecuteDma();
+    }
+
     public void Advance(long cycles)
     {
-        while (_pendingMedia.TryDequeue(out var change)) { _images[change.Drive] = change.Image; _diskChanged[change.Drive] = true; }
+        while (_pendingMedia.TryDequeue(out var change))
+        {
+            if (change.IsDsk)
+            {
+                _dskImages[change.Drive] = change.Dsk;
+                _readIdIndex[change.Drive] = 0;
+            }
+            else
+            {
+                _images[change.Drive] = change.Image;
+                _diskChanged[change.Drive] = true;
+            }
+        }
         Volatile.Write(ref _clock, _clock + cycles);
+        if (_transferMode == FdcTransferMode.Pio)
+        {
+            AdvancePio(cycles);
+            return;
+        }
         if (!_executing) return;
         _delayRemaining -= cycles;
         if (_delayRemaining > 0) return;
@@ -115,13 +249,13 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
         complete?.Invoke();
     }
 
-    /// <summary>True while a command runs (its completion is a closure, so it cannot be saved).</summary>
-    public bool IsBusy => _executing;
+    /// <summary>True while a command runs (its completion is a closure in DMA mode, so it cannot be saved).</summary>
+    public bool IsBusy => _transferMode == FdcTransferMode.Pio ? _pioPhase != PioPhase.Idle : _executing;
 
     /// <summary>Migawka stanu bezczynnego kontrolera. Trwające polecenie nie ma migawki: najpierw trzeba poczekać, aż skończy.</summary>
     public Fdc765State CaptureState()
     {
-        if (_executing) throw new InvalidOperationException("Kontroler dyskietek wykonuje polecenie; migawkę można zapisać po jego zakończeniu.");
+        if (IsBusy) throw new InvalidOperationException("Kontroler dyskietek wykonuje polecenie; migawkę można zapisać po jego zakończeniu.");
         return new Fdc765State(_dor, _motors, _command, _expectedParameters, _parameters.ToArray(), _result.ToArray(),
             _pendingInterrupts.ToArray(), Volatile.Read(ref _clock), _dataRateKbps, (byte[])_cylinder.Clone(), (bool[])_diskChanged.Clone(),
             (bool[])_eightyTrack.Clone(), (long[])_lastBusyClock.Clone(), (bool[])_lastBusyWrite.Clone());
@@ -149,6 +283,11 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
         _executing = false;
         _delayRemaining = 0;
         _complete = null;
+        _pioPhase = PioPhase.Idle;
+        _pioCommandIndex = _pioCommandLength = _pioResultCount = _pioResultIndex = _pioBufferIndex = _pioBufferLength = 0;
+        _overrunCycles = 0;
+        _pioSector = null;
+        _motor = false;
         state.Cylinders.CopyTo(_cylinder, 0);
         state.DiskChanged.CopyTo(_diskChanged, 0);
         state.EightyTrack.CopyTo(_eightyTrack, 0);
@@ -158,12 +297,25 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
 
     public void Reset()
     {
+        if (_transferMode == FdcTransferMode.Pio)
+        {
+            _pioPhase = PioPhase.Idle;
+            _pioCommandIndex = _pioCommandLength = _pioResultCount = _pioResultIndex = _pioBufferIndex = _pioBufferLength = 0;
+            _overrunCycles = 0;
+            _pioSector = null;
+            _pendingInterrupts.Clear();
+            _motor = false;
+            return;
+        }
+
         // Jak Bochs: po resecie DOR = 0Ch (kontroler pracuje, DMA/IRQ włączone). Z DOR=0 pierwszy zapis BIOS-u zgłaszał przerwanie wyjścia z resetu,
         // którego nikt nie czekał - zostawało w 40:3E ustawione bit 7 i odczyt z dyskietki kończył się "int13_diskette: ctrl not ready".
         _dor = 0x0C; _motors = 0; _executing = false; _complete = null;
         _parameters.Clear(); _result.Clear(); _pendingInterrupts.Clear();
         Array.Clear(_cylinder);
     }
+
+    // --- Tryb DMA (IBM PC) ---
 
     private byte MainStatus()
     {
@@ -197,53 +349,33 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
 
     private void RaiseIrq()
     {
-        if ((_dor & 0x08) != 0) _raiseIrq();
+        if ((_dor & 0x08) != 0) _raiseIrq?.Invoke();
     }
 
-    private byte ReadData() => _result.Count > 0 ? _result.Dequeue() : (byte)0;
-
-    private void WriteData(byte value)
-    {
-        if (_executing || _result.Count > 0) return;
-        if (_parameters.Count == 0)
-        {
-            _command = value;
-            _expectedParameters = (value & 0x1F) switch
-            {
-                0x03 => 2, 0x04 => 1, 0x05 or 0x06 => 8, 0x07 => 1, 0x08 => 0, 0x0A => 1, 0x0D => 5, 0x0F => 2,
-                _ => -1
-            };
-            if (_expectedParameters < 0) { _result.Enqueue(0x80); return; }
-        }
-        _parameters.Add(value);
-        if (_parameters.Count - 1 == _expectedParameters) Execute();
-    }
-
-    private void Execute()
+    private void ExecuteDma()
     {
         var p = _parameters.ToArray();
         _parameters.Clear();
         switch (_command & 0x1F)
         {
             case 0x03: break; // Specify: opóźnienia nie są modelowane.
-            case 0x04: SenseDriveStatus(p[1]); break;
-            case 0x07: Recalibrate(p[1] & 3); break;
-            case 0x08: SenseInterrupt(); break;
-            case 0x0F: Seek(p[1] & 3, p[2]); break;
-            case 0x05 or 0x06: ReadWrite(p, write: (_command & 0x1F) == 0x05); break;
-            case 0x0A: ReadId(p[1]); break;
-            case 0x0D: FormatTrack(p); break;
+            case 0x04: SenseDriveStatusDma(p[1]); break;
+            case 0x07: RecalibrateDma(p[1] & 3); break;
+            case 0x08: SenseInterruptDma(); break;
+            case 0x0F: SeekDma(p[1] & 3, p[2]); break;
+            case 0x05 or 0x06: ReadWriteDma(p, write: (_command & 0x1F) == 0x05); break;
+            case 0x0A: ReadIdDma(p[1]); break;
+            case 0x0D: FormatTrackDma(p); break;
         }
     }
 
-    private void Begin(int drive, long delay, bool write, Action complete)
+    private void BeginDma(int drive, long delay, bool write, Action complete)
     {
         _executing = true; _delayRemaining = delay; _complete = complete;
-        Volatile.Write(ref _lastBusyWrite[drive], write);
-        Volatile.Write(ref _lastBusyClock[drive], _clock);
+        MarkBusy(drive, write);
     }
 
-    private void SenseDriveStatus(byte hdUs)
+    private void SenseDriveStatusDma(byte hdUs)
     {
         var drive = hdUs & 3;
         var image = _images[drive];
@@ -255,7 +387,7 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
         _result.Enqueue(st3);
     }
 
-    private void SenseInterrupt()
+    private void SenseInterruptDma()
     {
         if (_pendingInterrupts.Count == 0) { _result.Enqueue(0x80); return; }
         var interrupt = _pendingInterrupts.Dequeue();
@@ -263,26 +395,27 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
         _result.Enqueue(interrupt[1]);
     }
 
-    private void Recalibrate(int drive) => Move(drive, 0);
+    private void RecalibrateDma(int drive) => MoveDma(drive, 0);
 
-    private void Seek(int drive, byte cylinder) => Move(drive, cylinder);
+    private void SeekDma(int drive, byte cylinder) => MoveDma(drive, cylinder);
 
-    private void Move(int drive, byte target)
+    private void MoveDma(int drive, byte target)
     {
         var distance = Math.Abs(_cylinder[drive] - target);
-        Begin(drive, CommandDelayCycles + TrackStepCycles * distance, write: false, () =>
+        BeginDma(drive, CommandDelayCycles + TrackStepCycles * distance, write: false, () =>
         {
             var image = _images[drive];
             // W PC linia READY jest na stałe aktywna: ruch głowicy powiedzie się także bez dyskietki (jak 40/80 ścieżek w pustym napędzie).
             var ok = target < PhysicalPositions(drive, image);
             if (ok) { _cylinder[drive] = target; if (target == 0) _diskChanged[drive] = false; }
-            var st0 = (byte)(0x20 | drive | (ok ? 0 : 0x40));            _pendingInterrupts.Clear(); // Nieodebrane przerwania po resecie przestają być aktualne.
+            var st0 = (byte)(0x20 | drive | (ok ? 0 : 0x40));
+            _pendingInterrupts.Clear(); // Nieodebrane przerwania po resecie przestają być aktualne.
             _pendingInterrupts.Enqueue([st0, _cylinder[drive]]);
             RaiseIrq();
         });
     }
 
-    private void ReadWrite(byte[] p, bool write)
+    private void ReadWriteDma(byte[] p, bool write)
     {
         // p: [cmd, HD/US, C, H, R, N, EOT, GPL, DTL]
         var drive = p[1] & 3;
@@ -300,13 +433,13 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
             seekCycles = (long)TrackStepCycles * Math.Abs(_cylinder[drive] - target);
             _cylinder[drive] = (byte)target;
         }
-        Begin(drive, CommandDelayCycles + seekCycles + transferCycles, write, () =>
+        BeginDma(drive, CommandDelayCycles + seekCycles + transferCycles, write, () =>
         {
             byte st1 = 0, st2 = 0;
             var image = _images[drive];
             var commandHead = head;
             // Napęd not-ready (brak dyskietki): µPD765 zgłasza to w ST0 (NR = bit 3, IC = 01), ST1/ST2 zostają 0.
-            if (image is null) { Finish(drive, commandHead, 0, 0, cylinder, headId, sector, sizeCode, notReady: true); return; }
+            if (image is null) { FinishDma(drive, commandHead, 0, 0, cylinder, headId, sector, sizeCode, notReady: true); return; }
             if (write && !image.IsWritable) st1 = 0x02;
             else if (sizeCode != SizeCode(image.SectorSize) || cylinder != DiskTrack(drive, image) || head >= image.Sides
                      || sector < image.FirstSector || sector >= image.FirstSector + image.SectorsPerTrack)
@@ -318,7 +451,7 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
             {
                 while (true)
                 {
-                    var terminal = write ? WriteSector(image, cylinder, head, sector, out st1) : ReadSector(image, cylinder, head, sector, out st1);
+                    var terminal = write ? WriteSectorDma(image, cylinder, head, sector, out st1) : ReadSectorDma(image, cylinder, head, sector, out st1);
                     if (st1 != 0 || terminal) break;
                     if (sector < eot) { sector++; continue; }
                     if (multiTrack && head == 0 && image.Sides > 1) { head = 1; headId = 1; sector = image.FirstSector; continue; }
@@ -329,82 +462,389 @@ public sealed class Fdc765 : IPortMapped, IFloppyController
                 }
             }
             // ST0 HD (bit 2) to głowica z bajtu komendy; po wrap na końcu ścieżki H w fazie wyniku może się zmienić, ST0 nie.
-            Finish(drive, commandHead, st1, st2, cylinder, headId, sector, sizeCode);
+            FinishDma(drive, commandHead, st1, st2, cylinder, headId, sector, sizeCode);
         });
     }
 
     // Zwraca true, gdy DMA zakończył transfer (TC) — wtedy polecenie kończy się na tym sektorze.
-    private bool ReadSector(IDiskImage image, int cylinder, int head, int sector, out byte st1)
+    private bool ReadSectorDma(IDiskImage image, int cylinder, int head, int sector, out byte st1)
     {
         st1 = 0;
+        var dma = _dma!;
         foreach (var value in image.ReadSector(cylinder, head, sector).Span)
         {
-            if (!_dma.Write(value, out var terminal)) { st1 = 0x10; return true; }
+            if (!dma.Write(value, out var terminal)) { st1 = 0x10; return true; }
             if (terminal) return true;
         }
         return false;
     }
 
-    private bool WriteSector(IDiskImage image, int cylinder, int head, int sector, out byte st1)
+    private bool WriteSectorDma(IDiskImage image, int cylinder, int head, int sector, out byte st1)
     {
         st1 = 0;
+        var dma = _dma!;
         var buffer = new byte[image.SectorSize];
         var terminal = false;
         for (var index = 0; index < buffer.Length; index++)
         {
-            if (!_dma.Read(out buffer[index], out terminal)) { st1 = 0x10; return true; }
+            if (!dma.Read(out buffer[index], out terminal)) { st1 = 0x10; return true; }
             if (terminal && index != buffer.Length - 1) { Array.Clear(buffer, index + 1, buffer.Length - index - 1); break; }
         }
         image.WriteSector(cylinder, head, sector, buffer);
         return terminal;
     }
 
-    private void ReadId(byte hdUs)
+    private void ReadIdDma(byte hdUs)
     {
         var drive = hdUs & 3;
         var head = (hdUs >> 2) & 1;
-        Begin(drive, CommandDelayCycles, write: false, () =>
+        BeginDma(drive, CommandDelayCycles, write: false, () =>
         {
             var image = _images[drive];
-            if (image is null) Finish(drive, head, 0, 0, _cylinder[drive], head, 1, 2, notReady: true);
-            else if (head >= image.Sides) Finish(drive, head, 0x01, 0, _cylinder[drive], head, 1, 2);
-            else Finish(drive, head, 0, 0, _cylinder[drive], head, image.FirstSector, SizeCode(image.SectorSize));
+            if (image is null) FinishDma(drive, head, 0, 0, _cylinder[drive], head, 1, 2, notReady: true);
+            else if (head >= image.Sides) FinishDma(drive, head, 0x01, 0, _cylinder[drive], head, 1, 2);
+            else FinishDma(drive, head, 0, 0, _cylinder[drive], head, image.FirstSector, SizeCode(image.SectorSize));
         });
     }
 
-    private void FormatTrack(byte[] p)
+    private void FormatTrackDma(byte[] p)
     {
         // p: [cmd, HD/US, N, SC, GPL, D] — dane (C,H,R,N na sektor) pochodzą z DMA; zawartość wypełniana bajtem D.
         var drive = p[1] & 3;
         var head = (p[1] >> 2) & 1;
-        Begin(drive, CommandDelayCycles * 4, write: true, () =>
+        BeginDma(drive, CommandDelayCycles * 4, write: true, () =>
         {
             byte st1 = 0;
             var image = _images[drive];
-            if (image is null) { Finish(drive, head, 0, 0, _cylinder[drive], head, p[3], p[2], notReady: true); return; }
+            if (image is null) { FinishDma(drive, head, 0, 0, _cylinder[drive], head, p[3], p[2], notReady: true); return; }
             else if (!image.IsWritable) st1 = 0x02;
             else
             {
+                var dma = _dma!;
                 var filler = new byte[image.SectorSize];
                 Array.Fill(filler, p[5]);
                 for (var index = 0; index < p[3]; index++)
                 {
-                    for (var field = 0; field < 4; field++) _dma.Read(out _, out _);
+                    for (var field = 0; field < 4; field++) dma.Read(out _, out _);
                     var sector = image.FirstSector + index;
                     if (sector < image.FirstSector + image.SectorsPerTrack && head < image.Sides)
                         image.WriteSector(_cylinder[drive], head, sector, filler);
                 }
             }
-            Finish(drive, head, st1, 0, _cylinder[drive], head, p[3], p[2]);
+            FinishDma(drive, head, st1, 0, _cylinder[drive], head, p[3], p[2]);
         });
     }
 
-    private void Finish(int drive, int head, byte st1, byte st2, int c, int h, int r, int n, bool notReady = false)
+    private void FinishDma(int drive, int head, byte st1, byte st2, int c, int h, int r, int n, bool notReady = false)
     {
         var st0 = (byte)(drive | (head << 2) | (st1 != 0 || st2 != 0 || notReady ? 0x40 : 0) | (notReady ? 0x08 : 0));
-        foreach (var value in new[] { st0, st1, st2, (byte)c, (byte)h, (byte)r, (byte)n }) _result.Enqueue(value);
+        _result.Enqueue(st0);
+        _result.Enqueue(st1);
+        _result.Enqueue(st2);
+        _result.Enqueue((byte)c);
+        _result.Enqueue((byte)h);
+        _result.Enqueue((byte)r);
+        _result.Enqueue((byte)n);
         RaiseIrq();
     }
 
     private static int SizeCode(int sectorSize) => sectorSize switch { 128 => 0, 256 => 1, 512 => 2, 1024 => 3, _ => -1 };
+
+    // --- Tryb PIO bez DMA i bez linii TC (Amstrad CPC, ZX Spectrum +3) ---
+
+    private int PioOpcode => _pioCommand[0] & 0x1F;
+    private bool IsPioReadCommand => PioOpcode is 0x06 or 0x0C;
+    private int PioUnit => _pioCommand[1] & 3;
+    private int PioHeadSelect => (_pioCommand[1] >> 2) & 1;
+    private byte PioUnitHead => (byte)(_pioCommand[1] & 7);
+    /// <summary>Linia US1 w CPC/ZX+3 nie jest podłączona – jednostki 2/3 mapują na 0/1; -1 gdy napęd niepodłączony.</summary>
+    private int PioSelectedDriveIndex => (PioUnit & 1) < _driveCount ? (PioUnit & 1) : -1;
+
+    private bool PioReady(int driveIndex) =>
+        driveIndex >= 0 && _dskImages[driveIndex] is { } dsk && _motor && PioHeadSelect < dsk.HeadCount;
+
+    private void AdvancePio(long cycles)
+    {
+        if (_pioPhase != PioPhase.Execution || _overrunCycles <= 0) return;
+        _overrunCycles -= cycles;
+        if (_overrunCycles <= 0) PioFinish(0x40, 0x10, 0);
+    }
+
+    /// <summary>Main Status Register w trybie PIO: bit 7 RQM, 6 DIO (1 = FDC → CPU), 5 EXM (wykonanie bez DMA), 4 CB (zajęty).</summary>
+    private byte ReadPioStatus() => _pioPhase switch
+    {
+        PioPhase.Idle => 0x80,
+        PioPhase.Command => 0x90,
+        PioPhase.Execution => IsPioReadCommand ? (byte)0xF0 : (byte)0xB0,
+        _ => 0xD0,
+    };
+
+    private byte ReadPioData()
+    {
+        if (_pioPhase == PioPhase.Execution && IsPioReadCommand)
+        {
+            var value = _pioBuffer[_pioBufferIndex++];
+            _overrunCycles = CyclesPerByte;
+            if (_pioBufferIndex == _pioBufferLength) PioSectorDone();
+            return value;
+        }
+        if (_pioPhase != PioPhase.Result) return 0xFF;
+        var result = _pioResult[_pioResultIndex++];
+        if (_pioResultIndex >= _pioResultCount) _pioPhase = PioPhase.Idle;
+        return result;
+    }
+
+    private void WritePioData(byte value)
+    {
+        switch (_pioPhase)
+        {
+            case PioPhase.Idle:
+                _pioCommand[0] = value;
+                _pioCommandIndex = 1;
+                _pioCommandLength = PioCommandLength(value);
+                if (_pioCommandLength == 0) { PioInvalid(); return; }
+                _pioPhase = PioPhase.Command;
+                if (_pioCommandIndex == _pioCommandLength) ExecutePio();
+                break;
+            case PioPhase.Command:
+                _pioCommand[_pioCommandIndex++] = value;
+                if (_pioCommandIndex == _pioCommandLength) ExecutePio();
+                break;
+            case PioPhase.Execution when !IsPioReadCommand:
+                _pioBuffer[_pioBufferIndex++] = value;
+                _overrunCycles = CyclesPerByte;
+                if (_pioBufferIndex == _pioBufferLength)
+                {
+                    if (PioOpcode == 0x0D) PioFormatDone();
+                    else PioSectorDone();
+                }
+                break;
+        }
+    }
+
+    private static int PioCommandLength(byte command) => (command & 0x1F) switch
+    {
+        0x03 => 3,
+        0x04 or 0x07 or 0x0A => 2,
+        0x05 or 0x06 or 0x09 or 0x0C => 9,
+        0x08 => 1,
+        0x0D => 6,
+        0x0F => 3,
+        _ => 0,
+    };
+
+    private void ExecutePio()
+    {
+        var driveIndex = PioSelectedDriveIndex;
+        switch (PioOpcode)
+        {
+            case 0x03: // Specify
+                _pioPhase = PioPhase.Idle;
+                break;
+            case 0x04: // Sense Drive Status → ST3
+                SenseDriveStatusPio(driveIndex);
+                break;
+            case 0x07: // Recalibrate
+                if (driveIndex < 0) _pendingInterrupts.Enqueue([(byte)(0x70 | PioUnit), 0]);
+                else
+                {
+                    _cylinder[driveIndex] = 0;
+                    _pendingInterrupts.Enqueue([(byte)(0x20 | PioUnit), 0]);
+                }
+                _pioPhase = PioPhase.Idle;
+                break;
+            case 0x0F: // Seek
+                if (driveIndex >= 0) _cylinder[driveIndex] = _pioCommand[2];
+                _pendingInterrupts.Enqueue([(byte)(0x20 | PioUnitHead), _pioCommand[2]]);
+                _pioPhase = PioPhase.Idle;
+                break;
+            case 0x08: // Sense Interrupt Status
+                if (_pendingInterrupts.TryDequeue(out var interrupt)) SetPioResult(interrupt[0], interrupt[1]);
+                else PioInvalid();
+                break;
+            case 0x0A: // Read ID
+                ReadIdPio(driveIndex);
+                break;
+            case 0x05 or 0x06 or 0x09 or 0x0C: // Write / Read (Deleted) Data
+                if (!PioReady(driveIndex)) { PioFinish(0x48, 0, 0); return; }
+                if (PioOpcode is 0x05 or 0x09 && !_dskImages[driveIndex]!.IsWritable) { PioFinish(0x40, 0x02, 0); return; }
+                PioStartSector(driveIndex);
+                break;
+            case 0x0D: // Format Track: CPU podaje SC × (C, H, R, N)
+                if (!PioReady(driveIndex)) { PioFinish(0x48, 0, 0); return; }
+                if (!_dskImages[driveIndex]!.IsWritable) { PioFinish(0x40, 0x02, 0); return; }
+                MarkBusy(driveIndex, write: true);
+                var total = _pioCommand[3] * 4;
+                EnsurePioBuffer(total);
+                _pioBufferIndex = 0;
+                _overrunCycles = 0;
+                _pioPhase = total == 0 ? PioPhase.Idle : PioPhase.Execution;
+                if (total == 0) PioFormatDone();
+                break;
+            default:
+                PioInvalid();
+                break;
+        }
+    }
+
+    private void SenseDriveStatusPio(int driveIndex)
+    {
+        byte st3 = PioUnitHead;
+        if (driveIndex >= 0)
+        {
+            if (_cylinder[driveIndex] == 0) st3 |= 0x10;
+            if (PioReady(driveIndex)) st3 |= 0x20;
+            if (_dskImages[driveIndex] is { } dsk)
+            {
+                if (dsk.HeadCount > 1) st3 |= 0x08;
+                if (!dsk.IsWritable) st3 |= 0x40;
+            }
+        }
+        SetPioResult(st3);
+    }
+
+    private void ReadIdPio(int driveIndex)
+    {
+        if (!PioReady(driveIndex)) { SetPioResult((byte)(0x48 | PioUnitHead), 0, 0, 0, 0, 0, 0); return; }
+        MarkBusy(driveIndex, write: false);
+        var sectors = _dskImages[driveIndex]!.Track(_cylinder[driveIndex], PioHeadSelect)?.Sectors;
+        if (sectors is not { Count: > 0 }) { SetPioResult((byte)(0x40 | PioUnitHead), 0x01, 0, 0, 0, 0, 0); return; }
+        var sector = sectors[_readIdIndex[driveIndex]++ % sectors.Count];
+        SetPioResult(PioUnitHead, 0, 0, sector.C, sector.H, sector.R, sector.N);
+    }
+
+    private void PioStartSector(int driveIndex)
+    {
+        var write = !IsPioReadCommand;
+        MarkBusy(driveIndex, write);
+        var sectors = _dskImages[driveIndex]!.Track(_cylinder[driveIndex], PioHeadSelect)?.Sectors;
+        if (sectors is not { Count: > 0 }) { PioFinish(0x40, 0x01, 0); return; }
+
+        DskSector? sector = null;
+        var wrongCylinder = false;
+        byte c = _pioCommand[2], h = _pioCommand[3], r = _pioCommand[4], n = _pioCommand[5];
+        for (var i = 0; i < sectors.Count; i++)
+        {
+            var candidate = sectors[i];
+            if (candidate.C == c && candidate.H == h && candidate.R == r && candidate.N == n)
+            {
+                sector = candidate;
+                break;
+            }
+            if (candidate.R == r && candidate.C != c) wrongCylinder = true;
+        }
+
+        if (sector is null)
+        {
+            byte st2 = wrongCylinder ? (byte)(c == 0xFF ? 0x12 : 0x10) : (byte)0;
+            PioFinish(0x40, 0x04, st2);
+            return;
+        }
+
+        _pioSector = sector;
+        var length = n == 0 ? _pioCommand[8] : 128 << Math.Min((int)n, 6);
+        EnsurePioBuffer(length);
+        if (!write)
+        {
+            var copyLen = Math.Min(length, sector.Data.Length);
+            sector.Data.AsSpan(0, copyLen).CopyTo(_pioBuffer);
+            if (copyLen < length) _pioBuffer.AsSpan(copyLen, length - copyLen).Clear();
+        }
+        _pioBufferIndex = 0;
+        _overrunCycles = 0; // licznik od pierwszego bajtu: odstęp ID→dane nie jest modelowany
+        _pioPhase = PioPhase.Execution;
+    }
+
+    private void PioSectorDone()
+    {
+        var sector = _pioSector!;
+        var driveIndex = PioSelectedDriveIndex;
+        var dsk = _dskImages[driveIndex]!;
+        if (!IsPioReadCommand)
+        {
+            _pioBuffer.AsSpan(0, Math.Min(_pioBufferLength, sector.Data.Length)).CopyTo(sector.Data);
+            dsk.MarkChanged();
+        }
+        // Błędy CRC zapisane w obrazie (ST1 DE / ST2 DD) i znacznik usuniętych danych niezgodny z poleceniem kończą transfer.
+        var deleted = (sector.Status2 & 0x40) != 0;
+        byte st1 = (byte)(sector.Status1 & 0x20), st2 = (byte)(sector.Status2 & 0x20);
+        if (IsPioReadCommand && deleted != (PioOpcode == 0x0C)) st2 |= 0x40;
+        if (IsPioReadCommand && (st1 | st2) != 0)
+        {
+            PioFinish((byte)((st1 & 0x20) != 0 || (st2 & 0x20) != 0 ? 0x40 : 0x00), st1, st2);
+            return;
+        }
+        if (_pioCommand[4] == _pioCommand[6])
+        {
+            // CPC/ZX+3 nie podają TC: kontroler próbuje sektora EOT+1 i kończy błędem „end of cylinder”; C+1, R=1 wg tabeli µPD765.
+            _pioCommand[2]++;
+            _pioCommand[4] = 1;
+            PioFinish(0x40, 0x80, 0);
+            return;
+        }
+        _pioCommand[4]++;
+        PioStartSector(driveIndex);
+    }
+
+    private void PioFormatDone()
+    {
+        var driveIndex = PioSelectedDriveIndex;
+        var ids = new List<(byte, byte, byte, byte)>(_pioBufferLength / 4);
+        for (var i = 0; i + 3 < _pioBufferLength; i += 4) ids.Add((_pioBuffer[i], _pioBuffer[i + 1], _pioBuffer[i + 2], _pioBuffer[i + 3]));
+        _dskImages[driveIndex]!.FormatTrack(_cylinder[driveIndex], PioHeadSelect, ids, _pioCommand[5]);
+        _readIdIndex[driveIndex] = 0;
+        PioFinish(0, 0, 0);
+    }
+
+    private void EnsurePioBuffer(int length)
+    {
+        if (_pioBuffer.Length < length) _pioBuffer = new byte[length];
+        _pioBufferLength = length;
+    }
+
+    private void PioFinish(byte st0, byte st1, byte st2) =>
+        SetPioResult((byte)(st0 | PioUnitHead), st1, st2, _pioCommand[2], _pioCommand[3], _pioCommand[4], _pioCommand[5]);
+
+    private void PioInvalid() => SetPioResult(0x80);
+
+    private void SetPioResult(byte b0)
+    {
+        _pioResult[0] = b0;
+        _pioResultCount = 1;
+        _pioResultIndex = 0;
+        _overrunCycles = 0;
+        _pioPhase = PioPhase.Result;
+    }
+
+    private void SetPioResult(byte b0, byte b1)
+    {
+        _pioResult[0] = b0;
+        _pioResult[1] = b1;
+        _pioResultCount = 2;
+        _pioResultIndex = 0;
+        _overrunCycles = 0;
+        _pioPhase = PioPhase.Result;
+    }
+
+    private void SetPioResult(byte b0, byte b1, byte b2, byte b3, byte b4, byte b5, byte b6)
+    {
+        _pioResult[0] = b0;
+        _pioResult[1] = b1;
+        _pioResult[2] = b2;
+        _pioResult[3] = b3;
+        _pioResult[4] = b4;
+        _pioResult[5] = b5;
+        _pioResult[6] = b6;
+        _pioResultCount = 7;
+        _pioResultIndex = 0;
+        _overrunCycles = 0;
+        _pioPhase = PioPhase.Result;
+    }
+
+    private void MarkBusy(int drive, bool write)
+    {
+        if ((uint)drive >= Drives) return;
+        Volatile.Write(ref _lastBusyWrite[drive], write);
+        Volatile.Write(ref _lastBusyClock[drive], _clock);
+    }
 }

@@ -62,7 +62,7 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
         Keyboard = keyboard ?? throw new ArgumentNullException(nameof(keyboard));
         Tape = tape ?? throw new ArgumentNullException(nameof(tape));
         _builtInAy = model.HasAy ? new Ay38910(model.ClockHz / 2) : null;
-        Fdc = model.HasPlus3Disk ? new Upd765(driveCount: 2, cpuClockHz: model.ClockHz) : null;
+        Fdc = model.HasPlus3Disk ? new Fdc765(driveCount: 2, cpuClockHz: model.ClockHz, transferMode: FdcTransferMode.Pio) : null;
     }
 
     public string Name => $"{Model.DisplayName} bus";
@@ -200,7 +200,7 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
         }
     }
 
-    public Upd765? Fdc { get; }
+    public Fdc765? Fdc { get; }
 
     /// <summary>
     /// Whether the Kempston joystick interface is plugged into the edge connector. Without it nothing
@@ -445,7 +445,7 @@ public sealed class ZxBus : IBus, IPortBus, IDevice, IMachineFrameDisplay, IAudi
         Keyboard.Advance(cycles);
         Tape.Advance(cycles);
         Ula.EarLevel = Tape.EarLevel;
-        Fdc?.Tick((int)Math.Min(cycles, int.MaxValue));
+        Fdc?.Advance(cycles);
         _betaDisk?.Tick(cycles);
         _spectranet?.Advance(cycles);
         _zxPrinter?.Advance(cycles);

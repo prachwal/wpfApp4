@@ -24,7 +24,7 @@ public sealed class CpcBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<CpcFr
     private JoystickButtons _joystick2;
     private bool _tapeIn;
 
-    public CpcBus(CpcMemory memory, CpcKeyboard keyboard, bool fiftyHz = true, Upd765? fdc = null, CpcPrinter? printer = null)
+    public CpcBus(CpcMemory memory, CpcKeyboard keyboard, bool fiftyHz = true, Fdc765? fdc = null, CpcPrinter? printer = null)
     {
         Fdc = fdc;
         Memory = memory ?? throw new ArgumentNullException(nameof(memory));
@@ -49,7 +49,7 @@ public sealed class CpcBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<CpcFr
     public CpcPrinter Printer { get; }
     public CassetteDeck Cassette { get; }
     /// <summary>µPD765 (CPC 6128 / DDI-1); null w gołym 464.</summary>
-    public Upd765? Fdc { get; }
+    public Fdc765? Fdc { get; }
     public Action? BeforeDeviceAccess { get; set; }
 
     public void AttachCpu(IInterruptible cpu) => _cpu = cpu ?? throw new ArgumentNullException(nameof(cpu));
@@ -124,7 +124,7 @@ public sealed class CpcBus : IBus, IPortBus, IDevice, IMachineFrameDisplay<CpcFr
         if (cycles == 0) return;
         Keyboard.Advance(cycles);
         Cassette.Advance(cycles);
-        Fdc?.Tick((int)cycles);
+        Fdc?.Advance(cycles);
         _cycleRemainder += cycles;
         int ticks = (int)(_cycleRemainder >> 2);
         if (ticks > 0)

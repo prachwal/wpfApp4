@@ -16,6 +16,7 @@ Dokumentacja jest podzielona według celu: orientacja w projekcie, działające 
 | Apple Lisa | MMU, magistrala, framebuffer i ograniczenia | [apple-lisa.md](emulation/apple-lisa.md) |
 | Commodore Amiga 500 | OCS PAL baseline, pamięć, CIA, wideo i ograniczenia | [amiga.md](emulation/amiga.md) |
 | Amiga 500: układy | Ile z każdego układu działa i czego brakuje | [amiga-chip-status.md](emulation/amiga-chip-status.md) |
+| Spis układów | Klasy układów, kto ich używa i gdzie się dublują | [chip-inventory.md](emulation/chip-inventory.md) |
 | Sharp X68000 | CZ-600C resetowy overlay, RAM/SRAM i bitmapowe TVRAM | [x68000.md](emulation/x68000.md) |
 | Migracja | Audyty i zadania przenoszenia funkcji z poprzedniego repozytorium | [import/README.md](import/README.md) |
 | Rozwój | Specyfikacje i plany implementacji | [development/](development/) |

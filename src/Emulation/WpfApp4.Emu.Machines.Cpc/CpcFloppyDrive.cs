@@ -4,11 +4,11 @@ using WpfApp4.Emu.Devices.Fdc;
 namespace WpfApp4.Emu.Machines.Cpc;
 
 /// <summary>
-/// Napęd 3″ CPC (A: albo B:) dla GUI: obraz DSK (standard/extended) wkładany do <see cref="Upd765"/> przez kolejkę wątku emulacji.
+/// Napęd 3″ CPC (A: albo B:) dla GUI: obraz DSK (standard/extended) wkładany do <see cref="Fdc765"/> przez kolejkę wątku emulacji.
 /// Obraz z zapisem jest zapisywany do pliku po każdej zmianie sektora (cały plik).
 /// </summary>
 // ponytail: zapis całego pliku (~200 KB) po każdym Write Data; bufor + zapis przy wysunięciu, gdy będzie za wolno.
-public sealed class CpcFloppyDrive(Upd765 fdc, int index, string label) : IFloppyDrive
+public sealed class CpcFloppyDrive(Fdc765 fdc, int index, string label) : IFloppyDrive
 {
     /// <summary>Opisowy: AMSDOS DATA 40 × 9 × 512 B (ID C1–C9); rzeczywista geometria pochodzi z pliku DSK.</summary>
     public static readonly FloppyFormat DskFormat = new("cpc-dsk", "Amstrad CPC DSK (178 KB)", new(40, 1, 9, 512, FirstSector: 0xC1), "*.dsk");

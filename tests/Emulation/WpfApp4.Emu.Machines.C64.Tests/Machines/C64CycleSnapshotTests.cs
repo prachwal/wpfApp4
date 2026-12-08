@@ -10,7 +10,7 @@ public sealed class C64CycleSnapshotTests
     [Fact]
     public void Snapshot_RestoreAndRunSameCycles_RecreatesCpuMemoryAndDeviceState()
     {
-        var machine = C64CycleMachine.Create(C64Machine.CreateTestRoms()).Machine;
+        var machine = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms()).Machine;
         var snapshotDevice = Assert.IsAssignableFrom<IMachineSnapshot>(machine.Cpu);
         machine.Run(12_345, CancellationToken.None);
         var serialized = MachineSnapshotFile.Serialize(new MachineSnapshot(snapshotDevice.MachineKey,

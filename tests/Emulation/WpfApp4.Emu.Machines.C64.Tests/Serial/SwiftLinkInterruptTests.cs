@@ -21,7 +21,7 @@ public sealed class SwiftLinkInterruptTests
         byte[] handler = [0xAD, 0x00, 0xDE, 0xEE, 0x00, 0xC0, 0x40];
         main.CopyTo(program, 0);
         handler.CopyTo(program, 0x100);
-        var built = C64CycleMachine.Create(C64Machine.CreateTestRoms(program, nmiVector: 0xE100), serialInterface: C64SerialInterface.SwiftLinkDe);
+        var built = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms(program, nmiVector: 0xE100), serialInterface: C64SerialInterface.SwiftLinkDe);
         var acia = Assert.IsType<Mos6551>(built.Devices["serial-line"]);
         var bus = built.Machine.Bus;
 
@@ -58,7 +58,7 @@ public sealed class SwiftLinkInterruptTests
         main.CopyTo(program, 0);
         nmi.CopyTo(program, 0x100);
         irq.CopyTo(program, 0x200);
-        var built = C64CycleMachine.Create(C64Machine.CreateTestRoms(program, irqVector: 0xE200, nmiVector: 0xE100),
+        var built = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms(program, irqVector: 0xE200, nmiVector: 0xE100),
             serialInterface: C64SerialInterface.SwiftLinkDe);
         var acia = Assert.IsType<Mos6551>(built.Devices["serial-line"]);
         var bus = built.Machine.Bus;
@@ -88,7 +88,7 @@ public sealed class SwiftLinkInterruptTests
         byte[] handler = [0xEE, 0x00, 0xC0, 0x40];
         main.CopyTo(program, 0);
         handler.CopyTo(program, 0x100);
-        var built = C64CycleMachine.Create(C64Machine.CreateTestRoms(program, nmiVector: 0xE100), serialInterface: C64SerialInterface.SwiftLinkDe);
+        var built = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms(program, nmiVector: 0xE100), serialInterface: C64SerialInterface.SwiftLinkDe);
         var acia = Assert.IsType<Mos6551>(built.Devices["serial-line"]);
         var bus = built.Machine.Bus;
         var keyboard = Assert.IsType<C64Keyboard>(built.Devices["keyboard"]);
