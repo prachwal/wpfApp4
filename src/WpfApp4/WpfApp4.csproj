@@ -70,6 +70,7 @@
       <_Atari800Deps Include="..\Modules\WpfApp4.Modules.Atari800\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_Console6502Deps Include="..\Modules\WpfApp4.Modules.Console6502\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_Console68000Deps Include="..\Modules\WpfApp4.Modules.Console68000\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
+      <_SinclairQlDeps Include="..\Modules\WpfApp4.Modules.SinclairQl\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_Apple1Deps Include="..\Modules\WpfApp4.Modules.Apple1\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_CpmDeps Include="..\Modules\WpfApp4.Modules.Cpm\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_Trs80Deps Include="..\Modules\WpfApp4.Modules.Trs80\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
@@ -103,6 +104,9 @@
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_Console68000Deps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Console68000\"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_SinclairQlDeps)"
+          DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.SinclairQl\"
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_Apple1Deps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Apple1\"
@@ -170,6 +174,10 @@
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
     <Copy SourceFiles="@(_Console68000Deps)"
           DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.Console68000\"
+          SkipUnchangedFiles="true"
+          Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
+    <Copy SourceFiles="@(_SinclairQlDeps)"
+          DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.SinclairQl\"
           SkipUnchangedFiles="true"
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
     <Copy SourceFiles="@(_Apple1Deps)"

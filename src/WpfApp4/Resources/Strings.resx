@@ -3008,4 +3008,13 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Pc_HostFolder_New" xml:space="preserve"><value>New folder</value></data>
   <data name="Pc_HostFolder_OutsideRoot" xml:space="preserve"><value>The folder must be inside the image directory.</value></data>
   <data name="Pc_HostFolder_BadName" xml:space="preserve"><value>The folder name is not valid (no separators or '..').</value></data>
+  <data name="Nav_SinclairQl" xml:space="preserve"><value>Sinclair QL</value></data>
+  <data name="SinclairQl_InputLabel" xml:space="preserve"><value>Keyboard input</value></data>
+  <data name="SinclairQl_RomHeader" xml:space="preserve"><value>Firmware</value></data>
+  <data name="SinclairQl_RomReady" xml:space="preserve"><value>Local 48 KiB ROM loaded.</value></data>
+  <data name="SinclairQl_RomMissing" xml:space="preserve"><value>ROM not found. Place ql_js.rom or ql_mg.rom in roms/sinclairql; the machine currently uses an empty ROM.</value></data>
+  <data name="SinclairQl_InsertMdv" xml:space="preserve"><value>Insert .mdv</value></data>
+  <data name="SinclairQl_EjectMdv" xml:space="preserve"><value>Eject</value></data>
+  <data name="SinclairQl_MicrodriveFilter" xml:space="preserve"><value>QLAY Microdrive images (*.mdv)|*.mdv</value></data>
+  <data name="SinclairQl_MicrodriveInserted" xml:space="preserve"><value>Microdrive cartridge inserted: {0}</value></data>
 </root>

@@ -874,9 +874,53 @@
         "cpuRamDebugger": "partial"
       },
       "platformSpecificTodo": [
-          "Monitor D/G/M/? działa tylko na stałym zakresie/adresie $001000; brak parsera adresów i zapisu wartości hex.",
-          "Rejestr $FF0006 przechowuje maskę, ale wejście nie zgłasza jeszcze IRQ poziomu 1.",
+        "Monitor D/G/M/? działa tylko na stałym zakresie/adresie $001000; brak parsera adresów i zapisu wartości hex.",
+        "Rejestr $FF0006 przechowuje maskę, ale wejście nie zgłasza jeszcze IRQ poziomu 1.",
         "Wspólny debugger UI adresuje dolne 64 KiB; CPU i RAM mają przestrzeń 24-bitową."
+      ]
+    },
+    {
+      "machineId": "sinclairql",
+      "displayName": "Sinclair QL",
+      "module": "WpfApp4.Modules.SinclairQl",
+      "cpu": "Cpu68000 (MC68008-compatible instruction core), 7.5 MHz; 8-bit bus timing omitted",
+      "video": "ZX8301 render 512x256, 4/8 colors; sampled from RAM, simplified flash",
+      "audio": "IPC HLE beep latch only; no audio samples",
+      "models": [
+        "ql-js",
+        "ql-mg",
+        "ql-js-640k"
+      ],
+      "mediaFormats": [
+        ".mdv"
+      ],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "partial",
+        "keyboardAndCommandBar": "implemented",
+        "gamepadJoystickMapping": "n/a",
+        "winMmAudioWithUserSettings": "partial",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "n/a",
+        "monochromePhosphorFilter": "implemented",
+        "crtColorAdjustments": "implemented",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "partial"
+      },
+      "platformSpecificTodo": [
+        "Wspólny debugger używa adresów ushort i pokazuje tylko dolne 64 KiB; CPU/magistrala QL adresują 20 bitów. 68008 8-bit bus/ZX8301 contention nie jest modelowane.",
+        "Wspólny raster renderer działa, ale brak testu PAR/4:3 QL; framebuffer pozostaje 512x256.",
+        "IPC HLE ustawia flagę beep; brak generatora próbek IAudioStreamSource i wyjścia WinMM.",
+        "Microdrive QLAY jest przesyłany jako surowe bajty bez dekodowania granic bloków, preambuł i CRC."
       ]
     }
   ],

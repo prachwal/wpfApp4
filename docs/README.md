@@ -9,6 +9,7 @@ Dokumentacja jest podzielona według celu: orientacja w projekcie, działające 
 | Architektura | Warstwy, projekty i zależności rozwiązania | [architecture.md](architecture.md) |
 | Emulacja | Inwentarz maszyn, sprzęt, urządzenia, nośniki, sieć i zgodność | [machines-roadmap.md](emulation/machines-roadmap.md) |
 | Konsola 68000 | Mapa pamięci, uruchamianie i ograniczenia maszyny | [console68000.md](emulation/console68000.md) |
+| Sinclair QL | Profile, wideo ZX8301, IPC, Microdrive i ograniczenia | [sinclair-ql.md](emulation/sinclair-ql.md) |
 | Migracja | Audyty i zadania przenoszenia funkcji z poprzedniego repozytorium | [import/README.md](import/README.md) |
 | Rozwój | Specyfikacje i plany implementacji | [development/](development/) |
 | Wzorce dokumentów | Minimalny szablon i reguły utrzymania | [documentation-standard.md](documentation-standard.md) |

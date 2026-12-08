@@ -3008,4 +3008,13 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Pc_HostFolder_New" xml:space="preserve"><value>Nowy folder</value></data>
   <data name="Pc_HostFolder_OutsideRoot" xml:space="preserve"><value>Folder musi leżeć w katalogu obrazów.</value></data>
   <data name="Pc_HostFolder_BadName" xml:space="preserve"><value>Nazwa folderu jest niepoprawna (bez separatorów i „..”).</value></data>
+  <data name="Nav_SinclairQl" xml:space="preserve"><value>Sinclair QL</value></data>
+  <data name="SinclairQl_InputLabel" xml:space="preserve"><value>Wprowadzanie z klawiatury</value></data>
+  <data name="SinclairQl_RomHeader" xml:space="preserve"><value>Oprogramowanie ROM</value></data>
+  <data name="SinclairQl_RomReady" xml:space="preserve"><value>Wczytano lokalny ROM 48 KiB.</value></data>
+  <data name="SinclairQl_RomMissing" xml:space="preserve"><value>Nie znaleziono ROM-u. Umieść ql_js.rom lub ql_mg.rom w roms/sinclairql; maszyna używa pustego ROM-u.</value></data>
+  <data name="SinclairQl_InsertMdv" xml:space="preserve"><value>Włóż .mdv</value></data>
+  <data name="SinclairQl_EjectMdv" xml:space="preserve"><value>Wysuń</value></data>
+  <data name="SinclairQl_MicrodriveFilter" xml:space="preserve"><value>Obrazy Microdrive QLAY (*.mdv)|*.mdv</value></data>
+  <data name="SinclairQl_MicrodriveInserted" xml:space="preserve"><value>Włożono cartridge Microdrive: {0}</value></data>
 </root>
