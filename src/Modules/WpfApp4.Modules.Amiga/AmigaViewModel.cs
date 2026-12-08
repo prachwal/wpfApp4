@@ -1,3 +1,6 @@
+using System.IO;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.Win32;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Modules.Amiga.Services;
 using WpfApp4.Services;
@@ -5,14 +8,106 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.Amiga;
 
-public sealed partial class AmigaViewModel : RasterMachineViewModel
+public sealed partial class AmigaViewModel : RasterMachineViewModel, IEmulatorDiskDrives
 {
     private readonly AmigaEmulatorSession _session;
+    private readonly ILocalizationService _localization;
+    private string? _attemptedDiskPath;
     public AmigaViewModel(AmigaEmulatorSession session, IUserSettingsService settings, ILocalizationService localization)
-        : base(session, settings, localization, "amiga", "Nav_Amiga", "724AA1") => _session = session;
+        : base(session, settings, localization, "amiga", "Nav_Amiga", "724AA1")
+    {
+        _session = session; _localization = localization;
+    }
     public override string StateFileExtension => ".amigastate";
     public override string InputLabel => Loc.GetString("Amiga_InputLabel");
     public override string DebuggerButtonText => Loc.GetString("Debugger_Debug68000");
     public string FirmwareStatus => _session.HasRom ? Loc.GetString("Amiga_RomReady") : Loc.GetString("Amiga_RomMissing");
     protected override bool CanStepFrame => _session.HasRom;
+    public IReadOnlyList<EmulatorDiskDriveStatus> DiskDrives => _session.DiskDrives;
+    public bool IsDf0Inserted => _session.DiskPath(0) is not null;
+    public bool IsDf1Inserted => _session.DiskPath(1) is not null;
+    public bool IsDf0Unsaved => _session.DiskDrives[0].UnsavedChanges;
+    public bool IsDf1Unsaved => _session.DiskDrives[1].UnsavedChanges;
+    public string Df0Label => Loc.Format("Amiga_DriveLabel", 0, DriveName(0));
+    public string Df1Label => Loc.Format("Amiga_DriveLabel", 1, DriveName(1));
+    public string? MediaError => _session.LastError == MediaInUseException.MessageKey && _attemptedDiskPath is { } path
+        ? MediaInUseException.Describe(_session.LastError, path, _localization)
+        : _session.LastError;
+    public override EmulatorRuntimeStatus GetStatus() => base.GetStatus() with { MountedDiskPath = _session.MountedDiskPath };
+
+    // Ticks cover running, state loads, profile and power changes, and the language change.
+    protected override void OnMachineTick() => NotifyDisks();
+
+    public override bool Stop()
+    {
+        bool stopped = base.Stop();
+        NotifyDisks();
+        return stopped;
+    }
+
+    // A quick load refused by a disk (in use elsewhere, wrong file) is reported on the status line, not thrown to the caller.
+    protected override bool TryReportStateFailure(StateOperation operation, Exception exception, string filePath)
+    {
+        if (operation == StateOperation.QuickLoad && exception is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            StatusMessage = _localization.Format("Amiga_StateLoadFailed", exception.Message);
+            NotifyDisks();
+            return true;
+        }
+
+        return base.TryReportStateFailure(operation, exception, filePath);
+    }
+
+    public override bool InsertDisk(string filePath, int driveIndex = 0)
+    {
+        _attemptedDiskPath = filePath;
+        bool result = _session.InsertDisk(filePath, driveIndex);
+        NotifyDisks();
+        return result;
+    }
+    public override bool EjectDisk(int driveIndex = 0)
+    {
+        _attemptedDiskPath = null;
+        bool result = _session.EjectDisk(driveIndex);
+        NotifyDisks();
+        return result;
+    }
+    public bool SaveDisk(int driveIndex = 0)
+    {
+        bool result = _session.SaveDisk(driveIndex);
+        NotifyDisks();
+        return result;
+    }
+
+    [RelayCommand] private void InsertDf0() => BrowseAndInsert(0);
+    [RelayCommand] private void InsertDf1() => BrowseAndInsert(1);
+    [RelayCommand] private void EjectDf0() => EjectDisk(0);
+    [RelayCommand] private void EjectDf1() => EjectDisk(1);
+    [RelayCommand] private void SaveDf0() => SaveDisk(0);
+    [RelayCommand] private void SaveDf1() => SaveDisk(1);
+
+    private void BrowseAndInsert(int drive)
+    {
+        OpenFileDialog dialog = new()
+        {
+            Title = _localization.Format("Amiga_DiskBrowseTitle", drive),
+            Filter = _localization.GetString("Amiga_DiskFilter"),
+            CheckFileExists = true
+        };
+        if (FileDialogs.Show(dialog)) InsertDisk(dialog.FileName, drive);
+    }
+
+    private string DriveName(int drive)
+    {
+        if (_session.DiskPath(drive) is not { } path) return Loc.GetString("Amiga_NoDisk");
+        return Path.GetFileName(path) + (_session.DiskDrives[drive].UnsavedChanges ? Loc.GetString("Amiga_Unsaved") : string.Empty);
+    }
+
+    private void NotifyDisks()
+    {
+        OnPropertyChanged(nameof(IsDf0Inserted)); OnPropertyChanged(nameof(IsDf1Inserted));
+        OnPropertyChanged(nameof(IsDf0Unsaved)); OnPropertyChanged(nameof(IsDf1Unsaved));
+        OnPropertyChanged(nameof(Df0Label)); OnPropertyChanged(nameof(Df1Label));
+        OnPropertyChanged(nameof(MediaError));
+    }
 }

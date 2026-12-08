@@ -1,5 +1,8 @@
 using System.IO;
+using System.Security.Cryptography;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Cpu.M68000;
@@ -8,28 +11,61 @@ using WpfApp4.Services;
 
 namespace WpfApp4.Modules.Amiga.Services;
 
-public sealed record AmigaSaveState(int Version, string ProfileId, long TotalCycles, AmigaMachineSnapshot Machine);
+/// <summary>
+/// A floppy as saved in a state: the file it came from, its write protection, its unsaved writes, the ADF bytes, the
+/// SHA-256 of the file (null when the drive could no longer vouch for the file) and the insertion it belongs to. A load
+/// writes to the file only when the file is still the one the state describes; otherwise the writes go to a conflict file.
+/// </summary>
+public sealed record AmigaDiskSave(string Path, bool Writable, bool Dirty, byte[] Contents, byte[]? FileHash = null, Guid? InsertId = null);
 
-/// <summary>Scoped A500 session. Guest execution is disabled until a local Kickstart ROM is found.</summary>
-public sealed class AmigaEmulatorSession : IRasterMachineSession
+public sealed record AmigaSaveState(int Version, string ProfileId, long TotalCycles, AmigaMachineSnapshot Machine,
+    AmigaDiskSave? Df0 = null, AmigaDiskSave? Df1 = null);
+
+/// <summary>
+/// Scoped A500 session. Guest execution is disabled until a local Kickstart ROM is found. DF0 and DF1 hold ADF files; the
+/// machine's floppy keeps the bytes, and the session keeps the file and what it last saw of it (<see cref="DiskSlot"/>).
+/// </summary>
+public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMediaHolder, IEmulatorDiskDrives, IDisposable
 {
+    private const int SaveStateVersion = 1;
     private const int MaxStateBytes = 16 * 1024 * 1024;
+    private const int Drives = 2;
+    private const string ErrorNotAdfKey = "Amiga_ErrorNotAdf", ErrorAdfSizeKey = "Amiga_ErrorAdfSize", ErrorNoDiskKey = "Amiga_ErrorNoDisk",
+        ErrorStateReadOnlyKey = "Amiga_ErrorStateDiskReadOnly", ErrorNotStateKey = "Amiga_ErrorNotState", ErrorStateTooLargeKey = "Amiga_ErrorStateTooLarge";
     private readonly Lock _sync = new();
     private readonly HashSet<ushort> _breakpoints = [];
     private readonly Func<string?> _findRom;
+    private readonly ILocalizationService _localization;
+    private readonly ILogger _logger;
+    private DiskSlot[] _disks = [new(), new()];
     private AmigaProfile _profile = AmigaProfile.All[0];
     private AmigaMachine _machine;
     private byte[] _rom;
     private bool _hasRom;
     private long _frameVersion;
 
-    public AmigaEmulatorSession(ILocalizationService localization) : this(localization, FindLocalRom) { }
-    internal AmigaEmulatorSession(ILocalizationService localization, Func<string?> findRom)
+    /// <summary>
+    /// The file a drive holds. <see cref="Version"/> decides whether a write may overwrite it; <see cref="InsertId"/> names the
+    /// insertion, so a state can tell that the slot it replaces is the very disk it saved.
+    /// </summary>
+    private sealed class DiskSlot
+    {
+        public string? Path;
+        public bool Writable;
+        public MediaFileVersion? Version;
+        public Guid InsertId;
+    }
+
+    public AmigaEmulatorSession(ILocalizationService localization, ILogger<AmigaEmulatorSession> logger) : this(localization, FindLocalRom, logger) { }
+    internal AmigaEmulatorSession(ILocalizationService localization, Func<string?> findRom, ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(localization);
+        _localization = localization;
+        _logger = logger ?? NullLogger.Instance;
         _findRom = findRom ?? throw new ArgumentNullException(nameof(findRom));
         _rom = LoadRom(out _hasRom); _machine = AmigaMachine.Create(_profile, _rom);
         Profiles = [.. AmigaProfile.All.Select(profile => new EmulatorProfileInfo(profile.Id, localization.GetString(profile.DisplayNameKey)))];
+        MediaLocks.Register(this);
     }
     public int FrameWidth => AmigaProfile.Width;
     public int FrameHeight => AmigaProfile.Height;
@@ -41,6 +77,36 @@ public sealed class AmigaEmulatorSession : IRasterMachineSession
     public bool HasRom => _hasRom;
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
     public string SelectedProfileId => _profile.Id;
+    public string? LastError { get; private set; }
+    public string? MountedDiskPath => DiskPath(0);
+    internal AmigaFloppy Floppy { get { lock (_sync) return _machine.Bus.Floppy; } }
+    public IReadOnlyList<MediaUse> MediaInUse
+    {
+        get
+        {
+            lock (_sync)
+            {
+                List<MediaUse> uses = [];
+                for (int drive = 0; drive < Drives; drive++)
+                    if (_disks[drive].Path is { } path) uses.Add(new MediaUse(SlotOf(drive), path, _disks[drive].Writable));
+                return uses;
+            }
+        }
+    }
+    public IReadOnlyList<EmulatorDiskDriveStatus> DiskDrives
+    {
+        get
+        {
+            lock (_sync)
+            {
+                List<EmulatorDiskDriveStatus> drives = [];
+                for (int drive = 0; drive < Drives; drive++)
+                    drives.Add(new EmulatorDiskDriveStatus(drive, _disks[drive].Path, _disks[drive].Writable, _machine.Bus.Floppy.IsDirty(drive)));
+                return drives;
+            }
+        }
+    }
+    public string? DiskPath(int drive) { lock (_sync) return _disks[CheckDrive(drive)].Path; }
     public string? FormatRegisters(IReadOnlyList<CpuRegisterSnapshot> registers) =>
         string.Join("  ", registers.Where(register => register.Name is "PC" or "SR").Select(static register => $"{register.Name}={register.Value:X8}"));
 
@@ -115,16 +181,95 @@ public sealed class AmigaEmulatorSession : IRasterMachineSession
         lock (_sync) { if (lastVersion == _frameVersion) return false; _machine.CopyFrameTo(bgra); lastVersion = _frameVersion; return true; }
     }
     public byte[] SaveState()
-    { lock (_sync) return JsonSerializer.SerializeToUtf8Bytes(new AmigaSaveState(1, _profile.Id, TotalCycles, _machine.Capture())); }
+    {
+        lock (_sync)
+            return JsonSerializer.SerializeToUtf8Bytes(new AmigaSaveState(SaveStateVersion, _profile.Id, TotalCycles, _machine.Capture(), DiskState(0), DiskState(1)));
+    }
+
+    /// <summary>
+    /// Replaces the machine and its disks with the state's. Nothing changes unless the whole load succeeds: the state's files
+    /// are claimed first (the machine's own disks are set aside, so a disk moving between drives is no conflict), the disks
+    /// being replaced are written back, the state's disks are judged against the files as they are then, and only then the
+    /// machine and the disks are swapped in together.
+    /// </summary>
     public void LoadState(byte[] data)
     {
         ArgumentNullException.ThrowIfNull(data);
-        if (data.Length > MaxStateBytes) throw new InvalidDataException("Amiga save state is too large.");
-        AmigaSaveState? state = JsonSerializer.Deserialize<AmigaSaveState>(data);
+        if (data.Length > MaxStateBytes) throw new InvalidDataException(_localization.GetString(ErrorStateTooLargeKey));
+        AmigaSaveState? state;
+        try { state = JsonSerializer.Deserialize<AmigaSaveState>(data); }
+        catch (JsonException) { throw new InvalidDataException(_localization.GetString(ErrorNotStateKey)); }
         AmigaProfile? profile = state is null ? null : AmigaProfile.All.FirstOrDefault(item => item.Id == state.ProfileId);
-        if (state is not { Version: 1, Machine: not null } || profile is null || state.TotalCycles < 0) throw new InvalidDataException("Not an Amiga save state.");
-        byte[] rom = LoadRom(out bool hasRom); AmigaMachine machine = AmigaMachine.Create(profile, rom); machine.Restore(state.Machine);
-        lock (_sync) { _profile = profile; _rom = rom; _hasRom = hasRom; _machine = machine; TotalCycles = state.TotalCycles; BreakpointHit = false; _frameVersion++; }
+        if (state is not { Version: SaveStateVersion, Machine: not null } || profile is null || state.TotalCycles < 0 || !ValidDisk(state.Df0) || !ValidDisk(state.Df1))
+            throw new InvalidDataException(_localization.GetString(ErrorNotStateKey));
+        if (state.Df0 is { } first && state.Df1 is { } second && SamePath(first.Path, second.Path) && (first.Writable || second.Writable))
+            throw new InvalidDataException(_localization.GetString(ErrorNotStateKey)); // one writable file in two drives
+
+        AmigaDiskSave?[] disks = [state.Df0, state.Df1];
+        bool[] writable = new bool[Drives];
+        for (int drive = 0; drive < Drives; drive++)
+        {
+            if (disks[drive] is not { } disk) continue;
+            writable[drive] = WritableNow(disk);
+            // Unsaved writes that could not be written back would be lost in the machine: refuse the state instead.
+            if (disk.Dirty && !writable[drive]) throw new InvalidDataException(_localization.Format(ErrorStateReadOnlyKey, Path.GetFileName(disk.Path)));
+        }
+
+        byte[] rom = LoadRom(out bool hasRom);
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            DiskSlot[] replaced = _disks;
+            bool[] changed = new bool[Drives];
+            for (int drive = 0; drive < Drives; drive++)
+                changed[drive] = !SameMedium(replaced[drive], _machine.Bus.Floppy.Image(drive), disks[drive]);
+
+            _disks = [new DiskSlot(), new DiskSlot()];
+            bool committed = false;
+            try
+            {
+                for (int drive = 0; drive < Drives; drive++)
+                    if (disks[drive] is { } disk) ClaimStateDisk(drive, disk, writable[drive]);
+                // A drive that already holds this very image (same file, same bytes, writable on both sides) keeps its slot and
+                // its unsaved flag: nothing is written back, so repeated loads cannot write the same image to a new conflict file.
+                bool[] keep = new bool[Drives];
+                bool[] heldDirty = new bool[Drives];
+                for (int drive = 0; drive < Drives; drive++)
+                {
+                    keep[drive] = disks[drive] is not null && !changed[drive] && writable[drive] && replaced[drive].Writable;
+                    heldDirty[drive] = _machine.Bus.Floppy.IsDirty(drive);
+                }
+                for (int drive = 0; drive < Drives; drive++)
+                    if (!keep[drive]) WriteBack(replaced[drive], _machine.Bus.Floppy, drive);
+
+                // Judged now, after the write-back: the file is then what the replaced disks left in it.
+                DiskSlot[] next = new DiskSlot[Drives];
+                bool[] dirty = new bool[Drives];
+                for (int drive = 0; drive < Drives; drive++)
+                {
+                    if (disks[drive] is not { } disk) { next[drive] = new DiskSlot(); continue; }
+                    next[drive] = keep[drive] ? replaced[drive] : SlotFromState(disk, writable[drive], replaced);
+                    // Unsaved writes of the held disk stay unsaved; a file that differs from the saved image gets the image written on eject.
+                    dirty[drive] = (keep[drive] && heldDirty[drive]) || disk.Dirty || FileDiffers(next[drive].Path!, disk.Contents);
+                }
+
+                AmigaMachine machine = AmigaMachine.Create(profile, rom);
+                // The disks go in before Restore: a write in progress is bound to the track of the disk in the drive when it is restored.
+                for (int drive = 0; drive < Drives; drive++)
+                    if (disks[drive] is { } disk) machine.Bus.Floppy.Insert(drive, disk.Contents, !writable[drive], dirty[drive]);
+                machine.Restore(state.Machine);
+                for (int drive = 0; drive < Drives; drive++)
+                    if (changed[drive]) machine.Bus.Floppy.MarkChanged(drive); // the guest sees a disk change
+
+                _profile = profile; _rom = rom; _hasRom = hasRom; _machine = machine; _disks = next;
+                TotalCycles = state.TotalCycles; BreakpointHit = false; _frameVersion++;
+                committed = true;
+            }
+            finally
+            {
+                if (!committed) _disks = replaced;
+            }
+        }
     }
     public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
     {
@@ -144,7 +289,235 @@ public sealed class AmigaEmulatorSession : IRasterMachineSession
     public void ClearBreakpoints() { lock (_sync) _breakpoints.Clear(); }
     public IReadOnlyList<ushort> GetBreakpoints() { lock (_sync) return [.. _breakpoints.Order()]; }
 
-    private void Rebuild() { _rom = LoadRom(out _hasRom); _machine = AmigaMachine.Create(_profile, _rom); TotalCycles=0; BreakpointHit=false; _frameVersion++; }
+    /// <summary>
+    /// Puts an ADF in DF0 (0) or DF1 (1). The new file is claimed and read first; the old disk's unsaved writes are written
+    /// back before the new one replaces it, and a failed write leaves the old disk in.
+    /// </summary>
+    public bool InsertDisk(string path, int drive)
+    {
+        if (string.IsNullOrWhiteSpace(path) || (uint)drive > 1) return false;
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            try
+            {
+                string full = Path.GetFullPath(path);
+                FileInfo info = new(full);
+                if (!string.Equals(info.Extension, ".adf", StringComparison.OrdinalIgnoreCase)) { LastError = _localization.GetString(ErrorNotAdfKey); return false; }
+                if (info.Length != AmigaFloppy.ImageBytes) { LastError = _localization.Format(ErrorAdfSizeKey, AmigaFloppy.ImageBytes); return false; }
+                bool writable = !info.IsReadOnly;
+                MediaLocks.Claim(this, SlotOf(drive), full, writable);
+                AmigaFloppy floppy = _machine.Bus.Floppy;
+                byte[] adf = File.ReadAllBytes(full);
+                MediaFileVersion version = MediaFileVersion.Of(full);
+                bool sameFile = _disks[drive].Path is { } current && SamePath(current, full);
+                WriteBack(_disks[drive], floppy, drive);
+                if (sameFile)
+                {
+                    // The old disk was this file: its unsaved writes are in it now, so read it again.
+                    adf = File.ReadAllBytes(full);
+                    version = MediaFileVersion.Of(full);
+                }
+
+                floppy.Insert(drive, adf, !writable);
+                _disks[drive] = new DiskSlot { Path = full, Writable = writable, Version = version, InsertId = Guid.NewGuid() };
+                LastError = null; return true;
+            }
+            catch (MediaInUseException)
+            { LastError = MediaInUseException.MessageKey; return false; }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            { LastError = exception.Message; return false; }
+        }
+    }
+
+    /// <summary>Takes the disk out of a drive, writing its unsaved changes to the file first. A failed write keeps the disk in.</summary>
+    public bool EjectDisk(int drive)
+    {
+        if ((uint)drive > 1) return false;
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            try { EjectUnsafe(drive); LastError = null; return true; }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { LastError = exception.Message; return false; }
+        }
+    }
+
+    /// <summary>Writes the whole ADF of a drive back to its file if it has unsaved writes; the disk stays in the drive.</summary>
+    public bool SaveDisk(int driveIndex = 0)
+    {
+        if ((uint)driveIndex > 1) return false;
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            if (_disks[driveIndex].Path is null) { LastError = _localization.GetString(ErrorNoDiskKey); return false; }
+            try { WriteBack(_disks[driveIndex], _machine.Bus.Floppy, driveIndex); LastError = null; return true; }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { LastError = exception.Message; return false; }
+        }
+    }
+
+    /// <summary>Closing writes each drive's unsaved changes. A drive whose file refuses them gets a conflict file; a drive that still fails is logged and the other drive is still written.</summary>
+    public void Dispose()
+    {
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            try
+            {
+                for (int drive = 0; drive < Drives; drive++) CloseDrive(drive);
+            }
+            finally { MediaLocks.Unregister(this); }
+        }
+    }
+
+    private void Rebuild()
+    {
+        byte[] rom = LoadRom(out bool hasRom);
+        AmigaMachine machine = AmigaMachine.Create(_profile, rom);
+        AmigaFloppy from = _machine.Bus.Floppy, to = machine.Bus.Floppy;
+        for (int drive = 0; drive < Drives; drive++)
+            if (_disks[drive].Path is not null) to.Insert(drive, from.Image(drive)!, !_disks[drive].Writable, from.IsDirty(drive));
+        _rom = rom; _hasRom = hasRom; _machine = machine; TotalCycles = 0; BreakpointHit = false; _frameVersion++;
+    }
+
+    private void ClaimStateDisk(int drive, AmigaDiskSave disk, bool writable)
+    {
+        try { MediaLocks.Claim(this, SlotOf(drive), Path.GetFullPath(disk.Path), writable); }
+        catch (MediaInUseException) { throw new InvalidDataException(_localization.Format(MediaInUseException.MessageKey, Path.GetFileName(disk.Path))); }
+    }
+
+    // The unsaved writes of a drive go to its file. A file changed outside is not overwritten: the drive writes a new file
+    // beside it (MediaFileVersion) and keeps using that path. Nothing is written for a clean or read-only disk.
+    private static void WriteBack(DiskSlot slot, AmigaFloppy floppy, int drive)
+    {
+        if (slot.Path is null || !slot.Writable || !floppy.IsDirty(drive)) return;
+        MediaFileVersion version = slot.Version ?? MediaFileVersion.Unseen();
+        string target = version.PathToWrite(slot.Path);
+        File.WriteAllBytes(target, floppy.Image(drive)!);
+        version.Wrote(slot.Path, target);
+        slot.Version = version;
+        slot.Path = target;
+        floppy.ClearDirty(drive);
+    }
+
+    private void EjectUnsafe(int drive)
+    {
+        WriteBack(_disks[drive], _machine.Bus.Floppy, drive);
+        if (_machine.Bus.Floppy.HasDisk(drive)) _machine.Bus.Floppy.Eject(drive);
+        _disks[drive] = new DiskSlot();
+    }
+
+    private void CloseDrive(int drive)
+    {
+        DiskSlot slot = _disks[drive];
+        AmigaFloppy floppy = _machine.Bus.Floppy;
+        try { WriteBack(slot, floppy, drive); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            string path = slot.Path!;
+            try
+            {
+                // The file refused the writes: they go to a conflict file beside it, and the user is told as for any conflict.
+                string target = MediaFileVersion.Unseen().PathToWrite(path);
+                File.WriteAllBytes(target, floppy.Image(drive)!);
+                slot.Version?.Wrote(path, target);
+                slot.Path = target;
+                floppy.ClearDirty(drive);
+                LogCloseWrittenBeside(path, target);
+            }
+            catch (Exception fallback) when (fallback is IOException or UnauthorizedAccessException)
+            {
+                LogCloseWriteFailed(fallback, path);
+            }
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Amiga disk {Path} refused its unsaved writes when the emulator closed; they were written to {ConflictPath}.")]
+    private partial void LogCloseWrittenBeside(string path, string conflictPath);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Amiga disk {Path} refused its unsaved writes when the emulator closed, and no conflict file could be written.")]
+    private partial void LogCloseWriteFailed(Exception exception, string path);
+
+    private AmigaDiskSave? DiskState(int drive)
+    {
+        DiskSlot slot = _disks[drive];
+        if (slot.Path is null) return null;
+        // The hash is kept only while this drive may still write the file: a file changed outside is not vouched for.
+        byte[]? hash = MayWrite(slot) ? HashOf(slot.Path) : null;
+        return new AmigaDiskSave(slot.Path, slot.Writable, _machine.Bus.Floppy.IsDirty(drive), _machine.Bus.Floppy.Image(drive)!, hash, slot.InsertId);
+    }
+
+    // A drive may write its file only if the file is still the one its version describes: the path comes back unchanged.
+    private static bool MayWrite(DiskSlot slot) =>
+        slot.Writable && slot.Path is { } path && slot.Version is { } version && string.Equals(version.PathToWrite(path), path, StringComparison.Ordinal);
+
+    // A state's file is trusted when it is still the saved one: the saved hash or the saved bytes, or the very insertion the
+    // state saved (same insert id, same path, still writable). Trusted files are tracked; any other file is Unseen, so its
+    // writes go beside it. A file that is missing now is written again at its path.
+    private static DiskSlot SlotFromState(AmigaDiskSave disk, bool writable, DiskSlot[] replaced)
+    {
+        string full = Path.GetFullPath(disk.Path);
+        bool trusted = File.Exists(full) && (MatchesSavedHash(full, disk.FileHash) || MatchesSavedBytes(full, disk.Contents)
+            || replaced.Any(slot => SameInsertion(slot, disk.InsertId, full)));
+        return new DiskSlot
+        {
+            Path = full,
+            Writable = writable,
+            Version = trusted ? MediaFileVersion.Of(full) : MediaFileVersion.Unseen(),
+            InsertId = disk.InsertId ?? Guid.NewGuid(),
+        };
+    }
+
+    private static bool SameInsertion(DiskSlot slot, Guid? insertId, string full) =>
+        insertId is { } id && slot.InsertId == id && slot.Writable && slot.Path is { } path && SamePath(path, full) && MayWrite(slot);
+
+    private static bool MatchesSavedHash(string full, byte[]? saved) =>
+        saved is not null && HashOf(full) is { } now && now.AsSpan().SequenceEqual(saved);
+
+    private static bool MatchesSavedBytes(string full, byte[] contents) =>
+        ReadOrNull(full) is { } bytes && bytes.AsSpan().SequenceEqual(contents);
+
+    private static bool FileDiffers(string full, byte[] contents) => File.Exists(full) && !MatchesSavedBytes(full, contents);
+
+    // A state's file is used only when it is an ADF of the right size, and its writes only while it is writable now.
+    private static bool ValidDisk(AmigaDiskSave? disk) =>
+        disk is null || (disk.Contents is { Length: AmigaFloppy.ImageBytes } && !string.IsNullOrWhiteSpace(disk.Path) && Path.IsPathFullyQualified(disk.Path)
+            && string.Equals(Path.GetExtension(disk.Path), ".adf", StringComparison.OrdinalIgnoreCase)
+            && (!File.Exists(disk.Path) || new FileInfo(disk.Path).Length == AmigaFloppy.ImageBytes));
+
+    private static bool WritableNow(AmigaDiskSave disk) => disk.Writable && !(File.Exists(disk.Path) && new FileInfo(disk.Path).IsReadOnly);
+
+    // The same medium: the same file and the same bytes. Anything else is a disk change the guest must see.
+    private static bool SameMedium(DiskSlot current, byte[]? image, AmigaDiskSave? next)
+    {
+        if (current.Path is null || next is null) return current.Path is null && next is null;
+        return image is not null && SamePath(current.Path, next.Path) && image.AsSpan().SequenceEqual(next.Contents);
+    }
+
+    private static byte[]? ReadOrNull(string path)
+    {
+        try { return File.ReadAllBytes(path); }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
+    }
+
+    private static byte[]? HashOf(string path)
+    {
+        try
+        {
+            using FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return SHA256.HashData(stream);
+        }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
+    }
+
+    private static bool SamePath(string a, string b) =>
+        string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
+
+    private static string SlotOf(int drive) => drive == 0 ? "df0" : "df1";
+
+    private static int CheckDrive(int drive) => (uint)drive <= 1 ? drive : throw new ArgumentOutOfRangeException(nameof(drive), "Only DF0 and DF1 are fitted.");
+
     private byte[] LoadRom(out bool available)
     {
         available = false;

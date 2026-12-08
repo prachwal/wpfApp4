@@ -1,5 +1,13 @@
 [
   {
+    "name": "amiga-kickstart-1.3",
+    "file": "amiga/kick13.rom",
+    "size": 524288,
+    "sha256": "1D68BA18412501D2A4B307A0A632B94A50B839C2C7C5FF2DF6DE2C38B99A921F",
+    "crc32": "F6290043",
+    "source": "Supplied by the user (Kickstart 34.5; the 256 KiB image twice); copyrighted, local testing only"
+  },
+  {
     "name": "amsdos",
     "file": "amstrad-cpc/amsdos.rom",
     "size": 16384,

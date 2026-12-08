@@ -3,13 +3,33 @@
                     xmlns:vm="clr-namespace:WpfApp4.Modules.Amiga"
                     xmlns:views="clr-namespace:WpfApp4.Views;assembly=WpfApp4.Abstractions">
   <DataTemplate x:Key="AmigaSidePanel">
-    <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
-      <StackPanel>
-        <TextBlock Text="{Binding Loc[Amiga_FirmwareHeader]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,8" />
-        <TextBlock Text="{Binding FirmwareStatus}" TextWrapping="Wrap" Margin="0,0,0,8" />
-        <TextBlock Text="{Binding Loc[Amiga_Limitations]}" TextWrapping="Wrap" />
-      </StackPanel>
-    </Border>
+    <StackPanel>
+      <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
+        <StackPanel>
+          <TextBlock Text="{Binding Loc[Amiga_FirmwareHeader]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,8" />
+          <TextBlock Text="{Binding FirmwareStatus}" TextWrapping="Wrap" Margin="0,0,0,8" />
+          <TextBlock Text="{Binding Loc[Amiga_Limitations]}" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+      <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
+        <StackPanel>
+          <TextBlock Text="{Binding Loc[Amiga_MediaHeader]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,8" />
+          <TextBlock Text="{Binding Df0Label}" TextTrimming="CharacterEllipsis" Margin="0,0,0,6" />
+          <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+            <Button Content="{Binding Loc[Amiga_InsertDisk]}" Command="{Binding InsertDf0Command}" Margin="0,0,8,0" />
+            <Button Content="{Binding Loc[Amiga_SaveDisk]}" Command="{Binding SaveDf0Command}" Margin="0,0,8,0" IsEnabled="{Binding IsDf0Unsaved}" />
+            <Button Content="{Binding Loc[Amiga_EjectDisk]}" Command="{Binding EjectDf0Command}" IsEnabled="{Binding IsDf0Inserted}" />
+          </StackPanel>
+          <TextBlock Text="{Binding Df1Label}" TextTrimming="CharacterEllipsis" Margin="0,0,0,6" />
+          <StackPanel Orientation="Horizontal">
+            <Button Content="{Binding Loc[Amiga_InsertDisk]}" Command="{Binding InsertDf1Command}" Margin="0,0,8,0" />
+            <Button Content="{Binding Loc[Amiga_SaveDisk]}" Command="{Binding SaveDf1Command}" Margin="0,0,8,0" IsEnabled="{Binding IsDf1Unsaved}" />
+            <Button Content="{Binding Loc[Amiga_EjectDisk]}" Command="{Binding EjectDf1Command}" IsEnabled="{Binding IsDf1Inserted}" />
+          </StackPanel>
+          <TextBlock Text="{Binding MediaError}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
   </DataTemplate>
   <DataTemplate DataType="{x:Type vm:AmigaViewModel}">
     <views:RasterMachineView Tag="{StaticResource AmigaSidePanel}" />

@@ -341,6 +341,20 @@ public interface IEmulatorCartridgeController
     bool EjectCartridge();
 }
 
+/// <summary>One floppy drive as the MCP reports it. <see cref="UnsavedChanges"/>: writes kept in memory, not yet in the file.</summary>
+public sealed record EmulatorDiskDriveStatus(int DriveIndex, string? Path, bool Writable, bool UnsavedChanges);
+
+/// <summary>
+/// Optional contract for machines with several floppy drives (Amiga DF0 and DF1). Writes stay in memory until the disk is
+/// saved or ejected; <see cref="SaveDisk"/> writes the whole image back to its file.
+/// </summary>
+public interface IEmulatorDiskDrives
+{
+    IReadOnlyList<EmulatorDiskDriveStatus> DiskDrives { get; }
+
+    bool SaveDisk(int driveIndex = 0);
+}
+
 /// <summary>
 /// Optional contract for machines that load a raw program straight into RAM.
 /// </summary>

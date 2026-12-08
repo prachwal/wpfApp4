@@ -5,8 +5,10 @@ using System.Text.Json;
 using System.Windows.Input;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using WpfApp4.Configuration;
 using WpfApp4.Modules.Amiga;
+using WpfApp4.Emu.Machines.Amiga;
 using WpfApp4.Modules.Amiga.Services;
 using WpfApp4.Services;
 
@@ -20,6 +22,7 @@ public sealed class AmigaModuleTests
         ServiceCollection services = new();
         services.AddSingleton<IUserSettingsService, StubSettings>();
         services.AddSingleton<ILocalizationService, StubLocalization>();
+        services.AddLogging();
         new AmigaModule().RegisterServices(services, new ConfigurationBuilder().Build());
         using ServiceProvider provider = services.BuildServiceProvider();
         using IServiceScope scope = provider.CreateScope();
@@ -94,6 +97,470 @@ public sealed class AmigaModuleTests
         finally
         {
             File.Delete(rom);
+        }
+    }
+
+    [Fact]
+    public void FloppyInsertRefusesWrongFilesAndWriteProtectsFromTheAttribute()
+    {
+        string adf = WriteFile(0x11), wrongSize = WriteFile(0x11, AmigaFloppy.ImageBytes - 1), notAdf = WriteFile(0x11, extension: ".st");
+        string readOnly = WriteFile(0x11, readOnly: true);
+        try
+        {
+            using AmigaEmulatorSession session = new(new StubLocalization(), () => null);
+            Assert.False(session.InsertDisk(wrongSize, 0));
+            Assert.NotNull(session.LastError);
+            Assert.False(session.InsertDisk(notAdf, 0));
+            Assert.Null(session.DiskPath(0));
+            Assert.True(session.InsertDisk(adf, 0));
+            Assert.Equal(Path.GetFullPath(adf), session.MountedDiskPath);
+            Assert.False(session.Floppy.IsWriteProtected(0));
+            Assert.True(session.InsertDisk(readOnly, 1));
+            Assert.True(session.Floppy.IsWriteProtected(1));
+            Assert.False(session.InsertDisk(adf, 2));  // there are two drives
+            Assert.True(session.EjectDisk(0));
+            Assert.Null(session.DiskPath(0));
+        }
+        finally { Delete(adf, wrongSize, notAdf, readOnly); }
+    }
+
+    [Fact]
+    public void UnsavedWritesReachTheFileOnlyOnSaveOrEject()
+    {
+        string adf = WriteFile(0x11);
+        try
+        {
+            using AmigaEmulatorSession session = new(new StubLocalization(), () => null);
+            Assert.True(session.InsertDisk(adf, 0));
+            Assert.True(session.SaveDisk(0)); // nothing unsaved: the file is not touched
+            MakeDirty(session, 0, 0x5A);
+            Assert.True(session.DiskDrives[0].UnsavedChanges);
+            Assert.Equal(0x11, File.ReadAllBytes(adf)[0]);
+            Assert.True(session.SaveDisk(0));
+            Assert.False(session.DiskDrives[0].UnsavedChanges);
+            Assert.Equal(0x5A, File.ReadAllBytes(adf)[0]);
+            MakeDirty(session, 0, 0x6B);
+            Assert.True(session.EjectDisk(0));
+            Assert.Equal(0x6B, File.ReadAllBytes(adf)[0]);
+            Assert.Null(session.DiskPath(0));
+        }
+        finally { Delete(adf); }
+    }
+
+    [Fact]
+    public void ChangedOutsideFileIsKeptAndTheWritesGoToAConflictFile()
+    {
+        string adf = WriteFile(0x11);
+        string folder = Path.GetDirectoryName(adf)!, name = Path.GetFileNameWithoutExtension(adf);
+        try
+        {
+            using AmigaEmulatorSession session = new(new StubLocalization(), () => null);
+            Assert.True(session.InsertDisk(adf, 0));
+            MakeDirty(session, 0, 0x5A);
+            File.WriteAllBytes(adf, Filled(0x22)); // changed by someone else meanwhile
+            Assert.True(session.SaveDisk(0));
+            Assert.Equal(0x22, File.ReadAllBytes(adf)[0]);
+            string[] conflicts = Directory.GetFiles(folder, $"{name}.conflict-*");
+            try
+            {
+                Assert.Single(conflicts);
+                Assert.Equal(0x5A, File.ReadAllBytes(conflicts[0])[0]);
+                Assert.Equal(conflicts[0], session.DiskPath(0)); // the drive keeps using the path it wrote
+            }
+            finally { Delete(conflicts); }
+        }
+        finally { Delete(adf); }
+    }
+
+    [Fact]
+    public void OneWritableDiskIsInOneDriveOnlyAcrossMachines()
+    {
+        string adf = WriteFile(0x11);
+        try
+        {
+            using AmigaEmulatorSession first = new(new StubLocalization(), () => null);
+            using AmigaEmulatorSession second = new(new StubLocalization(), () => null);
+            Assert.True(first.InsertDisk(adf, 0));
+            Assert.False(second.InsertDisk(adf, 0));
+            Assert.Equal(MediaInUseException.MessageKey, second.LastError);
+            Assert.False(first.InsertDisk(adf, 1)); // the same machine, the other drive
+            Assert.True(first.EjectDisk(0));
+            Assert.True(second.InsertDisk(adf, 0));
+        }
+        finally { Delete(adf); }
+    }
+
+    [Fact]
+    public void DisksSurviveResetPowerCycleAndProfileChangeWithTheirUnsavedWrites()
+    {
+        string adf = WriteFile(0x11), other = WriteFile(0x33);
+        try
+        {
+            using AmigaEmulatorSession session = new(new StubLocalization(), () => null);
+            Assert.True(session.InsertDisk(adf, 0));
+            Assert.True(session.InsertDisk(other, 1));
+            MakeDirty(session, 0, 0x5A);
+
+            session.Reset();
+            session.PowerCycle();
+            Assert.True(session.SelectProfile("a500-pal-1m"));
+            Assert.Equal(Path.GetFullPath(adf), session.DiskPath(0));
+            Assert.Equal(Path.GetFullPath(other), session.DiskPath(1));
+            Assert.True(session.Floppy.HasDisk(1));
+            Assert.True(session.DiskDrives[0].UnsavedChanges);
+
+            Assert.True(session.EjectDisk(0));
+            Assert.Equal(0x5A, File.ReadAllBytes(adf)[0]);
+        }
+        finally { Delete(adf, other); }
+    }
+
+    [Fact]
+    public void StateLoadPutsTheSavedDiskBackAndTheGuestSeesADiskChange()
+    {
+        string first = WriteFile(0x11), second = WriteFile(0x22);
+        try
+        {
+            using AmigaEmulatorSession session = new(new StubLocalization(), () => null);
+            Assert.True(session.InsertDisk(first, 0));
+            session.Floppy.SetDriveControl(0xF6); // select DF0 and step once: the disk has been seen
+            session.Floppy.SetDriveControl(0xF7);
+            byte[] save = session.SaveState();
+
+            Assert.True(session.EjectDisk(0));
+            Assert.True(session.InsertDisk(second, 0));
+            session.LoadState(save);
+            Assert.Equal(Path.GetFullPath(first), session.DiskPath(0));
+            Assert.Equal(0x11, session.Floppy.Image(0)![0]);
+            session.Floppy.SetDriveControl(0xF6);
+            Assert.Equal(0, session.Floppy.CiaAPins & 0x04); // /CHNG low: another disk than the guest had
+
+            session.LoadState(save); // the same disk again: no change for the guest
+            session.Floppy.SetDriveControl(0xF6);
+            Assert.NotEqual(0, session.Floppy.CiaAPins & 0x04);
+        }
+        finally { Delete(first, second); }
+    }
+
+    [Fact]
+    public void FileChangedOutsideBeforeTheSaveIsNotOverwrittenByALoad()
+    {
+        string adf = WriteFile(0x11);
+        string folder = Path.GetDirectoryName(adf)!, name = Path.GetFileNameWithoutExtension(adf);
+        string[] conflicts = [];
+        try
+        {
+            using AmigaEmulatorSession session = new(new StubLocalization(), () => null);
+            Assert.True(session.InsertDisk(adf, 0));
+            File.WriteAllBytes(adf, Filled(0x22)); // changed outside, then the state is taken
+            byte[] state = session.SaveState();
+            session.LoadState(state);
+            Assert.True(session.EjectDisk(0));
+
+            Assert.Equal(0x22, File.ReadAllBytes(adf)[0]);
+            conflicts = Directory.GetFiles(folder, $"{name}.conflict-*");
+            Assert.Single(conflicts);
+            Assert.Equal(0x11, File.ReadAllBytes(conflicts[0])[0]);
+        }
+        finally { Delete(adf); Delete(conflicts); }
+    }
+
+    [Fact]
+    public void QuickLoadingTheSameStateTwiceWritesNoConflictFile()
+    {
+        string adf = WriteFile(0x11);
+        string folder = Path.GetDirectoryName(adf)!, name = Path.GetFileNameWithoutExtension(adf);
+        string[] conflicts = [];
+        try
+        {
+            using AmigaEmulatorSession session = new(new StubLocalization(), () => null);
+            Assert.True(session.InsertDisk(adf, 0));
+            session.LoadState(Dirtied(session.SaveState(), 0, 0x5A)); // a guest write, not saved yet
+            byte[] quick = session.SaveState();
+            session.LoadState(quick);
+            session.LoadState(quick);
+            Assert.True(session.EjectDisk(0));
+
+            Assert.Equal(0x5A, File.ReadAllBytes(adf)[0]);
+            conflicts = Directory.GetFiles(folder, $"{name}.conflict-*");
+            Assert.Empty(conflicts);
+        }
+        finally { Delete(adf); Delete(conflicts); }
+    }
+
+    [Fact]
+    public void QuickLoadAfterMoreWritesEndsWithTheStateImageAndNoConflictFile()
+    {
+        string adf = WriteFile(0x11);
+        string folder = Path.GetDirectoryName(adf)!, name = Path.GetFileNameWithoutExtension(adf);
+        string[] conflicts = [];
+        try
+        {
+            using AmigaEmulatorSession session = new(new StubLocalization(), () => null);
+            Assert.True(session.InsertDisk(adf, 0));
+            byte[] quick = session.SaveState();
+            session.LoadState(Dirtied(session.SaveState(), 0, 0x6B)); // the guest writes more
+            session.LoadState(quick);
+            Assert.True(session.EjectDisk(0));
+
+            Assert.Equal(Filled(0x11), File.ReadAllBytes(adf));
+            conflicts = Directory.GetFiles(folder, $"{name}.conflict-*");
+            Assert.Empty(conflicts);
+        }
+        finally { Delete(adf); Delete(conflicts); }
+    }
+
+    [Fact]
+    public void RepeatedLoadsOfAnUntrustedStateWriteOneConflictFileOnEject()
+    {
+        string adf = WriteFile(0x11);
+        string folder = Path.GetDirectoryName(adf)!, name = Path.GetFileNameWithoutExtension(adf);
+        string[] conflicts = [];
+        try
+        {
+            using AmigaEmulatorSession session = new(new StubLocalization(), () => null);
+            Assert.True(session.InsertDisk(adf, 0));
+            byte[] quick = session.SaveState();
+            session.LoadState(Dirtied(session.SaveState(), 0, 0x6B)); // the guest writes
+            Assert.True(session.EjectDisk(0));                      // the write reaches the file
+            Assert.True(session.InsertDisk(adf, 0));                // a new insertion of the file, which the state does not vouch for
+            session.LoadState(quick);
+            session.LoadState(quick);
+            Assert.Empty(Directory.GetFiles(folder, $"{name}.conflict-*"));
+
+            Assert.True(session.EjectDisk(0));
+            conflicts = Directory.GetFiles(folder, $"{name}.conflict-*");
+            Assert.Single(conflicts);
+            Assert.Equal(0x11, File.ReadAllBytes(conflicts[0])[0]);
+            Assert.Equal(0x6B, File.ReadAllBytes(adf)[0]);
+        }
+        finally { Delete(adf); Delete(conflicts); }
+    }
+
+    [Fact]
+    public void EjectOutsideEditReinsertThenLoadKeepsTheOutsideChange()
+    {
+        string adf = WriteFile(0x11);
+        string folder = Path.GetDirectoryName(adf)!, name = Path.GetFileNameWithoutExtension(adf);
+        string[] conflicts = [];
+        try
+        {
+            using AmigaEmulatorSession session = new(new StubLocalization(), () => null);
+            Assert.True(session.InsertDisk(adf, 0));
+            byte[] state = session.SaveState();
+            Assert.True(session.EjectDisk(0));
+            File.WriteAllBytes(adf, Filled(0x22));
+            Assert.True(session.InsertDisk(adf, 0)); // a new insertion of the changed file
+            session.LoadState(state);
+            Assert.True(session.EjectDisk(0));
+
+            Assert.Equal(0x22, File.ReadAllBytes(adf)[0]);
+            conflicts = Directory.GetFiles(folder, $"{name}.conflict-*");
+            Assert.Single(conflicts);
+            Assert.Equal(0x11, File.ReadAllBytes(conflicts[0])[0]);
+        }
+        finally { Delete(adf); Delete(conflicts); }
+    }
+
+    private static string WriteFile(byte fill, int length = AmigaFloppy.ImageBytes, bool readOnly = false, string extension = ".adf")
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"amiga-{Guid.NewGuid():N}{extension}");
+        File.WriteAllBytes(path, Filled(fill, length));
+        if (readOnly) File.SetAttributes(path, FileAttributes.ReadOnly);
+        return path;
+    }
+
+    private static byte[] Filled(byte fill, int length = AmigaFloppy.ImageBytes)
+    {
+        byte[] bytes = new byte[length];
+        Array.Fill(bytes, fill);
+        return bytes;
+    }
+
+    // The guest's writes are not simulated here: a disk becomes dirty through a state that carries its unsaved writes.
+    private static byte[] Dirtied(byte[] saved, int drive, byte value)
+    {
+        AmigaSaveState state = JsonSerializer.Deserialize<AmigaSaveState>(saved)!;
+        AmigaDiskSave disk = (drive == 0 ? state.Df0 : state.Df1)!;
+        byte[] contents = (byte[])disk.Contents.Clone();
+        contents[0] = value;
+        AmigaDiskSave edited = disk with { Dirty = true, Contents = contents };
+        return JsonSerializer.SerializeToUtf8Bytes(drive == 0 ? state with { Df0 = edited } : state with { Df1 = edited });
+    }
+
+    private static void MakeDirty(AmigaEmulatorSession session, int drive, byte value) => session.LoadState(Dirtied(session.SaveState(), drive, value));
+
+    [Fact]
+    public void ReinsertingTheSameFileWritesItsUnsavedWritesFirst()
+    {
+        string adf = WriteFile(0x11);
+        try
+        {
+            using AmigaEmulatorSession session = new(new StubLocalization(), () => null);
+            Assert.True(session.InsertDisk(adf, 0));
+            MakeDirty(session, 0, 0x5A);
+            Assert.True(session.InsertDisk(adf, 0));
+            Assert.Equal(0x5A, File.ReadAllBytes(adf)[0]);
+            Assert.Equal(0x5A, session.Floppy.Image(0)![0]);
+            Assert.False(session.DiskDrives[0].UnsavedChanges);
+        }
+        finally { Delete(adf); }
+    }
+
+    [Fact]
+    public void FailedInsertLeavesTheOldDiskIn()
+    {
+        string adf = WriteFile(0x11), wrongSize = WriteFile(0x11, AmigaFloppy.ImageBytes - 1);
+        try
+        {
+            using AmigaEmulatorSession session = new(new StubLocalization(), () => null);
+            Assert.True(session.InsertDisk(adf, 0));
+            Assert.False(session.InsertDisk(wrongSize, 0));
+            Assert.Equal(Path.GetFullPath(adf), session.DiskPath(0));
+            Assert.True(session.Floppy.HasDisk(0));
+        }
+        finally { Delete(adf, wrongSize); }
+    }
+
+    [Fact]
+    public void StateLoadThatFailsPartwayKeepsTheOpenDiskAndItsWrites()
+    {
+        string adf = WriteFile(0x11), disk = WriteFile(0x33);
+        try
+        {
+            byte[] state;
+            using (AmigaEmulatorSession saver = new(new StubLocalization(), () => null))
+            {
+                Assert.True(saver.InsertDisk(adf, 0));
+                Assert.True(saver.InsertDisk(disk, 1));
+                state = saver.SaveState();
+            }
+
+            using AmigaEmulatorSession holder = new(new StubLocalization(), () => null);
+            Assert.True(holder.InsertDisk(disk, 0)); // the state's second disk is in use elsewhere now
+            using AmigaEmulatorSession session = new(new StubLocalization(), () => null);
+            Assert.True(session.InsertDisk(adf, 0));
+            MakeDirty(session, 0, 0x5A);
+
+            Assert.Throws<InvalidDataException>(() => session.LoadState(state));
+            Assert.Equal(Path.GetFullPath(adf), session.DiskPath(0));
+            Assert.True(session.DiskDrives[0].UnsavedChanges);
+            Assert.True(session.EjectDisk(0));
+            Assert.Equal(0x5A, File.ReadAllBytes(adf)[0]); // the open disk got its writes, not the state's file
+            Assert.Equal(0x33, File.ReadAllBytes(disk)[0]);
+        }
+        finally { Delete(adf, disk); }
+    }
+
+    [Fact]
+    public void ExternalChangeThenStateLoadWritesToAConflictFile()
+    {
+        string adf = WriteFile(0x11);
+        string folder = Path.GetDirectoryName(adf)!, name = Path.GetFileNameWithoutExtension(adf);
+        string[] conflicts = [];
+        try
+        {
+            using AmigaEmulatorSession session = new(new StubLocalization(), () => null);
+            Assert.True(session.InsertDisk(adf, 0));
+            byte[] state = Dirtied(session.SaveState(), 0, 0x5A); // saved with the original bytes
+            File.WriteAllBytes(adf, Filled(0x22));                  // then changed outside the emulator
+            session.LoadState(state);
+            Assert.True(session.EjectDisk(0));
+
+            Assert.Equal(0x22, File.ReadAllBytes(adf)[0]);
+            conflicts = Directory.GetFiles(folder, $"{name}.conflict-*");
+            Assert.Single(conflicts);
+            Assert.Equal(0x5A, File.ReadAllBytes(conflicts[0])[0]);
+        }
+        finally { Delete(adf); Delete(conflicts); }
+    }
+
+    [Fact]
+    public void DisksSwappedBetweenDrivesStillLoad()
+    {
+        string first = WriteFile(0x11), second = WriteFile(0x22);
+        try
+        {
+            using AmigaEmulatorSession session = new(new StubLocalization(), () => null);
+            Assert.True(session.InsertDisk(first, 0));
+            Assert.True(session.InsertDisk(second, 1));
+            byte[] state = session.SaveState();
+            Assert.True(session.EjectDisk(0));
+            Assert.True(session.EjectDisk(1));
+            Assert.True(session.InsertDisk(second, 0));
+            Assert.True(session.InsertDisk(first, 1));
+
+            session.LoadState(state);
+            Assert.Equal(Path.GetFullPath(first), session.DiskPath(0));
+            Assert.Equal(Path.GetFullPath(second), session.DiskPath(1));
+        }
+        finally { Delete(first, second); }
+    }
+
+    [Fact]
+    public void WriteFailureOnCloseKeepsTheOtherDriveAndDoesNotThrow()
+    {
+        string first = WriteFile(0x11), second = WriteFile(0x22);
+        string[] conflicts = [];
+        try
+        {
+            AmigaEmulatorSession session = new(new StubLocalization(), () => null);
+            Assert.True(session.InsertDisk(first, 0));
+            Assert.True(session.InsertDisk(second, 1));
+            session.LoadState(Dirtied(Dirtied(session.SaveState(), 0, 0x5A), 1, 0x6B));
+            File.SetAttributes(first, FileAttributes.ReadOnly); // the write of DF0 on close is refused
+
+            session.Dispose();
+
+            Assert.Equal(0x6B, File.ReadAllBytes(second)[0]);
+            conflicts = Directory.GetFiles(Path.GetDirectoryName(first)!, $"{Path.GetFileNameWithoutExtension(first)}.conflict-*");
+            Assert.Single(conflicts);
+            Assert.Equal(0x5A, File.ReadAllBytes(conflicts[0])[0]);
+            Assert.Equal(0x11, File.ReadAllBytes(first)[0]);
+        }
+        finally { Delete(first, second); Delete(conflicts); }
+    }
+
+    [Fact]
+    public void StateLoadRefreshesTheDiskLabelsAndAFailedQuickLoadIsReported()
+    {
+        string adf = WriteFile(0x11), other = WriteFile(0x22);
+        string stateFile = Path.Combine(Path.GetTempPath(), $"amiga-{Guid.NewGuid():N}.amigastate");
+        try
+        {
+            using (AmigaEmulatorSession saver = new(new StubLocalization(), () => null))
+            {
+                Assert.True(saver.InsertDisk(adf, 0));
+                File.WriteAllBytes(stateFile, saver.SaveState());
+            }
+
+            using AmigaEmulatorSession session = new(new StubLocalization(), () => null);
+            using AmigaViewModel viewModel = new(session, new StubSettings(), new StubLocalization());
+            Assert.True(viewModel.InsertDisk(other, 0));
+            List<string> changed = [];
+            viewModel.PropertyChanged += (_, e) => changed.Add(e.PropertyName ?? string.Empty);
+
+            Assert.True(viewModel.LoadStateFromFile(stateFile));
+            Assert.Contains(nameof(AmigaViewModel.Df0Label), changed);
+            Assert.Equal(Path.GetFullPath(adf), viewModel.DiskDrives[0].Path);
+
+            Assert.True(viewModel.QuickSaveState());
+            Assert.True(viewModel.EjectDisk(0));
+            using AmigaEmulatorSession holder = new(new StubLocalization(), () => null);
+            Assert.True(holder.InsertDisk(adf, 1)); // the quick state's disk is in use elsewhere now
+            Assert.False(viewModel.QuickLoadState());
+            Assert.False(string.IsNullOrEmpty(viewModel.StatusMessage));
+        }
+        finally { Delete(adf, other, stateFile); }
+    }
+
+    private static void Delete(params string[] paths)
+    {
+        foreach (string path in paths)
+        {
+            if (!File.Exists(path)) continue;
+            File.SetAttributes(path, FileAttributes.Normal);
+            File.Delete(path);
         }
     }
 

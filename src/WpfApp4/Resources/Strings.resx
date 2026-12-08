@@ -3065,9 +3065,25 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Amiga_FirmwareHeader" xml:space="preserve"><value>Local Kickstart ROM</value></data>
   <data name="Amiga_RomReady" xml:space="preserve"><value>Local Kickstart ROM loaded.</value></data>
   <data name="Amiga_RomMissing" xml:space="preserve"><value>No ROM found in roms/amiga. Guest execution is disabled.</value></data>
-  <data name="Amiga_Limitations" xml:space="preserve"><value>PAL OCS baseline: no Blitter, sprites, disk DMA, Paula audio, joystick, or ECS modes. Raster timing is line-granular. Amiga keys: PageUp and PageDown, Help: Insert. Reset: Ctrl and both Amiga keys.</value></data>
+  <data name="Amiga_Limitations" xml:space="preserve"><value>PAL OCS baseline: Blitter without DMA slot arbitration; floppy disks DF0 and DF1 (.adf); no sprites, HAM/EHB, Paula audio, joystick, or ECS modes. Raster timing is line-granular. Amiga keys: PageUp and PageDown, Help: Insert. Reset: Ctrl and both Amiga keys.</value></data>
   <data name="Amiga_ProfileA500_512K" xml:space="preserve"><value>A500 PAL OCS (512 KiB Chip RAM)</value></data>
   <data name="Amiga_ProfileA500_1M" xml:space="preserve"><value>A500 PAL OCS (512 KiB Chip + 512 KiB Slow RAM)</value></data>
+  <data name="Amiga_MediaHeader" xml:space="preserve"><value>Floppy disks</value></data>
+  <data name="Amiga_NoDisk" xml:space="preserve"><value>No disk inserted</value></data>
+  <data name="Amiga_DriveLabel" xml:space="preserve"><value>DF{0}: {1}</value></data>
+  <data name="Amiga_Unsaved" xml:space="preserve"><value> (unsaved)</value></data>
+  <data name="Amiga_InsertDisk" xml:space="preserve"><value>Insert disk…</value></data>
+  <data name="Amiga_EjectDisk" xml:space="preserve"><value>Eject</value></data>
+  <data name="Amiga_SaveDisk" xml:space="preserve"><value>Save</value></data>
+  <data name="Amiga_DiskBrowseTitle" xml:space="preserve"><value>Insert Amiga floppy image into DF{0}</value></data>
+  <data name="Amiga_DiskFilter" xml:space="preserve"><value>Amiga disk images (*.adf)|*.adf|All files (*.*)|*.*</value></data>
+  <data name="Amiga_ErrorNotAdf" xml:space="preserve"><value>Only Amiga ADF images (.adf) can be inserted.</value></data>
+  <data name="Amiga_ErrorAdfSize" xml:space="preserve"><value>An ADF image must be {0} bytes (880 KiB).</value></data>
+  <data name="Amiga_ErrorNoDisk" xml:space="preserve"><value>No disk in this drive.</value></data>
+  <data name="Amiga_ErrorStateDiskReadOnly" xml:space="preserve"><value>The save state has unsaved writes to {0}, which is read-only now.</value></data>
+  <data name="Amiga_StateLoadFailed" xml:space="preserve"><value>The save state was not loaded: {0}</value></data>
+  <data name="Amiga_ErrorNotState" xml:space="preserve"><value>Not an Amiga save state.</value></data>
+  <data name="Amiga_ErrorStateTooLarge" xml:space="preserve"><value>The Amiga save state is too large.</value></data>
   <data name="Nav_X68000" xml:space="preserve"><value>Sharp X68000</value></data>
   <data name="X68000_InputUnavailable" xml:space="preserve"><value>Keyboard and joystick input are not implemented.</value></data>
   <data name="X68000_FirmwareHeader" xml:space="preserve"><value>Local system ROMs</value></data>

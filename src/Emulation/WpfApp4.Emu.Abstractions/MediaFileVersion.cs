@@ -28,6 +28,14 @@ public sealed class MediaFileVersion
     /// <summary>The file as it is now; call right after reading it.</summary>
     public static MediaFileVersion Of(string path) => new(Hash(path), path);
 
+    /// <summary>
+    /// For a drive that has not read the file's current contents (a state saved with other bytes, or a file that was missing
+    /// then): any file that exists now counts as changed, so writes go beside it.
+    /// </summary>
+    public static MediaFileVersion Unseen() => new();
+
+    private MediaFileVersion() => _length = -1;
+
     /// <summary><paramref name="path"/>, or a free name beside it when the file is no longer what the drive left there.</summary>
     public string PathToWrite(string path)
     {

@@ -62,3 +62,6 @@ tools/dos/**/*.img
 # Local default media: CD image and the shared host folder of the PC profiles
 /images/generic-pc-386/wpfapp-cd.iso
 /images/share/
+# Local Amiga disk images (copyrighted, never commit)
+/images/amiga/
+/images/download.zip

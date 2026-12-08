@@ -1,6 +1,6 @@
 # Commodore Amiga 500 emulation
 
-The `amiga` module is an intentionally partial PAL OCS baseline. It provides the MC68000 memory map and overlay, two CIA8520 register/timer devices, custom-chip interrupt/DMA control registers, the Copper, and a LoRes/HiRes bitplane renderer. It is not a bootable Amiga yet; DiagROM 2.0 reaches its main menu and takes keyboard and mouse input.
+The `amiga` module is an intentionally partial PAL OCS baseline. It provides the MC68000 memory map and overlay, two CIA8520 register/timer devices, custom-chip interrupt/DMA control registers, the Copper, and a LoRes/HiRes bitplane renderer. Kickstart 1.3 reaches its insert-disk screen and DiagROM 2.0 reaches its main menu and takes keyboard and mouse input; booting Workbench 1.3 from an ADF has been verified in the running app.
 
 ## Profiles and local firmware
 
@@ -9,6 +9,18 @@ The `amiga` module is an intentionally partial PAL OCS baseline. It provides the
 - A local 256 KiB `kick13.rom` or 512 KiB `kick204.rom` may be placed under `roms/amiga/`. No ROM image is included. Only the file name and size are checked, so a diagnostic ROM such as [DiagROM](https://www.diagrom.com) runs under the same name; its main menu appears after about 80 seconds of emulated time. When no supported ROM is found, the UI disables guest CPU stepping.
 
 The 256 KiB image is mirrored through `$F80000-$FFFFFF` and appears at `$FC0000-$FFFFFF`; a 512 KiB image fills `$F80000-$FFFFFF`. Reset overlay maps the ROM low until CIA-A's effective PA0 output is driven low through PRA/DDRA.
+
+## Local files for testing
+
+Neither ROMs nor disk images are in the repository (`roms/*` and `images/amiga/` are git-ignored); they are copyrighted and have to be supplied locally.
+
+| File | What it is | Used for |
+|---|---|---|
+| `roms/amiga/kick13.rom` | Kickstart 1.3 (34.5), 512 KiB file holding the 256 KiB ROM twice; checksums in [roms/manifest.json](../../roms/manifest.json) | both A500 profiles; picked before `kick204.rom` |
+| `roms/amiga/kick204.rom` | DiagROM 2.0 under that name | diagnostics: rename or remove `kick13.rom` to use it |
+| `images/amiga/*.adf` | Workbench 1.3.3 (34.34), 901120 bytes each | floppy images |
+
+The disk set has the English `(A500-A2000)(Disk 1 of 2)(Workbench).adf` and `(Disk 2 of 2)(Extras).adf`, German and Danish versions, a Cloanto Amiga Forever edition, and variants marked `[m]`, `[m2]`, `[m3]` (modified dumps). Start with the English unmarked pair. The emulator may write to an inserted disk, so keep the originals and work on a copy or set the file read-only.
 
 ## Implemented hardware
 
@@ -22,6 +34,8 @@ The blitter (`AmigaBlitter`) runs area mode, which copies with the A and B shift
 
 The floppy core (`AmigaFloppy`, with the MFM codec in `AmigaMfm`) has drives DF0 (internal) and DF1 (external); DF2 and DF3 are absent. CIA-B port B drives /MTR, /SEL3–0, /SIDE, DIR and /STEP: a step is a rising /STEP edge while the drive is selected, cylinders 0–79, and the motor state is latched from /MTR when /SEL falls. CIA-A port A reads the selected drive's /RDY, /TK0, /WPRO and /CHNG (active low). /CHNG stays low after an insert until a step with a disk present. With the motor off, DF1 pulls /RDY low and DF0 does not. While the selected motor runs, the track rotates two words per scanline (one revolution is 12668 bytes, 3167 scanlines); each wrap pulses CIA-B FLAG only when a disk is in the drive. DSKLEN has to be written twice with DMAEN set to arm the disk DMA, which runs once DSKEN and DMAEN are in DMACON; a DSKLEN write with DMAEN clear stops it. DSKSYN is raised on each match of DSKSYNC, with or without WORDSYNC; WORDSYNC only makes a read wait for the match before it starts, and the sync word is not transferred then. DSKBLK ends the transfer. A write copies chip RAM into the track; on completion the first valid copy of each sector, scanning from the place where the write began, is decoded into the ADF, and the dirty flag is set only if a byte changed. Nothing is committed when the medium of the written drive was changed during the write, or when the write was restored with no medium in its drive; a write-protected disk is left unchanged. A save state taken during a write keeps the track buffer only once the write has started, with the drive it belongs to and a hash of that track as the image held it; on restore the buffer is used only when the same track is in that drive, otherwise the write stays unbound and commits nothing. The track is MFM-encoded from the ADF when the drive, cylinder or side changes. Reset does not move the heads. The model keeps one head position and one track buffer for the selected drive, so the other drive does not keep spinning, and it has no DMA slot arbitration.
 
+Disks in the module (`AmigaEmulatorSession`): DF0 and DF1 take `.adf` files of exactly 901120 bytes; other names and sizes are refused. A file with the read-only attribute goes in write-protected. Writes stay in memory and count as unsaved until the disk is saved or ejected. A file changed outside the emulator is never overwritten: the writes go to a `.conflict-*` file beside it and the drive keeps using that file. A writable file is in one drive at a time, across all machines. Reset keeps the disks; a power cycle or profile change moves them into the new machine with their unsaved writes. A save state holds both disks and their unsaved writes, and a SHA-256 of each file as it was when the state was taken. Loading claims the saved files first, writes the replaced disks back, and only then swaps the machine and the disks in. A drive whose disk is already the saved one (same path, same bytes) keeps it and is not written. A load that fails after the write-back has already saved the replaced disks to their files; the machine keeps its previous state. A saved file is trusted when it still matches the save (same hash or same bytes) or is the same insertion (same insert, same path, still writable). A file that is not trusted and exists gets a `.conflict-*` copy of the saved image on eject or close, and the file itself is kept; that covers a file changed by another program and one changed by the emulator in an earlier insertion. A missing file is written again at its path when the disk has unsaved writes. A file changed only by the emulator since the same insertion is overwritten. Loading a state brings the disk back to its saved content, so for a trusted file ejecting or closing afterwards writes that older content to it, replacing what the machine had saved there later. When the disk in a drive is not the saved one, the guest sees a disk change (/CHNG). MCP `emulator_media`: `disk_insert` (`filePath`, `driveIndex` 0 or 1), `disk_eject` and `disk_save` (`driveIndex`); the `emulator_media` and `emulator_control` replies list `disks` with `path`, `writable` and `unsavedChanges` per drive.
+
 Denise renders OCS indexed bitplanes, LoRes (1–5 planes) and HiRes (1–4 planes), with RGB12 palette entries to a 640×256 frame that starts at beam line `$2C`; LoRes pixels are doubled. Bitplanes are drawn only while DMACON has DMAEN and BPLEN. DIWSTRT/DIWSTOP and DDFSTRT/DDFSTOP are ignored, so only the standard PAL window is shown. The vertical blank interrupt is raised at line 0. Bitplane fetch and raster timing are line-granular. Snapshots include CPU, RAM, CIA, custom-register, Copper, Denise and clock state.
 
 ## Keyboard and mouse
@@ -32,7 +46,7 @@ The port 1 mouse drives the `JOY0DAT` counters; the left button is CIA-A PA6 and
 
 ## Limitations
 
-Sprites, HAM, EHB, Dual Playfield, interlace and ECS are not implemented. The blitter has no DMA slot arbitration. The serial port (UART) is not implemented. Paula audio is absent. The floppy drives exist in the core only: the module cannot insert or eject an ADF yet, and an image is a sector image (80×2×11×512), not a raw MFM stream. Joystick and host audio/WAV are absent. CIA register timing is not cycle-exact, and `Cpu68000` is instruction-level, so there is no cycle-exact DMA slot arbitration. The debugger contract exposes only the low 16-bit address window.
+Sprites, HAM, EHB, Dual Playfield, interlace and ECS are not implemented. The blitter has no DMA slot arbitration. The serial port (UART) is not implemented. Paula audio is absent. An image is a sector image (80×2×11×512), not a raw MFM stream. Joystick and host audio/WAV are absent. CIA register timing is not cycle-exact, and `Cpu68000` is instruction-level, so there is no cycle-exact DMA slot arbitration. The debugger contract exposes only the low 16-bit address window.
 
 ## Hardware references
 

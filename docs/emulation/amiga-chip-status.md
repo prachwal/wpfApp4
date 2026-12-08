@@ -17,12 +17,12 @@ obowiązuje. Aktualizacja: 2026-12-08.
 | **Gary** (dekodowanie adresów) | **100%** dekodowania A500 | RAM z odbiciami, ROM i jego nakładka po starcie, CIA w całym bloku, układy specjalne widoczne pod `$C00000`, instrukcja `RESET`, reset z klawiatury | nic w tym układzie; logika napędów jest w rdzeniu stacji, zob. wiersz Paula |
 | **Kontroler klawiatury** | **100%** protokołu A500 | kody klawiszy, potwierdzanie, Caps Lock, sekwencja startowa, odzyskiwanie synchronizacji, przepełnienie bufora, Ctrl+Amiga+Amiga | bufor ma 256 kodów zamiast 10, żeby mieściło się wklejanie tekstu |
 | **Agnus** (DMA, Copper, Blitter) | ~45% | Copper; Blitter (kopiowanie z przesunięciem i maskami, minterm, wypełnianie, tryb liniowy, BZERO, BBUSY i przerwanie BLIT); pozycja promienia; pobieranie obrazu | DMA sprite'ów i dźwięku; arbitraż slotów DMA dla Blittera i dysku (czas Blittera jest szacowany) |
-| **Paula** (dźwięk, dysk) | ~35% | przerwania, prawy przycisk myszy; stacje DF0 i DF1 w rdzeniu (linie sterowania CIA-B, statusy CIA-A, obrót ścieżki MFM, DMA dysku: odczyt z synchronizacją i zapis z dekodowaniem do obrazu ADF) | **dźwięku**, portu szeregowego, wpięcia stacji do modułu (interfejs i MCP) |
+| **Paula** (dźwięk, dysk) | ~35% | przerwania, prawy przycisk myszy; stacje DF0 i DF1 w rdzeniu (linie sterowania CIA-B, statusy CIA-A, obrót ścieżki MFM, DMA dysku: odczyt z synchronizacją i zapis z dekodowaniem do obrazu ADF) | **dźwięku**, portu szeregowego |
 | **Denise** (obraz) | ~20% | paleta, tryby 320 i 640 | **sprite'ów**, przewijania, okna obrazu, HAM i EHB, dwóch warstw, przeplotu |
 
 Autokonfiguracja rozszerzeń nie należy do Gary'ego: robią ją same karty, a pusta szyna odpowiada poprawnie (DiagROM widzi 0 kart).
 
-Stacje dyskietek są tylko w rdzeniu: aplikacja jeszcze nie pozwala włożyć ani wyjąć dyskietki. Nie ma joysticka, portu równoległego ani zegara czasu rzeczywistego.
+Stacje DF0 i DF1 działają w module: wkładanie, wyjmowanie i zapis plików `.adf` (także przez MCP), z ochroną przed zapisem z atrybutu pliku. Zapis nigdy nie nadpisuje pliku zmienionego na zewnątrz. Nie ma joysticka, portu równoległego ani zegara czasu rzeczywistego.
 
 ## Skąd te liczby
 
@@ -30,9 +30,9 @@ Stacje dyskietek są tylko w rdzeniu: aplikacja jeszcze nie pozwala włożyć an
 - **CIA, Gary, klawiatura:** „100%” znaczy wszystkie funkcje z powyższej listy, pokryte testami `AmigaCiaAndBusTests` i `AmigaInputTests`. DiagROM 2.0 przechodzi swoje sześć testów CIA, dekoduje klawisze i poprawnie wykrywa pamięć w obu profilach.
 - **Agnus, Paula, Denise:** szacunek z listy funkcji układu, nie pomiar.
 - **Blitter:** pokryty testami `AmigaBlitterTests` (kopiowanie z przesunięciem i maskami, minterm, zejście w dół, wypełnianie włączające i wyłączające, BZERO, linie we wszystkich ośmiu oktantach, SING, czas BBUSY i przerwanie, oczekiwanie Coppera na Blitter, zapis stanu). Czas trwania to szacunek w cyklach procesora, nie pomiar z układu.
-- **Stacja dyskietek:** pokryta testami `AmigaFloppyTests` (kodowanie MFM i sumy kontrolne z ręcznie policzonymi bitami, odczyt przez rejestry jak w trackdisk, zapis z powrotem do obrazu, kroki, TK0, CHNG, WPRO, RDY, indeks na FLAG, podwójny zapis DSKLEN, zapis stanu). Model ma jedną pozycję obrotu i jeden bufor ścieżki dla wybranego napędu; ścieżka zapisana jest dekodowana do obrazu dopiero po zakończeniu zapisu.
+- **Stacja dyskietek:** pokryta testami `AmigaFloppyTests` (kodowanie MFM i sumy kontrolne z ręcznie policzonymi bitami, odczyt przez rejestry jak w trackdisk, zapis z powrotem do obrazu, kroki, TK0, CHNG, WPRO, RDY, indeks na FLAG, podwójny zapis DSKLEN, zapis stanu). Moduł jest pokryty testami `AmigaModuleTests`: wkładanie i wyjmowanie, zapis tylko przy zapisie lub wysunięciu, plik zmieniony na zewnątrz daje plik `.conflict-*` i nigdy nie jest nadpisywany, dwie maszyny nie piszą do jednego pliku, zły rozmiar i rozszerzenie, ochrona z atrybutu, dyski po resecie, zmianie profilu i wczytaniu stanu, nieudane wczytanie stanu bez zmian, zamknięcie przy błędzie zapisu. Model ma jedną pozycję obrotu i jeden bufor ścieżki dla wybranego napędu; ścieżka zapisana jest dekodowana do obrazu dopiero po zakończeniu zapisu.
 - Restartowanie licznika bitów portu szeregowego 8520 przy zmianie kierunku jest odtworzone z pamięci o zachowaniu układu, bez sprawdzenia w nocie katalogowej.
 
 ## Następne kroki
 
-Do uruchomienia Workbencha potrzeba przede wszystkim podłączenia stacji dyskietek do modułu (rdzeń ją już ma), a także prawdziwego Kickstartu (lokalny `kick204.rom` to DiagROM). Blitter działa, ale bez arbitrażu slotów DMA, więc wpływa to tylko na czas, nie na wynik.
+Workbench 1.3 bootuje z pliku ADF w działającej aplikacji (sprawdzone ręcznie, z lokalnym `kick13.rom`). Lokalny `kick204.rom` to DiagROM, więc sprawdzenie Kickstarta 2.04 wymaga prawdziwego pliku. Blitter działa, ale bez arbitrażu slotów DMA, więc wpływa to tylko na czas, nie na wynik.

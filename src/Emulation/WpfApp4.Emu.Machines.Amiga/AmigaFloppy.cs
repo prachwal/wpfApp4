@@ -59,13 +59,23 @@ public sealed class AmigaFloppy
     public byte[]? Image(int drive) => _images[CheckDrive(drive)];
     public void ClearDirty(int drive) => _dirty[CheckDrive(drive)] = false;
 
-    /// <summary>Puts an ADF in the drive. /CHNG stays low until a step pulse while the disk is present.</summary>
-    public void Insert(int drive, byte[] adf, bool writeProtected)
+    /// <summary>Makes the guest see a disk change (/CHNG low until the next step): the medium differs from what the guest had.</summary>
+    public void MarkChanged(int drive)
+    {
+        _changed[CheckDrive(drive)] = true;
+        RecomputePins();
+    }
+
+    /// <summary>
+    /// Puts an ADF in the drive. /CHNG stays low until a step pulse while the disk is present. <paramref name="dirty"/> keeps
+    /// the unsaved-changes flag of an image moved into a new machine (power cycle, profile change, state load).
+    /// </summary>
+    public void Insert(int drive, byte[] adf, bool writeProtected, bool dirty = false)
     {
         CheckDrive(drive);
         ArgumentNullException.ThrowIfNull(adf);
         if (adf.Length != ImageBytes) throw new ArgumentException("An ADF image is 901120 bytes.", nameof(adf));
-        _images[drive] = adf; _writeProtected[drive] = writeProtected; _dirty[drive] = false; _changed[drive] = true;
+        _images[drive] = adf; _writeProtected[drive] = writeProtected; _dirty[drive] = dirty && !writeProtected; _changed[drive] = true;
         _mediumId[drive]++;
         InvalidateTrack(drive);
     }
