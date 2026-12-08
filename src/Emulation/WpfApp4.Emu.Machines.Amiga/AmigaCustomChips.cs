@@ -40,6 +40,7 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
         0x01C => _intena,
         0x01E => _intreq,
         0x010 => _adkcon,
+        0x00E => Denise.ReadClxdat(),                                   // CLXDAT: collisions, cleared on read
         _ => 0xFFFF
     };
     public void WriteRegister(ushort offset, ushort value)

@@ -28,13 +28,19 @@ public sealed partial class AmigaViewModel : IConsoleKeyHandler, IHostMouseSink,
 
     public bool HostMouseActive => IsRunning;
 
+    // Only once the guest pointer is drawn: before that (boot, no pointer yet) the host pointer stays visible.
+    public bool HostMouseHidesCursor => _session.GuestPointerDrawn;
+
     // The mouse is relative: there is no guest position to bring under the host pointer.
     public void HostMouseSync(double x, double y) => _hostRemainderX = _hostRemainderY = 0;
 
     public void HostMouseMove(double deltaX, double deltaY)
     {
-        _hostRemainderX += deltaX / 2; // one count per LoRes pixel: two picture columns, one line
-        _hostRemainderY += deltaY / 2; // one count per picture line: two frame rows (the frame is 640x512)
+        // One count per frame pixel: Intuition counts in HiRes interlaced pixels (measured in Workbench 1.3: 100 counts
+        // move the pointer 100 pixels of the 640x512 frame). A game that reads JOY0DAT itself applies its own scale.
+        // ponytail: the 8-bit counters wrap past 127 counts per frame; queue the motion if fast flicks jump back.
+        _hostRemainderX += deltaX;
+        _hostRemainderY += deltaY;
         int dx = (int)Math.Truncate(_hostRemainderX);
         int dy = (int)Math.Truncate(_hostRemainderY);
         _hostRemainderX -= dx;

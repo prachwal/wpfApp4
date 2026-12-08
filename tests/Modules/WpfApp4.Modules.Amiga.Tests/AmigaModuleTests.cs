@@ -1,7 +1,9 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.IO;
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Windows.Input;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -60,18 +62,31 @@ public sealed class AmigaModuleTests
         AmigaEmulatorSession session = new(new StubLocalization(), () => null);
         using AmigaViewModel viewModel = new(session, new StubSettings(), new StubLocalization());
 
-        viewModel.HostMouseMove(3, 2); // two columns are one count, two frame rows are one count: X 1.5 -> 1, Y 1 -> 1
-        viewModel.HostMouseMove(1, 1); // X 0.5 + 0.5 -> 1, Y 0.5 -> 0 (the half is kept)
+        viewModel.HostMouseMove(2.5, 1.5); // one count per frame pixel: X 2, Y 1, both halves are kept
+        viewModel.HostMouseMove(0.5, 0);   // the kept half of X completes a count: X 3
         viewModel.HostMouseButtons(true, true);
 
         using JsonDocument state = JsonDocument.Parse(session.SaveState());
         JsonElement bus = state.RootElement.GetProperty("Machine").GetProperty("Bus");
-        Assert.Equal((1 << 8) | 2, bus.GetProperty("Custom").GetProperty("Mouse").GetInt32()); // X 2, Y 1
+        Assert.Equal((1 << 8) | 3, bus.GetProperty("Custom").GetProperty("Mouse").GetInt32()); // X 3, Y 1
 
-        viewModel.HostMouseMove(0, 1); // the kept half of Y completes a count: Y 2
+        viewModel.HostMouseMove(0, 0.5); // the kept half of Y completes a count: Y 2
         using JsonDocument later = JsonDocument.Parse(session.SaveState());
-        Assert.Equal((2 << 8) | 2, later.RootElement.GetProperty("Machine").GetProperty("Bus").GetProperty("Custom").GetProperty("Mouse").GetInt32());
+        Assert.Equal((2 << 8) | 3, later.RootElement.GetProperty("Machine").GetProperty("Bus").GetProperty("Custom").GetProperty("Mouse").GetInt32());
         Assert.Equal(0xBF, bus.GetProperty("CiaA").GetProperty("InputA").GetInt32());
+    }
+
+    [Fact]
+    public void HostPointerHidesOnlyOnceTheGuestPointerIsDrawn()
+    {
+        AmigaEmulatorSession session = new(new StubLocalization(), () => null);
+        using AmigaViewModel viewModel = new(session, new StubSettings(), new StubLocalization());
+        Assert.False(viewModel.HostMouseHidesCursor);
+
+        JsonNode state = JsonNode.Parse(session.SaveState())!;
+        state["Machine"]!["Denise"]!["Sprites"]!["Armed"]![0] = true; // the Workbench pointer is sprite 0
+        session.LoadState(Encoding.UTF8.GetBytes(state.ToJsonString()));
+        Assert.True(viewModel.HostMouseHidesCursor);
     }
 
     [Theory]

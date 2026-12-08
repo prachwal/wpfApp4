@@ -7,17 +7,19 @@ namespace WpfApp4.Emu.Machines.Amiga;
 /// <summary>
 /// Denise state. The registers after the first six are optional so a save state from before the display window and
 /// fetch registers existed loads with the reset values; the picture then is the 640x256 of that time, which the renderer accepts
-/// (a HiRes one with the HiRes fetch window, see <see cref="AmigaDenise.Restore"/>).
+/// (a HiRes one with the HiRes fetch window, see <see cref="AmigaDenise.Restore"/>). The sprites are optional too (see <see cref="AmigaSpriteSnapshot"/>).
 /// </summary>
 public sealed record AmigaDeniseSnapshot(ushort[] Colors, uint[] BitplanePointers, uint[] Frame, ushort Bplcon0, short Bpl1Mod, short Bpl2Mod,
-    ushort DiwStrt = 0x2C81, ushort DiwStop = 0x2CC1, ushort DdfStrt = 0x38, ushort DdfStop = 0xD0, ushort Bplcon1 = 0, ushort Bplcon2 = 0);
+    ushort DiwStrt = 0x2C81, ushort DiwStop = 0x2CC1, ushort DdfStrt = 0x38, ushort DdfStop = 0xD0, ushort Bplcon1 = 0, ushort Bplcon2 = 0,
+    AmigaSpriteSnapshot? Sprites = null);
 
 /// <summary>
 /// OCS indexed-color bitplane renderer (Amiga Hardware Reference Manual, Denise and display windows). Raster-register changes take
 /// effect at line boundaries. The frame holds two rows per picture line. An interlaced line is drawn to the row of its field; a
 /// non-interlaced line is drawn to its even row only, and the odd row is copied from it when the frame is read.
+/// The sprites and collisions are in AmigaDenise.Sprites.cs.
 /// </summary>
-public sealed class AmigaDenise
+public sealed partial class AmigaDenise
 {
     private const int Width = AmigaProfile.Width;
     private const ushort HiresBit = 0x8000, HomodBit = 0x0800, DblPlayfieldBit = 0x0400, LaceBit = 0x0004, Pf2PriorityBit = 0x0040;
@@ -77,7 +79,9 @@ public sealed class AmigaDenise
             case 0x104: _bplcon2 = value; return;
             case 0x108: _bpl1Mod = (short)value; return;
             case 0x10A: _bpl2Mod = (short)value; return;
+            case 0x098: WriteClxcon(value); return;
         }
+        if (offset is >= 0x120 and <= 0x17E && (offset & 1) == 0) { WriteSpriteRegister(offset, value); return; }
         if (offset is >= 0x0E0 and <= 0x0F6 && (offset & 1) == 0)
         {
             int plane = (offset - 0x0E0) >> 2;
@@ -96,7 +100,7 @@ public sealed class AmigaDenise
     // perf-reviewed 2026-12-08: only the even row is drawn without LACE; the copy to the odd row happens when the frame is read
     // (CompleteFrame), not on the render path. The fetch word counts are worked out when DDFSTRT/DDFSTOP change, not per line.
     // The pixel loops are in DrawPlanes.
-    public void RenderScanline(ReadOnlySpan<byte> chipRam, int row, bool bitplaneDma = true, bool longField = true)
+    public void RenderScanline(ReadOnlySpan<byte> chipRam, int row, bool bitplaneDma = true, bool longField = true, bool spriteDma = false)
     {
         ushort control = _bplcon0;
         bool hires = (control & HiresBit) != 0;
@@ -104,6 +108,8 @@ public sealed class AmigaDenise
         int verticalStart = (_diwStrt >> 8) & 0xFF;
         int verticalStop = ((_diwStop >> 8) & 0xFF) | ((_diwStop & 0x8000) == 0 ? 0x100 : 0); // V8 is not V7
         bool inWindow = beam >= verticalStart && beam < verticalStop;
+        // perf-reviewed 2026-12-08: the sprite list is only visited when it starts (line 25) or has entries; otherwise one compare.
+        if (beam == SpriteListStartLine || (beam > SpriteListStartLine && spriteDma && _listMask != 0)) SpriteListLine(chipRam, beam, spriteDma);
 
         int planes = (control >> 12) & 7;
         if (planes > 6) planes = 6;
@@ -117,7 +123,7 @@ public sealed class AmigaDenise
 
         int words = FetchWords(hires);
         bool fetching = inWindow && planes > 0;
-        if ((uint)row < AmigaProfile.PictureLines) DrawPictureRow(chipRam, row, hires, mode, planes, words, fetching, longField);
+        if ((uint)row < AmigaProfile.PictureLines) DrawPictureRow(chipRam, row, hires, mode, planes, words, fetching, longField, inWindow);
         if (fetching) AdvancePointers(planes, words * 2);
     }
 
@@ -125,7 +131,7 @@ public sealed class AmigaDenise
     {
         CompleteFrame();
         return new((ushort[])_colors.Clone(), (uint[])_bitplanePointers.Clone(), (uint[])_frame.Clone(), _bplcon0, _bpl1Mod, _bpl2Mod,
-            _diwStrt, _diwStop, _ddfStrt, _ddfStop, _bplcon1, _bplcon2);
+            _diwStrt, _diwStop, _ddfStrt, _ddfStop, _bplcon1, _bplcon2, CaptureSprites());
     }
 
     public void Restore(AmigaDeniseSnapshot s)
@@ -148,6 +154,7 @@ public sealed class AmigaDenise
         Array.Clear(_singleRow); // the restored frame has both rows of every line
         _bplcon0 = s.Bplcon0; _bpl1Mod = s.Bpl1Mod; _bpl2Mod = s.Bpl2Mod;
         _diwStrt = s.DiwStrt; _diwStop = s.DiwStop; _ddfStrt = s.DdfStrt; _ddfStop = s.DdfStop; _bplcon1 = s.Bplcon1; _bplcon2 = s.Bplcon2;
+        if (s.Sprites is null) ResetSprites(); else RestoreSprites(s.Sprites);
         // A save state from before the fetch registers existed was a HiRes picture only with the HiRes fetch window, $3C/$D4.
         if (pictureOnly && (s.Bplcon0 & HiresBit) != 0) { _ddfStrt = 0x3C; _ddfStop = 0xD4; }
         UpdateFetchWords();
@@ -158,11 +165,12 @@ public sealed class AmigaDenise
         Array.Clear(_colors); Array.Fill(_argb, 0xFF00_0000); Array.Clear(_bitplanePointers); Array.Clear(_frame); Array.Clear(_singleRow);
         _bplcon0 = _bplcon1 = _bplcon2 = 0; _bpl1Mod = _bpl2Mod = 0;
         _diwStrt = DefaultDiwStrt; _diwStop = DefaultDiwStop; _ddfStrt = DefaultDdfStrt; _ddfStop = DefaultDdfStop;
+        ResetSprites();
         UpdateFetchWords();
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void DrawPictureRow(ReadOnlySpan<byte> chipRam, int row, bool hires, Mode mode, int planes, int words, bool fetching, bool longField)
+    private void DrawPictureRow(ReadOnlySpan<byte> chipRam, int row, bool hires, Mode mode, int planes, int words, bool fetching, bool longField, bool inWindow)
     {
         bool lace = (_bplcon0 & LaceBit) != 0;
         // A field drawn over a row that still waits for its copy: the copy first, so the other field keeps a complete picture.
@@ -171,6 +179,8 @@ public sealed class AmigaDenise
         Span<uint> output = _frame.AsSpan(first * Width, Width);
         if (fetching) DrawLine(chipRam, output, hires, mode, planes, words);
         else output.Fill(_argb[0]);
+        // Sprites or a pending CLXDAT bit 0 only: with neither, the picture line costs these two field tests.
+        if (inWindow && (_armedMask != 0 || (_clxdat & 1) == 0)) SpritesAndCollisions(output, hires, mode, fetching);
         _singleRow[row] = !lace;
     }
 
@@ -180,11 +190,9 @@ public sealed class AmigaDenise
         int unit = hires ? 1 : 2; // frame dots per pixel: a HiRes pixel is one dot, a LoRes pixel two
         // Frame dot of the first fetched pixel. The beam position $81 is frame dot 0 and H counts two dots per position.
         int fetchStart = (_fetchStartReg * 2 + (hires ? 9 : 17) - 0x81) * 2;
-        int diwStart = ((_diwStrt & 0xFF) - 0x81) * 2;
-        int diwStop = ((_diwStop & 0xFF) + 0x100 - 0x81) * 2;
 
         DrawPlanes(chipRam, output, hires, mode, planes, bytes, fetchStart, unit);
-        int left = Math.Clamp(diwStart, 0, Width), right = Math.Clamp(diwStop, left, Width);
+        DisplayWindowDots(out int left, out int right);
         output[..left].Fill(_argb[0]);
         output[right..].Fill(_argb[0]);
     }

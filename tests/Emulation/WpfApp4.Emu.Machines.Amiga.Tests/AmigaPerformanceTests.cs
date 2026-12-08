@@ -63,6 +63,39 @@ public sealed class AmigaPerformanceTests(ITestOutputHelper output)
         output.WriteLine($"Release best-of-5: {Stopwatch.GetElapsedTime(0, best).TotalMilliseconds:F3} ms / 3 rendered frames, {label} with scroll, 0 B allocated.");
     }
 
+    // Eight armed sprites, overlapping, over five planes: the sprite compose, the overlay and the collisions on every line.
+    [Theory]
+    [InlineData((ushort)0x0000, "collisions off")]
+    [InlineData((ushort)0x0FFF, "collisions on, every plane enabled")]
+    public void DeniseEightSpritesBestOfFiveAllocatesZeroBytes(ushort clxcon, string label)
+    {
+        AmigaDenise denise = new(); byte[] ram = new byte[AmigaProfile.ChipRamBytes];
+        denise.WriteRegister(0x100, 0x5000); denise.WriteRegister(0x098, clxcon);
+        for (int plane = 0; plane < 5; plane++)
+        {
+            denise.WriteRegister((ushort)(0x0E0 + plane * 4), 0);
+            denise.WriteRegister((ushort)(0x0E2 + plane * 4), (ushort)(0x1000 + plane * 0x100));
+        }
+        for (int i = 0; i < ram.Length; i++) ram[i] = (byte)(i * 37 + (i >> 8));
+        for (int sprite = 0; sprite < 8; sprite++) // hand-armed: CTL 0 (no ATT), then DATA arms, DATB; positions overlap
+        {
+            denise.WriteRegister((ushort)(0x140 + 8 * sprite), (ushort)((0x2C << 8) | ((0x90 + 4 * sprite) >> 1)));
+            denise.WriteRegister((ushort)(0x142 + 8 * sprite), 0);
+            denise.WriteRegister((ushort)(0x146 + 8 * sprite), 0x5A5A);
+            denise.WriteRegister((ushort)(0x144 + 8 * sprite), 0xA5A5);
+        }
+        for (int warm = 0; warm < 3; warm++) RenderFrame(denise, ram);
+        long best = long.MaxValue;
+        for (int pass = 0; pass < 5; pass++)
+        {
+            long allocated = GC.GetAllocatedBytesForCurrentThread(); long start = Stopwatch.GetTimestamp();
+            for (int frame = 0; frame < 3; frame++) RenderFrame(denise, ram);
+            long elapsed = Stopwatch.GetTimestamp() - start;
+            Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - allocated); best = Math.Min(best, elapsed);
+        }
+        output.WriteLine($"Release best-of-5: {Stopwatch.GetElapsedTime(0, best).TotalMilliseconds:F3} ms / 3 rendered frames, 8 sprites armed, 5 planes, {label}, 0 B allocated.");
+    }
+
     [Fact]
     public void ClockFramesWithCopperWaitingBestOfFiveAllocatesZeroBytes()
     {

@@ -107,7 +107,7 @@ public sealed class AmigaMachineClock(AmigaBus bus, Cpu68000 cpu) : IDevice
         if (Line == 0) copper.Restart();
         bool copperDma = (custom.Dmacon & 0x0280) == 0x0280; // DMAEN and COPEN
         if (copperDma) { copper.StartLine(); copper.Run(bus.ChipRam, Line, 0x38, custom); }
-        custom.Denise.RenderScanline(bus.ChipRam, Line - AmigaProfile.FirstVisibleLine, (custom.Dmacon & 0x0300) == 0x0300, LongFrame); // DMAEN and BPLEN
+        custom.Denise.RenderScanline(bus.ChipRam, Line - AmigaProfile.FirstVisibleLine, (custom.Dmacon & 0x0300) == 0x0300, LongFrame, (custom.Dmacon & 0x0220) == 0x0220); // DMAEN and BPLEN; DMAEN and SPREN
         if (copperDma) copper.Run(bus.ChipRam, Line, AmigaCopper.LineClocks, custom);
     }
     internal void Restore(int line, int lineCycleRemainder, int eClockRemainder, long totalFrames, bool longFrame = true)

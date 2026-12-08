@@ -165,6 +165,9 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     }
     public void SetKey(byte code, bool down) { lock (_sync) _machine.Bus.Keyboard.SetKey(code, down); }
     public void ReleaseKeys() { lock (_sync) _machine.Bus.Keyboard.ReleaseAll(); }
+    /// <summary>The guest pointer is sprite 0 (Workbench): once it has been drawn, the host pointer is hidden over the screen.</summary>
+    public bool GuestPointerDrawn { get { lock (_sync) return _machine.Bus.Custom.Denise.SpriteDrawn(0); } }
+
     public bool SetMouse(int deltaX, int deltaY, bool leftButton, bool rightButton = false)
     {
         lock (_sync)
