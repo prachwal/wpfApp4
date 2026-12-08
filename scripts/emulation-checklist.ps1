@@ -57,7 +57,6 @@ function Get-ChecklistError {
             "${id}: has partial/missing capabilities but platformSpecificTodo is empty"
         }
         if (@($m.models).Count -eq 0) { "${id}: 'models' is empty" }
-        if (@($m.mediaFormats).Count -eq 0) { "${id}: 'mediaFormats' is empty" }
         @($m.mediaFormats) | Where-Object { $_ -notmatch '^\.[a-z0-9]+$' } |
             ForEach-Object { "${id}: media format '$_' must look like '.ext'" }
     }

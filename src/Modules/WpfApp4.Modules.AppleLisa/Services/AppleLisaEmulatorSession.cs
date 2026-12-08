@@ -1,0 +1,148 @@
+using System.IO;
+using System.Text.Json;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Cpu.M68000;
+using WpfApp4.Emu.Machines.AppleLisa;
+using WpfApp4.Services;
+
+namespace WpfApp4.Modules.AppleLisa.Services;
+
+public sealed record AppleLisaSaveState(int Version, string ProfileId, long TotalCycles, AppleLisaMachineSnapshot Machine);
+
+/// <summary>Scoped Apple Lisa session. Without a local boot ROM frame stepping remains disabled.</summary>
+public sealed class AppleLisaEmulatorSession : IRasterMachineSession
+{
+    private const int SaveStateVersion = 1;
+    private const int MaxStateBytes = 32 * 1024 * 1024;
+    private readonly Lock _sync = new();
+    private readonly HashSet<ushort> _breakpoints = [];
+    private readonly Func<string, string?> _findRom;
+    private readonly ILocalizationService _localization;
+    private AppleLisaProfile _profile;
+    private AppleLisaMachine _machine;
+    private bool _hasRom;
+    private long _frameVersion;
+
+    public AppleLisaEmulatorSession(ILocalizationService localization) : this(localization, FindLocalRom) { }
+    internal AppleLisaEmulatorSession(ILocalizationService localization, Func<string, string?> findRom)
+    {
+        ArgumentNullException.ThrowIfNull(localization); ArgumentNullException.ThrowIfNull(findRom);
+        _localization = localization; _findRom = findRom; _profile = AppleLisaProfile.All[0]; _machine = CreateMachine(_profile, out _hasRom);
+        Profiles = [.. AppleLisaProfile.All.Select(profile => new EmulatorProfileInfo(profile.Id, localization.GetString(profile.DisplayNameKey)))];
+    }
+    public int FrameWidth => AppleLisaProfile.Width;
+    public int FrameHeight => AppleLisaProfile.Height;
+    public int FramesPerSecond => 60;
+    public int ClockHz => AppleLisaProfile.CpuClockHz;
+    public string CpuArchitecture => "Motorola 68000 + Lisa MMU";
+    public long TotalCycles { get; private set; }
+    public bool BreakpointHit { get; private set; }
+    public bool HasRom => _hasRom;
+    public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
+    public string SelectedProfileId => _profile.Id;
+    public string? FormatRegisters(IReadOnlyList<CpuRegisterSnapshot> registers) =>
+        string.Join("  ", registers.Where(register => register.Name is "PC" or "SR").Select(register => $"{register.Name}={register.Value:X8}"));
+
+    public bool SelectProfile(string profileId)
+    {
+        AppleLisaProfile? profile = AppleLisaProfile.All.FirstOrDefault(candidate => candidate.Id.Equals(profileId, StringComparison.OrdinalIgnoreCase));
+        if (profile is null) return false;
+        lock (_sync) { _profile = profile; _machine = CreateMachine(profile, out _hasRom); TotalCycles = 0; BreakpointHit = false; _frameVersion++; return true; }
+    }
+    public void PowerCycle() { lock (_sync) { _machine = CreateMachine(_profile, out _hasRom); TotalCycles = 0; BreakpointHit = false; _frameVersion++; } }
+    public void Reset() { lock (_sync) { _machine.Reset(); _machine.RefreshFrame(); TotalCycles = 0; BreakpointHit = false; _frameVersion++; } }
+    public bool StepFrame()
+    {
+        lock (_sync)
+        {
+            BreakpointHit = false;
+            if (!_hasRom) return false;
+            long budget = AppleLisaProfile.CpuClockHz / 60;
+            long cycles = 0;
+            while (cycles < budget)
+            {
+                long step = _breakpoints.Count == 0 ? _machine.Machine.Run(budget - cycles, CancellationToken.None).CyclesExecuted : _machine.Machine.RunInstruction();
+                if (step <= 0) break;
+                cycles += step;
+                BreakpointHit = _breakpoints.Contains((ushort)_machine.Machine.Cpu.ProgramCounter);
+                if (BreakpointHit) break;
+            }
+            TotalCycles += cycles; _machine.RefreshFrame(); _frameVersion++;
+            return BreakpointHit;
+        }
+    }
+    public void StepInstruction()
+    { lock (_sync) { if (!_hasRom) return; TotalCycles += _machine.Machine.RunInstruction(); _machine.RefreshFrame(); _frameVersion++; } }
+    public bool TypeText(string text) => false;
+    public string ReadScreenText() => string.Empty;
+    public bool TryRender(ref long lastVersion, Span<uint> bgra)
+    {
+        if (bgra.Length != FrameWidth * FrameHeight) throw new ArgumentException("Frame must be 720x364.", nameof(bgra));
+        lock (_sync) { if (lastVersion == _frameVersion) return false; _machine.CopyFrameTo(bgra); lastVersion = _frameVersion; return true; }
+    }
+    public byte[] SaveState()
+    { lock (_sync) return JsonSerializer.SerializeToUtf8Bytes(new AppleLisaSaveState(SaveStateVersion, _profile.Id, TotalCycles, _machine.Capture())); }
+    public void LoadState(byte[] data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        if (data.Length > MaxStateBytes) throw new InvalidDataException("Lisa save state is too large.");
+        AppleLisaSaveState? state = JsonSerializer.Deserialize<AppleLisaSaveState>(data);
+        AppleLisaProfile? profile = state is null ? null : AppleLisaProfile.All.FirstOrDefault(candidate => candidate.Id == state.ProfileId);
+        if (state is not { Version: SaveStateVersion, Machine: not null } || profile is null || state.TotalCycles < 0) throw new InvalidDataException("Not an Apple Lisa save state.");
+        AppleLisaMachine machine = CreateMachine(profile, out bool hasRom); machine.Restore(state.Machine);
+        lock (_sync) { _profile = profile; _machine = machine; _hasRom = hasRom; TotalCycles = state.TotalCycles; BreakpointHit = false; _frameVersion++; }
+    }
+    public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
+    {
+        lock (_sync)
+        {
+            IDebuggableCpu cpu = (IDebuggableCpu)_machine.Machine.Cpu;
+            List<CpuRegisterSnapshot> result = [new("PC", (uint)cpu.GetRegister("PC"), 24), new("SR", (uint)cpu.GetRegister("SR"), 16)];
+            for (int i = 0; i < 8; i++) { result.Add(new($"D{i}", (uint)cpu.GetRegister($"D{i}"), 32)); result.Add(new($"A{i}", (uint)cpu.GetRegister($"A{i}"), 32)); }
+            return result;
+        }
+    }
+    public byte[] ReadMemory(ushort address, int length)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
+        lock (_sync)
+        {
+            byte[] result = new byte[length];
+            for (int i = 0; i < length; i++) { result[i] = _machine.Bus.ReadByte((ushort)(address + i), M68kFunctionCode.SupervisorData); _ = _machine.Bus.ConsumeBusError(); }
+            return result;
+        }
+    }
+    public string DisassembleAt(ushort address, int instructionCount)
+    {
+        lock (_sync) return Disassembler68000.Disassemble(address, instructionCount, a => { byte value = _machine.Bus.ReadByte(a, M68kFunctionCode.SupervisorProgram); _ = _machine.Bus.ConsumeBusError(); return value; }, (ushort)_machine.Machine.Cpu.ProgramCounter, _breakpoints.Select(static item => (uint)item).ToHashSet());
+    }
+    public bool ToggleBreakpoint(ushort address) { lock (_sync) { if (_breakpoints.Add(address)) return true; _breakpoints.Remove(address); return false; } }
+    public void ClearBreakpoints() { lock (_sync) _breakpoints.Clear(); }
+    public IReadOnlyList<ushort> GetBreakpoints() { lock (_sync) return [.. _breakpoints.Order()]; }
+
+    private AppleLisaMachine CreateMachine(AppleLisaProfile profile, out bool hasRom)
+    {
+        byte[] rom = ReadRom(profile.RomFileName, out hasRom) ?? new byte[0x4000];
+        return AppleLisaMachine.Create(profile, rom);
+    }
+    private byte[]? ReadRom(string fileName, out bool available)
+    {
+        available = false;
+        try { if (_findRom(fileName) is { } path && new FileInfo(path).Length == 0x4000) { available = true; return File.ReadAllBytes(path); } }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        return null;
+    }
+    private static string? FindLocalRom(string fileName)
+    {
+        DirectoryInfo? directory = new(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            string path = Path.Combine(directory.FullName, "roms", "applelisa", fileName);
+            if (File.Exists(path)) return path;
+            directory = directory.Parent;
+        }
+        return null;
+    }
+}

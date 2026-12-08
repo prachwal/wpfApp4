@@ -13,6 +13,7 @@ Dokumentacja jest podzielona według celu: orientacja w projekcie, działające 
 | Macintosh Classic | Stan emulacji, mapa MVP i ograniczenia | [macintosh-classic.md](emulation/macintosh-classic.md) |
 | Atari ST | Profile, Shifter, MFP, YM2149, IKBD, DMA i ograniczenia | [atari-st.md](emulation/atari-st.md) |
 | Sega Mega Drive / Genesis | Magistrala, VDP, kontrolery, audio i ograniczenia | [megadrive.md](emulation/megadrive.md) |
+| Apple Lisa | MMU, magistrala, framebuffer i ograniczenia | [apple-lisa.md](emulation/apple-lisa.md) |
 | Migracja | Audyty i zadania przenoszenia funkcji z poprzedniego repozytorium | [import/README.md](import/README.md) |
 | Rozwój | Specyfikacje i plany implementacji | [development/](development/) |
 | Wzorce dokumentów | Minimalny szablon i reguły utrzymania | [documentation-standard.md](documentation-standard.md) |

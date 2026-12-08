@@ -32,6 +32,7 @@
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.AtariSt/WpfApp4.Emu.Machines.AtariSt.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.MegaDrive/WpfApp4.Emu.Machines.MegaDrive.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Macintosh/WpfApp4.Emu.Machines.Macintosh.csproj" />
+    <Project Path="src/Emulation/WpfApp4.Emu.Machines.AppleLisa/WpfApp4.Emu.Machines.AppleLisa.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Cpm/WpfApp4.Emu.Machines.Cpm.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Trs80/WpfApp4.Emu.Machines.Trs80.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Vic20/WpfApp4.Emu.Machines.Vic20.csproj" />
@@ -67,6 +68,7 @@
     <Project Path="src/Modules/WpfApp4.Modules.Macintosh/WpfApp4.Modules.Macintosh.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.AtariSt/WpfApp4.Modules.AtariSt.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.MegaDrive/WpfApp4.Modules.MegaDrive.csproj" />
+    <Project Path="src/Modules/WpfApp4.Modules.AppleLisa/WpfApp4.Modules.AppleLisa.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Apple1/WpfApp4.Modules.Apple1.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Cpm/WpfApp4.Modules.Cpm.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Trs80/WpfApp4.Modules.Trs80.csproj" />
@@ -117,6 +119,7 @@
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.AtariSt.Tests/WpfApp4.Emu.Machines.AtariSt.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.MegaDrive.Tests/WpfApp4.Emu.Machines.MegaDrive.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.Macintosh.Tests/WpfApp4.Emu.Machines.Macintosh.Tests.csproj" />
+    <Project Path="tests/Emulation/WpfApp4.Emu.Machines.AppleLisa.Tests/WpfApp4.Emu.Machines.AppleLisa.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.Cpm.Tests/WpfApp4.Emu.Machines.Cpm.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.Trs80.Tests/WpfApp4.Emu.Machines.Trs80.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.Vic20.Tests/WpfApp4.Emu.Machines.Vic20.Tests.csproj" />
@@ -132,6 +135,7 @@
   </Folder>
   <Folder Name="/tests/Modules/">
     <Project Path="tests/Modules/WpfApp4.Modules.MegaDrive.Tests/WpfApp4.Modules.MegaDrive.Tests.csproj" />
+    <Project Path="tests/Modules/WpfApp4.Modules.AppleLisa.Tests/WpfApp4.Modules.AppleLisa.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Amstrad.Tests/WpfApp4.Modules.Amstrad.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Msx.Tests/WpfApp4.Modules.Msx.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Kaypro.Tests/WpfApp4.Modules.Kaypro.Tests.csproj" />

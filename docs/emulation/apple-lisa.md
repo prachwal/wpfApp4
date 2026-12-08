@@ -1,0 +1,25 @@
+# Apple Lisa emulation
+
+The `applelisa` module provides a Lisa 2/5 baseline and a limited Lisa 2/10 profile. It uses the shared MC68000 core, a Lisa-specific segment MMU and bus, two shared VIA 6522 devices, and a monochrome framebuffer.
+
+## Profiles and firmware
+
+- `lisa2-5`: 512 KiB RAM.
+- `lisa2-10`: 1 MiB RAM. Its Widget disk is not emulated.
+- An optional 16 KiB high boot ROM can be placed at `roms/applelisa/boot_h.rom`. No ROM is distributed. Without it, the UI reports missing firmware and frame stepping is disabled.
+
+## Implemented hardware
+
+The MMU has four contexts with 128 SOR/SLR descriptors each. Logical addresses use a 17-bit segment offset, and bus translation checks segment permissions and bounds using the CPU function code. Translation faults are passed to the CPU as bus errors with their logical address and access direction. The special address space exposes ROM and MMU descriptor registers. Physical I/O is decoded after translation.
+
+The machine includes installed RAM, VIA-mapped peripheral registers, a simple vblank interrupt, and a 720×364 one-bit framebuffer selected through the video page latch. Set bits render black. VIA clocks use separate integer dividers. Save states include CPU, MMU, RAM, VIA, video and clock-divider state.
+
+## Current limitations
+
+This is not a bootable Lisa system yet. Keyboard/COPS protocol, SCC, floppy command/status protocol, ProFile drive handshake/media, audio output, and Lisa 2/10 Widget are absent. The FDC shared-memory window is only a byte-lane mapping; it does not imply a functioning drive. Video/vblank timing is approximate. The common debugger memory interface exposes only the low 16-bit address range.
+
+## Hardware references
+
+- [Apple Lisa Hardware Manual (September 1982)](https://bitsavers.trailing-edge.com/pdf/apple/lisa/hardware/Lisa_Hardware_Manual_Sep82.pdf)
+- [MAME Lisa MMU implementation](https://raw.githubusercontent.com/mamedev/mame/master/src/mame/apple/lisammu.cpp)
+- [MAME Lisa machine implementation](https://raw.githubusercontent.com/mamedev/mame/master/src/mame/apple/lisa.cpp)
