@@ -1139,6 +1139,48 @@
         "No stereo audio contract; audio and WAV capture are not implemented.",
         "No cycle-exact DMA slot arbitration; raster register effects are line-granular. Debugger view is limited to 16-bit addresses."
       ]
+    },
+    {
+      "machineId": "x68000",
+      "displayName": "Sharp X68000",
+      "module": "WpfApp4.Modules.X68000",
+      "cpu": "Motorola 68000, 10 MHz; instruction-level timing; 24-bit bus; valid local IPL required",
+      "video": "1024x1024 four-plane bitmap TVRAM demonstrator with 16 GRBi palette entries; no CRTC timing or mode control",
+      "audio": "No audio output implemented",
+      "models": [
+        "x68000-cz600c-10mhz-1m"
+      ],
+      "mediaFormats": [],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "partial",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "partial",
+        "crtScanlinesAndAspect4x3": "partial",
+        "keyboardAndCommandBar": "n/a",
+        "gamepadJoystickMapping": "missing",
+        "winMmAudioWithUserSettings": "missing",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "missing",
+        "monochromePhosphorFilter": "n/a",
+        "crtColorAdjustments": "partial",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "partial"
+      },
+      "platformSpecificTodo": [
+        "Frame and instruction stepping are disabled unless a valid 128 KiB local IPL ROM is present.",
+        "Only the CZ-600C profile exists; CGROM is loaded and identity-checked but not used to render glyphs.",
+        "Debugger addresses are limited to 16 bits. Function codes are accepted but supervisor/user permissions are not modeled.",
+        "No CRTC, GVRAM color-mode mapping, sprites, MFP, RTC, keyboard/joystick, FDC/DMA, audio, or Human68k boot. SRAM write protection is not modeled.",
+        "No keyboard or command interpreter is implemented.",
+        "Unit tests and Release build are verified for the implemented X68000 slice."
+      ]
     }
   ],
   "futureMachinesFromWpfApp": [

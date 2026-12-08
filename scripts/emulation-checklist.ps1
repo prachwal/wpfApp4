@@ -121,8 +121,8 @@ switch ($Action) {
         Write-Output "${Machine}: models = $($entry.models -join ', ')"
     }
     'new' {
-        if (-not ($Machine -and $Name -and $Module -and $Models -and $Formats)) {
-            throw 'new requires -Machine, -Name, -Module, -Models and -Formats.'
+        if (-not ($Machine -and $Name -and $Module -and $Models)) {
+            throw 'new requires -Machine, -Name, -Module and -Models. Use -Formats only when the machine supports insertable media.'
         }
         $capabilities = [ordered]@{}
         $keys | ForEach-Object { $capabilities[$_] = 'missing' }
@@ -135,7 +135,7 @@ switch ($Action) {
             video                = $Video
             audio                = $Audio
             models               = @($Models -split ',')
-            mediaFormats         = @($Formats -split ',')
+            mediaFormats         = @($Formats | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
             checklist            = [pscustomobject]$capabilities
             platformSpecificTodo = @('Nowa maszyna: wszystkie funkcje do zaimplementowania.')
         }

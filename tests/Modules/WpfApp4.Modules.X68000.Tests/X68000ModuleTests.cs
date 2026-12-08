@@ -1,0 +1,106 @@
+using System.ComponentModel;
+using System.Globalization;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using WpfApp4.Configuration;
+using WpfApp4.Modules.X68000;
+using WpfApp4.Modules.X68000.Services;
+using WpfApp4.Services;
+
+namespace WpfApp4.Modules.X68000.Tests;
+
+public sealed class X68000ModuleTests
+{
+    [Fact]
+    public void MissingIplDisablesCpuAndScopedControllerSharesViewModel()
+    {
+        ServiceCollection services = new();
+        services.AddSingleton<IUserSettingsService, StubSettings>();
+        services.AddSingleton<ILocalizationService, StubLocalization>();
+        new X68000Module().RegisterServices(services, new ConfigurationBuilder().Build());
+        using ServiceProvider provider = services.BuildServiceProvider();
+        using IServiceScope scope = provider.CreateScope();
+        X68000ViewModel viewModel = scope.ServiceProvider.GetRequiredService<X68000ViewModel>();
+        X68000EmulatorSession session = scope.ServiceProvider.GetRequiredService<X68000EmulatorSession>();
+        IEmulatorRuntimeController controller = scope.ServiceProvider.GetRequiredService<IEmulatorRuntimeController>();
+
+        Assert.Same(viewModel, controller);
+        Assert.Equal("x68000", controller.MachineId);
+        Assert.False(session.HasIplRom);
+        Assert.False(session.HasCgRom);
+        Assert.False(session.StepFrame());
+        session.StepInstruction();
+        Assert.Equal(0, session.TotalCycles);
+        Assert.Equal(["x68000-cz600c-10mhz-1m"], session.Profiles.Select(profile => profile.Id));
+        byte[] save = session.SaveState();
+        session.Reset(); session.LoadState(save);
+        Assert.Equal("x68000-cz600c-10mhz-1m", session.SelectedProfileId);
+    }
+
+    [Fact]
+    public void SaveStateRejectsChangedLocalFirmware()
+    {
+        string iplPath = WriteFixture(new byte[128 * 1024]);
+        string cgPath = WriteFixture(new byte[768 * 1024]);
+        try
+        {
+            X68000EmulatorSession session = new(new StubLocalization(), file => file == "iplrom.dat" ? iplPath : cgPath);
+            byte[] save = session.SaveState();
+            byte[] changedIpl = new byte[128 * 1024]; changedIpl[0x10000] = 0xA5;
+            File.WriteAllBytes(iplPath, changedIpl);
+
+            Assert.Throws<InvalidDataException>(() => session.LoadState(save));
+        }
+        finally { File.Delete(iplPath); File.Delete(cgPath); }
+    }
+
+    [Fact]
+    public void Low16BitDebuggerReadsResetAliasWithoutTouchingHighIplAlias()
+    {
+        byte[] ipl = new byte[128 * 1024];
+        ipl[0x10000] = 0x12;
+        ipl[0x1FFFF] = 0x7E;
+        string iplPath = WriteFixture(ipl);
+        string cgPath = WriteFixture(new byte[768 * 1024]);
+        try
+        {
+            X68000EmulatorSession session = new(new StubLocalization(), file => file == "iplrom.dat" ? iplPath : cgPath);
+            byte[] result = session.ReadMemory(0xFFFF, 1);
+
+            Assert.Equal(0x7E, result[0]);
+            Assert.True(session.HasIplRom);
+            Assert.Equal(0x12, session.ReadMemory(0, 1)[0]);
+            Assert.Equal(24, session.ReadRegisters().First(register => register.Name == "PC").BitWidth);
+        }
+        finally { File.Delete(iplPath); File.Delete(cgPath); }
+    }
+
+    private static string WriteFixture(byte[] data)
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"x68000-{Guid.NewGuid():N}.rom");
+        File.WriteAllBytes(path, data);
+        return path;
+    }
+
+    private sealed class StubLocalization : ILocalizationService
+    {
+        public CultureInfo CurrentCulture { get; private set; } = CultureInfo.GetCultureInfo("en-US");
+        public string this[string key] => GetString(key);
+        public event PropertyChangedEventHandler? PropertyChanged { add { } remove { } }
+        public event EventHandler<CultureInfo>? LanguageChanged { add { } remove { } }
+        public string GetString(string key) => key;
+        public string Format(string key, params object[] args) => key;
+        public string GetThemeDisplayName(AppTheme theme) => theme.ToString();
+        public void SetLanguage(string cultureName) => CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
+    }
+    private sealed class StubSettings : IUserSettingsService
+    {
+        public UserSettings Current { get; private set; } = UserSettings.CreateDefault(AppTheme.System);
+        public string SettingsFilePath => string.Empty;
+        public event EventHandler<UserSettings>? SettingsChanged;
+        public Task<UserSettings> LoadAsync(CancellationToken cancellationToken = default) => Task.FromResult(Current);
+        public Task SaveAsync(UserSettings settings, CancellationToken cancellationToken = default) { Current=settings; SettingsChanged?.Invoke(this, Current); return Task.CompletedTask; }
+        public Task<UserSettings> UpdateAsync(Func<UserSettings, UserSettings> updater, CancellationToken cancellationToken = default) { Current=updater(Current); SettingsChanged?.Invoke(this, Current); return Task.FromResult(Current); }
+        public Task<UserSettings> ResetToDefaultsAsync(CancellationToken cancellationToken = default) => Task.FromResult(Current=UserSettings.CreateDefault(AppTheme.System));
+    }
+}

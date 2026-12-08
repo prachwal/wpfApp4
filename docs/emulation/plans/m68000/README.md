@@ -8,8 +8,9 @@ Zestaw niezależnych, samowystarczalnych planów wdrożenia komputerów (oraz je
 
 ## Stan
 
-- **Status:** `plan`
-- **Aktualizacja:** `2026-12-07`
+- **Status:** `implemented`
+- **Aktualizacja:** `2026-12-08`
+- Wszystkie osiem maszyn ma osobny commit i weryfikację. Zakres sprzętu poszczególnych MVP opisują ich plany; kilka maszyn pozostaje jawnie częściowych.
 
 ---
 
@@ -24,7 +25,7 @@ Zestaw niezależnych, samowystarczalnych planów wdrożenia komputerów (oraz je
 | 5 | [05-sega-megadrive.md](05-sega-megadrive.md) | Sega Mega Drive / Genesis | `megadrive` | Średnia–wysoka | 68000 + Z80, VDP (kafelki/sprajty/DMA), YM2612 + SN76489 |
 | 6 | [06-apple-lisa.md](06-apple-lisa.md) | Apple Lisa | `applelisa` | Wysoka | MMU segmentowe + `BERR`, 2× VIA 6522, framebuffer 720×364, dyski |
 | 7 | [07-amiga-500.md](07-amiga-500.md) | Commodore Amiga 500 (OCS partial PAL) | `amiga` | Bardzo wysoka | OVL/bus, CIA8520, INTENA/INTREQ/DMACON and basic LoRes Denise; Copper/Blitter/Paula deferred |
-| 8 | [08-sharp-x68000.md](08-sharp-x68000.md) | Sharp X68000 | `x68000` | Bardzo wysoka | Wielowarstwowe tła, 128 sprajtów, MFP, DMAC 68450, YM2151 + ADPCM |
+| 8 | [08-sharp-x68000.md](08-sharp-x68000.md) | Sharp X68000 | `x68000` | Bardzo wysoka | Częściowy CZ-600C: IPL overlay, 1 MiB RAM, SRAM i bitmapowe TVRAM; pozostałe układy etapami |
 
 ---
 
@@ -75,7 +76,7 @@ Wszystkie pliki ROM, obrazy dysków i pliki `.bin` służą **wyłącznie do lok
 | Sega Mega Drive | `roms/megadrive/` | **240p Test Suite (MD)**, otwarte ROM-y testowe VDP/YM2612, własne `.bin` ze **SGDK** |
 | Apple Lisa | `roms/applelisa/` | Lokalny zrzut `boot_h.rom` + bezpłatnie udostępniony przez CHM **Lisa OS** |
 | Amiga 500 | `roms/amiga/` | **AROS 68k ROM** (open-source), **DiagROM** (diagnostyka sprzętu), legalny `kick13.rom` (Amiga Forever) |
-| Sharp X68000 | `roms/x68000/` | Oficjalnie udostępnione bezpłatnie przez Sharp `iplrom.dat`, `cgrom.dat` i `human302.xdf` |
+| Sharp X68000 | `roms/x68000/` | Opcjonalne lokalne `iplrom.dat` (128 KiB) i `cgrom.dat` (768 KiB); status prawny i dostępność niepotwierdzone |
 
 ---
 

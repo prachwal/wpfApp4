@@ -1,0 +1,161 @@
+using System.IO;
+using System.Security.Cryptography;
+using System.Text.Json;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Cpu.M68000;
+using WpfApp4.Emu.Machines.X68000;
+using WpfApp4.Services;
+
+namespace WpfApp4.Modules.X68000.Services;
+
+public sealed record X68000SaveState(int Version, string ProfileId, string IplRomSha256, string CgRomSha256, long TotalCycles, X68000MachineSnapshot Machine);
+
+/// <summary>Scoped partial X68000 session. The CPU cannot advance without a valid local IPL image.</summary>
+public sealed class X68000EmulatorSession : IRasterMachineSession
+{
+    private const int MaxStateBytes = 16 * 1024 * 1024;
+    private readonly Lock _sync = new();
+    private readonly HashSet<ushort> _breakpoints = [];
+    private readonly Func<string, string?> _findRom;
+    private readonly X68000Profile _profile = X68000Profile.All[0];
+    private X68000Machine _machine;
+    private bool _hasIplRom;
+    private bool _hasCgRom;
+    private bool _invalidIplRom;
+    private bool _invalidCgRom;
+    private string _iplRomSha256 = string.Empty;
+    private string _cgRomSha256 = string.Empty;
+    private long _totalCycles;
+    private long _frameVersion;
+
+    public X68000EmulatorSession(ILocalizationService localization) : this(localization, FindLocalRom) { }
+    internal X68000EmulatorSession(ILocalizationService localization, Func<string, string?> findRom)
+    {
+        ArgumentNullException.ThrowIfNull(localization); _findRom = findRom ?? throw new ArgumentNullException(nameof(findRom));
+        _machine = CreateMachine(out _hasIplRom, out _hasCgRom, out _invalidIplRom, out _invalidCgRom);
+        Profiles = [.. X68000Profile.All.Select(profile => new EmulatorProfileInfo(profile.Id, localization.GetString(profile.DisplayNameKey)))];
+    }
+    public int FrameWidth => X68000Profile.Width;
+    public int FrameHeight => X68000Profile.Height;
+    public int FramesPerSecond => X68000Profile.FramesPerSecond;
+    public int ClockHz => _profile.CpuClockHz;
+    public string CpuArchitecture => "Motorola 68000 (10 MHz)";
+    public long TotalCycles { get { lock (_sync) return _totalCycles; } }
+    public bool BreakpointHit { get; private set; }
+    public bool HasIplRom => _hasIplRom;
+    public bool HasCgRom => _hasCgRom;
+    public bool InvalidIplRom => _invalidIplRom;
+    public bool InvalidCgRom => _invalidCgRom;
+    public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
+    public string SelectedProfileId => _profile.Id;
+    public string? FormatRegisters(IReadOnlyList<CpuRegisterSnapshot> registers) =>
+        string.Join("  ", registers.Where(register => register.Name is "PC" or "SR").Select(static register => $"{register.Name}={register.Value:X8}"));
+
+    public bool SelectProfile(string profileId) => profileId.Equals(_profile.Id, StringComparison.OrdinalIgnoreCase);
+    public void PowerCycle() { lock (_sync) Rebuild(); }
+    public void Reset() { lock (_sync) { _machine.Reset(); _totalCycles = 0; BreakpointHit = false; _frameVersion++; } }
+    public bool StepFrame()
+    {
+        lock (_sync)
+        {
+            if (!_hasIplRom) return false;
+            BreakpointHit = false;
+            if (_breakpoints.Count == 0) _totalCycles += _machine.AdvanceFrame();
+            else
+            {
+                long target = _profile.CpuClockHz / FramesPerSecond;
+                long cycles = 0;
+                while (cycles < target)
+                {
+                    long step = _machine.Machine.RunInstruction();
+                    if (step <= 0) break;
+                    cycles += step;
+                    if (_breakpoints.Contains((ushort)_machine.Machine.Cpu.ProgramCounter)) { BreakpointHit = true; break; }
+                }
+                _totalCycles += cycles;
+            }
+            _frameVersion++;
+            return BreakpointHit;
+        }
+    }
+    public void StepInstruction() { lock (_sync) { if (!_hasIplRom) return; _totalCycles += _machine.Machine.RunInstruction(); _frameVersion++; } }
+    public bool TypeText(string text) => false;
+    public string ReadScreenText() => string.Empty;
+    public bool TryRender(ref long lastVersion, Span<uint> bgra)
+    {
+        if (bgra.Length != FrameWidth * FrameHeight) throw new ArgumentException("X68000 frame must be 1024x1024.", nameof(bgra));
+        lock (_sync) { if (lastVersion == _frameVersion) return false; _machine.CopyFrameTo(bgra); lastVersion = _frameVersion; return true; }
+    }
+    public byte[] SaveState()
+    { lock (_sync) return JsonSerializer.SerializeToUtf8Bytes(new X68000SaveState(1, _profile.Id, _iplRomSha256, _cgRomSha256, _totalCycles, _machine.Capture())); }
+    public void LoadState(byte[] data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        if (data.Length > MaxStateBytes) throw new InvalidDataException("X68000 save state is too large.");
+        X68000SaveState? state = JsonSerializer.Deserialize<X68000SaveState>(data);
+        if (state is not { Version: 1, Machine: not null } || state.ProfileId != _profile.Id || state.TotalCycles < 0) throw new InvalidDataException("Not an X68000 save state.");
+        lock (_sync)
+        {
+            X68000Machine machine = CreateMachine(out bool hasIpl, out bool hasCg, out bool invalidIpl, out bool invalidCg);
+            if (!string.Equals(state.IplRomSha256, _iplRomSha256, StringComparison.Ordinal) || !string.Equals(state.CgRomSha256, _cgRomSha256, StringComparison.Ordinal))
+                throw new InvalidDataException("X68000 save state requires the same local IPL and CGROM images used when it was saved.");
+            machine.Restore(state.Machine);
+            _machine = machine; _hasIplRom = hasIpl; _hasCgRom = hasCg; _invalidIplRom = invalidIpl; _invalidCgRom = invalidCg;
+            _totalCycles = state.TotalCycles; BreakpointHit = false; _frameVersion++;
+        }
+    }
+    public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
+    {
+        lock (_sync)
+        {
+            IDebuggableCpu cpu = (IDebuggableCpu)_machine.Machine.Cpu;
+            List<CpuRegisterSnapshot> result = [new("PC", (uint)cpu.GetRegister("PC"), 24), new("SR", (uint)cpu.GetRegister("SR"), 16)];
+            for (int i = 0; i < 8; i++) { result.Add(new($"D{i}", (uint)cpu.GetRegister($"D{i}"), 32)); result.Add(new($"A{i}", (uint)cpu.GetRegister($"A{i}"), 32)); }
+            return result;
+        }
+    }
+    public byte[] ReadMemory(ushort address, int length)
+    { ArgumentOutOfRangeException.ThrowIfNegative(length); lock (_sync) { byte[] result = new byte[length]; for (int i = 0; i < length; i++) result[i] = _machine.Bus.ReadByte((uint)(address + i), M68kFunctionCode.SupervisorData); return result; } }
+    public string DisassembleAt(ushort address, int instructionCount)
+    { lock (_sync) return Disassembler68000.Disassemble(address, instructionCount, a => _machine.Bus.ReadByte(a, M68kFunctionCode.SupervisorProgram), (ushort)_machine.Machine.Cpu.ProgramCounter, _breakpoints.Select(static item => (uint)item).ToHashSet()); }
+    public bool ToggleBreakpoint(ushort address) { lock (_sync) { if (_breakpoints.Add(address)) return true; _breakpoints.Remove(address); return false; } }
+    public void ClearBreakpoints() { lock (_sync) _breakpoints.Clear(); }
+    public IReadOnlyList<ushort> GetBreakpoints() { lock (_sync) return [.. _breakpoints.Order()]; }
+
+    private void Rebuild() { _machine = CreateMachine(out _hasIplRom, out _hasCgRom, out _invalidIplRom, out _invalidCgRom); _totalCycles = 0; BreakpointHit = false; _frameVersion++; }
+    private X68000Machine CreateMachine(out bool hasIpl, out bool hasCg, out bool invalidIpl, out bool invalidCg)
+    {
+        byte[] ipl = ReadRom("iplrom.dat", X68000Profile.IplRomBytes, out hasIpl, out invalidIpl) ?? new byte[X68000Profile.IplRomBytes];
+        byte[] cg = ReadRom("cgrom.dat", X68000Profile.CgRomBytes, out hasCg, out invalidCg) ?? new byte[X68000Profile.CgRomBytes];
+        _iplRomSha256 = hasIpl ? Convert.ToHexString(SHA256.HashData(ipl)) : string.Empty;
+        _cgRomSha256 = hasCg ? Convert.ToHexString(SHA256.HashData(cg)) : string.Empty;
+        return X68000Machine.Create(_profile, ipl, cg);
+    }
+    private byte[]? ReadRom(string file, int expectedBytes, out bool found, out bool invalid)
+    {
+        found = false; invalid = false;
+        try
+        {
+            string? path = _findRom(file);
+            if (path is null) return null;
+            byte[] data = File.ReadAllBytes(path);
+            if (data.Length != expectedBytes) { invalid = true; return null; }
+            found = true; return data;
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { invalid = true; }
+        return null;
+    }
+    private static string? FindLocalRom(string file)
+    {
+        DirectoryInfo? directory = new(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            string path = Path.Combine(directory.FullName, "roms", "x68000", file);
+            if (File.Exists(path)) return path;
+            directory = directory.Parent;
+        }
+        return null;
+    }
+}

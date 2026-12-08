@@ -3065,4 +3065,15 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Amiga_Limitations" xml:space="preserve"><value>Bazowy PAL OCS: brak Coppera, Blittera, DMA dysku, audio Pauli, klawiatury, myszy, joysticka i trybów ECS. Timing rastra jest liczony liniami.</value></data>
   <data name="Amiga_ProfileA500_512K" xml:space="preserve"><value>A500 PAL OCS (512 KiB Chip RAM)</value></data>
   <data name="Amiga_ProfileA500_1M" xml:space="preserve"><value>A500 PAL OCS (512 KiB Chip + 512 KiB Slow RAM)</value></data>
+  <data name="Nav_X68000" xml:space="preserve"><value>Sharp X68000</value></data>
+  <data name="X68000_InputUnavailable" xml:space="preserve"><value>Obsługa klawiatury i joysticka nie jest zaimplementowana.</value></data>
+  <data name="X68000_FirmwareHeader" xml:space="preserve"><value>Lokalne ROM-y systemowe</value></data>
+  <data name="X68000_IplReady" xml:space="preserve"><value>ROM IPL wczytany. Wykonywanie CPU jest dostępne.</value></data>
+  <data name="X68000_IplMissing" xml:space="preserve"><value>Nie znaleziono poprawnego ROM-u IPL 128 KiB w roms/x68000/iplrom.dat. Wykonywanie CPU jest wyłączone.</value></data>
+  <data name="X68000_IplInvalid" xml:space="preserve"><value>ROM IPL istnieje, ale nie ma dokładnie 128 KiB. Wykonywanie CPU jest wyłączone.</value></data>
+  <data name="X68000_CgRomReady" xml:space="preserve"><value>CGROM wczytany (renderer bitmapy go nie używa).</value></data>
+  <data name="X68000_CgRomMissing" xml:space="preserve"><value>Nie znaleziono poprawnego CGROM 768 KiB w roms/x68000/cgrom.dat. Grafika znaków jest niedostępna.</value></data>
+  <data name="X68000_CgRomInvalid" xml:space="preserve"><value>CGROM istnieje, ale nie ma dokładnie 768 KiB. Grafika znaków jest niedostępna.</value></data>
+  <data name="X68000_Limitations" xml:space="preserve"><value>Częściowy model CZ-600C: wyłącznie planarna bitmapa TVRAM. Brak trybów CRTC, trybów GVRAM, sprajtów, MFP, klawiatury, kontrolera dysków, DMA, audio i obsługi startu Human68k. Debugger adresuje tylko 16 bitów.</value></data>
+  <data name="X68000_Profile_CZ600C" xml:space="preserve"><value>CZ-600C (10 MHz, 1 MiB RAM)</value></data>
 </root>

@@ -1,0 +1,113 @@
+using WpfApp4.Emu.Abstractions;
+
+namespace WpfApp4.Emu.Machines.X68000;
+
+public sealed record X68000BusSnapshot(byte[] Ram, byte[] Sram, byte[] Gvram, byte[] Tvram, ushort[] TextPalette,
+    bool IplOverlay, bool BusError);
+
+/// <summary>Verified CZ-600C memory subset. Function code is accepted but no unverified privilege policy is invented.</summary>
+public sealed class X68000Bus : IM68kBus
+{
+    public const uint AddressMask = 0x00FF_FFFF;
+    public const uint IplBase = 0x00FE_0000;
+    public const uint IplOverlayBase = 0x00FF_0000;
+    public const uint CgRomBase = 0x00F0_0000;
+    public const uint GvramBase = 0x00C0_0000;
+    public const uint TvramBase = 0x00E0_0000;
+    public const uint TextPaletteBase = 0x00E8_2200;
+    public const uint SramBase = 0x00ED_0000;
+
+    private readonly byte[] _iplRom;
+    private readonly byte[] _cgRom;
+    private readonly byte[] _ram;
+    private readonly byte[] _sram = new byte[X68000Profile.SramBytes];
+    private readonly byte[] _gvram = new byte[X68000Profile.GvramBytes];
+    private readonly byte[] _tvram = new byte[X68000Profile.TvramBytes];
+    private readonly ushort[] _textPalette = new ushort[16];
+    private bool _overlay = true;
+    private bool _busError;
+
+    public X68000Bus(X68000Profile profile, byte[] iplRom, byte[] cgRom)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        ArgumentNullException.ThrowIfNull(iplRom);
+        ArgumentNullException.ThrowIfNull(cgRom);
+        if (iplRom.Length != X68000Profile.IplRomBytes) throw new ArgumentException("X68000 IPL ROM must be 128 KiB.", nameof(iplRom));
+        if (cgRom.Length != X68000Profile.CgRomBytes) throw new ArgumentException("X68000 CGROM must be 768 KiB.", nameof(cgRom));
+        if (profile.RamBytes != 1024 * 1024) throw new ArgumentOutOfRangeException(nameof(profile));
+        _iplRom = (byte[])iplRom.Clone(); _cgRom = (byte[])cgRom.Clone(); _ram = new byte[profile.RamBytes];
+    }
+
+    public byte[] Ram => _ram;
+    public byte[] Sram => _sram;
+    public byte[] Gvram => _gvram;
+    public byte[] Tvram => _tvram;
+    public ReadOnlySpan<ushort> TextPalette => _textPalette;
+    public bool IplOverlayEnabled => _overlay;
+    public ReadOnlySpan<byte> CgRom => _cgRom;
+
+    public byte Read(uint address) => ReadByte(address & AddressMask, M68kFunctionCode.SupervisorData);
+    public void Write(uint address, byte value) => WriteByte(address & AddressMask, value, M68kFunctionCode.SupervisorData);
+
+    public byte ReadByte(uint address, M68kFunctionCode functionCode)
+    {
+        address &= AddressMask;
+        if (_overlay && address < 0x0001_0000) return _iplRom[0x1_0000 + (int)address];
+        if (address < (uint)_ram.Length) return _ram[(int)address];
+        if (address is >= GvramBase and < 0x00E0_0000) return _gvram[(int)((address - GvramBase) & (X68000Profile.GvramBytes - 1))];
+        if (address is >= TvramBase and < 0x00E8_0000) return _tvram[(int)(address - TvramBase)];
+        if (address is >= TextPaletteBase and < TextPaletteBase + 32)
+        {
+            ushort color = _textPalette[(address - TextPaletteBase) >> 1];
+            return (address & 1) == 0 ? (byte)(color >> 8) : (byte)color;
+        }
+        if (address is >= SramBase and < SramBase + X68000Profile.SramBytes) return _sram[(int)(address - SramBase)];
+        if (address is >= CgRomBase and < CgRomBase + X68000Profile.CgRomBytes) return _cgRom[(int)(address - CgRomBase)];
+        if (address is >= IplBase and <= 0x00FF_FFFF)
+        {
+            if (address >= IplOverlayBase) _overlay = false;
+            return _iplRom[(int)(address - IplBase)];
+        }
+        return 0xFF;
+    }
+
+    public void WriteByte(uint address, byte value, M68kFunctionCode functionCode)
+    {
+        address &= AddressMask;
+        if (address < (uint)_ram.Length) { _ram[(int)address] = value; return; }
+        if (address is >= GvramBase and < 0x00E0_0000) { _gvram[(int)((address - GvramBase) & (X68000Profile.GvramBytes - 1))] = value; return; }
+        if (address is >= TvramBase and < 0x00E8_0000) { _tvram[(int)(address - TvramBase)] = value; return; }
+        if (address is >= TextPaletteBase and < TextPaletteBase + 32)
+        {
+            int index = (int)((address - TextPaletteBase) >> 1); ushort prior = _textPalette[index];
+            _textPalette[index] = (address & 1) == 0 ? (ushort)((prior & 0x00FF) | (value << 8)) : (ushort)((prior & 0xFF00) | value);
+            return;
+        }
+        if (address is >= SramBase and < SramBase + X68000Profile.SramBytes) _sram[(int)(address - SramBase)] = value;
+    }
+
+    public ushort ReadWordBigEndian(uint address, M68kFunctionCode functionCode)
+    {
+        address &= AddressMask;
+        if ((address & 1) != 0) { _busError = true; return 0xFFFF; }
+        return (ushort)((ReadByte(address, functionCode) << 8) | ReadByte((address + 1) & AddressMask, functionCode));
+    }
+    public void WriteWordBigEndian(uint address, ushort value, M68kFunctionCode functionCode)
+    {
+        address &= AddressMask;
+        if ((address & 1) != 0) { _busError = true; return; }
+        WriteByte(address, (byte)(value >> 8), functionCode); WriteByte((address + 1) & AddressMask, (byte)value, functionCode);
+    }
+    public byte AcknowledgeInterrupt(int level) => 0xFF;
+    public bool ConsumeBusError() { bool pending = _busError; _busError = false; return pending; }
+
+    public void Reset() { _overlay = true; _busError = false; }
+    public X68000BusSnapshot Capture() => new((byte[])_ram.Clone(), (byte[])_sram.Clone(), (byte[])_gvram.Clone(), (byte[])_tvram.Clone(), (ushort[])_textPalette.Clone(), _overlay, _busError);
+    public void Restore(X68000BusSnapshot snapshot)
+    {
+        if (snapshot.Ram.Length != _ram.Length || snapshot.Sram.Length != _sram.Length || snapshot.Gvram.Length != _gvram.Length || snapshot.Tvram.Length != _tvram.Length || snapshot.TextPalette.Length != _textPalette.Length)
+            throw new ArgumentException("Invalid X68000 bus snapshot.", nameof(snapshot));
+        snapshot.Ram.CopyTo(_ram, 0); snapshot.Sram.CopyTo(_sram, 0); snapshot.Gvram.CopyTo(_gvram, 0); snapshot.Tvram.CopyTo(_tvram, 0); snapshot.TextPalette.CopyTo(_textPalette, 0);
+        _overlay = snapshot.IplOverlay; _busError = snapshot.BusError;
+    }
+}
