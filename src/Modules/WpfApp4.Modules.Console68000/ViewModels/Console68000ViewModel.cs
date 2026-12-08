@@ -27,6 +27,8 @@ public sealed partial class Console68000ViewModel : RasterMachineViewModel, IEmu
 
     public override string InputLabel => Loc.GetString("Console68000_InputLabel");
 
+    public override string DebuggerButtonText => Loc.GetString("Debugger_Debug68000");
+
     [ObservableProperty]
     public partial string LoadAddressHex { get; set; } = "001000";
 

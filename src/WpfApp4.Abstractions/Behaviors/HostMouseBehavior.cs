@@ -12,6 +12,9 @@ public interface IHostMouseSink
     /// <summary>False while the machine has no mouse, so the pointer is left alone.</summary>
     bool HostMouseActive { get; }
 
+    /// <summary>True hides the host arrow over the picture, for a machine whose own pointer follows it.</summary>
+    bool HostMouseHidesCursor => false;
+
     /// <summary>The pointer entered the picture at this position in picture pixels: bring the guest cursor there.</summary>
     void HostMouseSync(double x, double y);
 
@@ -188,6 +191,9 @@ public static class HostMouseBehavior
     private static IHostMouseSink? ActiveSink(Image image) =>
         GetSink(image) is { HostMouseActive: true } sink ? sink : null;
 
+    private static Cursor? CursorFor(IHostMouseSink? sink) =>
+        sink is null ? null : sink.HostMouseHidesCursor ? Cursors.None : Cursors.Arrow;
+
     private static void FocusNearestFocusableAncestor(DependencyObject element)
     {
         for (DependencyObject? current = VisualTreeHelper.GetParent(element);
@@ -206,7 +212,7 @@ public static class HostMouseBehavior
     {
         var image = (Image)sender;
         var sink = ActiveSink(image);
-        image.Cursor = sink is not null ? Cursors.Arrow : null;
+        image.Cursor = CursorFor(sink);
         var position = e.GetPosition(image);
         if (sink is null || !TryToPicture(image, position, out var picture, out _, out _, out bool insidePicture, out int pixelWidth, out int pixelHeight) || !insidePicture)
         {
@@ -239,7 +245,7 @@ public static class HostMouseBehavior
     {
         var image = (Image)sender;
         var sink = ActiveSink(image);
-        image.Cursor = sink is not null ? Cursors.Arrow : null;
+        image.Cursor = CursorFor(sink);
         if (sink is null) return;
 
         var position = e.GetPosition(image);
@@ -324,7 +330,9 @@ public static class HostMouseBehavior
     private static void OnLostCapture(object sender, MouseEventArgs e)
     {
         var image = (Image)sender;
-        image.ClearValue(LastProperty);
+        // After an ordinary click the pointer is still here: keep tracking, so the next motion is not lost and
+        // a sink that homes its pointer on HostMouseSync does not do so after every click.
+        if (!image.IsMouseOver) image.ClearValue(LastProperty);
         if (ActiveSink(image) is { } sink)
         {
             sink.HostMouseButtons(false, false, false);

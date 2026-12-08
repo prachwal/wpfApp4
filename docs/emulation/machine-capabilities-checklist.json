@@ -1004,7 +1004,7 @@
         "Atari ST lacks ACSI, a complete IKBD key/command set, and host MIDI; Shifter and MFP are not cycle-exact.",
         "IKBD keyboard supports basic ASCII letters, digits, space, return, backspace and tab; punctuation and full key matrix are not mapped.",
         "Shared debugger contract uses 16-bit addresses and only exposes the low 64 KiB.",
-        "Boot smoke requires a local 192 KiB EmuTOS or TOS image and has not been run here."
+        "Boot needs a local 192 KiB image; EmuTOS reaches the GEM desktop, original TOS has not been checked."
       ]
     },
     {

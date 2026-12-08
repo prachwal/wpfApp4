@@ -1,6 +1,7 @@
 using System.IO;
 using System.ComponentModel;
 using System.Globalization;
+using System.Text.Json;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Modules.AtariSt;
@@ -77,12 +78,75 @@ public sealed class AtariStSessionTests
             Assert.True(vm.InsertDisk(pathB));
             Assert.False(vm.InsertDisk(pathA));
             Assert.Equal($"{MediaInUseException.MessageKey}:{Path.GetFileName(pathA)}", vm.MediaError);
+
+            // MCP reads the mounted disk from the runtime status.
+            Assert.Equal(pathB, vm.GetStatus().MountedDiskPath);
+            Assert.True(vm.EjectDisk());
+            Assert.Null(vm.GetStatus().MountedDiskPath);
         }
         finally
         {
             File.Delete(pathA);
             File.Delete(pathB);
         }
+    }
+
+    [Fact]
+    public void HostMouseSendsScaledRelativePacketsWithBothButtons()
+    {
+        using AtariStEmulatorSession session = new(new StubLocalization(), _ => null);
+        using AtariStViewModel vm = new(session, new StubUserSettingsService(), new StubLocalization());
+        Assert.False(vm.HostMouseActive); // powered off
+
+        // Low resolution: two picture pixels are one mouse count; the halves carry over.
+        vm.HostMouseMove(3, 5);
+        vm.HostMouseMove(1, -1);
+        vm.HostMouseButtons(true, false);
+        vm.HostMouseButtons(true, true);
+        vm.HostMouseButtons(false, false);
+
+        Assert.Equal(
+            new byte[] { 0xF8, 1, 2, 0xF8, 1, 0, 0xFA, 0, 0, 0xFB, 0, 0, 0xF8, 0, 0 },
+            ReadIkbdQueue(session));
+    }
+
+    [Fact]
+    public void HostMouseEnteringBringsTheGuestPointerUnderIt()
+    {
+        using AtariStEmulatorSession session = new(new StubLocalization(), _ => null);
+        using AtariStViewModel vm = new(session, new StubUserSettingsService(), new StubLocalization());
+
+        vm.HostMouseSync(320, 200); // guest pixel (160,100) of 320x200
+
+        // Into the bottom-right corner (320,200 clamps at 319,199), then back by (-159,-99).
+        Assert.Equal(
+            new byte[] { 0xF8, 127, 127, 0xF8, 127, 73, 0xF8, 66, 0, 0xF8, 0x81, 0x9D, 0xF8, 0xE0, 0 },
+            ReadIkbdQueue(session));
+    }
+
+    [Fact]
+    public void HostMouseEnteringWithAHeldButtonDoesNotDragThePointerAway()
+    {
+        using AtariStEmulatorSession session = new(new StubLocalization(), _ => null);
+        using AtariStViewModel vm = new(session, new StubUserSettingsService(), new StubLocalization());
+        vm.HostMouseButtons(true, false);
+
+        vm.HostMouseSync(320, 200);
+
+        Assert.Equal(new byte[] { 0xFA, 0, 0 }, ReadIkbdQueue(session));
+    }
+
+    [Theory]
+    [InlineData(0, 2, 2)]
+    [InlineData(1, 1, 2)]
+    [InlineData(2, 1, 1)]
+    public void MousePixelScaleFollowsTheShifterResolution(int resolution, int x, int y) =>
+        Assert.Equal((x, y), AtariStEmulatorSession.PixelsPerMouseCount(resolution));
+
+    private static byte[] ReadIkbdQueue(AtariStEmulatorSession session)
+    {
+        using JsonDocument state = JsonDocument.Parse(session.SaveState());
+        return state.RootElement.GetProperty("Machine").GetProperty("Bus").GetProperty("Ikbd").GetProperty("Receive").GetBytesFromBase64();
     }
 
     private sealed class StubLocalization : ILocalizationService

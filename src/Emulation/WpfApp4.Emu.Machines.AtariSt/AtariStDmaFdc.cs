@@ -77,7 +77,8 @@ public sealed class AtariStDmaFdc : IDevice
     }
     public void ApplyPsgPort(byte value)
     {
-        _fdc.SelectedSide = value & 1;
+        // ST wiring: PSG port A bit 0 is inverted (1 = side 0, 0 = side 1); see FD-HD Programming in docs/emulation/atari-st.md.
+        _fdc.SelectedSide = (value & 1) ^ 1;
         if ((value & 2) == 0) _fdc.SelectedDrive = 0;
         else if ((value & 4) == 0) _fdc.SelectedDrive = 1;
     }

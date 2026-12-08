@@ -173,7 +173,42 @@ public sealed class AtariStEmulatorSession : IRasterMachineSession, IMediaHolder
 
     public void SetJoystick(int port, JoystickButtons buttons) { lock (_sync) _machine.Ikbd.SetJoystick(port, buttons); }
     public JoystickButtons GetJoystick(int port) { lock (_sync) return _machine.Ikbd.GetJoystick(port); }
-    public bool SetMouse(int deltaX, int deltaY, bool leftButton) { lock (_sync) { _machine.Ikbd.MouseMove(deltaX, deltaY); _machine.Ikbd.MouseButtons(leftButton, false); return true; } }
+    public bool SetMouse(int deltaX, int deltaY, bool leftButton, bool rightButton = false)
+    {
+        lock (_sync)
+        {
+            _machine.Ikbd.MouseButtons(leftButton, rightButton);
+            MoveMouseUnsafe(deltaX, deltaY);
+            return true;
+        }
+    }
+    /// <summary>
+    /// Puts the guest pointer on a pixel of the 640x400 picture with relative motion only: into the bottom-right corner,
+    /// where GEM stops it, then back. The bottom right is used because passing the top would open menus.
+    /// </summary>
+    public void PointMouseAt(double pictureX, double pictureY)
+    {
+        lock (_sync)
+        {
+            var scale = PixelsPerMouseCount(_machine.Shifter.Resolution);
+            int width = FrameWidth / scale.X, height = FrameHeight / scale.Y;
+            MoveMouseUnsafe(width, height);
+            MoveMouseUnsafe(Math.Clamp((int)(pictureX / scale.X), 0, width - 1) - (width - 1), Math.Clamp((int)(pictureY / scale.Y), 0, height - 1) - (height - 1));
+        }
+    }
+    // One IKBD packet carries a signed byte per axis.
+    private void MoveMouseUnsafe(int deltaX, int deltaY)
+    {
+        while (deltaX != 0 || deltaY != 0)
+        {
+            int x = Math.Clamp(deltaX, -127, 127), y = Math.Clamp(deltaY, -127, 127);
+            _machine.Ikbd.MouseMove(x, y);
+            deltaX -= x; deltaY -= y;
+        }
+    }
+    /// <summary>Pixels of the 640x400 picture per mouse count in the current shifter resolution.</summary>
+    public (int X, int Y) MousePixelScale { get { lock (_sync) return PixelsPerMouseCount(_machine.Shifter.Resolution); } }
+    internal static (int X, int Y) PixelsPerMouseCount(int resolution) => resolution switch { 0 => (2, 2), 1 => (1, 2), _ => (1, 1) };
     public bool InsertDisk(string path)
     {
         if (string.IsNullOrWhiteSpace(path)) return false;

@@ -60,7 +60,7 @@ public sealed class AtariStBus : IM68kBus, IDevice, IAudioStreamAvailability
         if (address < 0x0040_0000) return address < _ram.Length ? _ram[(int)address] : (byte)0xFF;
         if (address is >= 0x00FC_0000 and <= 0x00FE_FFFF) return _rom[(int)(address - 0x00FC_0000)];
         if (address < IoStart) return 0xFF;
-        if (IsUser(functionCode)) { _busError = true; return 0xFF; }
+        if (IsUser(functionCode) || IsAbsentBlitter(address)) { _busError = true; return 0xFF; }
         if (address is >= 0x00FF_8200 and <= 0x00FF_8260) return _shifter.Read(address - 0x00FF_8200);
         if (address == 0x00FF_8800) return _ym.ReadRegister(_ym.SelectedRegister);
         if (address is >= 0x00FF_FA01 and <= 0x00FF_FA2F) return ((address & 1) != 0) ? _mfp.Read((int)((address - 0x00FF_FA01) >> 1)) : (byte)0xFF;
@@ -84,7 +84,7 @@ public sealed class AtariStBus : IM68kBus, IDevice, IAudioStreamAvailability
         }
         if (address < 0x0040_0000) { if (address < _ram.Length) _ram[(int)address] = value; return; }
         if (address < IoStart) return;
-        if (IsUser(functionCode)) { _busError = true; return; }
+        if (IsUser(functionCode) || IsAbsentBlitter(address)) { _busError = true; return; }
         if (address is >= 0x00FF_8200 and <= 0x00FF_8260) { _shifter.Write(address - 0x00FF_8200, value); return; }
         if (address == 0x00FF_8800) { _ym.Out(0, value); return; }
         if (address == 0x00FF_8802) { _ym.WriteRegister(_ym.SelectedRegister, value); return; }
@@ -145,4 +145,10 @@ public sealed class AtariStBus : IM68kBus, IDevice, IAudioStreamAvailability
     private byte ReadRamByte(uint address) => address < _ram.Length ? _ram[address] : (byte)0xFF;
     private void WriteRamByte(uint address, byte value) { if (address < _ram.Length) _ram[address] = value; }
     private static bool IsUser(M68kFunctionCode fc) => fc is M68kFunctionCode.UserData or M68kFunctionCode.UserProgram;
+
+    // 520/1040 ST has no blitter ($FF8A00-$FF8A3F): TOS detects it by the bus error. Reading $FF instead
+    // left EmuTOS waiting forever on the busy bit of $FF8A3C (empty menu bar, no mouse pointer).
+    // perf-reviewed 2026-12-08: one range test on the I/O path only (Release, best of 7, 20M reads): RAM 26.0 -> 26.1 ms,
+    // ROM 25.5 -> 25.5 ms, palette 54.5 -> 59.9 ms, MFP 66.5 -> 71.3 ms.
+    private static bool IsAbsentBlitter(uint address) => address is >= 0x00FF_8A00 and <= 0x00FF_8A3F;
 }

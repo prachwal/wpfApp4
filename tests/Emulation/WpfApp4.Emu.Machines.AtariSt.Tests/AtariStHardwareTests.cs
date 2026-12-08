@@ -26,6 +26,27 @@ public sealed class AtariStHardwareTests
     }
 
     [Fact]
+    public void AbsentBlitterRaisesBusErrorInSupervisorMode()
+    {
+        // The 520/1040 ST has no blitter; TOS probes $FF8A00 and relies on the bus error.
+        var (bus, _, _, _, _, _) = Create();
+        bus.ReadByte(0x00FF8A3C, M68kFunctionCode.SupervisorData);
+        Assert.True(bus.ConsumeBusError());
+        bus.WriteByte(0x00FF8A00, 0, M68kFunctionCode.SupervisorData);
+        Assert.True(bus.ConsumeBusError());
+    }
+
+    [Fact]
+    public void FullIkbdQueueDropsWholeMousePackets()
+    {
+        AtariStIkbd ikbd = new(new Mfp68901(8_021_247));
+        for (int i = 0; i < 100; i++) ikbd.MouseMove(1, 1);
+        byte[] queued = ikbd.CaptureState().Receive;
+        Assert.Equal(0, queued.Length % 3); // a cut packet would desynchronise the guest's mouse parser
+        Assert.NotEmpty(queued);
+    }
+
+    [Fact]
     public void YmAndAciaRegistersDecodeEvenBusLanesSeparately()
     {
         var (bus, _, _, _, _, _) = Create();
@@ -235,7 +256,10 @@ public sealed class AtariStHardwareTests
             Array.Fill(contents, (byte)0xA5, 0, 512);
             File.WriteAllBytes(temp, contents);
             dma.Insert(AtariStDiskImage.Open(temp, false));
-            dma.ApplyPsgPort(0x04); // side 0, drive A selected (active low)
+            dma.ApplyPsgPort(0x04); // bit 0 low selects side 1
+            Assert.Equal(1, dma.Fdc.SelectedSide);
+            dma.ApplyPsgPort(0x05); // side 0 (bit 0 high), drive A selected (bit 1 low)
+            Assert.Equal(0, dma.Fdc.SelectedSide);
             bus.WriteWordBigEndian(0xFF8606, 0x82, M68kFunctionCode.SupervisorData);
             bus.WriteWordBigEndian(0xFF8604, 0x0000, M68kFunctionCode.SupervisorData); // track 0
             bus.WriteWordBigEndian(0xFF8606, 0x84, M68kFunctionCode.SupervisorData);

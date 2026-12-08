@@ -105,6 +105,7 @@ public sealed class AtariStIkbd : IDevice
     }
     private void SendMousePacket(int dx, int dy)
     {
+        if (_receiveCount > ReceiveCapacity - 3) return; // whole packet or nothing
         Enqueue((byte)(0xF8 | (_mouseButtons & 3)));
         Enqueue((byte)dx);
         Enqueue((byte)dy);

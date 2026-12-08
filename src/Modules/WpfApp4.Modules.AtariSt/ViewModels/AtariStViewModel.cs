@@ -26,6 +26,7 @@ public sealed partial class AtariStViewModel : RasterMachineViewModel, IEmulator
     }
     public override string StateFileExtension => ".atari-state";
     public override string InputLabel => Loc.GetString("AtariSt_InputLabel");
+    public override string DebuggerButtonText => Loc.GetString("Debugger_Debug68000");
     public bool HasRom => _session.HasRom;
     public bool IsDiskInserted => _session.MountedDiskPath is not null;
     public string DiskName => _session.MountedDiskPath is { } path ? Path.GetFileName(path) : Loc.GetString("AtariSt_NoDisk");
@@ -38,6 +39,7 @@ public sealed partial class AtariStViewModel : RasterMachineViewModel, IEmulator
     protected override void StartAudio() => _audioPlayer.Start();
     protected override void StopAudio() => _audioPlayer.Stop();
     protected override void SetAudioPaused(bool paused) => _audioPlayer.SetPaused(paused);
+    public override EmulatorRuntimeStatus GetStatus() => base.GetStatus() with { MountedDiskPath = _session.MountedDiskPath };
     public override bool InsertDisk(string filePath, int driveIndex = 0)
     {
         if (driveIndex == 0) _attemptedDiskPath = filePath;
