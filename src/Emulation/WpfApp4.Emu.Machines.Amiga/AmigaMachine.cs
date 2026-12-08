@@ -5,7 +5,7 @@ using WpfApp4.Emu.Runtime;
 namespace WpfApp4.Emu.Machines.Amiga;
 
 public sealed record AmigaMachineSnapshot(CpuSnapshot Cpu, AmigaBusSnapshot Bus, AmigaDeniseSnapshot Denise,
-    int Line, int LineCycleRemainder, int EClockRemainder, long TotalFrames);
+    int Line, int LineCycleRemainder, int EClockRemainder, long TotalFrames, bool LongFrame = true);
 
 public sealed class AmigaMachine : IMachineFrameDisplay
 {
@@ -35,16 +35,16 @@ public sealed class AmigaMachine : IMachineFrameDisplay
     }
     public void Reset() { Bus.ResetDevices(); Machine.Reset(); ((Cpu68000)Machine.Cpu).SetInterruptLevel(Bus.InterruptLevel); }
     public AmigaMachineSnapshot Capture() => new(Machine.Cpu.Capture(), Bus.Capture(), Bus.Custom.Denise.Capture(),
-        Clock.Line, Clock.LineCycleRemainder, Clock.EClockRemainder, Clock.TotalFrames);
+        Clock.Line, Clock.LineCycleRemainder, Clock.EClockRemainder, Clock.TotalFrames, Clock.LongFrame);
     public void Restore(AmigaMachineSnapshot s)
     {
         ArgumentNullException.ThrowIfNull(s); Bus.Restore(s.Bus); Bus.Custom.Denise.Restore(s.Denise);
-        Clock.Restore(s.Line, s.LineCycleRemainder, s.EClockRemainder, s.TotalFrames); Machine.Cpu.Restore(s.Cpu);
+        Clock.Restore(s.Line, s.LineCycleRemainder, s.EClockRemainder, s.TotalFrames, s.LongFrame); Machine.Cpu.Restore(s.Cpu);
         ((Cpu68000)Machine.Cpu).SetInterruptLevel(Bus.InterruptLevel);
     }
     public long CopyFrameTo(Span<uint> argb)
     {
-        if (argb.Length != AmigaProfile.Width * AmigaProfile.Height) throw new ArgumentException("Frame must be 640x256 pixels.", nameof(argb));
+        if (argb.Length != AmigaProfile.Width * AmigaProfile.Height) throw new ArgumentException("Frame must be 640x512 pixels.", nameof(argb));
         Bus.Custom.Denise.Frame.CopyTo(argb); return FrameVersion;
     }
 }
@@ -59,7 +59,9 @@ public sealed class AmigaMachineClock(AmigaBus bus, Cpu68000 cpu) : IDevice
     public int LineCycleRemainder { get; private set; }
     public int EClockRemainder { get; private set; }
     public long TotalFrames { get; private set; }
-    public void Reset() { Line=LineCycleRemainder=EClockRemainder=0; TotalFrames=0; bus.CiaA.Reset(); bus.CiaB.Reset(); cpu.SetInterruptLevel(bus.InterruptLevel); }
+    /// <summary>Agnus LOF: the field of the frame. It flips every frame while LACE is set and stays set otherwise.</summary>
+    public bool LongFrame { get; private set; } = true;
+    public void Reset() { Line=LineCycleRemainder=EClockRemainder=0; TotalFrames=0; LongFrame=true; bus.CiaA.Reset(); bus.CiaB.Reset(); cpu.SetInterruptLevel(bus.InterruptLevel); }
     // perf-reviewed 2026-12-08: the blitter check is one field read per call while idle; clock benchmark min 6.74 -> 6.75 ms (same method, 100 frames, 0 B).
     public void Advance(long cycles)
     {
@@ -82,6 +84,7 @@ public sealed class AmigaMachineClock(AmigaBus bus, Cpu68000 cpu) : IDevice
             if (Line == AmigaProfile.LinesPerFrame)
             {
                 Line = 0; TotalFrames++; bus.CiaA.ClockTod();
+                LongFrame = (bus.Custom.Denise.Bplcon0 & 0x0004) == 0 || !LongFrame; // LACE: the field alternates
                 bus.Custom.SetInterruptSource(5, true); // VERTB: the vertical blank starts with line 0
             }
         }
@@ -95,6 +98,8 @@ public sealed class AmigaMachineClock(AmigaBus bus, Cpu68000 cpu) : IDevice
         if ((events & AmigaFloppy.BlockFlag) != 0) bus.Custom.SetInterruptSource(1, true); // DSKBLK
     }
     // perf-reviewed 2026-12-08: Release, best of 7 (4 runs), 100 frames with the 640-wide frame: 75.5 -> 77.6 ms with Copper DMA off, 83.0 ms with a waiting list; 0 B.
+    // The renderer is now called on every line (lines outside the picture advance the bitplane pointers too); the call itself is a few compares.
+    // Release best-of-5 of the clock test (100 frames, Copper waiting): 7.59 ms before, 7.60 ms after (round 2).
     private void DrawLine()
     {
         AmigaCustomChips custom = bus.Custom;
@@ -102,14 +107,13 @@ public sealed class AmigaMachineClock(AmigaBus bus, Cpu68000 cpu) : IDevice
         if (Line == 0) copper.Restart();
         bool copperDma = (custom.Dmacon & 0x0280) == 0x0280; // DMAEN and COPEN
         if (copperDma) { copper.StartLine(); copper.Run(bus.ChipRam, Line, 0x38, custom); }
-        int row = Line - AmigaProfile.FirstVisibleLine;
-        if ((uint)row < AmigaProfile.Height) custom.Denise.RenderScanline(bus.ChipRam, row, (custom.Dmacon & 0x0300) == 0x0300); // DMAEN and BPLEN
+        custom.Denise.RenderScanline(bus.ChipRam, Line - AmigaProfile.FirstVisibleLine, (custom.Dmacon & 0x0300) == 0x0300, LongFrame); // DMAEN and BPLEN
         if (copperDma) copper.Run(bus.ChipRam, Line, AmigaCopper.LineClocks, custom);
     }
-    internal void Restore(int line, int lineCycleRemainder, int eClockRemainder, long totalFrames)
+    internal void Restore(int line, int lineCycleRemainder, int eClockRemainder, long totalFrames, bool longFrame = true)
     {
         if ((uint)line >= AmigaProfile.LinesPerFrame || (uint)lineCycleRemainder >= AmigaProfile.CpuCyclesPerLine || (uint)eClockRemainder >= 10 || totalFrames < 0)
             throw new ArgumentException("Invalid Amiga clock snapshot.");
-        Line=line; LineCycleRemainder=lineCycleRemainder; EClockRemainder=eClockRemainder; TotalFrames=totalFrames;
+        Line=line; LineCycleRemainder=lineCycleRemainder; EClockRemainder=eClockRemainder; TotalFrames=totalFrames; LongFrame=longFrame;
     }
 }

@@ -42,19 +42,35 @@ public sealed class AmigaModuleTests
         missingRomSession.Reset(); missingRomSession.LoadState(save);
         Assert.Equal("a500-pal-512k", missingRomSession.SelectedProfileId);
     }
+
+    [Fact]
+    public void SessionFrameIs640By512AndRejectsTheOldSize()
+    {
+        AmigaEmulatorSession session = new(new StubLocalization(), () => null);
+        Assert.Equal(640, session.FrameWidth);
+        Assert.Equal(512, session.FrameHeight);
+        long version = -1;
+        Assert.Throws<ArgumentException>(() => session.TryRender(ref version, new uint[640 * 256]));
+        Assert.True(session.TryRender(ref version, new uint[640 * 512]));
+    }
+
     [Fact]
     public void HostMouseAndButtonsReachThePort1Mouse()
     {
         AmigaEmulatorSession session = new(new StubLocalization(), () => null);
         using AmigaViewModel viewModel = new(session, new StubSettings(), new StubLocalization());
 
-        viewModel.HostMouseMove(3, 2); // two columns are one count; the half carries over
-        viewModel.HostMouseMove(1, 1);
+        viewModel.HostMouseMove(3, 2); // two columns are one count, two frame rows are one count: X 1.5 -> 1, Y 1 -> 1
+        viewModel.HostMouseMove(1, 1); // X 0.5 + 0.5 -> 1, Y 0.5 -> 0 (the half is kept)
         viewModel.HostMouseButtons(true, true);
 
         using JsonDocument state = JsonDocument.Parse(session.SaveState());
         JsonElement bus = state.RootElement.GetProperty("Machine").GetProperty("Bus");
-        Assert.Equal((3 << 8) | 2, bus.GetProperty("Custom").GetProperty("Mouse").GetInt32());
+        Assert.Equal((1 << 8) | 2, bus.GetProperty("Custom").GetProperty("Mouse").GetInt32()); // X 2, Y 1
+
+        viewModel.HostMouseMove(0, 1); // the kept half of Y completes a count: Y 2
+        using JsonDocument later = JsonDocument.Parse(session.SaveState());
+        Assert.Equal((2 << 8) | 2, later.RootElement.GetProperty("Machine").GetProperty("Bus").GetProperty("Custom").GetProperty("Mouse").GetInt32());
         Assert.Equal(0xBF, bus.GetProperty("CiaA").GetProperty("InputA").GetInt32());
     }
 

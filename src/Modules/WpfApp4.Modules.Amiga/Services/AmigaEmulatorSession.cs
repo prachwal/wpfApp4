@@ -177,7 +177,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     public string ReadScreenText() => string.Empty;
     public bool TryRender(ref long lastVersion, Span<uint> bgra)
     {
-        if (bgra.Length != FrameWidth * FrameHeight) throw new ArgumentException("Amiga frame must be 640x256.", nameof(bgra));
+        if (bgra.Length != FrameWidth * FrameHeight) throw new ArgumentException("Amiga frame must be 640x512.", nameof(bgra));
         lock (_sync) { if (lastVersion == _frameVersion) return false; _machine.CopyFrameTo(bgra); lastVersion = _frameVersion; return true; }
     }
     public byte[] SaveState()

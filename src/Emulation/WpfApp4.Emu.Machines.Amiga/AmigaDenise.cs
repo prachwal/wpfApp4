@@ -1,26 +1,83 @@
+using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
 namespace WpfApp4.Emu.Machines.Amiga;
 
-public sealed record AmigaDeniseSnapshot(ushort[] Colors, uint[] BitplanePointers, uint[] Frame, ushort Bplcon0, short Bpl1Mod, short Bpl2Mod);
+/// <summary>
+/// Denise state. The registers after the first six are optional so a save state from before the display window and
+/// fetch registers existed loads with the reset values; the picture then is the 640x256 of that time, which the renderer accepts
+/// (a HiRes one with the HiRes fetch window, see <see cref="AmigaDenise.Restore"/>).
+/// </summary>
+public sealed record AmigaDeniseSnapshot(ushort[] Colors, uint[] BitplanePointers, uint[] Frame, ushort Bplcon0, short Bpl1Mod, short Bpl2Mod,
+    ushort DiwStrt = 0x2C81, ushort DiwStop = 0x2CC1, ushort DdfStrt = 0x38, ushort DdfStop = 0xD0, ushort Bplcon1 = 0, ushort Bplcon2 = 0);
 
-/// <summary>OCS indexed-color bitplane renderer. Raster-register changes take effect at line boundaries.</summary>
+/// <summary>
+/// OCS indexed-color bitplane renderer (Amiga Hardware Reference Manual, Denise and display windows). Raster-register changes take
+/// effect at line boundaries. The frame holds two rows per picture line. An interlaced line is drawn to the row of its field; a
+/// non-interlaced line is drawn to its even row only, and the odd row is copied from it when the frame is read.
+/// </summary>
 public sealed class AmigaDenise
 {
+    private const int Width = AmigaProfile.Width;
+    private const ushort HiresBit = 0x8000, HomodBit = 0x0800, DblPlayfieldBit = 0x0400, LaceBit = 0x0004, Pf2PriorityBit = 0x0040;
+    private const ushort DefaultDiwStrt = 0x2C81, DefaultDiwStop = 0x2CC1, DefaultDdfStrt = 0x38, DefaultDdfStop = 0xD0;
+
+    private enum Mode : byte { Plain, Dual, Ham, Ehb }
+
     private readonly ushort[] _colors = new ushort[32];
-    private readonly uint[] _argb = Black(); // the palette converted once, on write
+    private readonly uint[] _argb = Black(); // 0-31 the palette; 32-63 the same entries at half brightness (EHB)
     private readonly uint[] _bitplanePointers = new uint[6];
     private readonly uint[] _frame = new uint[AmigaProfile.Width * AmigaProfile.Height];
-    private ushort _bplcon0;
+    private readonly bool[] _singleRow = new bool[AmigaProfile.PictureLines]; // drawn without LACE, odd row not copied yet
+    // The plane bits of each pixel (not frame dot), with 8 spare bytes on both sides.
+    private readonly byte[] _pixels = new byte[AmigaProfile.Width + 16];
+    private ushort _bplcon0, _bplcon1, _bplcon2;
+    private ushort _diwStrt = DefaultDiwStrt, _diwStop = DefaultDiwStop, _ddfStrt = DefaultDdfStrt, _ddfStop = DefaultDdfStop;
+    // The fetch window as the hardware uses it: DDFSTRT/DDFSTOP bits 1-0 ignored, start in $18-$D8, stop at most $D8.
+    private int _fetchStartReg = 0x38, _fetchWordsLores = 20, _fetchWordsHires = 40; // the defaults DDFSTRT $38, DDFSTOP $D0
     private short _bpl1Mod, _bpl2Mod;
 
-    public ReadOnlySpan<uint> Frame => _frame;
+    // A bitplane byte as eight pixel bytes of 0 or 1, the leftmost pixel (bit 7) in the lowest byte.
+    private static readonly ulong[] Spread = SpreadBits();
+    // Dual playfield: the palette index of each six-bit plane value, with PF1 in front and with PF2 in front.
+    private static readonly byte[] DualPf1Front = DualIndices(false), DualPf2Front = DualIndices(true);
+    // HAM: the bits of the held colour that stay, by the two control bits (palette, blue, red, green).
+    private static readonly uint[] HamKeep = [0, 0xFFFF_FF00, 0xFF00_FFFF, 0xFFFF_00FF];
+
+    // Reading the frame completes the rows that were drawn once and not yet doubled, so every consumer sees both rows.
+    public ReadOnlySpan<uint> Frame { get { CompleteFrame(); return _frame; } }
+
     public ushort Bplcon0 => _bplcon0;
+
+    // A picture line is marked when it is drawn without LACE and cleared once its odd row is copied.
+    private void CompleteFrame()
+    {
+        for (int row = 0; row < AmigaProfile.PictureLines; row++)
+            if (_singleRow[row]) CopyEvenRow(row);
+    }
+
+    private void CopyEvenRow(int row)
+    {
+        _frame.AsSpan(2 * row * Width, Width).CopyTo(_frame.AsSpan((2 * row + 1) * Width, Width));
+        _singleRow[row] = false;
+    }
 
     public void WriteRegister(ushort offset, ushort value)
     {
-        if (offset >= 0x180 && offset <= 0x1BE && (offset & 1) == 0) { int i = (offset - 0x180) >> 1; _colors[i] = (ushort)(value & 0x0FFF); _argb[i] = ToArgb(_colors[i]); return; }
-        if (offset == 0x100) { _bplcon0 = value; return; }
-        if (offset == 0x108) { _bpl1Mod = (short)value; return; }
-        if (offset == 0x10A) { _bpl2Mod = (short)value; return; }
+        if (offset >= 0x180 && offset <= 0x1BE && (offset & 1) == 0) { SetPalette((offset - 0x180) >> 1, (ushort)(value & 0x0FFF)); return; }
+        switch (offset)
+        {
+            case 0x08E: _diwStrt = value; return;
+            case 0x090: _diwStop = value; return;
+            case 0x092: _ddfStrt = value; UpdateFetchWords(); return;
+            case 0x094: _ddfStop = value; UpdateFetchWords(); return;
+            case 0x100: _bplcon0 = value; return;
+            case 0x102: _bplcon1 = value; return;
+            case 0x104: _bplcon2 = value; return;
+            case 0x108: _bpl1Mod = (short)value; return;
+            case 0x10A: _bpl2Mod = (short)value; return;
+        }
         if (offset is >= 0x0E0 and <= 0x0F6 && (offset & 1) == 0)
         {
             int plane = (offset - 0x0E0) >> 2;
@@ -31,48 +88,244 @@ public sealed class AmigaDenise
         }
     }
 
-    // perf-reviewed 2026-12-08: palette cached, one fetch per 8 pixels, 0 B; Release best-of-5, 3 frames of one LoRes plane:
-    // 3.6 ms at 320 wide -> 4.8 ms at 640 wide before this -> 0.5 ms after.
-    public void RenderScanline(ReadOnlySpan<byte> chipRam, int line, bool bitplaneDma = true)
+    /// <summary>
+    /// Draws one picture line and advances the bitplane pointers. <paramref name="row"/> is the beam line minus
+    /// <see cref="AmigaProfile.FirstVisibleLine"/>: rows outside 0..<see cref="AmigaProfile.PictureLines"/> are not drawn but still
+    /// advance the pointers when the vertical display window covers them.
+    /// </summary>
+    // perf-reviewed 2026-12-08: only the even row is drawn without LACE; the copy to the odd row happens when the frame is read
+    // (CompleteFrame), not on the render path. The fetch word counts are worked out when DDFSTRT/DDFSTOP change, not per line.
+    // The pixel loops are in DrawPlanes.
+    public void RenderScanline(ReadOnlySpan<byte> chipRam, int row, bool bitplaneDma = true, bool longField = true)
     {
-        if ((uint)line >= AmigaProfile.Height) return;
-        int planeCount = bitplaneDma ? (_bplcon0 >> 12) & 7 : 0;
-        bool hires = (_bplcon0 & 0x8000) != 0;
-        // OCS fetches at most 4 planes in HiRes. Plain indexed mode has 32 palette entries; six-plane HAM/EHB are not implemented.
-        if (planeCount > (hires ? 4 : 5)) planeCount = hires ? 4 : 5;
-        Span<uint> output = _frame.AsSpan(line * AmigaProfile.Width, AmigaProfile.Width);
-        if (planeCount == 0) { output.Fill(_argb[0]); return; }
-        int bytes = hires ? AmigaProfile.Width / 8 : AmigaProfile.Width / 16;
-        int mask = chipRam.Length - 1, x = 0;
-        Span<byte> data = stackalloc byte[5];
-        for (int column = 0; column < bytes; column++)
-        {
-            for (int plane = 0; plane < planeCount; plane++)
-                data[plane] = chipRam[(int)(_bitplanePointers[plane] + (uint)column) & mask];
-            for (int bit = 7; bit >= 0; bit--)
+        ushort control = _bplcon0;
+        bool hires = (control & HiresBit) != 0;
+        int beam = row + AmigaProfile.FirstVisibleLine;
+        int verticalStart = (_diwStrt >> 8) & 0xFF;
+        int verticalStop = ((_diwStop >> 8) & 0xFF) | ((_diwStop & 0x8000) == 0 ? 0x100 : 0); // V8 is not V7
+        bool inWindow = beam >= verticalStart && beam < verticalStop;
+
+        int planes = (control >> 12) & 7;
+        if (planes > 6) planes = 6;
+        if (hires && planes > 4) planes = 4;
+        bool dual = (control & DblPlayfieldBit) != 0, homod = (control & HomodBit) != 0;
+        Mode mode = dual ? Mode.Dual
+            : !hires && homod && planes >= 5 ? Mode.Ham
+            : !hires && !homod && planes == 6 ? Mode.Ehb
+            : Mode.Plain;
+        if (!bitplaneDma) planes = 0;
+
+        int words = FetchWords(hires);
+        bool fetching = inWindow && planes > 0;
+        if ((uint)row < AmigaProfile.PictureLines) DrawPictureRow(chipRam, row, hires, mode, planes, words, fetching, longField);
+        if (fetching) AdvancePointers(planes, words * 2);
+    }
+
+    public AmigaDeniseSnapshot Capture()
+    {
+        CompleteFrame();
+        return new((ushort[])_colors.Clone(), (uint[])_bitplanePointers.Clone(), (uint[])_frame.Clone(), _bplcon0, _bpl1Mod, _bpl2Mod,
+            _diwStrt, _diwStop, _ddfStrt, _ddfStop, _bplcon1, _bplcon2);
+    }
+
+    public void Restore(AmigaDeniseSnapshot s)
+    {
+        // A frame of picture lines only is the 640x256 frame from before interlace: each line is copied to both of its rows.
+        bool wholeFrame = s.Frame.Length == _frame.Length;
+        bool pictureOnly = s.Frame.Length == Width * AmigaProfile.PictureLines;
+        if (s.Colors.Length != _colors.Length || s.BitplanePointers.Length != _bitplanePointers.Length || (!wholeFrame && !pictureOnly))
+            throw new ArgumentException("Invalid Denise snapshot.", nameof(s));
+        for (int i = 0; i < _colors.Length; i++) SetPalette(i, s.Colors[i]);
+        s.BitplanePointers.CopyTo(_bitplanePointers, 0);
+        if (wholeFrame) s.Frame.CopyTo(_frame, 0);
+        else
+            for (int row = 0; row < AmigaProfile.PictureLines; row++)
             {
-                int index = 0;
-                for (int plane = 0; plane < planeCount; plane++) index |= ((data[plane] >> bit) & 1) << plane;
-                uint color = _argb[index];
-                output[x++] = color;
-                if (!hires) output[x++] = color;
+                ReadOnlySpan<uint> source = s.Frame.AsSpan(row * Width, Width);
+                source.CopyTo(_frame.AsSpan(2 * row * Width, Width));
+                source.CopyTo(_frame.AsSpan((2 * row + 1) * Width, Width));
+            }
+        Array.Clear(_singleRow); // the restored frame has both rows of every line
+        _bplcon0 = s.Bplcon0; _bpl1Mod = s.Bpl1Mod; _bpl2Mod = s.Bpl2Mod;
+        _diwStrt = s.DiwStrt; _diwStop = s.DiwStop; _ddfStrt = s.DdfStrt; _ddfStop = s.DdfStop; _bplcon1 = s.Bplcon1; _bplcon2 = s.Bplcon2;
+        // A save state from before the fetch registers existed was a HiRes picture only with the HiRes fetch window, $3C/$D4.
+        if (pictureOnly && (s.Bplcon0 & HiresBit) != 0) { _ddfStrt = 0x3C; _ddfStop = 0xD4; }
+        UpdateFetchWords();
+    }
+
+    public void Reset()
+    {
+        Array.Clear(_colors); Array.Fill(_argb, 0xFF00_0000); Array.Clear(_bitplanePointers); Array.Clear(_frame); Array.Clear(_singleRow);
+        _bplcon0 = _bplcon1 = _bplcon2 = 0; _bpl1Mod = _bpl2Mod = 0;
+        _diwStrt = DefaultDiwStrt; _diwStop = DefaultDiwStop; _ddfStrt = DefaultDdfStrt; _ddfStop = DefaultDdfStop;
+        UpdateFetchWords();
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void DrawPictureRow(ReadOnlySpan<byte> chipRam, int row, bool hires, Mode mode, int planes, int words, bool fetching, bool longField)
+    {
+        bool lace = (_bplcon0 & LaceBit) != 0;
+        // A field drawn over a row that still waits for its copy: the copy first, so the other field keeps a complete picture.
+        if (lace && _singleRow[row]) CopyEvenRow(row);
+        int first = lace ? (longField ? 2 * row : 2 * row + 1) : 2 * row;
+        Span<uint> output = _frame.AsSpan(first * Width, Width);
+        if (fetching) DrawLine(chipRam, output, hires, mode, planes, words);
+        else output.Fill(_argb[0]);
+        _singleRow[row] = !lace;
+    }
+
+    private void DrawLine(ReadOnlySpan<byte> chipRam, Span<uint> output, bool hires, Mode mode, int planes, int words)
+    {
+        int bytes = words * 2;
+        int unit = hires ? 1 : 2; // frame dots per pixel: a HiRes pixel is one dot, a LoRes pixel two
+        // Frame dot of the first fetched pixel. The beam position $81 is frame dot 0 and H counts two dots per position.
+        int fetchStart = (_fetchStartReg * 2 + (hires ? 9 : 17) - 0x81) * 2;
+        int diwStart = ((_diwStrt & 0xFF) - 0x81) * 2;
+        int diwStop = ((_diwStop & 0xFF) + 0x100 - 0x81) * 2;
+
+        DrawPlanes(chipRam, output, hires, mode, planes, bytes, fetchStart, unit);
+        int left = Math.Clamp(diwStart, 0, Width), right = Math.Clamp(diwStop, left, Width);
+        output[..left].Fill(_argb[0]);
+        output[right..].Fill(_argb[0]);
+    }
+
+    // Scroll (BPLCON1: planes 1, 3, 5 by the low nibble, planes 2, 4, 6 by the high one), any display window, dual playfield, HAM and EHB.
+    // perf-reviewed 2026-12-08: the planes are merged eight pixels at a time (one table lookup per fetched byte) into a pixel buffer,
+    // then one palette loop per line; mode, scroll and clipping are decided once per line. One path for every mode: it also replaced
+    // the separate standard-window loop. Release best-of-5, ms per 3 frames, with scroll: dual playfield 4 planes 11.93 -> 0.62,
+    // HAM 13.45 -> 0.82, EHB 11.13 -> 0.72, LoRes 5 planes 10.34 -> 0.64, HiRes 4 planes 10.14 -> 0.93; standard window, no scroll:
+    // 1 plane 0.55 -> 0.43, 5 planes 1.27 -> 0.62, HiRes 4 planes 1.96 -> 0.93.
+    private void DrawPlanes(ReadOnlySpan<byte> chipRam, Span<uint> output, bool hires, Mode mode, int planes, int bytes, int fetchStart, int unit)
+    {
+        int mask = chipRam.Length - 1, width = Width / unit;
+        Span<byte> buffer = _pixels;
+        buffer.Clear();
+        // A scroll unit is 2 HiRes dots in both resolutions (Hardware Reference Manual: BPLCON1 scrolls in steps of 2 HiRes pixels).
+        // In HiRes only the low three bits of each nibble act (8-15 repeat 0-7); LoRes uses all four.
+        int scrollMask = hires ? 0x7 : 0xF;
+        for (int group = 0; group < 2; group++) // planes 1, 3, 5, then planes 2, 4, 6: each group has its own delay
+        {
+            // The first fetched pixel. fetchStart is a multiple of 16 dots and the delay is even, so the division is exact.
+            int start = (fetchStart + ((_bplcon1 >> (group * 4)) & scrollMask) * 2) / unit;
+            // Only the bytes that touch the line: their first pixel is in -7..width-1.
+            int first = start < 0 ? -start >> 3 : 0, end = Math.Min(bytes, (width - start + 7) >> 3);
+            for (int column = first; column < end; column++)
+            {
+                ulong eight = 0;
+                for (int plane = group; plane < planes; plane += 2)
+                    eight |= Spread[chipRam[(int)(_bitplanePointers[plane] + (uint)column) & mask]] << plane;
+                Span<byte> target = buffer.Slice(start + column * 8 + 8, 8);
+                BinaryPrimitives.WriteUInt64LittleEndian(target, BinaryPrimitives.ReadUInt64LittleEndian(target) | eight);
             }
         }
-        for (int plane = 0; plane < planeCount; plane++)
+
+        ReadOnlySpan<byte> pixels = buffer.Slice(8, width);
+        Span<ulong> pairs = MemoryMarshal.Cast<uint, ulong>(output); // a LoRes pixel is two equal frame dots
+        Span<uint> table = stackalloc uint[64];
+        scoped ReadOnlySpan<uint> colors = _argb; // plain and EHB: indexes 32-63 are the half-brightness copies
+        if (mode == Mode.Ham)
+        {
+            // Hold-and-modify: bits 5-4 choose the palette entry or which component of the held colour the four data bits replace.
+            _argb.AsSpan(0, 16).CopyTo(table);
+            for (uint data = 0; data < 16; data++)
+            {
+                table[16 + (int)data] = data * 0x11;       // blue
+                table[32 + (int)data] = data * 0x11_0000;  // red
+                table[48 + (int)data] = data * 0x1100;     // green
+            }
+            uint held = _argb[0];
+            uint[] keep = HamKeep;
+            for (int x = 0; x < pixels.Length; x++) // HAM is LoRes only
+            {
+                int value = pixels[x];
+                held = (held & keep[value >> 4]) | table[value];
+                pairs[x] = held | ((ulong)held << 32);
+            }
+            return;
+        }
+        if (mode == Mode.Dual)
+        {
+            byte[] indices = (_bplcon2 & Pf2PriorityBit) != 0 ? DualPf2Front : DualPf1Front;
+            for (int value = 0; value < 64; value++) table[value] = _argb[indices[value]];
+            colors = table;
+        }
+        if (hires)
+            for (int x = 0; x < pixels.Length; x++) output[x] = colors[pixels[x]];
+        else
+            for (int x = 0; x < pixels.Length; x++)
+            {
+                ulong color = colors[pixels[x]];
+                pairs[x] = color | (color << 32);
+            }
+    }
+
+    // The fetch works in whole 8-colour-clock units: DDFSTRT/DDFSTOP bits 1-0 are ignored, the start is kept in $18-$D8 and the stop
+    // at most $D8 (a stop before the start means $D8). LoRes words = (stop - start + 7) / 8 + 1; HiRes is twice that. Worked out when
+    // the registers change rather than on every line.
+    private void UpdateFetchWords()
+    {
+        int start = Math.Clamp(_ddfStrt & 0xFC, 0x18, 0xD8);
+        int stop = Math.Min(_ddfStop & 0xFC, 0xD8);
+        if (stop < start) stop = 0xD8;
+        _fetchStartReg = start;
+        _fetchWordsLores = (stop - start + 7) / 8 + 1;
+        _fetchWordsHires = 2 * _fetchWordsLores;
+    }
+
+    private int FetchWords(bool hires) => hires ? _fetchWordsHires : _fetchWordsLores;
+
+    private void AdvancePointers(int planes, int bytes)
+    {
+        for (int plane = 0; plane < planes; plane++)
             _bitplanePointers[plane] = unchecked(_bitplanePointers[plane] + (uint)(bytes + ((plane & 1) == 0 ? _bpl1Mod : _bpl2Mod)));
     }
 
-    public AmigaDeniseSnapshot Capture() => new((ushort[])_colors.Clone(), (uint[])_bitplanePointers.Clone(), (uint[])_frame.Clone(), _bplcon0, _bpl1Mod, _bpl2Mod);
-    public void Restore(AmigaDeniseSnapshot s)
+    private void SetPalette(int index, ushort color)
     {
-        if (s.Colors.Length != _colors.Length || s.BitplanePointers.Length != _bitplanePointers.Length || s.Frame.Length != _frame.Length) throw new ArgumentException("Invalid Denise snapshot.", nameof(s));
-        s.Colors.CopyTo(_colors, 0); for (int i = 0; i < _colors.Length; i++) _argb[i] = ToArgb(_colors[i]); s.BitplanePointers.CopyTo(_bitplanePointers, 0); s.Frame.CopyTo(_frame, 0); _bplcon0=s.Bplcon0; _bpl1Mod=s.Bpl1Mod; _bpl2Mod=s.Bpl2Mod;
+        _colors[index] = color;
+        _argb[index] = ToArgb(color);
+        _argb[index + 32] = ToArgbHalf(color);
     }
-    public void Reset() { Array.Clear(_colors); Array.Fill(_argb, 0xFF00_0000); Array.Clear(_bitplanePointers); Array.Clear(_frame); _bplcon0=0; _bpl1Mod=_bpl2Mod=0; }
-    private static uint[] Black() { uint[] palette = new uint[32]; Array.Fill(palette, 0xFF00_0000); return palette; }
+
+    private static uint[] Black()
+    {
+        uint[] palette = new uint[64];
+        Array.Fill(palette, 0xFF00_0000);
+        return palette;
+    }
+
+    private static ulong[] SpreadBits()
+    {
+        ulong[] table = new ulong[256];
+        for (int value = 0; value < 256; value++)
+            for (int pixel = 0; pixel < 8; pixel++)
+                table[value] |= (ulong)((value >> (7 - pixel)) & 1) << (8 * pixel);
+        return table;
+    }
+
+    // PF1 is planes 1, 3, 5 and uses colours 1-7; PF2 is planes 2, 4, 6 and uses colours 9-15. A transparent (0) value shows the
+    // other playfield, both transparent shows COLOR00.
+    private static byte[] DualIndices(bool pf2Front)
+    {
+        byte[] table = new byte[64];
+        for (int value = 0; value < 64; value++)
+        {
+            int pf1 = (value & 1) | ((value >> 1) & 2) | ((value >> 2) & 4);
+            int pf2 = ((value >> 1) & 1) | ((value >> 2) & 2) | ((value >> 3) & 4);
+            table[value] = (byte)(pf2 != 0 && (pf2Front || pf1 == 0) ? 8 + pf2 : pf1);
+        }
+        return table;
+    }
+
     private static uint ToArgb(ushort color)
     {
         uint r = (uint)((color >> 8) & 0xF) * 17, g = (uint)((color >> 4) & 0xF) * 17, b = (uint)(color & 0xF) * 17;
         return 0xFF00_0000 | (r << 16) | (g << 8) | b;
+    }
+
+    private static uint ToArgbHalf(ushort color)
+    {
+        uint r = (uint)((color >> 8) & 0xF) >> 1, g = (uint)((color >> 4) & 0xF) >> 1, b = (uint)(color & 0xF) >> 1;
+        return 0xFF00_0000 | (r * 17 << 16) | (g * 17 << 8) | (b * 17);
     }
 }

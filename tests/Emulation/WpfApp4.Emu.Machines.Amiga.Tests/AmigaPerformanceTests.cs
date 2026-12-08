@@ -10,11 +10,18 @@ namespace WpfApp4.Emu.Machines.Amiga.Tests;
 [Collection(nameof(AmigaPerformanceTests))]
 public sealed class AmigaPerformanceTests(ITestOutputHelper output)
 {
-    [Fact]
-    public void DeniseBitplaneRenderBestOfFiveAllocatesZeroBytes()
+    // The standard window without scroll.
+    [Theory]
+    [InlineData((ushort)0x1000, 1)]
+    [InlineData((ushort)0x5000, 5)]
+    [InlineData((ushort)0xC000, 4)] // HiRes
+    public void DeniseBitplaneRenderBestOfFiveAllocatesZeroBytes(ushort control, int planes)
     {
         AmigaDenise denise = new(); byte[] ram = new byte[AmigaProfile.ChipRamBytes];
-        denise.WriteRegister(0x100, 0x1000); denise.WriteRegister(0x0E2, 0x1000);
+        denise.WriteRegister(0x100, control);
+        if ((control & 0x8000) != 0) { denise.WriteRegister(0x092, 0x3C); denise.WriteRegister(0x094, 0xD4); }
+        for (int plane = 0; plane < planes; plane++) denise.WriteRegister((ushort)(0x0E2 + plane * 4), (ushort)(0x1000 + plane * 0x100));
+        for (int i = 0; planes > 1 && i < ram.Length; i++) ram[i] = (byte)(i * 37 + (i >> 8)); // one plane stays blank: the old reference bench
         for (int warm = 0; warm < 3; warm++) RenderFrame(denise, ram);
         long best = long.MaxValue;
         for (int pass = 0; pass < 5; pass++)
@@ -24,8 +31,38 @@ public sealed class AmigaPerformanceTests(ITestOutputHelper output)
             long elapsed = Stopwatch.GetTimestamp() - start;
             Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - allocated); best = Math.Min(best, elapsed);
         }
-        output.WriteLine($"Release best-of-5: {Stopwatch.GetElapsedTime(0, best).TotalMilliseconds:F3} ms / 3 rendered frames, 0 B allocated.");
+        output.WriteLine($"Release best-of-5: {Stopwatch.GetElapsedTime(0, best).TotalMilliseconds:F3} ms / 3 rendered frames, standard window, {planes} plane(s), BPLCON0 {control:X4}, 0 B allocated.");
     }
+    // Scroll on both nibbles, in every mode.
+    [Theory]
+    [InlineData((ushort)0x4400, 4, "dual playfield, 4 planes")]
+    [InlineData((ushort)0x6800, 6, "HAM, 6 planes")]
+    [InlineData((ushort)0x6000, 6, "EHB, 6 planes")]
+    [InlineData((ushort)0x5000, 5, "plain LoRes, 5 planes")]
+    [InlineData((ushort)0xC000, 4, "plain HiRes, 4 planes")]
+    public void DeniseScrolledBestOfFiveAllocatesZeroBytes(ushort control, int planes, string label)
+    {
+        AmigaDenise denise = new(); byte[] ram = new byte[AmigaProfile.ChipRamBytes];
+        denise.WriteRegister(0x100, control); denise.WriteRegister(0x102, 0x0021);
+        if ((control & 0x8000) != 0) { denise.WriteRegister(0x092, 0x3C); denise.WriteRegister(0x094, 0xD4); }
+        for (int plane = 0; plane < planes; plane++)
+        {
+            denise.WriteRegister((ushort)(0x0E0 + plane * 4), 0);
+            denise.WriteRegister((ushort)(0x0E2 + plane * 4), (ushort)(0x1000 + plane * 0x100));
+        }
+        for (int i = 0; i < ram.Length; i++) ram[i] = (byte)(i * 37 + (i >> 8));
+        for (int warm = 0; warm < 3; warm++) RenderFrame(denise, ram);
+        long best = long.MaxValue;
+        for (int pass = 0; pass < 5; pass++)
+        {
+            long allocated = GC.GetAllocatedBytesForCurrentThread(); long start = Stopwatch.GetTimestamp();
+            for (int frame = 0; frame < 3; frame++) RenderFrame(denise, ram);
+            long elapsed = Stopwatch.GetTimestamp() - start;
+            Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - allocated); best = Math.Min(best, elapsed);
+        }
+        output.WriteLine($"Release best-of-5: {Stopwatch.GetElapsedTime(0, best).TotalMilliseconds:F3} ms / 3 rendered frames, {label} with scroll, 0 B allocated.");
+    }
+
     [Fact]
     public void ClockFramesWithCopperWaitingBestOfFiveAllocatesZeroBytes()
     {
@@ -127,5 +164,5 @@ public sealed class AmigaPerformanceTests(ITestOutputHelper output)
         machine.Bus.WriteWordBigEndian(AmigaBus.CustomStart + register, value, M68kFunctionCode.SupervisorData);
 
     private static void RenderFrame(AmigaDenise denise, byte[] ram)
-    { for (int line = 0; line < AmigaProfile.Height; line++) denise.RenderScanline(ram, line); }
+    { for (int line = 0; line < AmigaProfile.PictureLines; line++) denise.RenderScanline(ram, line); }
 }

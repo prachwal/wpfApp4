@@ -31,7 +31,7 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
     public ushort ReadRegister(ushort offset) => offset switch
     {
         0x002 => (ushort)(_dmacon | (Blitter.Busy ? 0x4000 : 0) | (Blitter.Zero ? 0x2000 : 0)), // DMACONR: BBUSY, BZERO
-        0x004 => (ushort)((Beam?.Line ?? 0) >> 8),                      // VPOSR: V8; PAL OCS Agnus id 0
+        0x004 => (ushort)(((Beam?.Line ?? 0) >> 8) | ((Beam?.LongFrame ?? true) ? 0x8000 : 0)), // VPOSR: LOF, V8; PAL OCS Agnus id 0
         0x006 => (ushort)(((Beam?.Line ?? 0) << 8) | ((Beam?.LineCycleRemainder ?? 0) >> 1)), // VHPOSR: V7-V0, colour clock
         0x00A => (ushort)((_mouseY << 8) | _mouseX),                    // JOY0DAT
         0x00C => 0,                                                     // JOY1DAT: nothing plugged in

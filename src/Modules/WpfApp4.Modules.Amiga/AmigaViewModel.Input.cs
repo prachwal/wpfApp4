@@ -34,7 +34,7 @@ public sealed partial class AmigaViewModel : IConsoleKeyHandler, IHostMouseSink,
     public void HostMouseMove(double deltaX, double deltaY)
     {
         _hostRemainderX += deltaX / 2; // one count per LoRes pixel: two picture columns, one line
-        _hostRemainderY += deltaY;
+        _hostRemainderY += deltaY / 2; // one count per picture line: two frame rows (the frame is 640x512)
         int dx = (int)Math.Truncate(_hostRemainderX);
         int dy = (int)Math.Truncate(_hostRemainderY);
         _hostRemainderX -= dx;

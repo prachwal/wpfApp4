@@ -18,7 +18,7 @@ obowiązuje. Aktualizacja: 2026-12-08.
 | **Kontroler klawiatury** | **100%** protokołu A500 | kody klawiszy, potwierdzanie, Caps Lock, sekwencja startowa, odzyskiwanie synchronizacji, przepełnienie bufora, Ctrl+Amiga+Amiga | bufor ma 256 kodów zamiast 10, żeby mieściło się wklejanie tekstu |
 | **Agnus** (DMA, Copper, Blitter) | ~45% | Copper; Blitter (kopiowanie z przesunięciem i maskami, minterm, wypełnianie, tryb liniowy, BZERO, BBUSY i przerwanie BLIT); pozycja promienia; pobieranie obrazu | DMA sprite'ów i dźwięku; arbitraż slotów DMA dla Blittera i dysku (czas Blittera jest szacowany) |
 | **Paula** (dźwięk, dysk) | ~35% | przerwania, prawy przycisk myszy; stacje DF0 i DF1 w rdzeniu (linie sterowania CIA-B, statusy CIA-A, obrót ścieżki MFM, DMA dysku: odczyt z synchronizacją i zapis z dekodowaniem do obrazu ADF) | **dźwięku**, portu szeregowego |
-| **Denise** (obraz) | ~20% | paleta, tryby 320 i 640 | **sprite'ów**, przewijania, okna obrazu, HAM i EHB, dwóch warstw, przeplotu |
+| **Denise** (obraz) | ~55% | paleta, tryby LoRes i HiRes, okna obrazu i pobieranie (DIWSTRT/DIWSTOP, DDFSTRT/DDFSTOP), przewijanie (BPLCON1, krok 2 punkty HiRes; w HiRes działają tylko trzy niższe bity każdego półbajtu), podwójna warstwa z PF2PRI, HAM, EHB, przeplot (LACE, LOF w VPOSR), obraz 640×512 | **sprite'ów** i ich priorytetów (PF1P/PF2P w BPLCON2) |
 
 Autokonfiguracja rozszerzeń nie należy do Gary'ego: robią ją same karty, a pusta szyna odpowiada poprawnie (DiagROM widzi 0 kart).
 
@@ -31,6 +31,7 @@ Stacje DF0 i DF1 działają w module: wkładanie, wyjmowanie i zapis plików `.a
 - **Agnus, Paula, Denise:** szacunek z listy funkcji układu, nie pomiar.
 - **Blitter:** pokryty testami `AmigaBlitterTests` (kopiowanie z przesunięciem i maskami, minterm, zejście w dół, wypełnianie włączające i wyłączające, BZERO, linie we wszystkich ośmiu oktantach, SING, czas BBUSY i przerwanie, oczekiwanie Coppera na Blitter, zapis stanu). Czas trwania to szacunek w cyklach procesora, nie pomiar z układu.
 - **Stacja dyskietek:** pokryta testami `AmigaFloppyTests` (kodowanie MFM i sumy kontrolne z ręcznie policzonymi bitami, odczyt przez rejestry jak w trackdisk, zapis z powrotem do obrazu, kroki, TK0, CHNG, WPRO, RDY, indeks na FLAG, podwójny zapis DSKLEN, zapis stanu). Moduł jest pokryty testami `AmigaModuleTests`: wkładanie i wyjmowanie, zapis tylko przy zapisie lub wysunięciu, plik zmieniony na zewnątrz daje plik `.conflict-*` i nigdy nie jest nadpisywany, dwie maszyny nie piszą do jednego pliku, zły rozmiar i rozszerzenie, ochrona z atrybutu, dyski po resecie, zmianie profilu i wczytaniu stanu, nieudane wczytanie stanu bez zmian, zamknięcie przy błędzie zapisu. Model ma jedną pozycję obrotu i jeden bufor ścieżki dla wybranego napędu; ścieżka zapisana jest dekodowana do obrazu dopiero po zakończeniu zapisu.
+- **Denise:** pokryte testami `AmigaDeniseTests` i `AmigaDenisePlayfieldTests` (okna pionowe i poziome, pobieranie i liczba słów, przesunięcie (BPLCON1), podwójna warstwa z PF2PRI, HAM, EHB, przeplot z LOF, zapis i wczytanie stanu sprzed zmiany). Ręcznie niesprawdzone na prawdziwym sprzęcie ani w obrazie Kickstarta.
 - Restartowanie licznika bitów portu szeregowego 8520 przy zmianie kierunku jest odtworzone z pamięci o zachowaniu układu, bez sprawdzenia w nocie katalogowej.
 
 ## Następne kroki

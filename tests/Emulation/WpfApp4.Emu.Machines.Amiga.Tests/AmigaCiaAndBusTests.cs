@@ -267,7 +267,7 @@ public sealed class AmigaCiaAndBusTests
 
         int line = machine.Clock.Line, clock = machine.Clock.LineCycleRemainder / 2;
         Assert.InRange(line, 300, 301);
-        Assert.Equal(1, machine.Bus.ReadWordBigEndian(0xDFF004, M68kFunctionCode.SupervisorData));
+        Assert.Equal(0x8001, machine.Bus.ReadWordBigEndian(0xDFF004, M68kFunctionCode.SupervisorData)); // LOF 1 (no LACE), V8 1
         Assert.Equal(((line & 0xFF) << 8) | clock, machine.Bus.ReadWordBigEndian(0xDFF006, M68kFunctionCode.SupervisorData));
     }
 

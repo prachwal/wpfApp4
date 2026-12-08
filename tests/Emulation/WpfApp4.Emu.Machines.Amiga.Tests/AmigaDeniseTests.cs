@@ -24,6 +24,7 @@ public sealed class AmigaDeniseTests
         AmigaDenise denise = new(); byte[] chip = new byte[AmigaProfile.ChipRamBytes];
         chip[0x1000] = 0x80; chip[0x1000 + 79] = 0x01;
         denise.WriteRegister(0x100, 0x9000); denise.WriteRegister(0x182, 0x0F00);
+        denise.WriteRegister(0x092, 0x3C); denise.WriteRegister(0x094, 0xD4); // HiRes needs the HiRes fetch window
         denise.WriteRegister(0x0E0, 0); denise.WriteRegister(0x0E2, 0x1000);
         denise.RenderScanline(chip, 0);
         Assert.Equal(0xFFFF0000u, denise.Frame[0]);
@@ -47,8 +48,9 @@ public sealed class AmigaDeniseTests
     }
 
     [Fact]
-    public void SixPlaneHamOrEhbInputIsSafelyLimitedToIndexedPalette()
+    public void SixPlanesWithoutHomodOrDualPlayfieldAreExtraHalfBrightness()
     {
+        // Six planes, no HOMOD, no DBLPF: index 37 is colour 5 at half brightness (see AmigaDenisePlayfieldTests for the rest).
         AmigaDenise denise = new(); byte[] chip = new byte[AmigaProfile.ChipRamBytes];
         for (int plane = 0; plane < 6; plane++)
         {
@@ -61,6 +63,6 @@ public sealed class AmigaDeniseTests
 
         denise.RenderScanline(chip, 0);
 
-        Assert.Equal(0xFFFF0000u, denise.Frame[0]);
+        Assert.Equal(0xFF770000u, denise.Frame[0]); // 0x0F00 halved: red 7
     }
 }

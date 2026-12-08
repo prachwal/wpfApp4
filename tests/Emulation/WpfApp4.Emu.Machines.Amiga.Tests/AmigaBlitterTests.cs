@@ -536,5 +536,6 @@ public sealed class AmigaBlitterTests
     private static void RunFrames(AmigaMachine machine, int frames) =>
         machine.Machine.Run((long)AmigaProfile.FrameCycles * frames, CancellationToken.None);
 
-    private static uint Row(AmigaMachine machine, int row) => machine.Bus.Custom.Denise.Frame[row * AmigaProfile.Width];
+    // Picture row N is frame rows 2N and 2N+1 (the same colours without interlace); the first one is read here.
+    private static uint Row(AmigaMachine machine, int row) => machine.Bus.Custom.Denise.Frame[2 * row * AmigaProfile.Width];
 }
