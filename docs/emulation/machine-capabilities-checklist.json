@@ -922,6 +922,47 @@
         "IPC HLE ustawia flagę beep; brak generatora próbek IAudioStreamSource i wyjścia WinMM.",
         "Microdrive QLAY jest przesyłany jako surowe bajty bez dekodowania granic bloków, preambuł i CRC."
       ]
+    },
+    {
+      "machineId": "macintosh",
+      "displayName": "Apple Macintosh Classic",
+      "module": "WpfApp4.Modules.Macintosh",
+      "cpu": "Motorola 68000 7.8336 MHz",
+      "video": "512x342 monochrome framebuffer",
+      "audio": "RAM samples, PB7 mute; no host playback",
+      "models": [
+        "mac-128k",
+        "mac-512k",
+        "mac-plus"
+      ],
+      "mediaFormats": [
+        ".rom"
+      ],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "partial",
+        "keyboardAndCommandBar": "missing",
+        "gamepadJoystickMapping": "n/a",
+        "winMmAudioWithUserSettings": "missing",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "missing",
+        "monochromePhosphorFilter": "implemented",
+        "crtColorAdjustments": "implemented",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "partial"
+      },
+      "platformSpecificTodo": [
+        "Keyboard/text, joystick, SCC/mouse, VSYNC/CA1, IWM/floppy/media, SCSI and bootable system ROM support are absent. Audio samples are not connected to host playback/WAV. Video has no raster interrupt/overscan timing. Shared debugger addresses stop at 16 bits; Mac Plus is limited to 1 MiB RAM."
+      ]
     }
   ],
   "futureMachinesFromWpfApp": [

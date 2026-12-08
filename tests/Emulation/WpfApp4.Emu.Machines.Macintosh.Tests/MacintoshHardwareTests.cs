@@ -1,0 +1,127 @@
+using WpfApp4.Emu.Devices.Via6522;
+using WpfApp4.Emu.Machines.Macintosh;
+
+namespace WpfApp4.Emu.Machines.Macintosh.Tests;
+
+public sealed class MacintoshHardwareTests
+{
+    private static Via6522 CreateVia() => new();
+
+    [Fact]
+    public void OverlayResetVectorsAndPersistentRomAliasWork()
+    {
+        byte[] rom = new byte[64 * 1024];
+        rom[0] = 0x12; rom[1] = 0x34; rom[2] = 0x56; rom[3] = 0x78;
+        MacintoshBus bus = new(rom, 128 * 1024, CreateVia());
+        Assert.Equal(0x1234, bus.ReadWordBigEndian(0, WpfApp4.Emu.Abstractions.M68kFunctionCode.SupervisorData));
+        Assert.Equal(0x12, bus.ReadByte(MacintoshBus.RomAlias, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData));
+        bus.WriteByte(0, 0xAA, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData);
+        Assert.Equal(0x12, bus.Read(0));
+        bus.WriteByte(MacintoshBus.ViaBase + 0x600, 0x10, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData);
+        bus.WriteByte(MacintoshBus.ViaBase + 0x200, 0, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData);
+        Assert.False(bus.Overlay);
+        bus.WriteByte(0, 0xAA, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData);
+        Assert.Equal(0xAA, bus.Read(0));
+        bus.Write(0x0002_0100, 0x5A);
+        Assert.Equal(0x5A, bus.Read(0x100));
+        Assert.Equal(0x12, bus.ReadByte(MacintoshBus.RomAlias, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData));
+    }
+
+    [Fact]
+    public void CpuResetFetchesStackAndProgramVectorsFromOverlayRom()
+    {
+        byte[] rom = new byte[64 * 1024];
+        rom[3] = 0x80;
+        rom[6] = 0x80;
+        rom[7] = 0x20;
+        MacintoshMachine machine = MacintoshMachine.Create(MacintoshProfile.All[0], rom);
+        Assert.True(machine.Bus.Overlay);
+        Assert.Equal(0x00008020u, machine.Machine.Cpu.ProgramCounter);
+        machine.Bus.SetOverlay(false);
+        machine.Reset();
+        Assert.Equal(0x00008020u, machine.Machine.Cpu.ProgramCounter);
+        Assert.True(machine.Bus.Overlay);
+    }
+
+    [Fact]
+    public void ViaOnlyRespondsOnEvenByteLane()
+    {
+        Via6522 via = CreateVia();
+        MacintoshBus bus = new(new byte[64 * 1024], 128 * 1024, via);
+        bus.Write(MacintoshBus.ViaBase + 0x200 + 1, 0x10);
+        Assert.True(bus.Overlay);
+        bus.Write(MacintoshBus.ViaBase + 0x600, 0x10);
+        bus.Write(MacintoshBus.ViaBase + 0x200, 0x10);
+        Assert.True(bus.Overlay);
+        bus.Write(MacintoshBus.ViaBase + 0x200, 0);
+        Assert.False(bus.Overlay);
+    }
+
+    [Fact]
+    public void MonochromeVideoUsesMsbFirstAndAudioMuteIsPb7()
+    {
+        byte[] ram = new byte[128 * 1024];
+        int videoStart = ram.Length - 0x5900;
+        ram[videoStart] = 0xAA;
+        uint[] pixels = new uint[MacVideoAudio.Width * MacVideoAudio.Height];
+        MacVideoAudio video = new();
+        MacVideoAudio.Render(ram, alternatePage: false, pixels);
+        Assert.Equal(0xFF000000, pixels[0]);
+        Assert.Equal(0xFFFFFFFF, pixels[1]);
+        Assert.Equal(0xFF000000, pixels[2]);
+
+        int audioStart = ram.Length - 0x300;
+        ram[audioStart] = 255;
+        ram[audioStart + 1] = 0;
+        video.ExtractAudio(ram, alternatePage: false, muted: false);
+        Span<short> samples = stackalloc short[MacVideoAudio.SamplesPerFrame];
+        Assert.Equal(370, video.ReadSamples(samples));
+        Assert.Equal(32512, samples[0]);
+        Via6522 via = new();
+        via.Write(2, 0x80);
+        via.Write(0, 0x80);
+        video.ExtractAudio(ram, alternatePage: false, muted: (via.PortBOutput & 0x80) != 0);
+        Assert.Equal(370, video.ReadSamples(samples));
+        Assert.All(samples.ToArray(), sample => Assert.Equal(0, sample));
+
+        int alternateAudioStart = ram.Length - 0x5F00;
+        ram[alternateAudioStart] = 0xFE;
+        video.ExtractAudio(ram, alternatePage: true, muted: false);
+        Assert.Equal(370, video.ReadSamples(samples));
+        Assert.Equal(32256, samples[0]);
+    }
+
+    [Fact]
+    public void EffectivePa3SelectsAlternateAudioPageAndPb7MutesIt()
+    {
+        MacintoshMachine machine = MacintoshMachine.Create(MacintoshProfile.All[0], new byte[64 * 1024]);
+        int alternateAudioStart = machine.Bus.Ram.Length - 0x5F00;
+        machine.Bus.Ram[alternateAudioStart] = 0xFF;
+        machine.Via.Write(3, 0x08);
+        machine.Via.Write(1, 0x08);
+        machine.RefreshFrame();
+        Span<short> samples = stackalloc short[MacVideoAudio.SamplesPerFrame];
+        Assert.Equal(370, machine.VideoAudio.ReadSamples(samples));
+        Assert.Equal(32512, samples[0]);
+
+        machine.Via.Write(2, 0x80);
+        machine.Via.Write(0, 0x80);
+        machine.RefreshFrame();
+        Assert.Equal(370, machine.VideoAudio.ReadSamples(samples));
+        Assert.All(samples.ToArray(), sample => Assert.Equal(0, sample));
+    }
+
+    [Fact]
+    public void MachineSnapshotRestoresRamViaOverlayAndCpu()
+    {
+        MacintoshMachine machine = MacintoshMachine.Create(MacintoshProfile.All[0], new byte[64 * 1024]);
+        machine.Bus.SetOverlay(false);
+        machine.Bus.Write(0x100, 0xA5);
+        MacintoshMachineSnapshot snapshot = machine.Capture();
+        machine.Bus.Write(0x100, 0x55);
+        machine.Bus.SetOverlay(true);
+        machine.Restore(snapshot);
+        Assert.False(machine.Bus.Overlay);
+        Assert.Equal(0xA5, machine.Bus.Read(0x100));
+    }
+}

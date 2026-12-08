@@ -3017,4 +3017,13 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="SinclairQl_EjectMdv" xml:space="preserve"><value>Wysuń</value></data>
   <data name="SinclairQl_MicrodriveFilter" xml:space="preserve"><value>Obrazy Microdrive QLAY (*.mdv)|*.mdv</value></data>
   <data name="SinclairQl_MicrodriveInserted" xml:space="preserve"><value>Włożono cartridge Microdrive: {0}</value></data>
+  <data name="Nav_Macintosh" xml:space="preserve"><value>Macintosh Classic</value></data>
+  <data name="Macintosh_InputLabel" xml:space="preserve"><value>Klawiatura (niezaimplementowana)</value></data>
+  <data name="Macintosh_FirmwareHeader" xml:space="preserve"><value>Lokalny firmware</value></data>
+  <data name="Macintosh_RomReady" xml:space="preserve"><value>Wczytano lokalny ROM.</value></data>
+  <data name="Macintosh_RomMissing" xml:space="preserve"><value>Nie znaleziono ROM-u w roms/macintosh. Maszyna używa pustego ROM-u.</value></data>
+  <data name="Macintosh_Limitations" xml:space="preserve"><value>Obecne MVP: overlay ROM, RAM, VIA, monochromatyczna pamięć obrazu i próbki audio z RAM. Klawiatura, SCC, dysk/IWM, SCSI i zgodność z ROM-em systemowym nie są zaimplementowane.</value></data>
+  <data name="Macintosh_Profile_128K" xml:space="preserve"><value>Macintosh 128K</value></data>
+  <data name="Macintosh_Profile_512K" xml:space="preserve"><value>Macintosh 512K</value></data>
+  <data name="Macintosh_Profile_Plus" xml:space="preserve"><value>Macintosh Plus (1 MiB RAM)</value></data>
 </root>

@@ -1,0 +1,76 @@
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Cpu.M68000;
+using WpfApp4.Emu.Devices.Via6522;
+using WpfApp4.Emu.Runtime;
+
+namespace WpfApp4.Emu.Machines.Macintosh;
+
+/// <summary>Macintosh Classic hardware MVP: CPU, ROM overlay, RAM, VIA 6522 and memory-mapped video/audio.</summary>
+public sealed class MacintoshMachine : IMachineFrameDisplay
+{
+    private readonly uint[] _frame = new uint[MacVideoAudio.Width * MacVideoAudio.Height];
+    private long _frameVersion;
+    private long _frameCycles;
+    private readonly MacViaClock _viaClock;
+
+    private MacintoshMachine(Machine machine, MacintoshBus bus, Via6522 via, MacViaClock viaClock, MacVideoAudio videoAudio)
+    { Machine = machine; Bus = bus; Via = via; _viaClock = viaClock; VideoAudio = videoAudio; }
+    public Machine Machine { get; }
+    public MacintoshBus Bus { get; }
+    public Via6522 Via { get; }
+    public MacVideoAudio VideoAudio { get; }
+    public long FrameVersion => _frameVersion;
+    public ReadOnlySpan<byte> TextCells => ReadOnlySpan<byte>.Empty;
+    public int Columns => 0;
+    public int Rows => 0;
+    public (int Width, int Height) FrameSize => (MacVideoAudio.Width, MacVideoAudio.Height);
+
+    public static MacintoshMachine Create(MacintoshProfile profile, byte[] rom)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        ArgumentNullException.ThrowIfNull(rom);
+        if (rom.Length != profile.RomBytes) throw new ArgumentException("ROM length does not match Macintosh profile.", nameof(rom));
+        Via6522 via = new();
+        MacintoshBus bus = new(rom, profile.RamBytes, via);
+        Cpu68000 cpu = new(bus);
+        MacViaClock viaClock = new(via);
+        Machine machine = new(cpu, bus, [viaClock], new MachineTiming(MacintoshProfile.CpuClockHz));
+        MacintoshMachine result = new(machine, bus, via, viaClock, new MacVideoAudio());
+        MacVideoAudio.Render(bus.Ram, false, result._frame);
+        return result;
+    }
+
+    public void AdvanceFrame(CancellationToken cancellationToken = default)
+    {
+        const long cyclesPerFrame = 130_240; // nominal 60.15 Hz frame at 7.8336 MHz
+        _ = Machine.Run(cyclesPerFrame, cancellationToken);
+        _frameCycles += cyclesPerFrame;
+        RefreshFrame();
+    }
+
+    public void RefreshFrame()
+    {
+        MacVideoAudio.Render(Bus.Ram, (Bus.EffectivePortA & 0x40) != 0, _frame);
+        VideoAudio.ExtractAudio(Bus.Ram, (Bus.EffectivePortA & 0x08) != 0, (Via.PortBOutput & 0x80) != 0);
+    }
+
+    public long CopyFrameTo(Span<uint> argb)
+    {
+        if (argb.Length != _frame.Length) throw new ArgumentException("Buffer must be 512x342 pixels.", nameof(argb));
+        _frame.CopyTo(argb);
+        return ++_frameVersion;
+    }
+
+    public MacintoshMachineSnapshot Capture()
+    {
+        (int read, int count) = VideoAudio.AudioPosition;
+        return new(Machine.Cpu.Capture(), Bus.Ram.ToArray(), Via.CaptureState(), Bus.Overlay, _frameCycles, _viaClock.CpuRemainder, (uint[])_frame.Clone(), VideoAudio.CaptureAudio(), read, count);
+    }
+    public void Restore(MacintoshMachineSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (snapshot.Ram.Length != Bus.Ram.Length || snapshot.Frame.Length != _frame.Length || snapshot.Audio.Length != MacVideoAudio.SamplesPerFrame) throw new ArgumentException("Invalid Macintosh snapshot.", nameof(snapshot));
+        Machine.Cpu.Restore(snapshot.Cpu); snapshot.Ram.CopyTo(Bus.Ram, 0); Via.RestoreState(snapshot.Via); _viaClock.RestoreRemainder(snapshot.ViaClockRemainder); _frameCycles = snapshot.FrameCycles; snapshot.Frame.CopyTo(_frame, 0); VideoAudio.RestoreAudio(snapshot.Audio, snapshot.AudioRead, snapshot.AudioCount); Bus.SetOverlay(snapshot.Overlay);
+    }
+    public void Reset() { Bus.Reset(); Machine.Reset(); Bus.Reset(); _frameCycles = 0; }
+}
