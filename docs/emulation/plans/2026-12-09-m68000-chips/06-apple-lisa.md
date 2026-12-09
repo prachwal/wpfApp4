@@ -25,8 +25,11 @@ Mikrokontroler COPS421 po drugiej stronie VIA klawiatury (HLE, bez emulacji jego
 
 ## L2. Obraz i głośnik
 
-- [ ] Tabela: czas ramki i wygaszania, rejestr statusu, kontrast, głośnik (rejestr przesuwny VIA, głośność).
-- [ ] Testy przerwania pionowego i tonu; `IAudioStreamSource`.
+- [x] Część tabeli źródłowej i testy: `$E018` resetuje maskę IRQ pionowego, `$E01A` ją ustawia; zmiana maski nie potwierdza oczekującego IRQ.
+- [ ] Tabela: faza rastra i wygaszania, status `$F800`, kontrast oraz głośnik (rejestr przesuwny VIA i regulacja głośności).
+- [ ] Testy pełnego statusu/przerwania pionowego i tonu; `IAudioStreamSource`.
+
+Podręcznik z 1983 r. opisuje reset/set maski przerwania, ale bieżąca emulacja nie odtwarza jeszcze fazy rastra ani 90-mikrosekundowego stanu retrace. Status `$F800` i jego pozostałe bity pozostają do implementacji po potwierdzeniu pełnej tabeli.
 
 ## L3. Stacja dyskietek
 
