@@ -43,6 +43,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     private AmigaMachine _machine;
     private byte[] _rom;
     private bool _hasRom;
+    private long _queuedMouseX, _queuedMouseY;
     private readonly WavStreamRecorder _wavRecorder = new();
     private long _frameVersion;
     public SerialSocket SerialSocket { get; } = new();
@@ -139,13 +140,14 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
         return true;
     }
     public void PowerCycle() { lock (_sync) Rebuild(); }
-    public void Reset() { lock (_sync) { _machine.Reset(); TotalCycles = 0; BreakpointHit = false; _frameVersion++; } }
+    public void Reset() { lock (_sync) { _machine.Reset(); _queuedMouseX = _queuedMouseY = 0; TotalCycles = 0; BreakpointHit = false; _frameVersion++; } }
     public bool StepFrame()
     {
         lock (_sync)
         {
             ServeSerialUnsafe();
             if (!_hasRom) return false;
+            ApplyQueuedMouseMotionUnsafe();
             BreakpointHit = false; long cycles = 0;
             while (cycles < AmigaProfile.FrameCycles)
             {
@@ -194,10 +196,19 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     {
         lock (_sync)
         {
-            _machine.Bus.Custom.MoveMouse(deltaX, deltaY);
+            _queuedMouseX += deltaX;
+            _queuedMouseY += deltaY;
             _machine.Bus.SetMouseButtons(leftButton, rightButton);
             return _hasRom;
         }
+    }
+    private void ApplyQueuedMouseMotionUnsafe()
+    {
+        int dx = (int)Math.Clamp(_queuedMouseX, -127, 127);
+        int dy = (int)Math.Clamp(_queuedMouseY, -127, 127);
+        _queuedMouseX -= dx;
+        _queuedMouseY -= dy;
+        _machine.Bus.Custom.MoveMouse(dx, dy);
     }
     public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire)
     {
@@ -292,7 +303,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
                 for (int drive = 0; drive < Drives; drive++)
                     if (changed[drive]) machine.Bus.Floppy.MarkChanged(drive); // the guest sees a disk change
 
-                _profile = profile; _rom = rom; _hasRom = hasRom; _machine = machine; _disks = next;
+                _profile = profile; _rom = rom; _hasRom = hasRom; _machine = machine; _disks = next; _queuedMouseX = _queuedMouseY = 0;
                 TotalCycles = state.TotalCycles; BreakpointHit = false; _frameVersion++;
                 committed = true;
             }
@@ -419,7 +430,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
         AmigaFloppy from = _machine.Bus.Floppy, to = machine.Bus.Floppy;
         for (int drive = 0; drive < Drives; drive++)
             if (_disks[drive].Path is not null) to.Insert(drive, from.Image(drive)!, !_disks[drive].Writable, from.IsDirty(drive));
-        _rom = rom; _hasRom = hasRom; _machine = machine; TotalCycles = 0; BreakpointHit = false; _frameVersion++;
+        _rom = rom; _hasRom = hasRom; _machine = machine; _queuedMouseX = _queuedMouseY = 0; TotalCycles = 0; BreakpointHit = false; _frameVersion++;
     }
 
     private void ClaimStateDisk(int drive, AmigaDiskSave disk, bool writable)

@@ -103,21 +103,69 @@ public sealed class AmigaModuleTests
     [Fact]
     public void HostMouseAndButtonsReachThePort1Mouse()
     {
-        AmigaEmulatorSession session = new(new StubLocalization(), () => null);
-        using AmigaViewModel viewModel = new(session, new StubSettings(), new StubLocalization());
+        string romPath = CreateLoopingRom();
+        try
+        {
+            using AmigaEmulatorSession session = new(new StubLocalization(), () => romPath);
+            using AmigaViewModel viewModel = new(session, new StubSettings(), new StubLocalization());
 
-        viewModel.HostMouseMove(2.5, 1.5); // one count per frame pixel: X 2, Y 1, both halves are kept
-        viewModel.HostMouseMove(0.5, 0);   // the kept half of X completes a count: X 3
-        viewModel.HostMouseButtons(true, true);
+            viewModel.HostMouseMove(2.5, 1.5); // one count per frame pixel: X 2, Y 1, both halves are kept
+            viewModel.HostMouseMove(0.5, 0);   // the kept half of X completes a count: X 3
+            viewModel.HostMouseButtons(true, true);
+            Assert.Equal(0, MouseCounter(session)); // movement waits for the next emulated frame
 
+            _ = session.StepFrame();
+            using JsonDocument state = JsonDocument.Parse(session.SaveState());
+            JsonElement bus = state.RootElement.GetProperty("Machine").GetProperty("Bus");
+            Assert.Equal((1 << 8) | 3, bus.GetProperty("Custom").GetProperty("Mouse").GetInt32()); // X 3, Y 1
+            Assert.Equal(0xBF, bus.GetProperty("CiaA").GetProperty("InputA").GetInt32());
+
+            viewModel.HostMouseMove(0, 0.5); // the kept half of Y completes a count: Y 2
+            _ = session.StepFrame();
+            Assert.Equal((2 << 8) | 3, MouseCounter(session));
+        }
+        finally { File.Delete(romPath); }
+    }
+
+    [Theory]
+    [InlineData(300, 127, 254, 44)]
+    [InlineData(-300, 129, 2, 212)]
+    public void LargeHostMouseMotionIsDrainedInSignedSevenBitChunksPerFrame(int motion, int first, int second, int third)
+    {
+        string romPath = CreateLoopingRom();
+        try
+        {
+            using AmigaEmulatorSession session = new(new StubLocalization(), () => romPath);
+            using AmigaViewModel viewModel = new(session, new StubSettings(), new StubLocalization());
+            viewModel.HostMouseMove(motion, 0);
+
+            Assert.Equal(0, MouseCounter(session));
+            _ = session.StepFrame();
+            Assert.Equal(first, MouseCounter(session));
+            _ = session.StepFrame();
+            Assert.Equal(second, MouseCounter(session));
+            _ = session.StepFrame();
+            Assert.Equal(third, MouseCounter(session));
+        }
+        finally { File.Delete(romPath); }
+    }
+
+    private static int MouseCounter(AmigaEmulatorSession session)
+    {
         using JsonDocument state = JsonDocument.Parse(session.SaveState());
-        JsonElement bus = state.RootElement.GetProperty("Machine").GetProperty("Bus");
-        Assert.Equal((1 << 8) | 3, bus.GetProperty("Custom").GetProperty("Mouse").GetInt32()); // X 3, Y 1
+        return state.RootElement.GetProperty("Machine").GetProperty("Bus").GetProperty("Custom").GetProperty("Mouse").GetInt32();
+    }
 
-        viewModel.HostMouseMove(0, 0.5); // the kept half of Y completes a count: Y 2
-        using JsonDocument later = JsonDocument.Parse(session.SaveState());
-        Assert.Equal((2 << 8) | 3, later.RootElement.GetProperty("Machine").GetProperty("Bus").GetProperty("Custom").GetProperty("Mouse").GetInt32());
-        Assert.Equal(0xBF, bus.GetProperty("CiaA").GetProperty("InputA").GetInt32());
+    private static string CreateLoopingRom()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"amiga-{Guid.NewGuid():N}.rom");
+        byte[] rom = new byte[256 * 1024];
+        byte[] vectors = [0x00, 0x07, 0xFF, 0xFC, 0x00, 0xFC, 0x00, 0x08];
+        vectors.CopyTo(rom, 0);
+        rom[8] = 0x4E; rom[9] = 0x71;
+        rom[10] = 0x60; rom[11] = 0xFE;
+        File.WriteAllBytes(path, rom);
+        return path;
     }
 
     [Fact]
