@@ -93,6 +93,12 @@ public sealed class Scc8530 : IDevice
         if ((state.WriteRegisters[5] & TransmitterEnable) != 0) TransmitBuffered(channel, state);
     }
 
+    public bool CanReceive(int channel)
+    {
+        Channel state = GetChannel(channel);
+        return (state.WriteRegisters[3] & ReceiverEnable) != 0 && !state.ReceiveFull;
+    }
+
     /// <summary>Sets the sampled DCD input level. A change may latch external/status interrupt state.</summary>
     public void SetDcd(int channel, bool level)
     {

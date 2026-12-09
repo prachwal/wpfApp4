@@ -24,6 +24,7 @@ public sealed class MacintoshEmulatorSession : IRasterMachineSession, IWavRecord
     private bool _hasRom;
     private long _frameVersion;
     private readonly WavStreamRecorder _wavRecorder = new();
+    private readonly MacintoshSccSerialPort _serialPort = new();
 
     public MacintoshEmulatorSession(ILocalizationService localization) : this(localization, FindLocalRom) { }
 
@@ -43,6 +44,7 @@ public sealed class MacintoshEmulatorSession : IRasterMachineSession, IWavRecord
     public uint MaximumDebugAddress => MacintoshBus.AddressMask;
     public int SampleRate => MacVideoAudio.AudioSampleRate;
     public bool HasAudioStream => true;
+    public SerialSocket SerialSocket { get; } = new();
     public bool IsRecordingWav => _wavRecorder.IsRecording;
     public int ReadSamples(Span<short> destination)
     {
@@ -55,7 +57,7 @@ public sealed class MacintoshEmulatorSession : IRasterMachineSession, IWavRecord
     }
     public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, SampleRate);
     public string? StopWavRecording() => _wavRecorder.Stop();
-    public void Dispose() => _wavRecorder.Dispose();
+    public void Dispose() { ResetSerialTransportUnsafe(); _serialPort.Dispose(); _wavRecorder.Dispose(); }
     public long TotalCycles { get; private set; }
     public bool BreakpointHit { get; private set; }
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
@@ -67,14 +69,15 @@ public sealed class MacintoshEmulatorSession : IRasterMachineSession, IWavRecord
     {
         MacintoshProfile? profile = MacintoshProfile.All.FirstOrDefault(candidate => candidate.Id.Equals(profileId, StringComparison.OrdinalIgnoreCase));
         if (profile is null) return false;
-        lock (_sync) { _profile = profile; _machine = CreateMachine(profile, out _hasRom); TotalCycles = 0; BreakpointHit = false; _frameVersion++; return true; }
+        lock (_sync) { ResetSerialTransportUnsafe(); _profile = profile; _machine = CreateMachine(profile, out _hasRom); TotalCycles = 0; BreakpointHit = false; _frameVersion++; return true; }
     }
-    public void PowerCycle() { lock (_sync) { _machine = CreateMachine(_profile, out _hasRom); TotalCycles = 0; BreakpointHit = false; _frameVersion++; } }
-    public void Reset() { lock (_sync) { _machine.Reset(); _machine.RefreshFrame(); TotalCycles = 0; BreakpointHit = false; _frameVersion++; } }
+    public void PowerCycle() { lock (_sync) { ResetSerialTransportUnsafe(); _machine = CreateMachine(_profile, out _hasRom); TotalCycles = 0; BreakpointHit = false; _frameVersion++; } }
+    public void Reset() { lock (_sync) { ResetSerialTransportUnsafe(); _machine.Reset(); _machine.RefreshFrame(); TotalCycles = 0; BreakpointHit = false; _frameVersion++; } }
     public bool StepFrame()
     {
         lock (_sync)
         {
+            ServeSerialUnsafe();
             BreakpointHit = false;
             const long frameBudget = MacintoshProfile.CpuClockHz / 60;
             long cycles = 0;
@@ -98,7 +101,7 @@ public sealed class MacintoshEmulatorSession : IRasterMachineSession, IWavRecord
             return BreakpointHit;
         }
     }
-    public void StepInstruction() { lock (_sync) { long step = _machine.Machine.RunInstruction(); TotalCycles += step; _machine.Mouse.Advance(step); _machine.RefreshFrame(); _frameVersion++; } }
+    public void StepInstruction() { lock (_sync) { ServeSerialUnsafe(); long step = _machine.Machine.RunInstruction(); TotalCycles += step; _machine.Mouse.Advance(step); _machine.RefreshFrame(); _frameVersion++; } }
     public bool TypeText(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -127,7 +130,7 @@ public sealed class MacintoshEmulatorSession : IRasterMachineSession, IWavRecord
         if (state is not { Version: SaveStateVersion, Machine: not null } || profile is null || state.TotalCycles < 0) throw new InvalidDataException("Not a Macintosh save state.");
         MacintoshMachine machine = CreateMachine(profile, out bool hasRom);
         machine.Restore(state.Machine);
-        lock (_sync) { _profile = profile; _machine = machine; _hasRom = hasRom; TotalCycles = state.TotalCycles; BreakpointHit = false; _frameVersion++; }
+        lock (_sync) { ResetSerialTransportUnsafe(); _profile = profile; _machine = machine; _hasRom = hasRom; TotalCycles = state.TotalCycles; BreakpointHit = false; _frameVersion++; }
     }
     public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
     {
@@ -155,6 +158,27 @@ public sealed class MacintoshEmulatorSession : IRasterMachineSession, IWavRecord
         hasRom = TryReadRom(profile, out byte[]? bytes);
         byte[] rom = hasRom ? bytes! : new byte[profile.RomBytes];
         return MacintoshMachine.Create(profile, rom);
+    }
+    internal MacintoshMachine Machine { get { lock (_sync) return _machine; } }
+    private void ServeSerialUnsafe()
+    {
+        if (SerialSocket.Link?.AttachedId is null)
+        {
+            SerialSocket.Serve((object?)null, _ => static () => { }, _ => false);
+            _serialPort.Unbind();
+            return;
+        }
+        _serialPort.Bind(_machine);
+        _serialPort.WirePlug = SerialSocket.Link.AttachedPeripheral<ISerialWirePlug>() is not null;
+        SerialSocket.Serve(_serialPort,
+            receive => { _serialPort.FarReceived += receive; return () => _serialPort.FarReceived -= receive; },
+            _serialPort.TrySendToComputer);
+        _serialPort.PumpReceiveQueue();
+    }
+    private void ResetSerialTransportUnsafe()
+    {
+        SerialSocket.Serve((object?)null, _ => static () => { }, _ => false);
+        _serialPort.Unbind();
     }
     public bool HasRom { get { lock (_sync) return _hasRom; } }
     private bool TryReadRom(MacintoshProfile profile, out byte[]? bytes)

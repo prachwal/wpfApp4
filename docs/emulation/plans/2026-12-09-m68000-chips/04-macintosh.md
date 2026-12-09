@@ -42,8 +42,8 @@ kierunek na PB5; przycisk PB3 (0 = wciśnięty).
 
 - [x] Bazowa ścieżka SCC: rejestry kanałów A/B mają źródłowo potwierdzone adresy i lane; testy bez ROM-u sprawdzają
   odczyt/zapis, autowektor IPL2 oraz reset i snapshot.
-- [ ] Port szeregowy SCC podłączony do wspólnego `SerialPortViewModel`/panelu; obecny etap udostępnia tylko układ i
-  rejestry, bez transportu hosta.
+- [x] SCC kanał A (modem) podłączony do wspólnego `SerialPortViewModel`/panelu. Test bez ROM-u pokrywa TX/RX i
+  zatrzymanie odbioru przy pełnym rejestrze danych SCC. Transport jest bajtowy; baud/frame/parity timing i odbiór ROM/System pozostają otwarte.
 - [x] Mysz: SCC DCD A/B i VIA PB4/PB5 podają źródłowo potwierdzone kwadratury; PB3 jest aktywnym nisko przyciskiem.
   Testy bez ROM-u pokrywają cztery kierunki, zbocza/poziomy, IRQ, stan przycisku i snapshot. Ruch hosta jest dawkowany
   jednym zboczem na 8 000 cykli CPU (jawny HLE limit, nie timing z Apple); `IHostMouseSink` jest podpięty do ekranu.

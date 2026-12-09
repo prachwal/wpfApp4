@@ -24,6 +24,13 @@ public sealed class MacintoshMachine : IMachineFrameDisplay
     public MacKeyboard Keyboard { get; }
     public MacMouse Mouse { get; }
     public MacVideoAudio VideoAudio { get; }
+    public bool TryReceiveSccByte(int channel, byte value)
+    {
+        if (!Scc.CanReceive(channel)) return false;
+        Scc.Receive(channel, value);
+        Bus.UpdateInterrupt();
+        return true;
+    }
     public long FrameVersion => _frameVersion;
     public ReadOnlySpan<byte> TextCells => ReadOnlySpan<byte>.Empty;
     public int Columns => 0;

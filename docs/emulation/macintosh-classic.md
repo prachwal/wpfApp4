@@ -23,7 +23,10 @@ ROM-y nie są częścią repozytorium. Bez właściwego pliku emulator tworzy pu
 - Klawiatura HLE jest podłączona do VIA SR: CB1 ma okresy zboczy 330/400 µs, a dane idą przez CB2; szerokość impulsu i setup/hold danych nie są modelowane. Obsługiwane komendy to Inquiry `$10`, Instant `$14`, Model `$16` i Test `$36`; brak zdarzeń zwraca `$7B`, Test `$7D`. Model zwraca `$09` dla M0110 w profilach 128K/512K oraz `$0B` dla M0110A w profilu Plus; wartości identyfikatorów pochodzą ze źródła wtórnego. `send_text` kolejkowuje key-down/key-up dla podstawowego zestawu ASCII z klawiatury 128K; wielkie litery wysyłają Shift. Testy potwierdzają MSB-first na liniach, ale wspólny VIA przesuwa wejściowy SR w prawo, więc surowy odczyt SR ma kolejność bitów odwrotną do bajtu na przewodzie; interpretacja tego przez firmware nie jest potwierdzona. Źródła: [specyfikacja klawiatury Apple, §5.1–5.8](https://mirrors.apple2.org.za/www.bitsavers.org/pdf/apple/mac/prototypes/1983_Twiggy/Macintosh_Keyboard_Specification_Nov83.pdf#page=4), [Guide to Macintosh Family Hardware, rozdz. 7](https://vintageapple.org/inside_o/pdf/Guide_to_Macintosh_Family_Hardware_2nd_Edition_1990.pdf#page=321), [TMK: Apple M0110 Keyboard Protocol](https://github.com/tmk/tmk_keyboard/wiki/Apple-M0110-Keyboard-Protocol).
 - Snapshot obejmuje CPU, RAM, VIA, SCC, RTC/PRAM, klawiaturę, kolejkę/fazę myszy, resztę dzielnika `/10`, framebuffer i bufor audio. RTC/PRAM zachowuje stan po resecie emulatora.
 - SCC 8530 ma źródłowo potwierdzone mapowanie rejestrów w magistrali (`$9FFFF8` odczyt, `$BFFFF9` zapis), oba kanały,
-  autowektor poziomu 2, reset i snapshot. Hostowy port szeregowy pozostaje niepodłączony. Mysz HLE łączy SCC DCD_A/B
+  autowektor poziomu 2, reset i snapshot. Hostowy panel szeregowy udostępnia kanał A (modem) jako transport bajtowy;
+  odbiór ma ograniczoną kolejkę z backpressure. Nie ma jeszcze taktowania baud/framing/parity ani akceptacji z ROM-em/Systemem.
+  Źródło mapowania A=modem, B=drukarka i zegara SCC 3,672 MHz: [Apple Macintosh Technical Information, sekcja THE SCC, pp.12,15](https://mirrors.apple2.org.za/ftp.apple.asimov.net/documentation/macintosh/Mac%20Hardware%20Info%20-%20Mac%20128K.pdf#page=13).
+  Mysz HLE łączy SCC DCD_A/B
   z VIA PB4/PB5 i używa PB3 jako aktywnego nisko przycisku; ruch z hosta przechodzi przez `IHostMouseSink` i jest
   dawkowany jednym zboczem na 8 000 cykli CPU. Częstotliwość jest ogranicznikiem HLE, bo źródło opisuje fazę, ale nie
   wyznacza emulowanego tempa impulsów.
@@ -35,7 +38,7 @@ ROM-y nie są częścią repozytorium. Bez właściwego pliku emulator tworzy pu
 ## Ograniczenia
 
 - Nie potwierdzono działania HLE z ROM-em/Systemem: lokalnych ROM-ów brak. `send_text` przyjmuje wyłącznie obsługiwane ASCII; pozostałe znaki zwracają `false`. Testy sprawdzają linie CB1/CB2, surowy SR i kwadraturę myszy bez firmware.
-- Hostowy port szeregowy, IWM/stacja dyskietek i SCSI NCR 5380 nie są podłączone. Brak obsługi `.dsk`/`.img`, `emulator_media` i obrazów startowych.
+- SCC kanał B nie jest podłączony do osobnego urządzenia hosta; kolejka bajtów kanału A jest czyszczona przy resecie, zmianie profilu, odtworzeniu stanu i odłączeniu. Brak IWM/stacji dyskietek i SCSI NCR 5380, `.dsk`/`.img`, `emulator_media` i obrazów startowych.
 - VIA pozostaje częściowa: kształt i polaryzacja elektryczna 1SEC nadal są uproszczone (M1); test register jest zapisywany jako no-op. Nie deklarujemy odbioru systemowego bez ROM-u.
 - Host odtwarza ostatnie próbki na granicy klatki; nie emuluje dokładnej fazy 44,9 µs odczytu ani analogowej charakterystyki wzmacniacza. WAV nagrywa próbki odebrane z tego strumienia, więc wymaga odczytu audio przez hosta lub wywołanie sesji.
 - Testy sprawdzają wektory resetu, alias ROM, overlay sterowany DDRA/ORA, RAM mirroring, byte lane VIA/SCC, RTC/PRAM serial (w tym extended Plus), sekundy, ochronę zapisu, reset i snapshot, render 1-bitowy, PA0–PA3/PB7 audio, PB6/HBlank, CA1/VBlank, SCC IPL2 oraz nagłówek WAV 22 254 Hz. ROM boot test nie jest dostępny bez lokalnego firmware; nie deklarujemy zgodności systemowej.

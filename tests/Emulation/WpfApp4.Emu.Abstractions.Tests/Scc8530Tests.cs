@@ -90,6 +90,21 @@ public sealed class Scc8530Tests
         Assert.Equal(0, ReadRegister(restored, 1, 0) & 0x01);
     }
 
+    [Fact]
+    public void CanReceiveTracksEnableAndReceiveBufferAvailability()
+    {
+        Scc8530 scc = new();
+        Assert.False(scc.CanReceive(0));
+
+        WriteRegister(scc, 0, 3, 0x01);
+        Assert.True(scc.CanReceive(0));
+
+        scc.Receive(0, 0x41);
+        Assert.False(scc.CanReceive(0));
+        Assert.Equal(0x41, scc.ReadData(0));
+        Assert.True(scc.CanReceive(0));
+    }
+
     private static Scc8530 CreateDcdInterruptScc()
     {
         Scc8530 scc = new();

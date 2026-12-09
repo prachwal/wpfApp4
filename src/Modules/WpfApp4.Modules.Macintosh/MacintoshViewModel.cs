@@ -5,15 +5,21 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.Macintosh;
 
-public sealed partial class MacintoshViewModel : RasterMachineViewModel
+public sealed partial class MacintoshViewModel : RasterMachineViewModel, IEmulatorSerialHost
 {
     private readonly MacintoshEmulatorSession _session;
     private readonly WinMmPcmPlayer _audioPlayer;
+    public SerialPortViewModel Serial { get; }
+    IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
 
-    public MacintoshViewModel(MacintoshEmulatorSession session, IUserSettingsService settings, ILocalizationService localization)
+    public MacintoshViewModel(MacintoshEmulatorSession session, IUserSettingsService settings, ILocalizationService localization,
+        IEnumerable<ISerialPeripheralFactory>? serialDevices = null)
         : base(session, settings, localization, "macintosh", "Nav_Macintosh", "000000")
     {
         _session = session;
+        SerialLink serialLink = new(serialDevices ?? []);
+        session.SerialSocket.Link = serialLink;
+        Serial = new SerialPortViewModel(serialLink, localization, () => true);
         _audioPlayer = new WinMmPcmPlayer(session.ReadSamples, session.SampleRate, "Macintosh-Audio");
         settings.SettingsChanged += (_, current) => _audioPlayer.UpdateSettings(current.AudioDeviceId, current.AudioVolumePercent, current.AudioMuted);
         _audioPlayer.UpdateSettings(settings.Current.AudioDeviceId, settings.Current.AudioVolumePercent, settings.Current.AudioMuted);
@@ -27,4 +33,5 @@ public sealed partial class MacintoshViewModel : RasterMachineViewModel
     protected override void StartAudio() => _audioPlayer.Start();
     protected override void StopAudio() => _audioPlayer.Stop();
     protected override void SetAudioPaused(bool paused) => _audioPlayer.SetPaused(paused);
+    protected override void OnDisposing() { Serial.Dispose(); _audioPlayer.Dispose(); base.OnDisposing(); }
 }
