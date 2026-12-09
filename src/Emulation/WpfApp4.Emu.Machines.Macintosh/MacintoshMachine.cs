@@ -70,7 +70,7 @@ public sealed class MacintoshMachine : IMachineFrameDisplay
     public void RefreshFrame()
     {
         MacVideoAudio.Render(Bus.Ram, (Bus.EffectivePortA & 0x40) != 0, _frame);
-        VideoAudio.ExtractAudio(Bus.Ram, (Bus.EffectivePortA & 0x08) != 0, (Via.PortBOutput & 0x80) != 0);
+        VideoAudio.ExtractAudio(Bus.Ram, (Bus.EffectivePortA & 0x08) != 0, (Via.PortBOutput & 0x80) != 0, Bus.EffectivePortA & 0x07);
     }
 
     public long CopyFrameTo(Span<uint> argb)

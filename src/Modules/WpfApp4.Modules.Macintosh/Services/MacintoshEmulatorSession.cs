@@ -11,7 +11,7 @@ namespace WpfApp4.Modules.Macintosh.Services;
 public sealed record MacintoshSaveState(int Version, string ProfileId, long TotalCycles, MacintoshMachineSnapshot Machine);
 
 /// <summary>Scoped host session for the tested Macintosh overlay/VIA/monochrome video MVP.</summary>
-public sealed class MacintoshEmulatorSession : IRasterMachineSession
+public sealed class MacintoshEmulatorSession : IRasterMachineSession, IWavRecordingSession, IAudioStreamAvailability, IDisposable
 {
     private const int SaveStateVersion = 1;
     private const int MaxStateBytes = 8 * 1024 * 1024;
@@ -23,6 +23,7 @@ public sealed class MacintoshEmulatorSession : IRasterMachineSession
     private MacintoshMachine _machine;
     private bool _hasRom;
     private long _frameVersion;
+    private readonly WavStreamRecorder _wavRecorder = new();
 
     public MacintoshEmulatorSession(ILocalizationService localization) : this(localization, FindLocalRom) { }
 
@@ -40,6 +41,21 @@ public sealed class MacintoshEmulatorSession : IRasterMachineSession
     public int ClockHz => MacintoshProfile.CpuClockHz;
     public string CpuArchitecture => "Motorola 68000";
     public uint MaximumDebugAddress => MacintoshBus.AddressMask;
+    public int SampleRate => MacVideoAudio.AudioSampleRate;
+    public bool HasAudioStream => true;
+    public bool IsRecordingWav => _wavRecorder.IsRecording;
+    public int ReadSamples(Span<short> destination)
+    {
+        lock (_sync)
+        {
+            int read = _machine.VideoAudio.ReadSamples(destination);
+            if (read > 0 && _wavRecorder.IsRecording) _wavRecorder.WriteSamples(destination[..read]);
+            return read;
+        }
+    }
+    public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, SampleRate);
+    public string? StopWavRecording() => _wavRecorder.Stop();
+    public void Dispose() => _wavRecorder.Dispose();
     public long TotalCycles { get; private set; }
     public bool BreakpointHit { get; private set; }
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }

@@ -511,18 +511,43 @@ public sealed class MacintoshHardwareTests
         MacintoshMachine machine = MacintoshMachine.Create(MacintoshProfile.All[0], new byte[64 * 1024]);
         int alternateAudioStart = machine.Bus.Ram.Length - 0x5F00;
         machine.Bus.Ram[alternateAudioStart] = 0xFF;
-        machine.Via.Write(3, 0x08);
-        machine.Via.Write(1, 0x08);
+        machine.Via.Write(3, 0x0F);
+        machine.Via.Write(1, 0x0B);
         machine.RefreshFrame();
         Span<short> samples = stackalloc short[MacVideoAudio.SamplesPerFrame];
         Assert.Equal(370, machine.VideoAudio.ReadSamples(samples));
-        Assert.Equal(32512, samples[0]);
+        Assert.Equal(13_933, samples[0]);
+
+        machine.Via.Write(1, 0x0F);
+        machine.RefreshFrame();
+        Assert.Equal(370, machine.VideoAudio.ReadSamples(samples));
+        Assert.Equal(32_512, samples[0]);
 
         machine.Via.Write(2, 0x80);
         machine.Via.Write(0, 0x80);
         machine.RefreshFrame();
         Assert.Equal(370, machine.VideoAudio.ReadSamples(samples));
         Assert.All(samples.ToArray(), sample => Assert.Equal(0, sample));
+    }
+
+    [Fact]
+    public void ViaVolumeBitsScaleSamplesAcrossEightLevels()
+    {
+        byte[] ram = new byte[128 * 1024];
+        int audioStart = ram.Length - 0x300;
+        ram[audioStart] = 255;
+        MacVideoAudio audio = new();
+        Span<short> samples = stackalloc short[MacVideoAudio.SamplesPerFrame];
+
+        audio.ExtractAudio(ram, alternatePage: false, muted: false, volume: 0);
+        Assert.Equal(370, audio.ReadSamples(samples));
+        Assert.Equal(0, samples[0]);
+        audio.ExtractAudio(ram, alternatePage: false, muted: false, volume: 3);
+        Assert.Equal(370, audio.ReadSamples(samples));
+        Assert.Equal(13_933, samples[0]);
+        audio.ExtractAudio(ram, alternatePage: false, muted: false, volume: 7);
+        Assert.Equal(370, audio.ReadSamples(samples));
+        Assert.Equal(32_512, samples[0]);
     }
 
     [Fact]

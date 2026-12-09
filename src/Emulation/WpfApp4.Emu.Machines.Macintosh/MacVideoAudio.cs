@@ -38,13 +38,15 @@ public sealed class MacVideoAudio : IAudioStreamAvailability
         }
     }
 
-    public void ExtractAudio(ReadOnlySpan<byte> ram, bool alternatePage, bool muted)
+    public void ExtractAudio(ReadOnlySpan<byte> ram, bool alternatePage, bool muted, int volume = 7)
     {
         int start = ram.Length - (alternatePage ? 0x5F00 : 0x0300);
+        int level = Math.Clamp(volume, 0, 7);
         for (int i = 0; i < SamplesPerFrame; i++)
         {
-            short sample = muted ? (short)0 : (short)((ram[start + i * 2] - 128) << 8);
-            _audio[i] = sample;
+            int sample = muted ? 0 : (ram[start + i * 2] - 128) << 8;
+            sample = sample * level / 7;
+            _audio[i] = (short)sample;
         }
         _audioRead = 0;
         _audioCount = SamplesPerFrame;

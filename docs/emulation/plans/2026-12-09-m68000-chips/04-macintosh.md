@@ -2,7 +2,7 @@
 
 ## Stan
 
-plan. Aktualizacja: 2026-12-09. Reguły: [README.md](README.md). Opis: [macintosh-classic.md](../../macintosh-classic.md).
+W toku. Aktualizacja: 2026-12-09. Reguły: [README.md](README.md). Opis: [macintosh-classic.md](../../macintosh-classic.md).
 
 Projekt: `src/Emulation/WpfApp4.Emu.Machines.Macintosh`. **Brak ROM-ów** (`roms/macintosh/mac-128k.rom`,
 `mac-512k.rom`, `mac-plus.rom`); bez nich nie deklaruj, że coś działa z systemem. Źródła: Inside Macintosh
@@ -73,7 +73,12 @@ zmiany klawisza odpowiada po około 250 ms. HLE utrzymuje okres bitu, ale nie mo
 Próbki już powstają (`MacVideoAudio`, 22254 Hz). Podłącz do odtwarzacza i WAV; dołóż skalę głośności z VIA PA0–PA2
 **[ZE ŹRÓDŁA]** (wcześniejszy plan celowo tego nie robił, więc najpierw potwierdzenie).
 
-- [ ] Testy: PB7 wycisza; głośność skaluje; WAV ma 22254 Hz.
+- [x] Testy: PB7 wycisza; głośność skaluje; WAV ma 22 254 Hz.
+- [x] Host WinMM mono korzysta z istniejącego strumienia, ustawień urządzenia/głośności/mute i WAV 16-bit mono PCM. Testy bez ROM-u sprawdzają próbki przez sesję oraz nagłówek i dane WAV 22 254 Hz.
+- [x] Testy bez ROM-u potwierdzają wybór strony PA3, wyciszenie PB7 i zakres głośności PA0–PA2. Symulacja 3-bitowego analogowego tłumienia jest liniowym przybliżeniem; źródło nie podaje krzywej wzmacniacza.
+- [ ] Akceptacja odtwarzania i WAV z ROM/Systemem Macintosha: brak lokalnych ROM-ów.
+
+Źródło: [Apple Macintosh 128K/512K Technical Information, pp.9–11](https://mirrors.apple2.org.za/ftp.apple.asimov.net/documentation/macintosh/Mac%20Hardware%20Info%20-%20Mac%20128K.pdf#page=9) opisuje 370 słów na klatkę 60,15 Hz (~22,25 kHz), PA0–PA2 jako ośmiostopniową regulację poziomu, PA3 jako wybór strony i PB7 jako włączenie/wyłączenie toru.
 
 ## M6. IWM i stacja dyskietek
 

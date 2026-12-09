@@ -1,9 +1,12 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.IO;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Configuration;
 using WpfApp4.Behaviors;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Machines.Macintosh;
 using WpfApp4.Modules.Macintosh;
 using WpfApp4.Modules.Macintosh.Services;
 using WpfApp4.Services;
@@ -66,6 +69,33 @@ public sealed class MacintoshModuleTests
         MacintoshEmulatorSession session = new(new StubLocalization(), _ => null);
         Assert.False(session.HasRom);
         Assert.True(session.SetMouse(4, -3, leftButton: true));
+    }
+
+    [Fact]
+    public void SessionAudioSourceAndWavUseMacintoshSampleRate()
+    {
+        MacintoshEmulatorSession session = new(new StubLocalization(), _ => null);
+        Assert.True(((IAudioStreamAvailability)session).HasAudioStream);
+        Assert.Equal(22_254, session.SampleRate);
+        string path = Path.Combine(Path.GetTempPath(), $"mac-audio-{Guid.NewGuid():N}.wav");
+        try
+        {
+            session.StartWavRecording(path);
+            Assert.True(session.IsRecordingWav);
+            Assert.False(session.HasRom);
+            Assert.False(session.StepFrame());
+            Span<short> samples = stackalloc short[MacVideoAudio.SamplesPerFrame];
+            Assert.Equal(370, session.ReadSamples(samples));
+            Assert.Equal(path, session.StopWavRecording());
+            byte[] wav = File.ReadAllBytes(path);
+            Assert.Equal("RIFF", System.Text.Encoding.ASCII.GetString(wav, 0, 4));
+            Assert.Equal(22_254, BitConverter.ToInt32(wav, 24));
+            Assert.Equal(740, BitConverter.ToInt32(wav, 40));
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
     }
 
     private sealed class StubLocalization : ILocalizationService
