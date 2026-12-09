@@ -6,14 +6,14 @@ Ile z każdego układu Amigi 500 (PAL OCS) działa w emulatorze i czego brakuje.
 
 ## Stan
 
-obowiązuje. Aktualizacja: 2026-12-08.
+obowiązuje. Aktualizacja: 2026-12-09.
 
 ## Układy
 
 | Układ | Ile | Działa | Brakuje |
 |---|---|---|---|
 | **68000** (procesor) | **99,6%** (zmierzone) | instrukcje, flagi, liczba cykli | spowalniania przez układy graficzne; `STOP` odbiega w testach |
-| **CIA 8520** ×2 | **100%** funkcji | porty, timery z wyjściami PB6/PB7, przerwania, TOD, port szeregowy, wejście FLAG (impuls indeksu stacji), pełny zapis stanu | dokładności co do cyklu; wyjście /PC nie jest wyprowadzone (brak portu równoległego) |
+| **CIA 8520** ×2 | **100%** funkcji | porty, timery z wyjściami PB6/PB7, przerwania, TOD, port szeregowy, ogień joysticka na PA6/PA7, wejście FLAG (impuls indeksu stacji), pełny zapis stanu | dokładności co do cyklu; wyjście /PC nie jest wyprowadzone (brak portu równoległego) |
 | **Gary** (dekodowanie adresów) | **100%** dekodowania A500 | RAM z odbiciami, ROM i jego nakładka po starcie, CIA w całym bloku, układy specjalne widoczne pod `$C00000`, instrukcja `RESET`, reset z klawiatury | nic w tym układzie; logika napędów jest w rdzeniu stacji, zob. wiersz Paula |
 | **Kontroler klawiatury** | **100%** protokołu A500 | kody klawiszy, potwierdzanie, Caps Lock, sekwencja startowa, odzyskiwanie synchronizacji, przepełnienie bufora, Ctrl+Amiga+Amiga | bufor ma 256 kodów zamiast 10, żeby mieściło się wklejanie tekstu |
 | **Agnus** (DMA, Copper, Blitter) | ~50% | Copper; Blitter (kopiowanie z przesunięciem i maskami, minterm, wypełnianie, tryb liniowy, BZERO, BBUSY i przerwanie BLIT); pozycja promienia; pobieranie obrazu; DMA sprite'ów (lista z SPRxPT, ponowne użycie, koniec listy) | DMA dźwięku; arbitraż slotów DMA dla sprite'ów, Blittera i dysku (czas Blittera jest szacowany) |
@@ -22,7 +22,7 @@ obowiązuje. Aktualizacja: 2026-12-08.
 
 Autokonfiguracja rozszerzeń nie należy do Gary'ego: robią ją same karty, a pusta szyna odpowiada poprawnie (DiagROM widzi 0 kart).
 
-Stacje DF0 i DF1 działają w module: wkładanie, wyjmowanie i zapis plików `.adf` (także przez MCP), z ochroną przed zapisem z atrybutu pliku. Zapis nigdy nie nadpisuje pliku zmienionego na zewnątrz. Nie ma joysticka, portu równoległego ani zegara czasu rzeczywistego.
+Stacje DF0 i DF1 działają w module: wkładanie, wyjmowanie i zapis plików `.adf` (także przez MCP), z ochroną przed zapisem z atrybutu pliku. Zapis nigdy nie nadpisuje pliku zmienionego na zewnątrz. Joysticki cyfrowe na portach 1 i 2 korzystają z JOY0DAT/JOY1DAT i MCP; nie ma portu równoległego ani zegara czasu rzeczywistego.
 
 ## Skąd te liczby
 
