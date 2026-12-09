@@ -921,8 +921,8 @@
         "Wspólny raster renderer działa, ale brak testu PAR/4:3 QL; framebuffer pozostaje 512x256.",
         "Generator QL BEEP używa przybliżonego dzielnika i kwadratowego PCM; nie emuluje 8049 ani sweep, wrap, random/fuzz.",
         "Microdrive zachowuje strumień QLAY, wybiera napędy szeregowo i udostępnia osobne ścieżki; nie dekoduje granic bloków, preambuł i sum kontrolnych.",
-        "ROM JS obsługuje przerwania ramki ZX8302 i pobiera z kolejki IPC kod F1. Pełne wejście QDOS wymaga mapowania klawiszy hosta.",
-        "Mapowanie klawiatury hosta do KEYROW oraz F1 do kolejki IPC; pełny odbiór QDOS po ROM-ie nadal niezweryfikowany.",
+        "ROM JS obsługuje przerwania ramki ZX8302 i pobiera rekord F1 z kolejki IPC. Minerva w realtime wykonała `PRINT 2+2` przez TypeText i wyświetliła 4; bezpośredni odczyt F1 przez INKEY$ pozostaje do sprawdzenia.",
+        "HLE 8049 używa styków hosta do KEYROW i kolejki IPC. Sprzętowe opóźnienie skanera i odbijanie styków nie są modelowane.",
         "CTL1 i CTL2 odwzorowują fizyczne styki KEYROW; elektryczny ghosting nie jest modelowany.",
         "SER1/SER2 korzystają ze wspólnego panelu i modelowanych kolejek ZX8302; 8-bitowa odpowiedź RDS1/RDS2 oraz status 8049 pozostają tymczasowe do potwierdzenia z firmware i ROM-em."
       ]
