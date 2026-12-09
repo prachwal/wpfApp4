@@ -18,9 +18,17 @@ The machine includes installed RAM, VIA-mapped peripheral registers, a simple vb
 
 This is not a bootable Lisa system yet. SCC is connected to its bus and interrupt line, but neither channel is connected to the shared host serial panel. The shared SCC currently models only basic asynchronous behavior and does not time transmitted characters. Keyboard/COPS protocol, floppy command/status protocol, ProFile drive handshake/media, audio output, and Lisa 2/10 Widget are absent. The FDC shared-memory window is only a byte-lane mapping; it does not imply a functioning drive. Raster phase, the 90-microsecond vertical-retrace status, and the remaining `$F800` status bits are not modeled; video/vblank timing is approximate. The debugger covers the 24-bit logical address space through the Lisa MMU.
 
+## COPS input protocol: source findings
+
+The keyboard/mouse COPS is reached through the keyboard VIA at odd physical addresses `$00DD81–$00DD9F`, with VIA registers spaced by two bytes. Keyboard events are one byte: bit 7 is key-down, bits 6–4 select the key row, and bits 3–0 select the key within that row. The reset handshake is byte `$80`, followed by the keyboard identifier. Special keyboard-side event values include `$FF` (keyboard COPS failure), `$FD` (keyboard reconnect/identifier), `$FC` (timer), and `$FB` (software power-off). The key matrix is documented in the September 1982 manual; the April 1983 reprint's matrix figure is not legible enough to use as the key-map source.
+
+Mouse command `$70 | (enable << 3) | cadence` enables/disables reports and sets the cadence in 4 ms units. A poll returns three bytes: `$00`, signed X delta, signed Y delta; each delta is limited to ±127. The mouse button is reported as keyboard key `$06` with bit 7 indicating press. Clock responses use the sequence `$80, $Ey, dd, dh, hm, ms, st` for date, hour, minute, second, and tenths. The interface uses the VIA ORA command/data path; the I/O COP's `SO` connects to CA1, while keyboard serial clock synchronization uses the VIA shift path. The exact pin-level sequencing and the ROM's command cadence still need executable VIA tests before implementing the HLE.
+
 ## Hardware references
 
 - [Apple Lisa Hardware Manual (September 1982)](https://bitsavers.trailing-edge.com/pdf/apple/lisa/hardware/Lisa_Hardware_Manual_Sep82.pdf)
 - [Apple Lisa Hardware Manual (April 1983), interrupt mask and processor-board status](https://mirrors.apple2.org.za/ftp.apple.asimov.net/documentation/applelisa/AppleLisa%20-%20HardwareManual1983.pdf#page=66)
+- [Apple Lisa Hardware Manual (April 1983), keyboard, reset, mouse and clock](https://lisa.sunder.net/LisaHardwareManual1983.pdf#page=56)
+- [Apple Lisa Hardware Manual (September 1982), keyboard matrix](https://bitsavers.trailing-edge.com/pdf/apple/lisa/hardware/Lisa_Hardware_Manual_Sep82.pdf#page=56)
 - [MAME Lisa MMU implementation](https://raw.githubusercontent.com/mamedev/mame/master/src/mame/apple/lisammu.cpp)
 - [MAME Lisa machine implementation](https://raw.githubusercontent.com/mamedev/mame/master/src/mame/apple/lisa.cpp)
