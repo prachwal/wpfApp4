@@ -80,6 +80,7 @@
         "targetPhase": "phase-3",
         "members": [
           "CpuArchitecture",
+          "MaximumDebugAddress",
           "IsDebuggerOpen",
           "ReadRegisters",
           "ReadMemory",
@@ -875,8 +876,7 @@
       },
       "platformSpecificTodo": [
         "Monitor D/G/M/? działa tylko na stałym zakresie/adresie $001000; brak parsera adresów i zapisu wartości hex.",
-        "Rejestr $FF0006 przechowuje maskę, ale wejście nie zgłasza jeszcze IRQ poziomu 1.",
-        "Wspólny debugger UI adresuje dolne 64 KiB; CPU i RAM mają przestrzeń 24-bitową."
+        "Rejestr $FF0006 przechowuje maskę, ale wejście nie zgłasza jeszcze IRQ poziomu 1."
       ]
     },
     {
@@ -885,7 +885,7 @@
       "module": "WpfApp4.Modules.SinclairQl",
       "cpu": "Cpu68000 (MC68008-compatible instruction core), 7.5 MHz; 8-bit bus timing omitted",
       "video": "ZX8301 render 512x256, 4/8 colors; sampled from RAM, simplified flash",
-      "audio": "IPC HLE beep latch only; no audio samples",
+      "audio": "IPC HLE approximated QL BEEP PCM (mono duplicated to stereo), settings-aware WinMM and stereo WAV; no 8049 sweep/noise fidelity",
       "models": [
         "ql-js",
         "ql-mg",
@@ -903,24 +903,28 @@
         "profileOrRomSelector": "implemented",
         "crtScanlinesAndAspect4x3": "partial",
         "keyboardAndCommandBar": "implemented",
-        "gamepadJoystickMapping": "n/a",
-        "winMmAudioWithUserSettings": "partial",
+        "gamepadJoystickMapping": "implemented",
+        "winMmAudioWithUserSettings": "implemented",
         "mcpIntegration": "implemented",
         "localizationPlAndEn": "implemented",
         "zeroWarningsAndUnitTests": "implemented",
         "profilePersistence": "implemented",
         "pngScreenshot": "implemented",
-        "wavAudioRecording": "n/a",
+        "wavAudioRecording": "implemented",
         "monochromePhosphorFilter": "implemented",
         "crtColorAdjustments": "implemented",
         "saveStatesF5F9": "implemented",
         "cpuRamDebugger": "partial"
       },
       "platformSpecificTodo": [
-        "Wspólny debugger używa adresów ushort i pokazuje tylko dolne 64 KiB; CPU/magistrala QL adresują 20 bitów. 68008 8-bit bus/ZX8301 contention nie jest modelowane.",
+        "68008 8-bit bus/ZX8301 contention nie jest modelowane.",
         "Wspólny raster renderer działa, ale brak testu PAR/4:3 QL; framebuffer pozostaje 512x256.",
-        "IPC HLE ustawia flagę beep; brak generatora próbek IAudioStreamSource i wyjścia WinMM.",
-        "Microdrive QLAY jest przesyłany jako surowe bajty bez dekodowania granic bloków, preambuł i CRC."
+        "Generator QL BEEP używa przybliżonego dzielnika i kwadratowego PCM; nie emuluje 8049 ani sweep, wrap, random/fuzz.",
+        "Microdrive zachowuje strumień QLAY, wybiera napędy szeregowo i udostępnia osobne ścieżki; nie dekoduje granic bloków, preambuł i sum kontrolnych.",
+        "ROM JS obsługuje przerwania ramki ZX8302 i pobiera z kolejki IPC kod F1. Pełne wejście QDOS wymaga mapowania klawiszy hosta.",
+        "Mapowanie klawiatury hosta do KEYROW oraz F1 do kolejki IPC; pełny odbiór QDOS po ROM-ie nadal niezweryfikowany.",
+        "CTL1 i CTL2 odwzorowują fizyczne styki KEYROW; elektryczny ghosting nie jest modelowany.",
+        "SER1/SER2 korzystają ze wspólnego panelu i modelowanych kolejek ZX8302; 8-bitowa odpowiedź RDS1/RDS2 oraz status 8049 pozostają tymczasowe do potwierdzenia z firmware i ROM-em."
       ]
     },
     {
@@ -959,7 +963,7 @@
         "cpuRamDebugger": "partial"
       },
       "platformSpecificTodo": [
-        "Keyboard/text, joystick, SCC/mouse, VSYNC/CA1, IWM/floppy/media, SCSI and bootable system ROM support are absent. Audio samples are not connected to host playback/WAV. Video has no raster interrupt/overscan timing. Shared debugger addresses stop at 16 bits; Mac Plus is limited to 1 MiB RAM."
+        "Keyboard/text, joystick, SCC/mouse, CA1/VBlank partial; CA2 second tick, IWM/floppy/media, SCSI and bootable system ROM support are absent. Audio samples are not connected to host playback/WAV. No overscan timing. Mac Plus is limited to 1 MiB RAM."
       ]
     },
     {
@@ -976,7 +980,9 @@
       ],
       "mediaFormats": [
         ".st",
-        ".msa"
+        ".msa",
+        ".img",
+        ".hd"
       ],
       "checklist": {
         "powerOnOff": "implemented",
@@ -1001,10 +1007,9 @@
         "cpuRamDebugger": "partial"
       },
       "platformSpecificTodo": [
-        "Atari ST lacks ACSI, a complete IKBD key/command set, and host MIDI; Shifter and MFP are not cycle-exact.",
-        "IKBD keyboard supports basic ASCII letters, digits, space, return, backspace and tab; punctuation and full key matrix are not mapped.",
-        "Shared debugger contract uses 16-bit addresses and only exposes the low 64 KiB.",
-        "Boot needs a local 192 KiB image; EmuTOS reaches the GEM desktop, original TOS has not been checked."
+        "Atari ST ma command-level ACSI; odbiór startu partycji ACSI przez EmuTOS pozostaje otwarty. USART MFP obsługuje wspólny panel RS-232 i formatowanie znaków; timing ramek i BREAK nie są cycle-exact. Brak host MIDI; Shifter i MFP nie są cycle-exact.",
+        "Boot needs a local 192 KiB image; EmuTOS reaches the GEM desktop, original TOS has not been checked.",
+        "Host maps all tested Atari key scan codes; IKBD parameters, joystick modes, clock and selected mouse commands are covered. Absolute-mouse limits/reporting semantics and ROM runtime acceptance remain open."
       ]
     },
     {
@@ -1050,7 +1055,7 @@
         "VDP FIFO, DMA slot budgets, one-cycle-per-word 68k DMA stalls, and the approximately 2,573-master-tick (VDP clock ÷2) Z80 VBlank pulse are not cycle-exact.",
         "YM2612 output is a simplified sine/operator approximation; exact operator algorithms, envelope rates, detune, LFO, busy timing, and DAC behavior are not cycle-accurate.",
         "Cartridge ROMs are raw read-only images up to 4 MiB; SRAM is captured in save states but not written back to cartridge files. TMSS and special mappers are absent.",
-        "Shared debugger contract exposes only low 64 KiB; Z80 debugger is not surfaced."
+        "Z80 debugger is not surfaced."
       ]
     },
     {
@@ -1091,7 +1096,7 @@
         "No keyboard/COPS protocol or SCC; no bootable system ROM is included.",
         "FDC shared RAM is mapped, but floppy command/status protocol and disk media are absent.",
         "No ProFile handshake or media; Lisa 2/10 Widget is not emulated.",
-        "Vblank/video timing is approximate; debugger memory view is limited to 16-bit addresses.",
+        "Vblank/video timing is approximate.",
         "Audio output is absent."
       ]
     },
@@ -1101,7 +1106,7 @@
       "module": "WpfApp4.Modules.Amiga",
       "cpu": "Motorola 68000 PAL 7.09379 MHz, instruction-level timing; OCS A500 bus with effective CIA-A OVL",
       "video": "640x512 PAL OCS indexed bitplane renderer with Copper: LoRes 1-5 planes, LoRes HAM (5-6 planes) and EHB (6 planes), HiRes 1-4 planes, dual playfield, scroll, display windows, interlace (LACE, LOF); RGB12 palette; raster updates at line boundaries; 8 LoRes sprites with DMA list, priorities, attached pairs and collisions",
-      "audio": "No Paula audio output implemented",
+      "audio": "Paula: four 8-bit DMA/CPU voices mixed to stereo PCM, ADKCON modulation and CIA-A PA1 filter; MCP WAV runtime acceptance pending",
       "models": [
         "a500-pal-512k",
         "a500-pal-1m"
@@ -1119,13 +1124,13 @@
         "crtScanlinesAndAspect4x3": "partial",
         "keyboardAndCommandBar": "implemented",
         "gamepadJoystickMapping": "missing",
-        "winMmAudioWithUserSettings": "missing",
+        "winMmAudioWithUserSettings": "implemented",
         "mcpIntegration": "implemented",
         "localizationPlAndEn": "implemented",
         "zeroWarningsAndUnitTests": "partial",
         "profilePersistence": "implemented",
         "pngScreenshot": "implemented",
-        "wavAudioRecording": "missing",
+        "wavAudioRecording": "implemented",
         "monochromePhosphorFilter": "n/a",
         "crtColorAdjustments": "partial",
         "saveStatesF5F9": "implemented",
@@ -1135,10 +1140,12 @@
         "No local Kickstart ROM is distributed; without roms/amiga/kick13.rom or kick204.rom guest execution is disabled.",
         "Blitter: no DMA slot arbitration; the blit is computed when DMA allows it, and BBUSY counts estimated cycles only while DMAEN and BLTEN are set.",
         "No ECS register set. Sprite DMA has no slot arbitration (no bus time is taken from the CPU or Copper); sprites and collisions are evaluated per picture line, not per beam position.",
-        "Floppy drives DF0/DF1 are in the module and MCP (disk_insert, disk_eject, disk_save) with .adf files only. An ADF is a sector image, not raw MFM. Workbench 1.3 boots from an ADF (checked by hand). No Paula audio DMA.",
+        "Floppy drives DF0/DF1 are in the module and MCP (disk_insert, disk_eject, disk_save) with .adf files only. An ADF is a sector image, not raw MFM. Workbench 1.3 boots from an ADF (checked by hand).",
         "No joystick or serial input; the keyboard has no power-up stream or resync codes. CIA timer/TOD external-event timing is approximate.",
-        "No stereo audio contract; audio and WAV capture are not implemented.",
-        "No cycle-exact DMA slot arbitration; raster register effects are line-granular. Debugger view is limited to 16-bit addresses."
+        "Paula output is implemented, but ROM/MCP runtime audio and WAV capture acceptance remains pending.",
+        "No cycle-exact DMA slot arbitration; raster register effects are line-granular.",
+        "ROM/MCP runtime audio acceptance has not yet been run in this session.",
+        "ROM/MCP WAV capture acceptance has not yet been run in this session."
       ]
     },
     {
@@ -1177,8 +1184,8 @@
       "platformSpecificTodo": [
         "Frame and instruction stepping are disabled unless a valid 128 KiB local IPL ROM is present.",
         "Only the CZ-600C profile exists; CGROM is loaded and identity-checked but not used to render glyphs.",
-        "Debugger addresses are limited to 16 bits. Function codes are accepted but supervisor/user permissions are not modeled.",
-        "No CRTC, GVRAM color-mode mapping, sprites, MFP, RTC, keyboard/joystick, FDC/DMA, audio, or Human68k boot. SRAM write protection is not modeled.",
+        "Function codes are accepted but supervisor/user permissions are not modeled.",
+        "No CRTC, GVRAM color-mode mapping, sprites, RTC, keyboard/joystick, FDC/DMA, audio, or Human68k boot. MFP level-6 timer/GPIP IRQs are implemented, but GPIP is not connected to video. SRAM write protection is not modeled.",
         "No keyboard or command interpreter is implemented.",
         "Unit tests and Release build are verified for the implemented X68000 slice."
       ]

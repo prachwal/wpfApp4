@@ -95,8 +95,6 @@ zweryfikowania testami.
 
 | Etap | Zadania | Zależności |
 |---|---|---|
-| Etap | Zadania | Zależności |
-|---|---|---|
 | 1 | [00-wspolne.md](00-wspolne.md) S1 | brak; ułatwia diagnostykę maszyn 68000 |
 | 2 | [00-wspolne.md](00-wspolne.md) S2 | przed A1 i X7 |
 | 3 | [01-amiga.md](01-amiga.md) A1–A4; [02-sinclair-ql.md](02-sinclair-ql.md) Q1–Q6; [03-atari-st.md](03-atari-st.md) T1, T3, T4 | A1 wymaga S2; pozostałe mogą iść niezależnie po sprawdzeniu kodu i źródeł |
