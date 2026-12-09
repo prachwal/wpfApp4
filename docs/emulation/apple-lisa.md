@@ -12,11 +12,11 @@ The `applelisa` module provides a Lisa 2/5 baseline and a limited Lisa 2/10 prof
 
 The MMU has four contexts with 128 SOR/SLR descriptors each. Logical addresses use a 17-bit segment offset, and bus translation checks segment permissions and bounds using the CPU function code. Translation faults are passed to the CPU as bus errors with their logical address and access direction. The special address space exposes ROM and MMU descriptor registers. Physical I/O is decoded after translation.
 
-The machine includes installed RAM, VIA-mapped peripheral registers, a simple vblank interrupt, and a 720×364 one-bit framebuffer selected through the video page latch. Set bits render black. VIA clocks use separate integer dividers. Save states include CPU, MMU, RAM, VIA, video and clock-divider state.
+The machine includes installed RAM, VIA-mapped peripheral registers, a simple vblank interrupt, and a 720×364 one-bit framebuffer selected through the video page latch. Set bits render black. VIA clocks use separate integer dividers. The Z8530 SCC maps channel B control/data at `$00D241`/`$00D245` and channel A at `$00D243`/`$00D247`; its interrupt is level 6 autovector. Save states include CPU, MMU, RAM, VIA, SCC, video and clock-divider state.
 
 ## Current limitations
 
-This is not a bootable Lisa system yet. Keyboard/COPS protocol, SCC, floppy command/status protocol, ProFile drive handshake/media, audio output, and Lisa 2/10 Widget are absent. The FDC shared-memory window is only a byte-lane mapping; it does not imply a functioning drive. Video/vblank timing is approximate. The debugger covers the 24-bit logical address space through the Lisa MMU.
+This is not a bootable Lisa system yet. SCC is connected to its bus and interrupt line, but neither channel is connected to the shared host serial panel. The shared SCC currently models only basic asynchronous behavior and does not time transmitted characters. Keyboard/COPS protocol, floppy command/status protocol, ProFile drive handshake/media, audio output, and Lisa 2/10 Widget are absent. The FDC shared-memory window is only a byte-lane mapping; it does not imply a functioning drive. Video/vblank timing is approximate. The debugger covers the 24-bit logical address space through the Lisa MMU.
 
 ## Hardware references
 

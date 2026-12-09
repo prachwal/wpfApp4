@@ -1,4 +1,5 @@
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Chips;
 using WpfApp4.Emu.Devices.Via6522;
 
 namespace WpfApp4.Emu.Machines.AppleLisa;
@@ -16,23 +17,25 @@ public sealed class AppleLisaBus : IM68kBus
     private readonly byte[] _floppyRam = new byte[0x400];
     private readonly Via6522 _cops;
     private readonly Via6522 _parallel;
+    private readonly Scc8530 _scc;
     private bool _busError;
     private bool _vblankMask;
     private bool _vblankPending;
 
-    public AppleLisaBus(byte[] rom, int ramBytes, LisaMmu? mmu = null, Via6522? cops = null, Via6522? parallel = null)
+    public AppleLisaBus(byte[] rom, int ramBytes, LisaMmu? mmu = null, Via6522? cops = null, Via6522? parallel = null, Scc8530? scc = null)
     {
         ArgumentNullException.ThrowIfNull(rom);
         if (rom.Length != 0x4000) throw new ArgumentException("Lisa boot ROM must be 16 KiB.", nameof(rom));
         if (ramBytes is not (512 * 1024 or 1024 * 1024)) throw new ArgumentOutOfRangeException(nameof(ramBytes));
         _rom = rom.ToArray(); _ram = new byte[ramBytes];
-        Mmu = mmu ?? new LisaMmu(); _cops = cops ?? new Via6522(); _parallel = parallel ?? new Via6522();
+        Mmu = mmu ?? new LisaMmu(); _cops = cops ?? new Via6522(); _parallel = parallel ?? new Via6522(); _scc = scc ?? new Scc8530();
         Reset();
     }
 
     public LisaMmu Mmu { get; }
     public Via6522 CopsVia => _cops;
     public Via6522 ParallelVia => _parallel;
+    public Scc8530 Scc => _scc;
     public byte[] Ram => _ram;
     public byte[] FloppyRam => _floppyRam;
     public byte VideoLatch { get; private set; }
@@ -98,7 +101,7 @@ public sealed class AppleLisaBus : IM68kBus
     public void RaiseVblank() => _vblankPending = true;
     public void RestoreControls(byte videoLatch, bool vblankMask, bool vblankPending)
     { VideoLatch = videoLatch; _vblankMask = vblankMask; _vblankPending = vblankPending; }
-    public void Reset() { Array.Clear(_ram); Array.Clear(_floppyRam); Mmu.Reset(); _busError = false; _vblankMask = _vblankPending = false; VideoLatch = 0; _cops.Reset(); _parallel.Reset(); }
+    public void Reset() { Array.Clear(_ram); Array.Clear(_floppyRam); Mmu.Reset(); _busError = false; _vblankMask = _vblankPending = false; VideoLatch = 0; _cops.Reset(); _parallel.Reset(); _scc.Reset(); }
 
     private byte ReadPhysical(uint address)
     {
@@ -108,7 +111,15 @@ public sealed class AppleLisaBus : IM68kBus
             return _cops.Read((address - CopsViaStart) >> 1);
         if (address is >= ParallelViaStart and <= ParallelViaStart + 0x78 && (address & 7) == 1)
             return _parallel.Read((address - ParallelViaStart) >> 3);
-        if (address is >= SccStart and <= SccStart + 6 && (address & 1) != 0) return 0xFF;
+        if ((address & 1) != 0 && address is >= SccStart and <= SccStart + 6)
+            return address switch
+            {
+                0x00D241 => _scc.ReadControl(1),
+                0x00D243 => _scc.ReadControl(0),
+                0x00D245 => _scc.ReadData(1),
+                0x00D247 => _scc.ReadData(0),
+                _ => 0xFF
+            };
         if (address is >= 0xE008 and <= 0xE010 && (address & 1) == 0) return (byte)Mmu.ReadControl(address);
         if (address == 0xE018) return (byte)((_vblankMask ? 1 : 0) | (_vblankPending ? 0x80 : 0));
         if (address == 0xE800) return VideoLatch;
@@ -125,7 +136,17 @@ public sealed class AppleLisaBus : IM68kBus
         { _cops.Write((address - CopsViaStart) >> 1, value); return; }
         if (address is >= ParallelViaStart and <= ParallelViaStart + 0x78 && (address & 7) == 1)
         { _parallel.Write((address - ParallelViaStart) >> 3, value); return; }
-        if (address is >= SccStart and <= SccStart + 6 && (address & 1) != 0) return;
+        if ((address & 1) != 0 && address is >= SccStart and <= SccStart + 6)
+        {
+            switch (address)
+            {
+                case 0x00D241: _scc.WriteControl(1, value); break;
+                case 0x00D243: _scc.WriteControl(0, value); break;
+                case 0x00D245: _scc.WriteData(1, value); break;
+                case 0x00D247: _scc.WriteData(0, value); break;
+            }
+            return;
+        }
         if (address is 0xE00A or 0xE00E or 0xE012) { Mmu.WriteControl(address, value); return; }
         if (address == 0xE018) { _vblankMask = (value & 1) != 0; return; }
         if (address == 0xE01A) { _vblankPending = false; return; }

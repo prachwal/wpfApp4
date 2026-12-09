@@ -46,6 +46,7 @@ Dysk równoległy na drugim VIA, bloki po 532 bajty (512 danych + 20 znaczników
 
 ## L5. SCC (wymaga S3)
 
-- [ ] Tabela adresów kanałów; podłączenie do wspólnego panelu szeregowego jak w A2.
+- [x] Mapa SCC potwierdzona w Apple Lisa Hardware Manual: B control `$00D241`, A control `$00D243`, B data `$00D245`, A data `$00D247`; połączenie z magistralą, IRQ level 6 autovector, reset i snapshot pokryte testami bez ROM-u.
+- [ ] Podłączenie obu kanałów do wspólnego panelu szeregowego jak w A2. Bieżące wsparcie układu ogranicza się do asynchronicznego trybu podstawowego; brak taktowania transmisji.
 
 Poza zakresem: dysk Widget w Lisie 2/10, Macintosh XL.
