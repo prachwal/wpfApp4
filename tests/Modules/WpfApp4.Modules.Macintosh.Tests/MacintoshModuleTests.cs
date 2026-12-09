@@ -3,6 +3,7 @@ using System.Globalization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Configuration;
+using WpfApp4.Behaviors;
 using WpfApp4.Modules.Macintosh;
 using WpfApp4.Modules.Macintosh.Services;
 using WpfApp4.Services;
@@ -26,6 +27,7 @@ public sealed class MacintoshModuleTests
 
         Assert.Equal("macintosh", controller.MachineId);
         Assert.Equal("Motorola 68000", ((MacintoshViewModel)controller).CpuArchitecture);
+        Assert.IsAssignableFrom<IHostMouseSink>(controller);
         Assert.Same(scope.ServiceProvider.GetRequiredService<MacintoshViewModel>(), controller);
         Assert.Equal(3, session.Profiles.Count);
         byte[] state = session.SaveState();
@@ -56,6 +58,14 @@ public sealed class MacintoshModuleTests
         MacintoshEmulatorSession session = new(new StubLocalization(), _ => null);
         Assert.True(session.TypeText("aA0\r"));
         Assert.False(session.TypeText("a🙂"));
+    }
+
+    [Fact]
+    public void MouseInputIsAcceptedWithoutRom()
+    {
+        MacintoshEmulatorSession session = new(new StubLocalization(), _ => null);
+        Assert.False(session.HasRom);
+        Assert.True(session.SetMouse(4, -3, leftButton: true));
     }
 
     private sealed class StubLocalization : ILocalizationService

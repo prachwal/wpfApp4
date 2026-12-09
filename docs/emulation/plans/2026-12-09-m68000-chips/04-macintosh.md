@@ -44,8 +44,12 @@ kierunek na PB5; przycisk PB3 (0 = wciśnięty).
   odczyt/zapis, autowektor IPL2 oraz reset i snapshot.
 - [ ] Port szeregowy SCC podłączony do wspólnego `SerialPortViewModel`/panelu; obecny etap udostępnia tylko układ i
   rejestry, bez transportu hosta.
-- [ ] Mysz: sekwencja kwadraturowa dla czterech kierunków; duży ruch jest dawkowany tak, żeby program zdążył
-  obsłużyć każdy impuls; `IHostMouseSink` i ukrywanie kursora.
+- [x] Mysz: SCC DCD A/B i VIA PB4/PB5 podają źródłowo potwierdzone kwadratury; PB3 jest aktywnym nisko przyciskiem.
+  Testy bez ROM-u pokrywają cztery kierunki, zbocza/poziomy, IRQ, stan przycisku i snapshot. Ruch hosta jest dawkowany
+  jednym zboczem na 8 000 cykli CPU (jawny HLE limit, nie timing z Apple); `IHostMouseSink` jest podpięty do ekranu.
+- [ ] Odbiór myszy przez ROM/System: potwierdzenie kierunku kursora i kliknięcia na dostępnej wersji systemu.
+
+**[ZE ŹRÓDEŁ]** [Apple Macintosh 128K/512K Technical Information, pp.17–19](https://mirrors.apple2.org.za/ftp.apple.asimov.net/documentation/macintosh/Mac%20Hardware%20Info%20-%20Mac%20128K.pdf#page=18) opisuje polaryzację PB3, połączenia X1/Y1 i X2/Y2 oraz zależność fazy od zbocza. [MAME `mac128.cpp`](https://github.com/mamedev/mame/blob/master/src/mame/apple/mac128.cpp) jest źródłem wtórnym dla przykładowego przełączania DCD i kwadratury.
 
 ## M4. Klawiatura
 

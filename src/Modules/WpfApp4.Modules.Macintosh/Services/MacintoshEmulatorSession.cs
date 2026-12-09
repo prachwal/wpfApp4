@@ -62,25 +62,35 @@ public sealed class MacintoshEmulatorSession : IRasterMachineSession
             BreakpointHit = false;
             const long frameBudget = MacintoshProfile.CpuClockHz / 60;
             long cycles = 0;
-            while (cycles < frameBudget)
+            if (_breakpoints.Count == 0)
             {
-                long step = _breakpoints.Count == 0 ? _machine.Machine.Run(frameBudget - cycles, CancellationToken.None).CyclesExecuted : _machine.Machine.RunInstruction();
+                _machine.AdvanceFrame();
+                cycles = frameBudget;
+            }
+            else while (cycles < frameBudget)
+            {
+                long step = _machine.Machine.RunInstruction();
                 if (step <= 0) break;
                 cycles += step;
+                _machine.Mouse.Advance(step);
                 BreakpointHit = _breakpoints.Contains(_machine.Machine.Cpu.ProgramCounter);
                 if (BreakpointHit) break;
             }
             TotalCycles += cycles;
-            _machine.RefreshFrame();
+            if (_breakpoints.Count != 0) _machine.RefreshFrame();
             _frameVersion++;
             return BreakpointHit;
         }
     }
-    public void StepInstruction() { lock (_sync) { TotalCycles += _machine.Machine.RunInstruction(); _machine.RefreshFrame(); _frameVersion++; } }
+    public void StepInstruction() { lock (_sync) { long step = _machine.Machine.RunInstruction(); TotalCycles += step; _machine.Mouse.Advance(step); _machine.RefreshFrame(); _frameVersion++; } }
     public bool TypeText(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
         lock (_sync) return _machine.Keyboard.TypeText(text);
+    }
+    public bool SetMouse(int deltaX, int deltaY, bool leftButton)
+    {
+        lock (_sync) { _machine.Mouse.Move(deltaX, deltaY); _machine.Mouse.SetButtons(leftButton); return true; }
     }
     public string ReadScreenText() => string.Empty;
     public bool TryRender(ref long lastVersion, Span<uint> bgra)

@@ -337,6 +337,56 @@ public sealed class MacintoshHardwareTests
     }
 
     [Fact]
+    public void MouseDrivesSccDcdAndViaQuadratureWithSourceEdgePolarity()
+    {
+        MacintoshMachine machine = CreateNopMachine();
+        EnableDcdInterrupt(machine, 0);
+        EnableDcdInterrupt(machine, 1);
+
+        machine.Mouse.Move(1, -1); // right and up
+        machine.Mouse.Advance(8_000);
+        Assert.Equal(0x10, machine.Via.PortBInput & 0x10); // Rising X1/high X2 = right.
+        Assert.Equal(0x20, machine.Via.PortBInput & 0x20); // Rising Y1/high Y2 = up.
+        Assert.True(machine.Scc.Capture().ChannelA.Dcd);
+        Assert.True(machine.Scc.Capture().ChannelB.Dcd);
+        Assert.True(machine.Scc.Irq);
+
+        MacintoshMachineSnapshot pending = machine.Capture();
+        machine.Restore(pending);
+        machine.Mouse.Advance(8_000);
+        Assert.Equal(0, machine.Via.PortBInput & 0x30); // Falling edges reverse quadrature phase.
+        Assert.False(machine.Scc.Capture().ChannelA.Dcd);
+        Assert.False(machine.Scc.Capture().ChannelB.Dcd);
+
+        machine.Mouse.Move(-1, 1); // left and down
+        machine.Mouse.Advance(8_000);
+        Assert.Equal(0, machine.Via.PortBInput & 0x30); // Rising edge low = left/down.
+        machine.Mouse.Advance(8_000);
+        Assert.Equal(0x30, machine.Via.PortBInput & 0x30); // Falling edge high = left/down.
+    }
+
+    [Fact]
+    public void MouseButtonIsActiveLowOnViaPb3AndResetReleasesIt()
+    {
+        MacintoshMachine machine = CreateNopMachine();
+        machine.Mouse.SetButtons(true);
+        Assert.Equal(0, machine.Via.PortBInput & 0x08);
+        MacintoshMachineSnapshot snapshot = machine.Capture();
+        machine.Mouse.SetButtons(false);
+        machine.Restore(snapshot);
+        Assert.Equal(0, machine.Via.PortBInput & 0x08);
+        machine.Reset();
+        Assert.Equal(0x08, machine.Via.PortBInput & 0x08);
+    }
+
+    private static void EnableDcdInterrupt(MacintoshMachine machine, int channel)
+    {
+        machine.Scc.WriteControl(channel, 9); machine.Scc.WriteControl(channel, 0x08); // MIE.
+        machine.Scc.WriteControl(channel, 1); machine.Scc.WriteControl(channel, 0x01); // External/status IRQ.
+        machine.Scc.WriteControl(channel, 15); machine.Scc.WriteControl(channel, 0x08); // DCD IRQ.
+    }
+
+    [Fact]
     public void SccResetClearsStateAndMachineSnapshotRestoresIt()
     {
         MacintoshMachine machine = MacintoshMachine.Create(MacintoshProfile.All[0], new byte[64 * 1024]);

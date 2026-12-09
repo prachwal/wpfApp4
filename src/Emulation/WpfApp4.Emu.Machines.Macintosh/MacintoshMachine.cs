@@ -14,14 +14,15 @@ public sealed class MacintoshMachine : IMachineFrameDisplay
     private long _frameCycles;
     private readonly MacViaClock _viaClock;
 
-    private MacintoshMachine(Machine machine, MacintoshBus bus, Via6522 via, Scc8530 scc, MacRtc rtc, MacKeyboard keyboard, MacViaClock viaClock, MacVideoAudio videoAudio)
-    { Machine = machine; Bus = bus; Via = via; Scc = scc; Rtc = rtc; Keyboard = keyboard; _viaClock = viaClock; VideoAudio = videoAudio; }
+    private MacintoshMachine(Machine machine, MacintoshBus bus, Via6522 via, Scc8530 scc, MacRtc rtc, MacKeyboard keyboard, MacMouse mouse, MacViaClock viaClock, MacVideoAudio videoAudio)
+    { Machine = machine; Bus = bus; Via = via; Scc = scc; Rtc = rtc; Keyboard = keyboard; Mouse = mouse; _viaClock = viaClock; VideoAudio = videoAudio; }
     public Machine Machine { get; }
     public MacintoshBus Bus { get; }
     public Via6522 Via { get; }
     public Scc8530 Scc { get; }
     public MacRtc Rtc { get; }
     public MacKeyboard Keyboard { get; }
+    public MacMouse Mouse { get; }
     public MacVideoAudio VideoAudio { get; }
     public long FrameVersion => _frameVersion;
     public ReadOnlySpan<byte> TextCells => ReadOnlySpan<byte>.Empty;
@@ -39,20 +40,30 @@ public sealed class MacintoshMachine : IMachineFrameDisplay
         MacRtc rtc = new(profile.PramBytes);
         MacKeyboard keyboard = new(via, profile.Id == "mac-plus" ? (byte)0x0B : (byte)0x09);
         MacintoshBus bus = new(rom, profile.RamBytes, via, scc, rtc, keyboard);
+        MacMouse mouse = new(via, scc, bus);
+        mouse.Reset();
         Cpu68000 cpu = new(bus);
         MacViaClock viaClock = new(via, bus, rtc);
         bus.AttachCpu(cpu);
         Machine machine = new(cpu, bus, [viaClock, keyboard], new MachineTiming(MacintoshProfile.CpuClockHz));
-        MacintoshMachine result = new(machine, bus, via, scc, rtc, keyboard, viaClock, new MacVideoAudio());
+        MacintoshMachine result = new(machine, bus, via, scc, rtc, keyboard, mouse, viaClock, new MacVideoAudio());
         MacVideoAudio.Render(bus.Ram, false, result._frame);
         return result;
     }
 
     public void AdvanceFrame(CancellationToken cancellationToken = default)
     {
-        const long cyclesPerFrame = 130_240; // nominal 60.15 Hz frame at 7.8336 MHz
-        _ = Machine.Run(cyclesPerFrame, cancellationToken);
-        _frameCycles += cyclesPerFrame;
+        const long cyclesPerFrame = MacintoshProfile.CpuClockHz / 60;
+        long cycles = 0;
+        while (cycles < cyclesPerFrame)
+        {
+            long budget = Mouse.HasPendingMotion ? Math.Min(8_000, cyclesPerFrame - cycles) : cyclesPerFrame - cycles;
+            long step = Machine.Run(budget, cancellationToken).CyclesExecuted;
+            if (step <= 0) break;
+            cycles += step;
+            if (Mouse.HasPendingMotion) Mouse.Advance(step);
+        }
+        _frameCycles += cycles;
         RefreshFrame();
     }
 
@@ -72,13 +83,13 @@ public sealed class MacintoshMachine : IMachineFrameDisplay
     public MacintoshMachineSnapshot Capture()
     {
         (int read, int count) = VideoAudio.AudioPosition;
-        return new(Machine.Cpu.Capture(), Bus.Ram.ToArray(), Via.CaptureState(), Bus.Overlay, _frameCycles, _viaClock.CpuRemainder, (uint[])_frame.Clone(), VideoAudio.CaptureAudio(), read, count, _viaClock.Line, _viaClock.LineCycle, Scc.Capture(), _viaClock.Ca2ClockRemainder, Rtc.Capture(), Keyboard.Capture());
+        return new(Machine.Cpu.Capture(), Bus.Ram.ToArray(), Via.CaptureState(), Bus.Overlay, _frameCycles, _viaClock.CpuRemainder, (uint[])_frame.Clone(), VideoAudio.CaptureAudio(), read, count, _viaClock.Line, _viaClock.LineCycle, Scc.Capture(), _viaClock.Ca2ClockRemainder, Rtc.Capture(), Keyboard.Capture(), Mouse.Capture());
     }
     public void Restore(MacintoshMachineSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         if (snapshot.Ram.Length != Bus.Ram.Length || snapshot.Frame.Length != _frame.Length || snapshot.Audio.Length != MacVideoAudio.SamplesPerFrame) throw new ArgumentException("Invalid Macintosh snapshot.", nameof(snapshot));
-        Machine.Cpu.Restore(snapshot.Cpu); snapshot.Ram.CopyTo(Bus.Ram, 0); Via.RestoreState(snapshot.Via); if (snapshot.Scc is null) Scc.Reset(); else Scc.Restore(snapshot.Scc); if (snapshot.Rtc is null) Rtc.ResetInterface(); else Rtc.Restore(snapshot.Rtc); if (snapshot.Keyboard is null) Keyboard.Reset(); else Keyboard.Restore(snapshot.Keyboard); Bus.SyncRtcLines(); _viaClock.RestoreRemainder(snapshot.ViaClockRemainder); _viaClock.RestoreCa2ClockRemainder(snapshot.Ca2ClockRemainder); _viaClock.RestoreRaster(snapshot.RasterLine, snapshot.RasterCycle); _frameCycles = snapshot.FrameCycles; snapshot.Frame.CopyTo(_frame, 0); VideoAudio.RestoreAudio(snapshot.Audio, snapshot.AudioRead, snapshot.AudioCount); Bus.SetOverlay(snapshot.Overlay); Bus.UpdateInterrupt();
+        Machine.Cpu.Restore(snapshot.Cpu); snapshot.Ram.CopyTo(Bus.Ram, 0); Via.RestoreState(snapshot.Via); if (snapshot.Scc is null) Scc.Reset(); else Scc.Restore(snapshot.Scc); if (snapshot.Rtc is null) Rtc.ResetInterface(); else Rtc.Restore(snapshot.Rtc); if (snapshot.Keyboard is null) Keyboard.Reset(); else Keyboard.Restore(snapshot.Keyboard); if (snapshot.Mouse is null) Mouse.Reset(); else Mouse.Restore(snapshot.Mouse); Bus.SyncRtcLines(); _viaClock.RestoreRemainder(snapshot.ViaClockRemainder); _viaClock.RestoreCa2ClockRemainder(snapshot.Ca2ClockRemainder); _viaClock.RestoreRaster(snapshot.RasterLine, snapshot.RasterCycle); _frameCycles = snapshot.FrameCycles; snapshot.Frame.CopyTo(_frame, 0); VideoAudio.RestoreAudio(snapshot.Audio, snapshot.AudioRead, snapshot.AudioCount); Bus.SetOverlay(snapshot.Overlay); Bus.UpdateInterrupt();
     }
-    public void Reset() { Bus.Reset(); Scc.Reset(); Keyboard.Reset(); Machine.Reset(); _frameCycles = 0; }
+    public void Reset() { Bus.Reset(); Scc.Reset(); Keyboard.Reset(); Machine.Reset(); Mouse.Reset(); _frameCycles = 0; }
 }
