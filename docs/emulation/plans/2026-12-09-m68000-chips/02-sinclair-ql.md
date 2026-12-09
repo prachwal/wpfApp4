@@ -57,7 +57,7 @@ osobnymi rejestrami ścieżek 1/2.
 - [x] Testy modułu QL przechodzą; ścieżki insert/eject i ochrona nośnika są pokryte testami modułu.
 - [ ] Test z ROM-em i obrazem zbudowanym w teście: `DIR mdv1_` pokazuje nazwę nośnika (wymaga Q5 mapowania
   klawiatury hosta).
-- [ ] Odbiór `MediaFileVersion` po zewnętrznej zmianie i zapis `.conflict-*` (test/runtime acceptance).
+- [x] Test sesji: po zewnętrznej zmianie obrazu zapis tworzy `.conflict-*`, a oryginalny plik pozostaje bez zmian.
 
 **Odbiór:** `emulator_media microdrive_new`, potem `FORMAT`, `SAVE`, `DIR` w SuperBASIC, wysunięcie i ponowne włożenie.
 
