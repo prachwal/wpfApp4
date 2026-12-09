@@ -25,7 +25,7 @@ Procesor zapisuje bity komend IPC do `$18003` od najstarszego bitu (`$0C` oznacz
 | `$A` / `$B` — dźwięk | 64 / 0 bitów | Brak odpowiedzi. `$A` przekazuje osiem parametrów IPC; `$B` zatrzymuje głośnik. |
 | `$C` / `$D` — czułość napędu i baud | po 4 bity | Model przyjmuje parametr. |
 
-Test z ROM-em JS potwierdza konfigurację IPC przy uruchomieniu, odczyt kodu F1 `$39` przez procedurę ROM-u oraz pobranie F1 z kolejki w zwykłym cyklu pracy. Klawisze hosta są mapowane na KEYROW, a F1 dodatkowo przekazuje do kolejki kod ROM-u `$39`.
+Test z ROM-em JS potwierdza konfigurację IPC przy uruchomieniu, odczyt kodu F1 `$39` przez procedurę ROM-u oraz pobranie F1 z kolejki w zwykłym cyklu pracy po bezpośrednim wstawieniu kodu przez test. W aplikacji klawisze hosta są mapowane na KEYROW; obecnie F1 nie trafia do kolejki IPC. Odbiór F1 przez QDOS w działającej aplikacji pozostaje niepotwierdzony.
 
 ## Klawiatura i porty CTL
 
