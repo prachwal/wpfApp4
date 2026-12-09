@@ -33,6 +33,8 @@ public sealed class AmigaModuleTests
         AmigaEmulatorSession session = scope.ServiceProvider.GetRequiredService<AmigaEmulatorSession>();
 
         Assert.Same(viewModel, controller);
+        Assert.True(viewModel.Serial.IsSerialAvailable);
+        Assert.Same(viewModel.Serial, ((IEmulatorSerialHost)viewModel).SerialController);
         Assert.Equal("amiga", controller.MachineId);
         Assert.Equal(ProfileIds, session.Profiles.Select(profile => profile.Id));
 

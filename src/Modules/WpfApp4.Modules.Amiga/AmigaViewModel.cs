@@ -8,17 +8,23 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.Amiga;
 
-public sealed partial class AmigaViewModel : RasterMachineViewModel, IEmulatorDiskDrives
+public sealed partial class AmigaViewModel : RasterMachineViewModel, IEmulatorDiskDrives, IEmulatorSerialHost
 {
     private readonly AmigaEmulatorSession _session;
     private readonly ILocalizationService _localization;
     private string? _attemptedDiskPath;
     private readonly WinMmPcmPlayer _audioPlayer;
-    public AmigaViewModel(AmigaEmulatorSession session, IUserSettingsService settings, ILocalizationService localization)
+    public SerialPortViewModel Serial { get; }
+    IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
+    public AmigaViewModel(AmigaEmulatorSession session, IUserSettingsService settings, ILocalizationService localization,
+        IEnumerable<ISerialPeripheralFactory>? serialDevices = null)
         : base(session, settings, localization, "amiga", "Nav_Amiga", "724AA1")
     {
         _session = session; _localization = localization;
         _audioPlayer = new WinMmPcmPlayer(session.ReadStereoSamples, session.SampleRate, "Amiga-Audio", 2);
+        SerialLink serialLink = new(serialDevices ?? []);
+        session.SerialSocket.Link = serialLink;
+        Serial = new SerialPortViewModel(serialLink, localization, () => true);
         settings.SettingsChanged += (_, current) => _audioPlayer.UpdateSettings(current.AudioDeviceId, current.AudioVolumePercent, current.AudioMuted);
         _audioPlayer.UpdateSettings(settings.Current.AudioDeviceId, settings.Current.AudioVolumePercent, settings.Current.AudioMuted);
     }
@@ -29,6 +35,13 @@ public sealed partial class AmigaViewModel : RasterMachineViewModel, IEmulatorDi
     protected override void StartAudio() => _audioPlayer.Start();
     protected override void StopAudio() => _audioPlayer.Stop();
     protected override void SetAudioPaused(bool paused) => _audioPlayer.SetPaused(paused);
+
+    protected override void OnDisposing()
+    {
+        base.OnDisposing();
+        _audioPlayer.Dispose();
+        Serial.Dispose();
+    }
     public string FirmwareStatus => _session.HasRom ? Loc.GetString("Amiga_RomReady") : Loc.GetString("Amiga_RomMissing");
     protected override bool CanStepFrame => _session.HasRom;
     public IReadOnlyList<EmulatorDiskDriveStatus> DiskDrives => _session.DiskDrives;

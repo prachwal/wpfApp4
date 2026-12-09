@@ -1,0 +1,188 @@
+using WpfApp4.Emu.Abstractions.Serial;
+
+namespace WpfApp4.Emu.Machines.Amiga;
+
+public sealed record AmigaPaulaSerialSnapshot(ushort Period, ushort ReceiveData, ushort TransmitData, ushort TransmitShift, bool ReceiveFull,
+    bool Overrun, bool TransmitEmpty, bool ShiftEmpty, int TransmitCyclesLeft, int ReceiveCyclesLeft, ushort ReceiveShift,
+    ushort[] PendingReceive, int ReceiveRead, int ReceiveWrite, int ReceiveCount, bool ReceiveNineBit);
+
+/// <summary>OCS Paula serial shifter, clocked in CPU cycles from SERPER.</summary>
+public sealed class AmigaPaulaSerial : ISerialMachinePort
+{
+    private const int CpuCyclesPerColorClock = 2;
+    private const int ReceiveCapacity = 256;
+    private readonly ushort[] _receiveQueue = new ushort[ReceiveCapacity];
+    private Action<int, bool>? _interrupt;
+    private int _receiveRead, _receiveWrite, _receiveCount;
+    private ushort _period;
+    private ushort _receiveData;
+    private ushort _transmitHolding, _transmitShift;
+    private bool _receiveFull, _overrun, _transmitEmpty = true, _shiftEmpty = true;
+    private int _transmitCyclesLeft, _receiveCyclesLeft;
+    private ushort _receiveShift;
+    private bool _receiveNineBit;
+    private SerialLineSettings _farSettings = SerialLineSettings.Default;
+    private SerialDeviceLines? _deviceLines;
+    private bool _breakEnabled;
+
+    public bool NeedsAdvance => !_transmitEmpty || !_shiftEmpty || _transmitCyclesLeft != 0 || _receiveCyclesLeft != 0 || _receiveCount != 0;
+    public SerialLineSettings FarSettings { get => _farSettings; set => _farSettings = value; }
+    public bool HonorRts { get; set; }
+    public bool WirePlug { get; set; }
+    public bool TransmitLineLow => _breakEnabled;
+    public SerialDeviceLines? DeviceLines => _deviceLines;
+    public SerialControlLines ComputerLines { get; private set; }
+    public event Action<SerialByte>? FarReceived;
+    public event Action<ushort>? FrameTransmitted;
+    public Action? DeviceLinesChanged { get; set; }
+
+    public void AttachInterrupt(Action<int, bool> interrupt) => _interrupt = interrupt ?? throw new ArgumentNullException(nameof(interrupt));
+
+    public ushort ReadDataRegister()
+    {
+        ushort value = (ushort)(_receiveData | (_overrun ? 0x8000 : 0) | (_receiveFull ? 0x4000 : 0)
+            | (_transmitEmpty ? 0x2000 : 0) | (_shiftEmpty ? 0x1000 : 0) | 0x0800);
+        return value;
+    }
+
+    public void AcknowledgeReceive()
+    {
+        _receiveFull = false;
+        _overrun = false;
+        _interrupt?.Invoke(11, false);
+    }
+
+    public void WritePeriod(ushort value) => _period = value;
+
+    public void WriteData(ushort value)
+    {
+        if (!_transmitEmpty) return;
+        _transmitHolding = value;
+        _transmitEmpty = false;
+        _interrupt?.Invoke(0, false);
+        StartTransmitIfReady();
+    }
+
+    public void Advance(long cycles)
+    {
+        if (cycles <= 0 || (_transmitCyclesLeft == 0 && _receiveCyclesLeft == 0 && _receiveCount == 0)) return;
+        long remaining = cycles;
+        while (remaining > 0)
+        {
+            if (_receiveCyclesLeft == 0 && _receiveCount > 0)
+            {
+                _receiveShift = _receiveQueue[_receiveRead];
+                _receiveRead = (_receiveRead + 1) % ReceiveCapacity;
+                _receiveCount--;
+                _receiveNineBit = (_period & 0x8000) != 0;
+                _receiveCyclesLeft = CharacterCycles;
+            }
+            int next = Math.Min(PositiveOrMaximum(_transmitCyclesLeft), PositiveOrMaximum(_receiveCyclesLeft));
+            if (next == int.MaxValue)
+                break;
+            int elapsed = (int)Math.Min(remaining, next);
+            remaining -= elapsed;
+            if (_transmitCyclesLeft > 0) _transmitCyclesLeft -= elapsed;
+            bool receiveWasActive = _receiveCyclesLeft > 0;
+            if (receiveWasActive) _receiveCyclesLeft -= elapsed;
+            if (_transmitCyclesLeft == 0 && !_shiftEmpty)
+            {
+                _shiftEmpty = true;
+                ushort mask = (_period & 0x8000) != 0 ? (ushort)0x01FF : (ushort)0x00FF;
+                if (!_breakEnabled)
+                {
+                    FrameTransmitted?.Invoke((ushort)(_transmitShift & mask));
+                    FarReceived?.Invoke(new SerialByte((byte)_transmitShift, false, false));
+                    if (WirePlug) _ = TrySendToComputer((ushort)(_transmitShift & mask));
+                }
+                StartTransmitIfReady();
+            }
+            if (receiveWasActive && _receiveCyclesLeft == 0)
+            {
+                CompleteReceive();
+            }
+        }
+    }
+
+    public bool TrySendToComputer(byte value) => TrySendToComputer((ushort)value);
+
+    public bool TrySendToComputer(ushort value)
+    {
+        value &= 0x01FF;
+        if (_receiveCount == ReceiveCapacity) return false;
+        _receiveQueue[_receiveWrite] = value;
+        _receiveWrite = (_receiveWrite + 1) % ReceiveCapacity;
+        _receiveCount++;
+        return true;
+    }
+
+    public void DiscardPending() { _receiveRead = _receiveWrite = _receiveCount = 0; }
+
+    public void SetDeviceLines(SerialDeviceLines? lines) { _deviceLines = lines; DeviceLinesChanged?.Invoke(); }
+
+    public void SetBreakEnabled(bool enabled) => _breakEnabled = enabled;
+
+    public void SetControlLines(bool dtr, bool rts) => ComputerLines = new SerialControlLines(dtr, rts);
+
+    public void Reset()
+    {
+        _period = 0;
+        _receiveData = _transmitHolding = _transmitShift = 0;
+        _receiveFull = _overrun = false;
+        _transmitEmpty = _shiftEmpty = true;
+        _transmitCyclesLeft = _receiveCyclesLeft = 0;
+        _receiveShift = 0;
+        _receiveNineBit = false;
+        _breakEnabled = false;
+        DiscardPending();
+        ComputerLines = default;
+        _deviceLines = null;
+    }
+
+    public AmigaPaulaSerialSnapshot Capture() => new(_period, _receiveData, _transmitHolding, _transmitShift, _receiveFull, _overrun,
+        _transmitEmpty, _shiftEmpty, _transmitCyclesLeft, _receiveCyclesLeft, _receiveShift,
+        (ushort[])_receiveQueue.Clone(), _receiveRead, _receiveWrite, _receiveCount, _receiveNineBit);
+
+    public void Restore(AmigaPaulaSerialSnapshot state)
+    {
+        _period = state.Period; _receiveData = state.ReceiveData; _transmitHolding = state.TransmitData; _transmitShift = state.TransmitShift;
+        _receiveFull = state.ReceiveFull; _overrun = state.Overrun; _transmitEmpty = state.TransmitEmpty;
+        _shiftEmpty = state.ShiftEmpty; _transmitCyclesLeft = state.TransmitCyclesLeft;
+        _receiveCyclesLeft = state.ReceiveCyclesLeft; _receiveShift = state.ReceiveShift; _receiveNineBit = state.ReceiveNineBit;
+        _receiveRead = Math.Clamp(state.ReceiveRead, 0, ReceiveCapacity - 1);
+        _receiveWrite = Math.Clamp(state.ReceiveWrite, 0, ReceiveCapacity - 1);
+        _receiveCount = Math.Clamp(state.ReceiveCount, 0, ReceiveCapacity);
+        Array.Copy(state.PendingReceive, _receiveQueue, Math.Min(state.PendingReceive.Length, _receiveQueue.Length));
+    }
+
+    private int CharacterCycles => (int)Math.Min(int.MaxValue, ((long)(_period & 0x7FFF) + 1)
+        * CpuCyclesPerColorClock * ((_period & 0x8000) != 0 ? 11 : 10));
+
+    private static int PositiveOrMaximum(int value) => value > 0 ? value : int.MaxValue;
+
+    private void StartTransmitIfReady()
+    {
+        if (!_transmitEmpty && _shiftEmpty)
+        {
+            _transmitShift = _transmitHolding;
+            _shiftEmpty = false;
+            _transmitEmpty = true;
+            _transmitCyclesLeft = CharacterCycles;
+            _interrupt?.Invoke(0, true);
+        }
+    }
+
+    private void CompleteReceive()
+    {
+        if (_receiveFull)
+        {
+            _overrun = true;
+        }
+        else
+        {
+            _receiveData = (ushort)(_receiveShift | (_receiveNineBit ? 0x0100 : 0));
+        }
+        _receiveFull = true;
+        _interrupt?.Invoke(11, true);
+    }
+}

@@ -7,6 +7,7 @@ using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Cpu.M68000;
 using WpfApp4.Emu.Machines.Amiga;
+using WpfApp4.Emu.Abstractions.Serial;
 using WpfApp4.Services;
 
 namespace WpfApp4.Modules.Amiga.Services;
@@ -44,6 +45,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     private bool _hasRom;
     private readonly WavStreamRecorder _wavRecorder = new();
     private long _frameVersion;
+    public SerialSocket SerialSocket { get; } = new();
 
     /// <summary>
     /// The file a drive holds. <see cref="Version"/> decides whether a write may overwrite it; <see cref="InsertId"/> names the
@@ -142,6 +144,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     {
         lock (_sync)
         {
+            ServeSerialUnsafe();
             if (!_hasRom) return false;
             BreakpointHit = false; long cycles = 0;
             while (cycles < AmigaProfile.FrameCycles)
@@ -154,7 +157,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
             TotalCycles += cycles; _frameVersion++; return BreakpointHit;
         }
     }
-    public void StepInstruction() { lock (_sync) { if (!_hasRom) return; TotalCycles += _machine.Machine.RunInstruction(); _frameVersion++; } }
+    public void StepInstruction() { lock (_sync) { ServeSerialUnsafe(); if (!_hasRom) return; TotalCycles += _machine.Machine.RunInstruction(); _frameVersion++; } }
     /// <summary>Presses and releases the keys for a text; refused whole when a character has no key or it does not fit.</summary>
     public bool TypeText(string text)
     {
@@ -380,6 +383,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     /// <summary>Closing writes each drive's unsaved changes. A drive whose file refuses them gets a conflict file; a drive that still fails is logged and the other drive is still written.</summary>
     public void Dispose()
     {
+        SerialSocket.Serve((ISerialMachinePort?)null);
         lock (MediaLocks.Sync)
         lock (_sync)
         {
@@ -389,6 +393,17 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
             }
             finally { MediaLocks.Unregister(this); }
         }
+    }
+
+    private void ServeSerialUnsafe()
+    {
+        if (SerialSocket.Link?.AttachedId is null)
+        {
+            SerialSocket.Serve((ISerialMachinePort?)null);
+            return;
+        }
+
+        SerialSocket.Serve(_machine.Bus.Custom.PaulaSerial);
     }
 
     private void Rebuild()

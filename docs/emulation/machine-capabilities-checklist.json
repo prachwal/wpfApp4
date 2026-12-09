@@ -1137,7 +1137,7 @@
         "Blitter: no DMA slot arbitration; the blit is computed when DMA allows it, and BBUSY counts estimated cycles only while DMAEN and BLTEN are set.",
         "No ECS register set. Sprite DMA has no slot arbitration (no bus time is taken from the CPU or Copper); sprites and collisions are evaluated per picture line, not per beam position.",
         "Floppy drives DF0/DF1 are in the module and MCP (disk_insert, disk_eject, disk_save) with .adf files only. An ADF is a sector image, not raw MFM. Workbench 1.3 boots from an ADF (checked by hand).",
-        "No joystick or serial input; the keyboard has no power-up stream or resync codes. CIA timer/TOD external-event timing is approximate.",
+        "No joystick; Paula UART registers, serial panel/MCP connection and CIA-B modem pins are implemented, but shared peripherals carry only 8-bit bytes and Workbench SER acceptance awaits a local Kickstart ROM. Keyboard resync works; CIA timer/TOD external-event timing is approximate.",
         "Paula output is implemented, but ROM/MCP runtime audio and WAV capture acceptance remains pending.",
         "No cycle-exact DMA slot arbitration; raster register effects are line-granular.",
         "ROM/MCP runtime audio acceptance has not yet been run in this session.",

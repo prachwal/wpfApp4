@@ -6,6 +6,54 @@ namespace WpfApp4.Emu.Machines.Amiga.Tests;
 public sealed class AmigaCiaAndBusTests
 {
     [Fact]
+    public void CiaBPortAConnectsPaulaSerialControlAndModemLines()
+    {
+        (AmigaBus bus, _) = CreateBus();
+        bus.CiaB.WriteRegister(0, 0x3F);
+        bus.CiaB.WriteRegister(2, 0xC0);
+        bus.CiaB.WriteRegister(0, 0x3F); // /DTR and /RTS low: both asserted
+        Assert.Equal(new WpfApp4.Emu.Abstractions.Serial.SerialControlLines(true, true), bus.Custom.PaulaSerial.ComputerLines);
+
+        bus.Custom.PaulaSerial.SetDeviceLines(new(true, true, true, false));
+        Assert.Equal(0x07, bus.CiaB.ReadRegister(0)); // /CD, /CTS, /DSR active low; parallel pins remain high
+    }
+
+    [Fact]
+    public void CiaBRestoreRestoresPaulaSerialControlLines()
+    {
+        (AmigaBus bus, _) = CreateBus();
+        bus.CiaB.WriteRegister(0, 0x3F);
+        bus.CiaB.WriteRegister(2, 0xC0);
+        AmigaCia8520Snapshot snapshot = bus.CiaB.Capture();
+        bus.CiaB.WriteRegister(0, 0xFF);
+        Assert.Equal(new WpfApp4.Emu.Abstractions.Serial.SerialControlLines(false, false), bus.Custom.PaulaSerial.ComputerLines);
+
+        bus.CiaB.Restore(snapshot);
+
+        Assert.Equal(new WpfApp4.Emu.Abstractions.Serial.SerialControlLines(true, true), bus.Custom.PaulaSerial.ComputerLines);
+    }
+
+    [Fact]
+    public void PaulaSerialRegistersAndReceiveInterruptClearAreMapped()
+    {
+        (AmigaBus bus, _) = CreateBus();
+        bus.Custom.PaulaSerial.AttachInterrupt((bit, active) => bus.Custom.SetInterruptSource(bit, active));
+        bus.WriteWordBigEndian(AmigaBus.CustomStart + 0x032, 0, M68kFunctionCode.SupervisorData);
+        bus.WriteWordBigEndian(AmigaBus.CustomStart + 0x030, 0x005A, M68kFunctionCode.SupervisorData);
+        Assert.Equal(0x2800, bus.ReadWordBigEndian(AmigaBus.CustomStart + 0x018, M68kFunctionCode.SupervisorData) & 0x3800);
+        Assert.True(bus.Custom.PaulaSerial.TrySendToComputer(0x5A));
+        bus.Custom.PaulaSerial.Advance(20);
+        Assert.Equal(0x405A, bus.Custom.PaulaSerial.ReadDataRegister() & 0xC7FF);
+        Assert.Equal(0x405A, bus.ReadWordBigEndian(AmigaBus.CustomStart + 0x018, M68kFunctionCode.SupervisorData) & 0xC7FF);
+        Assert.Equal(0x0801, bus.Custom.Intreq);
+
+        bus.WriteWordBigEndian(AmigaBus.CustomStart + 0x09C, 0x0800, M68kFunctionCode.SupervisorData);
+
+        Assert.Equal(0x0001, bus.Custom.Intreq);
+        Assert.Equal(0, bus.ReadWordBigEndian(AmigaBus.CustomStart + 0x018, M68kFunctionCode.SupervisorData) & 0xC000);
+    }
+
+    [Fact]
     public void OverlayUsesEffectiveCiaAOutputAndRomAliasesRemainMapped()
     {
         (AmigaBus bus, _) = CreateBus(0x40000, 0x5A);

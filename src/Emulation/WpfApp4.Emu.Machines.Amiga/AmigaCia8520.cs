@@ -22,6 +22,7 @@ public sealed class AmigaCia8520
     public Action? SerialOutputEnded { get; set; }
     /// <summary>The port B pin levels after a write to PRB or DDRB, a timer's toggle or a reset (the disk drive lines on CIA-B).</summary>
     public Action<byte>? PortBPinsChanged { get; set; }
+    public Action<byte>? PortAPinsChanged { get; set; }
     public bool OverlayEnabled => _overlay;
     public bool IrqAsserted => _chip.Irq;
 
@@ -30,6 +31,7 @@ public sealed class AmigaCia8520
     /// <summary>Port B pin levels: outputs from PRB where DDRB is set, the input latch elsewhere.</summary>
     // ponytail: timer outputs on PB6/PB7 are not folded in; the disk lines are plain port bits.
     public byte PortBPins => (byte)((_chip.Peek(1) & _chip.Peek(3)) | (_chip.PortBInput & ~_chip.Peek(3)));
+    public byte PortAPins => _chip.PortALevels;
 
     public byte ReadRegister(int register)
     {
@@ -43,6 +45,7 @@ public sealed class AmigaCia8520
         if ((register & 0xF) == 14 && (_chip.Peek(14) & ~value & 0x40) != 0) SerialOutputEnded?.Invoke();
         _chip.Write((uint)register, value);
         if ((register & 0xD) == 0) UpdateOverlay(); // PRA or DDRA
+        if ((register & 0xD) == 0) PortAPinsChanged?.Invoke(PortAPins);
         UpdateIrq();
     }
 
@@ -94,6 +97,7 @@ public sealed class AmigaCia8520
             s.TimerB, s.TimerBLatch, s.IcrFlags, s.IcrMask, s.Tod, s.Alarm, s.TodReadLatch, s.TodLatched, s.TodStopped, s.Serial));
         SetInputs(s.InputA, s.InputB);
         UpdateIrq();
+        PortAPinsChanged?.Invoke(PortAPins);
     }
 
     // The input pins belong to the outside world (mouse, drives), so a reset leaves them as they are.
@@ -104,6 +108,7 @@ public sealed class AmigaCia8520
         UpdateOverlay();
         UpdateIrq();
         PortBPinsChanged?.Invoke(PortBPins);
+        PortAPinsChanged?.Invoke(PortAPins);
     }
 
     private void OnPortBOutput(byte _) => PortBPinsChanged?.Invoke(PortBPins);

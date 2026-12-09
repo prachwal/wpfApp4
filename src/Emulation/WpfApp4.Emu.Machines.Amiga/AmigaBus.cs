@@ -1,4 +1,5 @@
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Serial;
 
 namespace WpfApp4.Emu.Machines.Amiga;
 
@@ -38,6 +39,8 @@ public sealed class AmigaBus : IM68kBus
         CiaB.IrqChanged = active => Custom.SetInterruptSource(13, active);
         CiaA.SerialOutputEnded = Keyboard.Handshake;
         CiaB.PortBPinsChanged = Custom.Floppy.SetDriveControl;
+        CiaB.PortAPinsChanged = UpdateSerialPins;
+        Custom.PaulaSerial.DeviceLinesChanged = UpdateSerialInputs;
         Custom.Floppy.PinsChanged = UpdateCiaAInputs;
         Reset();
     }
@@ -56,6 +59,20 @@ public sealed class AmigaBus : IM68kBus
         CiaA.SetInputs(portA, 0xFF);
         // Paula's analog filter is enabled by CIA-A PA1 being low (A500 motherboard control).
         Custom.Paula.SetFilterEnabled((portA & 0x02) == 0);
+    }
+    private void UpdateSerialPins(byte pins)
+    {
+        Custom.PaulaSerial.SetControlLines((pins & 0x80) == 0, (pins & 0x40) == 0);
+        UpdateSerialInputs();
+    }
+    private void UpdateSerialInputs()
+    {
+        SerialDeviceLines? lines = Custom.PaulaSerial.DeviceLines;
+        byte portA = 0xFF;
+        if (lines is { Dcd: true }) portA &= 0xDF;
+        if (lines is { Cts: true }) portA &= 0xEF;
+        if (lines is { Dsr: true }) portA &= 0xF7;
+        CiaB.SetInputs(portA, 0xFF);
     }
     /// <summary>The 68000's RESET pulls /RST: both CIAs (so OVL comes back) and the custom chips, not the memory.</summary>
     public void OnResetInstruction()

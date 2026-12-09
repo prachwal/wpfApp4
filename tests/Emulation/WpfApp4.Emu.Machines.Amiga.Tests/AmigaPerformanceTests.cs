@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Machines.Amiga;
+using WpfApp4.Emu.Cpu.M68000;
+using WpfApp4.Emu.Runtime;
 using Xunit.Abstractions;
 
 namespace WpfApp4.Emu.Machines.Amiga.Tests;
@@ -10,6 +12,45 @@ namespace WpfApp4.Emu.Machines.Amiga.Tests;
 [Collection(nameof(AmigaPerformanceTests))]
 public sealed class AmigaPerformanceTests(ITestOutputHelper output)
 {
+    [Fact]
+    public void PaulaSerialIdleMachineRunHasNoMaterialOverheadOrAllocations()
+    {
+        AmigaMachine withSerial = CreateIdleMachineWithSerial();
+        Machine withoutSerial = CreateIdleMachineWithoutSerial();
+        for (int warm = 0; warm < 3; warm++)
+        {
+            if ((warm & 1) == 0) { RunFrames(withSerial.Machine, 10); RunFrames(withoutSerial, 10); }
+            else { RunFrames(withoutSerial, 10); RunFrames(withSerial.Machine, 10); }
+        }
+        long serialBest = long.MaxValue;
+        long baselineBest = long.MaxValue;
+        long bestPair = long.MaxValue;
+        for (int pass = 0; pass < 7; pass++)
+        {
+            long serialTicks;
+            long baselineTicks;
+            if ((pass & 1) == 0)
+            {
+                serialTicks = MeasureOnce(withSerial.Machine);
+                baselineTicks = MeasureOnce(withoutSerial);
+            }
+            else
+            {
+                baselineTicks = MeasureOnce(withoutSerial);
+                serialTicks = MeasureOnce(withSerial.Machine);
+            }
+            if (serialTicks + baselineTicks < bestPair)
+            {
+                bestPair = serialTicks + baselineTicks;
+                serialBest = serialTicks;
+                baselineBest = baselineTicks;
+            }
+        }
+        Assert.Equal(0, withSerial.Bus.Custom.PaulaSerial.Capture().ReceiveCount);
+        Assert.True(serialBest <= baselineBest * 1.05, $"Idle serial path exceeded 5% overhead: {serialBest} vs {baselineBest} ticks in the best paired pass.");
+        output.WriteLine($"Release best paired pass of 7: idle serial {Stopwatch.GetElapsedTime(0, serialBest).TotalMilliseconds:F3} ms; no serial device {Stopwatch.GetElapsedTime(0, baselineBest).TotalMilliseconds:F3} ms / 100 frames, 0 B allocated.");
+    }
+
     // The standard window without scroll.
     [Theory]
     [InlineData((ushort)0x1000, 1)]
@@ -198,4 +239,37 @@ public sealed class AmigaPerformanceTests(ITestOutputHelper output)
 
     private static void RenderFrame(AmigaDenise denise, byte[] ram)
     { for (int line = 0; line < AmigaProfile.PictureLines; line++) denise.RenderScanline(ram, line); }
+
+    private static Machine CreateIdleMachineWithoutSerial()
+    {
+        byte[] rom = new byte[256 * 1024];
+        rom[1] = 7; rom[2] = 0xF0; rom[6] = 1; rom[0x100] = 0x60; rom[0x101] = 0xFE;
+        AmigaDenise denise = new(); AmigaCustomChips custom = new(denise);
+        AmigaBus bus = new(rom, AmigaProfile.All[0], custom, new AmigaCia8520(), new AmigaCia8520());
+        Cpu68000 cpu = new(bus); AmigaMachineClock clock = new(bus, cpu);
+        custom.Paula.Attach(address => bus.ChipRam[(int)(address & (AmigaProfile.ChipRamBytes - 1))], (bit, active) => custom.SetInterruptSource(bit, active));
+        Machine machine = new(cpu, bus, [clock, custom.Paula], new MachineTiming(AmigaProfile.All[0].CpuClockHz), continueWhenHalted: true);
+        machine.Reset();
+        return machine;
+    }
+
+    private static AmigaMachine CreateIdleMachineWithSerial()
+    {
+        byte[] rom = new byte[256 * 1024];
+        rom[1] = 7; rom[2] = 0xF0; rom[6] = 1; rom[0x100] = 0x60; rom[0x101] = 0xFE;
+        return AmigaMachine.Create(AmigaProfile.All[0], rom);
+    }
+
+    private static long MeasureOnce(Machine machine)
+    {
+        long allocated = GC.GetAllocatedBytesForCurrentThread();
+        long start = Stopwatch.GetTimestamp();
+        RunFrames(machine, 100);
+        long elapsed = Stopwatch.GetTimestamp() - start;
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - allocated);
+        return elapsed;
+    }
+
+    private static void RunFrames(Machine machine, int frames)
+    { for (int frame = 0; frame < frames; frame++) machine.Run(AmigaProfile.FrameCycles, CancellationToken.None); }
 }
