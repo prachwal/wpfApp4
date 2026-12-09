@@ -18,7 +18,7 @@ Lisy nie są w tym planie podane, bo nie zostały sprawdzone.
 Mikrokontroler COPS421 po drugiej stronie VIA klawiatury (HLE, bez emulacji jego kodu).
 
 - [x] Wstępna tabela zachowań z dokumentacji: reset/identyfikator, bajt zdarzenia klawisza, polecenie i pakiet myszy, format odpowiedzi zegara; szczegóły w [opisie Apple Lisa](../../apple-lisa.md#cops-input-protocol-source-findings).
-- [ ] Tabela przebiegów pinów VIA (CA1, ORA, zegar przesuwania) i kolejności odpowiedzi potwierdzona na podstawie manuala oraz kodu ROM, zanim powstanie HLE.
+- [ ] Tabela przebiegów pinów VIA i kolejności odpowiedzi potwierdzona przed HLE. Manual potwierdza osobny kanał komend przez port A oraz pobieranie klawisza po impulsie SYNC ~20 μs, ACK i dwóch półbajtach; konkretne przejścia linii względem rejestrów VIA oraz cadence ROM-u nadal nie są ustalone. Szczegóły i źródła: [opis COPS](../../apple-lisa.md#cops-input-protocol-source-findings).
 - [ ] Testy na poziomie rejestrów VIA: reset i identyfikator klawiatury, klawisz, ruch myszy, zegar, przerwanie
   poziomu 2.
 - [ ] Moduł: klawiatura, `send_text`, `IHostMouseSink`.
