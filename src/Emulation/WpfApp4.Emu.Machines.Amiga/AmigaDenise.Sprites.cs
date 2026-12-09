@@ -232,21 +232,36 @@ public sealed partial class AmigaDenise
     private int PfValue(int index, bool fetching) => fetching ? _pixels[8 + index] : 0;
 
     // The collisions: sprite pairs against the odd and even planes, and sprite pairs against each other. HiRes checks both dots under each sprite pixel.
-    // perf-reviewed 2026-12-09: LoRes eight-sprite best-of-5, 3 frames: 3.934 ms without collisions, 4.759 ms with; 0 B allocated (prior baseline ~3.9 ms).
-    private void CollideSprites(bool hires, bool fetching)
+    // perf-reviewed 2026-12-09: HiRes samples both dots; window clipping keeps the full-window LoRes fast path. Eight sprites / 3 frames: 3.934 -> 4.130 ms (CLXCON 0), 4.759 -> 4.785 ms (all planes), 0 B.
+    private void CollideSprites(bool hires, bool fetching, int left, int right)
     {
         ushort bits = _clxdat;
-        for (int x = _spanLo; x < _spanHi; x++)
+        bool clipped = left != 0 || right != Width;
+        int from = clipped ? Math.Max(_spanLo, left >> 1) : _spanLo;
+        int to = clipped ? Math.Min(_spanHi, (right + 1) >> 1) : _spanHi;
+        for (int x = from; x < to; x++)
         {
             int members = _spritePresence[x];
             if (members == 0) continue;
             bits |= SpriteSpriteBits[members];
-            int value = PfValue(hires ? 2 * x : x, fetching);
-            if (((_oddHit >> value) & 1) != 0) bits |= (ushort)(members << 1);  // CLXDAT 1-4: odd planes with pair 0-3
-            if (((_evenHit >> value) & 1) != 0) bits |= (ushort)(members << 5); // CLXDAT 5-8: even planes with pair 0-3
             if (hires)
             {
-                value = PfValue(2 * x + 1, fetching);
+                int firstDot = 2 * x, pastDot = firstDot + 2;
+                if (clipped)
+                {
+                    if (firstDot < left) firstDot = left;
+                    if (pastDot > right) pastDot = right;
+                }
+                for (int dot = firstDot; dot < pastDot; dot++)
+                {
+                    int value = PfValue(dot, fetching);
+                    if (((_oddHit >> value) & 1) != 0) bits |= (ushort)(members << 1);
+                    if (((_evenHit >> value) & 1) != 0) bits |= (ushort)(members << 5);
+                }
+            }
+            else
+            {
+                int value = PfValue(x, fetching);
                 if (((_oddHit >> value) & 1) != 0) bits |= (ushort)(members << 1);
                 if (((_evenHit >> value) & 1) != 0) bits |= (ushort)(members << 5);
             }
@@ -255,12 +270,21 @@ public sealed partial class AmigaDenise
     }
 
     // CLXDAT bit 0: the odd and even planes match at one pixel. Sticky until CLXDAT is read, so the scan stops at the first hit.
-    // perf-reviewed 2026-12-08: no plane enabled makes every value match, so the first pixel sets the bit; a line is skipped once set.
-    private void PlayfieldCollision(bool fetching, int width)
+    // perf-reviewed 2026-12-09: no plane enabled makes every value match; collision search is clipped to DIW and keeps a full-window span fast path.
+    private void PlayfieldCollision(bool fetching, int width, bool hires, int left, int right)
     {
+        if (left >= right) return;
         ulong both = _oddHit & _evenHit;
         if (!fetching) { if ((both & 1) != 0) _clxdat |= 1; return; }
-        ReadOnlySpan<byte> pixels = _pixels.AsSpan(8, width);
+        ReadOnlySpan<byte> pixels;
+        if (left == 0 && right == Width) pixels = _pixels.AsSpan(8, width);
+        else
+        {
+            int unit = hires ? 1 : 2;
+            int from = Math.Clamp(left / unit, 0, width), to = Math.Clamp((right + unit - 1) / unit, from, width);
+            if (from >= to) return;
+            pixels = _pixels.AsSpan(8 + from, to - from);
+        }
         for (int i = 0; i < pixels.Length; i++)
             if (((both >> pixels[i]) & 1) != 0) { _clxdat |= 1; return; }
     }
@@ -268,14 +292,14 @@ public sealed partial class AmigaDenise
     // perf-reviewed 2026-12-08: called only for a picture line with an armed sprite or a pending CLXDAT bit 0 (see DrawPictureRow).
     private void SpritesAndCollisions(Span<uint> output, bool hires, Mode mode, bool fetching)
     {
+        DisplayWindowDots(out int left, out int right);
         if (_armedMask != 0)
         {
             ComposeSprites();
-            CollideSprites(hires, fetching);
-            DisplayWindowDots(out int left, out int right);
+            CollideSprites(hires, fetching, left, right);
             OverlaySprites(output, hires, mode, fetching, left, right);
         }
-        if ((_clxdat & 1) == 0 && (_oddHit & _evenHit) != 0) PlayfieldCollision(fetching, hires ? Width : Width / 2);
+        if ((_clxdat & 1) == 0 && (_oddHit & _evenHit) != 0) PlayfieldCollision(fetching, hires ? Width : Width / 2, hires, left, right);
     }
 
     // Sprites are drawn in front of or behind the playfield by the PF1P/PF2P priorities: pairs below the value are in front.

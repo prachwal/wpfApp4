@@ -191,6 +191,28 @@ public sealed class AmigaSpriteTests
     }
 
     [Fact]
+    public void SpriteAndPlayfieldCollisionsAreClippedToTheHorizontalWindow()
+    {
+        AmigaDenise denise = new(); byte[] chip = new byte[AmigaProfile.ChipRamBytes];
+        denise.WriteRegister(0x100, 0x2000); // LoRes, two bitplanes
+        denise.WriteRegister(0x098, 0x00C3); // match value 3 using plane 1 and plane 2
+        denise.WriteRegister(0x08E, 0x2C82); denise.WriteRegister(0x090, 0xF4C1); // window begins at dot 2
+        denise.WriteRegister(0x0E0, 0); denise.WriteRegister(0x0E2, 0x1000);
+        denise.WriteRegister(0x0E4, 0); denise.WriteRegister(0x0E6, 0x1100);
+        chip[0x1000] = 0x80; chip[0x1100] = 0x80; // value 3 only at the first pixel, outside the window
+        SetSprite(denise, 0, Beam30, 0x40, 0x80); SetSprite(denise, 2, Beam30, 0x40, 0x80);
+        WriteSpriteData(denise, 0, 0x8000, 0x8000); WriteSpriteData(denise, 2, 0x8000, 0x8000);
+
+        denise.RenderScanline(chip, Beam30 - Beam2C, bitplaneDma: true, longField: true, spriteDma: true);
+
+        Assert.Equal(0, Clxdat(denise) & 0x0223); // playfield, sprite-playfield and sprite-sprite all miss outside DIW
+        denise.WriteRegister(0x08E, 0x2C81); // include dot 0; the same collisions now occur
+        denise.WriteRegister(0x0E2, 0x1000); denise.WriteRegister(0x0E6, 0x1100);
+        denise.RenderScanline(chip, Beam30 - Beam2C, bitplaneDma: true, longField: true, spriteDma: true);
+        Assert.Equal(0x0223, Clxdat(denise) & 0x0223);
+    }
+
+    [Fact]
     public void SpritePairsCollideOnlyWhenTheirOddSpriteIsIncluded()
     {
         AmigaDenise both = new();

@@ -106,7 +106,7 @@ public sealed class AmigaPerformanceTests(ITestOutputHelper output)
 
     // Eight armed sprites, overlapping, over five planes: the sprite compose, the overlay and the collisions on every line.
     [Theory]
-    [InlineData((ushort)0x0000, "collisions off")]
+        [InlineData((ushort)0x0000, "CLXCON 0: all plane values match")]
     [InlineData((ushort)0x0FFF, "collisions on, every plane enabled")]
     public void DeniseEightSpritesBestOfFiveAllocatesZeroBytes(ushort clxcon, string label)
     {
