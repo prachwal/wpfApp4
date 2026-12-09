@@ -89,7 +89,8 @@ Każdy punkt ma własny test i osobny commit.
 
 - [x] Kolizje w HiRes próbkują oba piksele HiRes pod pikselem sprite'a (`AmigaDenise.Sprites.cs`).
 - Test `HiresSpriteCollisionSamplesBothDotsUnderTheSpritePixel` przeszedł. Release: 3,934 ms (kolizje wyłączone) i 4,759 ms (kolizje włączone), 8 sprite'ów / 3 klatki, 0 B; wcześniejszy pomiar bazowy wynosił ok. 3,9 ms.
-- [ ] Kolizje są obcięte do poziomego okna obrazu.
+- [x] Kolizje są obcięte do poziomego okna obrazu.
+- Test `SpriteAndPlayfieldCollisionsAreClippedToTheHorizontalWindow` sprawdza CLXDAT bit 0, kolizję sprite–playfield i sprite–sprite poza oknem oraz po jego rozszerzeniu. Release: 3,934 → 4,130 ms (CLXCON 0), 4,759 → 4,785 ms (wszystkie plany), 8 sprite'ów / 3 klatki, 0 B.
 - [ ] OCS pokazuje sprite'y w linii dopiero po zapisie BPL1DAT: odtwórz albo opisz w `amiga.md`. **[ZE ŹRÓDŁA]**
 - [ ] Wskaźniki bitplanów i modula z nieparzystym bitem są maskowane.
 - [ ] HAM uwzględnia piksele na lewo od pierwszego punktu ramki (trzymany kolor).
