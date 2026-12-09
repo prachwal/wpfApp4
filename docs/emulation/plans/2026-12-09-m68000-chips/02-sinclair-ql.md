@@ -25,9 +25,12 @@ QDOS wysyła jeden bit na zapis do `$18003` i odczytuje odpowiedź z `$18020`. D
   przez IPC; warstwa hosta nie może wpisywać bajtu `$39` przez `TypeText`, bo w kolejce znaków oznacza on ASCII `9`.
 - [ ] Test z ROM-em: F1 przechodzi do SuperBASIC, wpisane `PRINT 2+2` pokazuje 4 (porównaj obraz).
 
-**Odbiór otwarty.** Bieżący Release/MCP wczytał lokalny ROM JS; po 5 s przy prędkości bez limitu PC wynosił `$0894`,
-ale raster pozostał pusty (czarny z niebieskim pasem) i SuperBASIC się nie pojawił. Test F1 → `PRINT 2+2` nadal
-niezaliczony; nie wiadomo jeszcze, czy zatrzymanie wynika z ROM-u, czy z niezgodności emulacji.
+**Odbiór otwarty.** W bieżącej kompilacji Release przez wbudowany MCP uruchomiono QL z lokalnym ROM-em JS, a następnie
+Minerva. Po 5 s przy prędkości bez limitu obraz obu ROM-ów pozostał pusty (czarny z niebieskim pasem), bez ekranu
+SuperBASIC. Na Minerva F1 wysłano do sfokusowanego ekranu QL; późniejsze wpisanie `PRINT 2+2` znak po znaku z odstępem
+500 ms wywołało powtarzające się komunikaty `bad line` i `syntax error`, bez wyniku `4`. CPU wykonywał kod ROM-u
+(PC `$0830` po próbie), ale test nie rozstrzyga jeszcze, czy przyczyną jest niezgodność IPC/klawiatury, renderera,
+czy dalsze zachowanie ROM-u. Nie oznaczać startu QDOS jako zaliczonego.
 
 ## Q2. Przerwania ZX8302
 
@@ -89,7 +92,8 @@ matrycę klawiatury. **[ZE ŹRÓDŁA]** tabela matrycy.
 - [x] Test mapowania klawiszy, równoczesnych styków i joysticków; IPC command 9 odczytuje połączoną matrycę. Testy core i modułu przechodzą.
 - [x] Test modułu: F1 ustawia fizyczny styk matrycy bez dopisywania ASCII `9` do kolejki IPC; keyup zwalnia styk.
 - [x] `FirmwareStatus` odświeża się po zmianie profilu; test przejścia z ROM-u JS do profilu bez dostępnego ROM-u.
-- [ ] Odbiór ROM/runtime: F1, wpisanie `PRINT 2+2` przez TypeText i wynik 4; jeszcze niezweryfikowane w uruchomionej aplikacji.
+- [ ] Odbiór ROM/runtime: F1 z hosta przechodzi do SuperBASIC, a wpisanie `PRINT 2+2` daje wynik 4. Próba w Release/MCP
+  na Minerva: F1 nie uruchomiło SuperBASIC, a wpisywany tekst wywołał `bad line`/`syntax error`; kryterium niezaliczone.
 
 ## Q6. Porty SER1 i SER2
 
