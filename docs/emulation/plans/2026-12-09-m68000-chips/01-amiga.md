@@ -95,8 +95,9 @@ Każdy punkt ma własny test i osobny commit.
 - [x] Wskaźniki bitplanów i modula z nieparzystym bitem są maskowane.
 - [x] HAM uwzględnia piksele pobrane przed x=0, które ustawiają kolor trzymany dla pierwszego widocznego piksela.
 - Test `HamCarriesHeldColourFromFetchedPixelsLeftOfFrame` przechodzi; Release DDFSTRT $18, best-of-5: 0,860 → 0,831 ms / 3 klatki (w granicach szumu), 0 B.
-- [ ] Bez DMA bitplanów w wygaszaniu pionowym; pionowe okno działa jak przerzutnik (start/stop), nie porównanie
+- [x] Bez DMA bitplanów w wygaszaniu pionowym; pionowe okno działa jak przerzutnik (start/stop), nie porównanie
   zakresu. **[ZE ŹRÓDŁA]**
+- Testy latcha, VBLANK, overscanu i odtworzenia migawki przechodzą (227/227 testów Amigi). Release, best-of-5, ms / 3 klatki: LoRes 1 plane 0,488 → 0,488; LoRes 5 planes 0,662 → 0,664; HiRes 4 planes 1,060 → 1,047; 0 B.
 - [ ] Testy: bramka DMAEN+SPREN (także wyłączenie w środku sprite'a), zapis rejestrów sprite'a przez układy,
   priorytet w podwójnej warstwie.
 - [ ] Teksty: `Amiga_Limitations` mówi, że kolizje są „wykrywane”, nie „rysowane”; po polsku „sprite'y”; dokumenty nie
