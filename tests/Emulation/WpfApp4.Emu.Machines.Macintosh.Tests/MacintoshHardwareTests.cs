@@ -21,6 +21,23 @@ public sealed class MacintoshHardwareTests
     private static void ViaWrite(MacintoshMachine machine, int register, byte value)
         => machine.Bus.Write(MacintoshBus.ViaBase + (uint)(register * 0x200), value);
 
+    private static byte ReverseBits(byte value)
+    {
+        byte result = 0;
+        for (int bit = 0; bit < 8; bit++) result |= (byte)(((value >> bit) & 1) << (7 - bit));
+        return result;
+    }
+
+    private static void KeyboardCommand(MacintoshMachine machine, byte command, long responseDelayCycles = 0)
+    {
+        ViaWrite(machine, 11, 0x1C); // SR shift-out, external CB1 clock.
+        ViaWrite(machine, 10, command);
+        machine.Machine.Idle((int)(MacintoshProfile.CpuClockHz * 400L * 8 / 1_000_000));
+        ViaWrite(machine, 11, 0x0C); // SR shift-in, external CB1 clock.
+        if (responseDelayCycles > 0) machine.Machine.Idle((int)responseDelayCycles);
+        machine.Machine.Idle((int)(MacintoshProfile.CpuClockHz * 330L * 8 / 1_000_000));
+    }
+
     private static void SendRtcByte(MacintoshMachine machine, byte value)
     {
         for (int bit = 7; bit >= 0; bit--)
@@ -106,6 +123,91 @@ public sealed class MacintoshHardwareTests
         BeginRtcWrite(machine, 0x35, 0xD5);
         BeginRtcWrite(machine, 0x49, 0x5A);
         Assert.Equal(0xA6, ReadRtcByte(machine, 0xC9));
+    }
+
+    [Theory]
+    [InlineData(0x14, 0x7B)]
+    [InlineData(0x16, 0x09)]
+    [InlineData(0x36, 0x7D)]
+    public void KeyboardRespondsToInstantModelAndTestThroughViaShiftRegister(byte command, byte response)
+    {
+        MacintoshMachine machine = MacintoshMachine.Create(MacintoshProfile.All[0], new byte[64 * 1024]);
+        KeyboardCommand(machine, command);
+        Assert.Equal(0x04, machine.Via.Read(13) & 0x04);
+        Assert.Equal(ReverseBits(response), machine.Via.Peek(10));
+    }
+
+    [Fact]
+    public void PlusKeyboardReportsM0110AModelNumber()
+    {
+        MacintoshMachine plus = MacintoshMachine.Create(MacintoshProfile.All[2], new byte[128 * 1024]);
+        KeyboardCommand(plus, 0x16);
+        Assert.Equal(ReverseBits(0x0B), plus.Via.Peek(10));
+    }
+
+    [Fact]
+    public void KeyboardInquiryReturnsQueuedDownAndUpTransitionsAndEmptyInquiryTimesOut()
+    {
+        MacintoshMachine machine = MacintoshMachine.Create(MacintoshProfile.All[0], new byte[64 * 1024]);
+        Assert.True(machine.Keyboard.TypeText("a"));
+        KeyboardCommand(machine, 0x10);
+        Assert.Equal(ReverseBits(0x01), machine.Via.Peek(10));
+
+        KeyboardCommand(machine, 0x10);
+        Assert.Equal(ReverseBits(0x81), machine.Via.Peek(10));
+
+        KeyboardCommand(machine, 0x10, MacintoshProfile.CpuClockHz / 4);
+        Assert.Equal(ReverseBits(0x7B), machine.Via.Peek(10));
+    }
+
+    [Fact]
+    public void KeyboardTextMappingRejectsUnsupportedInputWithoutEnqueuingPartialText()
+    {
+        MacintoshMachine machine = MacintoshMachine.Create(MacintoshProfile.All[0], new byte[64 * 1024]);
+        Assert.False(machine.Keyboard.TypeText("a🙂"));
+        KeyboardCommand(machine, 0x14);
+        Assert.Equal(ReverseBits(0x7B), machine.Via.Peek(10));
+    }
+
+    [Fact]
+    public void KeyboardQueueAndViaClockStateSurviveMachineSnapshotAndResetClearsQueue()
+    {
+        MacintoshMachine machine = MacintoshMachine.Create(MacintoshProfile.All[0], new byte[64 * 1024]);
+        Assert.True(machine.Keyboard.TypeText("a"));
+        MacintoshMachineSnapshot snapshot = machine.Capture();
+        KeyboardCommand(machine, 0x14);
+        Assert.Equal(ReverseBits(0x01), machine.Via.Peek(10));
+
+        machine.Restore(snapshot);
+        KeyboardCommand(machine, 0x14);
+        Assert.Equal(ReverseBits(0x01), machine.Via.Peek(10));
+
+        machine.Reset();
+        KeyboardCommand(machine, 0x14);
+        Assert.Equal(ReverseBits(0x7B), machine.Via.Peek(10));
+    }
+
+    [Fact]
+    public void KeyboardInFlightCommandAndCb1Cb2LinesSurviveSnapshotRestore()
+    {
+        MacintoshMachine machine = MacintoshMachine.Create(MacintoshProfile.All[0], new byte[64 * 1024]);
+        ViaWrite(machine, 11, 0x1C);
+        ViaWrite(machine, 10, 0x36);
+        machine.Machine.Idle(1_000);
+        MacintoshMachineSnapshot snapshot = machine.Capture();
+
+        static byte FinishTestCommand(MacintoshMachine target)
+        {
+            target.Machine.Idle(24_064); // remaining seven host-command clock periods
+            ViaWrite(target, 11, 0x0C);
+            target.Machine.Idle(20_680); // eight keyboard response bits
+            return target.Via.Peek(10);
+        }
+
+        byte expected = FinishTestCommand(machine);
+        machine.Restore(snapshot);
+        Assert.Equal(expected, FinishTestCommand(machine));
+        Assert.Equal(ReverseBits(0x7D), expected);
     }
 
     [Fact]

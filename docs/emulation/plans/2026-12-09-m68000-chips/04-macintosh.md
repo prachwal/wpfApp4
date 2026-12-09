@@ -50,10 +50,19 @@ kierunek na PB5; przycisk PB3 (0 = wciśnięty).
 ## M4. Klawiatura
 
 Przez rejestr przesuwny VIA, zegar daje klawiatura (CB1), dane na CB2. Komendy: `$10` Inquiry, `$14` Instant,
-`$16` Model, `$36` Test. Odpowiedzi: `$7B` nic, `$7D` test w porządku, `$77` błąd. Kod klawisza: bit 7 = puszczenie.
-**[ZE ŹRÓDŁA]** tabela kodów i czas oczekiwania Inquiry.
+`$16` Model, `$36` Test. Odpowiedzi: `$7B` nic, `$7D` test w porządku, `$77` błąd. Model M0110 odpowiada `$09`, a
+M0110A `$0B` (wartości z wtórnego źródła TMK). Kod klawisza: bit 7 = puszczenie.
+8-bitowe transmisje są MSB-first; CB1 taktowane jest przez klawiaturę, a CB2 to dwukierunkowa linia danych. Inquiry bez
+zmiany klawisza odpowiada po około 250 ms. HLE utrzymuje okres bitu, ale nie modeluje szerokości impulsu ani setup/hold danych.
+Źródła: [specyfikacja klawiatury Apple, §5.1–5.8](https://mirrors.apple2.org.za/www.bitsavers.org/pdf/apple/mac/prototypes/1983_Twiggy/Macintosh_Keyboard_Specification_Nov83.pdf#page=4),
+[Guide to Macintosh Family Hardware, rozdz. 7](https://vintageapple.org/inside_o/pdf/Guide_to_Macintosh_Family_Hardware_2nd_Edition_1990.pdf#page=321).
+[TMK: Apple M0110 Keyboard Protocol](https://github.com/tmk/tmk_keyboard/wiki/Apple-M0110-Keyboard-Protocol).
 
-- [ ] Testy na poziomie rejestrów VIA: Inquiry z klawiszem i bez; Test; kolejka klawiszy; `send_text`.
+- [x] HLE CB1/CB2 i SR: Inquiry z klawiszem i bez, Instant, Model, Test; kolejka przejść down/up, testy bez ROM-u przez magistralę VIA. Migawka odtwarza trwającą transakcję i linie CB1/CB2.
+- [x] `send_text` przekazuje wspierane znaki ASCII do kolejki HLE; test adaptera sesji i mapowania klawiszy.
+- [ ] Potwierdzić interpretację surowego SR przez firmware: współdzielony VIA przy wejściu przesuwa bity w prawo, więc rejestr odczytu ma kolejność odwróconą względem transmisji MSB-first.
+- [ ] Dodać szerokości impulsów i czas setup/hold CB2 (obecnie modelowane są okresy zboczy).
+- [ ] Odbiór klawiatury w systemie gościa; wymaga lokalnego ROM-u. Nie potwierdzono poprawności uruchamiania System 6/7.
 
 ## M5. Dźwięk do głośników
 

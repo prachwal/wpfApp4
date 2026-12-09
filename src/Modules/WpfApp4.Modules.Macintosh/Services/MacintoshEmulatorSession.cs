@@ -77,7 +77,11 @@ public sealed class MacintoshEmulatorSession : IRasterMachineSession
         }
     }
     public void StepInstruction() { lock (_sync) { TotalCycles += _machine.Machine.RunInstruction(); _machine.RefreshFrame(); _frameVersion++; } }
-    public bool TypeText(string text) => false; // Keyboard protocol is outside this MVP.
+    public bool TypeText(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        lock (_sync) return _machine.Keyboard.TypeText(text);
+    }
     public string ReadScreenText() => string.Empty;
     public bool TryRender(ref long lastVersion, Span<uint> bgra)
     {

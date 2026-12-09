@@ -50,6 +50,14 @@ public sealed class MacintoshModuleTests
         Assert.Equal(3, calls);
     }
 
+    [Fact]
+    public void TypeTextQueuesSupportedKeyboardCharactersAndRejectsUnsupportedOnes()
+    {
+        MacintoshEmulatorSession session = new(new StubLocalization(), _ => null);
+        Assert.True(session.TypeText("aA0\r"));
+        Assert.False(session.TypeText("a🙂"));
+    }
+
     private sealed class StubLocalization : ILocalizationService
     {
         public CultureInfo CurrentCulture { get; private set; } = CultureInfo.GetCultureInfo("en-US");

@@ -18,16 +18,17 @@ public sealed class MacintoshBus : IM68kBus
     private readonly Via6522 _via;
     private readonly Scc8530 _scc;
     private readonly MacRtc _rtc;
+    private readonly MacKeyboard? _keyboard;
     private bool _overlay = true;
     private Cpu68000? _cpu;
 
-    public MacintoshBus(byte[] rom, int ramBytes, Via6522 via, Scc8530? scc = null, MacRtc? rtc = null)
+    public MacintoshBus(byte[] rom, int ramBytes, Via6522 via, Scc8530? scc = null, MacRtc? rtc = null, MacKeyboard? keyboard = null)
     {
         ArgumentNullException.ThrowIfNull(rom);
         ArgumentNullException.ThrowIfNull(via);
         if (rom.Length is not (64 * 1024 or 128 * 1024)) throw new ArgumentException("Mac ROM must be 64 or 128 KiB.", nameof(rom));
         if (ramBytes is not (128 * 1024 or 512 * 1024 or 1024 * 1024 or 4 * 1024 * 1024)) throw new ArgumentOutOfRangeException(nameof(ramBytes));
-        _rom = rom.ToArray(); _ram = new byte[ramBytes]; _via = via; _scc = scc ?? new Scc8530(); _rtc = rtc ?? new MacRtc(20);
+        _rom = rom.ToArray(); _ram = new byte[ramBytes]; _via = via; _scc = scc ?? new Scc8530(); _rtc = rtc ?? new MacRtc(20); _keyboard = keyboard;
         _via.PortAOutputChanged += UpdateOverlay;
         _via.PortAInput = 0xFF;
         _via.PortBInput = 0xFF;
@@ -74,7 +75,7 @@ public sealed class MacintoshBus : IM68kBus
             UpdateInterrupt();
             return;
         }
-        if (IsVia(address)) { if ((address & 1) == 0) { _via.Write((address - ViaBase) >> 9, value); UpdateRtc(_via.PortBOutput); } UpdateInterrupt(); return; }
+        if (IsVia(address)) { if ((address & 1) == 0) { int register = (int)((address - ViaBase) >> 9); _via.Write((uint)register, value); if (register == 10) _keyboard?.HostWroteShiftRegister(value); UpdateRtc(_via.PortBOutput); } UpdateInterrupt(); return; }
         if (!_overlay && address < 0x0040_0000) _ram[address % (uint)_ram.Length] = value;
     }
 
