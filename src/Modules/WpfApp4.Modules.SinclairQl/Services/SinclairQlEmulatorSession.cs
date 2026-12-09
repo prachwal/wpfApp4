@@ -118,7 +118,17 @@ public sealed class SinclairQlEmulatorSession : IRasterMachineSession, IEmulator
     public bool TypeText(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        lock (_sync) { foreach (char c in text) if (c <= 0xFF) _machine.Ipc.EnqueueKey((byte)c); return text.Length > 0; }
+        if (text.Length == 0) return false;
+        ushort[] keys = new ushort[text.Length];
+        int count = 0;
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (text[i] == '\n' && i != 0 && text[i - 1] == '\r') continue;
+            if (!QlKeyboardMap.TryMapText(text[i], out keys[count])) return false;
+            count++;
+        }
+        lock (_sync) _machine.Ipc.QueueTextKeys(keys.AsSpan(0, count));
+        return true;
     }
     internal void SetHostMatrixRows(ReadOnlySpan<byte> rows) { lock (_sync) _machine.Ipc.SetHostMatrixRows(rows); }
     internal byte GetMatrixRow(int row) { lock (_sync) return _machine.Ipc.ReadMatrixRow(row); }

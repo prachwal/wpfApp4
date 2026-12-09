@@ -142,7 +142,7 @@ public sealed class Zx8302Peripheral : IDevice, ISerialMachinePort
         UpdateInterrupt();
     }
 
-    // perf-reviewed 2026-12-09: Release best of 5, idle Microdrive, 20M ticks: 57.07 -> 54.82 ms, 0 B -> 0 B.
+    // perf-reviewed 2026-12-09: Release best of 5, idle Advance(4), 20M calls: 225.48 -> 229.90 ms (+2%), 0 B -> 0 B.
     public void Advance(long cycles)
     {
         _cycleRemainder += cycles;
@@ -159,6 +159,7 @@ public sealed class Zx8302Peripheral : IDevice, ISerialMachinePort
                 _cycleRemainder -= CyclesPerFrame;
                 _pending |= 0x08;
                 _video.AdvanceFrame();
+                Ipc.AdvanceKeyboardFrame();
                 UpdateInterrupt();
             }
         }

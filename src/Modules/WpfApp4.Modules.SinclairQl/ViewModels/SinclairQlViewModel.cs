@@ -14,6 +14,7 @@ public sealed partial class SinclairQlViewModel : RasterMachineViewModel, IEmula
     private readonly SinclairQlEmulatorSession _session;
     private readonly WinMmPcmPlayer _audioPlayer;
     private readonly HashSet<Key> _pressedHostKeys = [];
+    private readonly Dictionary<Key, ModifierKeys> _syntheticModifiers = [];
     public SerialPortViewModel Serial { get; }
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
 
@@ -58,19 +59,28 @@ public sealed partial class SinclairQlViewModel : RasterMachineViewModel, IEmula
     public bool HandleKeyDown(Key key, ModifierKeys modifiers)
     {
         if (!QlKeyboardMap.TryMap(key, out _)) return false;
-        if (_pressedHostKeys.Add(key)) UpdateHostMatrix();
+        if (_pressedHostKeys.Add(key))
+        {
+            // MCP chord injection sends one key event with an explicit modifier mask.
+            if (InputModifiers.Override.HasValue && modifiers != ModifierKeys.None)
+                _syntheticModifiers[key] = modifiers;
+            UpdateHostMatrix();
+        }
         return true;
     }
 
     public void HandleKeyUp(Key key)
     {
-        if (_pressedHostKeys.Remove(key)) UpdateHostMatrix();
+        if (!_pressedHostKeys.Remove(key)) return;
+        _syntheticModifiers.Remove(key);
+        UpdateHostMatrix();
     }
 
     public void ReleaseKeys()
     {
         if (_pressedHostKeys.Count == 0) return;
         _pressedHostKeys.Clear();
+        _syntheticModifiers.Clear();
         UpdateHostMatrix();
     }
 
@@ -80,8 +90,15 @@ public sealed partial class SinclairQlViewModel : RasterMachineViewModel, IEmula
     private void UpdateHostMatrix()
     {
         Span<byte> rows = stackalloc byte[8];
+        rows.Clear();
         foreach (Key key in _pressedHostKeys)
             if (QlKeyboardMap.TryMap(key, out QlKeyPosition position)) rows[position.Row] |= position.Bit;
+        foreach (ModifierKeys modifiers in _syntheticModifiers.Values)
+        {
+            if ((modifiers & ModifierKeys.Shift) != 0) rows[7] |= 0x01;
+            if ((modifiers & ModifierKeys.Control) != 0) rows[7] |= 0x02;
+            if ((modifiers & ModifierKeys.Alt) != 0) rows[7] |= 0x04;
+        }
         _session.SetHostMatrixRows(rows);
     }
     public IReadOnlyList<EmulatorMicrodrive> Microdrives => _session.Microdrives;

@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Windows.Input;
 
 namespace WpfApp4.Modules.SinclairQl.Services;
@@ -25,7 +26,7 @@ public static class QlKeyboardMap
             Key.F4 => (0, 0x01), Key.F1 => (0, 0x02), Key.F2 => (0, 0x08), Key.F3 => (0, 0x10), Key.F5 => (0, 0x20),
             Key.OemOpenBrackets => (3, 0x01), Key.OemCloseBrackets => (2, 0x01), Key.OemMinus => (5, 0x20),
             Key.OemPlus => (3, 0x20), Key.OemPipe => (1, 0x20), Key.OemSemicolon => (3, 0x80),
-            Key.OemQuotes => (2, 0x80), Key.OemComma => (2, 0x40), Key.OemPeriod => (2, 0x04),
+            Key.OemQuotes => (2, 0x80), Key.OemComma => (7, 0x80), Key.OemPeriod => (2, 0x04),
             Key.OemQuestion => (7, 0x20), Key.Oem102 => (7, 0x80), Key.OemTilde => (2, 0x20),
             _ => (-1, 0)
         };
@@ -33,7 +34,41 @@ public static class QlKeyboardMap
         return row >= 0;
     }
 
-    public static bool IsCharacterKey(Key key) => key is >= Key.A and <= Key.Z or >= Key.D0 and <= Key.D9
-        or Key.OemOpenBrackets or Key.OemCloseBrackets or Key.OemMinus or Key.OemPlus or Key.OemPipe
-        or Key.OemSemicolon or Key.OemQuotes or Key.OemComma or Key.OemPeriod or Key.OemQuestion or Key.Oem102 or Key.OemTilde;
+    internal static bool TryMapText(char value, out ushort code)
+    {
+        // US/UK QL matrix and ROM shift table (Minerva M/tb/kbenc.asm).
+        const string shifted = ")!@#$%^&*(<>_?+:\"~{|}";
+        const string unshifted = "0123456789,.-/=;'`[\\]";
+        int shiftIndex = shifted.IndexOf(value, StringComparison.Ordinal);
+        int modifiers = 0;
+        if (shiftIndex >= 0)
+        {
+            modifiers = 4;
+            value = unshifted[shiftIndex];
+        }
+        else if (char.IsAsciiLetterUpper(value))
+        {
+            modifiers = 4;
+            value = char.ToLowerInvariant(value);
+        }
+
+        Key key = value switch
+        {
+            >= 'a' and <= 'z' => Key.A + (value - 'a'),
+            >= '0' and <= '9' => Key.D0 + (value - '0'),
+            '[' => Key.OemOpenBrackets, ']' => Key.OemCloseBrackets, '\\' => Key.OemPipe,
+            ';' => Key.OemSemicolon, '\'' => Key.OemQuotes, '`' => Key.OemTilde,
+            ',' => Key.OemComma, '.' => Key.OemPeriod, '/' => Key.OemQuestion,
+            '-' => Key.OemMinus, '=' => Key.OemPlus,
+            '\t' => Key.Tab, '\r' or '\n' => Key.Enter, ' ' => Key.Space, '\u001B' => Key.Escape,
+            '\b' or '\u2190' => Key.Left, '\u2191' => Key.Up, '\u2192' => Key.Right, '\u2193' => Key.Down,
+            _ => Key.None
+        };
+        if (value == '\b') modifiers = 2; // The QL's delete-left chord is CTRL+Left.
+
+        code = 0;
+        if (!TryMap(key, out QlKeyPosition position)) return false;
+        code = (ushort)((modifiers << 8) | ((7 - position.Row) << 3) | BitOperations.TrailingZeroCount(position.Bit));
+        return true;
+    }
 }

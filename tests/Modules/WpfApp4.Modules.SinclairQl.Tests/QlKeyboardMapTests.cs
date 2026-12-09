@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Windows.Input;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Machines.SinclairQl;
 using WpfApp4.Modules.SinclairQl.Services;
 using WpfApp4.Services;
 
@@ -39,7 +40,7 @@ public sealed class QlKeyboardMapTests
     [InlineData(Key.OemOpenBrackets, 3, 0x01)] [InlineData(Key.OemCloseBrackets, 2, 0x01)]
     [InlineData(Key.OemMinus, 5, 0x20)] [InlineData(Key.OemPlus, 3, 0x20)] [InlineData(Key.OemPipe, 1, 0x20)]
     [InlineData(Key.OemSemicolon, 3, 0x80)] [InlineData(Key.OemQuotes, 2, 0x80)]
-    [InlineData(Key.OemComma, 2, 0x40)] [InlineData(Key.OemPeriod, 2, 0x04)]
+    [InlineData(Key.OemComma, 7, 0x80)] [InlineData(Key.OemPeriod, 2, 0x04)]
     [InlineData(Key.OemQuestion, 7, 0x20)] [InlineData(Key.Oem102, 7, 0x80)] [InlineData(Key.OemTilde, 2, 0x20)]
     public void HostKeyMapsToQLMatrixRowAndBit(Key key, int row, int bit)
     {
@@ -71,19 +72,78 @@ public sealed class QlKeyboardMapTests
     }
 
     [Fact]
-    public void F1UpdatesMatrixWithoutAddingACharacterToTheIpcQueue()
+    public void F1UpdatesMatrixAndQueuesItsCodeOnceWithoutConfusingItWithDigitNine()
     {
         using SinclairQlEmulatorSession session = new(_ => null);
         using SinclairQlViewModel viewModel = new(session, new StubSettings(), new StubLocalization());
 
         Assert.True(viewModel.HandleKeyDown(Key.F1, ModifierKeys.None));
+        Assert.True(viewModel.HandleKeyDown(Key.F1, ModifierKeys.None));
         Assert.Equal(0x02, session.GetMatrixRow(0));
-        SinclairQlSaveState state = JsonSerializer.Deserialize<SinclairQlSaveState>(session.SaveState())!;
-        Assert.Empty(state.Machine.Peripheral.Ipc.Keys);
+        Assert.True(session.TypeText("9"));
+        Assert.Equal(new ushort[] { 0x39 }, ReadKeyboard(session).Keys);
+        Assert.Equal(new ushort[] { 0x10 }, ReadKeyboard(session).TextKeys);
 
         viewModel.HandleKeyUp(Key.F1);
         Assert.Equal(0x00, session.GetMatrixRow(0));
+        session.StepFrame();
+        Assert.Equal(0x01, session.GetMatrixRow(5));
+        Assert.Equal(new ushort[] { 0x39, 0x10 }, ReadKeyboard(session).Keys);
+        session.StepFrame();
+        Assert.Equal(0x00, session.GetMatrixRow(5));
+        Assert.True(viewModel.HandleKeyDown(Key.F1, ModifierKeys.None));
+        Assert.Equal(new ushort[] { 0x39, 0x10, 0x39 }, ReadKeyboard(session).Keys);
     }
+
+    [Fact]
+    public void McpShiftChordUsesTheMatrixAndReleasesOnLossOfFocus()
+    {
+        using SinclairQlEmulatorSession session = new(_ => null);
+        using SinclairQlViewModel viewModel = new(session, new StubSettings(), new StubLocalization());
+        InputModifiers.Override = ModifierKeys.Shift;
+        try
+        {
+            Assert.True(viewModel.HandleKeyDown(Key.A, ModifierKeys.Shift));
+            Assert.Equal(0x01, session.GetMatrixRow(7));
+            Assert.Equal(0x10, session.GetMatrixRow(4));
+            Assert.Equal(new ushort[] { 0x41C }, ReadKeyboard(session).Keys);
+        }
+        finally
+        {
+            InputModifiers.Override = null;
+        }
+        viewModel.ReleaseKeys();
+        Assert.Equal(0x00, session.GetMatrixRow(7));
+        Assert.Equal(0x00, session.GetMatrixRow(4));
+        Assert.False(ReadKeyboard(session).Held);
+    }
+
+    [Fact]
+    public void PasteConvertsTextToQlChordsAndCanResumeAfterRestoring()
+    {
+        using SinclairQlEmulatorSession session = new(_ => null);
+        Assert.False(session.TypeText("Aż"));
+        Assert.Empty(ReadKeyboard(session).TextKeys);
+        Assert.True(session.TypeText("PRINT 2+2\r\n"));
+        ushort[] strokes = [0x41D, 0x414, 0x412, 0x406, 0x40E, 0x036, 0x009, 0x425, 0x009, 0x030];
+        Assert.Equal(strokes, ReadKeyboard(session).TextKeys);
+        session.StepFrame();
+        byte[] save = session.SaveState();
+        Assert.Equal(0x20, session.GetMatrixRow(4));
+        Assert.Equal(0x01, session.GetMatrixRow(7));
+        session.StepFrame();
+        Assert.False(ReadKeyboard(session).Held);
+        session.LoadState(save);
+        Assert.Equal(0x20, session.GetMatrixRow(4));
+        Assert.Equal(0x01, session.GetMatrixRow(7));
+        session.StepFrame();
+        Assert.Equal(0x00, session.GetMatrixRow(4));
+        Assert.Equal(0x00, session.GetMatrixRow(7));
+        Assert.Equal(strokes[1..], ReadKeyboard(session).TextKeys);
+    }
+
+    private static QlIpcKeyboardSnapshot ReadKeyboard(SinclairQlEmulatorSession session) =>
+        JsonSerializer.Deserialize<SinclairQlSaveState>(session.SaveState())!.Machine.Peripheral.Ipc.Keyboard!;
 
     // Test doubles kept local to avoid a WPF dispatcher or persisted settings.
     private sealed class StubLocalization : ILocalizationService

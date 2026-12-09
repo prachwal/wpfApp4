@@ -123,12 +123,73 @@ public sealed class QlHardwareTests
     public void IpcCommandAndReplyAdvanceOnlyOnWrites()
     {
         Zx8302Peripheral io = new(new Zx8301Video(), _ => { });
-        io.Ipc.EnqueueKey(0xA5);
+        io.Ipc.SetMatrixRow(0, 0x02); // F1.
+        io.Ipc.SetMatrixRow(0, 0);
         WriteIpcBits(io, 4, 3); // First three bits of command 8.
         Assert.Equal(1, io.Ipc.PendingKeys);
         io.Write(0x03, 0x0C);
         Assert.Equal(0, io.Ipc.PendingKeys);
-        Assert.Equal(0x10A5, ReadIpcResponse(io, 16));
+        Assert.Equal(0x1039, ReadIpcResponse(io, 16));
+    }
+
+    [Fact]
+    public void IpcReportsHeldKeyAndModifiersWithoutGeneratingItsOwnRepeat()
+    {
+        Zx8302Peripheral io = new(new Zx8301Video(), _ => { });
+        io.Ipc.SetHostMatrixRows([0, 0, 0, 0, 0x10, 0, 0, 0x01]); // Shift+A.
+        WriteIpcBits(io, 1, 4);
+        Assert.Equal(0x09, ReadIpcResponse(io, 8));
+        WriteIpcBits(io, 8, 4);
+        Assert.Equal(0x941C, ReadIpcResponse(io, 16));
+        WriteIpcBits(io, 8, 4);
+        Assert.Equal(0x08, ReadIpcResponse(io, 4));
+        io.Ipc.SetHostMatrixRows([0, 0, 0, 0, 0x10, 0, 0, 0]); // Release Shift first.
+        WriteIpcBits(io, 1, 4);
+        Assert.Equal(0x04, ReadIpcResponse(io, 8));
+        io.Ipc.SetHostMatrixRows([0, 0, 0, 0, 0, 0, 0, 0]);
+        WriteIpcBits(io, 8, 4);
+        Assert.Equal(0, ReadIpcResponse(io, 4));
+        WriteIpcBits(io, 1, 4);
+        Assert.Equal(0, ReadIpcResponse(io, 8));
+    }
+
+    [Fact]
+    public void IpcPreservesAllSevenRecordsAndFlagsOverflowAcrossSnapshot()
+    {
+        Zx8302Peripheral io = new(new Zx8301Video(), _ => { });
+        for (int bit = 0; bit < 8; bit++)
+        {
+            io.Ipc.SetMatrixRow(0, (byte)(1 << bit));
+            io.Ipc.SetMatrixRow(0, 0);
+        }
+
+        WriteIpcBits(io, 8, 4);
+        Assert.Equal(7, ReadIpcResponse(io, 4));
+        Assert.Equal(0x38, ReadIpcResponse(io, 12));
+        Assert.Equal(0, ReadIpcResponse(io, 5));
+        Zx8302Snapshot snapshot = io.Capture();
+        io.Reset();
+        io.Restore(snapshot);
+        Assert.Equal(0x39, ReadIpcResponse(io, 7));
+        for (int expected = 0x3A; expected <= 0x3D; expected++)
+            Assert.Equal(expected, ReadIpcResponse(io, 12));
+        Assert.Equal(0x83E, ReadIpcResponse(io, 12));
+    }
+
+    [Fact]
+    public void IpcWaitsForSingleContactAcrossKeyboardAndJoystickRows()
+    {
+        Zx8302Peripheral io = new(new Zx8301Video(), _ => { });
+        io.Ipc.SetMatrixRow(1, 0x18);
+        WriteIpcBits(io, 8, 4);
+        Assert.Equal(0, ReadIpcResponse(io, 4));
+        io.Ipc.SetMatrixRow(1, 0x10);
+        io.Ipc.SetJoystick(1, up: true, down: false, left: false, right: false, fire: false);
+        WriteIpcBits(io, 9, 4);
+        WriteIpcBits(io, 9, 4); // The high bit of the command parameter is ignored.
+        Assert.Equal(0x10, ReadIpcResponse(io, 8));
+        WriteIpcBits(io, 8, 4);
+        Assert.Equal(0x1034, ReadIpcResponse(io, 16));
     }
 
     [Fact]
@@ -199,11 +260,12 @@ public sealed class QlHardwareTests
     public void IpcStatusMatrixAndBeepCommandsReturnTheExpectedResponses()
     {
         Zx8302Peripheral io = new(new Zx8301Video(), _ => { });
-        io.Ipc.EnqueueKey(0x41);
+        io.Ipc.SetMatrixRow(5, 0x01); // 9.
+        io.Ipc.SetMatrixRow(5, 0);
         WriteIpcBits(io, 1, 4);
         Assert.Equal(1, ReadIpcResponse(io, 8));
         WriteIpcBits(io, 8, 4);
-        Assert.Equal(0x1041, ReadIpcResponse(io, 16));
+        Assert.Equal(0x1010, ReadIpcResponse(io, 16));
         WriteIpcBits(io, 8, 4);
         Assert.Equal(0, ReadIpcResponse(io, 4));
         io.Ipc.SetMatrixRow(3, 0x10);

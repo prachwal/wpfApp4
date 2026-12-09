@@ -25,13 +25,15 @@ public sealed class SinclairQlRomTests(ITestOutputHelper output)
         Assert.Equal(startup, bus.Writes.Take(startup.Length));
         Assert.True(bus.FrameInterruptsClearedByRom >= 2, "QDOS must repeatedly read and clear the frame interrupt.");
 
-        peripheral.Ipc.EnqueueKey(0x39); // QL F1 position.
+        peripheral.Ipc.SetMatrixRow(0, 0x02); // F1.
+        peripheral.Ipc.SetMatrixRow(0, 0);
         int framesBeforeF1 = bus.FrameInterruptsClearedByRom;
         machine.Run(2 * SinclairQlProfile.CpuClockHz, CancellationToken.None);
         Assert.Equal(0, peripheral.Ipc.PendingKeys);
         Assert.True(bus.FrameInterruptsClearedByRom > framesBeforeF1);
 
-        peripheral.Ipc.EnqueueKey(0x39);
+        peripheral.Ipc.SetMatrixRow(0, 0x02);
+        peripheral.Ipc.SetMatrixRow(0, 0);
         bus.Writes.Clear();
         // Call the original ROM routine to test IPC independently of the QDOS interrupt dispatcher.
         int status = RunIpcDriver(machine, cpu, bus, 0xFFFFFFA1, 0xFBA);

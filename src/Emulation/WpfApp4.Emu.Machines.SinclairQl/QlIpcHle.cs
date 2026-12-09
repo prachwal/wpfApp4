@@ -1,10 +1,20 @@
+using System.Numerics;
+
 namespace WpfApp4.Emu.Machines.SinclairQl;
 
 /// <summary>Bit serial ZX8302 link to the high level model of the 8049 IPC.</summary>
 public sealed class QlIpcHle
 {
     public const int SerialQueueCapacity = 20;
-    private readonly Queue<byte> _keys = new();
+    private const int KeyboardQueueCapacity = 7;
+    private readonly ushort[] _keys = new ushort[KeyboardQueueCapacity];
+    private readonly Queue<ushort> _keyReply = new(KeyboardQueueCapacity);
+    private readonly Queue<ushort> _textKeys = new();
+    private int _keyCount;
+    private int _pressedKey = -1;
+    private int _keyboardModifiers;
+    private bool _keyHeld;
+    private ushort? _textKey;
     private readonly Queue<byte>[] _serialInput = [new(), new()];
     private readonly bool[] _serialOpen = new bool[2];
     private readonly byte[] _matrixRows = new byte[8];
@@ -25,7 +35,7 @@ public sealed class QlIpcHle
     private int _selectedSerialChannel = -1;
 
     public bool BeepRequested => _soundIsPlaying?.Invoke() ?? _beepRequested;
-    public int PendingKeys => _keys.Count;
+    public int PendingKeys => _keyCount;
     public int SelectedSerialChannel => _selectedSerialChannel;
     public bool IsSerialChannelOpen(int channel) => _serialOpen[channel];
     public int PendingSerialBytes(int channel) => _serialInput[channel].Count;
@@ -38,7 +48,29 @@ public sealed class QlIpcHle
         _soundIsPlaying = soundIsPlaying;
     }
 
-    public void EnqueueKey(byte key) => _keys.Enqueue(key);
+    public void QueueTextKeys(ReadOnlySpan<ushort> keys)
+    {
+        foreach (ushort key in keys) _textKeys.Enqueue(key);
+    }
+
+    internal void AdvanceKeyboardFrame()
+    {
+        // Paste one press followed by a released frame. The 8049's typeahead buffer
+        // sets an overflow flag for physical input, so pasted text must wait for room.
+        if (_textKey.HasValue)
+        {
+            _textKey = null;
+            ScanKeyboard();
+        }
+        else if (_textKeys.Count != 0 && _keyCount < KeyboardQueueCapacity)
+        {
+            for (int row = 0; row < 8; row++)
+                if (ReadMatrixRow(row) != 0) return;
+            _textKey = _textKeys.Dequeue();
+            ScanKeyboard();
+        }
+    }
+
     public bool EnqueueSerialByte(int channel, byte value)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)channel, 2u);
@@ -52,9 +84,28 @@ public sealed class QlIpcHle
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)channel, 2u);
         _serialInput[channel].Clear();
     }
-    public void SetMatrixRow(int row, byte pressedKeys) => _matrixRows[row] = pressedKeys;
-    public byte ReadMatrixRow(int row) => (byte)(_matrixRows[row] | _hostMatrixRows[row] | _joystickRows[0][row] | _joystickRows[1][row]);
-    public void SetHostMatrixRows(ReadOnlySpan<byte> rows) => rows.CopyTo(_hostMatrixRows);
+    public void SetMatrixRow(int row, byte pressedKeys)
+    {
+        _matrixRows[row] = pressedKeys;
+        ScanKeyboard();
+    }
+
+    public byte ReadMatrixRow(int row)
+    {
+        int keys = _matrixRows[row] | _hostMatrixRows[row] | _joystickRows[0][row] | _joystickRows[1][row];
+        if (_textKey is { } textKey)
+        {
+            if (row == 7) keys |= ReverseModifierBits(textKey >> 8);
+            if (row == 7 - ((textKey >> 3) & 7)) keys |= 1 << (textKey & 7);
+        }
+        return (byte)keys;
+    }
+
+    public void SetHostMatrixRows(ReadOnlySpan<byte> rows)
+    {
+        rows.CopyTo(_hostMatrixRows);
+        ScanKeyboard();
+    }
 
     public void SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire)
     {
@@ -77,7 +128,43 @@ public sealed class QlIpcHle
             if (down) rows[0] |= 0x08;
             if (fire) rows[0] |= 0x20;
         }
+        ScanKeyboard();
     }
+
+    private void ScanKeyboard()
+    {
+        // 8049 listing $0503–05FA. Host transitions already provide stable contacts.
+        int row7 = ReadMatrixRow(7);
+        int modifiers = ReverseModifierBits(row7);
+        int key = -1;
+        for (int row = 7; row >= 0; row--)
+        {
+            int keys = row == 7 ? row7 & 0xF8 : ReadMatrixRow(row);
+            if (keys == 0) continue;
+            if (key >= 0 || !BitOperations.IsPow2(keys))
+            {
+                key = -1;
+                break;
+            }
+            key = ((7 - row) << 3) | BitOperations.TrailingZeroCount(keys);
+        }
+
+        if (key >= 0 && key != _pressedKey)
+        {
+            // $058D–05B5: the eighth key sets the lost flag on the seventh record.
+            if (_keyCount < KeyboardQueueCapacity) _keys[_keyCount++] = (ushort)((modifiers << 8) | key);
+            else _keys[^1] |= 0x800;
+            _keyHeld = true;
+        }
+        else if (key < 0 || modifiers != _keyboardModifiers)
+        {
+            _keyHeld = false;
+        }
+        _keyboardModifiers = modifiers;
+        _pressedKey = key;
+    }
+
+    private static int ReverseModifierBits(int bits) => ((bits & 1) << 2) | (bits & 2) | ((bits & 4) >> 2);
 
     public void WriteLink(byte value)
     {
@@ -93,6 +180,7 @@ public sealed class QlIpcHle
         if (_replyBits > 0)
         {
             _dataHigh = ((_reply >> --_replyBits) & 1) != 0;
+            if (_replyBits == 0 && _keyReply.TryDequeue(out ushort key)) PrepareReply(key, 12);
             return;
         }
 
@@ -112,7 +200,7 @@ public sealed class QlIpcHle
                 return;
             }
             if (--_parameterBits == 0 && _command == 9)
-                PrepareReply(_input < _matrixRows.Length ? ReadMatrixRow(_input) : (byte)0, 8);
+                PrepareReply(ReadMatrixRow(_input & 7), 8);
             if (_parameterBits == 0) _input = 0;
             return;
         }
@@ -124,12 +212,14 @@ public sealed class QlIpcHle
         switch (_command)
         {
             case 1:
-                PrepareReply((ushort)((_keys.Count > 0 ? 1 : 0) | (BeepRequested ? 2 : 0)), 8);
+                PrepareReply((ushort)((_keyCount != 0 || _keyHeld ? 1 : 0) |
+                    (BeepRequested ? 2 : 0) | (_pressedKey >= 0 && !_keyHeld ? 4 : 0) | (_keyHeld ? 8 : 0)), 8);
                 break;
             case 8:
-                // One key per poll, with a four-bit count and twelve bits for modifiers and key code.
-                if (_keys.TryDequeue(out byte key)) PrepareReply((ushort)(0x1000 | key), 16);
-                else PrepareReply(0, 4);
+                // $024D–0274: held flag and count, followed by one 12-bit record per key.
+                for (int i = 0; i < _keyCount; i++) _keyReply.Enqueue(_keys[i]);
+                PrepareReply((ushort)((_keyHeld ? 8 : 0) | _keyCount), 4);
+                _keyCount = 0;
                 break;
             case 9:
             case 12:
@@ -175,15 +265,26 @@ public sealed class QlIpcHle
         _replyBits = bits;
     }
 
-    public QlIpcSnapshot Capture() => new(_keys.ToArray(), _beepRequested, (byte[])_matrixRows.Clone(),
+    public QlIpcSnapshot Capture() => new(_beepRequested, (byte[])_matrixRows.Clone(),
         _input, _inputBits, _command, _parameterBits, _reply, _replyBits, _dataHigh, (byte[])_soundParameters.Clone(),
         (byte[])_hostMatrixRows.Clone(), [(byte[])_joystickRows[0].Clone(), (byte[])_joystickRows[1].Clone()],
-        [_serialInput[0].ToArray(), _serialInput[1].ToArray()], (bool[])_serialOpen.Clone(), _selectedSerialChannel);
+        [_serialInput[0].ToArray(), _serialInput[1].ToArray()], (bool[])_serialOpen.Clone(), _selectedSerialChannel,
+        new(_keys[.._keyCount], _keyReply.ToArray(), _textKeys.ToArray(), _pressedKey, _keyboardModifiers, _keyHeld, _textKey));
 
     public void Restore(QlIpcSnapshot snapshot)
     {
         Reset();
-        foreach (byte key in snapshot.Keys) _keys.Enqueue(key);
+        if (snapshot.Keyboard is { } keyboard)
+        {
+            _keyCount = Math.Min(keyboard.Keys.Length, KeyboardQueueCapacity);
+            keyboard.Keys.AsSpan(0, _keyCount).CopyTo(_keys);
+            foreach (ushort key in keyboard.ReplyKeys.Take(KeyboardQueueCapacity)) _keyReply.Enqueue(key);
+            foreach (ushort key in keyboard.TextKeys) _textKeys.Enqueue(key);
+            _pressedKey = keyboard.PressedKey;
+            _keyboardModifiers = keyboard.Modifiers;
+            _keyHeld = keyboard.Held;
+            _textKey = keyboard.TextKey;
+        }
         if (snapshot.SerialInput is { Length: 2 })
             for (int channel = 0; channel < 2; channel++)
                 foreach (byte value in snapshot.SerialInput[channel].Take(SerialQueueCapacity)) _serialInput[channel].Enqueue(value);
@@ -207,7 +308,12 @@ public sealed class QlIpcHle
 
     public void Reset()
     {
-        _keys.Clear();
+        _keyCount = 0;
+        _pressedKey = -1;
+        _keyboardModifiers = 0;
+        _keyHeld = false;
+        _textKey = null;
+        _textKeys.Clear();
         Array.Clear(_matrixRows);
         Array.Clear(_hostMatrixRows);
         foreach (byte[] rows in _joystickRows) Array.Clear(rows);
@@ -221,6 +327,7 @@ public sealed class QlIpcHle
 
     private void ResetLink()
     {
+        _keyReply.Clear();
         _input = _command = 0;
         _inputBits = _parameterBits = _replyBits = 0;
         _reply = 0;
@@ -243,7 +350,11 @@ public sealed class QlIpcHle
     }
 }
 
-public sealed record QlIpcSnapshot(byte[] Keys, bool BeepRequested, byte[]? MatrixRows,
+public sealed record QlIpcSnapshot(bool BeepRequested, byte[]? MatrixRows,
     byte Input, int InputBits, byte Command, int ParameterBits, ushort Reply, int ReplyBits, bool DataHigh,
     byte[]? SoundParameters = null, byte[]? HostMatrixRows = null, byte[][]? JoystickRows = null,
-    byte[][]? SerialInput = null, bool[]? SerialOpen = null, int SelectedSerialChannel = -1);
+    byte[][]? SerialInput = null, bool[]? SerialOpen = null, int SelectedSerialChannel = -1,
+    QlIpcKeyboardSnapshot? Keyboard = null);
+
+public sealed record QlIpcKeyboardSnapshot(ushort[] Keys, ushort[] ReplyKeys, ushort[] TextKeys, int PressedKey,
+    int Modifiers, bool Held, ushort? TextKey);
