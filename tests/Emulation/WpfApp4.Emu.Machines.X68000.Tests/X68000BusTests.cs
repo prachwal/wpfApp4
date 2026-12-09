@@ -69,6 +69,33 @@ public sealed class X68000BusTests
     }
 
     [Fact]
+    public void PpiReadsActiveLowJoystickOnOddPortsAndHonorsDirectionBits()
+    {
+        X68000Bus bus = CreateBus();
+        bus.SetJoystick(0, up: true, down: false, left: true, right: false, fire: true);
+        Assert.Equal(0xFF, bus.ReadByte(0xE9A000, M68kFunctionCode.SupervisorData));
+        Assert.Equal(0xD2, bus.ReadByte(0xE9A001, M68kFunctionCode.SupervisorData));
+        Assert.Equal(0xFF, bus.ReadByte(0xE9A003, M68kFunctionCode.SupervisorData));
+
+        bus.WriteByte(0xE9A007, 0x92, M68kFunctionCode.SupervisorData);
+        Assert.Equal(0xFF, bus.ReadByte(0xE9A001, M68kFunctionCode.SupervisorData));
+        Assert.Equal(0x0B, bus.ReadByte(0xE9A005, M68kFunctionCode.SupervisorData));
+    }
+
+    [Fact]
+    public void PpiAliasesOnLowThreeBitsAndRestoresJoystickState()
+    {
+        X68000Bus bus = CreateBus();
+        bus.SetJoystick(1, up: false, down: true, left: false, right: true, fire: false);
+        X68000BusSnapshot snapshot = bus.Capture();
+        Assert.Equal(0xF5, bus.ReadByte(0xE9A103, M68kFunctionCode.SupervisorData));
+        bus.Reset();
+        Assert.Equal(0xFF, bus.ReadByte(0xE9A103, M68kFunctionCode.SupervisorData));
+        bus.Restore(snapshot);
+        Assert.Equal(0xF5, bus.ReadByte(0xE9B003, M68kFunctionCode.SupervisorData));
+    }
+
+    [Fact]
     public void CrtcProvidesSixteenBitRegistersOnEvenWordAddressesAndResetsThem()
     {
         X68000Bus bus = CreateBus();
@@ -320,3 +347,4 @@ public sealed class X68000BusTests
     private static X68000Bus CreateBus(byte[]? ipl = null, byte[]? cgRom = null) =>
         new(X68000Profile.All[0], ipl ?? new byte[X68000Profile.IplRomBytes], cgRom ?? new byte[X68000Profile.CgRomBytes]);
 }
+

@@ -7,7 +7,7 @@ namespace WpfApp4.Emu.Machines.X68000;
 public sealed record X68000BusSnapshot(byte[] Ram, byte[] Sram, byte[] Gvram, byte[] Tvram, ushort[] TextPalette,
     bool IplOverlay, bool BusError, byte[]? Mfp = null, Scc8530Snapshot? Scc = null, bool SramWriteEnabled = false,
     byte[]? KeyboardBytes = null, int KeyboardIndex = 0, long KeyboardCycleRemainder = 0, bool KeyboardTransmitEnabled = false, bool KeyboardEnabled = false,
-    ushort[]? CrtcRegisters = null);
+    ushort[]? CrtcRegisters = null, byte[]? Joysticks = null, byte PpiControl = 0x92, byte PpiPortC = 0x0B);
 
 /// <summary>Verified CZ-600C memory subset. Function code is accepted but no unverified privilege policy is invented.</summary>
 public sealed class X68000Bus : IM68kBus, IDevice
@@ -23,6 +23,7 @@ public sealed class X68000Bus : IM68kBus, IDevice
     public const uint SystemPortBase = 0x00E8_E000;
     public const uint CrtcBase = 0x00E8_0000;
     public const uint SccBase = 0x00E9_8000;
+    public const uint PpiBase = 0x00E9_A000;
     public const uint SramBase = 0x00ED_0000;
 
     private readonly byte[] _iplRom;
@@ -33,6 +34,7 @@ public sealed class X68000Bus : IM68kBus, IDevice
     private readonly byte[] _tvram = new byte[X68000Profile.TvramBytes];
     private readonly ushort[] _textPalette = new ushort[16];
     private readonly ushort[] _crtcRegisters = new ushort[24];
+    private readonly byte[] _joysticks = [0xFF, 0xFF];
     private readonly Mfp68901 _mfp;
     private readonly int _cpuClockHz;
     private readonly Scc8530 _scc = new();
@@ -45,6 +47,8 @@ public sealed class X68000Bus : IM68kBus, IDevice
     private long _keyboardCycleRemainder;
     private bool _keyboardTransmitEnabled;
     private bool _keyboardEnabled;
+    private byte _ppiControl = 0x92;
+    private byte _ppiPortC = 0x0B;
 
     public X68000Bus(X68000Profile profile, byte[] iplRom, byte[] cgRom, Mfp68901? mfp = null)
     {
@@ -88,6 +92,18 @@ public sealed class X68000Bus : IM68kBus, IDevice
             return (address & 1) == 0 ? (byte)(register >> 8) : (byte)register;
         }
         if (address is >= MfpBase + 1 and <= MfpBase + 0x2F) return (address & 1) != 0 ? _mfp.Read((int)((address - MfpBase - 1) >> 1)) : (byte)0xFF;
+        if (address is >= PpiBase and < PpiBase + 0x2000)
+        {
+            if ((address & 1) == 0) return 0xFF;
+            return ((address - PpiBase) & 7) switch
+            {
+                1 => (_ppiControl & 0x10) != 0 ? _joysticks[0] : (byte)0xFF,
+                3 => (_ppiControl & 0x02) != 0 ? _joysticks[1] : (byte)0xFF,
+                5 => _ppiPortC,
+                7 => _ppiControl,
+                _ => 0xFF
+            };
+        }
         if (address == SccBase + 1) return _scc.ReadControl(1);
         if (address == SccBase + 3) return _scc.ReadData(1);
         if (address is >= TextPaletteBase and < TextPaletteBase + 32)
@@ -125,6 +141,23 @@ public sealed class X68000Bus : IM68kBus, IDevice
         {
             if ((address & 1) != 0) _mfp.Write((int)((address - MfpBase - 1) >> 1), value);
             UpdateInterruptLevel();
+            return;
+        }
+        if (address is >= PpiBase and < PpiBase + 0x2000)
+        {
+            if ((address & 1) == 0) return;
+            switch ((address - PpiBase) & 7)
+            {
+                case 5: _ppiPortC = value; break;
+                case 7:
+                    if ((value & 0x80) != 0) _ppiControl = value;
+                    else
+                    {
+                        int bit = (value >> 1) & 7; byte mask = (byte)(1 << bit);
+                        _ppiPortC = (value & 1) != 0 ? (byte)(_ppiPortC | mask) : (byte)(_ppiPortC & ~mask);
+                    }
+                    break;
+            }
             return;
         }
         if (address == SccBase + 1) { _scc.WriteControl(1, value); UpdateInterruptLevel(); return; }
@@ -172,6 +205,11 @@ public sealed class X68000Bus : IM68kBus, IDevice
         _keyboardBytes = [.. _keyboardBytes.AsSpan(_keyboardIndex), .. bytes]; _keyboardIndex = 0;
         return true;
     }
+    public void SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire)
+    {
+        if ((uint)port >= 2) throw new ArgumentOutOfRangeException(nameof(port));
+        _joysticks[port] = (byte)(0xFF & (up ? ~1 : 0xFF) & (down ? ~2 : 0xFF) & (left ? ~4 : 0xFF) & (right ? ~8 : 0xFF) & (fire ? ~0x20 : 0xFF));
+    }
     private void HandleKeyboardCommand(byte command)
     {
         if ((command & 0xF8) == 0x48) _keyboardEnabled = (command & 0x01) != 0;
@@ -202,11 +240,11 @@ public sealed class X68000Bus : IM68kBus, IDevice
     }
     public bool ConsumeBusError() { bool pending = _busError; _busError = false; return pending; }
 
-    public void Reset() { _overlay = true; _busError = false; _sramWriteEnabled = false; _keyboardBytes = []; _keyboardIndex = 0; _keyboardCycleRemainder = 0; _keyboardTransmitEnabled = false; _keyboardEnabled = false; ResetCrtcRegisters(); _mfp.Reset(); _scc.Reset(); UpdateInterruptLevel(); }
-    public X68000BusSnapshot Capture() => new((byte[])_ram.Clone(), (byte[])_sram.Clone(), (byte[])_gvram.Clone(), (byte[])_tvram.Clone(), (ushort[])_textPalette.Clone(), _overlay, _busError, _mfp.CaptureState(), _scc.Capture(), _sramWriteEnabled, (byte[])_keyboardBytes.Clone(), _keyboardIndex, _keyboardCycleRemainder, _keyboardTransmitEnabled, _keyboardEnabled, (ushort[])_crtcRegisters.Clone());
+    public void Reset() { _overlay = true; _busError = false; _sramWriteEnabled = false; _keyboardBytes = []; _keyboardIndex = 0; _keyboardCycleRemainder = 0; _keyboardTransmitEnabled = false; _keyboardEnabled = false; Array.Fill(_joysticks, (byte)0xFF); _ppiControl = 0x92; _ppiPortC = 0x0B; ResetCrtcRegisters(); _mfp.Reset(); _scc.Reset(); UpdateInterruptLevel(); }
+    public X68000BusSnapshot Capture() => new((byte[])_ram.Clone(), (byte[])_sram.Clone(), (byte[])_gvram.Clone(), (byte[])_tvram.Clone(), (ushort[])_textPalette.Clone(), _overlay, _busError, _mfp.CaptureState(), _scc.Capture(), _sramWriteEnabled, (byte[])_keyboardBytes.Clone(), _keyboardIndex, _keyboardCycleRemainder, _keyboardTransmitEnabled, _keyboardEnabled, (ushort[])_crtcRegisters.Clone(), (byte[])_joysticks.Clone(), _ppiControl, _ppiPortC);
     public void Restore(X68000BusSnapshot snapshot)
     {
-        if (snapshot.Ram.Length != _ram.Length || snapshot.Sram.Length != _sram.Length || snapshot.Gvram.Length != _gvram.Length || snapshot.Tvram.Length != _tvram.Length || snapshot.TextPalette.Length != _textPalette.Length || snapshot.CrtcRegisters is { Length: not 24 })
+        if (snapshot.Ram.Length != _ram.Length || snapshot.Sram.Length != _sram.Length || snapshot.Gvram.Length != _gvram.Length || snapshot.Tvram.Length != _tvram.Length || snapshot.TextPalette.Length != _textPalette.Length || snapshot.CrtcRegisters is { Length: not 24 } || snapshot.Joysticks is { Length: not 2 })
             throw new ArgumentException("Invalid X68000 bus snapshot.", nameof(snapshot));
         byte[] keyboardBytes = snapshot.KeyboardBytes ?? [];
         if (snapshot.KeyboardIndex < 0 || snapshot.KeyboardIndex > keyboardBytes.Length || snapshot.KeyboardCycleRemainder < 0 || snapshot.KeyboardCycleRemainder >= (long)_cpuClockHz * 10)
@@ -214,6 +252,8 @@ public sealed class X68000Bus : IM68kBus, IDevice
         snapshot.Ram.CopyTo(_ram, 0); snapshot.Sram.CopyTo(_sram, 0); snapshot.Gvram.CopyTo(_gvram, 0); snapshot.Tvram.CopyTo(_tvram, 0); snapshot.TextPalette.CopyTo(_textPalette, 0);
         if (snapshot.CrtcRegisters is null) ResetCrtcRegisters(); // Snapshots written before X3 had no CRTC state.
         else snapshot.CrtcRegisters.CopyTo(_crtcRegisters, 0);
+        if (snapshot.Joysticks is null) Array.Fill(_joysticks, (byte)0xFF); else snapshot.Joysticks.CopyTo(_joysticks, 0);
+        _ppiControl = snapshot.PpiControl; _ppiPortC = snapshot.PpiPortC;
         if (snapshot.Mfp is not null) _mfp.RestoreState(snapshot.Mfp); else _mfp.Reset();
         if (snapshot.Scc is not null) _scc.Restore(snapshot.Scc); else _scc.Reset();
         _overlay = snapshot.IplOverlay; _busError = snapshot.BusError; _sramWriteEnabled = snapshot.SramWriteEnabled;

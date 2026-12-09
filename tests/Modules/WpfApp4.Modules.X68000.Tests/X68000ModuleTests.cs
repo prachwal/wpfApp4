@@ -23,8 +23,12 @@ public sealed class X68000ModuleTests
         X68000ViewModel viewModel = scope.ServiceProvider.GetRequiredService<X68000ViewModel>();
         X68000EmulatorSession session = scope.ServiceProvider.GetRequiredService<X68000EmulatorSession>();
         IEmulatorRuntimeController controller = scope.ServiceProvider.GetRequiredService<IEmulatorRuntimeController>();
+        IEmulatorJoystickController joysticks = scope.ServiceProvider.GetRequiredService<IEmulatorJoystickController>();
 
         Assert.Same(viewModel, controller);
+        Assert.Equal([1, 2], joysticks.JoystickPorts);
+        Assert.True(joysticks.SetJoystick(2, true, false, false, true, true));
+        Assert.False(joysticks.SetJoystick(3, false, false, false, false, false));
         Assert.Equal("x68000", controller.MachineId);
         Assert.False(session.HasIplRom);
         Assert.False(session.HasCgRom);

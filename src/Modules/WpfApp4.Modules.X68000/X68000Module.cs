@@ -18,6 +18,7 @@ public sealed class X68000Module : IAppModule
         ArgumentNullException.ThrowIfNull(services); ArgumentNullException.ThrowIfNull(configuration);
         services.AddScoped<X68000EmulatorSession>(); services.AddScoped<X68000ViewModel>();
         services.AddScoped<IEmulatorRuntimeController>(provider => provider.GetRequiredService<X68000ViewModel>());
+        services.AddScoped<IEmulatorJoystickController>(provider => provider.GetRequiredService<X68000EmulatorSession>());
     }
     public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() => [new(ModuleId, "Nav_X68000", "", typeof(X68000ViewModel), Order)];
     public IReadOnlyList<Uri> GetResourceDictionaryUris()

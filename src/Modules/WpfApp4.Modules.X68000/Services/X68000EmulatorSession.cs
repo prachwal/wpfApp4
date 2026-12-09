@@ -12,7 +12,7 @@ namespace WpfApp4.Modules.X68000.Services;
 public sealed record X68000SaveState(int Version, string ProfileId, string IplRomSha256, string CgRomSha256, long TotalCycles, X68000MachineSnapshot Machine);
 
 /// <summary>Scoped partial X68000 session. The CPU cannot advance without a valid local IPL image.</summary>
-public sealed class X68000EmulatorSession : IRasterMachineSession
+public sealed class X68000EmulatorSession : IRasterMachineSession, IEmulatorJoystickController
 {
     private const int MaxStateBytes = 16 * 1024 * 1024;
     private readonly Lock _sync = new();
@@ -50,6 +50,13 @@ public sealed class X68000EmulatorSession : IRasterMachineSession
     public bool InvalidCgRom => _invalidCgRom;
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
     public string SelectedProfileId => _profile.Id;
+    public IReadOnlyList<int> JoystickPorts { get; } = [1, 2];
+    public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire)
+    {
+        if (port is not (1 or 2)) return false;
+        lock (_sync) _machine.Bus.SetJoystick(port - 1, up, down, left, right, fire);
+        return true;
+    }
     public string? FormatRegisters(IReadOnlyList<CpuRegisterSnapshot> registers) =>
         string.Join("  ", registers.Where(register => register.Name is "PC" or "SR").Select(static register => $"{register.Name}={register.Value:X8}"));
 
