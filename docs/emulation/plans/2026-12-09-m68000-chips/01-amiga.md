@@ -58,13 +58,13 @@ RBF kasuje OVRUN. ADKCON bit 11 (UARTBRK) trzyma TXD nisko. CIA-B PRA: 7 /DTR, 6
 - [x] Nic nie podłączone i nic do wysłania: 0 B alokacji, sparowany pomiar Release poniżej 1% narzutu względem konfiguracji bez urządzenia.
 
 Testy rejestrów i transport bajtowy działają; wspólny panel/MCP podłącza urządzenia do Pauli. Sparowany pomiar Release:
-92,378 ms z portem bezczynnym wobec 93,430 ms bez urządzenia na 100 klatkach (bez wykrywalnego narzutu, 0 B).
+490,690 ms z portem bezczynnym wobec 486,024 ms bez urządzenia na 500 klatkach (0,96% narzutu, 0 B).
 Odbiór `SER:` w Workbenchu pozostaje
 otwarty. Obecny kontrakt wspólnego kabla przenosi bajty 8-bitowe; tryb
 9-bitowy jest pokryty w rejestrach i emulatorowym interfejsie ramki, ale nie jest zachowany przez panelowe urządzenia.
-Brak lokalnego Kickstarta uniemożliwia odbiór systemowy.
+Odbiór systemowy wymaga jeszcze bootowalnego obrazu Workbencha; Kickstarty nie są śledzone w repozytorium.
 
-**Odbiór:** po udostępnieniu Kickstarta: `serial_attach loopback`, potem terminal; w Workbenchu `SER:` odbiera echo.
+**Odbiór:** po udostępnieniu obrazu Workbencha: `serial_attach loopback`, potem terminal; w Workbenchu `SER:` odbiera echo.
 
 ## A3. Joystick
 
@@ -74,8 +74,12 @@ Brak lokalnego Kickstarta uniemożliwia odbiór systemowy.
 lewo = bit 9, dół = bit 0 XOR bit 1, góra = bit 8 XOR bit 9. Ogień: CIA-A PRA bit 7 (port 2), bit 6 (port 1), aktywne
 zero.
 
-- [ ] Test na każdy kierunek i skos (odczytaj bity tak, jak robi to gra) oraz ogień.
-- [ ] Checklista `gamepadJoystickMapping`; MCP `set_joystick` trzyma stan do `buttons: []`.
+- [x] Test na każdy kierunek i skos (odczytaj bity tak, jak robi to gra) oraz ogień.
+- [x] Checklista `gamepadJoystickMapping`; MCP `set_joystick` trzyma stan do `buttons: []`.
+
+Porty 1/2 wystawiają kierunki w JOY0DAT/JOY1DAT i aktywne-niskim poziomie ogień na CIA-A PA6/PA7. MCP zachowuje
+przyciski do jawnego wyczyszczenia; testy jednostkowe sprawdzają wszystkie kombinacje kierunków, skosy, ogień oraz
+powrót portu 1 do licznika myszy po zwolnieniu kierunków. Odbiór DiagROM pozostaje otwarty.
 
 **Odbiór:** DiagROM, test joysticka.
 
