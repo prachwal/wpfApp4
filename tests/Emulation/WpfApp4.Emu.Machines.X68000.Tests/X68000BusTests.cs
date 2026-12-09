@@ -96,6 +96,79 @@ public sealed class X68000BusTests
     }
 
     [Fact]
+    public void RtcMapsOddLaneAliasesRegistersAndAdvancesOnlyWhenEnabled()
+    {
+        X68000Bus bus = CreateBus();
+        Assert.Equal(0xFF, bus.ReadByte(0xE8A000, M68kFunctionCode.SupervisorData));
+        Assert.Equal(0, bus.ReadByte(0xE8A001, M68kFunctionCode.SupervisorData)); // seconds ones
+        Assert.Equal(2, bus.ReadByte(0xE8A00D, M68kFunctionCode.SupervisorData)); // Tuesday, Sunday = 0
+        Assert.Equal(0, bus.ReadByte(0xE8A101, M68kFunctionCode.SupervisorData)); // alias every 0x20
+
+        bus.Advance(10_000_000);
+        Assert.Equal(1, bus.ReadByte(0xE8A001, M68kFunctionCode.SupervisorData));
+        bus.WriteByte(0xE8A01B, 0, M68kFunctionCode.SupervisorData); // stop clock
+        bus.Advance(20_000_000);
+        Assert.Equal(1, bus.ReadByte(0xE8A001, M68kFunctionCode.SupervisorData));
+        bus.WriteByte(0xE8A01B, 0x08, M68kFunctionCode.SupervisorData); // start clock, bank 0
+        bus.Advance(10_000_000);
+        Assert.Equal(2, bus.ReadByte(0xE8A001, M68kFunctionCode.SupervisorData));
+        Assert.Equal(0x08, bus.ReadByte(0xE8A01B, M68kFunctionCode.SupervisorData) & 0x08);
+    }
+
+    [Fact]
+    public void RtcBanksExposeBcdTimeAndRestoreClockPhase()
+    {
+        X68000Bus bus = CreateBus();
+        bus.WriteByte(0xE8A01B, 0x08, M68kFunctionCode.SupervisorData);
+        bus.Advance(10_000_000 * 59L);
+        Assert.Equal(9, bus.ReadByte(0xE8A001, M68kFunctionCode.SupervisorData));
+        Assert.Equal(5, bus.ReadByte(0xE8A003, M68kFunctionCode.SupervisorData));
+
+        bus.WriteByte(0xE8A01B, 0x09, M68kFunctionCode.SupervisorData); // select bank 1 while running
+        Assert.Equal(1, bus.ReadByte(0xE8A015, M68kFunctionCode.SupervisorData)); // 24-hour mode
+        bus.WriteByte(0xE8A015, 0x00, M68kFunctionCode.SupervisorData); // select 12-hour mode
+        Assert.Equal(0, bus.ReadByte(0xE8A015, M68kFunctionCode.SupervisorData));
+        bus.WriteByte(0xE8A015, 0x01, M68kFunctionCode.SupervisorData); // restore 24-hour mode
+        Assert.Equal(1, bus.ReadByte(0xE8A015, M68kFunctionCode.SupervisorData));
+
+        bus.Advance(5_000_000);
+        X68000BusSnapshot snapshot = bus.Capture();
+        bus.Advance(5_000_000);
+        X68000Bus restored = CreateBus();
+        restored.Restore(snapshot);
+        Assert.Equal(0, restored.ReadByte(0xE8A001, M68kFunctionCode.SupervisorData)); // bank 1 seconds are alarm registers
+        restored.WriteByte(0xE8A01B, 0x08, M68kFunctionCode.SupervisorData);
+        Assert.Equal(9, restored.ReadByte(0xE8A001, M68kFunctionCode.SupervisorData));
+        restored.Advance(5_000_000);
+        Assert.Equal(0, restored.ReadByte(0xE8A001, M68kFunctionCode.SupervisorData));
+        Assert.Equal(1, restored.ReadByte(0xE8A005, M68kFunctionCode.SupervisorData)); // minute ones
+    }
+
+    [Fact]
+    public void RtcUsesBcdCalendarAndLeapDayAdvancesWeekday()
+    {
+        X68000Bus bus = CreateBus();
+        Assert.Equal(1, bus.ReadByte(0xE8A00F, M68kFunctionCode.SupervisorData)); // day ones
+        Assert.Equal(0, bus.ReadByte(0xE8A011, M68kFunctionCode.SupervisorData)); // day tens
+        Assert.Equal(1, bus.ReadByte(0xE8A013, M68kFunctionCode.SupervisorData)); // month ones
+        Assert.Equal(0, bus.ReadByte(0xE8A017, M68kFunctionCode.SupervisorData)); // year ones
+        Assert.Equal(0, bus.ReadByte(0xE8A019, M68kFunctionCode.SupervisorData)); // year tens from 1980 epoch
+
+        bus.WriteByte(0xE8A017, 4, M68kFunctionCode.SupervisorData); // 1984
+        bus.WriteByte(0xE8A01B, 0x09, M68kFunctionCode.SupervisorData); // bank 1
+        Assert.Equal(0, bus.ReadByte(0xE8A017, M68kFunctionCode.SupervisorData)); // leap-year phase for 1984
+        bus.WriteByte(0xE8A01B, 0x08, M68kFunctionCode.SupervisorData); // bank 0
+        bus.WriteByte(0xE8A013, 2, M68kFunctionCode.SupervisorData); // February
+        bus.WriteByte(0xE8A00F, 8, M68kFunctionCode.SupervisorData); // 28th
+        bus.WriteByte(0xE8A011, 2, M68kFunctionCode.SupervisorData);
+        bus.Advance(864_000_000_000);
+
+        Assert.Equal(9, bus.ReadByte(0xE8A00F, M68kFunctionCode.SupervisorData));
+        Assert.Equal(2, bus.ReadByte(0xE8A011, M68kFunctionCode.SupervisorData));
+        Assert.Equal(3, bus.ReadByte(0xE8A00D, M68kFunctionCode.SupervisorData)); // Wednesday
+    }
+
+    [Fact]
     public void CrtcProvidesSixteenBitRegistersOnEvenWordAddressesAndResetsThem()
     {
         X68000Bus bus = CreateBus();
@@ -133,6 +206,21 @@ public sealed class X68000BusTests
         restored.Restore(legacySnapshot);
 
         Assert.Equal(137, restored.ReadWordBigEndian(0xE80000, M68kFunctionCode.SupervisorData));
+    }
+
+    [Fact]
+    public void RestoreAcceptsSnapshotsWrittenBeforeRtcStateWasAdded()
+    {
+        X68000Bus bus = CreateBus();
+        bus.WriteByte(0xE8A001, 4, M68kFunctionCode.SupervisorData);
+        JsonObject oldSnapshotJson = JsonNode.Parse(JsonSerializer.Serialize(bus.Capture()))!.AsObject();
+        oldSnapshotJson.Remove(nameof(X68000BusSnapshot.Rtc));
+        X68000BusSnapshot oldSnapshot = oldSnapshotJson.Deserialize<X68000BusSnapshot>()!;
+
+        X68000Bus restored = CreateBus();
+        restored.Restore(oldSnapshot);
+
+        Assert.Equal(0, restored.ReadByte(0xE8A001, M68kFunctionCode.SupervisorData));
     }
 
     [Fact]
