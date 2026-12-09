@@ -16,7 +16,9 @@ Projekt: `src/Emulation/WpfApp4.Emu.Machines.Macintosh`. **Brak ROM-ów** (`roms
 Raster: 370 lines x 352 CPU cycles. HBlank drives PB6; VBlank from line 342 drives CA1. CA2 second tick is not connected yet.
 
 - [x] Testy bez ROM-u: PB6 odwzorowuje HBlank, CA1 zglasza VBlank przez VIA, a IFR kasuje sie po potwierdzeniu.
-- [ ] CA2: tyk sekundy co 7833600 cykli i odbior przerwania przez CPU na poziomie 1. Potwierdz polaryzacje linii w zrodlach.
+- [x] CA2: wejście `1 SEC CLKOUT` zgłasza przerwanie VIA raz na 7 833 600 cykli CPU; testy sprawdzają oba zbocza PCR, IER oraz przywracanie reszty zegara bez ROM-u. VIA wybiera zbocze, a emulator emituje krótki impuls w chwili tyku; czas trwania/polaryzacja elektryczna 1SEC nie są modelowane.
+
+**[ZE ŹRÓDEŁ]** [Macintosh 128K/512K Technical Information](https://mirrors.apple2.org.za/ftp.apple.asimov.net/documentation/macintosh/Mac%20Hardware%20Info%20-%20Mac%20128K.pdf#page=31) podaje przerwanie CA2 raz na sekundę; [Macintosh Hardware Memory Map](https://mirrors.apple2.org.za/www.bitsavers.org/pdf/apple/mac/prototypes/1983_Twiggy/Macintosh_Hardware_Memory_Map_19830413.pdf#page=16) wiąże CA2 z `1 SEC CLKOUT` i IFR bit 0.
 
 ## M2. Zegar i PRAM
 

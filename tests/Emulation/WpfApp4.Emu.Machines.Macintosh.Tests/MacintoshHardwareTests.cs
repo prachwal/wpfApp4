@@ -8,6 +8,16 @@ public sealed class MacintoshHardwareTests
 {
     private static Via6522 CreateVia() => new();
 
+    private static MacintoshMachine CreateNopMachine()
+    {
+        byte[] rom = new byte[64 * 1024];
+        Array.Fill(rom, (byte)0x4E);
+        for (int i = 0; i < rom.Length; i += 2) rom[i + 1] = 0x71;
+        rom[3] = 0x80;
+        rom[7] = 0x20;
+        return MacintoshMachine.Create(MacintoshProfile.All[0], rom);
+    }
+
     [Fact]
     public void OverlayResetVectorsAndPersistentRomAliasWork()
     {
@@ -125,6 +135,55 @@ public sealed class MacintoshHardwareTests
 
         Assert.Equal(0xA1, machine.Bus.ReadByte(0x009F_FFFE, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData));
         Assert.Equal(0xB2, machine.Bus.ReadByte(0x009F_FFFC, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData));
+    }
+
+    [Fact]
+    public void OneSecondClockRaisesViaCa2OnSelectedRisingEdge()
+    {
+        MacintoshMachine machine = CreateNopMachine();
+        machine.Via.Write(12, 0x04); // CA2 input, rising-edge interrupt.
+        machine.Via.Write(14, 0x81); // Enable CA2 interrupt.
+
+        machine.Machine.Idle(MacintoshProfile.CpuClockHz - 4);
+        Assert.False(machine.Via.Irq);
+        machine.Machine.Idle(4);
+
+        Assert.True(machine.Via.Irq);
+        Assert.Equal(0x01, (byte)(machine.Via.Read(13) & 0x01));
+    }
+
+    [Fact]
+    public void OneSecondClockRaisesViaCa2OnSelectedFallingEdgeAndHonorsIer()
+    {
+        MacintoshMachine machine = CreateNopMachine();
+        machine.Via.Write(12, 0x00); // CA2 input, falling-edge interrupt.
+        machine.Machine.Idle(MacintoshProfile.CpuClockHz);
+        Assert.Equal(0x01, (byte)(machine.Via.Read(13) & 0x01));
+        Assert.False(machine.Via.Irq);
+
+        machine.Via.Write(13, 0x01); // Clear IFR before enabling the source.
+        machine.Via.Write(14, 0x81);
+        machine.Machine.Idle(MacintoshProfile.CpuClockHz);
+        Assert.True(machine.Via.Irq);
+    }
+
+    [Fact]
+    public void OneSecondClockRemainderIsRestoredWithMachineSnapshot()
+    {
+        MacintoshMachine machine = CreateNopMachine();
+        machine.Via.Write(12, 0x04);
+        machine.Via.Write(14, 0x81);
+        machine.Machine.Idle(MacintoshProfile.CpuClockHz / 2);
+        MacintoshMachineSnapshot snapshot = machine.Capture();
+
+        Assert.Equal(MacintoshProfile.CpuClockHz / 2, snapshot.Ca2ClockRemainder);
+        machine.Machine.Idle(MacintoshProfile.CpuClockHz / 2);
+        Assert.True(machine.Via.Irq);
+
+        machine.Restore(snapshot);
+        Assert.False(machine.Via.Irq);
+        machine.Machine.Idle(MacintoshProfile.CpuClockHz / 2);
+        Assert.True(machine.Via.Irq);
     }
 
     [Fact]

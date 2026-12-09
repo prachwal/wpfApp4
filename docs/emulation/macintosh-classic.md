@@ -22,13 +22,15 @@ ROM-y nie są częścią repozytorium. Bez właściwego pliku emulator tworzy pu
 - Snapshot obejmuje CPU, RAM, VIA, resztę dzielnika `/10`, framebuffer i bufor audio.
 - SCC 8530 ma źródłowo potwierdzone mapowanie rejestrów w magistrali (`$9FFFF8` odczyt, `$BFFFF9` zapis), oba kanały,
   autowektor poziomu 2, reset i snapshot. To tylko bazowy interfejs układu: port hosta, transport szeregowy i mysz nie są podłączone.
+- Zegar Maca generuje przerwanie VIA CA2 (`1 SEC CLKOUT`) raz na 7 833 600 cykli CPU, z uwzględnieniem wybranego zbocza PCR,
+  maski IER i fazy w migawce. Model emituje krótki impuls na granicy sekundy; nie odtwarza polaryzacji ani czasu trwania sygnału RTC.
 - Moduł WPF używa standardowego widoku rastrowego, scoped DI, runtime controller, wyboru profilu, save states i debuggera. Debugger obejmuje przestrzeń 24-bitową.
 
 ## Ograniczenia
 
 - Klawiatura i tekst wejściowy nie są zaimplementowane; `TypeText` zwraca `false`.
 - Hostowy port szeregowy, ruch myszy, IWM/stacja dyskietek i SCSI NCR 5380 nie są podłączone. Brak obsługi `.dsk`/`.img`, `emulator_media` i obrazów startowych.
-- VIA pozostaje częściowa: PRAM i zegar sekundowy CA2 nie są zaimplementowane. Nie deklarujemy odbioru systemowego bez ROM-u.
+- VIA pozostaje częściowa: PRAM nie jest zaimplementowany. Nie deklarujemy odbioru systemowego bez ROM-u.
 - Wyodrębnienie próbek RAM nie odtwarza jeszcze kompletnego zegara dźwięku / host playback. Brak host WAV.
 - Testy sprawdzają wektory resetu, alias ROM, overlay sterowany DDRA/ORA, RAM mirroring, byte lane VIA/SCC, render 1-bitowy, PB7 mute, PB6/HBlank, CA1/VBlank, SCC IPL2 i snapshot. ROM boot test nie jest dostępny bez lokalnego firmware; nie deklarujemy zgodności systemowej.
 

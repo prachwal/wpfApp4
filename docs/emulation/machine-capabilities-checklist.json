@@ -963,7 +963,7 @@
         "cpuRamDebugger": "partial"
       },
       "platformSpecificTodo": [
-        "Keyboard/text, joystick, SCC host serial/mouse, CA1/VBlank partial; CA2 second tick, IWM/floppy/media, SCSI and bootable system ROM support are absent. Audio samples are not connected to host playback/WAV. No overscan timing. Mac Plus is limited to 1 MiB RAM."
+        "Keyboard/text, joystick, SCC host serial/mouse, CA1/VBlank partial; VIA PRAM, IWM/floppy/media, SCSI and bootable system ROM support are absent. CA2 1-sec interrupt is implemented but pulse shape is approximated. Audio samples are not connected to host playback/WAV. No overscan timing. Mac Plus is limited to 1 MiB RAM."
       ]
     },
     {

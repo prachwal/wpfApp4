@@ -5,4 +5,4 @@ using WpfApp4.Emu.Abstractions.Chips;
 
 namespace WpfApp4.Emu.Machines.Macintosh;
 
-public sealed record MacintoshMachineSnapshot(CpuSnapshot Cpu, byte[] Ram, Via6522State Via, bool Overlay, long FrameCycles, long ViaClockRemainder, uint[] Frame, short[] Audio, int AudioRead, int AudioCount, int RasterLine = 0, int RasterCycle = 0, Scc8530Snapshot? Scc = null);
+public sealed record MacintoshMachineSnapshot(CpuSnapshot Cpu, byte[] Ram, Via6522State Via, bool Overlay, long FrameCycles, long ViaClockRemainder, uint[] Frame, short[] Audio, int AudioRead, int AudioCount, int RasterLine = 0, int RasterCycle = 0, Scc8530Snapshot? Scc = null, long Ca2ClockRemainder = 0);
