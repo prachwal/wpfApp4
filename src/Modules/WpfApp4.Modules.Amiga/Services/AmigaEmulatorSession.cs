@@ -20,7 +20,7 @@ namespace WpfApp4.Modules.Amiga.Services;
 public sealed record AmigaDiskSave(string Path, bool Writable, bool Dirty, byte[] Contents, byte[]? FileHash = null, Guid? InsertId = null);
 
 public sealed record AmigaSaveState(int Version, string ProfileId, long TotalCycles, AmigaMachineSnapshot Machine,
-    AmigaDiskSave? Df0 = null, AmigaDiskSave? Df1 = null);
+    AmigaDiskSave? Df0 = null, AmigaDiskSave? Df1 = null, long QueuedMouseX = 0, long QueuedMouseY = 0);
 
 /// <summary>
 /// Scoped A500 session. Guest execution is disabled until a local Kickstart ROM is found. DF0 and DF1 hold ADF files; the
@@ -225,7 +225,15 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     public byte[] SaveState()
     {
         lock (_sync)
-            return JsonSerializer.SerializeToUtf8Bytes(new AmigaSaveState(SaveStateVersion, _profile.Id, TotalCycles, _machine.Capture(), DiskState(0), DiskState(1)));
+            return JsonSerializer.SerializeToUtf8Bytes(new AmigaSaveState(
+                SaveStateVersion,
+                _profile.Id,
+                TotalCycles,
+                _machine.Capture(),
+                DiskState(0),
+                DiskState(1),
+                _queuedMouseX,
+                _queuedMouseY));
     }
 
     /// <summary>
@@ -303,7 +311,8 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
                 for (int drive = 0; drive < Drives; drive++)
                     if (changed[drive]) machine.Bus.Floppy.MarkChanged(drive); // the guest sees a disk change
 
-                _profile = profile; _rom = rom; _hasRom = hasRom; _machine = machine; _disks = next; _queuedMouseX = _queuedMouseY = 0;
+                _profile = profile; _rom = rom; _hasRom = hasRom; _machine = machine; _disks = next;
+                _queuedMouseX = state.QueuedMouseX; _queuedMouseY = state.QueuedMouseY;
                 TotalCycles = state.TotalCycles; BreakpointHit = false; _frameVersion++;
                 committed = true;
             }

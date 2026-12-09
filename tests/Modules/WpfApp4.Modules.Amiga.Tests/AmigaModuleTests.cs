@@ -150,6 +150,43 @@ public sealed class AmigaModuleTests
         finally { File.Delete(romPath); }
     }
 
+    [Fact]
+    public void QueuedHostMouseMotionSurvivesSaveAndLoad()
+    {
+        string romPath = CreateLoopingRom();
+        try
+        {
+            using AmigaEmulatorSession session = new(new StubLocalization(), () => romPath);
+            using AmigaViewModel viewModel = new(session, new StubSettings(), new StubLocalization());
+            viewModel.HostMouseMove(300, -300);
+
+            byte[] state = session.SaveState();
+            session.LoadState(state);
+
+            Assert.Equal(0, MouseCounter(session));
+            _ = session.StepFrame();
+            Assert.Equal((0x81 << 8) | 0x7F, MouseCounter(session));
+            _ = session.StepFrame();
+            Assert.Equal((0x02 << 8) | 0xFE, MouseCounter(session));
+            _ = session.StepFrame();
+            Assert.Equal((0xD4 << 8) | 0x2C, MouseCounter(session));
+        }
+        finally { File.Delete(romPath); }
+    }
+
+    [Fact]
+    public void SaveStateWithoutQueuedMouseFieldsRemainsCompatible()
+    {
+        using AmigaEmulatorSession session = new(new StubLocalization(), () => null);
+        JsonNode state = JsonNode.Parse(session.SaveState())!;
+        state.AsObject().Remove(nameof(AmigaSaveState.QueuedMouseX));
+        state.AsObject().Remove(nameof(AmigaSaveState.QueuedMouseY));
+
+        session.LoadState(Encoding.UTF8.GetBytes(state.ToJsonString()));
+
+        Assert.Equal("a500-pal-512k", session.SelectedProfileId);
+    }
+
     private static int MouseCounter(AmigaEmulatorSession session)
     {
         using JsonDocument state = JsonDocument.Parse(session.SaveState());
