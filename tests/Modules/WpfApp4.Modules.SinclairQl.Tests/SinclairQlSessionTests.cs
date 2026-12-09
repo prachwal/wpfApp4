@@ -46,6 +46,33 @@ public sealed class SinclairQlSessionTests
     }
 
     [Fact]
+    public void SavingMicrodriveAfterExternalChangeWritesConflictCopy()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"ql-conflict-{Guid.NewGuid():N}.mdv");
+        byte[] externalBytes = new byte[WpfApp4.Emu.Machines.SinclairQl.QlMicrodriveImage.StreamLength];
+        try
+        {
+            using SinclairQlEmulatorSession session = new(_ => null);
+            File.WriteAllBytes(path, new byte[externalBytes.Length]);
+            Assert.True(session.InsertMicrodriveCartridge(0, path));
+
+            Array.Fill(externalBytes, (byte)0xA5);
+            File.WriteAllBytes(path, externalBytes);
+
+            Assert.True(session.SaveMicrodriveCartridge(0));
+            string conflictPath = Path.Combine(Path.GetDirectoryName(path)!, session.Microdrives[0].CartridgeName!);
+            Assert.Contains(".conflict-", conflictPath, StringComparison.Ordinal);
+            Assert.Equal(externalBytes, File.ReadAllBytes(path));
+            Assert.True(File.Exists(conflictPath));
+        }
+        finally
+        {
+            foreach (string candidate in Directory.GetFiles(Path.GetDirectoryName(path)!, $"{Path.GetFileNameWithoutExtension(path)}*.mdv"))
+                File.Delete(candidate);
+        }
+    }
+
+    [Fact]
     public void HasRomCachesProbeUntilProfileChangeOrPowerCycle()
     {
         int calls = 0;
