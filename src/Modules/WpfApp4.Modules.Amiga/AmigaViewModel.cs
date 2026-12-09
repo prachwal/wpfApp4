@@ -13,14 +13,22 @@ public sealed partial class AmigaViewModel : RasterMachineViewModel, IEmulatorDi
     private readonly AmigaEmulatorSession _session;
     private readonly ILocalizationService _localization;
     private string? _attemptedDiskPath;
+    private readonly WinMmPcmPlayer _audioPlayer;
     public AmigaViewModel(AmigaEmulatorSession session, IUserSettingsService settings, ILocalizationService localization)
         : base(session, settings, localization, "amiga", "Nav_Amiga", "724AA1")
     {
         _session = session; _localization = localization;
+        _audioPlayer = new WinMmPcmPlayer(session.ReadStereoSamples, session.SampleRate, "Amiga-Audio", 2);
+        settings.SettingsChanged += (_, current) => _audioPlayer.UpdateSettings(current.AudioDeviceId, current.AudioVolumePercent, current.AudioMuted);
+        _audioPlayer.UpdateSettings(settings.Current.AudioDeviceId, settings.Current.AudioVolumePercent, settings.Current.AudioMuted);
     }
     public override string StateFileExtension => ".amigastate";
     public override string InputLabel => Loc.GetString("Amiga_InputLabel");
     public override string DebuggerButtonText => Loc.GetString("Debugger_Debug68000");
+    protected override IWavRecordingSession? WavSession => _session;
+    protected override void StartAudio() => _audioPlayer.Start();
+    protected override void StopAudio() => _audioPlayer.Stop();
+    protected override void SetAudioPaused(bool paused) => _audioPlayer.SetPaused(paused);
     public string FirmwareStatus => _session.HasRom ? Loc.GetString("Amiga_RomReady") : Loc.GetString("Amiga_RomMissing");
     protected override bool CanStepFrame => _session.HasRom;
     public IReadOnlyList<EmulatorDiskDriveStatus> DiskDrives => _session.DiskDrives;

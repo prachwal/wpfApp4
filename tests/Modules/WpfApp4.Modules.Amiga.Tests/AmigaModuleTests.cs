@@ -46,6 +46,34 @@ public sealed class AmigaModuleTests
     }
 
     [Fact]
+    public void DebuggerReadsHighRomAndUsesTheFullProgramCounter()
+    {
+        string romPath = Path.Combine(Path.GetTempPath(), $"amiga-{Guid.NewGuid():N}.rom");
+        byte[] rom = new byte[256 * 1024];
+        byte[] resetVectors = [0x00, 0x07, 0xFF, 0xFC, 0x00, 0xFC, 0x00, 0x08];
+        resetVectors.CopyTo(rom, 0);
+        rom[8] = 0x4E; rom[9] = 0x71; // NOP
+        rom[10] = 0x60; rom[11] = 0xFE; // BRA to itself
+        File.WriteAllBytes(romPath, rom);
+        try
+        {
+            using AmigaEmulatorSession session = new(new StubLocalization(), () => romPath);
+            Assert.Equal(0xFF_FFFFu, session.MaximumDebugAddress);
+            Assert.Equal(resetVectors[..4], session.ReadMemory(0xFC_0000, 4));
+            Assert.Equal(2, session.ReadMemory(0xDF_F000, 2).Length);
+            Assert.StartsWith("> $FC0008", session.DisassembleAt(0xFC_0008, 1), StringComparison.Ordinal);
+            Assert.True(session.ToggleBreakpoint(0xFC_000A));
+            Assert.Equal([0xFC_000Au], session.GetBreakpoints());
+            _ = session.StepFrame();
+            Assert.True(session.BreakpointHit);
+        }
+        finally
+        {
+            File.Delete(romPath);
+        }
+    }
+
+    [Fact]
     public void SessionFrameIs640By512AndRejectsTheOldSize()
     {
         AmigaEmulatorSession session = new(new StubLocalization(), () => null);

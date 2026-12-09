@@ -1,6 +1,6 @@
 namespace WpfApp4.Emu.Machines.Amiga;
 
-public sealed record AmigaCustomSnapshot(ushort Dmacon, ushort Intena, ushort Intreq, ushort Adkcon, AmigaCopperSnapshot? Copper = null, ushort Mouse = 0, ushort PotGo = 0, AmigaBlitterSnapshot? Blitter = null, AmigaFloppySnapshot? Floppy = null);
+public sealed record AmigaCustomSnapshot(ushort Dmacon, ushort Intena, ushort Intreq, ushort Adkcon, AmigaCopperSnapshot? Copper = null, ushort Mouse = 0, ushort PotGo = 0, AmigaBlitterSnapshot? Blitter = null, AmigaFloppySnapshot? Floppy = null, AmigaPaulaSnapshot? Paula = null);
 
 /// <summary>Partial OCS custom register block: interrupt/DMA control, Copper and Denise registers.</summary>
 public sealed class AmigaCustomChips(AmigaDenise denise)
@@ -16,6 +16,7 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
     public AmigaCopper Copper { get; } = new();
     public AmigaBlitter Blitter { get; } = new();
     public AmigaFloppy Floppy { get; } = new();
+    public AmigaPaulaAudio Paula { get; } = new();
     public int InterruptLevel { get; private set; }
     public ushort Dmacon => _dmacon;
     public ushort Adkcon => _adkcon;
@@ -47,13 +48,13 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
     {
         switch (offset)
         {
-            case DmaconOffset: _dmacon = SetClear(_dmacon, (ushort)(value & ~0x6000)); Blitter.DmaChanged(_dmacon); break; // BBUSY and BZERO are read only
+            case DmaconOffset: _dmacon = SetClear(_dmacon, (ushort)(value & ~0x6000)); Blitter.DmaChanged(_dmacon); Paula.SetControl(_dmacon, _adkcon); break; // BBUSY and BZERO are read only
             case IntenaOffset: _intena = SetClear(_intena, value); UpdateInterrupt(); break;
             case IntreqOffset: _intreq = SetClear(_intreq, value); UpdateInterrupt(); break;
-            case AdkconOffset: _adkcon = SetClear(_adkcon, value); break;
+            case AdkconOffset: _adkcon = SetClear(_adkcon, value); Paula.SetControl(_dmacon, _adkcon); break;
             case 0x034: _potgo = value; break; // POTGO
             default:
-                if (!Copper.WriteRegister(offset, value) && !Blitter.WriteRegister(offset, value, _dmacon) && !Floppy.WriteRegister(offset, value)) Denise.WriteRegister(offset, value);
+                if (!Copper.WriteRegister(offset, value) && !Blitter.WriteRegister(offset, value, _dmacon) && !Floppy.WriteRegister(offset, value)) { Paula.WriteRegister(offset, value); Denise.WriteRegister(offset, value); }
                 break;
         }
     }
@@ -63,9 +64,9 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
         _intreq = active ? (ushort)(_intreq | mask) : (ushort)(_intreq & ~mask);
         UpdateInterrupt();
     }
-    public AmigaCustomSnapshot Capture() => new(_dmacon, _intena, _intreq, _adkcon, Copper.Capture(), (ushort)((_mouseY << 8) | _mouseX), _potgo, Blitter.Capture(), Floppy.Capture());
-    public void Restore(AmigaCustomSnapshot s) { _dmacon=s.Dmacon; _intena=s.Intena; _intreq=s.Intreq; _adkcon=s.Adkcon; _mouseX=(byte)s.Mouse; _mouseY=(byte)(s.Mouse >> 8); _potgo=s.PotGo; if (s.Copper is null) Copper.Reset(); else Copper.Restore(s.Copper); if (s.Blitter is null) Blitter.Reset(); else Blitter.Restore(s.Blitter); if (s.Floppy is null) Floppy.Reset(); else Floppy.Restore(s.Floppy); UpdateInterrupt(); }
-    public void Reset() { _dmacon=_intena=_intreq=_adkcon=0; InterruptLevel=0; _mouseX=_mouseY=0; _potgo=0; RightMouseButton=false; Copper.Reset(); Blitter.Reset(); Floppy.Reset(); }
+    public AmigaCustomSnapshot Capture() => new(_dmacon, _intena, _intreq, _adkcon, Copper.Capture(), (ushort)((_mouseY << 8) | _mouseX), _potgo, Blitter.Capture(), Floppy.Capture(), Paula.Capture());
+    public void Restore(AmigaCustomSnapshot s) { _dmacon=s.Dmacon; _intena=s.Intena; _intreq=s.Intreq; _adkcon=s.Adkcon; _mouseX=(byte)s.Mouse; _mouseY=(byte)(s.Mouse >> 8); _potgo=s.PotGo; if (s.Copper is null) Copper.Reset(); else Copper.Restore(s.Copper); if (s.Blitter is null) Blitter.Reset(); else Blitter.Restore(s.Blitter); if (s.Floppy is null) Floppy.Reset(); else Floppy.Restore(s.Floppy); if (s.Paula is null) Paula.Reset(); else Paula.Restore(s.Paula); Paula.SetControl(_dmacon, _adkcon); UpdateInterrupt(); }
+    public void Reset() { _dmacon=_intena=_intreq=_adkcon=0; InterruptLevel=0; _mouseX=_mouseY=0; _potgo=0; RightMouseButton=false; Copper.Reset(); Blitter.Reset(); Floppy.Reset(); Paula.Reset(); }
     private static ushort SetClear(ushort current, ushort value) => (value & 0x8000) != 0
         ? (ushort)(current | (value & 0x7FFF)) : (ushort)(current & ~(value & 0x7FFF));
     private void UpdateInterrupt()

@@ -54,6 +54,8 @@ public sealed class AmigaBus : IM68kBus
         byte portA = Custom.Floppy.CiaAPins;
         if (_leftButton) portA &= 0xBF;
         CiaA.SetInputs(portA, 0xFF);
+        // Paula's analog filter is enabled by CIA-A PA1 being low (A500 motherboard control).
+        Custom.Paula.SetFilterEnabled((portA & 0x02) == 0);
     }
     /// <summary>The 68000's RESET pulls /RST: both CIAs (so OVL comes back) and the custom chips, not the memory.</summary>
     public void OnResetInstruction()

@@ -27,7 +27,8 @@ public sealed class AmigaMachine : IMachineFrameDisplay
         AmigaBus bus = new(rom, profile, custom, ciaA, ciaB); Cpu68000 cpu = new(bus);
         AmigaMachineClock clock = new(bus, cpu);
         custom.Beam = clock;
-        Machine machine = new(cpu, bus, [clock], new MachineTiming(profile.CpuClockHz), continueWhenHalted: true);
+        custom.Paula.Attach(address => bus.ChipRam[(int)(address & (AmigaProfile.ChipRamBytes - 1))], (bit, active) => custom.SetInterruptSource(bit, active));
+        Machine machine = new(cpu, bus, [clock, custom.Paula], new MachineTiming(profile.CpuClockHz), continueWhenHalted: true);
         machine.Reset();
         AmigaMachine amiga = new(machine, bus, clock);
         clock.KeyboardReset = amiga.Reset;

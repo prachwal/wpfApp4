@@ -25,7 +25,7 @@ public sealed record AmigaSaveState(int Version, string ProfileId, long TotalCyc
 /// Scoped A500 session. Guest execution is disabled until a local Kickstart ROM is found. DF0 and DF1 hold ADF files; the
 /// machine's floppy keeps the bytes, and the session keeps the file and what it last saw of it (<see cref="DiskSlot"/>).
 /// </summary>
-public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMediaHolder, IEmulatorDiskDrives, IDisposable
+public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMediaHolder, IEmulatorDiskDrives, IWavRecordingSession, IStereoAudioStreamSource, IDisposable
 {
     private const int SaveStateVersion = 1;
     private const int MaxStateBytes = 16 * 1024 * 1024;
@@ -33,7 +33,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     private const string ErrorNotAdfKey = "Amiga_ErrorNotAdf", ErrorAdfSizeKey = "Amiga_ErrorAdfSize", ErrorNoDiskKey = "Amiga_ErrorNoDisk",
         ErrorStateReadOnlyKey = "Amiga_ErrorStateDiskReadOnly", ErrorNotStateKey = "Amiga_ErrorNotState", ErrorStateTooLargeKey = "Amiga_ErrorStateTooLarge";
     private readonly Lock _sync = new();
-    private readonly HashSet<ushort> _breakpoints = [];
+    private readonly HashSet<uint> _breakpoints = [];
     private readonly Func<string?> _findRom;
     private readonly ILocalizationService _localization;
     private readonly ILogger _logger;
@@ -42,6 +42,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     private AmigaMachine _machine;
     private byte[] _rom;
     private bool _hasRom;
+    private readonly WavStreamRecorder _wavRecorder = new();
     private long _frameVersion;
 
     /// <summary>
@@ -72,9 +73,27 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
     public int FramesPerSecond => 50;
     public int ClockHz => _profile.CpuClockHz;
     public string CpuArchitecture => "Motorola 68000 + OCS custom chips";
+    public uint MaximumDebugAddress => AmigaBus.AddressMask;
     public long TotalCycles { get; private set; }
     public bool BreakpointHit { get; private set; }
     public bool HasRom => _hasRom;
+    public int SampleRate => _machine.Bus.Custom.Paula.SampleRate;
+    public bool IsRecordingWav => _wavRecorder.IsRecording;
+    public int ReadStereoSamples(Span<short> interleaved)
+    {
+        lock (_sync)
+        {
+            int read = _machine.Bus.Custom.Paula.ReadStereoSamples(interleaved);
+            if (read > 0 && _wavRecorder.IsRecording) _wavRecorder.WriteSamples(interleaved[..(read * 2)]);
+            return read;
+        }
+    }
+    public int ReadSamples(Span<short> destination)
+    {
+        lock (_sync) return _machine.Bus.Custom.Paula.ReadSamples(destination);
+    }
+    public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, SampleRate, 2);
+    public string? StopWavRecording() => _wavRecorder.Stop();
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
     public string SelectedProfileId => _profile.Id;
     public string? LastError { get; private set; }
@@ -129,7 +148,7 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
             {
                 long step = _breakpoints.Count == 0 ? _machine.Machine.Run(AmigaProfile.FrameCycles - cycles, CancellationToken.None).CyclesExecuted : _machine.Machine.RunInstruction();
                 if (step <= 0) break;
-                cycles += step; BreakpointHit = _breakpoints.Contains((ushort)_machine.Machine.Cpu.ProgramCounter);
+                cycles += step; BreakpointHit = _breakpoints.Contains(_machine.Machine.Cpu.ProgramCounter);
                 if (BreakpointHit) break;
             }
             TotalCycles += cycles; _frameVersion++; return BreakpointHit;
@@ -284,13 +303,13 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
             return result;
         }
     }
-    public byte[] ReadMemory(ushort address, int length)
-    { ArgumentOutOfRangeException.ThrowIfNegative(length); lock (_sync) { byte[] result = new byte[length]; for (int i=0;i<length;i++) result[i]=_machine.Bus.ReadByte((uint)(address+i), M68kFunctionCode.SupervisorData); return result; } }
-    public string DisassembleAt(ushort address, int instructionCount)
-    { lock (_sync) return Disassembler68000.Disassemble(address, instructionCount, a => _machine.Bus.ReadByte(a, M68kFunctionCode.SupervisorProgram), (ushort)_machine.Machine.Cpu.ProgramCounter, _breakpoints.Select(static item => (uint)item).ToHashSet()); }
-    public bool ToggleBreakpoint(ushort address) { lock (_sync) { if (_breakpoints.Add(address)) return true; _breakpoints.Remove(address); return false; } }
+    public byte[] ReadMemory(uint address, int length)
+    { ArgumentOutOfRangeException.ThrowIfNegative(length); lock (_sync) { byte[] result = new byte[length]; for (int i=0;i<length;i++) result[i]=_machine.Bus.ReadByte(address + (uint)i, M68kFunctionCode.SupervisorData); return result; } }
+    public string DisassembleAt(uint address, int instructionCount)
+    { lock (_sync) return Disassembler68000.Disassemble(address, instructionCount, a => _machine.Bus.ReadByte(a, M68kFunctionCode.SupervisorProgram), _machine.Machine.Cpu.ProgramCounter, _breakpoints); }
+    public bool ToggleBreakpoint(uint address) { lock (_sync) { if (_breakpoints.Add(address)) return true; _breakpoints.Remove(address); return false; } }
     public void ClearBreakpoints() { lock (_sync) _breakpoints.Clear(); }
-    public IReadOnlyList<ushort> GetBreakpoints() { lock (_sync) return [.. _breakpoints.Order()]; }
+    public IReadOnlyList<uint> GetBreakpoints() { lock (_sync) return [.. _breakpoints.Order()]; }
 
     /// <summary>
     /// Puts an ADF in DF0 (0) or DF1 (1). The new file is claimed and read first; the old disk's unsaved writes are written

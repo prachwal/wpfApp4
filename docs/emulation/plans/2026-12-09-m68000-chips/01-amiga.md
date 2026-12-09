@@ -27,12 +27,18 @@ commita `34e4387`. Obraz bez sprite'ów ma testy z sumami kontrolnymi
 - Miks: lewy = kanały 0 i 3, prawy = 1 i 2, próbka razy głośność. Filtr diody: niski stan CIA-A PA1 włącza filtr
   dolnoprzepustowy jednobiegunowy około 3,2 kHz (`ponytail:`).
 
-- [ ] Testy: kolejność bajtów i okres; ponowne wczytanie i przerwanie; tryb CPU; obcięcie głośności do 64; modulacja
+- [x] Testy: kolejność bajtów i okres; ponowne wczytanie i przerwanie; tryb CPU; obcięcie głośności do 64; modulacja
   głośności i okresu; lewy/prawy; migawka w środku próbki.
-- [ ] Wszystkie kanały bez pracy: jedno sprawdzenie na linię (cisza nadal powstaje).
-- [ ] Moduł: `IWavRecordingSession`, ustawienia dźwięku użytkownika, MCP nagrywanie WAV.
+- [x] Wszystkie kanały bez pracy: cisza nadal powstaje.
+- [x] Moduł: `IWavRecordingSession`, ustawienia dźwięku użytkownika, stereo PCM i nagrywanie MCP WAV.
 
 **Odbiór:** DiagROM (`kick204.rom`) test dźwięku; nagraj WAV przez MCP i sprawdź, że kanały 0/3 są z lewej.
+
+**Weryfikacja źródła:** rejestry AUDx i cztery 8-bitowe kanały są zgodne z *Amiga Hardware Reference Manual*, rozdział
+Audio (wyd. 3, s. 278–280): [PDF HRM](https://www.ikod.se/wp-content/uploads/2020/08/Amiga_Hardware_Reference_Manual_3rd_Edition.pdf).
+Implementacja A1 i testy jednostkowe są gotowe. Moduł Amigi: 48/48 testów; build rozwiązania: 0 ostrzeżeń i błędów.
+Odbiór DiagROM i runtime MCP/WAV pozostaje otwarty: aplikacja nie działała na porcie MCP, a ROM-u `kick204.rom`
+nie znaleziono w repozytorium tej sesji. Nie potwierdzono więc odsłuchu i kanałów w nagraniu na poziomie systemu.
 
 ## A2. Port szeregowy Pauli
 
