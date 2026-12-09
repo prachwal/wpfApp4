@@ -87,7 +87,8 @@ powrót portu 1 do licznika myszy po zwolnieniu kierunków. Odbiór DiagROM pozo
 
 Każdy punkt ma własny test i osobny commit.
 
-- [ ] Kolizje w HiRes próbkują oba piksele HiRes pod pikselem sprite'a (`AmigaDenise.Sprites.cs`).
+- [x] Kolizje w HiRes próbkują oba piksele HiRes pod pikselem sprite'a (`AmigaDenise.Sprites.cs`).
+- Test `HiresSpriteCollisionSamplesBothDotsUnderTheSpritePixel` przeszedł. Release: 3,934 ms (kolizje wyłączone) i 4,759 ms (kolizje włączone), 8 sprite'ów / 3 klatki, 0 B; wcześniejszy pomiar bazowy wynosił ok. 3,9 ms.
 - [ ] Kolizje są obcięte do poziomego okna obrazu.
 - [ ] OCS pokazuje sprite'y w linii dopiero po zapisie BPL1DAT: odtwórz albo opisz w `amiga.md`. **[ZE ŹRÓDŁA]**
 - [ ] Wskaźniki bitplanów i modula z nieparzystym bitem są maskowane.

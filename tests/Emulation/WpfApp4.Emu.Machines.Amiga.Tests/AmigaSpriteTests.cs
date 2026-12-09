@@ -175,6 +175,22 @@ public sealed class AmigaSpriteTests
     }
 
     [Fact]
+    public void HiresSpriteCollisionSamplesBothDotsUnderTheSpritePixel()
+    {
+        AmigaDenise denise = new(); byte[] chip = new byte[AmigaProfile.ChipRamBytes];
+        denise.WriteRegister(0x100, 0x9000); // HiRes, one bitplane
+        denise.WriteRegister(0x098, 0x0041); // collide with odd playfield value 1
+        denise.WriteRegister(0x0E0, 0); denise.WriteRegister(0x0E2, 0x1000);
+        SetSprite(denise, 0, Beam30, 0x40, 0x90); // LoRes sprite pixel spans HiRes dots 32 and 33
+        WriteSpriteData(denise, 0, 0x8000, 0x8000);
+        chip[0x1000 + 6] = 0x40; // only the second HiRes dot (33) under the sprite has plane value 1
+
+        denise.RenderScanline(chip, Beam30 - Beam2C, bitplaneDma: true, longField: true, spriteDma: true);
+
+        Assert.NotEqual(0, Clxdat(denise) & 0x0002);
+    }
+
+    [Fact]
     public void SpritePairsCollideOnlyWhenTheirOddSpriteIsIncluded()
     {
         AmigaDenise both = new();
