@@ -21,7 +21,8 @@ QDOS wysyła jeden bit na zapis do `$18003` i odczytuje odpowiedź z `$18020`. D
   odbiera ten sam bit.
 - [x] Tabela komend i źródła w dokumentacji IPC.
 - [x] Testy poleceń 1, 8 i 9 bit po bicie oraz odtwarzanie stanu w połowie wymiany.
-- [x] Oryginalna procedura IPC ROM-u odczytuje status kolejki i kod F1 `$39`.
+- [x] Oryginalna procedura IPC ROM-u odczytuje status kolejki i kod F1 `$39`. To potwierdza kod odbierany
+  przez IPC; warstwa hosta nie może wpisywać bajtu `$39` przez `TypeText`, bo w kolejce znaków oznacza on ASCII `9`.
 - [ ] Test z ROM-em: F1 przechodzi do SuperBASIC, wpisane `PRINT 2+2` pokazuje 4 (porównaj obraz).
 
 **Odbiór otwarty.** Po Q2 ROM pobiera F1 z kolejki w trakcie zwykłego wykonania. Po Q5 uruchom QL przez MCP,
@@ -85,6 +86,7 @@ matrycę klawiatury. **[ZE ŹRÓDŁA]** tabela matrycy.
 
 - [x] **[ZE ŹRÓDEŁ]** tabela 8×8 i modyfikatory: [QL New User Guide, rozdział 5](https://sinclairql.speccy.org/djw/mags/qluserworld/QL%20New%20User%20Guide.pdf#page=70); CTL1/CTL2: [QL User Guide, joystick](https://sinclairql.speccy.org/archivo/docs/sys/QL_UsersGuide.pdf#page=218).
 - [x] Test mapowania klawiszy, równoczesnych styków i joysticków; IPC command 9 odczytuje połączoną matrycę. Testy core i modułu przechodzą.
+- [x] Test modułu: F1 ustawia fizyczny styk matrycy bez dopisywania ASCII `9` do kolejki IPC; keyup zwalnia styk.
 - [ ] Odbiór ROM/runtime: F1, wpisanie `PRINT 2+2` przez TypeText i wynik 4; jeszcze niezweryfikowane w uruchomionej aplikacji.
 
 ## Q6. Porty SER1 i SER2
