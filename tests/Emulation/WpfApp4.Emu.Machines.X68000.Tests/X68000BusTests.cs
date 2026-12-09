@@ -74,10 +74,10 @@ public sealed class X68000BusTests
         X68000Bus bus = CreateBus();
         bus.SetJoystick(0, up: true, down: false, left: true, right: false, fire: true);
         Assert.Equal(0xFF, bus.ReadByte(0xE9A000, M68kFunctionCode.SupervisorData));
-        Assert.Equal(0xD2, bus.ReadByte(0xE9A001, M68kFunctionCode.SupervisorData));
+        Assert.Equal(0xDA, bus.ReadByte(0xE9A001, M68kFunctionCode.SupervisorData));
         Assert.Equal(0xFF, bus.ReadByte(0xE9A003, M68kFunctionCode.SupervisorData));
 
-        bus.WriteByte(0xE9A007, 0x92, M68kFunctionCode.SupervisorData);
+        bus.WriteByte(0xE9A007, 0x82, M68kFunctionCode.SupervisorData);
         Assert.Equal(0xFF, bus.ReadByte(0xE9A001, M68kFunctionCode.SupervisorData));
         Assert.Equal(0x0B, bus.ReadByte(0xE9A005, M68kFunctionCode.SupervisorData));
     }
