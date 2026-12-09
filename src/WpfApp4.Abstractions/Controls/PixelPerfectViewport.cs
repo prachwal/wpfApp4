@@ -17,6 +17,7 @@ public readonly record struct PixelPerfectLayout(Rect ChildRect, int IntegerFact
 public sealed class PixelPerfectViewport : Decorator
 {
     private SharpScaleShaderEffect? _sharpEffect;
+    private CrtShaderEffect? _crtEffect;
     private ImageBrush? _sharpInput;
     private BitmapSource? _sharpBitmap;
     private UIElement? _effectTarget;
@@ -39,6 +40,20 @@ public sealed class PixelPerfectViewport : Decorator
                 MonitorScalingMode.Fit,
                 FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange));
 
+    public static readonly DependencyProperty CrtCurvatureProperty =
+        DependencyProperty.Register(
+            nameof(CrtCurvature),
+            typeof(int),
+            typeof(PixelPerfectViewport),
+            new FrameworkPropertyMetadata(0, FrameworkPropertyMetadataOptions.AffectsArrange));
+
+    public static readonly DependencyProperty CrtGlowProperty =
+        DependencyProperty.Register(
+            nameof(CrtGlow),
+            typeof(int),
+            typeof(PixelPerfectViewport),
+            new FrameworkPropertyMetadata(0, FrameworkPropertyMetadataOptions.AffectsArrange));
+
     public ImageSource? Source
     {
         get => (ImageSource?)GetValue(SourceProperty);
@@ -49,6 +64,18 @@ public sealed class PixelPerfectViewport : Decorator
     {
         get => (MonitorScalingMode)GetValue(ScalingModeProperty);
         set => SetValue(ScalingModeProperty, value);
+    }
+
+    public int CrtCurvature
+    {
+        get => (int)GetValue(CrtCurvatureProperty);
+        set => SetValue(CrtCurvatureProperty, value);
+    }
+
+    public int CrtGlow
+    {
+        get => (int)GetValue(CrtGlowProperty);
+        set => SetValue(CrtGlowProperty, value);
     }
 
     /// <summary>
@@ -172,7 +199,7 @@ public sealed class PixelPerfectViewport : Decorator
 
         if (Source is not BitmapSource { PixelWidth: > 0, PixelHeight: > 0 } bmp)
         {
-            ClearSharpEffect();
+            ClearShaderEffect();
             Child.Arrange(new Rect(arrangeSize));
             return arrangeSize;
         }
@@ -191,18 +218,46 @@ public sealed class PixelPerfectViewport : Decorator
 
         Image? targetImage = FindTargetImage(Child);
         if (!layout.UseNearestNeighbor
+            && (CrtCurvature > 0 || CrtGlow > 0)
+            && CrtShaderEffect.IsAvailable
+            && targetImage is not null
+            && layout.ChildRect.Width > 0
+            && layout.ChildRect.Height > 0)
+        {
+            _crtEffect ??= new CrtShaderEffect();
+            ImageBrush input = EnsureShaderInput(bmp);
+            if (!ReferenceEquals(_crtEffect.Input, input))
+            {
+                _crtEffect.Input = input;
+            }
+
+            _crtEffect.Dest = new Point4D(0, 0, 1, 1);
+            _crtEffect.Texture = new Point4D(
+                bmp.PixelWidth,
+                bmp.PixelHeight,
+                layout.ChildRect.Width * dpi.DpiScaleX / bmp.PixelWidth,
+                layout.ChildRect.Height * dpi.DpiScaleY / bmp.PixelHeight);
+
+            double curvNorm = Math.Clamp(CrtCurvature, 0, 100) / 100.0;
+            double curv = curvNorm * 0.16;
+            double glow = Math.Clamp(CrtGlow, 0, 100) / 100.0;
+            double glass = Math.Max(curvNorm * 0.35, glow * 0.20);
+            _crtEffect.Scanlines = new Point4D(0, 1, glow, glass);
+            _crtEffect.Look = new Point4D(curv, 1.0, 0.0, 1.0);
+
+            ApplyShaderEffect(targetImage, _crtEffect);
+        }
+        else if (!layout.UseNearestNeighbor
             && SharpScaleShaderEffect.IsAvailable
             && targetImage is not null
             && layout.ChildRect.Width > 0
             && layout.ChildRect.Height > 0)
         {
             _sharpEffect ??= new SharpScaleShaderEffect();
-            if (!ReferenceEquals(_sharpBitmap, bmp))
+            ImageBrush input = EnsureShaderInput(bmp);
+            if (!ReferenceEquals(_sharpEffect.Input, input))
             {
-                _sharpBitmap = bmp;
-                _sharpInput = new ImageBrush(bmp) { Stretch = Stretch.Fill };
-                RenderOptions.SetBitmapScalingMode(_sharpInput, BitmapScalingMode.NearestNeighbor);
-                _sharpEffect.Input = _sharpInput;
+                _sharpEffect.Input = input;
             }
 
             _sharpEffect.Dest = new Point4D(0, 0, 1, 1);
@@ -213,20 +268,11 @@ public sealed class PixelPerfectViewport : Decorator
                 layout.ChildRect.Height * dpi.DpiScaleY / bmp.PixelHeight);
             _sharpEffect.Scanlines = new Point4D(0, 1, 0, 0);
 
-            if (!ReferenceEquals(_effectTarget, targetImage))
-            {
-                ClearSharpEffect();
-                _effectTarget = targetImage;
-            }
-
-            if (!ReferenceEquals(targetImage.Effect, _sharpEffect))
-            {
-                targetImage.Effect = _sharpEffect;
-            }
+            ApplyShaderEffect(targetImage, _sharpEffect);
         }
         else
         {
-            ClearSharpEffect();
+            ClearShaderEffect();
             RenderOptions.SetBitmapScalingMode(
                 Child,
                 layout.UseNearestNeighbor ? BitmapScalingMode.NearestNeighbor : BitmapScalingMode.HighQuality);
@@ -236,9 +282,36 @@ public sealed class PixelPerfectViewport : Decorator
         return arrangeSize;
     }
 
-    private void ClearSharpEffect()
+    private ImageBrush EnsureShaderInput(BitmapSource bmp)
     {
-        if (_effectTarget is not null && ReferenceEquals(_effectTarget.Effect, _sharpEffect))
+        if (!ReferenceEquals(_sharpBitmap, bmp) || _sharpInput is null)
+        {
+            _sharpBitmap = bmp;
+            _sharpInput = new ImageBrush(bmp) { Stretch = Stretch.Fill };
+            RenderOptions.SetBitmapScalingMode(_sharpInput, BitmapScalingMode.NearestNeighbor);
+        }
+
+        return _sharpInput;
+    }
+
+    private void ApplyShaderEffect(Image targetImage, System.Windows.Media.Effects.ShaderEffect effect)
+    {
+        if (!ReferenceEquals(_effectTarget, targetImage))
+        {
+            ClearShaderEffect();
+            _effectTarget = targetImage;
+        }
+
+        if (!ReferenceEquals(targetImage.Effect, effect))
+        {
+            targetImage.Effect = effect;
+        }
+    }
+
+    private void ClearShaderEffect()
+    {
+        if (_effectTarget is not null
+            && (ReferenceEquals(_effectTarget.Effect, _sharpEffect) || ReferenceEquals(_effectTarget.Effect, _crtEffect)))
         {
             _effectTarget.Effect = null;
         }

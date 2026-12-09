@@ -582,8 +582,14 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     ["text"] = new JsonObject { ["type"] = "string", ["description"] = "Text/command to type into the emulator (e.g. '|CPM\\r' or 'DIR\\r'). c64, amstrad, msx and kaypro queue at most 256 characters: a longer text, or one that does not fit what is still waiting, is refused whole (success false). apple1: also pastes whole listings; '\\f' presses CLEAR SCREEN. trs80: '\\f' is the CLEAR key, '\\u001b' BREAK. vic20 and plus4: '\\f' is CLR, '\\u001b' RUN/STOP, arrow characters move the cursor; keys without a character in braces: {F1}..{F8}, {HELP}, {HOME}, {CLR}, {DEL}, {INST}, {UP}, {DOWN}, {LEFT}, {RIGHT}, {CTRL+x}, {CBM+x}. pet: the same '\\f', '\\u001b' and arrows, {HOME}, {CLR}, {DEL}, {INST}; it has no CTRL or C=, so a text with those is refused. Profile superpet-6809 starts the Waterloo menu (type a language name, e.g. 'basic\\r', with its language disk inserted); its screenText is ASCII. In Waterloo capital letters are typed with Shift for you; in microAPL send APL symbols as Unicode (e.g. '+/\u2373 4'), screenText shows them the same way." },
                     ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = $"Target file path for screenshot (.png), wav_start (.wav), or save_state/load_state; printer_file_attach (Kaypro): the host file the printer appends to, created if missing; printer_save: the base name, pages are written next to it as name-0001.png, name-0002.png... ({PrinterSaveMachineIds} with a printer attached; kaypro always has its Centronics printer rendered as an Epson FX-80)" },
                     ["profileId"] = new JsonObject { ["type"] = "string", ["description"] = "Model or ROM profile ID for select_profile. IBM PC: 'pc5150-<card>' or 'pc5160-<card>', where card is cga, mda, hercules, ega or vga; or 'pc5170-ega' / 'pc5170-vga' for the IBM PC/AT 5170, or 'pc386-vga' for the Generic PC 386 (80386, Bochs legacy BIOS from roms/ibm-pc-386/) (changing it loads that configuration and starts the machine again; the old 'ibm-pc-*' ids are gone). VGA needs roms/ibm-vga/vgabios-lgpl-8086.bin." },
-                    ["address"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 65535, ["description"] = "16-bit address for debug_bp_toggle, debug_read_memory and disassembly start." },
-                    ["length"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = MaxMemoryReadLength, ["default"] = 64, ["description"] = "Byte count for debug_read_memory (stops at $FFFF)." },
+                    ["address"] = new JsonObject
+                    {
+                        ["anyOf"] = new JsonArray(
+                            new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 0xFF_FFFF },
+                            new JsonObject { ["type"] = "string", ["pattern"] = @"^\$[0-9A-Fa-f]{1,6}$" }),
+                        ["description"] = "Address for debug_bp_toggle, debug_read_memory, and disassembly start. Use a decimal integer or hex string (e.g. '$FC0000'). The maximum depends on the machine."
+                    },
+                    ["length"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = MaxMemoryReadLength, ["default"] = 64, ["description"] = "Byte count for debug_read_memory (stops at the end of the machine's address space)." },
                     ["showScanlines"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_display: CRT scanlines." },
                     ["frameBlending"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_display: 50/50 CRT frame blending." },
                     ["phosphorMode"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("color", "green", "amber", "monochrome"), ["description"] = "set_display: monitor phosphor." },
@@ -591,6 +597,9 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     ["crtStrength"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = CrtColorFilter.MaxStrength, ["description"] = "set_display: CRT colour effect intensity, 0 = off (default)." },
                     ["colorBleed"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = CrtColorFilter.MaxBleed, ["description"] = "set_display: horizontal colour bleed, 0 = none (default)." },
                     ["saturation"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = CrtColorFilter.MaxSaturation, ["description"] = "set_display: colour saturation in percent, 100 = unchanged (default)." },
+                    ["phosphorDecay"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 100, ["description"] = "set_display: exponential CRT phosphor afterglow decay intensity, 0 = off (default)." },
+                    ["crtCurvature"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 100, ["description"] = "set_display: CRT barrel curvature intensity, 0 = off (default)." },
+                    ["crtGlow"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 100, ["description"] = "set_display: CRT bloom, vignette and glass reflection intensity, 0 = off (default)." },
                     ["videoConnection"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(Enum.GetNames<AtariVideoConnection>().Select(name => (JsonNode?)JsonValue.Create(name.ToLowerInvariant())).ToArray()), ["description"] = "set_video_connection: Atari 800 video connection, one of the enum values (the machine's 'videoConnection' in the response is the current one)." },
                     ["speed"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("realtime", "unlimited"), ["description"] = "set_speed value." },
                     ["expansionId"] = new JsonObject { ["type"] = "string", ["description"] = $"set_expansion: device id from 'expansions' in the response (IBM PC: 'hdc' XT-IDE card, which resets the machine, and 'drive-a-write' / 'drive-b-write' floppy write enable; ZX:'kempston', 'melodik', 'interface1', 'zxnet', 'spectranet', and 'zxprinter' (ZX Printer on 16K/48K/Spectrum+); 'zxprinter' attaches without resetting; Spectranet is a network card on 16K/48K/128K, not with interface1; state in 'spectranet'; its NMI button is the element ZxSpectranetNmiButton; save states are refused while it is fitted); apple1 memory: 'ram8', 'ram16', 'ram32', 'ram48'; cpm: 'drive-a-write' lets programs change files, without a reset, and Centronics printers {CentronicsPrinterExpansionIds}; amstrad: Centronics printers 'printer-fx80'/'printer-fx100'; msx: Centronics printers 'printer-fx80'/'printer-fx100'; trs80: 'expansion-interface', 'ram4', 'ram16', 'ram32', drives 'drive-0'..'drive-3' and their write enable 'drive-0-write'..'drive-3-write', and Centronics printers 'printer-fx80'/'printer-fx100' when the interface is fitted; the inserted disk shows in the drive\'s name; vic20: RAM blocks 'ram-0400', 'ram-2000', 'ram-4000', 'ram-a000' (reset the machine) and 'disk-write' lets SAVE change the .d64, without a reset; plus4: 'disk-write' and the printers, the model is the profile and joystickPorts are 1 and 2; pet: 'printer-mps801'/'printer-mps803' on IEEE-488 primary address 4, plus 'disk-write'; no joystick or cartridge; atari800: 'fujinet' connects SIO to a local FujiNet-PC over NetSIO on UDP 127.0.0.1:9997, state in 'fujiNet'; save states are refused while it is attached; 'printer-fx80' adds an Epson FX-80 on SIO device $40 and takes priority over FujiNet for P:; on the IEC bus ({IecPrinterMachines}, not the exact 1541 mode): a printer, {IecPrinterExpansionIds}, one at a time, no reset, state in 'printer'; not with the exact 1541 mode); c64: {c64ExpansionIds}; save states are refused while a second SID or REU is fitted." },
@@ -786,11 +795,9 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         string? text = GetOptionalString(args, "text");
         string? filePath = GetOptionalString(args, "filePath");
         string? profileId = GetOptionalString(args, "profileId");
-        int? addressArg = GetOptionalInt(args, "address");
-        if (addressArg is < 0 or > 0xFFFF)
-        {
-            throw new ArgumentException("Parameter 'address' must be between 0 and 65535.");
-        }
+        IEmulatorDebuggerController? debugger = controller as IEmulatorDebuggerController;
+        uint maxAddress = debugger?.MaximumDebugAddress ?? ushort.MaxValue;
+        uint? addressArg = GetDebugAddress(args["address"], maxAddress);
 
         int countArg = Math.Clamp(GetOptionalInt(args, "count") ?? 10, 1, 64);
         object? memory = null;
@@ -835,7 +842,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             "debug_close" => controller is IEmulatorDebuggerController dbgClose && !(dbgClose.IsDebuggerOpen = false),
             "debug_step" => ExecuteDebugStep(controller),
             "debug_bp_toggle" => controller is IEmulatorDebuggerController dbgBp && addressArg.HasValue
-                ? dbgBp.ToggleBreakpoint((ushort)addressArg.Value) || true
+                ? dbgBp.ToggleBreakpoint(addressArg.Value) || true
                 : throw new ArgumentException("Emulator must implement IEmulatorDebuggerController and 'address' is required."),
             "debug_bp_clear" => ExecuteDebugClearBreakpoints(controller),
             "debug_inspect" => controller is IEmulatorDebuggerController,
@@ -873,12 +880,10 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             _ => throw new ArgumentException($"Unsupported emulator_control action '{action}'.")
         };
 
-        IEmulatorDebuggerController? debugger = controller as IEmulatorDebuggerController;
         bool includeDebugDetails = action.StartsWith("debug_", StringComparison.OrdinalIgnoreCase) && debugger is not null;
         IReadOnlyList<CpuRegisterSnapshot>? registers = includeDebugDetails ? debugger!.ReadRegisters() : null;
-        ushort disasmAddr = addressArg.HasValue
-            ? (ushort)addressArg.Value
-            : (ushort)(registers?.FirstOrDefault(static r => string.Equals(r.Name, "PC", StringComparison.OrdinalIgnoreCase)).Value ?? 0);
+        uint disasmAddr = addressArg ??
+            ((registers?.FirstOrDefault(static r => string.Equals(r.Name, "PC", StringComparison.OrdinalIgnoreCase)).Value ?? 0) & maxAddress);
 
         IEmulatorDisplayOptions? display = controller as IEmulatorDisplayOptions;
 
@@ -908,6 +913,9 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     crtStrength = display.CrtStrength,
                     colorBleed = display.ColorBleed,
                     saturation = display.Saturation,
+                    phosphorDecay = display.PhosphorDecay,
+                    crtCurvature = display.CrtCurvature,
+                    crtGlow = display.CrtGlow,
                 },
             speed = controller is IEmulatorSpeedController speedState ? (speedState.IsUnlimitedSpeed ? "unlimited" : "realtime") : null,
             joystickPorts = (controller as IEmulatorJoystickController)?.JoystickPorts,
@@ -1058,7 +1066,26 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         controller as T
             ?? throw new ArgumentException($"Emulator '{controller.MachineId}' does not implement {typeof(T).Name}.");
 
-    private static object ReadEmulatorMemory(IEmulatorRuntimeController controller, int? address, int length)
+    private static uint? GetDebugAddress(JsonNode? node, uint maxAddress)
+    {
+        if (node is null)
+        {
+            return null;
+        }
+
+        if (node is JsonValue value &&
+            (value.TryGetValue<uint>(out uint address) ||
+                (value.TryGetValue<string>(out string? hex) && hex.Length is >= 2 and <= 7 && hex[0] == '$' &&
+                    uint.TryParse(hex.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out address))) &&
+            address <= maxAddress)
+        {
+            return address;
+        }
+
+        throw new ArgumentException($"Parameter 'address' must be between 0 and ${maxAddress:X} (decimal integer or hex string prefixed with '$').");
+    }
+
+    private static object ReadEmulatorMemory(IEmulatorRuntimeController controller, uint? address, int length)
     {
         IEmulatorDebuggerController debugger = Require<IEmulatorDebuggerController>(controller);
         if (address is not { } start)
@@ -1071,7 +1098,8 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             throw new ArgumentException($"Parameter 'length' must be between 1 and {MaxMemoryReadLength}.");
         }
 
-        byte[] bytes = debugger.ReadMemory((ushort)start, Math.Min(length, 0x10000 - start));
+        uint available = debugger.MaximumDebugAddress - start + 1;
+        byte[] bytes = debugger.ReadMemory(start, (int)Math.Min((uint)length, available));
         return new { address = start, length = bytes.Length, hex = Convert.ToHexString(bytes) };
     }
 
@@ -1100,15 +1128,21 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         int? crtStrength = GetOptionalInt(args, "crtStrength");
         int? colorBleed = GetOptionalInt(args, "colorBleed");
         int? saturation = GetOptionalInt(args, "saturation");
+        int? phosphorDecay = GetOptionalInt(args, "phosphorDecay");
+        int? crtCurvature = GetOptionalInt(args, "crtCurvature");
+        int? crtGlow = GetOptionalInt(args, "crtGlow");
 
-        if (scanlines is null && blending is null && phosphor is null && crtStrength is null && colorBleed is null && saturation is null && scalingMode is null)
+        if (scanlines is null && blending is null && phosphor is null && crtStrength is null && colorBleed is null && saturation is null && scalingMode is null && phosphorDecay is null && crtCurvature is null && crtGlow is null)
         {
-            throw new ArgumentException("set_display needs 'showScanlines', 'frameBlending', 'phosphorMode', 'crtStrength', 'colorBleed', 'saturation' or 'scalingMode'.");
+            throw new ArgumentException("set_display needs 'showScanlines', 'frameBlending', 'phosphorMode', 'crtStrength', 'colorBleed', 'saturation', 'scalingMode', 'phosphorDecay', 'crtCurvature' or 'crtGlow'.");
         }
 
         ValidateRange(crtStrength, "crtStrength", CrtColorFilter.MaxStrength);
         ValidateRange(colorBleed, "colorBleed", CrtColorFilter.MaxBleed);
         ValidateRange(saturation, "saturation", CrtColorFilter.MaxSaturation);
+        ValidateRange(phosphorDecay, "phosphorDecay", 100);
+        ValidateRange(crtCurvature, "crtCurvature", 100);
+        ValidateRange(crtGlow, "crtGlow", 100);
 
         display.ShowScanlines = scanlines ?? display.ShowScanlines;
         display.EnableFrameBlending = blending ?? display.EnableFrameBlending;
@@ -1117,6 +1151,9 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         display.CrtStrength = crtStrength ?? display.CrtStrength;
         display.ColorBleed = colorBleed ?? display.ColorBleed;
         display.Saturation = saturation ?? display.Saturation;
+        display.PhosphorDecay = phosphorDecay ?? display.PhosphorDecay;
+        display.CrtCurvature = crtCurvature ?? display.CrtCurvature;
+        display.CrtGlow = crtGlow ?? display.CrtGlow;
         return true;
 
         static void ValidateRange(int? value, string name, int max)

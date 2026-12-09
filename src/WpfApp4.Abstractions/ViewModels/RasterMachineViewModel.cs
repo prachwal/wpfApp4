@@ -79,7 +79,8 @@ public abstract partial class RasterMachineViewModel :
             clearBreakpoints: ClearBreakpoints,
             getBreakpoints: GetBreakpoints,
             defaultMemoryAddressHex: debuggerMemoryAddressHex,
-            formatRegisters: session.FormatRegisters);
+            formatRegisters: session.FormatRegisters,
+            maximumAddress: session.MaximumDebugAddress);
 
         if (userSettingsService.Current.MachineProfiles.TryGetValue(machineId, out string? savedId)
             && !string.Equals(savedId, session.SelectedProfileId, StringComparison.OrdinalIgnoreCase))
@@ -527,6 +528,9 @@ public abstract partial class RasterMachineViewModel :
         CrtStrength = 0;
         ColorBleed = 0;
         Saturation = CrtColorFilter.NeutralSaturation;
+        PhosphorDecay = 0;
+        CrtCurvature = 0;
+        CrtGlow = 0;
         ScalingMode = MonitorScalingMode.Fit;
     }
 

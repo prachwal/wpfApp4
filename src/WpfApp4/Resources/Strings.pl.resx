@@ -1303,6 +1303,15 @@
   <data name="Display_SaturationLabel" xml:space="preserve">
     <value>Nasycenie</value>
   </data>
+  <data name="Display_PhosphorDecayLabel" xml:space="preserve">
+    <value>Poświata fosforu</value>
+  </data>
+  <data name="Display_CrtCurvatureLabel" xml:space="preserve">
+    <value>Krzywizna CRT</value>
+  </data>
+  <data name="Display_CrtGlowLabel" xml:space="preserve">
+    <value>Blask CRT</value>
+  </data>
   <data name="Emulator_FrameBlendButton" xml:space="preserve">
     <value>Poświata CRT</value>
   </data>

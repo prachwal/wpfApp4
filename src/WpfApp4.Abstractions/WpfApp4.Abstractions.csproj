@@ -32,6 +32,7 @@
 
   <ItemGroup>
     <AbstractionsShaderSource Include="Shaders\SharpScale.fx" Profile="ps_2_0" OutputName="SharpScale.ps" />
+    <AbstractionsShaderSource Include="Shaders\Crt.fx" Profile="ps_3_0" OutputName="Crt.ps" />
   </ItemGroup>
 
   <Target Name="FindAbstractionsShaderFxc" Condition="'$(FxcExe)' == ''">

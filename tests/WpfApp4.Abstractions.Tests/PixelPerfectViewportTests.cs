@@ -142,6 +142,11 @@ public sealed class PixelPerfectViewportTests
 
         Assert.Equal(MonitorScalingMode.Fit, defaultMetadataValue);
         Assert.Equal(MonitorScalingMode.Fit, displaySetting.ScalingMode);
+        Assert.Equal(0, PixelPerfectViewport.CrtCurvatureProperty.GetMetadata(typeof(PixelPerfectViewport)).DefaultValue);
+        Assert.Equal(0, PixelPerfectViewport.CrtGlowProperty.GetMetadata(typeof(PixelPerfectViewport)).DefaultValue);
+        Assert.Equal(0, displaySetting.PhosphorDecay);
+        Assert.Equal(0, displaySetting.CrtCurvature);
+        Assert.Equal(0, displaySetting.CrtGlow);
     }
 
     [Fact]

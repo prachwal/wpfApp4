@@ -17,7 +17,10 @@ public sealed record MachineDisplaySetting(
     int CrtStrength,
     int ColorBleed,
     int Saturation,
-    MonitorScalingMode ScalingMode = MonitorScalingMode.Fit);
+    MonitorScalingMode ScalingMode = MonitorScalingMode.Fit,
+    int PhosphorDecay = 0,
+    int CrtCurvature = 0,
+    int CrtGlow = 0);
 
 public sealed record UserSettings
 {

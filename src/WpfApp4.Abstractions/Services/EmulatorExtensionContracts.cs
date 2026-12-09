@@ -62,6 +62,15 @@ public interface IEmulatorDisplayOptions
     int Saturation { get; set; }
 
     MonitorScalingMode ScalingMode { get => MonitorScalingMode.Fit; set { } }
+
+    /// <summary>Exponential CRT phosphor afterglow decay intensity, 0 (off) to 100.</summary>
+    int PhosphorDecay { get => 0; set { } }
+
+    /// <summary>CRT barrel curvature intensity, 0 (off) to 100.</summary>
+    int CrtCurvature { get => 0; set { } }
+
+    /// <summary>CRT bloom, vignette and glass reflection intensity, 0 (off) to 100.</summary>
+    int CrtGlow { get => 0; set { } }
 }
 
 /// <summary>
@@ -464,21 +473,24 @@ public interface IEmulatorDebuggerController
 {
     string CpuArchitecture { get; }
 
+    /// <summary>The highest address the debugger accepts for this machine.</summary>
+    uint MaximumDebugAddress => ushort.MaxValue;
+
     bool IsDebuggerOpen { get; set; }
 
     IReadOnlyList<CpuRegisterSnapshot> ReadRegisters();
 
-    byte[] ReadMemory(ushort address, int length);
+    byte[] ReadMemory(uint address, int length);
 
-    string DisassembleAt(ushort address, int instructionCount);
+    string DisassembleAt(uint address, int instructionCount);
 
     void StepInstruction();
 
-    bool ToggleBreakpoint(ushort address);
+    bool ToggleBreakpoint(uint address);
 
     void ClearBreakpoints();
 
-    IReadOnlyList<ushort> GetBreakpoints();
+    IReadOnlyList<uint> GetBreakpoints();
 }
 
 /// <summary>Machines built from a board, cards in slots and devices on card connectors (PC family).</summary>

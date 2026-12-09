@@ -1303,6 +1303,15 @@
   <data name="Display_SaturationLabel" xml:space="preserve">
     <value>Saturation</value>
   </data>
+  <data name="Display_PhosphorDecayLabel" xml:space="preserve">
+    <value>Phosphor glow</value>
+  </data>
+  <data name="Display_CrtCurvatureLabel" xml:space="preserve">
+    <value>Curvature</value>
+  </data>
+  <data name="Display_CrtGlowLabel" xml:space="preserve">
+    <value>CRT glow</value>
+  </data>
   <data name="Emulator_FrameBlendButton" xml:space="preserve">
     <value>CRT Blend</value>
   </data>

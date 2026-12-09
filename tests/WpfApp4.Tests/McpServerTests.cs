@@ -476,12 +476,15 @@ public sealed class McpServerTests
         Assert.Equal("Amber", display["display"]!["phosphorMode"]!.GetValue<string>());
 
         (bool crtError, JsonObject crt) = await CallToolAsync(server, "emulator_control",
-            """{"action":"set_display","crtStrength":60,"colorBleed":35,"saturation":120}""");
+            """{"action":"set_display","crtStrength":60,"colorBleed":35,"saturation":120,"phosphorDecay":45,"crtCurvature":55,"crtGlow":70}""");
         Assert.False(crtError);
-        Assert.Equal((60, 35, 120), (emulator.CrtStrength, emulator.ColorBleed, emulator.Saturation));
+        Assert.Equal((60, 35, 120, 45, 55, 70), (emulator.CrtStrength, emulator.ColorBleed, emulator.Saturation, emulator.PhosphorDecay, emulator.CrtCurvature, emulator.CrtGlow));
         Assert.Equal(60, crt["display"]!["crtStrength"]!.GetValue<int>());
         Assert.Equal(35, crt["display"]!["colorBleed"]!.GetValue<int>());
         Assert.Equal(120, crt["display"]!["saturation"]!.GetValue<int>());
+        Assert.Equal(45, crt["display"]!["phosphorDecay"]!.GetValue<int>());
+        Assert.Equal(55, crt["display"]!["crtCurvature"]!.GetValue<int>());
+        Assert.Equal(70, crt["display"]!["crtGlow"]!.GetValue<int>());
         Assert.True(emulator.ShowScanlines); // untouched by a call that does not name it
 
         (bool speedError, JsonObject speed) = await CallToolAsync(server, "emulator_control", """{"action":"set_speed","speed":"unlimited"}""");
@@ -500,12 +503,16 @@ public sealed class McpServerTests
     [InlineData("""{"action":"set_display","showScanlines":true,"crtStrength":101}""")]
     [InlineData("""{"action":"set_display","showScanlines":true,"colorBleed":-1}""")]
     [InlineData("""{"action":"set_display","showScanlines":true,"saturation":201}""")]
+    [InlineData("""{"action":"set_display","showScanlines":true,"phosphorDecay":101}""")]
+    [InlineData("""{"action":"set_display","showScanlines":true,"crtCurvature":-1}""")]
+    [InlineData("""{"action":"set_display","showScanlines":true,"crtGlow":101}""")]
     [InlineData("""{"action":"set_speed","speed":"warp"}""")]
     [InlineData("""{"action":"set_joystick","buttons":["up","jump"]}""")]
     [InlineData("""{"action":"set_joystick","port":7,"buttons":[]}""")]
     [InlineData("""{"action":"set_joystick"}""")]
     [InlineData("""{"action":"debug_read_memory"}""")]
     [InlineData("""{"action":"debug_read_memory","address":0,"length":5000}""")]
+    [InlineData("""{"action":"debug_read_memory","address":65536}""")]
     public async Task EmulatorControl_InvalidArguments_ReturnErrorWithoutChangingState(string arguments)
     {
         FakeEmulator emulator = new();
@@ -530,6 +537,51 @@ public sealed class McpServerTests
         Assert.False(isError);
         Assert.Equal(65534, payload["memory"]!["address"]!.GetValue<int>());
         Assert.Equal("FEFF", payload["memory"]!["hex"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("16515072")]
+    [InlineData("\"$FC0000\"")]
+    public async Task EmulatorControl_DebugReadMemory_PassesHighAddressToDebugger(string address)
+    {
+        FakeEmulator emulator = new() { MaximumDebugAddress = 0xFF_FFFF };
+        using McpServerHostedService server = CreateServer(emulator: emulator);
+
+        (bool isError, JsonObject payload) = await CallToolAsync(server, "emulator_control",
+            $$"""{"action":"debug_read_memory","address":{{address}},"length":4}""");
+
+        Assert.False(isError);
+        Assert.Equal(0xFC_0000, payload["memory"]!["address"]!.GetValue<int>());
+        Assert.Equal("00010203", payload["memory"]!["hex"]!.GetValue<string>());
+        Assert.Equal(0xFC_0000u, emulator.LastMemoryReadAddress);
+    }
+
+    [Theory]
+    [InlineData(0xFF_FFFF, 16777216)]
+    [InlineData(0x0F_FFFF, 1048576)]
+    public async Task EmulatorControl_DebugReadMemory_ReturnsErrorBeyondMachineAddressSpace(uint maximum, int address)
+    {
+        FakeEmulator emulator = new() { MaximumDebugAddress = maximum };
+        using McpServerHostedService server = CreateServer(emulator: emulator);
+
+        (bool isError, _) = await CallToolAsync(server, "emulator_control",
+            $$"""{"action":"debug_read_memory","address":{{address}}}""");
+
+        Assert.True(isError);
+        Assert.Null(emulator.LastMemoryReadAddress);
+    }
+
+    [Fact]
+    public async Task EmulatorControl_DebugInspectUsesFullProgramCounter()
+    {
+        FakeEmulator emulator = new() { MaximumDebugAddress = 0xFF_FFFF, DebugProgramCounter = 0xFC_0008 };
+        using McpServerHostedService server = CreateServer(emulator: emulator);
+
+        (bool isError, JsonObject payload) = await CallToolAsync(server, "emulator_control",
+            """{"action":"debug_inspect"}""");
+
+        Assert.False(isError);
+        Assert.Equal("$FC0008", payload["disassembly"]!.GetValue<string>());
     }
 
     [Fact]
@@ -1179,6 +1231,9 @@ public sealed class McpServerTests
         public int CrtStrength { get; set; }
         public int ColorBleed { get; set; }
         public int Saturation { get; set; } = 100;
+        public int PhosphorDecay { get; set; }
+        public int CrtCurvature { get; set; }
+        public int CrtGlow { get; set; }
         public bool IsUnlimitedSpeed { get; set; }
         public IReadOnlyList<string> VideoConnectionOptions { get; } = ["rgb", "svideo", "composite"];
         public string VideoConnection { get; private set; } = "svideo";
@@ -1232,14 +1287,22 @@ public sealed class McpServerTests
         }
 
         public string CpuArchitecture => "Fake CPU";
+        public uint MaximumDebugAddress { get; init; } = ushort.MaxValue;
         public bool IsDebuggerOpen { get; set; }
-        public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters() => [];
-        public byte[] ReadMemory(ushort address, int length) => [.. Enumerable.Range(address, length).Select(a => (byte)a)];
-        public string DisassembleAt(ushort address, int instructionCount) => string.Empty;
+        public uint DebugProgramCounter { get; init; }
+        public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters() => [new("PC", DebugProgramCounter, 24)];
+        public uint? LastMemoryReadAddress { get; private set; }
+        public byte[] ReadMemory(uint address, int length)
+        {
+            LastMemoryReadAddress = address;
+            return [.. Enumerable.Range(0, length).Select(i => (byte)(address + (uint)i))];
+        }
+        public string DisassembleAt(uint address, int instructionCount) =>
+            string.Create(System.Globalization.CultureInfo.InvariantCulture, $"${address:X6}");
         public void StepInstruction() { }
-        public bool ToggleBreakpoint(ushort address) => true;
+        public bool ToggleBreakpoint(uint address) => true;
         public void ClearBreakpoints() { }
-        public IReadOnlyList<ushort> GetBreakpoints() => [];
+        public IReadOnlyList<uint> GetBreakpoints() => [];
     }
 
     [Fact]

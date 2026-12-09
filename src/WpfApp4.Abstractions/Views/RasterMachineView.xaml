@@ -307,6 +307,24 @@
                     Minimum="0" Maximum="200" TickFrequency="1" IsSnapToTickEnabled="True"
                     Value="{Binding Saturation, Mode=TwoWay}" Width="75" VerticalAlignment="Center" />
           </StackPanel>
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,10,2">
+            <TextBlock Text="{Binding Loc[Display_PhosphorDecayLabel]}" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0" />
+            <Slider AutomationProperties.AutomationId="MachinePhosphorDecaySlider"
+                    Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
+                    Value="{Binding PhosphorDecay, Mode=TwoWay}" Width="75" VerticalAlignment="Center" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,10,2">
+            <TextBlock Text="{Binding Loc[Display_CrtCurvatureLabel]}" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0" />
+            <Slider AutomationProperties.AutomationId="MachineCrtCurvatureSlider"
+                    Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
+                    Value="{Binding CrtCurvature, Mode=TwoWay}" Width="75" VerticalAlignment="Center" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,10,2">
+            <TextBlock Text="{Binding Loc[Display_CrtGlowLabel]}" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0" />
+            <Slider AutomationProperties.AutomationId="MachineCrtGlowSlider"
+                    Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
+                    Value="{Binding CrtGlow, Mode=TwoWay}" Width="75" VerticalAlignment="Center" />
+          </StackPanel>
           <Button AutomationProperties.AutomationId="MachineResetDisplayButton"
                   Content="{Binding Loc[Emulator_ResetDisplayButton]}"
                   Command="{Binding ResetDisplayOptionsCommand}"
@@ -401,6 +419,8 @@
             <Grid>
               <controls:PixelPerfectViewport Source="{Binding ScreenImage}"
                                              ScalingMode="{Binding ScalingMode}"
+                                             CrtCurvature="{Binding CrtCurvature}"
+                                             CrtGlow="{Binding CrtGlow}"
                                              SnapsToDevicePixels="True"
                                              UseLayoutRounding="True">
                 <Grid>

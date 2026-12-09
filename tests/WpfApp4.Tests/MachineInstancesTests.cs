@@ -287,7 +287,7 @@ public sealed class MachineInstancesTests
     });
 
     private static MachineDisplaySetting Picture(IEmulatorDisplayOptions display) =>
-        new(display.ShowScanlines, display.EnableFrameBlending, display.PhosphorMode, display.CrtStrength, display.ColorBleed, display.Saturation);
+        new(display.ShowScanlines, display.EnableFrameBlending, display.PhosphorMode, display.CrtStrength, display.ColorBleed, display.Saturation, display.ScalingMode, display.PhosphorDecay, display.CrtCurvature, display.CrtGlow);
 
     private static MachineDisplaySetting? Saved(MemorySettings settings, string key) =>
         settings.Current.MachineDisplays.TryGetValue(key, out MachineDisplaySetting? picture) ? picture : null;

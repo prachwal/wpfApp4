@@ -105,4 +105,57 @@ public sealed class FrameBlenderTests
         Assert.Equal(3, blender.PixelCount);
         Assert.Equal(b, destination);
     }
+
+    [Fact]
+    public void PhosphorDecay_FirstFrameSeedsAfterglow_SecondDarkFrameRetainsDecayedTrail()
+    {
+        FrameBlender blender = new();
+        uint[] bright = [0xFFFFFFFFu];
+        uint[] dark = [0xFF000000u];
+        uint[] destination = new uint[1];
+
+        blender.Push(bright, version: 1);
+        blender.Compose(blend: false, phosphorDecayPercent: 50, destination);
+        Assert.Equal(0xFFFFFFFFu, destination[0]);
+
+        blender.Push(dark, version: 2);
+        blender.Compose(blend: false, phosphorDecayPercent: 50, destination);
+        // decay256 = 50 * 235 / 100 = 117; 255 * 117 >> 8 = 116 (0x74)
+        Assert.Equal(0xFF747474u, destination[0]);
+    }
+
+    [Fact]
+    public void PhosphorDecay_DisabledThenReenabled_StartsFreshAfterglow()
+    {
+        FrameBlender blender = new();
+        uint[] destination = new uint[1];
+
+        blender.Push([0xFFFFFFFFu], version: 1);
+        blender.Compose(blend: false, phosphorDecayPercent: 80, destination);
+
+        // Disable decay -> clears _hasAfterglow
+        blender.Push([0xFF000000u], version: 2);
+        blender.Compose(blend: false, phosphorDecayPercent: 0, destination);
+        Assert.Equal(0xFF000000u, destination[0]);
+
+        // Re-enable on black frame -> must not revive old bright afterglow
+        blender.Push([0xFF000000u], version: 3);
+        blender.Compose(blend: false, phosphorDecayPercent: 80, destination);
+        Assert.Equal(0xFF000000u, destination[0]);
+    }
+
+    [Fact]
+    public void PhosphorDecay_ResetClearsAfterglowHistory()
+    {
+        FrameBlender blender = new();
+        uint[] destination = new uint[1];
+
+        blender.Push([0xFFFFFFFFu], version: 1);
+        blender.Compose(blend: false, phosphorDecayPercent: 80, destination);
+        blender.Reset();
+
+        blender.Push([0xFF000000u], version: 2);
+        blender.Compose(blend: false, phosphorDecayPercent: 80, destination);
+        Assert.Equal(0xFF000000u, destination[0]);
+    }
 }

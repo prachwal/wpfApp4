@@ -77,4 +77,43 @@ public static class PngFrameExporter
             destination[i] = avg | 0xFF000000u;
         }
     }
+
+    /// <summary>
+    /// Applies exponential CRT phosphor decay (afterglow) across consecutive BGRA32 frames.
+    /// Zero allocations.
+    /// </summary>
+    // perf-reviewed 2026-12-09: zero allocations, single linear pass with integer fixed-point decay (* decay256 >> 8);
+    // early return when clamped decayPercent == 0 costs one comparison.
+    public static void ApplyPhosphorDecay(Span<uint> current, Span<uint> afterglow, int decayPercent)
+    {
+        int clamped = Math.Clamp(decayPercent, 0, 100);
+        if (clamped == 0)
+        {
+            return;
+        }
+
+        int decay256 = Math.Clamp(clamped * 235 / 100, 1, 235);
+        int count = Math.Min(current.Length, afterglow.Length);
+        for (int i = 0; i < count; i++)
+        {
+            uint curr = current[i];
+            uint prev = afterglow[i];
+
+            uint cr = (curr >> 16) & 0xFF;
+            uint cg = (curr >> 8) & 0xFF;
+            uint cb = curr & 0xFF;
+
+            uint dr = (((prev >> 16) & 0xFF) * (uint)decay256) >> 8;
+            uint dg = (((prev >> 8) & 0xFF) * (uint)decay256) >> 8;
+            uint db = ((prev & 0xFF) * (uint)decay256) >> 8;
+
+            uint r = Math.Max(cr, dr);
+            uint g = Math.Max(cg, dg);
+            uint b = Math.Max(cb, db);
+
+            uint result = 0xFF000000u | (r << 16) | (g << 8) | b;
+            current[i] = result;
+            afterglow[i] = result;
+        }
+    }
 }

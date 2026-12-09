@@ -444,6 +444,8 @@ public sealed partial class EmulatorViewModel :
 
     public IReadOnlyList<MonitorPhosphorMode> AvailablePhosphorModes { get; } = Enum.GetValues<MonitorPhosphorMode>();
 
+    public IReadOnlyList<MonitorScalingMode> AvailableScalingModes { get; } = Enum.GetValues<MonitorScalingMode>();
+
     public IReadOnlyList<SpeedModeOption> AvailableSpeedModes { get; }
 
     public DatassetteViewModel Datassette { get; }
@@ -489,6 +491,9 @@ public sealed partial class EmulatorViewModel :
 
     [ObservableProperty]
     public partial string AudioBadgeText { get; set; } = "SID • 80%";
+
+    [ObservableProperty]
+    public partial bool IsDisplayToolbarExpanded { get; set; }
 
     public override void OnNavigatedTo()
     {
@@ -773,6 +778,18 @@ public sealed partial class EmulatorViewModel :
         _stateRefusal = reason;
         ActionStatusText = reason;
         return false;
+    }
+
+    [RelayCommand]
+    private void ResetDisplayOptions()
+    {
+        CrtStrength = 0;
+        ColorBleed = 0;
+        Saturation = CrtColorFilter.NeutralSaturation;
+        PhosphorDecay = 0;
+        CrtCurvature = 0;
+        CrtGlow = 0;
+        ScalingMode = MonitorScalingMode.Fit;
     }
 
     [RelayCommand]

@@ -41,6 +41,15 @@ public abstract partial class MachineViewModelBase
     [ObservableProperty]
     public partial MonitorScalingMode ScalingMode { get; set; } = MonitorScalingMode.Fit;
 
+    [ObservableProperty]
+    public partial int PhosphorDecay { get; set; }
+
+    [ObservableProperty]
+    public partial int CrtCurvature { get; set; }
+
+    [ObservableProperty]
+    public partial int CrtGlow { get; set; }
+
     /// <summary>Copies the newest frame when it is newer than <paramref name="version"/>, and updates the version.</summary>
     protected abstract bool TryCopyPublishedFrame(ref long version, ref uint[] destination, out int width, out int height);
 
@@ -67,7 +76,7 @@ public abstract partial class MachineViewModelBase
 
     /// <summary>True for the options that change the picture itself, so the frame must be drawn again.</summary>
     protected static bool ChangesPicture(string propertyName) =>
-        propertyName is nameof(PhosphorMode) or nameof(EnableFrameBlending) or nameof(CrtStrength) or nameof(ColorBleed) or nameof(Saturation);
+        propertyName is nameof(PhosphorMode) or nameof(EnableFrameBlending) or nameof(CrtStrength) or nameof(ColorBleed) or nameof(Saturation) or nameof(PhosphorDecay);
 
     /// <summary>Sets the options a machine starts with, without drawing.</summary>
     protected void InitializeDisplayOptions(bool frameBlending, MonitorPhosphorMode phosphorMode)
@@ -123,7 +132,7 @@ public abstract partial class MachineViewModelBase
         }
 
         _frameBlender.Push(_publishedFrame.AsSpan(0, pixelCount), _presentedVersion);
-        _frameBlender.Compose(EnableFrameBlending, _presentFrame.AsSpan(0, pixelCount));
+        _frameBlender.Compose(EnableFrameBlending, PhosphorDecay, _presentFrame.AsSpan(0, pixelCount));
         ApplyPicture(_presentFrame.AsSpan(0, pixelCount), width);
 
         if (_screenBitmap is null || _screenBitmap.PixelWidth != width || _screenBitmap.PixelHeight != height)
@@ -179,6 +188,12 @@ public abstract partial class MachineViewModelBase
     partial void OnSaturationChanged(int value) => RaiseDisplayOptionChanged(nameof(Saturation));
 
     partial void OnScalingModeChanged(MonitorScalingMode value) => RaiseDisplayOptionChanged(nameof(ScalingMode));
+
+    partial void OnPhosphorDecayChanged(int value) => RaiseDisplayOptionChanged(nameof(PhosphorDecay));
+
+    partial void OnCrtCurvatureChanged(int value) => RaiseDisplayOptionChanged(nameof(CrtCurvature));
+
+    partial void OnCrtGlowChanged(int value) => RaiseDisplayOptionChanged(nameof(CrtGlow));
 
     private void RaiseDisplayOptionChanged(string propertyName)
     {

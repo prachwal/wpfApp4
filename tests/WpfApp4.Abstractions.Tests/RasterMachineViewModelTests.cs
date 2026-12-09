@@ -31,12 +31,18 @@ public sealed class RasterMachineViewModelTests
         vm.CrtStrength = 50;
         vm.ColorBleed = 25;
         vm.Saturation = 140;
+        vm.PhosphorDecay = 65;
+        vm.CrtCurvature = 40;
+        vm.CrtGlow = 30;
 
         vm.ResetDisplayOptionsCommand.Execute(null);
 
         Assert.Equal(0, vm.CrtStrength);
         Assert.Equal(0, vm.ColorBleed);
         Assert.Equal(CrtColorFilter.NeutralSaturation, vm.Saturation);
+        Assert.Equal(0, vm.PhosphorDecay);
+        Assert.Equal(0, vm.CrtCurvature);
+        Assert.Equal(0, vm.CrtGlow);
     }
 
     [Fact]
@@ -133,11 +139,11 @@ public sealed class RasterMachineViewModelTests
         public void LoadState(byte[] data) { }
         public bool EnsureInitialized() => true;
         public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters() => [];
-        public byte[] ReadMemory(ushort address, int length) => new byte[length];
-        public string DisassembleAt(ushort address, int instructionCount) => string.Empty;
-        public bool ToggleBreakpoint(ushort address) => false;
+        public byte[] ReadMemory(uint address, int length) => new byte[length];
+        public string DisassembleAt(uint address, int instructionCount) => string.Empty;
+        public bool ToggleBreakpoint(uint address) => false;
         public void ClearBreakpoints() { }
-        public IReadOnlyList<ushort> GetBreakpoints() => [];
+        public IReadOnlyList<uint> GetBreakpoints() => [];
     }
 
     private sealed class FakeSettings : IUserSettingsService
