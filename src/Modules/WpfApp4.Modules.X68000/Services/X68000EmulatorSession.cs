@@ -12,7 +12,7 @@ namespace WpfApp4.Modules.X68000.Services;
 public sealed record X68000SaveState(int Version, string ProfileId, string IplRomSha256, string CgRomSha256, long TotalCycles, X68000MachineSnapshot Machine);
 
 /// <summary>Scoped partial X68000 session. The CPU cannot advance without a valid local IPL image.</summary>
-public sealed class X68000EmulatorSession : IRasterMachineSession, IEmulatorJoystickController
+public sealed class X68000EmulatorSession : IRasterMachineSession, IEmulatorJoystickController, IDisposable
 {
     private const int MaxStateBytes = 16 * 1024 * 1024;
     private readonly Lock _sync = new();
@@ -28,6 +28,7 @@ public sealed class X68000EmulatorSession : IRasterMachineSession, IEmulatorJoys
     private string _cgRomSha256 = string.Empty;
     private long _totalCycles;
     private long _frameVersion;
+    private readonly X68000SccSerialPort _serialPort = new();
 
     public X68000EmulatorSession(ILocalizationService localization) : this(localization, FindLocalRom) { }
     internal X68000EmulatorSession(ILocalizationService localization, Func<string, string?> findRom)
@@ -50,6 +51,7 @@ public sealed class X68000EmulatorSession : IRasterMachineSession, IEmulatorJoys
     public bool InvalidCgRom => _invalidCgRom;
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
     public string SelectedProfileId => _profile.Id;
+    public SerialSocket SerialSocket { get; } = new();
     public IReadOnlyList<int> JoystickPorts { get; } = [1, 2];
     public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire)
     {
@@ -61,12 +63,13 @@ public sealed class X68000EmulatorSession : IRasterMachineSession, IEmulatorJoys
         string.Join("  ", registers.Where(register => register.Name is "PC" or "SR").Select(static register => $"{register.Name}={register.Value:X8}"));
 
     public bool SelectProfile(string profileId) => profileId.Equals(_profile.Id, StringComparison.OrdinalIgnoreCase);
-    public void PowerCycle() { lock (_sync) Rebuild(); }
-    public void Reset() { lock (_sync) { _machine.Reset(); _totalCycles = 0; BreakpointHit = false; _frameVersion++; } }
+    public void PowerCycle() { lock (_sync) { ResetSerialTransportUnsafe(); Rebuild(); } }
+    public void Reset() { lock (_sync) { ResetSerialTransportUnsafe(); _machine.Reset(); _totalCycles = 0; BreakpointHit = false; _frameVersion++; } }
     public bool StepFrame()
     {
         lock (_sync)
         {
+            ServeSerialUnsafe();
             if (!_hasIplRom) return false;
             BreakpointHit = false;
             if (_breakpoints.Count == 0) _totalCycles += _machine.AdvanceFrame();
@@ -87,7 +90,7 @@ public sealed class X68000EmulatorSession : IRasterMachineSession, IEmulatorJoys
             return BreakpointHit;
         }
     }
-    public void StepInstruction() { lock (_sync) { if (!_hasIplRom) return; _totalCycles += _machine.Machine.RunInstruction(); _frameVersion++; } }
+    public void StepInstruction() { lock (_sync) { ServeSerialUnsafe(); if (!_hasIplRom) return; _totalCycles += _machine.Machine.RunInstruction(); _frameVersion++; } }
     public bool TypeText(string text) { lock (_sync) return _machine.Bus.TypeText(text); }
     public string ReadScreenText() => string.Empty;
     public bool TryRender(ref long lastVersion, Span<uint> bgra)
@@ -109,6 +112,7 @@ public sealed class X68000EmulatorSession : IRasterMachineSession, IEmulatorJoys
             if (!string.Equals(state.IplRomSha256, _iplRomSha256, StringComparison.Ordinal) || !string.Equals(state.CgRomSha256, _cgRomSha256, StringComparison.Ordinal))
                 throw new InvalidDataException("X68000 save state requires the same local IPL and CGROM images used when it was saved.");
             machine.Restore(state.Machine);
+            ResetSerialTransportUnsafe();
             _machine = machine; _hasIplRom = hasIpl; _hasCgRom = hasCg; _invalidIplRom = invalidIpl; _invalidCgRom = invalidCg;
             _totalCycles = state.TotalCycles; BreakpointHit = false; _frameVersion++;
         }
@@ -131,7 +135,31 @@ public sealed class X68000EmulatorSession : IRasterMachineSession, IEmulatorJoys
     public void ClearBreakpoints() { lock (_sync) _breakpoints.Clear(); }
     public IReadOnlyList<uint> GetBreakpoints() { lock (_sync) return [.. _breakpoints.Order()]; }
 
+    internal X68000Machine Machine { get { lock (_sync) return _machine; } }
+    public void Dispose() { ResetSerialTransportUnsafe(); _serialPort.Dispose(); }
+
     private void Rebuild() { _machine = CreateMachine(out _hasIplRom, out _hasCgRom, out _invalidIplRom, out _invalidCgRom); _totalCycles = 0; BreakpointHit = false; _frameVersion++; }
+    private void ServeSerialUnsafe()
+    {
+        if (SerialSocket.Link?.AttachedId is null)
+        {
+            SerialSocket.Serve((object?)null, _ => static () => { }, _ => false);
+            _serialPort.Unbind();
+            return;
+        }
+
+        _serialPort.Bind(_machine);
+        _serialPort.WirePlug = SerialSocket.Link.AttachedPeripheral<ISerialWirePlug>() is not null;
+        SerialSocket.Serve(_serialPort,
+            receive => { _serialPort.FarReceived += receive; return () => _serialPort.FarReceived -= receive; },
+            _serialPort.TrySendToComputer);
+        _serialPort.PumpReceiveQueue();
+    }
+    private void ResetSerialTransportUnsafe()
+    {
+        SerialSocket.Serve((object?)null, _ => static () => { }, _ => false);
+        _serialPort.Unbind();
+    }
     private X68000Machine CreateMachine(out bool hasIpl, out bool hasCg, out bool invalidIpl, out bool invalidCg)
     {
         byte[] ipl = ReadRom("iplrom.dat", X68000Profile.IplRomBytes, out hasIpl, out invalidIpl) ?? new byte[X68000Profile.IplRomBytes];

@@ -169,6 +169,27 @@ public sealed class X68000BusTests
     }
 
     [Fact]
+    public void SccChannelAUsesOddCommandDataPortsAndIsSeparateFromMouseChannelB()
+    {
+        X68000Bus bus = CreateBus();
+        List<(int Channel, byte Value)> transmitted = [];
+        bus.Scc.Transmitted += (channel, value) => transmitted.Add((channel, value));
+
+        WriteSccRegister(bus, 0xE98005, 0x05, 0x08); // Channel A WR5: transmitter enabled.
+        bus.WriteByte(0xE98007, 0x41, M68kFunctionCode.SupervisorData);
+        Assert.Equal([(0, (byte)0x41)], transmitted);
+
+        WriteSccRegister(bus, 0xE98005, 0x03, 0x01); // Channel A WR3: receiver enabled.
+        bus.Scc.Receive(0, 0x42);
+        Assert.Equal(0xFF, bus.ReadByte(0xE98006, M68kFunctionCode.SupervisorData));
+        Assert.Equal(0x42, bus.ReadByte(0xE98007, M68kFunctionCode.SupervisorData));
+
+        WriteSccRegister(bus, 0xE99FF9, 0x05, 0x08); // Aliased channel B still uses its own registers.
+        bus.WriteByte(0xE99FFB, 0x43, M68kFunctionCode.SupervisorData);
+        Assert.Equal((1, (byte)0x43), transmitted[1]);
+    }
+
+    [Fact]
     public void CrtcProvidesSixteenBitRegistersOnEvenWordAddressesAndResetsThem()
     {
         X68000Bus bus = CreateBus();
@@ -275,6 +296,12 @@ public sealed class X68000BusTests
         bus.Mfp.Write(0x16, 0x01);
         bus.Mfp.Write(0x17, 0x49);
         bus.Advance(100_000);
+    }
+
+    private static void WriteSccRegister(X68000Bus bus, uint controlAddress, byte register, byte value)
+    {
+        bus.WriteByte(controlAddress, register, M68kFunctionCode.SupervisorData);
+        bus.WriteByte(controlAddress, value, M68kFunctionCode.SupervisorData);
     }
 
     [Fact]

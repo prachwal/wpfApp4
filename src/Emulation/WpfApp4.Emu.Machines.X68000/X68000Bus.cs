@@ -108,8 +108,17 @@ public sealed class X68000Bus : IM68kBus, IDevice
                 _ => 0xFF
             };
         }
-        if (address == SccBase + 1) return _scc.ReadControl(1);
-        if (address == SccBase + 3) return _scc.ReadData(1);
+        if (address is >= SccBase and < SccBase + 0x2000 && (address & 1) != 0)
+        {
+            return (address & 7) switch
+            {
+                1 => _scc.ReadControl(1),
+                3 => _scc.ReadData(1),
+                5 => _scc.ReadControl(0),
+                7 => _scc.ReadData(0),
+                _ => 0xFF
+            };
+        }
         if (address is >= TextPaletteBase and < TextPaletteBase + 32)
         {
             ushort color = _textPalette[(address - TextPaletteBase) >> 1];
@@ -165,8 +174,19 @@ public sealed class X68000Bus : IM68kBus, IDevice
             }
             return;
         }
-        if (address == SccBase + 1) { _scc.WriteControl(1, value); UpdateInterruptLevel(); return; }
-        if (address == SccBase + 3) { _scc.WriteData(1, value); UpdateInterruptLevel(); return; }
+        if (address is >= SccBase and < SccBase + 0x2000 && (address & 1) != 0)
+        {
+            switch (address & 7)
+            {
+                case 1: _scc.WriteControl(1, value); break;
+                case 3: _scc.WriteData(1, value); break;
+                case 5: _scc.WriteControl(0, value); break;
+                case 7: _scc.WriteData(0, value); break;
+                default: return;
+            }
+            UpdateInterruptLevel();
+            return;
+        }
         if (address is >= TextPaletteBase and < TextPaletteBase + 32)
         {
             int index = (int)((address - TextPaletteBase) >> 1); ushort prior = _textPalette[index];

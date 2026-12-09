@@ -3,6 +3,8 @@ using System.Globalization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Configuration;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Serial;
 using WpfApp4.Modules.X68000;
 using WpfApp4.Modules.X68000.Services;
 using WpfApp4.Services;
@@ -79,6 +81,63 @@ public sealed class X68000ModuleTests
             Assert.Equal(24, session.ReadRegisters().First(register => register.Name == "PC").BitWidth);
         }
         finally { File.Delete(iplPath); File.Delete(cgPath); }
+    }
+
+    [Fact]
+    public void SerialPanelUsesSccChannelAWithoutRequiringRom()
+    {
+        StubSerialFactory factory = new();
+        ServiceCollection services = new();
+        services.AddSingleton<IUserSettingsService, StubSettings>();
+        services.AddSingleton<ILocalizationService, StubLocalization>();
+        services.AddSingleton<ISerialPeripheralFactory>(factory);
+        new X68000Module().RegisterServices(services, new ConfigurationBuilder().Build());
+        using ServiceProvider provider = services.BuildServiceProvider();
+        using IServiceScope scope = provider.CreateScope();
+        X68000ViewModel viewModel = scope.ServiceProvider.GetRequiredService<X68000ViewModel>();
+        X68000EmulatorSession session = scope.ServiceProvider.GetRequiredService<X68000EmulatorSession>();
+        IEmulatorSerialController serial = Assert.IsAssignableFrom<IEmulatorSerialHost>(viewModel).SerialController;
+
+        Assert.True(serial.IsSerialAvailable);
+        Assert.True(serial.AttachSerialDevice("stub"));
+        Assert.False(session.StepFrame());
+        Assert.Equal(SerialRoute.Bytes, session.SerialSocket.Link!.Route);
+        Assert.False(serial.UsesLineSettings);
+
+        WriteSccRegister(session, 0xE98005, 0x05, 0x08);
+        session.Machine.Bus.WriteByte(0xE98007, (byte)'A', M68kFunctionCode.SupervisorData);
+        Assert.Equal([(byte)'A'], factory.Peripheral!.Received);
+
+        WriteSccRegister(session, 0xE98005, 0x03, 0x01);
+        factory.Peripheral.QueueInput((byte)'B');
+        Assert.False(session.StepFrame());
+        Assert.Equal((byte)'B', session.Machine.Bus.ReadByte(0xE98007, M68kFunctionCode.SupervisorData));
+    }
+
+    private static void WriteSccRegister(X68000EmulatorSession session, uint address, byte register, byte value)
+    {
+        session.Machine.Bus.WriteByte(address, register, M68kFunctionCode.SupervisorData);
+        session.Machine.Bus.WriteByte(address, value, M68kFunctionCode.SupervisorData);
+    }
+
+    private sealed class StubSerialFactory : ISerialPeripheralFactory
+    {
+        public string Id => "stub";
+        public string NameKey => "stub";
+        public StubSerialPeripheral? Peripheral { get; private set; }
+        public ISerialPeripheral Create() => Peripheral = new StubSerialPeripheral();
+    }
+
+    private sealed class StubSerialPeripheral : ISerialPeripheral, ISerialTextInput
+    {
+        private readonly Queue<byte> _input = new();
+        public List<byte> Received { get; } = [];
+        public string Status => string.Empty;
+        public void Receive(byte value) => Received.Add(value);
+        public bool TryRead(out byte value) => _input.TryDequeue(out value);
+        public bool Send(string text) => false;
+        public void QueueInput(byte value) => _input.Enqueue(value);
+        public void Dispose() { }
     }
 
     private static string WriteFixture(byte[] data)
