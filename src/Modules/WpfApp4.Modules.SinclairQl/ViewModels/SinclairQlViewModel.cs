@@ -50,7 +50,6 @@ public sealed partial class SinclairQlViewModel : RasterMachineViewModel, IEmula
     {
         if (!QlKeyboardMap.TryMap(key, out _)) return false;
         if (_pressedHostKeys.Add(key)) UpdateHostMatrix();
-        if (key == Key.F1) _session.TypeText("\x39"); // QDOS IPC scan code for F1, confirmed by the JS ROM.
         return true;
     }
 

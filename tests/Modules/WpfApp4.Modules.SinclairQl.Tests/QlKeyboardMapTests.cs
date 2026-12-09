@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Text.Json;
 using System.Windows.Input;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
@@ -67,6 +68,21 @@ public sealed class QlKeyboardMapTests
         Assert.Equal(0x21, session.GetMatrixRow(0));
         Assert.True(viewModel.SetJoystick(2, up: false, down: false, left: false, right: false, fire: false));
         Assert.False(viewModel.SetJoystick(3, false, false, false, false, false));
+    }
+
+    [Fact]
+    public void F1UpdatesMatrixWithoutAddingACharacterToTheIpcQueue()
+    {
+        using SinclairQlEmulatorSession session = new(_ => null);
+        using SinclairQlViewModel viewModel = new(session, new StubSettings(), new StubLocalization());
+
+        Assert.True(viewModel.HandleKeyDown(Key.F1, ModifierKeys.None));
+        Assert.Equal(0x02, session.GetMatrixRow(0));
+        SinclairQlSaveState state = JsonSerializer.Deserialize<SinclairQlSaveState>(session.SaveState())!;
+        Assert.Empty(state.Machine.Peripheral.Ipc.Keys);
+
+        viewModel.HandleKeyUp(Key.F1);
+        Assert.Equal(0x00, session.GetMatrixRow(0));
     }
 
     // Test doubles kept local to avoid a WPF dispatcher or persisted settings.
