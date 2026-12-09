@@ -1149,7 +1149,7 @@
       "displayName": "Sharp X68000",
       "module": "WpfApp4.Modules.X68000",
       "cpu": "Motorola 68000, 10 MHz; instruction-level timing; 24-bit bus; valid local IPL required",
-      "video": "1024x1024 four-plane bitmap TVRAM demonstrator with 16 GRBi palette entries; no CRTC timing or mode control",
+      "video": "Four-plane bitmap TVRAM with CRTC-selected active windows and scroll; no CGROM glyphs or raster timing",
       "audio": "No audio output implemented",
       "models": [
         "x68000-cz600c-10mhz-1m"
@@ -1164,7 +1164,7 @@
         "profileOrRomSelector": "partial",
         "crtScanlinesAndAspect4x3": "partial",
         "keyboardAndCommandBar": "partial",
-        "gamepadJoystickMapping": "missing",
+        "gamepadJoystickMapping": "implemented",
         "winMmAudioWithUserSettings": "missing",
         "mcpIntegration": "implemented",
         "localizationPlAndEn": "implemented",
@@ -1178,8 +1178,9 @@
         "cpuRamDebugger": "partial"
       },
       "platformSpecificTodo": [
-        "Only CZ-600C profile; CGROM is not rendered; function-code privilege rules are not modeled. MFP IPL6, SCC channel B IPL5 and SRAM System Port #7 write protection are tested. CRTC R00–R23, snapshots, and 768×512/progressive 512×512 bitmap windows with R10/R11 scroll are tested; remaining CRTC line timing, GPIP4/V-DISP, GPIP7/H-SYNC and raster IRQ await a separate timing step. No character glyph rendering, joystick, FDC/DMA, sprites, RTC, OPM/ADPCM audio or Human68k boot. Guest execution requires local IPL.",
-        "HLE has a source-backed MFP keyboard transport, KEY CTRL and limited secondary-source ASCII key mapping; no ROM acceptance, Japanese input, repeat or LEDs."
+        "Only CZ-600C profile; CGROM is not rendered; function-code privilege rules are not modeled. MFP IPL6, SCC channel B IPL5 and SRAM System Port #7 write protection are tested. CRTC R00–R23, snapshots, and 768×512/progressive 512×512 bitmap windows with R10/R11 scroll are tested; remaining CRTC line timing, GPIP4/V-DISP, GPIP7/H-SYNC and raster IRQ await a separate timing step. PPI 8255 joystick ports 1/2, active-low directions/button A and snapshots are tested. No character glyph rendering, FDC/DMA, sprites, RTC, OPM/ADPCM audio or Human68k boot. Guest execution requires local IPL.",
+        "HLE has a source-backed MFP keyboard transport, KEY CTRL and limited secondary-source ASCII key mapping; no ROM acceptance, Japanese input, repeat or LEDs.",
+        "Two PPI joystick ports; active-low directions/button A; mapped through set_joystick and tested without ROM."
       ]
     }
   ],
