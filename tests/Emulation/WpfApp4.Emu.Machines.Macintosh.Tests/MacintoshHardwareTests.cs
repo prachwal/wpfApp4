@@ -124,4 +124,35 @@ public sealed class MacintoshHardwareTests
         Assert.False(machine.Bus.Overlay);
         Assert.Equal(0xA5, machine.Bus.Read(0x100));
     }
+
+    [Fact]
+    public void RasterDrivesPb6AndVblankCa1ViaIrq()
+    {
+        MacintoshMachine machine = MacintoshMachine.Create(MacintoshProfile.All[0], new byte[64 * 1024]);
+        machine.Machine.Reset();
+        machine.Via.Write(14, 0x82); // enable CA1 interrupt
+        machine.Machine.Idle(347);
+        Assert.Equal(0, machine.Via.PortBInput & 0x40);
+        machine.Machine.Idle(1);
+        Assert.Equal(0x40, machine.Via.PortBInput & 0x40);
+        machine.Machine.Idle(4);
+        Assert.Equal(0, machine.Via.PortBInput & 0x40);
+        machine.Machine.Idle(130_240); // cross a complete frame and enter vertical blank
+        Assert.Equal(0x02, machine.Via.Read(13) & 0x02);
+        Assert.True(machine.Via.Irq);
+        machine.Via.Write(13, 0x02);
+        Assert.Equal(0, machine.Via.Read(13) & 0x02);
+    }
+
+    [Fact]
+    public void SnapshotRestoresRasterPhase()
+    {
+        MacintoshMachine machine = MacintoshMachine.Create(MacintoshProfile.All[0], new byte[64 * 1024]);
+        machine.Machine.Idle(120_000);
+        MacintoshMachineSnapshot snapshot = machine.Capture();
+        machine.Machine.Idle(1_000);
+        machine.Restore(snapshot);
+        Assert.Equal(snapshot.RasterLine, machine.Capture().RasterLine);
+        Assert.Equal(snapshot.RasterCycle, machine.Capture().RasterCycle);
+    }
 }

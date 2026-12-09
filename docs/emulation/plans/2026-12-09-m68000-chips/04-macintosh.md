@@ -13,11 +13,10 @@ Projekt: `src/Emulation/WpfApp4.Emu.Machines.Macintosh`. **Brak ROM-ów** (`roms
 
 **Pliki:** `MacintoshMachine.cs`, `MacViaClock.cs`, `MacintoshBus.cs`.
 
-370 linii po 352 takty CPU (130240 na klatkę). Wygaszanie od linii 342 daje zbocze na CA1; raz na sekundę zbocze na
-CA2. Dziś CPU nie dostaje przerwań VIA.
+Raster: 370 lines x 352 CPU cycles. HBlank drives PB6; VBlank from line 342 drives CA1. CA2 second tick is not connected yet.
 
-- [ ] Testy: IFR bit 1 po wejściu w wygaszanie; IFR bit 0 co 7833600 taktów; przy ustawionym IER procesor bierze
-  poziom 1; skasowanie flagi opuszcza przerwanie; PB6 odbija wygaszanie poziome. **[ZE ŹRÓDŁA]** biegunowość PB6.
+- [x] Testy bez ROM-u: PB6 odwzorowuje HBlank, CA1 zglasza VBlank przez VIA, a IFR kasuje sie po potwierdzeniu.
+- [ ] CA2: tyk sekundy co 7833600 cykli i odbior przerwania przez CPU na poziomie 1. Potwierdz polaryzacje linii w zrodlach.
 
 ## M2. Zegar i PRAM
 

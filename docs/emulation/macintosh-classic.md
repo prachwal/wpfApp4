@@ -16,19 +16,19 @@ ROM-y nie są częścią repozytorium. Bez właściwego pliku emulator tworzy pu
 
 - 24-bitowa magistrala 68000; przy resecie ROM jest widoczny pod `$000000–$00FFFF`, a jego alias `$400000–$4FFFFF` pozostaje widoczny także po wyłączeniu overlay.
 - RAM dekodowany pod `$000000–$3FFFFF` po wyłączeniu overlay i mirrorowany modulo rozmiaru profilu.
-- VIA 6522 pod `$EFE1FE–$EFFFFE`, odbicia co `$200`, even byte lane. Współdzielony VIA z `Devices.C64` taktowany jest przez dzielnik CPU `/10`. PA4 overlay wykorzystuje efektywny stan linii z ORA/DDRA i wejścia; samo zapisanie ORA nie zmienia linii, jeśli DDRA pozostawia PA4 jako wejście.
+- VIA 6522 pod `$EFE1FE–$EFFFFE`, odbicia co `$200`, even byte lane. Współdzielony VIA z `Devices.C64` taktowany jest przez dzielnik CPU `/10`. PA4 overlay wykorzystuje efektywny stan linii z ORA/DDRA i wejścia; samo zapisanie ORA nie zmienia linii, jeśli DDRA pozostawia PA4 jako wejście. Dzielnik rastrowy 370 × 352 taktów CPU przełącza PB6 podczas HBlank i CA1 przy wejściu w VBlank; IRQ VIA trafia do CPU na poziomie 1. Stan linii i faza rastra są zapisywane w migawce.
 - Monochromatyczny framebuffer 512×342, MSB-first, czytany bezpośrednio z RAM: strona główna zaczyna się `RAM size - 0x5900`; druga `RAM size - 0xD900`, wybierana bitem 6 portu A.
 - Provider próbek audio wydobywa 370 próbek z parzystych bajtów słów RAM na klatkę. PA3 wybiera stronę (`RAM size - 0x0300` albo `RAM size - 0x5F00`), PB7 wycisza. Próbki są dostępne przez `MacVideoAudio` (`MacintoshMachine.VideoAudio` implementujący `IAudioStreamAvailability` / `IAudioStreamSource`), lecz nie są jeszcze podłączone do `Machine.AudioStreamSource`, odtwarzacza modułu ani nagrywania WAV.
 - Snapshot obejmuje CPU, RAM, VIA, resztę dzielnika `/10`, framebuffer i bufor audio.
-- Moduł WPF używa standardowego widoku rastrowego, scoped DI, runtime controller, wyboru profilu, save states i debuggera. Kontrakt debuggera ogranicza adres do dolnych 64 KiB.
+- Moduł WPF używa standardowego widoku rastrowego, scoped DI, runtime controller, wyboru profilu, save states i debuggera. Debugger obejmuje przestrzeń 24-bitową.
 
 ## Ograniczenia
 
 - Klawiatura i tekst wejściowy nie są zaimplementowane; `TypeText` zwraca `false`.
 - SCC 8530, ruch myszy, IWM/stacja dyskietek i SCSI NCR 5380 nie są podłączone. Brak obsługi `.dsk`/`.img`, `emulator_media` i obrazów startowych.
-- Rejestry VIA są dekodowane z właściwym even lane, ale poza overlay nie oznacza to pełnej emulacji wszystkich funkcji VIA, PRAM, RTC ani przerwań obrazu.
+- VIA pozostaje częściowa: PRAM i zegar sekundowy CA2 nie są zaimplementowane. Nie deklarujemy odbioru systemowego bez ROM-u.
 - Wyodrębnienie próbek RAM nie odtwarza jeszcze kompletnego zegara dźwięku / host playback. Brak host WAV.
-- Testy sprawdzają wektory resetu, alias ROM, overlay sterowany DDRA/ORA, RAM mirroring, byte lane VIA, render 1-bitowy, PB7 mute i snapshot. ROM boot test nie jest dostępny bez lokalnego firmware; nie deklarujemy zgodności systemowej.
+- Testy sprawdzają wektory resetu, alias ROM, overlay sterowany DDRA/ORA, RAM mirroring, byte lane VIA, render 1-bitowy, PB7 mute, PB6/HBlank, CA1/VBlank i snapshot. ROM boot test nie jest dostępny bez lokalnego firmware; nie deklarujemy zgodności systemowej.
 
 ## Weryfikacja wydajności
 

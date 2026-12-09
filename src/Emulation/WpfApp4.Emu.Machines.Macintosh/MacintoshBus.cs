@@ -1,4 +1,5 @@
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Cpu.M68000;
 using WpfApp4.Emu.Devices.Via6522;
 
 namespace WpfApp4.Emu.Machines.Macintosh;
@@ -13,6 +14,7 @@ public sealed class MacintoshBus : IM68kBus
     private readonly byte[] _ram;
     private readonly Via6522 _via;
     private bool _overlay = true;
+    private Cpu68000? _cpu;
 
     public MacintoshBus(byte[] rom, int ramBytes, Via6522 via)
     {
@@ -28,6 +30,8 @@ public sealed class MacintoshBus : IM68kBus
 
     public byte[] Ram => _ram;
     public bool Overlay => _overlay;
+    internal void AttachCpu(Cpu68000 cpu) { _cpu = cpu; UpdateInterrupt(); }
+    internal void UpdateInterrupt() => _cpu?.SetInterruptLevel(_via.Irq ? 1 : 0);
     public byte EffectivePortA => (byte)((_via.PortAOutput & _via.PortADirection) | (_via.PortAInput & ~_via.PortADirection));
     public void SetOverlay(bool enabled) => _overlay = enabled;
     public byte Read(uint address) => ReadByte(address & AddressMask, M68kFunctionCode.UserData);
@@ -39,14 +43,19 @@ public sealed class MacintoshBus : IM68kBus
         if (IsRomAlias(address)) return _rom[(int)((address - RomAlias) % (uint)_rom.Length)];
         if (_overlay && address < _rom.Length) return _rom[address];
         if (address < 0x0040_0000) return _ram[address % (uint)_ram.Length];
-        if (IsVia(address)) return (address & 1) == 0 ? _via.Read((address - ViaBase) >> 9) : (byte)0xFF;
+        if (IsVia(address))
+        {
+            byte value = (address & 1) == 0 ? _via.Read((address - ViaBase) >> 9) : (byte)0xFF;
+            UpdateInterrupt();
+            return value;
+        }
         return 0xFF;
     }
 
     public void WriteByte(uint address, byte value, M68kFunctionCode functionCode)
     {
         address &= AddressMask;
-        if (IsVia(address)) { if ((address & 1) == 0) _via.Write((address - ViaBase) >> 9, value); return; }
+        if (IsVia(address)) { if ((address & 1) == 0) _via.Write((address - ViaBase) >> 9, value); UpdateInterrupt(); return; }
         if (!_overlay && address < 0x0040_0000) _ram[address % (uint)_ram.Length] = value;
     }
 
