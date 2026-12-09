@@ -69,6 +69,46 @@ public sealed class X68000BusTests
     }
 
     [Fact]
+    public void CrtcProvidesSixteenBitRegistersOnEvenWordAddressesAndResetsThem()
+    {
+        X68000Bus bus = CreateBus();
+        bus.WriteWordBigEndian(0xE80000, 0x1234, M68kFunctionCode.SupervisorData);
+        bus.WriteWordBigEndian(0xE8002E, 0xABCD, M68kFunctionCode.SupervisorData);
+        for (int register = 1; register < 23; register++)
+            bus.WriteWordBigEndian(0xE80000 + (uint)(register * 2), (ushort)(0x5000 + register), M68kFunctionCode.SupervisorData);
+
+        Assert.Equal(0x1234, bus.ReadWordBigEndian(0xE80000, M68kFunctionCode.SupervisorData));
+        Assert.Equal(0xABCD, bus.ReadWordBigEndian(0xE8002E, M68kFunctionCode.SupervisorData));
+        for (int register = 1; register < 23; register++)
+            Assert.Equal((ushort)(0x5000 + register), bus.ReadWordBigEndian(0xE80000 + (uint)(register * 2), M68kFunctionCode.SupervisorData));
+        Assert.Equal(0x12, bus.ReadByte(0xE80000, M68kFunctionCode.SupervisorData));
+        Assert.Equal(0x34, bus.ReadByte(0xE80001, M68kFunctionCode.SupervisorData));
+
+        X68000BusSnapshot snapshot = bus.Capture();
+        bus.Reset();
+        Assert.Equal(137, bus.ReadWordBigEndian(0xE80000, M68kFunctionCode.SupervisorData));
+
+        X68000Bus restored = CreateBus();
+        restored.Restore(snapshot);
+        Assert.Equal(0xABCD, restored.ReadWordBigEndian(0xE8002E, M68kFunctionCode.SupervisorData));
+    }
+
+    [Fact]
+    public void RestoreAcceptsSnapshotsWrittenBeforeCrtcStateWasAdded()
+    {
+        X68000Bus bus = CreateBus();
+        bus.WriteWordBigEndian(0xE80000, 0x1234, M68kFunctionCode.SupervisorData);
+        JsonObject legacyJson = JsonNode.Parse(JsonSerializer.Serialize(bus.Capture()))!.AsObject();
+        legacyJson.Remove(nameof(X68000BusSnapshot.CrtcRegisters));
+        X68000BusSnapshot legacySnapshot = legacyJson.Deserialize<X68000BusSnapshot>()!;
+
+        X68000Bus restored = CreateBus();
+        restored.Restore(legacySnapshot);
+
+        Assert.Equal(137, restored.ReadWordBigEndian(0xE80000, M68kFunctionCode.SupervisorData));
+    }
+
+    [Fact]
     public void MfpIsMappedOnOddLaneAndTimerBInterruptUsesLevelSixAutoVector()
     {
         X68000Bus bus = CreateBus();
