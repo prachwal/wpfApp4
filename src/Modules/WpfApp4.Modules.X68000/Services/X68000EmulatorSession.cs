@@ -81,7 +81,7 @@ public sealed class X68000EmulatorSession : IRasterMachineSession
         }
     }
     public void StepInstruction() { lock (_sync) { if (!_hasIplRom) return; _totalCycles += _machine.Machine.RunInstruction(); _frameVersion++; } }
-    public bool TypeText(string text) => false;
+    public bool TypeText(string text) { lock (_sync) return _machine.Bus.TypeText(text); }
     public string ReadScreenText() => string.Empty;
     public bool TryRender(ref long lastVersion, Span<uint> bgra)
     {

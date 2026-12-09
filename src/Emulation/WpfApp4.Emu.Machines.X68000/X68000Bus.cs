@@ -5,7 +5,8 @@ using WpfApp4.Emu.Cpu.M68000;
 namespace WpfApp4.Emu.Machines.X68000;
 
 public sealed record X68000BusSnapshot(byte[] Ram, byte[] Sram, byte[] Gvram, byte[] Tvram, ushort[] TextPalette,
-    bool IplOverlay, bool BusError, byte[]? Mfp = null, Scc8530Snapshot? Scc = null, bool SramWriteEnabled = false);
+    bool IplOverlay, bool BusError, byte[]? Mfp = null, Scc8530Snapshot? Scc = null, bool SramWriteEnabled = false,
+    byte[]? KeyboardBytes = null, int KeyboardIndex = 0, long KeyboardCycleRemainder = 0, bool KeyboardTransmitEnabled = false, bool KeyboardEnabled = false);
 
 /// <summary>Verified CZ-600C memory subset. Function code is accepted but no unverified privilege policy is invented.</summary>
 public sealed class X68000Bus : IM68kBus, IDevice
@@ -30,11 +31,17 @@ public sealed class X68000Bus : IM68kBus, IDevice
     private readonly byte[] _tvram = new byte[X68000Profile.TvramBytes];
     private readonly ushort[] _textPalette = new ushort[16];
     private readonly Mfp68901 _mfp;
+    private readonly int _cpuClockHz;
     private readonly Scc8530 _scc = new();
     private Cpu68000? _cpu;
     private bool _overlay = true;
     private bool _busError;
     private bool _sramWriteEnabled;
+    private byte[] _keyboardBytes = [];
+    private int _keyboardIndex;
+    private long _keyboardCycleRemainder;
+    private bool _keyboardTransmitEnabled;
+    private bool _keyboardEnabled;
 
     public X68000Bus(X68000Profile profile, byte[] iplRom, byte[] cgRom, Mfp68901? mfp = null)
     {
@@ -46,6 +53,8 @@ public sealed class X68000Bus : IM68kBus, IDevice
         if (profile.RamBytes != 1024 * 1024) throw new ArgumentOutOfRangeException(nameof(profile));
         _iplRom = (byte[])iplRom.Clone(); _cgRom = (byte[])cgRom.Clone(); _ram = new byte[profile.RamBytes];
         _mfp = mfp ?? new Mfp68901(profile.CpuClockHz);
+        _cpuClockHz = profile.CpuClockHz;
+        _mfp.Transmitted += HandleKeyboardCommand;
     }
 
     public byte[] Ram => _ram;
@@ -108,6 +117,7 @@ public sealed class X68000Bus : IM68kBus, IDevice
             _textPalette[index] = (address & 1) == 0 ? (ushort)((prior & 0x00FF) | (value << 8)) : (ushort)((prior & 0xFF00) | value);
             return;
         }
+        if (address == SystemPortBase + 0x07) { _keyboardTransmitEnabled = (value & 0x08) != 0; UpdateInterruptLevel(); return; }
         if (address == SystemPortBase + 0x0D) { _sramWriteEnabled = value == 0x31; return; }
         if (address is >= SramBase and < SramBase + X68000Profile.SramBytes)
         {
@@ -137,20 +147,50 @@ public sealed class X68000Bus : IM68kBus, IDevice
     }
     public int InterruptLevel => Math.Max(_mfp.InterruptLevel, _scc.Irq ? 5 : 0);
     public void AttachCpu(Cpu68000 cpu) => _cpu = cpu;
-    public void Advance(long cycles) { _mfp.Advance(cycles); _scc.Advance(cycles); UpdateInterruptLevel(); }
+    public bool TypeText(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (!X68000Keyboard.TryEncode(text, out byte[] bytes)) return false;
+        _keyboardBytes = [.. _keyboardBytes.AsSpan(_keyboardIndex), .. bytes]; _keyboardIndex = 0;
+        return true;
+    }
+    private void HandleKeyboardCommand(byte command)
+    {
+        if ((command & 0xF8) == 0x48) _keyboardEnabled = (command & 0x01) != 0;
+    }
+    public void Advance(long cycles)
+    {
+        _mfp.Advance(cycles); _scc.Advance(cycles);
+        if (_keyboardIndex < _keyboardBytes.Length && _keyboardTransmitEnabled && _keyboardEnabled && _mfp.ReceiveEnabled && !_mfp.ReceiveBufferFull)
+        {
+            _keyboardCycleRemainder += cycles * 2400;
+            long frameThreshold = (long)_cpuClockHz * 10;
+            while (_keyboardIndex < _keyboardBytes.Length && _keyboardCycleRemainder >= frameThreshold && !_mfp.ReceiveBufferFull)
+            {
+                _keyboardCycleRemainder -= frameThreshold;
+                _mfp.Receive(_keyboardBytes[_keyboardIndex++]);
+            }
+            if (_keyboardIndex == _keyboardBytes.Length) _keyboardCycleRemainder = 0;
+        }
+        UpdateInterruptLevel();
+    }
     private void UpdateInterruptLevel() => _cpu?.SetInterruptLevel(InterruptLevel);
     public bool ConsumeBusError() { bool pending = _busError; _busError = false; return pending; }
 
-    public void Reset() { _overlay = true; _busError = false; _sramWriteEnabled = false; _mfp.Reset(); _scc.Reset(); UpdateInterruptLevel(); }
-    public X68000BusSnapshot Capture() => new((byte[])_ram.Clone(), (byte[])_sram.Clone(), (byte[])_gvram.Clone(), (byte[])_tvram.Clone(), (ushort[])_textPalette.Clone(), _overlay, _busError, _mfp.CaptureState(), _scc.Capture(), _sramWriteEnabled);
+    public void Reset() { _overlay = true; _busError = false; _sramWriteEnabled = false; _keyboardBytes = []; _keyboardIndex = 0; _keyboardCycleRemainder = 0; _keyboardTransmitEnabled = false; _keyboardEnabled = false; _mfp.Reset(); _scc.Reset(); UpdateInterruptLevel(); }
+    public X68000BusSnapshot Capture() => new((byte[])_ram.Clone(), (byte[])_sram.Clone(), (byte[])_gvram.Clone(), (byte[])_tvram.Clone(), (ushort[])_textPalette.Clone(), _overlay, _busError, _mfp.CaptureState(), _scc.Capture(), _sramWriteEnabled, (byte[])_keyboardBytes.Clone(), _keyboardIndex, _keyboardCycleRemainder, _keyboardTransmitEnabled, _keyboardEnabled);
     public void Restore(X68000BusSnapshot snapshot)
     {
         if (snapshot.Ram.Length != _ram.Length || snapshot.Sram.Length != _sram.Length || snapshot.Gvram.Length != _gvram.Length || snapshot.Tvram.Length != _tvram.Length || snapshot.TextPalette.Length != _textPalette.Length)
             throw new ArgumentException("Invalid X68000 bus snapshot.", nameof(snapshot));
+        byte[] keyboardBytes = snapshot.KeyboardBytes ?? [];
+        if (snapshot.KeyboardIndex < 0 || snapshot.KeyboardIndex > keyboardBytes.Length || snapshot.KeyboardCycleRemainder < 0 || snapshot.KeyboardCycleRemainder >= (long)_cpuClockHz * 10)
+            throw new ArgumentException("Invalid X68000 keyboard snapshot.", nameof(snapshot));
         snapshot.Ram.CopyTo(_ram, 0); snapshot.Sram.CopyTo(_sram, 0); snapshot.Gvram.CopyTo(_gvram, 0); snapshot.Tvram.CopyTo(_tvram, 0); snapshot.TextPalette.CopyTo(_textPalette, 0);
         if (snapshot.Mfp is not null) _mfp.RestoreState(snapshot.Mfp); else _mfp.Reset();
         if (snapshot.Scc is not null) _scc.Restore(snapshot.Scc); else _scc.Reset();
         _overlay = snapshot.IplOverlay; _busError = snapshot.BusError; _sramWriteEnabled = snapshot.SramWriteEnabled;
+        _keyboardBytes = (byte[])keyboardBytes.Clone(); _keyboardIndex = snapshot.KeyboardIndex; _keyboardCycleRemainder = snapshot.KeyboardCycleRemainder; _keyboardTransmitEnabled = snapshot.KeyboardTransmitEnabled; _keyboardEnabled = snapshot.KeyboardEnabled;
         UpdateInterruptLevel();
     }
 }

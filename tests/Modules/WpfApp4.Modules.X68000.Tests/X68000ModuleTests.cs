@@ -30,6 +30,8 @@ public sealed class X68000ModuleTests
         Assert.False(session.HasCgRom);
         Assert.False(session.StepFrame());
         session.StepInstruction();
+        Assert.True(session.TypeText("A1\n"));
+        Assert.False(session.TypeText("A€"));
         Assert.Equal(0, session.TotalCycles);
         Assert.Equal(["x68000-cz600c-10mhz-1m"], session.Profiles.Select(profile => profile.Id));
         byte[] save = session.SaveState();

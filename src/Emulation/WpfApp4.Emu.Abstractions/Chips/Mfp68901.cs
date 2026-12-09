@@ -67,6 +67,8 @@ public sealed class Mfp68901 : IDevice
     public byte GpipInput { get => _input; set { _input = value; DetectEdges(); } }
     public bool InterruptPending => FindPendingSource() >= 0;
     public int InterruptLevel => InterruptPending ? 6 : 0;
+    public bool ReceiveBufferFull => (_receiveStatus & 0x80) != 0;
+    public bool ReceiveEnabled => (_receiveStatus & 0x01) != 0;
     public byte[] CaptureState()
     {
         using var stream = new MemoryStream();

@@ -88,6 +88,69 @@ public sealed class X68000BusTests
     }
 
     [Fact]
+    public void KeyboardTextUsesMakeBreakAt2400BaudAndWaitsForUdrRead()
+    {
+        X68000Bus bus = CreateBus();
+        bus.WriteByte(X68000Bus.MfpBase + 0x2B, 0x01, M68kFunctionCode.SupervisorData); // RSR: receiver enabled.
+        bus.WriteByte(X68000Bus.MfpBase + 0x09, 0x10, M68kFunctionCode.SupervisorData); // IERB: receive full.
+        bus.WriteByte(X68000Bus.MfpBase + 0x15, 0x10, M68kFunctionCode.SupervisorData); // IMRB: receive full.
+        EnableKeyboard(bus);
+        Assert.True(bus.TypeText("a"));
+        bus.Advance(100_000);
+        Assert.False(bus.Mfp.ReceiveBufferFull); // KEY CTRL defaults disabled.
+        bus.WriteByte(0xE8E007, 0x08, M68kFunctionCode.SupervisorData);
+        bus.Advance(41_666);
+        Assert.False(bus.Mfp.ReceiveBufferFull);
+        bus.Advance(1);
+        Assert.True(bus.Mfp.ReceiveBufferFull);
+        Assert.Equal(6, bus.InterruptLevel);
+        Assert.Equal(0x1E, bus.ReadByte(X68000Bus.MfpBase + 0x2F, M68kFunctionCode.SupervisorData));
+        bus.Advance(41_666);
+        Assert.False(bus.Mfp.ReceiveBufferFull);
+        bus.Advance(1);
+        Assert.True(bus.Mfp.ReceiveBufferFull);
+        Assert.Equal(0x9E, bus.ReadByte(X68000Bus.MfpBase + 0x2F, M68kFunctionCode.SupervisorData));
+    }
+
+    private static void EnableKeyboard(X68000Bus bus)
+    {
+        bus.Mfp.Write(0x12, 2);
+        bus.Mfp.Write(0x0E, 1);
+        bus.Mfp.Write(0x14, 0x88);
+        bus.Mfp.Write(0x16, 0x01);
+        bus.Mfp.Write(0x17, 0x49);
+        bus.Advance(100_000);
+    }
+
+    [Fact]
+    public void KeyboardTextRejectsUnsupportedInputAtomically()
+    {
+        X68000Bus bus = CreateBus();
+        Assert.False(bus.TypeText("ok€"));
+        bus.WriteByte(X68000Bus.MfpBase + 0x2B, 0x01, M68kFunctionCode.SupervisorData);
+        bus.WriteByte(0xE8E007, 0x08, M68kFunctionCode.SupervisorData);
+        bus.Advance(1_000_000);
+        Assert.False(bus.Mfp.ReceiveBufferFull);
+    }
+
+    [Fact]
+    public void KeyboardTextUsesMatrixCodesForShiftAndBackspace()
+    {
+        X68000Bus bus = CreateBus();
+        bus.WriteByte(X68000Bus.MfpBase + 0x2B, 0x01, M68kFunctionCode.SupervisorData);
+        EnableKeyboard(bus);
+        bus.WriteByte(0xE8E007, 0x08, M68kFunctionCode.SupervisorData);
+        Assert.True(bus.TypeText("A\b"));
+        byte[] expected = [0x70, 0x1E, 0x9E, 0xF0, 0x07, 0x87];
+        foreach (byte value in expected)
+        {
+            bus.Advance(41_667);
+            Assert.True(bus.Mfp.ReceiveBufferFull);
+            Assert.Equal(value, bus.ReadByte(X68000Bus.MfpBase + 0x2F, M68kFunctionCode.SupervisorData));
+        }
+    }
+
+    [Fact]
     public void GpipEdgeAndMfpSnapshotRestoreInterruptState()
     {
         X68000Bus bus = CreateBus();
