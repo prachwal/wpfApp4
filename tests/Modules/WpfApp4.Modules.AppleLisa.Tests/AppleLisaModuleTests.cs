@@ -26,6 +26,7 @@ public sealed class AppleLisaModuleTests
         AppleLisaEmulatorSession session = scope.ServiceProvider.GetRequiredService<AppleLisaEmulatorSession>();
 
         Assert.Same(viewModel, controller);
+        Assert.True(Assert.IsAssignableFrom<IEmulatorSerialHost>(viewModel).SerialController.IsSerialAvailable);
         Assert.Equal("applelisa", controller.MachineId);
         Assert.Equal("Motorola 68000 + Lisa MMU", session.CpuArchitecture);
         Assert.False(session.HasRom);
