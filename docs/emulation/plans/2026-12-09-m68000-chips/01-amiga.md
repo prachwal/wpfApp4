@@ -92,7 +92,7 @@ Każdy punkt ma własny test i osobny commit.
 - [x] Kolizje są obcięte do poziomego okna obrazu.
 - Test `SpriteAndPlayfieldCollisionsAreClippedToTheHorizontalWindow` sprawdza CLXDAT bit 0, kolizję sprite–playfield i sprite–sprite poza oknem oraz po jego rozszerzeniu. Release: 3,934 → 4,130 ms (CLXCON 0), 4,759 → 4,785 ms (wszystkie plany), 8 sprite'ów / 3 klatki, 0 B.
 - [x] OCS pokazuje sprite'y w linii dopiero po zapisie BPL1DAT: ograniczenie opisane w `amiga.md`; emulacja nie modeluje jeszcze tego warunku. **[ZE ŹRÓDEŁ]**
-- [ ] Wskaźniki bitplanów i modula z nieparzystym bitem są maskowane.
+- [x] Wskaźniki bitplanów i modula z nieparzystym bitem są maskowane.
 - [ ] HAM uwzględnia piksele na lewo od pierwszego punktu ramki (trzymany kolor).
 - [ ] Bez DMA bitplanów w wygaszaniu pionowym; pionowe okno działa jak przerzutnik (start/stop), nie porównanie
   zakresu. **[ZE ŹRÓDŁA]**
