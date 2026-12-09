@@ -65,6 +65,42 @@ public sealed class X68000BusTests
         Assert.False(bus.ConsumeBusError());
     }
 
+    [Fact]
+    public void MfpIsMappedOnOddLaneAndTimerBInterruptUsesLevelSixAutoVector()
+    {
+        X68000Bus bus = CreateBus();
+        bus.WriteByte(X68000Bus.MfpBase + 0x17, 0x50, M68kFunctionCode.SupervisorData); // VR
+        Assert.Equal(0x50, bus.ReadByte(X68000Bus.MfpBase + 0x17, M68kFunctionCode.SupervisorData));
+        Assert.Equal(0xFF, bus.ReadByte(X68000Bus.MfpBase + 0x16, M68kFunctionCode.SupervisorData));
+
+        bus.WriteByte(X68000Bus.MfpBase + 0x09, 0x01, M68kFunctionCode.SupervisorData); // IERB: Timer B
+        bus.WriteByte(X68000Bus.MfpBase + 0x1B, 0x01, M68kFunctionCode.SupervisorData); // TBC: /4
+        bus.WriteByte(X68000Bus.MfpBase + 0x15, 0x01, M68kFunctionCode.SupervisorData); // IMRB: Timer B
+        bus.WriteByte(X68000Bus.MfpBase + 0x21, 0x01, M68kFunctionCode.SupervisorData); // TBDR reload = 1
+        bus.Advance(100);
+
+        Assert.Equal(6, bus.InterruptLevel);
+        Assert.Equal(0x58, bus.AcknowledgeInterrupt(6));
+        Assert.Equal(0, bus.InterruptLevel);
+    }
+
+    [Fact]
+    public void GpipEdgeAndMfpSnapshotRestoreInterruptState()
+    {
+        X68000Bus bus = CreateBus();
+        bus.WriteByte(X68000Bus.MfpBase + 0x09, 0x80, M68kFunctionCode.SupervisorData); // IERB: GPIP7
+        bus.WriteByte(X68000Bus.MfpBase + 0x15, 0x80, M68kFunctionCode.SupervisorData); // IMRB: GPIP7
+        bus.Mfp.GpipInput = 0x7F; // Falling edge on GPIP7 (H-SYNC input).
+        bus.Advance(1);
+
+        X68000BusSnapshot snapshot = bus.Capture();
+        X68000Bus restored = CreateBus();
+        restored.Restore(snapshot);
+
+        Assert.Equal(6, restored.InterruptLevel);
+        Assert.Equal(0x4F, restored.AcknowledgeInterrupt(6));
+    }
+
     private static X68000Bus CreateBus(byte[]? ipl = null, byte[]? cgRom = null) =>
         new(X68000Profile.All[0], ipl ?? new byte[X68000Profile.IplRomBytes], cgRom ?? new byte[X68000Profile.CgRomBytes]);
 }

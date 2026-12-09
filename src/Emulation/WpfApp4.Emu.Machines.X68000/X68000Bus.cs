@@ -1,12 +1,14 @@
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Chips;
+using WpfApp4.Emu.Cpu.M68000;
 
 namespace WpfApp4.Emu.Machines.X68000;
 
 public sealed record X68000BusSnapshot(byte[] Ram, byte[] Sram, byte[] Gvram, byte[] Tvram, ushort[] TextPalette,
-    bool IplOverlay, bool BusError);
+    bool IplOverlay, bool BusError, byte[]? Mfp = null);
 
 /// <summary>Verified CZ-600C memory subset. Function code is accepted but no unverified privilege policy is invented.</summary>
-public sealed class X68000Bus : IM68kBus
+public sealed class X68000Bus : IM68kBus, IDevice
 {
     public const uint AddressMask = 0x00FF_FFFF;
     public const uint IplBase = 0x00FE_0000;
@@ -15,6 +17,7 @@ public sealed class X68000Bus : IM68kBus
     public const uint GvramBase = 0x00C0_0000;
     public const uint TvramBase = 0x00E0_0000;
     public const uint TextPaletteBase = 0x00E8_2200;
+    public const uint MfpBase = 0x00E8_8000;
     public const uint SramBase = 0x00ED_0000;
 
     private readonly byte[] _iplRom;
@@ -24,10 +27,12 @@ public sealed class X68000Bus : IM68kBus
     private readonly byte[] _gvram = new byte[X68000Profile.GvramBytes];
     private readonly byte[] _tvram = new byte[X68000Profile.TvramBytes];
     private readonly ushort[] _textPalette = new ushort[16];
+    private readonly Mfp68901 _mfp;
+    private Cpu68000? _cpu;
     private bool _overlay = true;
     private bool _busError;
 
-    public X68000Bus(X68000Profile profile, byte[] iplRom, byte[] cgRom)
+    public X68000Bus(X68000Profile profile, byte[] iplRom, byte[] cgRom, Mfp68901? mfp = null)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(iplRom);
@@ -36,9 +41,12 @@ public sealed class X68000Bus : IM68kBus
         if (cgRom.Length != X68000Profile.CgRomBytes) throw new ArgumentException("X68000 CGROM must be 768 KiB.", nameof(cgRom));
         if (profile.RamBytes != 1024 * 1024) throw new ArgumentOutOfRangeException(nameof(profile));
         _iplRom = (byte[])iplRom.Clone(); _cgRom = (byte[])cgRom.Clone(); _ram = new byte[profile.RamBytes];
+        _mfp = mfp ?? new Mfp68901(profile.CpuClockHz);
     }
 
     public byte[] Ram => _ram;
+    public Mfp68901 Mfp => _mfp;
+    public string Name => "X68000 bus devices";
     public byte[] Sram => _sram;
     public byte[] Gvram => _gvram;
     public byte[] Tvram => _tvram;
@@ -56,6 +64,7 @@ public sealed class X68000Bus : IM68kBus
         if (address < (uint)_ram.Length) return _ram[(int)address];
         if (address is >= GvramBase and < 0x00E0_0000) return _gvram[(int)((address - GvramBase) & (X68000Profile.GvramBytes - 1))];
         if (address is >= TvramBase and < 0x00E8_0000) return _tvram[(int)(address - TvramBase)];
+        if (address is >= MfpBase + 1 and <= MfpBase + 0x2F) return (address & 1) != 0 ? _mfp.Read((int)((address - MfpBase - 1) >> 1)) : (byte)0xFF;
         if (address is >= TextPaletteBase and < TextPaletteBase + 32)
         {
             ushort color = _textPalette[(address - TextPaletteBase) >> 1];
@@ -77,6 +86,12 @@ public sealed class X68000Bus : IM68kBus
         if (address < (uint)_ram.Length) { _ram[(int)address] = value; return; }
         if (address is >= GvramBase and < 0x00E0_0000) { _gvram[(int)((address - GvramBase) & (X68000Profile.GvramBytes - 1))] = value; return; }
         if (address is >= TvramBase and < 0x00E8_0000) { _tvram[(int)(address - TvramBase)] = value; return; }
+        if (address is >= MfpBase + 1 and <= MfpBase + 0x2F)
+        {
+            if ((address & 1) != 0) _mfp.Write((int)((address - MfpBase - 1) >> 1), value);
+            UpdateInterruptLevel();
+            return;
+        }
         if (address is >= TextPaletteBase and < TextPaletteBase + 32)
         {
             int index = (int)((address - TextPaletteBase) >> 1); ushort prior = _textPalette[index];
@@ -98,16 +113,27 @@ public sealed class X68000Bus : IM68kBus
         if ((address & 1) != 0) { _busError = true; return; }
         WriteByte(address, (byte)(value >> 8), functionCode); WriteByte((address + 1) & AddressMask, (byte)value, functionCode);
     }
-    public byte AcknowledgeInterrupt(int level) => 0xFF;
+    public byte AcknowledgeInterrupt(int level)
+    {
+        byte vector = level == 6 ? _mfp.Acknowledge() : (byte)0xFF;
+        UpdateInterruptLevel();
+        return vector;
+    }
+    public int InterruptLevel => _mfp.InterruptLevel;
+    public void AttachCpu(Cpu68000 cpu) => _cpu = cpu;
+    public void Advance(long cycles) { _mfp.Advance(cycles); UpdateInterruptLevel(); }
+    private void UpdateInterruptLevel() => _cpu?.SetInterruptLevel(_mfp.InterruptLevel);
     public bool ConsumeBusError() { bool pending = _busError; _busError = false; return pending; }
 
-    public void Reset() { _overlay = true; _busError = false; }
-    public X68000BusSnapshot Capture() => new((byte[])_ram.Clone(), (byte[])_sram.Clone(), (byte[])_gvram.Clone(), (byte[])_tvram.Clone(), (ushort[])_textPalette.Clone(), _overlay, _busError);
+    public void Reset() { _overlay = true; _busError = false; _mfp.Reset(); UpdateInterruptLevel(); }
+    public X68000BusSnapshot Capture() => new((byte[])_ram.Clone(), (byte[])_sram.Clone(), (byte[])_gvram.Clone(), (byte[])_tvram.Clone(), (ushort[])_textPalette.Clone(), _overlay, _busError, _mfp.CaptureState());
     public void Restore(X68000BusSnapshot snapshot)
     {
         if (snapshot.Ram.Length != _ram.Length || snapshot.Sram.Length != _sram.Length || snapshot.Gvram.Length != _gvram.Length || snapshot.Tvram.Length != _tvram.Length || snapshot.TextPalette.Length != _textPalette.Length)
             throw new ArgumentException("Invalid X68000 bus snapshot.", nameof(snapshot));
         snapshot.Ram.CopyTo(_ram, 0); snapshot.Sram.CopyTo(_sram, 0); snapshot.Gvram.CopyTo(_gvram, 0); snapshot.Tvram.CopyTo(_tvram, 0); snapshot.TextPalette.CopyTo(_textPalette, 0);
+        if (snapshot.Mfp is not null) _mfp.RestoreState(snapshot.Mfp); else _mfp.Reset();
         _overlay = snapshot.IplOverlay; _busError = snapshot.BusError;
+        UpdateInterruptLevel();
     }
 }

@@ -25,7 +25,8 @@ public sealed class X68000Machine : IMachineFrameDisplay
         ArgumentNullException.ThrowIfNull(profile); ArgumentNullException.ThrowIfNull(iplRom); ArgumentNullException.ThrowIfNull(cgRom);
         X68000Bus bus = new(profile, iplRom, cgRom); // Overlay must be set before Cpu68000's constructor reads reset vectors.
         Cpu68000 cpu = new(bus);
-        Machine machine = new(cpu, bus, [], new MachineTiming(profile.CpuClockHz), continueWhenHalted: true);
+        bus.AttachCpu(cpu);
+        Machine machine = new(cpu, bus, [bus], new MachineTiming(profile.CpuClockHz), continueWhenHalted: true);
         return new X68000Machine(machine, bus);
     }
 
