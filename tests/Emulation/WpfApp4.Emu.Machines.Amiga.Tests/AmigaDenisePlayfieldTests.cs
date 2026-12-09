@@ -219,6 +219,35 @@ public sealed class AmigaDenisePlayfieldTests
     }
 
     [Fact]
+    public void HamCarriesHeldColourFromFetchedPixelsLeftOfFrame()
+    {
+        AmigaDenise denise = new(); byte[] chip = new byte[AmigaProfile.ChipRamBytes];
+        denise.WriteRegister(0x100, 0x6800); // six planes, HOMOD
+        denise.WriteRegister(0x102, 0x0012); // different odd/even plane scrolls
+        denise.WriteRegister(0x092, 0x18);   // first fetched LoRes pixel is x = -64
+
+        int[] values = [47, 48]; // x=-1 sets red to 15; x=0 changes green and keeps red
+        int[] positions = [-1, 0];
+        for (int plane = 0; plane < 6; plane++)
+        {
+            uint pointer = 0x1000u + (uint)plane * 0x100;
+            Plane(denise, plane, pointer);
+            int groupStart = -64 + ((plane & 1) == 0 ? 2 : 1);
+            for (int i = 0; i < positions.Length; i++)
+            {
+                if (((values[i] >> plane) & 1) == 0) continue;
+                int sourceX = positions[i] - groupStart;
+                chip[pointer + (uint)(sourceX >> 3)] |= (byte)(0x80 >> (sourceX & 7));
+            }
+        }
+
+        denise.RenderScanline(chip, 0);
+
+        Assert.Equal(0xFFFF0000u, denise.Frame[0]);
+        Assert.Equal(0xFFFF0000u, denise.Frame[1]);
+    }
+
+    [Fact]
     public void SixPlaneEhbShowsEntriesThirtyTwoToSixtyThreeAtHalfBrightness()
     {
         AmigaDenise denise = new(); byte[] chip = new byte[AmigaProfile.ChipRamBytes];

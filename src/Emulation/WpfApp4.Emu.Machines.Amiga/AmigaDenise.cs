@@ -198,7 +198,9 @@ public sealed partial class AmigaDenise
     }
 
     // Scroll (BPLCON1: planes 1, 3, 5 by the low nibble, planes 2, 4, 6 by the high one), any display window, dual playfield, HAM and EHB.
-    // perf-reviewed 2026-12-08: the planes are merged eight pixels at a time (one table lookup per fetched byte) into a pixel buffer,
+    // perf-reviewed 2026-12-09: HAM folds left-of-frame fetched pixels into the held colour only when DDF starts before x=0;
+    // DDFSTRT $18, scrolled HAM best-of-5: 0.860 -> 0.831 ms / 3 frames (within variance), 0 B. Other modes keep the existing pixel-buffer path.
+    // The planes are merged eight pixels at a time (one table lookup per fetched byte) into a pixel buffer,
     // then one palette loop per line; mode, scroll and clipping are decided once per line. One path for every mode: it also replaced
     // the separate standard-window loop. Release best-of-5, ms per 3 frames, with scroll: dual playfield 4 planes 11.93 -> 0.62,
     // HAM 13.45 -> 0.82, EHB 11.13 -> 0.72, LoRes 5 planes 10.34 -> 0.64, HiRes 4 planes 10.14 -> 0.93; standard window, no scroll:
@@ -243,6 +245,26 @@ public sealed partial class AmigaDenise
             }
             uint held = _argb[0];
             uint[] keep = HamKeep;
+            if (fetchStart < 0)
+            {
+                int firstGroupStart = fetchStart / unit + (_bplcon1 & scrollMask);
+                int secondGroupStart = fetchStart / unit + ((_bplcon1 >> 4) & scrollMask);
+                int prerollStart = Math.Min(firstGroupStart, secondGroupStart);
+                for (int x = prerollStart; x < 0; x++)
+                {
+                    int value = 0;
+                    for (int group = 0; group < 2; group++)
+                    {
+                        int start = group == 0 ? firstGroupStart : secondGroupStart;
+                        int sourceX = x - start;
+                        if ((uint)sourceX >= (uint)(bytes * 8)) continue;
+                        int column = sourceX >> 3, shift = 7 - (sourceX & 7);
+                        for (int plane = group; plane < planes; plane += 2)
+                            value |= ((chipRam[(int)(_bitplanePointers[plane] + (uint)column) & mask] >> shift) & 1) << plane;
+                    }
+                    held = (held & keep[value >> 4]) | table[value];
+                }
+            }
             for (int x = 0; x < pixels.Length; x++) // HAM is LoRes only
             {
                 int value = pixels[x];

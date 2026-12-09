@@ -55,7 +55,7 @@ public sealed class AmigaPerformanceTests(ITestOutputHelper output)
     [Theory]
     [InlineData((ushort)0x1000, 1)]
     [InlineData((ushort)0x5000, 5)]
-    [InlineData((ushort)0xC000, 4)] // HiRes
+    [InlineData((ushort)0xC000, 4)]
     public void DeniseBitplaneRenderBestOfFiveAllocatesZeroBytes(ushort control, int planes)
     {
         AmigaDenise denise = new(); byte[] ram = new byte[AmigaProfile.ChipRamBytes];
@@ -76,16 +76,17 @@ public sealed class AmigaPerformanceTests(ITestOutputHelper output)
     }
     // Scroll on both nibbles, in every mode.
     [Theory]
-    [InlineData((ushort)0x4400, 4, "dual playfield, 4 planes")]
-    [InlineData((ushort)0x6800, 6, "HAM, 6 planes")]
-    [InlineData((ushort)0x6000, 6, "EHB, 6 planes")]
-    [InlineData((ushort)0x5000, 5, "plain LoRes, 5 planes")]
-    [InlineData((ushort)0xC000, 4, "plain HiRes, 4 planes")]
-    public void DeniseScrolledBestOfFiveAllocatesZeroBytes(ushort control, int planes, string label)
+    [InlineData((ushort)0x4400, 4, "dual playfield, 4 planes", (ushort)0x38)]
+    [InlineData((ushort)0x6800, 6, "HAM, 6 planes", (ushort)0x38)]
+    [InlineData((ushort)0x6800, 6, "HAM left-of-frame preroll", (ushort)0x18)]
+    [InlineData((ushort)0x6000, 6, "EHB, 6 planes", (ushort)0x38)]
+    [InlineData((ushort)0x5000, 5, "plain LoRes, 5 planes", (ushort)0x38)]
+    [InlineData((ushort)0xC000, 4, "plain HiRes, 4 planes", (ushort)0x38)]
+    public void DeniseScrolledBestOfFiveAllocatesZeroBytes(ushort control, int planes, string label, ushort fetchStart)
     {
         AmigaDenise denise = new(); byte[] ram = new byte[AmigaProfile.ChipRamBytes];
         denise.WriteRegister(0x100, control); denise.WriteRegister(0x102, 0x0021);
-        if ((control & 0x8000) != 0) { denise.WriteRegister(0x092, 0x3C); denise.WriteRegister(0x094, 0xD4); }
+        if (fetchStart != 0x38 || (control & 0x8000) != 0) { denise.WriteRegister(0x092, fetchStart); denise.WriteRegister(0x094, fetchStart == 0x18 ? (ushort)0xD8 : (ushort)0xD4); }
         for (int plane = 0; plane < planes; plane++)
         {
             denise.WriteRegister((ushort)(0x0E0 + plane * 4), 0);
