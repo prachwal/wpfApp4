@@ -1,4 +1,5 @@
 using Microsoft.Win32;
+using System.ComponentModel;
 using System.Windows.Input;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Behaviors;
@@ -21,6 +22,7 @@ public sealed partial class SinclairQlViewModel : RasterMachineViewModel, IEmula
         : base(session, settings, localization, "sinclairql", "Nav_SinclairQl", "000000")
     {
         _session = session;
+        PropertyChanged += OnViewModelPropertyChanged;
         SerialLink serialLink = new(serialDevices ?? []);
         session.SerialSocket.Link = serialLink;
         Serial = new SerialPortViewModel(serialLink, localization, () => true);
@@ -39,10 +41,17 @@ public sealed partial class SinclairQlViewModel : RasterMachineViewModel, IEmula
 
     protected override void OnDisposing()
     {
+        PropertyChanged -= OnViewModelPropertyChanged;
         base.OnDisposing();
         _audioPlayer.Dispose();
         Serial.Dispose();
     }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SelectedProfileId)) OnPropertyChanged(nameof(FirmwareStatus));
+    }
+
     public IReadOnlyList<int> JoystickPorts { get; } = [1, 2];
     public string? JoystickUnavailableReason => null;
 

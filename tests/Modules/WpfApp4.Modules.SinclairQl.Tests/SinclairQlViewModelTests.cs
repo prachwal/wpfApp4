@@ -11,6 +11,30 @@ namespace WpfApp4.Modules.SinclairQl.Tests;
 public sealed class SinclairQlViewModelTests
 {
     [Fact]
+    public void FirmwareStatusRefreshesWhenTheSelectedProfileChanges()
+    {
+        string romPath = Path.Combine(Path.GetTempPath(), $"ql-vm-rom-{Guid.NewGuid():N}.rom");
+        File.WriteAllBytes(romPath, new byte[48 * 1024]);
+        try
+        {
+            using SinclairQlEmulatorSession session = new(name => name == "ql_js.rom" ? romPath : null);
+            using SinclairQlViewModel viewModel = new(session, new StubSettings(), new StubLocalization());
+            List<string?> changedProperties = [];
+            viewModel.PropertyChanged += (_, e) => changedProperties.Add(e.PropertyName);
+
+            Assert.Equal("SinclairQl_RomReady", viewModel.FirmwareStatus);
+            Assert.True(viewModel.SelectProfile("ql-mg"));
+
+            Assert.Equal("SinclairQl_RomMissing", viewModel.FirmwareStatus);
+            Assert.Contains(nameof(SinclairQlViewModel.FirmwareStatus), changedProperties);
+        }
+        finally
+        {
+            File.Delete(romPath);
+        }
+    }
+
+    [Fact]
     public void RuntimeViewModelExposesMicrodriveControllerAndForwardsOperations()
     {
         string path = Path.Combine(Path.GetTempPath(), $"ql-vm-{Guid.NewGuid():N}.mdv");
