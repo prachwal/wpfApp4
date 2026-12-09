@@ -3,24 +3,38 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Devices.Printers;
+using WpfApp4.Behaviors;
 using WpfApp4.Modules.AtariSt.Services;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.AtariSt;
 
-public sealed partial class AtariStViewModel : RasterMachineViewModel, IEmulatorJoystickController, IEmulatorPointerInput
+public sealed partial class AtariStViewModel : RasterMachineViewModel, IEmulatorJoystickController, IEmulatorPointerInput,
+    IConsoleKeyHandler, IEmulatorPrinterController, IEmulatorPrinterNotifications, IPrinterExpansionHost, IEmulatorSerialHost
 {
     private readonly AtariStEmulatorSession _session;
     private readonly ILocalizationService _localization;
     private readonly IUserSettingsService _settings;
     private readonly WinMmPcmPlayer _audioPlayer;
+    public SerialPortViewModel Serial { get; }
+    IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
     private string? _attemptedDiskPath;
-    public AtariStViewModel(AtariStEmulatorSession session, IUserSettingsService settings, ILocalizationService localization)
+    public AtariStViewModel(AtariStEmulatorSession session, IUserSettingsService settings, ILocalizationService localization,
+        IEnumerable<ISerialPeripheralFactory>? serialDevices = null)
         : base(session, settings, localization, "atarist", "Nav_AtariSt", "000200")
     {
         _session = session; _localization = localization; _settings = settings;
+        SerialLink serialLink = new(serialDevices ?? []);
+        session.SerialSocket.Link = serialLink;
+        Serial = new SerialPortViewModel(serialLink, localization, () => true);
         _audioPlayer = new WinMmPcmPlayer(session.ReadAudioSamples, session.AudioSampleRate, "AtariST-Audio");
+        Printout = new PrintoutPreviewViewModel(this, localization);
+        PrinterPanel = new PrinterPanelViewModel(this, localization,
+            [.. PrinterProfiles.For(PrinterTransport.Centronics).Select(profile => new PrinterPanelChoice(profile.Id, profile.Name))],
+            SelectPrinter, "AtariSt_Printer", "atarist");
+        _session.PrinterChanged += OnSessionPrinterChanged;
         _settings.SettingsChanged += OnSettingsChanged;
         UpdateAudioSettings(_settings.Current);
     }
@@ -33,6 +47,10 @@ public sealed partial class AtariStViewModel : RasterMachineViewModel, IEmulator
     public string? MediaError => _session.LastError == MediaInUseException.MessageKey && _attemptedDiskPath is { } path
         ? MediaInUseException.Describe(_session.LastError, path, _localization)
         : _session.LastError;
+    public PrinterStatus? PrinterStatus => _session.PrinterStatus;
+    public override PrintoutPreviewViewModel Printout { get; }
+    public override PrinterPanelViewModel PrinterPanel { get; }
+    public event EventHandler? PrinterChanged;
     public IReadOnlyList<int> JoystickPorts { get; } = [0, 1];
     public string? JoystickUnavailableReason => null;
     protected override IWavRecordingSession? WavSession => _session;
@@ -43,14 +61,14 @@ public sealed partial class AtariStViewModel : RasterMachineViewModel, IEmulator
     public override bool InsertDisk(string filePath, int driveIndex = 0)
     {
         if (driveIndex == 0) _attemptedDiskPath = filePath;
-        bool result = driveIndex == 0 && _session.InsertDisk(filePath);
+        bool result = driveIndex == 0 ? _session.InsertDisk(filePath) : driveIndex == 1 && _session.InsertAcsiDisk(filePath);
         OnPropertyChanged(nameof(IsDiskInserted)); OnPropertyChanged(nameof(DiskName)); OnPropertyChanged(nameof(MediaError));
         return result;
     }
     public override bool EjectDisk(int driveIndex = 0)
     {
         if (driveIndex == 0) _attemptedDiskPath = null;
-        bool result = driveIndex == 0 && _session.EjectDisk();
+        bool result = driveIndex == 0 ? _session.EjectDisk() : driveIndex == 1 && _session.EjectAcsiDisk();
         OnPropertyChanged(nameof(IsDiskInserted)); OnPropertyChanged(nameof(DiskName)); OnPropertyChanged(nameof(MediaError));
         return result;
     }
@@ -64,6 +82,24 @@ public sealed partial class AtariStViewModel : RasterMachineViewModel, IEmulator
     }
     public bool SetMouse(int deltaX, int deltaY, bool leftButton) => _session.SetMouse(deltaX, deltaY, leftButton);
     public bool SetLightPen(int x, int y, bool pressed) => false;
+    public bool HandleKeyDown(System.Windows.Input.Key key, System.Windows.Input.ModifierKeys modifiers)
+    {
+        _ = modifiers;
+        return AtariStKeyboardMap.TryGetScancode(key, out byte scancode) && _session.SendKey(scancode, true);
+    }
+    public void HandleKeyUp(System.Windows.Input.Key key)
+    {
+        if (AtariStKeyboardMap.TryGetScancode(key, out byte scancode)) _session.SendKey(scancode, false);
+    }
+    public void ReleaseKeys() => _session.ReleaseKeys();
+    public bool SetPrinter(string profileId, bool attached) => attached
+        ? _session.SetPrinter(profileId)
+        : _session.PrinterStatus?.ProfileId != profileId || _session.SetPrinter(null);
+    public bool SelectPrinter(string? profileId) => _session.SetPrinter(string.IsNullOrEmpty(profileId) ? null : profileId);
+    public IReadOnlyList<string> SavePrintout(string filePath) => _session.SavePrintout(filePath);
+    public void ClearPrintout() => _session.ClearPrintout();
+    public IReadOnlyList<PrintoutPage> RenderPrintout() => _session.RenderPrintout();
+    public byte[] RawPrintout() => _session.RawPrintout();
 
     [RelayCommand]
     private void InsertDisk()
@@ -81,11 +117,19 @@ public sealed partial class AtariStViewModel : RasterMachineViewModel, IEmulator
     private void EjectDisk() => EjectDisk(0);
 
     private void OnSettingsChanged(object? sender, UserSettings settings) => UpdateAudioSettings(settings);
+    private void OnSessionPrinterChanged(object? sender, EventArgs e)
+    {
+        PrinterChanged?.Invoke(this, EventArgs.Empty);
+        Printout.Refresh();
+    }
     private void UpdateAudioSettings(UserSettings settings) => _audioPlayer.UpdateSettings(settings.AudioDeviceId, settings.AudioVolumePercent, settings.AudioMuted);
     protected override void OnDisposing()
     {
         _session.StopWavRecording();
+        Serial.Dispose();
         _audioPlayer.Dispose();
+        PrinterPanel.Dispose();
+        _session.PrinterChanged -= OnSessionPrinterChanged;
         _settings.SettingsChanged -= OnSettingsChanged;
         base.OnDisposing();
     }

@@ -1,7 +1,9 @@
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Chips;
 using WpfApp4.Emu.Cpu.M68000;
 using WpfApp4.Emu.Devices.Ay;
 using WpfApp4.Emu.Devices.Audio;
+using WpfApp4.Emu.Devices.Printers;
 
 namespace WpfApp4.Emu.Machines.AtariSt;
 
@@ -26,6 +28,13 @@ public sealed class AtariStBus : IM68kBus, IDevice, IAudioStreamAvailability
     private bool _vectorShadow = true;
     private bool _busError;
     private Cpu68000? _cpu;
+    private PrintCapture? _printerCapture;
+    private bool _printerStrobeHigh = true;
+    private bool _printerPortAOutput;
+    private bool _printerPortBOutput;
+    private bool _restoring;
+    private bool _configuringPsgDirections;
+    private byte _printerData;
 
     public AtariStBus(AtariStProfile profile, byte[] rom, AtariStShifter shifter, Mfp68901 mfp, AtariStIkbd ikbd, AtariStDmaFdc dma, Ay38910 ym)
     {
@@ -36,12 +45,16 @@ public sealed class AtariStBus : IM68kBus, IDevice, IAudioStreamAvailability
         _shifter = shifter; _mfp = mfp; _ikbd = ikbd; _dma = dma; _ym = ym;
         _ym.AttachOutput(_pcm);
         _ym.PortAOutput += _dma.ApplyPsgPort;
+        _ym.PortAOutput += OnPsgPortAOutput;
+        _ym.PortBOutput += OnPsgPortBOutput;
         _dma.AttachRam(ReadRamByte, WriteRamByte);
     }
 
     public byte[] Ram => _ram;
     public string Name => "Atari ST bus and devices";
     public bool VectorShadow => _vectorShadow;
+    public bool PrinterBusy => _printerCapture is null || _printerCapture.Overflowed;
+    public byte YmPortA => _ym.ReadRegister(14);
     public int SampleRate => _pcm.SampleRate;
     public bool HasAudioStream => true;
     public int ReadSamples(Span<short> destination) => _pcm.Read(destination);
@@ -87,7 +100,7 @@ public sealed class AtariStBus : IM68kBus, IDevice, IAudioStreamAvailability
         if (IsUser(functionCode) || IsAbsentBlitter(address)) { _busError = true; return; }
         if (address is >= 0x00FF_8200 and <= 0x00FF_8260) { _shifter.Write(address - 0x00FF_8200, value); return; }
         if (address == 0x00FF_8800) { _ym.Out(0, value); return; }
-        if (address == 0x00FF_8802) { _ym.WriteRegister(_ym.SelectedRegister, value); return; }
+        if (address == 0x00FF_8802) { WriteYmRegister(value); return; }
         if (address is >= 0x00FF_FA01 and <= 0x00FF_FA2F) { if ((address & 1) != 0) _mfp.Write((int)((address - 0x00FF_FA01) >> 1), value); return; }
         if (address == 0x00FF_FC00) { _ikbd.Write(0, value); return; }
         if (address == 0x00FF_FC02) { _ikbd.Write(1, value); return; }
@@ -108,7 +121,7 @@ public sealed class AtariStBus : IM68kBus, IDevice, IAudioStreamAvailability
         if (address is >= 0x00FF_8800 and <= 0x00FF_88FF)
         {
             byte data = (byte)(value >> 8);
-            if ((address & 2) == 0) _ym.Out(0, data); else _ym.WriteRegister(_ym.SelectedRegister, data);
+            if ((address & 2) == 0) _ym.Out(0, data); else WriteYmRegister(data);
             return;
         }
         WriteByte(address, (byte)(value >> 8), functionCode);
@@ -122,7 +135,16 @@ public sealed class AtariStBus : IM68kBus, IDevice, IAudioStreamAvailability
         return 0xFF;
     }
     public bool ConsumeBusError() { var pending = _busError; _busError = false; return pending; }
-    public void Reset() { _vectorShadow = true; _busError = false; _mfp.Reset(); _ikbd.Reset(); _midi.Reset(); _dma.Reset(); _ym.Reset(); _shifter.Reset(); }
+    public void Reset() { _vectorShadow = true; _busError = false; _mfp.Reset(); _ikbd.Reset(); _midi.Reset(); _dma.Reset(); _ym.Reset(); _printerPortAOutput = _printerPortBOutput = false; _printerStrobeHigh = true; _printerData = 0; UpdatePrinterBusy(); _shifter.Reset(); }
+    public void SetPrinterCapture(PrintCapture? capture)
+    {
+        if (ReferenceEquals(_printerCapture, capture)) return;
+        if (_printerCapture is not null) _printerCapture.Changed -= OnPrinterCaptureChanged;
+        _printerCapture = capture;
+        if (capture is not null) capture.Changed += OnPrinterCaptureChanged;
+        _printerStrobeHigh = (_ym.ReadRegister(14) & 0x20) != 0;
+        UpdatePrinterBusy();
+    }
     public void AttachCpu(Cpu68000 cpu) => _cpu = cpu;
     public void Advance(long cycles)
     {
@@ -138,8 +160,48 @@ public sealed class AtariStBus : IM68kBus, IDevice, IAudioStreamAvailability
         ArgumentNullException.ThrowIfNull(snapshot);
         _vectorShadow = snapshot.VectorShadow; _busError = snapshot.BusError;
         _ikbd.RestoreState(snapshot.Ikbd); _midi.RestoreState(snapshot.Midi); _dma.RestoreState(snapshot.Dma);
-        _shifter.RestoreState(snapshot.Shifter); _ym.RestoreState(snapshot.Ym); _mfp.RestoreState(snapshot.Mfp);
+        _shifter.RestoreState(snapshot.Shifter);
+        _restoring = true;
+        _ym.RestoreState(snapshot.Ym);
+        _printerPortAOutput = (_ym.ReadRegister(7) & 0x40) != 0;
+        _printerPortBOutput = (_ym.ReadRegister(7) & 0x80) != 0;
+        _printerStrobeHigh = (_ym.ReadRegister(14) & 0x20) != 0;
+        _printerData = _ym.ReadRegister(15);
+        _restoring = false;
+        _mfp.RestoreState(snapshot.Mfp);
+        UpdatePrinterBusy();
         _cpu?.SetInterruptLevel(InterruptLevel);
+    }
+
+    private void WriteYmRegister(byte value)
+    {
+        if (_ym.SelectedRegister == 7)
+        {
+            _printerPortAOutput = (value & 0x40) != 0;
+            _printerPortBOutput = (value & 0x80) != 0;
+            _printerStrobeHigh = (_ym.ReadRegister(14) & 0x20) != 0;
+            _configuringPsgDirections = true;
+        }
+        try { _ym.WriteRegister(_ym.SelectedRegister, value); }
+        finally { _configuringPsgDirections = false; }
+    }
+
+    private void OnPsgPortAOutput(byte value)
+    {
+        bool strobeHigh = (value & 0x20) != 0;
+        if (!_restoring && !_configuringPsgDirections && _printerCapture is not null && _printerPortAOutput && _printerPortBOutput && _printerStrobeHigh && !strobeHigh)
+            _printerCapture.Add(_printerData);
+        _printerStrobeHigh = strobeHigh;
+    }
+
+    private void OnPsgPortBOutput(byte value) => _printerData = value;
+
+    private void OnPrinterCaptureChanged() => UpdatePrinterBusy();
+
+    private void UpdatePrinterBusy()
+    {
+        byte gpip = _mfp.GpipInput;
+        _mfp.GpipInput = PrinterBusy ? (byte)(gpip | 1) : (byte)(gpip & 0xFE);
     }
 
     private byte ReadRamByte(uint address) => address < _ram.Length ? _ram[address] : (byte)0xFF;

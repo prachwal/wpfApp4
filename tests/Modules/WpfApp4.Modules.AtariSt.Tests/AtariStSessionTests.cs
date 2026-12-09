@@ -2,8 +2,12 @@ using System.IO;
 using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
+using System.Windows.Input;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Chips;
+using WpfApp4.Emu.Abstractions.Serial;
+using WpfApp4.Emu.Machines.AtariSt;
 using WpfApp4.Modules.AtariSt;
 using WpfApp4.Modules.AtariSt.Services;
 using WpfApp4.Services;
@@ -52,6 +56,43 @@ public sealed class AtariStSessionTests
             Assert.Null(first.MountedDiskPath);
             Assert.Equal(80 * 2 * 9 * 512, new FileInfo(path).Length);
             Assert.True(second.InsertDisk(path));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void AcsiMediaUsesSeparateExclusiveSlotAndOlderStatesRestoreWithoutIt()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"atarist-{Guid.NewGuid():N}.img");
+        File.WriteAllBytes(path, new byte[512 * 4]);
+        try
+        {
+            using AtariStEmulatorSession first = new(new StubLocalization(), _ => null);
+            using AtariStEmulatorSession second = new(new StubLocalization(), _ => null);
+            byte[] oldState = first.SaveState();
+            using (JsonDocument document = JsonDocument.Parse(oldState))
+            {
+                Dictionary<string, JsonElement> properties = document.RootElement.EnumerateObject().Where(p => p.Name != "AcsiPath" && p.Name != "AcsiWritable").ToDictionary(p => p.Name, p => p.Value.Clone());
+                first.LoadState(JsonSerializer.SerializeToUtf8Bytes(properties));
+            }
+            Assert.True(first.InsertAcsiDisk(path));
+            Assert.Contains(first.MediaInUse, media => media.Slot == "acsi-0" && media.Writable);
+            Assert.False(second.InsertAcsiDisk(path));
+            var acsiField = typeof(AtariStEmulatorSession).GetField("_acsiDisk", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            AtariStAcsiDiskImage mounted = (AtariStAcsiDiskImage)acsiField.GetValue(first)!;
+            Assert.True(mounted.TryWriteSector(0, Enumerable.Repeat((byte)0x22, 512).ToArray()));
+            byte[] state = first.SaveState();
+            byte[] originalContents;
+            using (JsonDocument saved = JsonDocument.Parse(state)) originalContents = Convert.FromBase64String(saved.RootElement.GetProperty("AcsiContents").GetString()!);
+            File.WriteAllBytes(path, Enumerable.Repeat((byte)0xCC, 512 * 4).ToArray());
+            Assert.True(first.EjectAcsiDisk());
+            first.LoadState(state);
+            Assert.Contains(first.MediaInUse, media => media.Slot == "acsi-0");
+            using (JsonDocument restored = JsonDocument.Parse(first.SaveState()))
+                Assert.Equal(originalContents, Convert.FromBase64String(restored.RootElement.GetProperty("AcsiContents").GetString()!));
+            Assert.True(first.EjectAcsiDisk());
+            Assert.Contains(".conflict-", first.LastError);
+            Assert.True(first.EjectAcsiDisk());
         }
         finally { File.Delete(path); }
     }
@@ -108,6 +149,91 @@ public sealed class AtariStSessionTests
         Assert.Equal(
             new byte[] { 0xF8, 1, 2, 0xF8, 1, 0, 0xFA, 0, 0, 0xFB, 0, 0, 0xF8, 0, 0 },
             ReadIkbdQueue(session));
+    }
+
+    [Fact]
+    public void MfpSerialPortUsesTimerDForFramesAndMapsAtariHandshakeLines()
+    {
+        Mfp68901 mfp = new();
+        mfp.Write(0x12, 2);
+        mfp.Write(0x0E, 1);
+        mfp.Write(0x14, 0x88); // 9600 baud, asynchronous 8N1.
+        mfp.Write(0x15, 1);
+        mfp.Write(0x16, 1);
+        byte psgPortA = 0xE7; // Active-low RTS and DTR.
+        using AtariStSerialPort port = new();
+        port.Bind(mfp, () => psgPortA);
+        port.FarSettings = new SerialLineSettings(9600);
+        port.SetDeviceLines(new SerialDeviceLines(true, true, true, true));
+        Assert.Equal(0x00, mfp.GpipInput & 0x46); // DCD/CTS/RI asserted low.
+        Assert.Equal(new SerialControlLines(true, true), port.ComputerLines);
+
+        SerialByte? fromComputer = null;
+        port.FarReceived += value => fromComputer = value;
+        Assert.True(port.TrySendToComputer(0x41));
+        mfp.Write(0x17, 0x42);
+        mfp.Advance(10_000);
+
+        Assert.Equal(0x41, mfp.Read(0x17)); // Incoming bytes complete on Timer D baud clocks.
+        Assert.Equal(new SerialByte(0x42, false, false), fromComputer);
+        port.WirePlug = true;
+        mfp.Write(0x17, 0x52);
+        mfp.Advance(20_000);
+        Assert.Equal(0x52, mfp.Read(0x17)); // The panel's loopback wire returns TX through the USART RX frame path.
+        port.SetDeviceLines(null);
+        Assert.Equal(0x46, mfp.GpipInput & 0x46); // Open pins are inactive high.
+    }
+
+    [Fact]
+    public void MfpSerialPortReportsParityMismatchAfterTheReceivedCharacterTime()
+    {
+        Mfp68901 mfp = new();
+        mfp.Write(0x12, 2);
+        mfp.Write(0x0E, 1);
+        mfp.Write(0x14, 0xAE); // asynchronous 7E1, USART clock /16.
+        mfp.Write(0x15, 1);
+        using AtariStSerialPort port = new();
+        port.Bind(mfp, () => 0xFF);
+        port.FarSettings = new SerialLineSettings(9600, 7, SerialParity.Odd, 1);
+
+        Assert.True(port.TrySendToComputer(0x41));
+        mfp.Advance(7_000);
+
+        Assert.Equal(0, mfp.Read(0x15) & 0xA0); // Character has not completed yet.
+        mfp.Advance(2_000);
+        Assert.Equal(0x41, mfp.Read(0x17));
+        Assert.Equal(0x20, mfp.Read(0x15) & 0x20); // Wrong parity is latched in RSR.
+    }
+
+    [Fact]
+    public void KeyboardMapCoversLettersDigitsFunctionKeysAndEveryMappedSpecialKey()
+    {
+        foreach (Key key in Enumerable.Range((int)Key.A, (int)Key.Z - (int)Key.A + 1)
+                     .Concat(Enumerable.Range((int)Key.D0, 10))
+                     .Concat(Enumerable.Range((int)Key.NumPad0, 10))
+                     .Concat(Enumerable.Range((int)Key.F1, 10))
+                     .Select(value => (Key)value))
+            Assert.True(AtariStKeyboardMap.TryGetScancode(key, out _), $"{key} is missing from the Atari keyboard map.");
+
+        Key[] specialKeys =
+        [
+            Key.Escape, Key.Back, Key.Tab, Key.Enter, Key.Return, Key.LeftCtrl, Key.RightCtrl, Key.LeftShift, Key.RightShift,
+            Key.LeftAlt, Key.RightAlt, Key.CapsLock, Key.Space, Key.Home, Key.Clear, Key.Up, Key.Left, Key.Right, Key.Down,
+            Key.Insert, Key.Delete, Key.Help, Key.OemTilde, Key.OemMinus, Key.OemPlus, Key.OemPipe,
+            Key.OemOpenBrackets, Key.OemCloseBrackets, Key.OemSemicolon, Key.OemQuotes, Key.OemComma, Key.OemPeriod,
+            Key.OemQuestion, Key.Multiply, Key.Add, Key.Subtract, Key.Divide, Key.Decimal
+        ];
+        foreach (Key key in specialKeys)
+            Assert.True(AtariStKeyboardMap.TryGetScancode(key, out _), $"{key} is missing from the Atari keyboard map.");
+
+        Assert.True(AtariStKeyboardMap.TryGetScancode(Key.A, out byte a));
+        Assert.Equal(0x1E, a);
+        Assert.True(AtariStKeyboardMap.TryGetScancode(Key.OemQuestion, out byte slash));
+        Assert.Equal(0x35, slash);
+        Assert.True(AtariStKeyboardMap.TryGetScancode(Key.NumPad9, out byte keypad9));
+        Assert.Equal(0x69, keypad9);
+        Assert.True(AtariStKeyboardMap.TryGetScancode(Key.F10, out byte f10));
+        Assert.Equal(0x44, f10);
     }
 
     [Fact]

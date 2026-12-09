@@ -1,4 +1,5 @@
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Chips;
 using WpfApp4.Emu.Cpu.M68000;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Machines.AtariSt;
@@ -47,6 +48,49 @@ public sealed class AtariStHardwareTests
     }
 
     [Fact]
+    public void IkbdCommandParametersDoNotConsumeFollowingCommands()
+    {
+        AtariStIkbd ikbd = new(new Mfp68901());
+        SendIkbd(ikbd, 0x07, 0x03); // mouse button actions has one parameter
+        SendIkbd(ikbd, 0x09, 0x01, 0x40, 0x00, 0xC8); // absolute mouse mode has four parameters
+        SendIkbd(ikbd, 0x16);
+        Assert.Equal([0xFD, 0, 0], ReadIkbd(ikbd, 3));
+
+        SendIkbd(ikbd, 0x55); // unknown commands are ignored without a parameter tail
+        SendIkbd(ikbd, 0x16);
+        Assert.Equal([0xFD, 0, 0], ReadIkbd(ikbd, 3));
+    }
+
+    [Fact]
+    public void IkbdClockUsesBcdAndAdvancesFromMachineCycles()
+    {
+        AtariStIkbd ikbd = new(new Mfp68901(), clockHz: 1_000_000);
+        SendIkbd(ikbd, 0x1B, 0x25, 0x12, 0x31, 0x23, 0x59, 0x59);
+        ikbd.Advance(1_000_000);
+        SendIkbd(ikbd, 0x1C);
+        Assert.Equal([0xFC, 0x26, 0x01, 0x01, 0x00, 0x00, 0x00], ReadIkbd(ikbd, 7));
+        AtariStIkbd restored = new(new Mfp68901(), clockHz: 1_000_000);
+        restored.RestoreState(ikbd.CaptureState());
+        SendIkbd(restored, 0x1C);
+        Assert.Equal([0xFC, 0x26, 0x01, 0x01, 0x00, 0x00, 0x00], ReadIkbd(restored, 7));
+    }
+
+    [Fact]
+    public void IkbdJoystickEventAndInterrogationModesMatchPackets()
+    {
+        AtariStIkbd ikbd = new(new Mfp68901());
+        SendIkbd(ikbd, 0x14);
+        ikbd.SetJoystick(0, JoystickButtons.Up | JoystickButtons.Fire);
+        Assert.Equal([0xFE, 0, 0x81], ReadIkbd(ikbd, 3));
+
+        SendIkbd(ikbd, 0x15);
+        ikbd.SetJoystick(1, JoystickButtons.Left);
+        Assert.Empty(ikbd.CaptureState().Receive);
+        SendIkbd(ikbd, 0x16);
+        Assert.Equal([0xFD, 0x81, 0x04], ReadIkbd(ikbd, 3));
+    }
+
+    [Fact]
     public void YmAndAciaRegistersDecodeEvenBusLanesSeparately()
     {
         var (bus, _, _, _, _, _) = Create();
@@ -59,6 +103,28 @@ public sealed class AtariStHardwareTests
         bus.WriteByte(0xFFFC03, 0x01, M68kFunctionCode.SupervisorData);
         Assert.Equal(0x02, bus.ReadByte(0xFFFC04, M68kFunctionCode.SupervisorData));
         Assert.Equal(0xFF, bus.ReadByte(0xFFFC05, M68kFunctionCode.SupervisorData));
+    }
+
+    [Fact]
+    public void CentronicsCapturesBytesOnFallingStrobeAndBusyFillsGpip0()
+    {
+        var (bus, _, mfp, _, _, _) = Create();
+        WpfApp4.Emu.Devices.Printers.PrintCapture capture = new(maxBytes: 1);
+        bus.SetPrinterCapture(capture);
+        Assert.Equal(0, mfp.GpipInput & 1); // attached idle printer is not busy
+        WriteYm(bus, 7, 0xC0); // both PSG ports are outputs
+        WriteYm(bus, 14, 0x20); // idle strobe high
+        WriteYm(bus, 15, 0x41);
+        WriteYm(bus, 14, 0x00); // falling edge captures one byte
+        Assert.Equal([0x41], capture.ToArray());
+        Assert.Equal(0, mfp.GpipInput & 1);
+
+        WriteYm(bus, 14, 0x20);
+        WriteYm(bus, 15, 0x42);
+        WriteYm(bus, 14, 0x00);
+        Assert.True(capture.Overflowed);
+        Assert.NotEqual(0, mfp.GpipInput & 1); // active-high BUSY
+        Assert.Equal([0x41], capture.ToArray());
     }
 
     [Fact]
@@ -110,8 +176,8 @@ public sealed class AtariStHardwareTests
     {
         var mfp = new Mfp68901();
         mfp.Write(0x0B, 0x40);
-        mfp.Write(4, 0x20); // enable source 5, timer C
-        mfp.Write(10, 0x20); // unmask source 5
+        mfp.Write(3, 0x20); // enable source 5, timer C, in IERA
+        mfp.Write(9, 0x20); // unmask source 5 in IMRA
         mfp.Write(0x11, 0xC0); // timer C data: 64 prescale × 192 = 200 Hz
         mfp.Write(0x0E, 0x50); // timer C prescale 64
         mfp.Advance(8_021_247 / 200 + 1);
@@ -127,14 +193,14 @@ public sealed class AtariStHardwareTests
         var mfp = new Mfp68901();
         mfp.Write(0x0B, vectorRegister);
         mfp.Write(1, 0x00); // falling edge on GPIP4/5
-        mfp.Write(4, 0xC0); // enable interrupt sources 6 and 7
-        mfp.Write(10, 0xC0); // unmask both
+        mfp.Write(3, 0xC0); // enable interrupt sources 6 and 7 in IERA
+        mfp.Write(9, 0xC0); // unmask both in IMRA
         mfp.GpipInput = 0xCF;
         Assert.Equal(first, mfp.Acknowledge());
         if (vectorRegister == 0x40)
         {
             Assert.Equal(0xFF, mfp.Acknowledge());
-            mfp.Write(8, 0x00); // software EOI clears in-service source 7
+            mfp.Write(7, 0x00); // software EOI clears in-service source 7 in ISRA
         }
         Assert.Equal(second, mfp.Acknowledge());
     }
@@ -321,6 +387,75 @@ public sealed class AtariStHardwareTests
     }
 
     [Fact]
+    public void AcsiReadWriteRequestSenseAndIcdReadCapacityUseDmaAndSnapshots()
+    {
+        byte[] ram = new byte[1024 * 1024];
+        byte[] imageBytes = new byte[512 * 4];
+        Array.Fill(imageBytes, (byte)0x5A, 0, 512);
+        AtariStAcsiDiskImage image = AtariStAcsiDiskImage.Parse(imageBytes, writable: true);
+        AtariStDmaFdc dma = new();
+        dma.AttachRam(address => ram[address], (address, value) => ram[address] = value);
+        dma.InsertAcsi(image);
+
+        void SetAddress(uint address) { dma.WriteByte(0xFF8609, (byte)(address >> 16)); dma.WriteByte(0xFF860B, (byte)(address >> 8)); dma.WriteByte(0xFF860D, (byte)address); }
+        void SetCount(byte count) { dma.WriteWord(0xFF8606, 0x98); dma.WriteWord(0xFF8604, count); }
+        void Send6(params byte[] command)
+        {
+            dma.WriteWord(0xFF8606, 0x88); dma.WriteWord(0xFF8604, command[0]);
+            dma.WriteWord(0xFF8606, 0x89);
+            foreach (byte value in command.Skip(1)) dma.WriteWord(0xFF8604, value);
+        }
+        void SendIcd(params byte[] cdb)
+        {
+            dma.WriteWord(0xFF8606, 0x88); dma.WriteWord(0xFF8604, 0x1F);
+            dma.WriteWord(0xFF8606, 0x89);
+            foreach (byte value in cdb) dma.WriteWord(0xFF8604, value);
+        }
+
+        SetAddress(0x2000); SetCount(1); Send6(0x08, 0, 0, 0, 1, 0);
+        Assert.Equal(0x5A, ram[0x2000]); Assert.Equal(0x00, dma.ReadByte(0xFF8605));
+
+        Array.Fill(ram, (byte)0xA6, 0x2200, 512);
+        SetAddress(0x2200); SetCount(1); Send6(0x0A, 0, 0, 2, 1, 0);
+        Assert.Equal(0xA6, image.CopyContents()[1024]);
+
+        SetAddress(0x2400); SetCount(1); Send6(0x08, 0, 0, 0x7F, 1, 0);
+        Assert.Equal(0x02, dma.ReadByte(0xFF8605));
+        Assert.Equal(1, dma.Status & 1); // CHECK CONDITION is not a DMA bus error.
+        SetAddress(0x2600); SetCount(1); Send6(0x03, 0, 0, 0, 18, 0);
+        Assert.Equal(5, ram[0x2602]); Assert.Equal(0x21, ram[0x2600 + 12]);
+
+        AtariStDmaSnapshot snapshot = dma.CaptureState();
+        SetAddress(0x2800); SetCount(1);
+        SendIcd(0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        Assert.Equal(3, ram[0x2803]); Assert.Equal(0, ram[0x2804]); Assert.Equal(2, ram[0x2806]);
+        Assert.Equal(0, dma.ReadByte(0xFF8605));
+        AtariStDmaFdc restored = new();
+        restored.RestoreState(snapshot);
+        Assert.NotNull(restored.CaptureState().Acsi);
+    }
+
+    [Fact]
+    public void AcsiNoTargetDoesNotRespondAndReadOnlyWriteReturnsCheckCondition()
+    {
+        AtariStDmaFdc dma = new();
+        byte[] ram = new byte[4096];
+        dma.AttachRam(address => ram[address], (address, value) => ram[address] = value);
+        dma.WriteWord(0xFF8606, 0x88); dma.WriteWord(0xFF8604, 0x00);
+        dma.WriteWord(0xFF8606, 0x89);
+        foreach (byte value in new byte[] { 0, 0, 0, 0, 0 }) dma.WriteWord(0xFF8604, value);
+        Assert.Equal(0xFF, dma.ReadByte(0xFF8605));
+
+        dma.InsertAcsi(AtariStAcsiDiskImage.Parse(new byte[512], writable: false));
+        dma.WriteByte(0xFF8609, 0); dma.WriteByte(0xFF860B, 0); dma.WriteByte(0xFF860D, 0);
+        dma.WriteWord(0xFF8606, 0x98); dma.WriteWord(0xFF8604, 1);
+        dma.WriteWord(0xFF8606, 0x88); dma.WriteWord(0xFF8604, 0x0A);
+        dma.WriteWord(0xFF8606, 0x89);
+        foreach (byte value in new byte[] { 0, 0, 0, 1, 0 }) dma.WriteWord(0xFF8604, value);
+        Assert.Equal(0x02, dma.ReadByte(0xFF8605));
+    }
+
+    [Fact]
     public void StoppedCpuAdvancesDevicesAndWakesForMfpVector()
     {
         var rom = new byte[AtariStProfile.TosRomBytes];
@@ -339,7 +474,7 @@ public sealed class AtariStHardwareTests
         Assert.Equal(8, idle.CyclesExecuted);
         Assert.Equal(12, machine.Machine.TotalCpuCycles);
         machine.Mfp.Write(0x0B, 0x40);
-        machine.Mfp.Write(1, 0x00); machine.Mfp.Write(4, 0x80); machine.Mfp.Write(10, 0x80);
+        machine.Mfp.Write(1, 0x00); machine.Mfp.Write(3, 0x80); machine.Mfp.Write(9, 0x80);
         machine.Mfp.GpipInput = 0xDF; // GPIP5 falling edge -> MFP source 7
         bus.Advance(4);
         machine.Machine.Run(44, CancellationToken.None);
@@ -369,6 +504,24 @@ public sealed class AtariStHardwareTests
         machine.Mfp.RestoreState(state);
         machine.Mfp.Advance(1024);
         Assert.Equal(expected, machine.Mfp.CaptureState());
+    }
+
+    private static void SendIkbd(AtariStIkbd ikbd, params byte[] bytes)
+    {
+        foreach (byte value in bytes) ikbd.Write(1, value);
+    }
+
+    private static byte[] ReadIkbd(AtariStIkbd ikbd, int count)
+    {
+        byte[] bytes = new byte[count];
+        for (int i = 0; i < count; i++) bytes[i] = ikbd.Read(1);
+        return bytes;
+    }
+
+    private static void WriteYm(AtariStBus bus, byte register, byte value)
+    {
+        bus.WriteByte(0x00FF8800, register, M68kFunctionCode.SupervisorData);
+        bus.WriteByte(0x00FF8802, value, M68kFunctionCode.SupervisorData);
     }
 
     private static (AtariStBus Bus, AtariStShifter Shifter, Mfp68901 Mfp, AtariStIkbd Ikbd, AtariStDmaFdc Dma, byte[] Rom) Create()
