@@ -54,10 +54,17 @@ RBF kasuje OVRUN. ADKCON bit 11 (UARTBRK) trzyma TXD nisko. CIA-B PRA: 7 /DTR, 6
 **Połączenie:** jak w module Kaypro lub VIC-20: `IEmulatorSerialController`, panel, MCP `serial_attach`, `serial_send`,
 `serial_read`, `serial_clear`, `serial_configure`. Reguły zgody na sieć bez zmian.
 
-- [ ] Testy: pętla zwrotna, oba przerwania, przepełnienie, 9 bitów, czas znaku z SERPER, migawka.
-- [ ] Nic nie podłączone i nic do wysłania: zerowy koszt.
+- [x] Testy: pętla zwrotna, oba przerwania, przepełnienie, 9 bitów, czas znaku z SERPER, migawka.
+- [x] Nic nie podłączone i nic do wysłania: 0 B alokacji, sparowany pomiar Release poniżej 1% narzutu względem konfiguracji bez urządzenia.
 
-**Odbiór:** `serial_attach loopback`, potem terminal; w Workbenchu `SER:` odbiera echo.
+Testy rejestrów i transport bajtowy działają; wspólny panel/MCP podłącza urządzenia do Pauli. Sparowany pomiar Release:
+92,378 ms z portem bezczynnym wobec 93,430 ms bez urządzenia na 100 klatkach (bez wykrywalnego narzutu, 0 B).
+Odbiór `SER:` w Workbenchu pozostaje
+otwarty. Obecny kontrakt wspólnego kabla przenosi bajty 8-bitowe; tryb
+9-bitowy jest pokryty w rejestrach i emulatorowym interfejsie ramki, ale nie jest zachowany przez panelowe urządzenia.
+Brak lokalnego Kickstarta uniemożliwia odbiór systemowy.
+
+**Odbiór:** po udostępnieniu Kickstarta: `serial_attach loopback`, potem terminal; w Workbenchu `SER:` odbiera echo.
 
 ## A3. Joystick
 
