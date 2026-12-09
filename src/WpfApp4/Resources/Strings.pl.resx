@@ -3074,7 +3074,7 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Amiga_FirmwareHeader" xml:space="preserve"><value>Lokalny ROM Kickstart</value></data>
   <data name="Amiga_RomReady" xml:space="preserve"><value>Lokalny ROM Kickstart został wczytany.</value></data>
   <data name="Amiga_RomMissing" xml:space="preserve"><value>Nie znaleziono ROM-u w roms/amiga. Uruchamianie kodu gościa jest wyłączone.</value></data>
-  <data name="Amiga_Limitations" xml:space="preserve"><value>Bazowy PAL OCS: blitter bez arbitrażu slotów DMA; stacje DF0 i DF1 (.adf); sprity i kolizje bez slotów DMA; bez audio Pauli, joysticka i trybów ECS. Przewijanie, okna obrazu, podwójna warstwa, HAM, EHB, przeplot, sprity i kolizje są rysowane. Timing rastra jest liczony liniami. Klawisze Amiga: PageUp i PageDown, Help: Insert. Reset: Ctrl i oba klawisze Amiga.</value></data>
+  <data name="Amiga_Limitations" xml:space="preserve"><value>Bazowy PAL OCS: brak ECS; blitter i DMA sprite&apos;ów nie mają arbitrażu slotów DMA. Napędy DF0 i DF1 używają obrazów .adf. Audio Pauli i cyfrowe joysticki są obsługiwane. Sprite&apos;y są rysowane, a kolizje wykrywane z dokładnością do linii, bez dokładnego timingu cyklowego. Klawisze Amiga: PageUp i PageDown, Help: Insert. Reset: Ctrl i oba klawisze Amiga.</value></data>
   <data name="Amiga_ProfileA500_512K" xml:space="preserve"><value>A500 PAL OCS (512 KiB Chip RAM)</value></data>
   <data name="Amiga_ProfileA500_1M" xml:space="preserve"><value>A500 PAL OCS (512 KiB Chip + 512 KiB Slow RAM)</value></data>
   <data name="Amiga_MediaHeader" xml:space="preserve"><value>Dyskietki</value></data>
