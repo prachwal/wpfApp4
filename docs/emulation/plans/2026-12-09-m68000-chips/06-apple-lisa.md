@@ -19,8 +19,9 @@ Mikrokontroler COPS421 po drugiej stronie VIA klawiatury (HLE, bez emulacji jego
 
 - [x] Wstępna tabela zachowań z dokumentacji: reset/identyfikator, bajt zdarzenia klawisza, polecenie i pakiet myszy, format odpowiedzi zegara; szczegóły w [opisie Apple Lisa](../../apple-lisa.md#cops-input-protocol-source-findings).
 - [ ] Tabela przebiegów pinów VIA i kolejności odpowiedzi potwierdzona przed HLE. Manual i listing boot ROM-u potwierdzają software-visible kontrakt: reset przez ORB0 na 12 ms, CRDY na PB6, komendy portem A/no-handshake, gotowość danych przez CA1/IFR bit 1 i odczyt ORA; osobno keyboard SYNC ~20 μs, ACK i dwa półbajty. Nadal trzeba potwierdzić elektryczne przejścia klawiatury aż do VIA oraz pokryć je testami rejestrów. Szczegóły i źródła: [opis COPS](../../apple-lisa.md#cops-input-protocol-source-findings).
-- [ ] Testy na poziomie rejestrów VIA: reset i identyfikator klawiatury, klawisz, ruch myszy, zegar, przerwanie
-  poziomu 2.
+- [ ] Test rejestru DDRB/ORB: poziom resetu PB0 oraz odpowiedź startowa COPS po resecie.
+- [x] Test mapowania VIA i kontraktu danych: latch portu A przez CA1, IFR bit 1, odczyt ORA oraz CPU autovector level 2 ($68), bez ROM-u.
+- [ ] Testy pakietu myszy, zegara COPS i kolejek klawiatury.
 - [ ] Moduł: klawiatura, `send_text`, `IHostMouseSink`.
 - [ ] **Odbiór (wymaga ROM-u):** test startowy przechodzi do menu wyboru dysku.
 
