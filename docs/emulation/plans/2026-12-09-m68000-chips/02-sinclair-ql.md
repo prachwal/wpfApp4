@@ -21,16 +21,13 @@ QDOS wysyła jeden bit na zapis do `$18003` i odczytuje odpowiedź z `$18020`. D
   odbiera ten sam bit.
 - [x] Tabela komend i źródła w dokumentacji IPC.
 - [x] Testy poleceń 1, 8 i 9 bit po bicie oraz odtwarzanie stanu w połowie wymiany.
-- [x] Oryginalna procedura IPC ROM-u odczytuje status kolejki i kod F1 `$39`. To potwierdza kod odbierany
-  przez IPC; warstwa hosta nie może wpisywać bajtu `$39` przez `TypeText`, bo w kolejce znaków oznacza on ASCII `9`.
-- [ ] Test z ROM-em: F1 przechodzi do SuperBASIC, wpisane `PRINT 2+2` pokazuje 4 (porównaj obraz).
+- [x] Oryginalna procedura IPC ROM-u JS odczytuje status kolejki i rekord sprzętowy F1 `$39`. Cyfra `9` ma kod IPC
+  `$10`. Rekordy 8049 i znaki zwracane przez QDOS opisano w [opisie IPC](../../sinclair-ql.md#ipc-i-rtc).
+- [x] ROM JS: matryca KEYROW F1 (`row 0`, `bit 1`) generuje rekord IPC `$39`, który QDOS pobiera w zwykłym cyklu.
 
-**Odbiór otwarty.** W bieżącej kompilacji Release przez wbudowany MCP uruchomiono QL z lokalnym ROM-em JS, a następnie
-Minerva. Po 5 s przy prędkości bez limitu obraz obu ROM-ów pozostał pusty (czarny z niebieskim pasem), bez ekranu
-SuperBASIC. Na Minerva F1 wysłano do sfokusowanego ekranu QL; późniejsze wpisanie `PRINT 2+2` znak po znaku z odstępem
-500 ms wywołało powtarzające się komunikaty `bad line` i `syntax error`, bez wyniku `4`. CPU wykonywał kod ROM-u
-(PC `$0830` po próbie), ale test nie rozstrzyga jeszcze, czy przyczyną jest niezgodność IPC/klawiatury, renderera,
-czy dalsze zachowanie ROM-u. Nie oznaczać startu QDOS jako zaliczonego.
+**Odbiór otwarty.** Testy komendy 8 sprawdzają flagę przytrzymania, modyfikatory, raport utraty danych po
+zapełnieniu bufora i przywrócenie migawki po odczycie części rekordu. Osobny odbiór startu i wejścia znaków
+w aplikacji wymaga próby na ROM-ach JS i Minerva w trybie realtime.
 
 ## Q2. Przerwania ZX8302
 
@@ -90,10 +87,15 @@ matrycę klawiatury. **[ZE ŹRÓDŁA]** tabela matrycy.
 
 - [x] **[ZE ŹRÓDEŁ]** tabela 8×8 i modyfikatory: [QL New User Guide, rozdział 5](https://sinclairql.speccy.org/djw/mags/qluserworld/QL%20New%20User%20Guide.pdf#page=70); CTL1/CTL2: [QL User Guide, joystick](https://sinclairql.speccy.org/archivo/docs/sys/QL_UsersGuide.pdf#page=218).
 - [x] Test mapowania klawiszy, równoczesnych styków i joysticków; IPC command 9 odczytuje połączoną matrycę. Testy core i modułu przechodzą.
-- [x] Test modułu: F1 ustawia fizyczny styk matrycy bez dopisywania ASCII `9` do kolejki IPC; keyup zwalnia styk.
+- [x] Test modułu: F1 ustawia fizyczny styk i zapisuje kod IPC `$39` tylko raz na keydown. Tekstowe `9` daje
+  kod `$10`. Testy obejmują zwolnienie styków po utracie fokusu, akord z Shift, sekwencję od `TypeText` oraz
+  wznowienie wpisywania po odtworzeniu migawki.
 - [x] `FirmwareStatus` odświeża się po zmianie profilu; test przejścia z ROM-u JS do profilu bez dostępnego ROM-u.
-- [ ] Odbiór ROM/runtime: F1 z hosta przechodzi do SuperBASIC, a wpisanie `PRINT 2+2` daje wynik 4. Próba w Release/MCP
-  na Minerva: F1 nie uruchomiło SuperBASIC, a wpisywany tekst wywołał `bad line`/`syntax error`; kryterium niezaliczone.
+- [x] Release/MCP runtime na lokalnej Minervie, po automatycznym starcie w realtime: `TypeText("PRINT 2+2\r")`
+  wyświetla wynik `4`. Host F1 wysłano też do sfokusowanego ekranu podczas menu startowego; Minerva używa F1/F2
+  do wyboru trybu monitora/TV, nie do wejścia do SuperBASIC.
+- [ ] Osobny odczyt fizycznego F1 przez `INKEY$` (`$E8`) w runtime pozostaje niepotwierdzony; warstwy matrycy,
+  rekord IPC `$39` i odbiór rekordu przez ROM JS są sprawdzone testem.
 
 ## Q6. Porty SER1 i SER2
 
