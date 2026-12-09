@@ -2,6 +2,7 @@ using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Cpu.M68000;
 using WpfApp4.Emu.Devices.Via6522;
 using WpfApp4.Emu.Runtime;
+using WpfApp4.Emu.Abstractions.Chips;
 
 namespace WpfApp4.Emu.Machines.Macintosh;
 
@@ -13,11 +14,12 @@ public sealed class MacintoshMachine : IMachineFrameDisplay
     private long _frameCycles;
     private readonly MacViaClock _viaClock;
 
-    private MacintoshMachine(Machine machine, MacintoshBus bus, Via6522 via, MacViaClock viaClock, MacVideoAudio videoAudio)
-    { Machine = machine; Bus = bus; Via = via; _viaClock = viaClock; VideoAudio = videoAudio; }
+    private MacintoshMachine(Machine machine, MacintoshBus bus, Via6522 via, Scc8530 scc, MacViaClock viaClock, MacVideoAudio videoAudio)
+    { Machine = machine; Bus = bus; Via = via; Scc = scc; _viaClock = viaClock; VideoAudio = videoAudio; }
     public Machine Machine { get; }
     public MacintoshBus Bus { get; }
     public Via6522 Via { get; }
+    public Scc8530 Scc { get; }
     public MacVideoAudio VideoAudio { get; }
     public long FrameVersion => _frameVersion;
     public ReadOnlySpan<byte> TextCells => ReadOnlySpan<byte>.Empty;
@@ -31,12 +33,13 @@ public sealed class MacintoshMachine : IMachineFrameDisplay
         ArgumentNullException.ThrowIfNull(rom);
         if (rom.Length != profile.RomBytes) throw new ArgumentException("ROM length does not match Macintosh profile.", nameof(rom));
         Via6522 via = new();
-        MacintoshBus bus = new(rom, profile.RamBytes, via);
+        Scc8530 scc = new();
+        MacintoshBus bus = new(rom, profile.RamBytes, via, scc);
         Cpu68000 cpu = new(bus);
         MacViaClock viaClock = new(via, bus);
         bus.AttachCpu(cpu);
         Machine machine = new(cpu, bus, [viaClock], new MachineTiming(MacintoshProfile.CpuClockHz));
-        MacintoshMachine result = new(machine, bus, via, viaClock, new MacVideoAudio());
+        MacintoshMachine result = new(machine, bus, via, scc, viaClock, new MacVideoAudio());
         MacVideoAudio.Render(bus.Ram, false, result._frame);
         return result;
     }
@@ -65,13 +68,13 @@ public sealed class MacintoshMachine : IMachineFrameDisplay
     public MacintoshMachineSnapshot Capture()
     {
         (int read, int count) = VideoAudio.AudioPosition;
-        return new(Machine.Cpu.Capture(), Bus.Ram.ToArray(), Via.CaptureState(), Bus.Overlay, _frameCycles, _viaClock.CpuRemainder, (uint[])_frame.Clone(), VideoAudio.CaptureAudio(), read, count, _viaClock.Line, _viaClock.LineCycle);
+        return new(Machine.Cpu.Capture(), Bus.Ram.ToArray(), Via.CaptureState(), Bus.Overlay, _frameCycles, _viaClock.CpuRemainder, (uint[])_frame.Clone(), VideoAudio.CaptureAudio(), read, count, _viaClock.Line, _viaClock.LineCycle, Scc.Capture());
     }
     public void Restore(MacintoshMachineSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         if (snapshot.Ram.Length != Bus.Ram.Length || snapshot.Frame.Length != _frame.Length || snapshot.Audio.Length != MacVideoAudio.SamplesPerFrame) throw new ArgumentException("Invalid Macintosh snapshot.", nameof(snapshot));
-        Machine.Cpu.Restore(snapshot.Cpu); snapshot.Ram.CopyTo(Bus.Ram, 0); Via.RestoreState(snapshot.Via); _viaClock.RestoreRemainder(snapshot.ViaClockRemainder); _viaClock.RestoreRaster(snapshot.RasterLine, snapshot.RasterCycle); _frameCycles = snapshot.FrameCycles; snapshot.Frame.CopyTo(_frame, 0); VideoAudio.RestoreAudio(snapshot.Audio, snapshot.AudioRead, snapshot.AudioCount); Bus.SetOverlay(snapshot.Overlay); Bus.UpdateInterrupt();
+        Machine.Cpu.Restore(snapshot.Cpu); snapshot.Ram.CopyTo(Bus.Ram, 0); Via.RestoreState(snapshot.Via); if (snapshot.Scc is null) Scc.Reset(); else Scc.Restore(snapshot.Scc); _viaClock.RestoreRemainder(snapshot.ViaClockRemainder); _viaClock.RestoreRaster(snapshot.RasterLine, snapshot.RasterCycle); _frameCycles = snapshot.FrameCycles; snapshot.Frame.CopyTo(_frame, 0); VideoAudio.RestoreAudio(snapshot.Audio, snapshot.AudioRead, snapshot.AudioCount); Bus.SetOverlay(snapshot.Overlay); Bus.UpdateInterrupt();
     }
-    public void Reset() { Bus.Reset(); Machine.Reset(); _frameCycles = 0; }
+    public void Reset() { Bus.Reset(); Scc.Reset(); Machine.Reset(); _frameCycles = 0; }
 }

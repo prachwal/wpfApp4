@@ -1,4 +1,5 @@
 using WpfApp4.Emu.Devices.Via6522;
+using WpfApp4.Emu.Cpu.M68000;
 using WpfApp4.Emu.Machines.Macintosh;
 
 namespace WpfApp4.Emu.Machines.Macintosh.Tests;
@@ -55,6 +56,75 @@ public sealed class MacintoshHardwareTests
         Assert.True(bus.Overlay);
         bus.Write(MacintoshBus.ViaBase + 0x200, 0);
         Assert.False(bus.Overlay);
+    }
+
+    [Fact]
+    public void SccUsesMacintoshReadWriteLanesAndLevelTwoAutovector()
+    {
+        byte[] rom = new byte[64 * 1024];
+        rom[3] = 0x80;
+        rom[4] = 0x00;
+        rom[5] = 0x00;
+        rom[6] = 0x80;
+        rom[7] = 0x20;
+        rom[26 * 4 + 0] = 0x00;
+        rom[26 * 4 + 1] = 0x00;
+        rom[26 * 4 + 2] = 0x90;
+        rom[26 * 4 + 3] = 0x00;
+        MacintoshMachine machine = MacintoshMachine.Create(MacintoshProfile.All[0], rom);
+
+        Assert.Equal(0x04, machine.Bus.ReadByte(0x009F_FFF8, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData));
+        Assert.Equal(0xFF, machine.Bus.ReadByte(0x009F_FFF9, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData));
+        machine.Bus.WriteByte(0x00BF_FFFC, 0xA5, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData);
+        Assert.False(machine.Scc.Irq);
+
+        // Channel B: enable transmit interrupts and the SCC master interrupt.
+        machine.Bus.WriteByte(0x00BF_FFF9, 0x01, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData);
+        machine.Bus.WriteByte(0x00BF_FFF9, 0x02, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData);
+        machine.Bus.WriteByte(0x00BF_FFF9, 0x05, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData);
+        machine.Bus.WriteByte(0x00BF_FFF9, 0x08, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData);
+        machine.Bus.WriteByte(0x00BF_FFF9, 0x09, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData);
+        machine.Bus.WriteByte(0x00BF_FFF9, 0x08, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData);
+        ((Cpu68000)machine.Machine.Cpu).SetRegister("SR", 0x2000);
+        machine.Bus.WriteByte(0x00BF_FFFD, 0xA5, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData);
+        machine.Machine.Cpu.Step();
+        Assert.Equal(0x0000_9000u, machine.Machine.Cpu.ProgramCounter);
+    }
+
+    [Fact]
+    public void SccResetClearsStateAndMachineSnapshotRestoresIt()
+    {
+        MacintoshMachine machine = MacintoshMachine.Create(MacintoshProfile.All[0], new byte[64 * 1024]);
+        machine.Bus.WriteByte(0x00BF_FFF9, 0x01, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData);
+        machine.Bus.WriteByte(0x00BF_FFF9, 0x02, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData);
+        machine.Bus.WriteByte(0x00BF_FFF9, 0x05, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData);
+        machine.Bus.WriteByte(0x00BF_FFF9, 0x08, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData);
+        machine.Bus.WriteByte(0x00BF_FFF9, 0x09, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData);
+        machine.Bus.WriteByte(0x00BF_FFF9, 0x08, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData);
+        MacintoshMachineSnapshot snapshot = machine.Capture();
+
+        machine.Reset();
+        machine.Bus.WriteByte(0x00BF_FFFD, 0x5A, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData);
+        Assert.False(machine.Scc.Irq);
+
+        machine.Restore(snapshot);
+        machine.Bus.WriteByte(0x00BF_FFFD, 0x5A, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData);
+        Assert.True(machine.Scc.Irq);
+    }
+
+    [Fact]
+    public void SccDataRegistersSelectChannelAAndBOnEvenReadLane()
+    {
+        MacintoshMachine machine = MacintoshMachine.Create(MacintoshProfile.All[0], new byte[64 * 1024]);
+        machine.Bus.WriteByte(0x00BF_FFFB, 0x03, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData);
+        machine.Bus.WriteByte(0x00BF_FFFB, 0x01, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData);
+        machine.Bus.WriteByte(0x00BF_FFF9, 0x03, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData);
+        machine.Bus.WriteByte(0x00BF_FFF9, 0x01, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData);
+        machine.Scc.Receive(0, 0xA1);
+        machine.Scc.Receive(1, 0xB2);
+
+        Assert.Equal(0xA1, machine.Bus.ReadByte(0x009F_FFFE, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData));
+        Assert.Equal(0xB2, machine.Bus.ReadByte(0x009F_FFFC, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData));
     }
 
     [Fact]

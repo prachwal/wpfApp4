@@ -20,15 +20,17 @@ ROM-y nie są częścią repozytorium. Bez właściwego pliku emulator tworzy pu
 - Monochromatyczny framebuffer 512×342, MSB-first, czytany bezpośrednio z RAM: strona główna zaczyna się `RAM size - 0x5900`; druga `RAM size - 0xD900`, wybierana bitem 6 portu A.
 - Provider próbek audio wydobywa 370 próbek z parzystych bajtów słów RAM na klatkę. PA3 wybiera stronę (`RAM size - 0x0300` albo `RAM size - 0x5F00`), PB7 wycisza. Próbki są dostępne przez `MacVideoAudio` (`MacintoshMachine.VideoAudio` implementujący `IAudioStreamAvailability` / `IAudioStreamSource`), lecz nie są jeszcze podłączone do `Machine.AudioStreamSource`, odtwarzacza modułu ani nagrywania WAV.
 - Snapshot obejmuje CPU, RAM, VIA, resztę dzielnika `/10`, framebuffer i bufor audio.
+- SCC 8530 ma źródłowo potwierdzone mapowanie rejestrów w magistrali (`$9FFFF8` odczyt, `$BFFFF9` zapis), oba kanały,
+  autowektor poziomu 2, reset i snapshot. To tylko bazowy interfejs układu: port hosta, transport szeregowy i mysz nie są podłączone.
 - Moduł WPF używa standardowego widoku rastrowego, scoped DI, runtime controller, wyboru profilu, save states i debuggera. Debugger obejmuje przestrzeń 24-bitową.
 
 ## Ograniczenia
 
 - Klawiatura i tekst wejściowy nie są zaimplementowane; `TypeText` zwraca `false`.
-- SCC 8530, ruch myszy, IWM/stacja dyskietek i SCSI NCR 5380 nie są podłączone. Brak obsługi `.dsk`/`.img`, `emulator_media` i obrazów startowych.
+- Hostowy port szeregowy, ruch myszy, IWM/stacja dyskietek i SCSI NCR 5380 nie są podłączone. Brak obsługi `.dsk`/`.img`, `emulator_media` i obrazów startowych.
 - VIA pozostaje częściowa: PRAM i zegar sekundowy CA2 nie są zaimplementowane. Nie deklarujemy odbioru systemowego bez ROM-u.
 - Wyodrębnienie próbek RAM nie odtwarza jeszcze kompletnego zegara dźwięku / host playback. Brak host WAV.
-- Testy sprawdzają wektory resetu, alias ROM, overlay sterowany DDRA/ORA, RAM mirroring, byte lane VIA, render 1-bitowy, PB7 mute, PB6/HBlank, CA1/VBlank i snapshot. ROM boot test nie jest dostępny bez lokalnego firmware; nie deklarujemy zgodności systemowej.
+- Testy sprawdzają wektory resetu, alias ROM, overlay sterowany DDRA/ORA, RAM mirroring, byte lane VIA/SCC, render 1-bitowy, PB7 mute, PB6/HBlank, CA1/VBlank, SCC IPL2 i snapshot. ROM boot test nie jest dostępny bez lokalnego firmware; nie deklarujemy zgodności systemowej.
 
 ## Weryfikacja wydajności
 

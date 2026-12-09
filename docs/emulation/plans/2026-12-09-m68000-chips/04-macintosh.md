@@ -32,9 +32,12 @@ Odczyt od `$9FFFF8` (tylko parzyste): +0 sterowanie B, +2 sterowanie A, +4 dane 
 (tylko nieparzyste), ta sama kolejność. Mysz: ruch X = przerwanie DCD kanału A, kierunek na PB4; ruch Y = DCD kanału B,
 kierunek na PB5; przycisk PB3 (0 = wciśnięty).
 
-- [ ] Testy dekodowania adresów; sekwencja kwadraturowa dla czterech kierunków; duży ruch jest dawkowany tak, żeby
-  program zdążył obsłużyć każdy impuls.
-- [ ] Moduł: `IHostMouseSink`, kursor Windows ukryty (jak w Amidze).
+- [x] Bazowa ścieżka SCC: rejestry kanałów A/B mają źródłowo potwierdzone adresy i lane; testy bez ROM-u sprawdzają
+  odczyt/zapis, autowektor IPL2 oraz reset i snapshot.
+- [ ] Port szeregowy SCC podłączony do wspólnego `SerialPortViewModel`/panelu; obecny etap udostępnia tylko układ i
+  rejestry, bez transportu hosta.
+- [ ] Mysz: sekwencja kwadraturowa dla czterech kierunków; duży ruch jest dawkowany tak, żeby program zdążył
+  obsłużyć każdy impuls; `IHostMouseSink` i ukrywanie kursora.
 
 ## M4. Klawiatura
 

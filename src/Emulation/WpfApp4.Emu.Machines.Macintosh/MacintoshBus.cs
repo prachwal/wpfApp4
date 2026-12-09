@@ -1,6 +1,7 @@
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Cpu.M68000;
 using WpfApp4.Emu.Devices.Via6522;
+using WpfApp4.Emu.Abstractions.Chips;
 
 namespace WpfApp4.Emu.Machines.Macintosh;
 
@@ -10,19 +11,22 @@ public sealed class MacintoshBus : IM68kBus
     public const uint AddressMask = 0x00FF_FFFF;
     public const uint RomAlias = 0x0040_0000;
     public const uint ViaBase = 0x00EF_E1FE;
+    public const uint SccReadBase = 0x009F_FFF8;
+    public const uint SccWriteBase = 0x00BF_FFF9;
     private readonly byte[] _rom;
     private readonly byte[] _ram;
     private readonly Via6522 _via;
+    private readonly Scc8530 _scc;
     private bool _overlay = true;
     private Cpu68000? _cpu;
 
-    public MacintoshBus(byte[] rom, int ramBytes, Via6522 via)
+    public MacintoshBus(byte[] rom, int ramBytes, Via6522 via, Scc8530? scc = null)
     {
         ArgumentNullException.ThrowIfNull(rom);
         ArgumentNullException.ThrowIfNull(via);
         if (rom.Length is not (64 * 1024 or 128 * 1024)) throw new ArgumentException("Mac ROM must be 64 or 128 KiB.", nameof(rom));
         if (ramBytes is not (128 * 1024 or 512 * 1024 or 1024 * 1024 or 4 * 1024 * 1024)) throw new ArgumentOutOfRangeException(nameof(ramBytes));
-        _rom = rom.ToArray(); _ram = new byte[ramBytes]; _via = via;
+        _rom = rom.ToArray(); _ram = new byte[ramBytes]; _via = via; _scc = scc ?? new Scc8530();
         _via.PortAOutputChanged += UpdateOverlay;
         _via.PortAInput = 0xFF;
         Reset();
@@ -31,7 +35,7 @@ public sealed class MacintoshBus : IM68kBus
     public byte[] Ram => _ram;
     public bool Overlay => _overlay;
     internal void AttachCpu(Cpu68000 cpu) { _cpu = cpu; UpdateInterrupt(); }
-    internal void UpdateInterrupt() => _cpu?.SetInterruptLevel(_via.Irq ? 1 : 0);
+    internal void UpdateInterrupt() => _cpu?.SetInterruptLevel(_scc.Irq ? 2 : _via.Irq ? 1 : 0);
     public byte EffectivePortA => (byte)((_via.PortAOutput & _via.PortADirection) | (_via.PortAInput & ~_via.PortADirection));
     public void SetOverlay(bool enabled) => _overlay = enabled;
     public byte Read(uint address) => ReadByte(address & AddressMask, M68kFunctionCode.UserData);
@@ -40,6 +44,12 @@ public sealed class MacintoshBus : IM68kBus
     public byte ReadByte(uint address, M68kFunctionCode functionCode)
     {
         address &= AddressMask;
+        if (address is >= 0x0080_0000 and <= 0x009F_FFFF)
+        {
+            byte value = (address & 1) == 0 ? ReadScc(address & 7) : (byte)0xFF;
+            UpdateInterrupt();
+            return value;
+        }
         if (IsRomAlias(address)) return _rom[(int)((address - RomAlias) % (uint)_rom.Length)];
         if (_overlay && address < _rom.Length) return _rom[address];
         if (address < 0x0040_0000) return _ram[address % (uint)_ram.Length];
@@ -55,6 +65,12 @@ public sealed class MacintoshBus : IM68kBus
     public void WriteByte(uint address, byte value, M68kFunctionCode functionCode)
     {
         address &= AddressMask;
+        if (address is >= 0x00A0_0000 and <= 0x00BF_FFFF)
+        {
+            if ((address & 1) != 0) WriteScc((address - SccWriteBase) & 7, value);
+            UpdateInterrupt();
+            return;
+        }
         if (IsVia(address)) { if ((address & 1) == 0) _via.Write((address - ViaBase) >> 9, value); UpdateInterrupt(); return; }
         if (!_overlay && address < 0x0040_0000) _ram[address % (uint)_ram.Length] = value;
     }
@@ -67,5 +83,23 @@ public sealed class MacintoshBus : IM68kBus
 
     private static bool IsVia(uint address) => address is >= ViaBase and <= 0x00EF_FFFE && (address - ViaBase) % 0x200 == 0;
     private static bool IsRomAlias(uint address) => address >= RomAlias && address < RomAlias + 0x0010_0000;
+    private byte ReadScc(uint offset) => (offset & 7) switch
+    {
+        0 => _scc.ReadControl(1),
+        2 => _scc.ReadControl(0),
+        4 => _scc.ReadData(1),
+        6 => _scc.ReadData(0),
+        _ => 0xFF,
+    };
+    private void WriteScc(uint offset, byte value)
+    {
+        switch (offset & 7)
+        {
+            case 0: _scc.WriteControl(1, value); break;
+            case 2: _scc.WriteControl(0, value); break;
+            case 4: _scc.WriteData(1, value); break;
+            case 6: _scc.WriteData(0, value); break;
+        }
+    }
     private void UpdateOverlay(byte _) => _overlay = (EffectivePortA & 0x10) != 0;
 }
