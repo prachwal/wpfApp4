@@ -19,19 +19,27 @@ Procesor zapisuje bity komend IPC do `$18003` od najstarszego bitu (`$0C` oznacz
 
 | Komenda | Parametry | Odpowiedź |
 |---|---|---|
-| `$1` — status | 0 bitów | 8 bitów. Bit 0 sygnalizuje kolejkę klawiszy, a bit 1 żądanie dźwięku. |
-| `$8` — odczyt kolejki | 0 bitów | 4 bity licznika. Gdy zwraca jeden klawisz, następują 4 bity modyfikatorów (obecnie zero) i 8 bitów kodu klawisza. |
-| `$9` — odczyt matrycy | 4 bity numeru wiersza | 8 bitów. Jedynka oznacza wciśnięty klawisz. |
+| `$1` — status | 0 bitów | 8 bitów. Bit 0 oznacza dane lub przytrzymany klawisz, bit 1 dźwięk, bit 2 zmianę modyfikatorów przy wciśniętym klawiszu, bit 3 przytrzymanie klawisza. |
+| `$8` — odczyt kolejki | 0 bitów | 4 bity nagłówka: przytrzymanie w bicie 3 i liczba rekordów w bitach 0–2. Każdy rekord to 4 bity utraty danych/Shift/Ctrl/Alt i 8 bitów kodu pozycji klawisza. |
+| `$9` — odczyt matrycy | 4 bity, trzy dolne wybierają wiersz | 8 bitów. Jedynka oznacza wciśnięty klawisz. |
 | `$A` / `$B` — dźwięk | 64 / 0 bitów | Brak odpowiedzi. `$A` przekazuje osiem parametrów IPC; `$B` zatrzymuje głośnik. |
 | `$C` / `$D` — czułość napędu i baud | po 4 bity | Model przyjmuje parametr. |
 
-Test z ROM-em JS potwierdza konfigurację IPC przy uruchomieniu, odczyt kodu F1 `$39` przez procedurę ROM-u oraz pobranie F1 z kolejki w zwykłym cyklu pracy po bezpośrednim wstawieniu kodu przez test. W aplikacji klawisze hosta są mapowane na KEYROW; obecnie F1 nie trafia do kolejki IPC. Odbiór F1 przez QDOS w działającej aplikacji pozostaje niepotwierdzony.
+Test ROM-u JS potwierdza konfigurację IPC przy uruchomieniu i pobranie rekordu F1 z kolejki przez oryginalną procedurę ROM-u. W protokole 8049 F1 daje `$39`, a klawisz cyfry `9` daje `$10`. Kod F1 zwracany przez `INKEY$` (`$E8`) jest już wynikiem konwersji w ROM-ie. [Disasemblacja 8049, zakresy `$0228–0287` i `$0500–05FA`](https://sinclairql.net/djw/docs/disassem/ipc8049.zip), [źródła Minerva 1.98, `M/inc/ipcmd` i `M/tb/kbenc.asm`](https://sinclairql.net/djw/docs/disassem/m198src.zip).
 
 ## Klawiatura i porty CTL
 
 Wejście hosta utrzymuje styki w matrycy KEYROW 8×8 do zdarzenia key-up; kilka klawiszy może pozostać wciśniętych. Mapa
 wierszy i bitów odpowiada tabeli w [QL New User Guide, rozdział 5](https://sinclairql.speccy.org/djw/mags/qluserworld/QL%20New%20User%20Guide.pdf#page=70).
-SHIFT, CTRL i ALT są stykami w wierszu 7. IPC command 9 odczytuje połączone wiersze z klawiatury hosta i joysticków.
+Shift, Ctrl i Alt są stykami w wierszu 7. Komenda IPC 9 odczytuje połączone wiersze klawiatury i joysticków.
+Przy zmianie styków HLE rozpoznaje pojedynczą pozycję poza modyfikatorami, oblicza kod `((7 - wiersz) << 3) | bit`
+i zapisuje do kolejki z modyfikatorami. ROM obsługuje autorepeat na podstawie flagi przytrzymania.
+
+Pole wpisywania oraz MCP `emulator_control send_text` podają znaki jako naciśnięcia z angielskiej matrycy QL.
+Emulacja przeplata naciśnięcie ze zwolnieniem co klatkę i czeka na miejsce w buforze IPC. CR, LF i CRLF wpisują
+Enter. Wielkość liter zależy od stanu Caps Lock w ROM-ie. Nieobsługiwany tekst nie trafia do kolejki.
+Release runtime na lokalnej Minervie, po automatycznym starcie w realtime, wykonał `PRINT 2+2` i wyświetlił `4`.
+Bezpośredni odczyt kodu F1 przez `INKEY$` nie został jeszcze potwierdzony.
 
 CTL1 jest mapowany na kursorowe styki matrycy oraz spację jako fire. CTL2 używa F4 (góra), F2 (dół), F1 (lewo),
 F3 (prawo) i F5 (fire), zgodnie z [QL User Guide, joystick](https://sinclairql.speccy.org/archivo/docs/sys/QL_UsersGuide.pdf#page=218).
@@ -55,7 +63,7 @@ Transport QLAY zachowuje surowy obraz 255 sektorów po 686 bajtów. W trybie Mic
 ## Ograniczenia
 
 - Cpu68000 wykonuje instrukcje MC68000. Zewnętrzna szyna QL/MC68008 ma 8 bitów; model nie rozbija transferów słów/longów na bajty ani nie modeluje contention/arbitrażu ZX8301.
-- IPC jest HLE, nie emulatorem instrukcji Intel 8049. Klawiatura nie ma pełnej matrycy HID; dźwięk jest uproszczonym generatorem PCM, bez sweep/modulacji pitch i dokładnej fali 8049.
+- IPC modeluje protokół Intel 8049. Skan klawiatury używa gotowych styków hosta, bez modelu opóźnienia sprzętowego i odbijania styków. Dźwięk jest uproszczonym generatorem PCM, bez sweep/modulacji pitch i dokładnej fali 8049.
 - Renderer używa uproszczonego flash na całej klatce; dokładne przełączanie flash na początku linii i przeplot kolorów wymagają testów ROM/wektorów sprzętowych.
 - Debugger obejmuje 20-bitową przestrzeń adresową magistrali QL.
 - Brak QNET i rozszerzeń Gold Card.
