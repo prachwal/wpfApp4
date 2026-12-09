@@ -148,8 +148,8 @@ public sealed class AppleLisaBus : IM68kBus
             return;
         }
         if (address is 0xE00A or 0xE00E or 0xE012) { Mmu.WriteControl(address, value); return; }
-        if (address == 0xE018) { _vblankMask = (value & 1) != 0; return; }
-        if (address == 0xE01A) { _vblankPending = false; return; }
+        if (address == 0xE018) { _vblankMask = false; return; }
+        if (address == 0xE01A) { _vblankMask = true; return; }
         if (address == 0xE800) { VideoLatch = value; return; }
         if (address < _ram.Length) _ram[address] = value;
     }
