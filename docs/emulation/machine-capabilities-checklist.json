@@ -963,7 +963,7 @@
         "cpuRamDebugger": "partial"
       },
       "platformSpecificTodo": [
-        "Keyboard/text, joystick, SCC/mouse, CA1/VBlank partial; CA2 second tick, IWM/floppy/media, SCSI and bootable system ROM support are absent. Audio samples are not connected to host playback/WAV. No overscan timing. Mac Plus is limited to 1 MiB RAM."
+        "Keyboard/text, joystick, SCC host serial/mouse, CA1/VBlank partial; CA2 second tick, IWM/floppy/media, SCSI and bootable system ROM support are absent. Audio samples are not connected to host playback/WAV. No overscan timing. Mac Plus is limited to 1 MiB RAM."
       ]
     },
     {
@@ -1093,11 +1093,7 @@
         "cpuRamDebugger": "partial"
       },
       "platformSpecificTodo": [
-        "No keyboard/COPS protocol or SCC; no bootable system ROM is included.",
-        "FDC shared RAM is mapped, but floppy command/status protocol and disk media are absent.",
-        "No ProFile handshake or media; Lisa 2/10 Widget is not emulated.",
-        "Vblank/video timing is approximate.",
-        "Audio output is absent."
+        "SCC mapped at bus level with level-6 autovector, but the shared host serial panel is not connected; basic asynchronous SCC has no transmit timing. No keyboard/COPS protocol or boot ROM; FDC command/status, ProFile handshake/media and audio are absent; Lisa 2/10 Widget is not emulated. Vblank/video timing is approximate."
       ]
     },
     {
@@ -1172,7 +1168,7 @@
         "winMmAudioWithUserSettings": "missing",
         "mcpIntegration": "implemented",
         "localizationPlAndEn": "implemented",
-        "zeroWarningsAndUnitTests": "partial",
+        "zeroWarningsAndUnitTests": "implemented",
         "profilePersistence": "implemented",
         "pngScreenshot": "implemented",
         "wavAudioRecording": "missing",
@@ -1182,12 +1178,7 @@
         "cpuRamDebugger": "partial"
       },
       "platformSpecificTodo": [
-        "Frame and instruction stepping are disabled unless a valid 128 KiB local IPL ROM is present.",
-        "Only the CZ-600C profile exists; CGROM is loaded and identity-checked but not used to render glyphs.",
-        "Function codes are accepted but supervisor/user permissions are not modeled.",
-        "No CRTC, GVRAM color-mode mapping, sprites, RTC, keyboard/joystick, FDC/DMA, audio, or Human68k boot. MFP level-6 timer/GPIP IRQs are implemented, but GPIP is not connected to video. SRAM write protection is not modeled.",
-        "No keyboard or command interpreter is implemented.",
-        "Unit tests and Release build are verified for the implemented X68000 slice."
+        "Only CZ-600C profile; CGROM is not rendered; function-code privilege rules are not modeled. MFP IPL6 and SCC channel B IPL5 are tested; SCC host serial and mouse packet protocol are absent. No CRTC, GVRAM modes, keyboard, joystick, FDC/DMA, sprites, RTC, OPM/ADPCM audio or Human68k boot. Guest execution requires local IPL; SRAM unlock/protection remains unmodeled."
       ]
     }
   ],

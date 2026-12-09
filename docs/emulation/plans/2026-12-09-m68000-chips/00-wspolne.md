@@ -65,11 +65,13 @@ public interface IStereoAudioStreamSource : IAudioStreamSource
 - [x] Nadawanie: po WR5 bit 3 `WriteData` zgłasza `Transmitted`, RR0 bit 2 (bufor pusty) jest ustawiony.
 - [x] Odbiór: po WR3 bit 0 `Receive(1, 0x41)` ustawia RR0 bit 0; `ReadData(1)` zwraca `0x41` i gasi bit.
 - [x] Migawka przywraca wskaźnik rejestru, WR/RR i przerwania.
+- [x] Magistrale Macintosha, Lisy i X68000 dekodują bazowe porty SCC; IRQ/autowektory i zapis układu są pokryte testami bez ROM-u.
+- [ ] Podłączenie do wspólnego panelu portu szeregowego pozostaje otwarte dla Macintosha, Lisy i X68000; nie ma jeszcze taktowania TX/RX.
 
 Zakres obecnej implementacji SCC to rejestry potrzebne do asynchronicznego TX/RX oraz przerwania DCD/CTS. RX ma
 jednobajtowy bufor z bitem overrun; `Transmitted` zgłasza znak natychmiast po zapisie (bez czasu bitowego), a `Advance`
-nie taktuje portu. Układ nie jest jeszcze podłączony do magistral Macintosha, X68000 ani Lisa; odbiór systemowy pozostaje
-otwarty.
+nie taktuje portu. Bazowe dekodowanie rejestrów i IRQ istnieje na magistralach Macintosha, X68000 i Lisy. Integracja
+z panelem hosta, mysz oraz odbiór systemowy pozostają otwarte.
 
 ## S4. MFP 68901 jako układ wspólny
 
