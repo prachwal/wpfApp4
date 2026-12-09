@@ -1178,7 +1178,7 @@
         "cpuRamDebugger": "partial"
       },
       "platformSpecificTodo": [
-        "Only CZ-600C profile; CGROM is not rendered; function-code privilege rules are not modeled. MFP IPL6 and SCC channel B IPL5 are tested; SCC host serial and mouse packet protocol are absent. No CRTC, GVRAM modes, keyboard, joystick, FDC/DMA, sprites, RTC, OPM/ADPCM audio or Human68k boot. Guest execution requires local IPL; SRAM unlock/protection remains unmodeled."
+        "Only CZ-600C profile; CGROM is not rendered; function-code privilege rules are not modeled. MFP IPL6, SCC channel B IPL5 and SRAM System Port #7 write protection are tested. GPIP4/V-DISP and GPIP7/H-SYNC await X3 CRTC timing; SCC host serial and mouse packet protocol are absent. No CRTC modes, keyboard, joystick, FDC/DMA, sprites, RTC, OPM/ADPCM audio or Human68k boot. Guest execution requires local IPL."
       ]
     }
   ],

@@ -1,5 +1,7 @@
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Machines.X68000;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace WpfApp4.Emu.Machines.X68000.Tests;
 
@@ -41,6 +43,7 @@ public sealed class X68000BusTests
     {
         byte[] cgrom = new byte[X68000Profile.CgRomBytes]; cgrom[^1] = 0xC7;
         X68000Bus bus = CreateBus(cgRom: cgrom);
+        bus.WriteByte(0xE8E00D, 0x31, M68kFunctionCode.SupervisorData); // System Port #7: unlock SRAM writes.
         bus.WriteWordBigEndian(0xED0000, 0x1234, M68kFunctionCode.SupervisorData);
         Assert.Equal(0xC7, bus.ReadByte(0xFBFFFF, M68kFunctionCode.SupervisorProgram));
         Assert.Equal(0x1234, bus.ReadWordBigEndian(0xED0000, M68kFunctionCode.SupervisorData));
@@ -162,6 +165,53 @@ public sealed class X68000BusTests
         Assert.False(bus.Scc.Irq);
         Assert.Equal(0, bus.InterruptLevel);
         Assert.Equal(0, bus.Scc.ReadData(1));
+    }
+
+    [Fact]
+    public void SramRequiresExactSystemPortUnlockAndResetProtectsItAgain()
+    {
+        X68000Bus bus = CreateBus();
+        bus.WriteByte(X68000Bus.SramBase, 0xA1, M68kFunctionCode.SupervisorData);
+        Assert.Equal(0, bus.ReadByte(X68000Bus.SramBase, M68kFunctionCode.SupervisorData));
+
+        bus.WriteByte(0xE8E00D, 0x30, M68kFunctionCode.SupervisorData);
+        bus.WriteByte(X68000Bus.SramBase, 0xA2, M68kFunctionCode.SupervisorData);
+        Assert.Equal(0, bus.ReadByte(X68000Bus.SramBase, M68kFunctionCode.SupervisorData));
+
+        bus.WriteByte(0xE8E00C, 0x31, M68kFunctionCode.SupervisorData); // Even lane does not reach Port #7.
+        bus.WriteByte(X68000Bus.SramBase, 0xA2, M68kFunctionCode.SupervisorData);
+        Assert.Equal(0, bus.ReadByte(X68000Bus.SramBase, M68kFunctionCode.SupervisorData));
+
+        bus.WriteWordBigEndian(0xE8E00C, 0x0031, M68kFunctionCode.SupervisorData); // Low byte lane is Port #7.
+        bus.WriteByte(X68000Bus.SramBase, 0xA3, M68kFunctionCode.SupervisorData);
+        Assert.Equal(0xA3, bus.ReadByte(X68000Bus.SramBase, M68kFunctionCode.SupervisorData));
+
+        bus.WriteByte(0xE8E00D, 0, M68kFunctionCode.SupervisorData);
+        bus.WriteByte(X68000Bus.SramBase, 0xA4, M68kFunctionCode.SupervisorData);
+        Assert.Equal(0xA3, bus.ReadByte(X68000Bus.SramBase, M68kFunctionCode.SupervisorData));
+
+        bus.Reset();
+        bus.WriteByte(X68000Bus.SramBase, 0xA5, M68kFunctionCode.SupervisorData);
+        Assert.Equal(0xA3, bus.ReadByte(X68000Bus.SramBase, M68kFunctionCode.SupervisorData));
+    }
+
+    [Fact]
+    public void SramWritePermissionIsSavedAndOldSnapshotsDefaultToProtected()
+    {
+        X68000Bus bus = CreateBus();
+        bus.WriteByte(0xE8E00D, 0x31, M68kFunctionCode.SupervisorData);
+        X68000BusSnapshot snapshot = bus.Capture();
+        X68000Bus restored = CreateBus();
+        restored.Restore(snapshot);
+        restored.WriteByte(X68000Bus.SramBase, 0xB1, M68kFunctionCode.SupervisorData);
+        Assert.Equal(0xB1, restored.ReadByte(X68000Bus.SramBase, M68kFunctionCode.SupervisorData));
+
+        JsonObject oldSnapshotJson = JsonNode.Parse(JsonSerializer.Serialize(snapshot))!.AsObject();
+        oldSnapshotJson.Remove(nameof(X68000BusSnapshot.SramWriteEnabled));
+        X68000BusSnapshot oldSnapshot = oldSnapshotJson.Deserialize<X68000BusSnapshot>()!;
+        restored.Restore(oldSnapshot);
+        restored.WriteByte(X68000Bus.SramBase + 1, 0xB2, M68kFunctionCode.SupervisorData);
+        Assert.Equal(0, restored.ReadByte(X68000Bus.SramBase + 1, M68kFunctionCode.SupervisorData));
     }
 
     private static X68000Bus CreateBus(byte[]? ipl = null, byte[]? cgRom = null) =>

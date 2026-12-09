@@ -5,7 +5,7 @@ using WpfApp4.Emu.Cpu.M68000;
 namespace WpfApp4.Emu.Machines.X68000;
 
 public sealed record X68000BusSnapshot(byte[] Ram, byte[] Sram, byte[] Gvram, byte[] Tvram, ushort[] TextPalette,
-    bool IplOverlay, bool BusError, byte[]? Mfp = null, Scc8530Snapshot? Scc = null);
+    bool IplOverlay, bool BusError, byte[]? Mfp = null, Scc8530Snapshot? Scc = null, bool SramWriteEnabled = false);
 
 /// <summary>Verified CZ-600C memory subset. Function code is accepted but no unverified privilege policy is invented.</summary>
 public sealed class X68000Bus : IM68kBus, IDevice
@@ -18,6 +18,7 @@ public sealed class X68000Bus : IM68kBus, IDevice
     public const uint TvramBase = 0x00E0_0000;
     public const uint TextPaletteBase = 0x00E8_2200;
     public const uint MfpBase = 0x00E8_8000;
+    public const uint SystemPortBase = 0x00E8_E000;
     public const uint SccBase = 0x00E9_8000;
     public const uint SramBase = 0x00ED_0000;
 
@@ -33,6 +34,7 @@ public sealed class X68000Bus : IM68kBus, IDevice
     private Cpu68000? _cpu;
     private bool _overlay = true;
     private bool _busError;
+    private bool _sramWriteEnabled;
 
     public X68000Bus(X68000Profile profile, byte[] iplRom, byte[] cgRom, Mfp68901? mfp = null)
     {
@@ -76,6 +78,7 @@ public sealed class X68000Bus : IM68kBus, IDevice
             return (address & 1) == 0 ? (byte)(color >> 8) : (byte)color;
         }
         if (address is >= SramBase and < SramBase + X68000Profile.SramBytes) return _sram[(int)(address - SramBase)];
+        if (address == SystemPortBase + 0x0D) return 0xFF; // System Port #7 is write-only.
         if (address is >= CgRomBase and < CgRomBase + X68000Profile.CgRomBytes) return _cgRom[(int)(address - CgRomBase)];
         if (address is >= IplBase and <= 0x00FF_FFFF)
         {
@@ -105,7 +108,12 @@ public sealed class X68000Bus : IM68kBus, IDevice
             _textPalette[index] = (address & 1) == 0 ? (ushort)((prior & 0x00FF) | (value << 8)) : (ushort)((prior & 0xFF00) | value);
             return;
         }
-        if (address is >= SramBase and < SramBase + X68000Profile.SramBytes) _sram[(int)(address - SramBase)] = value;
+        if (address == SystemPortBase + 0x0D) { _sramWriteEnabled = value == 0x31; return; }
+        if (address is >= SramBase and < SramBase + X68000Profile.SramBytes)
+        {
+            if (_sramWriteEnabled) _sram[(int)(address - SramBase)] = value;
+            return;
+        }
     }
 
     public ushort ReadWordBigEndian(uint address, M68kFunctionCode functionCode)
@@ -133,8 +141,8 @@ public sealed class X68000Bus : IM68kBus, IDevice
     private void UpdateInterruptLevel() => _cpu?.SetInterruptLevel(InterruptLevel);
     public bool ConsumeBusError() { bool pending = _busError; _busError = false; return pending; }
 
-    public void Reset() { _overlay = true; _busError = false; _mfp.Reset(); _scc.Reset(); UpdateInterruptLevel(); }
-    public X68000BusSnapshot Capture() => new((byte[])_ram.Clone(), (byte[])_sram.Clone(), (byte[])_gvram.Clone(), (byte[])_tvram.Clone(), (ushort[])_textPalette.Clone(), _overlay, _busError, _mfp.CaptureState(), _scc.Capture());
+    public void Reset() { _overlay = true; _busError = false; _sramWriteEnabled = false; _mfp.Reset(); _scc.Reset(); UpdateInterruptLevel(); }
+    public X68000BusSnapshot Capture() => new((byte[])_ram.Clone(), (byte[])_sram.Clone(), (byte[])_gvram.Clone(), (byte[])_tvram.Clone(), (ushort[])_textPalette.Clone(), _overlay, _busError, _mfp.CaptureState(), _scc.Capture(), _sramWriteEnabled);
     public void Restore(X68000BusSnapshot snapshot)
     {
         if (snapshot.Ram.Length != _ram.Length || snapshot.Sram.Length != _sram.Length || snapshot.Gvram.Length != _gvram.Length || snapshot.Tvram.Length != _tvram.Length || snapshot.TextPalette.Length != _textPalette.Length)
@@ -142,7 +150,7 @@ public sealed class X68000Bus : IM68kBus, IDevice
         snapshot.Ram.CopyTo(_ram, 0); snapshot.Sram.CopyTo(_sram, 0); snapshot.Gvram.CopyTo(_gvram, 0); snapshot.Tvram.CopyTo(_tvram, 0); snapshot.TextPalette.CopyTo(_textPalette, 0);
         if (snapshot.Mfp is not null) _mfp.RestoreState(snapshot.Mfp); else _mfp.Reset();
         if (snapshot.Scc is not null) _scc.Restore(snapshot.Scc); else _scc.Reset();
-        _overlay = snapshot.IplOverlay; _busError = snapshot.BusError;
+        _overlay = snapshot.IplOverlay; _busError = snapshot.BusError; _sramWriteEnabled = snapshot.SramWriteEnabled;
         UpdateInterruptLevel();
     }
 }
