@@ -104,8 +104,9 @@ Każdy punkt ma własny test i osobny commit.
 - [x] Teksty: `Amiga_Limitations` mówi, że kolizje są „wykrywane”, nie „rysowane”; po polsku „sprite'y”; dokumenty nie
   nazywają początku sprite'a (HSTART − $80) wątpliwym.
 - Amiga_Limitations w obu językach opisuje audio, joysticki, sprite'y i kolizje zgodnie z obecnym modelem; XML weryfikuje się poprawnie.
-- [ ] Szybki ruch myszy: ponad 127 jednostek w jednej klatce zawija 8-bitowe liczniki i wskaźnik cofa się. Kolejkuj
+- [x] Szybki ruch myszy: ponad 127 jednostek w jednej klatce zawija 8-bitowe liczniki i wskaźnik cofa się. Kolejkuj
   ruch w sesji i oddawaj go po porcji na klatkę.
+- `LargeHostMouseMotionIsDrainedInSignedSevenBitChunksPerFrame` sprawdza ruch ±300 pikseli i porcje nieprzekraczające 127; test modułu Amigi: 50/50.
 
 ## A5. Arbitraż slotów DMA (opcjonalne, na końcu)
 
