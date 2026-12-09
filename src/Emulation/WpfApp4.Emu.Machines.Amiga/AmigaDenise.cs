@@ -11,7 +11,7 @@ namespace WpfApp4.Emu.Machines.Amiga;
 /// </summary>
 public sealed record AmigaDeniseSnapshot(ushort[] Colors, uint[] BitplanePointers, uint[] Frame, ushort Bplcon0, short Bpl1Mod, short Bpl2Mod,
     ushort DiwStrt = 0x2C81, ushort DiwStop = 0x2CC1, ushort DdfStrt = 0x38, ushort DdfStop = 0xD0, ushort Bplcon1 = 0, ushort Bplcon2 = 0,
-    AmigaSpriteSnapshot? Sprites = null);
+    AmigaSpriteSnapshot? Sprites = null, bool? VerticalWindowOpen = null);
 
 /// <summary>
 /// OCS indexed-color bitplane renderer (Amiga Hardware Reference Manual, Denise and display windows). Raster-register changes take
@@ -22,6 +22,7 @@ public sealed record AmigaDeniseSnapshot(ushort[] Colors, uint[] BitplanePointer
 public sealed partial class AmigaDenise
 {
     private const int Width = AmigaProfile.Width;
+    private const int PalVerticalBlankLines = 25; // Amiga Hardware Reference Manual, Vertical Blanking Interrupt
     private const ushort HiresBit = 0x8000, HomodBit = 0x0800, DblPlayfieldBit = 0x0400, LaceBit = 0x0004, Pf2PriorityBit = 0x0040;
     private const ushort DefaultDiwStrt = 0x2C81, DefaultDiwStop = 0x2CC1, DefaultDdfStrt = 0x38, DefaultDdfStop = 0xD0;
 
@@ -36,6 +37,7 @@ public sealed partial class AmigaDenise
     private readonly byte[] _pixels = new byte[AmigaProfile.Width + 16];
     private ushort _bplcon0, _bplcon1, _bplcon2;
     private ushort _diwStrt = DefaultDiwStrt, _diwStop = DefaultDiwStop, _ddfStrt = DefaultDdfStrt, _ddfStop = DefaultDdfStop;
+    private bool? _verticalWindowOpen;
     // The fetch window as the hardware uses it: DDFSTRT/DDFSTOP bits 1-0 ignored, start in $18-$D8, stop at most $D8.
     private int _fetchStartReg = 0x38, _fetchWordsLores = 20, _fetchWordsHires = 40; // the defaults DDFSTRT $38, DDFSTOP $D0
     private short _bpl1Mod, _bpl2Mod;
@@ -95,11 +97,11 @@ public sealed partial class AmigaDenise
     /// <summary>
     /// Draws one picture line and advances the bitplane pointers. <paramref name="row"/> is the beam line minus
     /// <see cref="AmigaProfile.FirstVisibleLine"/>: rows outside 0..<see cref="AmigaProfile.PictureLines"/> are not drawn but still
-    /// advance the pointers when the vertical display window covers them.
+    /// advance the pointers when the vertical display window is open and PAL vertical blank has ended.
     /// </summary>
-    // perf-reviewed 2026-12-08: only the even row is drawn without LACE; the copy to the odd row happens when the frame is read
-    // (CompleteFrame), not on the render path. The fetch word counts are worked out when DDFSTRT/DDFSTOP change, not per line.
-    // The pixel loops are in DrawPlanes.
+    // perf-reviewed 2026-12-09: sample the vertical DIW latch and PAL blanking once per line.
+    // Release best-of-5, ms per 3 frames: LoRes 1 plane 0.488 -> 0.488, LoRes 5 planes 0.662 -> 0.664,
+    // HiRes 4 planes 1.060 -> 1.047, 0 B. Odd rows are still copied only when the frame is read without LACE.
     public void RenderScanline(ReadOnlySpan<byte> chipRam, int row, bool bitplaneDma = true, bool longField = true, bool spriteDma = false)
     {
         ushort control = _bplcon0;
@@ -107,7 +109,11 @@ public sealed partial class AmigaDenise
         int beam = row + AmigaProfile.FirstVisibleLine;
         int verticalStart = (_diwStrt >> 8) & 0xFF;
         int verticalStop = ((_diwStop >> 8) & 0xFF) | ((_diwStop & 0x8000) == 0 ? 0x100 : 0); // V8 is not V7
-        bool inWindow = beam >= verticalStart && beam < verticalStop;
+        // The OCS stop and vertical blank start take priority over a simultaneous start match.
+        if (beam == 0 || beam == verticalStop) _verticalWindowOpen = false;
+        else if (beam == verticalStart) _verticalWindowOpen = true;
+        // A legacy save or a standalone render may begin without the earlier raster lines.
+        bool inWindow = _verticalWindowOpen ??= beam >= verticalStart && (beam < verticalStop || verticalStop < verticalStart);
         // perf-reviewed 2026-12-08: the sprite list is only visited when it starts (line 25) or has entries; otherwise one compare.
         if (beam == SpriteListStartLine || (beam > SpriteListStartLine && spriteDma && _listMask != 0)) SpriteListLine(chipRam, beam, spriteDma);
 
@@ -122,7 +128,7 @@ public sealed partial class AmigaDenise
         if (!bitplaneDma) planes = 0;
 
         int words = FetchWords(hires);
-        bool fetching = inWindow && planes > 0;
+        bool fetching = inWindow && planes > 0 && beam >= PalVerticalBlankLines;
         if ((uint)row < AmigaProfile.PictureLines) DrawPictureRow(chipRam, row, hires, mode, planes, words, fetching, longField, inWindow);
         if (fetching) AdvancePointers(planes, words * 2);
     }
@@ -131,7 +137,7 @@ public sealed partial class AmigaDenise
     {
         CompleteFrame();
         return new((ushort[])_colors.Clone(), (uint[])_bitplanePointers.Clone(), (uint[])_frame.Clone(), _bplcon0, _bpl1Mod, _bpl2Mod,
-            _diwStrt, _diwStop, _ddfStrt, _ddfStop, _bplcon1, _bplcon2, CaptureSprites());
+            _diwStrt, _diwStop, _ddfStrt, _ddfStop, _bplcon1, _bplcon2, CaptureSprites(), _verticalWindowOpen);
     }
 
     public void Restore(AmigaDeniseSnapshot s)
@@ -154,6 +160,7 @@ public sealed partial class AmigaDenise
         Array.Clear(_singleRow); // the restored frame has both rows of every line
         _bplcon0 = s.Bplcon0; _bpl1Mod = s.Bpl1Mod; _bpl2Mod = s.Bpl2Mod;
         _diwStrt = s.DiwStrt; _diwStop = s.DiwStop; _ddfStrt = s.DdfStrt; _ddfStop = s.DdfStop; _bplcon1 = s.Bplcon1; _bplcon2 = s.Bplcon2;
+        _verticalWindowOpen = s.VerticalWindowOpen;
         if (s.Sprites is null) ResetSprites(); else RestoreSprites(s.Sprites);
         // A save state from before the fetch registers existed was a HiRes picture only with the HiRes fetch window, $3C/$D4.
         if (pictureOnly && (s.Bplcon0 & HiresBit) != 0) { _ddfStrt = 0x3C; _ddfStop = 0xD4; }
@@ -165,6 +172,7 @@ public sealed partial class AmigaDenise
         Array.Clear(_colors); Array.Fill(_argb, 0xFF00_0000); Array.Clear(_bitplanePointers); Array.Clear(_frame); Array.Clear(_singleRow);
         _bplcon0 = _bplcon1 = _bplcon2 = 0; _bpl1Mod = _bpl2Mod = 0;
         _diwStrt = DefaultDiwStrt; _diwStop = DefaultDiwStop; _ddfStrt = DefaultDdfStrt; _ddfStop = DefaultDdfStop;
+        _verticalWindowOpen = null;
         ResetSprites();
         UpdateFetchWords();
     }

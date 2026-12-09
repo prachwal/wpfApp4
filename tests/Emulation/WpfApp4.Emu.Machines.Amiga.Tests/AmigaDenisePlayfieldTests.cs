@@ -88,10 +88,13 @@ public sealed class AmigaDenisePlayfieldTests
     {
         AmigaDenise above = new(); byte[] chip = new byte[AmigaProfile.ChipRamBytes];
         above.WriteRegister(0x100, 0x1000);
-        above.WriteRegister(0x08E, 0x1081); // beam line $10: rows -28 to -1 are inside the window
+        above.WriteRegister(0x08E, 0x1081); // beam line $10 opens the window during PAL vertical blank
         Plane(above, 0, 0x1000);
-        for (int row = -28; row < 0; row++) above.RenderScanline(chip, row);
-        Assert.Equal(0x1000u + 28 * 40, above.Capture().BitplanePointers[0]);
+        for (int beam = 0; beam < 25; beam++) above.RenderScanline(chip, beam - AmigaProfile.FirstVisibleLine);
+        Assert.Equal(0x1000u, above.Capture().BitplanePointers[0]);
+        for (int beam = 25; beam < AmigaProfile.FirstVisibleLine; beam++)
+            above.RenderScanline(chip, beam - AmigaProfile.FirstVisibleLine);
+        Assert.Equal(0x1000u + (AmigaProfile.FirstVisibleLine - 25) * 40, above.Capture().BitplanePointers[0]);
         Assert.Equal(0u, above.Frame[0]); // nothing drawn outside the frame
 
         AmigaDenise below = new();
@@ -100,6 +103,44 @@ public sealed class AmigaDenisePlayfieldTests
         Plane(below, 0, 0x1000);
         for (int row = 0; row < 276; row++) below.RenderScanline(chip, row);
         Assert.Equal(0x1000u + 276 * 40, below.Capture().BitplanePointers[0]);
+    }
+
+    [Fact]
+    public void VerticalDisplayWindowChangesOnlyAtAMatchingBeamLine()
+    {
+        AmigaDenise denise = new(); byte[] chip = new byte[AmigaProfile.ChipRamBytes];
+        denise.WriteRegister(0x100, 0x1000);
+        Plane(denise, 0, 0x1000);
+        denise.RenderScanline(chip, 0); // opens at the default VSTART $2C
+        denise.WriteRegister(0x08E, 0x8181); // move VSTART ahead of the beam without closing the window
+        denise.RenderScanline(chip, 1);
+        Assert.Equal(0x1000u + 2 * 40, denise.Capture().BitplanePointers[0]);
+
+        AmigaDenise restored = new();
+        restored.Restore(denise.Capture());
+        restored.RenderScanline(chip, 2);
+        Assert.Equal(0x1000u + 3 * 40, restored.Capture().BitplanePointers[0]);
+        restored.WriteRegister(0x090, 0x80C1);
+        for (int beam = 0x2F; beam < 0x81; beam++) restored.RenderScanline(chip, beam - AmigaProfile.FirstVisibleLine);
+        Assert.Equal(0x1000u + (0x80 - 0x2C) * 40, restored.Capture().BitplanePointers[0]);
+    }
+
+    [Fact]
+    public void VerticalBlankResetsTheWindowAfterOverscan()
+    {
+        AmigaDenise denise = new(); byte[] chip = new byte[AmigaProfile.ChipRamBytes];
+        denise.WriteRegister(0x100, 0x1000);
+        denise.WriteRegister(0x090, 0x40C1); // VSTOP $140 never matches in the PAL frame
+        Plane(denise, 0, 0x1000);
+        for (int beam = 0x2C; beam < AmigaProfile.LinesPerFrame; beam++)
+            denise.RenderScanline(chip, beam - AmigaProfile.FirstVisibleLine);
+        uint afterOverscan = 0x1000u + (AmigaProfile.LinesPerFrame - 0x2C) * 40;
+        Assert.Equal(afterOverscan, denise.Capture().BitplanePointers[0]);
+
+        for (int beam = 0; beam < 0x2C; beam++) denise.RenderScanline(chip, beam - AmigaProfile.FirstVisibleLine);
+        Assert.Equal(afterOverscan, denise.Capture().BitplanePointers[0]);
+        denise.RenderScanline(chip, 0);
+        Assert.Equal(afterOverscan + 40, denise.Capture().BitplanePointers[0]);
     }
 
     [Fact]
