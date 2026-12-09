@@ -37,8 +37,9 @@ commita `34e4387`. Obraz bez sprite'ów ma testy z sumami kontrolnymi
 **Weryfikacja źródła:** rejestry AUDx i cztery 8-bitowe kanały są zgodne z *Amiga Hardware Reference Manual*, rozdział
 Audio (wyd. 3, s. 278–280): [PDF HRM](https://www.ikod.se/wp-content/uploads/2020/08/Amiga_Hardware_Reference_Manual_3rd_Edition.pdf).
 Implementacja A1 i testy jednostkowe są gotowe. Moduł Amigi: 48/48 testów; build rozwiązania: 0 ostrzeżeń i błędów.
-Odbiór DiagROM i runtime MCP/WAV pozostaje otwarty: aplikacja nie działała na porcie MCP, a ROM-u `kick204.rom`
-nie znaleziono w repozytorium tej sesji. Nie potwierdzono więc odsłuchu i kanałów w nagraniu na poziomie systemu.
+Odbiór runtime w bieżącym wydaniu Release przez wbudowany MCP potwierdził start A500 PAL OCS 512 KiB z `kick13.rom`
+i dojście do ekranu wkładania dysku Workbench. Zrzut kontrolny: `roms/amiga/archive-v39/runtime-boot.png` (plik ignorowany).
+To nie potwierdza testu dźwięku DiagROM ani kanałów stereo w WAV; do odbioru A1 nadal potrzebny jest DiagROM i nagranie.
 
 ## A2. Port szeregowy Pauli
 
