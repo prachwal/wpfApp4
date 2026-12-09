@@ -27,10 +27,12 @@ Mikrokontroler COPS421 po drugiej stronie VIA klawiatury (HLE, bez emulacji jego
 ## L2. Obraz i głośnik
 
 - [x] Część tabeli źródłowej i testy: `$E018` resetuje maskę IRQ pionowego, `$E01A` ją ustawia; zmiana maski nie potwierdza oczekującego IRQ.
-- [ ] Tabela: faza rastra i wygaszania, status `$F800`, kontrast oraz głośnik (rejestr przesuwny VIA i regulacja głośności).
-- [ ] Testy pełnego statusu/przerwania pionowego i tonu; `IAudioStreamSource`.
+- [x] Status `$F800` bit 2: aktywny przez 458 cykli CPU (~89,9 μs) po początku VBL; bit gaśnie po tym czasie, niezależnie od potwierdzenia IRQ. Stan i czas pulse'u przechodzą przez snapshot; starsze snapshoty bez pola timera nadal się ładują.
+- [ ] Tabela: faza linii rastra i sync, kontrast oraz głośnik (rejestr przesuwny VIA i regulacja głośności).
+- [x] Testy maski/statusu VBL, niezależnego potwierdzenia IRQ, czasu pulse'u i migawki (Apple Lisa core Release: 16/16).
+- [ ] Testy tonu; `IAudioStreamSource`.
 
-Podręcznik z 1983 r. opisuje reset/set maski przerwania, ale bieżąca emulacja nie odtwarza jeszcze fazy rastra ani 90-mikrosekundowego stanu retrace. Status `$F800` i jego pozostałe bity pozostają do implementacji po potwierdzeniu pełnej tabeli.
+Podręcznik z 1983 r. podaje 90 μs; emulacja kwantyzuje ten czas do 458 cykli CPU. Początek pulse'u wypada przy granicy ramki, bo faza linii rastra nie jest jeszcze modelowana. Pozostałe bity `$F800` nadal wymagają osobnej tabeli i implementacji.
 
 ## L3. Stacja dyskietek
 
