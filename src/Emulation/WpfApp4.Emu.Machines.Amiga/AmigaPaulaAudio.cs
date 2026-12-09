@@ -50,7 +50,7 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
                 break;
         }
     }
-    // perf-reviewed 2026-12-09: inactive UART only checks NeedsAdvance; Release best-paired-of-7 is 92.378 vs 93.430 ms / 100 frames, 0 B allocated.
+    // perf-reviewed 2026-12-09: inactive UART only checks NeedsAdvance; Release best-paired-of-7 is 490.690 vs 486.024 ms / 500 frames (0.96%), 0 B allocated.
     public void Advance(long cycles)
     {
         if (cycles <= 0) return;

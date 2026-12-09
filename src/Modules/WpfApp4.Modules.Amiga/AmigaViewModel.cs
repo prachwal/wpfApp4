@@ -8,7 +8,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.Amiga;
 
-public sealed partial class AmigaViewModel : RasterMachineViewModel, IEmulatorDiskDrives, IEmulatorSerialHost
+public sealed partial class AmigaViewModel : RasterMachineViewModel, IEmulatorDiskDrives, IEmulatorSerialHost, IEmulatorJoystickController
 {
     private readonly AmigaEmulatorSession _session;
     private readonly ILocalizationService _localization;
@@ -16,6 +16,7 @@ public sealed partial class AmigaViewModel : RasterMachineViewModel, IEmulatorDi
     private readonly WinMmPcmPlayer _audioPlayer;
     public SerialPortViewModel Serial { get; }
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
+    public IReadOnlyList<int> JoystickPorts { get; } = [1, 2];
     public AmigaViewModel(AmigaEmulatorSession session, IUserSettingsService settings, ILocalizationService localization,
         IEnumerable<ISerialPeripheralFactory>? serialDevices = null)
         : base(session, settings, localization, "amiga", "Nav_Amiga", "724AA1")
@@ -49,6 +50,8 @@ public sealed partial class AmigaViewModel : RasterMachineViewModel, IEmulatorDi
     public bool IsDf1Inserted => _session.DiskPath(1) is not null;
     public bool IsDf0Unsaved => _session.DiskDrives[0].UnsavedChanges;
     public bool IsDf1Unsaved => _session.DiskDrives[1].UnsavedChanges;
+    public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire) =>
+        _session.SetJoystick(port, up, down, left, right, fire);
     public string Df0Label => Loc.Format("Amiga_DriveLabel", 0, DriveName(0));
     public string Df1Label => Loc.Format("Amiga_DriveLabel", 1, DriveName(1));
     public string? MediaError => _session.LastError == MediaInUseException.MessageKey && _attemptedDiskPath is { } path

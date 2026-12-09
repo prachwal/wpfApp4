@@ -199,6 +199,12 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
             return _hasRom;
         }
     }
+    public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire)
+    {
+        if (port is < 1 or > 2) return false;
+        lock (_sync) _machine.Bus.SetJoystick(port, up, down, left, right, fire);
+        return true;
+    }
     public string ReadScreenText() => string.Empty;
     public bool TryRender(ref long lastVersion, Span<uint> bgra)
     {

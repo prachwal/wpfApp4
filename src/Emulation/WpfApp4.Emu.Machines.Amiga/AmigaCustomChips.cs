@@ -1,6 +1,6 @@
 namespace WpfApp4.Emu.Machines.Amiga;
 
-public sealed record AmigaCustomSnapshot(ushort Dmacon, ushort Intena, ushort Intreq, ushort Adkcon, AmigaCopperSnapshot? Copper = null, ushort Mouse = 0, ushort PotGo = 0, AmigaBlitterSnapshot? Blitter = null, AmigaFloppySnapshot? Floppy = null, AmigaPaulaSnapshot? Paula = null, AmigaPaulaSerialSnapshot? PaulaSerial = null);
+public sealed record AmigaCustomSnapshot(ushort Dmacon, ushort Intena, ushort Intreq, ushort Adkcon, AmigaCopperSnapshot? Copper = null, ushort Mouse = 0, ushort PotGo = 0, AmigaBlitterSnapshot? Blitter = null, AmigaFloppySnapshot? Floppy = null, AmigaPaulaSnapshot? Paula = null, AmigaPaulaSerialSnapshot? PaulaSerial = null, bool JoystickPort1Active = false, ushort JoystickPort1 = 0, ushort JoystickPort2 = 0);
 
 /// <summary>Partial OCS custom register block: interrupt/DMA control, Copper and Denise registers.</summary>
 public sealed class AmigaCustomChips(AmigaDenise denise)
@@ -11,6 +11,8 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
     public const ushort AdkconOffset = 0x09E;
     private ushort _dmacon, _intena, _intreq, _adkcon;
     private byte _mouseX, _mouseY;
+    private bool _joystickPort1Active;
+    private ushort _joystickPort1, _joystickPort2;
     private ushort _potgo; // output enable and data bits of the four pot pins
     public AmigaDenise Denise { get; } = denise ?? throw new ArgumentNullException(nameof(denise));
     public AmigaCopper Copper { get; } = new();
@@ -29,14 +31,23 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
     public bool RightMouseButton { get; set; }
     /// <summary>The quadrature counters of the port 1 mouse; software takes the difference between two reads.</summary>
     public void MoveMouse(int deltaX, int deltaY) { _mouseX = unchecked((byte)(_mouseX + deltaX)); _mouseY = unchecked((byte)(_mouseY + deltaY)); }
+    // OCS JOYxDAT decode: right=bit 1, left=bit 9, down=bit 0 XOR bit 1, up=bit 8 XOR bit 9 (Amiga Hardware Reference Manual, JOY0DAT/JOY1DAT).
+    public void SetJoystickDirections(int port, bool up, bool down, bool left, bool right)
+    {
+        ushort data = (ushort)((right ? 0x0002 : 0) | (down ^ right ? 0x0001 : 0)
+            | (left ? 0x0200 : 0) | (up ^ left ? 0x0100 : 0));
+        if (port == 1) { _joystickPort1 = data; _joystickPort1Active = up || down || left || right; }
+        else if (port == 2) _joystickPort2 = data;
+        else throw new ArgumentOutOfRangeException(nameof(port));
+    }
 
     public ushort ReadRegister(ushort offset) => offset switch
     {
         0x002 => (ushort)(_dmacon | (Blitter.Busy ? 0x4000 : 0) | (Blitter.Zero ? 0x2000 : 0)), // DMACONR: BBUSY, BZERO
         0x004 => (ushort)(((Beam?.Line ?? 0) >> 8) | ((Beam?.LongFrame ?? true) ? 0x8000 : 0)), // VPOSR: LOF, V8; PAL OCS Agnus id 0
         0x006 => (ushort)(((Beam?.Line ?? 0) << 8) | ((Beam?.LineCycleRemainder ?? 0) >> 1)), // VHPOSR: V7-V0, colour clock
-        0x00A => (ushort)((_mouseY << 8) | _mouseX),                    // JOY0DAT
-        0x00C => 0,                                                     // JOY1DAT: nothing plugged in
+        0x00A => _joystickPort1Active ? _joystickPort1 : (ushort)((_mouseY << 8) | _mouseX), // JOY0DAT
+        0x00C => _joystickPort2,                                       // JOY1DAT
         0x016 => (ushort)((_potgo & 0xAA00) | (RightMouseButton ? 0x5100 : 0x5500)), // POTGOR: pins pulled up, low byte zero
         0x018 => PaulaSerial.ReadDataRegister(), // SERDATR
         0x01A => Floppy.ReadByteRegister(_dmacon), // DSKBYTR
@@ -68,8 +79,8 @@ public sealed class AmigaCustomChips(AmigaDenise denise)
         _intreq = active ? (ushort)(_intreq | mask) : (ushort)(_intreq & ~mask);
         UpdateInterrupt();
     }
-    public AmigaCustomSnapshot Capture() => new(_dmacon, _intena, _intreq, _adkcon, Copper.Capture(), (ushort)((_mouseY << 8) | _mouseX), _potgo, Blitter.Capture(), Floppy.Capture(), Paula.Capture(), PaulaSerial.Capture());
-    public void Restore(AmigaCustomSnapshot s) { _dmacon=s.Dmacon; _intena=s.Intena; _intreq=s.Intreq; _adkcon=s.Adkcon; _mouseX=(byte)s.Mouse; _mouseY=(byte)(s.Mouse >> 8); _potgo=s.PotGo; if (s.Copper is null) Copper.Reset(); else Copper.Restore(s.Copper); if (s.Blitter is null) Blitter.Reset(); else Blitter.Restore(s.Blitter); if (s.Floppy is null) Floppy.Reset(); else Floppy.Restore(s.Floppy); if (s.Paula is null) Paula.Reset(); else Paula.Restore(s.Paula); if (s.PaulaSerial is null) PaulaSerial.Reset(); else PaulaSerial.Restore(s.PaulaSerial); Paula.SetControl(_dmacon, _adkcon); PaulaSerial.SetBreakEnabled((_adkcon & 0x0800) != 0); UpdateInterrupt(); }
+    public AmigaCustomSnapshot Capture() => new(_dmacon, _intena, _intreq, _adkcon, Copper.Capture(), (ushort)((_mouseY << 8) | _mouseX), _potgo, Blitter.Capture(), Floppy.Capture(), Paula.Capture(), PaulaSerial.Capture(), _joystickPort1Active, _joystickPort1, _joystickPort2);
+    public void Restore(AmigaCustomSnapshot s) { _dmacon=s.Dmacon; _intena=s.Intena; _intreq=s.Intreq; _adkcon=s.Adkcon; _mouseX=(byte)s.Mouse; _mouseY=(byte)(s.Mouse >> 8); _potgo=s.PotGo; _joystickPort1Active=s.JoystickPort1Active; _joystickPort1=s.JoystickPort1; _joystickPort2=s.JoystickPort2; if (s.Copper is null) Copper.Reset(); else Copper.Restore(s.Copper); if (s.Blitter is null) Blitter.Reset(); else Blitter.Restore(s.Blitter); if (s.Floppy is null) Floppy.Reset(); else Floppy.Restore(s.Floppy); if (s.Paula is null) Paula.Reset(); else Paula.Restore(s.Paula); if (s.PaulaSerial is null) PaulaSerial.Reset(); else PaulaSerial.Restore(s.PaulaSerial); Paula.SetControl(_dmacon, _adkcon); PaulaSerial.SetBreakEnabled((_adkcon & 0x0800) != 0); UpdateInterrupt(); }
     public void Reset() { _dmacon=_intena=_intreq=_adkcon=0; InterruptLevel=0; _mouseX=_mouseY=0; _potgo=0; RightMouseButton=false; Copper.Reset(); Blitter.Reset(); Floppy.Reset(); Paula.Reset(); PaulaSerial.Reset(); }
     private static ushort SetClear(ushort current, ushort value) => (value & 0x8000) != 0
         ? (ushort)(current | (value & 0x7FFF)) : (ushort)(current & ~(value & 0x7FFF));

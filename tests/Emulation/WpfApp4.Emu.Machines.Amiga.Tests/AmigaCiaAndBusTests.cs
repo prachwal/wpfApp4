@@ -319,6 +319,54 @@ public sealed class AmigaCiaAndBusTests
         Assert.Equal(((line & 0xFF) << 8) | clock, machine.Bus.ReadWordBigEndian(0xDFF006, M68kFunctionCode.SupervisorData));
     }
 
+    [Fact]
+    public void JoystickDirectionBitsEncodeEveryDirectionAndDiagonal()
+    {
+        (AmigaBus bus, _) = CreateBus();
+        for (int mask = 0; mask < 16; mask++)
+        {
+            bool up = (mask & 1) != 0, down = (mask & 2) != 0;
+            bool left = (mask & 4) != 0, right = (mask & 8) != 0;
+            bus.SetJoystick(2, up, down, left, right, false);
+
+            ushort data = bus.ReadWordBigEndian(0xDFF00C, M68kFunctionCode.SupervisorData);
+            Assert.Equal(right, (data & 0x0002) != 0);
+            Assert.Equal(left, (data & 0x0200) != 0);
+            Assert.Equal(down, ((data & 0x0001) != 0) ^ ((data & 0x0002) != 0));
+            Assert.Equal(up, ((data & 0x0100) != 0) ^ ((data & 0x0200) != 0));
+        }
+    }
+
+    [Fact]
+    public void JoystickFireUsesActiveLowCiaPinsAndSurvivesSnapshot()
+    {
+        (AmigaBus bus, _) = CreateBus();
+        bus.SetJoystick(1, false, false, false, false, true);
+        bus.SetJoystick(2, false, false, false, false, true);
+        Assert.Equal(0, bus.CiaA.ReadRegister(0) & 0xC0);
+        AmigaBusSnapshot snapshot = bus.Capture();
+
+        bus.SetJoystick(1, false, false, false, false, false);
+        bus.SetJoystick(2, false, false, false, false, false);
+        Assert.Equal(0xC0, bus.CiaA.ReadRegister(0) & 0xC0);
+
+        bus.Restore(snapshot);
+        Assert.Equal(0, bus.CiaA.ReadRegister(0) & 0xC0);
+    }
+
+    [Fact]
+    public void PortOneJoystickUsesJoy0DatAndReturnsToMouseCounterOnRelease()
+    {
+        (AmigaBus bus, _) = CreateBus();
+        bus.Custom.MoveMouse(5, 3);
+        bus.SetJoystick(1, true, false, false, true, false);
+        ushort directions = bus.ReadWordBigEndian(0xDFF00A, M68kFunctionCode.SupervisorData);
+        Assert.Equal(0x0103, directions);
+
+        bus.SetJoystick(1, false, false, false, false, false);
+        Assert.Equal(0x0305, bus.ReadWordBigEndian(0xDFF00A, M68kFunctionCode.SupervisorData));
+    }
+
     private static (AmigaBus Bus, AmigaDenise Denise) CreateBus(int romSize = 0x40000, byte fill = 0xEA)
     {
         byte[] rom = new byte[romSize]; Array.Fill(rom, fill);

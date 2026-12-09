@@ -1,6 +1,7 @@
 using System.IO.Packaging;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using WpfApp4.Emu.Abstractions;
 using WpfApp4.Modules.Amiga.Services;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
@@ -18,6 +19,7 @@ public sealed class AmigaModule : IAppModule
         ArgumentNullException.ThrowIfNull(services); ArgumentNullException.ThrowIfNull(configuration);
         services.AddScoped<AmigaEmulatorSession>(); services.AddScoped<AmigaViewModel>();
         services.AddScoped<IEmulatorRuntimeController>(provider => provider.GetRequiredService<AmigaViewModel>());
+        services.AddScoped<IEmulatorJoystickController>(provider => provider.GetRequiredService<AmigaViewModel>());
     }
     public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() => [new(ModuleId, "Nav_Amiga", "", typeof(AmigaViewModel), Order)];
     public IReadOnlyList<Uri> GetResourceDictionaryUris()

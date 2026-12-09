@@ -4,7 +4,8 @@ using WpfApp4.Emu.Abstractions.Serial;
 namespace WpfApp4.Emu.Machines.Amiga;
 
 public sealed record AmigaBusSnapshot(byte[] ChipRam, byte[] SlowRam, AmigaCia8520Snapshot CiaA,
-    AmigaCia8520Snapshot CiaB, AmigaCustomSnapshot Custom, AmigaKeyboardSnapshot? Keyboard = null);
+    AmigaCia8520Snapshot CiaB, AmigaCustomSnapshot Custom, AmigaKeyboardSnapshot? Keyboard = null,
+    bool JoystickPort1Fire = false, bool JoystickPort2Fire = false);
 
 /// <summary>
 /// Amiga 500 OCS PAL bus with the address decoding Gary does (Hardware Reference Manual, appendix D): chip RAM repeats
@@ -21,6 +22,7 @@ public sealed class AmigaBus : IM68kBus
     public const uint CiaAStart = 0xBFE000;
     private const uint ChipSpaceEnd = 0x200000, CiaSpaceStart = 0xA00000, ChipsetEnd = 0xE00000, RomStart = 0xF80000;
     private bool _leftButton;
+    private bool _joystickPort1Fire, _joystickPort2Fire;
     private readonly byte[] _rom;
     private readonly byte[] _chipRam = new byte[AmigaProfile.ChipRamBytes];
     private readonly byte[] _slowRam;
@@ -51,11 +53,20 @@ public sealed class AmigaBus : IM68kBus
     public AmigaFloppy Floppy => Custom.Floppy;
     /// <summary>Left button on CIA-A PA6 (port 1 fire), right on POTGOR; both read low while pressed.</summary>
     public void SetMouseButtons(bool left, bool right) { _leftButton = left; UpdateCiaAInputs(); Custom.RightMouseButton = right; }
+    public void SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire)
+    {
+        Custom.SetJoystickDirections(port, up, down, left, right);
+        if (port == 1) _joystickPort1Fire = fire;
+        else if (port == 2) _joystickPort2Fire = fire;
+        else throw new ArgumentOutOfRangeException(nameof(port));
+        UpdateCiaAInputs();
+    }
     // PA6 is the left button (low while pressed); PA5-PA2 are the drive status pins of the selected drive.
     private void UpdateCiaAInputs()
     {
         byte portA = Custom.Floppy.CiaAPins;
-        if (_leftButton) portA &= 0xBF;
+        if (_leftButton || _joystickPort1Fire) portA &= 0xBF;
+        if (_joystickPort2Fire) portA &= 0x7F;
         CiaA.SetInputs(portA, 0xFF);
         // Paula's analog filter is enabled by CIA-A PA1 being low (A500 motherboard control).
         Custom.Paula.SetFilterEnabled((portA & 0x02) == 0);
@@ -132,21 +143,23 @@ public sealed class AmigaBus : IM68kBus
     }
     public bool ConsumeBusError() { bool pending = _busError; _busError = false; return pending; }
     public byte AcknowledgeInterrupt(int level) => 0xFF; // Custom interrupt sources remain asserted until guest clears INTREQ/CIA ICR.
-    public AmigaBusSnapshot Capture() => new((byte[])_chipRam.Clone(), (byte[])_slowRam.Clone(), CiaA.Capture(), CiaB.Capture(), Custom.Capture(), Keyboard.Capture());
+    public AmigaBusSnapshot Capture() => new((byte[])_chipRam.Clone(), (byte[])_slowRam.Clone(), CiaA.Capture(), CiaB.Capture(), Custom.Capture(), Keyboard.Capture(), _joystickPort1Fire, _joystickPort2Fire);
     public void Restore(AmigaBusSnapshot s)
     {
         if (s.ChipRam.Length != _chipRam.Length || s.SlowRam.Length != _slowRam.Length) throw new ArgumentException("Invalid Amiga bus snapshot.", nameof(s));
         // The CIAs go first: restoring CIA-B resets it, which reports its pins, and the custom chips (the drives) must win.
         s.ChipRam.CopyTo(_chipRam, 0); s.SlowRam.CopyTo(_slowRam, 0); CiaA.Restore(s.CiaA); CiaB.Restore(s.CiaB); Custom.Restore(s.Custom);
+        _joystickPort1Fire = s.JoystickPort1Fire; _joystickPort2Fire = s.JoystickPort2Fire;
         if (s.Custom.Floppy is null) Custom.Floppy.SetDriveControl(CiaB.PortBPins); // an old state: the drive lines follow port B
         UpdateCiaAInputs(); Keyboard.Restore(s.Keyboard); _busError = false;
     }
     public void Reset()
     {
-        Array.Clear(_chipRam); Array.Clear(_slowRam); _busError = false; Custom.Reset(); Custom.Denise.Reset(); CiaA.Reset(); CiaB.Reset(); Keyboard.Reset();
+        Array.Clear(_chipRam); Array.Clear(_slowRam); _busError = false; _leftButton = _joystickPort1Fire = _joystickPort2Fire = false; Custom.Reset(); Custom.Denise.Reset(); CiaA.Reset(); CiaB.Reset(); Keyboard.Reset();
+        UpdateCiaAInputs();
     }
     public void ResetDevices()
-    { _busError = false; Custom.Reset(); Custom.Denise.Reset(); CiaA.Reset(); CiaB.Reset(); Keyboard.Reset(); }
+    { _busError = false; Custom.Reset(); Custom.Denise.Reset(); CiaA.Reset(); CiaB.Reset(); Keyboard.Reset(); UpdateCiaAInputs(); }
     // A12 low selects CIA-A on the odd bytes, A13 low CIA-B on the even ones; A8-A11 are the register.
     private bool TryCia(uint address, out AmigaCia8520 cia, out int register)
     {

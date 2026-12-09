@@ -19,8 +19,8 @@ public sealed class AmigaPerformanceTests(ITestOutputHelper output)
         Machine withoutSerial = CreateIdleMachineWithoutSerial();
         for (int warm = 0; warm < 3; warm++)
         {
-            if ((warm & 1) == 0) { RunFrames(withSerial.Machine, 10); RunFrames(withoutSerial, 10); }
-            else { RunFrames(withoutSerial, 10); RunFrames(withSerial.Machine, 10); }
+            if ((warm & 1) == 0) { RunFrames(withSerial.Machine, 100); RunFrames(withoutSerial, 100); }
+            else { RunFrames(withoutSerial, 100); RunFrames(withSerial.Machine, 100); }
         }
         long serialBest = long.MaxValue;
         long baselineBest = long.MaxValue;
@@ -31,13 +31,13 @@ public sealed class AmigaPerformanceTests(ITestOutputHelper output)
             long baselineTicks;
             if ((pass & 1) == 0)
             {
-                serialTicks = MeasureOnce(withSerial.Machine);
-                baselineTicks = MeasureOnce(withoutSerial);
+                serialTicks = MeasureOnce(withSerial.Machine, 500);
+                baselineTicks = MeasureOnce(withoutSerial, 500);
             }
             else
             {
-                baselineTicks = MeasureOnce(withoutSerial);
-                serialTicks = MeasureOnce(withSerial.Machine);
+                baselineTicks = MeasureOnce(withoutSerial, 500);
+                serialTicks = MeasureOnce(withSerial.Machine, 500);
             }
             if (serialTicks + baselineTicks < bestPair)
             {
@@ -48,7 +48,7 @@ public sealed class AmigaPerformanceTests(ITestOutputHelper output)
         }
         Assert.Equal(0, withSerial.Bus.Custom.PaulaSerial.Capture().ReceiveCount);
         Assert.True(serialBest <= baselineBest * 1.05, $"Idle serial path exceeded 5% overhead: {serialBest} vs {baselineBest} ticks in the best paired pass.");
-        output.WriteLine($"Release best paired pass of 7: idle serial {Stopwatch.GetElapsedTime(0, serialBest).TotalMilliseconds:F3} ms; no serial device {Stopwatch.GetElapsedTime(0, baselineBest).TotalMilliseconds:F3} ms / 100 frames, 0 B allocated.");
+        output.WriteLine($"Release best paired pass of 7: idle serial {Stopwatch.GetElapsedTime(0, serialBest).TotalMilliseconds:F3} ms; no serial device {Stopwatch.GetElapsedTime(0, baselineBest).TotalMilliseconds:F3} ms / 500 frames, 0 B allocated.");
     }
 
     // The standard window without scroll.
@@ -244,13 +244,9 @@ public sealed class AmigaPerformanceTests(ITestOutputHelper output)
     {
         byte[] rom = new byte[256 * 1024];
         rom[1] = 7; rom[2] = 0xF0; rom[6] = 1; rom[0x100] = 0x60; rom[0x101] = 0xFE;
-        AmigaDenise denise = new(); AmigaCustomChips custom = new(denise);
-        AmigaBus bus = new(rom, AmigaProfile.All[0], custom, new AmigaCia8520(), new AmigaCia8520());
-        Cpu68000 cpu = new(bus); AmigaMachineClock clock = new(bus, cpu);
-        custom.Paula.Attach(address => bus.ChipRam[(int)(address & (AmigaProfile.ChipRamBytes - 1))], (bit, active) => custom.SetInterruptSource(bit, active));
-        Machine machine = new(cpu, bus, [clock, custom.Paula], new MachineTiming(AmigaProfile.All[0].CpuClockHz), continueWhenHalted: true);
-        machine.Reset();
-        return machine;
+        AmigaMachine machine = AmigaMachine.Create(AmigaProfile.All[0], rom);
+        machine.Bus.Custom.Paula.Serial = null;
+        return machine.Machine;
     }
 
     private static AmigaMachine CreateIdleMachineWithSerial()
@@ -260,11 +256,11 @@ public sealed class AmigaPerformanceTests(ITestOutputHelper output)
         return AmigaMachine.Create(AmigaProfile.All[0], rom);
     }
 
-    private static long MeasureOnce(Machine machine)
+    private static long MeasureOnce(Machine machine, int frames)
     {
         long allocated = GC.GetAllocatedBytesForCurrentThread();
         long start = Stopwatch.GetTimestamp();
-        RunFrames(machine, 100);
+        RunFrames(machine, frames);
         long elapsed = Stopwatch.GetTimestamp() - start;
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - allocated);
         return elapsed;
