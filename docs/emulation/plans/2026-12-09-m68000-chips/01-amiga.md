@@ -101,8 +101,9 @@ Każdy punkt ma własny test i osobny commit.
 - [x] Testy: bramka DMAEN+SPREN (także wyłączenie w środku sprite'a), zapis rejestrów sprite'a przez układy,
   priorytet w podwójnej warstwie.
 - AmigaSpriteDmaIntegrationTests sprawdza DMACON, rejestry SPR0PT przez magistralę i zatrzymanie pobierania w środku sprite'a; DualPlayfieldPf1IsInFrontUnlessPf2PriorityIsSet sprawdza PF2PRI. Cały pakiet Amigi: 231/231.
-- [ ] Teksty: `Amiga_Limitations` mówi, że kolizje są „wykrywane”, nie „rysowane”; po polsku „sprite'y”; dokumenty nie
+- [x] Teksty: `Amiga_Limitations` mówi, że kolizje są „wykrywane”, nie „rysowane”; po polsku „sprite'y”; dokumenty nie
   nazywają początku sprite'a (HSTART − $80) wątpliwym.
+- Amiga_Limitations w obu językach opisuje audio, joysticki, sprite'y i kolizje zgodnie z obecnym modelem; XML weryfikuje się poprawnie.
 - [ ] Szybki ruch myszy: ponad 127 jednostek w jednej klatce zawija 8-bitowe liczniki i wskaźnik cofa się. Kolejkuj
   ruch w sesji i oddawaj go po porcji na klatkę.
 
