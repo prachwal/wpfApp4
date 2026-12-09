@@ -21,6 +21,9 @@ public sealed class AppleLisaBus : IM68kBus
     private bool _busError;
     private bool _vblankMask;
     private bool _vblankPending;
+    private int _vblankStatusCycles;
+
+    private const int VblankStatusDurationCycles = 458;
 
     public AppleLisaBus(byte[] rom, int ramBytes, LisaMmu? mmu = null, Via6522? cops = null, Via6522? parallel = null, Scc8530? scc = null)
     {
@@ -41,6 +44,7 @@ public sealed class AppleLisaBus : IM68kBus
     public byte VideoLatch { get; private set; }
     public bool VblankPending => _vblankPending;
     public bool VblankMasked => _vblankMask;
+    public int VblankStatusCycles => _vblankStatusCycles;
     public byte Read(uint address) => ReadByte(address & AddressMask, M68kFunctionCode.SupervisorData);
     public void Write(uint address, byte value) => WriteByte(address & AddressMask, value, M68kFunctionCode.SupervisorData);
 
@@ -98,10 +102,23 @@ public sealed class AppleLisaBus : IM68kBus
         if (level == 1 && _vblankPending) { _vblankPending = false; return 0xF1; }
         return level == 2 ? (byte)0xF2 : (byte)0xFF;
     }
-    public void RaiseVblank() => _vblankPending = true;
-    public void RestoreControls(byte videoLatch, bool vblankMask, bool vblankPending)
-    { VideoLatch = videoLatch; _vblankMask = vblankMask; _vblankPending = vblankPending; }
-    public void Reset() { Array.Clear(_ram); Array.Clear(_floppyRam); Mmu.Reset(); _busError = false; _vblankMask = _vblankPending = false; VideoLatch = 0; _cops.Reset(); _parallel.Reset(); _scc.Reset(); }
+    public void RaiseVblank()
+    {
+        if (!_vblankMask) return;
+        _vblankPending = true;
+        _vblankStatusCycles = VblankStatusDurationCycles;
+    }
+    public void AdvanceVblankStatus(long cycles)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(cycles);
+        _vblankStatusCycles = (int)Math.Max(0, _vblankStatusCycles - cycles);
+    }
+    public void RestoreControls(byte videoLatch, bool vblankMask, bool vblankPending, int vblankStatusCycles = 0)
+    {
+        if (vblankStatusCycles is < 0 or > VblankStatusDurationCycles) throw new ArgumentOutOfRangeException(nameof(vblankStatusCycles));
+        VideoLatch = videoLatch; _vblankMask = vblankMask; _vblankPending = vblankPending; _vblankStatusCycles = vblankStatusCycles;
+    }
+    public void Reset() { Array.Clear(_ram); Array.Clear(_floppyRam); Mmu.Reset(); _busError = false; _vblankMask = _vblankPending = false; _vblankStatusCycles = 0; VideoLatch = 0; _cops.Reset(); _parallel.Reset(); _scc.Reset(); }
 
     private byte ReadPhysical(uint address)
     {
@@ -123,7 +140,7 @@ public sealed class AppleLisaBus : IM68kBus
         if (address is >= 0xE008 and <= 0xE010 && (address & 1) == 0) return (byte)Mmu.ReadControl(address);
         if (address == 0xE018) return (byte)((_vblankMask ? 1 : 0) | (_vblankPending ? 0x80 : 0));
         if (address == 0xE800) return VideoLatch;
-        if (address == 0xF800) return _vblankPending ? (byte)0x80 : (byte)0;
+        if (address == 0xF800) return _vblankStatusCycles > 0 && _vblankMask ? (byte)0x04 : (byte)0;
         if (address < _ram.Length) return _ram[address];
         return 0xFF;
     }
