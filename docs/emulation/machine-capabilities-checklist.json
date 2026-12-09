@@ -1178,9 +1178,8 @@
         "cpuRamDebugger": "partial"
       },
       "platformSpecificTodo": [
-        "Only CZ-600C profile; CGROM is not rendered; function-code privilege rules are not modeled. MFP IPL6, SCC channel B IPL5 and SRAM System Port #7 write protection are tested. CRTC R00–R23, snapshots, and 768×512/progressive 512×512 bitmap windows with R10/R11 scroll are tested; remaining CRTC line timing, GPIP4/V-DISP, GPIP7/H-SYNC and raster IRQ await a separate timing step. PPI 8255 joystick ports 1/2, active-low directions/button A and snapshots are tested. No character glyph rendering, FDC/DMA, sprites, RTC, OPM/ADPCM audio or Human68k boot. Guest execution requires local IPL.",
-        "HLE has a source-backed MFP keyboard transport, KEY CTRL and limited secondary-source ASCII key mapping; no ROM acceptance, Japanese input, repeat or LEDs.",
-        "Two PPI joystick ports; active-low directions/button A; mapped through set_joystick and tested without ROM."
+        "Only CZ-600C profile; CGROM is not rendered; function-code privilege rules are not modeled. MFP IPL6, SCC channel B IPL5 and SRAM System Port #7 write protection are tested. CRTC R00–R23, snapshots, and 768×512/progressive 512×512 bitmap windows with R10/R11 scroll are tested; remaining CRTC line timing, GPIP4/V-DISP, GPIP7/H-SYNC and raster IRQ await a separate timing step. PPI 8255 joystick ports 1/2, active-low directions/button A and snapshots are tested. No character glyph rendering, FDC/DMA, sprites, OPM/ADPCM audio or Human68k boot. RP5C15 time/date is cycle-driven from a deterministic 1980-01-01 baseline; alarm output, CLKOUT, test registers and host-clock synchronization remain unimplemented. Guest execution requires local IPL.",
+        "HLE has a source-backed MFP keyboard transport, KEY CTRL and limited secondary-source ASCII key mapping; no ROM acceptance, Japanese input, repeat or LEDs."
       ]
     }
   ],
