@@ -16,7 +16,7 @@ public sealed class X68000EmulatorSession : IRasterMachineSession
 {
     private const int MaxStateBytes = 16 * 1024 * 1024;
     private readonly Lock _sync = new();
-    private readonly HashSet<ushort> _breakpoints = [];
+    private readonly HashSet<uint> _breakpoints = [];
     private readonly Func<string, string?> _findRom;
     private readonly X68000Profile _profile = X68000Profile.All[0];
     private X68000Machine _machine;
@@ -41,6 +41,7 @@ public sealed class X68000EmulatorSession : IRasterMachineSession
     public int FramesPerSecond => X68000Profile.FramesPerSecond;
     public int ClockHz => _profile.CpuClockHz;
     public string CpuArchitecture => "Motorola 68000 (10 MHz)";
+    public uint MaximumDebugAddress => X68000Bus.AddressMask;
     public long TotalCycles { get { lock (_sync) return _totalCycles; } }
     public bool BreakpointHit { get; private set; }
     public bool HasIplRom => _hasIplRom;
@@ -71,7 +72,7 @@ public sealed class X68000EmulatorSession : IRasterMachineSession
                     long step = _machine.Machine.RunInstruction();
                     if (step <= 0) break;
                     cycles += step;
-                    if (_breakpoints.Contains((ushort)_machine.Machine.Cpu.ProgramCounter)) { BreakpointHit = true; break; }
+                    if (_breakpoints.Contains(_machine.Machine.Cpu.ProgramCounter)) { BreakpointHit = true; break; }
                 }
                 _totalCycles += cycles;
             }
@@ -115,13 +116,13 @@ public sealed class X68000EmulatorSession : IRasterMachineSession
             return result;
         }
     }
-    public byte[] ReadMemory(ushort address, int length)
-    { ArgumentOutOfRangeException.ThrowIfNegative(length); lock (_sync) { byte[] result = new byte[length]; for (int i = 0; i < length; i++) result[i] = _machine.Bus.ReadByte((uint)(address + i), M68kFunctionCode.SupervisorData); return result; } }
-    public string DisassembleAt(ushort address, int instructionCount)
-    { lock (_sync) return Disassembler68000.Disassemble(address, instructionCount, a => _machine.Bus.ReadByte(a, M68kFunctionCode.SupervisorProgram), (ushort)_machine.Machine.Cpu.ProgramCounter, _breakpoints.Select(static item => (uint)item).ToHashSet()); }
-    public bool ToggleBreakpoint(ushort address) { lock (_sync) { if (_breakpoints.Add(address)) return true; _breakpoints.Remove(address); return false; } }
+    public byte[] ReadMemory(uint address, int length)
+    { ArgumentOutOfRangeException.ThrowIfNegative(length); lock (_sync) { byte[] result = new byte[length]; for (int i = 0; i < length; i++) result[i] = _machine.Bus.ReadByte(address + (uint)i, M68kFunctionCode.SupervisorData); return result; } }
+    public string DisassembleAt(uint address, int instructionCount)
+    { lock (_sync) return Disassembler68000.Disassemble(address, instructionCount, a => _machine.Bus.ReadByte(a, M68kFunctionCode.SupervisorProgram), _machine.Machine.Cpu.ProgramCounter, _breakpoints); }
+    public bool ToggleBreakpoint(uint address) { lock (_sync) { if (_breakpoints.Add(address)) return true; _breakpoints.Remove(address); return false; } }
     public void ClearBreakpoints() { lock (_sync) _breakpoints.Clear(); }
-    public IReadOnlyList<ushort> GetBreakpoints() { lock (_sync) return [.. _breakpoints.Order()]; }
+    public IReadOnlyList<uint> GetBreakpoints() { lock (_sync) return [.. _breakpoints.Order()]; }
 
     private void Rebuild() { _machine = CreateMachine(out _hasIplRom, out _hasCgRom, out _invalidIplRom, out _invalidCgRom); _totalCycles = 0; BreakpointHit = false; _frameVersion++; }
     private X68000Machine CreateMachine(out bool hasIpl, out bool hasCg, out bool invalidIpl, out bool invalidCg)

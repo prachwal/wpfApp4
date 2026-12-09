@@ -245,7 +245,7 @@ public sealed partial class MsxEmulatorSession : IMediaHolder, IDisposable, IWav
         }
     }
 
-    public byte[] ReadMemory(ushort address, int length)
+    public byte[] ReadMemory(uint address, int length)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(length);
         if (length == 0)
@@ -271,7 +271,7 @@ public sealed partial class MsxEmulatorSession : IMediaHolder, IDisposable, IWav
         }
     }
 
-    public string DisassembleAt(ushort address, int instructionCount)
+    public string DisassembleAt(uint address, int instructionCount)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(instructionCount);
         lock (_sync)
@@ -282,7 +282,7 @@ public sealed partial class MsxEmulatorSession : IMediaHolder, IDisposable, IWav
             }
 
             IBus bus = _built.Machine.Bus;
-            return DisassemblerZ80.Disassemble(addr => bus.Read(addr), address, instructionCount);
+            return DisassemblerZ80.Disassemble(addr => bus.Read(addr), (ushort)address, instructionCount);
         }
     }
 
@@ -302,14 +302,14 @@ public sealed partial class MsxEmulatorSession : IMediaHolder, IDisposable, IWav
         }
     }
 
-    public bool ToggleBreakpoint(ushort address)
+    public bool ToggleBreakpoint(uint address)
     {
         lock (_sync)
         {
-            bool added = _breakpoints.Add(address);
+            bool added = _breakpoints.Add((ushort)address);
             if (!added)
             {
-                _ = _breakpoints.Remove(address);
+                _ = _breakpoints.Remove((ushort)address);
             }
 
             return added;
@@ -325,11 +325,11 @@ public sealed partial class MsxEmulatorSession : IMediaHolder, IDisposable, IWav
         }
     }
 
-    public IReadOnlyList<ushort> GetBreakpoints()
+    public IReadOnlyList<uint> GetBreakpoints()
     {
         lock (_sync)
         {
-            return [.. _breakpoints.Order()];
+            return [.. _breakpoints.Order().Select(static address => (uint)address)];
         }
     }
 

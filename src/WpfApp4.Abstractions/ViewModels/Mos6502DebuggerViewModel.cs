@@ -7,21 +7,22 @@ using WpfApp4.Services;
 namespace WpfApp4.ViewModels;
 
 /// <summary>
-/// Live MOS 6502 CPU &amp; 64 KB RAM debugger ViewModel
-/// (registers PC/A/X/Y/SP/P, disassembler, breakpoints, hex memory inspector).
+/// Live CPU debugger with a MOS 6502 register display by default.
 /// </summary>
 public sealed partial class Mos6502DebuggerViewModel : ObservableObject
 {
     private readonly Func<bool> _isAvailable;
     private readonly Func<IReadOnlyList<CpuRegisterSnapshot>> _readRegisters;
-    private readonly Func<ushort, int, byte[]> _readMemory;
-    private readonly Func<ushort, int, string> _disassembleAt;
+    private readonly Func<uint, int, byte[]> _readMemory;
+    private readonly Func<uint, int, string> _disassembleAt;
     private readonly Action _stepInstruction;
     private readonly Action _stepFrame;
-    private readonly Func<ushort, bool> _toggleBreakpoint;
+    private readonly Func<uint, bool> _toggleBreakpoint;
     private readonly Action _clearBreakpoints;
-    private readonly Func<IReadOnlyList<ushort>> _getBreakpoints;
-    private readonly ushort _defaultMemoryAddress;
+    private readonly Func<IReadOnlyList<uint>> _getBreakpoints;
+    private readonly uint _defaultMemoryAddress;
+    private readonly uint _maximumAddress;
+    private readonly string _addressFormat;
     private readonly Func<IReadOnlyList<CpuRegisterSnapshot>, string?>? _formatRegisters;
 
     public Mos6502DebuggerViewModel(
@@ -29,15 +30,16 @@ public sealed partial class Mos6502DebuggerViewModel : ObservableObject
         ILocalizationService localizationService,
         Func<bool> isAvailable,
         Func<IReadOnlyList<CpuRegisterSnapshot>> readRegisters,
-        Func<ushort, int, byte[]> readMemory,
-        Func<ushort, int, string> disassembleAt,
+        Func<uint, int, byte[]> readMemory,
+        Func<uint, int, string> disassembleAt,
         Action stepInstruction,
         Action stepFrame,
-        Func<ushort, bool> toggleBreakpoint,
+        Func<uint, bool> toggleBreakpoint,
         Action clearBreakpoints,
-        Func<IReadOnlyList<ushort>> getBreakpoints,
+        Func<IReadOnlyList<uint>> getBreakpoints,
         string defaultMemoryAddressHex = "0400",
-        Func<IReadOnlyList<CpuRegisterSnapshot>, string?>? formatRegisters = null)
+        Func<IReadOnlyList<CpuRegisterSnapshot>, string?>? formatRegisters = null,
+        uint maximumAddress = ushort.MaxValue)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         ArgumentNullException.ThrowIfNull(localizationService);
@@ -64,6 +66,8 @@ public sealed partial class Mos6502DebuggerViewModel : ObservableObject
         _toggleBreakpoint = toggleBreakpoint;
         _clearBreakpoints = clearBreakpoints;
         _getBreakpoints = getBreakpoints;
+        _maximumAddress = maximumAddress;
+        _addressFormat = maximumAddress > ushort.MaxValue ? "X6" : "X4";
         _defaultMemoryAddress = ParseHexAddress(defaultMemoryAddressHex, 0x0400);
         MemoryAddressHex = defaultMemoryAddressHex;
     }
@@ -105,13 +109,13 @@ public sealed partial class Mos6502DebuggerViewModel : ObservableObject
             return;
         }
 
-        ushort pc = 0;
+        uint pc = 0;
         byte a = 0, x = 0, y = 0, sp = 0, p = 0;
         foreach (CpuRegisterSnapshot reg in regs)
         {
             switch (reg.Name.ToUpperInvariant())
             {
-                case "PC": pc = (ushort)reg.Value; break;
+                case "PC": pc = reg.Value & _maximumAddress; break;
                 case "A": a = (byte)reg.Value; break;
                 case "X": x = (byte)reg.Value; break;
                 case "Y": y = (byte)reg.Value; break;
@@ -127,14 +131,14 @@ public sealed partial class Mos6502DebuggerViewModel : ObservableObject
 
         DisassemblyText = _disassembleAt(pc, 14);
 
-        ushort memAddr = ParseHexAddress(MemoryAddressHex, _defaultMemoryAddress);
+        uint memAddr = ParseHexAddress(MemoryAddressHex, _defaultMemoryAddress);
         byte[] mem = _readMemory(memAddr, 128);
         MemoryHexDump = FormatHex(memAddr, mem);
 
-        IReadOnlyList<ushort> bps = _getBreakpoints();
+        IReadOnlyList<uint> bps = _getBreakpoints();
         BreakpointsSummary = bps.Count == 0
             ? "—"
-            : string.Join(", ", bps.Select(static addr => string.Create(CultureInfo.InvariantCulture, $"${addr:X4}")));
+            : string.Join(", ", bps.Select(addr => "$" + addr.ToString(_addressFormat, CultureInfo.InvariantCulture)));
     }
 
     [RelayCommand]
@@ -157,7 +161,7 @@ public sealed partial class Mos6502DebuggerViewModel : ObservableObject
     [RelayCommand]
     private void ToggleBreakpoint()
     {
-        if (TryParseHexAddress(BreakpointAddressHex, out ushort addr))
+        if (TryParseHexAddress(BreakpointAddressHex, out uint addr))
         {
             _ = _toggleBreakpoint(addr);
             Refresh();
@@ -184,10 +188,10 @@ public sealed partial class Mos6502DebuggerViewModel : ObservableObject
             (p & 0x01) != 0 ? 'C' : '-',
         ]);
 
-    private static ushort ParseHexAddress(string? text, ushort fallback) =>
-        TryParseHexAddress(text, out ushort addr) ? addr : fallback;
+    private uint ParseHexAddress(string? text, uint fallback) =>
+        TryParseHexAddress(text, out uint addr) ? addr : fallback;
 
-    private static bool TryParseHexAddress(string? text, out ushort addr)
+    private bool TryParseHexAddress(string? text, out uint addr)
     {
         addr = 0;
         if (string.IsNullOrWhiteSpace(text))
@@ -201,16 +205,17 @@ public sealed partial class Mos6502DebuggerViewModel : ObservableObject
             cleaned = cleaned[2..];
         }
 
-        return ushort.TryParse(cleaned, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out addr);
+        return uint.TryParse(cleaned, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out addr) &&
+            addr <= _maximumAddress;
     }
 
-    private static string FormatHex(ushort baseAddr, byte[] data)
+    private string FormatHex(uint baseAddr, byte[] data)
     {
         StringBuilder sb = new(data.Length * 4);
         for (int offset = 0; offset < data.Length; offset += 16)
         {
-            ushort lineAddr = unchecked((ushort)(baseAddr + offset));
-            sb.Append(CultureInfo.InvariantCulture, $"${lineAddr:X4}: ");
+            uint lineAddr = (baseAddr + (uint)offset) & _maximumAddress;
+            sb.Append('$').Append(lineAddr.ToString(_addressFormat, CultureInfo.InvariantCulture)).Append(": ");
             int count = Math.Min(16, data.Length - offset);
             for (int i = 0; i < count; i++)
             {

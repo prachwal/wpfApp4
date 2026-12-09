@@ -13,13 +13,13 @@ public sealed partial class Z80DebuggerViewModel : ObservableObject
 {
     private readonly Func<bool> _isAvailable;
     private readonly Func<IReadOnlyList<CpuRegisterSnapshot>> _readRegisters;
-    private readonly Func<ushort, int, byte[]> _readMemory;
-    private readonly Func<ushort, int, string> _disassembleAt;
+    private readonly Func<uint, int, byte[]> _readMemory;
+    private readonly Func<uint, int, string> _disassembleAt;
     private readonly Action _stepInstruction;
     private readonly Action _stepFrame;
-    private readonly Func<ushort, bool> _toggleBreakpoint;
+    private readonly Func<uint, bool> _toggleBreakpoint;
     private readonly Action _clearBreakpoints;
-    private readonly Func<IReadOnlyList<ushort>> _getBreakpoints;
+    private readonly Func<IReadOnlyList<uint>> _getBreakpoints;
     private readonly ushort _defaultMemoryAddress;
 
     public Z80DebuggerViewModel(
@@ -27,13 +27,13 @@ public sealed partial class Z80DebuggerViewModel : ObservableObject
         ILocalizationService localizationService,
         Func<bool> isAvailable,
         Func<IReadOnlyList<CpuRegisterSnapshot>> readRegisters,
-        Func<ushort, int, byte[]> readMemory,
-        Func<ushort, int, string> disassembleAt,
+        Func<uint, int, byte[]> readMemory,
+        Func<uint, int, string> disassembleAt,
         Action stepInstruction,
         Action stepFrame,
-        Func<ushort, bool> toggleBreakpoint,
+        Func<uint, bool> toggleBreakpoint,
         Action clearBreakpoints,
-        Func<IReadOnlyList<ushort>> getBreakpoints,
+        Func<IReadOnlyList<uint>> getBreakpoints,
         string defaultMemoryAddressHex = "4000")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
@@ -106,7 +106,7 @@ public sealed partial class Z80DebuggerViewModel : ObservableObject
         byte[] mem = _readMemory(memAddr, 128);
         MemoryHexDump = FormatHex(memAddr, mem);
 
-        IReadOnlyList<ushort> bps = _getBreakpoints();
+        IReadOnlyList<uint> bps = _getBreakpoints();
         BreakpointsSummary = bps.Count == 0
             ? "—"
             : string.Join(", ", bps.Select(static a => string.Create(CultureInfo.InvariantCulture, $"${a:X4}")));

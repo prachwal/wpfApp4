@@ -32,4 +32,15 @@ public sealed class Disassembler68000Tests
         Assert.Contains("● $002000  4E 71", listing);
         Assert.Contains("> $002002  4E 75", listing);
     }
+
+    [Fact]
+    public void ListingWrapsAtTheMachineAddressLimit()
+    {
+        string listing = Disassembler68000.Disassemble(0x0F_FFFE, 2,
+            address => (address & 1) == 0 ? (byte)0x4E : (byte)0x71,
+            0x10_0000, addressMask: 0x0F_FFFF);
+
+        Assert.Contains("  $0FFFFE  4E 71", listing, StringComparison.Ordinal);
+        Assert.Contains("> $000000  4E 71", listing, StringComparison.Ordinal);
+    }
 }

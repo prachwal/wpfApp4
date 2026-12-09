@@ -16,7 +16,7 @@ public sealed class AppleLisaEmulatorSession : IRasterMachineSession
     private const int SaveStateVersion = 1;
     private const int MaxStateBytes = 32 * 1024 * 1024;
     private readonly Lock _sync = new();
-    private readonly HashSet<ushort> _breakpoints = [];
+    private readonly HashSet<uint> _breakpoints = [];
     private readonly Func<string, string?> _findRom;
     private readonly ILocalizationService _localization;
     private AppleLisaProfile _profile;
@@ -36,6 +36,7 @@ public sealed class AppleLisaEmulatorSession : IRasterMachineSession
     public int FramesPerSecond => 60;
     public int ClockHz => AppleLisaProfile.CpuClockHz;
     public string CpuArchitecture => "Motorola 68000 + Lisa MMU";
+    public uint MaximumDebugAddress => AppleLisaBus.AddressMask;
     public long TotalCycles { get; private set; }
     public bool BreakpointHit { get; private set; }
     public bool HasRom => _hasRom;
@@ -65,7 +66,7 @@ public sealed class AppleLisaEmulatorSession : IRasterMachineSession
                 long step = _breakpoints.Count == 0 ? _machine.Machine.Run(budget - cycles, CancellationToken.None).CyclesExecuted : _machine.Machine.RunInstruction();
                 if (step <= 0) break;
                 cycles += step;
-                BreakpointHit = _breakpoints.Contains((ushort)_machine.Machine.Cpu.ProgramCounter);
+                BreakpointHit = _breakpoints.Contains(_machine.Machine.Cpu.ProgramCounter);
                 if (BreakpointHit) break;
             }
             TotalCycles += cycles; _machine.RefreshFrame(); _frameVersion++;
@@ -103,23 +104,23 @@ public sealed class AppleLisaEmulatorSession : IRasterMachineSession
             return result;
         }
     }
-    public byte[] ReadMemory(ushort address, int length)
+    public byte[] ReadMemory(uint address, int length)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(length);
         lock (_sync)
         {
             byte[] result = new byte[length];
-            for (int i = 0; i < length; i++) { result[i] = _machine.Bus.ReadByte((ushort)(address + i), M68kFunctionCode.SupervisorData); _ = _machine.Bus.ConsumeBusError(); }
+            for (int i = 0; i < length; i++) { result[i] = _machine.Bus.ReadByte(address + (uint)i, M68kFunctionCode.SupervisorData); _ = _machine.Bus.ConsumeBusError(); }
             return result;
         }
     }
-    public string DisassembleAt(ushort address, int instructionCount)
+    public string DisassembleAt(uint address, int instructionCount)
     {
-        lock (_sync) return Disassembler68000.Disassemble(address, instructionCount, a => { byte value = _machine.Bus.ReadByte(a, M68kFunctionCode.SupervisorProgram); _ = _machine.Bus.ConsumeBusError(); return value; }, (ushort)_machine.Machine.Cpu.ProgramCounter, _breakpoints.Select(static item => (uint)item).ToHashSet());
+        lock (_sync) return Disassembler68000.Disassemble(address, instructionCount, a => { byte value = _machine.Bus.ReadByte(a, M68kFunctionCode.SupervisorProgram); _ = _machine.Bus.ConsumeBusError(); return value; }, _machine.Machine.Cpu.ProgramCounter, _breakpoints);
     }
-    public bool ToggleBreakpoint(ushort address) { lock (_sync) { if (_breakpoints.Add(address)) return true; _breakpoints.Remove(address); return false; } }
+    public bool ToggleBreakpoint(uint address) { lock (_sync) { if (_breakpoints.Add(address)) return true; _breakpoints.Remove(address); return false; } }
     public void ClearBreakpoints() { lock (_sync) _breakpoints.Clear(); }
-    public IReadOnlyList<ushort> GetBreakpoints() { lock (_sync) return [.. _breakpoints.Order()]; }
+    public IReadOnlyList<uint> GetBreakpoints() { lock (_sync) return [.. _breakpoints.Order()]; }
 
     private AppleLisaMachine CreateMachine(AppleLisaProfile profile, out bool hasRom)
     {

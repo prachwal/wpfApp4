@@ -16,7 +16,7 @@ The machine includes installed RAM, VIA-mapped peripheral registers, a simple vb
 
 ## Current limitations
 
-This is not a bootable Lisa system yet. Keyboard/COPS protocol, SCC, floppy command/status protocol, ProFile drive handshake/media, audio output, and Lisa 2/10 Widget are absent. The FDC shared-memory window is only a byte-lane mapping; it does not imply a functioning drive. Video/vblank timing is approximate. The common debugger memory interface exposes only the low 16-bit address range.
+This is not a bootable Lisa system yet. Keyboard/COPS protocol, SCC, floppy command/status protocol, ProFile drive handshake/media, audio output, and Lisa 2/10 Widget are absent. The FDC shared-memory window is only a byte-lane mapping; it does not imply a functioning drive. Video/vblank timing is approximate. The debugger covers the 24-bit logical address space through the Lisa MMU.
 
 ## Hardware references
 

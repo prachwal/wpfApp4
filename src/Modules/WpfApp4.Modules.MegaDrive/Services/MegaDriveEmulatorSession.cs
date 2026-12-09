@@ -16,7 +16,7 @@ public sealed class MegaDriveEmulatorSession : IRasterMachineSession, IMediaHold
     private const int SaveStateVersion = 1;
     private const int MaxStateBytes = 16 * 1024 * 1024;
     private readonly Lock _sync = new();
-    private readonly HashSet<ushort> _breakpoints = [];
+    private readonly HashSet<uint> _breakpoints = [];
     private readonly ILocalizationService _localization;
     private readonly WavStreamRecorder _wavRecorder = new();
     private MegaDriveProfile _profile = MegaDriveProfile.All[0];
@@ -38,6 +38,7 @@ public sealed class MegaDriveEmulatorSession : IRasterMachineSession, IMediaHold
     public int FramesPerSecond => (int)Math.Round(_profile.FramesPerSecond);
     public int ClockHz => _profile.CpuClockHz;
     public string CpuArchitecture => "Motorola 68000 + Zilog Z80";
+    public uint MaximumDebugAddress => 0xFF_FFFF;
     public long TotalCycles { get; private set; }
     public bool BreakpointHit { get; private set; }
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
@@ -84,7 +85,7 @@ public sealed class MegaDriveEmulatorSession : IRasterMachineSession, IMediaHold
                 long step = _breakpoints.Count == 0 ? _machine.Machine.Run(budget - cycles, CancellationToken.None).CyclesExecuted : _machine.Machine.RunInstruction();
                 if (step <= 0) break;
                 cycles += step;
-                BreakpointHit = _breakpoints.Contains((ushort)_machine.Machine.Cpu.ProgramCounter);
+                BreakpointHit = _breakpoints.Contains(_machine.Machine.Cpu.ProgramCounter);
                 if (BreakpointHit) break;
             }
             TotalCycles += cycles; _frameVersion++;
@@ -138,11 +139,11 @@ public sealed class MegaDriveEmulatorSession : IRasterMachineSession, IMediaHold
         }
     }
 
-    public byte[] ReadMemory(ushort address, int length) { ArgumentOutOfRangeException.ThrowIfNegative(length); lock (_sync) { byte[] result = new byte[length]; for (int i = 0; i < length; i++) result[i] = _machine.Bus.ReadByte((uint)(address + i), M68kFunctionCode.UserData); return result; } }
-    public string DisassembleAt(ushort address, int instructionCount) { lock (_sync) return Disassembler68000.Disassemble(address, instructionCount, a => _machine.Bus.ReadByte(a, M68kFunctionCode.UserProgram), (ushort)_machine.Machine.Cpu.ProgramCounter, _breakpoints.Select(static item => (uint)item).ToHashSet()); }
-    public bool ToggleBreakpoint(ushort address) { lock (_sync) { if (_breakpoints.Add(address)) return true; _breakpoints.Remove(address); return false; } }
+    public byte[] ReadMemory(uint address, int length) { ArgumentOutOfRangeException.ThrowIfNegative(length); lock (_sync) { byte[] result = new byte[length]; for (int i = 0; i < length; i++) result[i] = _machine.Bus.ReadByte(address + (uint)i, M68kFunctionCode.UserData); return result; } }
+    public string DisassembleAt(uint address, int instructionCount) { lock (_sync) return Disassembler68000.Disassemble(address, instructionCount, a => _machine.Bus.ReadByte(a, M68kFunctionCode.UserProgram), _machine.Machine.Cpu.ProgramCounter, _breakpoints); }
+    public bool ToggleBreakpoint(uint address) { lock (_sync) { if (_breakpoints.Add(address)) return true; _breakpoints.Remove(address); return false; } }
     public void ClearBreakpoints() { lock (_sync) _breakpoints.Clear(); }
-    public IReadOnlyList<ushort> GetBreakpoints() { lock (_sync) return [.. _breakpoints.Order()]; }
+    public IReadOnlyList<uint> GetBreakpoints() { lock (_sync) return [.. _breakpoints.Order()]; }
     public string? FormatRegisters(IReadOnlyList<CpuRegisterSnapshot> registers) => string.Join("  ", registers.Where(register => register.Name is "PC" or "SR").Select(register => $"{register.Name}={register.Value:X8}"));
 
     public void SetJoystick(int port, ushort buttons)

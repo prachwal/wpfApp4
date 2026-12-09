@@ -13,6 +13,7 @@ public sealed class WavStreamRecorder : IDisposable
     private FileStream? _stream;
     private long _dataBytesWritten;
     private int _sampleRate = 44_100;
+    private int _channels = 1;
 
     public bool IsRecording
     {
@@ -30,15 +31,16 @@ public sealed class WavStreamRecorder : IDisposable
         {
             lock (_lock)
             {
-                return _sampleRate > 0 ? _dataBytesWritten / (2.0 * _sampleRate) : 0.0;
+                return _sampleRate > 0 ? _dataBytesWritten / (2.0 * _sampleRate * _channels) : 0.0;
             }
         }
     }
 
-    public void Start(string filePath, int sampleRate = 44_100)
+    public void Start(string filePath, int sampleRate = 44_100, int channels = 1)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sampleRate);
+        if (channels is not (1 or 2)) throw new ArgumentOutOfRangeException(nameof(channels));
 
         lock (_lock)
         {
@@ -52,9 +54,10 @@ public sealed class WavStreamRecorder : IDisposable
 
             _stream = new FileStream(fullPath, FileMode.Create, FileAccess.ReadWrite, FileShare.Read);
             _sampleRate = sampleRate;
+            _channels = channels;
             _dataBytesWritten = 0;
             CurrentFilePath = fullPath;
-            WriteHeader(_stream, sampleRate, 0);
+            WriteHeader(_stream, sampleRate, channels, 0);
         }
     }
 
@@ -90,7 +93,7 @@ public sealed class WavStreamRecorder : IDisposable
         try
         {
             _stream.Seek(0, SeekOrigin.Begin);
-            WriteHeader(_stream, _sampleRate, (uint)Math.Min(_dataBytesWritten, uint.MaxValue - 36));
+            WriteHeader(_stream, _sampleRate, _channels, (uint)Math.Min(_dataBytesWritten, uint.MaxValue - 36));
             _stream.Flush();
         }
         finally
@@ -102,7 +105,7 @@ public sealed class WavStreamRecorder : IDisposable
         return path;
     }
 
-    private static void WriteHeader(Stream stream, int sampleRate, uint dataBytes)
+    private static void WriteHeader(Stream stream, int sampleRate, int channels, uint dataBytes)
     {
         using BinaryWriter bw = new(stream, Encoding.ASCII, leaveOpen: true);
         bw.Write("RIFF"u8);
@@ -111,10 +114,10 @@ public sealed class WavStreamRecorder : IDisposable
         bw.Write("fmt "u8);
         bw.Write(16u);                      // PCM subchunk size
         bw.Write((ushort)1);                // PCM format
-        bw.Write((ushort)1);                // Mono
+        bw.Write((ushort)channels);
         bw.Write((uint)sampleRate);
-        bw.Write((uint)(sampleRate * 2));   // ByteRate
-        bw.Write((ushort)2);                // BlockAlign
+        bw.Write((uint)(sampleRate * channels * sizeof(short)));
+        bw.Write((ushort)(channels * sizeof(short)));
         bw.Write((ushort)16);               // BitsPerSample
         bw.Write("data"u8);
         bw.Write(dataBytes);

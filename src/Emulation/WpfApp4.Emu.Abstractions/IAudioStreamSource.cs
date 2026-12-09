@@ -10,6 +10,13 @@ public interface IAudioStreamSource
     int ReadSamples(Span<short> destination);
 }
 
+/// <summary>Strumień PCM 16-bit z próbkami przeplatanymi lewy, prawy.</summary>
+public interface IStereoAudioStreamSource : IAudioStreamSource
+{
+    /// <summary>Kopiuje gotowe pary próbek do bufora; zwraca liczbę par.</summary>
+    int ReadStereoSamples(Span<short> interleaved);
+}
+
 /// <summary>Strumień dźwięku, który bywa nieaktywny (np. magistrala PC bez AdLib/Covox): host pomija źródło, gdy <see cref="HasAudioStream"/> jest false.</summary>
 public interface IAudioStreamAvailability : IAudioStreamSource
 {

@@ -32,6 +32,8 @@ public abstract partial class MachineViewModelBase
         set => ShowDebugger = value;
     }
 
+    public uint MaximumDebugAddress => DebugSession?.MaximumDebugAddress ?? ushort.MaxValue;
+
     public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
     {
         IMachineDebugSession session = RequireDebugSession();
@@ -39,21 +41,21 @@ public abstract partial class MachineViewModelBase
         return session.ReadRegisters();
     }
 
-    public byte[] ReadMemory(ushort address, int length)
+    public byte[] ReadMemory(uint address, int length)
     {
         IMachineDebugSession session = RequireDebugSession();
         _ = session.EnsureInitialized();
         return session.ReadMemory(address, length);
     }
 
-    public string DisassembleAt(ushort address, int instructionCount)
+    public string DisassembleAt(uint address, int instructionCount)
     {
         IMachineDebugSession session = RequireDebugSession();
         _ = session.EnsureInitialized();
         return session.DisassembleAt(address, instructionCount);
     }
 
-    public bool ToggleBreakpoint(ushort address)
+    public bool ToggleBreakpoint(uint address)
     {
         bool added = RequireDebugSession().ToggleBreakpoint(address);
         if (ShowDebugger)
@@ -73,7 +75,7 @@ public abstract partial class MachineViewModelBase
         }
     }
 
-    public IReadOnlyList<ushort> GetBreakpoints() => RequireDebugSession().GetBreakpoints();
+    public IReadOnlyList<uint> GetBreakpoints() => RequireDebugSession().GetBreakpoints();
 
     private IMachineDebugSession RequireDebugSession() =>
         DebugSession ?? throw new InvalidOperationException("The machine has no debugger session.");

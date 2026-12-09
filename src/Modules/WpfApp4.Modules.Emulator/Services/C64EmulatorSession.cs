@@ -403,7 +403,7 @@ public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWav
         }
     }
 
-    public byte[] ReadMemory(ushort address, int length)
+    public byte[] ReadMemory(uint address, int length)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(length);
         byte[] result = new byte[length];
@@ -420,23 +420,23 @@ public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWav
         return result;
     }
 
-    public string DisassembleAt(ushort address, int instructionCount)
+    public string DisassembleAt(uint address, int instructionCount)
     {
         lock (_sync)
         {
             EnsureInitializedUnsafe();
             IBus bus = _built!.Machine.Bus;
             ushort pc = (ushort)_built.Machine.Cpu.ProgramCounter;
-            return Disassembler6502.Disassemble(address, instructionCount, addr => bus.Read(addr), pc, _breakpoints);
+            return Disassembler6502.Disassemble((ushort)address, instructionCount, addr => bus.Read(addr), pc, _breakpoints);
         }
     }
 
-    public bool ToggleBreakpoint(ushort address)
+    public bool ToggleBreakpoint(uint address)
     {
         lock (_sync)
         {
-            bool added = _breakpoints.Add(address);
-            if (!added) _breakpoints.Remove(address);
+            bool added = _breakpoints.Add((ushort)address);
+            if (!added) _breakpoints.Remove((ushort)address);
             SyncBreakpointObserverUnsafe();
             return added;
         }
@@ -451,11 +451,11 @@ public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWav
         }
     }
 
-    public IReadOnlyList<ushort> GetBreakpoints()
+    public IReadOnlyList<uint> GetBreakpoints()
     {
         lock (_sync)
         {
-            return [.. _breakpoints.Order()];
+            return [.. _breakpoints.Order().Select(static address => (uint)address)];
         }
     }
 

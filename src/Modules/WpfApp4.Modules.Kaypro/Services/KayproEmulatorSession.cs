@@ -243,7 +243,7 @@ public sealed partial class KayproEmulatorSession : IMediaHolder, IDisposable, I
         }
     }
 
-    public byte[] ReadMemory(ushort address, int length)
+    public byte[] ReadMemory(uint address, int length)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(length);
         if (length == 0)
@@ -268,7 +268,7 @@ public sealed partial class KayproEmulatorSession : IMediaHolder, IDisposable, I
         }
     }
 
-    public string DisassembleAt(ushort address, int instructionCount)
+    public string DisassembleAt(uint address, int instructionCount)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(instructionCount);
         if (instructionCount == 0)
@@ -283,7 +283,7 @@ public sealed partial class KayproEmulatorSession : IMediaHolder, IDisposable, I
                 return string.Empty;
             }
 
-            return DisassemblerZ80.Disassemble(addr => bus!.Read(addr), address, instructionCount);
+            return DisassemblerZ80.Disassemble(addr => bus!.Read(addr), (ushort)address, instructionCount);
         }
     }
 
@@ -303,16 +303,16 @@ public sealed partial class KayproEmulatorSession : IMediaHolder, IDisposable, I
         }
     }
 
-    public bool ToggleBreakpoint(ushort address)
+    public bool ToggleBreakpoint(uint address)
     {
         lock (_sync)
         {
-            if (_breakpoints.Add(address))
+            if (_breakpoints.Add((ushort)address))
             {
                 return true;
             }
 
-            _ = _breakpoints.Remove(address);
+            _ = _breakpoints.Remove((ushort)address);
             return false;
         }
     }
@@ -326,7 +326,7 @@ public sealed partial class KayproEmulatorSession : IMediaHolder, IDisposable, I
         }
     }
 
-    public IReadOnlyList<ushort> GetBreakpoints()
+    public IReadOnlyList<uint> GetBreakpoints()
     {
         lock (_sync)
         {
@@ -335,7 +335,7 @@ public sealed partial class KayproEmulatorSession : IMediaHolder, IDisposable, I
                 return [];
             }
 
-            ushort[] sorted = [.. _breakpoints];
+            uint[] sorted = [.. _breakpoints];
             Array.Sort(sorted);
             return sorted;
         }

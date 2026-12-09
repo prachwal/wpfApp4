@@ -101,13 +101,13 @@ public sealed class PetEmulatorSession : CbmEmulatorSession
         }
     }
 
-    public override string DisassembleAt(ushort address, int instructionCount)
+    public override string DisassembleAt(uint address, int instructionCount)
     {
         lock (Sync)
         {
             return Built?.Machine.Bus is SuperPetBus { Is6809Active: true } board
                 ? Disassembler6809.Disassemble(
-                    address, instructionCount, board.Peek, (ushort)Built.Machine.Cpu.ProgramCounter, GetBreakpoints().ToHashSet())
+                    (ushort)address, instructionCount, board.Peek, (ushort)Built.Machine.Cpu.ProgramCounter, GetBreakpoints().Select(static address => (ushort)address).ToHashSet())
                 : base.DisassembleAt(address, instructionCount);
         }
     }

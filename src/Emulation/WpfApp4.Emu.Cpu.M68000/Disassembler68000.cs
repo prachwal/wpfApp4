@@ -72,23 +72,24 @@ public static class Disassembler68000
         return (operands.Length == 0 ? mnemonic : $"{mnemonic} {operands}", (int)((cursor - start) & 0x00FF_FFFF));
     }
 
-    public static string Disassemble(uint startPc, int instructionCount, Func<uint, byte> readByte, uint currentPc, IReadOnlySet<uint>? breakpoints = null)
+    public static string Disassemble(uint startPc, int instructionCount, Func<uint, byte> readByte, uint currentPc, IReadOnlySet<uint>? breakpoints = null,
+        uint addressMask = 0x00FF_FFFF)
     {
         ArgumentNullException.ThrowIfNull(readByte);
         var listing = new StringBuilder();
-        var pc = startPc & 0x00FF_FFFF;
+        var pc = startPc & addressMask;
         for (var i = 0; i < instructionCount; i++)
         {
             var (text, length) = Decode(pc, readByte);
-            var marker = pc == (currentPc & 0x00FF_FFFF) ? '>' : breakpoints?.Contains(pc) == true ? '●' : ' ';
+            var marker = pc == (currentPc & addressMask) ? '>' : breakpoints?.Contains(pc) == true ? '●' : ' ';
             var bytes = new StringBuilder();
             for (var n = 0; n < length; n++)
             {
                 if (n != 0) bytes.Append(' ');
-                bytes.Append(readByte((pc + (uint)n) & 0x00FF_FFFF).ToString("X2", CultureInfo.InvariantCulture));
+                bytes.Append(readByte((pc + (uint)n) & addressMask).ToString("X2", CultureInfo.InvariantCulture));
             }
             _ = listing.AppendLine(CultureInfo.InvariantCulture, $"{marker} ${pc:X6}  {bytes,-23} {text}");
-            pc = (pc + (uint)Math.Max(length, 2)) & 0x00FF_FFFF;
+            pc = (pc + (uint)Math.Max(length, 2)) & addressMask;
         }
         return listing.ToString();
     }

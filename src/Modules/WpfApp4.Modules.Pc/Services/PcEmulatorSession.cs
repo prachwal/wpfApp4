@@ -861,7 +861,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     }
 
     /// <summary>Bytes from the memory of the first 64 KB (physical addresses); the 8088 has no disassembler yet, so these are raw bytes.</summary>
-    public byte[] ReadMemory(ushort address, int length)
+    public byte[] ReadMemory(uint address, int length)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(length);
         byte[] bytes = new byte[length];
@@ -881,7 +881,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         return bytes;
     }
 
-    public string DisassembleAt(ushort address, int instructionCount)
+    public string DisassembleAt(uint address, int instructionCount)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(instructionCount);
         const int bytesPerLine = 16;
@@ -901,16 +901,16 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         return text.ToString();
     }
 
-    public bool ToggleBreakpoint(ushort address)
+    public bool ToggleBreakpoint(uint address)
     {
         lock (_sync)
         {
-            if (_breakpoints.Remove(address))
+            if (_breakpoints.Remove((ushort)address))
             {
                 return false;
             }
 
-            return _breakpoints.Add(address);
+            return _breakpoints.Add((ushort)address);
         }
     }
 
@@ -923,11 +923,11 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     }
 
     /// <summary>Breakpoints match the instruction pointer (IP), in any segment.</summary>
-    public IReadOnlyList<ushort> GetBreakpoints()
+    public IReadOnlyList<uint> GetBreakpoints()
     {
         lock (_sync)
         {
-            return [.. _breakpoints.Order()];
+            return [.. _breakpoints.Order().Select(static address => (uint)address)];
         }
     }
 

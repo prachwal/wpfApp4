@@ -296,7 +296,7 @@ public sealed partial class Atari800EmulatorSession : IMediaHolder, IDisposable,
         }
     }
 
-    public byte[] ReadMemory(ushort address, int length)
+    public byte[] ReadMemory(uint address, int length)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(length);
         if (length == 0)
@@ -321,7 +321,7 @@ public sealed partial class Atari800EmulatorSession : IMediaHolder, IDisposable,
         }
     }
 
-    public string DisassembleAt(ushort address, int instructionCount)
+    public string DisassembleAt(uint address, int instructionCount)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(instructionCount);
         if (instructionCount == 0)
@@ -337,7 +337,7 @@ public sealed partial class Atari800EmulatorSession : IMediaHolder, IDisposable,
             }
 
             return Disassembler6502.Disassemble(
-                address,
+                (ushort)address,
                 instructionCount,
                 addr => bus!.Peek(addr),
                 (ushort)cpu!.ProgramCounter,
@@ -371,16 +371,16 @@ public sealed partial class Atari800EmulatorSession : IMediaHolder, IDisposable,
         }
     }
 
-    public bool ToggleBreakpoint(ushort address)
+    public bool ToggleBreakpoint(uint address)
     {
         lock (_sync)
         {
-            if (_breakpoints.Add(address))
+            if (_breakpoints.Add((ushort)address))
             {
                 return true;
             }
 
-            _ = _breakpoints.Remove(address);
+            _ = _breakpoints.Remove((ushort)address);
             return false;
         }
     }
@@ -394,7 +394,7 @@ public sealed partial class Atari800EmulatorSession : IMediaHolder, IDisposable,
         }
     }
 
-    public IReadOnlyList<ushort> GetBreakpoints()
+    public IReadOnlyList<uint> GetBreakpoints()
     {
         lock (_sync)
         {
@@ -403,7 +403,7 @@ public sealed partial class Atari800EmulatorSession : IMediaHolder, IDisposable,
                 return [];
             }
 
-            ushort[] sorted = [.. _breakpoints];
+            uint[] sorted = [.. _breakpoints];
             Array.Sort(sorted);
             return sorted;
         }

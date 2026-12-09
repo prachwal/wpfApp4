@@ -55,6 +55,7 @@ public sealed class Console68000EmulatorSession : IRasterMachineSession
     public int ClockHz => SelectedProfile.ClockHz;
 
     public string CpuArchitecture => "Motorola 68000";
+    public uint MaximumDebugAddress => 0xFF_FFFF;
 
     public string SelectedProfileId => SelectedProfile.Id;
 
@@ -216,7 +217,7 @@ public sealed class Console68000EmulatorSession : IRasterMachineSession
         }
     }
 
-    public byte[] ReadMemory(ushort address, int length)
+    public byte[] ReadMemory(uint address, int length)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(length);
         lock (_sync)
@@ -224,23 +225,23 @@ public sealed class Console68000EmulatorSession : IRasterMachineSession
             byte[] data = new byte[length];
             for (int i = 0; i < length; i++)
             {
-                data[i] = _machine.Peek(unchecked((ushort)(address + i)));
+                data[i] = _machine.Peek(address + (uint)i);
             }
 
             return data;
         }
     }
 
-    public string DisassembleAt(ushort address, int instructionCount)
+    public string DisassembleAt(uint address, int instructionCount)
     {
         lock (_sync)
         {
             return Disassembler68000.Disassemble(
-                address, instructionCount, _machine.Peek, (ushort)_machine.Machine.Cpu.ProgramCounter, _breakpoints);
+                address, instructionCount, _machine.Peek, _machine.Machine.Cpu.ProgramCounter, _breakpoints);
         }
     }
 
-    public bool ToggleBreakpoint(ushort address)
+    public bool ToggleBreakpoint(uint address)
     {
         lock (_sync)
         {
@@ -263,11 +264,11 @@ public sealed class Console68000EmulatorSession : IRasterMachineSession
         }
     }
 
-    public IReadOnlyList<ushort> GetBreakpoints()
+    public IReadOnlyList<uint> GetBreakpoints()
     {
         lock (_sync)
         {
-            return [.. _breakpoints.Order().Select(static address => (ushort)address)];
+            return [.. _breakpoints.Order()];
         }
     }
 

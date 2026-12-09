@@ -55,7 +55,7 @@ czeka na skończenie układów Amigi. Każdy etap ma testy, w ścieżkach gorąc
 |---|---|
 | Amiga 500 | [CIA 8520](../../src/Emulation/WpfApp4.Emu.Machines.Amiga/AmigaCia8520.cs) (nakładka na `Cia6526`), [Blitter](../../src/Emulation/WpfApp4.Emu.Machines.Amiga/AmigaBlitter.cs), [Copper](../../src/Emulation/WpfApp4.Emu.Machines.Amiga/AmigaCopper.cs), [Denise](../../src/Emulation/WpfApp4.Emu.Machines.Amiga/AmigaDenise.cs), [układy specjalne](../../src/Emulation/WpfApp4.Emu.Machines.Amiga/AmigaCustomChips.cs) |
 | Atari 800 | [ANTIC](../../src/Emulation/WpfApp4.Emu.Machines.Atari800/Chips/AtariAntic.cs), [GTIA](../../src/Emulation/WpfApp4.Emu.Machines.Atari800/Chips/AtariGtia.cs) |
-| Atari ST | [Shifter](../../src/Emulation/WpfApp4.Emu.Machines.AtariSt/AtariStShifter.cs), [MFP 68901](../../src/Emulation/WpfApp4.Emu.Machines.AtariSt/Mfp68901.cs), [MC6850 ACIA](../../src/Emulation/WpfApp4.Emu.Machines.AtariSt/Mc6850Acia.cs), [DMA dysku](../../src/Emulation/WpfApp4.Emu.Machines.AtariSt/AtariStDmaFdc.cs) |
+| Atari ST | [Shifter](../../src/Emulation/WpfApp4.Emu.Machines.AtariSt/AtariStShifter.cs), [MFP 68901](../../src/Emulation/WpfApp4.Emu.Abstractions/Chips/Mfp68901.cs), [MC6850 ACIA](../../src/Emulation/WpfApp4.Emu.Machines.AtariSt/Mc6850Acia.cs), [DMA dysku](../../src/Emulation/WpfApp4.Emu.Machines.AtariSt/AtariStDmaFdc.cs) |
 | VIC-20 | [VIC 6560](../../src/Emulation/WpfApp4.Emu.Machines.Vic20/Vic6560.cs) |
 | Plus/4 | [TED 7360](../../src/Emulation/WpfApp4.Emu.Machines.Plus4/Ted7360.cs), [6529](../../src/Emulation/WpfApp4.Emu.Machines.Plus4/Plus4UserPort6529.cs) |
 | SuperPET | [klucz 6702](../../src/Emulation/WpfApp4.Emu.Machines.Pet/SuperPetDongle6702.cs) |
@@ -83,8 +83,11 @@ To nie duplikaty, ale łatwo przez to napisać drugą wersję, bo układu nie wi
 
 - `WpfApp4.Emu.Devices.C64` zawiera układy ogólne (VIA, PIA, CRTC, kontrolery dysków).
 - `Mos6551` leży w projekcie maszyny C64, a używają go też Plus/4 i PET.
-- `Mfp68901`, `Z80Pio`, `Z80Sio`, `Tms9918a`, `Sn76489Psg` leżą w projektach pojedynczych maszyn. Przed dodaniem
-  maszyny z którymś z nich trzeba go przenieść do `Devices.*`, a nie przepisywać.
+- `Mfp68901` jest wspólny w `WpfApp4.Emu.Abstractions/Chips`; `Z80Pio`, `Z80Sio`, `Tms9918a` i `Sn76489Psg`
+  nadal leżą przy pojedynczych maszynach. Przed dodaniem kolejnej maszyny z tymi układami trzeba przenieść wspólny kod,
+  a nie przepisywać.
+- `Scc8530` jest współdzielonym szkieletem Zilog 8530 w `WpfApp4.Emu.Abstractions/Chips`; obecnie nie jest jeszcze
+  podłączony do magistral Macintosha, X68000 ani Apple Lisa.
 
 ## Powiązane materiały
 

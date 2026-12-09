@@ -17,7 +17,7 @@ The machine combines the shared MC68000 and Z80 cores with a Mega Drive bus, Mod
 
 CPU timing is instruction-level. Device clocks use integer accumulators, but 68000/Z80 instructions do not interleave at bus-cycle resolution. VDP writes are rendered at line boundaries; mid-line changes do not split scanlines. FIFO slot budgets and memory-to-VDP DMA stalls are approximate (one main-CPU cycle per transferred word); fill and VRAM-copy do not stall the 68000.
 
-The YM2612 produces a simplified sine/operator mix with approximate envelopes, algorithms, busy status, timers, and DAC. It is not a faithful OPN2 implementation: operator routing, rate tables, detune, LFO, and chip timing need further work. The CPU debugger contract addresses only the low 64 KiB and does not expose a Z80 debugger. TMSS, Mega-CD, 32X, Master System mode, and special cartridge mappers are not implemented. The Z80 receives a VBlank interrupt pulse of about 2,573 master ticks (VDP clock ÷2); the countdown is approximate and CPU instruction timing remains coarse.
+The YM2612 produces a simplified sine/operator mix with approximate envelopes, algorithms, busy status, timers, and DAC. It is not a faithful OPN2 implementation: operator routing, rate tables, detune, LFO, and chip timing need further work. The debugger covers the 24-bit 68000 address space. The Z80 has no debugger. TMSS, Mega-CD, 32X, Master System mode, and special cartridge mappers are not implemented. The Z80 receives a VBlank interrupt pulse of about 2,573 master ticks (VDP clock ÷2); the countdown is approximate and CPU instruction timing remains coarse.
 
 ## Verification
 

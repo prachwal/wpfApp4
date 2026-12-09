@@ -66,7 +66,7 @@ public sealed partial class DebuggerViewModel : ObservableObject
         byte[] mem = _session.ReadMemory(memAddr, 128);
         MemoryHexDump = FormatHex(memAddr, mem);
 
-        IReadOnlyList<ushort> bps = _session.GetBreakpoints();
+        IReadOnlyList<uint> bps = _session.GetBreakpoints();
         BreakpointsSummary = bps.Count == 0
             ? "—"
             : string.Join(", ", bps.Select(static a => string.Create(CultureInfo.InvariantCulture, $"${a:X4}")));

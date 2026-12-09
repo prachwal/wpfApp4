@@ -486,7 +486,7 @@ public sealed partial class Trs80EmulatorSession : IRasterMachineSession, IDispo
 
     public string? FormatRegisters(IReadOnlyList<CpuRegisterSnapshot> registers) => Z80Registers.Format(registers);
 
-    public byte[] ReadMemory(ushort address, int length)
+    public byte[] ReadMemory(uint address, int length)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(length);
         lock (_sync)
@@ -501,24 +501,24 @@ public sealed partial class Trs80EmulatorSession : IRasterMachineSession, IDispo
         }
     }
 
-    public string DisassembleAt(ushort address, int instructionCount)
+    public string DisassembleAt(uint address, int instructionCount)
     {
         lock (_sync)
         {
-            return DisassemblerZ80.Disassemble(_machine.Peek, address, instructionCount);
+            return DisassemblerZ80.Disassemble(_machine.Peek, (ushort)address, instructionCount);
         }
     }
 
-    public bool ToggleBreakpoint(ushort address)
+    public bool ToggleBreakpoint(uint address)
     {
         lock (_sync)
         {
-            if (_breakpoints.Add(address))
+            if (_breakpoints.Add((ushort)address))
             {
                 return true;
             }
 
-            _ = _breakpoints.Remove(address);
+            _ = _breakpoints.Remove((ushort)address);
             return false;
         }
     }
@@ -532,11 +532,11 @@ public sealed partial class Trs80EmulatorSession : IRasterMachineSession, IDispo
         }
     }
 
-    public IReadOnlyList<ushort> GetBreakpoints()
+    public IReadOnlyList<uint> GetBreakpoints()
     {
         lock (_sync)
         {
-            return [.. _breakpoints.Order()];
+            return [.. _breakpoints.Order().Select(static address => (uint)address)];
         }
     }
 

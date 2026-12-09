@@ -668,7 +668,7 @@ public abstract partial class CbmEmulatorSession : IRasterMachineSession, IDispo
         }
     }
 
-    public byte[] ReadMemory(ushort address, int length)
+    public byte[] ReadMemory(uint address, int length)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(length);
         lock (Sync)
@@ -683,27 +683,27 @@ public abstract partial class CbmEmulatorSession : IRasterMachineSession, IDispo
         }
     }
 
-    public virtual string DisassembleAt(ushort address, int instructionCount)
+    public virtual string DisassembleAt(uint address, int instructionCount)
     {
         lock (Sync)
         {
             return _built is null
                 ? string.Empty
                 : Disassembler6502.Disassemble(
-                    address, instructionCount, PeekUnsafe, (ushort)_built.Machine.Cpu.ProgramCounter, _breakpoints);
+                    (ushort)address, instructionCount, PeekUnsafe, (ushort)_built.Machine.Cpu.ProgramCounter, _breakpoints);
         }
     }
 
-    public bool ToggleBreakpoint(ushort address)
+    public bool ToggleBreakpoint(uint address)
     {
         lock (Sync)
         {
-            if (_breakpoints.Add(address))
+            if (_breakpoints.Add((ushort)address))
             {
                 return true;
             }
 
-            _ = _breakpoints.Remove(address);
+            _ = _breakpoints.Remove((ushort)address);
             return false;
         }
     }
@@ -717,11 +717,11 @@ public abstract partial class CbmEmulatorSession : IRasterMachineSession, IDispo
         }
     }
 
-    public IReadOnlyList<ushort> GetBreakpoints()
+    public IReadOnlyList<uint> GetBreakpoints()
     {
         lock (Sync)
         {
-            return [.. _breakpoints.Order()];
+            return [.. _breakpoints.Order().Select(static address => (uint)address)];
         }
     }
 
