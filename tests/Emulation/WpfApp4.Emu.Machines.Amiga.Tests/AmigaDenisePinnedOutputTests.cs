@@ -2,36 +2,35 @@ using WpfApp4.Emu.Machines.Amiga;
 
 namespace WpfApp4.Emu.Machines.Amiga.Tests;
 
-// Pins whole rendered lines across modes, scroll values, display windows, fetch windows and PF2PRI. The hashes were produced by the
-// per-dot renderer and the standard-window loop before they were merged and optimised (2026-12-08): a change here means a changed pixel, not a number to refresh.
+// Pins whole rendered lines across modes, scroll values, display windows, fetch windows and PF2PRI. The vectors use word-aligned OCS addresses; targeted tests cover odd-register masking and HAM preroll boundaries.
 public sealed class AmigaDenisePinnedOutputTests
 {
     private static readonly ushort[] Scrolls = [0x00, 0x01, 0x10, 0x21, 0x7F, 0x88, 0xF3, 0xFF];
     private static readonly (ushort Start, ushort Stop)[] Windows = [(0x2C81, 0x2CC1), (0x2C91, 0x2CA1), (0x2C92, 0x2CB0), (0x2C00, 0x2CFF), (0x2CFF, 0x2C00)];
     private static readonly (ushort Start, ushort Stop)[] Fetches = [(0x38, 0xD0), (0x3C, 0xD4), (0x18, 0xD8), (0x40, 0xA8), (0xD8, 0xD8)];
-    // Odd addresses, and two planes that wrap past the end of chip RAM.
-    private static readonly uint[] Pointers = [0x1000, 0x7FFF1, 0x2345, 0x3000, 0x7FFDE, 0x5001];
+    // Word-aligned OCS addresses; two planes wrap past the end of chip RAM. Odd register writes are covered separately.
+    private static readonly uint[] Pointers = [0x1000, 0x7FFF0, 0x2344, 0x3000, 0x7FFDE, 0x5000];
 
     [Theory]
     [InlineData((ushort)0x1000, 5178214492977114413UL)]
-    [InlineData((ushort)0x2000, 5841886365556151109UL)]
-    [InlineData((ushort)0x3000, 4342402726434382373UL)]
-    [InlineData((ushort)0x4000, 11931094874794311893UL)]
-    [InlineData((ushort)0x5000, 12490031432741661909UL)]
-    [InlineData((ushort)0x6000, 3445952036426427337UL)] // EHB
-    [InlineData((ushort)0x7000, 3445952036426427337UL)] // seven planes act as six
-    [InlineData((ushort)0x4800, 11931094874794311893UL)] // HOMOD with four planes is plain
-    [InlineData((ushort)0x5800, 354772251050959405UL)] // HAM, five planes
-    [InlineData((ushort)0x6800, 1941657868552714253UL)] // HAM, six planes
-    [InlineData((ushort)0x2400, 15693166440646031393UL)] // dual playfield
-    [InlineData((ushort)0x3400, 16745529323110222979UL)]
-    [InlineData((ushort)0x6400, 7246222485841357643UL)]
-    [InlineData((ushort)0x6C00, 7246222485841357643UL)] // DBLPF wins over HOMOD
-    [InlineData((ushort)0x9000, 6186320799988926337UL)] // HiRes
-    [InlineData((ushort)0xC000, 4407727951622789249UL)]
-    [InlineData((ushort)0xE800, 4407727951622789249UL)] // HiRes: four planes at most, no HAM
-    [InlineData((ushort)0xA400, 1944918525206009161UL)] // HiRes dual playfield
-    [InlineData((ushort)0xC400, 3716513532714829908UL)]
+    [InlineData((ushort)0x2000, 13096664431676076477UL)]
+    [InlineData((ushort)0x3000, 15846169259511810413UL)]
+    [InlineData((ushort)0x4000, 14372266047603051197UL)]
+    [InlineData((ushort)0x5000, 1353889521706872509UL)]
+    [InlineData((ushort)0x6000, 9408363429759968269UL)]
+    [InlineData((ushort)0x7000, 9408363429759968269UL)]
+    [InlineData((ushort)0x4800, 14372266047603051197UL)]
+    [InlineData((ushort)0x5800, 1549693570226819469UL)]
+    [InlineData((ushort)0x6800, 15953630082875166541UL)]
+    [InlineData((ushort)0x2400, 9706868687047659561UL)]
+    [InlineData((ushort)0x3400, 729240252799616473UL)]
+    [InlineData((ushort)0x6400, 8676679676044492513UL)]
+    [InlineData((ushort)0x6C00, 8676679676044492513UL)]
+    [InlineData((ushort)0x9000, 6186320799988926337UL)]
+    [InlineData((ushort)0xC000, 10530737342366202297UL)]
+    [InlineData((ushort)0xE800, 10530737342366202297UL)]
+    [InlineData((ushort)0xA400, 4064138133357726609UL)]
+    [InlineData((ushort)0xC400, 4640283966636343340UL)]
     public void RenderedLinesMatchThePinnedHash(ushort bplcon0, ulong expected)
     {
         byte[] chip = new byte[AmigaProfile.ChipRamBytes];
