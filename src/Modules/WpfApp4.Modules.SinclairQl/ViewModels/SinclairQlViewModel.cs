@@ -1,20 +1,81 @@
 using Microsoft.Win32;
+using System.Windows.Input;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Behaviors;
 using WpfApp4.Modules.SinclairQl.Services;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.SinclairQl;
 
-public sealed partial class SinclairQlViewModel : RasterMachineViewModel, IEmulatorMicrodriveController
+public sealed partial class SinclairQlViewModel : RasterMachineViewModel, IEmulatorMicrodriveController, IEmulatorJoystickController, IEmulatorSerialHost, IConsoleKeyHandler
 {
     private readonly SinclairQlEmulatorSession _session;
-    public SinclairQlViewModel(SinclairQlEmulatorSession session, IUserSettingsService settings, ILocalizationService localization)
-        : base(session, settings, localization, "sinclairql", "Nav_SinclairQl", "000000") => _session = session;
+    private readonly WinMmPcmPlayer _audioPlayer;
+    private readonly HashSet<Key> _pressedHostKeys = [];
+    public SerialPortViewModel Serial { get; }
+    IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
+
+    public SinclairQlViewModel(SinclairQlEmulatorSession session, IUserSettingsService settings, ILocalizationService localization,
+        IEnumerable<ISerialPeripheralFactory>? serialDevices = null)
+        : base(session, settings, localization, "sinclairql", "Nav_SinclairQl", "000000")
+    {
+        _session = session;
+        SerialLink serialLink = new(serialDevices ?? []);
+        session.SerialSocket.Link = serialLink;
+        Serial = new SerialPortViewModel(serialLink, localization, () => true);
+        _audioPlayer = new WinMmPcmPlayer(session.ReadStereoSamples, session.SampleRate, "Sinclair-QL-Audio", 2);
+        settings.SettingsChanged += (_, current) => _audioPlayer.UpdateSettings(current.AudioDeviceId, current.AudioVolumePercent, current.AudioMuted);
+        _audioPlayer.UpdateSettings(settings.Current.AudioDeviceId, settings.Current.AudioVolumePercent, settings.Current.AudioMuted);
+    }
     public override string StateFileExtension => ".qlstate";
     public override string InputLabel => Loc.GetString("SinclairQl_InputLabel");
     public string FirmwareStatus => _session.HasRom ? Loc.GetString("SinclairQl_RomReady") : Loc.GetString("SinclairQl_RomMissing");
     public override string DebuggerButtonText => Loc.GetString("Debugger_Debug68000");
+    protected override IWavRecordingSession? WavSession => _session;
+    protected override void StartAudio() => _audioPlayer.Start();
+    protected override void StopAudio() => _audioPlayer.Stop();
+    protected override void SetAudioPaused(bool paused) => _audioPlayer.SetPaused(paused);
+
+    protected override void OnDisposing()
+    {
+        base.OnDisposing();
+        _audioPlayer.Dispose();
+        Serial.Dispose();
+    }
+    public IReadOnlyList<int> JoystickPorts { get; } = [1, 2];
+    public string? JoystickUnavailableReason => null;
+
+    public bool HandleKeyDown(Key key, ModifierKeys modifiers)
+    {
+        if (!QlKeyboardMap.TryMap(key, out _)) return false;
+        if (_pressedHostKeys.Add(key)) UpdateHostMatrix();
+        if (key == Key.F1) _session.TypeText("\x39"); // QDOS IPC scan code for F1, confirmed by the JS ROM.
+        return true;
+    }
+
+    public void HandleKeyUp(Key key)
+    {
+        if (_pressedHostKeys.Remove(key)) UpdateHostMatrix();
+    }
+
+    public void ReleaseKeys()
+    {
+        if (_pressedHostKeys.Count == 0) return;
+        _pressedHostKeys.Clear();
+        UpdateHostMatrix();
+    }
+
+    public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire) =>
+        _session.SetJoystick(port, up, down, left, right, fire);
+
+    private void UpdateHostMatrix()
+    {
+        Span<byte> rows = stackalloc byte[8];
+        foreach (Key key in _pressedHostKeys)
+            if (QlKeyboardMap.TryMap(key, out QlKeyPosition position)) rows[position.Row] |= position.Bit;
+        _session.SetHostMatrixRows(rows);
+    }
     public IReadOnlyList<EmulatorMicrodrive> Microdrives => _session.Microdrives;
     public string? MicrodriveError => _session.MicrodriveError == MediaInUseException.MessageKey && _session.LastMediaErrorPath is { } path
         ? MediaInUseException.Describe(_session.MicrodriveError, path, Loc)

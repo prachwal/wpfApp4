@@ -17,6 +17,9 @@ public sealed class SinclairQlViewModelTests
         using SinclairQlEmulatorSession session = new(_ => null);
         using SinclairQlViewModel viewModel = new(session, new StubSettings(), new StubLocalization());
         Assert.IsAssignableFrom<IEmulatorMicrodriveController>(viewModel);
+        IEmulatorSerialHost serialHost = Assert.IsAssignableFrom<IEmulatorSerialHost>(viewModel);
+        Assert.Same(viewModel.Serial, serialHost.SerialController);
+        Assert.True(viewModel.Serial.IsSerialAvailable);
 
         try
         {

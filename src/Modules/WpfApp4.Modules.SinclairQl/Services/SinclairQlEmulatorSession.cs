@@ -4,6 +4,7 @@ using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Cpu.M68000;
 using WpfApp4.Emu.Machines.SinclairQl;
+using WpfApp4.Emu.Abstractions.Serial;
 using WpfApp4.Services;
 
 namespace WpfApp4.Modules.SinclairQl.Services;
@@ -11,8 +12,10 @@ namespace WpfApp4.Modules.SinclairQl.Services;
 public sealed record SinclairQlSaveState(int Version, string ProfileId, long TotalCycles, SinclairQlMachineSnapshot Machine, string?[] MediaPaths);
 
 /// <summary>Scoped QL host session. Local ROMs are read from roms/sinclairql; absent firmware leaves a blank ROM for hardware tests.</summary>
-public sealed class SinclairQlEmulatorSession : IRasterMachineSession, IEmulatorMicrodriveController, IMediaHolder, IDisposable
+public sealed class SinclairQlEmulatorSession : IRasterMachineSession, IEmulatorMicrodriveController, IEmulatorJoystickController, IMediaHolder, IWavRecordingSession, IStereoAudioStreamSource, IDisposable
 {
+    private static readonly int[] SupportedJoystickPorts = [1, 2];
+    public IReadOnlyList<int> JoystickPorts => SupportedJoystickPorts;
     public const int FramesPerSecond = 50;
     private const int SaveStateVersion = 1;
     private const long MaxStateFileBytes = 4 * 1024 * 1024;
@@ -24,6 +27,7 @@ public sealed class SinclairQlEmulatorSession : IRasterMachineSession, IEmulator
     private readonly bool[] _driveWritable = new bool[2];
     private readonly bool[] _driveChanged = new bool[2];
     private SinclairQlMachine _machine;
+    private readonly WavStreamRecorder _wavRecorder = new();
     private bool _hasRom;
     private long _frameVersion;
 
@@ -46,7 +50,25 @@ public sealed class SinclairQlEmulatorSession : IRasterMachineSession, IEmulator
     public int FrameHeight => Zx8301Video.Height;
     int IRasterMachineSession.FramesPerSecond => FramesPerSecond;
     public int ClockHz => SinclairQlProfile.CpuClockHz;
+    public int SampleRate => _machine.Peripheral.Sound.SampleRate;
+    public bool IsRecordingWav => _wavRecorder.IsRecording;
+    public int ReadStereoSamples(Span<short> interleaved)
+    {
+        lock (_sync)
+        {
+            int frames = _machine.Peripheral.Sound.ReadStereoSamples(interleaved);
+            if (frames > 0 && _wavRecorder.IsRecording) _wavRecorder.WriteSamples(interleaved[..(frames * 2)]);
+            return frames;
+        }
+    }
+    public int ReadSamples(Span<short> destination)
+    {
+        lock (_sync) return _machine.Peripheral.Sound.ReadSamples(destination);
+    }
+    public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, SampleRate, 2);
+    public string? StopWavRecording() => _wavRecorder.Stop();
     public string CpuArchitecture => "Motorola 68008-compatible (68000 core)";
+    public uint MaximumDebugAddress => SinclairQlBus.AddressMask;
     public long TotalCycles { get; private set; }
     public bool BreakpointHit { get; private set; }
     public string SelectedProfileId => SelectedProfile.Id;
@@ -56,6 +78,7 @@ public sealed class SinclairQlEmulatorSession : IRasterMachineSession, IEmulator
         get { lock (_sync) { PollDriveDirty(); return [.. Enumerable.Range(0, 2).Select(i => new EmulatorMicrodrive(i, _drivePaths[i] is null ? null : Path.GetFileName(_drivePaths[i]), 0, _machine.Peripheral.IsMicrodriveMotorOn, _machine.Peripheral.IsMicrodriveWriteProtected(i), _driveChanged[i]))]; } }
     }
     public string? MicrodriveError { get; private set; }
+    public SerialSocket SerialSocket { get; } = new();
     public IReadOnlyList<MediaUse> MediaInUse
     {
         get { lock (_sync) return [.. Enumerable.Range(0, 2).Where(i => _drivePaths[i] is not null).Select(i => new MediaUse($"mdv{i + 1}", _drivePaths[i]!, _driveWritable[i]))]; }
@@ -72,6 +95,7 @@ public sealed class SinclairQlEmulatorSession : IRasterMachineSession, IEmulator
     {
         lock (_sync)
         {
+            ServeSerialUnsafe();
             BreakpointHit = false;
             long budget = ClockHz / FramesPerSecond;
             long executed = 0;
@@ -82,7 +106,7 @@ public sealed class SinclairQlEmulatorSession : IRasterMachineSession, IEmulator
                     : _machine.Machine.RunInstruction();
                 if (cycles <= 0) break;
                 executed += cycles;
-                BreakpointHit = _breakpoints.Contains((ushort)_machine.Machine.Cpu.ProgramCounter);
+                BreakpointHit = _breakpoints.Contains(_machine.Machine.Cpu.ProgramCounter & MaximumDebugAddress);
             }
             TotalCycles += executed;
             PollDriveDirty();
@@ -90,11 +114,19 @@ public sealed class SinclairQlEmulatorSession : IRasterMachineSession, IEmulator
             return BreakpointHit;
         }
     }
-    public void StepInstruction() { lock (_sync) { TotalCycles += _machine.Machine.RunInstruction(); PollDriveDirty(); _frameVersion++; } }
+    public void StepInstruction() { lock (_sync) { ServeSerialUnsafe(); TotalCycles += _machine.Machine.RunInstruction(); PollDriveDirty(); _frameVersion++; } }
     public bool TypeText(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
         lock (_sync) { foreach (char c in text) if (c <= 0xFF) _machine.Ipc.EnqueueKey((byte)c); return text.Length > 0; }
+    }
+    internal void SetHostMatrixRows(ReadOnlySpan<byte> rows) { lock (_sync) _machine.Ipc.SetHostMatrixRows(rows); }
+    internal byte GetMatrixRow(int row) { lock (_sync) return _machine.Ipc.ReadMatrixRow(row); }
+    public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire)
+    {
+        if (port is < 1 or > 2) return false;
+        lock (_sync) _machine.Ipc.SetJoystick(port - 1, up, down, left, right, fire);
+        return true;
     }
     public string ReadScreenText() => string.Empty;
     public bool TryRender(ref long lastVersion, Span<uint> bgra)
@@ -153,11 +185,11 @@ public sealed class SinclairQlEmulatorSession : IRasterMachineSession, IEmulator
             values.Add(new("SR", (uint)cpu.GetRegister("SR"), 16)); return values;
         }
     }
-    public byte[] ReadMemory(ushort address, int length) { ArgumentOutOfRangeException.ThrowIfNegative(length); lock (_sync) { byte[] result = new byte[length]; for (int i = 0; i < length; i++) result[i] = _machine.Bus.Read((uint)(ushort)(address + i)); return result; } }
-    public string DisassembleAt(ushort address, int instructionCount) { lock (_sync) return Disassembler68000.Disassemble(address, instructionCount, a => _machine.Bus.Read(a), (ushort)_machine.Machine.Cpu.ProgramCounter, _breakpoints); }
-    public bool ToggleBreakpoint(ushort address) { lock (_sync) { uint value = address; if (_breakpoints.Add(value)) return true; _breakpoints.Remove(value); return false; } }
+    public byte[] ReadMemory(uint address, int length) { ArgumentOutOfRangeException.ThrowIfNegative(length); lock (_sync) { byte[] result = new byte[length]; for (int i = 0; i < length; i++) result[i] = _machine.Bus.Read(address + (uint)i); return result; } }
+    public string DisassembleAt(uint address, int instructionCount) { lock (_sync) return Disassembler68000.Disassemble(address, instructionCount, _machine.Bus.Read, _machine.Machine.Cpu.ProgramCounter, _breakpoints, MaximumDebugAddress); }
+    public bool ToggleBreakpoint(uint address) { lock (_sync) { if (_breakpoints.Add(address)) return true; _breakpoints.Remove(address); return false; } }
     public void ClearBreakpoints() { lock (_sync) _breakpoints.Clear(); }
-    public IReadOnlyList<ushort> GetBreakpoints() { lock (_sync) return [.. _breakpoints.Order().Select(static address => (ushort)address)]; }
+    public IReadOnlyList<uint> GetBreakpoints() { lock (_sync) return [.. _breakpoints.Order()]; }
     public bool InsertMicrodriveCartridge(int index, string filePath)
     {
         if (index is < 0 or > 1 || !File.Exists(filePath) || !string.Equals(Path.GetExtension(filePath), ".mdv", StringComparison.OrdinalIgnoreCase))
@@ -254,7 +286,13 @@ public sealed class SinclairQlEmulatorSession : IRasterMachineSession, IEmulator
         }
         return true;
     }
-    public void Dispose() => MediaLocks.Unregister(this);
+    public void Dispose()
+    {
+        SerialSocket.Serve((ISerialMachinePort?)null);
+        MediaLocks.Unregister(this);
+    }
+
+    private void ServeSerialUnsafe() => SerialSocket.Serve((ISerialMachinePort)_machine.Peripheral);
 
     private void PollDriveDirty()
     {

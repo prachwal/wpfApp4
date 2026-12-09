@@ -3,6 +3,10 @@ namespace WpfApp4.Emu.Machines.SinclairQl;
 /// <summary>Validated raw QLAY Microdrive stream; it is not a flat-sector image.</summary>
 public sealed class QlMicrodriveImage
 {
+    public const int SectorCount = 255;
+    public const int SectorLength = 686;
+    public const int SectorGapOffset = 0x236;
+    public const int SectorGapLength = 120;
     public const int StreamLength = 174_930;
     private readonly byte[] _stream;
 

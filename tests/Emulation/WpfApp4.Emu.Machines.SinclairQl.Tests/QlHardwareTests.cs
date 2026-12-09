@@ -1,3 +1,4 @@
+using WpfApp4.Emu.Abstractions.Serial;
 using WpfApp4.Emu.Machines.SinclairQl;
 using WpfApp4.Emu.Runtime;
 
@@ -81,7 +82,7 @@ public sealed class QlHardwareTests
     }
 
     [Fact]
-    public void VsyncRetainsCycleRemainderAndAcknowledgePreservesOtherSources()
+    public void VsyncRetainsCycleRemainderAndStaysPendingUntilSoftwareClearsIt()
     {
         int level = 0;
         Zx8301Video video = new();
@@ -90,38 +91,108 @@ public sealed class QlHardwareTests
         Assert.Equal(7, io.CyclesIntoFrame);
         Assert.Equal(0x08, io.PendingInterrupts);
         Assert.Equal(2, level);
-        io.Write(0x22, 0xA5); // transmit pending, must survive frame acknowledge
-        io.AcknowledgeInterrupt(2);
-        Assert.Equal(0x04, io.PendingInterrupts);
-        Assert.Equal(1, level);
+        Assert.Equal(0xFF, io.AcknowledgeInterrupt(2));
+        Assert.Equal(0x08, io.Read(0x21));
+        Assert.Equal(2, level);
+        level = 0; // Cpu68000 consumes its latched level when it accepts the interrupt.
+        io.Advance(44);
+        Assert.Equal(2, level);
+        io.Write(0x21, 0x08);
+        Assert.Equal(0, io.Read(0x21));
+        Assert.Equal(0, level);
     }
 
-    [Fact]
-    public void TransmitMaskBitsMapToPendingSourceBits()
+    [Theory]
+    [InlineData(0x01, 0x20)]
+    [InlineData(0x02, 0x40)]
+    [InlineData(0x04, 0x80)]
+    public void MaskBitsEnableTheirMatchingPendingSources(byte source, byte mask)
     {
         Zx8302Peripheral io = new(new Zx8301Video(), _ => { });
-        io.Write(0x22, 0xA5);
-        Assert.Equal(1, io.InterruptLevel);
-        io.Write(0x21, 0x80);
+        io.SignalInterrupt(source);
         Assert.Equal(0, io.InterruptLevel);
-        Assert.Equal(0x04, io.PendingInterrupts);
+        io.Write(0x21, mask);
+        Assert.Equal(2, io.InterruptLevel);
+        Assert.Equal(source | mask, io.Read(0x21));
+        io.Write(0x21, 0);
+        Assert.Equal(0, io.InterruptLevel);
+        Assert.Equal(source, io.PendingInterrupts);
     }
 
     [Fact]
-    public void IpcResponseIsSerialisedThroughMctrlAcknowledgeAndDataBits()
+    public void IpcCommandAndReplyAdvanceOnlyOnWrites()
     {
         Zx8302Peripheral io = new(new Zx8301Video(), _ => { });
         io.Ipc.EnqueueKey(0xA5);
-        io.Write(0x03, 0x08);
-        byte result = 0;
-        for (int bit = 7; bit >= 0; bit--)
-        {
-            byte status = io.Read(0x20);
-            Assert.Equal(0x40, status & 0x40);
-            if ((status & 0x80) != 0) result |= (byte)(1 << bit);
-        }
-        Assert.Equal(0xA5, result);
-        Assert.Equal(0, io.Read(0x20) & 0xC0);
+        WriteIpcBits(io, 4, 3); // First three bits of command 8.
+        Assert.Equal(1, io.Ipc.PendingKeys);
+        io.Write(0x03, 0x0C);
+        Assert.Equal(0, io.Ipc.PendingKeys);
+        Assert.Equal(0x10A5, ReadIpcResponse(io, 16));
+    }
+
+    [Fact]
+    public void IpcSerialCommandsKeepTwoReceiveQueuesSeparate()
+    {
+        Zx8302Peripheral io = new(new Zx8301Video(), _ => { });
+        WriteIpcBits(io, 2, 4);
+        Assert.True(io.Ipc.IsSerialChannelOpen(0));
+        Assert.Equal(0, io.Ipc.SelectedSerialChannel);
+        Assert.True(io.Ipc.EnqueueSerialByte(0, 0x41));
+        Assert.False(io.Ipc.EnqueueSerialByte(1, 0x42));
+        WriteIpcBits(io, 3, 4);
+        Assert.Equal(1, io.Ipc.SelectedSerialChannel);
+        Assert.True(io.Ipc.EnqueueSerialByte(1, 0x52));
+        WriteIpcBits(io, 6, 4);
+        Assert.Equal(0x41, ReadIpcResponse(io, 8));
+        WriteIpcBits(io, 7, 4);
+        Assert.Equal(0x52, ReadIpcResponse(io, 8));
+        WriteIpcBits(io, 4, 4);
+        Assert.False(io.Ipc.IsSerialChannelOpen(0));
+        Assert.Equal(1, io.Ipc.SelectedSerialChannel);
+    }
+
+    [Fact]
+    public void IpcSerialInputQueueIsBoundedAndSurvivesSnapshots()
+    {
+        Zx8302Peripheral io = new(new Zx8301Video(), _ => { });
+        WriteIpcBits(io, 2, 4);
+        for (byte value = 0; value < QlIpcHle.SerialQueueCapacity; value++)
+            Assert.True(io.Ipc.EnqueueSerialByte(0, value));
+        Assert.False(io.Ipc.EnqueueSerialByte(0, 0xFF));
+        Zx8302Snapshot snapshot = io.Capture();
+        io.Reset();
+        io.Restore(snapshot);
+        Assert.Equal(QlIpcHle.SerialQueueCapacity, io.Ipc.PendingSerialBytes(0));
+        WriteIpcBits(io, 6, 4);
+        Assert.Equal(0, ReadIpcResponse(io, 8));
+        Assert.Equal(QlIpcHle.SerialQueueCapacity - 1, io.Ipc.PendingSerialBytes(0));
+    }
+
+    [Theory]
+    [InlineData(0, 75)]
+    [InlineData(1, 300)]
+    [InlineData(2, 600)]
+    [InlineData(3, 1200)]
+    [InlineData(4, 2400)]
+    [InlineData(5, 4800)]
+    [InlineData(6, 9600)]
+    [InlineData(7, 19200)]
+    public void Zx8302TransmitsAnElevenBitCharacterAtSelectedBaud(int baudCode, int baud)
+    {
+        Zx8302Peripheral io = new(new Zx8301Video(), _ => { });
+        io.Write(0x02, (byte)(baudCode | 0x08)); // SER2, serial mode
+        Assert.Equal(baud, io.SerialBaud);
+        Assert.Equal(1, io.SerialTransmitChannel);
+        List<SerialByte> received = [];
+        io.FarReceived += received.Add;
+
+        io.Write(0x22, 0x41);
+        long frameCycles = (11L * SinclairQlProfile.CpuClockHz + baud - 1) / baud;
+        io.Advance(frameCycles - 1);
+        Assert.Empty(received);
+        io.Advance(1);
+        Assert.Equal(new SerialByte(0x41, false, false), Assert.Single(received));
     }
 
     [Fact]
@@ -129,12 +200,67 @@ public sealed class QlHardwareTests
     {
         Zx8302Peripheral io = new(new Zx8301Video(), _ => { });
         io.Ipc.EnqueueKey(0x41);
-        Assert.Equal(1, ReadIpcResponse(io, 0x01));
-        Assert.Equal(0x41, ReadIpcResponse(io, 0x08));
-        io.Ipc.SetMatrixRow(0xEF);
-        Assert.Equal(0xEF, ReadIpcResponse(io, 0x09));
-        _ = ReadIpcResponse(io, 0x0A);
+        WriteIpcBits(io, 1, 4);
+        Assert.Equal(1, ReadIpcResponse(io, 8));
+        WriteIpcBits(io, 8, 4);
+        Assert.Equal(0x1041, ReadIpcResponse(io, 16));
+        WriteIpcBits(io, 8, 4);
+        Assert.Equal(0, ReadIpcResponse(io, 4));
+        io.Ipc.SetMatrixRow(3, 0x10);
+        io.Ipc.SetMatrixRow(7, 0x21);
+        WriteIpcBits(io, 9, 4);
+        WriteIpcBits(io, 7, 4);
+        Assert.Equal(0x21, ReadIpcResponse(io, 8));
+        WriteIpcBits(io, 10, 4);
+        WriteIpcBits(io, 0, 63);
+        Assert.False(io.Ipc.BeepRequested);
+        WriteIpcBits(io, 0, 1);
         Assert.True(io.Ipc.BeepRequested);
+        WriteIpcBits(io, 11, 4);
+        Assert.False(io.Ipc.BeepRequested);
+    }
+
+    [Fact]
+    public void IpcSnapshotPreservesAnInProgressCommandAndLatchedReply()
+    {
+        Zx8302Peripheral io = new(new Zx8301Video(), _ => { });
+        io.Ipc.SetMatrixRow(3, 0xA5);
+        WriteIpcBits(io, 9, 4);
+        WriteIpcBits(io, 0, 2);
+        Zx8302Snapshot command = io.Capture();
+        io.Reset();
+        io.Restore(command);
+        WriteIpcBits(io, 3, 2);
+        io.Write(0x03, 0x0E);
+        Zx8302Snapshot reply = io.Capture();
+        io.Reset();
+        io.Restore(reply);
+        Assert.Equal(0x80, io.Read(0x20) & 0xC0);
+        Assert.Equal(0x25, ReadIpcResponse(io, 7));
+    }
+
+    [Fact]
+    public void HostKeyboardAndBothJoysticksFeedMatrixAndSurviveSnapshots()
+    {
+        Zx8302Peripheral io = new(new Zx8301Video(), _ => { });
+        io.Ipc.SetHostMatrixRows([0, 0x02, 0, 0, 0, 0, 0, 0]);
+        io.Ipc.SetJoystick(0, up: true, down: false, left: true, right: false, fire: false);
+        io.Ipc.SetJoystick(1, up: true, down: false, left: false, right: false, fire: true);
+        Assert.Equal(0x06, io.Ipc.ReadMatrixRow(1));
+        Assert.Equal(0x21, io.Ipc.ReadMatrixRow(0));
+
+        Zx8302Snapshot snapshot = io.Capture();
+        io.Reset();
+        io.Restore(snapshot);
+        Assert.Equal(0x06, io.Ipc.ReadMatrixRow(1));
+        Assert.Equal(0x21, io.Ipc.ReadMatrixRow(0));
+
+        io.Ipc.SetJoystick(0, up: false, down: false, left: false, right: false, fire: false);
+        Assert.Equal(0x02, io.Ipc.ReadMatrixRow(1));
+        Assert.Equal(0x21, io.Ipc.ReadMatrixRow(0));
+        WriteIpcBits(io, 9, 4);
+        WriteIpcBits(io, 1, 4);
+        Assert.Equal(0x02, ReadIpcResponse(io, 8));
     }
 
     [Fact]
@@ -152,24 +278,23 @@ public sealed class QlHardwareTests
     }
 
     [Fact]
-    public void AllInterruptSourcesHonorMasksAndAcknowledgeWithoutLosingVsync()
+    public void InterruptRegisterWriteClearsOnlySelectedSources()
     {
         Zx8302Peripheral io = new(new Zx8301Video(), _ => { });
         io.SignalInterrupt(0x1F);
         Assert.Equal(2, io.InterruptLevel);
-        io.Write(0x21, 0xE0);
-        Assert.Equal(0xFF, io.Read(0x21));
-        Assert.Equal(2, io.InterruptLevel); // frame IPL2 is not masked by the three IPL1 masks
-        io.AcknowledgeInterrupt(2);
+        io.Write(0x21, 0x08);
         Assert.Equal(0x17, io.PendingInterrupts);
-        Assert.Equal(1, io.InterruptLevel); // external source is not masked
-        io.AcknowledgeInterrupt(1);
-        Assert.Equal(0, io.PendingInterrupts);
+        Assert.Equal(2, io.InterruptLevel); // external source has no mask
+        io.Write(0x21, 0x90);
+        Assert.Equal(0x87, io.Read(0x21));
+        Assert.Equal(2, io.InterruptLevel); // transmit enabled, gap/interface disabled
+        io.Write(0x21, 0x84);
+        Assert.Equal(0x83, io.Read(0x21));
         Assert.Equal(0, io.InterruptLevel);
-        io.Write(0x21, 0);
-        io.SignalInterrupt(0x07);
-        Assert.Equal(1, io.InterruptLevel);
-        io.AcknowledgeInterrupt(1);
+        _ = io.Read(0x22);
+        Assert.Equal(0x83, io.Read(0x21));
+        io.Write(0x21, 0x03);
         Assert.Equal(0, io.PendingInterrupts);
         Assert.Equal(0, io.InterruptLevel);
     }
@@ -182,6 +307,7 @@ public sealed class QlHardwareTests
         QlMicrodriveImage image = QlMicrodriveImage.Parse(raw);
         Zx8302Peripheral io = new(new Zx8301Video(), _ => { });
         io.InsertMicrodrive(0, image, writable: true);
+        SelectMicrodrive(io, 0);
         io.Write(0x02, 0x10); // PC_TCTRL microdrive mode
         io.Advance(299);
         Assert.Equal(0, io.Read(0x22));
@@ -189,25 +315,28 @@ public sealed class QlHardwareTests
         Assert.NotEqual(0, io.Read(0x20) & 0x04);
         Assert.Equal(0x52, io.Read(0x22));
         Zx8302Snapshot snapshot = io.Capture();
-        io.Write(0x20, 0x04);
+        Assert.Equal(0, snapshot.SelectedDrive);
+        io.Write(0x20, 0x0E);
         io.Write(0x22, 0xAA);
         io.Advance(300);
         Assert.Equal(0xAA, image.ReadByte(1));
         io.Restore(snapshot);
+        Assert.Equal(0, io.SelectedMicrodrive);
         Assert.Equal(0x52, io.Read(0x22));
         Assert.Equal(0x52, io.Capture().DriveStreams[0]![0]);
         Assert.Equal(0, io.Capture().DriveStreams[0]![1]);
     }
 
     [Fact]
-    public void MicrodriveGapIsSignaledWhenTheTimedStreamWraps()
+    public void MicrodriveGapIsSignaledBetweenSectors()
     {
         QlMicrodriveImage image = QlMicrodriveImage.Parse(new byte[QlMicrodriveImage.StreamLength]);
         Zx8302Peripheral io = new(new Zx8301Video(), _ => { });
         io.InsertMicrodrive(0, image, writable: true);
+        SelectMicrodrive(io, 0);
         io.Write(0x02, 0x10);
-        io.Advance(300L * QlMicrodriveImage.StreamLength);
-        Assert.Equal(0, io.Capture().DrivePositions[0]);
+        io.Advance(300L * (QlMicrodriveImage.SectorGapOffset + 1));
+        Assert.Equal(QlMicrodriveImage.SectorGapOffset + 1, io.Capture().DrivePositions[0]);
         Assert.NotEqual(0, io.Read(0x20) & 0x08);
         Assert.NotEqual(0, io.PendingInterrupts & 0x01);
     }
@@ -218,13 +347,32 @@ public sealed class QlHardwareTests
         QlMicrodriveImage image = QlMicrodriveImage.Parse(new byte[QlMicrodriveImage.StreamLength]);
         Zx8302Peripheral io = new(new Zx8301Video(), _ => { });
         io.InsertMicrodrive(0, image, writable: true);
+        SelectMicrodrive(io, 0);
         io.Write(0x02, 0x10);
-        io.Write(0x20, 0x04);
+        io.Write(0x20, 0x0E);
         io.Write(0x22, 0xAB);
         Assert.False(io.ConsumeDriveDirty(0));
         io.Advance(300);
         Assert.Equal(0xAB, image.ReadByte(0));
         Assert.True(io.ConsumeDriveDirty(0));
+        Assert.False(io.ConsumeDriveDirty(0));
+    }
+
+    [Fact]
+    public void MicrodriveWriteProtectionPreservesTheRawStream()
+    {
+        byte[] raw = new byte[QlMicrodriveImage.StreamLength];
+        raw[0] = 0x11;
+        raw[0x1A] = 0xA5; // Deliberately invalid header checksum remains opaque to the transport.
+        QlMicrodriveImage image = QlMicrodriveImage.Parse(raw);
+        Zx8302Peripheral io = new(new Zx8301Video(), _ => { });
+        io.InsertMicrodrive(0, image, writable: false);
+        SelectMicrodrive(io, 0);
+        io.Write(0x02, 0x10);
+        io.Write(0x20, 0x0E);
+        io.Write(0x22, 0xAA);
+        io.Advance(300);
+        Assert.Equal(raw, image.CopyStream());
         Assert.False(io.ConsumeDriveDirty(0));
     }
 
@@ -242,28 +390,97 @@ public sealed class QlHardwareTests
         Assert.Equal(1u, machine.Peripheral.RtcSeconds);
     }
 
-    private static byte ReadIpcResponse(Zx8302Peripheral io, byte command)
+    [Fact]
+    public void MicrodriveSelectUsesTheSerialDaisyChain()
     {
-        io.Write(0x03, command);
-        byte response = 0;
-        for (int bit = 7; bit >= 0; bit--) if ((io.Read(0x20) & 0x80) != 0) response |= (byte)(1 << bit);
+        QlMicrodriveImage first = QlMicrodriveImage.Parse(new byte[QlMicrodriveImage.StreamLength]);
+        QlMicrodriveImage second = QlMicrodriveImage.Parse(new byte[QlMicrodriveImage.StreamLength]);
+        first.WriteByte(0, 0x11); second.WriteByte(0, 0x22);
+        Zx8302Peripheral io = new(new Zx8301Video(), _ => { });
+        io.InsertMicrodrive(0, first, writable: true);
+        io.InsertMicrodrive(1, second, writable: true);
+        io.Write(0x02, 0x10);
+
+        SelectMicrodrive(io, 0);
+        Assert.Equal(0, io.SelectedMicrodrive);
+        io.Advance(300);
+        Assert.Equal(0x11, io.Read(0x22));
+        Assert.Equal(1, io.Capture().DrivePositions[0]);
+        Assert.Equal(0, io.Capture().DrivePositions[1]);
+
+        SelectMicrodrive(io, 1);
+        Assert.Equal(1, io.SelectedMicrodrive);
+        io.Advance(300);
+        Assert.Equal(0x22, io.Read(0x22));
+        Assert.Equal(1, io.Capture().DrivePositions[1]);
+    }
+
+    [Fact]
+    public void MicrodriveTrackRegistersReturnAlternatingStreamBytes()
+    {
+        byte[] raw = new byte[QlMicrodriveImage.StreamLength];
+        raw[0] = 0x11;
+        raw[1] = 0x22;
+        QlMicrodriveImage image = QlMicrodriveImage.Parse(raw);
+        Zx8302Peripheral io = new(new Zx8301Video(), _ => { });
+        io.InsertMicrodrive(0, image, writable: true);
+        SelectMicrodrive(io, 0);
+        io.Write(0x02, 0x10);
+
+        io.Advance(300);
+        Assert.Equal(0x11, io.Read(0x22));
+        Assert.Equal(0, io.Read(0x23));
+        io.Advance(300);
+        Assert.Equal(0x22, io.Read(0x23));
+    }
+
+    private static void SelectMicrodrive(Zx8302Peripheral io, int index)
+    {
+        for (int bit = 0; bit <= index; bit++)
+        {
+            byte data = (byte)(bit == 0 ? 1 : 0);
+            io.Write(0x20, (byte)(data | 0x02)); // clock high
+            io.Write(0x20, data); // clock low shifts the select chain
+        }
+    }
+
+    private static void WriteIpcBits(Zx8302Peripheral io, ulong data, int length)
+    {
+        for (int bit = length - 1; bit >= 0; bit--)
+        {
+            io.Write(0x03, (data & (1UL << bit)) == 0 ? (byte)0x0C : (byte)0x0E);
+            Assert.Equal(0, io.Read(0x20) & 0x40);
+        }
+    }
+
+    private static int ReadIpcResponse(Zx8302Peripheral io, int length)
+    {
+        int response = 0;
+        for (int bit = 0; bit < length; bit++)
+        {
+            io.Write(0x03, 0x0E);
+            byte status = io.Read(0x20);
+            Assert.Equal(0, status & 0x40);
+            Assert.Equal(status, io.Read(0x20));
+            response = (response << 1) | ((status >> 7) & 1);
+        }
         return response;
     }
 }
 
 public sealed class LocalQlRomFactAttribute : FactAttribute
 {
-    public LocalQlRomFactAttribute()
+    public LocalQlRomFactAttribute(string? romName = null)
     {
-        if (FindLocalRom() is null) Skip = "Optional local Sinclair QL ROM is not present.";
+        if (FindLocalRom(romName) is null) Skip = "Optional local Sinclair QL ROM is not present.";
     }
 
-    internal static string? FindLocalRom()
+    internal static string? FindLocalRom(string? romName = null)
     {
         DirectoryInfo? root = new(Directory.GetCurrentDirectory());
         while (root is not null)
         {
-            foreach (string name in new[] { "ql_js.rom", "ql_mg.rom" })
+            foreach (string name in romName is null ? new[] { "ql_js.rom", "ql_mg.rom" } : [romName])
             {
                 string path = Path.Combine(root.FullName, "roms", "sinclairql", name);
                 if (File.Exists(path) && new FileInfo(path).Length == SinclairQlBus.RomLength) return path;
