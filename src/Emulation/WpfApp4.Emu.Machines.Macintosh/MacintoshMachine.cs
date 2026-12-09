@@ -14,12 +14,13 @@ public sealed class MacintoshMachine : IMachineFrameDisplay
     private long _frameCycles;
     private readonly MacViaClock _viaClock;
 
-    private MacintoshMachine(Machine machine, MacintoshBus bus, Via6522 via, Scc8530 scc, MacViaClock viaClock, MacVideoAudio videoAudio)
-    { Machine = machine; Bus = bus; Via = via; Scc = scc; _viaClock = viaClock; VideoAudio = videoAudio; }
+    private MacintoshMachine(Machine machine, MacintoshBus bus, Via6522 via, Scc8530 scc, MacRtc rtc, MacViaClock viaClock, MacVideoAudio videoAudio)
+    { Machine = machine; Bus = bus; Via = via; Scc = scc; Rtc = rtc; _viaClock = viaClock; VideoAudio = videoAudio; }
     public Machine Machine { get; }
     public MacintoshBus Bus { get; }
     public Via6522 Via { get; }
     public Scc8530 Scc { get; }
+    public MacRtc Rtc { get; }
     public MacVideoAudio VideoAudio { get; }
     public long FrameVersion => _frameVersion;
     public ReadOnlySpan<byte> TextCells => ReadOnlySpan<byte>.Empty;
@@ -34,12 +35,13 @@ public sealed class MacintoshMachine : IMachineFrameDisplay
         if (rom.Length != profile.RomBytes) throw new ArgumentException("ROM length does not match Macintosh profile.", nameof(rom));
         Via6522 via = new();
         Scc8530 scc = new();
-        MacintoshBus bus = new(rom, profile.RamBytes, via, scc);
+        MacRtc rtc = new(profile.PramBytes);
+        MacintoshBus bus = new(rom, profile.RamBytes, via, scc, rtc);
         Cpu68000 cpu = new(bus);
-        MacViaClock viaClock = new(via, bus);
+        MacViaClock viaClock = new(via, bus, rtc);
         bus.AttachCpu(cpu);
         Machine machine = new(cpu, bus, [viaClock], new MachineTiming(MacintoshProfile.CpuClockHz));
-        MacintoshMachine result = new(machine, bus, via, scc, viaClock, new MacVideoAudio());
+        MacintoshMachine result = new(machine, bus, via, scc, rtc, viaClock, new MacVideoAudio());
         MacVideoAudio.Render(bus.Ram, false, result._frame);
         return result;
     }
@@ -68,13 +70,13 @@ public sealed class MacintoshMachine : IMachineFrameDisplay
     public MacintoshMachineSnapshot Capture()
     {
         (int read, int count) = VideoAudio.AudioPosition;
-        return new(Machine.Cpu.Capture(), Bus.Ram.ToArray(), Via.CaptureState(), Bus.Overlay, _frameCycles, _viaClock.CpuRemainder, (uint[])_frame.Clone(), VideoAudio.CaptureAudio(), read, count, _viaClock.Line, _viaClock.LineCycle, Scc.Capture(), _viaClock.Ca2ClockRemainder);
+        return new(Machine.Cpu.Capture(), Bus.Ram.ToArray(), Via.CaptureState(), Bus.Overlay, _frameCycles, _viaClock.CpuRemainder, (uint[])_frame.Clone(), VideoAudio.CaptureAudio(), read, count, _viaClock.Line, _viaClock.LineCycle, Scc.Capture(), _viaClock.Ca2ClockRemainder, Rtc.Capture());
     }
     public void Restore(MacintoshMachineSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         if (snapshot.Ram.Length != Bus.Ram.Length || snapshot.Frame.Length != _frame.Length || snapshot.Audio.Length != MacVideoAudio.SamplesPerFrame) throw new ArgumentException("Invalid Macintosh snapshot.", nameof(snapshot));
-        Machine.Cpu.Restore(snapshot.Cpu); snapshot.Ram.CopyTo(Bus.Ram, 0); Via.RestoreState(snapshot.Via); if (snapshot.Scc is null) Scc.Reset(); else Scc.Restore(snapshot.Scc); _viaClock.RestoreRemainder(snapshot.ViaClockRemainder); _viaClock.RestoreCa2ClockRemainder(snapshot.Ca2ClockRemainder); _viaClock.RestoreRaster(snapshot.RasterLine, snapshot.RasterCycle); _frameCycles = snapshot.FrameCycles; snapshot.Frame.CopyTo(_frame, 0); VideoAudio.RestoreAudio(snapshot.Audio, snapshot.AudioRead, snapshot.AudioCount); Bus.SetOverlay(snapshot.Overlay); Bus.UpdateInterrupt();
+        Machine.Cpu.Restore(snapshot.Cpu); snapshot.Ram.CopyTo(Bus.Ram, 0); Via.RestoreState(snapshot.Via); if (snapshot.Scc is null) Scc.Reset(); else Scc.Restore(snapshot.Scc); if (snapshot.Rtc is null) Rtc.ResetInterface(); else Rtc.Restore(snapshot.Rtc); Bus.SyncRtcLines(); _viaClock.RestoreRemainder(snapshot.ViaClockRemainder); _viaClock.RestoreCa2ClockRemainder(snapshot.Ca2ClockRemainder); _viaClock.RestoreRaster(snapshot.RasterLine, snapshot.RasterCycle); _frameCycles = snapshot.FrameCycles; snapshot.Frame.CopyTo(_frame, 0); VideoAudio.RestoreAudio(snapshot.Audio, snapshot.AudioRead, snapshot.AudioCount); Bus.SetOverlay(snapshot.Overlay); Bus.UpdateInterrupt();
     }
     public void Reset() { Bus.Reset(); Scc.Reset(); Machine.Reset(); _frameCycles = 0; }
 }

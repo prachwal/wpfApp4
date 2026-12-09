@@ -3,7 +3,7 @@ using WpfApp4.Emu.Devices.Via6522;
 
 namespace WpfApp4.Emu.Machines.Macintosh;
 
-internal sealed class MacViaClock(Via6522 via, MacintoshBus bus) : IDevice
+internal sealed class MacViaClock(Via6522 via, MacintoshBus bus, MacRtc rtc) : IDevice
 {
     // perf-reviewed 2026-12-09: CA2 adds one threshold check per Advance; 1M CPU cycles Release best of 5: 27.908 -> 27.972 ms, 0 B both runs.
     private const int CpuClockHz = 7_833_600;
@@ -44,6 +44,7 @@ internal sealed class MacViaClock(Via6522 via, MacintoshBus bus) : IDevice
         _cpuRemainder = _ca2ClockRemainder = 0; _line = 0; _lineCycle = 0; via.Reset();
         via.SetCa2(false); via.Write(13, 0x01);
         via.SetCa1(true); SetPb6(false); bus.UpdateInterrupt();
+        bus.SyncRtcLines();
     }
     public void Advance(long cycles)
     {
@@ -53,6 +54,7 @@ internal sealed class MacViaClock(Via6522 via, MacintoshBus bus) : IDevice
             do
             {
                 _ca2ClockRemainder = 0;
+                rtc.TickSecond();
                 via.SetCa2(true);
                 via.SetCa2(false);
                 if (remainingCycles < CpuClockHz) break;

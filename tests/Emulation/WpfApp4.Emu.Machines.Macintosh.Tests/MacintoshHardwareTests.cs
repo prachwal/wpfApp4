@@ -18,6 +18,139 @@ public sealed class MacintoshHardwareTests
         return MacintoshMachine.Create(MacintoshProfile.All[0], rom);
     }
 
+    private static void ViaWrite(MacintoshMachine machine, int register, byte value)
+        => machine.Bus.Write(MacintoshBus.ViaBase + (uint)(register * 0x200), value);
+
+    private static void SendRtcByte(MacintoshMachine machine, byte value)
+    {
+        for (int bit = 7; bit >= 0; bit--)
+        {
+            ViaWrite(machine, 0, (byte)((value >> bit) & 1));
+            ViaWrite(machine, 0, (byte)(0x02 | ((value >> bit) & 1)));
+            ViaWrite(machine, 0, (byte)((value >> bit) & 1));
+        }
+    }
+
+    private static void BeginRtcWrite(MacintoshMachine machine, byte command, byte value)
+    {
+        ViaWrite(machine, 2, 0x07);
+        ViaWrite(machine, 0, 0x00);
+        SendRtcByte(machine, command);
+        SendRtcByte(machine, value);
+        ViaWrite(machine, 0, 0x04);
+    }
+
+    private static byte ReadRtcByte(MacintoshMachine machine, byte command)
+    {
+        ViaWrite(machine, 2, 0x07);
+        ViaWrite(machine, 0, 0x00);
+        SendRtcByte(machine, command);
+        ViaWrite(machine, 2, 0x06);
+        ViaWrite(machine, 0, 0x00);
+        byte result = 0;
+        for (int bit = 7; bit >= 0; bit--)
+        {
+            result |= (byte)((machine.Via.Read(0) & 1) << bit);
+            if (bit != 0)
+            {
+                ViaWrite(machine, 0, 0x02);
+                ViaWrite(machine, 0, 0x00);
+            }
+        }
+        ViaWrite(machine, 0, 0x04);
+        return result;
+    }
+
+    private static void WriteExtendedRtcPram(MacintoshMachine machine, int address, byte value)
+    {
+        ViaWrite(machine, 2, 0x07);
+        ViaWrite(machine, 0, 0x00);
+        SendRtcByte(machine, (byte)(0x38 | ((address >> 5) & 7)));
+        SendRtcByte(machine, (byte)((address & 0x1F) << 2));
+        SendRtcByte(machine, value);
+        ViaWrite(machine, 0, 0x04);
+    }
+
+    private static byte ReadExtendedRtcPram(MacintoshMachine machine, int address)
+    {
+        ViaWrite(machine, 2, 0x07);
+        ViaWrite(machine, 0, 0x00);
+        SendRtcByte(machine, (byte)(0xB8 | ((address >> 5) & 7)));
+        SendRtcByte(machine, (byte)((address & 0x1F) << 2));
+        ViaWrite(machine, 2, 0x06);
+        ViaWrite(machine, 0, 0x00);
+        byte result = 0;
+        for (int bit = 7; bit >= 0; bit--)
+        {
+            result |= (byte)((machine.Via.Read(0) & 1) << bit);
+            if (bit != 0)
+            {
+                ViaWrite(machine, 0, 0x02);
+                ViaWrite(machine, 0, 0x00);
+            }
+        }
+        ViaWrite(machine, 0, 0x04);
+        return result;
+    }
+
+    [Fact]
+    public void RtcPramRequiresWriteUnlockAndUsesCorrectAddressPattern()
+    {
+        MacintoshMachine machine = MacintoshMachine.Create(MacintoshProfile.All[0], new byte[64 * 1024]);
+        BeginRtcWrite(machine, 0x35, 0x55);
+        BeginRtcWrite(machine, 0x49, 0xA6); // PRAM address 2: 01aaaa01
+        Assert.Equal(0xA6, ReadRtcByte(machine, 0xC9));
+        Assert.Equal(0x40, machine.Via.PortBInput & 0x40); // RTC must not disturb raster PB6.
+        BeginRtcWrite(machine, 0x2D, 0x39);
+        Assert.Equal(0x39, ReadRtcByte(machine, 0xAD));
+        BeginRtcWrite(machine, 0x35, 0xD5);
+        BeginRtcWrite(machine, 0x49, 0x5A);
+        Assert.Equal(0xA6, ReadRtcByte(machine, 0xC9));
+    }
+
+    [Fact]
+    public void RtcSecondsAreLittleEndianAndAdvanceAtExistingOneSecondTick()
+    {
+        MacintoshMachine machine = MacintoshMachine.Create(MacintoshProfile.All[0], new byte[64 * 1024]);
+        BeginRtcWrite(machine, 0x35, 0x55);
+        BeginRtcWrite(machine, 0x01, 0x78);
+        BeginRtcWrite(machine, 0x05, 0x56);
+        BeginRtcWrite(machine, 0x09, 0x34);
+        BeginRtcWrite(machine, 0x0D, 0x12);
+        Assert.Equal(0x12345678u, machine.Rtc.Seconds);
+        Assert.Equal(0x78, ReadRtcByte(machine, 0x81));
+        Assert.Equal(0x56, ReadRtcByte(machine, 0x85));
+        machine.Machine.Idle(MacintoshProfile.CpuClockHz);
+        Assert.Equal(0x12345679u, machine.Rtc.Seconds);
+    }
+
+    [Fact]
+    public void RtcProfileCapacityAndStateSurviveResetAndSnapshotRestore()
+    {
+        MacintoshMachine original = MacintoshMachine.Create(MacintoshProfile.All[0], new byte[64 * 1024]);
+        MacintoshMachine plus = MacintoshMachine.Create(MacintoshProfile.All[2], new byte[128 * 1024]);
+        Assert.Equal(20, original.Rtc.Pram.Length);
+        Assert.Equal(256, plus.Rtc.Pram.Length);
+        BeginRtcWrite(original, 0x35, 0x55);
+        BeginRtcWrite(original, 0x49, 0xA6);
+        MacintoshMachineSnapshot snapshot = original.Capture();
+        original.Machine.Idle(MacintoshProfile.CpuClockHz);
+        original.Reset();
+        Assert.Equal(1u, original.Rtc.Seconds);
+        Assert.Equal(0xA6, ReadRtcByte(original, 0xC9));
+        original.Restore(snapshot);
+        Assert.Equal(0u, original.Rtc.Seconds);
+        Assert.Equal(0xA6, ReadRtcByte(original, 0xC9));
+    }
+
+    [Fact]
+    public void PlusRtcExtendedAddressProtocolReachesAllPramBytes()
+    {
+        MacintoshMachine plus = MacintoshMachine.Create(MacintoshProfile.All[2], new byte[128 * 1024]);
+        WriteExtendedRtcPram(plus, 200, 0xB7);
+        Assert.Equal(0xB7, ReadExtendedRtcPram(plus, 200));
+    }
+
     [Fact]
     public void OverlayResetVectorsAndPersistentRomAliasWork()
     {

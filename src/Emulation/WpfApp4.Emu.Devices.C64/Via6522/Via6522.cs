@@ -34,6 +34,7 @@ public sealed class Via6522 : IMemoryMapped
     public event Action<byte>? PortBOutputChanged;
     public byte PortAOutput => _ora;
     public byte PortADirection => _ddra;
+    public byte PortBDirection => _ddrb;
     public bool Cb2OutputEnabled => (_acr & 0x1C) switch
     {
         0x00 => ((_pcr >> 5) & 0x07) >= 4,

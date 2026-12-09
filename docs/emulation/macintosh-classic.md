@@ -4,11 +4,11 @@ Maszyna `macintosh` składa istniejący rdzeń `Cpu68000`, pamięć RAM, resetow
 
 ## Profile i ROM-y
 
-| Profile | RAM | ROM wymagany lokalnie |
-| --- | ---: | --- |
-| `mac-128k` | 128 KiB | `roms/macintosh/mac-128k.rom` (64 KiB) |
-| `mac-512k` | 512 KiB | `roms/macintosh/mac-512k.rom` (64 KiB) |
-| `mac-plus` | 1 MiB w MVP | `roms/macintosh/mac-plus.rom` (128 KiB) |
+| Profile | RAM | PRAM RTC | ROM wymagany lokalnie |
+| --- | ---: | ---: | --- |
+| `mac-128k` | 128 KiB | 20 B | `roms/macintosh/mac-128k.rom` (64 KiB) |
+| `mac-512k` | 512 KiB | 20 B | `roms/macintosh/mac-512k.rom` (64 KiB) |
+| `mac-plus` | 1 MiB w MVP | 256 B | `roms/macintosh/mac-plus.rom` (128 KiB) |
 
 ROM-y nie są częścią repozytorium. Bez właściwego pliku emulator tworzy pusty ROM i pokazuje ten stan w panelu. Profile Mac Plus z większą pamięcią nie są obecnie udostępnione.
 
@@ -19,7 +19,8 @@ ROM-y nie są częścią repozytorium. Bez właściwego pliku emulator tworzy pu
 - VIA 6522 pod `$EFE1FE–$EFFFFE`, odbicia co `$200`, even byte lane. Współdzielony VIA z `Devices.C64` taktowany jest przez dzielnik CPU `/10`. PA4 overlay wykorzystuje efektywny stan linii z ORA/DDRA i wejścia; samo zapisanie ORA nie zmienia linii, jeśli DDRA pozostawia PA4 jako wejście. Dzielnik rastrowy 370 × 352 taktów CPU przełącza PB6 podczas HBlank i CA1 przy wejściu w VBlank; IRQ VIA trafia do CPU na poziomie 1. Stan linii i faza rastra są zapisywane w migawce.
 - Monochromatyczny framebuffer 512×342, MSB-first, czytany bezpośrednio z RAM: strona główna zaczyna się `RAM size - 0x5900`; druga `RAM size - 0xD900`, wybierana bitem 6 portu A.
 - Provider próbek audio wydobywa 370 próbek z parzystych bajtów słów RAM na klatkę. PA3 wybiera stronę (`RAM size - 0x0300` albo `RAM size - 0x5F00`), PB7 wycisza. Próbki są dostępne przez `MacVideoAudio` (`MacintoshMachine.VideoAudio` implementujący `IAudioStreamAvailability` / `IAudioStreamSource`), lecz nie są jeszcze podłączone do `Machine.AudioStreamSource`, odtwarzacza modułu ani nagrywania WAV.
-- Snapshot obejmuje CPU, RAM, VIA, resztę dzielnika `/10`, framebuffer i bufor audio.
+- RTC podłączony do PB0 (dane), PB1 (zegar), PB2 (enable, aktywne zero); komendy i dane przesuwane MSB-first. Sekundy są 32-bitowe od 1904-01-01. PRAM ma 20 B w 128K/512K oraz 256 B w Plus (rozszerzony protokół adresu). `$35` + `$55` odblokowuje zapis, `$35` + `$D5` blokuje. RTC tyka przy istniejącym impulsie jednosekundowym CA2. Przy 343-0042-B PRAM używa komendy rozszerzonej i dodatkowego bajtu adresu. [Opis układu 343-0040](https://mirrors.apple2.org.za/ftp.apple.asimov.net/documentation/macintosh/Mac%20Hardware%20Info%20-%20Mac%20128K.pdf#page=29); [343-0042-B i extended address](https://github.com/mamedev/mame/blob/master/src/mame/apple/macrtc.cpp).
+- Snapshot obejmuje CPU, RAM, VIA, RTC/PRAM, resztę dzielnika `/10`, framebuffer i bufor audio. RTC/PRAM zachowuje stan po resecie emulatora.
 - SCC 8530 ma źródłowo potwierdzone mapowanie rejestrów w magistrali (`$9FFFF8` odczyt, `$BFFFF9` zapis), oba kanały,
   autowektor poziomu 2, reset i snapshot. To tylko bazowy interfejs układu: port hosta, transport szeregowy i mysz nie są podłączone.
 - Zegar Maca generuje przerwanie VIA CA2 (`1 SEC CLKOUT`) raz na 7 833 600 cykli CPU, z uwzględnieniem wybranego zbocza PCR,
@@ -30,9 +31,9 @@ ROM-y nie są częścią repozytorium. Bez właściwego pliku emulator tworzy pu
 
 - Klawiatura i tekst wejściowy nie są zaimplementowane; `TypeText` zwraca `false`.
 - Hostowy port szeregowy, ruch myszy, IWM/stacja dyskietek i SCSI NCR 5380 nie są podłączone. Brak obsługi `.dsk`/`.img`, `emulator_media` i obrazów startowych.
-- VIA pozostaje częściowa: PRAM nie jest zaimplementowany. Nie deklarujemy odbioru systemowego bez ROM-u.
+- VIA pozostaje częściowa: kształt i polaryzacja elektryczna 1SEC nadal są uproszczone (M1); test register jest zapisywany jako no-op. Nie deklarujemy odbioru systemowego bez ROM-u.
 - Wyodrębnienie próbek RAM nie odtwarza jeszcze kompletnego zegara dźwięku / host playback. Brak host WAV.
-- Testy sprawdzają wektory resetu, alias ROM, overlay sterowany DDRA/ORA, RAM mirroring, byte lane VIA/SCC, render 1-bitowy, PB7 mute, PB6/HBlank, CA1/VBlank, SCC IPL2 i snapshot. ROM boot test nie jest dostępny bez lokalnego firmware; nie deklarujemy zgodności systemowej.
+- Testy sprawdzają wektory resetu, alias ROM, overlay sterowany DDRA/ORA, RAM mirroring, byte lane VIA/SCC, RTC/PRAM serial (w tym extended Plus), sekundy, ochronę zapisu, reset i snapshot, render 1-bitowy, PB7 mute, PB6/HBlank, CA1/VBlank oraz SCC IPL2. ROM boot test nie jest dostępny bez lokalnego firmware; nie deklarujemy zgodności systemowej.
 
 ## Weryfikacja wydajności
 

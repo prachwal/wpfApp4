@@ -17,18 +17,21 @@ public sealed class MacintoshBus : IM68kBus
     private readonly byte[] _ram;
     private readonly Via6522 _via;
     private readonly Scc8530 _scc;
+    private readonly MacRtc _rtc;
     private bool _overlay = true;
     private Cpu68000? _cpu;
 
-    public MacintoshBus(byte[] rom, int ramBytes, Via6522 via, Scc8530? scc = null)
+    public MacintoshBus(byte[] rom, int ramBytes, Via6522 via, Scc8530? scc = null, MacRtc? rtc = null)
     {
         ArgumentNullException.ThrowIfNull(rom);
         ArgumentNullException.ThrowIfNull(via);
         if (rom.Length is not (64 * 1024 or 128 * 1024)) throw new ArgumentException("Mac ROM must be 64 or 128 KiB.", nameof(rom));
         if (ramBytes is not (128 * 1024 or 512 * 1024 or 1024 * 1024 or 4 * 1024 * 1024)) throw new ArgumentOutOfRangeException(nameof(ramBytes));
-        _rom = rom.ToArray(); _ram = new byte[ramBytes]; _via = via; _scc = scc ?? new Scc8530();
+        _rom = rom.ToArray(); _ram = new byte[ramBytes]; _via = via; _scc = scc ?? new Scc8530(); _rtc = rtc ?? new MacRtc(20);
         _via.PortAOutputChanged += UpdateOverlay;
         _via.PortAInput = 0xFF;
+        _via.PortBInput = 0xFF;
+        _via.PortBOutputChanged += UpdateRtc;
         Reset();
     }
 
@@ -71,7 +74,7 @@ public sealed class MacintoshBus : IM68kBus
             UpdateInterrupt();
             return;
         }
-        if (IsVia(address)) { if ((address & 1) == 0) _via.Write((address - ViaBase) >> 9, value); UpdateInterrupt(); return; }
+        if (IsVia(address)) { if ((address & 1) == 0) { _via.Write((address - ViaBase) >> 9, value); UpdateRtc(_via.PortBOutput); } UpdateInterrupt(); return; }
         if (!_overlay && address < 0x0040_0000) _ram[address % (uint)_ram.Length] = value;
     }
 
@@ -79,7 +82,8 @@ public sealed class MacintoshBus : IM68kBus
     public void WriteWordBigEndian(uint address, ushort value, M68kFunctionCode functionCode)
     { WriteByte(address, (byte)(value >> 8), functionCode); WriteByte(address + 1, (byte)value, functionCode); }
     public byte AcknowledgeInterrupt(int level) => 0xFF;
-    public void Reset() { _overlay = true; }
+    public void Reset() { _overlay = true; _rtc.ResetInterface(); }
+    public void SyncRtcLines() => UpdateRtc(_via.PortBOutput);
 
     private static bool IsVia(uint address) => address is >= ViaBase and <= 0x00EF_FFFE && (address - ViaBase) % 0x200 == 0;
     private static bool IsRomAlias(uint address) => address >= RomAlias && address < RomAlias + 0x0010_0000;
@@ -102,4 +106,10 @@ public sealed class MacintoshBus : IM68kBus
         }
     }
     private void UpdateOverlay(byte _) => _overlay = (EffectivePortA & 0x10) != 0;
+    private void UpdateRtc(byte _)
+    {
+        _rtc.UpdatePortB(_via.PortBOutput, _via.PortBDirection);
+        byte input = _via.PortBInput;
+        _via.PortBInput = (byte)((input & 0xFE) | _rtc.DataInput);
+    }
 }

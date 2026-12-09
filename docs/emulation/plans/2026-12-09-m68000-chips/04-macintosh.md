@@ -13,7 +13,7 @@ Projekt: `src/Emulation/WpfApp4.Emu.Machines.Macintosh`. **Brak ROM-ów** (`roms
 
 **Pliki:** `MacintoshMachine.cs`, `MacViaClock.cs`, `MacintoshBus.cs`.
 
-Raster: 370 lines x 352 CPU cycles. HBlank drives PB6; VBlank from line 342 drives CA1. CA2 second tick is not connected yet.
+Raster: 370 lines × 352 CPU cycles. HBlank drives PB6; VBlank from line 342 drives CA1; CA2 receives a one-second pulse (see below).
 
 - [x] Testy bez ROM-u: PB6 odwzorowuje HBlank, CA1 zglasza VBlank przez VIA, a IFR kasuje sie po potwierdzeniu.
 - [x] CA2: wejście `1 SEC CLKOUT` zgłasza przerwanie VIA raz na 7 833 600 cykli CPU; testy sprawdzają oba zbocza PCR, IER oraz przywracanie reszty zegara bez ROM-u. VIA wybiera zbocze, a emulator emituje krótki impuls w chwili tyku; czas trwania/polaryzacja elektryczna 1SEC nie są modelowane.
@@ -22,11 +22,17 @@ Raster: 370 lines x 352 CPU cycles. HBlank drives PB6; VBlank from line 342 driv
 
 ## M2. Zegar i PRAM
 
-Port B VIA: PB0 dane, PB1 zegar, PB2 włączenie (aktywne zero). Sekundy od 1904-01-01, 20 bajtów PRAM (Plus: 256).
-Bajt komendy: bit 7 = odczyt, bity 6–2 rejestr, bity 1–0 = `01`. Odczyt sekund: `$81 $85 $89 $8D`; zabezpieczenie
-zapisu: komenda `$35`.
+Port B VIA: PB0 dane, PB1 zegar, PB2 włączenie (aktywne zero). Transakcja rozpoczyna się przy PB2=0;
+ustawienie PB2=1 ją przerywa. Bajty idą MSB-first. Host ustawia dane przy zegarze niskim i podnosi zegar;
+przy odczycie po komendzie PB0 staje się wejściem, pierwszy bit jest próbkowany przy zegarze niskim,
+a kolejne bity po cyklu wysokim/niskim.
 
-- [ ] Testy bit po bicie: zapis i odczyt PRAM, sekundy, zabezpieczenie. PRAM w migawce i zachowany po resecie.
+Bit 7 komendy wybiera odczyt (1) lub zapis (0), bity 1–0 są zawsze `$01`. Dekodowanie nie jest jednolitym
+polem bitów 6–2: sekundy używają `$01/$05/$09/$0D` (odczyt `$81/$85/$89/$8D`), gdzie kolejne komendy
+wybierają bajty sekund od najmłodszego do najstarszego; PRAM `$00–$0F` używa wzorca `z1aaaa01`, a $10–$13 PRAM (komendy `$21/$25/$29/$2D`) używają wzorca `z010aa01`. `$31` to rejestr testowy (zapis), `$35` rejestr ochrony zapisu (zapis). Dla RTC 343-0042-B komenda rozszerzona spełnia `(cmd & $78) == $38`; następujący bajt koduje adres jako `((cmd & 7) << 5) | ((addr & $7C) >> 2)`, co daje dostęp do PRAM 0–255. Dla RTC 343-0040 bit 7 danych zapisu do `$35` blokuje zapis; typowa sekwencja to `$35` + `$55` (odblokuj), zapisy danych,
+następnie `$35` + `$D5` (zablokuj). Zegar to 32-bitowe sekundy od 1904-01-01, little-endian; zapisuj bajty
+od najmłodszego. 128K/512K mają 20 bajtów PRAM, Plus ma 256. Źródła: [Apple Technical Information](https://mirrors.apple2.org.za/ftp.apple.asimov.net/documentation/macintosh/Mac%20Hardware%20Info%20-%20Mac%20128K.pdf#page=29), [RTC 343-0042-B](https://github.com/mamedev/mame/blob/master/src/mame/apple/macrtc.cpp), [epoch w dokumentacji Apple](https://developer.apple.com/library/archive/documentation/mac/OSUtilities/OSUtilities-28.html).
+- [x] Testy przez rejestry VIA: bity MSB-first, oba wzorce PRAM, extended PRAM Plus, sekundy, write-protect, tick CA2, snapshot i zachowanie PRAM/czasu po resecie.
 
 ## M3. SCC i mysz (wymaga S3)
 
