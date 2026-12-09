@@ -99,8 +99,8 @@ public sealed class AppleLisaBus : IM68kBus
     public bool ConsumeBusError() { bool pending = _busError; _busError = false; return pending; }
     public byte AcknowledgeInterrupt(int level)
     {
-        if (level == 1 && _vblankPending) { _vblankPending = false; return 0xF1; }
-        return level == 2 ? (byte)0xF2 : (byte)0xFF;
+        if (level == 1 && _vblankPending) _vblankPending = false;
+        return 0xFF; // Lisa's internal interrupts use 68000 autovectors.
     }
     public void RaiseVblank()
     {

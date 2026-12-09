@@ -25,7 +25,7 @@ public sealed class LisaVblankTests
         Assert.True(machine.Bus.VblankPending);
         machine.Restore(saved);
         Assert.Equal(0x04, machine.Bus.ReadByte(0x24000, M68kFunctionCode.SupervisorData));
-        Assert.Equal(0xF1, machine.Bus.AcknowledgeInterrupt(1));
+        Assert.Equal(0xFF, machine.Bus.AcknowledgeInterrupt(1));
     }
 
     [Fact]
@@ -45,8 +45,30 @@ public sealed class LisaVblankTests
         Assert.False(bus.VblankMasked);
         Assert.Equal(0, bus.ReadByte(0x24000, M68kFunctionCode.SupervisorData));
         Assert.True(bus.VblankPending);
-        Assert.Equal(0xF1, bus.AcknowledgeInterrupt(1));
+        Assert.Equal(0xFF, bus.AcknowledgeInterrupt(1));
         Assert.False(bus.VblankPending);
+    }
+
+    [Fact]
+    public void VblankInterruptUsesLisaLevelOneAutovector()
+    {
+        byte[] rom = new byte[0x4000];
+        rom[0x10] = 0x4E; rom[0x11] = 0x71;
+        rom[0x64] = 0; rom[0x65] = 0; rom[0x66] = 0; rom[0x67] = 0x30;
+        AppleLisaMachine machine = AppleLisaMachine.Create(AppleLisaProfile.All[0], rom);
+        machine.Bus.Mmu.SetSegment(0, 0, 0, 0xF000);
+        machine.Bus.Mmu.SetSegment(0, 1, 0, 0xF000);
+        WpfApp4.Emu.Cpu.M68000.Cpu68000 cpu = (WpfApp4.Emu.Cpu.M68000.Cpu68000)machine.Machine.Cpu;
+        cpu.SetRegister("SP", 0x1FFFE);
+        cpu.SetRegister("SR", 0x2000);
+        cpu.SetRegister("PC", 0x10);
+        machine.Bus.WriteByte(0xE01A, 0, M68kFunctionCode.SupervisorData);
+        machine.Machine.Idle(AppleLisaProfile.CpuClockHz / 60);
+
+        _ = machine.Machine.RunInstruction();
+
+        Assert.Equal(0x30u, cpu.ProgramCounter);
+        Assert.False(machine.Bus.VblankPending);
     }
 
     [Fact]
