@@ -7,6 +7,8 @@ description: Run and control the WpfApp4 desktop application's embedded MCP serv
 
 Use the project's embedded MCP server at `http://127.0.0.1:51923/mcp` for all WpfApp4 UI and emulator control. The health endpoint is `http://127.0.0.1:51923/health`.
 
+Do not use the external `mcp__wpfapp_emulator` tool for this project. It controls a separate, older emulator registry and may launch a different WpfApp4 build; its machine list and results do not describe the current workspace. For WpfApp4 checks, connect only to the embedded MCP server of the current workspace build. Before interpreting results, confirm the responding app is the current workspace build and that its `app_get_state` includes the expected modules. If the embedded server is unavailable, report the runtime check as unverified rather than switching to the external emulator MCP.
+
 The app's `HttpListener` may fail to start inside the restricted shell. When that happens, start the already-built app outside the sandbox and verify MCP in the same live process session. Do not use UI automation or a different emulator MCP server as a substitute.
 
 Verify the connection with `GET /health`, then JSON-RPC `initialize`, `tools/list`, and `tools/call` with `app_get_state`. A successful health response alone does not verify tool calls. Keep the app process alive while issuing MCP requests. If process lifetime is tied to the launching command, run startup and the MCP calls in one elevated command/session.
