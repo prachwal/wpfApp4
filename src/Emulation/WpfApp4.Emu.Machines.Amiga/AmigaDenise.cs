@@ -77,8 +77,8 @@ public sealed partial class AmigaDenise
             case 0x100: _bplcon0 = value; return;
             case 0x102: _bplcon1 = value; return;
             case 0x104: _bplcon2 = value; return;
-            case 0x108: _bpl1Mod = (short)value; return;
-            case 0x10A: _bpl2Mod = (short)value; return;
+            case 0x108: _bpl1Mod = (short)(value & 0xFFFE); return;
+            case 0x10A: _bpl2Mod = (short)(value & 0xFFFE); return;
             case 0x098: WriteClxcon(value); return;
         }
         if (offset is >= 0x120 and <= 0x17E && (offset & 1) == 0) { WriteSpriteRegister(offset, value); return; }
@@ -88,7 +88,7 @@ public sealed partial class AmigaDenise
             bool high = ((offset - 0x0E0) & 2) == 0;
             if (plane < 6) _bitplanePointers[plane] = high
                 ? (_bitplanePointers[plane] & 0x0000FFFF) | ((uint)value << 16)
-                : (_bitplanePointers[plane] & 0xFFFF0000) | value;
+                : (_bitplanePointers[plane] & 0xFFFF0000) | (uint)(value & 0xFFFE);
         }
     }
 

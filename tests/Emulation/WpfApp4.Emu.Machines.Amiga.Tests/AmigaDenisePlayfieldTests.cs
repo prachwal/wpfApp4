@@ -384,6 +384,27 @@ public sealed class AmigaDenisePlayfieldTests
     }
 
     [Fact]
+    public void BitplanePointersAndModulosIgnoreTheirOddBits()
+    {
+        AmigaDenise denise = new(); byte[] chip = new byte[AmigaProfile.ChipRamBytes];
+        denise.WriteRegister(0x100, 0x2000);
+        Plane(denise, 0, 0x1001); Plane(denise, 1, 0x2001);
+        denise.WriteRegister(0x108, 3); denise.WriteRegister(0x10A, 5);
+
+        AmigaDeniseSnapshot before = denise.Capture();
+        Assert.Equal(0x1000u, before.BitplanePointers[0]);
+        Assert.Equal(0x2000u, before.BitplanePointers[1]);
+        Assert.Equal((short)2, before.Bpl1Mod);
+        Assert.Equal((short)4, before.Bpl2Mod);
+
+        denise.RenderScanline(chip, 0);
+        AmigaDeniseSnapshot after = denise.Capture();
+        Assert.Equal(0x1000u + 40 + 2, after.BitplanePointers[0]);
+        Assert.Equal(0x2000u + 40 + 4, after.BitplanePointers[1]);
+        Assert.All(after.BitplanePointers, pointer => Assert.Equal(0u, pointer & 1));
+    }
+
+    [Fact]
     public void VerticalStopUsesTheOtherHalfOfV8WhenV7IsSet()
     {
         // DIWSTOP $F4C1: V7 set, so V8 = 0 and the window closes at beam line $F4 (picture row 200).
