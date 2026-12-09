@@ -870,11 +870,11 @@ public sealed class AmstradViewModelTests
         Assert.Equal("C000", vm.Debugger.MemoryAddressHex);
 
         // Breakpoint add / sort / toggle-off / clear work independently of ROM availability
-        Assert.True(dbg.ToggleBreakpoint(0x0040));
+        Assert.True(dbg.ToggleBreakpoint(0x1_0040)); // 16-bit hardware aliases this to $0040
         Assert.True(dbg.ToggleBreakpoint(0x0010));
-        Assert.Equal([(ushort)0x0010, (ushort)0x0040], dbg.GetBreakpoints());
+        Assert.Equal([(uint)0x0010, (uint)0x0040], dbg.GetBreakpoints());
         Assert.False(dbg.ToggleBreakpoint(0x0010));
-        Assert.Equal([(ushort)0x0040], dbg.GetBreakpoints());
+        Assert.Equal([(uint)0x0040], dbg.GetBreakpoints());
         dbg.ClearBreakpoints();
         Assert.Empty(dbg.GetBreakpoints());
 

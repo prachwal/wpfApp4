@@ -137,7 +137,7 @@ public sealed class Console68000ViewModelTests : IDisposable
         Run();
         Assert.Contains("Q", Screen);
         Assert.True(_vm.ToggleBreakpoint(0x1000));
-        Assert.Contains((ushort)0x1000, _vm.GetBreakpoints());
+        Assert.Contains((uint)0x1000, _vm.GetBreakpoints());
     }
 
     [Fact]

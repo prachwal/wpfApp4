@@ -253,7 +253,7 @@ public sealed class PcEmulatorSessionTests : IDisposable
         Assert.Contains("AX=", session.FormatRegisters(registers), StringComparison.Ordinal);
 
         Assert.True(session.ToggleBreakpoint(0x0000));
-        Assert.Equal([(ushort)0], session.GetBreakpoints());
+        Assert.Equal([(uint)0], session.GetBreakpoints());
         Assert.False(session.ToggleBreakpoint(0x0000));
         Assert.Empty(session.GetBreakpoints());
         Assert.Equal(4, session.ReadMemory(0, 4).Length);
