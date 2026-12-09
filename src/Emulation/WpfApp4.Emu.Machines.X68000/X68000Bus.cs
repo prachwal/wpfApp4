@@ -5,7 +5,7 @@ using WpfApp4.Emu.Cpu.M68000;
 namespace WpfApp4.Emu.Machines.X68000;
 
 public sealed record X68000BusSnapshot(byte[] Ram, byte[] Sram, byte[] Gvram, byte[] Tvram, ushort[] TextPalette,
-    bool IplOverlay, bool BusError, byte[]? Mfp = null);
+    bool IplOverlay, bool BusError, byte[]? Mfp = null, Scc8530Snapshot? Scc = null);
 
 /// <summary>Verified CZ-600C memory subset. Function code is accepted but no unverified privilege policy is invented.</summary>
 public sealed class X68000Bus : IM68kBus, IDevice
@@ -18,6 +18,7 @@ public sealed class X68000Bus : IM68kBus, IDevice
     public const uint TvramBase = 0x00E0_0000;
     public const uint TextPaletteBase = 0x00E8_2200;
     public const uint MfpBase = 0x00E8_8000;
+    public const uint SccBase = 0x00E9_8000;
     public const uint SramBase = 0x00ED_0000;
 
     private readonly byte[] _iplRom;
@@ -28,6 +29,7 @@ public sealed class X68000Bus : IM68kBus, IDevice
     private readonly byte[] _tvram = new byte[X68000Profile.TvramBytes];
     private readonly ushort[] _textPalette = new ushort[16];
     private readonly Mfp68901 _mfp;
+    private readonly Scc8530 _scc = new();
     private Cpu68000? _cpu;
     private bool _overlay = true;
     private bool _busError;
@@ -46,6 +48,7 @@ public sealed class X68000Bus : IM68kBus, IDevice
 
     public byte[] Ram => _ram;
     public Mfp68901 Mfp => _mfp;
+    public Scc8530 Scc => _scc;
     public string Name => "X68000 bus devices";
     public byte[] Sram => _sram;
     public byte[] Gvram => _gvram;
@@ -65,6 +68,8 @@ public sealed class X68000Bus : IM68kBus, IDevice
         if (address is >= GvramBase and < 0x00E0_0000) return _gvram[(int)((address - GvramBase) & (X68000Profile.GvramBytes - 1))];
         if (address is >= TvramBase and < 0x00E8_0000) return _tvram[(int)(address - TvramBase)];
         if (address is >= MfpBase + 1 and <= MfpBase + 0x2F) return (address & 1) != 0 ? _mfp.Read((int)((address - MfpBase - 1) >> 1)) : (byte)0xFF;
+        if (address == SccBase + 1) return _scc.ReadControl(1);
+        if (address == SccBase + 3) return _scc.ReadData(1);
         if (address is >= TextPaletteBase and < TextPaletteBase + 32)
         {
             ushort color = _textPalette[(address - TextPaletteBase) >> 1];
@@ -92,6 +97,8 @@ public sealed class X68000Bus : IM68kBus, IDevice
             UpdateInterruptLevel();
             return;
         }
+        if (address == SccBase + 1) { _scc.WriteControl(1, value); UpdateInterruptLevel(); return; }
+        if (address == SccBase + 3) { _scc.WriteData(1, value); UpdateInterruptLevel(); return; }
         if (address is >= TextPaletteBase and < TextPaletteBase + 32)
         {
             int index = (int)((address - TextPaletteBase) >> 1); ushort prior = _textPalette[index];
@@ -116,23 +123,25 @@ public sealed class X68000Bus : IM68kBus, IDevice
     public byte AcknowledgeInterrupt(int level)
     {
         byte vector = level == 6 ? _mfp.Acknowledge() : (byte)0xFF;
+        if (level == 5 && _scc.Irq) vector = 0x1D;
         UpdateInterruptLevel();
         return vector;
     }
-    public int InterruptLevel => _mfp.InterruptLevel;
+    public int InterruptLevel => Math.Max(_mfp.InterruptLevel, _scc.Irq ? 5 : 0);
     public void AttachCpu(Cpu68000 cpu) => _cpu = cpu;
-    public void Advance(long cycles) { _mfp.Advance(cycles); UpdateInterruptLevel(); }
-    private void UpdateInterruptLevel() => _cpu?.SetInterruptLevel(_mfp.InterruptLevel);
+    public void Advance(long cycles) { _mfp.Advance(cycles); _scc.Advance(cycles); UpdateInterruptLevel(); }
+    private void UpdateInterruptLevel() => _cpu?.SetInterruptLevel(InterruptLevel);
     public bool ConsumeBusError() { bool pending = _busError; _busError = false; return pending; }
 
-    public void Reset() { _overlay = true; _busError = false; _mfp.Reset(); UpdateInterruptLevel(); }
-    public X68000BusSnapshot Capture() => new((byte[])_ram.Clone(), (byte[])_sram.Clone(), (byte[])_gvram.Clone(), (byte[])_tvram.Clone(), (ushort[])_textPalette.Clone(), _overlay, _busError, _mfp.CaptureState());
+    public void Reset() { _overlay = true; _busError = false; _mfp.Reset(); _scc.Reset(); UpdateInterruptLevel(); }
+    public X68000BusSnapshot Capture() => new((byte[])_ram.Clone(), (byte[])_sram.Clone(), (byte[])_gvram.Clone(), (byte[])_tvram.Clone(), (ushort[])_textPalette.Clone(), _overlay, _busError, _mfp.CaptureState(), _scc.Capture());
     public void Restore(X68000BusSnapshot snapshot)
     {
         if (snapshot.Ram.Length != _ram.Length || snapshot.Sram.Length != _sram.Length || snapshot.Gvram.Length != _gvram.Length || snapshot.Tvram.Length != _tvram.Length || snapshot.TextPalette.Length != _textPalette.Length)
             throw new ArgumentException("Invalid X68000 bus snapshot.", nameof(snapshot));
         snapshot.Ram.CopyTo(_ram, 0); snapshot.Sram.CopyTo(_sram, 0); snapshot.Gvram.CopyTo(_gvram, 0); snapshot.Tvram.CopyTo(_tvram, 0); snapshot.TextPalette.CopyTo(_textPalette, 0);
         if (snapshot.Mfp is not null) _mfp.RestoreState(snapshot.Mfp); else _mfp.Reset();
+        if (snapshot.Scc is not null) _scc.Restore(snapshot.Scc); else _scc.Reset();
         _overlay = snapshot.IplOverlay; _busError = snapshot.BusError;
         UpdateInterruptLevel();
     }

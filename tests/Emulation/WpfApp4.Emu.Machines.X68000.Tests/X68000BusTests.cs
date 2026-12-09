@@ -101,6 +101,69 @@ public sealed class X68000BusTests
         Assert.Equal(0x4F, restored.AcknowledgeInterrupt(6));
     }
 
+    [Fact]
+    public void SccChannelBIsMappedToOddControlAndDataLanes()
+    {
+        X68000Bus bus = CreateBus();
+        bus.WriteByte(X68000Bus.SccBase + 1, 0x09, M68kFunctionCode.SupervisorData); // WR9 pointer
+        bus.WriteByte(X68000Bus.SccBase + 1, 0x08, M68kFunctionCode.SupervisorData); // Master interrupt enable
+        bus.WriteByte(X68000Bus.SccBase + 1, 0x01, M68kFunctionCode.SupervisorData); // WR1 pointer
+        bus.WriteByte(X68000Bus.SccBase + 1, 0x10, M68kFunctionCode.SupervisorData); // RX interrupt, all characters
+        bus.WriteByte(X68000Bus.SccBase + 1, 0x03, M68kFunctionCode.SupervisorData); // WR3 pointer
+        bus.WriteByte(X68000Bus.SccBase + 1, 0x01, M68kFunctionCode.SupervisorData); // Receiver enable
+        bus.Scc.Receive(1, 0x5A);
+
+        Assert.Equal(0xFF, bus.ReadByte(X68000Bus.SccBase + 2, M68kFunctionCode.SupervisorData)); // even lane unmapped
+        Assert.Equal(0x5A, bus.ReadByte(X68000Bus.SccBase + 3, M68kFunctionCode.SupervisorData));
+        Assert.Equal(0, bus.Scc.ReadData(0)); // Channel A is separate.
+    }
+
+    [Fact]
+    public void SccInterruptUsesLevelFiveAutovectorAndSnapshotRestore()
+    {
+        X68000Bus bus = CreateBus();
+        bus.WriteByte(X68000Bus.SccBase + 1, 0x09, M68kFunctionCode.SupervisorData);
+        bus.WriteByte(X68000Bus.SccBase + 1, 0x08, M68kFunctionCode.SupervisorData); // MIE
+        bus.WriteByte(X68000Bus.SccBase + 1, 0x01, M68kFunctionCode.SupervisorData);
+        bus.WriteByte(X68000Bus.SccBase + 1, 0x10, M68kFunctionCode.SupervisorData); // RX interrupt
+        bus.WriteByte(X68000Bus.SccBase + 1, 0x03, M68kFunctionCode.SupervisorData);
+        bus.WriteByte(X68000Bus.SccBase + 1, 0x01, M68kFunctionCode.SupervisorData); // RX enable
+        bus.Scc.Receive(1, 0x41);
+
+        X68000BusSnapshot snapshot = bus.Capture();
+        X68000Bus restored = CreateBus();
+        restored.Restore(snapshot);
+
+        Assert.Equal(5, restored.InterruptLevel);
+        Assert.Equal(0x1D, restored.AcknowledgeInterrupt(5));
+        Assert.Equal(0x41, restored.ReadByte(X68000Bus.SccBase + 3, M68kFunctionCode.SupervisorData));
+        Assert.Equal(0, restored.InterruptLevel);
+    }
+
+    [Fact]
+    public void ResetClearsSccAndKeepsMfpAtHigherInterruptLevel()
+    {
+        X68000Bus bus = CreateBus();
+        bus.WriteByte(X68000Bus.MfpBase + 0x17, 0x50, M68kFunctionCode.SupervisorData); // VR
+        bus.WriteByte(X68000Bus.MfpBase + 0x09, 0x01, M68kFunctionCode.SupervisorData); // IERB: Timer B
+        bus.WriteByte(X68000Bus.MfpBase + 0x1B, 0x01, M68kFunctionCode.SupervisorData); // TBC: /4
+        bus.WriteByte(X68000Bus.MfpBase + 0x15, 0x01, M68kFunctionCode.SupervisorData); // IMRB: Timer B
+        bus.WriteByte(X68000Bus.MfpBase + 0x21, 0x01, M68kFunctionCode.SupervisorData);
+        bus.Scc.WriteControl(1, 0x09); bus.Scc.WriteControl(1, 0x08);
+        bus.Scc.WriteControl(1, 0x01); bus.Scc.WriteControl(1, 0x10);
+        bus.Scc.WriteControl(1, 0x03); bus.Scc.WriteControl(1, 0x01);
+        bus.Scc.Receive(1, 0x42);
+        bus.Advance(100);
+        Assert.Equal(6, bus.InterruptLevel);
+        Assert.Equal(0x58, bus.AcknowledgeInterrupt(6));
+        Assert.Equal(5, bus.InterruptLevel);
+        bus.Reset();
+
+        Assert.False(bus.Scc.Irq);
+        Assert.Equal(0, bus.InterruptLevel);
+        Assert.Equal(0, bus.Scc.ReadData(1));
+    }
+
     private static X68000Bus CreateBus(byte[]? ipl = null, byte[]? cgRom = null) =>
         new(X68000Profile.All[0], ipl ?? new byte[X68000Profile.IplRomBytes], cgRom ?? new byte[X68000Profile.CgRomBytes]);
 }
