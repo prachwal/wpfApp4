@@ -200,7 +200,7 @@ public sealed class Ym2612 : IAudioStreamAvailability
     private static float[] CreateTotalLevelTable()
     {
         var table = new float[128];
-        for (int i = 0; i < table.Length; i++) table[i] = (float)Math.Pow(10, -i / 40.0);
+        for (int i = 0; i < table.Length; i++) table[i] = (float)Math.Pow(10, -0.75 * i / 20.0); // TL: 0,75 dB na krok, 127 ≈ −95 dB
         return table;
     }
     private void Enqueue(short sample) { int next = (_sampleWrite + 1) & (RingSize - 1); if (next == _sampleRead) _sampleRead = (_sampleRead + 1) & (RingSize - 1); _samples[_sampleWrite] = sample; _sampleWrite = next; }

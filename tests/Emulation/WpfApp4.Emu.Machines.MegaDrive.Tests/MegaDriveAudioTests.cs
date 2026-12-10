@@ -148,6 +148,23 @@ public sealed class MegaDriveAudioTests
     }
 
     [Fact]
+    public void Ym2612TotalLevelStepIsThreeQuartersOfADecibel()
+    {
+        static int Peak(Ym2612 ym) { var b = new short[200]; ym.Advance(200L * 7_670_454 / 44_100 + 1, 7_670_454); int n = ym.ReadSamples(b); return b[..n].Max(static s => Math.Abs((int)s)); }
+        static Ym2612 Voice(int tl)
+        {
+            var ym = new Ym2612();
+            Write(ym, 0xA4, 0x22); Write(ym, 0xA0, 0x84); Write(ym, 0x30, 1); Write(ym, 0x40, tl); Write(ym, 0x50, 0x1F);
+            Write(ym, 0xB0, 7); Write(ym, 0xB4, 0xC0); Write(ym, 0x28, 0x10);
+            return ym;
+        }
+
+        double ratio = (double)Peak(Voice(16)) / Peak(Voice(0)); // 16 kroków × 0,75 dB = −12 dB ≈ 0,251
+
+        Assert.InRange(ratio, 0.24, 0.26);
+    }
+
+    [Fact]
     public void Ym2612FeedbackChangesOperatorOneOutputAndPitchFollowsTheFormula()
     {
         short[] plain = RenderOperators(7, 0, [0], 1000);
