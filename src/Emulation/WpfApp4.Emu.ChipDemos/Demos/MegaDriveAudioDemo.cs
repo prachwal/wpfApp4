@@ -16,6 +16,10 @@ public sealed class MegaDriveAudioDemo : ChipDemo
     private static readonly byte[] SineTable = Enumerable.Range(0, 64).Select(static i => (byte)Math.Round(128 + 120 * Math.Sin(i * Math.Tau / 64))).ToArray();
 
     private Ym2612 _ym = new();
+    private Sn76489Psg _psg = new();
+    private readonly int[] _psgPeriods = new int[3];
+    private readonly byte[] _psgAttenuation = [15, 15, 15, 15];
+    private byte _psgNoise;
     private readonly byte[][] _registers = [new byte[256], new byte[256]];
     private readonly short[] _buffer = new short[1024];
     private long _elapsed;
@@ -43,6 +47,12 @@ public sealed class MegaDriveAudioDemo : ChipDemo
         new("hold", "Trzymaj klawisz", DemoParameterKind.Toggle, 0),
         new("dacrate", "DAC: częstotliwość próbek", DemoParameterKind.Number, 8000, 2000, 22050, Unit: "Hz"),
         new("dacwave", "DAC: przebieg", DemoParameterKind.Choice, 0, 0, 2, Choices: [new DemoChoice(0, "piła"), new DemoChoice(1, "prostokąt"), new DemoChoice(2, "sinus")]),
+        new("tone1", "PSG: dźwięk 1 (półtony od C3)", DemoParameterKind.Number, 0, 0, 36),
+        new("tone2", "PSG: dźwięk 2 (półtony od C3)", DemoParameterKind.Number, 4, 0, 36),
+        new("tone3", "PSG: dźwięk 3 (półtony od C3)", DemoParameterKind.Number, 7, 0, 36),
+        new("attenuation", "PSG: tłumienie (2 dB na krok, 15 = wyłączony)", DemoParameterKind.Number, 2, 0, 15),
+        new("noisemode", "PSG: rodzaj szumu", DemoParameterKind.Choice, 1, 0, 1, Choices: [new DemoChoice(0, "okresowy"), new DemoChoice(1, "biały")]),
+        new("noiserate", "PSG: szybkość szumu", DemoParameterKind.Choice, 0, 0, 3, Choices: [new DemoChoice(0, "f/512"), new DemoChoice(1, "f/1024"), new DemoChoice(2, "f/2048"), new DemoChoice(3, "z generatora tonu 3")]),
     ];
 
     public override IReadOnlyList<ChipScenario> Scenarios =>
@@ -53,11 +63,21 @@ public sealed class MegaDriveAudioDemo : ChipDemo
             ParameterKeys: ["dacrate", "dacwave"]),
         new("fm-timers", "FM: timery A i B", "Timer A liczy (1024 − NA) kroków po 144 takty układu, timer B (256 − NB) kroków po 16 × 144 taktów. Przepełnienie ustawia bit 0 (A) lub 1 (B) statusu, o ile włączono flagę (rejestr 0x27 bity 2 i 3); bity 4 i 5 kasują flagi, bit 7 statusu to zajętość po zapisie.",
             ParameterKeys: []),
+        new("psg-tones", "PSG: trzy generatory tonu", "Trzy generatory prostokątne z 10-bitowym okresem N grają f = fM / (15 × 32 × N); każdy ma własne 4-bitowe tłumienie co 2 dB (15 = cisza). Bajt z bitem 7 zatrzaskuje rejestr i niskie 4 bity okresu, następny bajt dopisuje wysokie 6 bitów.",
+            ParameterKeys: ["tone1", "tone2", "tone3", "attenuation", "hold"]),
+        new("psg-noise", "PSG: generator szumu", "16-bitowy rejestr przesuwny: szum biały sprzęga bity 0 i 3, okresowy powtarza się co 16 kroków. Krok co 512, 1024 lub 2048 taktów (fM / 15) albo co pełny okres generatora tonu 3; zapis rejestru szumu ustawia rejestr na 0x8000.",
+            ParameterKeys: ["noisemode", "noiserate", "tone3", "attenuation", "hold"]),
     ];
+
+    private bool IsPsg => ScenarioId?.StartsWith("psg", StringComparison.Ordinal) == true;
 
     protected override void OnReset()
     {
         _ym = new Ym2612();
+        _psg = new Sn76489Psg();
+        _psg.Reset();
+        Array.Fill(_psgAttenuation, (byte)15);
+        _psgNoise = 0;
         foreach (var bank in _registers) Array.Clear(bank);
         Audio = new();
         _elapsed = 0;
@@ -80,6 +100,11 @@ public sealed class MegaDriveAudioDemo : ChipDemo
     private void Configure()
     {
         var values = Values;
+        if (IsPsg)
+        {
+            ConfigurePsg(values);
+            return;
+        }
         if (ScenarioId == "fm-dac")
         {
             _ym.Reset();
@@ -93,6 +118,34 @@ public sealed class MegaDriveAudioDemo : ChipDemo
         if (ScenarioId == "fm-algorithms" && values["hold"] != 0) KeyOn();
         Record("YM2612", $"algorytm {(int)values["algorithm"]}, sprzężenie {(int)values["feedback"]}");
     }
+
+    private void Psg(int value) => _psg.Write((byte)value);
+
+    private void PsgTone(int channel, int period)
+    {
+        Psg(0x80 | (channel << 5) | (period & 15));
+        Psg((period >> 4) & 0x3F);
+        _psgPeriods[channel] = period;
+    }
+
+    private void PsgVolume(int channel, int attenuation)
+    {
+        Psg(0x90 | (channel << 5) | attenuation);
+        _psgAttenuation[channel] = (byte)attenuation;
+    }
+
+    private void ConfigurePsg(IReadOnlyDictionary<string, double> values)
+    {
+        for (var channel = 0; channel < 3; channel++) PsgTone(channel, PsgPeriod(130.813 * Math.Pow(2, values[$"tone{channel + 1}"] / 12.0)));
+        _psgNoise = (byte)(((int)values["noisemode"] << 2) | (int)values["noiserate"]);
+        Psg(0xE0 | _psgNoise);
+        if (values["hold"] != 0) KeyOn();
+        else for (var channel = 0; channel < 4; channel++) PsgVolume(channel, 15);
+        Record("SN76489", ScenarioId == "psg-noise" ? $"szum {((_psgNoise & 4) != 0 ? "biały" : "okresowy")}, szybkość {_psgNoise & 3}" : "trzy generatory tonu");
+    }
+
+    /// <summary>N = fM / (15 × 32 × f), 10 bitów.</summary>
+    private static int PsgPeriod(double hertz) => Math.Clamp((int)Math.Round(Profile.MasterClockHz / 15.0 / (32.0 * hertz)), 1, 1023);
 
     /// <summary>Kanał 1: operatory 1–3 modulatorami o zadanym TL i MUL, operator 4 nośnikiem (TL 0, MUL 1).</summary>
     private static void ConfigureVoice(Ym2612 ym, byte[][]? shadow, int algorithm, int feedback, int note, int modulatorTl, int modulatorMul, int attack)
@@ -124,20 +177,28 @@ public sealed class MegaDriveAudioDemo : ChipDemo
 
     private void KeyOn()
     {
-        Fm(0, 0x28, 0xF0);
+        if (IsPsg)
+        {
+            var attenuation = (int)Values["attenuation"];
+            if (ScenarioId == "psg-tones") for (var channel = 0; channel < 3; channel++) PsgVolume(channel, attenuation);
+            else PsgVolume(3, attenuation);
+        }
+        else Fm(0, 0x28, 0xF0);
         _keyDown = true;
     }
 
     private void KeyOff()
     {
-        Fm(0, 0x28, 0x00);
+        if (IsPsg) for (var channel = 0; channel < 4; channel++) PsgVolume(channel, 15);
+        else Fm(0, 0x28, 0x00);
         _keyDown = false;
     }
 
     protected override void OnParameterChanged(string key, double value)
     {
-        if (key is "algorithm" or "feedback" or "note" or "modtl" or "modmul" or "attack" or "dacrate" or "dacwave") Configure();
-        else if (key == "hold" && ScenarioId == "fm-algorithms")
+        if (key is "algorithm" or "feedback" or "note" or "modtl" or "modmul" or "attack" or "dacrate" or "dacwave" or "tone1" or "tone2" or "tone3" or "noisemode" or "noiserate") Configure();
+        else if (key == "attenuation" && _keyDown && IsPsg) KeyOn();
+        else if (key == "hold" && (ScenarioId == "fm-algorithms" || IsPsg))
         {
             if (value != 0) KeyOn();
             else KeyOff();
@@ -147,7 +208,8 @@ public sealed class MegaDriveAudioDemo : ChipDemo
     protected override void OnStep(long cycles)
     {
         var values = Values;
-        var voice = ScenarioId == "fm-algorithms";
+        var psg = IsPsg;
+        var voice = ScenarioId == "fm-algorithms" || psg;
         var dac = ScenarioId == "fm-dac";
         var period = ClockHz * 6 / 10;
         var keyTime = ClockHz * 4 / 10;
@@ -171,23 +233,37 @@ public sealed class MegaDriveAudioDemo : ChipDemo
                 }
                 chunk = Math.Min(chunk, Math.Max(1, _nextDacWrite - _elapsed));
             }
-            _ymRemainder += chunk;
-            _ym.Advance(_ymRemainder / MegaDriveProfile.CpuClockDivisor, Profile.CpuClockHz);
-            _ymRemainder %= MegaDriveProfile.CpuClockDivisor;
+            int count;
+            if (psg)
+            {
+                _psg.Advance(chunk, Profile.MasterClockHz);
+                do
+                {
+                    count = _psg.ReadSamples(_buffer);
+                    for (var i = 0; i < count; i++) EmitSample(_buffer[i]);
+                }
+                while (count == _buffer.Length);
+            }
+            else
+            {
+                _ymRemainder += chunk;
+                _ym.Advance(_ymRemainder / MegaDriveProfile.CpuClockDivisor, Profile.CpuClockHz);
+                _ymRemainder %= MegaDriveProfile.CpuClockDivisor;
+                do
+                {
+                    count = _ym.ReadSamples(_buffer);
+                    for (var i = 0; i < count; i++) EmitSample(_buffer[i]);
+                }
+                while (count == _buffer.Length);
+            }
             _elapsed += chunk;
             cycles -= chunk;
-            int count;
-            do
-            {
-                count = _ym.ReadSamples(_buffer);
-                for (var i = 0; i < count; i++) EmitSample(_buffer[i]);
-            }
-            while (count == _buffer.Length);
         }
     }
 
     protected override IReadOnlyList<RegisterView> ReadRegisters()
     {
+        if (IsPsg) return ReadPsgRegisters();
         var registers = new List<RegisterView>(24)
         {
             new("STATUS", 0x100, _ym.Status, $"0x{_ym.Status:X2}"),
@@ -207,11 +283,26 @@ public sealed class MegaDriveAudioDemo : ChipDemo
         return registers;
     }
 
+    private List<RegisterView> ReadPsgRegisters()
+    {
+        var registers = new List<RegisterView>(8);
+        for (var channel = 0; channel < 3; channel++)
+        {
+            registers.Add(new($"TON{channel + 1}", channel * 2, (byte)(_psgPeriods[channel] & 0xFF), $"okres {_psgPeriods[channel]} ({Profile.MasterClockHz / 15.0 / (32.0 * Math.Max(1, _psgPeriods[channel])):F1} Hz)"));
+            registers.Add(new($"VOL{channel + 1}", channel * 2 + 1, _psgAttenuation[channel], _psgAttenuation[channel] == 15 ? "wyłączony" : $"−{_psgAttenuation[channel] * 2} dB"));
+        }
+        registers.Add(new("NOISE", 6, _psgNoise, $"{((_psgNoise & 4) != 0 ? "biały" : "okresowy")}, szybkość {_psgNoise & 3}"));
+        registers.Add(new("VOL4", 7, _psgAttenuation[3], _psgAttenuation[3] == 15 ? "wyłączony" : $"−{_psgAttenuation[3] * 2} dB"));
+        return registers;
+    }
+
     protected override IEnumerable<DemoCheck> RunScenarioChecks(string scenarioId, IReadOnlyDictionary<string, double> values, CancellationToken cancellationToken) => scenarioId switch
     {
         "fm-algorithms" => AlgorithmChecks(),
         "fm-dac" => DacChecks(),
         "fm-timers" => TimerChecks(),
+        "psg-tones" => PsgToneChecks(),
+        "psg-noise" => PsgNoiseChecks(),
         _ => throw new KeyNotFoundException(scenarioId),
     };
 
@@ -393,5 +484,133 @@ public sealed class MegaDriveAudioDemo : ChipDemo
         WriteFm(masked, null, 0, 0x27, 0x01);                                    // timer biegnie, ale flaga A wyłączona
         masked.Advance(1000, Profile.CpuClockHz);
         yield return DemoCheck.Equal("Bez bitu 2 rejestru 0x27 (włączenie flagi A) timer przepełnia się bez ustawienia flagi", 0, masked.ReadStatus() & 3);
+    }
+    private static Sn76489Psg NewPsg()
+    {
+        var psg = new Sn76489Psg();
+        psg.Reset();
+        return psg;
+    }
+
+    private static void PsgTone(Sn76489Psg psg, int channel, int period)
+    {
+        psg.Write((byte)(0x80 | (channel << 5) | (period & 15)));
+        psg.Write((byte)((period >> 4) & 0x3F));
+    }
+
+    private static void PsgVolume(Sn76489Psg psg, int channel, int attenuation) => psg.Write((byte)(0x90 | (channel << 5) | attenuation));
+
+    private static short[] RenderPsg(Sn76489Psg psg, int samples)
+    {
+        psg.Advance((long)samples * Profile.MasterClockHz / SampleRate + 15, Profile.MasterClockHz);
+        var buffer = new short[samples];
+        return buffer[..psg.ReadSamples(buffer)];
+    }
+
+    private static double CountedHertz(short[] samples)
+    {
+        var middle = (samples.Max() + samples.Min()) / 2.0;
+        var crossings = new List<int>();
+        for (var i = 1; i < samples.Length; i++) if (samples[i - 1] <= middle && samples[i] > middle) crossings.Add(i);
+        return (crossings.Count - 1) * (double)SampleRate / (crossings[^1] - crossings[0]);
+    }
+
+    private static int PeakToPeak(short[] samples) => samples.Max() - samples.Min();
+
+    private static IEnumerable<DemoCheck> PsgToneChecks()
+    {
+        foreach (var (channel, period) in new[] { (0, 254), (1, 190), (2, 127) })
+        {
+            var psg = NewPsg();
+            PsgTone(psg, channel, period);
+            PsgVolume(psg, channel, 0);
+            var expected = Profile.MasterClockHz / 15.0 / (32.0 * period);
+            var measured = CountedHertz(RenderPsg(psg, 8820));
+            yield return DemoCheck.True($"Generator tonu {channel + 1}: N = {period} daje f = fM / (15 × 32 × N) = {expected:F1} Hz", Math.Abs(measured / expected - 1) < 0.01, $"{expected:F1} Hz ± 1%", $"{measured:F1} Hz");
+        }
+
+        var latch = NewPsg();
+        latch.Write(0x85); // kanał 0, ton, niskie 4 bity = 5
+        var afterLatch = latch.Capture().TonePeriods[0];
+        latch.Write(0x2A); // wysokie 6 bitów = 0x2A
+        var afterData = latch.Capture().TonePeriods[0];
+        yield return DemoCheck.True("Okres 10-bitowy: bajt z bitem 7 niesie 4 niskie bity, następny bajt 6 wysokich (0x2A5 = 677)", afterLatch == 5 && afterData == 0x2A5, "5 → 0x2A5", $"{afterLatch} → 0x{afterData:X}");
+
+        var one = NewPsg();
+        PsgTone(one, 0, 100);
+        PsgVolume(one, 0, 0);
+        var loud = PeakToPeak(RenderPsg(one, 4410));
+        PsgVolume(one, 0, 1);
+        RenderPsg(one, 100);
+        var next = PeakToPeak(RenderPsg(one, 4410));
+        var ratio = (double)next / loud;
+        yield return DemoCheck.True("Tłumienie: krok 2 dB (amplituda × 0,794), stan 15 to cisza", Math.Abs(ratio - 0.794) < 0.02, "0,794 ± 0,02", $"{ratio:F3}");
+
+        PsgVolume(one, 0, 15);
+        RenderPsg(one, 100);
+        yield return DemoCheck.Equal("Tłumienie 15 wycisza generator (amplituda 0)", 0, PeakToPeak(RenderPsg(one, 2000)));
+
+        var single = NewPsg();
+        var all = NewPsg();
+        foreach (var psg in new[] { single, all })
+        {
+            PsgTone(psg, 0, 254); PsgTone(psg, 1, 190); PsgTone(psg, 2, 127);
+        }
+        PsgVolume(single, 0, 0);
+        for (var channel = 0; channel < 3; channel++) PsgVolume(all, channel, 0);
+        var singlePeak = PeakToPeak(RenderPsg(single, 8820));
+        var allPeak = PeakToPeak(RenderPsg(all, 8820));
+        yield return DemoCheck.True("Trzy generatory sumują się w jedno wyjście (zakres szczyt-szczyt większy niż jednego)", allPeak > singlePeak * 2, "> 2 × pojedynczy", $"{allPeak} wobec {singlePeak}");
+    }
+
+    private static IEnumerable<DemoCheck> PsgNoiseChecks()
+    {
+        foreach (var (register, clocks, white, label) in new[] { (0x4, 512, true, "biały, f/512"), (0x5, 1024, true, "biały, f/1024"), (0x6, 2048, true, "biały, f/2048"), (0x0, 512, false, "okresowy, f/512") })
+        {
+            var psg = NewPsg();
+            psg.Write((byte)(0xE0 | register));
+            ushort expected = 0x8000;
+            var good = true;
+            for (var shift = 0; shift < 20 && good; shift++)
+            {
+                var feedback = white ? (expected & 1) ^ ((expected >> 3) & 1) : expected & 1;
+                expected = (ushort)((expected >> 1) | (feedback << 15));
+                psg.Advance(clocks * 15L, Profile.MasterClockHz);
+                good = psg.Capture().NoiseLfsr == expected;
+            }
+            yield return DemoCheck.True($"Szum {label}: rejestr przesuwny zmienia się co {clocks} taktów fM / 15, sprzężenie {(white ? "bity 0 i 3" : "bit 0")} (20 kroków zgodnych z modelem)", good, "20 zgodnych kroków", good ? "zgodne" : $"niezgodność przy 0x{psg.Capture().NoiseLfsr:X4}");
+        }
+
+        var periodic = NewPsg();
+        periodic.Write(0xE0);
+        periodic.Advance(512 * 15L * 16, Profile.MasterClockHz);
+        var white16 = NewPsg();
+        white16.Write(0xE4);
+        white16.Advance(512 * 15L * 16, Profile.MasterClockHz);
+        yield return DemoCheck.True("Szum okresowy powtarza się co 16 kroków (0x8000), biały nie", periodic.Capture().NoiseLfsr == 0x8000 && white16.Capture().NoiseLfsr != 0x8000, "okresowy 0x8000, biały inny", $"0x{periodic.Capture().NoiseLfsr:X4} i 0x{white16.Capture().NoiseLfsr:X4}");
+
+        var linked = NewPsg();
+        PsgTone(linked, 2, 4);
+        linked.Write(0xE7); // biały, szybkość z generatora tonu 3
+        ushort reference = 0x8000;
+        for (var shift = 0; shift < 5; shift++) reference = (ushort)((reference >> 1) | ((((reference & 1) ^ ((reference >> 3) & 1))) << 15));
+        linked.Advance(4 * 32 * 15L * 5, Profile.MasterClockHz);
+        yield return DemoCheck.Equal("Szybkość 3: krok co pełny okres generatora tonu 3 (32 × N = 128 taktów dla N = 4), 5 kroków", reference, linked.Capture().NoiseLfsr);
+
+        var reset = NewPsg();
+        reset.Write(0xE4);
+        reset.Advance(512 * 15L * 3, Profile.MasterClockHz);
+        var moved = reset.Capture().NoiseLfsr;
+        reset.Write(0xE4);
+        yield return DemoCheck.True("Zapis rejestru szumu ustawia rejestr przesuwny na 0x8000", moved != 0x8000 && reset.Capture().NoiseLfsr == 0x8000, "zmieniony → 0x8000", $"0x{moved:X4} → 0x{reset.Capture().NoiseLfsr:X4}");
+
+        var noise = NewPsg();
+        noise.Write(0xE4);
+        noise.Write(0xF0);
+        var audible = RenderPsg(noise, 4410);
+        noise.Write(0xFF);
+        RenderPsg(noise, 100);
+        var silent = RenderPsg(noise, 4410);
+        yield return DemoCheck.True("Kanał szumu gra przy tłumieniu 0 (zmienia poziom), a przy 15 milknie", PeakToPeak(audible) > 1000 && PeakToPeak(silent) == 0, "szczyt-szczyt > 1000, potem 0", $"{PeakToPeak(audible)}, potem {PeakToPeak(silent)}");
     }
 }
