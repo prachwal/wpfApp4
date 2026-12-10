@@ -20,6 +20,36 @@ public sealed class AtariChipDemoTests
         demo.RunAuto(CancellationToken.None).Status.Should().Be(VerdictStatus.Passed);
     }
 
+    [Theory]
+    [InlineData("basic")]
+    [InlineData("modes")]
+    [InlineData("pm")]
+    [InlineData("collision")]
+    [InlineData("priority")]
+    public void GtiaScenarioPasses(string scenario)
+    {
+        var demo = ChipDemoCatalog.CreateAll().Single(item => item.Id == "atari.gtia");
+
+        var verdict = demo.RunScenario(scenario, CancellationToken.None);
+
+        verdict.Status.Should().Be(VerdictStatus.Passed, string.Join("; ", verdict.Checks.Where(static check => !check.Passed).Select(static check => $"{check.Name}: oczekiwano {check.Expected}, jest {check.Actual}")));
+    }
+
+    [Fact]
+    public void GtiaSpritesToggleDrawsPlayersAndLatchesCollisions()
+    {
+        var demo = ChipDemoCatalog.CreateAll().Single(item => item.Id == "atari.gtia");
+        demo.Reset();
+        var without = demo.Snapshot().Frame!.Pixels.ToArray();
+
+        demo.SetParameter("sprites", 1);
+
+        var snapshot = demo.Snapshot();
+        snapshot.Frame!.Pixels.Should().NotEqual(without);
+        snapshot.Registers.Single(register => register.Name == "P0PF").Value.Should().NotBe(0);
+        snapshot.Registers.Single(register => register.Name == "P0PL").Value.Should().Be(0x02, "gracze 0 i 1 nakładają się przy HPOSP0 = $80");
+    }
+
     [Fact]
     public void GtiaDemoProvidesFrameAndPokeyDemoProvidesAudio()
     {
