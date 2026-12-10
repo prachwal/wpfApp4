@@ -16,6 +16,7 @@
     <ProjectReference Include="..\WpfApp4.Emu.Devices.Pokey\WpfApp4.Emu.Devices.Pokey.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Machines.Atari800\WpfApp4.Emu.Machines.Atari800.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Machines.Amiga\WpfApp4.Emu.Machines.Amiga.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Machines.AppleLisa\WpfApp4.Emu.Machines.AppleLisa.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Machines.AtariSt\WpfApp4.Emu.Machines.AtariSt.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Machines.C64\WpfApp4.Emu.Machines.C64.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Machines.Cpc\WpfApp4.Emu.Machines.Cpc.csproj" />
