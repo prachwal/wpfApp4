@@ -16,7 +16,7 @@ public static class ChipDemoCatalog
         static () => new Uart8250Demo(),
         static () => new Kbc8042Demo(),
         static () => new Cmos146818Demo(),
-        static () => new Fdc765Demo(), static () => new IdeControllerDemo(), static () => new Ne2000Demo(), static () => new Wd1793Demo(), static () => new Acia6551Demo(), static () => new Mc6850AciaDemo(), static () => new Mfp68901Demo(), static () => new AtariStShifterDemo(), static () => new LisaMmuDemo(), static () => new AmigaAgnusDemo(), static () => new MegaDriveVdpDemo(), static () => new MegaDriveAudioDemo(), static () => new Z80PioSioDemo(), static () => new SuperPet6702Demo(), static () => new AmigaCia8520Demo(), static () => new SerialLineUartDemo(),
+        static () => new Fdc765Demo(), static () => new IdeControllerDemo(), static () => new Ne2000Demo(), static () => new Wd1793Demo(), static () => new Acia6551Demo(), static () => new Mc6850AciaDemo(), static () => new Mfp68901Demo(), static () => new AtariStShifterDemo(), static () => new LisaMmuDemo(), static () => new AmigaAgnusDemo(), static () => new MegaDriveVdpDemo(), static () => new MegaDriveAudioDemo(), static () => new Z80PioSioDemo(), static () => new SuperPet6702Demo(), static () => new Tms9918Demo(), static () => new AmigaCia8520Demo(), static () => new SerialLineUartDemo(),
         static () => new Crtc6545Demo(),
         static () => new CovoxDemo(),
         static () => new SoundBlasterDemo(),
