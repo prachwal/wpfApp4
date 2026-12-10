@@ -173,4 +173,26 @@ public sealed class Dma8237Tests
         dma.Out(0x0A, 1);
         return dma;
     }
+
+    [Theory]
+    [InlineData(5, 0x8B)]
+    [InlineData(6, 0x89)]
+    [InlineData(7, 0x8A)]
+    public void AtDma_WordChannel_ShouldIgnorePageBit0AndDoubleTheWordAddress(int channel, int pagePort)
+    {
+        // IBM PC AT Technical Reference: A1-A16 come from the 8237, A17-A23 from the page register; page bit 0 is not used.
+        var dma = new AtDmaController();
+        var local = (ushort)(0xC0 + (channel - 4) * 4);
+        dma.Out(0xD8, 0);
+        dma.Out(local, 0x02); dma.Out(local, 0x00); // word address 0002h
+        dma.Out((ushort)(local + 2), 0x00); dma.Out((ushort)(local + 2), 0x00); // count 0 = one word
+        dma.Out(0xD6, (byte)(0x48 | (channel - 4))); // single, read, channel select
+        dma.Out(0xD4, (byte)(channel - 4)); // unmask
+        dma.Out((ushort)pagePort, 0x35);
+        dma.SetDreq(channel, true);
+
+        dma.TryNextTransfer(channel, out var address, out var terminalCount).Should().BeTrue();
+        address.Should().Be(0x340004u, "page 35h loses bit 0 on a word channel and the word address is doubled");
+        terminalCount.Should().BeTrue();
+    }
 }

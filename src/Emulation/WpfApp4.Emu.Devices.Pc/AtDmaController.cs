@@ -50,7 +50,7 @@ public sealed class AtDmaController : IPortMapped
 
         if (channel > 4 && Secondary.TryNextAddress(channel - 4, out var wordOffset, out terminalCount))
         {
-            address = (((uint)_pages[PageRegisterPort(channel) - 0x80] << 16) | ((uint)wordOffset << 1)) & 0x00FF_FFFF;
+            address = WordChannelAddress(channel, wordOffset);
             return true;
         }
         address = 0;
@@ -74,7 +74,7 @@ public sealed class AtDmaController : IPortMapped
 
         if (channel > 4 && Secondary.TryNextTransfer(channel - 4, out var wordOffset, out terminalCount))
         {
-            address = (((uint)_pages[PageRegisterPort(channel) - 0x80] << 16) | ((uint)wordOffset << 1)) & 0x00FF_FFFF;
+            address = WordChannelAddress(channel, wordOffset);
             return true;
         }
         address = 0;
@@ -94,6 +94,10 @@ public sealed class AtDmaController : IPortMapped
         Primary.Advance(cycles);
         Secondary.Advance(cycles);
     }
+
+    /// <summary>Kana³y 5–7 (s³owa): A1–A16 z 8237, A17–A23 z rejestru stron; bit 0 rejestru jest ignorowany (IBM PC AT Technical Reference, DMA page registers).</summary>
+    private uint WordChannelAddress(int channel, ushort wordOffset) =>
+        (((uint)(_pages[PageRegisterPort(channel) - 0x80] & 0xFE) << 16) | ((uint)wordOffset << 1)) & 0x00FF_FFFF;
 
     private static int PageRegisterPort(int channel) => channel switch
     {
