@@ -1,6 +1,7 @@
 using System.Globalization;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Chips.C64.Cia;
 using WpfApp4.Emu.Machines.C64;
 using WpfApp4.Emu.Machines.Commodore;
 using Xunit.Abstractions;
@@ -17,28 +18,30 @@ public sealed class C64ReferenceProgramTests(ITestOutputHelper output)
 {
     private static readonly long CycleLimit = long.Parse(Environment.GetEnvironmentVariable("CIA_REF_CYCLES") ?? "60000000", CultureInfo.InvariantCulture);
 
-    // Relative path and whether the program ends in a "jmp *" loop. branchquirk ends in "rts" into whatever is on the stack, so it is judged by
-    // the border it sets last. The "-new" and "-nminew" files were recorded with a 6526A (new CIA); the C64 machine has no option for that
-    // chip revision yet (Cia6526Revision.Mos6526A exists), so they are left out and the old-chip programs stand for the default 6526.
+    // Relative path, whether the program ends in a "jmp *" loop (branchquirk ends in "rts" into whatever is on the stack, so it is judged by
+    // the border it sets last), and the CIA the program was recorded on: the "-old" files on a 6526, the "-new" files on a 6526A.
     public static IEnumerable<object[]> Programs() =>
     [
-        ["irqnmi/irqnmi-old.prg", true],
-        ["irqdummy/irqdummy.prg", true],
-        ["branchquirk/branchquirk-old.prg", false],
-        ["branchquirk/branchquirk-nmiold.prg", false],
-        ["irqnoack/ackcia.prg", true],
-        ["irqnoack/ackcia2.prg", true],
-        ["irqnoack/ackcia3.prg", true],
+        ["irqnmi/irqnmi-old.prg", true, Cia6526Revision.Mos6526],
+        ["irqnmi/irqnmi-new.prg", true, Cia6526Revision.Mos6526A],
+        ["irqdummy/irqdummy.prg", true, Cia6526Revision.Mos6526],
+        ["branchquirk/branchquirk-old.prg", false, Cia6526Revision.Mos6526],
+        ["branchquirk/branchquirk-new.prg", false, Cia6526Revision.Mos6526A],
+        ["branchquirk/branchquirk-nmiold.prg", false, Cia6526Revision.Mos6526],
+        ["branchquirk/branchquirk-nminew.prg", false, Cia6526Revision.Mos6526A],
+        ["irqnoack/ackcia.prg", true, Cia6526Revision.Mos6526],
+        ["irqnoack/ackcia2.prg", true, Cia6526Revision.Mos6526],
+        ["irqnoack/ackcia3.prg", true, Cia6526Revision.Mos6526],
     ];
 
     [Theory]
     [MemberData(nameof(Programs))]
-    public void ProgramPasses(string relative, bool endsInLoop)
+    public void ProgramPasses(string relative, bool endsInLoop, Cia6526Revision cia)
     {
         string? root = Environment.GetEnvironmentVariable("VICE_TESTPROGS_DIR");
         if (root is null || C64ReferenceProgram.RomDirectory() is not { } roms)
             return;
-        if (C64ReferenceProgram.Boot(roms, Path.Combine(root, "interrupts", relative)) is not { } boot)
+        if (C64ReferenceProgram.Boot(roms, Path.Combine(root, "interrupts", relative), cia) is not { } boot)
             return;
         var (machine, cpu, start) = boot;
 

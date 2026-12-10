@@ -1,6 +1,7 @@
 using System.Text;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Chips.C64.Cia;
 using WpfApp4.Emu.Machines.C64;
 using WpfApp4.Emu.Machines.C64.Cycle;
 using WpfApp4.Emu.Machines.Commodore;
@@ -19,11 +20,11 @@ internal static class C64ReferenceProgram
     }
 
     /// <summary>Boots the KERNAL, copies the program in and points the CPU at its SYS address; null when the file is missing.</summary>
-    public static (Machine Machine, IDebuggableCpu Cpu, int Start)? Boot(string roms, string prgPath)
+    public static (Machine Machine, IDebuggableCpu Cpu, int Start)? Boot(string roms, string prgPath, Cia6526Revision cia = Cia6526Revision.Mos6526)
     {
         if (!File.Exists(prgPath)) return null;
         var set = new C64RomSet(File.ReadAllBytes(Path.Combine(roms, "c64-basic.bin")), File.ReadAllBytes(Path.Combine(roms, "c64-kernal.bin")), File.ReadAllBytes(Path.Combine(roms, "chargen-901225-01.bin")));
-        var machine = C64CycleMachine.Create(set).Machine;
+        var machine = C64CycleMachine.Create(set, ciaRevision: cia).Machine;
         machine.Run(5_000_000, CancellationToken.None); // KERNAL boot to the BASIC prompt (RAM test included)
 
         byte[] prg = File.ReadAllBytes(prgPath);

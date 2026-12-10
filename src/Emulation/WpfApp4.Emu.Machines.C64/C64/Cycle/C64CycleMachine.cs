@@ -87,7 +87,8 @@ public static class C64CycleMachine
     public static BuiltMachine Create(C64RomSet roms, DiskEmulationMode diskMode = DiskEmulationMode.Hle,
         ReadOnlyMemory<byte> driveRom = default, SidModel sidModel = SidModel.Mos6581, ushort? secondSidAddress = null,
         TvStandard region = TvStandard.Pal, C64VicRevision vicRevision = C64VicRevision.Default,
-        C64SerialInterface serialInterface = C64SerialInterface.UserPort, bool wiC64 = false)
+        C64SerialInterface serialInterface = C64SerialInterface.UserPort, bool wiC64 = false,
+        Cia6526Revision ciaRevision = Cia6526Revision.Mos6526)
     {
         ArgumentNullException.ThrowIfNull(roms);
         roms.Validate();
@@ -97,6 +98,7 @@ public static class C64CycleMachine
         if (!Enum.IsDefined(diskMode)) throw new ArgumentOutOfRangeException(nameof(diskMode));
         if (!Enum.IsDefined(sidModel)) throw new ArgumentOutOfRangeException(nameof(sidModel));
         if (!Enum.IsDefined(region)) throw new ArgumentOutOfRangeException(nameof(region));
+        if (!Enum.IsDefined(ciaRevision)) throw new ArgumentOutOfRangeException(nameof(ciaRevision));
         if (secondSidAddress is { } address && !C64Sid.IsSupportedSecondAddress(address))
             throw new ArgumentOutOfRangeException(nameof(secondSidAddress));
         if (diskMode == DiskEmulationMode.Exact1541 && driveRom.Length != Cbm1541DriveMachine.RomSize)
@@ -107,8 +109,8 @@ public static class C64CycleMachine
         var vicProfile = regionProfile.VicProfile;
         var borderGeometry = regionProfile.BorderGeometry;
         var keyboard = new C64Keyboard();
-        var cia1 = new Cia6526(systemClock);
-        var cia2 = new Cia6526(systemClock);
+        var cia1 = new Cia6526(systemClock) { Revision = ciaRevision };
+        var cia2 = new Cia6526(systemClock) { Revision = ciaRevision };
         var userPort = new C64CycleUserPortAdapter(cia2, clockHz);
         userPort.SetWiC64Attached(wiC64);
         var sid = new Mos6581Sid(sidModel, clockHz);
