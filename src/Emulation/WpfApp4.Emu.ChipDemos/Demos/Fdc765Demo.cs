@@ -15,6 +15,8 @@ public sealed class Fdc765Demo : ChipDemo
     private const ushort ReadBuffer = 0x1000, WriteBuffer = 0x2000;
     /// <summary>Tryby 8237 jak w BIOS-ie: single, kanał 2; 46h = zapis do pamięci (odczyt dyskietki), 4Ah = odczyt z pamięci (zapis dyskietki).</summary>
     private const byte DmaModeRead = 0x46, DmaModeWrite = 0x4A;
+    private const byte TrackSectors = 9;
+    private const ushort FormatTableLength = TrackSectors * 4;
     private static readonly DiskGeometry Geometry = new(40, 2, 9, SectorSize);
 
     private FdcRig _rig = FdcRig.Ready(null);
@@ -34,6 +36,7 @@ public sealed class Fdc765Demo : ChipDemo
         new("seek", "Seek na cylinder", DemoParameterKind.Action, 0),
         new("read", "Read Data (Seek, DMA kanał 2 → RAM 1000h)", DemoParameterKind.Action, 0),
         new("write", "Write Data (Seek, RAM 2000h → DMA kanał 2)", DemoParameterKind.Action, 0),
+        new("format", "Format Track (Seek, tabela CHRN z RAM 2000h)", DemoParameterKind.Action, 0),
     ];
 
     public override IReadOnlyList<ChipScenario> Scenarios =>
@@ -48,6 +51,8 @@ public sealed class Fdc765Demo : ChipDemo
             ParameterKeys: ["cylinder", "sector", "read"]),
         new("write", "Write Data przez DMA", "Kanał 2 w trybie 4Ah czyta 512 B z RAM 2000h i podaje je FDC; po TC sektor trafia na dyskietkę i przychodzi IRQ6.",
             ParameterKeys: ["cylinder", "sector", "write"]),
+        new("format", "Format Track przez DMA", "Komenda 4Dh: kanał 2 (tryb 4Ah) podaje 4 bajty C, H, R, N na sektor (9 × 4 = 36 B), FDC wypełnia sektory bajtem D = F6h, TC po ostatnim bajcie tabeli, potem IRQ6.",
+            ParameterKeys: ["cylinder", "format"]),
         new("errors", "Błędy: brak dyskietki, brak sektora, zabezpieczenie", "Napęd bez dyskietki daje NR, nieistniejący sektor ND, zapis na zabezpieczoną dyskietkę NW, a zamaskowany kanał DMA — przepełnienie (OR).",
             ParameterKeys: ["cylinder", "sector", "read"]),
     ];
@@ -71,6 +76,15 @@ public sealed class Fdc765Demo : ChipDemo
             _rig.ProgramDma(DmaModeRead, ReadBuffer, SectorSize - 1);
             _last = _rig.Command(0x46, 0x00, cylinder, 0, sector, 2, sector, 0x1B, 0xFF);
             Record("FDC", $"Read Data: ST0={_last[0]:X2} ST1={_last[1]:X2} ST2={_last[2]:X2}");
+            RecordTrace();
+        }
+        else if (key == "format")
+        {
+            _rig.Seek(0, cylinder);
+            _rig.WriteFormatTable(cylinder);
+            _rig.ProgramDma(DmaModeWrite, WriteBuffer, FormatTableLength - 1);
+            _last = _rig.Command(0x4D, 0x00, 2, TrackSectors, 0x54, 0xF6);
+            Record("FDC", $"Format Track C={cylinder}: ST0={_last[0]:X2} ST1={_last[1]:X2} ST2={_last[2]:X2}");
             RecordTrace();
         }
         else if (key == "write")
@@ -98,6 +112,7 @@ public sealed class Fdc765Demo : ChipDemo
         "readId" => ReadIdChecks(cancellationToken),
         "read" => ReadChecks(cancellationToken),
         "write" => WriteChecks(cancellationToken),
+        "format" => FormatChecks(cancellationToken),
         "errors" => ErrorChecks(cancellationToken),
         _ => throw new KeyNotFoundException(scenarioId),
     };
@@ -210,6 +225,34 @@ public sealed class Fdc765Demo : ChipDemo
         yield return DemoCheck.True("Write Data: TC po 512 B (adres 2200h), potem IRQ6 → wektor 0Eh",
             writeRig.Trace.SequenceEqual(["TC", "IRQ6"]) && address == 0x2200 && vector == 0x0E,
             "TC, IRQ6; 2200; 0E", $"{string.Join(", ", writeRig.Trace)}; {address:X4}; {vector:X2}");
+    }
+
+    private static IEnumerable<DemoCheck> FormatChecks(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var disk = new PatternDisk(writable: true);
+        var rig = FdcRig.Ready(disk);
+        rig.Seek(0, 5);
+        rig.WriteFormatTable(5);
+        rig.ProgramDma(DmaModeWrite, WriteBuffer, FormatTableLength - 1);
+        var result = rig.Command(0x4D, 0x00, 2, TrackSectors, 0x54, 0xF6);
+        var vector = rig.ServiceIrq();
+        var (address, count) = rig.Channel2();
+        yield return DemoCheck.True("Format Track: ST0..ST2 = 00 00 00", result.Length >= 3 && result[0] == 0 && result[1] == 0 && result[2] == 0, "00 00 00", Hex(result.Take(3)));
+        yield return DemoCheck.True("Format Track: 9 sektorów toru 5 wypełnionych bajtem F6h", Enumerable.Range(1, Geometry.SectorsPerTrack).All(r => disk.ReadSector(5, 0, r).ToArray().All(static b => b == 0xF6)),
+            "9 × 512 B = F6h", "porównanie z dyskietką");
+        yield return DemoCheck.True("Format Track: inne tory nietknięte", disk.ReadSector(4, 0, 1).ToArray().SequenceEqual(ExpectedSector(4, 0, 1)) && disk.ReadSector(5, 1, 1).ToArray().SequenceEqual(ExpectedSector(5, 1, 1)), "tor 4 i druga strona toru 5 bez zmian", "porównanie z dyskietką");
+        yield return DemoCheck.True("Format Track: DMA pobiera 36 B tabeli CHRN, TC, potem IRQ6 → wektor 0Eh",
+            rig.Trace.SequenceEqual(["TC", "IRQ6"]) && address == WriteBuffer + 36 && count == 0xFFFF && vector == 0x0E,
+            "TC, IRQ6; 2024; FFFF; 0E", $"{string.Join(", ", rig.Trace)}; {address:X4}; {count:X4}; {vector:X2}");
+
+        cancellationToken.ThrowIfCancellationRequested();
+        var locked = FdcRig.Ready(new PatternDisk(writable: false));
+        locked.Seek(0, 5);
+        locked.WriteFormatTable(5);
+        locked.ProgramDma(DmaModeWrite, WriteBuffer, FormatTableLength - 1);
+        var denied = locked.Command(0x4D, 0x00, 2, TrackSectors, 0x54, 0xF6);
+        yield return DemoCheck.True("Format zabezpieczonej dyskietki: ST1 = 0x02 (NW)", denied.Length >= 2 && denied[0] == 0x40 && denied[1] == 0x02, "40 02", Hex(denied.Take(2)));
     }
 
     private static IEnumerable<DemoCheck> ErrorChecks(CancellationToken cancellationToken)
@@ -371,6 +414,16 @@ public sealed class Fdc765Demo : ChipDemo
         public void Send(params byte[] bytes)
         {
             foreach (var value in bytes) Fdc.Out(5, value);
+        }
+
+        /// <summary>Tabela dla Format Track: dla każdego sektora 4 bajty C, H, R, N (N=2 → 512 B) w RAM pod <see cref="WriteBuffer"/>.</summary>
+        public void WriteFormatTable(int cylinder)
+        {
+            for (var sector = 1; sector <= Geometry.SectorsPerTrack; sector++)
+            {
+                var offset = WriteBuffer + (sector - 1) * 4;
+                Ram[offset] = (byte)cylinder; Ram[offset + 1] = 0; Ram[offset + 2] = (byte)sector; Ram[offset + 3] = 2;
+            }
         }
 
         public void Settle() => Fdc.Advance(2_000_000);

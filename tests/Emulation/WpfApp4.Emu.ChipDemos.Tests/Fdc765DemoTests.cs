@@ -12,7 +12,7 @@ public sealed class Fdc765DemoTests
         var verdict = demo.RunAuto(CancellationToken.None);
 
         verdict.Status.Should().Be(VerdictStatus.Passed, string.Join("; ", verdict.Checks.Where(static check => !check.Passed).Select(static check => $"{check.Name}: {check.Expected} / {check.Actual}")));
-        verdict.Checks.Should().HaveCount(24, "18 dotychczasowych sprawdzeń + 6 nowych (DMA 8237, TC, IRQ6 przez PIC)");
+        verdict.Checks.Should().HaveCount(29, "18 dotychczasowych sprawdzeń + 6 (DMA 8237, TC, IRQ6 przez PIC) + 5 (Format Track)");
     }
 
     [Fact, Trait("Category", "ChipDemos")]
