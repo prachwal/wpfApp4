@@ -28,7 +28,7 @@ public static class ChipDemoCatalog
         static () => new Via6522ShiftHandshakeDemo(), static () => new Pia6820LinkDemo(),
         static () => new Cpu6809AluDemo(), static () => new PetCrtc80Demo(),
         static () => new AtariAnticDemo(), static () => new AtariChipDemo("gtia"), static () => new AtariChipDemo("pokey"),
-        static () => new AtariPokeyAudioDemo(),
+        static () => new AtariPokeyAudioDemo(), static () => new AtariPokeyTimersDemo(),
         static () => new AmigaPaulaDemo(), static () => new AmigaDeniseDemo(), static () => new AmigaPaulaSerialDemo(),
         ..PictureModeCatalog.Chips.Select(static chip => (Func<ChipDemo>)(() => new PicturePreviewDemo(chip.Key, chip.Chip, chip.Group, chip.Modes))),
         ..ChipCatalog.All.Select(static entry => (Func<ChipDemo>)(() => new RegisterTesterDemo(entry))),
