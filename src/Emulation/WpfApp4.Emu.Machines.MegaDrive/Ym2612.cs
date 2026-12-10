@@ -45,7 +45,7 @@ public sealed class Ym2612 : IAudioStreamAvailability
             if (address == 0x24) _timerA = (_timerA & 3) | (value << 2);
             else if (address == 0x25) _timerA = (_timerA & 0x3FC) | (value & 3);
             else if (address == 0x26) _timerB = value;
-            else if (address == 0x27) { _timerMode = value; if ((value & 0x10) != 0) _status &= 0xFD; if ((value & 0x20) != 0) _status &= 0xFE; }
+            else if (address == 0x27) { _timerMode = value; if ((value & 0x10) != 0) _status &= 0xFE; if ((value & 0x20) != 0) _status &= 0xFD; }
             else if (address == 0x2A) _dac = value;
             else if (address == 0x2B) _dacEnabled = (value & 0x80) != 0;
             else if (address == 0x28) SetKeys(value);
@@ -115,15 +115,17 @@ public sealed class Ym2612 : IAudioStreamAvailability
 
     private void TickTimerA(long cycles)
     {
-        int period = Math.Max(1, (1024 - _timerA) * 72);
+        // Timer A: (1024 - NA) kroków co 144 takty układu (18,77 µs przy 7,67 MHz); flaga to bit 0 statusu.
+        int period = Math.Max(1, (1024 - _timerA) * 144);
         _timerACounter += (int)Math.Min(int.MaxValue, cycles);
-        if (_timerACounter >= period) { _timerACounter %= period; if ((_timerMode & 4) != 0) _status |= 2; }
+        if (_timerACounter >= period) { _timerACounter %= period; if ((_timerMode & 4) != 0) _status |= 1; }
     }
     private void TickTimerB(long cycles)
     {
-        int period = Math.Max(1, (256 - _timerB) * 1152);
+        // Timer B: (256 - NB) kroków co 16 × 144 taktów (300,3 µs przy 7,67 MHz); flaga to bit 1 statusu.
+        int period = Math.Max(1, (256 - _timerB) * 2304);
         _timerBCounter += (int)Math.Min(int.MaxValue, cycles);
-        if (_timerBCounter >= period) { _timerBCounter %= period; if ((_timerMode & 8) != 0) _status |= 1; }
+        if (_timerBCounter >= period) { _timerBCounter %= period; if ((_timerMode & 8) != 0) _status |= 2; }
     }
 
     private short RenderSample()
@@ -159,7 +161,7 @@ public sealed class Ym2612 : IAudioStreamAvailability
                 6 => output[1] + output[2] + output[3], _ => output[0] + output[1] + output[2] + output[3]
             };
             byte pan = _registers[bank][0xB4 + localChannel];
-            if ((pan & 0x80) != 0 || (pan & 0xC0) == 0) mix += channelOut * 0.5f;
+            if ((pan & 0xC0) != 0) mix += channelOut * 0.5f; // bity 7 (L) i 6 (R); wyjście jest mono, więc słychać kanał włączony na dowolną stronę
         }
         _lastDac = _dacEnabled ? (_dac - 128) / 128f : 0;
         mix += _lastDac;

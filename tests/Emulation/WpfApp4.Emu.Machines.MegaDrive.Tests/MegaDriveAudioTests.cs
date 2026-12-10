@@ -61,8 +61,13 @@ public sealed class MegaDriveAudioTests
         ym.WriteAddress(0, 0x26); ym.WriteData(0, 0xFF); // timer B period 1
         ym.WriteAddress(0, 0x27); ym.WriteData(0, 0x0F); // start A/B, enable both flags
         Assert.True((ym.ReadStatus() & 0x80) != 0);
-        ym.Advance(1152, 7_670_454);
+        ym.Advance(144, 7_670_454); // Timer A: 144 taktów na krok
+        Assert.Equal(0x01, ym.ReadStatus() & 0x03);
+        ym.Advance(2304 - 144, 7_670_454); // Timer B: 16 × 144 taktów na krok
         Assert.Equal(0x03, ym.ReadStatus() & 0x03);
+        ym.WriteAddress(0, 0x27); ym.WriteData(0, 0x1F); // bit 4 kasuje flagę A (bit 5 kasowałby flagę B)
+        Assert.Equal(0x02, ym.ReadStatus() & 0x03);
+        ym.Advance(32, 7_670_454);
         Assert.Equal(0, ym.ReadStatus() & 0x80);
 
         ym.Reset();
