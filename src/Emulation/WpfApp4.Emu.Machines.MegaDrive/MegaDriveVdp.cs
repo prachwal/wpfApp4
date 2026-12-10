@@ -199,7 +199,12 @@ public sealed class MegaDriveVdp
         _address = (uint)((_commandFirst & 0x3FFF) | ((value & 3) << 14));
         _code = (byte)(((_commandFirst >> 14) & 3) | ((value >> 2) & 0x3C));
         _commandPending = false;
-        if ((_code & 1) == 0) _readBuffer = ReadMemory(_code, _address);
+        if ((_code & 1) == 0)
+        {
+            // Odczyt: komenda ładuje bufor słowem spod adresu i przesuwa adres, więc kolejne odczyty dają kolejne słowa.
+            _readBuffer = ReadMemory(_code, _address);
+            _address = (_address + _registers[15]) & 0x1FFFF;
+        }
         if ((_registers[1] & 0x10) != 0 && (_code & 0x20) != 0) StartDma();
     }
 

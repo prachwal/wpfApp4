@@ -185,6 +185,25 @@ public sealed class MegaDriveVdpTests
         Assert.Equal(0xFFFF0000u, vdp.Frame.Span[row + xOffset + 8]); // A now covers column 1
     }
 
+    [Fact]
+    public void ConsecutiveDataPortReadsReturnConsecutiveWords()
+    {
+        var vdp = new MegaDriveVdp();
+        WriteRegister(vdp, 15, 2);
+        WriteCommand(vdp, 0x0100, code: 1);
+        foreach (ushort word in new ushort[] { 0x1111, 0x2222, 0x3333 })
+        {
+            vdp.WriteWord(0, word);
+            vdp.Advance(112, MegaDriveProfile.All[0]);
+        }
+
+        WriteCommand(vdp, 0x0100, code: 0);
+
+        Assert.Equal((ushort)0x1111, vdp.ReadWord(0));
+        Assert.Equal((ushort)0x2222, vdp.ReadWord(0));
+        Assert.Equal((ushort)0x3333, vdp.ReadWord(0));
+    }
+
     private static void WriteRegister(MegaDriveVdp vdp, byte register, byte value) =>
         vdp.WriteWord(4, (ushort)(0x8000 | (register << 8) | value));
 
