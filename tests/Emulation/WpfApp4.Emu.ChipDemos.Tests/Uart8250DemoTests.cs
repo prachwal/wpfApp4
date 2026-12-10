@@ -12,7 +12,7 @@ public sealed class Uart8250DemoTests
         var verdict = demo.RunAuto(CancellationToken.None);
 
         verdict.Status.Should().Be(VerdictStatus.Passed, string.Join("; ", verdict.Checks.Where(static check => !check.Passed).Select(static check => $"{check.Name}: {check.Actual}")));
-        verdict.Checks.Should().HaveCount(19);
+        verdict.Checks.Should().HaveCount(22);
     }
 
     [Fact, Trait("Category", "ChipDemos")]

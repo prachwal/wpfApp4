@@ -38,6 +38,8 @@ public sealed class Uart8250Demo : ChipDemo
             new Dictionary<string, double> { ["loopback"] = 1 }, ["loopback"]),
         new("iir", "Priorytety IIR i brak FIFO", "IIR zgłasza RDA przed THRE, zmianę CTS i brak FIFO w 8250; odczyt IIR lub RBR kasuje zgłoszenie.",
             new Dictionary<string, double> { ["irqGate"] = 1, ["loopback"] = 0 }, ["irqGate", "loopback"]),
+        new("rls", "Błąd linii: przepełnienie i IIR = 06", "Drugi bajt przy niezabranym RBR ustawia OE w LSR; z IER bit 2 IIR = 06 (Receiver Line Status) ma najwyższy priorytet, przed RDA, a odczyt LSR kasuje błąd.",
+            new Dictionary<string, double> { ["irqGate"] = 1, ["loopback"] = 0 }, ["irqGate", "loopback"]),
         new("out2", "OUT2 bramkuje IRQ", "Linia IRQ4 działa tylko przy OUT2 = 1 w MCR, nawet gdy RDA jest zgłoszone.",
             new Dictionary<string, double> { ["irqGate"] = 1 }, ["irqGate"]),
     ];
@@ -72,6 +74,7 @@ public sealed class Uart8250Demo : ChipDemo
         "loop" => LoopChecks((byte)values["byte"], cancellationToken),
         "modem" => ModemChecks(cancellationToken),
         "iir" => IirChecks(cancellationToken),
+        "rls" => LineStatusChecks(cancellationToken),
         "out2" => Out2Checks(cancellationToken),
         _ => throw new KeyNotFoundException(scenarioId),
     };
@@ -227,6 +230,27 @@ public sealed class Uart8250Demo : ChipDemo
         var iirThreFirst = threUart.In(2);
         var iirThreSecond = threUart.In(2);
         yield return DemoCheck.True("THRE: IER bit 1 zgłasza IIR=02, odczyt IIR kasuje", iirThreFirst == 0x02 && iirThreSecond == 0x01 && thre == 1, "02, potem 01, IRQ=1", $"{iirThreFirst:X2}, potem {iirThreSecond:X2}, IRQ={thre}");
+    }
+
+    private static IEnumerable<DemoCheck> LineStatusChecks(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var uart = NewUart();
+        uart.Out(3, 0x83); uart.Out(0, 12); uart.Out(1, 0); uart.Out(3, 0x03); // 9600 8N1, jak nadawca
+        uart.Out(4, 0x08);
+        uart.Out(1, 0x05); // RDA + Receiver Line Status
+        uart.TrySendToComputer(0x11);
+        Settle(uart, 12);
+        var iirData = uart.In(2);
+        uart.TrySendToComputer(0x22); // RBR nie zabrany: nowy znak ginie, stary zostaje
+        Settle(uart, 12);
+        var iirError = uart.In(2);
+        var lsr = uart.In(5);
+        var iirAfterLsr = uart.In(2);
+        var kept = uart.In(0);
+        yield return DemoCheck.True("RDA przed błędem: IIR = 04", iirData == 0x04, "04", $"{iirData:X2}");
+        yield return DemoCheck.True("Przepełnienie: IIR = 06 (RLS ma pierwszeństwo przed RDA), LSR = DR + OE", iirError == 0x06 && (lsr & 0x03) == 0x03, "IIR=06, LSR bity 0–1 = 11", $"IIR={iirError:X2}, LSR={lsr:X2}");
+        yield return DemoCheck.True("Odczyt LSR kasuje OE; IIR wraca do RDA (04), w RBR zostaje stary znak 11h", iirAfterLsr == 0x04 && kept == 0x11, "IIR=04, RBR=11", $"IIR={iirAfterLsr:X2}, RBR={kept:X2}");
     }
 
     private static IEnumerable<DemoCheck> Out2Checks(CancellationToken cancellationToken)
