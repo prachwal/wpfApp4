@@ -118,11 +118,37 @@ public sealed class AyTonesDemo : ChipDemo
         yield return DemoCheck.True("Widmo szumu w 4 pasmach",bands.All(static level=>level>0)&&bands.Max()/bands.Min()<8,"różnica ≤ 18 dB",$"{bands.Min():F3}–{bands.Max():F3}");
         var volume15 = VolumeLevel(15); var volume13=VolumeLevel(13);
         yield return DemoCheck.Within("Głośność 15→13",-6,AudioAnalysis.Db(volume13,volume15),1,"dB");
+        foreach (var check in MixerChecks(cancellationToken)) yield return check;
         byte? portOutput=null; var ports=new Ay38910(); ports.PortAOutput+=value=>portOutput=value; ports.WriteRegister(7,0x40); ports.WriteRegister(14,0x55);
         yield return DemoCheck.Equal("R14 wyjściem",(byte)0x55,portOutput??0);
         ports.PortAInput=0xA5; ports.WriteRegister(7,0x00);
         yield return DemoCheck.Equal("R14 wejściem",(byte)0xA5,ports.ReadRegister(14));
     }
+    // R7: bity 0–2 wyłączają ton A/B/C, bity 3–5 wyłączają szum A/B/C (datasheet AY-3-8910, rejestr 7). Kanał z wyłączonym tonem i szumem daje stały poziom.
+    private static int OutputToggles(int channel, int mixer)
+    {
+        var ay = new Ay38910();
+        ay.WriteRegister(7, (byte)mixer); ay.WriteRegister(6, 1);
+        for (var voice = 0; voice < 3; voice++) { ay.WriteRegister(voice * 2, 8); ay.WriteRegister(voice * 2 + 1, 0); ay.WriteRegister(8 + voice, 15); }
+        var previous = ay.ChannelOutput(channel); var toggles = 0;
+        for (var step = 0; step < 4000; step++) { ay.Advance(8); var level = ay.ChannelOutput(channel); if (level != previous) toggles++; previous = level; }
+        return toggles;
+    }
+
+    private static IEnumerable<DemoCheck> MixerChecks(CancellationToken cancellationToken)
+    {
+        for (var channel = 0; channel < 3; channel++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var name = (char)('A' + channel);
+            var toneOnly = OutputToggles(channel, 0x3F & ~(1 << channel) & ~0x38 | 0x38);   // ton tylko na tym kanale
+            var noiseOnly = OutputToggles(channel, 0x3F & ~(1 << (channel + 3)) | 0x07);     // szum tylko na tym kanale
+            var silent = OutputToggles(channel, 0x3F);                                        // ton i szum wyłączone
+            var neighbour = OutputToggles((channel + 1) % 3, 0x3F & ~(1 << channel) & ~0x38 | 0x38); // sąsiedni kanał nie dostaje niczego
+            yield return DemoCheck.True($"Mikser R7 kanał {name}: ton, szum i cisza", toneOnly > 20 && noiseOnly > 20 && silent == 0 && neighbour == 0, "ton i szum przełączają wyjście, cisza = 0 zmian, sąsiad = 0 zmian", $"ton {toneOnly}, szum {noiseOnly}, cisza {silent}, sąsiad {neighbour}");
+        }
+    }
+
     private static int VolumeLevel(int level) { var ay=new Ay38910(); ay.WriteRegister(7,0x3F); ay.WriteRegister(8,(byte)level); return Math.Abs(ay.ChannelOutput(0)); }
 }
 
@@ -159,7 +185,7 @@ public sealed class AyEnvelopesDemo : ChipDemo
     {
         "decay"=>ShapeChecks([0,1,2,3,9,11],cancellationToken),
         "attack"=>ShapeChecks([4,5,6,7,13,15],cancellationToken),
-        "sawDown"=>ShapeChecks([8],cancellationToken).Concat(PeriodChecks(cancellationToken)),
+        "sawDown"=>ShapeChecks([8],cancellationToken).Concat(PeriodChecks(cancellationToken)).Concat(EnvelopePeriodChecks(cancellationToken)),
         "triangle"=>ShapeChecks([10,14],cancellationToken),
         "sawUp"=>ShapeChecks([12],cancellationToken),
         "restart"=>RestartChecks(cancellationToken),
@@ -193,6 +219,19 @@ public sealed class AyEnvelopesDemo : ChipDemo
             yield return DemoCheck.Equal($"{variant} okres obwiedni",maximum,period.EnvelopeStep);
             var levels=Enumerable.Range(0,maximum+1).Select(progress=>{var ay=CreateEnvelope(variant,8,1);ay.Advance((long)progress*stepCycles);return ay.EnvelopeStep;}).Distinct().Count();
             yield return DemoCheck.Equal($"{variant} poziomy obwiedni",maximum+1,levels);
+        }
+    }
+
+    private static IEnumerable<DemoCheck> EnvelopePeriodChecks(CancellationToken cancellationToken)
+    {
+        // Krok obwiedni trwa EP × (16 taktów AY lub 8 YM): przy EP = 3 poziom rośnie dopiero po 3 krokach.
+        foreach(var variant in Enum.GetValues<AyVariant>())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var stepCycles=variant==AyVariant.Ym2149?8:16;
+            var ay=CreateEnvelope(variant,12,3); var before=ay.EnvelopeStep; ay.Advance(stepCycles*3L*2); var afterTwoSteps=ay.EnvelopeStep;
+            var one=CreateEnvelope(variant,12,1); one.Advance(stepCycles*2L);
+            yield return DemoCheck.True($"{variant} EP=3: krok trwa 3× dłużej niż przy EP=1",before==0&&afterTwoSteps==2&&one.EnvelopeStep==2,"2 kroki po 6 okresach EP=3 i po 2 okresach EP=1",$"EP=3: {before}→{afterTwoSteps}, EP=1: {one.EnvelopeStep}");
         }
     }
 

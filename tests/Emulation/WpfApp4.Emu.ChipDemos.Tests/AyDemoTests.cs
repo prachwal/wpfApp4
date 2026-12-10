@@ -6,8 +6,8 @@ namespace WpfApp4.Emu.ChipDemos.Tests.ChipDemos;
 public sealed class AyDemoTests
 {
     [Theory, Trait("Category", "ChipDemos")]
-    [InlineData("tones", 9)]
-    [InlineData("envelopes", 198)]
+    [InlineData("tones", 12)]
+    [InlineData("envelopes", 200)]
     [InlineData("tune", 3)]
     public void Demo_ShouldPassAutomaticChecks(string demoId, int expectedChecks)
     {
