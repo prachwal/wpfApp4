@@ -75,4 +75,23 @@ public static class AudioAnalysis
         if (b == 0) return double.PositiveInfinity;
         return 20 * Math.Log10(a / b);
     }
+
+    /// <summary>Tłumienie filtra w dB: poziom tonu w paśmie przepustowym wobec poziomu tonu w paśmie zaporowym (dodatnie = filtr tłumi <paramref name="stopHz"/>).</summary>
+    public static double AttenuationDb(ReadOnlySpan<short> samples, int sampleRate, double passHz, double stopHz)
+        => Db(Goertzel(samples, sampleRate, passHz), Goertzel(samples, sampleRate, stopHz));
+
+    /// <summary>Cisza: szczyt nie przekracza progu (ułamek pełnej skali).</summary>
+    public static bool IsSilent(ReadOnlySpan<short> samples, double threshold = 0.001) => Peak(samples) <= threshold;
+
+    /// <summary>Ułamek próbek na granicy pełnej skali (przesterowanie), od 0 do 1.</summary>
+    public static double ClippedFraction(ReadOnlySpan<short> samples)
+    {
+        if (samples.Length == 0) return 0;
+        var clipped = 0;
+        foreach (var sample in samples) if (sample >= short.MaxValue || sample <= short.MinValue + 1) clipped++;
+        return clipped / (double)samples.Length;
+    }
+
+    /// <summary>Przesterowanie: co najmniej <paramref name="minFraction"/> próbek leży na granicy pełnej skali.</summary>
+    public static bool IsClipping(ReadOnlySpan<short> samples, double minFraction = 0.001) => samples.Length > 0 && ClippedFraction(samples) >= minFraction;
 }

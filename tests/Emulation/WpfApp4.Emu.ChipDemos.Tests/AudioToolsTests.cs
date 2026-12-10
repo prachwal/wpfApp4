@@ -58,4 +58,35 @@ public sealed class AudioToolsTests
         destination.ToArray().Should().Equal(10, 20, 30);
         ring.Read(destination).Should().Be(0);
     }
+
+    private static short[] Sine(double frequency, double amplitude, int count = 44_100)
+        => Enumerable.Range(0, count).Select(i => (short)(Math.Sin(Math.Tau * frequency * i / 44_100) * short.MaxValue * amplitude)).ToArray();
+
+    [Fact, Trait("Category", "ChipDemos")]
+    public void AttenuationDb_ShouldMeasureFilterRatio()
+    {
+        var low = Sine(440, 0.5);
+        var high = Sine(4400, 0.05);
+        var mixed = low.Zip(high, static (a, b) => (short)(a + b)).ToArray();
+
+        AudioAnalysis.AttenuationDb(mixed, 44_100, 440, 4400).Should().BeApproximately(20, 0.5);
+        AudioAnalysis.AttenuationDb(mixed, 44_100, 4400, 440).Should().BeApproximately(-20, 0.5);
+    }
+
+    [Fact, Trait("Category", "ChipDemos")]
+    public void IsSilent_ShouldSeparateSilenceFromTone()
+    {
+        AudioAnalysis.IsSilent(new short[512]).Should().BeTrue();
+        AudioAnalysis.IsSilent(Sine(440, 0.2)).Should().BeFalse();
+    }
+
+    [Fact, Trait("Category", "ChipDemos")]
+    public void IsClipping_ShouldDetectOverdrivenSine()
+    {
+        var overdriven = Sine(440, 3).Select(static s => (short)Math.Clamp((int)s * 3, short.MinValue, short.MaxValue)).ToArray();
+
+        AudioAnalysis.IsClipping(overdriven).Should().BeTrue();
+        AudioAnalysis.IsClipping(Sine(440, 0.5)).Should().BeFalse();
+        AudioAnalysis.ClippedFraction([]).Should().Be(0);
+    }
 }

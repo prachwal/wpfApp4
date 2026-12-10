@@ -99,7 +99,7 @@ public sealed class VicIIRasterDemo : ChipDemo
     }
 
     protected override IReadOnlyList<RegisterView> ReadRegisters() => [new("D011",0x11,_vic.Read(0x11)),new("D012",0x12,_vic.Read(0x12)),new("D019",0x19,_vic.Read(0x19)),new("D01A",0x1A,_vic.Read(0x1A)),new("RASTER",0x12,(byte)_vic.RasterLine)];
-    protected override DemoFrame? ReadFrame() => new(_vic.FrameWidth, _vic.FrameHeight, _vic.FrameBuffer.ToArray(), Cycle);
+    protected override DemoFrame? ReadFrame() => VicIIFrames.Frame(_vic, Cycle);
     protected override string? ReadText() => $"Raster {_vic.RasterLine} / {RasterLines}; IRQ {_irqCount}";
 
     private void Configure()
@@ -200,7 +200,7 @@ public sealed class VicIISpritesDemo : ChipDemo
 
     protected override IReadOnlyList<RegisterView> ReadRegisters() => [new("D015",0x15,_vic.Read(0x15)),new("D01E",0x1E,_vic.SpriteSpriteCollision),new("D01F",0x1F,_vic.SpriteBackgroundCollision),new("D019",0x19,_vic.Read(0x19)),new("D010",0x10,_vic.Read(0x10))];
     protected override IReadOnlyList<DemoLed> ReadLeds() => [new("MMC",_vic.SpriteSpriteCollision!=0,LedColor.Amber),new("MBC",_vic.SpriteBackgroundCollision!=0,LedColor.Amber),new("IRQ",_vic.Irq,LedColor.Red)];
-    protected override DemoFrame? ReadFrame() => new(_vic.FrameWidth,_vic.FrameHeight,_vic.FrameBuffer.ToArray(),Cycle);
+    protected override DemoFrame? ReadFrame() => VicIIFrames.Frame(_vic, Cycle);
     protected override string? ReadText() => "VIC: dwa sprite'y, kolizje i sterowanie padem";
 
     protected override IEnumerable<DemoCheck> RunChecks(IReadOnlyDictionary<string,double> values,CancellationToken cancellationToken)
@@ -309,7 +309,7 @@ public sealed class VicIIModesDemo : ChipDemo
     protected override void OnStep(long cycles) => _vic.Advance(cycles);
     protected override void OnParameterChanged(string key, double value) { if (key == "mode") Configure(); }
     protected override IReadOnlyList<RegisterView> ReadRegisters() => [new("D011", 0x11, _vic.Read(0x11)), new("D016", 0x16, _vic.Read(0x16)), new("D018", 0x18, _vic.Read(0x18)), new("D021", 0x21, _vic.Read(0x21)), new("D022", 0x22, _vic.Read(0x22))];
-    protected override DemoFrame? ReadFrame() => new(_vic.FrameWidth, _vic.FrameHeight, _vic.FrameBuffer.ToArray(), Cycle);
+    protected override DemoFrame? ReadFrame() => VicIIFrames.Frame(_vic, Cycle);
     protected override string? ReadText() => $"Tryb: {ModeNames[(int)Values["mode"]]}";
 
     protected override IEnumerable<DemoCheck> RunChecks(IReadOnlyDictionary<string, double> values, CancellationToken cancellationToken)
@@ -375,4 +375,11 @@ public sealed class VicIIModesDemo : ChipDemo
     }
 
     private static uint Pixel(CycleVicIIHost vic, int x, int y) => vic.FrameBuffer[(vic.BorderTop + y) * vic.FrameWidth + vic.BorderLeft + x];
+}
+
+internal static class VicIIFrames
+{
+    /// <summary>Ramka VIC-II na ekranie 4:3: piksel nie jest kwadratowy (ok. 0,94), więc podajemy proporcję piksela zamiast rozciągać obraz.</summary>
+    public static DemoFrame Frame(CycleVicIIHost vic, long version)
+        => new(vic.FrameWidth, vic.FrameHeight, vic.FrameBuffer.ToArray(), version, 4d / 3 * vic.FrameHeight / vic.FrameWidth);
 }

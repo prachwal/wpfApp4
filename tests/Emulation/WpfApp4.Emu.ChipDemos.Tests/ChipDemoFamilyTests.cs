@@ -24,6 +24,35 @@ public sealed class ChipDemoFamilyTests
     }
 
     [Fact, Trait("Category", "ChipDemos")]
+    public void RegistersCapability_ShouldReturnNonEmptyRegisterList()
+    {
+        foreach (var demo in ChipDemoCatalog.CreateAll().Where(static d => d.Capabilities.HasFlag(DemoCapabilities.Registers)))
+        {
+            demo.Reset();
+            demo.Snapshot().Registers.Should().NotBeEmpty(demo.Id);
+        }
+    }
+
+    [Fact, Trait("Category", "ChipDemos")]
+    public void FrameCapability_ShouldKeepFourByThreeOnScreen()
+    {
+        var wrong = new List<string>();
+        // picture.*: ramka ma ramkę ekranu i skalę trybu, proporcje obrazu pilnują PicturePreview*Tests.
+        // atari.*: proporcja piksela (0,857; 1,04 przy trybie szerokim) jest przypięta w AtariChipDemoTests jako odwzorowanie geometrii zegara kolorów, nie jako rozciąganie do 4:3.
+        foreach (var demo in ChipDemoCatalog.CreateAll().Where(static d => d.Capabilities.HasFlag(DemoCapabilities.Frame) && !d.Id.StartsWith("atari.", StringComparison.Ordinal) && !d.Id.StartsWith("picture.", StringComparison.Ordinal)))
+        {
+            demo.Reset();
+            demo.Step(demo.ClockHz / 50);
+            var frame = demo.Snapshot().Frame;
+            frame.Should().NotBeNull(demo.Id);
+            var ratio = frame!.Width * frame.PixelAspect / frame.Height;
+            if (Math.Abs(ratio - 4d / 3) > 0.02) wrong.Add($"{demo.Id}: {frame.Width}x{frame.Height} PAR {frame.PixelAspect:F3} -> {ratio:F3}");
+        }
+
+        string.Join("; ", wrong).Should().BeEmpty("ramka na ekranie ma mieć proporcje 4:3");
+    }
+
+    [Fact, Trait("Category", "ChipDemos")]
     public void Scenarios_ShouldBeEqualById_SoComboBoxSelectionMatchesFreshLists()
     {
         foreach (var demo in ChipDemoCatalog.CreateAll().Where(static d => d.Scenarios.Count > 0))
