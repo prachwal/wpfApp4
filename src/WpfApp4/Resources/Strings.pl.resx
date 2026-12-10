@@ -1106,6 +1106,24 @@
   <data name="Music_ChipModelLabel" xml:space="preserve">
     <value>Układ</value>
   </data>
+  <data name="Music_PrevTrackTooltip" xml:space="preserve">
+    <value>Poprzedni utwór</value>
+  </data>
+  <data name="Music_NextTrackTooltip" xml:space="preserve">
+    <value>Następny utwór</value>
+  </data>
+  <data name="Music_PrevSubtuneTooltip" xml:space="preserve">
+    <value>Poprzedni podutwór</value>
+  </data>
+  <data name="Music_NextSubtuneTooltip" xml:space="preserve">
+    <value>Następny podutwór</value>
+  </data>
+  <data name="Music_SubtuneLabel" xml:space="preserve">
+    <value>Podutwór</value>
+  </data>
+  <data name="Music_PlaylistEmptyText" xml:space="preserve">
+    <value>Kliknij „Otwórz utwory”, aby dodać pliki.</value>
+  </data>
 
   <!-- AmstradView -->
   <data name="Nav_Amstrad" xml:space="preserve">

@@ -78,6 +78,12 @@ public sealed partial class MusicViewModel : ViewModelBase, IDisposable, IMusicP
 
         _userSettingsService.SettingsChanged += OnUserSettingsChanged;
         _localizationService.LanguageChanged += OnLanguageChanged;
+        Playlist.CollectionChanged += (_, _) =>
+        {
+            PreviousTrackCommand.NotifyCanExecuteChanged();
+            NextTrackCommand.NotifyCanExecuteChanged();
+            OnPropertyChanged(nameof(HasPlaylistItems));
+        };
 
         Dispatcher? uiDispatcher = Application.Current?.Dispatcher ?? Dispatcher.FromThread(Thread.CurrentThread);
         if (uiDispatcher is not null)
@@ -94,6 +100,8 @@ public sealed partial class MusicViewModel : ViewModelBase, IDisposable, IMusicP
     public string SupportedFormatsSummary { get; }
 
     public ObservableCollection<MusicPlaylistItem> Playlist { get; } = [];
+
+    public bool HasPlaylistItems => Playlist.Count > 0;
 
     public ObservableCollection<VoiceMeterItem> VoiceMeters { get; } = [];
 
@@ -133,6 +141,9 @@ public sealed partial class MusicViewModel : ViewModelBase, IDisposable, IMusicP
 
     [ObservableProperty]
     public partial string TrackReleased { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string TrackSubtitle { get; set; } = string.Empty;
 
     [ObservableProperty]
     public partial string TrackChipBadge { get; set; } = string.Empty;
@@ -214,6 +225,7 @@ public sealed partial class MusicViewModel : ViewModelBase, IDisposable, IMusicP
             TrackTitle = string.IsNullOrWhiteSpace(info.Title) ? Path.GetFileNameWithoutExtension(fileName) : info.Title;
             TrackAuthor = string.IsNullOrWhiteSpace(info.Author) ? "—" : info.Author;
             TrackReleased = string.IsNullOrWhiteSpace(info.Released) ? "—" : info.Released;
+            TrackSubtitle = BuildTrackSubtitle(TrackAuthor, TrackReleased);
             TrackChipBadge = BuildChipBadge(info, next);
             SubtuneText = string.Create(CultureInfo.InvariantCulture, $"{next.CurrentSong} / {info.Songs}");
             PositionText = "00:00";
@@ -405,6 +417,30 @@ public sealed partial class MusicViewModel : ViewModelBase, IDisposable, IMusicP
 
     private bool CanStepSubtune() => HasTrack;
 
+    [RelayCommand(CanExecute = nameof(CanStepPlaylist))]
+    private void PreviousTrack()
+    {
+        if (Playlist.Count <= 1) return;
+        int currentIndex = SelectedPlaylistItem is not null ? Playlist.IndexOf(SelectedPlaylistItem) : -1;
+        int prevIndex = currentIndex < 0
+            ? Playlist.Count - 1
+            : (currentIndex - 1 + Playlist.Count) % Playlist.Count;
+        SelectedPlaylistItem = Playlist[prevIndex];
+    }
+
+    [RelayCommand(CanExecute = nameof(CanStepPlaylist))]
+    private void NextTrack()
+    {
+        if (Playlist.Count <= 1) return;
+        int currentIndex = SelectedPlaylistItem is not null ? Playlist.IndexOf(SelectedPlaylistItem) : -1;
+        int nextIndex = currentIndex < 0
+            ? 0
+            : (currentIndex + 1) % Playlist.Count;
+        SelectedPlaylistItem = Playlist[nextIndex];
+    }
+
+    private bool CanStepPlaylist() => Playlist.Count > 1;
+
     [RelayCommand]
     private void ToggleMute() => IsMuted = !IsMuted;
 
@@ -468,6 +504,19 @@ public sealed partial class MusicViewModel : ViewModelBase, IDisposable, IMusicP
         {
             _syncingChipRevision = false;
         }
+    }
+
+    private static string BuildTrackSubtitle(string author, string released)
+    {
+        bool hasAuthor = !string.IsNullOrWhiteSpace(author) && author != "—";
+        bool hasReleased = !string.IsNullOrWhiteSpace(released) && released != "—";
+        return (hasAuthor, hasReleased) switch
+        {
+            (true, true) => $"{author} • {released}",
+            (true, false) => author,
+            (false, true) => released,
+            (false, false) => string.Empty,
+        };
     }
 
     private static string BuildChipBadge(MusicInfo info, IMusicPlayer player)

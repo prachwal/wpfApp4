@@ -315,4 +315,64 @@ public sealed class MusicViewModelTests
         Assert.Equal(4, vm.VoiceMeters.Count);
         Assert.True(vm.CanSelectChipRevision);
     }
+
+    [Fact]
+    public void TrackSubtitle_JoinsPresentMetadataAndOmitsPlaceholderDashes()
+    {
+        using MusicViewModel vm = new(new MusicFormatRegistry([new SidFormat()]), new InMemoryUserSettingsService(), new StubLocalizationService());
+
+        Assert.True(vm.LoadTrackBytes("both.sid", BuildMinimalPsid("Commando", "Rob Hubbard", "1985 Elite"), autoPlay: false));
+        Assert.Equal("Rob Hubbard • 1985 Elite", vm.TrackSubtitle);
+
+        Assert.True(vm.LoadTrackBytes("author_only.sid", BuildMinimalPsid("Solo", "Martin Galway", ""), autoPlay: false));
+        Assert.Equal("Martin Galway", vm.TrackSubtitle);
+
+        Assert.True(vm.LoadTrackBytes("released_only.sid", BuildMinimalPsid("Promo", "", "1988 Ocean"), autoPlay: false));
+        Assert.Equal("1988 Ocean", vm.TrackSubtitle);
+
+        Assert.True(vm.LoadTrackBytes("none.sid", BuildMinimalPsid("Unknown", "", ""), autoPlay: false));
+        Assert.Equal(string.Empty, vm.TrackSubtitle);
+        Assert.Equal("—", vm.TrackAuthor);
+        Assert.Equal("—", vm.TrackReleased);
+    }
+
+    [Fact]
+    public void PlaylistNavigation_CanExecuteAndWrapsAround()
+    {
+        using MusicViewModel vm = new(new MusicFormatRegistry([new SidFormat()]), new InMemoryUserSettingsService(), new StubLocalizationService());
+
+        Assert.False(vm.HasPlaylistItems);
+        Assert.False(vm.PreviousTrackCommand.CanExecute(null));
+        Assert.False(vm.NextTrackCommand.CanExecute(null));
+
+        MusicPlaylistItem track1 = new("nonexistent-1.sid", "track1.sid");
+        MusicPlaylistItem track2 = new("nonexistent-2.sid", "track2.sid");
+        MusicPlaylistItem track3 = new("nonexistent-3.sid", "track3.sid");
+
+        vm.Playlist.Add(track1);
+        Assert.True(vm.HasPlaylistItems);
+        Assert.False(vm.PreviousTrackCommand.CanExecute(null));
+        Assert.False(vm.NextTrackCommand.CanExecute(null));
+
+        vm.Playlist.Add(track2);
+        vm.Playlist.Add(track3);
+        Assert.True(vm.PreviousTrackCommand.CanExecute(null));
+        Assert.True(vm.NextTrackCommand.CanExecute(null));
+
+        vm.SelectedPlaylistItem = track1;
+
+        vm.PreviousTrackCommand.Execute(null);
+        Assert.Equal(track3, vm.SelectedPlaylistItem);
+
+        vm.NextTrackCommand.Execute(null);
+        Assert.Equal(track1, vm.SelectedPlaylistItem);
+
+        vm.NextTrackCommand.Execute(null);
+        Assert.Equal(track2, vm.SelectedPlaylistItem);
+
+        vm.ClearPlaylistCommand.Execute(null);
+        Assert.False(vm.HasPlaylistItems);
+        Assert.False(vm.PreviousTrackCommand.CanExecute(null));
+        Assert.False(vm.NextTrackCommand.CanExecute(null));
+    }
 }
