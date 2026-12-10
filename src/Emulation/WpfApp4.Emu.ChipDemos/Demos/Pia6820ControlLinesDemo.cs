@@ -37,6 +37,8 @@ public sealed class Pia6820ControlLinesDemo : ChipDemo
             new Dictionary<string, double> { ["ca2Mode"] = 3 }, ["readPra"]),
         new("ca2manual", "CA2 — wyjście ręczne", "CA2 jest wyjściem sterowanym bitem CRA b3; bez handshake i bez IRQ.",
             new Dictionary<string, double> { ["ca2Mode"] = 4 }, []),
+        new("cb1", "CB1 — zbocze i flaga IRQB", "Aktywne zbocze CB1 (CRB b1) ustawia flagę w CRB b7; IRQB zgłasza się tylko przy włączonym IRQ w CRB b0, a odczyt PRB kasuje flagę.",
+            null, []),
         new("cb2", "CB2 — handshake zapisu", "Zapis PRB opuszcza CB2 w niski stan; CB2 pracuje jako handshake zapisu (CRB = 24h).",
             null, ["writePrb"]),
     ];
@@ -54,6 +56,7 @@ public sealed class Pia6820ControlLinesDemo : ChipDemo
         "ca2hs" => Ca2HandshakeChecks(cancellationToken),
         "ca2pulse" => Ca2PulseChecks(cancellationToken),
         "ca2manual" => Ca2ManualChecks(cancellationToken),
+        "cb1" => Cb1Checks(cancellationToken),
         "cb2" => Cb2Checks(cancellationToken),
         _ => throw new KeyNotFoundException(scenarioId),
     };
@@ -113,6 +116,24 @@ public sealed class Pia6820ControlLinesDemo : ChipDemo
         var pia = new Pia6820();
         pia.Write(1, 0x3C); var manualHigh = pia.Ca2; pia.Write(1, 0x34);
         yield return DemoCheck.True("CA2 wyjście ręczne", manualHigh && !pia.Ca2, "CA2 = CRA b3", $"CA2={pia.Ca2}");
+    }
+
+    private static IEnumerable<DemoCheck> Cb1Checks(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var pia = new Pia6820();
+        pia.Write(3, 0x07); pia.SetCb1(false); pia.SetCb1(true);
+        var risingIrq = pia.IrqB && (pia.Read(3) & 0x80) != 0;
+        pia.Read(2);
+        yield return DemoCheck.True("CB1 IRQB na zboczu narastającym, odczyt PRB kasuje", risingIrq && !pia.IrqB && (pia.Read(3) & 0x80) == 0, "CRB b7=1 i IRQB=1, po odczycie PRB oba 0", $"CRB={pia.Read(3):X2}, IRQB={pia.IrqB}");
+
+        pia = new Pia6820();
+        pia.Write(3, 0x07); pia.SetCb1(true); pia.Read(2); pia.SetCb1(false);
+        yield return DemoCheck.True("CB1 ignoruje zbocze opadające przy CRB b1=1", !pia.IrqB && (pia.Read(3) & 0x80) == 0, "brak flagi i IRQB", $"CRB={pia.Read(3):X2}");
+
+        pia = new Pia6820();
+        pia.Write(3, 0x04); pia.SetCb1(true); pia.SetCb1(false);
+        yield return DemoCheck.True("CB1 flaga bez IRQ (CRB b0=0)", !pia.IrqB && (pia.Read(3) & 0x80) != 0, "flaga ustawiona na zboczu opadającym, IRQB wyłączone", $"CRB={pia.Read(3):X2}, IRQB={pia.IrqB}");
     }
 
     private static IEnumerable<DemoCheck> Cb2Checks(CancellationToken cancellationToken)

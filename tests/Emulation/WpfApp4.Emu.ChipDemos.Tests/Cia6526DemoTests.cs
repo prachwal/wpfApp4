@@ -7,7 +7,7 @@ namespace WpfApp4.Emu.ChipDemos.Tests.ChipDemos;
 public sealed class Cia6526DemoTests
 {
     [Theory, Trait("Category", "ChipDemos")]
-    [InlineData(typeof(Cia6526TimersDemo), 11)]
+    [InlineData(typeof(Cia6526TimersDemo), 14)]
     [InlineData(typeof(Cia6526TodDemo), 7)]
     [InlineData(typeof(Cia6526SerialDemo), 3)]
     [InlineData(typeof(Cia6526JoystickDemo), 6)]

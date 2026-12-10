@@ -33,10 +33,16 @@ public sealed class Via6522TimersDemo : ChipDemo
             new Dictionary<string, double> { ["t1Mode"] = 1, ["t1Latch"] = 100 }, ["t1Latch"]),
         new("t1pb7", "T1 — free-run z PB7", "Każdy timeout T1 odwraca PB7, więc sygnał na PB7 jest prostokątny o okresie 2×(N+2).",
             new Dictionary<string, double> { ["t1Mode"] = 3, ["t1Latch"] = 100 }, ["t1Latch"]),
+        new("t1pb7once", "T1 — one-shot z PB7", "W trybie jednorazowym PB7 spada do zera przy zapisie T1C-H i wraca do jedynki po timeoucie T1.",
+            new Dictionary<string, double> { ["t1Mode"] = 2, ["t1Latch"] = 100 }, ["t1Latch"]),
         new("t2once", "T2 — jednorazowo (one-shot)", "T2 zgłasza przerwanie raz po N+2 taktach.",
             new Dictionary<string, double> { ["t2Mode"] = 0, ["t2Latch"] = 100 }, ["t2Latch"]),
         new("t2pb6", "T2 — zliczanie impulsów PB6", "T2 liczy opadające zbocza na PB6; po N impulsach zgłasza przerwanie.",
             new Dictionary<string, double> { ["t2Mode"] = 1, ["t2Latch"] = 2 }, ["t2Latch", "pb6Pulse"]),
+        new("sr", "SR — przesuwanie pod T2", "Rejestr przesuwny w trybie wyjścia pod T2 (ACR b4–b2 = 101) wysyła bity MSB-first na CB2 co 2×(T2L+2) taktów, a po ośmiu zgłasza IFR2.",
+            null, []),
+        new("ca1cb1", "CA1 i CB1 — zbocza i flagi", "PCR b0 i b4 wybierają aktywne zbocze CA1 i CB1; zbocze ustawia IFR1/IFR4, a odczyt ORA/ORB je kasuje.",
+            null, []),
         new("irq", "Przerwania: IER i IFR", "IER odmaskowuje źródła przerwań; IFR b7 pokazuje IRQ tylko dla flag odmaskowanych w IER.",
             new Dictionary<string, double> { ["t1Mode"] = 0, ["t1Latch"] = 2 }, ["t1Latch"]),
         new("ddr", "Porty A i B: DDR", "DDRA/DDRB wybierają wyjścia (z ORA/ORB) i wejścia (z pinów).",
@@ -67,8 +73,11 @@ public sealed class Via6522TimersDemo : ChipDemo
         "t1once" => T1OnceChecks(cancellationToken),
         "t1free" => T1FreeRunChecks(cancellationToken),
         "t1pb7" => T1Pb7Checks(cancellationToken),
+        "t1pb7once" => T1Pb7OnceChecks(cancellationToken),
         "t2once" => T2OnceChecks(cancellationToken),
         "t2pb6" => T2PulseCountChecks(cancellationToken),
+        "sr" => ShiftRegisterChecks(cancellationToken),
+        "ca1cb1" => Ca1Cb1Checks(cancellationToken),
         "irq" => InterruptChecks(cancellationToken),
         "ddr" => PortDirectionChecks(cancellationToken),
         _ => throw new KeyNotFoundException(scenarioId),
@@ -118,6 +127,50 @@ public sealed class Via6522TimersDemo : ChipDemo
         via.Advance(101); var t2Early = (via.Read(13) & 0x20) == 0;
         via.Advance(1);
         yield return DemoCheck.True("T2 one-shot po N+2", t2Early && (via.Read(13) & 0x20) != 0, "IFR5 po 102 taktach", $"IFR={via.Read(13):X2}");
+    }
+
+    private static IEnumerable<DemoCheck> T1Pb7OnceChecks(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var via = new Via6522();
+        via.Write(11, 0x80); via.Write(2, 0x80); via.Write(6, 100); via.Write(7, 0); via.Write(5, 0);
+        var low = (via.PortBOutput & 0x80) == 0;
+        via.Advance(101); var stillLow = (via.PortBOutput & 0x80) == 0;
+        via.Advance(1); var high = (via.PortBOutput & 0x80) != 0;
+        via.Advance(300); var stays = (via.PortBOutput & 0x80) != 0;
+        yield return DemoCheck.True("T1 one-shot: PB7 niski do timeoutu, potem wysoki", low && stillLow && high && stays, "PB7: 0 po zapisie, 0 po N+1, 1 po N+2 i bez dalszych zmian", $"{low}/{stillLow}/{high}/{stays}");
+    }
+
+    private static IEnumerable<DemoCheck> ShiftRegisterChecks(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var via = new Via6522();
+        via.Cb2OutputChanged += static _ => { }; // z podpiętym zdarzeniem układ przesuwa bit po bicie, a nie hurtowo
+        via.Write(11, 0x14); via.Write(8, 2); via.Write(10, 0xA5);
+        var early = (via.Read(13) & 0x04) != 0;
+        var samples = new List<bool>();
+        for (var bit = 0; bit < 8; bit++) { via.Advance(8); samples.Add(via.Cb2); }
+        var done = (via.Read(13) & 0x04) != 0;
+        yield return DemoCheck.True("SR pod T2: IFR2 dopiero po ośmiu bitach", !early && done, "IFR2 = 0 po zapisie SR, 1 po 8 okresach", $"{early}/{done}");
+        var sent = 0; for (var bit = 0; bit < 8; bit++) sent = (sent << 1) | (samples[bit] ? 1 : 0);
+        yield return DemoCheck.Equal("SR pod T2: bity 0xA5 MSB-first na CB2", 0xA5, sent);
+    }
+
+    private static IEnumerable<DemoCheck> Ca1Cb1Checks(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var via = new Via6522();
+        via.Write(12, 0x00); via.Write(14, 0x82);
+        via.SetCa1(true); var risingIgnored = (via.Read(13) & 0x02) == 0;
+        via.SetCa1(false); var fallingSets = (via.Read(13) & 0x02) != 0 && via.Irq;
+        via.Read(1); var clearedByOra = (via.Read(13) & 0x02) == 0 && !via.Irq;
+        yield return DemoCheck.True("CA1: PCR b0=0 reaguje na zbocze opadające, ORA kasuje", risingIgnored && fallingSets && clearedByOra, "IFR1: 0 po ↑, 1 po ↓ z IRQ, 0 po odczycie ORA", $"{risingIgnored}/{fallingSets}/{clearedByOra}");
+
+        via = new Via6522();
+        via.Write(12, 0x10); via.Write(14, 0x90);
+        via.SetCb1(true); var risingSets = (via.Read(13) & 0x10) != 0 && via.Irq;
+        via.Read(0); var clearedByOrb = (via.Read(13) & 0x10) == 0 && !via.Irq;
+        yield return DemoCheck.True("CB1: PCR b4=1 reaguje na zbocze narastające, ORB kasuje", risingSets && clearedByOrb, "IFR4: 1 po ↑ z IRQ, 0 po odczycie ORB", $"{risingSets}/{clearedByOrb}");
     }
 
     private static IEnumerable<DemoCheck> T2PulseCountChecks(CancellationToken cancellationToken)

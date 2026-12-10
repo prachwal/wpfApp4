@@ -25,6 +25,8 @@ public sealed class Cia6526TimersDemo : ChipDemo
             null, ["latch"]),
         new("pb6", "Timer A — impuls na PB6", "Underflow timera A daje impuls na PB6 (tryb PBON); tryb toggle przełącza PB6 przy każdym underflow.",
             null, ["latch"]),
+        new("pb7", "Timer B — impuls na PB7", "Underflow timera B daje impuls na PB7 (CRB b1 = PBON, b2 = 0), a w trybie toggle przełącza PB7; PB6 zostaje nietknięty.",
+            null, []),
         new("cascade", "Timer B — liczy underflow A", "Timer B zlicza underflow timera A (CRB b6–b5 = 10).",
             null, []),
         new("cnt", "Timer B — zbocza CNT", "Timer B liczy narastające zbocza na CNT (CRB = 21h). Sprawdzenia obejmują też tryb z bramką CNT (CRB = 61h).",
@@ -45,6 +47,7 @@ public sealed class Cia6526TimersDemo : ChipDemo
         "continuous" => ContinuousChecks(cancellationToken),
         "oneShot" => OneShotChecks(cancellationToken),
         "pb6" => PbChecks(cancellationToken),
+        "pb7" => Pb7Checks(cancellationToken),
         "cascade" => CascadeChecks(cancellationToken),
         "cnt" => CntChecks(cancellationToken),
         "icr" => IcrChecks(cancellationToken),
@@ -72,6 +75,17 @@ public sealed class Cia6526TimersDemo : ChipDemo
         yield return DemoCheck.True("PB6 generuje impuls na underflow",pulseHigh&&pulseLow,"impuls PB6 na wyjściu","wysoki po underflow, niski po takcie");
         cia = new Cia6526(); cia.Write(3,0x40); cia.Write(4,0); cia.Write(5,0); cia.Write(14,0x07); cia.Advance(1); var toggleLow=(cia.Read(1)&0x40)==0; cia.Advance(1); var toggleHigh=(cia.Read(1)&0x40)!=0;
         yield return DemoCheck.True("PB6 przełącza stan w trybie toggle",toggleLow&&toggleHigh,"zmiana przy każdym underflow",$"{toggleLow}/{toggleHigh}");
+    }
+
+    private static IEnumerable<DemoCheck> Pb7Checks(CancellationToken cancellationToken)
+    {
+        // Timer B, CRB b1 = PBON kieruje wyjście timera na PB7, b2 wybiera impuls (0) lub przełączanie (1) (datasheet 6526, rozdz. CRB).
+        cancellationToken.ThrowIfCancellationRequested(); var cia = new Cia6526(); cia.Write(3,0x80); cia.Write(6,1); cia.Write(7,0); cia.Write(15,0x03); cia.Advance(2); var pulseHigh=(cia.Read(1)&0x80)!=0; cia.Advance(1); var pulseLow=(cia.Read(1)&0x80)==0;
+        yield return DemoCheck.True("PB7 generuje impuls na underflow timera B",pulseHigh&&pulseLow,"wysoki po underflow, niski po takcie",$"{pulseHigh}/{pulseLow}");
+        cia = new Cia6526(); cia.Write(3,0x80); cia.Write(6,0); cia.Write(7,0); cia.Write(15,0x07); cia.Advance(1); var toggleLow=(cia.Read(1)&0x80)==0; cia.Advance(1); var toggleHigh=(cia.Read(1)&0x80)!=0;
+        yield return DemoCheck.True("PB7 przełącza stan w trybie toggle",toggleLow&&toggleHigh,"zmiana przy każdym underflow",$"{toggleLow}/{toggleHigh}");
+        cia = new Cia6526(); cia.Write(3,0xC0); cia.Write(6,1); cia.Write(7,0); cia.Write(15,0x03); cia.Advance(2);
+        yield return DemoCheck.True("Timer B nie rusza PB6",(cia.Read(1)&0x40)==0,"PB6 = 0 (CRA b1 = 0)",$"PB={cia.Read(1):X2}");
     }
 
     private static IEnumerable<DemoCheck> CascadeChecks(CancellationToken cancellationToken)

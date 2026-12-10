@@ -47,7 +47,7 @@ public sealed class Via6522DemoTests
         var verdict = new Via6522TimersDemo().RunAuto(CancellationToken.None);
 
         verdict.Status.Should().Be(VerdictStatus.Passed, string.Join("; ", verdict.Checks.Where(static check => !check.Passed).Select(static check => $"{check.Name}: {check.Actual}")));
-        verdict.Checks.Should().HaveCount(11);
+        verdict.Checks.Should().HaveCount(16);
     }
 
     [Fact, Trait("Category", "ChipDemos")]

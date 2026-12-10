@@ -36,7 +36,7 @@ public sealed class Pia6820DemoTests
         var verdict = new Pia6820ControlLinesDemo().RunAuto(CancellationToken.None);
 
         verdict.Status.Should().Be(VerdictStatus.Passed, string.Join("; ", verdict.Checks.Where(static check => !check.Passed).Select(static check => $"{check.Name}: {check.Actual}")));
-        verdict.Checks.Should().HaveCount(8);
+        verdict.Checks.Should().HaveCount(11);
     }
 
     [Fact, Trait("Category", "ChipDemos")]
