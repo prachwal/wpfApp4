@@ -50,7 +50,7 @@ czeka na skończenie układów Amigi. Każdy etap ma testy, w ścieżkach gorąc
 | POKEY | [AtariPokey](../../src/Emulation/WpfApp4.Emu.Devices.Pokey/AtariPokey.cs) | Atari 800, odtwarzacz SAP | [AtariPokeyAudioDemo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/AtariPokeyAudioDemo.cs) |
 | OPL2 | [AdLibOpl2](../../src/Emulation/WpfApp4.Emu.Music.AdLib/AdLibOpl2.cs) | PC (AdLib, Sound Blaster), odtwarzacz | [AdLibOpl2Demo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/AdLibOpl2Demo.cs) |
 | ACIA 6551 | [Mos6551](../../src/Emulation/WpfApp4.Emu.Machines.C64/Serial/Mos6551.cs) | C64 (SwiftLink), Plus/4, SuperPET | [Acia6551Demo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Acia6551Demo.cs) |
-| UART (druga strona kabla) | [SerialLineUart](../../src/Emulation/WpfApp4.Emu.Abstractions/Serial/SerialLineUart.cs) | C64, VIC-20 | brak |
+| UART (druga strona kabla) | [SerialLineUart](../../src/Emulation/WpfApp4.Emu.Abstractions/Serial/SerialLineUart.cs) | C64, VIC-20 | [SerialLineUartDemo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/SerialLineUartDemo.cs) |
 
 ## Układy jednej maszyny
 
