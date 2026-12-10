@@ -388,9 +388,9 @@ public sealed partial class StateMachineCpuCore
         var deferInterruptsAfterEntry = _deferInterruptAfterEntry;
         _deferInterruptAfterEntry = false;
 
-        if (!deferInterruptsAfterEntry && _nmiPending)
+        if (!deferInterruptsAfterEntry && _nmiH2)
         {
-            _nmiPending = false;
+            ConsumeNmi();
             _irqAccepted = false;
             StartInterrupt(InterruptSource.Nmi);
             return;
@@ -407,7 +407,7 @@ public sealed partial class StateMachineCpuCore
         {
             _deferIrq = false;
         }
-        else if (!deferInterruptsAfterEntry && IrqLevel && !_state.P.Has(StatusFlags.InterruptDisable))
+        else if (!deferInterruptsAfterEntry && _irqH2 && !_state.P.Has(StatusFlags.InterruptDisable))
         {
             StartInterrupt(InterruptSource.Irq);
             return;

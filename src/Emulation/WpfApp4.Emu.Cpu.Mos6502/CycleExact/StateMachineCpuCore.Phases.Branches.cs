@@ -32,8 +32,11 @@ public sealed partial class StateMachineCpuCore
         ushort target = (ushort)(_state.PC + offset);
         if ((_state.PC & 0xFF00) == (target & 0xFF00))
         {
-            // A taken same-page branch delays IRQ acknowledgment by one instruction (HWRM §3.4).
-            _deferIrq = IrqLevel && !_state.P.Has(StatusFlags.InterruptDisable);
+            // A taken same-page branch delays interrupt acknowledgment by one instruction (HWRM §3.4): the poll that
+            // Fetch makes next sees the lines as they were at the end of cycle 1, not cycle 2. A line that rose in
+            // cycle 2 stays pending and is served after the following instruction (Lorenz nmi/irq, opcode $10).
+            _irqH1 = _irqH2;
+            _nmiH1 = _nmiH2;
             _state.PC = target;
             _phase = Phase.Fetch;
             return;

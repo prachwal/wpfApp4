@@ -74,9 +74,11 @@ public sealed partial class StateMachineCpuCore
 
     private void ExecuteInterruptVectorLow()
     {
-        if (_interruptSource != InterruptSource.Nmi && _nmiPending)
+        // The vector is chosen from the NMI latch as it stood at the end of cycle 4: a later edge waits for the first
+        // instruction of the handler (Lorenz nmi, BRK, recorded on a real C64).
+        if (_interruptSource != InterruptSource.Nmi && _nmiH2)
         {
-            _nmiPending = false;
+            ConsumeNmi();
             _interruptVector = 0xFFFA;
         }
 

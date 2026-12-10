@@ -287,7 +287,7 @@ public sealed class CycleSteppedTests
     }
 
     [Fact]
-    public void NmiBeforeBrkVectorRead_ShouldHijackVectorAndKeepBrkStatusOnStack()
+    public void NmiOnFourthBrkEntryCycle_ShouldStillHijackVectorAndKeepBrkStatusOnStack()
     {
         var bus = CreateBus(0x00);
         bus.Poke(0xFFFA, 0x34);
@@ -297,18 +297,18 @@ public sealed class CycleSteppedTests
         var cpu = new Cpu6502(bus);
         bus.ClearAccesses();
 
-        var entryCycles = Enumerable.Range(0, 5).Select(_ => cpu.Tick()).ToArray();
+        var entryCycles = Enumerable.Range(0, 3).Select(_ => cpu.Tick()).ToArray();
         cpu.RaiseNmi();
-        var vectorCycles = new[] { cpu.Tick(), cpu.Tick() };
+        var vectorCycles = Enumerable.Range(0, 4).Select(_ => cpu.Tick()).ToArray().TakeLast(2).ToArray();
 
-        entryCycles.Select(cycle => cycle.Address).Should().Equal(0x0200, 0x0201, 0x01FD, 0x01FC, 0x01FB);
+        entryCycles.Select(cycle => cycle.Address).Should().Equal(0x0200, 0x0201, 0x01FD);
         vectorCycles.Select(cycle => cycle.Address).Should().Equal(0xFFFA, 0xFFFB);
         cpu.ProgramCounter.Should().Be(0x1234);
         (bus.Peek(0x01FB) & 0x30).Should().Be(0x30);
     }
 
     [Fact]
-    public void NmiBeforeIrqVectorRead_ShouldHijackVectorAndKeepInterruptStatusOnStack()
+    public void NmiOnFourthIrqEntryCycle_ShouldStillHijackVectorAndKeepInterruptStatusOnStack()
     {
         var bus = CreateBus(0xEA);
         bus.Poke(0xFFFA, 0x34);
@@ -320,11 +320,11 @@ public sealed class CycleSteppedTests
         cpu.SetIrq(true);
         bus.ClearAccesses();
 
-        var entryCycles = Enumerable.Range(0, 5).Select(_ => cpu.Tick()).ToArray();
+        var entryCycles = Enumerable.Range(0, 3).Select(_ => cpu.Tick()).ToArray();
         cpu.RaiseNmi();
-        var vectorCycles = new[] { cpu.Tick(), cpu.Tick() };
+        var vectorCycles = Enumerable.Range(0, 4).Select(_ => cpu.Tick()).ToArray().TakeLast(2).ToArray();
 
-        entryCycles.Select(cycle => cycle.Address).Should().Equal(0x0200, 0x0200, 0x01FD, 0x01FC, 0x01FB);
+        entryCycles.Select(cycle => cycle.Address).Should().Equal(0x0200, 0x0200, 0x01FD);
         vectorCycles.Select(cycle => cycle.Address).Should().Equal(0xFFFA, 0xFFFB);
         cpu.ProgramCounter.Should().Be(0x1234);
         (bus.Peek(0x01FB) & 0x30).Should().Be(0x20);
@@ -434,13 +434,14 @@ public sealed class CycleSteppedTests
     }
 
     [Fact]
-    public void NmiOnFifthIrqEntryCycle_ShouldBeLost()
+    public void NmiOnFifthIrqEntryCycle_ShouldMissTheVectorAndFollowTheFirstHandlerInstruction()
     {
         var bus = CreateBus(0xEA);
         bus.Poke(0xFFFA, 0x34);
         bus.Poke(0xFFFB, 0x12);
         bus.Poke(0xFFFE, 0x78);
         bus.Poke(0xFFFF, 0x56);
+        bus.Poke(0x5678, 0xEA); // The IRQ handler starts with a NOP; unset memory reads as BRK.
         var cpu = new Cpu6502(bus);
         cpu.SetRegister("P", 0x20);
         cpu.SetIrq(true);
@@ -452,10 +453,16 @@ public sealed class CycleSteppedTests
 
         finalEntryCycles.Select(cycle => cycle.Address).Should().Equal(0x01FB, 0xFFFE, 0xFFFF);
         cpu.ProgramCounter.Should().Be(0x5678);
+
+        // The edge is held, not lost: it is served once the first handler instruction (a NOP) has run
+        // (Lorenz nmi, BRK with the NMI one cycle after the vector is chosen, recorded on a real C64).
+        _ = Enumerable.Range(0, 2 + 7).Select(_ => cpu.Tick()).ToArray();
+        cpu.ProgramCounter.Should().Be(0x1234);
+        bus.Peek(0x01F9).Should().Be(0x79, "the return address is the instruction after the handler's NOP");
     }
 
     [Fact]
-    public void NmiOnFifthBrkEntryCycle_ShouldBeLost()
+    public void NmiOnFifthBrkEntryCycle_ShouldMissTheVector()
     {
         var bus = CreateBus(0x00);
         bus.Poke(0xFFFA, 0x34);

@@ -368,12 +368,12 @@ public sealed partial class StateMachineCpuCore
                 // Etap F: decyzja o IRQ zapadła przed zmianą I (próbkowanie na końcu przedostatniego
                 // cyklu), więc przy oczekującym IRQ i starym I=1 następna instrukcja wykonuje się
                 // jeszcze przed obsługą (docs/cpu/interrupts-and-reset.md; Blargg 1-cli_latency).
-                _deferIrq = IrqLevel && _state.P.Has(StatusFlags.InterruptDisable);
+                _deferIrq = _irqH1 && _state.P.Has(StatusFlags.InterruptDisable);
                 _state.P = _state.P.With(StatusFlags.InterruptDisable, false);
                 break;
             case CpuAction.Sei:
                 // Zachowaj IRQ próbkowane przy I=0 przed ustawieniem flagi (HWRM §3.4).
-                _irqAccepted = IrqLevel && !_state.P.Has(StatusFlags.InterruptDisable);
+                _irqAccepted = _irqH1 && !_state.P.Has(StatusFlags.InterruptDisable);
                 _state.P = _state.P.With(StatusFlags.InterruptDisable, true);
                 break;
             case CpuAction.Clv:

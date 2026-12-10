@@ -62,8 +62,8 @@ public sealed partial class StateMachineCpuCore
                 // PLP opóźnia IRQ po wyczyszczeniu I albo zachowuje zaakceptowane IRQ przed ustawieniem I.
                 var wasInterruptMasked = _state.P.Has(StatusFlags.InterruptDisable);
                 var restoresInterruptMask = (stackValue & (byte)StatusFlags.InterruptDisable) != 0;
-                _deferIrq = IrqLevel && wasInterruptMasked && !restoresInterruptMask;
-                _irqAccepted = IrqLevel && !wasInterruptMasked && restoresInterruptMask;
+                _deferIrq = _irqH1 && wasInterruptMasked && !restoresInterruptMask;
+                _irqAccepted = _irqH1 && !wasInterruptMasked && restoresInterruptMask;
                 _state.P = (StatusFlags)((stackValue & 0xCF) | 0x20);
                 break;
         }
