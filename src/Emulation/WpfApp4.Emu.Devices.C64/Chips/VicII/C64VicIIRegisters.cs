@@ -609,12 +609,13 @@ public sealed class C64VicIIRegisters : IMemoryMappedDevice
         return readback;
     }
 
-    /// <summary>Odczytuje <c>$D019</c>, kasuje zatrzask i wystawia stan linii IRQ w bicie 7.</summary>
+    /// <summary>Odczytuje <c>$D019</c> bez kasowania zatrzasku i wystawia stan linii IRQ w bicie 7.</summary>
     /// <remarks>
     /// Artykuł: „The bit 7 in the latch $d019 reflects the inverted state of the IRQ output of the
     /// VIC.” Odwrotność oznacza jedynkę przy opuszczonej linii, czyli przy zatrzasku przynajmniej
-    /// jednego źródła objętego maską. Bit 7 jest wyliczany **przed** skasowaniem zatrzasku, bo odczyt
-    /// ma opisać stan, który właśnie skasował. Bity 4–6 nie są częścią zatrzasku i czytają się jako 1.
+    /// jednego źródła objętego maską. Odczyt niczego nie kasuje: zatrzask zeruje dopiero zapis jedynki
+    /// (<see cref="Write"/>), co potwierdza <c>irqnoack/ackcia</c> z VICE-testprogs. Bity 4–6 nie są
+    /// częścią zatrzasku i czytają się jako 1.
     /// </remarks>
     private byte ReadIrqStatus()
     {
@@ -622,7 +623,6 @@ public sealed class C64VicIIRegisters : IMemoryMappedDevice
         if (IrqAsserted)
             readback |= 0x80;
 
-        _registers[IrqStatusOffset] = 0;
         return readback;
     }
 }

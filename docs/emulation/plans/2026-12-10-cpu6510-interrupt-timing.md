@@ -88,9 +88,11 @@ W repozytorium VICE-testprogs (poza repo, `C:\Users\przem\source\_ciaref\VICE-te
 | `ackcia*.prg`, `ackraster.prg` | `interrupts/irqnoack` | niepotwierdzone źródło IRQ po RTI/PLP/CLI | opis w readme |
 | `irqdelay`, `reload0`, `timerbasics`, … | `CIA/` | dalsze zachowania CIA | zależnie od programu |
 
-- [ ] Uogólnić harness: nazwę `C64CiaReferenceSuiteTests` zostawić dla Lorenza, a obok dodać `C64ReferenceProgramTests` z listą programów i kryterium sukcesu dla każdego (kolor ramki, kolory z pamięci kolorów `$D800` dla `irqnmi`, `$D7FF`). Kryterium czytać ze źródeł programu (`*.asm`, `*.s`), nie zgadywać.
-- [ ] Każdy program uruchamiać z `CIA_REF_DIR`-podobną zmienną (`VICE_TESTPROGS_DIR`); bez niej test kończy się od razu, jak dziś.
-- [ ] Zaznaczyć w roadmapie, które z tych programów przechodzą, a które nie, wraz z powodem.
+- [x] Harness: `C64CiaReferenceSuiteTests` zostaje dla Lorenza, obok jest `C64ReferenceProgramTests` (wspólny loader `C64ReferenceProgram`). Kryterium z kodu programów: po zakończeniu ramka ma kolor 5 (zielony), 2 lub 10 oznacza porażkę. Zapis do `$D7FF` nie jest widoczny w maszynie (okno VIC), więc test czyta kolor ramki; program kończący pętlą `jmp *` jest wykrywany po PC, `branchquirk` (kończy `rts`) po ostatnim kolorze ramki.
+- [x] Zmienna `VICE_TESTPROGS_DIR` (korzeń repozytorium VICE-testprogs); bez niej i bez ROM-ów test kończy się od razu.
+- [x] Wynik (7 z 7 przechodzi): `irqnmi-old`, `irqdummy`, `branchquirk-old`, `branchquirk-nmiold`, `ackcia`, `ackcia2`, `ackcia3`.
+- [x] Błąd znaleziony przez `ackcia*`: odczyt `$D019` kasował zatrzask przerwania VIC-II, a kasuje go dopiero zapis jedynki. Poprawione w `C64VicIIRegisters.ReadIrqStatus`, test w `C64LightPenTests`.
+- [ ] Nie uruchomione: `irqnmi-new`, `branchquirk-new`, `branchquirk-nminew` (zapis z nowego CIA 6526A; maszyna C64 nie ma opcji wersji CIA, mimo że `Cia6526Revision.Mos6526A` istnieje), `ackraster` (przy poprawnym działaniu nie kończy się), `cia-int` (brak automatycznego kryterium: README z pomiarami na pięciu maszynach i zapisy analizatora logicznego), `nmitest` (klawisz RESTORE, brak kryterium), `irqdma` i katalog `CIA/` (nie przejrzane).
 
 ### Etap 4: dokumentacja
 

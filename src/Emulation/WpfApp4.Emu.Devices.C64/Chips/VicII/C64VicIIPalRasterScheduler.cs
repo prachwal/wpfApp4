@@ -985,7 +985,7 @@ public sealed class C64VicIIPalRasterScheduler
 
         // The IRQ output is a level derived from the latch and the mask, so it is recomputed here,
         // once per cycle, after everything this cycle made visible. A program that clears the latch
-        // by reading $D019 or disables the source in $D01A drops the line at the next cycle boundary,
+        // by writing a 1 to $D019 or disables the source in $D01A drops the line at the next cycle boundary,
         // which is the same baseline the register queue uses.
         //
         // Article 3.12 also allows a write to $d011/$d012 to trigger the raster interrupt immediately,
