@@ -26,5 +26,5 @@ public static class C64IoWindows
     /// <summary>Okno kartridża, <c>$DE00</c>–<c>$DFFF</c>; oba okna 256-bajtowe trafiają do jednego urządzenia.</summary>
     public static readonly AddressRange Expansion = new(0xDE00, 0x01FF, 0x00FF);
 
-    // Import: fabryka MemoryMap (Build/Bind/RejectingBus) pominięta — dekodowanie I/O robi C64Banking.
+    // Import: fabryka MemoryMap (Build/Bind/RejectingBus) pominięta — dekodowanie I/O robi C64CycleBus.
 }

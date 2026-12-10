@@ -36,7 +36,7 @@ public interface IC64Cartridge
     void Reset();
 }
 
-/// <summary>Gniazdo kartridża maszyny (implementuje <see cref="C64Banking"/>).</summary>
+/// <summary>Gniazdo kartridża maszyny (implementuje <see cref="Cycle.C64CycleBus"/>).</summary>
 public interface IC64ExpansionPort
 {
     IC64Cartridge? Cartridge { get; }

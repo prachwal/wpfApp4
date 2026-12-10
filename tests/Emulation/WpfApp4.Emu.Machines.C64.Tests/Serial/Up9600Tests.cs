@@ -14,16 +14,16 @@ public sealed class Up9600Tests
 {
     private const int Clock = 985_248;
 
-    private static (C64Cia Cia1, C64Cia Cia2, C64UserPortSerial Serial, C64CycleUserPortAdapter Port) Build()
+    private static (Cia6526 Cia1, Cia6526 Cia2, C64UserPortSerial Serial, C64CycleUserPortAdapter Port) Build()
     {
-        var cia1 = new C64Cia();
-        var cia2 = new C64Cia();
+        var cia1 = new Cia6526();
+        var cia2 = new Cia6526();
         var port = new C64CycleUserPortAdapter(cia2);
         var serial = new C64UserPortSerial(port, cia1, cia2, Clock, up9600: true);
         return (cia1, cia2, serial, port);
     }
 
-    private static void Cycle(C64Cia cia1, C64Cia cia2, C64UserPortSerial serial)
+    private static void Cycle(Cia6526 cia1, Cia6526 cia2, C64UserPortSerial serial)
     {
         cia1.Tick();
         cia2.Tick();
@@ -46,17 +46,17 @@ public sealed class Up9600Tests
         for (var i = 0; i < 200 && flagCycle < 0; i++)
         {
             Cycle(cia1, cia2, serial);
-            if ((cia2.InterruptLatch & (byte)C64CiaIrqFlags.Flag) != 0) flagCycle = i;
+            if ((cia2.InterruptLatch & (byte)Cia6526IrqFlags.Flag) != 0) flagCycle = i;
         }
 
         Assert.True(flagCycle >= 0, "the start bit must reach FLAG2");
         cia2.Write(15, 0x13);
 
         // Each underflow pulses PB7; that rising edge on CNT2 shifts SP2 (the received bit) in. Eight of them fill SDR.
-        for (var i = 0; i < 1_000 && (cia2.InterruptLatch & (byte)C64CiaIrqFlags.SerialData) == 0; i++)
+        for (var i = 0; i < 1_000 && (cia2.InterruptLatch & (byte)Cia6526IrqFlags.SerialData) == 0; i++)
             Cycle(cia1, cia2, serial);
 
-        Assert.NotEqual(0, cia2.InterruptLatch & (byte)C64CiaIrqFlags.SerialData);
+        Assert.NotEqual(0, cia2.InterruptLatch & (byte)Cia6526IrqFlags.SerialData);
 
         // The shift register takes the least significant bit first, so the byte comes out bit-reversed.
         Assert.Equal(0x82, cia2.SerialData);
@@ -152,17 +152,17 @@ public sealed class Up9600Tests
         for (var i = 0; i < 200 && flagCycle < 0; i++)
         {
             Cycle(cia1, cia2, serial);
-            if ((cia2.InterruptLatch & (byte)C64CiaIrqFlags.Flag) != 0) flagCycle = i;
+            if ((cia2.InterruptLatch & (byte)Cia6526IrqFlags.Flag) != 0) flagCycle = i;
         }
 
         Assert.True(flagCycle >= 0, "the start bit must reach FLAG2");
         for (var i = 0; i < startDelay; i++) Cycle(cia1, cia2, serial);
         cia2.Write(15, 0x13);
 
-        for (var i = 0; i < 1_000 && (cia2.InterruptLatch & (byte)C64CiaIrqFlags.SerialData) == 0; i++)
+        for (var i = 0; i < 1_000 && (cia2.InterruptLatch & (byte)Cia6526IrqFlags.SerialData) == 0; i++)
             Cycle(cia1, cia2, serial);
 
-        Assert.NotEqual(0, cia2.InterruptLatch & (byte)C64CiaIrqFlags.SerialData);
+        Assert.NotEqual(0, cia2.InterruptLatch & (byte)Cia6526IrqFlags.SerialData);
         Assert.Equal(0x82, cia2.SerialData);
     }
 

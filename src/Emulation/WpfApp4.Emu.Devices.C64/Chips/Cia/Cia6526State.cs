@@ -6,7 +6,7 @@ namespace WpfApp4.Emu.Chips.C64.Cia;
 /// i licznik taktów. Okablowanie (źródła wejść, zdarzenia, zegar systemowy) nie jest stanem i zostaje w układzie.
 /// Wejścia portów (<see cref="PortAInput"/>, <see cref="PortBInput"/>) są częścią stanu, bo wpływają na odczyt.
 /// </remarks>
-public sealed record C64CiaState(
+public sealed record Cia6526State(
     int Version,
     C64SystemClock SystemClock,
     byte PortA,
@@ -54,7 +54,11 @@ public sealed record C64CiaState(
     int TimerAPulseRemaining,
     int TimerBPulseRemaining,
     int TimeOfDayCounter,
-    ulong Tick)
+    ulong Tick,
+    byte TimeOfDayLatchHours = 0,
+    bool TimeOfDayStopped = false,
+    bool TimeOfDayExternallyClocked = false,
+    bool CntOutputLevel = false)
 {
     /// <summary>Bieżąca wersja kontraktu stanu CIA.</summary>
     public const int CurrentVersion = 1;

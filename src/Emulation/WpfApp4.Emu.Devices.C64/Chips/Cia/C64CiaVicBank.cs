@@ -9,7 +9,7 @@ namespace WpfApp4.Emu.Chips.C64.Cia;
 public static class C64CiaVicBank
 {
     /// <summary>Zwraca numer banku VIC-II (0–3) dla poziomów pinów portu A układu CIA2.</summary>
-    /// <param name="pins">Poziomy pinów portu A, np. <see cref="C64Cia.PortAPins"/>; bity 0–1 wybierają bank.</param>
+    /// <param name="pins">Poziomy pinów portu A, np. <see cref="Cia6526.PortAPins"/>; bity 0–1 wybierają bank.</param>
     /// <returns>Bank VIC-II 0–3, już po odwróceniu bitów.</returns>
     public static byte FromPortAPins(byte pins) => (byte)(~pins & 0x03);
 }

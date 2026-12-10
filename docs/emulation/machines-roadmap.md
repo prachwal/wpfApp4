@@ -229,7 +229,7 @@ Te punkty zostały świadomie pominięte przy poprawkach RS-232 (gałąź `fix/r
 ### Czasowanie procesora i układów (wymaga przechwycenia sygnałów)
 
 - **CPU: rozpoznawanie NMI.** Zbocze NMI pojawiające się w ostatnim cyklu instrukcji jest brane zbyt wcześnie (zatrzask zbocza w `Cpu6502`, `Cpu6502.cs`, `RaiseHeldNmi` / `LatchHeldNmiEdge`). Potrzebny przebieg z logic analyzera na linii /NMI, z cyklem, w którym procesor przyjął przerwanie, dla kilku instrukcji kończących się w cyklu zbocza.
-- **CIA: opóźnienie startu i force-load timera.** Start timera i wymuszone załadowanie działają bez opóźnienia (`C64Cia.cs`). Potrzebny pomiar na CIA 6526 odstępu między zapisem rejestru sterującego a pierwszym odliczeniem oraz wpływu force-load na licznik.
+- **CIA: opóźnienie startu i force-load timera.** Start timera i wymuszone załadowanie działają bez opóźnienia (`Cia6526.cs`). Potrzebny pomiar na CIA 6526 odstępu między zapisem rejestru sterującego a pierwszym odliczeniem oraz wpływu force-load na licznik.
 - **CIA: czas wyjścia SDR przy UP9600.** Wyjście SDR (`C64Cia.SerialOutputLevel`) ma około 2 cykle zapasu przy nadawaniu; przesunięcie o te cykle zmieniłoby bity na przewodzie. Potrzebny przebieg TXD z UP9600 przy zegarze 985 248 Hz, z pomiarem zapasu czasowego.
 - **6551: zewnętrzny zegar odbiornika.** `Mos6551` bierze zegar tylko z wewnętrznego generatora (bez wybranej prędkości znak czeka); zewnętrzny zegar RX nie jest zamodelowany. Potrzebny pomiar z układu i program, który z niego korzysta.
 - **BREAK i 1,5 bitu stopu.** Nie ma generowania BREAK ani ramki 1,5 bitu stopu (`SerialLineSettings.StopBits` to liczba całkowita, `SerialFrameCodec`). Potrzebne nagranie BREAK z prawdziwego kabla i pomiar długości bitu stopu w danych układu.

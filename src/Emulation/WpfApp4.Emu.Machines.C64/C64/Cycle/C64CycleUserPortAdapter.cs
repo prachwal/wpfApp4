@@ -6,7 +6,7 @@ namespace WpfApp4.Emu.Machines.C64.Cycle;
 /// <summary>Mapuje linie portu użytkownika C64 na CIA2 w modelu cyklowym.</summary>
 public sealed class C64CycleUserPortAdapter : IC64UserPort, ICiaPortInputSource, IDevice, IDisposable
 {
-    private readonly C64Cia _cia;
+    private readonly Cia6526 _cia;
     private readonly int _clockHz;
     private byte _portAInput = 0xFF;
     private byte _portBInput = 0xFF;
@@ -14,7 +14,7 @@ public sealed class C64CycleUserPortAdapter : IC64UserPort, ICiaPortInputSource,
     private bool _lastPa2PinHigh;
     private bool _disposed;
 
-    public C64CycleUserPortAdapter(C64Cia cia, int clockHz = 985248)
+    public C64CycleUserPortAdapter(Cia6526 cia, int clockHz = 985248)
     {
         _cia = cia ?? throw new ArgumentNullException(nameof(cia));
         _clockHz = clockHz;

@@ -97,7 +97,7 @@ public sealed class WiC64HttpTransportTests
         string url = $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/";
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         var server = RecordRequestAsync(listener, timeout.Token);
-        var cia = new C64Cia();
+        var cia = new Cia6526();
         using var port = new C64CycleUserPortAdapter(cia);
         using var device = new WiC64UserPort(port, new WiC64HttpTransport(true));
         cia.Write(2, 4); cia.Write(0, 4); cia.Write(3, 0xFF);
@@ -150,7 +150,7 @@ public sealed class WiC64HttpTransportTests
         string url = $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/{file}";
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         var server = RecordRequestAsync(listener, timeout.Token, body);
-        var cia = new C64Cia();
+        var cia = new Cia6526();
         using var port = new C64CycleUserPortAdapter(cia);
         using var device = new WiC64UserPort(port, new WiC64HttpTransport(true));
         cia.Write(2, 4); cia.Write(0, 4); cia.Write(3, 0xFF);
@@ -202,7 +202,7 @@ public sealed class WiC64HttpTransportTests
             while (await peer.GetStream().ReadAsync(buffer, timeout.Token) != 0) { }
         }
         Task server = Serve();
-        var cia = new C64Cia();
+        var cia = new Cia6526();
         using var port = new C64CycleUserPortAdapter(cia);
         using var device = new WiC64UserPort(port, new WiC64HttpTransport(true));
         cia.Write(2, 4); cia.Write(0, 4); cia.Write(3, 0xFF);
@@ -299,7 +299,7 @@ public sealed class WiC64HttpTransportTests
             await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK"), timeout.Token);
             return Encoding.Latin1.GetString(received.ToArray());
         }
-        var cia = new C64Cia();
+        var cia = new Cia6526();
         using var port = new C64CycleUserPortAdapter(cia);
         using var device = new WiC64UserPort(port, new WiC64HttpTransport(true));
         cia.Write(2, 4);
@@ -354,7 +354,7 @@ public sealed class WiC64HttpTransportTests
         listener.Start();
         string url = $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/";
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        var cia = new C64Cia();
+        var cia = new Cia6526();
         using var port = new C64CycleUserPortAdapter(cia);
         using var device = new WiC64UserPort(port, new WiC64HttpTransport(true));
         cia.Write(2, 4); cia.Write(0, 4); cia.Write(3, 0xFF);

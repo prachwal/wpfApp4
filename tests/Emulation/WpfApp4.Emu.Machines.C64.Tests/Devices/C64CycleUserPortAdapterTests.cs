@@ -8,7 +8,7 @@ public sealed class C64CycleUserPortAdapterTests
     [Fact]
     public void ExternalPortLevelsAreVisibleToCiaAndAdapter()
     {
-        var cia = new C64Cia();
+        var cia = new Cia6526();
         using var port = new C64CycleUserPortAdapter(cia);
 
         port.SetPortBInput(0xA5);
@@ -29,7 +29,7 @@ public sealed class C64CycleUserPortAdapterTests
     [Fact]
     public void OutputPinChangesAreForwarded()
     {
-        var cia = new C64Cia();
+        var cia = new Cia6526();
         using var port = new C64CycleUserPortAdapter(cia);
         var dataLevels = new List<byte>();
         var txLevels = new List<bool>();

@@ -5,7 +5,7 @@ namespace WpfApp4.Emu.Chips.C64.Cia;
 
 /// <summary>Para układów CIA 6526 wpięta w host cykli: taktowanie, IRQ i NMI.</summary>
 /// <remarks>
-/// CIA1 i CIA2 to dwa egzemplarze tej samej klasy <see cref="C64Cia"/> z osobnym
+/// CIA1 i CIA2 to dwa egzemplarze tej samej klasy <see cref="Cia6526"/> z osobnym
 /// stanem; różni je okablowanie. CIA1 zgłasza przerwania na linię IRQ, CIA2 na
 /// IRQ i — opadającym zboczem — na pin NMI. Oba układy podają swoje poziomy jako
 /// **osobne źródła** wspólnej linii (<see cref="C64CycleHost.SetIrqSource"/>),
@@ -15,8 +15,8 @@ namespace WpfApp4.Emu.Chips.C64.Cia;
 /// </remarks>
 public sealed class C64CiaPair
 {
-    private readonly C64Cia _cia1;
-    private readonly C64Cia _cia2;
+    private readonly Cia6526 _cia1;
+    private readonly Cia6526 _cia2;
     private readonly C64CycleHost _host;
 
     /// <summary>Tworzy parę CIA i podpina jej linie do hosta.</summary>
@@ -24,7 +24,7 @@ public sealed class C64CiaPair
     /// <param name="cia2">Układ okna <c>$DD00</c> (NMI, bank VIC, IEC).</param>
     /// <param name="host">Host cykli odbierający poziomy IRQ/NMI.</param>
     /// <exception cref="ArgumentNullException">Jeden z argumentów jest <see langword="null"/>.</exception>
-    public C64CiaPair(C64Cia cia1, C64Cia cia2, C64CycleHost host)
+    public C64CiaPair(Cia6526 cia1, Cia6526 cia2, C64CycleHost host)
     {
         ArgumentNullException.ThrowIfNull(cia1);
         ArgumentNullException.ThrowIfNull(cia2);
@@ -38,10 +38,10 @@ public sealed class C64CiaPair
     }
 
     /// <summary>Układ CIA1 (okno <c>$DC00</c>).</summary>
-    public C64Cia Cia1 => _cia1;
+    public Cia6526 Cia1 => _cia1;
 
     /// <summary>Układ CIA2 (okno <c>$DD00</c>).</summary>
-    public C64Cia Cia2 => _cia2;
+    public Cia6526 Cia2 => _cia2;
 
     /// <summary>Adapter magistrali dla okna CIA1.</summary>
     public C64CiaBusAdapter Cia1Bus => C64CiaBusAdapter.ForCia1(_cia1);

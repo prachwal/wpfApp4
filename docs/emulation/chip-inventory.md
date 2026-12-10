@@ -12,23 +12,20 @@ miejscach tworzenia obiektów. Układ zaszyty w klasie magistrali bez numeru w k
 
 ## Duplikaty
 
-| # | Układ | Implementacje | Różnica i zalecenie |
-|---|---|---|---|
-| 1 | **CIA 6526** | [Cia6526](../../src/Emulation/WpfApp4.Emu.Devices.C64/Cia6526/Cia6526.cs), [C64Cia](../../src/Emulation/WpfApp4.Emu.Devices.C64/Chips/Cia/C64Cia.cs) | `C64Cia` obsługuje C64 w aplikacji; `Cia6526` Amigę, odtwarzacz SID i Chip demos. Do scalenia po skończeniu układów Amigi. |
+Brak. Ostatni, CIA 6526, scalono 2026-12-10 w [Cia6526](../../src/Emulation/WpfApp4.Emu.Devices.C64/Chips/Cia/Cia6526.cs).
 
 Poza duplikatami celowymi: [PsidVic](../../src/Emulation/WpfApp4.Emu.Music.Sid/PsidVic.cs) to sam licznik rastra dla
 odtwarzacza SID, nie druga wersja grafiki.
 
 ## Plan porządków
 
-Decyzja z 2026-12-08: usunąć wszystkie duplikaty, etapami; pozycje niedotykające Amigi wykonano 2026-12-08, scalenie CIA
-czeka na skończenie układów Amigi. Każdy etap ma testy, w ścieżkach gorących pomiar przed i po, oraz osobny commit.
+Decyzja z 2026-12-08: usunąć wszystkie duplikaty, etapami; wszystkie etapy wykonane. Każdy etap ma testy, w ścieżkach gorących pomiar przed i po, oraz osobny commit.
 
 1. Częściowo zrobione: [Ppi8255](../../src/Emulation/WpfApp4.Emu.Abstractions/Chips/Ppi8255.cs) przeniesiony do `Emu.Abstractions`; układy wspólne z `Devices.C64` i projektów maszyn nadal do przeniesienia do neutralnego projektu układów.
 2. Zrobione: jeden 8255 (PC, CPC, MSX), jeden 6850 ([Mc6850Acia](../../src/Emulation/WpfApp4.Emu.Machines.AtariSt/Mc6850Acia.cs) w Atari ST), jeden UART po drugiej stronie kabla (VIC-20 i C64 na [SerialLineUart](../../src/Emulation/WpfApp4.Emu.Abstractions/Serial/SerialLineUart.cs)) oraz jeden `Disassembler6502` ([Cpu.Mos6502](../../src/Emulation/WpfApp4.Emu.Cpu.Mos6502/Disassembler6502.cs)).
 3. Zrobione: usunięty prosty `C64Machine`; testy przepisane na `C64CycleMachine`.
 4. Zrobione: usunięty `VicII`; `VicIIDemos` i `VicIIPictureModes` przeniesione na `Chips/VicII` (`CycleVicIIHost`).
-5. Oczekuje (dotyka Amigi): scalić CIA w jedną klasę (C64, Amiga, odtwarzacz SID, Chip demos); pomiar wydajności C64 i Amigi.
+5. Zrobione 2026-12-10: jedna klasa CIA, `Cia6526` (C64, Amiga 8520 przez `Is8520`, odtwarzacz SID, Chip demos); usunięty `Cia6526` oraz nieużywany stary bus `C64Banking` z `C64IecBinding` i `C64LegacyUserPortAdapter`. Pomiar C64 (250 klatek PAL, Release, najlepszy z 5): 5,48 ms/klatkę przed, 5,45 po, alokacje bez zmian. Zmiana zachowania: zegar TOD C64 liczył dziesiąte sekundy 2× za wolno (10 impulsów zamiast 5/6), teraz liczy jak 6526; test `C64_ShouldDriveTodClockFromMachineCycles` poprawiony.
 6. Zrobione: scalone `Fdc765` i `Upd765` in [Fdc765](../../src/Emulation/WpfApp4.Emu.Devices.C64/Fdc/Fdc765.cs) (`FdcTransferMode.Dma` / `FdcTransferMode.Pio`).
 
 ## Układy wspólne (jedna implementacja)
@@ -49,6 +46,7 @@ czeka na skończenie układów Amigi. Każdy etap ma testy, w ścieżkach gorąc
 | Denise | [AmigaDenise](../../src/Emulation/WpfApp4.Emu.Machines.Amiga/AmigaDenise.cs) | Amiga 500, Chip demos | [AmigaDeniseDemo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/AmigaDeniseDemo.cs), [AmigaPictureModes](../../src/Emulation/WpfApp4.Emu.ChipDemos/Picture/Modes/AmigaPictureModes.cs) |
 | POKEY | [AtariPokey](../../src/Emulation/WpfApp4.Emu.Devices.Pokey/AtariPokey.cs) | Atari 800, odtwarzacz SAP | [AtariPokeyAudioDemo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/AtariPokeyAudioDemo.cs), [AtariPokeyTimersDemo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/AtariPokeyTimersDemo.cs) |
 | OPL2 | [AdLibOpl2](../../src/Emulation/WpfApp4.Emu.Music.AdLib/AdLibOpl2.cs) | PC (AdLib, Sound Blaster), odtwarzacz | [AdLibOpl2Demo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/AdLibOpl2Demo.cs) |
+| CIA 6526 / 8520 | [Cia6526](../../src/Emulation/WpfApp4.Emu.Devices.C64/Chips/Cia/Cia6526.cs) (`Is8520` dla Amigi) | C64, Amiga 500, odtwarzacz SID, Chip demos | [Cia6526TimersDemo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Cia6526Demos.cs), `Cia6526TodDemo`, `Cia6526SerialDemo`, `Cia6526JoystickDemo` |
 | ACIA 6551 | [Mos6551](../../src/Emulation/WpfApp4.Emu.Machines.C64/Serial/Mos6551.cs) | C64 (SwiftLink), Plus/4, SuperPET | [Acia6551Demo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Acia6551Demo.cs) |
 | UART (druga strona kabla) | [SerialLineUart](../../src/Emulation/WpfApp4.Emu.Abstractions/Serial/SerialLineUart.cs) | C64, VIC-20 | [SerialLineUartDemo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/SerialLineUartDemo.cs) |
 
@@ -56,7 +54,7 @@ czeka na skończenie układów Amigi. Każdy etap ma testy, w ścieżkach gorąc
 
 | Maszyna | Układy i klasy | Dema / testy |
 |---|---|---|
-| Amiga 500 | [CIA 8520](../../src/Emulation/WpfApp4.Emu.Machines.Amiga/AmigaCia8520.cs) (nakładka na `Cia6526`), [Blitter](../../src/Emulation/WpfApp4.Emu.Machines.Amiga/AmigaBlitter.cs), [Copper](../../src/Emulation/WpfApp4.Emu.Machines.Amiga/AmigaCopper.cs), [układy specjalne](../../src/Emulation/WpfApp4.Emu.Machines.Amiga/AmigaCustomChips.cs) | [AmigaCia8520Demo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/AmigaCia8520Demo.cs) (CIA 8520), [AmigaAgnusDemo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/AmigaAgnusDemo.cs) (Copper i Blitter) |
+| Amiga 500 | [CIA 8520](../../src/Emulation/WpfApp4.Emu.Machines.Amiga/AmigaCia8520.cs) (nakładka na `Cia6526` z `Is8520`), [Blitter](../../src/Emulation/WpfApp4.Emu.Machines.Amiga/AmigaBlitter.cs), [Copper](../../src/Emulation/WpfApp4.Emu.Machines.Amiga/AmigaCopper.cs), [układy specjalne](../../src/Emulation/WpfApp4.Emu.Machines.Amiga/AmigaCustomChips.cs) | [AmigaCia8520Demo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/AmigaCia8520Demo.cs) (CIA 8520), [AmigaAgnusDemo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/AmigaAgnusDemo.cs) (Copper i Blitter) |
 | Atari 800 | [ANTIC](../../src/Emulation/WpfApp4.Emu.Machines.Atari800/Chips/AtariAntic.cs), [GTIA](../../src/Emulation/WpfApp4.Emu.Machines.Atari800/Chips/AtariGtia.cs) | [AtariAnticDemo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/AtariAnticDemo.cs), [AtariChipDemo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/AtariChipDemo.cs) |
 | Atari ST | [Shifter](../../src/Emulation/WpfApp4.Emu.Machines.AtariSt/AtariStShifter.cs), [MFP 68901](../../src/Emulation/WpfApp4.Emu.Abstractions/Chips/Mfp68901.cs), [MC6850 ACIA](../../src/Emulation/WpfApp4.Emu.Machines.AtariSt/Mc6850Acia.cs), [DMA dysku](../../src/Emulation/WpfApp4.Emu.Machines.AtariSt/AtariStDmaFdc.cs) | [Dma16BitDemo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Dma16BitDemo.cs), [Mc6850AciaDemo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Mc6850AciaDemo.cs), [Mfp68901Demo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Mfp68901Demo.cs), [AtariStShifterDemo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/AtariStShifterDemo.cs), [AtariStPictureModes](../../src/Emulation/WpfApp4.Emu.ChipDemos/Picture/Modes/AtariStPictureModes.cs) |
 | VIC-20 | [VIC 6560](../../src/Emulation/WpfApp4.Emu.Machines.Vic20/Vic6560.cs) | [Vic6560Demo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Vic6560Demo.cs), [Vic20PictureModes](../../src/Emulation/WpfApp4.Emu.ChipDemos/Picture/Modes/Vic20PictureModes.cs) (hires i multicolor 8×16, 176×176) |

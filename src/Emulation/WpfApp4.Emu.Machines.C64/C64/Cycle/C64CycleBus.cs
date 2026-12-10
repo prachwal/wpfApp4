@@ -10,7 +10,7 @@ using WpfApp4.Emu.Devices.Sid;
 namespace WpfApp4.Emu.Machines.C64.Cycle;
 
 /// <summary>
-/// Magistrala C64 dla maszyny cyklowej: ta sama mapa pamieci co <see cref="C64Banking"/>, ale VIC-II i CIA to zaimportowane uklady cyklowe (Emulator.Chips.*).
+/// Magistrala C64 dla maszyny cyklowej: mapa pamieci C64; VIC-II i CIA to zaimportowane uklady cyklowe (Emulator.Chips.*).
 /// VIC i CIA sa taktowane z petli maszyny, nie z <see cref="Advance"/>; obraz to raster VIC.
 /// </summary>
 public sealed class C64CycleBus : IBus, IDevice, IC64MachineDisplay, IJoystickInput, IPaddleInput, IC64LightPenInput, IAudioStreamSource, IC64ExpansionPort, IC64LoaderBus, IC64HostMemory, ICiaPortInputSource
@@ -35,8 +35,8 @@ public sealed class C64CycleBus : IBus, IDevice, IC64MachineDisplay, IJoystickIn
     private readonly byte[] _kernal;
     private readonly byte[] _chargen;
     private readonly C64Keyboard _keyboard;
-    private readonly C64Cia _cia1;
-    private readonly C64Cia _cia2;
+    private readonly Cia6526 _cia1;
+    private readonly Cia6526 _cia2;
     private readonly Mos6581Sid _sid;
     private readonly Mos6581Sid? _secondSid;
     private readonly ushort? _secondSidAddress;
@@ -52,7 +52,7 @@ public sealed class C64CycleBus : IBus, IDevice, IC64MachineDisplay, IJoystickIn
     private byte _backgroundColor;
     private long _frameVersion;
 
-    public C64CycleBus(C64RomSet roms, C64Keyboard keyboard, C64Cia cia1, C64Cia cia2, Mos6581Sid sid,
+    public C64CycleBus(C64RomSet roms, C64Keyboard keyboard, Cia6526 cia1, Cia6526 cia2, Mos6581Sid sid,
         Mos6581Sid? secondSid = null, ushort? secondSidAddress = null,
         C64VicIITimingProfile? vicProfile = null, C64VicIIBorderGeometry? borderGeometry = null)
     {

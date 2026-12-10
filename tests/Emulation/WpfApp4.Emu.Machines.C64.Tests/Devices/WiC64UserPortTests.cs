@@ -10,7 +10,7 @@ public sealed class WiC64UserPortTests
     [Fact]
     public void EchoTransfersIdenticalBytesThroughCiaHandshake()
     {
-        var cia = new C64Cia();
+        var cia = new Cia6526();
         using var port = new C64CycleUserPortAdapter(cia);
         using var device = new WiC64UserPort(port);
         cia.Write(2, 4);
@@ -85,7 +85,7 @@ public sealed class WiC64UserPortTests
     [Fact]
     public void ConfigurationCommandsRoundTripWithoutExposingHostNetwork()
     {
-        var cia = new C64Cia();
+        var cia = new Cia6526();
         using var port = new C64CycleUserPortAdapter(cia);
         using var device = new WiC64UserPort(port);
         cia.Write(2, 4);
@@ -150,7 +150,7 @@ public sealed class WiC64UserPortTests
     [Fact]
     public void IncompleteRequestExpiresAndNextRequestCanStart()
     {
-        var cia = new C64Cia();
+        var cia = new Cia6526();
         using var port = new C64CycleUserPortAdapter(cia);
         using var device = new WiC64UserPort(port, clockHz: 100);
         cia.Write(2, 4); cia.Write(0, 4); cia.Write(3, 0xFF);
@@ -178,7 +178,7 @@ public sealed class WiC64UserPortTests
     [InlineData(new byte[] { (byte)'R', 0xFE, 2, 0, 0xAB })]
     public void BrokenOrUnsupportedFrameReturnsClientErrorAndNextRequestSucceeds(byte[] frame)
     {
-        var cia = new C64Cia();
+        var cia = new Cia6526();
         using var port = new C64CycleUserPortAdapter(cia);
         using var device = new WiC64UserPort(port);
         cia.Write(2, 4);
@@ -210,7 +210,7 @@ public sealed class WiC64UserPortTests
     [Fact]
     public void LegacyResponseLengthUsesBigEndianAcrossPageBoundary()
     {
-        var cia = new C64Cia();
+        var cia = new Cia6526();
         using var port = new C64CycleUserPortAdapter(cia);
         using var device = new WiC64UserPort(port);
         cia.Write(2, 4); cia.Write(0, 4); cia.Write(3, 0xFF);

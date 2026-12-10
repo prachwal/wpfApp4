@@ -14,8 +14,8 @@ public sealed class C64UserPortSerial : IDevice, ISerialMachinePort
     public const int QueueCapacity = 256; // the user port runs at 9600 baud at most; a bigger queue delays XOFF and abort
 
     private readonly C64CycleUserPortAdapter _port;
-    private readonly C64Cia _cia1;
-    private readonly C64Cia _cia2;
+    private readonly Cia6526 _cia1;
+    private readonly Cia6526 _cia2;
     private readonly bool _up9600;
     private readonly SerialLineUart _uart;
     private readonly Queue<byte> _incoming = new();
@@ -24,7 +24,7 @@ public sealed class C64UserPortSerial : IDevice, ISerialMachinePort
     // The levels last written to the port, so that an unchanged level is not written again every cycle (-1: none yet).
     private int _lastPortB = -1, _lastFlag2 = -1;
 
-    public C64UserPortSerial(C64CycleUserPortAdapter port, C64Cia cia1, C64Cia cia2, int clockHz, bool up9600)
+    public C64UserPortSerial(C64CycleUserPortAdapter port, Cia6526 cia1, Cia6526 cia2, int clockHz, bool up9600)
     {
         _port = port ?? throw new ArgumentNullException(nameof(port));
         _cia1 = cia1 ?? throw new ArgumentNullException(nameof(cia1));

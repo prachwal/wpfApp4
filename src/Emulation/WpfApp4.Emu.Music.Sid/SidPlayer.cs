@@ -198,7 +198,7 @@ public sealed class SidPlayer : IMusicPlayer, IChipRevisionSelectable
     private bool IsParked()
     {
         if (_mustStep || _cpu.ProgramCounter != _idleAddress) return false;
-        if (!_machine.Vic.Irq && !_machine.Cia1.Irq) return true;
+        if (!_machine.Vic.Irq && !_machine.Cia1.IrqAsserted) return true;
         return (_cpu.GetRegister("P") & InterruptDisable) != 0;
     }
 
@@ -230,8 +230,8 @@ public sealed class SidPlayer : IMusicPlayer, IChipRevisionSelectable
             }
         }
 
-        _cpu.SetIrq(machine.Vic.Irq || machine.Cia1.Irq);
-        var nmi = machine.Cia2.Irq;
+        _cpu.SetIrq(machine.Vic.Irq || machine.Cia1.IrqAsserted);
+        var nmi = machine.Cia2.IrqAsserted;
         if (nmi && !_previousNmi)
         {
             _cpu.RaiseNmi();

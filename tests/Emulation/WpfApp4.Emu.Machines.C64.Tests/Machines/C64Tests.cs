@@ -108,8 +108,8 @@ public sealed class C64Tests
     }
 
     [Theory]
-    [InlineData(TvStandard.Pal, C64CycleMachine.PalClockHz, 0x05, 0x00)]
-    [InlineData(TvStandard.Ntsc, C64CycleMachine.NtscClockHz, 0x06, 0x00)]
+    [InlineData(TvStandard.Pal, C64CycleMachine.PalClockHz, 0x00, 0x01)]
+    [InlineData(TvStandard.Ntsc, C64CycleMachine.NtscClockHz, 0x00, 0x01)]
     public void C64_ShouldDriveTodClockFromMachineCycles(TvStandard region, int clockHz, byte expectedTenths, byte expectedSeconds)
     {
         var built = C64CycleMachine.Create(C64CycleMachine.CreateTestRoms([0x4C, 0x00, 0xE0]), region: region);

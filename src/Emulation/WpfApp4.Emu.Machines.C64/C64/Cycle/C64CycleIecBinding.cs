@@ -5,10 +5,10 @@ namespace WpfApp4.Emu.Machines.C64.Cycle;
 
 internal sealed class C64CycleIecBinding
 {
-    private readonly C64Cia _cia;
+    private readonly Cia6526 _cia;
     private readonly CbmIecBus _bus;
 
-    public C64CycleIecBinding(C64Cia cia, CbmIecBus bus)
+    public C64CycleIecBinding(Cia6526 cia, CbmIecBus bus)
     {
         _cia = cia;
         _bus = bus;

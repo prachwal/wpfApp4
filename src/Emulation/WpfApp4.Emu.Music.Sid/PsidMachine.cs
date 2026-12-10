@@ -1,6 +1,6 @@
 using WpfApp4.Emu.Devices;
 using WpfApp4.Emu.Abstractions;
-using WpfApp4.Emu.Devices.Cia6526;
+using WpfApp4.Emu.Chips.C64.Cia;
 using WpfApp4.Emu.Devices.Sid;
 
 namespace WpfApp4.Emu.Music.Sid;
@@ -30,8 +30,9 @@ internal sealed class PsidMachine : IBus
         double clockHz = timing.ClockHz;
         ClockHz = clockHz;
         Vic = new PsidVic(timing);
-        Cia1 = new Cia6526((int)clockHz);
-        Cia2 = new Cia6526((int)clockHz);
+        var ciaClock = header.Clock == SidClock.Ntsc ? C64SystemClock.Ntsc : C64SystemClock.Pal;
+        Cia1 = new Cia6526(ciaClock);
+        Cia2 = new Cia6526(ciaClock);
         Sids = header.Models.Select(model => new Mos6581Sid(model, clockHz)).ToArray();
         _sidAddresses = [.. header.SidAddresses];
         BuildKernalStub();
@@ -142,8 +143,8 @@ internal sealed class PsidMachine : IBus
         {
             >= 0xD0 and <= 0xD3 => Vic.Read((int)address),
             >= 0xD8 and <= 0xDB => (byte)(_colorRam[address & 0x3FF] | 0xF0),
-            0xDC => Cia1.Read(address),
-            0xDD => Cia2.Read(address),
+            0xDC => Cia1.Read((ushort)(address & 0x0F)),
+            0xDD => Cia2.Read((ushort)(address & 0x0F)),
             _ => 0,
         };
     }
@@ -160,8 +161,8 @@ internal sealed class PsidMachine : IBus
         {
             case >= 0xD0 and <= 0xD3: Vic.Write((int)address, value); break;
             case >= 0xD8 and <= 0xDB: _colorRam[address & 0x3FF] = (byte)(value & 0x0F); break;
-            case 0xDC: Cia1.Write(address, value); break;
-            case 0xDD: Cia2.Write(address, value); break;
+            case 0xDC: Cia1.Write((ushort)(address & 0x0F), value); break;
+            case 0xDD: Cia2.Write((ushort)(address & 0x0F), value); break;
         }
     }
 

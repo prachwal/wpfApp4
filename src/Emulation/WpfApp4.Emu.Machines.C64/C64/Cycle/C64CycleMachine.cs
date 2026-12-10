@@ -107,8 +107,8 @@ public static class C64CycleMachine
         var vicProfile = regionProfile.VicProfile;
         var borderGeometry = regionProfile.BorderGeometry;
         var keyboard = new C64Keyboard();
-        var cia1 = new C64Cia(systemClock);
-        var cia2 = new C64Cia(systemClock);
+        var cia1 = new Cia6526(systemClock);
+        var cia2 = new Cia6526(systemClock);
         var userPort = new C64CycleUserPortAdapter(cia2, clockHz);
         userPort.SetWiC64Attached(wiC64);
         var sid = new Mos6581Sid(sidModel, clockHz);
@@ -208,7 +208,7 @@ public static class C64CycleMachine
     private sealed class CycleCpuCore(Cpu6502 cpu, HostCpu hostCpu, C64CycleBus bus, C64VicIIPalRasterScheduler raster, C64CiaPair cias,
         C64VicIILiveFrameCapture capture, C64DiskDrive disk, C64CycleIecBinding iecBinding,
         Cbm1541DriveMachine? exactDrive, DiskEmulationMode diskMode, C64CycleHost host, C64UserPortSerial? serial,
-        Mos6581Sid sid, Mos6581Sid? secondSid, C64Cia cia1, C64Cia cia2, C64CycleUserPortAdapter userPort) : IDebuggableCpu, IInterruptible, IMachineSnapshot
+        Mos6581Sid sid, Mos6581Sid? secondSid, Cia6526 cia1, Cia6526 cia2, C64CycleUserPortAdapter userPort) : IDebuggableCpu, IInterruptible, IMachineSnapshot
     {
         private C64VicIIFrame? _published;
 
@@ -327,8 +327,8 @@ public static class C64CycleMachine
             if (userPort.WiC64 is not null) throw new InvalidOperationException("Nie można wczytać stanu z podłączonym WiC64.");
             var cpuState = Read<CpuSnapshot>(sections, "cpu");
             var busState = Read<C64CycleBusState>(sections, "bus");
-            var cia1State = Read<C64CiaState>(sections, "cia1");
-            var cia2State = Read<C64CiaState>(sections, "cia2");
+            var cia1State = Read<Cia6526State>(sections, "cia1");
+            var cia2State = Read<Cia6526State>(sections, "cia2");
             var vicState = Read<C64VicIIState>(sections, "vic");
             var hostState = Read<C64CycleHostState>(sections, "host");
             var coreState = Read<CycleCoreState>(sections, "core");

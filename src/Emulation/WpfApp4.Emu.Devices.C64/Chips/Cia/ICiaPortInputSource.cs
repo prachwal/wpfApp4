@@ -10,8 +10,8 @@ namespace WpfApp4.Emu.Chips.C64.Cia;
 public interface ICiaPortInputSource
 {
     /// <summary>Wylicza poziomy wejść portów wystawiane przez to źródło.</summary>
-    /// <param name="portAPins">Bieżące poziomy pinów portu A (<see cref="C64Cia.PortAPins"/>).</param>
-    /// <param name="portBPins">Bieżące poziomy pinów portu B (<see cref="C64Cia.PortBPins"/>).</param>
+    /// <param name="portAPins">Bieżące poziomy pinów portu A (<see cref="Cia6526.PortAPins"/>).</param>
+    /// <param name="portBPins">Bieżące poziomy pinów portu B (<see cref="Cia6526.PortBPins"/>).</param>
     /// <param name="portAInput">Poziomy wejść portu A; bit 0 ściąga linię, 0xFF oznacza brak ściągania.</param>
     /// <param name="portBInput">Poziomy wejść portu B; bit 0 ściąga linię, 0xFF oznacza brak ściągania.</param>
     void Sample(byte portAPins, byte portBPins, out byte portAInput, out byte portBInput);

@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Chips.C64.Contracts;
 
 namespace WpfApp4.Emu.Chips.C64.Cia;
@@ -12,7 +13,7 @@ namespace WpfApp4.Emu.Chips.C64.Cia;
 [Flags]
 [SuppressMessage("Naming", "CA1711", Justification = "Nazwa zgodna z nazwą rejestru flag układu CIA 6526; zmiana zerwałaby czytelność API.")]
 
-public enum C64CiaIrqFlags : byte
+public enum Cia6526IrqFlags : byte
 {
     /// <summary>Brak flagi.</summary>
     None = 0,
@@ -60,7 +61,7 @@ public enum C64SystemClock
 /// Układ nie zna magistrali ani procesora: wejścia portów podaje wołający, a poziom przerwania
 /// odczytuje przez <see cref="IrqAsserted"/> i podaje dalej sam.
 /// </remarks>
-public sealed class C64Cia
+public sealed class Cia6526 : IMemoryMapped
 {
     /// <summary>Częstotliwość zegara PAL w Hz.</summary>
     public const int PalClockHz = 985248;
@@ -69,6 +70,8 @@ public sealed class C64Cia
     public const int NtscClockHz = 1022727;
 
     private C64SystemClock _systemClock;
+    private readonly int _clockHz;
+    private readonly int _mainsHz;
     /// <summary>Liczba rejestrów w oknie CIA.</summary>
     public const int WindowSize = 0x10;
 
@@ -128,14 +131,13 @@ public sealed class C64Cia
     private ushort _timerALatch;
     private ushort _timerBCounter;
     private ushort _timerBLatch;
-    private byte _timeOfDayTenths;
-    private byte _timeOfDaySeconds;
-    private byte _timeOfDayMinutes;
-    private byte _timeOfDayHours;
-    private byte _timeOfDayAlarmTenths;
-    private byte _timeOfDayAlarmSeconds;
-    private byte _timeOfDayAlarmMinutes;
-    private byte _timeOfDayAlarmHours;
+    // TOD: cztery bajty wg rejestrów $08-$0B (dziesiąte, sekundy, minuty, godziny), alarm i zatrzask odczytu.
+    private readonly byte[] _tod = new byte[4];
+    private readonly byte[] _alarm = new byte[4];
+    private readonly byte[] _todReadLatch = new byte[4];
+    private bool _todStopped;
+    private bool _todExternallyClocked;
+    private bool _cntOutputLevel;
     private byte _serialData;
     private byte _interruptLatch;
     private byte _interruptMask;
@@ -151,9 +153,6 @@ public sealed class C64Cia
     private bool _flagPinHigh = true;
     private int _timeOfDayPulses;
     private bool _todLatched;
-    private byte _todLatchTenths;
-    private byte _todLatchSeconds;
-    private byte _todLatchMinutes;
     private int _pcPulseRemaining;
     private bool _spPinHigh = true;
     private bool _spOutputLevel;
@@ -286,28 +285,28 @@ public sealed class C64Cia
     public ushort TBLatch => _timerBLatch;
 
     /// <summary>Dziesiąte sekundy zegara TOD.</summary>
-    public byte TimeOfDayTenths => _timeOfDayTenths;
+    public byte TimeOfDayTenths => _tod[0];
 
     /// <summary>Dziesiąte sekundy zegara TOD (alias zgodny z upstream).</summary>
-    public byte TOD10 => _timeOfDayTenths;
+    public byte TOD10 => _tod[0];
 
     /// <summary>Sekundy zegara TOD.</summary>
-    public byte TimeOfDaySeconds => _timeOfDaySeconds;
+    public byte TimeOfDaySeconds => _tod[1];
 
     /// <summary>Sekundy zegara TOD (alias zgodny z upstream).</summary>
-    public byte TODSec => _timeOfDaySeconds;
+    public byte TODSec => _tod[1];
 
     /// <summary>Minuty zegara TOD.</summary>
-    public byte TimeOfDayMinutes => _timeOfDayMinutes;
+    public byte TimeOfDayMinutes => _tod[2];
 
     /// <summary>Minuty zegara TOD (alias zgodny z upstream).</summary>
-    public byte TODMin => _timeOfDayMinutes;
+    public byte TODMin => _tod[2];
 
     /// <summary>Godziny zegara TOD.</summary>
-    public byte TimeOfDayHours => _timeOfDayHours;
+    public byte TimeOfDayHours => _tod[3];
 
     /// <summary>Godziny zegara TOD (alias zgodny z upstream).</summary>
-    public byte TODHr => _timeOfDayHours;
+    public byte TODHr => _tod[3];
 
     /// <summary>Czy timer A jest włączony (bit 0 rejestru sterowania).</summary>
     public bool TimerAEnabled => (_controlA & 0x01) != 0;
@@ -403,29 +402,47 @@ public sealed class C64Cia
     /// <remarks>Datasheet: 1 = 50Hz clock required on TOD pin, 0 = 60Hz.</remarks>
     public bool TimeOfDay50Hz => (_controlA & 0x80) != 0;
 
+    /// <summary>
+    /// Wariant 8520 z Amigi: TOD to 24-bitowy licznik binarny taktowany tylko impulsami z pinu, a zapis wyższego bajtu
+    /// timera w trybie one-shot go uruchamia (Amiga Hardware Reference Manual, dodatek F). Reszta jest jak w 6526.
+    /// </summary>
+    public bool Is8520 { get; init; }
+
+    /// <summary>Nazwa układu.</summary>
+    public string Name => Is8520 ? "CIA 8520" : "CIA 6526";
+
+    /// <summary>Poziomy pinów portu A bez źródeł wejść: wyjścia z rejestru, wejścia z <see cref="PortAInput"/>.</summary>
+    public byte PortALevels => (byte)((_portA & _dataDirectionA) | (_portAInput & ~_dataDirectionA));
+
+    /// <summary>Poziom pinu CNT wystawiany przez układ, gdy SDR pracuje jako wyjście (taktuje przesuw).</summary>
+    public bool CntOutputLevel => _cntOutputLevel;
+
+    /// <summary>Zmiana poziomu SP w trybie wyjścia SDR.</summary>
+    public event Action<bool>? SerialOutputChanged;
+
+    /// <summary>Zmiana poziomu CNT wystawianego w trybie wyjścia SDR.</summary>
+    public event Action<bool>? CntOutputChanged;
+
     /// <summary>Tworzy układ z zegarem PAL.</summary>
-    public C64Cia()
+    public Cia6526()
         : this(C64SystemClock.Pal)
     {
     }
 
     /// <summary>Tworzy układ z wybranym zegarem systemowym.</summary>
     /// <param name="systemClock">Wariant zegara dla dzielnika TOD.</param>
-    public C64Cia(C64SystemClock systemClock)
+    public Cia6526(C64SystemClock systemClock)
     {
         _systemClock = systemClock;
+        _clockHz = systemClock == C64SystemClock.Pal ? PalClockHz : NtscClockHz;
+        _mainsHz = systemClock == C64SystemClock.Pal ? 50 : 60;
     }
 
     /// <summary>Wariant zegara systemowego użyty do dzielnika TOD.</summary>
     public C64SystemClock SystemClock => _systemClock;
 
-    /// <summary>Liczba taktów układu na jeden impuls TOD.</summary>
-    /// <remarks>
-    /// Dzielnik wynika z zegara i wyboru 50/60 Hz: PAL 985 248 Hz daje 19 705
-    /// przy 50 Hz i 16 421 przy 60 Hz; NTSC 1 022 727 Hz daje 20 455 i 17 045.
-    /// Wołający (pętla maszyny, C64-M02) taktuje układ raz na cykl phi2.
-    /// </remarks>
-    public int TimeOfDayTicksPerPulse => (int)((_systemClock == C64SystemClock.Pal ? PalClockHz : NtscClockHz) / (TimeOfDay50Hz ? 50 : 60));
+    /// <summary>Częstotliwość sieci doprowadzonej do pinu TOD: 50 Hz w PAL, 60 Hz w NTSC.</summary>
+    public int MainsHz => _mainsHz;
 
     /// <summary>Czy linia przerwania jest opuszczona: co najmniej jedno odmaskowane źródło.</summary>
     public bool IrqAsserted => (_interruptLatch & _interruptMask & 0x1F) != 0;
@@ -501,7 +518,7 @@ public sealed class C64Cia
         bool falling = !high && _flagPinHigh;
         _flagPinHigh = high;
         if (falling)
-            _interruptLatch |= (byte)C64CiaIrqFlags.Flag;
+            _interruptLatch |= (byte)Cia6526IrqFlags.Flag;
         NotifyIrqLineChanged(before);
     }
 
@@ -533,10 +550,7 @@ public sealed class C64Cia
             TimerAHighOffset => (byte)(_timerACounter >> 8),
             TimerBLowOffset => (byte)(_timerBCounter & 0xFF),
             TimerBHighOffset => (byte)(_timerBCounter >> 8),
-            TimeOfDayTenthsOffset => ReadTimeOfDayTenths(),
-            TimeOfDaySecondsOffset => _todLatched ? _todLatchSeconds : _timeOfDaySeconds,
-            TimeOfDayMinutesOffset => _todLatched ? _todLatchMinutes : _timeOfDayMinutes,
-            TimeOfDayHoursOffset => ReadTimeOfDayHours(),
+            >= TimeOfDayTenthsOffset and <= TimeOfDayHoursOffset => ReadTod(offset - TimeOfDayTenthsOffset),
             SerialDataOffset => _serialData,
             InterruptControlOffset => ReadInterruptControl(),
             ControlAOffset => _controlA,
@@ -565,17 +579,16 @@ public sealed class C64Cia
             case TimerALowOffset: _timerALatch = (ushort)((_timerALatch & 0xFF00) | value); break;
             case TimerAHighOffset:
                 _timerALatch = (ushort)((_timerALatch & 0x00FF) | (value << 8));
-                if (!TimerAEnabled) _timerACounter = _timerALatch;
+                if (Is8520 && TimerAOneShot) { _timerACounter = _timerALatch; WriteControlA((byte)(_controlA | 0x01)); }
+                else if (!TimerAEnabled) _timerACounter = _timerALatch;
                 break;
             case TimerBLowOffset: _timerBLatch = (ushort)((_timerBLatch & 0xFF00) | value); break;
             case TimerBHighOffset:
                 _timerBLatch = (ushort)((_timerBLatch & 0x00FF) | (value << 8));
-                if (!TimerBEnabled) _timerBCounter = _timerBLatch;
+                if (Is8520 && TimerBOneShot) { _timerBCounter = _timerBLatch; WriteControlB((byte)(_controlB | 0x01)); }
+                else if (!TimerBEnabled) _timerBCounter = _timerBLatch;
                 break;
-            case TimeOfDayTenthsOffset: _timeOfDayTenths = value; _timeOfDayAlarmTenths = value; break;
-            case TimeOfDaySecondsOffset: _timeOfDaySeconds = value; _timeOfDayAlarmSeconds = value; break;
-            case TimeOfDayMinutesOffset: _timeOfDayMinutes = value; _timeOfDayAlarmMinutes = value; break;
-            case TimeOfDayHoursOffset: _timeOfDayHours = (byte)(value & 0x7F); _timeOfDayAlarmHours = value; break;
+            case >= TimeOfDayTenthsOffset and <= TimeOfDayHoursOffset: WriteTod(offset - TimeOfDayTenthsOffset, value); break;
             case SerialDataOffset: WriteSerialData(value); break;
             case InterruptControlOffset: WriteInterruptControl(value); break;
             case ControlAOffset: WriteControlA(value); break;
@@ -586,23 +599,24 @@ public sealed class C64Cia
     }
 
     /// <summary>Zapisuje pełny stan wewnętrzny układu.</summary>
-    public C64CiaState CaptureState() => new(
-        C64CiaState.CurrentVersion, _systemClock, _portA, _portB, _dataDirectionA, _dataDirectionB,
+    public Cia6526State CaptureState() => new(
+        Cia6526State.CurrentVersion, _systemClock, _portA, _portB, _dataDirectionA, _dataDirectionB,
         _timerACounter, _timerALatch, _timerBCounter, _timerBLatch,
-        _timeOfDayTenths, _timeOfDaySeconds, _timeOfDayMinutes, _timeOfDayHours,
-        _timeOfDayAlarmTenths, _timeOfDayAlarmSeconds, _timeOfDayAlarmMinutes, _timeOfDayAlarmHours,
+        _tod[0], _tod[1], _tod[2], _tod[3],
+        _alarm[0], _alarm[1], _alarm[2], _alarm[3],
         _serialData, _interruptLatch, _interruptMask, _controlA, _controlB, _portAInput, _portBInput,
-        _cntPinHigh, _flagPinHigh, _timeOfDayPulses, _todLatched, _todLatchTenths, _todLatchSeconds, _todLatchMinutes,
+        _cntPinHigh, _flagPinHigh, _timeOfDayPulses, _todLatched, _todReadLatch[0], _todReadLatch[1], _todReadLatch[2],
         _pcPulseRemaining, _spPinHigh, _spOutputLevel, _serialShift, _serialBitsIn, _serialBitsLeft,
         _serialHalfPhase, _serialActive, _serialBuffered, _serialBuffer, _timerAOutput, _timerBOutput,
-        _timerAPulseRemaining, _timerBPulseRemaining, _timeOfDayCounter, _tick);
+        _timerAPulseRemaining, _timerBPulseRemaining, _timeOfDayCounter, _tick,
+        _todReadLatch[3], _todStopped, _todExternallyClocked, _cntOutputLevel);
 
     /// <summary>Waliduje stan bez mutowania układu.</summary>
     /// <exception cref="ArgumentException">Stan ma nieznaną wersję, inny zegar systemowy albo wartości spoza zakresu.</exception>
-    public void ValidateState(C64CiaState state)
+    public void ValidateState(Cia6526State state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        if (state.Version != C64CiaState.CurrentVersion)
+        if (state.Version != Cia6526State.CurrentVersion)
             throw new ArgumentException($"Nieobsługiwana wersja stanu CIA: {state.Version}.", nameof(state));
         if (state.SystemClock != _systemClock)
             throw new ArgumentException("Stan CIA pochodzi z innego zegara systemowego.", nameof(state));
@@ -621,7 +635,7 @@ public sealed class C64Cia
     /// z własnych stanów, a nie z reakcji na restore.
     /// </remarks>
     /// <exception cref="ArgumentException">Stan nie przechodzi <see cref="ValidateState"/>; układ pozostaje bez zmian.</exception>
-    public void RestoreState(C64CiaState state)
+    public void RestoreState(Cia6526State state)
     {
         ValidateState(state);
         _portA = state.PortA;
@@ -632,14 +646,8 @@ public sealed class C64Cia
         _timerALatch = state.TimerALatch;
         _timerBCounter = state.TimerBCounter;
         _timerBLatch = state.TimerBLatch;
-        _timeOfDayTenths = state.TimeOfDayTenths;
-        _timeOfDaySeconds = state.TimeOfDaySeconds;
-        _timeOfDayMinutes = state.TimeOfDayMinutes;
-        _timeOfDayHours = state.TimeOfDayHours;
-        _timeOfDayAlarmTenths = state.TimeOfDayAlarmTenths;
-        _timeOfDayAlarmSeconds = state.TimeOfDayAlarmSeconds;
-        _timeOfDayAlarmMinutes = state.TimeOfDayAlarmMinutes;
-        _timeOfDayAlarmHours = state.TimeOfDayAlarmHours;
+        (_tod[0], _tod[1], _tod[2], _tod[3]) = (state.TimeOfDayTenths, state.TimeOfDaySeconds, state.TimeOfDayMinutes, state.TimeOfDayHours);
+        (_alarm[0], _alarm[1], _alarm[2], _alarm[3]) = (state.TimeOfDayAlarmTenths, state.TimeOfDayAlarmSeconds, state.TimeOfDayAlarmMinutes, state.TimeOfDayAlarmHours);
         _serialData = state.SerialData;
         _interruptLatch = state.InterruptLatch;
         _interruptMask = state.InterruptMask;
@@ -651,9 +659,10 @@ public sealed class C64Cia
         _flagPinHigh = state.FlagPinHigh;
         _timeOfDayPulses = state.TimeOfDayPulses;
         _todLatched = state.TimeOfDayLatched;
-        _todLatchTenths = state.TimeOfDayLatchTenths;
-        _todLatchSeconds = state.TimeOfDayLatchSeconds;
-        _todLatchMinutes = state.TimeOfDayLatchMinutes;
+        (_todReadLatch[0], _todReadLatch[1], _todReadLatch[2], _todReadLatch[3]) = (state.TimeOfDayLatchTenths, state.TimeOfDayLatchSeconds, state.TimeOfDayLatchMinutes, state.TimeOfDayLatchHours);
+        _todStopped = state.TimeOfDayStopped;
+        _todExternallyClocked = state.TimeOfDayExternallyClocked;
+        _cntOutputLevel = state.CntOutputLevel;
         _pcPulseRemaining = state.PcPulseRemaining;
         _spPinHigh = state.SpPinHigh;
         _spOutputLevel = state.SpOutputLevel;
@@ -681,8 +690,8 @@ public sealed class C64Cia
         _portA = _portB = _dataDirectionA = _dataDirectionB = 0;
         _timerACounter = _timerALatch = 0xFFFF;
         _timerBCounter = _timerBLatch = 0xFFFF;
-        _timeOfDayTenths = _timeOfDaySeconds = _timeOfDayMinutes = _timeOfDayHours = 0;
-        _timeOfDayAlarmTenths = _timeOfDayAlarmSeconds = _timeOfDayAlarmMinutes = _timeOfDayAlarmHours = 0;
+        Array.Clear(_tod); Array.Clear(_alarm); Array.Clear(_todReadLatch);
+        _todStopped = _todExternallyClocked = false;
         _serialData = 0;
         _interruptLatch = 0;
         _interruptMask = 0;
@@ -692,12 +701,13 @@ public sealed class C64Cia
         _cntPinHigh = _flagPinHigh = true;
         _timeOfDayPulses = 0;
         _todLatched = false;
-        _todLatchTenths = _todLatchSeconds = _todLatchMinutes = 0;
         _timerAOutput = _timerBOutput = false;
         _timerAPulseRemaining = _timerBPulseRemaining = 0;
         _pcPulseRemaining = 0;
         _spPinHigh = true;
+        bool serialOutputWasHigh = _spOutputLevel, cntOutputWasHigh = _cntOutputLevel;
         _spOutputLevel = false;
+        _cntOutputLevel = false;
         _serialShift = 0;
         _serialBitsIn = 0;
         _serialBitsLeft = 0;
@@ -707,6 +717,8 @@ public sealed class C64Cia
         _serialBuffer = 0;
         _timeOfDayCounter = 0;
         _tick = 0;
+        if (serialOutputWasHigh) SerialOutputChanged?.Invoke(false);
+        if (cntOutputWasHigh) CntOutputChanged?.Invoke(false);
         NotifyIrqLineChanged(before);
         NotifyPortPinsChanged(pinsA, pinsB);
     }
@@ -771,6 +783,9 @@ public sealed class C64Cia
     private byte ReadPortA()
     {
         ResolveInputs(out byte portAInput, out _);
+        // 8520: the Amiga passes only what the outside world drives, so output bits read back from the register.
+        if (Is8520)
+            return (byte)((_portA & _dataDirectionA) | (portAInput & ~_dataDirectionA));
         return (byte)(PortAPins & portAInput);
     }
 
@@ -783,6 +798,14 @@ public sealed class C64Cia
     private byte ReadPortB()
     {
         BeforeReadPortB?.Invoke();
+        byte value = PeekPortB();
+        PulsePcOutput();
+        return value;
+    }
+
+    /// <summary>Poziomy pinów portu B tak, jak widzi je CPU, bez synchronizacji klawiatury i bez impulsu /PC.</summary>
+    private byte PeekPortB()
+    {
         ResolveInputs(out _, out byte portBInput);
         // Wyjście timera na PB6/PB7 napędza pin zamiast rejestru, więc nakładamy je na piny PRZED połączeniem
         // z wejściem zewnętrznym: zewnętrzne ściągnięcie linii wygrywa także z wyjściem timera.
@@ -791,10 +814,12 @@ public sealed class C64Cia
             pins = _timerAOutput ? (byte)(pins | 0x40) : (byte)(pins & ~0x40);
         if (TimerBOutputOnPortB)
             pins = _timerBOutput ? (byte)(pins | 0x80) : (byte)(pins & ~0x80);
-        byte value = (byte)(pins & portBInput);
-        PulsePcOutput();
-        return value;
+        if (Is8520)
+            return (byte)((pins & _dataDirectionB) | (portBInput & ~_dataDirectionB & ~PortBTimerMask) | (pins & PortBTimerMask));
+        return (byte)(pins & portBInput);
     }
+
+    private byte PortBTimerMask => (byte)((TimerAOutputOnPortB ? 0x40 : 0) | (TimerBOutputOnPortB ? 0x80 : 0));
 
     /// <summary>Wylicza efektywne wejścia portów: ręczne wejście bazowe AND wyniki wszystkich źródeł.</summary>
     /// <param name="portAInput">Efektywne wejścia portu A.</param>
@@ -844,7 +869,7 @@ public sealed class C64Cia
             _serialBitsIn = 0;
             _serialData = _serialShift;
             _serialShift = 0;
-            _interruptLatch |= (byte)C64CiaIrqFlags.SerialData;
+            _interruptLatch |= (byte)Cia6526IrqFlags.SerialData;
         }
     }
 
@@ -876,7 +901,7 @@ public sealed class C64Cia
         _serialBitsLeft = 8;
         _serialHalfPhase = false;
         _serialActive = true;
-        _spOutputLevel = (_serialShift & 0x80) != 0;
+        SetSerialOutput((_serialShift & 0x80) != 0);
     }
 
     /// <summary>Wysuwa bity w połowie tempa underflow timera A.</summary>
@@ -893,24 +918,28 @@ public sealed class C64Cia
         if (!_serialHalfPhase)
         {
             _serialHalfPhase = true;
+            _cntOutputLevel = true;
+            CntOutputChanged?.Invoke(true);
             return;
         }
 
         _serialHalfPhase = false;
+        _cntOutputLevel = false;
+        CntOutputChanged?.Invoke(false);
         _serialShift = (byte)(_serialShift << 1);
         if (--_serialBitsLeft > 0)
         {
-            _spOutputLevel = (_serialShift & 0x80) != 0;
+            SetSerialOutput((_serialShift & 0x80) != 0);
             return;
         }
 
-        _interruptLatch |= (byte)C64CiaIrqFlags.SerialData;
+        _interruptLatch |= (byte)Cia6526IrqFlags.SerialData;
         if (_serialBuffered)
         {
             _serialBuffered = false;
             _serialShift = _serialBuffer;
             _serialBitsLeft = 8;
-            _spOutputLevel = (_serialShift & 0x80) != 0;
+            SetSerialOutput((_serialShift & 0x80) != 0);
         }
         else
         {
@@ -918,26 +947,12 @@ public sealed class C64Cia
         }
     }
 
-    /// <summary>Odczytuje godziny TOD i mrozi pozostałe rejestry.</summary>
-    /// <remarks>
-    /// Datasheet: odczyt godzin zatrzaskuje pozostałe rejestry, licznik biegnie
-    /// dalej, a odczyt dziesiątych odblokowuje zatrzask.
-    /// </remarks>
-    private byte ReadTimeOfDayHours()
+    private void SetSerialOutput(bool high)
     {
-        _todLatchTenths = _timeOfDayTenths;
-        _todLatchSeconds = _timeOfDaySeconds;
-        _todLatchMinutes = _timeOfDayMinutes;
-        _todLatched = true;
-        return _timeOfDayHours;
-    }
-
-    /// <summary>Odczytuje dziesiąte TOD i odblokowuje zatrzask.</summary>
-    private byte ReadTimeOfDayTenths()
-    {
-        byte value = _todLatched ? _todLatchTenths : _timeOfDayTenths;
-        _todLatched = false;
-        return value;
+        if (_spOutputLevel == high)
+            return;
+        _spOutputLevel = high;
+        SerialOutputChanged?.Invoke(high);
     }
 
     private byte ReadInterruptControl()
@@ -965,7 +980,9 @@ public sealed class C64Cia
     private void WriteControlA(byte value)
     {
         bool wasEnabled = TimerAEnabled;
-        _controlA = value;
+        // Odwrócenie kierunku SDR zaczyna liczenie bitów od nowa: tak Amiga synchronizuje się z klawiaturą (tylko 8520).
+        if (Is8520 && ((value ^ _controlA) & 0x40) != 0) { _serialBitsIn = 0; _serialShift = 0; }
+        _controlA = (byte)(value & ~0x10); // bit 4 to strobe ładowania, nie jest przechowywany
         if ((value & 0x10) != 0)
             _timerACounter = _timerALatch;
         if (TimerAEnabled && !wasEnabled && TimerATogglesOutput)
@@ -975,7 +992,7 @@ public sealed class C64Cia
     private void WriteControlB(byte value)
     {
         bool wasEnabled = TimerBEnabled;
-        _controlB = value;
+        _controlB = (byte)(value & ~0x10);
         if ((value & 0x10) != 0)
             _timerBCounter = _timerBLatch;
         if (TimerBEnabled && !wasEnabled && TimerBTogglesOutput)
@@ -1017,7 +1034,7 @@ public sealed class C64Cia
 
     private void UnderflowTimerA()
     {
-        _interruptLatch |= (byte)C64CiaIrqFlags.TimerA;
+        _interruptLatch |= (byte)Cia6526IrqFlags.TimerA;
         _timerACounter = _timerALatch;
         DriveTimerAOutput();
         if (SerialPortOutput)
@@ -1030,7 +1047,7 @@ public sealed class C64Cia
 
     private void UnderflowTimerB()
     {
-        _interruptLatch |= (byte)C64CiaIrqFlags.TimerB;
+        _interruptLatch |= (byte)Cia6526IrqFlags.TimerB;
         _timerBCounter = _timerBLatch;
         DriveTimerBOutput();
         if (TimerBOneShot)
@@ -1059,69 +1076,246 @@ public sealed class C64Cia
         }
     }
 
-    /// <summary>Podaje zbocze pinu TOD; jedno zbocze to jeden impuls zegara.</summary>
+    /// <summary>Podaje poziom pinu TOD; zbocze narastające to jeden impuls zegara. Od tej chwili układ nie liczy czasu sam.</summary>
     /// <remarks>
-    /// Datasheet: The clock requires an external 60Hz or 50Hz TTL level input on the
-    /// TOD pin for accurate time-keeping. W C64 pin jest podłączony do sieci, więc
-    /// wołający generuje impulsy w tempie 50/60 Hz, a układ tylko je liczy.
-    /// Dziesięć impulsów to jedna dziesiąta sekundy.
+    /// Datasheet: the clock requires an external 60 Hz or 50 Hz TTL input on the TOD pin. Bit CRA7 wybiera dzielnik:
+    /// 5 impulsów na dziesiątą sekundy przy 50 Hz, 6 przy 60 Hz. Bez wywołania tej metody ani <see cref="AdvanceTodPulses"/>
+    /// impulsy wytwarza <see cref="Tick"/> z częstotliwości sieci regionu (jak w C64).
     /// </remarks>
-    public void PulseTimeOfDay()
+    public void SetTod(bool high)
     {
-        bool before = IrqAsserted;
-        if (++_timeOfDayPulses >= 10)
-        {
-            _timeOfDayPulses = 0;
-            AdvanceTimeOfDay();
-        }
+        bool rising = high && !_todPinHigh;
+        _todPinHigh = high;
+        if (rising)
+            AdvanceTodPulses(1);
+        else
+            _todExternallyClocked = true;
+    }
 
+    /// <summary>Podaje <paramref name="pulses"/> impulsów na pin TOD naraz (np. impuls synchronizacji ekranu Amigi).</summary>
+    public void AdvanceTodPulses(long pulses)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(pulses);
+        bool before = IrqAsserted;
+        _todExternallyClocked = true;
+        ApplyTodPulses(pulses);
         NotifyIrqLineChanged(before);
     }
 
+    private bool _todPinHigh;
+
+    private void ApplyTodPulses(long pulses)
+    {
+        if (_todStopped || pulses == 0)
+            return;
+        if (Is8520)
+        {
+            AdvanceTodCounter(pulses);
+            return;
+        }
+
+        int pulsesPerTenth = TimeOfDay50Hz ? 5 : 6;
+        long tenths = pulses / pulsesPerTenth;
+        int inputRemainder = _timeOfDayPulses + (int)(pulses % pulsesPerTenth);
+        tenths += inputRemainder / pulsesPerTenth;
+        _timeOfDayPulses = inputRemainder % pulsesPerTenth;
+        AdvanceTodTicks(tenths);
+    }
+
+    // perf-reviewed 2026-12-10: one add and one compare per cycle, no division; exact (no drift) because the mains rate
+    // is accumulated against the clock rate instead of a truncated clock/Hz divisor.
     private void UpdateTimeOfDay()
     {
-        _timeOfDayCounter++;
-        if (_timeOfDayCounter >= TimeOfDayTicksPerPulse)
-        {
-            _timeOfDayCounter = 0;
-            PulseTimeOfDay();
-        }
+        if (Is8520 || _todExternallyClocked)
+            return;
+        _timeOfDayCounter += _mainsHz;
+        if (_timeOfDayCounter < _clockHz)
+            return;
+        _timeOfDayCounter -= _clockHz;
+        ApplyTodPulses(1);
     }
 
-    private void AdvanceTimeOfDay()
+    private byte ReadTod(int index)
     {
-        CheckTimeOfDayAlarm();
-        _timeOfDayTenths = BcdAdd(_timeOfDayTenths, 1, 99);
-        if (_timeOfDayTenths == 0)
+        if (Is8520 && index == 3)
+            return 0xFF; // brak czwartego rejestru
+        if (index == (Is8520 ? 2 : 3) && !_todLatched)
         {
-            _timeOfDaySeconds = BcdAdd(_timeOfDaySeconds, 1, 59);
-            if (_timeOfDaySeconds == 0)
-            {
-                _timeOfDayMinutes = BcdAdd(_timeOfDayMinutes, 1, 59);
-                if (_timeOfDayMinutes == 0)
-                    _timeOfDayHours = BcdAdd(_timeOfDayHours, 1, 23);
-            }
+            Array.Copy(_tod, _todReadLatch, 4);
+            _todLatched = true;
         }
+
+        byte value = _todLatched ? _todReadLatch[index] : _tod[index];
+        if (index == 0)
+            _todLatched = false;
+        return value;
     }
 
-    private void CheckTimeOfDayAlarm()
+    private void WriteTod(int index, byte value)
     {
-        if ((_timeOfDayAlarmHours & 0x80) != 0 &&
-            _timeOfDayTenths == _timeOfDayAlarmTenths &&
-            _timeOfDaySeconds == _timeOfDayAlarmSeconds &&
-            _timeOfDayMinutes == _timeOfDayAlarmMinutes &&
-            _timeOfDayHours == (_timeOfDayAlarmHours & 0x7F))
+        if (Is8520 && index == 3)
+            return;
+        byte[] target = (_controlB & 0x80) != 0 ? _alarm : _tod;
+        if (target == _tod && (Is8520 ? index != 0 : index == 3))
+            _todStopped = true;
+        target[index] = value;
+        if (target == _tod && index == 0)
+            _todStopped = false;
+    }
+
+    private void AdvanceTodCounter(long pulses)
+    {
+        uint now = Pack(_tod);
+        uint untilAlarm = (Pack(_alarm) - now) & 0xFFFFFF;
+        if (pulses >= (untilAlarm == 0 ? 0x1000000 : untilAlarm))
+            _interruptLatch |= (byte)Cia6526IrqFlags.TimeOfDayAlarm;
+        Unpack((uint)(now + pulses) & 0xFFFFFF, _tod);
+    }
+
+    private static uint Pack(ReadOnlySpan<byte> bytes) => (uint)(bytes[0] | (bytes[1] << 8) | (bytes[2] << 16) | (bytes[3] << 24));
+
+    private static void Unpack(uint value, Span<byte> bytes)
+    {
+        for (int i = 0; i < 4; i++)
+            bytes[i] = (byte)(value >> (8 * i));
+    }
+
+    private void AdvanceTodTicks(long tenths)
+    {
+        if (tenths <= 10_000)
         {
-            _interruptLatch |= (byte)C64CiaIrqFlags.TimeOfDayAlarm;
+            while (tenths-- > 0)
+                AdvanceTodTenth();
+            return;
         }
+
+        while (tenths > 0 && !IsTodValid()) { AdvanceTodTenth(); tenths--; }
+        if (tenths > 0)
+            AdvanceTodTenths(tenths);
     }
 
-    private static byte BcdAdd(byte bcd, int add, int max)
+    private void AdvanceTodTenth()
     {
-        int value = (bcd & 0x0F) + ((bcd >> 4) * 10) + add;
-        if (value > max)
-            value = 0;
-
-        return (byte)(((value / 10) << 4) | (value % 10));
+        _tod[0] = BcdIncrement(_tod[0], 9, out bool carry);
+        if (carry) _tod[1] = BcdIncrement(_tod[1], 59, out carry);
+        if (carry) _tod[2] = BcdIncrement(_tod[2], 59, out carry);
+        if (carry) _tod[3] = IncrementTodHour(_tod[3]);
+        if (_tod.AsSpan().SequenceEqual(_alarm))
+            _interruptLatch |= (byte)Cia6526IrqFlags.TimeOfDayAlarm;
     }
+
+    private void AdvanceTodTenths(long tenths)
+    {
+        const long tenthsPerDay = 24 * 60 * 60 * 10;
+        long current = GetTodTenths(_tod);
+        long tenthsToHourChange = 36_000 - (current % 36_000);
+        bool preserveUnsetHour = (_tod[3] & 0x7F) == 0 && tenths < tenthsToHourChange;
+        if (TryGetTodTenths(_alarm, allowZeroHour: false, out long alarm))
+        {
+            long untilAlarm = (alarm - current + tenthsPerDay) % tenthsPerDay;
+            if (untilAlarm == 0) untilAlarm = tenthsPerDay;
+            if (tenths >= untilAlarm)
+                _interruptLatch |= (byte)Cia6526IrqFlags.TimeOfDayAlarm;
+        }
+
+        long value = (current + tenths % tenthsPerDay) % tenthsPerDay;
+        int hour24 = (int)(value / 36_000);
+        int hour12 = hour24 % 12;
+        if (hour12 == 0) hour12 = 12;
+        _tod[0] = ToBcd((int)(value % 10));
+        _tod[1] = ToBcd((int)(value / 10 % 60));
+        _tod[2] = ToBcd((int)(value / 600 % 60));
+        _tod[3] = preserveUnsetHour
+            ? (byte)(_tod[3] & 0x80)
+            : (byte)(ToBcd(hour12) | (hour24 >= 12 ? 0x80 : 0));
+    }
+
+    private bool IsTodValid() => TryGetTodTenths(_tod, allowZeroHour: true, out _);
+
+    private static long GetTodTenths(ReadOnlySpan<byte> time)
+    {
+        TryGetTodTenths(time, allowZeroHour: true, out long tenths);
+        return tenths;
+    }
+
+    private static bool TryGetTodTenths(ReadOnlySpan<byte> time, bool allowZeroHour, out long tenths)
+    {
+        tenths = 0;
+        if (!TryGetBcd(time[0], 9, out int tenth)
+            || !TryGetBcd(time[1], 59, out int second)
+            || !TryGetBcd(time[2], 59, out int minute)
+            || !TryGetBcd((byte)(time[3] & 0x7F), 12, out int hour)
+            || (!allowZeroHour && hour == 0))
+            return false;
+
+        int hour24 = (hour % 12) + ((time[3] & 0x80) != 0 ? 12 : 0);
+        tenths = (((hour24 * 60L + minute) * 60 + second) * 10) + tenth;
+        return true;
+    }
+
+    private static bool TryGetBcd(byte value, int maximum, out int result)
+    {
+        int high = (value >> 4) & 0x0F;
+        int low = value & 0x0F;
+        result = high * 10 + low;
+        return high <= 9 && low <= 9 && result <= maximum;
+    }
+
+    private static byte ToBcd(int value) => (byte)(((value / 10) << 4) | (value % 10));
+
+    private static byte IncrementTodHour(byte value)
+    {
+        int hour = ((value & 0x70) >> 4) * 10 + (value & 0x0F);
+        bool isPm = (value & 0x80) != 0;
+        if (hour == 11)
+        {
+            hour = 12;
+            isPm = !isPm;
+        }
+        else if (hour == 12 || hour == 0 || hour > 12)
+        {
+            hour = 1;
+        }
+        else
+        {
+            hour++;
+        }
+
+        return (byte)(((hour / 10) << 4) | (hour % 10) | (isPm ? 0x80 : 0));
+    }
+
+    private static byte BcdIncrement(byte value, int maximum, out bool carry)
+    {
+        int binary = (value >> 4) * 10 + (value & 0x0F) + 1;
+        if (binary > maximum)
+        {
+            carry = true;
+            return 0;
+        }
+
+        carry = false;
+        return (byte)(((binary / 10) << 4) | (binary % 10));
+    }
+
+    /// <summary>Odczyt rejestru bez skutków ubocznych (ICR nie kasuje flag, odczyt TOD nie zatrzaskuje zegara): do podglądu w UI i dem.</summary>
+    public byte Peek(ushort offset) => (offset & 0x0F) switch
+    {
+        PortBOffset => PeekPortB(),
+        >= TimeOfDayTenthsOffset and <= TimeOfDayHoursOffset => _todLatched ? _todReadLatch[(offset & 0x0F) - TimeOfDayTenthsOffset] : _tod[(offset & 0x0F) - TimeOfDayTenthsOffset],
+        InterruptControlOffset => (byte)(_interruptLatch | (IrqAsserted ? 0x80 : 0)),
+        _ => Read((ushort)(offset & 0x0F)),
+    };
+
+    /// <summary>Taktuje układ o <paramref name="cycles"/> taktów (<see cref="Tick"/> po kolei, więc zdarzenia idą w tej samej kolejności).</summary>
+    // perf-todo: pętla po Tick(); gdy Amiga lub odtwarzacz SID okażą się wolne, dodać szybką ścieżkę dla zatrzymanych timerów.
+    public void Advance(long cycles)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(cycles);
+        for (long i = 0; i < cycles; i++)
+            Tick();
+    }
+
+    byte IMemoryMapped.Read(uint offset) => Read((ushort)(offset & 0x0F));
+
+    void IMemoryMapped.Write(uint offset, byte value) => Write((ushort)(offset & 0x0F), value);
 }

@@ -1,5 +1,5 @@
 using WpfApp4.Emu.Abstractions;
-using WpfApp4.Emu.Devices.Cia6526;
+using WpfApp4.Emu.Chips.C64.Cia;
 using System.Globalization;
 
 namespace WpfApp4.Emu.ChipDemos.Demos;
@@ -35,10 +35,10 @@ public sealed class Cia6526TimersDemo : ChipDemo
             null, ["latch"]),
     ];
     protected override void OnReset() { _cia = new(); Configure(); }
-    protected override void OnStep(long cycles) { _cia.Advance(cycles); var irq = _cia.Irq; Trace("IRQ", TraceKind.Digital, ClockHz, irq ? 1 : 0); Trace("PB6", TraceKind.Digital, ClockHz, (_cia.Peek(1) & 0x40) != 0 ? 1 : 0); if (irq && !_lastIrq) Record("IRQ", "underflow timera A"); _lastIrq = irq; }
+    protected override void OnStep(long cycles) { _cia.Advance(cycles); var irq = _cia.IrqAsserted; Trace("IRQ", TraceKind.Digital, ClockHz, irq ? 1 : 0); Trace("PB6", TraceKind.Digital, ClockHz, (_cia.Peek(1) & 0x40) != 0 ? 1 : 0); if (irq && !_lastIrq) Record("IRQ", "underflow timera A"); _lastIrq = irq; }
     protected override void OnParameterChanged(string key, double value) { Configure(); }
     protected override IReadOnlyList<RegisterView> ReadRegisters() => [new("TA",4,_cia.Peek(4)),new("CRA",14,_cia.Peek(14)),new("ICR",13,_cia.Peek(13))];
-    protected override IReadOnlyList<DemoLed> ReadLeds() => [new("IRQ",_cia.Irq,LedColor.Red),new("PB6",(_cia.Peek(1)&0x40)!=0,LedColor.Green)];
+    protected override IReadOnlyList<DemoLed> ReadLeds() => [new("IRQ",_cia.IrqAsserted,LedColor.Red),new("PB6",(_cia.Peek(1)&0x40)!=0,LedColor.Green)];
 
     protected override IEnumerable<DemoCheck> RunChecks(IReadOnlyDictionary<string,double> values, CancellationToken cancellationToken) => RunAllScenarioChecks(values, cancellationToken);
 
@@ -96,17 +96,17 @@ public sealed class Cia6526TimersDemo : ChipDemo
     private static IEnumerable<DemoCheck> CntChecks(CancellationToken cancellationToken)
     {
         // Timer B, CRB b6-5: 01 = zbocza narastające CNT, 10 = underflow timera A, 11 = underflow A tylko przy CNT wysokim.
-        cancellationToken.ThrowIfCancellationRequested(); var cia = new Cia6526(); cia.Write(6,2); cia.Write(7,0); cia.Write(15,0x21);
-        cia.SetCnt(true); cia.SetCnt(false); cia.SetCnt(true); cia.SetCnt(false); var cntAfterTwo=cia.Peek(13)&2; cia.SetCnt(true); var cntAfterThree=cia.Peek(13)&2;
+        cancellationToken.ThrowIfCancellationRequested(); var cia = new Cia6526(); cia.SetCntPin(false); cia.Write(6,2); cia.Write(7,0); cia.Write(15,0x21);
+        cia.SetCntPin(true); cia.SetCntPin(false); cia.SetCntPin(true); cia.SetCntPin(false); var cntAfterTwo=cia.Peek(13)&2; cia.SetCntPin(true); var cntAfterThree=cia.Peek(13)&2;
         yield return DemoCheck.True("Timer B w trybie CNT: underflow po 3. zboczu", cntAfterTwo==0&&cntAfterThree!=0, "ICR bit 1 dopiero po 3 narastających CNT (latch=2)", $"po 2: {cntAfterTwo}, po 3: {cntAfterThree}");
-        cia = new Cia6526(); cia.Write(4,0); cia.Write(5,0); cia.Write(6,1); cia.Write(7,0); cia.Write(15,0x61); cia.Write(14,0x01); cia.Advance(5); var gatedLow=cia.Peek(13)&2; cia.SetCnt(true); cia.Advance(2); var gatedHigh=cia.Peek(13)&2;
+        cia = new Cia6526(); cia.Write(4,0); cia.Write(5,0); cia.Write(6,1); cia.Write(7,0); cia.Write(15,0x61); cia.Write(14,0x01); cia.SetCntPin(false); cia.Advance(5); var gatedLow=cia.Peek(13)&2; cia.SetCntPin(true); cia.Advance(2); var gatedHigh=cia.Peek(13)&2;
         yield return DemoCheck.True("Timer B tryb 3: liczy underflow A tylko przy CNT wysokim", gatedLow==0&&gatedHigh!=0, "5 underflow A przy CNT=0 bez flagi, 2 przy CNT=1 daje flagę", $"CNT=0: {gatedLow}, CNT=1: {gatedHigh}");
     }
 
     private static IEnumerable<DemoCheck> IcrChecks(CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested(); var cia = new Cia6526(); cia.Write(4,1); cia.Write(5,0); cia.Write(13,0x81); cia.Write(14,1); cia.Advance(2); var first=cia.Read(13); yield return DemoCheck.True("Odczyt ICR kasuje flagę i IRQ",(first&0x81)==0x81 && !cia.Irq,"IRQ wyzerowane po odczycie",$"ICR={first:X2}, IRQ={cia.Irq}");
-        cia = new Cia6526(); cia.Write(4,0); cia.Write(5,0); cia.Write(14,1); cia.Advance(1); var maskedFlags=cia.Read(13); yield return DemoCheck.True("Maska ICR wyłącza linię IRQ",(maskedFlags&1)!=0&&!cia.Irq,"flaga ustawiona bez IRQ",$"ICR={maskedFlags:X2}, IRQ={cia.Irq}");
+        cancellationToken.ThrowIfCancellationRequested(); var cia = new Cia6526(); cia.Write(4,1); cia.Write(5,0); cia.Write(13,0x81); cia.Write(14,1); cia.Advance(2); var first=cia.Read(13); yield return DemoCheck.True("Odczyt ICR kasuje flagę i IRQ",(first&0x81)==0x81 && !cia.IrqAsserted,"IRQ wyzerowane po odczycie",$"ICR={first:X2}, IRQ={cia.IrqAsserted}");
+        cia = new Cia6526(); cia.Write(4,0); cia.Write(5,0); cia.Write(14,1); cia.Advance(1); var maskedFlags=cia.Read(13); yield return DemoCheck.True("Maska ICR wyłącza linię IRQ",(maskedFlags&1)!=0&&!cia.IrqAsserted,"flaga ustawiona bez IRQ",$"ICR={maskedFlags:X2}, IRQ={cia.IrqAsserted}");
     }
 
     private void Configure()
@@ -233,13 +233,13 @@ public sealed class Cia6526SerialDemo : ChipDemo
     private static IEnumerable<DemoCheck> InChecks(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested(); var expected=new[]{1,0,1,0,0,1,0,1};
-        var c=new Cia6526(); c.Write(13,0x88); c.Write(12,0); foreach(var bit in expected){c.SetSerialPin(bit!=0);c.SetCnt(true);c.SetCnt(false);} var icr=c.Read(13); yield return DemoCheck.True("Wejście SDR przez CNT/SP",c.Read(12)==0xA5 && (icr&0x88)==0x88,"SDR=A5, IRQ bit 3",$"SDR={c.Read(12):X2}, ICR={icr:X2}");
+        var c=new Cia6526(); c.SetCntPin(false); c.Write(13,0x88); c.Write(12,0); foreach(var bit in expected){c.SetSerialPin(bit!=0);c.SetCntPin(true);c.SetCntPin(false);} var icr=c.Read(13); yield return DemoCheck.True("Wejście SDR przez CNT/SP",c.Read(12)==0xA5 && (icr&0x88)==0x88,"SDR=A5, IRQ bit 3",$"SDR={c.Read(12):X2}, ICR={icr:X2}");
     }
 
     private static IEnumerable<DemoCheck> LinkChecks(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var sender=new Cia6526(); var receiver=new Cia6526(); receiver.Write(13,0x88); sender.SerialOutputChanged+=receiver.SetSerialPin; sender.CntOutputChanged+=receiver.SetCnt; sender.Write(4,0);sender.Write(5,0);sender.Write(14,0x41);
+        var sender=new Cia6526(); var receiver=new Cia6526(); receiver.SetCntPin(false); receiver.SetSerialPin(false); receiver.Write(13,0x88); sender.SerialOutputChanged+=receiver.SetSerialPin; sender.CntOutputChanged+=receiver.SetCntPin; sender.Write(4,0);sender.Write(5,0);sender.Write(14,0x41);
         var payload=Enumerable.Range(0,16).Select(static value=>(byte)(value*17)).ToArray();var received=new List<byte>();
         foreach(var value in payload){sender.Write(12,value);sender.Advance(16);received.Add(receiver.Read(12));sender.Read(13);receiver.Read(13);}
         yield return DemoCheck.True("Łącze dwóch CIA: 16 bajtów",received.SequenceEqual(payload),"16 bajtów bez błędów",$"Odebrano {received.Count(value=>payload.Contains(value))}/16");
@@ -303,7 +303,7 @@ public sealed class Cia6526JoystickDemo : ChipDemo
         }
         yield return DemoCheck.True("Port B jako joystick 1 (DDRB=0): PB[4:0] = ~przyciski", lowB, "32 kombinacje, PRB[4:0] = ~przyciski", $"DDRB={portB.Peek(3):X2}");
 
-        var mixedB = new Cia6526(); mixedB.Write(3, 0x0F); mixedB.Write(1, 0x05); mixedB.PortBInput = 0xF0;
+        var mixedB = new Cia6526(); mixedB.Write(3, 0x0F); mixedB.Write(1, 0x05); mixedB.PortBInput = 0xFF;
         yield return DemoCheck.Equal("DDRB: wyjścia z PRB, wejścia z pinów", (byte)0xF5, mixedB.Peek(1));
     }
 

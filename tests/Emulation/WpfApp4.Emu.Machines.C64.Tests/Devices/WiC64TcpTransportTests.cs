@@ -44,7 +44,7 @@ public sealed class WiC64TcpTransportTests
         listener.Start();
         int portNumber = ((IPEndPoint)listener.LocalEndpoint).Port;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        var cia = new C64Cia();
+        var cia = new Cia6526();
         using var port = new C64CycleUserPortAdapter(cia);
         using var device = new WiC64UserPort(port, tcp: new WiC64TcpTransport(true));
         cia.Write(2, 4);

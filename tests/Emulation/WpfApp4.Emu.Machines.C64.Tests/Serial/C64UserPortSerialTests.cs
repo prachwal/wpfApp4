@@ -13,14 +13,14 @@ public sealed class C64UserPortSerialTests
     {
         public Rig(bool up9600 = false)
         {
-            Cia1 = new C64Cia();
-            Cia2 = new C64Cia();
+            Cia1 = new Cia6526();
+            Cia2 = new Cia6526();
             Port = new C64CycleUserPortAdapter(Cia2);
             Serial = new C64UserPortSerial(Port, Cia1, Cia2, Clock, up9600);
         }
 
-        public C64Cia Cia1 { get; }
-        public C64Cia Cia2 { get; }
+        public Cia6526 Cia1 { get; }
+        public Cia6526 Cia2 { get; }
         public C64CycleUserPortAdapter Port { get; }
         public C64UserPortSerial Serial { get; }
 
