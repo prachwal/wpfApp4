@@ -95,11 +95,7 @@ public sealed class SidVoicesDemo : ChipDemo
         yield return DemoCheck.True("Sync resetuje fazę", syncDifference > 2, "różnica wyjścia > 2%", $"{syncDifference:F1}% próbek różni się od przebiegu bez sync");
         var ringDifference = RingDifferencePercent();
         yield return DemoCheck.True("Ring modulacja", ringDifference > 2, "przebieg różni się o > 2%", $"{ringDifference:F1}% próbek różni się bez ring");
-        foreach (var (name, bits) in CombinedWaveforms)
-        {
-            var (matches, nonZero) = CombinedWaveformMatch(bits);
-            yield return DemoCheck.True($"Łączenie przebiegów: {name} = iloczyn bitowy składowych", matches && nonZero, "wszystkie próbki = AND składowych, wynik ≠ 0", matches ? (nonZero ? "zgodne" : "same zera") : "różnią się");
-        }
+        foreach (var check in CombinedWaveformChecks()) yield return check;
         var voiceThree = NewVoice(1,440,2048,2,false,false);
         voiceThree.Write(14, (byte)(voiceThree.FrequencyForHz(440) & 0xFF)); voiceThree.Write(15, (byte)(voiceThree.FrequencyForHz(440) >> 8)); voiceThree.Write(18,0x21); voiceThree.Advance(100_000);
         yield return DemoCheck.True("OSC3 działa przy 3OFF", voiceThree.Read(0x1B) != 0, "OSC3 ≠ 0", voiceThree.Read(0x1B).ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -124,29 +120,54 @@ public sealed class SidVoicesDemo : ChipDemo
         for (var i = 0; i < 3; i++) WriteVoice(_sid,i,Notes[i],1,2048,0,9,8,9,true,false,false);
     }
 
-    // Model SID łączy przebiegi iloczynem bitowym (AND) składowych; prawdziwy układ daje własne tablice (zob. docs/emulation/chip-inventory.md), więc sprawdzamy tylko tę regułę.
-    private static readonly (string Name, int Bits)[] CombinedWaveforms = [("trójkąt + prostokąt", 0x50), ("piła + prostokąt", 0x60), ("trójkąt + piła", 0x30)];
+    // Przebiegi łączone to tablice (SidCombinedWaveforms), dopasowane do próbek prawdziwych układów (kevtris, Trurl, ltx128, reFX-Mike;
+    // README libsidplayfp/combined-waveforms): zerowe bity selektora ściągają w dół sąsiednie linie, więc 6581 jest tu prawie cichy.
+    private static readonly (string Name, int Bits)[] CombinedWaveforms = [("trójkąt + piła", 0x30), ("trójkąt + prostokąt", 0x50), ("piła + prostokąt", 0x60), ("trójkąt + piła + prostokąt", 0x70)];
 
-    private static (bool Matches, bool NonZero) CombinedWaveformMatch(int waveBits)
+    private static IEnumerable<DemoCheck> CombinedWaveformChecks()
+    {
+        var stats6581 = CombinedWaveforms.Select(item => CombinedWaveformStats(SidModel.Mos6581, item.Bits)).ToArray();
+        var stats8580 = CombinedWaveforms.Select(item => CombinedWaveformStats(SidModel.Mos8580, item.Bits)).ToArray();
+
+        // Zmierzone na 21 egzemplarzach 6581: trójkąt+piła 94,9% zer (górne 8 bitów, 3888/4096), piła+prostokąt 94,9%, wszystkie trzy 99,7%.
+        yield return DemoCheck.True("6581: trójkąt + piła jest prawie cichy", stats6581[0].ZeroFraction > 0.85, "> 85% próbek = 0", $"{stats6581[0].ZeroFraction:P0}");
+        yield return DemoCheck.True("6581: piła + prostokąt jest prawie cichy", stats6581[2].ZeroFraction > 0.85, "> 85% próbek = 0", $"{stats6581[2].ZeroFraction:P0}");
+        yield return DemoCheck.True("6581: trójkąt + piła + prostokąt jest niemal cichy", stats6581[3].ZeroFraction > 0.95, "> 95% próbek = 0", $"{stats6581[3].ZeroFraction:P0}");
+        // Prostokąt z trójkątem lub piłą nigdy nie ustawia bitu, który iloczyn bitowy składowych zeruje (0 bitów poza AND w próbkach obu układów).
+        yield return DemoCheck.True("Prostokąt + trójkąt: wynik ⊆ iloczyn bitowy", stats6581[1].WithinAnd && stats8580[1].WithinAnd, "brak bitów poza AND", stats6581[1].WithinAnd && stats8580[1].WithinAnd ? "zgodne" : "bity poza AND");
+        yield return DemoCheck.True("Prostokąt + piła: wynik ⊆ iloczyn bitowy", stats6581[2].WithinAnd && stats8580[2].WithinAnd, "brak bitów poza AND", stats6581[2].WithinAnd && stats8580[2].WithinAnd ? "zgodne" : "bity poza AND");
+        // 8580 ma słabsze ściąganie bitów: więcej jedynek niż 6581 w każdej kombinacji.
+        for (var index = 0; index < CombinedWaveforms.Length; index++)
+            yield return DemoCheck.True($"8580 ma więcej jedynek niż 6581: {CombinedWaveforms[index].Name}", stats8580[index].MeanOnes > stats6581[index].MeanOnes,
+                "średnia liczba jedynek 8580 > 6581", $"{stats8580[index].MeanOnes:F2} vs {stats6581[index].MeanOnes:F2}");
+        // Bramka prostokąta jest iloczynem: przy szerokości 0 prostokąt jest zawsze niski i wynik to 0.
+        yield return DemoCheck.Equal("Prostokąt + trójkąt przy szerokości 0: zero", 0, CombinedWaveformStats(SidModel.Mos6581, 0x50, pulseWidth: 0).MaxValue);
+    }
+
+    private static (double ZeroFraction, double MeanOnes, bool WithinAnd, int MaxValue) CombinedWaveformStats(SidModel model, int waveBits, int pulseWidth = 0xFFF)
     {
         Mos6581Sid Voice(int bits)
         {
-            var sid = new Mos6581Sid(); var frequency = sid.FrequencyForHz(440);
-            sid.Write(0, (byte)frequency); sid.Write(1, (byte)(frequency >> 8)); sid.Write(2, 0x00); sid.Write(3, 0x08); sid.Write(4, (byte)bits);
+            // Rejestr 0x1337 daje krok 4919 na cykl: 20 000 cykli to ok. 6 pełnych okresów akumulatora, więc próbki obejmują cały zakres.
+            var sid = new Mos6581Sid(model);
+            sid.Write(0, 0x37); sid.Write(1, 0x13); sid.Write(2, (byte)pulseWidth); sid.Write(3, (byte)(pulseWidth >> 8)); sid.Write(4, (byte)bits);
             return sid;
         }
         var combined = Voice(waveBits);
         var parts = new List<Mos6581Sid>();
         foreach (var bit in new[] { 0x10, 0x20, 0x40 }) if ((waveBits & bit) != 0) parts.Add(Voice(bit));
-        var matches = true; var nonZero = false;
-        for (var cycle = 0; cycle < 20_000; cycle++)
+        var zeros = 0; var ones = 0L; var within = true; var max = 0; var count = 20_000;
+        for (var cycle = 0; cycle < count; cycle++)
         {
             combined.Tick(); var expected = 0xFFF;
             foreach (var part in parts) { part.Tick(); expected &= part.RawOscillator(0); }
-            if (combined.RawOscillator(0) != expected) matches = false;
-            if (expected != 0) nonZero = true;
+            var value = combined.RawOscillator(0);
+            if ((value >> 4) == 0) zeros++;
+            ones += System.Numerics.BitOperations.PopCount((uint)(value >> 4));
+            if ((value & ~expected & 0xFF0) != 0) within = false;
+            max = Math.Max(max, value);
         }
-        return (matches, nonZero);
+        return ((double)zeros / count, (double)ones / count, within, max);
     }
 
     private static double MeasureFrequency(int wave, double hz, bool sync = false, bool ring = false) => FrequencyFromPcm(Measure(wave,hz,2048,0,sync,ring));

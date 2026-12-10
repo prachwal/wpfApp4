@@ -322,6 +322,13 @@ public sealed class Mos6581Sid : IMemoryMapped, IAudioStreamSource
         var triangle = (ushort)(((msb != 0 ? ~accumulator : accumulator) >> 11) & 0xFFF);
         var saw = (ushort)((accumulator >> 12) & 0xFFF);
         var pulse = (ushort)((accumulator >> 12) < pulseWidth ? 0xFFF : 0);
+        var selector = waveform & 7;
+        if ((waveform & 8) == 0 && SidCombinedWaveforms.Applies(selector))
+        {
+            // Przebiegi łączone: tablice zmierzone/dopasowane do prawdziwych układów (SidCombinedWaveforms), nie czysty AND.
+            if ((selector & 4) != 0 && pulse == 0) return 0;
+            return SidCombinedWaveforms.Lookup(Model, selector, saw, (int)msb);
+        }
         var noise = NoiseOutput(_lfsr[voice]);
         ushort result = 0xFFF;
         if ((waveform & 1) != 0) result &= triangle;
