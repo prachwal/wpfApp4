@@ -14,6 +14,11 @@ public sealed class AtariAnticDemo : ChipDemo
         [new DemoChoice(0, "NTSC"), new DemoChoice(1, "PAL")]);
     private static readonly DemoParameter WidthParameter = new("width", "Szerokość playfieldu", DemoParameterKind.Choice, 2, 1, 3, Choices:
         [new DemoChoice(1, "Wąski"), new DemoChoice(2, "Normalny"), new DemoChoice(3, "Szeroki")]);
+    private static readonly DemoParameter HScrolParameter = new("hscrol", "HSCROL (przewijanie poziome)", DemoParameterKind.Number, 0, 0, 15);
+    private static readonly DemoParameter VScrolParameter = new("vscrol", "VSCROL (przewijanie pionowe)", DemoParameterKind.Number, 0, 0, 15);
+    private static readonly DemoParameter ChactlParameter = new("chactl", "CHACTL (znaki z bitem 7)", DemoParameterKind.Choice, 0, 0, 7, Choices:
+        [new DemoChoice(0, "zwykłe"), new DemoChoice(1, "puste"), new DemoChoice(2, "odwrócone"), new DemoChoice(4, "odbicie pionowe")]);
+    private static readonly DemoParameter DliParameter = new("dli", "DLI w połowie ekranu (zmiana tła)", DemoParameterKind.Toggle, 0, 0, 1);
     private readonly byte[] _memory = new byte[65536];
     private AtariGtia _gtia = new();
     private AtariAntic _antic;
@@ -26,11 +31,24 @@ public sealed class AtariAnticDemo : ChipDemo
     public override string Title => "Atari 800 — ANTIC: tryby obrazu";
     public override string Description => "Pokazuje 14 trybów listy wyświetlania ANTIC w standardzie PAL lub NTSC; ramka powstaje przez DMA znaków lub bitmapy.";
     public override long ClockHz => IsPal ? AtariPokey.PalClockHz : AtariPokey.NtscClockHz;
-    public override IReadOnlyList<DemoParameter> Parameters => [ModeParameter, StandardParameter, WidthParameter];
+    public override IReadOnlyList<DemoParameter> Parameters => [ModeParameter, StandardParameter, WidthParameter, HScrolParameter, VScrolParameter, ChactlParameter, DliParameter];
+
+    public override IReadOnlyList<ChipScenario> Scenarios =>
+    [
+        new("modes", "Tryby, standard i szerokość", "Raster, długość linii i liczba linii NTSC/PAL oraz wykrywanie standardu przez GTIA.", null, ["mode", "standard", "width"]),
+        new("hscrol", "Przewijanie poziome HSCROL", "Bit $10 w liście wyświetlania włącza HSCROL: obraz przesuwa się w prawo o 2 piksele na takt koloru, a ANTIC pobiera szerszy wiersz.",
+            new Dictionary<string, double> { ["hscrol"] = 2 }, ["hscrol"]),
+        new("vscrol", "Przewijanie pionowe VSCROL", "Bit $20 włącza VSCROL: pierwsza linia przewijanego obszaru zaczyna się od wiersza VSCROL, a ostatnia kończy po tym wierszu.",
+            new Dictionary<string, double> { ["vscrol"] = 3 }, ["vscrol"]),
+        new("chactl", "CHACTL — inwersja i odbicie znaków", "Bit 0 blankuje znaki z bitem 7, bit 1 je odwraca, bit 2 odbija obraz znaku w pionie.",
+            new Dictionary<string, double> { ["mode"] = 2, ["chactl"] = 2 }, ["mode", "chactl"]),
+        new("dli", "Przerwanie DLI i WSYNC", "Bit $80 w liście wyświetlania ustawia NMIST b7, a przy NMIEN b7 aktywuje NMI; WSYNC wstrzymuje procesor do końca linii.",
+            new Dictionary<string, double> { ["dli"] = 1 }, ["dli"]),
+    ];
     public override DemoCapabilities Capabilities => DemoCapabilities.Registers | DemoCapabilities.Events | DemoCapabilities.Frame;
 
     protected override void OnReset() => ConfigureFrame();
-    protected override void OnParameterChanged(string key, double value) { if (key is "mode" or "standard" or "width") ConfigureFrame(); }
+    protected override void OnParameterChanged(string key, double value) { if (key is "mode" or "standard" or "width" or "hscrol" or "vscrol" or "chactl" or "dli") ConfigureFrame(); }
     protected override void OnStep(long cycles) => _antic.Advance(cycles);
     protected override DemoFrame? ReadFrame()
     {
@@ -45,9 +63,24 @@ public sealed class AtariAnticDemo : ChipDemo
         return new(AtariGtia.Width, AtariGtia.Height, _gtia.Frame.ToArray(), _version, IsPal ? 1.04 : 0.857, resolution)
         { ResolutionUnit = mode < 8 ? "znaków" : "px" };
     }
-    protected override IEnumerable<DemoCheck> RunChecks(IReadOnlyDictionary<string, double> values, CancellationToken cancellationToken)
+    protected override IEnumerable<DemoCheck> RunChecks(IReadOnlyDictionary<string, double> values, CancellationToken cancellationToken) => RunAllScenarioChecks(values, cancellationToken);
+
+    protected override IEnumerable<DemoCheck> RunScenarioChecks(string scenarioId, IReadOnlyDictionary<string, double> values, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        return scenarioId switch
+        {
+            "modes" => ModeChecks(values),
+            "hscrol" => AtariAnticScenes.HScrollChecks(),
+            "vscrol" => AtariAnticScenes.VScrollChecks(),
+            "chactl" => AtariAnticScenes.CharacterControlChecks(),
+            "dli" => AtariAnticScenes.DliChecks(),
+            _ => throw new KeyNotFoundException(scenarioId),
+        };
+    }
+
+    private static IEnumerable<DemoCheck> ModeChecks(IReadOnlyDictionary<string, double> values)
+    {
         var pal = values["standard"] != 0;
         var gtia = new AtariGtia(pal);
         var antic = new AtariAntic(static _ => 0, gtia, pal);
@@ -63,6 +96,12 @@ public sealed class AtariAnticDemo : ChipDemo
     {
         var mode = (int)Values["mode"];
         var width = (int)Values["width"];
+        var hscrol = (int)Values["hscrol"];
+        var vscrol = (int)Values["vscrol"];
+        var chactl = (int)Values["chactl"];
+        var dli = Values["dli"] != 0;
+        // Przy HSCROL ANTIC pobiera wiersz o jeden stopień szerszy, więc ekran w pamięci musi mieć taki skok.
+        var fetchWidth = hscrol > 0 ? Math.Min(3, width + 1) : width;
         _gtia = new AtariGtia(IsPal);
         _antic = new AtariAntic(address => _memory[address], _gtia, IsPal);
         Array.Clear(_memory);
@@ -72,26 +111,38 @@ public sealed class AtariAnticDemo : ChipDemo
         var entry = DisplayList + 3;
         for (var row = 0; row < rows; row++)
         {
-            _memory[entry++] = (byte)(mode | (row == 0 ? 0x40 : 0));
+            _memory[entry++] = (byte)(mode | (row == 0 ? 0x40 : 0) | (hscrol > 0 ? 0x10 : 0) | (vscrol > 0 ? 0x20 : 0) | (dli && row == rows / 2 ? 0x80 : 0));
             if (row == 0) { _memory[entry++] = (byte)(Screen & 0xFF); _memory[entry++] = (byte)(Screen >> 8); }
         }
         if (mode == 3) _memory[entry++] = 0x10;
         _memory[entry++] = 0x41; _memory[entry++] = (byte)(DisplayList & 0xFF); _memory[entry] = (byte)(DisplayList >> 8);
-        if (mode < 8) BuildText(mode, rows, width);
-        else BuildBitmap(mode, rows, width);
+        if (mode < 8) BuildText(mode, rows, fetchWidth, chactl != 0);
+        else BuildBitmap(mode, rows, fetchWidth);
         var hires = mode is 2 or 3 or 15;
         _gtia.Write(0x16, 0x2A); _gtia.Write(0x17, hires ? (byte)0x0E : (byte)0x66);
         _gtia.Write(0x18, hires ? (byte)0x00 : (byte)0xA0); _gtia.Write(0x19, 0xCA);
         _gtia.Write(0x1A, 0x00);
         _antic.Write(2, (byte)(DisplayList & 0xFF)); _antic.Write(3, (byte)(DisplayList >> 8)); _antic.Write(0, (byte)(0x20 | width));
         _antic.Write(9, (byte)(Font >> 8));
-        _antic.Advance(224L * AtariAntic.CyclesPerLine);
+        _antic.Write(1, (byte)chactl);
+        _antic.Write(4, (byte)hscrol);
+        _antic.Write(5, (byte)vscrol);
+        if (dli) _antic.Write(0x0E, 0x80);
+        for (var cycle = 0L; cycle < 224L * AtariAntic.CyclesPerLine; cycle++)
+        {
+            _antic.Advance(1);
+            if (!dli || !_antic.NmiAsserted) continue;
+            // Procedura DLI: potwierdza NMI (NMIRES) i zmienia kolor tła od następnej linii.
+            _antic.Write(0x0F, 0);
+            _gtia.Write(0x1A, 0x46);
+            Record("DLI", $"linia rastra {_antic.RasterLine}: tło zmienione na $46");
+        }
         _version++;
     }
 
     private bool IsPal => Values["standard"] != 0;
 
-    private void BuildText(int mode, int rows, int width)
+    private void BuildText(int mode, int rows, int width, bool inverseOdd)
     {
         var sample = mode == 3 ? "ATARI ANTIC g  " : "ATARI ANTIC  ";
         var columns = (mode is 6 or 7 ? 20 : 40) * (width switch { 1 => 4, 3 => 6, _ => 5 }) / 5;
@@ -105,7 +156,7 @@ public sealed class AtariAnticDemo : ChipDemo
                 }
                 var ch = sample[column % sample.Length];
                 var code = (byte)(mode is 6 or 7 ? ch & 0x3F : ch);
-                if (mode is 4 or 5 && (column & 1) != 0) code |= 0x80;
+                if ((mode is 4 or 5 || (inverseOdd && mode is 2 or 3)) && (column & 1) != 0) code |= 0x80;
                 if (mode is 6 or 7) code |= (byte)(((row + column) % 4) << 6);
                 _memory[Screen + row * columns + column] = code;
             }

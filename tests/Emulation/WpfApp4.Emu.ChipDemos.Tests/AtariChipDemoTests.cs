@@ -35,6 +35,36 @@ public sealed class AtariChipDemoTests
         verdict.Status.Should().Be(VerdictStatus.Passed, string.Join("; ", verdict.Checks.Where(static check => !check.Passed).Select(static check => $"{check.Name}: oczekiwano {check.Expected}, jest {check.Actual}")));
     }
 
+    [Theory]
+    [InlineData("modes")]
+    [InlineData("hscrol")]
+    [InlineData("vscrol")]
+    [InlineData("chactl")]
+    [InlineData("dli")]
+    public void AnticScenarioPasses(string scenario)
+    {
+        var demo = ChipDemoCatalog.CreateAll().Single(item => item.Id == "atari.antic");
+
+        var verdict = demo.RunScenario(scenario, CancellationToken.None);
+
+        verdict.Status.Should().Be(VerdictStatus.Passed, string.Join("; ", verdict.Checks.Where(static check => !check.Passed).Select(static check => $"{check.Name}: oczekiwano {check.Expected}, jest {check.Actual}")));
+    }
+
+    [Fact]
+    public void AnticScrollAndCharacterControlChangeTheFrame()
+    {
+        var demo = ChipDemoCatalog.CreateAll().Single(item => item.Id == "atari.antic");
+        demo.Reset();
+        var reference = demo.Snapshot().Frame!.Pixels.ToArray();
+
+        foreach (var (key, value) in new[] { ("hscrol", 3d), ("vscrol", 3d), ("chactl", 2d), ("dli", 1d) })
+        {
+            demo.Reset();
+            demo.SetParameter(key, value);
+            demo.Snapshot().Frame!.Pixels.Should().NotEqual(reference, $"{key} zmienia obraz");
+        }
+    }
+
     [Fact]
     public void GtiaSpritesToggleDrawsPlayersAndLatchesCollisions()
     {
