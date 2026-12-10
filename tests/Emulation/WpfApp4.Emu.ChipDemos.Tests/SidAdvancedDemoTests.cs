@@ -6,7 +6,7 @@ namespace WpfApp4.Emu.ChipDemos.Tests.ChipDemos;
 public sealed class SidAdvancedDemoTests
 {
     [Theory, Trait("Category", "ChipDemos")]
-    [InlineData("filter", 8)]
+    [InlineData("filter", 12)]
     [InlineData("digi", 3)]
     [InlineData("pots", 9)]
     public void Demo_ShouldPassItsAutomaticChecks(string demo, int checkCount)

@@ -24,7 +24,7 @@ public sealed class SidVoicesDemo : ChipDemo
     [
         new("model", "Model", DemoParameterKind.Choice, 0, 0, 1, Choices: [new(0,"6581"),new(1,"8580")]),
         new("voice", "Głos", DemoParameterKind.Choice, 0, 0, 2, Choices: [new(0,"1"),new(1,"2"),new(2,"3")]),
-        new("wave", "Przebieg", DemoParameterKind.Choice, 2, 0, 3, Choices: [new(0,"Trójkąt"),new(1,"Piła"),new(2,"Prostokąt"),new(3,"Szum")]),
+        new("wave", "Przebieg", DemoParameterKind.Choice, 2, 0, 6, Choices: [new(0,"Trójkąt"),new(1,"Piła"),new(2,"Prostokąt"),new(3,"Szum"),new(4,"Trójkąt + prostokąt"),new(5,"Piła + prostokąt"),new(6,"Trójkąt + piła")]),
         new("note", "Nuta", DemoParameterKind.Choice, 6, 0, 10, Choices: NoteNames.Select((name,index) => new DemoChoice(index,name)).ToArray()),
         new("pulseWidth", "Wypełnienie", DemoParameterKind.Number, 2048, 0, 4095),
         new("attack", "Atak", DemoParameterKind.Number, 0, 0, 15), new("decay", "Zanik", DemoParameterKind.Number, 9, 0, 15),
@@ -95,6 +95,11 @@ public sealed class SidVoicesDemo : ChipDemo
         yield return DemoCheck.True("Sync resetuje fazę", syncDifference > 2, "różnica wyjścia > 2%", $"{syncDifference:F1}% próbek różni się od przebiegu bez sync");
         var ringDifference = RingDifferencePercent();
         yield return DemoCheck.True("Ring modulacja", ringDifference > 2, "przebieg różni się o > 2%", $"{ringDifference:F1}% próbek różni się bez ring");
+        foreach (var (name, bits) in CombinedWaveforms)
+        {
+            var (matches, nonZero) = CombinedWaveformMatch(bits);
+            yield return DemoCheck.True($"Łączenie przebiegów: {name} = iloczyn bitowy składowych", matches && nonZero, "wszystkie próbki = AND składowych, wynik ≠ 0", matches ? (nonZero ? "zgodne" : "same zera") : "różnią się");
+        }
         var voiceThree = NewVoice(1,440,2048,2,false,false);
         voiceThree.Write(14, (byte)(voiceThree.FrequencyForHz(440) & 0xFF)); voiceThree.Write(15, (byte)(voiceThree.FrequencyForHz(440) >> 8)); voiceThree.Write(18,0x21); voiceThree.Advance(100_000);
         yield return DemoCheck.True("OSC3 działa przy 3OFF", voiceThree.Read(0x1B) != 0, "OSC3 ≠ 0", voiceThree.Read(0x1B).ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -117,6 +122,31 @@ public sealed class SidVoicesDemo : ChipDemo
     {
         _gateMask = 7;
         for (var i = 0; i < 3; i++) WriteVoice(_sid,i,Notes[i],1,2048,0,9,8,9,true,false,false);
+    }
+
+    // Model SID łączy przebiegi iloczynem bitowym (AND) składowych; prawdziwy układ daje własne tablice (zob. docs/emulation/chip-inventory.md), więc sprawdzamy tylko tę regułę.
+    private static readonly (string Name, int Bits)[] CombinedWaveforms = [("trójkąt + prostokąt", 0x50), ("piła + prostokąt", 0x60), ("trójkąt + piła", 0x30)];
+
+    private static (bool Matches, bool NonZero) CombinedWaveformMatch(int waveBits)
+    {
+        Mos6581Sid Voice(int bits)
+        {
+            var sid = new Mos6581Sid(); var frequency = sid.FrequencyForHz(440);
+            sid.Write(0, (byte)frequency); sid.Write(1, (byte)(frequency >> 8)); sid.Write(2, 0x00); sid.Write(3, 0x08); sid.Write(4, (byte)bits);
+            return sid;
+        }
+        var combined = Voice(waveBits);
+        var parts = new List<Mos6581Sid>();
+        foreach (var bit in new[] { 0x10, 0x20, 0x40 }) if ((waveBits & bit) != 0) parts.Add(Voice(bit));
+        var matches = true; var nonZero = false;
+        for (var cycle = 0; cycle < 20_000; cycle++)
+        {
+            combined.Tick(); var expected = 0xFFF;
+            foreach (var part in parts) { part.Tick(); expected &= part.RawOscillator(0); }
+            if (combined.RawOscillator(0) != expected) matches = false;
+            if (expected != 0) nonZero = true;
+        }
+        return (matches, nonZero);
     }
 
     private static double MeasureFrequency(int wave, double hz, bool sync = false, bool ring = false) => FrequencyFromPcm(Measure(wave,hz,2048,0,sync,ring));
@@ -172,7 +202,7 @@ public sealed class SidVoicesDemo : ChipDemo
         var offset = voice * 7; var frequency = sid.FrequencyForHz(hz);
         sid.Write((uint)offset,(byte)frequency); sid.Write((uint)(offset+1),(byte)(frequency>>8));
         sid.Write((uint)(offset+2),(byte)pw); sid.Write((uint)(offset+3),(byte)(pw>>8));
-        sid.Write((uint)(offset+4),(byte)((wave switch { 0=>0x10,1=>0x20,2=>0x40,_=>0x80 }) | (sync?2:0) | (ring?4:0) | (gate?1:0)));
+        sid.Write((uint)(offset+4),(byte)((wave switch { 0=>0x10,1=>0x20,2=>0x40,4=>0x50,5=>0x60,6=>0x30,_=>0x80 }) | (sync?2:0) | (ring?4:0) | (gate?1:0)));
         sid.Write((uint)(offset+5),(byte)((attack<<4)|decay)); sid.Write((uint)(offset+6),(byte)((sustain<<4)|release));
     }
 }

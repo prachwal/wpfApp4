@@ -33,7 +33,45 @@ public sealed class SidFilterDemo : ChipDemo
     protected override IReadOnlyList<RegisterView> ReadRegisters() => Enumerable.Range(0x15, 4).Select(offset => new RegisterView($"${offset:X2}", offset, _sid.RawRegister(offset))).ToArray();
     protected override string? ReadText() => $"fc ≈ {SidFilterCurve.CutoffHz(_sid.Model, _sid.RawRegister(0x16) << 3 | (_sid.RawRegister(0x15) & 7)):F0} Hz";
 
-    protected override IEnumerable<DemoCheck> RunChecks(IReadOnlyDictionary<string, double> values, CancellationToken cancellationToken)
+    public override IReadOnlyList<ChipScenario> Scenarios =>
+    [
+        new("lphp", "Dolnoprzepustowy i górnoprzepustowy", "LP tłumi 5 kHz i przepuszcza 100 Hz, HP odwrotnie; rezonans podbija częstotliwość odcięcia.", new Dictionary<string, double> { ["model"] = 0, ["mode"] = 0, ["source"] = 0 }, ["mode", "cutoff", "resonance"]),
+        new("bp", "Pasmowy (BP)", "BP przepuszcza pasmo wokół fc, a tłumi tony 8× poniżej i 8× powyżej.", new Dictionary<string, double> { ["model"] = 0, ["mode"] = 1, ["cutoff"] = 256, ["source"] = 1 }, ["mode", "cutoff"]),
+        new("models", "6581 kontra 8580", "Ta sama wartość FC daje różne odcięcie w obu modelach: 6581 jest nieliniowy i niższy, 8580 prawie liniowy.", new Dictionary<string, double> { ["model"] = 1, ["mode"] = 0, ["cutoff"] = 256, ["source"] = 1 }, ["model", "cutoff"]),
+    ];
+
+    protected override IEnumerable<DemoCheck> RunChecks(IReadOnlyDictionary<string, double> values, CancellationToken cancellationToken) => RunAllScenarioChecks(values, cancellationToken);
+
+    protected override IEnumerable<DemoCheck> RunScenarioChecks(string scenarioId, IReadOnlyDictionary<string, double> values, CancellationToken cancellationToken) => scenarioId switch
+    {
+        "lphp" => LowAndHighPassChecks(cancellationToken),
+        "bp" => BandPassChecks(cancellationToken),
+        "models" => ModelChecks(cancellationToken),
+        _ => throw new KeyNotFoundException(scenarioId),
+    };
+
+    private static IEnumerable<DemoCheck> BandPassChecks(CancellationToken cancellationToken)
+    {
+        // BP (bit 0x20 w $18) przy fc ≈ 1 kHz: ton w paśmie kontra tony 8× poniżej i powyżej.
+        double Gain(int hz) => AudioAnalysis.Db(ToneRms(SidModel.Mos8580, 256, hz, 2, 0, true), ToneRms(SidModel.Mos8580, 256, hz, 2, 0, false));
+        var fc = SidFilterCurve.CutoffHz(SidModel.Mos8580, 256);
+        var low = Gain((int)(fc / 8)); var centre = Gain((int)fc); var high = Gain((int)(fc * 8));
+        cancellationToken.ThrowIfCancellationRequested();
+        yield return DemoCheck.True("BP: pasmo środkowe silniejsze niż fc/8", centre - low >= 6, "różnica ≥ 6 dB", $"fc={fc:F0} Hz: {centre:F1} dB kontra {low:F1} dB");
+        yield return DemoCheck.True("BP: pasmo środkowe silniejsze niż 8·fc", centre - high >= 3, "różnica ≥ 3 dB", $"fc={fc:F0} Hz: {low:F1} / {centre:F1} / {high:F1} dB (fc/8, fc, 8·fc)");
+    }
+
+    private static IEnumerable<DemoCheck> ModelChecks(CancellationToken cancellationToken)
+    {
+        double Lp5k(SidModel model) => AudioAnalysis.Db(ToneRms(model, 256, 5000, 1, 0, true), ToneRms(model, 256, 5000, 1, 0, false));
+        var old = Lp5k(SidModel.Mos6581); var recent = Lp5k(SidModel.Mos8580);
+        cancellationToken.ThrowIfCancellationRequested();
+        yield return DemoCheck.True("FC = 256: 6581 i 8580 inaczej tłumią 5 kHz", Math.Abs(old - recent) >= 3, "różnica ≥ 3 dB", $"6581 {old:F1} dB, 8580 {recent:F1} dB");
+        var cutoff6581 = SidFilterCurve.CutoffHz(SidModel.Mos6581, 256); var cutoff8580 = SidFilterCurve.CutoffHz(SidModel.Mos8580, 256);
+        yield return DemoCheck.True("Wyższe odcięcie przepuszcza więcej 5 kHz", (cutoff6581 > cutoff8580) == (old > recent), "kolejność odcięć = kolejność poziomów", $"fc 6581 {cutoff6581:F0} Hz, 8580 {cutoff8580:F0} Hz");
+    }
+
+    private static IEnumerable<DemoCheck> LowAndHighPassChecks(CancellationToken cancellationToken)
     {
         var lowPassHigh = ToneRms(SidModel.Mos6581, 500, 5000, 1, 0, true);
         var lowPassHighOpen = ToneRms(SidModel.Mos6581, 500, 5000, 1, 0, false);
