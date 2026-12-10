@@ -19,6 +19,7 @@ public static class PictureModeCatalog
         new("vga", "VGA (IBM PC)", "IBM PC", [new Vga13PictureMode(), new Vga12PictureMode()]),
         new("vicii", "VIC-II (C64)", "Commodore", [new VicIIHiresPictureMode(), new VicIIMulticolorPictureMode()]),
         new("ted", "TED 7360 (Plus/4)", "Commodore", [new TedHiresPictureMode(), new TedMulticolorPictureMode()]),
+        new("vic20", "VIC-I (VIC-20)", "Commodore", [new Vic20HiresPictureMode(), new Vic20MulticolorPictureMode()]),
         new("zx", "ULA (ZX Spectrum)", "Sinclair", [new ZxSpectrumPictureMode()]),
         new("ql", "ZX8301 (Sinclair QL)", "Sinclair QL", [new SinclairQlPictureMode(false), new SinclairQlPictureMode(true)]),
         new("cpc", "Gate Array (CPC)", "Amstrad CPC", [new CpcPictureMode(0), new CpcPictureMode(1), new CpcPictureMode(2)]),
