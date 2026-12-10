@@ -11,7 +11,7 @@ public sealed class VicIIDemoTests
         var verdict = new VicIIRasterDemo().RunAuto(CancellationToken.None);
 
         verdict.Status.Should().Be(VerdictStatus.Passed, string.Join("; ", verdict.Checks.Where(static check => !check.Passed).Select(static check => $"{check.Name}: {check.Actual}")));
-        verdict.Checks.Should().HaveCount(10);
+        verdict.Checks.Should().HaveCount(12);
     }
 
     [Fact, Trait("Category", "ChipDemos")]
@@ -20,7 +20,7 @@ public sealed class VicIIDemoTests
         var verdict = new VicIISpritesDemo().RunAuto(CancellationToken.None);
 
         verdict.Status.Should().Be(VerdictStatus.Passed, string.Join("; ", verdict.Checks.Where(static check => !check.Passed).Select(static check => $"{check.Name}: {check.Actual}")));
-        verdict.Checks.Should().HaveCount(9);
+        verdict.Checks.Should().HaveCount(13);
     }
 
     [Fact, Trait("Category", "ChipDemos")]

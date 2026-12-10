@@ -91,6 +91,23 @@ public sealed class VicIIRasterDemo : ChipDemo
         var lineLow = lineVic.Read(0x12); var lineHigh = (lineVic.Read(0x11) & 0x80) != 0;
         yield return DemoCheck.True("Licznik linii: D012 i D011 b7 dla linii 300", lineLow == 0x2C && lineHigh, "D012=2C, D011 b7=1", $"D012={lineLow:X2}, b7={lineHigh}");
 
+        // 6567R8 (NTSC): 263 linie po 65 taktów; raster wraca do 0 po 263. linii, a na linii 262 ma jeszcze wartość 262.
+        var ntscWrap = CreateVic(ntsc: true, 3);
+        ntscWrap.Advance(262L * 65);
+        var ntscLastLine = ntscWrap.RasterLine;
+        ntscWrap.Advance(65);
+        yield return DemoCheck.True("NTSC 6567R8: 263 linie po 65 taktów", ntscLastLine == 262 && ntscWrap.RasterLine == 0 && ntscWrap.FrameCount == 1, "linia 262, potem 0 i klatka 1", $"linia {ntscLastLine}, potem {ntscWrap.RasterLine}, klatka {ntscWrap.FrameCount}");
+
+        // Podział ekranu: raster IRQ w linii 120 przełącza D011 na bitmapę, więc wiersze po podziale różnią się od zwykłego tekstu, a wcześniejsze nie.
+        var plain = SplitFrame(split: false);
+        var split = SplitFrame(split: true);
+        var width = CreateVic(ntsc: false, 3).FrameWidth;
+        var top = CreateVic(ntsc: false, 3).BorderTop;
+        var splitRow = top + (120 - 0x33);
+        var rowsAbove = plain.AsSpan(0, (splitRow - 1) * width).SequenceEqual(split.AsSpan(0, (splitRow - 1) * width));
+        var rowsBelow = !plain.AsSpan((splitRow + 8) * width, 8 * width).SequenceEqual(split.AsSpan((splitRow + 8) * width, 8 * width));
+        yield return DemoCheck.True("Podział ekranu: wiersze nad linią IRQ bez zmian, pod nią tryb bitmapy", rowsAbove && rowsBelow, "nad: równe, pod: różne", $"nad równe={rowsAbove}, pod różne={rowsBelow}");
+
         // Ramka: 312 linii PAL, po ostatniej linii licznik klatek rośnie o 1 i raster wraca do 0.
         var wrapVic = CreateVic(ntsc: false, 3);
         wrapVic.Advance(311L * C64VicIITimingProfile.Pal6569.CyclesPerLine); var beforeWrap = wrapVic.FrameCount;
@@ -136,6 +153,29 @@ public sealed class VicIIRasterDemo : ChipDemo
         vic.Write(0x11, (byte)(0x10 | yscroll));
         vic.Write(0x16, 0x08);
         return vic;
+    }
+
+    private uint[] SplitFrame(bool split)
+    {
+        var vic = CreateVic(ntsc: false, 3);
+        Array.Fill(_color, (byte)1);
+        Array.Fill(_memory, (byte)1, 0x400, 1000);
+        Array.Fill(_memory, (byte)0x3C, 0x1008, 8);
+        if (split)
+        {
+            SetRasterCompare(vic, 120);
+            vic.Write(0x1A, 1);
+        }
+        var changed = false;
+        for (var cycle = 0; cycle < C64VicIITimingProfile.Pal6569.TotalCyclesPerFrame + 10; cycle++)
+        {
+            vic.Advance(1);
+            if (!split || !vic.Irq || changed) continue;
+            vic.Write(0x11, (byte)(vic.Read(0x11) | 0x20));
+            vic.Write(0x19, 1);
+            changed = true;
+        }
+        return vic.FrameBuffer.ToArray();
     }
 
     private static void SetRasterCompare(CycleVicIIHost vic, int line)
@@ -225,6 +265,20 @@ public sealed class VicIISpritesDemo : ChipDemo
         vic=CreateVic(true); SetPosition(vic,0,100,100); vic.Write(0x15,1); vic.Write(0x1B,1); RenderFrame(vic);
         var priorityPixel=vic.FrameBuffer[expectedY*vic.FrameWidth+expectedX];
         yield return DemoCheck.Equal("Priorytet M0DP zachowuje piksel tła",0xFFFFFFFFu,priorityPixel);
+
+        // D01B działa per sprite, ale pierwszeństwo między sprite'ami ma niższy numer: sprite 0 za tłem zasłania sprite 1 przed tłem, a potem sam znika za znakiem.
+        vic=CreateVic(true); SetPosition(vic,0,100,100); SetPosition(vic,1,100,100); vic.Write(0x15,3); vic.Write(0x1B,1); RenderFrame(vic);
+        yield return DemoCheck.Equal("D01B b0 = 1: sprite 0 za tłem ukrywa też sprite 1",0xFFFFFFFFu,vic.FrameBuffer[(expectedY+10)*vic.FrameWidth+expectedX+8]);
+        vic=CreateVic(true); SetPosition(vic,0,100,100); SetPosition(vic,1,100,100); vic.Write(0x15,3); vic.Write(0x1B,2); RenderFrame(vic);
+        yield return DemoCheck.Equal("D01B b1 = 1: sprite 0 przed tłem widoczny nad znakiem",SpriteColor,vic.FrameBuffer[(expectedY+10)*vic.FrameWidth+expectedX+8]);
+
+        // Tło multicolor: pary bitów 00 i 01 to tło (brak kolizji), 10 i 11 to pierwszy plan (kolizja D01F).
+        foreach (var (pattern,expected,label) in new[]{((byte)0x55,0,"01 = tło"),((byte)0xAA,1,"10 = pierwszy plan")})
+        {
+            vic=CreateVic(true); Array.Fill(_color,(byte)9); Array.Fill(_memory,pattern,0x1008,8);
+            vic.Write(0x16,0x18); SetPosition(vic,0,100,100); vic.Write(0x15,1); RenderFrame(vic);
+            yield return DemoCheck.Equal($"Znak multicolor, pary {label}: D01F b0 = {expected}",expected,vic.Read(0x1F)&1);
+        }
 
         vic=CreateVic(false); SetPosition(vic,0,280,100); vic.Write(0x15,1); RenderFrame(vic);
         yield return DemoCheck.Equal("D010 rozszerza pozycję X ponad 255",SpriteColor,vic.FrameBuffer[expectedY*vic.FrameWidth+288]);
