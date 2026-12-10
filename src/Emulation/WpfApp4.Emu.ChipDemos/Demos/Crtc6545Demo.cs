@@ -24,11 +24,13 @@ public sealed class Crtc6545Demo : ChipDemo
     [
         new("hdisp", "Znaki w wierszu (R1)", DemoParameterKind.Number, 80, 1, 80),
         new("vdisp", "Wiersze obrazu (R6)", DemoParameterKind.Number, 25, 1, 25),
+        new("charHeight", "Linie w znaku − 1 (R9)", DemoParameterKind.Number, 7, 0, 31),
         new("cursorStart", "Linia startu kursora (R10)", DemoParameterKind.Number, 6, 0, 31),
         new("cursorEnd", "Linia końca kursora (R11)", DemoParameterKind.Number, 7, 0, 31),
         new("cursorBlink", "Tryb migania kursora (R10 b5–6)", DemoParameterKind.Choice, 0, 0, 3, Choices: [new(0, "stały"), new(1, "wyłączony"), new(2, "1/16 pola"), new(3, "1/32 pola")]),
         new("startAddress", "Adres startu (R12/R13)", DemoParameterKind.Number, 0, 0, 16383),
         new("cursorAddress", "Adres kursora (R14/R15)", DemoParameterKind.Number, 410, 0, 16383),
+        new("strobe", "Impuls pióra świetlnego", DemoParameterKind.Action, 0),
     ];
 
     public override IReadOnlyList<ChipScenario> Scenarios =>
@@ -39,12 +41,31 @@ public sealed class Crtc6545Demo : ChipDemo
             null, ["cursorStart", "cursorEnd", "cursorBlink", "cursorAddress"]),
         new("start", "Adres startu — przewijanie", "R12/R13 wybiera pierwszy znak obrazu; zmiana adresu przewija ekran sprzętowo.",
             null, ["startAddress"]),
+        new("height", "Wysokość znaku — R9", "R9 + 1 to liczba linii rastra w znaku: wysokość obrazu (znaki × linie) i długość ramki rosną razem z nią.",
+            null, ["charHeight", "vdisp"]),
+        new("blink", "Miganie kursora 1/16 i 1/32", "R10 b5–6 = 10 migają kursor co 16 pól (8 włączony, 8 wyłączony), = 11 co 32 pola (16 + 16).",
+            null, ["cursorBlink"]),
+        new("lightpen", "Pióro świetlne — R16/R17", "Impuls LPEN zatrzaskuje adres wyświetlany w tej chwili w R16/R17 i ustawia bit 6 statusu; odczyt R17 kasuje flagę.",
+            null, ["strobe"]),
         new("regs", "Rejestry — adres i maski", "Rejestr adresowy ma 5 bitów, R14/R15 mają maski zapisu, a R16/R17 są tylko do odczytu.",
             null, []),
     ];
 
     protected override void OnReset() => Configure();
-    protected override void OnParameterChanged(string key, double value) => Configure();
+    protected override void OnParameterChanged(string key, double value)
+    {
+        if (key == "strobe")
+        {
+            if (value == 0) return;
+            _crtc.LightpenStrobe();
+            _crtc.Write(0, 16);
+            var high = _crtc.Read(1);
+            _crtc.Write(0, 17);
+            Record("LPEN", $"zatrzask R16/R17 = {(high << 8) | _crtc.Read(1):X4}");
+            return;
+        }
+        Configure();
+    }
 
     protected override void OnStep(long cycles)
     {
@@ -64,9 +85,66 @@ public sealed class Crtc6545Demo : ChipDemo
         "frame" => FrameChecks(cancellationToken),
         "cursor" => CursorChecks(cancellationToken),
         "start" => StartChecks(cancellationToken),
+        "height" => HeightChecks(cancellationToken),
+        "blink" => BlinkChecks(cancellationToken),
+        "lightpen" => LightPenChecks(cancellationToken),
         "regs" => RegisterChecks(cancellationToken),
         _ => throw new KeyNotFoundException(scenarioId),
     };
+
+    private static IEnumerable<DemoCheck> HeightChecks(CancellationToken cancellationToken)
+    {
+        // R9 = 15: znak ma 16 linii, więc ramka to 114 × (32 × 16 + 6) taktów, a obszar obrazu 80 × 25 × 16.
+        cancellationToken.ThrowIfCancellationRequested();
+        var tall = Program((9, 15));
+        var frameClocks = 114 * (32 * 16 + 6);
+        var display = CountClocks(tall, frameClocks, static c => c.DisplayEnable);
+        yield return DemoCheck.Equal("R9=15: obszar obrazu = 80 × 25 × 16", 80 * 25 * 16, display);
+
+        cancellationToken.ThrowIfCancellationRequested();
+        var length = Program((9, 15));
+        length.Advance(frameClocks - 1);
+        var before = length.FrameCount;
+        length.Advance(1);
+        yield return DemoCheck.True("R9=15: długość ramki = 114 × (32 × 16 + 6) znaków", before == 0 && length.FrameCount == 1, "0 po N−1, 1 po N taktach", $"{before} / {length.FrameCount}");
+    }
+
+    private static IEnumerable<DemoCheck> BlinkChecks(CancellationToken cancellationToken)
+    {
+        foreach (var (mode, period, name) in new[] { (2, 16, "1/16"), (3, 32, "1/32") })
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var crtc = Program((10, (byte)(6 | (mode << 5))), (14, 0x01), (15, 0x9A));
+            var matches = 0;
+            var frames = period * 2;
+            for (var frame = 0; frame < frames; frame++)
+            {
+                var visible = CountClocks(crtc, FrameClocks, static c => c.CursorVisible) > 0;
+                if (visible == ((frame % period) < period / 2)) matches++;
+            }
+            yield return DemoCheck.Equal($"Miganie {name}: {period / 2} pól włączony, {period / 2} wyłączony ({frames} pól)", frames, matches);
+        }
+    }
+
+    private static IEnumerable<DemoCheck> LightPenChecks(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var crtc = Program();
+        yield return DemoCheck.Equal("Przed impulsem: bit 6 statusu = 0", (byte)0, (byte)(crtc.Read(0) & 0x40));
+
+        crtc.Advance(114 * 8 * 3 + 20); // trzeci wiersz znaków, 20. znak
+        var displayed = crtc.DisplayAddress;
+        crtc.LightpenStrobe();
+        yield return DemoCheck.Equal("Impuls LPEN ustawia bit 6 statusu", (byte)0x40, (byte)(crtc.Read(0) & 0x40));
+
+        crtc.Write(0, 16);
+        var high = crtc.Read(1);
+        crtc.Write(0, 17);
+        var low = crtc.Read(1);
+        var latched = (high << 8) | low;
+        yield return DemoCheck.True("R16/R17 = adres wyświetlany przy impulsie (opóźnienie ≤ 3 znaki)", Math.Abs(latched - displayed) <= 3 && high <= 0x3F, $"{displayed:X4} ± 3, R16 ≤ 3F", $"{latched:X4}");
+        yield return DemoCheck.Equal("Odczyt R17 kasuje flagę (bit 6 = 0)", (byte)0, (byte)(crtc.Read(0) & 0x40));
+    }
 
     private static IEnumerable<DemoCheck> RegisterChecks(CancellationToken cancellationToken)
     {
@@ -162,6 +240,7 @@ public sealed class Crtc6545Demo : ChipDemo
         _crtc = Program(
             (1, B(values["hdisp"])),
             (6, B(values["vdisp"])),
+            (9, B(values["charHeight"])),
             (10, B((int)values["cursorStart"] | ((int)values["cursorBlink"] << 5))),
             (11, B(values["cursorEnd"])),
             (12, B((int)values["startAddress"] >> 8)),
@@ -182,6 +261,18 @@ public sealed class Crtc6545Demo : ChipDemo
             crtc.Write(1, value);
         }
         return crtc;
+    }
+
+    /// <summary>Jak <see cref="CountFrame"/>, ale na zadanej liczbie taktów (ramka o innej wysokości znaku).</summary>
+    private static int CountClocks(Crtc6545 crtc, int clocks, Func<Crtc6545, bool> predicate)
+    {
+        var count = 0;
+        for (var i = 0; i < clocks; i++)
+        {
+            crtc.Advance(1);
+            if (predicate(crtc)) count++;
+        }
+        return count;
     }
 
     /// <summary>Liczy takty znakowe (po jednym kroku), w których warunek jest prawdziwy, na pełnej ramce od początku.</summary>
