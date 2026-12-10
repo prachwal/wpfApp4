@@ -177,12 +177,12 @@ public sealed class Mfp68901 : IDevice
     {
         var source = FindPendingSource();
         if (source < 0) return 0xFF;
-        var reg = source >= 8 ? 6 : 5;
+        var reg = source >= 8 ? 5 : 6; // channels 15..8 live in the A registers, 7..0 in the B registers
         var bit = 1 << (source & 7);
         _registers[reg] &= (byte)~bit;
-        if ((_registers[0x0B] & 0x08) == 0)
+        if ((_registers[0x0B] & 0x08) != 0) // VR bit 3 (S): software end of interrupt sets the in-service bit
         {
-            var serviceReg = source >= 8 ? 8 : 7;
+            var serviceReg = source >= 8 ? 7 : 8;
             _registers[serviceReg] |= (byte)bit;
         }
         return (byte)((_registers[0x0B] & 0xF0) | source);
@@ -261,7 +261,7 @@ public sealed class Mfp68901 : IDevice
     private void Configure(int timer, int mode)
     { _timerDivider[timer] = Prescalers[mode]; _timerPhase[timer] = 0; }
     private void SetPending(int source)
-    { var reg = source >= 8 ? 6 : 5; _registers[reg] |= (byte)(1 << (source & 7)); }
+    { var reg = source >= 8 ? 5 : 6; _registers[reg] |= (byte)(1 << (source & 7)); }
     private void DetectEdges()
     {
         var edges = (byte)((_previousInput ^ _input) & (_registers[1] ^ _previousInput));
@@ -281,13 +281,13 @@ public sealed class Mfp68901 : IDevice
         {
             var bank = source >= 8 ? 1 : 0;
             var bit = 1 << (source & 7);
-            if ((_registers[bank == 1 ? 8 : 7] & bit) != 0) { highestInService = source; break; }
+            if ((_registers[bank == 1 ? 7 : 8] & bit) != 0) { highestInService = source; break; }
         }
         for (var source = 15; source >= 0; source--)
         {
             var bank = source >= 8 ? 1 : 0;
             var bit = 1 << (source & 7);
-            if ((_registers[bank == 1 ? 4 : 3] & _registers[bank == 1 ? 6 : 5] & _registers[bank == 1 ? 10 : 9] & bit) != 0 && source > highestInService)
+            if ((_registers[bank == 1 ? 3 : 4] & _registers[bank == 1 ? 5 : 6] & _registers[bank == 1 ? 9 : 10] & bit) != 0 && source > highestInService)
                 return source;
         }
         return -1;
@@ -354,7 +354,7 @@ public sealed class Mfp68901 : IDevice
             _transmitBitCount = 1 + _transmitDataBits + (parityEnabled ? 1 : 0) + _transmitStopBits;
             _transmitBit = 0;
             _transmitStatus |= 0x80;
-            if ((_registers[4] & 0x04) != 0 && (_registers[6] & 0x04) == 0) SetPending(10);
+            if ((_registers[3] & 0x04) != 0 && (_registers[5] & 0x04) == 0) SetPending(10);
         }
 
         if (_transmitBit == 0) SerialOutput = false;
@@ -370,7 +370,7 @@ public sealed class Mfp68901 : IDevice
             else
             {
                 _transmitStatus |= 0x40;
-                if ((_registers[4] & 0x02) != 0 && (_registers[6] & 0x02) == 0) SetPending(9);
+                if ((_registers[3] & 0x02) != 0 && (_registers[5] & 0x02) == 0) SetPending(9);
             }
             SerialOutput = true;
             Transmitted?.Invoke(sent);

@@ -252,9 +252,9 @@ public sealed class X68000BusTests
         Assert.Equal(0x50, bus.ReadByte(X68000Bus.MfpBase + 0x17, M68kFunctionCode.SupervisorData));
         Assert.Equal(0xFF, bus.ReadByte(X68000Bus.MfpBase + 0x16, M68kFunctionCode.SupervisorData));
 
-        bus.WriteByte(X68000Bus.MfpBase + 0x09, 0x01, M68kFunctionCode.SupervisorData); // IERB: Timer B
+        bus.WriteByte(X68000Bus.MfpBase + 0x07, 0x01, M68kFunctionCode.SupervisorData); // IERA: Timer B (channel 8)
         bus.WriteByte(X68000Bus.MfpBase + 0x1B, 0x01, M68kFunctionCode.SupervisorData); // TBC: /4
-        bus.WriteByte(X68000Bus.MfpBase + 0x15, 0x01, M68kFunctionCode.SupervisorData); // IMRB: Timer B
+        bus.WriteByte(X68000Bus.MfpBase + 0x13, 0x01, M68kFunctionCode.SupervisorData); // IMRA: Timer B (channel 8)
         bus.WriteByte(X68000Bus.MfpBase + 0x21, 0x01, M68kFunctionCode.SupervisorData); // TBDR reload = 1
         bus.Advance(100);
 
@@ -268,8 +268,8 @@ public sealed class X68000BusTests
     {
         X68000Bus bus = CreateBus();
         bus.WriteByte(X68000Bus.MfpBase + 0x2B, 0x01, M68kFunctionCode.SupervisorData); // RSR: receiver enabled.
-        bus.WriteByte(X68000Bus.MfpBase + 0x09, 0x10, M68kFunctionCode.SupervisorData); // IERB: receive full.
-        bus.WriteByte(X68000Bus.MfpBase + 0x15, 0x10, M68kFunctionCode.SupervisorData); // IMRB: receive full.
+        bus.WriteByte(X68000Bus.MfpBase + 0x07, 0x10, M68kFunctionCode.SupervisorData); // IERA: receive full (channel 12).
+        bus.WriteByte(X68000Bus.MfpBase + 0x13, 0x10, M68kFunctionCode.SupervisorData); // IMRA: receive full (channel 12).
         EnableKeyboard(bus);
         Assert.True(bus.TypeText("a"));
         bus.Advance(100_000);
@@ -336,8 +336,8 @@ public sealed class X68000BusTests
     public void GpipEdgeAndMfpSnapshotRestoreInterruptState()
     {
         X68000Bus bus = CreateBus();
-        bus.WriteByte(X68000Bus.MfpBase + 0x09, 0x80, M68kFunctionCode.SupervisorData); // IERB: GPIP7
-        bus.WriteByte(X68000Bus.MfpBase + 0x15, 0x80, M68kFunctionCode.SupervisorData); // IMRB: GPIP7
+        bus.WriteByte(X68000Bus.MfpBase + 0x07, 0x80, M68kFunctionCode.SupervisorData); // IERA: GPIP7 (channel 15)
+        bus.WriteByte(X68000Bus.MfpBase + 0x13, 0x80, M68kFunctionCode.SupervisorData); // IMRA: GPIP7 (channel 15)
         bus.Mfp.GpipInput = 0x7F; // Falling edge on GPIP7 (H-SYNC input).
         bus.Advance(1);
 
@@ -393,9 +393,9 @@ public sealed class X68000BusTests
     {
         X68000Bus bus = CreateBus();
         bus.WriteByte(X68000Bus.MfpBase + 0x17, 0x50, M68kFunctionCode.SupervisorData); // VR
-        bus.WriteByte(X68000Bus.MfpBase + 0x09, 0x01, M68kFunctionCode.SupervisorData); // IERB: Timer B
+        bus.WriteByte(X68000Bus.MfpBase + 0x07, 0x01, M68kFunctionCode.SupervisorData); // IERA: Timer B (channel 8)
         bus.WriteByte(X68000Bus.MfpBase + 0x1B, 0x01, M68kFunctionCode.SupervisorData); // TBC: /4
-        bus.WriteByte(X68000Bus.MfpBase + 0x15, 0x01, M68kFunctionCode.SupervisorData); // IMRB: Timer B
+        bus.WriteByte(X68000Bus.MfpBase + 0x13, 0x01, M68kFunctionCode.SupervisorData); // IMRA: Timer B (channel 8)
         bus.WriteByte(X68000Bus.MfpBase + 0x21, 0x01, M68kFunctionCode.SupervisorData);
         bus.Scc.WriteControl(1, 0x09); bus.Scc.WriteControl(1, 0x08);
         bus.Scc.WriteControl(1, 0x01); bus.Scc.WriteControl(1, 0x10);

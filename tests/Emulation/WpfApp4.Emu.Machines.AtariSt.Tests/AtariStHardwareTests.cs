@@ -176,8 +176,8 @@ public sealed class AtariStHardwareTests
     {
         var mfp = new Mfp68901();
         mfp.Write(0x0B, 0x40);
-        mfp.Write(3, 0x20); // enable source 5, timer C, in IERA
-        mfp.Write(9, 0x20); // unmask source 5 in IMRA
+        mfp.Write(4, 0x20); // enable channel 5, timer C, in IERB
+        mfp.Write(10, 0x20); // unmask channel 5 in IMRB
         mfp.Write(0x11, 0xC0); // timer C data: 64 prescale × 192 = 200 Hz
         mfp.Write(0x0E, 0x50); // timer C prescale 64
         mfp.Advance(8_021_247 / 200 + 1);
@@ -186,21 +186,21 @@ public sealed class AtariStHardwareTests
     }
 
     [Theory]
-    [InlineData(0x40, 0x47, 0x46)]
-    [InlineData(0x48, 0x47, 0x46)]
+    [InlineData(0x48, 0x47, 0x46)] // S = 1: software end of interrupt
+    [InlineData(0x40, 0x47, 0x46)] // S = 0: automatic end of interrupt
     public void MfpAcknowledgesHighestPriorityAndHonorsEoiMode(byte vectorRegister, byte first, byte second)
     {
         var mfp = new Mfp68901();
         mfp.Write(0x0B, vectorRegister);
         mfp.Write(1, 0x00); // falling edge on GPIP4/5
-        mfp.Write(3, 0xC0); // enable interrupt sources 6 and 7 in IERA
-        mfp.Write(9, 0xC0); // unmask both in IMRA
+        mfp.Write(4, 0xC0); // enable channels 6 and 7 in IERB
+        mfp.Write(10, 0xC0); // unmask both in IMRB
         mfp.GpipInput = 0xCF;
         Assert.Equal(first, mfp.Acknowledge());
-        if (vectorRegister == 0x40)
+        if (vectorRegister == 0x48)
         {
             Assert.Equal(0xFF, mfp.Acknowledge());
-            mfp.Write(7, 0x00); // software EOI clears in-service source 7 in ISRA
+            mfp.Write(8, 0x00); // software EOI clears the in-service bit of channel 7 in ISRB
         }
         Assert.Equal(second, mfp.Acknowledge());
     }
@@ -474,7 +474,7 @@ public sealed class AtariStHardwareTests
         Assert.Equal(8, idle.CyclesExecuted);
         Assert.Equal(12, machine.Machine.TotalCpuCycles);
         machine.Mfp.Write(0x0B, 0x40);
-        machine.Mfp.Write(1, 0x00); machine.Mfp.Write(3, 0x80); machine.Mfp.Write(9, 0x80);
+        machine.Mfp.Write(1, 0x00); machine.Mfp.Write(4, 0x80); machine.Mfp.Write(10, 0x80);
         machine.Mfp.GpipInput = 0xDF; // GPIP5 falling edge -> MFP source 7
         bus.Advance(4);
         machine.Machine.Run(44, CancellationToken.None);
