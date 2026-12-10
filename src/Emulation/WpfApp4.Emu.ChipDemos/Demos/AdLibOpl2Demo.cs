@@ -180,6 +180,28 @@ public sealed class AdLibOpl2Demo : ChipDemo
         Put(drums, 0xBD, 0x21);
         var hihat = AudioAnalysis.Rms(Capture(drums, 0.1));
         yield return DemoCheck.True("Tryb rytmiczny: hi-hat (BD bit 0) brzmi", hihat > 0.01, "RMS > 0,01", hihat.ToString("F4", CultureInfo.InvariantCulture));
+
+        // Pozostałe cztery instrumenty (YM3812 Application Manual, tryb rytmiczny): BD = kanał 6 (operatory 10h, 13h), SD = operator 14h, TOM = 12h, CYM = 15h.
+        // Każdy brzmi dopiero po ustawieniu własnego bitu w BDh (bit 4 BD, 3 SD, 2 TOM, 1 CYM) i milczy bez niego.
+        foreach (var (name, bit, operators, channel) in new (string, int, int[], int)[]
+                 { ("bass drum", 0x10, [0x10, 0x13], 6), ("snare", 0x08, [0x14], 7), ("tom-tom", 0x04, [0x12], 8), ("talerz", 0x02, [0x15], 8) })
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var kit = NewChip();
+            Put(kit, 0xBD, 0x20);
+            Put(kit, 0xA0 + channel, 0x44);
+            Put(kit, 0xB0 + channel, 0x12);
+            foreach (var op in operators)
+            {
+                Put(kit, 0x20 + op, 0x01);
+                Put(kit, 0x60 + op, 0xF0);
+                Put(kit, 0x80 + op, 0x0F);
+            }
+            var idle = AudioAnalysis.Rms(Capture(kit, 0.05));
+            Put(kit, 0xBD, 0x20 | bit);
+            var hit = AudioAnalysis.Rms(Capture(kit, 0.1));
+            yield return DemoCheck.True($"Tryb rytmiczny: {name} milczy bez bitu i brzmi z nim", idle < 0.001 && hit > 0.003, "RMS < 0,001 bez bitu, > 0,003 z bitem", $"{idle:F4} / {hit:F4}");
+        }
     }
 
     private void Configure()

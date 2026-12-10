@@ -11,7 +11,7 @@ public sealed class AdLibOpl2DemoTests
         var verdict = new AdLibOpl2Demo().RunAuto(CancellationToken.None);
 
         verdict.Status.Should().Be(VerdictStatus.Passed, string.Join("; ", verdict.Checks.Where(static check => !check.Passed).Select(static check => $"{check.Name}: {check.Expected} / {check.Actual}")));
-        verdict.Checks.Should().HaveCount(25);
+        verdict.Checks.Should().HaveCount(29);
     }
 
     [Fact, Trait("Category", "ChipDemos")]
