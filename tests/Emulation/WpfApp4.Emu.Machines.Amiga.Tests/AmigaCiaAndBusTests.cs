@@ -87,7 +87,9 @@ public sealed class AmigaCiaAndBusTests
         AmigaCia8520 cia = bus.CiaA;
         bus.WriteWordBigEndian(0xDFF09A, 0xC008, M68kFunctionCode.SupervisorData); // master + PORTS interrupt enable
         cia.WriteRegister(4, 1); cia.WriteRegister(5, 0); cia.WriteRegister(13, 0x81); cia.WriteRegister(14, 0x11);
-        cia.AdvanceEClock(2);
+        cia.AdvanceEClock(3); // two cycles of start delay, then the counts 1 and 0
+        Assert.False(cia.IrqAsserted);
+        cia.AdvanceEClock(1);
         Assert.True(cia.IrqAsserted);
         Assert.Equal(2, bus.InterruptLevel);
         Assert.True((cia.ReadRegister(13) & 0x81) == 0x81);
@@ -96,7 +98,7 @@ public sealed class AmigaCiaAndBusTests
 
         bus.WriteWordBigEndian(0xDFF09A, 0xA000, M68kFunctionCode.SupervisorData); // add EXTER enable; master stays enabled
         bus.CiaB.WriteRegister(6, 1); bus.CiaB.WriteRegister(7, 0); bus.CiaB.WriteRegister(13, 0x82); bus.CiaB.WriteRegister(15, 0x11);
-        bus.CiaB.AdvanceEClock(2);
+        bus.CiaB.AdvanceEClock(4);
         Assert.Equal(6, bus.InterruptLevel);
         Assert.Equal(0x82, bus.CiaB.ReadRegister(13));
         Assert.Equal(0, bus.InterruptLevel);
@@ -161,6 +163,8 @@ public sealed class AmigaCiaAndBusTests
         Assert.Equal(0x09, cia.ReadRegister(control));
 
         cia.AdvanceEClock(3);
+        Assert.Equal(0, cia.ReadRegister(13) & flag);
+        cia.AdvanceEClock(1);
 
         Assert.Equal(flag, cia.ReadRegister(13) & flag);
         Assert.Equal(0x08, cia.ReadRegister(control)); // stopped again
@@ -202,6 +206,8 @@ public sealed class AmigaCiaAndBusTests
         cia.WriteRegister(14, 0x47); // serial output, toggle on PB6, start
         Assert.Equal(0x40, cia.ReadRegister(1) & 0x40);
         cia.AdvanceEClock(2);
+        Assert.Equal(0x40, cia.ReadRegister(1) & 0x40); // the start delay: no underflow yet
+        cia.AdvanceEClock(1);
         Assert.Equal(0, cia.ReadRegister(1) & 0x40);
 
         cia.ReadRegister(13);

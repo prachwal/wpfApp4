@@ -51,6 +51,16 @@ public enum C64SystemClock
     Ntsc = 1,
 }
 
+/// <summary>Rewizja układu: różni się opóźnieniem linii przerwania względem flag w ICR.</summary>
+public enum Cia6526Revision
+{
+    /// <summary>Oryginalny MOS 6526: bit 7 ICR i linia /IRQ pojawiają się takt po fladze.</summary>
+    Mos6526 = 0,
+
+    /// <summary>MOS 6526A i 8520: bit 7 ICR i linia /IRQ pojawiają się razem z flagą.</summary>
+    Mos6526A = 1,
+}
+
 /// <summary>Układ CIA 6526: dwa porty 8-bitowe, dwa timery 16-bitowe, zegar TOD i rejestr przesuwny.</summary>
 /// <remarks>
 /// Port z implementacji `Cia6526Chip` z repozytorium `prachwal/personal-002`
@@ -163,10 +173,28 @@ public sealed class Cia6526 : IMemoryMapped
     private bool _serialActive;
     private bool _serialBuffered;
     private byte _serialBuffer;
+    // Pin level of PB6/PB7 as driven by the timer (toggle flip-flop in toggle mode, one-cycle pulse otherwise), and the flip-flops.
     private bool _timerAOutput;
     private bool _timerBOutput;
+    private bool _toggleA;
+    private bool _toggleB;
     private int _timerAPulseRemaining;
     private int _timerBPulseRemaining;
+    // Potok timera (CIA 6526, model Nuotio/VICE): zapis CR -> COUNT2 -> COUNT3 -> odliczenie; FLOAD -> LOAD1 -> LOAD; STEP z kaskady A.
+    private int _taState = PipelinePhi2In;
+    private int _tbState = PipelinePhi2In;
+    private const int PipelineStart = 0x01;
+    private const int PipelineStep = 0x04;
+    private const int PipelineOneShot = 0x08;
+    private const int PipelineForceLoad = 0x10;
+    private const int PipelinePhi2In = 0x20;
+    private const int PipelineCount2 = 0x100;
+    private const int PipelineCount3 = 0x200;
+    private const int PipelineOneShot0 = 0x800;
+    private const int PipelineLoad1 = 0x1000;
+    private const int PipelineOneShotDelayed = 0x80000;
+    private const int PipelineLoad = 0x100000;
+    private const int PipelineReload = 0x200000;
     private int _timeOfDayCounter;
     private ulong _tick;
 
@@ -230,7 +258,7 @@ public sealed class Cia6526 : IMemoryMapped
     /// <summary>Poziomy pinów portu A widoczne na złączu.</summary>
     /// <remarks>
     /// Bity wyjściowe (DDR=1) niosą wartość rejestru wyjściowego, bity wejściowe (DDR=0)
-    /// pływają i są podciągnięte do 1. Wyjścia timera na PB6/PB7 nie są tu modelowane.
+    /// pływają i są podciągnięte do 1.
     /// </remarks>
     public byte PortAPins => (byte)((_portA & _dataDirectionA) | (byte)~_dataDirectionA);
 
@@ -238,9 +266,20 @@ public sealed class Cia6526 : IMemoryMapped
     /// <remarks>
     /// Bity wyjściowe (DDR=1) niosą wartość rejestru wyjściowego, bity wejściowe (DDR=0)
     /// pływają i są podciągnięte do 1. Wyjścia timera na PB6/PB7 (<see cref="TimerAOutputOnPortB"/>,
-    /// <see cref="TimerBOutputOnPortB"/>) nie są tu modelowane.
+    /// <see cref="TimerBOutputOnPortB"/>) nadpisują DDRB i rejestr wyjściowy, więc wchodzą do tej wartości.
     /// </remarks>
-    public byte PortBPins => (byte)((_portB & _dataDirectionB) | (byte)~_dataDirectionB);
+    public byte PortBPins
+    {
+        get
+        {
+            byte pins = (byte)((_portB & _dataDirectionB) | (byte)~_dataDirectionB);
+            if (TimerAOutputOnPortB)
+                pins = _timerAOutput ? (byte)(pins | 0x40) : (byte)(pins & ~0x40);
+            if (TimerBOutputOnPortB)
+                pins = _timerBOutput ? (byte)(pins | 0x80) : (byte)(pins & ~0x80);
+            return pins;
+        }
+    }
 
     /// <summary>Rejestr sterowania timera A.</summary>
     public byte ControlA => _controlA;
@@ -414,6 +453,16 @@ public sealed class Cia6526 : IMemoryMapped
     /// <summary>Poziomy pinów portu A bez źródeł wejść: wyjścia z rejestru, wejścia z <see cref="PortAInput"/>.</summary>
     public byte PortALevels => (byte)((_portA & _dataDirectionA) | (_portAInput & ~_dataDirectionA));
 
+    /// <summary>Poziomy pinów portu B bez źródeł wejść: wyjścia (DDRB i wyjścia timerów) z rejestru, wejścia z <see cref="PortBInput"/>.</summary>
+    public byte PortBLevels
+    {
+        get
+        {
+            byte outMask = (byte)(_dataDirectionB | PortBTimerMask);
+            return (byte)((PortBPins & outMask) | (_portBInput & ~outMask));
+        }
+    }
+
     /// <summary>Poziom pinu CNT wystawiany przez układ, gdy SDR pracuje jako wyjście (taktuje przesuw).</summary>
     public bool CntOutputLevel => _cntOutputLevel;
 
@@ -445,7 +494,19 @@ public sealed class Cia6526 : IMemoryMapped
     public int MainsHz => _mainsHz;
 
     /// <summary>Czy linia przerwania jest opuszczona: co najmniej jedno odmaskowane źródło.</summary>
-    public bool IrqAsserted => (_interruptLatch & _interruptMask & 0x1F) != 0;
+    public bool IrqAsserted => _interruptHeld || ((_interruptLatch & _interruptMask & 0x1F) != 0 && (Revision == Cia6526Revision.Mos6526A || _irqVisible));
+
+    /// <summary>Rewizja układu; domyślnie oryginalny 6526 (linia IRQ opóźniona o takt względem flagi).</summary>
+    public Cia6526Revision Revision { get; init; }
+
+    // Stary 6526: IR/IRQ widzą stan zatrzasku i maski sprzed taktu: flaga z taktu k jest widoczna po takcie k+1, a zmiana maski
+    // lub kasowanie przez CPU w cyklu k działa na linię dopiero od taktu k+1.
+    private bool _irqVisible;
+    private bool _irqPrev;
+
+    // The interrupt register (ICR bit 7) is a flip-flop of its own: once a flag has fired while enabled it keeps /IRQ and bit 7
+    // up when the mask is cleared afterwards, until the ICR is read (Lorenz imr, "imr=$7f may not clear int").
+    private bool _interruptHeld;
 
     /// <summary>Wywoływane przy każdej zmianie poziomu linii przerwania.</summary>
     /// <remarks>
@@ -466,8 +527,8 @@ public sealed class Cia6526 : IMemoryMapped
 
     /// <summary>Wywoływane po zmianie poziomów pinów portu B; niesie nowy poziom <see cref="PortBPins"/>.</summary>
     /// <remarks>
-    /// Zdarzenie idzie wyłącznie po zmianie rejestru danych lub kierunku portu B, nie przy
-    /// każdym zapisie. Wyjścia timera na PB6/PB7 nie zmieniają tego zdarzenia.
+    /// Zdarzenie idzie wyłącznie po zmianie poziomu pinu: rejestru danych lub kierunku portu B albo
+    /// wyjścia timera na PB6/PB7, nie przy każdym zapisie.
     /// </remarks>
     public event Action<byte>? PortBPinsChanged;
 
@@ -495,10 +556,11 @@ public sealed class Cia6526 : IMemoryMapped
         _cntPinHigh = high;
         if (rising)
         {
+            // Zbocze CNT jest asynchroniczne względem taktu, więc zlicza się od razu (bez potoku taktu).
             if (TimerAEnabled && TimerACountsCnt)
-                ClockTimerA();
+                CountTimerA();
             if (TimerBEnabled && TimerBInputMode == 0x01)
-                ClockTimerB();
+                CountTimerB();
             if (!SerialPortOutput)
                 ShiftSerialIn();
         }
@@ -607,9 +669,9 @@ public sealed class Cia6526 : IMemoryMapped
         _serialData, _interruptLatch, _interruptMask, _controlA, _controlB, _portAInput, _portBInput,
         _cntPinHigh, _flagPinHigh, _timeOfDayPulses, _todLatched, _todReadLatch[0], _todReadLatch[1], _todReadLatch[2],
         _pcPulseRemaining, _spPinHigh, _spOutputLevel, _serialShift, _serialBitsIn, _serialBitsLeft,
-        _serialHalfPhase, _serialActive, _serialBuffered, _serialBuffer, _timerAOutput, _timerBOutput,
+        _serialHalfPhase, _serialActive, _serialBuffered, _serialBuffer, _toggleA, _toggleB,
         _timerAPulseRemaining, _timerBPulseRemaining, _timeOfDayCounter, _tick,
-        _todReadLatch[3], _todStopped, _todExternallyClocked, _cntOutputLevel);
+        _todReadLatch[3], _todStopped, _todExternallyClocked, _cntOutputLevel, _taState, _tbState, _interruptHeld);
 
     /// <summary>Waliduje stan bez mutowania układu.</summary>
     /// <exception cref="ArgumentException">Stan ma nieznaną wersję, inny zegar systemowy albo wartości spoza zakresu.</exception>
@@ -663,6 +725,10 @@ public sealed class Cia6526 : IMemoryMapped
         _todStopped = state.TimeOfDayStopped;
         _todExternallyClocked = state.TimeOfDayExternallyClocked;
         _cntOutputLevel = state.CntOutputLevel;
+        _irqVisible = _irqPrev = (state.InterruptLatch & state.InterruptMask & 0x1F) != 0;
+        _interruptHeld = state.InterruptHeld;
+        _taState = state.TimerAPipeline >= 0 ? state.TimerAPipeline : PipelineFromControl(_controlA, isTimerB: false);
+        _tbState = state.TimerBPipeline >= 0 ? state.TimerBPipeline : PipelineFromControl(_controlB, isTimerB: true);
         _pcPulseRemaining = state.PcPulseRemaining;
         _spPinHigh = state.SpPinHigh;
         _spOutputLevel = state.SpOutputLevel;
@@ -673,8 +739,8 @@ public sealed class Cia6526 : IMemoryMapped
         _serialActive = state.SerialActive;
         _serialBuffered = state.SerialBuffered;
         _serialBuffer = state.SerialBuffer;
-        _timerAOutput = state.TimerAOutput;
-        _timerBOutput = state.TimerBOutput;
+        _toggleA = state.TimerAOutput;
+        _toggleB = state.TimerBOutput;
         _timerAPulseRemaining = state.TimerAPulseRemaining;
         _timerBPulseRemaining = state.TimerBPulseRemaining;
         _timeOfDayCounter = state.TimeOfDayCounter;
@@ -701,8 +767,10 @@ public sealed class Cia6526 : IMemoryMapped
         _cntPinHigh = _flagPinHigh = true;
         _timeOfDayPulses = 0;
         _todLatched = false;
-        _timerAOutput = _timerBOutput = false;
+        _timerAOutput = _timerBOutput = _toggleA = _toggleB = false;
         _timerAPulseRemaining = _timerBPulseRemaining = 0;
+        _taState = _tbState = PipelinePhi2In;
+        _irqVisible = _irqPrev = _interruptHeld = false;
         _pcPulseRemaining = 0;
         _spPinHigh = true;
         bool serialOutputWasHigh = _spOutputLevel, cntOutputWasHigh = _cntOutputLevel;
@@ -728,15 +796,27 @@ public sealed class Cia6526 : IMemoryMapped
     /// Taktowanie należy do wołającego (pętli maszyny), bo układ nie zna zegara systemowego.
     /// Po takcie układ zgłasza zmianę poziomu linii, żeby host mógł podać ją na CPU.
     /// </remarks>
+    // perf-reviewed 2026-12-10: the held-interrupt flag adds one bool read per IrqAsserted; C64 250 PAL frames, Release, best of 6: 6.21 -> 5.99 ms/frame (within noise), 72.2 B/frame unchanged.
     public void Tick()
     {
         bool before = IrqAsserted;
+        _irqVisible = _irqPrev;
+        // PBON: wyjścia timerów zmieniają PB6/PB7, więc zmianę trzeba zgłosić. Bez PBON nic się tu nie liczy.
+        bool pbOn = ((_controlA | _controlB) & 0x02) != 0;
+        byte pinsB = pbOn ? PortBPins : (byte)0;
         _tick++;
         if (_pcPulseRemaining > 0)
             _pcPulseRemaining--;
         UpdateTimers();
         UpdateTimeOfDay();
+        _irqPrev = (_interruptLatch & _interruptMask & 0x1F) != 0;
         NotifyIrqLineChanged(before);
+        if (pbOn)
+        {
+            byte afterB = PortBPins;
+            if (afterB != pinsB)
+                PortBPinsChanged?.Invoke(afterB);
+        }
     }
 
     /// <summary>Potwierdza przerwanie: kasuje zatrzask, gdy linia była opuszczona.</summary>
@@ -747,6 +827,7 @@ public sealed class Cia6526 : IMemoryMapped
             return false;
 
         _interruptLatch = 0;
+        _interruptHeld = false;
         NotifyIrqLineChanged(true);
         return true;
     }
@@ -804,18 +885,20 @@ public sealed class Cia6526 : IMemoryMapped
     }
 
     /// <summary>Poziomy pinów portu B tak, jak widzi je CPU, bez synchronizacji klawiatury i bez impulsu /PC.</summary>
+    /// <remarks>
+    /// <see cref="PortBPins"/> zawiera już wyjścia timerów na PB6/PB7 (napędzają pin niezależnie od DDR). W 6526
+    /// zewnętrzne ściągnięcie linii wygrywa także z nimi; w 8520 wyjścia czytają się z rejestru.
+    /// </remarks>
     private byte PeekPortB()
     {
         ResolveInputs(out _, out byte portBInput);
-        // Wyjście timera na PB6/PB7 napędza pin zamiast rejestru, więc nakładamy je na piny PRZED połączeniem
-        // z wejściem zewnętrznym: zewnętrzne ściągnięcie linii wygrywa także z wyjściem timera.
         byte pins = PortBPins;
-        if (TimerAOutputOnPortB)
-            pins = _timerAOutput ? (byte)(pins | 0x40) : (byte)(pins & ~0x40);
-        if (TimerBOutputOnPortB)
-            pins = _timerBOutput ? (byte)(pins | 0x80) : (byte)(pins & ~0x80);
         if (Is8520)
-            return (byte)((pins & _dataDirectionB) | (portBInput & ~_dataDirectionB & ~PortBTimerMask) | (pins & PortBTimerMask));
+        {
+            byte outMask = (byte)(_dataDirectionB | PortBTimerMask);
+            return (byte)((pins & outMask) | (portBInput & ~outMask));
+        }
+
         return (byte)(pins & portBInput);
     }
 
@@ -959,10 +1042,11 @@ public sealed class Cia6526 : IMemoryMapped
     {
         bool before = IrqAsserted;
         byte value = _interruptLatch;
-        if ((value & 0x1F) != 0)
+        if (before)
             value |= 0x80;
 
         _interruptLatch = 0;
+        _interruptHeld = false;
         NotifyIrqLineChanged(before);
         return value;
     }
@@ -974,6 +1058,8 @@ public sealed class Cia6526 : IMemoryMapped
             _interruptMask |= (byte)(value & 0x1F);
         else
             _interruptMask &= (byte)(~value & 0x1F);
+        if (before)
+            _interruptHeld = true;
         NotifyIrqLineChanged(before);
     }
 
@@ -983,97 +1069,211 @@ public sealed class Cia6526 : IMemoryMapped
         // Odwrócenie kierunku SDR zaczyna liczenie bitów od nowa: tak Amiga synchronizuje się z klawiaturą (tylko 8520).
         if (Is8520 && ((value ^ _controlA) & 0x40) != 0) { _serialBitsIn = 0; _serialShift = 0; }
         _controlA = (byte)(value & ~0x10); // bit 4 to strobe ładowania, nie jest przechowywany
-        if ((value & 0x10) != 0)
-            _timerACounter = _timerALatch;
-        if (TimerAEnabled && !wasEnabled && TimerATogglesOutput)
-            _timerAOutput = true;
+        // Start, one-shot i force-load wchodzą do potoku; ładowanie i start działają z opóźnieniem taktów (AdvancePipeline).
+        _taState = (_taState & ~(PipelineStart | PipelineOneShot | PipelineForceLoad | PipelinePhi2In))
+            | (value & (PipelineStart | PipelineOneShot | PipelineForceLoad))
+            | ((value & 0x20) == 0 ? PipelinePhi2In : 0);
+        // Lorenz cia1pb6: starting the timer sets the toggle flip-flop high; writing the register otherwise leaves it alone.
+        if (!wasEnabled && TimerAEnabled)
+            _toggleA = true;
+        RefreshTimerOutputs();
     }
 
     private void WriteControlB(byte value)
     {
         bool wasEnabled = TimerBEnabled;
         _controlB = (byte)(value & ~0x10);
-        if ((value & 0x10) != 0)
-            _timerBCounter = _timerBLatch;
-        if (TimerBEnabled && !wasEnabled && TimerBTogglesOutput)
-            _timerBOutput = true;
+        _tbState = (_tbState & ~(PipelineStart | PipelineOneShot | PipelineForceLoad | PipelinePhi2In))
+            | (value & (PipelineStart | PipelineOneShot | PipelineForceLoad))
+            | (((value >> 5) & 0x03) == 0 ? PipelinePhi2In : 0);
+        if (!wasEnabled && TimerBEnabled)
+            _toggleB = true;
+        RefreshTimerOutputs();
     }
 
+    /// <summary>Stan potoku timera odtworzony z rejestru sterującego (stare zapisy stanu bez potoku).</summary>
+    private static int PipelineFromControl(byte control, bool isTimerB)
+    {
+        int state = control & (PipelineStart | PipelineOneShot);
+        bool phi2 = isTimerB ? ((control >> 5) & 0x03) == 0 : (control & 0x20) == 0;
+        if (phi2)
+            state |= PipelinePhi2In;
+        if (phi2 && (control & PipelineStart) != 0)
+            state |= PipelineCount2 | PipelineCount3;
+        if ((control & PipelineOneShot) != 0)
+            state |= PipelineOneShot0 | PipelineOneShotDelayed;
+        return state;
+    }
+
+    // perf-reviewed 2026-12-10: per cycle two branch-light integer pipelines, no allocation; measured with the C64 frame benchmark (see commit).
     private void UpdateTimers()
     {
         ExpirePulses();
-        if (TimerAEnabled && !TimerACountsCnt)
-            ClockTimerA();
-        if (TimerBEnabled && TimerBInputMode == 0x00)
-            ClockTimerB();
+        // B before A: the STEP set by an underflow of A is seen by B one cycle later, which gives the cascade its two-cycle latency.
+        ClockTimerB();
+        ClockTimerA();
     }
 
+    /// <summary>Przesuwa potok jednego timera o takt.</summary>
+    /// <remarks>
+    /// Start: zapis CR (START) -> COUNT2 -> COUNT3 -> pierwsze odliczenie, czyli dwa takty zwłoki. Force-load: FLOAD -> LOAD1 -> LOAD
+    /// (ładowanie po dwóch taktach). STEP (kaskada z timera A) omija COUNT2 i liczy w następnym takcie. One-shot ma dwa opóźnione
+    /// odbicia bitu, więc zmiana trybu działa z lekkim poślizgiem. Model za Nuotio/VICE i libsidplayfp, bez pomiaru na sprzęcie.
+    /// </remarks>
+    private static int AdvancePipeline(int state)
+    {
+        int next = state & (PipelineStart | PipelineOneShot | PipelinePhi2In);
+        if ((state & (PipelineStart | PipelinePhi2In)) == (PipelineStart | PipelinePhi2In))
+            next |= PipelineCount2;
+        if ((state & PipelineCount2) != 0 || (state & (PipelineStep | PipelineStart)) == (PipelineStep | PipelineStart))
+            next |= PipelineCount3;
+        next |= (state & (PipelineForceLoad | PipelineOneShot | PipelineLoad1 | PipelineOneShot0)) << 8;
+        return next;
+    }
+
+    // Model zgodny z programami Lorenza (cia1ta, cia1tab, cia1tb123): zero nie jest widoczne, bo licznik dostaje zatrzask w takcie,
+    // w którym dochodzi do 0 przy aktywnym COUNT3; w następnym takcie ładuje się ponownie (łapie zatrzask zmieniony w międzyczasie)
+    // kosztem odliczenia tego taktu. Force-load ładuje od razu w takcie LOAD i zdejmuje COUNT3. Okres to latch+1.
     private void ClockTimerA()
     {
-        if (_timerACounter == 0)
-            UnderflowTimerA();
-        else
+        int state = _taState;
+        if ((state & PipelineReload) != 0)
+            _timerACounter = _timerALatch;
+        else if ((state & PipelineCount3) != 0 && _timerACounter != 0)
             _timerACounter--;
+
+        state = AdvancePipeline(state);
+        bool underflow = _timerACounter == 0 && (state & PipelineCount3) != 0;
+        if (underflow)
+        {
+            state |= PipelineReload;
+            _timerACounter = _timerALatch;
+        }
+
+        // A force-load in the same cycle as an underflow does not hide the underflow (Lorenz cia1ta test $0D).
+        if ((state & PipelineLoad) != 0)
+        {
+            _timerACounter = _timerALatch;
+            state &= ~PipelineCount3;
+        }
+
+        _taState = state;
+        if (underflow)
+            UnderflowTimerA();
     }
 
     private void ClockTimerB()
     {
-        if (_timerBCounter == 0)
-            UnderflowTimerB();
-        else
+        int state = _tbState;
+        if ((state & PipelineReload) != 0)
+            _timerBCounter = _timerBLatch;
+        else if ((state & PipelineCount3) != 0 && _timerBCounter != 0)
             _timerBCounter--;
+
+        state = AdvancePipeline(state);
+        bool underflow = _timerBCounter == 0 && (state & PipelineCount3) != 0;
+        if (underflow)
+        {
+            state |= PipelineReload;
+            _timerBCounter = _timerBLatch;
+        }
+
+        // A force-load in the same cycle as an underflow does not hide the underflow (Lorenz cia1ta test $0D).
+        if ((state & PipelineLoad) != 0)
+        {
+            _timerBCounter = _timerBLatch;
+            state &= ~PipelineCount3;
+        }
+
+        _tbState = state;
+        if (underflow)
+            UnderflowTimerB();
+    }
+
+    /// <summary>Jedno odliczenie z zewnętrznego zbocza CNT (bez potoku taktu).</summary>
+    private void CountTimerA()
+    {
+        if (_timerACounter == 0)
+        {
+            UnderflowTimerA();
+            _timerACounter = _timerALatch;
+        }
+        else
+        {
+            _timerACounter--;
+        }
+    }
+
+    private void CountTimerB()
+    {
+        if (_timerBCounter == 0)
+        {
+            UnderflowTimerB();
+            _timerBCounter = _timerBLatch;
+        }
+        else
+        {
+            _timerBCounter--;
+        }
     }
 
     private void ExpirePulses()
     {
+        bool changed = false;
         if (_timerAPulseRemaining > 0 && --_timerAPulseRemaining == 0)
-            _timerAOutput = false;
+            changed = true;
         if (_timerBPulseRemaining > 0 && --_timerBPulseRemaining == 0)
-            _timerBOutput = false;
+            changed = true;
+        if (changed)
+            RefreshTimerOutputs();
+    }
+
+    private void RefreshTimerOutputs()
+    {
+        _timerAOutput = TimerATogglesOutput ? _toggleA : _timerAPulseRemaining > 0;
+        _timerBOutput = TimerBTogglesOutput ? _toggleB : _timerBPulseRemaining > 0;
     }
 
     private void UnderflowTimerA()
     {
         _interruptLatch |= (byte)Cia6526IrqFlags.TimerA;
-        _timerACounter = _timerALatch;
         DriveTimerAOutput();
         if (SerialPortOutput)
             ClockSerialOut();
-        if (TimerAOneShot)
+        if ((_taState & (PipelineOneShot | PipelineOneShot0 | PipelineOneShotDelayed)) != 0)
+        {
+            _taState &= ~(PipelineStart | PipelineCount2 | PipelineCount3);
             _controlA &= 0xFE;
-        if (TimerBEnabled && (TimerBInputMode == 0x02 || (TimerBInputMode == 0x03 && _cntPinHigh)))
-            ClockTimerB();
+        }
+
+        // Kaskada: B zlicza underflow A w następnym takcie (STEP omija COUNT2).
+        if (TimerBInputMode == 0x02 || (TimerBInputMode == 0x03 && _cntPinHigh))
+            _tbState |= PipelineStep;
     }
 
     private void UnderflowTimerB()
     {
         _interruptLatch |= (byte)Cia6526IrqFlags.TimerB;
-        _timerBCounter = _timerBLatch;
         DriveTimerBOutput();
-        if (TimerBOneShot)
+        if ((_tbState & (PipelineOneShot | PipelineOneShot0 | PipelineOneShotDelayed)) != 0)
+        {
+            _tbState &= ~(PipelineStart | PipelineCount2 | PipelineCount3);
             _controlB &= 0xFE;
+        }
     }
 
     private void DriveTimerAOutput()
     {
-        if (TimerATogglesOutput)
-            _timerAOutput = !_timerAOutput;
-        else
-        {
-            _timerAOutput = true;
-            _timerAPulseRemaining = 1;
-        }
+        _toggleA = !_toggleA;
+        _timerAPulseRemaining = 1;
+        RefreshTimerOutputs();
     }
 
     private void DriveTimerBOutput()
     {
-        if (TimerBTogglesOutput)
-            _timerBOutput = !_timerBOutput;
-        else
-        {
-            _timerBOutput = true;
-            _timerBPulseRemaining = 1;
-        }
+        _toggleB = !_toggleB;
+        _timerBPulseRemaining = 1;
+        RefreshTimerOutputs();
     }
 
     /// <summary>Podaje poziom pinu TOD; zbocze narastające to jeden impuls zegara. Od tej chwili układ nie liczy czasu sam.</summary>
@@ -1156,6 +1356,9 @@ public sealed class Cia6526 : IMemoryMapped
         if (Is8520 && index == 3)
             return;
         byte[] target = (_controlB & 0x80) != 0 ? _alarm : _tod;
+        // Błąd 6526 (opisany też w VICE): zapis godziny 12 (bity 0-4 = $12) do zegara, nie do alarmu, odwraca AM/PM.
+        if (!Is8520 && index == 3 && target == _tod && (value & 0x1F) == 0x12)
+            value ^= 0x80;
         if (target == _tod && (Is8520 ? index != 0 : index == 3))
             _todStopped = true;
         target[index] = value;

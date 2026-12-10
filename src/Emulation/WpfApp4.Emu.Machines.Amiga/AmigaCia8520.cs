@@ -13,7 +13,7 @@ public sealed record AmigaCia8520Snapshot(byte Pra, byte Prb, byte Ddra, byte Dd
 /// </summary>
 public sealed class AmigaCia8520
 {
-    private readonly Cia6526 _chip = new() { Is8520 = true };
+    private readonly Cia6526 _chip = new() { Is8520 = true, Revision = Cia6526Revision.Mos6526A };
     private bool _irq;
     private bool _overlay = true; // port A bit 0, cached: the bus asks on every low-memory access
 
@@ -30,7 +30,7 @@ public sealed class AmigaCia8520
 
     /// <summary>Port B pin levels: outputs from PRB where DDRB is set, the input latch elsewhere.</summary>
     // ponytail: timer outputs on PB6/PB7 are not folded in; the disk lines are plain port bits.
-    public byte PortBPins => (byte)((_chip.OutputPortB & _chip.DataDirectionB) | (_chip.PortBInput & ~_chip.DataDirectionB));
+    public byte PortBPins => _chip.PortBLevels;
     public byte PortAPins => _chip.PortALevels;
 
     public byte ReadRegister(int register)

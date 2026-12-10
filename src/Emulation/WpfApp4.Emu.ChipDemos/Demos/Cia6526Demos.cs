@@ -57,40 +57,40 @@ public sealed class Cia6526TimersDemo : ChipDemo
     private static IEnumerable<DemoCheck> ContinuousChecks(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested(); var cia = new Cia6526(); cia.Write(4,3); cia.Write(5,0); cia.Write(13,0x81); cia.Write(14,1);
-        var tenUnderflows=true; for(var period=0;period<10;period++){cia.Advance(4);tenUnderflows&=(cia.Read(13)&1)!=0;}
-        yield return DemoCheck.True("Timer A: 10 okresów latch+1",tenUnderflows,"10 przerwań co 4 takty",$"counter={cia.TimerACounter}");
-        cia = new Cia6526(); cia.Write(4,9); cia.Write(5,0); cia.Write(14,0x11); yield return DemoCheck.Equal("Force-load ładuje latch",(byte)9,cia.Read(4));
+        var tenUnderflows=true; cia.Advance(2); for(var period=0;period<10;period++){cia.Advance(4);tenUnderflows&=(cia.Read(13)&1)!=0;}
+        yield return DemoCheck.True("Timer A: 10 okresów latch+1",tenUnderflows,"10 przerwań co 4 takty po 2 taktach opóźnienia startu",$"counter={cia.TimerACounter}");
+        cia = new Cia6526(); cia.Write(4,5); cia.Write(5,0); cia.Write(4,9); cia.Write(14,0x10); cia.Advance(2); yield return DemoCheck.Equal("Force-load ładuje latch po 2 taktach",(byte)9,cia.Read(4));
     }
 
     private static IEnumerable<DemoCheck> OneShotChecks(CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested(); var cia = new Cia6526(); cia.Write(4,3); cia.Write(5,0); cia.Write(14,9); cia.Advance(4); yield return DemoCheck.Equal("One-shot zatrzymuje timer A",(byte)0,(byte)(cia.Read(14)&1));
-        cia = new Cia6526(); cia.Write(6,2); cia.Write(7,0); cia.Write(15,0x09); cia.Advance(3); var oneShotFlag=cia.Peek(13)&2; var oneShotStopped=(cia.Read(15)&1)==0; cia.Read(13); cia.Advance(10); var oneShotAgain=cia.Peek(13)&2;
-        yield return DemoCheck.True("Timer B one-shot: jeden underflow, potem stop", oneShotFlag!=0&&oneShotStopped&&oneShotAgain==0, "ICR bit 1 po 3 takcie, CRB b0=0, brak kolejnej flagi", $"flaga={oneShotFlag}, stop={oneShotStopped}, ponownie={oneShotAgain}");
+        cancellationToken.ThrowIfCancellationRequested(); var cia = new Cia6526(); cia.Write(4,3); cia.Write(5,0); cia.Write(14,9); cia.Advance(6); yield return DemoCheck.Equal("One-shot zatrzymuje timer A",(byte)0,(byte)(cia.Read(14)&1));
+        cia = new Cia6526(); cia.Write(6,2); cia.Write(7,0); cia.Write(15,0x09); cia.Advance(5); var oneShotFlag=cia.Peek(13)&2; var oneShotStopped=(cia.Read(15)&1)==0; cia.Read(13); cia.Advance(10); var oneShotAgain=cia.Peek(13)&2;
+        yield return DemoCheck.True("Timer B one-shot: jeden underflow, potem stop", oneShotFlag!=0&&oneShotStopped&&oneShotAgain==0, "ICR bit 1 po 5 taktach (2 opóźnienia startu + zatrzask 2 + 1), CRB b0=0, brak kolejnej flagi", $"flaga={oneShotFlag}, stop={oneShotStopped}, ponownie={oneShotAgain}");
     }
 
     private static IEnumerable<DemoCheck> PbChecks(CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested(); var cia = new Cia6526(); cia.Write(3,0x40); cia.Write(4,1); cia.Write(5,0); cia.Write(14,0x03); cia.Advance(2); var pulseHigh=(cia.Read(1)&0x40)!=0; cia.Advance(1); var pulseLow=(cia.Read(1)&0x40)==0;
+        cancellationToken.ThrowIfCancellationRequested(); var cia = new Cia6526(); cia.Write(3,0x40); cia.Write(4,1); cia.Write(5,0); cia.Write(14,0x03); cia.Advance(3); var pulseHigh=(cia.Read(1)&0x40)!=0; cia.Advance(1); var pulseLow=(cia.Read(1)&0x40)==0;
         yield return DemoCheck.True("PB6 generuje impuls na underflow",pulseHigh&&pulseLow,"impuls PB6 na wyjściu","wysoki po underflow, niski po takcie");
-        cia = new Cia6526(); cia.Write(3,0x40); cia.Write(4,0); cia.Write(5,0); cia.Write(14,0x07); cia.Advance(1); var toggleLow=(cia.Read(1)&0x40)==0; cia.Advance(1); var toggleHigh=(cia.Read(1)&0x40)!=0;
+        cia = new Cia6526(); cia.Write(3,0x40); cia.Write(4,0); cia.Write(5,0); cia.Write(14,0x07); cia.Advance(2); var toggleLow=(cia.Read(1)&0x40)==0; cia.Advance(1); var toggleHigh=(cia.Read(1)&0x40)!=0;
         yield return DemoCheck.True("PB6 przełącza stan w trybie toggle",toggleLow&&toggleHigh,"zmiana przy każdym underflow",$"{toggleLow}/{toggleHigh}");
     }
 
     private static IEnumerable<DemoCheck> Pb7Checks(CancellationToken cancellationToken)
     {
         // Timer B, CRB b1 = PBON kieruje wyjście timera na PB7, b2 wybiera impuls (0) lub przełączanie (1) (datasheet 6526, rozdz. CRB).
-        cancellationToken.ThrowIfCancellationRequested(); var cia = new Cia6526(); cia.Write(3,0x80); cia.Write(6,1); cia.Write(7,0); cia.Write(15,0x03); cia.Advance(2); var pulseHigh=(cia.Read(1)&0x80)!=0; cia.Advance(1); var pulseLow=(cia.Read(1)&0x80)==0;
+        cancellationToken.ThrowIfCancellationRequested(); var cia = new Cia6526(); cia.Write(3,0x80); cia.Write(6,1); cia.Write(7,0); cia.Write(15,0x03); cia.Advance(3); var pulseHigh=(cia.Read(1)&0x80)!=0; cia.Advance(1); var pulseLow=(cia.Read(1)&0x80)==0;
         yield return DemoCheck.True("PB7 generuje impuls na underflow timera B",pulseHigh&&pulseLow,"wysoki po underflow, niski po takcie",$"{pulseHigh}/{pulseLow}");
-        cia = new Cia6526(); cia.Write(3,0x80); cia.Write(6,0); cia.Write(7,0); cia.Write(15,0x07); cia.Advance(1); var toggleLow=(cia.Read(1)&0x80)==0; cia.Advance(1); var toggleHigh=(cia.Read(1)&0x80)!=0;
+        cia = new Cia6526(); cia.Write(3,0x80); cia.Write(6,0); cia.Write(7,0); cia.Write(15,0x07); cia.Advance(2); var toggleLow=(cia.Read(1)&0x80)==0; cia.Advance(1); var toggleHigh=(cia.Read(1)&0x80)!=0;
         yield return DemoCheck.True("PB7 przełącza stan w trybie toggle",toggleLow&&toggleHigh,"zmiana przy każdym underflow",$"{toggleLow}/{toggleHigh}");
-        cia = new Cia6526(); cia.Write(3,0xC0); cia.Write(6,1); cia.Write(7,0); cia.Write(15,0x03); cia.Advance(2);
+        cia = new Cia6526(); cia.Write(3,0xC0); cia.Write(6,1); cia.Write(7,0); cia.Write(15,0x03); cia.Advance(4);
         yield return DemoCheck.True("Timer B nie rusza PB6",(cia.Read(1)&0x40)==0,"PB6 = 0 (CRA b1 = 0)",$"PB={cia.Read(1):X2}");
     }
 
     private static IEnumerable<DemoCheck> CascadeChecks(CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested(); var cia = new Cia6526(); cia.Write(6,0); cia.Write(7,0); cia.Write(15,0x41); cia.Write(4,0); cia.Write(5,0); cia.Write(14,1); cia.Advance(1); yield return DemoCheck.True("Timer B zlicza underflow A",(cia.Read(13)&2)!=0,"ICR bit 1",$"ICR={cia.Read(13):X2}");
+        cancellationToken.ThrowIfCancellationRequested(); var cia = new Cia6526(); cia.Write(6,0); cia.Write(7,0); cia.Write(15,0x41); cia.Write(4,0); cia.Write(5,0); cia.Write(14,1); cia.Advance(4); yield return DemoCheck.True("Timer B zlicza underflow A",(cia.Read(13)&2)!=0,"ICR bit 1",$"ICR={cia.Read(13):X2}");
     }
 
     private static IEnumerable<DemoCheck> CntChecks(CancellationToken cancellationToken)
@@ -99,14 +99,14 @@ public sealed class Cia6526TimersDemo : ChipDemo
         cancellationToken.ThrowIfCancellationRequested(); var cia = new Cia6526(); cia.SetCntPin(false); cia.Write(6,2); cia.Write(7,0); cia.Write(15,0x21);
         cia.SetCntPin(true); cia.SetCntPin(false); cia.SetCntPin(true); cia.SetCntPin(false); var cntAfterTwo=cia.Peek(13)&2; cia.SetCntPin(true); var cntAfterThree=cia.Peek(13)&2;
         yield return DemoCheck.True("Timer B w trybie CNT: underflow po 3. zboczu", cntAfterTwo==0&&cntAfterThree!=0, "ICR bit 1 dopiero po 3 narastających CNT (latch=2)", $"po 2: {cntAfterTwo}, po 3: {cntAfterThree}");
-        cia = new Cia6526(); cia.Write(4,0); cia.Write(5,0); cia.Write(6,1); cia.Write(7,0); cia.Write(15,0x61); cia.Write(14,0x01); cia.SetCntPin(false); cia.Advance(5); var gatedLow=cia.Peek(13)&2; cia.SetCntPin(true); cia.Advance(2); var gatedHigh=cia.Peek(13)&2;
-        yield return DemoCheck.True("Timer B tryb 3: liczy underflow A tylko przy CNT wysokim", gatedLow==0&&gatedHigh!=0, "5 underflow A przy CNT=0 bez flagi, 2 przy CNT=1 daje flagę", $"CNT=0: {gatedLow}, CNT=1: {gatedHigh}");
+        cia = new Cia6526(); cia.Write(4,0); cia.Write(5,0); cia.Write(6,1); cia.Write(7,0); cia.Write(15,0x61); cia.Write(14,0x01); cia.SetCntPin(false); cia.Advance(5); var gatedLow=cia.Peek(13)&2; cia.SetCntPin(true); cia.Advance(3); var gatedHigh=cia.Peek(13)&2;
+        yield return DemoCheck.True("Timer B tryb 3: liczy underflow A tylko przy CNT wysokim", gatedLow==0&&gatedHigh!=0, "underflowy A przy CNT=0 bez flagi, dwa przy CNT=1 dają flagę", $"CNT=0: {gatedLow}, CNT=1: {gatedHigh}");
     }
 
     private static IEnumerable<DemoCheck> IcrChecks(CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested(); var cia = new Cia6526(); cia.Write(4,1); cia.Write(5,0); cia.Write(13,0x81); cia.Write(14,1); cia.Advance(2); var first=cia.Read(13); yield return DemoCheck.True("Odczyt ICR kasuje flagę i IRQ",(first&0x81)==0x81 && !cia.IrqAsserted,"IRQ wyzerowane po odczycie",$"ICR={first:X2}, IRQ={cia.IrqAsserted}");
-        cia = new Cia6526(); cia.Write(4,0); cia.Write(5,0); cia.Write(14,1); cia.Advance(1); var maskedFlags=cia.Read(13); yield return DemoCheck.True("Maska ICR wyłącza linię IRQ",(maskedFlags&1)!=0&&!cia.IrqAsserted,"flaga ustawiona bez IRQ",$"ICR={maskedFlags:X2}, IRQ={cia.IrqAsserted}");
+        cancellationToken.ThrowIfCancellationRequested(); var cia = new Cia6526(); cia.Write(4,1); cia.Write(5,0); cia.Write(13,0x81); cia.Write(14,1); cia.Advance(4); var first=cia.Read(13); yield return DemoCheck.True("Odczyt ICR kasuje flagę i IRQ",(first&0x81)==0x81 && !cia.IrqAsserted,"IRQ wyzerowane po odczycie",$"ICR={first:X2}, IRQ={cia.IrqAsserted}");
+        cia = new Cia6526(); cia.Write(4,0); cia.Write(5,0); cia.Write(14,1); cia.Advance(3); var maskedFlags=cia.Read(13); yield return DemoCheck.True("Maska ICR wyłącza linię IRQ",(maskedFlags&1)!=0&&!cia.IrqAsserted,"flaga ustawiona bez IRQ",$"ICR={maskedFlags:X2}, IRQ={cia.IrqAsserted}");
     }
 
     private void Configure()
@@ -184,7 +184,7 @@ public sealed class Cia6526TodDemo : ChipDemo
 
     private static IEnumerable<DemoCheck> AlarmChecks(CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested(); var c=new Cia6526(); c.Write(14,0x80); SetTime(c,0,0,0,0x91); c.Write(15,0x80); c.Write(8,1); c.Write(9,0); c.Write(10,0); c.Write(11,0x91); c.Write(15,0); c.Write(13,0x84); c.AdvanceTodPulses(5); var alarmIcr=c.Read(13); yield return DemoCheck.True("Alarm ustawia ICR bit 2",(alarmIcr&0x84)==0x84,"ICR bit 2 i IRQ",$"ICR={alarmIcr:X2}");
+        cancellationToken.ThrowIfCancellationRequested(); var c=new Cia6526(); c.Write(14,0x80); SetTime(c,0,0,0,0x91); c.Write(15,0x80); c.Write(8,1); c.Write(9,0); c.Write(10,0); c.Write(11,0x91); c.Write(15,0); c.Write(13,0x84); c.AdvanceTodPulses(5); c.Advance(2); var alarmIcr=c.Read(13); yield return DemoCheck.True("Alarm ustawia ICR bit 2",(alarmIcr&0x84)==0x84,"ICR bit 2 i IRQ",$"ICR={alarmIcr:X2}");
         c.Read(13); c.AdvanceTodPulses(5); yield return DemoCheck.True("Alarm zgłasza flagę dokładnie przy zgodności",(c.Read(13)&4)==0,"brak ponownego alarmu do kolejnej zgodności","ICR bit 2 wyzerowany");
     }
 
@@ -225,7 +225,7 @@ public sealed class Cia6526SerialDemo : ChipDemo
 
     private static IEnumerable<DemoCheck> OutChecks(CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested(); var c=new Cia6526(); c.Write(4,0);c.Write(5,0);c.Write(14,0x41); var bits=new List<int>(); c.CntOutputChanged += high => { if(high) bits.Add(c.SerialOutputLevel?1:0); }; c.Write(12,0xA5);
+        cancellationToken.ThrowIfCancellationRequested(); var c=new Cia6526(); c.Write(4,0);c.Write(5,0);c.Write(14,0x41); c.Advance(2); var bits=new List<int>(); c.CntOutputChanged += high => { if(high) bits.Add(c.SerialOutputLevel?1:0); }; c.Write(12,0xA5);
         c.Advance(16); var expected=new[]{1,0,1,0,0,1,0,1};
         yield return DemoCheck.True("Wyjście SDR MSB-first",bits.SequenceEqual(expected),"10100101 MSB-first",string.Concat(bits.Select(x=>x.ToString(CultureInfo.InvariantCulture))));
     }
@@ -233,13 +233,13 @@ public sealed class Cia6526SerialDemo : ChipDemo
     private static IEnumerable<DemoCheck> InChecks(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested(); var expected=new[]{1,0,1,0,0,1,0,1};
-        var c=new Cia6526(); c.SetCntPin(false); c.Write(13,0x88); c.Write(12,0); foreach(var bit in expected){c.SetSerialPin(bit!=0);c.SetCntPin(true);c.SetCntPin(false);} var icr=c.Read(13); yield return DemoCheck.True("Wejście SDR przez CNT/SP",c.Read(12)==0xA5 && (icr&0x88)==0x88,"SDR=A5, IRQ bit 3",$"SDR={c.Read(12):X2}, ICR={icr:X2}");
+        var c=new Cia6526(); c.SetCntPin(false); c.Write(13,0x88); c.Write(12,0); foreach(var bit in expected){c.SetSerialPin(bit!=0);c.SetCntPin(true);c.SetCntPin(false);} c.Advance(2); var icr=c.Read(13); yield return DemoCheck.True("Wejście SDR przez CNT/SP",c.Read(12)==0xA5 && (icr&0x88)==0x88,"SDR=A5, IRQ bit 3",$"SDR={c.Read(12):X2}, ICR={icr:X2}");
     }
 
     private static IEnumerable<DemoCheck> LinkChecks(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var sender=new Cia6526(); var receiver=new Cia6526(); receiver.SetCntPin(false); receiver.SetSerialPin(false); receiver.Write(13,0x88); sender.SerialOutputChanged+=receiver.SetSerialPin; sender.CntOutputChanged+=receiver.SetCntPin; sender.Write(4,0);sender.Write(5,0);sender.Write(14,0x41);
+        var sender=new Cia6526(); var receiver=new Cia6526(); receiver.SetCntPin(false); receiver.SetSerialPin(false); receiver.Write(13,0x88); sender.SerialOutputChanged+=receiver.SetSerialPin; sender.CntOutputChanged+=receiver.SetCntPin; sender.Write(4,0);sender.Write(5,0);sender.Write(14,0x41); sender.Advance(2);
         var payload=Enumerable.Range(0,16).Select(static value=>(byte)(value*17)).ToArray();var received=new List<byte>();
         foreach(var value in payload){sender.Write(12,value);sender.Advance(16);received.Add(receiver.Read(12));sender.Read(13);receiver.Read(13);}
         yield return DemoCheck.True("Łącze dwóch CIA: 16 bajtów",received.SequenceEqual(payload),"16 bajtów bez błędów",$"Odebrano {received.Count(value=>payload.Contains(value))}/16");

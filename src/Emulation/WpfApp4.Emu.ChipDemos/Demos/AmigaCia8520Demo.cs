@@ -264,14 +264,14 @@ public sealed class AmigaCia8520Demo : ChipDemo
         chain.AdvanceEClock(2);
         var afterOne = chain.Capture().IcrFlags & IcrTimerB;
         chain.AdvanceEClock(2);
-        chain.AdvanceEClock(4);
-        yield return DemoCheck.True("Timer B liczy niedomiary timera A (CRB bity 5–6 = 10)", afterOne == 0 && (chain.Capture().IcrFlags & IcrTimerB) != 0, "B po kilku niedomiarach A", $"po 1: {afterOne:X2}, po 8 taktach: {chain.Capture().IcrFlags:X2}");
+        chain.AdvanceEClock(6);
+        yield return DemoCheck.True("Timer B liczy niedomiary timera A (CRB bity 5–6 = 10)", afterOne == 0 && (chain.Capture().IcrFlags & IcrTimerB) != 0, "B po kilku niedomiarach A", $"po 1: {afterOne:X2}, po 10 taktach: {chain.Capture().IcrFlags:X2}");
 
         var irq = NewCia();
         irq.WriteRegister(13, 0x81);
         irq.WriteRegister(4, 1); irq.WriteRegister(5, 0);
         irq.WriteRegister(14, 0x11);
-        irq.AdvanceEClock(3);
+        irq.AdvanceEClock(4);
         yield return DemoCheck.True("Niedomiar z maską podnosi IRQ, odczyt ICR (81) go opuszcza", irq.IrqAsserted && irq.ReadRegister(13) == 0x81 && !irq.IrqAsserted, "IRQ, ICR = 81, potem 0", $"IRQ = {irq.IrqAsserted}");
     }
 

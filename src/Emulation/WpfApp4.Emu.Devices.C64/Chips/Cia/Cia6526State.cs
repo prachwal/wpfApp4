@@ -58,7 +58,10 @@ public sealed record Cia6526State(
     byte TimeOfDayLatchHours = 0,
     bool TimeOfDayStopped = false,
     bool TimeOfDayExternallyClocked = false,
-    bool CntOutputLevel = false)
+    bool CntOutputLevel = false,
+    int TimerAPipeline = -1,
+    int TimerBPipeline = -1,
+    bool InterruptHeld = false)
 {
     /// <summary>Bieżąca wersja kontraktu stanu CIA.</summary>
     public const int CurrentVersion = 1;
