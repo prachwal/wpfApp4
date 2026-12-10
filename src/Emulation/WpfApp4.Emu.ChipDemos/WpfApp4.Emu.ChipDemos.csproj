@@ -20,6 +20,7 @@
     <ProjectReference Include="..\WpfApp4.Emu.Machines.AtariSt\WpfApp4.Emu.Machines.AtariSt.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Machines.C64\WpfApp4.Emu.Machines.C64.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Machines.Cpc\WpfApp4.Emu.Machines.Cpc.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Machines.Kaypro\WpfApp4.Emu.Machines.Kaypro.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Machines.MegaDrive\WpfApp4.Emu.Machines.MegaDrive.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Machines.Msx\WpfApp4.Emu.Machines.Msx.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Machines.Pc\WpfApp4.Emu.Machines.Pc.csproj" />

@@ -21,6 +21,9 @@ public sealed record Z80SioStateSnapshot(
 /// <summary>Dual-channel Zilog Z80 Serial I/O (SIO) controller used for Kaypro keyboard/bell and RS-232.</summary>
 public sealed class Z80Sio : IPortMapped
 {
+    /// <summary>Z80 SIO manual: three receive buffer registers in a FIFO; the fourth character overruns.</summary>
+    public const int ReceiveFifoDepth = 3;
+
     private readonly byte[][] _writeRegisters = [new byte[8], new byte[8]];
     private readonly Queue<byte>[] _receive = [new(), new()];
     private readonly byte[] _registerPointers = new byte[2];
@@ -75,7 +78,7 @@ public sealed class Z80Sio : IPortMapped
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)channel, 1u);
 
-        if (_receive[channel].Count >= 2)
+        if (_receive[channel].Count >= ReceiveFifoDepth)
         {
             _receiveOverrun[channel] = true;
             _receiveSpecialPending[channel] = true;
@@ -285,9 +288,31 @@ public sealed class Z80Sio : IPortMapped
                 | (_receiveInterruptPending[channel] ? 0x02 : 0)
                 | (IsTransmitBufferEmpty(channel) ? 0x04 : 0)),
             1 => (byte)((IsTransmitBufferEmpty(channel) ? 0x01 : 0) | (_receiveOverrun[channel] ? 0x20 : 0)),
-            2 => _writeRegisters[1][2],
+            2 => ReadVector(),
             _ => 0
         };
+    }
+
+    /// <summary>
+    /// RR2 of channel B: WR2 with, when WR1 (B) bit 2 "status affects vector" is set, bits 3..1 replaced by the highest-priority pending condition
+    /// (Z80 SIO manual: B Tx empty 000, B Rx 010, B special 011, A Tx 100, A Rx 110, A special 111; 011 when nothing is pending).
+    /// </summary>
+    public byte ReadVector()
+    {
+        byte vector = _writeRegisters[1][2];
+        if ((_writeRegisters[1][1] & 0x04) == 0)
+        {
+            return vector;
+        }
+
+        int code = _receiveSpecialPending[0] ? 7
+            : _receiveInterruptPending[0] ? 6
+            : _transmitInterruptPending[0] ? 4
+            : _receiveSpecialPending[1] ? 3
+            : _receiveInterruptPending[1] ? 2
+            : _transmitInterruptPending[1] ? 0
+            : 3;
+        return (byte)((vector & 0xF1) | (code << 1));
     }
 
     private bool IsTransmitBufferEmpty(int channel) => !_transmitPending[channel];

@@ -19,13 +19,17 @@ public sealed record Z80PioStateSnapshot(
     bool[] ExpectsInterruptMask,
     byte InterruptVector);
 
-/// <summary>Zilog Z80 Parallel I/O (PIO) controller supporting modes 0, 1, and 3 (bit-control).</summary>
+/// <summary>
+/// Zilog Z80 Parallel I/O (PIO) controller supporting modes 0 (output), 1 (input), 2 (bidirectional, port A only) and 3 (bit control).
+/// Mode 2 is simplified: the handshake lines of port B are not modelled, a strobe on port A latches the input register.
+/// </summary>
 public sealed class Z80Pio : IPortMapped
 {
     private enum PioMode
     {
         Output = 0,
         Input = 1,
+        Bidirectional = 2,
         BitControl = 3
     }
 
@@ -102,12 +106,12 @@ public sealed class Z80Pio : IPortMapped
 
         bool assertedEdge = asserted && !_strobe[port];
         _strobe[port] = asserted;
-        if (!assertedEdge || _modes[port] is not (PioMode.Input or PioMode.Output))
+        if (!assertedEdge || _modes[port] is not (PioMode.Input or PioMode.Output or PioMode.Bidirectional))
         {
             return;
         }
 
-        if (_modes[port] == PioMode.Input)
+        if (_modes[port] is PioMode.Input or PioMode.Bidirectional)
         {
             _inputLatches[port] = _inputs[port];
         }
@@ -216,7 +220,7 @@ public sealed class Z80Pio : IPortMapped
 
     private void WriteData(int port, byte value)
     {
-        if (_modes[port] is not (PioMode.Output or PioMode.BitControl))
+        if (_modes[port] is not (PioMode.Output or PioMode.BitControl or PioMode.Bidirectional))
         {
             return;
         }
@@ -244,7 +248,7 @@ public sealed class Z80Pio : IPortMapped
 
     private byte GetOutput(int port) => _modes[port] == PioMode.BitControl
         ? (byte)(_outputs[port] & ~_ioSelect[port])
-        : _modes[port] == PioMode.Output ? _outputs[port] : (byte)0;
+        : _modes[port] is PioMode.Output or PioMode.Bidirectional ? _outputs[port] : (byte)0;
 
     private void WriteControl(int port, byte value)
     {
@@ -275,15 +279,15 @@ public sealed class Z80Pio : IPortMapped
         if ((value & 0x0F) == 0x0F)
         {
             PioMode mode = (PioMode)(value >> 6);
-            if ((value >> 6) == 2)
+            if (mode == PioMode.Bidirectional && port != 0)
             {
-                mode = PioMode.BitControl;
+                return; // UM0081: mode 2 exists only on port A
             }
 
             _modes[port] = mode;
             _expectsMask[port] = mode == PioMode.BitControl;
             _interruptConditionActive[port] = false;
-            if (mode == PioMode.Output)
+            if (mode is PioMode.Output or PioMode.Bidirectional)
             {
                 EmitOutput(port);
             }
@@ -311,12 +315,8 @@ public sealed class Z80Pio : IPortMapped
 
         if ((value & 0x0F) == 0x03)
         {
-            _interruptControl[port] = value;
-            if ((value & 0x10) != 0)
-            {
-                _interruptPending[port] = false;
-            }
-
+            // UM0081 "interrupt disable word": only D7 (enable) is taken, D6:D5 (AND/OR, polarity) stay as programmed.
+            _interruptControl[port] = (byte)((_interruptControl[port] & 0x7F) | (value & 0x80));
             _interruptConditionActive[port] = false;
             EvaluateInterrupt(port);
         }
@@ -324,7 +324,7 @@ public sealed class Z80Pio : IPortMapped
 
     private void EvaluateInterrupt(int port, bool strobe = false)
     {
-        if (_modes[port] is PioMode.Input or PioMode.Output)
+        if (_modes[port] is PioMode.Input or PioMode.Output or PioMode.Bidirectional)
         {
             if (strobe && (_interruptControl[port] & 0x80) != 0)
             {
