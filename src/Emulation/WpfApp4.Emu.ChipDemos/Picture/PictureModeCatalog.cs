@@ -21,5 +21,6 @@ public static class PictureModeCatalog
         new("ted", "TED 7360 (Plus/4)", "Commodore", [new TedHiresPictureMode(), new TedMulticolorPictureMode()]),
         new("cpc", "Gate Array (CPC)", "Amstrad CPC", [new CpcPictureMode(0), new CpcPictureMode(1), new CpcPictureMode(2)]),
         new("amiga", "Denise (Amiga)", "Amiga", [new AmigaLoResPictureMode(), new AmigaHiresPictureMode()]),
+        new("atarist", "Shifter (Atari ST)", "Atari ST", [new AtariStLowPictureMode(), new AtariStMediumPictureMode(), new AtariStHighPictureMode()]),
     ];
 }
