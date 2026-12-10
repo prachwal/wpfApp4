@@ -78,7 +78,7 @@ public sealed class CpcPictureMode(int mode) : PictureMode
     }
 
     // Firmware CPC: 40 znaków × 25 wierszy, adres ekranu $C000 (R12/R13 = $3000), R9 = 7.
-    private static void ProgramFirmwareCrtc(Crtc6545 crtc)
+    internal static void ProgramFirmwareCrtc(Crtc6545 crtc)
     {
         byte[] values = [63, 40, 46, 0x8E, 38, 0, 25, 30, 0, 7];
         for (var register = 0; register < values.Length; register++)
