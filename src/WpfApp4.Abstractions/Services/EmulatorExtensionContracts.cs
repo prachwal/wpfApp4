@@ -438,6 +438,21 @@ public interface IEmulatorProfileSelector
 }
 
 /// <summary>
+/// Choice of the CIA chip version on a machine that has CIAs of two kinds (C64: the old MOS 6526, whose interrupt output
+/// shows one cycle late, or the 6526A). Ids are "6526" and "6526a". Selecting a different one rebuilds the machine, so the
+/// disk, tape and cartridge are lost, as with a region or SID change.
+/// </summary>
+public interface IEmulatorCiaRevision
+{
+    IReadOnlyList<string> CiaRevisionIds { get; }
+
+    string SelectedCiaRevisionId { get; }
+
+    /// <summary>False for an unknown id.</summary>
+    bool SelectCiaRevision(string revisionId);
+}
+
+/// <summary>
 /// Machine-agnostic save state and snapshot persistence contract (F5 QuickSave / F9 QuickLoad + file save/load).
 /// </summary>
 public interface IEmulatorStateController

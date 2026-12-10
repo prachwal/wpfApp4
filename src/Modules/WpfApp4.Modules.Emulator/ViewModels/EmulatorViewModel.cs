@@ -8,6 +8,7 @@ using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
+using WpfApp4.Emu.Chips.C64.Cia;
 using WpfApp4.Emu.Devices;
 using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Devices.Sid;
@@ -53,6 +54,7 @@ public sealed partial class EmulatorViewModel :
     IEmulatorPrinterController,
     IEmulatorPrinterNotifications,
     IEmulatorProfileSelector,
+    IEmulatorCiaRevision,
     IEmulatorStateController,
     IEmulatorStateRefusal,
     IEmulatorDebuggerController,
@@ -407,6 +409,7 @@ public sealed partial class EmulatorViewModel :
 
             SelectedRegion = _session.Region;
             SelectedSidModel = _session.SidModel;
+            SelectedCiaRevision = _session.CiaRevision;
             SelectedRomSet = _session.SelectedRomSet;
             RomBadgeText = "ROM: ...";
             IsBooting = true;
@@ -435,6 +438,26 @@ public sealed partial class EmulatorViewModel :
     public IReadOnlyList<TvStandard> AvailableRegions { get; }
 
     public IReadOnlyList<SidModel> AvailableSidModels { get; }
+
+    public IReadOnlyList<Cia6526Revision> AvailableCiaRevisions { get; } = [Cia6526Revision.Mos6526, Cia6526Revision.Mos6526A];
+
+    private static readonly (string Id, Cia6526Revision Value)[] CiaRevisionChoices = [("6526", Cia6526Revision.Mos6526), ("6526a", Cia6526Revision.Mos6526A)];
+
+    IReadOnlyList<string> IEmulatorCiaRevision.CiaRevisionIds => [.. CiaRevisionChoices.Select(choice => choice.Id)];
+
+    string IEmulatorCiaRevision.SelectedCiaRevisionId => CiaRevisionChoices.First(choice => choice.Value == SelectedCiaRevision).Id;
+
+    bool IEmulatorCiaRevision.SelectCiaRevision(string revisionId)
+    {
+        var choice = CiaRevisionChoices.FirstOrDefault(c => string.Equals(c.Id, revisionId, StringComparison.OrdinalIgnoreCase));
+        if (choice.Id is null)
+        {
+            return false;
+        }
+
+        SelectedCiaRevision = choice.Value; // OnSelectedCiaRevisionChanged rebuilds the machine
+        return true;
+    }
 
     public IReadOnlyList<C64RomSetProfile> AvailableRomSets { get; }
 
@@ -472,6 +495,9 @@ public sealed partial class EmulatorViewModel :
 
     [ObservableProperty]
     public partial SidModel SelectedSidModel { get; set; }
+
+    [ObservableProperty]
+    public partial Cia6526Revision SelectedCiaRevision { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SelectedProfileId))]
@@ -527,6 +553,16 @@ public sealed partial class EmulatorViewModel :
         ReconfigureAsync(SelectedRegion, value, _session.DiskMode);
     }
 
+    partial void OnSelectedCiaRevisionChanged(Cia6526Revision value)
+    {
+        if (_isSyncing)
+        {
+            return;
+        }
+
+        ReconfigureAsync(SelectedRegion, SelectedSidModel, _session.DiskMode, ciaRevision: value);
+    }
+
     partial void OnSelectedRomSetChanged(C64RomSetProfile value)
     {
         if (_isSyncing || value is null)
@@ -574,7 +610,7 @@ public sealed partial class EmulatorViewModel :
         ReconfigureAsync(SelectedRegion, SelectedSidModel, mode);
     }
 
-    private void ReconfigureAsync(TvStandard region, SidModel sidModel, DiskEmulationMode diskMode, C64RomSetProfile? romSet = null, C64SerialInterface? serialInterface = null)
+    private void ReconfigureAsync(TvStandard region, SidModel sidModel, DiskEmulationMode diskMode, C64RomSetProfile? romSet = null, C64SerialInterface? serialInterface = null, Cia6526Revision? ciaRevision = null)
     {
         bool wasActive = IsLoopActive;
         StopLoop();
@@ -585,7 +621,7 @@ public sealed partial class EmulatorViewModel :
 
         if (wasActive || HasPresentTimer)
         {
-            _session.Reconfigure(region, sidModel, diskMode, romSet, serialInterface);
+            _session.Reconfigure(region, sidModel, diskMode, romSet, serialInterface, ciaRevision);
             RefreshPeripherals(); // the rebuild drops the disk and tape; the panels must show that before the thread restarts
             if (wasActive && IsPoweredOn)
             {
@@ -596,7 +632,7 @@ public sealed partial class EmulatorViewModel :
         }
         else
         {
-            _session.Reconfigure(region, sidModel, diskMode, romSet, serialInterface);
+            _session.Reconfigure(region, sidModel, diskMode, romSet, serialInterface, ciaRevision);
             RefreshPeripherals();
             if (ShowDebugger && (++_debuggerRefreshDivider % 6 == 0))
             {

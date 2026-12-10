@@ -578,7 +578,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 ["properties"] = new JsonObject
                 {
                     ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502', 'apple1', 'cpm', 'trs80', 'pc' (IBM PC/XT), 'vic20', 'plus4', 'pet'). A second copy on the start page is 'vic20-2' and so on (see 'machines' in app_get_state); an action on a type that is not on the start page adds it, a read-only one (status, screenshot, serial_read, debug_inspect, debug_read_memory) is refused. Defaults to the active emulator view." },
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "power_on", "power_off", "start", "stop", "send_text", "reset", "screenshot", "wav_start", "wav_stop", "select_profile", "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close", "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect", "debug_read_memory", "set_display", "set_speed", "set_joystick", "set_expansion", "serial_attach", "serial_send", "serial_read", "serial_clear", "serial_configure", "serial_interface", "printer_save", "printer_clear", "printer_file_attach", "printer_file_detach", "set_video_connection", "set_mouse", "set_light_pen", "onscreen_keyboard") },
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "power_on", "power_off", "start", "stop", "send_text", "reset", "screenshot", "wav_start", "wav_stop", "select_profile", "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close", "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect", "debug_read_memory", "set_display", "set_speed", "set_joystick", "set_expansion", "serial_attach", "serial_send", "serial_read", "serial_clear", "serial_configure", "serial_interface", "set_cia_revision", "printer_save", "printer_clear", "printer_file_attach", "printer_file_detach", "set_video_connection", "set_mouse", "set_light_pen", "onscreen_keyboard") },
                     ["text"] = new JsonObject { ["type"] = "string", ["description"] = "Text/command to type into the emulator (e.g. '|CPM\\r' or 'DIR\\r'). c64, amstrad, msx and kaypro queue at most 256 characters: a longer text, or one that does not fit what is still waiting, is refused whole (success false). apple1: also pastes whole listings; '\\f' presses CLEAR SCREEN. trs80: '\\f' is the CLEAR key, '\\u001b' BREAK. vic20 and plus4: '\\f' is CLR, '\\u001b' RUN/STOP, arrow characters move the cursor; keys without a character in braces: {F1}..{F8}, {HELP}, {HOME}, {CLR}, {DEL}, {INST}, {UP}, {DOWN}, {LEFT}, {RIGHT}, {CTRL+x}, {CBM+x}. pet: the same '\\f', '\\u001b' and arrows, {HOME}, {CLR}, {DEL}, {INST}; it has no CTRL or C=, so a text with those is refused. Profile superpet-6809 starts the Waterloo menu (type a language name, e.g. 'basic\\r', with its language disk inserted); its screenText is ASCII. In Waterloo capital letters are typed with Shift for you; in microAPL send APL symbols as Unicode (e.g. '+/\u2373 4'), screenText shows them the same way." },
                     ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = $"Target file path for screenshot (.png), wav_start (.wav), or save_state/load_state; printer_file_attach (Kaypro): the host file the printer appends to, created if missing; printer_save: the base name, pages are written next to it as name-0001.png, name-0002.png... ({PrinterSaveMachineIds} with a printer attached; kaypro always has its Centronics printer rendered as an Epson FX-80)" },
                     ["profileId"] = new JsonObject { ["type"] = "string", ["description"] = "Model or ROM profile ID for select_profile. IBM PC: 'pc5150-<card>' or 'pc5160-<card>', where card is cga, mda, hercules, ega or vga; or 'pc5170-ega' / 'pc5170-vga' for the IBM PC/AT 5170, or 'pc386-vga' for the Generic PC 386 (80386, Bochs legacy BIOS from roms/ibm-pc-386/) (changing it loads that configuration and starts the machine again; the old 'ibm-pc-*' ids are gone). VGA needs roms/ibm-vga/vgabios-lgpl-8086.bin." },
@@ -608,6 +608,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     ["format"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(SerialLineOptions.Formats.Select(f => (JsonNode?)JsonValue.Create(f)).ToArray()), ["description"] = "serial_configure: data bits, parity and stop bits in the usual short form; only the panel's values are accepted (see enum); omitted keeps the current value." },
                     ["flow"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("none", "rtscts"), ["description"] = "serial_configure: RTS/CTS flow control; omitted keeps the current value." },
                     ["interfaceId"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(SerialInterfaceIds.C64.Select(id => (JsonNode?)JsonValue.Create(id)).ToArray()), ["description"] = "serial_interface: C64 serial interface from 'serial.interfaces' in the response. Choosing one rebuilds the machine; a SwiftLink or Turbo232 takes the expansion port and removes a game cartridge; a game cartridge inserted later sets it to 'none'." },
+                    ["ciaRevision"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("6526", "6526a"), ["description"] = "set_cia_revision: CIA chip version from 'ciaRevision.available' in the response: '6526' (old chip, interrupt shows one cycle late; default) or '6526a'. Rebuilds the machine, so the disk, tape and cartridge are lost (C64)." },
                     ["attached"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_expansion: plug or unplug the device; many expansions reset the machine, but zxprinter does not." },
                     ["deltaX"] = new JsonObject { ["type"] = "integer", ["description"] = "set_mouse: horizontal motion: counts of the C64 1351 mouse (its counter wraps at 64), or pixels for the IBM PC's Microsoft serial mouse on COM1." },
                     ["deltaY"] = new JsonObject { ["type"] = "integer", ["description"] = "set_mouse: vertical motion, in the same units as deltaX." },
@@ -859,6 +860,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             "serial_clear" => ClearSerial(RequireSerial(controller)),
             "serial_configure" => ConfigureSerialLine(RequireSerial(controller), args),
             "serial_interface" => SelectSerialInterface(RequireSerial(controller), GetOptionalString(args, "interfaceId")),
+            "set_cia_revision" => SelectCiaRevision(controller, GetOptionalString(args, "ciaRevision")),
             "set_expansion" => ApplyExpansion(controller, GetOptionalString(args, "expansionId"), GetOptionalBool(args, "attached")),
             "set_mouse" => Require<IEmulatorPointerInput>(controller).SetMouse(
                 GetOptionalInt(args, "deltaX") ?? throw new ArgumentException("Parameter 'deltaX' is required for set_mouse."),
@@ -920,6 +922,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             speed = controller is IEmulatorSpeedController speedState ? (speedState.IsUnlimitedSpeed ? "unlimited" : "realtime") : null,
             joystickPorts = (controller as IEmulatorJoystickController)?.JoystickPorts,
             serial = DescribeSerial(controller),
+            ciaRevision = (controller as IEmulatorCiaRevision) is { } cia ? new { selected = cia.SelectedCiaRevisionId, available = cia.CiaRevisionIds } : null,
             // Read-only: the user ticks the consent box in the machine's panel; no MCP action sets it.
             hostFolder = controller is IEmulatorHostFolderStatus hostFolder
                 ? new { status = hostFolder.HostFolderStatus, consent = hostFolder.HostFolderConsent, folders = hostFolder.HostFolders, lastError = hostFolder.HostFolderError, conflicts = hostFolder.HostFolderConflicts, mediaProblems = hostFolder.ConfiguredMediaProblems }
@@ -1242,6 +1245,17 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
     {
         printer.ClearPrintout();
         return true;
+    }
+
+    private static bool SelectCiaRevision(IEmulatorRuntimeController controller, string? revision)
+    {
+        IEmulatorCiaRevision cia = Require<IEmulatorCiaRevision>(controller);
+        if (!cia.CiaRevisionIds.Any(id => string.Equals(id, revision, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new ArgumentException($"Parameter 'ciaRevision' must be one of: {string.Join(", ", cia.CiaRevisionIds)}.");
+        }
+
+        return cia.SelectCiaRevision(revision!);
     }
 
     private static bool ApplyExpansion(IEmulatorRuntimeController controller, string? id, bool? attached)

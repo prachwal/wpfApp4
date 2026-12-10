@@ -957,6 +957,35 @@ public sealed class McpServerTests
     }
 
     [Fact]
+    public async Task SetCiaRevision_SelectsTheChipVersionAndReportsIt()
+    {
+        FakeEmulator emulator = new();
+        using McpServerHostedService server = CreateServer(emulator: emulator);
+
+        (bool isError, JsonObject payload) = await CallToolAsync(server, "emulator_control", """{"action":"set_cia_revision","ciaRevision":"6526A"}""");
+
+        Assert.False(isError);
+        Assert.Equal("6526a", emulator.SelectedCiaRevisionId);
+        Assert.Equal("6526a", payload["ciaRevision"]!["selected"]!.GetValue<string>());
+        Assert.Equal(2, payload["ciaRevision"]!["available"]!.AsArray().Count);
+    }
+
+    [Theory]
+    [InlineData("""{"action":"set_cia_revision"}""")]
+    [InlineData("""{"action":"set_cia_revision","ciaRevision":"8520"}""")]
+    public async Task SetCiaRevision_NamesTheParameterWhenTheValueIsMissingOrUnknown(string arguments)
+    {
+        FakeEmulator emulator = new();
+        using McpServerHostedService server = CreateServer(emulator: emulator);
+
+        (bool isError, JsonObject payload) = await CallToolAsync(server, "emulator_control", arguments);
+
+        Assert.True(isError);
+        Assert.Contains("'ciaRevision'", payload["error"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal("6526", emulator.SelectedCiaRevisionId);
+    }
+
+    [Fact]
     public async Task SerialInterface_SelectsTheInterfaceAndReportsIt()
     {
         FakeInterfaceSelector selector = new();
@@ -1083,8 +1112,13 @@ public sealed class McpServerTests
         IEmulatorStateRefusal,
         IEmulatorVideoConnection,
         IEmulatorPrinterFileOutput,
-        IEmulatorConfigurationController
+        IEmulatorConfigurationController,
+        IEmulatorCiaRevision
     {
+        public IReadOnlyList<string> CiaRevisionIds { get; } = ["6526", "6526a"];
+        public string SelectedCiaRevisionId { get; private set; } = "6526";
+        public bool SelectCiaRevision(string revisionId) { SelectedCiaRevisionId = revisionId.ToLowerInvariant(); return true; }
+
         public WiC64Status? WiC64Status { get; set; }
         public RrNetStatus? RrNetStatus { get; set; }
         public FujiNetStatus? FujiNetStatus { get; set; }

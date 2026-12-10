@@ -1,3 +1,4 @@
+using WpfApp4.Emu.Chips.C64.Cia;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Devices;
 using WpfApp4.Emu.Devices.Sid;
@@ -49,7 +50,7 @@ public sealed partial class C64EmulatorSession
             if (address is { } value && value is not (0xD420 or 0xD500 or 0xDE00)) return false; // the addresses the SID board decodes
             if (address == SecondSidAddress) return true;
             EnsureInitializedUnsafe();
-            RebuildUnsafe(Region, SidModel, DiskMode, SelectedRomSet, SerialInterface, address, ReuSizeKb);
+            RebuildUnsafe(Region, SidModel, DiskMode, SelectedRomSet, SerialInterface, address, ReuSizeKb, CiaRevision);
             return true;
         }
     }
@@ -63,7 +64,7 @@ public sealed partial class C64EmulatorSession
             if (sizeKb == ReuSizeKb) return true;
             if (sizeKb is not null && !ExpansionPortFree) return false;
             EnsureInitializedUnsafe();
-            RebuildUnsafe(Region, SidModel, DiskMode, SelectedRomSet, SerialInterface, SecondSidAddress, sizeKb);
+            RebuildUnsafe(Region, SidModel, DiskMode, SelectedRomSet, SerialInterface, SecondSidAddress, sizeKb, CiaRevision);
             return true;
         }
     }
@@ -122,7 +123,7 @@ public sealed partial class C64EmulatorSession
 
     /// <summary>The same machine build as a region or SID change; RR-Net is carried over, REU and SID 2 are fitted fresh.</summary>
     private void RebuildUnsafe(TvStandard region, SidModel sidModel, DiskEmulationMode diskMode, C64RomSetProfile romSet,
-        C64SerialInterface serialInterface, ushort? secondSidAddress, int? reuSizeKb)
+        C64SerialInterface serialInterface, ushort? secondSidAddress, int? reuSizeKb, Cia6526Revision ciaRevision)
     {
         if (WiC64Attached && serialInterface is C64SerialInterface.UserPort or C64SerialInterface.Up9600)
             throw new InvalidOperationException("Port użytkownika jest zajęty przez WiC64.");
@@ -134,7 +135,7 @@ public sealed partial class C64EmulatorSession
         if (reuSizeKb is not null && UsesExpansionPort(serialInterface))
             throw new InvalidOperationException("Gniazdo kartridża jest zajęte przez REU.");
         BuiltMachine next = CreateMachine(region, sidModel, diskMode, romSet, serialInterface,
-            WiC64Attached, secondSidAddress, reuSizeKb, out bool usingRealRoms, out string romSource);
+            WiC64Attached, secondSidAddress, reuSizeKb, ciaRevision, out bool usingRealRoms, out string romSource);
         if (rrNet is not null) ((IC64ExpansionPort)next.Devices["bus"]).Insert(rrNet.Reconnect());
         DetachNetworkDevicesUnsafe();
         _built = next;
@@ -142,6 +143,7 @@ public sealed partial class C64EmulatorSession
         ApplyPointerStateUnsafe();
         Region = region;
         SidModel = sidModel;
+        CiaRevision = ciaRevision;
         DiskMode = diskMode;
         SelectedRomSet = romSet;
         SerialInterface = serialInterface;

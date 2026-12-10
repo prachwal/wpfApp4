@@ -125,6 +125,11 @@
                     SelectedItem="{Binding SelectedSidModel, Mode=TwoWay}"
                     Width="102"
                     Margin="0,0,6,0" />
+          <ComboBox AutomationProperties.AutomationId="EmulatorCiaComboBox"
+                    ItemsSource="{Binding AvailableCiaRevisions}"
+                    SelectedItem="{Binding SelectedCiaRevision, Mode=TwoWay}"
+                    Width="92"
+                    Margin="0,0,6,0" />
           <ComboBox AutomationProperties.AutomationId="EmulatorRomSetComboBox"
                     ItemsSource="{Binding AvailableRomSets}"
                     SelectedItem="{Binding SelectedRomSet, Mode=TwoWay}"

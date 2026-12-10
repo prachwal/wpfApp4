@@ -3,6 +3,7 @@ using System.IO;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Serial;
 using WpfApp4.Emu.Abstractions.Debugging;
+using WpfApp4.Emu.Chips.C64.Cia;
 using WpfApp4.Emu.Cpu.Mos6502;
 using WpfApp4.Emu.Devices;
 using WpfApp4.Emu.Devices.Cassette;
@@ -156,6 +157,9 @@ public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWav
     public TvStandard Region { get; private set; }
 
     public SidModel SidModel { get; private set; }
+
+    /// <summary>The CIA chip version of both CIAs (old 6526 or 6526A); kept across rebuilds.</summary>
+    public Cia6526Revision CiaRevision { get; private set; }
 
     public DiskEmulationMode DiskMode { get; private set; }
 
@@ -315,7 +319,8 @@ public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWav
                 TotalCycles,
                 cpu,
                 bus.CaptureState(),
-                sidState);
+                sidState,
+                CiaRevision);
         }
     }
 
@@ -328,11 +333,12 @@ public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWav
             if (RrNetAttached) throw new InvalidOperationException("Nie można wczytać stanu z podłączonym RR-Net.");
             if (SecondSidAddress is not null) throw new InvalidOperationException("Nie można wczytać stanu z podłączonym drugim SID-em.");
             if (ReuSizeKb is not null) throw new InvalidOperationException("Nie można wczytać stanu z podłączonym REU.");
-            if (_built is null || Region != state.Region || SidModel != state.SidModel)
+            if (_built is null || Region != state.Region || SidModel != state.SidModel || CiaRevision != state.CiaRevision)
             {
                 Region = state.Region;
                 SidModel = state.SidModel;
-                _built = CreateMachine(Region, SidModel, DiskMode, SelectedRomSet, SerialInterface, WiC64Attached, SecondSidAddress, ReuSizeKb, out bool usingRealRoms, out string romSource);
+                CiaRevision = state.CiaRevision;
+                _built = CreateMachine(Region, SidModel, DiskMode, SelectedRomSet, SerialInterface, WiC64Attached, SecondSidAddress, ReuSizeKb, CiaRevision, out bool usingRealRoms, out string romSource);
                 AttachPrinterUnsafe();
                 ApplyPointerStateUnsafe();
                 UsingRealRoms = usingRealRoms;
@@ -518,11 +524,11 @@ public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWav
         lock (_sync) EnsureInitializedUnsafe();
     }
 
-    public void Reconfigure(TvStandard region, SidModel sidModel, DiskEmulationMode diskMode, C64RomSetProfile? romSet = null, C64SerialInterface? serialInterface = null)
+    public void Reconfigure(TvStandard region, SidModel sidModel, DiskEmulationMode diskMode, C64RomSetProfile? romSet = null, C64SerialInterface? serialInterface = null, Cia6526Revision? ciaRevision = null)
     {
         lock (_sync)
         {
-            RebuildUnsafe(region, sidModel, diskMode, romSet ?? SelectedRomSet, serialInterface ?? SerialInterface, SecondSidAddress, ReuSizeKb);
+            RebuildUnsafe(region, sidModel, diskMode, romSet ?? SelectedRomSet, serialInterface ?? SerialInterface, SecondSidAddress, ReuSizeKb, ciaRevision ?? CiaRevision);
         }
     }
 
@@ -947,7 +953,7 @@ public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWav
     {
         if (_built is null)
         {
-            _built = CreateMachine(Region, SidModel, DiskMode, SelectedRomSet, SerialInterface, WiC64Attached, SecondSidAddress, ReuSizeKb, out bool usingRealRoms, out string romSource);
+            _built = CreateMachine(Region, SidModel, DiskMode, SelectedRomSet, SerialInterface, WiC64Attached, SecondSidAddress, ReuSizeKb, CiaRevision, out bool usingRealRoms, out string romSource);
             AttachPrinterUnsafe();
             ApplyPointerStateUnsafe();
             UsingRealRoms = usingRealRoms;
@@ -965,6 +971,7 @@ public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWav
         bool wiC64,
         ushort? secondSidAddress,
         int? reuSizeKb,
+        Cia6526Revision ciaRevision,
         out bool usingRealRoms,
         out string romSource)
     {
@@ -1001,7 +1008,8 @@ public sealed partial class C64EmulatorSession : IDisposable, IMediaHolder, IWav
             region: region,
             serialInterface: serialInterface,
             wiC64: wiC64,
-            secondSidAddress: secondSidAddress);
+            secondSidAddress: secondSidAddress,
+            ciaRevision: ciaRevision);
         // The REU goes in after the machine is built, as a cartridge would: fresh memory on every build (a power cycle).
         if (reuSizeKb is { } reuKb) ((IC64ExpansionPort)built.Devices["bus"]).Insert(new ReuCartridge(reuKb));
         built.Machine.Reset();

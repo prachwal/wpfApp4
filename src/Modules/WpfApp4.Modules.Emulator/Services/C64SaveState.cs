@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Chips.C64.Cia;
 using WpfApp4.Emu.Devices;
 using WpfApp4.Emu.Devices.Sid;
 using WpfApp4.Emu.Machines.C64.Cycle;
@@ -17,7 +18,8 @@ public sealed record C64SaveState(
     long TotalCycles,
     CpuSnapshot Cpu,
     C64CycleBusState Bus,
-    Mos6581SidState? Sid)
+    Mos6581SidState? Sid,
+    Cia6526Revision CiaRevision = Cia6526Revision.Mos6526)
 {
     public const int CurrentVersion = 1;
 
