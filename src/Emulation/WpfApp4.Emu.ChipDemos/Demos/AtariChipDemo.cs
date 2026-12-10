@@ -121,8 +121,8 @@ public sealed class AtariChipDemo(string chip) : ChipDemo
             if (mode == 0)
                 for (var x = 0; x < line.Length; x++) line[x] = (byte)(x / 80 + 1);
             else
-                for (var x = 0; x < line.Length; x++) line[x] = (byte)((x / 20) % 16);
-            _gtia.DrawPlayfieldLine(y, line);
+                AtariGtiaPlayerMissile.FillHiresNibbles(line);
+            _gtia.DrawPlayfieldLine(y, line, highResolutionText: mode != 0);
         }
     }
 

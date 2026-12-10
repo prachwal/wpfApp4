@@ -91,10 +91,7 @@ public sealed class AtariChipDemoTests
         pokey.Snapshot().Traces.Should().Contain(trace => trace.Name == "audio");
     }
 
-    // Pominięty: paleta GTIA w wpfApp4 (AtariPalette: Gray() i wzór YIQ) różni się od wpf-app. Dla trybu GTIA 9
-    // ramka ma 4 kolory zamiast 16, więc oczekiwana liczba kolorów z wpf-app nie pasuje. Asercji nie zmieniano.
-    // Do przywrócenia po ustaleniu, która paleta jest właściwa (docs/import/t13-chipdemos.md, sekcja 12).
-    [Fact(Skip = "Paleta GTIA w wpfApp4 różni się od wpf-app: tryb GTIA 9 daje 4 kolory, nie 16 (T13.12).")]
+    [Fact]
     public void GtiaModeChoiceUpdatesFrameAndSurvivesReset()
     {
         var demo = ChipDemoCatalog.CreateAll().Single(item => item.Id == "atari.gtia");
@@ -169,5 +166,16 @@ public sealed class AtariChipDemoTests
         demo.Snapshot().Frame!.Resolution.Should().Be((32, 24));
         demo.SetParameter("width", 3);
         demo.Snapshot().Frame!.Resolution.Should().Be((48, 24));
+    }
+
+    [Fact]
+    public void NtscPaletteHasFifteenDistinctHuesAndSixteenGrays()
+    {
+        // atari800 colours_ntsc.c: krok odcienia 26,8 stopnia (nie 360/14, bo wtedy odcienie 1 i 15 byłyby identyczne).
+        Enumerable.Range(0, 16).Select(hue => AtariPalette.ToArgb((byte)(hue << 4 | 0x08)))
+            .Distinct().Should().HaveCount(16);
+        // GTIA 9 zachowuje bit 0 jasności: 16 poziomów szarości, a nie 15 (jasności 14 i 15 nie zlewają się w biel).
+        Enumerable.Range(0, 16).Select(luminance => AtariPalette.ToArgb((byte)luminance, preserveLowLuminanceBit: true))
+            .Distinct().Should().HaveCount(16);
     }
 }

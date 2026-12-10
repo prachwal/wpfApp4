@@ -155,26 +155,41 @@ internal static class AtariGtiaPlayerMissile
     }
 
     /// <summary>Tryby GTIA wybiera PRIOR b6–7: 01 = 16 jasności (jeden odcień z COLBK), 10 = 9 kolorów z rejestrów, 11 = 16 barw (jedna jasność z COLBK).</summary>
+    /// <summary>
+    /// Wypełnia linię tak, jak ANTIC tryb F (hires): GTIA 9/10/11 składa z czterech kolejnych punktów hires jeden
+    /// 4-bitowy piksel (bit 1 każdego punktu, najstarszy pierwszy). Wartości 0–15 co 20 punktów dają wszystkie nibble.
+    /// </summary>
+    internal static void FillHiresNibbles(Span<byte> pixels)
+    {
+        for (var x = 0; x < pixels.Length; x++)
+        {
+            var nibble = (x / 20) % 16;
+            pixels[x] = (nibble >> (3 - (x & 3)) & 1) != 0 ? (byte)0x02 : (byte)0;
+        }
+    }
+
     internal static IEnumerable<DemoCheck> ModeChecks()
     {
         var colorsAt = new uint[4][];
         Span<byte> pixels = stackalloc byte[AtariGtia.Width];
-        for (var x = 0; x < pixels.Length; x++) pixels[x] = (byte)((x / 20) % 16);
+        FillHiresNibbles(pixels);
         for (var mode = 0; mode < 4; mode++)
         {
             var gtia = Scene(false, g =>
             {
-                g.Write(ColBk, 0x42);
+                // Bity COLBK są sumowane (OR) z pikselem: tryb 9 wymaga COLBK z jasnością 0, tryb 11 z odcieniem 0.
+                g.Write(ColBk, mode == 1 ? (byte)0x00 : mode == 3 ? (byte)0x02 : (byte)0x42);
                 g.Write(Prior, (byte)(mode << 6));
             });
-            gtia.DrawPlayfieldLine(Line, pixels);
+            gtia.DrawPlayfieldLine(Line, pixels, highResolutionText: mode != 0);
             colorsAt[mode] = [.. gtia.Frame.Slice(Line * AtariGtia.Width, AtariGtia.Width)];
         }
 
-        // GTIA 9: 16 wartości dają różne jasności tego samego odcienia COLBK (min. 2 różne piksele w rzędzie).
-        yield return DemoCheck.True("Tryb 9 (PRIOR = 40): różne jasności jednego odcienia", colorsAt[1].Distinct().Count() > 1, "więcej niż 1 kolor", $"{colorsAt[1].Distinct().Count()} kolorów");
-        yield return DemoCheck.True("Tryb 10 (PRIOR = 80): kolory z rejestrów COLPM/COLPF", colorsAt[2].Distinct().Count() > 1, "więcej niż 1 kolor", $"{colorsAt[2].Distinct().Count()} kolorów");
-        yield return DemoCheck.True("Tryb 11 (PRIOR = C0): różne barwy jednej jasności", colorsAt[3].Distinct().Count() > 1, "więcej niż 1 kolor", $"{colorsAt[3].Distinct().Count()} kolorów");
+        // Źródło: atari800 (gtia.c, antic.c): tryb 9 = COLBK | piksel (16 jasności), tryb 10 = 9 kolorów z COLPM0-3, COLPF0-3
+        // i COLBK, tryb 11 = COLBK | piksel << 4 (16 barw). Podajemy wszystkie 16 nibbli, więc oczekujemy dokładnych liczb.
+        yield return DemoCheck.Equal("Tryb 9 (PRIOR = 40): 16 jasności jednego odcienia", 16, colorsAt[1].Distinct().Count());
+        yield return DemoCheck.Equal("Tryb 10 (PRIOR = 80): 9 kolorów z rejestrów COLPM/COLPF/COLBK", 9, colorsAt[2].Distinct().Count());
+        yield return DemoCheck.Equal("Tryb 11 (PRIOR = C0): 16 barw jednej jasności", 16, colorsAt[3].Distinct().Count());
         yield return DemoCheck.True("Obraz trybu 9 różni się od trybu 11", !colorsAt[1].SequenceEqual(colorsAt[3]), "różne obrazy", "różne obrazy");
         yield return DemoCheck.True("Obraz trybu 10 różni się od trybu 9", !colorsAt[2].SequenceEqual(colorsAt[1]), "różne obrazy", "różne obrazy");
         yield return DemoCheck.True("Tryb standardowy różni się od trybu 9", !colorsAt[0].SequenceEqual(colorsAt[1]), "różne obrazy", "różne obrazy");
