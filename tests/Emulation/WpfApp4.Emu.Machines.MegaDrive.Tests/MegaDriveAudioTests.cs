@@ -21,6 +21,37 @@ public sealed class MegaDriveAudioTests
         Assert.Contains(samples.ToArray(), static sample => sample != 0);
     }
 
+    [Theory]
+    [InlineData(0x04, 512, true)]   // biały, rate 0
+    [InlineData(0x05, 1024, true)]  // biały, rate 1
+    [InlineData(0x06, 2048, true)]  // biały, rate 2
+    [InlineData(0x00, 512, false)]  // okresowy, rate 0
+    public void PsgNoiseShiftsAtTheDatasheetRateWithTheRightFeedback(byte noiseRegister, int clocksPerShift, bool white)
+    {
+        var psg = new Sn76489Psg();
+        psg.Reset();
+        psg.Write((byte)(0xE0 | noiseRegister));
+        ushort expected = 0x8000;
+        for (int shift = 1; shift <= 20; shift++)
+        {
+            int feedback = white ? (expected & 1) ^ ((expected >> 3) & 1) : expected & 1;
+            expected = (ushort)((expected >> 1) | (feedback << 15));
+            psg.Advance(clocksPerShift * 15L, 53_693_175);
+            Assert.Equal(expected, psg.Capture().NoiseLfsr);
+        }
+    }
+
+    [Fact]
+    public void PsgPeriodicNoiseRepeatsEverySixteenShifts()
+    {
+        var psg = new Sn76489Psg();
+        psg.Reset();
+        psg.Write(0xE0);
+        psg.Advance(512 * 15L * 16, 53_693_175);
+
+        Assert.Equal((ushort)0x8000, psg.Capture().NoiseLfsr);
+    }
+
     [Fact]
     public void Ym2612BusyTimersAndDacAreVisibleInStatusAndSamples()
     {

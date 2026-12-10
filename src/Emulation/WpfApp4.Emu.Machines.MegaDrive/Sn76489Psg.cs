@@ -47,7 +47,7 @@ public sealed class Sn76489Psg : IAudioStreamAvailability
             index = channel * 2 + (volume ? 1 : 0);
             _latchedRegister = index;
             if (volume) _registers[index] = (byte)(value & 15);
-            else if (channel == 3) { _registers[index] = (byte)(value & 7); _noiseLfsr = 0x8000; _noiseCounter = NoisePeriod; }
+            else if (channel == 3) { _registers[index] = (byte)(value & 7); _noiseLfsr = 0x8000; _noiseCounter = 0; }
             else _tonePeriods[channel] = (_tonePeriods[channel] & 0x3F0) | (value & 15);
         }
         else
@@ -98,8 +98,8 @@ public sealed class Sn76489Psg : IAudioStreamAvailability
         while (noiseTotal >= noisePeriod)
         {
             noiseTotal -= noisePeriod;
-            int white = (_registers[6] & 4) != 0 ? 1 : 0;
-            int feedback = ((_noiseLfsr & 1) ^ ((_noiseLfsr >> (white == 0 ? 0 : 1)) & 1));
+            // 16-bitowy rejestr przesuwny SN76489 (Sega): szum biały sprzęga bity 0 i 3, okresowy przepisuje bit 0 (okres 16 kroków).
+            int feedback = (_registers[6] & 4) != 0 ? (_noiseLfsr & 1) ^ ((_noiseLfsr >> 3) & 1) : _noiseLfsr & 1;
             _noiseLfsr = (ushort)((_noiseLfsr >> 1) | (feedback << 15));
             _noiseLevel = (_noiseLfsr & 1) != 0;
         }
@@ -127,5 +127,6 @@ public sealed class Sn76489Psg : IAudioStreamAvailability
         return count;
     }
 
-    private int NoisePeriod => (_registers[6] & 3) switch { 0 => 0x10, 1 => 0x20, 2 => 0x40, _ => Math.Max(1, _tonePeriods[2] & 0x3FF) * 16 };
+    /// <summary>Takty wejściowe (master/15) między krokami rejestru szumu: 512, 1024, 2048 albo, przy wartości 3, jeden pełny okres generatora tonu 2 (32 × N).</summary>
+    private int NoisePeriod => (_registers[6] & 3) switch { 0 => 0x200, 1 => 0x400, 2 => 0x800, _ => Math.Max(1, _tonePeriods[2] & 0x3FF) * 32 };
 }
