@@ -205,9 +205,13 @@ public sealed class QlHardwareTests
         Assert.Equal(1, io.Ipc.SelectedSerialChannel);
         Assert.True(io.Ipc.EnqueueSerialByte(1, 0x52));
         WriteIpcBits(io, 6, 4);
+        Assert.Equal(1, ReadIpcResponse(io, 8)); // bits 4-0: one byte follows
         Assert.Equal(0x41, ReadIpcResponse(io, 8));
         WriteIpcBits(io, 7, 4);
+        Assert.Equal(1, ReadIpcResponse(io, 8));
         Assert.Equal(0x52, ReadIpcResponse(io, 8));
+        WriteIpcBits(io, 6, 4);
+        Assert.Equal(0, ReadIpcResponse(io, 8)); // empty queue: count 0, no data
         WriteIpcBits(io, 4, 4);
         Assert.False(io.Ipc.IsSerialChannelOpen(0));
         Assert.Equal(1, io.Ipc.SelectedSerialChannel);
@@ -226,8 +230,35 @@ public sealed class QlHardwareTests
         io.Restore(snapshot);
         Assert.Equal(QlIpcHle.SerialQueueCapacity, io.Ipc.PendingSerialBytes(0));
         WriteIpcBits(io, 6, 4);
-        Assert.Equal(0, ReadIpcResponse(io, 8));
-        Assert.Equal(QlIpcHle.SerialQueueCapacity - 1, io.Ipc.PendingSerialBytes(0));
+        Assert.Equal(QlIpcHle.SerialQueueCapacity, ReadIpcResponse(io, 8));
+        for (int value = 0; value < QlIpcHle.SerialQueueCapacity; value++)
+            Assert.Equal(value, ReadIpcResponse(io, 8));
+        Assert.Equal(0, io.Ipc.PendingSerialBytes(0));
+    }
+
+    [Fact]
+    public void IpcStatusReportsSerialDataInBits4And5AndSnapshotKeepsUnreadReply()
+    {
+        // QDOS $F4C-$FAA tests these status bits before it sends RDS1 (6) or RDS2 (7).
+        Zx8302Peripheral io = new(new Zx8301Video(), _ => { });
+        WriteIpcBits(io, 1, 4);
+        Assert.Equal(0, ReadIpcResponse(io, 8) & 0x30);
+        WriteIpcBits(io, 2, 4);
+        WriteIpcBits(io, 3, 4);
+        io.Ipc.EnqueueSerialByte(0, 0x11);
+        io.Ipc.EnqueueSerialByte(1, 0x22);
+        io.Ipc.EnqueueSerialByte(1, 0x33);
+        WriteIpcBits(io, 1, 4);
+        Assert.Equal(0x30, ReadIpcResponse(io, 8) & 0x30);
+        WriteIpcBits(io, 7, 4);
+        Assert.Equal(2, ReadIpcResponse(io, 8));
+        Assert.Equal(0x22, ReadIpcResponse(io, 8));
+        Zx8302Snapshot snapshot = io.Capture(); // the second byte is still waiting in the reply
+        io.Reset();
+        io.Restore(snapshot);
+        Assert.Equal(0x33, ReadIpcResponse(io, 8));
+        WriteIpcBits(io, 1, 4);
+        Assert.Equal(0x10, ReadIpcResponse(io, 8) & 0x30);
     }
 
     [Theory]

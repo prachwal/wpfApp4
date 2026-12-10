@@ -58,6 +58,17 @@ public sealed class AmigaPaulaSerialTests
     }
 
     [Fact]
+    public void NineBitReceivePreservesZeroNinthBit()
+    {
+        AmigaPaulaSerial serial = new();
+        serial.WritePeriod(0x8000);
+        Assert.True(serial.TrySendToComputer(0x00A5));
+        serial.Advance(22);
+
+        Assert.Equal(0x40A5, serial.ReadDataRegister() & 0xC7FF);
+    }
+
+    [Fact]
     public void NineBitTransmitPreservesTheNinthDataBit()
     {
         AmigaPaulaSerial serial = new();

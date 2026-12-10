@@ -20,10 +20,14 @@ pętla, ryzyko regresji).
 
 Zapis SRAM kartridża do pliku `.srm` obok ROM-u (z ochroną `MediaFileVersion`) i najpopularniejszy maper SSF2.
 
-- [ ] Testy: SRAM przeżywa wyłączenie; ROM większy niż 4 MiB przełącza banki.
+- [x] Testy: SRAM przeżywa wyłączenie (wysunięcie, ponowne włożenie, restart maszyny, zamknięcie) i trafia do `.srm` obok ROM-u; plik zmieniony z zewnątrz lub o złym rozmiarze nie jest nadpisywany (kopia `.conflict-*`); drugi egzemplarz nie dostaje tego samego `.srm` (MediaLocks).
+- [x] Testy: ROM większy niż 4 MiB przełącza banki rejestrami `$A130F3`-`$A130FF`, okno Z80 widzi te same strony, migawka bez pola stron wczytuje się. Pomiar `ReleaseClockBenchmark`: przed 2,10/2,55/2,20 ms, po 2,15/2,09/2,12 ms (25 000 cykli, szum); ścieżka odczytu bez zmian.
+- [ ] Otwarte: SRAM z nagłówka o nieparzystym starcie (`$200001`, tylko bajty nieparzyste, np. Sonic 3) nie jest rozpoznawany; maper SSF2 sprawdzony tylko na obrazach syntetycznych; funkcja nie ma jeszcze obserwacji przez MCP (ścieżka `.srm` jest w `MediaInUse`, slot `sram`).
 
 ## C1. Przerwanie wejścia w konsoli 68000
 
-Rejestr `$FF0006` przechowuje maskę, ale wejście nie zgłasza przerwania poziomu 1.
+Stan 2026-12-09: zrobione wcześniej (commit 2e2a0cc), plan był nieaktualny. `Console68000Bus.UpdateInterrupt` ustawia poziom 1,
+gdy bit 0 `$FF0006` jest ustawiony i bufor wejścia nie jest pusty.
 
-- [ ] Test: znak w buforze przy ustawionej masce daje poziom 1; odczyt znaku go opuszcza. Mały, dobry na rozruch Luny.
+- [x] Test: znak w buforze przy ustawionej masce daje poziom 1; odczyt znaku go opuszcza
+  (`ControlRegisterIrqEnabledAssertsAndClearsLevelOneInterrupt`, w tym brak przerwania przy wyłączonej masce).

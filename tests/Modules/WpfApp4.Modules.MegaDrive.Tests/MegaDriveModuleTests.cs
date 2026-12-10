@@ -36,6 +36,120 @@ public sealed class MegaDriveModuleTests
         Assert.Equal("megadrive-ntsc", session.SelectedProfileId);
     }
 
+    // A cartridge whose header declares 512 bytes of SRAM at $200000 and whose program does ADDQ.B #1,$200000 once.
+    private static string WriteSramRom()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"megadrive-sram-{Guid.NewGuid():N}.bin");
+        byte[] image = new byte[0x8000];
+        image[1] = 0xFF; image[6] = 2;
+        image[0x1B0] = (byte)'R'; image[0x1B1] = (byte)'A';
+        image[0x1B4] = 0x00; image[0x1B5] = 0x20; image[0x1B6] = 0x00; image[0x1B7] = 0x00;
+        image[0x1B8] = 0x00; image[0x1B9] = 0x20; image[0x1BA] = 0x01; image[0x1BB] = 0xFF;
+        byte[] program = [0x52, 0x39, 0x00, 0x20, 0x00, 0x00, 0x60, 0xFE];
+        program.CopyTo(image, 0x200);
+        File.WriteAllBytes(path, image);
+        return path;
+    }
+
+    private static void RunFrames(MegaDriveEmulatorSession session, int frames)
+    { for (int i = 0; i < frames; i++) session.StepFrame(); }
+
+    [Fact]
+    public void SramIsSavedBesideTheRomOnEjectAndLoadedWhenTheCartridgeIsInsertedAgain()
+    {
+        string rom = WriteSramRom(); string srm = Path.ChangeExtension(rom, ".srm");
+        try
+        {
+            using (MegaDriveEmulatorSession first = new(new StubLocalization()))
+            {
+                Assert.True(first.InsertCartridge(rom));
+                RunFrames(first, 2);
+                Assert.Equal(1, first.ReadMemory(0x200000, 1)[0]);
+                Assert.False(File.Exists(srm)); // written when idle for two seconds, on eject or on dispose
+                Assert.True(first.EjectCartridge());
+            }
+            byte[] saved = File.ReadAllBytes(srm);
+            Assert.Equal(0x200, saved.Length);
+            Assert.Equal(1, saved[0]);
+            using MegaDriveEmulatorSession second = new(new StubLocalization());
+            Assert.True(second.InsertCartridge(rom));
+            Assert.Equal(1, second.ReadMemory(0x200000, 1)[0]); // loaded before the program runs
+            RunFrames(second, 2);
+            Assert.Equal(2, second.ReadMemory(0x200000, 1)[0]);
+        }
+        finally { File.Delete(rom); File.Delete(srm); }
+    }
+
+    [Fact]
+    public void SramIsWrittenAfterTwoSecondsAndKeptThroughPowerCycle()
+    {
+        string rom = WriteSramRom(); string srm = Path.ChangeExtension(rom, ".srm");
+        try
+        {
+            using MegaDriveEmulatorSession session = new(new StubLocalization());
+            Assert.True(session.InsertCartridge(rom));
+            RunFrames(session, 2 * session.FramesPerSecond + 2);
+            Assert.Equal(1, File.ReadAllBytes(srm)[0]);
+            session.PowerCycle(); // a new machine: the battery keeps what it held
+            Assert.Equal(1, session.ReadMemory(0x200000, 1)[0]);
+            RunFrames(session, 2);
+            Assert.Equal(2, session.ReadMemory(0x200000, 1)[0]);
+            session.Dispose(); // flushes the last change
+            Assert.Equal(2, File.ReadAllBytes(srm)[0]);
+        }
+        finally { File.Delete(rom); File.Delete(srm); }
+    }
+
+    [Fact]
+    public void ChangedOrMismatchedSramFilesAreNeverOverwritten()
+    {
+        string rom = WriteSramRom(); string srm = Path.ChangeExtension(rom, ".srm");
+        string folder = Path.GetDirectoryName(rom)!; string name = Path.GetFileNameWithoutExtension(rom);
+        try
+        {
+            File.WriteAllBytes(srm, [1, 2, 3]); // not 512 bytes: not this cartridge's save
+            using (MegaDriveEmulatorSession session = new(new StubLocalization()))
+            {
+                Assert.True(session.InsertCartridge(rom));
+                Assert.Equal(0, session.ReadMemory(0x200000, 1)[0]);
+                RunFrames(session, 2);
+                Assert.True(session.EjectCartridge());
+            }
+            Assert.Equal([1, 2, 3], File.ReadAllBytes(srm));
+            string conflict = Assert.Single(Directory.GetFiles(folder, $"{name}.conflict-*.srm"));
+            Assert.Equal(1, File.ReadAllBytes(conflict)[0]);
+            File.Delete(conflict);
+
+            File.Delete(srm);
+            using MegaDriveEmulatorSession other = new(new StubLocalization());
+            Assert.True(other.InsertCartridge(rom));
+            File.WriteAllBytes(srm, new byte[0x200]); // someone else wrote the file while it was in the drive
+            RunFrames(other, 2);
+            Assert.True(other.EjectCartridge());
+            Assert.Equal(0, File.ReadAllBytes(srm)[0]);
+            Assert.Equal(1, File.ReadAllBytes(Assert.Single(Directory.GetFiles(folder, $"{name}.conflict-*.srm")))[0]);
+        }
+        finally
+        {
+            File.Delete(rom); File.Delete(srm);
+            foreach (string leftover in Directory.GetFiles(folder, $"{name}.conflict-*.srm")) File.Delete(leftover);
+        }
+    }
+
+    [Fact]
+    public void SramFileOfAnotherMachineBlocksInsertingTheSameCartridgeTwice()
+    {
+        string rom = WriteSramRom(); string srm = Path.ChangeExtension(rom, ".srm");
+        try
+        {
+            using MegaDriveEmulatorSession first = new(new StubLocalization());
+            using MegaDriveEmulatorSession second = new(new StubLocalization());
+            Assert.True(first.InsertCartridge(rom));
+            Assert.False(second.InsertCartridge(rom)); // the SRAM file is writable: one machine at a time
+        }
+        finally { File.Delete(rom); File.Delete(srm); }
+    }
+
     [Fact]
     public void CartridgeInsertUsesReadOnlyMediaOwnershipAndSaveStateRestoresIt()
     {

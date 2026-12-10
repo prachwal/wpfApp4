@@ -24,6 +24,9 @@ public sealed class MegaDriveEmulatorSession : IRasterMachineSession, IMediaHold
     private byte[]? _cartridgeImage;
     private string? _cartridgePath;
     private long _frameVersion;
+    private string? _sramPath; // battery file beside the ROM; a conflict copy once the original was changed outside
+    private MediaFileVersion? _sramVersion;
+    private int _sramDirtyFrames;
 
     public MegaDriveEmulatorSession(ILocalizationService localization)
     {
@@ -50,7 +53,15 @@ public sealed class MegaDriveEmulatorSession : IRasterMachineSession, IMediaHold
     public bool IsRecordingWav => _wavRecorder.IsRecording;
     public IReadOnlyList<MediaUse> MediaInUse
     {
-        get { lock (_sync) return _cartridgePath is null ? [] : [new MediaUse("cartridge", _cartridgePath, false)]; }
+        get
+        {
+            lock (_sync)
+            {
+                if (_cartridgePath is null) return [];
+                return _sramPath is null ? [new MediaUse("cartridge", _cartridgePath, false)]
+                    : [new MediaUse("cartridge", _cartridgePath, false), new MediaUse("sram", _sramPath, true)];
+            }
+        }
     }
 
     public bool SelectProfile(string profileId)
@@ -60,7 +71,7 @@ public sealed class MegaDriveEmulatorSession : IRasterMachineSession, IMediaHold
         lock (_sync)
         {
             _profile = profile;
-            _machine = MegaDriveMachine.Create(profile, _cartridgeImage);
+            RecreateMachineUnsafe(profile);
             TotalCycles = 0; BreakpointHit = false; _frameVersion++;
         }
         return true;
@@ -68,7 +79,7 @@ public sealed class MegaDriveEmulatorSession : IRasterMachineSession, IMediaHold
 
     public void PowerCycle()
     {
-        lock (_sync) { _machine = MegaDriveMachine.Create(_profile, _cartridgeImage); TotalCycles = 0; BreakpointHit = false; _frameVersion++; }
+        lock (_sync) { RecreateMachineUnsafe(_profile); TotalCycles = 0; BreakpointHit = false; _frameVersion++; }
     }
 
     public void Reset() { lock (_sync) { _machine.Reset(); TotalCycles = 0; BreakpointHit = false; _frameVersion++; } }
@@ -89,6 +100,7 @@ public sealed class MegaDriveEmulatorSession : IRasterMachineSession, IMediaHold
                 if (BreakpointHit) break;
             }
             TotalCycles += cycles; _frameVersion++;
+            if (_sramPath is not null && _machine.Bus.SramDirty && ++_sramDirtyFrames >= 2 * FramesPerSecond) FlushSramUnsafe();
             return BreakpointHit;
         }
     }
@@ -121,8 +133,12 @@ public sealed class MegaDriveEmulatorSession : IRasterMachineSession, IMediaHold
         lock (MediaLocks.Sync)
         lock (_sync)
         {
+            string? statePath = SramFileFor(state.CartridgeImage, state.CartridgePath);
             if (state.CartridgePath is not null) MediaLocks.Claim(this, "cartridge", state.CartridgePath, false);
+            if (statePath is not null) MediaLocks.Claim(this, "sram", statePath, true);
+            FlushSramUnsafe();
             _profile = profile; _machine = machine; _cartridgePath = state.CartridgePath;
+            _sramPath = statePath; _sramVersion = statePath is null ? null : ReadSramFile(statePath, MegaDriveBus.SramLength(state.CartridgeImage!), out _); _sramDirtyFrames = 0;
             _cartridgeImage = state.CartridgeImage is null ? null : (byte[])state.CartridgeImage.Clone();
             TotalCycles = state.TotalCycles; BreakpointHit = false; _frameVersion++;
         }
@@ -165,13 +181,20 @@ public sealed class MegaDriveEmulatorSession : IRasterMachineSession, IMediaHold
             if (!extension.Equals(".bin", StringComparison.OrdinalIgnoreCase) && !extension.Equals(".md", StringComparison.OrdinalIgnoreCase) && !extension.Equals(".gen", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Use a raw .bin, .md, or .gen cartridge image.");
             byte[] image = File.ReadAllBytes(fullPath);
-            if (image.Length < 8 || image.Length > MegaDriveBus.CartridgeEnd || (image.Length & 1) != 0)
-                throw new InvalidDataException("Cartridge image must be an even-length raw ROM between 8 bytes and 4 MiB.");
+            if (image.Length < 8 || image.Length > MegaDriveBus.MaxCartridgeLength || (image.Length & 1) != 0)
+                throw new InvalidDataException("Cartridge image must be an even-length raw ROM between 8 bytes and 8 MiB.");
+            string? sramPath = SramFileFor(image, fullPath);
+            byte[]? saved = null; MediaFileVersion? sramVersion = null;
+            if (sramPath is not null) sramVersion = ReadSramFile(sramPath, MegaDriveBus.SramLength(image), out saved);
             lock (MediaLocks.Sync)
             lock (_sync)
             {
+                FlushSramUnsafe();
                 MediaLocks.Claim(this, "cartridge", fullPath, false);
+                if (sramPath is not null) MediaLocks.Claim(this, "sram", sramPath, true);
                 _machine.Bus.InsertCartridge(image); _machine.Reset(); _cartridgeImage = image; _cartridgePath = fullPath; LastError = null; _frameVersion++;
+                _sramPath = sramPath; _sramVersion = sramVersion; _sramDirtyFrames = 0;
+                if (saved is not null) _ = _machine.Bus.LoadSram(saved);
             }
             return true;
         }
@@ -184,7 +207,7 @@ public sealed class MegaDriveEmulatorSession : IRasterMachineSession, IMediaHold
     {
         lock (MediaLocks.Sync)
         lock (_sync)
-        { _machine.Bus.EjectCartridge(); _cartridgeImage = null; _cartridgePath = null; LastError = null; _frameVersion++; }
+        { FlushSramUnsafe(); _machine.Bus.EjectCartridge(); _cartridgeImage = null; _cartridgePath = null; _sramPath = null; _sramVersion = null; LastError = null; _frameVersion++; }
         return true;
     }
 
@@ -197,5 +220,48 @@ public sealed class MegaDriveEmulatorSession : IRasterMachineSession, IMediaHold
     }
     public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, AudioSampleRate);
     public string? StopWavRecording() => _wavRecorder.Stop();
-    public void Dispose() { lock (MediaLocks.Sync) lock (_sync) { MediaLocks.Unregister(this); _wavRecorder.Dispose(); } }
+    public void Dispose() { lock (MediaLocks.Sync) lock (_sync) { FlushSramUnsafe(); MediaLocks.Unregister(this); _wavRecorder.Dispose(); } }
+
+    /// <summary>The battery file of a cartridge that declares SRAM: its path with the extension changed to .srm.</summary>
+    private static string? SramFileFor(byte[]? image, string? cartridgePath) =>
+        image is not null && cartridgePath is not null && MegaDriveBus.SramLength(image) > 0 ? Path.ChangeExtension(cartridgePath, ".srm") : null;
+
+    /// <summary>
+    /// What a file of the right size holds, with the version to write against. A missing file, or one that is not this
+    /// cartridge's save (wrong size), counts as unseen, so a write goes to a .conflict-* copy and never over it.
+    /// </summary>
+    private static MediaFileVersion ReadSramFile(string path, int length, out byte[]? data)
+    {
+        data = null;
+        if (!File.Exists(path) || new FileInfo(path).Length != length) return MediaFileVersion.Unseen();
+        MediaFileVersion version = MediaFileVersion.Of(path);
+        data = File.ReadAllBytes(path);
+        return version;
+    }
+
+    /// <summary>Builds a new machine for the same cartridge; the battery keeps what it held.</summary>
+    private void RecreateMachineUnsafe(MegaDriveProfile profile)
+    {
+        FlushSramUnsafe();
+        byte[]? sram = _machine.Bus.HasSram ? _machine.Bus.ReadSram() : null;
+        bool dirty = _machine.Bus.SramDirty;
+        _machine = MegaDriveMachine.Create(profile, _cartridgeImage);
+        if (sram is not null) _ = _machine.Bus.LoadSram(sram, dirty);
+    }
+
+    /// <summary>Writes changed SRAM beside the ROM. Called with <c>_sync</c> held.</summary>
+    private void FlushSramUnsafe()
+    {
+        if (_sramPath is not { } path || _sramVersion is not { } version || !_machine.Bus.SramDirty) return;
+        _sramDirtyFrames = 0;
+        try
+        {
+            string destination = version.PathToWrite(path); string temp = destination + ".tmp";
+            File.WriteAllBytes(temp, _machine.Bus.ReadSram()); File.Move(temp, destination, true);
+            version.Wrote(path, destination);
+            _sramPath = destination;
+            _machine.Bus.MarkSramClean();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { LastError = exception.Message; }
+    }
 }

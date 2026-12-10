@@ -180,7 +180,7 @@ public sealed class AmigaPaulaSerial : ISerialMachinePort
         }
         else
         {
-            _receiveData = (ushort)(_receiveShift | (_receiveNineBit ? 0x0100 : 0));
+            _receiveData = (ushort)(_receiveShift & (_receiveNineBit ? 0x01FF : 0x00FF));
         }
         _receiveFull = true;
         _interrupt?.Invoke(11, true);

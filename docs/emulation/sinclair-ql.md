@@ -100,6 +100,9 @@ i obsługuje bufor wejściowy IPC o pojemności około 20 znaków na kanał.
 
 Tabela IPC nazywa komendy 2/3 jako otwarcie SER1/SER2, 4/5 jako zamknięcie, 6/7 jako odczyt i 13 jako zmianę
 baud. Service Manual potwierdza, że 8049 odbiera RS-232, buforuje do około 20 znaków na kanał i przekazuje dane do
-ZX8302 przez P27. Implementacja HLE odpowiada na RDS1/RDS2 jednym bajtem 8-bitowym, ale dokładne pakowanie tej
-odpowiedzi i statusu nie zostało potwierdzone kodem 8049; odbiór z ROM-em pozostaje otwarty. Format MT.IPCOM opisuje
+ZX8302 przez P27. Protokół odbioru wynika ze sterownika QDOS w ROM-ie (`$F4C`–`$102A`, deasemblacja lokalnego ROM-u i ślad
+działającej maszyny), a nie z listingu 8049: odpowiedź na komendę 1 ma bit 4 (SER1) i bit 5 (SER2) przy danych w
+kolejce; komenda 6/7 zwraca bajt (bity 7–5 flagi błędów, niemodelowane; bity 4–0 liczba bajtów), po którym te bajty
+idą tym samym transferem (ROM czyta po trzy, potem po jednym). Sprawdzone w działającym ROM-ie na SER1
+(`OPEN #3,ser1`, pętla zwrotna, `INPUT #3`); SER2 wynika z tej samej procedury i testu jednostkowego, bez uruchomienia. Format MT.IPCOM opisuje
 wywołanie QDOS, a nie sam transport wewnętrzny 8049. Źródła: [QL Technical Guide §§10.5, 13.0, 18.12–18.13](https://sinclairql.speccy.org/archivo/docs/sys/QL_Technical_Guide.pdf#page=173), [QL Service Manual §§4.5–4.10](https://sinclairql.net/srv/qlsm1.html), [IPC8049 disassembly index](https://sinclairql.net/djw/docs/disassem/index.html).

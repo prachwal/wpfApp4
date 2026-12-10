@@ -108,8 +108,11 @@ PC_MCTRL/PC_IPCRD and `$18022` PC_TDATA. IPC command table: 2/3 open, 4/5 close,
 - [x] Integrate the shared panel and serial endpoint into the QL session/ViewModel; model separate bounded RX queues,
   TX baud codes and 11-bit transmit timing; carry queues and in-flight TX through snapshots.
 - [x] Core/module tests: two IPC channels, bounded RX buffers and snapshots, eight TX baud codes and IPC bit framing (39 core / 75 module tests pass).
-- [ ] ROM/runtime: `OPEN #3,ser1` and loopback on a live runtime remain unverified.
-- [ ] Verify the exact 8049 RDS1/RDS2 byte/reply framing from the source disassembly. Current HLE returns one 8-bit
-  byte per read command, a provisional model choice; it is not confirmed against the 8049 listing. The ZIP is indexed
-  at [IPC8049 disassembly](https://sinclairql.net/djw/docs/disassem/index.html), but downloads were blocked in this run.
+- [x] ROM/runtime (2026-12-09, JS/MG ROM, loopback): `OPEN #3,ser1`, `PRINT #3,"HI"`, `INPUT #3,a$`, `PRINT #3,a$;"!"`
+  gives `HI\nHI!\n` on the cable (`QlSerialRomTests`, skipped without the local ROM). It first failed because the status
+  never set bit 4/5 and RDS1/RDS2 answered with a bare data byte. The QDOS driver (`$F4C`-`$102A`) instead tests status
+  bit 4 (SER1) / bit 5 (SER2), sends command 6/7 and reads a byte (bits 7-5 error flags, bits 4-0 byte count) followed by
+  that many data bytes in one transfer, three at a time while three or more remain.
+- [x] RDS1/RDS2 framing taken from the ROM driver, not from the 8049 listing (downloads were blocked). Open: SER2 live,
+  the meaning of the three flag bits (always 0 here), and a check against the real 8049 listing.
 Poza zakresem: QNET, Gold Card, 8-bitowa szyna 68008 i spowalnianie przez ZX8301 (opisane jako ograniczenie).

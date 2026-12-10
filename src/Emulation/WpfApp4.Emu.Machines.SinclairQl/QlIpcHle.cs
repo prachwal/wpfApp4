@@ -16,6 +16,7 @@ public sealed class QlIpcHle
     private bool _keyHeld;
     private ushort? _textKey;
     private readonly Queue<byte>[] _serialInput = [new(), new()];
+    private readonly Queue<byte> _serialReply = new(SerialQueueCapacity);
     private readonly bool[] _serialOpen = new bool[2];
     private readonly byte[] _matrixRows = new byte[8];
     private readonly byte[] _hostMatrixRows = new byte[8];
@@ -180,7 +181,11 @@ public sealed class QlIpcHle
         if (_replyBits > 0)
         {
             _dataHigh = ((_reply >> --_replyBits) & 1) != 0;
-            if (_replyBits == 0 && _keyReply.TryDequeue(out ushort key)) PrepareReply(key, 12);
+            if (_replyBits == 0)
+            {
+                if (_keyReply.TryDequeue(out ushort key)) PrepareReply(key, 12);
+                else if (_serialReply.TryDequeue(out byte data)) PrepareReply(data, 8);
+            }
             return;
         }
 
@@ -213,7 +218,8 @@ public sealed class QlIpcHle
         {
             case 1:
                 PrepareReply((ushort)((_keyCount != 0 || _keyHeld ? 1 : 0) |
-                    (BeepRequested ? 2 : 0) | (_pressedKey >= 0 && !_keyHeld ? 4 : 0) | (_keyHeld ? 8 : 0)), 8);
+                    (BeepRequested ? 2 : 0) | (_pressedKey >= 0 && !_keyHeld ? 4 : 0) | (_keyHeld ? 8 : 0) |
+                    (SerialDataReady(0) ? 0x10 : 0) | (SerialDataReady(1) ? 0x20 : 0)), 8);
                 break;
             case 8:
                 // $024D–0274: held flag and count, followed by one 12-bit record per key.
@@ -256,8 +262,19 @@ public sealed class QlIpcHle
             _selectedSerialChannel = _serialOpen[1 - channel] ? 1 - channel : -1;
     }
 
-    private void PrepareSerialReply(int channel) =>
-        PrepareReply(_serialOpen[channel] && _serialInput[channel].TryDequeue(out byte value) ? value : (byte)0, 8);
+    // QDOS $FE8-$102A (Minerva/MG ROM): status bit 4/5 reports SER1/SER2 data; RDS1/RDS2 reply byte is
+    // bits 7-5 = error flags (OR-ed into system variables, not modelled) and bits 4-0 = number of bytes that
+    // follow in the same transfer, read 8 bits at a time (the ROM reads three at once while 3 or more remain).
+    private bool SerialDataReady(int channel) => _serialOpen[channel] && _serialInput[channel].Count != 0;
+
+    private void PrepareSerialReply(int channel)
+    {
+        Queue<byte> input = _serialInput[channel];
+        int count = _serialOpen[channel] ? Math.Min(input.Count, 0x1F) : 0;
+        PrepareReply((ushort)count, 8);
+        _serialReply.Clear();
+        for (int i = 0; i < count; i++) _serialReply.Enqueue(input.Dequeue());
+    }
 
     private void PrepareReply(ushort value, int bits)
     {
@@ -269,7 +286,8 @@ public sealed class QlIpcHle
         _input, _inputBits, _command, _parameterBits, _reply, _replyBits, _dataHigh, (byte[])_soundParameters.Clone(),
         (byte[])_hostMatrixRows.Clone(), [(byte[])_joystickRows[0].Clone(), (byte[])_joystickRows[1].Clone()],
         [_serialInput[0].ToArray(), _serialInput[1].ToArray()], (bool[])_serialOpen.Clone(), _selectedSerialChannel,
-        new(_keys[.._keyCount], _keyReply.ToArray(), _textKeys.ToArray(), _pressedKey, _keyboardModifiers, _keyHeld, _textKey));
+        new(_keys[.._keyCount], _keyReply.ToArray(), _textKeys.ToArray(), _pressedKey, _keyboardModifiers, _keyHeld, _textKey),
+        _serialReply.ToArray());
 
     public void Restore(QlIpcSnapshot snapshot)
     {
@@ -288,6 +306,8 @@ public sealed class QlIpcHle
         if (snapshot.SerialInput is { Length: 2 })
             for (int channel = 0; channel < 2; channel++)
                 foreach (byte value in snapshot.SerialInput[channel].Take(SerialQueueCapacity)) _serialInput[channel].Enqueue(value);
+        if (snapshot.SerialReply is not null)
+            foreach (byte value in snapshot.SerialReply.Take(SerialQueueCapacity)) _serialReply.Enqueue(value);
         if (snapshot.SerialOpen is { Length: 2 }) snapshot.SerialOpen.CopyTo(_serialOpen, 0);
         _selectedSerialChannel = snapshot.SelectedSerialChannel is >= 0 and < 2 ? snapshot.SelectedSerialChannel : -1;
         _beepRequested = snapshot.BeepRequested;
@@ -328,6 +348,7 @@ public sealed class QlIpcHle
     private void ResetLink()
     {
         _keyReply.Clear();
+        _serialReply.Clear();
         _input = _command = 0;
         _inputBits = _parameterBits = _replyBits = 0;
         _reply = 0;
@@ -354,7 +375,7 @@ public sealed record QlIpcSnapshot(bool BeepRequested, byte[]? MatrixRows,
     byte Input, int InputBits, byte Command, int ParameterBits, ushort Reply, int ReplyBits, bool DataHigh,
     byte[]? SoundParameters = null, byte[]? HostMatrixRows = null, byte[][]? JoystickRows = null,
     byte[][]? SerialInput = null, bool[]? SerialOpen = null, int SelectedSerialChannel = -1,
-    QlIpcKeyboardSnapshot? Keyboard = null);
+    QlIpcKeyboardSnapshot? Keyboard = null, byte[]? SerialReply = null);
 
 public sealed record QlIpcKeyboardSnapshot(ushort[] Keys, ushort[] ReplyKeys, ushort[] TextKeys, int PressedKey,
     int Modifiers, bool Held, ushort? TextKey);

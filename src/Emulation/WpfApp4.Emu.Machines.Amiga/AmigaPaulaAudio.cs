@@ -3,17 +3,19 @@ using WpfApp4.Emu.Abstractions;
 namespace WpfApp4.Emu.Machines.Amiga;
 
 public sealed record AmigaPaulaSnapshot(AmigaPaulaChannelSnapshot[] Channels, ushort Dmacon, ushort Adkcon, double ClockRemainder, short[] PendingAudio, int QueueRead, int QueueWrite, int QueueCount, bool FilterEnabled = false, double FilterLeft = 0, double FilterRight = 0);
-public sealed record AmigaPaulaChannelSnapshot(uint Location, ushort Length, ushort Period, byte Volume, ushort Data, uint CurrentAddress, int WordsLeft, long PeriodRemainder, short Sample, bool DmaActive, bool DataMode, int DataPhase, bool CpuActive);
+public sealed record AmigaPaulaChannelSnapshot(uint Location, ushort Length, ushort Period, byte Volume, ushort Data, uint CurrentAddress, int WordsLeft, long PeriodRemainder, short Sample, bool DmaActive, bool DataMode, int DataPhase, bool CpuActive, byte ModulatedVolume = 0, short ModulatedPeriod = 0, bool ModulatePeriodTurn = false, bool ModulatedVolumeReady = false, bool ModulatedPeriodReady = false);
 
 /// <summary>OCS Paula's four 8-bit audio voices (HRM, Audio section, AUD0-AUD3).</summary>
 public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
 {
     private const double CpuClock = 7_093_790.0; // Paula color clock is every 2 CPU cycles
     private const int QueueFrames = 65_536;
+    private const ushort DmaEnableBit = 0x0200;
     private readonly Channel[] _channels = [new(), new(), new(), new()];
     private readonly short[] _queue = new short[QueueFrames * 2];
     private Func<uint, byte>? _readMemory;
     private Action<int, bool>? _interrupt;
+    private Func<int, bool>? _isInterruptPending;
     private int _queueRead, _queueWrite, _queueCount;
     private double _clockRemainder;
     private ushort _dmacon, _adkcon;
@@ -22,16 +24,16 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
     private double _filteredLeft, _filteredRight;
     private sealed class Channel
     {
-        public uint Location, CurrentAddress; public ushort Length, Period, Data; public byte Volume;
-        public int WordsLeft; public long PeriodRemainder; public short Sample; public bool DmaActive, DataMode, CpuActive; public int DataPhase;
+        public uint Location, CurrentAddress; public ushort Length, Period, Data; public byte Volume, ModulatedVolume;
+        public int WordsLeft; public long PeriodRemainder; public short Sample, ModulatedPeriod; public bool DmaActive, DataMode, CpuActive, ModulatePeriodTurn, ModulatedVolumeReady, ModulatedPeriodReady; public int DataPhase;
     }
     public string Name => "Amiga Paula audio";
     public int SampleRate => 44_100;
-    public void Attach(Func<uint, byte> readMemory, Action<int, bool> interrupt) { _readMemory = readMemory ?? throw new ArgumentNullException(nameof(readMemory)); _interrupt = interrupt ?? throw new ArgumentNullException(nameof(interrupt)); }
+    public void Attach(Func<uint, byte> readMemory, Action<int, bool> interrupt, Func<int, bool>? isInterruptPending = null) { _readMemory = readMemory ?? throw new ArgumentNullException(nameof(readMemory)); _interrupt = interrupt ?? throw new ArgumentNullException(nameof(interrupt)); _isInterruptPending = isInterruptPending; }
     public void SetControl(ushort dmacon, ushort adkcon)
     {
         ushort old = _dmacon; _dmacon = dmacon; _adkcon = adkcon;
-        if ((old & 0x0800) != 0 && (dmacon & 0x0800) == 0) foreach (Channel c in _channels) c.DmaActive = false;
+        if ((old & DmaEnableBit) != 0 && (dmacon & DmaEnableBit) == 0) foreach (Channel c in _channels) c.DmaActive = false;
     }
     public void WriteRegister(ushort offset, ushort value)
     {
@@ -47,6 +49,7 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
             case 8: c.Volume = (byte)Math.Min(64, value & 0x7F); break;
             case 0xA:
                 c.Data = value; c.Sample = unchecked((short)(sbyte)(value >> 8)); c.DataMode = true; c.CpuActive = true; c.DataPhase = 1; c.DmaActive = false; c.PeriodRemainder = 0;
+                LatchModulation(c, channel, value);
                 break;
         }
     }
@@ -61,23 +64,38 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
     }
     private void AdvanceDma(Channel c, int index, long cycles)
     {
-        if ((_dmacon & 0x0800) == 0 || (_dmacon & (1 << index)) == 0) { c.DmaActive = false; return; }
-        if (!c.DmaActive) { c.CurrentAddress = c.Location; c.WordsLeft = c.Length == 0 ? 65_536 : c.Length; c.PeriodRemainder = 0; c.DmaActive = true; c.DataMode = false; c.DataPhase = 0; }
+        if ((_dmacon & DmaEnableBit) == 0 || (_dmacon & (1 << index)) == 0) { c.DmaActive = false; return; }
+        if (!c.DmaActive)
+        {
+            c.CurrentAddress = c.Location; c.WordsLeft = c.Length == 0 ? 65_536 : c.Length; c.PeriodRemainder = 0;
+            c.DmaActive = true; c.DataMode = false; c.DataPhase = 0; c.ModulatePeriodTurn = false; c.ModulatedVolumeReady = false; c.ModulatedPeriodReady = false;
+            _interrupt?.Invoke(7 + index, true);
+        }
         long period = (c.Period == 0 ? 65_536L : c.Period) * 2; // Advance receives CPU cycles
         if (index > 0 && (_adkcon & (1 << (index + 3))) != 0)
-            period = Math.Max(226, period + (short)_channels[index - 1].Data * 2);
+        {
+            short mod = (_adkcon & (1 << (index - 1))) != 0
+                ? (_channels[index - 1].ModulatedPeriodReady ? _channels[index - 1].ModulatedPeriod : (short)0)
+                : (short)_channels[index - 1].Data;
+            period = Math.Max(226, period + mod * 2);
+        }
         c.PeriodRemainder += cycles;
         while (c.PeriodRemainder >= period) { c.PeriodRemainder -= period; FetchByte(c, index); }
     }
     private void AdvanceCpuData(Channel c, int index, long cycles)
     {
-        if (!c.CpuActive || c.DmaActive || (_dmacon & 0x0800) != 0) return;
+        if (!c.CpuActive || c.DmaActive || ((_dmacon & DmaEnableBit) != 0 && (_dmacon & (1 << index)) != 0)) return;
         long period = (c.Period == 0 ? 65_536L : c.Period) * 2;
         c.PeriodRemainder += cycles;
         while (c.CpuActive && c.PeriodRemainder >= period)
         {
             c.PeriodRemainder -= period;
             if (c.DataPhase == 1) { c.Sample = unchecked((short)(sbyte)c.Data); c.DataPhase = 0; }
+            else if (_isInterruptPending is not null)
+            {
+                if (_isInterruptPending(index + 7)) c.CpuActive = false;
+                else { _interrupt?.Invoke(index + 7, true); c.Sample = unchecked((short)(sbyte)(c.Data >> 8)); c.DataPhase = 1; LatchModulation(c, index, c.Data); }
+            }
             else { c.CpuActive = false; _interrupt?.Invoke(index + 7, true); }
         }
     }
@@ -86,7 +104,16 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
         if (c.WordsLeft <= 0) { c.CurrentAddress = c.Location; c.WordsLeft = c.Length == 0 ? 65_536 : c.Length; _interrupt?.Invoke(7 + index, true); }
         byte value = _readMemory?.Invoke(c.CurrentAddress + (uint)c.DataPhase) ?? 0;
         if (c.DataPhase == 0) { c.Data = (ushort)(value << 8); c.Sample = unchecked((short)(sbyte)value); c.DataPhase = 1; }
-        else { c.Data |= value; c.Sample = unchecked((short)(sbyte)value); c.CurrentAddress += 2; c.WordsLeft--; c.DataPhase = 0; }
+        else { c.Data |= value; c.Sample = unchecked((short)(sbyte)value); c.CurrentAddress += 2; c.WordsLeft--; c.DataPhase = 0; LatchModulation(c, index, c.Data); }
+    }
+    private void LatchModulation(Channel c, int index, ushort word)
+    {
+        if (index >= 3) return;
+        bool modVol = (_adkcon & (1 << index)) != 0, modPer = (_adkcon & (1 << (index + 4))) != 0;
+        if (!modVol || !modPer) return;
+        if (!c.ModulatePeriodTurn) { c.ModulatedVolume = (byte)Math.Min(64, word & 0x7F); c.ModulatedVolumeReady = true; }
+        else { c.ModulatedPeriod = unchecked((short)word); c.ModulatedPeriodReady = true; }
+        c.ModulatePeriodTurn = !c.ModulatePeriodTurn;
     }
     private void ProduceFrame()
     {
@@ -95,7 +122,12 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
         {
             int volume = _channels[i].Volume;
             if (i < 3 && (_adkcon & (1 << i)) != 0) continue; // modulating voice is consumed, not mixed
-            if (i > 0 && (_adkcon & (1 << (i - 1))) != 0) volume = Math.Min(64, _channels[i - 1].Data & 0x3F);
+            if (i > 0 && (_adkcon & (1 << (i - 1))) != 0)
+            {
+                volume = (_adkcon & (1 << (i + 3))) != 0
+                    ? (_channels[i - 1].ModulatedVolumeReady ? _channels[i - 1].ModulatedVolume : volume)
+                    : Math.Min(64, _channels[i - 1].Data & 0x7F);
+            }
             int sample = _channels[i].Sample * volume * 256 / 64; // signed 8-bit source -> PCM16
             if (i is 0 or 3) left += sample; else right += sample;
         }
@@ -115,13 +147,13 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
     {
         int frames = Math.Min(destination.Length, _queueCount); for (int i = 0; i < frames; i++) { destination[i] = _queue[_queueRead]; _queueRead = (_queueRead + 2) % _queue.Length; } _queueCount -= frames; return frames;
     }
-    public void Reset() { foreach (Channel c in _channels) { c.DmaActive = false; c.CpuActive = false; c.DataMode = false; c.DataPhase = 0; c.WordsLeft = 0; c.Sample = 0; c.PeriodRemainder = 0; } _queueRead = _queueWrite = _queueCount = 0; _clockRemainder = 0; _filteredLeft = _filteredRight = 0; _dmacon = _adkcon = 0; }
+    public void Reset() { foreach (Channel c in _channels) { c.DmaActive = false; c.CpuActive = false; c.DataMode = false; c.DataPhase = 0; c.WordsLeft = 0; c.Sample = 0; c.PeriodRemainder = 0; c.ModulatedVolume = 0; c.ModulatedPeriod = 0; c.ModulatePeriodTurn = false; c.ModulatedVolumeReady = false; c.ModulatedPeriodReady = false; } _queueRead = _queueWrite = _queueCount = 0; _clockRemainder = 0; _filteredLeft = _filteredRight = 0; _dmacon = _adkcon = 0; }
     public void SetFilterEnabled(bool enabled) => _filterEnabled = enabled;
-    public AmigaPaulaSnapshot Capture() => new(_channels.Select(c => new AmigaPaulaChannelSnapshot(c.Location, c.Length, c.Period, c.Volume, c.Data, c.CurrentAddress, c.WordsLeft, c.PeriodRemainder, c.Sample, c.DmaActive, c.DataMode, c.DataPhase, c.CpuActive)).ToArray(), _dmacon, _adkcon, _clockRemainder, _queue.ToArray(), _queueRead, _queueWrite, _queueCount, _filterEnabled, _filteredLeft, _filteredRight);
+    public AmigaPaulaSnapshot Capture() => new(_channels.Select(c => new AmigaPaulaChannelSnapshot(c.Location, c.Length, c.Period, c.Volume, c.Data, c.CurrentAddress, c.WordsLeft, c.PeriodRemainder, c.Sample, c.DmaActive, c.DataMode, c.DataPhase, c.CpuActive, c.ModulatedVolume, c.ModulatedPeriod, c.ModulatePeriodTurn, c.ModulatedVolumeReady, c.ModulatedPeriodReady)).ToArray(), _dmacon, _adkcon, _clockRemainder, _queue.ToArray(), _queueRead, _queueWrite, _queueCount, _filterEnabled, _filteredLeft, _filteredRight);
     public void Restore(AmigaPaulaSnapshot s)
     {
         _dmacon = s.Dmacon; _adkcon = s.Adkcon; _clockRemainder = s.ClockRemainder; _filterEnabled = s.FilterEnabled; _filteredLeft = s.FilterLeft; _filteredRight = s.FilterRight; Array.Copy(s.PendingAudio, _queue, Math.Min(s.PendingAudio.Length, _queue.Length));
         _queueRead = Math.Clamp(s.QueueRead, 0, _queue.Length - 1); _queueWrite = Math.Clamp(s.QueueWrite, 0, _queue.Length - 1); _queueCount = Math.Clamp(s.QueueCount, 0, QueueFrames);
-        for (int i = 0; i < _channels.Length && i < s.Channels.Length; i++) { AmigaPaulaChannelSnapshot x = s.Channels[i]; Channel c = _channels[i]; c.Location=x.Location; c.Length=x.Length; c.Period=x.Period; c.Volume=x.Volume; c.Data=x.Data; c.CurrentAddress=x.CurrentAddress; c.WordsLeft=x.WordsLeft; c.PeriodRemainder=x.PeriodRemainder; c.Sample=x.Sample; c.DmaActive=x.DmaActive; c.DataMode=x.DataMode; c.DataPhase=x.DataPhase; c.CpuActive=x.CpuActive; }
+        for (int i = 0; i < _channels.Length && i < s.Channels.Length; i++) { AmigaPaulaChannelSnapshot x = s.Channels[i]; Channel c = _channels[i]; c.Location=x.Location; c.Length=x.Length; c.Period=x.Period; c.Volume=x.Volume; c.Data=x.Data; c.CurrentAddress=x.CurrentAddress; c.WordsLeft=x.WordsLeft; c.PeriodRemainder=x.PeriodRemainder; c.Sample=x.Sample; c.DmaActive=x.DmaActive; c.DataMode=x.DataMode; c.DataPhase=x.DataPhase; c.CpuActive=x.CpuActive; c.ModulatedVolume=x.ModulatedVolume; c.ModulatedPeriod=x.ModulatedPeriod; c.ModulatePeriodTurn=x.ModulatePeriodTurn; c.ModulatedVolumeReady=x.ModulatedVolumeReady; c.ModulatedPeriodReady=x.ModulatedPeriodReady; }
     }
 }

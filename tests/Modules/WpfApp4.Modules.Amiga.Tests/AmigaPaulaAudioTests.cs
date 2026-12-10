@@ -21,19 +21,19 @@ public sealed class AmigaPaulaAudioTests
         AmigaPaulaAudio paula = new();
         paula.Attach(address => ram[address], (bit, active) => { if (active) interrupts.Add(bit); });
         paula.WriteRegister(0x0A0, 0); paula.WriteRegister(0x0A2, 0); paula.WriteRegister(0x0A4, 2);
-        paula.WriteRegister(0x0A6, 100); paula.WriteRegister(0x0A8, 64); paula.SetControl(0x0801, 0);
+        paula.WriteRegister(0x0A6, 100); paula.WriteRegister(0x0A8, 64); paula.SetControl(0x0201, 0);
         paula.Advance(300);
         short[] output = new short[2];
         Assert.Equal(1, paula.ReadStereoSamples(output));
         Assert.Equal(32512, output[0]);
-        Assert.Empty(interrupts);
+        Assert.Equal([7], interrupts); // DMA start latches LC/LEN and requests AUD0
         paula.Advance(200);
         short[] low = new short[2];
         Assert.Equal(1, paula.ReadStereoSamples(low));
         Assert.Equal(256, low[0]); // low byte of the first word, not the next word's high byte
-        Assert.Empty(interrupts);
+        Assert.Equal([7], interrupts);
         paula.Advance(900);
-        Assert.Contains(7, interrupts);
+        Assert.Equal([7, 7], interrupts);
     }
 
     [Fact]
@@ -77,7 +77,7 @@ public sealed class AmigaPaulaAudioTests
         AmigaPaulaAudio paula = new(); paula.Attach(address => ram[address], (_, _) => { });
         paula.WriteRegister(0x0AA, 0x0010); // channel 0 supplies +16 color clocks
         paula.WriteRegister(0x0B0, 0); paula.WriteRegister(0x0B2, 0); paula.WriteRegister(0x0B4, 1); paula.WriteRegister(0x0B6, 113); paula.WriteRegister(0x0B8, 64);
-        paula.SetControl(0x0802, 0x0010); // DMAEN + AUD1, period modulation AUD0 -> AUD1
+        paula.SetControl(0x0202, 0x0010); // DMAEN + AUD1, period modulation AUD0 -> AUD1
         paula.Advance(450); // base period would have completed both bytes (226 + 226); modulation has not
         Assert.Equal((uint)0, paula.Capture().Channels[1].CurrentAddress);
     }
@@ -110,7 +110,7 @@ public sealed class AmigaPaulaAudioTests
     {
         byte[] ram = [0x20, 0, 0x30, 0];
         AmigaPaulaAudio paula = new(); paula.Attach(address => ram[address], (_, _) => { }); paula.SetFilterEnabled(true);
-        paula.WriteRegister(0x0A4, 1); paula.WriteRegister(0x0A6, 1); paula.WriteRegister(0x0A8, 64); paula.SetControl(0x0801, 0); paula.Advance(200);
+        paula.WriteRegister(0x0A4, 1); paula.WriteRegister(0x0A6, 1); paula.WriteRegister(0x0A8, 64); paula.SetControl(0x0201, 0); paula.Advance(200);
         AmigaPaulaSnapshot snapshot = paula.Capture();
         short[] before = new short[2]; Assert.Equal(1, paula.ReadStereoSamples(before));
         paula.Reset(); paula.Restore(snapshot);
@@ -122,5 +122,56 @@ public sealed class AmigaPaulaAudioTests
     {
         AmigaPaulaAudio paula = new(); paula.Advance(200);
         short[] output = new short[2]; Assert.Equal(1, paula.ReadStereoSamples(output)); Assert.Equal([0, 0], output);
+    }
+
+    [Fact]
+    public void AdkconVolumeModulationAllowsVolume64()
+    {
+        AmigaPaulaAudio paula = new();
+        paula.WriteRegister(0x0AA, 0x0040);
+        paula.WriteRegister(0x0BA, 0x7F00);
+        paula.SetControl(0, 0x0001); paula.Advance(200);
+        short[] output = new short[2]; Assert.Equal(1, paula.ReadStereoSamples(output));
+        Assert.Equal(32512, output[1]);
+    }
+
+    [Fact]
+    public void AdkconCombinedModulationAlternatesVolumeAndPeriod()
+    {
+        byte[] ram0 = [0x00, 0x20, 0x00, 0x10]; // word 0 -> volume 32, word 1 -> period +16
+        byte[] ram1 = [0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F, 0x7F];
+        AmigaPaulaAudio paula = new();
+        paula.Attach(address => address < 0x10 ? ram0[address] : ram1[address - 0x10], (_, _) => { });
+        paula.WriteRegister(0x0A0, 0); paula.WriteRegister(0x0A2, 0); paula.WriteRegister(0x0A4, 2); paula.WriteRegister(0x0A6, 113);
+        paula.WriteRegister(0x0B0, 0); paula.WriteRegister(0x0B2, 0x10); paula.WriteRegister(0x0B4, 4); paula.WriteRegister(0x0B6, 113); paula.WriteRegister(0x0B8, 64);
+        paula.SetControl(0x0203, 0x0011); // DMAEN + AUD0 + AUD1, both volume and period modulation AUD0 -> AUD1
+        paula.Advance(452); // channel 0 completes word 0 (volume = 32); period modulation has not arrived yet
+        short[] output = new short[2];
+        Assert.Equal(1, paula.ReadStereoSamples(output));
+        Assert.Equal(16256, output[1]); // 0x7F * 32 * 256 / 64 = 16256
+        Assert.Equal((uint)0x12, paula.Capture().Channels[1].CurrentAddress);
+        paula.Advance(452); // channel 0 completes word 1 (period +16); channel 1's word 1 is delayed to 258 cycles/byte
+        Assert.Equal((uint)0x12, paula.Capture().Channels[1].CurrentAddress);
+        paula.Advance(64); // 452 + 64 = 516 = 2 * (113 + 16) * 2 -> word 1 completes now
+        Assert.Equal((uint)0x14, paula.Capture().Channels[1].CurrentAddress);
+    }
+
+    [Fact]
+    public void CpuDatRepeatsWhileInterruptIsClearedAndStopsWhenLeftPending()
+    {
+        bool pending = false;
+        int requests = 0;
+        AmigaPaulaAudio paula = new();
+        paula.Attach(_ => 0, (bit, active) => { if (bit == 7 && active) { requests++; pending = true; } }, bit => bit == 7 && pending);
+        paula.WriteRegister(0x0A6, 113); paula.WriteRegister(0x0A8, 64); paula.WriteRegister(0x0AA, 0x7F00);
+        paula.Advance(452);
+        Assert.Equal(1, requests); // word 1 finished, interrupt was cleared before end -> wait, pending was false so it repeated!
+        pending = false;
+        paula.Advance(452);
+        Assert.Equal(2, requests);
+        // Leave pending = true through the end of the next word -> channel stops
+        paula.Advance(452);
+        Assert.Equal(2, requests);
+        Assert.False(paula.Capture().Channels[0].CpuActive);
     }
 }
