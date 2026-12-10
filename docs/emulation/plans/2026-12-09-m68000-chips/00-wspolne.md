@@ -89,7 +89,7 @@ implementacje, testy i format migawki; ścieżki w tym planie są wskazówką do
 Dodaj obsługę USART dopiero po zakończeniu i osobnym sprawdzeniu S4a. Rejestry (indeks): SCR 19, UCR 20, RSR 21,
 TSR 22, UDR 23. Planowane wejścia/wyjścia układu: `Receive(byte value)` i `Transmitted`; szczegółowy kontrakt
 nadawania, błędów, czasu znaku i przerwań potwierdź na podstawie karty Motorola MC68901 przed implementacją.
-Źródła USART w IERB/IMRB: bit 4 bufor odbiorczy pełny (źródło 12), bit 3 błąd odbioru (11), bit 2 bufor nadawczy pusty
+Źródła USART w IERA/IMRA (kanały 15..8; kanały 7..0 są w rejestrach B): bit 4 bufor odbiorczy pełny (źródło 12), bit 3 błąd odbioru (11), bit 2 bufor nadawczy pusty
 (10), bit 1 błąd nadawania (9). Układ używa osobnych banków A (źródła 0–7) i B (8–15).
 
 **[ZE ŹRÓDŁA]** [karta Motorola MC68901](https://bitsavers.trailing-edge.com/components/motorola/68000/MC68901_Multi-Function_Peripheral_Jan84.pdf): bity RSR/TSR i czas znaku z Timera D; [AN896A](https://www.bitsavers.org/components/motorola/_appNotes/AN-0896A_Serial_IO_Timer_and_Interface_capabilities_of_the_MC68901_%5BMotorola_1984_10p%5D.pdf) opisuje konfigurację zegara szeregowego.
