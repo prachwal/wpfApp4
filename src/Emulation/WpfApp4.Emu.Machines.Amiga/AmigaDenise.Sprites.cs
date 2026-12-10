@@ -27,6 +27,9 @@ public sealed partial class AmigaDenise
     private readonly byte[] _spriteState = new byte[SpriteCount];
     private byte _armedMask, _listMask; // bit s: sprite s is armed; sprite s is in the DMA list (not idle)
     private byte _drawnMask;            // bit s: sprite s has been armed since the reset (the host hides its cursor for sprite 0)
+    // POS/CTL of sprite 0 (the Workbench pointer) as last positioned. The DMA list ends each frame with POS=CTL=0, so the live words are
+    // zero most of the frame; the host mouse needs the pointer position to home the guest pointer under the host one.
+    private ushort _pointerPos, _pointerCtl;
     private ushort _clxcon, _clxdat;
     // Bit v is set when the playfield value v (the plane bits of a pixel) matches the odd (even) planes; all set with no plane enabled.
     private ulong _oddHit = ulong.MaxValue, _evenHit = ulong.MaxValue;
@@ -36,6 +39,19 @@ public sealed partial class AmigaDenise
 
     /// <summary>True once the sprite has been armed since the last reset (or restored armed). Sticky: a DMA-driven pointer is armed on its own lines only.</summary>
     public bool SpriteDrawn(int sprite) => ((_drawnMask >> sprite) & 1) != 0;
+
+    /// <summary>
+    /// Frame dot of the top-left corner of sprite 0 (the Workbench pointer) from its last non-empty POS/CTL words; false until it has
+    /// been positioned. A LoRes pixel is two dots and a picture line two frame rows. The pointer's hotspot offset is not applied.
+    /// </summary>
+    public bool TryGetPointerPosition(out int frameX, out int frameY)
+    {
+        frameX = frameY = 0;
+        if (_pointerPos == 0 && _pointerCtl == 0) return false;
+        frameX = (HStartOf(_pointerPos, _pointerCtl) - SpriteHStartOffset) * 2;
+        frameY = (VStartOf(_pointerPos, _pointerCtl) - AmigaProfile.FirstVisibleLine) * 2;
+        return true;
+    }
 
     /// <summary>CLXDAT: reading clears it; bit 15 always reads 1.</summary>
     public ushort ReadClxdat()
@@ -59,8 +75,8 @@ public sealed partial class AmigaDenise
         int index = (offset - 0x140) >> 3;
         switch ((offset - 0x140) & 7)
         {
-            case 0: _spritePos[index] = value; break;
-            case 2: _spriteCtl[index] = value; SetArmed(index, false); break;
+            case 0: _spritePos[index] = value; if (index == 0 && value != 0) _pointerPos = value; break;
+            case 2: _spriteCtl[index] = value; if (index == 0 && value != 0) _pointerCtl = value; SetArmed(index, false); break;
             case 4: _spriteDataA[index] = value; SetArmed(index, true); break;
             case 6: _spriteDataB[index] = value; break;
         }
@@ -114,6 +130,7 @@ public sealed partial class AmigaDenise
         _spritePointers[sprite] = address + 4;
         _spritePos[sprite] = pos;
         _spriteCtl[sprite] = ctl;
+        if (sprite == 0 && (pos != 0 || ctl != 0)) { _pointerPos = pos; _pointerCtl = ctl; }
         SetArmed(sprite, false);
         SetSpriteState(sprite, pos == 0 && ctl == 0 ? SpriteStateIdle : SpriteStateWait);
     }
@@ -147,8 +164,10 @@ public sealed partial class AmigaDenise
         else _armedMask &= (byte)~(1 << sprite);
     }
 
-    private int HStart(int sprite) => ((_spritePos[sprite] & 0xFF) << 1) | (_spriteCtl[sprite] & 1);
-    private int VStart(int sprite) => (_spritePos[sprite] >> 8) | ((_spriteCtl[sprite] & 4) << 6);
+    private static int HStartOf(ushort pos, ushort ctl) => ((pos & 0xFF) << 1) | (ctl & 1);
+    private static int VStartOf(ushort pos, ushort ctl) => (pos >> 8) | ((ctl & 4) << 6);
+    private int HStart(int sprite) => HStartOf(_spritePos[sprite], _spriteCtl[sprite]);
+    private int VStart(int sprite) => VStartOf(_spritePos[sprite], _spriteCtl[sprite]);
     private int VStop(int sprite) => (_spriteCtl[sprite] >> 8) | ((_spriteCtl[sprite] & 2) << 7);
 
     // Sprite pixel value of DATA/DATB bit (15 - k): DATB * 2 + DATA.
@@ -356,6 +375,7 @@ public sealed partial class AmigaDenise
         Array.Clear(_spritePointers); Array.Clear(_spritePos); Array.Clear(_spriteCtl);
         Array.Clear(_spriteDataA); Array.Clear(_spriteDataB); Array.Clear(_spriteState);
         _armedMask = _listMask = _drawnMask = 0;
+        _pointerPos = _pointerCtl = 0;
         _clxcon = _clxdat = 0;
         UpdateCollisionMasks();
     }

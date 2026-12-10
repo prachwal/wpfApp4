@@ -7,7 +7,7 @@ napisany więcej niż raz. Spis nie ocenia wierności układów. Pominięte są 
 
 ## Stan
 
-obowiązuje. Aktualizacja: 2026-12-08. Przeszukane `src/Emulation` po nazwach klas, numerach układów w komentarzach i
+obowiązuje. Aktualizacja: 2026-12-10. Przeszukane `src/Emulation` po nazwach klas, numerach układów w komentarzach i
 miejscach tworzenia obiektów. Układ zaszyty w klasie magistrali bez numeru w komentarzu mógł zostać przeoczony.
 
 ## Duplikaty
@@ -29,44 +29,47 @@ czeka na skończenie układów Amigi. Każdy etap ma testy, w ścieżkach gorąc
 3. Zrobione: usunięty prosty `C64Machine`; testy przepisane na `C64CycleMachine`.
 4. Zrobione: usunięty `VicII`; `VicIIDemos` i `VicIIPictureModes` przeniesione na `Chips/VicII` (`CycleVicIIHost`).
 5. Oczekuje (dotyka Amigi): scalić CIA w jedną klasę (C64, Amiga, odtwarzacz SID, Chip demos); pomiar wydajności C64 i Amigi.
-6. Zrobione: scalone `Fdc765` i `Upd765` w [Fdc765](../../src/Emulation/WpfApp4.Emu.Devices.C64/Fdc/Fdc765.cs) (`FdcTransferMode.Dma` / `FdcTransferMode.Pio`).
+6. Zrobione: scalone `Fdc765` i `Upd765` in [Fdc765](../../src/Emulation/WpfApp4.Emu.Devices.C64/Fdc/Fdc765.cs) (`FdcTransferMode.Dma` / `FdcTransferMode.Pio`).
 
 ## Układy wspólne (jedna implementacja)
 
-| Układ | Klasa | Kto używa |
-|---|---|---|
-| VIA 6522 | [Via6522](../../src/Emulation/WpfApp4.Emu.Devices.C64/Via6522/Via6522.cs) | VIC-20, PET, stacja 1541, Macintosh, Apple Lisa |
-| PIA 6820/6821 | [Pia6820](../../src/Emulation/WpfApp4.Emu.Devices.C64/Pia/Pia6820.cs) | Apple I, PET, Atari 800 |
-| 8255 PPI | [Ppi8255](../../src/Emulation/WpfApp4.Emu.Abstractions/Chips/Ppi8255.cs) | PC, Amstrad CPC, MSX, Chip demos |
-| CRTC 6845/6545 | [Crtc6545](../../src/Emulation/WpfApp4.Emu.Devices.C64/Crtc/Crtc6545.cs) | Amstrad CPC, PET, PC (CGA, MDA, Hercules) |
-| WD1793 (i rodzina) | [Wd1793](../../src/Emulation/WpfApp4.Emu.Devices.C64/Fdc/Wd1793.cs) | Atari ST (przez `AtariStDmaFdc`), Atari 800, Kaypro, MSX, TRS-80, ZX Spectrum (Beta Disk) |
-| µPD765 (FDC) | [Fdc765](../../src/Emulation/WpfApp4.Emu.Devices.C64/Fdc/Fdc765.cs) | PC (DMA), Amstrad CPC (PIO), ZX Spectrum (PIO), Chip demos |
-| AY-3-8910 / YM2149 | [Ay38910](../../src/Emulation/WpfApp4.Emu.Devices.Ay/Ay38910.cs) | CPC, MSX, ZX Spectrum, Atari ST, odtwarzacz AY |
-| SID 6581 | [Mos6581Sid](../../src/Emulation/WpfApp4.Emu.Devices.C64/Sid/Mos6581Sid.cs) | C64, odtwarzacz SID |
-| VIC-II | [Chips/VicII](../../src/Emulation/WpfApp4.Emu.Devices.C64/Chips/VicII/C64VicIIRegisters.cs) | C64, Chip demos |
-| POKEY | [AtariPokey](../../src/Emulation/WpfApp4.Emu.Devices.Pokey/AtariPokey.cs) | Atari 800, odtwarzacz SAP |
-| OPL2 | [AdLibOpl2](../../src/Emulation/WpfApp4.Emu.Music.AdLib/AdLibOpl2.cs) | PC (AdLib, Sound Blaster), odtwarzacz |
-| ACIA 6551 | [Mos6551](../../src/Emulation/WpfApp4.Emu.Machines.C64/Serial/Mos6551.cs) | C64 (SwiftLink), Plus/4, SuperPET |
-| UART (druga strona kabla) | [SerialLineUart](../../src/Emulation/WpfApp4.Emu.Abstractions/Serial/SerialLineUart.cs) | C64, VIC-20 |
+| Układ | Klasa | Kto używa | Dema / testy |
+|---|---|---|---|
+| VIA 6522 | [Via6522](../../src/Emulation/WpfApp4.Emu.Devices.C64/Via6522/Via6522.cs) | VIC-20, PET, stacja 1541, Macintosh, Apple Lisa | [Via6522TimersDemo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Via6522TimersDemo.cs), [Via6522ShiftHandshakeDemo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Via6522ShiftHandshakeDemo.cs) |
+| PIA 6820/6821 | [Pia6820](../../src/Emulation/WpfApp4.Emu.Devices.C64/Pia/Pia6820.cs) | Apple I, PET, Atari 800 | [Pia6820ControlLinesDemo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Pia6820ControlLinesDemo.cs), [Pia6820LinkDemo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Pia6820LinkDemo.cs) |
+| 8255 PPI | [Ppi8255](../../src/Emulation/WpfApp4.Emu.Abstractions/Chips/Ppi8255.cs) | PC, Amstrad CPC, MSX, Chip demos | [Ppi8255PortsDemo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Ppi8255PortsDemo.cs) |
+| CRTC 6845/6545 | [Crtc6545](../../src/Emulation/WpfApp4.Emu.Devices.C64/Crtc/Crtc6545.cs) | Amstrad CPC, PET, PC (CGA, MDA, Hercules) | [Crtc6545Demo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Crtc6545Demo.cs), [PetCrtc80Demo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/PetCrtc80Demo.cs) |
+| WD1793 (i rodzina) | [Wd1793](../../src/Emulation/WpfApp4.Emu.Devices.C64/Fdc/Wd1793.cs) | Atari ST (przez `AtariStDmaFdc`), Atari 800, Kaypro, MSX, TRS-80, ZX Spectrum (Beta Disk) | brak |
+| µPD765 (FDC) | [Fdc765](../../src/Emulation/WpfApp4.Emu.Devices.C64/Fdc/Fdc765.cs) | PC (DMA), Amstrad CPC (PIO), ZX Spectrum (PIO), Chip demos | [Fdc765Demo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Fdc765Demo.cs) |
+| AY-3-8910 / YM2149 | [Ay38910](../../src/Emulation/WpfApp4.Emu.Devices.Ay/Ay38910.cs) | CPC, MSX, ZX Spectrum, Atari ST, odtwarzacz AY | [AyDemos](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/AyDemos.cs) |
+| SID 6581 | [Mos6581Sid](../../src/Emulation/WpfApp4.Emu.Devices.C64/Sid/Mos6581Sid.cs) | C64, odtwarzacz SID | [SidVoicesDemo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/SidVoicesDemo.cs), [SidAdvancedDemos](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/SidAdvancedDemos.cs) |
+| VIC-II | [Chips/VicII](../../src/Emulation/WpfApp4.Emu.Devices.C64/Chips/VicII/C64VicIIRegisters.cs) | C64, Chip demos | [VicIIDemos](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/VicIIDemos.cs), [VicIIPictureModes](../../src/Emulation/WpfApp4.Emu.ChipDemos/Picture/Modes/VicIIPictureModes.cs) |
+| Paula (audio) | [AmigaPaulaAudio](../../src/Emulation/WpfApp4.Emu.Machines.Amiga/AmigaPaulaAudio.cs) | Amiga 500, odtwarzacz Paula (MOD/8SVX), Chip demos | [AmigaPaulaDemo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/AmigaPaulaDemo.cs) |
+| Paula (UART) | [AmigaPaulaSerial](../../src/Emulation/WpfApp4.Emu.Machines.Amiga/AmigaPaulaSerial.cs) | Amiga 500, Chip demos | brak |
+| Denise | [AmigaDenise](../../src/Emulation/WpfApp4.Emu.Machines.Amiga/AmigaDenise.cs) | Amiga 500, Chip demos | [AmigaDeniseDemo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/AmigaDeniseDemo.cs), [AmigaPictureModes](../../src/Emulation/WpfApp4.Emu.ChipDemos/Picture/Modes/AmigaPictureModes.cs) |
+| POKEY | [AtariPokey](../../src/Emulation/WpfApp4.Emu.Devices.Pokey/AtariPokey.cs) | Atari 800, odtwarzacz SAP | [AtariPokeyAudioDemo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/AtariPokeyAudioDemo.cs) |
+| OPL2 | [AdLibOpl2](../../src/Emulation/WpfApp4.Emu.Music.AdLib/AdLibOpl2.cs) | PC (AdLib, Sound Blaster), odtwarzacz | [AdLibOpl2Demo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/AdLibOpl2Demo.cs) |
+| ACIA 6551 | [Mos6551](../../src/Emulation/WpfApp4.Emu.Machines.C64/Serial/Mos6551.cs) | C64 (SwiftLink), Plus/4, SuperPET | brak |
+| UART (druga strona kabla) | [SerialLineUart](../../src/Emulation/WpfApp4.Emu.Abstractions/Serial/SerialLineUart.cs) | C64, VIC-20 | brak |
 
 ## Układy jednej maszyny
 
-| Maszyna | Układy i klasy |
-|---|---|
-| Amiga 500 | [CIA 8520](../../src/Emulation/WpfApp4.Emu.Machines.Amiga/AmigaCia8520.cs) (nakładka na `Cia6526`), [Blitter](../../src/Emulation/WpfApp4.Emu.Machines.Amiga/AmigaBlitter.cs), [Copper](../../src/Emulation/WpfApp4.Emu.Machines.Amiga/AmigaCopper.cs), [Denise](../../src/Emulation/WpfApp4.Emu.Machines.Amiga/AmigaDenise.cs), [układy specjalne](../../src/Emulation/WpfApp4.Emu.Machines.Amiga/AmigaCustomChips.cs) |
-| Atari 800 | [ANTIC](../../src/Emulation/WpfApp4.Emu.Machines.Atari800/Chips/AtariAntic.cs), [GTIA](../../src/Emulation/WpfApp4.Emu.Machines.Atari800/Chips/AtariGtia.cs) |
-| Atari ST | [Shifter](../../src/Emulation/WpfApp4.Emu.Machines.AtariSt/AtariStShifter.cs), [MFP 68901](../../src/Emulation/WpfApp4.Emu.Abstractions/Chips/Mfp68901.cs), [MC6850 ACIA](../../src/Emulation/WpfApp4.Emu.Machines.AtariSt/Mc6850Acia.cs), [DMA dysku](../../src/Emulation/WpfApp4.Emu.Machines.AtariSt/AtariStDmaFdc.cs) |
-| VIC-20 | [VIC 6560](../../src/Emulation/WpfApp4.Emu.Machines.Vic20/Vic6560.cs) |
-| Plus/4 | [TED 7360](../../src/Emulation/WpfApp4.Emu.Machines.Plus4/Ted7360.cs), [6529](../../src/Emulation/WpfApp4.Emu.Machines.Plus4/Plus4UserPort6529.cs) |
-| SuperPET | [klucz 6702](../../src/Emulation/WpfApp4.Emu.Machines.Pet/SuperPetDongle6702.cs) |
-| Amstrad CPC | [Gate Array](../../src/Emulation/WpfApp4.Emu.Machines.Cpc/CpcGateArray.cs) |
-| ZX Spectrum | [ULA](../../src/Emulation/WpfApp4.Emu.Machines.ZxSpectrum/ZxUla.cs), [W5100](../../src/Emulation/WpfApp4.Emu.Machines.ZxSpectrum/ZxW5100.cs) |
-| Sinclair QL | [ZX8301](../../src/Emulation/WpfApp4.Emu.Machines.SinclairQl/Zx8301Video.cs), [ZX8302](../../src/Emulation/WpfApp4.Emu.Machines.SinclairQl/Zx8302Peripheral.cs) |
-| MSX | [TMS9918A](../../src/Emulation/WpfApp4.Emu.Machines.Msx/Tms9918/Tms9918a.cs) |
-| Mega Drive | [VDP](../../src/Emulation/WpfApp4.Emu.Machines.MegaDrive/MegaDriveVdp.cs), [YM2612](../../src/Emulation/WpfApp4.Emu.Machines.MegaDrive/Ym2612.cs), [SN76489](../../src/Emulation/WpfApp4.Emu.Machines.MegaDrive/Sn76489Psg.cs) |
-| Kaypro | [Z80 PIO](../../src/Emulation/WpfApp4.Emu.Machines.Kaypro/Devices/Z80Pio.cs), [Z80 SIO](../../src/Emulation/WpfApp4.Emu.Machines.Kaypro/Devices/Z80Sio.cs) |
-| Apple Lisa | [MMU](../../src/Emulation/WpfApp4.Emu.Machines.AppleLisa/LisaMmu.cs) |
-| PC | [8237](../../src/Emulation/WpfApp4.Emu.Devices.Pc/Dma8237.cs), [para 8237 (AT)](../../src/Emulation/WpfApp4.Emu.Devices.Pc/AtDmaController.cs), [8259](../../src/Emulation/WpfApp4.Emu.Devices.Pc/Pic8259.cs), [para 8259 (AT)](../../src/Emulation/WpfApp4.Emu.Devices.Pc/CascadedPic8259.cs), [8253/8254](../../src/Emulation/WpfApp4.Emu.Devices.Pc/Pit8253.cs), [8042](../../src/Emulation/WpfApp4.Emu.Devices.Pc/Kbc8042.cs), [MC146818](../../src/Emulation/WpfApp4.Emu.Devices.Pc/Cmos146818.cs), [8250](../../src/Emulation/WpfApp4.Emu.Devices.Pc/Uart8250.cs), [Sound Blaster](../../src/Emulation/WpfApp4.Emu.Devices.Pc/SoundBlaster.cs), [WD1003](../../src/Emulation/WpfApp4.Emu.Machines.Pc/Wd1003Controller.cs), [XT-IDE](../../src/Emulation/WpfApp4.Emu.Machines.Pc/XtIdeController.cs), [NE2000](../../src/Emulation/WpfApp4.Emu.Devices.Network/Ne2000.cs) |
+| Maszyna | Układy i klasy | Dema / testy |
+|---|---|---|
+| Amiga 500 | [CIA 8520](../../src/Emulation/WpfApp4.Emu.Machines.Amiga/AmigaCia8520.cs) (nakładka na `Cia6526`), [Blitter](../../src/Emulation/WpfApp4.Emu.Machines.Amiga/AmigaBlitter.cs), [Copper](../../src/Emulation/WpfApp4.Emu.Machines.Amiga/AmigaCopper.cs), [układy specjalne](../../src/Emulation/WpfApp4.Emu.Machines.Amiga/AmigaCustomChips.cs) | brak |
+| Atari 800 | [ANTIC](../../src/Emulation/WpfApp4.Emu.Machines.Atari800/Chips/AtariAntic.cs), [GTIA](../../src/Emulation/WpfApp4.Emu.Machines.Atari800/Chips/AtariGtia.cs) | [AtariAnticDemo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/AtariAnticDemo.cs), [AtariChipDemo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/AtariChipDemo.cs) |
+| Atari ST | [Shifter](../../src/Emulation/WpfApp4.Emu.Machines.AtariSt/AtariStShifter.cs), [MFP 68901](../../src/Emulation/WpfApp4.Emu.Abstractions/Chips/Mfp68901.cs), [MC6850 ACIA](../../src/Emulation/WpfApp4.Emu.Machines.AtariSt/Mc6850Acia.cs), [DMA dysku](../../src/Emulation/WpfApp4.Emu.Machines.AtariSt/AtariStDmaFdc.cs) | [Dma16BitDemo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Dma16BitDemo.cs) |
+| VIC-20 | [VIC 6560](../../src/Emulation/WpfApp4.Emu.Machines.Vic20/Vic6560.cs) | brak |
+| Plus/4 | [TED 7360](../../src/Emulation/WpfApp4.Emu.Machines.Plus4/Ted7360.cs), [6529](../../src/Emulation/WpfApp4.Emu.Machines.Plus4/Plus4UserPort6529.cs) | [TedPictureModes](../../src/Emulation/WpfApp4.Emu.ChipDemos/Picture/Modes/TedPictureModes.cs) |
+| SuperPET | [klucz 6702](../../src/Emulation/WpfApp4.Emu.Machines.Pet/SuperPetDongle6702.cs) | brak |
+| Amstrad CPC | [Gate Array](../../src/Emulation/WpfApp4.Emu.Machines.Cpc/CpcGateArray.cs) | [CpcPictureModes](../../src/Emulation/WpfApp4.Emu.ChipDemos/Picture/Modes/CpcPictureModes.cs) |
+| ZX Spectrum | [ULA](../../src/Emulation/WpfApp4.Emu.Machines.ZxSpectrum/ZxUla.cs), [W5100](../../src/Emulation/WpfApp4.Emu.Machines.ZxSpectrum/ZxW5100.cs) | brak |
+| Sinclair QL | [ZX8301](../../src/Emulation/WpfApp4.Emu.Machines.SinclairQl/Zx8301Video.cs), [ZX8302](../../src/Emulation/WpfApp4.Emu.Machines.SinclairQl/Zx8302Peripheral.cs) | brak |
+| MSX | [TMS9918A](../../src/Emulation/WpfApp4.Emu.Machines.Msx/Tms9918/Tms9918a.cs) | [Tms9918PictureModes](../../src/Emulation/WpfApp4.Emu.ChipDemos/Picture/Modes/Tms9918PictureModes.cs) |
+| Mega Drive | [VDP](../../src/Emulation/WpfApp4.Emu.Machines.MegaDrive/MegaDriveVdp.cs), [YM2612](../../src/Emulation/WpfApp4.Emu.Machines.MegaDrive/Ym2612.cs), [SN76489](../../src/Emulation/WpfApp4.Emu.Machines.MegaDrive/Sn76489Psg.cs) | brak |
+| Kaypro | [Z80 PIO](../../src/Emulation/WpfApp4.Emu.Machines.Kaypro/Devices/Z80Pio.cs), [Z80 SIO](../../src/Emulation/WpfApp4.Emu.Machines.Kaypro/Devices/Z80Sio.cs) | brak |
+| Apple Lisa | [MMU](../../src/Emulation/WpfApp4.Emu.Machines.AppleLisa/LisaMmu.cs) | brak |
+| PC | [8237](../../src/Emulation/WpfApp4.Emu.Devices.Pc/Dma8237.cs), [para 8237 (AT)](../../src/Emulation/WpfApp4.Emu.Devices.Pc/AtDmaController.cs), [8259](../../src/Emulation/WpfApp4.Emu.Devices.Pc/Pic8259.cs), [para 8259 (AT)](../../src/Emulation/WpfApp4.Emu.Devices.Pc/CascadedPic8259.cs), [8253/8254](../../src/Emulation/WpfApp4.Emu.Devices.Pc/Pit8253.cs), [8042](../../src/Emulation/WpfApp4.Emu.Devices.Pc/Kbc8042.cs), [MC146818](../../src/Emulation/WpfApp4.Emu.Devices.Pc/Cmos146818.cs), [8250](../../src/Emulation/WpfApp4.Emu.Devices.Pc/Uart8250.cs), [Sound Blaster](../../src/Emulation/WpfApp4.Emu.Devices.Pc/SoundBlaster.cs), [WD1003](../../src/Emulation/WpfApp4.Emu.Machines.Pc/Wd1003Controller.cs), [XT-IDE](../../src/Emulation/WpfApp4.Emu.Machines.Pc/XtIdeController.cs), [NE2000](../../src/Emulation/WpfApp4.Emu.Devices.Network/Ne2000.cs) | [Dma8237Demo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Dma8237Demo.cs), [Pic8259IrqChainDemo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Pic8259IrqChainDemo.cs), [PicCascadeDemo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/PicCascadeDemo.cs), [Pit8253ModesDemo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Pit8253ModesDemo.cs), [Kbc8042Demo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Kbc8042Demo.cs), [Cmos146818Demo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Cmos146818Demo.cs), [Uart8250Demo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Uart8250Demo.cs), [SoundBlasterDemo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/SoundBlasterDemo.cs), [PcSpeakerDemo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/PcSpeakerDemo.cs), [CgaPictureModes](../../src/Emulation/WpfApp4.Emu.ChipDemos/Picture/Modes/CgaPictureModes.cs), [EgaPictureModes](../../src/Emulation/WpfApp4.Emu.ChipDemos/Picture/Modes/EgaPictureModes.cs), [VgaPictureModes](../../src/Emulation/WpfApp4.Emu.ChipDemos/Picture/Modes/VgaPictureModes.cs) |
 
 ## Procesory
 
@@ -75,7 +78,7 @@ Każdy rdzeń istnieje raz: [6502](../../src/Emulation/WpfApp4.Emu.Cpu.Mos6502/C
 [8086](../../src/Emulation/WpfApp4.Emu.Cpu.I8086/Cpu8086.cs), [80286](../../src/Emulation/WpfApp4.Emu.Cpu.I80286/Cpu80286.cs),
 [80386](../../src/Emulation/WpfApp4.Emu.Cpu.I80386/Cpu80386.cs), [68000](../../src/Emulation/WpfApp4.Emu.Cpu.M68000/Cpu68000.cs),
 [6809](../../src/Emulation/WpfApp4.Emu.Cpu.M6809/Cpu6809.cs). Koprocesory 80287 i 80387 dziedziczą po
-[8087](../../src/Emulation/WpfApp4.Emu.Cpu.I8086/Fpu/Fpu8087.cs).
+[8087](../../src/Emulation/WpfApp4.Emu.Cpu.I8086/Fpu/Fpu8087.cs). Ogólne testy rejestrów i ALU: [RegisterTesterDemo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/RegisterTesterDemo.cs), [Cpu6809AluDemo](../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Cpu6809AluDemo.cs).
 
 ## Ograniczenia: układy wspólne w nietypowych miejscach
 

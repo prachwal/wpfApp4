@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Emu.Music.AdLib;
 using WpfApp4.Emu.Music.Ay;
 using WpfApp4.Emu.Music.Contracts;
+using WpfApp4.Emu.Music.Paula;
 using WpfApp4.Emu.Music.Sap;
 using WpfApp4.Emu.Music.Sid;
 using WpfApp4.Emu.Music.Trackers;
@@ -29,7 +30,7 @@ public sealed class MusicModule : IAppModule
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
-        // Register IMusicFormat plugins — SID, AY (ZXAY/PSG/YM/VTX), SAP (POKEY), Trackers (PT2/PT3/STC), and AdLib OPL2 (IMF)
+        // Register IMusicFormat plugins — SID, AY (ZXAY/PSG/YM/VTX), SAP (POKEY), Trackers (PT2/PT3/STC), AdLib OPL2 (IMF), and Amiga Paula (MOD/8SVX)
         services.AddSingleton<IMusicFormat, SidFormat>();
         services.AddSingleton<IMusicFormat, AyFormat>();
         services.AddSingleton<IMusicFormat, YmFormat>();
@@ -40,6 +41,8 @@ public sealed class MusicModule : IAppModule
         services.AddSingleton<IMusicFormat, Pt2Format>();
         services.AddSingleton<IMusicFormat, StcFormat>();
         services.AddSingleton<IMusicFormat, ImfFormat>();
+        services.AddSingleton<IMusicFormat, ModFormat>();
+        services.AddSingleton<IMusicFormat, SvxFormat>();
 
         services.AddSingleton<MusicFormatRegistry>(sp => new MusicFormatRegistry(sp.GetServices<IMusicFormat>()));
         services.AddSingleton<MusicViewModel>();

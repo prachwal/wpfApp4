@@ -1,7 +1,7 @@
 namespace WpfApp4.Emu.Music.Contracts;
 
 /// <summary>Układ dźwiękowy, na który napisano utwór.</summary>
-public enum MusicChip { Sid, Ay, AdLib, Pokey }
+public enum MusicChip { Sid, Ay, AdLib, Pokey, Paula }
 
 /// <summary>Metadane utworu (z nagłówka pliku). Pola nieznane w danym formacie są puste, nie null.</summary>
 public sealed record MusicInfo(

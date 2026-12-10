@@ -31,8 +31,13 @@ public sealed partial class AmigaViewModel : IConsoleKeyHandler, IHostMouseSink,
     // Only once the guest pointer is drawn: before that (boot, no pointer yet) the host pointer stays visible.
     public bool HostMouseHidesCursor => _session.GuestPointerDrawn;
 
-    // The mouse is relative: there is no guest position to bring under the host pointer.
-    public void HostMouseSync(double x, double y) => _hostRemainderX = _hostRemainderY = 0;
+    // The mouse is relative, so the guest pointer drifts from the host one whenever the host pointer leaves the picture or the guest
+    // pointer is stopped at a screen edge: on entry it is brought under the host pointer (as on the Atari ST).
+    public void HostMouseSync(double x, double y)
+    {
+        _hostRemainderX = _hostRemainderY = 0;
+        if (!_hostLeft && !_hostRight) _session.PointMouseAt(x, y); // homing with a held button would drag
+    }
 
     public void HostMouseMove(double deltaX, double deltaY)
     {

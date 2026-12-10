@@ -33,6 +33,26 @@ public sealed class AmigaSpriteDmaIntegrationTests
         Assert.Equal(0x2008u, machine.Bus.Custom.Denise.Capture().Sprites!.Pointers[0]);
     }
 
+    [Fact]
+    public void PointerPositionSurvivesTheEndOfListWordsAndResets()
+    {
+        AmigaMachine machine = CreateWithSpriteList();
+        Assert.False(machine.Bus.Custom.Denise.TryGetPointerPosition(out _, out _));
+        Write(machine, AmigaCustomChips.DmaconOffset, 0x8220);
+
+        AdvanceLines(machine, 0x2F); // the list started at line 25: the POS/CTL words are fetched
+        Assert.True(machine.Bus.Custom.Denise.TryGetPointerPosition(out int x, out int y));
+        Assert.Equal((0x120 - 0x80) * 2, x); // HSTART $90 << 1, LoRes pixel from $80, two dots each
+        Assert.Equal((0x30 - 0x2C) * 2, y);  // beam line $30, picture starts at $2C, two frame rows a line
+
+        AdvanceLines(machine, 8); // the end-of-list words (0, 0) are fetched at VSTOP: the position stays
+        Assert.True(machine.Bus.Custom.Denise.TryGetPointerPosition(out int xAfter, out int yAfter));
+        Assert.Equal((x, y), (xAfter, yAfter));
+
+        machine.Reset();
+        Assert.False(machine.Bus.Custom.Denise.TryGetPointerPosition(out _, out _));
+    }
+
     private static AmigaMachine CreateWithSpriteList()
     {
         byte[] rom = new byte[256 * 1024];

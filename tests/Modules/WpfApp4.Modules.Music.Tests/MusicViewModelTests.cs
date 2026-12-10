@@ -2,6 +2,8 @@ using System.ComponentModel;
 using System.Reflection;
 using System.Globalization;
 using System.Text;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Music.Contracts;
 using WpfApp4.Emu.Music.Sid;
@@ -283,5 +285,34 @@ public sealed class MusicViewModelTests
 
         vm.Transport(MusicTransportAction.NextSubtune);
         Assert.Equal(2, vm.GetState().CurrentSubtune);
+    }
+
+    [Fact]
+    public void MusicModule_RegistersPaulaModAndSvxFormats_AndViewModelLoadsThem()
+    {
+        ServiceCollection services = new();
+        new MusicModule().RegisterServices(services, new ConfigurationBuilder().Build());
+        using ServiceProvider sp = services.BuildServiceProvider();
+        MusicFormatRegistry registry = sp.GetRequiredService<MusicFormatRegistry>();
+
+        Assert.Contains(".mod", registry.AllExtensions);
+        Assert.Contains(".8svx", registry.AllExtensions);
+        Assert.Contains(".iff", registry.AllExtensions);
+
+        // Minimal valid 4-channel M.K. MOD
+        byte[] mod = new byte[1084 + 1024 + 4];
+        Encoding.ASCII.GetBytes("Paula Tune").CopyTo(mod, 0);
+        mod[20 + 22] = 0x00; mod[20 + 23] = 0x02; // sample 1: 2 words (4 bytes)
+        mod[20 + 25] = 64;                        // volume 64
+        mod[950] = 1;                             // song length = 1
+        Encoding.ASCII.GetBytes("M.K.").CopyTo(mod, 1080);
+
+        using MusicViewModel vm = new(registry, new InMemoryUserSettingsService(), new StubLocalizationService());
+        Assert.True(vm.LoadTrackBytes("tune.mod", mod, autoPlay: false));
+        Assert.True(vm.HasTrack);
+        Assert.Equal("Paula Tune", vm.TrackTitle);
+        Assert.Contains("Paula", vm.TrackChipBadge);
+        Assert.Equal(4, vm.VoiceMeters.Count);
+        Assert.True(vm.CanSelectChipRevision);
     }
 }

@@ -29,6 +29,7 @@
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Music.Sap\WpfApp4.Emu.Music.Sap.csproj" />
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Music.Trackers\WpfApp4.Emu.Music.Trackers.csproj" />
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Music.AdLib\WpfApp4.Emu.Music.AdLib.csproj" />
+    <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Music.Paula\WpfApp4.Emu.Music.Paula.csproj" />
   </ItemGroup>
 
 </Project>

@@ -202,6 +202,21 @@ public sealed partial class AmigaEmulatorSession : IRasterMachineSession, IMedia
             return _hasRom;
         }
     }
+    /// <summary>
+    /// Brings the guest pointer (sprite 0) under a pixel of the 640x512 picture with relative motion, as the Atari ST does on entry:
+    /// the motion still needed is the target minus where the pointer is drawn. It replaces any motion still queued, since that is
+    /// not drawn yet. Does nothing until the guest has drawn its pointer. ponytail: assumes 1 count = 1 frame dot, as measured in HiRes Workbench 1.3.
+    /// </summary>
+    public void PointMouseAt(double pictureX, double pictureY)
+    {
+        lock (_sync)
+        {
+            if (!_machine.Bus.Custom.Denise.TryGetPointerPosition(out int x, out int y)) return;
+            _queuedMouseX = (long)Math.Round(pictureX) - x;
+            _queuedMouseY = (long)Math.Round(pictureY) - y;
+        }
+    }
+
     private void ApplyQueuedMouseMotionUnsafe()
     {
         int dx = (int)Math.Clamp(_queuedMouseX, -127, 127);

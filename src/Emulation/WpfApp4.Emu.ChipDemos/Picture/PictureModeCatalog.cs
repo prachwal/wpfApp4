@@ -20,5 +20,6 @@ public static class PictureModeCatalog
         new("vicii", "VIC-II (C64)", "Commodore", [new VicIIHiresPictureMode(), new VicIIMulticolorPictureMode()]),
         new("ted", "TED 7360 (Plus/4)", "Commodore", [new TedHiresPictureMode(), new TedMulticolorPictureMode()]),
         new("cpc", "Gate Array (CPC)", "Amstrad CPC", [new CpcPictureMode(0), new CpcPictureMode(1), new CpcPictureMode(2)]),
+        new("amiga", "Denise (Amiga)", "Amiga", [new AmigaLoResPictureMode(), new AmigaHiresPictureMode()]),
     ];
 }

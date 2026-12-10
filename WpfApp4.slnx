@@ -52,6 +52,7 @@
     <Project Path="src/Emulation/WpfApp4.Emu.Music.Ay/WpfApp4.Emu.Music.Ay.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Music.Sap/WpfApp4.Emu.Music.Sap.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Music.Contracts/WpfApp4.Emu.Music.Contracts.csproj" />
+    <Project Path="src/Emulation/WpfApp4.Emu.Music.Paula/WpfApp4.Emu.Music.Paula.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Music.Sid/WpfApp4.Emu.Music.Sid.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Music.Trackers/WpfApp4.Emu.Music.Trackers.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Runtime/WpfApp4.Emu.Runtime.csproj" />
@@ -134,6 +135,7 @@
     <Project Path="tests/Emulation/WpfApp4.Emu.Music.Contracts.Tests/WpfApp4.Emu.Music.Contracts.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Music.Ay.Tests/WpfApp4.Emu.Music.Ay.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Music.Sap.Tests/WpfApp4.Emu.Music.Sap.Tests.csproj" />
+    <Project Path="tests/Emulation/WpfApp4.Emu.Music.Paula.Tests/WpfApp4.Emu.Music.Paula.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Music.AdLib.Tests/WpfApp4.Emu.Music.AdLib.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Terminal/">

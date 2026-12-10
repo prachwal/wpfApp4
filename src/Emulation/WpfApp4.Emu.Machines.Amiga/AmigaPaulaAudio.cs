@@ -13,6 +13,7 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
     private const ushort DmaEnableBit = 0x0200;
     private readonly Channel[] _channels = [new(), new(), new(), new()];
     private readonly short[] _queue = new short[QueueFrames * 2];
+    private short[]? _voiceQueue;
     private Func<uint, byte>? _readMemory;
     private Action<int, bool>? _interrupt;
     private Func<int, bool>? _isInterruptPending;
@@ -118,10 +119,16 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
     private void ProduceFrame()
     {
         int left = 0, right = 0;
+        bool captureVoices = _voiceQueue is not null;
+        int voiceBase = captureVoices ? _queueWrite * 2 : 0; // 4 shorts per frame vs 2 shorts per stereo frame
         for (int i = 0; i < _channels.Length; i++)
         {
             int volume = _channels[i].Volume;
-            if (i < 3 && (_adkcon & (1 << i)) != 0) continue; // modulating voice is consumed, not mixed
+            if (i < 3 && (_adkcon & (1 << i)) != 0)
+            {
+                if (captureVoices) _voiceQueue![voiceBase + i] = 0;
+                continue; // modulating voice is consumed, not mixed
+            }
             if (i > 0 && (_adkcon & (1 << (i - 1))) != 0)
             {
                 volume = (_adkcon & (1 << (i + 3))) != 0
@@ -129,6 +136,7 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
                     : Math.Min(64, _channels[i - 1].Data & 0x7F);
             }
             int sample = _channels[i].Sample * volume * 256 / 64; // signed 8-bit source -> PCM16
+            if (captureVoices) _voiceQueue![voiceBase + i] = (short)Math.Clamp(sample, short.MinValue, short.MaxValue);
             if (i is 0 or 3) left += sample; else right += sample;
         }
         if (_filterEnabled) { _filteredLeft = _filteredLeft * 0.634 + left * 0.366; _filteredRight = _filteredRight * 0.634 + right * 0.366; left = (int)_filteredLeft; right = (int)_filteredRight; }
@@ -147,6 +155,30 @@ public sealed class AmigaPaulaAudio : IDevice, IStereoAudioStreamSource
     {
         int frames = Math.Min(destination.Length, _queueCount); for (int i = 0; i < frames; i++) { destination[i] = _queue[_queueRead]; _queueRead = (_queueRead + 2) % _queue.Length; } _queueCount -= frames; return frames;
     }
+    /// <summary>Enables per-channel PCM capture for the music player without allocating in machine emulation.</summary>
+    public void EnableVoiceCapture() => _voiceQueue ??= new short[QueueFrames * 4];
+    public int ReadMonoAndVoices(Span<short> master, short[][]? voices, int count)
+    {
+        int frames = Math.Min(count, _queueCount);
+        for (int i = 0; i < frames; i++)
+        {
+            int read = _queueRead;
+            int mixed = (_queue[read] + _queue[(read + 1) % _queue.Length]) >> 1;
+            master[i] = (short)mixed;
+            if (voices is not null && _voiceQueue is not null)
+            {
+                int vBase = read * 2;
+                for (int ch = 0; ch < 4 && ch < voices.Length; ch++)
+                    voices[ch][i] = _voiceQueue[vBase + ch];
+            }
+            _queueRead = (read + 2) % _queue.Length;
+        }
+        _queueCount -= frames;
+        return frames;
+    }
+    public ushort Dmacon => _dmacon;
+    public bool FilterEnabled => _filterEnabled;
+    public (ushort Period, byte Volume) GetChannelState(int channel) => (_channels[channel].Period, _channels[channel].Volume);
     public void Reset() { foreach (Channel c in _channels) { c.DmaActive = false; c.CpuActive = false; c.DataMode = false; c.DataPhase = 0; c.WordsLeft = 0; c.Sample = 0; c.PeriodRemainder = 0; c.ModulatedVolume = 0; c.ModulatedPeriod = 0; c.ModulatePeriodTurn = false; c.ModulatedVolumeReady = false; c.ModulatedPeriodReady = false; } _queueRead = _queueWrite = _queueCount = 0; _clockRemainder = 0; _filteredLeft = _filteredRight = 0; _dmacon = _adkcon = 0; }
     public void SetFilterEnabled(bool enabled) => _filterEnabled = enabled;
     public AmigaPaulaSnapshot Capture() => new(_channels.Select(c => new AmigaPaulaChannelSnapshot(c.Location, c.Length, c.Period, c.Volume, c.Data, c.CurrentAddress, c.WordsLeft, c.PeriodRemainder, c.Sample, c.DmaActive, c.DataMode, c.DataPhase, c.CpuActive, c.ModulatedVolume, c.ModulatedPeriod, c.ModulatePeriodTurn, c.ModulatedVolumeReady, c.ModulatedPeriodReady)).ToArray(), _dmacon, _adkcon, _clockRemainder, _queue.ToArray(), _queueRead, _queueWrite, _queueCount, _filterEnabled, _filteredLeft, _filteredRight);

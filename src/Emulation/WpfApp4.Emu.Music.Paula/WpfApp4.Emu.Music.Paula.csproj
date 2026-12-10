@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>WpfApp4.Emu.Music.Paula</RootNamespace>
+    <AssemblyName>WpfApp4.Emu.Music.Paula</AssemblyName>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\WpfApp4.Emu.Music.Contracts\WpfApp4.Emu.Music.Contracts.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Abstractions\WpfApp4.Emu.Abstractions.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Machines.Amiga\WpfApp4.Emu.Machines.Amiga.csproj" />
+  </ItemGroup>
+
+</Project>
