@@ -119,6 +119,16 @@ public sealed class SoundBlasterDemo : ChipDemo
         rig.Dsp(0x40, 156);
         yield return DemoCheck.Equal("Tempo: TC=156 → 10 000 Hz", 10_000, rig.Sb.Rate);
 
+        // Skrajne stałe czasowe: TC=0 → 1 000 000 / 256 ≈ 3906 Hz.
+        rig.Dsp(0x40, 0);
+        yield return DemoCheck.Equal("Tempo: TC=0 → 3906 Hz (najwolniejsze)", 3906, rig.Sb.Rate);
+        rig.Dsp(0x40, 156);
+
+        // SB 2.0 nie ma miksera (rejestry indeks/dane 224h/225h pojawiają się dopiero w SB Pro z DSP 3.xx): porty nie odpowiadają, a DSP nie reaguje na zapis 04h/22h.
+        rig.Sb.Out(0x224, 0x22);
+        rig.Sb.Out(0x225, 0xFF);
+        yield return DemoCheck.True("Brak miksera SB 2.0: 224h/225h zwracają FFh, DSP bez zmian", rig.Read(0x224) == 0xFF && rig.Read(0x225) == 0xFF && rig.Sb.Rate == 10_000, "FFh, FFh, tempo 10 000 Hz", $"{rig.Read(0x224):X2}h, {rig.Read(0x225):X2}h, {rig.Sb.Rate} Hz");
+
         // Single-cycle 8-bit (14h): 100 bajtów rampy 0..99 po 100 µs/próbka = 10 ms; IRQ dopiero po końcu bloku.
         cancellationToken.ThrowIfCancellationRequested();
         var ramp = Enumerable.Range(0, 100).Select(static i => (byte)i).ToArray();

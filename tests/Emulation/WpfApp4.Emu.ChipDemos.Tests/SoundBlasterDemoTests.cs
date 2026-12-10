@@ -11,7 +11,7 @@ public sealed class SoundBlasterDemoTests
         var verdict = new SoundBlasterDemo().RunAuto(CancellationToken.None);
 
         verdict.Status.Should().Be(VerdictStatus.Passed, string.Join("; ", verdict.Checks.Where(static check => !check.Passed).Select(static check => $"{check.Name}: {check.Expected} / {check.Actual}")));
-        verdict.Checks.Should().HaveCount(18);
+        verdict.Checks.Should().HaveCount(20);
     }
 
     [Fact, Trait("Category", "ChipDemos")]
