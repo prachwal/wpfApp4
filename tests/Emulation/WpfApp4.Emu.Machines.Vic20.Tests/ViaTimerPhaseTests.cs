@@ -65,4 +65,20 @@ public sealed class ViaTimerPhaseTests
         via.Advance(50);
         Assert.Equal(before - 1, via.Read(8));
     }
+
+    [Fact]
+    public void T2InShiftModeIsEightBitAndRaisesItsInterruptWhenTheHighByteWraps()
+    {
+        // viavarious via20: ACR $50, T2 = $0105. Low byte period 5+2 = 7 cycles; the high byte (1) wraps on the second underflow.
+        var via = new Via();
+        via.Write(11, 0x50);
+        via.Write(8, 0x05); via.Write(9, 0x01);
+        via.Advance(1 + 6);
+        Assert.Equal(0, via.Read(13) & 0x20);                // first low-byte underflow: high byte 1 -> 0, no flag
+        via.Advance(7);
+        Assert.Equal(0x20, via.Read(13) & 0x20);             // second: high byte 0 -> $FF, flag
+        via.Write(13, 0x20);
+        via.Advance(100);
+        Assert.Equal(0, via.Read(13) & 0x20);                // one interrupt per write of T2C-H
+    }
 }

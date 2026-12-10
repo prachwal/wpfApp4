@@ -125,7 +125,7 @@ public sealed class Via6522 : IMemoryMapped
             case 6: _t1Latch = (ushort)((_t1Latch & 0xFF00) | value); break;
             case 7: _t1Latch = (ushort)((_t1Latch & 0x00FF) | (value << 8)); _ifr &= 0xBF; break;
             case 8: _t2Latch = (ushort)((_t2Latch & 0xFF00) | value); break;
-            case 9: _t2Latch = (ushort)((_t2Latch & 0x00FF) | (value << 8)); _t2Counter = _t2Latch; _t2Remaining = (long)_t2Latch + (ShiftClockedByT2() ? 2 : 3); _t2Running = _t2InterruptArmed = true; _ifr &= 0xDF; break;
+            case 9: _t2Latch = (ushort)((_t2Latch & 0x00FF) | (value << 8)); _t2Counter = _t2Latch; _t2Remaining = ShiftClockedByT2() ? (_shiftActive ? (_t2Latch & 0xFF) + 2L : (_t2Latch & 0xFF) + 3L) : (long)_t2Latch + 3; _t2Running = _t2InterruptArmed = true; _ifr &= 0xDF; break;
             case 10:
             {
                 _sr = value;
@@ -154,6 +154,12 @@ public sealed class Via6522 : IMemoryMapped
                     if ((value & 0x20) != 0) AdvanceT2(1);
                     else _t2Remaining = (long)_t2Counter + 3;
                 }
+                else if (_t2Running && ((value | _acr) & 0x20) == 0 && IsT2ShiftMode(value) != IsT2ShiftMode(_acr))
+                {
+                    // T2 is an 8-bit timer while the shift register is clocked by it: the low byte reloads from its latch and the
+                    // high byte only counts the low-byte underflows (VICE viacore.c, ACR write "restart_t2_alarms").
+                    _t2Remaining = IsT2ShiftMode(value) ? (_t2Counter & 0xFF) + 2L : (long)_t2Counter + 2;
+                }
                 _acr = value;
                 _shiftCount = 0;
                 _shiftActive = false;
@@ -173,7 +179,7 @@ public sealed class Via6522 : IMemoryMapped
     }
 
     // perf-reviewed 2026-12-11: the timer fast paths (AdvanceT1, AdvanceT2) hold only a compare and a store; expiry and shift work sit in
-    // separate methods so the fast paths inline. Measured Release, best of 7 x 300M Advance(1) with T1 free-run and T2 running: 1800 ms -> 1460 ms.
+    // separate methods so the fast paths inline. Measured Release, best of 7 x 300M Advance(1) with T1 free-run and T2 running: 1800 ms -> 1230 ms (re-measured 2026-12-11 after the 8-bit T2 path).
     public void Advance(long cycles)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(cycles);
@@ -442,6 +448,12 @@ public sealed class Via6522 : IMemoryMapped
 
     private void AdvanceT2(long cycles)
     {
+        if (!_shiftActive && ShiftClockedByT2())
+        {
+            AdvanceT2EightBit(cycles);
+            return;
+        }
+
         if (!_shiftActive || !ShiftClockedByT2())
         {
             // Same phase as T1: _t2Remaining == 1 is the $FFFF read where the flag is set; after that T2 keeps counting down as
@@ -460,6 +472,35 @@ public sealed class Via6522 : IMemoryMapped
 
         AdvanceT2Shifting(cycles);
     }
+
+    // T2 as an 8-bit timer (ACR shift mode 001, 100 or 101) while no shift is running: the low byte counts latch .. 0, $FF and
+    // reloads from the low latch; each low-byte underflow decrements the high byte, and the flag is set once per write of T2C-H
+    // when the high byte wraps from 0 to $FF. So T2 does raise its interrupt in shift mode, later than the low period alone.
+    // Reference: VICE viacore_t2_zero_alarm / viacore_t2_underflow_alarm; VICE testprogs viavarious via20, via21.
+    private void AdvanceT2EightBit(long cycles)
+    {
+        var u = _t2Remaining - cycles;
+        var hi = (byte)(_t2Counter >> 8);
+        if (u > 1)
+        {
+            _t2Remaining = u;
+            _t2Counter = (ushort)(hi << 8 | (byte)(u - 2));
+            return;
+        }
+
+        var period = (_t2Latch & 0xFF) + 2L;
+        var underflows = (1 - u) / period + (_t2Remaining == 1 ? 0 : 1);
+        if (underflows > hi && _t2InterruptArmed)
+        {
+            _ifr |= 0x20;
+            _t2InterruptArmed = false;
+        }
+        hi = unchecked((byte)(hi - underflows));
+        _t2Remaining = ((u - 1) % period + period) % period + 1;
+        _t2Counter = (ushort)(hi << 8 | (byte)(_t2Remaining - 2));
+    }
+
+    private static bool IsT2ShiftMode(byte acr) => (acr & 0x1C) is 0x04 or 0x10 or 0x14;
 
     private void ExpireT2(long u)
     {
