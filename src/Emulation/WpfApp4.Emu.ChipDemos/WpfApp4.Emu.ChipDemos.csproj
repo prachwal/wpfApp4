@@ -24,6 +24,7 @@
     <ProjectReference Include="..\WpfApp4.Emu.Machines.MegaDrive\WpfApp4.Emu.Machines.MegaDrive.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Machines.Msx\WpfApp4.Emu.Machines.Msx.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Machines.Pc\WpfApp4.Emu.Machines.Pc.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Machines.Pet\WpfApp4.Emu.Machines.Pet.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Machines.Plus4\WpfApp4.Emu.Machines.Plus4.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Music.AdLib\WpfApp4.Emu.Music.AdLib.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Cpu.I8086\WpfApp4.Emu.Cpu.I8086.csproj" />
