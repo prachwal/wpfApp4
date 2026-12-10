@@ -27,6 +27,7 @@ public sealed class PicCascadeDemo : ChipDemo
         new("irq", "IRQ źródła", DemoParameterKind.Choice, 14, 0, 15, Choices: [new(0, "0 master"), new(1, "1 klawiatura"), new(8, "8 RTC"), new(14, "14 HDD")]),
         new("request", "Zgłoś IRQ", DemoParameterKind.Action, 0),
         new("slaveMask", "Maska slave (A1h)", DemoParameterKind.Number, 0, 0, 255),
+        new("masterMask", "Maska master (21h)", DemoParameterKind.Number, 0, 0, 255),
     ];
 
     public override IReadOnlyList<ChipScenario> Scenarios =>
@@ -37,6 +38,8 @@ public sealed class PicCascadeDemo : ChipDemo
             P(8), ["irq", "request"]),
         new("slaveMask", "Maska slave IRQ14", "IMR slave (A1h) = 40h blokuje IRQ14: linia zostaje w IRR slave bez INTA; po zdjęciu maski wektor 76h.",
             P(14, slaveMask: 0x40), ["slaveMask", "request"]),
+        new("masterMask", "Maska IRQ2 mastera", "IMR mastera (21h) = 04h maskuje linię kaskady: żadne IRQ8–15 nie dochodzi do CPU, choć slave je trzyma w IRR; po zdjęciu maski dostaje wektor 76h.",
+            P(14, masterMask: 0x04), ["masterMask", "request"]),
         new("priority", "IRQ0 przed kaskadą", "Test zgłasza IRQ0 i IRQ14 razem: master obsługuje IRQ0 (INTA 08, EOI do mastera), potem kaskada (INTA 76).",
             P(0), ["irq", "request"]),
     ];
@@ -53,6 +56,7 @@ public sealed class PicCascadeDemo : ChipDemo
     {
         if (key == "irq") { _irq = (int)value; return; }
         if (key == "slaveMask") { _rig.Out(0xA1, (byte)value); return; }
+        if (key == "masterMask") { _rig.Out(0x21, (byte)value); return; }
         if (key == "request" && value != 0)
         {
             _rig.RequestIrq(_irq);
@@ -70,6 +74,7 @@ public sealed class PicCascadeDemo : ChipDemo
             "irq14" => SlaveIrqChecks(14, 0x76),
             "irq8" => SlaveIrqChecks(8, 0x70),
             "slaveMask" => SlaveMaskChecks(values),
+            "masterMask" => MasterMaskChecks(values),
             "priority" => PriorityChecks(),
             _ => throw new KeyNotFoundException(scenarioId),
         };
@@ -95,6 +100,7 @@ public sealed class PicCascadeDemo : ChipDemo
     private void Configure()
     {
         _rig = Isr.Build((byte)Values["slaveMask"]);
+        _rig.Out(0x21, (byte)Values["masterMask"]);
         _rig.InterruptAcknowledged += vector => Record("INTA", $"INTA → wektor {vector:X2}");
         _rig.PortWritten += (port, value) =>
         {
@@ -131,6 +137,22 @@ public sealed class PicCascadeDemo : ChipDemo
             "INTA 76, procedura = 1", $"INTA {Hex(probe.Vectors)}, procedura={probe.SlaveCount}");
     }
 
+    private static IEnumerable<DemoCheck> MasterMaskChecks(IReadOnlyDictionary<string, double> values)
+    {
+        var probe = Probe.Start(0);
+        probe.Rig.Out(0x21, (byte)values["masterMask"]);
+        probe.Rig.RequestIrq(14);
+        probe.RunSettled(2000);
+        var blocked = probe.Vectors.Count == 0 && probe.SlaveCount == 0 && (probe.Rig.Slave!.RequestRegister & 0x40) != 0 && (probe.Rig.Pic.RequestRegister & 0x04) != 0;
+        yield return DemoCheck.True("Maska IRQ2 mastera blokuje całą kaskadę", blocked, "INTA 0, IRR slave = 40, IRR master = 04",
+            $"INTA {probe.Vectors.Count}, IRR slave={probe.Rig.Slave!.RequestRegister:X2}, IRR master={probe.Rig.Pic.RequestRegister:X2}");
+
+        probe.Rig.Out(0x21, 0x00);
+        probe.RunSettled(2000);
+        yield return DemoCheck.True("Po zdjęciu maski IRQ2 wektor 76h i podwójne EOI", probe.Vectors.SequenceEqual(new byte[] { 0x76 }) && probe.SlaveCount == 1 && probe.Rig.Pic.InServiceRegister == 0 && probe.Rig.Slave!.InServiceRegister == 0,
+            "INTA 76, procedura = 1, ISR = 00", $"INTA {Hex(probe.Vectors)}, procedura={probe.SlaveCount}, {IsrState(probe.Rig)}");
+    }
+
     private static IEnumerable<DemoCheck> PriorityChecks()
     {
         var probe = Probe.Start(0);
@@ -147,7 +169,7 @@ public sealed class PicCascadeDemo : ChipDemo
 
     private static string IsrState(Pc8088Rig rig) => $"M-ISR={rig.Pic.InServiceRegister:X2} S-ISR={rig.Slave!.InServiceRegister:X2}";
 
-    private static Dictionary<string, double> P(int irq, int slaveMask = 0) => new() { ["irq"] = irq, ["slaveMask"] = slaveMask };
+    private static Dictionary<string, double> P(int irq, int slaveMask = 0, int masterMask = 0) => new() { ["irq"] = irq, ["slaveMask"] = slaveMask, ["masterMask"] = masterMask };
 
     /// <summary>Rig z programem i zapisem tego, co zrobił CPU (INTA, EOI, IRET) — do sprawdzeń.</summary>
     private sealed class Probe

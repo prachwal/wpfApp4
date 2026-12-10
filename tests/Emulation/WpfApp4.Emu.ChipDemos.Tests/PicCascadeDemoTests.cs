@@ -18,6 +18,7 @@ public sealed class PicCascadeDemoTests
     [InlineData("irq14")]
     [InlineData("irq8")]
     [InlineData("slaveMask")]
+    [InlineData("masterMask")]
     [InlineData("priority")]
     public void CascadeScenario_ShouldPassOnRealCpu(string scenarioId)
     {
@@ -55,6 +56,25 @@ public sealed class PicCascadeDemoTests
         blocked.Single(static register => register.Name == "SLAVE").Value.Should().Be(0);
 
         demo.SetParameter("slaveMask", 0);
+        demo.Step(2000);
+
+        demo.Snapshot().Registers.Single(static register => register.Name == "SLAVE").Value.Should().Be(1);
+    }
+
+    [Fact, Trait("Category", "ChipDemos")]
+    public void MasterMaskScenario_ShouldHoldWholeCascadeUntilIrq2Unmasked()
+    {
+        var demo = new PicCascadeDemo();
+        demo.SelectScenario("masterMask");
+        demo.SetParameter("request", 1);
+        demo.Step(2000);
+
+        var blocked = demo.Snapshot().Registers;
+        blocked.Single(static register => register.Name == "M-IMR").Value.Should().Be(0x04);
+        blocked.Single(static register => register.Name == "S-IRR").Value.Should().Be(0x40, "slave trzyma IRQ14");
+        blocked.Single(static register => register.Name == "SLAVE").Value.Should().Be(0);
+
+        demo.SetParameter("masterMask", 0);
         demo.Step(2000);
 
         demo.Snapshot().Registers.Single(static register => register.Name == "SLAVE").Value.Should().Be(1);
