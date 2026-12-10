@@ -79,6 +79,89 @@ public sealed class MegaDriveAudioTests
         Assert.NotEqual((short)0, samples[0]);
     }
 
+    private static void Write(Ym2612 ym, int address, int value) { ym.WriteAddress(0, (byte)address); ym.WriteData(0, (byte)value); }
+
+    /// <summary>Kanał 1 z fnum 644 i blokiem 4 (C4, ok. 261,7 Hz); klucz tylko na wskazanych operatorach (0–3), reszta ma obwiednię 0.</summary>
+    private static short[] RenderOperators(int algorithm, int feedback, int[] keyedOperators, int samples = 4410)
+    {
+        var ym = new Ym2612();
+        Write(ym, 0xA4, 0x22);
+        Write(ym, 0xA0, 0x84);
+        foreach (int slot in new[] { 0, 4, 8, 12 })
+        {
+            Write(ym, 0x30 + slot, 0x01); // MUL = 1
+            Write(ym, 0x40 + slot, 0x00); // TL = 0
+            Write(ym, 0x50 + slot, 0x1F); // AR = 31
+        }
+        Write(ym, 0xB0, (feedback << 3) | algorithm);
+        Write(ym, 0xB4, 0xC0);
+        int key = 0;
+        foreach (int op in keyedOperators) key |= 0x10 << op;
+        Write(ym, 0x28, key);
+        ym.Advance((long)samples * 7_670_454 / 44_100 + 1, 7_670_454);
+        var buffer = new short[samples];
+        int count = ym.ReadSamples(buffer);
+        return buffer[..count];
+    }
+
+    [Theory]
+    [InlineData(0, "3")]
+    [InlineData(1, "3")]
+    [InlineData(2, "3")]
+    [InlineData(3, "3")]
+    [InlineData(4, "13")]
+    [InlineData(5, "123")]
+    [InlineData(6, "123")]
+    [InlineData(7, "0123")]
+    public void Ym2612OnlyTheCarriersOfTheAlgorithmAreAudible(int algorithm, string carriers)
+    {
+        for (int op = 0; op < 4; op++)
+        {
+            short[] samples = RenderOperators(algorithm, 0, [op], 1000);
+
+            Assert.Equal(carriers.Contains((char)('0' + op)), samples.Any(static s => Math.Abs(s) > 50));
+        }
+    }
+
+    [Theory]
+    [InlineData(0, "23")]
+    [InlineData(1, "23")]
+    [InlineData(2, "03 23")]
+    [InlineData(3, "13 23")]
+    [InlineData(4, "01 23")]
+    [InlineData(5, "01 02 03")]
+    [InlineData(6, "01")]
+    [InlineData(7, "")]
+    public void Ym2612ModulationEdgesToCarriersFollowTheAlgorithm(int algorithm, string edges)
+    {
+        string[] expected = edges.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        int[] carriers = algorithm switch { < 4 => [3], 4 => [1, 3], < 7 => [1, 2, 3], _ => [0, 1, 2, 3] };
+        for (int modulator = 0; modulator < 4; modulator++)
+            foreach (int carrier in carriers)
+            {
+                if (modulator == carrier || carriers.Contains(modulator)) continue; // sama obecność drugiego nośnika zmienia sumę
+                short[] alone = RenderOperators(algorithm, 0, [carrier], 1000);
+                short[] withModulator = RenderOperators(algorithm, 0, [modulator, carrier], 1000);
+
+                Assert.Equal(expected.Contains($"{modulator}{carrier}"), !alone.SequenceEqual(withModulator));
+            }
+    }
+
+    [Fact]
+    public void Ym2612FeedbackChangesOperatorOneOutputAndPitchFollowsTheFormula()
+    {
+        short[] plain = RenderOperators(7, 0, [0], 1000);
+        short[] fed = RenderOperators(7, 7, [0], 1000);
+        Assert.False(plain.SequenceEqual(fed));
+
+        short[] tone = RenderOperators(7, 0, [0], 8000); // 0,18 s; fnum 644, blok 4: 644 × 16 × 7 670 454 / (144 × 2^21) ≈ 261,7 Hz
+        var crossings = new List<int>();
+        for (int i = 1; i < tone.Length; i++) if (tone[i - 1] < 0 && tone[i] >= 0) crossings.Add(i);
+        double hertz = (crossings.Count - 1) * 44_100.0 / (crossings[^1] - crossings[0]);
+
+        Assert.InRange(hertz, 259.0, 264.5);
+    }
+
     [Fact]
     public void Z80MemoryWriteTo7F11DrivesPsg()
     {

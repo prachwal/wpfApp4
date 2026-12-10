@@ -26,6 +26,9 @@ public sealed class Ym2612 : IAudioStreamAvailability
     private long _clockRemainder, _samplePhase;
     private int _sampleRead, _sampleWrite;
     private float _lastDac;
+    private int _chipClockHz = 7_670_454;
+    // Poprzednie wyjścia operatora 1 do sprzężenia zwrotnego; nie wchodzą do migawki (po Restore sprzężenie zaczyna od ciszy).
+    private readonly float[] _feedback1 = new float[6], _feedback2 = new float[6];
 
     public const int OutputSampleRate = 44_100;
     public int SampleRate => OutputSampleRate;
@@ -70,6 +73,7 @@ public sealed class Ym2612 : IAudioStreamAvailability
     public void Reset()
     {
         foreach (byte[] bank in _registers) Array.Clear(bank);
+        Array.Clear(_feedback1); Array.Clear(_feedback2);
         Array.Clear(_addressLatch); Array.Clear(_phase); Array.Clear(_envelope); Array.Clear(_envelopeStage); Array.Clear(_keyOn); Array.Clear(_samples);
         _timerA=_timerB=_timerACounter=_timerBCounter=_busyCycles=0; _timerMode=_status=_dac=0; _dacEnabled=false;
         _clockRemainder=_samplePhase=0; _sampleRead=_sampleWrite=0; _lastDac=0;
@@ -78,6 +82,7 @@ public sealed class Ym2612 : IAudioStreamAvailability
     public void Advance(long chipCycles, int chipClockHz)
     {
         if (chipCycles <= 0) return;
+        _chipClockHz = chipClockHz;
         _busyCycles = Math.Max(0, _busyCycles - (int)Math.Min(int.MaxValue, chipCycles));
         if ((_timerMode & 1) != 0) TickTimerA(chipCycles);
         if ((_timerMode & 2) != 0) TickTimerB(chipCycles);
@@ -138,7 +143,10 @@ public sealed class Ym2612 : IAudioStreamAvailability
             int bank = channel / 3, localChannel = channel % 3;
             int fnum = _registers[bank][0xA0 + localChannel] | ((_registers[bank][0xA4 + localChannel] & 7) << 8);
             int block = (_registers[bank][0xA4 + localChannel] >> 3) & 7;
-            double channelFrequency = Math.Max(1, fnum) * Math.Pow(2, block - 1) * 0.0000006;
+            // f = fnum × 2^blok × fM / (144 × 2^21); przyrost fazy to f / częstotliwość próbkowania wyjścia.
+            double channelFrequency = Math.Max(1, fnum) * Math.Pow(2, block) * _chipClockHz / (144.0 * 2097152.0 * OutputSampleRate);
+            int algorithm = _registers[bank][0xB0 + localChannel] & 7;
+            int feedbackLevel = (_registers[bank][0xB0 + localChannel] >> 3) & 7;
             output.Clear();
             for (int op = 0; op < 4; op++)
             {
@@ -150,15 +158,16 @@ public sealed class Ym2612 : IAudioStreamAvailability
                 if (_phase[index] >= 1) _phase[index] -= Math.Floor(_phase[index]);
                 AdvanceEnvelope(index, _registers[bank][0x50 + localChannel + regSlot * 4], _registers[bank][0x60 + localChannel + regSlot * 4], _registers[bank][0x80 + localChannel + regSlot * 4]);
                 int tl = _registers[bank][0x40 + localChannel + regSlot * 4] & 0x7F;
-                double mod = op == 0 ? 0 : output[op - 1] * 0.25;
+                // Wyjście ±1 odpowiada modulacji fazy ±2 obrotów; sprzężenie operatora 1 to (poprzednie + przedostatnie) × 2^(FB − 8) obrotu.
+                double mod = op == 0 ? (feedbackLevel == 0 ? 0 : (_feedback1[channel] + _feedback2[channel]) * Math.Pow(2, feedbackLevel - 8)) : Modulation(algorithm, op, output) * 2.0;
                 output[op] = (float)(Math.Sin((_phase[index] + mod) * Math.Tau) * _envelope[index] * TotalLevel[tl]);
             }
-            int algorithm = _registers[bank][0xB0 + localChannel] & 7;
+            _feedback2[channel] = _feedback1[channel];
+            _feedback1[channel] = output[0];
             float channelOut = algorithm switch
             {
-                0 => output[3], 1 => output[2] + output[3], 2 => output[1] + output[3], 3 => output[1] + output[3],
-                4 => output[1] + output[3], 5 => output[0] + output[1] + output[2] + output[3],
-                6 => output[1] + output[2] + output[3], _ => output[0] + output[1] + output[2] + output[3]
+                < 4 => output[3], 4 => output[1] + output[3], < 7 => output[1] + output[2] + output[3],
+                _ => output[0] + output[1] + output[2] + output[3]
             };
             byte pan = _registers[bank][0xB4 + localChannel];
             if ((pan & 0xC0) != 0) mix += channelOut * 0.5f; // bity 7 (L) i 6 (R); wyjście jest mono, więc słychać kanał włączony na dowolną stronę
@@ -178,6 +187,14 @@ public sealed class Ym2612 : IAudioStreamAvailability
             case 4: _envelope[index] = Math.Max(0, _envelope[index] - 0.002f); if (_envelope[index] == 0) _envelopeStage[index] = 0; break;
         }
     }
+
+    /// <summary>Wejście modulujące operatora 2–4 (indeksy 1–3) w algorytmach 0–7 (układ połączeń z dokumentacji YM2612).</summary>
+    private static float Modulation(int algorithm, int op, ReadOnlySpan<float> o) => op switch
+    {
+        1 => algorithm is 0 or 3 or 4 or 5 or 6 ? o[0] : 0,
+        2 => algorithm switch { 0 => o[1], 1 => o[0] + o[1], 2 => o[1], 5 => o[0], _ => 0 },
+        _ => algorithm switch { 0 or 1 or 4 => o[2], 2 => o[0] + o[2], 3 => o[1] + o[2], 5 => o[0], _ => 0 },
+    };
 
     private static int SlotRegister(int operatorIndex) => operatorIndex switch { 0 => 0, 1 => 2, 2 => 1, _ => 3 };
     private static float[] CreateTotalLevelTable()
