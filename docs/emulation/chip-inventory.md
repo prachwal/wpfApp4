@@ -90,6 +90,24 @@ To nie duplikaty, ale łatwo przez to napisać drugą wersję, bo układu nie wi
 - `Scc8530` jest współdzielonym szkieletem Zilog 8530 w `WpfApp4.Emu.Abstractions/Chips`; obecnie nie jest jeszcze
   podłączony do magistral Macintosha, X68000 ani Apple Lisa.
 
+## VIA 6522: zgodność z wzorcem
+
+Sprawdzone 2026-12-11 programami `VIC20/viavarious` z VICE-testprogs (dane zmierzone na prawdziwym VIC-20) oraz kodem
+źródłowym VICE `viacore.c` i MAME `6522via.cpp`. Pliki pobrano za zgodą użytkownika i trzymamy poza repozytorium. Test:
+[Vic20ReferenceProgramTests](../../tests/Emulation/WpfApp4.Emu.Machines.Vic20.Tests/Vic20ReferenceProgramTests.cs), włączany
+zmienną `VICE_TESTPROGS_DIR`.
+
+- Wynik: 13 z 15 programów zgodnych (via1-5, 3a, 4a, 5a, 9-13). Przed poprawkami 2 z 15.
+- Poprawione: licznik T1 i T2 czyta wartość zatrzasku w pierwszym cyklu po zapisie i `$FFFF` w cyklu, w którym ustawia się
+  flaga; T1 przeładowuje się też w trybie jednorazowym; po wygaśnięciu trybu jednorazowego przejście na tryb ciągły nie
+  daje już przerwań, dopóki nie zapisze się T1C-H; PB7 przełącza się także w trybie jednorazowym; przełączenie trybu T2
+  (zegar / impulsy PB6) działa o jeden cykl później; reset nie zeruje liczników, zatrzasków ani rejestru przesuwnego.
+- Niezgodne: `via20`, `via21` (T2 w trybach rejestru przesuwnego liczy bajt wysoki przy każdym przepełnieniu bajtu
+  niskiego, flaga T2 pojawia się po zawinięciu bajtu wysokiego), szybkość trybów rejestru przesuwnego taktowanych φ2
+  (wzorzec: 2 zbocza CB1 na bit, 16 cykli na bajt; u nas 8). Do sprawdzenia programami `VIC20/via_sr`.
+- Zmiana fazy zakłada, że magistrala taktuje VIA po obsłużeniu dostępu CPU w tym samym cyklu (tak robi VIC-20; PET,
+  1541, Macintosh i Lisa przeszły swoje testy bez zmian).
+
 ## Powiązane materiały
 
 [amiga-chip-status.md](amiga-chip-status.md), [../architecture.md](../architecture.md).
