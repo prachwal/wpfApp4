@@ -281,8 +281,9 @@ public sealed class MegaDriveVdp
         int xOffset = (Width - width) / 2;
         int outputY = profile.IsPal ? line : line + 8;
         if (outputY < 0 || outputY >= Height) return;
-        DrawPlane(_registers[4] << 13, line, width, xOffset, 0, false);
-        DrawPlane(_registers[2] << 10, line, width, xOffset, 1, false);
+        // Tablica HScroll i VSRAM: wpis 0 = plane A, wpis 1 = plane B (plane B rysowany jest pierwszy, pod A).
+        DrawPlane(_registers[4] << 13, line, width, xOffset, 1, false);
+        DrawPlane(_registers[2] << 10, line, width, xOffset, 0, false);
         DrawWindow(line, width, xOffset);
         DrawSprites(line, width, xOffset, h40);
         int row = outputY * Width;

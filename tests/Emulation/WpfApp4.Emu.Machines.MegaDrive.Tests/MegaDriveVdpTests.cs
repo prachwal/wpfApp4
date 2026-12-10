@@ -158,6 +158,33 @@ public sealed class MegaDriveVdpTests
         Assert.Equal(0, status & 0x0060); // no sprite overflow (0x40) or collision (0x20)
     }
 
+    [Fact]
+    public void HorizontalAndVerticalScrollEntryZeroBelongsToPlaneAAndEntryOneToPlaneB()
+    {
+        var vdp = new MegaDriveVdp();
+        MegaDriveVdpSnapshot state = vdp.Capture();
+        state.Registers[1] = 0x40;  // display on
+        state.Registers[2] = 0x10;  // plane A at $4000
+        state.Registers[4] = 0x06;  // plane B at $C000
+        state.Registers[13] = 0x20; // HScroll table at $8000
+        state.Registers[12] = 0x00; // H32
+        state.Vram[0x4000] = 0x00; state.Vram[0x4001] = 0x01; // plane A column 0 = tile 1 (red)
+        state.Vram[0xC000] = 0x00; state.Vram[0xC001] = 0x02; // plane B column 0 = tile 2 (green)
+        Array.Fill(state.Vram, (byte)0x11, 32, 32);
+        Array.Fill(state.Vram, (byte)0x22, 64, 32);
+        state.Vram[0x8001] = 8;     // plane A HScroll = +8 (moves right)
+        state.Vram[0x8003] = 0;     // plane B HScroll = 0
+        state.Cram[1] = 0x000E;
+        state.Cram[2] = 0x00E0;
+        vdp.Restore(state);
+        vdp.Advance(MegaDriveVdp.MasterCyclesPerLine, MegaDriveProfile.All[0]);
+
+        int xOffset = (MegaDriveVdp.Width - 256) / 2;
+        int row = 8 * MegaDriveVdp.Width;
+        Assert.Equal(0xFF00FF00u, vdp.Frame.Span[row + xOffset]);     // B stays; A moved away
+        Assert.Equal(0xFFFF0000u, vdp.Frame.Span[row + xOffset + 8]); // A now covers column 1
+    }
+
     private static void WriteRegister(MegaDriveVdp vdp, byte register, byte value) =>
         vdp.WriteWord(4, (ushort)(0x8000 | (register << 8) | value));
 
