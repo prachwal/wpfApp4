@@ -308,10 +308,13 @@ public sealed class Ted7360
     }
 
     // ---------------------------------------------------------------- dzwiek
+    // Barwy 0-15 wg tabeli kolorow Plus/4 (instrukcja uzytkownika, polecenie COLOR 1-16): czarny, bialy, czerwony, cyjan, fioletowy, zielony, niebieski, zolty,
+    // pomaranczowy, brazowy, zolto-zielony, rozowy, niebiesko-zielony, jasnoniebieski, ciemnoniebieski, jasnozielony. RGB sa przyblizone (TED daje sygnal YPbPr),
+    // dobrane tak, by 15 barw x 8 jasnosci + czern dalo 121 roznych kolorow, jak w ukladzie.
     private static readonly (byte R, byte G, byte B)[] Chroma =
     [
         (0, 0, 0), (255, 255, 255), (160, 32, 32), (80, 192, 224), (192, 64, 192), (48, 192, 48), (32, 32, 160), (224, 224, 64),
-        (192, 96, 32), (96, 48, 16), (224, 128, 128), (64, 64, 64), (128, 128, 128), (128, 224, 128), (128, 128, 224), (224, 128, 224),
+        (192, 96, 32), (112, 72, 24), (176, 208, 48), (224, 112, 168), (64, 208, 160), (112, 160, 240), (64, 64, 200), (120, 224, 96),
     ];
 
     private static readonly uint[] Palette = BuildPalette();

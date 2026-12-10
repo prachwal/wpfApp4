@@ -307,6 +307,13 @@ public sealed class Ted7360ModesTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Palette_ShouldHave121DistinctColours()
+    {
+        // 15 barw x 8 jasnosci + jedna czern (barwa 0 przy kazdej jasnosci); wczesniej barwy 8/9 i 11/12 zlewaly sie po przeskalowaniu jasnoscia (115 kolorow).
+        Enumerable.Range(0, 128).Select(value => Ted7360.ToArgb((byte)value)).Distinct().Should().HaveCount(121);
+    }
+
+    [Fact]
     public void Palette_ColourBit7_ShouldBeIgnored()
     {
         Ted7360.ToArgb(0x85).Should().Be(Ted7360.ToArgb(0x05));
