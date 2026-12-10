@@ -16,7 +16,7 @@ public static class ChipDemoCatalog
         static () => new Uart8250Demo(),
         static () => new Kbc8042Demo(),
         static () => new Cmos146818Demo(),
-        static () => new Fdc765Demo(), static () => new Wd1793Demo(),
+        static () => new Fdc765Demo(), static () => new Wd1793Demo(), static () => new Acia6551Demo(),
         static () => new Crtc6545Demo(),
         static () => new CovoxDemo(),
         static () => new SoundBlasterDemo(),
