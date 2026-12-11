@@ -3089,6 +3089,15 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="MegaDrive_CartridgeBrowseTitle" xml:space="preserve"><value>Wybierz obraz kartridża Mega Drive</value></data>
   <data name="MegaDrive_CartridgeFilter" xml:space="preserve"><value>ROM Mega Drive (*.bin;*.md;*.gen)|*.bin;*.md;*.gen|Wszystkie pliki (*.*)|*.*</value></data>
   <data name="MegaDrive_Limitations" xml:space="preserve"><value>CPU działa z timingiem instrukcyjnym. Zmiany rejestrów obrazu są stosowane na granicy linii; arbitraż DMA i obwiednie YM2612 są przybliżone.</value></data>
+  <data name="Nav_GameBoy" xml:space="preserve"><value>Nintendo Game Boy</value></data>
+  <data name="GameBoy_InputLabel" xml:space="preserve"><value>Sterowanie</value></data>
+  <data name="GameBoy_CartridgeHeader" xml:space="preserve"><value>Kartridż Game Pak</value></data>
+  <data name="GameBoy_NoCartridge" xml:space="preserve"><value>Brak kartridża</value></data>
+  <data name="GameBoy_InsertCartridge" xml:space="preserve"><value>Włóż kartridż…</value></data>
+  <data name="GameBoy_EjectCartridge" xml:space="preserve"><value>Wysuń</value></data>
+  <data name="GameBoy_CartridgeBrowseTitle" xml:space="preserve"><value>Włóż ROM Game Boya</value></data>
+  <data name="GameBoy_CartridgeFilter" xml:space="preserve"><value>ROM Game Boya (*.gb;*.gbc)|*.gb;*.gbc|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="GameBoy_Limitations" xml:space="preserve"><value>Tylko tryb DMG. Timing transferu PPU jest przybliżony; tryb CGB nie jest zaimplementowany.</value></data>
   <data name="Nav_AppleLisa" xml:space="preserve"><value>Apple Lisa</value></data>
   <data name="AppleLisa_InputLabel" xml:space="preserve"><value>Obsługa klawiatury nie jest zaimplementowana.</value></data>
   <data name="AppleLisa_FirmwareHeader" xml:space="preserve"><value>Lokalne oprogramowanie</value></data>

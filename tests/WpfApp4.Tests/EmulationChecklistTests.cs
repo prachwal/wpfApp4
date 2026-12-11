@@ -70,7 +70,7 @@ public sealed class EmulationChecklistTests
             JsonElement machine = documented[emulator.MachineId];
             bool joystick = machine.GetProperty("checklist").GetProperty("gamepadJoystickMapping").GetString() == "implemented";
             bool cartridge = machine.GetProperty("mediaFormats").EnumerateArray()
-                .Any(f => f.GetString() is ".crt" or ".car" or ".rom" or ".md" or ".gen");
+                .Any(f => f.GetString() is ".crt" or ".car" or ".rom" or ".md" or ".gen" or ".gb" or ".gbc");
 
             Assert.Equal((emulator.MachineId, joystick), (emulator.MachineId, emulator is IEmulatorJoystickController));
             Assert.Equal((emulator.MachineId, cartridge), (emulator.MachineId, emulator is IEmulatorCartridgeController));

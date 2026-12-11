@@ -1,0 +1,153 @@
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Cpu.Lr35902;
+
+namespace WpfApp4.Emu.Tests.Cpu.Lr35902;
+
+public sealed class Lr35902CpuTests
+{
+    [Fact]
+    public void Reset_Uses_Dmg_PostBoot_Register_State()
+    {
+        var cpu = Create(out _);
+        Assert.Equal((uint)0x100, cpu.ProgramCounter);
+        Assert.Equal(0x01, cpu.GetRegister("A"));
+        Assert.Equal(0xB0, cpu.GetRegister("F"));
+        Assert.Equal(0xFFFE, cpu.GetRegister("SP"));
+    }
+
+    [Fact]
+    public void Arithmetic_And_Immediate_Load_Update_Registers_And_Flags()
+    {
+        var cpu = Create(out var bus);
+        Put(bus, 0x3E, 0x0F, 0xC6, 0x01, 0xCE, 0xF0); // LD A,0F; ADD A,1; ADC A,F0
+        Assert.Equal(8, cpu.Step().Cycles);
+        Assert.Equal(8, cpu.Step().Cycles);
+        Assert.Equal(0x10, cpu.GetRegister("A"));
+        Assert.Equal(0x20, cpu.GetRegister("F"));
+        Assert.Equal(8, cpu.Step().Cycles);
+        Assert.Equal(0x00, cpu.GetRegister("A"));
+        Assert.Equal(0x90, cpu.GetRegister("F"));
+    }
+
+    [Fact]
+    public void Load_Indirect_And_Cb_Bit_Operations_Have_Correct_Cycles()
+    {
+        var cpu = Create(out var bus);
+        Put(bus, 0x21, 0x00, 0xC0, 0x36, 0x81, 0xCB, 0x06, 0xCB, 0x46, 0xCB, 0xC6);
+        Assert.Equal(12, cpu.Step().Cycles); // LD HL,C000
+        Assert.Equal(12, cpu.Step().Cycles); // LD (HL),81
+        Assert.Equal(16, cpu.Step().Cycles); // RLC (HL)
+        Assert.Equal(0x03, bus.Memory[0xC000]);
+        Assert.Equal(12, cpu.Step().Cycles); // BIT 0,(HL)
+        Assert.Equal(0x30, cpu.GetRegister("F"));
+        Assert.Equal(16, cpu.Step().Cycles); // SET 0,(HL)
+        Assert.Equal(0x03, bus.Memory[0xC000]);
+    }
+
+    [Fact]
+    public void Conditional_Jump_Takes_The_NotTaken_Cycle_Count()
+    {
+        var cpu = Create(out var bus);
+        Put(bus, 0xAF, 0xC2, 0x34, 0x12, 0x00); // XOR A -> Z, JP NZ not taken
+        Assert.Equal(4, cpu.Step().Cycles);
+        Assert.Equal(12, cpu.Step().Cycles);
+        Assert.Equal((uint)0x104, cpu.ProgramCounter);
+    }
+
+    [Fact]
+    public void Call_Ret_And_Push_Pop_Preserve_Stack_Order()
+    {
+        var cpu = Create(out var bus);
+        Put(bus, 0x31, 0x00, 0xC1, 0x01, 0x34, 0x12, 0xC5, 0xD1, 0xCD, 0x10, 0x01, 0x00);
+        bus.Memory[0x110] = 0xC9;
+        Assert.Equal(12, cpu.Step().Cycles); // LD SP,C100
+        Assert.Equal(12, cpu.Step().Cycles); // LD BC,1234
+        Assert.Equal(16, cpu.Step().Cycles); // PUSH BC
+        Assert.Equal(0xC0FE, cpu.GetRegister("SP"));
+        Assert.Equal(12, cpu.Step().Cycles); // POP DE
+        Assert.Equal(0x1234, cpu.GetRegister("DE"));
+        Assert.Equal(24, cpu.Step().Cycles); // CALL 0110
+        Assert.Equal((uint)0x110, cpu.ProgramCounter);
+        Assert.Equal(16, cpu.Step().Cycles); // RET
+        Assert.Equal((uint)0x10B, cpu.ProgramCounter);
+        Assert.Equal(0xC100, cpu.GetRegister("SP"));
+    }
+
+    [Fact]
+    public void Ei_Enables_Interrupts_After_One_Following_Instruction()
+    {
+        var cpu = Create(out var bus);
+        Put(bus, 0xFB, 0x00, 0x00);
+        bus.Memory[0xFFFF] = 1; bus.Memory[0xFF0F] = 1;
+        cpu.Step();
+        Assert.Equal((uint)0x101, cpu.ProgramCounter);
+        cpu.Step();
+        Assert.Equal((uint)0x102, cpu.ProgramCounter);
+        Assert.Equal(20, cpu.Step().Cycles);
+        Assert.Equal((uint)0x40, cpu.ProgramCounter);
+        Assert.Equal(0xFFFC, cpu.GetRegister("SP"));
+        Assert.Equal(0x00, bus.Memory[0xFF0F]);
+    }
+
+    [Fact]
+    public void Halt_Bug_Does_Not_Advance_The_Opcode_Fetch_Once()
+    {
+        var cpu = Create(out var bus);
+        Put(bus, 0x76, 0x04, 0x00); // HALT; INC B; NOP
+        bus.Memory[0xFFFF] = 1; bus.Memory[0xFF0F] = 1;
+        cpu.Step();
+        Assert.False(cpu.Halted);
+        cpu.Step(); // INC B fetched at 101, PC remains 101
+        cpu.Step(); // HALT bug suppresses only one increment, so this fetch reads 101 again
+        Assert.Equal(2, cpu.GetRegister("B")); // same byte is read again
+        Assert.Equal((uint)0x102, cpu.ProgramCounter);
+    }
+
+    [Fact]
+    public void Snapshot_RoundTrips_And_Rejects_Wrong_Cpu()
+    {
+        var cpu = Create(out _);
+        cpu.SetRegister("AF", 0x123F);
+        cpu.Step();
+        var snapshot = cpu.Capture();
+        var restored = Create(out _);
+        restored.Restore(snapshot);
+        Assert.Equal(cpu.GetRegister("AF"), restored.GetRegister("AF"));
+        Assert.Equal(cpu.ProgramCounter, restored.ProgramCounter);
+        Assert.Equal(cpu.TotalCycles, restored.TotalCycles);
+        Assert.Throws<ArgumentException>(() => restored.Restore(snapshot with { CpuName = "other" }));
+    }
+
+    [Fact]
+    public void Cycle_Callback_Advances_Devices_Before_Each_Bus_Access_And_Idle_Cycle()
+    {
+        var bus = new FlatBus();
+        var advanced = 0;
+        var cpu = new Lr35902Cpu(bus, cycles => advanced += cycles);
+        cpu.Reset();
+        Put(bus, 0x3E, 0x55, 0xEA, 0x00, 0xC0); // LD A,$55; LD ($C000),A
+
+        Assert.Equal(8, cpu.Step().Cycles);
+        Assert.Equal(8, advanced);
+        Assert.Equal(16, cpu.Step().Cycles);
+        Assert.Equal(24, advanced);
+        Assert.Equal(0x55, bus.Memory[0xC000]);
+    }
+
+    private static Lr35902Cpu Create(out FlatBus bus)
+    {
+        bus = new FlatBus();
+        var cpu = new Lr35902Cpu(bus);
+        cpu.Reset();
+        return cpu;
+    }
+
+    private static void Put(FlatBus bus, params byte[] bytes) => bytes.CopyTo(bus.Memory, 0x100);
+
+    private sealed class FlatBus : IBus
+    {
+        public byte[] Memory { get; } = new byte[65536];
+        public byte Read(uint address) => Memory[address & 0xFFFF];
+        public void Write(uint address, byte value) => Memory[address & 0xFFFF] = value;
+    }
+}

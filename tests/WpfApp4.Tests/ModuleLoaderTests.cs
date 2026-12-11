@@ -40,6 +40,7 @@ public sealed class ModuleLoaderTests : IDisposable
         ("applelisa", "Apple Lisa", @"WpfApp4.Modules.AppleLisa\WpfApp4.Modules.AppleLisa.dll", 68, "Nav_AppleLisa", "", "WpfApp4.Modules.AppleLisa.AppleLisaViewModel", "pack://application:,,,/WpfApp4.Modules.AppleLisa;component/Resources/AppleLisaTemplates.xaml", "nav.applelisa"),
         ("plus4", "Commodore Plus/4", @"WpfApp4.Modules.Plus4\WpfApp4.Modules.Plus4.dll", 68, "Nav_Plus4", "\uE756", "WpfApp4.ViewModels.Plus4ViewModel", "pack://application:,,,/WpfApp4.Modules.Plus4;component/Resources/Plus4Templates.xaml", "nav.plus4"),
         ("amiga", "Commodore Amiga 500", @"WpfApp4.Modules.Amiga\WpfApp4.Modules.Amiga.dll", 69, "Nav_Amiga", "", "WpfApp4.Modules.Amiga.AmigaViewModel", "pack://application:,,,/WpfApp4.Modules.Amiga;component/Resources/AmigaTemplates.xaml", "nav.amiga"),
+        ("gameboy", "Nintendo Game Boy", @"WpfApp4.Modules.GameBoy\WpfApp4.Modules.GameBoy.dll", 69, "Nav_GameBoy", "", "WpfApp4.Modules.GameBoy.GameBoyViewModel", "pack://application:,,,/WpfApp4.Modules.GameBoy;component/Resources/GameBoyTemplates.xaml", "nav.gameboy"),
         ("pet", "Commodore PET", @"WpfApp4.Modules.Pet\WpfApp4.Modules.Pet.dll", 69, "Nav_Pet", "\uE756", "WpfApp4.ViewModels.PetViewModel", "pack://application:,,,/WpfApp4.Modules.Pet;component/Resources/PetTemplates.xaml", "nav.pet"),
         ("media", "Media Explorer", @"WpfApp4.Modules.Media\WpfApp4.Modules.Media.dll", 70, "Nav_Media", "\uEDA2", "WpfApp4.ViewModels.MediaViewModel", "pack://application:,,,/WpfApp4.Modules.Media;component/Views/MediaTemplates.xaml", "nav.media"),
         ("terminal", "VT100 Terminal", @"WpfApp4.Modules.Terminal\WpfApp4.Modules.Terminal.dll", 70, null, null, "WpfApp4.Modules.Terminal.ViewModels.TerminalViewModel", "pack://application:,,,/WpfApp4.Modules.Terminal;component/Views/TerminalTemplates.xaml", "nav.terminal"),
@@ -323,6 +324,6 @@ public sealed class ModuleLoaderTests : IDisposable
         ModuleCatalog catalog = ModuleLoader.LoadModules(configuration, NullLogger.Instance, AppContext.BaseDirectory);
 
         Assert.Equal(ExpectedModules.Length, catalog.LoadedModules.Count);
-        Assert.Equal(["home", "workspace", "diagnostics", "emulator", "amstrad", "msx", "raster-display", "zxspectrum", "kaypro", "atari800", "console6502", "console68000", "apple1", "atarist", "sinclairql", "cpm", "macintosh", "trs80", "megadrive", "vic20", "applelisa", "plus4", "amiga", "pet", "media", "terminal", "x68000", "pc", "chipdemos", "configurator", "music", "serial-devices", "settings"], catalog.LoadedModules.Select(m => m.Id));
+        Assert.Equal(["home", "workspace", "diagnostics", "emulator", "amstrad", "msx", "raster-display", "zxspectrum", "kaypro", "atari800", "console6502", "console68000", "apple1", "atarist", "sinclairql", "cpm", "macintosh", "trs80", "megadrive", "vic20", "applelisa", "plus4", "amiga", "gameboy", "pet", "media", "terminal", "x68000", "pc", "chipdemos", "configurator", "music", "serial-devices", "settings"], catalog.LoadedModules.Select(m => m.Id));
     }
 }

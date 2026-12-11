@@ -1181,6 +1181,44 @@
         "HLE has a source-backed MFP keyboard transport, KEY CTRL and limited secondary-source ASCII key mapping; no ROM acceptance, Japanese input, repeat or LEDs.",
         "SCC channel A RS-232C ports are connected to the serial panel/MCP through a byte-only route; baud/framing/line timing and the channel B mouse packet protocol remain unimplemented."
       ]
+    },
+    {
+      "machineId": "gameboy",
+      "displayName": "Nintendo Game Boy DMG",
+      "module": "WpfApp4.Modules.GameBoy",
+      "cpu": "Sharp LR35902",
+      "video": "DMG PPU/LCD 160x144",
+      "audio": "DMG APU, 4 channels",
+      "models": [
+        "dmg"
+      ],
+      "mediaFormats": [
+        ".gb",
+        ".gbc"
+      ],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "implemented",
+        "gamepadJoystickMapping": "implemented",
+        "winMmAudioWithUserSettings": "implemented",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "implemented",
+        "monochromePhosphorFilter": "implemented",
+        "crtColorAdjustments": "implemented",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "implemented"
+      },
+      "platformSpecificTodo": []
     }
   ],
   "futureMachinesFromWpfApp": [

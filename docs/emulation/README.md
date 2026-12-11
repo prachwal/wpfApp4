@@ -10,6 +10,7 @@
 
 ## Maszyny
 
+- [Nintendo Game Boy DMG](game-boy.md)
 - [Commodore Amiga 500](amiga.md)
 - [Apple Lisa](apple-lisa.md)
 - [Atari ST](atari-st.md)

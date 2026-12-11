@@ -1,0 +1,32 @@
+using System.Diagnostics;
+using WpfApp4.Emu.Machines.GameBoy;
+using Xunit.Abstractions;
+
+namespace WpfApp4.Emu.Tests.Machines.GameBoy;
+
+public sealed class GameBoyMachinePerformanceTests(ITestOutputHelper output)
+{
+    [Fact]
+    [Trait("Category", "Performance")]
+    public void StepInstruction_ShouldMeasureOneMillionInstructionsWithDevicesClocked()
+    {
+        const int instructionCount = 1_000_000;
+        var rom = new byte[0x8000];
+        rom[0x100] = 0xC3; // JP $0100
+        rom[0x101] = 0x00;
+        rom[0x102] = 0x01;
+        var machine = new GameBoyMachine(rom);
+        for (var i = 0; i < 10_000; i++) machine.StepInstruction();
+
+        var best = TimeSpan.MaxValue;
+        for (var run = 0; run < 3; run++)
+        {
+            var stopwatch = Stopwatch.StartNew();
+            for (var i = 0; i < instructionCount; i++) machine.StepInstruction();
+            stopwatch.Stop();
+            if (stopwatch.Elapsed < best) best = stopwatch.Elapsed;
+        }
+
+        output.WriteLine($"1 mln instrukcji Game Boy z taktowaniem urządzeń: best-of-3 = {best.TotalMilliseconds:F1} ms.");
+    }
+}
