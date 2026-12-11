@@ -10,7 +10,7 @@ Karta techniczna komponentu emulowanego w WpfApp4. Maszyny podano jako miejsca i
 
 ## Implementacja
 
-- Kod: [Via6522.cs](../../../../../../src/Emulation/WpfApp4.Emu.Devices.Shared/Via6522/Via6522.cs).
+- Kod: [Via6522.cs](../../../../../../src/Emulation/WpfApp4.Emu.Devices.MosTechnology/Via6522/Via6522.cs).
 - Użycie: Macintosh Classic.
 - Znane ograniczenie: Wspólny układ; protokół maszyny osobno.
 

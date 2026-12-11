@@ -5,13 +5,17 @@
     <RootNamespace>WpfApp4.Emu.Devices</RootNamespace>
     <AssemblyName>WpfApp4.Emu.Devices.Commodore</AssemblyName>
     <NoWarn>$(NoWarn);CA1716</NoWarn>
-    <!-- Hot-path VIC-II / CIA / SID cycle loop: enable JIT optimization even in Debug -->
+    <!-- Hot-path VIC-II cycle integration: enable JIT optimization even in Debug -->
     <Optimize>true</Optimize>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\WpfApp4.Emu.Abstractions\WpfApp4.Emu.Abstractions.csproj" />
-    <ProjectReference Include="..\WpfApp4.Emu.Devices.Shared\WpfApp4.Emu.Devices.Shared.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Devices.MosTechnology\WpfApp4.Emu.Devices.MosTechnology.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Devices.Motorola\WpfApp4.Emu.Devices.Motorola.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Devices.Nec\WpfApp4.Emu.Devices.Nec.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Devices.WesternDigital\WpfApp4.Emu.Devices.WesternDigital.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Devices.Floppy\WpfApp4.Emu.Devices.Floppy.csproj" />
     <InternalsVisibleTo Include="WpfApp4.Emu.Machines.C64" />
     <InternalsVisibleTo Include="WpfApp4.Emu.Machines.C64.Tests" />
   </ItemGroup>

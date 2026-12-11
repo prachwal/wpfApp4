@@ -10,7 +10,7 @@ plan. Aktualizacja: 2026-12-10.
 
 ## Zadania
 
-### 1. WD1793 / WD177x ([Wd1793.cs](../../../../src/Emulation/WpfApp4.Emu.Devices.Shared/Fdc/Wd1793.cs))
+### 1. WD1793 / WD177x ([Wd1793.cs](../../../../src/Emulation/WpfApp4.Emu.Devices.WesternDigital/Fdc/Wd1793.cs))
 
 - [x] **C1.1 Utworzyć `Wd1793Demo.cs` (`Id = "wd1793"`, `Group = "Wieloplatformowe"`):**
   - `DemoCapabilities.Registers | Events` ze scenariuszami: `seek-restore`, `read-sector`, `write-sector`, `force-interrupt`.

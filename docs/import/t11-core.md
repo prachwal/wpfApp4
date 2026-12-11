@@ -31,8 +31,8 @@ Testy źródłowe: `test/Emulation/WpfApp.Emu.Tests` (`AllPcProfilesBootTests`, 
 | Element | Gdzie w wpfApp4 | Uwagi |
 |---|---|---|
 | Procesor 8088/8086 | `WpfApp4.Emu.Cpu.I8086` (T10) | `Cpu8086(bus, ports, is8088, exactTiming)`; FPU 8087 nie podłączony w etapie 1 |
-| FDC 765, `FloppyDrive`, `FloppyFormats` (160K–1.44M), `DskImage`, `RawDiskImage` | `WpfApp4.Emu.Devices.Commodore/Fdc` | już istnieje; nie kopiowano. Dyskietki PC: `FloppyFormats.IbmPc` (160 KB–1,44 MB, format z rozmiaru pliku) |
-| CRTC 6545 (CGA/MDA) | `WpfApp4.Emu.Devices.Shared/Crtc/Crtc6545.cs` | już istnieje; wersja w wpfApp4 jest nowsza (cache rejestrów) |
+| FDC 765, `FloppyDrive`, `FloppyFormats` (160K–1.44M), `DskImage`, `RawDiskImage` | `WpfApp4.Emu.Devices.Nec/Fdc` i `WpfApp4.Emu.Devices.Floppy/Fdc` | już istnieje; nie kopiowano. Dyskietki PC: `FloppyFormats.IbmPc` (160 KB–1,44 MB, format z rozmiaru pliku) |
+| CRTC 6545 (CGA/MDA) | `WpfApp4.Emu.Devices.MosTechnology/Crtc/Crtc6545.cs` | już istnieje; wersja w wpfApp4 jest nowsza (cache rejestrów) |
 | `ISpeakerSource`, `IPostCodeSource`, `IPortMapped`, `IDevice`, `IBus`, `IPortBus`, `IPcGraphicsDisplay`, `ICgaGraphicsDisplay` | `WpfApp4.Emu.Abstractions` | już są (HostSources.cs identyczne co do treści, różnią się końcami linii) |
 | `Machine`, `MachineTiming`, `MachineProfile`, `BuiltMachine`, `ProfileException` | `WpfApp4.Emu.Runtime` | już są |
 | Konfiguracja kart i płyt PC (`PcBoards`, `PcCards`, walidator) | `WpfApp4.Emu.Machines.Pc.Configuration` | już są; etap 1 jej nie używa (zostaje na T12/T17) |
@@ -124,7 +124,7 @@ Pominięte z powodu (nie przeniesiono, źródłowe testy zależne od części sp
   - Zapis czeka najwyżej sekundę emulowanego czasu, aż FDC skończy polecenie: jego domknięcie to delegat, którego nie da się zapisać. Po czasie bez końca zapis zgłasza błąd.
   - Konfiguracja musi się zgadzać (CGA/MDA/Hercules, RAM); inaczej `InvalidDataException`, a maszyna startuje od zera.
   - Odmowa (`NotSupportedException`, komunikat `Emulator_StateUnsupportedStatus`) dla EGA, XT-IDE, AdLib, Sound Blastera, Covoxa, LPT1 i portu gier.
-- **Zmiana we wspólnym projekcie (addytywna):** `WpfApp4.Emu.Devices.Shared/Fdc/Fdc765.cs` dostał `IsBusy`, `CaptureState`, `RestoreState` (nowy `Fdc765State.cs`). Nic istniejącego nie zmieniono. Przez to `import_drift` pokazuje `Fdc765.cs` jako różny od wpf-app; nie nadpisywano niczego z wpf-app.
+- **Zmiana we wspólnym projekcie (addytywna):** `WpfApp4.Emu.Devices.Nec/Fdc/Fdc765.cs` dostał `IsBusy`, `CaptureState`, `RestoreState` (nowy `Fdc765State.cs`). Nic istniejącego nie zmieniono. Przez to `import_drift` pokazuje `Fdc765.cs` jako różny od wpf-app; nie nadpisywano niczego z wpf-app.
 
 ## 5. Wydajność (AGENTS.md, Emulation Performance)
 

@@ -10,7 +10,7 @@ Karta techniczna komponentu emulowanego w WpfApp4. Maszyny podano jako miejsca i
 
 ## Implementacja
 
-- Kod: [Pia6820.cs](../../../../../src/Emulation/WpfApp4.Emu.Devices.Shared/Pia/Pia6820.cs).
+- Kod: [Pia6820.cs](../../../../../src/Emulation/WpfApp4.Emu.Devices.Motorola/Pia/Pia6820.cs).
 - Użycie: Apple I, PET, Atari 800.
 
 

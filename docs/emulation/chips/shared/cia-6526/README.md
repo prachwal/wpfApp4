@@ -10,7 +10,7 @@ Karta techniczna komponentu emulowanego w WpfApp4. Maszyny podano jako miejsca i
 
 ## Implementacja
 
-- Kod: [Cia6526.cs](../../../../../src/Emulation/WpfApp4.Emu.Devices.Shared/Cia/Cia6526.cs).
+- Kod: [Cia6526.cs](../../../../../src/Emulation/WpfApp4.Emu.Devices.MosTechnology/Cia/Cia6526.cs).
 - Użycie: C64, Amiga (Is8520), SID player, Chip demos.
 
 

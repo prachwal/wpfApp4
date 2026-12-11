@@ -7,6 +7,7 @@ Dokumentacja jest podzielona według celu: orientacja w projekcie, działające 
 | Obszar | Zawartość | Punkt wejścia |
 |---|---|---|
 | Architektura | Warstwy, projekty i zależności rozwiązania | [architecture.md](architecture.md) |
+| Projekty źródłowe | Każdy produkcyjny projekt i jego nadrzędna dokumentacja domenowa | [project-index.md](project-index.md) |
 | Emulacja | Maszyny, urządzenia, funkcje, plany i inwentarze | [emulation/README.md](emulation/README.md) |
 | Migracja | Audyty i zadania przenoszenia funkcji z poprzedniego repozytorium | [import/README.md](import/README.md) |
 | Rozwój | Specyfikacje i plany implementacji międzyobszarowe | [development/README.md](development/README.md) |

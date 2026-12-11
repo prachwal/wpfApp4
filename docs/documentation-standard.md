@@ -25,6 +25,7 @@ Pominięte sekcje nie trzeba dodawać na siłę. W dokumentach planistycznych za
 - Dla faktów szybko zmieniających się wskaż plik kodu lub kontrakt będący źródłem prawdy.
 - Plany i specyfikacje trzymaj odpowiednio w `plans/` i `specs/` pod właściwym obszarem; dokumenty opisujące aktualnie działającą funkcję trzymaj w katalogu tematycznym.
 - Każdy fakt i temat powinien mieć jeden dokument nadrzędny. Inne dokumenty podają krótkie podsumowanie potrzebne w ich kontekście i linkują do źródła; nie kopiują jego tabel, instrukcji ani pełnego opisu.
+- Każdy produkcyjny projekt w `src/` musi być wpisany w [indeks projektów](project-index.md) i wskazywać dokument nadrzędny swojej domeny. Nie dodawaj `README.md` do projektu wyłącznie po to, by powtórzyć opis z dokumentu domenowego. Projekty testowe są dokumentowane razem z testowanym projektem.
 
 ## Utrzymanie dokumentacji
 

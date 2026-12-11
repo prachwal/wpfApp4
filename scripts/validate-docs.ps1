@@ -11,6 +11,7 @@ if (-not (Test-Path -LiteralPath $indexPath)) {
 
 $requiredLinks = @(
     'architecture.md',
+    'project-index.md',
     'documentation-standard.md',
     'documentation-audit.md',
     'mcp-coverage.md'
@@ -53,6 +54,21 @@ foreach ($document in $documents) {
 
 if ($missingLinks.Count -gt 0) {
     throw "Broken relative Markdown links:`n$($missingLinks -join "`n")"
+}
+
+$projectIndexPath = Join-Path $docsRoot 'project-index.md'
+$projectIndex = Get-Content -LiteralPath $projectIndexPath -Raw
+$trackedProjectPaths = @(& git -C $repoRoot ls-files --cached -- 'src' | Where-Object { $_.EndsWith('.csproj', [StringComparison]::OrdinalIgnoreCase) })
+if ($LASTEXITCODE -ne 0) {
+    throw 'Could not list versioned source projects with git ls-files.'
+}
+$unindexedProjects = @($trackedProjectPaths | Where-Object {
+    $relativeProjectPath = "../$($_.Replace('\', '/'))"
+    $projectIndex -notmatch [regex]::Escape("]($relativeProjectPath)")
+})
+if ($unindexedProjects.Count -gt 0) {
+    $paths = $unindexedProjects | ForEach-Object { $_.Replace('\', '/') }
+    throw "Production projects are missing from docs/project-index.md:`n$($paths -join "`n")"
 }
 
 $obsoletePaths = @('docs/superpowers/', 'docs/emulation/printers-plan/')

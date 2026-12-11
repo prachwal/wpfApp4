@@ -10,7 +10,7 @@ Karta techniczna komponentu emulowanego w WpfApp4. Maszyny podano jako miejsca i
 
 ## Implementacja
 
-- Kod: [Mos6581Sid.cs](../../../../../src/Emulation/WpfApp4.Emu.Devices.Commodore/Sid/Mos6581Sid.cs).
+- Kod: [Mos6581Sid.cs](../../../../../src/Emulation/WpfApp4.Emu.Devices.MosTechnology/Sid/Mos6581Sid.cs).
 - Użycie: C64, odtwarzacz SID.
 
 

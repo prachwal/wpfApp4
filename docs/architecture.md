@@ -25,13 +25,14 @@ Zasada: **emulacja nie zna WPF**, moduł UI nie zawiera logiki sprzętu. Dzięki
 | Maszyny | `Machines.C64`, `Vic20`, `Pet`, `Plus4`, `Atari800`, `ZxSpectrum`, `Msx`, `Cpc`, `Cpm`, `Kaypro`, `Trs80`, `Apple1`, `Console6502`, `Console68000`, `SinclairQl`, `Macintosh`, `AtariSt`, `MegaDrive`, `AppleLisa`, `Amiga`, `X68000`, `Pc` | procesor + pamięć + układy; szczegóły i luki: [dokumentacja maszyn](emulation/README.md) |
 | Układy i urządzenia | `Devices.MosTechnology`, `Devices.Motorola`, `Devices.Nec`, `Devices.WesternDigital`, `Devices.Floppy`, `Devices.Commodore`, `Devices.Ay`, `Devices.Pokey`, `Devices.Printers`, `Devices.Pc`, `Devices.Network` | układy według producenta oraz komponenty platform; inwentarz: [dokumentacja układów](emulation/chips/README.md) |
 | Nośniki | `Media.Commodore`, `Media.Amstrad`, `Media.Pc` | obrazy dysków i taśm |
-| Muzyka | `Music.Sid`, `Ay`, `Sap`, `AdLib`, `Paula`, `Trackers`, `Contracts` | odtwarzanie formatów muzycznych |
+| Muzyka | `Music.Sid`, `Ay`, `Sap`, `AdLib`, `Paula`, `Trackers`, `Contracts` | odtwarzanie formatów muzycznych; [indeks projektów audio](emulation/music/README.md) |
 | Wspólne | `Emu.Abstractions`, `Emu.Runtime`, `Cbm.Hosting` | kontrakty emulacji, pętla uruchomieniowa |
 
-Projekty modeli układów mają nazwę producenta w `Devices.<Producent>`; współdzielone mechanizmy bez producenta, takie jak obsługa stacji dyskietek, mają nazwę domenową (`Devices.Floppy`). Integracja specyficzna dla komputera pozostaje w projekcie platformy.
 | Demonstracje układów | `ChipDemos` | demonstracje i testery bez WPF |
 | Konfiguracja PC | `Machines.Pc.Configuration`, `Machines.Pc.Mapping` | płyty, karty, zasoby i mapowanie sprzętu; szczegóły: [specyfikacja kart](emulation/specs/2026-12-02-card-resource-layer-design.md) |
 | Konfigurator | `src/Modules/WpfApp4.Modules.Configurator` | moduł UI korzystający ze wspólnych kontraktów konfiguracji |
+
+Projekty modeli układów mają nazwę producenta w `Devices.<Producent>`; współdzielone mechanizmy bez producenta, takie jak obsługa stacji dyskietek, mają nazwę domenową (`Devices.Floppy`). Integracja specyficzna dla komputera pozostaje w projekcie platformy.
 
 ## 3. Jak działa jedna maszyna
 

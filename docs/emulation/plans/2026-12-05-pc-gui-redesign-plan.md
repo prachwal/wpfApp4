@@ -98,8 +98,8 @@ Nie kopiujemy kodu `wpf-app` 1:1 — adaptujemy ergonomię i układ, eliminując
 | **Karty podsumowania `PcSummary` + kafelki gniazd z `⚠` + `Konfiguruj…`** | W module PC: zwięzły `PcSummary` + szybka edycja inline zworek/kart przez wspólny `MachineConfigurationEditorViewModel` + przycisk **`Konfiguruj…`** (`PcOpenConfiguratorButton`) otwierający `WpfApp4.Modules.Configurator` na bieżącej instancji | Zero referencji projektu `Modules.Pc` → `Modules.Configurator`; źródłem prawdy pozostaje `IEmulatorConfigurationController` i `ConfigurationValidator` |
 
 ### 2.3. Wykorzystanie gotowych sygnałów aktywności napędów z rdzenia `wpfApp4`
-Ważne uproszczenie: emulacja PC w `wpfApp4` **już posiada** bezalokacyjne śledzenie aktywności napędów typu `DriveActivity` (`Idle`, `Read`, `Write` w [FloppyDrive.cs](../../../src/Emulation/WpfApp4.Emu.Devices.Shared/Fdc/FloppyDrive.cs)):
-- Kontroler dyskietek [Fdc765.cs](../../../src/Emulation/WpfApp4.Emu.Devices.Shared/Fdc/Fdc765.cs) udostępnia `GetActivity(int drive)` (uwzględniając zarówno transfer, jak i obroty silnika `_motors`).
+Ważne uproszczenie: emulacja PC w `wpfApp4` **już posiada** bezalokacyjne śledzenie aktywności napędów typu `DriveActivity` (`Idle`, `Read`, `Write` w [FloppyDrive.cs](../../../src/Emulation/WpfApp4.Emu.Devices.Floppy/Fdc/FloppyDrive.cs)):
+- Kontroler dyskietek [Fdc765.cs](../../../src/Emulation/WpfApp4.Emu.Devices.Nec/Fdc/Fdc765.cs) udostępnia `GetActivity(int drive)` (uwzględniając zarówno transfer, jak i obroty silnika `_motors`).
 - Kontrolery dysków twardych [XtIdeController.cs](../../../src/Emulation/WpfApp4.Emu.Machines.Pc/XtIdeController.cs) i [Wd1003Controller.cs](../../../src/Emulation/WpfApp4.Emu.Machines.Pc/Wd1003Controller.cs) wystawiają `Drive.Activity` (`DriveActivity`).
 
 Wystarczy więc przekazać te wartości z `PcEmulatorSession` do `PcViewModel` w ramach różnicowego `OnMachineTick()` (ewentualnie częściej tylko przy zmianie stanu LED), bez tworzenia osobnych timerów i bez modyfikacji gorącej pętli CPU.

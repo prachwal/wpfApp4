@@ -4,6 +4,7 @@
 
 - [Roadmapa maszyn](machines-roadmap.md) i [checklista możliwości](machine-capabilities-checklist.json) — zakres maszyn i stan obsługi.
 - [Dokumentacja układów](chips/README.md) — inwentarz, checklisty i karty procesorów oraz urządzeń.
+- [Projekty obsługi nośników](media/README.md) i [projekty audio i muzyki](music/README.md) — indeksy projektów domenowych.
 - [Plany implementacji](plans/README.md) — prace rozwojowe dotyczące emulacji.
 - [Specyfikacje](specs/README.md) — projekty mechanizmów i decyzje techniczne.
 

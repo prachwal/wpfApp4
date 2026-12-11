@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>WpfApp4.Emu.Devices</RootNamespace>
+    <AssemblyName>WpfApp4.Emu.Devices.Nec</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\WpfApp4.Emu.Abstractions\WpfApp4.Emu.Abstractions.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Devices.Floppy\WpfApp4.Emu.Devices.Floppy.csproj" />
+  </ItemGroup>
+
+</Project>

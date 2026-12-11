@@ -10,6 +10,8 @@ Ten plik śledzi nierozwiązane braki strukturalne. Zasady nazewnictwa, rozmiesz
 - Dokumentacja emulacji ma własny [indeks](emulation/README.md); rejestry układów mają osobny [indeks](emulation/chips/README.md).
 - Strony `chip-inventory.md` i `amiga-chip-status.md` są krótkimi odsyłaczami do dokumentów nadrzędnych; nowe treści należy dopisywać wyłącznie w inwentarzu i indeksie układów.
 - Zaktualizowano odnośniki do przeniesionych projektów i planów.
+- Dodano indeks wszystkich 93 wersjonowanych projektów `src/`; walidator dokumentacji sprawdza jego kompletność.
+- Dodano wspólne indeksy projektów obsługi nośników i muzyki.
 
 ## Pozostałe braki
 
