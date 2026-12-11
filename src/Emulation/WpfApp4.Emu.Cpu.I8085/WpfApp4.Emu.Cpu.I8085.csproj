@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>WpfApp4.Emu.Cpu.I8085</RootNamespace>
+    <AssemblyName>WpfApp4.Emu.Cpu.I8085</AssemblyName>
+    <Optimize>true</Optimize>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Test pomiarowy strategii dispatchu (DispatchStrategyBenchmarkTests) buduje własne warianty 8080 na stanie internal (FetchWord, Push, Condition). -->
+    <InternalsVisibleTo Include="WpfApp4.Emu.Cpu.I8085.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\WpfApp4.Emu.Abstractions\WpfApp4.Emu.Abstractions.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Cpu.Framework\WpfApp4.Emu.Cpu.Framework.csproj" />
+    <!-- Tabela cykli pochodzi z projektu na licencji MIT; atrybucja jedzie razem z buildem. -->
+    <None Include="LICENSE.txt" Link="licenses/Cpu8085-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

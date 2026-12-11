@@ -7,6 +7,7 @@
 - [Projekty obsługi nośników](media/README.md) i [projekty audio i muzyki](music/README.md) — indeksy projektów domenowych.
 - [Plany implementacji](plans/README.md) — prace rozwojowe dotyczące emulacji.
 - [Specyfikacje](specs/README.md) — projekty mechanizmów i decyzje techniczne.
+- [Mechanizm Custom CPU](custom-cpu-framework.md) — baza dla nowych procesorów i pilot 8080/8085.
 
 ## Maszyny
 

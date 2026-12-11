@@ -4,6 +4,8 @@ Dokument opisuje aktualny stan emulowanych maszyn w `WpfApp4`, macierz zaimpleme
 
 Maszynowo czytelna checklista oczekiwań znajduje się w [machine-capabilities-checklist.json](machine-capabilities-checklist.json).
 
+Nowe procesory można budować na wspólnej bazie `CpuBase` (konfiguracja, tabela opkodów, punkty nadpisania; pilot Intel 8080/8085), opisanej w [mechanizmie Custom CPU](custom-cpu-framework.md); żadna maszyna z tabeli poniżej jeszcze z niej nie korzysta.
+
 ---
 
 ## 1. Aktualne maszyny i emulowany sprzęt

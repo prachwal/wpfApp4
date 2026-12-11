@@ -7,6 +7,7 @@ Indeks planów implementacji. Opis stanu działających funkcji znajduje się w 
 - [Sprzęt RS-232](2026-11-29-rs232-hardware.md) i [specyfikacja](../specs/2026-11-29-rs232-hardware-design.md)
 - [Uzupełnienie braków SuperPET](2026-11-29-superpet-gaps.md)
 - [Procesor Motorola 68000](2026-12-07-cpu-m68000-plan.md)
+- [Mechanizm Custom CPU, pilot 8080/8085](2026-12-11-custom-cpu-framework-plan.md) i [projekt](../specs/2026-12-11-custom-cpu-framework-design.md); opis działającego mechanizmu: [custom-cpu-framework.md](../custom-cpu-framework.md)
 - [Próbkowanie IRQ i NMI w CPU 6502/6510](2026-12-10-cpu6510-interrupt-timing.md)
 - [WiC64 i RR-Net dla C64](2026-12-01-c64-wic64-rr-net-plan.md)
 - [Układy 68000](2026-12-09-m68000-chips/README.md)
