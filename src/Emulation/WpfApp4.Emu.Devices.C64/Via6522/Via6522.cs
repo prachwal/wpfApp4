@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using WpfApp4.Emu.Abstractions;
 
 namespace WpfApp4.Emu.Devices.Via6522;
@@ -10,7 +11,9 @@ public sealed class Via6522 : IMemoryMapped
     private long _ca2PulseCycles, _cb2PulseCycles;
     private int _shiftCount;
     private bool _shiftActive;
+    private int _shiftDelay; // Advance cycles until the next half-bit step of an internally clocked shift (0: none pending; not saved)
     private bool _t1Running, _t2Running, _t1Pb7, _t1InterruptArmed, _t2InterruptArmed;
+    private bool _t2ShiftMode; // ACR selects a shift mode clocked by T2 (cached so that Advance tests one field)
     private byte _latchedPortA, _latchedPortB;
     private bool _ca1, _ca2, _cb1, _cb2, _cb1Output;
     private byte _portBInput;
@@ -125,23 +128,12 @@ public sealed class Via6522 : IMemoryMapped
             case 6: _t1Latch = (ushort)((_t1Latch & 0xFF00) | value); break;
             case 7: _t1Latch = (ushort)((_t1Latch & 0x00FF) | (value << 8)); _ifr &= 0xBF; break;
             case 8: _t2Latch = (ushort)((_t2Latch & 0xFF00) | value); break;
-            case 9: _t2Latch = (ushort)((_t2Latch & 0x00FF) | (value << 8)); _t2Counter = _t2Latch; _t2Remaining = ShiftClockedByT2() ? (_shiftActive ? (_t2Latch & 0xFF) + 2L : (_t2Latch & 0xFF) + 3L) : (long)_t2Latch + 3; _t2Running = _t2InterruptArmed = true; _ifr &= 0xDF; break;
+            case 9: _t2Latch = (ushort)((_t2Latch & 0x00FF) | (value << 8)); _t2Counter = _t2Latch; _t2Remaining = ShiftClockedByT2() ? (_t2Latch & 0xFF) + 3L : (long)_t2Latch + 3; _t2Running = _t2InterruptArmed = true; _ifr &= 0xDF; break;
             case 10:
-            {
                 _sr = value;
                 _ifr &= 0xFB;
-                _shiftCount = 0;
-                var shiftMode = _acr & 0x1C;
-                _shiftActive = shiftMode != 0;
-                if (shiftMode is 0x04 or 0x10 or 0x14)
-                {
-                    _t2Counter = _t2Latch;
-                    _t2Remaining = ShiftPeriod;
-                    _t2Running = true;
-                }
-                if (shiftMode is 0x10 or 0x14 or 0x18 or 0x1C) SetCb2Output((_sr & 0x80) != 0);
+                StartShift();
                 break;
-            }
             case 11:
             {
                 var previousPortBOutput = PortBOutput;
@@ -154,15 +146,21 @@ public sealed class Via6522 : IMemoryMapped
                     if ((value & 0x20) != 0) AdvanceT2(1);
                     else _t2Remaining = (long)_t2Counter + 3;
                 }
+                else if (!_t2Running && ((value | _acr) & 0x20) == 0 && IsT2ShiftMode(value))
+                {
+                    // T2 was never written: it free-runs from power-on in the hardware, so a shift mode that needs it starts it from zero.
+                    _t2Running = true;
+                    _t2Remaining = (_t2Counter & 0xFF) + 2L;
+                }
                 else if (_t2Running && ((value | _acr) & 0x20) == 0 && IsT2ShiftMode(value) != IsT2ShiftMode(_acr))
                 {
                     // T2 is an 8-bit timer while the shift register is clocked by it: the low byte reloads from its latch and the
                     // high byte only counts the low-byte underflows (VICE viacore.c, ACR write "restart_t2_alarms").
                     _t2Remaining = IsT2ShiftMode(value) ? (_t2Counter & 0xFF) + 2L : (long)_t2Counter + 2;
                 }
+                ChangeShiftMode(_acr, value);
                 _acr = value;
-                _shiftCount = 0;
-                _shiftActive = false;
+                _t2ShiftMode = IsT2ShiftMode(value);
                 NotifyPortBOutputChanged(previousPortBOutput);
                 if ((_acr & 0x1C) == 0) ApplyControl2Output(_pcr, 5, SetCb2Output);
                 break;
@@ -178,21 +176,31 @@ public sealed class Via6522 : IMemoryMapped
         }
     }
 
-    // perf-reviewed 2026-12-11: the timer fast paths (AdvanceT1, AdvanceT2) hold only a compare and a store; expiry and shift work sit in
-    // separate methods so the fast paths inline. Measured Release, best of 7 x 300M Advance(1) with T1 free-run and T2 running: 1800 ms -> 1230 ms (re-measured 2026-12-11 after the 8-bit T2 path).
+    // perf-reviewed 2026-12-11: the timer fast paths (AdvanceT1, AdvanceT2) hold only a compare and a store; expiry, pulse and shift work sit in
+    // separate non-inlined methods so that Advance stays small. Measured Release: 300M Advance(1) with T1 free-run and T2 running 1800 ms (before the
+    // 2026-12-11 timer rework) -> 1230 ms -> 1290 ms with the shift register engine; VIC-20 with the real KERNAL, 20M cycles, best of 7: 4167-4222 ms
+    // before the shift engine, 4213-4276 ms after (within run variance). The idle-VIA micro loop (303 -> 610 ms) is the JIT no longer inlining Advance into the
+    // loop, not extra work.
     public void Advance(long cycles)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(cycles);
-        if (_ca2PulseCycles > 0 && cycles > 0 && (_ca2PulseCycles -= Math.Min(cycles, _ca2PulseCycles)) == 0) SetCa2Output(true);
-        if (_cb2PulseCycles > 0 && cycles > 0 && (_cb2PulseCycles -= Math.Min(cycles, _cb2PulseCycles)) == 0) SetCb2Output(true);
+        if ((_ca2PulseCycles | _cb2PulseCycles) != 0) AdvancePulses(cycles);
         if (_t1Running) AdvanceT1(cycles);
         if (_t2Running && (_acr & 0x20) == 0) AdvanceT2(cycles);
-        var shiftMode = _acr & 0x1C;
-        if ((shiftMode is 0x08 or 0x18) && _shiftActive)
-        {
-            var shifts = Math.Min(cycles, 8 - _shiftCount);
-            for (long i = 0; i < shifts && _shiftActive; i++) ClockShiftRegister(shiftMode);
-        }
+        if (_shiftActive) AdvanceShift(cycles);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void AdvancePulses(long cycles)
+    {
+        if (_ca2PulseCycles > 0 && cycles > 0 && (_ca2PulseCycles -= Math.Min(cycles, _ca2PulseCycles)) == 0) SetCa2Output(true);
+        if (_cb2PulseCycles > 0 && cycles > 0 && (_cb2PulseCycles -= Math.Min(cycles, _cb2PulseCycles)) == 0) SetCb2Output(true);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void AdvanceShift(long cycles)
+    {
+        if ((_acr & 0x1C) is 0x08 or 0x18) AdvancePhi2Shift(cycles);
     }
 
     public Via6522State CaptureState() => new(Via6522State.CurrentVersion, _orb, _ora, _ddrb, _ddra, _sr, _acr, _pcr, _ifr, _ier,
@@ -207,7 +215,7 @@ public sealed class Via6522 : IMemoryMapped
             || state.Ca2PulseCycles < 0 || state.Cb2PulseCycles < 0)
             throw new ArgumentException("Nieprawidlowy stan VIA 6522.", nameof(state));
         _orb = state.Orb; _ora = state.Ora; _ddrb = state.Ddrb; _ddra = state.Ddra;
-        _sr = state.Sr; _acr = state.Acr; _pcr = state.Pcr; _ifr = state.Ifr; _ier = state.Ier;
+        _sr = state.Sr; _acr = state.Acr; _pcr = state.Pcr; _ifr = state.Ifr; _ier = state.Ier; _t2ShiftMode = IsT2ShiftMode(state.Acr);
         _t1Latch = state.T1Latch; _t2Latch = state.T2Latch; _t1Counter = state.T1Counter; _t2Counter = state.T2Counter;
         _t1Remaining = state.T1Remaining; _t2Remaining = state.T2Remaining;
         _ca2PulseCycles = state.Ca2PulseCycles; _cb2PulseCycles = state.Cb2PulseCycles;
@@ -286,9 +294,10 @@ public sealed class Via6522 : IMemoryMapped
         var cb2WasLow = !_cb2 && cb2IsOutput;
         var cb1Changed = _cb1Output;
         _orb = _ora = _ddrb = _ddra = _acr = _pcr = _ifr = _ier = 0;
+        _t2ShiftMode = false;
         _t1Pb7 = true;
         _t1InterruptArmed = _t2InterruptArmed = false;
-        _shiftCount = 0;
+        _shiftCount = _shiftDelay = 0;
         _shiftActive = false;
         _ca2PulseCycles = _cb2PulseCycles = 0;
         _latchedPortA = _latchedPortB = 0;
@@ -368,19 +377,85 @@ public sealed class Via6522 : IMemoryMapped
     private byte ReadShiftRegister()
     {
         _ifr &= 0xFB;
+        StartShift();
+        return _sr;
+    }
+
+    // A read or write of SR starts a byte when none is running (VICE viacore.c setup_shifting). Internally clocked modes make two
+    // half-steps per bit (CB1 low + shift out, CB1 high + shift in): T2 modes take one step per low-byte underflow, phi2 modes one
+    // per cycle, so a phi2 byte takes 16 cycles. Free-running output never stops. The external-clock modes count bits instead.
+    private void StartShift()
+    {
         var mode = _acr & 0x1C;
-        if (mode is 0x04 or 0x08 or 0x0C)
+        if (mode == 0 || _shiftActive) return;
+        _shiftActive = true;
+        _shiftCount = 0;
+        if (mode is 0x08 or 0x18) _shiftDelay = 2; // the first step is the next cycle, after this cycle's Advance
+    }
+
+    private void ChangeShiftMode(byte oldAcr, byte newAcr)
+    {
+        var oldMode = oldAcr & 0x1C;
+        var newMode = newAcr & 0x1C;
+        if (newMode == 0) _ifr &= 0xFB; // disabled: the SR flag is held at 0 (VICE; Rockwell)
+        if ((oldMode is 0x0C or 0x1C) != (newMode is 0x0C or 0x1C)) { _shiftActive = false; _shiftCount = 0; }
+        if (newMode is not (0x08 or 0x18)) { if (oldMode is 0x08 or 0x18) _shiftDelay = 0; }
+        else if (oldMode is not (0x08 or 0x18) && _shiftActive) _shiftDelay = 4; // VICE: first phi2 step 3 cycles after the ACR write
+    }
+
+    private void SetCb1Output(bool level)
+    {
+        if (_cb1Output == level) return;
+        _cb1Output = level;
+        Cb1OutputChanged?.Invoke(level);
+    }
+
+    // One half-bit step of an internally clocked shift (VICE do_shiftregister). Shift out rotates SR left and puts the old bit 7 on
+    // CB2; shift in moves CB2 into bit 0 of the left-shifting SR (VICE `SR << 1 | cb2_in`, MAME shift_in).
+    private void ShiftStep(int mode)
+    {
+        if (!_shiftActive) return;
+        var shiftOut = (mode & 0x10) != 0;
+        if ((_shiftCount & 1) == 0)
         {
-            _shiftCount = 0;
-            _shiftActive = true;
-            if (mode == 0x04)
+            SetCb1Output(false);
+            if (shiftOut)
             {
-                _t2Counter = _t2Latch;
-                _t2Remaining = ShiftPeriod;
-                _t2Running = true;
+                var bit = (_sr & 0x80) != 0;
+                _sr = (byte)((_sr << 1) | (bit ? 1 : 0));
+                SetCb2Output(bit);
             }
         }
-        return _sr;
+        else
+        {
+            SetCb1Output(true);
+            if (!shiftOut) _sr = (byte)((_sr << 1) | (_cb2 ? 1 : 0));
+        }
+
+        if (++_shiftCount < 16) return;
+        _shiftCount = 0;
+        if (mode == 0x10) return; // free-running output has no byte counter and sets no flag
+        _ifr |= 0x04;
+        _shiftActive = false;
+    }
+
+    private void ShiftSteps(int mode, long count)
+    {
+        // Whole turns of the free-running output leave SR and the lines as they were: skip them unless a listener hears CB2.
+        if (mode == 0x10 && count > 48 && Cb2OutputChanged is null && Cb1OutputChanged is null) count -= (count - 32) / 16 * 16;
+        for (; count > 0 && _shiftActive; count--) ShiftStep(mode);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void AdvancePhi2Shift(long cycles)
+    {
+        var mode = _acr & 0x1C;
+        if (_shiftDelay <= 0) _shiftDelay = 1;
+        if (_shiftDelay > cycles) { _shiftDelay -= (int)cycles; return; }
+        var steps = cycles - _shiftDelay + 1;
+        _shiftDelay = 1;
+        ShiftSteps(mode, steps);
+        if (!_shiftActive) _shiftDelay = 0;
     }
 
     private void AdvanceT1(long cycles)
@@ -401,6 +476,7 @@ public sealed class Via6522 : IMemoryMapped
         ExpireT1(u);
     }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private void ExpireT1(long u)
     {
         var period = (long)_t1Latch + 2;
@@ -442,19 +518,14 @@ public sealed class Via6522 : IMemoryMapped
 
     private void NotifyPortAOutputChanged() => PortAOutputChanged?.Invoke(PortAOutput);
 
-    // Rejestr przesuwny taktowany przez T2 liczy tylko młodszy bajt zatrzasku: CB1 zmienia stan co N+2 cykli,
-    // a jeden bit to pełny okres CB1 (karta katalogowa 6522). Stąd klasyczny dźwięk PET-a: 62500 / (N+2) Hz dla wzorca 15.
-    private long ShiftPeriod => 2 * ((_t2Latch & 0xFF) + 2L);
-
     private void AdvanceT2(long cycles)
     {
-        if (!_shiftActive && ShiftClockedByT2())
+        if (ShiftClockedByT2())
         {
             AdvanceT2EightBit(cycles);
             return;
         }
 
-        if (!_shiftActive || !ShiftClockedByT2())
         {
             // Same phase as T1: _t2Remaining == 1 is the $FFFF read where the flag is set; after that T2 keeps counting down as
             // a 16-bit counter ($FFFF, $FFFE, ...; VICE, MAME).
@@ -467,18 +538,24 @@ public sealed class Via6522 : IMemoryMapped
             }
 
             ExpireT2(u);
-            return;
         }
-
-        AdvanceT2Shifting(cycles);
     }
 
     // T2 as an 8-bit timer (ACR shift mode 001, 100 or 101) while no shift is running: the low byte counts latch .. 0, $FF and
     // reloads from the low latch; each low-byte underflow decrements the high byte, and the flag is set once per write of T2C-H
     // when the high byte wraps from 0 to $FF. So T2 does raise its interrupt in shift mode, later than the low period alone.
     // Reference: VICE viacore_t2_zero_alarm / viacore_t2_underflow_alarm; VICE testprogs viavarious via20, via21.
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private void AdvanceT2EightBit(long cycles)
     {
+        var mode = _acr & 0x1C;
+        if (_shiftDelay > 0)
+        {
+            // A step is pending from an earlier underflow (it follows the underflow by two cycles).
+            if (_shiftDelay <= cycles) { _shiftDelay = 0; ShiftStep(mode); }
+            else _shiftDelay -= (int)cycles;
+        }
+
         var u = _t2Remaining - cycles;
         var hi = (byte)(_t2Counter >> 8);
         if (u > 1)
@@ -495,6 +572,15 @@ public sealed class Via6522 : IMemoryMapped
             _ifr |= 0x20;
             _t2InterruptArmed = false;
         }
+
+        if (_shiftActive && underflows > 0 && mode is 0x04 or 0x10 or 0x14)
+        {
+            var first = _t2Remaining > 1 ? _t2Remaining - 1 : period;           // Advance index of the first underflow
+            var due = cycles - 2 >= first ? Math.Min(underflows, (cycles - 2 - first) / period + 1) : 0;
+            if (due < underflows) _shiftDelay = (int)(first + (underflows - 1) * period + 2 - cycles);
+            ShiftSteps(mode, due);
+        }
+
         hi = unchecked((byte)(hi - underflows));
         _t2Remaining = ((u - 1) % period + period) % period + 1;
         _t2Counter = (ushort)(hi << 8 | (byte)(_t2Remaining - 2));
@@ -502,6 +588,7 @@ public sealed class Via6522 : IMemoryMapped
 
     private static bool IsT2ShiftMode(byte acr) => (acr & 0x1C) is 0x04 or 0x10 or 0x14;
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private void ExpireT2(long u)
     {
         if (_t2Remaining > 1 && _t2InterruptArmed)
@@ -513,55 +600,7 @@ public sealed class Via6522 : IMemoryMapped
         _t2Counter = unchecked((ushort)(_t2Remaining - 2));
     }
 
-    private void AdvanceT2Shifting(long cycles)
-    {
-        if (cycles < _t2Remaining)
-        {
-            _t2Remaining -= cycles;
-            _t2Counter = (ushort)Math.Clamp(_t2Remaining - 2, 0, ushort.MaxValue);
-            return;
-        }
-
-        var elapsedPastExpiry = cycles - _t2Remaining;
-        var shiftMode = _acr & 0x1C;
-        {
-            var period = ShiftPeriod;
-            if (shiftMode == 0x10 && Cb1OutputChanged is null && Cb2OutputChanged is null)
-            {
-                var shifts = (int)((1 + elapsedPastExpiry / period) & 7);
-                if (shifts != 0)
-                {
-                    SetCb2Output((_sr & (1 << ((8 - shifts) & 7))) != 0);
-                    _sr = (byte)((_sr << shifts) | (_sr >> (8 - shifts)));
-                }
-                else SetCb2Output((_sr & 0x01) != 0);
-                _t2Remaining = period - elapsedPastExpiry % period;
-            }
-            else
-            {
-                _t2Remaining = -elapsedPastExpiry;
-                while (_t2Remaining <= 0 && _shiftActive)
-                {
-                    if (shiftMode != 0x10 && _t2InterruptArmed)
-                    {
-                        _ifr |= 0x20;
-                        _t2InterruptArmed = false;
-                    }
-                    ClockShiftRegister(shiftMode);
-                    _t2Remaining += period;
-                }
-            }
-            if (!_shiftActive && shiftMode != 0x10)
-            {
-                _t2Running = false;
-                _t2Counter = 0xFFFF;
-                return;
-            }
-        }
-        _t2Counter = (ushort)Math.Clamp(_t2Remaining - 2, 0, ushort.MaxValue);
-    }
-
-    private bool ShiftClockedByT2() => (_acr & 0x1C) is 0x04 or 0x10 or 0x14;
+    private bool ShiftClockedByT2() => _t2ShiftMode;
 
     private void DecrementT2PulseCounter()
     {
@@ -577,31 +616,22 @@ public sealed class Via6522 : IMemoryMapped
         else _t2Counter--;
     }
 
+    // One bit of an externally clocked shift (CB1 rising edge): shift in takes CB2 into bit 0 of the left-shifting SR, shift out
+    // rotates SR left and puts the old bit 7 on CB2.
     private void ClockShiftRegister(int mode)
     {
-        if (mode is not (0x0C or 0x1C)) PulseCb1Output();
-        if (mode is 0x04 or 0x08 or 0x0C)
-            _sr = (byte)((_sr >> 1) | (_cb2 ? 0x80 : 0));
+        if (mode == 0x0C) _sr = (byte)((_sr << 1) | (_cb2 ? 1 : 0));
         else
         {
-            SetCb2Output((_sr & 0x80) != 0);
-            _sr = mode == 0x10 ? (byte)((_sr << 1) | (_sr >> 7)) : (byte)(_sr << 1);
+            var bit = (_sr & 0x80) != 0;
+            _sr = (byte)((_sr << 1) | (bit ? 1 : 0));
+            SetCb2Output(bit);
         }
 
-        if (mode == 0x10) return;
         if (++_shiftCount == 8)
         {
             _ifr |= 0x04;
-            if (mode is 0x08 or 0x18 or 0x04 or 0x14) _shiftActive = false;
-            else _shiftCount = 0;
+            _shiftActive = false;
         }
-    }
-
-    private void PulseCb1Output()
-    {
-        _cb1Output = true;
-        Cb1OutputChanged?.Invoke(_cb1Output);
-        _cb1Output = false;
-        Cb1OutputChanged?.Invoke(_cb1Output);
     }
 }

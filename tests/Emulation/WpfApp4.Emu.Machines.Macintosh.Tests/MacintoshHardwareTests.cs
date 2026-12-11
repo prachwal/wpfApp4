@@ -21,13 +21,6 @@ public sealed class MacintoshHardwareTests
     private static void ViaWrite(MacintoshMachine machine, int register, byte value)
         => machine.Bus.Write(MacintoshBus.ViaBase + (uint)(register * 0x200), value);
 
-    private static byte ReverseBits(byte value)
-    {
-        byte result = 0;
-        for (int bit = 0; bit < 8; bit++) result |= (byte)(((value >> bit) & 1) << (7 - bit));
-        return result;
-    }
-
     private static void KeyboardCommand(MacintoshMachine machine, byte command, long responseDelayCycles = 0)
     {
         ViaWrite(machine, 11, 0x1C); // SR shift-out, external CB1 clock.
@@ -131,10 +124,12 @@ public sealed class MacintoshHardwareTests
     [InlineData(0x36, 0x7D)]
     public void KeyboardRespondsToInstantModelAndTestThroughViaShiftRegister(byte command, byte response)
     {
+        // The keyboard sends its reply MSB first and the VIA shifts left with CB2 entering at bit 0, so SR holds the byte as sent
+        // (VICE viacore.c `SR << 1 | cb2_in`, MAME 6522via.cpp shift_in); $7B is the keyboard's 'null' reply the Mac ROM looks for.
         MacintoshMachine machine = MacintoshMachine.Create(MacintoshProfile.All[0], new byte[64 * 1024]);
         KeyboardCommand(machine, command);
         Assert.Equal(0x04, machine.Via.Read(13) & 0x04);
-        Assert.Equal(ReverseBits(response), machine.Via.Peek(10));
+        Assert.Equal(response, machine.Via.Peek(10));
     }
 
     [Fact]
@@ -142,7 +137,7 @@ public sealed class MacintoshHardwareTests
     {
         MacintoshMachine plus = MacintoshMachine.Create(MacintoshProfile.All[2], new byte[128 * 1024]);
         KeyboardCommand(plus, 0x16);
-        Assert.Equal(ReverseBits(0x0B), plus.Via.Peek(10));
+        Assert.Equal(0x0B, plus.Via.Peek(10));
     }
 
     [Fact]
@@ -151,13 +146,13 @@ public sealed class MacintoshHardwareTests
         MacintoshMachine machine = MacintoshMachine.Create(MacintoshProfile.All[0], new byte[64 * 1024]);
         Assert.True(machine.Keyboard.TypeText("a"));
         KeyboardCommand(machine, 0x10);
-        Assert.Equal(ReverseBits(0x01), machine.Via.Peek(10));
+        Assert.Equal(0x01, machine.Via.Peek(10));
 
         KeyboardCommand(machine, 0x10);
-        Assert.Equal(ReverseBits(0x81), machine.Via.Peek(10));
+        Assert.Equal(0x81, machine.Via.Peek(10));
 
         KeyboardCommand(machine, 0x10, MacintoshProfile.CpuClockHz / 4);
-        Assert.Equal(ReverseBits(0x7B), machine.Via.Peek(10));
+        Assert.Equal(0x7B, machine.Via.Peek(10));
     }
 
     [Fact]
@@ -166,7 +161,7 @@ public sealed class MacintoshHardwareTests
         MacintoshMachine machine = MacintoshMachine.Create(MacintoshProfile.All[0], new byte[64 * 1024]);
         Assert.False(machine.Keyboard.TypeText("a🙂"));
         KeyboardCommand(machine, 0x14);
-        Assert.Equal(ReverseBits(0x7B), machine.Via.Peek(10));
+        Assert.Equal(0x7B, machine.Via.Peek(10));
     }
 
     [Fact]
@@ -176,15 +171,15 @@ public sealed class MacintoshHardwareTests
         Assert.True(machine.Keyboard.TypeText("a"));
         MacintoshMachineSnapshot snapshot = machine.Capture();
         KeyboardCommand(machine, 0x14);
-        Assert.Equal(ReverseBits(0x01), machine.Via.Peek(10));
+        Assert.Equal(0x01, machine.Via.Peek(10));
 
         machine.Restore(snapshot);
         KeyboardCommand(machine, 0x14);
-        Assert.Equal(ReverseBits(0x01), machine.Via.Peek(10));
+        Assert.Equal(0x01, machine.Via.Peek(10));
 
         machine.Reset();
         KeyboardCommand(machine, 0x14);
-        Assert.Equal(ReverseBits(0x7B), machine.Via.Peek(10));
+        Assert.Equal(0x7B, machine.Via.Peek(10));
     }
 
     [Fact]
@@ -207,7 +202,7 @@ public sealed class MacintoshHardwareTests
         byte expected = FinishTestCommand(machine);
         machine.Restore(snapshot);
         Assert.Equal(expected, FinishTestCommand(machine));
-        Assert.Equal(ReverseBits(0x7D), expected);
+        Assert.Equal(0x7D, expected);
     }
 
     [Fact]

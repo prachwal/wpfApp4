@@ -92,24 +92,29 @@ To nie duplikaty, ale łatwo przez to napisać drugą wersję, bo układu nie wi
 
 ## VIA 6522: zgodność z wzorcem
 
-Sprawdzone 2026-12-11 programami `VIC20/viavarious` z VICE-testprogs (dane zmierzone na prawdziwym VIC-20) oraz kodem
-źródłowym VICE `viacore.c` i MAME `6522via.cpp`. Pliki pobrano za zgodą użytkownika i trzymamy poza repozytorium. Test:
+Sprawdzone 2026-12-11 programami `VIC20/viavarious` i `VIC20/via_sr` z VICE-testprogs (dane zmierzone na prawdziwym VIC-20) oraz
+kodem źródłowym VICE `viacore.c` i MAME `6522via.cpp`. Pliki pobrano za zgodą użytkownika i trzymamy poza repozytorium. Test:
 [Vic20ReferenceProgramTests](../../tests/Emulation/WpfApp4.Emu.Machines.Vic20.Tests/Vic20ReferenceProgramTests.cs), włączany
 zmienną `VICE_TESTPROGS_DIR`.
 
-- Wynik: 15 z 15 programów zgodnych (via1-5, 3a, 4a, 5a, 9-13, 20, 21). Przed poprawkami 2 z 15.
-- Poprawione: licznik T1 i T2 czyta wartość zatrzasku w pierwszym cyklu po zapisie i `$FFFF` w cyklu, w którym ustawia się
-  flaga; T1 przeładowuje się też w trybie jednorazowym; po wygaśnięciu trybu jednorazowego przejście na tryb ciągły nie
-  daje już przerwań, dopóki nie zapisze się T1C-H; PB7 przełącza się także w trybie jednorazowym; przełączenie trybu T2
-  (zegar / impulsy PB6) działa o jeden cykl później; reset nie zeruje liczników, zatrzasków ani rejestru przesuwnego.
+- Wynik: `viavarious` 15 z 15 (przed poprawkami 2 z 15) i `via_sr` 16 z 16 (8 trybów rejestru przesuwnego oraz 8 programów `ifr`,
+  które nie przechodzą nawet w VICE). Nie uruchamiano jeszcze: `via_wrap`, `via_pb7`, `via_defaults`, `via_t1irqack`,
+  `via_t1crash`, `via_mapping` i wariantów `exp` dla VIC-20 z rozszerzeniem pamięci.
+- Liczniki: T1 i T2 czytają wartość zatrzasku w pierwszym cyklu po zapisie i `$FFFF` w cyklu, w którym ustawia się flaga; T1
+  przeładowuje się też w trybie jednorazowym, ale przerwanie i zmiana PB7 zdarzają się raz na zapis T1C-H; po wygaśnięciu trybu
+  jednorazowego przejście na tryb ciągły nie daje przerwań, dopóki nie zapisze się T1C-H; przełączenie trybu T2 (zegar / impulsy
+  PB6) działa o jeden cykl później; reset nie zeruje liczników, zatrzasków ani rejestru przesuwnego.
 - T2 w trybach rejestru przesuwnego (ACR `0x04`, `0x10`, `0x14`) jest licznikiem 8-bitowym: bajt niski przeładowuje się z zatrzasku,
-  bajt wysoki liczy przepełnienia bajtu niskiego, a flaga T2 pojawia się raz na zapis T2C-H, gdy bajt wysoki zawinie się z 0 na `$FF`
-  (via20, via21). Dotyczy to stanu, gdy rejestr przesuwny nie pracuje; gdy przesuwa, liczenie bajtu wysokiego i flagi nadal
-  opiera się na starym modelu.
-- Niezgodne: szybkość trybów rejestru przesuwnego taktowanych φ2 (wzorzec: 2 zbocza CB1 na bit, 16 cykli na bajt; u nas 8).
-  Do sprawdzenia programami `VIC20/via_sr`.
-- Zmiana fazy zakłada, że magistrala taktuje VIA po obsłużeniu dostępu CPU w tym samym cyklu (tak robi VIC-20; PET,
-  1541, Macintosh i Lisa przeszły swoje testy bez zmian).
+  bajt wysoki liczy jego przepełnienia, a flaga T2 pojawia się raz na zapis T2C-H, gdy bajt wysoki zawinie się z 0 na `$FF`.
+- Rejestr przesuwny: maszyna stanów jak w VICE. Odczyt albo zapis SR uruchamia bajt, jeśli żaden nie trwa. Bit to dwa półkroki (CB1
+  w dół i przesunięcie wyjścia, CB1 w górę i próbkowanie wejścia): w trybach T2 półkrok następuje dwa takty po przepełnieniu
+  bajtu niskiego T2, w trybach φ2 co takt, więc bajt φ2 trwa 16 taktów. Wejście przesuwa SR w lewo i wsuwa CB2 na bit 0 (wcześniej
+  w prawo, bity były odwrócone), wyjście obraca SR w lewo i wystawia stary bit 7 na CB2. Wyłączenie rejestru przesuwnego w ACR zeruje flagę SR.
+- Skutek poza VIC-20: klawiatura Macintosha odpowiada najstarszym bitem naprzód, więc po poprawce w SR leży bajt tak jak go wysłano
+  (np. `$7B` dla odpowiedzi „null”), a nie jego lustro. Testy Macintosha oczekiwały lustra i zostały poprawione. Demo układu VIA
+  dostosowano do nowego taktowania.
+- Zmiana fazy zakłada, że magistrala taktuje VIA po obsłużeniu dostępu CPU w tym samym cyklu (tak robi VIC-20; PET, 1541,
+  Macintosh i Lisa przeszły swoje testy). Półkrok oczekujący w chwili zapisu migawki (najwyżej 2 takty) nie jest zapisywany.
 
 ## Powiązane materiały
 

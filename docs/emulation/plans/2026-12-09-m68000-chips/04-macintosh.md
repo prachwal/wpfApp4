@@ -64,7 +64,7 @@ zmiany klawisza odpowiada po około 250 ms. HLE utrzymuje okres bitu, ale nie mo
 
 - [x] HLE CB1/CB2 i SR: Inquiry z klawiszem i bez, Instant, Model, Test; kolejka przejść down/up, testy bez ROM-u przez magistralę VIA. Migawka odtwarza trwającą transakcję i linie CB1/CB2.
 - [x] `send_text` przekazuje wspierane znaki ASCII do kolejki HLE; test adaptera sesji i mapowania klawiszy.
-- [ ] Potwierdzić interpretację surowego SR przez firmware: współdzielony VIA przy wejściu przesuwa bity w prawo, więc rejestr odczytu ma kolejność odwróconą względem transmisji MSB-first.
+- [x] Interpretacja surowego SR przez firmware (2026-12-11): wcześniejsze założenie, że VIA przy wejściu przesuwa bity w prawo, było błędne. Prawdziwy 6522 przesuwa w lewo i wsuwa CB2 na bit 0 (VICE `viacore.c`, MAME `6522via.cpp`, dane z VIC-20 w `via_sr`), więc odpowiedź klawiatury nadana najstarszym bitem naprzód leży w SR bez odwracania. Poprawione w `Via6522` i w testach Macintosha.
 - [ ] Dodać szerokości impulsów i czas setup/hold CB2 (obecnie modelowane są okresy zboczy).
 - [ ] Odbiór klawiatury w systemie gościa; wymaga lokalnego ROM-u. Nie potwierdzono poprawności uruchamiania System 6/7.
 

@@ -7,8 +7,14 @@ namespace WpfApp4.Emu.ChipDemos.Demos;
 public sealed class Via6522ShiftHandshakeDemo : ChipDemo
 {
     private static readonly int[] Modes = [1, 2, 3, 4, 5, 6, 7];
-    // Jeden bit w trybach T2 = 2·(N+2) takty (WpfApp4 Via6522.ShiftPeriod); N = 1 z Configure. Wcześniej 3 (wzorzec wpf-app).
+    // Jeden bit = dwa półkroki (CB1 w dół + przesunięcie wyjścia, CB1 w górę + próbkowanie wejścia). W trybach T2 półkrok następuje po
+    // każdym przepełnieniu młodszego bajtu T2, czyli co N+2 taktów (N = 1 z Configure): bit = 2·(N+2) = 6 taktów; pierwszy półkrok
+    // przypada 5 taktów po zapisie T2C-H, drugi (próbkowanie) po 8. W trybach φ2 półkrok to jeden takt: bit = 2 takty, a pierwszy
+    // półkrok następuje w drugim takcie po dostępie do SR (VICE viacore.c do_shiftregister, via_sr).
     private const int T2BitCycles = 2 * (1 + 2);
+    private const int T2FirstSampleCycles = 8;
+    private const int Phi2BitCycles = 2;
+    private const int Phi2FirstSampleCycles = 3;
     private Via6522 _via = new();
     private bool _cb1;
     private int _externalBit;
@@ -93,8 +99,9 @@ public sealed class Via6522ShiftHandshakeDemo : ChipDemo
             for (var bit = 0; bit < 8; bit++)
             {
                 output.Append((via.Read(10) & 0x80) != 0 ? '1' : '0');
-                via.Advance(mode is 4 or 5 ? T2BitCycles : 1);
+                via.Advance(mode is 4 or 5 ? T2BitCycles : Phi2BitCycles);
             }
+            via.Advance(mode is 4 or 5 ? T2BitCycles : Phi2BitCycles); // the last half-step ends the byte and sets the flag
         }
         var expected = "10100101";
         yield return DemoCheck.Equal($"Tryb {mode}: bity MSB-first", expected, output.ToString());
@@ -113,7 +120,7 @@ public sealed class Via6522ShiftHandshakeDemo : ChipDemo
         {
             via.SetCb2(((0xA5 >> bit) & 1) != 0);
             if (mode == 3) { via.SetCb1(true); via.SetCb1(false); }
-            else via.Advance(mode == 1 ? T2BitCycles : 1);
+            else via.Advance(bit == 7 ? (mode == 1 ? T2FirstSampleCycles : Phi2FirstSampleCycles) : (mode == 1 ? T2BitCycles : Phi2BitCycles));
         }
         yield return DemoCheck.Equal($"Tryb {mode}: bity wejściowe", (byte)0xA5, via.Read(10));
         // Datasheet: w trybach wejściowych CB2 jest wejściem (pin z zewnątrz), układ nie wystawia na nim poziomu.
@@ -176,7 +183,7 @@ public sealed class Via6522ShiftHandshakeDemo : ChipDemo
             var bit = (((int)Values["srValue"] >> (7 - _externalBit)) & 1) != 0;
             // Tryby wejściowe: CB2 niesie bit z SR (źródło zewnętrzne). Zegar: T2 (tryb 1), φ2 (tryb 2) albo CB1 (tryb 3).
             if (mode is 1 or 2 or 3) _via.SetCb2(bit);
-            if (mode is 1 or 2) _via.Advance(mode == 1 ? T2BitCycles : 1);
+            if (mode is 1 or 2) _via.Advance(_externalBit == 0 ? (mode == 1 ? T2FirstSampleCycles : Phi2FirstSampleCycles) : (mode == 1 ? T2BitCycles : Phi2BitCycles));
             else
             {
                 _cb1 = true; _via.SetCb1(true); Record("CB1", "↑");
