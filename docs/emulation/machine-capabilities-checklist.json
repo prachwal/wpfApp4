@@ -938,7 +938,7 @@
         "mac-512k",
         "mac-plus"
       ],
-      "mediaFormats": [],
+      "mediaFormats": [".dsk", ".img", ".dc42"],
       "checklist": {
         "powerOnOff": "implemented",
         "startStopPause": "implemented",
@@ -962,7 +962,7 @@
         "cpuRamDebugger": "partial"
       },
       "platformSpecificTodo": [
-        "VIA keyboard HLE and limited ASCII send_text are implemented; M0110/M0110A model IDs use a secondary reference. CB1 pulse widths/setup-hold, raw SR byte orientation and guest ROM/System acceptance remain unverified. SCC channel A (modem) has host byte transport and panel; no baud/frame/parity timing or ROM/System acceptance. SCC channel B (printer) is not connected to a host device. Joystick is absent. Mouse HLE drives SCC DCD_A/B and VIA PB4/PB5 with active-low PB3 via host pointer input; its 8,000 CPU-cycle edge rate is an emulator limit and ROM/System acceptance remains unverified. IWM/floppy/media, SCSI and bootable system ROM support are absent. VIA RTC/PRAM protocol is implemented (20 bytes for 128K/512K, 256 bytes for Plus). CA2 1-sec interrupt pulse shape is approximated. Audio is connected to WinMM and WAV at 22 254 Hz; PA0–PA2 use a linear approximation of eight hardware levels, and ROM/System acceptance is pending. No overscan timing. Mac Plus is limited to 1 MiB RAM."
+        "VIA keyboard HLE and limited ASCII send_text are implemented; M0110/M0110A model IDs use a secondary reference. CB1 pulse widths/setup-hold, raw SR byte orientation and guest ROM/System acceptance remain unverified. SCC channel A (modem) has host byte transport and panel; no baud/frame/parity timing or ROM/System acceptance. SCC channel B (printer) is not connected to a host device. Joystick is absent. Mouse HLE drives SCC DCD_A/B and VIA PB4/PB5 with active-low PB3 via host pointer input; one DCD edge moves the pointer one pixel and the real System 4.1 follows it (clicks, double-click, menus); the host can also read and move the Mac pointer through MCP (get_pointer/move_pointer, mapped to the Windows cursor). The IWM read and write paths (asynchronous mode) and an internal Sony drive handle 400K/800K .dsk/.img/.dc42 images: a writable file is claimed for writing, the ROM's writes stay in memory until emulator_media disk_save, eject or close, a file changed outside is not overwritten (.conflict-* copy), a read-only file gives a write-protected disk; writing was tested with a test program driving the IWM and by the System itself (it wrote to the disk while booting). The three local ROMs boot a floppy boot block, and System Tools 2.0 (System 4.1, Finder 5.5, 800K) boots on the Plus to the Finder desktop and opens a window by double-click; System 6/7 and the 128K/512K profiles with a real System are untested. SCSI is absent. VIA RTC/PRAM protocol is implemented (20 bytes for 128K/512K, 256 bytes for Plus). CA2 1-sec interrupt pulse shape is approximated. Audio is connected to WinMM and WAV at 22 254 Hz; PA0–PA2 use a linear approximation of eight hardware levels, and ROM/System acceptance is pending. No overscan timing. Mac Plus is limited to 1 MiB RAM."
       ]
     },
     {

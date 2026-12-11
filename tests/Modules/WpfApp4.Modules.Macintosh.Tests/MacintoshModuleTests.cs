@@ -154,6 +154,185 @@ public sealed class MacintoshModuleTests
         }
     }
 
+    private static string TempDisk(int size = 409600)
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"mac-{Guid.NewGuid():N}.dsk");
+        File.WriteAllBytes(path, new byte[size]);
+        return path;
+    }
+
+    [Fact]
+    public void SessionInsertsAndEjectsAFloppyImageAndReportsItThroughMediaInUse()
+    {
+        string path = TempDisk();
+        try
+        {
+            using MacintoshEmulatorSession session = new(new StubLocalization(), _ => null);
+            Assert.True(session.InsertDisk(path));
+            Assert.Equal(Path.GetFullPath(path), session.MountedDiskPath);
+            Assert.Equal(new MediaUse("disk-0", Path.GetFullPath(path), true), Assert.Single(session.MediaInUse)); // a normal file is claimed for writing
+            Assert.NotNull(session.Machine.Drive.Image);
+            Assert.True(session.EjectDisk());
+            Assert.Null(session.MountedDiskPath); Assert.Empty(session.MediaInUse); Assert.Null(session.Machine.Drive.Image);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void SessionRefusesABadImageWithAMessageAndKeepsTheCurrentDisk()
+    {
+        string good = TempDisk(), bad = TempDisk(1000);
+        try
+        {
+            using MacintoshEmulatorSession session = new(new StubLocalization(), _ => null);
+            Assert.True(session.InsertDisk(good));
+            Assert.False(session.InsertDisk(bad));
+            Assert.Contains("409600", session.LastError);
+            Assert.Equal(Path.GetFullPath(good), session.MountedDiskPath);
+            Assert.False(session.InsertDisk(Path.Combine(Path.GetTempPath(), "no-such-mac-disk.dsk")));
+        }
+        finally { File.Delete(good); File.Delete(bad); }
+    }
+
+    [Fact]
+    public void ReadOnlyFileLetsTwoSessionsShareOneImageAndTheDiskSurvivesPowerCycleAndRomEject()
+    {
+        string path = TempDisk();
+        File.SetAttributes(path, FileAttributes.ReadOnly);
+        try
+        {
+            using MacintoshEmulatorSession first = new(new StubLocalization(), _ => null);
+            using MacintoshEmulatorSession second = new(new StubLocalization(), _ => null);
+            Assert.True(first.InsertDisk(path)); Assert.True(second.InsertDisk(path)); // write protected: read-only claims coexist
+            Assert.True(first.Machine.Drive.WriteProtected);
+            first.PowerCycle();
+            Assert.NotNull(first.Machine.Drive.Image);
+            first.Machine.Drive.Command(0x7); // eject command from the ROM
+            Assert.Null(first.MountedDiskPath);
+            Assert.NotNull(second.MountedDiskPath);
+        }
+        finally { File.SetAttributes(path, FileAttributes.Normal); File.Delete(path); }
+    }
+
+    [Fact]
+    public void WritableFileBelongsToOneSessionAtATime()
+    {
+        string path = TempDisk();
+        try
+        {
+            using MacintoshEmulatorSession first = new(new StubLocalization(), _ => null);
+            using MacintoshEmulatorSession second = new(new StubLocalization(), _ => null);
+            Assert.True(first.InsertDisk(path));
+            Assert.False(second.InsertDisk(path));
+            Assert.Equal(MediaInUseException.MessageKey, second.LastError);
+        }
+        finally { File.Delete(path); }
+    }
+
+    private static void ChangeSector(MacintoshEmulatorSession session, byte value)
+        => session.Machine.Drive.Image!.SetSector(2, 0, 3, new byte[12], Enumerable.Repeat(value, 512).ToArray());
+
+    private static int SectorOffset(int track, int sector) { int before = 0; for (int t = 0; t < track; t++) before += MacGcr.SectorsInTrack(t); return (before + sector) * 512; }
+
+    [Fact]
+    public void UnsavedWritesStayInMemoryUntilSaveEjectOrClose()
+    {
+        string path = TempDisk(), second = TempDisk(), third = TempDisk();
+        try
+        {
+            int offset = SectorOffset(2, 3);
+            using (MacintoshEmulatorSession session = new(new StubLocalization(), _ => null))
+            {
+                Assert.True(session.InsertDisk(path));
+                Assert.False(session.DiskDrives[0].UnsavedChanges);
+                ChangeSector(session, 0x5A);
+                Assert.True(session.DiskDrives[0].UnsavedChanges);
+                Assert.Equal(0, File.ReadAllBytes(path)[offset]); // still the old file
+                Assert.True(session.SaveDisk());
+                Assert.Equal(0x5A, File.ReadAllBytes(path)[offset]);
+                Assert.False(session.DiskDrives[0].UnsavedChanges);
+                ChangeSector(session, 0x6B);
+                Assert.True(session.InsertDisk(second)); // taking another disk writes the old one first
+                Assert.Equal(0x6B, File.ReadAllBytes(path)[offset]);
+                ChangeSector(session, 0x7C);
+                Assert.True(session.EjectDisk());
+                Assert.Equal(0x7C, File.ReadAllBytes(second)[offset]);
+                Assert.True(session.InsertDisk(third));
+                ChangeSector(session, 0x11);
+            } // closing writes what is left
+            Assert.Equal(0x11, File.ReadAllBytes(third)[offset]);
+        }
+        finally { File.Delete(path); File.Delete(second); File.Delete(third); }
+    }
+
+    [Fact]
+    public void RomEjectWritesTheDiskAndAReadOnlyFileIsNeverWritten()
+    {
+        string path = TempDisk(), locked = TempDisk();
+        File.SetAttributes(locked, FileAttributes.ReadOnly);
+        try
+        {
+            int offset = SectorOffset(2, 3);
+            using MacintoshEmulatorSession session = new(new StubLocalization(), _ => null);
+            Assert.True(session.InsertDisk(path));
+            ChangeSector(session, 0x33);
+            session.Machine.Drive.Command(0x7); // the ROM ejects the disk
+            Assert.Null(session.MountedDiskPath);
+            Assert.Equal(0x33, File.ReadAllBytes(path)[offset]);
+            Assert.True(session.InsertDisk(locked));
+            ChangeSector(session, 0x44); // cannot happen through the drive (it is protected) but the file must stay as it is
+            Assert.True(session.SaveDisk());
+            Assert.Equal(0, File.ReadAllBytes(locked)[offset]);
+        }
+        finally { File.Delete(path); File.SetAttributes(locked, FileAttributes.Normal); File.Delete(locked); }
+    }
+
+    [Fact]
+    public void FileChangedOutsideIsNotOverwrittenAndTheDriveContinuesInAConflictFile()
+    {
+        string path = TempDisk();
+        string? conflict = null;
+        try
+        {
+            int offset = SectorOffset(2, 3);
+            using MacintoshEmulatorSession session = new(new StubLocalization(), _ => null);
+            Assert.True(session.InsertDisk(path));
+            byte[] outside = new byte[409600]; outside[10] = 0x99; // someone else wrote the file meanwhile (also a different length of change time)
+            File.WriteAllBytes(path, outside);
+            ChangeSector(session, 0x22);
+            Assert.True(session.SaveDisk());
+            conflict = session.MountedDiskPath;
+            Assert.NotEqual(Path.GetFullPath(path), conflict);
+            Assert.Contains(".conflict-", conflict);
+            Assert.Equal(outside, File.ReadAllBytes(path)); // the other change is intact
+            Assert.Equal(0x22, File.ReadAllBytes(conflict!)[offset]);
+        }
+        finally { File.Delete(path); if (conflict is not null) File.Delete(conflict); }
+    }
+
+    [Fact]
+    public void ViewModelInsertAndEjectGoThroughTheRuntimeContractAndShowInStatus()
+    {
+        string path = TempDisk();
+        try
+        {
+            StubLocalization localization = new();
+            ServiceCollection services = new();
+            services.AddSingleton<IUserSettingsService, StubSettings>();
+            services.AddSingleton<ILocalizationService>(localization);
+            new MacintoshModule().RegisterServices(services, new ConfigurationBuilder().Build());
+            using ServiceProvider provider = services.BuildServiceProvider();
+            using IServiceScope scope = provider.CreateScope();
+            IEmulatorRuntimeController controller = scope.ServiceProvider.GetRequiredService<IEmulatorRuntimeController>();
+            Assert.True(controller.InsertDisk(path));
+            Assert.Equal(Path.GetFullPath(path), controller.GetStatus().MountedDiskPath);
+            Assert.False(controller.InsertDisk(path, 1));
+            Assert.True(controller.EjectDisk());
+            Assert.Null(controller.GetStatus().MountedDiskPath);
+        }
+        finally { File.Delete(path); }
+    }
+
     private sealed class StubLocalization : ILocalizationService
     {
         public CultureInfo CurrentCulture { get; private set; } = CultureInfo.GetCultureInfo("en-US");

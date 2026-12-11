@@ -7,6 +7,14 @@
       <StackPanel>
         <TextBlock Text="{Binding Loc[Macintosh_FirmwareHeader]}" FontWeight="SemiBold"/>
         <TextBlock Text="{Binding FirmwareStatus}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+        <TextBlock Text="{Binding Loc[Macintosh_MediaHeader]}" FontWeight="SemiBold" Margin="0,12,0,0"/>
+        <TextBlock Text="{Binding DiskName}" TextTrimming="CharacterEllipsis" Margin="0,6,0,8"/>
+        <StackPanel Orientation="Horizontal">
+          <Button Content="{Binding Loc[Macintosh_InsertDisk]}" Command="{Binding InsertDiskCommand}" Margin="0,0,8,0"/>
+          <Button Content="{Binding Loc[Macintosh_SaveDisk]}" Command="{Binding SaveDiskToFileCommand}" IsEnabled="{Binding IsDiskUnsaved}" Margin="0,0,8,0"/>
+          <Button Content="{Binding Loc[Macintosh_EjectDisk]}" Command="{Binding EjectDiskCommand}" IsEnabled="{Binding IsDiskInserted}"/>
+        </StackPanel>
+        <TextBlock Text="{Binding MediaError}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Margin="0,8,0,0"/>
         <TextBlock Text="{Binding Loc[Macintosh_Limitations]}" TextWrapping="Wrap" Margin="0,10,0,0"/>
       </StackPanel>
     </Border>

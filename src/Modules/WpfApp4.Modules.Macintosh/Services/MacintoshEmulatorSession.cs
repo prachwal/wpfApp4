@@ -1,5 +1,7 @@
 using System.IO;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Cpu.M68000;
@@ -11,28 +13,36 @@ namespace WpfApp4.Modules.Macintosh.Services;
 public sealed record MacintoshSaveState(int Version, string ProfileId, long TotalCycles, MacintoshMachineSnapshot Machine);
 
 /// <summary>Scoped host session for the tested Macintosh overlay/VIA/monochrome video MVP.</summary>
-public sealed class MacintoshEmulatorSession : IRasterMachineSession, IWavRecordingSession, IAudioStreamAvailability, IDisposable
+public sealed partial class MacintoshEmulatorSession : IRasterMachineSession, IMediaHolder, IEmulatorDiskDrives, IEmulatorPointerPosition, IWavRecordingSession, IAudioStreamAvailability, IDisposable
 {
     private const int SaveStateVersion = 1;
     private const int MaxStateBytes = 8 * 1024 * 1024;
+    private const long MaxDiskFileBytes = 1_000_000; // 800K image + DiskCopy 4.2 header and tags is about 838 KB
     private readonly Lock _sync = new();
     private readonly HashSet<uint> _breakpoints = [];
     private readonly Func<string, string?> _findRom;
     private readonly ILocalizationService _localization;
+    private readonly ILogger _logger;
     private MacintoshProfile _profile;
     private MacintoshMachine _machine;
     private bool _hasRom;
     private long _frameVersion;
     private readonly WavStreamRecorder _wavRecorder = new();
     private readonly MacintoshSccSerialPort _serialPort = new();
+    private MacDiskImage? _disk;
+    private string? _diskPath;
+    private bool _diskWritable;
+    private MediaFileVersion? _diskVersion;
 
-    public MacintoshEmulatorSession(ILocalizationService localization) : this(localization, FindLocalRom) { }
+    public MacintoshEmulatorSession(ILocalizationService localization, ILogger<MacintoshEmulatorSession>? logger = null) : this(localization, FindLocalRom, logger) { }
 
-    internal MacintoshEmulatorSession(ILocalizationService localization, Func<string, string?> findRom)
+    internal MacintoshEmulatorSession(ILocalizationService localization, Func<string, string?> findRom, ILogger? logger = null)
     {
+        _logger = logger ?? NullLogger.Instance;
         ArgumentNullException.ThrowIfNull(localization);
         ArgumentNullException.ThrowIfNull(findRom);
         _localization = localization; _findRom = findRom; _profile = MacintoshProfile.All[0]; _machine = CreateMachine(_profile, out _hasRom);
+        MediaLocks.Register(this);
         Profiles = [.. MacintoshProfile.All.Select(profile => new EmulatorProfileInfo(profile.Id, localization.GetString(profile.DisplayNameKey)))];
     }
 
@@ -57,7 +67,11 @@ public sealed class MacintoshEmulatorSession : IRasterMachineSession, IWavRecord
     }
     public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, SampleRate);
     public string? StopWavRecording() => _wavRecorder.Stop();
-    public void Dispose() { ResetSerialTransportUnsafe(); _serialPort.Dispose(); _wavRecorder.Dispose(); }
+    public void Dispose()
+    {
+        lock (MediaLocks.Sync) lock (_sync) { _machine.Drive.FlushWrites(); WriteBackOrBeside(); MediaLocks.Unregister(this); }
+        ResetSerialTransportUnsafe(); _serialPort.Dispose(); _wavRecorder.Dispose();
+    }
     public long TotalCycles { get; private set; }
     public bool BreakpointHit { get; private set; }
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
@@ -69,15 +83,16 @@ public sealed class MacintoshEmulatorSession : IRasterMachineSession, IWavRecord
     {
         MacintoshProfile? profile = MacintoshProfile.All.FirstOrDefault(candidate => candidate.Id.Equals(profileId, StringComparison.OrdinalIgnoreCase));
         if (profile is null) return false;
-        lock (_sync) { ResetSerialTransportUnsafe(); _profile = profile; _machine = CreateMachine(profile, out _hasRom); TotalCycles = 0; BreakpointHit = false; _frameVersion++; return true; }
+        lock (_sync) { ResetSerialTransportUnsafe(); _machine.Drive.FlushWrites(); _profile = profile; _machine = CreateMachine(profile, out _hasRom); TotalCycles = 0; BreakpointHit = false; _frameVersion++; return true; }
     }
-    public void PowerCycle() { lock (_sync) { ResetSerialTransportUnsafe(); _machine = CreateMachine(_profile, out _hasRom); TotalCycles = 0; BreakpointHit = false; _frameVersion++; } }
+    public void PowerCycle() { lock (_sync) { ResetSerialTransportUnsafe(); _machine.Drive.FlushWrites(); _machine = CreateMachine(_profile, out _hasRom); TotalCycles = 0; BreakpointHit = false; _frameVersion++; } }
     public void Reset() { lock (_sync) { ResetSerialTransportUnsafe(); _machine.Reset(); _machine.RefreshFrame(); TotalCycles = 0; BreakpointHit = false; _frameVersion++; } }
     public bool StepFrame()
     {
         lock (_sync)
         {
             ServeSerialUnsafe();
+            ServoPointerUnsafe();
             BreakpointHit = false;
             const long frameBudget = MacintoshProfile.CpuClockHz / 60;
             long cycles = 0;
@@ -111,6 +126,50 @@ public sealed class MacintoshEmulatorSession : IRasterMachineSession, IWavRecord
     {
         lock (_sync) { _machine.Mouse.Move(deltaX, deltaY); _machine.Mouse.SetButtons(leftButton); return true; }
     }
+
+    // The System keeps the pointer in the low-memory Point "Mouse" ($0830: v, then h, both words). Reading it needs no ROM hook.
+    private const uint MousePointAddress = 0x0830;
+    private readonly MacPointerServo _pointerServo = new();
+    private bool _pointerButton;
+
+    public EmulatorPointerPosition GetPointerPosition()
+    {
+        lock (_sync) return PointerPositionUnsafe();
+    }
+
+    public bool MovePointerTo(int x, int y, bool leftButton)
+    {
+        lock (_sync)
+        {
+            if (!_hasRom) return false;
+            _pointerButton = leftButton; _machine.Mouse.SetButtons(leftButton);
+            _pointerServo.MoveTo(x, y);
+            return true;
+        }
+    }
+
+    private EmulatorPointerPosition PointerPositionUnsafe()
+    {
+        int v = ReadWord(MousePointAddress), h = ReadWord(MousePointAddress + 2);
+        // Before the Memory Manager is up (ApplZone $02AA is still 0) RAM is empty; only then is the point believed, and only on the screen or its far edge.
+        bool valid = _hasRom && (ReadWord(0x02AA) | ReadWord(0x02AC)) != 0 && (uint)h <= MacVideoAudio.Width && (uint)v <= MacVideoAudio.Height; // an application may clamp the pointer to the far edge itself (h 512, v 342)
+        return new(valid, h, v, _pointerButton, MacVideoAudio.Width, MacVideoAudio.Height, _pointerServo.Active,
+            _pointerServo.Active || _pointerServo.Reached || _pointerServo.TimedOut ? _pointerServo.TargetX : null,
+            _pointerServo.Active || _pointerServo.Reached || _pointerServo.TimedOut ? _pointerServo.TargetY : null,
+            _pointerServo.Reached, _pointerServo.TimedOut, "System variable Mouse at $0830");
+    }
+
+    private int ReadWord(uint address) => (_machine.Bus.Read(address) << 8) | _machine.Bus.Read(address + 1);
+
+    /// <summary>One frame of a pointer move: read the position and push the next counts.</summary>
+    private void ServoPointerUnsafe()
+    {
+        if (!_pointerServo.Active) return;
+        EmulatorPointerPosition position = PointerPositionUnsafe();
+        if (!position.Valid) return; // the System is not tracking yet: keep waiting (the servo times out)
+        if (_pointerServo.Step(position.X, position.Y, _machine.Mouse.HasPendingMotion, out int dx, out int dy)) _machine.Mouse.Move(dx, dy);
+    }
+
     public string ReadScreenText() => string.Empty;
     public bool TryRender(ref long lastVersion, Span<uint> bgra)
     {
@@ -130,7 +189,7 @@ public sealed class MacintoshEmulatorSession : IRasterMachineSession, IWavRecord
         if (state is not { Version: SaveStateVersion, Machine: not null } || profile is null || state.TotalCycles < 0) throw new InvalidDataException("Not a Macintosh save state.");
         MacintoshMachine machine = CreateMachine(profile, out bool hasRom);
         machine.Restore(state.Machine);
-        lock (_sync) { ResetSerialTransportUnsafe(); _profile = profile; _machine = machine; _hasRom = hasRom; TotalCycles = state.TotalCycles; BreakpointHit = false; _frameVersion++; }
+        lock (_sync) { ResetSerialTransportUnsafe(); _machine.Drive.FlushWrites(); _profile = profile; _machine = machine; _hasRom = hasRom; TotalCycles = state.TotalCycles; BreakpointHit = false; _frameVersion++; }
     }
     public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
     {
@@ -157,7 +216,10 @@ public sealed class MacintoshEmulatorSession : IRasterMachineSession, IWavRecord
     {
         hasRom = TryReadRom(profile, out byte[]? bytes);
         byte[] rom = hasRom ? bytes! : new byte[profile.RomBytes];
-        return MacintoshMachine.Create(profile, rom);
+        MacintoshMachine machine = MacintoshMachine.Create(profile, rom);
+        if (_disk is not null) machine.Drive.Insert(_disk, !_diskWritable);
+        machine.Drive.DiskChanged += OnDriveDiskChanged;
+        return machine;
     }
     internal MacintoshMachine Machine { get { lock (_sync) return _machine; } }
     private void ServeSerialUnsafe()
@@ -181,6 +243,124 @@ public sealed class MacintoshEmulatorSession : IRasterMachineSession, IWavRecord
         _serialPort.Unbind();
     }
     public bool HasRom { get { lock (_sync) return _hasRom; } }
+
+    /// <summary>The 400K/800K image in the internal drive. A file without the read-only attribute is claimed for writing (one drive in all machines); a read-only file may be shared and the disk is write protected.</summary>
+    public string? MountedDiskPath { get { lock (_sync) return _diskPath; } }
+    public string? LastError { get; private set; }
+    public IReadOnlyList<MediaUse> MediaInUse { get { lock (_sync) return _diskPath is null ? [] : [new MediaUse("disk-0", _diskPath, _diskWritable)]; } }
+
+    public IReadOnlyList<EmulatorDiskDriveStatus> DiskDrives
+    {
+        get
+        {
+            lock (_sync)
+            {
+                _machine.Drive.FlushWrites();
+                return [new EmulatorDiskDriveStatus(0, _diskPath, _diskWritable, _disk?.Dirty == true)];
+            }
+        }
+    }
+
+    public bool InsertDisk(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            try
+            {
+                string full = Path.GetFullPath(path);
+                FileInfo info = new(full);
+                bool writable = !info.IsReadOnly;
+                MediaLocks.Claim(this, "disk-0", full, writable);
+                if (info.Length > MaxDiskFileBytes) throw new InvalidDataException("Macintosh disk image is too large.");
+                _machine.Drive.FlushWrites();
+                if (_disk is not null) WriteBack(); // a failed write keeps the old disk in; the new file stays unread
+                MacDiskImage image = MacDiskImage.Load(File.ReadAllBytes(full));
+                MediaFileVersion version = MediaFileVersion.Of(full);
+                _machine.Drive.Insert(image, !writable); _disk = image; _diskPath = full; _diskWritable = writable; _diskVersion = version; LastError = null;
+                return true;
+            }
+            catch (MediaInUseException) { LastError = MediaInUseException.MessageKey; return false; }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+            { LastError = exception.Message; return false; }
+        }
+    }
+
+    /// <summary>Takes the disk out, writing its unsaved changes to the file first. A failed write keeps the disk in.</summary>
+    public bool EjectDisk()
+    {
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            try
+            {
+                _machine.Drive.FlushWrites();
+                WriteBack();
+                _machine.Drive.Eject(); _disk = null; _diskPath = null; _diskWritable = false; _diskVersion = null; LastError = null;
+                return true;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { LastError = exception.Message; return false; }
+        }
+    }
+
+    /// <summary>Writes the disk back to its file if it has unsaved writes; the disk stays in the drive.</summary>
+    public bool SaveDisk(int driveIndex = 0)
+    {
+        if (driveIndex != 0) return false;
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            if (_disk is null) { LastError = _localization.GetString("Macintosh_NoDisk"); return false; }
+            try { _machine.Drive.FlushWrites(); WriteBack(); LastError = null; return true; }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { LastError = exception.Message; return false; }
+        }
+    }
+
+    // A file changed outside is never overwritten: MediaFileVersion names a new file beside it and the drive carries on there.
+    private void WriteBack()
+    {
+        if (_disk is not { Dirty: true } image || _diskPath is null || !_diskWritable) return;
+        MediaFileVersion version = _diskVersion ?? MediaFileVersion.Unseen();
+        string target = version.PathToWrite(_diskPath);
+        File.WriteAllBytes(target, image.ToFileBytes());
+        version.Wrote(_diskPath, target);
+        _diskVersion = version; _diskPath = target;
+        image.ClearDirty();
+    }
+
+    // Where nobody can answer a failure (the ROM ejected the disk, the session closes): the writes go to a file beside the original.
+    private void WriteBackOrBeside()
+    {
+        try { WriteBack(); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            if (_disk is not { Dirty: true } image || _diskPath is null) return;
+            try
+            {
+                string target = MediaFileVersion.Unseen().PathToWrite(_diskPath);
+                File.WriteAllBytes(target, image.ToFileBytes());
+                _diskVersion?.Wrote(_diskPath, target);
+                LogWrittenBeside(_diskPath, target); _diskPath = target; image.ClearDirty();
+            }
+            catch (Exception fallback) when (fallback is IOException or UnauthorizedAccessException) { LogWriteFailed(fallback, _diskPath); }
+        }
+    }
+
+    private void OnDriveDiskChanged()
+    {
+        // The ROM ejects through a drive command (or the user did); the drive is the truth. The ROM wrote its track first.
+        if (_machine.Drive.Image is not null) return;
+        WriteBackOrBeside();
+        _disk = null; _diskPath = null; _diskWritable = false; _diskVersion = null;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Macintosh disk {Path} refused its unsaved writes; they were written to {ConflictPath}.")]
+    private partial void LogWrittenBeside(string path, string conflictPath);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Macintosh disk {Path} refused its unsaved writes, and no conflict file could be written.")]
+    private partial void LogWriteFailed(Exception exception, string path);
+
     private bool TryReadRom(MacintoshProfile profile, out byte[]? bytes)
     {
         bytes = null;

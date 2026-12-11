@@ -27,7 +27,7 @@ public sealed class MacIwmTests
         MacIwm iwm = new();
         WriteMode(iwm, 0x0F);
         iwm.Read(EnableOn);
-        Assert.Equal(0x80 | 0x20 | 0x0F, Status(iwm));
+        Assert.Equal(0x20 | 0x0F, Status(iwm) & 0x7F); // bit 7 is now the drive answer (DIR reads low)
         iwm.Read(Q6On); iwm.Write(Q7On, 0x00);
         Assert.Equal(0x0F, iwm.Mode);
     }

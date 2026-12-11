@@ -64,17 +64,23 @@ public sealed class MacMouse(Via6522 via, Scc8530 scc, MacintoshBus bus)
         UpdatePortB(); scc.SetDcd(0, false); scc.SetDcd(1, false); bus.UpdateInterrupt();
     }
 
+    /// <summary>
+    /// One DCD edge moves the pointer one pixel (the ROM counts every edge of X1/Y1). At each edge the System reads X2/Y2 (VIA PB4/PB5):
+    /// for motion to the right or up it must be the inverse of the new DCD level, for motion to the left or down equal to it (host Y grows downward).
+    /// Measured with the Plus v3 ROM and System 4.1 (a count used to move two pixels, and the wrong way); MAME's mac128.cpp uses
+    /// the same relation with the opposite DCD polarity (its comment: DCD is active low in hardware, active high to software).
+    /// </summary>
     private void PulseAxis(ref int pending, ref bool dcd, ref bool directionRightOrUp, byte portBit, int channel)
     {
         if (pending == 0) return;
-        bool rising = !dcd;
-        if (rising) directionRightOrUp = channel == 0 ? pending > 0 : pending < 0;
-        bool quadratureHigh = rising ? directionRightOrUp : !directionRightOrUp;
+        bool positive = pending > 0;
+        directionRightOrUp = channel == 0 ? positive : !positive; // right on X; up on Y, where host motion down is positive
+        dcd = !dcd;
+        bool quadratureHigh = directionRightOrUp ? !dcd : dcd;
         byte input = via.PortBInput;
         via.PortBInput = quadratureHigh ? (byte)(input | portBit) : (byte)(input & ~portBit);
-        dcd = !dcd;
         scc.SetDcd(channel, dcd);
-        if (!dcd) pending -= directionRightOrUp == (channel == 0) ? 1 : -1;
+        pending += positive ? -1 : 1;
     }
 
     private void UpdatePortB()

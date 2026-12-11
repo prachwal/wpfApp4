@@ -61,7 +61,7 @@ public sealed class MacintoshBus : IM68kBus
         if (IsRomAlias(address)) return _rom[(int)((address - RomAlias) % (uint)_rom.Length)];
         if (_overlay && address < _rom.Length) return _rom[address];
         if (address < 0x0040_0000 || (_ramAt600000 && address is >= 0x0060_0000 and <= 0x006F_FFFF)) return _ram[address % (uint)_ram.Length];
-        if (address is >= 0x00C0_0000 and <= 0x00DF_FFFF) return (address & 1) != 0 ? _iwm.Read((int)(address >> 9)) : (byte)0xFF;
+        if (address is >= 0x00C0_0000 and <= 0x00DF_FFFF) { if ((address & 1) == 0) return 0xFF; _iwm.Sel = (EffectivePortA & 0x20) != 0; return _iwm.Read((int)(address >> 9)); }
         if (IsVia(address))
         {
             byte value = (address & 1) == 0 ? _via.Read((address - ViaBase) >> 9) : (byte)0xFF;
@@ -80,7 +80,7 @@ public sealed class MacintoshBus : IM68kBus
             UpdateInterrupt();
             return;
         }
-        if (address is >= 0x00C0_0000 and <= 0x00DF_FFFF) { if ((address & 1) != 0) _iwm.Write((int)(address >> 9), value); return; }
+        if (address is >= 0x00C0_0000 and <= 0x00DF_FFFF) { if ((address & 1) != 0) { _iwm.Sel = (EffectivePortA & 0x20) != 0; _iwm.Write((int)(address >> 9), value); } return; }
         if (IsVia(address)) { if ((address & 1) == 0) { int register = (int)((address - ViaBase) >> 9); _via.Write((uint)register, value); if (register == 10) _keyboard?.HostWroteShiftRegister(value); UpdateRtc(_via.PortBOutput); } UpdateInterrupt(); return; }
         if ((!_overlay && address < 0x0040_0000) || (_ramAt600000 && address is >= 0x0060_0000 and <= 0x006F_FFFF)) _ram[address % (uint)_ram.Length] = value;
     }
@@ -112,7 +112,7 @@ public sealed class MacintoshBus : IM68kBus
             case 6: _scc.WriteData(0, value); break;
         }
     }
-    private void UpdateOverlay(byte _) => _overlay = (EffectivePortA & 0x10) != 0;
+    private void UpdateOverlay(byte _) { _overlay = (EffectivePortA & 0x10) != 0; _iwm.Sel = (EffectivePortA & 0x20) != 0; }
     private void UpdateRtc(byte _)
     {
         _rtc.UpdatePortB(_via.PortBOutput, _via.PortBDirection);

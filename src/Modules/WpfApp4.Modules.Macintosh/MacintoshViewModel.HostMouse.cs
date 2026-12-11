@@ -1,8 +1,9 @@
 using WpfApp4.Behaviors;
+using WpfApp4.Services;
 
 namespace WpfApp4.Modules.Macintosh;
 
-public sealed partial class MacintoshViewModel : IHostMouseSink
+public sealed partial class MacintoshViewModel : IHostMouseSink, IEmulatorPointerInput, IEmulatorPointerPosition
 {
     private double _mouseRemainderX;
     private double _mouseRemainderY;
@@ -23,6 +24,19 @@ public sealed partial class MacintoshViewModel : IHostMouseSink
         _mouseRemainderY -= dy;
         if (dx != 0 || dy != 0) _ = _session.SetMouse(dx, dy, _leftButton);
     }
+
+    /// <summary>MCP <c>set_mouse</c>: relative motion in host pixels (one count each) and the button, held until the next call. The Mac mouse is always fitted.</summary>
+    public bool SetMouse(int deltaX, int deltaY, bool leftButton)
+    {
+        _leftButton = leftButton;
+        return IsPoweredOn && _session.SetMouse(deltaX, deltaY, leftButton);
+    }
+
+    public bool SetLightPen(int x, int y, bool pressed) => false;
+
+    public EmulatorPointerPosition GetPointerPosition() => _session.GetPointerPosition();
+
+    public bool MovePointerTo(int x, int y, bool leftButton) { _leftButton = leftButton; return IsPoweredOn && _session.MovePointerTo(x, y, leftButton); }
 
     public void HostMouseButtons(bool left, bool right)
     {

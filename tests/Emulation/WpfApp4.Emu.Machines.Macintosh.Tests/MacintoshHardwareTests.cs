@@ -332,16 +332,15 @@ public sealed class MacintoshHardwareTests
     }
 
     [Fact]
-    public void MouseDrivesSccDcdAndViaQuadratureWithSourceEdgePolarity()
+    public void MouseEdgeMovesOnePixelAndX2Y2PolarityMatchesWhatTheSystemExpects()
     {
         MacintoshMachine machine = CreateNopMachine();
         EnableDcdInterrupt(machine, 0);
         EnableDcdInterrupt(machine, 1);
 
-        machine.Mouse.Move(1, -1); // right and up
+        machine.Mouse.Move(2, -2); // two pixels right and two up: one DCD edge each pixel
         machine.Mouse.Advance(8_000);
-        Assert.Equal(0x10, machine.Via.PortBInput & 0x10); // Rising X1/high X2 = right.
-        Assert.Equal(0x20, machine.Via.PortBInput & 0x20); // Rising Y1/high Y2 = up.
+        Assert.Equal(0, machine.Via.PortBInput & 0x30); // Rising X1/Y1 with low X2/Y2 = right/up (measured with the Plus ROM and System 4.1, see MacMouse).
         Assert.True(machine.Scc.Capture().ChannelA.Dcd);
         Assert.True(machine.Scc.Capture().ChannelB.Dcd);
         Assert.True(machine.Scc.Irq);
@@ -349,15 +348,15 @@ public sealed class MacintoshHardwareTests
         MacintoshMachineSnapshot pending = machine.Capture();
         machine.Restore(pending);
         machine.Mouse.Advance(8_000);
-        Assert.Equal(0, machine.Via.PortBInput & 0x30); // Falling edges reverse quadrature phase.
+        Assert.Equal(0x30, machine.Via.PortBInput & 0x30); // Falling edges reverse quadrature phase.
         Assert.False(machine.Scc.Capture().ChannelA.Dcd);
         Assert.False(machine.Scc.Capture().ChannelB.Dcd);
+        Assert.False(machine.Mouse.HasPendingMotion); // two edges, two pixels
 
         machine.Mouse.Move(-1, 1); // left and down
         machine.Mouse.Advance(8_000);
-        Assert.Equal(0, machine.Via.PortBInput & 0x30); // Rising edge low = left/down.
-        machine.Mouse.Advance(8_000);
-        Assert.Equal(0x30, machine.Via.PortBInput & 0x30); // Falling edge high = left/down.
+        Assert.Equal(0x30, machine.Via.PortBInput & 0x30); // Rising edge high = left/down.
+        Assert.False(machine.Mouse.HasPendingMotion);
     }
 
     [Fact]

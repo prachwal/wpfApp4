@@ -402,6 +402,30 @@ public interface IEmulatorPointerInput
 }
 
 /// <summary>
+/// Where an emulated pointer is on the guest's screen, in the guest's pixels (0,0 = top left of the picture).
+/// <see cref="Valid"/> is false while the machine is off or its system has not set the pointer up yet.
+/// <see cref="Moving"/>: a <see cref="IEmulatorPointerPosition.MovePointerTo"/> is still being carried out; <see cref="TargetX"/> and
+/// <see cref="TargetY"/> are where it goes. <see cref="Reached"/> and <see cref="TimedOut"/> tell how the last move ended.
+/// <see cref="Source"/> names where the position was read.
+/// </summary>
+public sealed record EmulatorPointerPosition(
+    bool Valid, int X, int Y, bool LeftButton, int ScreenWidth, int ScreenHeight,
+    bool Moving, int? TargetX, int? TargetY, bool Reached, bool TimedOut, string Source);
+
+/// <summary>
+/// Optional contract for machines whose pointer position can be read and set absolutely (the Macintosh: the position is read from
+/// the System's own pointer variable and reached by feeding the relative mouse until it matches). The move is carried out by the
+/// running machine, so the call returns at once; poll <see cref="GetPointerPosition"/>.
+/// </summary>
+public interface IEmulatorPointerPosition
+{
+    EmulatorPointerPosition GetPointerPosition();
+
+    /// <summary>Starts moving the pointer to a pixel of the guest screen (clamped to it); the button is held until the next call. False when the machine is off.</summary>
+    bool MovePointerTo(int x, int y, bool leftButton);
+}
+
+/// <summary>
 /// The C64 on-screen keyboard: its panel and presses of its keys by id (<see cref="OnScreenKeyIds"/>). A press holds the key
 /// for the real hold time, then releases it; a latch (SHIFT, C=, CTRL) toggles and stays held until pressed again.
 /// </summary>

@@ -3052,7 +3052,15 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Macintosh_FirmwareHeader" xml:space="preserve"><value>Local firmware</value></data>
   <data name="Macintosh_RomReady" xml:space="preserve"><value>Local ROM loaded.</value></data>
   <data name="Macintosh_RomMissing" xml:space="preserve"><value>No ROM found in roms/macintosh. The machine is using an empty ROM.</value></data>
-  <data name="Macintosh_Limitations" xml:space="preserve"><value>Current MVP: ROM overlay, RAM, VIA, monochrome framebuffer and RAM audio samples. Keyboard, SCC, floppy/IWM, SCSI and system ROM compatibility are not implemented.</value></data>
+  <data name="Macintosh_Limitations" xml:space="preserve"><value>Floppy: 400K/800K images (.dsk, .img, .dc42). A file without the read-only attribute is writable: the ROM's writes stay in memory until you press Save, eject the disk or close the emulator (a file changed outside is not overwritten, a .conflict-* copy is written). A read-only file gives a write-protected disk. SCSI, hard disks and system compatibility are not verified.</value></data>
+  <data name="Macintosh_MediaHeader" xml:space="preserve"><value>Floppy drive</value></data>
+  <data name="Macintosh_NoDisk" xml:space="preserve"><value>No disk inserted</value></data>
+  <data name="Macintosh_InsertDisk" xml:space="preserve"><value>Insert disk…</value></data>
+  <data name="Macintosh_Unsaved" xml:space="preserve"><value> (unsaved)</value></data>
+  <data name="Macintosh_SaveDisk" xml:space="preserve"><value>Save</value></data>
+  <data name="Macintosh_EjectDisk" xml:space="preserve"><value>Eject</value></data>
+  <data name="Macintosh_DiskBrowseTitle" xml:space="preserve"><value>Insert Macintosh floppy image</value></data>
+  <data name="Macintosh_DiskFilter" xml:space="preserve"><value>Macintosh disk images (*.dsk;*.img;*.dc42)|*.dsk;*.img;*.dc42|All files (*.*)|*.*</value></data>
   <data name="Macintosh_Profile_128K" xml:space="preserve"><value>Macintosh 128K</value></data>
   <data name="Macintosh_Profile_512K" xml:space="preserve"><value>Macintosh 512K</value></data>
   <data name="Macintosh_Profile_Plus" xml:space="preserve"><value>Macintosh Plus (1 MiB RAM)</value></data>

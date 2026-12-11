@@ -198,7 +198,7 @@ public sealed class Scc8530 : IDevice
     {
         0 => ReadStatus(channel),
         1 => channel.ReceiveStatus,
-        2 => 0,
+        2 => ReadVector(channel),
         3 => ReadInterruptPending(),
         15 => ReadExternalStatus(channel),
         _ => channel.WriteRegisters[register],
@@ -213,6 +213,31 @@ public sealed class Scc8530 : IDevice
             ? (byte)((currentModem & ~modemEnable) | (channel.LatchedModemStatus & modemEnable))
             : currentModem;
         return (byte)(status | modemStatus);
+    }
+
+    /// <summary>
+    /// RR2: channel A returns WR2 as written; channel B returns WR2 with the interrupt source of the highest priority (Rx A, Tx A,
+    /// ext A, Rx B, Tx B, ext B) in vector bits 3-1 (status low) or 6-4 (status high, WR9 bit 4); with none pending that is 011.
+    /// The Macintosh ROM picks its interrupt handler from this value (a table of eight vectors), so without it an interrupt is
+    /// never recognised and never cleared. Zilog Z8530 manual, RR2 and the interrupt vector table.
+    /// </summary>
+    private byte ReadVector(Channel channel)
+    {
+        byte vector = _channels[0].WriteRegisters[2];
+        if (!ReferenceEquals(channel, _channels[1])) return vector;
+        int status = 3;
+        for (int index = 0; index < 2; index++)
+        {
+            Channel source = _channels[index];
+            byte control = source.WriteRegisters[1];
+            int offset = index == 0 ? 4 : 0;
+            if ((control & 0x18) != 0 && source.ReceiveInterruptPending) { status = offset | 2; break; }
+            if ((control & TransmitInterruptEnable) != 0 && source.TransmitInterruptPending) { status = offset; break; }
+            if ((control & ExternalInterruptEnable) != 0 && source.ExternalInterruptPending) { status = offset | 1; break; }
+        }
+        return (_masterControl & 0x10) == 0
+            ? (byte)((vector & 0xF1) | (status << 1))
+            : (byte)((vector & 0x8F) | ((status & 1) << 6) | ((status & 2) << 4) | ((status & 4) << 2));
     }
 
     private byte ReadInterruptPending()

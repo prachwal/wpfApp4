@@ -16,9 +16,14 @@ public sealed class MacDiskImage
     private const int Dc42HeaderBytes = 0x54;
     private readonly byte[] _data;
     private readonly byte[]? _tags;
+    private readonly byte[]? _header; // the 0x54 bytes of a Disk Copy 4.2 file, null for a raw image
 
-    private MacDiskImage(byte[] data, byte[]? tags, int sides, byte format, string name)
-    { _data = data; _tags = tags; Sides = sides; Format = format; Name = name; }
+    private MacDiskImage(byte[] data, byte[]? tags, int sides, byte format, string name, byte[]? header = null)
+    { _data = data; _tags = tags; Sides = sides; Format = format; Name = name; _header = header; }
+
+    /// <summary>True once a sector changed since the image was loaded or <see cref="ClearDirty"/> was called.</summary>
+    public bool Dirty { get; private set; }
+    public void ClearDirty() => Dirty = false;
 
     public int Sides { get; }
     public byte Format { get; }
@@ -43,7 +48,32 @@ public sealed class MacDiskImage
         byte[]? tags = tagSize == 0 ? null : file.AsSpan(Dc42HeaderBytes + (int)dataSize, (int)tagSize).ToArray();
         if (Checksum(data) != BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(0x48))) throw new InvalidDataException("Disk Copy 4.2 data checksum does not match.");
         if (tags is not null && Checksum(tags.AsSpan(12)) != BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(0x4C))) throw new InvalidDataException("Disk Copy 4.2 tag checksum does not match.");
-        return new(data, tags, sides, format, Encoding.Latin1.GetString(file, 1, file[0]));
+        return new(data, tags, sides, format, Encoding.Latin1.GetString(file, 1, file[0]), file.AsSpan(0, Dc42HeaderBytes).ToArray());
+    }
+
+    /// <summary>The image as a file: the raw sectors, or a Disk Copy 4.2 file with its checksums recomputed.</summary>
+    public byte[] ToFileBytes()
+    {
+        if (_header is null) return (byte[])_data.Clone();
+        byte[] file = new byte[Dc42HeaderBytes + _data.Length + (_tags?.Length ?? 0)];
+        _header.CopyTo(file, 0);
+        BinaryPrimitives.WriteUInt32BigEndian(file.AsSpan(0x48), Checksum(_data));
+        if (_tags is not null) BinaryPrimitives.WriteUInt32BigEndian(file.AsSpan(0x4C), Checksum(_tags.AsSpan(12)));
+        _data.CopyTo(file, Dc42HeaderBytes);
+        _tags?.CopyTo(file, Dc42HeaderBytes + _data.Length);
+        return file;
+    }
+
+    /// <summary>Replaces a sector; the tag is kept only by Disk Copy images that carry tags. Marks the image dirty only if something differs.</summary>
+    public void SetSector(int track, int side, int sector, ReadOnlySpan<byte> tag, ReadOnlySpan<byte> data)
+    {
+        if (data.Length != MacGcr.SectorBytes || tag.Length != MacGcr.TagBytes) throw new ArgumentException("Sector must be 512 data bytes and 12 tag bytes.");
+        int index = SectorIndex(track, side, sector);
+        Span<byte> target = _data.AsSpan(index * 512, 512);
+        if (!target.SequenceEqual(data)) { data.CopyTo(target); Dirty = true; }
+        if (_tags is null) return;
+        Span<byte> tagTarget = _tags.AsSpan(index * MacGcr.TagBytes, MacGcr.TagBytes);
+        if (!tagTarget.SequenceEqual(tag)) { tag.CopyTo(tagTarget); Dirty = true; }
     }
 
     public ReadOnlySpan<byte> GetSectorData(int track, int side, int sector) => _data.AsSpan(SectorIndex(track, side, sector) * 512, 512);

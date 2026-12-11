@@ -578,7 +578,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 ["properties"] = new JsonObject
                 {
                     ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502', 'apple1', 'cpm', 'trs80', 'pc' (IBM PC/XT), 'vic20', 'plus4', 'pet'). A second copy on the start page is 'vic20-2' and so on (see 'machines' in app_get_state); an action on a type that is not on the start page adds it, a read-only one (status, screenshot, serial_read, debug_inspect, debug_read_memory) is refused. Defaults to the active emulator view." },
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "power_on", "power_off", "start", "stop", "send_text", "reset", "screenshot", "wav_start", "wav_stop", "select_profile", "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close", "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect", "debug_read_memory", "set_display", "set_speed", "set_joystick", "set_expansion", "serial_attach", "serial_send", "serial_read", "serial_clear", "serial_configure", "serial_interface", "set_cia_revision", "printer_save", "printer_clear", "printer_file_attach", "printer_file_detach", "set_video_connection", "set_mouse", "set_light_pen", "onscreen_keyboard") },
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "power_on", "power_off", "start", "stop", "send_text", "reset", "screenshot", "wav_start", "wav_stop", "select_profile", "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close", "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect", "debug_read_memory", "set_display", "set_speed", "set_joystick", "set_expansion", "serial_attach", "serial_send", "serial_read", "serial_clear", "serial_configure", "serial_interface", "set_cia_revision", "printer_save", "printer_clear", "printer_file_attach", "printer_file_detach", "set_video_connection", "set_mouse", "set_light_pen", "get_pointer", "move_pointer", "onscreen_keyboard") },
                     ["text"] = new JsonObject { ["type"] = "string", ["description"] = "Text/command to type into the emulator (e.g. '|CPM\\r' or 'DIR\\r'). c64, amstrad, msx and kaypro queue at most 256 characters: a longer text, or one that does not fit what is still waiting, is refused whole (success false). apple1: also pastes whole listings; '\\f' presses CLEAR SCREEN. trs80: '\\f' is the CLEAR key, '\\u001b' BREAK. vic20 and plus4: '\\f' is CLR, '\\u001b' RUN/STOP, arrow characters move the cursor; keys without a character in braces: {F1}..{F8}, {HELP}, {HOME}, {CLR}, {DEL}, {INST}, {UP}, {DOWN}, {LEFT}, {RIGHT}, {CTRL+x}, {CBM+x}. pet: the same '\\f', '\\u001b' and arrows, {HOME}, {CLR}, {DEL}, {INST}; it has no CTRL or C=, so a text with those is refused. Profile superpet-6809 starts the Waterloo menu (type a language name, e.g. 'basic\\r', with its language disk inserted); its screenText is ASCII. In Waterloo capital letters are typed with Shift for you; in microAPL send APL symbols as Unicode (e.g. '+/\u2373 4'), screenText shows them the same way." },
                     ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = $"Target file path for screenshot (.png), wav_start (.wav), or save_state/load_state; printer_file_attach (Kaypro): the host file the printer appends to, created if missing; printer_save: the base name, pages are written next to it as name-0001.png, name-0002.png... ({PrinterSaveMachineIds} with a printer attached; kaypro always has its Centronics printer rendered as an Epson FX-80)" },
                     ["profileId"] = new JsonObject { ["type"] = "string", ["description"] = "Model or ROM profile ID for select_profile. IBM PC: 'pc5150-<card>' or 'pc5160-<card>', where card is cga, mda, hercules, ega or vga; or 'pc5170-ega' / 'pc5170-vga' for the IBM PC/AT 5170, or 'pc386-vga' for the Generic PC 386 (80386, Bochs legacy BIOS from roms/ibm-pc-386/) (changing it loads that configuration and starts the machine again; the old 'ibm-pc-*' ids are gone). VGA needs roms/ibm-vga/vgabios-lgpl-8086.bin." },
@@ -610,9 +610,13 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     ["interfaceId"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray(SerialInterfaceIds.C64.Select(id => (JsonNode?)JsonValue.Create(id)).ToArray()), ["description"] = "serial_interface: C64 serial interface from 'serial.interfaces' in the response. Choosing one rebuilds the machine; a SwiftLink or Turbo232 takes the expansion port and removes a game cartridge; a game cartridge inserted later sets it to 'none'." },
                     ["ciaRevision"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("6526", "6526a"), ["description"] = "set_cia_revision: CIA chip version from 'ciaRevision.available' in the response: '6526' (old chip, interrupt shows one cycle late; default) or '6526a'. Rebuilds the machine, so the disk, tape and cartridge are lost (C64)." },
                     ["attached"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_expansion: plug or unplug the device; many expansions reset the machine, but zxprinter does not." },
-                    ["deltaX"] = new JsonObject { ["type"] = "integer", ["description"] = "set_mouse: horizontal motion: counts of the C64 1351 mouse (its counter wraps at 64), or pixels for the IBM PC's Microsoft serial mouse on COM1." },
+                    ["deltaX"] = new JsonObject { ["type"] = "integer", ["description"] = "set_mouse: horizontal motion: counts of the C64 1351 mouse (its counter wraps at 64), or pixels for the IBM PC's Microsoft serial mouse on COM1, or mouse counts of the Macintosh (one count per screen pixel at the Mac's tracking speed; it moves a few counts per 8,000 CPU cycles, so send big moves in several calls)." },
                     ["deltaY"] = new JsonObject { ["type"] = "integer", ["description"] = "set_mouse: vertical motion, in the same units as deltaX." },
-                    ["leftButton"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_mouse: left button of the 1351." },
+                    ["leftButton"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_mouse: left button (1351, Macintosh); held until the next call." },
+                    ["pointerX"] = new JsonObject { ["type"] = "integer", ["description"] = "move_pointer: target column in the guest's own pixels (Macintosh: 0-511), 0 at the left edge of its picture. Give pointerX and pointerY, or hostX and hostY." },
+                    ["pointerY"] = new JsonObject { ["type"] = "integer", ["description"] = "move_pointer: target row in the guest's own pixels (Macintosh: 0-341), 0 at the top." },
+                    ["hostX"] = new JsonObject { ["type"] = "number", ["description"] = "move_pointer: target as a Windows desktop pixel (the x of the Windows pointer, as get_pointer reports it); it is mapped onto the machine's picture and refused outside it or while the page is not shown." },
+                    ["hostY"] = new JsonObject { ["type"] = "number", ["description"] = "move_pointer: target as a Windows desktop pixel (y)." },
                     ["lightPenX"] = new JsonObject { ["type"] = "integer", ["description"] = "set_light_pen: pixel column of the visible picture, 0 at the left edge." },
                     ["lightPenY"] = new JsonObject { ["type"] = "integer", ["description"] = "set_light_pen: pixel row of the visible picture, 0 at the top." },
                     ["lightPenPressed"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_light_pen: the pen's button; the pen latches its position while the button is down." },
@@ -870,6 +874,8 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 GetOptionalInt(args, "lightPenX") ?? throw new ArgumentException("Parameter 'lightPenX' is required for set_light_pen."),
                 GetOptionalInt(args, "lightPenY") ?? throw new ArgumentException("Parameter 'lightPenY' is required for set_light_pen."),
                 GetOptionalBool(args, "lightPenPressed") ?? false),
+            "get_pointer" => Require<IEmulatorPointerPosition>(controller).GetPointerPosition().Valid,
+            "move_pointer" => MovePointer(controller, args),
             "onscreen_keyboard" => ApplyOnScreenKeyboard(controller, GetOptionalString(args, "keyId"), GetOptionalBool(args, "visible")),
             "printer_save" => !string.IsNullOrWhiteSpace(filePath)
                 ? (printoutFiles = Require<IEmulatorPrinterController>(controller).SavePrintout(filePath)).Count > 0
@@ -930,6 +936,10 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             // Read-only: the NE2000 of the Generic PC 386. backend is what is connected (net-none: frames are dropped), requestedBackend what the configuration stores (net-hub, net-slirp). Those two connect only while consent is true (the user's box in the panel; no MCP action sets it); host counts what the SLIRP did.
             network = (controller as IEmulatorNetworkStatus)?.Network is { } net
                 ? new { card = net.Card, backend = net.Backend, requestedBackend = net.RequestedBackend, connected = net.Connected, consent = net.Consent, allowLocalTargets = net.AllowLocalTargets, allowPrivateTargets = net.AllowPrivateTargets, host = net.Host, basePort = net.BasePort, irq = net.Irq, mac = net.MacAddress, txFrames = net.TxFrames, rxFrames = net.RxFrames, txBytes = net.TxBytes, rxBytes = net.RxBytes, droppedRxFrames = net.DroppedRxFrames }
+                : null,
+            // Read only for get_pointer; move_pointer carries the move out in the running machine, so poll get_pointer (moving, reached, timedOut).
+            pointer = controller is IEmulatorPointerPosition pointer && pointer.GetPointerPosition() is { } guestPointer
+                ? new { guest = guestPointer, host = HostPointerMap.Describe(controller, guestPointer) }
                 : null,
             wiC64 = (controller as IEmulatorWiC64Status)?.WiC64Status,
             rrNet = (controller as IEmulatorRrNetStatus)?.RrNetStatus,
@@ -1086,6 +1096,22 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         }
 
         throw new ArgumentException($"Parameter 'address' must be between 0 and ${maxAddress:X} (decimal integer or hex string prefixed with '$').");
+    }
+
+    private static bool MovePointer(IEmulatorRuntimeController controller, JsonObject args)
+    {
+        IEmulatorPointerPosition pointer = Require<IEmulatorPointerPosition>(controller);
+        EmulatorPointerPosition now = pointer.GetPointerPosition();
+        bool left = GetOptionalBool(args, "leftButton") ?? false;
+        if (GetOptionalInt(args, "pointerX") is { } px && GetOptionalInt(args, "pointerY") is { } py) return pointer.MovePointerTo(px, py, left);
+        if (args["hostX"] is not null && args["hostY"] is not null)
+        {
+            double hx = args["hostX"]!.GetValue<double>(), hy = args["hostY"]!.GetValue<double>();
+            if (!HostPointerMap.TryHostToGuest(controller, hx, hy, now.ScreenWidth, now.ScreenHeight, out int x, out int y))
+                throw new ArgumentException("hostX/hostY is outside the machine's picture on the desktop, or its page is not shown.");
+            return pointer.MovePointerTo(x, y, left);
+        }
+        throw new ArgumentException("move_pointer needs pointerX and pointerY (guest pixels), or hostX and hostY (Windows desktop pixels).");
     }
 
     private static object ReadEmulatorMemory(IEmulatorRuntimeController controller, uint? address, int length)

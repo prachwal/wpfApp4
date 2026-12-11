@@ -23,6 +23,30 @@ public sealed class Scc8530Tests
     }
 
     [Fact]
+    public void Rr2OfChannelBNamesTheHighestPriorityInterruptSourceAndIsOnlyWr2OnChannelA()
+    {
+        Scc8530 scc = CreateDcdInterruptScc();
+        WriteRegister(scc, 1, 1, 0x01); WriteRegister(scc, 1, 15, 0x08); // channel B too
+        Assert.Equal(0x06, ReadRegister(scc, 1, 2)); // nothing pending: 011 in bits 3-1
+        scc.SetDcd(1, true); // external/status of channel B
+        Assert.Equal(0x02, ReadRegister(scc, 1, 2));
+        scc.SetDcd(0, true); // external/status of channel A wins
+        Assert.Equal(0x0A, ReadRegister(scc, 1, 2));
+        Assert.Equal(0x00, ReadRegister(scc, 0, 2)); // channel A: WR2 unmodified
+        scc.WriteControl(0, 0x10); // reset A's latch
+        Assert.Equal(0x02, ReadRegister(scc, 1, 2));
+    }
+
+    [Fact]
+    public void Rr2StatusHighPutsTheVectorInBitsSixToFourReversed()
+    {
+        Scc8530 scc = CreateDcdInterruptScc();
+        scc.WriteControl(0, 0x09); scc.WriteControl(0, 0x18); // MIE and status high
+        scc.SetDcd(0, true); // channel A ext/status: 101
+        Assert.Equal(0x50, ReadRegister(scc, 1, 2) & 0x70);
+    }
+
+    [Fact]
     public void ResetExternalStatusCommandClearsLatchButKeepsDcdLevel()
     {
         Scc8530 scc = CreateDcdInterruptScc();

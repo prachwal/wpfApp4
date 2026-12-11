@@ -181,4 +181,37 @@ public sealed class MacDiskImageTests
         Assert.True(MacGcr.TryDecodeDataField(field, out _, tag, data));
         Assert.Equal(image.GetSectorData(40, 1, 3).ToArray(), data);
     }
+
+    [Fact]
+    public void Set_sector_marks_the_image_dirty_only_when_something_changes_and_raw_bytes_follow()
+    {
+        byte[] raw = Pattern(409600, 4);
+        MacDiskImage image = MacDiskImage.Load(raw);
+        Assert.False(image.Dirty);
+        image.SetSector(0, 0, 3, new byte[12], raw.AsSpan(3 * 512, 512)); // same bytes again
+        Assert.False(image.Dirty);
+        byte[] changed = Pattern(512, 99);
+        image.SetSector(0, 0, 3, new byte[12], changed);
+        Assert.True(image.Dirty);
+        byte[] file = image.ToFileBytes();
+        Assert.Equal(raw.Length, file.Length);
+        Assert.Equal(changed, file.AsSpan(3 * 512, 512).ToArray());
+        Assert.Equal(raw.AsSpan(0, 3 * 512).ToArray(), file.AsSpan(0, 3 * 512).ToArray());
+        image.ClearDirty();
+        Assert.False(image.Dirty);
+    }
+
+    [Fact]
+    public void Dc42_written_back_keeps_header_tags_and_valid_checksums()
+    {
+        byte[] data = Pattern(819200, 2), tags = Pattern(1600 * 12, 5);
+        MacDiskImage image = MacDiskImage.Load(BuildDc42(data, tags, 0x01, 0x22));
+        byte[] sector = Pattern(512, 77), tag = Pattern(12, 33);
+        image.SetSector(5, 1, 4, tag, sector);
+        MacDiskImage again = MacDiskImage.Load(image.ToFileBytes()); // Load refuses a file whose checksums are wrong
+        Assert.Equal(sector, again.GetSectorData(5, 1, 4).ToArray());
+        Assert.Equal(tag, again.GetSectorTag(5, 1, 4).ToArray());
+        Assert.Equal(image.Name, again.Name);
+        Assert.Equal(2, again.Sides);
+    }
 }
