@@ -10,16 +10,18 @@
     <Project Path="src/Emulation/WpfApp4.Emu.Cpu.Mos6502/WpfApp4.Emu.Cpu.Mos6502.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Cbm.Hosting/WpfApp4.Emu.Cbm.Hosting.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Cpu.I8080/WpfApp4.Emu.Cpu.I8080.csproj" />
+    <Project Path="src/Emulation/WpfApp4.Emu.Cpu.Framework/WpfApp4.Emu.Cpu.Framework.csproj" />
+    <Project Path="src/Emulation/WpfApp4.Emu.Cpu.I8085/WpfApp4.Emu.Cpu.I8085.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Cpu.I8086/WpfApp4.Emu.Cpu.I8086.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Cpu.I80286/WpfApp4.Emu.Cpu.I80286.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Cpu.I80386/WpfApp4.Emu.Cpu.I80386.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Cpu.Z80/WpfApp4.Emu.Cpu.Z80.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Devices.Ay/WpfApp4.Emu.Devices.Ay.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Devices.Commodore/WpfApp4.Emu.Devices.Commodore.csproj" />
-    <Project Path="src/Emulation/WpfApp4.Emu.Devices.Shared/WpfApp4.Emu.Devices.Shared.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Devices.Printers/WpfApp4.Emu.Devices.Printers.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Devices.Pc/WpfApp4.Emu.Devices.Pc.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Devices.Network/WpfApp4.Emu.Devices.Network.csproj" />
+    <Project Path="src/Emulation/WpfApp4.Emu.Devices.Nes/WpfApp4.Emu.Devices.Nes.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.ChipDemos/WpfApp4.Emu.ChipDemos.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Devices.Pokey/WpfApp4.Emu.Devices.Pokey.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.C64/WpfApp4.Emu.Machines.C64.csproj" />
@@ -32,6 +34,7 @@
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.SinclairQl/WpfApp4.Emu.Machines.SinclairQl.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.AtariSt/WpfApp4.Emu.Machines.AtariSt.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.MegaDrive/WpfApp4.Emu.Machines.MegaDrive.csproj" />
+    <Project Path="src/Emulation/WpfApp4.Emu.Machines.Nes/WpfApp4.Emu.Machines.Nes.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Amiga/WpfApp4.Emu.Machines.Amiga.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.X68000/WpfApp4.Emu.Machines.X68000.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Machines.Macintosh/WpfApp4.Emu.Machines.Macintosh.csproj" />
@@ -58,6 +61,15 @@
     <Project Path="src/Emulation/WpfApp4.Emu.Music.Trackers/WpfApp4.Emu.Music.Trackers.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Runtime/WpfApp4.Emu.Runtime.csproj" />
   </Folder>
+  <Folder Name="/src/Emulation/Device manufacturers/">
+    <Project Path="src/Emulation/WpfApp4.Emu.Devices.MosTechnology/WpfApp4.Emu.Devices.MosTechnology.csproj" />
+    <Project Path="src/Emulation/WpfApp4.Emu.Devices.Motorola/WpfApp4.Emu.Devices.Motorola.csproj" />
+    <Project Path="src/Emulation/WpfApp4.Emu.Devices.Nec/WpfApp4.Emu.Devices.Nec.csproj" />
+    <Project Path="src/Emulation/WpfApp4.Emu.Devices.WesternDigital/WpfApp4.Emu.Devices.WesternDigital.csproj" />
+  </Folder>
+  <Folder Name="/src/Emulation/Shared device infrastructure/">
+    <Project Path="src/Emulation/WpfApp4.Emu.Devices.Floppy/WpfApp4.Emu.Devices.Floppy.csproj" />
+  </Folder>
   <Folder Name="/src/Terminal/">
     <Project Path="src/Terminal/WpfApp4.Terminal/WpfApp4.Terminal.csproj" />
   </Folder>
@@ -72,6 +84,7 @@
     <Project Path="src/Modules/WpfApp4.Modules.Macintosh/WpfApp4.Modules.Macintosh.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.AtariSt/WpfApp4.Modules.AtariSt.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.MegaDrive/WpfApp4.Modules.MegaDrive.csproj" />
+    <Project Path="src/Modules/WpfApp4.Modules.Nes/WpfApp4.Modules.Nes.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.Amiga/WpfApp4.Modules.Amiga.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.X68000/WpfApp4.Modules.X68000.csproj" />
     <Project Path="src/Modules/WpfApp4.Modules.AppleLisa/WpfApp4.Modules.AppleLisa.csproj" />
@@ -108,6 +121,8 @@
     <Project Path="tests/Emulation/WpfApp4.Emu.Cpu.M68000.Tests/WpfApp4.Emu.Cpu.M68000.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Cpu.Mos6502.Tests/WpfApp4.Emu.Cpu.Mos6502.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Cpu.I8080.Tests/WpfApp4.Emu.Cpu.I8080.Tests.csproj" />
+    <Project Path="tests/Emulation/WpfApp4.Emu.Cpu.Framework.Tests/WpfApp4.Emu.Cpu.Framework.Tests.csproj" />
+    <Project Path="tests/Emulation/WpfApp4.Emu.Cpu.I8085.Tests/WpfApp4.Emu.Cpu.I8085.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Cpu.I8086.Tests/WpfApp4.Emu.Cpu.I8086.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Cpu.I80286.Tests/WpfApp4.Emu.Cpu.I80286.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Cpu.I80386.Tests/WpfApp4.Emu.Cpu.I80386.Tests.csproj" />
@@ -117,6 +132,7 @@
     <Project Path="tests/Emulation/WpfApp4.Emu.Devices.Printers.Tests/WpfApp4.Emu.Devices.Printers.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Devices.Pc.Tests/WpfApp4.Emu.Devices.Pc.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Devices.Network.Tests/WpfApp4.Emu.Devices.Network.Tests.csproj" />
+    <Project Path="tests/Emulation/WpfApp4.Emu.Devices.Nes.Tests/WpfApp4.Emu.Devices.Nes.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.ChipDemos.Tests/WpfApp4.Emu.ChipDemos.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.Pc.Tests/WpfApp4.Emu.Machines.Pc.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.Console6502.Tests/WpfApp4.Emu.Machines.Console6502.Tests.csproj" />
@@ -124,6 +140,7 @@
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.SinclairQl.Tests/WpfApp4.Emu.Machines.SinclairQl.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.AtariSt.Tests/WpfApp4.Emu.Machines.AtariSt.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.MegaDrive.Tests/WpfApp4.Emu.Machines.MegaDrive.Tests.csproj" />
+    <Project Path="tests/Emulation/WpfApp4.Emu.Machines.Nes.Tests/WpfApp4.Emu.Machines.Nes.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.Macintosh.Tests/WpfApp4.Emu.Machines.Macintosh.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.AppleLisa.Tests/WpfApp4.Emu.Machines.AppleLisa.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Machines.Amiga.Tests/WpfApp4.Emu.Machines.Amiga.Tests.csproj" />
@@ -144,6 +161,7 @@
   </Folder>
   <Folder Name="/tests/Modules/">
     <Project Path="tests/Modules/WpfApp4.Modules.MegaDrive.Tests/WpfApp4.Modules.MegaDrive.Tests.csproj" />
+    <Project Path="tests/Modules/WpfApp4.Modules.Nes.Tests/WpfApp4.Modules.Nes.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.AppleLisa.Tests/WpfApp4.Modules.AppleLisa.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.Amiga.Tests/WpfApp4.Modules.Amiga.Tests.csproj" />
     <Project Path="tests/Modules/WpfApp4.Modules.X68000.Tests/WpfApp4.Modules.X68000.Tests.csproj" />
