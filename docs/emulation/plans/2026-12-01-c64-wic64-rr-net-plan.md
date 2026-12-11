@@ -2,7 +2,7 @@
 
 ## Cel i zakres
 
-Ukończyć obsługę WiC64 i RR-Net w `wpfApp4`, zweryfikować ją oraz zapisać w dwóch osobnych commitach: po jednym na urządzenie. Niniejszy dokument jest planem wykonawczym do [WiC64](wic64.md) i [RR-Net](rr-net.md); szczegóły protokołów pozostają w tych dokumentach. Zadanie nie obejmuje dalszej implementacji FujiNet ani Spectranet. Istniejących zmian dotyczących tych urządzeń nie usuwać ani nie włączać do commitów C64.
+Ukończyć obsługę WiC64 i RR-Net w `wpfApp4`, zweryfikować ją oraz zapisać w dwóch osobnych commitach: po jednym na urządzenie. Niniejszy dokument jest planem wykonawczym do [WiC64](../wic64.md) i [RR-Net](../rr-net.md); szczegóły protokołów pozostają w tych dokumentach. Zadanie nie obejmuje dalszej implementacji FujiNet ani Spectranet. Istniejących zmian dotyczących tych urządzeń nie usuwać ani nie włączać do commitów C64.
 
 **Decyzja otwarta:** zakres sieci RR-Net. Wariant podstawowy obejmuje wirtualny przełącznik między emulowanymi C64. Dostęp do internetu wymaga dodatkowego wyboru i wykonania bramy; nie wolno uznać go za ukończony na podstawie testu samego przełącznika. Do czasu decyzji można wykonywać wszystkie wspólne prace i testy, lecz nie należy deklarować zakończenia wariantu z internetem.
 

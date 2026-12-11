@@ -42,7 +42,7 @@ Komputery 1-4 są zbliżone: strumień bajtów ASCII, urządzenie bajtowe, druka
 7. **Napisy interfejsu** tylko w `Strings.resx` i `Strings.pl.resx` (klucze `Emulator_Printer*`, `Kaypro_Printer*` i `Printout_*` już są i można je współdzielić); żadnych tekstów w XAML ani modelach widoku.
 8. **Bez ROM-ów w git.** Przykłady wejściowe tylko autorskie i małe.
 9. **Jeden commit na komputer**, w formie `feat(<maszyna>): ...` z linią `Co-Authored-By` zgodnie z konwencją repozytorium; refaktor fundamentu w osobnym commicie przed pierwszym komputerem. Nie wypychać na serwer bez prośby.
-10. **Plik planu `docs/emulation/c64-wic64-rr-net-plan.md` nie należy do tej pracy** i nie wchodzi do commitów.
+10. **Plan WiC64/RR-Net** (`../2026-12-01-c64-wic64-rr-net-plan.md`) nie należy do tej pracy i nie wchodzi do commitów.
 
 ## Definicja ukończenia komputera (wspólna)
 

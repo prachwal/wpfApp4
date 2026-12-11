@@ -8,7 +8,7 @@
 ## 1. Diagnoza obecnego GUI PC
 
 ### 1.1. Struktura obecnego widoku i przeciążenie prawej kolumny
-Obecny interfejs modułu `WpfApp4.Modules.Pc` mieści się w zaledwie 101 liniach pliku [PcTemplates.xaml](file:///c:/Users/przem/source/wpfApp4/src/Modules/WpfApp4.Modules.Pc/Resources/PcTemplates.xaml) i jest osadzony wewnątrz współdzielonego widoku [RasterMachineView.xaml](file:///c:/Users/przem/source/wpfApp4/src/WpfApp4.Abstractions/Views/RasterMachineView.xaml) poprzez `Tag="{StaticResource PcSidePanel}"`.
+Obecny interfejs modułu `WpfApp4.Modules.Pc` mieści się w zaledwie 101 liniach pliku [PcTemplates.xaml](../../../src/Modules/WpfApp4.Modules.Pc/Resources/PcTemplates.xaml) i jest osadzony wewnątrz współdzielonego widoku [RasterMachineView.xaml](../../../src/WpfApp4.Abstractions/Views/RasterMachineView.xaml) poprzez `Tag="{StaticResource PcSidePanel}"`.
 
 Układ `RasterMachineView.xaml` wymusza:
 - **Wiersz 0**: Nagłówek z tytułem (`Title` + `CopySuffix`), telemetrią (`TelemetryText`), komunikatem błędu (`MachineStatusText`) oraz dwurzędowy `WrapPanel` paska transportu i opcji obrazu.
@@ -26,7 +26,7 @@ Układ `RasterMachineView.xaml` wymusza:
 - Brak kategoryzacji powoduje mieszanie rzadko zmienianej konfiguracji sprzętu (np. przełączanie kart ISA) z częstymi akcjami operacyjnymi (zmiana dyskietki, płyty CD, wysłanie komendy).
 
 ### 1.2. Wykryte błędy funkcjonalne i luki w `PcTemplates.xaml`
-Analiza [PcTemplates.xaml](file:///c:/Users/przem/source/wpfApp4/src/Modules/WpfApp4.Modules.Pc/Resources/PcTemplates.xaml), [PcViewModel.cs](file:///c:/Users/przem/source/wpfApp4/src/Modules/WpfApp4.Modules.Pc/ViewModels/PcViewModel.cs) oraz [PcEmulatorSession.cs](file:///c:/Users/przem/source/wpfApp4/src/Modules/WpfApp4.Modules.Pc/Services/PcEmulatorSession.cs) ujawniła następujące realne defekty obecnego UI:
+Analiza [PcTemplates.xaml](../../../src/Modules/WpfApp4.Modules.Pc/Resources/PcTemplates.xaml), [PcViewModel.cs](../../../src/Modules/WpfApp4.Modules.Pc/ViewModels/PcViewModel.cs) oraz [PcEmulatorSession.cs](../../../src/Modules/WpfApp4.Modules.Pc/Services/PcEmulatorSession.cs) ujawniła następujące realne defekty obecnego UI:
 
 1. **Zablokowany dysk twardy C: na PC/AT (`ibm-pc-5170`) i Generic PC 386 (`pc386-vga`)**:
    - W `PcEmulatorSession.cs` właściwość `HasHardDisk` jest zdefiniowana jako `HasXtIde || IsAt` (ponieważ AT i 386 mają wbudowany kontroler WD1003, więc `HasXtIde == false`).
@@ -71,18 +71,18 @@ Analiza poprzedniej generacji aplikacji w `C:\Users\przem\source\wpf-app` ujawni
 
 ### 2.1. Przegląd sprawdzonych wzorców z `wpf-app`
 
-1. **[EmulatorTabView.xaml](file:///C:/Users/przem/source/wpf-app/src/Features/WpfApp.Module.Emulator/EmulatorTabView.xaml) oraz [EmulatorDriveStyles.xaml](file:///C:/Users/przem/source/wpf-app/src/Features/WpfApp.Module.Emulator/EmulatorDriveStyles.xaml)**:
+1. **EmulatorTabView.xaml oraz EmulatorDriveStyles.xaml**:
    - **Czysty pasek górny**: selektory maszyny/konfiguracji oraz menu `Konfiguracja ▾` (`OpenConfigurationCommand`, `OpenConfigurationFromFileCommand`) po lewej; po prawej **jedno wspólne miejsce dla pary `Uruchom` ↔ `Zatrzymaj`** (`Grid`, w którym widoczny jest wyłącznie przycisk pasujący do bieżącego stanu), `Reset` oraz rozwijane menu **`Stan ▾`** (`ContextMenu` dla operacji snapshotów) zamiast szeregu osobnych przycisków.
    - **Globalny baner `MessageBanner`** bezpośrednio pod górnym paskiem (`Grid.Row="1"`, `Severity="Danger"`) dla błędów startu, konfiguracji i snapshotów — nie ściska nagłówka i jest natychmiast widoczny ponad całym ekranem maszyny.
    - **Zwijane sekcje `Expander` z plakietkami statusu (`Section.Badge` i `Section.BadgeBrush`)** dla sekcji `MASZYNA`, `SPRZĘT PC`, `PAMIĘĆ I ZEGAR`, `DYSKIETKI`, `DYSK TWARDY`, `MAGNETOFON`: użytkownik widzi skrót stanu w nagłówku nawet po zwinięciu sekcji (np. nazwę nośnika albo bursztynowe wyróżnienie, gdy `HardwareChangePending == true`).
    - **Dwukolumnowy `UniformGrid` dla zatok napędów (`FloppyDriveControl` A:/B:, `HardDriveControl` C:/D:)**: zamiast wysokich, piętrowo ułożonych bloków tekstowych — zwarte kafelki `DriveTile` obok siebie, wyposażone w realistyczną czołówkę napędu ze szczeliną, pasek obecności nośnika (`HasMedia`), dwukolorową **lampkę aktywności `StatusLed`** (`Read` / `Write`), podpowiedź szczegółów, obsługę **Drag & Drop** oraz kompaktowy dolny wiersz `Zapis` + `Wysuń`.
    - **Przesuwalny `GridSplitter`** pomiędzy panelem bocznym a monitorem, pozwalający poszerzyć kolumnę sterowania bez sztywnego limitu.
 
-2. **[PcHardwareSection.xaml](file:///C:/Users/przem/source/wpf-app/src/Features/WpfApp.Module.Emulator/Sections/PcHardwareSection.xaml)**:
+2. **PcHardwareSection.xaml**:
    - **Zwięzłe podsumowanie sprzętu (`PcSummary`)**: zamiast rozbudowanego edytora upchniętego w wąski pasek, panel wyświetla przejrzystą kartę przeglądu: `PcSummary.Title`, listę kafelków kart (`Slot`, `Title`, `Details` z zasobami hex w czcionce monospace oraz zagnieżdżoną listę podpiętych urządzeń `Attachments`), wbudowane układy w `WrapPanel` (`Onboard`), podsumowanie przełączników (`Switches`), status gotowości (`Status`) oraz baner ostrzegawczy przy `HardwareChangePending` z bezpośrednim przyciskiem **`Reset teraz`**.
    - **Wyraźny podział**: szybka inspekcja bieżącego sprzętu na ekranie maszyny + głębokie projektowanie kart, zworek i gniazd otwierane przez `Konfiguruj…` w dedykowanym konfiguratorze.
 
-3. **[ConfigurationDesignerView.xaml](file:///C:/Users/przem/source/wpf-app/src/Features/WpfApp.Module.Emulator/ConfigurationDesigner/ConfigurationDesignerView.xaml) oraz [ConfigurationWindow.xaml](file:///C:/Users/przem/source/wpf-app/src/Features/WpfApp.Module.Emulator/ConfigurationDesigner/ConfigurationWindow.xaml)**:
+3. **ConfigurationDesignerView.xaml oraz ConfigurationWindow.xaml**:
    - **Wizualne kafelki gniazd (`SlotViewModel`) i układów płyty (`PlanarItemViewModel`)**: pokazują `OccupantCode` w monospace, `OccupantCaption`, `ResourceText`, zagnieżdżone złącza `AttachmentPointViewModel`, ikonę konfliktu zasobów **`⚠`** (`HasConflict`) oraz menu kontekstowe (`Ustawienia…`, `Usuń kartę z gniazda`).
 
 ### 2.2. Zasady adaptacji wzorców `wpf-app` do standardów `wpfApp4`
@@ -91,16 +91,16 @@ Nie kopiujemy kodu `wpf-app` 1:1 — adaptujemy ergonomię i układ, eliminując
 
 | Wzorzec z `wpf-app` | Jak adoptujemy go w `wpfApp4` | Dostosowanie do zasad `wpfApp4` |
 |---|---|---|
-| **Pasek górny + `Stan ▾` + single-slot `Start/Stop`** | Konsolidujemy prawą stronę nagłówka [RasterMachineView.xaml](file:///c:/Users/przem/source/wpfApp4/src/WpfApp4.Abstractions/Views/RasterMachineView.xaml): pojedynczy slot akcji głównej (`Power On` gdy wyłączony ↔ `Start/Pauza` + kompaktowe `Wyłącz` gdy włączony), `Reset`, menu **`Stan ▾`** (`QuickSave F5`, `QuickLoad F9`, `Zapisz stan…`, `Wczytaj stan…`), `PNG`, `WAV` i szuflada **`Obraz / CRT ▾`** | Zachowanie kompatybilności wszystkich 8 maszyn współdzielących `RasterMachineView`, zachowanie `KeyBinding F5/F9`, `emulator_control` oraz kluczowych `AutomationId` |
-| **Globalny `MessageBanner` pod paskiem** | Osadzenie gotowej kontrolki [InfoBanner.xaml](file:///c:/Users/przem/source/wpfApp4/src/WpfApp4.Abstractions/Controls/InfoBanner.xaml) bezpośrednio pod nagłówkiem (`Grid.Row="1"`) dla błędów uruchomienia/konfiguracji/stanu oraz w panelu PC dla `ResetPending` | Zero duplikacji kontrolek; pełne wsparcie Fluent `{DynamicResource ...}` i zachowanie `MachineStatusText` |
+| **Pasek górny + `Stan ▾` + single-slot `Start/Stop`** | Konsolidujemy prawą stronę nagłówka [RasterMachineView.xaml](../../../src/WpfApp4.Abstractions/Views/RasterMachineView.xaml): pojedynczy slot akcji głównej (`Power On` gdy wyłączony ↔ `Start/Pauza` + kompaktowe `Wyłącz` gdy włączony), `Reset`, menu **`Stan ▾`** (`QuickSave F5`, `QuickLoad F9`, `Zapisz stan…`, `Wczytaj stan…`), `PNG`, `WAV` i szuflada **`Obraz / CRT ▾`** | Zachowanie kompatybilności wszystkich 8 maszyn współdzielących `RasterMachineView`, zachowanie `KeyBinding F5/F9`, `emulator_control` oraz kluczowych `AutomationId` |
+| **Globalny `MessageBanner` pod paskiem** | Osadzenie gotowej kontrolki [InfoBanner.xaml](../../../src/WpfApp4.Abstractions/Controls/InfoBanner.xaml) bezpośrednio pod nagłówkiem (`Grid.Row="1"`) dla błędów uruchomienia/konfiguracji/stanu oraz w panelu PC dla `ResetPending` | Zero duplikacji kontrolek; pełne wsparcie Fluent `{DynamicResource ...}` i zachowanie `MachineStatusText` |
 | **Zwijane `Expander`y z `Section.Badge` / `Section.BadgeBrush`** | Właściwość dołączana (`SectionBadgeBehavior` / `SectionExpander` w `WpfApp4.Abstractions`) używana wewnątrz zakładek PC (`SPRZĘT PC`, `DYSKIETKI`, `DYSK TWARDY / CD-ROM`, `FOLDER HOSTA`, `MAGNETOFON`, `SIEĆ NE2000`, `COM1`, `LPT1`) | Pędzle wyłącznie przez `{DynamicResource ...}` (Light/Dark/System) zamiast statycznych zasobów; wszystkie etykiety w `Strings.resx` / `Strings.pl.resx` |
 | **2-kolumnowy `UniformGrid` z `DriveTile` i LED `Read`/`Write`** | Nowa lekka kontrolka `DriveTile` w `WpfApp4.Abstractions` dla stacji `A:`/`B:` oraz `C:`/`CD-ROM` (lub `C:`/`D:`) w `UniformGrid Columns="2"` + opcjonalny wariant magnetofonu | Zamiast 50 ms `DispatcherTimer` wewnątrz `DriveTile.cs` i `OpenFileDialog.ShowDialog()`, kafelek odświeża się przez wspólny `OnMachineTick()`, wywołuje **`FileDialogs.Show`**, a przyciski/checkboxy zachowują wszystkie dotychczasowe `Pc*AutomationId` |
 | **Karty podsumowania `PcSummary` + kafelki gniazd z `⚠` + `Konfiguruj…`** | W module PC: zwięzły `PcSummary` + szybka edycja inline zworek/kart przez wspólny `MachineConfigurationEditorViewModel` + przycisk **`Konfiguruj…`** (`PcOpenConfiguratorButton`) otwierający `WpfApp4.Modules.Configurator` na bieżącej instancji | Zero referencji projektu `Modules.Pc` → `Modules.Configurator`; źródłem prawdy pozostaje `IEmulatorConfigurationController` i `ConfigurationValidator` |
 
 ### 2.3. Wykorzystanie gotowych sygnałów aktywności napędów z rdzenia `wpfApp4`
-Ważne uproszczenie: emulacja PC w `wpfApp4` **już posiada** bezalokacyjne śledzenie aktywności napędów typu `DriveActivity` (`Idle`, `Read`, `Write` w [FloppyDrive.cs](file:///c:/Users/przem/source/wpfApp4/src/Emulation/WpfApp4.Emu.Devices.C64/Fdc/FloppyDrive.cs)):
-- Kontroler dyskietek [Fdc765.cs](file:///c:/Users/przem/source/wpfApp4/src/Emulation/WpfApp4.Emu.Machines.Pc/Fdc765.cs) udostępnia `GetActivity(int drive)` (uwzględniając zarówno transfer, jak i obroty silnika `_motors`).
-- Kontrolery dysków twardych [XtIdeController.cs](file:///c:/Users/przem/source/wpfApp4/src/Emulation/WpfApp4.Emu.Machines.Pc/XtIdeController.cs) i [Wd1003Controller.cs](file:///c:/Users/przem/source/wpfApp4/src/Emulation/WpfApp4.Emu.Machines.Pc/Wd1003Controller.cs) wystawiają `Drive.Activity` (`DriveActivity`).
+Ważne uproszczenie: emulacja PC w `wpfApp4` **już posiada** bezalokacyjne śledzenie aktywności napędów typu `DriveActivity` (`Idle`, `Read`, `Write` w [FloppyDrive.cs](../../../src/Emulation/WpfApp4.Emu.Devices.C64/Fdc/FloppyDrive.cs)):
+- Kontroler dyskietek [Fdc765.cs](../../../src/Emulation/WpfApp4.Emu.Devices.C64/Fdc/Fdc765.cs) udostępnia `GetActivity(int drive)` (uwzględniając zarówno transfer, jak i obroty silnika `_motors`).
+- Kontrolery dysków twardych [XtIdeController.cs](../../../src/Emulation/WpfApp4.Emu.Machines.Pc/XtIdeController.cs) i [Wd1003Controller.cs](../../../src/Emulation/WpfApp4.Emu.Machines.Pc/Wd1003Controller.cs) wystawiają `Drive.Activity` (`DriveActivity`).
 
 Wystarczy więc przekazać te wartości z `PcEmulatorSession` do `PcViewModel` w ramach różnicowego `OnMachineTick()` (ewentualnie częściej tylko przy zmianie stanu LED), bez tworzenia osobnych timerów i bez modyfikacji gorącej pętli CPU.
 
@@ -110,7 +110,7 @@ Wystarczy więc przekazać te wartości z `PcEmulatorSession` do `PcViewModel` w
 
 ### 3.1. Podział ról: ekran PC vs `ConfiguratorView` (bez duplikacji logiki)
 Aby uniknąć duplikacji logiki między modułem PC a stroną Konfiguratora (`WpfApp4.Modules.Configurator`):
-- **Pełny warsztat konfiguracyjny** pozostaje w [ConfiguratorView.xaml](file:///c:/Users/przem/source/wpfApp4/src/Modules/WpfApp4.Modules.Configurator/Views/ConfiguratorView.xaml): zarządzanie biblioteką profili użytkownika (`ConfigurationStore`), zapis/usuwanie presetów, import/eksport zewnętrznych plików `.json` oraz szeroki 3-kolumnowy widok dla wszystkich maszyn wspierających `IEmulatorConfigurationController`. W kolejnym kroku te same wzorce kafelków slotów z `ConfigurationDesignerView.xaml` (`Slot`, `Code`, `ResourcesText` hex, ikona `⚠`, wbudowane układy `Onboard`) mogą wzbogacić również widok Konfiguratora.
+- **Pełny warsztat konfiguracyjny** pozostaje w [ConfiguratorView.xaml](../../../src/Modules/WpfApp4.Modules.Configurator/Views/ConfiguratorView.xaml): zarządzanie biblioteką profili użytkownika (`ConfigurationStore`), zapis/usuwanie presetów, import/eksport zewnętrznych plików `.json` oraz szeroki 3-kolumnowy widok dla wszystkich maszyn wspierających `IEmulatorConfigurationController`. W kolejnym kroku te same wzorce kafelków slotów z `ConfigurationDesignerView.xaml` (`Slot`, `Code`, `ResourcesText` hex, ikona `⚠`, wbudowane układy `Onboard`) mogą wzbogacić również widok Konfiguratora.
 - **Ekran PC (`WpfApp4.Modules.Pc`)** łączy wzorzec czytelnego podsumowania **`PcSummary`** (znany z `PcHardwareSection.xaml`) z kompaktowym **edytorem w miejscu** w prawej kolumnie, korzystającym dokładnie z tej samej warstwy wspólnej (`IEmulatorConfigurationController`, `ConfigurationEdits` w `WpfApp4.Emu.Abstractions` oraz `ConfigurationWorkflow` w `WpfApp4.Abstractions`), oraz przyciskiem **`Konfiguruj…`** przechodzącym jednym kliknięciem do pełnego Konfiguratora dla bieżącej kopii maszyny (`pc`, `pc-2` itd.).
 - Moduł `WpfApp4.Modules.Pc` **nie otrzymuje** referencji projektu do `WpfApp4.Modules.Configurator` — wspólne modele podsumowania (`PcHardwareSummary` / `HardwareSummaryCard`) i edytora sprzętu (`MachineConfigurationEditorViewModel`) mieszkają w `WpfApp4.Abstractions`.
 
@@ -175,7 +175,7 @@ flowchart TD
 
 #### Przypięta strefa nad zakładkami (zawsze widoczna, gdy dotyczy)
 1. **Baner oczekujących zmian sprzętowych (`ResetPending == true`)**:
-   - Wykorzystuje [InfoBanner.xaml](file:///c:/Users/przem/source/wpfApp4/src/WpfApp4.Abstractions/Controls/InfoBanner.xaml) z `Severity="Warning"`, pokazujący komunikat o niezastosowanych zmianach względem `ActiveConfiguration`.
+   - Wykorzystuje [InfoBanner.xaml](../../../src/WpfApp4.Abstractions/Controls/InfoBanner.xaml) z `Severity="Warning"`, pokazujący komunikat o niezastosowanych zmianach względem `ActiveConfiguration`.
    - Przyciski akcji: **`Zastosuj (Reset)`** (`PcApplyConfigButton`, wywołuje `ConfigurationWorkflow.Apply`, jak przycisk `Reset teraz` w `PcHardwareSection.xaml`) oraz **`Cofnij`** (`PcRevertConfigButton`, wywołuje `ConfigurationWorkflow.Revert`).
    - Daje to użytkownikowi korzyść znaną z `ConfiguratorView`: można włożyć kilka kart, ustawić zworki i złącza, a następnie wykonać **jeden** kontrolowany reset maszyny.
 2. **Baner odmowy startu / zatrzymania CPU (`MachineNoteText` / `ConfigurationRefusal`)**:
@@ -231,16 +231,16 @@ Grupuje wszystkie interfejsy zewnętrzne, komunikację i multimedia w czytelnych
    - Rozbity, czytelny widok: Port/IRQ/MAC, aktywny backend (`net-none`) vs żądany (`net-hub` / `net-slirp`), liczniki `TX/RX` i `Dropped`, statystyki SLIRP (`Host`: otwarte TCP/UDP, bajty wysłane/odebrane, odmowy `HostNetworkGate`), oraz checkbox **`PcNetworkConsentCheckBox`** (`IsEnabled="{Binding CanAllowNetwork}"`).
    - *Wskazówka UX*: gdy `NetworkConsent == true` lub `Serial.NetworkConsentAllowed == true`, w nagłówku zakładki `Porty i I/O` warto wyświetlać subtelną plakietkę/ikonę aktywnego połączenia sieciowego.
 2. **`Expander` `PORT SZEREGOWY COM1` (`HasCom1 == true`, `Section.Badge`: urządzenie/mysz)**:
-   - Osadzona współdzielona kontrolka [SerialPortCard.xaml](file:///c:/Users/przem/source/wpfApp4/src/WpfApp4.Abstractions/Views/SerialPortCard.xaml) z `ReturnFocusBehavior.TargetAutomationId="MachineScreenBorder"`.
+   - Osadzona współdzielona kontrolka [SerialPortCard.xaml](../../../src/WpfApp4.Abstractions/Views/SerialPortCard.xaml) z `ReturnFocusBehavior.TargetAutomationId="MachineScreenBorder"`.
    - Czytelny `InfoBanner` / notka pomocnicza, gdy do COM1 przypięta jest mysz szeregowa (`HasSerialMouse == true`), ponieważ wtedy kabel RS-232 jest zastąpiony przez `MicrosoftSerialMouse`.
 3. **`Expander` `DRUKARKA LPT1` (`HasLptPrinter == true`, `Section.Badge`: profil + liczba bajtów / plik)**:
    - Po włączeniu w `PcViewModel` właściwości `PrinterPanel` (przez dedykowane `PcPrinterPanel`, zob. sekcja 3.4) i `Printout`, `PrinterCard` (profil `fx80`, liczba odebranych bajtów, Zapisz PNG, Nowa strona) wyświetla się w tej zakładce, a nad monitorem pojawia się `PrintoutTabStrip` (`Monitor` / `Wydruk`).
-   - Dodatkowo blok wyboru pliku wyjściowego drukarki (wzorowany na [KayproView.xaml](file:///c:/Users/przem/source/wpfApp4/src/Modules/WpfApp4.Modules.Kaypro/Views/KayproView.xaml): `ChoosePrinterFileCommand` / `DetachPrinterFileCommand` podpięte do `SetPrinterOutputFile`), którego brakowało w UI mimo obsługi w `PcViewModel`.
+   - Dodatkowo blok wyboru pliku wyjściowego drukarki (wzorowany na [KayproView.xaml](../../../src/Modules/WpfApp4.Modules.Kaypro/Views/KayproView.xaml): `ChoosePrinterFileCommand` / `DetachPrinterFileCommand` podpięte do `SetPrinterOutputFile`), którego brakowało w UI mimo obsługi w `PcViewModel`.
 4. **`Expander` `DŹWIĘK I KONTROLERY` (`Section.Badge`: podsumowanie audio/wejścia)**:
    - Zwarty panel podsumowania aktywnych urządzeń I/O (karta FM/DSP: AdLib / Sound Blaster, Covox, port gier `201h` dla joysticka, mysz szeregowa COM1 lub PS/2 IRQ 12) z linkiem „Zmień w Sprzęt i karty”, bez duplikowania przełączników z zakładki 1.
 
 ### 3.4. Uporządkowanie górnego paska i układu w `RasterMachineView.xaml` (bez psucia innych 7 maszyn)
-Ponieważ [RasterMachineView.xaml](file:///c:/Users/przem/source/wpfApp4/src/WpfApp4.Abstractions/Views/RasterMachineView.xaml) obsługuje także `Apple1`, `Console6502`, `Cpm`, `Pet`, `Plus4`, `Trs80` i `Vic20`:
+Ponieważ [RasterMachineView.xaml](../../../src/WpfApp4.Abstractions/Views/RasterMachineView.xaml) obsługuje także `Apple1`, `Console6502`, `Cpm`, `Pet`, `Plus4`, `Trs80` i `Vic20`:
 
 1. **Odchudzony pasek główny (1 linia) + menu `Stan ▾` + szuflada `Obraz / CRT ▾` (wzorzec `EmulatorTabView.xaml`)**:
    - **Zwarty transport główny (`Power` / `Start↔Pauza`)**:
@@ -264,10 +264,10 @@ Ponieważ [RasterMachineView.xaml](file:///c:/Users/przem/source/wpfApp4/src/Wpf
 
 ### 3.5. Spójna integracja z `WpfApp4.Modules.Configurator`
 1. **Współdzielona warstwa prezentacji konfiguracji w `WpfApp4.Abstractions`**:
-   - Wzorce z [ConfiguratorItems.cs](file:///c:/Users/przem/source/wpfApp4/src/Modules/WpfApp4.Modules.Configurator/ViewModels/ConfiguratorItems.cs) (`ConfigChoice`, `ConfigJumperViewModel`, `ConfigParameterViewModel`, `ConfigConnectorViewModel`, `ConfigSlotRowViewModel`, `ConfigPaletteItem`, `ConfigIssueItem`) oraz logika formatowania zasobów (`ResourcesText`, `SlotText`, `ReasonText`, budowa `Rows`/`Palette`/`Issues` z `ConfigurationCatalog` i `ConfigurationValidator`) są dziś prywatne w `WpfApp4.Modules.Configurator`.
+   - Wzorce z [ConfiguratorItems.cs](../../../src/Modules/WpfApp4.Modules.Configurator/ViewModels/ConfiguratorItems.cs) (`ConfigChoice`, `ConfigJumperViewModel`, `ConfigParameterViewModel`, `ConfigConnectorViewModel`, `ConfigSlotRowViewModel`, `ConfigPaletteItem`, `ConfigIssueItem`) oraz logika formatowania zasobów (`ResourcesText`, `SlotText`, `ReasonText`, budowa `Rows`/`Palette`/`Issues` z `ConfigurationCatalog` i `ConfigurationValidator`) są dziś prywatne w `WpfApp4.Modules.Configurator`.
    - Wydzielenie ich do współdzielonej klasy pomocniczej/komponentu `MachineConfigurationEditorViewModel` (plus lekkich modeli podsumowania `PcHardwareSummary` / `HardwareSummaryCard`) w `WpfApp4.Abstractions` sprawi, że **zarówno `ConfiguratorViewModel`, jak i `PcViewModel`** będą korzystać z jednego kodu budującego listę slotów, zworek, złączy, zasobów hex, znacznika konfliktu `HasConflict` i błędów walidatora.
 2. **Przejście z PC do Konfiguratora z preselekcją instancji**:
-   - Obecnie [ConfiguratorModule.cs](file:///c:/Users/przem/source/wpfApp4/src/Modules/WpfApp4.Modules.Configurator/ConfiguratorModule.cs) nawiguje do [HomeViewModel.cs](file:///c:/Users/przem/source/wpfApp4/src/Modules/WpfApp4.Modules.Home/ViewModels/HomeViewModel.cs) z parametrem `"configurator"`, a `ConfiguratorViewModel` wybiera domyślnie `list[0]`.
+   - Obecnie [ConfiguratorModule.cs](../../../src/Modules/WpfApp4.Modules.Configurator/ConfiguratorModule.cs) nawiguje do [HomeViewModel.cs](../../../src/Modules/WpfApp4.Modules.Home/ViewModels/HomeViewModel.cs) z parametrem `"configurator"`, a `ConfiguratorViewModel` wybiera domyślnie `list[0]`.
    - Jeśli w `HomeViewModel.OnNavigatedTo(object? parameter)` oprócz `string` obsłużymy rekord nawigacji `HomeTabNavigationRequest(string TabId, object? TabParameter)` (w `WpfApp4.Abstractions`), a `ConfiguratorViewModel` przyjmie `SelectedMachineKey`, to kliknięcie **`Konfiguruj…`** (`PcOpenConfiguratorButton`) z okna `pc-2` otworzy Konfigurator od razu na maszynie `pc-2`.
 
 ---
@@ -317,7 +317,7 @@ W `ConfiguratorViewModel.RebuildCore()` (`ConfiguratorViewModel.cs:629–665`) w
      - W `SerialPortCard.xaml`: wszystkie `Serial*AutomationId` pozostają bez zmian.
    - **Krytyczna uwaga dot. `WpfUiAutomationBridge.cs`**:
      - Analiza `WpfUiAutomationBridge.cs:844–930` pokazuje, że akcja `click` działa na `ButtonBase` (`Button`, `CheckBox`, `RadioButton`, `ToggleButton`), a **nie** przełącza bezpośrednio `TabItem` (`HeaderedContentControl`). Natomiast `select_item` działa na `Selector` (czyli `TabControl` — przez `itemIndex` 0/1/2!).
-     - **Rekomendacja projektowa**: albo wyposażyć `TabControl` w `AutomationProperties.AutomationId="PcSideTabControl"` (wtedy MCP używa `select_item` z `itemIndex`), albo zastosować pasek przełączania oparty na 3 `RadioButton` (identycznie jak [PrintoutTabStrip.xaml](file:///c:/Users/przem/source/wpfApp4/src/WpfApp4.Abstractions/Views/PrintoutTabStrip.xaml)) z `AutomationId`: `PcMediaTabButton`, `PcHardwareTabButton`, `PcPortsTabButton` sterującymi widocznością/zawartością sekcji. Zastosowanie `RadioButton` w stylu segmented-tabs (lub `TabControl` + dedykowane przyciski) sprawia, że **działa zarówno `click` w MCP, jak i klawiatura/mysz użytkownika**.
+     - **Rekomendacja projektowa**: albo wyposażyć `TabControl` w `AutomationProperties.AutomationId="PcSideTabControl"` (wtedy MCP używa `select_item` z `itemIndex`), albo zastosować pasek przełączania oparty na 3 `RadioButton` (identycznie jak [PrintoutTabStrip.xaml](../../../src/WpfApp4.Abstractions/Views/PrintoutTabStrip.xaml)) z `AutomationId`: `PcMediaTabButton`, `PcHardwareTabButton`, `PcPortsTabButton` sterującymi widocznością/zawartością sekcji. Zastosowanie `RadioButton` w stylu segmented-tabs (lub `TabControl` + dedykowane przyciski) sprawia, że **działa zarówno `click` w MCP, jak i klawiatura/mysz użytkownika**.
      - **Wirtualizacja zakładek i zwijanych sekcji w `ui_inspect_tree`**: elementy z nieaktywnej zakładki (np. `PcNetworkConsentCheckBox` na zakładce `Porty i I/O`), z zamkniętego `ContextMenu` (`Stan ▾`) lub ze zwiniętej szuflady `MachineDisplayToolbar` pojawiają się w drzewie wizualnym dopiero po przełączeniu zakładki / rozwinięciu paska. Natomiast narzędzia domenowe MCP (`emulator_control`, `emulator_media`, `machine_configure`) działają przez kontrakty na `PcViewModel` niezależnie od stanu zwinięcia UI.
 
 ---
@@ -370,7 +370,7 @@ W `ConfiguratorViewModel.RebuildCore()` (`ConfiguratorViewModel.cs:629–665`) w
 
 ### Etap 4: Lokalizacja (`Strings.resx` / `Strings.pl.resx`) i nawigacja
 > [!IMPORTANT]
-> Test `PcResourceTests.KeysUsedByCodeAndXaml_ExistInBothResx` w [PcViewModelTests.cs](file:///c:/Users/przem/source/wpfApp4/tests/Modules/WpfApp4.Modules.Pc.Tests/PcViewModelTests.cs) skanuje automatycznie wszystkie pliki `.cs` i `.xaml` w `src/Modules/WpfApp4.Modules.Pc` i wymaga obecności każdego klucza `Pc_*` w obu plikach zasobów.
+> Test `PcResourceTests.KeysUsedByCodeAndXaml_ExistInBothResx` w [PcViewModelTests.cs](../../../tests/Modules/WpfApp4.Modules.Pc.Tests/PcViewModelTests.cs) skanuje automatycznie wszystkie pliki `.cs` i `.xaml` w `src/Modules/WpfApp4.Modules.Pc` i wymaga obecności każdego klucza `Pc_*` w obu plikach zasobów.
 
 **Przykładowy zestaw nowych kluczy do dodania w `src/WpfApp4/Resources/Strings.resx` i `Strings.pl.resx`**:
 

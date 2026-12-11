@@ -46,6 +46,25 @@ Kolejność to ocena na podstawie rozmiaru kodu i brakujących zależności; po 
 Nie planujemy: zdalnego sterowania HTTP (zastępuje je MCP aplikacji), osobnych hostów `Emulator`/`Tools`,
 zakładki „Start” (szablon). Demonstracje framebuffera i odtwarzacz muzyki porównuje audyt w T00.
 
+## Notatki z rozpoznania i wykonania
+
+Pliki poniżej zapisują ustalenia i stan z określonego momentu. Checklisty w `tasks/` pozostają źródłem prawdy o postępie procesu; dokumenty funkcji w `emulation/` pozostają źródłem prawdy o bieżącym zachowaniu produktu.
+
+| Etap | Notatka |
+|---|---|
+| T00 | [Punkt odniesienia i audyt różnic](audit-t00.md) |
+| T11 | [Rdzeń PC XT](t11-core.md) |
+| T12 | [Karty i porty PC XT](t12-cards.md) |
+| T13 | [Rozpoznanie demonstracji układów](t13-chipdemos.md) |
+| T14 | [Rdzeń PC/AT](t14-core.md) |
+| T15 | [Rozpoznanie PS/2](t15-ps2.md) |
+| T16 | [Rozpoznanie PC 386, sieci i CD-ROM](t16-pc386.md) |
+| T17 | [Rozpoznanie Konfiguratora](t17-configurator.md) |
+| T18 | [Odtwarzacz muzyki](t18-music.md) |
+| T19 | [Tester AdLib](t19-adlib.md) |
+| T20 | [Przeglądarka nośników](t20-media.md) |
+| T21 | [Peryferia C64](t21-c64.md) |
+
 ## Zasady, żeby nie popsuć aplikacji
 
 1. **Nie nadpisuj istniejącego kodu wersją z `wpf-app`.** wpfApp4 poszedł dalej (Z80, Atari, CPC, Kaypro, MSX).

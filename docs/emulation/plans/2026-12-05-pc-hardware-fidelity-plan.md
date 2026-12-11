@@ -6,12 +6,12 @@ Dokument zbiera konkretne zmiany potrzebne do osiągnięcia pełnej zgodności z
 
 ## 1. Zworki kart rozszerzeń (usunięcie luki `PcMappingGaps.Jumpers`)
 
-Obecnie [PcHardwareMapper.cs](../../src/Emulation/WpfApp4.Emu.Machines.Pc.Mapping/PcHardwareMapper.cs) przekazuje do sprzętu wyłącznie:
+Obecnie [PcHardwareMapper.cs](../../../src/Emulation/WpfApp4.Emu.Machines.Pc.Mapping/PcHardwareMapper.cs) przekazuje do sprzętu wyłącznie:
 - `Hdc` (`XT-IDE`): zworka `rom` (`0xC8000`–`0xE0000`) → `XtIdeRomAddress`,
 - `Ne2000` (tylko `80386`): zworki `port` (`300h`–`360h`) i `irq` (`3/9/10/11/12`) → `Pc386Hardware.Network`,
 - `SoundBlaster` (tylko `AT` i `80386`): zworki `port` (`220h`/`240h`), `irq` (`2/3/5/7`), `dma` (`0/1/3`) → `SoundBlasterJumpers`.
 
-Pozostałe zworki z [PcCards.cs](../../src/Emulation/WpfApp4.Emu.Machines.Pc.Configuration/PcCards.cs) są ignorowane w warstwie wykonawczej i zgłaszają lukę `jumpers`:
+Pozostałe zworki z [PcCards.cs](../../../src/Emulation/WpfApp4.Emu.Machines.Pc.Configuration/PcCards.cs) są ignorowane w warstwie wykonawczej i zgłaszają lukę `jumpers`:
 
 1. **`SoundBlaster` na płytach XT (`ibm-pc-5150`, `ibm-pc-5160`)** — **[ZAIMPLEMENTOWANO]**
    - Dodano `SoundBlasterConfig? SoundBlasterJumpers` do `PcHardware`, przekazano zworki do `PcBus` w `PcMachine` i zmapowano w `PcHardwareMapper.ToXt(...)`.
@@ -28,7 +28,7 @@ Pozostałe zworki z [PcCards.cs](../../src/Emulation/WpfApp4.Emu.Machines.Pc.Con
 
 ## 2. Domyślna konfiguracja i profile modułu PC
 
-Obecnie w [PcModuleConfigurations.cs](../../src/Emulation/WpfApp4.Emu.Machines.Pc.Mapping/PcModuleConfigurations.cs) domyślny profil startowy (`DefaultId = "pc5150-cga"`) oraz pozostałe 12 profili podstawowych powstają przez `Strip(...)`, który usuwa `MultiIo` (`COM`/`LPT`/port gier), `Hdc` (`XT-IDE`), `Coprocessor`, `Cassette` i `ExactTiming`.
+Obecnie w [PcModuleConfigurations.cs](../../../src/Emulation/WpfApp4.Emu.Machines.Pc.Mapping/PcModuleConfigurations.cs) domyślny profil startowy (`DefaultId = "pc5150-cga"`) oraz pozostałe 12 profili podstawowych powstają przez `Strip(...)`, który usuwa `MultiIo` (`COM`/`LPT`/port gier), `Hdc` (`XT-IDE`), `Coprocessor`, `Cassette` i `ExactTiming`.
 
 1. **Wyrównanie domyślnej konfiguracji z fizycznym sprzętem**
    - Zdecydować i ustawić jako domyślną pełną konfigurację odpowiadającą fizycznemu zestawowi (np. pełny preset `ibm-pc-5150` z `Presets/ibm-pc-5150.json` zamiast okrojonego `pc5150-cga`, lub zachowanie `pc5150-cga` z pełnym wyposażeniem bazowym płyty).
@@ -45,7 +45,7 @@ Obecnie w [PcModuleConfigurations.cs](../../src/Emulation/WpfApp4.Emu.Machines.P
    - Dodano `Ne2000Config? Network` do `PcAtHardware`, przekazano do `AtBus` w `PcAtMachine.Create`, zdjęto ograniczenie `PcMappingGaps.Network` dla 80286 w `PcHardwareMapper` oraz odblokowano `HasNetwork` / `DescribeNetwork` dla `IsAt` w `PcEmulatorSession`.
 
 2. **ATAPI CD-ROM — brakujące funkcje sprzętu**
-   - Dodać obsługę trybu DMA w `AtapiCdController` (obecnie `PACKET` z bitem DMA kończy się `ABRT`), wielosesyjnych obrazów oraz ścieżek audio CD (zgodnie z [atapi-cdrom.md](atapi-cdrom.md)).
+   - Dodać obsługę trybu DMA w `AtapiCdController` (obecnie `PACKET` z bitem DMA kończy się `ABRT`), wielosesyjnych obrazów oraz ścieżek audio CD (zgodnie z [atapi-cdrom.md](../atapi-cdrom.md)).
 
 3. **Kontroler XT (`hdc`) i napędy na płytach 286/386**
    - Sprawdzić i domknąć zachowanie bootowania z dysku twardego WD1003 (`ata0`) na `generic-pc-386` z BIOS-em Bochs oraz obsługę `hdd-folder` w spójny sposób na XT i AT/386.
@@ -54,7 +54,7 @@ Obecnie w [PcModuleConfigurations.cs](../../src/Emulation/WpfApp4.Emu.Machines.P
 
 ## 4. Zgodność specyficzna dla rodzin IBM PS/2, wideo i zapisu stanu
 
-Szczegóły ograniczeń opisane są w [machine-capabilities-checklist.json](machine-capabilities-checklist.json) oraz [pc-ps2-mca.md](pc-ps2-mca.md) / [pc-mcga.md](pc-mcga.md) / [pc-vga.md](pc-vga.md):
+Szczegóły ograniczeń opisane są w [machine-capabilities-checklist.json](../machine-capabilities-checklist.json) oraz [pc-ps2-mca.md](../pc-ps2-mca.md) / [pc-mcga.md](../pc-mcga.md) / [pc-vga.md](../pc-vga.md):
 
 1. **IBM PS/2 (modele 25, 30, 30-286, 50, 60)**
    - Własne identyfikatory modelu/podmodelu (`FAh`/`FCh`) i obsługa `INT 15h` zależne od obecności oryginalnych BIOS-ów PS/2 (obecnie fallback na GLaBIOS XT / BIOS AT 5170).

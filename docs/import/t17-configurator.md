@@ -5,7 +5,7 @@ Punkty w `docs/import/tasks/t17-configurator.md` nie są odhaczone (robi je uży
 
 Najważniejsze w czterech zdaniach:
 
-1. Cała warstwa "dane i reguły" jest już w wpfApp4 (kontrakty, walidator, plik, katalog płyt/kart/załączników, 18 presetów). Zrobiono ją w T12 według `docs/emulation/card-resource-layer-design.md` (kroki K1-K3).
+1. Cała warstwa "dane i reguły" jest już w wpfApp4 (kontrakty, walidator, plik, katalog płyt/kart/załączników, 18 presetów). Zrobiono ją w T12 według [specyfikacji warstwy kart](../emulation/specs/2026-12-02-card-resource-layer-design.md) (kroki K1-K3).
 2. Brakuje trzech rzeczy: (a) **mapper** konfiguracja → sprzęt maszyny i podpięcie go do modułu PC, (b) **zapis i MCP** (kroki K4-K6 tamtego projektu: kontrakt kontrolera, pole w ustawieniach kopii, narzędzie `machine_configure`), (c) **okno projektanta** (WPF).
 3. Moduł PC buduje dziś maszynę z `PcProfiles` (model + karta graficzna), a nie z konfiguracji. Żeby PS/2 25/30/30-286/50/60 i MCGA (T15) działały jako konfiguracje płyt, moduł musi umieć zbudować maszynę z `MachineConfiguration`. To najtrudniejszy kawałek T17, a nie okno.
 4. Źródło (`wpf-app`) nie ma żadnej obsługi MCP dla konfiguracji. MCP trzeba zaprojektować po naszej stronie (jest już opisane w §5 projektu kart).
@@ -145,7 +145,7 @@ Kolejność wynika z tego, co blokuje T15. Każdy etap to osobny commit z zielon
 ### Etap E: zamknięcie (T17.08–T17.10)
 
 - W działającej aplikacji przez MCP: `machine_configure get` na świeżej kopii PC, włożenie karty z konfliktem (`issues`), poprawa zworki, `apply` (reset), boot, zrzut ekranu; regresja pozostałych modułów (`app_get_state`, `logs_read`). Plik z `..\` w `image` musi być odrzucony.
-- Aktualizacja `docs/architecture.md`, `docs/emulation/card-resource-layer-design.md` (status K4-K6), `machine-capabilities-checklist.json` i `machines-roadmap.md` (przez `scripts/emulation-checklist.ps1`; tylko to, co potwierdzone w kodzie), `AGENTS.md` (`machine_configure`). Osobny commit tylko z T17.
+- Aktualizacja `docs/architecture.md`, [specyfikacji warstwy kart](../emulation/specs/2026-12-02-card-resource-layer-design.md) (status K4-K6), `machine-capabilities-checklist.json` i `machines-roadmap.md` (przez `scripts/emulation-checklist.ps1`; tylko to, co potwierdzone w kodzie), `AGENTS.md` (`machine_configure`). Osobny commit tylko z T17.
 
 ### Ryzyka
 
@@ -195,7 +195,7 @@ Nie zrobione: rejestracja `ConfigurationStore` w DI (czeka na moduł PC, etap B/
 - Moduł PC buduje dziś z `PcProfiles`; PS/2 jako konfiguracje wymagają mappera i dodatków T15 (zegar 8/10 MHz, kontroler 720 KB, MCGA), nie okna.
 - Zasada nadrzędna: nie nadpisywać czterech plików konfiguracji w Abstractions (różnią się od źródła); mapper przepisać, nie kopiować.
 - Bezpieczeństwo: pliki traktować jako niezaufane (limity przed odczytem, zakaz ścieżek bezwzględnych i `..`, brak `hdd-folder`, sieć tylko za zgodą użytkownika).
-- Źródło nie ma MCP dla konfiguracji; kontrakt i narzędzie (`machine_configure`) wg `card-resource-layer-design.md` §4-§6.
+- Źródło nie ma MCP dla konfiguracji; kontrakt i narzędzie (`machine_configure`) opisuje [specyfikacja warstwy kart](../emulation/specs/2026-12-02-card-resource-layer-design.md), §4–§6.
 - Kolejność: A (zapis, kontrakt) → B (mapper, moduł PC) → C (MCP) → D (okno) → E (zamknięcie).
 - Ryzyka: rozmiar okna (ok. 2,6 tys. l.), gorąca ścieżka `PcBus`, zgodność wsteczna ustawień, brak BIOS-u PS/2.
 - Do decyzji: pytania 1-5 w §6.

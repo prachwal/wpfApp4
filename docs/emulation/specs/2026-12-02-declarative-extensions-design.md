@@ -389,7 +389,7 @@ Na koniec `pwsh -File scripts/emulation-checklist.ps1 validate`. Filtr: `Emulati
 zmianą i po niej jest identyczna (porównanie `Get-ChildItem -Recurse | Select Name`), a `EmulationChecklistTests`
 są zielone. Wycofanie: revert jednego pliku.
 
-**Warstwa kart PC (osobny projekt: [card-resource-layer-design.md](card-resource-layer-design.md)).** Zmienia
+**Warstwa kart PC (osobny projekt: [card-resource-layer-design.md](2026-12-02-card-resource-layer-design.md)).** Zmienia
 kolejność tylko tak: jej zadania K1-K4 (kontrakty, katalog PC, plik, zapis kopii; bez CPU x86 i ROM-ów) nie zależą od
 zadań 5-12 i mogą iść równolegle. K5 (most do `ExpansionSet`: `ExpansionScope.Configuration`, `ExpansionBus.Isa/Mca`,
 addytywnie) wymaga zadania 5, a K6 (`machine_configure`) wymaga K5. Zadania 6-10 i 12 bez zmian. Zadanie 11 dopisuje

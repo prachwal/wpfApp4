@@ -19,16 +19,18 @@ Pominięte sekcje nie trzeba dodawać na siłę. W dokumentach planistycznych za
 
 - Pisz po polsku, gdy odbiorcą jest zespół projektu; nazwy API, narzędzi MCP i identyfikatory pozostaw w oryginalnej pisowni.
 - Nazwy plików zapisuj małymi literami, w `kebab-case`; standardowy wyjątek to `README.md`. Datę `YYYY-MM-DD-` dodawaj do planu lub specyfikacji, gdy jest dokumentem konkretnej inicjatywy.
+- Katalog tematyczny może mieć własny `README.md` jako indeks. Nie twórz drugiej kopii głównego indeksu ani aliasu dokumentu; jeśli stary odnośnik trzeba zachować, strona ma jedynie przekierować do źródła nadrzędnego.
 - Rozróżniaj stan zaimplementowany od planowanego. Nie oznaczaj funkcji jako gotowej bez wskazania kodu lub testu.
 - Używaj linków względnych i aktualizuj je przy przenoszeniu pliku.
 - Dla faktów szybko zmieniających się wskaż plik kodu lub kontrakt będący źródłem prawdy.
-- Plany i specyfikacje trzymaj w katalogach `plans/` i `specs/`; dokumenty opisujące aktualnie działającą funkcję trzymaj w katalogu tematycznym.
+- Plany i specyfikacje trzymaj odpowiednio w `plans/` i `specs/` pod właściwym obszarem; dokumenty opisujące aktualnie działającą funkcję trzymaj w katalogu tematycznym.
+- Każdy fakt i temat powinien mieć jeden dokument nadrzędny. Inne dokumenty podają krótkie podsumowanie potrzebne w ich kontekście i linkują do źródła; nie kopiują jego tabel, instrukcji ani pełnego opisu.
 
 ## Utrzymanie dokumentacji
 
 1. Zmiana funkcji wymaga aktualizacji jej dokumentu w tym samym PR co kod. Zaktualizuj opis, ograniczenia i instrukcję MCP, jeśli zmieniają się zachowanie, zgoda użytkownika lub dostępne akcje.
 2. Zmiana architektury aktualizuje `architecture.md`; zmiana maszyny aktualizuje checklistę możliwości i roadmapę zgodnie z `AGENTS.md`.
-3. Każdy nowy dokument dodaj do odpowiedniej sekcji w `docs/README.md`. Przed przenosinami wyszukaj odnośniki do starej ścieżki, zaktualizuj je i uruchom walidator.
+3. Każdy nowy dokument dodaj do indeksu najbliższego obszaru i do `docs/README.md`, jeśli jest punktem wejścia dla całego projektu. Przed przenosinami wyszukaj odnośniki do starej ścieżki, zaktualizuj je i uruchom walidator.
 4. Plany mają krótki status i datę aktualizacji. Po wdrożeniu oznacz plan jako zakończony i dodaj odnośnik do dokumentacji działającej funkcji; plan zastąpiony oznacz jako archiwalny.
 5. Dokumenty obowiązujące nie dostają daty ważności bez potrzeby. Weryfikuj opis względem kodu, kontraktu lub testu przy każdej zmianie, zamiast utrzymywać kopię szczegółów implementacyjnych.
 6. Macierz MCP aktualizuje się w tym samym PR, gdy zmienia się nazwa narzędzia, schemat, zakres sterowania lub obserwowalność. Pokrycie oznacza narzędzie dostępne w `tools/list`, nie sam handler `tools/call`.

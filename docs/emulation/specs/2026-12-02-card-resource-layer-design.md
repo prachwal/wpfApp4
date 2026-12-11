@@ -1,7 +1,7 @@
 # Warstwa kart i zasobów (PC/ISA/MCA) — projekt
 
 Status: **projekt, nic nie zaimplementowano**. Dotyczy importu T10-T17 (`docs/import/tasks/t1*.md`) i integracji z
-`ExpansionSet` (`declarative-extensions-design.md`). Numery linii sprawdzone na `a968680` i drzewie roboczym z pilotem
+`ExpansionSet` ([deklaratywne rozszerzenia](2026-12-02-declarative-extensions-design.md)). Numery linii sprawdzone na `a968680` i drzewie roboczym z pilotem
 MSX. Ścieżki `wpf-app` są względne wobec `..\wpf-app` (repozytorium referencyjne, tylko do odczytu).
 
 ## 1. Decyzja: model kart = istniejące kontrakty `Configuration/Machines`, `ExpansionSet` = cienki widok obecności
@@ -429,7 +429,7 @@ sekcji `board` w 9 plikach `wpf-app/machines/pc/*/machine.json`), `PcCatalogs.cs
 `McpServerTests|ConfigurationPayload`. Weryfikacja w działającej aplikacji przyjdzie dopiero z modułem T11.
 
 **K7. Dokumentacja** (bez kodu). `AGENTS.md`: `machine_configure` na liście narzędzi. Akapit w
-`docs/emulation/machines-roadmap.md`. W `declarative-extensions-design.md` decyzja 3 oznaczona jako rozstrzygnięta.
+`docs/emulation/machines-roadmap.md`. W [projekcie deklaratywnych rozszerzeń](2026-12-02-declarative-extensions-design.md) decyzja 3 oznaczona jako rozstrzygnięta.
 
 **Później, jawnie poza tym planem** (konsumenci warstwy): T10 (CPU 8086/8087), T11 (rdzeń XT: moduł implementuje
 `IEmulatorConfigurationController`, mapper przepisany na pętlę, fabryki per karta z testem
