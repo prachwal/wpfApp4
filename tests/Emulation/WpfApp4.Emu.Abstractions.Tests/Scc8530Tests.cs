@@ -19,7 +19,7 @@ public sealed class Scc8530Tests
 
         Assert.True(scc.Irq);
         Assert.Equal(0x08, ReadRegister(scc, 0, 0) & 0x08);
-        Assert.Equal(0x08, ReadRegister(scc, 1, 3) & 0x08);
+        Assert.Equal(0x08, ReadRegister(scc, 0, 3) & 0x08);
     }
 
     [Fact]
@@ -57,7 +57,7 @@ public sealed class Scc8530Tests
 
         Assert.False(scc.Irq);
         Assert.Equal(0x08, ReadRegister(scc, 0, 0) & 0x08);
-        Assert.Equal(0, ReadRegister(scc, 1, 3) & 0x08);
+        Assert.Equal(0, ReadRegister(scc, 0, 3) & 0x08);
     }
 
     [Fact]
@@ -89,7 +89,7 @@ public sealed class Scc8530Tests
         scc.WriteData(0, 0x50);
         scc.Receive(1, 0x41);
 
-        Assert.Equal(0x14, ReadRegister(scc, 1, 3) & 0x14); // A TX and B RX.
+        Assert.Equal(0x14, ReadRegister(scc, 0, 3) & 0x14); // A TX and B RX (RR3 is read on channel A).
         Assert.True(scc.Irq);
     }
 
@@ -105,7 +105,7 @@ public sealed class Scc8530Tests
         restored.Restore(snapshot);
         restored.WriteControl(0, 0x08); // Completes the saved WR9 write.
         Assert.True(restored.Irq);
-        Assert.Equal(0x08, ReadRegister(restored, 1, 3) & 0x08);
+        Assert.Equal(0x08, ReadRegister(restored, 0, 3) & 0x08);
 
         WriteRegister(restored, 1, 3, 0x01);
         restored.Receive(1, 0x41);
@@ -115,7 +115,7 @@ public sealed class Scc8530Tests
     }
 
     [Fact]
-    public void CanReceiveTracksEnableAndReceiveBufferAvailability()
+    public void CanReceiveTracksEnableAndTheThreeCharacterFifo()
     {
         Scc8530 scc = new();
         Assert.False(scc.CanReceive(0));
@@ -123,10 +123,180 @@ public sealed class Scc8530Tests
         WriteRegister(scc, 0, 3, 0x01);
         Assert.True(scc.CanReceive(0));
 
-        scc.Receive(0, 0x41);
-        Assert.False(scc.CanReceive(0));
-        Assert.Equal(0x41, scc.ReadData(0));
+        scc.Receive(0, 0x41); scc.Receive(0, 0x42);
         Assert.True(scc.CanReceive(0));
+        scc.Receive(0, 0x43);
+        Assert.False(scc.CanReceive(0));
+        Assert.Equal(0x41, scc.ReadData(0)); // first in, first out
+        Assert.True(scc.CanReceive(0));
+        Assert.Equal(0x42, scc.ReadData(0));
+        Assert.Equal(0x43, scc.ReadData(0));
+        Assert.Equal(0, ReadRegister(scc, 0, 0) & 0x01);
+    }
+
+    [Fact]
+    public void Wr0CommandsAreDecodedFromBitsFiveToThreeAndOnlyPointHighReachesRegistersEightToFifteen()
+    {
+        Scc8530 scc = CreateDcdInterruptScc();
+        WriteRegister(scc, 0, 1, 0x03); // external and transmit interrupts
+        WriteRegister(scc, 0, 5, 0x08);
+        scc.WriteData(0, 0x55);
+        Assert.Equal(0x10, ReadRegister(scc, 0, 3) & 0x10); // Tx pending
+
+        scc.WriteControl(0, 0x28); // command 101: reset Tx interrupt pending, no register pointer
+        Assert.Equal(0, ReadRegister(scc, 0, 3) & 0x10);
+        WriteRegister(scc, 0, 12, 0x5A); // a pointer left over from 0x28 would have swallowed the register number
+        Assert.Equal(0x5A, ReadRegister(scc, 0, 12));
+
+        scc.WriteControl(0, 0x38); // command 111: reset highest IUS, no register pointer
+        scc.WriteControl(0, 0x0C); // point high + 4: WR12
+        scc.WriteControl(0, 0x34);
+        Assert.Equal(0x34, ReadRegister(scc, 0, 0x0C));
+    }
+
+    [Fact]
+    public void RegisterImagesFollowTheNmosPart()
+    {
+        Scc8530 scc = new();
+        WriteRegister(scc, 0, 12, 0x12); WriteRegister(scc, 0, 13, 0x34); WriteRegister(scc, 0, 15, 0xFF);
+        Assert.Equal(0x12, ReadRegister(scc, 0, 12));
+        Assert.Equal(0x34, ReadRegister(scc, 0, 13));
+        Assert.Equal(0x34, ReadRegister(scc, 0, 9)); // RR9 = RR13
+        Assert.Equal(0xFA, ReadRegister(scc, 0, 15)); // RR15 = WR15 without the two unused bits
+        Assert.Equal(0xFA, ReadRegister(scc, 0, 11));
+        Assert.Equal(ReadRegister(scc, 0, 0), ReadRegister(scc, 0, 4)); // RR4 = RR0
+        Assert.Equal(ReadRegister(scc, 0, 1), ReadRegister(scc, 0, 5)); // RR5 = RR1
+        Assert.Equal(0, ReadRegister(scc, 1, 3)); // RR3 exists on channel A only
+        WriteRegister(scc, 1, 3, 0x01);
+        scc.Receive(1, 0x77);
+        Assert.Equal(0x77, ReadRegister(scc, 1, 8)); // RR8 = receive data
+        WriteRegister(scc, 1, 2, 0x40); // one WR2 for both channels
+        Assert.Equal(0x40, ReadRegister(scc, 0, 2));
+    }
+
+    [Fact]
+    public void ReceiveInterruptModesOverrunAndErrorReset()
+    {
+        Scc8530 scc = new();
+        WriteRegister(scc, 0, 9, 0x08); WriteRegister(scc, 0, 3, 0x01);
+        WriteRegister(scc, 0, 1, 0x08); // mode 01: interrupt on the first character only
+        scc.Receive(0, 1);
+        Assert.True(scc.Irq);
+        Assert.Equal(1, scc.ReadData(0));
+        Assert.False(scc.Irq);
+        scc.Receive(0, 2);
+        Assert.False(scc.Irq); // not armed again
+        Assert.Equal(2, scc.ReadData(0));
+        scc.WriteControl(0, 0x20); // command 100: enable interrupt on next character
+        scc.Receive(0, 3);
+        Assert.True(scc.Irq);
+        scc.ReadData(0);
+
+        WriteRegister(scc, 0, 1, 0x10); // mode 10: every character, the interrupt stays while characters wait
+        scc.Receive(0, 4); scc.Receive(0, 5);
+        scc.ReadData(0);
+        Assert.True(scc.Irq);
+        scc.ReadData(0);
+        Assert.False(scc.Irq);
+
+        scc.Receive(0, 6); scc.Receive(0, 7); scc.Receive(0, 8); scc.Receive(0, 9); // the fourth replaces the last, overrun
+        Assert.Equal(0x20, ReadRegister(scc, 0, 1) & 0x20);
+        Assert.Equal(6, scc.ReadData(0)); Assert.Equal(7, scc.ReadData(0)); Assert.Equal(9, scc.ReadData(0));
+        scc.WriteControl(0, 0x30); // command 110: error reset
+        Assert.Equal(0, ReadRegister(scc, 0, 1) & 0x20);
+        Assert.False(scc.Irq);
+    }
+
+    [Fact]
+    public void TransmitterWithClocksTakesCharacterTimeAndDoubleBuffers()
+    {
+        Scc8530 scc = new();
+        scc.SetClocks(7_833_600, 3_672_000);
+        List<byte> sent = [];
+        scc.Transmitted += (_, value) => sent.Add(value);
+        WriteRegister(scc, 0, 4, 0x44); // x16, 1 stop bit
+        WriteRegister(scc, 0, 11, 0x50); // clocks from the baud rate generator
+        WriteRegister(scc, 0, 12, 10); WriteRegister(scc, 0, 13, 0);
+        WriteRegister(scc, 0, 14, 0x01); // generator on
+        WriteRegister(scc, 0, 5, 0x68); // 8 bits, transmitter on
+        // 10 bits x 16 x 2 x (10 + 2) x 7.8336 / 3.672 CPU cycles per SCC clock = 8192 cycles
+
+        scc.WriteData(0, 0x41);
+        Assert.Equal(0x04, ReadRegister(scc, 0, 0) & 0x04); // moved to the shift register: buffer empty again
+        Assert.Equal(0, ReadRegister(scc, 0, 1) & 0x01); // not all sent
+        scc.WriteData(0, 0x42);
+        Assert.Equal(0, ReadRegister(scc, 0, 0) & 0x04); // second character waits in the buffer
+        Assert.Empty(sent);
+
+        scc.Advance(8000);
+        Assert.Empty(sent);
+        scc.Advance(200);
+        Assert.Equal([(byte)0x41], sent);
+        Assert.Equal(0x04, ReadRegister(scc, 0, 0) & 0x04); // the buffer moved on
+        scc.Advance(8192);
+        Assert.Equal([(byte)0x41, (byte)0x42], sent);
+        Assert.Equal(0x01, ReadRegister(scc, 0, 1) & 0x01); // all sent
+    }
+
+    [Fact]
+    public void LocalLoopbackFeedsTheReceiverAndAutoEchoRepeatsReceivedCharacters()
+    {
+        Scc8530 scc = new();
+        List<byte> sent = [];
+        scc.Transmitted += (_, value) => sent.Add(value);
+        WriteRegister(scc, 0, 3, 0x01); WriteRegister(scc, 0, 5, 0x08);
+        WriteRegister(scc, 0, 14, 0x10); // local loopback
+        scc.WriteData(0, 0x5A);
+        Assert.Empty(sent); // TxD stays marking
+        Assert.Equal(0x5A, scc.ReadData(0));
+
+        WriteRegister(scc, 0, 14, 0x08); // auto echo
+        scc.Receive(0, 0x33);
+        Assert.Equal([(byte)0x33], sent);
+    }
+
+    [Fact]
+    public void Wr9ResetsChannelsAndKeepsOnlyMieStatusAndDlc()
+    {
+        Scc8530 scc = new();
+        WriteRegister(scc, 0, 1, 0x1F); WriteRegister(scc, 1, 1, 0x1F);
+        WriteRegister(scc, 0, 9, 0x80); // reset channel A
+        Assert.Equal(0x00, ReadRegister(scc, 0, 12));
+        scc.Receive(0, 1); // receiver is off after the reset
+        Assert.Equal(0, ReadRegister(scc, 0, 0) & 0x01);
+
+        WriteRegister(scc, 1, 12, 0x77);
+        WriteRegister(scc, 0, 9, 0xC8); // hardware reset with MIE
+        Assert.Equal(0x00, ReadRegister(scc, 1, 12));
+        WriteRegister(scc, 0, 15, 0x08);
+        scc.SetDcd(0, true);
+        Assert.False(scc.Irq); // WR1 was cleared, so the external interrupt is not enabled
+        WriteRegister(scc, 0, 1, 0x01);
+        Assert.True(scc.Irq); // MIE survived the reset
+    }
+
+    [Fact]
+    public void FifoAndShifterSurviveASnapshot()
+    {
+        Scc8530 scc = new();
+        scc.SetClocks(7_833_600, 3_672_000);
+        WriteRegister(scc, 0, 3, 0x01); WriteRegister(scc, 0, 4, 0x44); WriteRegister(scc, 0, 11, 0x50);
+        WriteRegister(scc, 0, 12, 10); WriteRegister(scc, 0, 14, 0x01); WriteRegister(scc, 0, 5, 0x68);
+        scc.Receive(0, 0x11); scc.Receive(0, 0x22);
+        scc.WriteData(0, 0x99);
+        scc.Advance(1000);
+
+        Scc8530 restored = new();
+        restored.SetClocks(7_833_600, 3_672_000);
+        List<byte> sent = [];
+        restored.Transmitted += (_, value) => sent.Add(value);
+        restored.Restore(scc.Capture());
+        Assert.Equal(0x11, restored.ReadData(0));
+        Assert.Equal(0x22, restored.ReadData(0));
+        restored.Advance(7000);
+        Assert.Empty(sent);
+        restored.Advance(300);
+        Assert.Equal([(byte)0x99], sent);
     }
 
     private static Scc8530 CreateDcdInterruptScc()

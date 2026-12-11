@@ -94,11 +94,18 @@ public sealed class MacintoshModuleTests
         WriteRegister(scc, 0, 3, 0x01);
         factory.Peripheral!.QueueInput((byte)'B', (byte)'C');
         Assert.False(session.StepFrame());
-        Assert.False(scc.CanReceive(0)); // The queued byte was delivered at the frame boundary.
+        Assert.True(scc.CanReceive(0)); // Both queued bytes were delivered at the frame boundary: the receive FIFO holds three characters.
         Assert.Equal((byte)'B', session.Machine.Bus.Read(MacintoshBus.SccReadBase + 6));
-        Assert.True(scc.CanReceive(0));
-        Assert.False(session.StepFrame());
         Assert.Equal((byte)'C', session.Machine.Bus.Read(MacintoshBus.SccReadBase + 6));
+
+        factory.Peripheral!.QueueInput((byte)'1', (byte)'2', (byte)'3', (byte)'4');
+        Assert.False(session.StepFrame());
+        Assert.False(scc.CanReceive(0)); // Three fit in the FIFO; the fourth waits in the panel queue until the System reads.
+        Assert.Equal((byte)'1', session.Machine.Bus.Read(MacintoshBus.SccReadBase + 6));
+        Assert.False(session.StepFrame());
+        Assert.Equal((byte)'2', session.Machine.Bus.Read(MacintoshBus.SccReadBase + 6));
+        Assert.Equal((byte)'3', session.Machine.Bus.Read(MacintoshBus.SccReadBase + 6));
+        Assert.Equal((byte)'4', session.Machine.Bus.Read(MacintoshBus.SccReadBase + 6));
     }
 
     private static void WriteRegister(Scc8530 scc, int channel, byte register, byte value)
@@ -227,6 +234,37 @@ public sealed class MacintoshModuleTests
             Assert.Equal(MediaInUseException.MessageKey, second.LastError);
         }
         finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void ExternalDriveHasItsOwnDiskClaimAndWriteBack()
+    {
+        string internalDisk = TempDisk(), externalDisk = TempDisk();
+        try
+        {
+            using MacintoshEmulatorSession session = new(new StubLocalization(), _ => null);
+            using MacintoshEmulatorSession other = new(new StubLocalization(), _ => null);
+            Assert.True(session.InsertDisk(externalDisk, 1));
+            Assert.Equal(2, session.DiskDrives.Count);
+            Assert.Null(session.DiskDrives[0].Path);
+            Assert.Equal(Path.GetFullPath(externalDisk), session.DiskDrives[1].Path);
+            Assert.Contains(session.MediaInUse, use => use.Slot == "disk-1");
+            Assert.False(other.InsertDisk(externalDisk, 0)); // the file is writable in the external drive of the first session
+            Assert.True(session.InsertDisk(internalDisk, 0));
+            Assert.Equal(2, session.MediaInUse.Count);
+
+            session.Machine.ExternalDrive.Image!.SetSector(2, 0, 3, new byte[12], Enumerable.Repeat((byte)0x5A, 512).ToArray());
+            Assert.True(session.DiskDrives[1].UnsavedChanges);
+            Assert.False(session.DiskDrives[0].UnsavedChanges);
+            Assert.True(session.SaveDisk(1));
+            Assert.Equal(0x5A, File.ReadAllBytes(externalDisk)[SectorOffset(2, 3)]);
+            Assert.True(session.EjectDisk(1));
+            Assert.Null(session.DiskDrives[1].Path);
+            Assert.NotNull(session.DiskDrives[0].Path); // the other drive keeps its disk
+            Assert.True(other.InsertDisk(externalDisk, 0)); // and the claim is free again
+            Assert.False(session.InsertDisk(externalDisk, 2)); // there are two drives
+        }
+        finally { File.Delete(internalDisk); File.Delete(externalDisk); }
     }
 
     private static void ChangeSector(MacintoshEmulatorSession session, byte value)

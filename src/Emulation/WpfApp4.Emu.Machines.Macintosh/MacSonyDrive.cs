@@ -26,11 +26,11 @@ public sealed class MacSonyDrive
     public MacDiskImage? Image => _image;
     public bool Spinning => MotorOn && _image is not null;
 
-    /// <summary>Spindle speed set by the ROM through the pulse width; only the 400K drive uses it, the 800K drive holds its zone speed.</summary>
+    /// <summary>Spindle speed set by the ROM through the pulse width, for both drives: the Plus ROM tunes the 800K drive per zone the same way (it fails the format with error -79 when the speed does not follow).</summary>
     public void SetPwmRpm(double rpm) => _pwmRpm = rpm;
 
     /// <summary>One bit cell in thousandths of a CPU cycle: 2 us at the zone's nominal speed, longer when the spindle turns slower.</summary>
-    public long CellMilliCycles => Sides == 1 ? (long)(15_667 * Rpm[Math.Min(Cylinder / 16, 4)] / Math.Max(_pwmRpm, 100)) : 15_667;
+    public long CellMilliCycles => (long)(15_667 * Rpm[Math.Min(Cylinder / 16, 4)] / Math.Max(_pwmRpm, 100));
 
     /// <summary>The write-protect tab of the inserted disk (drive register 9 reads high when the disk can be written).</summary>
     public bool WriteProtected { get; private set; }

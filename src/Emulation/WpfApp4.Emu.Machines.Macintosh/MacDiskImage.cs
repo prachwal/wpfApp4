@@ -17,6 +17,7 @@ public sealed class MacDiskImage
     private readonly byte[] _data;
     private readonly byte[]? _tags;
     private readonly byte[]? _header; // the 0x54 bytes of a Disk Copy 4.2 file, null for a raw image
+    private bool[]? _unformatted; // per track and side: nothing has been written there yet, so the head finds no signal (null = every track is formatted)
 
     private MacDiskImage(byte[] data, byte[]? tags, int sides, byte format, string name, byte[]? header = null)
     { _data = data; _tags = tags; Sides = sides; Format = format; Name = name; _header = header; }
@@ -30,11 +31,22 @@ public sealed class MacDiskImage
     public string Name { get; }
     public bool HasTags => _tags is not null;
 
+    /// <summary>
+    /// A raw image of only zero bytes is blank media: every track reads as unformatted (no signal) until the System writes it, which is
+    /// what makes it offer to initialize the disk. A track counts as formatted once a written address and data field was decoded.
+    /// </summary>
+    public bool IsFormatted(int track, int side) => _unformatted is null || !_unformatted[track * Sides + side];
+
+    internal void MarkFormatted(int track, int side)
+    {
+        if (_unformatted is not null) _unformatted[track * Sides + side] = false;
+    }
+
     public static MacDiskImage Load(byte[] file)
     {
         ArgumentNullException.ThrowIfNull(file);
-        if (file.Length == RawSize400K) return new(file, null, 1, 0x02, "");
-        if (file.Length == RawSize800K) return new(file, null, 2, 0x22, "");
+        if (file.Length == RawSize400K) return Blank(new(file, null, 1, 0x02, ""));
+        if (file.Length == RawSize800K) return Blank(new(file, null, 2, 0x22, ""));
         if (file.Length < Dc42HeaderBytes || file[0] > 63 || file[0x52] != 1 || file[0x53] != 0)
             throw new InvalidDataException("Not a Macintosh 400K/800K image: expected a raw file of 409600 or 819200 bytes, or a Disk Copy 4.2 file.");
         uint dataSize = BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(0x40)), tagSize = BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(0x44));
@@ -49,6 +61,14 @@ public sealed class MacDiskImage
         if (Checksum(data) != BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(0x48))) throw new InvalidDataException("Disk Copy 4.2 data checksum does not match.");
         if (tags is not null && Checksum(tags.AsSpan(12)) != BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(0x4C))) throw new InvalidDataException("Disk Copy 4.2 tag checksum does not match.");
         return new(data, tags, sides, format, Encoding.Latin1.GetString(file, 1, file[0]), file.AsSpan(0, Dc42HeaderBytes).ToArray());
+    }
+
+    private static MacDiskImage Blank(MacDiskImage image)
+    {
+        if (Array.TrueForAll(image._data, b => b == 0)) image._unformatted = new bool[80 * image.Sides];
+        else return image;
+        Array.Fill(image._unformatted, true);
+        return image;
     }
 
     /// <summary>The image as a file: the raw sectors, or a Disk Copy 4.2 file with its checksums recomputed.</summary>

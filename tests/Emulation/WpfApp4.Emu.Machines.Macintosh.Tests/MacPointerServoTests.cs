@@ -70,4 +70,36 @@ public sealed class MacPointerServoTests
         servo.MoveTo(5, 5); servo.Cancel();
         Assert.False(servo.Step(10, 10, false, out _, out _));
     }
+
+    [Fact]
+    public void Follow_changes_only_the_target_while_running_so_the_wait_after_a_push_is_kept()
+    {
+        MacPointerServo servo = new();
+        servo.Follow(100, 100);
+        Assert.True(servo.Step(0, 0, false, out _, out _)); // first push
+        servo.Follow(120, 100); // the host pointer moved on
+        Assert.False(servo.Step(16, 0, false, out _, out _)); // still the wait of one frame after the push
+        Assert.True(servo.Step(16, 0, false, out int dx, out _));
+        Assert.Equal(16, dx);
+        servo.Follow(120, 100); // the same target again does not restart anything
+        Assert.True(servo.Active);
+    }
+
+    [Fact]
+    public void Follow_keeps_up_with_a_moving_host_pointer_and_settles_on_it_when_it_stops()
+    {
+        MacPointerServo servo = new();
+        (int x, int y) = (10, 10);
+        for (int frame = 0; frame < 120; frame++)
+        {
+            servo.Follow(10 + frame * 4, 10 + frame * 2); // 240 px/s across and 120 px/s down
+            if (servo.Step(x, y, false, out int dx, out int dy)) (x, y) = System(x, y, dx, dy, 4);
+            if (frame > 60) Assert.True(Math.Abs(x - servo.TargetX) < 30 && Math.Abs(y - servo.TargetY) < 30, $"frame {frame}: pointer {x},{y} target {servo.TargetX},{servo.TargetY}");
+        }
+        int frames = 0;
+        while (servo.Active && frames++ < 100)
+            if (servo.Step(x, y, false, out int dx, out int dy)) (x, y) = System(x, y, dx, dy, 4);
+        Assert.True(servo.Reached);
+        Assert.Equal((servo.TargetX, servo.TargetY), (x, y));
+    }
 }

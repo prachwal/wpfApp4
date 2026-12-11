@@ -43,7 +43,7 @@ kierunek na PB5; przycisk PB3 (0 = wciśnięty).
 - [x] Bazowa ścieżka SCC: rejestry kanałów A/B mają źródłowo potwierdzone adresy i lane; testy bez ROM-u sprawdzają
   odczyt/zapis, autowektor IPL2 oraz reset i snapshot.
 - [x] SCC kanał A (modem) podłączony do wspólnego `SerialPortViewModel`/panelu. Test bez ROM-u pokrywa TX/RX i
-  zatrzymanie odbioru przy pełnym rejestrze danych SCC. Transport jest bajtowy; baud/frame/parity timing i odbiór ROM/System pozostają otwarte.
+  zatrzymanie odbioru przy pełnym rejestrze danych SCC. Transport jest bajtowy; SCC ma FIFO, tryby przerwań i nadawanie taktowane generatorem (2026-12-11); sync/SDLC, CRC, przerwa i odbiór taktowany baud pozostają otwarte.
 - [x] Mysz: SCC DCD A/B i VIA PB4/PB5 podają źródłowo potwierdzone kwadratury; PB3 jest aktywnym nisko przyciskiem.
   Testy bez ROM-u pokrywają cztery kierunki, zbocza/poziomy, IRQ, stan przycisku i snapshot. Ruch hosta jest dawkowany
   jednym zboczem na 8 000 cykli CPU (jawny HLE limit, nie timing z Apple); `IHostMouseSink` jest podpięty do ekranu.
@@ -76,7 +76,10 @@ Próbki już powstają (`MacVideoAudio`, 22254 Hz). Podłącz do odtwarzacza i W
 - [x] Testy: PB7 wycisza; głośność skaluje; WAV ma 22 254 Hz.
 - [x] Host WinMM mono korzysta z istniejącego strumienia, ustawień urządzenia/głośności/mute i WAV 16-bit mono PCM. Testy bez ROM-u sprawdzają próbki przez sesję oraz nagłówek i dane WAV 22 254 Hz.
 - [x] Testy bez ROM-u potwierdzają wybór strony PA3, wyciszenie PB7 i zakres głośności PA0–PA2. Symulacja 3-bitowego analogowego tłumienia jest liniowym przybliżeniem; źródło nie podaje krzywej wzmacniacza.
-- [ ] Akceptacja odtwarzania i WAV z ROM/Systemem Macintosha: brak lokalnych ROM-ów.
+- [x] Akceptacja dźwięku z ROM-em (2026-12-11): Plus gra jeden gong (ok. 600 Hz, ok. 45 klatek), potem PB7 wycisza; po resecie PB7 jest podciągnięty (dźwięk wyłączony). Testy `MacRomAcceptanceTests`. Wysokość tonu nie porównana ze sprzętem; 370 próbek na klatkę hosta 1/60 s daje ok. 0,25% błędu względem 60,15 Hz. Nie sprawdzano dźwięku Systemu (Sound cdev, beep).
+- [x] RTC i PRAM z ROM-em (2026-12-11): bit danych przyjmowany na zboczu narastającym, drugi zestaw rejestrów sekund; martwa bateria = domyślny PRAM i rok 1904, bateria wpięta = czas hosta (testy `MacRomAcceptanceTests`). PRAM nie jest zapisywany między uruchomieniami.
+- [x] Mysz hosta (2026-12-11): wskaźnik Maca podąża za kursorem Windows pętlą zamkniętą (`MacPointerServo.Follow`), bez ucieczki na starcie; sprawdzone w aplikacji z Systemem 4.1.
+- [x] Drugi napęd i pusta dyskietka (2026-12-11): `driveIndex` 1, zero-bajtowy obraz jest niesformatowany; brak trybu synchronicznego IWM. Sprawdzone w aplikacji: rozruch tylko z napędu zewnętrznego i „Initialize” pustego 800K (80 ścieżek × 2 strony, weryfikacja, nazwa, montaż, zapis `disk_save`: HFS `BD`, 1594 bloki). Błąd −79 (spdAdjErr) na ścieżce 16 wynikał z ignorowania PWM przez napęd 800K; Plus stroi 800K tak samo jak 400K.
 
 Źródło: [Apple Macintosh 128K/512K Technical Information, pp.9–11](https://mirrors.apple2.org.za/ftp.apple.asimov.net/documentation/macintosh/Mac%20Hardware%20Info%20-%20Mac%20128K.pdf#page=9) opisuje 370 słów na klatkę 60,15 Hz (~22,25 kHz), PA0–PA2 jako ośmiostopniową regulację poziomu, PA3 jako wybór strony i PB7 jako włączenie/wyłączenie toru.
 

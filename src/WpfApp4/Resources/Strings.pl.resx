@@ -3052,9 +3052,11 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="Macintosh_FirmwareHeader" xml:space="preserve"><value>Lokalny firmware</value></data>
   <data name="Macintosh_RomReady" xml:space="preserve"><value>Wczytano lokalny ROM.</value></data>
   <data name="Macintosh_RomMissing" xml:space="preserve"><value>Nie znaleziono ROM-u w roms/macintosh. Maszyna używa pustego ROM-u.</value></data>
-  <data name="Macintosh_Limitations" xml:space="preserve"><value>Dyskietki: obrazy 400K/800K (.dsk, .img, .dc42). Plik bez atrybutu tylko do odczytu można zapisywać: zapisy ROM-u zostają w pamięci do przycisku Zapisz, wysunięcia dyskietki lub zamknięcia emulatora (plik zmieniony z zewnątrz nie jest nadpisywany, powstaje kopia .conflict-*). Plik tylko do odczytu daje dysk chroniony przed zapisem. SCSI, dyski twarde i zgodność z Systemem nie są sprawdzone.</value></data>
+  <data name="Macintosh_Limitations" xml:space="preserve"><value>Dyskietki: obrazy 400K/800K (.dsk, .img, .dc42). Plik bez atrybutu tylko do odczytu można zapisywać: zapisy ROM-u zostają w pamięci do przycisku Zapisz, wysunięcia dyskietki lub zamknięcia emulatora (plik zmieniony z zewnątrz nie jest nadpisywany, powstaje kopia .conflict-*). Plik tylko do odczytu daje dysk chroniony przed zapisem. Jest też drugi (zewnętrzny) napęd; plik złożony z samych zer to pusta, niesformatowana dyskietka. Tryb synchroniczny IWM nie jest modelowany. SCSI, dyski twarde i zgodność z Systemem nie są sprawdzone.</value></data>
   <data name="Macintosh_MediaHeader" xml:space="preserve"><value>Stacja dyskietek</value></data>
   <data name="Macintosh_NoDisk" xml:space="preserve"><value>Brak dyskietki</value></data>
+  <data name="Macintosh_InternalDrive" xml:space="preserve"><value>Napęd wewnętrzny</value></data>
+  <data name="Macintosh_ExternalDrive" xml:space="preserve"><value>Napęd zewnętrzny</value></data>
   <data name="Macintosh_InsertDisk" xml:space="preserve"><value>Włóż dyskietkę…</value></data>
   <data name="Macintosh_Unsaved" xml:space="preserve"><value> (niezapisane)</value></data>
   <data name="Macintosh_SaveDisk" xml:space="preserve"><value>Zapisz</value></data>

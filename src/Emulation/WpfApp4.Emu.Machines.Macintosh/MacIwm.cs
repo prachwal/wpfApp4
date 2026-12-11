@@ -2,7 +2,7 @@ using WpfApp4.Emu.Abstractions;
 
 namespace WpfApp4.Emu.Machines.Macintosh;
 
-public sealed record MacIwmSnapshot(byte Phases, byte Control, byte Mode, byte State, long DelayRemaining, byte Rsh = 0, byte Data = 0, bool Reading = false, MacSonyDriveSnapshot? Drive = null, byte Whd = 0xBF, byte Wsh = 0, int WriteBits = 0, bool Writing = false, bool WriteStarted = false);
+public sealed record MacIwmSnapshot(byte Phases, byte Control, byte Mode, byte State, long DelayRemaining, byte Rsh = 0, byte Data = 0, bool Reading = false, MacSonyDriveSnapshot? Drive = null, byte Whd = 0xBF, byte Wsh = 0, int WriteBits = 0, bool Writing = false, bool WriteStarted = false, MacSonyDriveSnapshot? ExternalDrive = null);
 
 /// <summary>
 /// Apple IWM: state lines, mode and status registers and the read path from the internal <see cref="MacSonyDrive"/>.
@@ -31,10 +31,15 @@ public sealed class MacIwm : IDevice
     private int _writeBits;
 
     public MacIwm() : this(new MacSonyDrive(2)) { }
-    public MacIwm(MacSonyDrive drive) => Drive = drive ?? throw new ArgumentNullException(nameof(drive));
+    public MacIwm(MacSonyDrive drive, MacSonyDrive? external = null) { Drive = drive ?? throw new ArgumentNullException(nameof(drive)); External = external; }
 
     public string Name => "IWM";
+    /// <summary>The internal drive (drive 1).</summary>
     public MacSonyDrive Drive { get; }
+    /// <summary>The drive on the external connector (drive 2, ENABLE/DRIVE select line 5); null = nothing is plugged in and the chip reads it as absent.</summary>
+    public MacSonyDrive? External { get; }
+    /// <summary>The drive the select line points at; null when that connector has no drive.</summary>
+    public MacSonyDrive? ActiveDrive => SecondDriveSelected ? External : Drive;
     public int Mode => _mode;
     public int Phases => _phases;
     public bool Enabled => _state == StateActive;
@@ -72,10 +77,11 @@ public sealed class MacIwm : IDevice
             _delayRemaining -= cycles;
             if (_delayRemaining <= 0) { _state = StateIdle; _delayRemaining = 0; _reading = false; }
         }
-        if (!Drive.Spinning) { _bitDue = _now + BitMilliCycles; if (_clearAt != 0 && _clearAt <= _now) { _data = 0; _clearAt = 0; } return; }
+        MacSonyDrive? drive = ActiveDrive;
+        if (drive is null || !drive.Spinning) { _bitDue = _now + BitMilliCycles; if (_clearAt != 0 && _clearAt <= _now) { _data = 0; _clearAt = 0; } return; }
         bool read = _reading && _state != StateIdle, write = _writing;
         int side = Sel ? 1 : 0;
-        long cell = Drive.CellMilliCycles;
+        long cell = drive.CellMilliCycles;
         while (_bitDue <= _now)
         {
             if (_clearAt != 0 && _clearAt <= _bitDue) { _data = 0; _clearAt = 0; }
@@ -86,29 +92,29 @@ public sealed class MacIwm : IDevice
                     if ((_whd & 0x80) == 0) { _wsh = _data; _whd |= 0x80; _writeBits = 8; _writeStarted = true; }
                     else if (_writeStarted) { StopWriting(); _underrun = true; write = false; }
                 }
-                if (_writeBits > 0) { Drive.WriteBit(side, (_wsh & 0x80) != 0); _wsh <<= 1; _writeBits--; }
-                else Drive.Skip(1);
+                if (_writeBits > 0) { drive.WriteBit(side, (_wsh & 0x80) != 0); _wsh <<= 1; _writeBits--; }
+                else drive.Skip(1);
                 _bitDue += cell;
             }
             else if (read)
             {
-                _rsh = (byte)((_rsh << 1) | (Drive.NextBit(side) ? 1 : 0));
+                _rsh = (byte)((_rsh << 1) | (drive.NextBit(side) ? 1 : 0));
                 if ((_rsh & 0x80) != 0) { _data = _rsh; _rsh = 0; _clearAt = 0; }
                 _bitDue += cell;
             }
             else
             {
                 long cells = (_now - _bitDue) / cell + 1;
-                Drive.Skip((int)Math.Min(cells, int.MaxValue));
+                drive.Skip((int)Math.Min(cells, int.MaxValue));
                 _bitDue += cells * cell;
             }
         }
         if (_clearAt != 0 && _clearAt <= _now) { _data = 0; _clearAt = 0; }
     }
 
-    public void Reset() { StopWriting(); _underrun = false; _phases = 0; _control = 0; _mode = 0; _state = StateIdle; _delayRemaining = 0; _rsh = 0; _data = 0; _clearAt = 0; _reading = false; _whd = 0xBF; Drive.Reset(); }
+    public void Reset() { StopWriting(); _underrun = false; _phases = 0; _control = 0; _mode = 0; _state = StateIdle; _delayRemaining = 0; _rsh = 0; _data = 0; _clearAt = 0; _reading = false; _whd = 0xBF; Drive.Reset(); External?.Reset(); }
 
-    public MacIwmSnapshot Capture() => new(_phases, _control, _mode, _state, _delayRemaining, _rsh, _data, _reading, Drive.Capture(), _whd, _wsh, _writeBits, _writing, _writeStarted);
+    public MacIwmSnapshot Capture() => new(_phases, _control, _mode, _state, _delayRemaining, _rsh, _data, _reading, Drive.Capture(), _whd, _wsh, _writeBits, _writing, _writeStarted, External?.Capture());
 
     public void Restore(MacIwmSnapshot s)
     {
@@ -118,19 +124,22 @@ public sealed class MacIwm : IDevice
         _rsh = s.Rsh; _data = s.Data; _reading = s.Reading && _state != StateIdle; _clearAt = 0; _bitDue = _now + BitMilliCycles;
         _writing = s.Writing && _state == StateActive && (_control & 0x80) != 0; _whd = s.Whd; _wsh = s.Wsh; _writeBits = Math.Clamp(s.WriteBits, 0, 8); _writeStarted = s.WriteStarted && _writing; _underrun = !_writing && _state == StateActive && (_control & 0x80) != 0 && (_whd & 0x40) == 0;
         if (s.Drive is not null) Drive.Restore(s.Drive);
+        if (s.ExternalDrive is not null) External?.Restore(s.ExternalDrive);
     }
 
     /// <summary>Status bit 7: the selected drive's answer; an idle chip, or the absent external drive, reads high.</summary>
-    private bool SenseLine() => _state == StateIdle || (_control & 0x20) != 0 || Drive.Sense((_phases & 7) | (Sel ? 8 : 0));
+    private bool SenseLine() => _state == StateIdle || ActiveDrive is not { } drive || drive.Sense((_phases & 7) | (Sel ? 8 : 0));
 
     private void Control(int line)
     {
         line &= 15;
+        bool secondBefore = SecondDriveSelected;
         int bit = 1 << (line >> 1);
         bool strobeBefore = (_phases & 8) != 0;
         if (line < 8) { if ((line & 1) != 0) _phases |= (byte)bit; else _phases &= (byte)~bit; }
         else if ((line & 1) != 0) _control |= (byte)bit; else _control &= (byte)~bit;
-        if (line < 8 && !strobeBefore && (_phases & 8) != 0 && (_control & 0x20) == 0) Drive.Command((_phases & 7) | (Sel ? 8 : 0));
+        if (SecondDriveSelected != secondBefore) StopWriting(); // the head that was writing is not the one under the chip any more
+        if (line < 8 && !strobeBefore && (_phases & 8) != 0) ActiveDrive?.Command((_phases & 7) | (Sel ? 8 : 0));
         if ((_control & 0x10) != 0) _state = StateActive;
         else if (_state == StateActive)
         {
@@ -153,6 +162,9 @@ public sealed class MacIwm : IDevice
     {
         if (!_writing) return;
         _writing = false; _writeBits = 0; _whd &= 0xBF;
-        Drive.FlushWrites();
+        FlushWrites();
     }
+
+    /// <summary>Puts the track under each head, if it was written, back into its image.</summary>
+    public void FlushWrites() { Drive.FlushWrites(); External?.FlushWrites(); }
 }

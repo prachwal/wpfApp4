@@ -391,4 +391,97 @@ public sealed class MacSonyDriveTests
         int cylinder = machine.Drive.Cylinder;
         Assert.True(Enumerable.Range(0, 2).Any(side => image.GetSectorData(cylinder, side, sector).SequenceEqual(fresh)), "the sector written by the program is not in the image");
     }
+
+    [Fact]
+    public void Iwm_select_line_five_chooses_between_the_internal_and_the_external_drive()
+    {
+        const int enableOn = 9, drive1 = 10, drive2 = 11, q6On = 13, q7Off = 14;
+        MacIwm iwm = new(new MacSonyDrive(2), new MacSonyDrive(2));
+        iwm.External!.Insert(Disk800());
+        iwm.Sel = true;
+        iwm.Read(enableOn);
+        byte Sense() { iwm.Read(q6On); return (byte)(iwm.Read(q7Off) & 0x80); }
+
+        iwm.Read(drive1);
+        Assert.Same(iwm.Drive, iwm.ActiveDrive);
+        Assert.Equal(0x80, Sense()); // sense 8 high: no disk in the internal drive
+        iwm.Read(drive2);
+        Assert.Same(iwm.External, iwm.ActiveDrive);
+        Assert.Equal(0, Sense()); // low: a disk in the external one
+
+        MacIwm alone = new(new MacSonyDrive(2));
+        alone.Sel = true; alone.Read(enableOn); alone.Read(drive2);
+        Assert.Null(alone.ActiveDrive);
+        alone.Read(q6On);
+        Assert.Equal(0x80, alone.Read(q7Off) & 0x80); // an absent drive reads high
+    }
+
+    [Fact]
+    public void Iwm_commands_go_to_the_selected_drive_and_the_snapshot_carries_the_external_drive()
+    {
+        const int enableOn = 9, drive1 = 10, drive2 = 11;
+        MacIwm iwm = new(new MacSonyDrive(2), new MacSonyDrive(2));
+        iwm.Read(enableOn);
+        iwm.Read(drive2);
+        // command 1 (step) with SEL low: CA0 high, then LSTRB high; the external drive's head moves, the internal one stays put
+        iwm.Sel = false;
+        iwm.Read(1); iwm.Read(7); iwm.Read(6); // CA0 on, LSTRB on, LSTRB off
+        Assert.Equal(1, iwm.External!.Cylinder);
+        Assert.Equal(0, iwm.Drive.Cylinder);
+
+        MacIwm restored = new(new MacSonyDrive(2), new MacSonyDrive(2));
+        restored.Restore(iwm.Capture());
+        Assert.Equal(1, restored.External!.Cylinder);
+        Assert.Equal(0, restored.Drive.Cylinder);
+
+        iwm.Read(drive1); // back to the internal drive: the same command steps that one
+        iwm.Read(7); iwm.Read(6);
+        Assert.Equal(1, iwm.Drive.Cylinder);
+        Assert.Equal(1, iwm.External.Cylinder);
+    }
+
+    [Fact]
+    public void A_raw_image_of_only_zero_bytes_is_blank_media_that_becomes_formatted_track_by_track_when_the_system_writes_it()
+    {
+        MacDiskImage blank = MacDiskImage.Load(new byte[MacDiskImage.RawSize800K]);
+        Assert.False(blank.IsFormatted(0, 0));
+        Assert.All(MacTrack.Build(blank, 0, 0), b => Assert.Equal(0, b)); // no flux changes: the head finds nothing to read
+
+        MacDiskImage formatted = MacDiskImage.Load(RawDisk(MacDiskImage.RawSize800K, 5));
+        byte[] written = MacTrack.Build(formatted, 3, 1); // what a formatting System would write onto track 3, side 1
+        Assert.Equal(MacGcr.SectorsInTrack(3), MacTrack.Decode(written, MacTrack.BitCount(3), blank, 3, 1));
+        Assert.True(blank.IsFormatted(3, 1));
+        Assert.False(blank.IsFormatted(3, 0)); // the other side and track are still blank
+        Assert.Contains(MacTrack.Build(blank, 3, 1), b => b != 0);
+        Assert.True(blank.Dirty);
+
+        MacDiskImage unmarked = MacDiskImage.Load(RawDisk(MacDiskImage.RawSize400K, 9));
+        Assert.True(unmarked.IsFormatted(0, 0)); // any image with data is formatted
+    }
+
+    private static readonly int[] TachCylinders = [0, 16, 32, 48, 64, 79];
+    private static readonly int[] ZoneRpm = [394, 429, 472, 525, 590];
+
+    [Fact]
+    public void The_800K_drive_follows_the_pulse_width_like_the_400K_drive_and_the_tachometer_runs_at_every_zone()
+    {
+        // The Plus ROM tunes the 800K drive per zone through the same pulse width; format fails with -79 (speed adjust) if the speed ignores it.
+        MacSonyDrive slow = new(2), fast = new(2);
+        fast.SetPwmRpm(MacDiskSpeed.IdleRpm * 1.2);
+        Assert.True(fast.CellMilliCycles < slow.CellMilliCycles);
+        foreach (int cylinder in TachCylinders)
+        {
+            MacSonyDrive drive = new(2);
+            drive.Insert(MacDiskImage.Load(new byte[819200]));
+            drive.Command(0x2);
+            for (int i = 0; i < cylinder; i++) drive.Command(0x1);
+            MacIwm iwm = new(drive);
+            double nominal = ZoneRpm[Math.Min(cylinder / 16, 4)];
+            drive.SetPwmRpm(nominal);
+            int edges = 0; bool last = drive.Sense(0xB);
+            for (long cycles = 0; cycles < 7_833_600; cycles += 50) { iwm.Advance(50); bool now = drive.Sense(0xB); if (now != last) { edges++; last = now; } }
+            double rpm = edges / 2.0; // 60 tachometer periods a turn: one second of edges counts rpm
+            Assert.InRange(rpm, nominal * 0.97, nominal * 1.03);
+        }
+    }
 }

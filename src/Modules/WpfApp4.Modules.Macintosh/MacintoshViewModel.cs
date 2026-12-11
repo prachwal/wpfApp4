@@ -36,7 +36,13 @@ public sealed partial class MacintoshViewModel : RasterMachineViewModel, IEmulat
     public string FirmwareStatus => _session.HasRom ? Loc.GetString("Macintosh_RomReady") : Loc.GetString("Macintosh_RomMissing");
     public bool IsDiskInserted => _session.MountedDiskPath is not null;
     public bool IsDiskUnsaved => _session.DiskDrives[0].UnsavedChanges;
-    public string DiskName => _session.MountedDiskPath is { } path ? Path.GetFileName(path) + (IsDiskUnsaved ? Loc.GetString("Macintosh_Unsaved") : string.Empty) : Loc.GetString("Macintosh_NoDisk");
+    public string DiskName => NameOfDrive(0);
+    public bool IsDisk2Inserted => _session.DiskPathOf(1) is not null;
+    public bool IsDisk2Unsaved => _session.DiskDrives[1].UnsavedChanges;
+    public string Disk2Name => NameOfDrive(1);
+    private string NameOfDrive(int index) => _session.DiskPathOf(index) is { } path
+        ? Path.GetFileName(path) + (_session.DiskDrives[index].UnsavedChanges ? Loc.GetString("Macintosh_Unsaved") : string.Empty)
+        : Loc.GetString("Macintosh_NoDisk");
     public IReadOnlyList<EmulatorDiskDriveStatus> DiskDrives => _session.DiskDrives;
     public string? MediaError => _session.LastError == MediaInUseException.MessageKey && _attemptedDiskPath is { } path
         ? MediaInUseException.Describe(_session.LastError, path, _localization)
@@ -44,17 +50,15 @@ public sealed partial class MacintoshViewModel : RasterMachineViewModel, IEmulat
     public override EmulatorRuntimeStatus GetStatus() => base.GetStatus() with { MountedDiskPath = _session.MountedDiskPath };
     public override bool InsertDisk(string filePath, int driveIndex = 0)
     {
-        if (driveIndex != 0) return false;
         _attemptedDiskPath = filePath;
-        bool result = _session.InsertDisk(filePath);
+        bool result = _session.InsertDisk(filePath, driveIndex);
         NotifyDisk();
         return result;
     }
     public override bool EjectDisk(int driveIndex = 0)
     {
-        if (driveIndex != 0) return false;
         _attemptedDiskPath = null;
-        bool result = _session.EjectDisk();
+        bool result = _session.EjectDisk(driveIndex);
         NotifyDisk();
         return result;
     }
@@ -70,14 +74,23 @@ public sealed partial class MacintoshViewModel : RasterMachineViewModel, IEmulat
 
     private void NotifyDisk()
     {
-        OnPropertyChanged(nameof(IsDiskInserted)); OnPropertyChanged(nameof(IsDiskUnsaved)); OnPropertyChanged(nameof(DiskName)); OnPropertyChanged(nameof(MediaError));
+        OnPropertyChanged(nameof(IsDiskInserted)); OnPropertyChanged(nameof(IsDiskUnsaved)); OnPropertyChanged(nameof(DiskName));
+        OnPropertyChanged(nameof(IsDisk2Inserted)); OnPropertyChanged(nameof(IsDisk2Unsaved)); OnPropertyChanged(nameof(Disk2Name)); OnPropertyChanged(nameof(MediaError));
     }
 
     [RelayCommand]
     private void SaveDiskToFile() => SaveDisk(0);
 
     [RelayCommand]
-    private void InsertDisk()
+    private void SaveDisk2ToFile() => SaveDisk(1);
+
+    [RelayCommand]
+    private void InsertDisk() => BrowseAndInsert(0);
+
+    [RelayCommand]
+    private void InsertDisk2() => BrowseAndInsert(1);
+
+    private void BrowseAndInsert(int driveIndex)
     {
         OpenFileDialog dialog = new()
         {
@@ -85,11 +98,14 @@ public sealed partial class MacintoshViewModel : RasterMachineViewModel, IEmulat
             Filter = _localization.GetString("Macintosh_DiskFilter"),
             CheckFileExists = true
         };
-        if (FileDialogs.Show(dialog)) InsertDisk(dialog.FileName);
+        if (FileDialogs.Show(dialog)) InsertDisk(dialog.FileName, driveIndex);
     }
 
     [RelayCommand]
     private void EjectDisk() => EjectDisk(0);
+
+    [RelayCommand]
+    private void EjectDisk2() => EjectDisk(1);
 
     protected override IWavRecordingSession? WavSession => _session;
     protected override void StartAudio() => _audioPlayer.Start();

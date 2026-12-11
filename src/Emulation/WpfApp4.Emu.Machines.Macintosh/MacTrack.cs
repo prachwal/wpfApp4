@@ -17,6 +17,7 @@ public static class MacTrack
     {
         int sectors = MacGcr.SectorsInTrack(track), total = BitCount(track);
         byte[] bits = new byte[(total + 7) / 8];
+        if (!image.IsFormatted(track, side)) return bits; // blank media: no flux changes at all
         int pregap = total - sectors * SectorBits;
         for (int i = 0; i < pregap; i++) if ((SyncPattern[(i % 48) >> 3] & (0x80 >> (i & 7))) != 0) bits[i >> 3] |= (byte)(0x80 >> (i & 7));
         int[] slot = new int[sectors];
@@ -71,6 +72,7 @@ public static class MacTrack
                 break;
             }
         }
+        if (taken > 0) image.MarkFormatted(track, side);
         return taken;
     }
 }

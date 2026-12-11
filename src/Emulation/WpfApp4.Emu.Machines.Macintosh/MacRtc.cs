@@ -17,6 +17,7 @@ public sealed class MacRtc(int pramBytes)
     private Transfer _transfer;
     private bool _enabled;
     private bool _clock;
+    private bool _skipFalling;
     private bool _writeProtected = true;
     private bool _extended;
     private uint _seconds;
@@ -40,6 +41,25 @@ public sealed class MacRtc(int pramBytes)
 
     public void TickSecond() => _seconds++;
 
+    /// <summary>Sets the seconds counter (the clock a real Macintosh keeps on its battery).</summary>
+    public void SetSeconds(uint seconds) => _seconds = seconds;
+
+    /// <summary>
+    /// The first 20 bytes the Plus ROM writes into an empty parameter RAM (observed from the ROM itself: valid byte $A8, port A/B configuration, alarm,
+    /// font, keyboard, speaker and mouse settings). A Macintosh with a working battery holds them; with an empty (invalid) one the ROM also zeroes the clock.
+    /// </summary>
+    public static ReadOnlySpan<byte> DefaultPram => [0xA8, 0x00, 0x00, 0x00, 0xCC, 0x0A, 0xCC, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x63, 0x00, 0x03, 0x88, 0x00, 0x4C];
+
+    /// <summary>Fits a working battery: valid default parameter RAM, so the ROM keeps the clock instead of resetting it.</summary>
+    public void FitBattery(uint seconds)
+    {
+        DefaultPram.CopyTo(_pram);
+        _seconds = seconds;
+    }
+
+    /// <summary>Seconds from 1904-01-01 00:00 to a wall-clock time, the unit of the Macintosh clock (the value the System keeps in <c>Time</c>, $020C).</summary>
+    public static uint SecondsSince1904(DateTime wallClock) => (uint)Math.Max(0, (wallClock - new DateTime(1904, 1, 1)).TotalSeconds);
+
     public void UpdatePortB(byte output, byte direction)
     {
         _output = output;
@@ -57,7 +77,8 @@ public sealed class MacRtc(int pramBytes)
             _transfer = Transfer.Command;
             _bits = 0;
         }
-        if (!clock && _clock) ClockFalling();
+        if (clock && !_clock) ClockRising();
+        else if (!clock && _clock) ClockFalling();
         _clock = clock;
     }
 
@@ -68,6 +89,7 @@ public sealed class MacRtc(int pramBytes)
         _transfer = Transfer.Command;
         _bits = _readBit = 0;
         _shift = _command = 0;
+        _skipFalling = false;
     }
 
     private bool ReadBit()
@@ -82,14 +104,21 @@ public sealed class MacRtc(int pramBytes)
         return (value & (0x80 >> _readBit)) != 0;
     }
 
+    /// <summary>Reads: the next data bit is presented after each falling edge (the falling edge that ends the pulse of the last command bit does not count).</summary>
     private void ClockFalling()
     {
-        if (_transfer == Transfer.ReadData)
-        {
-            if (++_readBit == 8) _transfer = Transfer.Command;
-            return;
-        }
-        if ((_direction & 1) == 0) return;
+        if (_transfer != Transfer.ReadData) return;
+        if (_skipFalling) { _skipFalling = false; return; }
+        if (++_readBit == 8) _transfer = Transfer.Command;
+    }
+
+    /// <summary>
+    /// Writes: the chip takes a data bit on the rising edge of the clock (the 343-0040 latches it there). The Macintosh ROM puts the next bit on the
+    /// data line before it lowers the clock, so sampling at the falling edge saw every command one bit late (found by running the Plus ROM).
+    /// </summary>
+    private void ClockRising()
+    {
+        if (_transfer == Transfer.ReadData || (_direction & 1) == 0) return;
         _shift = (byte)((_shift << 1) | (_output & 1));
         if (++_bits != 8) return;
         _bits = 0;
@@ -100,12 +129,14 @@ public sealed class MacRtc(int pramBytes)
             _register = _extended ? -1 : Decode(_command);
             _transfer = _extended ? Transfer.ExtendedAddress : (_command & 0x80) != 0 ? Transfer.ReadData : Transfer.WriteData;
             _readBit = 0;
+            _skipFalling = _transfer == Transfer.ReadData;
         }
         else if (_transfer == Transfer.ExtendedAddress)
         {
             _register = 6 + ((_command & 0x07) << 5) + ((_shift & 0x7C) >> 2);
             _transfer = (_command & 0x80) != 0 ? Transfer.ReadData : Transfer.WriteData;
             _readBit = 0;
+            _skipFalling = _transfer == Transfer.ReadData;
         }
         else
         {
@@ -135,6 +166,7 @@ public sealed class MacRtc(int pramBytes)
         {
             0x01 => 0, 0x05 => 1, 0x09 => 2, 0x0D => 3,
             0x31 => 4,
+            _ when (command & 0x73) == 0x11 => (command >> 2) & 3, // the second set of seconds registers ($91-$9D): the ROM reads both sets and compares them
             _ when (command & 0x7C) == 0x34 && (_pram.Length == 256 || command == 0x35) => 5,
             _ when (command & 0x41) == 0x41 => 6 + ((command >> 2) & 0x0F),
             _ when (command & 0x73) == 0x21 => 6 + 16 + ((command >> 2) & 0x03),

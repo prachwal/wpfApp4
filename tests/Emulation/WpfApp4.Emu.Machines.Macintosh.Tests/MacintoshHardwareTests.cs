@@ -103,6 +103,45 @@ public sealed class MacintoshHardwareTests
         return result;
     }
 
+    /// <summary>The way the Macintosh ROM clocks a byte: the next data bit is put on the line while the clock is still high, and the chip takes the bit at the rising edge.</summary>
+    private static void SendRtcByteLikeTheRom(MacintoshMachine machine, byte value)
+    {
+        for (int bit = 7; bit >= 0; bit--)
+        {
+            byte now = (byte)((value >> bit) & 1), next = bit > 0 ? (byte)((value >> (bit - 1)) & 1) : (byte)0;
+            ViaWrite(machine, 0, now);
+            ViaWrite(machine, 0, (byte)(0x02 | now));
+            ViaWrite(machine, 0, (byte)(0x02 | next)); // data changes before the clock falls
+            ViaWrite(machine, 0, next);
+        }
+    }
+
+    [Fact]
+    public void RtcTakesTheDataBitAtTheRisingClockEdgeAsTheRomClocksIt()
+    {
+        MacintoshMachine machine = CreateNopMachine();
+        foreach ((byte command, byte value) in new (byte, byte)[] { (0x35, 0x55), (0x49, 0xA6), (0x35, 0xD5) })
+        {
+            ViaWrite(machine, 2, 0x07);
+            ViaWrite(machine, 0, 0x00);
+            SendRtcByteLikeTheRom(machine, command);
+            SendRtcByteLikeTheRom(machine, value);
+            ViaWrite(machine, 0, 0x04);
+        }
+        Assert.Equal(0xA6, ReadRtcByte(machine, 0xC9)); // PRAM address 2 was written although every data bit changed before the clock fell
+    }
+
+    [Fact]
+    public void RtcSecondsAreAlsoReadableThroughTheSecondRegisterSetTheRomComparesWithTheFirst()
+    {
+        MacintoshMachine machine = CreateNopMachine();
+        machine.Rtc.SetSeconds(0x12345678);
+        foreach ((byte alternate, byte first) in new (byte, byte)[] { (0x91, 0x81), (0x95, 0x85), (0x99, 0x89), (0x9D, 0x8D) })
+            Assert.Equal(ReadRtcByte(machine, first), ReadRtcByte(machine, alternate));
+        Assert.Equal(0x12, ReadRtcByte(machine, 0x9D));
+        Assert.Equal(0x78, ReadRtcByte(machine, 0x91));
+    }
+
     [Fact]
     public void RtcPramRequiresWriteUnlockAndUsesCorrectAddressPattern()
     {
@@ -313,7 +352,7 @@ public sealed class MacintoshHardwareTests
         rom[26 * 4 + 3] = 0x00;
         MacintoshMachine machine = MacintoshMachine.Create(MacintoshProfile.All[0], rom);
 
-        Assert.Equal(0x04, machine.Bus.ReadByte(0x009F_FFF8, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData));
+        Assert.Equal(0x44, machine.Bus.ReadByte(0x009F_FFF8, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData));
         Assert.Equal(0xFF, machine.Bus.ReadByte(0x009F_FFF9, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData));
         machine.Bus.WriteByte(0x00BF_FFFC, 0xA5, WpfApp4.Emu.Abstractions.M68kFunctionCode.UserData);
         Assert.False(machine.Scc.Irq);
@@ -507,6 +546,7 @@ public sealed class MacintoshHardwareTests
         int alternateAudioStart = machine.Bus.Ram.Length - 0x5F00;
         machine.Bus.Ram[alternateAudioStart] = 0xFF;
         machine.Via.Write(3, 0x0F);
+        machine.Via.Write(2, 0x80); // PB7 an output, low: sound enabled (as an input the pin is pulled up and the sound is off)
         machine.Via.Write(1, 0x03);
         machine.RefreshFrame();
         Span<short> samples = stackalloc short[MacVideoAudio.SamplesPerFrame];
