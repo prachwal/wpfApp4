@@ -1,5 +1,5 @@
 using WpfApp4.Emu.Abstractions.Snapshots;
-using WpfApp4.Emu.Chips.C64.Cia;
+using WpfApp4.Emu.Devices.Cia;
 using WpfApp4.Emu.Machines.C64;
 using WpfApp4.Emu.Machines.C64.Cycle;
 

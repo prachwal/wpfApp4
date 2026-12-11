@@ -4,7 +4,7 @@
 
 Naprawa momentu, w którym rdzeń `StateMachineCpuCore` (CPU MOS 6502/6510) uznaje linię IRQ lub NMI za aktywną, tak aby pięć programów z pakietu Wolfganga Lorenza, które dziś zawodzą na C64, przechodziło: `cia2ta`, `cia2tb`, `nmi`, `imr`, `irq`.
 
-Obejmuje rdzeń [StateMachineCpuCore](../../../src/Emulation/WpfApp4.Emu.Cpu.Mos6502/CycleExact/StateMachineCpuCore.cs), jego połączenie z C64 ([C64CycleMachine](../../../src/Emulation/WpfApp4.Emu.Machines.C64/C64/Cycle/C64CycleMachine.cs), [C64CiaPair](../../../src/Emulation/WpfApp4.Emu.Devices.C64/Chips/Cia/C64CiaPair.cs)) oraz programy testowe.
+Obejmuje rdzeń [StateMachineCpuCore](../../../src/Emulation/WpfApp4.Emu.Cpu.Mos6502/CycleExact/StateMachineCpuCore.cs), jego połączenie z C64 ([C64CycleMachine](../../../src/Emulation/WpfApp4.Emu.Machines.C64/C64/Cycle/C64CycleMachine.cs), [C64CiaPair](../../../src/Emulation/WpfApp4.Emu.Devices.Commodore/Chips/Cia/C64CiaPair.cs)) oraz programy testowe.
 
 Poza zakresem: układ CIA (jego potok timera przechodził 12 z 17 programów Lorenza, zob. [machines-roadmap.md](../machines-roadmap.md); jedyna zmiana w CIA w etapie 2 to zatrzask przerwania), CPU 65C02 poza skutkami wspólnego rdzenia, CPU 68000 i x86.
 
@@ -20,7 +20,7 @@ Pewne (sprawdzone testem `InterruptPollingTests` na obecnym rdzeniu):
 - Rdzeń odpytuje w `Fetch()` ([StateMachineCpuCore.Phases.cs](../../../src/Emulation/WpfApp4.Emu.Cpu.Mos6502/CycleExact/StateMachineCpuCore.Phases.cs)), czyli na końcu ostatniego cyklu. Przerwanie wchodzi więc o jedną instrukcję za wcześnie, gdy linia zmienia się w ostatnim cyklu. Dotyczy to IRQ i NMI jednakowo, dla instrukcji o długości 2–7 cykli (14 z 15 przypadków testowych czerwonych, jedyny zielony to linia aktywna od początku).
 - To zgadza się z objawami: `imr` zgłasza „IRQ IN CLOCK 2" (IRQ przyjęty za wcześnie), a roadmapa już wcześniej opisuje NMI jako „brane zbyt wcześnie".
 
-Hipoteza „jedna naprawa załatwia wszystkie pięć programów" potwierdziła się częściowo: po etapie 1 przechodzą `cia2ta` i `cia2tb`, zawodzą `nmi`, `imr` i `irq`. Dla tych trzech trzeba będzie jeszcze dostroić opóźnienie linii NMI/IRQ między CIA a CPU (etap 2) i że część kompensacji siedzi dziś w układach (dwustopniowa widoczność IRQ starego 6526, `Revision` w [Cia6526.cs](../../../src/Emulation/WpfApp4.Emu.Devices.C64/Chips/Cia/Cia6526.cs)). Nie wiadomo też, czy `irq` zawodzi z tego samego powodu: jego ekran nie był analizowany.
+Hipoteza „jedna naprawa załatwia wszystkie pięć programów" potwierdziła się częściowo: po etapie 1 przechodzą `cia2ta` i `cia2tb`, zawodzą `nmi`, `imr` i `irq`. Dla tych trzech trzeba będzie jeszcze dostroić opóźnienie linii NMI/IRQ między CIA a CPU (etap 2) i że część kompensacji siedzi dziś w układach (dwustopniowa widoczność IRQ starego 6526, `Revision` w [Cia6526.cs](../../../src/Emulation/WpfApp4.Emu.Devices.Shared/Cia/Cia6526.cs)). Nie wiadomo też, czy `irq` zawodzi z tego samego powodu: jego ekran nie był analizowany.
 
 Rozstrzygnięcie po etapie 2: przyczyny `nmi`, `imr` i `irq` siedziały w CPU i w zatrzasku przerwania CIA, a nie w opóźnieniu linii między układem a CPU (zob. etap 2).
 

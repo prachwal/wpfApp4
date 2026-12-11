@@ -1,4 +1,4 @@
-using WpfApp4.Emu.Chips.C64.Cia;
+using WpfApp4.Emu.Devices.Cia;
 using WpfApp4.Emu.Chips.C64.VicII;
 using WpfApp4.Emu.Devices;
 using WpfApp4.Emu.Devices.Sid;

@@ -135,14 +135,14 @@ Układy, które **są** w wpfApp4 (nazwa typu i plik):
 | CMOS/RTC | `Cmos146818` | `WpfApp4.Emu.Devices.Pc/Cmos146818.cs` |
 | Port równoległy / POST | `ParallelPort`, `PostCodePort` | `WpfApp4.Emu.Devices.Pc/` |
 | Głośnik PC, Covox, Sound Blaster | `PcSpeaker`, `Covox`, `SoundBlaster` | `WpfApp4.Emu.Devices.Pc/` |
-| NEC 765 / UPD765 | `Fdc765`, `Upd765` | `WpfApp4.Emu.Devices.C64/Fdc/` |
-| WD1793 | `Wd1793` | `WpfApp4.Emu.Devices.C64/Fdc/` |
-| CRTC 6545 | `Crtc6545` | `WpfApp4.Emu.Devices.C64/Crtc/` |
-| PIA 6820 | `Pia6820` | `WpfApp4.Emu.Devices.C64/Pia/` |
-| VIA 6522 | `Via6522` | `WpfApp4.Emu.Devices.C64/Via6522/` |
-| CIA 6526 | `Cia6526` | `WpfApp4.Emu.Devices.C64/Cia6526/` |
-| VIC-II | `VicII` | `WpfApp4.Emu.Devices.C64/VicII/` |
-| SID 6581 | `Mos6581Sid` | `WpfApp4.Emu.Devices.C64/Sid/` |
+| NEC 765 / UPD765 | `Fdc765`, `Upd765` | `WpfApp4.Emu.Devices.Shared/Fdc/` |
+| WD1793 | `Wd1793` | `WpfApp4.Emu.Devices.Shared/Fdc/` |
+| CRTC 6545 | `Crtc6545` | `WpfApp4.Emu.Devices.Shared/Crtc/` |
+| PIA 6820 | `Pia6820` | `WpfApp4.Emu.Devices.Shared/Pia/` |
+| VIA 6522 | `Via6522` | `WpfApp4.Emu.Devices.Shared/Via6522/` |
+| CIA 6526 | `Cia6526` | `WpfApp4.Emu.Devices.Shared/Cia/` |
+| VIC-II | `VicII` | `WpfApp4.Emu.Devices.Commodore/VicII/` |
+| SID 6581 | `Mos6581Sid` | `WpfApp4.Emu.Devices.Commodore/Sid/` |
 | AY-3-8910 | `Ay38910` | `WpfApp4.Emu.Devices.Ay/` |
 | OPL2 (AdLib) | `AdLibOpl2` | `WpfApp4.Emu.Music.AdLib/` (moduł muzyczny) |
 | POKEY | `AtariPokey` | `WpfApp4.Emu.Devices.Pokey/` |
@@ -155,7 +155,7 @@ Układy, które **są** w wpfApp4 (nazwa typu i plik):
 | EGA / VGA | `EgaAdapter`, `VgaAdapter` | `WpfApp4.Emu.Machines.Pc/` (w maszynie) |
 | CPC Gate Array | `CpcGateArray` | `WpfApp4.Emu.Machines.Cpc/` (w maszynie) |
 | CPU 6502 / 6809 / 8080 / Z80 / 8086 / 80286 | `Cpu6502`, `Cpu6809`, `Cpu8080`, `CpuZ80`, `Cpu8086`, `Cpu80286` | `WpfApp4.Emu.Cpu.*` |
-| Kaseta, CBM IEC | `CassetteDeck`, `CbmIecBus` | `WpfApp4.Emu.Devices.C64/Cassette/`, `CbmIec/` |
+| Kaseta, CBM IEC | `CassetteDeck`, `CbmIecBus` | `WpfApp4.Emu.Devices.Commodore/Cassette/`, `CbmIec/` |
 
 **Brak w wpfApp4 (jako typ):** CGA, MCGA (klas nie znaleziono; EGA/VGA mogą je częściowo obejmować — do sprawdzenia), VIC-I (nie ma w ChipDemos ani w wpfApp4 jako demo).
 

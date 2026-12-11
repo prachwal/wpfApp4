@@ -25,7 +25,7 @@
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Abstractions\WpfApp4.Emu.Abstractions.csproj" />
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Runtime\WpfApp4.Emu.Runtime.csproj" />
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Cpu.I8086\WpfApp4.Emu.Cpu.I8086.csproj" />
-    <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Devices.C64\WpfApp4.Emu.Devices.C64.csproj" />
+    <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Devices.Commodore\WpfApp4.Emu.Devices.Commodore.csproj" />
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Machines.Pc\WpfApp4.Emu.Machines.Pc.csproj" />
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Devices.Network\WpfApp4.Emu.Devices.Network.csproj" />
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Media.Pc\WpfApp4.Emu.Media.Pc.csproj" />

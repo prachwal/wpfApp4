@@ -8,7 +8,7 @@
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Runtime\WpfApp4.Emu.Runtime.csproj"/>
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Cpu.M68000\WpfApp4.Emu.Cpu.M68000.csproj"/>
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Devices.Ay\WpfApp4.Emu.Devices.Ay.csproj"/>
-    <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Devices.C64\WpfApp4.Emu.Devices.C64.csproj"/>
+    <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Devices.Commodore\WpfApp4.Emu.Devices.Commodore.csproj"/>
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Devices.Printers\WpfApp4.Emu.Devices.Printers.csproj"/>
     <ProjectReference Include="..\..\Emulation\WpfApp4.Emu.Machines.AtariSt\WpfApp4.Emu.Machines.AtariSt.csproj"/>
   </ItemGroup>

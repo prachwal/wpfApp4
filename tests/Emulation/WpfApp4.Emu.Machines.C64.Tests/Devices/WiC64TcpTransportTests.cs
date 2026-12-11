@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using WpfApp4.Emu.Machines.C64;
 using WpfApp4.Emu.Machines.C64.Cycle;
-using WpfApp4.Emu.Chips.C64.Cia;
+using WpfApp4.Emu.Devices.Cia;
 using System.Text;
 
 namespace WpfApp4.Emu.Tests.Devices;

@@ -10,7 +10,7 @@ Karta techniczna komponentu emulowanego w WpfApp4. Maszyny podano jako miejsca i
 
 ## Implementacja
 
-- Kod: [Fdc765.cs](../../../../../src/Emulation/WpfApp4.Emu.Devices.C64/Fdc/Fdc765.cs).
+- Kod: [Fdc765.cs](../../../../../src/Emulation/WpfApp4.Emu.Devices.Shared/Fdc/Fdc765.cs).
 - Użycie: PC DMA, Amstrad CPC PIO, ZX Spectrum PIO.
 
 

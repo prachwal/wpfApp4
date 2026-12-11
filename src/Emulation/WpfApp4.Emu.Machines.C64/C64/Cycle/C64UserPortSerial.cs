@@ -1,6 +1,6 @@
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Serial;
-using WpfApp4.Emu.Chips.C64.Cia;
+using WpfApp4.Emu.Devices.Cia;
 
 namespace WpfApp4.Emu.Machines.C64.Cycle;
 

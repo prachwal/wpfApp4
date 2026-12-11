@@ -10,7 +10,7 @@
   <ItemGroup>
     <ProjectReference Include="..\WpfApp4.Emu.Abstractions\WpfApp4.Emu.Abstractions.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Cpu.Z80\WpfApp4.Emu.Cpu.Z80.csproj" />
-    <ProjectReference Include="..\WpfApp4.Emu.Devices.C64\WpfApp4.Emu.Devices.C64.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Devices.Commodore\WpfApp4.Emu.Devices.Commodore.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Devices.Printers\WpfApp4.Emu.Devices.Printers.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Runtime\WpfApp4.Emu.Runtime.csproj" />
     <InternalsVisibleTo Include="WpfApp4.Modules.Kaypro" />

@@ -12,7 +12,7 @@ miejscach tworzenia obiektów. Układ zaszyty w klasie magistrali bez numeru w k
 
 ## Duplikaty
 
-Brak. Ostatni, CIA 6526, scalono 2026-12-10 w [Cia6526](../../../src/Emulation/WpfApp4.Emu.Devices.C64/Chips/Cia/Cia6526.cs).
+Brak. Ostatni, CIA 6526, scalono 2026-12-10 w [Cia6526](../../../src/Emulation/WpfApp4.Emu.Devices.Shared/Cia/Cia6526.cs).
 
 Poza duplikatami celowymi: [PsidVic](../../../src/Emulation/WpfApp4.Emu.Music.Sid/PsidVic.cs) to sam licznik rastra dla
 odtwarzacza SID, nie druga wersja grafiki.
@@ -21,32 +21,32 @@ odtwarzacza SID, nie druga wersja grafiki.
 
 Decyzja z 2026-12-08: usunąć wszystkie duplikaty, etapami; wszystkie etapy wykonane. Każdy etap ma testy, w ścieżkach gorących pomiar przed i po, oraz osobny commit.
 
-1. Częściowo zrobione: [Ppi8255](../../../src/Emulation/WpfApp4.Emu.Abstractions/Chips/Ppi8255.cs) przeniesiony do `Emu.Abstractions`; układy wspólne z `Devices.C64` i projektów maszyn nadal do przeniesienia do neutralnego projektu układów.
+1. Zrobione: wspólne układy VIA 6522, PIA 6820, CRTC 6545, FDC 765/WD1793 i CIA 6526 są w neutralnym projekcie `Devices.Shared`; układy właściwe dla Commodore pozostały w `Devices.Commodore`.
 2. Zrobione: jeden 8255 (PC, CPC, MSX), jeden 6850 ([Mc6850Acia](../../../src/Emulation/WpfApp4.Emu.Machines.AtariSt/Mc6850Acia.cs) w Atari ST), jeden UART po drugiej stronie kabla (VIC-20 i C64 na [SerialLineUart](../../../src/Emulation/WpfApp4.Emu.Abstractions/Serial/SerialLineUart.cs)) oraz jeden `Disassembler6502` ([Cpu.Mos6502](../../../src/Emulation/WpfApp4.Emu.Cpu.Mos6502/Disassembler6502.cs)).
 3. Zrobione: usunięty prosty `C64Machine`; testy przepisane na `C64CycleMachine`.
 4. Zrobione: usunięty `VicII`; `VicIIDemos` i `VicIIPictureModes` przeniesione na `Chips/VicII` (`CycleVicIIHost`).
 5. Zrobione 2026-12-10: jedna klasa CIA, `Cia6526` (C64, Amiga 8520 przez `Is8520`, odtwarzacz SID, Chip demos); usunięty `Cia6526` oraz nieużywany stary bus `C64Banking` z `C64IecBinding` i `C64LegacyUserPortAdapter`. Pomiar C64 (250 klatek PAL, Release, najlepszy z 5): 5,48 ms/klatkę przed, 5,45 po, alokacje bez zmian. Zmiana zachowania: zegar TOD C64 liczył dziesiąte sekundy 2× za wolno (10 impulsów zamiast 5/6), teraz liczy jak 6526; test `C64_ShouldDriveTodClockFromMachineCycles` poprawiony. Ten sam dzień, potok timera: start po 2 taktach, force-load po 2, kaskada A→B po 1, bit 7 ICR zależy od maski, wyjścia PB6/PB7 w `PortBPins` i w zdarzeniu `PortBPinsChanged`, zapis godziny 12 odwraca AM/PM (błąd 6526). Model sprawdzony 17 z 17 programów CIA Lorenza (12 przed poprawkami przerwań w CPU i zatrzaskiem przerwania w CIA) (zob. `machines-roadmap.md`), bez pomiaru na układzie. Pomiar po zmianie, ten sam sposób na HEAD i na zmianach (Release, najlepszy z 6 i z 3): 5,52 ms/klatkę przed, 5,64 po, alokacje bez zmian (72,2 B/klatkę); różnica mieści się w rozrzucie pomiarów.
-6. Zrobione: scalone `Fdc765` i `Upd765` in [Fdc765](../../../src/Emulation/WpfApp4.Emu.Devices.C64/Fdc/Fdc765.cs) (`FdcTransferMode.Dma` / `FdcTransferMode.Pio`).
+6. Zrobione: scalone `Fdc765` i `Upd765` in [Fdc765](../../../src/Emulation/WpfApp4.Emu.Devices.Shared/Fdc/Fdc765.cs) (`FdcTransferMode.Dma` / `FdcTransferMode.Pio`).
 
 ## Układy wspólne (jedna implementacja)
 
 | Układ | Klasa | Kto używa | Dema / testy |
 |---|---|---|---|
-| VIA 6522 | [Via6522](../../../src/Emulation/WpfApp4.Emu.Devices.C64/Via6522/Via6522.cs) | VIC-20, PET, stacja 1541, Macintosh, Apple Lisa | [Via6522TimersDemo](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Via6522TimersDemo.cs), [Via6522ShiftHandshakeDemo](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Via6522ShiftHandshakeDemo.cs) |
-| PIA 6820/6821 | [Pia6820](../../../src/Emulation/WpfApp4.Emu.Devices.C64/Pia/Pia6820.cs) | Apple I, PET, Atari 800 | [Pia6820ControlLinesDemo](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Pia6820ControlLinesDemo.cs), [Pia6820LinkDemo](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Pia6820LinkDemo.cs) |
+| VIA 6522 | [Via6522](../../../src/Emulation/WpfApp4.Emu.Devices.Shared/Via6522/Via6522.cs) | VIC-20, PET, stacja 1541, Macintosh, Apple Lisa | [Via6522TimersDemo](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Via6522TimersDemo.cs), [Via6522ShiftHandshakeDemo](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Via6522ShiftHandshakeDemo.cs) |
+| PIA 6820/6821 | [Pia6820](../../../src/Emulation/WpfApp4.Emu.Devices.Shared/Pia/Pia6820.cs) | Apple I, PET, Atari 800 | [Pia6820ControlLinesDemo](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Pia6820ControlLinesDemo.cs), [Pia6820LinkDemo](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Pia6820LinkDemo.cs) |
 | 8255 PPI | [Ppi8255](../../../src/Emulation/WpfApp4.Emu.Abstractions/Chips/Ppi8255.cs) | PC, Amstrad CPC, MSX, X68000, Chip demos | [Ppi8255PortsDemo](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Ppi8255PortsDemo.cs) |
-| CRTC 6845/6545 | [Crtc6545](../../../src/Emulation/WpfApp4.Emu.Devices.C64/Crtc/Crtc6545.cs) | Amstrad CPC, PET, PC (CGA, MDA, Hercules) | [Crtc6545Demo](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Crtc6545Demo.cs), [PetCrtc80Demo](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/PetCrtc80Demo.cs) |
-| WD1793 (i rodzina) | [Wd1793](../../../src/Emulation/WpfApp4.Emu.Devices.C64/Fdc/Wd1793.cs) | Atari ST (przez `AtariStDmaFdc`), Atari 800, Kaypro, MSX, TRS-80, ZX Spectrum (Beta Disk) | [Wd1793Demo](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Wd1793Demo.cs) |
-| µPD765 (FDC) | [Fdc765](../../../src/Emulation/WpfApp4.Emu.Devices.C64/Fdc/Fdc765.cs) | PC (DMA), Amstrad CPC (PIO), ZX Spectrum (PIO), Chip demos | [Fdc765Demo](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Fdc765Demo.cs) |
+| CRTC 6845/6545 | [Crtc6545](../../../src/Emulation/WpfApp4.Emu.Devices.Shared/Crtc/Crtc6545.cs) | Amstrad CPC, PET, PC (CGA, MDA, Hercules) | [Crtc6545Demo](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Crtc6545Demo.cs), [PetCrtc80Demo](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/PetCrtc80Demo.cs) |
+| WD1793 (i rodzina) | [Wd1793](../../../src/Emulation/WpfApp4.Emu.Devices.Shared/Fdc/Wd1793.cs) | Atari ST (przez `AtariStDmaFdc`), Atari 800, Kaypro, MSX, TRS-80, ZX Spectrum (Beta Disk) | [Wd1793Demo](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Wd1793Demo.cs) |
+| µPD765 (FDC) | [Fdc765](../../../src/Emulation/WpfApp4.Emu.Devices.Shared/Fdc/Fdc765.cs) | PC (DMA), Amstrad CPC (PIO), ZX Spectrum (PIO), Chip demos | [Fdc765Demo](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Fdc765Demo.cs) |
 | AY-3-8910 / YM2149 | [Ay38910](../../../src/Emulation/WpfApp4.Emu.Devices.Ay/Ay38910.cs) | CPC, MSX, ZX Spectrum, Atari ST, odtwarzacz AY | [AyDemos](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/AyDemos.cs) |
-| SID 6581 | [Mos6581Sid](../../../src/Emulation/WpfApp4.Emu.Devices.C64/Sid/Mos6581Sid.cs); przebiegi łączone: [SidCombinedWaveforms](../../../src/Emulation/WpfApp4.Emu.Devices.C64/Sid/SidCombinedWaveforms.cs) (model rezystorowy dopasowany do próbek układów, bez zapisu piły ani szumu do akumulatora i LFSR) | C64, odtwarzacz SID | [SidVoicesDemo](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/SidVoicesDemo.cs), [SidAdvancedDemos](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/SidAdvancedDemos.cs) |
-| VIC-II | [Chips/VicII](../../../src/Emulation/WpfApp4.Emu.Devices.C64/Chips/VicII/C64VicIIRegisters.cs) | C64, Chip demos | [VicIIDemos](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/VicIIDemos.cs), [VicIIPictureModes](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Picture/Modes/VicIIPictureModes.cs) |
+| SID 6581 | [Mos6581Sid](../../../src/Emulation/WpfApp4.Emu.Devices.Commodore/Sid/Mos6581Sid.cs); przebiegi łączone: [SidCombinedWaveforms](../../../src/Emulation/WpfApp4.Emu.Devices.Commodore/Sid/SidCombinedWaveforms.cs) (model rezystorowy dopasowany do próbek układów, bez zapisu piły ani szumu do akumulatora i LFSR) | C64, odtwarzacz SID | [SidVoicesDemo](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/SidVoicesDemo.cs), [SidAdvancedDemos](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/SidAdvancedDemos.cs) |
+| VIC-II | [Chips/VicII](../../../src/Emulation/WpfApp4.Emu.Devices.Commodore/Chips/VicII/C64VicIIRegisters.cs) | C64, Chip demos | [VicIIDemos](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/VicIIDemos.cs), [VicIIPictureModes](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Picture/Modes/VicIIPictureModes.cs) |
 | Paula (audio) | [AmigaPaulaAudio](../../../src/Emulation/WpfApp4.Emu.Machines.Amiga/AmigaPaulaAudio.cs) | Amiga 500, odtwarzacz Paula (MOD/8SVX), Chip demos | [AmigaPaulaDemo](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/AmigaPaulaDemo.cs) |
 | Paula (UART) | [AmigaPaulaSerial](../../../src/Emulation/WpfApp4.Emu.Machines.Amiga/AmigaPaulaSerial.cs) | Amiga 500, Chip demos | [AmigaPaulaSerialDemo](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/AmigaPaulaSerialDemo.cs) |
 | Denise | [AmigaDenise](../../../src/Emulation/WpfApp4.Emu.Machines.Amiga/AmigaDenise.cs) | Amiga 500, Chip demos | [AmigaDeniseDemo](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/AmigaDeniseDemo.cs), [AmigaPictureModes](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Picture/Modes/AmigaPictureModes.cs) |
 | POKEY | [AtariPokey](../../../src/Emulation/WpfApp4.Emu.Devices.Pokey/AtariPokey.cs) | Atari 800, odtwarzacz SAP | [AtariPokeyAudioDemo](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/AtariPokeyAudioDemo.cs), [AtariPokeyTimersDemo](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/AtariPokeyTimersDemo.cs) |
 | OPL2 | [AdLibOpl2](../../../src/Emulation/WpfApp4.Emu.Music.AdLib/AdLibOpl2.cs) | PC (AdLib, Sound Blaster), odtwarzacz | [AdLibOpl2Demo](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/AdLibOpl2Demo.cs) |
-| CIA 6526 / 8520 | [Cia6526](../../../src/Emulation/WpfApp4.Emu.Devices.C64/Chips/Cia/Cia6526.cs) (`Is8520` dla Amigi) | C64, Amiga 500, odtwarzacz SID, Chip demos | [Cia6526TimersDemo](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Cia6526Demos.cs), `Cia6526TodDemo`, `Cia6526SerialDemo`, `Cia6526JoystickDemo` |
+| CIA 6526 / 8520 | [Cia6526](../../../src/Emulation/WpfApp4.Emu.Devices.Shared/Cia/Cia6526.cs) (`Is8520` dla Amigi) | C64, Amiga 500, odtwarzacz SID, Chip demos | [Cia6526TimersDemo](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Cia6526Demos.cs), `Cia6526TodDemo`, `Cia6526SerialDemo`, `Cia6526JoystickDemo` |
 | ACIA 6551 | [Mos6551](../../../src/Emulation/WpfApp4.Emu.Machines.C64/Serial/Mos6551.cs) | C64 (SwiftLink), Plus/4, SuperPET | [Acia6551Demo](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Acia6551Demo.cs) |
 | UART (druga strona kabla) | [SerialLineUart](../../../src/Emulation/WpfApp4.Emu.Abstractions/Serial/SerialLineUart.cs) | C64, VIC-20 | [SerialLineUartDemo](../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/SerialLineUartDemo.cs) |
 
@@ -88,7 +88,7 @@ Każdy rdzeń istnieje raz: [6502](../../../src/Emulation/WpfApp4.Emu.Cpu.Mos650
 
 To nie duplikaty, ale łatwo przez to napisać drugą wersję, bo układu nie widać:
 
-- `WpfApp4.Emu.Devices.C64` zawiera układy ogólne (VIA, PIA, CRTC, kontrolery dysków).
+- `WpfApp4.Emu.Devices.Shared` zawiera wspólne modele CIA, VIA, PIA, CRTC i kontrolerów dysków. `WpfApp4.Emu.Devices.Commodore` zawiera urządzenia i adaptery rodziny Commodore.
 - `Mos6551` leży w projekcie maszyny C64, a używają go też Plus/4 i PET.
 - `Mfp68901` jest wspólny w `WpfApp4.Emu.Abstractions/Chips`; `Z80Pio`, `Z80Sio`, `Tms9918a` i `Sn76489Psg`
   nadal leżą przy pojedynczych maszynach. Przed dodaniem kolejnej maszyny z tymi układami trzeba przenieść wspólny kod,

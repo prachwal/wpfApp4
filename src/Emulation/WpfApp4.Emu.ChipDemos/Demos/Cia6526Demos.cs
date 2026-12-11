@@ -1,5 +1,5 @@
 using WpfApp4.Emu.Abstractions;
-using WpfApp4.Emu.Chips.C64.Cia;
+using WpfApp4.Emu.Devices.Cia;
 using System.Globalization;
 
 namespace WpfApp4.Emu.ChipDemos.Demos;

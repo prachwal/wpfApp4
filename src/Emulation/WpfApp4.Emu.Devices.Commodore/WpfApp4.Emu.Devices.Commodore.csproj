@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>WpfApp4.Emu.Devices</RootNamespace>
-    <AssemblyName>WpfApp4.Emu.Devices.C64</AssemblyName>
+    <AssemblyName>WpfApp4.Emu.Devices.Commodore</AssemblyName>
     <NoWarn>$(NoWarn);CA1716</NoWarn>
     <!-- Hot-path VIC-II / CIA / SID cycle loop: enable JIT optimization even in Debug -->
     <Optimize>true</Optimize>
@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\WpfApp4.Emu.Abstractions\WpfApp4.Emu.Abstractions.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Devices.Shared\WpfApp4.Emu.Devices.Shared.csproj" />
     <InternalsVisibleTo Include="WpfApp4.Emu.Machines.C64" />
     <InternalsVisibleTo Include="WpfApp4.Emu.Machines.C64.Tests" />
   </ItemGroup>

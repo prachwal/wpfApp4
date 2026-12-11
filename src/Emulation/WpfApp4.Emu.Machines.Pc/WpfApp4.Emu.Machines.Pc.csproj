@@ -13,7 +13,7 @@
     <ProjectReference Include="..\WpfApp4.Emu.Cpu.I8086\WpfApp4.Emu.Cpu.I8086.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Cpu.I80286\WpfApp4.Emu.Cpu.I80286.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Cpu.I80386\WpfApp4.Emu.Cpu.I80386.csproj" />
-    <ProjectReference Include="..\WpfApp4.Emu.Devices.C64\WpfApp4.Emu.Devices.C64.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Devices.Commodore\WpfApp4.Emu.Devices.Commodore.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Devices.Pc\WpfApp4.Emu.Devices.Pc.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Devices.Network\WpfApp4.Emu.Devices.Network.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Devices.Printers\WpfApp4.Emu.Devices.Printers.csproj" />

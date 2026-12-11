@@ -1,6 +1,6 @@
 using WpfApp4.Emu.Devices;
 using WpfApp4.Emu.Abstractions;
-using WpfApp4.Emu.Chips.C64.Cia;
+using WpfApp4.Emu.Devices.Cia;
 using WpfApp4.Emu.Devices.Sid;
 
 namespace WpfApp4.Emu.Music.Sid;
@@ -30,7 +30,7 @@ internal sealed class PsidMachine : IBus
         double clockHz = timing.ClockHz;
         ClockHz = clockHz;
         Vic = new PsidVic(timing);
-        var ciaClock = header.Clock == SidClock.Ntsc ? C64SystemClock.Ntsc : C64SystemClock.Pal;
+        var ciaClock = header.Clock == SidClock.Ntsc ? CiaSystemClock.Ntsc : CiaSystemClock.Pal;
         Cia1 = new Cia6526(ciaClock);
         Cia2 = new Cia6526(ciaClock);
         Sids = header.Models.Select(model => new Mos6581Sid(model, clockHz)).ToArray();

@@ -12,6 +12,7 @@ using WpfApp4.Emu.Runtime.Profiles;
 using System.Text.Json;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Abstractions.Snapshots;
+using WpfApp4.Emu.Devices.Cia;
 using WpfApp4.Emu.Chips.C64.Cia;
 using WpfApp4.Emu.Chips.C64.Contracts;
 using WpfApp4.Emu.Chips.C64.VicII;

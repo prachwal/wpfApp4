@@ -11,7 +11,7 @@
     <ProjectReference Include="..\WpfApp4.Emu.Runtime\WpfApp4.Emu.Runtime.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Cpu.Z80\WpfApp4.Emu.Cpu.Z80.csproj" />
     <!-- Magnetofon i WD1793 mieszkają w Devices.C64; używamy ich zamiast kopiować. -->
-    <ProjectReference Include="..\WpfApp4.Emu.Devices.C64\WpfApp4.Emu.Devices.C64.csproj" />
+    <ProjectReference Include="..\WpfApp4.Emu.Devices.Commodore\WpfApp4.Emu.Devices.Commodore.csproj" />
     <ProjectReference Include="..\WpfApp4.Emu.Devices.Printers\WpfApp4.Emu.Devices.Printers.csproj" />
   </ItemGroup>
 

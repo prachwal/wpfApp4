@@ -1,4 +1,4 @@
-using WpfApp4.Emu.Chips.C64.Cia;
+using WpfApp4.Emu.Devices.Cia;
 using WpfApp4.Emu.Chips.C64.VicII;
 using WpfApp4.Emu.Devices;
 using WpfApp4.Emu.Runtime.Profiles;
@@ -11,17 +11,17 @@ namespace WpfApp4.Emu.Machines.C64;
 /// </summary>
 public sealed class C64RegionProfile
 {
-    public static C64RegionProfile Pal { get; } = new(TvStandard.Pal, C64RegionTiming.Pal.ClockHz, C64RegionTiming.Pal.TodInputHz, C64SystemClock.Pal,
+    public static C64RegionProfile Pal { get; } = new(TvStandard.Pal, C64RegionTiming.Pal.ClockHz, C64RegionTiming.Pal.TodInputHz, CiaSystemClock.Pal,
         C64VicIITimingProfile.Pal6569, C64VicIIBorderGeometry.Pal6569);
 
-    public static C64RegionProfile Ntsc { get; } = new(TvStandard.Ntsc, C64RegionTiming.Ntsc.ClockHz, C64RegionTiming.Ntsc.TodInputHz, C64SystemClock.Ntsc,
+    public static C64RegionProfile Ntsc { get; } = new(TvStandard.Ntsc, C64RegionTiming.Ntsc.ClockHz, C64RegionTiming.Ntsc.TodInputHz, CiaSystemClock.Ntsc,
         C64VicIITimingProfile.Ntsc6567R8, C64VicIIBorderGeometry.Ntsc6567R8);
 
     /// <summary>NTSC z wcześniejszą rewizją VIC-II 6567R56A (64 cykle, 262 linie, 234 widoczne linie).</summary>
-    public static C64RegionProfile NtscR56A { get; } = new(TvStandard.Ntsc, C64RegionTiming.Ntsc.ClockHz, C64RegionTiming.Ntsc.TodInputHz, C64SystemClock.Ntsc,
+    public static C64RegionProfile NtscR56A { get; } = new(TvStandard.Ntsc, C64RegionTiming.Ntsc.ClockHz, C64RegionTiming.Ntsc.TodInputHz, CiaSystemClock.Ntsc,
         C64VicIITimingProfile.Ntsc6567R56A, C64VicIIBorderGeometry.Ntsc6567R56A, C64VicRevision.Ntsc6567R56A);
 
-    private C64RegionProfile(TvStandard standard, int clockHz, int todInputHz, C64SystemClock systemClock,
+    private C64RegionProfile(TvStandard standard, int clockHz, int todInputHz, CiaSystemClock systemClock,
         C64VicIITimingProfile vicProfile, C64VicIIBorderGeometry borderGeometry, C64VicRevision revision = C64VicRevision.Default)
     {
         Revision = revision;
@@ -44,7 +44,7 @@ public sealed class C64RegionProfile
     /// <summary>Częstotliwość wejścia TOD obu CIA (zasilanie sieciowe): 50 Hz w PAL, 60 Hz w NTSC.</summary>
     public int TodInputHz { get; }
 
-    public C64SystemClock SystemClock { get; }
+    public CiaSystemClock SystemClock { get; }
 
     public C64VicIITimingProfile VicProfile { get; }
 

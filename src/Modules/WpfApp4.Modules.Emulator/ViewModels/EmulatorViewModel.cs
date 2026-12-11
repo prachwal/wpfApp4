@@ -8,7 +8,7 @@ using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
-using WpfApp4.Emu.Chips.C64.Cia;
+using WpfApp4.Emu.Devices.Cia;
 using WpfApp4.Emu.Devices;
 using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Devices.Sid;

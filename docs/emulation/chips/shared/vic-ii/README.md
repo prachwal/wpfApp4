@@ -10,7 +10,7 @@ Karta techniczna komponentu emulowanego w WpfApp4. Maszyny podano jako miejsca i
 
 ## Implementacja
 
-- Kod: [C64VicIIRegisters.cs](../../../../../src/Emulation/WpfApp4.Emu.Devices.C64/Chips/VicII/C64VicIIRegisters.cs).
+- Kod: [C64VicIIRegisters.cs](../../../../../src/Emulation/WpfApp4.Emu.Devices.Commodore/Chips/VicII/C64VicIIRegisters.cs).
 - Użycie: C64, Chip demos.
 
 

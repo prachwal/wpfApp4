@@ -1,4 +1,4 @@
-namespace WpfApp4.Emu.Chips.C64.Cia;
+namespace WpfApp4.Emu.Devices.Cia;
 
 /// <summary>Źródło poziomów wejściowych portów układu CIA (np. matryca klawiatury, port joysticka).</summary>
 /// <remarks>

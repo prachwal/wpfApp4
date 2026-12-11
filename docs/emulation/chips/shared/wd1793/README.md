@@ -10,7 +10,7 @@ Karta techniczna komponentu emulowanego w WpfApp4. Maszyny podano jako miejsca i
 
 ## Implementacja
 
-- Kod: [Wd1793.cs](../../../../../src/Emulation/WpfApp4.Emu.Devices.C64/Fdc/Wd1793.cs).
+- Kod: [Wd1793.cs](../../../../../src/Emulation/WpfApp4.Emu.Devices.Shared/Fdc/Wd1793.cs).
 - Użycie: Atari ST/800, Kaypro, MSX, TRS-80, ZX Spectrum Beta Disk.
 
 

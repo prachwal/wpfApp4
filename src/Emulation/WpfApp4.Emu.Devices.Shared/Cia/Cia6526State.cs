@@ -1,4 +1,4 @@
-namespace WpfApp4.Emu.Chips.C64.Cia;
+namespace WpfApp4.Emu.Devices.Cia;
 
 /// <summary>Niezmienny snapshot pełnego stanu wewnętrznego układu CIA 6526.</summary>
 /// <remarks>
@@ -8,7 +8,7 @@ namespace WpfApp4.Emu.Chips.C64.Cia;
 /// </remarks>
 public sealed record Cia6526State(
     int Version,
-    C64SystemClock SystemClock,
+    CiaSystemClock SystemClock,
     byte PortA,
     byte PortB,
     byte DataDirectionA,

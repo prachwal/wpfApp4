@@ -1,4 +1,4 @@
-using WpfApp4.Emu.Chips.C64.Cia;
+using WpfApp4.Emu.Devices.Cia;
 
 namespace WpfApp4.Emu.Tests.Devices;
 
@@ -9,7 +9,7 @@ public sealed class C64CycleCiaTimerTests
     [InlineData(6, 7, 15, 0x02)]
     public void TimerUnderflowOccursAfterLatchPlusThreeCycles(byte low, byte high, byte control, byte irqMask)
     {
-        var cia = new Cia6526(C64SystemClock.Pal);
+        var cia = new Cia6526(CiaSystemClock.Pal);
         cia.Write(low, 2);
         cia.Write(high, 0);
         cia.Write(13, (byte)(0x80 | irqMask));
@@ -38,7 +38,7 @@ public sealed class C64CycleCiaTimerTests
     [InlineData(6, 7, 15)]
     public void TimerHighWriteWhileRunningUpdatesLatchWithoutReloadingCounter(byte low, byte high, byte control)
     {
-        var cia = new Cia6526(C64SystemClock.Pal);
+        var cia = new Cia6526(CiaSystemClock.Pal);
         cia.Write(low, 10);
         cia.Write(high, 0);
         cia.Write(control, 0x01);
@@ -57,7 +57,7 @@ public sealed class C64CycleCiaTimerTests
     [InlineData(6, 7, 15, 0x02)]
     public void TimerHighWriteDoesNotAcknowledgePendingIrq(byte low, byte high, byte control, byte irqMask)
     {
-        var cia = new Cia6526(C64SystemClock.Pal);
+        var cia = new Cia6526(CiaSystemClock.Pal);
         cia.Write(low, 0);
         cia.Write(high, 0);
         cia.Write(13, (byte)(0x80 | irqMask));

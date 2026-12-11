@@ -1,4 +1,5 @@
 using WpfApp4.Emu.Chips.C64.Contracts;
+using WpfApp4.Emu.Devices.Cia;
 
 namespace WpfApp4.Emu.Chips.C64.Cia;
 

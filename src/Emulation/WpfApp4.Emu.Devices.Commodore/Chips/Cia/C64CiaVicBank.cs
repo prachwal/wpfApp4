@@ -1,3 +1,5 @@
+using WpfApp4.Emu.Devices.Cia;
+
 namespace WpfApp4.Emu.Chips.C64.Cia;
 
 /// <summary>Wyprowadza bank pamięci VIC-II z pinów portu A układu CIA2 ($DD00).</summary>

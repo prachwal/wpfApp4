@@ -1,8 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using WpfApp4.Emu.Abstractions;
-using WpfApp4.Emu.Chips.C64.Contracts;
 
-namespace WpfApp4.Emu.Chips.C64.Cia;
+namespace WpfApp4.Emu.Devices.Cia;
 
 /// <summary>Flagi przerwań układu CIA 6526, rejestr <c>$D019</c>-podobny ICR.</summary>
 /// <remarks>
@@ -42,7 +41,7 @@ public enum Cia6526IrqFlags : byte
 /// PAL: 985 248 Hz, NTSC: 1 022 727 Hz. Dzielnik impulsu TOD wynika z zegara
 /// i wyboru 50/60 Hz bitem CRA7, więc wołający podaje wariant przy tworzeniu.
 /// </remarks>
-public enum C64SystemClock
+public enum CiaSystemClock
 {
     /// <summary>Zegar PAL 985 248 Hz.</summary>
     Pal = 0,
@@ -65,9 +64,9 @@ public enum Cia6526Revision
 /// <remarks>
 /// Port z implementacji `Cia6526Chip` z repozytorium `prachwal/personal-002`
 /// (`lib/Chips/MosTechnology/Cia6526/Cia6526Chip.cs`), przeniesiony na konwencje tego repozytorium:
-/// namespace maszyny C64, polskie komentarze XML, strażniki argumentów, brak zależności od
-/// zewnętrznych interfejsów urządzeń. Zachowanie jest to samo, co w źródle, włącznie z jego
-/// ograniczeniami — patrz <see cref="C64CiaLimitations"/> w dokumentacji kroku.
+/// polskie komentarze XML, strażniki argumentów i brak zależności od zewnętrznych interfejsów
+/// urządzeń. Zachowanie jest to samo, co w źródle, włącznie z jego ograniczeniami opisanymi
+/// w karcie układu.
 /// Układ nie zna magistrali ani procesora: wejścia portów podaje wołający, a poziom przerwania
 /// odczytuje przez <see cref="IrqAsserted"/> i podaje dalej sam.
 /// </remarks>
@@ -79,7 +78,7 @@ public sealed class Cia6526 : IMemoryMapped
     /// <summary>Częstotliwość zegara NTSC w Hz.</summary>
     public const int NtscClockHz = 1022727;
 
-    private C64SystemClock _systemClock;
+    private CiaSystemClock _systemClock;
     private readonly int _clockHz;
     private readonly int _mainsHz;
     /// <summary>Liczba rejestrów w oknie CIA.</summary>
@@ -474,21 +473,21 @@ public sealed class Cia6526 : IMemoryMapped
 
     /// <summary>Tworzy układ z zegarem PAL.</summary>
     public Cia6526()
-        : this(C64SystemClock.Pal)
+        : this(CiaSystemClock.Pal)
     {
     }
 
     /// <summary>Tworzy układ z wybranym zegarem systemowym.</summary>
     /// <param name="systemClock">Wariant zegara dla dzielnika TOD.</param>
-    public Cia6526(C64SystemClock systemClock)
+    public Cia6526(CiaSystemClock systemClock)
     {
         _systemClock = systemClock;
-        _clockHz = systemClock == C64SystemClock.Pal ? PalClockHz : NtscClockHz;
-        _mainsHz = systemClock == C64SystemClock.Pal ? 50 : 60;
+        _clockHz = systemClock == CiaSystemClock.Pal ? PalClockHz : NtscClockHz;
+        _mainsHz = systemClock == CiaSystemClock.Pal ? 50 : 60;
     }
 
     /// <summary>Wariant zegara systemowego użyty do dzielnika TOD.</summary>
-    public C64SystemClock SystemClock => _systemClock;
+    public CiaSystemClock SystemClock => _systemClock;
 
     /// <summary>Częstotliwość sieci doprowadzonej do pinu TOD: 50 Hz w PAL, 60 Hz w NTSC.</summary>
     public int MainsHz => _mainsHz;
@@ -512,7 +511,7 @@ public sealed class Cia6526 : IMemoryMapped
     /// <remarks>
     /// Datasheet: <c>/IRQ is an open drain output</c>, aktywne nisko, dopóki flaga
     /// i maska wskazują przerwanie. Wołający (pętla maszyny) podpina tu
-    /// <see cref="C64CycleHost.SetIrqSource"/>: CIA1 na IRQ, CIA2 na IRQ i NMI.
+    /// Host maszyny odczytuje tę flagę i podłącza linię przerwania zgodnie z okablowaniem układu.
     /// Zdarzenie niesie nowy poziom <see cref="IrqAsserted"/>, żeby host nie musiał
     /// odpytywać układu po każdym takcie.
     /// </remarks>

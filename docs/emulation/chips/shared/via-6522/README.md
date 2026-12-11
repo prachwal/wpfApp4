@@ -10,7 +10,7 @@ Karta wspólnego modelu VIA 6522 używanego przez VIC-20, PET, 1541, Macintosh i
 
 ## Implementacja i dowody
 
-- Kod: [Via6522.cs](../../../../../src/Emulation/WpfApp4.Emu.Devices.C64/Via6522/Via6522.cs), [stan układu](../../../../../src/Emulation/WpfApp4.Emu.Devices.C64/Via6522/Via6522State.cs).
+- Kod: [Via6522.cs](../../../../../src/Emulation/WpfApp4.Emu.Devices.Shared/Via6522/Via6522.cs), [stan układu](../../../../../src/Emulation/WpfApp4.Emu.Devices.Shared/Via6522/Via6522State.cs).
 - Testy: [Vic20ReferenceProgramTests.cs](../../../../../tests/Emulation/WpfApp4.Emu.Machines.Vic20.Tests/Vic20ReferenceProgramTests.cs); wyniki `viavarious` i `via_sr` opisuje [inwentarz](../../inventory.md#via-6522-zgodność-z-wzorcem).
 - Uwzględniono timery, przerwania, porty, rejestr przesuwny oraz fazowanie dostępu CPU i urządzenia.
 

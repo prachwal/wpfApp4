@@ -1,4 +1,4 @@
-using WpfApp4.Emu.Chips.C64.Cia;
+using WpfApp4.Emu.Devices.Cia;
 
 namespace WpfApp4.Emu.Tests.Devices;
 
@@ -11,7 +11,7 @@ public sealed class Cia6526PipelineTests
 {
     private static Cia6526 Started(byte latch, byte control = 0x01, byte register = Cia6526.ControlAOffset)
     {
-        var cia = new Cia6526(C64SystemClock.Pal);
+        var cia = new Cia6526(CiaSystemClock.Pal);
         cia.Write(Cia6526.TimerALowOffset, latch);
         cia.Write(Cia6526.TimerAHighOffset, 0);
         cia.Write(register, control);
@@ -67,7 +67,7 @@ public sealed class Cia6526PipelineTests
     [Fact]
     public void ForceLoadReachesTheCounterAfterTwoCycles()
     {
-        var cia = new Cia6526(C64SystemClock.Pal);
+        var cia = new Cia6526(CiaSystemClock.Pal);
         cia.Write(Cia6526.TimerALowOffset, 10);
         cia.Write(Cia6526.TimerAHighOffset, 0); // stopped: counter loads
         cia.Write(Cia6526.TimerALowOffset, 3);  // only the latch changes now
@@ -99,7 +99,7 @@ public sealed class Cia6526PipelineTests
     [Fact]
     public void TimerBCountsUnderflowsOfTimerAOneCycleLater()
     {
-        var cia = new Cia6526(C64SystemClock.Pal);
+        var cia = new Cia6526(CiaSystemClock.Pal);
         cia.Write(Cia6526.TimerALowOffset, 0);
         cia.Write(Cia6526.TimerAHighOffset, 0);
         cia.Write(Cia6526.TimerBLowOffset, 5);
@@ -130,7 +130,7 @@ public sealed class Cia6526PipelineTests
         Assert.True(cia.IrqAsserted);
         Assert.Equal(0x81, cia.Read(Cia6526.InterruptControlOffset));
 
-        var newer = new Cia6526(C64SystemClock.Pal) { Revision = Cia6526Revision.Mos6526A };
+        var newer = new Cia6526(CiaSystemClock.Pal) { Revision = Cia6526Revision.Mos6526A };
         newer.Write(Cia6526.TimerALowOffset, 2);
         newer.Write(Cia6526.TimerAHighOffset, 0);
         newer.Write(Cia6526.InterruptControlOffset, 0x81);
@@ -173,7 +173,7 @@ public sealed class Cia6526PipelineTests
         Ticks(cia, 6);
         cia.Write(Cia6526.InterruptControlOffset, 0x7F);
 
-        var copy = new Cia6526(C64SystemClock.Pal);
+        var copy = new Cia6526(CiaSystemClock.Pal);
         copy.RestoreState(cia.CaptureState());
 
         Assert.True(copy.IrqAsserted);
@@ -200,7 +200,7 @@ public sealed class Cia6526PipelineTests
     [Fact]
     public void WritingHour12InTheClockFlipsAmPmButNotTheAlarm()
     {
-        var cia = new Cia6526(C64SystemClock.Pal);
+        var cia = new Cia6526(CiaSystemClock.Pal);
         cia.Write(Cia6526.TimeOfDayHoursOffset, 0x12);
         cia.Write(Cia6526.TimeOfDayTenthsOffset, 0x00);
         Assert.Equal(0x92, cia.Read(Cia6526.TimeOfDayHoursOffset));
@@ -218,7 +218,7 @@ public sealed class Cia6526PipelineTests
     {
         Cia6526 original = Started(50);
         Ticks(original, 10);
-        var restored = new Cia6526(C64SystemClock.Pal);
+        var restored = new Cia6526(CiaSystemClock.Pal);
         restored.RestoreState(original.CaptureState());
 
         Ticks(original, 7);
@@ -233,7 +233,7 @@ public sealed class Cia6526PipelineTests
         Cia6526 original = Started(50);
         Ticks(original, 10);
         Cia6526State old = original.CaptureState() with { TimerAPipeline = -1, TimerBPipeline = -1 };
-        var restored = new Cia6526(C64SystemClock.Pal);
+        var restored = new Cia6526(CiaSystemClock.Pal);
         restored.RestoreState(old);
 
         Ticks(restored, 5);

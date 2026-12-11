@@ -10,7 +10,7 @@ Wspólny kontroler CRT używany przez CPC, PET i adaptery CGA, MDA oraz Hercules
 
 ## Implementacja i dowody
 
-- Kod: [Crtc6545.cs](../../../../../src/Emulation/WpfApp4.Emu.Devices.C64/Crtc/Crtc6545.cs).
+- Kod: [Crtc6545.cs](../../../../../src/Emulation/WpfApp4.Emu.Devices.Shared/Crtc/Crtc6545.cs).
 - Dema: [Crtc6545Demo.cs](../../../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/Crtc6545Demo.cs), [PetCrtc80Demo.cs](../../../../../src/Emulation/WpfApp4.Emu.ChipDemos/Demos/PetCrtc80Demo.cs).
 - Szczegóły wariantów sprzętowych i maszyn: [inwentarz](../../inventory.md).
 
