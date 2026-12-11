@@ -50,9 +50,9 @@ plan. Aktualizacja: 2026-12-10.
 
 ### 5. Weryfikacja etapu
 
-- [x] **C3.11 Dodać testy jednostkowe w `WpfApp4.Emu.ChipDemos.Tests`, sprawdzić `PicturePreviewDemoTests` i zaktualizować [chip-inventory.md](../../chip-inventory.md).**
+- [x] **C3.11 Dodać testy jednostkowe w `WpfApp4.Emu.ChipDemos.Tests`, sprawdzić `PicturePreviewDemoTests` i zaktualizować [chip-inventory.md](../../chips/inventory.md).**
 
 ## Powiązane materiały
 
 - [Spis treści planu](README.md)
-- [Spis układów](../../chip-inventory.md)
+- [Spis układów](../../chips/inventory.md)

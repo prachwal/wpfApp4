@@ -2,7 +2,7 @@
 
 ## Cel i zakres
 
-Dodanie dem i testerów dla brakujących układów wspólnych (kontroler dyskietek `Wd1793` oraz porty szeregowe `AmigaPaulaSerial`, `Mos6551`, `SerialLineUart`) zgodnie z [chip-inventory.md](../../chip-inventory.md).
+Dodanie dem i testerów dla brakujących układów wspólnych (kontroler dyskietek `Wd1793` oraz porty szeregowe `AmigaPaulaSerial`, `Mos6551`, `SerialLineUart`) zgodnie z [chip-inventory.md](../../chips/inventory.md).
 
 ## Stan
 
@@ -34,9 +34,9 @@ plan. Aktualizacja: 2026-12-10.
   - Weryfikacja w `RunChecks`: rejestr `STATUS` (`TDRE`, `RDRF`, `IRQ`, `OVRN`), odczyt/zapis `DATA`, programowy reset i przerwania RX/TX.
 - [x] **C1.6 Utworzyć `SerialLineUartDemo.cs` (`Id = "serial.uart"`, `Chip = "SerialLineUart"`, `Group = "Wieloplatformowe"`):**
   - Test pary nadajnik–odbiornik przez wspólny kabel szeregowy (`SerialByte`, kontrola przepływu `RTS/CTS`, opóźnienie transmisji według `SerialLineSettings`).
-- [x] **C1.7 Dodać testy jednostkowe dla obu dem i zaktualizować [chip-inventory.md](../../chip-inventory.md).**
+- [x] **C1.7 Dodać testy jednostkowe dla obu dem i zaktualizować [chip-inventory.md](../../chips/inventory.md).**
 
 ## Powiązane materiały
 
 - [Spis treści planu](README.md)
-- [Spis układów](../../chip-inventory.md)
+- [Spis układów](../../chips/inventory.md)

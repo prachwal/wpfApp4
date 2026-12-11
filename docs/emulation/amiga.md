@@ -24,7 +24,7 @@ The disk set has the English `(A500-A2000)(Disk 1 of 2)(Workbench).adf` and `(Di
 
 ## Implemented hardware
 
-How much of each chip works and what is missing: [amiga-chip-status.md](amiga-chip-status.md) (in Polish).
+How much of each chip works and what is missing: [statusie układów Amigi](chips/amiga-500/README.md) (in Polish).
 
 The bus decodes addresses as Gary does: Chip RAM repeats through `$000000-$1FFFFF`; the CIAs answer across `$A00000-$BFFFFF`, CIA-A on the odd bytes while A12 is low and CIA-B on the even ones while A13 is low; the custom chips show through `$C00000-$DFFFFF` wherever Slow RAM or the clock space does not answer, and repeat every 512 bytes; the autoconfig space is empty and reads `$FF`. The RESET instruction resets both CIAs (so the overlay returns) and the custom chips, not the memory. Both CIAs are the shared 6526 core in its 8520 variant: ports, E-clock timers A/B with PB6/PB7 output, a binary 24-bit TOD/alarm (CIA-A counts frames, CIA-B counts lines), the serial shift register, the FLAG input (the index pulse of the selected floppy drive), ICR mask set/clear and read-to-clear flags. Turning the 8520 serial port between input and output restarts its bit count. Save states keep a half-shifted byte. The custom register block implements DMACON, INTENA, INTREQ and ADKCON SET/CLR writes and the Paula interrupt priority levels. VPOSR and VHPOSR read the beam position (line and colour clock, at instruction granularity), and a byte written to a custom register lands in both halves of the word, as on a real 68000 bus. DiagROM uses both to flash the background colour while it waits for a key, so coloured bands there are expected.
 

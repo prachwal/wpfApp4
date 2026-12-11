@@ -58,4 +58,4 @@ plan. Aktualizacja: 2026-12-10.
 ## Powiązane materiały
 
 - [Spis treści planu](README.md)
-- [Spis układów](../../chip-inventory.md)
+- [Spis układów](../../chips/inventory.md)

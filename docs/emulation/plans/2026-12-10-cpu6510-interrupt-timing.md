@@ -97,7 +97,7 @@ W repozytorium VICE-testprogs (poza repo, `C:\Users\przem\source\_ciaref\VICE-te
 ### Etap 4: dokumentacja
 
 - [ ] [machines-roadmap.md](../machines-roadmap.md): zmienić wpis „CPU: rozpoznawanie NMI" i wpis „CIA: potok timera" na stan po naprawie; wpisać, które z 17 programów Lorenza przechodzą.
-- [ ] [chip-inventory.md](../chip-inventory.md) i [amiga-chip-status.md](../amiga-chip-status.md): zaktualizować, jeśli zmienia się model widoczności IRQ w CIA.
+- [ ] [chip-inventory.md](../chips/inventory.md) i [amiga-chip-status.md](../chips/amiga-500/README.md): zaktualizować, jeśli zmienia się model widoczności IRQ w CIA.
 - [ ] `pwsh -File scripts/emulation-checklist.ps1 report -Machine c64`: sprawdzić, czy jakaś zdolność zmienia status; jeśli tak, `set` i `validate` (zasady z `AGENTS.md`, „Emulation Docs Sync").
 - [ ] `pwsh -NoProfile -File scripts/validate-docs.ps1`.
 - [ ] Ten plan oznaczyć jako zakończony i dodać odnośnik do dokumentu funkcji.
@@ -142,6 +142,6 @@ Zmiana nie dodaje funkcji widocznej dla użytkownika. Weryfikacja w działające
 ## Powiązane materiały
 
 - [machines-roadmap.md](../machines-roadmap.md): wpisy „CPU: rozpoznawanie NMI" i „CIA: potok timera".
-- [chip-inventory.md](../chip-inventory.md), [amiga-chip-status.md](../amiga-chip-status.md).
+- [chip-inventory.md](../chips/inventory.md), [amiga-chip-status.md](../chips/amiga-500/README.md).
 - NESdev wiki, „CPU interrupts"; MOS Hardware Manual §3.4 (próbkowanie przerwań).
 - Testy: [InterruptPollingTests.cs](../../../tests/Emulation/WpfApp4.Emu.Cpu.Mos6502.Tests/InterruptPollingTests.cs), [C64CiaReferenceSuiteTests.cs](../../../tests/Emulation/WpfApp4.Emu.Machines.C64.Tests/Machines/C64CiaReferenceSuiteTests.cs).

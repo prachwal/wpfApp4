@@ -50,10 +50,10 @@ plan. Aktualizacja: 2026-12-10.
 
 ### 5. Weryfikacja etapu
 
-- [x] **C2.9 Dodać testy jednostkowe wszystkich nowych dem 68000 w `WpfApp4.Emu.ChipDemos.Tests` i zaktualizować [chip-inventory.md](../../chip-inventory.md).**
+- [x] **C2.9 Dodać testy jednostkowe wszystkich nowych dem 68000 w `WpfApp4.Emu.ChipDemos.Tests` i zaktualizować [chip-inventory.md](../../chips/inventory.md).**
 
 ## Powiązane materiały
 
 - [Spis treści planu](README.md)
-- [Spis układów](../../chip-inventory.md)
-- [Stan układów Amigi](../../amiga-chip-status.md)
+- [Spis układów](../../chips/inventory.md)
+- [Stan układów Amigi](../../chips/amiga-500/README.md)

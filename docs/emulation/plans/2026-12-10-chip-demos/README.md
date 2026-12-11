@@ -1,11 +1,11 @@
 # Dema i testery układów: plan prac
 
-> **Dla wykonawcy:** przeczytaj ten plik oraz dokument danego etapu. Wykonuj jedno zadanie naraz i odhaczaj pola `- [ ]` po spełnieniu wszystkich kryteriów (kod, testy, weryfikacja w `ChipDemos` i aktualizacja [chip-inventory.md](../../chip-inventory.md)).
+> **Dla wykonawcy:** przeczytaj ten plik oraz dokument danego etapu. Wykonuj jedno zadanie naraz i odhaczaj pola `- [ ]` po spełnieniu wszystkich kryteriów (kod, testy, weryfikacja w `ChipDemos` i aktualizacja [chip-inventory.md](../../chips/inventory.md)).
 
 ## Cel i zakres
 
 Zaprojektowanie oraz wdrożenie kompletnego zestawu demonstracji i testerów w [WpfApp4.Emu.ChipDemos](../../../../src/Emulation/WpfApp4.Emu.ChipDemos/WpfApp4.Emu.ChipDemos.csproj) dla:
-- brakujących układów z [chip-inventory.md](../../chip-inventory.md) (oznaczonych obecnie jako `brak`),
+- brakujących układów z [chip-inventory.md](../../chips/inventory.md) (oznaczonych obecnie jako `brak`),
 - przebudowy istniejących dem podstawowych lub zaślepek (`AtariChipDemo`, dema oparte wyłącznie o `RegisterTesterDemo` albo `PicturePreviewDemo`) do pełnej formy pokrywającej kluczowe obszary sprzętowe.
 
 **Poza zakresem:** duplikowanie kodu układów (każde demo używa rzeczywistej klasy z `src/Emulation`), zmiana zachowania maszyn poza wydzieleniem lub udostępnieniem istniejących metod diagnostycznych.
@@ -33,7 +33,7 @@ plan. Aktualizacja: 2026-12-10.
    - układy dźwiękowe: `DemoCapabilities.Audio | DemoCapabilities.Waveform` (44 100 Hz, bez alokacji w pętli próbek);
    - rejestry i zdarzenia: `ReadRegisters()` i `Record(...)` dla kluczowych przejść stanu (IRQ, DMA, przepełnienia, kolizje).
 4. **Automatyczne testy (`RunChecks`):** co najmniej 4–6 asercji sprawdzających kluczowe cechy sprzętowe (timery, przerwania, DMA, tryby wideo/audio, błędy graniczne).
-5. **Testy jednostkowe i MCP:** testy w `WpfApp4.Emu.ChipDemos.Tests`, kontrola przez MCP `chip_demos` (`list`, `run`, `status`, `result`, `set_param`) oraz aktualizacja kolumny `Dema / testy` w [chip-inventory.md](../../chip-inventory.md).
+5. **Testy jednostkowe i MCP:** testy w `WpfApp4.Emu.ChipDemos.Tests`, kontrola przez MCP `chip_demos` (`list`, `run`, `status`, `result`, `set_param`) oraz aktualizacja kolumny `Dema / testy` w [chip-inventory.md](../../chips/inventory.md).
 
 ## Weryfikacja
 
@@ -46,6 +46,6 @@ pwsh -NoProfile -File scripts/validate-docs.ps1
 
 ## Powiązane materiały
 
-- [Spis układów](../../chip-inventory.md)
+- [Spis układów](../../chips/inventory.md)
 - [Dokumentacja importu ChipDemos](../../../import/t13-chipdemos.md)
 - [Standard dokumentacji](../../../documentation-standard.md)

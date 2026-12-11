@@ -2,7 +2,7 @@
 
 ## Stan
 
-plan. Aktualizacja: 2026-12-09. Reguły: [README.md](README.md). Stan układów: [amiga-chip-status.md](../../amiga-chip-status.md).
+plan. Aktualizacja: 2026-12-09. Reguły: [README.md](README.md). Stan układów: [amiga-chip-status.md](../../chips/amiga-500/README.md).
 
 Projekt: `src/Emulation/WpfApp4.Emu.Machines.Amiga`, moduł `src/Modules/WpfApp4.Modules.Amiga`. Sprite'y są w `main` od
 commita `34e4387`. Obraz bez sprite'ów ma testy z sumami kontrolnymi
