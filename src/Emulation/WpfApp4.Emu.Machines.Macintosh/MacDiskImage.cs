@@ -1,0 +1,70 @@
+using System.Buffers.Binary;
+using System.Numerics;
+using System.Text;
+
+namespace WpfApp4.Emu.Machines.Macintosh;
+
+/// <summary>
+/// 400K/800K Macintosh floppy image: raw <c>.dsk</c>/<c>.img</c> (409600, 819200 bytes) or Disk Copy 4.2 <c>.dc42</c>.
+/// Sectors are stored track by track, side by side (MAME ap_dsk35.cpp, secondary source). The DC42 checksum adds each
+/// big-endian word and rotates the sum right by one; the tag sum skips the first 12 tag bytes.
+/// </summary>
+public sealed class MacDiskImage
+{
+    public const int RawSize400K = 409600;
+    public const int RawSize800K = 819200;
+    private const int Dc42HeaderBytes = 0x54;
+    private readonly byte[] _data;
+    private readonly byte[]? _tags;
+
+    private MacDiskImage(byte[] data, byte[]? tags, int sides, byte format, string name)
+    { _data = data; _tags = tags; Sides = sides; Format = format; Name = name; }
+
+    public int Sides { get; }
+    public byte Format { get; }
+    public string Name { get; }
+    public bool HasTags => _tags is not null;
+
+    public static MacDiskImage Load(byte[] file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        if (file.Length == RawSize400K) return new(file, null, 1, 0x02, "");
+        if (file.Length == RawSize800K) return new(file, null, 2, 0x22, "");
+        if (file.Length < Dc42HeaderBytes || file[0] > 63 || file[0x52] != 1 || file[0x53] != 0)
+            throw new InvalidDataException("Not a Macintosh 400K/800K image: expected a raw file of 409600 or 819200 bytes, or a Disk Copy 4.2 file.");
+        uint dataSize = BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(0x40)), tagSize = BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(0x44));
+        if (file.Length != Dc42HeaderBytes + (long)dataSize + tagSize) throw new InvalidDataException("Disk Copy 4.2 file length does not match its header.");
+        byte encoding = file[0x50], format = file[0x51];
+        int sides = encoding == 0x00 && dataSize == RawSize400K && format == 0x02 ? 1
+            : encoding == 0x01 && dataSize == RawSize800K && format is 0x22 or 0x24 ? 2 : 0;
+        if (sides == 0) throw new InvalidDataException($"Unsupported Disk Copy 4.2 encoding/format {encoding:X2}/{format:X2} or size {dataSize}; only 400K GCR (00/02) and 800K GCR (01/22 or 01/24) are supported.");
+        if (tagSize != 0 && tagSize != dataSize / 512 * 12) throw new InvalidDataException("Disk Copy 4.2 tag area has the wrong length.");
+        byte[] data = file.AsSpan(Dc42HeaderBytes, (int)dataSize).ToArray();
+        byte[]? tags = tagSize == 0 ? null : file.AsSpan(Dc42HeaderBytes + (int)dataSize, (int)tagSize).ToArray();
+        if (Checksum(data) != BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(0x48))) throw new InvalidDataException("Disk Copy 4.2 data checksum does not match.");
+        if (tags is not null && Checksum(tags.AsSpan(12)) != BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(0x4C))) throw new InvalidDataException("Disk Copy 4.2 tag checksum does not match.");
+        return new(data, tags, sides, format, Encoding.Latin1.GetString(file, 1, file[0]));
+    }
+
+    public ReadOnlySpan<byte> GetSectorData(int track, int side, int sector) => _data.AsSpan(SectorIndex(track, side, sector) * 512, 512);
+
+    public ReadOnlySpan<byte> GetSectorTag(int track, int side, int sector)
+        => _tags is null ? new byte[MacGcr.TagBytes] : _tags.AsSpan(SectorIndex(track, side, sector) * MacGcr.TagBytes, MacGcr.TagBytes);
+
+    private int SectorIndex(int track, int side, int sector)
+    {
+        int perTrack = MacGcr.SectorsInTrack(track);
+        if (side < 0 || side >= Sides) throw new ArgumentOutOfRangeException(nameof(side));
+        if (sector < 0 || sector >= perTrack) throw new ArgumentOutOfRangeException(nameof(sector));
+        int before = 0;
+        for (int t = 0; t < track; t++) before += MacGcr.SectorsInTrack(t) * Sides;
+        return before + side * perTrack + sector;
+    }
+
+    private static uint Checksum(ReadOnlySpan<byte> data)
+    {
+        uint sum = 0;
+        for (int i = 0; i + 1 < data.Length; i += 2) sum = BitOperations.RotateRight(sum + BinaryPrimitives.ReadUInt16BigEndian(data[i..]), 1);
+        return sum;
+    }
+}

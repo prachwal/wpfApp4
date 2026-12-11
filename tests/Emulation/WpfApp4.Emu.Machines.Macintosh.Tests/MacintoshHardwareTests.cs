@@ -501,28 +501,53 @@ public sealed class MacintoshHardwareTests
     }
 
     [Fact]
-    public void EffectivePa3SelectsAlternateAudioPageAndPb7MutesIt()
+    public void EffectivePa3LowSelectsAlternateAudioPageAndPb7MutesIt()
     {
+        // PA3 = 1 is the main sound buffer, PA3 = 0 the alternate one (MAME mac128.cpp m_main_buffer = BIT(data, 3)).
         MacintoshMachine machine = MacintoshMachine.Create(MacintoshProfile.All[0], new byte[64 * 1024]);
         int alternateAudioStart = machine.Bus.Ram.Length - 0x5F00;
         machine.Bus.Ram[alternateAudioStart] = 0xFF;
         machine.Via.Write(3, 0x0F);
-        machine.Via.Write(1, 0x0B);
+        machine.Via.Write(1, 0x03);
         machine.RefreshFrame();
         Span<short> samples = stackalloc short[MacVideoAudio.SamplesPerFrame];
         Assert.Equal(370, machine.VideoAudio.ReadSamples(samples));
         Assert.Equal(13_933, samples[0]);
 
-        machine.Via.Write(1, 0x0F);
+        machine.Via.Write(1, 0x07);
         machine.RefreshFrame();
         Assert.Equal(370, machine.VideoAudio.ReadSamples(samples));
         Assert.Equal(32_512, samples[0]);
 
+        machine.Via.Write(1, 0x0F); // PA3 high: the main buffer (all zero), not the alternate one.
+        machine.RefreshFrame();
+        Assert.Equal(370, machine.VideoAudio.ReadSamples(samples));
+        Assert.NotEqual(32_512, samples[0]);
+
+        machine.Via.Write(1, 0x07);
         machine.Via.Write(2, 0x80);
         machine.Via.Write(0, 0x80);
         machine.RefreshFrame();
         Assert.Equal(370, machine.VideoAudio.ReadSamples(samples));
         Assert.All(samples.ToArray(), sample => Assert.Equal(0, sample));
+    }
+
+    [Fact]
+    public void Pa6HighShowsTheMainScreenAndLowTheAlternateOne()
+    {
+        // PA6 = 1 is the main screen buffer, PA6 = 0 the alternate one (MAME mac128.cpp m_screen_buffer = BIT(data, 6)).
+        MacintoshMachine machine = MacintoshMachine.Create(MacintoshProfile.All[0], new byte[64 * 1024]);
+        machine.Bus.Ram[machine.Bus.Ram.Length - 0x5900] = 0x80; // main: first pixel black
+        uint[] pixels = new uint[MacVideoAudio.Width * MacVideoAudio.Height];
+        machine.RefreshFrame(); machine.CopyFrameTo(pixels);
+        Assert.Equal(0xFF000000, pixels[0]); // PA6 reads high after reset
+        machine.Via.Write(3, 0x40);
+        machine.Via.Write(1, 0x00);
+        machine.RefreshFrame(); machine.CopyFrameTo(pixels);
+        Assert.Equal(0xFFFFFFFF, pixels[0]); // alternate buffer is empty
+        machine.Via.Write(1, 0x40);
+        machine.RefreshFrame(); machine.CopyFrameTo(pixels);
+        Assert.Equal(0xFF000000, pixels[0]);
     }
 
     [Fact]

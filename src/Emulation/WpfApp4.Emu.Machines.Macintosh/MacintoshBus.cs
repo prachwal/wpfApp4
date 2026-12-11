@@ -13,22 +13,25 @@ public sealed class MacintoshBus : IM68kBus
     public const uint ViaBase = 0x00EF_E1FE;
     public const uint SccReadBase = 0x009F_FFF8;
     public const uint SccWriteBase = 0x00BF_FFF9;
+    public const uint IwmBase = 0x00DF_E1FF;
     private readonly byte[] _rom;
     private readonly byte[] _ram;
     private readonly Via6522 _via;
     private readonly Scc8530 _scc;
     private readonly MacRtc _rtc;
     private readonly MacKeyboard? _keyboard;
+    private readonly MacIwm _iwm;
+    private readonly bool _ramAt600000; // 128K/512K only: $600000-$6FFFFF mirrors RAM (MAME mac128.cpp); the Plus map has none
     private bool _overlay = true;
     private Cpu68000? _cpu;
 
-    public MacintoshBus(byte[] rom, int ramBytes, Via6522 via, Scc8530? scc = null, MacRtc? rtc = null, MacKeyboard? keyboard = null)
+    public MacintoshBus(byte[] rom, int ramBytes, Via6522 via, Scc8530? scc = null, MacRtc? rtc = null, MacKeyboard? keyboard = null, MacIwm? iwm = null)
     {
         ArgumentNullException.ThrowIfNull(rom);
         ArgumentNullException.ThrowIfNull(via);
         if (rom.Length is not (64 * 1024 or 128 * 1024)) throw new ArgumentException("Mac ROM must be 64 or 128 KiB.", nameof(rom));
         if (ramBytes is not (128 * 1024 or 512 * 1024 or 1024 * 1024 or 4 * 1024 * 1024)) throw new ArgumentOutOfRangeException(nameof(ramBytes));
-        _rom = rom.ToArray(); _ram = new byte[ramBytes]; _via = via; _scc = scc ?? new Scc8530(); _rtc = rtc ?? new MacRtc(20); _keyboard = keyboard;
+        _rom = rom.ToArray(); _ram = new byte[ramBytes]; _via = via; _scc = scc ?? new Scc8530(); _rtc = rtc ?? new MacRtc(20); _keyboard = keyboard; _iwm = iwm ?? new MacIwm(); _ramAt600000 = rom.Length == 64 * 1024;
         _via.PortAOutputChanged += UpdateOverlay;
         _via.PortAInput = 0xFF;
         _via.PortBInput = 0xFF;
@@ -38,6 +41,7 @@ public sealed class MacintoshBus : IM68kBus
 
     public byte[] Ram => _ram;
     public bool Overlay => _overlay;
+    public MacIwm Iwm => _iwm;
     internal void AttachCpu(Cpu68000 cpu) { _cpu = cpu; UpdateInterrupt(); }
     internal void UpdateInterrupt() => _cpu?.SetInterruptLevel(_scc.Irq ? 2 : _via.Irq ? 1 : 0);
     public byte EffectivePortA => (byte)((_via.PortAOutput & _via.PortADirection) | (_via.PortAInput & ~_via.PortADirection));
@@ -56,7 +60,8 @@ public sealed class MacintoshBus : IM68kBus
         }
         if (IsRomAlias(address)) return _rom[(int)((address - RomAlias) % (uint)_rom.Length)];
         if (_overlay && address < _rom.Length) return _rom[address];
-        if (address < 0x0040_0000) return _ram[address % (uint)_ram.Length];
+        if (address < 0x0040_0000 || (_ramAt600000 && address is >= 0x0060_0000 and <= 0x006F_FFFF)) return _ram[address % (uint)_ram.Length];
+        if (address is >= 0x00C0_0000 and <= 0x00DF_FFFF) return (address & 1) != 0 ? _iwm.Read((int)(address >> 9)) : (byte)0xFF;
         if (IsVia(address))
         {
             byte value = (address & 1) == 0 ? _via.Read((address - ViaBase) >> 9) : (byte)0xFF;
@@ -75,15 +80,16 @@ public sealed class MacintoshBus : IM68kBus
             UpdateInterrupt();
             return;
         }
+        if (address is >= 0x00C0_0000 and <= 0x00DF_FFFF) { if ((address & 1) != 0) _iwm.Write((int)(address >> 9), value); return; }
         if (IsVia(address)) { if ((address & 1) == 0) { int register = (int)((address - ViaBase) >> 9); _via.Write((uint)register, value); if (register == 10) _keyboard?.HostWroteShiftRegister(value); UpdateRtc(_via.PortBOutput); } UpdateInterrupt(); return; }
-        if (!_overlay && address < 0x0040_0000) _ram[address % (uint)_ram.Length] = value;
+        if ((!_overlay && address < 0x0040_0000) || (_ramAt600000 && address is >= 0x0060_0000 and <= 0x006F_FFFF)) _ram[address % (uint)_ram.Length] = value;
     }
 
     public ushort ReadWordBigEndian(uint address, M68kFunctionCode functionCode) => (ushort)((ReadByte(address, functionCode) << 8) | ReadByte(address + 1, functionCode));
     public void WriteWordBigEndian(uint address, ushort value, M68kFunctionCode functionCode)
     { WriteByte(address, (byte)(value >> 8), functionCode); WriteByte(address + 1, (byte)value, functionCode); }
     public byte AcknowledgeInterrupt(int level) => 0xFF;
-    public void Reset() { _overlay = true; _rtc.ResetInterface(); }
+    public void Reset() { _overlay = true; _rtc.ResetInterface(); _iwm.Reset(); }
     public void SyncRtcLines() => UpdateRtc(_via.PortBOutput);
 
     private static bool IsVia(uint address) => address is >= ViaBase and <= 0x00EF_FFFE && (address - ViaBase) % 0x200 == 0;

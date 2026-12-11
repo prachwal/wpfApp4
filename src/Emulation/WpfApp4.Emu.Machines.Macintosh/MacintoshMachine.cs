@@ -23,6 +23,7 @@ public sealed class MacintoshMachine : IMachineFrameDisplay
     public MacRtc Rtc { get; }
     public MacKeyboard Keyboard { get; }
     public MacMouse Mouse { get; }
+    public MacIwm Iwm => Bus.Iwm;
     public MacVideoAudio VideoAudio { get; }
     public bool TryReceiveSccByte(int channel, byte value)
     {
@@ -69,6 +70,7 @@ public sealed class MacintoshMachine : IMachineFrameDisplay
             if (step <= 0) break;
             cycles += step;
             if (Mouse.HasPendingMotion) Mouse.Advance(step);
+            Iwm.Advance(step);
         }
         _frameCycles += cycles;
         RefreshFrame();
@@ -76,8 +78,8 @@ public sealed class MacintoshMachine : IMachineFrameDisplay
 
     public void RefreshFrame()
     {
-        MacVideoAudio.Render(Bus.Ram, (Bus.EffectivePortA & 0x40) != 0, _frame);
-        VideoAudio.ExtractAudio(Bus.Ram, (Bus.EffectivePortA & 0x08) != 0, (Via.PortBOutput & 0x80) != 0, Bus.EffectivePortA & 0x07);
+        MacVideoAudio.Render(Bus.Ram, (Bus.EffectivePortA & 0x40) == 0, _frame); // PA6 high = main screen buffer (MAME mac128.cpp)
+        VideoAudio.ExtractAudio(Bus.Ram, (Bus.EffectivePortA & 0x08) == 0, (Via.PortBOutput & 0x80) != 0, Bus.EffectivePortA & 0x07);
     }
 
     public long CopyFrameTo(Span<uint> argb)
@@ -90,13 +92,13 @@ public sealed class MacintoshMachine : IMachineFrameDisplay
     public MacintoshMachineSnapshot Capture()
     {
         (int read, int count) = VideoAudio.AudioPosition;
-        return new(Machine.Cpu.Capture(), Bus.Ram.ToArray(), Via.CaptureState(), Bus.Overlay, _frameCycles, _viaClock.CpuRemainder, (uint[])_frame.Clone(), VideoAudio.CaptureAudio(), read, count, _viaClock.Line, _viaClock.LineCycle, Scc.Capture(), _viaClock.Ca2ClockRemainder, Rtc.Capture(), Keyboard.Capture(), Mouse.Capture());
+        return new(Machine.Cpu.Capture(), Bus.Ram.ToArray(), Via.CaptureState(), Bus.Overlay, _frameCycles, _viaClock.CpuRemainder, (uint[])_frame.Clone(), VideoAudio.CaptureAudio(), read, count, _viaClock.Line, _viaClock.LineCycle, Scc.Capture(), _viaClock.Ca2ClockRemainder, Rtc.Capture(), Keyboard.Capture(), Mouse.Capture(), Iwm.Capture());
     }
     public void Restore(MacintoshMachineSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         if (snapshot.Ram.Length != Bus.Ram.Length || snapshot.Frame.Length != _frame.Length || snapshot.Audio.Length != MacVideoAudio.SamplesPerFrame) throw new ArgumentException("Invalid Macintosh snapshot.", nameof(snapshot));
-        Machine.Cpu.Restore(snapshot.Cpu); snapshot.Ram.CopyTo(Bus.Ram, 0); Via.RestoreState(snapshot.Via); if (snapshot.Scc is null) Scc.Reset(); else Scc.Restore(snapshot.Scc); if (snapshot.Rtc is null) Rtc.ResetInterface(); else Rtc.Restore(snapshot.Rtc); if (snapshot.Keyboard is null) Keyboard.Reset(); else Keyboard.Restore(snapshot.Keyboard); if (snapshot.Mouse is null) Mouse.Reset(); else Mouse.Restore(snapshot.Mouse); Bus.SyncRtcLines(); _viaClock.RestoreRemainder(snapshot.ViaClockRemainder); _viaClock.RestoreCa2ClockRemainder(snapshot.Ca2ClockRemainder); _viaClock.RestoreRaster(snapshot.RasterLine, snapshot.RasterCycle); _frameCycles = snapshot.FrameCycles; snapshot.Frame.CopyTo(_frame, 0); VideoAudio.RestoreAudio(snapshot.Audio, snapshot.AudioRead, snapshot.AudioCount); Bus.SetOverlay(snapshot.Overlay); Bus.UpdateInterrupt();
+        Machine.Cpu.Restore(snapshot.Cpu); snapshot.Ram.CopyTo(Bus.Ram, 0); Via.RestoreState(snapshot.Via); if (snapshot.Scc is null) Scc.Reset(); else Scc.Restore(snapshot.Scc); if (snapshot.Rtc is null) Rtc.ResetInterface(); else Rtc.Restore(snapshot.Rtc); if (snapshot.Keyboard is null) Keyboard.Reset(); else Keyboard.Restore(snapshot.Keyboard); if (snapshot.Mouse is null) Mouse.Reset(); else Mouse.Restore(snapshot.Mouse); if (snapshot.Iwm is null) Iwm.Reset(); else Iwm.Restore(snapshot.Iwm); Bus.SyncRtcLines(); _viaClock.RestoreRemainder(snapshot.ViaClockRemainder); _viaClock.RestoreCa2ClockRemainder(snapshot.Ca2ClockRemainder); _viaClock.RestoreRaster(snapshot.RasterLine, snapshot.RasterCycle); _frameCycles = snapshot.FrameCycles; snapshot.Frame.CopyTo(_frame, 0); VideoAudio.RestoreAudio(snapshot.Audio, snapshot.AudioRead, snapshot.AudioCount); Bus.SetOverlay(snapshot.Overlay); Bus.UpdateInterrupt();
     }
     public void Reset() { Bus.Reset(); Scc.Reset(); Keyboard.Reset(); Machine.Reset(); Mouse.Reset(); _frameCycles = 0; }
 }
