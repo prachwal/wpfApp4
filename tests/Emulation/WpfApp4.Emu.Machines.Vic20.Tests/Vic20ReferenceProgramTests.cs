@@ -16,10 +16,11 @@ namespace WpfApp4.Emu.Machines.Vic20.Tests;
 public sealed class Vic20ReferenceProgramTests(ITestOutputHelper output)
 {
     private static readonly long CycleLimit = long.Parse(Environment.GetEnvironmentVariable("VIA_REF_CYCLES") ?? "40000000", CultureInfo.InvariantCulture);
+    private static readonly string[] ViaPrograms = ["via1", "via2", "via3", "via3a", "via4", "via4a", "via5", "via5a", "via9", "via10", "via11", "via12", "via13", "via20", "via21"];
+    private static readonly string[] ShiftRegisterProgramNames = ["viasr00", "viasr04", "viasr08", "viasr0c", "viasr10", "viasr14", "viasr18", "viasr1c", "viasr00ifr", "viasr04ifr", "viasr08ifr", "viasr0cifr", "viasr10ifr", "viasr14ifr", "viasr18ifr", "viasr1cifr"];
 
     public static IEnumerable<object[]> Programs() =>
-        new[] { "via1", "via2", "via3", "via3a", "via4", "via4a", "via5", "via5a", "via9", "via10", "via11", "via12", "via13", "via20", "via21" }
-            .Select(name => new object[] { $"viavarious/{name}.prg" });
+        ViaPrograms.Select(name => new object[] { $"viavarious/{name}.prg" });
 
     [Theory]
     [MemberData(nameof(Programs))]
@@ -77,8 +78,7 @@ public sealed class Vic20ReferenceProgramTests(ITestOutputHelper output)
     }
 
     public static IEnumerable<object[]> ShiftRegisterPrograms() =>
-        new[] { "viasr00", "viasr04", "viasr08", "viasr0c", "viasr10", "viasr14", "viasr18", "viasr1c", "viasr00ifr", "viasr04ifr", "viasr08ifr", "viasr0cifr", "viasr10ifr", "viasr14ifr", "viasr18ifr", "viasr1cifr" }
-            .Select(name => new object[] { $"via_sr/{name}.prg" });
+        ShiftRegisterProgramNames.Select(name => new object[] { $"via_sr/{name}.prg" });
 
     /// <summary>
     /// <c>VIC20/via_sr</c>: an unexpanded VIC-20 loads the program at $1001, which sets the SR mode, reads SR 128 times at 7-cycle

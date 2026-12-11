@@ -6,6 +6,7 @@
     <Deterministic>true</Deterministic>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <WarningsAsErrors>$(WarningsAsErrors);CA1861</WarningsAsErrors>
   </PropertyGroup>
 
   <!-- Global version parameters: override via -p:AppVersion=X.Y.Z, -p:Version=X.Y.Z, or -p:VersionPrefix=X.Y.Z [-p:VersionSuffix=...] -->
