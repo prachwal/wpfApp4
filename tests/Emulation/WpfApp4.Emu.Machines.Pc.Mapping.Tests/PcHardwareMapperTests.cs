@@ -34,6 +34,9 @@ public sealed class PcHardwareMapperTests
         DriveB: true, RamKb: 640, ExactTiming: false, MdaAdapter: video == CardIds.Mda, HerculesAdapter: video == CardIds.Hercules,
         EgaAdapter: video is CardIds.Ega or CardIds.Vga, VgaAdapter: video == CardIds.Vga, XtIde: xtIde);
 
+    /// <summary>Default jumpers of the multi-I/O card the built-in presets carry.</summary>
+    private static readonly PcPortConfig Com1Default = new(0x3F8, 4), Lpt1Default = new(0x378, 7);
+
     private static PcAtHardware LegacyAt(bool vga) => new(DriveAType: 2, DriveBType: 4, HardDiskInstalled: false, VgaAdapter: vga);
 
     public static TheoryData<string, string, string> XtBasic()
@@ -127,7 +130,7 @@ public sealed class PcHardwareMapperTests
     {
         var mapped = Map(Preset("ibm-pc-5150"));
 
-        Assert.Equal(LegacyXt(CardIds.Cga, xtIde: true) with { XtIdeRomAddress = 0xCA000, Com1 = true, Lpt1 = true, VirtMouse = true, Cassette = true, ExactTiming = true, Coprocessor = true }, mapped.Xt);
+        Assert.Equal(LegacyXt(CardIds.Cga, xtIde: true) with { XtIdeRomAddress = 0xCA000, Com1 = true, Lpt1 = true, VirtMouse = true, Cassette = true, ExactTiming = true, Coprocessor = true, Com1Jumpers = Com1Default, Lpt1Jumpers = Lpt1Default }, mapped.Xt);
         Assert.Equal("8088", mapped.Cpu);
         Assert.Equal(PcMachine.ClockHz, mapped.ClockHz);
         Assert.Null(mapped.At);
@@ -144,7 +147,7 @@ public sealed class PcHardwareMapperTests
     {
         var mapped = Map(Preset("ibm-pc-5170"));
 
-        Assert.Equal(LegacyAt(vga: false) with { DriveB = false, DriveBType = null, Com1 = true, VirtMouse = true, Coprocessor = true, Lpt1 = true }, mapped.At);
+        Assert.Equal(LegacyAt(vga: false) with { DriveB = false, DriveBType = null, Com1 = true, VirtMouse = true, Coprocessor = true, Lpt1 = true, Com1Jumpers = Com1Default, Lpt1Jumpers = Lpt1Default }, mapped.At);
         Assert.Equal("80286", mapped.Cpu);
         Assert.Equal(PcAtMachine.ClockHz, mapped.ClockHz);
         Assert.Null(mapped.Xt);
@@ -219,10 +222,12 @@ public sealed class PcHardwareMapperTests
     }
 
     [Fact]
-    public void PresetWithNonDefaultJumper_ReportsJumperGap()
+    public void PresetWithNonDefaultJumper_MapsItWithoutAGap()
     {
-        Assert.Contains(PcMappingGaps.Jumpers, Map(Preset("ibm-pc-5150-sb")).Gaps); // lpt.port 0x278
-        Assert.DoesNotContain(PcMappingGaps.Jumpers, Map(Preset("ibm-pc-5150")).Gaps);
+        var mapping = Map(Preset("ibm-pc-5150-sb")); // lpt.port 0x278
+
+        Assert.DoesNotContain(PcMappingGaps.Jumpers, mapping.Gaps);
+        Assert.Equal(new PcPortConfig(0x278, 5), mapping.Xt!.Lpt1Jumpers);
     }
 
     [Fact]
@@ -233,7 +238,12 @@ public sealed class PcHardwareMapperTests
         Assert.Contains(PcMappingGaps.FdcAtCompatible, Map(Preset("ibm-pc-5160-gladisk")).Gaps);
         Assert.DoesNotContain(PcMappingGaps.Network, PcHardwareMapper.Gaps(Preset("generic-pc-386"), PcBoards.Generic386)); // T16 stage 4: the NE2000 maps with net-none
         var at = Preset("ibm-pc-5170");
-        Assert.Contains(PcMappingGaps.Network, PcHardwareMapper.Gaps(at with { Components = [.. at.Components, new PlacedComponent(CardIds.Ne2000, "slot7")] }, PcBoards.Ibm5170)); // only the 386 board has the card
+        Assert.DoesNotContain(PcMappingGaps.Network, PcHardwareMapper.Gaps(at with { Components = [.. at.Components, new PlacedComponent(CardIds.Ne2000, "slot7")] }, PcBoards.Ibm5170)); // AT boards map it too
+        var xt = Preset("ibm-pc-5160");
+        var xtWithCard = xt with { Components = [.. xt.Components, new PlacedComponent(CardIds.Ne2000, "slot7", Settings: new Dictionary<string, string> { ["irq"] = "11" })] };
+        var xtGaps = PcHardwareMapper.Gaps(xtWithCard, PcBoards.Ibm5160);
+        Assert.Contains(PcMappingGaps.Network, xtGaps); // the XT records have no NE2000
+        Assert.Contains(PcMappingGaps.Jumpers, xtGaps); // and so nowhere to put its jumpers
     }
 
     [Theory]
@@ -450,7 +460,7 @@ public sealed class PcHardwareMapperTests
     }
 
     [Fact]
-    public void SoundBlasterJumpers_AreMappedOnAtBoards_AndStayAGapOnTheXt()
+    public void SoundBlasterJumpers_AreMappedWithoutAGap()
     {
         var preset = Preset("generic-pc-386");
         var components = preset.Components.Select(item => item.ComponentId != CardIds.SoundBlaster ? item : item with
@@ -462,7 +472,6 @@ public sealed class PcHardwareMapperTests
         Assert.Equal(new SoundBlasterConfig(0x240, 3, 3), PcHardwareMapper.SoundBlasterJumpers(configured));
         Assert.DoesNotContain(PcMappingGaps.Jumpers, PcHardwareMapper.Gaps(configured, PcBoards.Generic386));
         Assert.Null(PcHardwareMapper.SoundBlasterJumpers(preset with { Components = preset.Components.Where(item => item.ComponentId != CardIds.SoundBlaster).ToList() }));
-        Assert.Contains(PcMappingGaps.Jumpers, Map(Preset("ibm-pc-5150-sb")).Gaps); // PcBus keeps the fixed 220h / IRQ 7 / DMA 1 (lpt.port still differs there)
     }
 
     [Fact]
@@ -575,8 +584,8 @@ public sealed class PcHardwareMapperTests
         Assert.Equal(new PcPortConfig(0x3F8, 4), hardware.Com1Jumpers);
         Assert.True(hardware.Com2);
         Assert.Equal(new PcPortConfig(0x2F8, 3), hardware.Com2Jumpers);
-        Assert.True(hardware.SerialMouse);
-        Assert.False(hardware.SerialMouseOnCom2);
+        Assert.False(hardware.SerialMouse); // the preset uses the absolute mouse; COM1 stays free
+        Assert.True(hardware.VirtMouse);
     }
 
     [Fact]

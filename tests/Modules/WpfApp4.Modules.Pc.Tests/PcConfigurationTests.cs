@@ -167,7 +167,7 @@ public sealed class PcConfigurationTests : IDisposable
     {
         PcEmulatorSession session = Session();
         StubUserSettingsService settings = new();
-        using PcViewModel vm = new(session, settings, new StubLocalizationService());
+        using PcViewModel vm = new(session, settings, new StubLocalizationService(), profileMedia: new PcProfileMediaStore(Path.Combine(_folder, "pc-profile-media.json")));
         _owned.Add(vm);
         IEmulatorConfigurationController controller = Assert.IsAssignableFrom<IEmulatorConfigurationController>(vm);
         List<string?> changed = [];

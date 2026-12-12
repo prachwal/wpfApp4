@@ -163,7 +163,7 @@ public sealed class PcAtSessionTests : IDisposable
     {
         PcEmulatorSession session = new(_ => null);
         _sessions.Add(session);
-        using PcViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService());
+        using PcViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService(), profileMedia: new PcProfileMediaStore(Path.Combine(_folder, "pc-profile-media.json")));
         Assert.True(vm.SelectProfile(AtProfile));
         Assert.True(vm.IsAt);
 

@@ -234,7 +234,7 @@ public sealed class PcViewModelTests : IDisposable
         string bios = Path.Combine(_folder, "activity-bios.rom");
         File.WriteAllBytes(bios, PcEmulatorSessionTests.TestBios(activityBios));
         using PcEmulatorSession session = new(name => name == PcEmulatorSession.BiosFile ? bios : null);
-        using PcViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService());
+        using PcViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService(), profileMedia: new PcProfileMediaStore(Path.Combine(_folder, "pc-profile-media.json")));
         Assert.True(vm.SetExpansionAttached("hdc", true));
         string hdd = Path.Combine(_folder, "activity.img");
         File.WriteAllBytes(hdd, new byte[2064384]);
@@ -297,7 +297,7 @@ public sealed class PcViewModelTests : IDisposable
     {
         TestSerialPeripheral peripheral = new();
         using PcEmulatorSession session = new(name => name == PcEmulatorSession.BiosFile ? Path.Combine(_folder, "bios.rom") : null);
-        using PcViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService(), [new TestSerialFactory(peripheral)]);
+        using PcViewModel vm = new(session, new StubUserSettingsService(), new StubLocalizationService(), [new TestSerialFactory(peripheral)], profileMedia: new PcProfileMediaStore(Path.Combine(_folder, "pc-profile-media.json")));
         Assert.True(vm.Start());
         Assert.True(vm.SetExpansionAttached("com1", true));
         Assert.True(vm.HasCom1);

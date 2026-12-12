@@ -21,7 +21,7 @@ public sealed class PcSoundCardsModuleTests : IDisposable
         string bios = Path.Combine(_folder, "bios.rom");
         File.WriteAllBytes(bios, PcEmulatorSessionTests.TestBios(PcEmulatorSessionTests.WriteHello));
         _session = new PcEmulatorSession(name => name == PcEmulatorSession.BiosFile ? bios : null);
-        _vm = new PcViewModel(_session, _settings, new StubLocalizationService());
+        _vm = new PcViewModel(_session, _settings, new StubLocalizationService(), profileMedia: new PcProfileMediaStore(Path.Combine(_folder, "pc-profile-media.json")));
         _ = _vm.Start();
     }
 

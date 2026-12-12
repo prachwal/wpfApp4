@@ -20,13 +20,13 @@ public sealed class PcMapperJumpersAnd286NetworkTests
             [
                 new(CardIds.Cga, "slot1"),
                 new(CardIds.Fdc, "slot2"),
-                new(CardIds.SoundBlaster, "slot3", Settings: new Dictionary<string, string> { ["port"] = "0x240", ["irq"] = "5", ["dma"] = "3" }),
+                new(CardIds.SoundBlaster, "slot3", Settings: new Dictionary<string, string> { ["port"] = "0x240", ["irq"] = "2", ["dma"] = "3" }),
                 new(CardIds.MultiIo, "slot4", Settings: new Dictionary<string, string> { ["com.port"] = "0x2F8", ["lpt.port"] = "0x278" }),
             ]);
 
         var xtMap = PcHardwareMapper.Map(PcModuleConfigurations.Catalog, xtConfig);
         Assert.DoesNotContain(PcMappingGaps.Jumpers, xtMap.Gaps);
-        Assert.Equal(new SoundBlasterConfig(0x240, 5, 3), xtMap.Xt!.SoundBlasterJumpers);
+        Assert.Equal(new SoundBlasterConfig(0x240, 2, 3), xtMap.Xt!.SoundBlasterJumpers);
         Assert.Equal(new PcPortConfig(0x2F8, 3), xtMap.Xt.Com1Jumpers);
         Assert.Equal(new PcPortConfig(0x278, 5), xtMap.Xt.Lpt1Jumpers);
 
