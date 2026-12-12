@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Chips;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Cpu.M68000;
 using WpfApp4.Emu.Machines.Macintosh;
@@ -28,7 +29,7 @@ public sealed partial class MacintoshEmulatorSession : IRasterMachineSession, IM
     private bool _hasRom;
     private long _frameVersion;
     private readonly WavStreamRecorder _wavRecorder = new();
-    private readonly MacintoshSccSerialPort _serialPort = new();
+    private readonly SccSerialPort _serialPort = new();
     /// <summary>What the file in one drive is: its image, host path, whether it may be written back and the version the file had when it was read.</summary>
     private sealed class FloppySlot
     {
@@ -255,7 +256,7 @@ public sealed partial class MacintoshEmulatorSession : IRasterMachineSession, IM
             _serialPort.Unbind();
             return;
         }
-        _serialPort.Bind(_machine);
+        _serialPort.Bind(_machine.Scc, _machine.TryReceiveSccByte);
         _serialPort.WirePlug = SerialSocket.Link.AttachedPeripheral<ISerialWirePlug>() is not null;
         SerialSocket.Serve(_serialPort,
             receive => { _serialPort.FarReceived += receive; return () => _serialPort.FarReceived -= receive; },
