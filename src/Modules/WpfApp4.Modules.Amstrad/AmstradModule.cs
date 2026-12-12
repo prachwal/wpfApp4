@@ -50,6 +50,6 @@ public sealed class AmstradModule : IAppModule
             localizationService.GetString("Cmd_GoAmstrad"),
             localizationService.GetString("Cmd_CategoryNavigation"),
             "Ctrl+8",
-            () => navigationService.NavigateTo<AmstradViewModel>()));
+            async () => await navigationService.NavigateToAsync<AmstradViewModel>()));
     }
 }

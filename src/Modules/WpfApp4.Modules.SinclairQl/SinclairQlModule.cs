@@ -31,6 +31,6 @@ public sealed class SinclairQlModule : IAppModule
     {
         ArgumentNullException.ThrowIfNull(commandRegistry); ArgumentNullException.ThrowIfNull(services);
         ILocalizationService loc = services.GetRequiredService<ILocalizationService>(); INavigationService nav = services.GetRequiredService<INavigationService>();
-        commandRegistry.Register(new CommandPaletteItem("nav.sinclairql", loc.GetString("Nav_SinclairQl"), loc.GetString("Cmd_CategoryNavigation"), string.Empty, () => nav.NavigateTo<SinclairQlViewModel>()));
+        commandRegistry.Register(new CommandPaletteItem("nav.sinclairql", loc.GetString("Nav_SinclairQl"), loc.GetString("Cmd_CategoryNavigation"), string.Empty, async () => await nav.NavigateToAsync<SinclairQlViewModel>()));
     }
 }

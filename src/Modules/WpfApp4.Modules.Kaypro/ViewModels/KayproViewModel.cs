@@ -61,7 +61,8 @@ public sealed partial class KayproViewModel :
         KayproEmulatorSession session,
         IUserSettingsService userSettingsService,
         ILocalizationService localizationService,
-        IEnumerable<ISerialPeripheralFactory>? serialDevices = null)
+        IEnumerable<ISerialPeripheralFactory>? serialDevices = null,
+        IPrintoutFullScreenService? printoutFullScreenService = null)
         : base(Application.Current?.Dispatcher ?? Dispatcher.FromThread(Thread.CurrentThread))
     {
         ArgumentNullException.ThrowIfNull(session);
@@ -75,7 +76,7 @@ public sealed partial class KayproViewModel :
         SerialLink serialLink = new(serialDevices ?? []);
         session.SerialSocket.Link = serialLink;
         Serial = new SerialPortViewModel(serialLink, localizationService, () => true);
-        Printout = new PrintoutPreviewViewModel(this, localizationService);
+        Printout = new PrintoutPreviewViewModel(this, localizationService, printoutFullScreenService);
         PrinterPanel = new PrinterPanelViewModel(this, localizationService, [], null,
             "KayproPrinter", "kaypro", showSelector: false, titleKey: "Kaypro_PrinterTitle");
         _session.PrinterChanged += OnSessionPrinterChanged;

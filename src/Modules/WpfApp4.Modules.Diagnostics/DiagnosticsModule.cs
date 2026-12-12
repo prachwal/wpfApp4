@@ -47,6 +47,6 @@ public sealed class DiagnosticsModule : IAppModule
             localizationService.GetString("Cmd_GoDiagnostics"),
             localizationService.GetString("Cmd_CategoryNavigation"),
             "Ctrl+3",
-            () => navigationService.NavigateTo<DiagnosticsViewModel>()));
+            async () => await navigationService.NavigateToAsync<DiagnosticsViewModel>()));
     }
 }

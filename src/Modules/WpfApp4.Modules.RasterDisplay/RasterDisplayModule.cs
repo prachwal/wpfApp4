@@ -68,17 +68,17 @@ public sealed class RasterDisplayModule : IAppModule
             localizationService.GetString("Cmd_GoRasterDisplay"),
             localizationService.GetString("Cmd_CategoryNavigation"),
             "Ctrl+4",
-            () =>
+            async () =>
             {
                 IReadOnlyList<ModuleNavigationDescriptor>? homeNav = moduleCatalog?.GetModule("home")?.GetNavigationItems();
                 Type? homeType = homeNav is { Count: > 0 } ? homeNav[0].ViewModelType : null;
                 if (homeType is not null)
                 {
-                    _ = navigationService.NavigateToAsync(homeType, ModuleId);
+                    await navigationService.NavigateToAsync(homeType, ModuleId).ConfigureAwait(true);
                 }
                 else
                 {
-                    navigationService.NavigateTo<RasterDisplayViewModel>();
+                    await navigationService.NavigateToAsync<RasterDisplayViewModel>().ConfigureAwait(true);
                 }
             }));
     }

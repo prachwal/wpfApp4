@@ -5,5 +5,5 @@ public sealed record CommandPaletteItem(
     string Title,
     string Category,
     string ShortcutGesture,
-    Action Execute,
+    Func<Task> Execute,
     Func<bool>? CanExecute = null);

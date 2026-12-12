@@ -52,6 +52,6 @@ public sealed class PetModule : IAppModule
             localizationService.GetString("Nav_Pet"),
             localizationService.GetString("Cmd_CategoryNavigation"),
             string.Empty,
-            () => navigationService.NavigateTo<PetViewModel>()));
+            async () => await navigationService.NavigateToAsync<PetViewModel>()));
     }
 }

@@ -73,7 +73,8 @@ public sealed partial class Atari800ViewModel :
         Atari800EmulatorSession session,
         IUserSettingsService userSettingsService,
         ILocalizationService localizationService,
-        IGamepadInputService? gamepadInputService = null)
+        IGamepadInputService? gamepadInputService = null,
+        IPrintoutFullScreenService? printoutFullScreenService = null)
         : base(Application.Current?.Dispatcher ?? Dispatcher.FromThread(Thread.CurrentThread))
     {
         ArgumentNullException.ThrowIfNull(session);
@@ -83,7 +84,7 @@ public sealed partial class Atari800ViewModel :
         _session = session;
         _userSettingsService = userSettingsService;
         _localizationService = localizationService;
-        _printout = new PrintoutPreviewViewModel(this, localizationService);
+        _printout = new PrintoutPreviewViewModel(this, localizationService, printoutFullScreenService);
         PrinterPanel = new PrinterPanelViewModel(this, localizationService, PrinterExpansionChoices,
             SetPrinterPanelSelection, "AtariPrinter", "Atari", titleKey: "Emulator_PrinterSioTitle");
         _session.PrinterChanged += OnSessionPrinterChanged;

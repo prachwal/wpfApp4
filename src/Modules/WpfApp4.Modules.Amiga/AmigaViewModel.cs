@@ -18,8 +18,8 @@ public sealed partial class AmigaViewModel : RasterMachineViewModel, IEmulatorDi
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
     public IReadOnlyList<int> JoystickPorts { get; } = [1, 2];
     public AmigaViewModel(AmigaEmulatorSession session, IUserSettingsService settings, ILocalizationService localization,
-        IEnumerable<ISerialPeripheralFactory>? serialDevices = null)
-        : base(session, settings, localization, "amiga", "Nav_Amiga", "724AA1")
+        IEnumerable<ISerialPeripheralFactory>? serialDevices = null, IWindowFullscreenService? fullscreenService = null)
+        : base(session, settings, localization, "amiga", "Nav_Amiga", "724AA1", fullscreenService)
     {
         _session = session; _localization = localization;
         _audioPlayer = new WinMmPcmPlayer(session.ReadStereoSamples, session.SampleRate, "Amiga-Audio", 2);

@@ -34,6 +34,6 @@ public sealed class MegaDriveModule : IAppModule
         ILocalizationService localization = services.GetRequiredService<ILocalizationService>();
         INavigationService navigation = services.GetRequiredService<INavigationService>();
         commandRegistry.Register(new CommandPaletteItem("nav.megadrive", localization.GetString("Nav_MegaDrive"),
-            localization.GetString("Cmd_CategoryNavigation"), string.Empty, () => navigation.NavigateTo<MegaDriveViewModel>()));
+            localization.GetString("Cmd_CategoryNavigation"), string.Empty, async () => await navigation.NavigateToAsync<MegaDriveViewModel>()));
     }
 }

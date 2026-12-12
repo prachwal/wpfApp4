@@ -17,8 +17,9 @@ public sealed partial class Console68000ViewModel : RasterMachineViewModel, IEmu
     public Console68000ViewModel(
         Console68000EmulatorSession session,
         IUserSettingsService userSettingsService,
-        ILocalizationService localizationService)
-        : base(session, userSettingsService, localizationService, "console68000", "Nav_Console68000", "001000")
+        ILocalizationService localizationService,
+        IWindowFullscreenService? fullscreenService = null)
+        : base(session, userSettingsService, localizationService, "console68000", "Nav_Console68000", "001000", fullscreenService)
     {
         _session = session;
     }

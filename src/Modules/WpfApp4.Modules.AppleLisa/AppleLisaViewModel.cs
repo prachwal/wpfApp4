@@ -11,8 +11,9 @@ public sealed partial class AppleLisaViewModel : RasterMachineViewModel, IEmulat
     public SerialPortViewModel Serial { get; }
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
     public AppleLisaViewModel(AppleLisaEmulatorSession session, IUserSettingsService settings, ILocalizationService localization,
-        IEnumerable<ISerialPeripheralFactory>? serialDevices = null)
-        : base(session, settings, localization, "applelisa", "Nav_AppleLisa", "FFFFFF")
+        IEnumerable<ISerialPeripheralFactory>? serialDevices = null,
+        IWindowFullscreenService? fullscreenService = null)
+        : base(session, settings, localization, "applelisa", "Nav_AppleLisa", "FFFFFF", fullscreenService)
     {
         _session = session;
         SerialLink serialLink = new(serialDevices ?? []);

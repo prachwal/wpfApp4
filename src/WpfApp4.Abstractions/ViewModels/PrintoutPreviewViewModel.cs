@@ -28,23 +28,23 @@ public sealed partial class PrintoutPreviewViewModel : ObservableObject
 
     private readonly IEmulatorPrinterController _source;
     private readonly ILocalizationService? _loc;
+    private readonly IPrintoutFullScreenService? _fullScreen;
     private (string Profile, int Bytes, bool Overflowed)? _renderedJob;
     private int _ticket;
     private bool _rendering;
     private Task _renderTask = Task.CompletedTask;
 
-    public PrintoutPreviewViewModel(IEmulatorPrinterController source, ILocalizationService? localization)
+    /// <summary>The printout of a machine's printer; the full screen window is opened through <paramref name="fullScreen"/> when given.</summary>
+    public PrintoutPreviewViewModel(IEmulatorPrinterController source, ILocalizationService? localization, IPrintoutFullScreenService? fullScreen = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         _source = source;
         _loc = localization;
+        _fullScreen = fullScreen;
     }
 
     /// <summary>For a machine without a printer: never available, so its monitor is always shown.</summary>
     public static PrintoutPreviewViewModel Unavailable { get; } = new(new NoPrinter(), null);
-
-    /// <summary>Opens the full screen window for a preview; set by the application's views. The opener sets <see cref="IsFullScreen"/> and <see cref="FullScreenCloser"/>.</summary>
-    public static Action<PrintoutPreviewViewModel>? FullScreenOpener { get; set; }
 
     public ILocalizationService? Loc => _loc;
 
@@ -282,7 +282,7 @@ public sealed partial class PrintoutPreviewViewModel : ObservableObject
     }
 
     [RelayCommand(CanExecute = nameof(CanOpenFullScreen))]
-    private void OpenFullScreen() => FullScreenOpener?.Invoke(this);
+    private void OpenFullScreen() => _fullScreen?.Open(this);
 
     private bool CanOpenFullScreen() => !IsFullScreen;
 

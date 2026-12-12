@@ -12,17 +12,17 @@ public sealed partial class NavigationService : ObservableObject, INavigationSer
     private readonly ILogger<NavigationService> _logger;
     private readonly Stack<NavigationEntry> _backStack = new();
     private NavigationEntry? _currentEntry;
-    private readonly MachineInstances? _machines;
+    private readonly IViewModelResolver[] _resolvers;
 
     [ActivatorUtilitiesConstructor]
-    public NavigationService(IServiceProvider serviceProvider, ILogger<NavigationService> logger, MachineInstances? machines = null)
+    public NavigationService(IServiceProvider serviceProvider, ILogger<NavigationService> logger, IEnumerable<IViewModelResolver>? resolvers = null)
     {
-        _machines = machines;
         ArgumentNullException.ThrowIfNull(serviceProvider);
         ArgumentNullException.ThrowIfNull(logger);
 
         _serviceProvider = serviceProvider;
         _logger = logger;
+        _resolvers = resolvers?.ToArray() ?? [];
     }
 
     public NavigationService(IServiceProvider serviceProvider)
@@ -35,27 +35,6 @@ public sealed partial class NavigationService : ObservableObject, INavigationSer
     public bool CanGoBack => _backStack.Count > 0;
 
     public event EventHandler<ViewModelBase>? CurrentViewModelChanged;
-
-    public void NavigateTo<TViewModel>() where TViewModel : ViewModelBase
-    {
-        NavigateTo(typeof(TViewModel));
-    }
-
-    public void NavigateTo(Type viewModelType)
-    {
-        ArgumentNullException.ThrowIfNull(viewModelType);
-        ValidateViewModelType(viewModelType);
-
-        Task<bool> task = NavigateToCoreAsync(viewModelType, parameter: null, pushToBackStack: true);
-        if (task.IsCompleted)
-        {
-            task.GetAwaiter().GetResult();
-        }
-        else
-        {
-            _ = ObserveTaskAsync(task);
-        }
-    }
 
     public Task<bool> NavigateToAsync<TViewModel>(object? parameter = null) where TViewModel : ViewModelBase
     {
@@ -72,9 +51,8 @@ public sealed partial class NavigationService : ObservableObject, INavigationSer
 
     public async Task<bool> GoBackAsync()
     {
-        // A machine removed from the start page cannot be gone back to.
-        while (_backStack.TryPeek(out NavigationEntry? top)
-            && top.Parameter is MachineInstance removed && _machines?.Items.Contains(removed) != true)
+        // An entry whose target no longer exists (a machine removed from the start page) cannot be gone back to.
+        while (_backStack.TryPeek(out NavigationEntry? top) && !CanRestore(top))
         {
             _ = _backStack.Pop();
         }
@@ -108,10 +86,12 @@ public sealed partial class NavigationService : ObservableObject, INavigationSer
 
     private async Task<bool> NavigateToCoreAsync(Type viewModelType, object? parameter, bool pushToBackStack)
     {
-        // A machine page asked for by type alone (shortcut, command palette) is the first copy; one is added when there is none.
-        if (parameter is not MachineInstance && _machines?.IsMachine(viewModelType) == true)
+        // A target asked for by type alone (shortcut, command palette) may be completed by a resolver:
+        // a machine page becomes the first copy; one is added when there is none.
+        IViewModelResolver? resolver = FindResolver(viewModelType, parameter);
+        if (resolver is not null)
         {
-            parameter = _machines.FirstOrAdd(viewModelType);
+            parameter = resolver.PrepareParameter(viewModelType, parameter);
         }
 
         if (_currentEntry is not null
@@ -149,8 +129,9 @@ public sealed partial class NavigationService : ObservableObject, INavigationSer
 
         CurrentViewModel?.OnNavigatedFrom();
 
-        ViewModelBase nextViewModel = parameter is MachineInstance machine && _machines is not null
-            ? _machines.Open(machine)
+        IViewModelResolver? resolver = FindResolver(viewModelType, parameter);
+        ViewModelBase nextViewModel = resolver is not null
+            ? resolver.Resolve(viewModelType, parameter)
             : (ViewModelBase)_serviceProvider.GetRequiredService(viewModelType);
         CurrentViewModel = nextViewModel;
         _currentEntry = new NavigationEntry(viewModelType, parameter);
@@ -163,17 +144,26 @@ public sealed partial class NavigationService : ObservableObject, INavigationSer
         return true;
     }
 
+    private IViewModelResolver? FindResolver(Type viewModelType, object? parameter) =>
+        Array.Find(_resolvers, candidate => candidate.CanResolve(viewModelType, parameter));
+
+    private bool CanRestore(NavigationEntry entry)
+    {
+        if (entry.Parameter is null)
+        {
+            return true;
+        }
+
+        IViewModelResolver? resolver = FindResolver(entry.ViewModelType, entry.Parameter);
+        return resolver?.CanRestore(entry.Parameter) ?? true;
+    }
+
     private static void ValidateViewModelType(Type viewModelType)
     {
         if (!typeof(ViewModelBase).IsAssignableFrom(viewModelType))
         {
             throw new ArgumentException($"Type '{viewModelType.Name}' must inherit from {nameof(ViewModelBase)}.", nameof(viewModelType));
         }
-    }
-
-    private static async Task ObserveTaskAsync(Task<bool> task)
-    {
-        await task.ConfigureAwait(false);
     }
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Navigated to '{ViewModelName}'.")]

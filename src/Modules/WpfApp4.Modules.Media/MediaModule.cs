@@ -68,6 +68,6 @@ public sealed class MediaModule : IAppModule
             localizationService.GetString("Cmd_GoMedia"),
             localizationService.GetString("Cmd_CategoryNavigation"),
             "Ctrl+6",
-            () => navigationService.NavigateTo<MediaViewModel>()));
+            async () => await navigationService.NavigateToAsync<MediaViewModel>()));
     }
 }

@@ -14,8 +14,10 @@ public sealed class Plus4ViewModel : CbmHomeViewModel
         IUserSettingsService userSettingsService,
         ILocalizationService localizationService,
         IGamepadInputService? gamepad = null,
-        IEnumerable<ISerialPeripheralFactory>? serialDevices = null)
-        : base(session, userSettingsService, localizationService, gamepad, "plus4", "Plus4", serialDevices)
+        IEnumerable<ISerialPeripheralFactory>? serialDevices = null,
+        IWindowFullscreenService? fullscreenService = null,
+        IPrintoutFullScreenService? printoutFullScreenService = null)
+        : base(session, userSettingsService, localizationService, gamepad, "plus4", "Plus4", serialDevices, fullscreenService, printoutFullScreenService)
     {
         _session = session;
         CompleteSetup();

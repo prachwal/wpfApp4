@@ -32,6 +32,6 @@ public sealed class AppleLisaModule : IAppModule
         ILocalizationService localization = services.GetRequiredService<ILocalizationService>();
         INavigationService navigation = services.GetRequiredService<INavigationService>();
         commandRegistry.Register(new CommandPaletteItem("nav.applelisa", localization.GetString("Nav_AppleLisa"),
-            localization.GetString("Cmd_CategoryNavigation"), string.Empty, () => navigation.NavigateTo<AppleLisaViewModel>()));
+            localization.GetString("Cmd_CategoryNavigation"), string.Empty, async () => await navigation.NavigateToAsync<AppleLisaViewModel>()));
     }
 }

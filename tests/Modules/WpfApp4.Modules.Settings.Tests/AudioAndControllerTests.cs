@@ -71,8 +71,6 @@ public sealed class AudioAndControllerTests
         public bool CanGoBack => false;
         public event PropertyChangedEventHandler? PropertyChanged { add { } remove { } }
         public event EventHandler<ViewModelBase>? CurrentViewModelChanged { add { } remove { } }
-        public void NavigateTo<TViewModel>() where TViewModel : ViewModelBase { }
-        public void NavigateTo(Type viewModelType) { }
         public Task<bool> NavigateToAsync<TViewModel>(object? parameter = null) where TViewModel : ViewModelBase => Task.FromResult(true);
         public Task<bool> NavigateToAsync(Type viewModelType, object? parameter = null) => Task.FromResult(true);
         public Task<bool> GoBackAsync() => Task.FromResult(false);

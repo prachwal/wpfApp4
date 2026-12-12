@@ -16,8 +16,9 @@ public sealed partial class MegaDriveViewModel : RasterMachineViewModel, IEmulat
     private readonly IUserSettingsService _settings;
     private readonly WinMmPcmPlayer _audioPlayer;
 
-    public MegaDriveViewModel(MegaDriveEmulatorSession session, IUserSettingsService settings, ILocalizationService localization)
-        : base(session, settings, localization, "megadrive", "Nav_MegaDrive", "000200")
+    public MegaDriveViewModel(MegaDriveEmulatorSession session, IUserSettingsService settings, ILocalizationService localization,
+        IWindowFullscreenService? fullscreenService = null)
+        : base(session, settings, localization, "megadrive", "Nav_MegaDrive", "000200", fullscreenService)
     {
         _session = session; _settings = settings; _localization = localization;
         _audioPlayer = new WinMmPcmPlayer(session.ReadAudioSamples, session.AudioSampleRate, "MegaDrive-Audio");

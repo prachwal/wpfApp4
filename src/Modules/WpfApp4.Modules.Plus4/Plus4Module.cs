@@ -52,6 +52,6 @@ public sealed class Plus4Module : IAppModule
             localizationService.GetString("Nav_Plus4"),
             localizationService.GetString("Cmd_CategoryNavigation"),
             string.Empty,
-            () => navigationService.NavigateTo<Plus4ViewModel>()));
+            async () => await navigationService.NavigateToAsync<Plus4ViewModel>()));
     }
 }

@@ -52,6 +52,6 @@ public sealed class Trs80Module : IAppModule
             localizationService.GetString("Nav_Trs80"),
             localizationService.GetString("Cmd_CategoryNavigation"),
             string.Empty,
-            () => navigationService.NavigateTo<Trs80ViewModel>()));
+            async () => await navigationService.NavigateToAsync<Trs80ViewModel>()));
     }
 }

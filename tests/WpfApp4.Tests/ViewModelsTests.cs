@@ -197,6 +197,7 @@ public sealed class ViewModelsTests
         services.AddSingleton<ICommandRegistry, CommandRegistry>();
         services.AddSingleton<INotificationService, NotificationService>();
         services.AddSingleton<IBackgroundTaskService, BackgroundTaskService>();
+        services.AddSingleton<IWindowFullscreenService, WindowFullscreenService>();
 
         IConfiguration moduleConfig = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -244,7 +245,7 @@ public sealed class ViewModelsTests
         Assert.False(mainVm.GoBackCommand.CanExecute(null));
 
         Type settingsViewModelType = mainVm.NavigationItems.Single(item => item.LabelKey == "Nav_Settings").ViewModelType;
-        navigationService.NavigateTo(settingsViewModelType);
+        await navigationService.NavigateToAsync(settingsViewModelType);
 
         Assert.Equal("WpfApp4.ViewModels.SettingsViewModel", mainVm.CurrentViewModel?.GetType().FullName);
         Assert.Equal(settingsViewModelType, mainVm.SelectedNavigationItem?.ViewModelType);

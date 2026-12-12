@@ -51,6 +51,6 @@ public sealed class MsxModule : IAppModule
             localizationService.GetString("Cmd_GoMsx"),
             localizationService.GetString("Cmd_CategoryNavigation"),
             "Ctrl+9",
-            () => navigationService.NavigateTo<MsxViewModel>()));
+            async () => await navigationService.NavigateToAsync<MsxViewModel>()));
     }
 }

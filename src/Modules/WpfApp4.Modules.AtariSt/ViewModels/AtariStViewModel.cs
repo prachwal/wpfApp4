@@ -22,15 +22,16 @@ public sealed partial class AtariStViewModel : RasterMachineViewModel, IEmulator
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
     private string? _attemptedDiskPath;
     public AtariStViewModel(AtariStEmulatorSession session, IUserSettingsService settings, ILocalizationService localization,
-        IEnumerable<ISerialPeripheralFactory>? serialDevices = null)
-        : base(session, settings, localization, "atarist", "Nav_AtariSt", "000200")
+        IEnumerable<ISerialPeripheralFactory>? serialDevices = null, IWindowFullscreenService? fullscreenService = null,
+        IPrintoutFullScreenService? printoutFullScreenService = null)
+        : base(session, settings, localization, "atarist", "Nav_AtariSt", "000200", fullscreenService)
     {
         _session = session; _localization = localization; _settings = settings;
         SerialLink serialLink = new(serialDevices ?? []);
         session.SerialSocket.Link = serialLink;
         Serial = new SerialPortViewModel(serialLink, localization, () => true);
         _audioPlayer = new WinMmPcmPlayer(session.ReadAudioSamples, session.AudioSampleRate, "AtariST-Audio");
-        Printout = new PrintoutPreviewViewModel(this, localization);
+        Printout = new PrintoutPreviewViewModel(this, localization, printoutFullScreenService);
         PrinterPanel = new PrinterPanelViewModel(this, localization,
             [.. PrinterProfiles.For(PrinterTransport.Centronics).Select(profile => new PrinterPanelChoice(profile.Id, profile.Name))],
             SelectPrinter, "AtariSt_Printer", "atarist");

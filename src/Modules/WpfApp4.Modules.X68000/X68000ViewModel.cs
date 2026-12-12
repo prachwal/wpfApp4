@@ -12,8 +12,8 @@ public sealed partial class X68000ViewModel : RasterMachineViewModel, IEmulatorS
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
 
     public X68000ViewModel(X68000EmulatorSession session, IUserSettingsService settings, ILocalizationService localization,
-        IEnumerable<ISerialPeripheralFactory>? serialDevices = null)
-        : base(session, settings, localization, "x68000", "Nav_X68000", "697284")
+        IEnumerable<ISerialPeripheralFactory>? serialDevices = null, IWindowFullscreenService? fullscreenService = null)
+        : base(session, settings, localization, "x68000", "Nav_X68000", "697284", fullscreenService)
     {
         _session = session;
         SerialLink serialLink = new(serialDevices ?? []);

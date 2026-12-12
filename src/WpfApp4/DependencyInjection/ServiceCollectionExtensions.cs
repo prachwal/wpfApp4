@@ -65,6 +65,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ILocalizationService, LocalizationService>();
         services.AddSingleton<IThemeService, ThemeService>();
         services.AddSingleton<MachineInstances>();
+        services.AddSingleton<IViewModelResolver, MachineViewModelResolver>();
         services.AddSingleton<INavigationService, NavigationService>();
         services.AddSingleton<IDialogService, FluentDialogService>();
         services.AddSingleton<IFileDialogService, WpfFileDialogService>();
@@ -72,6 +73,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IShellService, WindowsShellService>();
         services.AddSingleton<IWindowStateService, WindowStateService>();
         services.AddSingleton<IWindowFullscreenService, WindowFullscreenService>();
+        services.AddSingleton<IPrintoutFullScreenService, PrintoutFullScreenService>();
         services.AddSingleton<Func<DialogViewModel, FluentDialogWindow>>(
             _ => viewModel => new FluentDialogWindow { DataContext = viewModel });
         services.TryAddSingleton<IModuleCatalog>(ModuleCatalog.Empty);

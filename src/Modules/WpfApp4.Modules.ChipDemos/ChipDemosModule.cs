@@ -50,13 +50,13 @@ public sealed class ChipDemosModule : IAppModule
             localizationService.GetString("Cmd_GoChipDemos"),
             localizationService.GetString("Cmd_CategoryNavigation"),
             string.Empty,
-            () =>
+            async () =>
             {
                 IReadOnlyList<ModuleNavigationDescriptor>? homeNav = moduleCatalog?.GetModule("home")?.GetNavigationItems();
                 Type? homeType = homeNav is { Count: > 0 } ? homeNav[0].ViewModelType : null;
                 if (homeType is not null)
                 {
-                    _ = navigationService.NavigateToAsync(homeType, ModuleId);
+                    await navigationService.NavigateToAsync(homeType, ModuleId).ConfigureAwait(true);
                 }
             }));
     }

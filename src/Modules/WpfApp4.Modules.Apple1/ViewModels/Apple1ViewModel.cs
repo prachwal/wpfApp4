@@ -28,8 +28,9 @@ public sealed partial class Apple1ViewModel : RasterMachineViewModel, IEmulatorE
         Apple1EmulatorSession session,
         IUserSettingsService userSettingsService,
         ILocalizationService localizationService,
-        IClipboardService? clipboard = null)
-        : base(session, userSettingsService, localizationService, "apple1", "Nav_Apple1", "0300")
+        IClipboardService? clipboard = null,
+        IWindowFullscreenService? fullscreenService = null)
+        : base(session, userSettingsService, localizationService, "apple1", "Nav_Apple1", "0300", fullscreenService)
     {
         _session = session;
         _clipboard = clipboard;

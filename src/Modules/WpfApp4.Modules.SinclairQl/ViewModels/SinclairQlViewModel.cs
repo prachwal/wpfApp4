@@ -19,8 +19,8 @@ public sealed partial class SinclairQlViewModel : RasterMachineViewModel, IEmula
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
 
     public SinclairQlViewModel(SinclairQlEmulatorSession session, IUserSettingsService settings, ILocalizationService localization,
-        IEnumerable<ISerialPeripheralFactory>? serialDevices = null)
-        : base(session, settings, localization, "sinclairql", "Nav_SinclairQl", "000000")
+        IEnumerable<ISerialPeripheralFactory>? serialDevices = null, IWindowFullscreenService? fullscreenService = null)
+        : base(session, settings, localization, "sinclairql", "Nav_SinclairQl", "000000", fullscreenService)
     {
         _session = session;
         PropertyChanged += OnViewModelPropertyChanged;

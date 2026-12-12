@@ -52,6 +52,6 @@ public sealed class Apple1Module : IAppModule
             localizationService.GetString("Nav_Apple1"),
             localizationService.GetString("Cmd_CategoryNavigation"),
             string.Empty,
-            () => navigationService.NavigateTo<Apple1ViewModel>()));
+            async () => await navigationService.NavigateToAsync<Apple1ViewModel>()));
     }
 }
