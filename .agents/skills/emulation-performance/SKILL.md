@@ -5,7 +5,7 @@ description: Measure, implement, and verify performance improvements in WpfApp4 
 
 # Emulation performance work
 
-Use this skill when the user asks to optimize or investigate performance in emulation code. Follow the project-wide requirements in `AGENTS.md`; this skill gives the practical loop for finding and proving a useful optimization. Correct emulated hardware behavior takes priority over speed.
+Use this skill when the user asks to optimize or investigate performance in emulation code. Follow the emulation requirements in `src/Emulation/AGENTS.md`; this skill gives the practical loop for finding and proving a useful optimization. Correct emulated hardware behavior takes priority over speed.
 
 ## 1. Find a measurable target
 
@@ -36,7 +36,7 @@ Typical examples from this codebase:
 ## 3. Prove correctness before accepting speed
 
 1. Add or update focused tests for the changed behavior and its fallback boundaries. Include the architectural quirk in a test when a hardware behavior is non-obvious.
-2. Run the relevant test projects in `Release`, then the associated machine or module tests. For changes touching a PC machine, follow the emulation documentation/checklist requirements in `AGENTS.md` and run the applicable checklist validation.
+2. Run the relevant test projects in `Release`, then the associated machine or module tests. For changes touching a PC machine, follow the docs-sync requirements in `src/Emulation/AGENTS.md` and run the applicable checklist validation.
 3. Re-run the exact baseline benchmark after the change, with the same settings. Compare throughput as well as elapsed time; lower milliseconds are better, while higher cycles/second and real-time percentage are better. Compare allocation counts too.
 4. If the result is within measurement noise, repeat the same benchmark. If a target workload regresses or the disabled-feature case gains overhead, revert that optimization before trying another. Do not keep a change merely because another workload improved.
 5. For a sequence of optimizations, keep each accepted stage independently measurable. Record each stage's before and after values so a later regression can be traced to the change that caused it.

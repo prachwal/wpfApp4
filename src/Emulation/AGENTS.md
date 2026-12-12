@@ -1,0 +1,34 @@
+# Emulation layer — rules
+
+These instructions apply to everything under `src/Emulation/` (and, via `src/Modules/AGENTS.md`, to the emulator modules). Root `AGENTS.md` holds the project-wide core; this file holds the emulation-specific details. The practical optimization loop is the `emulation-performance` skill.
+
+## Emulation Performance
+- Hot loops (CPU step, bus read/write, device tick, frame render) allocate nothing per cycle: no LINQ, no closures, no boxing, no `string`/`List` creation, no events or logging per cycle (`docs/emulation/machines-roadmap.md` core checklist). Prefer lookup tables/jump tables, `struct`s, `Span<T>`, fixed arrays, `AggressiveInlining` for tiny flag/bus helpers, and batched device ticks.
+- A change in a hot path needs a measurement **before and after with the same method** (Release, best of several runs), and the numbers go in the commit message. Reference results: 6502 inlining + C64 bus fast path, Z80/CPC/AY (`perf:` commits); benchmarks: `Cpu6502PerformanceTests`, `C64PerformanceBenchmarkTests`, `CpcPerformanceBenchmarkTests`. A new CPU or machine core (e.g. x86) gets its own benchmark test of the same kind.
+- A feature that is off by default (an expansion card, a printer, a debugger hook) must cost nothing measurable while it is off; show it with the same before/after measurement (see `docs/emulation/spectranet.md`).
+- Always check whether the code you write or touch in a hot path can be optimised; do it in the same change, not "later".
+- Mark the result with a comment so the next review does not redo it: `// perf-reviewed YYYY-MM-DD: <what was done or why it is already optimal; measured X -> Y>`. Put it on the method or class. Skip code carrying a fresh marker unless the code changed after the date or a new measurement contradicts it. A shortcut with a known ceiling uses `// perf-todo: <ceiling and upgrade path>`.
+- Correctness first: an optimisation must not change test results or timing-accuracy tests. Optimise only what a measurement shows to be hot.
+
+## Emulated Hardware Fidelity
+- Joysticks and other peripherals behave like the original hardware (decoding, bit layout, active level, wiring quirks), not like a convenient host abstraction. Cite the source in the change when it is not already in the code, and cover the quirk with a test.
+
+## Per-machine plumbing
+- Do not invent per-machine plumbing. Removable devices go through `ExpansionDefinition`/`ExpansionSet` (`docs/emulation/declarative-extensions-design.md`); PC cards, slots and resources through the card layer (`docs/emulation/card-resource-layer-design.md`). New MCP-visible behaviour is derived from these catalogs, not hand-written per machine.
+
+## Media and drives (implementation)
+- A medium that some drive may write (disk, tape, Microdrive cartridge, CP/M folder) is in that drive only, across all machines; read-only ones can be in several. A refused insert returns `success: false` (Microdrive: an error with the reason). For one `.d64` in several C64s, make the file read-only. Every drive with a host file, read-only ones too, must implement `IMediaHolder` and insert under `MediaLocks.Sync` after `MediaLocks.Claim`; its session must be `IDisposable` and unregister. Files are matched by Windows file id (links count as one file), and a writing CP/M folder covers the files in it and in its `USERnn` folders.
+- A drive that writes back must never overwrite a file changed outside: take a `MediaFileVersion` on insert, write to `PathToWrite`, call `Wrote`, and keep using the returned path. The user gets a notification naming the `.conflict-*` file.
+
+## Emulation Docs Sync
+When a change touches an emulated machine (`WpfApp4.Emu.Machines.*` or an emulator module), do this in the same change:
+1. Update `docs/emulation/machine-capabilities-checklist.json` and the tables in `docs/emulation/machines-roadmap.md` for anything that changed: machines, profile IDs, media formats, capabilities.
+2. Verify each claim against the code (profiles: `AvailableProfileIds`; media: file dialog filters and load methods). Never mark a capability `implemented` without finding it. Otherwise use `partial`, `missing` or `n/a` (see `statusValues`) and describe gaps in `platformSpecificTodo`.
+3. `EmulationChecklistTests` (`tests/WpfApp4.Tests`) checks machine IDs, profile IDs, joystick status and cartridge formats against the MCP contracts, and runs the script's `validate`. All other fields need the manual check above. If it fails, fix the checklist or the module; do not weaken the test.
+4. Update the matching feature documentation and `docs/mcp-coverage.md` if its MCP surface changed, following `docs/documentation-standard.md`.
+
+**Use the script instead of hand-editing statuses** (`pwsh -File scripts/emulation-checklist.ps1 <action>`):
+- Start design work with `report [-Machine <id>]`: it lists every gap and `platformSpecificTodo`.
+- Change a status with `set -Machine <id> -Key <capability> -Status <implemented|partial|missing|n/a> [-Todo "..."] [-ClearTodo]`.
+- New machine: `new -Machine <id> -Name <name> -Module <assembly> -Models a,b -Formats .x,.y` creates it with everything `missing`; add the roadmap row, then turn statuses to `implemented` as you build.
+- Finish with `validate`. Verify behaviour in the running app through MCP (see the `wpfapp4-runtime-mcp` skill).

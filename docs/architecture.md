@@ -55,7 +55,7 @@ Konfiguracja PC korzysta z modeli płyt, kart, zasobów i wspólnego kontrolera.
 
 - ROM-y nie trafiają do repozytorium; testy zależne od lokalnych ROM-ów pomijają się, gdy ich brakuje.
 - Zmiana emulowanej maszyny aktualizuje [checklistę możliwości](emulation/machine-capabilities-checklist.json) i [roadmapę](emulation/machines-roadmap.md).
-- Zmiana architektury aktualizuje ten dokument. Szczegóły procesów weryfikacji są w `AGENTS.md`.
+- Zmiana architektury aktualizuje ten dokument. Szczegóły procesów weryfikacji są w `AGENTS.md` i `src/Emulation/AGENTS.md`.
 
 ## 7. Gdzie czego szukać
 
@@ -66,8 +66,8 @@ Konfiguracja PC korzysta z modeli płyt, kart, zasobów i wspólnego kontrolera.
 | konfiguracja PC | [specyfikacja kart](emulation/specs/2026-12-02-card-resource-layer-design.md), [zadanie T17](import/t17-configurator.md) |
 | dodać kartę PC | `emulation/specs/2026-12-02-card-resource-layer-design.md` (moduł: `src/Modules/WpfApp4.Modules.Pc`, presety podstawowe w `Machines.Pc.Mapping/PcModuleConfigurations.cs`) |
 | nośniki PC (dyskietki, XT-IDE) | `Modules.Pc/Services/PcEmulatorSession.Media.cs`, `RawHardDiskImage` (zapis z `MediaFileVersion`) |
-| sterować aplikacją | `AGENTS.md` (narzędzia MCP) |
+| sterować aplikacją | skill `wpfapp4-runtime-mcp` (`.agents/skills/`), katalog narzędzi MCP w jego `MCP-TOOLS.md` |
 | śledzić import x86 | narzędzia `wpfapp4-import`, `docs/import/` |
 | maszyny i urządzenia | [indeks emulacji](emulation/README.md) i [inwentarz układów](emulation/chips/README.md) |
-| sterować aplikacją | `AGENTS.md` (narzędzia MCP) |
+| sterować aplikacją | skill `wpfapp4-runtime-mcp` (`.agents/skills/`), katalog narzędzi MCP w jego `MCP-TOOLS.md` |
 | śledzić import x86 | narzędzia `wpfapp4-import`, [dokumentacja importu](import/README.md) |

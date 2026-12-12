@@ -15,6 +15,12 @@ Verify the connection with `GET /health`, then JSON-RPC `initialize`, `tools/lis
 
 For runtime checks, use a temporary machine instance through `machines_control`, verify behavior with `emulator_control` or `emulator_media`, then remove the temporary instance. Check logs through `logs_read` if startup or a tool call fails.
 
+## Tool catalog
+
+Available tools: `app_get_state`, `windows_list` / `window_control`, `ui_inspect_tree` / `ui_interact`, `keyboard_send` / `commands_execute`, `emulator_control`, `emulator_media`, `machines_control`, `machine_configure`, `screen_screenshot` / `renderer_capture`, `raster_display`, `logs_read`, `file_dialog`, `terminal_control`, `chip_demos`. Their argument shapes are in the MCP tool schemas.
+
+For response fields, per-machine quirks, serial/network/host-folder consent rules and media rules, read `MCP-TOOLS.md` in this skill's directory (`C:\Users\przem\source\wpfApp4\.agents\skills\wpfapp4-runtime-mcp\MCP-TOOLS.md`).
+
 ## Schema & Scripting Tips (avoid retries)
 - `app_get_state` / `machines_control`: items use `instanceId` and `moduleId` (not `id`/`type`); `machines_control` `add` takes `type` and returns `instanceId`; `open` and `remove` take `instanceId`.
 - `emulator_control` `status`: `screenText` and `isRunning` are nested under `status` (`resp["status"]["screenText"]`).

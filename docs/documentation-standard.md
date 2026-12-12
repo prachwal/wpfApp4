@@ -30,7 +30,7 @@ Pominięte sekcje nie trzeba dodawać na siłę. W dokumentach planistycznych za
 ## Utrzymanie dokumentacji
 
 1. Zmiana funkcji wymaga aktualizacji jej dokumentu w tym samym PR co kod. Zaktualizuj opis, ograniczenia i instrukcję MCP, jeśli zmieniają się zachowanie, zgoda użytkownika lub dostępne akcje.
-2. Zmiana architektury aktualizuje `architecture.md`; zmiana maszyny aktualizuje checklistę możliwości i roadmapę zgodnie z `AGENTS.md`.
+2. Zmiana architektury aktualizuje `architecture.md`; zmiana maszyny aktualizuje checklistę możliwości i roadmapę zgodnie z `src/Emulation/AGENTS.md`.
 3. Każdy nowy dokument dodaj do indeksu najbliższego obszaru i do `docs/README.md`, jeśli jest punktem wejścia dla całego projektu. Przed przenosinami wyszukaj odnośniki do starej ścieżki, zaktualizuj je i uruchom walidator.
 4. Plany mają krótki status i datę aktualizacji. Po wdrożeniu oznacz plan jako zakończony i dodaj odnośnik do dokumentacji działającej funkcji; plan zastąpiony oznacz jako archiwalny.
 5. Dokumenty obowiązujące nie dostają daty ważności bez potrzeby. Weryfikuj opis względem kodu, kontraktu lub testu przy każdej zmianie, zamiast utrzymywać kopię szczegółów implementacyjnych.
