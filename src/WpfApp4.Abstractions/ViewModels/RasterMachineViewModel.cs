@@ -136,6 +136,7 @@ public abstract partial class RasterMachineViewModel :
     partial void OnShowWorkbenchChanged(bool value)
     {
         OnPropertyChanged(nameof(IsScreenVisible));
+        OnPropertyChanged(nameof(IsInlineDebuggerVisible));
         if (value)
         {
             RefreshDebugger();
@@ -144,6 +145,9 @@ public abstract partial class RasterMachineViewModel :
 
     /// <summary>The raster screen is hidden while the CPU workbench is open.</summary>
     public bool IsScreenVisible => !ShowWorkbench;
+
+    /// <summary>Inline monitor card is replaced by the full-width workbench when that is open.</summary>
+    public bool IsInlineDebuggerVisible => IsDebuggerVisible && !ShowWorkbench;
 
     public IReadOnlyList<EmulatorProfileInfo> AvailableProfiles { get; }
 
@@ -524,6 +528,7 @@ public abstract partial class RasterMachineViewModel :
     protected override void OnDebuggerVisibilityChanged()
     {
         OnPropertyChanged(nameof(IsDebuggerVisible));
+        OnPropertyChanged(nameof(IsInlineDebuggerVisible));
         RefreshDebugger();
     }
 

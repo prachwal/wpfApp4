@@ -629,9 +629,9 @@
             <RowDefinition Height="*" />
           </Grid.RowDefinitions>
 
-          <!-- Collapsible CPU & Memory Debugger (generic monitor panel) -->
+          <!-- Collapsible CPU & Memory Debugger (generic monitor panel); the workbench replaces it when open. -->
           <Grid Grid.Row="0"
-                Visibility="{Binding IsDebuggerVisible, Converter={StaticResource BoolToVis}}">
+                Visibility="{Binding IsInlineDebuggerVisible, Converter={StaticResource BoolToVis}}">
             <controls:CpuMonitorPanel DataContext="{Binding Debugger}" />
           </Grid>
 
