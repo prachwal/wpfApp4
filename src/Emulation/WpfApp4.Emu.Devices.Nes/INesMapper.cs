@@ -17,6 +17,26 @@ public interface INesMapper
     /// <summary>PPU address space $0000-$3EFF: pattern tables and nametables.</summary>
     byte PpuRead(ushort address);
 
+    /// <summary>Pattern read of a sprite fetch; MMC5 has a separate CHR bank set for it. Default: <see cref="PpuRead"/>.</summary>
+    byte PpuReadSprite(ushort address) => PpuRead(address);
+
+    /// <summary>Read without side effects for debug captures (MMC2/4 latches and MMC5 fetch tracking change on <see cref="PpuRead"/>).</summary>
+    byte PpuPeek(ushort address) => PpuRead(address);
+
+    /// <summary>True when the board watches CPU writes to $2000-$3FFF (MMC5 reads the sprite size there). Read once at construction.</summary>
+    bool NeedsPpuRegisters => false;
+
+    void PpuRegisterWrite(int index, byte value) { }
+
+    /// <summary>True when the board needs <see cref="PpuScanline"/>. Read once by the PPU in its constructor.</summary>
+    bool NeedsScanline => false;
+
+    /// <summary>
+    /// A new PPU line starts (dot 1); <paramref name="rendering"/> is true when the PPU fetches on it (rendering on, visible or
+    /// pre-render line). The MMC5 finds lines from three equal nametable reads; here the PPU just says so.
+    /// </summary>
+    void PpuScanline(int line, bool rendering) { }
+
     void PpuWrite(ushort address, byte value);
 
     /// <summary>Called on every PPU address bus change (A12 clocking, stage 2); only when <see cref="NeedsPpuAddress"/> is true.</summary>

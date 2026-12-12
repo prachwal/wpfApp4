@@ -2,7 +2,7 @@
 
 **Cel:** dwie płytki pod jednym numerem. Zasady wspólne: [00-common.md](00-common.md).
 
-**Stan:** plan. Aktualizacja: 2026-12-12. ROM-y lokalne: 3 (tylko BNROM).
+**Stan:** wykonany 2026-12-12. Aktualizacja: 2026-12-12. ROM-y lokalne: 3 (tylko BNROM).
 
 ## Zachowanie (nesdev „INES Mapper 034”)
 

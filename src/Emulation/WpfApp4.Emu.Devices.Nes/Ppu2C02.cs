@@ -67,6 +67,7 @@ public sealed class Ppu2C02 : IMasterClocked
     private ulong _nextTile; // the tile fetched last, laid out like _shift, ready to be loaded into its low bytes
     private ulong _shift;
     private readonly bool _mapperWatchesAddress;
+    private readonly bool _mapperWatchesScanline;
 
     // Sprites (nesdev "PPU sprite evaluation", "PPU OAM"). Dots 1-64 clear the secondary OAM; dots 65-256 copy the sprites that cover the
     // line into it, one byte per two dots (the odd dot reads OAM into _oamCopy, the even one writes it), with the pointer split into
@@ -103,6 +104,7 @@ public sealed class Ppu2C02 : IMasterClocked
         Timing = timing;
         Mapper = mapper;
         _mapperWatchesAddress = mapper.NeedsPpuAddress;
+        _mapperWatchesScanline = mapper.NeedsScanline;
         _divisor = timing.PpuDivisor;
         _scanlines = timing.Scanlines;
         _preRenderLine = timing.PreRenderLine;
@@ -165,7 +167,7 @@ public sealed class Ppu2C02 : IMasterClocked
         byte[] nametables = new byte[0x1000];
         for (int i = 0; i < nametables.Length; i++)
         {
-            nametables[i] = Mapper.PpuRead((ushort)(0x2000 + i));
+            nametables[i] = Mapper.PpuPeek((ushort)(0x2000 + i));
         }
 
         return nametables;
@@ -176,7 +178,7 @@ public sealed class Ppu2C02 : IMasterClocked
         byte[] patterns = new byte[0x2000];
         for (int i = 0; i < patterns.Length; i++)
         {
-            patterns[i] = Mapper.PpuRead((ushort)i);
+            patterns[i] = Mapper.PpuPeek((ushort)i);
         }
 
         return patterns;
@@ -658,6 +660,11 @@ public sealed class Ppu2C02 : IMasterClocked
 
         if (_dot == 1)
         {
+            if (_mapperWatchesScanline)
+            {
+                Mapper.PpuScanline(_scanline, (_mask & 0x18) != 0 && (_scanline < VisibleLines || _scanline == _preRenderLine));
+            }
+
             if (_scanline == _vblankLine)
             {
                 if (_suppressVblank)
@@ -1024,14 +1031,14 @@ public sealed class Ppu2C02 : IMasterClocked
                 SetFetchAddress(SpritePatternAddress(slot));
                 break;
             case 6:
-                _patLo = Mapper.PpuRead((ushort)_fetchAddress);
+                _patLo = Mapper.PpuReadSprite((ushort)_fetchAddress);
                 break;
             case 7:
                 SetFetchAddress(_fetchAddress + 8);
                 break;
             case 0:
             {
-                byte patternHigh = Mapper.PpuRead((ushort)_fetchAddress);
+                byte patternHigh = Mapper.PpuReadSprite((ushort)_fetchAddress);
                 if (slot < _spriteCount)
                 {
                     PlotSprite(slot, _patLo, patternHigh);

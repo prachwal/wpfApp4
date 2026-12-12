@@ -35,14 +35,14 @@ public sealed class NesEmulatorSessionTests : IDisposable
     public void InvalidMapperLeavesThePreviousCartridgeRunning()
     {
         string good = WriteRom("good.nes", [0xEA, 0xEA]);
-        string bad = WriteRom("bad.nes", [0xEA], mapper: 1);
+        string bad = WriteRom("bad.nes", [0xEA], mapper: 8);
         Assert.True(_session.InsertCartridge(good));
         _session.StepInstruction();
 
         Assert.False(_session.InsertCartridge(bad));
 
         Assert.Equal(good, _session.CartridgePath);
-        Assert.Contains("mapper 1", _session.LastError, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("mapper 8", _session.LastError, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(0x8001U, ProgramCounter());
     }
 

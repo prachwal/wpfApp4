@@ -20,6 +20,8 @@ public sealed class NesBus : IBus
     private readonly NesRegionTiming _timing;
     private readonly INesMapper _mapper;
     private bool _dmaPending; // a $4014 write or a DMC request waits for a read cycle
+    private readonly bool _mapperClocked;
+    private readonly bool _mapperWatchesRegisters;
     private byte _controllerOutput;
     private bool _controllerOutputPending;
 
@@ -29,6 +31,8 @@ public sealed class NesBus : IBus
         ArgumentNullException.ThrowIfNull(mapper);
         _timing = profile.Timing;
         _mapper = mapper;
+        _mapperClocked = mapper.NeedsCpuClock;
+        _mapperWatchesRegisters = mapper.NeedsPpuRegisters;
         Ppu = new Ppu2C02(_timing, mapper);
         Apu = new Apu2A03(_timing, mapper);
         Dma = new NesDma(this);
@@ -160,6 +164,10 @@ public sealed class NesBus : IBus
         else if (a < 0x4000)
         {
             Ppu.WriteRegister(a & 7, value);
+            if (_mapperWatchesRegisters)
+            {
+                _mapper.PpuRegisterWrite(a & 7, value);
+            }
         }
         else if (a == 0x4016)
         {
@@ -218,6 +226,11 @@ public sealed class NesBus : IBus
     private void EndCycle(long start)
     {
         MasterClock = start + _timing.CpuDivisor;
+        if (_mapperClocked)
+        {
+            _mapper.CpuClock(); // once per CPU cycle, DMA cycles included
+        }
+
         RunDevices(MasterClock);
         if (_controllerOutputPending && (Apu.CycleCount & 1) != 0)
         {

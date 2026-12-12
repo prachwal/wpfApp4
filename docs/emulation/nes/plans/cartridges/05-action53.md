@@ -2,7 +2,7 @@
 
 **Cel:** wielogrowy kartridż homebrew. Zasady wspólne: [00-common.md](00-common.md).
 
-**Stan:** plan. Aktualizacja: 2026-12-12. ROM-y lokalne: 4.
+**Stan:** wykonany 2026-12-12. Aktualizacja: 2026-12-12. ROM-y lokalne: 4.
 
 ## Zachowanie (nesdev „Action 53 mapper”; wzór banków przepisać stamtąd)
 
@@ -18,7 +18,7 @@
 
 - [ ] Testy:
   - `Power_On_Maps_Last_16K_At_C000`
-  - `Unrom_Style_256K`: rejestr `$81`=0, tryb `$3C`, `$01`=3 → `$8000` bank 16 KiB nr 3, `$C000` nr 15.
+  - `Unrom_Style_256K`: rejestr `$81`=7, tryb `$3C`, `$01`=3 → `$8000` bank 16 KiB nr 3, `$C000` nr 15.
   - `Mode_32K`, `Single_Screen_Bit4`, `Chr_Ram_Banks_Are_Separate`, `State_Round_Trips`.
 - [ ] Implementacja i `case 28`.
 

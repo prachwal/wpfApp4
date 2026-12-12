@@ -5,13 +5,15 @@ public static class NesMapperFactory
     private const int K8 = 8 * 1024;
     private const int K16 = 16 * 1024;
     private const int K32 = 32 * 1024;
+    private const int K48 = 48 * 1024;
 
     public static INesMapper Create(NesCartridge cartridge)
     {
+        bool banked = cartridge.PrgRom.Length > 0 && cartridge.PrgRom.Length % K8 == 0 && cartridge.ChrRom.Length % K8 == 0;
         switch (cartridge.Mapper)
         {
             case 0:
-                Require(cartridge, cartridge.PrgRom.Length is K16 or K32 && cartridge.ChrRom.Length is 0 or K8);
+                Require(cartridge, cartridge.PrgRom.Length is K16 or K32 or K48 && cartridge.ChrRom.Length is 0 or K8);
                 return new NromMapper(cartridge);
             case 2:
                 Require(cartridge, cartridge.PrgRom.Length > 0 && cartridge.PrgRom.Length % K16 == 0 && cartridge.ChrRom.Length is 0 or K8);
@@ -20,8 +22,45 @@ public static class NesMapperFactory
                 Require(cartridge, cartridge.PrgRom.Length is K16 or K32 && cartridge.ChrRom.Length > 0 && cartridge.ChrRom.Length % K8 == 0);
                 return new CnromMapper(cartridge);
             case 7:
-                Require(cartridge, cartridge.PrgRom.Length > 0 && cartridge.PrgRom.Length % K32 == 0 && cartridge.ChrRom.Length is 0 or K8);
+                Require(cartridge, (cartridge.PrgRom.Length == K16 || (cartridge.PrgRom.Length > 0 && cartridge.PrgRom.Length % K32 == 0))
+                    && cartridge.ChrRom.Length is 0 or K8);
                 return new AxromMapper(cartridge);
+            case 1:
+                Require(cartridge, banked);
+                return new Mmc1Mapper(cartridge);
+            case 4:
+                Require(cartridge, banked);
+                return new Mmc3Mapper(cartridge);
+            case 5:
+                Require(cartridge, banked);
+                return new Mmc5Mapper(cartridge);
+            case 9 or 10:
+                Require(cartridge, banked);
+                return new Mmc2Mapper(cartridge);
+            case 11:
+                Require(cartridge, banked);
+                return new ColorDreamsMapper(cartridge);
+            case 19:
+                Require(cartridge, banked);
+                return new Namco163Mapper(cartridge);
+            case 21 or 22 or 23 or 25:
+                Require(cartridge, banked);
+                return new Vrc4Mapper(cartridge);
+            case 24 or 26:
+                Require(cartridge, banked);
+                return new Vrc6Mapper(cartridge);
+            case 28:
+                Require(cartridge, banked);
+                return new Action53Mapper(cartridge);
+            case 34:
+                Require(cartridge, banked);
+                return new Mapper34(cartridge);
+            case 69:
+                Require(cartridge, banked);
+                return new Fme7Mapper(cartridge);
+            case 85:
+                Require(cartridge, banked);
+                return new Vrc7Mapper(cartridge);
             default:
                 throw new NotSupportedException($"NES mapper {cartridge.Mapper} is not supported.");
         }
@@ -40,6 +79,7 @@ public static class NesMapperFactory
 /// <summary>
 /// NROM (mapper 0): PRG-ROM 16 or 32 KiB (16 KiB is mirrored at $C000), optional PRG-RAM at $6000-$7FFF,
 /// 8 KiB CHR-ROM or CHR-RAM, nametable mirroring from the header.
+/// A 48 KiB image is the oversize "NROM-368" board (nesdev wiki "NROM-368"): PRG fills $4800-$FFFF and there is no PRG-RAM.
 /// </summary>
 // perf-reviewed 2026-12-11: PRG-RAM uses a mask instead of modulo when the size is a power of two (one integer division less per
 // $6000-$7FFF access). Not measured: NesPerformanceBenchmarkTests does not touch $6000-$7FFF.
@@ -53,6 +93,7 @@ internal sealed class NromMapper : INesMapper
     private readonly int _prgRamMask; // size - 1 for a power-of-two size, -1 otherwise (modulo)
     private readonly bool _chrIsRam;
     private readonly bool _battery;
+    private readonly bool _oversize; // NROM-368
     private bool _batteryDirty;
     // Nametable RAM: 4 KiB so four-screen works; other modes use the pages in _ntBase.
     private readonly byte[] _nametable = new byte[4 * 1024];
@@ -64,7 +105,8 @@ internal sealed class NromMapper : INesMapper
         _chrIsRam = cartridge.ChrRom.Length == 0;
         _chr = _chrIsRam ? new byte[ChrRamSize] : cartridge.ChrRom;
         // iNES 1.0 rule (nesdev "INES"): byte 8 = 0 means 8 KiB PRG-RAM, which NROM boards do not have in reality.
-        _prgRam = new byte[cartridge.MapperRamSize];
+        _oversize = _prg.Length == 48 * 1024;
+        _prgRam = new byte[_oversize ? 0 : cartridge.MapperRamSize];
         _prgRamMask = System.Numerics.BitOperations.IsPow2(_prgRam.Length) ? _prgRam.Length - 1 : -1;
         _battery = cartridge.HasBatteryRam;
 
@@ -84,6 +126,12 @@ internal sealed class NromMapper : INesMapper
 
     public bool CpuRead(ushort address, out byte value)
     {
+        if (_oversize && address >= 0x4800)
+        {
+            value = _prg[address - 0x4000];
+            return true;
+        }
+
         if (address < 0x6000)
         {
             value = 0;

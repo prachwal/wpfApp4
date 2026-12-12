@@ -2,7 +2,7 @@
 
 **Cel:** trzy pliki z `roms/nes`, których mappery są znane, a mimo to się nie ładują. Zasady wspólne: [00-common.md](00-common.md).
 
-**Stan:** plan. Aktualizacja: 2026-12-12.
+**Stan:** wykonany 2026-12-12. Aktualizacja: 2026-12-12.
 
 | Plik | Dziś | Decyzja |
 |---|---|---|

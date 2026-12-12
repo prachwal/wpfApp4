@@ -148,7 +148,7 @@ internal static class BlarggRunner
             var line = new StringBuilder();
             for (int column = 0; column < 32; column++)
             {
-                byte tile = bus.Ppu.Mapper.PpuRead((ushort)(0x2000 + (row * 32) + column));
+                byte tile = bus.Ppu.Mapper.PpuPeek((ushort)(0x2000 + (row * 32) + column));
                 line.Append(tile is >= 32 and < 127 ? (char)tile : ' ');
             }
 

@@ -2,7 +2,7 @@
 
 **Cel:** prosty układ z jednym rejestrem. Zasady wspólne: [00-common.md](00-common.md).
 
-**Stan:** plan. Aktualizacja: 2026-12-12. ROM-y lokalne: 6.
+**Stan:** wykonany 2026-12-12. Aktualizacja: 2026-12-12. ROM-y lokalne: 6.
 
 ## Zachowanie (nesdev „Color Dreams”)
 

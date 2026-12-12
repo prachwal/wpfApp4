@@ -27,6 +27,11 @@ internal sealed class NametableRam
         }
     }
 
+    /// <summary>Access to one 1 KiB page, for boards that pick the source of each table themselves (VRC6, Namco 163, MMC5).</summary>
+    internal byte ReadPage(int page, ushort address) => _ram[(page << 10) | (address & 0x3FF)];
+
+    internal void WritePage(int page, ushort address, byte value) => _ram[(page << 10) | (address & 0x3FF)] = value;
+
     internal byte Read(ushort address) => _ram[Index(address)];
 
     internal void Write(ushort address, byte value) => _ram[Index(address)] = value;

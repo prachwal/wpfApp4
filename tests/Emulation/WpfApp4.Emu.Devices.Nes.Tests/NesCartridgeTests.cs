@@ -202,10 +202,10 @@ public sealed class NesCartridgeTests
     [Fact]
     public void Factory_Unknown_Mapper_Throws_NotSupportedException_With_Number()
     {
-        var cart = new NesCartridge(5, 0, new byte[16384], new byte[8192], 0, 0, 0, 0, NesMirroring.Horizontal, false, false, 0, 0);
+        var cart = new NesCartridge(200, 0, new byte[16384], new byte[8192], 0, 0, 0, 0, NesMirroring.Horizontal, false, false, 0, 0);
 
         var ex = Assert.Throws<NotSupportedException>(() => NesMapperFactory.Create(cart));
 
-        Assert.Contains("5", ex.Message);
+        Assert.Contains("200", ex.Message);
     }
 }

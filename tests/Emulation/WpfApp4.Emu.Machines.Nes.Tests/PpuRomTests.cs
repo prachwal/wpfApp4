@@ -32,6 +32,6 @@ public sealed class PpuRomTests
     // The readme says about 20 s of emulated time; the default 10 s budget ends the run early (status -1).
     public void PpuReadBuffer() => BlarggRunner.AssertPasses("nes-test-roms/ppu_read_buffer/test_ppu_read_buffer.nes", 30);
 
-    [NesrefFact("nes-test-roms/scrolltest/scroll.nes", Skip = "mapper 1 (MMC1) arrives in stage 2; a visual split-scroll demo without a status byte")]
+    [NesrefFact("nes-test-roms/scrolltest/scroll.nes")]
     public void ScrollTest() => Assert.NotNull(NesMachine.Create(NesProfile.All[0], File.ReadAllBytes(NesRef.Resolve("nes-test-roms/scrolltest/scroll.nes"))));
 }

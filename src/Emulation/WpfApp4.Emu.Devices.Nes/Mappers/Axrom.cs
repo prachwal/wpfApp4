@@ -32,7 +32,8 @@ internal sealed class AxromMapper : INesMapper
 
     internal AxromMapper(NesCartridge cartridge)
     {
-        _prg = cartridge.PrgRom;
+        // A 16 KiB image (seen in homebrew dumps) is mirrored into the 32 KiB window.
+        _prg = cartridge.PrgRom.Length == PrgBankSize / 2 ? [.. cartridge.PrgRom, .. cartridge.PrgRom] : cartridge.PrgRom;
         _chrIsRam = cartridge.ChrRom.Length == 0;
         _chr = _chrIsRam ? new byte[ChrRamSize] : cartridge.ChrRom;
         // iNES 1.0 rule (nesdev "INES"): byte 8 = 0 means 8 KiB PRG-RAM. Real AxROM boards have none; the allocation

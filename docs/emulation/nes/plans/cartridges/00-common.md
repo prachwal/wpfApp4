@@ -8,7 +8,7 @@ Część wspólna planów mapperów z tego katalogu: miejsce w kodzie, poziomy t
 
 ## Stan
 
-plan. Aktualizacja: 2026-12-12. Niczego z tych planów nie zaimplementowano.
+Wykonane 2026-12-12: płytki planów 01-15 są w kodzie. Wspólna część to klasa [BankedMapper](../../../../../src/Emulation/WpfApp4.Emu.Devices.Nes/Mappers/BankedMapper.cs) (sloty banków, PRG-RAM, stan zapisu), a haki z tabeli niżej są podłączone. Plany zostają jako opis zamierzonego zachowania; ich pola wyboru nie były odznaczane, testy jednostkowe zebrano w jednym pliku `BoardTests.cs`.
 
 **Spec:** [projekt maszyny NES](../../specs/2026-12-11-nes-design.md), sekcja „Mappery i kartridże”.
 
