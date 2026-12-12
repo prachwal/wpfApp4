@@ -1,0 +1,13 @@
+# WpfApp4 project-local Vibe configuration.
+# MCP servers imported from .mcp.json (wpfapp4-runtime, wpfapp4-import).
+
+[[mcp_servers]]
+name = "wpfapp4-runtime"
+transport = "streamable-http"
+url = "http://127.0.0.1:51923/mcp"
+
+[[mcp_servers]]
+name = "wpfapp4-import"
+transport = "stdio"
+command = "python"
+args = ["tools/import-mcp/server.py"]
