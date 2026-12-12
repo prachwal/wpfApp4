@@ -15,7 +15,6 @@ public sealed class PrintoutPreviewViewModelTests : IDisposable
 
     public void Dispose()
     {
-        PrintoutPreviewViewModel.FullScreenOpener = null;
         Directory.Delete(_folder, recursive: true);
     }
 
@@ -65,7 +64,7 @@ public sealed class PrintoutPreviewViewModelTests : IDisposable
         public byte[] RawPrintout() => Raw;
     }
 
-    private static PrintoutPreviewViewModel Create(FakePrinter printer) => new(printer, new Loc());
+    private static PrintoutPreviewViewModel Create(FakePrinter printer, IPrintoutFullScreenService? fullScreen = null) => new(printer, new Loc(), fullScreen);
 
     [Fact]
     public async Task WithoutAPrinterNothingIsAvailableAndTheMonitorIsShown()
@@ -241,39 +240,40 @@ public sealed class PrintoutPreviewViewModelTests : IDisposable
     }
 
     [Fact]
-    public void FullScreenIsOpenedAndClosedThroughTheHooks()
+    public void FullScreenIsOpenedAndClosedThroughTheService()
     {
-        var vm = Create(new FakePrinter());
-        PrintoutPreviewViewModel? opened = null;
-        int closed = 0;
-        PrintoutPreviewViewModel.FullScreenOpener = view =>
-        {
-            opened = view;
-            view.IsFullScreen = true;
-            view.FullScreenCloser = () =>
-            {
-                closed++;
-                view.IsFullScreen = false;
-            };
-        };
+        FakeFullScreenService fullScreen = new();
+        var vm = Create(new FakePrinter(), fullScreen);
 
         vm.OpenFullScreenCommand.Execute(null);
-        Assert.Same(vm, opened);
+        Assert.Same(vm, fullScreen.Opened);
         Assert.True(vm.IsFullScreen);
         Assert.False(vm.OpenFullScreenCommand.CanExecute(null)); // one window at a time
 
         vm.CloseFullScreenCommand.Execute(null);
-        Assert.Equal(1, closed);
         Assert.False(vm.IsFullScreen);
     }
 
     [Fact]
-    public void WithoutAnOpenerFullScreenDoesNothing()
+    public void WithoutAServiceFullScreenDoesNothing()
     {
         var vm = Create(new FakePrinter());
 
         vm.OpenFullScreenCommand.Execute(null);
 
         Assert.False(vm.IsFullScreen);
+    }
+
+    /// <summary>Stands in for the application's full screen window: it marks the preview as shown and closable.</summary>
+    private sealed class FakeFullScreenService : IPrintoutFullScreenService
+    {
+        public PrintoutPreviewViewModel? Opened { get; private set; }
+
+        public void Open(PrintoutPreviewViewModel preview)
+        {
+            Opened = preview;
+            preview.IsFullScreen = true;
+            preview.FullScreenCloser = () => preview.IsFullScreen = false;
+        }
     }
 }

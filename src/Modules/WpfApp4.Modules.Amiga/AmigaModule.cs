@@ -33,6 +33,6 @@ public sealed class AmigaModule : IAppModule
         ILocalizationService localization = services.GetRequiredService<ILocalizationService>();
         INavigationService navigation = services.GetRequiredService<INavigationService>();
         commandRegistry.Register(new CommandPaletteItem("nav.amiga", localization.GetString("Nav_Amiga"),
-            localization.GetString("Cmd_CategoryNavigation"), string.Empty, () => navigation.NavigateTo<AmigaViewModel>()));
+            localization.GetString("Cmd_CategoryNavigation"), string.Empty, async () => await navigation.NavigateToAsync<AmigaViewModel>()));
     }
 }

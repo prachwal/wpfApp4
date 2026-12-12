@@ -77,6 +77,6 @@ public sealed class MusicModule : IAppModule
             localizationService.GetString("Cmd_GoMusic"),
             localizationService.GetString("Cmd_CategoryNavigation"),
             "Ctrl+7",
-            () => navigationService.NavigateTo<MusicViewModel>()));
+            async () => await navigationService.NavigateToAsync<MusicViewModel>()));
     }
 }

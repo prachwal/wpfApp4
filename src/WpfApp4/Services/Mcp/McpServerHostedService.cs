@@ -685,6 +685,18 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         return await dispatcher.InvokeAsync(action, DispatcherPriority.Normal, cancellationToken);
     }
 
+    private static async Task<object> RunOnUiAsync(Func<Task<object>> action, CancellationToken cancellationToken)
+    {
+        Dispatcher? dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.CheckAccess())
+        {
+            return await action().ConfigureAwait(false);
+        }
+
+        Task<object> onUi = await dispatcher.InvokeAsync(action, DispatcherPriority.Normal, cancellationToken).Task.ConfigureAwait(false);
+        return await onUi.ConfigureAwait(false);
+    }
+
     private const int MaxMemoryReadLength = 4096;
 
     // Several 50 Hz frames: emulated keyboards are scanned once per frame.
@@ -1591,11 +1603,26 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             Type home = _moduleCatalog.GetModule("home")?.GetNavigationItems() is [var page, ..]
                 ? page.ViewModelType
                 : throw new InvalidOperationException("Open another page before removing the machine on screen.");
-            _navigationService.NavigateTo(home);
+            _ = NavigateToHomeAfterMachineRemovalAsync(home);
         }
 
         _ = machines.Remove(machine);
     }
+
+    private async Task NavigateToHomeAfterMachineRemovalAsync(Type home)
+    {
+        try
+        {
+            await _navigationService.NavigateToAsync(home).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            LogHomeNavigationAfterRemovalFailed(ex);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Failed to navigate home after machine removal.")]
+    private partial void LogHomeNavigationAfterRemovalFailed(Exception exception);
 
     private static object DescribeMachine(MachineInstance machine) => new
     {
@@ -1687,7 +1714,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         culture = _localizationService.CurrentCulture.Name,
         theme = _themeService.CurrentTheme.ToString(),
         currentViewModel = _navigationService.CurrentViewModel?.GetType().FullName,
-        isFullScreen = (_serviceProvider.GetService<IWindowFullscreenService>() ?? WindowFullscreenService.Current).IsFullScreen,
+        isFullScreen = _serviceProvider.GetRequiredService<IWindowFullscreenService>().IsFullScreen,
         logDirectory = _logReaderService.LogDirectory,
         mcpEndpoint = EndpointUri?.ToString(),
         machines = _serviceProvider.GetService<MachineInstances>()?.Items.ToArray().Select(DescribeMachine).ToArray(),
@@ -1702,7 +1729,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             || string.Equals(action, "exit_fullscreen", StringComparison.OrdinalIgnoreCase))
         {
             bool fullScreen = string.Equals(action, "fullscreen", StringComparison.OrdinalIgnoreCase);
-            IWindowFullscreenService fullscreen = _serviceProvider.GetService<IWindowFullscreenService>() ?? WindowFullscreenService.Current;
+            IWindowFullscreenService fullscreen = _serviceProvider.GetRequiredService<IWindowFullscreenService>();
             await RunOnUiAsync(() =>
             {
                 fullscreen.SetFullScreen(fullScreen);
@@ -1784,7 +1811,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             cancellationToken);
     }
 
-    private object HandleCommandsExecute(JsonObject args)
+    private async Task<object> HandleCommandsExecute(JsonObject args)
     {
         string commandId = GetOptionalString(args, "commandId") ?? throw new ArgumentException("Missing 'commandId'.");
         CommandPaletteItem? command = _commandRegistry.Commands.FirstOrDefault(
@@ -1795,7 +1822,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             throw new KeyNotFoundException($"Command '{commandId}' is not registered.");
         }
 
-        command.Execute();
+        await command.Execute().ConfigureAwait(true);
         return new { success = true, commandId = command.Id, title = command.Title };
     }
 

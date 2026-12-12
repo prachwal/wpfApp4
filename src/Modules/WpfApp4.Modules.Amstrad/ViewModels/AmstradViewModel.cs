@@ -66,7 +66,8 @@ public sealed partial class AmstradViewModel :
         CpcEmulatorSession session,
         IUserSettingsService userSettingsService,
         ILocalizationService localizationService,
-        IGamepadInputService? gamepadInputService = null)
+        IGamepadInputService? gamepadInputService = null,
+        IPrintoutFullScreenService? printoutFullScreenService = null)
         : base(Application.Current?.Dispatcher ?? Dispatcher.FromThread(Thread.CurrentThread))
     {
         ArgumentNullException.ThrowIfNull(session);
@@ -76,7 +77,7 @@ public sealed partial class AmstradViewModel :
         _session = session;
         _userSettingsService = userSettingsService;
         _localizationService = localizationService;
-        _printout = new PrintoutPreviewViewModel(this, localizationService);
+        _printout = new PrintoutPreviewViewModel(this, localizationService, printoutFullScreenService);
         PrinterPanel = new PrinterPanelViewModel(this, localizationService, PrinterExpansionChoices,
             SetPrinterPanelSelection, "AmstradPrinter", "Amstrad", titleKey: "Emulator_PrinterCentronicsTitle");
         _session.PrinterChanged += OnSessionPrinterChanged;

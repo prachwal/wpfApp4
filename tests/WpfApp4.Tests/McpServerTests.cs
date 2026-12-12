@@ -1460,7 +1460,7 @@ public sealed class McpServerTests
     {
         CommandRegistry registry = new();
         bool executed = false;
-        registry.Register(new CommandPaletteItem("test.cmd", "Run test", "Test", "Ctrl+9", () => executed = true));
+        registry.Register(new CommandPaletteItem("test.cmd", "Run test", "Test", "Ctrl+9", () => { executed = true; return Task.CompletedTask; }));
 
         using McpServerHostedService server = CreateServer(commandRegistry: registry);
 

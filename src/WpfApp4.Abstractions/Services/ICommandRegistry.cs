@@ -8,7 +8,7 @@ public interface ICommandRegistry
 
     bool Unregister(string id);
 
-    bool TryExecute(string id);
+    Task<bool> TryExecuteAsync(string id);
 
     IReadOnlyList<CommandPaletteItem> Search(string? query);
 }

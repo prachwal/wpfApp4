@@ -13,8 +13,8 @@ public sealed partial class MacintoshViewModel : RasterMachineViewModel, IEmulat
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
 
     public MacintoshViewModel(MacintoshEmulatorSession session, IUserSettingsService settings, ILocalizationService localization,
-        IEnumerable<ISerialPeripheralFactory>? serialDevices = null)
-        : base(session, settings, localization, "macintosh", "Nav_Macintosh", "000000")
+        IEnumerable<ISerialPeripheralFactory>? serialDevices = null, IWindowFullscreenService? fullscreenService = null)
+        : base(session, settings, localization, "macintosh", "Nav_Macintosh", "000000", fullscreenService)
     {
         _session = session;
         SerialLink serialLink = new(serialDevices ?? []);

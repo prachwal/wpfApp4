@@ -17,8 +17,9 @@ public sealed partial class Console6502ViewModel : RasterMachineViewModel, IEmul
     public Console6502ViewModel(
         Console6502EmulatorSession session,
         IUserSettingsService userSettingsService,
-        ILocalizationService localizationService)
-        : base(session, userSettingsService, localizationService, "console6502", "Nav_Console6502", "0200")
+        ILocalizationService localizationService,
+        IWindowFullscreenService? fullscreenService = null)
+        : base(session, userSettingsService, localizationService, "console6502", "Nav_Console6502", "0200", fullscreenService)
     {
         _session = session;
     }

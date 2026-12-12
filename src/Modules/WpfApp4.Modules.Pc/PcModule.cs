@@ -65,6 +65,6 @@ public sealed class PcModule : IAppModule
             localizationService.GetString("Cmd_GoPc"),
             localizationService.GetString("Cmd_CategoryNavigation"),
             string.Empty,
-            () => navigationService.NavigateTo<PcViewModel>()));
+            async () => await navigationService.NavigateToAsync<PcViewModel>()));
     }
 }

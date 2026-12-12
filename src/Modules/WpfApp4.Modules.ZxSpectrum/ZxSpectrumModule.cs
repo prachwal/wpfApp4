@@ -52,6 +52,6 @@ public sealed class ZxSpectrumModule : IAppModule
             localizationService.GetString("Cmd_GoZxSpectrum"),
             localizationService.GetString("Cmd_CategoryNavigation"),
             "Ctrl+0",
-            () => navigationService.NavigateTo<ZxSpectrumViewModel>()));
+            async () => await navigationService.NavigateToAsync<ZxSpectrumViewModel>()));
     }
 }

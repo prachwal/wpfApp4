@@ -26,11 +26,12 @@ public sealed partial class CpmViewModel : RasterMachineViewModel, IEmulatorProg
 
     public event EventHandler? PrinterChanged;
 
-    public CpmViewModel(CpmEmulatorSession session, IUserSettingsService userSettingsService, ILocalizationService localizationService)
-        : base(session, userSettingsService, localizationService, "cpm", "Nav_Cpm", "0100")
+    public CpmViewModel(CpmEmulatorSession session, IUserSettingsService userSettingsService, ILocalizationService localizationService,
+        IWindowFullscreenService? fullscreenService = null, IPrintoutFullScreenService? printoutFullScreenService = null)
+        : base(session, userSettingsService, localizationService, "cpm", "Nav_Cpm", "0100", fullscreenService)
     {
         _session = session;
-        _printout = new PrintoutPreviewViewModel(this, localizationService);
+        _printout = new PrintoutPreviewViewModel(this, localizationService, printoutFullScreenService);
         PrinterPanel = new PrinterPanelViewModel(this, localizationService, PrinterExpansionChoices,
             SetPrinterPanelSelection, "CpmPrinter", "Cpm", titleKey: "Emulator_PrinterCentronicsTitle");
         _session.PrinterChanged += OnSessionPrinterChanged;

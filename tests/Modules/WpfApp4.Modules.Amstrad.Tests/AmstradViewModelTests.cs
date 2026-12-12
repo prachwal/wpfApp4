@@ -63,8 +63,6 @@ public sealed class AmstradViewModelTests
         public bool CanGoBack => false;
         public event PropertyChangedEventHandler? PropertyChanged { add { } remove { } }
         public event EventHandler<ViewModelBase>? CurrentViewModelChanged { add { } remove { } }
-        public void NavigateTo<TViewModel>() where TViewModel : ViewModelBase { }
-        public void NavigateTo(Type viewModelType) { }
         public Task<bool> NavigateToAsync<TViewModel>(object? parameter = null) where TViewModel : ViewModelBase => Task.FromResult(true);
         public Task<bool> NavigateToAsync(Type viewModelType, object? parameter = null) => Task.FromResult(true);
         public Task<bool> GoBackAsync() => Task.FromResult(false);
@@ -76,7 +74,7 @@ public sealed class AmstradViewModelTests
         public IReadOnlyList<CommandPaletteItem> Commands => Items;
         public void Register(CommandPaletteItem item) => Items.Add(item);
         public bool Unregister(string id) => Items.RemoveAll(x => x.Id == id) > 0;
-        public bool TryExecute(string id) => false;
+        public Task<bool> TryExecuteAsync(string id) => Task.FromResult(false);
         public IReadOnlyList<CommandPaletteItem> Search(string? query) => Items;
     }
 

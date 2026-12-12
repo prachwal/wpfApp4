@@ -11,10 +11,6 @@ public interface INavigationService : INotifyPropertyChanged
 
     event EventHandler<ViewModelBase>? CurrentViewModelChanged;
 
-    void NavigateTo<TViewModel>() where TViewModel : ViewModelBase;
-
-    void NavigateTo(Type viewModelType);
-
     Task<bool> NavigateToAsync<TViewModel>(object? parameter = null) where TViewModel : ViewModelBase;
 
     Task<bool> NavigateToAsync(Type viewModelType, object? parameter = null);

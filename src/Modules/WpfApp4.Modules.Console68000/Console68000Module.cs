@@ -52,6 +52,6 @@ public sealed class Console68000Module : IAppModule
             localizationService.GetString("Nav_Console68000"),
             localizationService.GetString("Cmd_CategoryNavigation"),
             string.Empty,
-            () => navigationService.NavigateTo<Console68000ViewModel>()));
+            async () => await navigationService.NavigateToAsync<Console68000ViewModel>()));
     }
 }

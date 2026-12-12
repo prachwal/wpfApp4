@@ -5,8 +5,6 @@ namespace WpfApp4.Services;
 /// </summary>
 public sealed class WindowFullscreenService : IWindowFullscreenService
 {
-    public static IWindowFullscreenService Current { get; set; } = new WindowFullscreenService();
-
     public bool IsFullScreen { get; private set; }
 
     public event EventHandler<bool>? FullScreenChanged;

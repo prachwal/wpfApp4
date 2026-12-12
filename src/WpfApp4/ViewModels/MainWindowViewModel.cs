@@ -45,11 +45,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
         IServiceProvider serviceProvider,
         IOptions<AppOptions> options,
         ILogger<MainWindowViewModel> logger,
-        MachineInstances? machines = null,
-        IWindowFullscreenService? fullscreenService = null)
+        IWindowFullscreenService fullscreenService,
+        MachineInstances? machines = null)
     {
         _machines = machines;
-        _fullscreenService = fullscreenService ?? WindowFullscreenService.Current;
         ArgumentNullException.ThrowIfNull(navigationService);
         ArgumentNullException.ThrowIfNull(themeService);
         ArgumentNullException.ThrowIfNull(userSettingsService);
@@ -64,6 +63,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(serviceProvider);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(fullscreenService);
 
         _navigationService = navigationService;
         _themeService = themeService;
@@ -73,6 +73,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _moduleCatalog = moduleCatalog;
         _serviceProvider = serviceProvider;
         _logger = logger;
+        _fullscreenService = fullscreenService;
         WindowStateService = windowStateService;
         NotificationService = notificationService;
         BackgroundTaskService = backgroundTaskService;
@@ -114,13 +115,26 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
         if (NavigationItems.Count > 0)
         {
-            _navigationService.NavigateTo(NavigationItems[0].ViewModelType);
+            // The shell opens its first page while it is constructed; navigation failures are logged, not shown.
+            _ = NavigateToStartupPageAsync(NavigationItems[0].ViewModelType);
         }
 
         UpdateStatusMessage();
     }
 
     public ILocalizationService Loc => _localizationService;
+
+    private async Task NavigateToStartupPageAsync(Type viewModelType)
+    {
+        try
+        {
+            await _navigationService.NavigateToAsync(viewModelType).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            LogStartupNavigationFailed(_logger, viewModelType.Name, ex);
+        }
+    }
 
     public IWindowStateService WindowStateService { get; }
 
@@ -257,7 +271,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void ExecuteCommandPaletteItem(CommandPaletteItem? item)
+    private async Task ExecuteCommandPaletteItemAsync(CommandPaletteItem? item)
     {
         CommandPaletteItem? target = item ?? FilteredCommands.FirstOrDefault();
         if (target is null)
@@ -268,8 +282,15 @@ public sealed partial class MainWindowViewModel : ObservableObject
         IsCommandPaletteOpen = false;
         if (target.CanExecute is null || target.CanExecute())
         {
-            target.Execute();
-            LogCommandPaletteItemExecuted(_logger, target.Id);
+            try
+            {
+                await target.Execute().ConfigureAwait(true);
+                LogCommandPaletteItemExecuted(_logger, target.Id);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogCommandPaletteItemFailed(_logger, target.Id, ex);
+            }
         }
     }
 
@@ -420,7 +441,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             _localizationService.GetString("Cmd_GoBack"),
             navCategory,
             "Alt+Left",
-            () => _ = GoBackAsync(),
+            async () => await GoBackAsync().ConfigureAwait(true),
             CanGoBack));
 
         CommandRegistry.Register(new CommandPaletteItem(
@@ -428,21 +449,21 @@ public sealed partial class MainWindowViewModel : ObservableObject
             _localizationService.GetString("Cmd_TogglePane"),
             viewCategory,
             "Ctrl+B",
-            TogglePane));
+            () => { TogglePane(); return Task.CompletedTask; }));
 
         CommandRegistry.Register(new CommandPaletteItem(
             "view.fullscreen",
             _localizationService.GetString("Cmd_ToggleFullScreen"),
             viewCategory,
             "F11",
-            ToggleFullScreen));
+            () => { ToggleFullScreen(); return Task.CompletedTask; }));
 
         CommandRegistry.Register(new CommandPaletteItem(
             "app.command_palette",
             _localizationService.GetString("CommandPalette_OpenTitle"),
             appCategory,
             "Ctrl+K",
-            ToggleCommandPalette));
+            () => { ToggleCommandPalette(); return Task.CompletedTask; }));
 
         foreach (IAppModule module in _moduleCatalog.LoadedModules)
         {
@@ -539,6 +560,12 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Executed command palette item '{CommandId}'.")]
     private static partial void LogCommandPaletteItemExecuted(ILogger logger, string commandId);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Command palette item failed (CommandId={CommandId}).")]
+    private static partial void LogCommandPaletteItemFailed(ILogger logger, string commandId, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Startup navigation to '{ViewModelName}' failed.")]
+    private static partial void LogStartupNavigationFailed(ILogger logger, string viewModelName, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Application exit cancelled by user confirmation.")]
     private static partial void LogExitCancelled(ILogger logger);

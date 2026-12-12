@@ -63,6 +63,6 @@ public sealed class EmulatorModule : IAppModule
             localizationService.GetString("Cmd_GoEmulator"),
             localizationService.GetString("Cmd_CategoryNavigation"),
             "Ctrl+5",
-            () => navigationService.NavigateTo<EmulatorViewModel>()));
+            async () => await navigationService.NavigateToAsync<EmulatorViewModel>()));
     }
 }

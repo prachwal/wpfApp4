@@ -50,6 +50,6 @@ public sealed class SettingsModule : IAppModule
             localizationService.GetString("Cmd_GoSettings"),
             localizationService.GetString("Cmd_CategoryNavigation"),
             "Ctrl+,",
-            () => navigationService.NavigateTo<SettingsViewModel>()));
+            async () => await navigationService.NavigateToAsync<SettingsViewModel>()));
     }
 }

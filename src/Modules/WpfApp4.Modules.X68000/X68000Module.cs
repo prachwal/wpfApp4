@@ -32,6 +32,6 @@ public sealed class X68000Module : IAppModule
         ILocalizationService localization = services.GetRequiredService<ILocalizationService>();
         INavigationService navigation = services.GetRequiredService<INavigationService>();
         commandRegistry.Register(new CommandPaletteItem("nav.x68000", localization.GetString("Nav_X68000"),
-            localization.GetString("Cmd_CategoryNavigation"), string.Empty, () => navigation.NavigateTo<X68000ViewModel>()));
+            localization.GetString("Cmd_CategoryNavigation"), string.Empty, async () => await navigation.NavigateToAsync<X68000ViewModel>()));
     }
 }

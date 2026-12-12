@@ -55,6 +55,6 @@ public sealed class CpmModule : IAppModule
             localizationService.GetString("Nav_Cpm"),
             localizationService.GetString("Cmd_CategoryNavigation"),
             string.Empty,
-            () => navigationService.NavigateTo<CpmViewModel>()));
+            async () => await navigationService.NavigateToAsync<CpmViewModel>()));
     }
 }

@@ -61,7 +61,7 @@ public abstract partial class RasterMachineViewModel :
         _session = session;
         _userSettingsService = userSettingsService;
         _localizationService = localizationService;
-        _fullscreenService = fullscreenService ?? WindowFullscreenService.Current;
+        _fullscreenService = fullscreenService ?? new WindowFullscreenService();
         _titleKey = titleKey;
         _frame = new uint[session.FrameWidth * session.FrameHeight];
         MachineId = machineId;

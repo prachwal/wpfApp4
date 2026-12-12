@@ -8,8 +8,9 @@ namespace WpfApp4.Modules.AppleLisa;
 public sealed partial class AppleLisaViewModel : RasterMachineViewModel
 {
     private readonly AppleLisaEmulatorSession _session;
-    public AppleLisaViewModel(AppleLisaEmulatorSession session, IUserSettingsService settings, ILocalizationService localization)
-        : base(session, settings, localization, "applelisa", "Nav_AppleLisa", "FFFFFF") => _session = session;
+    public AppleLisaViewModel(AppleLisaEmulatorSession session, IUserSettingsService settings, ILocalizationService localization,
+        IWindowFullscreenService? fullscreenService = null)
+        : base(session, settings, localization, "applelisa", "Nav_AppleLisa", "FFFFFF", fullscreenService) => _session = session;
     public override string StateFileExtension => ".lisastate";
     public override string InputLabel => Loc.GetString("AppleLisa_InputLabel");
     public override string DebuggerButtonText => Loc.GetString("Debugger_Debug68000");

@@ -52,6 +52,6 @@ public sealed class KayproModule : IAppModule
             localizationService.GetString("Nav_Kaypro"),
             localizationService.GetString("Cmd_CategoryNavigation"),
             string.Empty,
-            () => navigationService.NavigateTo<KayproViewModel>()));
+            async () => await navigationService.NavigateToAsync<KayproViewModel>()));
     }
 }

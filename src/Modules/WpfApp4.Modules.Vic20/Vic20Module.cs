@@ -52,6 +52,6 @@ public sealed class Vic20Module : IAppModule
             localizationService.GetString("Nav_Vic20"),
             localizationService.GetString("Cmd_CategoryNavigation"),
             string.Empty,
-            () => navigationService.NavigateTo<Vic20ViewModel>()));
+            async () => await navigationService.NavigateToAsync<Vic20ViewModel>()));
     }
 }

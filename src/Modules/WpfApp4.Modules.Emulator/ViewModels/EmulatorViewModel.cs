@@ -323,7 +323,8 @@ public sealed partial class EmulatorViewModel :
         ILocalizationService localizationService,
         IGamepadInputService? gamepadInputService = null,
         IEnumerable<ISerialPeripheralFactory>? serialDevices = null,
-        MachineCopy? machineCopy = null)
+        MachineCopy? machineCopy = null,
+        IPrintoutFullScreenService? printoutFullScreenService = null)
         : base(Application.Current?.Dispatcher ?? Dispatcher.FromThread(Thread.CurrentThread))
     {
         ArgumentNullException.ThrowIfNull(session);
@@ -347,7 +348,7 @@ public sealed partial class EmulatorViewModel :
             () => true,
             interfaceSelector: this,
             interfaceNameKeys: SerialInterfaceNameKeys);
-        Printout = new PrintoutPreviewViewModel(this, localizationService);
+        Printout = new PrintoutPreviewViewModel(this, localizationService, printoutFullScreenService);
         PrinterPanel = new PrinterPanelViewModel(this, localizationService,
             [.. PrinterProfiles.For(PrinterTransport.Iec).Select(profile => new PrinterPanelChoice(profile.Id, profile.Name))],
             SetPrinterPanelSelection, "EmulatorPrinter", "c64");

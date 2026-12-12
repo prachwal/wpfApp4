@@ -47,6 +47,6 @@ public sealed class HomeModule : IAppModule
             localizationService.GetString("Cmd_GoHome"),
             localizationService.GetString("Cmd_CategoryNavigation"),
             "Ctrl+1",
-            () => navigationService.NavigateTo<HomeViewModel>()));
+            async () => await navigationService.NavigateToAsync<HomeViewModel>()));
     }
 }

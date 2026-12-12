@@ -35,12 +35,13 @@ public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorEx
 
     public IReadOnlyList<string> CopyExpansionIds => PrinterExpansionViewModel.CopyExpansionIds(PrinterExpansionChoices);
 
-    public Trs80ViewModel(Trs80EmulatorSession session, IUserSettingsService userSettingsService, ILocalizationService localizationService)
-        : base(session, userSettingsService, localizationService, "trs80", "Nav_Trs80", "4000")
+    public Trs80ViewModel(Trs80EmulatorSession session, IUserSettingsService userSettingsService, ILocalizationService localizationService,
+        IWindowFullscreenService? fullscreenService = null, IPrintoutFullScreenService? printoutFullScreenService = null)
+        : base(session, userSettingsService, localizationService, "trs80", "Nav_Trs80", "4000", fullscreenService)
     {
         _session = session;
         _settings = userSettingsService;
-        _printout = new PrintoutPreviewViewModel(this, localizationService);
+        _printout = new PrintoutPreviewViewModel(this, localizationService, printoutFullScreenService);
         PrinterPanel = new PrinterPanelViewModel(this, localizationService, PrinterExpansionChoices,
             SetPrinterPanelSelection, "Trs80Printer", "Trs80", titleKey: "Emulator_PrinterCentronicsTitle");
         _session.PrinterChanged += OnSessionPrinterChanged;

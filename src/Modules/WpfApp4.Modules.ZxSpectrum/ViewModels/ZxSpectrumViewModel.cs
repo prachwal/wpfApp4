@@ -59,7 +59,8 @@ public sealed partial class ZxSpectrumViewModel :
         IUserSettingsService userSettingsService,
         ILocalizationService localizationService,
         IGamepadInputService? gamepadInputService = null,
-        ILogger<ZxSpectrumViewModel>? logger = null)
+        ILogger<ZxSpectrumViewModel>? logger = null,
+        IPrintoutFullScreenService? printoutFullScreenService = null)
         : base(Application.Current?.Dispatcher ?? Dispatcher.FromThread(Thread.CurrentThread))
     {
         ArgumentNullException.ThrowIfNull(session);
@@ -69,7 +70,7 @@ public sealed partial class ZxSpectrumViewModel :
         _session = session;
         _userSettingsService = userSettingsService;
         _localizationService = localizationService;
-        Printout = new PrintoutPreviewViewModel(this, _localizationService);
+        Printout = new PrintoutPreviewViewModel(this, _localizationService, printoutFullScreenService);
         InitializeDisplayOptions(false, MonitorPhosphorMode.Color);
         _logger = logger ?? NullLogger<ZxSpectrumViewModel>.Instance;
         _audioPlayer = new WinMmPcmPlayer(_session.ReadAudioSamples, _session.AudioSampleRate, "ZX-Audio");

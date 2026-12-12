@@ -52,6 +52,6 @@ public sealed class Console6502Module : IAppModule
             localizationService.GetString("Nav_Console6502"),
             localizationService.GetString("Cmd_CategoryNavigation"),
             string.Empty,
-            () => navigationService.NavigateTo<Console6502ViewModel>()));
+            async () => await navigationService.NavigateToAsync<Console6502ViewModel>()));
     }
 }

@@ -34,6 +34,6 @@ public sealed class AtariStModule : IAppModule
         var navigation = services.GetRequiredService<INavigationService>();
         var title = localization.GetString("Nav_AtariSt");
         commandRegistry.Register(new CommandPaletteItem("nav.atarist", title == "Nav_AtariSt" ? "Atari ST" : title,
-            localization.GetString("Cmd_CategoryNavigation"), string.Empty, () => navigation.NavigateTo<AtariStViewModel>()));
+            localization.GetString("Cmd_CategoryNavigation"), string.Empty, async () => await navigation.NavigateToAsync<AtariStViewModel>()));
     }
 }

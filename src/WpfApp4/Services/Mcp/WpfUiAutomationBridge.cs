@@ -78,6 +78,23 @@ public static class WpfUiAutomationBridge
         return app.Dispatcher.InvokeAsync(action, System.Windows.Threading.DispatcherPriority.Normal, cancellationToken).Task;
     }
 
+    private static async Task<T> InvokeOnUiAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken)
+    {
+        Application? app = Application.Current;
+        if (app is null)
+        {
+            throw new InvalidOperationException("WPF Application.Current is not available in this process.");
+        }
+
+        if (app.Dispatcher.CheckAccess())
+        {
+            return await action().ConfigureAwait(true);
+        }
+
+        Task<T> onUi = await app.Dispatcher.InvokeAsync(action, System.Windows.Threading.DispatcherPriority.Normal, cancellationToken).Task.ConfigureAwait(true);
+        return await onUi.ConfigureAwait(true);
+    }
+
     public static Task<IReadOnlyList<WindowSnapshot>> ListWindowsAsync(CancellationToken cancellationToken)
     {
         return InvokeOnUiAsync<IReadOnlyList<WindowSnapshot>>(() =>
@@ -381,7 +398,7 @@ public static class WpfUiAutomationBridge
             return SendKeyToElementAsync(windowIndex, titleContains, keys, text, commandRegistry, holdMs, cancellationToken);
         }
 
-        return InvokeOnUiAsync(() =>
+        return InvokeOnUiAsync(async () =>
         {
             if (!TryResolveWindow(windowIndex, titleContains, out int resolvedIndex, out Window? window) || window is null)
             {
@@ -421,7 +438,7 @@ public static class WpfUiAutomationBridge
                         c => string.Equals(c.ShortcutGesture, normalizedChord, StringComparison.OrdinalIgnoreCase));
                     if (matchingCommand is not null)
                     {
-                        matchingCommand.Execute();
+                        await matchingCommand.Execute().ConfigureAwait(true);
                         return new UiInteractResult(true, $"Executed command '{matchingCommand.Id}' via shortcut '{keys}'.", $"w{resolvedIndex}");
                     }
                 }

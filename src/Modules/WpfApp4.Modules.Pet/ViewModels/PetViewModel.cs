@@ -14,8 +14,10 @@ public sealed class PetViewModel : CbmViewModel
         PetEmulatorSession session,
         IUserSettingsService userSettingsService,
         ILocalizationService localizationService,
-        IEnumerable<ISerialPeripheralFactory>? serialDevices = null)
-        : base(session, userSettingsService, localizationService, "pet", "Pet", serialDevices)
+        IEnumerable<ISerialPeripheralFactory>? serialDevices = null,
+        IWindowFullscreenService? fullscreenService = null,
+        IPrintoutFullScreenService? printoutFullScreenService = null)
+        : base(session, userSettingsService, localizationService, "pet", "Pet", serialDevices, fullscreenService, printoutFullScreenService)
     {
         _session = session;
         CompleteSetup();

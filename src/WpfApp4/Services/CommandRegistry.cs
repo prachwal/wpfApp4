@@ -57,7 +57,7 @@ public sealed partial class CommandRegistry : ICommandRegistry
         return true;
     }
 
-    public bool TryExecute(string id)
+    public async Task<bool> TryExecuteAsync(string id)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
 
@@ -70,7 +70,7 @@ public sealed partial class CommandRegistry : ICommandRegistry
             return false;
         }
 
-        item.Execute();
+        await item.Execute().ConfigureAwait(false);
         LogCommandExecuted(_logger, id);
         return true;
     }

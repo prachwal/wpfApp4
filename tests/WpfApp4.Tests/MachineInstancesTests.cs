@@ -348,7 +348,7 @@ public sealed class MachineInstancesTests
     {
         using ServiceProvider provider = BuildProvider(new MemorySettings());
         MachineInstances machines = provider.GetRequiredService<MachineInstances>();
-        NavigationService navigation = new(provider, NullLogger<NavigationService>.Instance, machines);
+        NavigationService navigation = new(provider, NullLogger<NavigationService>.Instance, [new MachineViewModelResolver(machines)]);
         Type vic20 = machines.Available.Single(type => type.Id == "vic20").ViewModelType;
 
         // By type alone, as a shortcut or the command palette asks: the first copy, added when missing.
@@ -448,7 +448,7 @@ public sealed class MachineInstancesTests
             Options.Create(new AppOptions()),
             NullLogger<McpServerHostedService>.Instance,
             new NoLogs(),
-            new NavigationService(provider, NullLogger<NavigationService>.Instance, machines),
+            new NavigationService(provider, NullLogger<NavigationService>.Instance, [new MachineViewModelResolver(machines)]),
             new CommandRegistry(),
             provider.GetRequiredService<IModuleCatalog>(),
             provider.GetRequiredService<ILocalizationService>(),

@@ -49,8 +49,10 @@ public abstract partial class CbmViewModel :
         ILocalizationService localizationService,
         string machineId,
         string textPrefix,
-        IEnumerable<ISerialPeripheralFactory>? serialDevices)
-        : base(session, userSettingsService, localizationService, machineId, "Nav_" + textPrefix, "1000")
+        IEnumerable<ISerialPeripheralFactory>? serialDevices,
+        IWindowFullscreenService? fullscreenService = null,
+        IPrintoutFullScreenService? printoutFullScreenService = null)
+        : base(session, userSettingsService, localizationService, machineId, "Nav_" + textPrefix, "1000", fullscreenService)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(userSettingsService);
@@ -60,7 +62,7 @@ public abstract partial class CbmViewModel :
         SerialLink link = new(serialDevices ?? []);
         session.SerialSocket.Link = link;
         Serial = new SerialPortViewModel(link, localizationService, () => session.HasSerialPort);
-        _printout = session.SupportsPrinter ? new PrintoutPreviewViewModel(this, localizationService) : PrintoutPreviewViewModel.Unavailable;
+        _printout = session.SupportsPrinter ? new PrintoutPreviewViewModel(this, localizationService, printoutFullScreenService) : PrintoutPreviewViewModel.Unavailable;
         PrinterPanel = session.SupportsPrinter
             ? new PrinterPanelViewModel(this, localizationService,
                 [.. PrinterProfiles.For(session.PrinterTransport).Select(profile => new PrinterPanelChoice(profile.Id, profile.Name))],

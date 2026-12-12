@@ -27,8 +27,10 @@ public sealed partial class Vic20ViewModel : CbmHomeViewModel
         IUserSettingsService userSettingsService,
         ILocalizationService localizationService,
         IGamepadInputService? gamepad = null,
-        IEnumerable<ISerialPeripheralFactory>? serialDevices = null)
-        : base(session, userSettingsService, localizationService, gamepad, "vic20", "Vic20", serialDevices)
+        IEnumerable<ISerialPeripheralFactory>? serialDevices = null,
+        IWindowFullscreenService? fullscreenService = null,
+        IPrintoutFullScreenService? printoutFullScreenService = null)
+        : base(session, userSettingsService, localizationService, gamepad, "vic20", "Vic20", serialDevices, fullscreenService, printoutFullScreenService)
     {
         _session = session;
         if (userSettingsService.Current.MachineProfiles.TryGetValue(RamSettingKey, out string? saved)

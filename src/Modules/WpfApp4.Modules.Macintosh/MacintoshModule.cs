@@ -37,6 +37,6 @@ public sealed class MacintoshModule : IAppModule
         ArgumentNullException.ThrowIfNull(services);
         ILocalizationService localization = services.GetRequiredService<ILocalizationService>();
         INavigationService navigation = services.GetRequiredService<INavigationService>();
-        commandRegistry.Register(new CommandPaletteItem("nav.macintosh", localization.GetString("Nav_Macintosh"), localization.GetString("Cmd_CategoryNavigation"), string.Empty, () => navigation.NavigateTo<MacintoshViewModel>()));
+        commandRegistry.Register(new CommandPaletteItem("nav.macintosh", localization.GetString("Nav_Macintosh"), localization.GetString("Cmd_CategoryNavigation"), string.Empty, async () => await navigation.NavigateToAsync<MacintoshViewModel>()));
     }
 }
