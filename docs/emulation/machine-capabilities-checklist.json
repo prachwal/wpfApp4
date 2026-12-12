@@ -516,7 +516,8 @@
       "audio": "brak",
       "models": [
         "cpm-z80",
-        "cpm-8080"
+        "cpm-8080",
+        "cpm-8085"
       ],
       "mediaFormats": [
         ".com"

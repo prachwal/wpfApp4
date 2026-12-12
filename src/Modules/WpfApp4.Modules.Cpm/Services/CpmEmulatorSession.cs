@@ -114,7 +114,12 @@ public sealed partial class CpmEmulatorSession : IRasterMachineSession, IDisposa
 
     public int ClockHz => SelectedProfile.ClockHz;
 
-    public string CpuArchitecture => SelectedProfile.Cpu == CpmCpu.Z80 ? "Zilog Z80" : "Intel 8080";
+    public string CpuArchitecture => SelectedProfile.Cpu switch
+    {
+        CpmCpu.Z80 => "Zilog Z80",
+        CpmCpu.I8085 => "Intel 8085",
+        _ => "Intel 8080",
+    };
 
     public long TotalCycles { get; private set; }
 

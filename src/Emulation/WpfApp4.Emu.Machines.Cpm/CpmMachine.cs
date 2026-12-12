@@ -2,6 +2,7 @@ using System.Text;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Cpu.I8080;
+using WpfApp4.Emu.Cpu.I8085;
 using WpfApp4.Emu.Cpu.Z80;
 using WpfApp4.Emu.Runtime;
 using WpfApp4.Emu.Runtime.Memory;
@@ -54,9 +55,12 @@ public sealed class CpmMachine
     {
         ArgumentNullException.ThrowIfNull(profile);
         CompiledMemoryMap bus = new MemoryMapBuilder().Ram(0, 0x10000).Build();
-        IDebuggableCpu cpu = profile.Cpu == CpmCpu.Z80
-            ? new CpuZ80(bus, new UnconnectedPorts())
-            : new Cpu8080(bus, new UnconnectedPorts());
+        IDebuggableCpu cpu = profile.Cpu switch
+        {
+            CpmCpu.Z80 => new CpuZ80(bus, new UnconnectedPorts()),
+            CpmCpu.I8085 => new Intel8085Cpu(bus, new UnconnectedPorts()),
+            _ => new Cpu8080(bus, new UnconnectedPorts()),
+        };
         Machine machine = new(cpu, bus, [], new MachineTiming(profile.ClockHz));
         machine.Reset();
 

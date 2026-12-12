@@ -5,7 +5,8 @@ namespace WpfApp4.Emu.Cpu.I8085;
 /// Źródło: Intel MCS-85 User's Manual, tabela instrukcji (stany T). 8085 różni się od 8080 tylko dla:
 /// MOV r,r' 4 (8080: 5), HLT 5 (7), INR r i DCR r 4 (5), INX i DCX 6 (5), PUSH 12 (11), RST 12 (11), CALL 18 (17),
 /// Rcc 6 bez skoku i 12 ze skokiem (5 i 11), Jcc 7 bez skoku i 10 ze skokiem (10 i 10), Ccc 9 bez skoku i 18 ze skokiem (11 i 17),
-/// XTHL 16 (18), PCHL 6 (5), SPHL 6 (5). Pozostałe opkody (w tym nieudokumentowane aliasy 8080) mają cykle 8080.
+/// XTHL 16 (18), PCHL 6 (5), SPHL 6 (5). Nieudokumentowane opkody 8085 (DSUB 10, ARHL 7, RDEL 10, LDHI 10, LDSI 10,
+/// RSTV 6/12, SHLX 10, LHLX 10, JNK i JK 7/10) mają cykle z MAME <c>i8085.cpp</c> zamiast cykli aliasów 8080.
 /// </summary>
 public record Intel8085Config : Intel8080Config
 {
@@ -41,6 +42,8 @@ public record Intel8085Config : Intel8080Config
         }
 
         t[0xCD] = 18; t[0xE3] = 16; t[0xE9] = 6; t[0xF9] = 6; // CALL, XTHL, PCHL, SPHL
+        t[0x08] = 10; t[0x10] = 7; t[0x18] = 10; t[0x28] = 10; t[0x38] = 10; // DSUB, ARHL, RDEL, LDHI, LDSI
+        t[0xCB] = 6; t[0xD9] = 10; t[0xDD] = 7; t[0xED] = 10; t[0xFD] = 7; // RSTV, SHLX, JNK, LHLX, JK (skok +3/+6 z handlera)
         return t;
     }
 }

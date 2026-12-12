@@ -289,7 +289,9 @@ public sealed class Intel8085Tests
             Assert.True(expected[opcode] == table[opcode], $"opkod {opcode:X2}: {table[opcode]} != {expected[opcode]}");
 
         var differing = Enumerable.Range(0, 256).Where(op => table[op] != table8080[op]).ToArray();
-        Assert.Equal(112, differing.Length); // 49 MOV + HLT + 14 INR/DCR + 8 INX/DCX + 4 PUSH + 8 Rcc + 8 Jcc + 8 Ccc + 8 RST + CALL + XTHL + PCHL + SPHL
+        // 49 MOV + HLT + 14 INR/DCR + 8 INX/DCX + 4 PUSH + 8 Rcc + 8 Jcc + 8 Ccc + 8 RST + CALL + XTHL + PCHL + SPHL
+        // + 9 nieudokumentowanych 8085 (08, 10, 18, 28, 38, CB, DD, ED, FD; D9 SHLX ma ten sam czas co alias RET).
+        Assert.Equal(121, differing.Length);
         Assert.Equal(4, table[0x40]); Assert.Equal(7, table[0x46]); Assert.Equal(7, table[0x70]); Assert.Equal(5, table[0x76]);
         Assert.Equal(4, table[0x04]); Assert.Equal(10, table[0x34]); Assert.Equal(6, table[0x03]); Assert.Equal(12, table[0xC5]);
         Assert.Equal(10, table[0xC1]); Assert.Equal(10, table[0xC9]); Assert.Equal(10, table[0xC3]); Assert.Equal(10, table[0x09]);
@@ -531,7 +533,7 @@ public sealed class Intel8085Tests
         served.SetTrap(true);
         Assert.Equal(12, served.Step().Cycles);
         var state = served.Capture().State;
-        Assert.Equal(0x0C, state[^1] & 0x0C); // bity 2 (TrapSaved) i 3 (IeSaved) ostatniego bajtu migawki
+        Assert.Equal(0x0C, state[^2] & 0x0C); // bity 2 (TrapSaved) i 3 (IeSaved) bajtu stanu 8085 (przedostatni; ostatni to surowe flagi)
         var (savedRestored, sbus) = Create();
         savedRestored.Restore(served.Capture());
         Assert.Equal(served.Capture().State, savedRestored.Capture().State);
@@ -563,7 +565,7 @@ public sealed class Intel8085Tests
         foreach (var bit in new byte[] { 0x20, 0x40, 0x80 })
         {
             var bad = (byte[])good.State.Clone();
-            bad[^1] |= bit; // ostatni bajt migawki: bity 5-7 zarezerwowane
+            bad[^2] |= bit; // bajt stanu 8085: bity 5-7 zarezerwowane
             Assert.Throws<ArgumentException>(() => cpu.Restore(new CpuSnapshot(good.CpuName, good.FormatVersion, bad)));
         }
 
@@ -599,7 +601,9 @@ public sealed class Intel8085Tests
             var program = new byte[DiffRam.Size];
             random.NextBytes(program);
             for (var i = 0; i < program.Length; i++)
-                if (program[i] is 0x20 or 0x30 or 0x76) program[i] = 0x00; // RIM/SIM (8085 inaczej), HLT (stoi)
+                if (program[i] is 0x20 or 0x30 or 0x76
+                    or 0x08 or 0x10 or 0x18 or 0x28 or 0x38 or 0xCB or 0xD9 or 0xDD or 0xED or 0xFD)
+                    program[i] = 0x00; // RIM/SIM (8085 inaczej), HLT (stoi) i nieudokumentowane opkody 8085 (8085 inaczej niż 8080)
 
             DiffRam busA = new(program), busB = new(program);
             var portsA = new DiffPorts(); var portsB = new DiffPorts();
@@ -614,7 +618,12 @@ public sealed class Intel8085Tests
 
             for (var step = 0; step < 1500; step++)
             {
-                var opcode = busB.Memory[(int)reference.ProgramCounter & (DiffRam.Size - 1)];
+                var pc = (int)reference.ProgramCounter & (DiffRam.Size - 1);
+                var opcode = busB.Memory[pc];
+                // Nieudokumentowane opkody 8085 różnią się od aliasów 8080; adresy powrotu mogą je wstrzyknąć
+                // do pamięci, więc neutralizowane są przy każdym pobraniu, na obu magistralach.
+                if (opcode is 0x08 or 0x10 or 0x18 or 0x28 or 0x38 or 0xCB or 0xD9 or 0xDD or 0xED or 0xFD)
+                    busA.Memory[pc] = busB.Memory[pc] = 0x00;
                 var expected = reference.Step();
                 var actual = cpu.Step();
                 if (table[opcode] == table8080[opcode])
@@ -654,6 +663,8 @@ public sealed class Intel8085Tests
         }
 
         t[0xCD] = 18; t[0xE3] = 16; t[0xE9] = 6; t[0xF9] = 6;
+        t[0x08] = 10; t[0x10] = 7; t[0x18] = 10; t[0x28] = 10; t[0x38] = 10; // DSUB, ARHL, RDEL, LDHI, LDSI
+        t[0xCB] = 6; t[0xD9] = 10; t[0xDD] = 7; t[0xED] = 10; t[0xFD] = 7; // RSTV, SHLX, JNK, LHLX, JK
         return t;
     }
 

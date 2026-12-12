@@ -15,22 +15,30 @@ internal static class Intel8085Handlers
         return 0;
     }
 
-    // SIM może tylko zdjąć żądanie (bit 4); bramka NmiPending opada przy najbliższym TryServiceInterrupt.
+    // SIM zmienia maski i może zdjąć żądanie 7.5 (bit 4): bramka żądań obsługiwalnych wymaga przeliczenia w obu przypadkach.
     public static int Sim(Intel8080Cpu c)
     {
-        Unsafe.As<Intel8085Cpu>(c)._int.Sim(c.R.A);
+        var s = Unsafe.As<Intel8085Cpu>(c);
+        s._int.Sim(c.R.A);
+        s.Gate();
         return 0;
     }
 
     public static int Ei(Intel8080Cpu c)
     {
-        Unsafe.As<Intel8085Cpu>(c)._int.TrapSaved = false;
-        return Intel8080Cpu.Ei(c);
+        var s = Unsafe.As<Intel8085Cpu>(c);
+        s._int.TrapSaved = false;
+        var cycles = Intel8080Cpu.Ei(c);
+        s.Gate(); // poziomy RST x.5 stają się obsługiwalne w oknie opóźnienia EI
+        return cycles;
     }
 
     public static int Di(Intel8080Cpu c)
     {
-        Unsafe.As<Intel8085Cpu>(c)._int.TrapSaved = false;
-        return Intel8080Cpu.Di(c);
+        var s = Unsafe.As<Intel8085Cpu>(c);
+        s._int.TrapSaved = false;
+        var cycles = Intel8080Cpu.Di(c);
+        s.Gate();
+        return cycles;
     }
 }

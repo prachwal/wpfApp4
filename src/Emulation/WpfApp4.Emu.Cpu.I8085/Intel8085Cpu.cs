@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Cpu.Framework;
 
@@ -8,10 +7,10 @@ namespace WpfApp4.Emu.Cpu.I8085;
 /// Intel 8085 jako wariant 8080: RIM/SIM na opkodach 20h/30h, przerwania TRAP, RST 7.5/6.5/5.5 i INTR, linie SID/SOD, cykle z <see cref="Intel8085Config"/>.
 /// Źródło: Intel MCS-85 User's Manual (RIM/SIM, przerwania); stan i układ bitów w <see cref="Intel8085Interrupts"/>.
 /// TRAP i RST x.5 wchodzą pod wektor bez bajtów z magistrali (12 stanów T jak RST) i wyłączają IE, INTR działa jak w 8080.
-/// Nieudokumentowane opkody 8085 (DSUB, ARHL...) nie są zaimplementowane: zostają aliasy 8080.
+/// Nieudokumentowane opkody 8085 (DSUB, ARHL, RDEL, LDHI, LDSI, SHLX, LHLX, JNK, JK, RSTV) w <see cref="Intel8085Undocumented"/>.
 /// </summary>
 // perf-reviewed 2026-12-11: RIM/SIM/EI/DI/Jcc/Ccc to wpisy tabeli, ścieżka kroku bez zmian; bramka 8080 w Release, najlepszy z 5: Intel8080Cpu/Cpu8080 0,45 (program mieszany), 0,62 (pętla JMP), 0 B (po poprawce 1); 8085 dodaje tylko TryServiceInterrupt przy żądaniu.
-public sealed class Intel8085Cpu : Intel8080Cpu
+public sealed partial class Intel8085Cpu : Intel8080Cpu
 {
     internal Intel8085Interrupts _int;
 
@@ -36,9 +35,16 @@ public sealed class Intel8085Cpu : Intel8080Cpu
     /// <summary>Impuls TRAP bez linii: czeka na obsługę niezależnie od <see cref="SetTrap"/> i od innych żądań (osobny zatrzask, nie wspólna bramka).</summary>
     public override void RaiseNmi() { _int.Pulse = true; Gate(); }
 
-    // Krok bazowy zagląda do TryServiceInterrupt tylko przy IrqAsserted lub NmiPending; tu NmiPending oznacza "czeka żądanie TRAP lub RST x.5".
-    // perf-todo: zamaskowany poziom 6.5/5.5 trzymany wysoko wywołuje TryServiceInterrupt w każdym kroku (jedno wirtualne wywołanie, bez alokacji); ulepszenie: bramka tylko dla żądań możliwych do obsłużenia, przeliczana przy SIM/EI.
-    private void Gate() => NmiPending = _int.Requests;
+    // Krok bazowy zagląda do TryServiceInterrupt tylko przy IrqAsserted lub NmiPending; tu NmiPending oznacza "czeka żądanie
+    // możliwe do obsłużenia": TRAP/impuls zawsze, poziomy RST x.5 tylko niezamaskowane i przy włączonych przerwaniach
+    // (_eiPending liczy się, bo okno opóźnienia EI domyka się bez żadnego kolejnego Gate). Bramka jest przeliczana przy każdej
+    // zmianie stanu (linie, SIM, EI/DI, przyjęcie przerwania), nie w każdym kroku.
+    // perf-reviewed 2026-12-12: bramka tylko dla żądań obsługiwalnych; zamaskowane RST 6.5 trzymane wysoko, pętla JMP,
+    // 1 mln kroków, Release, najlepszy z 5: 42,3 -> 20,4 ms (ścieżka bez żądania 20,5 ms), 0 B.
+    internal void Gate() => NmiPending = _int.Trap || _int.Pulse
+        || (_ie || _eiPending) && ((_int.Rst75 && (_int.Masks & 4) == 0)
+            || (_int.Rst65 && (_int.Masks & 2) == 0)
+            || (_int.Rst55 && (_int.Masks & 1) == 0));
 
     private int Vector() => _int.Vector(InterruptsEnabled);
 
@@ -66,48 +72,24 @@ public sealed class Intel8085Cpu : Intel8080Cpu
 
     protected override void OnReset() { base.OnReset(); _int.Reset(); Gate(); }
 
+    // Bajt flag dopisany surowy (po _int.Pack z Intel8080Cpu): RestoreExtra 8080 normalizuje flagi do układu
+    // 8080 (bit 1 = 1, bit 5 = 0), a 8085 trzyma na nich nieudokumentowane V i K.
     protected override byte[] CaptureExtra()
     {
         var data = base.CaptureExtra();
-        Array.Resize(ref data, data.Length + 2);
-        (data[^2], data[^1]) = _int.Pack();
+        Array.Resize(ref data, data.Length + 3);
+        (data[^3], data[^2]) = _int.Pack();
+        data[^1] = Flags;
         return data;
     }
 
     protected override void RestoreExtra(byte[] data)
     {
-        if (data.Length < 2 || (data[^1] & Intel8085Interrupts.ReservedBits) != 0) throw new ArgumentException($"Nieprawidłowa migawka {Name}.", nameof(data));
-        base.RestoreExtra(data[..^2]);
-        _int.Unpack(data[^2], data[^1]);
+        if (data.Length < 3 || (data[^2] & Intel8085Interrupts.ReservedBits) != 0) throw new ArgumentException($"Nieprawidłowa migawka {Name}.", nameof(data));
+        base.RestoreExtra(data[..^3]);
+        _int.Unpack(data[^3], data[^2]);
+        Flags = data[^1];
     }
 
     protected override void OnRestored() => Gate(); // nagłówek bazy przywraca NmiPending dopiero po RestoreExtra
-
-    protected override unsafe void Configure(OpcodeTable<Intel8080Cpu> table)
-    {
-        base.Configure(table);
-        var cycles = Config.OpcodeCycles;
-        table.Set(0x20, &Intel8085Handlers.Rim, cycles[0x20]);
-        table.Set(0x30, &Intel8085Handlers.Sim, cycles[0x30]);
-        table.Set(0xFB, &Intel8085Handlers.Ei, cycles[0xFB]);
-        table.Set(0xF3, &Intel8085Handlers.Di, cycles[0xF3]);
-        for (var cc = 0; cc < 8; cc++)
-        {
-            table.Set((byte)(0xC2 | (cc << 3)), &Jcc, cycles[0xC2 | (cc << 3)]);
-            table.Set((byte)(0xC4 | (cc << 3)), &Ccc, cycles[0xC4 | (cc << 3)]);
-        }
-    }
-
-    // Jcc: 7 stanów bez skoku, 10 ze skokiem (tabela ma 7).
-    private static int Jcc(Intel8080Cpu c)
-    {
-        var s = Unsafe.As<Intel8085Cpu>(c);
-        var address = s.FetchWord();
-        if (!s.Condition((s.Op >> 3) & 7)) return 0;
-        s.ProgramCounter = address;
-        return 3;
-    }
-
-    // Ccc: 9 stanów bez skoku, 18 ze skokiem (tabela ma 9; CallCond z 8080 zwraca 6 tylko przy skoku).
-    private static int Ccc(Intel8080Cpu c) => CallCond(c) == 0 ? 0 : 9;
 }

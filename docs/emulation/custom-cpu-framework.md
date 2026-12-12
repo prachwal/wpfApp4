@@ -53,7 +53,8 @@ Zastrzeżenia, które należą do reguły:
 - **`Intel8085Cpu`** (`sealed`, dziedziczy po `Intel8080Cpu`): wariant bez kopiowania ciała 8080. Dodaje:
   - RIM (20h) i SIM (30h) jako wpisy tabeli, linie SID i SOD, maski RST 7.5/6.5/5.5;
   - przerwania TRAP (wektor 24h, niemaskowalne, zbocze i poziom), RST 7.5 (zbocze, zatrzask), RST 6.5 i 5.5 (poziom), INTR jak w 8080; priorytet TRAP > 7.5 > 6.5 > 5.5 > INTR; obsługa TRAP i RST x.5 trwa 12 stanów T, jak RST;
-  - `Intel8085Config`: tablica cykli 8085 różni się od 8080 dla 112 opkodów (MOV r,r' 4, HLT 5, INR/DCR r 4, INX/DCX 6, PUSH 12, RST 12, CALL 18, Rcc 6/12, Jcc 7/10, Ccc 9/18, XTHL 16, PCHL i SPHL 6); Jcc i Ccc mają własne handlery, Rcc działa przez samą tablicę;
+  - `Intel8085Config`: tablica cykli 8085 różni się od 8080 dla 121 opkodów (MOV r,r' 4, HLT 5, INR/DCR r 4, INX/DCX 6, PUSH 12, RST 12, CALL 18, Rcc 6/12, Jcc 7/10, Ccc 9/18, XTHL 16, PCHL i SPHL 6, DSUB/ARHL/RDEL/LDHI/LDSI/SHLX/LHLX 10, RSTV 6, JNK/JK 7/10); Jcc i Ccc mają własne handlery, Rcc działa przez samą tablicę;
+  - nieudokumentowane opkody 8085 (`Intel8085Undocumented.cs`): DSUB (08h), ARHL (10h), RDEL (18h), LDHI (28h), LDSI (38h), RSTV (CBh), SHLX (D9h), LHLX (EDh), JNK (DDh), JK (FDh); flagi V (bit 1) i K (bit 5) w układzie 8080 (bity 1 i 5, stałe na 8080); semantyka wg MAME `i8085.cpp` i badań układów rzeczywistych, zastrzeżenia w nagłówku pliku;
   - stan przerwań w migawce przez `CaptureExtra`/`RestoreExtra` (odrzuca ustawione bity zarezerwowane) i `OnRestored`, które przelicza bramkę żądań.
   Źródło: Intel MCS-85 User's Manual (RIM/SIM, przerwania, tabela stanów T).
 
@@ -67,13 +68,13 @@ Dowód poprawności i wydajności (testy w `tests/Emulation/WpfApp4.Emu.Cpu.I808
 | `cpudiag.bin` na `Intel8080Cpu` | wypisuje `CPU IS OPERATIONAL` (648 kroków, 4894 cykli) |
 | `zexdoc.com` na obu rdzeniach | identyczne wyjście, kroki, cykle, rejestry i pamięć; patrz ograniczenia (słaby dowód) |
 | Bramka wydajności `Intel8080Cpu` / `Cpu8080` (Release, najlepszy z 5, 1 mln kroków, próg 1,5) | pętla `JMP 0000h`: 0,41-0,71; program mieszany: 0,32-0,47; 0 B. Jeden wcześniejszy przebieg przy obciążonej maszynie dał 1,07 (przed zmianą kolejności rdzeni w próbkach). W Debug: 0,88 i 0,71 |
-| Testy w projektach (uruchomione 2026-12-11, Debug) | `Cpu.Framework.Tests` 25/25, `Cpu.I8085.Tests` 128/128 (oba programy referencyjne uruchomione, nie pominięte) |
+| Testy w projektach (uruchomione 2026-12-12, Debug) | `Cpu.Framework.Tests` 25/25, `Cpu.I8085.Tests` 145/145 (programy referencyjne uruchamiane, gdy pliki są dostępne) |
 
-Wartości bezwzględne czasów są zaszumione przy równoległych budowach; wiarygodny jest stosunek w jednym procesie. Markery `perf-reviewed` z pełnymi liczbami są w `CpuBase.Step`, `Intel8080Cpu`, `Intel8085Cpu` i `DispatchStrategyBenchmarkTests`; `perf-todo` przy `Intel8085Cpu.Gate`: zamaskowany poziom 6.5 lub 5.5 trzymany wysoko wywołuje `TryServiceInterrupt` w każdym kroku (jedno wirtualne wywołanie, 0 B); ulepszenie to bramka tylko dla żądań możliwych do obsłużenia, przeliczana przy SIM i EI.
+Wartości bezwzględne czasów są zaszumione przy równoległych budowach; wiarygodny jest stosunek w jednym procesie. Markery `perf-reviewed` z pełnymi liczbami są w `CpuBase.Step`, `Intel8080Cpu`, `Intel8085Cpu`, `Intel8085Cpu.Gate` i `DispatchStrategyBenchmarkTests`. Bramka żądań w `Intel8085Cpu.Gate` (2026-12-12): wcześniejszy `NmiPending = _int.Requests` wywoływał `TryServiceInterrupt` w każdym kroku nawet przy zamaskowanym RST 6.5/5.5 trzymanym wysoko (42,3 ms na 1 mln kroków pętli JMP); teraz `NmiPending` obejmuje tylko żądania możliwe do obsłużenia (TRAP, impuls, RST x.5 nieprzesłonięte maską lub EI) i jest przeliczane przy każdej zmianie stanu (linie, SIM, EI/DI, obsługa przerwania, reset, restore): 20,4 ms, ścieżka bez żądań 20,5 ms, 0 B.
 
 ## Ograniczenia
 
-- **Nieudokumentowane opkody 8085 nie są zaimplementowane**: DSUB, ARHL, RDEL, LDHI, LDSI, SHLX, LHLX, JNK, JK, RSTV. Ich opkody zachowują zachowanie aliasów 8080 (NOP, JMP, CALL, RET). Nie ma też nieudokumentowanych flag X5 i V (flagi mają układ 8080 z bitem 1 stałym).
+- **Nieudokumentowane opkody 8085** są zaimplementowane (patrz wyżej), ale semantyka flag LDHI/LDSI (brak zmian flag) pochodzi z MAME, a bit V po RDEL (nowy bit 15 ≠ CY) nie został potwierdzony na układzie rzeczywistym; oba są opisane w nagłówku `Intel8085Undocumented.cs`. Flagi X5 (K) i V używają bitów 5 i 1, stałych na 8080.
 - **Prefiksy opkodów nie są obsługiwane.** Tabela ma do 256 wpisów (opkod jednobajtowy); mechanizm prefiksów (CB, ED itd.) trzeba dodać w zadaniu, które go potrzebuje.
 - **RIM i bit 3 po TRAP oraz po EI nie są potwierdzone tekstem manuala.** Zaimplementowano wg specyfikacji projektu: po TRAP bit 3 pokazuje IE sprzed TRAP (do pierwszego EI, DI lub innego przerwania), a RIM tuż po EI czyta IE=0 przez opóźnienie o jedną instrukcję. MCS-85 mówi tylko, że bit 3 pokazuje przerzutnik IE i że TRAP jest niemaskowalny. Zachowanie przypięte testami; do weryfikacji z manualem.
 - **`zexdoc.com` to ćwiczenie Z80**, więc test różnicowy z nim jest słaby: na 8080 program kończy się po 7539 krokach i wypisuje tylko baner. Poprawność ALU opiera się na `cpudiag` i testach różnicowych z losowymi programami. Prawdziwego ćwiczenia 8080 (8080EXER) nie ma w używanym katalogu.
@@ -83,11 +84,11 @@ Wartości bezwzględne czasów są zaszumione przy równoległych budowach; wiar
 - **Migawka nie jest zgodna z `Cpu8080`**: ma format bazy (binarny), nie JSON; migawki 8085 nie są nigdzie zapisywane.
 - **Test dispatchu mierzy tylko przypadek jednotypowy** (zob. wyżej); koszt wywołania polimorficznego nie jest znany.
 - **`InternalsVisibleTo`** dla projektu testów w `WpfApp4.Emu.Cpu.I8085.csproj` służy wyłącznie `DispatchStrategyBenchmarkTests` (handlery testowe sięgają do `FetchWord`, `Push`, `Condition`); zmienia tylko metadane zestawu.
-- **Weryfikacja całego rozwiązania** (`dotnet build WpfApp4.slnx`, `dotnet test WpfApp4.slnx`) nie była częścią tego dokumentu; wykonuje ją kontroler po zakończeniu równoległych prac.
+- **Weryfikacja całego rozwiązania** wykonana 2026-12-12: `dotnet build WpfApp4.slnx` (0 ostrzeżeń, 0 błędów), `dotnet test WpfApp4.slnx` — wszystkie projekty poza jednym testem wydajnościowym Amigi (`PaulaSerialIdleMachineRunHasNoMaterialOverheadOrAllocations`, szum pomiarowy przy równoległym przebiegu, w izolacji przechodzi); projekty zmiany (`Cpu.I8085.Tests` 145/145, `Cpu.Framework.Tests` 25/25, `Machines.Cpm.Tests`, `WpfApp4.Tests` z kontrolą checklisty) zielone.
 
 ## MCP
 
-Brak. Mechanizm to biblioteka rdzeni bez maszyny ani modułu UI, więc nie ma czego sterować ani obserwować; wybór wariantu przez MCP to osobny, późniejszy krok i jest poza zakresem projektu. Pokrycie MCP maszyn opisuje [macierz MCP](../mcp-coverage.md).
+Rdzeń 8085 jest osiągalny z poziomu MCP jako profil `cpm-8085` maszyny CP/M (wybór przez `select_profile`; baner wypisuje nazwę rdzenia, debugger pokazuje rejestry przez standardowe kontrakty runtime). Mechanizm pozostaje biblioteką rdzeni bez modułu UI. Pokrycie MCP maszyn opisuje [macierz MCP](../mcp-coverage.md).
 
 ## Powiązane materiały
 
