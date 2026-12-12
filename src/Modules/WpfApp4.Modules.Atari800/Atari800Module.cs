@@ -1,5 +1,3 @@
-using System.IO.Packaging;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Modules.Atari800.Services;
 using WpfApp4.Services;
@@ -7,39 +5,35 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.Atari800;
 
-public sealed class Atari800Module : IAppModule
+public sealed class Atari800Module : MachineModuleBase
 {
     public const string ModuleId = "atari800";
 
-    public string Id => ModuleId;
-
-    public string Name => "Atari 800 / 800XL";
-
-    public int Order => 62;
-
-    public void RegisterServices(IServiceCollection services, IConfiguration configuration)
+    public Atari800Module()
+        : base(new MachinePresentation(
+                ModuleId,
+                "Nav_Atari800",
+                Order: 62,
+                Glyph: "\uE7F4", // TVMonitor
+                BadgeCaption: "800",
+                BadgeBackground: "#B7BABD",
+                BadgeForeground: "#1C1C1C",
+                BadgeCaptionSize: 13,
+                Accents:
+                [
+                    new BadgeAccent("#C45A12", X: 4, Width: 5.5, Top: 21, Height: 6),
+                    new BadgeAccent("#C45A12", X: 12.25, Width: 5.5, Top: 21, Height: 6),
+                    new BadgeAccent("#C45A12", X: 20.5, Width: 5.5, Top: 21, Height: 6),
+                ]),
+            typeof(Atari800EmulatorSession), typeof(Atari800ViewModel),
+            typeof(IEmulatorRuntimeController))
     {
-        ArgumentNullException.ThrowIfNull(services);
-        ArgumentNullException.ThrowIfNull(configuration);
-
-        // One per machine on the start page; see MachineInstances.
-        services.AddScoped<Atari800EmulatorSession>();
-        services.AddScoped<Atari800ViewModel>();
-        services.AddScoped<IEmulatorRuntimeController>(sp => sp.GetRequiredService<Atari800ViewModel>());
     }
 
-    public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() =>
-    [
-        new ModuleNavigationDescriptor(ModuleId, "Nav_Atari800", "\uE7FC", typeof(Atari800ViewModel), Order)
-    ];
+    public override string Name => "Atari 800 / 800XL";
 
-    public IReadOnlyList<Uri> GetResourceDictionaryUris()
-    {
-        _ = PackUriHelper.UriSchemePack;
-        return [new Uri("pack://application:,,,/WpfApp4.Modules.Atari800;component/Resources/Atari800Templates.xaml", UriKind.Absolute)];
-    }
 
-    public void RegisterCommands(ICommandRegistry commandRegistry, IServiceProvider services)
+    public override void RegisterCommands(ICommandRegistry commandRegistry, IServiceProvider services)
     {
         ArgumentNullException.ThrowIfNull(commandRegistry);
         ArgumentNullException.ThrowIfNull(services);

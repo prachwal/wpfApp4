@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Modules.Amstrad.Services;
 using WpfApp4.Services;
@@ -6,38 +5,36 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.Amstrad;
 
-public sealed class AmstradModule : IAppModule
+public sealed class AmstradModule : MachineModuleBase
 {
     public const string ModuleId = "amstrad";
 
-    public string Id => ModuleId;
-
-    public string Name => "Amstrad CPC";
-
-    public int Order => 58;
-
-    public void RegisterServices(IServiceCollection services, IConfiguration configuration)
+    public AmstradModule()
+        : base(new MachinePresentation(
+                ModuleId,
+                "Nav_Amstrad",
+                Order: 58,
+                Glyph: "\uE7F4", // TVMonitor
+                BadgeCaption: "CPC",
+                BadgeBackground: "#232428",
+                BadgeCaptionSize: 13,
+                Accents:
+                [
+                    new BadgeAccent("#D7342C", X: 4, Width: 6.5, Top: 21, Height: 6, Radius: 1),
+                    new BadgeAccent("#2FA84F", X: 11.75, Width: 6.5, Top: 21, Height: 6, Radius: 1),
+                    new BadgeAccent("#2F6FD0", X: 19.5, Width: 6.5, Top: 21, Height: 6, Radius: 1),
+                ]),
+            typeof(CpcEmulatorSession), typeof(AmstradViewModel),
+            typeof(IEmulatorRuntimeController))
     {
-        ArgumentNullException.ThrowIfNull(services);
-        ArgumentNullException.ThrowIfNull(configuration);
-
-        // One per machine on the start page; see MachineInstances.
-        services.AddScoped<CpcEmulatorSession>();
-        services.AddScoped<AmstradViewModel>();
-        services.AddScoped<IEmulatorRuntimeController>(sp => sp.GetRequiredService<AmstradViewModel>());
     }
 
-    public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() =>
-    [
-        new ModuleNavigationDescriptor(ModuleId, "Nav_Amstrad", "\uE7F8", typeof(AmstradViewModel), Order)
-    ];
+    public override string Name => "Amstrad CPC";
 
-    public IReadOnlyList<Uri> GetResourceDictionaryUris() =>
-    [
-        new Uri("pack://application:,,,/WpfApp4.Modules.Amstrad;component/Views/AmstradTemplates.xaml", UriKind.Absolute)
-    ];
 
-    public void RegisterCommands(ICommandRegistry commandRegistry, IServiceProvider services)
+    public override string TemplateFolder => "Views";
+
+    public override void RegisterCommands(ICommandRegistry commandRegistry, IServiceProvider services)
     {
         ArgumentNullException.ThrowIfNull(commandRegistry);
         ArgumentNullException.ThrowIfNull(services);

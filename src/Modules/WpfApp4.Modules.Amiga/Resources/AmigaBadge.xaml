@@ -1,0 +1,13 @@
+<Viewbox xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Amiga 500: beige case, the Boing ball. -->
+  <Border Width="32" Height="32" CornerRadius="6" BorderThickness="1" BorderBrush="#59808080" Background="#C9C4B4">
+    <Canvas Width="30" Height="30">
+      <TextBlock FontFamily="Bahnschrift, Segoe UI" FontWeight="Bold" Canvas.Top="3" Canvas.Left="2" FontSize="17" Foreground="#26303A" Text="A" />
+      <Ellipse Canvas.Left="15" Canvas.Top="4" Width="11" Height="11" Fill="#F2F2F2" />
+      <Path Fill="#D23A2E" Data="M 15,9.5 A 5.5,5.5 0 0 1 26,9.5 Z" />
+      <Rectangle Canvas.Left="4" Canvas.Top="21" Width="22" Height="2.5" Fill="#8D8778" />
+      <Rectangle Canvas.Left="4" Canvas.Top="24.5" Width="22" Height="2.5" Fill="#B04A3E" />
+    </Canvas>
+  </Border>
+</Viewbox>

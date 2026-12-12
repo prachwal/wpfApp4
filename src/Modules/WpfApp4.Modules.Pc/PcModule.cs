@@ -1,5 +1,5 @@
-using Microsoft.Extensions.Configuration;
 using System.IO;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
@@ -11,25 +11,39 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.Pc;
 
-public sealed class PcModule : IAppModule
+public sealed class PcModule : MachineModuleBase
 {
     public const string ModuleId = PcExpansions.MachineId;
 
-    public string Id => ModuleId;
+    public PcModule()
+        : base(new MachinePresentation(
+                ModuleId,
+                "Nav_Pc",
+                Order: 71,
+                Glyph: "\uE7FB", // DeviceMonitorNoPic
+                BadgeCaption: "PC",
+                BadgeBackground: "#CFC9BB",
+                BadgeForeground: "#1F5FBF",
+                Accents:
+                [
+                    new BadgeAccent("#20242A"),
+                    new BadgeAccent("#8A8478", X: 4, Width: 14, Top: 24.5),
+                ]),
+            typeof(PcEmulatorSession), typeof(PcViewModel),
+            typeof(IEmulatorRuntimeController))
+    {
+    }
 
-    public string Name => "IBM PC";
+    public override string Name => "IBM PC";
 
-    public int Order => 71;
 
-    public void RegisterServices(IServiceCollection services, IConfiguration configuration)
+    public override void RegisterServices(IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
         // One per machine on the start page; see MachineInstances.
-        services.AddScoped<PcEmulatorSession>();
-        services.AddScoped<PcViewModel>();
-        services.AddScoped<IEmulatorRuntimeController>(sp => sp.GetRequiredService<PcViewModel>());
+        base.RegisterServices(services, configuration);
         services.AddExpansions(PcExpansions.All);
         // The host (MCP machine_configure) describes the catalog from here; the type is shared, the data is the module's.
         services.TryAddSingleton(PcModuleConfigurations.Catalog);
@@ -42,17 +56,7 @@ public sealed class PcModule : IAppModule
         services.TryAddSingleton<IConfigurationStore>(sp => sp.GetRequiredService<ConfigurationStore>());
     }
 
-    public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() =>
-    [
-        new ModuleNavigationDescriptor(ModuleId, "Nav_Pc", "", typeof(PcViewModel), Order)
-    ];
-
-    public IReadOnlyList<Uri> GetResourceDictionaryUris() =>
-    [
-        new Uri("pack://application:,,,/WpfApp4.Modules.Pc;component/Resources/PcTemplates.xaml", UriKind.Absolute)
-    ];
-
-    public void RegisterCommands(ICommandRegistry commandRegistry, IServiceProvider services)
+    public override void RegisterCommands(ICommandRegistry commandRegistry, IServiceProvider services)
     {
         ArgumentNullException.ThrowIfNull(commandRegistry);
         ArgumentNullException.ThrowIfNull(services);

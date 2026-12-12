@@ -2,24 +2,40 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using WpfApp4.Emu.Devices.Printers;
-using WpfApp4.Modules;
 using WpfApp4.Modules.Emulator.Services;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.Emulator;
 
-public sealed class EmulatorModule : IAppModule
+public sealed class EmulatorModule : MachineModuleBase
 {
     public const string ModuleId = "emulator";
 
-    public string Id => ModuleId;
+    public EmulatorModule()
+        : base(new MachinePresentation(
+                ModuleId,
+                "Nav_Emulator",
+                Order: 55,
+                Glyph: "\uE765", // KeyboardClassic
+                BadgeCaption: "C64",
+                BadgeBackground: "#40318D",
+                Accents:
+                [
+                    new BadgeAccent("#7869C4"),
+                    new BadgeAccent("#E0605A"),
+                ]),
+            typeof(C64EmulatorSession), typeof(EmulatorViewModel),
+            typeof(IEmulatorRuntimeController))
+    {
+    }
 
-    public string Name => "Commodore 64";
+    public override string Name => "Commodore 64";
 
-    public int Order => 55;
 
-    public void RegisterServices(IServiceCollection services, IConfiguration configuration)
+    public override string TemplateFolder => "Views";
+
+    public override void RegisterServices(IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
@@ -35,22 +51,10 @@ public sealed class EmulatorModule : IAppModule
             services.AddSingleton(printer.Info);
         }
         services.TryAddScoped<MachineCopy>();
-        services.AddScoped<C64EmulatorSession>();
-        services.AddScoped<EmulatorViewModel>();
-        services.AddScoped<IEmulatorRuntimeController>(sp => sp.GetRequiredService<EmulatorViewModel>());
+        base.RegisterServices(services, configuration);
     }
 
-    public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() =>
-    [
-        new ModuleNavigationDescriptor(ModuleId, "Nav_Emulator", "\uE7FC", typeof(EmulatorViewModel), Order)
-    ];
-
-    public IReadOnlyList<Uri> GetResourceDictionaryUris() =>
-    [
-        new Uri("pack://application:,,,/WpfApp4.Modules.Emulator;component/Views/EmulatorTemplates.xaml", UriKind.Absolute)
-    ];
-
-    public void RegisterCommands(ICommandRegistry commandRegistry, IServiceProvider services)
+    public override void RegisterCommands(ICommandRegistry commandRegistry, IServiceProvider services)
     {
         ArgumentNullException.ThrowIfNull(commandRegistry);
         ArgumentNullException.ThrowIfNull(services);

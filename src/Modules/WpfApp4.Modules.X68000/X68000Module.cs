@@ -1,37 +1,40 @@
-using System.IO.Packaging;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Modules.X68000.Services;
 using WpfApp4.Services;
-using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.X68000;
 
-public sealed class X68000Module : IAppModule
+public sealed class X68000Module : MachineModuleBase
 {
     public const string ModuleId = "x68000";
-    public string Id => ModuleId;
-    public string Name => "Sharp X68000";
-    public int Order => 70;
-    public void RegisterServices(IServiceCollection services, IConfiguration configuration)
+
+    public X68000Module()
+        : base(new MachinePresentation(
+                ModuleId,
+                "Nav_X68000",
+                Order: 70,
+                Glyph: "\uE7FB", // DeviceMonitorNoPic
+                BadgeCaption: "X68",
+                BadgeBackground: "#E8E4DC",
+                BadgeForeground: "#D8182A",
+                BadgeCaptionSize: 12,
+                BadgeOverride: "pack://application:,,,/WpfApp4.Modules.X68000;component/Resources/X68000Badge.xaml"),
+            typeof(X68000EmulatorSession), typeof(X68000ViewModel),
+            typeof(IEmulatorRuntimeController))
     {
-        ArgumentNullException.ThrowIfNull(services); ArgumentNullException.ThrowIfNull(configuration);
-        services.AddScoped<X68000EmulatorSession>(); services.AddScoped<X68000ViewModel>();
-        services.AddScoped<IEmulatorRuntimeController>(provider => provider.GetRequiredService<X68000ViewModel>());
-        services.AddScoped<IEmulatorJoystickController>(provider => provider.GetRequiredService<X68000EmulatorSession>());
     }
-    public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() => [new(ModuleId, "Nav_X68000", "", typeof(X68000ViewModel), Order)];
-    public IReadOnlyList<Uri> GetResourceDictionaryUris()
+
+    public override string Name => "Sharp X68000";
+
+
+    public override void RegisterServices(IServiceCollection services, IConfiguration configuration)
     {
-        _ = PackUriHelper.UriSchemePack;
-        return [new Uri("pack://application:,,,/WpfApp4.Modules.X68000;component/Resources/X68000Templates.xaml", UriKind.Absolute)];
-    }
-    public void RegisterCommands(ICommandRegistry commandRegistry, IServiceProvider services)
-    {
-        ArgumentNullException.ThrowIfNull(commandRegistry); ArgumentNullException.ThrowIfNull(services);
-        ILocalizationService localization = services.GetRequiredService<ILocalizationService>();
-        INavigationService navigation = services.GetRequiredService<INavigationService>();
-        commandRegistry.Register(new CommandPaletteItem("nav.x68000", localization.GetString("Nav_X68000"),
-            localization.GetString("Cmd_CategoryNavigation"), string.Empty, async () => await navigation.NavigateToAsync<X68000ViewModel>()));
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        // One per machine on the start page; see MachineInstances.
+        base.RegisterServices(services, configuration);
+        services.AddScoped<IEmulatorJoystickController>(sp => sp.GetRequiredService<X68000EmulatorSession>());
     }
 }

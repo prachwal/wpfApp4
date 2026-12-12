@@ -1,35 +1,36 @@
-using System.IO.Packaging;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Modules.AtariSt.Services;
 using WpfApp4.Services;
-using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.AtariSt;
 
-public sealed class AtariStModule : IAppModule
+public sealed class AtariStModule : MachineModuleBase
 {
     public const string ModuleId = "atarist";
-    public string Id => ModuleId;
-    public string Name => "Atari ST";
-    public int Order => 64;
-    public void RegisterServices(IServiceCollection services, IConfiguration configuration)
+
+    public AtariStModule()
+        : base(new MachinePresentation(
+                ModuleId,
+                "Nav_AtariSt",
+                Order: 64,
+                Glyph: "\uE7FB", // DeviceMonitorNoPic
+                BadgeCaption: "ST",
+                BadgeBackground: "#3B4046",
+                BadgeCaptionSize: 14,
+                BadgeOverride: "pack://application:,,,/WpfApp4.Modules.AtariSt;component/Resources/AtariStBadge.xaml"),
+            typeof(AtariStEmulatorSession), typeof(AtariStViewModel),
+            typeof(IEmulatorRuntimeController))
     {
-        ArgumentNullException.ThrowIfNull(services); ArgumentNullException.ThrowIfNull(configuration);
-        services.AddScoped<AtariStEmulatorSession>();
-        services.AddScoped<AtariStViewModel>();
-        services.AddScoped<IEmulatorRuntimeController>(provider => provider.GetRequiredService<AtariStViewModel>());
     }
-    public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() =>
-        [new ModuleNavigationDescriptor(ModuleId, "Nav_AtariSt", "\uE7FC", typeof(AtariStViewModel), Order)];
-    public IReadOnlyList<Uri> GetResourceDictionaryUris()
+
+    public override string Name => "Atari ST";
+
+
+    public override void RegisterCommands(ICommandRegistry commandRegistry, IServiceProvider services)
     {
-        _ = PackUriHelper.UriSchemePack;
-        return [new Uri("pack://application:,,,/WpfApp4.Modules.AtariSt;component/Resources/AtariStTemplates.xaml", UriKind.Absolute)];
-    }
-    public void RegisterCommands(ICommandRegistry commandRegistry, IServiceProvider services)
-    {
-        ArgumentNullException.ThrowIfNull(commandRegistry); ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(commandRegistry);
+        ArgumentNullException.ThrowIfNull(services);
+
         var localization = services.GetRequiredService<ILocalizationService>();
         var navigation = services.GetRequiredService<INavigationService>();
         var title = localization.GetString("Nav_AtariSt");

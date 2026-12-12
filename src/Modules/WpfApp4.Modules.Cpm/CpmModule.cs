@@ -1,4 +1,3 @@
-using System.IO.Packaging;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -8,17 +7,30 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.Cpm;
 
-public sealed class CpmModule : IAppModule
+public sealed class CpmModule : MachineModuleBase
 {
     public const string ModuleId = "cpm";
 
-    public string Id => ModuleId;
+    public CpmModule()
+        : base(new MachinePresentation(
+                ModuleId,
+                "Nav_Cpm",
+                Order: 65,
+                Glyph: "\uE756", // CommandPrompt
+                BadgeCaption: "A>",
+                BadgeBackground: "#15110A",
+                BadgeForeground: "#FFB000",
+                BadgeCaptionSize: 15,
+                BadgeOverride: "pack://application:,,,/WpfApp4.Modules.Cpm;component/Resources/CpmBadge.xaml"),
+            typeof(CpmEmulatorSession), typeof(CpmViewModel),
+            typeof(IEmulatorRuntimeController))
+    {
+    }
 
-    public string Name => "CP/M";
+    public override string Name => "CP/M";
 
-    public int Order => 65;
 
-    public void RegisterServices(IServiceCollection services, IConfiguration configuration)
+    public override void RegisterServices(IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
@@ -29,32 +41,5 @@ public sealed class CpmModule : IAppModule
             CpmEmulatorSession.DriveDirectoryFor(sp.GetRequiredService<MachineCopy>().Number)));
         services.AddScoped<CpmViewModel>();
         services.AddScoped<IEmulatorRuntimeController>(sp => sp.GetRequiredService<CpmViewModel>());
-    }
-
-    public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() =>
-    [
-        new ModuleNavigationDescriptor(ModuleId, "Nav_Cpm", "", typeof(CpmViewModel), Order)
-    ];
-
-    public IReadOnlyList<Uri> GetResourceDictionaryUris()
-    {
-        _ = PackUriHelper.UriSchemePack;
-        return [new Uri("pack://application:,,,/WpfApp4.Modules.Cpm;component/Resources/CpmTemplates.xaml", UriKind.Absolute)];
-    }
-
-    public void RegisterCommands(ICommandRegistry commandRegistry, IServiceProvider services)
-    {
-        ArgumentNullException.ThrowIfNull(commandRegistry);
-        ArgumentNullException.ThrowIfNull(services);
-
-        ILocalizationService localizationService = services.GetRequiredService<ILocalizationService>();
-        INavigationService navigationService = services.GetRequiredService<INavigationService>();
-
-        commandRegistry.Register(new CommandPaletteItem(
-            "nav.cpm",
-            localizationService.GetString("Nav_Cpm"),
-            localizationService.GetString("Cmd_CategoryNavigation"),
-            string.Empty,
-            async () => await navigationService.NavigateToAsync<CpmViewModel>()));
     }
 }

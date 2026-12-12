@@ -1,0 +1,11 @@
+<Viewbox xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Apple Lisa: cream all-in-one with the pale blue screen face. -->
+  <Border Width="32" Height="32" CornerRadius="6" BorderThickness="1" BorderBrush="#59808080" Background="#D9D3C5">
+    <Canvas Width="30" Height="30">
+      <Rectangle Canvas.Left="3" Canvas.Top="4" Width="24" Height="15" RadiusX="2" RadiusY="2" Fill="#20262C" />
+      <TextBlock FontFamily="Bahnschrift, Segoe UI" FontWeight="Bold" Canvas.Top="6.5" Width="30" TextAlignment="Center" FontSize="9.5" Foreground="#8FD0E8" Text="LISA" />
+      <Path Fill="#3A3F45" Data="M 4,21 H 26 L 28,27 H 2 Z" />
+    </Canvas>
+  </Border>
+</Viewbox>

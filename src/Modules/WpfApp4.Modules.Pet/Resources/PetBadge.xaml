@@ -1,0 +1,11 @@
+<Viewbox xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- PET: the all-in-one case with its green screen. -->
+  <Border Width="32" Height="32" CornerRadius="6" BorderThickness="1" BorderBrush="#59808080" Background="#C9CDD2">
+    <Canvas Width="30" Height="30">
+      <Path Fill="#101810" Data="M 6,3 H 24 L 26,20 H 4 Z" />
+      <TextBlock FontFamily="Bahnschrift, Segoe UI" FontWeight="Bold" Canvas.Top="6" Width="30" TextAlignment="Center" FontSize="9.5" Foreground="#4DFF7A" Text="PET" />
+      <Path Fill="#3A3F45" Data="M 5,22 H 25 L 28,27 H 2 Z" />
+    </Canvas>
+  </Border>
+</Viewbox>

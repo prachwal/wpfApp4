@@ -1,0 +1,13 @@
+<Viewbox xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Game Boy: grey body, olive screen, the A/B buttons. -->
+  <Border Width="32" Height="32" CornerRadius="6" BorderThickness="1" BorderBrush="#59808080" Background="#C7C2BA">
+    <Canvas Width="30" Height="30">
+      <TextBlock Canvas.Top="2" Width="30" TextAlignment="Center" FontFamily="Bahnschrift, Segoe UI" FontWeight="Bold" FontSize="11" Foreground="#2B2B2B" Text="GB" />
+      <Rectangle Canvas.Left="8" Canvas.Top="10" Width="14" Height="9" RadiusX="1.5" RadiusY="1.5" Fill="#3A3F45" />
+      <Rectangle Canvas.Left="9.5" Canvas.Top="11.5" Width="11" Height="6" Fill="#99A05F" />
+      <Ellipse Canvas.Left="6" Canvas.Top="22" Width="4.5" Height="4.5" Fill="#9B2743" />
+      <Ellipse Canvas.Left="19.5" Canvas.Top="22" Width="4.5" Height="4.5" Fill="#9B2743" />
+    </Canvas>
+  </Border>
+</Viewbox>

@@ -1,5 +1,3 @@
-using System.IO.Packaging;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Modules.ZxSpectrum.Services;
 using WpfApp4.Services;
@@ -7,39 +5,29 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.ZxSpectrum;
 
-public sealed class ZxSpectrumModule : IAppModule
+public sealed class ZxSpectrumModule : MachineModuleBase
 {
     public const string ModuleId = "zxspectrum";
 
-    public string Id => ModuleId;
-
-    public string Name => "ZX Spectrum";
-
-    public int Order => 60;
-
-    public void RegisterServices(IServiceCollection services, IConfiguration configuration)
+    public ZxSpectrumModule()
+        : base(new MachinePresentation(
+                ModuleId,
+                "Nav_ZxSpectrum",
+                Order: 60,
+                Glyph: "\uE7F4", // TVMonitor
+                BadgeCaption: "ZX",
+                BadgeBackground: "#111111",
+                BadgeCaptionSize: 14,
+                BadgeOverride: "pack://application:,,,/WpfApp4.Modules.ZxSpectrum;component/Resources/ZxSpectrumBadge.xaml"),
+            typeof(ZxSpectrumEmulatorSession), typeof(ZxSpectrumViewModel),
+            typeof(IEmulatorRuntimeController))
     {
-        ArgumentNullException.ThrowIfNull(services);
-        ArgumentNullException.ThrowIfNull(configuration);
-
-        // One per machine on the start page; see MachineInstances.
-        services.AddScoped<ZxSpectrumEmulatorSession>();
-        services.AddScoped<ZxSpectrumViewModel>();
-        services.AddScoped<IEmulatorRuntimeController>(sp => sp.GetRequiredService<ZxSpectrumViewModel>());
     }
 
-    public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() =>
-    [
-        new ModuleNavigationDescriptor(ModuleId, "Nav_ZxSpectrum", "\uE7F8", typeof(ZxSpectrumViewModel), Order)
-    ];
+    public override string Name => "ZX Spectrum";
 
-    public IReadOnlyList<Uri> GetResourceDictionaryUris()
-    {
-        _ = PackUriHelper.UriSchemePack;
-        return [new Uri("pack://application:,,,/WpfApp4.Modules.ZxSpectrum;component/Resources/ZxSpectrumTemplates.xaml", UriKind.Absolute)];
-    }
 
-    public void RegisterCommands(ICommandRegistry commandRegistry, IServiceProvider services)
+    public override void RegisterCommands(ICommandRegistry commandRegistry, IServiceProvider services)
     {
         ArgumentNullException.ThrowIfNull(commandRegistry);
         ArgumentNullException.ThrowIfNull(services);

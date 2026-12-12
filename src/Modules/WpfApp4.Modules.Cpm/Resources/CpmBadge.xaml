@@ -1,0 +1,10 @@
+<Viewbox xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- CP/M: its prompt, in amber. -->
+  <Border Width="32" Height="32" CornerRadius="6" BorderThickness="1" BorderBrush="#59808080" Background="#15110A">
+    <Canvas Width="30" Height="30">
+      <TextBlock FontFamily="Consolas" FontWeight="Bold" Canvas.Top="4" Canvas.Left="3" FontSize="15" Foreground="#FFB000" Text="A&gt;" />
+      <Rectangle Canvas.Left="20" Canvas.Top="9" Width="6" Height="11" Fill="#FFB000" />
+    </Canvas>
+  </Border>
+</Viewbox>

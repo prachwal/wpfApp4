@@ -6,39 +6,41 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.Msx;
 
-public sealed class MsxModule : IAppModule
+public sealed class MsxModule : MachineModuleBase
 {
     public const string ModuleId = "msx";
 
-    public string Id => ModuleId;
+    public MsxModule()
+        : base(new MachinePresentation(
+                ModuleId,
+                "Nav_Msx",
+                Order: 59,
+                Glyph: "\uE7F4", // TVMonitor
+                BadgeCaption: "MSX",
+                BadgeBackground: "#14479E",
+                BadgeCaptionSize: 12.5,
+                BadgeOverride: "pack://application:,,,/WpfApp4.Modules.Msx;component/Resources/MsxBadge.xaml"),
+            typeof(MsxEmulatorSession), typeof(MsxViewModel),
+            typeof(IEmulatorRuntimeController))
+    {
+    }
 
-    public string Name => "MSX";
+    public override string Name => "MSX";
 
-    public int Order => 59;
 
-    public void RegisterServices(IServiceCollection services, IConfiguration configuration)
+    public override string TemplateFolder => "Views";
+
+    public override void RegisterServices(IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
         // One per machine on the start page; see MachineInstances.
-        services.AddScoped<MsxEmulatorSession>();
-        services.AddScoped<MsxViewModel>();
-        services.AddScoped<IEmulatorRuntimeController>(sp => sp.GetRequiredService<MsxViewModel>());
+        base.RegisterServices(services, configuration);
         services.AddExpansions(MsxExpansions.All);
     }
 
-    public IReadOnlyList<ModuleNavigationDescriptor> GetNavigationItems() =>
-    [
-        new ModuleNavigationDescriptor(ModuleId, "Nav_Msx", "\uE7F8", typeof(MsxViewModel), Order)
-    ];
-
-    public IReadOnlyList<Uri> GetResourceDictionaryUris() =>
-    [
-        new Uri("pack://application:,,,/WpfApp4.Modules.Msx;component/Views/MsxTemplates.xaml", UriKind.Absolute)
-    ];
-
-    public void RegisterCommands(ICommandRegistry commandRegistry, IServiceProvider services)
+    public override void RegisterCommands(ICommandRegistry commandRegistry, IServiceProvider services)
     {
         ArgumentNullException.ThrowIfNull(commandRegistry);
         ArgumentNullException.ThrowIfNull(services);

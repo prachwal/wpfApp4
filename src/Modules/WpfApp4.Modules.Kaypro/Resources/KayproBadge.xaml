@@ -1,0 +1,12 @@
+<Viewbox xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Kaypro: the metal luggable with its small green CRT. -->
+  <Border Width="32" Height="32" CornerRadius="6" BorderThickness="1" BorderBrush="#59808080" Background="#56656F">
+    <Canvas Width="30" Height="30">
+      <Rectangle Canvas.Left="3" Canvas.Top="5" Width="15" Height="17" RadiusX="3" RadiusY="3" Fill="#0D1A10" />
+      <TextBlock FontFamily="Bahnschrift, Segoe UI" FontWeight="Bold" Canvas.Left="3" Canvas.Top="7" Width="15" TextAlignment="Center" FontSize="10" Foreground="#59F58A" Text="KP" />
+      <Path Fill="#1E252A" Data="M 21,6 H 27 V 9 H 21 Z M 21,12 H 27 V 15 H 21 Z" />
+      <Rectangle Canvas.Left="3" Canvas.Top="24.5" Width="24" Height="2.5" Fill="#D5DCE0" />
+    </Canvas>
+  </Border>
+</Viewbox>
