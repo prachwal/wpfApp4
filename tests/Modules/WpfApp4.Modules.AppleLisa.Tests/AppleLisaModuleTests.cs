@@ -3,6 +3,7 @@ using System.Globalization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Configuration;
+using WpfApp4.Emu.Abstractions.Chips;
 using WpfApp4.Modules.AppleLisa;
 using WpfApp4.Modules.AppleLisa.Services;
 using WpfApp4.Services;
@@ -33,6 +34,55 @@ public sealed class AppleLisaModuleTests
         Assert.False(session.StepFrame());
         Assert.Equal(0, session.TotalCycles);
         Assert.Equal(ProfileIds, session.Profiles.Select(profile => profile.Id));
+    }
+
+    [Fact]
+    public void SerialPanelCarriesSccChannelABothWaysAndFollowsARebuiltMachine()
+    {
+        using AppleLisaEmulatorSession session = new(new StubLocalization(), _ => null);
+        StubSerialFactory factory = new();
+        SerialLink link = new([factory]);
+        session.SerialSocket.Link = link;
+        Assert.True(link.Attach("stub"));
+        Assert.False(session.StepFrame()); // no ROM: the cable is served anyway
+
+        Scc8530 scc = session.Machine.Bus.Scc;
+        WriteRegister(scc, 5, 0x08);
+        scc.WriteData(0, 0x41);
+        WriteRegister(scc, 3, 0x01);
+        factory.Peripheral!.Input.Enqueue((byte)'B');
+        Assert.False(session.StepFrame());
+
+        Assert.Equal((byte)'B', scc.ReadData(0));
+        session.PowerCycle();
+        Assert.False(session.StepFrame());
+        WriteRegister(session.Machine.Bus.Scc, 5, 0x08);
+        session.Machine.Bus.Scc.WriteData(0, 0x43);
+        Assert.Equal("AC"u8.ToArray(), factory.Peripheral.Received);
+    }
+
+    private static void WriteRegister(Scc8530 scc, byte register, byte value)
+    {
+        scc.WriteControl(0, register);
+        scc.WriteControl(0, value);
+    }
+
+    private sealed class StubSerialFactory : ISerialPeripheralFactory
+    {
+        public string Id => "stub";
+        public string NameKey => "stub";
+        public StubSerialPeripheral? Peripheral { get; private set; }
+        public ISerialPeripheral Create() => Peripheral = new StubSerialPeripheral();
+    }
+
+    private sealed class StubSerialPeripheral : ISerialPeripheral
+    {
+        public List<byte> Received { get; } = [];
+        public Queue<byte> Input { get; } = new();
+        public string Status => "ready";
+        public void Receive(byte value) => Received.Add(value);
+        public bool TryRead(out byte value) => Input.TryDequeue(out value);
+        public void Dispose() { }
     }
 
     private sealed class StubLocalization : ILocalizationService

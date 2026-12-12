@@ -3117,7 +3117,7 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="AppleLisa_FirmwareHeader" xml:space="preserve"><value>Local firmware</value></data>
   <data name="AppleLisa_RomReady" xml:space="preserve"><value>Local Lisa boot ROM loaded.</value></data>
   <data name="AppleLisa_RomMissing" xml:space="preserve"><value>No ROM found in roms/applelisa. Frame stepping is disabled.</value></data>
-  <data name="AppleLisa_Limitations" xml:space="preserve"><value>Lisa 2/5 baseline. Keyboard, boot protocol, SCC, floppy and ProFile drive handshakes are not implemented. Lisa 2/10 Widget is not emulated.</value></data>
+  <data name="AppleLisa_Limitations" xml:space="preserve"><value>Lisa 2/5 baseline. Keyboard, boot protocol, floppy and ProFile drive handshakes are not implemented. Serial port A carries bytes only, without transmit timing. Lisa 2/10 Widget is not emulated.</value></data>
   <data name="AppleLisa_Profile_Lisa2_5" xml:space="preserve"><value>Lisa 2/5 (512 KiB)</value></data>
   <data name="AppleLisa_Profile_Lisa2_10" xml:space="preserve"><value>Lisa 2/10 (1 MiB, Widget not emulated)</value></data>
   <data name="Nav_Amiga" xml:space="preserve"><value>Commodore Amiga 500</value></data>

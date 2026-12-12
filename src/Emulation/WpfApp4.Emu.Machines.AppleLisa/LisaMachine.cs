@@ -49,6 +49,13 @@ public sealed class AppleLisaMachine : IMachineFrameDisplay
         RefreshFrame();
     }
     public void RefreshFrame() => Video.Render(Bus.Ram, Bus.VideoLatch);
+    /// <summary>Offers a byte to the SCC receiver; the next clock slice raises the interrupt. False while the receiver cannot take it.</summary>
+    public bool TryReceiveSccByte(int channel, byte value)
+    {
+        if (!Bus.Scc.CanReceive(channel)) return false;
+        Bus.Scc.Receive(channel, value);
+        return true;
+    }
     public long CopyFrameTo(Span<uint> argb) { Video.CopyTo(argb); _frameVersion++; return _frameVersion; }
 
     public AppleLisaMachineSnapshot Capture() => new(Machine.Cpu.Capture(), new((byte[])Bus.Ram.Clone(), (byte[])Bus.FloppyRam.Clone(),

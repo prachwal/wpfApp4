@@ -1096,7 +1096,7 @@
         "cpuRamDebugger": "partial"
       },
       "platformSpecificTodo": [
-        "SCC mapped at bus level with level-6 autovector, but the shared host serial panel is not connected; basic asynchronous SCC has no transmit timing. No keyboard/COPS protocol or boot ROM; FDC command/status, ProFile handshake/media and audio are absent; Lisa 2/10 Widget is not emulated. Raster line timing and remaining $F800 status bits are not modeled; VBL starts at frame boundary."
+        "Serial port A (SCC channel A) reaches the shared host serial panel with bytes only (no modem lines, no transmit timing); port B is not connected. No keyboard/COPS protocol or boot ROM; FDC command/status, ProFile handshake/media and audio are absent; Lisa 2/10 Widget is not emulated. Raster line timing and remaining $F800 status bits are not modeled; VBL starts at frame boundary."
       ]
     },
     {

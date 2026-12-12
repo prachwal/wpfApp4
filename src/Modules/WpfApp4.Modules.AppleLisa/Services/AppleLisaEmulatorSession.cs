@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Chips;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Cpu.M68000;
 using WpfApp4.Emu.Machines.AppleLisa;
@@ -11,7 +12,7 @@ namespace WpfApp4.Modules.AppleLisa.Services;
 public sealed record AppleLisaSaveState(int Version, string ProfileId, long TotalCycles, AppleLisaMachineSnapshot Machine);
 
 /// <summary>Scoped Apple Lisa session. Without a local boot ROM frame stepping remains disabled.</summary>
-public sealed class AppleLisaEmulatorSession : IRasterMachineSession
+public sealed class AppleLisaEmulatorSession : IRasterMachineSession, IDisposable
 {
     private const int SaveStateVersion = 1;
     private const int MaxStateBytes = 32 * 1024 * 1024;
@@ -19,6 +20,7 @@ public sealed class AppleLisaEmulatorSession : IRasterMachineSession
     private readonly HashSet<uint> _breakpoints = [];
     private readonly Func<string, string?> _findRom;
     private readonly ILocalizationService _localization;
+    private readonly SccSerialPort _serialPort = new();
     private AppleLisaProfile _profile;
     private AppleLisaMachine _machine;
     private bool _hasRom;
@@ -31,12 +33,16 @@ public sealed class AppleLisaEmulatorSession : IRasterMachineSession
         _localization = localization; _findRom = findRom; _profile = AppleLisaProfile.All[0]; _machine = CreateMachine(_profile, out _hasRom);
         Profiles = [.. AppleLisaProfile.All.Select(profile => new EmulatorProfileInfo(profile.Id, localization.GetString(profile.DisplayNameKey)))];
     }
+    /// <summary>The cable of serial port A (SCC channel A) to the shared panel.</summary>
+    public SerialSocket SerialSocket { get; } = new();
+    internal AppleLisaMachine Machine { get { lock (_sync) return _machine; } }
     public int FrameWidth => AppleLisaProfile.Width;
     public int FrameHeight => AppleLisaProfile.Height;
     public int FramesPerSecond => 60;
     public int ClockHz => AppleLisaProfile.CpuClockHz;
     public string CpuArchitecture => "Motorola 68000 + Lisa MMU";
     public uint MaximumDebugAddress => AppleLisaBus.AddressMask;
+    public void Dispose() { lock (_sync) ResetSerialTransportUnsafe(); _serialPort.Dispose(); }
     public long TotalCycles { get; private set; }
     public bool BreakpointHit { get; private set; }
     public bool HasRom => _hasRom;
@@ -49,14 +55,15 @@ public sealed class AppleLisaEmulatorSession : IRasterMachineSession
     {
         AppleLisaProfile? profile = AppleLisaProfile.All.FirstOrDefault(candidate => candidate.Id.Equals(profileId, StringComparison.OrdinalIgnoreCase));
         if (profile is null) return false;
-        lock (_sync) { _profile = profile; _machine = CreateMachine(profile, out _hasRom); TotalCycles = 0; BreakpointHit = false; _frameVersion++; return true; }
+        lock (_sync) { ResetSerialTransportUnsafe(); _profile = profile; _machine = CreateMachine(profile, out _hasRom); TotalCycles = 0; BreakpointHit = false; _frameVersion++; return true; }
     }
-    public void PowerCycle() { lock (_sync) { _machine = CreateMachine(_profile, out _hasRom); TotalCycles = 0; BreakpointHit = false; _frameVersion++; } }
-    public void Reset() { lock (_sync) { _machine.Reset(); _machine.RefreshFrame(); TotalCycles = 0; BreakpointHit = false; _frameVersion++; } }
+    public void PowerCycle() { lock (_sync) { ResetSerialTransportUnsafe(); _machine = CreateMachine(_profile, out _hasRom); TotalCycles = 0; BreakpointHit = false; _frameVersion++; } }
+    public void Reset() { lock (_sync) { ResetSerialTransportUnsafe(); _machine.Reset(); _machine.RefreshFrame(); TotalCycles = 0; BreakpointHit = false; _frameVersion++; } }
     public bool StepFrame()
     {
         lock (_sync)
         {
+            ServeSerialUnsafe();
             BreakpointHit = false;
             if (!_hasRom) return false;
             long budget = AppleLisaProfile.CpuClockHz / 60;
@@ -74,7 +81,7 @@ public sealed class AppleLisaEmulatorSession : IRasterMachineSession
         }
     }
     public void StepInstruction()
-    { lock (_sync) { if (!_hasRom) return; TotalCycles += _machine.Machine.RunInstruction(); _machine.RefreshFrame(); _frameVersion++; } }
+    { lock (_sync) { ServeSerialUnsafe(); if (!_hasRom) return; TotalCycles += _machine.Machine.RunInstruction(); _machine.RefreshFrame(); _frameVersion++; } }
     public bool TypeText(string text) => false;
     public string ReadScreenText() => string.Empty;
     public bool TryRender(ref long lastVersion, Span<uint> bgra)
@@ -92,7 +99,7 @@ public sealed class AppleLisaEmulatorSession : IRasterMachineSession
         AppleLisaProfile? profile = state is null ? null : AppleLisaProfile.All.FirstOrDefault(candidate => candidate.Id == state.ProfileId);
         if (state is not { Version: SaveStateVersion, Machine: not null } || profile is null || state.TotalCycles < 0) throw new InvalidDataException("Not an Apple Lisa save state.");
         AppleLisaMachine machine = CreateMachine(profile, out bool hasRom); machine.Restore(state.Machine);
-        lock (_sync) { _profile = profile; _machine = machine; _hasRom = hasRom; TotalCycles = state.TotalCycles; BreakpointHit = false; _frameVersion++; }
+        lock (_sync) { ResetSerialTransportUnsafe(); _profile = profile; _machine = machine; _hasRom = hasRom; TotalCycles = state.TotalCycles; BreakpointHit = false; _frameVersion++; }
     }
     public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
     {
@@ -122,6 +129,25 @@ public sealed class AppleLisaEmulatorSession : IRasterMachineSession
     public void ClearBreakpoints() { lock (_sync) _breakpoints.Clear(); }
     public IReadOnlyList<uint> GetBreakpoints() { lock (_sync) return [.. _breakpoints.Order()]; }
 
+    private void ServeSerialUnsafe()
+    {
+        if (SerialSocket.Link?.AttachedId is null)
+        {
+            ResetSerialTransportUnsafe();
+            return;
+        }
+        _serialPort.Bind(_machine.Bus.Scc, _machine.TryReceiveSccByte);
+        _serialPort.WirePlug = SerialSocket.Link.AttachedPeripheral<ISerialWirePlug>() is not null;
+        SerialSocket.Serve(_serialPort,
+            receive => { _serialPort.FarReceived += receive; return () => _serialPort.FarReceived -= receive; },
+            _serialPort.TrySendToComputer);
+        _serialPort.PumpReceiveQueue();
+    }
+    private void ResetSerialTransportUnsafe()
+    {
+        SerialSocket.Serve((object?)null, _ => static () => { }, _ => false);
+        _serialPort.Unbind();
+    }
     private AppleLisaMachine CreateMachine(AppleLisaProfile profile, out bool hasRom)
     {
         byte[] rom = ReadRom(profile.RomFileName, out hasRom) ?? new byte[0x4000];
