@@ -172,6 +172,25 @@ public sealed class AtariStHardwareTests
     }
 
     [Fact]
+    public void ShifterIgnoresWritesAboveRegisterSpace()
+    {
+        // TOS writes words to $FF8260; the second byte lands at $FF8261, which is outside the
+        // shifter's $FF8240-$FF8260 block. A write there must be dropped, not throw (that
+        // IndexOutOfRangeException ended the whole app twice on 2026-12-08).
+        var shifter = new AtariStShifter();
+        foreach (uint offset in new uint[] { 0x61, 0x6F, 0x7F })
+        {
+            shifter.Write(offset, 0xAA); // must not throw and must be dropped
+            Assert.Equal(0xFF, shifter.Read(offset)); // unmapped registers read as $FF
+        }
+        Assert.Equal(0, shifter.Resolution); // $FF8260 ($0x60) untouched by its neighbours
+        shifter.Write(0x5F, 0xAA); // $FF825F is the palette, still mapped
+        Assert.Equal(0xAA, shifter.Read(0x5F));
+        shifter.Write(0x60, 2);
+        Assert.Equal(2, shifter.Resolution);
+    }
+
+    [Fact]
     public void MfpTimerCUsesMfpClockAndVectorPriorityMasking()
     {
         var mfp = new Mfp68901();
