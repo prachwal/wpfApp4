@@ -19,12 +19,18 @@ public sealed partial class GameBoyViewModel : RasterMachineViewModel, IEmulator
     private readonly IUserSettingsService _settings;
     private readonly WinMmPcmPlayer _audioPlayer;
 
-    public GameBoyViewModel(GameBoyEmulatorSession session, IUserSettingsService settings, ILocalizationService localization)
+    public GameBoyViewModel(GameBoyEmulatorSession session, IUserSettingsService settings, ILocalizationService localization,
+        IGamepadInputService? gamepadInputService = null)
         : base(session, settings, localization, GameBoyModule.ModuleId, "Nav_GameBoy", "0100")
     {
         _session = session;
         _settings = settings;
         _localization = localization;
+        if (gamepadInputService is not null)
+        {
+            _session.HostGamepad = () => ReadGamepad(gamepadInputService, _settings.Current);
+        }
+
         _audioPlayer = new WinMmPcmPlayer(session.ReadAudioSamples, 44_100, "GameBoy-Audio");
         _settings.SettingsChanged += OnSettingsChanged;
         UpdateAudioSettings(_settings.Current);
@@ -49,7 +55,7 @@ public sealed partial class GameBoyViewModel : RasterMachineViewModel, IEmulator
         if (port != 1) return false;
         var buttons = (up ? GameBoyButtons.Up : 0) | (down ? GameBoyButtons.Down : 0)
             | (left ? GameBoyButtons.Left : 0) | (right ? GameBoyButtons.Right : 0) | (fire ? GameBoyButtons.A : 0);
-        _session.SetButtons(buttons);
+        _session.SetRemoteButtons(buttons);
         return true;
     }
 
@@ -71,7 +77,7 @@ public sealed partial class GameBoyViewModel : RasterMachineViewModel, IEmulator
     {
         if (_heldKeys.Count == 0) return;
         _heldKeys.Clear();
-        _session.SetButtons(GameBoyButtons.None);
+        _session.SetKeyboardButtons(GameBoyButtons.None);
     }
 
     private void RefreshButtons()
@@ -79,7 +85,73 @@ public sealed partial class GameBoyViewModel : RasterMachineViewModel, IEmulator
         var buttons = GameBoyButtons.None;
         foreach (var key in _heldKeys)
             if (KeyToButton(key) is { } button) buttons |= button;
-        _session.SetButtons(buttons);
+        _session.SetKeyboardButtons(buttons);
+    }
+
+    internal static GameBoyButtons MapGamepad(UserSettings settings, GamepadState state)
+    {
+        if (!state.IsConnected) return GameBoyButtons.None;
+
+        IReadOnlyDictionary<string, string>? mappings = settings.ControllerTargetMappings.GetValueOrDefault("nes");
+        if (mappings is null && settings.ControllerTargetProfileId.Equals("nes", StringComparison.OrdinalIgnoreCase))
+        {
+            mappings = settings.ControllerMappings;
+        }
+
+        GameBoyButtons buttons = GameBoyButtons.None;
+        if (IsMappedInputPressed(mappings, "A", "A", state)) buttons |= GameBoyButtons.A;
+        if (IsMappedInputPressed(mappings, "B", "B", state)) buttons |= GameBoyButtons.B;
+        if (IsMappedInputPressed(mappings, "Select", "Back", state)) buttons |= GameBoyButtons.Select;
+        if (IsMappedInputPressed(mappings, "Start", "Start", state)) buttons |= GameBoyButtons.Start;
+        if (IsMappedInputPressed(mappings, "Up", "DPadUp", state)) buttons |= GameBoyButtons.Up;
+        if (IsMappedInputPressed(mappings, "Down", "DPadDown", state)) buttons |= GameBoyButtons.Down;
+        if (IsMappedInputPressed(mappings, "Left", "DPadLeft", state)) buttons |= GameBoyButtons.Left;
+        if (IsMappedInputPressed(mappings, "Right", "DPadRight", state)) buttons |= GameBoyButtons.Right;
+        return buttons;
+    }
+
+    private static GameBoyButtons ReadGamepad(IGamepadInputService gamepad, UserSettings settings)
+    {
+        double deadzone = Math.Clamp(settings.ControllerDeadzonePercent, 0, 50) / 100.0;
+        GamepadState state = gamepad.GetState(settings.ControllerSlotIndex, deadzone);
+        return MapGamepad(settings, state);
+    }
+
+    private static bool IsMappedInputPressed(IReadOnlyDictionary<string, string>? mappings, string action, string defaultBinding,
+        GamepadState state)
+    {
+        string binding = mappings is not null && mappings.TryGetValue(action, out string? configured) && !string.IsNullOrWhiteSpace(configured)
+            ? configured
+            : defaultBinding;
+        GamepadButtons buttons = state.Buttons;
+        return binding switch
+        {
+            "A" => (buttons & GamepadButtons.A) != 0,
+            "B" => (buttons & GamepadButtons.B) != 0,
+            "X" => (buttons & GamepadButtons.X) != 0,
+            "Y" => (buttons & GamepadButtons.Y) != 0,
+            "LB" => (buttons & GamepadButtons.LeftShoulder) != 0,
+            "RB" => (buttons & GamepadButtons.RightShoulder) != 0,
+            "Start" => (buttons & GamepadButtons.Start) != 0,
+            "Back" => (buttons & GamepadButtons.Back) != 0,
+            "L3" => (buttons & GamepadButtons.LeftThumb) != 0,
+            "R3" => (buttons & GamepadButtons.RightThumb) != 0,
+            "DPadUp" => (buttons & GamepadButtons.DPadUp) != 0,
+            "DPadDown" => (buttons & GamepadButtons.DPadDown) != 0,
+            "DPadLeft" => (buttons & GamepadButtons.DPadLeft) != 0,
+            "DPadRight" => (buttons & GamepadButtons.DPadRight) != 0,
+            "LT" => state.LeftTrigger >= 0.5,
+            "RT" => state.RightTrigger >= 0.5,
+            "LStickUp" => state.LeftThumbY >= 0.5,
+            "LStickDown" => state.LeftThumbY <= -0.5,
+            "LStickLeft" => state.LeftThumbX <= -0.5,
+            "LStickRight" => state.LeftThumbX >= 0.5,
+            "RStickUp" => state.RightThumbY >= 0.5,
+            "RStickDown" => state.RightThumbY <= -0.5,
+            "RStickLeft" => state.RightThumbX <= -0.5,
+            "RStickRight" => state.RightThumbX >= 0.5,
+            _ => false
+        };
     }
 
     private static GameBoyButtons? KeyToButton(Key key) => key switch
@@ -130,6 +202,7 @@ public sealed partial class GameBoyViewModel : RasterMachineViewModel, IEmulator
     protected override void OnDisposing()
     {
         _ = _session.StopWavRecording();
+        _session.HostGamepad = null;
         _audioPlayer.Dispose();
         _settings.SettingsChanged -= OnSettingsChanged;
         base.OnDisposing();

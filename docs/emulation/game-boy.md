@@ -25,6 +25,12 @@ PPU generuje background, window i sprites oraz blokuje VRAM/OAM w podstawowych t
 
 Dokładne ograniczenia implementacyjne są opisane w [planach bloków](plans/2026-12-11-game-boy-plan.md#projekty-poszczególnych-bloków-dmg). CGB pozostaje osobnym przyszłym zakresem.
 
+## Sterowanie
+
+Fizyczny pad korzysta z wybranego slotu i martwej strefy w ustawieniach kontrolera. Mapowanie Game Boya używa profilu celu `nes` z ustawień. Domyślnie D-pad/analogowy drążek steruje kierunkami, przyciski A/B pada odpowiadają A/B Game Boya, `Back` odpowiada `Select`, a `Start` odpowiada `Start`; zapisane zmiany mapowania są respektowane. Zachowano osobne stany pada, klawiatury i zdalnego joysticka, więc zwolnienie jednego źródła nie kasuje pozostałych.
+
+MCP-owy `IEmulatorJoystickController` jest ograniczony do kierunków i `fire` (przycisk A); pełne osiem przycisków dotyczy fizycznego pada.
+
 ## Zewnętrzne testowe ROM-y
 
 Uruchomiono 2026-12-12 zbiór [c-sp/game-boy-test-roms](https://github.com/c-sp/game-boy-test-roms) v7.0 (ROM-y poza repozytorium), bez interfejsu aplikacji, tylko testy dotyczące DMG.

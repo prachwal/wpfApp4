@@ -26,6 +26,9 @@ public sealed class GameBoyEmulatorSession : IRasterMachineSession, IMediaHolder
     private string? _cartridgePath;
     private string? _batteryPath;
     private MediaFileVersion? _batteryVersion;
+    private GameBoyButtons _remoteButtons;
+    private GameBoyButtons _keyboardButtons;
+    private GameBoyButtons _gamepadButtons;
     private long _frameVersion;
     private bool _disposed;
 
@@ -42,6 +45,7 @@ public sealed class GameBoyEmulatorSession : IRasterMachineSession, IMediaHolder
     public int ClockHz => Clock;
     public string CpuArchitecture => "Sharp LR35902";
     public uint MaximumDebugAddress => 0xFFFF;
+    internal Func<GameBoyButtons>? HostGamepad { get; set; }
     public long TotalCycles { get { lock (_sync) return _machine.TotalTCycles; } }
     public bool BreakpointHit { get; private set; }
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
@@ -64,13 +68,16 @@ public sealed class GameBoyEmulatorSession : IRasterMachineSession, IMediaHolder
     }
 
     public bool SelectProfile(string profileId) => profileId.Equals("dmg", StringComparison.OrdinalIgnoreCase);
-    public void PowerCycle() { lock (_sync) { _machine = new(_cartridgeImage); _frameVersion++; BreakpointHit = false; } }
-    public void Reset() { lock (_sync) { _machine.Reset(); _frameVersion++; BreakpointHit = false; } }
+    public void PowerCycle() { lock (_sync) { _machine = new(_cartridgeImage); ApplyButtons(); _frameVersion++; BreakpointHit = false; } }
+    public void Reset() { lock (_sync) { _machine.Reset(); ApplyButtons(); _frameVersion++; BreakpointHit = false; } }
 
     public bool StepFrame()
     {
+        GameBoyButtons gamepadButtons = HostGamepad?.Invoke() ?? GameBoyButtons.None;
         lock (_sync)
         {
+            _gamepadButtons = gamepadButtons;
+            ApplyButtons();
             BreakpointHit = false;
             if (_cartridgeImage is null) return false;
             long start = _machine.Bus.FrameNumber;
@@ -125,7 +132,7 @@ public sealed class GameBoyEmulatorSession : IRasterMachineSession, IMediaHolder
             _ = FlushBatteryUnsafe();
             _machine = replacement; _cartridgePath = state.CartridgePath; _cartridgeImage = state.CartridgeImage;
             _batteryPath = battery; _batteryVersion = battery is null || !File.Exists(battery) ? MediaFileVersion.Unseen() : MediaFileVersion.Of(battery);
-            _frameVersion++; BreakpointHit = false;
+            ApplyButtons(); _frameVersion++; BreakpointHit = false;
         }
     }
 
@@ -158,7 +165,16 @@ public sealed class GameBoyEmulatorSession : IRasterMachineSession, IMediaHolder
     public IReadOnlyList<uint> GetBreakpoints() { lock (_sync) return [.. _breakpoints.Order()]; }
     public string? FormatRegisters(IReadOnlyList<CpuRegisterSnapshot> registers) => string.Join("  ", registers.Where(x => x.Name is "PC" or "SP" or "AF" or "BC" or "DE" or "HL").Select(x => $"{x.Name}={x.Value:X4}"));
 
-    public void SetButtons(GameBoyButtons buttons) { lock (_sync) { _machine.SetButtons(buttons); _frameVersion++; } }
+    public void SetRemoteButtons(GameBoyButtons buttons)
+    {
+        lock (_sync) { _remoteButtons = buttons; ApplyButtons(); _frameVersion++; }
+    }
+
+    public void SetKeyboardButtons(GameBoyButtons buttons)
+    {
+        lock (_sync) { _keyboardButtons = buttons; ApplyButtons(); _frameVersion++; }
+    }
+
     public bool InsertCartridge(string filePath)
     {
         if (string.IsNullOrWhiteSpace(filePath)) return false;
@@ -179,7 +195,7 @@ public sealed class GameBoyEmulatorSession : IRasterMachineSession, IMediaHolder
                 _ = FlushBatteryUnsafe();
                 _machine = machine; _cartridgeImage = image; _cartridgePath = fullPath; _batteryPath = batteryPath;
                 _batteryVersion = batteryPath is null || !File.Exists(batteryPath) ? MediaFileVersion.Unseen() : MediaFileVersion.Of(batteryPath);
-                LastError = null; _frameVersion++; BreakpointHit = false;
+                ApplyButtons(); LastError = null; _frameVersion++; BreakpointHit = false;
             }
             return true;
         }
@@ -194,7 +210,7 @@ public sealed class GameBoyEmulatorSession : IRasterMachineSession, IMediaHolder
         {
             if (!FlushBatteryUnsafe()) return false;
             _machine = new(); _cartridgeImage = null; _cartridgePath = null; _batteryPath = null; _batteryVersion = null;
-            LastError = null; _frameVersion++; return true;
+            ApplyButtons(); LastError = null; _frameVersion++; return true;
         }
     }
     public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, _machine.SampleRate, 2);
@@ -204,6 +220,8 @@ public sealed class GameBoyEmulatorSession : IRasterMachineSession, IMediaHolder
         lock (_sync) { var read = _machine.ReadStereoSamples(samples); if (read > 0 && _wavRecorder.IsRecording) _wavRecorder.WriteSamples(samples[..(read * 2)]); return read; }
     }
     private static string? BatteryFileFor(GameBoyCartridge? cartridge, string? romPath) => cartridge?.HasBattery == true && romPath is not null ? Path.ChangeExtension(romPath, ".sav") : null;
+    private void ApplyButtons() => _machine.SetButtons(_remoteButtons | _keyboardButtons | _gamepadButtons);
+
     private bool FlushBatteryUnsafe()
     {
         if (_batteryPath is null || _machine.Bus.Cartridge?.HasBattery != true) return true;

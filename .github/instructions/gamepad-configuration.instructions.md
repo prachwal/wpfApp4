@@ -1,0 +1,14 @@
+---
+applyTo: "src/Modules/WpfApp4.Modules.Settings/**/*,src/WpfApp4/Resources/Strings*.resx,src/WpfApp4.Abstractions/Configuration/UserSettings.cs,src/WpfApp4.Abstractions/Services/GamepadModels.cs,src/Modules/WpfApp4.Modules.Emulator/**/*ControllerViewModel.cs,src/Modules/WpfApp4.Modules.Amstrad/**/*ControllerViewModel.cs,src/Modules/WpfApp4.Modules.Atari800/**/*ControllerViewModel.cs,src/Modules/WpfApp4.Modules.Msx/**/*ControllerViewModel.cs,src/Modules/WpfApp4.Modules.ZxSpectrum/**/*ControllerViewModel.cs,src/Modules/WpfApp4.Modules.GameBoy/**/*.cs,src/Modules/WpfApp4.Modules.Nes/NesViewModel.cs,src/Modules/WpfApp4.Modules.Vic20/Vic20ViewModel.cs,src/Modules/WpfApp4.Modules.Plus4/Plus4ViewModel.cs,tests/Modules/WpfApp4.Modules.Settings.Tests/**/*,tests/Modules/WpfApp4.Modules.GameBoy.Tests/**/*"
+---
+
+# Gamepad settings and UI
+
+- Trace the complete path before editing: `GamepadModels` and `UserSettings` → `SettingsViewModel` / target-profile catalog → controller profile UI → the machine ViewModel that polls and applies input. A settings-page binding by itself does not connect a pad to an emulator.
+- Keep source-controller selection separate from target-device mapping. Source profile, XInput slot, and deadzone are global settings; action bindings are stored per target in `ControllerTargetMappings`. Preserve legacy `ControllerMappings` fallback and persisted settings compatibility when changing this flow.
+- Use `IGamepadInputService` for polling and vibration; keep native XInput calls in its existing service. Respect slot bounds, configured deadzone, disconnected state, and the user's selected bindings. Do not poll from the settings UI as a substitute for wiring the active machine ViewModel.
+- Prefer an existing target profile when its controls match. Game Boy consumes the `nes` target's D-pad, A, B, Select, and Start mappings; the generic `joystick-1btn` target only provides directions and Fire.
+- Game Boy's physical-pad path polls `IGamepadInputService` per frame and carries all eight buttons. Its separate MCP `IEmulatorJoystickController` still exposes only directions plus `fire` mapped to A; do not route B, Start, or Select through that reduced contract.
+- Keep independent input sources independent. Combine physical and remote/keyboard states deliberately, and test overlapping presses, release, disconnect, and switching controller slots so one source cannot silently clear another.
+- When changing target controls, update the catalog, capture/validation and consumer mapping together. Keep display text localized in both `Strings.resx` and `Strings.pl.resx`; follow MVVM, `DynamicResource`, and no-code-behind rules in `AGENTS.md` and `.agents/rules/wpf-xaml.md`.
+- Add focused tests for defaults, remapping, persistence, invalid/disconnected input, and machine delivery. Run the Settings module tests and the affected machine module tests; use runtime MCP to verify an actual connected-input path when available.
