@@ -54,3 +54,24 @@ dotnet test WpfApp4.slnx
 # Uruchomienie aplikacji WPF
 dotnet run --project src/WpfApp4/WpfApp4.csproj
 ```
+
+## Subagenci i dobór modeli (optymalizacja kosztów)
+
+Zadania asystenta są delegowane do dedykowanych subagentów zdefiniowanych w `.vibe/agents/` (jeden plik TOML na agenta; `*.bak` to kopie zapasowe, nie agenci). Każdy agent ma przypisany najtańszy model, który daje radę z jego typem zadania — wszystkie modele są hostowane przez Mistral i rozliczane na jednej fakturze.
+
+| Agent | Model | Cena /1M (in–out) | Zadania i powód wyboru |
+|---|---|---|---|
+| `mechanic` | Devstral Small 1.1 | $0.07 / $0.28 | Edycje mechaniczne (renames, tłumaczenia `.resx`, boilerplate). Najtańszy model w katalogu wystarcza, bo każda zmiana jest już zdecydowana w promptcie. |
+| `coder` | GLM 5.3 Flash | $0.15 / $0.50 | Standardowe feature'y, ViewModel/XAML, testy xUnit. Najlepszy stosunek wyniku do ceny na typowym zadaniu (~€0.03 vs ~€0.06 DeepSeeka za to samo zadanie, pomiar z A/B). |
+| `debugger` | DeepSeek V4.1 Flash | $0.30 / $1.20 | DeepSeek tylko tam, gdzie ma przewagę: niejednoznaczne debugowanie wielomodułowe, głęboka weryfikacja (jednorazowe harnessy behawioralne, live sprawdzenie semantyki rdzenia), bugi które przeżyły pierwszą poprawkę. |
+| `explorer` | GLM 5.3 Flash | $0.15 / $0.50 | Read-only eksploracja i inwentaryzacja repo. Kontekst 1M wystarcza do czytania wielu plików bez kompaktowania; Terminal-Bench 2.1: 84.3 — blisko czołówki, więc precyzja `file:line` nie cierpi. |
+| `verifier` | GLM 5.3 Flash | $0.15 / $0.50 | Weryfikacja w działającej aplikacji przez `wpfapp4-runtime` MCP. Multimodalny — musi czytać screenshoty okien, czego Devstral (tekstowy) nie potrafi. |
+| `analyst` | GLM 5.3 | $1.40 / $4.40 | Eskalacja: review wysokiego ryzyka (architektura, wielomodułowe bug hunty) i analiza hot-pathów emulacji (skill `emulation-performance`). Najmocniejszy reasoning we flocie; koszt kontrolowany rzadkością użycia i jednym strzałem na destylacie faktów. |
+
+Zasady ogólne:
+
+- Nigdy nie delegować do **Mistral Medium 3.5** — najdroższy model w katalogu, zdominowany przez tańsze i mocniejsze opcje.
+- Wolumen pracy (czytanie repo, edycje, testy, weryfikacja) zawsze na tanim flash-tierze; drogi model (`analyst` — GLM 5.3) dostaje wyłącznie destylat faktów i odpowiada jednym strzałem, więc koszt absolutny pozostaje niski (~$0.10 na wywołanie) mimo wyższej stawki.
+- Nowe pliki agentów podchwycane są przez świeże sesje Vibe (rejestr subagentów jest wczytywany na starcie sesji).
+
+Cennik: [oficjalna strona Mistral — API pricing](https://docs.mistral.ai/inference/pricing) · [cennik ułatwiający porównanie modeli](https://pricepertoken.com/pricing-page/provider/mistral-ai). Ceny z grudnia 2026; przed kolejną optymalizacją zweryfikować u źródła.

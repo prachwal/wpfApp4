@@ -16,6 +16,7 @@ Dokumentacja jest podzielona według celu: orientacja w projekcie, działające 
 | Wzorce dokumentów | Minimalny szablon i reguły utrzymania | [documentation-standard.md](documentation-standard.md) |
 | Audyt dokumentacji | Ukończone porządki i nierozwiązane braki | [documentation-audit.md](documentation-audit.md) |
 | MCP | Porównanie tematów dokumentacji z interfejsem runtime MCP | [mcp-coverage.md](mcp-coverage.md) |
+| Subagenci i modele | Flota agentów Vibe, dobór modeli i optymalizacja kosztów | sekcja „Subagenci i dobór modeli" w [README.md](../README.md) |
 
 ## Zasada utrzymania
 
