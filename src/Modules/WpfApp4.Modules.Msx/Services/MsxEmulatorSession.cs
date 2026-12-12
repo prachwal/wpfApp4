@@ -213,6 +213,8 @@ public sealed partial class MsxEmulatorSession : IMediaHolder, IDisposable, IWav
         }
     }
 
+    public CpuMonitorDefinition? MonitorDefinition => Z80Monitor.Instance;
+
     public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
     {
         lock (_sync)

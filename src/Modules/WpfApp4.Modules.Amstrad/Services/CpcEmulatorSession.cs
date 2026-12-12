@@ -191,6 +191,8 @@ public sealed partial class CpcEmulatorSession : IMediaHolder, IDisposable, IWav
         }
     }
 
+    public CpuMonitorDefinition? MonitorDefinition => Z80Monitor.Instance;
+
     public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
     {
         lock (_sync)

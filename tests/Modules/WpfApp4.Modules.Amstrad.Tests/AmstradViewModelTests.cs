@@ -908,8 +908,12 @@ public sealed class AmstradViewModelTests
         dbg.IsDebuggerOpen = true;
         Assert.True(vm.ShowDebugger);
         vm.Debugger.Refresh();
-        Assert.Contains("PC:$", vm.Debugger.RegistersSummary, StringComparison.Ordinal);
-        Assert.Contains("AF':$", vm.Debugger.RegistersSummary, StringComparison.Ordinal);
+        IReadOnlyList<CpuRegisterSnapshot> shown = dbg.ReadRegisters();
+        CpuRegisterSnapshot shownPc = shown.Single(static r => r.Name == "PC");
+        CpuRegisterSnapshot shownAfAlt = shown.Single(static r => r.Name == "AF'");
+        List<RegisterCellViewModel> cells = [.. vm.Debugger.Groups.SelectMany(static g => g.Cells)];
+        Assert.Equal($"${shownPc.Value:X4}", cells.Single(static c => c.Name == "PC").Text);
+        Assert.Equal($"${shownAfAlt.Value:X4}", cells.Single(static c => c.Name == "AF'").Text);
         Assert.False(string.IsNullOrWhiteSpace(vm.Debugger.DisassemblyText));
         Assert.Contains("$C000:", vm.Debugger.MemoryHexDump, StringComparison.Ordinal);
 

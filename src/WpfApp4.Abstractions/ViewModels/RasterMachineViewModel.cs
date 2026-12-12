@@ -66,29 +66,15 @@ public abstract partial class RasterMachineViewModel :
         _frame = new uint[session.FrameWidth * session.FrameHeight];
         MachineId = machineId;
         InitializeDisplayOptions(true, MonitorPhosphorMode.Color);
-        Debugger = new CpuMonitorViewModel(
+        Debugger = CreateCpuMonitor(
             title: DebuggerTitle(),
             localizationService: localizationService,
-            isAvailable: () => IsPoweredOn && DebugSession is not null,
-            readRegisters: ReadRegisters,
-            readMemory: ReadMemory,
-            disassembleAt: DisassembleAt,
+            defaultMemoryAddressHex: debuggerMemoryAddressHex,
             stepInstruction: StepInstruction,
             stepFrame: StepSingleFrame,
-            toggleBreakpoint: ToggleBreakpoint,
-            clearBreakpoints: ClearBreakpoints,
-            getBreakpoints: GetBreakpoints,
-            monitorDefinition: () => DebugSession?.MonitorDefinition,
-            maximumAddress: session.MaximumDebugAddress,
-            defaultMemoryAddressHex: debuggerMemoryAddressHex,
+            isAvailable: () => IsPoweredOn && DebugSession is not null,
             isRunning: () => IsRunning,
-            toggleRunPause: () => ToggleRunPauseCommand.Execute(null),
-            canWriteMemory: () => DebugSession is { CanWriteMemory: true },
-            writeMemory: (address, data) => { IMachineDebugSession? debug = DebugSession; if (debug is { CanWriteMemory: true }) { debug.WriteMemory(address, data); } },
-            canWriteRegisters: () => DebugSession is { CanWriteRegisters: true },
-            setRegister: (name, value) => { IMachineDebugSession? debug = DebugSession; if (debug is { CanWriteRegisters: true }) { debug.SetRegister(name, value); } },
-            canRunTo: () => DebugSession is { CanRunTo: true },
-            runTo: address => DebugSession is { CanRunTo: true } ? DebugSession.RunTo(address) : false);
+            toggleRunPause: () => ToggleRunPauseCommand.Execute(null));
 
         if (userSettingsService.Current.MachineProfiles.TryGetValue(machineId, out string? savedId)
             && !string.Equals(savedId, session.SelectedProfileId, StringComparison.OrdinalIgnoreCase))
@@ -122,32 +108,6 @@ public abstract partial class RasterMachineViewModel :
     public abstract string InputLabel { get; }
 
     public CpuMonitorViewModel Debugger { get; }
-
-    /// <summary>False for a machine whose session provides no debug support; hides the monitor instead of throwing.</summary>
-    public bool HasDebugger => DebugSession is not null;
-
-    /// <summary>Debugger card visibility: a session with debug support and the panel toggled on.</summary>
-    public bool IsDebuggerVisible => HasDebugger && ShowDebugger;
-
-    /// <summary>CPU workbench shown in place of the screen: full monitor without the framebuffer.</summary>
-    [ObservableProperty]
-    public partial bool ShowWorkbench { get; set; }
-
-    partial void OnShowWorkbenchChanged(bool value)
-    {
-        OnPropertyChanged(nameof(IsScreenVisible));
-        OnPropertyChanged(nameof(IsInlineDebuggerVisible));
-        if (value)
-        {
-            RefreshDebugger();
-        }
-    }
-
-    /// <summary>The raster screen is hidden while the CPU workbench is open.</summary>
-    public bool IsScreenVisible => !ShowWorkbench;
-
-    /// <summary>Inline monitor card is replaced by the full-width workbench when that is open.</summary>
-    public bool IsInlineDebuggerVisible => IsDebuggerVisible && !ShowWorkbench;
 
     public IReadOnlyList<EmulatorProfileInfo> AvailableProfiles { get; }
 

@@ -86,19 +86,15 @@ public sealed partial class KayproViewModel :
         AvailableProfiles = KayproEmulatorSession.AvailableProfiles;
         AvailableProfileIds = [.. AvailableProfiles.Select(p => p.Id)];
         AvailablePhosphorModes = Enum.GetValues<MonitorPhosphorMode>();
-        Debugger = new Z80DebuggerViewModel(
-            title: "Kaypro II/4 · Z80 Debugger",
+        Debugger = CreateCpuMonitor(
+            title: "Kaypro II/4 · Z80 Monitor",
             localizationService: _localizationService,
-            isAvailable: () => IsPoweredOn && _session.EnsureInitialized(),
-            readRegisters: ReadRegisters,
-            readMemory: ReadMemory,
-            disassembleAt: DisassembleAt,
+            defaultMemoryAddressHex: "3000",
             stepInstruction: StepInstruction,
             stepFrame: StepSingleFrameFromDebugger,
-            toggleBreakpoint: ToggleBreakpoint,
-            clearBreakpoints: ClearBreakpoints,
-            getBreakpoints: GetBreakpoints,
-            defaultMemoryAddressHex: "3000");
+            isAvailable: () => IsPoweredOn && _session.EnsureInitialized(),
+            isRunning: () => IsRunning,
+            toggleRunPause: () => ToggleRunPauseCommand.Execute(null));
 
         if (_userSettingsService.Current.MachineProfiles.TryGetValue(MachineId, out string? savedProfileId)
             && !string.IsNullOrWhiteSpace(savedProfileId))
@@ -140,7 +136,7 @@ public sealed partial class KayproViewModel :
 
     public string StateFileExtension => ".kayprostate";
 
-    public Z80DebuggerViewModel Debugger { get; }
+    public CpuMonitorViewModel Debugger { get; }
 
     [ObservableProperty]
     public partial bool HasDiskAInserted { get; set; }

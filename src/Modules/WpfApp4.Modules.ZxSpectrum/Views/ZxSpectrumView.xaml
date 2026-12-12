@@ -178,6 +178,13 @@
                         Padding="8,3"
                         FontSize="11"
                         VerticalAlignment="Center" />
+          <ToggleButton AutomationProperties.AutomationId="ZxWorkbenchToggleButton"
+                        Content="{Binding Loc[Monitor_Workbench]}"
+                        IsChecked="{Binding ShowWorkbench, Mode=TwoWay}"
+                        Padding="8,3"
+                        FontSize="11"
+                        VerticalAlignment="Center"
+                        Margin="8,0,0,0" />
         </WrapPanel>
       </StackPanel>
     </Grid>
@@ -190,8 +197,9 @@
         <ColumnDefinition Width="*" MinWidth="340" MaxWidth="440" />
       </Grid.ColumnDefinitions>
 
-      <!-- Left: ZX Spectrum CRT Bezel + Sinclair BASIC Input Bar -->
+      <!-- Left: ZX Spectrum CRT Bezel + Sinclair BASIC Input Bar; the CPU workbench takes its place -->
       <Grid Grid.Column="0">
+        <Grid Visibility="{Binding IsScreenVisible, Converter={StaticResource BoolToVis}}">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto" />
           <RowDefinition Height="*" />
@@ -307,13 +315,21 @@
                     Padding="12,5" />
           </Grid>
         </Border>
+        </Grid>
+
+        <!-- CPU workbench: the monitor shown in place of the screen -->
+        <Grid Visibility="{Binding ShowWorkbench, Converter={StaticResource BoolToVis}}">
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <controls:CpuMonitorPanel DataContext="{Binding Debugger}" />
+          </ScrollViewer>
+        </Grid>
       </Grid>
 
       <!-- Right: +3 Floppy, Cassette Tape Deck & Kempston Joystick Cards -->
       <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
         <StackPanel>
-          <controls:Z80DebuggerPanel DataContext="{Binding Debugger}"
-                                     Visibility="{Binding DataContext.ShowDebugger, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}" />
+          <controls:CpuMonitorPanel DataContext="{Binding Debugger}"
+                                    Visibility="{Binding DataContext.IsInlineDebuggerVisible, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}" />
 
           <!-- Floppy Drive A: +3 (.dsk) or Pentagon Beta 128 (.trd) -->
           <Border Style="{DynamicResource FluentCardBorderStyle}"

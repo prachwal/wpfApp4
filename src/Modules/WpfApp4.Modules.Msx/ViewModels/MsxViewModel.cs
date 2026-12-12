@@ -93,19 +93,15 @@ public sealed partial class MsxViewModel :
         AvailableProfileIds = [.. AvailableBiosProfiles.Select(p => p.Id)];
         AvailablePhosphorModes = Enum.GetValues<MonitorPhosphorMode>();
         Controller = new MsxControllerViewModel(_session, _userSettingsService, _localizationService, gamepadInputService);
-        Debugger = new Z80DebuggerViewModel(
-            title: "MSX1 · Z80 Debugger",
+        Debugger = CreateCpuMonitor(
+            title: "MSX1 · Z80 Monitor",
             localizationService: _localizationService,
-            isAvailable: () => IsPoweredOn && _session.EnsureInitialized(),
-            readRegisters: ReadRegisters,
-            readMemory: ReadMemory,
-            disassembleAt: DisassembleAt,
+            defaultMemoryAddressHex: "C000",
             stepInstruction: StepInstruction,
             stepFrame: StepSingleFrameFromDebugger,
-            toggleBreakpoint: ToggleBreakpoint,
-            clearBreakpoints: ClearBreakpoints,
-            getBreakpoints: GetBreakpoints,
-            defaultMemoryAddressHex: "C000");
+            isAvailable: () => IsPoweredOn && _session.EnsureInitialized(),
+            isRunning: () => IsRunning,
+            toggleRunPause: () => ToggleRunPauseCommand.Execute(null));
         EjectCartridgeCommand = new RelayCommand(() => _ = EjectCartridge());
 
         if (_userSettingsService.Current.MachineProfiles.TryGetValue(MachineId, out string? savedProfileId)
@@ -165,7 +161,7 @@ public sealed partial class MsxViewModel :
 
     public MsxControllerViewModel Controller { get; }
 
-    public Z80DebuggerViewModel Debugger { get; }
+    public CpuMonitorViewModel Debugger { get; }
 
     public IRelayCommand EjectCartridgeCommand { get; }
 

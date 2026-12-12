@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using System.IO;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Cpu.Z80;
 using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Machines.ZxSpectrum;
@@ -205,6 +206,8 @@ public sealed partial class ZxSpectrumEmulatorSession : IMediaHolder, IDisposabl
         PublishFrameUnsafe();
         return BreakpointHit;
     }
+
+    public CpuMonitorDefinition? MonitorDefinition => Z80Monitor.Instance;
 
     public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
     {

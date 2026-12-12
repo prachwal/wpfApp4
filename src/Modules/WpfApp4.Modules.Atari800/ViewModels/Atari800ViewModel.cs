@@ -99,19 +99,15 @@ public sealed partial class Atari800ViewModel :
             connection, connection.ToString().ToLowerInvariant(), _localizationService.GetString($"Atari800_Video{connection}")))];
         VideoConnectionOptions = [.. AvailableVideoConnections.Select(c => c.Option)];
         Controller = new Atari800ControllerViewModel(_session, _userSettingsService, _localizationService, gamepadInputService);
-        Debugger = new Mos6502DebuggerViewModel(
-            title: "Atari 800 · MOS 6502 Debugger",
+        Debugger = CreateCpuMonitor(
+            title: "Atari 800 · MOS 6502 Monitor",
             localizationService: _localizationService,
-            isAvailable: () => IsPoweredOn && _session.EnsureInitialized(),
-            readRegisters: ReadRegisters,
-            readMemory: ReadMemory,
-            disassembleAt: DisassembleAt,
+            defaultMemoryAddressHex: "0400",
             stepInstruction: StepInstruction,
             stepFrame: StepSingleFrameFromDebugger,
-            toggleBreakpoint: ToggleBreakpoint,
-            clearBreakpoints: ClearBreakpoints,
-            getBreakpoints: GetBreakpoints,
-            defaultMemoryAddressHex: "0400");
+            isAvailable: () => IsPoweredOn && _session.EnsureInitialized(),
+            isRunning: () => IsRunning,
+            toggleRunPause: () => ToggleRunPauseCommand.Execute(null));
 
         if (_userSettingsService.Current.MachineProfiles.TryGetValue(MachineId, out string? savedProfileId)
             && !string.IsNullOrWhiteSpace(savedProfileId))
@@ -210,7 +206,7 @@ public sealed partial class Atari800ViewModel :
 
     public Atari800ControllerViewModel Controller { get; }
 
-    public Mos6502DebuggerViewModel Debugger { get; }
+    public CpuMonitorViewModel Debugger { get; }
 
     [ObservableProperty]
     public partial int FujiNetPort { get; set; } = 9997;

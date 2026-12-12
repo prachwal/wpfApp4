@@ -275,6 +275,8 @@ public sealed partial class Atari800EmulatorSession : IMediaHolder, IDisposable,
         }
     }
 
+    public CpuMonitorDefinition? MonitorDefinition => Mos6502Monitor.Instance;
+
     public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
     {
         lock (_sync)

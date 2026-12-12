@@ -88,7 +88,7 @@ public sealed partial class GameBoyViewModel : RasterMachineViewModel, IEmulator
         : base(session, settings, localization, GameBoyModule.ModuleId, "Nav_GameBoy", "0100")
 ```
 
-- `RasterMachineViewModel` (Abstractions) provides: the frame buffer and render loop hooks, display options persisted per copy under `UserSettings.MachineDisplays["gameboy"]`, the `Mos6502DebuggerViewModel`-style debugger panel (here wired to session read/disassemble/step delegates), fullscreen via optional `IWindowFullscreenService? fullscreenService = null` (DI injects the real singleton; unit tests leave it null and get a private no-op instance), printout preview, gamepad handling.
+- `RasterMachineViewModel` (Abstractions) provides: the frame buffer and render loop hooks, display options persisted per copy under `UserSettings.MachineDisplays["gameboy"]`, the `CpuMonitorViewModel` monitor card and workbench (built by `CreateCpuMonitor`, wired to the session's `IMachineDebugSession`), fullscreen via optional `IWindowFullscreenService? fullscreenService = null` (DI injects the real singleton; unit tests leave it null and get a private no-op instance), printout preview, gamepad handling.
 - The VM adds only GameBoy specifics: held-key set for `IConsoleKeyHandler`, cartridge UI state (`CartridgeName`, `IsCartridgeInserted`), audio (`WinMmPcmPlayer(session.ReadAudioSamples, 44_100, "GameBoy-Audio")`), settings-change subscription.
 - Overrides: `StateFileExtension => ".gbstate"`, `InputLabel`, `DebuggerButtonText` (all localization keys).
 

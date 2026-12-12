@@ -961,7 +961,7 @@ public sealed class MsxViewModelTests
 
         IEmulatorDebuggerController debugger = Assert.IsAssignableFrom<IEmulatorDebuggerController>(vm);
         Assert.Equal("Zilog Z80", debugger.CpuArchitecture);
-        Assert.Equal("MSX1 · Z80 Debugger", vm.Debugger.Title);
+        Assert.Equal("MSX1 · Z80 Monitor", vm.Debugger.Title);
         Assert.Equal("C000", vm.Debugger.MemoryAddressHex);
         Assert.False(debugger.IsDebuggerOpen);
         Assert.False(vm.ShowDebugger);
@@ -975,16 +975,20 @@ public sealed class MsxViewModelTests
 
         debugger.IsDebuggerOpen = true;
         Assert.True(vm.ShowDebugger);
-        Assert.Equal("$0008", vm.Debugger.BreakpointsSummary);
 
         debugger.ClearBreakpoints();
         Assert.Empty(debugger.GetBreakpoints());
-        Assert.Equal("—", vm.Debugger.BreakpointsSummary);
 
         if (!session.HasValidRoms)
         {
             return;
         }
+
+        // The monitor fills its breakpoint summary on a refresh, which needs the machine built.
+        Assert.Equal("—", vm.Debugger.BreakpointsSummary);
+        Assert.True(debugger.ToggleBreakpoint(0x0008));
+        Assert.Equal("$0008", vm.Debugger.BreakpointsSummary);
+        debugger.ClearBreakpoints();
 
         IReadOnlyList<CpuRegisterSnapshot> regs = debugger.ReadRegisters();
         Assert.Equal(17, regs.Count);
@@ -1011,7 +1015,8 @@ public sealed class MsxViewModelTests
         Assert.NotEqual(0x0000, secondPc);
 
         vm.Debugger.Refresh();
-        Assert.Contains($"PC:${secondPc:X4}", vm.Debugger.RegistersSummary, StringComparison.Ordinal);
+        RegisterCellViewModel pcCell = vm.Debugger.Groups.SelectMany(static g => g.Cells).Single(static c => c.Name == "PC");
+        Assert.Equal($"${secondPc:X4}", pcCell.Text);
         Assert.False(string.IsNullOrWhiteSpace(vm.Debugger.DisassemblyText));
         Assert.Contains("$C000:", vm.Debugger.MemoryHexDump, StringComparison.Ordinal);
 

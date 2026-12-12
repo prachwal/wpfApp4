@@ -1384,7 +1384,11 @@ public sealed class ZxSpectrumViewModelTests
         debugger.IsDebuggerOpen = true;
         Assert.True(vm.ShowDebugger);
         vm.Debugger.Refresh();
-        Assert.Contains("PC:$", vm.Debugger.RegistersSummary, StringComparison.Ordinal);
+        CpuRegisterSnapshot shownPc = debugger.ReadRegisters().Single(static r => r.Name == "PC");
+        List<RegisterCellViewModel> cells = [.. vm.Debugger.Groups.SelectMany(static g => g.Cells)];
+        Assert.Equal($"${shownPc.Value:X4}", cells.Single(static c => c.Name == "PC").Text);
+        Assert.Contains(cells, static c => c.Name == "AF'");
+        Assert.Equal(8, vm.Debugger.Flags.Count);
         Assert.Contains("$4000:", vm.Debugger.MemoryHexDump, StringComparison.Ordinal);
         Assert.False(string.IsNullOrWhiteSpace(vm.Debugger.DisassemblyText));
 

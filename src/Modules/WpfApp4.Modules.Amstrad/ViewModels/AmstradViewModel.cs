@@ -88,19 +88,15 @@ public sealed partial class AmstradViewModel :
         AvailableProfileIds = AvailableModels.Select(m => m.Key).ToArray();
         AvailableSpeedModes = [SpeedRealtime, SpeedUnlimited];
         Controller = new AmstradControllerViewModel(_session, _userSettingsService, _localizationService, gamepadInputService);
-        Debugger = new Z80DebuggerViewModel(
-            title: _localizationService.Format("Debugger_Z80TitleFormat", "Amstrad CPC"),
+        Debugger = CreateCpuMonitor(
+            title: DebuggerTitle(),
             localizationService: _localizationService,
-            isAvailable: () => IsPoweredOn && _session.EnsureInitialized(),
-            readRegisters: ReadRegisters,
-            readMemory: ReadMemory,
-            disassembleAt: DisassembleAt,
+            defaultMemoryAddressHex: "C000",
             stepInstruction: StepInstruction,
             stepFrame: StepSingleFrameFromDebugger,
-            toggleBreakpoint: ToggleBreakpoint,
-            clearBreakpoints: ClearBreakpoints,
-            getBreakpoints: GetBreakpoints,
-            defaultMemoryAddressHex: "C000");
+            isAvailable: () => IsPoweredOn && _session.EnsureInitialized(),
+            isRunning: () => IsRunning,
+            toggleRunPause: () => ToggleRunPauseCommand.Execute(null));
 
         _isSyncing = true;
         try
@@ -167,7 +163,7 @@ public sealed partial class AmstradViewModel :
 
     public AmstradControllerViewModel Controller { get; }
 
-    public Z80DebuggerViewModel Debugger { get; }
+    public CpuMonitorViewModel Debugger { get; }
 
     public bool HasFloppyDrive => SelectedModel.HasFloppy;
 
@@ -854,9 +850,11 @@ public sealed partial class AmstradViewModel :
     private void OnLanguageChanged(object? sender, CultureInfo e)
     {
         OnPropertyChanged(nameof(Title));
-        Debugger.Title = _localizationService.Format("Debugger_Z80TitleFormat", "Amstrad CPC");
+        Debugger.Title = DebuggerTitle();
         RefreshPeripheralState();
     }
+
+    private string DebuggerTitle() => _localizationService.Format("Debugger_Z80TitleFormat", "Amstrad CPC");
 
     protected override void OnDisposing()
     {

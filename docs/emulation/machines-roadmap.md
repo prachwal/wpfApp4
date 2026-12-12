@@ -194,7 +194,7 @@ public interface IEmulatorProfileSelector
 
 ### Faza 3 — Wspólny Debugger Z80 dla CPC, MSX1 i ZX Spectrum
 1. **Disassembler Z80 (`DisassemblerZ80`)** w `WpfApp4.Emu.Cpu.Z80` (pełne prefixy `CB`, `DD`, `ED`, `FD`, `DDCB`, `FDCB`).
-2. **Wspólny `Z80DebuggerViewModel` + `Z80DebuggerPanel`** (UserControl w `WpfApp4.Abstractions` lub dedykowanym projekcie UI):
+2. **Wspólny monitor CPU** — zrobione jako `CpuMonitorViewModel` + `CpuMonitorPanel` (`WpfApp4.Abstractions`), sterowany definicją `CpuMonitorDefinition` z `Z80Monitor.Instance` / `Mos6502Monitor.Instance` (rejestry, flagi, adres), a nie osobnym view modelem per CPU:
    - rejestry główne (`AF`, `BC`, `DE`, `HL`, `AF'`, `BC'`, `DE'`, `HL'`, `IX`, `IY`, `SP`, `PC`, `I`, `R`, `IFF1/2`, `IM`),
    - podgląd pamięci (hex + ASCII),
    - lista breakpointów + `Step` (pojedyncza instrukcja) + `Break/Continue`.

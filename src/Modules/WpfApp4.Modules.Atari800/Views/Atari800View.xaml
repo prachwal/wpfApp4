@@ -2,6 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:behaviors="clr-namespace:WpfApp4.Modules.Atari800.Behaviors"
+             xmlns:controls="clr-namespace:WpfApp4.Controls;assembly=WpfApp4.Abstractions"
              xmlns:shared="clr-namespace:WpfApp4.Views;assembly=WpfApp4.Abstractions">
   <UserControl.Resources>
     <BooleanToVisibilityConverter x:Key="BoolToVis" />
@@ -182,6 +183,13 @@
                         Padding="8,3"
                         FontSize="11"
                         VerticalAlignment="Center" />
+          <ToggleButton AutomationProperties.AutomationId="AtariWorkbenchToggleButton"
+                        Content="{Binding Loc[Monitor_Workbench]}"
+                        IsChecked="{Binding ShowWorkbench, Mode=TwoWay}"
+                        Padding="8,3"
+                        FontSize="11"
+                        VerticalAlignment="Center"
+                        Margin="8,0,0,0" />
         </WrapPanel>
       </StackPanel>
     </Grid>
@@ -194,8 +202,9 @@
         <ColumnDefinition Width="*" MinWidth="340" MaxWidth="440" />
       </Grid.ColumnDefinitions>
 
-      <!-- Left: Atari CRT Bezel + Atari BASIC Input Bar -->
+      <!-- Left: Atari CRT Bezel + Atari BASIC Input Bar; the CPU workbench takes its place -->
       <Grid Grid.Column="0">
+        <Grid Visibility="{Binding IsScreenVisible, Converter={StaticResource BoolToVis}}">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto" />
           <RowDefinition Height="*" />
@@ -309,83 +318,23 @@
                     Padding="12,5" />
           </Grid>
         </Border>
+        </Grid>
+
+        <!-- CPU workbench: the monitor shown in place of the screen -->
+        <Grid Visibility="{Binding ShowWorkbench, Converter={StaticResource BoolToVis}}">
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <controls:CpuMonitorPanel DataContext="{Binding Debugger}" />
+          </ScrollViewer>
+        </Grid>
       </Grid>
 
-      <!-- Right: Collapsible 6502 Debugger, Console Keys, SIO D1:, Cartridge Slot, Joystick -->
+      <!-- Right: Collapsible 6502 Monitor, Console Keys, SIO D1:, Cartridge Slot, Joystick -->
       <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
         <StackPanel>
           <shared:PrinterCard DataContext="{Binding PrinterPanel}" />
-          <!-- Collapsible MOS 6502 CPU & Memory Debugger -->
-          <Border AutomationProperties.AutomationId="AtariDebuggerPanel"
-                  Visibility="{Binding ShowDebugger, Converter={StaticResource BoolToVis}}"
-                  Style="{DynamicResource FluentCardBorderStyle}"
-                  Padding="12"
-                  Margin="0,0,0,12">
-            <StackPanel DataContext="{Binding Debugger}">
-              <Grid Margin="0,0,0,6">
-                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" />
-                <WrapPanel HorizontalAlignment="Right">
-                  <Button AutomationProperties.AutomationId="AtariDebuggerStepInstButton"
-                          Content="{Binding Loc[Debugger_Step]}"
-                          Command="{Binding StepInstructionCommand}"
-                          Padding="7,2"
-                          FontSize="11"
-                          Margin="0,0,4,0" />
-                  <Button Content="{Binding Loc[Debugger_Frame]}"
-                          Command="{Binding StepFrameCommand}"
-                          Padding="7,2"
-                          FontSize="11"
-                          Margin="0,0,4,0" />
-                  <Button Content="↻"
-                          Command="{Binding RefreshInspectorCommand}"
-                          Padding="7,2"
-                          FontSize="11" />
-                </WrapPanel>
-              </Grid>
-              <Border Padding="6,4" CornerRadius="4" Margin="0,0,0,6"
-                      Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}">
-                <TextBlock Text="{Binding RegistersSummary}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" />
-              </Border>
-              <Grid Margin="0,0,0,6">
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="Auto" />
-                  <ColumnDefinition Width="68" />
-                  <ColumnDefinition Width="Auto" />
-                  <ColumnDefinition Width="Auto" />
-                  <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="BP $" FontFamily="Consolas" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0" />
-                <TextBox Grid.Column="1" Text="{Binding BreakpointAddressHex, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas" FontSize="11" Margin="0,0,4,0" />
-                <Button Grid.Column="2" Content="+/-" Command="{Binding ToggleBreakpointCommand}" Padding="6,2" FontSize="11" Margin="0,0,4,0" />
-                <Button Grid.Column="3" Content="{Binding Loc[Debugger_Clear]}" Command="{Binding ClearBreakpointsCommand}" Padding="6,2" FontSize="11" Margin="0,0,6,0" />
-                <TextBlock Grid.Column="4" Text="{Binding BreakpointsSummary}" FontFamily="Consolas" FontSize="10" Opacity="0.75" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-              </Grid>
-              <TextBox Text="{Binding DisassemblyText, Mode=OneWay}"
-                       IsReadOnly="True"
-                       FontFamily="Consolas"
-                       FontSize="11"
-                       Height="140"
-                       VerticalScrollBarVisibility="Auto"
-                       Margin="0,0,0,6" />
-              <Grid Margin="0,0,0,4">
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="Auto" />
-                  <ColumnDefinition Width="72" />
-                  <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="RAM $" FontFamily="Consolas" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0" />
-                <TextBox Grid.Column="1" Text="{Binding MemoryAddressHex, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas" FontSize="11" Margin="0,0,4,0" />
-                <Button Grid.Column="2" Content="{Binding Loc[Debugger_Go]}" Command="{Binding RefreshInspectorCommand}" Padding="8,2" FontSize="11" />
-              </Grid>
-              <TextBox Text="{Binding MemoryHexDump, Mode=OneWay}"
-                       IsReadOnly="True"
-                       FontFamily="Consolas"
-                       FontSize="10"
-                       Height="110"
-                       VerticalScrollBarVisibility="Auto"
-                       HorizontalScrollBarVisibility="Auto" />
-            </StackPanel>
-          </Border>
+          <!-- Collapsible MOS 6502 CPU & Memory Monitor -->
+          <controls:CpuMonitorPanel DataContext="{Binding Debugger}"
+                                    Visibility="{Binding IsInlineDebuggerVisible, Converter={StaticResource BoolToVis}}" />
 
           <!-- Atari Console Keys Card (START / SELECT / OPTION / RESET) -->
           <Border Style="{DynamicResource FluentCardBorderStyle}"

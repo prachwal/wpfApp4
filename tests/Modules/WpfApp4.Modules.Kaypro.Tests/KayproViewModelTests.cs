@@ -391,7 +391,10 @@ public sealed class KayproViewModelTests
         debugger.IsDebuggerOpen = true;
         Assert.True(vm.ShowDebugger);
         vm.Debugger.Refresh();
-        Assert.Contains("PC:$", vm.Debugger.RegistersSummary, StringComparison.Ordinal);
+        CpuRegisterSnapshot shownPc = debugger.ReadRegisters().Single(static r => r.Name == "PC");
+        Assert.Equal(
+            $"${shownPc.Value:X4}",
+            vm.Debugger.Groups.SelectMany(static g => g.Cells).Single(static c => c.Name == "PC").Text);
         Assert.Contains("$3000:", vm.Debugger.MemoryHexDump, StringComparison.Ordinal);
     }
 

@@ -80,19 +80,15 @@ public sealed partial class ZxSpectrumViewModel :
         AvailableProfileIds = [.. AvailableModels.Select(m => m.Id)];
         AvailablePhosphorModes = Enum.GetValues<MonitorPhosphorMode>();
         Controller = new ZxControllerViewModel(_session, _userSettingsService, _localizationService, gamepadInputService);
-        Debugger = new Z80DebuggerViewModel(
-            title: "ZX Spectrum · Z80 Debugger",
+        Debugger = CreateCpuMonitor(
+            title: "ZX Spectrum · Z80 Monitor",
             localizationService: _localizationService,
-            isAvailable: () => IsPoweredOn && _session.EnsureInitialized(),
-            readRegisters: ReadRegisters,
-            readMemory: ReadMemory,
-            disassembleAt: DisassembleAt,
+            defaultMemoryAddressHex: "4000",
             stepInstruction: StepInstruction,
             stepFrame: StepSingleFrameFromDebugger,
-            toggleBreakpoint: ToggleBreakpoint,
-            clearBreakpoints: ClearBreakpoints,
-            getBreakpoints: GetBreakpoints,
-            defaultMemoryAddressHex: "4000");
+            isAvailable: () => IsPoweredOn && _session.EnsureInitialized(),
+            isRunning: () => IsRunning,
+            toggleRunPause: () => ToggleRunPauseCommand.Execute(null));
 
         if (_userSettingsService.Current.MachineProfiles.TryGetValue(KempstonSettingKey, out string? savedKempston)
             && string.Equals(savedKempston, KempstonDetached, StringComparison.OrdinalIgnoreCase))
@@ -162,7 +158,7 @@ public sealed partial class ZxSpectrumViewModel :
 
     public ZxControllerViewModel Controller { get; }
 
-    public Z80DebuggerViewModel Debugger { get; }
+    public CpuMonitorViewModel Debugger { get; }
 
     public PrintoutPreviewViewModel Printout { get; }
 
