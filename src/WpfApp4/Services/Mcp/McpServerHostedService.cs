@@ -562,23 +562,23 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 ["type"] = "object",
                 ["properties"] = new JsonObject
                 {
-                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502', 'apple1', 'cpm', 'trs80', 'pc' (IBM PC/XT), 'vic20', 'plus4', 'pet', 'gameboy'). A second copy on the start page is 'vic20-2' or 'gameboy-2' and so on (see 'machines' in app_get_state); an action on a type that is not on the start page adds it, a read-only one (status, screenshot, serial_read, debug_inspect, debug_read_memory) is refused. Defaults to the active emulator view." },
+                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502', 'apple1', 'cpm', 'trs80', 'pc' (IBM PC/XT), 'vic20', 'plus4', 'pet', 'gameboy', 'nes'). A second copy on the start page is 'vic20-2', 'gameboy-2', 'nes-2' and so on (see 'machines' in app_get_state); an action on a type that is not on the start page adds it, a read-only one (status, screenshot, serial_read, debug_inspect, debug_read_memory) is refused. Defaults to the active emulator view." },
                     ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "disk_insert", "disk_eject", "disk_save", "tape_load", "tape_play", "tape_record", "tape_stop", "tape_rewind", "tape_eject", "cartridge_insert", "cartridge_eject", "microdrive_insert", "microdrive_eject", "microdrive_new", "microdrive_save", "microdrive_protect", "harddisk_insert", "harddisk_eject", "cdrom_insert", "cdrom_eject", "program_load") },
                     ["loadAddress"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 65535, ["description"] = "program_load: RAM address for the raw program (console6502: below $8000; cpm: a .COM file at 256)." },
                     ["startAddress"] = new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 65535, ["description"] = "program_load: start address; defaults to loadAddress." },
                     ["writeProtected"] = new JsonObject { ["type"] = "boolean", ["description"] = "microdrive_protect: set or clear the cartridge write protection. harddisk_insert: true opens the IBM PC hard disk read-only (default: writable)." },
-                    ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Absolute path to a disk (.dsk/.trd/.d64/.atr; Amiga: an .adf image of exactly 901120 bytes, DF0 or DF1 by driveIndex; cpm: a folder; IBM PC: a floppy image .img/.ima/.dsk/.raw of 160 KB to 1.44 MB (format from the file size), or a raw hard disk image for harddisk_insert; Generic PC 386: a CD image for cdrom_insert, .iso or a raw MODE1/2352 .bin, read only so the same file may be in several machines), tape (.cdt/.tap/.t64), cartridge (.crt/.rom/.car; Game Boy DMG: .gb/.gbc) or Microdrive (.mdr) image." },
+                    ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = "Absolute path to a disk (.dsk/.trd/.d64/.atr; Amiga: an .adf image of exactly 901120 bytes, DF0 or DF1 by driveIndex; cpm: a folder; IBM PC: a floppy image .img/.ima/.dsk/.raw of 160 KB to 1.44 MB (format from the file size), or a raw hard disk image for harddisk_insert; Generic PC 386: a CD image for cdrom_insert, .iso or a raw MODE1/2352 .bin, read only so the same file may be in several machines), tape (.cdt/.tap/.t64), cartridge (.crt/.rom/.car; Game Boy DMG: .gb/.gbc; NES: .nes) or Microdrive (.mdr) image." },
                     ["driveIndex"] = new JsonObject { ["type"] = "integer", ["default"] = 0, ["description"] = "Drive number. trs80: 0-3 (fit it first with set_expansion). IBM PC: 0 = A:, 1 = B: for disk_insert and disk_eject. Amiga: 0 = DF0, 1 = DF1 for disk_insert, disk_eject and disk_save (disk_save writes the unsaved changes of that drive back to its .adf). Macintosh: 0 = internal drive, 1 = external drive (same three actions; a raw image of only zero bytes is a blank, unformatted disk the System offers to initialize)." }
                 },
                 ["required"] = new JsonArray("action")
             }),
-            BuildToolSchema("emulator_control", "Control power, execution, reset, profile, speed, display options, joystick, save states, PNG/WAV capture, text input and the CPU debugger (including memory reads) on an active or named emulator. The response also reports, read only, the network card of the Generic PC 386 ('network': NE2000 port, IRQ, MAC, backend net-none or, only while the user has ticked the consent box in the panel, net-hub or net-slirp; requestedBackend; consent; allowLocalTargets and allowPrivateTargets from the settings file; frame counters; host: SLIRP connections, bytes and refusals by reason). The consent and the exceptions are never set from MCP.", new JsonObject
+            BuildToolSchema("emulator_control", "Control power, execution, reset, profile, speed, display options, joystick, save states, PNG/WAV capture, text input and the CPU debugger (including memory reads) on an active or named emulator. NES also supports named pad buttons and read-only PPU state, palette, OAM, nametable and pattern memory captures (byte arrays encoded as base64). The response also reports, read only, the network card of the Generic PC 386 ('network': NE2000 port, IRQ, MAC, backend net-none or, only while the user has ticked the consent box in the panel, net-hub or net-slirp; requestedBackend; consent; allowLocalTargets and allowPrivateTargets from the settings file; frame counters; host: SLIRP connections, bytes and refusals by reason). The consent and the exceptions are never set from MCP.", new JsonObject
             {
                 ["type"] = "object",
                 ["properties"] = new JsonObject
                 {
-                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502', 'apple1', 'cpm', 'trs80', 'pc' (IBM PC/XT), 'vic20', 'plus4', 'pet', 'gameboy'). A second copy on the start page is 'vic20-2' or 'gameboy-2' and so on (see 'machines' in app_get_state); an action on a type that is not on the start page adds it, a read-only one (status, screenshot, serial_read, debug_inspect, debug_read_memory) is refused. Defaults to the active emulator view." },
-                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "power_on", "power_off", "start", "stop", "send_text", "reset", "screenshot", "wav_start", "wav_stop", "select_profile", "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close", "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect", "debug_read_memory", "set_display", "set_speed", "set_joystick", "set_expansion", "serial_attach", "serial_send", "serial_read", "serial_clear", "serial_configure", "serial_interface", "set_cia_revision", "printer_save", "printer_clear", "printer_file_attach", "printer_file_detach", "set_video_connection", "set_mouse", "set_light_pen", "get_pointer", "move_pointer", "onscreen_keyboard") },
+                    ["machineId"] = new JsonObject { ["type"] = "string", ["description"] = "Optional emulator ID ('c64', 'amstrad', 'msx', 'zxspectrum', 'kaypro', 'atari800', 'console6502', 'apple1', 'cpm', 'trs80', 'pc' (IBM PC/XT), 'vic20', 'plus4', 'pet', 'gameboy', 'nes'). A second copy on the start page is 'vic20-2', 'gameboy-2', 'nes-2' and so on (see 'machines' in app_get_state); an action on a type that is not on the start page adds it, a read-only one (status, screenshot, serial_read, debug_inspect, debug_read_memory, nes_ppu_state, nes_ppu_palette, nes_ppu_oam, nes_ppu_nametables, nes_ppu_patterns) is refused. Defaults to the active emulator view." },
+                    ["action"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("status", "power_on", "power_off", "start", "stop", "send_text", "reset", "screenshot", "wav_start", "wav_stop", "select_profile", "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close", "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect", "debug_read_memory", "set_display", "set_speed", "set_joystick", "nes_set_buttons", "nes_ppu_state", "nes_ppu_palette", "nes_ppu_oam", "nes_ppu_nametables", "nes_ppu_patterns", "set_expansion", "serial_attach", "serial_send", "serial_read", "serial_clear", "serial_configure", "serial_interface", "set_cia_revision", "printer_save", "printer_clear", "printer_file_attach", "printer_file_detach", "set_video_connection", "set_mouse", "set_light_pen", "get_pointer", "move_pointer", "onscreen_keyboard") },
                     ["text"] = new JsonObject { ["type"] = "string", ["description"] = "Text/command to type into the emulator (e.g. '|CPM\\r' or 'DIR\\r'). c64, amstrad, msx and kaypro queue at most 256 characters: a longer text, or one that does not fit what is still waiting, is refused whole (success false). apple1: also pastes whole listings; '\\f' presses CLEAR SCREEN. trs80: '\\f' is the CLEAR key, '\\u001b' BREAK. vic20 and plus4: '\\f' is CLR, '\\u001b' RUN/STOP, arrow characters move the cursor; keys without a character in braces: {F1}..{F8}, {HELP}, {HOME}, {CLR}, {DEL}, {INST}, {UP}, {DOWN}, {LEFT}, {RIGHT}, {CTRL+x}, {CBM+x}. pet: the same '\\f', '\\u001b' and arrows, {HOME}, {CLR}, {DEL}, {INST}; it has no CTRL or C=, so a text with those is refused. Profile superpet-6809 starts the Waterloo menu (type a language name, e.g. 'basic\\r', with its language disk inserted); its screenText is ASCII. In Waterloo capital letters are typed with Shift for you; in microAPL send APL symbols as Unicode (e.g. '+/\u2373 4'), screenText shows them the same way." },
                     ["filePath"] = new JsonObject { ["type"] = "string", ["description"] = $"Target file path for screenshot (.png), wav_start (.wav), or save_state/load_state; printer_file_attach (Kaypro): the host file the printer appends to, created if missing; printer_save: the base name, pages are written next to it as name-0001.png, name-0002.png... ({PrinterSaveMachineIds} with a printer attached; kaypro always has its Centronics printer rendered as an Epson FX-80)" },
                     ["profileId"] = new JsonObject { ["type"] = "string", ["description"] = "Model or ROM profile ID for select_profile. IBM PC: 'pc5150-<card>' or 'pc5160-<card>', where card is cga, mda, hercules, ega or vga; or 'pc5170-ega' / 'pc5170-vga' for the IBM PC/AT 5170, or 'pc386-vga' for the Generic PC 386 (80386, Bochs legacy BIOS from roms/ibm-pc-386/) (changing it loads that configuration and starts the machine again; the old 'ibm-pc-*' ids are gone). VGA needs roms/ibm-vga/vgabios-lgpl-8086.bin." },
@@ -622,8 +622,10 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     ["lightPenPressed"] = new JsonObject { ["type"] = "boolean", ["description"] = "set_light_pen: the pen's button; the pen latches its position while the button is down." },
                     ["keyId"] = new JsonObject { ["type"] = "string", ["description"] = "onscreen_keyboard: a key of the C64 on-screen keyboard, e.g. 'A', 'D1', 'RETURN', 'RUN_STOP', 'F2', 'SHIFT' (a latch: each press toggles it). The key is held for the real hold time. Unknown ids are refused." },
                     ["visible"] = new JsonObject { ["type"] = "boolean", ["description"] = "onscreen_keyboard: show (true) or hide (false) the on-screen keyboard panel; the response carries onScreenKeyboard with the state." },
-                    ["port"] = new JsonObject { ["type"] = "integer", ["default"] = 1, ["description"] = "set_joystick port; see joystickPorts in the response." },
+                    ["port"] = new JsonObject { ["type"] = "integer", ["default"] = 1, ["description"] = "set_joystick port; for nes_set_buttons, NES pad port 1 or 2." },
                     ["buttons"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("up", "down", "left", "right", "fire") }, ["description"] = "set_joystick: held buttons, kept until the next call; [] releases." },
+                    ["nesButtons"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("A", "B", "Select", "Start", "Up", "Down", "Left", "Right") }, ["description"] = "nes_set_buttons: complete state of a NES pad; [] releases every button. Buttons stay held until the next call." },
+                    ["nesPpuData"] = new JsonObject { ["type"] = "string", ["description"] = "Base64 byte array returned by nes_ppu_palette (32 bytes), nes_ppu_oam (256 bytes), nes_ppu_nametables (4096 bytes) or nes_ppu_patterns (8192 bytes)." },
                     ["count"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = 64, ["default"] = 10, ["description"] = "Number of disassembly lines for debug_* actions." }
                 },
                 ["required"] = new JsonArray("action")
@@ -807,6 +809,9 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
         int countArg = Math.Clamp(GetOptionalInt(args, "count") ?? 10, 1, 64);
         object? memory = null;
         IReadOnlyList<string>? printoutFiles = null;
+        IEmulatorNesController? nesController = controller as IEmulatorNesController;
+        EmulatorNesPpuState? nesPpuState = null;
+        byte[]? nesPpuData = null;
 
         bool ok = action.ToLowerInvariant() switch
         {
@@ -856,6 +861,12 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             "set_video_connection" => ApplyVideoConnection(controller, GetOptionalString(args, "videoConnection")),
             "set_speed" => ApplySpeed(controller, GetOptionalString(args, "speed")),
             "set_joystick" => ApplyJoystick(controller, args),
+            "nes_set_buttons" => ApplyNesButtons(controller, args),
+            "nes_ppu_state" => (nesPpuState = Require<IEmulatorNesController>(controller).ReadPpuState()) is not null,
+            "nes_ppu_palette" => (nesPpuData = Require<IEmulatorNesController>(controller).CapturePpuPalette()) is not null,
+            "nes_ppu_oam" => (nesPpuData = Require<IEmulatorNesController>(controller).CapturePpuOam()) is not null,
+            "nes_ppu_nametables" => (nesPpuData = Require<IEmulatorNesController>(controller).CapturePpuNametables()) is not null,
+            "nes_ppu_patterns" => (nesPpuData = Require<IEmulatorNesController>(controller).CapturePpuPatterns()) is not null,
             "serial_attach" => RequireSerial(controller).AttachSerialDevice(GetOptionalString(args, "peripheralId")),
             "serial_send" => !string.IsNullOrEmpty(text)
                 ? RequireSerial(controller).SendSerial(text)
@@ -927,6 +938,8 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                 },
             speed = controller is IEmulatorSpeedController speedState ? (speedState.IsUnlimitedSpeed ? "unlimited" : "realtime") : null,
             joystickPorts = (controller as IEmulatorJoystickController)?.JoystickPorts,
+            nesPpuState = nesPpuState ?? nesController?.ReadPpuState(),
+            nesPpuData,
             serial = DescribeSerial(controller),
             ciaRevision = (controller as IEmulatorCiaRevision) is { } cia ? new { selected = cia.SelectedCiaRevisionId, available = cia.CiaRevisionIds } : null,
             // Read-only: the user ticks the consent box in the machine's panel; no MCP action sets it.
@@ -1267,6 +1280,31 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             : throw new ArgumentException($"Unknown joystick button '{unknown}'.");
     }
 
+    private bool ApplyNesButtons(IEmulatorRuntimeController controller, JsonObject args)
+    {
+        if (!_appOptions.Value.McpServer.AllowInputSimulation)
+        {
+            throw new InvalidOperationException("Input simulation is disabled in App:McpServer:AllowInputSimulation.");
+        }
+
+        if (args["nesButtons"] is not JsonArray buttons)
+        {
+            throw new ArgumentException("Parameter 'nesButtons' (array, [] to release) is required for nes_set_buttons.");
+        }
+
+        string[] names = [.. buttons.Select(button => button?.GetValue<string>()
+            ?? throw new ArgumentException("Each NES button must be a string."))];
+        string? unknown = names.FirstOrDefault(name => !new[] { "A", "B", "Select", "Start", "Up", "Down", "Left", "Right" }
+            .Contains(name, StringComparer.OrdinalIgnoreCase));
+        if (unknown is not null)
+        {
+            throw new ArgumentException($"Unknown NES button '{unknown}'.");
+        }
+
+        int port = GetOptionalInt(args, "port") ?? 1;
+        return Require<IEmulatorNesController>(controller).SetButtons(port, names);
+    }
+
     private static bool ClearPrintout(IEmulatorPrinterController printer)
     {
         printer.ClearPrintout();
@@ -1330,7 +1368,8 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
 
     // Looking at a machine must not change the start page.
     private static bool IsReadOnlyAction(string action) =>
-        action.ToLowerInvariant() is "status" or "screenshot" or "serial_read" or "debug_inspect" or "debug_read_memory";
+        action.ToLowerInvariant() is "status" or "screenshot" or "serial_read" or "debug_inspect" or "debug_read_memory"
+            or "nes_ppu_state" or "nes_ppu_palette" or "nes_ppu_oam" or "nes_ppu_nametables" or "nes_ppu_patterns";
 
     private IEmulatorRuntimeController ResolveEmulatorController(JsonObject args, bool mayAdd)
     {

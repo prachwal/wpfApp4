@@ -3098,6 +3098,20 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="GameBoy_CartridgeBrowseTitle" xml:space="preserve"><value>Insert Game Boy ROM</value></data>
   <data name="GameBoy_CartridgeFilter" xml:space="preserve"><value>Game Boy ROM (*.gb;*.gbc)|*.gb;*.gbc|All files (*.*)|*.*</value></data>
   <data name="GameBoy_Limitations" xml:space="preserve"><value>DMG mode only. PPU transfer timing is approximate; CGB mode is not implemented.</value></data>
+  <data name="Nav_Nes" xml:space="preserve"><value>Nintendo Entertainment System</value></data>
+  <data name="Nes_ProfileNtsc" xml:space="preserve"><value>NES NTSC</value></data>
+  <data name="Nes_ProfilePal" xml:space="preserve"><value>NES PAL</value></data>
+  <data name="Nes_InputLabel" xml:space="preserve"><value>Arrows; Z/X = A/B; Enter = Start; Shift = Select</value></data>
+  <data name="Nes_NoCartridge" xml:space="preserve"><value>No cartridge inserted</value></data>
+  <data name="Nes_CartridgeBrowseTitle" xml:space="preserve"><value>Insert NES cartridge image</value></data>
+  <data name="Nes_CartridgeFilter" xml:space="preserve"><value>NES cartridge (*.nes)|*.nes|All files (*.*)|*.*</value></data>
+  <data name="Nes_CartridgeHeader" xml:space="preserve"><value>Cartridge</value></data>
+  <data name="Nes_InsertCartridge" xml:space="preserve"><value>Insert cartridge…</value></data>
+  <data name="Nes_EjectCartridge" xml:space="preserve"><value>Eject</value></data>
+  <data name="Nes_CartridgeError" xml:space="preserve"><value>Unable to load NES cartridge: {0}</value></data>
+  <data name="Nes_BatteryError" xml:space="preserve"><value>Unable to save NES cartridge memory: {0}</value></data>
+  <data name="Nes_InvalidState" xml:space="preserve"><value>Invalid or incompatible NES save state.</value></data>
+  <data name="Nes_BatteryConflict" xml:space="preserve"><value>The save changed outside the application. Data was written to: {0}</value></data>
   <data name="Nav_AppleLisa" xml:space="preserve"><value>Apple Lisa</value></data>
   <data name="AppleLisa_InputLabel" xml:space="preserve"><value>Keyboard input is not implemented.</value></data>
   <data name="AppleLisa_FirmwareHeader" xml:space="preserve"><value>Local firmware</value></data>

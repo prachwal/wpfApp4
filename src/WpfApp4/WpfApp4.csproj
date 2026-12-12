@@ -73,6 +73,7 @@
       <_AtariStDeps Include="..\Modules\WpfApp4.Modules.AtariSt\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_MegaDriveDeps Include="..\Modules\WpfApp4.Modules.MegaDrive\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_GameBoyDeps Include="..\Modules\WpfApp4.Modules.GameBoy\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
+      <_NesDeps Include="..\Modules\WpfApp4.Modules.Nes\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_SinclairQlDeps Include="..\Modules\WpfApp4.Modules.SinclairQl\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_MacintoshDeps Include="..\Modules\WpfApp4.Modules.Macintosh\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_AppleLisaDeps Include="..\Modules\WpfApp4.Modules.AppleLisa\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
@@ -120,6 +121,9 @@
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_GameBoyDeps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.GameBoy\"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_NesDeps)"
+          DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Nes\"
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_SinclairQlDeps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.SinclairQl\"
@@ -214,6 +218,10 @@
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
     <Copy SourceFiles="@(_GameBoyDeps)"
           DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.GameBoy\"
+          SkipUnchangedFiles="true"
+          Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
+    <Copy SourceFiles="@(_NesDeps)"
+          DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.Nes\"
           SkipUnchangedFiles="true"
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
     <Copy SourceFiles="@(_SinclairQlDeps)"

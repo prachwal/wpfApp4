@@ -234,6 +234,7 @@ public sealed partial class StateMachineCpuCore
     private CpuState _state;
 
     private Phase _phase;
+    private bool _rdyStalledInstruction;
     private CpuOpcode _entry;
     private byte _lo;
     private byte _hi;
@@ -266,6 +267,7 @@ public sealed partial class StateMachineCpuCore
     private bool _nmiNow;
     private bool _nmiH1;
     private bool _nmiH2;
+    private readonly bool _nmiPollsEarly;
 
     // Etap H: WAI czeka na IRQ (Pending=1 do nadejścia), STP zatrzymuje rdzeń (jak JAM, ale jawnie).
     private bool _waiting;
@@ -291,6 +293,7 @@ public sealed partial class StateMachineCpuCore
         _decimalExtraCycle = variant.DecimalExtraCycle;
         _decimalNzFromResult = variant.DecimalNzFromResult;
         _decimalMode = variant.HasDecimalMode;
+        _nmiPollsEarly = variant.NmiPollsEarly;
         _table = new CpuOpcode?[256];
 
         foreach (CpuOpcode entry in variant.Opcodes)
@@ -354,14 +357,13 @@ public sealed partial class StateMachineCpuCore
         _stopped = false;
     }
 
-    // perf-reviewed 2026-12-10: interrupt poll history is six bool moves per cycle, no allocation, no branch except the
-    // first-cycle seed; measured Step of 5M instructions 268.8 -> 260.7 ms and C64 5.89 -> 5.75 ms/frame (Release, best of 6, within noise).
+    // perf-reviewed 2026-12-12: normal-cycle IRQ/NMI sampling remains inline; stalled-cycle sampling is only in Stall().
+    // Release, 5M Step instructions: 302.8 ms before, best of 3 after 278.8 ms. No allocation was added per normal cycle.
     internal void Tick()
     {
         _cycles++;
 
-        // NMI jest wrażliwe na zbocze: detektor próbkuje linię w każdej fazie φ2 i utrzymuje
-        // sygnał do obsłużenia (docs/cpu/interrupts-and-reset.md). Latch działa też przy JAM.
+        // Keep this sample inline: Tick is the CPU's hot path.
         if (NmiLevel && !_previousNmiLevel)
         {
             LatchNmiEdge();
@@ -378,8 +380,6 @@ public sealed partial class StateMachineCpuCore
 
         if (_cycles == 1)
         {
-            // First cycle after Reset: a line that is already active has been so through the reset sequence, so the poll
-            // history is steady rather than empty.
             _irqH1 = _irqH2 = _irqNow;
             _nmiH1 = _nmiH2 = _nmiNow;
         }
@@ -405,6 +405,33 @@ public sealed partial class StateMachineCpuCore
         Execute();
     }
 
+    private void SampleInterruptLines()
+    {
+        // NMI jest wrażliwe na zbocze: detektor próbkuje linię w każdej fazie φ2 i utrzymuje
+        // sygnał do obsłużenia (docs/cpu/interrupts-and-reset.md). Latch działa też przy JAM.
+        if (NmiLevel && !_previousNmiLevel)
+        {
+            LatchNmiEdge();
+        }
+
+        _previousNmiLevel = NmiLevel;
+
+        _irqH2 = _irqH1;
+        _irqH1 = _irqNow;
+        _irqNow = IrqLevel;
+        _nmiH2 = _nmiH1;
+        _nmiH1 = _nmiNow;
+        _nmiNow = _nmiPending;
+
+        if (_cycles == 1)
+        {
+            // First cycle after Reset: a line that is already active has been so through the reset sequence, so the poll
+            // history is steady rather than empty.
+            _irqH1 = _irqH2 = _irqNow;
+            _nmiH1 = _nmiH2 = _nmiNow;
+        }
+    }
+
     internal int StepInstruction()
     {
         var cyclesBefore = _cycles;
@@ -419,7 +446,16 @@ public sealed partial class StateMachineCpuCore
 
     internal void Stall()
     {
+        if (_phase != Phase.Fetch)
+            _rdyStalledInstruction = true;
         _cycles++;
+        SampleInterruptLines();
+    }
+
+    internal void NotifyRdyStall()
+    {
+        if (_phase != Phase.Fetch)
+            _rdyStalledInstruction = true;
     }
 
     // Zatrzask zbocza i jego historia próbek schodzą razem: obsłużone albo przejęte NMI nie może wrócić z H1/H2.
@@ -443,6 +479,7 @@ public sealed partial class StateMachineCpuCore
     internal Snapshot CaptureState() => new(
         _state.A, _state.X, _state.Y, _state.PC, _state.SP, (byte)_state.P,
         (int)_phase, _entry, _lo, _hi, _pointer, _index, _address, _baseAddress, _value, _internal,
+        _rdyStalledInstruction,
         _jammed, _cycles, (byte)_interruptSource, _interruptVector, _nmiPending, _previousNmiLevel,
         _deferIrq, _irqAccepted, _deferInterruptAfterEntry, _waiting, _stopped, IrqLevel, NmiLevel, InstructionPc, Opcode,
         (_irqNow ? 1 : 0) | (_irqH1 ? 2 : 0) | (_irqH2 ? 4 : 0) | (_nmiNow ? 8 : 0) | (_nmiH1 ? 16 : 0) | (_nmiH2 ? 32 : 0));
@@ -464,6 +501,7 @@ public sealed partial class StateMachineCpuCore
         _baseAddress = snapshot.BaseAddress;
         _value = snapshot.Value;
         _internal = snapshot.Internal;
+        _rdyStalledInstruction = snapshot.RdyStalledInstruction;
         _jammed = snapshot.Jammed;
         _cycles = snapshot.Cycles;
         _interruptSource = (InterruptSource)snapshot.InterruptSource;
@@ -501,7 +539,7 @@ public sealed partial class StateMachineCpuCore
     internal sealed record Snapshot(
         byte A, byte X, byte Y, ushort PC, ushort SP, byte P,
         int Phase, CpuOpcode Entry, byte Lo, byte Hi, byte Pointer, byte Index, ushort Address,
-        ushort BaseAddress, byte Value, int Internal, bool Jammed, long Cycles, byte InterruptSource,
+        ushort BaseAddress, byte Value, int Internal, bool RdyStalledInstruction, bool Jammed, long Cycles, byte InterruptSource,
         ushort InterruptVector, bool NmiPending, bool PreviousNmiLevel, bool DeferIrq, bool IrqAccepted,
         bool DeferInterruptAfterEntry, bool Waiting,
         bool Stopped, bool IrqLevel, bool NmiLevel, ushort InstructionPc, byte Opcode, int PollHistory = -1);

@@ -12,6 +12,7 @@
 ## Maszyny
 
 - [Nintendo Game Boy DMG](game-boy.md)
+- [Nintendo Entertainment System](nes/README.md)
 - [Commodore Amiga 500](amiga.md)
 - [Apple Lisa](apple-lisa.md)
 - [Atari ST](atari-st.md)

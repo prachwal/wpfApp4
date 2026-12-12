@@ -95,6 +95,37 @@ public interface IEmulatorJoystickController
     bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire);
 }
 
+/// <summary>NES pad and PPU status exposed to the runtime tools.</summary>
+public sealed record EmulatorNesPpuState(
+    int Scanline,
+    int Dot,
+    long FrameCount,
+    ushort VramAddress,
+    ushort TempAddress,
+    byte FineX,
+    bool WriteToggle,
+    bool NmiLine,
+    bool RenderingEnabled,
+    bool OddFrame,
+    bool NmiEnabled);
+
+/// <summary>NES-specific input and read-only PPU status for the MCP runtime tools.</summary>
+public interface IEmulatorNesController
+{
+    /// <summary>Sets the complete state of pad 1 or 2. Button names: A, B, Select, Start, Up, Down, Left, Right.</summary>
+    bool SetButtons(int port, IReadOnlyList<string> buttons);
+
+    EmulatorNesPpuState ReadPpuState();
+
+    byte[] CapturePpuPalette();
+
+    byte[] CapturePpuOam();
+
+    byte[] CapturePpuNametables();
+
+    byte[] CapturePpuPatterns();
+}
+
 /// <summary>A removable device on a machine's expansion connector.</summary>
 public sealed record EmulatorExpansion(string Id, string Name, bool IsAvailable, bool IsAttached, string? UnavailableReason);
 

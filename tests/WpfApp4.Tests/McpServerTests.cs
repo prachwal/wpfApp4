@@ -23,6 +23,9 @@ namespace WpfApp4.Tests;
 
 public sealed class McpServerTests
 {
+    private static readonly string[] NesControllerButtonNames = ["A", "B", "Select", "Start", "Up", "Down", "Left", "Right"];
+    private static readonly string[] NesStartButtons = ["A", "Start"];
+
     private sealed class StubRasterController : IRasterDisplayController
     {
         public bool IsRunning { get; private set; }
@@ -262,7 +265,8 @@ public sealed class McpServerTests
                  {
                      "quicksave", "quickload", "save_state", "load_state", "debug_open", "debug_close",
                      "debug_step", "debug_bp_toggle", "debug_bp_clear", "debug_inspect",
-                     "debug_read_memory", "set_display", "set_speed", "set_joystick", "set_expansion"
+                     "debug_read_memory", "set_display", "set_speed", "set_joystick", "nes_set_buttons",
+                     "nes_ppu_state", "nes_ppu_palette", "nes_ppu_oam", "nes_ppu_nametables", "nes_ppu_patterns", "set_expansion"
                  })
         {
             Assert.Contains(expected, actionValues);
@@ -291,6 +295,70 @@ public sealed class McpServerTests
         Assert.Contains("msx", saveDescription, StringComparison.Ordinal);
         Assert.Contains("zxspectrum", saveDescription, StringComparison.Ordinal);
         Assert.Contains("atari800", saveDescription, StringComparison.Ordinal);
+        string[] nesButtons = properties["nesButtons"]!["items"]!["enum"]!.AsArray()
+            .Select(button => button!.GetValue<string>()).ToArray();
+        Assert.Equal(NesControllerButtonNames, nesButtons);
+    }
+
+    [Fact]
+    public async Task NesSetButtons_HoldsUntilEmptyListAndRejectsUnknownNames()
+    {
+        FakeEmulator emulator = new();
+        using McpServerHostedService server = CreateServer(emulator: emulator);
+
+        (bool heldError, JsonObject held) = await CallToolAsync(server, "emulator_control",
+            """{"action":"nes_set_buttons","port":2,"nesButtons":["A","Start"]}""");
+
+        Assert.False(heldError);
+        Assert.Equal(2, emulator.NesPort);
+        Assert.Equal(NesStartButtons, emulator.NesButtons);
+        Assert.True(held["success"]!.GetValue<bool>());
+
+        (bool unknownError, _) = await CallToolAsync(server, "emulator_control",
+            """{"action":"nes_set_buttons","port":2,"nesButtons":["Turbo"]}""");
+        Assert.True(unknownError);
+        Assert.Equal(NesStartButtons, emulator.NesButtons);
+
+        (bool releaseError, _) = await CallToolAsync(server, "emulator_control",
+            """{"action":"nes_set_buttons","port":2,"nesButtons":[]}""");
+
+        Assert.False(releaseError);
+        Assert.Empty(emulator.NesButtons);
+    }
+
+    [Fact]
+    public async Task NesPpuState_ActionReportsCurrentRaster()
+    {
+        FakeEmulator emulator = new();
+        using McpServerHostedService server = CreateServer(emulator: emulator);
+
+        (bool error, JsonObject payload) = await CallToolAsync(server, "emulator_control",
+            """{"action":"nes_ppu_state"}""");
+
+        Assert.False(error);
+        Assert.Equal(241, payload["nesPpuState"]!["scanline"]!.GetValue<int>());
+        Assert.Equal(7, payload["nesPpuState"]!["dot"]!.GetValue<int>());
+        Assert.Equal(42, payload["nesPpuState"]!["frameCount"]!.GetValue<long>());
+    }
+
+    [Fact]
+    public async Task NesPpuMemoryActions_ReturnBase64Captures()
+    {
+        using McpServerHostedService server = CreateServer(emulator: new FakeEmulator());
+
+        foreach ((string action, int length) in new[]
+        {
+            ("nes_ppu_palette", 32),
+            ("nes_ppu_oam", 256),
+            ("nes_ppu_nametables", 4096),
+            ("nes_ppu_patterns", 8192)
+        })
+        {
+            (bool error, JsonObject payload) = await CallToolAsync(server, "emulator_control", $$"""{"action":"{{action}}"}""");
+
+            Assert.False(error);
+            Assert.Equal(length, Convert.FromBase64String(payload["nesPpuData"]!.GetValue<string>()).Length);
+        }
     }
 
     [Fact]
@@ -1098,6 +1166,7 @@ public sealed class McpServerTests
         IEmulatorDisplayOptions,
         IEmulatorSpeedController,
         IEmulatorJoystickController,
+        IEmulatorNesController,
         IEmulatorCartridgeController,
         IEmulatorCdRomController,
         IEmulatorNetworkStatus,
@@ -1211,6 +1280,9 @@ public sealed class McpServerTests
         public string? JoystickUnavailableReason => IsAttached("joystick") ? null : "Fake joystick interface is not attached.";
 
         public (int Port, bool Up, bool Down, bool Left, bool Right, bool Fire) Joystick { get; private set; }
+        public int NesPort { get; private set; }
+        public IReadOnlyList<string> NesButtons { get; private set; } = [];
+        public EmulatorNesPpuState NesPpuState { get; set; } = new(241, 7, 42, 0x1234, 0x0567, 3, true, true, true, false, true);
         public string MachineId => "fake";
 
         public ConfigurationCatalog Catalog => FakeConfigurable.CatalogOfTheTests;
@@ -1291,6 +1363,23 @@ public sealed class McpServerTests
             Joystick = (port, up, down, left, right, fire);
             return true;
         }
+
+        public bool SetButtons(int port, IReadOnlyList<string> buttons)
+        {
+            NesPort = port;
+            NesButtons = [.. buttons];
+            return port is 1 or 2;
+        }
+
+        public EmulatorNesPpuState ReadPpuState() => NesPpuState;
+
+        public byte[] CapturePpuPalette() => new byte[32];
+
+        public byte[] CapturePpuOam() => new byte[256];
+
+        public byte[] CapturePpuNametables() => new byte[4096];
+
+        public byte[] CapturePpuPatterns() => new byte[8192];
 
         private string? _cdImage;
         public EmulatorCdRom? CdRom => new(_cdImage, _cdImage is not null, false, null);

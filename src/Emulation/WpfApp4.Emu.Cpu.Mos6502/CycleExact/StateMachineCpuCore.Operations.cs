@@ -87,8 +87,6 @@ public sealed partial class StateMachineCpuCore
     /// </summary>
     private void WriteUnstable()
     {
-        byte highPlus = (byte)(((_baseAddress >> 8) + 1) & 0xFF);
-
         byte source = _entry.Action switch
         {
             CpuAction.Shx => _state.X,
@@ -101,6 +99,16 @@ public sealed partial class StateMachineCpuCore
             _state.SP = (ushort)(_state.A & _state.X);
         }
 
+        // AccuracyCoin's RP2A03G test observes that a DMC RDY halt at this point disables
+        // the unstable high-byte mask; the instruction completes like STX/STY (or AHX's
+        // unmasked A&X write) at its indexed effective address.
+        if (_rdyStalledInstruction)
+        {
+            _bus.Write(_address, source);
+            return;
+        }
+
+        byte highPlus = (byte)(((_baseAddress >> 8) + 1) & 0xFF);
         byte value = (byte)(source & highPlus);
         bool pageCrossed = (_baseAddress & 0xFF00) != (_address & 0xFF00);
         ushort address = pageCrossed ? (ushort)((value << 8) | (_address & 0xFF)) : _address;

@@ -58,4 +58,5 @@ Nazwy typów i plików, kształt rekordu `TConfig`, mechanizm prefiksów w tabel
 ## Powiązane materiały
 
 - [Cpu6502Variant i CpuVariant](../../../src/Emulation/WpfApp4.Emu.Cpu.Mos6502/CycleExact/CpuVariant.cs): istniejący mechanizm wariantu w 6502
+- [Projekt NES](../nes/specs/2026-12-11-nes-design.md): konsument rdzenia 6502 (wariant `Ricoh2A03`)
 - Wcześniejsze próby właściciela: `E:\emulators\cpu-abstraction-inventory.md` (poza repo)

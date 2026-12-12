@@ -59,7 +59,8 @@ public sealed class CpuVariant
     /// <param name="decimalExtraCycle">Czy ADC/SBC z D=1 dokładają jeden cykl (65C02; wektory wdc65c02, kolumna <c>wektory_cykle</c>).</param>
     /// <param name="decimalNzFromResult">Czy N/Z w trybie dziesiętnym pochodzą z wyniku BCD (65C02), a nie z sumy binarnej (NMOS).</param>
     /// <param name="hasDecimalMode">Czy układ ma tryb dziesiętny (NMOS/65C02 tak, Ricoh 2A03 nie).</param>
-    public CpuVariant(string name, IReadOnlyList<CpuOpcode> opcodes, RmwStyle rmw, IndexedDummyRead indexedDummy, JmpIndirectWrap jmpWrap = JmpIndirectWrap.PageWrap, bool interruptClearsDecimal = false, bool decimalExtraCycle = false, bool decimalNzFromResult = false, bool hasDecimalMode = true)
+    /// <param name="nmiPollsEarly">Czy NMI jest rozpoznawane o jeden cykl wcześniej niż domyślnie (Ricoh 2A03; patrz <see cref="NmiPollsEarly"/>).</param>
+    public CpuVariant(string name, IReadOnlyList<CpuOpcode> opcodes, RmwStyle rmw, IndexedDummyRead indexedDummy, JmpIndirectWrap jmpWrap = JmpIndirectWrap.PageWrap, bool interruptClearsDecimal = false, bool decimalExtraCycle = false, bool decimalNzFromResult = false, bool hasDecimalMode = true, bool nmiPollsEarly = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(opcodes);
@@ -72,6 +73,7 @@ public sealed class CpuVariant
         DecimalExtraCycle = decimalExtraCycle;
         DecimalNzFromResult = decimalNzFromResult;
         HasDecimalMode = hasDecimalMode;
+        NmiPollsEarly = nmiPollsEarly;
         Opcodes = [.. opcodes];
 
         foreach (CpuOpcode entry in Opcodes)
@@ -114,6 +116,13 @@ public sealed class CpuVariant
     /// ją zmieniają, ale <c>ADC</c>/<c>SBC</c>/<c>ARR</c> liczą binarnie (wektory <c>nes6502</c>).
     /// </summary>
     public bool HasDecimalMode { get; }
+
+    /// <summary>
+    /// Czy zbocze NMI jest widziane przez granicę instrukcji o jeden cykl wcześniej (historia próbek H1 zamiast H2). Tak w Ricoh 2A03:
+    /// z linią PPU ustawianą na końcu cyklu rdzeń z domyślnym opóźnieniem spóźnia NMI o jeden cykl CPU względem testów blargg
+    /// (ppu_vbl_nmi 05, 07, 08; vbl_nmi_timing 5-7), mierzone na NES; C64 zostaje bez zmian.
+    /// </summary>
+    public bool NmiPollsEarly { get; }
 
     /// <summary>
     /// Wpis wariantu dla bajtu opkodu; <c>null</c>, gdy wariant go nie obsługuje.
@@ -183,5 +192,5 @@ public static class CpuVariants
     /// dziesiętnego**. Flaga <c>D</c> pozostaje (CLD/SED ją zmieniają), tylko nie wpływa na ADC/SBC/ARR.
     /// </summary>
     public static CpuVariant Nes2A03 { get; } =
-        new("Ricoh 2A03 (NES)", Nmos6502Opcodes, RmwStyle.DoubleWrite, IndexedDummyRead.GhostByte, hasDecimalMode: false);
+        new("Ricoh 2A03 (NES)", Nmos6502Opcodes, RmwStyle.DoubleWrite, IndexedDummyRead.GhostByte, hasDecimalMode: false, nmiPollsEarly: true);
 }

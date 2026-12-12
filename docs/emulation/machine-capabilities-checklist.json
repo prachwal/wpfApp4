@@ -938,7 +938,11 @@
         "mac-512k",
         "mac-plus"
       ],
-      "mediaFormats": [".dsk", ".img", ".dc42"],
+      "mediaFormats": [
+        ".dsk",
+        ".img",
+        ".dc42"
+      ],
       "checklist": {
         "powerOnOff": "implemented",
         "startStopPause": "implemented",
@@ -1163,7 +1167,7 @@
         "profileOrRomSelector": "partial",
         "crtScanlinesAndAspect4x3": "partial",
         "keyboardAndCommandBar": "partial",
-        "gamepadJoystickMapping": "implemented",
+        "gamepadJoystickMapping": "partial",
         "winMmAudioWithUserSettings": "missing",
         "mcpIntegration": "implemented",
         "localizationPlAndEn": "implemented",
@@ -1179,7 +1183,8 @@
       "platformSpecificTodo": [
         "Only CZ-600C profile; CGROM is not rendered; function-code privilege rules are not modeled. MFP IPL6, SCC channel B IPL5 and SRAM System Port #7 write protection are tested. CRTC R00–R23, snapshots, and 768×512/progressive 512×512 bitmap windows with R10/R11 scroll are tested; remaining CRTC line timing, GPIP4/V-DISP, GPIP7/H-SYNC and raster IRQ await a separate timing step. PPI 8255 joystick ports 1/2, active-low directions/button A and snapshots are tested. No character glyph rendering, FDC/DMA, sprites, OPM/ADPCM audio or Human68k boot. RP5C15 time/date is cycle-driven from a deterministic 1980-01-01 baseline; alarm output, CLKOUT, test registers and host-clock synchronization remain unimplemented. Guest execution requires local IPL.",
         "HLE has a source-backed MFP keyboard transport, KEY CTRL and limited secondary-source ASCII key mapping; no ROM acceptance, Japanese input, repeat or LEDs.",
-        "SCC channel A RS-232C ports are connected to the serial panel/MCP through a byte-only route; baud/framing/line timing and the channel B mouse packet protocol remain unimplemented."
+        "SCC channel A RS-232C ports are connected to the serial panel/MCP through a byte-only route; baud/framing/line timing and the channel B mouse packet protocol remain unimplemented.",
+        "The X68000 PPI joystick exists in the guest machine, but the module does not expose generic host gamepad mapping."
       ]
     },
     {
@@ -1219,6 +1224,48 @@
         "cpuRamDebugger": "implemented"
       },
       "platformSpecificTodo": []
+    },
+    {
+      "machineId": "nes",
+      "displayName": "Nintendo Entertainment System",
+      "module": "WpfApp4.Modules.Nes",
+      "cpu": "Ricoh 2A03/2A07, wariant rdzenia MOS 6502",
+      "video": "NES PPU, 256 × 240, renderowanie po kropce",
+      "audio": "APU, 5 kanałów, PCM mono 44,1 kHz",
+      "models": [
+        "nes-ntsc",
+        "nes-pal"
+      ],
+      "mediaFormats": [
+        ".nes"
+      ],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "n/a",
+        "gamepadJoystickMapping": "implemented",
+        "winMmAudioWithUserSettings": "implemented",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "partial",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "implemented",
+        "monochromePhosphorFilter": "implemented",
+        "crtColorAdjustments": "implemented",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "implemented"
+      },
+      "platformSpecificTodo": [
+        "MCP udostępnia nes_set_buttons, stan PPU i wspólny debugger. Cztery podglądy PPU zwracają bajty palety, OAM, nametables i pattern tables; ich rozmiary zweryfikowano w runtime.",
+        "Kod zawiera testy jednostkowe i testy ROM. Jawnie pominięte próby, ograniczenia zgodności i odbiór etapu opisuje nes.md.",
+        "Pierwszy pad obsługuje klawiaturę oraz fizyczny kontroler XInput z wybranego slotu; mapowanie NES można ustawić w profilu „NES / Famicom Controller”. MCP steruje oboma portami. Test runtime nie wykrył podłączonego urządzenia XInput."
+      ]
     }
   ],
   "futureMachinesFromWpfApp": [

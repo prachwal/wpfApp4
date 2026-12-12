@@ -718,6 +718,84 @@ public sealed class Cpu6502Tests
         cpu.ProgramCounter.Should().Be(0x5678);
     }
 
+    [Fact]
+    public void NmiLine_Rising_Edge_Latches_Nmi()
+    {
+        var (cpu, bus) = CreateCpu(0x0200, 0xEA, 0xEA, 0xEA, 0xEA);
+        bus.Write(0xFFFA, 0x00);
+        bus.Write(0xFFFB, 0x03);
+        for (var i = 0; i < 16; i++)
+            bus.Write((ushort)(0x0300 + i), 0xEA);
+
+        // A line held asserted gives one NMI, not one per instruction.
+        cpu.NmiLine = true;
+        for (var i = 0; i < 4; i++)
+            cpu.Step();
+        cpu.ProgramCounter.Should().BeInRange(0x0300, 0x0305, "the NMI was served once and the handler runs");
+        var pcAfterFirst = cpu.ProgramCounter;
+        var spAfterFirst = cpu.GetRegister("SP");
+        cpu.Step();
+        cpu.Step();
+        cpu.ProgramCounter.Should().Be((uint)(pcAfterFirst + 2));
+        cpu.GetRegister("SP").Should().Be(spAfterFirst, "a held line does not retrigger");
+
+        // Releasing and asserting again is a new edge.
+        cpu.NmiLine = false;
+        cpu.Step();
+        cpu.NmiLine = true;
+        cpu.Step();
+        cpu.Step();
+        cpu.GetRegister("SP").Should().Be((spAfterFirst - 3) & 0xFF, "the second edge pushed PC and P again");
+    }
+
+    // RDY (the 2A03 DMC and OAM DMA use it): reads wait while it is low, writes carry on, as on an NMOS 6502
+    // (nesdev wiki "CPU pin out and signal description"). The core does this per cycle in Tick: a read cycle is
+    // repeated (same address, no state change) until RDY is high again, a write cycle is executed. Step() on the
+    // other hand loops until an instruction boundary, so it is only safe to call with RDY low on a boundary.
+    [Fact]
+    public void Rdy_Low_Halts_On_Read_But_Not_On_Write_Cycles()
+    {
+        // STA $10 = fetch, operand read, write.
+        var (cpu, bus) = CreateCpu(0x0200, 0x85, 0x10);
+        cpu.SetRegister("A", 0x77);
+        cpu.Rdy = false;
+
+        var cycles = new[] { cpu.Tick(), cpu.Tick(), cpu.Tick() };
+        cpu.ProgramCounter.Should().Be(0x0200, "reads wait for RDY");
+        cycles.Should().OnlyContain(c => c.Address == 0x0200 && !c.IsWrite);
+        cpu.TotalCycles.Should().Be(3, "stalled cycles still count");
+
+        cpu.Rdy = true;
+        cpu.Tick(); // fetch
+        cpu.Tick(); // operand
+        cpu.Rdy = false;
+        var write = cpu.Tick();
+
+        write.Should().Be(new BusCycle(0x0010, 0x77, true));
+        bus.Read(0x0010).Should().Be(0x77);
+        cpu.InstructionBoundary.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Rdy_Stall_Disables_Unstable_Store_Mask()
+    {
+        // SHX $0500,Y: RDY holds the indexed dummy read immediately before the write.
+        var (cpu, bus) = CreateCpu(0x0200, 0x9E, 0x00, 0x05);
+        cpu.SetRegister("X", 0xA5);
+        cpu.SetRegister("Y", 0x5A);
+        cpu.Tick(); // opcode
+        cpu.Tick(); // low operand
+        cpu.Tick(); // high operand
+
+        cpu.Rdy = false;
+        cpu.Tick(); // stalled dummy read
+        cpu.Rdy = true;
+        cpu.Tick(); // dummy read
+        cpu.Tick(); // write
+
+        bus.Read(0x055A).Should().Be(0xA5);
+    }
+
     private static (Cpu6502 Cpu, TestBus Bus) CreateCpu(ushort pc, params byte[] code)
     {
         var bus = new TestBus();

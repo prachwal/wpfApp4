@@ -382,13 +382,14 @@ public sealed partial class StateMachineCpuCore
 
     private void Fetch()
     {
+        _rdyStalledInstruction = false;
         // Etap F: przerwania próbkowane na granicy instrukcji, przed pobraniem opkodu.
         // NMI (zatrzaśnięte zbocze) ma priorytet i nie zależy od I. IRQ jest próbkowane na Fetch;
         // _deferIrq opóźnia je po wyczyszczeniu I, a _irqAccepted zachowuje próbkę sprzed ustawienia I.
         var deferInterruptsAfterEntry = _deferInterruptAfterEntry;
         _deferInterruptAfterEntry = false;
 
-        if (!deferInterruptsAfterEntry && _nmiH2)
+        if (!deferInterruptsAfterEntry && (_nmiPollsEarly ? _nmiH1 : _nmiH2))
         {
             ConsumeNmi();
             _irqAccepted = false;

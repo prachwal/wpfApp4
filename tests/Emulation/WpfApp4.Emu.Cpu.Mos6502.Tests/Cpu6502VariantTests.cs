@@ -170,6 +170,81 @@ public sealed class Cpu6502VariantTests
         cpu.GetRegister("A").Should().Be(0x41);
     }
 
+    [Fact]
+    public void Ricoh2A03_Reset_Takes_Three_Off_The_Stack_Pointer_And_Power_Up_Starts_At_FD()
+    {
+        // The reset sequence runs the three stack cycles of an interrupt entry as reads, so SP drops by 3 (nesdev "CPU power up state").
+        var (cpu, _) = CreateCpu(Cpu6502Variant.Ricoh2A03, 0x0200, 0xEA);
+        cpu.GetRegister("SP").Should().Be(0xFD);
+
+        cpu.SetRegister("SP", 0x80);
+        cpu.Reset();
+        cpu.GetRegister("SP").Should().Be(0x7D);
+
+        cpu.SetRegister("SP", 0x01);
+        cpu.Reset();
+        cpu.GetRegister("SP").Should().Be(0xFE);
+    }
+
+    [Fact]
+    public void Ricoh2A03_Button_Reset_Keeps_A_X_Y_And_Flags_And_Sets_Interrupt_Disable()
+    {
+        // nesdev "CPU power up state": a reset leaves A, X, Y and the flags as they were and only sets I (cpu_reset/registers.nes).
+        var (cpu, _) = CreateCpu(Cpu6502Variant.Ricoh2A03, 0x0200, 0xEA);
+        cpu.SetRegister("A", 0x12);
+        cpu.SetRegister("X", 0x34);
+        cpu.SetRegister("Y", 0x56);
+        cpu.SetRegister("P", 0xC1); // N V C, I clear
+
+        cpu.Reset();
+
+        cpu.GetRegister("A").Should().Be(0x12);
+        cpu.GetRegister("X").Should().Be(0x34);
+        cpu.GetRegister("Y").Should().Be(0x56);
+        cpu.GetRegister("P").Should().Be(0xC1 | 0x04 | 0x20);
+    }
+
+    [Fact]
+    public void Ricoh2A03_Power_Up_Starts_With_Cleared_Registers()
+    {
+        var (cpu, _) = CreateCpu(Cpu6502Variant.Ricoh2A03, 0x0200, 0xEA);
+
+        cpu.GetRegister("A").Should().Be(0);
+        cpu.GetRegister("X").Should().Be(0);
+        cpu.GetRegister("Y").Should().Be(0);
+        cpu.GetRegister("P").Should().Be(0x24);
+    }
+
+    [Theory]
+    [InlineData(Cpu6502Variant.Nmos6502)]
+    [InlineData(Cpu6502Variant.Cmos65C02)]
+    public void Other_Variants_Reset_Still_Clears_A_X_Y(Cpu6502Variant variant)
+    {
+        var (cpu, _) = CreateCpu(variant, 0x0200, 0xEA);
+        cpu.SetRegister("A", 0x12);
+        cpu.SetRegister("X", 0x34);
+        cpu.SetRegister("Y", 0x56);
+
+        cpu.Reset();
+
+        cpu.GetRegister("A").Should().Be(0);
+        cpu.GetRegister("X").Should().Be(0);
+        cpu.GetRegister("Y").Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(Cpu6502Variant.Nmos6502)]
+    [InlineData(Cpu6502Variant.Cmos65C02)]
+    public void Other_Variants_Reset_Still_Sets_The_Stack_Pointer_To_FD(Cpu6502Variant variant)
+    {
+        var (cpu, _) = CreateCpu(variant, 0x0200, 0xEA);
+
+        cpu.SetRegister("SP", 0x80);
+        cpu.Reset();
+
+        cpu.GetRegister("SP").Should().Be(0xFD);
+    }
+
     private static (Cpu6502 Cpu, TestBus Bus) CreateCpu(Cpu6502Variant variant, ushort pc, params byte[] code)
     {
         var bus = new TestBus();

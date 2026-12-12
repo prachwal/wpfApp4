@@ -112,6 +112,26 @@ public sealed class InterruptPollingTests
         }
     }
 
+    [Fact]
+    public void NmiEdgeDuringRdyStall_IsLatchedAndServed()
+    {
+        var bus = new Bus([0xEA, .. Enumerable.Repeat((byte)0xEA, 8)]);
+        var cpu = NewCpu(bus);
+        cpu.Tick();
+        cpu.Tick(); // finish the warm-up NOP
+
+        cpu.Rdy = false;
+        cpu.NmiLine = true;
+        cpu.Tick();
+
+        cpu.Rdy = true;
+        cpu.NmiLine = false;
+        for (int tick = 0; tick < 12 && !bus.Reads.Contains(0xFFFA); tick++)
+            cpu.Tick();
+
+        bus.Reads.Should().Contain(0xFFFA, "the NMI edge must be sampled while RDY holds the CPU");
+    }
+
     private static ushort ReturnAddressOf(Cpu6502 cpu, Bus bus)
     {
         for (int i = 0; i < 40 && !bus.Reads.Contains(0xFFFE); i++)

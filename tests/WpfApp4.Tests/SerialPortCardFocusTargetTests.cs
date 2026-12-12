@@ -33,6 +33,17 @@ public sealed class SerialPortCardFocusTargetTests
         Assert.Equal(screen, hostedTarget ?? cardDefault);
     }
 
+    [Fact]
+    public void RasterMachineScreenTakesKeyboardFocusWhenItBecomesVisible()
+    {
+        XDocument view = XDocument.Load(FindRepoFile("src/WpfApp4.Abstractions/Views/RasterMachineView.xaml"));
+        XElement screen = view.Descendants().Single(element => element.Attributes()
+            .Any(attribute => attribute.Name.LocalName == AutomationIdAttribute && attribute.Value == "MachineScreenBorder"));
+
+        XAttribute focusOnVisible = Assert.Single(screen.Attributes(), attribute => attribute.Name.LocalName == "FocusBehavior.FocusOnVisible");
+        Assert.Equal("True", focusOnVisible.Value);
+    }
+
     private static string FindRepoFile(string relativePath)
     {
         for (DirectoryInfo? dir = new(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)

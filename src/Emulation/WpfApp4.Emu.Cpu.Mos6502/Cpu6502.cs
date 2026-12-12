@@ -14,6 +14,7 @@ public sealed class Cpu6502 : IDebuggableCpu, IInterruptible, ICycleSteppedCpu
     private readonly BusAdapter _bus;
     private readonly Cpu6502Variant _variant;
     private bool _soPinHigh = true;
+    private bool _hasReset; // the constructor's reset is the power up; later ones are the button
     private readonly RegisterValue[] _registers = [
         new("A", 0, 8), new("X", 0, 8), new("Y", 0, 8),
         new("SP", 0, 8), new("PC", 0, 16), new("P", 0, 8)];
@@ -51,18 +52,39 @@ public sealed class Cpu6502 : IDebuggableCpu, IInterruptible, ICycleSteppedCpu
     public bool InstructionBoundary => _engine.Pending == 0;
     public bool Rdy { get; set; } = true;
 
+    /// <summary>Reports that an external DMA controller held the CPU's current read cycle through RDY.</summary>
+    public void NotifyRdyStall() => _engine.NotifyRdyStall();
+
+    /// <summary>Advances one CPU cycle while RDY holds the current read, sampling interrupt lines without changing CPU state.</summary>
+    public void ClockRdyStall() => _engine.Stall();
+
     public void Reset()
     {
         _soPinHigh = true;
         var preserveDecimalFlag = _variant == Cpu6502Variant.Nmos6502
             && (_engine.State.P & CycleStatusFlags.Decimal) != 0;
+        var previousSp = (byte)_engine.State.SP;
+        // The Ricoh 2A03 button reset keeps A, X, Y and the flags (nesdev "CPU power up state": only I is set); the NMOS and CMOS variants clear them.
+        var keepRegisters = _variant == Cpu6502Variant.Ricoh2A03 && _hasReset;
+        var previousState = _engine.State;
         _engine.Reset();
         var low = _bus.Read(0xFFFC);
         var high = _bus.Read(0xFFFD);
         ref var state = ref _engine.State;
         state.PC = (ushort)(low | (high << 8));
-        state.SP = 0xFD;
+        // The reset sequence is an interrupt entry whose three stack writes are reads, so SP drops by 3 (nesdev "CPU power up
+        // state"); power up leaves $FD. Only the Ricoh 2A03 does it: the NMOS and CMOS variants keep their $FD (C64 results unchanged).
+        state.SP = _variant == Cpu6502Variant.Ricoh2A03 && _hasReset ? (byte)(previousSp - 3) : (byte)0xFD;
+        _hasReset = true;
         state.P = CycleStatusFlags.Unused | CycleStatusFlags.InterruptDisable;
+        if (keepRegisters)
+        {
+            state.A = previousState.A;
+            state.X = previousState.X;
+            state.Y = previousState.Y;
+            state.P |= previousState.P;
+        }
+
         if (preserveDecimalFlag)
             state.P |= CycleStatusFlags.Decimal;
         UpdateRegisters();
@@ -171,6 +193,9 @@ public sealed class Cpu6502 : IDebuggableCpu, IInterruptible, ICycleSteppedCpu
         }
         _soPinHigh = high;
     }
+
+    /// <summary>NMI line, true = asserted. The core latches the edge when it goes from false to true.</summary>
+    public bool NmiLine { get => _engine.NmiLevel; set => _engine.NmiLevel = value; }
 
     public void RaiseNmi() => _engine.RaiseNmi();
 
