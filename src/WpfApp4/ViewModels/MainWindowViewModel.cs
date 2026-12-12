@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Logging;
@@ -10,6 +11,7 @@ using Microsoft.Extensions.Options;
 using WpfApp4.Configuration;
 using WpfApp4.Modules;
 using WpfApp4.Services;
+using WpfApp4.Views;
 
 namespace WpfApp4.ViewModels;
 
@@ -23,6 +25,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private readonly ILocalizationService _localizationService;
     private readonly IDialogService _dialogService;
     private readonly IModuleCatalog _moduleCatalog;
+    private readonly IMachineCatalog? _machineCatalog;
     private readonly IServiceProvider _serviceProvider;
     private readonly ILogger<MainWindowViewModel> _logger;
     private readonly IWindowFullscreenService _fullscreenService;
@@ -46,9 +49,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
         IOptions<AppOptions> options,
         ILogger<MainWindowViewModel> logger,
         IWindowFullscreenService fullscreenService,
-        MachineInstances? machines = null)
+        MachineInstances? machines = null,
+        IMachineCatalog? machineCatalog = null)
     {
         _machines = machines;
+        _machineCatalog = machineCatalog;
         ArgumentNullException.ThrowIfNull(navigationService);
         ArgumentNullException.ThrowIfNull(themeService);
         ArgumentNullException.ThrowIfNull(userSettingsService);
@@ -401,7 +406,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 string label = _localizationService.GetString(page.LabelKey);
                 if (_machines?.IsMachine(page.ViewModelType) != true)
                 {
-                    NavigationItems.Add(new NavigationItem(page.LabelKey, label, page.Glyph, page.ViewModelType, page.Id));
+                    NavigationItems.Add(new NavigationItem(page.LabelKey, label, page.Glyph, page.ViewModelType, page.Id)
+                    {
+                        Badge = ResolveBadge(page.Id),
+                    });
                     continue;
                 }
 
@@ -411,6 +419,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
                         page.LabelKey, machine.WithNumber(label, " #"), page.Glyph, page.ViewModelType, page.Id)
                     {
                         Machine = machine,
+                        Badge = ResolveBadge(page.Id),
                     });
                 }
             }
@@ -419,6 +428,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
         {
             _isSyncingSelection = wasSyncing;
         }
+    }
+
+    /// <summary>The machine's badge: the module presentation, or null for non-machine pages.</summary>
+    private MachineBadgeView? ResolveBadge(string moduleId)
+    {
+        MachinePresentation? presentation = _machineCatalog?.Find(moduleId);
+        return presentation is null ? null : new MachineBadgeView { Presentation = presentation };
     }
 
     private void OnMachinesChanged()

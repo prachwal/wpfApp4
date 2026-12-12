@@ -117,7 +117,7 @@
                   <!-- A machine shows its badge; every other page keeps its font icon. -->
                   <Grid Width="24" Height="24" VerticalAlignment="Center">
                     <ContentControl x:Name="Logo" Focusable="False"
-                                    Content="{Binding ModuleId, Converter={StaticResource MachineLogoConverter}}" />
+                                    Content="{Binding Badge}" />
                     <TextBlock Text="{Binding Glyph}"
                                FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                FontSize="16"

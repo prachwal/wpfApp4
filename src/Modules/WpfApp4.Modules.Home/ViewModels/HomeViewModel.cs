@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Windows;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -8,6 +9,7 @@ using Microsoft.Extensions.Options;
 using WpfApp4.Configuration;
 using WpfApp4.Modules;
 using WpfApp4.Services;
+using WpfApp4.Views;
 
 namespace WpfApp4.ViewModels;
 
@@ -109,6 +111,9 @@ public sealed partial class HomeLaunchTile(string moduleId, string glyph, string
 
     public string RemoveText { get; init; } = string.Empty;
 
+    /// <summary>The machine's badge visual, or null when the machine has none.</summary>
+    public object? Badge { get; init; }
+
     // The context menu is not part of the visual tree, so its commands live on the tile.
     public ICommand? OpenCommand { get; init; }
 
@@ -122,7 +127,7 @@ public sealed partial class HomeLaunchTile(string moduleId, string glyph, string
 }
 
 /// <summary>A row of the list that the [+] tile opens.</summary>
-public sealed record MachineChoice(string ModuleId, string Title);
+public sealed record MachineChoice(string ModuleId, string Title, object? Badge = null);
 
 public sealed partial class HomeViewModel : ViewModelBase
 {
@@ -143,6 +148,7 @@ public sealed partial class HomeViewModel : ViewModelBase
     private readonly IModuleCatalog _moduleCatalog;
     private readonly IServiceProvider? _serviceProvider;
     private readonly MachineInstances? _machines;
+    private readonly IMachineCatalog? _machineProfiles;
     private readonly IDialogService? _dialogService;
     private bool _isActive;
     private object? _pendingTabParameter;
@@ -156,10 +162,12 @@ public sealed partial class HomeViewModel : ViewModelBase
         IServiceProvider? serviceProvider = null,
         IEnumerable<HomeTabDescriptor>? tabDescriptors = null,
         MachineInstances? machines = null,
-        IDialogService? dialogService = null)
+        IDialogService? dialogService = null,
+        IMachineCatalog? machineCatalog = null)
     {
         _machines = machines;
         _dialogService = dialogService;
+        _machineProfiles = machineCatalog;
         ArgumentNullException.ThrowIfNull(navigationService);
         ArgumentNullException.ThrowIfNull(versionProvider);
         ArgumentNullException.ThrowIfNull(localizationService);
@@ -245,7 +253,7 @@ public sealed partial class HomeViewModel : ViewModelBase
         AvailableMachines.Clear();
         foreach (ModuleNavigationDescriptor machine in _machines?.Available ?? [])
         {
-            AvailableMachines.Add(new MachineChoice(machine.Id, _localizationService.GetString(machine.LabelKey)));
+            AvailableMachines.Add(new MachineChoice(machine.Id, _localizationService.GetString(machine.LabelKey), ResolveBadge(machine.Id)));
         }
 
         IsAddMachineOpen = true;
@@ -416,6 +424,15 @@ public sealed partial class HomeViewModel : ViewModelBase
         PopulateToolTiles();
     }
 
+    /// <summary>The machine's badge: the module presentation, or the legacy app resource for machines without one.</summary>
+    private object? ResolveBadge(string moduleId)
+    {
+        MachinePresentation? presentation = _machineProfiles?.Find(moduleId);
+        return presentation is null
+            ? Application.Current?.TryFindResource($"MachineLogo.{moduleId}")
+            : new MachineBadgeView { Presentation = presentation };
+    }
+
     private void PopulateMachineTiles()
     {
         EmulatorTiles.Clear();
@@ -431,6 +448,7 @@ public sealed partial class HomeViewModel : ViewModelBase
             {
                 Machine = machine,
                 TileId = machine.Key,
+                Badge = ResolveBadge(machine.ModuleId),
                 OpenText = _localizationService.GetString("Home_LaunchButton"),
                 ResetText = _localizationService.GetString("Home_MenuReset"),
                 PowerOffText = _localizationService.GetString("Home_MenuPowerOff"),

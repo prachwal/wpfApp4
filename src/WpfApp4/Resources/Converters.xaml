@@ -4,7 +4,6 @@
 
   <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
   <conv:InverseBooleanToVisibilityConverter x:Key="InverseBooleanToVisibilityConverter" />
-  <conv:MachineLogoConverter x:Key="MachineLogoConverter" />
   <conv:InverseBooleanConverter x:Key="InverseBooleanConverter" />
   <conv:StringToVisibilityConverter x:Key="StringToVisibilityConverter" />
   <conv:NullToVisibilityConverter x:Key="NullToVisibilityConverter" />

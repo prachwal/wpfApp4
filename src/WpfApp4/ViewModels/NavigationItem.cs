@@ -28,6 +28,9 @@ public sealed partial class NavigationItem : ObservableObject
     /// <summary>Picks the machine badge shown instead of <see cref="Glyph"/>.</summary>
     public string? ModuleId { get; }
 
+    /// <summary>The machine's badge visual, or null for font-icon pages.</summary>
+    public object? Badge { get; init; }
+
     /// <summary>The start page machine this entry opens; null for other pages.</summary>
     public MachineInstance? Machine { get; init; }
 

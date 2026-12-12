@@ -113,6 +113,14 @@ public static class ServiceCollectionExtensions
 
         services.AddSingleton(moduleCatalog);
 
+        // Machine presentation data, collected from the modules that carry a profile.
+        services.AddSingleton<IMachineCatalog>(new MachineCatalog(
+            moduleCatalog.LoadedModules
+                .OfType<MachineModuleBase>()
+                .Select(module => module.Presentation)
+                .Where(profile => profile is not null)
+                .Select(profile => profile!)));
+
         foreach (IAppModule module in moduleCatalog.LoadedModules)
         {
             module.RegisterServices(services, configuration);
