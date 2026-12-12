@@ -38,6 +38,17 @@ public sealed class InterruptCartridgeTests
     }
 
     [Fact]
+    public void Mbc1_WholeLowRegisterWindowAndMode1KeepTheSelectedUpperBank()
+    {
+        var cartridge = new GameBoyCartridge(CreateRom(8, 0x01, 0));
+        cartridge.Write(0x3FFF, 5); // $2000-$3FFF is one register (Pan Docs, MBC1)
+        Assert.Equal(5, cartridge.Read(0x4000));
+
+        cartridge.Write(0x6000, 1); // mode 1 changes $0000 and RAM, not the $4000 window
+        Assert.Equal(5, cartridge.Read(0x4000));
+    }
+
+    [Fact]
     public void Mbc2_StoresOnlyLowFourBitsInInternalRam()
     {
         var cartridge = new GameBoyCartridge(CreateRom(2, 0x06, 0));

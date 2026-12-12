@@ -45,6 +45,18 @@ public sealed class Lr35902CpuTests
     }
 
     [Fact]
+    public void Ld_Hl_Sp_Plus_Offset_Uses_Sp_Not_Hl()
+    {
+        var cpu = Create(out var bus);
+        Put(bus, 0x31, 0x08, 0xC0, 0x21, 0x34, 0x12, 0xF8, 0xF8); // LD SP,C008; LD HL,1234; LD HL,SP-8
+        cpu.Step(); cpu.Step();
+        Assert.Equal(12, cpu.Step().Cycles);
+        Assert.Equal(0xC000, cpu.GetRegister("HL"));
+        Assert.Equal(0xC008, cpu.GetRegister("SP"));
+        Assert.Equal(0x30, cpu.GetRegister("F")); // H and C come from the low byte of SP + offset
+    }
+
+    [Fact]
     public void Conditional_Jump_Takes_The_NotTaken_Cycle_Count()
     {
         var cpu = Create(out var bus);

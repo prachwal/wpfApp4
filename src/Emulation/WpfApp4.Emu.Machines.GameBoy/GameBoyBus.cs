@@ -54,13 +54,19 @@ public sealed class GameBoyBus : IBus
 
     public byte Read(ushort address)
     {
-        if (_dmaActive && address is < 0xFF80 or > 0xFFFE) return 0xFF;
+        if (DmaBlocks(address)) return 0xFF;
         return ReadMapped(address);
     }
 
+    // OAM DMA takes OAM and the bus its source sits on (VRAM, or the external ROM/RAM bus); the other bus and FF00-FFFF
+    // stay usable (Pan Docs, "OAM DMA Transfer").
+    // ponytail: a conflicting read returns $FF; hardware returns the byte DMA is moving.
+    private bool DmaBlocks(ushort address) => _dmaActive && address < 0xFF00
+        && (address >= 0xFE00 || address is >= 0x8000 and <= 0x9FFF == _dmaPage is >= 0x80 and <= 0x9F);
+
     public void Write(ushort address, byte value)
     {
-        if (_dmaActive && address is < 0xFF80 or > 0xFFFE) return;
+        if (DmaBlocks(address)) return;
         switch (address)
         {
             case < 0x8000:
@@ -163,6 +169,22 @@ public sealed class GameBoyBus : IBus
         _dmaPage = 0;
         _dmaActive = false;
         FrameNumber = _totalTCycles = 0;
+        ApplyBootRomHandover();
+    }
+
+    // No boot ROM is run, so set what the DMG one leaves behind (Pan Docs, "Power Up Sequence"); the CPU registers are
+    // set by Lr35902Cpu.Reset. The PPU restarts at line 0 rather than at the exact handover dot.
+    private void ApplyBootRomHandover()
+    {
+        // DIV phase: $ABC8 in this core's convention (usually quoted as $ABCC). Mooneye boot_div-dmgABCmgb and
+        // gbmicrotest poweron_div_* / timer_tima_phase_* agree only on this value.
+        Timer.RestoreState(new GameBoyTimerState(0xABC8, 0, 0, 0, 0));
+        Interrupts.WriteRequest((byte)GameBoyInterrupt.VBlank);
+        Apu.WriteRegister(0xFF26, 0x80);
+        Apu.WriteRegister(0xFF25, 0xF3);
+        Apu.WriteRegister(0xFF24, 0x77);
+        Ppu.WriteRegister(0x47, 0xFC);
+        Ppu.WriteRegister(0x40, 0x91);
     }
 
     public GameBoyBusSnapshot CaptureState() => new((byte[])_workRam.Clone(), (byte[])_highRam.Clone(), Ppu.CaptureState(),

@@ -30,7 +30,8 @@ public sealed class GameBoyMachine : IMachineFrameDisplay<GameBoyFrame>, IStereo
     public GameBoyBus Bus { get; }
     public Lr35902Cpu Cpu { get; }
 
-    // perf-reviewed 2026-12-11: instruction dispatch advances timer/APU/PPU without hot-path allocations; Release 1M JP with devices, best-of-3 = 117.8 ms.
+    // perf-reviewed 2026-12-12: instruction dispatch advances timer/APU/PPU without hot-path allocations. Release 1M JP,
+    // LCD on, APU off, best of 5 runs: 158.0 -> 157.7 ms after adding the OAM DMA bus check.
     public CpuStepResult StepInstruction()
     {
         var result = Cpu.Step();

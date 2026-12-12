@@ -120,8 +120,7 @@ public sealed class GameBoyCartridge
             switch (Mapper)
             {
                 case GameBoyMapper.Mbc1:
-                    if (address < 0x3000) _romBankLow = (byte)(value & 0x1F);
-                    else if (address < 0x4000) _bankHigh = (byte)(value & 3);
+                    _romBankLow = (byte)(value & 0x1F); // one register across $2000-$3FFF (only MBC5 splits it)
                     break;
                 case GameBoyMapper.Mbc2:
                     if ((address & 0x0100) != 0) _romBankLow = (byte)(value & 0x0F);
@@ -335,7 +334,6 @@ public sealed class GameBoyCartridge
 
     private byte ReadRomBank(int bank, int offset)
     {
-        if (Mapper == GameBoyMapper.Mbc1 && _bankMode != 0 && offset < 0x4000) bank = _bankHigh << 5;
         if ((_romBanks & (_romBanks - 1)) == 0) bank &= _romBanks - 1;
         if ((uint)bank >= (uint)_romBanks) return 0xFF;
         return _rom[(bank * 0x4000) + offset];

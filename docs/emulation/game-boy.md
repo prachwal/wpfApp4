@@ -17,9 +17,38 @@ Każdy blok ma oddzielny dokument projektowy podlinkowany w [głównym planie Ga
 
 CPU wykonuje legalne opcode'y bazowe i CB, obsługuje debugger, przerwania, HALT/STOP oraz snapshot. Nielegalne opcode'y zachowują się obecnie jak 4-cyklowe NOP-y. Taktowanie urządzeń odbywa się w trakcie dostępu CPU do magistrali, ale modyfikacje rejestrów są atomowe na instrukcję, nie cykl po cyklu.
 
+Boot ROM nie jest wykonywany. Reset ustawia stan, który zostawia boot ROM DMG (Pan Docs, „Power Up Sequence”): rejestry CPU, LCD włączony, `BGP=$FC`, APU włączone, żądanie VBlank i fazę dzielnika `$ABC8` (dobraną do testów `boot_div` i `gbmicrotest`). PPU startuje od linii 0, a nie od dokładnego punktu przekazania sterowania.
+
+OAM DMA zajmuje OAM i tę magistralę, z której czyta (VRAM albo zewnętrzną ROM/RAM); druga magistrala, rejestry i HRAM pozostają dostępne. Odczyt kolidujący z DMA zwraca `$FF`, a sprzęt zwraca przesyłany bajt.
+
 PPU generuje background, window i sprites oraz blokuje VRAM/OAM w podstawowych trybach. Transfer korzysta ze stałego czasu bazowego i kary za SCX; brak kar FIFO dla window/obiektów ogranicza zgodność czasową. APU ma cztery kanały DMG oraz stereo; serial działa bez partnera, więc linia wejściowa pozostaje wysoka. Obsługiwane mappery to ROM-only, MBC1, MBC2, MBC3 z RTC oraz MBC5. Dane baterii są zapisywane przy wysunięciu/zwalnianiu sesji do `.sav` z ochroną przed kolizją pliku.
 
-Nie uruchomiono zewnętrznych zestawów Mooneye, Blargg ani dmg-acid2. Dokładne ograniczenia implementacyjne i testy są opisane w [planach bloków](plans/2026-12-11-game-boy-plan.md#projekty-poszczególnych-bloków-dmg). CGB pozostaje osobnym przyszłym zakresem.
+Dokładne ograniczenia implementacyjne są opisane w [planach bloków](plans/2026-12-11-game-boy-plan.md#projekty-poszczególnych-bloków-dmg). CGB pozostaje osobnym przyszłym zakresem.
+
+## Zewnętrzne testowe ROM-y
+
+Uruchomiono 2026-12-12 zbiór [c-sp/game-boy-test-roms](https://github.com/c-sp/game-boy-test-roms) v7.0 (ROM-y poza repozytorium), bez interfejsu aplikacji, tylko testy dotyczące DMG.
+
+| Zestaw | Zaliczone |
+| --- | --- |
+| Blargg | 31 / 44 |
+| Mooneye Test Suite | 57 / 95 |
+| Mooneye (fork wilbertpol) | 33 / 99 |
+| gbmicrotest | 266 / 513 |
+| dmg-acid2 | 1 / 1 |
+| Mealybug Tearoom | 0 / 24 |
+| age-test-roms | 1 / 11 |
+| pozostałe (scribbltests, turtle, little-things, bully, strikethrough, mbc3-tester, same-suite) | 6 / 14 |
+
+Główne braki widoczne w wynikach:
+
+- PPU nie odwzorowuje zmian rejestrów w trakcie linii (Mealybug 0/24) ani czasów trybów (Mooneye `acceptance/ppu`).
+- Testy czasowe wywołań, skoków i startu OAM DMA oraz przeładowania timera nie przechodzą.
+- APU: część `dmg_sound` (rejestry po wyłączeniu, wyzwalanie długości, dostęp do wave RAM).
+- Sprzętowy błąd OAM nie jest emulowany (`oam_bug`).
+- Nie przechodzą `mbc2/bits_ramg`, `mbc2/bits_romb` i `mbc1/multicart_rom_8Mb` (przyczyn nie badano).
+
+Nie sprawdzono: `gambatte`, testów CGB i `rtc3test` (wymaga klawiszy), więc RTC MBC3 nie jest potwierdzone tymi zestawami.
 
 ## Testy
 

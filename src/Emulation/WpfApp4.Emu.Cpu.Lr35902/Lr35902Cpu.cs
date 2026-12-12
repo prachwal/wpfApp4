@@ -281,7 +281,7 @@ public sealed class Lr35902Cpu : IDebuggableCpu
     private void AddHl(ushort value) { var old = HL; var result = old + value; _f = (byte)((_f & Z) | (((old & 0xFFF) + (value & 0xFFF) > 0xFFF) ? H : 0) | (result > 0xFFFF ? C : 0)); HL = (ushort)result; }
     private void AddSp(sbyte offset, bool toHl)
     {
-        var old = toHl ? HL : _sp; var u = (byte)offset;
+        var old = _sp; var u = (byte)offset; // LD HL,SP+e reads SP too; only the destination differs
         _f = (byte)((((old & 0xF) + (u & 0xF)) > 0xF ? H : 0) | (((old & 0xFF) + u) > 0xFF ? C : 0));
         var result = (ushort)(old + offset); if (toHl) HL = result; else _sp = result;
     }

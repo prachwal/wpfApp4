@@ -26,6 +26,7 @@ public sealed class GameBoyMachineTests
     public void OamDmaCopies160BytesAndBlocksCpuBusUntilComplete()
     {
         var machine = new GameBoyMachine(CreateRom());
+        machine.Bus.Write(0xFF40, 0); // LCD off, so OAM is readable afterwards
         for (var i = 0; i < 160; i++) machine.Bus.Write((ushort)(0xC000 + i), (byte)i);
         machine.Bus.Write(0xFF46, 0xC0);
         Assert.Equal(0xFF, machine.Bus.Read(0xC000));
@@ -34,6 +35,38 @@ public sealed class GameBoyMachineTests
         Assert.Equal(0, machine.Bus.Read(0xFE00));
         Assert.Equal(159, machine.Bus.Read(0xFE9F));
         Assert.Equal(0, machine.Bus.Read(0xC000));
+    }
+
+    [Fact]
+    public void OamDmaFromVramLeavesRomWramAndIoReadable()
+    {
+        var rom = CreateRom();
+        rom[0x200] = 0x5A;
+        var machine = new GameBoyMachine(rom);
+        machine.Bus.Write(0xC000, 0x42);
+        machine.Bus.Write(0xFF46, 0x80);
+
+        Assert.Equal(0x5A, machine.Bus.Read(0x0200));
+        Assert.Equal(0x42, machine.Bus.Read(0xC000));
+        Assert.Equal(0xFC, machine.Bus.Read(0xFF47));
+        Assert.Equal(0xFF, machine.Bus.Read(0x8000));
+        Assert.Equal(0xFF, machine.Bus.Read(0xFE00));
+    }
+
+    [Fact]
+    public void ResetLeavesTheStateTheDmgBootRomHandsOver()
+    {
+        var machine = new GameBoyMachine(CreateRom());
+        machine.Bus.Write(0xFF40, 0);
+        machine.Reset();
+
+        Assert.Equal(0x91, machine.Bus.Read(0xFF40));
+        Assert.Equal(0xFC, machine.Bus.Read(0xFF47));
+        Assert.Equal(0xAB, machine.Bus.Read(0xFF04));
+        Assert.Equal(0xE1, machine.Bus.Read(0xFF0F));
+        Assert.Equal(0x77, machine.Bus.Read(0xFF24));
+        Assert.Equal(0xF3, machine.Bus.Read(0xFF25));
+        Assert.Equal(0x80, machine.Bus.Read(0xFF26) & 0x80);
     }
 
     [Fact]

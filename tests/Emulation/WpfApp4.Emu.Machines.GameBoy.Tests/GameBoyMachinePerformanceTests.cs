@@ -16,6 +16,9 @@ public sealed class GameBoyMachinePerformanceTests(ITestOutputHelper output)
         rom[0x101] = 0x00;
         rom[0x102] = 0x01;
         var machine = new GameBoyMachine(rom);
+        // Fixed device state, independent of what Reset leaves behind: LCD on (PPU measured), APU off.
+        machine.Bus.Write(0xFF40, 0x91);
+        machine.Bus.Write(0xFF26, 0);
         for (var i = 0; i < 10_000; i++) machine.StepInstruction();
 
         var best = TimeSpan.MaxValue;
