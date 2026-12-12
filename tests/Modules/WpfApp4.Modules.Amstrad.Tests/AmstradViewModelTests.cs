@@ -375,7 +375,7 @@ public sealed class AmstradViewModelTests
         IReadOnlyList<ModuleNavigationDescriptor> nav = module.GetNavigationItems();
         Assert.Single(nav);
         Assert.Equal("Nav_Amstrad", nav[0].LabelKey);
-        Assert.Equal("\uE7F8", nav[0].Glyph);
+        Assert.Equal("\uE7F4", nav[0].Glyph);
         Assert.Equal(typeof(AmstradViewModel), nav[0].ViewModelType);
 
         Assert.Single(module.GetResourceDictionaryUris());

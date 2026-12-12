@@ -9,7 +9,7 @@
 ## How these instructions are organized (read first)
 - This root file holds only the core rules that apply to every task. Detailed instructions live where they are attached on demand:
   - `AGENTS.md` in a subdirectory (`src/Emulation/`, `src/Modules/`) is injected automatically when you read or edit files there.
-  - Skills in `.agents/skills/` load via the `skill` tool when a task matches: `wpfapp4-runtime-mcp`, `emulation-performance`, `add-wpf-view`.
+  - Skills in `.agents/skills/` load via the `skill` tool when a task matches: `wpfapp4-runtime-mcp`, `emulation-performance`, `add-wpf-view`, `wpfapp4-module-architecture`.
   - `docs/` holds the design documentation; read the file a rule points at when the task touches that area.
 - When adding a new rule or procedure, put it in the deepest applicable location, not here. This file may name it in one line (trigger + path); it must not inline it.
 - If this file and a deeper file conflict, the deeper (closer to the task) file wins.

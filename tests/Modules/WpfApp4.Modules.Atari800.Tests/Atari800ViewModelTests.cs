@@ -101,7 +101,7 @@ public sealed class Atari800ViewModelTests
         Assert.Single(nav);
         Assert.Equal("atari800", nav[0].Id);
         Assert.Equal("Nav_Atari800", nav[0].LabelKey);
-        Assert.Equal("\uE7FC", nav[0].Glyph);
+        Assert.Equal("\uE7F4", nav[0].Glyph);
         Assert.Equal(typeof(Atari800ViewModel), nav[0].ViewModelType);
         Assert.Equal(62, nav[0].Order);
 

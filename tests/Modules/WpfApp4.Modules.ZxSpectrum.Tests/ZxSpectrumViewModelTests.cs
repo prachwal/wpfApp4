@@ -103,7 +103,7 @@ public sealed class ZxSpectrumViewModelTests
         IReadOnlyList<ModuleNavigationDescriptor> nav = module.GetNavigationItems();
         Assert.Single(nav);
         Assert.Equal("Nav_ZxSpectrum", nav[0].LabelKey);
-        Assert.Equal("\uE7F8", nav[0].Glyph);
+        Assert.Equal("\uE7F4", nav[0].Glyph);
         Assert.Equal(typeof(ZxSpectrumViewModel), nav[0].ViewModelType);
 
         IReadOnlyList<Uri> resources = module.GetResourceDictionaryUris();
