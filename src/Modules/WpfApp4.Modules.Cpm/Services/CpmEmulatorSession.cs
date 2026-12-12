@@ -326,6 +326,22 @@ public sealed partial class CpmEmulatorSession : IRasterMachineSession, IDisposa
         }
     }
 
+    /// <summary>Both the 8080 and the Z80 core take register writes.</summary>
+    public bool CanWriteRegisters => true;
+
+    /// <summary>
+    /// Writes a register the processor knows: A, F, B, C, D, E, H, L, SP, PC and, on the Z80, its index, shadow,
+    /// interrupt and refresh registers.
+    /// </summary>
+    /// <exception cref="ArgumentException">The processor has no such register.</exception>
+    public void SetRegister(string name, long value)
+    {
+        lock (_sync)
+        {
+            ((IDebuggableCpu)_machine.Machine.Cpu).SetRegister(name, value);
+        }
+    }
+
     public string? FormatRegisters(IReadOnlyList<CpuRegisterSnapshot> registers) => Z80Registers.Format(registers);
 
     public byte[] ReadMemory(uint address, int length)

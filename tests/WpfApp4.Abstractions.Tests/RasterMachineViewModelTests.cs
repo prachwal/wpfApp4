@@ -46,6 +46,15 @@ public sealed class RasterMachineViewModelTests
     }
 
     [Fact]
+    public void DebuggerWithoutRegisterWrites_StaysReadOnly()
+    {
+        using TestRasterMachineViewModel vm = new();
+
+        Assert.False(vm.CanWriteRegisters);
+        Assert.Throws<NotSupportedException>(() => vm.SetRegister("A", 1));
+    }
+
+    [Fact]
     public void LayoutAndRecordingDefaults_HaveExpectedValues()
     {
         using TestRasterMachineViewModel vm = new();

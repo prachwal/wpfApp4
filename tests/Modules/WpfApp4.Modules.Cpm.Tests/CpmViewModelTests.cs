@@ -79,6 +79,52 @@ public sealed class CpmViewModelTests : IDisposable
     }
 
     [Fact]
+    public void DebuggerListsEvery8080RegisterWithItsWidth()
+    {
+        Assert.True(_vm.SelectProfile("cpm-8080"));
+        Run();
+
+        Dictionary<string, int> widths = new()
+        {
+            ["A"] = 8, ["F"] = 8, ["B"] = 8, ["C"] = 8, ["D"] = 8, ["E"] = 8, ["H"] = 8, ["L"] = 8,
+            ["SP"] = 16, ["PC"] = 16,
+        };
+        IReadOnlyList<CpuRegisterSnapshot> registers = _vm.ReadRegisters();
+
+        foreach ((string name, int width) in widths)
+        {
+            Assert.Equal(width, registers.Single(register => register.Name == name).BitWidth);
+        }
+    }
+
+    [Fact]
+    public void DebuggerWritesRegistersThroughToTheProcessor()
+    {
+        Assert.True(_vm.SelectProfile("cpm-8080"));
+        Run();
+
+        Assert.True(_vm.CanWriteRegisters);
+        _vm.SetRegister("A", 0x42);
+        _vm.SetRegister("B", 0x12);
+        _vm.SetRegister("C", 0x34);
+        _vm.SetRegister("PC", 0x1234);
+        _vm.SetRegister("F", 0xFF);
+
+        IReadOnlyList<CpuRegisterSnapshot> registers = _vm.ReadRegisters();
+        Assert.Equal(0x42u, registers.Single(register => register.Name == "A").Value);
+        Assert.Equal(0x12u, registers.Single(register => register.Name == "B").Value);
+        Assert.Equal(0x34u, registers.Single(register => register.Name == "C").Value);
+        Assert.Equal(0x1234u, registers.Single(register => register.Name == "BC").Value);
+        Assert.Equal(0x1234u, registers.Single(register => register.Name == "PC").Value);
+        // The 8080 keeps bit 1 of F set and drops the two unused bits.
+        Assert.Equal(0xD7u, registers.Single(register => register.Name == "F").Value);
+
+        _session.SetRegister("F", 0x00);
+        Assert.Equal(0x02u, _session.ReadRegisters().Single(register => register.Name == "F").Value);
+        Assert.Throws<ArgumentException>(() => _session.SetRegister("Q", 1));
+    }
+
+    [Fact]
     public void LoadsAndRunsAComFileAndRefusesWrongAddressOrSize()
     {
         Run();

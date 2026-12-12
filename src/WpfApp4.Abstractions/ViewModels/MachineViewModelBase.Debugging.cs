@@ -41,6 +41,21 @@ public abstract partial class MachineViewModelBase
         return session.ReadRegisters();
     }
 
+    /// <summary>True when the machine's processor takes register writes.</summary>
+    public bool CanWriteRegisters => DebugSession?.CanWriteRegisters ?? false;
+
+    /// <summary>Writes one register; the debugger shows the new value.</summary>
+    /// <exception cref="NotSupportedException">The machine's debugger is read-only.</exception>
+    /// <exception cref="ArgumentException">The processor has no such register.</exception>
+    public void SetRegister(string name, long value)
+    {
+        RequireDebugSession().SetRegister(name, value);
+        if (ShowDebugger)
+        {
+            RefreshDebugger();
+        }
+    }
+
     public byte[] ReadMemory(uint address, int length)
     {
         IMachineDebugSession session = RequireDebugSession();
