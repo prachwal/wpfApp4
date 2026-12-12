@@ -334,7 +334,7 @@
           <shared:PrinterCard DataContext="{Binding PrinterPanel}" />
           <!-- Collapsible MOS 6502 CPU & Memory Monitor -->
           <controls:CpuMonitorPanel DataContext="{Binding Debugger}"
-                                    Visibility="{Binding IsInlineDebuggerVisible, Converter={StaticResource BoolToVis}}" />
+                                    Visibility="{Binding DataContext.IsInlineDebuggerVisible, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}" />
 
           <!-- Atari Console Keys Card (START / SELECT / OPTION / RESET) -->
           <Border Style="{DynamicResource FluentCardBorderStyle}"

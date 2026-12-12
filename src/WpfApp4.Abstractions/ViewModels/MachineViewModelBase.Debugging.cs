@@ -50,7 +50,13 @@ public abstract partial class MachineViewModelBase
         }
     }
 
-    partial void OnShowDebuggerChanged(bool value) => OnDebuggerVisibilityChanged();
+    // The monitor and the workbench both hang off the toggle, so the derived visibility properties notify here once.
+    partial void OnShowDebuggerChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsDebuggerVisible));
+        OnPropertyChanged(nameof(IsInlineDebuggerVisible));
+        OnDebuggerVisibilityChanged();
+    }
 
     public bool IsDebuggerOpen
     {

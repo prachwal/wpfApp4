@@ -485,12 +485,7 @@ public abstract partial class RasterMachineViewModel :
         UpdatePerformanceBadge(_lastFps);
     }
 
-    protected override void OnDebuggerVisibilityChanged()
-    {
-        OnPropertyChanged(nameof(IsDebuggerVisible));
-        OnPropertyChanged(nameof(IsInlineDebuggerVisible));
-        RefreshDebugger();
-    }
+    protected override void OnDebuggerVisibilityChanged() => RefreshDebugger();
 
     [RelayCommand]
     private void ResetMachine() => _ = Reset();
