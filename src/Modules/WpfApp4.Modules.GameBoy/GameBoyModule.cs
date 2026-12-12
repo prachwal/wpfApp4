@@ -40,6 +40,6 @@ public sealed class GameBoyModule : IAppModule
         var localization = services.GetRequiredService<ILocalizationService>();
         var navigation = services.GetRequiredService<INavigationService>();
         commandRegistry.Register(new CommandPaletteItem("nav.gameboy", localization.GetString("Nav_GameBoy"),
-            localization.GetString("Cmd_CategoryNavigation"), string.Empty, () => navigation.NavigateTo<GameBoyViewModel>()));
+            localization.GetString("Cmd_CategoryNavigation"), string.Empty, async () => await navigation.NavigateToAsync<GameBoyViewModel>()));
     }
 }

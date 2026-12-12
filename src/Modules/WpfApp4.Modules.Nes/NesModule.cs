@@ -43,6 +43,6 @@ public sealed class NesModule : IAppModule
         var localization = services.GetRequiredService<ILocalizationService>();
         var navigation = services.GetRequiredService<INavigationService>();
         commandRegistry.Register(new CommandPaletteItem("nav.nes", localization.GetString("Nav_Nes"),
-            localization.GetString("Cmd_CategoryNavigation"), string.Empty, () => navigation.NavigateTo<NesViewModel>()));
+            localization.GetString("Cmd_CategoryNavigation"), string.Empty, async () => await navigation.NavigateToAsync<NesViewModel>()));
     }
 }
