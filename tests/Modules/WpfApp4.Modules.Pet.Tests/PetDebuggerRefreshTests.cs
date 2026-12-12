@@ -21,12 +21,13 @@ public sealed class PetDebuggerRefreshTests
         }
 
         vm.ShowDebugger = true;
-        string shown = vm.Debugger.RegistersSummary;
-        Assert.NotEqual("PC:$0000  A:$00  X:$00  Y:$00  SP:$FD  P:--------", shown);
+        RegisterCellViewModel pc = vm.Debugger.Groups.SelectMany(static g => g.Cells).First(static c => c.Name == "PC");
+        string shown = pc.Text;
+        Assert.NotEqual("$0000", shown);
         Assert.False(string.IsNullOrEmpty(vm.Debugger.DisassemblyText));
 
         vm.StepInstruction();
 
-        Assert.NotEqual(shown, vm.Debugger.RegistersSummary);
+        Assert.NotEqual(shown, pc.Text);
     }
 }

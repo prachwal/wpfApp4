@@ -74,7 +74,8 @@ public sealed class CpmViewModelTests : IDisposable
         Assert.Contains("(Intel 8080)", Screen, StringComparison.Ordinal);
         Assert.Equal("cpm-8080", _settings.Current.MachineProfiles["cpm"]);
         _vm.IsDebuggerOpen = true;
-        Assert.StartsWith("PC:$F010", _vm.Debugger.RegistersSummary, StringComparison.Ordinal);
+        RegisterCellViewModel pc = _vm.Debugger.Groups.SelectMany(static g => g.Cells).First(static c => c.Name == "PC");
+        Assert.Equal("$F010", pc.Text);
     }
 
     [Fact]

@@ -1402,6 +1402,24 @@
   <data name="Debugger_Debug68000" xml:space="preserve">
     <value>Debuguj 68000</value>
   </data>
+  <data name="Monitor_Button" xml:space="preserve">
+    <value>Monitor</value>
+  </data>
+  <data name="Monitor_Workbench" xml:space="preserve">
+    <value>Warsztat CPU</value>
+  </data>
+  <data name="Monitor_Run" xml:space="preserve">
+    <value>Start</value>
+  </data>
+  <data name="Monitor_Pause" xml:space="preserve">
+    <value>Pauza</value>
+  </data>
+  <data name="Monitor_RunTo" xml:space="preserve">
+    <value>Do BP</value>
+  </data>
+  <data name="Monitor_MemoryHint" xml:space="preserve">
+    <value>Edytuj bajty hex i zatwierdź Ctrl+Enter, aby zapisać je do pamięci.</value>
+  </data>
   <data name="Emulator_QuickSaveButton" xml:space="preserve">
     <value>F5 Zapisz</value>
   </data>

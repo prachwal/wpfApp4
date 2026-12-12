@@ -66,10 +66,10 @@ public abstract partial class RasterMachineViewModel :
         _frame = new uint[session.FrameWidth * session.FrameHeight];
         MachineId = machineId;
         InitializeDisplayOptions(true, MonitorPhosphorMode.Color);
-        Debugger = new Mos6502DebuggerViewModel(
+        Debugger = new CpuMonitorViewModel(
             title: DebuggerTitle(),
             localizationService: localizationService,
-            isAvailable: () => IsPoweredOn,
+            isAvailable: () => IsPoweredOn && DebugSession is not null,
             readRegisters: ReadRegisters,
             readMemory: ReadMemory,
             disassembleAt: DisassembleAt,
@@ -78,9 +78,17 @@ public abstract partial class RasterMachineViewModel :
             toggleBreakpoint: ToggleBreakpoint,
             clearBreakpoints: ClearBreakpoints,
             getBreakpoints: GetBreakpoints,
+            monitorDefinition: () => DebugSession?.MonitorDefinition,
+            maximumAddress: session.MaximumDebugAddress,
             defaultMemoryAddressHex: debuggerMemoryAddressHex,
-            formatRegisters: session.FormatRegisters,
-            maximumAddress: session.MaximumDebugAddress);
+            isRunning: () => IsRunning,
+            toggleRunPause: () => ToggleRunPauseCommand.Execute(null),
+            canWriteMemory: () => DebugSession is { CanWriteMemory: true },
+            writeMemory: (address, data) => { IMachineDebugSession? debug = DebugSession; if (debug is { CanWriteMemory: true }) { debug.WriteMemory(address, data); } },
+            canWriteRegisters: () => DebugSession is { CanWriteRegisters: true },
+            setRegister: (name, value) => { IMachineDebugSession? debug = DebugSession; if (debug is { CanWriteRegisters: true }) { debug.SetRegister(name, value); } },
+            canRunTo: () => DebugSession is { CanRunTo: true },
+            runTo: address => DebugSession is { CanRunTo: true } ? DebugSession.RunTo(address) : false);
 
         if (userSettingsService.Current.MachineProfiles.TryGetValue(machineId, out string? savedId)
             && !string.Equals(savedId, session.SelectedProfileId, StringComparison.OrdinalIgnoreCase))
@@ -105,15 +113,37 @@ public abstract partial class RasterMachineViewModel :
 
     public string CpuArchitecture => _session.CpuArchitecture;
 
-    /// <summary>Text of the button that opens the debugger.</summary>
-    public virtual string DebuggerButtonText => _localizationService.GetString("Debugger_Debug6502");
+    /// <summary>Text of the button that opens the compact CPU monitor panel.</summary>
+    public virtual string DebuggerButtonText => _localizationService.GetString("Monitor_Button");
 
     public abstract string StateFileExtension { get; }
 
     /// <summary>Label of the text box that types into the machine.</summary>
     public abstract string InputLabel { get; }
 
-    public Mos6502DebuggerViewModel Debugger { get; }
+    public CpuMonitorViewModel Debugger { get; }
+
+    /// <summary>False for a machine whose session provides no debug support; hides the monitor instead of throwing.</summary>
+    public bool HasDebugger => DebugSession is not null;
+
+    /// <summary>Debugger card visibility: a session with debug support and the panel toggled on.</summary>
+    public bool IsDebuggerVisible => HasDebugger && ShowDebugger;
+
+    /// <summary>CPU workbench shown in place of the screen: full monitor without the framebuffer.</summary>
+    [ObservableProperty]
+    public partial bool ShowWorkbench { get; set; }
+
+    partial void OnShowWorkbenchChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsScreenVisible));
+        if (value)
+        {
+            RefreshDebugger();
+        }
+    }
+
+    /// <summary>The raster screen is hidden while the CPU workbench is open.</summary>
+    public bool IsScreenVisible => !ShowWorkbench;
 
     public IReadOnlyList<EmulatorProfileInfo> AvailableProfiles { get; }
 
@@ -491,7 +521,11 @@ public abstract partial class RasterMachineViewModel :
         UpdatePerformanceBadge(_lastFps);
     }
 
-    protected override void OnDebuggerVisibilityChanged() => RefreshDebugger();
+    protected override void OnDebuggerVisibilityChanged()
+    {
+        OnPropertyChanged(nameof(IsDebuggerVisible));
+        RefreshDebugger();
+    }
 
     [RelayCommand]
     private void ResetMachine() => _ = Reset();

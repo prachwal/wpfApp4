@@ -26,6 +26,8 @@ public sealed partial class Console6502ViewModel : RasterMachineViewModel, IEmul
 
     public override string StateFileExtension => ".c65state";
 
+    protected override IMachineDebugSession? DebugSession => _session;
+
     public override string InputLabel => Loc.GetString("Console6502_InputLabel");
 
     [ObservableProperty]

@@ -19,7 +19,7 @@ public sealed record Console6502SaveState(
 /// Thread-safe host of the Console 6502: 60 Hz stepping, input queue, text screen rendering with the built-in
 /// retro font, debugger access, raw program loading and save states.
 /// </summary>
-public sealed class Console6502EmulatorSession : IRasterMachineSession
+public sealed class Console6502EmulatorSession : IRasterMachineSession, IMachineDebugSession
 {
     public const int FrameWidth = TextScreen.Columns * 8;
     public const int FrameHeight = TextScreen.Rows * 16;
@@ -267,6 +267,61 @@ public sealed class Console6502EmulatorSession : IRasterMachineSession
         lock (_sync)
         {
             return [.. _breakpoints.Order().Select(static address => (uint)address)];
+        }
+    }
+
+    public CpuMonitorDefinition? MonitorDefinition => Mos6502Monitor.Instance;
+
+    public bool CanWriteMemory => true;
+
+    public void WriteMemory(uint address, byte[] data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        lock (_sync)
+        {
+            for (int index = 0; index < data.Length; index++)
+            {
+                uint target = address + (uint)index;
+                if (target < Console6502Machine.RamLength)
+                {
+                    _machine.Machine.Bus.Write(target, data[index]);
+                }
+            }
+
+            _version++;
+        }
+    }
+
+    public bool CanWriteRegisters => true;
+
+    public void SetRegister(string name, long value)
+    {
+        lock (_sync)
+        {
+            ((IDebuggableCpu)_machine.Machine.Cpu).SetRegister(name, value);
+            _version++;
+        }
+    }
+
+    public bool CanRunTo => true;
+
+    public bool RunTo(uint address)
+    {
+        lock (_sync)
+        {
+            ushort target = (ushort)address;
+            BreakpointHit = false;
+            long executed = 0;
+            // One instruction per step; bounded so a program that never reaches the target cannot hang the UI.
+            for (int guard = 0; guard < 2_000_000 && _machine.Machine.Cpu.ProgramCounter != target; guard++)
+            {
+                FeedInputUnsafe();
+                executed += _machine.Machine.RunInstruction();
+            }
+
+            TotalCycles += executed;
+            _version++;
+            return _machine.Machine.Cpu.ProgramCounter == target;
         }
     }
 

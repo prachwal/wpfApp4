@@ -250,6 +250,13 @@
         <ToggleButton AutomationProperties.AutomationId="MachineDebugToggleButton"
                       Content="{Binding DebuggerButtonText}"
                       IsChecked="{Binding ShowDebugger, Mode=TwoWay}"
+                      Visibility="{Binding HasDebugger, Converter={StaticResource BoolToVis}}"
+                      Padding="10,5"
+                      Margin="0,2,6,2" />
+        <ToggleButton AutomationProperties.AutomationId="MachineWorkbenchToggleButton"
+                      Content="{Binding Loc[Monitor_Workbench]}"
+                      IsChecked="{Binding ShowWorkbench, Mode=TwoWay}"
+                      Visibility="{Binding HasDebugger, Converter={StaticResource BoolToVis}}"
                       Padding="10,5"
                       Margin="0,2,0,2" />
       </WrapPanel>
@@ -384,7 +391,17 @@
         <views:PrintoutTabStrip Grid.Row="0" DataContext="{Binding Printout}" />
         <views:PrintoutPreview Grid.Row="1" DataContext="{Binding Printout}"
                                 Visibility="{Binding ShowMonitor, Converter={StaticResource InvBoolToVis}}" />
-        <Grid Grid.Row="1" Visibility="{Binding Printout.ShowMonitor, Converter={StaticResource BoolToVis}}">
+        <Grid Grid.Row="1">
+          <Grid.Style>
+            <Style TargetType="Grid">
+              <Setter Property="Visibility" Value="{Binding Printout.ShowMonitor, Converter={StaticResource BoolToVis}}" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding IsScreenVisible}" Value="False">
+                  <Setter Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </Grid.Style>
           <Grid.RowDefinitions>
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
@@ -537,6 +554,14 @@
             </Border>
           </Grid>
         </Grid>
+
+        <!-- CPU workbench: the monitor shown in place of the screen -->
+        <Grid Grid.Row="1"
+              Visibility="{Binding ShowWorkbench, Converter={StaticResource BoolToVis}}">
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <controls:CpuMonitorPanel DataContext="{Binding Debugger}" />
+          </ScrollViewer>
+        </Grid>
       </Grid>
 
       <GridSplitter Grid.Column="1"
@@ -604,78 +629,11 @@
             <RowDefinition Height="*" />
           </Grid.RowDefinitions>
 
-          <!-- Collapsible CPU & Memory Debugger -->
-          <Border Grid.Row="0"
-                  AutomationProperties.AutomationId="MachineDebuggerPanel"
-                  Visibility="{Binding ShowDebugger, Converter={StaticResource BoolToVis}}"
-                  Style="{DynamicResource FluentCardBorderStyle}"
-                  Padding="12"
-                  Margin="0,0,0,12">
-            <StackPanel DataContext="{Binding Debugger}">
-              <Grid Margin="0,0,0,6">
-                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" />
-                <WrapPanel HorizontalAlignment="Right">
-                  <Button AutomationProperties.AutomationId="MachineDebuggerStepInstButton"
-                          Content="{Binding Loc[Debugger_Step]}"
-                          Command="{Binding StepInstructionCommand}"
-                          Padding="7,2"
-                          FontSize="11"
-                          Margin="0,0,4,0" />
-                  <Button Content="{Binding Loc[Debugger_Frame]}"
-                          Command="{Binding StepFrameCommand}"
-                          Padding="7,2"
-                          FontSize="11"
-                          Margin="0,0,4,0" />
-                  <Button Content="↻"
-                          Command="{Binding RefreshInspectorCommand}"
-                          Padding="7,2"
-                          FontSize="11" />
-                </WrapPanel>
-              </Grid>
-              <Border Padding="6,4" CornerRadius="4" Margin="0,0,0,6"
-                      Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}">
-                <TextBlock Text="{Binding RegistersSummary}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" />
-              </Border>
-              <Grid Margin="0,0,0,6">
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="Auto" />
-                  <ColumnDefinition Width="68" />
-                  <ColumnDefinition Width="Auto" />
-                  <ColumnDefinition Width="Auto" />
-                  <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="BP $" FontFamily="Consolas" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0" />
-                <TextBox Grid.Column="1" Text="{Binding BreakpointAddressHex, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas" FontSize="11" Margin="0,0,4,0" />
-                <Button Grid.Column="2" Content="+/-" Command="{Binding ToggleBreakpointCommand}" Padding="6,2" FontSize="11" Margin="0,0,4,0" />
-                <Button Grid.Column="3" Content="{Binding Loc[Debugger_Clear]}" Command="{Binding ClearBreakpointsCommand}" Padding="6,2" FontSize="11" Margin="0,0,6,0" />
-                <TextBlock Grid.Column="4" Text="{Binding BreakpointsSummary}" FontFamily="Consolas" FontSize="10" Opacity="0.75" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-              </Grid>
-              <TextBox Text="{Binding DisassemblyText, Mode=OneWay}"
-                       IsReadOnly="True"
-                       FontFamily="Consolas"
-                       FontSize="11"
-                       Height="140"
-                       VerticalScrollBarVisibility="Auto"
-                       Margin="0,0,0,6" />
-              <Grid Margin="0,0,0,4">
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="Auto" />
-                  <ColumnDefinition Width="72" />
-                  <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBlock Grid.Column="0" Text="RAM $" FontFamily="Consolas" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0" />
-                <TextBox Grid.Column="1" Text="{Binding MemoryAddressHex, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas" FontSize="11" Margin="0,0,4,0" />
-                <Button Grid.Column="2" Content="{Binding Loc[Debugger_Go]}" Command="{Binding RefreshInspectorCommand}" Padding="8,2" FontSize="11" />
-              </Grid>
-              <TextBox Text="{Binding MemoryHexDump, Mode=OneWay}"
-                       IsReadOnly="True"
-                       FontFamily="Consolas"
-                       FontSize="10"
-                       Height="110"
-                       VerticalScrollBarVisibility="Auto"
-                       HorizontalScrollBarVisibility="Auto" />
-            </StackPanel>
-          </Border>
+          <!-- Collapsible CPU & Memory Debugger (generic monitor panel) -->
+          <Grid Grid.Row="0"
+                Visibility="{Binding IsDebuggerVisible, Converter={StaticResource BoolToVis}}">
+            <controls:CpuMonitorPanel DataContext="{Binding Debugger}" />
+          </Grid>
 
           <!-- Machine specific panel: the module's DataTemplate puts its own template into Tag. -->
           <views:PrinterCard Grid.Row="1" DataContext="{Binding PrinterPanel}">

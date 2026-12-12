@@ -1,0 +1,213 @@
+<UserControl x:Class="WpfApp4.Controls.CpuMonitorPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <UserControl.Resources>
+    <BooleanToVisibilityConverter x:Key="BoolToVis" />
+  </UserControl.Resources>
+  <Border AutomationProperties.AutomationId="CpuMonitorPanel"
+          Style="{DynamicResource FluentCardBorderStyle}"
+          Padding="12"
+          Margin="0,0,0,12">
+    <StackPanel>
+      <Grid Margin="0,0,0,6">
+        <TextBlock Text="{Binding Title}"
+                   FontWeight="SemiBold"
+                   FontSize="13"
+                   VerticalAlignment="Center" />
+        <WrapPanel HorizontalAlignment="Right">
+          <Button AutomationProperties.AutomationId="CpuMonitorRunPauseButton"
+                  Content="{Binding RunPauseLabel}"
+                  Command="{Binding RunPauseCommand}"
+                  Visibility="{Binding HasRunControl, Converter={StaticResource BoolToVis}}"
+                  Padding="7,2"
+                  FontSize="11"
+                  Margin="0,0,4,0" />
+          <Button AutomationProperties.AutomationId="CpuMonitorStepButton"
+                  Content="{Binding Loc[Debugger_Step]}"
+                  Command="{Binding StepInstructionCommand}"
+                  Padding="7,2"
+                  FontSize="11"
+                  Margin="0,0,4,0" />
+          <Button Content="{Binding Loc[Debugger_Frame]}"
+                  Command="{Binding StepFrameCommand}"
+                  Padding="7,2"
+                  FontSize="11"
+                  Margin="0,0,4,0" />
+          <Button Content="{Binding Loc[Monitor_RunTo]}"
+                  Command="{Binding RunToAddressCommand}"
+                  Visibility="{Binding CanRunTo, Converter={StaticResource BoolToVis}}"
+                  Padding="7,2"
+                  FontSize="11"
+                  Margin="0,0,4,0" />
+          <Button Content="↻"
+                  Command="{Binding RefreshInspectorCommand}"
+                  Padding="7,2"
+                  FontSize="11" />
+        </WrapPanel>
+      </Grid>
+
+      <ItemsControl ItemsSource="{Binding Groups}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <StackPanel Margin="0,0,0,6">
+              <TextBlock Text="{Binding Title}"
+                         FontSize="10"
+                         Opacity="0.6"
+                         Margin="0,2,0,2" />
+              <WrapPanel>
+                <ItemsControl ItemsSource="{Binding Cells}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <WrapPanel />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <StackPanel Orientation="Horizontal"
+                                  Margin="0,0,10,2">
+                        <TextBlock Text="{Binding Name}"
+                                   FontFamily="Consolas"
+                                   FontSize="11"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,3,0" />
+                        <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
+                                 IsReadOnly="{Binding DataContext.CanWriteRegisters, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                 FontFamily="Consolas"
+                                 FontSize="11"
+                                 MinWidth="64"
+                                 VerticalContentAlignment="Center"
+                                 Margin="0,0,4,0">
+                          <TextBox.InputBindings>
+                            <KeyBinding Key="Return"
+                                        Command="{Binding DataContext.CommitRegisterCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                        CommandParameter="{Binding}" />
+                          </TextBox.InputBindings>
+                        </TextBox>
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </WrapPanel>
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+
+      <WrapPanel Margin="0,0,0,6"
+                 Visibility="{Binding HasFlags, Converter={StaticResource BoolToVis}}">
+        <ItemsControl ItemsSource="{Binding Flags}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Orientation="Horizontal" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <ToggleButton Content="{Binding Flag.Letter}"
+                            IsChecked="{Binding IsSet, Mode=TwoWay}"
+                            Command="{Binding DataContext.ToggleFlagCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                            CommandParameter="{Binding}"
+                            ToolTip="{Binding Flag.Description}"
+                            FontFamily="Consolas"
+                            FontSize="11"
+                            Padding="6,1"
+                            Margin="0,0,3,0" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </WrapPanel>
+
+      <Grid Margin="0,0,0,6">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="68" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Grid.Column="0"
+                   Text="BP $"
+                   FontFamily="Consolas"
+                   FontSize="11"
+                   VerticalAlignment="Center"
+                   Margin="0,0,4,0" />
+        <TextBox Grid.Column="1"
+                 Text="{Binding BreakpointAddressHex, UpdateSourceTrigger=PropertyChanged}"
+                 FontFamily="Consolas"
+                 FontSize="11"
+                 Margin="0,0,4,0" />
+        <Button Grid.Column="2"
+                Content="+/-"
+                Command="{Binding ToggleBreakpointCommand}"
+                Padding="6,2"
+                FontSize="11"
+                Margin="0,0,4,0" />
+        <Button Grid.Column="3"
+                Content="{Binding Loc[Debugger_Clear]}"
+                Command="{Binding ClearBreakpointsCommand}"
+                Padding="6,2"
+                FontSize="11"
+                Margin="0,0,6,0" />
+        <TextBlock Grid.Column="5"
+                   Text="{Binding BreakpointsSummary}"
+                   FontFamily="Consolas"
+                   FontSize="10"
+                   Opacity="0.75"
+                   VerticalAlignment="Center"
+                   TextTrimming="CharacterEllipsis" />
+      </Grid>
+
+      <TextBox Text="{Binding DisassemblyText, Mode=OneWay}"
+               IsReadOnly="True"
+               FontFamily="Consolas"
+               FontSize="11"
+               Height="140"
+               VerticalScrollBarVisibility="Auto"
+               Margin="0,0,0,6" />
+
+      <Grid Margin="0,0,0,4">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="72" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Grid.Column="0"
+                   Text="RAM $"
+                   FontFamily="Consolas"
+                   FontSize="11"
+                   VerticalAlignment="Center"
+                   Margin="0,0,4,0" />
+        <TextBox Grid.Column="1"
+                 Text="{Binding MemoryAddressHex, UpdateSourceTrigger=PropertyChanged}"
+                 FontFamily="Consolas"
+                 FontSize="11"
+                 Margin="0,0,4,0" />
+        <Button Grid.Column="2"
+                Content="{Binding Loc[Debugger_Go]}"
+                Command="{Binding GoMemoryCommand}"
+                Padding="8,2"
+                FontSize="11" />
+      </Grid>
+      <TextBox Text="{Binding MemoryHexDump, UpdateSourceTrigger=PropertyChanged}"
+               IsReadOnly="{Binding IsMemoryReadOnly}"
+               FontFamily="Consolas"
+               FontSize="10"
+               Height="110"
+               VerticalScrollBarVisibility="Auto"
+               HorizontalScrollBarVisibility="Auto"
+               AcceptsReturn="True">
+        <TextBox.InputBindings>
+          <KeyBinding Key="Return"
+                      Modifiers="Control"
+                      Command="{Binding CommitMemoryCommand}" />
+        </TextBox.InputBindings>
+      </TextBox>
+      <TextBlock Text="{Binding Loc[Monitor_MemoryHint]}"
+                 FontSize="10"
+                 Opacity="0.6"
+                 Margin="0,2,0,0"
+                 Visibility="{Binding CanWriteMemory, Converter={StaticResource BoolToVis}}" />
+    </StackPanel>
+  </Border>
+</UserControl>
