@@ -365,9 +365,9 @@
     <!-- Main 2-Column Content Area with Resizable GridSplitter -->
     <Grid Grid.Row="2">
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="1.45*" MinWidth="460" />
+        <ColumnDefinition Width="1.45*" MinWidth="360" />
         <ColumnDefinition Width="16" />
-        <ColumnDefinition Width="*" MinWidth="340" MaxWidth="{Binding RightPanelMaxWidth}" />
+        <ColumnDefinition Width="*" MinWidth="240" MaxWidth="{Binding RightPanelMaxWidth}" />
       </Grid.ColumnDefinitions>
 
       <Grid Grid.Column="0">
