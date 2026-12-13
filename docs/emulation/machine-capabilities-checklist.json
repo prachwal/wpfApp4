@@ -1082,7 +1082,7 @@
         "telemetryFpsAndCycles": "implemented",
         "profileOrRomSelector": "partial",
         "crtScanlinesAndAspect4x3": "partial",
-        "keyboardAndCommandBar": "n/a",
+        "keyboardAndCommandBar": "partial",
         "gamepadJoystickMapping": "n/a",
         "winMmAudioWithUserSettings": "n/a",
         "mcpIntegration": "implemented",
@@ -1097,9 +1097,10 @@
         "cpuRamDebugger": "partial"
       },
       "platformSpecificTodo": [
-        "Serial port A (SCC channel A) reaches the shared host serial panel with bytes only (no modem lines, no transmit timing); port B is not connected. No keyboard/COPS protocol, so the boot ROM polls the keyboard VIA CA1 flag at $FE2DBE for a key event and the startup panel does not react; FDC command/status, ProFile handshake/media and audio are absent; Lisa 2/10 Widget is not emulated. Raster line timing and the remaining $F800 status bits are not modeled; VBL starts at a frame boundary.",
-        "The local 16 KiB boot ROM (341-0175-H high byte and 341-0176-H low byte, interleaved) now boots: it passes the segment-126/127 probes, the checksum ($C085), the descriptor walk and the RAM sizing, leaves SETUP mode, renders the restart/startup panel and waits for a keyboard byte in its CA1 poll at $FE2DBE. Keyboard/COPS and disk handshakes are the remaining gate.",
-        "The SOR/SLR access mode is bits 11-8 and also selects the space (7 RAM, 9 I/O, 15 special), fixed 2026-12-13: the descriptor mode used to be read from bits 15-12, which made every boot-ROM descriptor invalid. The descriptor-register context still comes from the CPU function code instead of the $E008-$E00E latch."
+        "Serial port A (SCC channel A) reaches the shared host serial panel with bytes only (no modem lines, no transmit timing); port B is not connected. The keyboard/mouse COPS is modelled as HLE (command handshake on PB6, key byte on port A with a CA1 pulse) but the boot ROM ignores ordinary key bytes while its $02A2 bit 5 flag is set, and there is no pointing device, so the startup panel does not react yet; FDC command/status, ProFile handshake/media and audio are absent; Lisa 2/10 Widget is not emulated. Raster line timing and the remaining $F800 status bits are not modeled; VBL starts at a frame boundary.",
+        "The local 16 KiB boot ROM (341-0175-H high byte and 341-0176-H low byte, interleaved) now boots: it passes the segment-126/127 probes, the checksum ($C085), the descriptor walk and the RAM sizing, leaves SETUP mode, renders the restart/startup panel and waits for a keyboard byte in its CA1 poll at $FE2DBE. A key byte now leaves that poll ($FE2DC6-$FE2DD6); the pointing device, the keyboard identification sequence and disk handshakes are the remaining gate.",
+        "The SOR/SLR access mode is bits 11-8 and also selects the space (7 RAM, 9 I/O, 15 special), fixed 2026-12-13: the descriptor mode used to be read from bits 15-12, which made every boot-ROM descriptor invalid. The descriptor-register context still comes from the CPU function code instead of the $E008-$E00E latch.",
+        "Klawiatura/COPS modelowana jako HLE: komendy hosta przez port A z potwierdzeniem CRDY na PB6, zdarzenie klawisza bajtem na porcie A plus impuls CA1, brak potwierdzenia = brak zdarzenia; send_text podaje cyfry, litery, Enter, Esc, spację, Backspace i strzałki. Pozycje macierzy są tymczasowe (brak zweryfikowanego rysunku macierzy, a tablica tłumaczeń ROM-u powstaje w RAM pod $053A). Lokalny boot ROM czyta bajt klawisza (PC opuszcza pętlę CA1 $FE2DC6-$FE2DD6), ale ignoruje zwykłe kody, dopóki nie zmieni się flaga $02A2 bit 5 (BSET w $FE1A18/$FE2624, test w $FE2CA8); panel reaguje tylko na pakiet myszy $00,dx,dy i wartości specjalne $7F/$80/$86/$FF, więc urządzenie wskazujące jest kolejną bramką."
       ]
     },
     {

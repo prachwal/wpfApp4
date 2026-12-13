@@ -82,7 +82,28 @@ public sealed class AppleLisaEmulatorSession : IRasterMachineSession, IDisposabl
     }
     public void StepInstruction()
     { lock (_sync) { ServeSerialUnsafe(); if (!_hasRom) return; TotalCycles += _machine.Machine.RunInstruction(); _machine.RefreshFrame(); _frameVersion++; } }
-    public bool TypeText(string text) => false;
+    /// <summary>
+    /// Types text as birthday-suit key-down events for the keyboard COPS: one event byte per character, handed to the
+    /// VIA together with CA1 by the next clock slices. Keys are not sent while the host still drives port A or before
+    /// the COPS has acknowledged a command, so nothing is lost by calling this at any time. Digits, letters, Enter,
+    /// Escape, Space, Backspace and the four arrow characters are mapped; anything else is skipped.
+    /// </summary>
+    public bool TypeText(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return false;
+        lock (_sync)
+        {
+            if (!_hasRom) return false;
+            int accepted = 0;
+            foreach (char character in text)
+            {
+                if (!LisaKeyboard.TryMap(character, out byte code)) continue;
+                if (!_machine.TryQueueKey(code)) break;
+                accepted++;
+            }
+            return accepted > 0;
+        }
+    }
     public string ReadScreenText() => string.Empty;
     public bool TryRender(ref long lastVersion, Span<uint> bgra)
     {

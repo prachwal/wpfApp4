@@ -38,6 +38,7 @@ public sealed class AppleLisaModuleTests
         Assert.False(withoutRom.HasRom);
         Assert.False(withoutRom.StepFrame());
         Assert.Equal(0, withoutRom.TotalCycles);
+        Assert.False(withoutRom.TypeText("1")); // nothing to type without firmware
     }
 
     [Fact]

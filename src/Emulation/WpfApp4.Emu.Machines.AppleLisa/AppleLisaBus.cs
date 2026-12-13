@@ -37,10 +37,13 @@ public sealed class AppleLisaBus : IM68kBus
         if (ramBytes is not (512 * 1024 or 1024 * 1024)) throw new ArgumentOutOfRangeException(nameof(ramBytes));
         _rom = rom.ToArray(); _ram = new byte[ramBytes];
         Mmu = mmu ?? new LisaMmu(); _cops = cops ?? new Via6522(); _parallel = parallel ?? new Via6522(); _scc = scc ?? new Scc8530();
+        Cops = new LisaCops(_cops);
         Reset();
     }
 
     public LisaMmu Mmu { get; }
+    /// <summary>The keyboard/mouse COPS behind the keyboard VIA; it owns the CRDY handshake and the key queue.</summary>
+    public LisaCops Cops { get; }
     public Via6522 CopsVia => _cops;
     public Via6522 ParallelVia => _parallel;
     public Scc8530 Scc => _scc;
@@ -188,7 +191,7 @@ public sealed class AppleLisaBus : IM68kBus
         if (vblankStatusCycles is < 0 or > VblankStatusDurationCycles) throw new ArgumentOutOfRangeException(nameof(vblankStatusCycles));
         VideoLatch = videoLatch; _vblankMask = vblankMask; _vblankPending = vblankPending; _vblankStatusCycles = vblankStatusCycles;
     }
-    public void Reset() { Array.Clear(_ram); Array.Clear(_ramTaken); Array.Clear(_floppyRam); Mmu.Reset(); _busError = false; _vblankMask = _vblankPending = false; _vblankStatusCycles = 0; VideoLatch = 0; _cops.Reset(); _parallel.Reset(); _scc.Reset(); }
+    public void Reset() { Array.Clear(_ram); Array.Clear(_ramTaken); Array.Clear(_floppyRam); Mmu.Reset(); _busError = false; _vblankMask = _vblankPending = false; _vblankStatusCycles = 0; VideoLatch = 0; _cops.Reset(); _parallel.Reset(); _scc.Reset(); Cops.Reset(); }
 
     private byte ReadPhysical(uint address)
     {

@@ -38,6 +38,45 @@ public sealed class LisaBootRomTests(ITestOutputHelper output)
         Assert.NotEqual(0x00FE_0352u, cpu.ProgramCounter);
         Assert.True(reachedRamSizing, "The ROM has to get past $FCE00A into the MMU descriptor walk and the RAM sizing.");
     }
+
+    /// <summary>
+    /// The keyboard COPS path end to end: the ROM settles in its CA1 poll at $FE2DC0-$FE2DCE, a queued key byte is put
+    /// on port A with a CA1 pulse, the ROM's ISR reads ORA, clears the CA1 flag and leaves the poll.
+    /// </summary>
+    [LocalLisaRomFact]
+    public void InjectedKeyLeavesTheCa1Poll()
+    {
+        string romPath = LocalLisaRomFactAttribute.FindLocalRom()!;
+        AppleLisaMachine machine = AppleLisaMachine.Create(AppleLisaProfile.All[0], File.ReadAllBytes(romPath));
+        Cpu68000 cpu = (Cpu68000)machine.Machine.Cpu;
+        int instructions = 0;
+        while (instructions < 2_000_000 && !InPoll(cpu) && !cpu.Halted && !cpu.Shutdown) { _ = machine.Machine.RunInstruction(); instructions++; }
+
+        Assert.True(InPoll(cpu), $"The ROM should wait in the CA1 poll, PC=${cpu.ProgramCounter:X6}.");
+        Assert.Equal(0x82, machine.Bus.CopsVia.Read(14)); // IER: CA1 enabled by the command routine
+        Assert.Equal(0x00, machine.Bus.CopsVia.PortADirection); // port A released to input
+        Assert.True(machine.Bus.Cops.KeyboardAddressed, "The command transfer has to be acknowledged first.");
+
+        Assert.True(machine.TryQueueKey(LisaKeyboard.Event(0, 1)));
+        bool leftPoll = false;
+        for (int i = 0; i < 20_000 && !leftPoll; i++)
+        {
+            _ = machine.Machine.RunInstruction();
+            leftPoll = !InPoll(cpu);
+        }
+
+        output.WriteLine($"instructions={instructions} PC=${cpu.ProgramCounter:X6} leftPoll={leftPoll} queued={machine.Bus.Cops.QueuedKeys}");
+        Assert.True(leftPoll, "The ISR has to consume the key and leave the CA1 poll.");
+        Assert.Equal(0, machine.Bus.Cops.QueuedKeys);
+        Assert.Equal(LisaKeyboard.Event(0, 1), machine.Bus.CopsVia.PortAInput);
+        Assert.Equal(0x00, machine.Bus.CopsVia.Read(13) & 0x02); // the ORA read cleared the CA1 flag
+        Assert.False(cpu.Halted);
+        Assert.False(cpu.Shutdown);
+    }
+
+    // $FE2DBE-$FE2DD6: the whole poll routine (save A0, IFR read, CA1 test, ORA read, restore, RTS), so that the
+    // cycle-sliced CPU's mid-instruction PC never looks like a departure from the loop.
+    private static bool InPoll(Cpu68000 cpu) => cpu.ProgramCounter is >= 0x00FE_2DBE and <= 0x00FE_2DD6;
 }
 
 public sealed class LocalLisaRomFactAttribute : FactAttribute
