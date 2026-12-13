@@ -16,6 +16,13 @@
           <Button Content="{Binding Loc[AppleLisa_EjectDisk]}" Command="{Binding EjectDiskCommand}" IsEnabled="{Binding IsDiskInserted}" Margin="0,0,0,6"/>
         </WrapPanel>
         <TextBlock Text="{Binding MediaError}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+        <TextBlock Text="{Binding Loc[AppleLisa_HardDiskHeader]}" FontWeight="SemiBold" Margin="0,12,0,0"/>
+        <TextBlock Text="{Binding HardDiskName}" TextTrimming="CharacterEllipsis" Margin="0,4,0,8"/>
+        <WrapPanel>
+          <Button Content="{Binding Loc[AppleLisa_InsertHardDisk]}" Command="{Binding AttachHardDiskCommand}" Margin="0,0,8,6"/>
+          <Button Content="{Binding Loc[AppleLisa_EjectHardDisk]}" Command="{Binding DetachHardDiskCommand}" IsEnabled="{Binding IsHardDiskInserted}" Margin="0,0,0,6"/>
+        </WrapPanel>
+        <TextBlock Text="{Binding HardDiskError}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
         <views:SerialPortCard DataContext="{Binding Serial}" Margin="0,12,0,0"/>
         <TextBlock Text="{Binding Loc[AppleLisa_Limitations]}" TextWrapping="Wrap" Margin="0,10,0,0"/>
       </StackPanel>

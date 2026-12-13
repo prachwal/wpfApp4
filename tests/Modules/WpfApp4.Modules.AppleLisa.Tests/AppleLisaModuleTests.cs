@@ -54,6 +54,8 @@ public sealed class AppleLisaModuleTests(ITestOutputHelper output)
         Assert.True(Assert.IsAssignableFrom<IEmulatorPointerPosition>(viewModel).GetPointerPosition() is { ScreenWidth: 720, ScreenHeight: 364 });
         Assert.Same(viewModel, scope.ServiceProvider.GetRequiredService<IEmulatorPointerInput>());
         Assert.Same(viewModel, scope.ServiceProvider.GetRequiredService<IEmulatorPointerPosition>());
+        Assert.Same(viewModel, scope.ServiceProvider.GetRequiredService<IEmulatorDiskDrives>());
+        Assert.Same(viewModel, scope.ServiceProvider.GetRequiredService<IEmulatorHardDiskController>());
 
         // The host pointer over the picture goes through the same sink the shared raster view binds; the calls must not
         // throw, and before the ROM has set its cursor up ($486/$488 still zero) they move nothing.
@@ -359,7 +361,7 @@ public sealed class AppleLisaModuleTests(ITestOutputHelper output)
     {
         using AppleLisaEmulatorSession session = new(new StubLocalization(), _ => null);
         JsonNode state = JsonNode.Parse(session.SaveState())!;
-        Assert.Equal(3, state["Version"]!.GetValue<int>());
+        Assert.Equal(4, state["Version"]!.GetValue<int>());
 
         state["Version"] = 1; // a file written before the MMU kept one bit per latch
         JsonNode mmu = state["Machine"]!["Bus"]!["Mmu"]!;
@@ -371,7 +373,7 @@ public sealed class AppleLisaModuleTests(ITestOutputHelper output)
         output.WriteLine($"migrated: version={saved["Version"]!.GetValue<int>()} " +
                          $"latches={saved["Machine"]!["Bus"]!["Mmu"]!["Segment1Context"]!.GetValue<int>()}/" +
                          $"{saved["Machine"]!["Bus"]!["Mmu"]!["Segment2Context"]!.GetValue<int>()}");
-        Assert.Equal(3, saved["Version"]!.GetValue<int>());
+        Assert.Equal(4, saved["Version"]!.GetValue<int>());
         Assert.Equal(1, saved["Machine"]!["Bus"]!["Mmu"]!["Segment1Context"]!.GetValue<int>()); // 3 & 1
         Assert.Equal(0, saved["Machine"]!["Bus"]!["Mmu"]!["Segment2Context"]!.GetValue<int>()); // 2 & 1
     }
@@ -390,7 +392,7 @@ public sealed class AppleLisaModuleTests(ITestOutputHelper output)
             using AppleLisaEmulatorSession session = new(new StubLocalization(), _ => null);
             Assert.True(session.InsertDisk(path));
             JsonNode state = JsonNode.Parse(session.SaveState())!;
-            Assert.Equal(3, state["Version"]!.GetValue<int>());
+            Assert.Equal(4, state["Version"]!.GetValue<int>());
 
             // What this build writes as null was not in a version 2 file at all; the loader takes the missing member as null.
             JsonObject bus = state["Machine"]!["Bus"]!.AsObject();
@@ -400,7 +402,7 @@ public sealed class AppleLisaModuleTests(ITestOutputHelper output)
 
             Assert.NotNull(session.Machine.Bus.Floppy.Disk);
             Assert.Equal(Path.GetFullPath(path), session.MountedDiskPath);
-            Assert.Equal(3, JsonNode.Parse(session.SaveState())!["Version"]!.GetValue<int>());
+            Assert.Equal(4, JsonNode.Parse(session.SaveState())!["Version"]!.GetValue<int>());
         }
         finally { File.Delete(path); }
     }
@@ -411,8 +413,36 @@ public sealed class AppleLisaModuleTests(ITestOutputHelper output)
     {
         using AppleLisaEmulatorSession session = new(new StubLocalization(), _ => null);
         JsonNode state = JsonNode.Parse(session.SaveState())!;
-        state["Version"] = 4;
+        state["Version"] = 5;
         Assert.Throws<InvalidDataException>(() => session.LoadState(Encoding.UTF8.GetBytes(state.ToJsonString())));
+    }
+
+    [Fact]
+    public void HardDiskCanBeAttachedEjectedAndSavedThroughSessionAndViewModel()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"lisa-profile-{Guid.NewGuid():N}.img");
+        File.WriteAllBytes(path, LisaProFileImage.CreateBlank().ToFileBytes());
+        try
+        {
+            using AppleLisaEmulatorSession session = new(new StubLocalization(), _ => null);
+            using AppleLisaViewModel viewModel = new(session, new StubSettings(), new StubLocalization());
+            Assert.False(viewModel.IsHardDiskInserted);
+
+            Assert.True(viewModel.InsertHardDisk(path, writable: true));
+            Assert.True(viewModel.IsHardDiskInserted);
+            Assert.True(session.Machine.Bus.ProFile.DriveAttached);
+            Assert.Equal(Path.GetFileName(path), viewModel.HardDisk?.ImageName);
+
+            byte[] block = new byte[LisaProFileImage.BlockSize];
+            block[0] = 0x55;
+            Assert.True(session.Machine.Bus.ProFile.Image!.TryWriteBlock(10, block));
+
+            Assert.True(viewModel.EjectHardDisk());
+            Assert.False(viewModel.IsHardDiskInserted);
+            Assert.False(session.Machine.Bus.ProFile.DriveAttached);
+            Assert.Equal(0x55, File.ReadAllBytes(path)[10 * LisaProFileImage.BlockSize]);
+        }
+        finally { File.Delete(path); }
     }
 
     private static void WriteRegister(Scc8530 scc, byte register, byte value)

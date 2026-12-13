@@ -3157,6 +3157,13 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="AppleLisa_DiskBrowseTitle" xml:space="preserve"><value>Wybierz obraz dyskietki Apple Lisy</value></data>
   <data name="AppleLisa_DiskFilter" xml:space="preserve"><value>Obrazy dyskietek Apple Lisy (*.dc42;*.dsk;*.img)|*.dc42;*.dsk;*.img|Wszystkie pliki (*.*)|*.*</value></data>
   <data name="AppleLisa_DriveOccupied" xml:space="preserve"><value>Napęd jest zajęty. Najpierw wysuń dyskietkę.</value></data>
+  <data name="AppleLisa_HardDiskHeader" xml:space="preserve"><value>Dysk twardy ProFile / Widget</value></data>
+  <data name="AppleLisa_NoHardDisk" xml:space="preserve"><value>Brak podłączonego obrazu dysku</value></data>
+  <data name="AppleLisa_InsertHardDisk" xml:space="preserve"><value>Podłącz obraz…</value></data>
+  <data name="AppleLisa_EjectHardDisk" xml:space="preserve"><value>Odłącz</value></data>
+  <data name="AppleLisa_HardDiskBrowseTitle" xml:space="preserve"><value>Podłącz obraz dysku ProFile / Widget</value></data>
+  <data name="AppleLisa_HardDiskFilter" xml:space="preserve"><value>Obrazy ProFile / Widget (*.bin;*.img;*.profile;*.hd)|*.bin;*.img;*.profile;*.hd|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="AppleLisa_HardDiskOccupied" xml:space="preserve"><value>Dysk twardy jest już podłączony. Najpierw go odłącz.</value></data>
   <data name="Nav_Amiga" xml:space="preserve"><value>Commodore Amiga 500</value></data>
   <data name="Amiga_InputLabel" xml:space="preserve"><value>Tekst z klawiatury Amigi</value></data>
   <data name="Amiga_FirmwareHeader" xml:space="preserve"><value>Lokalny ROM Kickstart</value></data>

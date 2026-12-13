@@ -10,13 +10,14 @@ using WpfApp4.ViewModels;
 namespace WpfApp4.Modules.AppleLisa;
 
 public sealed partial class AppleLisaViewModel : RasterMachineViewModel, IEmulatorSerialHost,
-    IEmulatorPointerInput, IEmulatorPointerPosition, IHostMouseSink, IEmulatorDiskDrives
+    IEmulatorPointerInput, IEmulatorPointerPosition, IHostMouseSink, IEmulatorDiskDrives, IEmulatorHardDiskController
 {
     private readonly AppleLisaEmulatorSession _session;
     private bool _leftButton;
     private double _hostX, _hostY; // the host pointer in guest pixels, kept from the entry point and the motion since
     private bool _hostSynced;      // false after a relative move elsewhere (MCP set_mouse): the ROM cursor is read back first
     private string? _attemptedDiskPath; // the file the user last tried, so "in use" can name it
+    private string? _attemptedHardDiskPath;
     public SerialPortViewModel Serial { get; }
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
     public AppleLisaViewModel(AppleLisaEmulatorSession session, IUserSettingsService settings, ILocalizationService localization,
@@ -82,6 +83,28 @@ public sealed partial class AppleLisaViewModel : RasterMachineViewModel, IEmulat
     public string? MediaError => _session.LastError == MediaInUseException.MessageKey && _attemptedDiskPath is { } path
         ? MediaInUseException.Describe(_session.LastError, path, Loc)
         : _session.LastError;
+    public EmulatorHardDisk? HardDisk => _session.HardDisk;
+    public bool IsHardDiskInserted => _session.HardDisk?.IsConnected == true;
+    public string HardDiskName => _session.HardDisk is { IsConnected: true, ImageName: { } name }
+        ? name
+        : Loc.GetString("AppleLisa_NoHardDisk");
+    public string? HardDiskError => _session.HardDiskError == MediaInUseException.MessageKey && _attemptedHardDiskPath is { } path
+        ? MediaInUseException.Describe(_session.HardDiskError, path, Loc)
+        : _session.HardDiskError;
+    public bool InsertHardDisk(string filePath, bool writable)
+    {
+        _attemptedHardDiskPath = filePath;
+        bool result = _session.InsertHardDisk(filePath, writable);
+        NotifyHardDisk();
+        return result;
+    }
+    public bool EjectHardDisk()
+    {
+        _attemptedHardDiskPath = null;
+        bool result = _session.EjectHardDisk();
+        NotifyHardDisk();
+        return result;
+    }
     public override EmulatorRuntimeStatus GetStatus() => base.GetStatus() with { MountedDiskPath = _session.MountedDiskPath };
     public override bool InsertDisk(string filePath, int driveIndex = 0)
     {
@@ -115,6 +138,12 @@ public sealed partial class AppleLisaViewModel : RasterMachineViewModel, IEmulat
         OnPropertyChanged(nameof(DiskDrives)); OnPropertyChanged(nameof(MediaError));
     }
 
+    private void NotifyHardDisk()
+    {
+        OnPropertyChanged(nameof(HardDisk)); OnPropertyChanged(nameof(IsHardDiskInserted));
+        OnPropertyChanged(nameof(HardDiskName)); OnPropertyChanged(nameof(HardDiskError));
+    }
+
     [RelayCommand]
     private void SaveDiskToFile() => SaveDisk(0);
 
@@ -123,6 +152,12 @@ public sealed partial class AppleLisaViewModel : RasterMachineViewModel, IEmulat
 
     [RelayCommand]
     private void EjectDisk() => EjectDisk(0);
+
+    [RelayCommand]
+    private void AttachHardDisk() => BrowseAndInsertHardDisk();
+
+    [RelayCommand]
+    private void DetachHardDisk() => EjectHardDisk();
 
     private void BrowseAndInsert()
     {
@@ -133,6 +168,17 @@ public sealed partial class AppleLisaViewModel : RasterMachineViewModel, IEmulat
             CheckFileExists = true
         };
         if (FileDialogs.Show(dialog)) InsertDisk(dialog.FileName, 0);
+    }
+
+    private void BrowseAndInsertHardDisk()
+    {
+        OpenFileDialog dialog = new()
+        {
+            Title = Loc.GetString("AppleLisa_HardDiskBrowseTitle"),
+            Filter = Loc.GetString("AppleLisa_HardDiskFilter"),
+            CheckFileExists = true
+        };
+        if (FileDialogs.Show(dialog)) InsertHardDisk(dialog.FileName, writable: true);
     }
 
     protected override void OnDisposing() { Serial.Dispose(); base.OnDisposing(); }

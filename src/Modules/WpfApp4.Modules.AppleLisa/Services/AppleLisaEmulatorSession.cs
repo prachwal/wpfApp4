@@ -14,22 +14,24 @@ namespace WpfApp4.Modules.AppleLisa.Services;
 public sealed record AppleLisaSaveState(int Version, string ProfileId, long TotalCycles, AppleLisaMachineSnapshot Machine);
 
 /// <summary>Scoped Apple Lisa session. Without a local boot ROM frame stepping remains disabled.</summary>
-public sealed partial class AppleLisaEmulatorSession : IRasterMachineSession, IMediaHolder, IEmulatorDiskDrives, IDisposable
+public sealed partial class AppleLisaEmulatorSession : IRasterMachineSession, IMediaHolder, IEmulatorDiskDrives, IEmulatorHardDiskController, IDisposable
 {
     /// <summary>
     /// Version 2 masks the two MMU latch values of an older state (see <see cref="Migrate"/>): before the user context became
     /// one number in two flip-flops, the file held a whole context number per latch, which can be 2 or 3. Version 3 adds the
-    /// floppy controller's own state to the bus snapshot; an older file simply has no such member, which reads as null and
-    /// leaves the controller as the machine found it.
+    /// floppy controller's own state to the bus snapshot; version 4 adds the ProFile/Widget hard drive state (nullable for
+    /// older snapshots).
     /// </summary>
-    private const int SaveStateVersion = 3;
+    private const int SaveStateVersion = 4;
     private const int OldestSupportedSaveStateVersion = 1;
     private const int MaxStateBytes = 32 * 1024 * 1024;
     /// <summary>A Disk Copy 4.2 400K image with its tag area is about 410 KB.</summary>
     private const long MaxDiskFileBytes = 1_000_000;
+    private const long MaxHardDiskFileBytes = 12_000_000;
     /// <summary>The one Sony 400K drive; any other index is refused.</summary>
     public const int DriveCount = 1;
     private const string DiskSlot = "disk-0";
+    private const string HardDiskSlot = "hdd-0";
     private readonly Lock _sync = new();
     private readonly HashSet<uint> _breakpoints = [];
     private readonly Func<string, string?> _findRom;
@@ -46,6 +48,10 @@ public sealed partial class AppleLisaEmulatorSession : IRasterMachineSession, IM
     private string? _diskPath;
     private bool _diskWritable;
     private MediaFileVersion? _diskVersion;
+    private LisaProFileImage? _hardDisk;
+    private string? _hardDiskPath;
+    private bool _hardDiskWritable;
+    private MediaFileVersion? _hardDiskVersion;
 
     public AppleLisaEmulatorSession(ILocalizationService localization, ILogger<AppleLisaEmulatorSession>? logger = null)
         : this(localization, FindLocalRom, logger) { }
@@ -68,7 +74,7 @@ public sealed partial class AppleLisaEmulatorSession : IRasterMachineSession, IM
     public uint MaximumDebugAddress => AppleLisaBus.AddressMask;
     public void Dispose()
     {
-        lock (MediaLocks.Sync) lock (_sync) { WriteBackOrBeside(); MediaLocks.Unregister(this); ResetSerialTransportUnsafe(); }
+        lock (MediaLocks.Sync) lock (_sync) { WriteBackOrBeside(); WriteBackHardDiskOrBeside(); MediaLocks.Unregister(this); ResetSerialTransportUnsafe(); }
         _serialPort.Dispose();
     }
     public long TotalCycles { get; private set; }
@@ -303,6 +309,7 @@ public sealed partial class AppleLisaEmulatorSession : IRasterMachineSession, IM
         byte[] rom = ReadRom(profile.RomFileName, out hasRom) ?? new byte[0x4000];
         AppleLisaMachine machine = AppleLisaMachine.Create(profile, rom);
         if (_disk is not null) _ = machine.Bus.Floppy.Insert(_disk); // the medium stays in the drive across a profile change, a power cycle and a state load
+        if (_hardDisk is not null) _ = machine.Bus.ProFile.Insert(_hardDisk);
         return machine;
     }
     private byte[]? ReadRom(string fileName, out bool available)
@@ -328,14 +335,30 @@ public sealed partial class AppleLisaEmulatorSession : IRasterMachineSession, IM
     /// <summary>The file of the 400K image in the drive, or null. A file without the read-only attribute is claimed for writing (one drive in all machines); a read-only file may be shared and its disk is write protected.</summary>
     public string? MountedDiskPath { get { lock (_sync) return _diskPath; } }
     public string? LastError { get; private set; }
+    public string? HardDiskError { get; private set; }
+    public EmulatorHardDisk? HardDisk
+    {
+        get
+        {
+            lock (_sync)
+            {
+                string kind = _profile.HasWidget ? "Widget 10 MB" : "ProFile";
+                if (_hardDisk is null || _hardDiskPath is null)
+                    return new EmulatorHardDisk(null, false, false, kind);
+                return new EmulatorHardDisk(Path.GetFileName(_hardDiskPath), _hardDiskWritable, true, kind);
+            }
+        }
+    }
     public IReadOnlyList<MediaUse> MediaInUse
     {
         get
         {
             lock (_sync)
             {
-                if (_diskPath is null) return [];
-                return [new MediaUse(DiskSlot, _diskPath, _diskWritable)];
+                List<MediaUse> used = [];
+                if (_diskPath is not null) used.Add(new MediaUse(DiskSlot, _diskPath, _diskWritable));
+                if (_hardDiskPath is not null) used.Add(new MediaUse(HardDiskSlot, _hardDiskPath, _hardDiskWritable));
+                return used;
             }
         }
     }
@@ -440,6 +463,79 @@ public sealed partial class AppleLisaEmulatorSession : IRasterMachineSession, IM
                 LogWrittenBeside(_diskPath, target); _diskPath = target; image.ClearDirty();
             }
             catch (Exception fallback) when (fallback is IOException or UnauthorizedAccessException) { LogWriteFailed(fallback, _diskPath); }
+        }
+    }
+
+    public bool InsertHardDisk(string filePath, bool writable)
+    {
+        if (string.IsNullOrWhiteSpace(filePath)) return false;
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            try
+            {
+                string full = Path.GetFullPath(filePath);
+                FileInfo info = new(full);
+                bool effectiveWritable = writable && !info.IsReadOnly;
+                MediaLocks.Claim(this, HardDiskSlot, full, effectiveWritable);
+                if (info.Length > MaxHardDiskFileBytes) throw new InvalidDataException("Apple Lisa ProFile image is too large.");
+                if (_machine.Bus.ProFile.DriveAttached) { HardDiskError = _localization.GetString("AppleLisa_HardDiskOccupied"); return false; }
+                if (_hardDisk is not null) WriteBackHardDisk();
+                LisaProFileImage image = LisaProFileImage.Load(File.ReadAllBytes(full), _profile.HasWidget);
+                MediaFileVersion version = MediaFileVersion.Of(full);
+                image.WriteProtected = !effectiveWritable;
+                _ = _machine.Bus.ProFile.Insert(image);
+                _hardDisk = image; _hardDiskPath = full; _hardDiskWritable = effectiveWritable; _hardDiskVersion = version; HardDiskError = null;
+                return true;
+            }
+            catch (MediaInUseException) { HardDiskError = MediaInUseException.MessageKey; return false; }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+            { HardDiskError = exception.Message; return false; }
+        }
+    }
+
+    public bool EjectHardDisk()
+    {
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            try
+            {
+                WriteBackHardDisk();
+                _ = _machine.Bus.ProFile.Eject();
+                _hardDisk = null; _hardDiskPath = null; _hardDiskWritable = false; _hardDiskVersion = null;
+                HardDiskError = null;
+                return true;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { HardDiskError = exception.Message; return false; }
+        }
+    }
+
+    private void WriteBackHardDisk()
+    {
+        if (_hardDisk is not { Dirty: true } image || _hardDiskPath is null || !_hardDiskWritable) return;
+        MediaFileVersion version = _hardDiskVersion ?? MediaFileVersion.Unseen();
+        string target = version.PathToWrite(_hardDiskPath);
+        File.WriteAllBytes(target, image.ToFileBytes());
+        version.Wrote(_hardDiskPath, target);
+        _hardDiskVersion = version; _hardDiskPath = target;
+        image.ClearDirty();
+    }
+
+    private void WriteBackHardDiskOrBeside()
+    {
+        try { WriteBackHardDisk(); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            if (_hardDisk is not { Dirty: true } image || _hardDiskPath is null) return;
+            try
+            {
+                string target = MediaFileVersion.Unseen().PathToWrite(_hardDiskPath);
+                File.WriteAllBytes(target, image.ToFileBytes());
+                _hardDiskVersion?.Wrote(_hardDiskPath, target);
+                LogWrittenBeside(_hardDiskPath, target); _hardDiskPath = target; image.ClearDirty();
+            }
+            catch (Exception fallback) when (fallback is IOException or UnauthorizedAccessException) { LogWriteFailed(fallback, _hardDiskPath); }
         }
     }
 

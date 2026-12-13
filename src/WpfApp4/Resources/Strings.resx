@@ -3157,6 +3157,13 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="AppleLisa_DiskBrowseTitle" xml:space="preserve"><value>Insert Apple Lisa floppy image</value></data>
   <data name="AppleLisa_DiskFilter" xml:space="preserve"><value>Apple Lisa disk images (*.dc42;*.dsk;*.img)|*.dc42;*.dsk;*.img|All files (*.*)|*.*</value></data>
   <data name="AppleLisa_DriveOccupied" xml:space="preserve"><value>The drive already holds a disk. Eject it first.</value></data>
+  <data name="AppleLisa_HardDiskHeader" xml:space="preserve"><value>ProFile / Widget hard drive</value></data>
+  <data name="AppleLisa_NoHardDisk" xml:space="preserve"><value>No hard disk image attached</value></data>
+  <data name="AppleLisa_InsertHardDisk" xml:space="preserve"><value>Attach image…</value></data>
+  <data name="AppleLisa_EjectHardDisk" xml:space="preserve"><value>Detach</value></data>
+  <data name="AppleLisa_HardDiskBrowseTitle" xml:space="preserve"><value>Attach Apple Lisa ProFile / Widget image</value></data>
+  <data name="AppleLisa_HardDiskFilter" xml:space="preserve"><value>ProFile / Widget images (*.bin;*.img;*.profile;*.hd)|*.bin;*.img;*.profile;*.hd|All files (*.*)|*.*</value></data>
+  <data name="AppleLisa_HardDiskOccupied" xml:space="preserve"><value>A hard disk image is already attached. Detach it first.</value></data>
   <data name="Nav_Amiga" xml:space="preserve"><value>Commodore Amiga 500</value></data>
   <data name="Amiga_InputLabel" xml:space="preserve"><value>Amiga keyboard text</value></data>
   <data name="Amiga_FirmwareHeader" xml:space="preserve"><value>Local Kickstart ROM</value></data>

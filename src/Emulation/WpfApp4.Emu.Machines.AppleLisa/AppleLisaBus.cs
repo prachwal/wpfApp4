@@ -31,7 +31,7 @@ public sealed class AppleLisaBus : IM68kBus
 
     private const int VblankStatusDurationCycles = 458;
 
-    public AppleLisaBus(byte[] rom, int ramBytes, LisaMmu? mmu = null, Via6522? cops = null, Via6522? parallel = null, Scc8530? scc = null)
+    public AppleLisaBus(byte[] rom, int ramBytes, LisaMmu? mmu = null, Via6522? cops = null, Via6522? parallel = null, Scc8530? scc = null, bool hasWidget = false)
     {
         ArgumentNullException.ThrowIfNull(rom);
         if (rom.Length != 0x4000) throw new ArgumentException("Lisa boot ROM must be 16 KiB.", nameof(rom));
@@ -40,6 +40,7 @@ public sealed class AppleLisaBus : IM68kBus
         Mmu = mmu ?? new LisaMmu(); _cops = cops ?? new Via6522(); _parallel = parallel ?? new Via6522(); _scc = scc ?? new Scc8530();
         _floppy = new LisaFloppyController(_floppyRam);
         Cops = new LisaCops(_cops);
+        ProFile = new LisaProFileDrive(_parallel, hasWidget);
         Reset();
     }
 
@@ -53,6 +54,8 @@ public sealed class AppleLisaBus : IM68kBus
     public byte[] FloppyRam => _floppyRam;
     /// <summary>The floppy-disk controller behind the shared RAM; the drive keeps its medium across a machine reset.</summary>
     public LisaFloppyController Floppy => _floppy;
+    /// <summary>The parallel-port ProFile (5 MB / 10 MB) or Lisa 2/10 Widget (10 MB) hard drive behind <see cref="ParallelVia"/>.</summary>
+    public LisaProFileDrive ProFile { get; }
     /// <summary>Bank 0 of the ROM window: the bytes RAM has taken over from the ROM mirror (save-state side of <see cref="ReadRomWindow"/>).</summary>
     public ulong[] CaptureRomWindow() => (ulong[])_ramTaken.Clone();
     public void RestoreRomWindow(ulong[]? taken)
@@ -195,7 +198,7 @@ public sealed class AppleLisaBus : IM68kBus
         if (vblankStatusCycles is < 0 or > VblankStatusDurationCycles) throw new ArgumentOutOfRangeException(nameof(vblankStatusCycles));
         VideoLatch = videoLatch; _vblankMask = vblankMask; _vblankPending = vblankPending; _vblankStatusCycles = vblankStatusCycles;
     }
-    public void Reset() { Array.Clear(_ram); Array.Clear(_ramTaken); Array.Clear(_floppyRam); Mmu.Reset(); _busError = false; _vblankMask = _vblankPending = false; _vblankStatusCycles = 0; VideoLatch = 0; _cops.Reset(); _parallel.Reset(); _scc.Reset(); Cops.Reset(); _floppy.Reset(); SyncFloppyInterrupt(); }
+    public void Reset() { Array.Clear(_ram); Array.Clear(_ramTaken); Array.Clear(_floppyRam); Mmu.Reset(); _busError = false; _vblankMask = _vblankPending = false; _vblankStatusCycles = 0; VideoLatch = 0; _cops.Reset(); _parallel.Reset(); _scc.Reset(); Cops.Reset(); _floppy.Reset(); ProFile.Reset(); SyncFloppyInterrupt(); }
 
     /// <summary>
     /// A GOBYTE write is the 68000 handing a command over: the controller executes it and drives FDIR, which reaches the
