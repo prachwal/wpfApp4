@@ -277,19 +277,24 @@ public sealed class LisaCopsTests
     public void HostCharactersMapToKeyDownEventBytes()
     {
         Assert.True(LisaKeyboard.TryMap('1', out byte one));
-        Assert.Equal(0x81, one); // row 0, column 1, key-down bit set
+        Assert.Equal(0xC4, one);
         Assert.True(LisaKeyboard.TryMap('A', out byte letterA));
-        Assert.Equal(0x90, letterA);
+        Assert.Equal(0xF0, letterA);
+        Assert.True(LisaKeyboard.NeedsShift('A'));
+        Assert.False(LisaKeyboard.NeedsShift('a'));
         Assert.True(LisaKeyboard.TryMap((char)13, out byte enter));
-        Assert.Equal(0xB0, enter); // control row (3), column 0
+        Assert.Equal(0xF6, enter);
         Assert.True(LisaKeyboard.TryMap((char)27, out byte escape));
-        Assert.Equal(0xB1, escape);
+        Assert.Equal(0xA0, escape);
         Assert.True(LisaKeyboard.TryMap((char)0x2192, out byte right));
-        Assert.Equal(0xB5, right);
+        Assert.Equal(0xAC, right);
         Assert.True(LisaKeyboard.TryMap('a', out byte lowerA));
         Assert.Equal(letterA, lowerA); // lower case types the same key
-        Assert.False(LisaKeyboard.TryMap('@', out _));
-        Assert.Equal(0x01, LisaKeyboard.Release(0x81));
+        Assert.True(LisaKeyboard.TryMap('@', out byte atSign));
+        Assert.Equal(0xC5, atSign);
+        Assert.True(LisaKeyboard.NeedsShift('@'));
+        Assert.False(LisaKeyboard.TryMap('€', out _));
+        Assert.Equal(0x44, LisaKeyboard.Release(0xC4));
     }
 
     [Fact]

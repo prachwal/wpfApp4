@@ -148,7 +148,11 @@ public sealed partial class AppleLisaEmulatorSession : IRasterMachineSession, IM
             foreach (char character in text)
             {
                 if (!LisaKeyboard.TryMap(character, out byte code)) continue;
+                bool shift = LisaKeyboard.NeedsShift(character);
+                if (shift && !_machine.TryQueueKeyEvent((byte)(LisaKeyboard.KeyDown | LisaKeyboard.KeyShift))) break;
                 if (!_machine.TryQueueKeyEvent(code)) break;
+                _ = _machine.TryQueueKeyEvent(LisaKeyboard.Release(code));
+                if (shift) _ = _machine.TryQueueKeyEvent(LisaKeyboard.KeyShift);
                 accepted++;
             }
             return accepted > 0;

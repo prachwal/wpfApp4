@@ -25,6 +25,7 @@ public sealed class AppleLisaBus : IM68kBus
     private readonly Via6522 _parallel;
     private readonly Scc8530 _scc;
     private bool _busError;
+    private bool _busTimeout;
     private bool _vblankMask;
     private bool _vblankPending;
     private int _vblankStatusCycles;
@@ -198,7 +199,7 @@ public sealed class AppleLisaBus : IM68kBus
         if (vblankStatusCycles is < 0 or > VblankStatusDurationCycles) throw new ArgumentOutOfRangeException(nameof(vblankStatusCycles));
         VideoLatch = videoLatch; _vblankMask = vblankMask; _vblankPending = vblankPending; _vblankStatusCycles = vblankStatusCycles;
     }
-    public void Reset() { Array.Clear(_ram); Array.Clear(_ramTaken); Array.Clear(_floppyRam); Mmu.Reset(); _busError = false; _vblankMask = _vblankPending = false; _vblankStatusCycles = 0; VideoLatch = 0; _cops.Reset(); _parallel.Reset(); _scc.Reset(); Cops.Reset(); _floppy.Reset(); ProFile.Reset(); SyncFloppyInterrupt(); }
+    public void Reset() { Array.Clear(_ram); Array.Clear(_ramTaken); Array.Clear(_floppyRam); Mmu.Reset(); _busError = false; _busTimeout = false; _vblankMask = _vblankPending = false; _vblankStatusCycles = 0; VideoLatch = 0; _cops.Reset(); _parallel.Reset(); _scc.Reset(); Cops.Reset(); _floppy.Reset(); ProFile.Reset(); SyncFloppyInterrupt(); }
 
     /// <summary>
     /// A GOBYTE write is the 68000 handing a command over: the controller executes it and drives FDIR, which reaches the
@@ -232,7 +233,12 @@ public sealed class AppleLisaBus : IM68kBus
                 _ => 0xFF
             };
         if (address is >= 0xE018 and <= 0xE01B) { SetVblankInterruptEnabled((address & 2) != 0); return 0; }
-        if (IsProcessorBoardControlPulse(address)) { Mmu.ControlPulse(address & 0x00FF_FFFE); return 0; }
+        if (IsProcessorBoardControlPulse(address))
+        {
+            if (address is >= 0xE01C and <= 0xE01F) _busTimeout = false;
+            Mmu.ControlPulse(address & 0x00FF_FFFE);
+            return 0;
+        }
         if (address == 0xE800) return VideoLatch;
         if (address is 0xF800 or 0xF801) return (address & 1) != 0 ? StatusRegister : (byte)0;
         if (address is 0xF000 or 0xF001) return 0; // The parity error address latch: no error detection, no address.
@@ -270,7 +276,12 @@ public sealed class AppleLisaBus : IM68kBus
             return;
         }
         if (address is >= 0xE018 and <= 0xE01B) { SetVblankInterruptEnabled((address & 2) != 0); return; }
-        if (IsProcessorBoardControlPulse(address)) { Mmu.ControlPulse(address & 0x00FF_FFFE); return; }
+        if (IsProcessorBoardControlPulse(address))
+        {
+            if (address is >= 0xE01C and <= 0xE01F) _busTimeout = false;
+            Mmu.ControlPulse(address & 0x00FF_FFFE);
+            return;
+        }
         if (address == 0xE800) { VideoLatch = value; return; }
     }
 
@@ -303,7 +314,7 @@ public sealed class AppleLisaBus : IM68kBus
     /// checks the bit is high again once VTIR has been disabled. Bits 4-7 (video bit, horizontal sync, the serial-number
     /// bits) are not modelled and read as zero.
     /// </summary>
-    private byte StatusRegister => (byte)(0x0B | (_vblankStatusCycles > 0 && _vblankMask ? 0x00 : 0x04));
+    private byte StatusRegister => (byte)((_busTimeout ? 0x03 : 0x0B) | (_vblankStatusCycles > 0 && _vblankMask ? 0x00 : 0x04));
 
     private bool TryReadMmuRegister(uint address, out ushort value)
     {
@@ -329,5 +340,5 @@ public sealed class AppleLisaBus : IM68kBus
         Mmu.SetSegment(context, segment, selector == 8 ? value : current.Sor, selector == 0 ? value : current.Slr);
     }
 
-    private void BusError() => _busError = true;
+    private void BusError() { _busError = true; _busTimeout = true; }
 }

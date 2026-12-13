@@ -288,4 +288,46 @@ public sealed class LisaFloppyControllerTests(ITestOutputHelper output)
         Assert.Equal(1, machine.Bus.Floppy.SectorsRead);
         Assert.Equal(0x00, machine.Bus.ReadByte(0x00FC_C001, M68kFunctionCode.SupervisorData)); // GOBYTE stays cleared
     }
+
+    [Fact]
+    public void FormatTrackFormatDiskAndGoAwayCompleteWithNoError()
+    {
+        byte[] ram = NewRam();
+        LisaDiskImage disk = LisaDiskImage.Blank("fmt");
+        FillBlock(disk, 0, tag: 0xAA, data: 0x55);
+        LisaFloppyController controller = new(ram);
+        Assert.True(controller.Insert(disk));
+        Assert.Equal(LisaFloppyController.NoError, Command(controller, ram, 0x86, 0x08));
+
+        ram[LisaFloppyController.TrackOffset] = 0;
+        ram[LisaFloppyController.SectorOffset] = 0;
+        ram[LisaFloppyController.SideOffset] = 0;
+        Assert.Equal(LisaFloppyController.NoError, Command(controller, ram, 0x81, 0x03)); // Format Track
+        Assert.Equal(0x00, disk.GetSectorData(0)[0]);
+
+        FillBlock(disk, 10, tag: 0xBB, data: 0x77);
+        Assert.Equal(LisaFloppyController.NoError, Command(controller, ram, 0x81, 0x05)); // Format Disk
+        Assert.Equal(0x00, disk.GetSectorData(10)[0]);
+
+        Assert.Equal(LisaFloppyController.NoError, Command(controller, ram, 0x81, 0x06)); // Go Away
+    }
+
+    [Fact]
+    public void BusTimeoutSetsStatusRegisterBitThreeLowUntilCleared()
+    {
+        AppleLisaBus bus = new(new byte[0x4000], 512 * 1024);
+        Assert.Equal(0x08, bus.ReadByte(0x00FC_F801, M68kFunctionCode.SupervisorData) & 0x08);
+
+        // Trigger a translation fault / bus error
+        _ = bus.ReadByte(0x0000_0000, M68kFunctionCode.SupervisorData);
+        // Set SETUP=false so Translate runs and fails on invalid segment
+        bus.Mmu.SetSetup(false);
+        _ = bus.ReadByte(0x0010_0000, M68kFunctionCode.SupervisorData);
+        Assert.True(bus.ConsumeBusError());
+        Assert.Equal(0x00, bus.ReadByte(0x00FC_F801, M68kFunctionCode.SupervisorData) & 0x08);
+
+        // Clear via $FCE01E
+        _ = bus.ReadByte(0x00FC_E01E, M68kFunctionCode.SupervisorData);
+        Assert.Equal(0x08, bus.ReadByte(0x00FC_F801, M68kFunctionCode.SupervisorData) & 0x08);
+    }
 }

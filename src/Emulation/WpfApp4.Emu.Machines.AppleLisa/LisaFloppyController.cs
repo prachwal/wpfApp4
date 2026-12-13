@@ -75,7 +75,10 @@ public sealed class LisaFloppyController
     private const byte FunctionRead = 0x00;
     private const byte FunctionWrite = 0x01;
     private const byte FunctionUnclamp = 0x02;
+    private const byte FunctionFormatTrack = 0x03;
     private const byte FunctionVerify = 0x04;
+    private const byte FunctionFormatDisk = 0x05;
+    private const byte FunctionGoAway = 0x06;
     private const byte FunctionReadRaw = 0x07;
     private const byte FunctionWriteRaw = 0x08;
 
@@ -186,8 +189,10 @@ public sealed class LisaFloppyController
             case FunctionWrite: WriteSector(); break;
             case FunctionWriteRaw: WriteSector(); break;
             case FunctionUnclamp: Unclamp(); break;
+            case FunctionFormatTrack: FormatTrack(); break;
             case FunctionVerify: Verify(); break;
-            // FORMAT, FORMAT TRACK and VERIFY TRACK would destroy or walk the medium; nothing that boots needs them.
+            case FunctionFormatDisk: FormatDisk(); break;
+            case FunctionGoAway: GoAway(); break;
             default: Finish(InvalidCommand); break;
         }
     }
@@ -243,6 +248,47 @@ public sealed class LisaFloppyController
     {
         if (_disk is null) { Finish(NoDisk); return; }
         _clamped = false;
+        Finish(NoError);
+    }
+
+    private void FormatTrack()
+    {
+        if (!TryLocate(out int startBlock, out byte error, out bool diskMissing))
+        {
+            Finish(diskMissing ? NoDisk : error);
+            return;
+        }
+        if (_disk!.WriteProtected) { Finish(WriteProtected); return; }
+        byte track = _ram[TrackOffset];
+        int count = track < ZoneSectorsPerTrack.Length ? ZoneSectorsPerTrack[0] : 16;
+        Span<byte> zeroTag = stackalloc byte[LisaDiskImage.TagBytes];
+        Span<byte> zeroData = stackalloc byte[LisaDiskImage.SectorBytes];
+        for (int s = 0; s < count && startBlock + s < LisaDiskImage.SectorCount; s++)
+        {
+            int blk = startBlock + s;
+            _ = _disk.SetSector(blk / (LisaDiskImage.Sides * LisaDiskImage.SectorsPerTrack),
+                blk / LisaDiskImage.SectorsPerTrack % LisaDiskImage.Sides, blk % LisaDiskImage.SectorsPerTrack, zeroTag, zeroData);
+        }
+        Finish(NoError);
+    }
+
+    private void FormatDisk()
+    {
+        if (_disk is null) { Finish(NoDisk); return; }
+        if (_disk.WriteProtected) { Finish(WriteProtected); return; }
+        Span<byte> zeroTag = stackalloc byte[LisaDiskImage.TagBytes];
+        Span<byte> zeroData = stackalloc byte[LisaDiskImage.SectorBytes];
+        for (int blk = 0; blk < LisaDiskImage.SectorCount; blk++)
+        {
+            _ = _disk.SetSector(blk / (LisaDiskImage.Sides * LisaDiskImage.SectorsPerTrack),
+                blk / LisaDiskImage.SectorsPerTrack % LisaDiskImage.Sides, blk % LisaDiskImage.SectorsPerTrack, zeroTag, zeroData);
+        }
+        Finish(NoError);
+    }
+
+    private void GoAway()
+    {
+        _driveEnabled = false;
         Finish(NoError);
     }
 
