@@ -6,7 +6,7 @@ namespace WpfApp4.Emu.ChipDemos.Demos;
 
 /// <summary>
 /// Segmentowe MMU Apple Lisy na prawdziwej klasie <see cref="LisaMmu"/>: cztery konteksty po 128 segmentów po 128 KiB. Segment ma dwa rejestry: SOR (początek w pamięci
-/// fizycznej w blokach po 512 B, 12 bitów) i SLR (bity 15–12 to typ, bity 7–0 to limit). Kontekst wybiera kod funkcji procesora: nadzorca zawsze 0, program i dane
+/// fizycznej w blokach po 512 B, 12 bitów) i SLR (bity 11–8 to typ, bity 7–0 to limit). Kontekst wybiera kod funkcji procesora: nadzorca zawsze 0, program i dane
 /// użytkownika dwa osobne rejestry kontekstu, a w trybie SETUP wszystko idzie przez kontekst 0.
 /// </summary>
 public sealed class LisaMmuDemo : ChipDemo
@@ -26,7 +26,7 @@ public sealed class LisaMmuDemo : ChipDemo
     public override string Chip => "Lisa MMU";
     public override string Group => "Apple Lisa";
     public override string Title => "Apple Lisa — MMU: segmenty, konteksty i prawa dostępu";
-    public override string Description => "Segmentowa jednostka zarządzania pamięcią Lisy: 4 konteksty po 128 segmentów po 128 KiB. SOR wskazuje początek segmentu w pamięci fizycznej (bloki 512 B), SLR niesie typ (odczyt/zapis, stos, błąd szyny) i limit długości. Kontekst wybiera kod funkcji procesora i rejestry kontekstu; w trybie SETUP wszystko idzie przez kontekst 0. Tłumaczone są adresy z bitem 14 = 1; pozostałe to przestrzeń specjalna dekodowana przez magistralę.";
+    public override string Description => "Segmentowa jednostka zarządzania pamięcią Lisy: 4 konteksty po 128 segmentów po 128 KiB. SOR wskazuje początek segmentu w pamięci fizycznej (bloki 512 B), SLR niesie typ w bitach 11–8 (odczyt/zapis, stos, I/O, przestrzeń specjalna, błąd szyny) i limit długości w bitach 7–0. Kontekst wybiera kod funkcji procesora i rejestry kontekstu; w trybie SETUP wszystko idzie przez kontekst 0. MMU tłumaczy każdy adres, a przestrzeń specjalną (ROM i rejestry SOR/SLR) wybiera segment typu 15.";
     public override long ClockHz => AppleLisaProfile.CpuClockHz;
     public override DemoCapabilities Capabilities => DemoCapabilities.Registers | DemoCapabilities.Events;
 
@@ -35,7 +35,7 @@ public sealed class LisaMmuDemo : ChipDemo
         new("context", "Kontekst do edycji", DemoParameterKind.Choice, 0, 0, 3, Choices: [new DemoChoice(0, "kontekst 0"), new DemoChoice(1, "kontekst 1"), new DemoChoice(2, "kontekst 2"), new DemoChoice(3, "kontekst 3")]),
         new("segment", "Segment (0–127)", DemoParameterKind.Number, 1, 0, 127),
         new("sor", "SOR (bloki po 512 B, 12 bitów)", DemoParameterKind.Number, 0x100, 0, 0xFFF),
-        new("type", "Typ segmentu (SLR bity 15–12)", DemoParameterKind.Choice, 4, 0, 4, Choices: TypeNames.Select(static (n, i) => new DemoChoice(i, n)).ToArray()),
+        new("type", "Typ segmentu (SLR bity 11–8)", DemoParameterKind.Choice, 4, 0, 4, Choices: TypeNames.Select(static (n, i) => new DemoChoice(i, n)).ToArray()),
         new("limit", "Limit (SLR bity 7–0)", DemoParameterKind.Number, 0, 0, 255),
         new("setseg", "Zapisz SOR i SLR segmentu", DemoParameterKind.Action, 0),
         new("setup", "Tryb SETUP (zawsze kontekst 0)", DemoParameterKind.Toggle, 0),
@@ -51,7 +51,7 @@ public sealed class LisaMmuDemo : ChipDemo
     [
         new("segments", "Segmenty i SOR", "Adres fizyczny to SOR × 512 + przesunięcie w segmencie (17 bitów), bity 15–12 SOR są ignorowane; każdy z 4 × 128 segmentów ma własną parę rejestrów.",
             ParameterKeys: ["context", "segment", "sor", "type", "limit", "setseg", "address", "translate"]),
-        new("access", "Prawa dostępu", "Typ 7 pozwala na odczyt i zapis, 5 tylko na odczyt, a zapis do niego kończy się błędem szyny; typ 0 i inne nieznane typy dają błąd szyny. Adres z bitem 14 = 0 nie jest tłumaczony (przestrzeń specjalna).",
+        new("access", "Prawa dostępu", "Typ 7 pozwala na odczyt i zapis, 5 tylko na odczyt, a zapis do niego kończy się błędem szyny; typ 0 i inne nieznane typy dają błąd szyny. Typ 9 kieruje segment do przestrzeni wejścia/wyjścia, a 15 do przestrzeni specjalnej (ROM i rejestry deskryptorów).",
             ParameterKeys: ["type", "write", "address", "translate"]),
         new("limits", "Limit segmentu i stos", "Segment zwykły mieści (256 − limit) × 512 bajtów od początku; segment stosu rośnie w dół, więc ważne są przesunięcia od (255 − limit) × 512 do końca segmentu.",
             ParameterKeys: ["type", "limit", "address", "translate"]),
@@ -94,7 +94,7 @@ public sealed class LisaMmuDemo : ChipDemo
                 var context = (int)values["context"];
                 var segment = (int)values["segment"];
                 var sor = (ushort)(int)values["sor"];
-                var slr = (ushort)((TypeValues[(int)values["type"]] << 12) | (int)values["limit"]);
+                var slr = (ushort)((TypeValues[(int)values["type"]] << 8) | (int)values["limit"]);
                 _mmu.SetSegment(context, segment, sor, slr);
                 Record("SOR/SLR", $"kontekst {context}, segment {segment}: SOR = 0x{sor:X3}, SLR = 0x{slr:X4}");
                 break;
@@ -138,7 +138,7 @@ public sealed class LisaMmuDemo : ChipDemo
 
     protected override IEnumerable<DemoCheck> RunChecks(IReadOnlyDictionary<string, double> values, CancellationToken cancellationToken) => RunAllScenarioChecks(values, cancellationToken);
 
-    private static ushort Slr(int type, int limit) => (ushort)((type << 12) | limit);
+    private static ushort Slr(int type, int limit) => (ushort)((type << 8) | limit);
 
     private static uint Logical(int segment, uint offset) => ((uint)segment << 17) | offset;
 
@@ -206,8 +206,9 @@ public sealed class LisaMmuDemo : ChipDemo
         var unknown = mmu.Translate(Logical(4, 0x4000), fc, false);
         yield return DemoCheck.True("Typ 0 (nieużywany) i nieznany typ 8 dają błąd szyny", unusedRead.BusError && unknown.BusError, "błąd szyny w obu", $"typ 0: {Show(unusedRead)}, typ 8: {Show(unknown)}");
 
-        var special = mmu.Translate(Logical(1, 0x3FFF), fc, false);
-        yield return DemoCheck.True("Adres z bitem 14 = 0 to przestrzeń specjalna: MMU go nie tłumaczy i nie zgłasza błędu", !special.Valid && !special.BusError, "poza MMU, bez błędu szyny", Show(special));
+        mmu.SetSegment(0, 5, 0x500, Slr(15, 0));
+        var special = mmu.Translate(Logical(5, 0x3FFF), fc, false);
+        yield return DemoCheck.True("Typ 15 (SPECIAL) kieruje segment do przestrzeni specjalnej: ROM i rejestry deskryptorów", special.Valid && special.Space == LisaSpace.Special, "SPECIAL", $"{Show(special)}, przestrzeń {special.Space}");
     }
 
     private static IEnumerable<DemoCheck> LimitChecks()

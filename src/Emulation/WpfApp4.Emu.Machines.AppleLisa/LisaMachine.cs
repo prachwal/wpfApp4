@@ -7,7 +7,7 @@ using WpfApp4.Emu.Runtime;
 namespace WpfApp4.Emu.Machines.AppleLisa;
 
 public sealed record AppleLisaBusSnapshot(byte[] Ram, byte[] FloppyRam, LisaMmuSnapshot Mmu, Via6522State Cops, Via6522State Parallel,
-    byte VideoLatch, bool VblankMask, bool VblankPending, Scc8530Snapshot? Scc = null, int VblankStatusCycles = 0);
+    byte VideoLatch, bool VblankMask, bool VblankPending, Scc8530Snapshot? Scc = null, int VblankStatusCycles = 0, ulong[]? RomWindowTaken = null);
 public sealed record AppleLisaMachineSnapshot(CpuSnapshot Cpu, AppleLisaBusSnapshot Bus, LisaVideoSnapshot Video,
     long CopsClockRemainder, long ParallelClockRemainder);
 
@@ -59,7 +59,7 @@ public sealed class AppleLisaMachine : IMachineFrameDisplay
     public long CopyFrameTo(Span<uint> argb) { Video.CopyTo(argb); _frameVersion++; return _frameVersion; }
 
     public AppleLisaMachineSnapshot Capture() => new(Machine.Cpu.Capture(), new((byte[])Bus.Ram.Clone(), (byte[])Bus.FloppyRam.Clone(),
-        Bus.Mmu.Capture(), Bus.CopsVia.CaptureState(), Bus.ParallelVia.CaptureState(), Bus.VideoLatch, Bus.VblankMasked, Bus.VblankPending, Bus.Scc.Capture(), Bus.VblankStatusCycles),
+        Bus.Mmu.Capture(), Bus.CopsVia.CaptureState(), Bus.ParallelVia.CaptureState(), Bus.VideoLatch, Bus.VblankMasked, Bus.VblankPending, Bus.Scc.Capture(), Bus.VblankStatusCycles, Bus.CaptureRomWindow()),
         Video.Capture(), _clock.CopsRemainder, _clock.ParallelRemainder);
 
     public void Restore(AppleLisaMachineSnapshot state)
@@ -71,6 +71,7 @@ public sealed class AppleLisaMachine : IMachineFrameDisplay
         if (state.Bus.Scc is null) Bus.Scc.Reset();
         else Bus.Scc.Restore(state.Bus.Scc);
         Bus.RestoreControls(state.Bus.VideoLatch, state.Bus.VblankMask, state.Bus.VblankPending, state.Bus.VblankStatusCycles);
+        Bus.RestoreRomWindow(state.Bus.RomWindowTaken);
         Video.Restore(state.Video); _clock.RestoreRemainders(state.CopsClockRemainder, state.ParallelClockRemainder);
         Machine.Cpu.Restore(state.Cpu); ((Cpu68000)Machine.Cpu).SetInterruptLevel(_clock.InterruptLevel);
     }

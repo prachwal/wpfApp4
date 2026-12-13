@@ -30,10 +30,14 @@ public sealed class AppleLisaModuleTests
         Assert.True(Assert.IsAssignableFrom<IEmulatorSerialHost>(viewModel).SerialController.IsSerialAvailable);
         Assert.Equal("applelisa", controller.MachineId);
         Assert.Equal("Motorola 68000 + Lisa MMU", session.CpuArchitecture);
-        Assert.False(session.HasRom);
-        Assert.False(session.StepFrame());
-        Assert.Equal(0, session.TotalCycles);
         Assert.Equal(ProfileIds, session.Profiles.Select(profile => profile.Id));
+
+        // The registered session loads roms/applelisa/boot_h.rom when the local dump is installed, so the missing-ROM
+        // path is checked on a session with an empty locator instead of depending on the developer's roms/ tree.
+        using AppleLisaEmulatorSession withoutRom = new(new StubLocalization(), _ => null);
+        Assert.False(withoutRom.HasRom);
+        Assert.False(withoutRom.StepFrame());
+        Assert.Equal(0, withoutRom.TotalCycles);
     }
 
     [Fact]

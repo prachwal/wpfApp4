@@ -15,7 +15,7 @@ public sealed class LisaCopsViaTests
         rom[0x68] = 0; rom[0x69] = 0; rom[0x6A] = 0; rom[0x6B] = 0x30;
         AppleLisaMachine machine = AppleLisaMachine.Create(AppleLisaProfile.All[0], rom);
         AppleLisaBus bus = machine.Bus;
-        bus.Mmu.SetSegment(0, 0, 0, 0xF000);
+        bus.Mmu.SetSegment(0, 0, 0, 0x0900); // Segment 0 is the I/O space: physical $D000-$FFFF.
 
         bus.WriteByte(0xDD81, 0x00, M68kFunctionCode.SupervisorData);
         bus.WriteByte(0xDD85, 0x01, M68kFunctionCode.SupervisorData);

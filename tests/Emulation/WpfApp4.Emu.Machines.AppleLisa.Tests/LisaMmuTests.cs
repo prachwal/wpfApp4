@@ -10,7 +10,7 @@ public sealed class LisaMmuTests
     {
         LisaMmu mmu = new();
         mmu.SetSetup(false);
-        mmu.SetSegment(0, 0, 0x20, 0x7000);
+        mmu.SetSegment(0, 0, 0x20, 0x0700);
         LisaTranslation t = mmu.Translate(0x0000_4000, M68kFunctionCode.SupervisorData, write: false);
         Assert.True(t.Valid);
         Assert.Equal(0x0000_8000u, t.PhysicalAddress);
@@ -20,10 +20,10 @@ public sealed class LisaMmuTests
     public void ReadOnlyAndStackLimitsUseDistinctDirections()
     {
         LisaMmu mmu = new();
-        mmu.SetSegment(0, 0, 0, 0x5000);
+        mmu.SetSegment(0, 0, 0, 0x0500);
         Assert.True(mmu.Translate(0x4000, M68kFunctionCode.SupervisorData, false).Valid);
         Assert.True(mmu.Translate(0x4000, M68kFunctionCode.SupervisorData, true).BusError);
-        mmu.SetSegment(0, 0, 0, 0x6080);
+        mmu.SetSegment(0, 0, 0, 0x0680);
         Assert.True(mmu.Translate(0x14000, M68kFunctionCode.SupervisorData, true).Valid);
         Assert.True(mmu.Translate(0x4DFF, M68kFunctionCode.SupervisorData, true).BusError);
     }
@@ -34,7 +34,7 @@ public sealed class LisaMmuTests
         LisaMmu mmu = new();
         mmu.SetSetup(false);
         mmu.SetSegment1Context(1); mmu.SetSegment2Context(2);
-        mmu.SetSegment(1, 0, 0x10, 0x7000); mmu.SetSegment(2, 0, 0x30, 0x7000);
+        mmu.SetSegment(1, 0, 0x10, 0x0700); mmu.SetSegment(2, 0, 0x30, 0x0700);
         Assert.Equal(0x6000u, mmu.Translate(0x4000, M68kFunctionCode.UserProgram, false).PhysicalAddress);
         Assert.Equal(0xA000u, mmu.Translate(0x4000, M68kFunctionCode.UserData, false).PhysicalAddress);
     }
@@ -45,9 +45,9 @@ public sealed class LisaMmuTests
         byte[] rom = new byte[0x4000]; rom[0x123] = 0xA5;
         AppleLisaBus bus = new(rom, 512 * 1024);
         Assert.Equal(0xA5, bus.ReadByte(0x0004_0123, M68kFunctionCode.SupervisorData));
-        bus.WriteWordBigEndian(0x0004_8000, 0x7000, M68kFunctionCode.SupervisorData);
+        bus.WriteWordBigEndian(0x0004_8000, 0x0700, M68kFunctionCode.SupervisorData);
         bus.WriteWordBigEndian(0x0004_8008, 0x0040, M68kFunctionCode.SupervisorData);
-        Assert.Equal(new LisaSegment(0x0040, 0x7000), bus.Mmu.GetSegment(0, 2));
+        Assert.Equal(new LisaSegment(0x0040, 0x0700), bus.Mmu.GetSegment(0, 2));
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public sealed class LisaMmuTests
         rom[8] = 0x00; rom[9] = 0x00; rom[10] = 0x00; rom[11] = 0x20; // bus-error vector
         rom[0x10] = 0x10; rom[0x11] = 0x39; rom[0x12] = 0; rom[0x13] = 0; rom[0x14] = 0x40; rom[0x15] = 0;
         AppleLisaMachine machine = AppleLisaMachine.Create(AppleLisaProfile.All[0], rom);
-        machine.Bus.Mmu.SetSegment(0, 15, 0, 0x6080); // descending supervisor stack in physical RAM
+        machine.Bus.Mmu.SetSegment(0, 15, 0, 0x0680); // descending supervisor stack in physical RAM
         machine.Machine.Reset();
 
         _ = machine.Machine.RunInstruction();

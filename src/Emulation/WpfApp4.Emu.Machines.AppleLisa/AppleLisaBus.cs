@@ -12,9 +12,14 @@ public sealed class AppleLisaBus : IM68kBus
     public const uint CopsViaStart = 0x00DD81;
     public const uint ParallelViaStart = 0x00D901;
     public const uint SccStart = 0x00D241;
+    /// <summary>$FC0000-$FFFFFF: the I/O window the boot ROM addresses without a usable MMU descriptor (physical address = low 16 bits).</summary>
+    public const uint IoWindowStart = 0x00FC_0000;
+    /// <summary>$0000-$3FFF of bank 0: the boot ROM mirror with the RAM the 68000 stack lives in underneath it.</summary>
+    public const uint RomWindowEnd = 0x0000_4000;
     private readonly byte[] _rom;
     private readonly byte[] _ram;
     private readonly byte[] _floppyRam = new byte[0x400];
+    private readonly ulong[] _ramTaken = new ulong[RomWindowEnd / 64];
     private readonly Via6522 _cops;
     private readonly Via6522 _parallel;
     private readonly Scc8530 _scc;
@@ -41,6 +46,13 @@ public sealed class AppleLisaBus : IM68kBus
     public Scc8530 Scc => _scc;
     public byte[] Ram => _ram;
     public byte[] FloppyRam => _floppyRam;
+    /// <summary>Bank 0 of the ROM window: the bytes RAM has taken over from the ROM mirror (save-state side of <see cref="ReadRomWindow"/>).</summary>
+    public ulong[] CaptureRomWindow() => (ulong[])_ramTaken.Clone();
+    public void RestoreRomWindow(ulong[]? taken)
+    {
+        if (taken is null || taken.Length != _ramTaken.Length) { Array.Clear(_ramTaken); return; }
+        taken.CopyTo(_ramTaken, 0);
+    }
     public byte VideoLatch { get; private set; }
     public bool VblankPending => _vblankPending;
     public bool VblankMasked => _vblankMask;
@@ -48,42 +60,100 @@ public sealed class AppleLisaBus : IM68kBus
     public byte Read(uint address) => ReadByte(address & AddressMask, M68kFunctionCode.SupervisorData);
     public void Write(uint address, byte value) => WriteByte(address & AddressMask, value, M68kFunctionCode.SupervisorData);
 
+    // perf-reviewed 2026-12-13: the SETUP-mode special space and the $FC0000 I/O window stay ahead of the translation
+    // (the ROM fetches its own code from $FE00xx and pokes the VIA at $FCE00A before any usable descriptor exists).
+    // Measured Release, best of three interleaved before/after rounds in an outside-the-repo harness: a BRA loop
+    // executing ROM through a type-15 descriptor costs 1.35x more than the old unconditional A14=0 shortcut (215 ms ->
+    // 293 ms per 30M cycles) because that shortcut never translated at all - which is also why it rejected every ROM
+    // stack write and device access; a RAM loop is 8% faster (346 ms -> 317 ms per 30M cycles) and 20M bus accesses
+    // are 25-40% faster (ram read 188 -> 142 ms, ram write 185 -> 133 ms) thanks to the frame cache in LisaMmu.
     public byte ReadByte(uint address, M68kFunctionCode functionCode)
     {
         address &= AddressMask;
-        if ((address & 0x4000) == 0)
+        if (Mmu.Setup)
         {
-            if ((address & 0xC000) == 0) return _rom[address & 0x3FFF];
-            if (TryReadMmuRegister(address, functionCode, out ushort mmuValue)) return (address & 1) == 0 ? (byte)(mmuValue >> 8) : (byte)mmuValue;
-            BusError(); return 0xFF;
+            if ((address & 0xC000) == 0) return ReadRomWindow(address);
+            if ((address & 0x4000) == 0) return ReadMmuRegister(address, functionCode);
         }
+        if ((address & 0x4000) != 0 && address >= IoWindowStart) return ReadPhysical(address & 0xFFFF);
         LisaTranslation translation = Mmu.Translate(address, functionCode, write: false);
         if (!translation.Valid) { if (translation.BusError) BusError(); return 0xFF; }
-        return ReadPhysical(translation.PhysicalAddress);
+        return translation.Space switch
+        {
+            LisaSpace.Special => ReadSpecial(translation.PhysicalAddress, functionCode),
+            LisaSpace.Io => ReadPhysical(translation.PhysicalAddress),
+            _ => translation.PhysicalAddress < (uint)_ram.Length ? _ram[translation.PhysicalAddress] : (byte)0xFF
+        };
     }
 
     public void WriteByte(uint address, byte value, M68kFunctionCode functionCode)
     {
         address &= AddressMask;
-        if ((address & 0x4000) == 0)
-        {
-            if (TryReadMmuRegister(address, functionCode, out ushort current))
-            {
-                ushort next = (address & 1) == 0 ? (ushort)((current & 0x00FF) | (value << 8)) : (ushort)((current & 0xFF00) | value);
-                WriteMmuRegister(address, functionCode, next); return;
-            }
-            BusError(); return;
-        }
+        bool specialAddress = (address & 0x4000) == 0;
+        if (specialAddress && Mmu.Setup) { WriteSpecial(address, value, functionCode); return; }
+        if (!specialAddress && address >= IoWindowStart) { WritePhysical(address & 0xFFFF, value); return; }
         LisaTranslation translation = Mmu.Translate(address, functionCode, write: true);
         if (!translation.Valid) { if (translation.BusError) BusError(); return; }
-        WritePhysical(translation.PhysicalAddress, value);
+        switch (translation.Space)
+        {
+            case LisaSpace.Special: WriteSpecial(translation.PhysicalAddress, value, functionCode); break;
+            case LisaSpace.Io: WritePhysical(translation.PhysicalAddress, value); break;
+            default:
+                if (translation.PhysicalAddress < (uint)_ram.Length) _ram[translation.PhysicalAddress] = value;
+                break;
+        }
+    }
+
+    /// <summary>
+    /// The special address space the CPU reaches while the MMU is in SETUP mode, and through a segment descriptor of
+    /// type 15 otherwise: the boot ROM is mirrored at every address with A15 = A14 = 0 and the SOR/SLR descriptor
+    /// registers of the segment in bits 23-17 answer at offsets $8000 and $8008 (the RAM EPROM listing writes
+    /// $028000/$028008 for segment 1, then $FC8000/$FE8000 for the I/O and special segments). Anything else in this
+    /// space has no device and raises a bus error, as the 68000 side of the Lisa does.
+    /// </summary>
+    private byte ReadSpecial(uint address, M68kFunctionCode functionCode) =>
+        (address & 0xC000) == 0 ? ReadRomWindow(address) : ReadMmuRegister(address, functionCode);
+
+    private byte ReadMmuRegister(uint address, M68kFunctionCode functionCode)
+    {
+        if (TryReadMmuRegister(address, functionCode, out ushort mmuValue)) return (address & 1) == 0 ? (byte)(mmuValue >> 8) : (byte)mmuValue;
+        BusError(); return 0xFF;
+    }
+
+    private void WriteSpecial(uint address, byte value, M68kFunctionCode functionCode)
+    {
+        if (TryReadMmuRegister(address, functionCode, out ushort current))
+        {
+            ushort next = (address & 1) == 0 ? (ushort)((current & 0x00FF) | (value << 8)) : (ushort)((current & 0xFF00) | value);
+            WriteMmuRegister(address, functionCode, next); return;
+        }
+        if ((address & 0xC000) == 0)
+        {
+            // The ROM image is read-only, but bank 0 holds the RAM the 68000 stack lives in.
+            if (address < RomWindowEnd) { _ram[address] = value; _ramTaken[address >> 6] |= 1UL << (int)(address & 63); }
+            return;
+        }
+        BusError();
+    }
+
+    /// <summary>
+    /// Bank 0 keeps the boot ROM mirrored over RAM: the ROM runs, checksums and reads its tables through the
+    /// mirror, while the 68000 stack pointer the ROM sets ($000480) and every exception frame below it are RAM.
+    /// The Lisa has no ROM overlay latch - RAM is mapped over $0000-$1FFFFF by segment 0 and the ROM appears only
+    /// in the special address space - so a byte falls through to RAM once a write has taken it over. Other
+    /// mirrors ($FE0000 where the ROM executes, $010000, ...) always read the ROM image.
+    /// </summary>
+    private byte ReadRomWindow(uint address)
+    {
+        if (address < RomWindowEnd && (_ramTaken[address >> 6] & (1UL << (int)(address & 63))) != 0) return _ram[address];
+        return _rom[address & 0x3FFF];
     }
 
     public ushort ReadWordBigEndian(uint address, M68kFunctionCode functionCode)
     {
         address &= AddressMask;
         if ((address & 1) != 0) { BusError(); return 0xFFFF; }
-        if ((address & 0x4000) == 0 && TryReadMmuRegister(address, functionCode, out ushort mmuValue)) return mmuValue;
+        if ((address & 0x4000) == 0 && Mmu.Setup && TryReadMmuRegister(address, functionCode, out ushort mmuValue)) return mmuValue;
         return (ushort)((ReadByte(address, functionCode) << 8) | ReadByte((address + 1) & AddressMask, functionCode));
     }
 
@@ -91,7 +161,7 @@ public sealed class AppleLisaBus : IM68kBus
     {
         address &= AddressMask;
         if ((address & 1) != 0) { BusError(); return; }
-        if ((address & 0x4000) == 0 && TryReadMmuRegister(address, functionCode, out _)) { WriteMmuRegister(address, functionCode, value); return; }
+        if ((address & 0x4000) == 0 && Mmu.Setup && TryReadMmuRegister(address, functionCode, out _)) { WriteMmuRegister(address, functionCode, value); return; }
         WriteByte(address, (byte)(value >> 8), functionCode);
         WriteByte((address + 1) & AddressMask, (byte)value, functionCode);
     }
@@ -118,7 +188,7 @@ public sealed class AppleLisaBus : IM68kBus
         if (vblankStatusCycles is < 0 or > VblankStatusDurationCycles) throw new ArgumentOutOfRangeException(nameof(vblankStatusCycles));
         VideoLatch = videoLatch; _vblankMask = vblankMask; _vblankPending = vblankPending; _vblankStatusCycles = vblankStatusCycles;
     }
-    public void Reset() { Array.Clear(_ram); Array.Clear(_floppyRam); Mmu.Reset(); _busError = false; _vblankMask = _vblankPending = false; _vblankStatusCycles = 0; VideoLatch = 0; _cops.Reset(); _parallel.Reset(); _scc.Reset(); }
+    public void Reset() { Array.Clear(_ram); Array.Clear(_ramTaken); Array.Clear(_floppyRam); Mmu.Reset(); _busError = false; _vblankMask = _vblankPending = false; _vblankStatusCycles = 0; VideoLatch = 0; _cops.Reset(); _parallel.Reset(); _scc.Reset(); }
 
     private byte ReadPhysical(uint address)
     {
@@ -137,8 +207,8 @@ public sealed class AppleLisaBus : IM68kBus
                 0x00D247 => _scc.ReadData(0),
                 _ => 0xFF
             };
-        if (address is >= 0xE008 and <= 0xE010 && (address & 1) == 0) return (byte)Mmu.ReadControl(address);
         if (address == 0xE018) return (byte)((_vblankMask ? 1 : 0) | (_vblankPending ? 0x80 : 0));
+        if (IsMmuControlPulse(address)) { Mmu.ControlPulse(address & 0x00FF_FFFE); return 0; }
         if (address == 0xE800) return VideoLatch;
         if (address == 0xF800) return _vblankStatusCycles > 0 && _vblankMask ? (byte)0x04 : (byte)0;
         if (address < _ram.Length) return _ram[address];
@@ -164,12 +234,18 @@ public sealed class AppleLisaBus : IM68kBus
             }
             return;
         }
-        if (address is 0xE00A or 0xE00E or 0xE012) { Mmu.WriteControl(address, value); return; }
+        if (IsMmuControlPulse(address)) { Mmu.ControlPulse(address & 0x00FF_FFFE); return; }
         if (address == 0xE018) { _vblankMask = false; return; }
         if (address == 0xE01A) { _vblankMask = true; return; }
         if (address == 0xE800) { VideoLatch = value; return; }
         if (address < _ram.Length) _ram[address] = value;
     }
+
+    /// <summary>
+    /// $E008-$E013 and $E01C-$E01F: the MMU context, SETUP and hard-error set/clear pairs. The ROM drives them from both
+    /// directions (TST.B reads as well as writes), so the pulse happens for either and the value read back is zero.
+    /// </summary>
+    private static bool IsMmuControlPulse(uint address) => address is (>= 0xE008 and <= 0xE013) or (>= 0xE01C and <= 0xE01F);
 
     private bool TryReadMmuRegister(uint address, M68kFunctionCode fc, out ushort value)
     {

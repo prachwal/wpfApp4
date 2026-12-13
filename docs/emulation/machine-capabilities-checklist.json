@@ -1097,7 +1097,9 @@
         "cpuRamDebugger": "partial"
       },
       "platformSpecificTodo": [
-        "Serial port A (SCC channel A) reaches the shared host serial panel with bytes only (no modem lines, no transmit timing); port B is not connected. No keyboard/COPS protocol or boot ROM; FDC command/status, ProFile handshake/media and audio are absent; Lisa 2/10 Widget is not emulated. Raster line timing and remaining $F800 status bits are not modeled; VBL starts at frame boundary."
+        "Serial port A (SCC channel A) reaches the shared host serial panel with bytes only (no modem lines, no transmit timing); port B is not connected. No keyboard/COPS protocol, so the boot ROM polls the keyboard VIA CA1 flag at $FE2DBE for a key event and the startup panel does not react; FDC command/status, ProFile handshake/media and audio are absent; Lisa 2/10 Widget is not emulated. Raster line timing and the remaining $F800 status bits are not modeled; VBL starts at a frame boundary.",
+        "The local 16 KiB boot ROM (341-0175-H high byte and 341-0176-H low byte, interleaved) now boots: it passes the segment-126/127 probes, the checksum ($C085), the descriptor walk and the RAM sizing, leaves SETUP mode, renders the restart/startup panel and waits for a keyboard byte in its CA1 poll at $FE2DBE. Keyboard/COPS and disk handshakes are the remaining gate.",
+        "The SOR/SLR access mode is bits 11-8 and also selects the space (7 RAM, 9 I/O, 15 special), fixed 2026-12-13: the descriptor mode used to be read from bits 15-12, which made every boot-ROM descriptor invalid. The descriptor-register context still comes from the CPU function code instead of the $E008-$E00E latch."
       ]
     },
     {

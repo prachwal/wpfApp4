@@ -33,7 +33,7 @@ public sealed class LisaSccTests
         rom[0x10] = 0x4E; rom[0x11] = 0x71; // NOP before the clock propagates SCC IRQ.
         rom[0x78] = 0; rom[0x79] = 0; rom[0x7A] = 0; rom[0x7B] = 0x20; // Autovector 24 + level 6.
         AppleLisaMachine machine = AppleLisaMachine.Create(AppleLisaProfile.All[0], rom);
-        machine.Bus.Mmu.SetSegment(0, 0, 0, 0xF000);
+        machine.Bus.Mmu.SetSegment(0, 0, 0, 0x0900);
         Cpu68000 cpu = (Cpu68000)machine.Machine.Cpu;
         cpu.SetRegister("SP", 0x1FFFE);
         cpu.SetRegister("SR", 0x2000);
@@ -56,7 +56,7 @@ public sealed class LisaSccTests
     public void SccStateIsIncludedInMachineSnapshotAndResetClearsIt()
     {
         AppleLisaMachine machine = AppleLisaMachine.Create(AppleLisaProfile.All[0], new byte[0x4000]);
-        machine.Bus.Mmu.SetSegment(0, 0, 0, 0xF000);
+        machine.Bus.Mmu.SetSegment(0, 0, 0, 0x0900);
         machine.Bus.WriteByte(0xD241, 3, M68kFunctionCode.SupervisorData);
         machine.Bus.WriteByte(0xD241, 1, M68kFunctionCode.SupervisorData);
         machine.Bus.Scc.Receive(1, 0x69);
@@ -81,7 +81,7 @@ public sealed class LisaSccTests
     private static AppleLisaBus CreateBus()
     {
         AppleLisaBus bus = new(new byte[0x4000], 512 * 1024);
-        bus.Mmu.SetSegment(0, 0, 0, 0xF000);
+        bus.Mmu.SetSegment(0, 0, 0, 0x0900); // I/O space: the SCC sits at physical $D241.
         return bus;
     }
 }
