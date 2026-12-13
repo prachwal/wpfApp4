@@ -80,6 +80,14 @@
     "source": "https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Computers/Apple-1/Apple-1/ROM%20Images/Apple-1%20ROM.bin"
   },
   {
+    "name": "applelisa-boot-h",
+    "file": "applelisa/boot_h.rom",
+    "size": 16384,
+    "sha256": "4EB245A5A133A202CB07757A7430437A996D91ACDDFBA2C1A3B787E8B5B9D8F5",
+    "crc32": "C7FCC37B",
+    "source": "Supplied by the user from A2_ROMsCollection.zip: 341-0175-H (high byte) and 341-0176-H (low byte) of the Lisa 2 boot ROM, interleaved as big-endian 68000 words; copyrighted Apple firmware, local testing only"
+  },
+  {
     "name": "ATARIBAS",
     "file": "atari800/ATARIBAS.ROM",
     "size": 8192,
@@ -488,6 +496,14 @@
     "source": ""
   },
   {
+    "name": "megadrive-ayther-homebrew",
+    "file": "megadrive/ayther-homebrew-v0.1.0.bin",
+    "size": 262144,
+    "sha256": "F1200F30E6C082067840DAC465E0F765942B3C8DF861A3C557E06CF48E6C6AA1",
+    "crc32": "E55059A5",
+    "source": "https://github.com/Ayther-Dev/AYTHER-Homebrew/releases/download/v0.1.0/ayther-homebrew-v0.1.0.bin (code MIT, assets CC0-1.0; SHA-256 matches the release SHA256SUMS)"
+  },
+  {
     "name": "3D Tennis (1983) (Ascii) (J)",
     "file": "msx/3D Tennis (1983) (Ascii) (J).rom",
     "size": 16384,
@@ -736,6 +752,14 @@
     "source": "https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/plus4/kernal.318005-05.bin"
   },
   {
+    "name": "sinclairql-ql-js-minerva",
+    "file": "sinclairql/ql_js.rom",
+    "size": 49152,
+    "sha256": "0E2DE4E37D41A2AAE7615B985BF95061787FF965DCA27AC9D4E2153AFD4B9688",
+    "crc32": "4F4A616E",
+    "source": "Copy of Minerva 1.98 (open-firmware/Minerva-1.98/contents-padded/min198_qem_rom); Minerva permitted for emulator use, https://sinclairql.net/djw/qlrom/index.html"
+  },
+  {
     "name": "characters.901640-01",
     "file": "superpet/characters.901640-01.bin",
     "size": 4096,
@@ -822,6 +846,22 @@
     "sha256": "FF6D1416B91A71F5240A5BB8ADC9FDC1B955374C48322CA47B3E436334F168FB",
     "crc32": "4BE07CB4",
     "source": "https://www.zimmers.net/anonftp/pub/cbm/firmware/computers/vic20/kernal.901486-07.bin"
+  },
+  {
+    "name": "x68000-cgrom",
+    "file": "x68000/cgrom.dat",
+    "size": 786432,
+    "sha256": "C4E47E1480AF0B00B330A49650480C8CAA34054A6E97DB7AE03CBADE9890185D",
+    "crc32": "9F3195F1",
+    "source": "Copied from the local archive.org Batocera V39 bundle (roms/x68000/archive-v39/keropi); no redistribution licence established, local testing only"
+  },
+  {
+    "name": "x68000-iplrom",
+    "file": "x68000/iplrom.dat",
+    "size": 131072,
+    "sha256": "8EAD1D0F4EBB9C59A7FA118596F819E191C310442A00C56AB5EC5E9E7A189677",
+    "crc32": "72BDF532",
+    "source": "Copied from the local archive.org Batocera V39 bundle (roms/x68000/archive-v39/keropi); no redistribution licence established, local testing only"
   },
   {
     "name": "xtide-universal-bios-xt-300h",

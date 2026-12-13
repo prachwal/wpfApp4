@@ -20,6 +20,13 @@ These instructions apply to everything under `src/Emulation/` (and, via `src/Mod
 - A medium that some drive may write (disk, tape, Microdrive cartridge, CP/M folder) is in that drive only, across all machines; read-only ones can be in several. A refused insert returns `success: false` (Microdrive: an error with the reason). For one `.d64` in several C64s, make the file read-only. Every drive with a host file, read-only ones too, must implement `IMediaHolder` and insert under `MediaLocks.Sync` after `MediaLocks.Claim`; its session must be `IDisposable` and unregister. Files are matched by Windows file id (links count as one file), and a writing CP/M folder covers the files in it and in its `USERnn` folders.
 - A drive that writes back must never overwrite a file changed outside: take a `MediaFileVersion` on insert, write to `PathToWrite`, call `Wrote`, and keep using the returned path. The user gets a notification naming the `.conflict-*` file.
 
+## Local firmware and ROMs
+- `python scripts/rom-readiness.py` reports per machine whether the ignored `roms/` tree holds the firmware the session expects (names and sizes mirror the session constants) and who supplies it; run it before a boot attempt. Exit code 1 means a free image is missing or mis-sized. Firmware without a redistribution licence is never downloaded — only free or explicitly licensed images are, plus personal dumps placed by the user (`roms/68000-test-firmware/README.md`).
+
+## Outside-the-app harness
+- A machine that halts or renders nothing before the UI can be diagnosed without the app: copy `src/Emulation/<Machine>/bin/Debug/net10.0/*.dll` into a throwaway console project outside the repo, reference the copies, and drive `AppleLisaMachine.Create`-style entry points, `Cpu.Step()`, `Machine.Cpu.ProgramCounter`, `Bus.ConsumeBusError()` and `Disassembler68000.Disassemble` yourself. Referencing copies keeps `dotnet build` of the solution from locking against the running app, and `halted`/`shutdown` plus the last executed PC turn "hangs" into a named fault.
+- Before delegating a machine bug, prove the symptom is a defect: a blank or "stuck-looking" frame may be the correct post-boot state (Sinclair QL renders a blue SuperBASIC screen with a cursor). Compare the frame with the reference screenshots under `roms/<machine>/` and check that `ProgramCounter` actually advances before writing a task brief that asserts a fault.
+
 ## Emulation Docs Sync
 When a change touches an emulated machine (`WpfApp4.Emu.Machines.*` or an emulator module), do this in the same change:
 1. Update `docs/emulation/machine-capabilities-checklist.json` and the tables in `docs/emulation/machines-roadmap.md` for anything that changed: machines, profile IDs, media formats, capabilities.

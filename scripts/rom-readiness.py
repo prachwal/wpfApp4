@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""Reports whether the local (never committed) roms/ tree holds the firmware each machine needs.
+
+The file names and sizes mirror the constants the emulator sessions read:
+
+  amiga      Modules/Amiga/Services/AmigaEmulatorSession.cs
+  applelisa  Modules/AppleLisa/Services/AppleLisaEmulatorSession.cs (boot_h.rom, 16 KiB)
+  atarist    Modules/AtariSt/Services/AtariStEmulatorSession.cs (RomFileNames)
+  macintosh  Emu.Machines.Macintosh/MacintoshProfile.cs
+  megadrive  Modules/MegaDrive/Services (cartridge only, no BIOS)
+  pc         Modules/Pc/Services/PcEmulatorSession.cs (BiosFile, AtBiosFile, Bios386File, VGA/EGA option ROMs)
+  sinclairql Modules/SinclairQl/Services/SinclairQlEmulatorSession.cs (SinclairQlBus.RomLength)
+  x68000     Modules/X68000/Services/X68000EmulatorSession.cs (iplrom.dat, cgrom.dat)
+
+Nothing is downloaded. Every missing entry names who must supply it and under which licence.
+Exit code: 0 when every free image is in place at the expected size, 1 otherwise.
+User-supplied (copyrighted) images that are absent are reported but do not fail the run.
+"""
+import pathlib
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+ROMS = ROOT / 'roms'
+
+FREE, USER, CARTRIDGES = 'free', 'user', 'cartridges'
+
+# (machine, relative file, accepted sizes, kind, note)
+FIRMWARE = [
+    ('amiga', 'amiga/kick13.rom', [256 * 1024, 512 * 1024], USER, 'Kickstart 1.3; personal dump. Free alternative: EmuTOS below'),
+    ('amiga', 'amiga/kick204.rom', [512 * 1024], USER, 'Kickstart 2.04; personal dump'),
+    ('amiga', 'amiga/open-firmware/EmuTOS-1.4/contents/emutos-amiga-rom-1.4/emutos-amiga.rom', [256 * 1024, 512 * 1024], FREE, 'EmuTOS 1.4, GPL-2.0'),
+    ('applelisa', 'applelisa/boot_h.rom', [16 * 1024], USER, 'Lisa boot ROM; personal dump (no free replacement exists)'),
+    ('atarist', 'atarist/etos192k.img', [192 * 1024], FREE, 'EmuTOS, GPL-2.0'),
+    ('macintosh', 'macintosh/mac-512k.rom', [64 * 1024], USER, 'Mac 512K ROM; personal dump'),
+    ('macintosh', 'macintosh/mac-plus.rom', [128 * 1024], USER, 'Mac Plus ROM; personal dump'),
+    ('pc', 'ibm-pc-5150/ibm-pc-5150-glabios.rom', [8 * 1024], FREE, 'GLaBIOS, open source'),
+    ('pc', 'ibm-pc-at-5170/ibm-pc-at-5170-bios.rom', [64 * 1024], USER, 'IBM AT 5170 BIOS; personal dump'),
+    ('pc', 'ibm-pc-386/BIOS-bochs-legacy.bin', [64 * 1024], FREE, 'Bochs legacy BIOS, LGPL-2.1'),
+    ('pc', 'ibm-vga/vgabios-lgpl-8086.bin', [32 * 1024, 36 * 1024, 40 * 1024], FREE, 'Bochs VGABIOS, LGPL-2.1'),
+    ('pc', 'ibm-ega/ibm-ega-option.rom', [16 * 1024, 32 * 1024], USER, 'EGA card option ROM; personal dump'),
+    ('sinclairql', 'sinclairql/ql_js.rom', [48 * 1024], USER, 'JS ROM; personal dump. Local file currently holds Minerva 1.98'),
+    ('sinclairql', 'sinclairql/ql_mg.rom', [48 * 1024], USER, 'MG ROM; personal dump. Local file currently holds Minerva 1.98'),
+    ('x68000', 'x68000/iplrom.dat', [128 * 1024], USER, 'Sharp IPL ROM; personal dump'),
+    ('x68000', 'x68000/cgrom.dat', [768 * 1024], USER, 'Sharp CGROM; personal dump'),
+]
+
+# Machines that need a local cartridge image to boot at all.
+CARTS = [
+    ('gameboy', ['.gb', '.gbc']),
+    ('megadrive', ['.bin', '.md', '.gen']),
+    ('nes', ['.nes']),
+]
+
+
+def size_label(sizes):
+    return '/'.join(f'{s // 1024} KiB' if s >= 1024 else f'{s} B' for s in sizes)
+
+
+def main():
+    failed = 0
+    current = None
+    counts = {}
+    for machine, relative, sizes, kind, note in FIRMWARE:
+        if machine != current:
+            current = machine
+            counts = {FREE: [0, 0], USER: [0, 0]}
+            print(f'{machine}:')
+        path = ROMS / relative
+        counts[kind][1] += 1
+        if not path.is_file():
+            print(f'  MISSING  {relative}  ({size_label(sizes)}, {kind}) - {note}')
+            if kind == FREE:
+                failed += 1
+            continue
+        size = path.stat().st_size
+        if size not in sizes:
+            print(f'  BAD SIZE {relative}  is {size} B, expected {size_label(sizes)} - {note}')
+            failed += 1
+            continue
+        counts[kind][0] += 1
+        print(f'  ok       {relative}  ({size} B, {kind})')
+
+    for machine, extensions in CARTS:
+        directory = ROMS / machine
+        files = [p for p in directory.rglob('*') if p.suffix.lower() in extensions] if directory.is_dir() else []
+        state = 'ok' if files else 'MISSING'
+        print(f'{machine}:\n  {state}    cartridge image ({", ".join(extensions)}) under roms/{machine}/ - {len(files)} found')
+        if not files:
+            failed += 1
+
+    print(f'\n{failed} blocking gap(s). Free images must be present; user-supplied dumps come from personal hardware.')
+    return 1 if failed else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

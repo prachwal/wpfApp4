@@ -14,6 +14,7 @@ Indeks planów implementacji. Opis stanu działających funkcji znajduje się w 
 - [Dema i testery układów](2026-12-10-chip-demos/README.md)
 - [Drukarki](printers/README.md)
 - [Maszyny 68000](m68000/README.md)
+- [Dokończenie maszyn oznaczonych jako częściowe](2026-12-13-finish-partial-machines.md) — kolejność prac, gotowość ROM, weryfikacja przez MCP
 - [Rodzina PC](pc/README.md)
 
 ## Plany maszyn
