@@ -14,7 +14,7 @@ namespace WpfApp4.Modules.AppleLisa.Services;
 public sealed record AppleLisaSaveState(int Version, string ProfileId, long TotalCycles, AppleLisaMachineSnapshot Machine);
 
 /// <summary>Scoped Apple Lisa session. Without a local boot ROM frame stepping remains disabled.</summary>
-public sealed partial class AppleLisaEmulatorSession : IRasterMachineSession, IMediaHolder, IEmulatorDiskDrives, IEmulatorHardDiskController, IDisposable
+public sealed partial class AppleLisaEmulatorSession : IRasterMachineSession, IMediaHolder, IEmulatorDiskDrives, IEmulatorHardDiskController, IWavRecordingSession, IAudioStreamAvailability, IDisposable
 {
     /// <summary>
     /// Version 2 masks the two MMU latch values of an older state (see <see cref="Migrate"/>): before the user context became
@@ -38,6 +38,7 @@ public sealed partial class AppleLisaEmulatorSession : IRasterMachineSession, IM
     private readonly ILocalizationService _localization;
     private readonly ILogger _logger;
     private readonly SccSerialPort _serialPort = new();
+    private readonly WavStreamRecorder _wavRecorder = new();
     private AppleLisaProfile _profile;
     private AppleLisaMachine _machine;
     private bool _hasRom;
@@ -72,10 +73,24 @@ public sealed partial class AppleLisaEmulatorSession : IRasterMachineSession, IM
     public int ClockHz => AppleLisaProfile.CpuClockHz;
     public string CpuArchitecture => "Motorola 68000 + Lisa MMU";
     public uint MaximumDebugAddress => AppleLisaBus.AddressMask;
+    public int SampleRate => LisaAudio.SampleRate;
+    public bool HasAudioStream => true;
+    public bool IsRecordingWav => _wavRecorder.IsRecording;
+    public int ReadSamples(Span<short> destination)
+    {
+        lock (_sync)
+        {
+            int read = _machine.Audio.ReadSamples(destination);
+            if (read > 0 && _wavRecorder.IsRecording) _wavRecorder.WriteSamples(destination[..read]);
+            return read;
+        }
+    }
+    public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, SampleRate);
+    public string? StopWavRecording() => _wavRecorder.Stop();
     public void Dispose()
     {
         lock (MediaLocks.Sync) lock (_sync) { WriteBackOrBeside(); WriteBackHardDiskOrBeside(); MediaLocks.Unregister(this); ResetSerialTransportUnsafe(); }
-        _serialPort.Dispose();
+        _serialPort.Dispose(); _wavRecorder.Dispose();
     }
     public long TotalCycles { get; private set; }
     public bool BreakpointHit { get; private set; }

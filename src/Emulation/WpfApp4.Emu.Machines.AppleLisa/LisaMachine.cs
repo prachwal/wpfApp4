@@ -10,7 +10,7 @@ public sealed record AppleLisaBusSnapshot(byte[] Ram, byte[] FloppyRam, LisaMmuS
     byte VideoLatch, bool VblankMask, bool VblankPending, Scc8530Snapshot? Scc = null, int VblankStatusCycles = 0, ulong[]? RomWindowTaken = null,
     LisaCopsSnapshot? KeyboardCops = null, LisaFloppyControllerState? Floppy = null, LisaProFileDriveState? ProFile = null);
 public sealed record AppleLisaMachineSnapshot(CpuSnapshot Cpu, AppleLisaBusSnapshot Bus, LisaVideoSnapshot Video,
-    long CopsClockRemainder, long ParallelClockRemainder);
+    long CopsClockRemainder, long ParallelClockRemainder, LisaAudioSnapshot? Audio = null);
 
 public sealed class AppleLisaMachine : IMachineFrameDisplay
 {
@@ -18,11 +18,12 @@ public sealed class AppleLisaMachine : IMachineFrameDisplay
     private readonly LisaMachineClock _clock;
     private long _frameVersion;
 
-    private AppleLisaMachine(Machine machine, AppleLisaBus bus, LisaVideo video, LisaMachineClock clock)
-    { Machine = machine; Bus = bus; Video = video; _clock = clock; }
+    private AppleLisaMachine(Machine machine, AppleLisaBus bus, LisaVideo video, LisaAudio audio, LisaMachineClock clock)
+    { Machine = machine; Bus = bus; Video = video; Audio = audio; _clock = clock; }
     public Machine Machine { get; }
     public AppleLisaBus Bus { get; }
     public LisaVideo Video { get; }
+    public LisaAudio Audio { get; }
     public long FrameVersion => _frameVersion;
     public ReadOnlySpan<byte> TextCells => ReadOnlySpan<byte>.Empty;
     public int Columns => 0;
@@ -37,9 +38,10 @@ public sealed class AppleLisaMachine : IMachineFrameDisplay
         AppleLisaBus bus = new(rom, profile.RamBytes, cops: cops, parallel: parallel, scc: scc, hasWidget: profile.HasWidget);
         Cpu68000 cpu = new(bus);
         LisaVideo video = new();
-        LisaMachineClock clock = new(bus, video, cops, parallel, scc, cpu);
+        LisaAudio audio = new(cops);
+        LisaMachineClock clock = new(bus, video, cops, parallel, scc, cpu, audio);
         Machine machine = new(cpu, bus, [clock], new MachineTiming(AppleLisaProfile.CpuClockHz), continueWhenHalted: true);
-        AppleLisaMachine result = new(machine, bus, video, clock);
+        AppleLisaMachine result = new(machine, bus, video, audio, clock);
         video.Render(bus.Ram, bus.VideoLatch);
         return result;
     }
@@ -88,7 +90,7 @@ public sealed class AppleLisaMachine : IMachineFrameDisplay
 
     public AppleLisaMachineSnapshot Capture() => new(Machine.Cpu.Capture(), new((byte[])Bus.Ram.Clone(), (byte[])Bus.FloppyRam.Clone(),
         Bus.Mmu.Capture(), Bus.CopsVia.CaptureState(), Bus.ParallelVia.CaptureState(), Bus.VideoLatch, Bus.VblankMasked, Bus.VblankPending, Bus.Scc.Capture(), Bus.VblankStatusCycles, Bus.CaptureRomWindow(), Bus.Cops.Capture(), Bus.Floppy.Capture(), Bus.ProFile.Capture()),
-        Video.Capture(), _clock.CopsRemainder, _clock.ParallelRemainder);
+        Video.Capture(), _clock.CopsRemainder, _clock.ParallelRemainder, Audio.Capture());
 
     public void Restore(AppleLisaMachineSnapshot state)
     {
@@ -103,13 +105,15 @@ public sealed class AppleLisaMachine : IMachineFrameDisplay
         Bus.RestoreControls(state.Bus.VideoLatch, state.Bus.VblankMask, state.Bus.VblankPending, state.Bus.VblankStatusCycles);
         Bus.RestoreRomWindow(state.Bus.RomWindowTaken);
         if (state.Bus.KeyboardCops is null) Bus.Cops.Reset(); else Bus.Cops.Restore(state.Bus.KeyboardCops);
-        Video.Restore(state.Video); _clock.RestoreRemainders(state.CopsClockRemainder, state.ParallelClockRemainder);
+        Video.Restore(state.Video);
+        if (state.Audio is null) Audio.Reset(); else Audio.Restore(state.Audio);
+        _clock.RestoreRemainders(state.CopsClockRemainder, state.ParallelClockRemainder);
         Machine.Cpu.Restore(state.Cpu); ((Cpu68000)Machine.Cpu).SetInterruptLevel(_clock.InterruptLevel);
     }
     public void Reset() { Bus.Reset(); Machine.Reset(); RefreshFrame(); }
 }
 
-internal sealed class LisaMachineClock(AppleLisaBus bus, LisaVideo video, Via6522 cops, Via6522 parallel, Scc8530 scc, Cpu68000 cpu) : IDevice
+internal sealed class LisaMachineClock(AppleLisaBus bus, LisaVideo video, Via6522 cops, Via6522 parallel, Scc8530 scc, Cpu68000 cpu, LisaAudio audio) : IDevice
 {
     private long _copsRemainder, _parallelRemainder;
     public string Name => "Lisa device clock";
@@ -121,7 +125,7 @@ internal sealed class LisaMachineClock(AppleLisaBus bus, LisaVideo video, Via652
         if (copsRemainder is < 0 or >= 10 || parallelRemainder is < 0 or >= 5) throw new ArgumentOutOfRangeException(nameof(copsRemainder));
         _copsRemainder = copsRemainder; _parallelRemainder = parallelRemainder;
     }
-    public void Reset() { _copsRemainder = _parallelRemainder = 0; cops.Reset(); parallel.Reset(); scc.Reset(); }
+    public void Reset() { _copsRemainder = _parallelRemainder = 0; cops.Reset(); parallel.Reset(); scc.Reset(); audio.Reset(); }
     public void Advance(long cycles)
     {
         long copsTotal = cycles + _copsRemainder, parallelTotal = cycles + _parallelRemainder;
@@ -131,6 +135,7 @@ internal sealed class LisaMachineClock(AppleLisaBus bus, LisaVideo video, Via652
         if (bus.Cops.HasWork) bus.Cops.Advance(cycles);
         if (parallelTicks > 0) parallel.Advance(parallelTicks);
         scc.Advance(cycles);
+        audio.Advance(cycles);
         // perf-reviewed 2026-12-09: inactive VBL status adds only a false-branch guard; Release best-of-5 129.542 -> 128.496 ms / 30M CPU cycles (within noise).
         if (bus.VblankStatusCycles > 0) bus.AdvanceVblankStatus(cycles);
         if (video.Advance(cycles)) bus.RaiseVblank();

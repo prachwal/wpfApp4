@@ -18,6 +18,7 @@ public sealed partial class AppleLisaViewModel : RasterMachineViewModel, IEmulat
     private bool _hostSynced;      // false after a relative move elsewhere (MCP set_mouse): the ROM cursor is read back first
     private string? _attemptedDiskPath; // the file the user last tried, so "in use" can name it
     private string? _attemptedHardDiskPath;
+    private readonly WinMmPcmPlayer _audioPlayer;
     public SerialPortViewModel Serial { get; }
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
     public AppleLisaViewModel(AppleLisaEmulatorSession session, IUserSettingsService settings, ILocalizationService localization,
@@ -29,6 +30,9 @@ public sealed partial class AppleLisaViewModel : RasterMachineViewModel, IEmulat
         SerialLink serialLink = new(serialDevices ?? []);
         session.SerialSocket.Link = serialLink;
         Serial = new SerialPortViewModel(serialLink, localization, () => true);
+        _audioPlayer = new WinMmPcmPlayer(session.ReadSamples, session.SampleRate, "AppleLisa-Audio");
+        settings.SettingsChanged += (_, current) => _audioPlayer.UpdateSettings(current.AudioDeviceId, current.AudioVolumePercent, current.AudioMuted);
+        _audioPlayer.UpdateSettings(settings.Current.AudioDeviceId, settings.Current.AudioVolumePercent, settings.Current.AudioMuted);
     }
     public override string StateFileExtension => ".lisastate";
     public override string InputLabel => Loc.GetString("AppleLisa_InputLabel");
@@ -181,5 +185,9 @@ public sealed partial class AppleLisaViewModel : RasterMachineViewModel, IEmulat
         if (FileDialogs.Show(dialog)) InsertHardDisk(dialog.FileName, writable: true);
     }
 
-    protected override void OnDisposing() { Serial.Dispose(); base.OnDisposing(); }
+    protected override IWavRecordingSession? WavSession => _session;
+    protected override void StartAudio() => _audioPlayer.Start();
+    protected override void StopAudio() => _audioPlayer.Stop();
+    protected override void SetAudioPaused(bool paused) => _audioPlayer.SetPaused(paused);
+    protected override void OnDisposing() { Serial.Dispose(); _audioPlayer.Dispose(); base.OnDisposing(); }
 }

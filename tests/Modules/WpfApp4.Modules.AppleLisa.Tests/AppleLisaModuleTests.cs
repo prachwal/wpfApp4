@@ -56,6 +56,8 @@ public sealed class AppleLisaModuleTests(ITestOutputHelper output)
         Assert.Same(viewModel, scope.ServiceProvider.GetRequiredService<IEmulatorPointerPosition>());
         Assert.Same(viewModel, scope.ServiceProvider.GetRequiredService<IEmulatorDiskDrives>());
         Assert.Same(viewModel, scope.ServiceProvider.GetRequiredService<IEmulatorHardDiskController>());
+        Assert.True(session.HasAudioStream);
+        Assert.Equal(LisaAudio.SampleRate, session.SampleRate);
 
         // The host pointer over the picture goes through the same sink the shared raster view binds; the calls must not
         // throw, and before the ROM has set its cursor up ($486/$488 still zero) they move nothing.
