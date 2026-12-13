@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.IO;
 using System.Globalization;
+using System.Text;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Behaviors;
@@ -132,6 +134,43 @@ public sealed class AppleLisaModuleTests(ITestOutputHelper output)
         WriteRegister(session.Machine.Bus.Scc, 5, 0x08);
         session.Machine.Bus.Scc.WriteData(0, 0x43);
         Assert.Equal("AC"u8.ToArray(), factory.Peripheral.Received);
+    }
+
+    /// <summary>
+    /// Version 1 of the save state stored the user context as a whole number per MMU latch, which can be 2 or 3; the current
+    /// MMU keeps one bit per latch and refuses anything above 1. The loader therefore masks the two fields of an old file
+    /// (<see cref="AppleLisaEmulatorSession"/>, <c>Migrate</c>) instead of rejecting it, and the next save writes version 2.
+    /// </summary>
+    [Fact]
+    public void AnOldSaveStateMigratesItsUserContextBitsInsteadOfFailing()
+    {
+        using AppleLisaEmulatorSession session = new(new StubLocalization(), _ => null);
+        JsonNode state = JsonNode.Parse(session.SaveState())!;
+        Assert.Equal(2, state["Version"]!.GetValue<int>());
+
+        state["Version"] = 1; // a file written before the MMU kept one bit per latch
+        JsonNode mmu = state["Machine"]!["Bus"]!["Mmu"]!;
+        mmu["Segment1Context"] = 3;
+        mmu["Segment2Context"] = 2;
+        session.LoadState(Encoding.UTF8.GetBytes(state.ToJsonString()));
+
+        JsonNode saved = JsonNode.Parse(session.SaveState())!;
+        output.WriteLine($"migrated: version={saved["Version"]!.GetValue<int>()} " +
+                         $"latches={saved["Machine"]!["Bus"]!["Mmu"]!["Segment1Context"]!.GetValue<int>()}/" +
+                         $"{saved["Machine"]!["Bus"]!["Mmu"]!["Segment2Context"]!.GetValue<int>()}");
+        Assert.Equal(2, saved["Version"]!.GetValue<int>());
+        Assert.Equal(1, saved["Machine"]!["Bus"]!["Mmu"]!["Segment1Context"]!.GetValue<int>()); // 3 & 1
+        Assert.Equal(0, saved["Machine"]!["Bus"]!["Mmu"]!["Segment2Context"]!.GetValue<int>()); // 2 & 1
+    }
+
+    /// <summary>A version this build does not know is refused instead of being guessed at.</summary>
+    [Fact]
+    public void AnUnknownSaveStateVersionIsRefused()
+    {
+        using AppleLisaEmulatorSession session = new(new StubLocalization(), _ => null);
+        JsonNode state = JsonNode.Parse(session.SaveState())!;
+        state["Version"] = 3;
+        Assert.Throws<InvalidDataException>(() => session.LoadState(Encoding.UTF8.GetBytes(state.ToJsonString())));
     }
 
     private static void WriteRegister(Scc8530 scc, byte register, byte value)

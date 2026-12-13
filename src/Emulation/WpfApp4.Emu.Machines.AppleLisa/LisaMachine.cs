@@ -57,6 +57,8 @@ public sealed class AppleLisaMachine : IMachineFrameDisplay
     /// at $01B2 ($FE2D40-$FE2D7C).
     /// </summary>
     public bool TryQueueKeyEvent(byte code) => Bus.Cops.QueueKeyEvent(code);
+    /// <summary>Queues the programmatic power-off event ($80 + $FB); the ROM's handler then writes the system-control block.</summary>
+    public bool TryQueuePowerOff() => Bus.Cops.QueueKeyEvent(LisaCops.PowerOff);
     /// <summary>Queues a pointer packet [$00, dx, dy] (with the present marker on the first one); the ROM scales it itself.</summary>
     public bool TryQueueMouse(int deltaX, int deltaY) => Bus.Cops.QueueMouse(deltaX, deltaY);
     /// <summary>

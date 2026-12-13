@@ -185,6 +185,107 @@ public sealed class LisaBootRomTests(ITestOutputHelper output)
         Assert.False(cpu.Shutdown);
     }
 
+    /// <summary>
+    /// The identification the ROM runs right after it releases the keyboard reset: $FE09C2-$FE0A36 reads the device pair
+    /// $87/$07 and then $80 with a code up to $DF. The code lands at $01B2 and increments the routine's keyboard counter;
+    /// its exit code turns that counter into bit 23 of D7 ("no identity arrived", $FE0A4E) and the device counter into bit
+    /// 24 ("more than one device", $FE0A5A). Measured with the announcement: $01B2=$2F and $0180=$01000004; with it dropped
+    /// at the release: $01B2=$00 and $0180=$00800004. Bit 2 of that word comes from other boot code either way.
+    /// </summary>
+    [LocalLisaRomFact]
+    public void TheKeyboardIdentifiesItselfAndTheRomAcceptsIt()
+    {
+        string romPath = LocalLisaRomFactAttribute.FindLocalRom()!;
+        AppleLisaMachine machine = AppleLisaMachine.Create(AppleLisaProfile.All[0], File.ReadAllBytes(romPath));
+        Cpu68000 cpu = (Cpu68000)machine.Machine.Cpu;
+        for (int i = 0; i < 3_000_000 && !InPoll(cpu); i++) _ = machine.Machine.RunInstruction();
+        Assert.True(InPoll(cpu), $"PC=${cpu.ProgramCounter:X6}");
+
+        uint flags = ReadLong(machine, 0x180);
+        output.WriteLine($"identification: PC=${cpu.ProgramCounter:X6} $1B2=${machine.Bus.Ram[0x1B2]:X2} $180=${flags:X8}");
+        Assert.Equal(LisaCops.KeyboardId, machine.Bus.Ram[0x1B2]);
+        Assert.Equal(0u, flags & 0x0080_0000);   // bit 23: the loop gave up waiting for a keyboard
+        Assert.Equal(0x0100_0000u, flags & 0x0100_0000); // bit 24: a keyboard answered
+        Assert.False(cpu.Halted);
+        Assert.False(cpu.Shutdown);
+    }
+
+    /// <summary>
+    /// The clock: nothing asks for it during the boot, so the test enters the ROM's reader at $FE12A0 by hand, from a stack
+    /// that returns to the poll. The routine sends command $02, reads $80, a marker byte of high nibble $E and five packed
+    /// BCD values at $FE12AE-$FE12E0, stores them at $1B9-$1BF and returns with carry clear. The ROM writes the last four
+    /// straight into the clock chip ($FCC1A1-$FCC1A4, $FE24D8-$FE24E2), so those are hour, minute, second and tenths; the
+    /// first one is the day, which the ROM drops. Byte order is the documented one - the chip is not modelled.
+    /// </summary>
+    [LocalLisaRomFact]
+    public void TheClockReaderTakesTheHostTimeFromTheKeyboardChip()
+    {
+        string romPath = LocalLisaRomFactAttribute.FindLocalRom()!;
+        AppleLisaMachine machine = AppleLisaMachine.Create(AppleLisaProfile.All[0], File.ReadAllBytes(romPath));
+        Cpu68000 cpu = (Cpu68000)machine.Machine.Cpu;
+        for (int i = 0; i < 3_000_000 && !InPoll(cpu); i++) _ = machine.Machine.RunInstruction();
+        Assert.True(InPoll(cpu), $"PC=${cpu.ProgramCounter:X6}");
+        Assert.Equal(0, machine.Bus.Cops.ClockRequests); // the boot ROM never asks for the time
+
+        WriteLong(machine, 0x7FF00, 0x00FE_2DBE); // the poll routine as the return address
+        cpu.SetRegister("A7", 0x7FF00);
+        DateTime before = DateTime.Now;
+        cpu.SetRegister("PC", 0x00FE_12A0);
+        for (int i = 0; i < 200_000 && (cpu.ProgramCounter < 0x00FE_2DBE || cpu.ProgramCounter > 0x00FE_2DD6); i++)
+            _ = machine.Machine.RunInstruction();
+        DateTime after = DateTime.Now;
+
+        byte[] block = new byte[7];
+        Array.Copy(machine.Bus.Ram, 0x1B9, block, 0, block.Length);
+        output.WriteLine($"clock: PC=${cpu.ProgramCounter:X6} requests={machine.Bus.Cops.ClockRequests} " +
+                         $"block={Convert.ToHexString(block)} SR=${cpu.GetRegister("SR"):X4}");
+        Assert.Equal(1, machine.Bus.Cops.ClockRequests);
+        Assert.Equal(LisaCops.KeyEventPrefix, block[0]);
+        Assert.Equal(LisaCops.ClockMarker, block[1]);
+        int day = FromPackedBcd(block[2]);
+        int hour = FromPackedBcd(block[3]);
+        int minute = FromPackedBcd(block[4]);
+        int second = FromPackedBcd(block[5]);
+        int tenths = FromPackedBcd(block[6]);
+        Assert.InRange(day, 1, 31);
+        Assert.InRange(hour, 0, 23);
+        Assert.InRange(minute, 0, 59);
+        Assert.InRange(second, 0, 59);
+        Assert.InRange(tenths, 0, 9);
+        Assert.True((hour == before.Hour && minute == before.Minute) || (hour == after.Hour && minute == after.Minute),
+            $"the answer has to be the host clock, not a constant: {hour:X2}:{minute:X2} against {before:HH:mm}..{after:HH:mm}");
+        Assert.Equal(0u, (uint)cpu.GetRegister("SR") & 0x0001); // carry clear: the routine got every byte in time
+        Assert.False(cpu.Halted);
+        Assert.False(cpu.Shutdown);
+    }
+
+    /// <summary>
+    /// A programmatic power-off is the keyboard event $80 + $FB. The ROM's reader at $FE2D72 hands it to $FE2DD8, which writes
+    /// the system-control registers $FCC001/$FCC005; this machine decodes neither, so the ROM spins in the wait loop at
+    /// $FE1E0x-$FE1E5x and nothing visible happens - no shutdown, no frame change. That is the modelled behaviour: the framing
+    /// reaches the ROM, the effect does not exist yet.
+    /// </summary>
+    [LocalLisaRomFact]
+    public void ThePowerOffEventReachesTheRomSystemControlPath()
+    {
+        string romPath = LocalLisaRomFactAttribute.FindLocalRom()!;
+        AppleLisaMachine machine = AppleLisaMachine.Create(AppleLisaProfile.All[0], File.ReadAllBytes(romPath));
+        Cpu68000 cpu = (Cpu68000)machine.Machine.Cpu;
+        for (int i = 0; i < 3_000_000 && !InPoll(cpu); i++) _ = machine.Machine.RunInstruction();
+        Assert.True(InPoll(cpu), $"PC=${cpu.ProgramCounter:X6}");
+        int before = DarkPixels(machine);
+
+        Assert.True(machine.TryQueuePowerOff());
+        _ = machine.Machine.Run(200_000, CancellationToken.None);
+        int after = DarkPixels(machine);
+        output.WriteLine($"power off: PC=${cpu.ProgramCounter:X6} dark {before} -> {after} halted={cpu.Halted}");
+
+        Assert.InRange(cpu.ProgramCounter, 0x00FE_1E00u, 0x00FE_1E60u);
+        Assert.Equal(before, after);
+        Assert.False(cpu.Halted);
+        Assert.False(cpu.Shutdown);
+    }
+
     private static (int X, int Y) ReadCursor(AppleLisaMachine machine)
     {
         Assert.True(machine.TryReadPointerPosition(out int x, out int y, out _));
@@ -227,6 +328,21 @@ public sealed class LisaBootRomTests(ITestOutputHelper output)
         Assert.False(cpu.Halted);
         Assert.False(cpu.Shutdown);
     }
+
+    private static uint ReadLong(AppleLisaMachine machine, int address) =>
+        (uint)((machine.Bus.Ram[address] << 24) | (machine.Bus.Ram[address + 1] << 16) | (machine.Bus.Ram[address + 2] << 8) |
+               machine.Bus.Ram[address + 3]);
+
+    private static void WriteLong(AppleLisaMachine machine, int address, uint value)
+    {
+        machine.Bus.Ram[address] = (byte)(value >> 24);
+        machine.Bus.Ram[address + 1] = (byte)(value >> 16);
+        machine.Bus.Ram[address + 2] = (byte)(value >> 8);
+        machine.Bus.Ram[address + 3] = (byte)value;
+    }
+
+    // The chip's packed BCD: the high nibble holds the tens.
+    private static int FromPackedBcd(byte value) => (value >> 4) * 10 + (value & 0x0F);
 
     private static int DarkPixels(AppleLisaMachine machine)
     {

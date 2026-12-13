@@ -14,7 +14,12 @@ public sealed record AppleLisaSaveState(int Version, string ProfileId, long Tota
 /// <summary>Scoped Apple Lisa session. Without a local boot ROM frame stepping remains disabled.</summary>
 public sealed class AppleLisaEmulatorSession : IRasterMachineSession, IDisposable
 {
-    private const int SaveStateVersion = 1;
+    /// <summary>
+    /// Version 2 masks the two MMU latch values of an older state (see <see cref="Migrate"/>): before the user context became
+    /// one number in two flip-flops, the file held a whole context number per latch, which can be 2 or 3.
+    /// </summary>
+    private const int SaveStateVersion = 2;
+    private const int OldestSupportedSaveStateVersion = 1;
     private const int MaxStateBytes = 32 * 1024 * 1024;
     private readonly Lock _sync = new();
     private readonly HashSet<uint> _breakpoints = [];
@@ -200,10 +205,30 @@ public sealed class AppleLisaEmulatorSession : IRasterMachineSession, IDisposabl
         if (data.Length > MaxStateBytes) throw new InvalidDataException("Lisa save state is too large.");
         AppleLisaSaveState? state = JsonSerializer.Deserialize<AppleLisaSaveState>(data);
         AppleLisaProfile? profile = state is null ? null : AppleLisaProfile.All.FirstOrDefault(candidate => candidate.Id == state.ProfileId);
-        if (state is not { Version: SaveStateVersion, Machine: not null } || profile is null || state.TotalCycles < 0) throw new InvalidDataException("Not an Apple Lisa save state.");
-        AppleLisaMachine machine = CreateMachine(profile, out bool hasRom); machine.Restore(state.Machine);
+        if (state is not { Machine: not null } loaded || profile is null || loaded.TotalCycles < 0
+            || loaded.Version is < OldestSupportedSaveStateVersion or > SaveStateVersion)
+            throw new InvalidDataException("Not an Apple Lisa save state.");
+        AppleLisaMachine machine = CreateMachine(profile, out bool hasRom); machine.Restore(Migrate(loaded.Machine, loaded.Version));
         lock (_sync) { ResetSerialTransportUnsafe(); _pointerServo.Cancel(); _profile = profile; _machine = machine; _hasRom = hasRom; TotalCycles = state.TotalCycles; BreakpointHit = false; _frameVersion++; }
     }
+    /// <summary>
+    /// Brings a state written by an older build up to the current meaning. Version 1 stored the user context as a whole
+    /// number per latch (<c>LisaMmu.Restore</c> accepts only 0 or 1 now, because each latch carries one bit of the single
+    /// two-bit context), so the extra bits are dropped exactly as the hardware's two flip-flops do; every other field means
+    /// the same thing in both versions.
+    /// </summary>
+    private static AppleLisaMachineSnapshot Migrate(AppleLisaMachineSnapshot state, int version) => version >= 2 ? state : state with
+    {
+        Bus = state.Bus with
+        {
+            Mmu = state.Bus.Mmu with
+            {
+                Segment1Context = (byte)(state.Bus.Mmu.Segment1Context & 1),
+                Segment2Context = (byte)(state.Bus.Mmu.Segment2Context & 1),
+            },
+        },
+    };
+
     public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
     {
         lock (_sync)
