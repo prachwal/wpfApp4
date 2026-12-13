@@ -74,6 +74,98 @@ public sealed class LisaBootRomTests(ITestOutputHelper output)
         Assert.False(cpu.Shutdown);
     }
 
+    /// <summary>
+    /// The pointing device end to end: the ROM keeps the cursor at $486/$488 (startup panel: 360,182), a pointer packet
+    /// moves it with the ROM's own acceleration, and while it sits over one of the panel regions the ROM's hit test
+    /// ($FE2E46) draws that region - a visible change of the frame.
+    /// </summary>
+    [LocalLisaRomFact]
+    public void PointerPacketMovesTheCursorAndHighlightsThePanelRegion()
+    {
+        string romPath = LocalLisaRomFactAttribute.FindLocalRom()!;
+        AppleLisaMachine machine = AppleLisaMachine.Create(AppleLisaProfile.All[0], File.ReadAllBytes(romPath));
+        Cpu68000 cpu = (Cpu68000)machine.Machine.Cpu;
+        for (int i = 0; i < 3_000_000 && !InPoll(cpu); i++) _ = machine.Machine.RunInstruction();
+        Assert.True(InPoll(cpu));
+        Assert.True(machine.TryReadPointerPosition(out int x, out int y, out int threshold));
+        output.WriteLine($"boot cursor=({x},{y}) threshold={threshold} mouseReported={machine.Bus.Cops.MouseReported}");
+        Assert.Equal((360, 182), (x, y));
+        Assert.Equal(8, threshold);
+        Assert.False(machine.Bus.Cops.MouseReported);
+
+        int before = DarkPixels(machine);
+        Assert.True(machine.TryQueueMouse(40, 0));
+        _ = machine.Machine.Run(400_000, CancellationToken.None);
+        Assert.True(machine.TryReadPointerPosition(out int movedX, out int movedY, out _));
+        int afterMove = DarkPixels(machine);
+        output.WriteLine($"after (+40,0): cursor=({movedX},{movedY}) dark {before} -> {afterMove} reported={machine.Bus.Cops.MouseReported}");
+        Assert.Equal((420, 182), (movedX, movedY));            // 40 counts is 60 pixels horizontally
+        Assert.True(machine.Bus.Cops.MouseReported);            // the first packet announces the mouse
+        Assert.True(afterMove > before + 1000, "the region under the pointer has to be drawn"); // 78 101 -> 80 013
+
+        Assert.True(machine.TryQueueMouse(0, 40));
+        _ = machine.Machine.Run(400_000, CancellationToken.None);
+        Assert.True(machine.TryReadPointerPosition(out int leftX, out int leftY, out _));
+        int afterLeave = DarkPixels(machine);
+        output.WriteLine($"after (0,+40): cursor=({leftX},{leftY}) dark {afterMove} -> {afterLeave}");
+        Assert.Equal((420, 222), (leftX, leftY));               // leaving the region clears the highlight again
+        Assert.True(afterLeave < afterMove);
+
+        // The button pair the manual documents is accepted by the chip, but this ROM ignores it in its panel state.
+        Assert.True(machine.TryQueueButton(true));
+        Assert.True(machine.Bus.Cops.ButtonDown);
+        _ = machine.Machine.Run(200_000, CancellationToken.None);
+        Assert.Equal(afterLeave, DarkPixels(machine));
+        Assert.True(machine.TryQueueButton(false));
+        Assert.False(cpu.Halted);
+        Assert.False(cpu.Shutdown);
+    }
+
+    /// <summary>
+    /// The other half of the $02A2 story, measured on the ROM: a region id byte alone ($F1, the middle panel region) is
+    /// dropped by the bit 5 gate at $FE2CA8, but the same id after the $FF event byte - which sets bit 3 and switches the
+    /// dispatcher to $FE2CBA, where negative bytes go straight to the region handler $FE2EA2 - does reach it and the ROM
+    /// moves on to its next panel (78 101 -> 103 205 non-white pixels). This is why the button is the remaining gate: a
+    /// click that arrives while the pointer already sits on the region cannot use this path, because the hit loop at
+    /// $FE2D0C drops everything except $00 and $06.
+    /// </summary>
+    [LocalLisaRomFact]
+    public void PanelEventByteUnlocksTheRegionHandlerAPlainIdCannot()
+    {
+        string romPath = LocalLisaRomFactAttribute.FindLocalRom()!;
+        AppleLisaMachine machine = AppleLisaMachine.Create(AppleLisaProfile.All[0], File.ReadAllBytes(romPath));
+        Cpu68000 cpu = (Cpu68000)machine.Machine.Cpu;
+        for (int i = 0; i < 3_000_000 && !InPoll(cpu); i++) _ = machine.Machine.RunInstruction();
+        Assert.True(InPoll(cpu));
+        int before = DarkPixels(machine);
+        Assert.Equal(0x60, machine.Bus.Ram[0x2A2]); // bit 5 and bit 6 set: no key handling, no panel event
+
+        Assert.True(machine.TryQueueKey(0xF1));
+        _ = machine.Machine.Run(300_000, CancellationToken.None);
+        Assert.Equal(before, DarkPixels(machine)); // the id alone is behind the bit 5 gate
+        Assert.Equal(0x60, machine.Bus.Ram[0x2A2]);
+
+        Assert.True(machine.TryQueueKey(0xFF));
+        Assert.True(machine.TryQueueKey(0xF1));
+        _ = machine.Machine.Run(300_000, CancellationToken.None);
+        int after = DarkPixels(machine);
+        output.WriteLine($"panel event: 02A2=${machine.Bus.Ram[0x2A2]:X2} PC=${cpu.ProgramCounter:X6} dark {before} -> {after}");
+        Assert.Equal(0x68, machine.Bus.Ram[0x2A2]); // $FF sets bit 3
+        Assert.True(after > before + 20_000, "the region handler has to take the ROM to its next panel");
+        Assert.False(cpu.Halted);
+        Assert.False(cpu.Shutdown);
+    }
+
+    private static int DarkPixels(AppleLisaMachine machine)
+    {
+        machine.RefreshFrame();
+        uint[] pixels = new uint[AppleLisaProfile.Width * AppleLisaProfile.Height];
+        machine.CopyFrameTo(pixels);
+        int dark = 0;
+        foreach (uint pixel in pixels) if ((pixel & 0x00FF_FFFF) != 0x00FF_FFFF) dark++;
+        return dark;
+    }
+
     // $FE2DBE-$FE2DD6: the whole poll routine (save A0, IFR read, CA1 test, ORA read, restore, RTS), so that the
     // cycle-sliced CPU's mid-instruction PC never looks like a departure from the loop.
     private static bool InPoll(Cpu68000 cpu) => cpu.ProgramCounter is >= 0x00FE_2DBE and <= 0x00FE_2DD6;

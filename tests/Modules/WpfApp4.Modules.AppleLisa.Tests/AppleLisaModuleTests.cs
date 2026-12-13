@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using WpfApp4.Behaviors;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions.Chips;
 using WpfApp4.Modules.AppleLisa;
@@ -39,6 +40,26 @@ public sealed class AppleLisaModuleTests
         Assert.False(withoutRom.StepFrame());
         Assert.Equal(0, withoutRom.TotalCycles);
         Assert.False(withoutRom.TypeText("1")); // nothing to type without firmware
+        Assert.False(withoutRom.SetMouse(4, 4, true)); // and no pointer either
+        Assert.False(withoutRom.GetPointerPosition().Valid);
+        Assert.False(withoutRom.MovePointerTo(400, 200, false));
+        Assert.False(withoutRom.FollowPointer(400, 200));   // the host pointer has nothing to steer without a ROM
+        Assert.False(withoutRom.SetPointerButton(true));
+        Assert.True(Assert.IsAssignableFrom<IEmulatorPointerInput>(viewModel).SetMouse(1, 1, false) || !session.HasRom);
+        Assert.True(Assert.IsAssignableFrom<IEmulatorPointerPosition>(viewModel).GetPointerPosition() is { ScreenWidth: 720, ScreenHeight: 364 });
+        Assert.Same(viewModel, scope.ServiceProvider.GetRequiredService<IEmulatorPointerInput>());
+        Assert.Same(viewModel, scope.ServiceProvider.GetRequiredService<IEmulatorPointerPosition>());
+
+        // The host pointer over the picture goes through the same sink the shared raster view binds; the calls must not
+        // throw, and before the ROM has set its cursor up ($486/$488 still zero) they move nothing.
+        Assert.IsAssignableFrom<IHostMouseSink>(viewModel);
+        AppleLisaViewModel sink = viewModel;
+        Assert.Equal(session.HasRom, sink.HostMouseActive); // nothing to steer without firmware
+        sink.HostMouseSync(300, 200);
+        sink.HostMouseMove(4, -4);
+        sink.HostMouseButtons(true, false);
+        sink.HostMouseButtons(false, false);
+        Assert.False(session.GetPointerPosition().Valid);
     }
 
     [Fact]

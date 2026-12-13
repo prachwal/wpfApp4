@@ -25,6 +25,7 @@ public sealed class AppleLisaEmulatorSession : IRasterMachineSession, IDisposabl
     private AppleLisaMachine _machine;
     private bool _hasRom;
     private long _frameVersion;
+    private readonly LisaPointerServo _pointerServo = new();
 
     public AppleLisaEmulatorSession(ILocalizationService localization) : this(localization, FindLocalRom) { }
     internal AppleLisaEmulatorSession(ILocalizationService localization, Func<string, string?> findRom)
@@ -55,10 +56,10 @@ public sealed class AppleLisaEmulatorSession : IRasterMachineSession, IDisposabl
     {
         AppleLisaProfile? profile = AppleLisaProfile.All.FirstOrDefault(candidate => candidate.Id.Equals(profileId, StringComparison.OrdinalIgnoreCase));
         if (profile is null) return false;
-        lock (_sync) { ResetSerialTransportUnsafe(); _profile = profile; _machine = CreateMachine(profile, out _hasRom); TotalCycles = 0; BreakpointHit = false; _frameVersion++; return true; }
+        lock (_sync) { ResetSerialTransportUnsafe(); _pointerServo.Cancel(); _profile = profile; _machine = CreateMachine(profile, out _hasRom); TotalCycles = 0; BreakpointHit = false; _frameVersion++; return true; }
     }
-    public void PowerCycle() { lock (_sync) { ResetSerialTransportUnsafe(); _machine = CreateMachine(_profile, out _hasRom); TotalCycles = 0; BreakpointHit = false; _frameVersion++; } }
-    public void Reset() { lock (_sync) { ResetSerialTransportUnsafe(); _machine.Reset(); _machine.RefreshFrame(); TotalCycles = 0; BreakpointHit = false; _frameVersion++; } }
+    public void PowerCycle() { lock (_sync) { ResetSerialTransportUnsafe(); _pointerServo.Cancel(); _machine = CreateMachine(_profile, out _hasRom); TotalCycles = 0; BreakpointHit = false; _frameVersion++; } }
+    public void Reset() { lock (_sync) { ResetSerialTransportUnsafe(); _pointerServo.Cancel(); _machine.Reset(); _machine.RefreshFrame(); TotalCycles = 0; BreakpointHit = false; _frameVersion++; } }
     public bool StepFrame()
     {
         lock (_sync)
@@ -76,12 +77,12 @@ public sealed class AppleLisaEmulatorSession : IRasterMachineSession, IDisposabl
                 BreakpointHit = _breakpoints.Contains(_machine.Machine.Cpu.ProgramCounter);
                 if (BreakpointHit) break;
             }
-            TotalCycles += cycles; _machine.RefreshFrame(); _frameVersion++;
+            TotalCycles += cycles; ServePointerUnsafe(); _machine.RefreshFrame(); _frameVersion++;
             return BreakpointHit;
         }
     }
     public void StepInstruction()
-    { lock (_sync) { ServeSerialUnsafe(); if (!_hasRom) return; TotalCycles += _machine.Machine.RunInstruction(); _machine.RefreshFrame(); _frameVersion++; } }
+    { lock (_sync) { ServeSerialUnsafe(); if (!_hasRom) return; TotalCycles += _machine.Machine.RunInstruction(); ServePointerUnsafe(); _machine.RefreshFrame(); _frameVersion++; } }
     /// <summary>
     /// Types text as birthday-suit key-down events for the keyboard COPS: one event byte per character, handed to the
     /// VIA together with CA1 by the next clock slices. Keys are not sent while the host still drives port A or before
@@ -104,6 +105,83 @@ public sealed class AppleLisaEmulatorSession : IRasterMachineSession, IDisposabl
             return accepted > 0;
         }
     }
+    /// <summary>
+    /// Relative pointer motion and the left button through the keyboard COPS: a [$00, dx, dy] packet (the ROM scales it with
+    /// its own acceleration) plus the documented button byte. The deltas are COPS counts, not pixels: one count is one pixel
+    /// vertically and one and a half horizontally whenever the ROM's fast branch takes over. False when there is no ROM.
+    /// </summary>
+    public bool SetMouse(int deltaX, int deltaY, bool leftButton)
+    {
+        lock (_sync)
+        {
+            if (!_hasRom) return false;
+            _pointerServo.Cancel();
+            return _machine.TryQueueMouse(deltaX, deltaY) & _machine.TryQueueButton(leftButton);
+        }
+    }
+
+    /// <summary>
+    /// The pointer's only button: the documented $87/$07 byte, queued when the state changes. It does not touch an absolute
+    /// move in progress (a click must not stop the cursor) and it sends no packet, so the ROM's hit test is not re-run.
+    /// </summary>
+    public bool SetPointerButton(bool leftButton)
+    {
+        lock (_sync) return _hasRom && _machine.TryQueueButton(leftButton);
+    }
+
+    /// <summary>The pointer the boot ROM keeps in low RAM ($486/$488), in screen pixels.</summary>
+    public EmulatorPointerPosition GetPointerPosition()
+    {
+        lock (_sync)
+        {
+            bool button = _machine.Bus.Cops.ButtonDown;
+            if (!_hasRom || !_machine.TryReadPointerPosition(out int x, out int y, out _))
+                return new(false, 0, 0, button, AppleLisaProfile.Width, AppleLisaProfile.Height, false, null, null, false, false, "none");
+            return new(true, x, y, button, AppleLisaProfile.Width, AppleLisaProfile.Height, _pointerServo.Active,
+                _pointerServo.Active || _pointerServo.Reached || _pointerServo.TimedOut ? _pointerServo.TargetX : null,
+                _pointerServo.Active || _pointerServo.Reached || _pointerServo.TimedOut ? _pointerServo.TargetY : null,
+                _pointerServo.Reached, _pointerServo.TimedOut, "RAM $486/$488");
+        }
+    }
+
+    /// <summary>
+    /// Absolute pointer move: the ROM keeps the cursor itself in low RAM, so the goal goes to the servo, which reads the
+    /// position back every frame and feeds it packets until it is reached. False before the ROM has set the pointer up.
+    /// </summary>
+    public bool MovePointerTo(int x, int y, bool leftButton)
+    {
+        lock (_sync)
+        {
+            if (!_hasRom || !_machine.TryReadPointerPosition(out _, out _, out _)) return false;
+            _pointerServo.MoveTo(x, y);
+            _ = _machine.TryQueueButton(leftButton);
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// The host pointer moved over the picture: steer the ROM's cursor to that pixel instead of sending counts, because the
+    /// ROM scales them (1.5x horizontally) and the two pointers would drift apart. False before the pointer is set up.
+    /// </summary>
+    public bool FollowPointer(int x, int y)
+    {
+        lock (_sync)
+        {
+            if (!_hasRom || (!_pointerServo.Active && !_machine.TryReadPointerPosition(out _, out _, out _))) return false;
+            _pointerServo.Follow(x, y);
+            return true;
+        }
+    }
+
+    /// <summary>One frame of the absolute move: at most one packet, and only once the COPS queue has drained again.</summary>
+    private void ServePointerUnsafe()
+    {
+        if (!_pointerServo.Active) return;
+        if (!_machine.TryReadPointerPosition(out int x, out int y, out int threshold)) { _pointerServo.Cancel(); return; }
+        if (_pointerServo.Step(x, y, threshold, _machine.Bus.Cops.HasWork, out int deltaX, out int deltaY))
+            _ = _machine.TryQueueMouse(deltaX, deltaY);
+    }
+
     public string ReadScreenText() => string.Empty;
     public bool TryRender(ref long lastVersion, Span<uint> bgra)
     {
@@ -120,7 +198,7 @@ public sealed class AppleLisaEmulatorSession : IRasterMachineSession, IDisposabl
         AppleLisaProfile? profile = state is null ? null : AppleLisaProfile.All.FirstOrDefault(candidate => candidate.Id == state.ProfileId);
         if (state is not { Version: SaveStateVersion, Machine: not null } || profile is null || state.TotalCycles < 0) throw new InvalidDataException("Not an Apple Lisa save state.");
         AppleLisaMachine machine = CreateMachine(profile, out bool hasRom); machine.Restore(state.Machine);
-        lock (_sync) { ResetSerialTransportUnsafe(); _profile = profile; _machine = machine; _hasRom = hasRom; TotalCycles = state.TotalCycles; BreakpointHit = false; _frameVersion++; }
+        lock (_sync) { ResetSerialTransportUnsafe(); _pointerServo.Cancel(); _profile = profile; _machine = machine; _hasRom = hasRom; TotalCycles = state.TotalCycles; BreakpointHit = false; _frameVersion++; }
     }
     public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
     {

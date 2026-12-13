@@ -3,7 +3,7 @@ using WpfApp4.Emu.Devices.Via6522;
 namespace WpfApp4.Emu.Machines.AppleLisa;
 
 public sealed record LisaCopsSnapshot(byte LastCommand, bool KeyboardAddressed, bool HostDrivingPort, bool MouseEnabled,
-    byte MouseCadence, byte[] Keys, bool ReadyHigh, long Ca1PulseCycles);
+    byte MouseCadence, byte[] Keys, bool ReadyHigh, long Ca1PulseCycles, bool MouseReported = false, bool ButtonDown = false);
 
 /// <summary>
 /// The keyboard/mouse COPS421 on the far side of the keyboard VIA, as HLE: its own firmware is not emulated, only the
@@ -31,6 +31,8 @@ public sealed class LisaCops
     private bool _readyHigh;
     private byte _lastCommand;
     private bool _mouseEnabled;
+    private bool _mouseReported;
+    private bool _buttonDown;
     private byte _mouseCadence;
     private long _ca1Pulse;
 
@@ -50,6 +52,9 @@ public sealed class LisaCops
     public bool MouseEnabled => _mouseEnabled;
     public byte MouseCadence => _mouseCadence;
     public int QueuedKeys => _keyCount;
+    /// <summary>True once the chip has told the host a mouse is there ($86), which the ROM needs for its hit test.</summary>
+    public bool MouseReported => _mouseReported;
+    public bool ButtonDown => _buttonDown;
     /// <summary>False when there is neither a queued key nor a CA1 pulse, so the machine clock can skip the call.</summary>
     public bool HasWork => _keyCount > 0 || _ca1Pulse > 0;
 
@@ -61,12 +66,41 @@ public sealed class LisaCops
         return true;
     }
 
-    /// <summary>One CPU clock slice; the CA1 pulse and the delivery of one queued key happen here.</summary>
+    /// <summary>
+    /// Queues one pointer packet: the present marker the first time, then $00 and the two signed deltas, which is exactly
+    /// what the ROM reads through $FE2D48-$FE2D54. False when the queue cannot take it.
+    /// </summary>
+    public bool QueueMouse(int deltaX, int deltaY)
+    {
+        int needed = _mouseReported ? 3 : 4;
+        if (_keyCount + needed > KeyQueueCapacity) return false;
+        if (!_mouseReported) { _ = TryQueueKey(LisaMouse.Present); _mouseReported = true; }
+        _ = TryQueueKey(LisaMouse.PacketStart);
+        _ = TryQueueKey((byte)Math.Clamp(deltaX, -LisaMouse.MaxStep, LisaMouse.MaxStep));
+        _ = TryQueueKey((byte)Math.Clamp(deltaY, -LisaMouse.MaxStep, LisaMouse.MaxStep));
+        return true;
+    }
+
+    /// <summary>Queues the button pair the hardware manual documents ($87 press, $07 release); only a change sends a byte.</summary>
+    public bool QueueButton(bool pressed)
+    {
+        if (_buttonDown == pressed) return true;
+        if (_keyCount == KeyQueueCapacity) return false;
+        _buttonDown = pressed;
+        return TryQueueKey(pressed ? LisaMouse.ButtonDown : LisaMouse.ButtonUp);
+    }
+
+    /// <summary>
+    /// One CPU clock slice; the CA1 pulse and the delivery of one queued byte happen here. The next byte only leaves once
+    /// the host has read the previous one (its ORA read clears IFR bit 1) and the data line is idle again, so a multi-byte
+    /// pointer packet cannot overwrite a byte the ROM is still working on.
+    /// </summary>
     public void Advance(long cycles)
     {
         if (_ca1Pulse > 0 && (_ca1Pulse -= cycles) <= 0) _via.SetCa1(false);
         if (_keyCount == 0 || _hostDriving || !_keyboardAddressed || _ca1Pulse > 0) return;
         if (_via.PortADirection != 0 || (_via.Read(11) & 0x01) == 0) return;
+        if ((_via.Read(13) & 0x02) != 0) return;
         byte key = _keys[_keyHead];
         _keyHead = (_keyHead + 1) % KeyQueueCapacity;
         _keyCount--;
@@ -79,14 +113,14 @@ public sealed class LisaCops
     {
         Array.Clear(_keys);
         _keyHead = _keyCount = 0;
-        _keyboardAddressed = _hostDriving = _readyHigh = _mouseEnabled = false;
+        _keyboardAddressed = _hostDriving = _readyHigh = _mouseEnabled = _mouseReported = _buttonDown = false;
         _lastCommand = _mouseCadence = 0;
         _ca1Pulse = 0;
         _via.SetCa1(false);
     }
 
     public LisaCopsSnapshot Capture() => new(_lastCommand, _keyboardAddressed, _hostDriving, _mouseEnabled, _mouseCadence,
-        QueueInOrder(), _readyHigh, _ca1Pulse);
+        QueueInOrder(), _readyHigh, _ca1Pulse, _mouseReported, _buttonDown);
 
     public void Restore(LisaCopsSnapshot state)
     {
@@ -99,6 +133,7 @@ public sealed class LisaCops
         _keyCount = state.Keys.Length;
         _lastCommand = state.LastCommand; _keyboardAddressed = state.KeyboardAddressed; _hostDriving = state.HostDrivingPort;
         _mouseEnabled = state.MouseEnabled; _mouseCadence = state.MouseCadence; _ca1Pulse = state.Ca1PulseCycles;
+        _mouseReported = state.MouseReported; _buttonDown = state.ButtonDown;
         // The ready line and the port-A latches live in the VIA state; only the pulse timer has to be re-armed here.
         _readyHigh = state.ReadyHigh;
     }

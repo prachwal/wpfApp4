@@ -52,6 +52,21 @@ public sealed class AppleLisaMachine : IMachineFrameDisplay
     public void RefreshFrame() => Video.Render(Bus.Ram, Bus.VideoLatch);
     /// <summary>Queues one keyboard event byte for the keyboard COPS; the next clock slices hand it to the VIA (ORA + CA1).</summary>
     public bool TryQueueKey(byte code) => Bus.Cops.TryQueueKey(code);
+    /// <summary>Queues a pointer packet [$00, dx, dy] (with the present marker on the first one); the ROM scales it itself.</summary>
+    public bool TryQueueMouse(int deltaX, int deltaY) => Bus.Cops.QueueMouse(deltaX, deltaY);
+    /// <summary>Queues the mouse button pair the manual documents ($87 press, $07 release).</summary>
+    public bool TryQueueButton(bool pressed) => Bus.Cops.QueueButton(pressed);
+    /// <summary>
+    /// The pointer the boot ROM keeps in low RAM: cursor X at $486, Y at $488 (it mirrors both to $496/$498 for its own hit
+    /// test) and the combined-motion threshold at $48E. False until the ROM has set the pointer up.
+    /// </summary>
+    public bool TryReadPointerPosition(out int x, out int y, out int threshold)
+    {
+        x = (Bus.Ram[0x486] << 8) | Bus.Ram[0x487];
+        y = (Bus.Ram[0x488] << 8) | Bus.Ram[0x489];
+        threshold = (Bus.Ram[0x48E] << 8) | Bus.Ram[0x48F];
+        return x is > 0 and <= LisaMouse.MaxX && y is > 0 and <= LisaMouse.MaxY;
+    }
     /// <summary>Offers a byte to the SCC receiver; the next clock slice raises the interrupt. False while the receiver cannot take it.</summary>
     public bool TryReceiveSccByte(int channel, byte value)
     {

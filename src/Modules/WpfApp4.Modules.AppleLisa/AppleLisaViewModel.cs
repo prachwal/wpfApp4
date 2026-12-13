@@ -1,3 +1,4 @@
+using WpfApp4.Behaviors;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Modules.AppleLisa.Services;
 using WpfApp4.Services;
@@ -5,9 +6,13 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.AppleLisa;
 
-public sealed partial class AppleLisaViewModel : RasterMachineViewModel, IEmulatorSerialHost
+public sealed partial class AppleLisaViewModel : RasterMachineViewModel, IEmulatorSerialHost,
+    IEmulatorPointerInput, IEmulatorPointerPosition, IHostMouseSink
 {
     private readonly AppleLisaEmulatorSession _session;
+    private bool _leftButton;
+    private double _hostX, _hostY; // the host pointer in guest pixels, kept from the entry point and the motion since
+    private bool _hostSynced;      // false after a relative move elsewhere (MCP set_mouse): the ROM cursor is read back first
     public SerialPortViewModel Serial { get; }
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
     public AppleLisaViewModel(AppleLisaEmulatorSession session, IUserSettingsService settings, ILocalizationService localization,
@@ -25,5 +30,42 @@ public sealed partial class AppleLisaViewModel : RasterMachineViewModel, IEmulat
     public override string DebuggerButtonText => Loc.GetString("Debugger_Debug68000");
     public string FirmwareStatus => _session.HasRom ? Loc.GetString("AppleLisa_RomReady") : Loc.GetString("AppleLisa_RomMissing");
     protected override bool CanStepFrame => _session.HasRom;
+
+    /// <summary>The host pointer drives the boot ROM's own cursor: the ROM keeps it in low RAM, so it can be read back.</summary>
+    public bool HostMouseActive => IsPoweredOn && _session.HasRom;
+    public bool HostMouseHidesCursor => _session.HasRom;
+
+    /// <summary>The pointer entered the picture: the ROM's cursor is brought to the same pixel (not with a button held, that would drag).</summary>
+    public void HostMouseSync(double x, double y)
+    {
+        _hostX = Math.Clamp(x, 0, _session.FrameWidth - 1); _hostY = Math.Clamp(y, 0, _session.FrameHeight - 1);
+        _hostSynced = true;
+        if (!_leftButton) _ = _session.FollowPointer((int)Math.Round(_hostX), (int)Math.Round(_hostY));
+    }
+
+    /// <summary>
+    /// The ROM scales mouse counts (1.5x horizontally when it takes its fast branch), so counts would make the guest cursor
+    /// drift away from the host pointer. The position is therefore accumulated here and the ROM's cursor is steered to it.
+    /// </summary>
+    public void HostMouseMove(double deltaX, double deltaY)
+    {
+        if (!_hostSynced && _session.GetPointerPosition() is { Valid: true } start) { _hostX = start.X; _hostY = start.Y; _hostSynced = true; }
+        _hostX = Math.Clamp(_hostX + deltaX, 0, _session.FrameWidth - 1); _hostY = Math.Clamp(_hostY + deltaY, 0, _session.FrameHeight - 1);
+        _ = _session.FollowPointer((int)Math.Round(_hostX), (int)Math.Round(_hostY));
+    }
+
+    public void HostMouseButtons(bool left, bool right) { _leftButton = left; _ = _session.SetPointerButton(left); }
+
+    /// <summary>MCP <c>set_mouse</c>: relative motion in COPS counts (see the session) and the button, held until the next call.</summary>
+    public bool SetMouse(int deltaX, int deltaY, bool leftButton)
+    {
+        _leftButton = leftButton;
+        _hostSynced = false; // the counts move the cursor behind the host pointer's back
+        return IsPoweredOn && _session.SetMouse(deltaX, deltaY, leftButton);
+    }
+
+    public bool SetLightPen(int x, int y, bool pressed) => false;
+    public EmulatorPointerPosition GetPointerPosition() => _session.GetPointerPosition();
+    public bool MovePointerTo(int x, int y, bool leftButton) { _leftButton = leftButton; return IsPoweredOn && _session.MovePointerTo(x, y, leftButton); }
     protected override void OnDisposing() { Serial.Dispose(); base.OnDisposing(); }
 }

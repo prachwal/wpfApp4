@@ -19,7 +19,7 @@ public sealed class AppleLisaModule : MachineModuleBase
                 BadgeCaptionSize: 9.5,
                 BadgeOverride: "pack://application:,,,/WpfApp4.Modules.AppleLisa;component/Resources/AppleLisaBadge.xaml"),
             typeof(AppleLisaEmulatorSession), typeof(AppleLisaViewModel),
-            typeof(IEmulatorRuntimeController))
+            typeof(IEmulatorRuntimeController), typeof(IEmulatorPointerInput), typeof(IEmulatorPointerPosition))
     {
     }
 

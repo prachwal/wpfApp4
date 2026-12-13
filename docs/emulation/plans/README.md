@@ -19,6 +19,7 @@ Indeks planów implementacji. Opis stanu działających funkcji znajduje się w 
 
 ## Plany maszyn
 
+- [Apple Lisa — uruchomienie systemu operacyjnego](2026-12-13-apple-lisa-boot-plan.md)
 - [Nintendo Game Boy](2026-12-11-game-boy-plan.md)
   - Projekty bloków DMG: [CPU](game-boy/cpu.md), [PPU/LCD](game-boy/ppu-lcd.md), [timer](game-boy/timer.md), [przerwania](game-boy/interrupt-controller.md), [APU](game-boy/apu.md), [OAM DMA](game-boy/oam-dma.md), [joypad](game-boy/joypad.md), [serial](game-boy/serial.md), [magistrala/pamięć](game-boy/bus-memory.md), [kartridż/MBC](game-boy/cartridge-mbc.md)
 - [Nintendo NES](../nes/README.md): plany, projekt maszyny i kartridże
