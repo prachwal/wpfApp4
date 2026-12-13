@@ -42,6 +42,8 @@ public sealed partial class AppleLisaEmulatorSession : IRasterMachineSession, IM
     private AppleLisaProfile _profile;
     private AppleLisaMachine _machine;
     private bool _hasRom;
+    private bool _relativeMouseMode;
+    private double _relAccumX, _relAccumY;
     private long _frameVersion;
     private readonly LisaPointerServo _pointerServo = new();
     /// <summary>What the file in the drive is: its image, host path, whether it may be written back and the version the file had when it was read.</summary>
@@ -104,10 +106,10 @@ public sealed partial class AppleLisaEmulatorSession : IRasterMachineSession, IM
     {
         AppleLisaProfile? profile = AppleLisaProfile.All.FirstOrDefault(candidate => candidate.Id.Equals(profileId, StringComparison.OrdinalIgnoreCase));
         if (profile is null) return false;
-        lock (_sync) { ResetSerialTransportUnsafe(); _pointerServo.Cancel(); _profile = profile; _machine = CreateMachine(profile, out _hasRom); TotalCycles = 0; BreakpointHit = false; _frameVersion++; return true; }
+        lock (_sync) { ResetSerialTransportUnsafe(); ResetPointerUnsafe(); _profile = profile; _machine = CreateMachine(profile, out _hasRom); TotalCycles = 0; BreakpointHit = false; _frameVersion++; return true; }
     }
-    public void PowerCycle() { lock (_sync) { ResetSerialTransportUnsafe(); _pointerServo.Cancel(); _machine = CreateMachine(_profile, out _hasRom); TotalCycles = 0; BreakpointHit = false; _frameVersion++; } }
-    public void Reset() { lock (_sync) { ResetSerialTransportUnsafe(); _pointerServo.Cancel(); _machine.Reset(); _machine.RefreshFrame(); TotalCycles = 0; BreakpointHit = false; _frameVersion++; } }
+    public void PowerCycle() { lock (_sync) { ResetSerialTransportUnsafe(); ResetPointerUnsafe(); _machine = CreateMachine(_profile, out _hasRom); TotalCycles = 0; BreakpointHit = false; _frameVersion++; } }
+    public void Reset() { lock (_sync) { ResetSerialTransportUnsafe(); ResetPointerUnsafe(); _machine.Reset(); _machine.RefreshFrame(); TotalCycles = 0; BreakpointHit = false; _frameVersion++; } }
     public bool StepFrame()
     {
         lock (_sync)
@@ -219,11 +221,31 @@ public sealed partial class AppleLisaEmulatorSession : IRasterMachineSession, IM
     /// The host pointer moved over the picture: steer the ROM's cursor to that pixel instead of sending counts, because the
     /// ROM scales them (1.5x horizontally) and the two pointers would drift apart. False before the pointer is set up.
     /// </summary>
+    public bool IsRelativePointerMode { get { lock (_sync) return _relativeMouseMode; } }
+
+    /// <summary>
+    /// Direct relative mouse deltas for OS mode (when the guest no longer updates the boot ROM's $486/$488 cursor).
+    /// </summary>
+    public bool QueueRelativeMouse(double deltaX, double deltaY)
+    {
+        lock (_sync)
+        {
+            if (!_hasRom) return false;
+            _relAccumX += deltaX;
+            _relAccumY += deltaY;
+            int dx = (int)Math.Truncate(_relAccumX);
+            int dy = (int)Math.Truncate(_relAccumY);
+            _relAccumX -= dx;
+            _relAccumY -= dy;
+            return (dx == 0 && dy == 0) || _machine.TryQueueMouse(dx, dy);
+        }
+    }
+
     public bool FollowPointer(int x, int y)
     {
         lock (_sync)
         {
-            if (!_hasRom || (!_pointerServo.Active && !_machine.TryReadPointerPosition(out _, out _, out _))) return false;
+            if (!_hasRom || _relativeMouseMode || (!_pointerServo.Active && !_machine.TryReadPointerPosition(out _, out _, out _))) return false;
             _pointerServo.Follow(x, y);
             return true;
         }
@@ -236,6 +258,15 @@ public sealed partial class AppleLisaEmulatorSession : IRasterMachineSession, IM
         if (!_machine.TryReadPointerPosition(out int x, out int y, out int threshold)) { _pointerServo.Cancel(); return; }
         if (_pointerServo.Step(x, y, threshold, _machine.Bus.Cops.HasWork, out int deltaX, out int deltaY))
             _ = _machine.TryQueueMouse(deltaX, deltaY);
+        else if (_pointerServo.Stalled)
+            _relativeMouseMode = true;
+    }
+
+    private void ResetPointerUnsafe()
+    {
+        _pointerServo.Cancel();
+        _relativeMouseMode = false;
+        _relAccumX = _relAccumY = 0;
     }
 
     public string ReadScreenText() => string.Empty;
@@ -256,7 +287,7 @@ public sealed partial class AppleLisaEmulatorSession : IRasterMachineSession, IM
             || loaded.Version is < OldestSupportedSaveStateVersion or > SaveStateVersion)
             throw new InvalidDataException("Not an Apple Lisa save state.");
         AppleLisaMachine machine = CreateMachine(profile, out bool hasRom); machine.Restore(Migrate(loaded.Machine, loaded.Version));
-        lock (_sync) { ResetSerialTransportUnsafe(); _pointerServo.Cancel(); _profile = profile; _machine = machine; _hasRom = hasRom; TotalCycles = state.TotalCycles; BreakpointHit = false; _frameVersion++; }
+        lock (_sync) { ResetSerialTransportUnsafe(); ResetPointerUnsafe(); _profile = profile; _machine = machine; _hasRom = hasRom; TotalCycles = state.TotalCycles; BreakpointHit = false; _frameVersion++; }
     }
     /// <summary>
     /// Brings a state written by an older build up to the current meaning. Version 1 stored the user context as a whole

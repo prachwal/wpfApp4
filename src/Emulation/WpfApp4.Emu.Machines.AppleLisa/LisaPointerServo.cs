@@ -13,11 +13,14 @@ public sealed class LisaPointerServo
     public const int Width = AppleLisaProfile.Width, Height = AppleLisaProfile.Height;
     public const int TimeoutFrames = 240;
     private const int SettleFrames = 2; // frames to wait after a packet before the ROM's own position is believed so it has run its apply routine
-    private int _frames, _settle;
+    private const int StallLimit = 3; // consecutive non-zero packets with zero cursor movement -> guest is no longer updating $486/$488
+    private int _frames, _settle, _lastSentX, _lastSentY, _stalledPackets;
+    private bool _awaitingMove;
 
     public bool Active { get; private set; }
     public bool Reached { get; private set; }
     public bool TimedOut { get; private set; }
+    public bool Stalled { get; private set; }
     public int TargetX { get; private set; }
     public int TargetY { get; private set; }
 
@@ -25,7 +28,7 @@ public sealed class LisaPointerServo
     public void MoveTo(int x, int y)
     {
         TargetX = Math.Clamp(x, 0, Width - 1); TargetY = Math.Clamp(y, 0, Height - 1);
-        Active = true; Reached = TimedOut = false; _frames = 0; _settle = 0;
+        Active = true; Reached = TimedOut = Stalled = false; _frames = 0; _settle = 0; _stalledPackets = 0; _awaitingMove = false;
     }
 
     /// <summary>
@@ -38,8 +41,8 @@ public sealed class LisaPointerServo
         if (Active && targetX == TargetX && targetY == TargetY) return;
         bool restart = !Active;
         TargetX = targetX; TargetY = targetY;
-        Active = true; Reached = TimedOut = false;
-        if (restart) { _frames = 0; _settle = 0; }
+        Active = true; Reached = TimedOut = Stalled = false;
+        if (restart) { _frames = 0; _settle = 0; _stalledPackets = 0; _awaitingMove = false; }
     }
 
     public void Cancel() { Active = false; }
@@ -54,10 +57,23 @@ public sealed class LisaPointerServo
         if (!Active || pending) return false;
         if (++_frames > TimeoutFrames) { Active = false; TimedOut = true; return false; }
         if (_settle > 0) { _settle--; return false; }
+        if (_awaitingMove)
+        {
+            _awaitingMove = false;
+            if (currentX == _lastSentX && currentY == _lastSentY)
+            {
+                if (++_stalledPackets >= StallLimit) { Active = false; TimedOut = true; Stalled = true; return false; }
+            }
+            else
+            {
+                _stalledPackets = 0;
+            }
+        }
         int errorX = TargetX - currentX, errorY = TargetY - currentY;
         if (errorX == 0 && errorY == 0) { Active = false; Reached = true; return false; }
         (deltaX, deltaY) = LisaMouse.DeltasFor(errorX, errorY, threshold);
         if (deltaX == 0 && deltaY == 0) { Active = false; TimedOut = true; return false; } // the ROM's scaling cannot get closer
+        _lastSentX = currentX; _lastSentY = currentY; _awaitingMove = true;
         _settle = SettleFrames;
         return true;
     }

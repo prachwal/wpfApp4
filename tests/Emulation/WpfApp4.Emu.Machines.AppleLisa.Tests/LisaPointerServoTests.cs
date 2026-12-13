@@ -68,8 +68,27 @@ public sealed class LisaPointerServoTests(ITestOutputHelper output)
 
         Assert.False(servo.Active);
         Assert.True(servo.TimedOut);
+        Assert.True(servo.Stalled);
         Assert.False(servo.Reached);
         Assert.InRange(frames, 1, LisaPointerServo.TimeoutFrames + 2);
+    }
+
+    [Fact]
+    public void StalledBecomesTrueAfterThreeIgnoredPackets()
+    {
+        LisaPointerServo servo = new();
+        servo.MoveTo(500, 300);
+        int packets = 0;
+        for (int frame = 0; frame < 30 && servo.Active; frame++)
+        {
+            if (servo.Step(360, 182, Threshold, pending: false, out _, out _))
+                packets++;
+        }
+
+        Assert.False(servo.Active);
+        Assert.True(servo.Stalled);
+        Assert.True(servo.TimedOut);
+        Assert.Equal(3, packets);
     }
 
     /// <summary>

@@ -447,6 +447,48 @@ public sealed class AppleLisaModuleTests(ITestOutputHelper output)
         finally { File.Delete(path); }
     }
 
+    [LisaRomFact]
+    public void RelativePointerModeActivatesOnServoStallAndResetsOnReset()
+    {
+        using AppleLisaEmulatorSession session = new(new StubLocalization(), LisaRom.Path);
+        Assert.False(session.IsRelativePointerMode);
+
+        session.Machine.Bus.Ram[0x486] = 0x01;
+        session.Machine.Bus.Ram[0x487] = 0x68; // 360
+        session.Machine.Bus.Ram[0x488] = 0x00;
+        session.Machine.Bus.Ram[0x489] = 0xB6; // 182
+        session.Machine.Bus.CopsVia.Write(11, 0x01);
+        session.Machine.Bus.CopsVia.Write(12, 0x09);
+        session.Machine.Bus.CopsVia.Write(15, 0x70);
+        session.Machine.Bus.CopsVia.Write(3, 0xFF);
+        session.Machine.Bus.CopsVia.Write(3, 0x00);
+        session.Machine.Bus.CopsVia.Write(14, 0x82);
+        Assert.True(session.GetPointerPosition().Valid);
+
+        // Step single instructions while draining COPS so the ROM cannot process the packets and $0486/$0488 stays frozen.
+        Assert.True(session.FollowPointer(500, 300));
+        for (int i = 0; i < 30 && !session.IsRelativePointerMode; i++)
+        {
+            session.StepInstruction();
+            while (session.Machine.Bus.Cops.HasWork)
+            {
+                _ = session.Machine.Bus.CopsVia.Read(1);
+                session.Machine.Bus.Cops.Advance(10_000);
+            }
+        }
+
+        Assert.True(session.IsRelativePointerMode);
+        Assert.False(session.FollowPointer(100, 100));
+
+        Assert.True(session.QueueRelativeMouse(0.6, 0.0));
+        Assert.Equal(0, session.Machine.Bus.Cops.QueuedKeys);
+        Assert.True(session.QueueRelativeMouse(0.6, 0.0));
+        Assert.True(session.Machine.Bus.Cops.QueuedKeys > 0);
+
+        session.Reset();
+        Assert.False(session.IsRelativePointerMode);
+    }
+
     private static void WriteRegister(Scc8530 scc, byte register, byte value)
     {
         scc.WriteControl(0, register);

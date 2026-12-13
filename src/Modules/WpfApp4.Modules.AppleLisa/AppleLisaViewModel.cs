@@ -49,15 +49,22 @@ public sealed partial class AppleLisaViewModel : RasterMachineViewModel, IEmulat
     {
         _hostX = Math.Clamp(x, 0, _session.FrameWidth - 1); _hostY = Math.Clamp(y, 0, _session.FrameHeight - 1);
         _hostSynced = true;
-        if (!_leftButton) _ = _session.FollowPointer((int)Math.Round(_hostX), (int)Math.Round(_hostY));
+        if (!_leftButton && !_session.IsRelativePointerMode)
+            _ = _session.FollowPointer((int)Math.Round(_hostX), (int)Math.Round(_hostY));
     }
 
     /// <summary>
     /// The ROM scales mouse counts (1.5x horizontally when it takes its fast branch), so counts would make the guest cursor
-    /// drift away from the host pointer. The position is therefore accumulated here and the ROM's cursor is steered to it.
+    /// drift away from the host pointer. The position is therefore accumulated here and the ROM's cursor is steered to it
+    /// while the ROM is running; once an OS takes over and stops updating $486/$488, relative deltas go straight to COPS.
     /// </summary>
     public void HostMouseMove(double deltaX, double deltaY)
     {
+        if (_session.IsRelativePointerMode)
+        {
+            _ = _session.QueueRelativeMouse(deltaX, deltaY);
+            return;
+        }
         if (!_hostSynced && _session.GetPointerPosition() is { Valid: true } start) { _hostX = start.X; _hostY = start.Y; _hostSynced = true; }
         _hostX = Math.Clamp(_hostX + deltaX, 0, _session.FrameWidth - 1); _hostY = Math.Clamp(_hostY + deltaY, 0, _session.FrameHeight - 1);
         _ = _session.FollowPointer((int)Math.Round(_hostX), (int)Math.Round(_hostY));
