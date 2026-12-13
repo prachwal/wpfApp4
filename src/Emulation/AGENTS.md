@@ -9,6 +9,7 @@ These instructions apply to everything under `src/Emulation/` (and, via `src/Mod
 - Always check whether the code you write or touch in a hot path can be optimised; do it in the same change, not "later".
 - Mark the result with a comment so the next review does not redo it: `// perf-reviewed YYYY-MM-DD: <what was done or why it is already optimal; measured X -> Y>`. Put it on the method or class. Skip code carrying a fresh marker unless the code changed after the date or a new measurement contradicts it. A shortcut with a known ceiling uses `// perf-todo: <ceiling and upgrade path>`.
 - Correctness first: an optimisation must not change test results or timing-accuracy tests. Optimise only what a measurement shows to be hot.
+- An allocation test asserts the **best** pass of a repeated measurement, never every pass: with the full suite running machines in parallel, tiered JIT and other threads add bytes to a single pass (`X68000PerformanceTests.TvramRenderBestOfFiveAllocatesZeroBytes` and the Lisa controller test both failed only in the full run and passed alone). Warm up first, then take the minimum over several passes.
 
 ## Emulated Hardware Fidelity
 - Joysticks and other peripherals behave like the original hardware (decoding, bit layout, active level, wiring quirks), not like a convenient host abstraction. Cite the source in the change when it is not already in the code, and cover the quirk with a test.
