@@ -42,6 +42,7 @@
 - **Fluent Theme**: Always use `{DynamicResource ...}` for theme brushes/styles.
 - **Localization**: Put all user-facing UI strings in `Resources/Strings.resx` (`en-US`) and `Resources/Strings.pl.resx` (`pl-PL`); never hardcode UI text in XAML/ViewModels.
 - **Testability & Build**: Keep services behind interfaces, add xUnit tests for new ViewModels/services, require `0` warnings and `0` errors.
+- **UI Changes Need a Screenshot**: A change to XAML, `DataContext` wiring or a computed visibility/`IsXxxVisible` property is verified in the running app (`ui_interact` to toggle, `window_control` `screenshot`, then look at the PNG) before it is reported as done. Compiled XAML and unit tests do not catch a panel that stays collapsed, a `Visibility` bound against the wrong `DataContext` (set `DataContext` and `Visibility` on one element and the `Visibility` binding resolves against the new `DataContext`), or a header that clips in a narrow column. Raise `PropertyChanged` for every computed property a view binds to — the base class, not each derived one.
 
 ## Token & Model Optimization
 - Dedicated subagents live in `.vibe/agents/` and spawn by their file name: `mechanic` (Devstral Small 1.1 — mechanical edits, renames, `.resx` translations, boilerplate; the cheapest model in the catalog at $0.07/$0.28 per 1M), `coder` (GLM 5.3 Flash — standard features, ViewModels/XAML, unit tests, well-scoped fixes), `explorer` (GLM 5.3 Flash — read-only codebase exploration, 1M context), `verifier` (GLM 5.3 Flash — runtime checks via the wpfapp4-runtime MCP, incl. screenshots), `debugger` (DeepSeek V4.1 Flash — DeepSeek only where it has an edge: ambiguous multi-module debugging, deep verification with throwaway harnesses; measured ~2x the flash tier per task), `analyst` (GLM 5.3 — read-only escalation tier: high-stakes review and hot-path perf design, one-shot on distilled context). Cost rule (Mistral pricing, Dec 2026): never delegate to Mistral Medium 3.5 — at $1.50/$7.50 per 1M it is the most expensive model in the catalog and dominated by cheaper, stronger options.
@@ -51,6 +52,12 @@
 - Run one chained verification command after all edits with terse output (`--nologo -v minimal`).
 - On Windows here, `rg` is not installed: use PowerShell `Select-String` directly, and pass `python -u` for background scripts.
 - Suggest `/compact` after finishing a major milestone or when context exceeds ~150k tokens.
+
+## Configuration Self-Tuning
+- **Every coding turn ends with a configuration self-tune.** Before the final report, judge from that turn's own evidence whether the agent configuration still fits, and change it in the same turn when the evidence is concrete: a rule this `AGENTS.md` was missing or got wrong, a tier in `.vibe/agents/*.toml` (model, description, instructions) that cost time or quality, a skill or MCP tool the turn needed but was not offered.
+- Tune from evidence only: a repeated build/test loop, a task that outgrew or did not need its tier, a failing check no rule covered, an instruction that misled. No speculative rewrites, no policy the user did not ask for, and never relax `Engineering Rules`, `Token & Model Optimization` or `Verification`.
+- Keep the edit small and reversible: one focused change per finding, existing style, no reformatting, no unrelated settings, and never `.env`, credentials or files under `~/.vibe`.
+- Report it in one line of the final answer, naming the change and its evidence (`config: coder.toml — added X because the turn hit Y`), or `config: no change` with the reason. The self-tune is never committed or pushed on its own.
 
 ## Verification
 ```powershell

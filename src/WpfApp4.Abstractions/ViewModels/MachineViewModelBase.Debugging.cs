@@ -6,6 +6,8 @@ namespace WpfApp4.ViewModels;
 /// <summary>The debugger of a machine: registers, memory, disassembly and breakpoints, answered by the session.</summary>
 public abstract partial class MachineViewModelBase
 {
+    private CpuMonitorViewModel? _cpuMonitor;
+
     [ObservableProperty]
     public partial bool ShowDebugger { get; set; }
 
@@ -15,6 +17,11 @@ public abstract partial class MachineViewModelBase
 
     partial void OnShowWorkbenchChanged(bool value)
     {
+        if (_cpuMonitor is not null)
+        {
+            _cpuMonitor.IsWideLayout = value;
+        }
+
         OnPropertyChanged(nameof(IsScreenVisible));
         OnPropertyChanged(nameof(IsInlineDebuggerVisible));
         if (value)
@@ -137,7 +144,9 @@ public abstract partial class MachineViewModelBase
         Action stepFrame,
         Func<bool>? isAvailable = null,
         Func<bool>? isRunning = null,
-        Action? toggleRunPause = null) => new(
+        Action? toggleRunPause = null)
+    {
+        CpuMonitorViewModel monitor = new(
             title: title,
             localizationService: localizationService,
             isAvailable: isAvailable ?? (() => true),
@@ -159,7 +168,13 @@ public abstract partial class MachineViewModelBase
             canWriteRegisters: () => DebugSession is { CanWriteRegisters: true },
             setRegister: SetRegister,
             canRunTo: () => DebugSession is { CanRunTo: true },
-            runTo: address => DebugSession is { CanRunTo: true } session && session.RunTo(address));
+            runTo: address => DebugSession is { CanRunTo: true } session && session.RunTo(address))
+        {
+            IsWideLayout = ShowWorkbench
+        };
+        _cpuMonitor = monitor;
+        return monitor;
+    }
 
     private void WriteMemoryToSession(uint address, byte[] data)
     {

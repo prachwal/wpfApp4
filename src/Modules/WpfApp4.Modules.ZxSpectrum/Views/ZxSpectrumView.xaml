@@ -319,9 +319,7 @@
 
         <!-- CPU workbench: the monitor shown in place of the screen -->
         <Grid Visibility="{Binding ShowWorkbench, Converter={StaticResource BoolToVis}}">
-          <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <controls:CpuMonitorPanel DataContext="{Binding Debugger}" />
-          </ScrollViewer>
+          <controls:CpuMonitorPanel DataContext="{Binding Debugger}" />
         </Grid>
       </Grid>
 

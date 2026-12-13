@@ -150,7 +150,16 @@ public sealed partial class CpuMonitorViewModel : ObservableObject
     public partial bool HasFlags { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsRegisterReadOnly))]
     public partial bool CanWriteRegisters { get; set; }
+
+    public bool IsRegisterReadOnly => !CanWriteRegisters;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCompactLayout))]
+    public partial bool IsWideLayout { get; set; }
+
+    public bool IsCompactLayout => !IsWideLayout;
 
     [ObservableProperty]
     public partial bool CanRunTo { get; set; }
