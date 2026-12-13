@@ -8,58 +8,82 @@ namespace WpfApp4.Emu.Machines.SinclairQl.Tests;
 
 public sealed class SinclairQlRomTests(ITestOutputHelper output)
 {
+    // The local ql_js.rom slot holds Minerva 1.98. QDOS drives the IPC bit link on $18003/$18020
+    // (M/ip/int.asm in the ROM sources) and clears the frame request in its level-2 handler.
     [LocalQlRomFact("ql_js.rom")]
-    public void JsRomSendsStartupBitsAndReadsF1ThroughItsIpcDriver()
+    public void RomSendsStartupIpcBitsAndDrainsTheF1Record()
     {
-        string romPath = LocalQlRomFactAttribute.FindLocalRom("ql_js.rom")!;
-        Cpu68000? cpu = null;
-        Zx8302Peripheral peripheral = new(new Zx8301Video(), level => cpu?.SetInterruptLevel(level));
-        TracingBus bus = new(new SinclairQlBus(File.ReadAllBytes(romPath), 128 * 1024, peripheral));
-        cpu = new Cpu68000(bus);
-        Machine machine = new(cpu, bus, [peripheral], new MachineTiming(SinclairQlProfile.CpuClockHz));
-        machine.Reset();
-        machine.Run(8 * SinclairQlProfile.CpuClockHz, CancellationToken.None);
+        QlRomHarness harness = QlRomHarness.Create();
+        harness.Run(Cycles(8));
 
-        output.WriteLine($"PC=${cpu.ProgramCounter:X6}, cycles={machine.TotalCpuCycles}: {Convert.ToHexString(bus.Writes.ToArray())}");
-        byte[] startup = [0x01, 0x0E, 0x0E, 0x0C, 0x0E, 0x0C, 0x0C, 0x0C, 0x0E]; // Set baud (D), parameter 1.
-        Assert.Equal(startup, bus.Writes.Take(startup.Length));
-        Assert.True(bus.FrameInterruptsClearedByRom >= 2, "QDOS must repeatedly read and clear the frame interrupt.");
+        output.WriteLine($"PC=${harness.Cpu.ProgramCounter:X6}, cycles={harness.Machine.TotalCpuCycles}: " +
+                         $"{Convert.ToHexString(harness.Bus.Writes.ToArray())}");
+        byte[] startup = [0x01, 0x0E, 0x0E, 0x0C, 0x0E, 0x0C, 0x0C, 0x0C, 0x0E]; // Set baud (command D), parameter 1.
+        Assert.Equal(startup, harness.Bus.Writes.Take(startup.Length));
+        Assert.True(harness.Bus.FrameInterruptsClearedByRom >= 2, "QDOS must repeatedly read and clear the frame interrupt.");
 
-        peripheral.Ipc.SetMatrixRow(0, 0x02); // F1.
-        peripheral.Ipc.SetMatrixRow(0, 0);
-        int framesBeforeF1 = bus.FrameInterruptsClearedByRom;
-        machine.Run(2 * SinclairQlProfile.CpuClockHz, CancellationToken.None);
-        Assert.Equal(0, peripheral.Ipc.PendingKeys);
-        Assert.True(bus.FrameInterruptsClearedByRom > framesBeforeF1);
-
-        peripheral.Ipc.SetMatrixRow(0, 0x02);
-        peripheral.Ipc.SetMatrixRow(0, 0);
-        bus.Writes.Clear();
-        // Call the original ROM routine to test IPC independently of the QDOS interrupt dispatcher.
-        int status = RunIpcDriver(machine, cpu, bus, 0xFFFFFFA1, 0xFBA);
-        output.WriteLine($"IPC status return: ${status:X8}, writes: {Convert.ToHexString(bus.Writes.ToArray())}");
-        Assert.Equal(1, (status >> 7) & 0xFF);
-
-        int keyCount = RunIpcDriver(machine, cpu, bus, 0xFFFFFFC8, 0xFBC);
-        int key = RunIpcDriver(machine, cpu, bus, 0xFFFFFFFA, 0xFBE);
-        Assert.Equal(1, (keyCount >> 7) & 0x0F);
-        Assert.Equal(0x39, (key >> 7) & 0xFFF);
-        Assert.Equal(0, peripheral.Ipc.PendingKeys);
+        // F1 arrives as a KEYROW contact; the ROM's own frame poll has to read it through IPC command 8.
+        harness.Peripheral.Ipc.SetMatrixRow(0, 0x02);
+        harness.Peripheral.Ipc.SetMatrixRow(0, 0);
+        int framesBeforeF1 = harness.Bus.FrameInterruptsClearedByRom;
+        harness.Run(Cycles(6)); // past the ~10 s boot prompt timeout: a missed F1 would fall back to TV mode
+        Assert.Equal(0, harness.Peripheral.Ipc.PendingKeys);
+        Assert.True(harness.Bus.FrameInterruptsClearedByRom > framesBeforeF1);
+        // F1 during the boot prompt selects the monitor screen (MC_STAT bit 3 clear), see sb/start.asm read_key.
+        Assert.Equal(0, harness.Peripheral.VideoMode & 0x08);
     }
 
-    private static int RunIpcDriver(Machine machine, Cpu68000 cpu, TracingBus bus, uint d1, uint romEntry)
+    // Without a key the bootstrap waits for ~10 s (sb/start.asm read_key) and then falls back to the TV mode
+    // of the restart flags: 8 colours and the tv_def windows (blue 448x200 console, black 448x40 command strip).
+    [LocalQlRomFact("ql_js.rom")]
+    public void BootPromptTimeoutSelectsTvModeAndTheTvWindowLayout()
     {
-        const uint stack = 0x30000;
-        const uint returnPc = 0x31000;
-        cpu.SetRegister("SR", 0x2700);
-        cpu.SetRegister("SP", stack);
-        bus.WriteWordBigEndian(stack, (ushort)(returnPc >> 16), M68kFunctionCode.SupervisorData);
-        bus.WriteWordBigEndian(stack + 2, unchecked((ushort)returnPc), M68kFunctionCode.SupervisorData);
-        cpu.SetRegister("D1", d1);
-        cpu.SetRegister("PC", romEntry);
-        for (int step = 0; step < 1_000 && cpu.ProgramCounter != returnPc; step++) machine.RunInstruction();
-        Assert.Equal(returnPc, cpu.ProgramCounter);
-        return unchecked((int)cpu.GetRegister("D1"));
+        QlRomHarness harness = QlRomHarness.Create();
+        harness.Run(Cycles(14));
+
+        output.WriteLine($"video mode=${harness.Peripheral.VideoMode:X2}, PC=${harness.Cpu.ProgramCounter:X6}, " +
+                         $"frame interrupts={harness.Bus.FrameInterruptsClearedByRom}");
+        Assert.Equal(0x08, harness.Peripheral.VideoMode & 0x08);
+        Assert.True(harness.Bus.FrameInterruptsClearedByRom >= 500, "QDOS keeps handling frame interrupts after the boot.");
+
+        uint[] pixels = new uint[Zx8301Video.Width * Zx8301Video.Height];
+        harness.Video.Render(harness.BusMemory.Memory, harness.Peripheral.VideoMode, pixels);
+        Assert.Equal(0xFF0000FFu, pixels[(16 * Zx8301Video.Width) + 32]);  // Blue paper of windows #1/#2 at (32,16).
+        Assert.Equal(0xFF000000u, pixels[(216 * Zx8301Video.Width) + 200]); // Black command strip, tv_def #0 at y_0 = 216.
+        Assert.NotEqual(0xFF000000u, pixels[(216 * Zx8301Video.Width) + 32]); // SuperBASIC cursor at the strip's origin.
+    }
+
+    private static long Cycles(int seconds) => seconds * SinclairQlProfile.CpuClockHz;
+
+    private sealed class QlRomHarness
+    {
+        private QlRomHarness(Cpu68000 cpu, TracingBus bus, Zx8301Video video, Zx8302Peripheral peripheral, Machine machine, SinclairQlBus memory)
+        {
+            Cpu = cpu; Bus = bus; Video = video; Peripheral = peripheral; Machine = machine; BusMemory = memory;
+        }
+
+        public Cpu68000 Cpu { get; }
+        public TracingBus Bus { get; }
+        public Zx8301Video Video { get; }
+        public Zx8302Peripheral Peripheral { get; }
+        public Machine Machine { get; }
+        public SinclairQlBus BusMemory { get; }
+
+        public static QlRomHarness Create()
+        {
+            string romPath = LocalQlRomFactAttribute.FindLocalRom("ql_js.rom")!;
+            Zx8301Video video = new();
+            Cpu68000? cpu = null;
+            Zx8302Peripheral peripheral = new(video, level => cpu?.SetInterruptLevel(level));
+            SinclairQlBus memory = new(File.ReadAllBytes(romPath), 128 * 1024, peripheral);
+            TracingBus bus = new(memory);
+            cpu = new Cpu68000(bus);
+            Machine machine = new(cpu, bus, [peripheral], new MachineTiming(SinclairQlProfile.CpuClockHz));
+            machine.Reset();
+            return new QlRomHarness(cpu, bus, video, peripheral, machine, memory);
+        }
+
+        public void Run(long cycles) => Machine.Run(cycles, CancellationToken.None);
     }
 
     private sealed class TracingBus(SinclairQlBus bus) : IM68kBus

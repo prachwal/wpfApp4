@@ -6,6 +6,19 @@ Moduł `sinclairql` składa `Cpu68000` z pamięcią RAM, lokalnym 48 KiB ROM-em,
 
 Bez lokalnego ROM-u maszyna nadal uruchamia się z pustym ROM-em, ale nie startuje QDOS. Test startu ROM-u jest oznaczony jako pomijany, jeżeli lokalny obraz nie istnieje.
 
+Nazwa pliku nie przesądza o zawartości: w tym drzewie `roms/sinclairql/ql_js.rom` i `ql_mg.rom` to ten sam obraz Minerva 1.98 (`sha256 0E2DE4E37D41A2AA…`, `open-firmware/Minerva-1.98/contents-padded/min198_qem_rom`). Testy ROM-u sprawdzają więc zachowanie QDOS (sekwencję startową IPC, obsługę przerwania ramki, pobranie rekordu klawisza, ekran startowy), a nie adresy wewnętrzne ROM-u JS, których w Minerwie nie ma.
+
+## Start QDOS
+
+Zmierzone na Minerwie 1.98 (harness poza repozytorium, `machine.Run` bez obserwatora i sesja modułu):
+
+1. `$0–$0BFFF` to ROM; wektor zerowy daje `SSP=$4C024C02` (maskowane do `$24C02` przez 20-bitową magistralę) i `PC=$00000410`. Test RAM, zerowanie `$18063`, potem inicjalizacja IPC: `$18002←$00`, `$18003←$01`, `$18021←$1F`, komenda `$D` z parametrem `1`, `$18002←$01`, `$18021←$C8` (maski nadawania i interfejsu).
+2. Przez ~12 s czasu emulowanego (1,23 s–12,24 s, ok. 91,8 M cykli) działa baner startowy z `ini_def` (`sb/start.asm`): okno `#0` `448×180` w `(32,16)`, `#1` `230×60` w `(32,196)` i `#2` `142×33` w `(112,201)` z napisami „F1/F2 sets monitor/TV” i logiem Minervy. Ekran jest wtedy 4-kolorowy (`MC_STAT=$00`).
+3. `read_key` czeka na F1–F4 przez ~10 s (`move.w #$210,d3`). Sam F1 wybiera monitor: `$18063←$02` (wygaszenie), redraw i `$18063←$00`, po czym okna przechodzą na `mon_def` (`512×50` w `(0,206)`, `256×202` w `(256,0)` i `(0,0)`).
+4. Bez klawisza QDOS po tym czasie wybiera tryb TV z flag restartu: `$18063←$08`, okna z `tv_def` — `#1`/`#2` `448×200` w `(32,16)` (papier niebieski na wierzchu) i `#0` `448×40` w `(32,216)` (czarny pasek komend, tam trafia kursor SuperBASIC i echo wpisywanych znaków). Ten stan to poprawny ekran startowy, a nie zawieszenie: kursor miga, a `PRINT 2+2` wypisuje `4`.
+
+Przy prędkości `unlimited` krok 2 mija w milisekundach czasu rzeczywistego, więc zrzut ekranu zrobiony po kilku sekundach pokazuje już niebieskie okno z kursorem. F1/F2 po zakończeniu `read_key` nie zmieniają trybu, bo QDOS czyta je wtedy tylko jako zwykłe klawisze.
+
 ## Mapa i wideo
 
 - Magistrala adresuje 20 bitów. ROM zajmuje `$00000-$0BFFF`; RAM zaczyna się od `$20000` i ma 128 albo 640 KiB; I/O ZX8302 jest pod `$18000-$180FF`.
