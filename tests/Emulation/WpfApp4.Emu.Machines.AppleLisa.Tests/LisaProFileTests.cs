@@ -26,6 +26,32 @@ public sealed class LisaProFileTests
     }
 
     [Fact]
+    public void DiskCopy42ProFileImageLoadsAndRoundTrips()
+    {
+        byte[] dc42 = new byte[LisaProFileImage.Dc42Size5Mb];
+        dc42[0x52] = 0x01;
+        dc42[0x53] = 0x00;
+        int block = 7;
+        int dataOffset = LisaProFileImage.Dc42HeaderSize + (block * LisaProFileImage.SectorSize);
+        int tagOffset = LisaProFileImage.Dc42HeaderSize + (LisaProFileImage.Blocks5Mb * LisaProFileImage.SectorSize) + (block * LisaProFileImage.TagSize);
+        dc42[tagOffset] = 0xAA;
+        dc42[dataOffset] = 0x3C;
+
+        LisaProFileImage loaded = LisaProFileImage.Load(dc42);
+        Assert.Equal(LisaProFileImage.Blocks5Mb, loaded.BlockCount);
+
+        byte[] readBack = new byte[LisaProFileImage.BlockSize];
+        Assert.True(loaded.TryReadBlock(block, readBack));
+        Assert.Equal(0xAA, readBack[0]);
+        Assert.Equal(0x3C, readBack[LisaProFileImage.TagSize]);
+
+        byte[] saved = loaded.ToFileBytes();
+        Assert.Equal(dc42.Length, saved.Length);
+        Assert.Equal(0xAA, saved[tagOffset]);
+        Assert.Equal(0x3C, saved[dataOffset]);
+    }
+
+    [Fact]
     public void UnattachedDriveIdlesParallelPortHigh()
     {
         Via6522 via = new();

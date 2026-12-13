@@ -3162,7 +3162,7 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="AppleLisa_InsertHardDisk" xml:space="preserve"><value>Attach image…</value></data>
   <data name="AppleLisa_EjectHardDisk" xml:space="preserve"><value>Detach</value></data>
   <data name="AppleLisa_HardDiskBrowseTitle" xml:space="preserve"><value>Attach Apple Lisa ProFile / Widget image</value></data>
-  <data name="AppleLisa_HardDiskFilter" xml:space="preserve"><value>ProFile / Widget images (*.bin;*.img;*.profile;*.hd)|*.bin;*.img;*.profile;*.hd|All files (*.*)|*.*</value></data>
+  <data name="AppleLisa_HardDiskFilter" xml:space="preserve"><value>ProFile / Widget images (*.bin;*.img;*.image;*.dc42;*.profile;*.hd)|*.bin;*.img;*.image;*.dc42;*.profile;*.hd|All files (*.*)|*.*</value></data>
   <data name="AppleLisa_HardDiskOccupied" xml:space="preserve"><value>A hard disk image is already attached. Detach it first.</value></data>
   <data name="Nav_Amiga" xml:space="preserve"><value>Commodore Amiga 500</value></data>
   <data name="Amiga_InputLabel" xml:space="preserve"><value>Amiga keyboard text</value></data>
