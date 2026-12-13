@@ -277,11 +277,15 @@ public sealed class LisaBootRomTests(ITestOutputHelper output)
 
         Assert.True(machine.TryQueuePowerOff());
         _ = machine.Machine.Run(200_000, CancellationToken.None);
+        bool leftTheWaitLoop = cpu.ProgramCounter is < 0x00FE_1E00u or >= 0x00FE_1E60u;
+        for (int i = 0; i < 2_000_000 && !InPoll(cpu); i++) _ = machine.Machine.RunInstruction();
         int after = DarkPixels(machine);
-        output.WriteLine($"power off: PC=${cpu.ProgramCounter:X6} dark {before} -> {after} halted={cpu.Halted}");
+        output.WriteLine($"power off: leftWaitLoop={leftTheWaitLoop} PC=${cpu.ProgramCounter:X6} dark {before} -> {after} halted={cpu.Halted}");
 
-        Assert.InRange(cpu.ProgramCounter, 0x00FE_1E00u, 0x00FE_1E60u);
-        Assert.Equal(before, after);
+        Assert.True(leftTheWaitLoop, "the controller answers the GOBYTE part of the system-control write");
+        Assert.True(InPoll(cpu), $"the ROM has to come back to its key poll, PC=${cpu.ProgramCounter:X6}");
+        // Nothing but the cursor blink moves: measured 6 pixels, the background the ROM restores under the pointer.
+        Assert.InRange(after, before - 500, before + 500);
         Assert.False(cpu.Halted);
         Assert.False(cpu.Shutdown);
     }
@@ -329,6 +333,72 @@ public sealed class LisaBootRomTests(ITestOutputHelper output)
         Assert.False(cpu.Shutdown);
     }
 
+    /// <summary>
+    /// The disk path end to end against the one free 400K image. The panel's own menu model is skipped (see the comment
+    /// inside), the controller answers the boot block's READ with block 0 of the medium and the BLU boot block takes over at
+    /// $020000: it primes the drive itself, loads blocks 1-73 (<c>MOVEQ #$49,D1</c> at $02003A) into $9C0 and jumps there.
+    /// The sector requests travel as (TRACK, SECTOR) pairs of the zone map the boot block selects while $C031 bit 7 is
+    /// clear, which is what <see cref="LisaFloppyController"/> inverts back to a block number; the checksum proof below is
+    /// that the 74 reads reproduce the bytes the medium was mastered with.
+    /// </summary>
+    [LocalLisaBootMediaFact]
+    public void BootFromTheBluDiskHandsControlToTheLoaderOnTheMedium()
+    {
+        string romPath = LocalLisaRomFactAttribute.FindLocalRom()!;
+        LisaDiskImage image = LisaDiskImage.Load(File.ReadAllBytes(LocalLisaDiskImageFactAttribute.FindLocalImage()!));
+        AppleLisaMachine machine = AppleLisaMachine.Create(AppleLisaProfile.All[0], File.ReadAllBytes(romPath));
+        Cpu68000 cpu = (Cpu68000)machine.Machine.Cpu;
+        Assert.True(machine.Bus.Floppy.Insert(image));
+
+        // The parallel port idles high with nothing attached, which is what the ROM's ProFile probe ($FE1FF0-$FE2132) reads
+        // as "no device": with PB1 low it spends millions of cycles in its $120000-iteration timeout instead.
+        machine.Bus.ParallelVia.PortBInput = 0x02;
+
+        for (int i = 0; i < 3_000_000 && !InPoll(cpu); i++) _ = machine.Machine.RunInstruction();
+        Assert.True(InPoll(cpu), $"The ROM should reach the panel's key poll, PC=${cpu.ProgramCounter:X6}.");
+
+        // The panel's own "start from disk" region is a menu model of its own ($FE2544-$FE2636: the hit test behind the
+        // pointer at $486/$488 and the region id $F2 that $FE2636 compares), so this test enters the boot ROM where that
+        // path ends - the device scan's floppy branch ($FE1766 CLR.B D0, $FE1774 BRA $FE1BCC) with the first drive.
+        cpu.SetRegister("PC", 0x00FE_1BCC);
+        cpu.SetRegister("D0", 0x0000_0000);
+
+        bool reachedLoader = false;
+        long loaderCycle = 0;
+        for (long cycles = 0; cycles < 120_000_000 && !cpu.Halted && !cpu.Shutdown; cycles += 100_000)
+        {
+            _ = machine.Machine.Run(100_000, CancellationToken.None);
+            uint pc = cpu.ProgramCounter;
+            if (!reachedLoader && pc is >= 0x0002_0000 and < 0x0002_0200) { reachedLoader = true; loaderCycle = machine.Machine.TotalCpuCycles; }
+            if (machine.Bus.Floppy.SectorsRead >= 74) break; // block 0 plus the 73 blocks the loader reads into $9C0
+        }
+
+        Assert.True(reachedLoader, "the boot ROM has to jump into block 0 of the medium at $00020000");
+        Assert.Equal(74, machine.Bus.Floppy.SectorsRead);
+
+        // The loader checks what it read before it uses it: a CRC-16 (poly $1021, MSB first) over the $9060 bytes at
+        // $0009D4 against the word at $0009CA (loop at $000A18). Delivering the wrong blocks cannot pass it.
+        int computedCrc = 0;
+        for (int address = 0x09D4; address < 0x09D4 + 0x9060; address++)
+        {
+            computedCrc ^= machine.Bus.Ram[address] << 8;
+            for (int bit = 0; bit < 8; bit++)
+                computedCrc = (computedCrc & 0x8000) != 0 ? ((computedCrc << 1) ^ 0x1021) & 0xFFFF : (computedCrc << 1) & 0xFFFF;
+        }
+
+        int storedCrc = (machine.Bus.Ram[0x09CA] << 8) | machine.Bus.Ram[0x09CB];
+
+        // The loader jumps to $0009C0 and hands over to the program it brought; it keeps executing out of the 37 376 bytes
+        // it asked for, inside $0009C0-$0009BBF, without faulting.
+        _ = machine.Machine.Run(30_000_000, CancellationToken.None);
+        uint endPc = cpu.ProgramCounter;
+        output.WriteLine($"loader at cycle {loaderCycle}, sectors={machine.Bus.Floppy.SectorsRead}, crc=${computedCrc:X4} " +
+                         $"stored=${storedCrc:X4}, PC=${endPc:X6} cycles={machine.Machine.TotalCpuCycles}");
+        Assert.Equal(storedCrc, computedCrc);
+        Assert.InRange(endPc, 0x0000_09C0u, 0x0000_9BBFu);
+        Assert.False(cpu.Shutdown);
+    }
+
     private static uint ReadLong(AppleLisaMachine machine, int address) =>
         (uint)((machine.Bus.Ram[address] << 24) | (machine.Bus.Ram[address + 1] << 16) | (machine.Bus.Ram[address + 2] << 8) |
                machine.Bus.Ram[address + 3]);
@@ -357,6 +427,16 @@ public sealed class LisaBootRomTests(ITestOutputHelper output)
     // $FE2DBE-$FE2DD6: the whole poll routine (save A0, IFR read, CA1 test, ORA read, restore, RTS), so that the
     // cycle-sliced CPU's mid-instruction PC never looks like a departure from the loop.
     private static bool InPoll(Cpu68000 cpu) => cpu.ProgramCounter is >= 0x00FE_2DBE and <= 0x00FE_2DD6;
+}
+
+/// <summary>The two optional local images the disk-boot test needs: the boot ROM and the BLU 400K medium.</summary>
+public sealed class LocalLisaBootMediaFactAttribute : FactAttribute
+{
+    public LocalLisaBootMediaFactAttribute()
+    {
+        if (LocalLisaRomFactAttribute.FindLocalRom() is null) Skip = "Optional local Apple Lisa boot ROM is not present.";
+        else if (LocalLisaDiskImageFactAttribute.FindLocalImage() is null) Skip = "Optional local Apple Lisa 400K disk image is not present.";
+    }
 }
 
 public sealed class LocalLisaRomFactAttribute : FactAttribute

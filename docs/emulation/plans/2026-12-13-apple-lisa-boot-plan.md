@@ -80,29 +80,27 @@ Dokument obejmuje wymagania sprzętowe, programowe (UI/MCP/testy/wydajność/sna
 
 ## M2 — Stacja dyskietek Sony 400K
 
-**Cel:** pierwszy boot z obrazu dyskietki 400K dostarczonego przez użytkownika (*LisaTest*, *BLU*, *MacWorks XL* lub dyskietka instalacyjna *Lisa OS*).
+**Cel:** pierwszy boot z obrazu dyskietki 400K. **Zrobione 2026-12-13:** boot ROM wczytuje blok 0 z obrazu BLU, sprawdza tag `$AAAA` i skacze pod `$00020000`; loader BLU dociąga swoje 73 bloki i rysuje własny ekran wyboru napędu (zrzut z aplikacji: `%TEMP%\wpfapp4-verify\lisa-m2-blu.png`).
 
-- [ ] **Decyzja architektoniczna (wybrać przed implementacją):**
-  - [ ] **Wariant A (zalecany na start — HLE shared-RAM):** emulacja w C# komend kontrolera 6504 zapisywanych przez 68000 w `_floppyRam` (`$00C000-$00C7FF`, nieparzyste bajty). Nie wymaga osobnego 4 KiB ROM-u I/O (`341-0290-B`).
-  - [ ] **Wariant B (LLE):** pełna emulacja procesora 6504 + IWM + GCR + 4 KiB ROM I/O.
-- [ ] **Kontroler `LisaFloppyController` (dla Wariantu A):**
-  - [ ] Obsługa bloku komend/statusu w `_floppyRam` (`gobyte`, funkcja, napęd, strona, sektor, ścieżka, prędkość, format, kod błędu, status przerwania).
-  - [ ] Odczyt i zapis sektorów 512 B wraz z **12-bajtowym buforem tagów** (wymagane przez boot ROM i Lisa OS).
-  - [ ] Komendy napędu: `clamp` / `unclamp`, `eject`, `format`, status dysku (obecność nośnika, ochrona zapisu).
-  - [ ] Przerwanie **FDIR** (Floppy Disk Interrupt Request): linia IRQ poziomu 1 oraz bit **PB4 VIA klawiatury** (`$00DD81`), nie bit `$F800` — tak podaje 1981 Reference Manual s. 42 i 1982 §6.
-- [ ] **Formaty obrazów dyskietek:**
-  - [ ] **`.dc42` (DiskCopy 4.2)** — pełny odczyt i zapis danych + 12-bajtowych tagów sektorów oraz sum kontrolnych nagłówka.
-  - [ ] Opcjonalnie surowe `.img` / `.dsk` (400 KiB) z pustymi/domyślnymi tagami.
-- [ ] **Integracja z UI, MCP, blokadami nośników i snapshotami:**
-  - [ ] Implementacja `IMediaHolder` i `IEmulatorDiskDrives` w `AppleLisaEmulatorSession` / `AppleLisaViewModel` (`disk_insert`, `disk_eject`, `disk_save`) z `MediaLocks.Sync` / `MediaLocks.Claim` oraz `MediaFileVersion` (wzorem modułów Macintosh/Amiga, zgodnie z `src/Emulation/AGENTS.md`).
-  - [ ] Podbicie `SaveStateVersion` (w `AppleLisaEmulatorSession`) + zapis stanu FDC w `AppleLisaMachineSnapshot` + **test odtworzenia starego snapshotu** (migracja lub kontrolowana odmowa).
-  - [ ] Dodać wpisy gotowości opcjonalnych lokalnych obrazów `.dc42` do `scripts/rom-readiness.py`.
-- [ ] **Kryterium wydajności (`emulation-performance`):**
-  - [ ] Zero alokacji per cykl w `AppleLisaBus` i `LisaMachineClock`; pusty/nieaktywny napęd nie dodaje mierzalnego narzutu.
-  - [ ] Pomiar przed/po w Release (best-of-N) udokumentowany w commicie i znacznikiem `// perf-reviewed YYYY-MM-DD: ...`.
-- [ ] **Weryfikacja M2:**
-  - [ ] Testy jednostkowe protokołu shared-RAM, parsera `.dc42` (dane + tagi), FDIR i wersji snapshotów (bez ROM-u).
-  - [ ] Test integracyjny i weryfikacja w uruchomionej aplikacji przez MCP (`emulator_media` + `emulator_control` + **`window_control` `screenshot`**): boot ROM ładuje sektor rozruchowy i uruchamia obraz dyskietki użytkownika.
+- [x] **Decyzja architektoniczna:** Wariant A — HLE bloku komend w `_floppyRam`. Wariant B (LLE) wymagałby ROM-u I/O `341-0290-B`, którego repo nie pobiera.
+- [x] **Kontroler `LisaFloppyController` (Wariant A):**
+  - [x] Blok komend/statusu w `_floppyRam`: GOBYTE (bit 7 = komenda, zerowany po wykonaniu), FUNCTION, DRIVE, SIDE, SECTOR, TRACK, SPEED, ERRSTAT (kody z Figure 6-9), maska czyszczenia pod `0x02F`.
+  - [x] Odczyt i zapis sektorów 512 B z 12-bajtowym buforem tagów pod `0x1F4`/`0x200` (524 B razem).
+  - [x] Komendy: read, write, unclamp, verify, clear interrupt, drive enable, inicjalizacja; brak FORMAT/FORMAT TRACK/GO AWAY — nic, co tu bootuje, ich nie używa.
+  - [x] FDIR: poziom na **PB4 VIA klawiatury** (`$FCDD81`), zerowany przez `$85`; **świadomie bez IPL1**, bo wektor poziomu 1 tego ROM-u (`$FE0030`) restartuje maszynę.
+- [x] **Formaty obrazów dyskietek:**
+  - [x] `.dc42` (Disk Copy 4.2) — dane, tagi i sumy kontrolne; toleruje dopis na końcu pliku i zerowe sumy (nasz obraz BLU).
+  - [x] Surowe `.img`/`.dsk` 409600 B z zerowymi tagami.
+- [x] **Integracja z UI, MCP, blokadami nośników i snapshotami:**
+  - [x] `IMediaHolder` i `IEmulatorDiskDrives` w sesji i ViewModelu (`disk_insert`, `disk_eject`, `disk_save`, pole `disks`) z `MediaLocks`, `MediaFileVersion` i zapisem „obok” przy pliku zmienionym z zewnątrz.
+  - [x] `SaveStateVersion` 3 + stan kontrolera w `AppleLisaBusSnapshot` (pole nullowalne) + testy odtworzenia wersji 1 i 2.
+  - [x] Wpis gotowości obrazu BLU w `scripts/rom-readiness.py` (media opcjonalne, nie blokują).
+- [x] **Kryterium wydajności:** brak alokacji w ścieżce komendy (0 B na 10 000 komend, best-of-5), a przy braku zapisu GOBYTE koszt to jeden test indeksu na zapis do wspólnej RAM; znacznik `// perf-reviewed 2026-12-13`.
+- [x] **Weryfikacja M2:**
+  - [x] Testy jednostkowe protokołu, parsera `.dc42` (dane + tagi), FDIR i wersji snapshotów — bez ROM-u.
+  - [x] Test integracyjny z lokalnym ROM-em i obrazem: 74 sektory, CRC-16 `$2079` zgodne z nośnikiem, `JMP $00020000`.
+  - [x] Weryfikacja w aplikacji przez MCP (`emulator_media` `disk_insert` + klik w region `$F2` + `window_control` `screenshot`): BLU wystawia swój ekran.
+- [ ] **Poza M2, do M4:** niepodłączony port równoległy czyta się jako 0, więc sonda ProFile (`$FE2138`, `$1200000` iteracji) opóźnia boot o ~1 minutę; linie wejściowe powinny mieć stan wysoki.
 
 ---
 
@@ -146,6 +144,7 @@ Zmierzone harnessem poza repo i potwierdzone w działającej aplikacji (zrzuty w
 | M1b | ramkowanie potwierdzone: `$80`+kod zapisuje `$01B2` (`$FE2D7C`), goły kod jest odrzucany. Odczyt `$01B2` tylko w `$FE3642`, maskuje `$3F`, więc bit key-down nigdy do niego nie dociera — key-up nie ma obserwatora i nie jest wysyłany. Macierz klawiszy nadal niepotwierdzona |
 | M3 | kontekst User = `(SEG2<<1)|SEG1` potwierdzony instrukcją (Sep 1982 §2.3.4, §4.4.2), MAME i samym ROM-em (`$FE0352` liczy `0→1→3→2→0`). Po naprawie ROM przechodzi własny test kontekstów (`$01B0`: `$1000` → `$0000`), dochodzi do testu video, a ramka BusError zachowuje SSP (`A7=SSP=$00FFF2`, `USP=$021DFE`). Fallback `_ram` w przestrzeni I/O usunięty; `$F801` czyta `$0F` bezczynnie i `$0B` w oknie retrace |
 | M1c | zegar i identyfikacja: po 3 M instrukcji CPU stoi w pętli CA1 `$FE2DBE` z `$01B2=$2F` i `$0180=$01000004`; gdy ogłoszenie klawiatury jest odrzucone, `$01B2=$00` i `$0180=$00800004`, czyli reagują flagi ROM-u, nie sam bajt. Wejście w czytnik zegara (`PC=$FE12A0`) daje `ClockRequests=1` i blok `$1B9-$1BF = $80 $E0 $13 $14 $52 $44 $02` z `SR=$2704` (carry clear). `$80`+`$FB` przenosi CPU do `$FE1E28` bez zmiany ramki (78 100 pikseli) i bez `halted`/`shutdown`. Snapshot podbity do wersji 2 z migracją zatrzasków |
+| M2 | stacja 400K: po kliknięciu regionu `$F2` ROM pisze GOBYTE `$86`, `$85`/`$FF`, `$81`+FUNCTION `$00`, dostaje blok 0 z `BLU090_400k.dc42`, sprawdza `$AAAA` w tagu i skacze pod `$00020000` w cyklu 24 375 154; loader BLU czyta 73 kolejne bloki do `$0009C0`, a jego CRC-16 (`$1021`, `$9060` bajtów od `$0009D4`) równa się `$2079` zapisanemu na nośniku. W aplikacji BLU rysuje własny ekran „STARTUP FROM” z ikonami dwóch napędów. Mapowanie sektorów: tablica stref wybierana bitem 7 bajtu `$C031`; HLE raportuje bit 7 = 0 (46 tracków, 22..15 sektorów), a blok = pozycja w obrazie |
 
 Nierozstrzygnięte: **FDIR nie jest bitem `$F800`** — to PB4 VIA klawiatury (1981 Reference Manual s. 42, 1982 §6), więc pozycję M2 trzeba czytać inaczej; bit 3 `$F801` (bus timeout) nie jest modelowany, co ma znaczenie dla współdzielonej pamięci FDC; macierz klawiszy zostaje niepotwierdzona.
 

@@ -19,7 +19,7 @@ public sealed class AppleLisaBus : IM68kBus
     private readonly byte[] _rom;
     private readonly byte[] _ram;
     private readonly byte[] _floppyRam = new byte[0x400];
-    private readonly LisaFloppyController _floppy = new();
+    private readonly LisaFloppyController _floppy;
     private readonly ulong[] _ramTaken = new ulong[RomWindowEnd / 64];
     private readonly Via6522 _cops;
     private readonly Via6522 _parallel;
@@ -38,6 +38,7 @@ public sealed class AppleLisaBus : IM68kBus
         if (ramBytes is not (512 * 1024 or 1024 * 1024)) throw new ArgumentOutOfRangeException(nameof(ramBytes));
         _rom = rom.ToArray(); _ram = new byte[ramBytes];
         Mmu = mmu ?? new LisaMmu(); _cops = cops ?? new Via6522(); _parallel = parallel ?? new Via6522(); _scc = scc ?? new Scc8530();
+        _floppy = new LisaFloppyController(_floppyRam);
         Cops = new LisaCops(_cops);
         Reset();
     }
@@ -194,7 +195,21 @@ public sealed class AppleLisaBus : IM68kBus
         if (vblankStatusCycles is < 0 or > VblankStatusDurationCycles) throw new ArgumentOutOfRangeException(nameof(vblankStatusCycles));
         VideoLatch = videoLatch; _vblankMask = vblankMask; _vblankPending = vblankPending; _vblankStatusCycles = vblankStatusCycles;
     }
-    public void Reset() { Array.Clear(_ram); Array.Clear(_ramTaken); Array.Clear(_floppyRam); Mmu.Reset(); _busError = false; _vblankMask = _vblankPending = false; _vblankStatusCycles = 0; VideoLatch = 0; _cops.Reset(); _parallel.Reset(); _scc.Reset(); Cops.Reset(); }
+    public void Reset() { Array.Clear(_ram); Array.Clear(_ramTaken); Array.Clear(_floppyRam); Mmu.Reset(); _busError = false; _vblankMask = _vblankPending = false; _vblankStatusCycles = 0; VideoLatch = 0; _cops.Reset(); _parallel.Reset(); _scc.Reset(); Cops.Reset(); _floppy.Reset(); SyncFloppyInterrupt(); }
+
+    /// <summary>
+    /// A GOBYTE write is the 68000 handing a command over: the controller executes it and drives FDIR, which reaches the
+    /// 68000 as PB4 of the keyboard VIA - level, 1 = an interrupt is pending (Hardware Manual 1983, sec. 6.2.6). FDIR is
+    /// deliberately not wired to IPL1: the level-1 vector of this ROM is a restart at $FE0030, and the boot ROM only ever
+    /// polls PB4 ($FE1E3E, $FE1E86).
+    /// </summary>
+    private void ServiceFloppy()
+    {
+        _floppy.Run();
+        SyncFloppyInterrupt();
+    }
+
+    internal void SyncFloppyInterrupt() => _cops.PortBInput = (byte)((_cops.PortBInput & 0xEF) | (_floppy.Fdir ? 0x10 : 0));
 
     private byte ReadPhysical(uint address)
     {
@@ -224,7 +239,18 @@ public sealed class AppleLisaBus : IM68kBus
     private void WritePhysical(uint address, byte value)
     {
         if (address is >= FloppyRamStart and < 0x00C800)
-        { if ((address & 1) != 0) _floppyRam[(address - FloppyRamStart) >> 1] = value; return; }
+        {
+            // perf-reviewed 2026-12-13: the added work is one index compare per shared-RAM write and the controller runs
+            // only for GOBYTE (index 0); Release best-of-5 of a whole command is 0.087 us and allocates 0 B, so the idle
+            // machine (which never writes this RAM) is not affected at all.
+            if ((address & 1) != 0)
+            {
+                int index = (int)((address - FloppyRamStart) >> 1);
+                _floppyRam[index] = value;
+                if (index == 0) ServiceFloppy();
+            }
+            return;
+        }
         if (address is >= CopsViaStart and <= CopsViaStart + 0x1E && (address & 1) != 0)
         { _cops.Write((address - CopsViaStart) >> 1, value); return; }
         if (address is >= ParallelViaStart and <= ParallelViaStart + 0x78 && (address & 7) == 1)
