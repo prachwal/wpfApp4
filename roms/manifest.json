@@ -88,6 +88,14 @@
     "source": "Supplied by the user from A2_ROMsCollection.zip: 341-0175-H (high byte) and 341-0176-H (low byte) of the Lisa 2 boot ROM, interleaved as big-endian 68000 words; copyrighted Apple firmware, local testing only"
   },
   {
+    "name": "applelisa-blu-400k",
+    "file": "applelisa/blu400/BLU090_400k.dc42",
+    "size": 419328,
+    "sha256": "BA002EEE98AA7578A8D05E2A52F51A9CBFC0B04FA3276C77C92AAA34EAFEDE27",
+    "crc32": "C6585BF1",
+    "source": "http://sigmasevensystems.com/download/BLU090_400k.dc42.zip (BLU 0.90, A Basic Lisa Utility by James MacPhail, Sigma Seven Systems; free of charge, all rights reserved, taken from the author's page); 400K Disk Copy 4.2 boot media for the floppy stage"
+  },
+  {
     "name": "ATARIBAS",
     "file": "atari800/ATARIBAS.ROM",
     "size": 8192,

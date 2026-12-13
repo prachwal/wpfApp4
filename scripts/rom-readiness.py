@@ -51,9 +51,26 @@ CARTS = [
     ('nes', ['.nes']),
 ]
 
+# Boot media that is useful for a stage but is not part of the firmware set: reported, never blocking.
+MEDIA = [
+    ('applelisa', 'applelisa/blu400/BLU090_400k.dc42', [419328],
+     'BLU 0.90 disk utility, 400K Disk Copy 4.2 (Sigma Seven Systems, free of charge)'),
+]
+
 
 def size_label(sizes):
     return '/'.join(f'{s // 1024} KiB' if s >= 1024 else f'{s} B' for s in sizes)
+
+
+def report_media():
+    for machine, relative, sizes, note in MEDIA:
+        path = ROMS / relative
+        if not path.is_file():
+            print(f'{machine} media:\n  absent  {relative}  ({size_label(sizes)}) - {note}')
+            continue
+        size = path.stat().st_size
+        state = 'ok' if size in sizes else f'BAD SIZE {size} B'
+        print(f'{machine} media:\n  {state}  {relative} - {note}')
 
 
 def main():
@@ -87,6 +104,8 @@ def main():
         print(f'{machine}:\n  {state}    cartridge image ({", ".join(extensions)}) under roms/{machine}/ - {len(files)} found')
         if not files:
             failed += 1
+
+    report_media()
 
     print(f'\n{failed} blocking gap(s). Free images must be present; user-supplied dumps come from personal hardware.')
     return 1 if failed else 0
