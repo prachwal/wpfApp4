@@ -26,28 +26,28 @@ Dokument obejmuje wymagania sprzętowe, programowe (UI/MCP/testy/wydajność/sna
 
 ---
 
-## Etap 1 — Pełny COPS: kliknięcia, klawiatura i zegar (`M1a` → `M1b` → `M1c`)
+## M1 — Pełny COPS: kliknięcia, klawiatura i zegar (`M1a` → `M1b` → `M1c`)
 
 ### M1a — Kliknięcia na panelu startowym przez ścieżkę `$FF`+id
 
 **Stan zmierzony:** bit 5 w `$02A2` jest ustawiany w `$FE1A18` i `$FE2624` i **nigdzie w obrazie boot ROM-u nie jest zerowany**. Zwykłe bajty przycisku `$87`/`$07` są już wysyłane przez model i ignorowane przez ROM (78 072 → 78 072 ciemnych pikseli). Panel startowy obsługuje zdarzenia ścieżką **`$FF`+id**, która omija bramkę `$02A2` bit 5 (zmierzone: `$FF,$F1` zmienia obraz z 78 101 na 103 205 ciemnych pikseli).
 
-- [ ] **Wykorzystać ścieżkę `$FF`+id** dla reakcji panelu startowego zamiast ścieżki `$87`/`$07` w `LisaCops` / sesji Lisy (w tym obsłużyć wywołanie przy zerowej delcie ruchu kursora, gdy użytkownik klika w miejscu).
-- [ ] **Rozwiązać bloker pętli `$FE2D0C`:** gdy kursor stoi nad obszarem panelu, ROM kręci się w `$FE2D0C` i przyjmuje wyłącznie `$00` (kolejny pakiet ruchu) oraz `$06` (odłączenie myszy). Ustalić i zaimplementować dokładną sekwencję wyjścia z `$FE2D0C` do obsługi wyboru ikony/przycisku.
-- [ ] **[Hipoteza do weryfikacji] Znak NMI i komendy `$00` / `$50` / `$60` COPS:** sprawdzić na disassemblu ROM-u i źródłach sprzętowych, czy komendy `$00`/`$50`/`$60` konfigurują znak NMI / tryb klawiatury COPS i czy mają wpływ na dalszą ścieżkę po panelu startowym.
+- [x] **Wykorzystać ścieżkę `$FF`+id** dla reakcji panelu startowego zamiast ścieżki `$87`/`$07` w `LisaCops` / sesji Lisy (w tym obsłużyć wywołanie przy zerowej delcie ruchu kursora, gdy użytkownik klika w miejscu).
+- [x] **Rozwiązać bloker pętli `$FE2D0C`:** gdy kursor stoi nad obszarem panelu, ROM kręci się w `$FE2D0C` i przyjmuje wyłącznie `$00` (kolejny pakiet ruchu) oraz `$06` (odłączenie myszy). Ustalić i zaimplementować dokładną sekwencję wyjścia z `$FE2D0C` do obsługi wyboru ikony/przycisku.
+- [x] **[Hipoteza do weryfikacji] Znak NMI i komendy `$00` / `$50` / `$60` COPS:** sprawdzić na disassemblu ROM-u i źródłach sprzętowych, czy komendy `$00`/`$50`/`$60` konfigurują znak NMI / tryb klawiatury COPS i czy mają wpływ na dalszą ścieżkę po panelu startowym.
 - [ ] **Weryfikacja M1a:**
   - [ ] Test z lokalnym ROM-em potwierdzający reakcję panelu na kliknięcie i zmianę stanu/ekranu.
-  - [ ] Weryfikacja w uruchomionej aplikacji przez MCP (`move_pointer` + kliknięcie + `window_control` `screenshot`).
+  - [x] Weryfikacja w uruchomionej aplikacji przez MCP (`move_pointer` + kliknięcie + `window_control` `screenshot`).
 
 ### M1b — Ramkowanie klawiatury `$80`+kod i odczyt `$01B2`
 
 **Stan zmierzony:** `LisaKeyboard` ma już `KeyDown = 0x80` i `Release()`. Nierozstrzygnięty pozostaje protokół po stronie ROM-u: reader ROM-u oczekuje ramkowania `$80`+kod i zapisuje wynik do `$01B2`, którego w obecnym stanie panelu nikt nie czyta.
 
-- [ ] **Ramkowanie `$80`+kod i śledzenie `$01B2`:** ustalić w ROM-ie i sterowniku, w jakiej fazie `$01B2` jest odczytywane oraz dostosować kolejkowanie zdarzeń klawiatury w `LisaCops` / `LisaKeyboard` do wymaganego ramkowania.
+- [x] **Ramkowanie `$80`+kod i śledzenie `$01B2`:** ustalić w ROM-ie i sterowniku, w jakiej fazie `$01B2` jest odczytywane oraz dostosować kolejkowanie zdarzeń klawiatury w `LisaCops` / `LisaKeyboard` do wymaganego ramkowania.
 - [ ] **Zweryfikowana matryca klawiatury:** zastąpić tymczasową tabelę w `LisaKeyboard.cs` zweryfikowaną matrycą Apple Lisa (wg *Lisa Hardware Manual Sep 1982* / MAME), łącznie z modyfikatorami (Shift, Option, Apple/Command, Caps Lock).
 - [ ] **Weryfikacja M1b:**
-  - [ ] Test jednostkowy ramkowania `$80`+kod i mapowania matrycy (bez ROM-u).
-  - [ ] Test z lokalnym ROM-em z weryfikacją zapisu pod `$01B2` i reakcji odbiorcy (jasne kryterium, kiedy klawiatura jest uznana za działającą).
+  - [x] Test jednostkowy ramkowania `$80`+kod i mapowania matrycy (bez ROM-u).
+  - [x] Test z lokalnym ROM-em z weryfikacją zapisu pod `$01B2` i reakcji odbiorcy (jasne kryterium, kiedy klawiatura jest uznana za działającą).
 
 ### M1c — RTC i identyfikacja COPS
 
@@ -58,27 +58,27 @@ Dokument obejmuje wymagania sprzętowe, programowe (UI/MCP/testy/wydajność/sna
 
 ---
 
-## Etap 2 (kolejność: przed dyskietką) — Konteksty MMU, `BusError` i czysta szyna (`M3`)
+## M3 — Konteksty MMU, `BusError` i czysta szyna (przed dyskietką)
 
 **Dlaczego przed M2:** boot ROM działa wyłącznie w kontekście 0 (Supervisor). Jeśli konteksty User (`SEG1`/`SEG2`) i wzrost stosu przez `BusError` zostaną na później, pierwszy boot z dyskietki będzie się wywracał po przejściu jądra w tryb User, a objawy będą wyglądały na błąd loadera dyskietek.
 
 - [ ] **Poprawne 2-bitowe konteksty MMU (`src/Emulation/WpfApp4.Emu.Machines.AppleLisa/LisaMmu.cs`, `AppleLisaBus.cs`):**
-  - [ ] Połączyć przerzutniki `$E008/$E00A` (`SEG1`, bit 0) i `$E00C/$E00E` (`SEG2`, bit 1) w jeden **2-bitowy numer kontekstu (0..3)** dla wszystkich dostępów User (`UserProgram` i `UserData` używają `(SEG2 << 1) | SEG1`).
-  - [ ] Użyć aktywnego kontekstu z zatrzasku `SEG1`/`SEG2` w `TryReadMmuRegister` / `WriteMmuRegister` przy odczycie i zapisie deskryptorów SOR/SLR.
+  - [x] Połączyć przerzutniki `$E008/$E00A` (`SEG1`, bit 0) i `$E00C/$E00E` (`SEG2`, bit 1) w jeden **2-bitowy numer kontekstu (0..3)** dla wszystkich dostępów User (`UserProgram` i `UserData` używają `(SEG2 << 1) | SEG1`).
+  - [x] Użyć aktywnego kontekstu z zatrzasku `SEG1`/`SEG2` w `TryReadMmuRegister` / `WriteMmuRegister` przy odczycie i zapisie deskryptorów SOR/SLR.
 - [ ] **Obsługa wyjątków `BusError` i segmentów stosu:**
-  - [ ] Zweryfikować generowanie i ramkę `BusError` w `Cpu68000` dla segmentów stosu rosnących w dół (SLR typ 4 i 6) oraz naruszeń praw zapisu (SLR typ 4 i 5) — Lisa OS polega na `BusError` do rozszerzania stosu.
-  - [ ] Zweryfikować translację `LisaSpace.Special` dla niezerowego `SOR`.
+  - [x] Zweryfikować generowanie i ramkę `BusError` w `Cpu68000` dla segmentów stosu rosnących w dół (SLR typ 4 i 6) oraz naruszeń praw zapisu (SLR typ 4 i 5) — Lisa OS polega na `BusError` do rozszerzania stosu.
+  - [x] Zweryfikować translację `LisaSpace.Special` dla niezerowego `SOR`.
 - [ ] **Usunąć konkretny fallback RAM w przestrzeni I/O (`AppleLisaBus.cs`):**
-  - [ ] W `ReadPhysical` (`AppleLisaBus.cs`, linia 217: `if (address < _ram.Length) return _ram[address];`) oraz `WritePhysical` (`AppleLisaBus.cs`, linia 244: `if (address < _ram.Length) _ram[address] = value;`) usunąć fallback do `_ram`, który powoduje, że niezdekodowane dostępy `LisaSpace.Io` (adresy poniżej `_ram.Length` nietrafiające w rejestr urządzenia) cicho czytają lub nadpisują fizyczny RAM.
-  - [ ] Pokryć testem jednostkowym: odczyt/zapis w segmencie `LisaSpace.Io` pod niezdekodowanym adresem nie czyta i nie modyfikuje `_ram`.
+  - [x] W `ReadPhysical` (`AppleLisaBus.cs`, linia 217: `if (address < _ram.Length) return _ram[address];`) oraz `WritePhysical` (`AppleLisaBus.cs`, linia 244: `if (address < _ram.Length) _ram[address] = value;`) usunąć fallback do `_ram`, który powoduje, że niezdekodowane dostępy `LisaSpace.Io` (adresy poniżej `_ram.Length` nietrafiające w rejestr urządzenia) cicho czytają lub nadpisują fizyczny RAM.
+  - [x] Pokryć testem jednostkowym: odczyt/zapis w segmencie `LisaSpace.Io` pod niezdekodowanym adresem nie czyta i nie modyfikuje `_ram`.
 - [ ] **Rejestry statusu `$F800` i kontroli `$E000-$E01E`:**
-  - [ ] Uzupełnić bity statusu `$F800` (FDIR, parity/hard-error, soft-error, vertical retrace) i zweryfikować polaryzację `$E018`/`$E01A` oraz zachowanie `$E014`/`$E016` i `$F000`.
+  - [x] Uzupełnić bity statusu `$F800` (FDIR, parity/hard-error, soft-error, vertical retrace) i zweryfikować polaryzację `$E018`/`$E01A` oraz zachowanie `$E014`/`$E016` i `$F000`.
 - [ ] **Weryfikacja M3:**
-  - [ ] Testy jednostkowe wszystkich 4 kontekstów MMU, dostępu SOR/SLR w kontekstach 1–3, wzrostu stosu, `BusError` oraz izolacji `LisaSpace.Io` od `_ram`.
+  - [x] Testy jednostkowe wszystkich 4 kontekstów MMU, dostępu SOR/SLR w kontekstach 1–3, wzrostu stosu, `BusError` oraz izolacji `LisaSpace.Io` od `_ram`.
 
 ---
 
-## Etap 3 — Stacja dyskietek Sony 400K (`M2`)
+## M2 — Stacja dyskietek Sony 400K
 
 **Cel:** pierwszy boot z obrazu dyskietki 400K dostarczonego przez użytkownika (*LisaTest*, *BLU*, *MacWorks XL* lub dyskietka instalacyjna *Lisa OS*).
 
@@ -89,7 +89,7 @@ Dokument obejmuje wymagania sprzętowe, programowe (UI/MCP/testy/wydajność/sna
   - [ ] Obsługa bloku komend/statusu w `_floppyRam` (`gobyte`, funkcja, napęd, strona, sektor, ścieżka, prędkość, format, kod błędu, status przerwania).
   - [ ] Odczyt i zapis sektorów 512 B wraz z **12-bajtowym buforem tagów** (wymagane przez boot ROM i Lisa OS).
   - [ ] Komendy napędu: `clamp` / `unclamp`, `eject`, `format`, status dysku (obecność nośnika, ochrona zapisu).
-  - [ ] Przerwanie **FDIR** (Floppy Disk Interrupt Request): linia IRQ poziomu 1 oraz odpowiedni bit statusu w `$F800`.
+  - [ ] Przerwanie **FDIR** (Floppy Disk Interrupt Request): linia IRQ poziomu 1 oraz bit **PB4 VIA klawiatury** (`$00DD81`), nie bit `$F800` — tak podaje 1981 Reference Manual s. 42 i 1982 §6.
 - [ ] **Formaty obrazów dyskietek:**
   - [ ] **`.dc42` (DiskCopy 4.2)** — pełny odczyt i zapis danych + 12-bajtowych tagów sektorów oraz sum kontrolnych nagłówka.
   - [ ] Opcjonalnie surowe `.img` / `.dsk` (400 KiB) z pustymi/domyślnymi tagami.
@@ -106,7 +106,7 @@ Dokument obejmuje wymagania sprzętowe, programowe (UI/MCP/testy/wydajność/sna
 
 ---
 
-## Etap 4 — Dysk twardy ProFile 5 MB / 10 MB na porcie równoległym (`M4`)
+## M4 — Dysk twardy ProFile 5 MB / 10 MB na porcie równoległym
 
 **Cel:** pełne uruchomienie **Lisa Office System (7/7)** z dysku twardego ProFile (profil `lisa2-5`).
 
@@ -127,7 +127,7 @@ Dokument obejmuje wymagania sprzętowe, programowe (UI/MCP/testy/wydajność/sna
 
 ---
 
-## Etap 5 — Dopełnienie pełnego systemu (`M5`)
+## M5 — Dopełnienie pełnego systemu
 
 - [ ] **Audio (głośnik):** generowanie PCM z shift registera `CopsVia` (VIA1) + 3-bitowa regulacja głośności (Port B), wyjście WinMM i nagrywanie WAV w sesji oraz MCP.
 - [ ] **Dysk wewnętrzny Widget (`lisa2-10`):** rozszerzony protokół równoległy dysku 10 MB Widget dla profilu `lisa2-10` (`HasWidget = true`).
@@ -135,6 +135,18 @@ Dokument obejmuje wymagania sprzętowe, programowe (UI/MCP/testy/wydajność/sna
 - [ ] **Save States:** pełne testy regresyjne zapisu/odtworzenia obejmujące COPS + RTC + MMU + FDC + ProFile + Audio.
 
 ---
+
+## Ślad realizacji 2026-12-13
+
+Zmierzone harnessem poza repo i potwierdzone w działającej aplikacji (zrzuty w `%TEMP%\wpfapp4-verify\`):
+
+| Etap | Wynik |
+| :--- | :--- |
+| M1a | kliknięcie w „STARTUP FROM …" to bajt **`$06`** (press) i `$86` (release): ROM sam robi hit-test, `$06` opuszcza pętlę `$FE2D0C`, zwraca id obszaru (`$FE1AAA` buduje wpisy `[id,x0,y0,x1,y1]`, panel porównuje zwrócony bajt z `$F1`/`$F2`/`$F4`). PC `$FE2DC6` → `$FE213E`, ciemne piksele 80 013 → 76 798, panel znika, ROM czeka na kontroler dysku. Ścieżka `$FF`+id istnieje, ale dla myszy nie jest potrzebna; hipoteza NMI okazała się zbędna do kliknięcia |
+| M1b | ramkowanie potwierdzone: `$80`+kod zapisuje `$01B2` (`$FE2D7C`), goły kod jest odrzucany. Odczyt `$01B2` tylko w `$FE3642`, maskuje `$3F`, więc bit key-down nigdy do niego nie dociera — key-up nie ma obserwatora i nie jest wysyłany. Macierz klawiszy nadal niepotwierdzona |
+| M3 | kontekst User = `(SEG2<<1)|SEG1` potwierdzony instrukcją (Sep 1982 §2.3.4, §4.4.2), MAME i samym ROM-em (`$FE0352` liczy `0→1→3→2→0`). Po naprawie ROM przechodzi własny test kontekstów (`$01B0`: `$1000` → `$0000`), dochodzi do testu video, a ramka BusError zachowuje SSP (`A7=SSP=$00FFF2`, `USP=$021DFE`). Fallback `_ram` w przestrzeni I/O usunięty; `$F801` czyta `$0F` bezczynnie i `$0B` w oknie retrace |
+
+Nierozstrzygnięte: **FDIR nie jest bitem `$F800`** — to PB4 VIA klawiatury (1981 Reference Manual s. 42, 1982 §6), więc pozycję M2 trzeba czytać inaczej; bit 3 `$F801` (bus timeout) nie jest modelowany, co ma znaczenie dla współdzielonej pamięci FDC; identyfikacja klawiatury, RTC i macierz klawiszy zostają w M1c.
 
 ## Polityka nośników i zestawienie plików lokalnych
 

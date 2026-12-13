@@ -141,7 +141,8 @@ Opis: [megadrive.md](../megadrive.md).
 
 ### T11. Apple Lisa — `applelisa`
 
-Opis: [apple-lisa.md](../apple-lisa.md). ROM jest lokalnie; maszyna nie jest jeszcze bootowalna.
+Opis: [apple-lisa.md](../apple-lisa.md). ROM jest lokalnie, panel startowy działa; dalsze etapy (kliknięcia, klawiatura, RTC, konteksty MMU, dyskietka, ProFile, audio) prowadzi
+[plan uruchomienia systemu na Lisie](2026-12-13-apple-lisa-boot-plan.md) — ten dokument jest właścicielem tematu, a T11 tylko odsyła.
 
 - [x] Boot ROM przyjęty i wykonywany: CPU w ROM-ie pod `$FE00xx`, wektor resetu poprawny.
 - [x] Diagnoza (harness poza repo, 2026-12-13): to nie pętla oczekiwania, a **podwójny bus fault i shutdown CPU**. Ostatnia wykonana instrukcja to `TST.B ($FCE00A)` (obszar VIA/klawiatury), po niej CPU staje w `halted=True, shutdown=True` po 345 352 cyklach (~2,4 ramki), ramka pozostaje nietknięta. Wcześniej oba próbniki sprzętowe czytają `$0000` zamiast `$0901` (`$FC8000`) i `$0F00` (`$FE8000`), więc ROM idzie ścieżką awaryjną; suma kontrolna ROM-u (`$FE0000..$FE3FFE`) wychodzi `$C085`, a test zapisu/odczytu deskryptorów MMU przechodzi.
