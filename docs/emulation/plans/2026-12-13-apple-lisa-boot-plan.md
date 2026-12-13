@@ -51,10 +51,10 @@ Dokument obejmuje wymagania sprzętowe, programowe (UI/MCP/testy/wydajność/sna
 
 ### M1c — RTC i identyfikacja COPS
 
-- [ ] **Identyfikacja klawiatury i reset COPS:** obsłużyć sekwencję resetu/identyfikacji (`$80` + ID układu, np. `$2F` dla US), reset przez ORB0/DDRB0 oraz sygnał programowego wyłączenia (`$FB`).
-- [ ] **Zegar czasu rzeczywistego (RTC):** zaimplementować komendę odczytu zegara w `LisaCops` — odpowiedź z czasem hosta w formacie `$80, $Ey, dd, dh, hm, ms, st`.
-- [ ] **Wersjonowanie snapshotu:** rozszerzyć `LisaCopsSnapshot` / `AppleLisaSaveState` o stan RTC z podbiciem wersji (lub jawną zgodnością) i testem odtworzenia starego snapshotu.
-- [ ] **Weryfikacja M1c:** testy jednostkowe RTC, identyfikacji i odtwarzania starego/nowego snapshotu.
+- [x] **Identyfikacja klawiatury i reset COPS:** sekwencja `$87`, `$07`, `$80` + ID (`$2F`) po zwolnieniu resetu przez ORB0/DDRB0 (`$FE0AAA-$FE0AC4`); ROM zapisuje ID do `$01B2` i ustawia `$0180=$01000004`. Asercja resetu jest niewidoczna na porcie (bajt wyjściowy już był zerowy), więc model reaguje na zwolnienie. `$FB` dochodzi do `$FE2DD8`, ale rejestry `$FCC001`/`$FCC005` nie są zdekodowane — efektu wyłączenia nie ma i nie ma czego pokazać w MCP.
+- [x] **Zegar czasu rzeczywistego (RTC):** komenda `$02` (wołana z `$FE24D4` do `$FE12A0`), odpowiedź `$80`, znacznik `$E0-$EF`, pięć bajtów BCD z zegara hosta do `$1B9-$1BF`.
+- [x] **Wersjonowanie snapshotu:** `SaveStateVersion` = 2 (najstarsza wspierana 1), `Migrate` maskuje zatrzaski `SEG1`/`SEG2` starego pliku do jednego bitu, test odtworzenia wersji 1 przechodzi.
+- [x] **Weryfikacja M1c:** testy jednostkowe RTC, identyfikacji i odtwarzania starego/nowego snapshotu (`LisaCopsTests`, `LisaBootRomTests`, `AppleLisaModuleTests`).
 
 ---
 
@@ -145,17 +145,18 @@ Zmierzone harnessem poza repo i potwierdzone w działającej aplikacji (zrzuty w
 | M1a | kliknięcie w „STARTUP FROM …" to bajt **`$06`** (press) i `$86` (release): ROM sam robi hit-test, `$06` opuszcza pętlę `$FE2D0C`, zwraca id obszaru (`$FE1AAA` buduje wpisy `[id,x0,y0,x1,y1]`, panel porównuje zwrócony bajt z `$F1`/`$F2`/`$F4`). PC `$FE2DC6` → `$FE213E`, ciemne piksele 80 013 → 76 798, panel znika, ROM czeka na kontroler dysku. Ścieżka `$FF`+id istnieje, ale dla myszy nie jest potrzebna; hipoteza NMI okazała się zbędna do kliknięcia |
 | M1b | ramkowanie potwierdzone: `$80`+kod zapisuje `$01B2` (`$FE2D7C`), goły kod jest odrzucany. Odczyt `$01B2` tylko w `$FE3642`, maskuje `$3F`, więc bit key-down nigdy do niego nie dociera — key-up nie ma obserwatora i nie jest wysyłany. Macierz klawiszy nadal niepotwierdzona |
 | M3 | kontekst User = `(SEG2<<1)|SEG1` potwierdzony instrukcją (Sep 1982 §2.3.4, §4.4.2), MAME i samym ROM-em (`$FE0352` liczy `0→1→3→2→0`). Po naprawie ROM przechodzi własny test kontekstów (`$01B0`: `$1000` → `$0000`), dochodzi do testu video, a ramka BusError zachowuje SSP (`A7=SSP=$00FFF2`, `USP=$021DFE`). Fallback `_ram` w przestrzeni I/O usunięty; `$F801` czyta `$0F` bezczynnie i `$0B` w oknie retrace |
+| M1c | zegar i identyfikacja: po 3 M instrukcji CPU stoi w pętli CA1 `$FE2DBE` z `$01B2=$2F` i `$0180=$01000004`; gdy ogłoszenie klawiatury jest odrzucone, `$01B2=$00` i `$0180=$00800004`, czyli reagują flagi ROM-u, nie sam bajt. Wejście w czytnik zegara (`PC=$FE12A0`) daje `ClockRequests=1` i blok `$1B9-$1BF = $80 $E0 $13 $14 $52 $44 $02` z `SR=$2704` (carry clear). `$80`+`$FB` przenosi CPU do `$FE1E28` bez zmiany ramki (78 100 pikseli) i bez `halted`/`shutdown`. Snapshot podbity do wersji 2 z migracją zatrzasków |
 
-Nierozstrzygnięte: **FDIR nie jest bitem `$F800`** — to PB4 VIA klawiatury (1981 Reference Manual s. 42, 1982 §6), więc pozycję M2 trzeba czytać inaczej; bit 3 `$F801` (bus timeout) nie jest modelowany, co ma znaczenie dla współdzielonej pamięci FDC; identyfikacja klawiatury, RTC i macierz klawiszy zostają w M1c.
+Nierozstrzygnięte: **FDIR nie jest bitem `$F800`** — to PB4 VIA klawiatury (1981 Reference Manual s. 42, 1982 §6), więc pozycję M2 trzeba czytać inaczej; bit 3 `$F801` (bus timeout) nie jest modelowany, co ma znaczenie dla współdzielonej pamięci FDC; macierz klawiszy zostaje niepotwierdzona.
 
 ## Polityka nośników i zestawienie plików lokalnych
 
-Zgodnie z `src/Emulation/AGENTS.md` (sekcja *Local firmware and ROMs*): **boot ROM oraz obrazy systemów (*LisaTest*, *BLU*, *MacWorks XL*, *Lisa OS 7/7*) są oprogramowaniem chronionym prawem autorskim.** Repo nigdy ich nie pobiera ani nie dystrybuuje — wszystkie zrzuty ROM-u i obrazy `.dc42`/ProFile dostarcza użytkownik z własnych nośników w ignorowanym katalogu `roms/applelisa/`. Gotowość plików lokalnych sprawdza się jednym poleceniem: `python scripts/rom-readiness.py`.
+Zgodnie z `src/Emulation/AGENTS.md` (sekcja *Local firmware and ROMs*): **boot ROM Lisy oraz obrazy systemów Apple (*LisaTest*, *MacWorks XL*, *Lisa OS 7/7*) są oprogramowaniem chronionym prawem autorskim.** Repo ich nie pobiera ani nie dystrybuuje — dostarcza je użytkownik w ignorowanym katalogu `roms/applelisa/`. Wyjątkiem jest **BLU** (*A Basic Lisa Utility*, James MacPhail / Sigma Seven Systems): autor udostępnia je bezpłatnie na swojej stronie, więc obraz 400K `BLU090_400k.dc42.zip` został wzięty bezpośrednio od niego i leży rozpakowany w `roms/applelisa/blu400/` (nie jest commitowany — `roms/` jest ignorowane, w repo zostaje tylko suma kontrolna w `roms/manifest.json`). Gotowość plików lokalnych sprawdza się jednym poleceniem: `python scripts/rom-readiness.py` — brak firmware'u wolnego lub złego rozmiaru to blokada, a brak opcjonalnego nośnika tylko raport.
 
-| Kamień milowy | Wymagane pliki lokalne (dostarczane przez użytkownika) |
+| Kamień milowy | Wymagane pliki lokalne |
 | :--- | :--- |
 | **M1a–M1c, M3** (panel, COPS, MMU) | `roms/applelisa/boot_h.rom` (16 KiB, przeplatane `341-0175-H` / `341-0176-H`) — już obecny lokalnie |
-| **M2** (pierwszy boot z dyskietki) | `boot_h.rom` + własny obraz dyskietki 400K `.dc42` (np. *LisaTest*, *BLU*, *MacWorks XL*) |
+| **M2** (pierwszy boot z dyskietki) | `boot_h.rom` + obraz dyskietki 400K `.dc42`: **BLU jest już lokalnie** (`roms/applelisa/blu400/BLU090_400k.dc42`, wolny od autora), *LisaTest* i *MacWorks XL* tylko z własnych nośników użytkownika |
 | **M4** (pełny Lisa Office System 7/7) | `boot_h.rom` + własny obraz dysku ProFile 5 MB/10 MB (lub zestaw własnych dyskietek instalacyjnych `.dc42`) |
 
 ---
