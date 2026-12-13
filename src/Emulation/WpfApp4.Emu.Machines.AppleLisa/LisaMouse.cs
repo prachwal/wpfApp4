@@ -14,13 +14,17 @@ public static class LisaMouse
     public const int MaxStep = 127;
     /// <summary>Packet start byte: the ROM reads two more bytes when the dispatch byte is zero.</summary>
     public const byte PacketStart = 0x00;
-    /// <summary>Mouse reported present; without it the ROM skips its hit test ($FE2C82).</summary>
+    /// <summary>
+    /// The pointer is armed: with $02A2 bit 4 set the dispatcher runs the region hit test after every packet ($FE2C6C ->
+    /// $FE2C82), which is what makes the on-screen button under the cursor light up.
+    /// </summary>
     public const byte Present = 0x86;
-    /// <summary>Mouse reported gone; the ROM clears the present bit and leaves the startup panel loop.</summary>
-    public const byte Absent = 0x06;
-    /// <summary>The button pair the hardware manual documents: bit 7 set is a press, clear a release.</summary>
-    public const byte ButtonDown = 0x87;
-    public const byte ButtonUp = 0x07;
+    /// <summary>
+    /// The button event, measured on the boot ROM: $02A2 bit 4 is cleared, and when the pointer stands on one of the panel
+    /// regions the ROM's hit loop ($FE2D0C) answers by returning that region's own id to its panel loop ($FE262A), which
+    /// then takes the region's action. Outside a region the byte only clears bit 4 and nothing happens.
+    /// </summary>
+    public const byte Click = 0x06;
 
     /// <summary>The cursor movement one packet produces, as the ROM computes it.</summary>
     public static (int X, int Y) Step(int deltaX, int deltaY, int threshold)

@@ -5,7 +5,8 @@ namespace WpfApp4.Emu.Machines.AppleLisa.Tests;
 
 /// <summary>
 /// The pointing device without a ROM: the packet framing the boot ROM reads at $FE2D24-$FE2D54, the scaling it applies at
-/// $FE2F2C, and the rule that nothing reaches port A before the host has acknowledged a COPS command.
+/// $FE2F2C, the button bytes the panel answers to ($06 press, $86 release), and the rule that nothing reaches port A before
+/// the host has acknowledged a COPS command.
 /// </summary>
 public sealed class LisaMouseTests
 {
@@ -58,7 +59,7 @@ public sealed class LisaMouseTests
     }
 
     [Fact]
-    public void ButtonSendsOneBytePerChange()
+    public void ButtonSendsTheClickOnAPressAndTheArmingByteOnARelease()
     {
         Via6522 via = new();
         LisaCops cops = new(via);
@@ -72,7 +73,27 @@ public sealed class LisaMouseTests
 
         SendCommand(via);
         cops.Advance(1);
-        Assert.Equal(LisaMouse.ButtonDown, via.PortAInput);
+        Assert.Equal(LisaMouse.Click, via.PortAInput); // the press: what the ROM's hit loop answers with the region id
+        _ = via.Read(1);
+        cops.Advance(10_000);
+        Assert.Equal(LisaMouse.Present, via.PortAInput); // the release arms the hit test again
+    }
+
+    [Fact]
+    public void AClickTakesTheArmingFlagAwayAndTheReleaseBringsItBack()
+    {
+        Via6522 via = new();
+        LisaCops cops = new(via);
+        Assert.True(cops.QueueMouse(80, 0)); // the first packet announces the mouse
+        Assert.True(cops.MouseReported);
+
+        Assert.True(cops.QueueButton(true));
+        Assert.False(cops.MouseReported); // the ROM clears $02A2 bit 4 on $06, so the next packet has to arm it again
+        Assert.True(cops.QueueMouse(1, 0));
+        Assert.True(cops.MouseReported);
+
+        Assert.True(cops.QueueButton(false));
+        Assert.True(cops.MouseReported);
     }
 
     [Fact]
@@ -125,9 +146,9 @@ public sealed class LisaMouseTests
         Assert.Equal(0, cops.QueuedKeys);
 
         cops.Restore(state);
-        Assert.True(cops.MouseReported);
+        Assert.False(cops.MouseReported); // the press took the arming bit away, exactly as the ROM does
         Assert.True(cops.ButtonDown);
-        Assert.Equal(5, cops.QueuedKeys); // $86, $00, dx, dy and the button byte
+        Assert.Equal(5, cops.QueuedKeys); // $86, $00, dx, dy and the click byte
     }
 
     private static void SendCommand(Via6522 via)

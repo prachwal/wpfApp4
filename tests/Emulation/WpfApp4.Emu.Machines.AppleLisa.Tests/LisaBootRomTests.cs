@@ -57,19 +57,26 @@ public sealed class LisaBootRomTests(ITestOutputHelper output)
         Assert.Equal(0x00, machine.Bus.CopsVia.PortADirection); // port A released to input
         Assert.True(machine.Bus.Cops.KeyboardAddressed, "The command transfer has to be acknowledged first.");
 
-        Assert.True(machine.TryQueueKey(LisaKeyboard.Event(0, 1)));
+        Assert.True(machine.TryQueueKeyEvent(LisaKeyboard.Event(0, 1)));
         bool leftPoll = false;
         for (int i = 0; i < 20_000 && !leftPoll; i++)
         {
             _ = machine.Machine.RunInstruction();
             leftPoll = !InPoll(cpu);
         }
+        // The event is two bytes: leaving the poll only means the reader took the $80 prefix; it then reads the code.
+        _ = machine.Machine.Run(200_000, CancellationToken.None);
 
-        output.WriteLine($"instructions={instructions} PC=${cpu.ProgramCounter:X6} leftPoll={leftPoll} queued={machine.Bus.Cops.QueuedKeys}");
+        output.WriteLine($"instructions={instructions} PC=${cpu.ProgramCounter:X6} leftPoll={leftPoll} queued={machine.Bus.Cops.QueuedKeys} " +
+                         $"$1B2=${machine.Bus.Ram[0x1B2]:X2}");
         Assert.True(leftPoll, "The ISR has to consume the key and leave the CA1 poll.");
         Assert.Equal(0, machine.Bus.Cops.QueuedKeys);
-        Assert.Equal(LisaKeyboard.Event(0, 1), machine.Bus.CopsVia.PortAInput);
         Assert.Equal(0x00, machine.Bus.CopsVia.Read(13) & 0x02); // the ORA read cleared the CA1 flag
+        // The reader at $FE2D40-$FE2D7C takes the $80 prefix, then stores the event code at $01B2; a bare code never gets there.
+        Assert.Equal(LisaKeyboard.Event(0, 1), machine.Bus.Ram[0x1B2]);
+        Assert.True(machine.TryQueueKey(LisaKeyboard.Event(0, 2)));
+        _ = machine.Machine.Run(50_000, CancellationToken.None);
+        Assert.Equal(LisaKeyboard.Event(0, 1), machine.Bus.Ram[0x1B2]); // an unframed byte is dropped by the dispatcher
         Assert.False(cpu.Halted);
         Assert.False(cpu.Shutdown);
     }
@@ -111,23 +118,88 @@ public sealed class LisaBootRomTests(ITestOutputHelper output)
         Assert.Equal((420, 222), (leftX, leftY));               // leaving the region clears the highlight again
         Assert.True(afterLeave < afterMove);
 
-        // The button pair the manual documents is accepted by the chip, but this ROM ignores it in its panel state.
-        Assert.True(machine.TryQueueButton(true));
-        Assert.True(machine.Bus.Cops.ButtonDown);
-        _ = machine.Machine.Run(200_000, CancellationToken.None);
-        Assert.Equal(afterLeave, DarkPixels(machine));
-        Assert.True(machine.TryQueueButton(false));
         Assert.False(cpu.Halted);
         Assert.False(cpu.Shutdown);
     }
 
     /// <summary>
-    /// The other half of the $02A2 story, measured on the ROM: a region id byte alone ($F1, the middle panel region) is
-    /// dropped by the bit 5 gate at $FE2CA8, but the same id after the $FF event byte - which sets bit 3 and switches the
-    /// dispatcher to $FE2CBA, where negative bytes go straight to the region handler $FE2EA2 - does reach it and the ROM
-    /// moves on to its next panel (78 101 -> 103 205 non-white pixels). This is why the button is the remaining gate: a
-    /// click that arrives while the pointer already sits on the region cannot use this path, because the hit loop at
-    /// $FE2D0C drops everything except $00 and $06.
+    /// The click, as measured on the ROM: while the pointer stands on a panel region the ROM waits in its hit loop
+    /// ($FE2D0C), where $06 is the button event - the loop runs the hit test one last time and returns the region's own id
+    /// ($F1 for "STARTUP FROM ...") to its panel loop at $FE262A, which then takes that action: the CPU leaves the loop and
+    /// the frame goes from the highlighted panel (80 013) to the next stage (over 100 000 non-white pixels). Outside a
+    /// region the same byte only clears $02A2 bit 4 and nothing happens. The start path then waits for hardware this
+    /// machine does not have yet (it settles in the device-wait helper at $FE2138, which times out after 18M iterations).
+    /// </summary>
+    [LocalLisaRomFact]
+    public void ClickOnTheStartupFromRegionLeavesTheHitLoop()
+    {
+        string romPath = LocalLisaRomFactAttribute.FindLocalRom()!;
+        AppleLisaMachine machine = AppleLisaMachine.Create(AppleLisaProfile.All[0], File.ReadAllBytes(romPath));
+        Cpu68000 cpu = (Cpu68000)machine.Machine.Cpu;
+        for (int i = 0; i < 3_000_000 && !InPoll(cpu); i++) _ = machine.Machine.RunInstruction();
+        Assert.True(InPoll(cpu));
+
+        Assert.True(machine.TryQueueMouse(40, 0)); // hover "STARTUP FROM ..." at (420,182)
+        _ = machine.Machine.Run(400_000, CancellationToken.None);
+        int hovered = DarkPixels(machine);
+        Assert.Equal((420, 182), ReadCursor(machine));
+        Assert.Equal(0x70, machine.Bus.Ram[0x2A2]); // bit 4: the hit test is armed
+
+        Assert.True(machine.TryQueueButton(true));
+        _ = machine.Machine.Run(3_000_000, CancellationToken.None);
+        int afterClick = DarkPixels(machine);
+        output.WriteLine($"click: PC=${cpu.ProgramCounter:X6} 02A2=${machine.Bus.Ram[0x2A2]:X2} dark {hovered} -> {afterClick}");
+        Assert.NotEqual(hovered, afterClick); // the highlighted panel is replaced by the next stage's screen
+        Assert.True(Math.Abs(afterClick - hovered) > 2_000, "the ROM has to move on from the highlighted panel");
+        Assert.False(InHitLoop(cpu) || InPoll(cpu), "the CPU has to leave the hit loop");
+        Assert.Equal(0x00, machine.Bus.Ram[0x2A2]); // the panel state was torn down
+        Assert.True(machine.TryQueueButton(false)); // the release only arms the pointer again
+        Assert.False(cpu.Halted);
+        Assert.False(cpu.Shutdown);
+    }
+
+    /// <summary>
+    /// The same button outside every region: the ROM's dispatcher clears $02A2 bit 4 and keeps waiting, so the panel is
+    /// untouched (the release brings the arming bit back).
+    /// </summary>
+    [LocalLisaRomFact]
+    public void ClickOutsideEveryRegionChangesNothing()
+    {
+        string romPath = LocalLisaRomFactAttribute.FindLocalRom()!;
+        AppleLisaMachine machine = AppleLisaMachine.Create(AppleLisaProfile.All[0], File.ReadAllBytes(romPath));
+        Cpu68000 cpu = (Cpu68000)machine.Machine.Cpu;
+        for (int i = 0; i < 3_000_000 && !InPoll(cpu); i++) _ = machine.Machine.RunInstruction();
+        Assert.True(InPoll(cpu));
+        int before = DarkPixels(machine);
+
+        Assert.True(machine.TryQueueButton(true)); // the pointer is at (360,182), left of every region
+        _ = machine.Machine.Run(400_000, CancellationToken.None);
+        Assert.Equal(before, DarkPixels(machine));
+        Assert.Equal(0x60, machine.Bus.Ram[0x2A2]); // nothing to clear: the pointer was never armed
+        Assert.True(InPoll(cpu));
+
+        Assert.True(machine.TryQueueButton(false));
+        _ = machine.Machine.Run(400_000, CancellationToken.None);
+        Assert.Equal(0x70, machine.Bus.Ram[0x2A2]); // the release armed the pointer
+        Assert.False(cpu.Halted);
+        Assert.False(cpu.Shutdown);
+    }
+
+    private static (int X, int Y) ReadCursor(AppleLisaMachine machine)
+    {
+        Assert.True(machine.TryReadPointerPosition(out int x, out int y, out _));
+        return (x, y);
+    }
+
+    // $FE2D0C-$FE2D34: the hit loop the ROM waits in while the pointer stands on a panel region.
+    private static bool InHitLoop(Cpu68000 cpu) => cpu.ProgramCounter is >= 0x00FE_2D0C and <= 0x00FE_2D34;
+
+    /// <summary>
+    /// The other route into the region handler, kept as a guard on the framing: a region id byte alone ($F1, the middle
+    /// panel region) is dropped by the bit 5 gate at $FE2CA8, but the same id after the $FF event byte - which sets bit 3
+    /// and switches the dispatcher to $FE2CBA, where negative bytes go straight to $FE2EA2 - does reach it and the ROM
+    /// moves on to its next panel (78 101 -> 103 205 non-white pixels). The mouse does not use this path: its click is
+    /// $06, which the hit loop at $FE2D0C turns into the id of the region under the pointer.
     /// </summary>
     [LocalLisaRomFact]
     public void PanelEventByteUnlocksTheRegionHandlerAPlainIdCannot()

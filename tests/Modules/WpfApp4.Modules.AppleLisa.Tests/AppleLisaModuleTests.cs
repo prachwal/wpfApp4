@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.IO;
 using System.Globalization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -8,10 +9,11 @@ using WpfApp4.Emu.Abstractions.Chips;
 using WpfApp4.Modules.AppleLisa;
 using WpfApp4.Modules.AppleLisa.Services;
 using WpfApp4.Services;
+using Xunit.Abstractions;
 
 namespace WpfApp4.Modules.AppleLisa.Tests;
 
-public sealed class AppleLisaModuleTests
+public sealed class AppleLisaModuleTests(ITestOutputHelper output)
 {
     private static readonly string[] ProfileIds = ["lisa2-5", "lisa2-10"];
     [Fact]
@@ -62,6 +64,51 @@ public sealed class AppleLisaModuleTests
         Assert.False(session.GetPointerPosition().Valid);
     }
 
+    /// <summary>
+    /// The click as the module sees it: with the local boot ROM installed, the pointer is steered onto "STARTUP FROM ..."
+    /// with <see cref="AppleLisaEmulatorSession.MovePointerTo"/> and <c>set_mouse</c> with a zero delta and the button down
+    /// is the click itself. The ROM answers by leaving its hit loop and drawing the next stage, which the session shows as
+    /// a different frame and a program counter outside $FE2D0C-$FE2D34. Skipped when the local ROM is not installed.
+    /// </summary>
+    [LisaRomFact]
+    public void ClickOnTheStartupFromRegionThroughTheSessionLeavesTheHitLoop()
+    {
+        using AppleLisaEmulatorSession session = new(new StubLocalization(), LisaRom.Path);
+        Assert.True(session.HasRom);
+
+        int frames = 0;
+        while (frames++ < 1_000 && !session.GetPointerPosition().Valid) Assert.False(session.StepFrame());
+        Assert.True(session.GetPointerPosition().Valid, "the ROM has to set its pointer up");
+
+        Assert.True(session.MovePointerTo(420, 182, false)); // onto the "STARTUP FROM ..." region
+        for (int i = 0; i < 120 && !session.GetPointerPosition().Reached; i++) _ = session.StepFrame();
+        Assert.True(session.GetPointerPosition().Reached, "the servo has to reach the region");
+        Assert.Equal((420, 182), (session.GetPointerPosition().X, session.GetPointerPosition().Y));
+        int hovered = DarkPixels(session);
+
+        Assert.True(session.SetMouse(0, 0, true)); // the click: a button event and no motion
+        for (int i = 0; i < 60; i++) _ = session.StepFrame();
+        int afterClick = DarkPixels(session);
+        uint pc = ReadProgramCounter(session);
+        output.WriteLine($"session click: dark {hovered} -> {afterClick} PC=${pc:X6} frames={frames}");
+        Assert.NotEqual(hovered, afterClick);
+        Assert.False(pc is >= 0x00FE_2D0C and <= 0x00FE_2D34, $"the hit loop has to be left, PC=${pc:X6}");
+        Assert.True(session.GetPointerPosition().LeftButton); // the button is held until the host releases it
+    }
+
+    private static uint ReadProgramCounter(AppleLisaEmulatorSession session) =>
+        (uint)session.ReadRegisters().First(register => register.Name == "PC").Value;
+
+    private static int DarkPixels(AppleLisaEmulatorSession session)
+    {
+        long version = 0;
+        uint[] pixels = new uint[session.FrameWidth * session.FrameHeight];
+        Assert.True(session.TryRender(ref version, pixels));
+        int dark = 0;
+        foreach (uint pixel in pixels) if ((pixel & 0x00FF_FFFF) != 0x00FF_FFFF) dark++;
+        return dark;
+    }
+
     [Fact]
     public void SerialPanelCarriesSccChannelABothWaysAndFollowsARebuiltMachine()
     {
@@ -91,6 +138,32 @@ public sealed class AppleLisaModuleTests
     {
         scc.WriteControl(0, register);
         scc.WriteControl(0, value);
+    }
+
+    /// <summary>The local boot ROM of the Lisa, if the developer has it: the ROM-gated test is skipped otherwise.</summary>
+    private static class LisaRom
+    {
+        internal static readonly string? Found = Find();
+
+        internal static string? Path(string _) => Found;
+
+        private static string? Find()
+        {
+            for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+            {
+                string candidate = System.IO.Path.Combine(directory.FullName, "roms", "applelisa", "boot_h.rom");
+                if (File.Exists(candidate) && new FileInfo(candidate).Length == 0x4000) return candidate;
+            }
+            return null;
+        }
+    }
+
+    private sealed class LisaRomFactAttribute : FactAttribute
+    {
+        public LisaRomFactAttribute()
+        {
+            if (LisaRom.Found is null) Skip = "Optional local Apple Lisa boot ROM is not present.";
+        }
     }
 
     private sealed class StubSerialFactory : ISerialPeripheralFactory

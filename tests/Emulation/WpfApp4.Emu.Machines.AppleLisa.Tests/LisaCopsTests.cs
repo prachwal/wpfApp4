@@ -121,6 +121,44 @@ public sealed class LisaCopsTests
     }
 
     [Fact]
+    public void KeyEventsGoOutAsThePrefixAndTheCodeTheRomReads()
+    {
+        Via6522 via = new();
+        LisaCops cops = new(via);
+        SendCommand(via, 0x70);
+        via.Write(14, 0x82);
+
+        Assert.True(LisaKeyboard.TryMap('1', out byte one));
+        Assert.True(cops.QueueKeyEvent(one));
+        Assert.Equal(2, cops.QueuedKeys); // $80 prefix and the code: the reader at $FE2D40 consumes both
+
+        cops.Advance(1);
+        Assert.Equal(LisaCops.KeyEventPrefix, via.Read(1)); // the ROM reads the prefix first
+        cops.Advance(10_000);
+        Assert.Equal(one, via.Read(1));                     // ...and then the code, which it stores at $01B2
+        Assert.Equal(0, cops.QueuedKeys);
+
+        cops.Advance(10_000); // the CA1 pulse of the last byte has to finish before the next one may start
+        Assert.True(cops.QueueKeyEvent(LisaKeyboard.Release(one))); // a release is the same framing with bit 7 clear
+        cops.Advance(1);
+        Assert.Equal(LisaCops.KeyEventPrefix, via.PortAInput);
+        _ = via.Read(1);
+        cops.Advance(10_000);
+        Assert.Equal(0x01, via.PortAInput);
+    }
+
+    [Fact]
+    public void AKeyEventNeedsRoomForBothOfItsBytes()
+    {
+        Via6522 via = new();
+        LisaCops cops = new(via);
+        for (int i = 0; i < LisaCops.KeyQueueCapacity - 1; i++) Assert.True(cops.TryQueueKey(0x00));
+        Assert.False(cops.QueueKeyEvent(0x81)); // one free slot is not enough for the prefix and the code
+        Assert.True(cops.TryQueueKey(0x00));
+        Assert.Equal(LisaCops.KeyQueueCapacity, cops.QueuedKeys);
+    }
+
+    [Fact]
     public void HostCharactersMapToKeyDownEventBytes()
     {
         Assert.True(LisaKeyboard.TryMap('1', out byte one));

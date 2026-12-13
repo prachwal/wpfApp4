@@ -1,14 +1,15 @@
 namespace WpfApp4.Emu.Machines.AppleLisa;
 
 /// <summary>
-/// Host characters to Apple Lisa keyboard event bytes. An event byte from the keyboard COPS carries the state in bit 7
-/// (1 = key down) and the matrix position in bits 6-4 (row) and 3-0 (column within the row); the special values the
-/// documentation lists ($FB-$FF) are keyboard-side status reports, not keys.
-/// The positions below are <b>provisional</b>: the September 1982 manual figure that maps matrix rows to keys is not
-/// in this repository and the boot ROM builds its own translation table in RAM ($053A) from a source that has not been
-/// identified, so no verified row/column assignment could be derived from the sources available here. They are laid out
-/// in reading order (digits, letters, then the control keys) and exist so <c>send_text</c> has a stable, documented
-/// mapping; replacing them once the matrix figure is verified changes only this table.
+/// Host characters to Apple Lisa keyboard event bytes. The COPS sends an event as the $80 prefix followed by one code
+/// (<see cref="LisaCops.QueueKeyEvent"/>); the code carries the state in bit 7 (1 = key down) and the key identity below it.
+/// The boot ROM's reader stores that code at $01B2 ($FE2D7C) and its only consumer ($FE3642) keeps six bits, so the key-down
+/// bit never reaches it - a release is accepted by the reader but has no observer in this image.
+/// The identities below are <b>provisional</b>: the September 1982 manual figure that maps matrix rows to keys is not in
+/// this repository, and no code value changes the boot ROM's startup panel (measured: $80,$31 and $80,$81 only write
+/// $01B2), so the code space itself is still unverified. They are laid out in reading order (digits, letters, then the
+/// control keys) and exist so <c>send_text</c> has a stable, documented mapping; replacing them once the matrix figure is
+/// verified changes only this table.
 /// </summary>
 public static class LisaKeyboard
 {

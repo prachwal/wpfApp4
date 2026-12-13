@@ -50,11 +50,19 @@ public sealed class AppleLisaMachine : IMachineFrameDisplay
         RefreshFrame();
     }
     public void RefreshFrame() => Video.Render(Bus.Ram, Bus.VideoLatch);
-    /// <summary>Queues one keyboard event byte for the keyboard COPS; the next clock slices hand it to the VIA (ORA + CA1).</summary>
+    /// <summary>Queues one raw COPS byte for the keyboard VIA; the next clock slices hand it over (ORA + CA1).</summary>
     public bool TryQueueKey(byte code) => Bus.Cops.TryQueueKey(code);
+    /// <summary>
+    /// Queues one keyboard event in the framing the boot ROM reads: the $80 prefix and the event code, which the ROM stores
+    /// at $01B2 ($FE2D40-$FE2D7C).
+    /// </summary>
+    public bool TryQueueKeyEvent(byte code) => Bus.Cops.QueueKeyEvent(code);
     /// <summary>Queues a pointer packet [$00, dx, dy] (with the present marker on the first one); the ROM scales it itself.</summary>
     public bool TryQueueMouse(int deltaX, int deltaY) => Bus.Cops.QueueMouse(deltaX, deltaY);
-    /// <summary>Queues the mouse button pair the manual documents ($87 press, $07 release).</summary>
+    /// <summary>
+    /// Queues the button: a press is the byte the ROM's hit loop turns into the id of the region under the pointer, a
+    /// release arms that hit test again.
+    /// </summary>
     public bool TryQueueButton(bool pressed) => Bus.Cops.QueueButton(pressed);
     /// <summary>
     /// The pointer the boot ROM keeps in low RAM: cursor X at $486, Y at $488 (it mirrors both to $496/$498 for its own hit

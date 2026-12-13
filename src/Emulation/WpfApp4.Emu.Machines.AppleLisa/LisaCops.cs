@@ -19,6 +19,8 @@ public sealed class LisaCops
     /// <summary>PB6 of the keyboard VIA: command ready (CRDY) from the COPS to the host.</summary>
     public const byte ReadyLine = 0x40;
     public const int KeyQueueCapacity = 256;
+    /// <summary>The byte the ROM's reader takes as "a keyboard event follows" ($FE2D40); the event code comes after it.</summary>
+    public const byte KeyEventPrefix = 0x80;
     /// <summary>The keyboard data line low phase plus the ACK, about 20 us at 7,8336 MHz.</summary>
     private const long Ca1PulseCycles = 180;
 
@@ -81,13 +83,31 @@ public sealed class LisaCops
         return true;
     }
 
-    /// <summary>Queues the button pair the hardware manual documents ($87 press, $07 release); only a change sends a byte.</summary>
+    /// <summary>
+    /// Queues one keyboard event the way the ROM's reader at $FE2D38-$FE2D5C expects it: the $80 event prefix followed by
+    /// the code from <see cref="LisaKeyboard"/> (bit 7 of the code is the key-down state), which the reader stores at $01B2.
+    /// Two bytes, so it needs two free slots and is refused otherwise.
+    /// </summary>
+    public bool QueueKeyEvent(byte code)
+    {
+        if (_keyCount + 2 > KeyQueueCapacity) return false;
+        _ = TryQueueKey(KeyEventPrefix);
+        _ = TryQueueKey(code);
+        return true;
+    }
+
+    /// <summary>
+    /// Queues the button as the two bytes this ROM answers to: the press is <see cref="LisaMouse.Click"/>, which makes the
+    /// hit loop return the id of the region under the pointer and clears $02A2 bit 4; the release is
+    /// <see cref="LisaMouse.Present"/>, which arms the hit test again so the region under the pointer lights up as before.
+    /// </summary>
     public bool QueueButton(bool pressed)
     {
         if (_buttonDown == pressed) return true;
         if (_keyCount == KeyQueueCapacity) return false;
         _buttonDown = pressed;
-        return TryQueueKey(pressed ? LisaMouse.ButtonDown : LisaMouse.ButtonUp);
+        _mouseReported = !pressed;
+        return TryQueueKey(pressed ? LisaMouse.Click : LisaMouse.Present);
     }
 
     /// <summary>

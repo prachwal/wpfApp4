@@ -84,10 +84,11 @@ public sealed class AppleLisaEmulatorSession : IRasterMachineSession, IDisposabl
     public void StepInstruction()
     { lock (_sync) { ServeSerialUnsafe(); if (!_hasRom) return; TotalCycles += _machine.Machine.RunInstruction(); ServePointerUnsafe(); _machine.RefreshFrame(); _frameVersion++; } }
     /// <summary>
-    /// Types text as birthday-suit key-down events for the keyboard COPS: one event byte per character, handed to the
-    /// VIA together with CA1 by the next clock slices. Keys are not sent while the host still drives port A or before
-    /// the COPS has acknowledged a command, so nothing is lost by calling this at any time. Digits, letters, Enter,
-    /// Escape, Space, Backspace and the four arrow characters are mapped; anything else is skipped.
+    /// Types text as key-down events for the keyboard COPS: every character goes in as the $80 event prefix plus its
+    /// <see cref="LisaKeyboard"/> code, two bytes that the next clock slices hand to the VIA (ORA + CA1); the ROM's reader
+    /// stores the code at $01B2. Keys are not sent while the host still drives port A or before the COPS has acknowledged a
+    /// command, so nothing is lost by calling this at any time. Digits, letters, Enter, Escape, Space, Backspace and the four
+    /// arrow characters are mapped; anything else is skipped.
     /// </summary>
     public bool TypeText(string text)
     {
@@ -99,7 +100,7 @@ public sealed class AppleLisaEmulatorSession : IRasterMachineSession, IDisposabl
             foreach (char character in text)
             {
                 if (!LisaKeyboard.TryMap(character, out byte code)) continue;
-                if (!_machine.TryQueueKey(code)) break;
+                if (!_machine.TryQueueKeyEvent(code)) break;
                 accepted++;
             }
             return accepted > 0;
@@ -107,8 +108,9 @@ public sealed class AppleLisaEmulatorSession : IRasterMachineSession, IDisposabl
     }
     /// <summary>
     /// Relative pointer motion and the left button through the keyboard COPS: a [$00, dx, dy] packet (the ROM scales it with
-    /// its own acceleration) plus the documented button byte. The deltas are COPS counts, not pixels: one count is one pixel
-    /// vertically and one and a half horizontally whenever the ROM's fast branch takes over. False when there is no ROM.
+    /// its own acceleration) plus the button event. The deltas are COPS counts, not pixels: one count is one pixel vertically
+    /// and one and a half horizontally whenever the ROM's fast branch takes over. A call with no motion sends only the
+    /// button, so <c>set_mouse</c> with a zero delta is a plain click. False when there is no ROM.
     /// </summary>
     public bool SetMouse(int deltaX, int deltaY, bool leftButton)
     {
@@ -116,13 +118,15 @@ public sealed class AppleLisaEmulatorSession : IRasterMachineSession, IDisposabl
         {
             if (!_hasRom) return false;
             _pointerServo.Cancel();
-            return _machine.TryQueueMouse(deltaX, deltaY) & _machine.TryQueueButton(leftButton);
+            bool moved = deltaX == 0 && deltaY == 0 || _machine.TryQueueMouse(deltaX, deltaY);
+            return moved & _machine.TryQueueButton(leftButton);
         }
     }
 
     /// <summary>
-    /// The pointer's only button: the documented $87/$07 byte, queued when the state changes. It does not touch an absolute
-    /// move in progress (a click must not stop the cursor) and it sends no packet, so the ROM's hit test is not re-run.
+    /// The pointer's only button, queued when the state changes: a press makes the ROM's hit loop return the id of the
+    /// panel region under the pointer (and clears its "pointer armed" flag), a release arms it again. It does not touch an
+    /// absolute move in progress (a click must not stop the cursor) and it sends no packet of its own.
     /// </summary>
     public bool SetPointerButton(bool leftButton)
     {
