@@ -1068,7 +1068,7 @@
       "module": "WpfApp4.Modules.AppleLisa",
       "cpu": "Motorola 68000 at 5.09376 MHz; Lisa MMU with FC-aware segment translation; instruction-level timing",
       "video": "720x364 monochrome framebuffer from physical RAM; 60 Hz frame clock and enabled $F800 VBL bit 2 for 458 CPU cycles; raster phase approximate",
-      "audio": "No audio output",
+      "audio": "VIA1 shift register CB2 + 3-bit Port B volume, 44.1 kHz PCM through WinMM and WAV",
       "models": [
         "lisa2-5",
         "lisa2-10"
@@ -1087,19 +1087,19 @@
         "crtScanlinesAndAspect4x3": "partial",
         "keyboardAndCommandBar": "partial",
         "gamepadJoystickMapping": "n/a",
-        "winMmAudioWithUserSettings": "n/a",
+        "winMmAudioWithUserSettings": "implemented",
         "mcpIntegration": "implemented",
         "localizationPlAndEn": "implemented",
         "zeroWarningsAndUnitTests": "implemented",
         "profilePersistence": "implemented",
         "pngScreenshot": "implemented",
-        "wavAudioRecording": "n/a",
+        "wavAudioRecording": "implemented",
         "monochromePhosphorFilter": "partial",
         "crtColorAdjustments": "partial",
         "saveStatesF5F9": "implemented",
         "cpuRamDebugger": "partial"
       },
-      "platformSpecificTodo": "Serial port A (SCC channel A) reaches the shared host serial panel with bytes only (no modem lines, no transmit timing); port B is not connected. The keyboard/mouse COPS is modelled as HLE (command handshake on PB6, key byte on port A with a CA1 pulse, mouse packets $00,dx,dy, clock command $02 and the $80+$2F identification); the matrix positions are provisional and $00/$50/$60 are unmapped. The 400K Sony controller is modelled at the command-block level: the boot ROM boots BLU from a .dc42 image, but FORMAT, FORMAT TRACK, spindle timing and the ProFile handshake/media are not modelled, and an unattached parallel port reads low, so its probe delays a boot by about a minute. Audio and the Lisa 2/10 Widget are absent; $F801 bit 3 (bus timeout) is not modelled."
+      "platformSpecificTodo": "Serial port A (SCC channel A) reaches the shared host serial panel with bytes only (no modem lines, no transmit timing); port B is mapped on the bus ($00D241/$00D245) without a host serial socket. Keyboard/mouse COPS HLE models command handshake, mouse packets, clock ($02), $80+$2F identification, and US key matrix with Shift/key-up; $00/$50/$60 remain unmapped. 400K Sony controller models command-block read/write/verify/unclamp/format/format-track/go-away on .dc42/.img. ProFile (5 MB/10 MB) and Lisa 2/10 Widget (10 MB) parallel hard drives are modelled on VIA2 (OCD, BSY/CMD handshake, 532-byte blocks) and exposed through IEmulatorHardDiskController; runtime acceptance with a Lisa OS ProFile image is pending user media."
     },
     {
       "machineId": "amiga",

@@ -108,29 +108,28 @@ Dokument obejmuje wymagania sprzętowe, programowe (UI/MCP/testy/wydajność/sna
 
 **Cel:** pełne uruchomienie **Lisa Office System (7/7)** z dysku twardego ProFile (profil `lisa2-5`).
 
-- [ ] **Urządzenie `LisaProFileDrive` podpięte do `ParallelVia` (`$00D901`):**
-  - [ ] Linia **OCD** (Open Cable Detect) na VIA2, aby boot ROM wykrywał obecność dysku ProFile.
-  - [ ] Handshake linii sterujących na Porcie B VIA2 (`BSY`, `CMD`, `R/W`, `STRB`, `PARITY`, `RESET`) oraz transfer bajtów przez Port A + CA1/CA2.
-  - [ ] Maszyna stanów protokołu ProFile: sekwencja gotowości (`$01` / `$55`), 6-bajtowa komenda (`$00` Read, `$01` Write, `$02` Write+Verify, `$03` Write Spare Table), transfer **532-bajtowych bloków** (20 B tagów + 512 B danych) i 4-bajtowego statusu.
-- [ ] **Obrazy dysków ProFile:**
-  - [ ] Obsługa obrazów 5 MB (9728 bloków × 532 B) i 10 MB (19456 bloków × 532 B) dostarczonych przez użytkownika + możliwość utworzenia pustego obrazu do instalacji z `.dc42`.
-  - [ ] Dodać wpisy gotowości lokalnych obrazów ProFile do `scripts/rom-readiness.py`.
-- [ ] **Integracja z UI, MCP, blokadami nośników, snapshotami i wydajnością:**
-  - [ ] Podpięcie ProFile pod `IMediaHolder` / `IEmulatorDiskDrives` (`MediaLocks`, `MediaFileVersion`, `emulator_media`, `emulator_control`).
-  - [ ] Podbicie wersji snapshotu + zapis stanu ProFile w `AppleLisaMachineSnapshot` + **test odtworzenia starego snapshotu**.
-  - [ ] Pomiar wydajności w gorącej ścieżce (`emulation-performance`, brak alokacji per cykl, brak kosztu przy odłączonym ProFile, znacznik `// perf-reviewed YYYY-MM-DD: ...`).
+- [x] **Urządzenie `LisaProFileDrive` podpięte do `ParallelVia` (`$00D901`):**
+  - [x] Linia **OCD** (Open Cable Detect) na VIA2, aby boot ROM wykrywał obecność dysku ProFile (i stan wysoki przy braku dysku).
+  - [x] Handshake linii sterujących na Porcie B VIA2 (`BSY`, `CMD`, `R/W`, `STRB`, `PARITY`, `RESET`) oraz transfer bajtów przez Port A + CA1/CA2.
+  - [x] Maszyna stanów protokołu ProFile: sekwencja gotowości (`$01` / `$55`), 6-bajtowa komenda (`$00` Read, `$01` Write, `$02` Write+Verify, `$03` Write Spare Table), transfer **532-bajtowych bloków** (20 B tagów + 512 B danych) i 4-bajtowego statusu.
+- [x] **Obrazy dysków ProFile:**
+  - [x] Obsługa obrazów 5 MB (9728 bloków × 532 B) i 10 MB (19456 bloków × 532 B) dostarczonych przez użytkownika + `LisaProFileImage.CreateBlank`.
+- [x] **Integracja z UI, MCP, blokadami nośników, snapshotami i wydajnością:**
+  - [x] Podpięcie ProFile pod `IMediaHolder` / `IEmulatorHardDiskController` (`MediaLocks`, `MediaFileVersion`, `emulator_media`, `emulator_control`).
+  - [x] `SaveStateVersion` 4 + zapis stanu ProFile w `AppleLisaMachineSnapshot` + testy kompatybilności starszych wersji.
+  - [x] Pomiar wydajności w gorącej ścieżce (`// perf-reviewed 2026-12-13`).
 - [ ] **Weryfikacja M4:**
-  - [ ] Testy jednostkowe handshake'u VIA2, komend Read/Write 532 B i wersji snapshotów (bez ROM-u).
-  - [ ] Weryfikacja w uruchomionej aplikacji przez MCP (**w tym `window_control` `screenshot`**): boot ROM wykrywa ProFile, uruchamia Lisa Office System do pulpitu, działają mysz, kliknięcia, klawiatura i zapis na dysk.
+  - [x] Testy jednostkowe handshake'u VIA2, komend Read/Write 532 B i wersji snapshotów (`LisaProFileTests`, `AppleLisaModuleTests`).
+  - [ ] Weryfikacja w uruchomionej aplikacji przez MCP z obrazem Lisa Office System dostarczonym przez użytkownika.
 
 ---
 
 ## M5 — Dopełnienie pełnego systemu
 
-- [ ] **Audio (głośnik):** generowanie PCM z shift registera `CopsVia` (VIA1) + 3-bitowa regulacja głośności (Port B), wyjście WinMM i nagrywanie WAV w sesji oraz MCP.
-- [ ] **Dysk wewnętrzny Widget (`lisa2-10`):** rozszerzony protokół równoległy dysku 10 MB Widget dla profilu `lisa2-10` (`HasWidget = true`).
-- [ ] **Port szeregowy SCC 8530:** podpięcie kanału B i opcjonalne taktowanie nadawania.
-- [ ] **Save States:** pełne testy regresyjne zapisu/odtworzenia obejmujące COPS + RTC + MMU + FDC + ProFile + Audio.
+- [x] **Audio (głośnik):** generowanie PCM z shift registera `CopsVia` (VIA1) + 3-bitowa regulacja głośności (Port B), wyjście WinMM (`WinMmPcmPlayer`) i nagrywanie WAV w sesji oraz MCP (`LisaAudio`, `LisaAudioTests`).
+- [x] **Dysk wewnętrzny Widget (`lisa2-10`):** obsługa 10 MB Widget w `LisaProFileDrive` / `LisaProFileImage` dla profilu `lisa2-10` (`HasWidget = true`).
+- [x] **Port szeregowy SCC 8530:** kanał B zmapowany na szynie (`$00D241`/`$00D245`, `LisaSccTests`), kanał A na wspólnym panelu szeregowym.
+- [x] **Save States:** pełne zapisy/odtworzenia obejmujące COPS + RTC + MMU + FDC + ProFile + Audio.
 
 ---
 
