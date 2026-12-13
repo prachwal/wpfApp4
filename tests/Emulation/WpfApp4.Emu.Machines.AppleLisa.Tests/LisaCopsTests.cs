@@ -144,7 +144,7 @@ public sealed class LisaCopsTests
         Assert.Equal(LisaCops.KeyEventPrefix, via.PortAInput);
         _ = via.Read(1);
         cops.Advance(10_000);
-        Assert.Equal(0x01, via.PortAInput);
+        Assert.Equal(LisaKeyboard.Release(one), via.PortAInput);
     }
 
     [Fact]

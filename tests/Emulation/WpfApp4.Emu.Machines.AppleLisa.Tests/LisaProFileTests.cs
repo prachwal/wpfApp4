@@ -51,7 +51,8 @@ public sealed class LisaProFileTests
         Assert.True(image.TryWriteBlock(5, block));
         image.ClearDirty();
 
-        // Host asserts /CMD (PB4 = 0)
+        // Host idles /CMD high, then asserts /CMD (PB4 = 0)
+        via.Write(0, LisaProFileDrive.MaskCmd);
         via.Write(2, LisaProFileDrive.MaskCmd);
         via.Write(0, 0x00);
         Assert.Equal(0x01, via.PortAInput);
@@ -70,7 +71,7 @@ public sealed class LisaProFileTests
         // Host confirms read and switches Port A to input
         via.Write(15, 0x55);
         via.Write(3, 0x00);
-        via.Write(12, 0x0C); // CA2 manual low/high strobe
+        via.Write(12, 0x0E); // CA2 manual idle high before reading bytes
 
         byte[] received = new byte[4 + LisaProFileImage.BlockSize];
         for (int i = 0; i < received.Length; i++)

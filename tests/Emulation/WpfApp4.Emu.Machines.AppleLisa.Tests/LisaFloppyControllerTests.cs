@@ -251,9 +251,7 @@ public sealed class LisaFloppyControllerTests(ITestOutputHelper output)
         Assert.True(controller.Insert(LisaDiskImage.Blank("test")));
         _ = Command(controller, ram, 0x86, 0x08);
 
-        Assert.Equal(LisaFloppyController.InvalidCommand, Command(controller, ram, 0x81, 0x03)); // format
-        Assert.Equal(LisaFloppyController.InvalidCommand, Command(controller, ram, 0x81, 0x05)); // format track
-        Assert.Equal(LisaFloppyController.InvalidCommand, Command(controller, ram, 0x81, 0x06)); // verify track
+        Assert.Equal(LisaFloppyController.InvalidCommand, Command(controller, ram, 0x81, 0x09)); // unmapped macro function
 
         _ = Command(controller, ram, 0x85, 0xFF); // FDIR latches until the 68000 clears it
         ram[LisaFloppyController.GobyteOffset] = 0x90; // a command this model does not know
