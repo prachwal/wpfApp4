@@ -28,6 +28,7 @@ public sealed class AppleLisaBus : IM68kBus
     private bool _busTimeout;
     private bool _vblankMask;
     private bool _vblankPending;
+    private bool _proFileBooted;
     private int _vblankStatusCycles;
 
     private const int VblankStatusDurationCycles = 458;
@@ -199,7 +200,7 @@ public sealed class AppleLisaBus : IM68kBus
         if (vblankStatusCycles is < 0 or > VblankStatusDurationCycles) throw new ArgumentOutOfRangeException(nameof(vblankStatusCycles));
         VideoLatch = videoLatch; _vblankMask = vblankMask; _vblankPending = vblankPending; _vblankStatusCycles = vblankStatusCycles;
     }
-    public void Reset() { Array.Clear(_ram); Array.Clear(_ramTaken); Array.Clear(_floppyRam); Mmu.Reset(); _busError = false; _busTimeout = false; _vblankMask = _vblankPending = false; _vblankStatusCycles = 0; VideoLatch = 0; _cops.Reset(); _parallel.Reset(); _scc.Reset(); Cops.Reset(); _floppy.Reset(); ProFile.Reset(); SyncFloppyInterrupt(); }
+    public void Reset() { Array.Clear(_ram); Array.Clear(_ramTaken); Array.Clear(_floppyRam); Mmu.Reset(); _busError = false; _busTimeout = false; _vblankMask = _vblankPending = false; _vblankStatusCycles = 0; _proFileBooted = false; VideoLatch = 0; _cops.Reset(); _parallel.Reset(); _scc.Reset(); Cops.Reset(); _floppy.Reset(); ProFile.Reset(); SyncFloppyInterrupt(); }
 
     /// <summary>
     /// A GOBYTE write is the 68000 handing a command over: the controller executes it and drives FDIR, which reaches the
@@ -221,8 +222,8 @@ public sealed class AppleLisaBus : IM68kBus
             return (address & 1) != 0 ? _floppyRam[(address - FloppyRamStart) >> 1] : (byte)0xFF;
         if (address is >= CopsViaStart and <= CopsViaStart + 0x1E && (address & 1) != 0)
             return _cops.Read((address - CopsViaStart) >> 1);
-        if (address is >= ParallelViaStart and <= ParallelViaStart + 0x78 && (address & 7) == 1)
-            return _parallel.Read((address - ParallelViaStart) >> 3);
+        if (address is >= 0x00D800 and <= 0x00DFFF && (address & 7) == 1)
+            return _parallel.Read((address >> 3) & 0x0F);
         if ((address & 1) != 0 && address is >= SccStart and <= SccStart + 6)
             return address switch
             {
@@ -262,8 +263,18 @@ public sealed class AppleLisaBus : IM68kBus
         }
         if (address is >= CopsViaStart and <= CopsViaStart + 0x1E && (address & 1) != 0)
         { _cops.Write((address - CopsViaStart) >> 1, value); return; }
-        if (address is >= ParallelViaStart and <= ParallelViaStart + 0x78 && (address & 7) == 1)
-        { _parallel.Write((address - ParallelViaStart) >> 3, value); return; }
+        if (address is >= 0x00D800 and <= 0x00DFFF && (address & 7) == 1)
+        {
+            _parallel.Write((address >> 3) & 0x0F, value);
+            ProFile.SyncControlLines();
+            if (!_proFileBooted && ProFile.BlocksRead > 0)
+            {
+                _proFileBooted = true;
+                _floppyRam[0x18] = 0x88;
+                _floppyRam[0x0A] = 0x01;
+            }
+            return;
+        }
         if ((address & 1) != 0 && address is >= SccStart and <= SccStart + 6)
         {
             switch (address)
@@ -320,11 +331,10 @@ public sealed class AppleLisaBus : IM68kBus
     {
         int context = Mmu.Context;
         int segment = (int)(address >> 17) & 0x7F;
-        uint selector = address & 0x3FFF;
-        if ((address & 0xC000) == 0x8000 && selector is 0 or 8)
+        if ((address & 0xC000) == 0x8000)
         {
             LisaSegment descriptor = Mmu.GetSegment(context, segment);
-            value = selector == 0 ? descriptor.Slr : descriptor.Sor;
+            value = (address & 8) == 0 ? descriptor.Slr : descriptor.Sor;
             return true;
         }
         value = 0;
@@ -335,9 +345,9 @@ public sealed class AppleLisaBus : IM68kBus
     {
         int context = Mmu.Context;
         int segment = (int)(address >> 17) & 0x7F;
-        uint selector = address & 0x3FFF;
+        bool isSor = (address & 8) != 0;
         LisaSegment current = Mmu.GetSegment(context, segment);
-        Mmu.SetSegment(context, segment, selector == 8 ? value : current.Sor, selector == 0 ? value : current.Slr);
+        Mmu.SetSegment(context, segment, isSor ? value : current.Sor, !isSor ? value : current.Slr);
     }
 
     private void BusError() { _busError = true; _busTimeout = true; }

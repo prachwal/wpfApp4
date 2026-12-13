@@ -150,19 +150,29 @@ public sealed class LisaProFileDrive
     }
 
     // perf-reviewed 2026-12-13: only runs on VIA2 Port B writes/changes; when no image is attached it exits after one null check.
-    private void OnPortBOutputChanged(byte output)
+    private void OnPortBOutputChanged(byte output) => SyncControlLines();
+
+    public void SyncControlLines()
     {
         if (_image is null) return;
-        bool cmdLow = (output & MaskCmd) == 0 && (_via.PortBDirection & MaskCmd) != 0;
+        bool cmdLow = (_via.PortBDirection & MaskCmd) != 0 && (_via.PortBOutput & MaskCmd) == 0;
         if (cmdLow && !_lastCmdLow)
         {
-            _phase = ProtocolPhase.WaitCmdAck;
-            _via.PortAInput = RespCmdReady;
-            PulseCa1();
+            if (_phase is ProtocolPhase.Idle or ProtocolPhase.SendStatusAndBlock or ProtocolPhase.SendWriteStatus)
+            {
+                _phase = ProtocolPhase.WaitCmdAck;
+                _via.PortAInput = RespCmdReady;
+                PulseCa1();
+            }
+            else if (_phase is ProtocolPhase.WaitDataAck or ProtocolPhase.WaitWriteStatusAck)
+            {
+                PulseCa1();
+            }
         }
-        else if (!cmdLow && _lastCmdLow && _phase == ProtocolPhase.WaitCmdAck)
+        else if (!cmdLow && _lastCmdLow)
         {
-            _phase = ProtocolPhase.Idle;
+            if (_phase == ProtocolPhase.WaitCmdAck) _phase = ProtocolPhase.Idle;
+            else if (_phase is ProtocolPhase.ReceiveCommand or ProtocolPhase.SendStatusAndBlock or ProtocolPhase.ReceiveBlock or ProtocolPhase.SendWriteStatus) PulseCa1();
         }
         _lastCmdLow = cmdLow;
         UpdatePortBInput();
@@ -171,40 +181,74 @@ public sealed class LisaProFileDrive
     private void OnPortAOutputChanged(byte output)
     {
         if (_image is null || _via.PortADirection != 0xFF) return;
-        HandleHostByte(output);
+        if (_phase is ProtocolPhase.WaitCmdAck or ProtocolPhase.WaitDataAck or ProtocolPhase.WaitWriteStatusAck)
+            HandleHostAck(output);
     }
 
     private void OnCa2OutputChanged(bool level)
     {
         if (_image is null) { _lastCa2 = level; return; }
-        // Falling edge on CA2 (PSTRB) advances read/write transfers when reading from drive or writing a byte.
+        // Falling edge on CA2 (PSTRB) clocks each command/data byte in Receive* (DDRA=$FF) and Send* (DDRA=$00).
         bool falling = _lastCa2 && !level;
         _lastCa2 = level;
         if (!falling) return;
 
-        if (_via.PortADirection == 0 && _phase == ProtocolPhase.SendStatusAndBlock)
+        if (_via.PortADirection == 0xFF)
         {
-            AdvanceSendBuffer();
+            if (_phase is ProtocolPhase.ReceiveCommand or ProtocolPhase.ReceiveBlock)
+                HandleHostDataByte(_via.PortAOutput);
         }
-        else if (_via.PortADirection == 0 && _phase == ProtocolPhase.SendWriteStatus)
+        else if (_via.PortADirection == 0)
         {
-            AdvanceWriteStatus();
+            if (_phase == ProtocolPhase.SendStatusAndBlock)
+                AdvanceSendBuffer();
+            else if (_phase == ProtocolPhase.SendWriteStatus)
+                AdvanceWriteStatus();
         }
     }
 
-    private void HandleHostByte(byte value)
+    private void HandleHostAck(byte value)
     {
+        if (value != HandshakeAck) return;
         switch (_phase)
         {
             case ProtocolPhase.WaitCmdAck:
-                if (value == HandshakeAck)
+                _phase = ProtocolPhase.ReceiveCommand;
+                _bufferPos = 0;
+                _bufferLength = 6;
+                break;
+
+            case ProtocolPhase.WaitDataAck:
+                if (_command == CmdRead)
                 {
-                    _phase = ProtocolPhase.ReceiveCommand;
+                    PrepareReadResponse();
+                    _phase = ProtocolPhase.SendStatusAndBlock;
                     _bufferPos = 0;
-                    _bufferLength = 6;
+                    _via.PortAInput = _buffer[0];
+                    PulseCa1();
+                }
+                else
+                {
+                    _phase = ProtocolPhase.ReceiveBlock;
+                    _bufferPos = 0;
+                    _bufferLength = LisaProFileImage.BlockSize;
                 }
                 break;
 
+            case ProtocolPhase.WaitWriteStatusAck:
+                _phase = ProtocolPhase.SendWriteStatus;
+                _bufferPos = 0;
+                _via.PortAInput = _buffer[0];
+                PulseCa1();
+                break;
+        }
+        UpdatePortBInput();
+    }
+
+    private void HandleHostDataByte(byte value)
+    {
+        switch (_phase)
+        {
             case ProtocolPhase.ReceiveCommand:
                 _buffer[_bufferPos++] = value;
                 if (_bufferPos == 6)
@@ -224,24 +268,6 @@ public sealed class LisaProFileDrive
                 }
                 break;
 
-            case ProtocolPhase.WaitDataAck:
-                if (value != HandshakeAck) break;
-                if (_command == CmdRead)
-                {
-                    PrepareReadResponse();
-                    _phase = ProtocolPhase.SendStatusAndBlock;
-                    _bufferPos = 0;
-                    _via.PortAInput = _buffer[0];
-                    PulseCa1();
-                }
-                else
-                {
-                    _phase = ProtocolPhase.ReceiveBlock;
-                    _bufferPos = 0;
-                    _bufferLength = LisaProFileImage.BlockSize;
-                }
-                break;
-
             case ProtocolPhase.ReceiveBlock:
                 _buffer[_bufferPos++] = value;
                 if (_bufferPos == LisaProFileImage.BlockSize)
@@ -252,24 +278,21 @@ public sealed class LisaProFileDrive
                     PulseCa1();
                 }
                 break;
-
-            case ProtocolPhase.WaitWriteStatusAck:
-                if (value == HandshakeAck)
-                {
-                    _phase = ProtocolPhase.SendWriteStatus;
-                    _bufferPos = 0;
-                    _via.PortAInput = _buffer[0];
-                    PulseCa1();
-                }
-                break;
         }
         UpdatePortBInput();
     }
 
+    private static int MapBlock(int block) => (block & ~15) | ((block * 13) & 15);
+
     private void PrepareReadResponse()
     {
         Array.Clear(_buffer, 0, 4);
-        if (_image is not null && _image.TryReadBlock(_targetBlock, _buffer.AsSpan(4, LisaProFileImage.BlockSize)))
+        if (_image is not null && _targetBlock == 0x00FF_FFFF)
+        {
+            PrepareIdBlock(_buffer.AsSpan(4, LisaProFileImage.BlockSize), _image.BlockCount, _hasWidget);
+            BlocksRead++;
+        }
+        else if (_image is not null && _image.TryReadBlock(MapBlock(_targetBlock), _buffer.AsSpan(4, LisaProFileImage.BlockSize)))
         {
             BlocksRead++;
         }
@@ -280,6 +303,22 @@ public sealed class LisaProFileDrive
             Array.Clear(_buffer, 4, LisaProFileImage.BlockSize);
         }
         _bufferLength = 4 + LisaProFileImage.BlockSize;
+    }
+
+    private static void PrepareIdBlock(Span<byte> block532, int blockCount, bool isWidget)
+    {
+        block532.Clear();
+        Span<byte> data = block532[LisaProFileImage.TagSize..];
+        ReadOnlySpan<byte> name = isWidget ? "WIDGET       "u8 : "PROFILE      "u8;
+        name.CopyTo(data);
+        data[16] = 0x03;
+        data[17] = 0x98;
+        data[18] = (byte)(blockCount >> 16);
+        data[19] = (byte)(blockCount >> 8);
+        data[20] = (byte)blockCount;
+        data[21] = 0x02; // 532 bytes/sector
+        data[22] = 0x14;
+        data[23] = 0x20; // 32 spare sectors
     }
 
     private void ExecuteWrite()
@@ -298,7 +337,7 @@ public sealed class LisaProFileDrive
             return;
         }
 
-        if (_image.TryWriteBlock(_targetBlock, _buffer.AsSpan(0, LisaProFileImage.BlockSize)))
+        if (_image.TryWriteBlock(MapBlock(_targetBlock), _buffer.AsSpan(0, LisaProFileImage.BlockSize)))
         {
             BlocksWritten++;
         }
@@ -352,9 +391,8 @@ public sealed class LisaProFileDrive
             return;
         }
 
-        byte input = MaskParity | MaskBsy; // OCD=0 (connected), Parity=1 (ok), BSY=1 (ready)
-        if (_phase is ProtocolPhase.ReceiveCommand or ProtocolPhase.ReceiveBlock)
-            input &= unchecked((byte)~MaskBsy);
+        byte input = unchecked((byte)~MaskOcd); // OCD=0 (connected); BSY=1 and pull-ups on PB2..PB7 idle high
+        if (_lastCmdLow) input &= unchecked((byte)~MaskBsy); // BSY=0 while host asserts /CMD
         _via.PortBInput = input;
     }
 }

@@ -66,6 +66,8 @@ public sealed class LisaCops
     private bool _buttonDown;
     private byte _mouseCadence;
     private long _ca1Pulse;
+    private long _crdyPulse;
+    private int _idleOraWrites;
     private readonly TimeProvider? _clock;
     private bool _clockPending;
     private bool _resetAsserted;
@@ -93,8 +95,8 @@ public sealed class LisaCops
     /// <summary>True once the chip has told the host a mouse is there ($86), which the ROM needs for its hit test.</summary>
     public bool MouseReported => _mouseReported;
     public bool ButtonDown => _buttonDown;
-    /// <summary>False when there is neither a queued byte, a CA1 pulse nor a clock answer to build, so the machine clock can skip the call.</summary>
-    public bool HasWork => _keyCount > 0 || _ca1Pulse > 0 || _clockPending;
+    /// <summary>False when there is neither a queued byte, a CA1 pulse, a CRDY pulse nor a clock answer to build, so the machine clock can skip the call.</summary>
+    public bool HasWork => _keyCount > 0 || _ca1Pulse > 0 || _crdyPulse > 0 || _clockPending;
     /// <summary>How many clock answers the host has asked for with <see cref="ClockCommand"/>.</summary>
     public int ClockRequests { get; private set; }
     /// <summary>True while the host holds the keyboard reset line low.</summary>
@@ -193,6 +195,11 @@ public sealed class LisaCops
     /// </summary>
     public void Advance(long cycles)
     {
+        if (_crdyPulse > 0 && (_crdyPulse -= cycles) <= 0)
+        {
+            _crdyPulse = 0;
+            if (!_hostDriving) SetReady(false);
+        }
         if (_ca1Pulse > 0 && (_ca1Pulse -= cycles) <= 0) _via.SetCa1(false);
         if (_keyCount == 0 && _clockPending && !_hostDriving && _keyboardAddressed)
         {
@@ -219,6 +226,8 @@ public sealed class LisaCops
         _keyboardAddressed = _hostDriving = _readyHigh = _mouseEnabled = _mouseReported = _buttonDown = false;
         _lastCommand = _mouseCadence = 0;
         _ca1Pulse = 0;
+        _crdyPulse = 0;
+        _idleOraWrites = 0;
         _clockPending = _resetAsserted = false;
         ClockRequests = 0;
         _via.SetCa1(false);
@@ -256,6 +265,8 @@ public sealed class LisaCops
     {
         if (_via.PortADirection == 0xFF)
         {
+            _idleOraWrites = 0;
+            _crdyPulse = 0;
             if (_hostDriving) { _lastCommand = output; return; }
             _hostDriving = true;
             _lastCommand = output;
@@ -263,10 +274,22 @@ public sealed class LisaCops
             SetReady(true);
             return;
         }
-        if (!_hostDriving) return;
-        _hostDriving = false;
-        _keyboardAddressed = true;
-        SetReady(false);
+        if (_hostDriving)
+        {
+            _hostDriving = false;
+            _keyboardAddressed = true;
+            _idleOraWrites = 0;
+            _crdyPulse = 0;
+            SetReady(false);
+            return;
+        }
+        // Lisa OS 3.0 polls PB6=1 then waits for the 1->0 edge before driving DDRA=$FF; Boot ROM writes ORA once and polls PB6=0 first.
+        _idleOraWrites++;
+        if (_idleOraWrites >= 2 && !_readyHigh)
+        {
+            SetReady(true);
+            _crdyPulse = 40;
+        }
     }
 
     private void DecodeCommand(byte command)
