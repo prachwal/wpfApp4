@@ -76,14 +76,14 @@ public sealed class AppleLisaBus : IM68kBus
         if (Mmu.Setup)
         {
             if ((address & 0xC000) == 0) return ReadRomWindow(address);
-            if ((address & 0x4000) == 0) return ReadMmuRegister(address, functionCode);
+            if ((address & 0x4000) == 0) return ReadMmuRegister(address);
         }
         if ((address & 0x4000) != 0 && address >= IoWindowStart) return ReadPhysical(address & 0xFFFF);
         LisaTranslation translation = Mmu.Translate(address, functionCode, write: false);
         if (!translation.Valid) { if (translation.BusError) BusError(); return 0xFF; }
         return translation.Space switch
         {
-            LisaSpace.Special => ReadSpecial(translation.PhysicalAddress, functionCode),
+            LisaSpace.Special => ReadSpecial(translation.PhysicalAddress),
             LisaSpace.Io => ReadPhysical(translation.PhysicalAddress),
             _ => translation.PhysicalAddress < (uint)_ram.Length ? _ram[translation.PhysicalAddress] : (byte)0xFF
         };
@@ -93,13 +93,13 @@ public sealed class AppleLisaBus : IM68kBus
     {
         address &= AddressMask;
         bool specialAddress = (address & 0x4000) == 0;
-        if (specialAddress && Mmu.Setup) { WriteSpecial(address, value, functionCode); return; }
+        if (specialAddress && Mmu.Setup) { WriteSpecial(address, value); return; }
         if (!specialAddress && address >= IoWindowStart) { WritePhysical(address & 0xFFFF, value); return; }
         LisaTranslation translation = Mmu.Translate(address, functionCode, write: true);
         if (!translation.Valid) { if (translation.BusError) BusError(); return; }
         switch (translation.Space)
         {
-            case LisaSpace.Special: WriteSpecial(translation.PhysicalAddress, value, functionCode); break;
+            case LisaSpace.Special: WriteSpecial(translation.PhysicalAddress, value); break;
             case LisaSpace.Io: WritePhysical(translation.PhysicalAddress, value); break;
             default:
                 if (translation.PhysicalAddress < (uint)_ram.Length) _ram[translation.PhysicalAddress] = value;
@@ -114,21 +114,21 @@ public sealed class AppleLisaBus : IM68kBus
     /// $028000/$028008 for segment 1, then $FC8000/$FE8000 for the I/O and special segments). Anything else in this
     /// space has no device and raises a bus error, as the 68000 side of the Lisa does.
     /// </summary>
-    private byte ReadSpecial(uint address, M68kFunctionCode functionCode) =>
-        (address & 0xC000) == 0 ? ReadRomWindow(address) : ReadMmuRegister(address, functionCode);
+    private byte ReadSpecial(uint address) =>
+        (address & 0xC000) == 0 ? ReadRomWindow(address) : ReadMmuRegister(address);
 
-    private byte ReadMmuRegister(uint address, M68kFunctionCode functionCode)
+    private byte ReadMmuRegister(uint address)
     {
-        if (TryReadMmuRegister(address, functionCode, out ushort mmuValue)) return (address & 1) == 0 ? (byte)(mmuValue >> 8) : (byte)mmuValue;
+        if (TryReadMmuRegister(address, out ushort mmuValue)) return (address & 1) == 0 ? (byte)(mmuValue >> 8) : (byte)mmuValue;
         BusError(); return 0xFF;
     }
 
-    private void WriteSpecial(uint address, byte value, M68kFunctionCode functionCode)
+    private void WriteSpecial(uint address, byte value)
     {
-        if (TryReadMmuRegister(address, functionCode, out ushort current))
+        if (TryReadMmuRegister(address, out ushort current))
         {
             ushort next = (address & 1) == 0 ? (ushort)((current & 0x00FF) | (value << 8)) : (ushort)((current & 0xFF00) | value);
-            WriteMmuRegister(address, functionCode, next); return;
+            WriteMmuRegister(address, next); return;
         }
         if ((address & 0xC000) == 0)
         {
@@ -156,7 +156,7 @@ public sealed class AppleLisaBus : IM68kBus
     {
         address &= AddressMask;
         if ((address & 1) != 0) { BusError(); return 0xFFFF; }
-        if ((address & 0x4000) == 0 && Mmu.Setup && TryReadMmuRegister(address, functionCode, out ushort mmuValue)) return mmuValue;
+        if ((address & 0x4000) == 0 && Mmu.Setup && TryReadMmuRegister(address, out ushort mmuValue)) return mmuValue;
         return (ushort)((ReadByte(address, functionCode) << 8) | ReadByte((address + 1) & AddressMask, functionCode));
     }
 
@@ -164,7 +164,7 @@ public sealed class AppleLisaBus : IM68kBus
     {
         address &= AddressMask;
         if ((address & 1) != 0) { BusError(); return; }
-        if ((address & 0x4000) == 0 && Mmu.Setup && TryReadMmuRegister(address, functionCode, out _)) { WriteMmuRegister(address, functionCode, value); return; }
+        if ((address & 0x4000) == 0 && Mmu.Setup && TryReadMmuRegister(address, out _)) { WriteMmuRegister(address, value); return; }
         WriteByte(address, (byte)(value >> 8), functionCode);
         WriteByte((address + 1) & AddressMask, (byte)value, functionCode);
     }
@@ -210,11 +210,11 @@ public sealed class AppleLisaBus : IM68kBus
                 0x00D247 => _scc.ReadData(0),
                 _ => 0xFF
             };
-        if (address == 0xE018) return (byte)((_vblankMask ? 1 : 0) | (_vblankPending ? 0x80 : 0));
-        if (IsMmuControlPulse(address)) { Mmu.ControlPulse(address & 0x00FF_FFFE); return 0; }
+        if (address is >= 0xE018 and <= 0xE01B) { SetVblankInterruptEnabled((address & 2) != 0); return 0; }
+        if (IsProcessorBoardControlPulse(address)) { Mmu.ControlPulse(address & 0x00FF_FFFE); return 0; }
         if (address == 0xE800) return VideoLatch;
-        if (address == 0xF800) return _vblankStatusCycles > 0 && _vblankMask ? (byte)0x04 : (byte)0;
-        if (address < _ram.Length) return _ram[address];
+        if (address is 0xF800 or 0xF801) return (address & 1) != 0 ? StatusRegister : (byte)0;
+        if (address is 0xF000 or 0xF001) return 0; // The parity error address latch: no error detection, no address.
         return 0xFF;
     }
 
@@ -237,22 +237,45 @@ public sealed class AppleLisaBus : IM68kBus
             }
             return;
         }
-        if (IsMmuControlPulse(address)) { Mmu.ControlPulse(address & 0x00FF_FFFE); return; }
-        if (address == 0xE018) { _vblankMask = false; return; }
-        if (address == 0xE01A) { _vblankMask = true; return; }
+        if (address is >= 0xE018 and <= 0xE01B) { SetVblankInterruptEnabled((address & 2) != 0); return; }
+        if (IsProcessorBoardControlPulse(address)) { Mmu.ControlPulse(address & 0x00FF_FFFE); return; }
         if (address == 0xE800) { VideoLatch = value; return; }
-        if (address < _ram.Length) _ram[address] = value;
     }
 
     /// <summary>
-    /// $E008-$E013 and $E01C-$E01F: the MMU context, SETUP and hard-error set/clear pairs. The ROM drives them from both
-    /// directions (TST.B reads as well as writes), so the pulse happens for either and the value read back is zero.
+    /// $E000-$E017 and $E01C-$E01F: the processor-board control block ("Processor Board Control", Hardware Manual Sep
+    /// 1982, Figure 2-17) - the memory diagnostics, the SEG1/SEG2 context bits, SETUP and the soft/hard error detects.
+    /// Each one is a set or reset pulse rather than a register, it acts on a read as well as a write (the ROM drives
+    /// them with <c>TST.B</c> and <c>CLR.B</c>) and it reads back as zero. $E018/$E01A are the vertical-retrace pair
+    /// and are decoded separately because they change bus state.
     /// </summary>
-    private static bool IsMmuControlPulse(uint address) => address is (>= 0xE008 and <= 0xE013) or (>= 0xE01C and <= 0xE01F);
+    private static bool IsProcessorBoardControlPulse(uint address) => address is (>= 0xE000 and <= 0xE017) or (>= 0xE01C and <= 0xE01F);
 
-    private bool TryReadMmuRegister(uint address, M68kFunctionCode fc, out ushort value)
+    /// <summary>
+    /// $E018/$E01A reset and set the vertical-retrace interrupt enable. The 1981 Reference Manual is explicit ("A write
+    /// to the address $00E01A in I/O space enables the interrupt and a write to $00E018 disables the interrupt"), which
+    /// is what MAME's VTMSK pair does as well (its $E018 handler sets the mask). Like the rest of the block it acts on
+    /// a read too - the ROM's video test drives both with <c>TST.B</c> - and reads back as zero. Disabling does not
+    /// acknowledge a pending interrupt (<see cref="AcknowledgeInterrupt"/>).
+    /// </summary>
+    private void SetVblankInterruptEnabled(bool enabled) => _vblankMask = enabled;
+
+    /// <summary>
+    /// The system status register as the CPU reads it at $F801 (bits 15-8 sit at $F800 and are unused). Bits 0, 1 and 3
+    /// are active low - "A soft error has occurred (bit=0)", "A hard error has occurred (bit=0)", "A bus timeout has
+    /// occurred (bit=0)" (Hardware Reference Manual Jul 1981, "The Status Register"); the boot ROM's NMI handler agrees
+    /// when it does <c>BTST #1,STATREG</c> and skips the parity-error path when the bit is set. Nothing here latches a
+    /// memory error or times out a bus cycle, so an idle machine reads $0F. Bit 2 goes low for the retrace window
+    /// ("the video circuit continues to set this bit for two scan lines after the start of the retrace, about 90 uS")
+    /// while the retrace interrupt is enabled; the ROM's video test at $FE0BB8 waits for exactly that low and then
+    /// checks the bit is high again once VTIR has been disabled. Bits 4-7 (video bit, horizontal sync, the serial-number
+    /// bits) are not modelled and read as zero.
+    /// </summary>
+    private byte StatusRegister => (byte)(0x0B | (_vblankStatusCycles > 0 && _vblankMask ? 0x00 : 0x04));
+
+    private bool TryReadMmuRegister(uint address, out ushort value)
     {
-        int context = ContextFor(fc);
+        int context = Mmu.Context;
         int segment = (int)(address >> 17) & 0x7F;
         uint selector = address & 0x3FFF;
         if ((address & 0xC000) == 0x8000 && selector is 0 or 8)
@@ -265,20 +288,14 @@ public sealed class AppleLisaBus : IM68kBus
         return false;
     }
 
-    private void WriteMmuRegister(uint address, M68kFunctionCode fc, ushort value)
+    private void WriteMmuRegister(uint address, ushort value)
     {
-        int context = ContextFor(fc);
+        int context = Mmu.Context;
         int segment = (int)(address >> 17) & 0x7F;
         uint selector = address & 0x3FFF;
         LisaSegment current = Mmu.GetSegment(context, segment);
         Mmu.SetSegment(context, segment, selector == 8 ? value : current.Sor, selector == 0 ? value : current.Slr);
     }
 
-    private static int ContextFor(M68kFunctionCode fc) => fc switch
-    {
-        M68kFunctionCode.UserProgram => 1,
-        M68kFunctionCode.UserData => 2,
-        _ => 0
-    };
     private void BusError() => _busError = true;
 }

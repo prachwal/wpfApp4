@@ -33,10 +33,11 @@ public sealed partial class Cpu68000
         var address = DecodeEffectiveAddress(mode, register, size);
         M68kFunctionCode? functionCode = mode == 7 && register is 2 or 3 ? CurrentProgramFunctionCode : null;
         uint value = size switch { 1 => ReadByte(address, functionCode), 2 => ReadWord(address, functionCode), 4 => mode == 4 ? ReadLongPreDecrement(address) : ReadLong(address, functionCode), _ => 0 };
-        if (_exceptionCycles != exceptionCyclesAtEntry && mode == 3 && size == 4)
+        // A7 is left alone: the group-0 frame the fault just pushed lives at the supervisor A7, and the user A7 was
+        // already banked into USP, so writing A7 here would replace the stack pointer the handler has to return through.
+        if (_exceptionCycles != exceptionCyclesAtEntry && mode == 3 && size == 4 && register != 7)
         {
             _dataAddress[8 + register] = oldAddressRegister;
-            if (register == 7) SyncStackPointer();
         }
         return value;
     }
@@ -59,15 +60,16 @@ public sealed partial class Cpu68000
             case 4 when mode == 4: WriteLongPreDecrement(address, value); break;
             case 4: WriteLong(address, value); break;
         }
-        if (_exceptionCycles != exceptionCyclesAtEntry && mode == 3 && (size == 4 || _moveDestinationWrite && size == 2))
+        if (_exceptionCycles != exceptionCyclesAtEntry && mode == 3 && (size == 4 || _moveDestinationWrite && size == 2) && register != 7)
         {
             _dataAddress[8 + register] = oldAddressRegister;
-            if (register == 7) SyncStackPointer();
         }
-        else if (_exceptionCycles != exceptionCyclesAtEntry && mode == 4 && _moveDestinationWrite && size == 4)
+        else if (_exceptionCycles != exceptionCyclesAtEntry && mode == 4 && _moveDestinationWrite && size == 4 && register != 7)
         {
+            // A7 is never rolled back on a fault: the exception frame was pushed through the supervisor A7 (the user A7
+            // is already in USP), so restoring it here would hand the handler a stack pointer that still points into the
+            // page that just faulted - the Lisa OS grows a stack exactly this way and would double fault.
             _dataAddress[8 + register] = oldAddressRegister;
-            if (register == 7) SyncStackPointer();
         }
     }
 

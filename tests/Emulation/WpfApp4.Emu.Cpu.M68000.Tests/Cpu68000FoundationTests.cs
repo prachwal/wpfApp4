@@ -112,6 +112,40 @@ public sealed class Cpu68000FoundationTests
         Assert.Equal((byte)0x02, bus.Memory[0x0FF3]); // write cycle, User Program FC
     }
 
+    /// <summary>
+    /// A faulted push in user mode leaves A7 on the group-0 frame: the frame was written through the supervisor A7, so
+    /// rolling the pre-decrement back (as the core does for the other address registers, so that a retry re-reads the
+    /// same address) would hand the handler a stack pointer that still points at the page that just faulted. The user
+    /// stack pointer keeps the hardware value, which is already incremented or decremented for the failed cycle.
+    /// </summary>
+    [Fact]
+    public void FaultedUserPushLeavesSupervisorA7OnTheFrame()
+    {
+        var bus = new FaultBus();
+        bus.WriteLong(0, 0x0000_1000); // initial SSP
+        bus.WriteLong(4, 0x0000_0200); // reset PC
+        bus.WriteLong(8, 0x0000_0300); // bus-error vector
+        bus.WriteWord(0x200, 0x207C); bus.WriteWord(0x202, 0x0000); bus.WriteWord(0x204, 0x8004); // MOVE.L #$00008004,A0
+        bus.WriteWord(0x206, 0x4E60);                                                          // MOVE.L A0,USP
+        bus.WriteWord(0x208, 0x46FC); bus.WriteWord(0x20A, 0x0000);                             // MOVE #$0000,SR
+        bus.WriteWord(0x20C, 0x2F3C); bus.WriteWord(0x20E, 0x1111); bus.WriteWord(0x210, 0x1111); // MOVE.L #$11111111,-(A7)
+        var cpu = new Cpu68000(bus);
+
+        for (var step = 0; step < 3; step++) Assert.True(cpu.Step().Cycles > 0);
+        Assert.Equal(0x8004L, cpu.GetRegister("USP"));
+        bus.FaultNextAccess = true;
+        _ = cpu.Step();
+
+        Assert.Equal(0x300u, cpu.ProgramCounter);
+        Assert.Equal(0x0FF2L, cpu.GetRegister("SSP"));
+        Assert.Equal(0x0FF2L, cpu.GetRegister("SP"));
+        Assert.Equal(0x8000L, cpu.GetRegister("USP"));
+        Assert.Equal(0x2F21, (bus.Memory[0x0FF2] << 8) | bus.Memory[0x0FF3]); // write cycle, user data FC
+        Assert.Equal(0x0000_8002u, ReadLong(bus.Memory, 0x0FF4)); // a long store writes its low word first
+        Assert.Equal(0x2F3C, (bus.Memory[0x0FF8] << 8) | bus.Memory[0x0FF9]);
+        Assert.Equal(0x0000, (bus.Memory[0x0FFA] << 8) | bus.Memory[0x0FFB]); // the interrupted user SR
+    }
+
     [Fact]
     public void MaskedInterruptWaitsThenAcknowledgesVectorAndWakesStop()
     {

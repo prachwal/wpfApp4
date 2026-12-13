@@ -6,8 +6,8 @@ namespace WpfApp4.Emu.ChipDemos.Demos;
 
 /// <summary>
 /// Segmentowe MMU Apple Lisy na prawdziwej klasie <see cref="LisaMmu"/>: cztery konteksty po 128 segmentów po 128 KiB. Segment ma dwa rejestry: SOR (początek w pamięci
-/// fizycznej w blokach po 512 B, 12 bitów) i SLR (bity 11–8 to typ, bity 7–0 to limit). Kontekst wybiera kod funkcji procesora: nadzorca zawsze 0, program i dane
-/// użytkownika dwa osobne rejestry kontekstu, a w trybie SETUP wszystko idzie przez kontekst 0.
+/// fizycznej w blokach po 512 B, 12 bitów) i SLR (bity 11–8 to typ, bity 7–0 to limit). Bieżący kontekst to dwubitowy numer z przerzutników SEG1 i SEG2: nadzorca zawsze
+/// używa kontekstu 0, a program i dane użytkownika tego samego kontekstu (SEG2, SEG1); w trybie SETUP wszystko idzie przez kontekst 0.
 /// </summary>
 public sealed class LisaMmuDemo : ChipDemo
 {
@@ -26,7 +26,7 @@ public sealed class LisaMmuDemo : ChipDemo
     public override string Chip => "Lisa MMU";
     public override string Group => "Apple Lisa";
     public override string Title => "Apple Lisa — MMU: segmenty, konteksty i prawa dostępu";
-    public override string Description => "Segmentowa jednostka zarządzania pamięcią Lisy: 4 konteksty po 128 segmentów po 128 KiB. SOR wskazuje początek segmentu w pamięci fizycznej (bloki 512 B), SLR niesie typ w bitach 11–8 (odczyt/zapis, stos, I/O, przestrzeń specjalna, błąd szyny) i limit długości w bitach 7–0. Kontekst wybiera kod funkcji procesora i rejestry kontekstu; w trybie SETUP wszystko idzie przez kontekst 0. MMU tłumaczy każdy adres, a przestrzeń specjalną (ROM i rejestry SOR/SLR) wybiera segment typu 15.";
+    public override string Description => "Segmentowa jednostka zarządzania pamięcią Lisy: 4 konteksty po 128 segmentów po 128 KiB. SOR wskazuje początek segmentu w pamięci fizycznej (bloki 512 B), SLR niesie typ w bitach 11–8 (odczyt/zapis, stos, I/O, przestrzeń specjalna, błąd szyny) i limit długości w bitach 7–0. Bieżący kontekst to dwubitowy numer (SEG2, SEG1): nadzorca zawsze używa kontekstu 0, a oba dostępy użytkownika tego samego kontekstu; w trybie SETUP wszystko idzie przez kontekst 0. MMU tłumaczy każdy adres, a przestrzeń specjalną (ROM i rejestry SOR/SLR) wybiera segment typu 15.";
     public override long ClockHz => AppleLisaProfile.CpuClockHz;
     public override DemoCapabilities Capabilities => DemoCapabilities.Registers | DemoCapabilities.Events;
 
@@ -39,8 +39,8 @@ public sealed class LisaMmuDemo : ChipDemo
         new("limit", "Limit (SLR bity 7–0)", DemoParameterKind.Number, 0, 0, 255),
         new("setseg", "Zapisz SOR i SLR segmentu", DemoParameterKind.Action, 0),
         new("setup", "Tryb SETUP (zawsze kontekst 0)", DemoParameterKind.Toggle, 0),
-        new("seg1", "Kontekst programu użytkownika", DemoParameterKind.Number, 0, 0, 3),
-        new("seg2", "Kontekst danych użytkownika", DemoParameterKind.Number, 0, 0, 3),
+        new("seg1", "Przerzutnik SEG1 (bit 0 kontekstu)", DemoParameterKind.Number, 0, 0, 1),
+        new("seg2", "Przerzutnik SEG2 (bit 1 kontekstu)", DemoParameterKind.Number, 0, 0, 1),
         new("function", "Kod funkcji procesora", DemoParameterKind.Choice, 3, 0, 3, Choices: FunctionNames.Select(static (n, i) => new DemoChoice(i, n)).ToArray()),
         new("write", "Zapis (zamiast odczytu)", DemoParameterKind.Toggle, 0),
         new("address", "Adres logiczny (24 bity)", DemoParameterKind.Number, 0x24000, 0, 0xFFFFFF),
@@ -55,7 +55,7 @@ public sealed class LisaMmuDemo : ChipDemo
             ParameterKeys: ["type", "write", "address", "translate"]),
         new("limits", "Limit segmentu i stos", "Segment zwykły mieści (256 − limit) × 512 bajtów od początku; segment stosu rośnie w dół, więc ważne są przesunięcia od (255 − limit) × 512 do końca segmentu.",
             ParameterKeys: ["type", "limit", "address", "translate"]),
-        new("contexts", "Konteksty i SETUP", "Nadzorca zawsze używa kontekstu 0, program i dane użytkownika kontekstów z rejestrów seg1 i seg2 (po 2 bity); w trybie SETUP wszystkie kody funkcji idą przez kontekst 0.",
+        new("contexts", "Konteksty i SETUP", "Nadzorca zawsze używa kontekstu 0, a program i dane użytkownika tego samego, dwubitowego kontekstu z przerzutników SEG1 (bit 0) i SEG2 (bit 1); w trybie SETUP wszystkie kody funkcji idą przez kontekst 0.",
             ParameterKeys: ["setup", "seg1", "seg2", "function", "address", "translate"]),
     ];
 
@@ -84,11 +84,11 @@ public sealed class LisaMmuDemo : ChipDemo
                 break;
             case "seg1":
                 _mmu.SetSegment1Context((byte)(int)value);
-                Record("SEG1", $"program użytkownika → kontekst {_mmu.Segment1Context}");
+                Record("SEG1", $"bit 0 kontekstu = {_mmu.Segment1Context}, kontekst {_mmu.Context}");
                 break;
             case "seg2":
                 _mmu.SetSegment2Context((byte)(int)value);
-                Record("SEG2", $"dane użytkownika → kontekst {_mmu.Segment2Context}");
+                Record("SEG2", $"bit 1 kontekstu = {_mmu.Segment2Context}, kontekst {_mmu.Context}");
                 break;
             case "setseg" when value != 0:
                 var context = (int)values["context"];
@@ -120,8 +120,8 @@ public sealed class LisaMmuDemo : ChipDemo
         [
             new("SOR", 0x00, (byte)(segment.Sor & 0xFF), $"0x{segment.Sor:X4}"),
             new("SLR", 0x02, (byte)(segment.Slr & 0xFF), $"0x{segment.Slr:X4}"),
-            new("SEG1", 0x08, _mmu.Segment1Context, $"program użytkownika → kontekst {_mmu.Segment1Context}"),
-            new("SEG2", 0x0C, _mmu.Segment2Context, $"dane użytkownika → kontekst {_mmu.Segment2Context}"),
+            new("SEG1", 0x08, _mmu.Segment1Context, $"bit 0 → kontekst {_mmu.Context}"),
+            new("SEG2", 0x0C, _mmu.Segment2Context, $"bit 1 → kontekst {_mmu.Context}"),
             new("SETUP", 0x10, (byte)(_mmu.Setup ? 1 : 0), _mmu.Setup ? "włączony" : "wyłączony"),
             new("WYNIK", 0x20, 0, _lastResult),
         ];
@@ -148,8 +148,14 @@ public sealed class LisaMmuDemo : ChipDemo
     {
         var mmu = new LisaMmu();
         mmu.SetSetup(false);
-        mmu.SetSegment1Context((byte)context);
+        SelectContext(mmu, context);
         return mmu;
+    }
+
+    private static void SelectContext(LisaMmu mmu, int context)
+    {
+        mmu.SetSegment1Context((byte)(context & 1));
+        mmu.SetSegment2Context((byte)(context >> 1));
     }
 
     private static IEnumerable<DemoCheck> SegmentChecks()
@@ -179,7 +185,7 @@ public sealed class LisaMmuDemo : ChipDemo
         var seen = new List<uint>();
         for (var c = 0; c < 4; c++)
         {
-            contexts.SetSegment1Context((byte)c);
+            SelectContext(contexts, c);
             seen.Add(contexts.Translate(Logical(9, 0x4000), M68kFunctionCode.UserProgram, write: false).PhysicalAddress);
         }
         yield return DemoCheck.True("4 konteksty mają osobne tablice segmentów", seen.SequenceEqual([0x20000u + 0x4000, 0x40000u + 0x4000, 0x60000u + 0x4000, 0x80000u + 0x4000]),
@@ -240,21 +246,32 @@ public sealed class LisaMmuDemo : ChipDemo
         var mmu = new LisaMmu();
         mmu.SetSetup(false);
         for (var c = 0; c < 4; c++) mmu.SetSegment(c, 7, (ushort)((c + 1) * 0x100), Slr(7, 0));
-        mmu.SetSegment1Context(1);
-        mmu.SetSegment2Context(2);
         uint Physical(M68kFunctionCode fc) => mmu.Translate(Logical(7, 0x4000), fc, false).PhysicalAddress;
 
-        yield return DemoCheck.True("Nadzorca (dane i program) używa kontekstu 0", Physical(M68kFunctionCode.SupervisorData) == 0x24000 && Physical(M68kFunctionCode.SupervisorProgram) == 0x24000,
+        SelectContext(mmu, 3);
+        yield return DemoCheck.True("Nadzorca (dane i program) używa kontekstu 0 mimo ustawionego kontekstu 3",
+            Physical(M68kFunctionCode.SupervisorData) == 0x24000 && Physical(M68kFunctionCode.SupervisorProgram) == 0x24000,
             "0x024000 w obu", $"{Physical(M68kFunctionCode.SupervisorData):X6}, {Physical(M68kFunctionCode.SupervisorProgram):X6}");
-        yield return DemoCheck.True("Program użytkownika używa kontekstu SEG1, dane użytkownika kontekstu SEG2", Physical(M68kFunctionCode.UserProgram) == 0x44000 && Physical(M68kFunctionCode.UserData) == 0x64000,
-            "SEG1 = 1 → 0x044000, SEG2 = 2 → 0x064000", $"{Physical(M68kFunctionCode.UserProgram):X6}, {Physical(M68kFunctionCode.UserData):X6}");
+        yield return DemoCheck.True("Program i dane użytkownika używają tego samego kontekstu (SEG2, SEG1) = 3",
+            Physical(M68kFunctionCode.UserProgram) == 0x84000 && Physical(M68kFunctionCode.UserData) == 0x84000,
+            "0x084000 w obu", $"{Physical(M68kFunctionCode.UserProgram):X6}, {Physical(M68kFunctionCode.UserData):X6}");
+
+        SelectContext(mmu, 1);
+        yield return DemoCheck.True("SEG1 = 1 i SEG2 = 0 to kontekst 1", Physical(M68kFunctionCode.UserData) == 0x44000,
+            "0x044000", $"{Physical(M68kFunctionCode.UserData):X6}");
+        SelectContext(mmu, 2);
+        yield return DemoCheck.True("SEG1 = 0 i SEG2 = 1 to kontekst 2", Physical(M68kFunctionCode.UserData) == 0x64000,
+            "0x064000", $"{Physical(M68kFunctionCode.UserData):X6}");
 
         mmu.SetSetup(true);
-        yield return DemoCheck.True("Tryb SETUP: wszystkie kody funkcji idą przez kontekst 0", Physical(M68kFunctionCode.UserProgram) == 0x24000 && Physical(M68kFunctionCode.UserData) == 0x24000,
+        yield return DemoCheck.True("Tryb SETUP: wszystkie kody funkcji idą przez kontekst 0",
+            Physical(M68kFunctionCode.UserProgram) == 0x24000 && Physical(M68kFunctionCode.UserData) == 0x24000,
             "0x024000 dla użytkownika", $"{Physical(M68kFunctionCode.UserProgram):X6}, {Physical(M68kFunctionCode.UserData):X6}");
 
         mmu.SetSegment1Context(7);
         mmu.SetSegment2Context(0xFD);
-        yield return DemoCheck.True("Rejestry kontekstu mają 2 bity (7 → 3, 0xFD → 1)", mmu.Segment1Context == 3 && mmu.Segment2Context == 1, "3 i 1", $"{mmu.Segment1Context.ToString(CultureInfo.InvariantCulture)} i {mmu.Segment2Context.ToString(CultureInfo.InvariantCulture)}");
+        yield return DemoCheck.True("Każdy przerzutnik ma jeden bit (7 → 1, 0xFD → 1), więc kontekst to 3",
+            mmu.Segment1Context == 1 && mmu.Segment2Context == 1 && mmu.Context == 3, "3",
+            $"{mmu.Segment1Context.ToString(CultureInfo.InvariantCulture)} i {mmu.Segment2Context.ToString(CultureInfo.InvariantCulture)}, kontekst {mmu.Context}");
     }
 }

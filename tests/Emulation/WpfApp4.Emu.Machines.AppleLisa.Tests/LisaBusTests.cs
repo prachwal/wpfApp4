@@ -68,12 +68,12 @@ public sealed class LisaBusTests
     {
         AppleLisaBus bus = new(new byte[0x4000], 512 * 1024);
 
-        bus.WriteByte(0x00FC_E01A, 0, M68kFunctionCode.SupervisorData); // Physical $E01A: enable the vertical retrace mask.
+        bus.WriteByte(0x00FC_E01A, 0, M68kFunctionCode.SupervisorData); // Physical $E01A: enable the vertical retrace interrupt.
         Assert.False(bus.ConsumeBusError());
         Assert.True(bus.VblankMasked);
 
         bus.RaiseVblank();
-        Assert.Equal((byte)0x04, bus.ReadByte(0x00FC_F800, M68kFunctionCode.SupervisorData)); // Physical $F800: retrace status, bit 2.
+        Assert.Equal((byte)0x0B, bus.ReadByte(0x00FC_F801, M68kFunctionCode.SupervisorData)); // Physical $F801: bit 2 low in the retrace window.
         Assert.False(bus.ConsumeBusError());
 
         bus.WriteByte(0x00FC_DD85, 0x01, M68kFunctionCode.SupervisorData); // DDRB: PB0 drives the COPS reset line.
@@ -111,6 +111,68 @@ public sealed class LisaBusTests
         Assert.True(special.Valid);
         Assert.Equal(LisaSpace.Special, special.Space);
         Assert.Equal((byte)0x30, bus.ReadByte(0x00FE_00F6, M68kFunctionCode.SupervisorData)); // Still the ROM image.
+        Assert.False(bus.ConsumeBusError());
+    }
+
+    /// <summary>
+    /// The I/O space used to fall through to the physical RAM for any address below its end, so an undecoded register
+    /// silently read and overwrote the first 512 KiB of RAM ($FCE020 is RAM byte $E020, $FCFF00 is $FF00). No device
+    /// answers there, so a read returns $FF and a write is dropped; the RAM keeps its contents either way.
+    /// </summary>
+    [Fact]
+    public void UndecodedIoAccessNeitherReadsNorOverwritesPhysicalRam()
+    {
+        AppleLisaBus bus = new(new byte[0x4000], 512 * 1024);
+        bus.Ram[0x00E020] = 0x11;
+        bus.Ram[0x00FF00] = 0x22;
+
+        bus.WriteByte(0x00FC_E020, 0x99, M68kFunctionCode.SupervisorData);
+        bus.WriteByte(0x00FC_FF00, 0x99, M68kFunctionCode.SupervisorData);
+
+        Assert.Equal((byte)0x11, bus.Ram[0x00E020]);
+        Assert.Equal((byte)0x22, bus.Ram[0x00FF00]);
+        Assert.Equal((byte)0xFF, bus.ReadByte(0x00FC_E020, M68kFunctionCode.SupervisorData));
+        Assert.Equal((byte)0xFF, bus.ReadByte(0x00FC_FF00, M68kFunctionCode.SupervisorData));
+        Assert.False(bus.ConsumeBusError());
+    }
+
+    /// <summary>
+    /// $F800/$F801 is the system status register: the 68000 reads the documented bits from the byte at $F801 (the ROM
+    /// uses <c>STATREG = $00FCF801</c>) and bits 0, 1 and 3 are active low, so an idle machine reads $0F - no soft error,
+    /// no hard error, no retrace pending, no bus timeout. The ROM's NMI handler relies on that polarity when it does
+    /// <c>BTST #1,STATREG</c> and skips the parity-error path when the bit is set.
+    /// </summary>
+    [Fact]
+    public void StatusRegisterReportsActiveLowErrorBitsAtTheOddByte()
+    {
+        AppleLisaBus bus = new(new byte[0x4000], 512 * 1024);
+
+        Assert.Equal((byte)0x00, bus.ReadByte(0x00FC_F800, M68kFunctionCode.SupervisorData));
+        Assert.Equal((byte)0x0F, bus.ReadByte(0x00FC_F801, M68kFunctionCode.SupervisorData));
+        Assert.Equal(0x000F, bus.ReadWordBigEndian(0x00FC_F800, M68kFunctionCode.SupervisorData)); // bits 15-8 unused
+
+        bus.WriteByte(0x00FC_E01A, 0, M68kFunctionCode.SupervisorData); // enable the retrace interrupt
+        bus.RaiseVblank();
+        Assert.Equal((byte)0x0B, bus.ReadByte(0x00FC_F801, M68kFunctionCode.SupervisorData)); // bit 2 low for ~90 us
+        bus.AdvanceVblankStatus(458);
+        Assert.Equal((byte)0x0F, bus.ReadByte(0x00FC_F801, M68kFunctionCode.SupervisorData));
+        Assert.True(bus.VblankPending);
+    }
+
+    /// <summary>
+    /// The retrace enable pair acts on a read as well, which is how the ROM's video test drives it: <c>TST (A3)</c> for
+    /// $FCE018 (disable) and <c>TST (A4)</c> for $FCE01A (enable) at $FE0BBC-$FE0BE0.
+    /// </summary>
+    [Fact]
+    public void RetraceEnableRegistersActOnReadsToo()
+    {
+        AppleLisaBus bus = new(new byte[0x4000], 512 * 1024);
+        Assert.False(bus.VblankMasked);
+
+        Assert.Equal(0, bus.ReadByte(0x00FC_E01A, M68kFunctionCode.SupervisorData));
+        Assert.True(bus.VblankMasked);
+        Assert.Equal(0, bus.ReadByte(0x00FC_E018, M68kFunctionCode.SupervisorData));
+        Assert.False(bus.VblankMasked);
         Assert.False(bus.ConsumeBusError());
     }
 
