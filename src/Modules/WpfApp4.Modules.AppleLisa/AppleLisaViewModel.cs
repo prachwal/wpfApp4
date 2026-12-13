@@ -1,3 +1,6 @@
+using System.IO;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.Win32;
 using WpfApp4.Behaviors;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Modules.AppleLisa.Services;
@@ -7,12 +10,13 @@ using WpfApp4.ViewModels;
 namespace WpfApp4.Modules.AppleLisa;
 
 public sealed partial class AppleLisaViewModel : RasterMachineViewModel, IEmulatorSerialHost,
-    IEmulatorPointerInput, IEmulatorPointerPosition, IHostMouseSink
+    IEmulatorPointerInput, IEmulatorPointerPosition, IHostMouseSink, IEmulatorDiskDrives
 {
     private readonly AppleLisaEmulatorSession _session;
     private bool _leftButton;
     private double _hostX, _hostY; // the host pointer in guest pixels, kept from the entry point and the motion since
     private bool _hostSynced;      // false after a relative move elsewhere (MCP set_mouse): the ROM cursor is read back first
+    private string? _attemptedDiskPath; // the file the user last tried, so "in use" can name it
     public SerialPortViewModel Serial { get; }
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
     public AppleLisaViewModel(AppleLisaEmulatorSession session, IUserSettingsService settings, ILocalizationService localization,
@@ -67,5 +71,69 @@ public sealed partial class AppleLisaViewModel : RasterMachineViewModel, IEmulat
     public bool SetLightPen(int x, int y, bool pressed) => false;
     public EmulatorPointerPosition GetPointerPosition() => _session.GetPointerPosition();
     public bool MovePointerTo(int x, int y, bool leftButton) { _leftButton = leftButton; return IsPoweredOn && _session.MovePointerTo(x, y, leftButton); }
+
+    /// <summary>The one Sony 400K drive: the file in it, its unsaved writes and why the last insert, save or eject failed.</summary>
+    public bool IsDiskInserted => _session.MountedDiskPath is not null;
+    public bool IsDiskUnsaved => _session.DiskDrives[0].UnsavedChanges;
+    public string DiskName => _session.MountedDiskPath is { } path
+        ? Path.GetFileName(path) + (_session.DiskDrives[0].UnsavedChanges ? Loc.GetString("AppleLisa_Unsaved") : string.Empty)
+        : Loc.GetString("AppleLisa_NoDisk");
+    public IReadOnlyList<EmulatorDiskDriveStatus> DiskDrives => _session.DiskDrives;
+    public string? MediaError => _session.LastError == MediaInUseException.MessageKey && _attemptedDiskPath is { } path
+        ? MediaInUseException.Describe(_session.LastError, path, Loc)
+        : _session.LastError;
+    public override EmulatorRuntimeStatus GetStatus() => base.GetStatus() with { MountedDiskPath = _session.MountedDiskPath };
+    public override bool InsertDisk(string filePath, int driveIndex = 0)
+    {
+        _attemptedDiskPath = filePath;
+        bool result = _session.InsertDisk(filePath, driveIndex);
+        NotifyDisk();
+        return result;
+    }
+    public override bool EjectDisk(int driveIndex = 0)
+    {
+        _attemptedDiskPath = null;
+        bool result = _session.EjectDisk(driveIndex);
+        NotifyDisk();
+        return result;
+    }
+
+    public bool SaveDisk(int driveIndex = 0)
+    {
+        bool result = _session.SaveDisk(driveIndex);
+        NotifyDisk();
+        return result;
+    }
+
+    /// <summary>The disk's unsaved writes change while the guest runs, so the panel is refreshed with the machine.</summary>
+    protected override void OnMachineTick() => NotifyDisk();
+
+    // The disk panel binds every one of these, so each is raised, not only the one an operation changed.
+    private void NotifyDisk()
+    {
+        OnPropertyChanged(nameof(IsDiskInserted)); OnPropertyChanged(nameof(IsDiskUnsaved)); OnPropertyChanged(nameof(DiskName));
+        OnPropertyChanged(nameof(DiskDrives)); OnPropertyChanged(nameof(MediaError));
+    }
+
+    [RelayCommand]
+    private void SaveDiskToFile() => SaveDisk(0);
+
+    [RelayCommand]
+    private void InsertDisk() => BrowseAndInsert();
+
+    [RelayCommand]
+    private void EjectDisk() => EjectDisk(0);
+
+    private void BrowseAndInsert()
+    {
+        OpenFileDialog dialog = new()
+        {
+            Title = Loc.GetString("AppleLisa_DiskBrowseTitle"),
+            Filter = Loc.GetString("AppleLisa_DiskFilter"),
+            CheckFileExists = true
+        };
+        if (FileDialogs.Show(dialog)) InsertDisk(dialog.FileName, 0);
+    }
+
     protected override void OnDisposing() { Serial.Dispose(); base.OnDisposing(); }
 }

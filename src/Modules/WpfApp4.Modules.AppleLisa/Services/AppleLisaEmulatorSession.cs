@@ -1,5 +1,7 @@
 using System.IO;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Chips;
 using WpfApp4.Emu.Abstractions.Debugging;
@@ -12,31 +14,47 @@ namespace WpfApp4.Modules.AppleLisa.Services;
 public sealed record AppleLisaSaveState(int Version, string ProfileId, long TotalCycles, AppleLisaMachineSnapshot Machine);
 
 /// <summary>Scoped Apple Lisa session. Without a local boot ROM frame stepping remains disabled.</summary>
-public sealed class AppleLisaEmulatorSession : IRasterMachineSession, IDisposable
+public sealed partial class AppleLisaEmulatorSession : IRasterMachineSession, IMediaHolder, IEmulatorDiskDrives, IDisposable
 {
     /// <summary>
     /// Version 2 masks the two MMU latch values of an older state (see <see cref="Migrate"/>): before the user context became
-    /// one number in two flip-flops, the file held a whole context number per latch, which can be 2 or 3.
+    /// one number in two flip-flops, the file held a whole context number per latch, which can be 2 or 3. Version 3 adds the
+    /// floppy controller's own state to the bus snapshot; an older file simply has no such member, which reads as null and
+    /// leaves the controller as the machine found it.
     /// </summary>
-    private const int SaveStateVersion = 2;
+    private const int SaveStateVersion = 3;
     private const int OldestSupportedSaveStateVersion = 1;
     private const int MaxStateBytes = 32 * 1024 * 1024;
+    /// <summary>A Disk Copy 4.2 400K image with its tag area is about 410 KB.</summary>
+    private const long MaxDiskFileBytes = 1_000_000;
+    /// <summary>The one Sony 400K drive; any other index is refused.</summary>
+    public const int DriveCount = 1;
+    private const string DiskSlot = "disk-0";
     private readonly Lock _sync = new();
     private readonly HashSet<uint> _breakpoints = [];
     private readonly Func<string, string?> _findRom;
     private readonly ILocalizationService _localization;
+    private readonly ILogger _logger;
     private readonly SccSerialPort _serialPort = new();
     private AppleLisaProfile _profile;
     private AppleLisaMachine _machine;
     private bool _hasRom;
     private long _frameVersion;
     private readonly LisaPointerServo _pointerServo = new();
+    /// <summary>What the file in the drive is: its image, host path, whether it may be written back and the version the file had when it was read.</summary>
+    private LisaDiskImage? _disk;
+    private string? _diskPath;
+    private bool _diskWritable;
+    private MediaFileVersion? _diskVersion;
 
-    public AppleLisaEmulatorSession(ILocalizationService localization) : this(localization, FindLocalRom) { }
-    internal AppleLisaEmulatorSession(ILocalizationService localization, Func<string, string?> findRom)
+    public AppleLisaEmulatorSession(ILocalizationService localization, ILogger<AppleLisaEmulatorSession>? logger = null)
+        : this(localization, FindLocalRom, logger) { }
+    internal AppleLisaEmulatorSession(ILocalizationService localization, Func<string, string?> findRom, ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(localization); ArgumentNullException.ThrowIfNull(findRom);
+        _logger = logger ?? NullLogger.Instance;
         _localization = localization; _findRom = findRom; _profile = AppleLisaProfile.All[0]; _machine = CreateMachine(_profile, out _hasRom);
+        MediaLocks.Register(this);
         Profiles = [.. AppleLisaProfile.All.Select(profile => new EmulatorProfileInfo(profile.Id, localization.GetString(profile.DisplayNameKey)))];
     }
     /// <summary>The cable of serial port A (SCC channel A) to the shared panel.</summary>
@@ -48,7 +66,11 @@ public sealed class AppleLisaEmulatorSession : IRasterMachineSession, IDisposabl
     public int ClockHz => AppleLisaProfile.CpuClockHz;
     public string CpuArchitecture => "Motorola 68000 + Lisa MMU";
     public uint MaximumDebugAddress => AppleLisaBus.AddressMask;
-    public void Dispose() { lock (_sync) ResetSerialTransportUnsafe(); _serialPort.Dispose(); }
+    public void Dispose()
+    {
+        lock (MediaLocks.Sync) lock (_sync) { WriteBackOrBeside(); MediaLocks.Unregister(this); ResetSerialTransportUnsafe(); }
+        _serialPort.Dispose();
+    }
     public long TotalCycles { get; private set; }
     public bool BreakpointHit { get; private set; }
     public bool HasRom => _hasRom;
@@ -279,7 +301,9 @@ public sealed class AppleLisaEmulatorSession : IRasterMachineSession, IDisposabl
     private AppleLisaMachine CreateMachine(AppleLisaProfile profile, out bool hasRom)
     {
         byte[] rom = ReadRom(profile.RomFileName, out hasRom) ?? new byte[0x4000];
-        return AppleLisaMachine.Create(profile, rom);
+        AppleLisaMachine machine = AppleLisaMachine.Create(profile, rom);
+        if (_disk is not null) _ = machine.Bus.Floppy.Insert(_disk); // the medium stays in the drive across a profile change, a power cycle and a state load
+        return machine;
     }
     private byte[]? ReadRom(string fileName, out bool available)
     {
@@ -300,4 +324,128 @@ public sealed class AppleLisaEmulatorSession : IRasterMachineSession, IDisposabl
         }
         return null;
     }
+
+    /// <summary>The file of the 400K image in the drive, or null. A file without the read-only attribute is claimed for writing (one drive in all machines); a read-only file may be shared and its disk is write protected.</summary>
+    public string? MountedDiskPath { get { lock (_sync) return _diskPath; } }
+    public string? LastError { get; private set; }
+    public IReadOnlyList<MediaUse> MediaInUse
+    {
+        get
+        {
+            lock (_sync)
+            {
+                if (_diskPath is null) return [];
+                return [new MediaUse(DiskSlot, _diskPath, _diskWritable)];
+            }
+        }
+    }
+
+    public IReadOnlyList<EmulatorDiskDriveStatus> DiskDrives
+    {
+        get
+        {
+            lock (_sync) return [new EmulatorDiskDriveStatus(0, _diskPath, _diskWritable, _disk?.Dirty == true)];
+        }
+    }
+
+    /// <summary>
+    /// Puts a 400K image in the drive: false while the drive already holds one (eject it first), when the file is not an
+    /// image, or when another machine writes to it. A missing file or a refused read leaves the drive as it was.
+    /// </summary>
+    public bool InsertDisk(string path, int driveIndex = 0)
+    {
+        if (string.IsNullOrWhiteSpace(path) || driveIndex != 0) return false;
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            try
+            {
+                string full = Path.GetFullPath(path);
+                FileInfo info = new(full);
+                bool writable = !info.IsReadOnly;
+                MediaLocks.Claim(this, DiskSlot, full, writable);
+                if (info.Length > MaxDiskFileBytes) throw new InvalidDataException("Apple Lisa disk image is too large.");
+                if (_machine.Bus.Floppy.DiskInserted) { LastError = _localization.GetString("AppleLisa_DriveOccupied"); return false; }
+                if (_disk is not null) WriteBack(); // a failed write keeps the slot's disk; the new file stays unread
+                LisaDiskImage image = LisaDiskImage.Load(File.ReadAllBytes(full));
+                MediaFileVersion version = MediaFileVersion.Of(full);
+                image.WriteProtected = !writable;
+                _ = _machine.Bus.Floppy.Insert(image);
+                _disk = image; _diskPath = full; _diskWritable = writable; _diskVersion = version; LastError = null;
+                return true;
+            }
+            catch (MediaInUseException) { LastError = MediaInUseException.MessageKey; return false; }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+            { LastError = exception.Message; return false; }
+        }
+    }
+
+    /// <summary>Takes the disk out, writing its unsaved changes to the file first. A failed write keeps the disk in.</summary>
+    public bool EjectDisk(int driveIndex = 0)
+    {
+        if (driveIndex != 0) return false;
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            try
+            {
+                WriteBack();
+                _ = _machine.Bus.Floppy.Eject();
+                ClearSlotUnsafe(); LastError = null;
+                return true;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { LastError = exception.Message; return false; }
+        }
+    }
+
+    /// <summary>Writes the disk back to its file if it has unsaved writes; the disk stays in the drive.</summary>
+    public bool SaveDisk(int driveIndex = 0)
+    {
+        if (driveIndex != 0) return false;
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            if (_disk is null) { LastError = _localization.GetString("AppleLisa_NoDisk"); return false; }
+            try { WriteBack(); LastError = null; return true; }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { LastError = exception.Message; return false; }
+        }
+    }
+
+    private void ClearSlotUnsafe() { _disk = null; _diskPath = null; _diskWritable = false; _diskVersion = null; }
+
+    // A file changed outside is never overwritten: MediaFileVersion names a new file beside it and the drive carries on there.
+    private void WriteBack()
+    {
+        if (_disk is not { Dirty: true } image || _diskPath is null || !_diskWritable) return;
+        MediaFileVersion version = _diskVersion ?? MediaFileVersion.Unseen();
+        string target = version.PathToWrite(_diskPath);
+        File.WriteAllBytes(target, image.ToFileBytes());
+        version.Wrote(_diskPath, target);
+        _diskVersion = version; _diskPath = target;
+        image.ClearDirty();
+    }
+
+    // Where nobody can answer a failure (the session closes): the writes go to a file beside the original.
+    private void WriteBackOrBeside()
+    {
+        try { WriteBack(); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            if (_disk is not { Dirty: true } image || _diskPath is null) return;
+            try
+            {
+                string target = MediaFileVersion.Unseen().PathToWrite(_diskPath);
+                File.WriteAllBytes(target, image.ToFileBytes());
+                _diskVersion?.Wrote(_diskPath, target);
+                LogWrittenBeside(_diskPath, target); _diskPath = target; image.ClearDirty();
+            }
+            catch (Exception fallback) when (fallback is IOException or UnauthorizedAccessException) { LogWriteFailed(fallback, _diskPath); }
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Apple Lisa disk {Path} refused its unsaved writes; they were written to {ConflictPath}.")]
+    private partial void LogWrittenBeside(string path, string conflictPath);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Apple Lisa disk {Path} refused its unsaved writes, and no conflict file could be written.")]
+    private partial void LogWriteFailed(Exception exception, string path);
 }

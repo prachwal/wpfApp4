@@ -3147,6 +3147,16 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="AppleLisa_Limitations" xml:space="preserve"><value>Lisa 2/5 baseline. Keyboard, boot protocol, floppy and ProFile drive handshakes are not implemented. Serial port A carries bytes only, without transmit timing. Lisa 2/10 Widget is not emulated.</value></data>
   <data name="AppleLisa_Profile_Lisa2_5" xml:space="preserve"><value>Lisa 2/5 (512 KiB)</value></data>
   <data name="AppleLisa_Profile_Lisa2_10" xml:space="preserve"><value>Lisa 2/10 (1 MiB, Widget not emulated)</value></data>
+  <data name="AppleLisa_MediaHeader" xml:space="preserve"><value>Floppy drive</value></data>
+  <data name="AppleLisa_FloppyDrive" xml:space="preserve"><value>Sony 400K drive</value></data>
+  <data name="AppleLisa_InsertDisk" xml:space="preserve"><value>Insert disk…</value></data>
+  <data name="AppleLisa_SaveDisk" xml:space="preserve"><value>Save</value></data>
+  <data name="AppleLisa_EjectDisk" xml:space="preserve"><value>Eject</value></data>
+  <data name="AppleLisa_NoDisk" xml:space="preserve"><value>No disk inserted</value></data>
+  <data name="AppleLisa_Unsaved" xml:space="preserve"><value> (unsaved)</value></data>
+  <data name="AppleLisa_DiskBrowseTitle" xml:space="preserve"><value>Insert Apple Lisa floppy image</value></data>
+  <data name="AppleLisa_DiskFilter" xml:space="preserve"><value>Apple Lisa disk images (*.dc42;*.dsk;*.img)|*.dc42;*.dsk;*.img|All files (*.*)|*.*</value></data>
+  <data name="AppleLisa_DriveOccupied" xml:space="preserve"><value>The drive already holds a disk. Eject it first.</value></data>
   <data name="Nav_Amiga" xml:space="preserve"><value>Commodore Amiga 500</value></data>
   <data name="Amiga_InputLabel" xml:space="preserve"><value>Amiga keyboard text</value></data>
   <data name="Amiga_FirmwareHeader" xml:space="preserve"><value>Local Kickstart ROM</value></data>

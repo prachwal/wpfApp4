@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Behaviors;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions.Chips;
+using WpfApp4.Emu.Machines.AppleLisa;
 using WpfApp4.Modules.AppleLisa;
 using WpfApp4.Modules.AppleLisa.Services;
 using WpfApp4.Services;
@@ -136,17 +137,229 @@ public sealed class AppleLisaModuleTests(ITestOutputHelper output)
         Assert.Equal("AC"u8.ToArray(), factory.Peripheral.Received);
     }
 
+    [Fact]
+    public void SessionInsertsAndEjectsAFloppyImageAndReportsItThroughMediaInUse()
+    {
+        string path = TempDisk();
+        try
+        {
+            using AppleLisaEmulatorSession session = new(new StubLocalization(), _ => null);
+            Assert.True(session.InsertDisk(path));
+            Assert.Equal(Path.GetFullPath(path), session.MountedDiskPath);
+            Assert.Equal(new MediaUse("disk-0", Path.GetFullPath(path), true), Assert.Single(session.MediaInUse)); // a normal file is claimed for writing
+            Assert.NotNull(session.Machine.Bus.Floppy.Disk);
+            Assert.True(session.DiskDrives[0] is { Writable: true, UnsavedChanges: false });
+            Assert.Equal(Path.GetFullPath(path), session.DiskDrives[0].Path);
+            session.Reset(); // the drive keeps its medium across a machine reset
+            Assert.NotNull(session.Machine.Bus.Floppy.Disk);
+            session.PowerCycle(); // and across the machine rebuilt for a power cycle
+            Assert.NotNull(session.Machine.Bus.Floppy.Disk);
+            Assert.Equal(Path.GetFullPath(path), session.MountedDiskPath);
+            Assert.True(session.EjectDisk());
+            Assert.Null(session.MountedDiskPath); Assert.Empty(session.MediaInUse); Assert.Null(session.Machine.Bus.Floppy.Disk);
+            Assert.False(session.InsertDisk(path, 1)); // there is one drive
+            Assert.False(session.EjectDisk(1));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void SessionRefusesASecondDiskAndABadImageWithAMessage()
+    {
+        string good = TempDisk(), bad = Path.Combine(Path.GetTempPath(), $"lisa-{Guid.NewGuid():N}.dc42");
+        File.WriteAllBytes(bad, new byte[1000]);
+        try
+        {
+            using AppleLisaEmulatorSession session = new(new StubLocalization(), _ => null);
+            Assert.True(session.InsertDisk(good));
+            Assert.False(session.InsertDisk(good)); // the drive holds a disk: it is ejected, never swapped
+            Assert.Equal("AppleLisa_DriveOccupied", session.LastError);
+            Assert.Equal(Path.GetFullPath(good), session.MountedDiskPath);
+            Assert.True(session.EjectDisk());
+
+            Assert.False(session.InsertDisk(bad));
+            Assert.Contains("409600", session.LastError);
+            Assert.Null(session.MountedDiskPath); Assert.Null(session.Machine.Bus.Floppy.Disk);
+            Assert.False(session.InsertDisk(Path.Combine(Path.GetTempPath(), "no-such-lisa-disk.dc42")));
+            Assert.Null(session.MountedDiskPath);
+        }
+        finally { File.Delete(good); File.Delete(bad); }
+    }
+
+    [Fact]
+    public void WritableFileBelongsToOneSessionAtATime()
+    {
+        string path = TempDisk();
+        try
+        {
+            using AppleLisaEmulatorSession first = new(new StubLocalization(), _ => null);
+            using AppleLisaEmulatorSession second = new(new StubLocalization(), _ => null);
+            Assert.True(first.InsertDisk(path));
+            Assert.False(second.InsertDisk(path));
+            Assert.Equal(MediaInUseException.MessageKey, second.LastError);
+            Assert.True(first.EjectDisk());
+            Assert.True(second.InsertDisk(path)); // and the claim is free again
+        }
+        finally { File.Delete(path); }
+    }
+
+    /// <summary>
+    /// Unsaved writes stay in the image until a save or an eject writes them back; the session closes with the same write.
+    /// </summary>
+    [Fact]
+    public void SaveAndEjectWriteTheUnsavedSectorBackToTheFile()
+    {
+        string path = TempDisk();
+        try
+        {
+            int offset = DiskCopyDataOffset + SectorIndex * LisaDiskImage.SectorBytes;
+            using (AppleLisaEmulatorSession session = new(new StubLocalization(), _ => null))
+            {
+                Assert.True(session.InsertDisk(path));
+                Assert.False(session.DiskDrives[0].UnsavedChanges);
+                ChangeSector(session, 0x5A);
+                Assert.True(session.DiskDrives[0].UnsavedChanges);
+                Assert.Equal(0, File.ReadAllBytes(path)[offset]); // still the file as it was
+                Assert.True(session.SaveDisk());
+                Assert.Equal(0x5A, File.ReadAllBytes(path)[offset]);
+                Assert.False(session.DiskDrives[0].UnsavedChanges); // saved: nothing is left to write
+
+                ChangeSector(session, 0x6B);
+                Assert.True(session.EjectDisk());
+                Assert.Equal(0x6B, File.ReadAllBytes(path)[offset]); // the eject wrote it back
+                Assert.Null(session.Machine.Bus.Floppy.Disk);
+                Assert.False(session.SaveDisk()); // the drive is empty
+                Assert.Equal("AppleLisa_NoDisk", session.LastError);
+            }
+
+            // The file is still a Disk Copy 4.2 image whose checksums match the written data.
+            Assert.Equal(0x6B, LisaDiskImage.Load(File.ReadAllBytes(path)).GetSectorData(SectorIndex)[0]);
+        }
+        finally { File.Delete(path); }
+    }
+
+    /// <summary>Closing the session writes what the drive still holds, without the user having to eject it.</summary>
+    [Fact]
+    public void ClosingTheSessionWritesTheDiskBackAndReleasesTheFile()
+    {
+        string path = TempDisk();
+        try
+        {
+            int offset = DiskCopyDataOffset + SectorIndex * LisaDiskImage.SectorBytes;
+            using (AppleLisaEmulatorSession session = new(new StubLocalization(), _ => null))
+            {
+                Assert.True(session.InsertDisk(path));
+                ChangeSector(session, 0x11);
+                Assert.Equal(0, File.ReadAllBytes(path)[offset]);
+            }
+            Assert.Equal(0x11, File.ReadAllBytes(path)[offset]);
+
+            using AppleLisaEmulatorSession next = new(new StubLocalization(), _ => null);
+            Assert.True(next.InsertDisk(path)); // the closed session gave the file up
+        }
+        finally { File.Delete(path); }
+    }
+
+    /// <summary>The controller can take the medium out on its own (the ROM's eject command): the slot still holds the image, so the next insert writes it out first.</summary>
+    [Fact]
+    public void AnEjectThroughTheControllerStillWritesTheSlotOut()
+    {
+        string first = TempDisk(), second = TempDisk();
+        try
+        {
+            using AppleLisaEmulatorSession session = new(new StubLocalization(), _ => null);
+            Assert.True(session.InsertDisk(first));
+            ChangeSector(session, 0x7C);
+            Assert.NotNull(session.Machine.Bus.Floppy.Eject()); // behind the session's back
+            Assert.True(session.InsertDisk(second));
+            Assert.Equal(0x7C, File.ReadAllBytes(first)[DiskCopyDataOffset + SectorIndex * LisaDiskImage.SectorBytes]);
+            Assert.Equal(Path.GetFullPath(second), session.MountedDiskPath);
+        }
+        finally { File.Delete(first); File.Delete(second); }
+    }
+
+    /// <summary>A file someone else changed meanwhile is never overwritten: the drive carries on in a file beside it.</summary>
+    [Fact]
+    public void AFileChangedOutsideIsNotOverwrittenAndTheDriveContinuesBesideIt()
+    {
+        string path = TempDisk();
+        string? conflict = null;
+        try
+        {
+            int offset = DiskCopyDataOffset + SectorIndex * LisaDiskImage.SectorBytes;
+            using AppleLisaEmulatorSession session = new(new StubLocalization(), _ => null);
+            Assert.True(session.InsertDisk(path));
+            byte[] outside = LisaDiskImage.Blank().ToFileBytes();
+            outside[offset + 1] = 0x99; // the same size, other content: a change made outside
+            File.WriteAllBytes(path, outside);
+            ChangeSector(session, 0x22);
+            Assert.True(session.SaveDisk());
+            conflict = session.MountedDiskPath;
+            Assert.NotEqual(Path.GetFullPath(path), conflict);
+            Assert.Contains(".conflict-", conflict);
+            Assert.Equal(outside, File.ReadAllBytes(path)); // the other change is intact
+            Assert.Equal(0x22, File.ReadAllBytes(conflict!)[offset]);
+        }
+        finally { File.Delete(path); if (conflict is not null && File.Exists(conflict)) File.Delete(conflict); }
+    }
+
+    /// <summary>The panel binds five computed disk properties; every one of them is raised on insert, save and eject.</summary>
+    [Fact]
+    public void ViewModelDiskPanelRaisesEveryComputedPropertyItBinds()
+    {
+        string path = TempDisk();
+        try
+        {
+            using AppleLisaEmulatorSession session = new(new StubLocalization(), _ => null);
+            using AppleLisaViewModel viewModel = new(session, new StubSettings(), new StubLocalization());
+            Assert.False(viewModel.IsDiskInserted);
+            Assert.Equal("AppleLisa_NoDisk", viewModel.DiskName); // the stub localization answers with the key
+            List<string?> changed = [];
+            viewModel.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+
+            Assert.True(viewModel.InsertDisk(path));
+            AssertSaid(changed, nameof(AppleLisaViewModel.IsDiskInserted), nameof(AppleLisaViewModel.IsDiskUnsaved),
+                nameof(AppleLisaViewModel.DiskName), nameof(AppleLisaViewModel.DiskDrives), nameof(AppleLisaViewModel.MediaError));
+            Assert.True(viewModel.IsDiskInserted);
+            Assert.Equal(Path.GetFileName(path), viewModel.DiskName);
+            Assert.Equal(Path.GetFullPath(path), Assert.Single(viewModel.DiskDrives).Path);
+            Assert.Equal(Path.GetFullPath(path), viewModel.GetStatus().MountedDiskPath);
+            Assert.Null(viewModel.MediaError);
+
+            ChangeSector(session, 0x5A); // the guest wrote a sector
+            Assert.EndsWith("AppleLisa_Unsaved", viewModel.DiskName, StringComparison.Ordinal);
+            changed.Clear();
+            Assert.True(Assert.IsAssignableFrom<IEmulatorDiskDrives>(viewModel).SaveDisk());
+            Assert.Contains(nameof(AppleLisaViewModel.IsDiskUnsaved), changed);
+            Assert.False(viewModel.IsDiskUnsaved);
+            Assert.Equal(Path.GetFileName(path), viewModel.DiskName);
+
+            changed.Clear();
+            Assert.True(viewModel.EjectDisk());
+            Assert.Contains(nameof(AppleLisaViewModel.IsDiskInserted), changed);
+            Assert.Contains(nameof(AppleLisaViewModel.DiskName), changed);
+            Assert.False(viewModel.IsDiskInserted);
+            Assert.Null(viewModel.GetStatus().MountedDiskPath);
+        }
+        finally { File.Delete(path); }
+    }
+
+    private static void AssertSaid(List<string?> changed, params string[] names)
+    {
+        foreach (string name in names) Assert.Contains(name, changed);
+    }
+
     /// <summary>
     /// Version 1 of the save state stored the user context as a whole number per MMU latch, which can be 2 or 3; the current
     /// MMU keeps one bit per latch and refuses anything above 1. The loader therefore masks the two fields of an old file
-    /// (<see cref="AppleLisaEmulatorSession"/>, <c>Migrate</c>) instead of rejecting it, and the next save writes version 2.
+    /// (<see cref="AppleLisaEmulatorSession"/>, <c>Migrate</c>) instead of rejecting it, and the next save writes version 3.
     /// </summary>
     [Fact]
     public void AnOldSaveStateMigratesItsUserContextBitsInsteadOfFailing()
     {
         using AppleLisaEmulatorSession session = new(new StubLocalization(), _ => null);
         JsonNode state = JsonNode.Parse(session.SaveState())!;
-        Assert.Equal(2, state["Version"]!.GetValue<int>());
+        Assert.Equal(3, state["Version"]!.GetValue<int>());
 
         state["Version"] = 1; // a file written before the MMU kept one bit per latch
         JsonNode mmu = state["Machine"]!["Bus"]!["Mmu"]!;
@@ -158,9 +371,38 @@ public sealed class AppleLisaModuleTests(ITestOutputHelper output)
         output.WriteLine($"migrated: version={saved["Version"]!.GetValue<int>()} " +
                          $"latches={saved["Machine"]!["Bus"]!["Mmu"]!["Segment1Context"]!.GetValue<int>()}/" +
                          $"{saved["Machine"]!["Bus"]!["Mmu"]!["Segment2Context"]!.GetValue<int>()}");
-        Assert.Equal(2, saved["Version"]!.GetValue<int>());
+        Assert.Equal(3, saved["Version"]!.GetValue<int>());
         Assert.Equal(1, saved["Machine"]!["Bus"]!["Mmu"]!["Segment1Context"]!.GetValue<int>()); // 3 & 1
         Assert.Equal(0, saved["Machine"]!["Bus"]!["Mmu"]!["Segment2Context"]!.GetValue<int>()); // 2 & 1
+    }
+
+    /// <summary>
+    /// Version 2 files were written before the floppy controller kept its state in the bus snapshot, so they carry no such
+    /// member at all; an absent nullable member reads as null and the file has to load, then save as version 3. The medium
+    /// itself is not part of a snapshot (the drive keeps it), so it is still in the drive afterwards.
+    /// </summary>
+    [Fact]
+    public void AVersionTwoSaveStateWithoutTheFloppyControllerLoadsAndSavesAsVersionThree()
+    {
+        string path = TempDisk();
+        try
+        {
+            using AppleLisaEmulatorSession session = new(new StubLocalization(), _ => null);
+            Assert.True(session.InsertDisk(path));
+            JsonNode state = JsonNode.Parse(session.SaveState())!;
+            Assert.Equal(3, state["Version"]!.GetValue<int>());
+
+            // What this build writes as null was not in a version 2 file at all; the loader takes the missing member as null.
+            JsonObject bus = state["Machine"]!["Bus"]!.AsObject();
+            foreach (string name in bus.Select(member => member.Key).ToList()) if (bus[name] is null) _ = bus.Remove(name);
+            state["Version"] = 2;
+            session.LoadState(Encoding.UTF8.GetBytes(state.ToJsonString()));
+
+            Assert.NotNull(session.Machine.Bus.Floppy.Disk);
+            Assert.Equal(Path.GetFullPath(path), session.MountedDiskPath);
+            Assert.Equal(3, JsonNode.Parse(session.SaveState())!["Version"]!.GetValue<int>());
+        }
+        finally { File.Delete(path); }
     }
 
     /// <summary>A version this build does not know is refused instead of being guessed at.</summary>
@@ -169,7 +411,7 @@ public sealed class AppleLisaModuleTests(ITestOutputHelper output)
     {
         using AppleLisaEmulatorSession session = new(new StubLocalization(), _ => null);
         JsonNode state = JsonNode.Parse(session.SaveState())!;
-        state["Version"] = 3;
+        state["Version"] = 4;
         Assert.Throws<InvalidDataException>(() => session.LoadState(Encoding.UTF8.GetBytes(state.ToJsonString())));
     }
 
@@ -178,6 +420,23 @@ public sealed class AppleLisaModuleTests(ITestOutputHelper output)
         scc.WriteControl(0, register);
         scc.WriteControl(0, value);
     }
+
+    /// <summary>A blank 400K image as a Disk Copy 4.2 file: 0x54 header bytes, then the sectors, then the tags.</summary>
+    private static string TempDisk()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"lisa-{Guid.NewGuid():N}.dc42");
+        File.WriteAllBytes(path, LisaDiskImage.Blank().ToFileBytes());
+        return path;
+    }
+
+    /// <summary>Disk Copy 4.2 header; the data area follows it.</summary>
+    private const int DiskCopyDataOffset = 0x54;
+
+    /// <summary>Linear sector of track 2, side 0, sector 3 (track-major, then side, then sector).</summary>
+    private const int SectorIndex = (2 * LisaDiskImage.Sides + 0) * LisaDiskImage.SectorsPerTrack + 3;
+
+    private static void ChangeSector(AppleLisaEmulatorSession session, byte value)
+        => session.Machine.Bus.Floppy.Disk!.SetSector(2, 0, 3, new byte[LisaDiskImage.TagBytes], Enumerable.Repeat(value, LisaDiskImage.SectorBytes).ToArray());
 
     /// <summary>The local boot ROM of the Lisa, if the developer has it: the ROM-gated test is skipped otherwise.</summary>
     private static class LisaRom

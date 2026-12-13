@@ -19,6 +19,7 @@ public sealed class AppleLisaBus : IM68kBus
     private readonly byte[] _rom;
     private readonly byte[] _ram;
     private readonly byte[] _floppyRam = new byte[0x400];
+    private readonly LisaFloppyController _floppy = new();
     private readonly ulong[] _ramTaken = new ulong[RomWindowEnd / 64];
     private readonly Via6522 _cops;
     private readonly Via6522 _parallel;
@@ -49,6 +50,8 @@ public sealed class AppleLisaBus : IM68kBus
     public Scc8530 Scc => _scc;
     public byte[] Ram => _ram;
     public byte[] FloppyRam => _floppyRam;
+    /// <summary>The floppy-disk controller behind the shared RAM; the drive keeps its medium across a machine reset.</summary>
+    public LisaFloppyController Floppy => _floppy;
     /// <summary>Bank 0 of the ROM window: the bytes RAM has taken over from the ROM mirror (save-state side of <see cref="ReadRomWindow"/>).</summary>
     public ulong[] CaptureRomWindow() => (ulong[])_ramTaken.Clone();
     public void RestoreRomWindow(ulong[]? taken)
