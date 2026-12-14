@@ -12,6 +12,15 @@ public enum SoundBlasterInputSource
     Combined = 2
 }
 
+public sealed record SoundBlasterState(
+    AdLibOpl2State Opl2, int BasePort, long ClockHz, int InputSampleRate, int Rate,
+    int Command, int ParamsNeeded, byte[] Parameters, byte[] OutputQueue, bool ResetLatched, long BusyCycles,
+    bool DmaActive, bool Paused, bool AutoInit, bool SpeakerOn, bool IrqPending, bool DmaRecording, bool OutputMuted,
+    int BlockLength, int AutoBlockLength, int BlockRemaining, int SilenceRemaining,
+    double PreviousValue, double LowPass, short Hold, double InputPhase, double LoopbackPhase,
+    short LastInputSample, short LastDacOutput, SoundBlasterInputSource InputSource, int LastLoopbackSample,
+    long DspRemainder, long DspIndex, double OutputPosition, long Blocks, long Underruns, long DroppedWrites);
+
 /// <summary>Transfer jednego bajtu z lub do kanału 1 DMA (odczyt: pamięć → DSP, zapis: DSP → pamięć). Zwraca false, gdy kanał jest zamaskowany albo po TC.</summary>
 public interface ISoundBlasterDma
 {
@@ -115,6 +124,7 @@ public sealed class SoundBlaster : AdLibOpl2
     public int Rate => _rate;
     public bool DmaActive => _dmaActive;
     public bool IrqPending => _irqPending;
+    public bool CanCaptureState => !_dmaRecording && _inputPcm.Stats.Buffered == 0 && _loopbackPcm.Stats.Buffered == 0;
     public string State => _dmaActive ? (_paused ? "paused" : "dma") : _silenceRemaining > 0 ? "silence" : "idle";
 
     /// <summary>Częstotliwość próbkowania bufora wejściowego hosta w Hz (domyślnie 44 100).</summary>
@@ -122,6 +132,81 @@ public sealed class SoundBlaster : AdLibOpl2
     {
         get => _inputSampleRate;
         set => _inputSampleRate = Math.Clamp(value, 8_000, 96_000);
+    }
+
+    public new SoundBlasterState CaptureState()
+    {
+        if (!CanCaptureState) throw new NotSupportedException("Nie można zapisać Sound Blastera podczas nagrywania ADC lub z oczekującymi próbkami wejścia.");
+        return new SoundBlasterState(base.CaptureState(), _basePort, _clockHz, _inputSampleRate, _rate, _command, _paramsNeeded,
+            _params.ToArray(), _output.ToArray(), _resetLatched, _busyCycles, _dmaActive, _paused, _autoInit, _speakerOn,
+            _irqPending, _dmaRecording, _outputMuted, _blockLength, _autoBlockLength, _blockRemaining, _silenceRemaining,
+            _prevValue, _lowPass, _hold, _inputPhase, _loopbackPhase, _lastInputSample, _lastDacOutput,
+            (SoundBlasterInputSource)_inputSource, _lastLoopbackSample, _dspRemainder, _dspIndex, _outputPos,
+            Blocks, Underruns, DroppedWrites);
+    }
+
+    public static void ValidateState(SoundBlasterState state, int basePort, long clockHz)
+    {
+        if (state.BasePort != basePort || state.ClockHz != clockHz || state.InputSampleRate is < 8_000 or > 96_000
+            || state.Rate is < 1 or > OutputSampleRate || state.Command is < -1 or > 255 || state.ParamsNeeded is < 0 or > 2
+            || state.Parameters.Length > state.ParamsNeeded || (state.Command >= 0 && state.ParamsNeeded == 0)
+            || state.OutputQueue.Length > 65_536 || state.BusyCycles < 0 || state.BusyCycles > clockHz * BusyMicroseconds / 1_000_000
+            || state.DmaRecording || state.BlockLength < 1 || state.AutoBlockLength < 1 || state.BlockRemaining < 0 || state.BlockRemaining > state.BlockLength
+            || state.SilenceRemaining < 0 || !double.IsFinite(state.PreviousValue) || !double.IsFinite(state.LowPass)
+            || !double.IsFinite(state.InputPhase) || state.InputPhase is < 0 or >= 1 || !double.IsFinite(state.LoopbackPhase) || state.LoopbackPhase is < 0 or >= 1
+            || state.InputSource is < SoundBlasterInputSource.HostInput or > SoundBlasterInputSource.Combined
+            || state.LastLoopbackSample is < short.MinValue or > short.MaxValue || state.DspRemainder < 0 || state.DspRemainder >= clockHz
+            || state.DspIndex < 0 || !double.IsFinite(state.OutputPosition) || state.OutputPosition < 0 || state.OutputPosition > state.DspIndex
+            || state.Blocks < 0 || state.Underruns < 0 || state.DroppedWrites < 0)
+            throw new InvalidDataException("Stan Sound Blaster ma inną konfigurację lub nieprawidłowy stan.");
+        AdLibOpl2.ValidateState(state.Opl2, clockHz);
+    }
+
+    public void RestoreState(SoundBlasterState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ValidateState(state, _basePort, _clockHz);
+        base.RestoreState(state.Opl2);
+        _inputSampleRate = state.InputSampleRate;
+        _rate = state.Rate;
+        UpdateRateFilter();
+        _command = state.Command;
+        _paramsNeeded = state.ParamsNeeded;
+        _params.Clear();
+        _params.AddRange(state.Parameters);
+        _output.Clear();
+        foreach (var value in state.OutputQueue) _output.Enqueue(value);
+        _resetLatched = state.ResetLatched;
+        _busyCycles = state.BusyCycles;
+        _dmaActive = state.DmaActive;
+        _paused = state.Paused;
+        _autoInit = state.AutoInit;
+        _speakerOn = state.SpeakerOn;
+        _irqPending = state.IrqPending;
+        _dmaRecording = state.DmaRecording;
+        _outputMuted = state.OutputMuted;
+        _blockLength = state.BlockLength;
+        _autoBlockLength = state.AutoBlockLength;
+        _blockRemaining = state.BlockRemaining;
+        _silenceRemaining = state.SilenceRemaining;
+        _prevValue = state.PreviousValue;
+        _lowPass = state.LowPass;
+        _hold = state.Hold;
+        _inputPhase = state.InputPhase;
+        _loopbackPhase = state.LoopbackPhase;
+        _lastInputSample = state.LastInputSample;
+        _lastDacOutput = state.LastDacOutput;
+        _inputSource = (int)state.InputSource;
+        _lastLoopbackSample = state.LastLoopbackSample;
+        _dspRemainder = state.DspRemainder;
+        _dspIndex = state.DspIndex;
+        _outputPos = state.OutputPosition;
+        Blocks = state.Blocks;
+        Underruns = state.Underruns;
+        DroppedWrites = state.DroppedWrites;
+        _inputPcm.Clear();
+        _loopbackPcm.Clear();
+        _pcm.Clear();
     }
 
     /// <summary>Źródło próbek dla nagrywania ADC (wejście hosta, pętla zwrotna wyjścia lub miks obu).</summary>

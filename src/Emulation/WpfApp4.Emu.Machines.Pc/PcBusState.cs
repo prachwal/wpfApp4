@@ -38,4 +38,6 @@ public sealed record PcBusState(
     CovoxState? Covox = null,
     ushort CovoxDataPort = 0,
     ParallelPortState? Lpt1 = null,
-    AdLibOpl2State? AdLib = null);
+    AdLibOpl2State? AdLib = null,
+    SoundBlasterState? SoundBlaster = null,
+    SoundBlasterConfig? SoundBlasterConfiguration = null);

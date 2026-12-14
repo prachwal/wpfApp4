@@ -57,6 +57,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     private readonly bool _mdaAdapterPresent;
     private readonly bool _herculesAdapterPresent;
     private readonly bool _atCompatibleFdc;
+    private readonly SoundBlasterConfig? _soundBlasterConfiguration;
     private readonly byte[]? _egaBiosRom;
     private readonly ushort _lpt1DataPort;
     private readonly byte[]? _xtIdeRom;
@@ -114,6 +115,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         _mdaAdapterPresent = mdaAdapterPresent;
         _herculesAdapterPresent = herculesAdapterPresent;
         _atCompatibleFdc = atCompatibleFdc;
+        _soundBlasterConfiguration = soundBlasterPresent ? soundBlasterJumpers ?? new SoundBlasterConfig() : null;
         Post = new PostCodePort();
         Fdc = new Fdc765(new FloppyDma(this, 2), () => _pic.RequestIrq(6), cpuClockHz, atCompatibleFdc);
         MapPorts(Fdc);
@@ -158,7 +160,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         SpeakerSound = new PcSpeakerSound(Speaker, PcMachine.ClockHz);
         if (soundBlasterPresent)
         {
-            var sb = soundBlasterJumpers ?? new SoundBlasterConfig();
+            var sb = _soundBlasterConfiguration!;
             SoundBlaster = new SoundBlaster(sb.BasePort, PcMachine.ClockHz, new SoundBlasterDma(this, sb.Dma),
                 () => _pic.RequestIrq(sb.Irq));
             MapPorts(SoundBlaster);
@@ -474,7 +476,9 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     /// </summary>
     public bool SaveStateSupported => (!_scaleClock || Mcga is not null) && (Ega is null || (Ega.GetType() == typeof(EgaAdapter) && !_atCompatibleFdc))
         && (Covox is null || (Ega is null && Mcga is null && _cpuClockHz == PcMachine.ClockHz))
-        && (AdLib is null || (AdLib.GetType() == typeof(AdLibOpl2) && SoundBlaster is null && _cpuClockHz == PcMachine.ClockHz)) && _fpu is null && SoundBlaster is null
+        && (SoundBlaster is not null
+            ? SoundBlaster.GetType() == typeof(SoundBlaster) && SoundBlaster.CanCaptureState && _cpuClockHz == PcMachine.ClockHz
+            : AdLib is null || (AdLib.GetType() == typeof(AdLibOpl2) && _cpuClockHz == PcMachine.ClockHz)) && _fpu is null
         && (Lpt1 is null || Covox is not null) && LptPrinter is null
         && Com1 is null && Com2 is null && Cassette is null && VirtMouse is null;
 
@@ -486,7 +490,8 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
             _cgaClockRemainder, _mdaClockRemainder, _cgaPendingClocks, _mdaPendingClocks,
             _video.CaptureState(), _pic.CaptureState(), _pit.CaptureState(), _ppi.CaptureState(), _dma.CaptureState(),
             _cgaCrtc.CaptureState(), _mdaCrtc.CaptureState(), Fdc.CaptureState(), Post.CaptureState(), XtIde?.CaptureState(),
-            GamePort?.CaptureState(), Mcga?.CaptureState(), _pcClockRemainder, _cpuClockHz, Ega?.CaptureState(), Covox?.CaptureState(), _lpt1DataPort, Lpt1?.CaptureState(), AdLib?.CaptureState());
+            GamePort?.CaptureState(), Mcga?.CaptureState(), _pcClockRemainder, _cpuClockHz, Ega?.CaptureState(), Covox?.CaptureState(), _lpt1DataPort, Lpt1?.CaptureState(),
+            SoundBlaster is null ? AdLib?.CaptureState() : null, SoundBlaster?.CaptureState(), _soundBlasterConfiguration);
     }
 
     /// <summary>Przywraca stan z <see cref="CaptureState"/>. Zła konfiguracja lub długość RAM zgłasza <see cref="InvalidDataException"/>.</summary>
@@ -501,11 +506,19 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         if ((Ega is null) != (state.Ega is null)) throw new InvalidDataException("Stan pochodzi z innej konfiguracji EGA.");
         if (state.Ega is not null) EgaAdapter.ValidateState(state.Ega);
         if ((Covox is null) != (state.Covox is null)) throw new InvalidDataException("Stan pochodzi z innej konfiguracji Covox.");
-        if ((AdLib is null) != (state.AdLib is null)) throw new InvalidDataException("Stan pochodzi z innej konfiguracji AdLib.");
+        if ((SoundBlaster is null && AdLib is not null) != (state.AdLib is not null)) throw new InvalidDataException("Stan pochodzi z innej konfiguracji AdLib.");
         if (state.AdLib is not null)
         {
             if (state.CpuClockHz != _cpuClockHz) throw new InvalidDataException("Stan YM3812 pochodzi z innego zegara CPU.");
             AdLibOpl2.ValidateState(state.AdLib, PcMachine.ClockHz);
+        }
+        if ((SoundBlaster is null) != (state.SoundBlaster is null)) throw new InvalidDataException("Stan pochodzi z innej konfiguracji Sound Blastera.");
+        if (state.SoundBlasterConfiguration != _soundBlasterConfiguration) throw new InvalidDataException("Stan pochodzi z innej konfiguracji zworek Sound Blastera.");
+        if (state.SoundBlaster is not null)
+        {
+            if (state.SoundBlasterConfiguration != _soundBlasterConfiguration || state.CpuClockHz != _cpuClockHz)
+                throw new InvalidDataException("Stan Sound Blastera pochodzi z innej konfiguracji lub zegara CPU.");
+            SoundBlaster.ValidateState(state.SoundBlaster, _soundBlasterConfiguration!.BasePort, PcMachine.ClockHz);
         }
         if ((Lpt1 is null) != (state.Lpt1 is null)) throw new InvalidDataException("Stan pochodzi z innej konfiguracji LPT.");
         if (state.Lpt1 is not null) ParallelPort.ValidateState(state.Lpt1, _lpt1DataPort);
@@ -555,6 +568,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         }
         if (state.Lpt1 is not null) Lpt1!.RestoreState(state.Lpt1);
         if (state.AdLib is not null) AdLib!.RestoreState(state.AdLib);
+        if (state.SoundBlaster is not null) SoundBlaster!.RestoreState(state.SoundBlaster);
     }
 
     public void Reset()

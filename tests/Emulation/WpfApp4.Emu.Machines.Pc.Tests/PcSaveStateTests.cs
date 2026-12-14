@@ -230,9 +230,72 @@ public sealed class PcSaveStateTests
         var clockMismatch = () => badClock.RestoreTo(Build(hardware));
         clockMismatch.Should().Throw<InvalidDataException>();
         Build(new PcHardware(SoundBlaster: true)).Devices["bus"]
-            .Should().BeOfType<PcBus>().Which.SaveStateSupported.Should().BeFalse();
+            .Should().BeOfType<PcBus>().Which.SaveStateSupported.Should().BeTrue();
         Build(hardware, clockHz: 8_000_000).Devices["bus"]
             .Should().BeOfType<PcBus>().Which.SaveStateSupported.Should().BeFalse();
+    }
+
+    [Fact]
+    public void RoundTrip_WithSoundBlasterPlayback_ShouldRestoreDmaIrqDspAndAudioState()
+    {
+        var hardware = new PcHardware(SoundBlaster: true);
+        var original = Build(hardware);
+        var bus = (PcBus)original.Machine.Bus;
+        for (var i = 0; i < 4; i++) bus.Write((uint)(0x2000 + i), (byte)(0x40 + i * 32));
+        bus.Out(0x0A, 0x05); // mask DMA channel 1 while programming
+        bus.Out(0x0B, 0x49); // single transfer, memory to DSP, channel 1
+        bus.Out(0x0C, 0);
+        bus.Out(0x02, 0x00);
+        bus.Out(0x02, 0x20);
+        bus.Out(0x83, 0);
+        bus.Out(0x0C, 0);
+        bus.Out(0x03, 3); // four bytes
+        bus.Out(0x03, 0);
+        bus.Out(0x0A, 0x01); // unmask DMA channel 1
+        void DspWrite(byte value)
+        {
+            bus.Out(0x22C, value);
+            bus.Advance(500);
+        }
+        DspWrite(0x14);
+        DspWrite(3);
+        DspWrite(0);
+        bus.SoundBlaster!.DmaActive.Should().BeTrue();
+        bus.Advance(500); // consume one byte; leave DMA transfer active in the saved state
+        bus.SoundBlaster.DmaActive.Should().BeTrue();
+
+        var saved = PcSaveState.Capture(Profile, 0, original);
+        var changed = Build(hardware);
+        saved.RestoreTo(changed);
+        var restored = (PcBus)changed.Machine.Bus;
+        restored.SoundBlaster!.DmaActive.Should().BeTrue();
+        restored.SoundBlaster.AudioStats.Buffered.Should().Be(0);
+        restored.SoundBlaster.FmAudioStats.Buffered.Should().Be(0);
+
+        bus = (PcBus)original.Machine.Bus;
+        saved.RestoreTo(original);
+        bus.Advance(2_000);
+        restored.Advance(2_000);
+        bus.SoundBlaster!.DmaActive.Should().BeFalse();
+        restored.SoundBlaster!.DmaActive.Should().BeFalse();
+        bus.SoundBlaster.Blocks.Should().Be(1);
+        restored.SoundBlaster.Blocks.Should().Be(1);
+        bus.SoundBlaster.IrqPending.Should().BeTrue();
+        restored.SoundBlaster.IrqPending.Should().BeTrue();
+        PcSaveState.Capture(Profile, 0, changed).Serialize()
+            .Should().Equal(PcSaveState.Capture(Profile, 0, original).Serialize());
+
+        var noCard = Build();
+        var missingCard = () => saved.RestoreTo(noCard);
+        missingCard.Should().Throw<InvalidDataException>();
+        var differentJumpers = Build(new PcHardware(SoundBlaster: true, SoundBlasterJumpers: new SoundBlasterConfig(0x240, 5, 3)));
+        var configMismatch = () => saved.RestoreTo(differentJumpers);
+        configMismatch.Should().Throw<InvalidDataException>();
+        Build(hardware, clockHz: 8_000_000).Devices["bus"]
+            .Should().BeOfType<PcBus>().Which.SaveStateSupported.Should().BeFalse();
+        var pendingHostInput = Build(hardware);
+        ((PcBus)pendingHostInput.Machine.Bus).SoundBlaster!.WriteInputSamples([12_000]);
+        ((PcBus)pendingHostInput.Machine.Bus).SaveStateSupported.Should().BeFalse();
     }
 
     [Fact]
