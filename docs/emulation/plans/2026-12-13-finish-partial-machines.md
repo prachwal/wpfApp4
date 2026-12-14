@@ -75,7 +75,7 @@ Opis: [sinclair-ql.md](../sinclair-ql.md). Pliki: `QlIpcHle.cs`, `Zx8302Peripher
 
 Opis: [atari-st.md](../atari-st.md). Pliki: `AtariStEmulatorSession.cs`, `AcsiController`, `Ikbd`.
 
-- [ ] Odbiór bootowania EmuTOS z `etos192k.img` w aplikacji (MCP `emulator_control` `status.screenText`, zrzut GEMDESK).
+- [x] Odbiór bootowania EmuTOS z `etos192k.img` w aplikacji: pulpit GEM z menu, ikonami DISK A, DISK B i koszem; zrzut ekranu potwierdzony 2026-12-13. Odbiór ACSI pozostaje otwarty.
 - [ ] ACSI ponad poziom komend: sektor po sektorze z harmonogramem DMA i testem na lokalnym obrazie `.hd`.
 - [ ] Pełna mapa klawiatury IKBD i host MIDI albo odrzucenie z wpisem w roadmapie.
 - [ ] `zeroWarningsAndUnitTests` z `partial` na `implemented`.
@@ -185,7 +185,7 @@ i `machines_control` `remove` w `finally`. Bez zrzutu ekranu zadanie nie jest uk
 
 - **Pochodzenie firmware.** `x68000/iplrom.dat` i `cgrom.dat` pochodzą z lokalnego pakietu `archive-v39/keropi`; nie jest to dowód licencji na redystrybucję. Do testów zgody potrzebny jest własny zrzut z Sharp X68000.
 - **Minerva pod nazwą JS.** `ql_js.rom` i `ql_mg.rom` to dziś ten sam plik Minerva 1.98. Testy „ROM-u JS" mierzą więc Minerva; przed ogłoszeniem zgodności QDOS potrzebne są zrzuty JS i MG od użytkownika.
-- **Brak obrazu = brak weryfikacji.** Apple Lisa nie ma czego uruchomić do czasu dostarczenia `boot_h.rom` (T11).
+- **Brak obrazu systemu = brak pełnej akceptacji OS.** Apple Lisa ma lokalny ROM `boot_h.rom` i potwierdzony panel startowy ROM-u; test końcowy Lisa OS czeka na obraz ProFile.
 - **Wersje testów.** Przebiegi zgodności (blargg, mooneye, Lorenz, VICE-testprogs) są opcjonalne; bez zmiennych środowiskowych testy kończą się natychmiast i nie dowodzą niczego.
 
 ## Powiązane materiały

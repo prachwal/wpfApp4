@@ -11,6 +11,8 @@
 
 ## Maszyny
 
+Pełny indeks 26 kart statusu: [indeks kart maszyn](machines/README.md).
+
 - [Nintendo Game Boy DMG](game-boy.md)
 - [Nintendo Entertainment System](nes/README.md)
 - [Commodore Amiga 500](amiga.md)

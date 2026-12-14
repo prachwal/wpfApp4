@@ -15,6 +15,7 @@ Indeks planów implementacji. Opis stanu działających funkcji znajduje się w 
 - [Drukarki](printers/README.md)
 - [Maszyny 68000](m68000/README.md)
 - [Dokończenie maszyn oznaczonych jako częściowe](2026-12-13-finish-partial-machines.md) — kolejność prac, gotowość ROM, weryfikacja przez MCP
+- [Plan nadrzędny uzupełnienia luk maszyn](2026-12-14-machine-gaps-implementation-plan.md) — priorytety dla całego katalogu 26 emulatorów, bramki uruchomienia i przekazania implementacji
 - [Rodzina PC](pc/README.md)
 
 ## Plany maszyn

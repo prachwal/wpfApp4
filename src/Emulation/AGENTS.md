@@ -31,7 +31,7 @@ These instructions apply to everything under `src/Emulation/` (and, via `src/Mod
 
 ## Emulation Docs Sync
 When a change touches an emulated machine (`WpfApp4.Emu.Machines.*` or an emulator module), do this in the same change:
-1. Update `docs/emulation/machine-capabilities-checklist.json` and the tables in `docs/emulation/machines-roadmap.md` for anything that changed: machines, profile IDs, media formats, capabilities.
+1. Update `docs/emulation/machine-capabilities-checklist.json`, the tables in `docs/emulation/machines-roadmap.md`, and `docs/emulation/machines/<machine-id>.md` for anything that changed: machines, profile IDs, media formats, capabilities.
 2. Verify each claim against the code (profiles: `AvailableProfileIds`; media: file dialog filters and load methods). Never mark a capability `implemented` without finding it. Otherwise use `partial`, `missing` or `n/a` (see `statusValues`) and describe gaps in `platformSpecificTodo`.
 3. `EmulationChecklistTests` (`tests/WpfApp4.Tests`) checks machine IDs, profile IDs, joystick status and cartridge formats against the MCP contracts, and runs the script's `validate`. All other fields need the manual check above. If it fails, fix the checklist or the module; do not weaken the test.
 4. Update the matching feature documentation and `docs/mcp-coverage.md` if its MCP surface changed, following `docs/documentation-standard.md`.
