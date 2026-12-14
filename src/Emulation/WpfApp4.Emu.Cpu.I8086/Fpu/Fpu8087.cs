@@ -4,6 +4,8 @@ using WpfApp4.Emu.Abstractions;
 
 namespace WpfApp4.Emu.Cpu.I8086.Fpu;
 
+public sealed record Fpu8087Snapshot(Fpu8087State State, int BusyCycles, bool SkipNextElapse);
+
 /// <summary>
 /// Intel 8087 numeric coprocessor — the numeric execution unit half of the real chip's
 /// Control-Unit/Numeric-Execution-Unit split (the CU half is <see cref="Cpu8086"/>'s own
@@ -48,6 +50,28 @@ public class Fpu8087 : ICoprocessor8087
 
     /// <inheritdoc/>
     public bool Busy => _busyCycles > 0;
+
+    public Fpu8087Snapshot CaptureSnapshot() => new(_state.Clone(), _busyCycles, _skipNextElapse);
+
+    public static void ValidateSnapshot(Fpu8087Snapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (snapshot.State is null || snapshot.State.Stack is null || snapshot.State.Stack.Length != 8
+            || snapshot.State.SlotOccupied is null || snapshot.State.SlotOccupied.Length != 8
+            || snapshot.State.Top is < 0 or > 7 || snapshot.State.RoundingControl is < 0 or > 3
+            || snapshot.State.PrecisionControl is < 0 or > 3 || snapshot.State.Opcode > 0x07FF
+            || snapshot.BusyCycles is < 0 or > 1_000 || (snapshot.SkipNextElapse && snapshot.BusyCycles == 0))
+            throw new InvalidDataException("Stan koprocesora 8087 ma nieprawidłowy stos, rejestry lub czas.");
+    }
+
+    public void RestoreSnapshot(Fpu8087Snapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ValidateSnapshot(snapshot);
+        _state.CopyFrom(snapshot.State);
+        _busyCycles = snapshot.BusyCycles;
+        _skipNextElapse = snapshot.SkipNextElapse;
+    }
 
     /// <summary>Sprzętowy RESET układu: stan FINIT, bez zaległego czasu rozkazu.</summary>
     public virtual void Reset()

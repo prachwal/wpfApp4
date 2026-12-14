@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Runtime;
 using WpfApp4.Emu.Runtime.Profiles;
@@ -18,6 +19,7 @@ public sealed record PcSaveState(int Version, string ProfileId, long TotalCycles
     {
         WriteIndented = false,
         PropertyNameCaseInsensitive = true,
+        NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
     };
 
     public byte[] Serialize() => JsonSerializer.SerializeToUtf8Bytes(this, JsonOptions);

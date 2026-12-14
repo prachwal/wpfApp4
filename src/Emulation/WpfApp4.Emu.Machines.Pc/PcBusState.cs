@@ -2,6 +2,7 @@ using WpfApp4.Emu.Abstractions.Chips;
 using WpfApp4.Emu.Devices.Crtc;
 using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Devices.Pc;
+using WpfApp4.Emu.Cpu.I8086.Fpu;
 using WpfApp4.Emu.Music.AdLib;
 
 namespace WpfApp4.Emu.Machines.Pc;
@@ -42,4 +43,5 @@ public sealed record PcBusState(
     SoundBlasterState? SoundBlaster = null,
     SoundBlasterConfig? SoundBlasterConfiguration = null,
     VgaAdapterState? Vga = null,
-    PcLptPrinterState? LptPrinter = null);
+    PcLptPrinterState? LptPrinter = null,
+    Fpu8087Snapshot? Fpu = null);

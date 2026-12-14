@@ -15,7 +15,7 @@ public class Fpu8087State
 
     /// <summary>The 8 physical stack slots — index via <see cref="PhysicalIndex"/>, not directly,
     /// since <see cref="Top"/> rotates which physical slot is "st0".</summary>
-    public double[] Stack { get; } = new double[8];
+    public double[] Stack { get; set; } = new double[8];
 
     /// <summary>Physical index of st0 (0-7) — the status word's packed <c>TOP</c> field.</summary>
     public int Top { get; set; }
@@ -24,7 +24,7 @@ public class Fpu8087State
     /// to detect stack overflow (push when the target slot is already occupied) and underflow
     /// (pop/read an empty slot), since <see cref="Top"/> alone doesn't distinguish "empty" from
     /// "holds zero.0" — see docs/intel-8087/04-exceptions-quirks.md.</summary>
-    public bool[] SlotOccupied { get; } = new bool[8];
+    public bool[] SlotOccupied { get; set; } = new bool[8];
 
     // --- wskaźniki środowiska (FSTENV/FSAVE): ostatni rozkaz ESC i ostatni operand pamięci ---
 
@@ -149,6 +149,33 @@ public class Fpu8087State
             DenormalError = (value & 0x0002) != 0;
             InvalidError = (value & 0x0001) != 0;
         }
+    }
+
+    public Fpu8087State Clone()
+    {
+        var clone = (Fpu8087State)MemberwiseClone();
+        clone.Stack = (double[])Stack.Clone();
+        clone.SlotOccupied = (bool[])SlotOccupied.Clone();
+        return clone;
+    }
+
+    public void CopyFrom(Fpu8087State source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (Stack.Length != 8 || SlotOccupied.Length != 8 || source.Stack.Length != 8 || source.SlotOccupied.Length != 8)
+            throw new InvalidDataException("Stan 8087 ma nieprawidłowy rozmiar stosu.");
+        Array.Copy(source.Stack, Stack, 8);
+        Array.Copy(source.SlotOccupied, SlotOccupied, 8);
+        Top = source.Top;
+        IpSelector = source.IpSelector; IpOffset = source.IpOffset; Opcode = source.Opcode;
+        DataSelector = source.DataSelector; DataOffset = source.DataOffset;
+        RoundingControl = source.RoundingControl; PrecisionControl = source.PrecisionControl;
+        PrecisionMask = source.PrecisionMask; UnderflowMask = source.UnderflowMask; OverflowMask = source.OverflowMask;
+        ZeroDivideMask = source.ZeroDivideMask; DenormalMask = source.DenormalMask; InvalidMask = source.InvalidMask;
+        InfinityControl = source.InfinityControl;
+        Busy = source.Busy; C3 = source.C3; C2 = source.C2; C1 = source.C1; C0 = source.C0;
+        PrecisionError = source.PrecisionError; UnderflowError = source.UnderflowError; OverflowError = source.OverflowError;
+        ZeroDivideError = source.ZeroDivideError; DenormalError = source.DenormalError; InvalidError = source.InvalidError;
     }
 
     /// <summary>FINIT/reset: control word to the documented default <c>0x037F</c> (round-nearest,

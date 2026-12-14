@@ -261,6 +261,46 @@ public sealed class PcSaveStateTests
     }
 
     [Fact]
+    public void RoundTrip_WithXt8087_ShouldRestoreStackControlStatusAndBusyTiming()
+    {
+        var hardware = new PcHardware(Coprocessor: true);
+        var bios = new byte[0x10000];
+        Array.Fill(bios, (byte)0xF4);
+        new byte[] { 0xD9, 0xE8, 0xD9, 0xE8, 0xF4 }.CopyTo(bios, 0); // FLD1, FLD1, HLT
+        new byte[] { 0xEA, 0x00, 0x00, 0x00, 0xF0 }.CopyTo(bios, 0xFFF0);
+        var original = Build(hardware, bios);
+        var cpu = (WpfApp4.Emu.Cpu.I8086.Cpu8086)original.Machine.Cpu;
+        cpu.Step(); // reset vector far-jumps to F000:0000
+        cpu.Step(); // FLD1 leaves the 8087 busy until a later ESC/WAIT
+
+        var saved = PcSaveState.Capture(Profile, cpu.TotalCycles, original);
+        saved.Bus.Fpu.Should().NotBeNull();
+        saved.Bus.Fpu!.BusyCycles.Should().BeGreaterThan(0);
+        saved.Bus.Fpu.State.Top.Should().Be(7);
+        saved.Bus.Fpu.State.SlotOccupied[7].Should().BeTrue();
+        saved.Bus.Fpu.State.Stack[7].Should().Be(1.0);
+
+        saved.Bus.Fpu.State.ControlWord = 0x0B7F;
+        saved.Bus.Fpu.State.StatusWord = 0x7F00;
+        byte[] serialized = saved.Serialize();
+        var roundTrip = PcSaveState.Deserialize(serialized);
+        roundTrip.RestoreTo(original);
+        var resumed = Build(hardware, bios);
+        roundTrip.RestoreTo(resumed);
+        ((PcBus)resumed.Machine.Bus).SaveStateSupported.Should().BeTrue();
+        ((WpfApp4.Emu.Cpu.I8086.Cpu8086)resumed.Machine.Cpu).Step();
+        cpu.Step();
+        PcSaveState.Capture(Profile, 0, resumed).Serialize()
+            .Should().Equal(PcSaveState.Capture(Profile, 0, original).Serialize());
+
+        var noFpu = Build(bios: bios);
+        var missingFpu = () => roundTrip.RestoreTo(noFpu);
+        missingFpu.Should().Throw<InvalidDataException>();
+        Build(new PcHardware(Coprocessor: true, AtCompatibleFdc: true), bios).Devices["bus"]
+            .Should().BeOfType<PcBus>().Which.SaveStateSupported.Should().BeFalse();
+    }
+
+    [Fact]
     public void RoundTrip_WithStandaloneAdLib_ShouldRestoreYm3812AndClearQueuedPcm()
     {
         var hardware = new PcHardware(AdLib: true);
