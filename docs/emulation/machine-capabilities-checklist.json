@@ -1143,7 +1143,7 @@
       "module": "WpfApp4.Modules.X68000",
       "cpu": "Motorola 68000, 10 MHz; instruction-level timing; 24-bit bus; valid local IPL required",
       "video": "Four-plane bitmap TVRAM with CRTC-selected active windows and scroll; no CGROM glyphs or raster timing",
-      "audio": "Approximate 8-channel YM2151/OPM mono PCM subset; no operator modulation, envelopes, timers, ADPCM or app playback/capture",
+      "audio": "Approximate 8-channel YM2151/OPM mono PCM subset through WinMM and WAV capture; no operator modulation, envelopes, timers or ADPCM",
       "models": [
         "x68000-cz600c-10mhz-1m"
       ],
@@ -1154,7 +1154,7 @@
         "reset": "implemented",
         "speedModes": "implemented",
         "telemetryFpsAndCycles": "implemented",
-        "profileOrRomSelector": "partial",
+        "profileOrRomSelector": "implemented",
         "crtScanlinesAndAspect4x3": "implemented",
         "keyboardAndCommandBar": "implemented",
         "gamepadJoystickMapping": "implemented",

@@ -119,6 +119,40 @@ public sealed class X68000ModuleTests
     }
 
     [Fact]
+    public void SelectingLocalRomFilesValidatesSizeRebuildsMachineAndPersistsAcrossPowerCycle()
+    {
+        byte[] ipl = new byte[X68000Profile.IplRomBytes];
+        byte[] cg = new byte[X68000Profile.CgRomBytes];
+        ipl[0] = 0x12;
+        cg[0] = 0x34;
+        string iplPath = WriteFixture(ipl);
+        string cgPath = WriteFixture(cg);
+        string invalidPath = WriteFixture([0xFF]);
+        try
+        {
+            using X68000EmulatorSession session = new(new StubLocalization(), _ => null);
+            Assert.False(session.HasIplRom);
+            Assert.False(session.HasCgRom);
+            Assert.False(session.SelectIplRom(invalidPath));
+            Assert.False(session.HasIplRom);
+
+            Assert.True(session.SelectIplRom(iplPath));
+            Assert.True(session.SelectCgRom(cgPath));
+            Assert.Equal(Path.GetFullPath(iplPath), session.IplRomPath);
+            Assert.Equal(Path.GetFullPath(cgPath), session.CgRomPath);
+            Assert.Equal((byte)0x12, session.Machine.Bus.ReadByte(X68000Bus.IplBase, M68kFunctionCode.SupervisorData));
+            Assert.Equal((byte)0x34, session.Machine.Bus.ReadByte(X68000Bus.CgRomBase, M68kFunctionCode.SupervisorData));
+
+            session.PowerCycle();
+            Assert.True(session.HasIplRom);
+            Assert.True(session.HasCgRom);
+            Assert.Equal((byte)0x12, session.Machine.Bus.ReadByte(X68000Bus.IplBase, M68kFunctionCode.SupervisorData));
+            Assert.Equal((byte)0x34, session.Machine.Bus.ReadByte(X68000Bus.CgRomBase, M68kFunctionCode.SupervisorData));
+        }
+        finally { File.Delete(iplPath); File.Delete(cgPath); File.Delete(invalidPath); }
+    }
+
+    [Fact]
     public void SaveStateRejectsChangedLocalFirmware()
     {
         string iplPath = WriteFixture(new byte[128 * 1024]);

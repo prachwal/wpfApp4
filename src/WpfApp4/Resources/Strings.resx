@@ -3359,6 +3359,14 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Amiga_ErrorStateTooLarge" xml:space="preserve"><value>The Amiga save state is too large.</value></data>
   <data name="Nav_X68000" xml:space="preserve"><value>Sharp X68000</value></data>
   <data name="X68000_InputLabel" xml:space="preserve"><value>ASCII text through emulated HLE keyboard</value></data>
+  <data name="X68000_SelectIplRom" xml:space="preserve"><value>Select IPL ROM…</value></data>
+  <data name="X68000_SelectCgRom" xml:space="preserve"><value>Select CGROM…</value></data>
+  <data name="X68000_RomNoneSelected" xml:space="preserve"><value>No ROM file selected</value></data>
+  <data name="X68000_RomInvalid" xml:space="preserve"><value>The ROM could not be read. IPL must be 128 KiB and CGROM 768 KiB.</value></data>
+  <data name="X68000_IplBrowseTitle" xml:space="preserve"><value>Select X68000 IPL ROM</value></data>
+  <data name="X68000_CgRomBrowseTitle" xml:space="preserve"><value>Select X68000 CGROM</value></data>
+  <data name="X68000_IplFilter" xml:space="preserve"><value>IPL ROM (*.dat;*.rom)|*.dat;*.rom|All files (*.*)|*.*</value></data>
+  <data name="X68000_CgRomFilter" xml:space="preserve"><value>CGROM (*.dat;*.rom)|*.dat;*.rom|All files (*.*)|*.*</value></data>
   <data name="X68000_FirmwareHeader" xml:space="preserve"><value>Local system ROMs</value></data>
   <data name="X68000_IplReady" xml:space="preserve"><value>IPL ROM loaded. CPU execution is available.</value></data>
   <data name="X68000_IplMissing" xml:space="preserve"><value>Valid 128 KiB IPL ROM not found in roms/x68000/iplrom.dat. CPU execution is disabled.</value></data>

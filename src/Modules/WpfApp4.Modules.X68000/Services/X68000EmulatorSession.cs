@@ -27,6 +27,8 @@ public sealed class X68000EmulatorSession : IRasterMachineSession, IEmulatorJoys
     private bool _invalidCgRom;
     private string _iplRomSha256 = string.Empty;
     private string _cgRomSha256 = string.Empty;
+    private string? _iplRomPath;
+    private string? _cgRomPath;
     private long _totalCycles;
     private long _frameVersion;
     private readonly X68000SccSerialPort _serialPort = new();
@@ -49,6 +51,8 @@ public sealed class X68000EmulatorSession : IRasterMachineSession, IEmulatorJoys
     public bool BreakpointHit { get; private set; }
     public bool HasIplRom => _hasIplRom;
     public bool HasCgRom => _hasCgRom;
+    public string? IplRomPath { get { lock (_sync) return _iplRomPath; } }
+    public string? CgRomPath { get { lock (_sync) return _cgRomPath; } }
     public bool InvalidIplRom => _invalidIplRom;
     public bool InvalidCgRom => _invalidCgRom;
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
@@ -66,6 +70,8 @@ public sealed class X68000EmulatorSession : IRasterMachineSession, IEmulatorJoys
         string.Join("  ", registers.Where(register => register.Name is "PC" or "SR").Select(static register => $"{register.Name}={register.Value:X8}"));
 
     public bool SelectProfile(string profileId) => profileId.Equals(_profile.Id, StringComparison.OrdinalIgnoreCase);
+    public bool SelectIplRom(string filePath) => SelectRom(filePath, X68000Profile.IplRomBytes, isIpl: true);
+    public bool SelectCgRom(string filePath) => SelectRom(filePath, X68000Profile.CgRomBytes, isIpl: false);
     public void PowerCycle() { lock (_sync) { ResetSerialTransportUnsafe(); Rebuild(); } }
     public void Reset() { lock (_sync) { ResetSerialTransportUnsafe(); _machine.Reset(); _totalCycles = 0; BreakpointHit = false; _frameVersion++; } }
     public bool StepFrame()
@@ -181,26 +187,49 @@ public sealed class X68000EmulatorSession : IRasterMachineSession, IEmulatorJoys
     }
     private X68000Machine CreateMachine(out bool hasIpl, out bool hasCg, out bool invalidIpl, out bool invalidCg)
     {
-        byte[] ipl = ReadRom("iplrom.dat", X68000Profile.IplRomBytes, out hasIpl, out invalidIpl) ?? new byte[X68000Profile.IplRomBytes];
-        byte[] cg = ReadRom("cgrom.dat", X68000Profile.CgRomBytes, out hasCg, out invalidCg) ?? new byte[X68000Profile.CgRomBytes];
+        byte[] ipl = ReadRom("iplrom.dat", X68000Profile.IplRomBytes, _iplRomPath, out hasIpl, out invalidIpl, out _iplRomPath) ?? new byte[X68000Profile.IplRomBytes];
+        byte[] cg = ReadRom("cgrom.dat", X68000Profile.CgRomBytes, _cgRomPath, out hasCg, out invalidCg, out _cgRomPath) ?? new byte[X68000Profile.CgRomBytes];
         _iplRomSha256 = hasIpl ? Convert.ToHexString(SHA256.HashData(ipl)) : string.Empty;
         _cgRomSha256 = hasCg ? Convert.ToHexString(SHA256.HashData(cg)) : string.Empty;
         return X68000Machine.Create(_profile, ipl, cg);
     }
-    private byte[]? ReadRom(string file, int expectedBytes, out bool found, out bool invalid)
+    private byte[]? ReadRom(string file, int expectedBytes, string? selectedPath, out bool found, out bool invalid, out string? pathUsed)
     {
-        found = false; invalid = false;
+        found = false; invalid = false; pathUsed = selectedPath;
         try
         {
-            string? path = _findRom(file);
+            string? path = selectedPath ?? _findRom(file);
             if (path is null) return null;
             byte[] data = File.ReadAllBytes(path);
             if (data.Length != expectedBytes) { invalid = true; return null; }
-            found = true; return data;
+            found = true; pathUsed = Path.GetFullPath(path); return data;
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { invalid = true; }
         return null;
+    }
+    private bool SelectRom(string filePath, int expectedBytes, bool isIpl)
+    {
+        if (string.IsNullOrWhiteSpace(filePath)) return false;
+        string fullPath;
+        try
+        {
+            fullPath = Path.GetFullPath(filePath);
+            if (new FileInfo(fullPath).Length != expectedBytes) return false;
+            _ = File.ReadAllBytes(fullPath);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
+
+        lock (_sync)
+        {
+            if (isIpl) _iplRomPath = fullPath; else _cgRomPath = fullPath;
+            ResetSerialTransportUnsafe();
+            Rebuild();
+        }
+        return isIpl ? _hasIplRom : _hasCgRom;
     }
     private static string? FindLocalRom(string file)
     {

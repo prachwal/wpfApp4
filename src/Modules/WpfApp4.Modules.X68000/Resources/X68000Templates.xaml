@@ -8,6 +8,11 @@
         <TextBlock Text="{Binding Loc[X68000_FirmwareHeader]}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,8" />
         <TextBlock Text="{Binding FirmwareStatus}" TextWrapping="Wrap" Margin="0,0,0,8" />
         <TextBlock Text="{Binding CharacterRomStatus}" TextWrapping="Wrap" Margin="0,0,0,8" />
+        <Button Content="{Binding Loc[X68000_SelectIplRom]}" Command="{Binding BrowseIplRomCommand}" HorizontalAlignment="Left" Margin="0,0,0,4" />
+        <TextBlock Text="{Binding IplRomName}" TextTrimming="CharacterEllipsis" Margin="0,0,0,8" />
+        <Button Content="{Binding Loc[X68000_SelectCgRom]}" Command="{Binding BrowseCgRomCommand}" HorizontalAlignment="Left" Margin="0,0,0,4" />
+        <TextBlock Text="{Binding CgRomName}" TextTrimming="CharacterEllipsis" Margin="0,0,0,8" />
+        <TextBlock Text="{Binding RomSelectionError}" TextWrapping="Wrap" Margin="0,0,0,8" />
         <TextBlock Text="{Binding Loc[X68000_Limitations]}" TextWrapping="Wrap" />
       </StackPanel>
     </Border>

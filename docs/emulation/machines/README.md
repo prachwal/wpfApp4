@@ -31,7 +31,7 @@ Status sprzętu i ograniczenia pochodzą z roadmapy, checklisty, testów oraz ka
 | megadrive | Sega Mega Drive / Genesis | Brak zgłoszonej usterki startu; pełna zgodność bootu niepotwierdzona. | [Karta](./megadrive.md) |
 | applelisa | Apple Lisa | Test końcowy Lisa OS czeka na obraz ProFile; nie ma w repo obrazu systemu do pełnej akceptacji. | [Karta](./applelisa.md) |
 | amiga | Commodore Amiga 500 | Wymaga lokalnego Kickstartu. Workbench 1.3 uruchomiono ręcznie z ADF; brak automatycznego testu bootu. | [Karta](./amiga.md) |
-| x68000 | Sharp X68000 | Wykonanie gościa wymaga lokalnego IPL. Boot Human68k i akceptacja ROM-ów nie są zweryfikowane. | [Karta](./x68000.md) |
+| x68000 | Sharp X68000 | IPL i CGROM można wskazać w aplikacji; boot Human68k i zgodność ROM-ów nie są zweryfikowane. | [Karta](./x68000.md) |
 | gameboy | Nintendo Game Boy DMG | Brak zgłoszonej usterki startu; pełna zgodność bootu niepotwierdzona. | [Karta](./gameboy.md) |
 | nes | Nintendo Entertainment System | Brak zgłoszonej usterki startu; pełna zgodność bootu niepotwierdzona. | [Karta](./nes.md) |
 | zx80 | Sinclair ZX80 | Wymaga lokalnego ROM-u roms/zx80/zx80.rom; test startu pomija się, gdy pliku brakuje. | [Karta](./zx80.md) |
@@ -45,7 +45,6 @@ Poniższe maszyny mają pozycje częściowe lub brakujące we wspólnym standard
 |---|---:|---:|---|
 | IBM PC 5150 / XT 5160 | 2 | 0 | [Karta](./pc.md) |
 | Sega Mega Drive / Genesis | 1 | 0 | [Karta](./megadrive.md) |
-| Sharp X68000 | 1 | 0 | [Karta](./x68000.md) |
 
 Debugger PC rozpoznaje 8088 i wybrane instrukcje systemowe 80286 (0F 00/01, LAR, LSL, LOADALL); pełne dekodowanie 286/386/486 oraz adresowanie RAM powyżej 64 KB pozostają otwarte.
 

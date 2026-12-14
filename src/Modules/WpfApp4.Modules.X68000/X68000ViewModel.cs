@@ -1,3 +1,7 @@
+using System.IO;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.Win32;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Machines.X68000;
@@ -35,6 +39,10 @@ public sealed partial class X68000ViewModel : RasterMachineViewModel, IEmulatorS
     public override string DebuggerButtonText => Loc.GetString("Debugger_Debug68000");
     public string FirmwareStatus => Loc.GetString(_session.HasIplRom ? "X68000_IplReady" : _session.InvalidIplRom ? "X68000_IplInvalid" : "X68000_IplMissing");
     public string CharacterRomStatus => Loc.GetString(_session.HasCgRom ? "X68000_CgRomReady" : _session.InvalidCgRom ? "X68000_CgRomInvalid" : "X68000_CgRomMissing");
+    public string IplRomName => _session.IplRomPath is { } path ? Path.GetFileName(path) : Loc.GetString("X68000_RomNoneSelected");
+    public string CgRomName => _session.CgRomPath is { } path ? Path.GetFileName(path) : Loc.GetString("X68000_RomNoneSelected");
+    [ObservableProperty]
+    public partial string RomSelectionError { get; set; } = string.Empty;
     public IReadOnlyList<int> JoystickPorts => _session.JoystickPorts;
     public string? JoystickUnavailableReason => null;
     protected override IWavRecordingSession? WavSession => _session;
@@ -43,6 +51,28 @@ public sealed partial class X68000ViewModel : RasterMachineViewModel, IEmulatorS
     protected override void SetAudioPaused(bool paused) => _audioPlayer.SetPaused(paused);
     public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire) =>
         _session.SetJoystick(port, up, down, left, right, fire);
+
+    [RelayCommand]
+    private void BrowseIplRom() => BrowseRom("X68000_IplBrowseTitle", "X68000_IplFilter", _session.SelectIplRom);
+
+    [RelayCommand]
+    private void BrowseCgRom() => BrowseRom("X68000_CgRomBrowseTitle", "X68000_CgRomFilter", _session.SelectCgRom);
+
+    private void BrowseRom(string titleKey, string filterKey, Func<string, bool> selectRom)
+    {
+        OpenFileDialog dialog = new() { Title = Loc.GetString(titleKey), Filter = Loc.GetString(filterKey), CheckFileExists = true };
+        if (!FileDialogs.Show(dialog)) return;
+        if (!selectRom(dialog.FileName))
+        {
+            RomSelectionError = Loc.GetString("X68000_RomInvalid");
+            return;
+        }
+        RomSelectionError = string.Empty;
+        OnPropertyChanged(nameof(FirmwareStatus));
+        OnPropertyChanged(nameof(CharacterRomStatus));
+        OnPropertyChanged(nameof(IplRomName));
+        OnPropertyChanged(nameof(CgRomName));
+    }
     protected override bool CanStepFrame => _session.HasIplRom;
     protected override void OnDisposing()
     {
