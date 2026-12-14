@@ -24,6 +24,26 @@ public sealed class CascadedPic8259 : IPortMapped
     public Pic8259 Master => _master;
     public Pic8259 Slave => _slave;
     public IReadOnlyList<PortRange> Ports { get; } = [new(0x20, 0x21), new(0xA0, 0xA1)];
+    public CascadedPic8259State CaptureState()
+    {
+        SynchronizeCascadeRequest();
+        return new CascadedPic8259State(_master.CaptureState(), _slave.CaptureState());
+    }
+
+    public static void ValidateState(CascadedPic8259State state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ValidatePicState(state.Master);
+        ValidatePicState(state.Slave);
+    }
+
+    public void RestoreState(CascadedPic8259State state)
+    {
+        ValidateState(state);
+        _master.RestoreState(state.Master);
+        _slave.RestoreState(state.Slave);
+        SynchronizeCascadeRequest();
+    }
 
     public void RequestIrq(int irq)
     {
@@ -88,4 +108,10 @@ public sealed class CascadedPic8259 : IPortMapped
     }
 
     private void SynchronizeCascadeRequest() => _master.SetIrqRequest(2, _slave.InterruptPending);
+    private static void ValidatePicState(Pic8259State state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if ((state.VectorBase & 7) != 0 || state.InitializationStep is < 0 or > 3 || state.PriorityBase is < 0 or > 7)
+            throw new InvalidDataException("Cascaded PIC state is invalid.");
+    }
 }

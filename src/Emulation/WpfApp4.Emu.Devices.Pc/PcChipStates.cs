@@ -61,6 +61,12 @@ public sealed record Dma8237State(
     bool HighByte,
     int PriorityBase);
 
+/// <summary>AT DMA: both 8237 controllers and all page registers.</summary>
+public sealed record AtDmaControllerState(Dma8237State Primary, Dma8237State Secondary, byte[] Pages);
+
+/// <summary>AT PIC: master and slave 8259 state.</summary>
+public sealed record CascadedPic8259State(Pic8259State Master, Pic8259State Slave);
+
 /// <summary>Port 80h (kody POST): bufor historii i licznik.</summary>
 public sealed record PostCodePortState(byte[] History, int Next, long Count);
 

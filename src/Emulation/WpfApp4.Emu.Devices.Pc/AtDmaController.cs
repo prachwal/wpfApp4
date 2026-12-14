@@ -11,6 +11,26 @@ public sealed class AtDmaController : IPortMapped
     public Dma8237 Primary { get; } = new();
     public Dma8237 Secondary { get; } = new();
     public IReadOnlyList<PortRange> Ports { get; } = [new(0x00, 0x0F), new(0x80, 0x8F), new(0xC0, 0xDF)];
+    public AtDmaControllerState CaptureState() => new(Primary.CaptureState(), Secondary.CaptureState(), (byte[])_pages.Clone());
+
+    public static void ValidateState(AtDmaControllerState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(state.Primary);
+        ArgumentNullException.ThrowIfNull(state.Secondary);
+        ArgumentNullException.ThrowIfNull(state.Pages);
+        if (state.Pages.Length != 16) throw new InvalidDataException($"AT DMA page-register array has {state.Pages.Length} entries; expected 16.");
+        ValidateControllerState(state.Primary);
+        ValidateControllerState(state.Secondary);
+    }
+
+    public void RestoreState(AtDmaControllerState state)
+    {
+        ValidateState(state);
+        Primary.RestoreState(state.Primary);
+        Secondary.RestoreState(state.Secondary);
+        state.Pages.CopyTo(_pages, 0);
+    }
 
     public byte In(ushort port)
     {
@@ -115,5 +135,15 @@ public sealed class AtDmaController : IPortMapped
     {
         ArgumentOutOfRangeException.ThrowIfNegative(channel);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(channel, 7);
+    }
+    private static void ValidateControllerState(Dma8237State state)
+    {
+        if (state.Address is not { Length: 4 } || state.Count is not { Length: 4 }
+            || state.BaseAddress is not { Length: 4 } || state.BaseCount is not { Length: 4 }
+            || state.Mode is not { Length: 4 } || state.BlockTransferActive is not { Length: 4 }
+            || state.SingleRequestConsumed is not { Length: 4 } || state.ServiceActive is not { Length: 4 }
+            || state.PriorityBase is < 0 or > 3 || (state.TerminalCount & 0xF0) != 0
+            || (state.Request & 0xF0) != 0 || (state.Mask & 0xF0) != 0 || (state.Dreq & 0xF0) != 0)
+            throw new InvalidDataException("AT DMA controller state is invalid.");
     }
 }

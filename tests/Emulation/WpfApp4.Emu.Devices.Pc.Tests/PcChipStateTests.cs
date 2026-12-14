@@ -74,6 +74,50 @@ public sealed class PcChipStateTests
     }
 
     [Fact]
+    public void Kbc_RestoreResumesQueuedAndScheduledOutputAtSavedCycles()
+    {
+        var kbc = new Kbc8042();
+        _ = kbc.In(0x60); // clear the power-on BAT byte
+        kbc.Out(0x64, 0x60);
+        kbc.Out(0x60, 0x41); // enable keyboard IRQ and set-2 translation
+        kbc.Out(0x64, 0xD1);
+        kbc.Out(0x60, 0x03); // output-port latch: A20 and reset released
+        kbc.SetInputPort(0x83);
+        kbc.TrySendKey(0x1C, pressed: true).Should().BeTrue();
+        kbc.TrySendKey(0x1C, pressed: false).Should().BeTrue();
+        kbc.Out(0x60, 0xFF); // schedules ACK and BAT
+        kbc.In(0x60).Should().Be(0x1E);
+        kbc.Advance(1_500);
+        var saved = kbc.CaptureState();
+
+        var restored = new Kbc8042();
+        restored.RestoreState(saved);
+        restored.CaptureState().Should().BeEquivalentTo(saved);
+        restored.Advance(499);
+        (restored.In(0x64) & 1).Should().Be(0, "ACK is not due until cycle 2,000");
+        restored.Advance(1);
+        (restored.In(0x64) & 1).Should().Be(0, "queued scan codes and output pacing stay ahead of the scheduled ACK");
+        restored.Advance(8_000);
+        restored.In(0x60).Should().Be(0x9E);
+        restored.Advance(10_000);
+        restored.In(0x60).Should().Be(0xFA);
+        restored.A20Enabled.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Kbc_RestoreRejectsMalformedQueueWithoutChangingDevice()
+    {
+        var kbc = new Kbc8042();
+        var saved = kbc.CaptureState();
+        var malformed = saved with { OutputQueue = new byte[17] };
+
+        var act = () => kbc.RestoreState(malformed);
+
+        act.Should().Throw<InvalidDataException>();
+        kbc.CaptureState().Should().BeEquivalentTo(saved);
+    }
+
+    [Fact]
     public void Dma_RestoreRejectsAWrongChannelCount()
     {
         var dma = new Dma8237();

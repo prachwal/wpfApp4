@@ -2,6 +2,24 @@ using WpfApp4.Emu.Abstractions;
 
 namespace WpfApp4.Emu.Devices.Pc;
 
+public sealed record Kbc8042ScheduledByte(long DueCycles, byte Value);
+
+public sealed record Kbc8042State(
+    int Version,
+    byte[] OutputQueue, byte[] AuxiliaryQueue, Kbc8042ScheduledByte[] Scheduled,
+    bool OutputIsAux, bool ExpectAuxByte, bool ExpectAuxParameter,
+    long ElapsedCycles, long NextOutputDueCycles,
+    byte CommandByte, byte OutputPort, byte OutputBuffer, byte InputPort,
+    bool OutputBufferFull, bool InputBufferFull, bool SystemFlag, bool CommandPortWritten,
+    bool ExpectCommandByte, bool ExpectOutputPort, bool ExpectKeyboardOutput, bool LoadingPassword,
+    bool PasswordInstalled, bool SecurityEnabled, bool KeyboardDisabled, bool AuxiliaryDisabled,
+    byte LastOutput, byte KeyboardScanSet, byte LedState, byte Typematic, byte KeyboardParameter,
+    bool ExpectKeyboardParameter, bool ScanningEnabled, bool ControllerSelfTestPending, long ControllerSelfTestDelayCycles,
+    bool MouseAttached, bool MouseStreaming, bool MouseRemote, bool MouseScaling21, byte MouseResolution,
+    byte MouseSampleRate, byte MouseAuxCommand, int MouseDx, int MouseDy, byte MouseButtons, byte MouseReportedButtons,
+    bool HasPendingHostMouse, int PendingMouseDx, int PendingMouseDy, byte PendingMouseButtons,
+    string? LastRejectReason);
+
 // perf-reviewed 2026-12-05: In/Out/Advance bez alokacji (kolejki i lista reużywane, bez LINQ i lambd); DrainHostMouse() uses a single volatile flag check on the idle hot path with zero allocations and zero locking when no host pointer event arrived.
 public sealed class Kbc8042(Action? requestIrq1 = null, Action? clearIrq1 = null, Action? requestIrq12 = null, Action? clearIrq12 = null) : IPortMapped
 {
@@ -93,6 +111,118 @@ public sealed class Kbc8042(Action? requestIrq1 = null, Action? clearIrq1 = null
     /// <summary>Powód ostatniego odrzucenia TrySendKey/TrySendKeyTap (null, gdy przyjęto).</summary>
     public string? LastRejectReason { get; private set; }
     public IReadOnlyList<PortRange> Ports { get; } = [new(0x60, 0x60), new(0x64, 0x64)];
+
+    public Kbc8042State CaptureState()
+    {
+        int index = 0;
+        Kbc8042ScheduledByte[] scheduled = new Kbc8042ScheduledByte[_scheduled.Count];
+        foreach ((long due, byte value) in _scheduled) scheduled[index++] = new Kbc8042ScheduledByte(due, value);
+        int pendingDx, pendingDy;
+        byte pendingButtons;
+        bool hasPendingMouse;
+        lock (_mouseGate)
+        {
+            pendingDx = _pendingMouseDx;
+            pendingDy = _pendingMouseDy;
+            pendingButtons = _pendingMouseButtons;
+            hasPendingMouse = _hasPendingHostMouse;
+        }
+
+        return new Kbc8042State(
+            1, _outputQueue.ToArray(), _auxQueue.ToArray(), scheduled,
+            _outputIsAux, _expectAuxByte, _expectAuxParameter, _elapsedCycles, _nextOutputDueCycles,
+            _commandByte, _outputPort, _outputBuffer, _inputPort,
+            _outputBufferFull, _inputBufferFull, _systemFlag, _commandPortWritten,
+            _expectCommandByte, _expectOutputPort, _expectKeyboardOutput, _loadingPassword,
+            _passwordInstalled, _securityEnabled, _keyboardDisabled, _auxiliaryDisabled,
+            _lastOutput, _keyboardScanSet, _ledState, _typematic, _keyboardParameter,
+            _expectKeyboardParameter, _scanningEnabled, _controllerSelfTestPending, _controllerSelfTestDelayCycles,
+            MouseAttached, _mouseStreaming, _mouseRemote, _mouseScaling21, _mouseResolution,
+            _mouseSampleRate, _mouseAuxCommand, _mouseDx, _mouseDy, _mouseButtons, _mouseReportedButtons,
+            hasPendingMouse, pendingDx, pendingDy, pendingButtons, LastRejectReason);
+    }
+
+    public static void ValidateState(Kbc8042State state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.Version != 1 || state.OutputQueue is null || state.AuxiliaryQueue is null || state.Scheduled is null
+            || state.OutputQueue.Length > 16 || state.ElapsedCycles < 0 || state.NextOutputDueCycles < 0
+            || (state.OutputPort & 0xFC) != 0 || state.KeyboardScanSet > 3 || state.LedState > 7
+            || state.KeyboardParameter is not (0 or 0xED or 0xF0 or 0xF3)
+            || state.MouseResolution > 3 || state.MouseAuxCommand is not (0 or 0xE8 or 0xF3)
+            || (state.MouseButtons & 0xF8) != 0 || (state.MouseReportedButtons & 0xF8) != 0
+            || (state.PendingMouseButtons & 0xF8) != 0
+            || state.PendingMouseDx is < short.MinValue or > short.MaxValue
+            || state.PendingMouseDy is < short.MinValue or > short.MaxValue
+            || (state.ControllerSelfTestPending && state.ControllerSelfTestDelayCycles <= 0)
+            || (!state.ControllerSelfTestPending && state.ControllerSelfTestDelayCycles > 0))
+            throw new InvalidDataException("Stan KBC 8042 zawiera nieprawidłowe kolejki, liczniki lub zatrzaski.");
+
+        foreach (Kbc8042ScheduledByte item in state.Scheduled)
+            if (item is null || item.DueCycles < 0)
+                throw new InvalidDataException("Stan KBC 8042 zawiera nieprawidłowy zaplanowany bajt.");
+    }
+
+    public void RestoreState(Kbc8042State state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ValidateState(state);
+        _outputQueue.Clear();
+        foreach (byte value in state.OutputQueue) _outputQueue.Enqueue(value);
+        _auxQueue.Clear();
+        foreach (byte value in state.AuxiliaryQueue) _auxQueue.Enqueue(value);
+        _scheduled.Clear();
+        foreach (Kbc8042ScheduledByte item in state.Scheduled) _scheduled.Add((item.DueCycles, item.Value));
+        _outputIsAux = state.OutputIsAux;
+        _expectAuxByte = state.ExpectAuxByte;
+        _expectAuxParameter = state.ExpectAuxParameter;
+        _elapsedCycles = state.ElapsedCycles;
+        _nextOutputDueCycles = state.NextOutputDueCycles;
+        _commandByte = state.CommandByte;
+        _outputPort = state.OutputPort;
+        _outputBuffer = state.OutputBuffer;
+        _inputPort = state.InputPort;
+        _outputBufferFull = state.OutputBufferFull;
+        _inputBufferFull = state.InputBufferFull;
+        _systemFlag = state.SystemFlag;
+        _commandPortWritten = state.CommandPortWritten;
+        _expectCommandByte = state.ExpectCommandByte;
+        _expectOutputPort = state.ExpectOutputPort;
+        _expectKeyboardOutput = state.ExpectKeyboardOutput;
+        _loadingPassword = state.LoadingPassword;
+        _passwordInstalled = state.PasswordInstalled;
+        _securityEnabled = state.SecurityEnabled;
+        _keyboardDisabled = state.KeyboardDisabled;
+        _auxiliaryDisabled = state.AuxiliaryDisabled;
+        _lastOutput = state.LastOutput;
+        _keyboardScanSet = state.KeyboardScanSet;
+        _ledState = state.LedState;
+        _typematic = state.Typematic;
+        _keyboardParameter = state.KeyboardParameter;
+        _expectKeyboardParameter = state.ExpectKeyboardParameter;
+        _scanningEnabled = state.ScanningEnabled;
+        _controllerSelfTestPending = state.ControllerSelfTestPending;
+        _controllerSelfTestDelayCycles = state.ControllerSelfTestDelayCycles;
+        MouseAttached = state.MouseAttached;
+        _mouseStreaming = state.MouseStreaming;
+        _mouseRemote = state.MouseRemote;
+        _mouseScaling21 = state.MouseScaling21;
+        _mouseResolution = state.MouseResolution;
+        _mouseSampleRate = state.MouseSampleRate;
+        _mouseAuxCommand = state.MouseAuxCommand;
+        _mouseDx = state.MouseDx;
+        _mouseDy = state.MouseDy;
+        _mouseButtons = state.MouseButtons;
+        _mouseReportedButtons = state.MouseReportedButtons;
+        lock (_mouseGate)
+        {
+            _hasPendingHostMouse = state.HasPendingHostMouse;
+            _pendingMouseDx = state.PendingMouseDx;
+            _pendingMouseDy = state.PendingMouseDy;
+            _pendingMouseButtons = state.PendingMouseButtons;
+        }
+        LastRejectReason = state.LastRejectReason;
+    }
 
     public byte In(ushort port) => port switch
     {
