@@ -627,7 +627,7 @@
         "pngScreenshot": "implemented",
         "wavAudioRecording": "implemented",
         "monochromePhosphorFilter": "implemented",
-        "crtColorAdjustments": "missing",
+        "crtColorAdjustments": "implemented",
         "saveStatesF5F9": "implemented",
         "cpuRamDebugger": "implemented"
       },
@@ -637,8 +637,7 @@
         "Paddle i pióro świetlne są w rdzeniu, ale bez UI i MCP.",
         "Stan dyskietki, kasety i klawiatury nie trafia do save state; z włożonym kartridżem zapisu stanu nie ma.",
         "RS-232: bajty idą kablem bez ustawień linii (baud, format i RTS/CTS z panelu nie docierają do portu): programowy UART na VIA bierze czas bitu z komórek KERNAL-a $0299/$029A.",
-        "Drukarki na magistrali IEC (set_expansion printer-mps801, -mps803, -nl10, -fx80, -fx100 jako urządzenie 4 i printer-1520 jako urządzenie 6; zapis stron PNG przez printer_save, zob. printers.md): sprawdzone testem na prawdziwym KERNAL-u (OPEN4,4 i PRINT#4 dostarczają bajty do drukarki) i w działającej aplikacji (strona PNG z MPS-801).",
-        "Brak IEmulatorDisplayOptions w tym module: regulacje CRT (set_display) niedostepne."
+        "Drukarki na magistrali IEC (set_expansion printer-mps801, -mps803, -nl10, -fx80, -fx100 jako urządzenie 4 i printer-1520 jako urządzenie 6; zapis stron PNG przez printer_save, zob. printers.md): sprawdzone testem na prawdziwym KERNAL-u (OPEN4,4 i PRINT#4 dostarczają bajty do drukarki) i w działającej aplikacji (strona PNG z MPS-801)."
       ]
     },
     {
@@ -685,7 +684,7 @@
         "pngScreenshot": "implemented",
         "wavAudioRecording": "implemented",
         "monochromePhosphorFilter": "implemented",
-        "crtColorAdjustments": "missing",
+        "crtColorAdjustments": "implemented",
         "saveStatesF5F9": "implemented",
         "cpuRamDebugger": "implemented"
       },
@@ -695,8 +694,7 @@
         "RAM stały dla modelu (Plus/4 64 KB, C16 i C116 16 KB); rozszerzenia pamięci C16 nie są dostępne w UI.",
         "Brak przycisku RESET z przytrzymanym RUN/STOP (wejście do monitora w ten sposób).",
         "Stan dyskietki, kasety i klawiatury nie trafia do save state; z włożonym kartridżem zapisu stanu nie ma.",
-        "Drukarki na magistrali IEC jak w C64 i VIC-20 (set_expansion printer-*, printer_save, zob. printers.md), na wszystkich profilach Plus/4, C16 i C116: sprawdzone testem na prawdziwym KERNAL-u i w działającej aplikacji (strona PNG z FX-80 na profilu plus4-pal).",
-        "Brak IEmulatorDisplayOptions w tym module: regulacje CRT (set_display) niedostepne."
+        "Drukarki na magistrali IEC jak w C64 i VIC-20 (set_expansion printer-*, printer_save, zob. printers.md), na wszystkich profilach Plus/4, C16 i C116: sprawdzone testem na prawdziwym KERNAL-u i w działającej aplikacji (strona PNG z FX-80 na profilu plus4-pal)."
       ]
     },
     {
@@ -739,7 +737,7 @@
         "pngScreenshot": "implemented",
         "wavAudioRecording": "implemented",
         "monochromePhosphorFilter": "implemented",
-        "crtColorAdjustments": "missing",
+        "crtColorAdjustments": "implemented",
         "saveStatesF5F9": "implemented",
         "cpuRamDebugger": "implemented"
       },
@@ -750,8 +748,7 @@
         "BASIC 1 (2001-8) nie zapisuje na dyskietkę, co odpowiada znanemu błędowi IEEE-488 tego ROM-u.",
         "Drugi magnetofon i port użytkownika są w rdzeniu, ale bez UI i MCP.",
         "Drukarki printer-mps801 i printer-mps803 są opcjonalne na IEEE-488, adres 4; profile przybliżają rodzinę 4022/4023/8023 i obsługują zwykły tekst kanału wtórnego 0.",
-        "Stan dyskietki, kasety, klawiatury i trwającej transmisji IEEE-488 nie trafia do save state.",
-        "Brak IEmulatorDisplayOptions w tym module: regulacje CRT (set_display) niedostepne."
+        "Stan dyskietki, kasety, klawiatury i trwającej transmisji IEEE-488 nie trafia do save state."
       ]
     },
     {

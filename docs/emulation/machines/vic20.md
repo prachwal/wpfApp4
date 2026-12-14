@@ -68,7 +68,7 @@ To kryteria interfejsu i integracji; nie są miarą zgodności sprzętowej.
 - [x] Zrzut PNG — gotowe
 - [x] Nagrywanie WAV — gotowe
 - [x] Filtr fosforu — gotowe
-- [ ] Regulacja kolorów CRT — brak
+- [x] Regulacja kolorów CRT — gotowe (siła efektu CRT, Color Bleed i Saturation w widoku rasterowym)
 - [x] Save states F5/F9 — gotowe
 - [x] Debugger CPU/RAM — gotowe
 
