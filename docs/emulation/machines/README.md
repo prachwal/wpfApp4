@@ -45,7 +45,7 @@ Poniższe maszyny mają pozycje częściowe lub brakujące we wspólnym standard
 |---|---:|---:|---|
 | IBM PC 5150 / XT 5160 | 2 | 0 | [Karta](./pc.md) |
 | Sega Mega Drive / Genesis | 1 | 0 | [Karta](./megadrive.md) |
-| Sharp X68000 | 5 | 2 | [Karta](./x68000.md) |
+| Sharp X68000 | 2 | 2 | [Karta](./x68000.md) |
 
 ## Znane warunki i luki bootowania
 

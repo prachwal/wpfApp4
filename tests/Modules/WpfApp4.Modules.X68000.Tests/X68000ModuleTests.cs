@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Windows.Media.Imaging;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Configuration;
@@ -138,14 +139,52 @@ public sealed class X68000ModuleTests
         try
         {
             X68000EmulatorSession session = new(new StubLocalization(), file => file == "iplrom.dat" ? iplPath : cgPath);
+            using X68000ViewModel viewModel = new(session, new StubSettings(), new StubLocalization());
+            IEmulatorDebuggerController debugger = Assert.IsAssignableFrom<IEmulatorDebuggerController>(viewModel);
             byte[] result = session.ReadMemory(0xFFFF, 1);
 
+            Assert.True(viewModel.HasDebugger);
+            Assert.Equal(0xFF_FFFFu, debugger.MaximumDebugAddress);
+            Assert.NotEmpty(debugger.ReadRegisters());
+            Assert.NotEmpty(debugger.DisassembleAt(0, 1));
+            Assert.True(debugger.ToggleBreakpoint(0x1000));
+            Assert.Contains(0x1000u, debugger.GetBreakpoints());
             Assert.Equal(0x7E, result[0]);
             Assert.True(session.HasIplRom);
             Assert.Equal(0x12, session.ReadMemory(0, 1)[0]);
             Assert.Equal(24, session.ReadRegisters().First(register => register.Name == "PC").BitWidth);
         }
         finally { File.Delete(iplPath); File.Delete(cgPath); }
+    }
+
+    [Fact]
+    public void DisplayOptionsUseSharedScanlinesAndFourByThreeViewport()
+    {
+        string iplPath = WriteFixture(new byte[128 * 1024]);
+        try
+        {
+            StubLocalization localization = new();
+            using X68000EmulatorSession session = new(localization, file => file == "iplrom.dat" ? iplPath : null);
+            using X68000ViewModel viewModel = new(session, new StubSettings(), localization);
+            IEmulatorDisplayOptions display = Assert.IsAssignableFrom<IEmulatorDisplayOptions>(viewModel);
+
+            Assert.True(viewModel.PowerOn());
+            display.ShowScanlines = true;
+            display.ScalingMode = MonitorScalingMode.Fit;
+            display.CrtStrength = 50;
+            display.ColorBleed = 25;
+            display.Saturation = 90;
+            display.CrtCurvature = 20;
+            display.CrtGlow = 15;
+
+            WriteableBitmap image = Assert.IsType<WriteableBitmap>(viewModel.ScreenImage);
+            Assert.Equal((1024, 1024), (image.PixelWidth, image.PixelHeight));
+            Assert.Equal(128.0, image.DpiY, precision: 3);
+            Assert.True(display.ShowScanlines);
+            Assert.Equal(MonitorScalingMode.Fit, display.ScalingMode);
+            Assert.Equal((50, 25, 90, 20, 15), (display.CrtStrength, display.ColorBleed, display.Saturation, display.CrtCurvature, display.CrtGlow));
+        }
+        finally { File.Delete(iplPath); }
     }
 
     [Fact]
