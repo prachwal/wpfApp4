@@ -1086,7 +1086,7 @@
         "monochromePhosphorFilter": "implemented",
         "crtColorAdjustments": "implemented",
         "saveStatesF5F9": "implemented",
-        "cpuRamDebugger": "partial"
+        "cpuRamDebugger": "implemented"
       },
       "platformSpecificTodo": "Serial port A (SCC channel A) reaches the shared host serial panel with bytes only (no modem lines, no transmit timing); port B is mapped on the bus ($00D241/$00D245) without a host serial socket. Keyboard/mouse COPS HLE models command handshake, mouse packets, clock ($02), $80+$2F identification, and US key matrix with Shift/key-up; $00/$50/$60 remain unmapped. 400K Sony controller models command-block read/write/verify/unclamp/format/format-track/go-away on .dc42/.img. ProFile (5 MB/10 MB) and Lisa 2/10 Widget (10 MB) parallel hard drives are modelled on VIA2 (OCD, BSY/CMD handshake, 532-byte blocks) and exposed through IEmulatorHardDiskController; runtime acceptance with a Lisa OS ProFile image is pending user media."
     },

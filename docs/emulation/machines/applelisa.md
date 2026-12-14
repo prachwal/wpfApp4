@@ -64,7 +64,7 @@ To kryteria interfejsu i integracji; nie są miarą zgodności sprzętowej.
 - [x] Filtr fosforu — gotowe (wspólny filtr oferuje tryby zielony, bursztynowy i monochromatyczny)
 - [x] Regulacja kolorów CRT — gotowe (siła, bleed, nasycenie, krzywizna i poświata we wspólnym widoku)
 - [x] Save states F5/F9 — gotowe
-- [ ] Debugger CPU/RAM — częściowe
+- [x] Debugger CPU/RAM — gotowe (rejestry 68000, pamięć logiczna 24-bit przez MMU, disassembler, krok i breakpointy; test modułu sprawdza odczyty i breakpoint)
 
 ## Powiązane materiały
 

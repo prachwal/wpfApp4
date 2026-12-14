@@ -183,6 +183,38 @@ public sealed class AppleLisaModuleTests(ITestOutputHelper output)
         Assert.Equal((60, 25, 80, 35, 20), (display.CrtStrength, display.ColorBleed, display.Saturation, display.CrtCurvature, display.CrtGlow));
     }
 
+    [Fact]
+    public void CpuDebuggerReadsLisaRegistersMemoryDisassemblyAndBreakpoints()
+    {
+        string romPath = Path.Combine(Path.GetTempPath(), $"lisa-debugger-{Guid.NewGuid():N}.rom");
+        byte[] rom = new byte[0x4000];
+        rom[3] = 0x80; // initial supervisor stack pointer $00000480
+        rom[5] = 0xFE; rom[7] = 0xF6; // reset PC $00FE00F6
+        rom[0xF6] = 0x4E; rom[0xF7] = 0x71; // NOP
+        File.WriteAllBytes(romPath, rom);
+        try
+        {
+            StubLocalization localization = new();
+            using AppleLisaEmulatorSession session = new(localization, _ => romPath);
+            using AppleLisaViewModel viewModel = new(session, new StubSettings(), localization);
+            const uint address = 0x00FE00F6;
+
+            Assert.True(viewModel.HasDebugger);
+            Assert.Equal(0x00FF_FFFFu, viewModel.MaximumDebugAddress);
+            Assert.Equal(address, viewModel.ReadRegisters().Single(register => register.Name == "PC").Value);
+            Assert.Equal(new byte[] { 0x4E, 0x71 }, viewModel.ReadMemory(address, 2));
+            Assert.Contains("NOP", viewModel.DisassembleAt(address, 1), StringComparison.Ordinal);
+            Assert.True(viewModel.ToggleBreakpoint(address));
+            Assert.Equal(address, Assert.Single(viewModel.GetBreakpoints()));
+            viewModel.Debugger.Refresh();
+            Assert.Contains("NOP", viewModel.Debugger.DisassemblyText, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(romPath);
+        }
+    }
+
     /// <summary>
     /// The click as the module sees it: with the local boot ROM installed, the pointer is steered onto "STARTUP FROM ..."
     /// with <see cref="AppleLisaEmulatorSession.MovePointerTo"/> and <c>set_mouse</c> with a zero delta and the button down
