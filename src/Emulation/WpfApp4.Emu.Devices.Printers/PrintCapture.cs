@@ -2,6 +2,8 @@ using WpfApp4.Emu.Abstractions;
 
 namespace WpfApp4.Emu.Devices.Printers;
 
+public sealed record PrintCaptureState(byte[] Bytes, int MaxBytes, bool Overflowed);
+
 /// <summary>Thread-safe bounded capture of bytes sent to a printer.</summary>
 public sealed class PrintCapture
 {
@@ -33,6 +35,26 @@ public sealed class PrintCapture
     public bool Overflowed { get { lock (_sync) return _overflowed; } }
 
     public event Action? Changed;
+
+    public PrintCaptureState CaptureState()
+    {
+        lock (_sync) return new PrintCaptureState([.. _bytes], _maxBytes, _overflowed);
+    }
+
+    public void RestoreState(PrintCaptureState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.MaxBytes < 1 || state.Bytes.Length > state.MaxBytes)
+            throw new InvalidDataException("Stan przechwytywania drukarki ma nieprawidłowy limit lub rozmiar.");
+        lock (_sync)
+        {
+            _maxBytes = state.MaxBytes;
+            _bytes.Clear();
+            _bytes.AddRange(state.Bytes);
+            _overflowed = state.Overflowed;
+        }
+        Changed?.Invoke();
+    }
 
     public bool Add(byte value)
     {

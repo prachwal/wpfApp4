@@ -1,5 +1,6 @@
 using System.Text;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Runtime.Profiles;
 
 namespace WpfApp4.Emu.Machines.Pc.Tests;
@@ -218,6 +219,45 @@ public sealed class PcSaveStateTests
         var differentClockState = state with { Bus = state.Bus with { Covox = state.Bus.Covox! with { ClockHz = PcMachine.ClockHz - 1 } } };
         var clockMismatch = () => differentClockState.RestoreTo(Build(hardware));
         clockMismatch.Should().Throw<InvalidDataException>();
+    }
+
+    [Fact]
+    public void RoundTrip_WithLptPrinterCapture_ShouldRestorePreviewAndPortWithoutFileOutput()
+    {
+        var hardware = new PcHardware(LptPrinter: true);
+        var original = Build(hardware);
+        var originalBus = (PcBus)original.Machine.Bus;
+        originalBus.LptPrinter!.CaptureBuffer = new PrintCapture(16);
+        originalBus.Out(PcBus.Lpt1DataPort, (byte)'A');
+        originalBus.Out(PcBus.Lpt1DataPort + 2, 0x0D);
+        originalBus.Out(PcBus.Lpt1DataPort + 2, 0x0C);
+        var saved = PcSaveState.Capture(Profile, 0, original);
+
+        originalBus.Out(PcBus.Lpt1DataPort, (byte)'B');
+        originalBus.Out(PcBus.Lpt1DataPort + 2, 0x0D);
+        originalBus.Out(PcBus.Lpt1DataPort + 2, 0x0C);
+        originalBus.LptPrinter.CaptureBuffer.ToArray().Should().Equal((byte)'A', (byte)'B');
+
+        var restored = Build(hardware);
+        var restoredBus = (PcBus)restored.Machine.Bus;
+        restoredBus.LptPrinter!.CaptureBuffer = new PrintCapture(16);
+        saved.RestoreTo(restored);
+        restoredBus.In(PcBus.Lpt1DataPort).Should().Be((byte)'A');
+        restoredBus.In(PcBus.Lpt1DataPort + 2).Should().Be(0xEC);
+        restoredBus.LptPrinter.CaptureBuffer!.ToArray().Should().Equal((byte)'A');
+        restoredBus.Out(PcBus.Lpt1DataPort, (byte)'B');
+        restoredBus.Out(PcBus.Lpt1DataPort + 2, 0x0D);
+        restoredBus.Out(PcBus.Lpt1DataPort + 2, 0x0C);
+        restoredBus.LptPrinter.CaptureBuffer.ToArray().Should().Equal((byte)'A', (byte)'B');
+
+        var noCapture = Build(hardware);
+        Action captureMismatch = () => saved.RestoreTo(noCapture);
+        captureMismatch.Should().Throw<InvalidDataException>();
+        var fileOutput = Build(hardware);
+        ((PcBus)fileOutput.Machine.Bus).LptPrinter!.SetOutputPath(Path.Combine(Path.GetTempPath(), $"lpt-{Guid.NewGuid():N}.prn"));
+        ((PcBus)fileOutput.Machine.Bus).SaveStateSupported.Should().BeFalse();
+        Action fileMismatch = () => saved.RestoreTo(fileOutput);
+        fileMismatch.Should().Throw<NotSupportedException>();
     }
 
     [Fact]
