@@ -1072,7 +1072,7 @@
         "reset": "implemented",
         "speedModes": "implemented",
         "telemetryFpsAndCycles": "implemented",
-        "profileOrRomSelector": "partial",
+        "profileOrRomSelector": "implemented",
         "crtScanlinesAndAspect4x3": "partial",
         "keyboardAndCommandBar": "implemented",
         "gamepadJoystickMapping": "n/a",

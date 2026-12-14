@@ -47,7 +47,7 @@ To kryteria interfejsu i integracji; nie są miarą zgodności sprzętowej.
 - [x] Reset — gotowe
 - [x] Tryby prędkości — gotowe
 - [x] Telemetria FPS i cykli — gotowe
-- [ ] Wybór profilu/ROM-u — częściowe
+- [x] Wybór profilu/ROM-u — gotowe (profile Lisa 2/5 i 2/10 można wybrać w widoku; wybór zweryfikowany testem modułu; firmware ROM pozostaje lokalnym plikiem)
 - [ ] Skanlines i proporcje obrazu — częściowe
 - [x] Klawiatura i pasek poleceń — gotowe (fizyczne hostowe keydown/keyup przez COPS oraz TypeText)
 - [x] Gamepad/joystick — nie dotyczy

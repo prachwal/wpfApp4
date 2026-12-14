@@ -149,6 +149,18 @@ public sealed class AppleLisaModuleTests(ITestOutputHelper output)
         }
     }
 
+    [Fact]
+    public void ProfileSelectorChangesTheLisaConfiguration()
+    {
+        using AppleLisaEmulatorSession session = new(new StubLocalization(), _ => null);
+        using AppleLisaViewModel viewModel = new(session, new StubSettings(), new StubLocalization());
+
+        Assert.Equal("lisa2-5", viewModel.SelectedProfileId);
+        Assert.True(viewModel.SelectProfile("lisa2-10"));
+        Assert.Equal("lisa2-10", viewModel.SelectedProfileId);
+        Assert.False(viewModel.SelectProfile("lisa2-20"));
+    }
+
     /// <summary>
     /// The click as the module sees it: with the local boot ROM installed, the pointer is steered onto "STARTUP FROM ..."
     /// with <see cref="AppleLisaEmulatorSession.MovePointerTo"/> and <c>set_mouse</c> with a zero delta and the button down
