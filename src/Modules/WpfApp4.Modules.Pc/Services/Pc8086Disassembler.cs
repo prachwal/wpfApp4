@@ -136,6 +136,11 @@ internal static class Pc8086Disassembler
             bool byteWidth = opcode is 0x80 or 0x82 or 0x84 or 0x86 or 0x88 or 0x8A or 0xC0 or 0xC6 or 0xD0 or 0xD2 or 0xF6 or 0xFE ||
                 (opcode <= 0x3D && (opcode & 1) == 0);
             rmOperand = FormatRm(mod, rm, displacement, directAddress, byteWidth);
+            if (opcode is >= 0xD8 and <= 0xDF)
+            {
+                string decoded = PcX87Disassembler.Decode(opcode, modRmByte, rmOperand, is80286, is387: false);
+                return new DecodedInstruction(bytes, prefixes.Count == 0 ? decoded : $"{string.Join(' ', prefixes)} {decoded}");
+            }
             regOperand = byteWidth ? Registers8[reg] : Registers16[reg];
             modRmOperands = opcode switch
             {

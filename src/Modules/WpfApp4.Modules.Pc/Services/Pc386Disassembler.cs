@@ -46,8 +46,8 @@ internal static class Pc386Disassembler
             opcode = Fetch();
             switch (opcode)
             {
-                case 0x66: operand32 = !operand32; prefixes.Add("o32"); break;
-                case 0x67: address32 = !address32; prefixes.Add("a32"); break;
+                case 0x66: operand32 = true; prefixes.Add("o32"); break;
+                case 0x67: address32 = true; prefixes.Add("a32"); break;
                 case 0xF0: prefixes.Add("LOCK"); break;
                 case 0xF2: prefixes.Add("REPNE"); break;
                 case 0xF3: prefixes.Add("REP"); break;
@@ -74,14 +74,21 @@ internal static class Pc386Disassembler
             return Finish($"{(opcode < 0x58 ? "PUSH" : "POP")} {Reg(opcode & 7, operand32)}");
         if (opcode is 0x60 or 0x61) return Finish(opcode == 0x60 ? operand32 ? "PUSHAD" : "PUSHA" : operand32 ? "POPAD" : "POPA");
         if (opcode is >= 0x70 and <= 0x7F)
-            return Finish($"{Conditions[opcode & 15]} ${unchecked(address + (uint)bytes.Count + (uint)(int)(sbyte)Fetch()):X8}");
+        {
+            sbyte displacement = unchecked((sbyte)Fetch());
+            return Finish($"{Conditions[opcode & 15]} ${unchecked(address + (uint)bytes.Count + (uint)displacement):X8}");
+        }
         if (opcode == 0x90) return Finish("NOP");
         if (opcode == 0xF4) return Finish("HLT");
         if (opcode == 0xC3) return Finish("RET");
         if (opcode == 0xC2) return Finish($"RET ${Fetch16():X4}");
         if (opcode == 0xC8) return Finish($"ENTER ${Fetch16():X4},${Fetch():X2}");
         if (opcode == 0xC9) return Finish("LEAVE");
-        if (opcode == 0xEB) return Finish($"JMP ${unchecked(address + (uint)bytes.Count + (uint)(int)(sbyte)Fetch()):X8}");
+        if (opcode == 0xEB)
+        {
+            sbyte displacement = unchecked((sbyte)Fetch());
+            return Finish($"JMP ${unchecked(address + (uint)bytes.Count + (uint)displacement):X8}");
+        }
         if (opcode is 0xE8 or 0xE9)
         {
             uint displacement = FetchOperand(operand32);
@@ -104,6 +111,13 @@ internal static class Pc386Disassembler
             string stem = opcode switch { 0xA4 or 0xA5 => "MOVS", 0xA6 or 0xA7 => "CMPS", 0xAA or 0xAB => "STOS", 0xAC or 0xAD => "LODS", 0xAE or 0xAF => "SCAS", _ => string.Empty };
             string suffix = (opcode & 1) == 0 ? "B" : operand32 ? "D" : "W";
             return Finish(stem + suffix);
+        }
+        if (opcode == 0x9B) return Finish("WAIT");
+        if (opcode is >= 0xD8 and <= 0xDF)
+        {
+            byte modRm = Fetch();
+            string memory = FormatRm(modRm, address32, operand32: false, byteWidth: false, Fetch, Fetch16, Fetch32);
+            return Finish(PcX87Disassembler.Decode(opcode, modRm, memory, is286: false, is387: true));
         }
         if (opcode == 0x0F) return DecodeEscape(address, bytes, Fetch, Fetch16, Fetch32, operand32, address32, prefixes);
         if (opcode is 0x88 or 0x89 or 0x8A or 0x8B or 0x8D or
