@@ -61,6 +61,7 @@ Ten dokument ustala priorytety przekrojowe; szczegółowy plan maszyny pozostaje
 - **2026-12-14 — TRS-80 Model I, audio aplikacji:** wyjście portu `$FF` generuje przybliżone mono PCM i trafia do WinMM z ustawieniami użytkownika. Testy: maszyna 81/81, moduł 27/27; pomiar Release best-of-five pokazuje 8,309→8,358 ms przy wyłączonym audio oraz 13,503 ms z audio, bez alokacji na wątku emulacji. Fizyczny odsłuch WinMM pozostaje niezweryfikowany; WAV nie dotyczy.
 - **2026-12-14 — ZX Spectrum, lokalizacja aplikacji:** tytuł debuggera, statusy kasety, etykiety F5/F9 i joysticka, filtry okien oraz powody niedostępności rozszerzeń korzystają z zasobów EN/PL. Testy regresyjne lokalizacji i filtrów 3/3; pełny projekt testowy zbudował się, ale przebieg nie zwrócił raportu końcowego i został zatrzymany.
 - **2026-12-14 — VIC-20, Plus/4 i PET, checklista CRT:** skorygowano nieaktualny status. Wszystkie trzy ViewModel-e korzystają ze wspólnego `RasterMachineViewModel` implementującego `IEmulatorDisplayOptions`, a widok rasterowy zawiera regulacje obrazu. Test `DisplayOptions_AreKeptPerCopy_AndComeBackAfterARestart` zaliczony 1/1; weryfikuje zachowanie instancji VIC-20.
+- **2026-12-14 — 68000 Console, checklista debuggera:** rozdzielono debugger aplikacji od monitora w ROM-ie gościa. Debugger wspólny ma odczyt pamięci, deasemblację i breakpointy; test modułu `DebuggerCanInspectMemoryAndToggleBreakpoints` zaliczony 1/1. Stały adres komend D/G/M/? pozostaje ograniczeniem firmware.
 
 ## Powiązane materiały
 

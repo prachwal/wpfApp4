@@ -44,7 +44,6 @@ Poniższe maszyny mają pozycje częściowe lub brakujące we wspólnym standard
 | Emulator | Częściowe | Brak | Karta |
 |---|---:|---:|---|
 | IBM PC 5150 / XT 5160 | 5 | 0 | [Karta](./pc.md) |
-| 68000 Console | 1 | 0 | [Karta](./console68000.md) |
 | Sinclair QL | 2 | 0 | [Karta](./sinclairql.md) |
 | Apple Macintosh Classic | 3 | 0 | [Karta](./macintosh.md) |
 | Atari ST | 3 | 0 | [Karta](./atarist.md) |

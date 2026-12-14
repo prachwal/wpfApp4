@@ -64,7 +64,7 @@ To kryteria interfejsu i integracji; nie są miarą zgodności sprzętowej.
 - [x] Filtr fosforu — nie dotyczy
 - [x] Regulacja kolorów CRT — nie dotyczy
 - [x] Save states F5/F9 — gotowe
-- [ ] Debugger CPU/RAM — częściowe
+- [x] Debugger CPU/RAM — gotowe (rejestry, deasemblacja, pamięć i breakpointy przez wspólny debugger; ograniczenie adresu dotyczy monitora w ROM-ie gościa)
 
 ## Powiązane materiały
 
