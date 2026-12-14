@@ -94,7 +94,7 @@ public sealed partial class MsxViewModel :
         AvailablePhosphorModes = Enum.GetValues<MonitorPhosphorMode>();
         Controller = new MsxControllerViewModel(_session, _userSettingsService, _localizationService, gamepadInputService);
         Debugger = CreateCpuMonitor(
-            title: "MSX1 · Z80 Monitor",
+            title: DebuggerTitle(),
             localizationService: _localizationService,
             defaultMemoryAddressHex: "C000",
             stepInstruction: StepInstruction,
@@ -839,8 +839,11 @@ public sealed partial class MsxViewModel :
     private void OnLanguageChanged(object? sender, CultureInfo e)
     {
         OnPropertyChanged(nameof(Title));
+        Debugger.Title = DebuggerTitle();
         RefreshPeripheralState();
     }
+
+    private string DebuggerTitle() => _localizationService.Format("Debugger_Z80TitleFormat", "MSX1");
 
     private bool SetPrinter(string profileId, bool attached)
     {

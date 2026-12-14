@@ -43,7 +43,6 @@ Poniższe maszyny mają pozycje częściowe lub brakujące we wspólnym standard
 
 | Emulator | Częściowe | Brak | Karta |
 |---|---:|---:|---|
-| MSX1 | 1 | 0 | [Karta](./msx.md) |
 | ZX Spectrum | 1 | 0 | [Karta](./zxspectrum.md) |
 | Kaypro II / 4 | 1 | 0 | [Karta](./kaypro.md) |
 | Atari 800 / 800XL | 1 | 0 | [Karta](./atari800.md) |

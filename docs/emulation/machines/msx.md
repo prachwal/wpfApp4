@@ -34,7 +34,6 @@ Zaznaczenie potwierdza, że element został ujęty w modelu projektu. Nie potwie
 
 Poniższe wpisy pochodzą z inwentarza platformy. Obejmują braki, wyjątki oraz opis już działających funkcji z ich ograniczeniami.
 
-- Tytuł panelu debuggera wpisany na sztywno po angielsku.
 - Centronics: porty 90h/91h sprawdzone na VG-8020 BASIC i C-BIOS; znaki graficzne MSX (nagłówek 01h) nie są mapowane, a BIOS-y innych modeli nie mają jeszcze testu ROM.
 
 ## Checklista funkcji aplikacji
@@ -54,7 +53,7 @@ To kryteria interfejsu i integracji; nie są miarą zgodności sprzętowej.
 - [x] Gamepad/joystick — gotowe
 - [x] Audio WinMM i ustawienia — gotowe
 - [x] Integracja MCP — gotowe
-- [ ] Lokalizacja PL/EN — częściowe
+- [x] Lokalizacja PL/EN — gotowe; tytuł debuggera Z80 zmienia język razem z aplikacją
 - [x] Build bez ostrzeżeń i testy — gotowe
 
 ### Dodatkowe funkcje

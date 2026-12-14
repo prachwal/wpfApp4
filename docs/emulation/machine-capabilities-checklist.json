@@ -251,7 +251,7 @@
         "gamepadJoystickMapping": "implemented",
         "winMmAudioWithUserSettings": "implemented",
         "mcpIntegration": "implemented",
-        "localizationPlAndEn": "partial",
+        "localizationPlAndEn": "implemented",
         "zeroWarningsAndUnitTests": "implemented",
         "profilePersistence": "implemented",
         "pngScreenshot": "implemented",
@@ -262,7 +262,6 @@
         "cpuRamDebugger": "implemented"
       },
       "platformSpecificTodo": [
-        "Tytuł panelu debuggera wpisany na sztywno po angielsku.",
         "Centronics: porty 90h/91h sprawdzone na VG-8020 BASIC i C-BIOS; znaki graficzne MSX (nagłówek 01h) nie są mapowane, a BIOS-y innych modeli nie mają jeszcze testu ROM."
       ]
     },
