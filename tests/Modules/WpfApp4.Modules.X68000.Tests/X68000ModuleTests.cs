@@ -81,6 +81,36 @@ public sealed class X68000ModuleTests
     }
 
     [Fact]
+    public void RuntimeControlsStartPauseResumeAndPowerOff()
+    {
+        string iplPath = WriteFixture(new byte[128 * 1024]);
+        try
+        {
+            StubLocalization localization = new();
+            using X68000EmulatorSession session = new(localization, file => file == "iplrom.dat" ? iplPath : null);
+            using X68000ViewModel viewModel = new(session, new StubSettings(), localization);
+
+            Assert.True(viewModel.Start());
+            Assert.True(viewModel.IsRunning);
+            viewModel.StepSingleFrame();
+            Assert.True(session.TotalCycles > 0);
+
+            Assert.True(viewModel.Stop());
+            Assert.False(viewModel.IsRunning);
+            Assert.True(viewModel.IsPoweredOn);
+
+            Assert.True(viewModel.Start());
+            Assert.True(viewModel.IsRunning);
+            Assert.True(viewModel.PowerOff());
+            Assert.False(viewModel.IsRunning);
+            Assert.False(viewModel.IsPoweredOn);
+            Assert.True(viewModel.PowerOn());
+            Assert.True(viewModel.IsRunning);
+        }
+        finally { File.Delete(iplPath); }
+    }
+
+    [Fact]
     public void SaveStateRejectsChangedLocalFirmware()
     {
         string iplPath = WriteFixture(new byte[128 * 1024]);
