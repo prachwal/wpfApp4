@@ -3,6 +3,7 @@ using System.Text.Json;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Cpu.M68000;
+using WpfApp4.Emu.Cpu.Z80;
 using WpfApp4.Emu.Machines.MegaDrive;
 using WpfApp4.Services;
 
@@ -11,12 +12,15 @@ namespace WpfApp4.Modules.MegaDrive.Services;
 public sealed record MegaDriveSaveState(int Version, string ProfileId, long TotalCycles,
     MegaDriveMachineSnapshot Machine, string? CartridgePath, byte[]? CartridgeImage);
 
-public sealed class MegaDriveEmulatorSession : IRasterMachineSession, IMediaHolder, IWavRecordingSession, IDisposable
+public sealed class MegaDriveEmulatorSession : IRasterMachineSession, IMediaHolder, IWavRecordingSession, IMachineDebugTargetSession, IDisposable
 {
     private const int SaveStateVersion = 1;
     private const int MaxStateBytes = 16 * 1024 * 1024;
     private readonly Lock _sync = new();
     private readonly HashSet<uint> _breakpoints = [];
+    private readonly HashSet<uint> _z80Breakpoints = [];
+    private static readonly IReadOnlyList<MachineDebugTarget> DebugTargetList = [new("68000", "68000"), new("Z80", "Z80")];
+    private string _selectedDebugTargetId = "68000";
     private readonly ILocalizationService _localization;
     private readonly WavStreamRecorder _wavRecorder = new();
     private MegaDriveProfile _profile = MegaDriveProfile.All[0];
@@ -42,6 +46,9 @@ public sealed class MegaDriveEmulatorSession : IRasterMachineSession, IMediaHold
     public int ClockHz => _profile.CpuClockHz;
     public string CpuArchitecture => "Motorola 68000 + Zilog Z80";
     public uint MaximumDebugAddress => 0xFF_FFFF;
+    public IReadOnlyList<MachineDebugTarget> DebugTargets => DebugTargetList;
+    public string SelectedDebugTargetId { get { lock (_sync) return _selectedDebugTargetId; } }
+    public uint SelectedMaximumDebugAddress { get { lock (_sync) return _selectedDebugTargetId == "Z80" ? 0xFFFF : MaximumDebugAddress; } }
     public long TotalCycles { get; private set; }
     public bool BreakpointHit { get; private set; }
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
@@ -93,10 +100,13 @@ public sealed class MegaDriveEmulatorSession : IRasterMachineSession, IMediaHold
             long cycles = 0;
             while (cycles < budget)
             {
-                long step = _breakpoints.Count == 0 ? _machine.Machine.Run(budget - cycles, CancellationToken.None).CyclesExecuted : _machine.Machine.RunInstruction();
+                long step = _breakpoints.Count == 0 && _z80Breakpoints.Count == 0 ? _machine.Machine.Run(budget - cycles, CancellationToken.None).CyclesExecuted : _machine.Machine.RunInstruction();
                 if (step <= 0) break;
                 cycles += step;
-                BreakpointHit = _breakpoints.Contains(_machine.Machine.Cpu.ProgramCounter);
+                bool mainBreakpoint = _breakpoints.Contains(_machine.Machine.Cpu.ProgramCounter);
+                bool z80Breakpoint = _z80Breakpoints.Contains(_machine.Clock.Z80.ProgramCounter);
+                BreakpointHit = mainBreakpoint || z80Breakpoint;
+                if (BreakpointHit) _selectedDebugTargetId = z80Breakpoint ? "Z80" : "68000";
                 if (BreakpointHit) break;
             }
             TotalCycles += cycles; _frameVersion++;
@@ -105,7 +115,20 @@ public sealed class MegaDriveEmulatorSession : IRasterMachineSession, IMediaHold
         }
     }
 
-    public void StepInstruction() { lock (_sync) { TotalCycles += _machine.Machine.RunInstruction(); _frameVersion++; } }
+    public void StepInstruction()
+    {
+        lock (_sync)
+        {
+            if (_selectedDebugTargetId == "Z80")
+            {
+                long z80Cycles = _machine.Clock.Z80.TotalCycles;
+                for (int attempt = 0; attempt < 256 && z80Cycles == _machine.Clock.Z80.TotalCycles; attempt++)
+                    TotalCycles += _machine.Machine.RunInstruction();
+            }
+            else TotalCycles += _machine.Machine.RunInstruction();
+            _frameVersion++;
+        }
+    }
     public bool TypeText(string text) { ArgumentNullException.ThrowIfNull(text); return false; }
     public string ReadScreenText() => string.Empty;
     public bool TryRender(ref long lastVersion, Span<uint> bgra)
@@ -148,6 +171,20 @@ public sealed class MegaDriveEmulatorSession : IRasterMachineSession, IMediaHold
     {
         lock (_sync)
         {
+            if (_selectedDebugTargetId == "Z80")
+            {
+                CpuZ80 z80 = _machine.Clock.Z80;
+                return
+                [
+                    new("AF", (uint)z80.GetRegister("AF"), 16), new("BC", (uint)z80.GetRegister("BC"), 16),
+                    new("DE", (uint)z80.GetRegister("DE"), 16), new("HL", (uint)z80.GetRegister("HL"), 16),
+                    new("SP", (uint)z80.GetRegister("SP"), 16), new("PC", (uint)z80.GetRegister("PC"), 16),
+                    new("AF'", (uint)z80.GetRegister("AF'"), 16), new("BC'", (uint)z80.GetRegister("BC'"), 16),
+                    new("DE'", (uint)z80.GetRegister("DE'"), 16), new("HL'", (uint)z80.GetRegister("HL'"), 16),
+                    new("IX", (uint)z80.GetRegister("IX"), 16), new("IY", (uint)z80.GetRegister("IY"), 16),
+                    new("I", (uint)z80.GetRegister("I"), 8), new("R", (uint)z80.GetRegister("R"), 8)
+                ];
+            }
             IDebuggableCpu cpu = (IDebuggableCpu)_machine.Machine.Cpu;
             List<CpuRegisterSnapshot> result = [new("PC", (uint)cpu.GetRegister("PC"), 24), new("SR", (uint)cpu.GetRegister("SR"), 16)];
             for (int i = 0; i < 8; i++) { result.Add(new($"D{i}", (uint)cpu.GetRegister($"D{i}"), 32)); result.Add(new($"A{i}", (uint)cpu.GetRegister($"A{i}"), 32)); }
@@ -155,11 +192,34 @@ public sealed class MegaDriveEmulatorSession : IRasterMachineSession, IMediaHold
         }
     }
 
-    public byte[] ReadMemory(uint address, int length) { ArgumentOutOfRangeException.ThrowIfNegative(length); lock (_sync) { byte[] result = new byte[length]; for (int i = 0; i < length; i++) result[i] = _machine.Bus.ReadByte(address + (uint)i, M68kFunctionCode.UserData); return result; } }
-    public string DisassembleAt(uint address, int instructionCount) { lock (_sync) return Disassembler68000.Disassemble(address, instructionCount, a => _machine.Bus.ReadByte(a, M68kFunctionCode.UserProgram), _machine.Machine.Cpu.ProgramCounter, _breakpoints); }
-    public bool ToggleBreakpoint(uint address) { lock (_sync) { if (_breakpoints.Add(address)) return true; _breakpoints.Remove(address); return false; } }
-    public void ClearBreakpoints() { lock (_sync) _breakpoints.Clear(); }
-    public IReadOnlyList<uint> GetBreakpoints() { lock (_sync) return [.. _breakpoints.Order()]; }
+    public byte[] ReadMemory(uint address, int length) { ArgumentOutOfRangeException.ThrowIfNegative(length); lock (_sync) { byte[] result = new byte[length]; for (int i = 0; i < length; i++) result[i] = _selectedDebugTargetId == "Z80" ? _machine.Z80Bus.ReadDirect((address + (uint)i) & 0xFFFF) : _machine.Bus.ReadByte(address + (uint)i, M68kFunctionCode.UserData); return result; } }
+    public string DisassembleAt(uint address, int instructionCount)
+    {
+        lock (_sync)
+        {
+            if (_selectedDebugTargetId == "Z80") return DisassemblerZ80.Disassemble(a => _machine.Z80Bus.ReadDirect(a), (ushort)address, instructionCount);
+            return Disassembler68000.Disassemble(address, instructionCount, a => _machine.Bus.ReadByte(a, M68kFunctionCode.UserProgram), _machine.Machine.Cpu.ProgramCounter, _breakpoints);
+        }
+    }
+    public bool ToggleBreakpoint(uint address)
+    {
+        lock (_sync)
+        {
+            HashSet<uint> breakpoints = _selectedDebugTargetId == "Z80" ? _z80Breakpoints : _breakpoints;
+            address &= SelectedMaximumDebugAddress;
+            if (breakpoints.Add(address)) return true;
+            breakpoints.Remove(address); return false;
+        }
+    }
+    public void ClearBreakpoints() { lock (_sync) (_selectedDebugTargetId == "Z80" ? _z80Breakpoints : _breakpoints).Clear(); }
+    public IReadOnlyList<uint> GetBreakpoints() { lock (_sync) return [.. (_selectedDebugTargetId == "Z80" ? _z80Breakpoints : _breakpoints).Order()]; }
+    public CpuMonitorDefinition? MonitorDefinition => _selectedDebugTargetId == "Z80" ? Z80Monitor.Instance : null;
+    public bool SelectDebugTarget(string id)
+    {
+        if (id is not ("68000" or "Z80")) return false;
+        lock (_sync) _selectedDebugTargetId = id;
+        return true;
+    }
     public string? FormatRegisters(IReadOnlyList<CpuRegisterSnapshot> registers) => string.Join("  ", registers.Where(register => register.Name is "PC" or "SR").Select(register => $"{register.Name}={register.Value:X8}"));
 
     public void SetJoystick(int port, ushort buttons)

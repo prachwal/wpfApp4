@@ -1565,6 +1565,9 @@
   <data name="Debugger_Debug68000" xml:space="preserve">
     <value>Debuguj 68000</value>
   </data>
+  <data name="Debugger_CpuTarget" xml:space="preserve">
+    <value>Procesor</value>
+  </data>
   <data name="Monitor_Button" xml:space="preserve">
     <value>Monitor</value>
   </data>

@@ -29,11 +29,55 @@ public sealed class MegaDriveModuleTests
         Assert.Same(scope.ServiceProvider.GetRequiredService<MegaDriveViewModel>(), runtime);
         Assert.Same(runtime, cartridge);
         Assert.Equal("Motorola 68000 + Zilog Z80", ((MegaDriveViewModel)runtime).CpuArchitecture);
+        Assert.True(((MegaDriveViewModel)runtime).Debugger.HasDebugTargetSelector);
         Assert.Equal(2, session.Profiles.Count);
         byte[] state = session.SaveState();
         session.Reset();
         session.LoadState(state);
         Assert.Equal("megadrive-ntsc", session.SelectedProfileId);
+    }
+
+    [Fact]
+    public void DebuggerCanSelectAndStepZ80WithoutMixingCpuBreakpoints()
+    {
+        string rom = WriteZ80EnabledRom();
+        try
+        {
+            using MegaDriveEmulatorSession session = new(new StubLocalization());
+            Assert.True(session.InsertCartridge(rom));
+            Assert.Equal(2, session.DebugTargets.Count);
+            Assert.Equal("68000", session.SelectedDebugTargetId);
+            Assert.True(session.ToggleBreakpoint(0x1234));
+            Assert.True(session.SelectDebugTarget("Z80"));
+            Assert.Equal(0xFFFFu, session.SelectedMaximumDebugAddress);
+            Assert.Empty(session.GetBreakpoints());
+            Assert.True(session.ToggleBreakpoint(0x1234));
+            Assert.Equal([0x1234u], session.GetBreakpoints());
+            Assert.Contains(session.ReadRegisters(), register => register.Name == "AF");
+            Assert.Equal((byte)0, session.ReadMemory(0, 1)[0]);
+            Assert.Contains("NOP", session.DisassembleAt(0, 1));
+
+            uint pc = Assert.Single(session.ReadRegisters(), register => register.Name == "PC").Value;
+            session.StepInstruction();
+            Assert.NotEqual(pc, Assert.Single(session.ReadRegisters(), register => register.Name == "PC").Value);
+
+            Assert.True(session.SelectDebugTarget("68000"));
+            Assert.Equal(0xFF_FFFFu, session.SelectedMaximumDebugAddress);
+            Assert.Equal([0x1234u], session.GetBreakpoints());
+            Assert.False(session.SelectDebugTarget("invalid"));
+        }
+        finally { File.Delete(rom); }
+    }
+
+    private static string WriteZ80EnabledRom()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"megadrive-z80-{Guid.NewGuid():N}.bin");
+        byte[] image = new byte[0x8000];
+        image[1] = 0xFF; image[6] = 2;
+        byte[] program = [0x33, 0xFC, 0x00, 0x01, 0x00, 0xA1, 0x12, 0x00, 0x60, 0xFE];
+        program.CopyTo(image, 0x200);
+        File.WriteAllBytes(path, image);
+        return path;
     }
 
     // A cartridge whose header declares 512 bytes of SRAM at $200000 and whose program does ADDQ.B #1,$200000 once.

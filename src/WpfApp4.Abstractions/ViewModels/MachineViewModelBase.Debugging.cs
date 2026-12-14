@@ -168,7 +168,8 @@ public abstract partial class MachineViewModelBase
             canWriteRegisters: () => DebugSession is { CanWriteRegisters: true },
             setRegister: SetRegister,
             canRunTo: () => DebugSession is { CanRunTo: true },
-            runTo: address => DebugSession is { CanRunTo: true } session && session.RunTo(address))
+            runTo: address => DebugSession is { CanRunTo: true } session && session.RunTo(address),
+            debugTargetSession: DebugSession as IMachineDebugTargetSession)
         {
             IsWideLayout = ShowWorkbench
         };

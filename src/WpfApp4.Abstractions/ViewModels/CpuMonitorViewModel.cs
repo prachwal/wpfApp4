@@ -56,6 +56,7 @@ public sealed partial class CpuMonitorViewModel : ObservableObject
     private readonly Func<IReadOnlyList<uint>> _getBreakpoints;
     private readonly Func<CpuMonitorDefinition?> _monitorDefinition;
     private readonly uint _maximumAddress;
+    private readonly IMachineDebugTargetSession? _debugTargetSession;
     private readonly ushort _defaultMemoryAddress;
     private readonly Func<bool>? _isRunning;
     private readonly Action? _toggleRunPause;
@@ -88,7 +89,8 @@ public sealed partial class CpuMonitorViewModel : ObservableObject
         Func<bool>? canWriteRegisters = null,
         Action<string, long>? setRegister = null,
         Func<bool>? canRunTo = null,
-        Func<uint, bool>? runTo = null)
+        Func<uint, bool>? runTo = null,
+        IMachineDebugTargetSession? debugTargetSession = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         ArgumentNullException.ThrowIfNull(localizationService);
@@ -117,6 +119,7 @@ public sealed partial class CpuMonitorViewModel : ObservableObject
         _getBreakpoints = getBreakpoints;
         _monitorDefinition = monitorDefinition;
         _maximumAddress = maximumAddress;
+        _debugTargetSession = debugTargetSession is { DebugTargets.Count: > 1 } ? debugTargetSession : null;
         _isRunning = isRunning;
         _toggleRunPause = toggleRunPause;
         _canWriteMemory = canWriteMemory;
@@ -131,11 +134,30 @@ public sealed partial class CpuMonitorViewModel : ObservableObject
         CanWriteRegisters = false;
         CanRunTo = false;
         HasRunControl = toggleRunPause is not null;
+        DebugTargets = _debugTargetSession?.DebugTargets ?? [];
         Flags = [];
         Groups = [];
+        SelectedDebugTargetId = _debugTargetSession?.SelectedDebugTargetId ?? string.Empty;
     }
 
     public ILocalizationService Loc { get; }
+
+    public IReadOnlyList<MachineDebugTarget> DebugTargets { get; }
+
+    public bool HasDebugTargetSelector => DebugTargets.Count > 1;
+
+    [ObservableProperty]
+    public partial string SelectedDebugTargetId { get; set; }
+
+    partial void OnSelectedDebugTargetIdChanged(string value)
+    {
+        if (_debugTargetSession?.SelectDebugTarget(value) == true)
+        {
+            MemoryAddressHex = _debugTargetSession.SelectedMaximumDebugAddress <= 0xFFFF ? "0000" : "000000";
+            BreakpointAddressHex = _debugTargetSession.SelectedMaximumDebugAddress <= 0xFFFF ? "0000" : "000000";
+            Refresh();
+        }
+    }
 
     [ObservableProperty]
     public partial string Title { get; set; }
@@ -228,7 +250,8 @@ public sealed partial class CpuMonitorViewModel : ObservableObject
         CanRunTo = _canRunTo?.Invoke() ?? false;
 
         uint pc = FindRegisterValue(regs, "PC") ?? 0;
-        pc &= _maximumAddress;
+        uint maximumAddress = _debugTargetSession?.SelectedMaximumDebugAddress ?? _maximumAddress;
+        pc &= maximumAddress;
         DisassemblyText = _disassembleAt(pc, 14);
 
         uint memAddr = ParseHexAddress(MemoryAddressHex, _defaultMemoryAddress);
@@ -236,7 +259,7 @@ public sealed partial class CpuMonitorViewModel : ObservableObject
         MemoryHexDump = FormatHex(memAddr, mem);
 
         IReadOnlyList<uint> bps = _getBreakpoints();
-        string breakpointFormat = _maximumAddress > 0xFFFF ? "X8" : "X4";
+        string breakpointFormat = maximumAddress > 0xFFFF ? "X8" : "X4";
         BreakpointsSummary = bps.Count == 0
             ? "—"
             : string.Join(", ", bps.Select(a => string.Create(CultureInfo.InvariantCulture, $"${a.ToString(breakpointFormat, CultureInfo.InvariantCulture)}")));

@@ -79,6 +79,18 @@
         <WrapPanel Grid.Column="1"
                    HorizontalAlignment="Right"
                    VerticalAlignment="Center">
+          <TextBlock Text="{Binding Loc[Debugger_CpuTarget]}"
+                     VerticalAlignment="Center"
+                     Margin="0,0,4,0"
+                     Visibility="{Binding HasDebugTargetSelector, Converter={StaticResource BoolToVis}}" />
+          <ComboBox ItemsSource="{Binding DebugTargets}"
+                    DisplayMemberPath="DisplayName"
+                    SelectedValuePath="Id"
+                    SelectedValue="{Binding SelectedDebugTargetId, UpdateSourceTrigger=PropertyChanged}"
+                    MinWidth="90"
+                    Height="26"
+                    Margin="0,0,6,0"
+                    Visibility="{Binding HasDebugTargetSelector, Converter={StaticResource BoolToVis}}" />
           <Button AutomationProperties.AutomationId="CpuMonitorRunPauseButton"
                   Content="{Binding RunPauseLabel}"
                   Command="{Binding RunPauseCommand}"

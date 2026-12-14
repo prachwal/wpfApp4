@@ -38,7 +38,7 @@ Poniższe wpisy pochodzą z inwentarza platformy. Obejmują braki, wyjątki oraz
 - VDP FIFO, DMA slot budgets, one-cycle-per-word 68k DMA stalls, and the approximately 2,573-master-tick (VDP clock ÷2) Z80 VBlank pulse are not cycle-exact.
 - YM2612 output is a simplified sine/operator approximation; exact operator algorithms, envelope rates, detune, LFO, busy timing, and DAC behavior are not cycle-accurate.
 - Cartridge ROMs are raw read-only images up to 8 MiB; images over 4 MiB use the SSF2 bank registers (synthetic images only, no mapper game ROM tested). Header SRAM is saved beside the ROM as .srm, but only when its start address is even; odd-byte-only SRAM headers ($200001) are not recognized. TMSS and other mappers (Sega 'Mapper', EEPROM) are absent.
-- Z80 debugger is not surfaced.
+- The debugger selects either the 68000 or Z80 and exposes that CPU's registers, memory, disassembly, stepping and breakpoints. Z80 single-step advances through the machine scheduler; it may execute multiple Z80 instructions during one 68000 instruction, so breakpoint detection can be delayed by that interval.
 
 ## Checklista funkcji aplikacji
 
@@ -68,7 +68,7 @@ To kryteria interfejsu i integracji; nie są miarą zgodności sprzętowej.
 - [x] Filtr fosforu — nie dotyczy
 - [x] Regulacja kolorów CRT — gotowe
 - [x] Save states F5/F9 — gotowe
-- [ ] Debugger CPU/RAM — częściowe
+- [x] Debugger CPU/RAM — 68000 i Z80
 
 ## Powiązane materiały
 
