@@ -55,7 +55,7 @@ To kryteria interfejsu i integracji; nie są miarą zgodności sprzętowej.
 - [x] Tryby prędkości — gotowe
 - [x] Telemetria FPS i cykli — gotowe
 - [x] Wybór profilu/ROM-u — gotowe
-- [ ] Skanlines i proporcje obrazu — częściowe
+- [x] Skanlines i proporcje obrazu — gotowe (wspólny widok ma przełącznik skanlinii i dopasowuje obraz QL do 4:3)
 - [x] Klawiatura i pasek poleceń — gotowe
 - [x] Gamepad/joystick — gotowe
 - [x] Audio WinMM i ustawienia — gotowe

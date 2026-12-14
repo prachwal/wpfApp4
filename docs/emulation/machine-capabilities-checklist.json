@@ -890,7 +890,7 @@
         "speedModes": "implemented",
         "telemetryFpsAndCycles": "implemented",
         "profileOrRomSelector": "implemented",
-        "crtScanlinesAndAspect4x3": "partial",
+        "crtScanlinesAndAspect4x3": "implemented",
         "keyboardAndCommandBar": "implemented",
         "gamepadJoystickMapping": "implemented",
         "winMmAudioWithUserSettings": "implemented",

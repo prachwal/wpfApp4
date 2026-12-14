@@ -27,6 +27,20 @@ public sealed class SinclairQlViewModelTests
     }
 
     [Fact]
+    public void DisplayOptionsExposeSharedScanlinesAndAspectScaling()
+    {
+        using SinclairQlEmulatorSession session = new(_ => null);
+        using SinclairQlViewModel viewModel = new(session, new StubSettings(), new StubLocalization());
+        IEmulatorDisplayOptions display = Assert.IsAssignableFrom<IEmulatorDisplayOptions>(viewModel);
+
+        display.ShowScanlines = true;
+        display.ScalingMode = MonitorScalingMode.Fit;
+
+        Assert.True(display.ShowScanlines);
+        Assert.Equal(MonitorScalingMode.Fit, display.ScalingMode);
+    }
+
+    [Fact]
     public void FirmwareStatusRefreshesWhenTheSelectedProfileChanges()
     {
         string romPath = Path.Combine(Path.GetTempPath(), $"ql-vm-rom-{Guid.NewGuid():N}.rom");
