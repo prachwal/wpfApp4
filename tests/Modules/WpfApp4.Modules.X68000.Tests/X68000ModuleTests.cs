@@ -20,6 +20,8 @@ public sealed class X68000ModuleTests
         services.AddSingleton<IUserSettingsService, StubSettings>();
         services.AddSingleton<ILocalizationService, StubLocalization>();
         new X68000Module().RegisterServices(services, new ConfigurationBuilder().Build());
+        services.AddScoped(provider => new X68000EmulatorSession(
+            provider.GetRequiredService<ILocalizationService>(), _ => null));
         using ServiceProvider provider = services.BuildServiceProvider();
         using IServiceScope scope = provider.CreateScope();
         X68000ViewModel viewModel = scope.ServiceProvider.GetRequiredService<X68000ViewModel>();
@@ -92,6 +94,8 @@ public sealed class X68000ModuleTests
         services.AddSingleton<ILocalizationService, StubLocalization>();
         services.AddSingleton<ISerialPeripheralFactory>(factory);
         new X68000Module().RegisterServices(services, new ConfigurationBuilder().Build());
+        services.AddScoped(provider => new X68000EmulatorSession(
+            provider.GetRequiredService<ILocalizationService>(), _ => null));
         using ServiceProvider provider = services.BuildServiceProvider();
         using IServiceScope scope = provider.CreateScope();
         X68000ViewModel viewModel = scope.ServiceProvider.GetRequiredService<X68000ViewModel>();

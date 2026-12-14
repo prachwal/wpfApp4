@@ -127,7 +127,8 @@ public static class Zx80KeyboardMap
         };
 
     private static string[] LongestKeywordsFirst =
-        [.. Keywords.Keys.OrderByDescending(k => k.Length).ThenBy(k => k, StringComparer.Ordinal)];
+        [.. Keywords.Keys.Concat(ShiftedKeywords.Keys)
+            .OrderByDescending(k => k.Length).ThenBy(k => k, StringComparer.Ordinal)];
 
     /// <summary>The 40 matrix keys as keycaps, in physical row order, derived from the tables above
     /// rather than transcribed — an on-screen keyboard therefore cannot drift from the ROM's legend.</summary>
@@ -204,7 +205,7 @@ public static class Zx80KeyboardMap
                 keywordMode = true;
                 index++;
                 // A CR LF pair is one line end.
-                if (index < text.Length && text[index] is '\n' or '\r')
+                if (current == '\r' && index < text.Length && text[index] == '\n')
                 {
                     index++;
                 }

@@ -2,7 +2,7 @@ using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Cpu.Z80;
 using Xunit;
 
-namespace WpfApp4.Modules.ZxSpectrum.Tests;
+namespace WpfApp4.Emu.Cpu.Z80.Tests;
 
 /// <summary>
 /// The M1 hook that a paging device (ZX Interface 1) relies on. The Z80 core has a fast and a T-state
@@ -120,3 +120,4 @@ public sealed class Z80OpcodeFetchObserverTests
         Assert.Contains("before 0038", bus.Log);
     }
 }
+

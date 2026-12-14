@@ -10,7 +10,7 @@ using WpfApp4.Emu.Runtime.Profiles;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace WpfApp4.Modules.Amstrad.Tests;
+namespace WpfApp4.Emu.Machines.Cpc.Tests;
 
 public sealed class CpcPerformanceBenchmarkTests(ITestOutputHelper output)
 {
@@ -109,3 +109,4 @@ public sealed class CpcPerformanceBenchmarkTests(ITestOutputHelper output)
         return null;
     }
 }
+

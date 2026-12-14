@@ -222,7 +222,7 @@ public static class Zx81KeyboardMap
                 keywordMode = true;
                 index++;
                 // A CR LF pair is one line end.
-                if (index < text.Length && text[index] is '\n' or '\r')
+                if (current == '\r' && index < text.Length && text[index] == '\n')
                 {
                     index++;
                 }

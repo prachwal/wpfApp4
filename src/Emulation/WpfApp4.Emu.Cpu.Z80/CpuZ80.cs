@@ -60,6 +60,9 @@ public sealed class CpuZ80 : IDebuggableCpu, IInterruptible, IMemoryBus, CycleEn
     /// the ZX81 ULA watches R on the refresh bus through its interrupt pump.</summary>
     public byte RegR => _core.State.R;
 
+    /// <summary>Direct I read for video glyph lookup; avoids rebuilding the debugger register snapshot.</summary>
+    public byte RegI => _core.State.I;
+
     /// <summary>IFF1 without the <see cref="GetRegister"/> overhead — for interrupt pumps that must
     /// gate a request the way the core's own acceptance does.</summary>
     public bool Iff1 => _core.State.IFF1;

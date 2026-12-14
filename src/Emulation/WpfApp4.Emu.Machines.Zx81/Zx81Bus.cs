@@ -45,10 +45,7 @@ namespace WpfApp4.Emu.Machines.Zx81;
 /// (<see cref="Zx81Machine"/>'s <c>MachineTiming</c>); the ports see its EAR/MIC lines and the pump
 /// drives its motor from the ROM's SAVE/LOAD PC range.</para>
 /// </summary>
-// perf-reviewed 2026-02-14: flat arrays, masked reads/writes, no per-access allocations; the M1
-// fetch pair writes/restores one byte in place and the NMI/R-wrap pump reads registers through
-// direct core accessors. Measured via Zx81PerformanceTests (Release): 1.918 ms per 65k-cycle frame
-// (20x real time, NMI loop ROM), hot path best-of-five allocates 0 bytes.
+// perf-todo: rerun Zx81PerformanceTests (Release) after changing glyph lookup to direct RegI access.
 public sealed class Zx81Bus : IBus, IZ80OpcodeFetchObserver, IDevice
 {
     public const ushort RomStart = 0x0000;
@@ -257,14 +254,12 @@ public sealed class Zx81Bus : IBus, IZ80OpcodeFetchObserver, IDevice
     }
 
     /// <summary>Character generator page: wherever the ROM software pointed the I register,
-    /// 512-byte aligned — <c>(I &lt;&lt; 8) &amp; 0xFE00</c>. Read through the preallocated
-    /// <see cref="CpuZ80.Registers"/> snapshot (index 20 = I): the string-keyed
-    /// <see cref="CpuZ80.GetRegister"/> would put a case-conversion on every display fetch.</summary>
+    /// 512-byte aligned — <c>(I &lt;&lt; 8) &amp; 0xFE00</c>. Read directly through
+    /// <see cref="CpuZ80.RegI"/> so each display fetch does not rebuild the debugger register snapshot.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal ushort CharacterPage()
     {
-        System.Collections.Generic.IReadOnlyList<WpfApp4.Emu.Abstractions.Debugging.RegisterValue>? registers = Cpu?.Registers;
-        byte i = registers is null ? (byte)0 : (byte)registers[20].Value;
+        byte i = Cpu?.RegI ?? 0;
         return (ushort)((i << 8) & 0xFE00);
     }
 
