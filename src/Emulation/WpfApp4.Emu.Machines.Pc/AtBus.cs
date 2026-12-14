@@ -230,29 +230,32 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
     }
     public string MachineKey => _profileKey;
 
-    public bool SaveStateSupported => _profileKey == "pc5170-ega" && _ramBytes == 2 * 1024 * 1024
+    public bool SaveStateSupported => _ramBytes == 2 * 1024 * 1024
         && _cpuClockHz == 6_000_000 && _bios is { Length: 0x10000 }
         && !_systemControlPortAPresent && !_mdaAdapterPresent && !_herculesAdapterPresent && _fpu is null
-        && Ega?.GetType() == typeof(EgaAdapter) && AdLib is null && SoundBlaster is null
+        && ((_profileKey == "pc5170-ega" && Ega?.GetType() == typeof(EgaAdapter))
+            || (_profileKey == "pc5170-vga" && Ega is VgaAdapter && _egaBios is not null))
+        && AdLib is null && SoundBlaster is null
         && Com1 is null && Com2 is null && SerialMouse is null && Lpt1 is null
         && VirtMouse is null && CdController is null && Ne2000 is null && !KeyboardController.MouseAttached;
 
     public AtBusSaveState CaptureState()
     {
-        if (!SaveStateSupported) throw new NotSupportedException("Only the fixed pc5170-ega baseline supports AT save states.");
+        if (!SaveStateSupported) throw new NotSupportedException("Only fixed pc5170-ega and pc5170-vga baselines support AT save states.");
         if (Fdc.IsBusy) throw new InvalidOperationException("AT floppy controller is busy and cannot be captured.");
         return new AtBusSaveState(_profileKey, _ramBytes, _cpuClockHz, Convert.ToHexString(SHA256.HashData(_bios!)),
             _egaBios is null ? null : Convert.ToHexString(SHA256.HashData(_egaBios)),
             (byte[])_ram.Clone(), _pcClockRemainder, _cgaClockRemainder, _mdaClockRemainder,
             _refreshCycles, _systemControlPortA, _systemControlPortB, _manufacturingStatus, _cgaModeControl,
-            _mdaModeControl, Video.CaptureState(), Ega!.CaptureState(), InterruptController.CaptureState(), Dma.CaptureState(),
+            _mdaModeControl, Video.CaptureState(), Ega is VgaAdapter ? null : Ega!.CaptureState(), InterruptController.CaptureState(), Dma.CaptureState(),
             KeyboardController.CaptureState(), KeyboardInput.CaptureState(), Cmos.CaptureState(), HardDiskController.CaptureState(), Pit.CaptureState(),
-            Ppi.CaptureState(), CgaCrtc.CaptureState(), MdaCrtc.CaptureState(), Fdc.CaptureState(), Post.CaptureState());
+            Ppi.CaptureState(), CgaCrtc.CaptureState(), MdaCrtc.CaptureState(), Fdc.CaptureState(), Post.CaptureState(),
+            (Ega as VgaAdapter)?.CaptureState());
     }
 
     public void RestoreState(AtBusSaveState state)
     {
-        if (!SaveStateSupported) throw new NotSupportedException("Only the fixed pc5170-ega baseline supports AT save states.");
+        if (!SaveStateSupported) throw new NotSupportedException("Only fixed pc5170-ega and pc5170-vga baselines support AT save states.");
         if (Fdc.IsBusy) throw new InvalidOperationException("AT floppy controller is busy and cannot be restored.");
         ValidateState(state);
         state.Ram.CopyTo(_ram, 0);
@@ -267,7 +270,8 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         _mdaModeControl = state.MdaModeControl;
 
         Video.RestoreState(state.Video);
-        Ega!.RestoreState(state.Ega);
+        if (Ega is VgaAdapter vga) vga.RestoreState(state.Vga!);
+        else Ega!.RestoreState(state.Ega!);
         KeyboardController.RestoreState(state.KeyboardController);
         KeyboardInput.RestoreState(state.KeyboardInput);
         Cmos.RestoreState(state.Cmos);
@@ -292,10 +296,22 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             || state.PcClockRemainder < 0 || state.PcClockRemainder >= _cpuClockHz
             || state.CgaClockRemainder is < 0 or > 7 || state.MdaClockRemainder < 0 || state.MdaClockRemainder >= PcMachine.ClockHz
             || state.RefreshCycles < 0 || state.RefreshCycles >= _refreshPeriod
-            || state.Video is null || state.Ega is null || state.Pic is null || state.Dma is null
+            || state.Video is null || state.Pic is null || state.Dma is null
             || state.KeyboardController is null || state.KeyboardInput is null || state.Cmos is null || state.HardDiskController is null
             || state.Pit is null || state.Ppi is null || state.CgaCrtc is null || state.MdaCrtc is null || state.Fdc is null || state.Post is null)
-            throw new InvalidDataException("AT save state does not match the fixed 5170 EGA configuration.");
+            throw new InvalidDataException("AT save state does not match the fixed 5170 configuration.");
+        if (Ega is VgaAdapter)
+        {
+            if (state.Vga is null || state.Ega is not null)
+                throw new InvalidDataException("AT save state does not contain a matching VGA state.");
+            VgaAdapter.ValidateState(state.Vga);
+        }
+        else
+        {
+            if (state.Ega is null || state.Vga is not null)
+                throw new InvalidDataException("AT save state does not contain a matching EGA state.");
+            EgaAdapter.ValidateState(state.Ega);
+        }
         if (state.Video.HerculesAdapter || state.Video.CgaMemory is not { Length: PcVideo.MemorySize }
             || state.Video.MonochromeMemory is not { Length: PcVideo.HerculesMemorySize }
             || state.CgaCrtc.Registers is not { Length: 18 } || state.MdaCrtc.Registers is not { Length: 18 }
@@ -315,7 +331,6 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         Kbc8042.ValidateState(state.KeyboardController);
         AtKeyboardConsoleEndpoint.ValidateState(state.KeyboardInput);
         Cmos146818.ValidateState(state.Cmos, _cpuClockHz);
-        EgaAdapter.ValidateState(state.Ega);
         HardDiskController.ValidateState(state.HardDiskController);
     }
 

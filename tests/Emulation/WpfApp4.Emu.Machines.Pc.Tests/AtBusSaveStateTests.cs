@@ -71,6 +71,56 @@ public sealed class AtBusSaveStateTests
         restore.Should().Throw<InvalidDataException>();
     }
 
+    [Fact]
+    public void RestoreState_WithVga_ShouldRestoreMode13hAndRequireTheSameRom()
+    {
+        const string profileKey = "pc5170-vga";
+        var profile = new MachineProfile(profileKey, "80286", PcAtMachine.ClockHz, [], [], []);
+        var hardware = new PcAtHardware(VgaAdapter: true);
+        var rom = new byte[512];
+        rom[0] = 0x55;
+        rom[1] = 0xAA;
+        var original = PcAtMachine.Create(profile, PcAtMachine.CreateTestBios(), hardware, rom);
+        var bus = (AtBus)original.Machine.Bus;
+        bus.Out(0x3C4, 2); bus.Out(0x3C5, 0x0F);
+        bus.Out(0x3C4, 4); bus.Out(0x3C5, 0x0E);
+        bus.Out(0x3CE, 5); bus.Out(0x3CF, 0x40);
+        bus.Out(0x3CE, 6); bus.Out(0x3CF, 0x05);
+        bus.Out(0x3C0, 0x30); bus.Out(0x3C0, 0x41);
+        bus.Out(0x3D4, 1); bus.Out(0x3D5, 0x4F);
+        bus.Out(0x3D4, 7); bus.Out(0x3D5, 0x02);
+        bus.Out(0x3D4, 0x12); bus.Out(0x3D5, 0x8F);
+        bus.Out(0x3D4, 9); bus.Out(0x3D5, 0x80);
+        bus.Out(0x3D4, 0x13); bus.Out(0x3D5, 0x28);
+        bus.Write(EgaAdapter.ApertureStart, 0x5A);
+        bus.Out(0x3C8, 17);
+        bus.Out(0x3C9, 0x11); bus.Out(0x3C9, 0x22);
+
+        byte[] saved = PcSaveState.Capture(profileKey, 0, original).Serialize();
+        var copy = PcAtMachine.Create(profile, PcAtMachine.CreateTestBios(), hardware, rom);
+        PcSaveState.Deserialize(saved).RestoreTo(copy);
+        PcSaveState.Capture(profileKey, 0, copy).Serialize().Should().Equal(saved);
+        var restored = (AtBus)copy.Machine.Bus;
+        var vga = (VgaAdapter)restored.Ega!;
+        vga.GraphicsWidth.Should().Be(320);
+        vga.GraphicsHeight.Should().Be(200);
+        var pixels = new byte[320 * 200];
+        vga.CopyGraphicsFrameTo(pixels);
+        pixels[0].Should().Be(0x5A);
+        restored.Out(0x3C9, 0x33);
+        restored.Out(0x3C7, 17);
+        restored.In(0x3C9).Should().Be(0x11);
+        restored.In(0x3C9).Should().Be(0x22);
+        restored.In(0x3C9).Should().Be(0x33);
+
+        rom[10] ^= 1;
+        var different = PcAtMachine.Create(profile, PcAtMachine.CreateTestBios(), hardware, rom);
+        var restore = () => PcSaveState.Deserialize(saved).RestoreTo(different);
+        restore.Should().Throw<InvalidDataException>();
+        var missingRom = PcAtMachine.Create(profile, PcAtMachine.CreateTestBios(), hardware);
+        ((AtBus)missingRom.Machine.Bus).SaveStateSupported.Should().BeFalse();
+    }
+
     private static BuiltMachine Build(byte[]? bios = null) => PcAtMachine.Create(
         new MachineProfile(Profile, "80286", PcAtMachine.ClockHz, [], [], []), bios ?? PcAtMachine.CreateTestBios());
 }

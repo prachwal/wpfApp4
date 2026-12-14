@@ -200,6 +200,42 @@ public sealed class PcAtSessionTests : IDisposable
     }
 
     [Fact]
+    public void SaveState_WithVga_RestoresPendingDacWrite()
+    {
+        byte[] program =
+        [
+            0xBA, 0xC8, 0x03, 0xB0, 0x11, 0xEE, // DAC write index
+            0x42, 0xB0, 0x12, 0xEE, 0xB0, 0x23, 0xEE, // first two components
+            0xB0, 0x34, 0xEE, 0xB0, 0x05, 0xEE, 0xEB, 0xFE
+        ];
+        string bios = Path.Combine(_folder, "vga-at.rom");
+        string rom = Path.Combine(_folder, "vga-option.rom");
+        File.WriteAllBytes(bios, AtBios(program));
+        byte[] videoRom = new byte[512];
+        videoRom[0] = 0x55;
+        videoRom[1] = 0xAA;
+        File.WriteAllBytes(rom, videoRom);
+        PcEmulatorSession session = new(name => name == PcEmulatorSession.AtBiosFile ? bios
+            : name == PcEmulatorSession.VgaOptionRomFile ? rom : null);
+        _sessions.Add(session);
+        Assert.True(session.SelectProfile("pc5170-vga"));
+        session.PowerCycle();
+        for (int i = 0; i < 9; i++) session.StepInstruction();
+        byte[] bytes = session.SaveState();
+        PcSaveState saved = PcSaveState.Deserialize(bytes);
+        Assert.NotNull(saved.AtBus!.Vga);
+        Assert.Null(saved.AtBus.Ega);
+        Assert.Equal(2, saved.AtBus.Vga.DacComponent);
+
+        for (int i = 0; i < 3; i++) session.StepInstruction();
+        session.LoadState(bytes);
+        PcSaveState restored = PcSaveState.Deserialize(session.SaveState());
+        Assert.Equal(saved.TotalCycles, session.TotalCycles);
+        Assert.Equal(saved.AtBus.Vga.DacComponent, restored.AtBus!.Vga!.DacComponent);
+        Assert.Equal(saved.AtBus.Vga.Dac, restored.AtBus.Vga.Dac);
+    }
+
+    [Fact]
     public void AtBus_WithAnOptionalCard_RefusesSaveState()
     {
         AtBus bus = new(profile: "pc5170-ega", bios: new byte[0x10000], adLib: true);
