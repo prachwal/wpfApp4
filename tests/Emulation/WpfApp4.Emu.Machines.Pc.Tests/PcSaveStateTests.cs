@@ -175,6 +175,67 @@ public sealed class PcSaveStateTests
     }
 
     [Fact]
+    public void RoundTrip_WithStandaloneAdLib_ShouldRestoreYm3812AndClearQueuedPcm()
+    {
+        var hardware = new PcHardware(AdLib: true);
+        var original = Build(hardware);
+        var bus = (PcBus)original.Machine.Bus;
+        void WriteRegister(byte register, byte value)
+        {
+            bus.Out(0x388, register);
+            bus.Out(0x389, value);
+        }
+
+        WriteRegister(0x01, 0x20);
+        WriteRegister(0x20, 0x01);
+        WriteRegister(0x23, 0x01);
+        WriteRegister(0x40, 0x00);
+        WriteRegister(0x43, 0x00);
+        WriteRegister(0x60, 0xF0);
+        WriteRegister(0x63, 0xF0);
+        WriteRegister(0x80, 0x07);
+        WriteRegister(0x83, 0x07);
+        WriteRegister(0xA0, 0x98);
+        WriteRegister(0xB0, 0x31);
+        WriteRegister(0x02, 0xFF);
+        WriteRegister(0x04, 0x01);
+        bus.Advance(4_000);
+        bus.AdLib!.AudioStats.Buffered.Should().BeGreaterThan(0);
+        (bus.In(0x388) & 0x40).Should().Be(0x40);
+
+        var state = PcSaveState.Capture(Profile, 4_000, original);
+        state.Bus.AdLib.Should().NotBeNull();
+        state.RestoreTo(original); // Clear queued PCM while retaining chip and resampler state.
+        var restoredOriginal = (PcBus)original.Machine.Bus;
+        restoredOriginal.AdLib!.AudioStats.Buffered.Should().Be(0);
+        var restored = Build(hardware);
+        state.RestoreTo(restored);
+        var restoredBus = (PcBus)restored.Machine.Bus;
+        restoredBus.AdLib!.AudioStats.Buffered.Should().Be(0);
+        (restoredBus.In(0x388) & 0x40).Should().Be(0x40);
+
+        restoredOriginal.Advance(20_000);
+        restoredBus.Advance(20_000);
+        short[] originalSamples = new short[256];
+        short[] restoredSamples = new short[256];
+        restoredOriginal.AdLib.ReadSamples(originalSamples);
+        restoredBus.AdLib.ReadSamples(restoredSamples);
+        restoredSamples.Should().Equal(originalSamples);
+        originalSamples.Should().Contain(static sample => sample != 0);
+
+        var noAdLib = Build();
+        var adapterMismatch = () => state.RestoreTo(noAdLib);
+        adapterMismatch.Should().Throw<InvalidDataException>();
+        var badClock = state with { Bus = state.Bus with { AdLib = state.Bus.AdLib! with { ClockHz = PcMachine.ClockHz - 1 } } };
+        var clockMismatch = () => badClock.RestoreTo(Build(hardware));
+        clockMismatch.Should().Throw<InvalidDataException>();
+        Build(new PcHardware(SoundBlaster: true)).Devices["bus"]
+            .Should().BeOfType<PcBus>().Which.SaveStateSupported.Should().BeFalse();
+        Build(hardware, clockHz: 8_000_000).Devices["bus"]
+            .Should().BeOfType<PcBus>().Which.SaveStateSupported.Should().BeFalse();
+    }
+
+    [Fact]
     public void RoundTrip_WithXtIde_ShouldRestoreAtaRegisters()
     {
         var original = Build(new PcHardware(XtIde: true));

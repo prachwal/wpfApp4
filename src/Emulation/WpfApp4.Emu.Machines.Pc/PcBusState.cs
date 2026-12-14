@@ -2,6 +2,7 @@ using WpfApp4.Emu.Abstractions.Chips;
 using WpfApp4.Emu.Devices.Crtc;
 using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Devices.Pc;
+using WpfApp4.Emu.Music.AdLib;
 
 namespace WpfApp4.Emu.Machines.Pc;
 
@@ -36,4 +37,5 @@ public sealed record PcBusState(
     EgaAdapterState? Ega = null,
     CovoxState? Covox = null,
     ushort CovoxDataPort = 0,
-    ParallelPortState? Lpt1 = null);
+    ParallelPortState? Lpt1 = null,
+    AdLibOpl2State? AdLib = null);

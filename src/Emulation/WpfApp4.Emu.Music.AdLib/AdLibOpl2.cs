@@ -2,6 +2,13 @@ using WpfApp4.Emu.Abstractions;
 
 namespace WpfApp4.Emu.Music.AdLib;
 
+public sealed record AdLibOpl2State(
+    long ClockHz, byte[] Registers, uint[] Phases, int[] Attenuation, byte[] EnvelopeStates, double[] EnvelopeAccumulators,
+    bool[] Keyed, int[] Output, int[] Levels, int[] Feedback1, int[] Feedback2, byte Address,
+    int Timer1Cycles, int Timer2Cycles, int Timer1Remaining, int Timer2Remaining, bool Timer1Flag, bool Timer2Flag,
+    int VibratoCounter, int TremoloCounter, uint Noise, short LastSample, long ChipRemainder,
+    double OutputTime, double ChipTime, double PreviousChipSample, bool Enabled);
+
 /// <summary>
 /// AdLib: Yamaha YM3812 (OPL2), 9 kanałów FM z dwoma operatorami albo 6 kanałów + 5 instrumentów perkusyjnych.
 /// Rdzeń odtwarza budowę układu: tablice log-sin i exp, 18 operatorów z generatorem fazy (mnożnik, vibrato), generatorem obwiedni
@@ -72,6 +79,60 @@ public class AdLibOpl2(long clockHz = 4_772_727) : IPortMapped, IAudioStreamSour
     public virtual IReadOnlyList<PortRange> Ports => [new(0x388, 0x389)];
     public int SampleRate => OutputSampleRate;
     public bool Enabled { get; set; } = true;
+
+    public AdLibOpl2State CaptureState() => new(_clockHz, (byte[])_registers.Clone(), (uint[])_phase.Clone(),
+        (int[])_attenuation.Clone(), _state.Select(static value => (byte)value).ToArray(), (double[])_egAccumulator.Clone(),
+        (bool[])_keyed.Clone(), (int[])_output.Clone(), (int[])_levels.Clone(), (int[])_feedback1.Clone(), (int[])_feedback2.Clone(),
+        _address, _timer1Cycles, _timer2Cycles, _timer1Remaining, _timer2Remaining, _timer1Flag, _timer2Flag,
+        _vibratoCounter, _tremoloCounter, _noise, _lastSample, _chipRemainder, _outputTime, _chipTime, _previousChipSample, Enabled);
+
+    public static void ValidateState(AdLibOpl2State state, long clockHz)
+    {
+        if (state.ClockHz != clockHz || state.Registers.Length != 256 || state.Phases.Length != 18 || state.Attenuation.Length != 18
+            || state.EnvelopeStates.Length != 18 || state.EnvelopeStates.Any(static value => value > (byte)EgState.Release)
+            || state.EnvelopeAccumulators.Length != 18 || state.EnvelopeAccumulators.Any(static value => !double.IsFinite(value))
+            || state.Keyed.Length != 18 || state.Output.Length != 18 || state.Levels.Length != 18
+            || state.Feedback1.Length != 9 || state.Feedback2.Length != 9 || state.Attenuation.Any(static value => value is < 0 or > 0x1FF)
+            || state.Phases.Any(static value => value > 0xFFFFF) || state.Timer1Cycles < 0 || state.Timer2Cycles < 0
+            || state.Timer1Remaining < 0 || state.Timer2Remaining < 0 || state.ChipRemainder < 0 || state.ChipRemainder >= clockHz
+            || state.VibratoCounter is < 0 or > 0x1FFF || state.TremoloCounter is < 0 or >= 210 * 64
+            || state.Noise is 0 or > 0x7FFFFF || !double.IsFinite(state.OutputTime) || !double.IsFinite(state.ChipTime)
+            || !double.IsFinite(state.PreviousChipSample) || state.OutputTime < 0 || state.ChipTime < 0)
+            throw new InvalidDataException("Stan YM3812 ma inną częstotliwość lub nieprawidłowy stan.");
+    }
+
+    public void RestoreState(AdLibOpl2State state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ValidateState(state, _clockHz);
+        state.Registers.CopyTo(_registers, 0);
+        state.Phases.CopyTo(_phase, 0);
+        state.Attenuation.CopyTo(_attenuation, 0);
+        for (var i = 0; i < _state.Length; i++) _state[i] = (EgState)state.EnvelopeStates[i];
+        state.EnvelopeAccumulators.CopyTo(_egAccumulator, 0);
+        state.Keyed.CopyTo(_keyed, 0);
+        state.Output.CopyTo(_output, 0);
+        state.Levels.CopyTo(_levels, 0);
+        state.Feedback1.CopyTo(_feedback1, 0);
+        state.Feedback2.CopyTo(_feedback2, 0);
+        _address = state.Address;
+        _timer1Cycles = state.Timer1Cycles;
+        _timer2Cycles = state.Timer2Cycles;
+        _timer1Remaining = state.Timer1Remaining;
+        _timer2Remaining = state.Timer2Remaining;
+        _timer1Flag = state.Timer1Flag;
+        _timer2Flag = state.Timer2Flag;
+        _vibratoCounter = state.VibratoCounter;
+        _tremoloCounter = state.TremoloCounter;
+        _noise = state.Noise;
+        _lastSample = state.LastSample;
+        _chipRemainder = state.ChipRemainder;
+        _outputTime = state.OutputTime;
+        _chipTime = state.ChipTime;
+        _previousChipSample = state.PreviousChipSample;
+        Enabled = state.Enabled;
+        _pcm.Clear();
+    }
 
     public virtual byte In(ushort port) => port == 0x388 ? Status : (byte)0xFF;
 
