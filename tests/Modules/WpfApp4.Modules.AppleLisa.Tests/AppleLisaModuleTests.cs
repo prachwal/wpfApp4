@@ -3,6 +3,7 @@ using System.IO;
 using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Windows.Input;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Behaviors;
@@ -19,6 +20,47 @@ namespace WpfApp4.Modules.AppleLisa.Tests;
 public sealed class AppleLisaModuleTests(ITestOutputHelper output)
 {
     private static readonly string[] ProfileIds = ["lisa2-5", "lisa2-10"];
+
+    [Theory]
+    [InlineData(Key.A, 0xF0)]
+    [InlineData(Key.D2, 0xC5)]
+    [InlineData(Key.OemQuestion, 0xF5)]
+    [InlineData(Key.LeftShift, 0xFE)]
+    [InlineData(Key.RightAlt, 0xFA)]
+    public void HostKeyboardMapsKeysToLisaCopsEvents(Key key, byte expected)
+    {
+        Assert.True(AppleLisaKeyboardMap.TryGetKeyCode(key, out byte actual));
+        Assert.Equal(expected, actual);
+    }
+
+    [Fact]
+    public void HostKeyboardSendsKeyDownAndUpAndReleasesSharedModifiersOnce()
+    {
+        string romPath = Path.Combine(Path.GetTempPath(), $"lisa-keyboard-{Guid.NewGuid():N}.rom");
+        File.WriteAllBytes(romPath, new byte[0x4000]);
+        try
+        {
+            StubLocalization localization = new();
+            using AppleLisaEmulatorSession session = new(localization, _ => romPath);
+            using AppleLisaViewModel viewModel = new(session, new StubSettings(), localization);
+            IConsoleKeyHandler keyboard = Assert.IsAssignableFrom<IConsoleKeyHandler>(viewModel);
+
+            Assert.True(keyboard.HandleKeyDown(Key.LeftShift, ModifierKeys.None));
+            Assert.True(keyboard.HandleKeyDown(Key.RightShift, ModifierKeys.Shift));
+            Assert.True(keyboard.HandleKeyDown(Key.A, ModifierKeys.Shift));
+            keyboard.HandleKeyUp(Key.A);
+            keyboard.HandleKeyUp(Key.LeftShift);
+            keyboard.HandleKeyUp(Key.RightShift);
+
+            Assert.Equal(new byte[] { 0x80, 0xFE, 0x80, 0xF0, 0x80, 0x70, 0x80, 0x7E },
+                session.Machine.Bus.Cops.Capture().Keys);
+        }
+        finally
+        {
+            File.Delete(romPath);
+        }
+    }
+
     [Fact]
     public void ModuleRegistersScopedControllerAndMissingRomPreventsStepping()
     {

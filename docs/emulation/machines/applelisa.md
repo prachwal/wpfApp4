@@ -49,7 +49,7 @@ To kryteria interfejsu i integracji; nie są miarą zgodności sprzętowej.
 - [x] Telemetria FPS i cykli — gotowe
 - [ ] Wybór profilu/ROM-u — częściowe
 - [ ] Skanlines i proporcje obrazu — częściowe
-- [ ] Klawiatura i pasek poleceń — częściowe
+- [x] Klawiatura i pasek poleceń — gotowe (fizyczne hostowe keydown/keyup przez COPS oraz TypeText)
 - [x] Gamepad/joystick — nie dotyczy
 - [x] Audio WinMM i ustawienia — gotowe
 - [x] Integracja MCP — gotowe

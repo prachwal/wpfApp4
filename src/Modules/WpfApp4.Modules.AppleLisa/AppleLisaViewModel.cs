@@ -1,4 +1,5 @@
 using System.IO;
+using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using WpfApp4.Behaviors;
@@ -9,7 +10,7 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.AppleLisa;
 
-public sealed partial class AppleLisaViewModel : RasterMachineViewModel, IEmulatorSerialHost,
+public sealed partial class AppleLisaViewModel : RasterMachineViewModel, IConsoleKeyHandler, IEmulatorSerialHost,
     IEmulatorPointerInput, IEmulatorPointerPosition, IHostMouseSink, IEmulatorDiskDrives, IEmulatorHardDiskController
 {
     private readonly AppleLisaEmulatorSession _session;
@@ -19,6 +20,8 @@ public sealed partial class AppleLisaViewModel : RasterMachineViewModel, IEmulat
     private string? _attemptedDiskPath; // the file the user last tried, so "in use" can name it
     private string? _attemptedHardDiskPath;
     private readonly WinMmPcmPlayer _audioPlayer;
+    private readonly Dictionary<Key, byte> _pressedHostKeys = [];
+    private readonly Dictionary<byte, int> _pressedKeyCodeCounts = [];
     public SerialPortViewModel Serial { get; }
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
     public AppleLisaViewModel(AppleLisaEmulatorSession session, IUserSettingsService settings, ILocalizationService localization,
@@ -102,6 +105,49 @@ public sealed partial class AppleLisaViewModel : RasterMachineViewModel, IEmulat
     public string? HardDiskError => _session.HardDiskError == MediaInUseException.MessageKey && _attemptedHardDiskPath is { } path
         ? MediaInUseException.Describe(_session.HardDiskError, path, Loc)
         : _session.HardDiskError;
+
+    public bool HandleKeyDown(Key key, ModifierKeys modifiers)
+    {
+        _ = modifiers;
+        if (!AppleLisaKeyboardMap.TryGetKeyCode(key, out byte keyCode)) return false;
+        if (_pressedHostKeys.ContainsKey(key)) return true;
+
+        if (_pressedKeyCodeCounts.TryGetValue(keyCode, out int count))
+        {
+            _pressedHostKeys.Add(key, keyCode);
+            _pressedKeyCodeCounts[keyCode] = count + 1;
+        }
+        else
+        {
+            if (!_session.SendKeyEvent(keyCode, true)) return true;
+            _pressedHostKeys.Add(key, keyCode);
+            _pressedKeyCodeCounts.Add(keyCode, 1);
+        }
+
+        return true;
+    }
+
+    public void HandleKeyUp(Key key)
+    {
+        if (!_pressedHostKeys.Remove(key, out byte keyCode)) return;
+        if (_pressedKeyCodeCounts[keyCode] == 1)
+        {
+            _pressedKeyCodeCounts.Remove(keyCode);
+            _ = _session.SendKeyEvent(keyCode, false);
+        }
+        else
+        {
+            _pressedKeyCodeCounts[keyCode]--;
+        }
+    }
+
+    public void ReleaseKeys()
+    {
+        foreach (byte keyCode in _pressedKeyCodeCounts.Keys) _ = _session.SendKeyEvent(keyCode, false);
+        _pressedHostKeys.Clear();
+        _pressedKeyCodeCounts.Clear();
+    }
+
     public bool InsertHardDisk(string filePath, bool writable)
     {
         _attemptedHardDiskPath = filePath;
@@ -196,5 +242,5 @@ public sealed partial class AppleLisaViewModel : RasterMachineViewModel, IEmulat
     protected override void StartAudio() => _audioPlayer.Start();
     protected override void StopAudio() => _audioPlayer.Stop();
     protected override void SetAudioPaused(bool paused) => _audioPlayer.SetPaused(paused);
-    protected override void OnDisposing() { Serial.Dispose(); _audioPlayer.Dispose(); base.OnDisposing(); }
+    protected override void OnDisposing() { ReleaseKeys(); Serial.Dispose(); _audioPlayer.Dispose(); base.OnDisposing(); }
 }

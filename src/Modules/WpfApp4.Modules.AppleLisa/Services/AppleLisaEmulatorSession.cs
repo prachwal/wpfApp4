@@ -160,6 +160,18 @@ public sealed partial class AppleLisaEmulatorSession : IRasterMachineSession, IM
             return accepted > 0;
         }
     }
+
+    /// <summary>Queues a held or released key through the Lisa keyboard COPS.</summary>
+    public bool SendKeyEvent(byte keyCode, bool pressed)
+    {
+        lock (_sync)
+        {
+            if (!_hasRom) return false;
+            byte eventCode = pressed ? keyCode : LisaKeyboard.Release(keyCode);
+            return _machine.TryQueueKeyEvent(eventCode);
+        }
+    }
+
     /// <summary>
     /// Relative pointer motion and the left button through the keyboard COPS: a [$00, dx, dy] packet (the ROM scales it with
     /// its own acceleration) plus the button event. The deltas are COPS counts, not pixels: one count is one pixel vertically

@@ -68,6 +68,7 @@ Ten dokument ustala priorytety przekrojowe; szczegółowy plan maszyny pozostaje
 - **2026-12-14 — Atari ST, klawiatura i pasek poleceń:** hostowe klawisze trafiają do IKBD, a wspólne polecenie tekstowe obsługuje `TypeText`; nowy test integracyjny wraz z testami klawiatury i cały moduł zaliczone (15/15). Checklista aplikacji Atari ST jest kompletna.
 
 - **2026-12-14 — Macintosh, klawiatura aplikacji:** dodano mapowanie hostowych keydown/keyup do kodów M0110/M0110A z testem integracyjnym dla Shift, A i zwalniania wspólnego modyfikatora; silnik 119/119 i moduł 21/21. Checklista klawiatury aplikacji jest kompletna; CRT 4:3 pozostaje otwarte.
+- **2026-12-14 — Apple Lisa, klawiatura aplikacji:** hostowe klawisze, modyfikatory i strzałki trafiają do kolejki COPS jako zdarzenia key-down/key-up; nowy test zsyntetyzowanym 16 KiB ROM-em sprawdza bajty kolejki, cały projekt modułu 22/22. Status klawiatury aplikacji zmieniono na `implemented`.
 
 ## Powiązane materiały
 

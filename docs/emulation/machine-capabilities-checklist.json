@@ -1075,7 +1075,7 @@
         "telemetryFpsAndCycles": "implemented",
         "profileOrRomSelector": "partial",
         "crtScanlinesAndAspect4x3": "partial",
-        "keyboardAndCommandBar": "partial",
+        "keyboardAndCommandBar": "implemented",
         "gamepadJoystickMapping": "n/a",
         "winMmAudioWithUserSettings": "implemented",
         "mcpIntegration": "implemented",
