@@ -33,6 +33,40 @@ public sealed class XtIdeController : IPortMapped, IHardDiskController
     // Bramka faz: bez niej zbłąkany zapis do rejestru danych mógłby trafić na dysk pod losowym LBA.
     private enum Phase { Idle, Reading, Writing }
 
+    public XtIdeControllerState CaptureState()
+    {
+        ApplyPendingMedia();
+        IHardDiskImage? disk = _disk;
+        RawHardDiskImage? raw = disk as RawHardDiskImage;
+        FileInfo? file = raw is null ? null : new FileInfo(raw.FilePath);
+        return new((ushort[])_sector.Clone(), _error, _sectorCount, _lbaLow, _lbaMid, _lbaHigh, _driveHead, _status,
+            _wordIndex, _sectorsRemaining, _currentWord, _writeLow, _writeHigh, (int)_phase, _clock, _lastBusyClock,
+            _lastWasWrite, disk is not null, disk?.Cylinders ?? 0, disk?.Heads ?? 0, disk?.SectorsPerTrack ?? 0,
+            disk?.TotalSectors ?? 0, raw?.FilePath, file?.Length ?? 0, file?.LastWriteTimeUtc.Ticks ?? 0);
+    }
+
+    public void RestoreState(XtIdeControllerState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ApplyPendingMedia();
+        IHardDiskImage? disk = _disk;
+        RawHardDiskImage? raw = disk as RawHardDiskImage;
+        FileInfo? file = raw is null ? null : new FileInfo(raw.FilePath);
+        if (state.Sector.Length != Words || state.WordIndex is < 0 or > Words || state.SectorsRemaining is < 0 or > 256 ||
+            (uint)state.Phase > (uint)Phase.Writing || state.Clock < 0 || state.HasDisk != (disk is not null) ||
+            (disk is not null && (state.DiskCylinders != disk.Cylinders || state.DiskHeads != disk.Heads ||
+                state.DiskSectorsPerTrack != disk.SectorsPerTrack || state.DiskTotalSectors != disk.TotalSectors ||
+                raw is null || !string.Equals(state.DiskPath, raw.FilePath, StringComparison.OrdinalIgnoreCase) ||
+                file?.Length != state.DiskLength || file?.LastWriteTimeUtc.Ticks != state.DiskLastWriteTimeUtcTicks)))
+            throw new InvalidDataException("Stan XT-IDE nie pasuje do kontrolera lub podłączonego dysku.");
+        state.Sector.CopyTo(_sector, 0);
+        _error = state.Error; _sectorCount = state.SectorCount; _lbaLow = state.LbaLow; _lbaMid = state.LbaMid;
+        _lbaHigh = state.LbaHigh; _driveHead = state.DriveHead; _status = state.Status;
+        _wordIndex = state.WordIndex; _sectorsRemaining = state.SectorsRemaining; _currentWord = state.CurrentWord;
+        _writeLow = state.WriteLow; _writeHigh = state.WriteHigh; _phase = (Phase)state.Phase;
+        _clock = state.Clock; _lastBusyClock = state.LastBusyClock; _lastWasWrite = state.LastWasWrite;
+    }
+
     public XtIdeController(long cpuClockHz)
     {
         _activityHoldCycles = cpuClockHz / 8;
@@ -244,6 +278,12 @@ public sealed class XtIdeController : IPortMapped, IHardDiskController
         for (var i = 0; i < text.Length / 2; i++) _sector[offset + i] = (ushort)((text[i * 2] << 8) | text[(i * 2) + 1]); // bajty zamienione w słowie
     }
 }
+
+public sealed record XtIdeControllerState(ushort[] Sector, byte Error, byte SectorCount, byte LbaLow, byte LbaMid,
+    byte LbaHigh, byte DriveHead, byte Status, int WordIndex, int SectorsRemaining, ushort CurrentWord,
+    byte? WriteLow, byte? WriteHigh, int Phase, long Clock, long LastBusyClock, bool LastWasWrite, bool HasDisk,
+    int DiskCylinders, int DiskHeads, int DiskSectorsPerTrack, long DiskTotalSectors, string? DiskPath,
+    long DiskLength, long DiskLastWriteTimeUtcTicks);
 
 /// <summary>Kontroler dysku twardego z wymienialnym nośnikiem i lampką.</summary>
 public interface IHardDiskController

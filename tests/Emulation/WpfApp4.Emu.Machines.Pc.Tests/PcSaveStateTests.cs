@@ -99,6 +99,92 @@ public sealed class PcSaveStateTests
     }
 
     [Fact]
+    public void RoundTrip_WithXtIde_ShouldRestoreAtaRegisters()
+    {
+        var original = Build(new PcHardware(XtIde: true));
+        var bus = (PcBus)original.Machine.Bus;
+        bus.Out(0x302, 0x05);
+        bus.Out(0x30A, 0x17);
+        bus.Out(0x304, 0x23);
+        bus.Out(0x30C, 0x01);
+        bus.Out(0x306, 0x4A);
+
+        var saved = PcSaveState.Capture(Profile, 0, original).Serialize();
+        var fresh = Build(new PcHardware(XtIde: true));
+        PcSaveState.Deserialize(saved).RestoreTo(fresh);
+
+        var restored = (PcBus)fresh.Machine.Bus;
+        restored.In(0x302).Should().Be(0x05);
+        restored.In(0x30A).Should().Be(0x17);
+        restored.In(0x304).Should().Be(0x23);
+        restored.In(0x30C).Should().Be(0x01);
+        restored.In(0x306).Should().Be(0x4A);
+        PcSaveState.Capture(Profile, 0, fresh).Serialize().Should().Equal(saved);
+    }
+
+    [Fact]
+    public void RoundTrip_WithXtIdeReadInProgress_ShouldResumeSectorTransfer()
+    {
+        string diskPath = Path.Combine(Path.GetTempPath(), $"xtide-state-{Guid.NewGuid():N}.img");
+        string copyPath = Path.Combine(Path.GetTempPath(), $"xtide-state-copy-{Guid.NewGuid():N}.img");
+        byte[] sector = new byte[1_032_192];
+        for (int i = 0; i < 512; i++) sector[i] = (byte)i;
+        File.WriteAllBytes(diskPath, sector);
+        File.WriteAllBytes(copyPath, sector);
+        HardDrive? originalDrive = null;
+        HardDrive? wrongDiskDrive = null;
+        HardDrive? freshDrive = null;
+        try
+        {
+            var original = Build(new PcHardware(XtIde: true));
+            var originalBus = (PcBus)original.Machine.Bus;
+            originalDrive = originalBus.XtIde!.Drive;
+            originalBus.XtIde!.Drive.Insert(diskPath, writable: true);
+            originalBus.XtIde.ApplyPendingMedia();
+            originalBus.Out(0x302, 1);
+            originalBus.Out(0x306, 0x40);
+            originalBus.Out(0x30A, 0);
+            originalBus.Out(0x304, 0);
+            originalBus.Out(0x30C, 0);
+            originalBus.Out(0x30E, 0x20);
+            originalBus.In(0x300).Should().Be(0);
+            originalBus.In(0x301).Should().Be(1);
+            var saved = PcSaveState.Capture(Profile, 0, original).Serialize();
+            originalBus.XtIde.Drive.Eject();
+
+            var wrongDisk = Build(new PcHardware(XtIde: true));
+            var wrongDiskBus = (PcBus)wrongDisk.Machine.Bus;
+            wrongDiskDrive = wrongDiskBus.XtIde!.Drive;
+            wrongDiskBus.XtIde!.Drive.Insert(copyPath, writable: true);
+            wrongDiskBus.XtIde.ApplyPendingMedia();
+            Action mismatch = () => PcSaveState.Deserialize(saved).RestoreTo(wrongDisk);
+            mismatch.Should().Throw<InvalidDataException>();
+            wrongDiskBus.XtIde.Drive.Eject();
+
+            var fresh = Build(new PcHardware(XtIde: true));
+            var freshBus = (PcBus)fresh.Machine.Bus;
+            freshDrive = freshBus.XtIde!.Drive;
+            freshBus.XtIde!.Drive.Insert(diskPath, writable: true);
+            freshBus.XtIde.ApplyPendingMedia();
+            PcSaveState.Deserialize(saved).RestoreTo(fresh);
+
+            freshBus.In(0x300).Should().Be(2);
+            freshBus.In(0x301).Should().Be(3);
+            freshBus.In(0x300).Should().Be(4);
+            freshBus.In(0x301).Should().Be(5);
+            freshBus.XtIde.Drive.Eject();
+        }
+        finally
+        {
+            originalDrive?.Eject();
+            wrongDiskDrive?.Eject();
+            freshDrive?.Eject();
+            File.Delete(diskPath);
+            File.Delete(copyPath);
+        }
+    }
+
+    [Fact]
     public void Restore_IntoADifferentVideoCard_ShouldBeRejected()
     {
         var cga = Build();

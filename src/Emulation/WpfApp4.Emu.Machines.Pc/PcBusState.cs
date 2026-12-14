@@ -27,4 +27,5 @@ public sealed record PcBusState(
     Crtc6545State CgaCrtc,
     Crtc6545State MdaCrtc,
     Fdc765State Fdc,
-    PostCodePortState Post);
+    PostCodePortState Post,
+    XtIdeControllerState? XtIde = null);
