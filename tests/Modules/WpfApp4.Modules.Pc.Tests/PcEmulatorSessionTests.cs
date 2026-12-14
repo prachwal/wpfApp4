@@ -289,6 +289,30 @@ public sealed class PcEmulatorSessionTests : IDisposable
     }
 
     [Fact]
+    public void DebuggerReadsPhysicalRamAbove64KiBAndDoesNotWrapPastTheXtAddressSpace()
+    {
+        byte[] writeHighRam = [0xB8, 0x00, 0x10, 0x8E, 0xD8, 0xC6, 0x06, 0x00, 0x00, 0x5A, 0xF4];
+        PcEmulatorSession session = Session(program: writeHighRam);
+        session.PowerCycle();
+        _ = session.StepFrame();
+
+        Assert.Equal(0x000F_FFFFu, session.MaximumDebugAddress);
+        Assert.Equal(0x5A, session.ReadMemory(0x10000, 1)[0]);
+        Assert.Equal(new byte[] { 0xF4, 0xFF }, session.ReadMemory(session.MaximumDebugAddress, 2));
+    }
+
+    [Fact]
+    public void DebuggerMaximumAddressMatchesAtAnd386PhysicalWidths()
+    {
+        PcEmulatorSession session = Session(withBios: false);
+
+        Assert.True(session.SelectProfile("pc5170-ega"));
+        Assert.Equal(0x00FF_FFFFu, session.MaximumDebugAddress);
+        Assert.True(session.SelectProfile("pc386-vga"));
+        Assert.Equal(uint.MaxValue, session.MaximumDebugAddress);
+    }
+
+    [Fact]
     public void SaveState_ThenLoad_BringsTheScreenCyclesAndHaltBack()
     {
         PcEmulatorSession session = Session();

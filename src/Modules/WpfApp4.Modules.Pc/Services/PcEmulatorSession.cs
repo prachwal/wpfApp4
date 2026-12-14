@@ -160,6 +160,16 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         PcHardwareMapper.ClockHz(configuration, PcModuleConfigurations.Catalog.Board(configuration.BoardKey)!);
 
     public string CpuArchitecture => Runs486 ? CpuName(PcHardwareMapper.Processor(_activeConfiguration ?? _configuration, PcModuleConfigurations.Catalog.Board((_activeConfiguration ?? _configuration).BoardKey)!)) : Runs386 ? "Intel 80386" : RunsAt ? "Intel 80286" : IsPs2XtBoard(_activeConfiguration ?? _configuration) ? "Intel 8086" : "Intel 8088";
+    public uint MaximumDebugAddress
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return MaximumDebugAddressFor(_activeConfiguration ?? _configuration);
+            }
+        }
+    }
 
     /// <summary>The configuration is an AT-class board (80286, 80386 or 80486, WD1003 hard disk on the board).</summary>
     public bool IsAt => IsAtBoard(_configuration);
@@ -195,6 +205,11 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
     private static bool IsAtBoard(MachineConfiguration configuration) =>
         PcHardwareMapper.Processor(configuration, PcModuleConfigurations.Catalog.Board(configuration.BoardKey)!) is "80286" or "80386" or "80486" or "80486sx" or "80486dx" or "80486dx2";
+
+    private static uint MaximumDebugAddressFor(MachineConfiguration configuration) =>
+        Is386Board(configuration) || Is486Board(configuration) ? uint.MaxValue
+        : IsAtBoard(configuration) ? 0x00FF_FFFFu
+        : 0x000F_FFFFu;
 
     /// <summary>A hard disk C: can be mounted: the XT-IDE card, or the AT's own WD1003.</summary>
     public bool HasHardDisk => HasXtIde || IsAt;
@@ -860,7 +875,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         return text.ToString();
     }
 
-    /// <summary>Bytes from the memory of the first 64 KB (physical addresses); the 8088 has no disassembler yet, so these are raw bytes.</summary>
+    /// <summary>Reads physical memory without wrapping at the CPU's address-space boundary.</summary>
     public byte[] ReadMemory(uint address, int length)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(length);
@@ -872,9 +887,11 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
                 return bytes;
             }
 
+            uint maximumAddress = MaximumDebugAddressFor(_activeConfiguration ?? _configuration);
             for (int i = 0; i < length; i++)
             {
-                bytes[i] = _build.Memory.Read((uint)(address + i) & 0xFFFF);
+                ulong physicalAddress = (ulong)address + (uint)i;
+                bytes[i] = physicalAddress <= maximumAddress ? _build.Memory.Read((uint)physicalAddress) : (byte)0xFF;
             }
         }
 
