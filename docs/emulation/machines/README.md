@@ -45,7 +45,7 @@ Poniższe maszyny mają pozycje częściowe lub brakujące we wspólnym standard
 |---|---:|---:|---|
 | IBM PC 5150 / XT 5160 | 5 | 0 | [Karta](./pc.md) |
 | Sinclair QL | 1 | 0 | [Karta](./sinclairql.md) |
-| Apple Macintosh Classic | 2 | 0 | [Karta](./macintosh.md) |
+| Apple Macintosh Classic | 1 | 0 | [Karta](./macintosh.md) |
 | Sega Mega Drive / Genesis | 1 | 0 | [Karta](./megadrive.md) |
 | Apple Lisa | 7 | 0 | [Karta](./applelisa.md) |
 | Commodore Amiga 500 | 4 | 0 | [Karta](./amiga.md) |

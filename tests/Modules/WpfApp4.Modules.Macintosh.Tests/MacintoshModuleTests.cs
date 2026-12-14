@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.IO;
+using System.Windows.Input;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Configuration;
@@ -17,6 +18,40 @@ namespace WpfApp4.Modules.Macintosh.Tests;
 
 public sealed class MacintoshModuleTests
 {
+    [Theory]
+    [InlineData(Key.O, 0x3F)]
+    [InlineData(Key.D1, 0x25)]
+    [InlineData(Key.OemQuestion, 0x59)]
+    [InlineData(Key.LeftAlt, 0x75)]
+    public void HostKeyboardMapUsesClassicM0110Keycodes(Key key, byte expected)
+    {
+        Assert.True(MacintoshKeyboardMap.TryGetKeyCode(key, out byte actual));
+        Assert.Equal(expected, actual);
+    }
+
+    [Fact]
+    public void HostKeyboardSendsM0110DownAndUpCodesAndReleasesSharedModifiersOnce()
+    {
+        StubLocalization localization = new();
+        using MacintoshEmulatorSession session = new(localization, _ => null);
+        using MacintoshViewModel viewModel = new(session, new StubSettings(), localization);
+        IConsoleKeyHandler keyboard = Assert.IsAssignableFrom<IConsoleKeyHandler>(viewModel);
+
+        Assert.True(keyboard.HandleKeyDown(Key.LeftShift, ModifierKeys.None));
+        Assert.True(keyboard.HandleKeyDown(Key.RightShift, ModifierKeys.Shift));
+        Assert.True(keyboard.HandleKeyDown(Key.A, ModifierKeys.Shift));
+        keyboard.HandleKeyUp(Key.A);
+        keyboard.HandleKeyUp(Key.LeftShift);
+        keyboard.HandleKeyUp(Key.RightShift);
+
+        Assert.Collection(
+            [ReadKeyboardReply(session.Machine), ReadKeyboardReply(session.Machine), ReadKeyboardReply(session.Machine), ReadKeyboardReply(session.Machine)],
+            value => Assert.Equal((byte)0x71, value),
+            value => Assert.Equal((byte)0x01, value),
+            value => Assert.Equal((byte)0x81, value),
+            value => Assert.Equal((byte)0xF1, value));
+    }
+
     [Fact]
     public void RuntimeViewModelExposes68000MemoryDebugger()
     {
@@ -129,6 +164,16 @@ public sealed class MacintoshModuleTests
     {
         scc.WriteControl(channel, register);
         scc.WriteControl(channel, value);
+    }
+
+    private static byte ReadKeyboardReply(MacintoshMachine machine)
+    {
+        machine.Bus.Write(MacintoshBus.ViaBase + (11u * 0x200), 0x1C);
+        machine.Bus.Write(MacintoshBus.ViaBase + (10u * 0x200), 0x10);
+        machine.Machine.Idle((int)(MacintoshProfile.CpuClockHz * 400L * 8 / 1_000_000));
+        machine.Bus.Write(MacintoshBus.ViaBase + (11u * 0x200), 0x0C);
+        machine.Machine.Idle((int)(MacintoshProfile.CpuClockHz * 330L * 8 / 1_000_000));
+        return machine.Via.Peek(10);
     }
 
     private sealed class StubSerialFactory : ISerialPeripheralFactory

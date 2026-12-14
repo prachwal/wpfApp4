@@ -21,6 +21,17 @@ public sealed class MacKeyboard(Via6522 via, byte modelNumber) : IDevice
 
     public string Name => "Macintosh keyboard";
 
+    /// <summary>Queues one raw M0110/M0110A key transition using Apple drawing 062-0161-B, Appendix 5.1.2.</summary>
+    public void SendKey(byte keyCode, bool pressed)
+    {
+        if (keyCode is 0 or > 0x75 || (keyCode & 1) == 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(keyCode));
+        }
+
+        _keyTransitions.Enqueue(pressed ? keyCode : (byte)(keyCode | 0x80));
+    }
+
     /// <summary>Queues an ASCII string as key-down/key-up transitions.</summary>
     public bool TypeText(string text)
     {
@@ -31,10 +42,10 @@ public sealed class MacKeyboard(Via6522 via, byte modelNumber) : IDevice
         {
             bool shifted = char.IsAsciiLetterUpper(character);
             _ = TryMap(character, out byte code);
-            if (shifted) _keyTransitions.Enqueue(0x71);
-            _keyTransitions.Enqueue(code);
-            _keyTransitions.Enqueue((byte)(code | 0x80));
-            if (shifted) _keyTransitions.Enqueue(0xF1);
+            if (shifted) SendKey(0x71, true);
+            SendKey(code, true);
+            SendKey(code, false);
+            if (shifted) SendKey(0x71, false);
         }
         return true;
     }

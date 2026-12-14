@@ -130,6 +130,10 @@ public sealed partial class MacintoshEmulatorSession : IRasterMachineSession, IM
         ArgumentNullException.ThrowIfNull(text);
         lock (_sync) return _machine.Keyboard.TypeText(text);
     }
+    public void SendKey(byte keyCode, bool pressed)
+    {
+        lock (_sync) _machine.Keyboard.SendKey(keyCode, pressed);
+    }
     public bool SetMouse(int deltaX, int deltaY, bool leftButton)
     {
         lock (_sync) { _machine.Mouse.Move(deltaX, deltaY); _machine.Mouse.SetButtons(leftButton); return true; }

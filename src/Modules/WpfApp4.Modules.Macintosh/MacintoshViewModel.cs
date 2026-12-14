@@ -1,6 +1,8 @@
 using System.IO;
+using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
+using WpfApp4.Behaviors;
 using WpfApp4.Modules.Macintosh.Services;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Services;
@@ -8,11 +10,13 @@ using WpfApp4.ViewModels;
 
 namespace WpfApp4.Modules.Macintosh;
 
-public sealed partial class MacintoshViewModel : RasterMachineViewModel, IEmulatorSerialHost, IEmulatorDiskDrives
+public sealed partial class MacintoshViewModel : RasterMachineViewModel, IConsoleKeyHandler, IEmulatorSerialHost, IEmulatorDiskDrives
 {
     private readonly MacintoshEmulatorSession _session;
     private readonly ILocalizationService _localization;
     private string? _attemptedDiskPath;
+    private readonly Dictionary<Key, byte> _pressedHostKeys = [];
+    private readonly Dictionary<byte, int> _pressedKeyCodeCounts = [];
     private readonly WinMmPcmPlayer _audioPlayer;
     public SerialPortViewModel Serial { get; }
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
@@ -47,6 +51,48 @@ public sealed partial class MacintoshViewModel : RasterMachineViewModel, IEmulat
     public string? MediaError => _session.LastError == MediaInUseException.MessageKey && _attemptedDiskPath is { } path
         ? MediaInUseException.Describe(_session.LastError, path, _localization)
         : _session.LastError;
+
+    public bool HandleKeyDown(Key key, ModifierKeys modifiers)
+    {
+        _ = modifiers;
+        if (!MacintoshKeyboardMap.TryGetKeyCode(key, out byte keyCode)) return false;
+        if (_pressedHostKeys.ContainsKey(key)) return true;
+
+        _pressedHostKeys.Add(key, keyCode);
+        if (_pressedKeyCodeCounts.TryGetValue(keyCode, out int count))
+        {
+            _pressedKeyCodeCounts[keyCode] = count + 1;
+        }
+        else
+        {
+            _pressedKeyCodeCounts.Add(keyCode, 1);
+            _session.SendKey(keyCode, true);
+        }
+
+        return true;
+    }
+
+    public void HandleKeyUp(Key key)
+    {
+        if (!_pressedHostKeys.Remove(key, out byte keyCode)) return;
+        if (_pressedKeyCodeCounts[keyCode] == 1)
+        {
+            _pressedKeyCodeCounts.Remove(keyCode);
+            _session.SendKey(keyCode, false);
+        }
+        else
+        {
+            _pressedKeyCodeCounts[keyCode]--;
+        }
+    }
+
+    public void ReleaseKeys()
+    {
+        foreach (byte keyCode in _pressedKeyCodeCounts.Keys) _session.SendKey(keyCode, false);
+        _pressedHostKeys.Clear();
+        _pressedKeyCodeCounts.Clear();
+    }
+
     public override EmulatorRuntimeStatus GetStatus() => base.GetStatus() with { MountedDiskPath = _session.MountedDiskPath };
     public override bool InsertDisk(string filePath, int driveIndex = 0)
     {
@@ -111,5 +157,5 @@ public sealed partial class MacintoshViewModel : RasterMachineViewModel, IEmulat
     protected override void StartAudio() => _audioPlayer.Start();
     protected override void StopAudio() => _audioPlayer.Stop();
     protected override void SetAudioPaused(bool paused) => _audioPlayer.SetPaused(paused);
-    protected override void OnDisposing() { Serial.Dispose(); _audioPlayer.Dispose(); base.OnDisposing(); }
+    protected override void OnDisposing() { ReleaseKeys(); Serial.Dispose(); _audioPlayer.Dispose(); base.OnDisposing(); }
 }
