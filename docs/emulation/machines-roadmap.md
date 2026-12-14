@@ -63,8 +63,8 @@ Nowe procesory można budować na wspólnej bazie `CpuBase` (konfiguracja, tabel
 | MCP (`emulator_control` / `emulator_media`) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | |
 | Zrzut ekranu PNG | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorCaptureController` + `PngFrameExporter` |
 | Nagrywanie audio WAV | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorCaptureController` + `WavStreamRecorder` |
-| Save States (F5/F9 + plik) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorStateController`. IBM PC: częściowo (`saveStatesF5F9: partial`), bez EGA, XT-IDE, dźwięku, LPT i portu gier |
-| Debugger CPU / RAM / Breakpointy | ✅ (6502) | ✅ (Z80) | ✅ (Z80) | ✅ (Z80) | ✅ (Z80) | ✅ (6502) | Kontrakt `IEmulatorDebuggerController` |
+| Save States (F5/F9 + plik) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorStateController`. IBM PC: częściowo (`saveStatesF5F9: partial`); XT obejmuje m.in. XT-IDE, port gier, EGA, MCGA, Covox i samodzielny AdLib, ale bez AT EGA, VGA, Sound Blastera, drukarki LPT i FPU. |
+| Debugger CPU / RAM / Breakpointy | ✅ (6502) | ✅ (Z80) | ✅ (Z80) | ✅ (Z80) | ✅ (Z80) | ✅ (6502) | Kontrakt `IEmulatorDebuggerController`; IBM PC: częściowo (`cpuRamDebugger: partial`), fizyczna pamięć jest dostępna do limitu CPU, ale dekodowanie 286/386/486 jest niepełne. |
 | Monitor monochromatyczny / zielony / bursztynowy | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorDisplayOptions` (`MonitorPhosphorMode`) |
 | Pełna obsługa nośników platformy | ✅ | ✅ | ✅ (`.dsk`, `.rom`, `.cas`) | ✅ (`.tap`, `.tzx`, `+3 .dsk`, `.trd`, `.sna`/`.z80`, `.mdr`) | ✅ (`.img`, `.dsk`) | ⚠️ (`.atr`, `.car`, `.rom`; brak `.xfd`, `.cas`) | Braki w `platformSpecificTodo` |
 
