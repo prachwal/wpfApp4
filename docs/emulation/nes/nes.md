@@ -75,6 +75,8 @@ Benchmark Release (`NesPerformanceBenchmarkTests`, najlepszy z pięciu przebieg�
 | `mmc3_test_2` | `4-scanline_timing` kończy się błędem #3 (IRQ linii 0 przy `$2000=$08` o ułamek za późno); `mmc3_irq_tests/4.Scanline_timing` przechodzi. `6-MMC3_alt`, `mmc3_test/6-MMC6` i `mmc3_irq_tests/5.MMC3_rev_A` dotyczą innych układów i nie są uruchamiane. |
 | `apu_mixer` i `dmc_tests` | Po cztery ROM-y z oceną odsłuchową, bez automatycznego werdyktu. |
 
+Weryfikacja projektów NES z 2026-12-14: `Devices.Nes.Tests` **267 zaliczonych, 0 pominiętych, 0 niezaliczonych**; `Machines.Nes.Tests` **68 zaliczonych, 139 pominiętych, 0 niezaliczonych**; `Modules.Nes.Tests` **9 zaliczonych, 0 pominiętych, 0 niezaliczonych**. Wszystkie trzy polecenia `dotnet test` zbudowały projekty produkcyjne i testowe bez ostrzeżeń i błędów. Pominięte testy maszyny zależą głównie od zewnętrznych ROM-ów, których brak powoduje jawne pominięcie; nie są zaliczone jako testy zgodności.
+
 ## Powiązane materiały
 
 - [Plan pierwszego etapu](plans/2026-12-11-nes-etap1-rdzen-plan.md) i [projekt sprzętu NES/Famicom](specs/2026-12-11-nes-design.md)

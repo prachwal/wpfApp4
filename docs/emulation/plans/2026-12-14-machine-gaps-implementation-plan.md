@@ -52,6 +52,10 @@ Zadanie kończy się po ukierunkowanym buildzie i testach właściwych projektó
 
 Ten dokument ustala priorytety przekrojowe; szczegółowy plan maszyny pozostaje nadrzędny dla technicznego rozbicia jej implementacji.
 
+## Zrealizowane
+
+- **2026-12-14 — NES, bramka jakości aplikacji:** projekty urządzeń, maszyny i modułu zbudowały się bez ostrzeżeń; odpowiadające testy zakończyły się odpowiednio 267/0/0, 68/139/0 i 9/0/0 (zaliczone/pominięte/niezaliczone). Pominięte testy zależne od zewnętrznych ROM-ów pozostały jawnie pominięte. Status `zeroWarningsAndUnitTests` w checkliście zmieniono na `implemented`; nie zmienia to otwartych braków zgodności sprzętowej opisanych w [karcie NES](../machines/nes.md).
+
 ## Powiązane materiały
 
 - [Indeks planów](README.md)

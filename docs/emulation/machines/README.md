@@ -60,7 +60,6 @@ Poniższe maszyny mają pozycje częściowe lub brakujące we wspólnym standard
 | Apple Lisa | 7 | 0 | [Karta](./applelisa.md) |
 | Commodore Amiga 500 | 4 | 0 | [Karta](./amiga.md) |
 | Sharp X68000 | 7 | 2 | [Karta](./x68000.md) |
-| Nintendo Entertainment System | 1 | 0 | [Karta](./nes.md) |
 
 ## Znane warunki i luki bootowania
 

@@ -1254,7 +1254,7 @@
         "winMmAudioWithUserSettings": "implemented",
         "mcpIntegration": "implemented",
         "localizationPlAndEn": "implemented",
-        "zeroWarningsAndUnitTests": "partial",
+        "zeroWarningsAndUnitTests": "implemented",
         "profilePersistence": "implemented",
         "pngScreenshot": "implemented",
         "wavAudioRecording": "implemented",

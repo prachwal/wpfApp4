@@ -56,7 +56,7 @@ To kryteria interfejsu i integracji; nie są miarą zgodności sprzętowej.
 - [x] Audio WinMM i ustawienia — gotowe
 - [x] Integracja MCP — gotowe
 - [x] Lokalizacja PL/EN — gotowe
-- [ ] Build bez ostrzeżeń i testy — częściowe
+- [x] Build bez ostrzeżeń i testy — potwierdzone dla projektów urządzeń, maszyny i modułu; szczegóły i pominięcia ROM w [raporcie weryfikacji](../nes/nes.md#weryfikacja-rom)
 
 ### Dodatkowe funkcje
 
