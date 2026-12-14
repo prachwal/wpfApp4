@@ -70,6 +70,21 @@ public sealed class MacintoshModuleTests
     }
 
     [Fact]
+    public void DisplayOptionsExposeSharedScanlinesAndAspectScaling()
+    {
+        StubLocalization localization = new();
+        using MacintoshEmulatorSession session = new(localization, _ => null);
+        using MacintoshViewModel viewModel = new(session, new StubSettings(), localization);
+        IEmulatorDisplayOptions display = Assert.IsAssignableFrom<IEmulatorDisplayOptions>(viewModel);
+
+        display.ShowScanlines = true;
+        display.ScalingMode = MonitorScalingMode.Fit;
+
+        Assert.True(display.ShowScanlines);
+        Assert.Equal(MonitorScalingMode.Fit, display.ScalingMode);
+    }
+
+    [Fact]
     public void ModuleRegistersScopedRuntimeControllerAndSessionRestoresSnapshot()
     {
         StubLocalization localization = new();

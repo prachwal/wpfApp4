@@ -44,7 +44,6 @@ Poniższe maszyny mają pozycje częściowe lub brakujące we wspólnym standard
 | Emulator | Częściowe | Brak | Karta |
 |---|---:|---:|---|
 | IBM PC 5150 / XT 5160 | 4 | 0 | [Karta](./pc.md) |
-| Apple Macintosh Classic | 1 | 0 | [Karta](./macintosh.md) |
 | Sega Mega Drive / Genesis | 1 | 0 | [Karta](./megadrive.md) |
 | Commodore Amiga 500 | 4 | 0 | [Karta](./amiga.md) |
 | Sharp X68000 | 6 | 2 | [Karta](./x68000.md) |
