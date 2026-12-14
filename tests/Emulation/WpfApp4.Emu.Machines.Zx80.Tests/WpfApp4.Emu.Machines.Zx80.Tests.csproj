@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\Emulation\WpfApp4.Emu.Machines.Zx80\WpfApp4.Emu.Machines.Zx80.csproj" />
+    <ProjectReference Include="..\..\..\src\Emulation\WpfApp4.Emu.Runtime\WpfApp4.Emu.Runtime.csproj" />
   </ItemGroup>
 
 </Project>

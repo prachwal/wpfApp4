@@ -1,5 +1,6 @@
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Cpu.Z80;
+using WpfApp4.Emu.Devices.ZxCassette;
 using WpfApp4.Emu.Runtime;
 
 namespace WpfApp4.Emu.Machines.Zx81;
@@ -40,12 +41,18 @@ public sealed class Zx81CpuPump : ICpuCore
 
     private readonly CpuZ80 _cpu;
     private readonly Zx81Ula _ula;
+    private readonly ZxCassetteTape? _tape;
     private bool _interruptLatched;
 
-    public Zx81CpuPump(CpuZ80 cpu, Zx81Ula ula)
+    /// <summary>The ROM's SAVE/LOAD routine span: the deck's motor runs while the PC is inside it.</summary>
+    public const ushort CassetteRoutineStart = 0x0340;
+    public const ushort CassetteRoutineEnd = 0x03C3;
+
+    public Zx81CpuPump(CpuZ80 cpu, Zx81Ula ula, ZxCassetteTape? tape = null)
     {
         _cpu = cpu;
         _ula = ula;
+        _tape = tape;
     }
 
     public string Name => _cpu.Name;
@@ -68,6 +75,14 @@ public sealed class Zx81CpuPump : ICpuCore
         // ROM's ISR inside the very next step and advance both mid-step (see Zx81Ula.FlushScanline).
         byte rowBefore = _cpu.RegB;
         byte r7Before = (byte)(_cpu.RegR & 0x7F);
+
+        // The cassette motor follows the ROM's SAVE/LOAD routine (the source machine's per-step rule,
+        // sampled before the step; the deck itself ticks from the runner's device list).
+        if (_tape is not null)
+        {
+            uint pc = _cpu.ProgramCounter;
+            _tape.SetMotor(pc >= CassetteRoutineStart && pc < CassetteRoutineEnd);
+        }
 
         CpuStepResult result = _cpu.Step();
 

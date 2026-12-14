@@ -50,7 +50,7 @@
 - Escalation discipline: `analyst` costs nothing until spawned — treat it as on-demand escalation, not a pipeline stage. Routine audits, reviews and verifications run on the flash tier (`explorer` + `coder`/`mechanic` + `verifier`); escalate to `analyst` only for high-stakes or measured work, and only with distilled context on a platter (facts consolidated from explorers), never raw codebase access.
 - Batch independent reads, searches and edits in parallel; never re-read unchanged files; read only needed line ranges of large files.
 - Run one chained verification command after all edits with terse output (`--nologo -v minimal`).
-- Search and binary work go through WSL2 Ubuntu, which is running and has `rg`, `fd`, `jq`, `python3`, `perl` and a Motorola 68000 toolchain (`m68k-linux-gnu-objdump`, `m68k-linux-gnu-as`): `wsl.exe -e bash -lc 'cd /mnt/c/Users/przem/source/wpfApp4 && rg -n pattern src/Modules'`. A scoped `rg` there finishes in seconds, while `grep -r` over `src` from Git Bash runs past two minutes. Keep `dotnet build`/`dotnet test` and anything that must see Windows paths in Git Bash, and pass `python -u` for background scripts.
+- Search with PowerShell, scoped to the directory you need — `pwsh -NoProfile -Command "Get-ChildItem src/Modules -Recurse -Include *.cs,*.xaml,*.json | Select-String -Pattern 'Pattern' -List"` — or `git grep` for tracked files. Do not use WSL/`rg` for searching; WSL is only for a genuinely Linux-only toolchain (the m68k binutils under `src/Emulation` diagnostics). Keep `dotnet build`/`dotnet test` in Git Bash and pass `python -u` for background scripts.
 - Suggest `/compact` after finishing a major milestone or when context exceeds ~150k tokens.
 
 ## Configuration Self-Tuning

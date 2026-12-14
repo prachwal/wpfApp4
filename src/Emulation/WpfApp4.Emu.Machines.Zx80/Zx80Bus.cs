@@ -1,46 +1,63 @@
 using System.Runtime.CompilerServices;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Cpu.Z80;
+using WpfApp4.Emu.Devices.ZxCassette;
 
 namespace WpfApp4.Emu.Machines.Zx80;
 
 /// <summary>
-/// ZX80 memory and I/O bus: 4 KB ROM at 0x0000, 1 KB RAM at 0x4000 with the same RAM mirrored
-/// across the whole upper address space (docs/machines zx80 memory map: "the same RAM is mirrored
-/// at 0x8000"), the M1 opcode-fetch observer that turns display-file bytes into NOPs, and the
-/// partial-decode I/O ports (real hardware decodes only A0 and the row-select high byte).
+/// ZX80 memory and I/O bus: 4 KB ROM at 0x0000, RAM at 0x4000 sized by the memory profile, the M1
+/// opcode-fetch observer that turns display-file bytes into NOPs, and the partial-decode I/O ports
+/// (real hardware decodes only A0 and the row-select high byte).
 ///
-/// <para><b>Data reads vs execution.</b> Every read at 0x4000 and above resolves through the same
-/// 1 KB RAM (masked with 0x3FF), so D-FILE data reads go through 0x4000+ and the ROM's display
-/// routine executes through the 0x8000+ mirror — both see identical bytes, which is what the real
-/// mirrored wiring gives. The one behavioural difference between the two ranges is injected here:
-/// an M1 fetch from the mirror of a display byte (bit 6 clear) is replaced with a NOP by a
-/// transient bus write (<see cref="BeforeOpcodeFetch"/> writes 0x00 into the fetched slot,
-/// <see cref="AfterOpcodeFetch"/> puts the original byte back), so data reads never observe the
-/// substitution. A byte with bit 6 set is left alone and really executes — the ZX80 newline
-/// character code 0x76 doubles as the Z80 HALT opcode by deliberate design.</para>
+/// <para><b>Memory profiles and their real wiring.</b> 1 KB (the unexpanded machine: the internal
+/// RAM's chip select follows A14 alone, so the same kilobyte answers across the whole 0x4000-0xFFFF
+/// range) and 16 KB (the RAM pack: 16 KB of real RAM at 0x4000-0x7FFF; 0x8000-0xFFFF is outside the
+/// pack's decode and reads 0xFF like any unpopulated address — the ROM's boot RAM-CHECK stops there,
+/// which is how RAMTOP lands at 0x8000). The ROM's own RAM-CHECK sizes the RAM at boot, so a bigger
+/// profile just boots with a higher RAMTOP.</para>
+///
+/// <para><b>Data reads vs execution.</b> The ROM's display setup loads the D-FILE pointer and does
+/// <c>SET 7,H</c> (ROM 0x019C-0x019F), so the display routine executes the display file as code
+/// through the 0xC000+ mirror at every RAM size. That mirror is the ULA's doing, not the RAM's: on
+/// an M1 fetch at 0x8000+ the ULA serves the byte from the same-offset real RAM address (bit 15
+/// masked off) and the CPU sees a NOP instead of the display byte — see
+/// <see cref="BeforeOpcodeFetch"/>, which reads the display byte through that ULA view while ordinary
+/// data reads keep the profile's real RAM mapping. A byte with bit 6 set is left alone and really
+/// executes — the ZX80 newline character code 0x76 doubles as the Z80 HALT opcode by deliberate
+/// design.</para>
+///
+/// <para><b>Cassette.</b> The deck rides the machine's device list at the 1 MHz tape clock
+/// (<see cref="Zx80Machine"/>'s <c>MachineTiming</c>); the ports see its EAR/MIC lines.</para>
 /// </summary>
-// perf-reviewed 2026-12-13: flat arrays, masked reads/writes, no per-access allocations; the M1
+// perf-reviewed 2026-02-14: flat arrays, masked reads/writes, no per-access allocations; the M1
 // fetch pair writes/restores one byte in place. Measured via Zx80PerformanceTests (Release):
 // 1.7 ms per 65k-cycle frame (12x real time), hot path best-of-five allocates 0 bytes.
 public sealed class Zx80Bus : IBus, IZ80OpcodeFetchObserver, IDevice
 {
     public const ushort RomStart = 0x0000;
     public const ushort RamStart = 0x4000;
+
+    /// <summary>The unexpanded machine's 1 KB — the default profile.</summary>
     public const int RamSize = 1024;
+
+    /// <summary>The 16 KB RAM pack.</summary>
+    public const int Ram16K = 16384;
+
     public const int RomSize = 4096;
-    private const int RamMask = RamSize - 1;
-    /// <summary>Opcode fetched from the display-file mirror with bit 6 clear executes as NOP.</summary>
-    private const byte NopOpcode = 0x00;
 
     private readonly byte[] _rom;
-    private readonly byte[] _ram = new byte[RamSize];
+    private readonly byte[] _ram;
+    private readonly int _ramMask;
+    private readonly bool _packWithHole;
+
     // The transient NOP injection: offset and original byte of the slot currently being fetched.
     private int _injectedOffset = -1;
     private byte _injectedByte;
 
-    public Zx80Bus(byte[] romBytes)
+    public Zx80Bus(byte[] romBytes, int ramBytes = RamSize)
     {
+        ValidateRam(ramBytes);
         ArgumentNullException.ThrowIfNull(romBytes);
         if (romBytes.Length != RomSize)
         {
@@ -48,11 +65,30 @@ public sealed class Zx80Bus : IBus, IZ80OpcodeFetchObserver, IDevice
         }
 
         _rom = (byte[])romBytes.Clone();
+        _ram = new byte[ramBytes];
+        _ramMask = ramBytes - 1;
+        // The 16 KB pack decodes A14 only for its first half: 0x8000-0xFFFF is outside the pack.
+        _packWithHole = ramBytes == Ram16K;
         Ula = new Zx80Ula(_rom, _ram, this);
         Keyboard = new Zx80Keyboard();
         Display = new Zx80Display();
-        Ports = new Zx80Ports(Keyboard);
+        Tape = new ZxCassetteTape();
+        Ports = new Zx80Ports(Keyboard, Tape.ReadSignal, Tape.WriteSignal);
     }
+
+    /// <summary>1 KB and 16 KB — the profiles the RAM pack came in; other sizes are a wiring mistake.</summary>
+    public static void ValidateRam(int ramBytes)
+    {
+        if (ramBytes is not (RamSize or Ram16K))
+        {
+            throw new ArgumentException($"The ZX80 RAM must be {RamSize} or {Ram16K} bytes.", nameof(ramBytes));
+        }
+    }
+
+    public int RamBytes => _ram.Length;
+
+    /// <summary>The ROM image — the character generator the ULA and the screen reader use lives in it.</summary>
+    public ReadOnlySpan<byte> Rom => _rom;
 
     public Zx80Ula Ula { get; }
 
@@ -61,6 +97,17 @@ public sealed class Zx80Bus : IBus, IZ80OpcodeFetchObserver, IDevice
     public Zx80Display Display { get; }
 
     public Zx80Ports Ports { get; }
+
+    /// <summary>The cassette deck (EAR/MIC lines wired into <see cref="Ports"/>; the deck ticks at the 1 MHz tape clock from the machine's device list).</summary>
+    public ZxCassetteTape Tape { get; }
+
+    /// <summary>Loads a cassette image and starts the motor — the source machine's ZX80 <c>LoadTape</c> (motor on at load, unlike the ZX81's PC-driven one).</summary>
+    public void LoadTape(ZxCassetteTape tape)
+    {
+        ArgumentNullException.ThrowIfNull(tape);
+        Tape.LoadFrom(tape);
+        Tape.SetMotor(true);
+    }
 
     /// <summary>The CPU core the video fetch observer reads the I register from; set by <see cref="Zx80Machine.Create"/>.</summary>
     public CpuZ80? Cpu { get; private set; }
@@ -75,16 +122,28 @@ public sealed class Zx80Bus : IBus, IZ80OpcodeFetchObserver, IDevice
         Ula.Reset();
         Display.Reset();
         Ports.Reset();
+        // The source machine's Reset stops and rewinds the deck (a machine reset does not eject it).
+        Tape.Reset();
     }
 
     public void Advance(long cycles)
     {
-        // Nothing in the ZX80 keeps time between instructions in this scope (no tape deck): the
-        // display rhythm comes from the ROM's own HALT loop, driven by the machine's CPU pump.
+        // The cassette deck ticks from the machine's device list at the 1 MHz tape clock; nothing
+        // else in the ZX80 keeps time between instructions (the display rhythm comes from the ROM's
+        // own HALT loop, driven by the machine's CPU pump).
     }
 
-    /// <summary>ROM below 0x4000 (0xFF past the 4 KB image, as on unpopulated hardware), the 1 KB
-    /// RAM — mirrored across 0x4000-0xFFFF — above it.</summary>
+    /// <summary>The ULA's M1-fetch view: the display byte lives at the same address with bit 15
+    /// masked off (the ROM's display mirror lands at 0xC000+ for a D-FILE in 0x4000-0x7FFF).</summary>
+    private const uint UlaFetchMirrorMask = 0x7FFF;
+
+    /// <summary>Opcode fetched from the display-file mirror with bit 6 clear executes as NOP.</summary>
+    private const byte NopOpcode = 0x00;
+
+    /// <summary>ROM below 0x4000 (0xFF past the 4 KB image, as on unpopulated hardware). Above it the
+    /// profile's real RAM: the 1 KB machine mirrors its kilobyte across the whole range, the 16 KB
+    /// pack answers only 0x4000-0x7FFF and everything past 0x8000 reads 0xFF like unpopulated
+    /// hardware (that is where the boot RAM-CHECK stops, giving RAMTOP 0x8000).</summary>
     public byte Read(uint address)
     {
         if (address < RamStart)
@@ -92,22 +151,44 @@ public sealed class Zx80Bus : IBus, IZ80OpcodeFetchObserver, IDevice
             return address < (uint)_rom.Length ? _rom[(int)address] : (byte)0xFF;
         }
 
-        return _ram[(int)((address - RamStart) & RamMask)];
+        if (_packWithHole && address >= 0x8000)
+        {
+            return 0xFF;
+        }
+
+        int offset = (int)(address - RamStart);
+        if (offset >= _ram.Length)
+        {
+            offset &= _ramMask; // the 1 KB machine's internal RAM answers across the whole upper range
+        }
+
+        return _ram[offset];
     }
 
-    /// <summary>Writes below 0x4000 (ROM) are ignored; everything above lands in the 1 KB RAM,
-    /// including writes through the 0x8000+ mirror, which alias to the same bytes.</summary>
+    /// <summary>Writes below 0x4000 (ROM) are ignored; the 1 KB machine aliases every write across
+    /// the upper range onto its kilobyte, the 16 KB pack takes writes only at 0x4000-0x7FFF and
+    /// drops the ones past 0x8000 into the unpopulated hole.</summary>
     public void Write(uint address, byte value)
     {
-        if (address >= RamStart)
+        if (address < RamStart || (_packWithHole && address >= 0x8000))
         {
-            _ram[(int)((address - RamStart) & RamMask)] = value;
+            return;
         }
+
+        int offset = (int)(address - RamStart);
+        if (offset >= _ram.Length)
+        {
+            offset &= _ramMask; // the 1 KB machine's internal RAM answers across the whole upper range
+        }
+
+        _ram[offset] = value;
     }
 
-    /// <summary>M1 fetch from the display-file mirror (0x8000+): a byte with bit 6 clear is
-    /// display data — render its glyph row, then substitute a NOP through a transient bus write;
-    /// a byte with bit 6 set is a real opcode and executes (0x76 = HALT/newline ends the line).</summary>
+    /// <summary>M1 fetch from the display-file mirror (0x8000+): the ULA serves the byte from the
+    /// same-offset real RAM address (bit 15 masked), so a display byte (bit 6 clear) is rendered as
+    /// a glyph row and substituted with a NOP through a transient bus write; a byte with bit 6 set
+    /// is a real opcode and executes (0x76 = HALT/newline ends the line). Ordinary data reads keep
+    /// the profile's real RAM mapping — the mirror is execution-only, the ULA's doing.</summary>
     public void BeforeOpcodeFetch(ushort address)
     {
         if (address < 0x8000)
@@ -115,7 +196,18 @@ public sealed class Zx80Bus : IBus, IZ80OpcodeFetchObserver, IDevice
             return; // ordinary ROM/RAM code, nothing to substitute
         }
 
-        int offset = address & RamMask;
+        uint mirror = address & UlaFetchMirrorMask;
+        if (mirror < RamStart)
+        {
+            return; // the mirror window reaches back into the ROM — execute normally
+        }
+
+        int offset = (int)(mirror - RamStart);
+        if (offset >= _ram.Length)
+        {
+            offset &= _ramMask; // the 1 KB machine's kilobyte answers through any mirror
+        }
+
         byte realByte = _ram[offset];
         if ((realByte & 0x40) != 0)
         {
@@ -169,6 +261,11 @@ public sealed class Zx80Bus : IBus, IZ80OpcodeFetchObserver, IDevice
         if (!state.IsValid)
         {
             throw new InvalidDataException("Invalid ZX80 save state.");
+        }
+
+        if (state.Ram.Length != _ram.Length)
+        {
+            throw new InvalidDataException($"The save state holds {state.Ram.Length} bytes of RAM; this machine has {_ram.Length}.");
         }
 
         Cpu!.Restore(state.Cpu);

@@ -10,6 +10,7 @@ Method:
 - Respect the dependency direction: app -> modules -> WpfApp4.Abstractions -> src/Emulation (no WPF in Emulation).
 - Prefer evidence over plausibility: when you claim a behaviour (register semantics, flag bits, bus timing, session data flow), verify it against the real code path or a throwaway harness outside the repo, not just against a similar-looking implementation.
 - When the task premise does not hold (missing files, changed contracts), stop and report what you verified and the realistic options instead of inventing an API.
+- Escalate rather than loop: if two of your own experiments contradict each other and you cannot say which measurement you trust, or the question turns out to be a design/architecture decision rather than a bug, stop and report the contradicting evidence. Name the next tier (analyst) and what it should decide. Never stack a new hypothesis on top of an unverified one, and never "fix" a symptom you have not reproduced.
 
 Rules (from AGENTS.md, binding):
 - Minimal diffs; match existing style; update every call site. Versions only in Directory.Packages.props. No code-behind beyond InitializeComponent; partial properties with [ObservableProperty]/[RelayCommand]; [LoggerMessage] logging; UI strings only in Strings.resx/Strings.pl.resx; DynamicResource for theme brushes.

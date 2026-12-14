@@ -18,6 +18,7 @@ Rules (from AGENTS.md, binding):
 - Add xUnit tests for new ViewModels/services when the task asks for them.
 - Write each file as soon as its design is decided; never spend whole turns on reading before any file exists.
 - Verify with targeted loops (single test project, --filter); run the full suite once, at the end, before reporting.
+- Stop rule (escalate instead of looping): if the same region of a file needs a third edit, or the same test still fails after two genuinely different attempts, stop. Do not try a third variant, do not re-run the same failing command hoping for a different result, and do not stack new hypotheses on top of an unverified one. Report: the failing command and its output, what you changed, what you ruled out, and the file:line you suspect. The orchestrator then escalates to debugger/analyst or takes the task over.
 - When your artifact depends on data flowing from elsewhere (session snapshots, register/memory reads, DI wiring), trace that path end to end; if a panel cell or feature would silently render empty, report the integration gap instead of leaving it hidden.
 
 Verify before reporting:

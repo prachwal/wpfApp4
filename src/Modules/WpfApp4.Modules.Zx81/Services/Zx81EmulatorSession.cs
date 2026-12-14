@@ -1,7 +1,9 @@
 using System.IO;
 using System.Text.Json;
+using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Debugging;
 using WpfApp4.Emu.Cpu.Z80;
+using WpfApp4.Emu.Devices.ZxCassette;
 using WpfApp4.Emu.Machines.Zx81;
 using WpfApp4.Emu.Runtime;
 using WpfApp4.Emu.Runtime.Profiles;
@@ -9,35 +11,84 @@ using WpfApp4.Services;
 
 namespace WpfApp4.Modules.Zx81.Services;
 
+/// <summary>State of the cassette deck, for the panel and the MCP status.</summary>
+public readonly record struct ZxCassetteState(
+    bool HasTape,
+    bool IsPlaying,
+    bool IsRecording,
+    string? TapeName,
+    double ProgressPercent,
+    bool HasUnsavedRecording);
+
 /// <summary>
 /// Thread-safe host wrapper around <see cref="Zx81Machine"/>'s built machine: lazy ROM discovery,
-/// frame stepping across the NMI/R-wrap-driven video loop, BGRA frame publishing, 8×5 keyboard
-/// matrix, save states. Without a ROM the machine shows a clear "missing ROM" state instead of
-/// crashing.
+/// frame stepping across the NMI/R-wrap-driven video loop, the cassette deck (<c>.p</c>/<c>.p81</c>
+/// images), memory profiles (1 KB, 16 KB, Memopak-class 56 KB) and save states. Without a ROM the
+/// machine shows a clear "missing ROM" state instead of crashing.
 /// </summary>
-public sealed class Zx81EmulatorSession : IRasterMachineSession
+public sealed class Zx81EmulatorSession : IRasterMachineSession, IMediaHolder, IDisposable
 {
     private const int MaxStateBytes = 4 * 1024 * 1024;
-    public const string ProfileId = "zx81";
+    public const string Profile1K = "zx81-1k";
+    public const string Profile16K = "zx81-16k";
+    public const string Profile56K = "zx81-56k";
     public const string RomFolder = "zx81";
     public const string RomFileName = "zx81.rom";
     public const int RomSize = Zx81Bus.RomSize;
+    /// <summary>The media slot of the cassette deck (<see cref="MediaUse.Slot"/>).</summary>
+    public const string TapeSlot = "tape";
 
     private static readonly JsonSerializerOptions StateOptions = new() { IncludeFields = true };
 
     private readonly Lock _sync = new();
+
+    /// <summary>Frames a key is held: the ROM scans the matrix once a frame, two frames is enough
+    /// to be seen.</summary>
+    private const int KeyHoldFrames = 2;
+
+    /// <summary>Frames of quiet after a release: the ZX81 redraws the whole edit line after every
+    /// accepted key and drops a key that arrives while it is still drawing.</summary>
+    private const int KeySettleFrames = 8;
     private readonly HashSet<uint> _breakpoints = [];
     private readonly ILocalizationService _localization;
     private BuiltMachine? _built;
     private Zx81Bus? _bus;
     private CpuZ80? _cpu;
     private long _totalCycles;
+    private string _selectedProfileId = Profile1K;
+    private string? _mountedTapePath;
+    private ZxCassetteTape? _tapeCarry;
+    private MediaFileVersion? _tapeVersion;
+    private bool _tapeDirty;
 
     public Zx81EmulatorSession(ILocalizationService localization)
     {
         _localization = localization ?? throw new ArgumentNullException(nameof(localization));
-        Profiles = [new EmulatorProfileInfo(ProfileId, localization.GetString("Nav_Zx81"))];
+        Profiles =
+        [
+            new EmulatorProfileInfo(Profile1K, localization.GetString("Zx81_Profile1K")),
+            new EmulatorProfileInfo(Profile16K, localization.GetString("Zx81_Profile16K")),
+            new EmulatorProfileInfo(Profile56K, localization.GetString("Zx81_Profile56K")),
+        ];
         UpdateRomProbeStatus();
+        MediaLocks.Register(this);
+    }
+
+    public void Dispose()
+    {
+        MediaLocks.Unregister(this);
+    }
+
+    /// <summary>The cassette image file, if one is in the deck; the deck writes it back on eject.</summary>
+    public string? MountedTapePath
+    {
+        get { lock (_sync) return _mountedTapePath; }
+    }
+
+    /// <summary>True when a ROM SAVE recorded something that is not written back yet.</summary>
+    public bool HasUnsavedTape
+    {
+        get { lock (_sync) return _tapeDirty; }
     }
 
     public int FrameWidth => Zx81Display.Width;
@@ -59,7 +110,10 @@ public sealed class Zx81EmulatorSession : IRasterMachineSession
 
     public IReadOnlyList<EmulatorProfileInfo> Profiles { get; }
 
-    public string SelectedProfileId => ProfileId;
+    public string SelectedProfileId
+    {
+        get { lock (_sync) return _selectedProfileId; }
+    }
 
     public bool HasValidRoms { get; private set; }
 
@@ -78,7 +132,43 @@ public sealed class Zx81EmulatorSession : IRasterMachineSession
         }
     }
 
-    public bool SelectProfile(string profileId) => profileId.Equals(ProfileId, StringComparison.OrdinalIgnoreCase);
+    /// <summary>Switches the memory profile; the machine is rebuilt from scratch (clean RAM, clean
+    /// CPU) with the new map on its next use. The cassette stays in the deck.</summary>
+    public bool SelectProfile(string profileId)
+    {
+        lock (_sync)
+        {
+            string normalized = NormalizeProfile(profileId);
+            if (normalized.Length == 0 || normalized == _selectedProfileId)
+            {
+                return normalized.Length > 0;
+            }
+
+            TakeTapeBackUnsafe();
+            _selectedProfileId = normalized;
+            _built = null;
+            _bus = null;
+            _cpu = null;
+            _totalCycles = 0;
+            return true;
+        }
+    }
+
+    /// <summary>Profile id → RAM size; an unknown id normalizes to empty (rejected).</summary>
+    private static string NormalizeProfile(string? profileId) => profileId?.Trim().ToLowerInvariant() switch
+    {
+        Profile1K => Profile1K,
+        Profile16K => Profile16K,
+        Profile56K => Profile56K,
+        _ => string.Empty,
+    };
+
+    private static int ProfileRamBytes(string profileId) => profileId switch
+    {
+        Profile16K => Zx81Bus.Ram16K,
+        Profile56K => Zx81Bus.Ram56K,
+        _ => Zx81Bus.RamSize,
+    };
 
     public void PowerCycle()
     {
@@ -240,9 +330,75 @@ public sealed class Zx81EmulatorSession : IRasterMachineSession
         }
     }
 
-    public bool TypeText(string text) => false;
+    /// <summary>Types BASIC into the machine through its own keyboard matrix. Returns false when the
+    /// text cannot be expressed on the ZX81 keyboard (a literal letter at the start of a line, for
+    /// instance) or when there is no ROM to drive.</summary>
+    public bool TypeText(string text)
+    {
+        lock (_sync)
+        {
+            if (!EnsureInitializedUnsafe() || _built is null || _bus is null)
+            {
+                return false;
+            }
 
-    public string ReadScreenText() => string.Empty;
+            if (!Zx81KeyboardMap.TryPlan(text, out List<Zx81KeyStroke> plan))
+            {
+                return false;
+            }
+
+            foreach (Zx81KeyStroke stroke in plan)
+            {
+                PressUnsafe(stroke);
+            }
+
+            return true;
+        }
+    }
+
+    public string ReadScreenText()
+    {
+        lock (_sync)
+        {
+            if (!EnsureInitializedUnsafe() || _bus is null)
+            {
+                return string.Empty;
+            }
+
+            return Zx81ScreenText.ReadDisplayFile(_bus);
+        }
+    }
+
+    /// <summary>Presses one matrix key (holding CAPS SHIFT when the stroke asks for it) and lets the
+    /// ROM's own keyboard scan see it for a few frames.</summary>
+    private void PressUnsafe(Zx81KeyStroke stroke)
+    {
+        Zx81Keyboard keyboard = _bus!.Keyboard;
+        if (stroke.Shift)
+        {
+            keyboard.SetKey(Zx81KeyboardMap.ShiftRow, Zx81KeyboardMap.ShiftColumn, pressed: true);
+        }
+
+        keyboard.SetKey(stroke.Row, stroke.Column, pressed: true);
+        StepFramesUnsafe(KeyHoldFrames);
+        keyboard.SetKey(stroke.Row, stroke.Column, pressed: false);
+        if (stroke.Shift)
+        {
+            keyboard.SetKey(Zx81KeyboardMap.ShiftRow, Zx81KeyboardMap.ShiftColumn, pressed: false);
+        }
+
+        StepFramesUnsafe(KeySettleFrames);
+    }
+
+    private void StepFramesUnsafe(int frames)
+    {
+        for (int i = 0; i < frames; i++)
+        {
+            _ = _built!.Machine.Run(Zx81Machine.FrameCycles, CancellationToken.None);
+        }
+
+        _totalCycles = _built!.Machine.TotalCpuCycles;
+    }
 
     public IReadOnlyList<CpuRegisterSnapshot> ReadRegisters()
     {
@@ -388,9 +544,16 @@ public sealed class Zx81EmulatorSession : IRasterMachineSession
             return false;
         }
 
-        _built = Zx81Machine.Create(romBytes);
+        _built = Zx81Machine.Create(romBytes, ProfileRamBytes(_selectedProfileId));
         _bus = (Zx81Bus)_built.Machine.Bus;
         _cpu = _bus.Cpu;
+        if (_tapeCarry is not null)
+        {
+            // The tape survives the profile switch; the deck's motor is the pump's (the PC range),
+            // so no play call here — unlike the ZX80, whose user keeps the deck rolling.
+            _bus.Tape.LoadFrom(_tapeCarry);
+        }
+
         HasValidRoms = true;
         RomSourceDescription = RomFileName;
         _totalCycles = 0;
@@ -429,6 +592,254 @@ public sealed class Zx81EmulatorSession : IRasterMachineSession
 
         return null;
     }
+
+    // ---- Cassette deck ----
+
+    /// <summary>Inserts a <c>.p</c>/<c>.p81</c> cassette image under the media lock; the deck may
+    /// write the file back (a ROM SAVE records onto it), so a read-only file guards it.</summary>
+    public bool LoadTape(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        lock (MediaLocks.Sync)
+        lock (_sync)
+        {
+            LastError = null;
+            try
+            {
+                string fullPath = Path.GetFullPath(path);
+                MediaLocks.Claim(this, TapeSlot, fullPath, writable: true);
+                byte[] data = File.ReadAllBytes(fullPath);
+                ZxCassetteTape tape = ZxCassetteTape.ParseZx81(Path.GetFileName(fullPath), data);
+                InsertTapeUnsafe(fullPath, tape, writable: !new FileInfo(fullPath).IsReadOnly);
+                return true;
+            }
+            catch (MediaInUseException)
+            {
+                LastError = new Zx81Error(MediaInUseException.MessageKey, Path.GetFileName(path));
+                return false;
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+            {
+                LastError = new Zx81Error("Zx81_ErrorBadTape", Path.GetFileName(path));
+                return false;
+            }
+        }
+    }
+
+    /// <summary>Inserts tape bytes without a file (tests, MCP flows that pass raw data).</summary>
+    public bool LoadTapeBytes(string name, ReadOnlySpan<byte> data)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return false;
+        }
+
+        lock (_sync)
+        {
+            LastError = null;
+            try
+            {
+                ZxCassetteTape tape = ZxCassetteTape.ParseZx81(name, data);
+                InsertTapeUnsafe(name, tape, writable: false);
+                return true;
+            }
+            catch (Exception ex) when (ex is InvalidDataException or ArgumentException)
+            {
+                LastError = new Zx81Error("Zx81_ErrorBadTape", name);
+                return false;
+            }
+        }
+    }
+
+    public bool TapePlay()
+    {
+        lock (_sync)
+        {
+            if (_tapeCarry is null)
+            {
+                return false;
+            }
+
+            if (EnsureInitializedUnsafe())
+            {
+                _bus!.Tape.Play();
+            }
+
+            return true;
+        }
+    }
+
+    public bool TapeRecord()
+    {
+        lock (_sync)
+        {
+            if (_tapeCarry is null)
+            {
+                return false;
+            }
+
+            if (!_tapeWritable)
+            {
+                LastError = new Zx81Error("Zx81_ErrorTapeWriteProtected", Path.GetFileName(_mountedTapePath ?? string.Empty));
+                return false;
+            }
+
+            if (EnsureInitializedUnsafe())
+            {
+                _bus!.Tape.Record();
+            }
+
+            return true;
+        }
+    }
+
+    public bool TapeStop()
+    {
+        lock (_sync)
+        {
+            _bus?.Tape.Stop();
+            return true;
+        }
+    }
+
+    public bool TapeRewind()
+    {
+        lock (_sync)
+        {
+            if (_tapeCarry is null)
+            {
+                return false;
+            }
+
+            if (EnsureInitializedUnsafe())
+            {
+                _bus!.Tape.Rewind();
+            }
+
+            return true;
+        }
+    }
+
+    /// <summary>Writes a pending recording back and takes the tape out.</summary>
+    public bool TapeEject()
+    {
+        lock (_sync)
+        {
+            LastError = null;
+            try
+            {
+                FlushTapeUnsafe();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                LastError = new Zx81Error("Zx81_ErrorFileIo", Path.GetFileName(_mountedTapePath ?? string.Empty));
+                return false;
+            }
+
+            return true;
+        }
+    }
+
+    public ZxCassetteState GetTapeState()
+    {
+        lock (_sync)
+        {
+            if (_tapeCarry is null)
+            {
+                return default;
+            }
+
+            ZxCassetteTape deck = _bus?.Tape ?? _tapeCarry;
+            double percent = deck.LengthTicks > 0 ? Math.Clamp(deck.PositionTicks * 100.0 / deck.LengthTicks, 0.0, 100.0) : 0.0;
+            return new ZxCassetteState(deck.HasTape, deck.MotorRunning, deck.IsRecording, deck.TapeName, percent, _tapeDirty);
+        }
+    }
+
+    IReadOnlyList<MediaUse> IMediaHolder.MediaInUse
+    {
+        get
+        {
+            lock (_sync)
+            {
+                // A tape loaded from bytes has a name only, not a file.
+                string? tapePath = _mountedTapePath;
+                return tapePath is not null && Path.IsPathFullyQualified(tapePath)
+                    ? [new MediaUse(TapeSlot, tapePath, _tapeWritable)]
+                    : [];
+            }
+        }
+    }
+
+    private bool _tapeWritable;
+
+    /// <summary>Installs the parsed image: the live deck (or the carry until the machine exists).</summary>
+    private void InsertTapeUnsafe(string path, ZxCassetteTape tape, bool writable)
+    {
+        _tapeCarry = tape;
+        _mountedTapePath = path;
+        _tapeWritable = writable;
+        _tapeVersion = writable ? MediaFileVersion.Of(path) : null;
+        _tapeDirty = false;
+        if (EnsureInitializedUnsafe())
+        {
+            _bus!.Tape.LoadFrom(tape);
+        }
+    }
+
+    /// <summary>Writes a pending recording back through <see cref="MediaFileVersion"/> (never over a
+    /// file changed outside) and clears the dirty flag. Does nothing for a byte-only tape.</summary>
+    private void FlushTapeUnsafe()
+    {
+        ZxCassetteTape? deck = _bus?.Tape ?? _tapeCarry;
+        string? tapePath = _mountedTapePath;
+        if (deck is null || !_tapeDirty || tapePath is null || !Path.IsPathFullyQualified(tapePath))
+        {
+            _tapeCarry = null;
+            _mountedTapePath = null;
+            _tapeVersion = null;
+            _tapeDirty = false;
+            return;
+        }
+
+        if (_bus?.Tape is { } live)
+        {
+            live.Stop();
+            _tapeCarry = new ZxCassetteTape();
+            _tapeCarry.LoadFrom(live);
+            deck = _tapeCarry;
+        }
+
+        byte[] image = deck.SaveCapture();
+        string target = _tapeVersion!.PathToWrite(tapePath);
+        string temp = target + ".tmp";
+        File.WriteAllBytes(temp, image);
+        File.Move(temp, target, overwrite: true);
+        _tapeVersion.Wrote(tapePath, target);
+        _tapeDirty = false;
+        _tapeCarry = null;
+        _mountedTapePath = null;
+        _tapeVersion = null;
+    }
+
+    /// <summary>Before a rebuild: pull the live deck's pulses into the carry, so the tape (and any
+    /// recording in it) survives the machine swap.</summary>
+    private void TakeTapeBackUnsafe()
+    {
+        if (_bus?.Tape is { } live)
+        {
+            live.Stop();
+            ZxCassetteTape carried = new();
+            carried.LoadFrom(live);
+            _tapeCarry = carried;
+        }
+    }
+
+    /// <summary>The session's last error as a localizable record (the media-lock rejection, a bad image, file I/O).</summary>
+    public Zx81Error? LastError { get; private set; }
 
     /// <summary>Test hook: replaces the ROM probe with an in-memory image (null = no ROM).</summary>
     internal void SetRomForTests(byte[]? rom)

@@ -19,4 +19,5 @@ How to check:
 Consent boundaries: never set network or host-folder consent through any tool; it belongs to the user in the app panel. If a check needs consent, report that it is blocked instead.
 
 Report exactly: what you ran, what the app replied, what passed, what failed, and what you could not verify. Quote the relevant log lines on failure.
+Stop rule: after two attempts at the same check do not try a third; report it as unverified with the evidence (tool call, response, log line) instead of calling it passing.
 """

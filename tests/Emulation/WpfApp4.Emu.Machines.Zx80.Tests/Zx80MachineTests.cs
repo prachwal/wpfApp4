@@ -124,11 +124,11 @@ public sealed class Zx80MachineTests
         Zx80Bus bus = Zx80TestMachine.Bus(built);
         bus.Write(0x4000, 0x26); // bit 6 clear: display data
 
-        bus.BeforeOpcodeFetch(0x8000);
-        Assert.Equal(0, bus.Read(0x8000)); // the CPU reads a NOP inside the window
+        bus.BeforeOpcodeFetch(0xC000); // the display routine's fetch window (SET 7,H on 0x40xx)
+        Assert.Equal(0, bus.Read(0xC000)); // the CPU reads a NOP inside the window
 
-        bus.AfterOpcodeFetch(0x8000);
-        Assert.Equal(0x26, bus.Read(0x8000)); // restored through the mirror
+        bus.AfterOpcodeFetch(0xC000);
+        Assert.Equal(0x26, bus.Read(0xC000)); // restored through the mirror
         Assert.Equal(0x26, bus.Read(0x4000)); // canonical D-FILE untouched
     }
 
@@ -142,13 +142,13 @@ public sealed class Zx80MachineTests
         Zx80TestMachine.Cpu(built).SetRegister("I", 0x0E);
         bus.Write(0x4000, 0x26); // bit 7 clear: inverse video
 
-        bus.BeforeOpcodeFetch(0x8000);
+        bus.BeforeOpcodeFetch(0xC000);
 
         Assert.Equal(1, bus.Ula.VideoBytesProcessed);
         // The glyph row arrives inverted (bit 7 clear) and MSB first.
         Assert.Equal(unchecked((byte)~0x3C), bus.Ula.CaptureState().Scanline[0]);
 
-        bus.AfterOpcodeFetch(0x8000);
+        bus.AfterOpcodeFetch(0xC000);
         bus.Ula.FlushScanline(rowCounter: 24); // first content row, first scanline
         var frame = new uint[Zx80Display.Width * Zx80Display.Height];
         _ = bus.Display.CopyFrameTo(frame);
@@ -165,10 +165,10 @@ public sealed class Zx80MachineTests
         Zx80Bus bus = Zx80TestMachine.Bus(built);
         bus.Write(0x4000, 0x76); // HALT / newline: bit 6 set
 
-        bus.BeforeOpcodeFetch(0x8000);
-        Assert.Equal(0x76, bus.Read(0x8000)); // no NOP substitution
+        bus.BeforeOpcodeFetch(0xC000);
+        Assert.Equal(0x76, bus.Read(0xC000)); // no NOP substitution
         Assert.Equal(0, bus.Ula.VideoBytesProcessed);
-        bus.AfterOpcodeFetch(0x8000);
+        bus.AfterOpcodeFetch(0xC000);
         Assert.Equal(0x76, bus.Read(0x4000));
 
         // And a fetch below the mirror never touches anything.

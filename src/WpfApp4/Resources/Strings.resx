@@ -1274,7 +1274,7 @@
     <value>Keys go to the 8×5 matrix through the on-screen keyboard of your physical keyboard's letter keys.</value>
   </data>
   <data name="Zx80_Limitations" xml:space="preserve">
-    <value>Unexpanded 1 KB machine: display through M1-fetch NOP injection, no sound, no cassette yet.</value>
+    <value>Unexpanded 1 KB machine: display through M1-fetch NOP injection, no sound.</value>
   </data>
   <data name="Nav_Zx81" xml:space="preserve">
     <value>Sinclair ZX81</value>
@@ -1295,8 +1295,126 @@
     <value>Keys go to the 8×5 matrix through the on-screen keyboard of your physical keyboard's letter keys.</value>
   </data>
   <data name="Zx81_Limitations" xml:space="preserve">
-    <value>Unexpanded 1 KB machine: two-tier video (NMI border + R-wrap INT content rows), no sound, no cassette yet.</value>
+    <value>Unexpanded 1 KB machine: two-tier video (NMI border + R-wrap INT content rows), no sound.</value>
   </data>
+  <data name="Zx80_Profile1K" xml:space="preserve">
+    <value>ZX80 1 KB (unexpanded)</value>
+  </data>
+  <data name="Zx80_Profile16K" xml:space="preserve">
+    <value>ZX80 16 KB RAM pack</value>
+  </data>
+  <data name="Zx80_TapeTitle" xml:space="preserve">
+    <value>Cassette (.o / .80)</value>
+  </data>
+  <data name="Zx80_LoadTapeButton" xml:space="preserve">
+    <value>Insert tape</value>
+  </data>
+  <data name="Zx80_TapePlayButton" xml:space="preserve">
+    <value>Play</value>
+  </data>
+  <data name="Zx80_TapeRecordButton" xml:space="preserve">
+    <value>Record</value>
+  </data>
+  <data name="Zx80_TapeStopButton" xml:space="preserve">
+    <value>Stop</value>
+  </data>
+  <data name="Zx80_TapeRewindButton" xml:space="preserve">
+    <value>Rewind</value>
+  </data>
+  <data name="Zx80_TapeEjectButton" xml:space="preserve">
+    <value>Eject</value>
+  </data>
+  <data name="Zx80_NoTape" xml:space="preserve">
+    <value>No tape</value>
+  </data>
+  <data name="Zx80_TapeEmpty" xml:space="preserve">
+    <value>Empty</value>
+  </data>
+  <data name="Zx80_TapePlaying" xml:space="preserve">
+    <value>Playing</value>
+  </data>
+  <data name="Zx80_TapeRecording" xml:space="preserve">
+    <value>Recording</value>
+  </data>
+  <data name="Zx80_TapeStopped" xml:space="preserve">
+    <value>Stopped</value>
+  </data>
+  <data name="Zx80_TapeBrowseTitle" xml:space="preserve">
+    <value>Select ZX80 Tape Image (.o/.80)</value>
+  </data>
+  <data name="Zx80_TapeHint" xml:space="preserve">
+    <value>LOAD plays the deck (the motor runs once a tape is in). SAVE records only after pressing Record; ejecting writes the recording back to the file.</value>
+  </data>
+  <data name="Zx80_ErrorBadTape" xml:space="preserve">
+    <value>Not a ZX80 tape image: {0}</value>
+  </data>
+  <data name="Zx80_ErrorTapeWriteProtected" xml:space="preserve">
+    <value>The tape file is read-only; SAVE would never reach it.</value>
+  </data>
+  <data name="Zx80_ErrorFileIo" xml:space="preserve">
+    <value>The tape file could not be written: {0}</value>
+  </data>
+  <data name="Zx81_Profile1K" xml:space="preserve">
+    <value>ZX81 1 KB (unexpanded)</value>
+  </data>
+  <data name="Zx81_Profile16K" xml:space="preserve">
+    <value>ZX81 16 KB RAM pack</value>
+  </data>
+  <data name="Zx81_Profile56K" xml:space="preserve">
+    <value>ZX81 56 KB (Memopak-class)</value>
+  </data>
+  <data name="Zx81_TapeTitle" xml:space="preserve">
+    <value>Cassette (.p / .p81)</value>
+  </data>
+  <data name="Zx81_LoadTapeButton" xml:space="preserve">
+    <value>Insert tape</value>
+  </data>
+  <data name="Zx81_TapePlayButton" xml:space="preserve">
+    <value>Play</value>
+  </data>
+  <data name="Zx81_TapeRecordButton" xml:space="preserve">
+    <value>Record</value>
+  </data>
+  <data name="Zx81_TapeStopButton" xml:space="preserve">
+    <value>Stop</value>
+  </data>
+  <data name="Zx81_TapeRewindButton" xml:space="preserve">
+    <value>Rewind</value>
+  </data>
+  <data name="Zx81_TapeEjectButton" xml:space="preserve">
+    <value>Eject</value>
+  </data>
+  <data name="Zx81_NoTape" xml:space="preserve">
+    <value>No tape</value>
+  </data>
+  <data name="Zx81_TapeEmpty" xml:space="preserve">
+    <value>Empty</value>
+  </data>
+  <data name="Zx81_TapePlaying" xml:space="preserve">
+    <value>Playing</value>
+  </data>
+  <data name="Zx81_TapeRecording" xml:space="preserve">
+    <value>Recording</value>
+  </data>
+  <data name="Zx81_TapeStopped" xml:space="preserve">
+    <value>Stopped</value>
+  </data>
+  <data name="Zx81_TapeBrowseTitle" xml:space="preserve">
+    <value>Select ZX81 Tape Image (.p/.p81)</value>
+  </data>
+  <data name="Zx81_TapeHint" xml:space="preserve">
+    <value>The ROM runs the motor itself during LOAD/SAVE. SAVE records only after pressing Record; ejecting writes the recording back to the file.</value>
+  </data>
+  <data name="Zx81_ErrorBadTape" xml:space="preserve">
+    <value>Not a ZX81 tape image: {0}</value>
+  </data>
+  <data name="Zx81_ErrorTapeWriteProtected" xml:space="preserve">
+    <value>The tape file is read-only; SAVE would never reach it.</value>
+  </data>
+  <data name="Zx81_ErrorFileIo" xml:space="preserve">
+    <value>The tape file could not be written: {0}</value>
+  </data>
+
   <data name="Nav_Kaypro" xml:space="preserve">
     <value>Kaypro II/4</value>
   </data>

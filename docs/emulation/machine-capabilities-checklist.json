@@ -1277,9 +1277,14 @@
       "video": "ULA-less M1-fetch video (256x192 mono, 50 Hz): NOP injection from the 0x8000+ D-FILE mirror, glyph table at (I<<8)&0xFE00, rows from the ROM B register, scanline flush on HALT exit",
       "audio": "none (the ZX80 has no speaker)",
       "models": [
-        "zx80"
+        "zx80-1k",
+        "zx80-16k"
       ],
-      "mediaFormats": [],
+      "mediaFormats": [
+        ".o",
+        ".80",
+        ".p"
+      ],
       "checklist": {
         "powerOnOff": "implemented",
         "startStopPause": "implemented",
@@ -1288,7 +1293,7 @@
         "telemetryFpsAndCycles": "implemented",
         "profileOrRomSelector": "implemented",
         "crtScanlinesAndAspect4x3": "implemented",
-        "keyboardAndCommandBar": "partial",
+        "keyboardAndCommandBar": "implemented",
         "gamepadJoystickMapping": "n/a",
         "winMmAudioWithUserSettings": "n/a",
         "mcpIntegration": "implemented",
@@ -1304,8 +1309,11 @@
       },
       "platformSpecificTodo": [
         "Boot verification against the real ROM is skipped in CI until the user supplies roms/zx80/zx80.rom (4 KB, personal dump).",
-        "Keyboard: the 8x5 matrix works through the port; no ASCII->matrix TypeText mapping yet (the command bar cannot type).",
-        "No cassette transport, no 16K RAM pack, no sound."
+        "Keyboard: the 8x5 matrix works through the port; TypeText types BASIC through the legend measured on the real ROM (each key pressed and the screen glyphs decoded) and ReadScreenText reads the display file the ROM builds. The ZX80 keyboard has two cursor modes: a fresh line starts in K, where a letter key inserts its whole keyword and switches to L, so a literal letter cannot start a line and the plan refuses it. Measured K-mode legends: X=CLEAR, C=CLS, V=GO SUB, A=LIST, S=STOP, D=DIM, F=FOR, G=GO TO, Q=NEW, W=LOAD, E=SAVE, R=RUN, T=CONTINUE, O=PRINT, I=INPUT, U=IF, Y=REM, K=LET, J=RANDOMISE, H=POKE, N=NEXT, B=RETURN; shifted 1-4 = NOT, AND, THEN, TO and B = OR; Z, P, L and M have no keyword (the ROM shows '?').",
+        "Cassette: pulse-accurate .o/.80 deck (EAR bit 7 of the port read, MIC bit 3 of the write, motor on at insert, recording armed by the panel Record, write-back on eject); memory profiles zx80-1k (1 KB mirrored across 0x4000-0xFFFF) and zx80-16k (16 KB pack: 0x4000-0x7FFF real, 0x8000-0xFFFF outside the pack's decode reads 0xFF; the ROM display trick's 0xC000+ M1 fetches are served by the ULA view, execution-only); ROM-level LOAD/SAVE roundtrip can now be driven from BASIC via TypeText but is not covered by a test yet.",
+        "Printer: n/a — the ZX80 ROM has no printer support; the ZX Printer shipped with the ZX81.",
+        "Zx80PerformanceTests.Frames_ShouldRunAtReasonableSpeed is load-sensitive: it passes alone (~1.7 ms/frame) and can fail when the whole suite runs in parallel.",
+        "No sound (the ZX80 has no speaker)."
       ]
     },
     {
@@ -1316,9 +1324,14 @@
       "video": "ULA-less two-tier video (256x192 mono, 50 Hz): NMI border tier (207 T/line) + content-tier INT from the R register 0xFF-0x80 wrap; NOP injection from the 0x8000+ D-FILE mirror, glyph table at (I<<8)&0xFE00, rows from the ROM B register",
       "audio": "none (the ZX81 has no speaker)",
       "models": [
-        "zx81"
+        "zx81-1k",
+        "zx81-16k",
+        "zx81-56k"
       ],
-      "mediaFormats": [],
+      "mediaFormats": [
+        ".p",
+        ".p81"
+      ],
       "checklist": {
         "powerOnOff": "implemented",
         "startStopPause": "implemented",
@@ -1327,7 +1340,7 @@
         "telemetryFpsAndCycles": "implemented",
         "profileOrRomSelector": "implemented",
         "crtScanlinesAndAspect4x3": "implemented",
-        "keyboardAndCommandBar": "partial",
+        "keyboardAndCommandBar": "implemented",
         "gamepadJoystickMapping": "n/a",
         "winMmAudioWithUserSettings": "n/a",
         "mcpIntegration": "implemented",
@@ -1343,8 +1356,11 @@
       },
       "platformSpecificTodo": [
         "Boot verification against the real ROM runs locally (roms/zx81/zx81.rom, CLK-sourced) and passes; CI skips it without the file (personal dump, 8 KB).",
-        "Keyboard: the 8x5 matrix works through the port; no ASCII->matrix TypeText mapping yet (the command bar cannot type).",
-        "No cassette transport, no 16K RAM pack, no sound; tape-motor port behaviour (PC 0x0340-0x03C2) intentionally omitted in v1."
+        "Keyboard: the 8x5 matrix works through the port; TypeText types BASIC through the legend measured on the real ROM (each key pressed and the edit line decoded) and ReadScreenText reads the display file the ROM builds. Same two cursor modes as the ZX80: a fresh line starts in K, where a letter key inserts its whole keyword and switches to L. Measured K-mode legends: P=PRINT, O=POKE, I=INPUT, U=IF, Y=RETURN, A=NEW, S=SAVE, D=DIM, F=FOR, G=GOTO, Q=PLOT, W=UNPLOT, E=REM, R=RUN, T=RAND, Z=COPY, X=CLEAR, C=CONT, V=CLS, L=LET, K=LIST, J=LOAD, H=GOSUB, M=PAUSE, N=NEXT, B=SCROLL; shifted: A=STOP, S=LPRINT, D=SLOW, F=FAST, G=LLIST, W=OR, E=STEP, 2=AND, 3=THEN, 4=TO and the symbols 0=£ H=** R=<= T=<> Y=>= M=> N=< B=* Z=: X=; C=? V=/ P=\" O=) I=( L=+ J=- K=+ PERIOD=,.",
+        "Cassette: pulse-accurate .p/.p81 deck (EAR bit 7, MIC bit 3 ungated, motor from the ROM SAVE/LOAD PC range 0x0340-0x03C2, recording armed by the panel Record, write-back on eject); memory profiles zx81-1k (mirrored across 0x4000-0xFFFF), zx81-16k (16 KB pack: 0x4000-0x7FFF real, 0x8000-0xFFFF outside the pack's decode reads 0xFF) and zx81-56k (Memopak-class 0x4000-0xFFFF span, no mirroring; the stock ROM still sizes 16 KB, the extra span serves software that pokes past RAMTOP); the ROM display trick's 0xC000+ M1 fetches are served by the ULA view, execution-only; ROM-level LOAD/SAVE roundtrip can now be driven from BASIC via TypeText but is not covered by a test yet.",
+        "Printer: the ZX Printer is not implemented. Design: port 0xFB (A7..A3 high, A2 low) — note the keyboard's row-2 select is also 0xFB, which real hardware resolves by open-collector mixing; data on bit 0 out, encoder on bit 0 and paper sensor on bit 7 in. The raster model to reuse is src/Emulation/WpfApp4.Emu.Machines.ZxSpectrum/ZxPrinter.cs (256 dots per row, 8 dots per text line, motor timing).",
+        "Display: the ZX81 video path paints the picture only partially (the boot cursor renders, but whole-screen redraws do not all reach the frame buffer); ReadScreenText therefore reads the display file, which the ROM keeps correct (verified: PRINT, LIST and RUN output).",
+        "No sound (the ZX81 has no speaker)."
       ]
     }
   ],

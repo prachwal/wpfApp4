@@ -118,7 +118,9 @@ public sealed class Zx81Ula
         }
 
         // B==0x19 (25) is the top border/vsync row — not picture data. B in 1..24 are the 24 real
-        // content rows. Once 8 scanlines have been seen for the current B, anything further is the
+        // content rows; the ROM's first D-FILE line (the edit line with its cursor) is drawn at the
+        // bottom of the screen, so the row index counts upward as B counts down. Once 8 scanlines
+        // have been seen for the current B, anything further is the
         // ROM's trailing idle-loop gap (which keeps reporting the last row's B without actually
         // redrawing it) — ignored, not redrawn.
         if (rowCounter is >= 1 and <= 24 && _scanlinesThisRow < 8)

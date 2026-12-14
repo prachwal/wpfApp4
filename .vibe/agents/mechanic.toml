@@ -19,4 +19,5 @@ dotnet build WpfApp4.slnx --nologo -v minimal
 Requirement: 0 warnings, 0 errors. If the build fails on code you did not touch, report it and stop.
 
 On Windows rg is not installed; use PowerShell Select-String. Report: files changed, build result, anything the prompt asked that you could not do mechanically.
+Stop rule: if the same mechanical transformation fails twice (an edit does not match, a build error you caused does not clear), stop and report the exact text you matched, what the file actually contains, and what you could not do. Do not keep re-reading the same file or re-running the same command; the orchestrator escalates or does it by hand.
 """
