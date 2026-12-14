@@ -17,6 +17,23 @@ namespace WpfApp4.Modules.AtariSt.Tests;
 public sealed class AtariStSessionTests
 {
     [Fact]
+    public void RuntimeViewModelExposes68000MemoryDebugger()
+    {
+        StubLocalization localization = new();
+        using AtariStEmulatorSession session = new(localization, _ => null);
+        using AtariStViewModel viewModel = new(session, new StubUserSettingsService(), localization);
+        IEmulatorDebuggerController debugger = Assert.IsAssignableFrom<IEmulatorDebuggerController>(viewModel);
+
+        Assert.Equal("Motorola 68000", debugger.CpuArchitecture);
+        Assert.Equal(0x00FF_FFFFu, debugger.MaximumDebugAddress);
+        Assert.NotEmpty(debugger.ReadRegisters());
+        Assert.Equal(16, debugger.ReadMemory(0, 16).Length);
+        Assert.NotEmpty(debugger.DisassembleAt(0, 1));
+        Assert.True(debugger.ToggleBreakpoint(0x1000));
+        Assert.Contains(0x1000u, debugger.GetBreakpoints());
+    }
+
+    [Fact]
     public void SessionRunsRendersProfileSwitchesAndSerializesState()
     {
         using AtariStEmulatorSession session = new(new StubLocalization(), _ => null);

@@ -56,7 +56,7 @@ To kryteria interfejsu i integracji; nie są miarą zgodności sprzętowej.
 - [x] Audio WinMM i ustawienia — gotowe
 - [x] Integracja MCP — gotowe
 - [x] Lokalizacja PL/EN — gotowe
-- [ ] Build bez ostrzeżeń i testy — częściowe
+- [x] Build bez ostrzeżeń i testy — build projektu testowego bez ostrzeżeń; testy modułu 14/14
 
 ### Dodatkowe funkcje
 
@@ -66,7 +66,7 @@ To kryteria interfejsu i integracji; nie są miarą zgodności sprzętowej.
 - [x] Filtr fosforu — gotowe
 - [x] Regulacja kolorów CRT — gotowe
 - [x] Save states F5/F9 — gotowe
-- [ ] Debugger CPU/RAM — częściowe
+- [x] Debugger CPU/RAM — gotowe (rejestry 68000, deasemblacja, pamięć i breakpointy przez wspólny debugger)
 
 ## Powiązane materiały
 

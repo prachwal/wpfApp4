@@ -991,14 +991,14 @@
         "winMmAudioWithUserSettings": "implemented",
         "mcpIntegration": "implemented",
         "localizationPlAndEn": "implemented",
-        "zeroWarningsAndUnitTests": "partial",
+        "zeroWarningsAndUnitTests": "implemented",
         "profilePersistence": "implemented",
         "pngScreenshot": "implemented",
         "wavAudioRecording": "implemented",
         "monochromePhosphorFilter": "implemented",
         "crtColorAdjustments": "implemented",
         "saveStatesF5F9": "implemented",
-        "cpuRamDebugger": "partial"
+        "cpuRamDebugger": "implemented"
       },
       "platformSpecificTodo": [
         "Atari ST ma command-level ACSI; odbiór startu partycji ACSI przez EmuTOS pozostaje otwarty. USART MFP obsługuje wspólny panel RS-232 i formatowanie znaków; timing ramek i BREAK nie są cycle-exact. Brak host MIDI; Shifter i MFP nie są cycle-exact.",
