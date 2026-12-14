@@ -7,7 +7,8 @@ namespace WpfApp4.Emu.Machines.X68000;
 public sealed record X68000BusSnapshot(byte[] Ram, byte[] Sram, byte[] Gvram, byte[] Tvram, ushort[] TextPalette,
     bool IplOverlay, bool BusError, byte[]? Mfp = null, Scc8530Snapshot? Scc = null, bool SramWriteEnabled = false,
     byte[]? KeyboardBytes = null, int KeyboardIndex = 0, long KeyboardCycleRemainder = 0, bool KeyboardTransmitEnabled = false, bool KeyboardEnabled = false,
-    ushort[]? CrtcRegisters = null, byte[]? Joysticks = null, byte PpiControl = 0x92, byte PpiPortC = 0x0B, X68000RtcState? Rtc = null);
+    ushort[]? CrtcRegisters = null, byte[]? Joysticks = null, byte PpiControl = 0x92, byte PpiPortC = 0x0B, X68000RtcState? Rtc = null,
+    X68000OpmSnapshot? Opm = null);
 
 /// <summary>Verified CZ-600C memory subset. Function code is accepted but no unverified privilege policy is invented.</summary>
 public sealed class X68000Bus : IM68kBus, IDevice
@@ -39,6 +40,7 @@ public sealed class X68000Bus : IM68kBus, IDevice
     private readonly Mfp68901 _mfp;
     private readonly int _cpuClockHz;
     private readonly Scc8530 _scc = new();
+    private readonly X68000Opm _opm = new();
     private readonly X68000Rtc _rtc;
     private Cpu68000? _cpu;
     private bool _overlay = true;
@@ -70,6 +72,7 @@ public sealed class X68000Bus : IM68kBus, IDevice
     public byte[] Ram => _ram;
     public Mfp68901 Mfp => _mfp;
     public Scc8530 Scc => _scc;
+    public X68000Opm Opm => _opm;
     public string Name => "X68000 bus devices";
     public byte[] Sram => _sram;
     public byte[] Gvram => _gvram;
@@ -95,6 +98,7 @@ public sealed class X68000Bus : IM68kBus, IDevice
             return (address & 1) == 0 ? (byte)(register >> 8) : (byte)register;
         }
         if (address is >= MfpBase + 1 and <= MfpBase + 0x2F) return (address & 1) != 0 ? _mfp.Read((int)((address - MfpBase - 1) >> 1)) : (byte)0xFF;
+        if (address is X68000Opm.AddressPort or X68000Opm.DataPort) return X68000Opm.ReadStatus();
         if (address is >= RtcBase and < RtcBase + 0x2000) return _rtc.Read(address - RtcBase);
         if (address is >= PpiBase and < PpiBase + 0x2000)
         {
@@ -156,6 +160,8 @@ public sealed class X68000Bus : IM68kBus, IDevice
             UpdateInterruptLevel();
             return;
         }
+        if (address == X68000Opm.AddressPort) { _opm.WriteAddress(value); return; }
+        if (address == X68000Opm.DataPort) { _opm.WriteData(value); return; }
         if (address is >= RtcBase and < RtcBase + 0x2000) { _rtc.Write(address - RtcBase, value); return; }
         if (address is >= PpiBase and < PpiBase + 0x2000)
         {
@@ -239,10 +245,10 @@ public sealed class X68000Bus : IM68kBus, IDevice
     {
         if ((command & 0xF8) == 0x48) _keyboardEnabled = (command & 0x01) != 0;
     }
-    // perf-reviewed 2026-12-09: best-of-five Release 19.503 ms (RTC stopped) -> 19.649 ms (running) / 1M calls; 0 B allocated.
+    // perf-reviewed 2026-12-14: best-of-five Release 31.022 ms (baseline) -> 32.217 ms (OPM silent) / 1M calls; 0 B allocated.
     public void Advance(long cycles)
     {
-        _mfp.Advance(cycles); _scc.Advance(cycles); _rtc.Advance(cycles);
+        _mfp.Advance(cycles); _scc.Advance(cycles); _rtc.Advance(cycles); _opm.Advance(cycles);
         if (_keyboardIndex < _keyboardBytes.Length && _keyboardTransmitEnabled && _keyboardEnabled && _mfp.ReceiveEnabled && !_mfp.ReceiveBufferFull)
         {
             _keyboardCycleRemainder += cycles * 2400;
@@ -266,8 +272,8 @@ public sealed class X68000Bus : IM68kBus, IDevice
     }
     public bool ConsumeBusError() { bool pending = _busError; _busError = false; return pending; }
 
-    public void Reset() { _overlay = true; _busError = false; _sramWriteEnabled = false; _keyboardBytes = []; _keyboardIndex = 0; _keyboardCycleRemainder = 0; _keyboardTransmitEnabled = false; _keyboardEnabled = false; Array.Fill(_joysticks, (byte)0xFF); _ppiControl = 0x92; _ppiPortC = 0x0B; _rtc.Reset(); ResetCrtcRegisters(); _mfp.Reset(); _scc.Reset(); UpdateInterruptLevel(); }
-    public X68000BusSnapshot Capture() => new((byte[])_ram.Clone(), (byte[])_sram.Clone(), (byte[])_gvram.Clone(), (byte[])_tvram.Clone(), (ushort[])_textPalette.Clone(), _overlay, _busError, _mfp.CaptureState(), _scc.Capture(), _sramWriteEnabled, (byte[])_keyboardBytes.Clone(), _keyboardIndex, _keyboardCycleRemainder, _keyboardTransmitEnabled, _keyboardEnabled, (ushort[])_crtcRegisters.Clone(), (byte[])_joysticks.Clone(), _ppiControl, _ppiPortC, _rtc.Capture());
+    public void Reset() { _overlay = true; _busError = false; _sramWriteEnabled = false; _keyboardBytes = []; _keyboardIndex = 0; _keyboardCycleRemainder = 0; _keyboardTransmitEnabled = false; _keyboardEnabled = false; Array.Fill(_joysticks, (byte)0xFF); _ppiControl = 0x92; _ppiPortC = 0x0B; _rtc.Reset(); _opm.Reset(); ResetCrtcRegisters(); _mfp.Reset(); _scc.Reset(); UpdateInterruptLevel(); }
+    public X68000BusSnapshot Capture() => new((byte[])_ram.Clone(), (byte[])_sram.Clone(), (byte[])_gvram.Clone(), (byte[])_tvram.Clone(), (ushort[])_textPalette.Clone(), _overlay, _busError, _mfp.CaptureState(), _scc.Capture(), _sramWriteEnabled, (byte[])_keyboardBytes.Clone(), _keyboardIndex, _keyboardCycleRemainder, _keyboardTransmitEnabled, _keyboardEnabled, (ushort[])_crtcRegisters.Clone(), (byte[])_joysticks.Clone(), _ppiControl, _ppiPortC, _rtc.Capture(), _opm.Capture());
     public void Restore(X68000BusSnapshot snapshot)
     {
         if (snapshot.Ram.Length != _ram.Length || snapshot.Sram.Length != _sram.Length || snapshot.Gvram.Length != _gvram.Length || snapshot.Tvram.Length != _tvram.Length || snapshot.TextPalette.Length != _textPalette.Length || snapshot.CrtcRegisters is { Length: not 24 } || snapshot.Joysticks is { Length: not 2 })
@@ -281,6 +287,7 @@ public sealed class X68000Bus : IM68kBus, IDevice
         if (snapshot.Joysticks is null) Array.Fill(_joysticks, (byte)0xFF); else snapshot.Joysticks.CopyTo(_joysticks, 0);
         _ppiControl = snapshot.PpiControl; _ppiPortC = snapshot.PpiPortC;
         if (snapshot.Rtc is null) _rtc.Reset(); else _rtc.Restore(snapshot.Rtc);
+        if (snapshot.Opm is null) _opm.Reset(); else _opm.Restore(snapshot.Opm);
         if (snapshot.Mfp is not null) _mfp.RestoreState(snapshot.Mfp); else _mfp.Reset();
         if (snapshot.Scc is not null) _scc.Restore(snapshot.Scc); else _scc.Reset();
         _overlay = snapshot.IplOverlay; _busError = snapshot.BusError; _sramWriteEnabled = snapshot.SramWriteEnabled;

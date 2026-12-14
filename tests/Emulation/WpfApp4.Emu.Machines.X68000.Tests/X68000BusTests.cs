@@ -96,6 +96,37 @@ public sealed class X68000BusTests
     }
 
     [Fact]
+    public void OpmMapsAddressAndDataPortsAdvancesSamplesAndRestoresState()
+    {
+        X68000Bus bus = CreateBus();
+        bus.WriteByte(0xE90001, 0x28, M68kFunctionCode.SupervisorData); // Channel 0 key code
+        bus.WriteByte(0xE90003, 0x49, M68kFunctionCode.SupervisorData); // A4
+        bus.WriteByte(0xE90001, 0x20, M68kFunctionCode.SupervisorData); // Channel 0 stereo and algorithm
+        bus.WriteByte(0xE90003, 0xC7, M68kFunctionCode.SupervisorData);
+        bus.WriteByte(0xE90001, 0x08, M68kFunctionCode.SupervisorData);
+        bus.WriteByte(0xE90003, 0x78, M68kFunctionCode.SupervisorData); // Key on channel 0
+        bus.Advance(10_000_000);
+
+        short[] samples = new short[8];
+        Assert.Equal(8, bus.Opm.ReadSamples(samples));
+        Assert.Contains(samples, sample => sample != 0);
+
+        X68000BusSnapshot snapshot = bus.Capture();
+        short[] expected = new short[16];
+        bus.Advance(10_000);
+        Assert.Equal(16, bus.Opm.ReadSamples(expected));
+        X68000Bus restored = CreateBus();
+        restored.Restore(snapshot);
+        restored.Advance(10_000);
+        short[] actual = new short[16];
+        Assert.Equal(16, restored.Opm.ReadSamples(actual));
+        Assert.Equal(expected, actual);
+
+        bus.Reset();
+        Assert.Equal(0, bus.Opm.ReadSamples(actual));
+    }
+
+    [Fact]
     public void RtcMapsOddLaneAliasesRegistersAndAdvancesOnlyWhenEnabled()
     {
         X68000Bus bus = CreateBus();
