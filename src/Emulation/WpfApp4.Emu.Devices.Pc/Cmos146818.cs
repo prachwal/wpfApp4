@@ -2,6 +2,8 @@ using WpfApp4.Emu.Abstractions;
 
 namespace WpfApp4.Emu.Devices.Pc;
 
+public sealed record Cmos146818State(int Version, byte[] Ram, byte Index, long SubsecondCycles, long PeriodicCycles);
+
 // perf-reviewed 2026-12-03: przeniesione 1:1 z wpf-app (zmiana tylko przestrzeni nazw); Advance/In/Out bez alokacji (tablica _ram stała, bez LINQ i lambd); nie mierzono, kod nieruszony.
 public sealed class Cmos146818 : IPortMapped
 {
@@ -40,6 +42,29 @@ public sealed class Cmos146818 : IPortMapped
     public string Name => "Motorola MC146818 CMOS RTC";
     public bool NmiMasked => _basePort == 0x70 && (_index & 0x80) != 0;
     public IReadOnlyList<PortRange> Ports { get; }
+
+    public Cmos146818State CaptureState() => new(1, (byte[])_ram.Clone(), _index, _subsecondCycles, _periodicCycles);
+
+    public static void ValidateState(Cmos146818State state, long cpuClockHz)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(cpuClockHz);
+        if (state.Version != 1 || state.Ram is null || state.Ram.Length != 64
+            || state.SubsecondCycles < 0 || state.SubsecondCycles >= cpuClockHz
+            || state.PeriodicCycles < 0 || state.PeriodicCycles >= cpuClockHz)
+            throw new InvalidDataException("Stan CMOS RTC ma nieprawidłową wersję, rozmiar pamięci lub fazę zegara.");
+    }
+
+    /// <summary>Restores only volatile in-memory state; the configured CMOS file remains untouched until a guest NVRAM write.</summary>
+    public void RestoreState(Cmos146818State state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ValidateState(state, _cpuClockHz);
+        state.Ram.CopyTo(_ram, 0);
+        _index = state.Index;
+        _subsecondCycles = state.SubsecondCycles;
+        _periodicCycles = state.PeriodicCycles;
+    }
 
     public byte In(ushort port) => (port - _basePort) switch
     {

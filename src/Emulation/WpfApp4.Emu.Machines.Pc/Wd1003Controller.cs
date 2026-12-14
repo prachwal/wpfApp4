@@ -47,6 +47,76 @@ public sealed class Wd1003Controller(Action? requestIrq14 = null) : IPortMapped,
 
     /// <summary>Diagnostyka: zapisy do portów kontrolera i odczyty statusu (port, wartość, true = zapis).</summary>
     public event Action<ushort, byte, bool>? PortAccess;
+
+    public Wd1003ControllerState CaptureState()
+    {
+        ApplyPendingMedia();
+        var disks = new Wd1003DiskIdentity?[2];
+        for (var drive = 0; drive < disks.Length; drive++) disks[drive] = GetDiskIdentity(_disks[drive]);
+        return new Wd1003ControllerState((ushort[])_buffer.Clone(), _error, _features, _sectorCount, _sectorNumber,
+            _cylinderLow, _cylinderHigh, _driveHead, _status, _control, (int[])_driveHeads.Clone(),
+            (int[])_driveSectorsPerTrack.Clone(), _wordIndex, _sectorsRemaining, _readWord,
+            _writeLow, _byteReadPending, (int)_phase, _clock, (long[])_lastActivityAt.Clone(), (bool[])_lastWasWrite.Clone(),
+            _nextSectorReadyAt, _sectorDelayArmPending, disks);
+    }
+
+    public void RestoreState(Wd1003ControllerState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ApplyPendingMedia();
+        ValidateState(state, _disks);
+        state.Buffer.CopyTo(_buffer, 0);
+        _error = state.Error; _features = state.Features; _sectorCount = state.SectorCount; _sectorNumber = state.SectorNumber;
+        _cylinderLow = state.CylinderLow; _cylinderHigh = state.CylinderHigh; _driveHead = state.DriveHead;
+        _status = state.Status; _control = state.Control; _wordIndex = state.WordIndex; _sectorsRemaining = state.SectorsRemaining;
+        _readWord = state.ReadWord; _writeLow = state.WriteLow; _byteReadPending = state.ByteReadPending;
+        _phase = (Phase)state.Phase; _clock = state.Clock;
+        state.DriveHeads.CopyTo(_driveHeads, 0); state.DriveSectorsPerTrack.CopyTo(_driveSectorsPerTrack, 0);
+        state.LastActivityAt.CopyTo(_lastActivityAt, 0); state.LastWasWrite.CopyTo(_lastWasWrite, 0);
+        _nextSectorReadyAt = state.NextSectorReadyAt; _sectorDelayArmPending = state.SectorDelayArmPending;
+    }
+
+    public static void ValidateState(Wd1003ControllerState state, IReadOnlyList<IHardDiskImage?> disks)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(disks);
+        if (state.Buffer is not { Length: WordsPerSector } || state.LastActivityAt is not { Length: 2 }
+            || state.LastWasWrite is not { Length: 2 } || state.Disks is not { Length: 2 }
+            || state.DriveHeads is not { Length: 2 } || state.DriveSectorsPerTrack is not { Length: 2 }
+            || state.WordIndex is < 0 or > WordsPerSector || state.SectorsRemaining is < 0 or > 256
+            || (uint)state.Phase > (uint)Phase.Identifying || state.Clock < 0 || state.NextSectorReadyAt < -1
+            || (state.SectorDelayArmPending && (Phase)state.Phase != Phase.Reading))
+            throw new InvalidDataException("WD1003 state is invalid.");
+        if (disks.Count != 2) throw new InvalidDataException("WD1003 requires two disk slots.");
+        if ((Phase)state.Phase != Phase.Idle && state.Disks[(state.DriveHead >> 4) & 1] is null)
+            throw new InvalidDataException("WD1003 active transfer has no mounted disk image.");
+        for (var drive = 0; drive < 2; drive++)
+        {
+            if (state.DriveHeads[drive] is < 1 or > 16 || state.DriveSectorsPerTrack[drive] is < 0 or > 255)
+                throw new InvalidDataException("WD1003 drive parameters are invalid.");
+            var current = GetDiskIdentity(disks[drive]);
+            if (!SameDisk(state.Disks[drive], current))
+                throw new InvalidDataException("WD1003 state does not match the mounted disk images.");
+        }
+    }
+
+    private static bool SameDisk(Wd1003DiskIdentity? saved, Wd1003DiskIdentity? current) => saved is null
+        ? current is null
+        : current is not null && saved.Cylinders == current.Cylinders && saved.Heads == current.Heads
+            && saved.SectorsPerTrack == current.SectorsPerTrack && saved.TotalSectors == current.TotalSectors
+            && saved.IsWritable == current.IsWritable
+            && string.Equals(saved.Path, current.Path, StringComparison.OrdinalIgnoreCase)
+            && saved.Length == current.Length && saved.LastWriteTimeUtcTicks == current.LastWriteTimeUtcTicks;
+
+    private static Wd1003DiskIdentity? GetDiskIdentity(IHardDiskImage? disk)
+    {
+        if (disk is null) return null;
+        if (disk is not RawHardDiskImage raw)
+            throw new NotSupportedException("WD1003 save states require raw disk images with a verifiable file identity.");
+        var file = new FileInfo(raw.FilePath);
+        return new Wd1003DiskIdentity(disk.Cylinders, disk.Heads, disk.SectorsPerTrack, disk.TotalSectors,
+            disk.IsWritable, raw.FilePath, file.Length, file.LastWriteTimeUtc.Ticks);
+    }
     public IReadOnlyList<PortRange> Ports { get; } = [new(0x1F0, 0x1F7), new(0x3F6, 0x3F6)];
     public DriveActivity Activity => GetActivity(0) != DriveActivity.Idle ? GetActivity(0) : GetActivity(1);
     public DriveActivity GetActivity() => Activity;

@@ -59,6 +59,91 @@ public sealed class Cmos146818Tests
     }
 
     [Fact]
+    public void RestoreState_ShouldResumeRtcAndPeriodicPhasesWithPendingIrq()
+    {
+        var savedIrqs = 0;
+        var cmos = new Cmos146818(() => savedIrqs++, cpuClockHz: 32768,
+            timeProvider: new FixedClock(new DateTimeOffset(2025, 3, 17, 8, 30, 45, TimeSpan.Zero)));
+        Write(cmos, 0x0B, 0x46); // binary, 24-hour mode, periodic IRQ enabled
+        Write(cmos, 0x00, 45);
+        cmos.Advance(32758);
+        var saved = cmos.CaptureState();
+
+        cmos.Advance(10);
+        Assert.Equal(1024, savedIrqs);
+        Assert.Equal(0xD0, Read(cmos, 0x0C));
+        Assert.Equal(46, Read(cmos, 0x00));
+
+        var restoredIrqs = 0;
+        var restored = new Cmos146818(() => restoredIrqs++, cpuClockHz: 32768,
+            timeProvider: new FixedClock(new DateTimeOffset(2025, 3, 17, 8, 30, 45, TimeSpan.Zero)));
+        restored.RestoreState(saved);
+        restored.Advance(10);
+
+        Assert.Equal(1, restoredIrqs);
+        Assert.Equal(0xD0, Read(restored, 0x0C));
+        Assert.Equal(46, Read(restored, 0x00));
+    }
+
+    [Fact]
+    public void RestoreState_ShouldRestoreEveryCmosByteAndIndexWithoutPersistence()
+    {
+        var cmos = new Cmos146818(cpuClockHz: 32768);
+        byte[] allBytes = [.. Enumerable.Range(0, 64).Select(static value => (byte)(value * 3))];
+        var saved = new Cmos146818State(1, allBytes, 0x8F, 123, 456);
+
+        cmos.RestoreState(saved);
+
+        var restored = cmos.CaptureState();
+        Assert.Equal(allBytes, restored.Ram);
+        Assert.Equal(0x8F, restored.Index);
+        Assert.True(cmos.NmiMasked);
+        Assert.Equal(123, restored.SubsecondCycles);
+        Assert.Equal(456, restored.PeriodicCycles);
+    }
+
+    [Fact]
+    public void RestoreState_ShouldNotWriteOrRollbackPersistentCmosUntilNextGuestWrite()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        string file = Path.Combine(directory, "cmos-test.bin");
+        try
+        {
+            var cmos = new Cmos146818(cpuClockHz: 32768, profile: "test", storageDirectory: directory);
+            Write(cmos, 0x10, 0x22);
+            var saved = cmos.CaptureState();
+            Write(cmos, 0x11, 0x66);
+
+            cmos.RestoreState(saved);
+
+            Assert.Equal(0x22, Read(cmos, 0x10));
+            Assert.Equal(0x66, File.ReadAllBytes(file)[0x11]);
+            Write(cmos, 0x11, 0x44);
+            byte[] persisted = File.ReadAllBytes(file);
+            Assert.Equal(0x22, persisted[0x10]);
+            Assert.Equal(0x44, persisted[0x11]);
+        }
+        finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
+    }
+
+    [Fact]
+    public void RestoreState_ShouldRejectMalformedStateBeforeChangingCmos()
+    {
+        var cmos = new Cmos146818(cpuClockHz: 32768);
+        Write(cmos, 0x0E, 0xA5);
+        var before = cmos.CaptureState();
+        var malformed = before with { Ram = new byte[63] };
+
+        Assert.Throws<InvalidDataException>(() => cmos.RestoreState(malformed));
+
+        var after = cmos.CaptureState();
+        Assert.Equal(before.Ram, after.Ram);
+        Assert.Equal(before.Index, after.Index);
+        Assert.Equal(before.SubsecondCycles, after.SubsecondCycles);
+        Assert.Equal(before.PeriodicCycles, after.PeriodicCycles);
+    }
+
+    [Fact]
     public void ConfigurationWrites_ShouldUpdateChecksumAndPersist()
     {
         var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
