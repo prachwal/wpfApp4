@@ -884,21 +884,10 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     public string DisassembleAt(uint address, int instructionCount)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(instructionCount);
-        const int bytesPerLine = 16;
-        byte[] bytes = ReadMemory(address, Math.Min(instructionCount * 4, 0x1000));
-        StringBuilder text = new();
-        for (int offset = 0; offset < bytes.Length; offset += bytesPerLine)
-        {
-            _ = text.Append((ushort)(address + offset)).Append(':');
-            for (int i = offset; i < Math.Min(offset + bytesPerLine, bytes.Length); i++)
-            {
-                _ = text.Append(' ').Append(bytes[i].ToString("X2", System.Globalization.CultureInfo.InvariantCulture));
-            }
-
-            _ = text.AppendLine();
-        }
-
-        return text.ToString();
+        byte[] bytes = ReadMemory(address, (int)Math.Min((long)instructionCount * 15, 0x1000));
+        ushort startAddress = (ushort)address;
+        return Pc8086Disassembler.Disassemble(startAddress, instructionCount,
+            location => bytes[unchecked((ushort)(location - startAddress))]);
     }
 
     public bool ToggleBreakpoint(uint address)

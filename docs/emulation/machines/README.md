@@ -47,6 +47,8 @@ Poniższe maszyny mają pozycje częściowe lub brakujące we wspólnym standard
 | Sega Mega Drive / Genesis | 1 | 0 | [Karta](./megadrive.md) |
 | Sharp X68000 | 2 | 2 | [Karta](./x68000.md) |
 
+Debugger PC rozpoznaje instrukcje 8088, rejestry, ModR/M, adresowanie i cele skoków; obsługa procesorów 286/386/486 pozostaje otwarta.
+
 ## Znane warunki i luki bootowania
 
 - **ZX80** — lokalny ROM wymagany; bez niego test jest pomijany.

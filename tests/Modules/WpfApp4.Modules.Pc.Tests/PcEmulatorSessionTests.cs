@@ -257,6 +257,21 @@ public sealed class PcEmulatorSessionTests : IDisposable
         Assert.False(session.ToggleBreakpoint(0x0000));
         Assert.Empty(session.GetBreakpoints());
         Assert.Equal(4, session.ReadMemory(0, 4).Length);
+        Assert.Contains("ADD [BX+SI],AL", session.DisassembleAt(0, 1), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Disassembler8086_FormatsImmediateAndRelativeInstructions()
+    {
+        byte[] program = [0xB8, 0x34, 0x12, 0x05, 0x01, 0x00, 0xEB, 0xFE, 0x8B, 0x46, 0xFE, 0xF4];
+
+        string listing = Pc8086Disassembler.Disassemble(0, 5, address => program[address % program.Length]);
+
+        Assert.Contains("MOV AX,#$1234", listing, StringComparison.Ordinal);
+        Assert.Contains("ADD AX,#$0001", listing, StringComparison.Ordinal);
+        Assert.Contains("JMP $0006", listing, StringComparison.Ordinal);
+        Assert.Contains("MOV AX,[BP-$2]", listing, StringComparison.Ordinal);
+        Assert.Contains("HLT", listing, StringComparison.Ordinal);
     }
 
     [Fact]
