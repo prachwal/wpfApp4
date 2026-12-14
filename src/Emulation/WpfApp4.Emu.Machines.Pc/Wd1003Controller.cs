@@ -100,6 +100,12 @@ public sealed class Wd1003Controller(Action? requestIrq14 = null) : IPortMapped,
         }
     }
 
+    public void ValidateState(Wd1003ControllerState state)
+    {
+        ApplyPendingMedia();
+        ValidateState(state, _disks);
+    }
+
     private static bool SameDisk(Wd1003DiskIdentity? saved, Wd1003DiskIdentity? current) => saved is null
         ? current is null
         : current is not null && saved.Cylinders == current.Cylinders && saved.Heads == current.Heads

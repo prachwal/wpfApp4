@@ -957,7 +957,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     /// idzie do pliku obrazu od razu, nic nie czeka w pamięci). Gdy kontroler dyskietek wykonuje polecenie, maszyna działa
     /// dalej, aż ono się skończy (najwyżej sekundę emulowanego czasu), bo jego domknięcie nie da się zapisać.
     /// </summary>
-    /// <exception cref="NotSupportedException">Zestaw ma kartę, której stanu nie ma jeszcze migawki (EGA, XT-IDE, dźwięk, LPT, port gier).</exception>
+    /// <exception cref="NotSupportedException">Konfiguracja sprzętu nie obsługuje zapisu stanu.</exception>
     public byte[] SaveState()
     {
         lock (_sync)
@@ -1332,8 +1332,8 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
 
         public ushort InstructionPointer => _cpu86?.InstructionPointer ?? _cpu286?.InstructionPointer ?? (ushort)_cpu386!.GetRegister("IP");
 
-        /// <summary>The AT has no state snapshot yet (its cards are not in <see cref="PcSaveState"/>); the XT answers from its bus.</summary>
-        public bool SaveStateSupported => Bus?.SaveStateSupported ?? false;
+        /// <summary>Save state support follows the XT bus or the fixed 5170 AT baseline.</summary>
+        public bool SaveStateSupported => At?.SaveStateSupported ?? Bus?.SaveStateSupported ?? false;
 
         /// <summary>False when the key was not accepted: the AT's 8042 refuses keys while the keyboard is disabled or scanning is off.</summary>
         public bool SetKey(byte scanCode, bool down)

@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Devices.Printers;
 using WpfApp4.Emu.Runtime.Profiles;
@@ -40,6 +41,19 @@ public sealed class PcSaveStateTests
         Program.CopyTo(bios, 0);
         new byte[] { 0xEA, 0x00, 0x00, 0x00, 0xF0 }.CopyTo(bios, 0xFFF0);
         return bios;
+    }
+
+    [Fact]
+    public void VersionOneXtState_ShouldKeepTheOriginalJsonShape()
+    {
+        byte[] bytes = PcSaveState.Capture(Profile, 0, Build()).Serialize();
+        using JsonDocument json = JsonDocument.Parse(bytes);
+        json.RootElement.TryGetProperty("Bus", out _).Should().BeTrue();
+        json.RootElement.TryGetProperty("AtBus", out _).Should().BeFalse();
+
+        PcSaveState state = PcSaveState.Deserialize(bytes);
+        state.Version.Should().Be(1);
+        state.RestoreTo(Build());
     }
 
     [Fact]
@@ -201,7 +215,7 @@ public sealed class PcSaveStateTests
         restored.Covox.AudioStats.Buffered.Should().Be(0);
         restored.In(PcBus.Lpt1DataPort).Should().Be(0x30);
 
-        bus.Covox!.RestoreState(state.Bus.Covox!);
+        bus.Covox!.RestoreState(state.Bus!.Covox!);
         bus.Advance(25_000);
         restored.Advance(25_000);
         short[] originalSamples = new short[256];
@@ -216,7 +230,7 @@ public sealed class PcSaveStateTests
         var differentPort = Build(new PcHardware(Covox: true, Lpt1Jumpers: new PcPortConfig(0x278, 7)));
         var portMismatch = () => state.RestoreTo(differentPort);
         portMismatch.Should().Throw<InvalidDataException>();
-        var differentClockState = state with { Bus = state.Bus with { Covox = state.Bus.Covox! with { ClockHz = PcMachine.ClockHz - 1 } } };
+        var differentClockState = state with { Bus = state.Bus! with { Covox = state.Bus!.Covox! with { ClockHz = PcMachine.ClockHz - 1 } } };
         var clockMismatch = () => differentClockState.RestoreTo(Build(hardware));
         clockMismatch.Should().Throw<InvalidDataException>();
     }
@@ -274,13 +288,13 @@ public sealed class PcSaveStateTests
         cpu.Step(); // FLD1 leaves the 8087 busy until a later ESC/WAIT
 
         var saved = PcSaveState.Capture(Profile, cpu.TotalCycles, original);
-        saved.Bus.Fpu.Should().NotBeNull();
+        saved.Bus!.Fpu.Should().NotBeNull();
         saved.Bus.Fpu!.BusyCycles.Should().BeGreaterThan(0);
         saved.Bus.Fpu.State.Top.Should().Be(7);
         saved.Bus.Fpu.State.SlotOccupied[7].Should().BeTrue();
         saved.Bus.Fpu.State.Stack[7].Should().Be(1.0);
 
-        saved.Bus.Fpu.State.ControlWord = 0x0B7F;
+        saved.Bus!.Fpu!.State.ControlWord = 0x0B7F;
         saved.Bus.Fpu.State.StatusWord = 0x7F00;
         byte[] serialized = saved.Serialize();
         var roundTrip = PcSaveState.Deserialize(serialized);
@@ -330,7 +344,7 @@ public sealed class PcSaveStateTests
         (bus.In(0x388) & 0x40).Should().Be(0x40);
 
         var state = PcSaveState.Capture(Profile, 4_000, original);
-        state.Bus.AdLib.Should().NotBeNull();
+        state.Bus!.AdLib.Should().NotBeNull();
         state.RestoreTo(original); // Clear queued PCM while retaining chip and resampler state.
         var restoredOriginal = (PcBus)original.Machine.Bus;
         restoredOriginal.AdLib!.AudioStats.Buffered.Should().Be(0);
@@ -352,7 +366,7 @@ public sealed class PcSaveStateTests
         var noAdLib = Build();
         var adapterMismatch = () => state.RestoreTo(noAdLib);
         adapterMismatch.Should().Throw<InvalidDataException>();
-        var badClock = state with { Bus = state.Bus with { AdLib = state.Bus.AdLib! with { ClockHz = PcMachine.ClockHz - 1 } } };
+        var badClock = state with { Bus = state.Bus! with { AdLib = state.Bus.AdLib! with { ClockHz = PcMachine.ClockHz - 1 } } };
         var clockMismatch = () => badClock.RestoreTo(Build(hardware));
         clockMismatch.Should().Throw<InvalidDataException>();
         Build(new PcHardware(SoundBlaster: true)).Devices["bus"]

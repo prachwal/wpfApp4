@@ -4,6 +4,11 @@ using WpfApp4.Emu.Devices.Pc;
 
 namespace WpfApp4.Emu.Machines.Pc;
 
+public readonly record struct AtKeyboardStrokeState(byte Code, bool Extended, bool Shifted, bool Control);
+public readonly record struct AtKeyboardChangeState(byte Code, bool Extended, bool Pressed);
+public sealed record AtKeyboardConsoleState(byte[] Input, AtKeyboardStrokeState[] Keys, AtKeyboardChangeState[] StateChanges,
+    byte StateFlags, int EscapeState, int EscapeParameter, long EscapeWait);
+
 /// <summary>Turns terminal input bytes into AT keyboard scan-code taps sent through the 8042.</summary>
 // perf-reviewed 2026-12-03: Advance wołane przy każdym kroku CPU - bez oczekującego wejścia tylko odczyt liczby (bez blokady, bez tablicy);
 // logi i napisy tylko przy zdarzeniu klawisza. Brak pomiaru przed/po (klasa przeniesiona bez zmiany logiki).
@@ -39,6 +44,47 @@ public sealed class AtKeyboardConsoleEndpoint : IDevice, IConsoleEndpoint, IKeyI
     public event Action<byte>? OutputByte { add { } remove { } }
 
     public IReadOnlyList<KeyInputEvent> KeyInputSince(long sequence) => _log.KeyInputSince(sequence);
+
+    public AtKeyboardConsoleState CaptureState()
+    {
+        byte[] input;
+        lock (_gate) input = _input.ToArray();
+        return new AtKeyboardConsoleState(input,
+            [.. _keys.Select(static key => new AtKeyboardStrokeState(key.Code, key.Extended, key.Shifted, key.Control))],
+            [.. _stateChanges.Select(static change => new AtKeyboardChangeState(change.Code, change.Extended, change.Pressed))],
+            _stateFlags, _escapeState, _escapeParameter, _escapeWait);
+    }
+
+    public static void ValidateState(AtKeyboardConsoleState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.Input is null || state.Input.Length > InputCapacity || state.Keys is null || state.StateChanges is null
+            || state.EscapeState is < 0 or > 5 || state.EscapeParameter is < 0 or > 99 || state.EscapeWait < 0)
+            throw new InvalidDataException("Invalid AT keyboard input state.");
+    }
+
+    public void RestoreState(AtKeyboardConsoleState state)
+    {
+        ValidateState(state);
+        TaskCompletionSource? waiter = null;
+        lock (_gate)
+        {
+            _input.Clear();
+            foreach (byte value in state.Input) _input.Enqueue(value);
+            _pendingInputCount = _input.Count;
+            if (_input.Count < InputCapacity) { waiter = _spaceWaiter; _spaceWaiter = null; }
+        }
+        waiter?.TrySetResult();
+        _keys.Clear();
+        foreach (AtKeyboardStrokeState key in state.Keys) _keys.Enqueue(new KeyStroke(key.Code, key.Extended, key.Shifted, key.Control));
+        _stateChanges.Clear();
+        foreach (AtKeyboardChangeState change in state.StateChanges) _stateChanges.Enqueue((change.Code, change.Extended, change.Pressed));
+        _stateFlags = state.StateFlags;
+        _escapeState = state.EscapeState;
+        _escapeParameter = state.EscapeParameter;
+        _escapeWait = state.EscapeWait;
+        _stateRejectLogged = _tapRejectLogged = false;
+    }
 
     public bool TryEnqueueInput(byte value)
     {

@@ -1,5 +1,6 @@
 using System.IO;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Machines.Pc;
 using WpfApp4.Modules.Pc.Services;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
@@ -150,12 +151,60 @@ public sealed class PcAtSessionTests : IDisposable
     }
 
     [Fact]
-    public void SaveState_IsRefusedWithNotSupported_UntilTheAtHasAStateFormat()
+    public void SaveState_RestoresCpuRamCmosWdAndPendingCascadeInterrupt()
     {
-        PcEmulatorSession session = AtSession(ReadKeyboard);
+        byte[] program =
+        [
+            0xB0, 0xA5, 0xA2, 0x00, 0x05,             // RAM 0500h = A5h
+            0xB0, 0x0B, 0xE6, 0x70, 0xB0, 0x42, 0xE6, 0x71, // CMOS register B
+            0xBA, 0xF3, 0x01, 0xB0, 0x22, 0xEE,       // WD sector number
+            0xBA, 0xF7, 0x01, 0xB0, 0xEF, 0xEE,       // unsupported command raises IRQ14
+            0xB0, 0x5A, 0xA2, 0x00, 0x05,             // change RAM
+            0xB0, 0x0B, 0xE6, 0x70, 0xB0, 0x46, 0xE6, 0x71, // change CMOS
+            0xBA, 0xF3, 0x01, 0xB0, 0x33, 0xEE,       // change WD sector number
+            0xEB, 0xFE
+        ];
+        PcEmulatorSession session = AtSession(program);
         session.PowerCycle();
+        string disk = NewFile("state-at.img", 4 * 17 * 512);
+        Assert.True(session.InsertHardDisk(disk, writable: false));
+        for (int i = 0; i < 13; i++) session.StepInstruction(); // reset jump and initial setup
 
-        Assert.Throws<NotSupportedException>(() => session.SaveState());
+        byte[] bytes = session.SaveState();
+        PcSaveState saved = PcSaveState.Deserialize(bytes);
+        AtBusSaveState at = Assert.IsType<AtBusSaveState>(saved.AtBus);
+        Assert.Equal(PcSaveState.AtVersion, saved.Version);
+        Assert.Null(saved.Bus);
+        Assert.Equal(0xA5, session.ReadMemory(0x0500, 1)[0]);
+        Assert.Equal(0x42, at.Cmos.Ram[0x0B]);
+        Assert.Equal(0x22, at.HardDiskController.SectorNumber);
+        Assert.Equal(0x04, at.HardDiskController.Error);
+        Assert.Equal(0x40, at.Pic.Slave.Request & 0x40);
+        Assert.Equal(0x04, at.Pic.Master.Request & 0x04);
+
+        for (int i = 0; i < 9; i++) session.StepInstruction();
+        PcSaveState changed = PcSaveState.Deserialize(session.SaveState());
+        Assert.Equal(0x5A, session.ReadMemory(0x0500, 1)[0]);
+        Assert.Equal(0x46, changed.AtBus!.Cmos.Ram[0x0B]);
+        Assert.Equal(0x33, changed.AtBus.HardDiskController.SectorNumber);
+
+        session.LoadState(bytes);
+        PcSaveState restored = PcSaveState.Deserialize(session.SaveState());
+        Assert.Equal(saved.TotalCycles, session.TotalCycles);
+        Assert.Equal(saved.Cpu.State, restored.Cpu.State);
+        Assert.Equal(0xA5, session.ReadMemory(0x0500, 1)[0]);
+        Assert.Equal(0x42, restored.AtBus!.Cmos.Ram[0x0B]);
+        Assert.Equal(0x22, restored.AtBus.HardDiskController.SectorNumber);
+        Assert.Equal(at.Pic.Slave.Request, restored.AtBus.Pic.Slave.Request);
+        Assert.Equal(at.Pic.Master.Request, restored.AtBus.Pic.Master.Request);
+    }
+
+    [Fact]
+    public void AtBus_WithAnOptionalCard_RefusesSaveState()
+    {
+        AtBus bus = new(profile: "pc5170-ega", bios: new byte[0x10000], adLib: true);
+        Assert.False(bus.SaveStateSupported);
+        Assert.Throws<NotSupportedException>(() => bus.CaptureState());
     }
 
     [Fact]

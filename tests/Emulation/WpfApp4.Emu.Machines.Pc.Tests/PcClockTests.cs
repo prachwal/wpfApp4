@@ -104,11 +104,11 @@ public sealed class PcClockTests
     }
 
     [Fact]
-    public void SaveState_IsRefusedWithACoprocessor()
+    public void SaveState_IsSupportedWithAn8087AtTheBaseClock()
     {
         var withFpu = Build(PcMachine.ClockHz, new PcHardware(Coprocessor: true));
 
-        ((PcBus)withFpu.Machine.Bus).SaveStateSupported.Should().BeFalse();
+        ((PcBus)withFpu.Machine.Bus).SaveStateSupported.Should().BeTrue();
     }
 
     [Fact]

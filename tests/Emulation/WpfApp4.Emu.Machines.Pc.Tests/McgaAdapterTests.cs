@@ -300,7 +300,7 @@ public sealed class McgaAdapterTests
     }
 
     [Fact]
-    public void Bus_MapsMcga_AndSaysNoToMdaPorts_AndRefusesSaveState()
+    public void Bus_MapsMcga_AndSaysNoToMdaPorts_AndSupportsSaveState()
     {
         var bios = new byte[0x10000];
         Array.Fill(bios, (byte)0xF4);
@@ -314,7 +314,7 @@ public sealed class McgaAdapterTests
         bus.Out(0x3C8, 0x10);
         bus.In(0x3C8).Should().Be(0x10);
         bus.In(0x3B4).Should().Be(0xFF);
-        bus.SaveStateSupported.Should().BeFalse();
+        bus.SaveStateSupported.Should().BeTrue();
     }
 
     [Fact]
