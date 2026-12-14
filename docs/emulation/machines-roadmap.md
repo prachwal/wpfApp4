@@ -64,7 +64,7 @@ Nowe procesory można budować na wspólnej bazie `CpuBase` (konfiguracja, tabel
 | Zrzut ekranu PNG | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorCaptureController` + `PngFrameExporter` |
 | Nagrywanie audio WAV | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorCaptureController` + `WavStreamRecorder` |
 | Save States (F5/F9 + plik) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorStateController`. IBM PC: częściowo (`saveStatesF5F9: partial`); XT obejmuje m.in. XT-IDE, port gier, EGA/VGA, MCGA, Covox, AdLib, Sound Blaster, 8087 i podgląd LPT bez pliku wyjściowego. SB odmawia zapisu podczas nagrywania ADC lub przy oczekujących próbkach wejściowych; plik wyjściowy drukarki blokuje migawkę; AT EGA/VGA, 80287/387 i zintegrowane FPU 486 pozostają nieobsługiwane. |
-| Debugger CPU / RAM / Breakpointy | ✅ (6502) | ✅ (Z80) | ✅ (Z80) | ✅ (Z80) | ✅ (Z80) | ✅ (6502) | Kontrakt `IEmulatorDebuggerController`; IBM PC: częściowo (`cpuRamDebugger: partial`), fizyczna pamięć jest dostępna do limitu CPU, ale dekodowanie 286/386/486 jest niepełne. |
+| Debugger CPU / RAM / Breakpointy | ✅ (6502) | ✅ (Z80) | ✅ (Z80) | ✅ (Z80) | ✅ (Z80) | ✅ (6502) | Kontrakt `IEmulatorDebuggerController`; IBM PC: częściowo (`cpuRamDebugger: partial`), fizyczna pamięć jest dostępna do limitu CPU, dekoder 286/386/486 obejmuje typowe grupy całkowitoliczbowe i systemowe, ale nie jest pełny. |
 | Monitor monochromatyczny / zielony / bursztynowy | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | Kontrakt `IEmulatorDisplayOptions` (`MonitorPhosphorMode`) |
 | Pełna obsługa nośników platformy | ✅ | ✅ | ✅ (`.dsk`, `.rom`, `.cas`) | ✅ (`.tap`, `.tzx`, `+3 .dsk`, `.trd`, `.sna`/`.z80`, `.mdr`) | ✅ (`.img`, `.dsk`) | ⚠️ (`.atr`, `.car`, `.rom`; brak `.xfd`, `.cas`) | Braki w `platformSpecificTodo` |
 

@@ -47,6 +47,17 @@ internal static class Pc8086Disassembler
         {
             return Decode80286Escape(bytes, Fetch, Fetch16);
         }
+        if (is80286 && opcode is 0x60 or 0x61 or 0xC8 or 0xC9)
+        {
+            string instruction = opcode switch
+            {
+                0x60 => "PUSHA",
+                0x61 => "POPA",
+                0xC8 => $"ENTER #${Fetch16():X4},#${Fetch():X2}",
+                _ => "LEAVE"
+            };
+            return new DecodedInstruction(bytes, instruction);
+        }
         string mnemonic;
         string operands = string.Empty;
         bool modRm = false;
@@ -68,6 +79,10 @@ internal static class Pc8086Disassembler
         else if (opcode is >= 0x48 and <= 0x4F) { mnemonic = $"DEC {Registers16[opcode & 7]}"; }
         else if (opcode is >= 0x50 and <= 0x57) { mnemonic = $"PUSH {Registers16[opcode & 7]}"; }
         else if (opcode is >= 0x58 and <= 0x5F) { mnemonic = $"POP {Registers16[opcode & 7]}"; }
+        else if (is80286 && opcode is 0x62 or 0x63) { mnemonic = opcode == 0x62 ? "BOUND" : "ARPL"; modRm = true; }
+        else if (is80286 && opcode is 0x68 or 0x6A) { mnemonic = "PUSH"; immediate = opcode == 0x68 ? 2 : 1; }
+        else if (is80286 && opcode is 0x69 or 0x6B) { mnemonic = "IMUL"; modRm = true; immediate = opcode == 0x69 ? 2 : 1; }
+        else if (is80286 && opcode is >= 0x6C and <= 0x6F) { mnemonic = opcode switch { 0x6C => "INSB", 0x6D => "INSW", 0x6E => "OUTSB", _ => "OUTSW" }; }
         else if (opcode is >= 0x70 and <= 0x7F) { mnemonic = Conditions[opcode & 15]; relative8 = true; }
         else if (opcode is >= 0x80 and <= 0x83) { mnemonic = "GRP1"; modRm = true; immediate = opcode is 0x81 ? 2 : 1; }
         else if (opcode is >= 0x84 and <= 0x8F) { mnemonic = opcode switch { 0x84 or 0x85 => "TEST", 0x86 or 0x87 => "XCHG", 0x88 or 0x89 or 0x8A or 0x8B => "MOV", 0x8C or 0x8E => "MOV", 0x8D => "LEA", _ => "POP" }; modRm = true; }
@@ -76,7 +91,7 @@ internal static class Pc8086Disassembler
         else if (opcode is 0xA8 or 0xA9) { mnemonic = (opcode & 1) == 0 ? "TEST AL" : "TEST AX"; immediate = (opcode & 1) == 0 ? 1 : 2; }
         else if (opcode is >= 0xB0 and <= 0xB7) { mnemonic = $"MOV {Registers8[opcode & 7]}"; immediate = 1; }
         else if (opcode is >= 0xB8 and <= 0xBF) { mnemonic = $"MOV {Registers16[opcode & 7]}"; immediate = 2; }
-        else if (opcode is 0xC0 or 0xC1) { mnemonic = "DB"; }
+        else if (is80286 && opcode is 0xC0 or 0xC1) { mnemonic = "SHIFT"; modRm = true; immediate = 1; }
         else if (opcode is 0xC2 or 0xCA) { mnemonic = opcode == 0xC2 ? "RET" : "RETF"; immediate = 2; }
         else if (opcode is 0xC3 or 0xCB) { mnemonic = opcode == 0xC3 ? "RET" : "RETF"; }
         else if (opcode is 0xC4 or 0xC5 or 0xC6 or 0xC7) { mnemonic = opcode is 0xC4 ? "LES" : opcode is 0xC5 ? "LDS" : "MOV"; modRm = true; immediate = opcode is 0xC6 ? 1 : opcode is 0xC7 ? 2 : 0; }
@@ -116,7 +131,7 @@ internal static class Pc8086Disassembler
             else if (mod == 2) displacement = unchecked((short)Fetch16());
             if (opcode is 0xF6 or 0xF7 && ((modRmByte >> 3) & 7) <= 1) immediate = (opcode & 1) == 0 ? 1 : 2;
             if (opcode is 0x80 or 0x81 or 0x82 or 0x83) mnemonic = Alu[(modRmByte >> 3) & 7];
-            if (opcode is 0xD0 or 0xD1 or 0xD2 or 0xD3) mnemonic = Shifts[(modRmByte >> 3) & 7];
+            if (opcode is 0xC0 or 0xC1 or 0xD0 or 0xD1 or 0xD2 or 0xD3) mnemonic = Shifts[(modRmByte >> 3) & 7];
 
             bool byteWidth = opcode is 0x80 or 0x82 or 0x84 or 0x86 or 0x88 or 0x8A or 0xC0 or 0xC6 or 0xD0 or 0xD2 or 0xF6 or 0xFE ||
                 (opcode <= 0x3D && (opcode & 1) == 0);
@@ -126,7 +141,8 @@ internal static class Pc8086Disassembler
             {
                 <= 0x3D when (opcode & 7) <= 3 => (opcode & 2) == 0 ? $"{rmOperand},{regOperand}" : $"{regOperand},{rmOperand}",
                 0x80 or 0x81 or 0x82 or 0x83 => rmOperand,
-                0x84 or 0x85 or 0x86 or 0x87 => $"{rmOperand},{regOperand}",
+                0x62 or 0x69 or 0x6B => $"{regOperand},{rmOperand}",
+                0x63 or 0x84 or 0x85 or 0x86 or 0x87 => $"{rmOperand},{regOperand}",
                 0x88 or 0x89 => $"{rmOperand},{regOperand}",
                 0x8A or 0x8B => $"{regOperand},{rmOperand}",
                 0x8C => $"{rmOperand},{SegmentRegisters[reg]}",
@@ -134,6 +150,7 @@ internal static class Pc8086Disassembler
                 0x8E => $"{SegmentRegisters[reg]},{rmOperand}",
                 0x8F => rmOperand,
                 0xC6 or 0xC7 => rmOperand,
+                0xC0 or 0xC1 => rmOperand,
                 0xD0 or 0xD1 => $"{rmOperand},1",
                 0xD2 or 0xD3 => $"{rmOperand},CL",
                 0xD8 or 0xD9 or 0xDA or 0xDB or 0xDC or 0xDD or 0xDE or 0xDF => $"{reg},{rmOperand}",
@@ -155,7 +172,14 @@ internal static class Pc8086Disassembler
             short branchDisplacement = unchecked((short)Fetch16());
             operands = $"${unchecked((ushort)(address + bytes.Count + branchDisplacement)):X4}";
         }
-        else if (immediate == 1) immediateOperand = $"#${Fetch():X2}";
+        else if (immediate == 1)
+        {
+            byte value = Fetch();
+            sbyte signedValue = unchecked((sbyte)value);
+            immediateOperand = (opcode == 0x83 || is80286 && opcode is 0x6A or 0x6B) && signedValue < 0
+                ? $"#-${-signedValue:X2}"
+                : $"#${value:X2}";
+        }
         else if (immediate == 2) immediateOperand = $"#${Fetch16():X4}";
         else if (immediate == 4) { ushort offset = Fetch16(); operands = $"${Fetch16():X4}:{offset:X4}"; }
 
@@ -191,6 +215,7 @@ internal static class Pc8086Disassembler
     {
         byte opcode = fetch();
         if (opcode == 0x05) return new(bytes, "LOADALL");
+        if (opcode == 0x06) return new(bytes, "CLTS");
         if (opcode is < 0x00 or > 0x03) return new(bytes, $"DB $0F,${opcode:X2}");
 
         byte modRm = fetch();

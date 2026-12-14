@@ -289,6 +289,40 @@ public sealed class PcEmulatorSessionTests : IDisposable
     }
 
     [Fact]
+    public void Disassembler80286_Decodes80186IntegerAnd286SystemGroups()
+    {
+        byte[] program = [
+            0x60, 0x61, 0x62, 0x00, 0x63, 0xC1,
+            0x68, 0x34, 0x12, 0x6A, 0xFE, 0x69, 0xD2, 0x78, 0x56, 0x6B, 0xC3, 0xFE,
+            0x6C, 0x6D, 0x6E, 0x6F, 0xC0, 0xC0, 0x04, 0xC1, 0xC0, 0x03,
+            0xC8, 0x34, 0x12, 0x02, 0xC9,
+            0x0F, 0x00, 0xC0, 0x0F, 0x01, 0xE0, 0x0F, 0x06
+        ];
+
+        string listing = Pc8086Disassembler.Disassemble(0, 19, address => program[address], is80286: true);
+
+        Assert.Contains("PUSHA", listing, StringComparison.Ordinal);
+        Assert.Contains("POPA", listing, StringComparison.Ordinal);
+        Assert.Contains("BOUND AX,[BX+SI]", listing, StringComparison.Ordinal);
+        Assert.Contains("ARPL CX,AX", listing, StringComparison.Ordinal);
+        Assert.Contains("PUSH #$1234", listing, StringComparison.Ordinal);
+        Assert.Contains("PUSH #-$02", listing, StringComparison.Ordinal);
+        Assert.Contains("IMUL DX,DX,#$5678", listing, StringComparison.Ordinal);
+        Assert.Contains("IMUL AX,BX,#-$02", listing, StringComparison.Ordinal);
+        Assert.Contains("INSB", listing, StringComparison.Ordinal);
+        Assert.Contains("INSW", listing, StringComparison.Ordinal);
+        Assert.Contains("OUTSB", listing, StringComparison.Ordinal);
+        Assert.Contains("OUTSW", listing, StringComparison.Ordinal);
+        Assert.Contains("ROL AL,#$04", listing, StringComparison.Ordinal);
+        Assert.Contains("ROL AX,#$03", listing, StringComparison.Ordinal);
+        Assert.Contains("ENTER #$1234,#$02", listing, StringComparison.Ordinal);
+        Assert.Contains("LEAVE", listing, StringComparison.Ordinal);
+        Assert.Contains("SLDT AX", listing, StringComparison.Ordinal);
+        Assert.Contains("SMSW AX", listing, StringComparison.Ordinal);
+        Assert.Contains("CLTS", listing, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Disassembler386_DecodesOperandAndAddressOverridesAndCommon386Instructions()
     {
         byte[] program = [0x66, 0xB8, 0x78, 0x56, 0x34, 0x12, 0x66, 0x89, 0xD8,
