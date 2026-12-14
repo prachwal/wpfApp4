@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
 using System.Windows.Input;
+using WpfApp4.Behaviors;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Chips;
@@ -16,6 +17,20 @@ namespace WpfApp4.Modules.AtariSt.Tests;
 
 public sealed class AtariStSessionTests
 {
+    [Fact]
+    public void RuntimeViewModelAcceptsHostKeysAndCommandText()
+    {
+        StubLocalization localization = new();
+        using AtariStEmulatorSession session = new(localization, _ => null);
+        using AtariStViewModel viewModel = new(session, new StubUserSettingsService(), localization);
+
+        Assert.True(viewModel.PowerOn());
+        IConsoleKeyHandler keyboard = Assert.IsAssignableFrom<IConsoleKeyHandler>(viewModel);
+        Assert.True(keyboard.HandleKeyDown(Key.A, ModifierKeys.None));
+        keyboard.HandleKeyUp(Key.A);
+        Assert.True(viewModel.SendText("Atari 1\n"));
+    }
+
     [Fact]
     public void RuntimeViewModelExposes68000MemoryDebugger()
     {

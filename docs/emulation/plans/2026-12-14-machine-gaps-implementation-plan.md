@@ -65,6 +65,7 @@ Ten dokument ustala priorytety przekrojowe; szczegółowy plan maszyny pozostaje
 - **2026-12-14 — Sinclair QL, debugger CPU/RAM:** potwierdzono wspólny debugger dla 68008-compatible core: rejestry, deasemblacja, pamięć i breakpointy; limit mapy debuggera to 1 MiB. Nowy test integracyjny i cały projekt modułu zaliczone (83/83). Status CRT pozostaje częściowy z powodu niezweryfikowanej korekcji PAR/4:3.
 - **2026-12-14 — Macintosh, debugger CPU/RAM:** potwierdzono debugger 68000 w widoku Macintosh: rejestry, deasemblacja, pamięć i breakpointy. Nowy test integracyjny przechodzi 1/1, cały projekt modułu 16/16.
 - **2026-12-14 — Atari ST, debugger i bramka jakości:** debugger aplikacyjny 68000 obejmuje rejestry, deasemblację, pamięć i breakpointy; test integracyjny przechodzi 1/1, cały moduł 14/14. Testowy build projektu nie zgłosił ostrzeżeń, więc oba statusy checklisty są teraz potwierdzone.
+- **2026-12-14 — Atari ST, klawiatura i pasek poleceń:** hostowe klawisze trafiają do IKBD, a wspólne polecenie tekstowe obsługuje `TypeText`; nowy test integracyjny wraz z testami klawiatury i cały moduł zaliczone (15/15). Checklista aplikacji Atari ST jest kompletna.
 
 ## Powiązane materiały
 
