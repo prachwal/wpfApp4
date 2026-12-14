@@ -51,12 +51,12 @@ To kryteria interfejsu i integracji; nie są miarą zgodności sprzętowej.
 ### Rdzeń i interfejs
 
 - [x] Włączanie/wyłączanie — gotowe
-- [ ] Start/pauza/stop — częściowe
+- [x] Start/pauza/stop — gotowe (start, pauza z zachowaniem stanu, wznowienie i wyłączenie/włączenie sprawdzone z syntetycznym Kickstartem)
 - [x] Reset — gotowe
 - [x] Tryby prędkości — gotowe
 - [x] Telemetria FPS i cykli — gotowe
 - [x] Wybór profilu/ROM-u — gotowe
-- [ ] Skanlines i proporcje obrazu — częściowe
+- [x] Skanlines i proporcje obrazu — gotowe (wspólny widok ma skanlinie i dopasowuje obraz A500 do 4:3)
 - [x] Klawiatura i pasek poleceń — gotowe
 - [x] Gamepad/joystick — gotowe
 - [x] Audio WinMM i ustawienia — gotowe
@@ -70,9 +70,9 @@ To kryteria interfejsu i integracji; nie są miarą zgodności sprzętowej.
 - [x] Zrzut PNG — gotowe
 - [x] Nagrywanie WAV — gotowe
 - [x] Filtr fosforu — nie dotyczy
-- [ ] Regulacja kolorów CRT — częściowe
+- [x] Regulacja kolorów CRT — gotowe (siła, bleed, nasycenie, krzywizna i poświata we wspólnym widoku)
 - [x] Save states F5/F9 — gotowe
-- [ ] Debugger CPU/RAM — częściowe
+- [x] Debugger CPU/RAM — gotowe (rejestry 68000, pamięć, disassembler i breakpointy; test modułu sprawdza kontrakt debuggera)
 
 ## Powiązane materiały
 

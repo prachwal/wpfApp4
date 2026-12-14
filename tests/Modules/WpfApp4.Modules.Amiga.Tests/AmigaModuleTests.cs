@@ -74,6 +74,11 @@ public sealed class AmigaModuleTests
         try
         {
             using AmigaEmulatorSession session = new(new StubLocalization(), () => romPath);
+            using AmigaViewModel viewModel = new(session, new StubSettings(), new StubLocalization());
+            Assert.True(viewModel.HasDebugger);
+            Assert.Equal(0x00FF_FFFFu, viewModel.MaximumDebugAddress);
+            Assert.Contains("PC", viewModel.ReadRegisters().Select(register => register.Name));
+
             Assert.Equal(0xFF_FFFFu, session.MaximumDebugAddress);
             Assert.Equal(resetVectors[..4], session.ReadMemory(0xFC_0000, 4));
             Assert.Equal(2, session.ReadMemory(0xDF_F000, 2).Length);
@@ -87,6 +92,72 @@ public sealed class AmigaModuleTests
         {
             File.Delete(romPath);
         }
+    }
+
+    [Fact]
+    public void RuntimeControlsStartPauseResumeAndPowerOff()
+    {
+        string romPath = WriteTestKickstart();
+        try
+        {
+            StubLocalization localization = new();
+            using AmigaEmulatorSession session = new(localization, () => romPath);
+            using AmigaViewModel viewModel = new(session, new StubSettings(), localization);
+
+            Assert.True(viewModel.Start());
+            Assert.True(viewModel.IsRunning);
+            viewModel.StepSingleFrame();
+            Assert.True(session.TotalCycles > 0);
+
+            Assert.True(viewModel.Stop());
+            Assert.False(viewModel.IsRunning);
+            Assert.True(viewModel.IsPoweredOn);
+
+            Assert.True(viewModel.Start());
+            Assert.True(viewModel.IsRunning);
+            Assert.True(viewModel.PowerOff());
+            Assert.False(viewModel.IsRunning);
+            Assert.False(viewModel.IsPoweredOn);
+            Assert.True(viewModel.PowerOn());
+            Assert.True(viewModel.IsRunning);
+        }
+        finally
+        {
+            File.Delete(romPath);
+        }
+    }
+
+    [Fact]
+    public void DisplayOptionsExposeSharedScanlinesAndCrtColorControls()
+    {
+        StubLocalization localization = new();
+        using AmigaEmulatorSession session = new(localization, () => null);
+        using AmigaViewModel viewModel = new(session, new StubSettings(), localization);
+        IEmulatorDisplayOptions display = Assert.IsAssignableFrom<IEmulatorDisplayOptions>(viewModel);
+
+        display.ShowScanlines = true;
+        display.ScalingMode = MonitorScalingMode.Fit;
+        display.CrtStrength = 55;
+        display.ColorBleed = 30;
+        display.Saturation = 85;
+        display.CrtCurvature = 25;
+        display.CrtGlow = 15;
+
+        Assert.True(display.ShowScanlines);
+        Assert.Equal(MonitorScalingMode.Fit, display.ScalingMode);
+        Assert.Equal((55, 30, 85, 25, 15), (display.CrtStrength, display.ColorBleed, display.Saturation, display.CrtCurvature, display.CrtGlow));
+    }
+
+    private static string WriteTestKickstart()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"amiga-runtime-{Guid.NewGuid():N}.rom");
+        byte[] rom = new byte[256 * 1024];
+        byte[] vectors = [0x00, 0x07, 0xFF, 0xFC, 0x00, 0xFC, 0x00, 0x08];
+        vectors.CopyTo(rom, 0);
+        rom[8] = 0x4E; rom[9] = 0x71;
+        rom[10] = 0x60; rom[11] = 0xFE;
+        File.WriteAllBytes(path, rom);
+        return path;
     }
 
     [Fact]

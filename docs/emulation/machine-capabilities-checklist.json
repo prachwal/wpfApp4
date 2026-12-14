@@ -1106,12 +1106,12 @@
       ],
       "checklist": {
         "powerOnOff": "implemented",
-        "startStopPause": "partial",
+        "startStopPause": "implemented",
         "reset": "implemented",
         "speedModes": "implemented",
         "telemetryFpsAndCycles": "implemented",
         "profileOrRomSelector": "implemented",
-        "crtScanlinesAndAspect4x3": "partial",
+        "crtScanlinesAndAspect4x3": "implemented",
         "keyboardAndCommandBar": "implemented",
         "gamepadJoystickMapping": "implemented",
         "winMmAudioWithUserSettings": "implemented",
@@ -1122,9 +1122,9 @@
         "pngScreenshot": "implemented",
         "wavAudioRecording": "implemented",
         "monochromePhosphorFilter": "n/a",
-        "crtColorAdjustments": "partial",
+        "crtColorAdjustments": "implemented",
         "saveStatesF5F9": "implemented",
-        "cpuRamDebugger": "partial"
+        "cpuRamDebugger": "implemented"
       },
       "platformSpecificTodo": [
         "No local Kickstart ROM is distributed; without roms/amiga/kick13.rom or kick204.rom guest execution is disabled.",
