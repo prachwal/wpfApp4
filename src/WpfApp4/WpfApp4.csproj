@@ -87,6 +87,8 @@
       <_Plus4Deps Include="..\Modules\WpfApp4.Modules.Plus4\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_PetDeps Include="..\Modules\WpfApp4.Modules.Pet\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_ZxSpectrumDeps Include="..\Modules\WpfApp4.Modules.ZxSpectrum\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
+      <_Zx80Deps Include="..\Modules\WpfApp4.Modules.Zx80\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
+      <_Zx81Deps Include="..\Modules\WpfApp4.Modules.Zx81\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_MediaDeps Include="..\Modules\WpfApp4.Modules.Media\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_MusicDeps Include="..\Modules\WpfApp4.Modules.Music\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_TerminalDeps Include="..\Modules\WpfApp4.Modules.Terminal\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Terminal.dll" />
@@ -163,6 +165,12 @@
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_ZxSpectrumDeps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.ZxSpectrum\"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_Zx80Deps)"
+          DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Zx80\"
+          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(_Zx81Deps)"
+          DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Zx81\"
           SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(_MediaDeps)"
           DestinationFolder="$(OutDir)Modules\WpfApp4.Modules.Media\"
@@ -273,6 +281,14 @@
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
     <Copy SourceFiles="@(_ZxSpectrumDeps)"
           DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.ZxSpectrum\"
+          SkipUnchangedFiles="true"
+          Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
+    <Copy SourceFiles="@(_Zx80Deps)"
+          DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.Zx80\"
+          SkipUnchangedFiles="true"
+          Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
+    <Copy SourceFiles="@(_Zx81Deps)"
+          DestinationFolder="$(PublishDir)Modules\WpfApp4.Modules.Zx81\"
           SkipUnchangedFiles="true"
           Condition="'$(PublishDir)' != '' and Exists('$(PublishDir)')" />
     <Copy SourceFiles="@(_MediaDeps)"

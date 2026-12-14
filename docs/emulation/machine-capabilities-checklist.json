@@ -1268,6 +1268,84 @@
         "Kod zawiera testy jednostkowe i testy ROM. Jawnie pominięte próby, ograniczenia zgodności i odbiór etapu opisuje nes.md.",
         "Pierwszy pad obsługuje klawiaturę oraz fizyczny kontroler XInput z wybranego slotu; mapowanie NES można ustawić w profilu „NES / Famicom Controller”. MCP steruje oboma portami. Test runtime nie wykrył podłączonego urządzenia XInput."
       ]
+    },
+    {
+      "machineId": "zx80",
+      "displayName": "Sinclair ZX80",
+      "module": "WpfApp4.Modules.Zx80",
+      "cpu": "Zilog Z80 (3.25 MHz)",
+      "video": "ULA-less M1-fetch video (256x192 mono, 50 Hz): NOP injection from the 0x8000+ D-FILE mirror, glyph table at (I<<8)&0xFE00, rows from the ROM B register, scanline flush on HALT exit",
+      "audio": "none (the ZX80 has no speaker)",
+      "models": [
+        "zx80"
+      ],
+      "mediaFormats": [],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "partial",
+        "gamepadJoystickMapping": "n/a",
+        "winMmAudioWithUserSettings": "n/a",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "n/a",
+        "monochromePhosphorFilter": "implemented",
+        "crtColorAdjustments": "implemented",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "implemented"
+      },
+      "platformSpecificTodo": [
+        "Boot verification against the real ROM is skipped in CI until the user supplies roms/zx80/zx80.rom (4 KB, personal dump).",
+        "Keyboard: the 8x5 matrix works through the port; no ASCII->matrix TypeText mapping yet (the command bar cannot type).",
+        "No cassette transport, no 16K RAM pack, no sound."
+      ]
+    },
+    {
+      "machineId": "zx81",
+      "displayName": "Sinclair ZX81",
+      "module": "WpfApp4.Modules.Zx81",
+      "cpu": "Zilog Z80 (3.25 MHz)",
+      "video": "ULA-less two-tier video (256x192 mono, 50 Hz): NMI border tier (207 T/line) + content-tier INT from the R register 0xFF-0x80 wrap; NOP injection from the 0x8000+ D-FILE mirror, glyph table at (I<<8)&0xFE00, rows from the ROM B register",
+      "audio": "none (the ZX81 has no speaker)",
+      "models": [
+        "zx81"
+      ],
+      "mediaFormats": [],
+      "checklist": {
+        "powerOnOff": "implemented",
+        "startStopPause": "implemented",
+        "reset": "implemented",
+        "speedModes": "implemented",
+        "telemetryFpsAndCycles": "implemented",
+        "profileOrRomSelector": "implemented",
+        "crtScanlinesAndAspect4x3": "implemented",
+        "keyboardAndCommandBar": "partial",
+        "gamepadJoystickMapping": "n/a",
+        "winMmAudioWithUserSettings": "n/a",
+        "mcpIntegration": "implemented",
+        "localizationPlAndEn": "implemented",
+        "zeroWarningsAndUnitTests": "implemented",
+        "profilePersistence": "implemented",
+        "pngScreenshot": "implemented",
+        "wavAudioRecording": "n/a",
+        "monochromePhosphorFilter": "implemented",
+        "crtColorAdjustments": "implemented",
+        "saveStatesF5F9": "implemented",
+        "cpuRamDebugger": "implemented"
+      },
+      "platformSpecificTodo": [
+        "Boot verification against the real ROM runs locally (roms/zx81/zx81.rom, CLK-sourced) and passes; CI skips it without the file (personal dump, 8 KB).",
+        "Keyboard: the 8x5 matrix works through the port; no ASCII->matrix TypeText mapping yet (the command bar cannot type).",
+        "No cassette transport, no 16K RAM pack, no sound; tape-motor port behaviour (PC 0x0340-0x03C2) intentionally omitted in v1."
+      ]
     }
   ],
   "futureMachinesFromWpfApp": [

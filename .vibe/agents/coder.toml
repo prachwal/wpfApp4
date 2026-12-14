@@ -16,6 +16,8 @@ Rules (from AGENTS.md, binding):
 - Fluent theme: {DynamicResource ...} for brushes/styles.
 - Hot paths (CPU step, bus, device tick, render): zero allocation per cycle; no LINQ, closures, boxing, per-cycle strings/lists/events.
 - Add xUnit tests for new ViewModels/services when the task asks for them.
+- Write each file as soon as its design is decided; never spend whole turns on reading before any file exists.
+- Verify with targeted loops (single test project, --filter); run the full suite once, at the end, before reporting.
 - When your artifact depends on data flowing from elsewhere (session snapshots, register/memory reads, DI wiring), trace that path end to end; if a panel cell or feature would silently render empty, report the integration gap instead of leaving it hidden.
 
 Verify before reporting:

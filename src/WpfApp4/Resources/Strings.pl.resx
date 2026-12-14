@@ -1255,6 +1255,48 @@
   <data name="Nav_ZxSpectrum" xml:space="preserve">
     <value>ZX Spectrum</value>
   </data>
+  <data name="Nav_Zx80" xml:space="preserve">
+    <value>Sinclair ZX80</value>
+  </data>
+  <data name="Zx80_InfoHeader" xml:space="preserve">
+    <value>Sinclair ZX80</value>
+  </data>
+  <data name="Zx80_RomMissing" xml:space="preserve">
+    <value>Brak ROM-u: umieść zx80.rom (4 KB) w roms/zx80/, aby uruchomić maszynę.</value>
+  </data>
+  <data name="Zx80_RomReady" xml:space="preserve">
+    <value>ROM 4 KB załadowany; maszyna startuje do kursora K.</value>
+  </data>
+  <data name="Zx80_CpuLabel" xml:space="preserve">
+    <value>CPU</value>
+  </data>
+  <data name="Zx80_InputLabel" xml:space="preserve">
+    <value>Klawisze idzą do macierzy 8×5; klawisze liter klawiatury fizycznej obsługuje klawiatura ekranowa.</value>
+  </data>
+  <data name="Zx80_Limitations" xml:space="preserve">
+    <value>Maszyna 1 KB bez rozbudowy: obraz przez NOP-injection przy fetchu M1, brak dźwięku i magnetofonu.</value>
+  </data>
+  <data name="Nav_Zx81" xml:space="preserve">
+    <value>Sinclair ZX81</value>
+  </data>
+  <data name="Zx81_InfoHeader" xml:space="preserve">
+    <value>Sinclair ZX81</value>
+  </data>
+  <data name="Zx81_RomMissing" xml:space="preserve">
+    <value>Brak ROM-u: umieść zx81.rom (8 KB) w roms/zx81/, aby uruchomić maszynę.</value>
+  </data>
+  <data name="Zx81_RomReady" xml:space="preserve">
+    <value>ROM 8 KB załadowany; maszyna startuje do kursora K.</value>
+  </data>
+  <data name="Zx81_CpuLabel" xml:space="preserve">
+    <value>CPU</value>
+  </data>
+  <data name="Zx81_InputLabel" xml:space="preserve">
+    <value>Klawisze idą do macierzy 8×5; klawisze liter klawiatury fizycznej obsługuje klawiatura ekranowa.</value>
+  </data>
+  <data name="Zx81_Limitations" xml:space="preserve">
+    <value>Maszyna 1 KB bez rozbudowy: obraz dwupoziomowy (NMI dla ramki + INT z zawinięcia R dla wierszy), brak dźwięku i magnetofonu.</value>
+  </data>
   <data name="Nav_Kaypro" xml:space="preserve">
     <value>Kaypro II/4</value>
   </data>

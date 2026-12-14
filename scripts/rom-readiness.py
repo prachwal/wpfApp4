@@ -42,6 +42,8 @@ FIRMWARE = [
     ('sinclairql', 'sinclairql/ql_mg.rom', [48 * 1024], USER, 'MG ROM; personal dump. Local file currently holds Minerva 1.98'),
     ('x68000', 'x68000/iplrom.dat', [128 * 1024], USER, 'Sharp IPL ROM; personal dump'),
     ('x68000', 'x68000/cgrom.dat', [768 * 1024], USER, 'Sharp CGROM; personal dump'),
+    ('zx80', 'zx80/zx80.rom', [4096], USER, 'ZX80 4 KB ROM; personal dump (no free redistribution)'),
+    ('zx81', 'zx81/zx81.rom', [8192], USER, 'ZX81 8 KB ROM; personal dump (no free redistribution)'),
 ]
 
 # Machines that need a local cartridge image to boot at all.

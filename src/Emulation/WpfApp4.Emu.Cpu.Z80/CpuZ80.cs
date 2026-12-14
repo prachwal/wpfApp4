@@ -52,6 +52,23 @@ public sealed class CpuZ80 : IDebuggableCpu, IInterruptible, IMemoryBus, CycleEn
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void RaiseNmi() => _core.RequestNmi();
 
+    /// <summary>Direct B read for machine interrupt pumps: <see cref="Registers"/> rebuilds the
+    /// whole snapshot on every access, which is too costly per instruction (ZX81 row sampling).</summary>
+    public byte RegB => _core.State.B;
+
+    /// <summary>Direct R read (low 7 bits count M1 fetches, bit 7 sticks from the last LD R,A) —
+    /// the ZX81 ULA watches R on the refresh bus through its interrupt pump.</summary>
+    public byte RegR => _core.State.R;
+
+    /// <summary>IFF1 without the <see cref="GetRegister"/> overhead — for interrupt pumps that must
+    /// gate a request the way the core's own acceptance does.</summary>
+    public bool Iff1 => _core.State.IFF1;
+
+    /// <summary>True in the one-instruction window after EI, in which the core still rejects a
+    /// maskable interrupt (Z80Core tests EI != 0 at the next boundary). Pumps gate on this so their
+    /// bookkeeping only advances when the interrupt is really about to be serviced.</summary>
+    public bool InterruptBlockedByEiShadow => _core.State.EI != 0;
+
     /// <summary>Zgłaszane, gdy CPU przyjmuje maskowalne przerwanie (potwierdzenie dla układu, np. Gate Array).</summary>
     public event Action? InterruptAcknowledged { add => _core.MaskableInterruptAccepted += value; remove => _core.MaskableInterruptAccepted -= value; }
 

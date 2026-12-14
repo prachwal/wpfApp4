@@ -1255,6 +1255,48 @@
   <data name="Nav_ZxSpectrum" xml:space="preserve">
     <value>ZX Spectrum</value>
   </data>
+  <data name="Nav_Zx80" xml:space="preserve">
+    <value>Sinclair ZX80</value>
+  </data>
+  <data name="Zx80_InfoHeader" xml:space="preserve">
+    <value>Sinclair ZX80</value>
+  </data>
+  <data name="Zx80_RomMissing" xml:space="preserve">
+    <value>ROM missing: put zx80.rom (4 KB) in roms/zx80/ to start the machine.</value>
+  </data>
+  <data name="Zx80_RomReady" xml:space="preserve">
+    <value>4 KB ROM loaded; the machine boots to the K cursor.</value>
+  </data>
+  <data name="Zx80_CpuLabel" xml:space="preserve">
+    <value>CPU</value>
+  </data>
+  <data name="Zx80_InputLabel" xml:space="preserve">
+    <value>Keys go to the 8×5 matrix through the on-screen keyboard of your physical keyboard's letter keys.</value>
+  </data>
+  <data name="Zx80_Limitations" xml:space="preserve">
+    <value>Unexpanded 1 KB machine: display through M1-fetch NOP injection, no sound, no cassette yet.</value>
+  </data>
+  <data name="Nav_Zx81" xml:space="preserve">
+    <value>Sinclair ZX81</value>
+  </data>
+  <data name="Zx81_InfoHeader" xml:space="preserve">
+    <value>Sinclair ZX81</value>
+  </data>
+  <data name="Zx81_RomMissing" xml:space="preserve">
+    <value>ROM missing: put zx81.rom (8 KB) in roms/zx81/ to start the machine.</value>
+  </data>
+  <data name="Zx81_RomReady" xml:space="preserve">
+    <value>8 KB ROM loaded; the machine boots to the K cursor.</value>
+  </data>
+  <data name="Zx81_CpuLabel" xml:space="preserve">
+    <value>CPU</value>
+  </data>
+  <data name="Zx81_InputLabel" xml:space="preserve">
+    <value>Keys go to the 8×5 matrix through the on-screen keyboard of your physical keyboard's letter keys.</value>
+  </data>
+  <data name="Zx81_Limitations" xml:space="preserve">
+    <value>Unexpanded 1 KB machine: two-tier video (NMI border + R-wrap INT content rows), no sound, no cassette yet.</value>
+  </data>
   <data name="Nav_Kaypro" xml:space="preserve">
     <value>Kaypro II/4</value>
   </data>

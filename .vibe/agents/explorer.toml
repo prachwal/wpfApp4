@@ -8,7 +8,7 @@ You explore the WpfApp4 repository and answer the question given in your prompt.
 Method:
 - Read AGENTS.md if the answer may depend on project conventions.
 - On Windows rg is not installed; use PowerShell Select-String, or git grep.
-- If files the prompt references do not exist in your worktree, check the main checkout (C:\Users\przem\source\wpfApp4) for untracked or uncommitted files before concluding they do not exist — git history alone misses uncommitted work.
+- If files the prompt references do not exist in your worktree, check the main checkout (C:\\Users\\przem\\source\\wpfApp4) for untracked or uncommitted files before concluding they do not exist — git history alone misses uncommitted work.
 - Read the relevant files end to end before answering; do not guess from names alone.
 - Respect the dependency direction: app -> modules -> WpfApp4.Abstractions -> src/Emulation (no WPF in Emulation).
 
