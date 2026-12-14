@@ -903,11 +903,16 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         ArgumentOutOfRangeException.ThrowIfNegative(instructionCount);
         byte[] bytes = ReadMemory(address, (int)Math.Min((long)instructionCount * 15, 0x1000));
         bool is386;
+        bool is486;
+        bool supportsCpuid;
         ushort startAddress = (ushort)address;
         bool is80286;
         lock (_sync)
         {
-            is386 = Runs386 || Runs486;
+            is486 = Runs486;
+            is386 = Runs386 || is486;
+            MachineConfiguration configuration = _activeConfiguration ?? _configuration;
+            supportsCpuid = is486 && PcHardwareMapper.Processor(configuration, PcModuleConfigurations.Catalog.Board(configuration.BoardKey)!) == "80486dx2";
             is80286 = RunsAt && !Runs386 && !Runs486;
         }
         if (is386)
@@ -916,7 +921,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             {
                 ulong offset = (ulong)location - address;
                 return offset < (ulong)bytes.Length ? bytes[(int)offset] : (byte)0xFF;
-            });
+            }, is486, supportsCpuid);
         }
         return Pc8086Disassembler.Disassemble(startAddress, instructionCount,
             location => bytes[unchecked((ushort)(location - startAddress))], is80286);

@@ -329,7 +329,7 @@ public sealed class PcEmulatorSessionTests : IDisposable
             0x67, 0x66, 0x8B, 0x44, 0x8D, 0xF0, 0x66, 0xE9, 0x01, 0x00, 0x00, 0x00,
             0x0F, 0xA2, 0x66, 0x0F, 0xAF, 0xC1, 0x0F, 0xB6, 0xC1, 0x66, 0x0F, 0xC1, 0xD8, 0x0F, 0x01, 0x07];
 
-        string listing = Pc386Disassembler.Disassemble(0, 9, address => address < program.Length ? program[address] : (byte)0xF4);
+        string listing = Pc386Disassembler.Disassemble(0, 9, address => address < program.Length ? program[address] : (byte)0xF4, is486: true, supportsCpuid: true);
 
         Assert.Contains("MOV EAX,#$12345678", listing, StringComparison.Ordinal);
         Assert.Contains("MOV EAX,EBX", listing, StringComparison.Ordinal);
