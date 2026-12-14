@@ -3,6 +3,7 @@ using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
+using WpfApp4.Configuration;
 using WpfApp4.Emu.Machines.Trs80;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Devices.Printers;
@@ -22,6 +23,7 @@ public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorEx
 
     private readonly Trs80EmulatorSession _session;
     private readonly IUserSettingsService _settings;
+    private readonly WinMmPcmPlayer _audioPlayer;
     private readonly PrintoutPreviewViewModel _printout;
     private string? _tapePath;
     private readonly string?[] _diskPaths = new string?[Trs80ExpansionInterface.DriveCount];
@@ -41,10 +43,12 @@ public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorEx
     {
         _session = session;
         _settings = userSettingsService;
+        _audioPlayer = new WinMmPcmPlayer(_session.ReadAudioSamples, _session.AudioSampleRate, "TRS-80-Audio");
         _printout = new PrintoutPreviewViewModel(this, localizationService, printoutFullScreenService);
         PrinterPanel = new PrinterPanelViewModel(this, localizationService, PrinterExpansionChoices,
             SetPrinterPanelSelection, "Trs80Printer", "Trs80", titleKey: "Emulator_PrinterCentronicsTitle");
         _session.PrinterChanged += OnSessionPrinterChanged;
+        _settings.SettingsChanged += OnUserSettingsChanged;
         DriveSlots = [.. Enumerable.Range(0, Trs80ExpansionInterface.DriveCount).Select(number => new Trs80DriveSlot(this, number))];
         RestoreHardware(session, userSettingsService.Current.MachineProfiles);
         if (userSettingsService.Current.MachineProfiles.TryGetValue(RamSettingKey, out string? saved)
@@ -59,6 +63,13 @@ public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorEx
         }
 
         OnMachineTick();
+        SyncAudioFromSettings(_settings.Current);
+    }
+
+    public override void OnNavigatedTo()
+    {
+        SyncAudioFromSettings(_settings.Current);
+        base.OnNavigatedTo();
     }
 
     public override string StateFileExtension => ".trsstate";
@@ -454,6 +465,29 @@ public sealed partial class Trs80ViewModel : RasterMachineViewModel, IEmulatorEx
         }
 
         base.Dispose(disposing);
+    }
+
+    protected override void StartAudio() => _audioPlayer.Start();
+
+    protected override void StopAudio() => _audioPlayer.Stop();
+
+    protected override void SetAudioPaused(bool paused) => _audioPlayer.SetPaused(paused);
+
+    protected override void OnDisposing()
+    {
+        _session.SetAudioEnabled(false);
+        _audioPlayer.Dispose();
+        _settings.SettingsChanged -= OnUserSettingsChanged;
+        base.OnDisposing();
+    }
+
+    private void OnUserSettingsChanged(object? sender, UserSettings settings) => SyncAudioFromSettings(settings);
+
+    private void SyncAudioFromSettings(UserSettings settings)
+    {
+        _audioPlayer.UpdateSettings(settings.AudioDeviceId, settings.AudioVolumePercent, settings.AudioMuted,
+            settings.AudioOutputChannelMode, settings.AudioOutputSampleRate, settings.AudioOutputBufferMs);
+        _session.SetAudioEnabled(!settings.AudioMuted && settings.AudioVolumePercent > 0);
     }
 
     private static bool IsFileFailure(Exception ex) =>

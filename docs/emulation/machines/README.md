@@ -44,7 +44,7 @@ Poniższe maszyny mają pozycje częściowe lub brakujące we wspólnym standard
 | Emulator | Częściowe | Brak | Karta |
 |---|---:|---:|---|
 | ZX Spectrum | 1 | 0 | [Karta](./zxspectrum.md) |
-| TRS-80 Model I | 0 | 1 | [Karta](./trs80.md) |
+| TRS-80 Model I | 0 | 0 | [Karta](./trs80.md) |
 | Commodore VIC-20 | 0 | 1 | [Karta](./vic20.md) |
 | Commodore Plus/4, C16, C116 | 0 | 1 | [Karta](./plus4.md) |
 | Commodore PET | 0 | 1 | [Karta](./pet.md) |
@@ -87,7 +87,7 @@ To skrót najistotniejszych luk z kart źródłowych; pozostałe wyjątki i ogra
 | [Game Boy](./gameboy.md) | Częściowe timing CPU/PPU; brak obsługi CGB. |
 | [ZX Spectrum](./zxspectrum.md) | Niepełne profile i nośniki; niezweryfikowane Microdrive dla +2, TR-DOS tylko do odczytu, ograniczenia Timex. |
 | [CP/M](./cpm.md) | CCP/BDOS działa po stronie hosta; brak pełnego bootu z obrazu i części wywołań BDOS. |
-| [TRS-80 Model I](./trs80.md) | Ograniczenia napędów, rozszerzeń i save state; Level II 1.4 nieobsługiwane. |
+| [TRS-80 Model I](./trs80.md) | Audio portu `$FF` jest przybliżone; ograniczenia napędów, rozszerzeń i save state; Level II 1.4 nieobsługiwane. |
 | [Commodore PET](./pet.md) | IEEE-488 jest HLE, a część formatów/nośników tylko do odczytu. |
 | [VIC-20 i Plus/4](./vic20.md) | Brak dokładnej emulacji 1541/Exact; napęd działa przez HLE. |
 

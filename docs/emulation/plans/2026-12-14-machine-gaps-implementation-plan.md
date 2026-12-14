@@ -58,6 +58,7 @@ Ten dokument ustala priorytety przekrojowe; szczegółowy plan maszyny pozostaje
 - **2026-12-14 — MSX, lokalizacja tytułu debuggera:** tytuł korzysta ze wspólnego formatu Z80 EN/PL i odświeża się po zmianie języka; test modułu sprawdza oba kierunki przełączenia. Usunięto wyłącznie zamkniętą uwagę z checklisty; uwagi o drukarce i BIOS-ach pozostają otwarte.
 - **2026-12-14 — Kaypro, lokalizacja tytułu debuggera:** tytuł korzysta ze wspólnego formatu Z80 EN/PL i odświeża się po zmianie języka; test modułu sprawdza oba kierunki przełączenia. Usunięto wyłącznie zamkniętą uwagę; uwagi o RS-232 i drukarce pozostają otwarte.
 - **2026-12-14 — Atari 800, lokalizacja:** tytuł debuggera MOS 6502 i status resetu korzystają z zasobów EN/PL; test modułu sprawdza przełączanie języka i komunikat resetu. Pozostałe braki nośników, FujiNet i drukarki pozostają otwarte.
+- **2026-12-14 — TRS-80 Model I, audio aplikacji:** wyjście portu `$FF` generuje przybliżone mono PCM i trafia do WinMM z ustawieniami użytkownika. Testy: maszyna 81/81, moduł 27/27; pomiar Release best-of-five pokazuje 8,309→8,358 ms przy wyłączonym audio oraz 13,503 ms z audio, bez alokacji na wątku emulacji. Fizyczny odsłuch WinMM pozostaje niezweryfikowany; WAV nie dotyczy.
 
 ## Powiązane materiały
 

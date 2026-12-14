@@ -98,6 +98,14 @@ public sealed partial class Trs80EmulatorSession : IRasterMachineSession, IDispo
 
     public int ClockHz => Trs80Machine.ClockHz;
 
+    public int AudioSampleRate => _cassette.SampleRate;
+
+    public bool HasAudioStream => _cassette.HasAudioStream;
+
+    public void SetAudioEnabled(bool enabled) => _cassette.SetAudioEnabled(enabled);
+
+    public int ReadAudioSamples(Span<short> destination) => _cassette.ReadSamples(destination);
+
     public string CpuArchitecture => "Zilog Z80";
 
     public long TotalCycles { get; private set; }

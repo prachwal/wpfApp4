@@ -10,7 +10,7 @@
 |---|---|
 | CPU | Zilog Z80 (1.7734 MHz) |
 | Wideo | Tekst 64x16 / 32x16, grafika blokowa 2x3 |
-| Audio | brak (dźwięk przez wyjście kasety nieprzeniesiony) |
+| Audio | przybliżony PCM mono 44,1 kHz z wyjścia kasety portu `$FF`, przez WinMM i ustawienia wyjścia audio |
 | Modele / profile | trs80-level2, trs80-demo |
 | Formaty nośników | .wav, .dsk, .dmk |
 
@@ -24,7 +24,7 @@ Level II 1.2/1.3 oraz NEWDOS/80 są zweryfikowane; Level II 1.4 nie jest obsług
 
 - [x] CPU: Zilog Z80 (1.7734 MHz)
 - [x] Wideo: Tekst 64x16 / 32x16, grafika blokowa 2x3
-- [x] Audio: brak (dźwięk przez wyjście kasety nieprzeniesiony)
+- [x] Audio: port `$FF` generuje przybliżone poziomy PCM; wyjście WinMM respektuje urządzenie, głośność i wyciszenie z ustawień
 - [x] Modele/profile wymienione w inwentarzu: trs80-level2, trs80-demo
 - [x] Nośniki wymienione w inwentarzu: .wav, .dsk, .dmk
 
@@ -34,7 +34,7 @@ Zaznaczenie potwierdza, że element został ujęty w modelu projektu. Nie potwie
 
 Poniższe wpisy pochodzą z inwentarza platformy. Obejmują braki, wyjątki oraz opis już działających funkcji z ich ograniczeniami.
 
-- Brak dźwięku z wyjścia kasety (port $FF), używanego przez gry.
+- Poziomy PCM portu `$FF` odwzorowują istniejące wartości zapisu kasetowego (`$C0`, `$40`, `$80`) jako przybliżoną amplitudę, nie pomiar sprzętowy; gra może emitować dźwięk bez włożonej kasety. Nagrywanie WAV z wyjścia dźwięku pozostaje poza zakresem.
 - Sprawdzone ROM-y Level II 1.3 i 1.2; wariant 1.4 wymaga przeróbki na małe litery (8-bitowa pamięć wideo) i nie jest obsługiwany.
 - Dyski: stacje 0-3 w Expansion Interface (interfejs i każdą stację można dodać lub usunąć, co restartuje maszynę; bez interfejsu brak stacji, zegara 40 Hz i najwyżej 16 KB RAM), tylko jednostronne, JV1 35/40/80 ścieżek i DMK tylko do odczytu; sprawdzony NEWDOS/80 w stacji 0 i 1 (DMK i TRSDOS bez prawdziwych obrazów); testowy obraz NEWDOS/80 ma opcję systemową AN=1, więc samo DIR czyta stację 1; MCP podaje jako MountedDiskPath tylko stację 0, pozostałe widać w nazwach rozszerzeń; stan kontrolera dysku, stacji i dysków nie trafia do save state.
 - Brak kaset .cas, opcji zegara 2x i generatora bez zestawu małych liter.
@@ -55,7 +55,7 @@ To kryteria interfejsu i integracji; nie są miarą zgodności sprzętowej.
 - [x] Skanlines i proporcje obrazu — gotowe
 - [x] Klawiatura i pasek poleceń — gotowe
 - [x] Gamepad/joystick — nie dotyczy
-- [ ] Audio WinMM i ustawienia — brak
+- [x] Audio WinMM i ustawienia — urządzenie, głośność i wyciszenie są pobierane z `UserSettings`
 - [x] Integracja MCP — gotowe
 - [x] Lokalizacja PL/EN — gotowe
 - [x] Build bez ostrzeżeń i testy — gotowe
