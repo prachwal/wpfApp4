@@ -3,6 +3,12 @@ using WpfApp4.Emu.Abstractions;
 
 namespace WpfApp4.Emu.Machines.Pc;
 
+public sealed record EgaAdapterState(
+    byte[] Sequencer, byte[] GraphicsController, byte[] AttributeController, byte[] Crtc,
+    byte[][] Planes, byte[] Latches, byte[] TextCells, ushort[] TextAttributes,
+    long Clock, byte SequencerIndex, byte GraphicsIndex, byte AttributeIndex, byte CrtcIndex,
+    byte MiscellaneousOutput, bool AttributeDataPhase, bool VideoEnabled);
+
 /// <summary>Rejestry I/O adaptera IBM EGA. Pamięć i dekodowanie obrazu obsługuje osobna warstwa.</summary>
 [SuppressMessage("Design", "CA1051", Justification = "Pola pamięci karty na gorącej ścieżce renderowania.")]
 // perf-todo: T12.02 kopia z wpf-app; ReadMemory/WriteMemory działają per bajt tylko przy zainstalowanej karcie EGA (poza nią koszt to jedno porównanie w PcBus). Brak pomiaru przed/po; cel: benchmark jak PcBusPerformance.
@@ -40,6 +46,47 @@ public class EgaAdapter : IPcGraphicsDisplay, IPortMapped
     }
 
     public virtual string Name => "IBM EGA registers";
+
+    public EgaAdapterState CaptureState() => new(
+        (byte[])_sequencer.Clone(), (byte[])_graphicsController.Clone(), (byte[])_attributeController.Clone(), (byte[])_crtc.Clone(),
+        _planes.Select(static plane => (byte[])plane.Clone()).ToArray(), (byte[])_latches.Clone(),
+        (byte[])_textCells.Clone(), (ushort[])_textAttributes.Clone(), _clock, _sequencerIndex, _graphicsIndex,
+        _attributeIndex, _crtcIndex, _miscellaneousOutput, _attributeDataPhase, _videoEnabled);
+
+    public static void ValidateState(EgaAdapterState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.Sequencer is null || state.GraphicsController is null || state.AttributeController is null || state.Crtc is null
+            || state.Planes is null || state.Planes.Any(static plane => plane is null || plane.Length != PlaneSize) || state.Latches is null
+            || state.TextCells is null || state.TextAttributes is null
+            || state.Sequencer.Length != 5 || state.GraphicsController.Length != 9 || state.AttributeController.Length != 0x15 || state.Crtc.Length != 0x19
+            || state.Planes.Length != 4 || state.Latches.Length != 4 || state.TextCells.Length != Columns * Rows || state.TextAttributes.Length != Columns * Rows
+            || state.Clock < 0 || state.SequencerIndex > 7 || state.GraphicsIndex > 0x0F || state.AttributeIndex > 0x1F || state.CrtcIndex > 0x1F)
+            throw new InvalidDataException("Stan EGA ma nieprawidłowy rozmiar lub rejestry.");
+    }
+
+    public void RestoreState(EgaAdapterState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ValidateState(state);
+        state.Sequencer.CopyTo(_sequencer, 0);
+        state.GraphicsController.CopyTo(_graphicsController, 0);
+        state.AttributeController.CopyTo(_attributeController, 0);
+        state.Crtc.CopyTo(_crtc, 0);
+        for (var i = 0; i < _planes.Length; i++) state.Planes[i].CopyTo(_planes[i], 0);
+        state.Latches.CopyTo(_latches, 0);
+        state.TextCells.CopyTo(_textCells, 0);
+        state.TextAttributes.CopyTo(_textAttributes, 0);
+        _clock = state.Clock;
+        _sequencerIndex = state.SequencerIndex;
+        _graphicsIndex = state.GraphicsIndex;
+        _attributeIndex = state.AttributeIndex;
+        _crtcIndex = state.CrtcIndex;
+        _miscellaneousOutput = state.MiscellaneousOutput;
+        _attributeDataPhase = state.AttributeDataPhase;
+        _videoEnabled = state.VideoEnabled;
+        _frameVersion++;
+    }
 
     /// <summary>Rejestry atrybutów/sequencera/grafiki (3C0h–3CFh), CRTC (3D4h/3D5h) i status (3DAh).</summary>
     IReadOnlyList<PortRange> IPortMapped.Ports => [new(0x3C0, 0x3CF), new(0x3D4, 0x3D5), new(0x3DA, 0x3DA)];

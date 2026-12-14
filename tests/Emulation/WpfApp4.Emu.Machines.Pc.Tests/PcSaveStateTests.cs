@@ -89,14 +89,47 @@ public sealed class PcSaveStateTests
     }
 
     [Fact]
-    public void Capture_WithEgaCard_ShouldBeRefused()
+    public void RoundTrip_WithXtEga_ShouldRestorePlanarMemoryRegistersAndTiming()
     {
         var built = Build(new PcHardware(EgaAdapter: true));
         var bus = (PcBus)built.Machine.Bus;
+        bus.Out(0x3C4, 2);
+        bus.Out(0x3C5, 0x0F);
+        bus.Out(0x3CE, 6);
+        bus.Out(0x3CF, 0x05); // graphics mode, A0000h 64 KiB window
+        bus.Out(0x3CE, 8);
+        bus.Out(0x3CF, 0xFF);
+        bus.Out(0x3C0, 0x12);
+        bus.Out(0x3C0, 0x2D);
+        bus.Write(EgaAdapter.ApertureStart + 123, 0xA5);
+        bus.Advance(12_345);
 
-        bus.SaveStateSupported.Should().BeFalse();
-        var act = () => PcSaveState.Capture(Profile, 0, built);
-        act.Should().Throw<NotSupportedException>();
+        bus.SaveStateSupported.Should().BeTrue();
+        var saved = PcSaveState.Capture(Profile, 12_345, built).Serialize();
+        bus.Write(EgaAdapter.ApertureStart + 123, 0x00);
+        bus.Out(0x3C5, 0x00);
+
+        var fresh = Build(new PcHardware(EgaAdapter: true));
+        PcSaveState.Deserialize(saved).RestoreTo(fresh);
+        PcSaveState.Capture(Profile, 12_345, fresh).Serialize().Should().Equal(saved);
+        var restored = (PcBus)fresh.Machine.Bus;
+        restored.Read(EgaAdapter.ApertureStart + 123).Should().Be(0xA5);
+        restored.Out(0x3C4, 2);
+        restored.In(0x3C5).Should().Be(0x0F);
+        restored.Out(0x3CE, 6);
+        restored.In(0x3CF).Should().Be(0x05);
+        var noEga = Build();
+        var mismatched = () => PcSaveState.Deserialize(saved).RestoreTo(noEga);
+        mismatched.Should().Throw<InvalidDataException>();
+    }
+
+    [Fact]
+    public void SaveState_WithAtEgaOrVga_ShouldRemainUnsupported()
+    {
+        Build(new PcHardware(EgaAdapter: true, AtCompatibleFdc: true)).Devices["bus"]
+            .Should().BeOfType<PcBus>().Which.SaveStateSupported.Should().BeFalse();
+        Build(new PcHardware(EgaAdapter: true, VgaAdapter: true)).Devices["bus"]
+            .Should().BeOfType<PcBus>().Which.SaveStateSupported.Should().BeFalse();
     }
 
     [Fact]

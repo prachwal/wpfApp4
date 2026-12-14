@@ -32,4 +32,5 @@ public sealed record PcBusState(
     PcGamePortState? GamePort = null,
     McgaAdapterState? Mcga = null,
     long PcClockRemainder = 0,
-    long CpuClockHz = 0);
+    long CpuClockHz = 0,
+    EgaAdapterState? Ega = null);
