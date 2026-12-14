@@ -3358,7 +3358,7 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Amiga_ErrorNotState" xml:space="preserve"><value>Not an Amiga save state.</value></data>
   <data name="Amiga_ErrorStateTooLarge" xml:space="preserve"><value>The Amiga save state is too large.</value></data>
   <data name="Nav_X68000" xml:space="preserve"><value>Sharp X68000</value></data>
-  <data name="X68000_InputUnavailable" xml:space="preserve"><value>Keyboard and joystick input are not implemented.</value></data>
+  <data name="X68000_InputLabel" xml:space="preserve"><value>ASCII text through emulated HLE keyboard</value></data>
   <data name="X68000_FirmwareHeader" xml:space="preserve"><value>Local system ROMs</value></data>
   <data name="X68000_IplReady" xml:space="preserve"><value>IPL ROM loaded. CPU execution is available.</value></data>
   <data name="X68000_IplMissing" xml:space="preserve"><value>Valid 128 KiB IPL ROM not found in roms/x68000/iplrom.dat. CPU execution is disabled.</value></data>

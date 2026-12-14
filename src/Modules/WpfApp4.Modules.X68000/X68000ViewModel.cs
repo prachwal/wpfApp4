@@ -31,7 +31,7 @@ public sealed partial class X68000ViewModel : RasterMachineViewModel, IEmulatorS
         Serial = new SerialPortViewModel(serialLink, localization, () => true);
     }
     public override string StateFileExtension => ".x68kstate";
-    public override string InputLabel => Loc.GetString("X68000_InputUnavailable");
+    public override string InputLabel => Loc.GetString("X68000_InputLabel");
     public override string DebuggerButtonText => Loc.GetString("Debugger_Debug68000");
     public string FirmwareStatus => Loc.GetString(_session.HasIplRom ? "X68000_IplReady" : _session.InvalidIplRom ? "X68000_IplInvalid" : "X68000_IplMissing");
     public string CharacterRomStatus => Loc.GetString(_session.HasCgRom ? "X68000_CgRomReady" : _session.InvalidCgRom ? "X68000_CgRomInvalid" : "X68000_CgRomMissing");

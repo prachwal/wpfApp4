@@ -94,6 +94,12 @@ public sealed class X68000ModuleTests
 
             Assert.True(viewModel.Start());
             Assert.True(viewModel.IsRunning);
+            Assert.Equal("X68000_InputLabel", viewModel.InputLabel);
+            viewModel.CommandInputText = "A1";
+            viewModel.SendCommandTextCommand.Execute(null);
+            Assert.Empty(viewModel.CommandInputText);
+            Assert.Equal([0x70, 0x1E, 0x9E, 0xF0, 0x02, 0x82, 0x1D, 0x9D], session.Machine.Bus.Capture().KeyboardBytes);
+            Assert.False(viewModel.SendText("€"));
             viewModel.StepSingleFrame();
             Assert.True(session.TotalCycles > 0);
 
