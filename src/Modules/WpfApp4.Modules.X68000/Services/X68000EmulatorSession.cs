@@ -53,6 +53,7 @@ public sealed class X68000EmulatorSession : IRasterMachineSession, IEmulatorJoys
     public string SelectedProfileId => _profile.Id;
     public SerialSocket SerialSocket { get; } = new();
     public IReadOnlyList<int> JoystickPorts { get; } = [1, 2];
+    internal Func<GamepadButtons>? HostGamepad { get; set; }
     public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire)
     {
         if (port is not (1 or 2)) return false;
@@ -72,6 +73,13 @@ public sealed class X68000EmulatorSession : IRasterMachineSession, IEmulatorJoys
             ServeSerialUnsafe();
             if (!_hasIplRom) return false;
             BreakpointHit = false;
+            GamepadButtons gamepadButtons = HostGamepad?.Invoke() ?? GamepadButtons.None;
+            _machine.Bus.SetJoystick(0,
+                (gamepadButtons & GamepadButtons.DPadUp) != 0,
+                (gamepadButtons & GamepadButtons.DPadDown) != 0,
+                (gamepadButtons & GamepadButtons.DPadLeft) != 0,
+                (gamepadButtons & GamepadButtons.DPadRight) != 0,
+                (gamepadButtons & GamepadButtons.A) != 0);
             if (_breakpoints.Count == 0) _totalCycles += _machine.AdvanceFrame();
             else
             {

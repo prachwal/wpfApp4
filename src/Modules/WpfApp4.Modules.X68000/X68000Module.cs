@@ -1,5 +1,3 @@
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Modules.X68000.Services;
 using WpfApp4.Services;
 
@@ -21,20 +19,9 @@ public sealed class X68000Module : MachineModuleBase
                 BadgeCaptionSize: 12,
                 BadgeOverride: "pack://application:,,,/WpfApp4.Modules.X68000;component/Resources/X68000Badge.xaml"),
             typeof(X68000EmulatorSession), typeof(X68000ViewModel),
-            typeof(IEmulatorRuntimeController))
+            typeof(IEmulatorRuntimeController), typeof(IEmulatorJoystickController))
     {
     }
 
     public override string Name => "Sharp X68000";
-
-
-    public override void RegisterServices(IServiceCollection services, IConfiguration configuration)
-    {
-        ArgumentNullException.ThrowIfNull(services);
-        ArgumentNullException.ThrowIfNull(configuration);
-
-        // One per machine on the start page; see MachineInstances.
-        base.RegisterServices(services, configuration);
-        services.AddScoped<IEmulatorJoystickController>(sp => sp.GetRequiredService<X68000EmulatorSession>());
-    }
 }

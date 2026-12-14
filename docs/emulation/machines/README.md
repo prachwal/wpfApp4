@@ -49,7 +49,7 @@ Poniższe maszyny mają pozycje częściowe lub brakujące we wspólnym standard
 | Sega Mega Drive / Genesis | 1 | 0 | [Karta](./megadrive.md) |
 | Apple Lisa | 6 | 0 | [Karta](./applelisa.md) |
 | Commodore Amiga 500 | 4 | 0 | [Karta](./amiga.md) |
-| Sharp X68000 | 7 | 2 | [Karta](./x68000.md) |
+| Sharp X68000 | 6 | 2 | [Karta](./x68000.md) |
 
 ## Znane warunki i luki bootowania
 

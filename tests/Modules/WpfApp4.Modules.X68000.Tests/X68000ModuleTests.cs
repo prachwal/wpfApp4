@@ -30,9 +30,11 @@ public sealed class X68000ModuleTests
         IEmulatorJoystickController joysticks = scope.ServiceProvider.GetRequiredService<IEmulatorJoystickController>();
 
         Assert.Same(viewModel, controller);
+        Assert.Same(viewModel, joysticks);
         Assert.Equal([1, 2], joysticks.JoystickPorts);
         Assert.True(joysticks.SetJoystick(2, true, false, false, true, true));
         Assert.False(joysticks.SetJoystick(3, false, false, false, false, false));
+        Assert.Equal((byte)0xD6, session.Machine.Bus.Capture().Joysticks![1]);
         Assert.Equal("x68000", controller.MachineId);
         Assert.False(session.HasIplRom);
         Assert.False(session.HasCgRom);
@@ -45,6 +47,37 @@ public sealed class X68000ModuleTests
         byte[] save = session.SaveState();
         session.Reset(); session.LoadState(save);
         Assert.Equal("x68000-cz600c-10mhz-1m", session.SelectedProfileId);
+    }
+
+    [Fact]
+    public void HostGamepadMapsConfiguredBindingsToJoystickAndClearsOnDisconnect()
+    {
+        StubLocalization localization = new();
+        StubSettings settings = new();
+        settings.Current.ControllerTargetMappings["joystick-1btn"] = new(StringComparer.Ordinal)
+        {
+            ["Up"] = "B",
+            ["Right"] = "DPadRight",
+            ["Fire"] = "X"
+        };
+        StubGamepad gamepad = new(new GamepadState(true, 0,
+            GamepadButtons.B | GamepadButtons.DPadRight | GamepadButtons.X,
+            0, 0, 0, 0, 0, 0));
+        string iplPath = WriteFixture(new byte[128 * 1024]);
+        try
+        {
+            using X68000EmulatorSession session = new(localization, file => file == "iplrom.dat" ? iplPath : null);
+            using X68000ViewModel viewModel = new(session, settings, localization, gamepadInputService: gamepad);
+
+            _ = session.StepFrame();
+            Assert.True(session.TotalCycles > 0);
+            Assert.Equal((byte)0xD6, session.Machine.Bus.Capture().Joysticks![0]);
+
+            gamepad.State = new GamepadState(false, 0, GamepadButtons.None, 0, 0, 0, 0, 0, 0);
+            _ = session.StepFrame();
+            Assert.Equal((byte)0xFF, session.Machine.Bus.Capture().Joysticks![0]);
+        }
+        finally { File.Delete(iplPath); }
     }
 
     [Fact]
@@ -142,6 +175,14 @@ public sealed class X68000ModuleTests
         public bool Send(string text) => false;
         public void QueueInput(byte value) => _input.Enqueue(value);
         public void Dispose() { }
+    }
+
+    private sealed class StubGamepad(GamepadState state) : IGamepadInputService
+    {
+        public GamepadState State { get; set; } = state;
+        public GamepadState GetState(int slotIndex, double deadzone = 0.12) => State;
+        public IReadOnlyList<int> GetConnectedSlots() => State.IsConnected ? [State.SlotIndex] : [];
+        public bool SetVibration(int slotIndex, double leftMotor, double rightMotor) => false;
     }
 
     private static string WriteFixture(byte[] data)
