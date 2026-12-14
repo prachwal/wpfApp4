@@ -57,6 +57,7 @@ Ten dokument ustala priorytety przekrojowe; szczegółowy plan maszyny pozostaje
 - **2026-12-14 — NES, bramka jakości aplikacji:** projekty urządzeń, maszyny i modułu zbudowały się bez ostrzeżeń; odpowiadające testy zakończyły się odpowiednio 267/0/0, 68/139/0 i 9/0/0 (zaliczone/pominięte/niezaliczone). Pominięte testy zależne od zewnętrznych ROM-ów pozostały jawnie pominięte. Status `zeroWarningsAndUnitTests` w checkliście zmieniono na `implemented`; nie zmienia to otwartych braków zgodności sprzętowej opisanych w [karcie NES](../machines/nes.md).
 - **2026-12-14 — MSX, lokalizacja tytułu debuggera:** tytuł korzysta ze wspólnego formatu Z80 EN/PL i odświeża się po zmianie języka; test modułu sprawdza oba kierunki przełączenia. Usunięto wyłącznie zamkniętą uwagę z checklisty; uwagi o drukarce i BIOS-ach pozostają otwarte.
 - **2026-12-14 — Kaypro, lokalizacja tytułu debuggera:** tytuł korzysta ze wspólnego formatu Z80 EN/PL i odświeża się po zmianie języka; test modułu sprawdza oba kierunki przełączenia. Usunięto wyłącznie zamkniętą uwagę; uwagi o RS-232 i drukarce pozostają otwarte.
+- **2026-12-14 — Atari 800, lokalizacja:** tytuł debuggera MOS 6502 i status resetu korzystają z zasobów EN/PL; test modułu sprawdza przełączanie języka i komunikat resetu. Pozostałe braki nośników, FujiNet i drukarki pozostają otwarte.
 
 ## Powiązane materiały
 

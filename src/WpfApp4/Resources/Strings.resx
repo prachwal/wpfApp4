@@ -1556,6 +1556,9 @@
   <data name="Debugger_Z80TitleFormat" xml:space="preserve">
     <value>{0} · Z80 Monitor</value>
   </data>
+  <data name="Debugger_6502TitleFormat" xml:space="preserve">
+    <value>{0} · MOS 6502 Monitor</value>
+  </data>
   <data name="Debugger_Debug6502" xml:space="preserve">
     <value>Debug 6502</value>
   </data>
@@ -1597,6 +1600,9 @@
   </data>
   <data name="Atari800_ConsoleKeysHeader" xml:space="preserve">
     <value>Console Keys (GTIA)</value>
+  </data>
+  <data name="Atari800_SystemResetStatus" xml:space="preserve">
+    <value>System reset</value>
   </data>
   <data name="Atari800_DiskDriveHeader" xml:space="preserve">
     <value>Atari 810 SIO Drive D1: (.atr)</value>

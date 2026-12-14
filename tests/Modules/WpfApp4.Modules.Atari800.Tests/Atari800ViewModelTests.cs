@@ -25,11 +25,21 @@ public sealed class Atari800ViewModelTests
         public CultureInfo CurrentCulture { get; private set; } = CultureInfo.GetCultureInfo("en-US");
         public string this[string key] => key;
         public event PropertyChangedEventHandler? PropertyChanged { add { } remove { } }
-        public event EventHandler<CultureInfo>? LanguageChanged { add { } remove { } }
-        public string GetString(string key) => key;
-        public string Format(string key, params object[] args) => $"{key}:{string.Join(",", args)}";
+        public event EventHandler<CultureInfo>? LanguageChanged;
+        public string GetString(string key) => key == "Atari800_SystemResetStatus"
+            ? CurrentCulture.TwoLetterISOLanguageName == "pl" ? "Reset systemu" : "System reset"
+            : key;
+        public string Format(string key, params object[] args) => key == "Debugger_6502TitleFormat"
+            ? CurrentCulture.TwoLetterISOLanguageName == "pl"
+                ? $"{args[0]} · monitor MOS 6502"
+                : $"{args[0]} · MOS 6502 Monitor"
+            : $"{key}:{string.Join(",", args)}";
         public string GetThemeDisplayName(AppTheme theme) => theme.ToString();
-        public void SetLanguage(string cultureName) => CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
+        public void SetLanguage(string cultureName)
+        {
+            CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
+            LanguageChanged?.Invoke(this, CurrentCulture);
+        }
     }
 
     private sealed class StubUserSettingsService : IUserSettingsService
@@ -252,6 +262,11 @@ public sealed class Atari800ViewModelTests
         StubUserSettingsService settings = new();
         StubLocalizationService loc = new();
         using Atari800ViewModel vm = new(session, settings, loc);
+        Assert.Equal("Atari 800 · MOS 6502 Monitor", vm.Debugger.Title);
+        loc.SetLanguage("pl-PL");
+        Assert.Equal("Atari 800 · monitor MOS 6502", vm.Debugger.Title);
+        loc.SetLanguage("en-US");
+        Assert.Equal("Atari 800 · MOS 6502 Monitor", vm.Debugger.Title);
 
         if (!session.HasValidRoms)
         {
@@ -297,10 +312,13 @@ public sealed class Atari800ViewModelTests
         vm.IsStartPressed = true;
         vm.IsSelectPressed = true;
         vm.IsOptionPressed = true;
+        loc.SetLanguage("pl-PL");
         vm.ConsoleResetCommand.Execute(null);
+        Assert.Equal("Reset systemu", vm.StatusMessage);
         vm.IsStartPressed = false;
         vm.IsSelectPressed = false;
         vm.IsOptionPressed = false;
+        loc.SetLanguage("en-US");
         vm.StepSingleFrameForTest();
     }
 

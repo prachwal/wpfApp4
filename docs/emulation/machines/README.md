@@ -44,7 +44,6 @@ Poniższe maszyny mają pozycje częściowe lub brakujące we wspólnym standard
 | Emulator | Częściowe | Brak | Karta |
 |---|---:|---:|---|
 | ZX Spectrum | 1 | 0 | [Karta](./zxspectrum.md) |
-| Atari 800 / 800XL | 1 | 0 | [Karta](./atari800.md) |
 | TRS-80 Model I | 0 | 1 | [Karta](./trs80.md) |
 | Commodore VIC-20 | 0 | 1 | [Karta](./vic20.md) |
 | Commodore Plus/4, C16, C116 | 0 | 1 | [Karta](./plus4.md) |

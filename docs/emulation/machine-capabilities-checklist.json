@@ -404,7 +404,7 @@
         "gamepadJoystickMapping": "implemented",
         "winMmAudioWithUserSettings": "implemented",
         "mcpIntegration": "implemented",
-        "localizationPlAndEn": "partial",
+        "localizationPlAndEn": "implemented",
         "zeroWarningsAndUnitTests": "implemented",
         "profilePersistence": "implemented",
         "pngScreenshot": "implemented",
@@ -415,10 +415,8 @@
         "cpuRamDebugger": "implemented"
       },
       "platformSpecificTodo": [
-        "Tytuł panelu debuggera wpisany na sztywno po angielsku.",
         "Obrazy dyskietek .xfd.",
         "Kaseta .cas (LoadTape zwraca false).",
-        "Komunikat statusu RESET wpisany na sztywno.",
         "FujiNet (NetSIO): przez systemowe SIO i bajt po bajcie przez POKEY (bajty do SERIN w całości, nie bitami; szybkie SIO niesprawdzone); lokalna D1: działa tylko przez systemowe SIO; z prawdziwym FujiNet-PC sprawdzone tylko CONFIG, dysk z SD do odczytu i HTTP GET przez N: (bez zapisu i TNFS); port UDP (domyślnie 9997) nie zapisuje się z kafelkiem i nie da się go ustawić przez MCP.",
         "Drukarka tekstowa FX-80 przez SIO $40 (`printer-fx80`) działa w pułapce SIOV; lokalna drukarka ma pierwszeństwo przed FujiNet dla P:. Testy protokołu przechodzą; wydruk z BASIC-u i eksport w działającej aplikacji pozostają do sprawdzenia. Grafika i programy omijające SIOV nie są obsługiwane."
       ]

@@ -34,10 +34,8 @@ Zaznaczenie potwierdza, że element został ujęty w modelu projektu. Nie potwie
 
 Poniższe wpisy pochodzą z inwentarza platformy. Obejmują braki, wyjątki oraz opis już działających funkcji z ich ograniczeniami.
 
-- Tytuł panelu debuggera wpisany na sztywno po angielsku.
 - Obrazy dyskietek .xfd.
 - Kaseta .cas (LoadTape zwraca false).
-- Komunikat statusu RESET wpisany na sztywno.
 - FujiNet (NetSIO): przez systemowe SIO i bajt po bajcie przez POKEY (bajty do SERIN w całości, nie bitami; szybkie SIO niesprawdzone); lokalna D1: działa tylko przez systemowe SIO; z prawdziwym FujiNet-PC sprawdzone tylko CONFIG, dysk z SD do odczytu i HTTP GET przez N: (bez zapisu i TNFS); port UDP (domyślnie 9997) nie zapisuje się z kafelkiem i nie da się go ustawić przez MCP.
 - Drukarka tekstowa FX-80 przez SIO $40 (`printer-fx80`) działa w pułapce SIOV; lokalna drukarka ma pierwszeństwo przed FujiNet dla P:. Testy protokołu przechodzą; wydruk z BASIC-u i eksport w działającej aplikacji pozostają do sprawdzenia. Grafika i programy omijające SIOV nie są obsługiwane.
 
@@ -58,7 +56,7 @@ To kryteria interfejsu i integracji; nie są miarą zgodności sprzętowej.
 - [x] Gamepad/joystick — gotowe
 - [x] Audio WinMM i ustawienia — gotowe
 - [x] Integracja MCP — gotowe
-- [ ] Lokalizacja PL/EN — częściowe
+- [x] Lokalizacja PL/EN — gotowe; tytuł debuggera MOS 6502 i komunikat resetu są tłumaczone EN/PL
 - [x] Build bez ostrzeżeń i testy — gotowe
 
 ### Dodatkowe funkcje

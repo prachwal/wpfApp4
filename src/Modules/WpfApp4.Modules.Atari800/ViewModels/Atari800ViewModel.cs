@@ -100,7 +100,7 @@ public sealed partial class Atari800ViewModel :
         VideoConnectionOptions = [.. AvailableVideoConnections.Select(c => c.Option)];
         Controller = new Atari800ControllerViewModel(_session, _userSettingsService, _localizationService, gamepadInputService);
         Debugger = CreateCpuMonitor(
-            title: "Atari 800 · MOS 6502 Monitor",
+            title: DebuggerTitle(),
             localizationService: _localizationService,
             defaultMemoryAddressHex: "0400",
             stepInstruction: StepInstruction,
@@ -425,7 +425,7 @@ public sealed partial class Atari800ViewModel :
         }
 
         _session.PressSystemReset();
-        StatusMessage = "RESET";
+        StatusMessage = _localizationService.GetString("Atari800_SystemResetStatus");
     }
 
     [RelayCommand]
@@ -989,8 +989,11 @@ public sealed partial class Atari800ViewModel :
     private void OnLanguageChanged(object? sender, CultureInfo e)
     {
         OnPropertyChanged(nameof(Title));
+        Debugger.Title = DebuggerTitle();
         RefreshPeripheralState();
     }
+
+    private string DebuggerTitle() => _localizationService.Format("Debugger_6502TitleFormat", "Atari 800");
 
     protected override void OnDisposing()
     {
