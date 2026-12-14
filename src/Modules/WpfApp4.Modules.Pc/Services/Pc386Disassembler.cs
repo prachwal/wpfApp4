@@ -1,0 +1,280 @@
+using System.Globalization;
+using System.Text;
+
+namespace WpfApp4.Modules.Pc.Services;
+
+/// <summary>Common 80386/80486 real-mode integer instructions used by the PC debugger.</summary>
+internal static class Pc386Disassembler
+{
+    private static readonly string[] Registers8 = ["AL", "CL", "DL", "BL", "AH", "CH", "DH", "BH"];
+    private static readonly string[] Registers16 = ["AX", "CX", "DX", "BX", "SP", "BP", "SI", "DI"];
+    private static readonly string[] Registers32 = ["EAX", "ECX", "EDX", "EBX", "ESP", "EBP", "ESI", "EDI"];
+    private static readonly string[] Conditions = ["JO", "JNO", "JB", "JAE", "JE", "JNE", "JBE", "JA", "JS", "JNS", "JP", "JNP", "JL", "JGE", "JLE", "JG"];
+    private static readonly string[] Alu = ["ADD", "OR", "ADC", "SBB", "AND", "SUB", "XOR", "CMP"];
+    private static readonly string[] EffectiveAddress16 = ["BX+SI", "BX+DI", "BP+SI", "BP+DI", "SI", "DI", "BP", "BX"];
+    private static readonly string[] EffectiveAddress32 = ["EAX", "ECX", "EDX", "EBX", "ESP", "EBP", "ESI", "EDI"];
+
+    public static string Disassemble(uint startAddress, int instructionCount, Func<uint, byte> readByte)
+    {
+        ArgumentNullException.ThrowIfNull(readByte);
+        ArgumentOutOfRangeException.ThrowIfNegative(instructionCount);
+        StringBuilder listing = new();
+        uint address = startAddress;
+        for (int i = 0; i < Math.Min(instructionCount, 0x1000 / 15); i++)
+        {
+            DecodedInstruction instruction = Decode(address, readByte);
+            string bytes = string.Join(' ', instruction.Bytes.Select(static value => value.ToString("X2", CultureInfo.InvariantCulture)));
+            _ = listing.Append(CultureInfo.InvariantCulture, $"${address:X8}: {bytes,-30} {instruction.Text}").AppendLine();
+            if (address > uint.MaxValue - (uint)instruction.Bytes.Count) break;
+            address += (uint)instruction.Bytes.Count;
+        }
+        return listing.ToString();
+    }
+
+    private static DecodedInstruction Decode(uint address, Func<uint, byte> readByte)
+    {
+        List<byte> bytes = [];
+        byte Fetch() { byte value = readByte(address + (uint)bytes.Count); bytes.Add(value); return value; }
+        uint Fetch32() { uint low = Fetch16(); return low | (uint)Fetch16() << 16; }
+        ushort Fetch16() { int low = Fetch(); return (ushort)(low | Fetch() << 8); }
+        uint FetchOperand(bool operand32) => operand32 ? Fetch32() : Fetch16();
+        bool operand32 = false, address32 = false;
+        List<string> prefixes = [];
+        byte opcode = Peek();
+        while (opcode is 0x66 or 0x67 or 0xF0 or 0xF2 or 0xF3 or 0x26 or 0x2E or 0x36 or 0x3E or 0x64 or 0x65)
+        {
+            opcode = Fetch();
+            switch (opcode)
+            {
+                case 0x66: operand32 = !operand32; prefixes.Add("o32"); break;
+                case 0x67: address32 = !address32; prefixes.Add("a32"); break;
+                case 0xF0: prefixes.Add("LOCK"); break;
+                case 0xF2: prefixes.Add("REPNE"); break;
+                case 0xF3: prefixes.Add("REP"); break;
+                case 0x26: prefixes.Add("ES:"); break;
+                case 0x2E: prefixes.Add("CS:"); break;
+                case 0x36: prefixes.Add("SS:"); break;
+                case 0x3E: prefixes.Add("DS:"); break;
+                case 0x64: prefixes.Add("FS:"); break;
+                case 0x65: prefixes.Add("GS:"); break;
+            }
+            opcode = Peek();
+            if (bytes.Count == 14) break;
+        }
+        opcode = Fetch();
+        string mnemonic;
+        string operands = string.Empty;
+        if (opcode is >= 0xB0 and <= 0xB7)
+            return Finish($"MOV {Registers8[opcode & 7]},#${Fetch():X2}");
+        if (opcode is >= 0xB8 and <= 0xBF)
+            return Finish($"MOV {Reg(opcode & 7, operand32)},#${FetchOperand(operand32).ToString(operand32 ? "X8" : "X4", CultureInfo.InvariantCulture)}");
+        if (opcode is >= 0x40 and <= 0x4F)
+            return Finish($"{(opcode < 0x48 ? "INC" : "DEC")} {Reg(opcode & 7, operand32)}");
+        if (opcode is >= 0x50 and <= 0x5F)
+            return Finish($"{(opcode < 0x58 ? "PUSH" : "POP")} {Reg(opcode & 7, operand32)}");
+        if (opcode is 0x60 or 0x61) return Finish(opcode == 0x60 ? operand32 ? "PUSHAD" : "PUSHA" : operand32 ? "POPAD" : "POPA");
+        if (opcode is >= 0x70 and <= 0x7F)
+            return Finish($"{Conditions[opcode & 15]} ${unchecked(address + (uint)bytes.Count + (uint)(int)(sbyte)Fetch()):X8}");
+        if (opcode == 0x90) return Finish("NOP");
+        if (opcode == 0xF4) return Finish("HLT");
+        if (opcode == 0xC3) return Finish("RET");
+        if (opcode == 0xC2) return Finish($"RET ${Fetch16():X4}");
+        if (opcode == 0xC8) return Finish($"ENTER ${Fetch16():X4},${Fetch():X2}");
+        if (opcode == 0xC9) return Finish("LEAVE");
+        if (opcode == 0xEB) return Finish($"JMP ${unchecked(address + (uint)bytes.Count + (uint)(int)(sbyte)Fetch()):X8}");
+        if (opcode is 0xE8 or 0xE9)
+        {
+            uint displacement = FetchOperand(operand32);
+            uint target = unchecked(address + (uint)bytes.Count + displacement);
+            return Finish($"{(opcode == 0xE8 ? "CALL" : "JMP")} ${target:X8}");
+        }
+        if (opcode is 0x05 or 0x0D or 0x15 or 0x1D or 0x25 or 0x2D or 0x35 or 0x3D)
+        {
+            int kind = opcode >> 3;
+            return Finish($"{Alu[kind]} {Reg(0, operand32)},#${FetchOperand(operand32).ToString(operand32 ? "X8" : "X4", CultureInfo.InvariantCulture)}");
+        }
+        if (opcode is >= 0xA0 and <= 0xA3)
+        {
+            uint offset = address32 ? Fetch32() : Fetch16();
+            string accumulator = (opcode & 1) == 0 ? "AL" : Reg(0, operand32);
+            return Finish(opcode is 0xA0 or 0xA1 ? $"MOV {accumulator},[${offset:X}]" : $"MOV [${offset:X}],{accumulator}");
+        }
+        if (opcode is >= 0xA4 and <= 0xAF)
+        {
+            string stem = opcode switch { 0xA4 or 0xA5 => "MOVS", 0xA6 or 0xA7 => "CMPS", 0xAA or 0xAB => "STOS", 0xAC or 0xAD => "LODS", 0xAE or 0xAF => "SCAS", _ => string.Empty };
+            string suffix = (opcode & 1) == 0 ? "B" : operand32 ? "D" : "W";
+            return Finish(stem + suffix);
+        }
+        if (opcode == 0x0F) return DecodeEscape(address, bytes, Fetch, Fetch16, Fetch32, operand32, address32, prefixes);
+        if (opcode is 0x88 or 0x89 or 0x8A or 0x8B or 0x8D or
+            0x00 or 0x01 or 0x02 or 0x03 or 0x08 or 0x09 or 0x0A or 0x0B or 0x10 or 0x11 or 0x12 or 0x13 or 0x18 or 0x19 or 0x1A or 0x1B or
+            0x20 or 0x21 or 0x22 or 0x23 or 0x28 or 0x29 or 0x2A or 0x2B or 0x30 or 0x31 or 0x32 or 0x33 or 0x38 or 0x39 or 0x3A or 0x3B or
+            0x80 or 0x81 or 0x83 or 0xC6 or 0xC7 or 0xF6 or 0xF7)
+        {
+            byte modRm = Fetch();
+            int group = (modRm >> 3) & 7;
+            bool byteWidth = opcode is 0x80 or 0xC6 or 0xF6 or 0x88 or 0x8A or
+                0x00 or 0x02 or 0x08 or 0x0A or 0x10 or 0x12 or 0x18 or 0x1A or 0x20 or 0x22 or 0x28 or 0x2A or 0x30 or 0x32 or 0x38 or 0x3A;
+            string rm = FormatRm(modRm, address32, operand32, byteWidth, Fetch, Fetch16, Fetch32);
+            string reg = byteWidth ? Registers8[group] : Reg(group, operand32);
+            switch (opcode)
+            {
+                case 0x88: case 0x89: operands = $"{rm},{reg}"; mnemonic = "MOV"; break;
+                case 0x8A: case 0x8B: operands = $"{reg},{rm}"; mnemonic = "MOV"; break;
+                case 0x8D: operands = $"{reg},{rm}"; mnemonic = "LEA"; break;
+                case 0x80: case 0x81: case 0x83:
+                    mnemonic = Alu[group];
+                    uint aluImmediate;
+                    if (opcode == 0x80) aluImmediate = Fetch();
+                    else if (opcode == 0x83)
+                    {
+                        sbyte signedImmediate = unchecked((sbyte)Fetch());
+                        aluImmediate = operand32 ? unchecked((uint)(int)signedImmediate) : unchecked((ushort)signedImmediate);
+                    }
+                    else aluImmediate = FetchOperand(operand32);
+                    operands = $"{rm},#${aluImmediate.ToString(opcode == 0x80 ? "X2" : operand32 ? "X8" : "X4", CultureInfo.InvariantCulture)}";
+                    break;
+                case 0xC6: case 0xC7:
+                    mnemonic = "MOV";
+                    uint moveImmediate = byteWidth ? Fetch() : FetchOperand(operand32);
+                    operands = $"{rm},#${moveImmediate.ToString(byteWidth ? "X2" : operand32 ? "X8" : "X4", CultureInfo.InvariantCulture)}";
+                    break;
+                case 0xF6: case 0xF7:
+                    mnemonic = group switch { 0 => "TEST", 2 => "NOT", 3 => "NEG", 4 => "MUL", 5 => "IMUL", 6 => "DIV", 7 => "IDIV", _ => "DB" };
+                    if (group == 0) operands = $"{rm},#${(byteWidth ? Fetch() : FetchOperand(operand32)).ToString(byteWidth ? "X2" : operand32 ? "X8" : "X4", CultureInfo.InvariantCulture)}";
+                    else operands = rm;
+                    break;
+                default:
+                    mnemonic = Alu[opcode >> 3];
+                    operands = (opcode & 2) == 0 ? $"{rm},{reg}" : $"{reg},{rm}";
+                    break;
+            }
+            return Finish($"{mnemonic} {operands}");
+        }
+        return Finish($"DB ${opcode:X2}");
+
+        byte Peek() => readByte(address + (uint)bytes.Count);
+        DecodedInstruction Finish(string text) => new(bytes, prefixes.Count == 0 ? text : $"{string.Join(' ', prefixes)} {text}");
+    }
+
+    private static DecodedInstruction DecodeEscape(uint address, List<byte> bytes, Func<byte> fetch, Func<ushort> fetch16, Func<uint> fetch32,
+        bool operand32, bool address32, List<string> prefixes)
+    {
+        byte opcode = fetch();
+        if (opcode is 0x00 or 0x01)
+        {
+            byte modRm = fetch();
+            int reg = (modRm >> 3) & 7;
+            string rm = FormatRm(modRm, address32, operand32: false, byteWidth: false, fetch, fetch16, fetch32);
+            string mnemonic = opcode == 0x00
+                ? reg switch { 0 => "SLDT", 1 => "STR", 2 => "LLDT", 3 => "LTR", 4 => "VERR", 5 => "VERW", _ => "DB" }
+                : reg switch { 0 => "SGDT", 1 => "SIDT", 2 => "LGDT", 3 => "LIDT", 4 => "SMSW", 6 => "LMSW", _ => "DB" };
+            string decoded = mnemonic == "DB" ? $"DB $0F,${opcode:X2},${modRm:X2}" : $"{mnemonic} {rm}";
+            return new(bytes, prefixes.Count == 0 ? decoded : $"{string.Join(' ', prefixes)} {decoded}");
+        }
+        if (opcode is 0x02 or 0x03)
+        {
+            byte modRm = fetch();
+            string source = FormatRm(modRm, address32, operand32: false, byteWidth: false, fetch, fetch16, fetch32);
+            string decoded = $"{(opcode == 0x02 ? "LAR" : "LSL")} {Reg((modRm >> 3) & 7, operand32)},{source}";
+            return new(bytes, prefixes.Count == 0 ? decoded : $"{string.Join(' ', prefixes)} {decoded}");
+        }
+        if (opcode == 0xAF || opcode is 0xB6 or 0xB7 or 0xBE or 0xBF || opcode is 0xC0 or 0xC1)
+        {
+            byte modRm = fetch();
+            int reg = (modRm >> 3) & 7;
+            bool byteSource = opcode is 0xB6 or 0xBE or 0xC0;
+            bool sourceOperand32 = opcode is 0xAF or 0xC1;
+            string source = FormatRm(modRm, address32, sourceOperand32, byteSource, fetch, fetch16, fetch32);
+            string mnemonic = opcode switch { 0xAF => "IMUL", 0xB6 or 0xB7 => "MOVZX", 0xBE or 0xBF => "MOVSX", _ => "XADD" };
+            string decoded = opcode is 0xC0 or 0xC1
+                ? $"XADD {source},{(byteSource ? Registers8[reg] : Reg(reg, operand32))}"
+                : $"{mnemonic} {Reg(reg, operand32)},{source}";
+            return new(bytes, prefixes.Count == 0 ? decoded : $"{string.Join(' ', prefixes)} {decoded}");
+        }
+        if (opcode is 0xA4 or 0xA5 or 0xAC or 0xAD)
+        {
+            byte modRm = fetch();
+            string destination = FormatRm(modRm, address32, operand32, byteWidth: false, fetch, fetch16, fetch32);
+            string count = opcode is 0xA4 or 0xAC ? $"#${fetch():X2}" : "CL";
+            string decoded = $"{(opcode is 0xA4 or 0xA5 ? "SHLD" : "SHRD")} {destination},{Reg((modRm >> 3) & 7, operand32)},{count}";
+            return new(bytes, prefixes.Count == 0 ? decoded : $"{string.Join(' ', prefixes)} {decoded}");
+        }
+        string text;
+        if (opcode is >= 0x80 and <= 0x8F)
+        {
+            uint displacement = operand32 ? fetch32() : fetch16();
+            text = $"{Conditions[opcode & 15]} ${unchecked(address + (uint)bytes.Count + displacement):X8}";
+        }
+        else if (opcode == 0xA2) text = "CPUID";
+        else if (opcode == 0x31) text = "RDTSC";
+        else if (opcode == 0x06) text = "CLTS";
+        else if (opcode == 0x20 || opcode == 0x22)
+        {
+            byte modRm = fetch();
+            int mod = modRm >> 6, reg = (modRm >> 3) & 7, rm = modRm & 7;
+            string control = reg switch { 0 => "CR0", 2 => "CR2", 3 => "CR3", _ => $"CR{reg}" };
+            string general = Registers32[rm];
+            text = mod == 3 ? opcode == 0x20 ? $"MOV {general},{control}" : $"MOV {control},{general}" : $"DB $0F,${opcode:X2},${modRm:X2}";
+        }
+        else if (opcode == 0x1F)
+        {
+            byte modRm = fetch();
+            text = $"NOP {FormatRm(modRm, address32, operand32, false, fetch, fetch16, fetch32)}";
+        }
+        else if (opcode is >= 0x90 and <= 0x9F)
+        {
+            byte modRm = fetch();
+            text = $"SET{Conditions[opcode & 15][1..]} {FormatRm(modRm, address32, operand32, true, fetch, fetch16, fetch32)}";
+        }
+        else if (opcode is >= 0x40 and <= 0x4F)
+        {
+            byte modRm = fetch();
+            text = $"CMOV{Conditions[opcode & 15][1..]} {Reg((modRm >> 3) & 7, operand32)},{FormatRm(modRm, address32, operand32, false, fetch, fetch16, fetch32)}";
+        }
+        else if (opcode is >= 0xC8 and <= 0xCF) text = $"BSWAP {Registers32[opcode & 7]}";
+        else if (opcode is 0x62 or 0x63)
+        {
+            byte modRm = fetch();
+            text = $"{(opcode == 0x62 ? "BOUND" : "ARPL")} {Reg((modRm >> 3) & 7, operand32)},{FormatRm(modRm, address32, operand32, false, fetch, fetch16, fetch32)}";
+        }
+        else text = $"DB $0F,${opcode:X2}";
+        return new(bytes, prefixes.Count == 0 ? text : $"{string.Join(' ', prefixes)} {text}");
+    }
+
+    private static string FormatRm(byte modRm, bool address32, bool operand32, bool byteWidth, Func<byte> fetch, Func<ushort> fetch16, Func<uint> fetch32)
+    {
+        int mod = modRm >> 6, rm = modRm & 7;
+        if (mod == 3) return byteWidth ? Registers8[rm] : operand32 ? Registers32[rm] : Registers16[rm];
+        int displacement;
+        string expression;
+        bool direct = false;
+        if (!address32)
+        {
+            if (mod == 0 && rm == 6) { displacement = fetch16(); direct = true; }
+            else displacement = mod == 1 ? unchecked((sbyte)fetch()) : mod == 2 ? unchecked((short)fetch16()) : 0;
+            if (direct) return $"[${displacement:X4}]";
+            expression = mod == 0 ? EffectiveAddress16[rm] : rm == 6 ? "BP" : EffectiveAddress16[rm];
+        }
+        else
+        {
+            int scale = 1, index = -1, baseRegister = rm;
+            if (rm == 4)
+            {
+                byte sib = fetch(); scale = 1 << (sib >> 6); index = (sib >> 3) & 7; baseRegister = sib & 7;
+                if (index == 4) index = -1;
+            }
+            if (mod == 0 && baseRegister == 5) { displacement = unchecked((int)fetch32()); direct = index < 0; }
+            else displacement = mod == 1 ? unchecked((sbyte)fetch()) : mod == 2 ? unchecked((int)fetch32()) : 0;
+            if (direct) return $"[${unchecked((uint)displacement):X8}]";
+            expression = baseRegister == 5 && mod == 0 ? string.Empty : EffectiveAddress32[baseRegister];
+            if (index >= 0) expression += (expression.Length == 0 ? string.Empty : "+") + EffectiveAddress32[index] + (scale == 1 ? string.Empty : $"*{scale}");
+        }
+        if (displacement > 0) expression += (expression.Length == 0 ? string.Empty : "+") + $"${displacement:X}";
+        else if (displacement < 0) expression += $"-${-(long)displacement:X}";
+        return $"[{expression}]";
+    }
+
+    private static string Reg(int index, bool operand32) => operand32 ? Registers32[index] : Registers16[index];
+    private sealed record DecodedInstruction(List<byte> Bytes, string Text);
+}

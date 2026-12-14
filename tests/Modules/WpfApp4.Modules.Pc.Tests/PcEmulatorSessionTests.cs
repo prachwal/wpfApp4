@@ -289,6 +289,26 @@ public sealed class PcEmulatorSessionTests : IDisposable
     }
 
     [Fact]
+    public void Disassembler386_DecodesOperandAndAddressOverridesAndCommon386Instructions()
+    {
+        byte[] program = [0x66, 0xB8, 0x78, 0x56, 0x34, 0x12, 0x66, 0x89, 0xD8,
+            0x67, 0x66, 0x8B, 0x44, 0x8D, 0xF0, 0x66, 0xE9, 0x01, 0x00, 0x00, 0x00,
+            0x0F, 0xA2, 0x66, 0x0F, 0xAF, 0xC1, 0x0F, 0xB6, 0xC1, 0x66, 0x0F, 0xC1, 0xD8, 0x0F, 0x01, 0x07];
+
+        string listing = Pc386Disassembler.Disassemble(0, 9, address => address < program.Length ? program[address] : (byte)0xF4);
+
+        Assert.Contains("MOV EAX,#$12345678", listing, StringComparison.Ordinal);
+        Assert.Contains("MOV EAX,EBX", listing, StringComparison.Ordinal);
+        Assert.Contains("MOV EAX,[EBP+ECX*4-$10]", listing, StringComparison.Ordinal);
+        Assert.Contains("JMP $00000016", listing, StringComparison.Ordinal);
+        Assert.Contains("CPUID", listing, StringComparison.Ordinal);
+        Assert.True(listing.Contains("IMUL EAX,ECX", StringComparison.Ordinal), listing);
+        Assert.Contains("MOVZX AX,CL", listing, StringComparison.Ordinal);
+        Assert.Contains("XADD EAX,EBX", listing, StringComparison.Ordinal);
+        Assert.Contains("SGDT [BX]", listing, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void DebuggerReadsPhysicalRamAbove64KiBAndDoesNotWrapPastTheXtAddressSpace()
     {
         byte[] writeHighRam = [0xB8, 0x00, 0x10, 0x8E, 0xD8, 0xC6, 0x06, 0x00, 0x00, 0x5A, 0xF4];
@@ -333,12 +353,14 @@ public sealed class PcEmulatorSessionTests : IDisposable
     }
 
     [Fact]
-    public void SaveState_WithEgaCard_IsRefusedWithNotSupported()
+    public void SaveState_WithEgaCard_RoundTrips()
     {
         PcEmulatorSession session = Session();
         Assert.True(session.SelectProfile("pc5160-ega"));
 
-        Assert.Throws<NotSupportedException>(() => session.SaveState());
+        byte[] state = session.SaveState();
+        Assert.NotEmpty(state);
+        session.LoadState(state);
     }
 
     [Fact]
