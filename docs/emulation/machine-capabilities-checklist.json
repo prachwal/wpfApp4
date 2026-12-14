@@ -805,7 +805,7 @@
         "monochromePhosphorFilter": "implemented",
         "crtColorAdjustments": "implemented",
         "saveStatesF5F9": "partial",
-        "cpuRamDebugger": "implemented"
+        "cpuRamDebugger": "partial"
       },
       "platformSpecificTodo": [
         "Zapis stanu wymaga migawki RAM, PIC, PIT, PPI, DMA, FDC, wideo (CGA/MDA/Hercules/EGA), XT-IDE i rejestrów 8088; teraz zwraca odmowę.",
@@ -863,7 +863,7 @@
         "monochromePhosphorFilter": "n/a",
         "crtColorAdjustments": "n/a",
         "saveStatesF5F9": "implemented",
-        "cpuRamDebugger": "partial"
+        "cpuRamDebugger": "implemented"
       },
       "platformSpecificTodo": [
         "Monitor D/G/M/? w ROM-ie gościa działa na stałym adresie $001000; ograniczenie dotyczy firmware, nie aplikacyjnego debuggera CPU/RAM."
