@@ -23,6 +23,22 @@ public sealed class Fpu80287(Fpu8087State state, IBus bus, ICoprocessorHost host
     /// <inheritdoc/>
     protected override void SetProtectedEnvironment() => _protectedEnvironment = true;
 
+    public Fpu80287Snapshot Capture80287Snapshot() => new(CaptureSnapshot(), _protectedEnvironment);
+
+    public static void Validate80287Snapshot(Fpu80287Snapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (snapshot.Core is null) throw new InvalidDataException("Stan 80287 nie zawiera stanu rdzenia 8087.");
+        ValidateSnapshot(snapshot.Core);
+    }
+
+    public void Restore80287Snapshot(Fpu80287Snapshot snapshot)
+    {
+        Validate80287Snapshot(snapshot);
+        RestoreSnapshot(snapshot.Core);
+        _protectedEnvironment = snapshot.ProtectedEnvironment;
+    }
+
     /// <summary>RESET układu (port F1h na AT): stan jak po FINIT, tryb środowiska wraca do rzeczywistego.</summary>
     public override void Reset()
     {

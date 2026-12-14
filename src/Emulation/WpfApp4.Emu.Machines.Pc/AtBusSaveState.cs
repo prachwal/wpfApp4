@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using WpfApp4.Emu.Abstractions.Chips;
+using WpfApp4.Emu.Cpu.I8086.Fpu;
 using WpfApp4.Emu.Devices.Crtc;
 using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Devices.Pc;
@@ -15,4 +16,5 @@ public sealed record AtBusSaveState(string ProfileKey, int RamBytes, long CpuClo
     Kbc8042State KeyboardController, AtKeyboardConsoleState KeyboardInput, Cmos146818State Cmos, Wd1003ControllerState HardDiskController,
     Pit8253State Pit, Ppi8255State Ppi, Crtc6545State CgaCrtc, Crtc6545State MdaCrtc,
     Fdc765State Fdc, PostCodePortState Post,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VgaAdapterState? Vga = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VgaAdapterState? Vga = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Fpu80287Snapshot? Fpu = null);

@@ -1,5 +1,6 @@
 using WpfApp4.Emu.Runtime;
 using WpfApp4.Emu.Runtime.Profiles;
+using WpfApp4.Emu.Cpu.I80286;
 
 namespace WpfApp4.Emu.Machines.Pc.Tests;
 
@@ -119,6 +120,53 @@ public sealed class AtBusSaveStateTests
         restore.Should().Throw<InvalidDataException>();
         var missingRom = PcAtMachine.Create(profile, PcAtMachine.CreateTestBios(), hardware);
         ((AtBus)missingRom.Machine.Bus).SaveStateSupported.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RestoreState_With80287_ShouldPreserveBusyStackAndEnvironment(bool vga)
+    {
+        string profileKey = vga ? "pc5170-vga" : Profile;
+        var profile = new MachineProfile(profileKey, "80286", PcAtMachine.ClockHz, [], [], []);
+        var hardware = new PcAtHardware(VgaAdapter: vga, Coprocessor: true);
+        var bios = PcAtMachine.CreateTestBios();
+        new byte[] { 0xDB, 0xE4, 0xD9, 0xE8, 0xD9, 0xE8, 0xF4 }.CopyTo(bios, 0);
+        new byte[] { 0xEA, 0x00, 0x00, 0x00, 0xF0 }.CopyTo(bios, 0xFFF0);
+        byte[]? rom = vga ? new byte[512] : null;
+        if (rom is not null) { rom[0] = 0x55; rom[1] = 0xAA; }
+        ReadOnlyMemory<byte>? videoRom = null;
+        if (rom is not null) videoRom = rom.AsMemory();
+        var original = PcAtMachine.Create(profile, bios, hardware, videoRom);
+        var cpu = (Cpu80286)original.Machine.Cpu;
+        cpu.Step(); // far jump
+        cpu.Step(); // FSETPM
+        cpu.Step(); // FLD1
+        byte[] saved = PcSaveState.Capture(profileKey, 0, original).Serialize();
+        var state = PcSaveState.Deserialize(saved);
+        state.AtBus!.Fpu.Should().NotBeNull();
+        state.AtBus.Fpu!.ProtectedEnvironment.Should().BeTrue();
+        state.AtBus.Fpu.Core.BusyCycles.Should().BeGreaterThan(0);
+        state.AtBus.Fpu.Core.State.Stack[7].Should().Be(1.0);
+        state.AtBus.Fpu.Core.State.SlotOccupied[7].Should().BeTrue();
+
+        var copy = PcAtMachine.Create(profile, bios, hardware, videoRom);
+        state.RestoreTo(copy);
+        PcSaveState.Capture(profileKey, 0, copy).Serialize().Should().Equal(saved);
+        cpu.Step();
+        ((Cpu80286)copy.Machine.Cpu).Step();
+        PcSaveState.Capture(profileKey, 0, copy).Serialize()
+            .Should().Equal(PcSaveState.Capture(profileKey, 0, original).Serialize());
+
+        var noFpu = PcAtMachine.Create(profile, bios, hardware with { Coprocessor = false }, videoRom);
+        var missingFpu = () => state.RestoreTo(noFpu);
+        missingFpu.Should().Throw<InvalidDataException>();
+        var noFpuState = PcSaveState.Capture(profileKey, 0, noFpu);
+        var extraFpu = () => noFpuState.RestoreTo(copy);
+        extraFpu.Should().Throw<InvalidDataException>();
+        var invalid = state with { AtBus = state.AtBus with { Fpu = state.AtBus.Fpu with { Core = state.AtBus.Fpu.Core with { BusyCycles = -1 } } } };
+        var invalidFpu = () => invalid.RestoreTo(copy);
+        invalidFpu.Should().Throw<InvalidDataException>();
     }
 
     private static BuiltMachine Build(byte[]? bios = null) => PcAtMachine.Create(

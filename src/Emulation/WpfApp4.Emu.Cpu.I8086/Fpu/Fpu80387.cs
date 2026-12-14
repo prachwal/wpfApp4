@@ -32,6 +32,24 @@ public sealed class Fpu80387 : Fpu8087, ICoprocessor8087
 
     protected override bool ProjectiveInfinity => false;
 
+    public Fpu80387Snapshot Capture80387Snapshot() => new(CaptureSnapshot(), _busyCycles, _skipNextElapse);
+
+    public static void Validate80387Snapshot(Fpu80387Snapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (snapshot.Core is null || snapshot.BusyCycles is < 0 or > 1_000)
+            throw new InvalidDataException("Stan koprocesora 80387 ma nieprawidłowy rdzeń lub czas.");
+        ValidateSnapshot(snapshot.Core);
+    }
+
+    public void Restore80387Snapshot(Fpu80387Snapshot snapshot)
+    {
+        Validate80387Snapshot(snapshot);
+        RestoreSnapshot(snapshot.Core);
+        _busyCycles = snapshot.BusyCycles;
+        _skipNextElapse = snapshot.SkipNextElapse;
+    }
+
     public new bool Busy => _busyCycles > 0;
 
     public new int DrainBusyCycles()

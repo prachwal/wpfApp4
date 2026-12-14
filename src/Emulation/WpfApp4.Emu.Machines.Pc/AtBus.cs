@@ -232,7 +232,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
 
     public bool SaveStateSupported => _ramBytes == 2 * 1024 * 1024
         && _cpuClockHz == 6_000_000 && _bios is { Length: 0x10000 }
-        && !_systemControlPortAPresent && !_mdaAdapterPresent && !_herculesAdapterPresent && _fpu is null
+        && !_systemControlPortAPresent && !_mdaAdapterPresent && !_herculesAdapterPresent && (_fpu is null or Fpu80287)
         && ((_profileKey == "pc5170-ega" && Ega?.GetType() == typeof(EgaAdapter))
             || (_profileKey == "pc5170-vga" && Ega is VgaAdapter && _egaBios is not null))
         && AdLib is null && SoundBlaster is null
@@ -250,7 +250,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             _mdaModeControl, Video.CaptureState(), Ega is VgaAdapter ? null : Ega!.CaptureState(), InterruptController.CaptureState(), Dma.CaptureState(),
             KeyboardController.CaptureState(), KeyboardInput.CaptureState(), Cmos.CaptureState(), HardDiskController.CaptureState(), Pit.CaptureState(),
             Ppi.CaptureState(), CgaCrtc.CaptureState(), MdaCrtc.CaptureState(), Fdc.CaptureState(), Post.CaptureState(),
-            (Ega as VgaAdapter)?.CaptureState());
+            (Ega as VgaAdapter)?.CaptureState(), (_fpu as Fpu80287)?.Capture80287Snapshot());
     }
 
     public void RestoreState(AtBusSaveState state)
@@ -282,6 +282,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         MdaCrtc.RestoreState(state.MdaCrtc);
         Fdc.RestoreState(state.Fdc);
         Post.RestoreState(state.Post);
+        if (state.Fpu is not null) ((Fpu80287)_fpu!).Restore80287Snapshot(state.Fpu);
         Dma.RestoreState(state.Dma);
         InterruptController.RestoreState(state.Pic);
     }
@@ -300,6 +301,9 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             || state.KeyboardController is null || state.KeyboardInput is null || state.Cmos is null || state.HardDiskController is null
             || state.Pit is null || state.Ppi is null || state.CgaCrtc is null || state.MdaCrtc is null || state.Fdc is null || state.Post is null)
             throw new InvalidDataException("AT save state does not match the fixed 5170 configuration.");
+        if ((_fpu is Fpu80287) != (state.Fpu is not null))
+            throw new InvalidDataException("AT save state does not match the coprocessor configuration.");
+        if (state.Fpu is not null) Fpu80287.Validate80287Snapshot(state.Fpu);
         if (Ega is VgaAdapter)
         {
             if (state.Vga is null || state.Ega is not null)

@@ -43,6 +43,49 @@ public sealed class Fpu80387Tests
     }
 
     [Fact]
+    public void Snapshot_ShouldRestoreCoreAndInstructionTiming()
+    {
+        var (fpu, state, _, _) = Create();
+        state.Stack[0] = 0.75;
+        state.SlotOccupied[0] = true;
+        fpu.Execute(0xD9, 0xFE, new RmOperand(0)); // FSIN
+        var saved = fpu.Capture80387Snapshot();
+        Assert.True(saved.BusyCycles > 0);
+        Assert.True(saved.SkipNextElapse);
+
+        fpu.Reset();
+        fpu.Restore80387Snapshot(saved);
+        Assert.Equal(Math.Sin(0.75), state.Stack[0], 14);
+        Assert.True(state.SlotOccupied[0]);
+        fpu.Elapse(10); // the ESC step does not consume its own time
+        fpu.Elapse(7);
+        var partial = fpu.Capture80387Snapshot();
+        Assert.False(partial.SkipNextElapse);
+        Assert.Equal(saved.BusyCycles - 7, partial.BusyCycles);
+        fpu.Reset();
+        fpu.Restore80387Snapshot(partial);
+        fpu.Elapse(3);
+        Assert.Equal(partial.BusyCycles - 3, fpu.DrainBusyCycles());
+    }
+
+    [Fact]
+    public void Snapshot_ShouldRejectInvalidTimingOrCoreBeforeChangingState()
+    {
+        var (fpu, state, _, _) = Create();
+        state.Stack[0] = 1.0;
+        state.SlotOccupied[0] = true;
+        fpu.Execute(0xD9, 0xFE, new RmOperand(0));
+        var saved = fpu.Capture80387Snapshot();
+        var invalidTiming = saved with { BusyCycles = -1 };
+        var invalidCore = saved with { Core = saved.Core with { State = new Fpu8087State { Top = 8 } } };
+
+        Assert.Throws<InvalidDataException>(() => fpu.Restore80387Snapshot(invalidTiming));
+        Assert.Throws<InvalidDataException>(() => fpu.Restore80387Snapshot(invalidCore));
+        Assert.Equal(saved.BusyCycles, fpu.Capture80387Snapshot().BusyCycles);
+        Assert.Equal(saved.Core.State.Stack[0], state.Stack[0]);
+    }
+
+    [Fact]
     public void FsinAndFcos_ShouldMatchIndependentReferenceValues()
     {
         var (fpu, state, _, _) = Create();

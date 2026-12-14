@@ -200,6 +200,31 @@ public sealed class PcAtSessionTests : IDisposable
     }
 
     [Fact]
+    public void SaveState_With80287_RestoresPendingOperation()
+    {
+        PcEmulatorSession session = AtSession([0xDB, 0xE4, 0xD9, 0xE8, 0xD9, 0xE8, 0xF4]);
+        Assert.True(session.SetConfiguration(session.Configuration with
+        {
+            Components = [.. session.Configuration.Components, new("coprocessor")],
+        }));
+        session.PowerCycle();
+        for (int i = 0; i < 3; i++) session.StepInstruction();
+        byte[] bytes = session.SaveState();
+        PcSaveState saved = PcSaveState.Deserialize(bytes);
+        Assert.NotNull(saved.AtBus!.Fpu);
+        Assert.True(saved.AtBus.Fpu.ProtectedEnvironment);
+        Assert.True(saved.AtBus.Fpu.Core.BusyCycles > 0);
+        Assert.Equal(1.0, saved.AtBus.Fpu.Core.State.Stack[7]);
+        session.StepInstruction();
+        session.LoadState(bytes);
+        PcSaveState restored = PcSaveState.Deserialize(session.SaveState());
+        Assert.Equal(saved.TotalCycles, session.TotalCycles);
+        Assert.Equal(saved.AtBus.Fpu.Core.BusyCycles, restored.AtBus!.Fpu!.Core.BusyCycles);
+        Assert.Equal(saved.AtBus.Fpu.Core.State.Stack, restored.AtBus.Fpu.Core.State.Stack);
+        Assert.True(restored.AtBus.Fpu.ProtectedEnvironment);
+    }
+
+    [Fact]
     public void SaveState_WithVga_RestoresPendingDacWrite()
     {
         byte[] program =

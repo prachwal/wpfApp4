@@ -236,6 +236,42 @@ public sealed class Fpu80287Tests
     }
 
     [Fact]
+    public void Snapshot_ShouldRestoreProtectedEnvironmentAndCore()
+    {
+        var rig = Create([0xDB, 0xE4, 0xD9, 0x36, 0x00, 0x03, 0xF4]); // FSETPM; FNSTENV [300]; HLT
+        rig.Cpu.Step(); // reset jump
+        rig.Cpu.Step(); // FSETPM
+        rig.State.IpSelector = 0x1234; rig.State.IpOffset = 0x5678;
+        rig.State.DataSelector = 0x4321; rig.State.DataOffset = 0x8765;
+        rig.State.Stack[0] = 3.5; rig.State.SlotOccupied[0] = true;
+        var saved = rig.Fpu.Capture80287Snapshot();
+        Assert.True(saved.ProtectedEnvironment);
+
+        rig.Fpu.Reset();
+        Assert.False(rig.Fpu.Capture80287Snapshot().ProtectedEnvironment);
+        rig.Fpu.Restore80287Snapshot(saved);
+        Assert.Equal(3.5, rig.State.Stack[0]);
+        Assert.True(rig.State.SlotOccupied[0]);
+        Run(rig.Cpu);
+        Assert.Equal(0x5678, W(rig.Ram, 0x306));
+        Assert.Equal(0x1234, W(rig.Ram, 0x308));
+        Assert.Equal(0x8765, W(rig.Ram, 0x30A));
+        Assert.Equal(0x4321, W(rig.Ram, 0x30C));
+    }
+
+    [Fact]
+    public void Snapshot_ShouldRejectInvalidCoreBeforeChangingEnvironment()
+    {
+        var rig = Create([0xDB, 0xE4, 0xF4]);
+        Run(rig.Cpu);
+        var saved = rig.Fpu.Capture80287Snapshot();
+        var invalid = saved with { Core = saved.Core with { BusyCycles = -1 }, ProtectedEnvironment = false };
+
+        Assert.Throws<InvalidDataException>(() => rig.Fpu.Restore80287Snapshot(invalid));
+        Assert.True(rig.Fpu.Capture80287Snapshot().ProtectedEnvironment);
+    }
+
+    [Fact]
     public void FnsaveFrstor_ShouldRestoreStackContents()
     {
         // FLD1; FLD m64 [200]=3; FNSAVE [400] (94 B, potem FINIT); FRSTOR [400]; FSTP [300]=3; FSTP [308]=1
