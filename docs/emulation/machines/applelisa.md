@@ -48,7 +48,7 @@ To kryteria interfejsu i integracji; nie są miarą zgodności sprzętowej.
 - [x] Tryby prędkości — gotowe
 - [x] Telemetria FPS i cykli — gotowe
 - [x] Wybór profilu/ROM-u — gotowe (profile Lisa 2/5 i 2/10 można wybrać w widoku; wybór zweryfikowany testem modułu; firmware ROM pozostaje lokalnym plikiem)
-- [ ] Skanlines i proporcje obrazu — częściowe
+- [x] Skanlines i proporcje obrazu — gotowe (wspólny widok ma przełącznik skanlinii i dopasowuje obraz do 4:3)
 - [x] Klawiatura i pasek poleceń — gotowe (fizyczne hostowe keydown/keyup przez COPS oraz TypeText)
 - [x] Gamepad/joystick — nie dotyczy
 - [x] Audio WinMM i ustawienia — gotowe
@@ -61,8 +61,8 @@ To kryteria interfejsu i integracji; nie są miarą zgodności sprzętowej.
 - [x] Zapamiętywanie profilu — gotowe
 - [x] Zrzut PNG — gotowe
 - [x] Nagrywanie WAV — gotowe
-- [ ] Filtr fosforu — częściowe
-- [ ] Regulacja kolorów CRT — częściowe
+- [x] Filtr fosforu — gotowe (wspólny filtr oferuje tryby zielony, bursztynowy i monochromatyczny)
+- [x] Regulacja kolorów CRT — gotowe (siła, bleed, nasycenie, krzywizna i poświata we wspólnym widoku)
 - [x] Save states F5/F9 — gotowe
 - [ ] Debugger CPU/RAM — częściowe
 

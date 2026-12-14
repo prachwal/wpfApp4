@@ -161,6 +161,28 @@ public sealed class AppleLisaModuleTests(ITestOutputHelper output)
         Assert.False(viewModel.SelectProfile("lisa2-20"));
     }
 
+    [Fact]
+    public void DisplayOptionsExposeSharedLisaCrtAndPhosphorControls()
+    {
+        using AppleLisaEmulatorSession session = new(new StubLocalization(), _ => null);
+        using AppleLisaViewModel viewModel = new(session, new StubSettings(), new StubLocalization());
+        IEmulatorDisplayOptions display = Assert.IsAssignableFrom<IEmulatorDisplayOptions>(viewModel);
+
+        display.ShowScanlines = true;
+        display.ScalingMode = MonitorScalingMode.Fit;
+        display.PhosphorMode = MonitorPhosphorMode.Green;
+        display.CrtStrength = 60;
+        display.ColorBleed = 25;
+        display.Saturation = 80;
+        display.CrtCurvature = 35;
+        display.CrtGlow = 20;
+
+        Assert.True(display.ShowScanlines);
+        Assert.Equal(MonitorScalingMode.Fit, display.ScalingMode);
+        Assert.Equal(MonitorPhosphorMode.Green, display.PhosphorMode);
+        Assert.Equal((60, 25, 80, 35, 20), (display.CrtStrength, display.ColorBleed, display.Saturation, display.CrtCurvature, display.CrtGlow));
+    }
+
     /// <summary>
     /// The click as the module sees it: with the local boot ROM installed, the pointer is steered onto "STARTUP FROM ..."
     /// with <see cref="AppleLisaEmulatorSession.MovePointerTo"/> and <c>set_mouse</c> with a zero delta and the button down
