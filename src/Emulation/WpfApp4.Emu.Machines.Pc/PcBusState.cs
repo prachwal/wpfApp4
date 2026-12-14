@@ -28,4 +28,5 @@ public sealed record PcBusState(
     Crtc6545State MdaCrtc,
     Fdc765State Fdc,
     PostCodePortState Post,
-    XtIdeControllerState? XtIde = null);
+    XtIdeControllerState? XtIde = null,
+    PcGamePortState? GamePort = null);

@@ -48,7 +48,7 @@ Poniższe maszyny mają pozycje częściowe lub brakujące we wspólnym standard
 
 Debugger PC rozpoznaje 8088 i wybrane instrukcje systemowe 80286 (0F 00/01, LAR, LSL, LOADALL); pełne dekodowanie 286/386/486 oraz adresowanie RAM powyżej 64 KB pozostają otwarte.
 
-Save state PC obsługuje teraz XT-IDE: migawka obejmuje rejestry i bufor bieżącego transferu, a obraz dysku pozostaje nośnikiem zewnętrznym i musi być ten sam plik. EGA/MCGA, karty dźwiękowe, LPT, port gier, FPU, skalowany zegar i płyty AT nadal nie mają pełnych migawek.
+Save state PC obsługuje XT-IDE (z wymaganiem tego samego obrazu dysku) oraz stan portu gier (osie, przyciski i timer). EGA/MCGA, karty dźwiękowe, LPT, FPU, skalowany zegar i płyty AT nadal nie mają pełnych migawek.
 
 
 ## Znane warunki i luki bootowania

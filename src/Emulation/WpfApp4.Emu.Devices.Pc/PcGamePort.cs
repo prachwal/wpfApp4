@@ -24,6 +24,21 @@ public sealed class PcGamePort : IPortMapped
 
     public string Name => "IBM PC game port";
 
+    public PcGamePortState CaptureState() => new((short[])_axes.Clone(), (long[])_remainingCycles.Clone(), _buttons, FullScalePulseMicroseconds);
+
+    public void RestoreState(PcGamePortState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.Axes.Length != AxisCount || state.RemainingCycles.Length != AxisCount ||
+            state.RemainingCycles.Any(static cycles => cycles < 0) || state.FullScalePulseMicroseconds is < 100 or > 10_000 ||
+            (state.Buttons & 0xF0) != 0)
+            throw new InvalidDataException("Invalid PC game port snapshot.");
+        state.Axes.CopyTo(_axes, 0);
+        state.RemainingCycles.CopyTo(_remainingCycles, 0);
+        _buttons = state.Buttons;
+        FullScalePulseMicroseconds = state.FullScalePulseMicroseconds;
+    }
+
     public IReadOnlyList<PortRange> Ports => [new(0x201, 0x201)];
 
     public byte In(ushort port) => Read();
@@ -89,3 +104,5 @@ public sealed class PcGamePort : IPortMapped
         _buttons = 0;
     }
 }
+
+public sealed record PcGamePortState(short[] Axes, long[] RemainingCycles, byte Buttons, int FullScalePulseMicroseconds);

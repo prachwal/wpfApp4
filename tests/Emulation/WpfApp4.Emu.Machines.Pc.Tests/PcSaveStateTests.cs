@@ -1,4 +1,5 @@
 using System.Text;
+using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Runtime.Profiles;
 
 namespace WpfApp4.Emu.Machines.Pc.Tests;
@@ -182,6 +183,33 @@ public sealed class PcSaveStateTests
             File.Delete(diskPath);
             File.Delete(copyPath);
         }
+    }
+
+    [Fact]
+    public void RoundTrip_WithGamePort_ShouldRestoreAxesButtonsAndRcTimers()
+    {
+        PcHardware hardware = new(GameJoystick: true);
+        var original = Build(hardware);
+        var originalBus = (PcBus)original.Machine.Bus;
+        originalBus.SetJoystick(1, JoystickButtons.Right | JoystickButtons.Fire);
+        originalBus.Out(0x201, 0);
+        originalBus.Advance(500);
+        byte portBeforeSave = originalBus.In(0x201);
+        var saved = PcSaveState.Capture(Profile, 0, original).Serialize();
+
+        var noGamePort = Build();
+        Action mismatch = () => PcSaveState.Deserialize(saved).RestoreTo(noGamePort);
+        mismatch.Should().Throw<InvalidDataException>();
+
+        originalBus.Advance(20_000);
+        originalBus.SetJoystick(1, JoystickButtons.None);
+        var fresh = Build(hardware);
+        PcSaveState.Deserialize(saved).RestoreTo(fresh);
+
+        var restoredBus = (PcBus)fresh.Machine.Bus;
+        restoredBus.In(0x201).Should().Be(portBeforeSave);
+        restoredBus.GetJoystick(1).Should().Be(JoystickButtons.Right | JoystickButtons.Fire);
+        PcSaveState.Capture(Profile, 0, fresh).Serialize().Should().Equal(saved);
     }
 
     [Fact]

@@ -467,30 +467,31 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     }
 
     /// <summary>
-    /// Czy zestaw da się zapisać: EGA, karty dźwiękowe, LPT1 i port gier nie mają jeszcze migawki stanu.
+    /// Czy zestaw da się zapisać: EGA, karty dźwiękowe i LPT1 nie mają jeszcze migawki stanu.
     /// Domyślny IBM PC (CGA, MDA lub Hercules, bez dodatków) ją ma. Zegar CPU inny niż 4,77 MHz (PS/2 25/30) i koprocesor 8087 nie są
     /// w migawce, więc zapis jest odmawiany (stan niesie tylko resztę skali zegara i nie niesie rejestrów FPU).
     /// </summary>
-    public bool SaveStateSupported => !_scaleClock && _fpu is null && Ega is null && Mcga is null && AdLib is null && SoundBlaster is null && Covox is null && Lpt1 is null && GamePort is null
+    public bool SaveStateSupported => !_scaleClock && _fpu is null && Ega is null && Mcga is null && AdLib is null && SoundBlaster is null && Covox is null && Lpt1 is null
         && Com1 is null && Com2 is null && Cassette is null && VirtMouse is null;
 
     /// <summary>Migawka magistrali i wszystkich układów na niej (bez CPU). Wymaga bezczynnego FDC.</summary>
     public PcBusState CaptureState()
     {
-        if (!SaveStateSupported) throw new NotSupportedException("Zestaw z EGA, dźwiękiem, LPT albo portem gier nie ma jeszcze zapisu stanu.");
+        if (!SaveStateSupported) throw new NotSupportedException("Zestaw z EGA, dźwiękiem albo LPT nie ma jeszcze zapisu stanu.");
         return new PcBusState(_mdaAdapterPresent, (byte[])_ram.Clone(), (byte[])_dmaPage.Clone(), _cgaModeControl, _mdaModeControl,
             _cgaClockRemainder, _mdaClockRemainder, _cgaPendingClocks, _mdaPendingClocks,
             _video.CaptureState(), _pic.CaptureState(), _pit.CaptureState(), _ppi.CaptureState(), _dma.CaptureState(),
-            _cgaCrtc.CaptureState(), _mdaCrtc.CaptureState(), Fdc.CaptureState(), Post.CaptureState(), XtIde?.CaptureState());
+            _cgaCrtc.CaptureState(), _mdaCrtc.CaptureState(), Fdc.CaptureState(), Post.CaptureState(), XtIde?.CaptureState(), GamePort?.CaptureState());
     }
 
     /// <summary>Przywraca stan z <see cref="CaptureState"/>. Zła konfiguracja lub długość RAM zgłasza <see cref="InvalidDataException"/>.</summary>
     public void RestoreState(PcBusState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        if (!SaveStateSupported) throw new NotSupportedException("Zestaw z EGA, dźwiękiem, LPT albo portem gier nie ma jeszcze zapisu stanu.");
+        if (!SaveStateSupported) throw new NotSupportedException("Zestaw z EGA, dźwiękiem albo LPT nie ma jeszcze zapisu stanu.");
         if (state.MdaAdapter != _mdaAdapterPresent) throw new InvalidDataException("Stan pochodzi z innej karty wideo (CGA/MDA).");
         if ((XtIde is null) != (state.XtIde is null)) throw new InvalidDataException("Stan pochodzi z innej konfiguracji XT-IDE.");
+        if ((GamePort is null) != (state.GamePort is null)) throw new InvalidDataException("Stan pochodzi z innej konfiguracji portu gier.");
         if (state.Ram.Length != _ram.Length) throw new InvalidDataException("Stan ma inną wielkość pamięci RAM.");
         if (state.DmaPage.Length != _dmaPage.Length) throw new InvalidDataException("Stan DMA ma złą liczbę stron pamięci.");
 
@@ -512,6 +513,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         Fdc.RestoreState(state.Fdc);
         Post.RestoreState(state.Post);
         if (state.XtIde is not null) XtIde!.RestoreState(state.XtIde);
+        if (state.GamePort is not null) GamePort!.RestoreState(state.GamePort);
     }
 
     public void Reset()
