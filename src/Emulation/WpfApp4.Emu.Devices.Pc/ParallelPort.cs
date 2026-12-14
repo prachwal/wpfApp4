@@ -2,6 +2,8 @@ using WpfApp4.Emu.Abstractions;
 
 namespace WpfApp4.Emu.Devices.Pc;
 
+public sealed record ParallelPortState(ushort BasePort, byte Data, byte Control);
+
 /// <summary>
 /// Port równoległy drukarki IBM PC (LPT1 = 378h): dane (R/W), status (R) i sterowanie (R/W). Drukarka jest zawsze gotowa (online, z papierem).
 /// Opadające zbocze STROBE (bit 0 rejestru sterowania zmienia się z 1 na 0) „drukuje” bajt z zatrzasku danych: <see cref="Printed"/>.
@@ -25,6 +27,23 @@ public sealed class ParallelPort : IPortMapped
     public string Name => "Parallel port";
 
     public ushort BasePort { get; }
+
+    public ParallelPortState CaptureState() => new(BasePort, _data, _control);
+
+    public static void ValidateState(ParallelPortState state, ushort basePort)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.BasePort != basePort || (state.Control & 0xE0) != 0)
+            throw new InvalidDataException("Stan LPT pochodzi z innej konfiguracji portu lub ma nieprawidłowe bity sterujące.");
+    }
+
+    public void RestoreState(ParallelPortState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ValidateState(state, BasePort);
+        _data = state.Data;
+        _control = state.Control;
+    }
 
     public IReadOnlyList<PortRange> Ports => [new(BasePort, (ushort)(BasePort + 2))];
 

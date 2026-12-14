@@ -133,6 +133,48 @@ public sealed class PcSaveStateTests
     }
 
     [Fact]
+    public void RoundTrip_WithCovox_ShouldRestoreDacIntegrationAndClearBufferedAudio()
+    {
+        var hardware = new PcHardware(Covox: true);
+        var original = Build(hardware);
+        var bus = (PcBus)original.Machine.Bus;
+        bus.Out(PcBus.Lpt1DataPort, 0xD0);
+        bus.Advance(1_234);
+        bus.Out(PcBus.Lpt1DataPort, 0x30);
+        bus.Advance(9_876);
+        var saved = PcSaveState.Capture(Profile, 11_110, original).Serialize();
+
+        var state = PcSaveState.Deserialize(saved);
+        var changed = Build(hardware);
+        ((PcBus)changed.Machine.Bus).Covox!.Write(0xFF);
+        state.RestoreTo(changed);
+        var restored = (PcBus)changed.Machine.Bus;
+        restored.Covox!.LastValue.Should().Be(0x30);
+        restored.Covox.Writes.Should().Be(2);
+        restored.Covox.AudioStats.Buffered.Should().Be(0);
+        restored.In(PcBus.Lpt1DataPort).Should().Be(0x30);
+
+        bus.Covox!.RestoreState(state.Bus.Covox!);
+        bus.Advance(25_000);
+        restored.Advance(25_000);
+        short[] originalSamples = new short[256];
+        short[] restoredSamples = new short[256];
+        bus.Covox.ReadSamples(originalSamples);
+        restored.Covox.ReadSamples(restoredSamples);
+        restoredSamples.Should().Equal(originalSamples);
+
+        var noCovox = Build();
+        var mismatch = () => state.RestoreTo(noCovox);
+        mismatch.Should().Throw<InvalidDataException>();
+        var differentPort = Build(new PcHardware(Covox: true, Lpt1Jumpers: new PcPortConfig(0x278, 7)));
+        var portMismatch = () => state.RestoreTo(differentPort);
+        portMismatch.Should().Throw<InvalidDataException>();
+        var differentClockState = state with { Bus = state.Bus with { Covox = state.Bus.Covox! with { ClockHz = PcMachine.ClockHz - 1 } } };
+        var clockMismatch = () => differentClockState.RestoreTo(Build(hardware));
+        clockMismatch.Should().Throw<InvalidDataException>();
+    }
+
+    [Fact]
     public void RoundTrip_WithXtIde_ShouldRestoreAtaRegisters()
     {
         var original = Build(new PcHardware(XtIde: true));

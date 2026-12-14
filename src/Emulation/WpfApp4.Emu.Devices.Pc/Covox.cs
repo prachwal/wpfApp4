@@ -3,6 +3,8 @@ using WpfApp4.Emu.Devices.Audio;
 
 namespace WpfApp4.Emu.Devices.Pc;
 
+public sealed record CovoxState(long ClockHz, byte LastValue, long Writes, long Position, long WindowEnd, long Weighted, double DcIn, double DcOut, short LastRead);
+
 /// <summary>
 /// Covox Speech Thing: 8-bitowy przetwornik cyfrowo-analogowy R-2R na danych LPT1 (378h). Bajt zapisany na linii danych jest od razu
 /// napięciem wyjściowym; brak przerwań, DMA i zegara, więc czas próbkowania odmierza program. Zapis jest stemplowany taktami
@@ -39,6 +41,33 @@ public sealed class Covox(long clockHz) : IDevice, IAudioStreamSource
 
     /// <summary>Diagnostyka bufora wyjściowego (nadpisane / brakujące próbki, zapełnienie).</summary>
     public (long Dropped, long Missing, int Buffered) AudioStats => _pcm.Stats;
+
+    public CovoxState CaptureState() => new(_clockHz, LastValue, Writes, _position, _windowEnd, _weighted, _dcIn, _dcOut, _lastRead);
+
+    public static void ValidateState(CovoxState state, long clockHz)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var maximumWeighted = 32_768L * clockHz;
+        if (state.ClockHz != clockHz || state.Writes < 0 || state.Position < 0 || state.WindowEnd <= state.Position
+            || state.WindowEnd - state.Position > clockHz || state.Weighted < -maximumWeighted || state.Weighted > maximumWeighted
+            || !double.IsFinite(state.DcIn) || !double.IsFinite(state.DcOut))
+            throw new InvalidDataException("Stan Covox ma inną częstotliwość lub nieprawidłowy stan.");
+    }
+
+    public void RestoreState(CovoxState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ValidateState(state, _clockHz);
+        LastValue = state.LastValue;
+        Writes = state.Writes;
+        _position = state.Position;
+        _windowEnd = state.WindowEnd;
+        _weighted = state.Weighted;
+        _dcIn = state.DcIn;
+        _dcOut = state.DcOut;
+        _lastRead = state.LastRead;
+        _pcm.Clear();
+    }
 
     /// <summary>Zapis bajtu na linię danych LPT1 (wołane z PcBus przy OUT 378h).</summary>
     public void Write(byte value)

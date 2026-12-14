@@ -33,4 +33,7 @@ public sealed record PcBusState(
     McgaAdapterState? Mcga = null,
     long PcClockRemainder = 0,
     long CpuClockHz = 0,
-    EgaAdapterState? Ega = null);
+    EgaAdapterState? Ega = null,
+    CovoxState? Covox = null,
+    ushort CovoxDataPort = 0,
+    ParallelPortState? Lpt1 = null);

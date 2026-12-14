@@ -470,33 +470,43 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
 
     /// <summary>
     /// Czy zestaw da się zapisać: XT EGA, MCGA i podstawowe karty CGA/MDA/Hercules mają migawkę.
-    /// AT FDC, VGA, karty dźwiękowe i LPT1 pozostają nieobsługiwane; zegar inny niż bazowy wymaga MCGA.
+    /// Covox jest obsługiwany w konfiguracji XT bez innych kart rozszerzeń; AT FDC, VGA, AdLib, SB i drukarka LPT pozostają nieobsługiwane.
     /// </summary>
-    public bool SaveStateSupported => (!_scaleClock || Mcga is not null) && (Ega is null || (Ega.GetType() == typeof(EgaAdapter) && !_atCompatibleFdc)) && _fpu is null && AdLib is null && SoundBlaster is null && Covox is null && Lpt1 is null
+    public bool SaveStateSupported => (!_scaleClock || Mcga is not null) && (Ega is null || (Ega.GetType() == typeof(EgaAdapter) && !_atCompatibleFdc))
+        && (Covox is null || (Ega is null && Mcga is null && _cpuClockHz == PcMachine.ClockHz)) && _fpu is null && AdLib is null && SoundBlaster is null
+        && (Lpt1 is null || Covox is not null) && LptPrinter is null
         && Com1 is null && Com2 is null && Cassette is null && VirtMouse is null;
 
     /// <summary>Migawka magistrali i wszystkich układów na niej (bez CPU). Wymaga bezczynnego FDC.</summary>
     public PcBusState CaptureState()
     {
-        if (!SaveStateSupported) throw new NotSupportedException("Zestaw z AT EGA, VGA, dźwiękiem, LPT, FPU albo skalowanym zegarem bez MCGA nie ma jeszcze zapisu stanu.");
+        if (!SaveStateSupported) throw new NotSupportedException("Zestaw z AT EGA, VGA, AdLib, Sound Blaster, drukarką LPT, FPU albo nieobsługiwanym zegarem nie ma jeszcze zapisu stanu.");
         return new PcBusState(_mdaAdapterPresent, (byte[])_ram.Clone(), (byte[])_dmaPage.Clone(), _cgaModeControl, _mdaModeControl,
             _cgaClockRemainder, _mdaClockRemainder, _cgaPendingClocks, _mdaPendingClocks,
             _video.CaptureState(), _pic.CaptureState(), _pit.CaptureState(), _ppi.CaptureState(), _dma.CaptureState(),
             _cgaCrtc.CaptureState(), _mdaCrtc.CaptureState(), Fdc.CaptureState(), Post.CaptureState(), XtIde?.CaptureState(),
-            GamePort?.CaptureState(), Mcga?.CaptureState(), _pcClockRemainder, _cpuClockHz, Ega?.CaptureState());
+            GamePort?.CaptureState(), Mcga?.CaptureState(), _pcClockRemainder, _cpuClockHz, Ega?.CaptureState(), Covox?.CaptureState(), _lpt1DataPort, Lpt1?.CaptureState());
     }
 
     /// <summary>Przywraca stan z <see cref="CaptureState"/>. Zła konfiguracja lub długość RAM zgłasza <see cref="InvalidDataException"/>.</summary>
     public void RestoreState(PcBusState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        if (!SaveStateSupported) throw new NotSupportedException("Zestaw z AT EGA, VGA, dźwiękiem, LPT, FPU albo skalowanym zegarem bez MCGA nie ma jeszcze zapisu stanu.");
+        if (!SaveStateSupported) throw new NotSupportedException("Zestaw z AT EGA, VGA, AdLib, Sound Blaster, drukarką LPT, FPU albo nieobsługiwanym zegarem nie ma jeszcze zapisu stanu.");
         if (state.MdaAdapter != _mdaAdapterPresent) throw new InvalidDataException("Stan pochodzi z innej karty wideo (CGA/MDA).");
         if ((XtIde is null) != (state.XtIde is null)) throw new InvalidDataException("Stan pochodzi z innej konfiguracji XT-IDE.");
         if ((GamePort is null) != (state.GamePort is null)) throw new InvalidDataException("Stan pochodzi z innej konfiguracji portu gier.");
         if ((Mcga is null) != (state.Mcga is null)) throw new InvalidDataException("Stan pochodzi z innej konfiguracji MCGA.");
         if ((Ega is null) != (state.Ega is null)) throw new InvalidDataException("Stan pochodzi z innej konfiguracji EGA.");
         if (state.Ega is not null) EgaAdapter.ValidateState(state.Ega);
+        if ((Covox is null) != (state.Covox is null)) throw new InvalidDataException("Stan pochodzi z innej konfiguracji Covox.");
+        if ((Lpt1 is null) != (state.Lpt1 is null)) throw new InvalidDataException("Stan pochodzi z innej konfiguracji LPT.");
+        if (state.Lpt1 is not null) ParallelPort.ValidateState(state.Lpt1, _lpt1DataPort);
+        if (state.Covox is not null)
+        {
+            if (state.CovoxDataPort != _lpt1DataPort || state.CpuClockHz != _cpuClockHz) throw new InvalidDataException("Stan Covox pochodzi z innej konfiguracji portu lub zegara.");
+            Covox.ValidateState(state.Covox, PcMachine.ClockHz);
+        }
         if (state.Mcga is not null)
         {
             if (state.CpuClockHz != _cpuClockHz) throw new InvalidDataException("Stan MCGA pochodzi z innego zegara CPU.");
@@ -532,6 +542,11 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
             Mcga!.RestoreState(state.Mcga);
         }
         if (state.Ega is not null) Ega!.RestoreState(state.Ega);
+        if (state.Covox is not null)
+        {
+            Covox!.RestoreState(state.Covox);
+        }
+        if (state.Lpt1 is not null) Lpt1!.RestoreState(state.Lpt1);
     }
 
     public void Reset()
