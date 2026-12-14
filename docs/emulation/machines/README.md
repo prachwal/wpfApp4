@@ -72,7 +72,7 @@ To skrót najistotniejszych luk z kart źródłowych; pozostałe wyjątki i ogra
 | Emulator | Braki lub uproszczenia |
 |---|---|
 | [PC](./pc.md) | Niepełne save states, debugger i obsługa peryferiów zależna od profilu; boot gościa 386/486 do potwierdzenia. |
-| [X68000](./x68000.md) | Jest przybliżony rdzeń PCM YM2151/OPM; brak modulacji operatorów, obwiedni, timerów, ADPCM, WinMM/WAV, tekstu z CGROM, FDC/DMA, obiektów sprite i bootu Human68k; timing CRTC niepełny. |
+| [X68000](./x68000.md) | Jest przybliżony rdzeń PCM YM2151/OPM z WinMM i WAV; brak modulacji operatorów, obwiedni, timerów, ADPCM, tekstu z CGROM, FDC/DMA, obiektów sprite i bootu Human68k; timing CRTC niepełny. |
 | [Amiga 500](./amiga.md) | Brak ECS i arbitrażu slotów DMA dla Blittera i sprite. |
 | [Mega Drive](./megadrive.md) | YM2612, arbitraż DMA, zapis rastrowy i IRQ VBlank są uproszczone lub brakujące. |
 | [Game Boy](./gameboy.md) | Częściowe timing CPU/PPU; brak obsługi CGB. |

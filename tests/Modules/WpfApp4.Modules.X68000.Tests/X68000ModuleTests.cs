@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
 using WpfApp4.Emu.Abstractions.Serial;
+using WpfApp4.Emu.Machines.X68000;
 using WpfApp4.Modules.X68000;
 using WpfApp4.Modules.X68000.Services;
 using WpfApp4.Services;
@@ -155,6 +156,42 @@ public sealed class X68000ModuleTests
             Assert.Equal(24, session.ReadRegisters().First(register => register.Name == "PC").BitWidth);
         }
         finally { File.Delete(iplPath); File.Delete(cgPath); }
+    }
+
+    [Fact]
+    public void CaptureControllerRecordsOpmPcmAsWav()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"x68000-{Guid.NewGuid():N}.wav");
+        StubLocalization localization = new();
+        using X68000EmulatorSession session = new(localization, _ => null);
+        using X68000ViewModel viewModel = new(session, new StubSettings(), localization);
+        IEmulatorCaptureController capture = Assert.IsAssignableFrom<IEmulatorCaptureController>(viewModel);
+        X68000Bus bus = session.Machine.Bus;
+        bus.WriteByte(0xE90001, 0x28, M68kFunctionCode.SupervisorData);
+        bus.WriteByte(0xE90003, 0x49, M68kFunctionCode.SupervisorData);
+        bus.WriteByte(0xE90001, 0x20, M68kFunctionCode.SupervisorData);
+        bus.WriteByte(0xE90003, 0xC7, M68kFunctionCode.SupervisorData);
+        bus.WriteByte(0xE90001, 0x08, M68kFunctionCode.SupervisorData);
+        bus.WriteByte(0xE90003, 0x78, M68kFunctionCode.SupervisorData);
+        bus.Advance(10_000_000);
+
+        try
+        {
+            Assert.True(capture.StartWavRecording(path));
+            short[] samples = new short[32];
+            Assert.Equal(samples.Length, session.ReadAudioSamples(samples));
+            Assert.Contains(samples, sample => sample != 0);
+            Assert.True(capture.IsRecordingWav);
+            Assert.Equal(path, capture.StopWavRecording());
+            Assert.False(capture.IsRecordingWav);
+
+            byte[] wave = File.ReadAllBytes(path);
+            Assert.Equal("RIFF", System.Text.Encoding.ASCII.GetString(wave, 0, 4));
+            Assert.Equal(36 + samples.Length * sizeof(short), BitConverter.ToInt32(wave, 4));
+            Assert.Equal(samples.Length * sizeof(short), BitConverter.ToInt32(wave, 40));
+            Assert.Equal(samples[0], BitConverter.ToInt16(wave, 44));
+        }
+        finally { File.Delete(path); }
     }
 
     [Fact]

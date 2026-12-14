@@ -12,13 +12,14 @@ namespace WpfApp4.Modules.X68000.Services;
 public sealed record X68000SaveState(int Version, string ProfileId, string IplRomSha256, string CgRomSha256, long TotalCycles, X68000MachineSnapshot Machine);
 
 /// <summary>Scoped partial X68000 session. The CPU cannot advance without a valid local IPL image.</summary>
-public sealed class X68000EmulatorSession : IRasterMachineSession, IEmulatorJoystickController, IDisposable
+public sealed class X68000EmulatorSession : IRasterMachineSession, IEmulatorJoystickController, IWavRecordingSession, IDisposable
 {
     private const int MaxStateBytes = 16 * 1024 * 1024;
     private readonly Lock _sync = new();
     private readonly HashSet<uint> _breakpoints = [];
     private readonly Func<string, string?> _findRom;
     private readonly X68000Profile _profile = X68000Profile.All[0];
+    private readonly WavStreamRecorder _wavRecorder = new();
     private X68000Machine _machine;
     private bool _hasIplRom;
     private bool _hasCgRom;
@@ -42,6 +43,7 @@ public sealed class X68000EmulatorSession : IRasterMachineSession, IEmulatorJoys
     public int FramesPerSecond => X68000Profile.FramesPerSecond;
     public int ClockHz => _profile.CpuClockHz;
     public string CpuArchitecture => "Motorola 68000 (10 MHz)";
+    public bool IsRecordingWav => _wavRecorder.IsRecording;
     public uint MaximumDebugAddress => X68000Bus.AddressMask;
     public long TotalCycles { get { lock (_sync) return _totalCycles; } }
     public bool BreakpointHit { get; private set; }
@@ -106,6 +108,15 @@ public sealed class X68000EmulatorSession : IRasterMachineSession, IEmulatorJoys
         if (bgra.Length != FrameWidth * FrameHeight) throw new ArgumentException("X68000 frame must be 1024x1024.", nameof(bgra));
         lock (_sync) { if (lastVersion == _frameVersion) return false; _machine.CopyFrameTo(bgra); lastVersion = _frameVersion; return true; }
     }
+    public int ReadAudioSamples(Span<short> destination)
+    {
+        int read;
+        lock (_sync) read = _machine.Bus.Opm.ReadSamples(destination);
+        if (read > 0 && _wavRecorder.IsRecording) _wavRecorder.WriteSamples(destination[..read]);
+        return read;
+    }
+    public void StartWavRecording(string filePath) => _wavRecorder.Start(filePath, X68000Opm.SampleRate);
+    public string? StopWavRecording() => _wavRecorder.Stop();
     public byte[] SaveState()
     { lock (_sync) return JsonSerializer.SerializeToUtf8Bytes(new X68000SaveState(1, _profile.Id, _iplRomSha256, _cgRomSha256, _totalCycles, _machine.Capture())); }
     public void LoadState(byte[] data)
@@ -144,7 +155,7 @@ public sealed class X68000EmulatorSession : IRasterMachineSession, IEmulatorJoys
     public IReadOnlyList<uint> GetBreakpoints() { lock (_sync) return [.. _breakpoints.Order()]; }
 
     internal X68000Machine Machine { get { lock (_sync) return _machine; } }
-    public void Dispose() { ResetSerialTransportUnsafe(); _serialPort.Dispose(); }
+    public void Dispose() { ResetSerialTransportUnsafe(); _serialPort.Dispose(); _wavRecorder.Dispose(); }
 
     private void Rebuild() { _machine = CreateMachine(out _hasIplRom, out _hasCgRom, out _invalidIplRom, out _invalidCgRom); _totalCycles = 0; BreakpointHit = false; _frameVersion++; }
     private void ServeSerialUnsafe()

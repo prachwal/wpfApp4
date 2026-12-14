@@ -1,5 +1,6 @@
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Machines.X68000;
 using WpfApp4.Modules.X68000.Services;
 using WpfApp4.Services;
 using WpfApp4.ViewModels;
@@ -10,6 +11,7 @@ public sealed partial class X68000ViewModel : RasterMachineViewModel, IEmulatorS
 {
     private readonly X68000EmulatorSession _session;
     private readonly IUserSettingsService _settings;
+    private readonly WinMmPcmPlayer _audioPlayer;
     public SerialPortViewModel Serial { get; }
     IEmulatorSerialController IEmulatorSerialHost.SerialController => Serial;
 
@@ -19,6 +21,9 @@ public sealed partial class X68000ViewModel : RasterMachineViewModel, IEmulatorS
         : base(session, settings, localization, "x68000", "Nav_X68000", "697284", fullscreenService)
     {
         _session = session; _settings = settings;
+        _audioPlayer = new WinMmPcmPlayer(session.ReadAudioSamples, X68000Opm.SampleRate, "X68000-Audio");
+        _settings.SettingsChanged += OnSettingsChanged;
+        UpdateAudioSettings(_settings.Current);
         if (gamepadInputService is not null)
             _session.HostGamepad = () => ReadGamepad(gamepadInputService, _settings.Current);
         SerialLink serialLink = new(serialDevices ?? []);
@@ -32,10 +37,25 @@ public sealed partial class X68000ViewModel : RasterMachineViewModel, IEmulatorS
     public string CharacterRomStatus => Loc.GetString(_session.HasCgRom ? "X68000_CgRomReady" : _session.InvalidCgRom ? "X68000_CgRomInvalid" : "X68000_CgRomMissing");
     public IReadOnlyList<int> JoystickPorts => _session.JoystickPorts;
     public string? JoystickUnavailableReason => null;
+    protected override IWavRecordingSession? WavSession => _session;
+    protected override void StartAudio() => _audioPlayer.Start();
+    protected override void StopAudio() => _audioPlayer.Stop();
+    protected override void SetAudioPaused(bool paused) => _audioPlayer.SetPaused(paused);
     public bool SetJoystick(int port, bool up, bool down, bool left, bool right, bool fire) =>
         _session.SetJoystick(port, up, down, left, right, fire);
     protected override bool CanStepFrame => _session.HasIplRom;
-    protected override void OnDisposing() { _session.HostGamepad = null; Serial.Dispose(); base.OnDisposing(); }
+    protected override void OnDisposing()
+    {
+        _session.HostGamepad = null;
+        Serial.Dispose();
+        _audioPlayer.Dispose();
+        _session.StopWavRecording();
+        _settings.SettingsChanged -= OnSettingsChanged;
+        base.OnDisposing();
+    }
+
+    private void OnSettingsChanged(object? sender, UserSettings settings) => UpdateAudioSettings(settings);
+    private void UpdateAudioSettings(UserSettings settings) => _audioPlayer.UpdateSettings(settings.AudioDeviceId, settings.AudioVolumePercent, settings.AudioMuted);
 
     private static GamepadButtons ReadGamepad(IGamepadInputService gamepad, UserSettings settings)
     {
