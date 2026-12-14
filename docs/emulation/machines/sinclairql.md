@@ -71,7 +71,7 @@ To kryteria interfejsu i integracji; nie są miarą zgodności sprzętowej.
 - [x] Filtr fosforu — gotowe
 - [x] Regulacja kolorów CRT — gotowe
 - [x] Save states F5/F9 — gotowe
-- [ ] Debugger CPU/RAM — częściowe
+- [x] Debugger CPU/RAM — gotowe (rejestry, pamięć, deasemblacja i breakpointy przez wspólny debugger; limit przestrzeni debugowania wynosi 1 MiB)
 
 ## Powiązane materiały
 

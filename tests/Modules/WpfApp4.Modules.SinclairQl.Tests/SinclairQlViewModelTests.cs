@@ -11,6 +11,22 @@ namespace WpfApp4.Modules.SinclairQl.Tests;
 public sealed class SinclairQlViewModelTests
 {
     [Fact]
+    public void RuntimeViewModelExposes68008MemoryDebugger()
+    {
+        using SinclairQlEmulatorSession session = new(_ => null);
+        using SinclairQlViewModel viewModel = new(session, new StubSettings(), new StubLocalization());
+        IEmulatorDebuggerController debugger = Assert.IsAssignableFrom<IEmulatorDebuggerController>(viewModel);
+
+        Assert.Equal("Motorola 68008-compatible (68000 core)", debugger.CpuArchitecture);
+        Assert.Equal(0x000F_FFFFu, debugger.MaximumDebugAddress);
+        Assert.NotEmpty(debugger.ReadRegisters());
+        Assert.Equal(16, debugger.ReadMemory(0, 16).Length);
+        Assert.NotEmpty(debugger.DisassembleAt(0, 1));
+        Assert.True(debugger.ToggleBreakpoint(0x1000));
+        Assert.Contains(0x1000u, debugger.GetBreakpoints());
+    }
+
+    [Fact]
     public void FirmwareStatusRefreshesWhenTheSelectedProfileChanges()
     {
         string romPath = Path.Combine(Path.GetTempPath(), $"ql-vm-rom-{Guid.NewGuid():N}.rom");

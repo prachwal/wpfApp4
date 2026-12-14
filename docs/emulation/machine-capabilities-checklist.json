@@ -904,7 +904,7 @@
         "monochromePhosphorFilter": "implemented",
         "crtColorAdjustments": "implemented",
         "saveStatesF5F9": "implemented",
-        "cpuRamDebugger": "partial"
+        "cpuRamDebugger": "implemented"
       },
       "platformSpecificTodo": [
         "68008 8-bit bus/ZX8301 contention nie jest modelowane.",
