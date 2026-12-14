@@ -43,7 +43,7 @@ To kryteria interfejsu i integracji; nie są miarą zgodności sprzętowej.
 ### Rdzeń i interfejs
 
 - [x] Włączanie/wyłączanie — gotowe
-- [ ] Start/pauza/stop — częściowe
+- [x] Start/pauza/stop — gotowe (start, pauza z zachowaniem stanu, wznowienie i wyłączenie/włączenie sprawdzone testem modułu)
 - [x] Reset — gotowe
 - [x] Tryby prędkości — gotowe
 - [x] Telemetria FPS i cykli — gotowe

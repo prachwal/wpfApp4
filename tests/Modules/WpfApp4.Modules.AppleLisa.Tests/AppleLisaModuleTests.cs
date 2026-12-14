@@ -113,6 +113,42 @@ public sealed class AppleLisaModuleTests(ITestOutputHelper output)
         Assert.False(session.GetPointerPosition().Valid);
     }
 
+    [Fact]
+    public void RuntimeControlsStartPauseResumeAndPowerOff()
+    {
+        string romPath = Path.Combine(Path.GetTempPath(), $"lisa-runtime-{Guid.NewGuid():N}.rom");
+        File.WriteAllBytes(romPath, new byte[0x4000]);
+        try
+        {
+            StubLocalization localization = new();
+            using AppleLisaEmulatorSession session = new(localization, _ => romPath);
+            using AppleLisaViewModel viewModel = new(session, new StubSettings(), localization);
+
+            Assert.False(viewModel.IsRunning);
+            Assert.True(viewModel.Start());
+            Assert.True(viewModel.IsRunning);
+            viewModel.StepSingleFrame();
+            Assert.True(session.TotalCycles > 0);
+
+            Assert.True(viewModel.Stop()); // pause retains power and guest state
+            Assert.False(viewModel.IsRunning);
+            Assert.True(viewModel.IsPoweredOn);
+
+            Assert.True(viewModel.Start()); // resume
+            Assert.True(viewModel.IsRunning);
+            Assert.True(viewModel.PowerOff());
+            Assert.False(viewModel.IsRunning);
+            Assert.False(viewModel.IsPoweredOn);
+
+            Assert.True(viewModel.PowerOn()); // cold power-on starts the machine again
+            Assert.True(viewModel.IsRunning);
+        }
+        finally
+        {
+            File.Delete(romPath);
+        }
+    }
+
     /// <summary>
     /// The click as the module sees it: with the local boot ROM installed, the pointer is steered onto "STARTUP FROM ..."
     /// with <see cref="AppleLisaEmulatorSession.MovePointerTo"/> and <c>set_mouse</c> with a zero delta and the button down

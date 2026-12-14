@@ -1068,7 +1068,7 @@
       ],
       "checklist": {
         "powerOnOff": "implemented",
-        "startStopPause": "partial",
+        "startStopPause": "implemented",
         "reset": "implemented",
         "speedModes": "implemented",
         "telemetryFpsAndCycles": "implemented",
