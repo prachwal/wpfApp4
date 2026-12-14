@@ -14,6 +14,32 @@ public static class PcKeyboardMap
     public static byte ScanCode(Key key) => key switch
     {
         >= Key.F1 and <= Key.F10 => (byte)(0x3B + (key - Key.F1)),
+        Key.A => 0x1E,
+        Key.B => 0x30,
+        Key.C => 0x2E,
+        Key.D => 0x20,
+        Key.E => 0x12,
+        Key.F => 0x21,
+        Key.G => 0x22,
+        Key.H => 0x23,
+        Key.I => 0x17,
+        Key.J => 0x24,
+        Key.K => 0x25,
+        Key.L => 0x26,
+        Key.M => 0x32,
+        Key.N => 0x31,
+        Key.O => 0x18,
+        Key.P => 0x19,
+        Key.Q => 0x10,
+        Key.R => 0x13,
+        Key.S => 0x1F,
+        Key.T => 0x14,
+        Key.U => 0x16,
+        Key.V => 0x2F,
+        Key.W => 0x11,
+        Key.X => 0x2D,
+        Key.Y => 0x15,
+        Key.Z => 0x2C,
         Key.Up => 0x48,
         Key.Left => 0x4B,
         Key.Right => 0x4D,
@@ -22,8 +48,12 @@ public static class PcKeyboardMap
     };
 
     /// <summary>
-    /// Left Alt (38h): held together with the key pressed next, so BIOS INT 9 sees Alt+F1 (Volkov Commander drive menu, 6800h).
-    /// Left Ctrl and Right Alt are left out on purpose: Windows sends them as a pair for AltGr, which types characters through the text path.
+    /// Left Ctrl (1Dh) and Left Alt (38h) are set 1 modifiers. Right Alt is left out because Windows sends it with Left Ctrl for AltGr text input.
     /// </summary>
-    public static byte ModifierScanCode(Key key) => key == Key.LeftAlt ? (byte)0x38 : (byte)0;
+    public static byte ModifierScanCode(Key key) => key switch
+    {
+        Key.LeftCtrl => 0x1D,
+        Key.LeftAlt => 0x38,
+        _ => 0,
+    };
 }

@@ -38,7 +38,7 @@ Poniższe wpisy pochodzą z inwentarza platformy. Obejmują braki, wyjątki oraz
 - Pad fizyczny z hosta nie jest podpięty do portu gier w widoku PC; joystick steruje się przez MCP (set_joystick, expansionId game-joystick).
 - COM1 z myszą Microsoft, drukarka LPT1 i magnetofon WAV są tylko przez MCP i rozszerzenia (com1, serial-mouse, lpt1-printer, cassette; tape_load/tape_play, printer_save, set_mouse); brak panelu w widoku PC i brak sprawdzenia w działającej aplikacji. Covox i drukarka LPT1 wykluczają się.
 - Obraz 640x400 (kwadratowe piksele), bez korekcji proporcji 4:3 jak na monitorze CGA; skanlinie i fazowanie z bazy.
-- Klawiatura: znaki ASCII (PcBus.TypeCharacter) i klawisze F1–F10 jako kody set 1 (PcBus.SetKey, make/break); strzałki i Alt/Ctrl z klawiatury hosta nie są mapowane.
+- Klawiatura: znaki ASCII wpisywane tekstową ścieżką, F1–F10 i strzałki jako kody set 1 (make/break); lewy Ctrl/Alt współpracują ze skrótami literowymi, a AltGr nadal wpisuje tekst.
 - Debuger: rejestry i breakpointy po IP, pamięć tylko 64 KB dolnych (adresy fizyczne); brak deasemblera 8088 (surowe bajty).
 - Profile: 5150 i XT 5160 (ten sam rdzeń i BIOS GLaBIOS 8 KB; brak lokalnego XT BIOS). EGA bez option ROM-u: BIOS nie wykrywa karty EGA.
 - Reset jest zimnym startem: RAM czyszczony, POST od nowa (brak ciepłego resetu).

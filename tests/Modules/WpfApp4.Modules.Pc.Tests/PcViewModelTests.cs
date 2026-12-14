@@ -195,6 +195,33 @@ public sealed class PcViewModelTests : IDisposable
         _vm.HandleKeyUp(Key.LeftAlt);
     }
 
+    [Fact]
+    public void LeftCtrl_CanBeHeldWithLetterKeys_ForBiosAndDosShortcuts()
+    {
+        Assert.Equal(0x1D, PcKeyboardMap.ModifierScanCode(Key.LeftCtrl));
+        Assert.Equal(0x2E, PcKeyboardMap.ScanCode(Key.C));
+        Assert.True(_vm.HandleKeyDown(Key.LeftCtrl, ModifierKeys.Control));
+        Assert.True(_vm.HandleKeyDown(Key.C, ModifierKeys.Control));
+        _vm.HandleKeyUp(Key.C);
+        _vm.HandleKeyUp(Key.LeftCtrl);
+    }
+
+    [Fact]
+    public void LettersWithoutCtrlOrAlt_StayOnTheTextInputPath()
+    {
+        Assert.False(_vm.HandleKeyDown(Key.A, ModifierKeys.None));
+    }
+
+    [Fact]
+    public void AltGr_KeepsTextOnTheTextInputPath()
+    {
+        Assert.True(_vm.HandleKeyDown(Key.LeftCtrl, ModifierKeys.Control));
+        Assert.False(_vm.HandleKeyDown(Key.RightAlt, ModifierKeys.Control | ModifierKeys.Alt));
+        Assert.False(_vm.HandleKeyDown(Key.E, ModifierKeys.Control | ModifierKeys.Alt));
+        _vm.HandleKeyUp(Key.RightAlt);
+        _vm.HandleKeyUp(Key.LeftCtrl);
+    }
+
     [Theory]
     [InlineData("pc5170-ega")]
     [InlineData("pc386-vga")]

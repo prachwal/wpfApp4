@@ -87,7 +87,7 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
     /// <summary>Scan code of the key held down on the screen (0 when none); released with the key or when the screen loses focus.</summary>
     private byte _heldScanCode;
     private byte _heldModifier;
-    private bool _altFromFlag;
+    private bool _modifierFromFlag;
 
     /// <summary>The serial port panel: COM1's cable (the link's peripherals: terminal, file, modem, BBS).</summary>
     public SerialPortViewModel Serial { get; }
@@ -285,15 +285,26 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
             return true;
         }
 
+        ModifierKeys activeChord = modifiers & (ModifierKeys.Alt | ModifierKeys.Control);
+        if (key == Key.RightAlt && activeChord == (ModifierKeys.Alt | ModifierKeys.Control) && _heldModifier == PcKeyboardMap.ModifierScanCode(Key.LeftCtrl))
+        {
+            // Windows emits LeftCtrl with RightAlt for AltGr; release the temporary Ctrl so the following text uses the text path.
+            ReleaseModifier();
+            return false;
+        }
+
         byte scanCode = PcKeyboardMap.ScanCode(key);
         if (scanCode == 0) return false;
+        bool isLetter = key is >= Key.A and <= Key.Z;
+        if (isLetter && (_heldModifier == 0 && activeChord == ModifierKeys.None || activeChord == (ModifierKeys.Alt | ModifierKeys.Control))) return false;
         if (_heldScanCode == scanCode) return true; // autorepeat systemu: ten sam klawisz jest już wciśnięty
         ReleaseKey();
-        if ((modifiers & ModifierKeys.Alt) != 0 && _heldModifier == 0)
+        if (activeChord != ModifierKeys.None && _heldModifier == 0)
         {
-            // A chord whose Alt arrived only as a modifier flag (keys injected through MCP): Alt goes down for this key alone.
-            _heldModifier = PcKeyboardMap.ModifierScanCode(Key.LeftAlt);
-            _altFromFlag = true;
+            // A chord whose modifier arrived only as a flag (for example injected key events): press it for this key alone.
+            Key modifierKey = (activeChord & ModifierKeys.Control) != 0 ? Key.LeftCtrl : Key.LeftAlt;
+            _heldModifier = PcKeyboardMap.ModifierScanCode(modifierKey);
+            _modifierFromFlag = true;
             _ = _session.SetKey(_heldModifier, down: true);
         }
 
@@ -327,12 +338,12 @@ public sealed partial class PcViewModel : RasterMachineViewModel, IEmulatorExpan
         if (_heldScanCode == 0) return;
         _ = _session.SetKey(_heldScanCode, down: false);
         _heldScanCode = 0;
-        if (_altFromFlag) ReleaseModifier();
+        if (_modifierFromFlag) ReleaseModifier();
     }
 
     private void ReleaseModifier()
     {
-        _altFromFlag = false;
+        _modifierFromFlag = false;
         if (_heldModifier == 0) return;
         _ = _session.SetKey(_heldModifier, down: false);
         _heldModifier = 0;
