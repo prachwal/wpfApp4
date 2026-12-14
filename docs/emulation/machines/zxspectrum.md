@@ -34,11 +34,9 @@ Zaznaczenie potwierdza, że element został ujęty w modelu projektu. Nie potwie
 
 Poniższe wpisy pochodzą z inwentarza platformy. Obejmują braki, wyjątki oraz opis już działających funkcji z ich ograniczeniami.
 
-- Tytuł panelu debuggera wpisany na sztywno po angielsku.
 - Microdrive: 1 napęd, bez zapisu stanu interfejsu; +2 niezweryfikowany.
 - Pentagon: .trd tylko do odczytu, UI/MCP obsługuje napęd A; brak .scl.
 - Timex: hi-res 512 px uśredniany do 256 px; brak kartridży DOCK (.dck) i snapshotów .z80 Timexa.
-- Bez tłumaczenia: tytuły i filtry okien plików, status kasety (Playing/Stopped/Empty), przyciski F5 Save/F9 Load. Powody niedostępności urządzeń (tylko MCP) są po angielsku; komunikaty błędów są przetłumaczone.
 - Spectranet (16K/48K/+/128K, nie z Interface 1): TCP klient i UDP, bez nasłuchu, DHCP i ping; zmiany flash tylko w pamięci; z poleceń BASIC karty sprawdzone %connect z PRINT # i INPUT #; TNFS niesprawdzony.
 - ZX Printer jest dostępna tylko na 16K/48K/+; wolny bieg używa przybliżonej prędkości i nie ma jeszcze porównania z drukarką fizyczną ani referencyjnym emulatorem. Zgodność pozostałych modeli nie została potwierdzona.
 
@@ -59,7 +57,7 @@ To kryteria interfejsu i integracji; nie są miarą zgodności sprzętowej.
 - [x] Gamepad/joystick — gotowe
 - [x] Audio WinMM i ustawienia — gotowe
 - [x] Integracja MCP — gotowe
-- [ ] Lokalizacja PL/EN — częściowe
+- [x] Lokalizacja PL/EN — tytuł debuggera, status kasety, etykiety, okna plików i powody dostępności korzystają z zasobów EN/PL
 - [x] Build bez ostrzeżeń i testy — gotowe
 
 ### Dodatkowe funkcje

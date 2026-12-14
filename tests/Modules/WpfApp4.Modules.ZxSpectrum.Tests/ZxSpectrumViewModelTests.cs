@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Xml.Linq;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Configuration;
@@ -25,11 +26,27 @@ public sealed class ZxSpectrumViewModelTests
         public CultureInfo CurrentCulture { get; private set; } = CultureInfo.GetCultureInfo("en-US");
         public string this[string key] => key;
         public event PropertyChangedEventHandler? PropertyChanged { add { } remove { } }
-        public event EventHandler<CultureInfo>? LanguageChanged { add { } remove { } }
-        public string GetString(string key) => key;
-        public string Format(string key, params object[] args) => $"{key}:{string.Join(",", args)}";
+        public event EventHandler<CultureInfo>? LanguageChanged;
+        public string GetString(string key) => key switch
+        {
+            "Zx_TapeEmptyStatus" => CurrentCulture.Name == "pl-PL" ? "Pusta" : "Empty",
+            "Zx_KempstonUnavailableReason" => CurrentCulture.Name == "pl-PL" ? "Kempston niepodłączony; set_expansion expansionId=kempston attached=true" : "Kempston interface detached; use set_expansion expansionId=kempston attached=true",
+            "Zx_ExpansionInterface1RomUnavailable" => CurrentCulture.Name == "pl-PL" ? "Brak ROM-u if1-2.rom w roms/zxspectrum" : "ROM if1-2.rom missing in roms/zxspectrum",
+            _ => key
+        };
+        public string Format(string key, params object[] args) => key switch
+        {
+            "Debugger_Z80TitleFormat" => CurrentCulture.Name == "pl-PL" ? $"{args[0]} · monitor Z80" : $"{args[0]} · Z80 Monitor",
+            "Zx_TapePlayingStatusFormat" => CurrentCulture.Name == "pl-PL" ? $"Odtwarzanie • {args[0]}%" : $"Playing • {args[0]}%",
+            "Zx_TapeStoppedStatusFormat" => CurrentCulture.Name == "pl-PL" ? $"Zatrzymana • {args[0]}%" : $"Stopped • {args[0]}%",
+            _ => $"{key}:{string.Join(",", args)}"
+        };
         public string GetThemeDisplayName(AppTheme theme) => theme.ToString();
-        public void SetLanguage(string cultureName) => CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
+        public void SetLanguage(string cultureName)
+        {
+            CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
+            LanguageChanged?.Invoke(this, CurrentCulture);
+        }
     }
 
     internal sealed class StubUserSettingsService : IUserSettingsService
@@ -58,6 +75,60 @@ public sealed class ZxSpectrumViewModelTests
             SettingsChanged?.Invoke(this, Current);
             return Task.FromResult(Current);
         }
+    }
+
+    [Fact]
+    public void ZxSpectrumViewModel_LocalizesDebuggerTitleAndTapeStatusWhenLanguageChanges()
+    {
+        using ZxSpectrumEmulatorSession session = new();
+        StubLocalizationService localization = new();
+        using ZxSpectrumViewModel vm = new(session, new StubUserSettingsService(), localization);
+
+        Assert.Equal("ZX Spectrum · Z80 Monitor", vm.Debugger.Title);
+        Assert.Equal("Empty", vm.TapeStatus);
+
+        localization.SetLanguage("pl-PL");
+
+        Assert.Equal("ZX Spectrum · monitor Z80", vm.Debugger.Title);
+        Assert.Equal("Pusta", vm.TapeStatus);
+
+        localization.SetLanguage("en-US");
+        Assert.Equal("ZX Spectrum · Z80 Monitor", vm.Debugger.Title);
+        Assert.Equal("Empty", vm.TapeStatus);
+    }
+
+    [Fact]
+    public void ZxSpectrumViewModel_LocalizesPlayingAndStoppedTapeStatuses()
+    {
+        using ZxSpectrumEmulatorSession session = new();
+        StubLocalizationService localization = new();
+        using ZxSpectrumViewModel vm = new(session, new StubUserSettingsService(), localization);
+        Assert.True(session.LoadTapeBytes("synthetic.tap", CreateSyntheticTap()));
+
+        Assert.True(session.TapePlay());
+        localization.SetLanguage("pl-PL");
+        Assert.StartsWith("Odtwarzanie • ", vm.TapeStatus, StringComparison.Ordinal);
+
+        Assert.True(session.TapeStop());
+        localization.SetLanguage("en-US");
+        Assert.StartsWith("Stopped • ", vm.TapeStatus, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ZxSpectrumFileDialogFilters_PreserveExpectedExtensionsAndMasks()
+    {
+        string resourcesPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../../src/WpfApp4/Resources/Strings.resx"));
+        XDocument resources = XDocument.Load(resourcesPath);
+        Dictionary<string, string> values = resources.Root!.Elements("data")
+            .ToDictionary(element => (string)element.Attribute("name")!, element => (string)element.Element("value")!);
+
+        Assert.Contains("*.tap;*.tzx", values["Zx_TapeFileFilter"], StringComparison.Ordinal);
+        Assert.Contains("*.trd", values["Zx_TrDosDiskFileFilter"], StringComparison.Ordinal);
+        Assert.Contains("*.dsk", values["Zx_Plus3DiskFileFilter"], StringComparison.Ordinal);
+        Assert.Contains("*.zxstate;*.sna;*.z80", values["Zx_LoadStateFileFilter"], StringComparison.Ordinal);
+        Assert.Contains("*.png", values["Zx_ScreenshotFileFilter"], StringComparison.Ordinal);
+        Assert.Contains("*.wav", values["Zx_WavFileFilter"], StringComparison.Ordinal);
+        Assert.Contains("*.mdr", values["Zx_MicrodriveOpenFileFilter"], StringComparison.Ordinal);
     }
 
     private sealed class StubNavigationService : INavigationService

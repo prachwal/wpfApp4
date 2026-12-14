@@ -107,13 +107,13 @@
         </WrapPanel>
         <WrapPanel HorizontalAlignment="Right" VerticalAlignment="Center">
           <Button AutomationProperties.AutomationId="ZxQuickSaveButton"
-                  Content="F5 Save"
+                  Content="{Binding Loc[Emulator_QuickSaveButton]}"
                   Command="{Binding QuickSaveCommand}"
                   Padding="8,3"
                   FontSize="11"
                   Margin="0,0,4,0" />
           <Button AutomationProperties.AutomationId="ZxQuickLoadButton"
-                  Content="F9 Load"
+                  Content="{Binding Loc[Emulator_QuickLoadButton]}"
                   Command="{Binding QuickLoadCommand}"
                   Padding="8,3"
                   FontSize="11"
@@ -620,7 +620,7 @@
                       </Style.Triggers>
                     </Style>
                   </Border.Style>
-                  <TextBlock Text="UP" FontFamily="Consolas" FontSize="11" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding Loc[Zx_JoystickUp]}" FontFamily="Consolas" FontSize="11" FontWeight="SemiBold" />
                 </Border>
                 <Border>
                   <Border.Style>
@@ -632,7 +632,7 @@
                       </Style.Triggers>
                     </Style>
                   </Border.Style>
-                  <TextBlock Text="DOWN" FontFamily="Consolas" FontSize="11" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding Loc[Zx_JoystickDown]}" FontFamily="Consolas" FontSize="11" FontWeight="SemiBold" />
                 </Border>
                 <Border>
                   <Border.Style>
@@ -644,7 +644,7 @@
                       </Style.Triggers>
                     </Style>
                   </Border.Style>
-                  <TextBlock Text="LEFT" FontFamily="Consolas" FontSize="11" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding Loc[Zx_JoystickLeft]}" FontFamily="Consolas" FontSize="11" FontWeight="SemiBold" />
                 </Border>
                 <Border>
                   <Border.Style>
@@ -656,7 +656,7 @@
                       </Style.Triggers>
                     </Style>
                   </Border.Style>
-                  <TextBlock Text="RIGHT" FontFamily="Consolas" FontSize="11" FontWeight="SemiBold" />
+                  <TextBlock Text="{Binding Loc[Zx_JoystickRight]}" FontFamily="Consolas" FontSize="11" FontWeight="SemiBold" />
                 </Border>
                 <Border>
                   <Border.Style>
@@ -668,7 +668,7 @@
                       </Style.Triggers>
                     </Style>
                   </Border.Style>
-                  <TextBlock Text="FIRE" FontFamily="Consolas" FontSize="11" FontWeight="Bold" />
+                  <TextBlock Text="{Binding Loc[Zx_JoystickFire]}" FontFamily="Consolas" FontSize="11" FontWeight="Bold" />
                 </Border>
               </WrapPanel>
             </StackPanel>

@@ -81,7 +81,7 @@ public sealed partial class ZxSpectrumViewModel :
         AvailablePhosphorModes = Enum.GetValues<MonitorPhosphorMode>();
         Controller = new ZxControllerViewModel(_session, _userSettingsService, _localizationService, gamepadInputService);
         Debugger = CreateCpuMonitor(
-            title: "ZX Spectrum · Z80 Monitor",
+            title: _localizationService.Format("Debugger_Z80TitleFormat", "ZX Spectrum"),
             localizationService: _localizationService,
             defaultMemoryAddressHex: "4000",
             stepInstruction: StepInstruction,
@@ -355,7 +355,7 @@ public sealed partial class ZxSpectrumViewModel :
         {
             Title = _localizationService.GetString("Zx_TapeBrowseTitle"),
             InitialDirectory = SampleDirectoryLocator.Resolve("zxspectrum") ?? string.Empty,
-            Filter = "ZX Spectrum Tape Images (*.tap;*.tzx)|*.tap;*.tzx|All files (*.*)|*.*"
+            Filter = _localizationService.GetString("Zx_TapeFileFilter")
         };
 
         if (FileDialogs.Show(dialog))
@@ -369,11 +369,11 @@ public sealed partial class ZxSpectrumViewModel :
     {
         OpenFileDialog dialog = new()
         {
-            Title = _localizationService.GetString("Amstrad_DiskBrowseTitle"),
+            Title = _localizationService.GetString("Zx_DiskBrowseTitle"),
             InitialDirectory = SampleDirectoryLocator.Resolve("zxspectrum") ?? string.Empty,
             Filter = IsBetaDiskDrive
-                ? "TR-DOS Disk Images (*.trd)|*.trd|All files (*.*)|*.*"
-                : "ZX Spectrum +3 Disk Images (*.dsk)|*.dsk|All files (*.*)|*.*"
+                ? _localizationService.GetString("Zx_TrDosDiskFileFilter")
+                : _localizationService.GetString("Zx_Plus3DiskFileFilter")
         };
 
         if (FileDialogs.Show(dialog))
@@ -464,8 +464,8 @@ public sealed partial class ZxSpectrumViewModel :
 
     protected override (string Title, string FileName, string InitialDirectory, string Filter, string DefaultExt)? DescribeStateDialog(bool saving) =>
         saving
-            ? (_localizationService.GetString("Emulator_SaveStateTitle"), $"{MachineId}-state{StateFileExtension}", SampleDirectoryLocator.Resolve("zxspectrum") ?? string.Empty, "ZX Spectrum Save State (*.zxstate)|*.zxstate|ZX Spectrum Snapshot (*.sna)|*.sna|All files (*.*)|*.*", StateFileExtension)
-            : (_localizationService.GetString("Emulator_LoadStateTitle"), string.Empty, SampleDirectoryLocator.Resolve("zxspectrum") ?? string.Empty, "ZX Spectrum States & Snapshots (*.zxstate;*.sna;*.z80)|*.zxstate;*.sna;*.z80|All files (*.*)|*.*", string.Empty);
+            ? (_localizationService.GetString("Emulator_SaveStateTitle"), $"{MachineId}-state{StateFileExtension}", SampleDirectoryLocator.Resolve("zxspectrum") ?? string.Empty, _localizationService.GetString("Zx_SaveStateFileFilter"), StateFileExtension)
+            : (_localizationService.GetString("Emulator_LoadStateTitle"), string.Empty, SampleDirectoryLocator.Resolve("zxspectrum") ?? string.Empty, _localizationService.GetString("Zx_LoadStateFileFilter"), string.Empty);
 
     [RelayCommand]
     private void PlayTape() => _ = TapeControl("play");
@@ -484,8 +484,8 @@ public sealed partial class ZxSpectrumViewModel :
     {
         SaveFileDialog dialog = new()
         {
-            Title = "Save Screenshot",
-            Filter = "PNG Image (*.png)|*.png|All files (*.*)|*.*",
+            Title = _localizationService.GetString("Zx_SaveScreenshotTitle"),
+            Filter = _localizationService.GetString("Zx_ScreenshotFileFilter"),
             DefaultExt = ".png",
             FileName = $"{MachineId}-{DateTime.Now:yyyyMMdd-HHmmss}.png"
         };
@@ -499,10 +499,10 @@ public sealed partial class ZxSpectrumViewModel :
     protected override IWavRecordingSession? WavSession => _session;
 
     protected override (string Title, string FileName, string InitialDirectory, string Filter)? DescribeWavDialog() => (
-        "Record Audio (WAV)",
+        _localizationService.GetString("Zx_RecordWavTitle"),
         $"{MachineId}-{DateTime.Now:yyyyMMdd-HHmmss}.wav",
         string.Empty,
-        "WAV Audio (*.wav)|*.wav|All files (*.*)|*.*");
+        _localizationService.GetString("Zx_WavFileFilter"));
 
     protected override void OnWavStarted(string filePath) => StatusMessage = Path.GetFileName(filePath);
 
@@ -555,18 +555,18 @@ public sealed partial class ZxSpectrumViewModel :
         new(KempstonExpansionId, "Kempston", CanAttachKempston,
             _session.SelectedModel.HasBuiltInKempston || (CanAttachKempston && IsKempstonAttached),
             CanAttachKempston ? null
-            : _session.SelectedModel.HasBuiltInKempston ? "The TC2048 has a built-in Kempston port."
-            : "The TS2068 has its own two joystick ports."),
+            : _session.SelectedModel.HasBuiltInKempston ? _localizationService.GetString("Zx_ExpansionKempstonTc2048Unavailable")
+            : _localizationService.GetString("Zx_ExpansionKempstonTs2068Unavailable")),
         new(MelodikExpansionId, "Melodik", CanAttachMelodik, CanAttachMelodik && IsMelodikAttached,
-            CanAttachMelodik ? null : "The selected model has a built-in AY."),
+            CanAttachMelodik ? null : _localizationService.GetString("Zx_ExpansionMelodikUnavailable")),
         new(Interface1ExpansionId, "ZX Interface 1", CanAttachInterface1, CanAttachInterface1 && IsInterface1Attached,
             Interface1UnavailableReason),
         new(ZxNetExpansionId, "ZX Net", CanConnectZxNet, IsZxNetConnected,
-            CanConnectZxNet ? null : "The ZX Net socket is on the Interface 1: attach it first."),
+            CanConnectZxNet ? null : _localizationService.GetString("Zx_ExpansionZxNetUnavailable")),
         new(SpectranetExpansionId, "Spectranet", CanAttachSpectranet, CanAttachSpectranet && IsSpectranetAttached,
             SpectranetUnavailableReason),
         new(ZxPrinterExpansionId, "Sinclair ZX Printer", CanAttachZxPrinter, CanAttachZxPrinter && IsZxPrinterAttached,
-            CanAttachZxPrinter ? null : "Supported on the 16K, 48K and Spectrum+ models.")
+            CanAttachZxPrinter ? null : _localizationService.GetString("Zx_ExpansionPrinterUnavailable"))
     ];
 
     public bool CanConnectZxNet => CanAttachInterface1 && IsInterface1Attached;
@@ -663,7 +663,7 @@ public sealed partial class ZxSpectrumViewModel :
 
     public string? JoystickUnavailableReason => HasJoystickHardware
         ? null
-        : "The Kempston interface is not attached. Use set_expansion with expansionId=kempston and attached=true.";
+        : _localizationService.GetString("Zx_KempstonUnavailableReason");
 
     public bool CanAttachMelodik => !_session.SelectedModel.HasAy;
 
@@ -674,9 +674,9 @@ public sealed partial class ZxSpectrumViewModel :
     public bool CanAttachInterface1 => _session.ModelSupportsInterface1 && _session.HasInterface1Rom && !_session.IsSpectranetAttached;
 
     private string? Interface1UnavailableReason =>
-        !_session.ModelSupportsInterface1 ? "Only the 16K, 48K, Spectrum+ and 128K models are supported."
-        : !_session.HasInterface1Rom ? "The ROM if1-2.rom (or if1-1.rom) is missing in roms/zxspectrum."
-        : _session.IsSpectranetAttached ? "Detach the Spectranet first: both page memory on the same addresses."
+        !_session.ModelSupportsInterface1 ? _localizationService.GetString("Zx_ExpansionInterface1ModelsUnavailable")
+        : !_session.HasInterface1Rom ? _localizationService.GetString("Zx_ExpansionInterface1RomUnavailable")
+        : _session.IsSpectranetAttached ? _localizationService.GetString("Zx_ExpansionInterface1Conflict")
         : null;
 
     private const string SpectranetExpansionId = "spectranet";
@@ -684,9 +684,9 @@ public sealed partial class ZxSpectrumViewModel :
     public bool CanAttachSpectranet => _session.ModelSupportsSpectranet && _session.HasSpectranetRom && !_session.IsInterface1Attached;
 
     private string? SpectranetUnavailableReason =>
-        !_session.ModelSupportsSpectranet ? "Only the 16K, 48K, Spectrum+ and 128K models are supported."
-        : !_session.HasSpectranetRom ? "The 128 KB flash image spectranet.rom is missing in roms/zxspectrum."
-        : _session.IsInterface1Attached ? "Detach the ZX Interface 1 first: both page memory on the same addresses."
+        !_session.ModelSupportsSpectranet ? _localizationService.GetString("Zx_ExpansionSpectranetModelsUnavailable")
+        : !_session.HasSpectranetRom ? _localizationService.GetString("Zx_ExpansionSpectranetRomUnavailable")
+        : _session.IsInterface1Attached ? _localizationService.GetString("Zx_ExpansionSpectranetConflict")
         : null;
 
     public SpectranetStatus? SpectranetStatus => _session.SpectranetStatus;
@@ -864,7 +864,7 @@ public sealed partial class ZxSpectrumViewModel :
         SaveFileDialog dialog = new()
         {
             Title = _localizationService.GetString("Zx_MicrodriveNewTitle"),
-            Filter = "Microdrive cartridge (*.mdr)|*.mdr",
+            Filter = _localizationService.GetString("Zx_MicrodriveFileFilter"),
             DefaultExt = ".mdr",
             FileName = "cartridge.mdr",
             OverwritePrompt = false // an existing file is never overwritten
@@ -906,7 +906,7 @@ public sealed partial class ZxSpectrumViewModel :
         OpenFileDialog dialog = new()
         {
             Title = _localizationService.GetString("Zx_MicrodriveBrowseTitle"),
-            Filter = "Microdrive cartridge (*.mdr)|*.mdr|All files (*.*)|*.*"
+            Filter = _localizationService.GetString("Zx_MicrodriveOpenFileFilter")
         };
 
         if (FileDialogs.Show(dialog))
@@ -1263,10 +1263,10 @@ public sealed partial class ZxSpectrumViewModel :
             ? state.TapeName
             : _localizationService.GetString("Zx_NoTapeLoaded");
         TapeStatus = !state.HasTape
-            ? "Empty"
+            ? _localizationService.GetString("Zx_TapeEmptyStatus")
             : state.IsPlaying
-                ? string.Create(CultureInfo.InvariantCulture, $"Playing • {state.ProgressPercent:F0}%")
-                : string.Create(CultureInfo.InvariantCulture, $"Stopped • {state.ProgressPercent:F0}%");
+                ? _localizationService.Format("Zx_TapePlayingStatusFormat", state.ProgressPercent.ToString("F0", CultureInfo.InvariantCulture))
+                : _localizationService.Format("Zx_TapeStoppedStatusFormat", state.ProgressPercent.ToString("F0", CultureInfo.InvariantCulture));
     }
 
     private void SyncSelectedModelFromSession()
@@ -1321,7 +1321,7 @@ public sealed partial class ZxSpectrumViewModel :
     private void OnLanguageChanged(object? sender, CultureInfo e)
     {
         OnPropertyChanged(nameof(Title));
-        RefreshMicrodriveState();
+        Debugger.Title = _localizationService.Format("Debugger_Z80TitleFormat", "ZX Spectrum");
         RefreshPeripheralState();
     }
 

@@ -3368,4 +3368,36 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="X68000_CgRomInvalid" xml:space="preserve"><value>CGROM istnieje, ale nie ma dokładnie 768 KiB. Grafika znaków jest niedostępna.</value></data>
   <data name="X68000_Limitations" xml:space="preserve"><value>Częściowy model CZ-600C: wyłącznie planarna bitmapa TVRAM. Brak trybów CRTC, trybów GVRAM, sprajtów, MFP, klawiatury, kontrolera dysków, DMA, audio i obsługi startu Human68k. Debugger adresuje tylko 16 bitów.</value></data>
   <data name="X68000_Profile_CZ600C" xml:space="preserve"><value>CZ-600C (10 MHz, 1 MiB RAM)</value></data>
+  <data name="Zx_DiskBrowseTitle" xml:space="preserve"><value>Wstaw obraz dysku</value></data>
+  <data name="Zx_TapeFileFilter" xml:space="preserve"><value>Taśmy ZX Spectrum (*.tap;*.tzx)|*.tap;*.tzx|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="Zx_TrDosDiskFileFilter" xml:space="preserve"><value>Obrazy dysków TR-DOS (*.trd)|*.trd|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="Zx_Plus3DiskFileFilter" xml:space="preserve"><value>Obrazy dysków ZX Spectrum +3 (*.dsk)|*.dsk|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="Zx_SaveStateFileFilter" xml:space="preserve"><value>Stan ZX Spectrum (*.zxstate)|*.zxstate|Migawka ZX Spectrum (*.sna)|*.sna|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="Zx_LoadStateFileFilter" xml:space="preserve"><value>Stany i migawki ZX Spectrum (*.zxstate;*.sna;*.z80)|*.zxstate;*.sna;*.z80|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="Zx_SaveScreenshotTitle" xml:space="preserve"><value>Zapisz zrzut ekranu</value></data>
+  <data name="Zx_ScreenshotFileFilter" xml:space="preserve"><value>Obraz PNG (*.png)|*.png|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="Zx_RecordWavTitle" xml:space="preserve"><value>Nagrywaj dźwięk (WAV)</value></data>
+  <data name="Zx_WavFileFilter" xml:space="preserve"><value>Dźwięk WAV (*.wav)|*.wav|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="Zx_MicrodriveFileFilter" xml:space="preserve"><value>Kaseta Microdrive (*.mdr)|*.mdr</value></data>
+  <data name="Zx_MicrodriveOpenFileFilter" xml:space="preserve"><value>Kaseta Microdrive (*.mdr)|*.mdr|Wszystkie pliki (*.*)|*.*</value></data>
+  <data name="Zx_TapeEmptyStatus" xml:space="preserve"><value>Pusta</value></data>
+  <data name="Zx_TapePlayingStatusFormat" xml:space="preserve"><value>Odtwarzanie • {0}%</value></data>
+  <data name="Zx_TapeStoppedStatusFormat" xml:space="preserve"><value>Zatrzymana • {0}%</value></data>
+  <data name="Zx_ExpansionKempstonTc2048Unavailable" xml:space="preserve"><value>Model TC2048 ma wbudowany port Kempston.</value></data>
+  <data name="Zx_ExpansionKempstonTs2068Unavailable" xml:space="preserve"><value>Model TS2068 ma własne dwa porty joysticka.</value></data>
+  <data name="Zx_ExpansionMelodikUnavailable" xml:space="preserve"><value>Wybrany model ma wbudowany układ AY.</value></data>
+  <data name="Zx_ExpansionZxNetUnavailable" xml:space="preserve"><value>Gniazdo ZX Net znajduje się w Interface 1; najpierw podłącz ten interfejs.</value></data>
+  <data name="Zx_ExpansionPrinterUnavailable" xml:space="preserve"><value>Obsługiwane w modelach 16K, 48K i Spectrum+.</value></data>
+  <data name="Zx_KempstonUnavailableReason" xml:space="preserve"><value>Interfejs Kempston nie jest podłączony. Użyj set_expansion z expansionId=kempston i attached=true.</value></data>
+  <data name="Zx_ExpansionInterface1ModelsUnavailable" xml:space="preserve"><value>Obsługiwane są tylko modele 16K, 48K, Spectrum+ i 128K.</value></data>
+  <data name="Zx_ExpansionInterface1RomUnavailable" xml:space="preserve"><value>Brakuje ROM-u if1-2.rom (lub if1-1.rom) w katalogu roms/zxspectrum.</value></data>
+  <data name="Zx_ExpansionInterface1Conflict" xml:space="preserve"><value>Najpierw odłącz Spectranet: oba urządzenia mapują pamięć pod te same adresy.</value></data>
+  <data name="Zx_ExpansionSpectranetModelsUnavailable" xml:space="preserve"><value>Obsługiwane są tylko modele 16K, 48K, Spectrum+ i 128K.</value></data>
+  <data name="Zx_ExpansionSpectranetRomUnavailable" xml:space="preserve"><value>Brakuje obrazu pamięci flash 128 KB spectranet.rom w katalogu roms/zxspectrum.</value></data>
+  <data name="Zx_ExpansionSpectranetConflict" xml:space="preserve"><value>Najpierw odłącz ZX Interface 1: oba urządzenia mapują pamięć pod te same adresy.</value></data>
+  <data name="Zx_JoystickUp" xml:space="preserve"><value>GÓRA</value></data>
+  <data name="Zx_JoystickDown" xml:space="preserve"><value>DÓŁ</value></data>
+  <data name="Zx_JoystickLeft" xml:space="preserve"><value>LEWO</value></data>
+  <data name="Zx_JoystickRight" xml:space="preserve"><value>PRAWO</value></data>
+  <data name="Zx_JoystickFire" xml:space="preserve"><value>OGIEŃ</value></data>
 </root>

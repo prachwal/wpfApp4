@@ -3368,4 +3368,36 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="X68000_CgRomInvalid" xml:space="preserve"><value>CGROM was found but is not exactly 768 KiB. Character graphics are unavailable.</value></data>
   <data name="X68000_Limitations" xml:space="preserve"><value>Partial CZ-600C model: planar TVRAM bitmap only. No CRTC modes, GVRAM color modes, sprites, MFP, keyboard, disk controller, DMA, audio, or Human68k boot support. Debugger memory addresses are limited to 16 bits.</value></data>
   <data name="X68000_Profile_CZ600C" xml:space="preserve"><value>CZ-600C (10 MHz, 1 MiB RAM)</value></data>
+  <data name="Zx_DiskBrowseTitle" xml:space="preserve"><value>Insert Disk Image</value></data>
+  <data name="Zx_TapeFileFilter" xml:space="preserve"><value>ZX Spectrum Tape Images (*.tap;*.tzx)|*.tap;*.tzx|All files (*.*)|*.*</value></data>
+  <data name="Zx_TrDosDiskFileFilter" xml:space="preserve"><value>TR-DOS Disk Images (*.trd)|*.trd|All files (*.*)|*.*</value></data>
+  <data name="Zx_Plus3DiskFileFilter" xml:space="preserve"><value>ZX Spectrum +3 Disk Images (*.dsk)|*.dsk|All files (*.*)|*.*</value></data>
+  <data name="Zx_SaveStateFileFilter" xml:space="preserve"><value>ZX Spectrum Save State (*.zxstate)|*.zxstate|ZX Spectrum Snapshot (*.sna)|*.sna|All files (*.*)|*.*</value></data>
+  <data name="Zx_LoadStateFileFilter" xml:space="preserve"><value>ZX Spectrum States &amp; Snapshots (*.zxstate;*.sna;*.z80)|*.zxstate;*.sna;*.z80|All files (*.*)|*.*</value></data>
+  <data name="Zx_SaveScreenshotTitle" xml:space="preserve"><value>Save Screenshot</value></data>
+  <data name="Zx_ScreenshotFileFilter" xml:space="preserve"><value>PNG Image (*.png)|*.png|All files (*.*)|*.*</value></data>
+  <data name="Zx_RecordWavTitle" xml:space="preserve"><value>Record Audio (WAV)</value></data>
+  <data name="Zx_WavFileFilter" xml:space="preserve"><value>WAV Audio (*.wav)|*.wav|All files (*.*)|*.*</value></data>
+  <data name="Zx_MicrodriveFileFilter" xml:space="preserve"><value>Microdrive cartridge (*.mdr)|*.mdr</value></data>
+  <data name="Zx_MicrodriveOpenFileFilter" xml:space="preserve"><value>Microdrive cartridge (*.mdr)|*.mdr|All files (*.*)|*.*</value></data>
+  <data name="Zx_TapeEmptyStatus" xml:space="preserve"><value>Empty</value></data>
+  <data name="Zx_TapePlayingStatusFormat" xml:space="preserve"><value>Playing • {0}%</value></data>
+  <data name="Zx_TapeStoppedStatusFormat" xml:space="preserve"><value>Stopped • {0}%</value></data>
+  <data name="Zx_ExpansionKempstonTc2048Unavailable" xml:space="preserve"><value>The TC2048 has a built-in Kempston port.</value></data>
+  <data name="Zx_ExpansionKempstonTs2068Unavailable" xml:space="preserve"><value>The TS2068 has its own two joystick ports.</value></data>
+  <data name="Zx_ExpansionMelodikUnavailable" xml:space="preserve"><value>The selected model has a built-in AY.</value></data>
+  <data name="Zx_ExpansionZxNetUnavailable" xml:space="preserve"><value>The ZX Net socket is on the Interface 1: attach it first.</value></data>
+  <data name="Zx_ExpansionPrinterUnavailable" xml:space="preserve"><value>Supported on the 16K, 48K and Spectrum+ models.</value></data>
+  <data name="Zx_KempstonUnavailableReason" xml:space="preserve"><value>The Kempston interface is not attached. Use set_expansion with expansionId=kempston and attached=true.</value></data>
+  <data name="Zx_ExpansionInterface1ModelsUnavailable" xml:space="preserve"><value>Only the 16K, 48K, Spectrum+ and 128K models are supported.</value></data>
+  <data name="Zx_ExpansionInterface1RomUnavailable" xml:space="preserve"><value>The ROM if1-2.rom (or if1-1.rom) is missing in roms/zxspectrum.</value></data>
+  <data name="Zx_ExpansionInterface1Conflict" xml:space="preserve"><value>Detach the Spectranet first: both page memory on the same addresses.</value></data>
+  <data name="Zx_ExpansionSpectranetModelsUnavailable" xml:space="preserve"><value>Only the 16K, 48K, Spectrum+ and 128K models are supported.</value></data>
+  <data name="Zx_ExpansionSpectranetRomUnavailable" xml:space="preserve"><value>The 128 KB flash image spectranet.rom is missing in roms/zxspectrum.</value></data>
+  <data name="Zx_ExpansionSpectranetConflict" xml:space="preserve"><value>Detach the ZX Interface 1 first: both page memory on the same addresses.</value></data>
+  <data name="Zx_JoystickUp" xml:space="preserve"><value>UP</value></data>
+  <data name="Zx_JoystickDown" xml:space="preserve"><value>DOWN</value></data>
+  <data name="Zx_JoystickLeft" xml:space="preserve"><value>LEFT</value></data>
+  <data name="Zx_JoystickRight" xml:space="preserve"><value>RIGHT</value></data>
+  <data name="Zx_JoystickFire" xml:space="preserve"><value>FIRE</value></data>
 </root>
