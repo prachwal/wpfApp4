@@ -124,11 +124,57 @@ public sealed class PcSaveStateTests
     }
 
     [Fact]
-    public void SaveState_WithAtEgaOrVga_ShouldRemainUnsupported()
+    public void SaveState_WithAtEga_ShouldRemainUnsupported()
     {
         Build(new PcHardware(EgaAdapter: true, AtCompatibleFdc: true)).Devices["bus"]
             .Should().BeOfType<PcBus>().Which.SaveStateSupported.Should().BeFalse();
-        Build(new PcHardware(EgaAdapter: true, VgaAdapter: true)).Devices["bus"]
+    }
+
+    [Fact]
+    public void RoundTrip_WithXtVga_ShouldRestoreDacPlanarStateAndRaster()
+    {
+        var hardware = new PcHardware(EgaAdapter: true, VgaAdapter: true);
+        var original = Build(hardware);
+        var bus = (PcBus)original.Machine.Bus;
+        bus.Out(0x3C4, 2); bus.Out(0x3C5, 0x0F);
+        bus.Out(0x3C4, 4); bus.Out(0x3C5, 0x0E);
+        bus.Out(0x3CE, 5); bus.Out(0x3CF, 0x40);
+        bus.Out(0x3CE, 6); bus.Out(0x3CF, 0x05);
+        bus.Out(0x3C0, 0x30); bus.Out(0x3C0, 0x41); // attribute mode: direct 256-colour DAC
+        bus.Out(0x3D4, 1); bus.Out(0x3D5, 0x4F);
+        bus.Out(0x3D4, 7); bus.Out(0x3D5, 0x02);
+        bus.Out(0x3D4, 0x12); bus.Out(0x3D5, 0x8F);
+        bus.Out(0x3D4, 9); bus.Out(0x3D5, 0x80);
+        bus.Out(0x3D4, 0x13); bus.Out(0x3D5, 0x28);
+        bus.Write(EgaAdapter.ApertureStart, 0x5A);
+        bus.Out(0x3C8, 17);
+        bus.Out(0x3C9, 0x11); bus.Out(0x3C9, 0x22); // save during an incomplete DAC RGB triplet
+        bus.Advance(17_000);
+
+        var saved = PcSaveState.Capture(Profile, 17_000, original).Serialize();
+        var fresh = Build(hardware);
+        PcSaveState.Deserialize(saved).RestoreTo(fresh);
+        PcSaveState.Capture(Profile, 17_000, fresh).Serialize().Should().Equal(saved);
+        var restored = (PcBus)fresh.Machine.Bus;
+        restored.Read(EgaAdapter.ApertureStart).Should().Be(0x5A);
+        restored.Out(0x3C9, 0x33); // restore must continue the pending DAC component
+        restored.Out(0x3C7, 17);
+        restored.In(0x3C9).Should().Be(0x11);
+        restored.In(0x3C9).Should().Be(0x22);
+        restored.In(0x3C9).Should().Be(0x33);
+        var vga = (VgaAdapter)restored.Ega!;
+        vga.GraphicsWidth.Should().Be(320);
+        vga.GraphicsHeight.Should().Be(200);
+        var pixels = new byte[vga.GraphicsWidth * vga.GraphicsHeight];
+        vga.CopyGraphicsFrameTo(pixels);
+        pixels[0].Should().Be(0x5A);
+
+        var plainEga = Build(new PcHardware(EgaAdapter: true));
+        var adapterMismatch = () => PcSaveState.Deserialize(saved).RestoreTo(plainEga);
+        adapterMismatch.Should().Throw<InvalidDataException>();
+        Build(hardware with { AtCompatibleFdc = true }).Devices["bus"]
+            .Should().BeOfType<PcBus>().Which.SaveStateSupported.Should().BeFalse();
+        Build(hardware, clockHz: 8_000_000).Devices["bus"]
             .Should().BeOfType<PcBus>().Which.SaveStateSupported.Should().BeFalse();
     }
 

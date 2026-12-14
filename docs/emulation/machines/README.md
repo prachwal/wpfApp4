@@ -47,7 +47,7 @@ Poniższe maszyny mają pozycje częściowe lub brakujące we wspólnym standard
 
 Debugger PC odczytuje pamięć fizyczną do limitu CPU (XT 20-bit, 286 24-bit, 386/486 32-bit) bez zawijania adresu. 8088 ma dekoder instrukcji; 80286 dekoduje wybrane instrukcje systemowe (0F 00/01, LAR, LSL, LOADALL). 386/486 dekoduje popularne instrukcje całkowitoliczbowe, prefiksy 16/32-bitowe i adresowanie ModRM/SIB. Pełne dekodowanie 286/386/486, w tym x87 i wiele instrukcji systemowych, pozostaje otwarte.
 
-Save state PC obsługuje XT-IDE (z wymaganiem tego samego obrazu dysku), port gier, XT EGA, MCGA, Covox, samodzielny AdLib YM3812 i Sound Blaster 2.0, w tym 8 MHz resztę zegara dla MCGA. Test sesji PC potwierdza zapis i odtworzenie konfiguracji XT EGA. Karty dźwiękowe wymagają bazowego zegara XT; kolejka próbek wyjściowych jest czyszczona po odtworzeniu. Sound Blaster odmawia zapisu podczas nagrywania ADC i przy oczekujących próbkach wejściowych. Nadal brak pełnych migawek AT EGA, VGA i drukarki LPT; nieobsługiwane są FPU, płyty AT i inne konfiguracje ze skalowanym zegarem.
+Save state PC obsługuje XT-IDE (z wymaganiem tego samego obrazu dysku), port gier, XT EGA/VGA, MCGA, Covox, samodzielny AdLib YM3812 i Sound Blaster 2.0, w tym 8 MHz resztę zegara dla MCGA. VGA zachowuje stan EGA i DAC; test sprawdza tryb 13h. Karty dźwiękowe wymagają bazowego zegara XT; kolejka próbek wyjściowych jest czyszczona po odtworzeniu. Sound Blaster odmawia zapisu podczas nagrywania ADC i przy oczekujących próbkach wejściowych. Nadal brak pełnych migawek AT EGA/VGA i drukarki LPT; nieobsługiwane są FPU, płyty AT i inne konfiguracje ze skalowanym zegarem.
 
 
 ## Znane warunki i luki bootowania

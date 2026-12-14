@@ -2,6 +2,9 @@ using WpfApp4.Emu.Abstractions;
 
 namespace WpfApp4.Emu.Machines.Pc;
 
+public sealed record VgaAdapterState(EgaAdapterState Ega, byte[] Dac, byte PelMask, byte DacWriteIndex, byte DacReadIndex,
+    int DacComponent, bool DacReadMode, bool FontLoaded, bool ColorMonitor);
+
 /// <summary>
 /// IBM VGA: planarny adapter EGA (sekwenser, CRTC, grafika, atrybuty, pamięć 4 × 64 KiB) z dodatkami VGA:
 /// 256-kolorowy DAC (3C6h–3C9h), tryby 256-kolorowe (13h, Mode X), 480 linii, tekst 9×16/8×16/9×14 renderowany z fontu w płaszczyźnie 2
@@ -42,6 +45,34 @@ public sealed class VgaAdapter : EgaAdapter, IPcDacDisplay, IPcPictureGeometry, 
 
     /// <summary>Płaszczyzna 2 zawiera font (BIOS VGA go ładuje); bez niego tekst idzie starą ścieżką z VGA9.F16.</summary>
     public bool HasPlane2Font => _fontLoaded;
+
+    public new VgaAdapterState CaptureState() => new(base.CaptureState(), (byte[])_dac.Clone(), _pelMask, _dacWriteIndex,
+        _dacReadIndex, _dacComponent, _dacReadMode, _fontLoaded, ColorMonitor);
+
+    public static void ValidateState(VgaAdapterState state)
+    {
+        if (state.Dac.Length != DacEntries * 3 || state.Dac.Any(static value => value > 0x3F) || state.DacComponent is < 0 or > 2)
+            throw new InvalidDataException("Stan VGA ma nieprawidłową paletę DAC lub indeks składowej.");
+        EgaAdapter.ValidateState(state.Ega);
+    }
+
+    public void RestoreState(VgaAdapterState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ValidateState(state);
+        base.RestoreState(state.Ega);
+        state.Dac.CopyTo(_dac, 0);
+        _pelMask = state.PelMask;
+        _dacWriteIndex = state.DacWriteIndex;
+        _dacReadIndex = state.DacReadIndex;
+        _dacComponent = state.DacComponent;
+        _dacReadMode = state.DacReadMode;
+        _fontLoaded = state.FontLoaded;
+        ColorMonitor = state.ColorMonitor;
+        _beamVersion = -1;
+        _beamY = -1;
+        MarkChanged();
+    }
 
     private bool ColourPorts => (_miscellaneousOutput & 1) != 0;
     private bool Chain4 => (_sequencer[4] & 0x08) != 0;

@@ -40,4 +40,5 @@ public sealed record PcBusState(
     ParallelPortState? Lpt1 = null,
     AdLibOpl2State? AdLib = null,
     SoundBlasterState? SoundBlaster = null,
-    SoundBlasterConfig? SoundBlasterConfiguration = null);
+    SoundBlasterConfig? SoundBlasterConfiguration = null,
+    VgaAdapterState? Vga = null);
