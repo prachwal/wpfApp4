@@ -87,7 +87,7 @@ public sealed partial class KayproViewModel :
         AvailableProfileIds = [.. AvailableProfiles.Select(p => p.Id)];
         AvailablePhosphorModes = Enum.GetValues<MonitorPhosphorMode>();
         Debugger = CreateCpuMonitor(
-            title: "Kaypro II/4 · Z80 Monitor",
+            title: DebuggerTitle(),
             localizationService: _localizationService,
             defaultMemoryAddressHex: "3000",
             stepInstruction: StepInstruction,
@@ -794,8 +794,11 @@ public sealed partial class KayproViewModel :
     private void OnLanguageChanged(object? sender, CultureInfo e)
     {
         OnPropertyChanged(nameof(Title));
+        Debugger.Title = DebuggerTitle();
         RefreshPeripheralState();
     }
+
+    private string DebuggerTitle() => _localizationService.Format("Debugger_Z80TitleFormat", "Kaypro II/4");
 
     protected override void Dispose(bool disposing)
     {

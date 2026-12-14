@@ -34,7 +34,6 @@ Zaznaczenie potwierdza, że element został ujęty w modelu projektu. Nie potwie
 
 Poniższe wpisy pochodzą z inwentarza platformy. Obejmują braki, wyjątki oraz opis już działających funkcji z ich ograniczeniami.
 
-- Tytuł panelu debuggera wpisany na sztywno po angielsku.
 - RS-232: bajty idą kablem bez ustawień linii (serial_configure nie wpływa na port).
 - Drukarka Centronics jest zawsze podłączona: bajty z portu 08h i strobu (bit 4 portu 1Ch; gotowość to bit 3, silnik napędu bit 5, dzwonek bit 6, jak w ROM-ie 81-149C) trafiają do pamięci (limit 4 MiB), a printer_save renderuje je jako Epson FX-80 do stron PNG (zob. printers.md). Wcześniej bez pliku wyjściowego drukarka była stale zajęta. Wydruk można dodatkowo dopisywać do pliku (`printer_file_attach`, przycisk w panelu). Zgodności FX-80 z prawdziwą drukarką nie sprawdzono.
 
@@ -55,7 +54,7 @@ To kryteria interfejsu i integracji; nie są miarą zgodności sprzętowej.
 - [x] Gamepad/joystick — nie dotyczy
 - [x] Audio WinMM i ustawienia — gotowe
 - [x] Integracja MCP — gotowe
-- [ ] Lokalizacja PL/EN — częściowe
+- [x] Lokalizacja PL/EN — gotowe; tytuł debuggera Z80 zmienia język razem z aplikacją
 - [x] Build bez ostrzeżeń i testy — gotowe
 
 ### Dodatkowe funkcje

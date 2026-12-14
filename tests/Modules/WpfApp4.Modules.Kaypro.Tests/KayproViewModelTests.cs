@@ -23,11 +23,24 @@ public sealed class KayproViewModelTests
         public CultureInfo CurrentCulture { get; private set; } = CultureInfo.GetCultureInfo("en-US");
         public string this[string key] => key;
         public event PropertyChangedEventHandler? PropertyChanged { add { } remove { } }
-        public event EventHandler<CultureInfo>? LanguageChanged { add { } remove { } }
+        public event EventHandler<CultureInfo>? LanguageChanged;
         public string GetString(string key) => key;
-        public string Format(string key, params object[] args) => $"{key}:{string.Join(",", args)}";
+        public string Format(string key, params object[] args)
+        {
+            if (key == "Debugger_Z80TitleFormat")
+            {
+                string title = CurrentCulture.TwoLetterISOLanguageName == "pl" ? "monitor Z80" : "Z80 Monitor";
+                return $"{args[0]} · {title}";
+            }
+
+            return $"{key}:{string.Join(",", args)}";
+        }
         public string GetThemeDisplayName(AppTheme theme) => theme.ToString();
-        public void SetLanguage(string cultureName) => CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
+        public void SetLanguage(string cultureName)
+        {
+            CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
+            LanguageChanged?.Invoke(this, CurrentCulture);
+        }
     }
 
     private sealed class StubUserSettingsService : IUserSettingsService
@@ -368,6 +381,11 @@ public sealed class KayproViewModelTests
         // 6. IEmulatorDebuggerController
         IEmulatorDebuggerController debugger = Assert.IsAssignableFrom<IEmulatorDebuggerController>(vm);
         Assert.Equal("Zilog Z80", debugger.CpuArchitecture);
+        Assert.Equal("Kaypro II/4 · Z80 Monitor", vm.Debugger.Title);
+        loc.SetLanguage("pl-PL");
+        Assert.Equal("Kaypro II/4 · monitor Z80", vm.Debugger.Title);
+        loc.SetLanguage("en-US");
+        Assert.Equal("Kaypro II/4 · Z80 Monitor", vm.Debugger.Title);
         Assert.False(debugger.IsDebuggerOpen);
 
         Assert.True(debugger.ToggleBreakpoint(0x0805));
