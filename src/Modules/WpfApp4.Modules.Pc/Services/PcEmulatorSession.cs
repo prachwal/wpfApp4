@@ -886,8 +886,10 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         ArgumentOutOfRangeException.ThrowIfNegative(instructionCount);
         byte[] bytes = ReadMemory(address, (int)Math.Min((long)instructionCount * 15, 0x1000));
         ushort startAddress = (ushort)address;
+        bool is80286;
+        lock (_sync) is80286 = RunsAt && !Runs386 && !Runs486;
         return Pc8086Disassembler.Disassemble(startAddress, instructionCount,
-            location => bytes[unchecked((ushort)(location - startAddress))]);
+            location => bytes[unchecked((ushort)(location - startAddress))], is80286);
     }
 
     public bool ToggleBreakpoint(uint address)

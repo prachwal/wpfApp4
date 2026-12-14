@@ -275,6 +275,20 @@ public sealed class PcEmulatorSessionTests : IDisposable
     }
 
     [Fact]
+    public void Disassembler80286_DecodesSystemInstructionsAndKeeps8088EscapeBehavior()
+    {
+        byte[] program = [0x0F, 0x01, 0x07, 0x0F, 0x02, 0xC0, 0x0F, 0x05];
+
+        string listing = Pc8086Disassembler.Disassemble(0, 3, address => program[address], is80286: true);
+        string listing8088 = Pc8086Disassembler.Disassemble(0, 1, address => program[address]);
+
+        Assert.Contains("SGDT [BX]", listing, StringComparison.Ordinal);
+        Assert.Contains("LAR AX,AX", listing, StringComparison.Ordinal);
+        Assert.Contains("LOADALL", listing, StringComparison.Ordinal);
+        Assert.Contains("DB $0F", listing8088, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void SaveState_ThenLoad_BringsTheScreenCyclesAndHaltBack()
     {
         PcEmulatorSession session = Session();

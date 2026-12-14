@@ -47,7 +47,8 @@ Poniższe maszyny mają pozycje częściowe lub brakujące we wspólnym standard
 | Sega Mega Drive / Genesis | 1 | 0 | [Karta](./megadrive.md) |
 | Sharp X68000 | 1 | 0 | [Karta](./x68000.md) |
 
-Debugger PC rozpoznaje instrukcje 8088, rejestry, ModR/M, adresowanie i cele skoków; obsługa procesorów 286/386/486 pozostaje otwarta.
+Debugger PC rozpoznaje 8088 i wybrane instrukcje systemowe 80286 (0F 00/01, LAR, LSL, LOADALL); pełne dekodowanie 286/386/486 oraz adresowanie RAM powyżej 64 KB pozostają otwarte.
+
 
 ## Znane warunki i luki bootowania
 

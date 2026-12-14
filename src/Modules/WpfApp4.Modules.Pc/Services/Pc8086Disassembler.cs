@@ -12,7 +12,7 @@ internal static class Pc8086Disassembler
     private static readonly string[] Shifts = ["ROL", "ROR", "RCL", "RCR", "SHL", "SHR", "SAL", "SAR"];
     private static readonly string[] EffectiveAddress = ["BX+SI", "BX+DI", "BP+SI", "BP+DI", "SI", "DI", "BP", "BX"];
 
-    public static string Disassemble(ushort startAddress, int instructionCount, Func<ushort, byte> readByte)
+    public static string Disassemble(ushort startAddress, int instructionCount, Func<ushort, byte> readByte, bool is80286 = false)
     {
         ArgumentNullException.ThrowIfNull(readByte);
         ArgumentOutOfRangeException.ThrowIfNegative(instructionCount);
@@ -20,7 +20,7 @@ internal static class Pc8086Disassembler
         ushort address = startAddress;
         for (int i = 0; i < Math.Min(instructionCount, 0x1000 / 15); i++)
         {
-            DecodedInstruction instruction = Decode(address, readByte);
+            DecodedInstruction instruction = Decode(address, readByte, is80286);
             string bytes = string.Join(' ', instruction.Bytes.Select(static value => value.ToString("X2", CultureInfo.InvariantCulture)));
             _ = listing.Append(CultureInfo.InvariantCulture, $"${address:X4}: {bytes,-20} {instruction.Text}").AppendLine();
             address = unchecked((ushort)(address + instruction.Bytes.Count));
@@ -29,7 +29,7 @@ internal static class Pc8086Disassembler
         return listing.ToString();
     }
 
-    private static DecodedInstruction Decode(ushort address, Func<ushort, byte> readByte)
+    private static DecodedInstruction Decode(ushort address, Func<ushort, byte> readByte, bool is80286)
     {
         List<byte> bytes = [];
         byte Fetch() { byte value = readByte(unchecked((ushort)(address + bytes.Count))); bytes.Add(value); return value; }
@@ -43,6 +43,10 @@ internal static class Pc8086Disassembler
         }
 
         opcode = Fetch();
+        if (opcode == 0x0F && is80286)
+        {
+            return Decode80286Escape(bytes, Fetch, Fetch16);
+        }
         string mnemonic;
         string operands = string.Empty;
         bool modRm = false;
@@ -181,6 +185,44 @@ internal static class Pc8086Disassembler
         return new DecodedInstruction(bytes, mnemonic);
 
         ushort Fetch16() { int low = Fetch(); return (ushort)(low | Fetch() << 8); }
+    }
+
+    private static DecodedInstruction Decode80286Escape(List<byte> bytes, Func<byte> fetch, Func<ushort> fetch16)
+    {
+        byte opcode = fetch();
+        if (opcode == 0x05) return new(bytes, "LOADALL");
+        if (opcode is < 0x00 or > 0x03) return new(bytes, $"DB $0F,${opcode:X2}");
+
+        byte modRm = fetch();
+        int mod = modRm >> 6;
+        int reg = (modRm >> 3) & 7;
+        int rm = modRm & 7;
+        int displacement = 0;
+        bool directAddress = false;
+        if (mod == 0 && rm == 6) { displacement = fetch16(); directAddress = true; }
+        else if (mod == 1) displacement = unchecked((sbyte)fetch());
+        else if (mod == 2) displacement = unchecked((short)fetch16());
+        string rmOperand = FormatRm(mod, rm, displacement, directAddress, byteWidth: false);
+
+        string mnemonic;
+        string operands;
+        switch (opcode)
+        {
+            case 0x00:
+                mnemonic = reg switch { 0 => "SLDT", 1 => "STR", 2 => "LLDT", 3 => "LTR", 4 => "VERR", 5 => "VERW", _ => $"DB $0F,$00" };
+                operands = rmOperand;
+                break;
+            case 0x01:
+                mnemonic = reg switch { 0 => "SGDT", 1 => "SIDT", 2 => "LGDT", 3 => "LIDT", 4 => "SMSW", 6 => "LMSW", _ => $"DB $0F,$01" };
+                operands = rmOperand;
+                break;
+            default:
+                mnemonic = opcode == 0x02 ? "LAR" : "LSL";
+                operands = $"{Registers16[(modRm >> 3) & 7]},{rmOperand}";
+                break;
+        }
+
+        return new(bytes, $"{mnemonic} {operands}");
     }
 
     private static bool IsPrefix(byte opcode) => opcode is 0xF0 or 0xF2 or 0xF3 or 0x26 or 0x2E or 0x36 or 0x3E;
