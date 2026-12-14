@@ -63,6 +63,7 @@ Ten dokument ustala priorytety przekrojowe; szczegółowy plan maszyny pozostaje
 - **2026-12-14 — VIC-20, Plus/4 i PET, checklista CRT:** skorygowano nieaktualny status. Wszystkie trzy ViewModel-e korzystają ze wspólnego `RasterMachineViewModel` implementującego `IEmulatorDisplayOptions`, a widok rasterowy zawiera regulacje obrazu. Test `DisplayOptions_AreKeptPerCopy_AndComeBackAfterARestart` zaliczony 1/1; weryfikuje zachowanie instancji VIC-20.
 - **2026-12-14 — 68000 Console, checklista debuggera:** rozdzielono debugger aplikacji od monitora w ROM-ie gościa. Debugger wspólny ma odczyt pamięci, deasemblację i breakpointy; test modułu `DebuggerCanInspectMemoryAndToggleBreakpoints` zaliczony 1/1. Stały adres komend D/G/M/? pozostaje ograniczeniem firmware.
 - **2026-12-14 — Sinclair QL, debugger CPU/RAM:** potwierdzono wspólny debugger dla 68008-compatible core: rejestry, deasemblacja, pamięć i breakpointy; limit mapy debuggera to 1 MiB. Nowy test integracyjny i cały projekt modułu zaliczone (83/83). Status CRT pozostaje częściowy z powodu niezweryfikowanej korekcji PAR/4:3.
+- **2026-12-14 — Macintosh, debugger CPU/RAM:** potwierdzono debugger 68000 w widoku Macintosh: rejestry, deasemblacja, pamięć i breakpointy. Nowy test integracyjny przechodzi 1/1, cały projekt modułu 16/16.
 
 ## Powiązane materiały
 

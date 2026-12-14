@@ -18,6 +18,23 @@ namespace WpfApp4.Modules.Macintosh.Tests;
 public sealed class MacintoshModuleTests
 {
     [Fact]
+    public void RuntimeViewModelExposes68000MemoryDebugger()
+    {
+        StubLocalization localization = new();
+        using MacintoshEmulatorSession session = new(localization, _ => null);
+        using MacintoshViewModel viewModel = new(session, new StubSettings(), localization);
+        IEmulatorDebuggerController debugger = Assert.IsAssignableFrom<IEmulatorDebuggerController>(viewModel);
+
+        Assert.Equal("Motorola 68000", debugger.CpuArchitecture);
+        Assert.Equal(0x00FF_FFFFu, debugger.MaximumDebugAddress);
+        Assert.NotEmpty(debugger.ReadRegisters());
+        Assert.Equal(16, debugger.ReadMemory(0, 16).Length);
+        Assert.NotEmpty(debugger.DisassembleAt(0, 1));
+        Assert.True(debugger.ToggleBreakpoint(0x1000));
+        Assert.Contains(0x1000u, debugger.GetBreakpoints());
+    }
+
+    [Fact]
     public void ModuleRegistersScopedRuntimeControllerAndSessionRestoresSnapshot()
     {
         StubLocalization localization = new();
