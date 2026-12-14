@@ -25,10 +25,10 @@ public sealed class PcSaveStateTests
         0xB0, 0xFE, 0xE6, 0x21, 0xF4,
     ];
 
-    private static BuiltMachine Build(PcHardware? hardware = null, byte[]? bios = null)
+    private static BuiltMachine Build(PcHardware? hardware = null, byte[]? bios = null, long clockHz = PcMachine.ClockHz)
     {
         var image = bios ?? BlankBiosWithProgram();
-        var profile = new MachineProfile(Profile, "8086", PcMachine.ClockHz, [], [], []);
+        var profile = new MachineProfile(Profile, "8086", clockHz, [], [], []);
         return PcMachine.Create(profile, image, hardware);
     }
 
@@ -210,6 +210,55 @@ public sealed class PcSaveStateTests
         restoredBus.In(0x201).Should().Be(portBeforeSave);
         restoredBus.GetJoystick(1).Should().Be(JoystickButtons.Right | JoystickButtons.Fire);
         PcSaveState.Capture(Profile, 0, fresh).Serialize().Should().Equal(saved);
+    }
+
+    [Fact]
+    public void RoundTrip_WithMcgaAtEightMegahertz_ShouldRestoreVramDacTimingAndInterruptState()
+    {
+        PcHardware hardware = new(McgaAdapter: true, AtCompatibleFdc: true, Floppy35720: true);
+        var original = Build(hardware, clockHz: 8_000_000);
+        var bus = (PcBus)original.Machine.Bus;
+        McgaAdapter mcga = bus.Mcga!;
+        bus.Write(McgaAdapter.GraphicsStart + 123, 0xA5);
+        bus.Write(McgaAdapter.TextStart + 4, 0x41);
+        bus.Out(0x3D4, 0x10);
+        bus.Out(0x3D5, 0x19);
+        bus.Out(0x3DD, 0x04);
+        bus.Out(0x3C8, 42);
+        bus.Out(0x3C9, 0x11);
+        bus.Out(0x3C9, 0x22); // Preserve an in-progress RGB triplet.
+        bus.Out(0x3D4, 0x11);
+        bus.Out(0x3D5, 0x10); // Latch vertical retrace; enable IRQ2.
+        bus.Advance(200_000);
+        mcga.IrqLatch.Should().BeTrue();
+
+        var saved = PcSaveState.Capture(Profile, 200_000, original).Serialize();
+        var wrongAdapter = Build();
+        Action missingMcga = () => PcSaveState.Deserialize(saved).RestoreTo(wrongAdapter);
+        missingMcga.Should().Throw<InvalidDataException>();
+        var wrongClock = Build(hardware, clockHz: PcMachine.ClockHz);
+        Action mismatchedClock = () => PcSaveState.Deserialize(saved).RestoreTo(wrongClock);
+        mismatchedClock.Should().Throw<InvalidDataException>();
+
+        bus.Write(McgaAdapter.GraphicsStart + 123, 0x00);
+        bus.Out(0x3C9, 0x33);
+        bus.Out(0x3D4, 0x10);
+        bus.Out(0x3D5, 0x00);
+        var fresh = Build(hardware, clockHz: 8_000_000);
+        PcSaveState.Deserialize(saved).RestoreTo(fresh);
+
+        var restoredBus = (PcBus)fresh.Machine.Bus;
+        restoredBus.Read(McgaAdapter.GraphicsStart + 123).Should().Be(0xA5);
+        restoredBus.Read(McgaAdapter.TextStart + 4).Should().Be(0x41);
+        restoredBus.Mcga!.Register(0x10).Should().Be(0x19);
+        restoredBus.Mcga.ExtendedModeControl.Should().Be(0x04);
+        restoredBus.Mcga.IrqLatch.Should().BeTrue();
+        PcSaveState.Capture(Profile, 200_000, fresh).Serialize().Should().Equal(saved);
+        restoredBus.Out(0x3C9, 0x33); // Resume the partially written DAC triplet.
+        restoredBus.Out(0x3C7, 42);
+        restoredBus.In(0x3C9).Should().Be(0x11);
+        restoredBus.In(0x3C9).Should().Be(0x22);
+        restoredBus.In(0x3C9).Should().Be(0x33);
     }
 
     [Fact]

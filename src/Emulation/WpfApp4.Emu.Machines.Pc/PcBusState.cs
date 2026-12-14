@@ -29,4 +29,7 @@ public sealed record PcBusState(
     Fdc765State Fdc,
     PostCodePortState Post,
     XtIdeControllerState? XtIde = null,
-    PcGamePortState? GamePort = null);
+    PcGamePortState? GamePort = null,
+    McgaAdapterState? Mcga = null,
+    long PcClockRemainder = 0,
+    long CpuClockHz = 0);

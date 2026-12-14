@@ -47,7 +47,7 @@ Poniższe maszyny mają pozycje częściowe lub brakujące we wspólnym standard
 
 Debugger PC odczytuje pamięć fizyczną do limitu CPU (XT 20-bit, 286 24-bit, 386/486 32-bit) bez zawijania adresu. Dekodowanie 8088 i wybranych instrukcji systemowych 80286 (0F 00/01, LAR, LSL, LOADALL) działa; pełne dekodowanie 286/386/486 pozostaje otwarte.
 
-Save state PC obsługuje XT-IDE (z wymaganiem tego samego obrazu dysku) oraz stan portu gier (osie, przyciski i timer). EGA/MCGA, karty dźwiękowe, LPT, FPU, skalowany zegar i płyty AT nadal nie mają pełnych migawek.
+Save state PC obsługuje XT-IDE (z wymaganiem tego samego obrazu dysku), port gier i MCGA, w tym 8 MHz resztę zegara. Nadal brak pełnych migawek EGA, kart dźwiękowych i LPT; nieobsługiwane są też FPU oraz płyty AT.
 
 
 ## Znane warunki i luki bootowania

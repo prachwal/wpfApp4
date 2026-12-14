@@ -63,6 +63,10 @@ public sealed record McgaModeTable(string Modes, int[] Registers, byte CgaMode, 
     public int Register(int index) => Registers[index];
 }
 
+public sealed record McgaAdapterState(byte[] Vram, byte[] Registers, byte[] Dac, byte Index, byte CgaMode,
+    byte BorderControl, byte ExtendedMode, byte PelMask, byte DacWriteIndex, byte DacReadIndex, int DacComponent,
+    bool DacReadCycle, long Clock, bool IrqLatch);
+
 /// <summary>
 /// The video subsystem of the IBM PS/2 Model 25 and 30(video memory controller gate array, video formatter gate array, 64 KiB of video
 /// memory, 256 x 18-bit palette with three 6-bit DACs). Every register below follows IBM PS/2 Model 25 Technical Reference (June 1987),
@@ -180,6 +184,41 @@ public sealed class McgaAdapter : IPcDacDisplay, IPcPictureGeometry, IPortMapped
     }
 
     public string Name => "IBM PS/2 MCGA";
+
+    public McgaAdapterState CaptureState()
+    {
+        lock (_gate)
+            return new((byte[])_vram.Clone(), (byte[])_regs.Clone(), (byte[])_dac.Clone(), _index, _cgaMode,
+                _borderControl, _extendedMode, _pelMask, _dacWriteIndex, _dacReadIndex, _dacComponent,
+                _dacReadCycle, _clock, _irqLatch);
+    }
+
+    public static void ValidateState(McgaAdapterState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.Vram.Length != VramSize || state.Registers.Length != RegisterCount || state.Dac.Length != DacEntries * 3 ||
+            state.Index >= RegisterCount || state.DacComponent is < 0 or > 2 || state.Clock < 0 ||
+            (state.CgaMode & 0xC0) != 0 || (state.BorderControl & 0xC0) != 0 || (state.ExtendedMode & ~0x04) != 0 ||
+            state.Dac.Any(static value => value > 0x3F))
+            throw new InvalidDataException("Invalid MCGA snapshot.");
+    }
+
+    public void RestoreState(McgaAdapterState state)
+    {
+        ValidateState(state);
+        lock (_gate)
+        {
+            state.Vram.CopyTo(_vram, 0);
+            state.Registers.CopyTo(_regs, 0);
+            state.Dac.CopyTo(_dac, 0);
+            _index = state.Index; _cgaMode = state.CgaMode; _borderControl = state.BorderControl;
+            _extendedMode = state.ExtendedMode; _pelMask = state.PelMask; _dacWriteIndex = state.DacWriteIndex;
+            _dacReadIndex = state.DacReadIndex; _dacComponent = state.DacComponent;
+            _dacReadCycle = state.DacReadCycle; _clock = state.Clock; _irqLatch = state.IrqLatch;
+            UpdateTiming();
+            Interlocked.Increment(ref _frameVersion);
+        }
+    }
 
     /// <summary>
     /// 3C6h-3C9h palette (TR 1-53), 3D4h/3D5h memory controller (TR 1-44), 3D8h-3DFh video formatter (TR 1-53). The VGA ports 3C0h-3C5h and 3CAh-3CFh
