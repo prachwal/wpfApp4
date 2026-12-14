@@ -37,7 +37,6 @@ Poniższe wpisy pochodzą z inwentarza platformy. Obejmują braki, wyjątki oraz
 - Zapis stanu wymaga migawki RAM, PIC, PIT, PPI, DMA, FDC, wideo (CGA/MDA/Hercules/EGA), XT-IDE i rejestrów 8088; teraz zwraca odmowę.
 - Pad fizyczny z hosta nie jest podpięty do portu gier w widoku PC; joystick steruje się przez MCP (set_joystick, expansionId game-joystick).
 - COM1 z myszą Microsoft, drukarka LPT1 i magnetofon WAV są tylko przez MCP i rozszerzenia (com1, serial-mouse, lpt1-printer, cassette; tape_load/tape_play, printer_save, set_mouse); brak panelu w widoku PC i brak sprawdzenia w działającej aplikacji. Covox i drukarka LPT1 wykluczają się.
-- Obraz 640x400 (kwadratowe piksele), bez korekcji proporcji 4:3 jak na monitorze CGA; skanlinie i fazowanie z bazy.
 - Klawiatura: znaki ASCII wpisywane tekstową ścieżką, F1–F10 i strzałki jako kody set 1 (make/break); lewy Ctrl/Alt współpracują ze skrótami literowymi, a AltGr nadal wpisuje tekst.
 - Debuger: rejestry i breakpointy po IP, pamięć tylko 64 KB dolnych (adresy fizyczne); brak deasemblera 8088 (surowe bajty).
 - Profile: 5150 i XT 5160 (ten sam rdzeń i BIOS GLaBIOS 8 KB; brak lokalnego XT BIOS). EGA bez option ROM-u: BIOS nie wykrywa karty EGA.
@@ -64,8 +63,8 @@ To kryteria interfejsu i integracji; nie są miarą zgodności sprzętowej.
 - [x] Reset — gotowe
 - [x] Tryby prędkości — gotowe
 - [x] Telemetria FPS i cykli — gotowe
-- [ ] Wybór profilu/ROM-u — częściowe
-- [ ] Skanlines i proporcje obrazu — częściowe
+- [x] Wybór profilu/ROM-u — gotowe (16 profili w selektorze; ROM-y pozostają lokalnymi plikami)
+- [x] Skanlines i proporcje obrazu — gotowe (wspólny widok stosuje przełącznik skanlinii i DPI bitmapy dla obrazu 4:3)
 - [ ] Klawiatura i pasek poleceń — częściowe
 - [x] Gamepad/joystick — gotowe
 - [x] Audio WinMM i ustawienia — gotowe

@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.RegularExpressions;
 using System.Windows.Input;
+using System.Windows.Media.Imaging;
 using Microsoft.Extensions.DependencyInjection;
 using WpfApp4.Configuration;
 using WpfApp4.Emu.Abstractions.Configuration.Machines;
@@ -68,6 +69,20 @@ public sealed class PcViewModelTests : IDisposable
         Assert.True(_vm.SelectProfile("pc5160-hercules"));
         Assert.Equal("pc5160-hercules", _vm.SelectedProfileId);
         Assert.False(_vm.SelectProfile("pc5150-xga"));
+    }
+
+    [Fact]
+    public void DisplayOptionsCorrectThePcFrameToFourByThree()
+    {
+        IEmulatorDisplayOptions display = Assert.IsAssignableFrom<IEmulatorDisplayOptions>(_vm);
+        display.ShowScanlines = true;
+        display.ScalingMode = MonitorScalingMode.Fit;
+
+        Assert.True(display.ShowScanlines);
+        Assert.Equal(MonitorScalingMode.Fit, display.ScalingMode);
+        WriteableBitmap image = Assert.IsType<WriteableBitmap>(_vm.ScreenImage);
+        Assert.Equal((640, 400), (image.PixelWidth, image.PixelHeight));
+        Assert.Equal(96.0 * (400 * 4.0) / (640 * 3.0), image.DpiY, precision: 3);
     }
 
     [Fact]
