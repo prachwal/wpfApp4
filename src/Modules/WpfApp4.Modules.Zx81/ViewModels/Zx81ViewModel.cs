@@ -2,9 +2,11 @@ using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
+using WpfApp4.Emu.Machines.Zx81;
 using WpfApp4.Modules.Zx81.Services;
-using WpfApp4.ViewModels;
 using WpfApp4.Services;
+using WpfApp4.ViewModels;
+using WpfApp4.ViewModels.OnScreen;
 
 namespace WpfApp4.Modules.Zx81.ViewModels;
 
@@ -13,7 +15,7 @@ namespace WpfApp4.Modules.Zx81.ViewModels;
 /// <see cref="WpfApp4.Views.RasterMachineView"/> renders the frame, the side panel shows machine
 /// info and the cassette deck.
 /// </summary>
-public sealed partial class Zx81ViewModel : RasterMachineViewModel
+public sealed partial class Zx81ViewModel : RasterMachineViewModel, IEmulatorOnScreenKeyboard, IZxOnScreenKeySink
 {
     private readonly Zx81EmulatorSession _session;
 
@@ -21,8 +23,58 @@ public sealed partial class Zx81ViewModel : RasterMachineViewModel
         : base(session, settings, localization, Zx81Module.ModuleId, "Nav_Zx81", "0000")
     {
         _session = session;
+        OnScreenKeyboard = new ZxOnScreenKeyboardViewModel(
+            Zx81KeyboardMap.ToKeycaps().Select(keycap => new ZxOnScreenKeyDefinition(
+                keycap.Row,
+                keycap.Column,
+                KeyId(keycap.Row, keycap.Column, keycap.Legend),
+                keycap.Legend,
+                keycap.Keyword,
+                keycap.Shifted,
+                IsLatch: keycap.Row == 0 && keycap.Column == 0)),
+            this,
+            definition => KeycapLabel(definition.Row, definition.Column, definition.Label),
+            () => Loc.GetString("Zx81_Osk_Header"));
         RefreshTapeState();
     }
+
+    /// <summary>The on-screen keyboard panel; the side-panel view binds to it.</summary>
+    public ZxOnScreenKeyboardViewModel OnScreenKeyboard { get; }
+
+    bool IEmulatorOnScreenKeyboard.IsOnScreenKeyboardVisible
+    {
+        get => OnScreenKeyboard.IsVisible;
+        set => OnScreenKeyboard.IsVisible = value;
+    }
+
+    IReadOnlyList<string> IEmulatorOnScreenKeyboard.OnScreenKeyIds => OnScreenKeyboard.KeyIds;
+
+    bool IEmulatorOnScreenKeyboard.PressOnScreenKey(string keyId) => OnScreenKeyboard.Press(keyId);
+
+    // A press on the panel is a press on the matrix: the ROM's own scan sees it, K/L modes included.
+    void IZxOnScreenKeySink.Tap(byte row, byte column) => _session.PressKey(row, column);
+
+    void IZxOnScreenKeySink.SetKey(byte row, byte column, bool pressed) => _session.HoldKey(row, column, pressed);
+
+    /// <summary>The key id MCP presses: the glyph for a letter/digit key, a word for the three keys
+    /// whose faceplate legend is translated.</summary>
+    private static string KeyId(byte row, byte column, string legend) => (row, column) switch
+    {
+        (0, 0) => "SHIFT",
+        (6, 0) => "ENTER",
+        (7, 0) => "SPACE",
+        _ => legend,
+    };
+
+    /// <summary>The legend printed on the keycap: SHIFT, ENTER and SPACE are words and follow the
+    /// language; everything else is the glyph the faceplate shows.</summary>
+    private string KeycapLabel(byte row, byte column, string legend) => (row, column) switch
+    {
+        (0, 0) => Loc.GetString("Osk_Key_Shift"),
+        (6, 0) => Loc.GetString("Osk_Key_Enter"),
+        (7, 0) => Loc.GetString("Osk_Key_Space"),
+        _ => legend,
+    };
 
     public override string StateFileExtension => ".zx81state";
 
@@ -60,7 +112,11 @@ public sealed partial class Zx81ViewModel : RasterMachineViewModel
     [ObservableProperty]
     public partial double TapeProgressPercent { get; set; }
 
-    protected override void OnMachineTick() => RefreshTapeState();
+    protected override void OnMachineTick()
+    {
+        RefreshTapeState();
+        OnScreenKeyboard.RefreshLabels();
+    }
 
     private void RefreshTapeState()
     {

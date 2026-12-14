@@ -4,6 +4,11 @@ namespace WpfApp4.Emu.Machines.Zx81;
 /// (row 0, column 0), which selects the legend printed above the key.</summary>
 public readonly record struct Zx81KeyStroke(byte Row, byte Column, bool Shift = false);
 
+/// <summary>One keycap of the on-screen keyboard: the physical legend printed on the key (empty for
+/// SHIFT, ENTER and SPACE, which the host labels itself), the K-mode keyword the ROM inserts, and
+/// the shifted legend — a symbol or a shifted keyword.</summary>
+public readonly record struct Zx81Keycap(byte Row, byte Column, string Legend, string Keyword, string Shifted);
+
 /// <summary>
 /// The ZX81 keyboard as the ROM decodes it. Every entry was measured on the real ROM by pressing
 /// the key and reading the edit line back through the ROM's own font (see
@@ -141,6 +146,61 @@ public static class Zx81KeyboardMap
         };
 
     private static readonly string[] LongestFirst = BuildOrder();
+
+    /// <summary>The 40 matrix keys as keycaps, in physical row order, derived from the tables above
+    /// rather than transcribed — an on-screen keyboard therefore cannot drift from the ROM's legend.</summary>
+    public static IReadOnlyList<Zx81Keycap> ToKeycaps()
+    {
+        var legends = new Dictionary<(byte Row, byte Column), string>();
+        var keywords = new Dictionary<(byte Row, byte Column), string>();
+        var shifted = new Dictionary<(byte Row, byte Column), string>();
+
+        foreach ((char character, Zx81KeyStroke stroke) in Characters)
+        {
+            var position = (stroke.Row, stroke.Column);
+            if (stroke.Shift)
+            {
+                shifted[position] = character.ToString();
+            }
+            else
+            {
+                legends[position] = character.ToString();
+            }
+        }
+
+        foreach ((string word, Zx81KeyStroke stroke) in Keywords)
+        {
+            keywords[(stroke.Row, stroke.Column)] = word;
+        }
+
+        foreach ((string word, Zx81KeyStroke stroke) in ShiftedKeywords)
+        {
+            shifted[(stroke.Row, stroke.Column)] = word;
+        }
+
+        // Two-character symbols ("**", "<=", "<>", ">=") beat their single-character siblings.
+        foreach ((string symbol, Zx81KeyStroke stroke) in Symbols)
+        {
+            shifted[(stroke.Row, stroke.Column)] = symbol;
+        }
+
+        var keycaps = new List<Zx81Keycap>(40);
+        for (int row = 0; row < 8; row++)
+        {
+            for (int column = 0; column < 5; column++)
+            {
+                var position = ((byte)row, (byte)column);
+                keycaps.Add(new Zx81Keycap(
+                    (byte)row,
+                    (byte)column,
+                    legends.TryGetValue(position, out string? legend) ? legend : string.Empty,
+                    keywords.TryGetValue(position, out string? keyword) ? keyword : string.Empty,
+                    shifted.TryGetValue(position, out string? shiftLegend) ? shiftLegend : string.Empty));
+            }
+        }
+
+        return keycaps;
+    }
 
     /// <summary>
     /// Turns text into the key presses that produce it, honouring the K/L cursor modes and the

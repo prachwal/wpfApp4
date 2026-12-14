@@ -1271,7 +1271,7 @@
     <value>CPU</value>
   </data>
   <data name="Zx80_InputLabel" xml:space="preserve">
-    <value>Keys go to the 8×5 matrix through the on-screen keyboard of your physical keyboard's letter keys.</value>
+    <value>Keys go to the 8×5 matrix. The box below types BASIC for you, picking each keyword from the ROM's own legend.</value>
   </data>
   <data name="Zx80_Limitations" xml:space="preserve">
     <value>Unexpanded 1 KB machine: display through M1-fetch NOP injection, no sound.</value>
@@ -1292,7 +1292,7 @@
     <value>CPU</value>
   </data>
   <data name="Zx81_InputLabel" xml:space="preserve">
-    <value>Keys go to the 8×5 matrix through the on-screen keyboard of your physical keyboard's letter keys.</value>
+    <value>Keys go to the 8×5 matrix. The box below types BASIC for you, picking each keyword from the ROM's own legend.</value>
   </data>
   <data name="Zx81_Limitations" xml:space="preserve">
     <value>Unexpanded 1 KB machine: two-tier video (NMI border + R-wrap INT content rows), no sound.</value>
@@ -2430,6 +2430,9 @@
   <data name="Osk_Key_Return" xml:space="preserve"><value>RETURN</value></data>
   <data name="Osk_Key_Shift" xml:space="preserve"><value>SHIFT</value></data>
   <data name="Osk_Key_Space" xml:space="preserve"><value>SPACE</value></data>
+  <data name="Osk_Key_Enter" xml:space="preserve"><value>ENTER</value></data>
+  <data name="Zx80_Osk_Header" xml:space="preserve"><value>On-screen keyboard (ZX80)</value></data>
+  <data name="Zx81_Osk_Header" xml:space="preserve"><value>On-screen keyboard (ZX81)</value></data>
   <data name="Printout_TabMonitor" xml:space="preserve"><value>Monitor</value></data>
   <data name="Printout_TabPrintout" xml:space="preserve"><value>Printout</value></data>
   <data name="Printout_PageText" xml:space="preserve"><value>Page {0} of {1}</value></data>

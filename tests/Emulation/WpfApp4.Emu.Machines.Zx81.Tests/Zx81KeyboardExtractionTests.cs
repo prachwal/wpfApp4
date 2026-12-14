@@ -32,6 +32,35 @@ public sealed class Zx81KeyboardExtractionTests
         (7, 0, "SPACE"), (7, 1, "PERIOD"), (7, 2, "M"), (7, 3, "N"), (7, 4, "B"),
     ];
 
+    [Fact]
+    public void ToKeycaps_CoversEveryMatrixPositionOnce()
+    {
+        IReadOnlyList<Zx81Keycap> keycaps = Zx81KeyboardMap.ToKeycaps();
+
+        Assert.Equal(40, keycaps.Count);
+        Assert.Equal(40, keycaps.Select(keycap => (keycap.Row, keycap.Column)).Distinct().Count());
+        Assert.All(keycaps, keycap =>
+        {
+            Assert.InRange(keycap.Row, (byte)0, (byte)7);
+            Assert.InRange(keycap.Column, (byte)0, (byte)4);
+        });
+    }
+
+    [Fact]
+    public void ToKeycaps_CarriesTheMeasuredLegends()
+    {
+        Dictionary<(byte Row, byte Column), Zx81Keycap> keycaps =
+            Zx81KeyboardMap.ToKeycaps().ToDictionary(keycap => (keycap.Row, keycap.Column));
+
+        Assert.Equal("PRINT", keycaps[(5, 0)].Keyword);
+        Assert.Equal("PLOT", keycaps[(2, 0)].Keyword);
+        Assert.Equal("LIST", keycaps[(6, 2)].Keyword);
+        Assert.Equal("K", keycaps[(6, 2)].Legend);      // the key the on-screen keyboard presses for LIST
+        Assert.Equal("**", keycaps[(6, 4)].Shifted);   // SHIFT+H
+        Assert.Equal(">=", keycaps[(5, 4)].Shifted);   // SHIFT+Y
+        Assert.Equal("P", keycaps[(5, 0)].Legend);
+    }
+
     [LocalZx81Fact]
     public void Dump_KeyLegends()
     {

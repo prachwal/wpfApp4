@@ -357,6 +357,49 @@ public sealed class Zx80EmulatorSession : IRasterMachineSession, IMediaHolder, I
         }
     }
 
+    /// <summary>Presses one matrix key for the on-screen keyboard: the same hold-and-release the
+    /// command bar uses, so the ROM's own scan sees it. False for a position outside the 8×5 matrix
+    /// or without a ROM.</summary>
+    public bool PressKey(int row, int column)
+    {
+        if (row is < 0 or > 7 || column is < 0 or > 4)
+        {
+            return false;
+        }
+
+        lock (_sync)
+        {
+            if (!EnsureInitializedUnsafe() || _built is null || _bus is null)
+            {
+                return false;
+            }
+
+            PressUnsafe(new Zx80KeyStroke((byte)row, (byte)column));
+            return true;
+        }
+    }
+
+    /// <summary>Holds or releases one matrix key: the on-screen keyboard's SHIFT latch stays down
+    /// between presses exactly like a finger on the real keyboard.</summary>
+    public bool HoldKey(int row, int column, bool pressed)
+    {
+        if (row is < 0 or > 7 || column is < 0 or > 4)
+        {
+            return false;
+        }
+
+        lock (_sync)
+        {
+            if (!EnsureInitializedUnsafe() || _bus is null)
+            {
+                return false;
+            }
+
+            _bus.Keyboard.SetKey((byte)row, (byte)column, pressed);
+            return true;
+        }
+    }
+
     /// <summary>Presses one matrix key (holding CAPS SHIFT when the stroke asks for it) and lets the
     /// ROM's own keyboard scan see it for a few frames.</summary>
     private void PressUnsafe(Zx80KeyStroke stroke)

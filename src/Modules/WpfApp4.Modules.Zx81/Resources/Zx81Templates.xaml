@@ -15,6 +15,9 @@
         </StackPanel>
       </Border>
 
+      <!-- On-screen keyboard: the same 8x5 matrix the ROM scans. -->
+      <views:ZxOnScreenKeyboardView DataContext="{Binding OnScreenKeyboard}" />
+
       <!-- Cassette (.p / .p81) Card -->
       <Border Style="{DynamicResource FluentCardBorderStyle}"
               Padding="14"

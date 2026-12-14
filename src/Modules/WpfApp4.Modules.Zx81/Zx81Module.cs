@@ -23,7 +23,8 @@ public sealed class Zx81Module : MachineModuleBase
             typeof(Zx81EmulatorSession), typeof(Zx81ViewModel),
             typeof(IEmulatorRuntimeController), typeof(IEmulatorProfileSelector),
             typeof(IEmulatorStateController), typeof(IEmulatorDebuggerController),
-            typeof(IEmulatorCaptureController), typeof(IEmulatorDisplayOptions))
+            typeof(IEmulatorCaptureController), typeof(IEmulatorDisplayOptions),
+            typeof(IEmulatorOnScreenKeyboard))
     {
     }
 

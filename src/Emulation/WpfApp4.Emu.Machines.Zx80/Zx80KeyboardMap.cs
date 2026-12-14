@@ -4,6 +4,11 @@ namespace WpfApp4.Emu.Machines.Zx80;
 /// (row 0, column 0), which selects the symbol printed above the key.</summary>
 public readonly record struct Zx80KeyStroke(byte Row, byte Column, bool Shift = false);
 
+/// <summary>One keycap of the on-screen keyboard: the physical legend printed on the key (empty for
+/// SHIFT, ENTER and SPACE, which the host labels itself), the K-mode keyword the ROM inserts, and
+/// the shifted legend — a symbol or a shifted keyword.</summary>
+public readonly record struct Zx80Keycap(byte Row, byte Column, string Legend, string Keyword, string Shifted);
+
 /// <summary>
 /// The ZX80 keyboard as the ROM actually decodes it. Every entry was measured on the real ROM
 /// (each key pressed and the screen glyphs decoded through the ROM's own font — see
@@ -121,8 +126,62 @@ public static class Zx80KeyboardMap
             ['/'] = new(0, 4, Shift: true),
         };
 
-    private static readonly string[] LongestKeywordsFirst =
+    private static string[] LongestKeywordsFirst =
         [.. Keywords.Keys.OrderByDescending(k => k.Length).ThenBy(k => k, StringComparer.Ordinal)];
+
+    /// <summary>The 40 matrix keys as keycaps, in physical row order, derived from the tables above
+    /// rather than transcribed — an on-screen keyboard therefore cannot drift from the ROM's legend.</summary>
+    public static IReadOnlyList<Zx80Keycap> ToKeycaps()
+    {
+        var legends = new Dictionary<(byte Row, byte Column), string>();
+        var keywords = new Dictionary<(byte Row, byte Column), string>();
+        var shifted = new Dictionary<(byte Row, byte Column), string>();
+
+        foreach ((char character, Zx80KeyStroke stroke) in Characters)
+        {
+            var position = (stroke.Row, stroke.Column);
+            if (stroke.Shift)
+            {
+                shifted[position] = character.ToString();
+            }
+            else
+            {
+                legends[position] = character.ToString();
+            }
+        }
+
+        foreach ((string word, Zx80KeyStroke stroke) in Keywords)
+        {
+            var position = (stroke.Row, stroke.Column);
+            // "GOSUB" and "GO SUB" share a key: the longer spelling is the one the ROM displays.
+            if (!keywords.TryGetValue(position, out string? existing) || word.Length > existing.Length)
+            {
+                keywords[position] = word;
+            }
+        }
+
+        foreach ((string word, Zx80KeyStroke stroke) in ShiftedKeywords)
+        {
+            shifted[(stroke.Row, stroke.Column)] = word;
+        }
+
+        var keycaps = new List<Zx80Keycap>(40);
+        for (int row = 0; row < 8; row++)
+        {
+            for (int column = 0; column < 5; column++)
+            {
+                var position = ((byte)row, (byte)column);
+                keycaps.Add(new Zx80Keycap(
+                    (byte)row,
+                    (byte)column,
+                    legends.TryGetValue(position, out string? legend) ? legend : string.Empty,
+                    keywords.TryGetValue(position, out string? keyword) ? keyword : string.Empty,
+                    shifted.TryGetValue(position, out string? shiftLegend) ? shiftLegend : string.Empty));
+            }
+        }
+
+        return keycaps;
+    }
 
     /// <summary>
     /// Turns text into the key presses that produce it, honouring the K/L cursor modes and the

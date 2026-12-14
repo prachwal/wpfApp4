@@ -1271,7 +1271,7 @@
     <value>CPU</value>
   </data>
   <data name="Zx80_InputLabel" xml:space="preserve">
-    <value>Klawisze idzą do macierzy 8×5; klawisze liter klawiatury fizycznej obsługuje klawiatura ekranowa.</value>
+    <value>Klawisze idą do macierzy 8×5. Pole poniżej wpisuje BASIC za Ciebie: słowa kluczowe wybiera według legendy ROM-u.</value>
   </data>
   <data name="Zx80_Limitations" xml:space="preserve">
     <value>Maszyna 1 KB bez rozbudowy: obraz przez NOP-injection przy fetchu M1, brak dźwięku.</value>
@@ -1292,7 +1292,7 @@
     <value>CPU</value>
   </data>
   <data name="Zx81_InputLabel" xml:space="preserve">
-    <value>Klawisze idą do macierzy 8×5; klawisze liter klawiatury fizycznej obsługuje klawiatura ekranowa.</value>
+    <value>Klawisze idą do macierzy 8×5. Pole poniżej wpisuje BASIC za Ciebie: słowa kluczowe wybiera według legendy ROM-u.</value>
   </data>
   <data name="Zx81_Limitations" xml:space="preserve">
     <value>Maszyna 1 KB bez rozbudowy: obraz dwupoziomowy (NMI dla ramki + INT z zawinięcia R dla wierszy), brak dźwięku.</value>
@@ -2430,6 +2430,9 @@
   <data name="Osk_Key_Return" xml:space="preserve"><value>RETURN</value></data>
   <data name="Osk_Key_Shift" xml:space="preserve"><value>SHIFT</value></data>
   <data name="Osk_Key_Space" xml:space="preserve"><value>SPACE</value></data>
+  <data name="Osk_Key_Enter" xml:space="preserve"><value>ENTER</value></data>
+  <data name="Zx80_Osk_Header" xml:space="preserve"><value>Klawiatura ekranowa (ZX80)</value></data>
+  <data name="Zx81_Osk_Header" xml:space="preserve"><value>Klawiatura ekranowa (ZX81)</value></data>
   <data name="Printout_TabMonitor" xml:space="preserve"><value>Monitor</value></data>
   <data name="Printout_TabPrintout" xml:space="preserve"><value>Wydruk</value></data>
   <data name="Printout_PageText" xml:space="preserve"><value>Strona {0} z {1}</value></data>

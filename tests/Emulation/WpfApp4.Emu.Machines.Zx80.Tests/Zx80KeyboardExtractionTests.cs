@@ -86,6 +86,37 @@ public sealed class Zx80KeyboardMatrixTests
     }
 
     [Fact]
+    public void ToKeycaps_CoversEveryMatrixPositionOnce()
+    {
+        IReadOnlyList<Zx80Keycap> keycaps = Zx80KeyboardMap.ToKeycaps();
+
+        Assert.Equal(40, keycaps.Count);
+        Assert.Equal(40, keycaps.Select(keycap => (keycap.Row, keycap.Column)).Distinct().Count());
+        Assert.All(keycaps, keycap =>
+        {
+            Assert.InRange(keycap.Row, (byte)0, (byte)7);
+            Assert.InRange(keycap.Column, (byte)0, (byte)4);
+        });
+    }
+
+    [Fact]
+    public void ToKeycaps_CarriesTheMeasuredLegends()
+    {
+        Dictionary<(byte Row, byte Column), Zx80Keycap> keycaps =
+            Zx80KeyboardMap.ToKeycaps().ToDictionary(keycap => (keycap.Row, keycap.Column));
+
+        Assert.Equal("PRINT", keycaps[(5, 1)].Keyword);
+        Assert.Equal("O", keycaps[(5, 1)].Legend);           // the key the on-screen keyboard presses for PRINT
+        Assert.Equal("LIST", keycaps[(1, 0)].Keyword);
+        Assert.Equal("GO SUB", keycaps[(0, 4)].Keyword);
+        Assert.Equal("A", keycaps[(1, 0)].Legend);
+        Assert.Equal(string.Empty, keycaps[(5, 0)].Keyword); // the P key has no keyword on the ZX80
+        Assert.Equal("P", keycaps[(5, 0)].Legend);
+        Assert.Equal("*", keycaps[(5, 0)].Shifted);         // SHIFT+P
+        Assert.Equal("NOT", keycaps[(3, 0)].Shifted);       // SHIFT+1
+    }
+
+    [Fact]
     public void KeyboardMap_MatchesTheMeasuredLegend()
     {
         foreach ((int row, int col, string keyword) in KeywordKeys)
