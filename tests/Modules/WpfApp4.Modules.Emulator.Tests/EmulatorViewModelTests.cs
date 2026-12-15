@@ -127,6 +127,20 @@ public sealed class EmulatorViewModelTests
     }
 
     [Fact]
+    public void MediaControls_IgnoreEmptyDropsAndStartIdle()
+    {
+        using EmulatorViewModel vm = new(new C64EmulatorSession(), new StubUserSettingsService(), new StubLocalizationService(), new FakeGamepadInputService());
+
+        vm.Datassette.DropTapeCommand.Execute(null);
+        vm.CartridgeSlot.DropCartridgeCommand.Execute(string.Empty);
+        vm.Drive1541.DropDiskCommand.Execute(null);
+
+        Assert.False(vm.Datassette.IsMoving);
+        Assert.Equal(WpfApp4.Emu.Devices.Fdc.DriveActivity.Idle, vm.Datassette.Activity);
+        Assert.Equal(WpfApp4.Emu.Devices.Fdc.DriveActivity.Idle, vm.Drive1541.Activity);
+    }
+
+    [Fact]
     public async Task WinMmAudioStreamPlayer_ResolvesSettingsDeviceScalesVolumeAndSyncsWithEmulator()
     {
         Assert.Equal(WinMmPcmPlayer.WaveMapper, WinMmPcmPlayer.ResolveDeviceId(IAudioDeviceService.DefaultDeviceId));

@@ -3,12 +3,16 @@
                     xmlns:controls="clr-namespace:WpfApp4.Controls"
                     xmlns:fdc="clr-namespace:WpfApp4.Emu.Devices.Fdc;assembly=WpfApp4.Emu.Abstractions">
 
+  <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="/WpfApp4.Abstractions;component/Themes/DriveColors.xaml" />
+  </ResourceDictionary.MergedDictionaries>
+
   <Style TargetType="{x:Type controls:DriveTile}">
     <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="Padding" Value="10,8" />
+    <Setter Property="Padding" Value="12,10" />
     <Setter Property="Focusable" Value="False" />
     <Setter Property="Template">
       <Setter.Value>
@@ -16,7 +20,7 @@
           <Border Background="{TemplateBinding Background}"
                   BorderBrush="{TemplateBinding BorderBrush}"
                   BorderThickness="{TemplateBinding BorderThickness}"
-                  CornerRadius="6"
+                  CornerRadius="8"
                   Padding="{TemplateBinding Padding}">
             <Grid>
               <Grid.RowDefinitions>
@@ -27,7 +31,7 @@
               </Grid.RowDefinitions>
 
               <!-- Header row: drive caption + activity LED -->
-              <Grid Grid.Row="0" Margin="0,0,0,6">
+              <Grid Grid.Row="0" Margin="0,0,0,8">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="*" />
                   <ColumnDefinition Width="Auto" />
@@ -39,81 +43,364 @@
                            FontWeight="SemiBold"
                            FontSize="12"
                            VerticalAlignment="Center"
-                           TextTrimming="CharacterEllipsis" />
+                           TextTrimming="CharacterEllipsis"
+                           Margin="0,0,8,0" />
 
-                <Ellipse Grid.Column="1"
-                         x:Name="ActivityLed"
-                         AutomationProperties.AutomationId="{Binding LedAutomationId, RelativeSource={RelativeSource TemplatedParent}}"
-                         Width="9"
-                         Height="9"
-                         VerticalAlignment="Center"
-                         Stroke="{DynamicResource CardStrokeColorDefaultBrush}"
-                         StrokeThickness="1"
-                         Fill="{DynamicResource ControlFillColorSecondaryBrush}"
-                         Opacity="0.4" />
+                <Border Grid.Column="1"
+                        Width="14"
+                        Height="14"
+                        CornerRadius="7"
+                        Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        VerticalAlignment="Center">
+                  <Ellipse x:Name="ActivityLed"
+                           AutomationProperties.AutomationId="{Binding LedAutomationId, RelativeSource={RelativeSource TemplatedParent}}"
+                           Width="8"
+                           Height="8"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           Fill="{DynamicResource DriveIdleBrush}"
+                           Opacity="0.45" />
+                </Border>
               </Grid>
 
-              <!-- Clickable drive faceplate with slot bar -->
+              <!-- Clickable drive faceplate -->
               <Button Grid.Row="1"
                       x:Name="DriveFaceButton"
                       AutomationProperties.AutomationId="{Binding FaceAutomationId, RelativeSource={RelativeSource TemplatedParent}}"
                       Command="{TemplateBinding InsertCommand}"
                       ToolTip="{TemplateBinding MediaText}"
                       Cursor="Hand"
-                      Margin="0,0,0,6"
+                      Margin="0,0,0,8"
+                      HorizontalAlignment="Stretch"
                       HorizontalContentAlignment="Stretch"
                       VerticalContentAlignment="Center"
-                      Padding="8,7">
+                      Padding="6">
                 <Button.Template>
                   <ControlTemplate TargetType="Button">
                     <Border x:Name="FaceBorder"
+                            Height="48"
                             Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
                             BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
                             BorderThickness="1"
-                            CornerRadius="4"
+                            CornerRadius="6"
                             Padding="{TemplateBinding Padding}">
-                      <Grid>
-                        <Border x:Name="SlotBar"
-                                Height="4"
-                                CornerRadius="2"
-                                Background="{DynamicResource ControlStrongStrokeColorDefaultBrush}"
-                                VerticalAlignment="Center" />
-                        <Border x:Name="MediaBar"
-                                Height="4"
-                                Width="28"
+                      <Grid HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+
+                        <!-- Generic Face -->
+                        <Grid x:Name="GenericFace">
+                          <Border Height="6"
+                                  Margin="10,0"
+                                  CornerRadius="3"
+                                  Background="#44000000"
+                                  BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                  BorderThickness="1"
+                                  VerticalAlignment="Center" />
+                          <Border x:Name="MediaBar"
+                                  Height="3"
+                                  Width="36"
+                                  HorizontalAlignment="Center"
+                                  VerticalAlignment="Center"
+                                  CornerRadius="1.5"
+                                  Background="{DynamicResource AccentFillColorDefaultBrush}"
+                                  Visibility="Collapsed" />
+                        </Grid>
+
+                        <!-- Floppy Drive Face (3.5" / 5.25") -->
+                        <Grid x:Name="FloppyFace" Visibility="Collapsed">
+                          <!-- Slot opening -->
+                          <Border Height="6"
+                                  Margin="8,0,26,4"
+                                  CornerRadius="3"
+                                  Background="#50000000"
+                                  BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                  BorderThickness="1"
+                                  VerticalAlignment="Center" />
+                          <!-- Center shutter notch -->
+                          <Border Width="28"
+                                  Height="12"
+                                  Margin="8,0,26,4"
+                                  CornerRadius="2"
+                                  Background="#30000000"
+                                  BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                  BorderThickness="1"
+                                  HorizontalAlignment="Center"
+                                  VerticalAlignment="Center" />
+                          <!-- Seated diskette edge -->
+                          <Border x:Name="FloppyMedia"
+                                  Height="3"
+                                  Margin="14,0,32,4"
+                                  CornerRadius="1.5"
+                                  Background="{DynamicResource AccentFillColorDefaultBrush}"
+                                  VerticalAlignment="Center"
+                                  Visibility="Collapsed" />
+                          <!-- Eject button -->
+                          <Border Width="14"
+                                  Height="8"
+                                  Margin="0,0,6,4"
+                                  CornerRadius="2"
+                                  HorizontalAlignment="Right"
+                                  VerticalAlignment="Bottom"
+                                  Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                                  BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}"
+                                  BorderThickness="1" />
+                        </Grid>
+
+                        <!-- Hard Disk Bay Face -->
+                        <Grid x:Name="HardDiskFace" Visibility="Collapsed">
+                          <Border Margin="4,2"
+                                  CornerRadius="4"
+                                  Background="#28000000"
+                                  BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                  BorderThickness="1"
+                                  Padding="8,4">
+                            <Grid>
+                              <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                              </Grid.ColumnDefinitions>
+                              <!-- Louver vents -->
+                              <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
+                                <Border Height="2" CornerRadius="1" Background="{DynamicResource ControlStrongStrokeColorDefaultBrush}" Opacity="0.55" Margin="0,0,0,3" />
+                                <Border Height="2" CornerRadius="1" Background="{DynamicResource ControlStrongStrokeColorDefaultBrush}" Opacity="0.4" Margin="0,0,12,3" />
+                                <Border Height="2" CornerRadius="1" Background="{DynamicResource ControlStrongStrokeColorDefaultBrush}" Opacity="0.55" />
+                              </StackPanel>
+                              <!-- Bay status badge -->
+                              <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border x:Name="HardDiskMedia"
+                                        Width="18"
+                                        Height="4"
+                                        CornerRadius="2"
+                                        Margin="0,0,6,0"
+                                        Background="{DynamicResource AccentFillColorDefaultBrush}"
+                                        Visibility="Collapsed" />
+                                <Ellipse x:Name="HardDiskDot"
+                                         Width="6"
+                                         Height="6"
+                                         Fill="{DynamicResource ControlStrongStrokeColorDefaultBrush}"
+                                         Opacity="0.6" />
+                              </StackPanel>
+                            </Grid>
+                          </Border>
+                        </Grid>
+
+                        <!-- Optical / CD-ROM Drive Face -->
+                        <Grid x:Name="OpticalFace" Visibility="Collapsed">
+                          <!-- Tray slot -->
+                          <Border Height="8"
+                                  Margin="6,0,24,0"
+                                  CornerRadius="3"
+                                  Background="#48000000"
+                                  BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                  BorderThickness="1"
+                                  VerticalAlignment="Center" />
+                          <!-- Disc icon when mounted -->
+                          <Grid x:Name="OpticalMedia"
+                                Width="24"
+                                Height="24"
+                                Margin="6,0,24,0"
                                 HorizontalAlignment="Center"
-                                CornerRadius="2"
-                                Background="{DynamicResource AccentFillColorDefaultBrush}"
-                                Visibility="Collapsed" />
+                                VerticalAlignment="Center"
+                                Visibility="Collapsed">
+                            <Ellipse Fill="#33FFFFFF"
+                                     Stroke="{DynamicResource AccentFillColorDefaultBrush}"
+                                     StrokeThickness="4" />
+                            <Ellipse Width="7"
+                                     Height="7"
+                                     Fill="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
+                                     Stroke="{DynamicResource CardStrokeColorDefaultBrush}"
+                                     StrokeThickness="1" />
+                          </Grid>
+                          <!-- Eject button -->
+                          <Border Width="12"
+                                  Height="6"
+                                  Margin="0,0,6,0"
+                                  CornerRadius="2"
+                                  HorizontalAlignment="Right"
+                                  VerticalAlignment="Center"
+                                  Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                                  BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}"
+                                  BorderThickness="1" />
+                        </Grid>
+
+                        <!-- Cassette / Datassette Face -->
+                        <Grid x:Name="CassetteFace" Visibility="Collapsed">
+                          <Border MaxWidth="168"
+                                  Margin="6,1"
+                                  CornerRadius="4"
+                                  Background="#2A000000"
+                                  BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}"
+                                  BorderThickness="1">
+                            <Grid>
+                              <!-- Center tape window -->
+                              <Border Margin="18,4,18,8"
+                                      CornerRadius="3"
+                                      Background="#55000000"
+                                      BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                      BorderThickness="1">
+                                <Grid>
+                                  <!-- Tape bridge -->
+                                  <Border Height="4"
+                                          Margin="22,0"
+                                          VerticalAlignment="Center"
+                                          Background="{DynamicResource CardStrokeColorDefaultBrush}"
+                                          Opacity="0.45" />
+                                  <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Path x:Name="LeftReel" Width="16" Height="16" Margin="10,0" Stretch="Fill"
+                                          Fill="{DynamicResource TextFillColorPrimaryBrush}" Opacity="0.45"
+                                          RenderTransformOrigin="0.5,0.5"
+                                          Data="M9,0 A9,9 0 1 1 8.99,0 Z M7,4 L11,4 11,7 7,7 Z M4,11 L7,9 9,12 6,14 Z M12,9 L15,11 13,14 10,12 Z">
+                                      <Path.RenderTransform><RotateTransform /></Path.RenderTransform>
+                                    </Path>
+                                    <Path x:Name="RightReel" Width="16" Height="16" Margin="10,0" Stretch="Fill"
+                                          Fill="{DynamicResource TextFillColorPrimaryBrush}" Opacity="0.45"
+                                          RenderTransformOrigin="0.5,0.5"
+                                          Data="M9,0 A9,9 0 1 1 8.99,0 Z M7,4 L11,4 11,7 7,7 Z M4,11 L7,9 9,12 6,14 Z M12,9 L15,11 13,14 10,12 Z">
+                                      <Path.RenderTransform><RotateTransform /></Path.RenderTransform>
+                                    </Path>
+                                  </StackPanel>
+                                </Grid>
+                              </Border>
+                              <!-- Bottom cassette ridge -->
+                              <Border Height="4"
+                                      Margin="34,0"
+                                      VerticalAlignment="Bottom"
+                                      CornerRadius="2,2,0,0"
+                                      Background="{DynamicResource CardStrokeColorDefaultBrush}"
+                                      Opacity="0.65" />
+                            </Grid>
+                          </Border>
+                        </Grid>
+
+                        <!-- Cartridge Slot Face -->
+                        <Grid x:Name="CartridgeFace" Visibility="Collapsed">
+                          <!-- Port recess -->
+                          <Border Height="10"
+                                  Margin="12,0"
+                                  CornerRadius="3"
+                                  VerticalAlignment="Bottom"
+                                  Background="#55000000"
+                                  BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                  BorderThickness="1" />
+                          <!-- Cartridge shell -->
+                          <Border x:Name="CartridgeShell"
+                                  MaxWidth="152"
+                                  Margin="22,1,22,4"
+                                  CornerRadius="4,4,2,2"
+                                  Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                                  BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}"
+                                  BorderThickness="1"
+                                  Opacity="0.55">
+                            <Grid Margin="8,4,8,3">
+                              <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                              </Grid.RowDefinitions>
+                              <Border Grid.Row="0" Height="2" Margin="10,0,10,3" CornerRadius="1" Background="{DynamicResource CardStrokeColorDefaultBrush}" />
+                              <Border x:Name="CartridgeLabel" Grid.Row="1" CornerRadius="2" Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" />
+                              <Border x:Name="CartridgePins" Grid.Row="2" Height="2" Margin="14,3,14,0" CornerRadius="1" Background="{DynamicResource ControlStrongStrokeColorDefaultBrush}" />
+                            </Grid>
+                          </Border>
+                        </Grid>
+
                       </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
+                      <MultiDataTrigger>
+                        <MultiDataTrigger.Conditions>
+                          <Condition Binding="{Binding IsMoving, RelativeSource={RelativeSource AncestorType=controls:DriveTile}}" Value="True" />
+                          <Condition Binding="{Binding Source={x:Static SystemParameters.ClientAreaAnimation}}" Value="True" />
+                        </MultiDataTrigger.Conditions>
+                        <MultiDataTrigger.EnterActions>
+                          <BeginStoryboard x:Name="SpinReels">
+                            <Storyboard>
+                              <DoubleAnimation Storyboard.TargetName="LeftReel" Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+                                               From="0" To="360" Duration="0:0:2" RepeatBehavior="Forever" />
+                              <DoubleAnimation Storyboard.TargetName="RightReel" Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+                                               From="0" To="360" Duration="0:0:2" RepeatBehavior="Forever" />
+                            </Storyboard>
+                          </BeginStoryboard>
+                        </MultiDataTrigger.EnterActions>
+                        <MultiDataTrigger.ExitActions><StopStoryboard BeginStoryboardName="SpinReels" /></MultiDataTrigger.ExitActions>
+                      </MultiDataTrigger>
+                      <DataTrigger Binding="{Binding Face, RelativeSource={RelativeSource AncestorType=controls:DriveTile}}" Value="Floppy">
+                        <Setter TargetName="GenericFace" Property="Visibility" Value="Collapsed" />
+                        <Setter TargetName="FloppyFace" Property="Visibility" Value="Visible" />
+                      </DataTrigger>
+                      <DataTrigger Binding="{Binding Face, RelativeSource={RelativeSource AncestorType=controls:DriveTile}}" Value="HardDisk">
+                        <Setter TargetName="GenericFace" Property="Visibility" Value="Collapsed" />
+                        <Setter TargetName="HardDiskFace" Property="Visibility" Value="Visible" />
+                      </DataTrigger>
+                      <DataTrigger Binding="{Binding Face, RelativeSource={RelativeSource AncestorType=controls:DriveTile}}" Value="Optical">
+                        <Setter TargetName="GenericFace" Property="Visibility" Value="Collapsed" />
+                        <Setter TargetName="OpticalFace" Property="Visibility" Value="Visible" />
+                      </DataTrigger>
+                      <DataTrigger Binding="{Binding Face, RelativeSource={RelativeSource AncestorType=controls:DriveTile}}" Value="Cassette">
+                        <Setter TargetName="GenericFace" Property="Visibility" Value="Collapsed" />
+                        <Setter TargetName="CassetteFace" Property="Visibility" Value="Visible" />
+                      </DataTrigger>
+                      <DataTrigger Binding="{Binding Face, RelativeSource={RelativeSource AncestorType=controls:DriveTile}}" Value="Cartridge">
+                        <Setter TargetName="GenericFace" Property="Visibility" Value="Collapsed" />
+                        <Setter TargetName="CartridgeFace" Property="Visibility" Value="Visible" />
+                      </DataTrigger>
                       <DataTrigger Binding="{Binding HasMedia, RelativeSource={RelativeSource AncestorType=controls:DriveTile}}" Value="True">
                         <Setter TargetName="MediaBar" Property="Visibility" Value="Visible" />
+                        <Setter TargetName="FloppyMedia" Property="Visibility" Value="Visible" />
+                        <Setter TargetName="HardDiskMedia" Property="Visibility" Value="Visible" />
+                        <Setter TargetName="HardDiskDot" Property="Fill" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                        <Setter TargetName="HardDiskDot" Property="Opacity" Value="1.0" />
+                        <Setter TargetName="OpticalMedia" Property="Visibility" Value="Visible" />
+                        <Setter TargetName="LeftReel" Property="Fill" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                        <Setter TargetName="LeftReel" Property="Opacity" Value="1.0" />
+                        <Setter TargetName="RightReel" Property="Fill" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                        <Setter TargetName="RightReel" Property="Opacity" Value="1.0" />
+                        <Setter TargetName="CartridgeShell" Property="Opacity" Value="1.0" />
+                        <Setter TargetName="CartridgePins" Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
                       </DataTrigger>
                       <Trigger Property="IsMouseOver" Value="True">
                         <Setter TargetName="FaceBorder" Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
                       </Trigger>
                       <Trigger Property="IsEnabled" Value="False">
-                        <Setter TargetName="FaceBorder" Property="Opacity" Value="0.5" />
+                        <Setter TargetName="FaceBorder" Property="Opacity" Value="0.45" />
                       </Trigger>
                     </ControlTemplate.Triggers>
                   </ControlTemplate>
                 </Button.Template>
               </Button>
 
-              <!-- Media text -->
-              <TextBlock Grid.Row="2"
-                         x:Name="MediaTextBlock"
-                         AutomationProperties.AutomationId="{Binding TextAutomationId, RelativeSource={RelativeSource TemplatedParent}}"
-                         Text="{TemplateBinding MediaText}"
-                         Foreground="{TemplateBinding Foreground}"
-                         Opacity="0.8"
-                         FontFamily="Consolas"
-                         FontSize="11"
-                         TextTrimming="CharacterEllipsis"
-                         ToolTip="{TemplateBinding MediaText}"
-                         Margin="0,0,0,6" />
+              <!-- Media text pill -->
+              <Border Grid.Row="2"
+                      Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}"
+                      CornerRadius="4"
+                      Padding="7,4"
+                      Margin="0,0,0,8">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <Ellipse x:Name="MediaStatusDot"
+                           Grid.Column="0"
+                           Width="6"
+                           Height="6"
+                           Margin="0,0,6,0"
+                           VerticalAlignment="Center"
+                           Fill="{DynamicResource ControlStrongStrokeColorDefaultBrush}"
+                           Opacity="0.5" />
+                  <TextBlock Grid.Column="1"
+                             x:Name="MediaTextBlock"
+                             AutomationProperties.AutomationId="{Binding TextAutomationId, RelativeSource={RelativeSource TemplatedParent}}"
+                             Text="{TemplateBinding MediaText}"
+                             Foreground="{TemplateBinding Foreground}"
+                             Opacity="0.85"
+                             FontFamily="Consolas"
+                             FontSize="11"
+                             TextTrimming="CharacterEllipsis"
+                             ToolTip="{TemplateBinding MediaText}" />
+                </Grid>
+              </Border>
 
               <!-- Controls row: writable checkbox + Insert / Eject buttons -->
               <WrapPanel Grid.Row="3" VerticalAlignment="Center">
@@ -131,15 +418,17 @@
                           AutomationProperties.AutomationId="{Binding InsertAutomationId, RelativeSource={RelativeSource TemplatedParent}}"
                           Content="{TemplateBinding InsertButtonText}"
                           Command="{TemplateBinding InsertCommand}"
-                          Padding="6,2"
+                          Height="26"
+                          Padding="10,0"
                           FontSize="11"
-                          Margin="0,0,4,0" />
+                          Margin="0,0,6,0" />
                   <Button x:Name="EjectButton"
                           AutomationProperties.AutomationId="{Binding EjectAutomationId, RelativeSource={RelativeSource TemplatedParent}}"
                           Content="{TemplateBinding EjectButtonText}"
                           Command="{TemplateBinding EjectCommand}"
                           IsEnabled="{TemplateBinding HasMedia}"
-                          Padding="6,2"
+                          Height="26"
+                          Padding="10,0"
                           FontSize="11" />
                 </StackPanel>
               </WrapPanel>
@@ -148,11 +437,11 @@
 
           <ControlTemplate.Triggers>
             <Trigger Property="Activity" Value="{x:Static fdc:DriveActivity.Read}">
-              <Setter TargetName="ActivityLed" Property="Fill" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+              <Setter TargetName="ActivityLed" Property="Fill" Value="{DynamicResource DriveReadBrush}" />
               <Setter TargetName="ActivityLed" Property="Opacity" Value="1.0" />
             </Trigger>
             <Trigger Property="Activity" Value="{x:Static fdc:DriveActivity.Write}">
-              <Setter TargetName="ActivityLed" Property="Fill" Value="{DynamicResource SystemFillColorCautionBrush}" />
+              <Setter TargetName="ActivityLed" Property="Fill" Value="{DynamicResource DriveWriteBrush}" />
               <Setter TargetName="ActivityLed" Property="Opacity" Value="1.0" />
             </Trigger>
             <Trigger Property="ShowWritableCheckBox" Value="False">
@@ -167,8 +456,12 @@
             <Trigger Property="MediaText" Value="">
               <Setter TargetName="MediaTextBlock" Property="Text" Value="{Binding NoMediaText, RelativeSource={RelativeSource TemplatedParent}}" />
             </Trigger>
+            <Trigger Property="HasMedia" Value="True">
+              <Setter TargetName="MediaStatusDot" Property="Fill" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+              <Setter TargetName="MediaStatusDot" Property="Opacity" Value="1.0" />
+            </Trigger>
             <Trigger Property="HasMedia" Value="False">
-              <Setter TargetName="MediaTextBlock" Property="Opacity" Value="0.7" />
+              <Setter TargetName="MediaTextBlock" Property="Opacity" Value="0.65" />
             </Trigger>
             <Trigger Property="InsertButtonText" Value="{x:Null}">
               <Setter TargetName="InsertButton" Property="Visibility" Value="Collapsed" />

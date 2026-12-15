@@ -336,94 +336,31 @@
           <controls:CpuMonitorPanel DataContext="{Binding Debugger}"
                                     Visibility="{Binding DataContext.IsInlineDebuggerVisible, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}" />
 
-          <!-- 3.5" Floppy Drive A: (MSX-DOS) Card -->
-          <Border Style="{DynamicResource FluentCardBorderStyle}"
-                  IsEnabled="{Binding HasFloppyController}"
-                  Padding="14"
-                  Margin="0,0,0,12">
-            <StackPanel>
-              <Grid Margin="0,0,0,8">
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="Auto" />
-                  <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Ellipse Grid.Column="0" Width="9" Height="9" Margin="0,0,8,0" VerticalAlignment="Center">
-                  <Ellipse.Style>
-                    <Style TargetType="Ellipse">
-                      <Setter Property="Fill" Value="#FF64748B" />
-                      <Style.Triggers>
-                        <DataTrigger Binding="{Binding HasDiskInserted}" Value="True">
-                          <Setter Property="Fill" Value="#FF22C55E" />
-                        </DataTrigger>
-                      </Style.Triggers>
-                    </Style>
-                  </Ellipse.Style>
-                </Ellipse>
-                <StackPanel Grid.Column="1">
-                  <TextBlock Text="{Binding Loc[Msx_FloppyTitle]}" FontWeight="SemiBold" FontSize="14" />
-                  <TextBlock Text="{Binding MountedDiskName}" FontSize="11" Opacity="0.8" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-              </Grid>
-
-              <WrapPanel>
-                <Button AutomationProperties.AutomationId="MsxInsertDiskButton"
-                        Content="{Binding Loc[Msx_InsertDiskButton]}"
-                        Command="{Binding InsertDiskCommand}"
-                        Padding="10,4"
-                        Margin="0,0,6,6" />
-                <Button AutomationProperties.AutomationId="MsxEjectDiskButton"
-                        Content="{Binding Loc[Msx_EjectButton]}"
-                        Command="{Binding EjectDiskCommand}"
-                        Padding="10,4"
-                        Margin="0,0,0,6" />
-              </WrapPanel>
-            </StackPanel>
-          </Border>
-
-          <!-- Cartridge Slot (Slot 1) Card -->
-          <Border Style="{DynamicResource FluentCardBorderStyle}"
-                  Padding="14"
-                  Margin="0,0,0,12">
-            <StackPanel>
-              <Grid Margin="0,0,0,8">
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="Auto" />
-                  <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Ellipse Grid.Column="0" Width="9" Height="9" Margin="0,0,8,0" VerticalAlignment="Center">
-                  <Ellipse.Style>
-                    <Style TargetType="Ellipse">
-                      <Setter Property="Fill" Value="#FF64748B" />
-                      <Style.Triggers>
-                        <DataTrigger Binding="{Binding HasCartridgeLoaded}" Value="True">
-                          <Setter Property="Fill" Value="#FFF59E0B" />
-                        </DataTrigger>
-                      </Style.Triggers>
-                    </Style>
-                  </Ellipse.Style>
-                </Ellipse>
-                <StackPanel Grid.Column="1">
-                  <TextBlock Text="{Binding Loc[Msx_CartridgeTitle]}" FontWeight="SemiBold" FontSize="14" />
-                  <TextBlock Text="{Binding MountedCartridgeName}" FontSize="11" Opacity="0.8" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-              </Grid>
-
-              <WrapPanel>
-                <Button AutomationProperties.AutomationId="MsxLoadCartridgeButton"
-                        Content="{Binding Loc[Msx_LoadCartridgeButton]}"
-                        Command="{Binding LoadCartridgeCommand}"
-                        Padding="10,4"
-                        Margin="0,0,6,6" />
-                <Button AutomationProperties.AutomationId="MsxEjectCartridgeButton"
-                        Content="{Binding Loc[Msx_EjectButton]}"
-                        Command="{Binding EjectCartridgeCommand}"
-                        Padding="10,4"
-                        Margin="0,0,0,6" />
-              </WrapPanel>
-            </StackPanel>
-          </Border>
-
-          <!-- Mapped Controller Card -->
+          <StackPanel Visibility="{Binding HasFloppyController, Converter={StaticResource BoolToVis}}" Margin="0,0,0,12">
+            <controls:DriveTile Face="Floppy"
+                        Caption="{Binding Loc[Msx_FloppyTitle]}"
+                        MediaText="{Binding MountedDiskName}"
+                        HasMedia="{Binding HasDiskInserted}"
+                        ShowWritableCheckBox="False"
+                        InsertCommand="{Binding InsertDiskCommand}"
+                        EjectCommand="{Binding EjectDiskCommand}"
+                        InsertButtonText="{Binding Loc[Msx_InsertDiskButton]}"
+                        EjectButtonText="{Binding Loc[Msx_EjectButton]}"
+                        InsertAutomationId="MsxInsertDiskButton"
+                        EjectAutomationId="MsxEjectDiskButton" />
+          </StackPanel>
+          <controls:DriveTile Face="Cartridge"
+                        Caption="{Binding Loc[Msx_CartridgeTitle]}"
+                        MediaText="{Binding MountedCartridgeName}"
+                        HasMedia="{Binding HasCartridgeLoaded}"
+                        ShowWritableCheckBox="False"
+                        InsertCommand="{Binding LoadCartridgeCommand}"
+                        EjectCommand="{Binding EjectCartridgeCommand}"
+                        InsertButtonText="{Binding Loc[Msx_LoadCartridgeButton]}"
+                        EjectButtonText="{Binding Loc[Msx_EjectButton]}"
+                        InsertAutomationId="MsxLoadCartridgeButton"
+                        EjectAutomationId="MsxEjectCartridgeButton" />
+                    <!-- Mapped Controller Card -->
           <Border DataContext="{Binding Controller}"
                   Style="{DynamicResource FluentCardBorderStyle}"
                   Padding="14"

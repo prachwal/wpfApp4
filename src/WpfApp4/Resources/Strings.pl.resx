@@ -3461,4 +3461,8 @@ Ramki wysłane: {4}, odebrane: {5}</value></data>
   <data name="CpuWorkbench_Subtitle" xml:space="preserve"><value>Niezależna piaskownica CPU i pamięci</value></data>
   <data name="CpuWorkbench_Profile" xml:space="preserve"><value>CPU</value></data>
   <data name="CpuWorkbench_HexInput" xml:space="preserve"><value>Kod maszynowy (HEX)</value></data>
+  <data name="Media_ColName" xml:space="preserve"><value>Nazwa</value></data>
+  <data name="Media_ColType" xml:space="preserve"><value>Typ</value></data>
+  <data name="Media_ColSize" xml:space="preserve"><value>Rozmiar</value></data>
+  <data name="Media_ColDetail" xml:space="preserve"><value>Szczegóły</value></data>
 </root>

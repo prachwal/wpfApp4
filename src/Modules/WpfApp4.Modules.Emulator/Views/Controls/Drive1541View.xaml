@@ -1,63 +1,80 @@
 <UserControl x:Class="WpfApp4.Views.Emulator.Drive1541View"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:WpfApp4.Controls;assembly=WpfApp4.Abstractions">
+  <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="12" Margin="0,0,0,10">
     <StackPanel>
-      <Grid Margin="0,0,0,8">
+      <controls:DriveTile Face="Floppy"
+                          Background="Transparent"
+                          BorderThickness="0"
+                          Padding="0"
+                          Caption="{Binding Loc[Emulator_Drive1541Title]}"
+                          MediaText="{Binding DiskName}"
+                          HasMedia="{Binding HasDisk}"
+                          Activity="{Binding Activity}"
+                          IsReadOnlyMode="True"
+                          InsertCommand="{Binding BrowseDiskCommand}"
+                          EjectCommand="{Binding EjectCommand}"
+                          FileDropCommand="{Binding DropDiskCommand}"
+                          InsertButtonText="{Binding Loc[Emulator_MountButton]}"
+                          EjectButtonText="{Binding Loc[Emulator_EjectButton]}"
+                          FaceAutomationId="C64DiskFace" />
+
+      <Border Style="{DynamicResource SectionDividerStyle}" Margin="0,8,0,8" />
+
+      <Grid Margin="0,0,0,6">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto" />
-          <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
-        <!-- Power LED (Green) -->
-        <Ellipse Grid.Column="0" Width="9" Height="9" Fill="#FF22C55E" Margin="0,0,5,0" VerticalAlignment="Center" ToolTip="Power" />
-        <!-- Activity LED (Red) -->
-        <Ellipse Grid.Column="1" Width="9" Height="9" Margin="0,0,8,0" VerticalAlignment="Center" ToolTip="Drive Activity">
-          <Ellipse.Style>
-            <Style TargetType="Ellipse">
-              <Setter Property="Fill" Value="#FF64748B" />
-              <Style.Triggers>
-                <DataTrigger Binding="{Binding ActivityLedOn}" Value="True">
-                  <Setter Property="Fill" Value="#FFEF4444" />
-                </DataTrigger>
-              </Style.Triggers>
-            </Style>
-          </Ellipse.Style>
-        </Ellipse>
-        <StackPanel Grid.Column="2">
-          <TextBlock Text="{Binding Loc[Emulator_Drive1541Title]}" FontWeight="SemiBold" FontSize="14" />
-          <TextBlock Text="{Binding DiskName}" FontSize="11" Opacity="0.8" TextTrimming="CharacterEllipsis" />
-        </StackPanel>
-        <CheckBox Grid.Column="3"
+        <CheckBox Grid.Column="0"
                   Content="Exact 1541"
                   IsChecked="{Binding IsExact1541Mode, Mode=TwoWay}"
                   IsEnabled="{Binding CanUseExact1541}"
-                  VerticalAlignment="Center"
-                  FontSize="11" />
+                  FontSize="11"
+                  VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1"
+                   Text="{Binding DriveStatusText}"
+                   FontFamily="Consolas"
+                   FontSize="11"
+                   Opacity="0.7"
+                   HorizontalAlignment="Right"
+                   VerticalAlignment="Center"
+                   TextTrimming="CharacterEllipsis"
+                   Margin="8,0,0,0" />
       </Grid>
 
-      <TextBlock Text="{Binding DriveStatusText}" FontFamily="Consolas" FontSize="11" Opacity="0.7" Margin="0,0,0,8" />
-
-      <TextBlock Text="{Binding ErrorMessage}" AutomationProperties.AutomationId="C64DiskError"
-                 FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8">
+      <TextBlock Text="{Binding ErrorMessage}"
+                 AutomationProperties.AutomationId="C64DiskError"
+                 Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                 FontSize="11"
+                 TextWrapping="Wrap"
+                 Margin="0,0,0,6">
         <TextBlock.Style>
           <Style TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+            <Setter Property="Visibility" Value="Visible" />
             <Style.Triggers>
-              <DataTrigger Binding="{Binding ErrorMessage}" Value="{x:Null}">
-                <Setter Property="Visibility" Value="Collapsed" />
-              </DataTrigger>
+              <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed" /></Trigger>
+              <Trigger Property="Text" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></Trigger>
             </Style.Triggers>
           </Style>
         </TextBlock.Style>
       </TextBlock>
 
       <WrapPanel>
-        <Button Content="{Binding Loc[Emulator_MountButton]}" Command="{Binding BrowseDiskCommand}" Padding="10,4" Margin="0,0,6,6" />
-        <Button Content="{Binding Loc[Emulator_EjectButton]}" Command="{Binding EjectCommand}" Padding="10,4" Margin="0,0,6,6" />
-        <Button Content="LOAD &quot;$&quot;,8" Command="{Binding LoadDirectoryCommand}" FontFamily="Consolas" FontSize="11" Padding="8,4" Margin="0,0,6,6" />
-        <Button Content="LOAD &quot;*&quot;,8,1" Command="{Binding LoadFirstProgramCommand}" FontFamily="Consolas" FontSize="11" Padding="8,4" Margin="0,0,0,6" />
+        <Button Content="LOAD &quot;$&quot;,8"
+                Command="{Binding LoadDirectoryCommand}"
+                FontFamily="Consolas"
+                FontSize="11"
+                Height="26"
+                Padding="10,0"
+                Margin="0,0,6,0" />
+        <Button Content="LOAD &quot;*&quot;,8,1"
+                Command="{Binding LoadFirstProgramCommand}"
+                FontFamily="Consolas"
+                FontSize="11"
+                Height="26"
+                Padding="10,0" />
       </WrapPanel>
     </StackPanel>
   </Border>

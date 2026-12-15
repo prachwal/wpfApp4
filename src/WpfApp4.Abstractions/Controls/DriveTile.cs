@@ -5,6 +5,8 @@ using WpfApp4.Emu.Devices.Fdc;
 
 namespace WpfApp4.Controls;
 
+public enum DriveFace { Generic, Floppy, HardDisk, Optical, Cassette, Cartridge }
+
 /// <summary>
 /// Lightweight drive bay tile showing drive caption, media slot indicator, activity LED (<see cref="DriveActivity"/>),
 /// mounted media name, optional writable toggle, insert/eject actions, and file drag-and-drop support.
@@ -12,6 +14,24 @@ namespace WpfApp4.Controls;
 /// </summary>
 public class DriveTile : Control
 {
+    public static readonly DependencyProperty FaceProperty = DependencyProperty.Register(
+        nameof(Face), typeof(DriveFace), typeof(DriveTile), new PropertyMetadata(DriveFace.Generic));
+
+    public DriveFace Face
+    {
+        get => (DriveFace)GetValue(FaceProperty);
+        set => SetValue(FaceProperty, value);
+    }
+
+    public static readonly DependencyProperty IsMovingProperty = DependencyProperty.Register(
+        nameof(IsMoving), typeof(bool), typeof(DriveTile), new PropertyMetadata(false));
+
+    public bool IsMoving
+    {
+        get => (bool)GetValue(IsMovingProperty);
+        set => SetValue(IsMovingProperty, value);
+    }
+
     public static readonly DependencyProperty CaptionProperty = DependencyProperty.Register(
         nameof(Caption), typeof(string), typeof(DriveTile), new PropertyMetadata(null));
 

@@ -76,7 +76,7 @@
                 Header="{Binding Loc[Pc_Section_Floppies]}"
                 controls:SectionBadgeBehavior.Badge="{Binding FloppyBadgeText}">
         <UniformGrid Columns="2">
-          <controls:DriveTile Margin="0,0,4,0"
+          <controls:DriveTile Face="Floppy" Margin="0,0,4,0"
                               Caption="{Binding Loc[Pc_DriveA]}"
                               MediaText="{Binding FloppyAText}"
                               HasMedia="{Binding HasFloppyA}"
@@ -95,7 +95,7 @@
                               EjectAutomationId="PcEjectFloppyAButton"
                               WritableAutomationId="PcFloppyAWritableCheckBox" />
 
-          <controls:DriveTile Margin="4,0,0,0"
+          <controls:DriveTile Face="Floppy" Margin="4,0,0,0"
                               Caption="{Binding Loc[Pc_DriveB]}"
                               MediaText="{Binding FloppyBText}"
                               HasMedia="{Binding HasFloppyB}"
@@ -124,7 +124,7 @@
                 controls:SectionBadgeBehavior.Badge="{Binding MassStorageBadgeText}">
         <StackPanel>
           <UniformGrid Columns="2">
-            <controls:DriveTile Margin="0,0,4,0"
+            <controls:DriveTile Face="HardDisk" Margin="0,0,4,0"
                                 IsEnabled="{Binding HasHardDisk}"
                                 Caption="{Binding Loc[Pc_DriveC]}"
                                 MediaText="{Binding HardDiskText}"
@@ -145,7 +145,7 @@
                                 EjectAutomationId="PcEjectHardDiskButton"
                                 WritableAutomationId="PcHardDiskWritableCheckBox" />
 
-            <controls:DriveTile Margin="4,0,0,0"
+            <controls:DriveTile Face="Optical" Margin="4,0,0,0"
                                 Visibility="{Binding HasCdRom, Converter={StaticResource BoolToVis}}"
                                 Caption="{Binding Loc[Pc_CdHeader]}"
                                 MediaText="{Binding CdRomText}"

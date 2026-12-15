@@ -325,89 +325,28 @@
           <controls:CpuMonitorPanel DataContext="{Binding Debugger}"
                                     Visibility="{Binding DataContext.IsInlineDebuggerVisible, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}" />
 
-          <!-- 5.25" Floppy Drive A: -->
-          <Border Style="{DynamicResource FluentCardBorderStyle}"
-                  Padding="14"
-                  Margin="0,0,0,12">
-            <StackPanel>
-              <Grid Margin="0,0,0,8">
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="Auto" />
-                  <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Ellipse Grid.Column="0" Width="9" Height="9" Margin="0,0,8,0" VerticalAlignment="Center">
-                  <Ellipse.Style>
-                    <Style TargetType="Ellipse">
-                      <Setter Property="Fill" Value="#FF64748B" />
-                      <Style.Triggers>
-                        <DataTrigger Binding="{Binding HasDiskAInserted}" Value="True">
-                          <Setter Property="Fill" Value="#FF22C55E" />
-                        </DataTrigger>
-                      </Style.Triggers>
-                    </Style>
-                  </Ellipse.Style>
-                </Ellipse>
-                <StackPanel Grid.Column="1">
-                  <TextBlock Text="5.25&quot; Floppy A: (CP/M)" FontWeight="SemiBold" FontSize="14" />
-                  <TextBlock Text="{Binding MountedDiskAName}" FontSize="11" Opacity="0.8" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-              </Grid>
-
-              <WrapPanel>
-                <Button AutomationProperties.AutomationId="KayproInsertDiskAButton"
-                        Content="{Binding Loc[Amstrad_InsertDiskButton]}"
-                        Command="{Binding InsertDiskACommand}"
-                        Padding="10,4"
-                        Margin="0,0,6,0" />
-                <Button AutomationProperties.AutomationId="KayproEjectDiskAButton"
-                        Content="{Binding Loc[Amstrad_EjectButton]}"
-                        Command="{Binding EjectDiskACommand}"
-                        Padding="10,4" />
-              </WrapPanel>
-            </StackPanel>
-          </Border>
-
-          <!-- 5.25" Floppy Drive B: -->
-          <Border Style="{DynamicResource FluentCardBorderStyle}"
-                  Padding="14"
-                  Margin="0,0,0,12">
-            <StackPanel>
-              <Grid Margin="0,0,0,8">
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="Auto" />
-                  <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Ellipse Grid.Column="0" Width="9" Height="9" Margin="0,0,8,0" VerticalAlignment="Center">
-                  <Ellipse.Style>
-                    <Style TargetType="Ellipse">
-                      <Setter Property="Fill" Value="#FF64748B" />
-                      <Style.Triggers>
-                        <DataTrigger Binding="{Binding HasDiskBInserted}" Value="True">
-                          <Setter Property="Fill" Value="#FF22C55E" />
-                        </DataTrigger>
-                      </Style.Triggers>
-                    </Style>
-                  </Ellipse.Style>
-                </Ellipse>
-                <StackPanel Grid.Column="1">
-                  <TextBlock Text="5.25&quot; Floppy B: (CP/M)" FontWeight="SemiBold" FontSize="14" />
-                  <TextBlock Text="{Binding MountedDiskBName}" FontSize="11" Opacity="0.8" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-              </Grid>
-
-              <WrapPanel>
-                <Button AutomationProperties.AutomationId="KayproInsertDiskBButton"
-                        Content="{Binding Loc[Amstrad_InsertDiskButton]}"
-                        Command="{Binding InsertDiskBCommand}"
-                        Padding="10,4"
-                        Margin="0,0,6,0" />
-                <Button AutomationProperties.AutomationId="KayproEjectDiskBButton"
-                        Content="{Binding Loc[Amstrad_EjectButton]}"
-                        Command="{Binding EjectDiskBCommand}"
-                        Padding="10,4" />
-              </WrapPanel>
-            </StackPanel>
-          </Border>
+          <controls:DriveTile Face="Floppy"
+                        Caption="{Binding Loc[Kaypro_FloppyA]}"
+                        MediaText="{Binding MountedDiskAName}"
+                        HasMedia="{Binding HasDiskAInserted}"
+                        ShowWritableCheckBox="False"
+                        InsertCommand="{Binding InsertDiskACommand}"
+                        EjectCommand="{Binding EjectDiskACommand}"
+                        InsertButtonText="{Binding Loc[Amstrad_InsertDiskButton]}"
+                        EjectButtonText="{Binding Loc[Amstrad_EjectButton]}"
+                        InsertAutomationId="KayproInsertDiskAButton"
+                        EjectAutomationId="KayproEjectDiskAButton" />
+          <controls:DriveTile Face="Floppy"
+                        Caption="{Binding Loc[Kaypro_FloppyB]}"
+                        MediaText="{Binding MountedDiskBName}"
+                        HasMedia="{Binding HasDiskBInserted}"
+                        ShowWritableCheckBox="False"
+                        InsertCommand="{Binding InsertDiskBCommand}"
+                        EjectCommand="{Binding EjectDiskBCommand}"
+                        InsertButtonText="{Binding Loc[Amstrad_InsertDiskButton]}"
+                        EjectButtonText="{Binding Loc[Amstrad_EjectButton]}"
+                        InsertAutomationId="KayproInsertDiskBButton"
+                        EjectAutomationId="KayproEjectDiskBButton" />
           <serial:SerialPortCard DataContext="{Binding Serial}" b:ReturnFocusBehavior.TargetAutomationId="KayproScreenBorder" />
           <serial:PrinterCard DataContext="{Binding PrinterPanel}" b:ReturnFocusBehavior.TargetAutomationId="KayproScreenBorder" />
           <StackPanel Margin="0,8,0,0">

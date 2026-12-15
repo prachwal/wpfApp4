@@ -329,105 +329,38 @@
           <controls:CpuMonitorPanel DataContext="{Binding Debugger}"
                                     Visibility="{Binding DataContext.IsInlineDebuggerVisible, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}" />
 
-          <!-- Floppy Drive A: +3 (.dsk) or Pentagon Beta 128 (.trd) -->
-          <Border Style="{DynamicResource FluentCardBorderStyle}"
-                  Visibility="{Binding HasFloppyDrive, Converter={StaticResource BoolToVis}}"
-                  Padding="14"
-                  Margin="0,0,0,12">
-            <StackPanel>
-              <Grid Margin="0,0,0,8">
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="Auto" />
-                  <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Ellipse Grid.Column="0" Width="9" Height="9" Margin="0,0,8,0" VerticalAlignment="Center">
-                  <Ellipse.Style>
-                    <Style TargetType="Ellipse">
-                      <Setter Property="Fill" Value="#FF64748B" />
-                      <Style.Triggers>
-                        <DataTrigger Binding="{Binding HasDiskInserted}" Value="True">
-                          <Setter Property="Fill" Value="#FF22C55E" />
-                        </DataTrigger>
-                      </Style.Triggers>
-                    </Style>
-                  </Ellipse.Style>
-                </Ellipse>
-                <StackPanel Grid.Column="1">
-                  <TextBlock FontWeight="SemiBold" FontSize="14">
-                    <TextBlock.Style>
-                      <Style TargetType="TextBlock">
-                        <Setter Property="Text" Value="{Binding Loc[Zx_Plus3DriveTitle]}" />
-                        <Style.Triggers>
-                          <DataTrigger Binding="{Binding IsBetaDiskDrive}" Value="True">
-                            <Setter Property="Text" Value="{Binding Loc[Zx_BetaDriveTitle]}" />
-                          </DataTrigger>
-                        </Style.Triggers>
-                      </Style>
-                    </TextBlock.Style>
-                  </TextBlock>
-                  <TextBlock Text="{Binding MountedDiskName}" FontSize="11" Opacity="0.8" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-              </Grid>
-
-              <WrapPanel>
-                <Button AutomationProperties.AutomationId="ZxInsertDiskButton"
-                        Command="{Binding InsertDiskFileCommand}"
-                        Padding="10,4"
-                        Margin="0,0,6,0">
-                  <Button.Style>
-                    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-                      <Setter Property="Content" Value="{Binding Loc[Amstrad_InsertDiskButton]}" />
-                      <Style.Triggers>
-                        <DataTrigger Binding="{Binding IsBetaDiskDrive}" Value="True">
-                          <Setter Property="Content" Value="{Binding Loc[Zx_InsertTrdButton]}" />
-                        </DataTrigger>
-                      </Style.Triggers>
-                    </Style>
-                  </Button.Style>
-                </Button>
-                <Button AutomationProperties.AutomationId="ZxEjectDiskButton"
-                        Content="{Binding Loc[Zx_TapeEjectButton]}"
-                        Command="{Binding EjectDiskFileCommand}"
-                        Padding="10,4" />
-              </WrapPanel>
-            </StackPanel>
-          </Border>
+          <StackPanel Visibility="{Binding HasFloppyDrive, Converter={StaticResource BoolToVis}}" Margin="0,0,0,12">
+            <controls:DriveTile Face="Floppy" MediaText="{Binding MountedDiskName}" HasMedia="{Binding HasDiskInserted}"
+                                ShowWritableCheckBox="False" InsertCommand="{Binding InsertDiskFileCommand}"
+                                EjectCommand="{Binding EjectDiskFileCommand}" EjectButtonText="{Binding Loc[Zx_TapeEjectButton]}"
+                                InsertAutomationId="ZxInsertDiskButton" EjectAutomationId="ZxEjectDiskButton">
+              <controls:DriveTile.Style>
+                <Style TargetType="{x:Type controls:DriveTile}">
+                  <Setter Property="Caption" Value="{Binding Loc[Zx_Plus3DriveTitle]}" />
+                  <Setter Property="InsertButtonText" Value="{Binding Loc[Amstrad_InsertDiskButton]}" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsBetaDiskDrive}" Value="True">
+                      <Setter Property="Caption" Value="{Binding Loc[Zx_BetaDriveTitle]}" />
+                      <Setter Property="InsertButtonText" Value="{Binding Loc[Zx_InsertTrdButton]}" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </controls:DriveTile.Style>
+            </controls:DriveTile>
+          </StackPanel>
 
           <!-- Cassette Tape (.tap / .tzx) Card -->
           <Border Style="{DynamicResource FluentCardBorderStyle}"
                   Padding="14"
                   Margin="0,0,0,12">
             <StackPanel>
-              <Grid Margin="0,0,0,8">
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="Auto" />
-                  <ColumnDefinition Width="*" />
-                  <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <Ellipse Grid.Column="0" Width="9" Height="9" Margin="0,0,8,0" VerticalAlignment="Center">
-                  <Ellipse.Style>
-                    <Style TargetType="Ellipse">
-                      <Setter Property="Fill" Value="#FF64748B" />
-                      <Style.Triggers>
-                        <DataTrigger Binding="{Binding HasTapeLoaded}" Value="True">
-                          <Setter Property="Fill" Value="#FFF59E0B" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding IsTapePlaying}" Value="True">
-                          <Setter Property="Fill" Value="#FF22C55E" />
-                        </DataTrigger>
-                      </Style.Triggers>
-                    </Style>
-                  </Ellipse.Style>
-                </Ellipse>
-                <StackPanel Grid.Column="1">
-                  <TextBlock Text="{Binding Loc[Zx_TapeTitle]}" FontWeight="SemiBold" FontSize="14" />
-                  <TextBlock Text="{Binding MountedTapeName}" FontSize="11" Opacity="0.8" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-                <Border Grid.Column="2" Padding="8,2" CornerRadius="4" VerticalAlignment="Center"
-                        Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}">
-                  <TextBlock Text="{Binding TapeStatus}" FontFamily="Consolas" FontSize="11" FontWeight="SemiBold" />
-                </Border>
-              </Grid>
+              <controls:DriveTile Face="Cassette" Caption="{Binding Loc[Zx_TapeTitle]}"
+                        MediaText="{Binding MountedTapeName}" HasMedia="{Binding HasTapeLoaded}"
+                        ShowWritableCheckBox="False" InsertCommand="{Binding LoadTapeCommand}"
+                        EjectCommand="{Binding EjectTapeCommand}" InsertButtonText="{Binding Loc[Zx_LoadTapeButton]}"
+                        EjectButtonText="{Binding Loc[Zx_TapeEjectButton]}"
+                        InsertAutomationId="ZxLoadTapeButton" EjectAutomationId="ZxEjectTapeButton" IsMoving="{Binding IsTapePlaying}" />
+              <TextBlock Text="{Binding TapeStatus}" FontFamily="Consolas" FontSize="11" FontWeight="SemiBold" Margin="0,4,0,4" />
 
               <ProgressBar Value="{Binding TapeProgressPercent, Mode=OneWay}"
                            Minimum="0"
@@ -436,11 +369,6 @@
                            Margin="0,0,0,10" />
 
               <WrapPanel>
-                <Button AutomationProperties.AutomationId="ZxLoadTapeButton"
-                        Content="{Binding Loc[Zx_LoadTapeButton]}"
-                        Command="{Binding LoadTapeCommand}"
-                        Padding="10,4"
-                        Margin="0,0,6,6" />
                 <Button AutomationProperties.AutomationId="ZxPlayTapeButton"
                         Content="{Binding Loc[Zx_TapePlayButton]}"
                         Command="{Binding PlayTapeCommand}"
@@ -456,11 +384,6 @@
                         Command="{Binding RewindTapeCommand}"
                         Padding="10,4"
                         Margin="0,0,6,6" />
-                <Button AutomationProperties.AutomationId="ZxEjectTapeButton"
-                        Content="{Binding Loc[Zx_TapeEjectButton]}"
-                        Command="{Binding EjectTapeCommand}"
-                        Padding="10,4"
-                        Margin="0,0,0,6" />
               </WrapPanel>
             </StackPanel>
           </Border>

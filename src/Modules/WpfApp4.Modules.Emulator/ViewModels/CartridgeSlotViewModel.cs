@@ -101,6 +101,12 @@ public sealed partial class CartridgeSlotViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void DropCartridge(string? path)
+    {
+        if (!string.IsNullOrWhiteSpace(path)) LoadCartridgeFromPath(path);
+    }
+
+    [RelayCommand]
     private void BrowseCartridge()
     {
         OpenFileDialog dialog = new()

@@ -46,7 +46,10 @@ public sealed partial class Drive1541ViewModel : ObservableObject
     public partial string DiskName { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Activity))]
     public partial bool ActivityLedOn { get; set; }
+
+    public DriveActivity Activity => ActivityLedOn ? DriveActivity.Read : DriveActivity.Idle;
 
     [ObservableProperty]
     public partial bool IsExact1541Mode { get; set; }
@@ -129,6 +132,12 @@ public sealed partial class Drive1541ViewModel : ObservableObject
             ErrorMessage = ex.Message;
             return false;
         }
+    }
+
+    [RelayCommand]
+    private void DropDisk(string? path)
+    {
+        if (!string.IsNullOrWhiteSpace(path)) LoadDiskFromPath(path);
     }
 
     [RelayCommand]

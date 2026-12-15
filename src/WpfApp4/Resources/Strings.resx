@@ -3461,4 +3461,8 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="CpuWorkbench_Subtitle" xml:space="preserve"><value>Standalone CPU &amp; memory sandbox</value></data>
   <data name="CpuWorkbench_Profile" xml:space="preserve"><value>CPU</value></data>
   <data name="CpuWorkbench_HexInput" xml:space="preserve"><value>Machine code (HEX)</value></data>
+  <data name="Media_ColName" xml:space="preserve"><value>Name</value></data>
+  <data name="Media_ColType" xml:space="preserve"><value>Type</value></data>
+  <data name="Media_ColSize" xml:space="preserve"><value>Size</value></data>
+  <data name="Media_ColDetail" xml:space="preserve"><value>Detail</value></data>
 </root>

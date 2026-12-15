@@ -1,0 +1,9 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Color x:Key="DriveIdleColor">#FF64748B</Color>
+  <Color x:Key="DriveReadColor">#FF22C55E</Color>
+  <Color x:Key="DriveWriteColor">#FFF59E0B</Color>
+  <SolidColorBrush x:Key="DriveIdleBrush" Color="{StaticResource DriveIdleColor}" />
+  <SolidColorBrush x:Key="DriveReadBrush" Color="{StaticResource DriveReadColor}" />
+  <SolidColorBrush x:Key="DriveWriteBrush" Color="{StaticResource DriveWriteColor}" />
+</ResourceDictionary>

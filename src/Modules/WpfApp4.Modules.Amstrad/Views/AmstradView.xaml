@@ -336,97 +336,35 @@
           <controls:CpuMonitorPanel DataContext="{Binding Debugger}"
                                     Visibility="{Binding DataContext.IsInlineDebuggerVisible, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}" />
 
-          <!-- 3" Floppy Drive A: Card -->
-          <Border Style="{DynamicResource FluentCardBorderStyle}"
-                  Visibility="{Binding HasFloppyDrive, Converter={StaticResource BoolToVis}}"
-                  IsEnabled="{Binding HasFloppyController}"
-                  Padding="14"
-                  Margin="0,0,0,12">
-            <StackPanel>
-              <Grid Margin="0,0,0,8">
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="Auto" />
-                  <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Ellipse Grid.Column="0" Width="9" Height="9" Margin="0,0,8,0" VerticalAlignment="Center">
-                  <Ellipse.Style>
-                    <Style TargetType="Ellipse">
-                      <Setter Property="Fill" Value="#FF64748B" />
-                      <Style.Triggers>
-                        <DataTrigger Binding="{Binding HasDiskInserted}" Value="True">
-                          <Setter Property="Fill" Value="#FF22C55E" />
-                        </DataTrigger>
-                      </Style.Triggers>
-                    </Style>
-                  </Ellipse.Style>
-                </Ellipse>
-                <StackPanel Grid.Column="1">
-                  <TextBlock Text="{Binding Loc[Amstrad_FloppyTitle]}" FontWeight="SemiBold" FontSize="14" />
-                  <TextBlock Text="{Binding MountedDiskName}" FontSize="11" Opacity="0.8" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-              </Grid>
-
-              <WrapPanel>
-                <Button AutomationProperties.AutomationId="AmstradInsertDiskButton"
-                        Content="{Binding Loc[Amstrad_InsertDiskButton]}"
-                        Command="{Binding InsertDiskCommand}"
-                        Padding="10,4"
-                        Margin="0,0,6,6" />
-                <Button AutomationProperties.AutomationId="AmstradEjectDiskButton"
-                        Content="{Binding Loc[Amstrad_EjectButton]}"
-                        Command="{Binding EjectDiskCommand}"
-                        Padding="10,4"
-                        Margin="0,0,6,6" />
-                <Button AutomationProperties.AutomationId="AmstradBootCpmButton"
-                        Content="{Binding Loc[Amstrad_BootCpmButton]}"
-                        Command="{Binding BootCpmCommand}"
-                        FontFamily="Consolas"
-                        Padding="10,4"
-                        Margin="0,0,0,6" />
-              </WrapPanel>
-            </StackPanel>
-          </Border>
-
+          <StackPanel Visibility="{Binding HasFloppyDrive, Converter={StaticResource BoolToVis}}" IsEnabled="{Binding HasFloppyController}" Margin="0,0,0,12">
+            <controls:DriveTile Face="Floppy"
+                        Caption="{Binding Loc[Amstrad_FloppyTitle]}"
+                        MediaText="{Binding MountedDiskName}"
+                        HasMedia="{Binding HasDiskInserted}"
+                        ShowWritableCheckBox="False"
+                        InsertCommand="{Binding InsertDiskCommand}"
+                        EjectCommand="{Binding EjectDiskCommand}"
+                        InsertButtonText="{Binding Loc[Amstrad_InsertDiskButton]}"
+                        EjectButtonText="{Binding Loc[Amstrad_EjectButton]}"
+                        InsertAutomationId="AmstradInsertDiskButton"
+                        EjectAutomationId="AmstradEjectDiskButton" />
+            <Button AutomationProperties.AutomationId="AmstradBootCpmButton" Content="{Binding Loc[Amstrad_BootCpmButton]}" Command="{Binding BootCpmCommand}" FontFamily="Consolas" Margin="0,4,0,0" />
+          </StackPanel>
           <!-- Cassette Tape Deck Card -->
           <Border Style="{DynamicResource FluentCardBorderStyle}"
                   Visibility="{Binding HasTapeDeck, Converter={StaticResource BoolToVis}}"
                   Padding="14"
                   Margin="0,0,0,12">
             <StackPanel>
-              <Grid Margin="0,0,0,8">
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="Auto" />
-                  <ColumnDefinition Width="*" />
-                  <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <Ellipse Grid.Column="0" Width="9" Height="9" Margin="0,0,8,0" VerticalAlignment="Center">
-                  <Ellipse.Style>
-                    <Style TargetType="Ellipse">
-                      <Setter Property="Fill" Value="#FF64748B" />
-                      <Style.Triggers>
-                        <DataTrigger Binding="{Binding HasTapeLoaded}" Value="True">
-                          <Setter Property="Fill" Value="#FFF59E0B" />
-                        </DataTrigger>
-                      </Style.Triggers>
-                    </Style>
-                  </Ellipse.Style>
-                </Ellipse>
-                <StackPanel Grid.Column="1">
-                  <TextBlock Text="{Binding Loc[Amstrad_TapeTitle]}" FontWeight="SemiBold" FontSize="14" />
-                  <TextBlock Text="{Binding MountedTapeName}" FontSize="11" Opacity="0.8" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-                <Border Grid.Column="2" Padding="8,2" CornerRadius="4" VerticalAlignment="Center"
-                        Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}">
-                  <TextBlock Text="{Binding TapeStatus}" FontFamily="Consolas" FontSize="11" FontWeight="SemiBold" />
-                </Border>
-              </Grid>
+              <controls:DriveTile Face="Cassette" Caption="{Binding Loc[Amstrad_TapeTitle]}"
+                        MediaText="{Binding MountedTapeName}" HasMedia="{Binding HasTapeLoaded}"
+                        ShowWritableCheckBox="False" InsertCommand="{Binding LoadTapeCommand}"
+                        EjectCommand="{Binding EjectTapeCommand}" InsertButtonText="{Binding Loc[Amstrad_LoadTapeButton]}"
+                        EjectButtonText="{Binding Loc[Amstrad_EjectButton]}"
+                        InsertAutomationId="AmstradLoadTapeButton" EjectAutomationId="AmstradEjectTapeButton" />
+              <TextBlock Text="{Binding TapeStatus}" FontFamily="Consolas" FontSize="11" FontWeight="SemiBold" Margin="0,4,0,4" />
 
               <WrapPanel>
-                <Button AutomationProperties.AutomationId="AmstradLoadTapeButton"
-                        Content="{Binding Loc[Amstrad_LoadTapeButton]}"
-                        Command="{Binding LoadTapeCommand}"
-                        Padding="10,4"
-                        Margin="0,0,6,6" />
                 <Button AutomationProperties.AutomationId="AmstradPlayTapeButton"
                         Content="{Binding Loc[Amstrad_PlayButton]}"
                         Command="{Binding PlayTapeCommand}"
@@ -442,11 +380,6 @@
                         Command="{Binding RewindTapeCommand}"
                         Padding="10,4"
                         Margin="0,0,6,6" />
-                <Button AutomationProperties.AutomationId="AmstradEjectTapeButton"
-                        Content="{Binding Loc[Amstrad_EjectButton]}"
-                        Command="{Binding EjectTapeCommand}"
-                        Padding="10,4"
-                        Margin="0,0,0,6" />
               </WrapPanel>
             </StackPanel>
           </Border>

@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="clr-namespace:WpfApp4.Controls;assembly=WpfApp4.Abstractions"
                     xmlns:vm="clr-namespace:WpfApp4.Modules.Macintosh"
                     xmlns:views="clr-namespace:WpfApp4.Views;assembly=WpfApp4.Abstractions">
   <DataTemplate x:Key="MacintoshSidePanel">
@@ -8,20 +9,26 @@
         <TextBlock Text="{Binding Loc[Macintosh_FirmwareHeader]}" FontWeight="SemiBold"/>
         <TextBlock Text="{Binding FirmwareStatus}" TextWrapping="Wrap" Margin="0,6,0,0"/>
         <TextBlock Text="{Binding Loc[Macintosh_MediaHeader]}" FontWeight="SemiBold" Margin="0,12,0,0"/>
-        <TextBlock Text="{Binding Loc[Macintosh_InternalDrive]}" Margin="0,6,0,0"/>
-        <TextBlock Text="{Binding DiskName}" TextTrimming="CharacterEllipsis" Margin="0,2,0,8"/>
-        <StackPanel Orientation="Horizontal">
-          <Button Content="{Binding Loc[Macintosh_InsertDisk]}" Command="{Binding InsertDiskCommand}" Margin="0,0,8,0"/>
-          <Button Content="{Binding Loc[Macintosh_SaveDisk]}" Command="{Binding SaveDiskToFileCommand}" IsEnabled="{Binding IsDiskUnsaved}" Margin="0,0,8,0"/>
-          <Button Content="{Binding Loc[Macintosh_EjectDisk]}" Command="{Binding EjectDiskCommand}" IsEnabled="{Binding IsDiskInserted}"/>
-        </StackPanel>
-        <TextBlock Text="{Binding Loc[Macintosh_ExternalDrive]}" Margin="0,10,0,0"/>
-        <TextBlock Text="{Binding Disk2Name}" TextTrimming="CharacterEllipsis" Margin="0,2,0,8"/>
-        <StackPanel Orientation="Horizontal">
-          <Button Content="{Binding Loc[Macintosh_InsertDisk]}" Command="{Binding InsertDisk2Command}" Margin="0,0,8,0"/>
-          <Button Content="{Binding Loc[Macintosh_SaveDisk]}" Command="{Binding SaveDisk2ToFileCommand}" IsEnabled="{Binding IsDisk2Unsaved}" Margin="0,0,8,0"/>
-          <Button Content="{Binding Loc[Macintosh_EjectDisk]}" Command="{Binding EjectDisk2Command}" IsEnabled="{Binding IsDisk2Inserted}"/>
-        </StackPanel>
+        <controls:DriveTile Face="Floppy"
+                        Caption="{Binding Loc[Macintosh_InternalDrive]}"
+                        MediaText="{Binding DiskName}"
+                        HasMedia="{Binding IsDiskInserted}"
+                        ShowWritableCheckBox="False"
+                        InsertCommand="{Binding InsertDiskCommand}"
+                        EjectCommand="{Binding EjectDiskCommand}"
+                        InsertButtonText="{Binding Loc[Macintosh_InsertDisk]}"
+                        EjectButtonText="{Binding Loc[Macintosh_EjectDisk]}" />
+        <Button Content="{Binding Loc[Macintosh_SaveDisk]}" Command="{Binding SaveDiskToFileCommand}" IsEnabled="{Binding IsDiskUnsaved}" Margin="0,4,0,8" />
+        <controls:DriveTile Face="Floppy"
+                        Caption="{Binding Loc[Macintosh_ExternalDrive]}"
+                        MediaText="{Binding Disk2Name}"
+                        HasMedia="{Binding IsDisk2Inserted}"
+                        ShowWritableCheckBox="False"
+                        InsertCommand="{Binding InsertDisk2Command}"
+                        EjectCommand="{Binding EjectDisk2Command}"
+                        InsertButtonText="{Binding Loc[Macintosh_InsertDisk]}"
+                        EjectButtonText="{Binding Loc[Macintosh_EjectDisk]}" />
+        <Button Content="{Binding Loc[Macintosh_SaveDisk]}" Command="{Binding SaveDisk2ToFileCommand}" IsEnabled="{Binding IsDisk2Unsaved}" Margin="0,4,0,8" />
         <TextBlock Text="{Binding MediaError}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Margin="0,8,0,0"/>
         <TextBlock Text="{Binding Loc[Macintosh_Limitations]}" TextWrapping="Wrap" Margin="0,10,0,0"/>
       </StackPanel>

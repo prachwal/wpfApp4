@@ -368,48 +368,17 @@
             </StackPanel>
           </Border>
 
-          <!-- Atari 810 SIO Disk Drive D1: (.atr) Card -->
-          <Border Style="{DynamicResource FluentCardBorderStyle}"
-                  Padding="14"
-                  Margin="0,0,0,12">
-            <StackPanel>
-              <Grid Margin="0,0,0,8">
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="Auto" />
-                  <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Ellipse Grid.Column="0" Width="9" Height="9" Margin="0,0,8,0" VerticalAlignment="Center">
-                  <Ellipse.Style>
-                    <Style TargetType="Ellipse">
-                      <Setter Property="Fill" Value="#FF64748B" />
-                      <Style.Triggers>
-                        <DataTrigger Binding="{Binding HasDiskInserted}" Value="True">
-                          <Setter Property="Fill" Value="#FF22C55E" />
-                        </DataTrigger>
-                      </Style.Triggers>
-                    </Style>
-                  </Ellipse.Style>
-                </Ellipse>
-                <StackPanel Grid.Column="1">
-                  <TextBlock Text="{Binding Loc[Atari800_DiskDriveHeader]}" FontWeight="SemiBold" FontSize="14" />
-                  <TextBlock Text="{Binding MountedDiskName}" FontSize="11" Opacity="0.8" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-              </Grid>
-
-              <WrapPanel>
-                <Button AutomationProperties.AutomationId="AtariInsertDiskButton"
-                        Content="{Binding Loc[Atari800_InsertDiskButton]}"
-                        Command="{Binding InsertDiskFileCommand}"
-                        Padding="10,4"
-                        Margin="0,0,6,0" />
-                <Button AutomationProperties.AutomationId="AtariEjectDiskButton"
-                        Content="{Binding Loc[Emulator_EjectButton]}"
-                        Command="{Binding EjectDiskFileCommand}"
-                        Padding="10,4" />
-              </WrapPanel>
-            </StackPanel>
-          </Border>
-
+          <controls:DriveTile Face="Floppy"
+                        Caption="{Binding Loc[Atari800_DiskDriveHeader]}"
+                        MediaText="{Binding MountedDiskName}"
+                        HasMedia="{Binding HasDiskInserted}"
+                        ShowWritableCheckBox="False"
+                        InsertCommand="{Binding InsertDiskFileCommand}"
+                        EjectCommand="{Binding EjectDiskFileCommand}"
+                        InsertButtonText="{Binding Loc[Atari800_InsertDiskButton]}"
+                        EjectButtonText="{Binding Loc[Emulator_EjectButton]}"
+                        InsertAutomationId="AtariInsertDiskButton"
+                        EjectAutomationId="AtariEjectDiskButton" />
           <Border Style="{DynamicResource FluentCardBorderStyle}" Padding="14" Margin="0,0,0,12">
             <StackPanel>
               <TextBlock Text="FujiNet-PC" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,8" />
@@ -424,48 +393,17 @@
             </StackPanel>
           </Border>
 
-          <!-- Cartridge Slot (.car / .rom) Card -->
-          <Border Style="{DynamicResource FluentCardBorderStyle}"
-                  Padding="14"
-                  Margin="0,0,0,12">
-            <StackPanel>
-              <Grid Margin="0,0,0,8">
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="Auto" />
-                  <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Ellipse Grid.Column="0" Width="9" Height="9" Margin="0,0,8,0" VerticalAlignment="Center">
-                  <Ellipse.Style>
-                    <Style TargetType="Ellipse">
-                      <Setter Property="Fill" Value="#FF64748B" />
-                      <Style.Triggers>
-                        <DataTrigger Binding="{Binding HasCartridgeMounted}" Value="True">
-                          <Setter Property="Fill" Value="#FF22C55E" />
-                        </DataTrigger>
-                      </Style.Triggers>
-                    </Style>
-                  </Ellipse.Style>
-                </Ellipse>
-                <StackPanel Grid.Column="1">
-                  <TextBlock Text="{Binding Loc[Atari800_CartridgeSlotHeader]}" FontWeight="SemiBold" FontSize="14" />
-                  <TextBlock Text="{Binding MountedCartridgeName}" FontSize="11" Opacity="0.8" TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-              </Grid>
-
-              <WrapPanel>
-                <Button AutomationProperties.AutomationId="AtariInsertCartridgeButton"
-                        Content="{Binding Loc[Emulator_MountButton]}"
-                        Command="{Binding InsertCartridgeFileCommand}"
-                        Padding="10,4"
-                        Margin="0,0,6,0" />
-                <Button AutomationProperties.AutomationId="AtariEjectCartridgeButton"
-                        Content="{Binding Loc[Emulator_EjectButton]}"
-                        Command="{Binding EjectCartridgeFileCommand}"
-                        Padding="10,4" />
-              </WrapPanel>
-            </StackPanel>
-          </Border>
-
+          <controls:DriveTile Face="Cartridge"
+                        Caption="{Binding Loc[Atari800_CartridgeSlotHeader]}"
+                        MediaText="{Binding MountedCartridgeName}"
+                        HasMedia="{Binding HasCartridgeMounted}"
+                        ShowWritableCheckBox="False"
+                        InsertCommand="{Binding InsertCartridgeFileCommand}"
+                        EjectCommand="{Binding EjectCartridgeFileCommand}"
+                        InsertButtonText="{Binding Loc[Emulator_MountButton]}"
+                        EjectButtonText="{Binding Loc[Emulator_EjectButton]}"
+                        InsertAutomationId="AtariInsertCartridgeButton"
+                        EjectAutomationId="AtariEjectCartridgeButton" />
           <!-- Joystick Port Card -->
           <Border DataContext="{Binding Controller}"
                   Style="{DynamicResource FluentCardBorderStyle}"

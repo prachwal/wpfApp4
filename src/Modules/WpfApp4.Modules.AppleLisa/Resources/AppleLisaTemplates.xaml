@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="clr-namespace:WpfApp4.Controls;assembly=WpfApp4.Abstractions"
                     xmlns:vm="clr-namespace:WpfApp4.Modules.AppleLisa"
                     xmlns:views="clr-namespace:WpfApp4.Views;assembly=WpfApp4.Abstractions">
   <DataTemplate x:Key="AppleLisaSidePanel">
@@ -8,20 +9,25 @@
         <TextBlock Text="{Binding Loc[AppleLisa_FirmwareHeader]}" FontWeight="SemiBold"/>
         <TextBlock Text="{Binding FirmwareStatus}" TextWrapping="Wrap" Margin="0,6,0,0"/>
         <TextBlock Text="{Binding Loc[AppleLisa_MediaHeader]}" FontWeight="SemiBold" Margin="0,12,0,0"/>
-        <TextBlock Text="{Binding Loc[AppleLisa_FloppyDrive]}" Margin="0,6,0,0"/>
-        <TextBlock Text="{Binding DiskName}" TextTrimming="CharacterEllipsis" Margin="0,2,0,8"/>
-        <WrapPanel>
-          <Button Content="{Binding Loc[AppleLisa_InsertDisk]}" Command="{Binding InsertDiskCommand}" Margin="0,0,8,6"/>
-          <Button Content="{Binding Loc[AppleLisa_SaveDisk]}" Command="{Binding SaveDiskToFileCommand}" IsEnabled="{Binding IsDiskUnsaved}" Margin="0,0,8,6"/>
-          <Button Content="{Binding Loc[AppleLisa_EjectDisk]}" Command="{Binding EjectDiskCommand}" IsEnabled="{Binding IsDiskInserted}" Margin="0,0,0,6"/>
-        </WrapPanel>
-        <TextBlock Text="{Binding MediaError}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Margin="0,8,0,0"/>
-        <TextBlock Text="{Binding Loc[AppleLisa_HardDiskHeader]}" FontWeight="SemiBold" Margin="0,12,0,0"/>
-        <TextBlock Text="{Binding HardDiskName}" TextTrimming="CharacterEllipsis" Margin="0,4,0,8"/>
-        <WrapPanel>
-          <Button Content="{Binding Loc[AppleLisa_InsertHardDisk]}" Command="{Binding AttachHardDiskCommand}" Margin="0,0,8,6"/>
-          <Button Content="{Binding Loc[AppleLisa_EjectHardDisk]}" Command="{Binding DetachHardDiskCommand}" IsEnabled="{Binding IsHardDiskInserted}" Margin="0,0,0,6"/>
-        </WrapPanel>
+        <controls:DriveTile Face="Floppy"
+                        Caption="{Binding Loc[AppleLisa_FloppyDrive]}"
+                        MediaText="{Binding DiskName}"
+                        HasMedia="{Binding IsDiskInserted}"
+                        ShowWritableCheckBox="False"
+                        InsertCommand="{Binding InsertDiskCommand}"
+                        EjectCommand="{Binding EjectDiskCommand}"
+                        InsertButtonText="{Binding Loc[AppleLisa_InsertDisk]}"
+                        EjectButtonText="{Binding Loc[AppleLisa_EjectDisk]}" />
+        <Button Content="{Binding Loc[AppleLisa_SaveDisk]}" Command="{Binding SaveDiskToFileCommand}" IsEnabled="{Binding IsDiskUnsaved}" Margin="0,4,0,8" />
+        <controls:DriveTile Face="HardDisk"
+                        Caption="{Binding Loc[AppleLisa_HardDiskHeader]}"
+                        MediaText="{Binding HardDiskName}"
+                        HasMedia="{Binding IsHardDiskInserted}"
+                        ShowWritableCheckBox="False"
+                        InsertCommand="{Binding AttachHardDiskCommand}"
+                        EjectCommand="{Binding DetachHardDiskCommand}"
+                        InsertButtonText="{Binding Loc[AppleLisa_InsertHardDisk]}"
+                        EjectButtonText="{Binding Loc[AppleLisa_EjectHardDisk]}" />
         <TextBlock Text="{Binding HardDiskError}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
         <views:SerialPortCard DataContext="{Binding Serial}" Margin="0,12,0,0"/>
         <TextBlock Text="{Binding Loc[AppleLisa_Limitations]}" TextWrapping="Wrap" Margin="0,10,0,0"/>

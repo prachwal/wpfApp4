@@ -60,6 +60,8 @@ public sealed class DriveTileTests
         DriveActivity activity = DriveActivity.Idle;
         string? caption = null;
         string? mediaText = null;
+        DriveFace face = DriveFace.Generic;
+        bool isMoving = false;
 
         RunOnSta(() =>
         {
@@ -71,6 +73,8 @@ public sealed class DriveTileTests
                 Activity = DriveActivity.Read,
                 Caption = "C:",
                 MediaText = "dos.img",
+                Face = DriveFace.Floppy,
+                IsMoving = true,
             };
 
             showWritable = tile.ShowWritableCheckBox;
@@ -79,6 +83,8 @@ public sealed class DriveTileTests
             activity = tile.Activity;
             caption = tile.Caption;
             mediaText = tile.MediaText;
+            face = tile.Face;
+            isMoving = tile.IsMoving;
         });
 
         Assert.False(showWritable);
@@ -87,6 +93,8 @@ public sealed class DriveTileTests
         Assert.Equal(DriveActivity.Read, activity);
         Assert.Equal("C:", caption);
         Assert.Equal("dos.img", mediaText);
+        Assert.Equal(DriveFace.Floppy, face);
+        Assert.True(isMoving);
     }
 
     private static void RunOnSta(Action action)

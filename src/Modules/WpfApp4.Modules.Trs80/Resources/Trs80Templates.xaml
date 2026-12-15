@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="clr-namespace:WpfApp4.Controls;assembly=WpfApp4.Abstractions"
                     xmlns:vm="clr-namespace:WpfApp4.ViewModels"
                     xmlns:views="clr-namespace:WpfApp4.Views;assembly=WpfApp4.Abstractions">
 
@@ -18,29 +19,22 @@
               <DataTemplate>
                 <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" Padding="0,8,0,2">
                   <StackPanel>
-                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12" />
                     <CheckBox AutomationProperties.AutomationId="{Binding Number, StringFormat=Trs80Drive{0}CheckBox}"
                               AutomationProperties.Name="{Binding Title}"
                               Content="{Binding ConnectedText}"
                               IsChecked="{Binding IsConnected, Mode=TwoWay}"
                               IsEnabled="{Binding CanConnect}" />
-                    <TextBlock Text="{Binding StatusText}" FontFamily="Consolas" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,4" />
+                    <controls:DriveTile Face="Floppy" Caption="{Binding Title}" MediaText="{Binding StatusText}"
+                                        HasMedia="{Binding HasDisk}" IsEnabled="{Binding CanUseDisk}"
+                                        ShowWritableCheckBox="False" InsertCommand="{Binding InsertCommand}"
+                                        EjectCommand="{Binding EjectCommand}" InsertButtonText="{Binding InsertText}"
+                                        EjectButtonText="{Binding EjectText}"
+                                        InsertAutomationId="{Binding Number, StringFormat=Trs80Drive{0}InsertButton}"
+                                        EjectAutomationId="{Binding Number, StringFormat=Trs80Drive{0}EjectButton}" />
                     <CheckBox AutomationProperties.AutomationId="{Binding Number, StringFormat=Trs80Drive{0}WritableCheckBox}"
                               Content="{Binding WritableText}"
                               IsChecked="{Binding IsWritable, Mode=TwoWay}"
                               IsEnabled="{Binding HasDisk}" />
-                    <WrapPanel>
-                      <Button AutomationProperties.AutomationId="{Binding Number, StringFormat=Trs80Drive{0}InsertButton}"
-                              Content="{Binding InsertText}"
-                              Command="{Binding InsertCommand}"
-                              IsEnabled="{Binding CanUseDisk}"
-                              Padding="10,4" Margin="0,0,6,6" />
-                      <Button AutomationProperties.AutomationId="{Binding Number, StringFormat=Trs80Drive{0}EjectButton}"
-                              Content="{Binding EjectText}"
-                              Command="{Binding EjectCommand}"
-                              IsEnabled="{Binding HasDisk}"
-                              Padding="10,4" Margin="0,0,6,6" />
-                    </WrapPanel>
                   </StackPanel>
                 </Border>
               </DataTemplate>
