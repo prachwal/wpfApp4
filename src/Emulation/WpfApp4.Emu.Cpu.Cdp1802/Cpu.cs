@@ -3,7 +3,7 @@ using WpfApp4.Emu.Abstractions;
 namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Cycle-stepped CDP1802 processor driven by an opcode registry.</summary>
-public sealed class Cpu
+public sealed partial class Cpu
 {
     /// <summary>The exact processor model identifier stored in snapshots.</summary>
     public const string ModelName = "CDP1802";

@@ -111,6 +111,13 @@ public interface ICpuCore
     void Restore(CpuSnapshot snapshot);
 }
 
+/// <summary>Synchronizes externally controlled input levels before checking CPU halt state.</summary>
+public interface ICpuInputSynchronizer
+{
+    /// <summary>Applies input transitions without advancing emulated time.</summary>
+    void SynchronizeInputs();
+}
+
 /// <summary>CPU zatrzymał się w stanie shutdown wymagającym resetu całej maszyny.</summary>
 public interface ICpuShutdownState
 {
