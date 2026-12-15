@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802.Handlers;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Handlers;
 
 /// <summary>Long branches (three bytes, 24T) spanning two S1 stages.</summary>
 public static class LongBranchHandlers

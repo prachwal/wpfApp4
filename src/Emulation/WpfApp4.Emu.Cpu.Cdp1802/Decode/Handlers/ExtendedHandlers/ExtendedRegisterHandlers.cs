@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802.Handlers;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Handlers;
 
 /// <summary>Extended register transfers: RLDI, RLXA, RSXD, DBNZ, RNX and DSAV.</summary>
 public static class ExtendedRegisterHandlers

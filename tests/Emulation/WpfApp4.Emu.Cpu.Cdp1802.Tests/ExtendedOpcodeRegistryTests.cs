@@ -1,6 +1,6 @@
-using Embersail.Cdp1802;
+using WpfApp4.Emu.Cpu.Cdp1802;
 
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>Coverage of the frozen 68 extension registry.</summary>
 public sealed class ExtendedOpcodeRegistryTests

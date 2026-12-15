@@ -1,9 +1,9 @@
-using Embersail.Cdp1802;
-using Embersail.Cdp1802.Trace;
-using Embersail.Core;
-using Embersail.Core.Memory;
+using WpfApp4.Emu.Cpu.Cdp1802;
+using WpfApp4.Emu.Cpu.Cdp1802.Trace;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Runtime.Memory;
 
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>Snapshot/restore tests for mid-instruction boundaries.</summary>
 public sealed class SnapshotRestoreTests
@@ -11,7 +11,7 @@ public sealed class SnapshotRestoreTests
     [Fact]
     public void Restore_after_s0_resumes_the_same_cycle_and_transfers()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0xF8);
         memory.Write(1, 0x42);
         memory.Write(2, 0x00);
@@ -84,11 +84,11 @@ public sealed class SnapshotRestoreTests
     public void Two_processors_share_one_registry_without_sharing_state()
     {
         var registry = Minimal1802Registry.Create();
-        var firstMemory = new SimpleMemoryBus();
+        var firstMemory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         firstMemory.Write(0, 0xF8);
         firstMemory.Write(1, 0x01);
         firstMemory.Write(2, 0x51);
-        var secondMemory = new SimpleMemoryBus();
+        var secondMemory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         secondMemory.Write(0, 0xF8);
         secondMemory.Write(1, 0x02);
         secondMemory.Write(2, 0x51);
@@ -108,7 +108,7 @@ public sealed class SnapshotRestoreTests
         Assert.Equal(registry.Signature, first.Snapshot().RegistrySignature);
     }
 
-    private sealed class CountingBus : IMemoryBus
+    private sealed class CountingBus : IBus
     {
         private readonly byte[] memory = new byte[65536];
 
@@ -116,13 +116,13 @@ public sealed class SnapshotRestoreTests
 
         public int Writes { get; private set; }
 
-        public byte Read(ushort address)
+        public byte Read(uint address)
         {
             Reads++;
             return memory[address];
         }
 
-        public void Write(ushort address, byte value)
+        public void Write(uint address, byte value)
         {
             Writes++;
             memory[address] = value;

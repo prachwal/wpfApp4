@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802.Handlers;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Handlers;
 
 /// <summary>BCD arithmetic: DADD, DADI, DADC, DACI, DSM, DSMI, DSMB and DSBI.</summary>
 public static class ExtendedDecimalHandlers

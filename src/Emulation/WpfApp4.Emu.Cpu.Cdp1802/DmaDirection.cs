@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>DMA direction accepted for the next S2 cycle.</summary>
 public enum DmaDirection

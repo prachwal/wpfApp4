@@ -1,7 +1,7 @@
-using Embersail.Cdp1802;
-using Embersail.Core.Memory;
+using WpfApp4.Emu.Cpu.Cdp1802;
+using WpfApp4.Emu.Runtime.Memory;
 
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>Tests for the T-state budget of <see cref="Cpu.Run"/>.</summary>
 public sealed class CycleBudgetTests
@@ -9,7 +9,7 @@ public sealed class CycleBudgetTests
     [Fact]
     public void Zero_budget_does_nothing()
     {
-        var cpu = new Cpu(new SimpleMemoryBus());
+        var cpu = new Cpu(new MemoryMapBuilder().Ram(0, 0x10000).Build());
 
         var result = cpu.Run(0);
 
@@ -21,7 +21,7 @@ public sealed class CycleBudgetTests
     [Fact]
     public void Negative_budget_is_rejected_before_touching_state()
     {
-        var cpu = new Cpu(new SimpleMemoryBus());
+        var cpu = new Cpu(new MemoryMapBuilder().Ram(0, 0x10000).Build());
 
         Assert.Throws<ArgumentOutOfRangeException>(() => cpu.Run(-1));
         Assert.Equal(0, cpu.State.TotalClocks);
@@ -31,7 +31,7 @@ public sealed class CycleBudgetTests
     [Fact]
     public void Insufficient_budget_does_not_start_the_cycle()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0xF8);
         var cpu = new Cpu(memory);
         cpu.Step();
@@ -46,7 +46,7 @@ public sealed class CycleBudgetTests
     [Fact]
     public void Budget_covers_only_whole_cycles()
     {
-        var cpu = new Cpu(new SimpleMemoryBus());
+        var cpu = new Cpu(new MemoryMapBuilder().Ram(0, 0x10000).Build());
 
         var result = cpu.Run(10);
 

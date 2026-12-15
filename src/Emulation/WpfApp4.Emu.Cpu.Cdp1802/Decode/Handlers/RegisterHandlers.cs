@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802.Handlers;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Handlers;
 
 /// <summary>Register selectors, increments and decrements.</summary>
 public static class RegisterHandlers

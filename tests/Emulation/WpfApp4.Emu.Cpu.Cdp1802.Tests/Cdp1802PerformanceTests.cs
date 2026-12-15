@@ -1,19 +1,19 @@
 using System.Diagnostics;
-using Embersail.Cdp1802;
-using Embersail.Core.Memory;
+using WpfApp4.Emu.Cpu.Cdp1802;
+using WpfApp4.Emu.Runtime.Memory;
 using Xunit.Abstractions;
 
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>Reports warmed CDP1802 execution throughput and allocations.</summary>
 public sealed class Cdp1802PerformanceTests(ITestOutputHelper output)
 {
-    // perf-reviewed 2026-12-15: initial imported baseline, Release best of three; not compared with another implementation.
+    // perf-reviewed 2026-12-15: shared CompiledMemoryMap measured 4.98 -> 3.69–4.04 M steps/s, Release best of three.
     [Fact]
     public void Step_loop_reports_throughput_and_allocations()
     {
         const int steps = 1_000_000;
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x11); // INC R1
         memory.Write(1, 0x30); // BR 0000
         memory.Write(2, 0x00);

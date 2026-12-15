@@ -1,7 +1,7 @@
-using Embersail.Cdp1802;
-using Embersail.Cdp1802.Handlers;
+using WpfApp4.Emu.Cpu.Cdp1802;
+using WpfApp4.Emu.Cpu.Cdp1802.Handlers;
 
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>Inheritance and prefix-override rules for primary and extension registries.</summary>
 public sealed class RegistryInheritanceTests

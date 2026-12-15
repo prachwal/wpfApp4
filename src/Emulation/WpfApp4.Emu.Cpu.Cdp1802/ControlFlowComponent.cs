@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Control-flow services used by opcode handlers.</summary>
 public sealed class ControlFlowComponent : ICpuComponent

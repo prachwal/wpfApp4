@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802.Trace;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Trace;
 
 /// <summary>Single bus transfer observed during a machine cycle.</summary>
 public readonly struct TraceTransfer

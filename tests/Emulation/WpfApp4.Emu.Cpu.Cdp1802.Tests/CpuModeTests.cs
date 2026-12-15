@@ -1,9 +1,10 @@
-using Embersail.Cdp1802;
-using Embersail.Cdp1802.Trace;
-using Embersail.Core;
-using Embersail.Core.Memory;
+using WpfApp4.Emu.Cpu.Cdp1802;
+using CpuSnapshot = WpfApp4.Emu.Cpu.Cdp1802.CpuSnapshot;
+using WpfApp4.Emu.Cpu.Cdp1802.Trace;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Runtime.Memory;
 
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>CLEAR/WAIT hardware modes, reset, load and pause.</summary>
 public sealed class CpuModeTests
@@ -25,7 +26,7 @@ public sealed class CpuModeTests
     public void Held_reset_latches_hardware_values_and_preserves_other_fields()
     {
         var sink = new CountingQOutput();
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         var pins = new LinePins { ClearHigh = false, WaitHigh = true };
         var cpu = new Cpu(memory, pins: pins, qOutput: sink);
         cpu.State.D = 0x5A;
@@ -70,7 +71,7 @@ public sealed class CpuModeTests
     [Fact]
     public void Releasing_reset_runs_init_with_the_hardware_profile_and_starts_the_program()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0xF8);
         memory.Write(1, 0x42);
         memory.Write(2, 0x00);
@@ -106,7 +107,7 @@ public sealed class CpuModeTests
     public void Compatibility_profile_uses_an_eight_clock_init()
     {
         var pins = new LinePins { ClearHigh = false, WaitHigh = true };
-        var cpu = new Cpu(new SimpleMemoryBus(), profile: Cdp1802Profile.MameCompatibility, pins: pins);
+        var cpu = new Cpu(new MemoryMapBuilder().Ram(0, 0x10000).Build(), profile: Cdp1802Profile.MameCompatibility, pins: pins);
         cpu.Step();
         pins.ClearHigh = true;
 
@@ -120,7 +121,7 @@ public sealed class CpuModeTests
     public void Init_accepts_neither_dma_nor_interrupts()
     {
         var dma = new SequenceDmaBus(0x5A);
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         var pins = new LinePins
         {
             ClearHigh = false,
@@ -147,7 +148,7 @@ public sealed class CpuModeTests
     public void Reset_cancels_an_accepted_dma_cycle()
     {
         var dma = new SequenceDmaBus(0x5A);
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0xF8);
         memory.Write(1, 0x00);
         var pins = new LinePins { DmaIn = true };
@@ -180,7 +181,7 @@ public sealed class CpuModeTests
     [Fact]
     public void Pause_stops_without_clocks_and_resumes_the_same_stage()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0xF8);
         memory.Write(1, 0x42);
         var pins = new LinePins();
@@ -211,7 +212,7 @@ public sealed class CpuModeTests
     public void Pause_defers_an_accepted_dma_cycle_until_resume()
     {
         var dma = new SequenceDmaBus(0x5A);
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0xF8);
         memory.Write(1, 0x00);
         var pins = new LinePins { DmaIn = true };
@@ -240,7 +241,7 @@ public sealed class CpuModeTests
     public void Load_writes_dma_input_to_memory_and_stays_in_load_mode()
     {
         var dma = new SequenceDmaBus(0xAA, 0xBB);
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x68);
         var pins = new LinePins { ClearHigh = false, WaitHigh = false };
         var cpu = new Cpu(memory, pins: pins, dma: dma);
@@ -266,14 +267,14 @@ public sealed class CpuModeTests
     public void Load_requires_a_dma_bus()
     {
         var pins = new LinePins { ClearHigh = false, WaitHigh = false };
-        Assert.Throws<InvalidOperationException>(() => new Cpu(new SimpleMemoryBus(), pins: pins));
+        Assert.Throws<InvalidOperationException>(() => new Cpu(new MemoryMapBuilder().Ram(0, 0x10000).Build(), pins: pins));
     }
 
     [Fact]
     public void Load_is_visible_in_the_trace_with_device_and_memory_transfers()
     {
         var dma = new SequenceDmaBus(0x66);
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         var pins = new LinePins { ClearHigh = false, WaitHigh = false };
         var observer = new CycleTraceObserver(memory, Cdp1802Profile.Hardware, dma: dma);
         var cpu = new Cpu(observer, pins: pins, dma: observer, observer: observer);
@@ -293,7 +294,7 @@ public sealed class CpuModeTests
     public void Leaving_load_mode_returns_to_instruction_fetch()
     {
         var dma = new SequenceDmaBus(0xAA);
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x00);
         var pins = new LinePins { ClearHigh = false, WaitHigh = false };
         var cpu = new Cpu(memory, pins: pins, dma: dma);
@@ -312,7 +313,7 @@ public sealed class CpuModeTests
     public void Snapshot_restore_preserves_the_latched_mode()
     {
         var dma = new SequenceDmaBus(0xAA, 0xBB);
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         var pins = new LinePins { ClearHigh = false, WaitHigh = false };
         var cpu = new Cpu(memory, pins: pins, dma: dma);
         cpu.Step();
@@ -333,8 +334,8 @@ public sealed class CpuModeTests
     [Fact]
     public void Run_returns_the_held_mode_status_without_consuming_clocks()
     {
-        var paused = new Cpu(new SimpleMemoryBus(), pins: new LinePins { WaitHigh = false });
-        var reset = new Cpu(new SimpleMemoryBus(), pins: new LinePins { ClearHigh = false, WaitHigh = true });
+        var paused = new Cpu(new MemoryMapBuilder().Ram(0, 0x10000).Build(), pins: new LinePins { WaitHigh = false });
+        var reset = new Cpu(new MemoryMapBuilder().Ram(0, 0x10000).Build(), pins: new LinePins { ClearHigh = false, WaitHigh = true });
 
         var pausedResult = paused.Run(100);
         var resetResult = reset.Run(100);
@@ -354,7 +355,7 @@ public sealed class CpuModeTests
     {
         var dma = new SequenceDmaBus(0xAA, 0xBB);
         var pins = new LinePins { ClearHigh = false, WaitHigh = false };
-        var cpu = new Cpu(new SimpleMemoryBus(), pins: pins, dma: dma);
+        var cpu = new Cpu(new MemoryMapBuilder().Ram(0, 0x10000).Build(), pins: pins, dma: dma);
 
         var result = cpu.Run(8);
 
@@ -366,7 +367,7 @@ public sealed class CpuModeTests
     [Fact]
     public void Programmatic_reset_enables_interrupts_and_keeps_data_fields()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         var cpu = new Cpu(memory);
         cpu.State.D = 0x5A;
         cpu.State.DF = true;
@@ -400,7 +401,7 @@ public sealed class CpuModeTests
     {
         var state = new CpuState { Mode = CpuMode.Pause };
         var pins = new LinePins { WaitHigh = false };
-        var cpu = new Cpu(new SimpleMemoryBus(), state, pins: pins);
+        var cpu = new Cpu(new MemoryMapBuilder().Ram(0, 0x10000).Build(), state, pins: pins);
 
         Assert.Equal(CpuMode.Pause, cpu.State.Mode);
     }
@@ -409,7 +410,7 @@ public sealed class CpuModeTests
     public void Mode_property_reads_the_current_pin_levels()
     {
         var pins = new LinePins();
-        var cpu = new Cpu(new SimpleMemoryBus(), pins: pins);
+        var cpu = new Cpu(new MemoryMapBuilder().Ram(0, 0x10000).Build(), pins: pins);
         Assert.Equal(CpuMode.Run, cpu.Mode);
 
         pins.ClearHigh = false;
@@ -426,7 +427,7 @@ public sealed class CpuModeTests
     public void Load_wraps_r0_after_the_last_address()
     {
         var dma = new SequenceDmaBus(0x5A);
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         var pins = new LinePins { ClearHigh = false, WaitHigh = false };
         var cpu = new Cpu(memory, pins: pins, dma: dma);
         cpu.State.Registers[0] = 0xFFFF;
@@ -440,7 +441,7 @@ public sealed class CpuModeTests
     [Fact]
     public void Held_reset_does_not_record_a_machine_cycle()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         var pins = new LinePins { ClearHigh = false, WaitHigh = true };
         var observer = new CycleTraceObserver(memory, Cdp1802Profile.Hardware);
         var cpu = new Cpu(observer, pins: pins, observer: observer);
@@ -455,7 +456,7 @@ public sealed class CpuModeTests
     [Fact]
     public void Restore_rejects_an_undefined_mode()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         var cpu = new Cpu(memory);
         var valid = cpu.Snapshot();
         var invalid = new CpuSnapshot(
@@ -504,7 +505,7 @@ public sealed class CpuModeTests
     [Fact]
     public void Held_reset_clears_a_pending_trap_and_allows_init()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x68);
         var pins = new LinePins();
         var cpu = new Cpu(memory, pins: pins);
@@ -530,7 +531,7 @@ public sealed class CpuModeTests
     public void Load_clears_a_pending_trap_from_the_previous_program()
     {
         var dma = new SequenceDmaBus(0xAA);
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x68);
         var pins = new LinePins();
         var cpu = new Cpu(memory, pins: pins, dma: dma);
@@ -555,7 +556,7 @@ public sealed class CpuModeTests
     [Fact]
     public void Pause_preserves_a_nonzero_instruction_stage_and_temp_high()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0x0200, 0xC0);
         memory.Write(0x0201, 0x03);
         memory.Write(0x0202, 0x00);
@@ -591,7 +592,7 @@ public sealed class CpuModeTests
     public void Programmatic_reset_latches_the_mode_from_the_current_pins()
     {
         var pins = new LinePins { ClearHigh = false, WaitHigh = false };
-        var cpu = new Cpu(new SimpleMemoryBus(), pins: pins, dma: new SequenceDmaBus(0));
+        var cpu = new Cpu(new MemoryMapBuilder().Ram(0, 0x10000).Build(), pins: pins, dma: new SequenceDmaBus(0));
 
         cpu.Reset();
 
@@ -607,7 +608,7 @@ public sealed class CpuModeTests
     [Fact]
     public void Held_reset_clears_the_reported_opcode()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0xF8);
         memory.Write(1, 0x42);
         var pins = new LinePins();
@@ -628,7 +629,7 @@ public sealed class CpuModeTests
     [Fact]
     public void Restore_rearms_the_paused_notification()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         var pins = new LinePins { WaitHigh = false };
         var observer = new CycleTraceObserver(memory, Cdp1802Profile.Hardware);
         var cpu = new Cpu(observer, pins: pins, observer: observer);

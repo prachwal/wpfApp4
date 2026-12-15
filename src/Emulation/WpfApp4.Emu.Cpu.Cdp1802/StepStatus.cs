@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Outcome of a processor cycle.</summary>
 public enum StepStatus : byte

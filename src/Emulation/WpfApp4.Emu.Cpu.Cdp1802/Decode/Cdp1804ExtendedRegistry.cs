@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Frozen extension table shared by CDP1804AC, CDP1805AC and CDP1806AC.</summary>
 /// <remarks>

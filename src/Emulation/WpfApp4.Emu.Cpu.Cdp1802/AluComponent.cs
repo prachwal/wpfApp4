@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Arithmetic, logic and shift services used by ALU opcode handlers.</summary>
 public sealed class AluComponent : ICpuComponent

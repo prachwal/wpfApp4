@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Exact base or extended CDP1800-series model represented by a processor.</summary>
 public enum CpuVariantKind : byte

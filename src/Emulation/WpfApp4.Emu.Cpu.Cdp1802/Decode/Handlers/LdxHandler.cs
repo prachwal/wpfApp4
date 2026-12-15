@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802.Handlers;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Handlers;
 
 /// <summary>Implements LDX: loads M(R[X]) into D.</summary>
 public static class LdxHandler

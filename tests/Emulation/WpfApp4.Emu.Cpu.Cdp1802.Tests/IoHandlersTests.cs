@@ -1,9 +1,9 @@
-using Embersail.Cdp1802;
-using Embersail.Cdp1802.Trace;
-using Embersail.Core;
-using Embersail.Core.Memory;
+using WpfApp4.Emu.Cpu.Cdp1802;
+using WpfApp4.Emu.Cpu.Cdp1802.Trace;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Runtime.Memory;
 
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>INP/OUT and Q output tests.</summary>
 public sealed class IoHandlersTests
@@ -20,7 +20,7 @@ public sealed class IoHandlersTests
     {
         var io = new TestIoBus();
         io.Ports[port] = 0x5A;
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, opcode);
         memory.Write(1, 0x00);
         var cpu = new Cpu(memory, io: io);
@@ -47,7 +47,7 @@ public sealed class IoHandlersTests
     public void Out_writes_memory_to_the_port_and_increments_rx(byte opcode, byte port)
     {
         var io = new TestIoBus();
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, opcode);
         memory.Write(1, 0x00);
         memory.Write(0x0300, 0x7E);
@@ -66,7 +66,7 @@ public sealed class IoHandlersTests
     public void Out_wraps_rx_at_ffff()
     {
         var io = new TestIoBus();
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x61);
         memory.Write(1, 0x00);
         memory.Write(0xFFFF, 0x11);
@@ -86,7 +86,7 @@ public sealed class IoHandlersTests
     {
         var io = new TestIoBus();
         io.Ports[3] = 0x42;
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x6B);
         memory.Write(1, 0x00);
         var cpu = new Cpu(memory, io: io);
@@ -104,7 +104,7 @@ public sealed class IoHandlersTests
     [Fact]
     public void Io_operations_without_a_bus_are_rejected()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x69);
         var cpu = new Cpu(memory);
         cpu.Step();
@@ -121,7 +121,7 @@ public sealed class IoHandlersTests
     public void Seq_and_req_drive_the_single_q_source(byte opcode, bool expected)
     {
         var sink = new CountingQOutput();
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, opcode);
         var cpu = new Cpu(memory, qOutput: sink);
         cpu.Step();
@@ -138,7 +138,7 @@ public sealed class IoHandlersTests
     public void Q_change_is_not_reported_when_the_value_does_not_change()
     {
         var sink = new CountingQOutput();
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x7B);
         var cpu = new Cpu(memory, qOutput: sink);
         cpu.Step();
@@ -154,7 +154,7 @@ public sealed class IoHandlersTests
     public void Q_is_reported_when_reset_clears_it()
     {
         var sink = new CountingQOutput();
-        var cpu = new Cpu(new SimpleMemoryBus(), qOutput: sink);
+        var cpu = new Cpu(new MemoryMapBuilder().Ram(0, 0x10000).Build(), qOutput: sink);
         cpu.State.Q = true;
 
         cpu.Reset();
@@ -168,7 +168,7 @@ public sealed class IoHandlersTests
     public void Restore_reports_a_q_change_to_the_sink()
     {
         var sink = new CountingQOutput();
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         var cpu = new Cpu(memory, qOutput: sink);
         cpu.Step();
         cpu.State.Q = true;
@@ -186,7 +186,7 @@ public sealed class IoHandlersTests
     public void Restore_does_not_report_when_q_is_unchanged()
     {
         var sink = new CountingQOutput();
-        var cpu = new Cpu(new SimpleMemoryBus(), qOutput: sink);
+        var cpu = new Cpu(new MemoryMapBuilder().Ram(0, 0x10000).Build(), qOutput: sink);
         var snapshot = cpu.Snapshot();
         sink.Reset();
 
@@ -199,7 +199,7 @@ public sealed class IoHandlersTests
     public void Io_component_validates_port_numbers()
     {
         var io = new IoComponent();
-        io.Attach(new CpuHost(new SimpleMemoryBus(), io: new TestIoBus()));
+        io.Attach(new CpuHost(new MemoryMapBuilder().Ram(0, 0x10000).Build(), io: new TestIoBus()));
 
         Assert.Throws<ArgumentOutOfRangeException>(() => io.ReadPort(0));
         Assert.Throws<ArgumentOutOfRangeException>(() => io.WritePort(8, 0x00));
@@ -210,26 +210,26 @@ public sealed class IoHandlersTests
     [InlineData(8)]
     public void Handler_factories_reject_ports_outside_one_to_seven(byte port)
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => Embersail.Cdp1802.Handlers.IoHandlers.Inp(port));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Embersail.Cdp1802.Handlers.IoHandlers.Out(port));
+        Assert.Throws<ArgumentOutOfRangeException>(() => WpfApp4.Emu.Cpu.Cdp1802.Handlers.IoHandlers.Inp(port));
+        Assert.Throws<ArgumentOutOfRangeException>(() => WpfApp4.Emu.Cpu.Cdp1802.Handlers.IoHandlers.Out(port));
     }
 
     [Fact]
     public void Trace_observer_without_io_bus_rejects_port_transfers()
     {
-        var observer = new CycleTraceObserver(new SimpleMemoryBus(), Cdp1802Profile.Hardware);
+        var observer = new CycleTraceObserver(new MemoryMapBuilder().Ram(0, 0x10000).Build(), Cdp1802Profile.Hardware);
 
-        Assert.Throws<InvalidOperationException>(() => observer.ReadPort(1));
-        Assert.Throws<InvalidOperationException>(() => observer.WritePort(1, 0x00));
+        Assert.Throws<InvalidOperationException>(() => observer.In(1));
+        Assert.Throws<InvalidOperationException>(() => observer.Out(1, 0x00));
     }
 
     [Fact]
     public void Port_transfers_outside_a_cycle_are_counted_as_discarded()
     {
         var io = new TestIoBus();
-        var observer = new CycleTraceObserver(new SimpleMemoryBus(), Cdp1802Profile.Hardware, io);
+        var observer = new CycleTraceObserver(new MemoryMapBuilder().Ram(0, 0x10000).Build(), Cdp1802Profile.Hardware, io);
 
-        observer.WritePort(1, 0x55);
+        observer.Out(1, 0x55);
 
         Assert.Equal(1, observer.DiscardedTransfers);
         Assert.Equal((byte)0x55, io.Ports[1]);
@@ -240,7 +240,7 @@ public sealed class IoHandlersTests
     {
         var io = new TestIoBus();
         io.Ports[1] = 0x99;
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x69);
         memory.Write(1, 0x00);
         var observer = new CycleTraceObserver(memory, Cdp1802Profile.Hardware, io);
@@ -262,7 +262,7 @@ public sealed class IoHandlersTests
     public void Out_trace_records_the_memory_read_before_the_port_write()
     {
         var io = new TestIoBus();
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x61);
         memory.Write(1, 0x00);
         memory.Write(0x0300, 0x77);
@@ -287,19 +287,19 @@ public sealed class IoHandlersTests
         cpu.Step();
     }
 
-    private sealed class TestIoBus : IIoBus
+    private sealed class TestIoBus : IPortBus
     {
         public byte[] Ports { get; } = new byte[8];
 
         public byte LastReadPort { get; private set; }
 
-        public byte ReadPort(byte port)
+        public byte In(ushort port)
         {
-            LastReadPort = port;
+            LastReadPort = unchecked((byte)port);
             return Ports[port];
         }
 
-        public void WritePort(byte port, byte value) => Ports[port] = value;
+        public void Out(ushort port, byte value) => Ports[port] = value;
     }
 
     private sealed class CountingQOutput : IQOutput

@@ -1,6 +1,6 @@
-using Embersail.Core;
+using WpfApp4.Emu.Abstractions;
 
-namespace Embersail.Cdp1802;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Cycle-stepped CDP1802 processor driven by an opcode registry.</summary>
 public sealed class Cpu
@@ -29,11 +29,11 @@ public sealed class Cpu
     /// <param name="variant">The optional exact CPU variant; the base CDP1802 is the default.</param>
     /// <remarks>The hardware mode is latched from the supplied pin levels during construction.</remarks>
     public Cpu(
-        IMemoryBus memory,
+        IBus memory,
         CpuState? initialState = null,
         Cdp1802Profile? profile = null,
         LinePins? pins = null,
-        IIoBus? io = null,
+        IPortBus? io = null,
         IDmaBus? dma = null,
         ICycleObserver? observer = null,
         OpcodeRegistry? registry = null,

@@ -13,7 +13,6 @@
     <Project Path="src/Emulation/WpfApp4.Emu.Cpu.I8080/WpfApp4.Emu.Cpu.I8080.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Cpu.Framework/WpfApp4.Emu.Cpu.Framework.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Cpu.I8085/WpfApp4.Emu.Cpu.I8085.csproj" />
-    <Project Path="src/Emulation/WpfApp4.Emu.Cdp1802.Core/WpfApp4.Emu.Cdp1802.Core.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Cpu.Cdp1802/WpfApp4.Emu.Cpu.Cdp1802.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Cpu.I8086/WpfApp4.Emu.Cpu.I8086.csproj" />
     <Project Path="src/Emulation/WpfApp4.Emu.Cpu.I80286/WpfApp4.Emu.Cpu.I80286.csproj" />
@@ -135,7 +134,6 @@
     <Project Path="tests/Emulation/WpfApp4.Emu.Cpu.I8080.Tests/WpfApp4.Emu.Cpu.I8080.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Cpu.Framework.Tests/WpfApp4.Emu.Cpu.Framework.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Cpu.I8085.Tests/WpfApp4.Emu.Cpu.I8085.Tests.csproj" />
-    <Project Path="tests/Emulation/WpfApp4.Emu.Cdp1802.Core.Tests/WpfApp4.Emu.Cdp1802.Core.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Cpu.Cdp1802.Tests/WpfApp4.Emu.Cpu.Cdp1802.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Cpu.I8086.Tests/WpfApp4.Emu.Cpu.I8086.Tests.csproj" />
     <Project Path="tests/Emulation/WpfApp4.Emu.Cpu.I80286.Tests/WpfApp4.Emu.Cpu.I80286.Tests.csproj" />

@@ -1,7 +1,7 @@
-using Embersail.Cdp1802;
-using Embersail.Core.Memory;
+using WpfApp4.Emu.Cpu.Cdp1802;
+using WpfApp4.Emu.Runtime.Memory;
 
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>Exhaustive extension decoding and instruction timing against the ISA table.</summary>
 public sealed class InstructionExerciserTests
@@ -14,7 +14,7 @@ public sealed class InstructionExerciserTests
         {
             var expectedCycles = ExpectedCycles(code);
             Assert.Equal(expectedCycles != 0, registry.Extended!.IsDefined((byte)code));
-            var memory = new SimpleMemoryBus();
+            var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
             memory.Write(0, 0x68);
             memory.Write(1, (byte)code);
             memory.Write(2, 0x12);

@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802.Handlers;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Handlers;
 
 /// <summary>Implements the PHI family: writes D into the high byte of R[N].</summary>
 public static class PhiHandler

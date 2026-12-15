@@ -1,4 +1,4 @@
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>Program image and starting state of a fixture.</summary>
 internal sealed record GoldenTraceProgram(

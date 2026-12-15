@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802.Handlers;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Handlers;
 
 /// <summary>Short branches on the counter and external interrupt requests.</summary>
 public static class ExtendedInterruptHandlers

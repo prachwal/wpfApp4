@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802.Handlers;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Handlers;
 
 /// <summary>Logic handlers: OR/AND/XOR and ORI/ANI/XRI.</summary>
 public static class LogicHandlers

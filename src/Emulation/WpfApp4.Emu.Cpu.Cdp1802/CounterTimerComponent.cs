@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Cycle-driven counter/timer for the CDP1804AC, CDP1805AC and CDP1806AC variants.</summary>
 public sealed class CounterTimerComponent : ICpuComponent

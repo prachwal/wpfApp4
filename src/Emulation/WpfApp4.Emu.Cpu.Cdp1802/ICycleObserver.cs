@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Observer of machine-cycle boundaries and transfers.</summary>
 public interface ICycleObserver

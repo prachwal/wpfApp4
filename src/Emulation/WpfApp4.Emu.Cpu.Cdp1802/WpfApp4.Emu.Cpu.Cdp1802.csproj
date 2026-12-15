@@ -2,13 +2,12 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <RootNamespace>Embersail.Cdp1802</RootNamespace>
+    <RootNamespace>WpfApp4.Emu.Cpu.Cdp1802</RootNamespace>
     <AssemblyName>WpfApp4.Emu.Cpu.Cdp1802</AssemblyName>
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\WpfApp4.Emu.Cdp1802.Core\WpfApp4.Emu.Cdp1802.Core.csproj" />
-    <None Include="..\WpfApp4.Emu.Cdp1802.Core\LICENSE.txt" Link="licenses\Cdp1802-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="..\WpfApp4.Emu.Abstractions\WpfApp4.Emu.Abstractions.csproj" />
   </ItemGroup>
 
 </Project>

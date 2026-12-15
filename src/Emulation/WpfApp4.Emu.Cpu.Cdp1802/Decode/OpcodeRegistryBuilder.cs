@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Builds a frozen <see cref="OpcodeRegistry"/> with last-write-wins semantics.</summary>
 public sealed class OpcodeRegistryBuilder

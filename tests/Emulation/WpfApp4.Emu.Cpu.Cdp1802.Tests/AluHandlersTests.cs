@@ -1,8 +1,8 @@
-using Embersail.Cdp1802;
-using Embersail.Cdp1802.Trace;
-using Embersail.Core.Memory;
+using WpfApp4.Emu.Cpu.Cdp1802;
+using WpfApp4.Emu.Cpu.Cdp1802.Trace;
+using WpfApp4.Emu.Runtime.Memory;
 
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>ALU tests: exhaustive operand pairs plus instruction-level semantics.</summary>
 public sealed class AluHandlersTests
@@ -283,7 +283,7 @@ public sealed class AluHandlersTests
     [Fact]
     public void Shl_does_not_fetch_an_operand_and_commits_two_eight_clock_cycles()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0xFE);
         memory.Write(1, 0x42);
         var observer = new CycleTraceObserver(memory, Cdp1802Profile.Hardware);
@@ -310,7 +310,7 @@ public sealed class AluHandlersTests
     [Fact]
     public void Immediate_operand_is_read_before_the_increment()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0xFC);
         memory.Write(1, 0x02);
         var observer = new CycleTraceObserver(memory, Cdp1802Profile.Hardware);
@@ -330,17 +330,17 @@ public sealed class AluHandlersTests
     private static AluComponent CreateAlu()
     {
         var alu = new AluComponent();
-        alu.Attach(new CpuHost(new SimpleMemoryBus()));
+        alu.Attach(new CpuHost(new MemoryMapBuilder().Ram(0, 0x10000).Build()));
         return alu;
     }
 
-    private static (Cpu Cpu, SimpleMemoryBus Memory) RunImmediate(
+    private static (Cpu Cpu, CompiledMemoryMap Memory) RunImmediate(
         byte opcode,
         byte d,
         byte operand,
         bool df = false)
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, opcode);
         memory.Write(1, operand);
         memory.Write(2, 0x00);
@@ -355,13 +355,13 @@ public sealed class AluHandlersTests
         return (cpu, memory);
     }
 
-    private static (Cpu Cpu, SimpleMemoryBus Memory) RunRegister(
+    private static (Cpu Cpu, CompiledMemoryMap Memory) RunRegister(
         byte opcode,
         byte d,
         byte memoryValue,
         bool df = false)
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, opcode);
         memory.Write(1, 0x00);
         memory.Write(0x0300, memoryValue);
@@ -375,9 +375,9 @@ public sealed class AluHandlersTests
         return (cpu, memory);
     }
 
-    private static (Cpu Cpu, SimpleMemoryBus Memory) RunInstruction(byte opcode, byte d, bool df)
+    private static (Cpu Cpu, CompiledMemoryMap Memory) RunInstruction(byte opcode, byte d, bool df)
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, opcode);
         memory.Write(1, 0x00);
         var cpu = new Cpu(memory);

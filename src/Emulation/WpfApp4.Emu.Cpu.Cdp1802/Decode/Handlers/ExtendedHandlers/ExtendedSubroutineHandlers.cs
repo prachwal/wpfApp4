@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802.Handlers;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Handlers;
 
 /// <summary>Standard call and return instructions SCAL and SRET.</summary>
 public static class ExtendedSubroutineHandlers

@@ -1,8 +1,8 @@
-using Embersail.Cdp1802;
-using Embersail.Cdp1802.Trace;
-using Embersail.Core.Memory;
+using WpfApp4.Emu.Cpu.Cdp1802;
+using WpfApp4.Emu.Cpu.Cdp1802.Trace;
+using WpfApp4.Emu.Runtime.Memory;
 
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>X-selector memory transfers and their trace ordering.</summary>
 public sealed class MemoryHandlersTests
@@ -10,7 +10,7 @@ public sealed class MemoryHandlersTests
     [Fact]
     public void Ldx_reads_through_x_without_incrementing()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0xF0);
         memory.Write(1, 0x00);
         memory.Write(0x0300, 0x77);
@@ -56,7 +56,7 @@ public sealed class MemoryHandlersTests
     [Fact]
     public void Stxd_stores_and_decrements_rx()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x73);
         memory.Write(1, 0x00);
         var cpu = new Cpu(memory);
@@ -73,7 +73,7 @@ public sealed class MemoryHandlersTests
     [Fact]
     public void Stxd_wraps_rx_at_zero()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x73);
         memory.Write(1, 0x00);
         var cpu = new Cpu(memory);
@@ -108,7 +108,7 @@ public sealed class MemoryHandlersTests
     [Fact]
     public void X_equal_to_p_reads_through_the_program_counter_register()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0xF0);
         memory.Write(1, 0xA5);
         memory.Write(2, 0x00);
@@ -125,7 +125,7 @@ public sealed class MemoryHandlersTests
     [Fact]
     public void N_equal_to_p_shares_the_program_counter_register()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0x0200, 0x41);
         memory.Write(0x0201, 0x7E);
         memory.Write(0x0202, 0x00);
@@ -143,7 +143,7 @@ public sealed class MemoryHandlersTests
     [Fact]
     public void Immediate_operand_loads_into_d_and_advances_pc()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0xF8);
         memory.Write(1, 0x42);
         memory.Write(2, 0x00);
@@ -159,7 +159,7 @@ public sealed class MemoryHandlersTests
     [Fact]
     public void Trace_records_the_address_before_the_increment()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x41);
         memory.Write(1, 0x00);
         var state = new CpuState();
@@ -182,7 +182,7 @@ public sealed class MemoryHandlersTests
     [Fact]
     public void Stxd_trace_records_the_old_address_before_the_decrement()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x73);
         memory.Write(1, 0x00);
         var observer = new CycleTraceObserver(memory, Cdp1802Profile.Hardware);
@@ -205,7 +205,7 @@ public sealed class MemoryHandlersTests
     [Fact]
     public void Ldxa_trace_records_the_address_before_the_increment()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x72);
         memory.Write(1, 0x00);
         memory.Write(0x0200, 0x5A);
@@ -224,12 +224,12 @@ public sealed class MemoryHandlersTests
         Assert.Equal((ushort)0x0201, cpu.State.Registers[2]);
     }
 
-    private static (Cpu Cpu, SimpleMemoryBus Memory) RunProgram(
+    private static (Cpu Cpu, CompiledMemoryMap Memory) RunProgram(
         byte opcode,
         Action<CpuState> configure,
         ushort memoryAddress = 0x0200)
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, opcode);
         memory.Write(1, 0x00);
         memory.Write(memoryAddress, 0x5A);

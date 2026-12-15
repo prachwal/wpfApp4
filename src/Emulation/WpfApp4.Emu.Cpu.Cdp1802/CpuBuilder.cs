@@ -1,17 +1,17 @@
-using Embersail.Core;
+using WpfApp4.Emu.Abstractions;
 
-namespace Embersail.Cdp1802;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Builder producing a frozen <see cref="Cpu"/> configuration.</summary>
 public sealed class CpuBuilder
 {
-    private IMemoryBus? memory;
+    private IBus? memory;
     private CpuState? initialState;
     private Cdp1802Profile? profile;
     private LinePins? pins;
     private OpcodeRegistry? registry;
     private ICycleObserver? observer;
-    private IIoBus? io;
+    private IPortBus? io;
     private IDmaBus? dma;
     private IQOutput? qOutput;
     private CpuVariant variant = CpuVariant.Cdp1802;
@@ -62,7 +62,7 @@ public sealed class CpuBuilder
     /// <summary>Connects the required memory bus.</summary>
     /// <param name="bus">The memory bus.</param>
     /// <returns>This builder, for chaining.</returns>
-    public CpuBuilder WithBus(IMemoryBus bus)
+    public CpuBuilder WithBus(IBus bus)
     {
         EnsureNotBuilt();
         memory = bus ?? throw new ArgumentNullException(nameof(bus));
@@ -102,7 +102,7 @@ public sealed class CpuBuilder
     /// <summary>Connects the I/O bus used by INP and OUT.</summary>
     /// <param name="ioBus">The I/O bus.</param>
     /// <returns>This builder, for chaining.</returns>
-    public CpuBuilder WithIo(IIoBus ioBus)
+    public CpuBuilder WithIo(IPortBus ioBus)
     {
         EnsureNotBuilt();
         io = ioBus ?? throw new ArgumentNullException(nameof(ioBus));

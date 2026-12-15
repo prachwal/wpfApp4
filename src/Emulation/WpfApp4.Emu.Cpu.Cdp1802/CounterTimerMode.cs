@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Clock source and running state of the variant counter/timer.</summary>
 public enum CounterTimerMode : byte

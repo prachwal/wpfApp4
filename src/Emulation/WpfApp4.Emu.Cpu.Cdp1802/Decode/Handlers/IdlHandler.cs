@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802.Handlers;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Handlers;
 
 /// <summary>Implements IDL: halts instruction fetch until a request is accepted.</summary>
 public static class IdlHandler

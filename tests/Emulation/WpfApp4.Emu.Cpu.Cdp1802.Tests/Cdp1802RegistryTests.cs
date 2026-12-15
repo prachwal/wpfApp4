@@ -1,8 +1,8 @@
-using Embersail.Cdp1802;
-using Embersail.Core;
-using Embersail.Core.Memory;
+using WpfApp4.Emu.Cpu.Cdp1802;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Runtime.Memory;
 
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>Coverage and presets of the complete CDP1802 registry.</summary>
 public sealed class Cdp1802RegistryTests
@@ -59,7 +59,7 @@ public sealed class Cdp1802RegistryTests
                 continue;
             }
 
-            var memory = new SimpleMemoryBus();
+            var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
             memory.Write(0, (byte)opcode);
             memory.Write(1, 0x00);
             memory.Write(2, 0x00);
@@ -80,12 +80,12 @@ public sealed class Cdp1802RegistryTests
     [Fact]
     public void Full_preset_requires_io_and_dma_adapters()
     {
-        var memoryOnly = CpuBuilder.Cdp1802().WithBus(new SimpleMemoryBus());
+        var memoryOnly = CpuBuilder.Cdp1802().WithBus(new MemoryMapBuilder().Ram(0, 0x10000).Build());
         var missingDma = CpuBuilder.Cdp1802()
-            .WithBus(new SimpleMemoryBus())
+            .WithBus(new MemoryMapBuilder().Ram(0, 0x10000).Build())
             .WithIo(new StubIoBus());
         var missingIo = CpuBuilder.Cdp1802()
-            .WithBus(new SimpleMemoryBus())
+            .WithBus(new MemoryMapBuilder().Ram(0, 0x10000).Build())
             .WithDma(new StubDmaBus());
 
         Assert.Throws<InvalidOperationException>(() => memoryOnly.Build());
@@ -96,7 +96,7 @@ public sealed class Cdp1802RegistryTests
     [Fact]
     public void Full_preset_runs_a_program_with_the_complete_registry()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0xF8);
         memory.Write(1, 0x42);
         memory.Write(2, 0x51);
@@ -120,7 +120,7 @@ public sealed class Cdp1802RegistryTests
     [Fact]
     public void Full_preset_traps_on_the_undefined_68_opcode()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x68);
         var cpu = CpuBuilder.Cdp1802()
             .WithBus(memory)
@@ -134,11 +134,11 @@ public sealed class Cdp1802RegistryTests
         Assert.Equal((byte)0x68, cpu.State.TrapOpcode);
     }
 
-    private sealed class StubIoBus : IIoBus
+    private sealed class StubIoBus : IPortBus
     {
-        public byte ReadPort(byte port) => 0;
+        public byte In(ushort port) => 0;
 
-        public void WritePort(byte port, byte value)
+        public void Out(ushort port, byte value)
         {
         }
     }

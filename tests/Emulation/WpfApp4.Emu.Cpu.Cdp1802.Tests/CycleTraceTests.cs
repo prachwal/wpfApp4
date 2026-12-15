@@ -1,9 +1,8 @@
-using Embersail.Cdp1802;
-using Embersail.Cdp1802.Trace;
-using Embersail.Core;
-using Embersail.Core.Memory;
+using WpfApp4.Emu.Cpu.Cdp1802;
+using WpfApp4.Emu.Cpu.Cdp1802.Trace;
+using WpfApp4.Emu.Runtime.Memory;
 
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>Cycle-trace observer tests.</summary>
 public sealed class CycleTraceTests
@@ -11,7 +10,7 @@ public sealed class CycleTraceTests
     [Fact]
     public void Observer_records_transfers_and_clock_progression()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0xF8);
         memory.Write(1, 0x7F);
         var observer = new CycleTraceObserver(memory, Cdp1802Profile.Hardware);
@@ -34,7 +33,7 @@ public sealed class CycleTraceTests
     [Fact]
     public void Trap_is_recorded_with_its_status()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x68);
         var observer = new CycleTraceObserver(memory, Cdp1802Profile.Hardware);
         var cpu = new Cpu(observer, observer: observer);
@@ -57,7 +56,7 @@ public sealed class CycleTraceTests
     [Fact]
     public void Run_records_the_trapped_cycle()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x68);
         var observer = new CycleTraceObserver(memory, Cdp1802Profile.Hardware);
         var cpu = new Cpu(observer, observer: observer);
@@ -73,7 +72,7 @@ public sealed class CycleTraceTests
     [Fact]
     public void Pause_is_recorded_once_per_transition()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         var pins = new LinePins { WaitHigh = false };
         var observer = new CycleTraceObserver(memory, Cdp1802Profile.Hardware);
         var cpu = new Cpu(observer, pins: pins, observer: observer);
@@ -92,7 +91,7 @@ public sealed class CycleTraceTests
     [Fact]
     public void Transfers_outside_a_cycle_are_counted_not_recorded()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         var observer = new CycleTraceObserver(memory, Cdp1802Profile.Hardware);
 
         observer.Write(0x0010, 0xAA);

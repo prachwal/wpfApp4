@@ -1,8 +1,8 @@
-using Embersail.Cdp1802;
-using Embersail.Core;
-using Embersail.Core.Memory;
+using WpfApp4.Emu.Cpu.Cdp1802;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Runtime.Memory;
 
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>DMA cycles, interrupt entry and request arbitration.</summary>
 public sealed class InterruptDmaComponentTests
@@ -11,7 +11,7 @@ public sealed class InterruptDmaComponentTests
     public void Dma_input_writes_the_device_byte_and_increments_r0()
     {
         var dma = new TestDmaBus { Input = 0x5A };
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x00);
         var pins = new LinePins { DmaIn = true };
         var cpu = new Cpu(memory, pins: pins, dma: dma);
@@ -34,7 +34,7 @@ public sealed class InterruptDmaComponentTests
     public void Dma_output_passes_memory_to_the_device()
     {
         var dma = new TestDmaBus();
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x00);
         memory.Write(0x0300, 0x77);
         var pins = new LinePins { DmaOut = true };
@@ -55,7 +55,7 @@ public sealed class InterruptDmaComponentTests
     public void Dma_input_wins_over_output_and_interrupt()
     {
         var dma = new TestDmaBus { Input = 0x11 };
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x00);
         var pins = new LinePins { DmaIn = true, DmaOut = true, Interrupt = true };
         var cpu = new Cpu(memory, pins: pins, dma: dma);
@@ -74,7 +74,7 @@ public sealed class InterruptDmaComponentTests
     [Fact]
     public void Interrupt_enters_s3_and_switches_context()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x00);
         memory.Write(0x0300, 0x00);
         var pins = new LinePins { Interrupt = true };
@@ -105,7 +105,7 @@ public sealed class InterruptDmaComponentTests
     [Fact]
     public void Interrupt_is_ignored_when_ie_is_clear()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x00);
         var pins = new LinePins { Interrupt = true };
         var cpu = new Cpu(memory, pins: pins);
@@ -124,7 +124,7 @@ public sealed class InterruptDmaComponentTests
     public void Forced_continuation_defers_dma_until_the_instruction_ends()
     {
         var dma = new TestDmaBus { Input = 0x44 };
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0x0200, 0xC0);
         memory.Write(0x0201, 0x03);
         memory.Write(0x0202, 0x00);
@@ -151,7 +151,7 @@ public sealed class InterruptDmaComponentTests
     public void Idle_exits_after_a_request_is_accepted()
     {
         var dma = new TestDmaBus { Input = 0x01 };
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x00);
         var pins = new LinePins { DmaIn = true };
         var cpu = new Cpu(memory, pins: pins, dma: dma);
@@ -166,7 +166,7 @@ public sealed class InterruptDmaComponentTests
     [Fact]
     public void Interrupt_after_ret_can_be_accepted_again()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x00);
         var pins = new LinePins { Interrupt = true };
         var cpu = new Cpu(memory, pins: pins);
@@ -189,7 +189,7 @@ public sealed class InterruptDmaComponentTests
     public void Repeated_dma_transfers_keep_incrementing_r0()
     {
         var dma = new TestDmaBus { Input = 0x31 };
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x00);
         var pins = new LinePins { DmaIn = true };
         var recorder = new RecordingBus(memory);
@@ -205,10 +205,10 @@ public sealed class InterruptDmaComponentTests
     public void Dma_cycle_is_visible_in_the_trace()
     {
         var dma = new TestDmaBus { Input = 0x66 };
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x00);
         var pins = new LinePins { DmaIn = true };
-        var observer = new Embersail.Cdp1802.Trace.CycleTraceObserver(
+        var observer = new WpfApp4.Emu.Cpu.Cdp1802.Trace.CycleTraceObserver(
             memory,
             Cdp1802Profile.Hardware,
             dma: dma);
@@ -224,15 +224,15 @@ public sealed class InterruptDmaComponentTests
         var s2 = entries[^1];
         Assert.Equal(MachineCycle.S2, s2.Cycle);
         var transfers = s2.Transfers.ToArray();
-        Assert.Contains(transfers, transfer => transfer.Kind == Embersail.Cdp1802.Trace.TraceTransferKind.DmaIn);
-        Assert.Contains(transfers, transfer => transfer.Kind == Embersail.Cdp1802.Trace.TraceTransferKind.Write);
+        Assert.Contains(transfers, transfer => transfer.Kind == WpfApp4.Emu.Cpu.Cdp1802.Trace.TraceTransferKind.DmaIn);
+        Assert.Contains(transfers, transfer => transfer.Kind == WpfApp4.Emu.Cpu.Cdp1802.Trace.TraceTransferKind.Write);
     }
 
     [Fact]
     public void Dma_increments_r0_with_wraparound()
     {
         var dma = new TestDmaBus { Input = 0x01 };
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x00);
         var pins = new LinePins { DmaIn = true };
         var cpu = new Cpu(memory, pins: pins, dma: dma);
@@ -250,7 +250,7 @@ public sealed class InterruptDmaComponentTests
     public void Dma_direction_is_latched_at_acceptance()
     {
         var dma = new TestDmaBus { Input = 0x22 };
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x00);
         var pins = new LinePins { DmaIn = true };
         var cpu = new Cpu(memory, pins: pins, dma: dma);
@@ -270,7 +270,7 @@ public sealed class InterruptDmaComponentTests
     public void Dma_snapshot_round_trips_the_accepted_direction()
     {
         var dma = new TestDmaBus { Input = 0x33 };
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x00);
         var pins = new LinePins { DmaIn = true };
         var cpu = new Cpu(memory, pins: pins, dma: dma);
@@ -299,7 +299,7 @@ public sealed class InterruptDmaComponentTests
             Dma = DmaDirection.In,
         };
         state.Registers[0] = 0x0300;
-        var cpu = new Cpu(new SimpleMemoryBus(), state, dma: dma);
+        var cpu = new Cpu(new MemoryMapBuilder().Ram(0, 0x10000).Build(), state, dma: dma);
 
         cpu.Step();
 
@@ -310,10 +310,10 @@ public sealed class InterruptDmaComponentTests
     public void Dma_output_is_recorded_in_the_trace()
     {
         var dma = new TestDmaBus();
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x00);
         var pins = new LinePins { DmaOut = true };
-        var observer = new Embersail.Cdp1802.Trace.CycleTraceObserver(
+        var observer = new WpfApp4.Emu.Cpu.Cdp1802.Trace.CycleTraceObserver(
             memory,
             Cdp1802Profile.Hardware,
             dma: dma);
@@ -326,18 +326,18 @@ public sealed class InterruptDmaComponentTests
         cpu.Step();
 
         var transfers = observer.Capture().Entries.ToArray()[^1].Transfers.ToArray();
-        Assert.Equal(Embersail.Cdp1802.Trace.TraceTransferKind.Read, transfers[0].Kind);
-        Assert.Equal(Embersail.Cdp1802.Trace.TraceTransferKind.DmaOut, transfers[1].Kind);
+        Assert.Equal(WpfApp4.Emu.Cpu.Cdp1802.Trace.TraceTransferKind.Read, transfers[0].Kind);
+        Assert.Equal(WpfApp4.Emu.Cpu.Cdp1802.Trace.TraceTransferKind.DmaOut, transfers[1].Kind);
     }
 
     [Fact]
     public void Dma_cycle_orders_device_transfer_before_memory_write()
     {
         var dma = new TestDmaBus { Input = 0x55 };
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x00);
         var pins = new LinePins { DmaIn = true };
-        var observer = new Embersail.Cdp1802.Trace.CycleTraceObserver(
+        var observer = new WpfApp4.Emu.Cpu.Cdp1802.Trace.CycleTraceObserver(
             memory,
             Cdp1802Profile.Hardware,
             dma: dma);
@@ -350,14 +350,14 @@ public sealed class InterruptDmaComponentTests
         cpu.Step();
 
         var transfers = observer.Capture().Entries.ToArray()[^1].Transfers.ToArray();
-        Assert.Equal(Embersail.Cdp1802.Trace.TraceTransferKind.DmaIn, transfers[0].Kind);
-        Assert.Equal(Embersail.Cdp1802.Trace.TraceTransferKind.Write, transfers[1].Kind);
+        Assert.Equal(WpfApp4.Emu.Cpu.Cdp1802.Trace.TraceTransferKind.DmaIn, transfers[0].Kind);
+        Assert.Equal(WpfApp4.Emu.Cpu.Cdp1802.Trace.TraceTransferKind.Write, transfers[1].Kind);
     }
 
     [Fact]
     public void Held_interrupt_is_not_accepted_while_ie_is_clear()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x00);
         var pins = new LinePins { Interrupt = true };
         var cpu = new Cpu(memory, pins: pins);
@@ -378,7 +378,7 @@ public sealed class InterruptDmaComponentTests
     [Fact]
     public void Ret_re_enables_interrupts_and_allows_another_request()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x00);
         memory.Write(0x0300, 0x70);
         memory.Write(0x0400, 0x03);
@@ -402,19 +402,19 @@ public sealed class InterruptDmaComponentTests
         Assert.Equal(MachineCycle.S3, acceptedAgain.Cycle);
     }
 
-    private sealed class RecordingBus : IMemoryBus
+    private sealed class RecordingBus : IBus
     {
-        private readonly IMemoryBus inner;
+        private readonly IBus inner;
 
-        public RecordingBus(IMemoryBus inner) => this.inner = inner;
+        public RecordingBus(IBus inner) => this.inner = inner;
 
         public List<(ushort Address, byte Value)> Writes { get; } = [];
 
-        public byte Read(ushort address) => inner.Read(address);
+        public byte Read(uint address) => inner.Read(address);
 
-        public void Write(ushort address, byte value)
+        public void Write(uint address, byte value)
         {
-            Writes.Add((address, value));
+            Writes.Add((unchecked((ushort)address), value));
             inner.Write(address, value);
         }
     }

@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802.Trace;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Trace;
 
 /// <summary>Immutable cycle trace with its model and timing profile metadata.</summary>
 public sealed class CycleTrace

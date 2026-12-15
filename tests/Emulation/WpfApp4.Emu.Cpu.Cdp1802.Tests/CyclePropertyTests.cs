@@ -1,7 +1,7 @@
-using Embersail.Cdp1802;
-using Embersail.Core.Memory;
+using WpfApp4.Emu.Cpu.Cdp1802;
+using WpfApp4.Emu.Runtime.Memory;
 
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>Properties of cycle budgeting across timing profiles.</summary>
 public sealed class CyclePropertyTests
@@ -38,9 +38,9 @@ public sealed class CyclePropertyTests
         }
     }
 
-    private static SimpleMemoryBus Program()
+    private static CompiledMemoryMap Program()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         for (ushort index = 0; index < 128; index++)
         {
             memory.Write(index, 0x11);

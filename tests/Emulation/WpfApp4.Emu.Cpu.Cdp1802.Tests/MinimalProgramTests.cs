@@ -1,7 +1,7 @@
-using Embersail.Cdp1802;
-using Embersail.Core.Memory;
+using WpfApp4.Emu.Cpu.Cdp1802;
+using WpfApp4.Emu.Runtime.Memory;
 
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>End-to-end tests for the minimal program and the trap policy.</summary>
 public sealed class MinimalProgramTests
@@ -9,7 +9,7 @@ public sealed class MinimalProgramTests
     [Fact]
     public void Program_trace_reports_s0_and_s1_per_instruction()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0xF8);
         memory.Write(1, 0x11);
         memory.Write(2, 0x00);
@@ -34,7 +34,7 @@ public sealed class MinimalProgramTests
     [Fact]
     public void Unsupported_opcode_keeps_the_fetch_and_traps_the_next_step()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x68);
         var cpu = new Cpu(memory);
 
@@ -50,7 +50,7 @@ public sealed class MinimalProgramTests
     [Fact]
     public void Trap_survives_until_reset()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x68);
         var cpu = new Cpu(memory);
         cpu.Run(100);

@@ -1,7 +1,7 @@
-using Embersail.Cdp1802;
-using Embersail.Core.Memory;
+using WpfApp4.Emu.Cpu.Cdp1802;
+using WpfApp4.Emu.Runtime.Memory;
 
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>Snapshot value semantics and trap propagation.</summary>
 public sealed class CpuSnapshotTests
@@ -9,7 +9,7 @@ public sealed class CpuSnapshotTests
     [Fact]
     public void Snapshot_registers_are_independent_of_the_live_state()
     {
-        var cpu = new Cpu(new SimpleMemoryBus());
+        var cpu = new Cpu(new MemoryMapBuilder().Ram(0, 0x10000).Build());
         cpu.State.Registers[2] = 0x1234;
 
         var snapshot = cpu.Snapshot();
@@ -21,7 +21,7 @@ public sealed class CpuSnapshotTests
     [Fact]
     public void Snapshot_keeps_the_pending_trap_and_restore_recovers_it()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x68);
         var cpu = new Cpu(memory);
         cpu.Run(100);
@@ -39,7 +39,7 @@ public sealed class CpuSnapshotTests
     [Fact]
     public void Reset_clears_the_trap_but_keeps_data_registers()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x68);
         var cpu = new Cpu(memory);
         cpu.Run(100);

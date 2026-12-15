@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802.Handlers;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Handlers;
 
 /// <summary>Context save/restore instructions: SAV, MARK, RET, DIS.</summary>
 public static class ContextHandlers

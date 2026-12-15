@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802.Handlers;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Handlers;
 
 /// <summary>Shift handlers: SHR/SHRC and SHL/SHLC.</summary>
 public static class ShiftHandlers

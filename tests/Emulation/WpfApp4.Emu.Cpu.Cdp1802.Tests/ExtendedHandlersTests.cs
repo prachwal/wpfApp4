@@ -1,9 +1,8 @@
-using Embersail.Cdp1802;
-using Embersail.Cdp1802.Trace;
-using Embersail.Core;
-using Embersail.Core.Memory;
+using WpfApp4.Emu.Cpu.Cdp1802;
+using WpfApp4.Emu.Cpu.Cdp1802.Trace;
+using WpfApp4.Emu.Runtime.Memory;
 
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>Execution of the 68 extension instructions, their stages and cycle counts.</summary>
 public sealed class ExtendedHandlersTests
@@ -11,7 +10,7 @@ public sealed class ExtendedHandlersTests
     [Fact]
     public void Extended_instruction_uses_two_S0_fetches_and_three_S1_stages()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x68);
         memory.Write(1, 0xC3);
         memory.Write(2, 0x12);
@@ -53,7 +52,7 @@ public sealed class ExtendedHandlersTests
     [Fact]
     public void Undefined_extension_traps_after_its_fetch_cycle()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x68);
         memory.Write(1, 0x4F);
         var cpu = new Cpu(memory, registry: Cdp1804ExtendedRegistry.CreateFull());
@@ -98,7 +97,7 @@ public sealed class ExtendedHandlersTests
     [Fact]
     public void Prefix_pending_survives_snapshot_and_restore()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x68);
         memory.Write(1, 0xC3);
         memory.Write(2, 0x12);
@@ -528,7 +527,7 @@ public sealed class ExtendedHandlersTests
     [Fact]
     public void Scal_calls_and_sret_returns_with_the_expected_cycles()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x68);
         memory.Write(1, 0x84);
         memory.Write(2, 0x03);
@@ -622,9 +621,9 @@ public sealed class ExtendedHandlersTests
         };
     }
 
-    private static SimpleMemoryBus Program(params byte[] bytes)
+    private static CompiledMemoryMap Program(params byte[] bytes)
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         for (var index = 0; index < bytes.Length; index++)
         {
             memory.Write((ushort)index, bytes[index]);
@@ -633,7 +632,7 @@ public sealed class ExtendedHandlersTests
         return memory;
     }
 
-    private static Cpu Start(SimpleMemoryBus memory, LinePins? pins = null)
+    private static Cpu Start(CompiledMemoryMap memory, LinePins? pins = null)
     {
         var cpu = new Cpu(memory, pins: pins, registry: Cdp1804ExtendedRegistry.CreateFull());
         cpu.Step();

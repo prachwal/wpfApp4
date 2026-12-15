@@ -1,4 +1,4 @@
-namespace Embersail.Core;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Per-cycle timing configuration.</summary>
 public sealed record TimingConstants

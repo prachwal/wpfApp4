@@ -1,6 +1,5 @@
-using Embersail.Core;
 
-namespace Embersail.Cdp1802;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Lifecycle contract for processor components.</summary>
 public interface ICpuComponent

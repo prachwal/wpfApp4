@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802.Handlers;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Handlers;
 
 /// <summary>Counter/timer and interrupt-mask instructions from the 68 extension group.</summary>
 public static class ExtendedCounterHandlers

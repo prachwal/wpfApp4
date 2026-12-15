@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Registry of the complete base CDP1802 instruction set.</summary>
 /// <remarks>

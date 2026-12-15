@@ -14,6 +14,6 @@
     <Using Include="Xunit" />
     <None Update="fixtures/**" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../../src/Emulation/WpfApp4.Emu.Cpu.Cdp1802/WpfApp4.Emu.Cpu.Cdp1802.csproj" />
-    <ProjectReference Include="../../../src/Emulation/WpfApp4.Emu.Cdp1802.Core/WpfApp4.Emu.Cdp1802.Core.csproj" />
+    <ProjectReference Include="../../../src/Emulation/WpfApp4.Emu.Runtime/WpfApp4.Emu.Runtime.csproj" />
   </ItemGroup>
 </Project>

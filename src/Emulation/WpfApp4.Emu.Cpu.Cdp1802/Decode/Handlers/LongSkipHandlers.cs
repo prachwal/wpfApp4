@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802.Handlers;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Handlers;
 
 /// <summary>Long skips and NOP (0xC4-0xCC, 24T, one byte).</summary>
 public static class LongSkipHandlers

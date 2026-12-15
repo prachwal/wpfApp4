@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>DMA execution, interrupt entry and request arbitration.</summary>
 public sealed class InterruptDmaComponent : ICpuComponent

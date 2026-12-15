@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Executes one instruction step for a fetched opcode.</summary>
 /// <param name="host">The processor services.</param>

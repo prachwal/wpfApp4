@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Copies processor state without sharing mutable arrays.</summary>
 internal static class CpuStateCopier

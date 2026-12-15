@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Immutable description of the cycle being dispatched.</summary>
 public readonly record struct CycleContext

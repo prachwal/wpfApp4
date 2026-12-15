@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>Gate that every golden-trace fixture keeps its metadata contract.</summary>
 public sealed class GoldenTraceGateTests

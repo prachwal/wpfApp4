@@ -1,10 +1,10 @@
 using System.Runtime.InteropServices;
-using Embersail.Cdp1802;
-using Embersail.Core;
-using Embersail.Core.Memory;
+using WpfApp4.Emu.Cpu.Cdp1802;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Runtime.Memory;
 using Xunit.Abstractions;
 
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>Allocation checks for warmed execution without an observer.</summary>
 public sealed class ExecutionAllocationTests
@@ -81,7 +81,7 @@ public sealed class ExecutionAllocationTests
     public void Mixed_program_with_alu_long_branch_and_output_allocates_nothing(bool extended)
     {
         const int iterations = 2000;
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         byte[] program = [0xF8, 0x42, 0xFC, 0x01, 0x61, 0xC0, 0x00, 0x00];
         for (ushort index = 0; index < program.Length; index++)
         {
@@ -153,7 +153,7 @@ public sealed class ExecutionAllocationTests
 
     private static Cpu CreateCpu()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x11); // INC R1
         memory.Write(1, 0x30); // BR 0000
         memory.Write(2, 0x00);
@@ -171,13 +171,13 @@ public sealed class ExecutionAllocationTests
         output.WriteLine($"Program: 11 30 00 (INC R1; BR 0000); {operation}: {iterations} iterations; allocated: {allocated} bytes");
     }
 
-    private sealed class CountingIo : IIoBus
+    private sealed class CountingIo : IPortBus
     {
         public int Writes { get; private set; }
 
-        public byte ReadPort(byte port) => 0;
+        public byte In(ushort port) => 0;
 
-        public void WritePort(byte port, byte value) => Writes++;
+        public void Out(ushort port, byte value) => Writes++;
     }
 
     private sealed class StubDma : IDmaBus

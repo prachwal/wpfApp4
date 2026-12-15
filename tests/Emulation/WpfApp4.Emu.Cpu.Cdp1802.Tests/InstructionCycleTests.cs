@@ -1,7 +1,7 @@
-using Embersail.Cdp1802;
-using Embersail.Core.Memory;
+using WpfApp4.Emu.Cpu.Cdp1802;
+using WpfApp4.Emu.Runtime.Memory;
 
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>Machine-cycle counts and multi-stage continuation tests.</summary>
 public sealed class InstructionCycleTests
@@ -21,7 +21,7 @@ public sealed class InstructionCycleTests
     [Fact]
     public void Long_branch_costs_three_cycles()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0x0200, 0xC0);
         memory.Write(0x0201, 0x03);
         memory.Write(0x0202, 0x00);
@@ -37,7 +37,7 @@ public sealed class InstructionCycleTests
     [Fact]
     public void Nop_costs_three_cycles_without_moving_the_program_counter()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0x0200, 0xC4);
         var cpu = Start(memory, 1, 0x0200);
         var pcAfterFetch = (ushort)0;
@@ -56,7 +56,7 @@ public sealed class InstructionCycleTests
     [Fact]
     public void Long_skip_costs_three_cycles()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0x0200, 0xC8);
         var cpu = Start(memory, 1, 0x0200);
 
@@ -69,7 +69,7 @@ public sealed class InstructionCycleTests
     [Fact]
     public void Sep_costs_two_cycles_like_every_two_byte_instruction()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0xD2);
         var cpu = new Cpu(memory);
         cpu.Step();
@@ -87,7 +87,7 @@ public sealed class InstructionCycleTests
     [Fact]
     public void Snapshot_between_stages_keeps_the_temporary_address_byte()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0x0200, 0xC0);
         memory.Write(0x0201, 0x03);
         memory.Write(0x0202, 0x40);
@@ -112,7 +112,7 @@ public sealed class InstructionCycleTests
     [Fact]
     public void Idle_keeps_the_stage_stable()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x00);
         var cpu = new Cpu(memory);
         cpu.Run(200);
@@ -124,11 +124,11 @@ public sealed class InstructionCycleTests
     [Fact]
     public void Trace_reports_the_stage_of_each_s1_cycle()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0x0200, 0xC0);
         memory.Write(0x0201, 0x03);
         memory.Write(0x0202, 0x40);
-        var observer = new Embersail.Cdp1802.Trace.CycleTraceObserver(memory, Cdp1802Profile.Hardware);
+        var observer = new WpfApp4.Emu.Cpu.Cdp1802.Trace.CycleTraceObserver(memory, Cdp1802Profile.Hardware);
         var cpu = new Cpu(observer, observer: observer);
         cpu.Step();
         cpu.State.P = 1;
@@ -145,7 +145,7 @@ public sealed class InstructionCycleTests
     [Fact]
     public void Program_counter_wraps_on_long_branch()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0x0200, 0xC0);
         memory.Write(0x0201, 0x00);
         memory.Write(0x0202, 0x00);
@@ -158,7 +158,7 @@ public sealed class InstructionCycleTests
 
     private static (int Clocks, MachineCycle NextCycle) RunBranchRaw(byte opcode)
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0x0200, opcode);
         memory.Write(0x0201, 0x10);
         var cpu = Start(memory, 1, 0x0200);
@@ -180,7 +180,7 @@ public sealed class InstructionCycleTests
         return (clocks, stages);
     }
 
-    private static Cpu Start(SimpleMemoryBus memory, byte p, ushort address)
+    private static Cpu Start(CompiledMemoryMap memory, byte p, ushort address)
     {
         var cpu = new Cpu(memory);
         cpu.Step();

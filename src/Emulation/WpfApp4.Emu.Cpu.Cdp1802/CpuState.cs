@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Architectural and continuation state for the CDP1802 processor.</summary>
 public sealed class CpuState

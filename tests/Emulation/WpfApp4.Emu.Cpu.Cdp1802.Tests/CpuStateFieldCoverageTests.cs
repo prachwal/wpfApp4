@@ -1,8 +1,8 @@
-using Embersail.Cdp1802;
-using Embersail.Core;
-using Embersail.Core.Memory;
+using WpfApp4.Emu.Cpu.Cdp1802;
+using CpuSnapshot = WpfApp4.Emu.Cpu.Cdp1802.CpuSnapshot;
+using WpfApp4.Emu.Runtime.Memory;
 
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>Checks that every writable state property participates in copying and reset policy.</summary>
 public sealed class CpuStateFieldCoverageTests
@@ -27,7 +27,7 @@ public sealed class CpuStateFieldCoverageTests
         }
 
         var pins = new LinePins { WaitHigh = false };
-        var cpu = new Cpu(new SimpleMemoryBus(), initial, pins: pins);
+        var cpu = new Cpu(new MemoryMapBuilder().Ram(0, 0x10000).Build(), initial, pins: pins);
         Assert.NotSame(initial.Registers, cpu.State.Registers);
         Assert.Equal(initial.Registers, cpu.State.Registers);
         foreach (var property in writable)
@@ -36,7 +36,7 @@ public sealed class CpuStateFieldCoverageTests
         }
 
         var snapshot = cpu.Snapshot();
-        var restored = new Cpu(new SimpleMemoryBus(), pins: pins);
+        var restored = new Cpu(new MemoryMapBuilder().Ram(0, 0x10000).Build(), pins: pins);
         restored.Restore(snapshot);
         Assert.Equal(initial.Registers, restored.State.Registers);
         foreach (var property in writable)
@@ -67,7 +67,7 @@ public sealed class CpuStateFieldCoverageTests
     public void Constructing_in_load_mode_without_dma_is_rejected()
     {
         var pins = new LinePins { ClearHigh = false, WaitHigh = false };
-        Assert.Throws<InvalidOperationException>(() => new Cpu(new SimpleMemoryBus(), pins: pins));
+        Assert.Throws<InvalidOperationException>(() => new Cpu(new MemoryMapBuilder().Ram(0, 0x10000).Build(), pins: pins));
     }
 
     [Theory]
@@ -76,7 +76,7 @@ public sealed class CpuStateFieldCoverageTests
     public void Dma_request_without_bus_fails_before_cycle_or_observer(bool input, bool output)
     {
         var pins = new LinePins();
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         var observer = new CountingObserver();
         var cpu = new Cpu(memory, pins: pins, observer: observer);
         cpu.Step();

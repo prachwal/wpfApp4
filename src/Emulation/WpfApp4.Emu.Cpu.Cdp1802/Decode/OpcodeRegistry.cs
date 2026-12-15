@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Frozen table of 256 opcode handlers shared between processor instances.</summary>
 public sealed class OpcodeRegistry

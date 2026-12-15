@@ -1,6 +1,5 @@
-using Embersail.Core;
 
-namespace Embersail.Cdp1802;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Translates the CLEAR and WAIT pin levels into a hardware mode.</summary>
 public static class CpuModeResolver

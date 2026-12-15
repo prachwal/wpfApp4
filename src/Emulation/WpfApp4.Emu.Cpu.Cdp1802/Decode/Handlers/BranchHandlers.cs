@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802.Handlers;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Handlers;
 
 /// <summary>Short branches (0x30-0x3F) with page-relative targets.</summary>
 public static class BranchHandlers

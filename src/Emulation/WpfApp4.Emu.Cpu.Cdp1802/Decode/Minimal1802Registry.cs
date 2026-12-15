@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Compatibility entry point for the phase-1 minimal preset.</summary>
 /// <remarks>

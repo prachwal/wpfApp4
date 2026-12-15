@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
 
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>Golden-trace suite replaying every fixture cycle by cycle.</summary>
 public sealed class GoldenTraceTests

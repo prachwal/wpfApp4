@@ -1,4 +1,6 @@
-namespace Embersail.Cdp1802;
+using WpfApp4.Emu.Abstractions;
+
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Port and Q services used by I/O handlers.</summary>
 public sealed class IoComponent : ICpuComponent
@@ -42,12 +44,12 @@ public sealed class IoComponent : ICpuComponent
     /// <summary>Reads one of the seven I/O ports.</summary>
     /// <param name="port">The port number, from 1 to 7.</param>
     /// <returns>The byte read from the port.</returns>
-    public byte ReadPort(byte port) => RequireIo(port).ReadPort(port);
+    public byte ReadPort(byte port) => RequireIo(port).In(port);
 
     /// <summary>Writes one of the seven I/O ports.</summary>
     /// <param name="port">The port number, from 1 to 7.</param>
     /// <param name="value">The byte to write.</param>
-    public void WritePort(byte port, byte value) => RequireIo(port).WritePort(port, value);
+    public void WritePort(byte port, byte value) => RequireIo(port).Out(port, value);
 
     /// <summary>Sets the Q latch and notifies the host output sink.</summary>
     /// <param name="state">The processor state to update.</param>
@@ -64,7 +66,7 @@ public sealed class IoComponent : ICpuComponent
         host.QOutput?.OnQChanged(value);
     }
 
-    private Core.IIoBus RequireIo(byte port)
+    private IPortBus RequireIo(byte port)
     {
         if (port is < 1 or > 7)
         {

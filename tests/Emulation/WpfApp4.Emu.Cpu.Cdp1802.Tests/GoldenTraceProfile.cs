@@ -1,4 +1,4 @@
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>Initialization profile of a golden-trace fixture.</summary>
 internal sealed record GoldenTraceProfile(string Name, int InitClocks)

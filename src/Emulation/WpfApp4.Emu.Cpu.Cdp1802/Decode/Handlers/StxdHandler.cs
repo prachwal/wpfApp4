@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802.Handlers;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Handlers;
 
 /// <summary>Implements STXD: stores D at R[X] and decrements R[X].</summary>
 public static class StxdHandler

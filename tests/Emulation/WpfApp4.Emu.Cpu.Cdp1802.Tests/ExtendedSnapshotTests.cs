@@ -1,9 +1,10 @@
 using System.Security.Cryptography;
-using Embersail.Cdp1802;
-using Embersail.Core;
-using Embersail.Core.Memory;
+using WpfApp4.Emu.Cpu.Cdp1802;
+using CpuSnapshot = WpfApp4.Emu.Cpu.Cdp1802.CpuSnapshot;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Runtime.Memory;
 
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>Internal memory and variant state through snapshots.</summary>
 public sealed class ExtendedSnapshotTests
@@ -198,7 +199,7 @@ public sealed class ExtendedSnapshotTests
     public void Models_without_internal_ram_snapshot_an_empty_buffer()
     {
         var cpu = CpuBuilder.Cdp1806Ac()
-            .WithBus(new SimpleMemoryBus())
+            .WithBus(new MemoryMapBuilder().Ram(0, 0x10000).Build())
             .WithIo(new StubIoBus())
             .WithDma(new StubDmaBus())
             .Build();
@@ -226,7 +227,7 @@ public sealed class ExtendedSnapshotTests
     }
 
     private static Cpu Build1804(byte[] rom, ushort ramStart = 0x0200) => CpuBuilder.Cdp1804Ac()
-        .WithBus(new SimpleMemoryBus())
+        .WithBus(new MemoryMapBuilder().Ram(0, 0x10000).Build())
         .WithIo(new StubIoBus())
         .WithDma(new StubDmaBus())
         .WithInternalRom(rom)
@@ -234,7 +235,7 @@ public sealed class ExtendedSnapshotTests
         .Build();
 
     private static Cpu Build1805() => CpuBuilder.Cdp1805Ac()
-        .WithBus(new SimpleMemoryBus())
+        .WithBus(new MemoryMapBuilder().Ram(0, 0x10000).Build())
         .WithIo(new StubIoBus())
         .WithDma(new StubDmaBus())
         .WithInternalRam(0x0200)
@@ -243,11 +244,11 @@ public sealed class ExtendedSnapshotTests
     private static string ExpectedFingerprint(byte[] rom) =>
         Convert.ToHexString(SHA256.HashData(rom)).ToLowerInvariant();
 
-    private sealed class StubIoBus : IIoBus
+    private sealed class StubIoBus : IPortBus
     {
-        public byte ReadPort(byte port) => 0;
+        public byte In(ushort port) => 0;
 
-        public void WritePort(byte port, byte value)
+        public void Out(ushort port, byte value)
         {
         }
     }

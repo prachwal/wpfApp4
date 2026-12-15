@@ -1,8 +1,7 @@
-using Embersail.Cdp1802;
-using Embersail.Core;
-using Embersail.Core.Memory;
+using WpfApp4.Emu.Cpu.Cdp1802;
+using WpfApp4.Emu.Runtime.Memory;
 
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>Both outcomes of each conditional branch and long skip.</summary>
 public sealed class BranchConditionCoverageTests
@@ -77,7 +76,7 @@ public sealed class BranchConditionCoverageTests
 
     private static (Cpu Cpu, LinePins Pins) Create(byte opcode, bool condition)
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0x0200, opcode);
         memory.Write(0x0201, 0x5A);
         memory.Write(0x0202, 0xA5);

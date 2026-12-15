@@ -1,8 +1,8 @@
-using Embersail.Cdp1802;
-using Embersail.Core;
-using Embersail.Core.Memory;
+using WpfApp4.Emu.Cpu.Cdp1802;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Runtime.Memory;
 
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>Tests for the minimal CPU builder and the component lifecycle.</summary>
 public sealed class CpuBuilderTests
@@ -18,7 +18,7 @@ public sealed class CpuBuilderTests
     [Fact]
     public void Minimal_builder_runs_ldi_str_idl()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0x0000, 0xF8);
         memory.Write(0x0001, 0x7E);
         memory.Write(0x0002, 0x51);
@@ -38,7 +38,7 @@ public sealed class CpuBuilderTests
     [Fact]
     public void Initial_state_is_copied_on_build()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         var cpu = CpuBuilder.Minimal1802()
             .WithBus(memory)
             .WithInitialState(state => state.Registers[2] = 0x4321)
@@ -52,7 +52,7 @@ public sealed class CpuBuilderTests
     {
         CpuState? captured = null;
         var cpu = CpuBuilder.Minimal1802()
-            .WithBus(new SimpleMemoryBus())
+            .WithBus(new MemoryMapBuilder().Ram(0, 0x10000).Build())
             .WithInitialState(state =>
             {
                 state.Registers[1] = 0x0100;
@@ -71,7 +71,7 @@ public sealed class CpuBuilderTests
     public void Continuation_state_survives_the_constructor_copy()
     {
         var state = new CpuState { Stage = 1, TempHigh = 0x7A };
-        var cpu = new Cpu(new SimpleMemoryBus(), state);
+        var cpu = new Cpu(new MemoryMapBuilder().Ram(0, 0x10000).Build(), state);
 
         Assert.Equal((byte)1, cpu.State.Stage);
         Assert.Equal((byte)0x7A, cpu.State.TempHigh);
@@ -80,7 +80,7 @@ public sealed class CpuBuilderTests
     [Fact]
     public void Builder_rejects_out_of_range_register_selectors()
     {
-        var builder = CpuBuilder.Minimal1802().WithBus(new SimpleMemoryBus());
+        var builder = CpuBuilder.Minimal1802().WithBus(new MemoryMapBuilder().Ram(0, 0x10000).Build());
 
         Assert.Throws<ArgumentOutOfRangeException>(
             () => builder.WithInitialState(state => state.P = 16));
@@ -89,10 +89,10 @@ public sealed class CpuBuilderTests
     [Fact]
     public void Builder_cannot_be_reused_after_build()
     {
-        var builder = CpuBuilder.Minimal1802().WithBus(new SimpleMemoryBus());
+        var builder = CpuBuilder.Minimal1802().WithBus(new MemoryMapBuilder().Ram(0, 0x10000).Build());
         builder.Build();
 
-        Assert.Throws<InvalidOperationException>(() => builder.WithBus(new SimpleMemoryBus()));
+        Assert.Throws<InvalidOperationException>(() => builder.WithBus(new MemoryMapBuilder().Ram(0, 0x10000).Build()));
         Assert.Throws<InvalidOperationException>(() => builder.Build());
     }
 
@@ -107,7 +107,7 @@ public sealed class CpuBuilderTests
                 state.NextCycle = MachineCycle.S1;
             })
             .Finish();
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x10);
         var cpu = CpuBuilder.Minimal1802()
             .WithBus(memory)
@@ -127,7 +127,7 @@ public sealed class CpuBuilderTests
         var registry = OpcodeRegistryBuilder.Empty()
             .Register(0x10, (CpuHost host, ref CpuState state, in CycleContext _) => { })
             .Finish();
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x10);
         var cpu = CpuBuilder.Minimal1802()
             .WithBus(memory)
@@ -143,7 +143,7 @@ public sealed class CpuBuilderTests
     public void Builder_connects_io_and_q_output()
     {
         var sink = new CountingSink();
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x7B);
         var cpu = CpuBuilder.Minimal1802()
             .WithBus(memory)
@@ -162,7 +162,7 @@ public sealed class CpuBuilderTests
     {
         var io = new SimpleIoBus();
         io.Ports[2] = 0x5A;
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x6A);
         memory.Write(1, 0x00);
         var cpu = CpuBuilder.Minimal1802()
@@ -184,10 +184,10 @@ public sealed class CpuBuilderTests
     public void Initial_state_rejects_an_undefined_mode_or_dma_direction()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => CpuBuilder.Minimal1802()
-            .WithBus(new SimpleMemoryBus())
+            .WithBus(new MemoryMapBuilder().Ram(0, 0x10000).Build())
             .WithInitialState(state => state.Mode = (CpuMode)0x7F));
         Assert.Throws<ArgumentOutOfRangeException>(() => CpuBuilder.Minimal1802()
-            .WithBus(new SimpleMemoryBus())
+            .WithBus(new MemoryMapBuilder().Ram(0, 0x10000).Build())
             .WithInitialState(state => state.Dma = (DmaDirection)0x7F));
     }
 
@@ -195,7 +195,7 @@ public sealed class CpuBuilderTests
     public void Builder_connects_the_dma_bus()
     {
         var dma = new SimpleDmaBus { Input = 0x5A };
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x00);
         var pins = new LinePins { DmaIn = true };
         var cpu = CpuBuilder.Minimal1802()
@@ -217,7 +217,7 @@ public sealed class CpuBuilderTests
     [Fact]
     public void Components_reject_a_second_attach()
     {
-        var host = new CpuHost(new SimpleMemoryBus());
+        var host = new CpuHost(new MemoryMapBuilder().Ram(0, 0x10000).Build());
         var component = new FetchDecodeComponent();
         component.Attach(host);
 
@@ -234,13 +234,13 @@ public sealed class CpuBuilderTests
         Assert.Throws<InvalidOperationException>(() => component.ReadImmediate(ref state));
     }
 
-    private sealed class SimpleIoBus : IIoBus
+    private sealed class SimpleIoBus : IPortBus
     {
         public byte[] Ports { get; } = new byte[8];
 
-        public byte ReadPort(byte port) => Ports[port];
+        public byte In(ushort port) => Ports[port];
 
-        public void WritePort(byte port, byte value) => Ports[port] = value;
+        public void Out(ushort port, byte value) => Ports[port] = value;
     }
 
     private sealed class SimpleDmaBus : IDmaBus

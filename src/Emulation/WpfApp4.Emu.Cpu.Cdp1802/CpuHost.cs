@@ -1,6 +1,6 @@
-using Embersail.Core;
+using WpfApp4.Emu.Abstractions;
 
-namespace Embersail.Cdp1802;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Services shared with attached components.</summary>
 public sealed class CpuHost
@@ -18,9 +18,9 @@ public sealed class CpuHost
     /// <param name="variant">The optional exact CPU variant; the base CDP1802 is the default.</param>
     /// <param name="state">The processor state used by variant memory selection.</param>
     public CpuHost(
-        IMemoryBus memory,
+        IBus memory,
         LinePins? pins = null,
-        IIoBus? io = null,
+        IPortBus? io = null,
         IDmaBus? dma = null,
         ICycleObserver? observer = null,
         OpcodeRegistry? registry = null,
@@ -70,7 +70,7 @@ public sealed class CpuHost
     }
 
     /// <summary>Gets the memory bus, including the internal variant overlay when present.</summary>
-    public IMemoryBus Memory { get; }
+    public IBus Memory { get; }
 
     /// <summary>Gets the exact CPU variant.</summary>
     public CpuVariant Variant { get; }
@@ -88,7 +88,7 @@ public sealed class CpuHost
     public LinePins Pins { get; }
 
     /// <summary>Gets the I/O bus, when the configuration provides one.</summary>
-    public IIoBus? IoBus { get; }
+    public IPortBus? IoBus { get; }
 
     /// <summary>Gets the DMA bus, when the configuration provides one.</summary>
     public IDmaBus? Dma { get; }

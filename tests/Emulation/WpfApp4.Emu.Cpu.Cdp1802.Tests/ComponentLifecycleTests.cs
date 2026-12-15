@@ -1,8 +1,7 @@
-using Embersail.Cdp1802;
-using Embersail.Core;
-using Embersail.Core.Memory;
+using WpfApp4.Emu.Cpu.Cdp1802;
+using WpfApp4.Emu.Runtime.Memory;
 
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>Lifecycle tests for the default components and the builder wiring.</summary>
 public sealed class ComponentLifecycleTests
@@ -10,7 +9,7 @@ public sealed class ComponentLifecycleTests
     [Fact]
     public void Attach_twice_is_rejected_by_every_component()
     {
-        var host = new CpuHost(new SimpleMemoryBus());
+        var host = new CpuHost(new MemoryMapBuilder().Ram(0, 0x10000).Build());
         var components = new ICpuComponent[]
         {
             new FetchDecodeComponent(),
@@ -33,7 +32,7 @@ public sealed class ComponentLifecycleTests
     [Fact]
     public void Host_creates_and_attaches_its_transfer_services()
     {
-        var host = new CpuHost(new SimpleMemoryBus());
+        var host = new CpuHost(new MemoryMapBuilder().Ram(0, 0x10000).Build());
 
         Assert.Same(host, host.MemoryAccess.Host);
         Assert.Same(host, host.ControlFlow.Host);
@@ -44,7 +43,7 @@ public sealed class ComponentLifecycleTests
     [Fact]
     public void Builder_observer_receives_the_cycle_trace()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x00);
         var trace = new List<MachineCycle>();
         var cpu = CpuBuilder.Minimal1802()
@@ -64,7 +63,7 @@ public sealed class ComponentLifecycleTests
     {
         var state = new CpuState();
         state.Registers[1] = 0x0100;
-        var cpu = new Cpu(new SimpleMemoryBus(), state);
+        var cpu = new Cpu(new MemoryMapBuilder().Ram(0, 0x10000).Build(), state);
 
         state.Registers[1] = 0x9999;
 
@@ -75,7 +74,7 @@ public sealed class ComponentLifecycleTests
     [Fact]
     public void Profile_identity_includes_the_init_duration()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         var snapshot = new Cpu(memory).Snapshot();
         var sameNameDifferentTiming = new Cdp1802Profile("cdp1802-hardware", 8);
         var other = new Cpu(memory, profile: sameNameDifferentTiming);

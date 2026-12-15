@@ -1,8 +1,7 @@
-using Embersail.Cdp1802;
-using Embersail.Core;
-using Embersail.Core.Memory;
+using WpfApp4.Emu.Cpu.Cdp1802;
+using WpfApp4.Emu.Runtime.Memory;
 
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>Tests for one-cycle scheduling, signalling and the clock budget.</summary>
 public sealed class CycleSchedulerTests
@@ -10,7 +9,7 @@ public sealed class CycleSchedulerTests
     [Fact]
     public void Init_cycle_zeroes_pointers_and_costs_profile_clocks()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         var state = new CpuState();
         state.Registers[0] = 0x1234;
         state.P = 3;
@@ -30,7 +29,7 @@ public sealed class CycleSchedulerTests
     [Fact]
     public void One_step_commits_exactly_one_cycle_and_notifies_the_observer()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         var observer = new CountingObserver();
         var cpu = new Cpu(memory, observer: observer);
         cpu.Step();
@@ -46,7 +45,7 @@ public sealed class CycleSchedulerTests
     public void Paused_pins_stop_the_step_without_consuming_clocks()
     {
         var pins = new LinePins { WaitHigh = false };
-        var cpu = new Cpu(new SimpleMemoryBus(), pins: pins);
+        var cpu = new Cpu(new MemoryMapBuilder().Ram(0, 0x10000).Build(), pins: pins);
 
         var result = cpu.Step();
 
@@ -60,7 +59,7 @@ public sealed class CycleSchedulerTests
     {
         Cpu? target = null;
         var observer = new ReentrantObserver(() => target!.Step());
-        target = new Cpu(new SimpleMemoryBus(), observer: observer);
+        target = new Cpu(new MemoryMapBuilder().Ram(0, 0x10000).Build(), observer: observer);
 
         Assert.Throws<InvalidOperationException>(() => target.Step());
     }

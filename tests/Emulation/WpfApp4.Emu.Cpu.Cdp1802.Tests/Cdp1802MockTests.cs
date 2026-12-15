@@ -1,9 +1,9 @@
-using Embersail.Cdp1802;
-using Embersail.Cdp1802.Handlers;
-using Embersail.Core;
-using Embersail.Core.Memory;
+using WpfApp4.Emu.Cpu.Cdp1802;
+using CpuSnapshot = WpfApp4.Emu.Cpu.Cdp1802.CpuSnapshot;
+using WpfApp4.Emu.Cpu.Cdp1802.Handlers;
+using WpfApp4.Emu.Runtime.Memory;
 
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>Regression tests for the first CDP1802 processor mock.</summary>
 public sealed class Cdp1802MockTests
@@ -11,7 +11,7 @@ public sealed class Cdp1802MockTests
     [Fact]
     public void Minimal_program_executes_ldi_str_then_idl()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0xF8);
         memory.Write(1, 0x42);
         memory.Write(2, 0x51);
@@ -39,7 +39,7 @@ public sealed class Cdp1802MockTests
     [Fact]
     public void Run_does_not_start_cycle_when_budget_is_too_small()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0xF8);
         var cpu = new Cpu(memory);
 
@@ -54,7 +54,7 @@ public sealed class Cdp1802MockTests
     [Fact]
     public void Unsupported_opcode_fetches_then_reports_trap()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x68);
         var cpu = new Cpu(memory);
 
@@ -72,7 +72,7 @@ public sealed class Cdp1802MockTests
     [Fact]
     public void Reset_prepares_init_and_keeps_non_reset_fields()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         var cpu = new Cpu(memory);
         cpu.State.D = 0x5A;
         cpu.State.DF = true;
@@ -93,7 +93,7 @@ public sealed class Cdp1802MockTests
     [Fact]
     public void Snapshot_restore_resumes_the_same_cycle_trace()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0xF8);
         memory.Write(1, 0x42);
         memory.Write(2, 0x51);
@@ -122,7 +122,7 @@ public sealed class Cdp1802MockTests
     [Fact]
     public void Restore_rejects_an_incompatible_registry_signature()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         var snapshot = new Cpu(memory).Snapshot();
         var custom = OpcodeRegistryBuilder.Empty()
             .Register(0xF8, LdiHandler.Handle)
@@ -136,7 +136,7 @@ public sealed class Cdp1802MockTests
     [Fact]
     public void Restore_rejects_registries_with_different_register_bindings()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         var targetOne = OpcodeRegistryBuilder.Empty()
             .RegisterGroup(0x5, _ => StrHandler.ForRegister(1))
             .Finish();
@@ -152,7 +152,7 @@ public sealed class Cdp1802MockTests
     [Fact]
     public void Restore_rejects_invalid_register_selectors()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         var cpu = new Cpu(memory);
         var valid = cpu.Snapshot();
         var invalid = new CpuSnapshot(
@@ -201,7 +201,7 @@ public sealed class Cdp1802MockTests
     [Fact]
     public void Restore_rejects_incompatible_profile()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         var snapshot = new Cpu(memory, profile: Cdp1802Profile.MameCompatibility).Snapshot();
 
         var hardware = new Cpu(memory);

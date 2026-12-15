@@ -1,4 +1,4 @@
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>Validates the metadata and trace contract of a golden-trace fixture.</summary>
 internal static class GoldenTraceFixtureValidator

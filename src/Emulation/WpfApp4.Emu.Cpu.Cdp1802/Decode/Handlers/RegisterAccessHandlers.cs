@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802.Handlers;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Handlers;
 
 /// <summary>Shared register-byte helpers for GLO/GHI/PLO/PHI handlers.</summary>
 internal static class RegisterAccessHandlers

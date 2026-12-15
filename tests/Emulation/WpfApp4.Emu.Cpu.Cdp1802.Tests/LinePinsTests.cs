@@ -1,8 +1,7 @@
-using Embersail.Cdp1802;
-using Embersail.Core;
-using Embersail.Core.Memory;
+using WpfApp4.Emu.Cpu.Cdp1802;
+using WpfApp4.Emu.Runtime.Memory;
 
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>Line pin conventions and external flag branches.</summary>
 public sealed class LinePinsTests
@@ -33,7 +32,7 @@ public sealed class LinePinsTests
     [InlineData((byte)0x3C, false, 0x0210)]
     public void B1_and_bn1_use_the_asserted_convention(byte opcode, bool asserted, ushort expected)
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0x0200, opcode);
         memory.Write(0x0201, 0x10);
         var pins = new LinePins { Ef1 = asserted };
@@ -51,7 +50,7 @@ public sealed class LinePinsTests
     [Fact]
     public void Q_output_callback_can_change_pins_for_the_next_step()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x7B);
         memory.Write(1, 0x00);
         var pins = new LinePins();

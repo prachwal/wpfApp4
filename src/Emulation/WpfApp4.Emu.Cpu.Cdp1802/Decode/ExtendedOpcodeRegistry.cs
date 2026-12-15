@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Frozen table of handlers for the opcodes that follow the extension prefix.</summary>
 public sealed class ExtendedOpcodeRegistry

@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802.Handlers;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Handlers;
 
 /// <summary>Implements the LDA family: loads M(R[N]) into D and increments R[N].</summary>
 public static class LdaHandler

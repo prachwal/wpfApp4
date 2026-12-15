@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Value returned by one machine-cycle step.</summary>
 public readonly record struct StepResult

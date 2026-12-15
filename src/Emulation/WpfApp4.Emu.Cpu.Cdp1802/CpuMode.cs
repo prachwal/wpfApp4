@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Hardware mode selected by the CLEAR and WAIT pin levels.</summary>
 public enum CpuMode : byte

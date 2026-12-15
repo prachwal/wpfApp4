@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802.Handlers;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Handlers;
 
 /// <summary>Arithmetic handlers: ADD/ADCI/ADI, SD/SDB/SDI, SM/SMB/SMI.</summary>
 public static class ArithmeticHandlers

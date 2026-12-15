@@ -1,4 +1,4 @@
-namespace Embersail.Core;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Electrical/control input and request levels sampled by a processor.</summary>
 public sealed class LinePins

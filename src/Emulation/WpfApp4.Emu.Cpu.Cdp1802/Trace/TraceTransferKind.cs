@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802.Trace;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Trace;
 
 /// <summary>Direction of a bus transfer recorded in a cycle trace.</summary>
 public enum TraceTransferKind

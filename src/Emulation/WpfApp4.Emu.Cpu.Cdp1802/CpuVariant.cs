@@ -1,6 +1,5 @@
-using Embersail.Core;
 
-namespace Embersail.Cdp1802;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Hardware description and memory configuration of one exact CPU model.</summary>
 /// <remarks>Static instances are templates; use <c>WithMemory</c> or a <see cref="CpuBuilder"/> preset to configure memory.</remarks>

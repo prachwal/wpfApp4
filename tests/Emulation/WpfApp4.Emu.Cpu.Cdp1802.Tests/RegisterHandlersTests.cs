@@ -1,7 +1,7 @@
-using Embersail.Cdp1802;
-using Embersail.Core.Memory;
+using WpfApp4.Emu.Cpu.Cdp1802;
+using WpfApp4.Emu.Runtime.Memory;
 
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>Register-transfer handler tests (LDN/LDA/STR, LDX/LDXA/STXD, IRX, GLO/GHI/PLO/PHI).</summary>
 public sealed class RegisterHandlersTests
@@ -50,7 +50,7 @@ public sealed class RegisterHandlersTests
     [Fact]
     public void Str_stores_without_incrementing()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x51);
         memory.Write(1, 0x00);
         var state = new CpuState();
@@ -126,7 +126,7 @@ public sealed class RegisterHandlersTests
         ushort memoryAddress = 0x0200,
         byte operand = 0x5A)
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, opcode);
         memory.Write(1, 0x00);
         memory.Write(memoryAddress, operand);

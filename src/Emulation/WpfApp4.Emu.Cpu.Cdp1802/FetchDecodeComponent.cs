@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Fetches opcodes in S0 and invokes exactly one handler in S1.</summary>
 public sealed class FetchDecodeComponent : ICpuComponent

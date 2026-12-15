@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>States of the processor's machine-cycle sequencer.</summary>
 public enum MachineCycle : byte

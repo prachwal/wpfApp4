@@ -1,6 +1,5 @@
-using Embersail.Core;
 
-namespace Embersail.Cdp1802;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Timing and identification profile of a CDP1802 configuration.</summary>
 public sealed class Cdp1802Profile

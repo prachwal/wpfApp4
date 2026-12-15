@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802.Trace;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Trace;
 
 /// <summary>Immutable record of one committed machine cycle.</summary>
 public sealed class TraceEntry

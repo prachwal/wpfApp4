@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Memory and register transfer services used by opcode handlers.</summary>
 public sealed class MemoryAccessComponent : ICpuComponent

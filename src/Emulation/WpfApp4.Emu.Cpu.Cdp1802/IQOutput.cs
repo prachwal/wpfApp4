@@ -1,4 +1,4 @@
-namespace Embersail.Core;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Sink that receives Q output changes from a processor.</summary>
 public interface IQOutput

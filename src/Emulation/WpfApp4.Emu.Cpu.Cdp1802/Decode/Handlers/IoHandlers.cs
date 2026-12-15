@@ -1,4 +1,4 @@
-namespace Embersail.Cdp1802.Handlers;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Handlers;
 
 /// <summary>I/O handlers: INP 1-7, OUT 1-7, REQ and SEQ.</summary>
 public static class IoHandlers

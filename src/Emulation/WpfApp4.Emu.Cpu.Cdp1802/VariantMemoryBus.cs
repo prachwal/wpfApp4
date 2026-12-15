@@ -1,12 +1,12 @@
 using System.Security.Cryptography;
-using Embersail.Core;
+using WpfApp4.Emu.Abstractions;
 
-namespace Embersail.Cdp1802;
+namespace WpfApp4.Emu.Cpu.Cdp1802;
 
 /// <summary>Internal ROM/RAM overlay used by the 1804AC, 1805AC and 1806AC variants.</summary>
-public sealed class VariantMemoryBus : IMemoryBus
+public sealed class VariantMemoryBus : IBus
 {
-    private readonly IMemoryBus external;
+    private readonly IBus external;
     private readonly CpuState state;
     private readonly LinePins pins;
     private readonly byte[] ram;
@@ -18,7 +18,7 @@ public sealed class VariantMemoryBus : IMemoryBus
     /// <param name="variant">The configured variant.</param>
     /// <param name="state">The processor state that selects the hardware mode.</param>
     /// <param name="pins">The external pin levels, including ME.</param>
-    public VariantMemoryBus(IMemoryBus external, CpuVariant variant, CpuState state, LinePins pins)
+    public VariantMemoryBus(IBus external, CpuVariant variant, CpuState state, LinePins pins)
     {
         this.external = external ?? throw new ArgumentNullException(nameof(external));
         Variant = variant ?? throw new ArgumentNullException(nameof(variant));
@@ -46,36 +46,38 @@ public sealed class VariantMemoryBus : IMemoryBus
     public string RomFingerprint => romFingerprint;
 
     /// <inheritdoc />
-    public byte Read(ushort address)
+    public byte Read(uint address)
     {
-        if (IsRam(address))
+        var cpuAddress = unchecked((ushort)address);
+        if (IsRam(cpuAddress))
         {
-            return ram[address - Variant.RamStart];
+            return ram[cpuAddress - Variant.RamStart];
         }
 
-        if (IsRom(address))
+        if (IsRom(cpuAddress))
         {
-            return rom[address - Variant.RomStart];
+            return rom[cpuAddress - Variant.RomStart];
         }
 
-        return external.Read(address);
+        return external.Read(cpuAddress);
     }
 
     /// <inheritdoc />
-    public void Write(ushort address, byte value)
+    public void Write(uint address, byte value)
     {
-        if (IsRam(address))
+        var cpuAddress = unchecked((ushort)address);
+        if (IsRam(cpuAddress))
         {
-            ram[address - Variant.RamStart] = value;
+            ram[cpuAddress - Variant.RamStart] = value;
             return;
         }
 
-        if (IsRom(address))
+        if (IsRom(cpuAddress))
         {
             return;
         }
 
-        external.Write(address, value);
+        external.Write(cpuAddress, value);
     }
 
     /// <summary>Replaces the internal RAM contents during restore.</summary>

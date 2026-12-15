@@ -1,8 +1,8 @@
-using Embersail.Cdp1802;
-using Embersail.Core;
-using Embersail.Core.Memory;
+using WpfApp4.Emu.Cpu.Cdp1802;
+using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Runtime.Memory;
 
-namespace Embersail.Tests;
+namespace WpfApp4.Emu.Cpu.Cdp1802.Tests;
 
 /// <summary>Model-specific memory, timer and interrupt behaviour of the AC variants.</summary>
 public sealed class CpuVariantTests
@@ -42,7 +42,7 @@ public sealed class CpuVariantTests
     [Fact]
     public void Direct_construction_rejects_an_incomplete_1804Ac_rom()
     {
-        Assert.Throws<ArgumentException>(() => new Cpu(new SimpleMemoryBus(), variant: CpuVariant.Cdp1804Ac));
+        Assert.Throws<ArgumentException>(() => new Cpu(new MemoryMapBuilder().Ram(0, 0x10000).Build(), variant: CpuVariant.Cdp1804Ac));
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public sealed class CpuVariantTests
         rom[1] = 0x42;
         rom[2] = 0x51;
         rom[3] = 0x00;
-        var external = new SimpleMemoryBus();
+        var external = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         var pins = new LinePins { ClearHigh = false, WaitHigh = false };
         var cpu = CpuBuilder.Cdp1804Ac()
             .WithBus(external)
@@ -90,7 +90,7 @@ public sealed class CpuVariantTests
     {
         var rom = new byte[2048];
         rom[0] = 0x68;
-        var external = new SimpleMemoryBus();
+        var external = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         external.Write(0, 0xF8);
         external.Write(1, 0x5A);
         external.Write(2, 0x51);
@@ -116,7 +116,7 @@ public sealed class CpuVariantTests
     [Fact]
     public void Cdp1805Ac_uses_me_to_select_its_ram()
     {
-        var external = new SimpleMemoryBus();
+        var external = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         external.Write(0, 0xF8);
         external.Write(1, 0x33);
         external.Write(2, 0x51);
@@ -134,7 +134,7 @@ public sealed class CpuVariantTests
     [Fact]
     public void Cdp1805Ac_exposes_external_memory_when_me_is_inactive()
     {
-        var external = new SimpleMemoryBus();
+        var external = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         external.Write(0, 0xF8);
         external.Write(1, 0x44);
         external.Write(2, 0x51);
@@ -152,7 +152,7 @@ public sealed class CpuVariantTests
     [Fact]
     public void Cdp1806Ac_has_no_internal_memory()
     {
-        var external = new SimpleMemoryBus();
+        var external = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         external.Write(0, 0xF8);
         external.Write(1, 0x55);
         external.Write(2, 0x51);
@@ -178,7 +178,7 @@ public sealed class CpuVariantTests
         rom[0] = 0xF8;
         rom[1] = 0x77;
         rom[2] = 0x00;
-        var external = new SimpleMemoryBus();
+        var external = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         external.Write(0, 0x00);
         var pins = new LinePins { ClearHigh = false, WaitHigh = false };
         var cpu = CpuBuilder.Cdp1804Ac()
@@ -201,10 +201,10 @@ public sealed class CpuVariantTests
     public void Variant_presets_require_io_and_dma()
     {
         var missingServices = CpuBuilder.Cdp1805Ac()
-            .WithBus(new SimpleMemoryBus())
+            .WithBus(new MemoryMapBuilder().Ram(0, 0x10000).Build())
             .WithInternalRam(0x0200);
         var missingDma = CpuBuilder.Cdp1806Ac()
-            .WithBus(new SimpleMemoryBus())
+            .WithBus(new MemoryMapBuilder().Ram(0, 0x10000).Build())
             .WithIo(new StubIoBus());
 
         Assert.Throws<InvalidOperationException>(() => missingServices.Build());
@@ -215,12 +215,12 @@ public sealed class CpuVariantTests
     public void Preset_validation_requires_rom_and_ram_start_for_1804Ac()
     {
         var missingRom = CpuBuilder.Cdp1804Ac()
-            .WithBus(new SimpleMemoryBus())
+            .WithBus(new MemoryMapBuilder().Ram(0, 0x10000).Build())
             .WithIo(new StubIoBus())
             .WithDma(new StubDmaBus())
             .WithInternalRam(0x0200);
         var missingRam = CpuBuilder.Cdp1804Ac()
-            .WithBus(new SimpleMemoryBus())
+            .WithBus(new MemoryMapBuilder().Ram(0, 0x10000).Build())
             .WithIo(new StubIoBus())
             .WithDma(new StubDmaBus())
             .WithInternalRom(new byte[2048]);
@@ -233,12 +233,12 @@ public sealed class CpuVariantTests
     public void Preset_validation_rejects_a_rom_on_a_model_without_rom()
     {
         var withRom = CpuBuilder.Cdp1806Ac()
-            .WithBus(new SimpleMemoryBus())
+            .WithBus(new MemoryMapBuilder().Ram(0, 0x10000).Build())
             .WithIo(new StubIoBus())
             .WithDma(new StubDmaBus())
             .WithInternalRom(new byte[2048]);
         var withRam = CpuBuilder.Cdp1806Ac()
-            .WithBus(new SimpleMemoryBus())
+            .WithBus(new MemoryMapBuilder().Ram(0, 0x10000).Build())
             .WithIo(new StubIoBus())
             .WithDma(new StubDmaBus())
             .WithInternalRam(0x0200);
@@ -250,7 +250,7 @@ public sealed class CpuVariantTests
     [Fact]
     public void Internal_ram_read_covers_the_first_and_last_byte()
     {
-        var external = new SimpleMemoryBus();
+        var external = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         external.Write(0, 0x41);
         external.Write(1, 0x00);
         var cpu = Build1805(external, new LinePins(), ramStart: 0x0200);
@@ -281,7 +281,7 @@ public sealed class CpuVariantTests
         rom[0x0100] = 0x77;
         var pins = new LinePins { ClearHigh = false, WaitHigh = false, MemoryEnable = false };
         var cpu = CpuBuilder.Cdp1804Ac()
-            .WithBus(new SimpleMemoryBus())
+            .WithBus(new MemoryMapBuilder().Ram(0, 0x10000).Build())
             .WithIo(new StubIoBus())
             .WithDma(new StubDmaBus())
             .WithInternalRom(rom)
@@ -342,19 +342,19 @@ public sealed class CpuVariantTests
     public void Internal_rom_and_ram_validation_rejects_wrong_sizes_and_alignment()
     {
         var wrongSize = CpuBuilder.Cdp1804Ac()
-            .WithBus(new SimpleMemoryBus())
+            .WithBus(new MemoryMapBuilder().Ram(0, 0x10000).Build())
             .WithIo(new StubIoBus())
             .WithDma(new StubDmaBus())
             .WithInternalRom(new byte[1024])
             .WithInternalRam(0x0200);
         var wrongRomStart = CpuBuilder.Cdp1804Ac()
-            .WithBus(new SimpleMemoryBus())
+            .WithBus(new MemoryMapBuilder().Ram(0, 0x10000).Build())
             .WithIo(new StubIoBus())
             .WithDma(new StubDmaBus())
             .WithInternalRom(new byte[2048], 0x0400)
             .WithInternalRam(0x0200);
         var wrongRamStart = CpuBuilder.Cdp1805Ac()
-            .WithBus(new SimpleMemoryBus())
+            .WithBus(new MemoryMapBuilder().Ram(0, 0x10000).Build())
             .WithIo(new StubIoBus())
             .WithDma(new StubDmaBus())
             .WithInternalRam(0x023F);
@@ -459,7 +459,7 @@ public sealed class CpuVariantTests
     [Fact]
     public void Pulse_width_is_frozen_in_idle_but_a_gate_edge_still_stops_it()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x00);
         var pins = new LinePins { Ef1 = false };
         var cpu = Build1805(memory, pins);
@@ -551,7 +551,7 @@ public sealed class CpuVariantTests
     [Fact]
     public void Timer_is_frozen_in_idle_but_event_mode_still_counts()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         memory.Write(0, 0x00);
         var pins = new LinePins { Ef1 = true };
         var cpu = Build1805(memory, pins);
@@ -635,9 +635,9 @@ public sealed class CpuVariantTests
         Assert.Equal(MachineCycle.S0, cpu.State.Cycle);
     }
 
-    private static SimpleMemoryBus NopMemory()
+    private static CompiledMemoryMap NopMemory()
     {
-        var memory = new SimpleMemoryBus();
+        var memory = new MemoryMapBuilder().Ram(0, 0x10000).Build();
         for (var address = 0; address < 256; address++)
         {
             memory.Write((ushort)address, 0xC4);
@@ -647,7 +647,7 @@ public sealed class CpuVariantTests
     }
 
     private static Cpu Build1805(
-        SimpleMemoryBus memory,
+        CompiledMemoryMap memory,
         LinePins pins,
         ushort ramStart = 0x0200,
         IQOutput? qOutput = null)
@@ -679,11 +679,11 @@ public sealed class CpuVariantTests
         }
     }
 
-    private sealed class StubIoBus : IIoBus
+    private sealed class StubIoBus : IPortBus
     {
-        public byte ReadPort(byte port) => 0;
+        public byte In(ushort port) => 0;
 
-        public void WritePort(byte port, byte value)
+        public void Out(ushort port, byte value)
         {
         }
     }
