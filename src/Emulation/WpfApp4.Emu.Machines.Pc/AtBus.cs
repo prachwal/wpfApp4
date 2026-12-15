@@ -45,6 +45,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
     private readonly bool _systemControlPortAPresent;
     private readonly Cpu80386Model? _snapshotCpuModel;
     private readonly IReadOnlyList<PortRange>? _adLibPorts; // Ports of these build a new list on every call; asked once, here
+    private readonly SoundBlasterConfig? _soundBlasterConfiguration;
     private readonly IReadOnlyList<PortRange>? _com1Ports;
     private readonly IReadOnlyList<PortRange>? _com2Ports;
     private readonly IReadOnlyList<PortRange>? _lpt1Ports;
@@ -117,6 +118,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         if (soundBlaster)
         {
             var sb = soundBlasterJumpers ?? new SoundBlasterConfig();
+            _soundBlasterConfiguration = sb;
             var sbIrq = sb.Irq == 2 ? 9 : sb.Irq; // the AT redirects the XT's IRQ 2 pin to IRQ 9
             SoundBlaster = new SoundBlaster(sb.BasePort, PcMachine.ClockHz, new AtSoundBlasterDma(this, sb.Dma),
                 () => InterruptController.RequestIrq(sbIrq));
@@ -251,7 +253,9 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
 
     public bool SaveStateSupported => (Is5170Snapshot || Is386Snapshot) && _bios is { Length: 0x10000 }
         && !_mdaAdapterPresent && !_herculesAdapterPresent
-        && AdLib is null && SoundBlaster is null
+        && (SoundBlaster is not null
+            ? SoundBlaster.CanCaptureState
+            : AdLib is null || AdLib.GetType() == typeof(AdLibOpl2))
         && Com1 is null && Com2 is null && SerialMouse is null && Lpt1 is null
         && VirtMouse is null && (CdController is null || (Is386Snapshot && CdController.CanCaptureState))
         && Ne2000 is null && !KeyboardController.MouseAttached;
@@ -268,7 +272,8 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             KeyboardController.CaptureState(), KeyboardInput.CaptureState(), Cmos.CaptureState(), HardDiskController.CaptureState(), Pit.CaptureState(),
             Ppi.CaptureState(), CgaCrtc.CaptureState(), MdaCrtc.CaptureState(), Fdc.CaptureState(), Post.CaptureState(),
             (Ega as VgaAdapter)?.CaptureState(), (_fpu as Fpu80287)?.Capture80287Snapshot(),
-            _snapshotCpuModel, (_fpu as Fpu80387)?.Capture80387Snapshot(), CdController?.CaptureState(), CaptureExtendedRam());
+            _snapshotCpuModel, (_fpu as Fpu80387)?.Capture80387Snapshot(), CdController?.CaptureState(), CaptureExtendedRam(),
+            SoundBlaster is null ? AdLib?.CaptureState() : null, SoundBlaster?.CaptureState(), _soundBlasterConfiguration);
     }
 
     private AtBusRamPage[]? CaptureExtendedRam()
@@ -333,6 +338,8 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         if (state.Fpu is not null) ((Fpu80287)_fpu!).Restore80287Snapshot(state.Fpu);
         if (state.Fpu387 is not null) ((Fpu80387)_fpu!).Restore80387Snapshot(state.Fpu387);
         if (state.Cd is not null) CdController!.RestoreState(state.Cd);
+        if (state.AdLib is not null) AdLib!.RestoreState(state.AdLib);
+        if (state.SoundBlaster is not null) SoundBlaster!.RestoreState(state.SoundBlaster);
         Dma.RestoreState(state.Dma);
         InterruptController.RestoreState(state.Pic);
     }
@@ -352,6 +359,13 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             || state.Pit is null || state.Ppi is null || state.CgaCrtc is null || state.MdaCrtc is null || state.Fdc is null || state.Post is null)
             throw new InvalidDataException("AT save state does not match the machine configuration.");
         ValidateExtendedRam(state.ExtendedRamPages);
+        if ((SoundBlaster is null && AdLib is not null) != (state.AdLib is not null)
+            || (SoundBlaster is not null) != (state.SoundBlaster is not null)
+            || state.SoundBlasterConfiguration != _soundBlasterConfiguration)
+            throw new InvalidDataException("AT save state does not match the audio configuration.");
+        if (state.AdLib is not null) AdLibOpl2.ValidateState(state.AdLib, PcMachine.ClockHz);
+        if (state.SoundBlaster is not null)
+            SoundBlaster.ValidateState(state.SoundBlaster, _soundBlasterConfiguration!.BasePort, PcMachine.ClockHz);
         if (state.CpuModel != _snapshotCpuModel || (_fpu is Fpu80287) != (state.Fpu is not null)
             || (_fpu is Fpu80387) != (state.Fpu387 is not null))
             throw new InvalidDataException("AT save state does not match the coprocessor configuration.");

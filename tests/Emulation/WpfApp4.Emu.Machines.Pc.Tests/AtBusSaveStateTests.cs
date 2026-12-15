@@ -46,7 +46,7 @@ public sealed class AtBusSaveStateTests
         var differentBios = () => state.RestoreTo(Build(otherBios));
         differentBios.Should().Throw<InvalidDataException>();
 
-        var optional = new AtBus(profile: Profile, bios: PcAtMachine.CreateTestBios(), adLib: true);
+        var optional = new AtBus(profile: Profile, bios: PcAtMachine.CreateTestBios(), com1: true);
         optional.SaveStateSupported.Should().BeFalse();
         var capture = () => optional.CaptureState();
         capture.Should().Throw<NotSupportedException>();

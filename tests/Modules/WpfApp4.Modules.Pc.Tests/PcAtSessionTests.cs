@@ -263,9 +263,34 @@ public sealed class PcAtSessionTests : IDisposable
     [Fact]
     public void AtBus_WithAnOptionalCard_RefusesSaveState()
     {
-        AtBus bus = new(profile: "pc5170-ega", bios: new byte[0x10000], adLib: true);
+        AtBus bus = new(profile: "pc5170-ega", bios: new byte[0x10000], com1: true);
         Assert.False(bus.SaveStateSupported);
         Assert.Throws<NotSupportedException>(() => bus.CaptureState());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SaveState_RestoresAudioCardRegisters(bool soundBlaster)
+    {
+        PcEmulatorSession session = AtSession([
+            0xBA, 0x88, 0x03, 0xB0, 0x02, 0xEE, 0x42, 0xB0, 0xFF, 0xEE,
+            0x4A, 0xB0, 0x04, 0xEE, 0x42, 0xB0, 0x01, 0xEE, 0xEB, 0xFE
+        ]);
+        Assert.True(soundBlaster ? session.SetSoundBlaster(true) : session.SetAdLib(true));
+        session.PowerCycle();
+        for (int i = 0; i < 8; i++) session.StepInstruction();
+        byte[] bytes = session.SaveState();
+        PcSaveState saved = PcSaveState.Deserialize(bytes);
+        Assert.Equal(PcSaveState.AtVersion, saved.Version);
+        Assert.Equal(soundBlaster, saved.AtBus!.SoundBlaster is not null);
+        Assert.Equal(!soundBlaster, saved.AtBus.AdLib is not null);
+        for (int i = 0; i < 5; i++) session.StepInstruction();
+        session.LoadState(bytes);
+        PcSaveState restored = PcSaveState.Deserialize(session.SaveState());
+        Assert.Equal(saved.TotalCycles, restored.TotalCycles);
+        Assert.Equal(saved.AtBus.AdLib?.Registers ?? saved.AtBus.SoundBlaster!.Opl2.Registers,
+            restored.AtBus!.AdLib?.Registers ?? restored.AtBus.SoundBlaster!.Opl2.Registers);
     }
 
     [Fact]

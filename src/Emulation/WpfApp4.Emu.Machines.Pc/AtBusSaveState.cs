@@ -5,6 +5,7 @@ using WpfApp4.Emu.Cpu.I80386;
 using WpfApp4.Emu.Devices.Crtc;
 using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Devices.Pc;
+using WpfApp4.Emu.Music.AdLib;
 
 namespace WpfApp4.Emu.Machines.Pc;
 
@@ -24,4 +25,7 @@ public sealed record AtBusSaveState(string ProfileKey, int RamBytes, long CpuClo
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Cpu80386Model? CpuModel = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Fpu80387Snapshot? Fpu387 = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AtapiCdControllerState? Cd = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AtBusRamPage[]? ExtendedRamPages = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AtBusRamPage[]? ExtendedRamPages = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AdLibOpl2State? AdLib = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SoundBlasterState? SoundBlaster = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SoundBlasterConfig? SoundBlasterConfiguration = null);
