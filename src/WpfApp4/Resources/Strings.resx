@@ -1643,6 +1643,8 @@
   <data name="Kaypro_DiskTitleFormat" xml:space="preserve">
     <value>Kaypro CP/M Disk {0}</value>
   </data>
+  <data name="Kaypro_FloppyA" xml:space="preserve"><value>Kaypro CP/M Disk A:</value></data>
+  <data name="Kaypro_FloppyB" xml:space="preserve"><value>Kaypro CP/M Disk B:</value></data>
   <data name="Kaypro_ScreenshotTitle" xml:space="preserve">
     <value>Save Screenshot</value>
   </data>
@@ -3380,6 +3382,8 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="Amiga_MediaHeader" xml:space="preserve"><value>Floppy disks</value></data>
   <data name="Amiga_NoDisk" xml:space="preserve"><value>No disk inserted</value></data>
   <data name="Amiga_DriveLabel" xml:space="preserve"><value>DF{0}: {1}</value></data>
+  <data name="Amiga_Df0Title" xml:space="preserve"><value>Floppy DF0:</value></data>
+  <data name="Amiga_Df1Title" xml:space="preserve"><value>Floppy DF1:</value></data>
   <data name="Amiga_Unsaved" xml:space="preserve"><value> (unsaved)</value></data>
   <data name="Amiga_InsertDisk" xml:space="preserve"><value>Insert disk…</value></data>
   <data name="Amiga_EjectDisk" xml:space="preserve"><value>Eject</value></data>
@@ -3454,4 +3458,7 @@ Frames sent: {4}, received: {5}</value></data>
   <data name="CpuWorkbench_Breakpoint" xml:space="preserve"><value>Breakpoint reached</value></data>
   <data name="CpuWorkbench_Halted" xml:space="preserve"><value>CPU halted</value></data>
   <data name="CpuWorkbench_Limit" xml:space="preserve"><value>Instruction limit reached</value></data>
+  <data name="CpuWorkbench_Subtitle" xml:space="preserve"><value>Standalone CPU &amp; memory sandbox</value></data>
+  <data name="CpuWorkbench_Profile" xml:space="preserve"><value>CPU</value></data>
+  <data name="CpuWorkbench_HexInput" xml:space="preserve"><value>Machine code (HEX)</value></data>
 </root>

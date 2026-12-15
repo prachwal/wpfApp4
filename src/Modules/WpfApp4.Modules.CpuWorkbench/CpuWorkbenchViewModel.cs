@@ -34,6 +34,7 @@ public sealed partial class CpuWorkbenchViewModel : ViewModelBase, ICpuWorkbench
             isRunning: () => _running, toggleRunPause: ToggleRun,
             canWriteMemory: () => true, writeMemory: _session.WriteMemory,
             canWriteRegisters: () => true, setRegister: _session.SetRegister, hasStepFrame: false);
+        Monitor.IsWideLayout = true;
         Monitor.Refresh();
     }
     partial void OnSelectedProfileChanged(string value)
