@@ -140,6 +140,63 @@ public sealed class Ne2000 : IPortMapped, IDisposable
 
     public Ne2000Stats Stats => new(_txPackets, _rxPackets, _txBytes, _rxBytes, _droppedRxPackets);
 
+    public bool CanCaptureState => Backend is NullNetworkBackend && Volatile.Read(ref _disposed) == 0;
+
+    public Ne2000State CaptureState()
+    {
+        if (!CanCaptureState) throw new NotSupportedException("Only a live net-none adapter can be saved.");
+        return new(BasePort, Irq, (byte[])_mac.Clone(), (byte[])_sram.Clone(), (byte[])_par.Clone(), (byte[])_mar.Clone(),
+            _cr, _pstart, _pstop, _bnry, _tpsr, _tbcr0, _tbcr1, _isr, _rsar, _rbcr, _rcr, _tcr, _dcr, _imr,
+            _tsr, _rsr, _curr, _next, _cntr2, _irqAsserted, Stats);
+    }
+
+    public static void ValidateState(Ne2000State state, ushort basePort, int irq, ReadOnlySpan<byte> macAddress)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.BasePort != basePort || state.Irq != irq || state.MacAddress is not { Length: 6 }
+            || !macAddress.SequenceEqual(state.MacAddress) || state.Sram is not { Length: SramSize }
+            || state.PhysicalAddress is not { Length: 6 } || state.MulticastAddress is not { Length: 8 }
+            || (state.InterruptMask & 0x80) != 0 || state.IrqAsserted != ((state.InterruptStatus & state.InterruptMask) != 0)
+            || state.Stats.TxPackets < 0 || state.Stats.RxPackets < 0 || state.Stats.TxBytes < 0
+            || state.Stats.RxBytes < 0 || state.Stats.DroppedRxPackets < 0)
+            throw new InvalidDataException("The NE2000 state has an incompatible configuration or invalid data.");
+    }
+
+    /// <summary>Restores the card without signaling IRQ callbacks. Restore the interrupt controller with the card.</summary>
+    public void RestoreState(Ne2000State state)
+    {
+        if (!CanCaptureState) throw new NotSupportedException("Only a live net-none adapter can be restored.");
+        ValidateState(state, BasePort, Irq, _mac);
+        state.Sram.CopyTo(_sram, 0);
+        state.PhysicalAddress.CopyTo(_par, 0);
+        state.MulticastAddress.CopyTo(_mar, 0);
+        _cr = state.Command;
+        _pstart = state.PageStart;
+        _pstop = state.PageStop;
+        _bnry = state.Boundary;
+        _tpsr = state.TransmitPage;
+        _tbcr0 = state.TransmitCountLow;
+        _tbcr1 = state.TransmitCountHigh;
+        _isr = state.InterruptStatus;
+        _rsar = state.RemoteAddress;
+        _rbcr = state.RemoteCount;
+        _rcr = state.ReceiveConfig;
+        _tcr = state.TransmitConfig;
+        _dcr = state.DataConfig;
+        _imr = state.InterruptMask;
+        _tsr = state.TransmitStatus;
+        _rsr = state.ReceiveStatus;
+        _curr = state.CurrentPage;
+        _next = state.NextPage;
+        _cntr2 = state.Counter2;
+        _irqAsserted = state.IrqAsserted;
+        _txPackets = state.Stats.TxPackets;
+        _rxPackets = state.Stats.RxPackets;
+        _txBytes = state.Stats.TxBytes;
+        _rxBytes = state.Stats.RxBytes;
+        _droppedRxPackets = state.Stats.DroppedRxPackets;
+    }
+
     public static bool TryParseMacAddress(string? text, out byte[] mac)
     {
         if (string.IsNullOrWhiteSpace(text))

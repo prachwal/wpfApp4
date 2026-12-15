@@ -173,7 +173,7 @@ public sealed class VirtualAbsoluteMouseTests
         var xtBus = Assert.IsType<PcBus>(withMouse.Machine.Bus);
         Assert.NotNull(xtBus.VirtMouse);
         Assert.Same(xtBus.VirtMouse, withMouse.Devices["virtmouse"]);
-        Assert.False(xtBus.SaveStateSupported);
+        Assert.True(xtBus.SaveStateSupported);
         Assert.Equal((byte)'W', xtBus.In(0x316));
         Assert.Equal((byte)'M', xtBus.In(0x317));
 

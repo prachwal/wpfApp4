@@ -21,6 +21,40 @@ public sealed class VirtualAbsoluteMouse(Action? requestIrq12 = null) : IPortMap
 
     public string Name => "Virtual absolute mouse";
 
+    public VirtualAbsoluteMouseState CaptureState()
+    {
+        lock (_gate)
+        {
+            return new(1, _x, _y, _latchedX, _latchedY, _buttons, _latchedButtons,
+                _enabled, _dirty, _pendingIrq, _hasPendingHostState);
+        }
+    }
+
+    public static void ValidateState(VirtualAbsoluteMouseState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.Version != 1 || (state.Buttons & 0xF8) != 0 || (state.LatchedButtons & 0xF8) != 0)
+            throw new InvalidDataException("Stan myszy absolutnej zawiera nieprawidłową wersję lub przyciski.");
+    }
+
+    public void RestoreState(VirtualAbsoluteMouseState state)
+    {
+        ValidateState(state);
+        lock (_gate)
+        {
+            _x = state.X;
+            _y = state.Y;
+            _latchedX = state.LatchedX;
+            _latchedY = state.LatchedY;
+            _buttons = state.Buttons;
+            _latchedButtons = state.LatchedButtons;
+            _enabled = state.Enabled;
+            _dirty = state.Dirty;
+            _pendingIrq = state.PendingIrq;
+            _hasPendingHostState = state.HasPendingHostState;
+        }
+    }
+
     public bool Enabled
     {
         get

@@ -46,4 +46,5 @@ public sealed record PcBusState(
     VgaAdapterState? Vga = null,
     PcLptPrinterState? LptPrinter = null,
     Fpu8087Snapshot? Fpu = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PcSerialBusState? Serial = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PcSerialBusState? Serial = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VirtualAbsoluteMouseState? VirtMouse = null);

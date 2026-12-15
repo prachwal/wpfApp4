@@ -260,8 +260,8 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             ? SoundBlaster.CanCaptureState
             : AdLib is null || AdLib.GetType() == typeof(AdLibOpl2))
         && _serialDevices.CanCaptureState && Lpt1 is null
-        && VirtMouse is null && (CdController is null || (Is386Snapshot && CdController.CanCaptureState))
-        && Ne2000 is null;
+        && (CdController is null || (Is386Snapshot && CdController.CanCaptureState))
+        && (Ne2000 is null || Ne2000.CanCaptureState);
 
     public AtBusSaveState CaptureState()
     {
@@ -276,7 +276,8 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             Ppi.CaptureState(), CgaCrtc.CaptureState(), MdaCrtc.CaptureState(), Fdc.CaptureState(), Post.CaptureState(),
             (Ega as VgaAdapter)?.CaptureState(), (_fpu as Fpu80287)?.Capture80287Snapshot(),
             _snapshotCpuModel, (_fpu as Fpu80387)?.Capture80387Snapshot(), CdController?.CaptureState(), CaptureExtendedRam(),
-            SoundBlaster is null ? AdLib?.CaptureState() : null, SoundBlaster?.CaptureState(), _soundBlasterConfiguration, _serialDevices.CaptureState());
+            SoundBlaster is null ? AdLib?.CaptureState() : null, SoundBlaster?.CaptureState(), _soundBlasterConfiguration, _serialDevices.CaptureState(),
+            Ne2000?.CaptureState(), VirtMouse?.CaptureState());
     }
 
     private AtBusRamPage[]? CaptureExtendedRam()
@@ -343,6 +344,8 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         if (state.Cd is not null) CdController!.RestoreState(state.Cd);
         if (state.AdLib is not null) AdLib!.RestoreState(state.AdLib);
         if (state.SoundBlaster is not null) SoundBlaster!.RestoreState(state.SoundBlaster);
+        if (state.Ne2000 is not null) Ne2000!.RestoreState(state.Ne2000);
+        if (state.VirtMouse is not null) VirtMouse!.RestoreState(state.VirtMouse);
         _serialDevices.RestoreState(state.Serial);
         Dma.RestoreState(state.Dma);
         InterruptController.RestoreState(state.Pic);
@@ -364,6 +367,11 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             throw new InvalidDataException("AT save state does not match the machine configuration.");
         ValidateExtendedRam(state.ExtendedRamPages);
         _serialDevices.ValidateState(state.Serial);
+        if ((Ne2000 is null) != (state.Ne2000 is null) || (VirtMouse is null) != (state.VirtMouse is null))
+            throw new InvalidDataException("AT save state does not match the network or virtual mouse configuration.");
+        if (state.Ne2000 is not null)
+            Ne2000.ValidateState(state.Ne2000, Ne2000!.BasePort, Ne2000.Irq, Ne2000.MacAddress);
+        if (state.VirtMouse is not null) VirtualAbsoluteMouse.ValidateState(state.VirtMouse);
         if ((SoundBlaster is null && AdLib is not null) != (state.AdLib is not null)
             || (SoundBlaster is not null) != (state.SoundBlaster is not null)
             || state.SoundBlasterConfiguration != _soundBlasterConfiguration)

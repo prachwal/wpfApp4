@@ -6,6 +6,7 @@ using WpfApp4.Emu.Devices.Crtc;
 using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Devices.Pc;
 using WpfApp4.Emu.Music.AdLib;
+using WpfApp4.Emu.Devices.Network;
 
 namespace WpfApp4.Emu.Machines.Pc;
 
@@ -29,4 +30,6 @@ public sealed record AtBusSaveState(string ProfileKey, int RamBytes, long CpuClo
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AdLibOpl2State? AdLib = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SoundBlasterState? SoundBlaster = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SoundBlasterConfig? SoundBlasterConfiguration = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PcSerialBusState? Serial = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PcSerialBusState? Serial = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Ne2000State? Ne2000 = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VirtualAbsoluteMouseState? VirtMouse = null);
