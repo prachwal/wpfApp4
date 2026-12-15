@@ -905,7 +905,6 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         bool is386;
         bool is486;
         bool supportsCpuid;
-        ushort startAddress = (ushort)address;
         bool is80286;
         lock (_sync)
         {
@@ -923,8 +922,11 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
                 return offset < (ulong)bytes.Length ? bytes[(int)offset] : (byte)0xFF;
             }, is486, supportsCpuid);
         }
-        return Pc8086Disassembler.Disassemble(startAddress, instructionCount,
-            location => bytes[unchecked((ushort)(location - startAddress))], is80286);
+        return Pc8086Disassembler.Disassemble(address, instructionCount, location =>
+        {
+            ulong offset = (ulong)location - address;
+            return offset < (ulong)bytes.Length ? bytes[(int)offset] : (byte)0xFF;
+        }, is80286);
     }
 
     public bool ToggleBreakpoint(uint address)

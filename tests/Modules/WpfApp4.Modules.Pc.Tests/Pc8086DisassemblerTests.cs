@@ -18,7 +18,7 @@ public sealed class Pc8086DisassemblerTests
             address => program[unchecked((ushort)(address - 0xFFFE))], is80286: false);
 
         Assert.Contains($"ES: {mnemonic} $FFFD", listing, StringComparison.Ordinal);
-        Assert.Contains("$0001:", listing, StringComparison.Ordinal);
+        Assert.Contains("$10001:", listing, StringComparison.Ordinal);
         Assert.Contains("HLT", listing, StringComparison.Ordinal);
     }
 

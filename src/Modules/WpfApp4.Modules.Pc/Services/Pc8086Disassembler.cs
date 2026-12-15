@@ -12,28 +12,29 @@ internal static class Pc8086Disassembler
     private static readonly string[] Shifts = ["ROL", "ROR", "RCL", "RCR", "SHL", "SHR", "SAL", "SAR"];
     private static readonly string[] EffectiveAddress = ["BX+SI", "BX+DI", "BP+SI", "BP+DI", "SI", "DI", "BP", "BX"];
 
-    public static string Disassemble(ushort startAddress, int instructionCount, Func<ushort, byte> readByte, bool is80286 = false)
+    public static string Disassemble(uint startAddress, int instructionCount, Func<uint, byte> readByte, bool is80286 = false)
     {
         ArgumentNullException.ThrowIfNull(readByte);
         ArgumentOutOfRangeException.ThrowIfNegative(instructionCount);
         StringBuilder listing = new();
-        ushort address = startAddress;
+        uint address = startAddress;
         for (int i = 0; i < Math.Min(instructionCount, 0x1000 / 15); i++)
         {
             DecodedInstruction instruction = Decode(address, readByte, is80286);
             string bytes = string.Join(' ', instruction.Bytes.Select(static value => value.ToString("X2", CultureInfo.InvariantCulture)));
             _ = listing.Append(CultureInfo.InvariantCulture, $"${address:X4}: {bytes,-20} {instruction.Text}").AppendLine();
-            address = unchecked((ushort)(address + instruction.Bytes.Count));
+            if (address > uint.MaxValue - (uint)instruction.Bytes.Count) break;
+            address += (uint)instruction.Bytes.Count;
         }
 
         return listing.ToString();
     }
 
-    private static DecodedInstruction Decode(ushort address, Func<ushort, byte> readByte, bool is80286)
+    private static DecodedInstruction Decode(uint address, Func<uint, byte> readByte, bool is80286)
     {
         List<byte> bytes = [];
-        byte Fetch() { byte value = readByte(unchecked((ushort)(address + bytes.Count))); bytes.Add(value); return value; }
-        byte Peek() => readByte(unchecked((ushort)(address + bytes.Count)));
+        byte Fetch() { byte value = readByte(unchecked(address + (uint)bytes.Count)); bytes.Add(value); return value; }
+        byte Peek() => readByte(unchecked(address + (uint)bytes.Count));
         byte opcode;
         List<string> prefixes = [];
         while (IsPrefix(Peek(), is80286) && bytes.Count < 8)
@@ -170,12 +171,12 @@ internal static class Pc8086Disassembler
         if (relative8)
         {
             sbyte branchDisplacement = unchecked((sbyte)Fetch());
-            operands = $"${unchecked((ushort)(address + bytes.Count + branchDisplacement)):X4}";
+            operands = $"${RelativeTarget(address, bytes.Count, branchDisplacement):X4}";
         }
         else if (relative16)
         {
             short branchDisplacement = unchecked((short)Fetch16());
-            operands = $"${unchecked((ushort)(address + bytes.Count + branchDisplacement)):X4}";
+            operands = $"${RelativeTarget(address, bytes.Count, branchDisplacement):X4}";
         }
         else if (immediate == 1)
         {
@@ -256,6 +257,11 @@ internal static class Pc8086Disassembler
     }
 
     private static bool IsPrefix(byte opcode, bool is80286) => opcode is 0xF0 or 0xF2 or 0xF3 or 0x26 or 0x2E or 0x36 or 0x3E || !is80286 && opcode == 0xF1;
+
+    // The physical address alone does not identify CS, so an IP wrap at the end of
+    // its segment cannot be determined. Apply the signed displacement linearly.
+    private static uint RelativeTarget(uint address, int length, int displacement) =>
+        unchecked(address + (uint)length + (uint)displacement);
 
     private static readonly string[] SegmentRegisters = ["ES", "CS", "SS", "DS", "??", "??", "??", "??"];
 
