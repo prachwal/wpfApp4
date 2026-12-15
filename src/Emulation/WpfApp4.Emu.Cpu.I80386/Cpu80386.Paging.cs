@@ -13,6 +13,30 @@ public sealed partial class Cpu80386
     private const byte TlbUserAccessible = 2;
     private const byte TlbDirty = 4;
 
+    /// <summary>Translates a debugger read without setting page flags or raising a guest fault.</summary>
+    public bool TryTranslateDebugLinearAddress(uint linearAddress, out uint physicalAddress)
+    {
+        physicalAddress = linearAddress;
+        if ((State.CR0 & 0x80000000u) == 0) return true;
+
+        uint page = linearAddress >> 12;
+        ref readonly var cached = ref _tlb[(int)(page & (TlbEntries - 1))];
+        bool user = IsUserPagingMode;
+        if (cached.Generation == _tlbGeneration && cached.LinearPage == page
+            && (!user || (cached.Flags & TlbUserAccessible) != 0))
+        {
+            physicalAddress = cached.PhysicalPage | (linearAddress & 0xFFFu);
+            return true;
+        }
+
+        uint directory = _physicalBus.ReadDword((State.CR3 & 0xFFFFF000u) + ((linearAddress >> 22) * 4u));
+        if ((directory & 1u) == 0) return false;
+        uint table = _physicalBus.ReadDword((directory & 0xFFFFF000u) + ((page & 0x3FFu) * 4u));
+        if ((table & 1u) == 0 || (user && (directory & table & 4u) == 0)) return false;
+        physicalAddress = (table & 0xFFFFF000u) | (linearAddress & 0xFFFu);
+        return true;
+    }
+
     private bool IsUserPagingMode
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

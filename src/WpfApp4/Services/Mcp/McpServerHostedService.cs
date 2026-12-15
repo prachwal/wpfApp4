@@ -585,8 +585,8 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     ["address"] = new JsonObject
                     {
                         ["anyOf"] = new JsonArray(
-                            new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 0xFF_FFFF },
-                            new JsonObject { ["type"] = "string", ["pattern"] = @"^\$[0-9A-Fa-f]{1,6}$" }),
+                            new JsonObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = uint.MaxValue },
+                            new JsonObject { ["type"] = "string", ["pattern"] = @"^\$[0-9A-Fa-f]{1,8}$" }),
                         ["description"] = "Address for debug_bp_toggle, debug_read_memory, and disassembly start. Use a decimal integer or hex string (e.g. '$FC0000'). The maximum depends on the machine."
                     },
                     ["length"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = MaxMemoryReadLength, ["default"] = 64, ["description"] = "Byte count for debug_read_memory (stops at the end of the machine's address space)." },
@@ -626,6 +626,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
                     ["buttons"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("up", "down", "left", "right", "fire") }, ["description"] = "set_joystick: held buttons, kept until the next call; [] releases." },
                     ["nesButtons"] = new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("A", "B", "Select", "Start", "Up", "Down", "Left", "Right") }, ["description"] = "nes_set_buttons: complete state of a NES pad; [] releases every button. Buttons stay held until the next call." },
                     ["nesPpuData"] = new JsonObject { ["type"] = "string", ["description"] = "Base64 byte array returned by nes_ppu_palette (32 bytes), nes_ppu_oam (256 bytes), nes_ppu_nametables (4096 bytes) or nes_ppu_patterns (8192 bytes)." },
+                    ["codeBitness"] = new JsonObject { ["type"] = "integer", ["enum"] = new JsonArray(16, 32), ["description"] = "PC disassembly instruction size for debug_inspect. Omit to use the current code segment when available." },
                     ["count"] = new JsonObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = 64, ["default"] = 10, ["description"] = "Number of disassembly lines for debug_* actions." }
                 },
                 ["required"] = new JsonArray("action")
@@ -987,7 +988,11 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             isDebuggerOpen = debugger?.IsDebuggerOpen ?? false,
             breakpoints = includeDebugDetails ? debugger!.GetBreakpoints() : null,
             registers,
-            disassembly = includeDebugDetails ? debugger!.DisassembleAt(disasmAddr, countArg) : null
+            disassembly = includeDebugDetails
+                ? GetOptionalInt(args, "codeBitness") is { } bitness
+                    ? debugger!.DisassembleAt(disasmAddr, countArg, bitness)
+                    : debugger!.DisassembleAt(disasmAddr, countArg)
+                : null
         };
     }
 
@@ -1113,7 +1118,7 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
 
         if (node is JsonValue value &&
             (value.TryGetValue<uint>(out uint address) ||
-                (value.TryGetValue<string>(out string? hex) && hex.Length is >= 2 and <= 7 && hex[0] == '$' &&
+                (value.TryGetValue<string>(out string? hex) && hex.Length is >= 2 and <= 9 && hex[0] == '$' &&
                     uint.TryParse(hex.AsSpan(1), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out address))) &&
             address <= maxAddress)
         {
@@ -1152,8 +1157,8 @@ public sealed partial class McpServerHostedService : IMcpServerService, IHostedS
             throw new ArgumentException($"Parameter 'length' must be between 1 and {MaxMemoryReadLength}.");
         }
 
-        uint available = debugger.MaximumDebugAddress - start + 1;
-        byte[] bytes = debugger.ReadMemory(start, (int)Math.Min((uint)length, available));
+        ulong available = (ulong)debugger.MaximumDebugAddress - start + 1;
+        byte[] bytes = debugger.ReadMemory(start, (int)Math.Min((ulong)length, available));
         return new { address = start, length = bytes.Length, hex = Convert.ToHexString(bytes) };
     }
 

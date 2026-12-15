@@ -16,6 +16,9 @@ public interface IMachineDebugSession
 
     string DisassembleAt(uint address, int instructionCount);
 
+    string DisassembleAt(uint address, int instructionCount, int codeBitness) =>
+        throw new NotSupportedException("This debug session does not support selecting code bitness.");
+
     /// <summary>Adds the breakpoint, or removes it when present. True when it was added.</summary>
     bool ToggleBreakpoint(uint address);
 

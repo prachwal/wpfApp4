@@ -3,10 +3,14 @@ using WpfApp4.Emu.Abstractions.Chips;
 using WpfApp4.Emu.Devices.Crtc;
 using WpfApp4.Emu.Devices.Fdc;
 using WpfApp4.Emu.Devices.Pc;
+using WpfApp4.Emu.Devices.Cassette;
 using WpfApp4.Emu.Cpu.I8086.Fpu;
 using WpfApp4.Emu.Music.AdLib;
 
 namespace WpfApp4.Emu.Machines.Pc;
+
+public sealed record PcFirmwareState(string BiosSha256, string? EgaSha256, string? XtIdeSha256,
+    uint XtIdeRomAddress, bool MdaAdapter, bool HerculesAdapter);
 
 /// <summary>
 /// Migawka całej magistrali IBM PC/XT: RAM, układy (PIC, PIT, PPI, DMA, FDC, POST), karta wideo i CRTC, rejestry trybu
@@ -48,4 +52,8 @@ public sealed record PcBusState(
     Fpu8087Snapshot? Fpu = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PcSerialBusState? Serial = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VirtualAbsoluteMouseState? VirtMouse = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Lpt1Irq = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Lpt1Irq = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CassetteDeckState? Cassette = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? AtCompatibleFdc = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PcFirmwareState? Firmware = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PcSpeakerSoundState? SpeakerSound = null);

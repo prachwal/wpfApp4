@@ -610,18 +610,48 @@ public sealed class McpServerTests
     [Theory]
     [InlineData("16515072")]
     [InlineData("\"$FC0000\"")]
+    [InlineData("4278190080")]
+    [InlineData("\"$FF000000\"")]
     public async Task EmulatorControl_DebugReadMemory_PassesHighAddressToDebugger(string address)
     {
-        FakeEmulator emulator = new() { MaximumDebugAddress = 0xFF_FFFF };
+        FakeEmulator emulator = new() { MaximumDebugAddress = uint.MaxValue };
         using McpServerHostedService server = CreateServer(emulator: emulator);
 
         (bool isError, JsonObject payload) = await CallToolAsync(server, "emulator_control",
             $$"""{"action":"debug_read_memory","address":{{address}},"length":4}""");
 
         Assert.False(isError);
-        Assert.Equal(0xFC_0000, payload["memory"]!["address"]!.GetValue<int>());
+        uint expected = address.Contains("FF000000", StringComparison.Ordinal) || address == "4278190080" ? 0xFF00_0000u : 0xFC_0000u;
+        Assert.Equal(expected, payload["memory"]!["address"]!.GetValue<uint>());
         Assert.Equal("00010203", payload["memory"]!["hex"]!.GetValue<string>());
-        Assert.Equal(0xFC_0000u, emulator.LastMemoryReadAddress);
+        Assert.Equal(expected, emulator.LastMemoryReadAddress);
+    }
+
+    [Fact]
+    public async Task EmulatorControl_DebugInspect_PassesCodeBitness()
+    {
+        using McpServerHostedService server = CreateServer(emulator: new FakeEmulator());
+        (bool isError, JsonObject payload) = await CallToolAsync(server, "emulator_control",
+            """{"action":"debug_inspect","address":"$FF000000","codeBitness":32}""");
+        Assert.True(isError); // The fake's address space ends at 65535.
+
+        (isError, payload) = await CallToolAsync(server, "emulator_control",
+            """{"action":"debug_inspect","address":123,"codeBitness":32}""");
+        Assert.False(isError);
+        Assert.Equal("123:32", payload["disassembly"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData(0u, 4)]
+    [InlineData(uint.MaxValue, 1)]
+    public async Task EmulatorControl_DebugReadMemory_HandlesFullUintAddressSpace(uint address, int length)
+    {
+        FakeEmulator emulator = new() { MaximumDebugAddress = uint.MaxValue };
+        using McpServerHostedService server = CreateServer(emulator: emulator);
+        (bool isError, JsonObject payload) = await CallToolAsync(server, "emulator_control",
+            System.Text.Json.JsonSerializer.Serialize(new { action = "debug_read_memory", address, length = 4 }));
+        Assert.False(isError);
+        Assert.Equal(length, payload["memory"]!["length"]!.GetValue<int>());
     }
 
     [Theory]
@@ -1422,6 +1452,8 @@ public sealed class McpServerTests
         }
         public string DisassembleAt(uint address, int instructionCount) =>
             string.Create(System.Globalization.CultureInfo.InvariantCulture, $"${address:X6}");
+        public string DisassembleAt(uint address, int instructionCount, int codeBitness) =>
+            string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{address}:{codeBitness}");
         public void StepInstruction() { }
         public bool ToggleBreakpoint(uint address) => true;
         public void ClearBreakpoints() { }

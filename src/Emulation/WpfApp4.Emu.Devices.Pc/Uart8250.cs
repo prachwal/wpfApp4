@@ -31,6 +31,7 @@ public sealed class Uart8250 : IPortMapped, ISerialMachinePort
     private byte _lsr; // error bits only; THRE, TEMT and data-ready are read from the registers
     private byte _modemLines, _modemDelta;
     private bool _dataReady, _thrFull, _transmitting, _receiving, _threPending, _lastInterrupt, _settingsDirty = true;
+    private bool _suppressShiftOutput, _suppressThrOutput;
     private long _transmitCycles, _receiveCycles;
     private byte _arriving;
     private SerialLineSettings? _chipSettings;
@@ -81,12 +82,8 @@ public sealed class Uart8250 : IPortMapped, ISerialMachinePort
     /// <summary>A character from the program, as the far end reads it.</summary>
     public event Action<SerialByte>? FarReceived;
 
-    /// <summary>Połączenia z hostem muszą zostać odłączone przed zapisem i odczytem.</summary>
-    public bool CanCaptureState => FarReceived is null && _deviceLines is null;
-
     public Uart8250State CaptureState()
     {
-        if (!CanCaptureState) throw new NotSupportedException("UART has an external serial connection.");
         return new(BasePort, _clockHz, FarSettings, HonorRts, WirePlug, _ier, _lcr, _mcr, _scratch, _rbr, _thr, _shift,
             _dll, _dlm, _lsr, _modemLines, _modemDelta, _dataReady, _thrFull, _transmitting, _receiving,
             _threPending, _lastInterrupt, _transmitCycles, _receiveCycles, _arriving, _transmitOwn, _receiveOwn, _incoming.ToArray());
@@ -95,9 +92,7 @@ public sealed class Uart8250 : IPortMapped, ISerialMachinePort
     public void ValidateState(Uart8250State state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        if (!CanCaptureState) throw new NotSupportedException("UART has an external serial connection.");
-        if (state.BasePort != BasePort || state.ClockHz != _clockHz || state.FarSettings != FarSettings
-            || state.HonorRts != HonorRts || state.WirePlug != WirePlug || state.Incoming is null
+        if (state.BasePort != BasePort || state.ClockHz != _clockHz || state.Incoming is null
             || state.Incoming.Length > ReceiveQueueCapacity || !ValidSettings(state.FarSettings)
             || !ValidSettings(state.TransmitOwn) || !ValidSettings(state.ReceiveOwn)
             || state.TransmitCycles < 0 || state.ReceiveCycles < 0
@@ -120,6 +115,11 @@ public sealed class Uart8250 : IPortMapped, ISerialMachinePort
         _threPending = state.ThrePending; _lastInterrupt = state.LastInterrupt;
         _transmitCycles = state.TransmitCycles; _receiveCycles = state.ReceiveCycles; _arriving = state.Arriving;
         _transmitOwn = state.TransmitOwn; _receiveOwn = state.ReceiveOwn;
+        FarSettings = state.FarSettings; HonorRts = state.HonorRts; WirePlug = state.WirePlug;
+        // A byte in either transmit register may already have reached the host since the save.
+        // Preserve the shift timing and loopback while preventing a second external delivery.
+        _suppressShiftOutput = state.Transmitting;
+        _suppressThrOutput = state.ThrFull;
         _incoming.Clear();
         foreach (byte value in state.Incoming) _incoming.Enqueue(value);
         _settingsDirty = true;
@@ -185,6 +185,7 @@ public sealed class Uart8250 : IPortMapped, ISerialMachinePort
                 if (Dlab) { _dll = value; _settingsDirty = true; return; }
                 _thr = value;
                 _thrFull = true;
+                _suppressThrOutput = false;
                 _threPending = false;
                 UpdateInterrupt();
                 break;
@@ -244,6 +245,7 @@ public sealed class Uart8250 : IPortMapped, ISerialMachinePort
         _lsr = 0;
         _modemLines = _modemDelta = 0;
         _dataReady = _thrFull = _transmitting = _receiving = _threPending = _lastInterrupt = false;
+        _suppressShiftOutput = _suppressThrOutput = false;
         _transmitCycles = _receiveCycles = 0;
         _settingsDirty = true;
         _deviceLines = null;
@@ -252,6 +254,8 @@ public sealed class Uart8250 : IPortMapped, ISerialMachinePort
     private void StartTransmit(SerialLineSettings own)
     {
         _shift = _thr;
+        _suppressShiftOutput = _suppressThrOutput;
+        _suppressThrOutput = false;
         _thrFull = false;
         _threPending = true; // the holding register is empty again as soon as the character moves to the shift register
         _transmitOwn = own;
@@ -277,7 +281,8 @@ public sealed class Uart8250 : IPortMapped, ISerialMachinePort
             return;
         }
 
-        FarReceived?.Invoke(SerialFrameCodec.Transfer(_shift, _transmitOwn, FarSettings));
+        if (!_suppressShiftOutput) FarReceived?.Invoke(SerialFrameCodec.Transfer(_shift, _transmitOwn, FarSettings));
+        _suppressShiftOutput = false;
         UpdateInterrupt();
     }
 

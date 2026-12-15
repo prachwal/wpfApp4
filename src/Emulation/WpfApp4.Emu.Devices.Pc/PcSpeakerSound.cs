@@ -3,6 +3,8 @@ using WpfApp4.Emu.Devices.Audio;
 
 namespace WpfApp4.Emu.Devices.Pc;
 
+public sealed record PcSpeakerSoundState(long ClockHz, long SampleNumerator, double Phase);
+
 /// <summary>
 /// Dźwięk głośniczka IBM PC dla hosta: fala prostokątna o częstotliwości z kanału 2 PIT (stan z <see cref="PcSpeaker.State"/>),
 /// próbkowana w taktach emulacji na 44 100 Hz. Cisza, gdy głośniczek jest wyłączony (bramka timera albo bit danych portu B).
@@ -77,5 +79,23 @@ public sealed class PcSpeakerSound(PcSpeaker speaker, long clockHz)
         _pcm.Clear();
         _sampleNumerator = 0;
         _phase = 0;
+    }
+
+    public PcSpeakerSoundState CaptureState() => new(_clockHz, _sampleNumerator, _phase);
+
+    public static void ValidateState(PcSpeakerSoundState state, long clockHz)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.ClockHz != clockHz || state.SampleNumerator < 0 || state.SampleNumerator >= clockHz
+            || !double.IsFinite(state.Phase) || state.Phase is < 0 or >= 1)
+            throw new InvalidDataException("Invalid PC speaker state.");
+    }
+
+    public void RestoreState(PcSpeakerSoundState state)
+    {
+        ValidateState(state, _clockHz);
+        _pcm.Clear();
+        _sampleNumerator = state.SampleNumerator;
+        _phase = state.Phase;
     }
 }

@@ -2,6 +2,7 @@ using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using WpfApp4.Emu.Abstractions;
+using WpfApp4.Emu.Abstractions.Configuration.Machines;
 using WpfApp4.Emu.Runtime;
 using WpfApp4.Emu.Runtime.Profiles;
 
@@ -15,6 +16,9 @@ public sealed record PcSaveState(int Version, string ProfileId, long TotalCycles
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PcBusState? Bus,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AtBusSaveState? AtBus = null)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public MachineConfiguration? Configuration { get; init; }
+
     /// <summary>Version 1 is the existing XT format.</summary>
     public const int CurrentVersion = 1;
     public const int AtVersion = 2;
@@ -47,6 +51,9 @@ public sealed record PcSaveState(int Version, string ProfileId, long TotalCycles
         if (state.Version is not (CurrentVersion or AtVersion or Pc386Version))
             throw new InvalidDataException($"Nieobsługiwana wersja stanu IBM PC {state.Version}.");
         if (string.IsNullOrWhiteSpace(state.ProfileId) || state.Cpu is null
+            || (state.Configuration is { } configuration && (configuration.Id != state.ProfileId
+                || string.IsNullOrWhiteSpace(configuration.BoardKey) || configuration.Components is null
+                || configuration.Components.Any(component => component is null || string.IsNullOrWhiteSpace(component.ComponentId))))
             || (state.Version == CurrentVersion && (state.Bus is null || state.AtBus is not null))
             || (state.Version == AtVersion && (state.Bus is not null || state.AtBus is null || state.AtBus.CpuModel is not null || state.AtBus.Fpu387 is not null || state.AtBus.Cd is not null || state.AtBus.ExtendedRamPages is not null))
             || (state.Version == Pc386Version && (state.Bus is not null || state.AtBus?.CpuModel is null || state.AtBus.Fpu is not null)))

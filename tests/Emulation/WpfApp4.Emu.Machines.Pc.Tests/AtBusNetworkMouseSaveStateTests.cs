@@ -49,8 +49,9 @@ public sealed class AtBusNetworkMouseSaveStateTests
         var noMouse = Build(new Ne2000Config(BasePort: 0x320), mouse: false);
         Assert.Throws<InvalidDataException>(() => noMouse.RestoreState(saved));
         var external = Build(new Ne2000Config(BasePort: 0x320, BackendKind: NetworkBackendFactory.NetHub));
-        Assert.False(external.SaveStateSupported);
-        Assert.Throws<NotSupportedException>(() => external.CaptureState());
+        Assert.True(external.SaveStateSupported);
+        var externalState = external.CaptureState();
+        external.RestoreState(externalState);
     }
 
     [Fact]

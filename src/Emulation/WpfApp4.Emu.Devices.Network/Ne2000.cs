@@ -140,11 +140,11 @@ public sealed class Ne2000 : IPortMapped, IDisposable
 
     public Ne2000Stats Stats => new(_txPackets, _rxPackets, _txBytes, _rxBytes, _droppedRxPackets);
 
-    public bool CanCaptureState => Backend is NullNetworkBackend && Volatile.Read(ref _disposed) == 0;
+    public bool CanCaptureState => Backend is NullNetworkBackend or ConsentGatedBackend && Volatile.Read(ref _disposed) == 0;
 
     public Ne2000State CaptureState()
     {
-        if (!CanCaptureState) throw new NotSupportedException("Only a live net-none adapter can be saved.");
+        if (!CanCaptureState) throw new NotSupportedException("This network backend cannot be disconnected safely.");
         return new(BasePort, Irq, (byte[])_mac.Clone(), (byte[])_sram.Clone(), (byte[])_par.Clone(), (byte[])_mar.Clone(),
             _cr, _pstart, _pstop, _bnry, _tpsr, _tbcr0, _tbcr1, _isr, _rsar, _rbcr, _rcr, _tcr, _dcr, _imr,
             _tsr, _rsr, _curr, _next, _cntr2, _irqAsserted, Stats);
@@ -165,8 +165,11 @@ public sealed class Ne2000 : IPortMapped, IDisposable
     /// <summary>Restores the card without signaling IRQ callbacks. Restore the interrupt controller with the card.</summary>
     public void RestoreState(Ne2000State state)
     {
-        if (!CanCaptureState) throw new NotSupportedException("Only a live net-none adapter can be restored.");
+        if (!CanCaptureState) throw new NotSupportedException("This network backend cannot be disconnected safely.");
         ValidateState(state, BasePort, Irq, _mac);
+        // Host sockets and hub queues cannot be rewound. Closing consent drops the transport
+        // before restoring the card; the user can explicitly reconnect it afterwards.
+        if (Backend is ConsentGatedBackend gated) gated.Consent.Set(false);
         state.Sram.CopyTo(_sram, 0);
         state.PhysicalAddress.CopyTo(_par, 0);
         state.MulticastAddress.CopyTo(_mar, 0);

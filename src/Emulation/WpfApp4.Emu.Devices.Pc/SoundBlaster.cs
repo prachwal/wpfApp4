@@ -19,7 +19,8 @@ public sealed record SoundBlasterState(
     int BlockLength, int AutoBlockLength, int BlockRemaining, int SilenceRemaining,
     double PreviousValue, double LowPass, short Hold, double InputPhase, double LoopbackPhase,
     short LastInputSample, short LastDacOutput, SoundBlasterInputSource InputSource, int LastLoopbackSample,
-    long DspRemainder, long DspIndex, double OutputPosition, long Blocks, long Underruns, long DroppedWrites);
+    long DspRemainder, long DspIndex, double OutputPosition, long Blocks, long Underruns, long DroppedWrites,
+    short[]? InputPcm = null, short[]? LoopbackPcm = null);
 
 /// <summary>Transfer jednego bajtu z lub do kanału 1 DMA (odczyt: pamięć → DSP, zapis: DSP → pamięć). Zwraca false, gdy kanał jest zamaskowany albo po TC.</summary>
 public interface ISoundBlasterDma
@@ -52,6 +53,7 @@ public sealed class SoundBlaster : AdLibOpl2
     private readonly PcmRing _pcm = new(OutputSampleRate, BufferedSamples);
     private readonly PcmRing _inputPcm = new(OutputSampleRate, BufferedSamples);
     private readonly PcmRing _loopbackPcm = new(OutputSampleRate, BufferedSamples);
+    private readonly object _inputGate = new();
     private readonly Queue<byte> _output = new();
     private readonly List<byte> _params = [];
     private readonly int _basePort;
@@ -124,7 +126,6 @@ public sealed class SoundBlaster : AdLibOpl2
     public int Rate => _rate;
     public bool DmaActive => _dmaActive;
     public bool IrqPending => _irqPending;
-    public bool CanCaptureState => !_dmaRecording && _inputPcm.Stats.Buffered == 0 && _loopbackPcm.Stats.Buffered == 0;
     public string State => _dmaActive ? (_paused ? "paused" : "dma") : _silenceRemaining > 0 ? "silence" : "idle";
 
     /// <summary>Częstotliwość próbkowania bufora wejściowego hosta w Hz (domyślnie 44 100).</summary>
@@ -136,13 +137,13 @@ public sealed class SoundBlaster : AdLibOpl2
 
     public new SoundBlasterState CaptureState()
     {
-        if (!CanCaptureState) throw new NotSupportedException("Nie można zapisać Sound Blastera podczas nagrywania ADC lub z oczekującymi próbkami wejścia.");
-        return new SoundBlasterState(base.CaptureState(), _basePort, _clockHz, _inputSampleRate, _rate, _command, _paramsNeeded,
+        lock (_inputGate)
+            return new SoundBlasterState(base.CaptureState(), _basePort, _clockHz, _inputSampleRate, _rate, _command, _paramsNeeded,
             _params.ToArray(), _output.ToArray(), _resetLatched, _busyCycles, _dmaActive, _paused, _autoInit, _speakerOn,
             _irqPending, _dmaRecording, _outputMuted, _blockLength, _autoBlockLength, _blockRemaining, _silenceRemaining,
             _prevValue, _lowPass, _hold, _inputPhase, _loopbackPhase, _lastInputSample, _lastDacOutput,
             (SoundBlasterInputSource)_inputSource, _lastLoopbackSample, _dspRemainder, _dspIndex, _outputPos,
-            Blocks, Underruns, DroppedWrites);
+            Blocks, Underruns, DroppedWrites, _inputPcm.CopyRecent(int.MaxValue), _loopbackPcm.CopyRecent(int.MaxValue));
     }
 
     public static void ValidateState(SoundBlasterState state, int basePort, long clockHz)
@@ -151,7 +152,8 @@ public sealed class SoundBlaster : AdLibOpl2
             || state.Rate is < 1 or > OutputSampleRate || state.Command is < -1 or > 255 || state.ParamsNeeded is < 0 or > 2
             || state.Parameters.Length > state.ParamsNeeded || (state.Command >= 0 && state.ParamsNeeded == 0)
             || state.OutputQueue.Length > 65_536 || state.BusyCycles < 0 || state.BusyCycles > clockHz * BusyMicroseconds / 1_000_000
-            || state.DmaRecording || state.BlockLength < 1 || state.AutoBlockLength < 1 || state.BlockRemaining < 0 || state.BlockRemaining > state.BlockLength
+            || (state.DmaRecording && !state.DmaActive) || state.InputPcm is { Length: > BufferedSamples } || state.LoopbackPcm is { Length: > BufferedSamples }
+            || state.BlockLength < 1 || state.AutoBlockLength < 1 || state.BlockRemaining < 0 || state.BlockRemaining > state.BlockLength
             || state.SilenceRemaining < 0 || !double.IsFinite(state.PreviousValue) || !double.IsFinite(state.LowPass)
             || !double.IsFinite(state.InputPhase) || state.InputPhase is < 0 or >= 1 || !double.IsFinite(state.LoopbackPhase) || state.LoopbackPhase is < 0 or >= 1
             || state.InputSource is < SoundBlasterInputSource.HostInput or > SoundBlasterInputSource.Combined
@@ -166,47 +168,52 @@ public sealed class SoundBlaster : AdLibOpl2
     {
         ArgumentNullException.ThrowIfNull(state);
         ValidateState(state, _basePort, _clockHz);
-        base.RestoreState(state.Opl2);
-        _inputSampleRate = state.InputSampleRate;
-        _rate = state.Rate;
-        UpdateRateFilter();
-        _command = state.Command;
-        _paramsNeeded = state.ParamsNeeded;
-        _params.Clear();
-        _params.AddRange(state.Parameters);
-        _output.Clear();
-        foreach (var value in state.OutputQueue) _output.Enqueue(value);
-        _resetLatched = state.ResetLatched;
-        _busyCycles = state.BusyCycles;
-        _dmaActive = state.DmaActive;
-        _paused = state.Paused;
-        _autoInit = state.AutoInit;
-        _speakerOn = state.SpeakerOn;
-        _irqPending = state.IrqPending;
-        _dmaRecording = state.DmaRecording;
-        _outputMuted = state.OutputMuted;
-        _blockLength = state.BlockLength;
-        _autoBlockLength = state.AutoBlockLength;
-        _blockRemaining = state.BlockRemaining;
-        _silenceRemaining = state.SilenceRemaining;
-        _prevValue = state.PreviousValue;
-        _lowPass = state.LowPass;
-        _hold = state.Hold;
-        _inputPhase = state.InputPhase;
-        _loopbackPhase = state.LoopbackPhase;
-        _lastInputSample = state.LastInputSample;
-        _lastDacOutput = state.LastDacOutput;
-        _inputSource = (int)state.InputSource;
-        _lastLoopbackSample = state.LastLoopbackSample;
-        _dspRemainder = state.DspRemainder;
-        _dspIndex = state.DspIndex;
-        _outputPos = state.OutputPosition;
-        Blocks = state.Blocks;
-        Underruns = state.Underruns;
-        DroppedWrites = state.DroppedWrites;
-        _inputPcm.Clear();
-        _loopbackPcm.Clear();
-        _pcm.Clear();
+        lock (_inputGate)
+        {
+            base.RestoreState(state.Opl2);
+            _inputSampleRate = state.InputSampleRate;
+            _rate = state.Rate;
+            UpdateRateFilter();
+            _command = state.Command;
+            _paramsNeeded = state.ParamsNeeded;
+            _params.Clear();
+            _params.AddRange(state.Parameters);
+            _output.Clear();
+            foreach (var value in state.OutputQueue) _output.Enqueue(value);
+            _resetLatched = state.ResetLatched;
+            _busyCycles = state.BusyCycles;
+            _dmaActive = state.DmaActive;
+            _paused = state.Paused;
+            _autoInit = state.AutoInit;
+            _speakerOn = state.SpeakerOn;
+            _irqPending = state.IrqPending;
+            _dmaRecording = state.DmaRecording;
+            _outputMuted = state.OutputMuted;
+            _blockLength = state.BlockLength;
+            _autoBlockLength = state.AutoBlockLength;
+            _blockRemaining = state.BlockRemaining;
+            _silenceRemaining = state.SilenceRemaining;
+            _prevValue = state.PreviousValue;
+            _lowPass = state.LowPass;
+            _hold = state.Hold;
+            _inputPhase = state.InputPhase;
+            _loopbackPhase = state.LoopbackPhase;
+            _lastInputSample = state.LastInputSample;
+            _lastDacOutput = state.LastDacOutput;
+            _inputSource = (int)state.InputSource;
+            _lastLoopbackSample = state.LastLoopbackSample;
+            _dspRemainder = state.DspRemainder;
+            _dspIndex = state.DspIndex;
+            _outputPos = state.OutputPosition;
+            Blocks = state.Blocks;
+            Underruns = state.Underruns;
+            DroppedWrites = state.DroppedWrites;
+            _inputPcm.Clear();
+            _loopbackPcm.Clear();
+            if (state.InputPcm is not null) _inputPcm.Write(state.InputPcm);
+            if (state.LoopbackPcm is not null) _loopbackPcm.Write(state.LoopbackPcm);
+            _pcm.Clear();
+        }
     }
 
     /// <summary>Źródło próbek dla nagrywania ADC (wejście hosta, pętla zwrotna wyjścia lub miks obu).</summary>
@@ -215,11 +222,14 @@ public sealed class SoundBlaster : AdLibOpl2
         get => (SoundBlasterInputSource)_inputSource;
         set
         {
-            if (_inputSource != (int)value)
+            lock (_inputGate)
             {
-                _inputSource = (int)value;
-                _loopbackPcm.Clear();
-                _lastLoopbackSample = 0;
+                if (_inputSource != (int)value)
+                {
+                    _inputSource = (int)value;
+                    _loopbackPcm.Clear();
+                    _lastLoopbackSample = 0;
+                }
             }
         }
     }
@@ -284,10 +294,13 @@ public sealed class SoundBlaster : AdLibOpl2
     /// <summary>Zapisuje próbki wejściowe PCM (44 100 Hz, 16-bit mono) do bufora nagrywania ADC.</summary>
     public void WriteInputSamples(ReadOnlySpan<short> samples)
     {
-        _inputPcm.Write(samples);
-        if (!samples.IsEmpty && !_dmaRecording)
+        lock (_inputGate)
         {
-            _lastInputSample = samples[^1];
+            _inputPcm.Write(samples);
+            if (!samples.IsEmpty && !_dmaRecording)
+            {
+                _lastInputSample = samples[^1];
+            }
         }
     }
 
@@ -312,14 +325,17 @@ public sealed class SoundBlaster : AdLibOpl2
             case 0x1C: StartDma(_autoBlockLength, autoInit: true, recording: false); break;
             case 0x20:
             {
-                int loopback = _lastLoopbackSample != 0 ? _lastLoopbackSample : (_outputMuted ? 0 : _lastDacOutput);
-                int sample = (SoundBlasterInputSource)_inputSource switch
+                lock (_inputGate)
                 {
-                    SoundBlasterInputSource.OutputLoopback => loopback,
-                    SoundBlasterInputSource.Combined => Math.Clamp(_lastInputSample + loopback, short.MinValue, short.MaxValue),
-                    _ => _lastInputSample
-                };
-                _output.Enqueue((byte)Math.Clamp((sample >> 8) + 128, 0, 255));
+                    int loopback = _lastLoopbackSample != 0 ? _lastLoopbackSample : (_outputMuted ? 0 : _lastDacOutput);
+                    int sample = (SoundBlasterInputSource)_inputSource switch
+                    {
+                        SoundBlasterInputSource.OutputLoopback => loopback,
+                        SoundBlasterInputSource.Combined => Math.Clamp(_lastInputSample + loopback, short.MinValue, short.MaxValue),
+                        _ => _lastInputSample
+                    };
+                    _output.Enqueue((byte)Math.Clamp((sample >> 8) + 128, 0, 255));
+                }
                 break;
             }
             case 0x24: StartDma(Length(), autoInit: false, recording: true); break;
@@ -411,57 +427,60 @@ public sealed class SoundBlaster : AdLibOpl2
         {
             if (_dmaRecording)
             {
-                _lastDacOutput = _outputMuted ? (short)0 : value;
-                var source = (SoundBlasterInputSource)_inputSource;
-                double inputStep = _rate / (double)_inputSampleRate;
-                _inputPhase += 1.0 / inputStep;
-                var toReadInput = (int)_inputPhase;
-                _inputPhase -= toReadInput;
-                _loopbackPhase += 1.0 / _step;
-                var toReadLoopback = (int)_loopbackPhase;
-                _loopbackPhase -= toReadLoopback;
-                Span<short> scratch = stackalloc short[64];
-                if (toReadInput > 0 && source != SoundBlasterInputSource.OutputLoopback)
+                lock (_inputGate)
                 {
-                    if (!ReadLatestRingSample(_inputPcm, toReadInput, scratch, ref _lastInputSample))
+                    _lastDacOutput = _outputMuted ? (short)0 : value;
+                    var source = (SoundBlasterInputSource)_inputSource;
+                    double inputStep = _rate / (double)_inputSampleRate;
+                    _inputPhase += 1.0 / inputStep;
+                    var toReadInput = (int)_inputPhase;
+                    _inputPhase -= toReadInput;
+                    _loopbackPhase += 1.0 / _step;
+                    var toReadLoopback = (int)_loopbackPhase;
+                    _loopbackPhase -= toReadLoopback;
+                    Span<short> scratch = stackalloc short[64];
+                    if (toReadInput > 0 && source != SoundBlasterInputSource.OutputLoopback)
                     {
-                        _lastInputSample = 0;
+                        if (!ReadLatestRingSample(_inputPcm, toReadInput, scratch, ref _lastInputSample))
+                        {
+                            _lastInputSample = 0;
+                        }
                     }
-                }
 
-                int loopbackSample = 0;
-                if (source != SoundBlasterInputSource.HostInput)
-                {
-                    short lb = (short)_lastLoopbackSample;
-                    bool readLoopback = toReadLoopback > 0 && ReadLatestRingSample(_loopbackPcm, toReadLoopback, scratch, ref lb);
-                    if (readLoopback)
+                    int loopbackSample = 0;
+                    if (source != SoundBlasterInputSource.HostInput)
                     {
-                        _lastLoopbackSample = lb;
-                        loopbackSample = lb;
+                        short lb = (short)_lastLoopbackSample;
+                        bool readLoopback = toReadLoopback > 0 && ReadLatestRingSample(_loopbackPcm, toReadLoopback, scratch, ref lb);
+                        if (readLoopback)
+                        {
+                            _lastLoopbackSample = lb;
+                            loopbackSample = lb;
+                        }
+                        else
+                        {
+                            int cachedLoopback = _lastLoopbackSample;
+                            int dacFallback = _outputMuted ? 0 : value;
+                            loopbackSample = cachedLoopback != 0 ? cachedLoopback : dacFallback;
+                        }
                     }
-                    else
+
+                    int adcSample = source switch
                     {
-                        int cachedLoopback = _lastLoopbackSample;
-                        int dacFallback = _outputMuted ? 0 : value;
-                        loopbackSample = cachedLoopback != 0 ? cachedLoopback : dacFallback;
+                        SoundBlasterInputSource.OutputLoopback => loopbackSample,
+                        SoundBlasterInputSource.Combined => Math.Clamp(_lastInputSample + loopbackSample, short.MinValue, short.MaxValue),
+                        _ => _lastInputSample
+                    };
+
+                    var raw = (byte)Math.Clamp((adcSample >> 8) + 128, 0, 255);
+                    if (_dma.WriteByte(raw, out _))
+                    {
+                        if (--_blockRemaining == 0) BlockEnded(dmaEnded: true);
                     }
+                    else Underruns++;
+
+                    value = 0;
                 }
-
-                int adcSample = source switch
-                {
-                    SoundBlasterInputSource.OutputLoopback => loopbackSample,
-                    SoundBlasterInputSource.Combined => Math.Clamp(_lastInputSample + loopbackSample, short.MinValue, short.MaxValue),
-                    _ => _lastInputSample
-                };
-
-                var raw = (byte)Math.Clamp((adcSample >> 8) + 128, 0, 255);
-                if (_dma.WriteByte(raw, out _))
-                {
-                    if (--_blockRemaining == 0) BlockEnded(dmaEnded: true);
-                }
-                else Underruns++;
-
-                value = 0;
             }
             else if (_dma.ReadByte(out var raw, out _))
             {
@@ -520,10 +539,13 @@ public sealed class SoundBlaster : AdLibOpl2
         int count = MixInto(destination); // liczba próbek z DSP (jak przed wprowadzeniem FM)
         if (!destination.IsEmpty)
         {
-            _lastLoopbackSample = destination[^1];
-            if ((SoundBlasterInputSource)_inputSource != SoundBlasterInputSource.HostInput)
+            lock (_inputGate)
             {
-                _loopbackPcm.Write(destination);
+                _lastLoopbackSample = destination[^1];
+                if ((SoundBlasterInputSource)_inputSource != SoundBlasterInputSource.HostInput)
+                {
+                    _loopbackPcm.Write(destination);
+                }
             }
         }
 
@@ -556,11 +578,14 @@ public sealed class SoundBlaster : AdLibOpl2
         _hold = 0;
         _inputPhase = 0;
         _loopbackPhase = 0;
-        _lastInputSample = 0;
-        _lastDacOutput = 0;
-        _lastLoopbackSample = 0;
-        _inputPcm.Clear();
-        _loopbackPcm.Clear();
+        lock (_inputGate)
+        {
+            _lastInputSample = 0;
+            _lastDacOutput = 0;
+            _lastLoopbackSample = 0;
+            _inputPcm.Clear();
+            _loopbackPcm.Clear();
+        }
         _busyCycles = 0;
         _output.Enqueue(0xAA);
     }

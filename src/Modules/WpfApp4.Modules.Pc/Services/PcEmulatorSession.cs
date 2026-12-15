@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text;
+using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using WpfApp4.Emu.Abstractions;
@@ -898,7 +899,15 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         return bytes;
     }
 
-    public string DisassembleAt(uint address, int instructionCount)
+    public string DisassembleAt(uint address, int instructionCount) => DisassembleAtCore(address, instructionCount, null);
+
+    public string DisassembleAt(uint address, int instructionCount, int codeBitness)
+    {
+        if (codeBitness is not (16 or 32)) throw new ArgumentOutOfRangeException(nameof(codeBitness));
+        return DisassembleAtCore(address, instructionCount, codeBitness);
+    }
+
+    private string DisassembleAtCore(uint address, int instructionCount, int? codeBitness)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(instructionCount);
         byte[] bytes;
@@ -907,12 +916,16 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         bool supportsCpuid;
         bool default32;
         bool is80286;
+        uint? logicalIp;
         lock (_sync)
         {
-            bytes = ReadMemory(address, (int)Math.Min((long)instructionCount * 15, 0x1000));
+            int length = (int)Math.Min((long)instructionCount * 15, 0x1000);
+            bytes = _build?.ReadPagedCodeAt(address, length) ?? ReadMemory(address, length);
             is486 = Runs486;
             is386 = Runs386 || is486;
-            default32 = _build?.Default32BitCodeAt(address) ?? false;
+            if (codeBitness == 32 && !is386) throw new NotSupportedException("32-bit code requires a 386 or later CPU.");
+            default32 = codeBitness == 32 || (codeBitness is null && (_build?.Default32BitCodeAt(address) ?? false));
+            logicalIp = _build?.LogicalCodeOffsetAt(address);
             MachineConfiguration configuration = _activeConfiguration ?? _configuration;
             supportsCpuid = is486 && PcHardwareMapper.Processor(configuration, PcModuleConfigurations.Catalog.Board(configuration.BoardKey)!) == "80486dx2";
             is80286 = RunsAt && !Runs386 && !Runs486;
@@ -923,13 +936,13 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             {
                 ulong offset = (ulong)location - address;
                 return offset < (ulong)bytes.Length ? bytes[(int)offset] : (byte)0xFF;
-            }, is486, supportsCpuid, default32);
+            }, is486, supportsCpuid, default32, logicalIp);
         }
         return Pc8086Disassembler.Disassemble(address, instructionCount, location =>
         {
             ulong offset = (ulong)location - address;
             return offset < (ulong)bytes.Length ? bytes[(int)offset] : (byte)0xFF;
-        }, is80286);
+        }, is80286, logicalIp);
     }
 
     public bool ToggleBreakpoint(uint address)
@@ -984,7 +997,8 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             }
 
             FinishDiskCommandUnsafe();
-            return PcSaveState.Capture((_activeConfiguration ?? _configuration).Id, _totalCycles, _build.Built).Serialize();
+            MachineConfiguration configuration = _activeConfiguration ?? _configuration;
+            return (PcSaveState.Capture(configuration.Id, _totalCycles, _build.Built) with { Configuration = configuration }).Serialize();
         }
     }
 
@@ -1012,11 +1026,17 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     {
         lock (_sync)
         {
-            // The state names the configuration it was taken from: the one in use, or one of the listed profiles.
-            MachineConfiguration? source = string.Equals(state.ProfileId, (_activeConfiguration ?? _configuration).Id, StringComparison.Ordinal)
-                ? null
-                : PcModuleConfigurations.FindBasic(state.ProfileId)
-                    ?? throw new InvalidDataException($"Nieznany profil IBM PC w stanie: {state.ProfileId}.");
+            MachineConfiguration current = _activeConfiguration ?? _configuration;
+            MachineConfiguration saved = state.Configuration
+                ?? (string.Equals(state.ProfileId, current.Id, StringComparison.Ordinal) ? current
+                    : PcModuleConfigurations.FindBasic(state.ProfileId)
+                        ?? throw new InvalidDataException($"Nieznany profil IBM PC w stanie: {state.ProfileId}."));
+            if (!new ConfigurationValidator(Catalog).Validate(saved).IsValid)
+            {
+                throw new InvalidDataException("Nieprawidłowa konfiguracja IBM PC w stanie.");
+            }
+            MachineConfiguration? source = JsonSerializer.SerializeToUtf8Bytes(saved).AsSpan()
+                .SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(current)) ? null : saved;
             if (source is not null)
             {
                 ApplyConfigurationUnsafe(source);
@@ -1037,6 +1057,11 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             try
             {
                 state.RestoreTo(_build.Built);
+                // Host connections cannot be rewound with the guest.
+                GatedBackendUnsafe?.Consent.Set(false);
+                SerialSocket.Serve((WpfApp4.Emu.Abstractions.Serial.ISerialMachinePort?)null);
+                _ = SerialSocket.Link?.Attach(null);
+                SetPrinterOutputFile(null);
             }
             catch (Exception ex) when (ex is InvalidDataException or ArgumentException)
             {
@@ -1345,8 +1370,30 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             : _cpu286 is not null ? _cpu286.InstructionPointer : (uint)_cpu386!.GetRegister("EIP");
 
         public bool Default32BitCodeAt(uint address) => _cpu386 is not null
-            && _cpu386.ProgramCounter == address && (_cpu386.GetRegister("CR0") & 0x80000000L) == 0
-            && _cpu386.Default32BitCode;
+            && _cpu386.ProgramCounter == address && _cpu386.Default32BitCode;
+
+        public byte[]? ReadPagedCodeAt(uint address, int length)
+        {
+            if (_cpu386 is null || _cpu386.ProgramCounter != address || (_cpu386.GetRegister("CR0") & 0x80000000L) == 0)
+                return null;
+            byte[] bytes = new byte[length];
+            for (int i = 0; i < length; i++)
+            {
+                ulong linear = (ulong)address + (uint)i;
+                bytes[i] = linear <= uint.MaxValue && _cpu386.TryTranslateDebugLinearAddress((uint)linear, out uint physical)
+                    ? Memory.Read(physical) : (byte)0xFF;
+            }
+            return bytes;
+        }
+
+        public uint? LogicalCodeOffsetAt(uint address)
+        {
+            if (_cpu386 is not null)
+                return _cpu386.ProgramCounter == address
+                    ? (uint)_cpu386.GetRegister("EIP") : null;
+            if (_cpu286 is not null) return _cpu286.ProgramCounter == address ? _cpu286.InstructionPointer : null;
+            return _cpu86!.ProgramCounter == address ? _cpu86.InstructionPointer : null;
+        }
 
         /// <summary>Save state support follows the XT bus or the fixed 5170 AT baseline.</summary>
         public bool SaveStateSupported => At?.SaveStateSupported ?? Bus?.SaveStateSupported ?? false;

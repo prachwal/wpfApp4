@@ -12,7 +12,7 @@ internal static class Pc8086Disassembler
     private static readonly string[] Shifts = ["ROL", "ROR", "RCL", "RCR", "SHL", "SHR", "SAL", "SAR"];
     private static readonly string[] EffectiveAddress = ["BX+SI", "BX+DI", "BP+SI", "BP+DI", "SI", "DI", "BP", "BX"];
 
-    public static string Disassemble(uint startAddress, int instructionCount, Func<uint, byte> readByte, bool is80286 = false)
+    public static string Disassemble(uint startAddress, int instructionCount, Func<uint, byte> readByte, bool is80286 = false, uint? logicalIp = null)
     {
         ArgumentNullException.ThrowIfNull(readByte);
         ArgumentOutOfRangeException.ThrowIfNegative(instructionCount);
@@ -21,6 +21,16 @@ internal static class Pc8086Disassembler
         for (int i = 0; i < Math.Min(instructionCount, 0x1000 / 15); i++)
         {
             DecodedInstruction instruction = Decode(address, readByte, is80286);
+            // The original 8086 also executes several undocumented opcode aliases.
+            bool unknown = instruction.Text.Contains("DB $", StringComparison.Ordinal);
+            if (unknown || logicalIp is not null)
+            {
+                PcX86InstructionDecoder.Result decoded = PcX86InstructionDecoder.Read(address,
+                    unchecked((logicalIp ?? startAddress) + address - startAddress), 16, is80286 ? 286 : 86, false, readByte);
+                if (decoded.Supported && (unknown && !instruction.Bytes.Any(static b => b is >= 0xD8 and <= 0xDF)
+                    || logicalIp is not null && PcX86InstructionDecoder.IsRelativeBranch(decoded)))
+                    instruction = new(decoded.Bytes, PcX86InstructionDecoder.Format(decoded));
+            }
             string bytes = string.Join(' ', instruction.Bytes.Select(static value => value.ToString("X2", CultureInfo.InvariantCulture)));
             _ = listing.Append(CultureInfo.InvariantCulture, $"${address:X4}: {bytes,-20} {instruction.Text}").AppendLine();
             if (address > uint.MaxValue - (uint)instruction.Bytes.Count) break;

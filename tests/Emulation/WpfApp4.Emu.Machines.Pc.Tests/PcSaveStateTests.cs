@@ -139,10 +139,10 @@ public sealed class PcSaveStateTests
     }
 
     [Fact]
-    public void SaveState_WithAtEga_ShouldRemainUnsupported()
+    public void SaveState_WithAtFdcAndEga_ShouldBeSupported()
     {
         Build(new PcHardware(EgaAdapter: true, AtCompatibleFdc: true)).Devices["bus"]
-            .Should().BeOfType<PcBus>().Which.SaveStateSupported.Should().BeFalse();
+            .Should().BeOfType<PcBus>().Which.SaveStateSupported.Should().BeTrue();
     }
 
     [Fact]
@@ -188,9 +188,9 @@ public sealed class PcSaveStateTests
         var adapterMismatch = () => PcSaveState.Deserialize(saved).RestoreTo(plainEga);
         adapterMismatch.Should().Throw<InvalidDataException>();
         Build(hardware with { AtCompatibleFdc = true }).Devices["bus"]
-            .Should().BeOfType<PcBus>().Which.SaveStateSupported.Should().BeFalse();
+            .Should().BeOfType<PcBus>().Which.SaveStateSupported.Should().BeTrue();
         Build(hardware, clockHz: 8_000_000).Devices["bus"]
-            .Should().BeOfType<PcBus>().Which.SaveStateSupported.Should().BeFalse();
+            .Should().BeOfType<PcBus>().Which.SaveStateSupported.Should().BeTrue();
     }
 
     [Fact]
@@ -268,10 +268,13 @@ public sealed class PcSaveStateTests
         Action captureMismatch = () => saved.RestoreTo(noCapture);
         captureMismatch.Should().Throw<InvalidDataException>();
         var fileOutput = Build(hardware);
-        ((PcBus)fileOutput.Machine.Bus).LptPrinter!.SetOutputPath(Path.Combine(Path.GetTempPath(), $"lpt-{Guid.NewGuid():N}.prn"));
-        ((PcBus)fileOutput.Machine.Bus).SaveStateSupported.Should().BeFalse();
-        Action fileMismatch = () => saved.RestoreTo(fileOutput);
-        fileMismatch.Should().Throw<NotSupportedException>();
+        var printer = ((PcBus)fileOutput.Machine.Bus).LptPrinter!;
+        printer.CaptureBuffer = new PrintCapture(16);
+        printer.SetOutputPath(Path.Combine(Path.GetTempPath(), $"lpt-{Guid.NewGuid():N}.prn"));
+        ((PcBus)fileOutput.Machine.Bus).SaveStateSupported.Should().BeTrue();
+        saved.RestoreTo(fileOutput);
+        printer.OutputPath.Should().BeNull();
+        printer.CaptureBuffer!.ToArray().Should().Equal((byte)'A');
     }
 
     [Fact]
@@ -311,7 +314,7 @@ public sealed class PcSaveStateTests
         var missingFpu = () => roundTrip.RestoreTo(noFpu);
         missingFpu.Should().Throw<InvalidDataException>();
         Build(new PcHardware(Coprocessor: true, AtCompatibleFdc: true), bios).Devices["bus"]
-            .Should().BeOfType<PcBus>().Which.SaveStateSupported.Should().BeFalse();
+            .Should().BeOfType<PcBus>().Which.SaveStateSupported.Should().BeTrue();
     }
 
     [Fact]
@@ -372,7 +375,7 @@ public sealed class PcSaveStateTests
         Build(new PcHardware(SoundBlaster: true)).Devices["bus"]
             .Should().BeOfType<PcBus>().Which.SaveStateSupported.Should().BeTrue();
         Build(hardware, clockHz: 8_000_000).Devices["bus"]
-            .Should().BeOfType<PcBus>().Which.SaveStateSupported.Should().BeFalse();
+            .Should().BeOfType<PcBus>().Which.SaveStateSupported.Should().BeTrue();
     }
 
     [Fact]
@@ -432,10 +435,11 @@ public sealed class PcSaveStateTests
         var configMismatch = () => saved.RestoreTo(differentJumpers);
         configMismatch.Should().Throw<InvalidDataException>();
         Build(hardware, clockHz: 8_000_000).Devices["bus"]
-            .Should().BeOfType<PcBus>().Which.SaveStateSupported.Should().BeFalse();
+            .Should().BeOfType<PcBus>().Which.SaveStateSupported.Should().BeTrue();
         var pendingHostInput = Build(hardware);
         ((PcBus)pendingHostInput.Machine.Bus).SoundBlaster!.WriteInputSamples([12_000]);
-        ((PcBus)pendingHostInput.Machine.Bus).SaveStateSupported.Should().BeFalse();
+        ((PcBus)pendingHostInput.Machine.Bus).SaveStateSupported.Should().BeTrue();
+        PcSaveState.Capture(Profile, 0, pendingHostInput).Bus!.SoundBlaster!.InputPcm.Should().Equal((short)12_000);
     }
 
     [Fact]

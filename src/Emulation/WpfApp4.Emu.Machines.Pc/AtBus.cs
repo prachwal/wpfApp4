@@ -240,27 +240,11 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
     }
     public string MachineKey => _profileKey;
 
-    private bool Is5170Snapshot => _snapshotCpuModel is null && _ramBytes == 2 * 1024 * 1024
-        && _cpuClockHz == 6_000_000 && !_systemControlPortAPresent && (_fpu is null or Fpu80287)
-        && ((_profileKey == "pc5170-ega" && Ega?.GetType() == typeof(EgaAdapter))
-            || (_profileKey == "pc5170-vga" && Ega is VgaAdapter && _egaBios is not null));
+    public bool Is386Snapshot => _snapshotCpuModel is not null;
 
-    public bool Is386Snapshot => _systemControlPortAPresent
-        && Ega is VgaAdapter && _egaBios is not null
-        && ((_profileKey, _snapshotCpuModel, _cpuClockHz) switch
-        {
-            ("pc386-vga", Cpu80386Model.I80386DX, 20_000_000) => _fpu is null or Fpu80387,
-            ("pc486sx-vga", Cpu80386Model.I80486SX, 25_000_000) => _fpu is null,
-            ("pc486dx-vga", Cpu80386Model.I80486DX, 33_000_000) => _fpu is Fpu80387,
-            ("pc486dx2-vga", Cpu80386Model.I80486DX2, 66_000_000) => _fpu is Fpu80387,
-            _ => false,
-        });
-
-    public bool SaveStateSupported => (Is5170Snapshot || Is386Snapshot) && _bios is { Length: 0x10000 }
-        && !_mdaAdapterPresent && !_herculesAdapterPresent
-        && (SoundBlaster is not null
-            ? SoundBlaster.CanCaptureState
-            : AdLib is null || AdLib.GetType() == typeof(AdLibOpl2))
+    public bool SaveStateSupported => _bios is { Length: 0x10000 or 0x40000 }
+        && (_fpu is null || (Is386Snapshot ? _fpu is Fpu80387 : _fpu is Fpu80287))
+        && (SoundBlaster is not null || AdLib is null || AdLib.GetType() == typeof(AdLibOpl2))
         && _serialDevices.CanCaptureState
         && (CdController is null || (Is386Snapshot && CdController.CanCaptureState))
         && (Ne2000 is null || Ne2000.CanCaptureState);
@@ -273,13 +257,14 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             _egaBios is null ? null : Convert.ToHexString(SHA256.HashData(_egaBios)),
             (byte[])_ram.Clone(), _pcClockRemainder, _cgaClockRemainder, _mdaClockRemainder,
             _refreshCycles, _systemControlPortA, _systemControlPortB, _manufacturingStatus, _cgaModeControl,
-            _mdaModeControl, Video.CaptureState(), Ega is VgaAdapter ? null : Ega!.CaptureState(), InterruptController.CaptureState(), Dma.CaptureState(),
+            _mdaModeControl, Video.CaptureState(), Ega is VgaAdapter ? null : Ega?.CaptureState(), InterruptController.CaptureState(), Dma.CaptureState(),
             KeyboardController.CaptureState(), KeyboardInput.CaptureState(), Cmos.CaptureState(), HardDiskController.CaptureState(), Pit.CaptureState(),
             Ppi.CaptureState(), CgaCrtc.CaptureState(), MdaCrtc.CaptureState(), Fdc.CaptureState(), Post.CaptureState(),
             (Ega as VgaAdapter)?.CaptureState(), (_fpu as Fpu80287)?.Capture80287Snapshot(),
             _snapshotCpuModel, (_fpu as Fpu80387)?.Capture80387Snapshot(), CdController?.CaptureState(), CaptureExtendedRam(),
             SoundBlaster is null ? AdLib?.CaptureState() : null, SoundBlaster?.CaptureState(), _soundBlasterConfiguration, _serialDevices.CaptureState(),
-            Ne2000?.CaptureState(), VirtMouse?.CaptureState(), Lpt1?.CaptureState(), Lpt1 is null ? null : _lpt1Irq);
+            Ne2000?.CaptureState(), VirtMouse?.CaptureState(), Lpt1?.CaptureState(), Lpt1 is null ? null : _lpt1Irq,
+            _systemControlPortAPresent, _mdaAdapterPresent);
     }
 
     private AtBusRamPage[]? CaptureExtendedRam()
@@ -330,7 +315,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
 
         Video.RestoreState(state.Video);
         if (Ega is VgaAdapter vga) vga.RestoreState(state.Vga!);
-        else Ega!.RestoreState(state.Ega!);
+        else if (state.Ega is not null) Ega!.RestoreState(state.Ega);
         KeyboardController.RestoreState(state.KeyboardController);
         KeyboardInput.RestoreState(state.KeyboardInput);
         Cmos.RestoreState(state.Cmos);
@@ -358,6 +343,8 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
     {
         ArgumentNullException.ThrowIfNull(state);
         if (state.ProfileKey != _profileKey || state.RamBytes != _ramBytes || state.CpuClockHz != _cpuClockHz
+            || (state.SystemControlPortAPresent ?? state.CpuModel is not null) != _systemControlPortAPresent
+            || (state.MdaAdapterPresent ?? false) != _mdaAdapterPresent
             || !string.Equals(state.BiosSha256, Convert.ToHexString(SHA256.HashData(_bios!)), StringComparison.Ordinal)
             || !string.Equals(state.EgaBiosSha256, _egaBios is null ? null : Convert.ToHexString(SHA256.HashData(_egaBios)), StringComparison.Ordinal)
             || state.Ram is not { Length: var ramLength } || ramLength != _ram.Length
@@ -400,13 +387,15 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
                 throw new InvalidDataException("AT save state does not contain a matching VGA state.");
             VgaAdapter.ValidateState(state.Vga);
         }
-        else
+        else if (Ega is not null)
         {
             if (state.Ega is null || state.Vga is not null)
                 throw new InvalidDataException("AT save state does not contain a matching EGA state.");
             EgaAdapter.ValidateState(state.Ega);
         }
-        if (state.Video.HerculesAdapter || state.Video.CgaMemory is not { Length: PcVideo.MemorySize }
+        else if (state.Ega is not null || state.Vga is not null)
+            throw new InvalidDataException("AT save state contains an unexpected EGA or VGA state.");
+        if (state.Video.HerculesAdapter != _herculesAdapterPresent || state.Video.CgaMemory is not { Length: PcVideo.MemorySize }
             || state.Video.MonochromeMemory is not { Length: PcVideo.HerculesMemorySize }
             || state.CgaCrtc.Registers is not { Length: 18 } || state.MdaCrtc.Registers is not { Length: 18 }
             || state.Post.History is not { Length: 16 } || state.Post.Next is < 0 or >= 16 || state.Post.Count < 0)

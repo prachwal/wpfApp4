@@ -1,4 +1,5 @@
 using WpfApp4.Emu.Abstractions;
+using System.Security.Cryptography;
 using WpfApp4.Emu.Abstractions.Chips;
 using WpfApp4.Emu.Cpu.I8086;
 using WpfApp4.Emu.Cpu.I8086.Fpu;
@@ -474,19 +475,14 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         return (byte)((crtc.HSync ? 0x01 : 0) | ((_mdaModeControl & 0x08) != 0 && crtc.DisplayEnable ? 0x08 : 0));
     }
 
-    /// <summary>
-    /// Czy zestaw da się zapisać: XT EGA, MCGA i podstawowe karty CGA/MDA/Hercules mają migawkę.
-    /// Covox, samodzielny YM3812 i XT EGA/VGA są obsługiwane; AT FDC, SB i drukarka LPT pozostają nieobsługiwane.
-    /// </summary>
-    public bool SaveStateSupported => (!_scaleClock || Mcga is not null)
-        && (Ega is null || ((Ega.GetType() == typeof(EgaAdapter) || Ega.GetType() == typeof(VgaAdapter)) && !_atCompatibleFdc && (Ega is not VgaAdapter || _cpuClockHz == PcMachine.ClockHz)))
-        && (Covox is null || (Ega is null && Mcga is null && _cpuClockHz == PcMachine.ClockHz))
+    /// <summary>Whether the installed devices can be captured without external side effects.</summary>
+    public bool SaveStateSupported => (Ega is null || Ega.GetType() == typeof(EgaAdapter) || Ega.GetType() == typeof(VgaAdapter))
         && (SoundBlaster is not null
-            ? SoundBlaster.GetType() == typeof(SoundBlaster) && SoundBlaster.CanCaptureState && _cpuClockHz == PcMachine.ClockHz
-            : AdLib is null || (AdLib.GetType() == typeof(AdLibOpl2) && _cpuClockHz == PcMachine.ClockHz))
-        && (_fpu is null || (_fpu.GetType() == typeof(Fpu8087) && !_atCompatibleFdc && _cpuClockHz == PcMachine.ClockHz))
-        && (LptPrinter is null || (Covox is null && LptPrinter.CanCaptureState))
-        && _serialDevices.CanCaptureState && Cassette is null;
+            ? SoundBlaster.GetType() == typeof(SoundBlaster)
+            : AdLib is null || AdLib.GetType() == typeof(AdLibOpl2))
+        && (_fpu is null || _fpu.GetType() == typeof(Fpu8087))
+        && (LptPrinter is null || Covox is null)
+        && _serialDevices.CanCaptureState;
 
     /// <summary>Migawka magistrali i wszystkich układów na niej (bez CPU). Wymaga bezczynnego FDC.</summary>
     public PcBusState CaptureState()
@@ -499,15 +495,31 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
             GamePort?.CaptureState(), Mcga?.CaptureState(), _pcClockRemainder, _cpuClockHz, Ega is VgaAdapter ? null : Ega?.CaptureState(), Covox?.CaptureState(), _lpt1DataPort, Lpt1?.CaptureState(),
             SoundBlaster is null ? AdLib?.CaptureState() : null, SoundBlaster?.CaptureState(), _soundBlasterConfiguration,
             Ega is VgaAdapter vga ? vga.CaptureState() : null, LptPrinter?.CaptureState(), (_fpu as Fpu8087)?.CaptureSnapshot(), _serialDevices.CaptureState(),
-            VirtMouse?.CaptureState(), Lpt1 is null ? null : _lpt1Irq);
+            VirtMouse?.CaptureState(), Lpt1 is null ? null : _lpt1Irq, Cassette?.CaptureState(), _atCompatibleFdc, CaptureFirmware(), SpeakerSound.CaptureState());
     }
+
+    private PcFirmwareState CaptureFirmware() => new(HashRom(_bios)!, HashRom(_egaBiosRom), HashRom(_xtIdeRom),
+        _xtIdeRomAddress, _mdaAdapterPresent, _herculesAdapterPresent);
+
+    private static string? HashRom(byte[]? rom) => rom is null ? null : Convert.ToHexString(SHA256.HashData(rom));
 
     /// <summary>Przywraca stan z <see cref="CaptureState"/>. Zła konfiguracja lub długość RAM zgłasza <see cref="InvalidDataException"/>.</summary>
     public void RestoreState(PcBusState state)
     {
         ArgumentNullException.ThrowIfNull(state);
         if (!SaveStateSupported) throw new NotSupportedException("Zestaw z AT FDC/80287/387, Sound Blaster, plikiem wyjściowym drukarki albo nieobsługiwanym zegarem nie ma jeszcze zapisu stanu.");
+        if (state.Firmware is not null && state.Firmware != CaptureFirmware())
+            throw new InvalidDataException("Stan pochodzi z innej konfiguracji BIOS-u lub karty wideo.");
+        if (state.SpeakerSound is not null) PcSpeakerSound.ValidateState(state.SpeakerSound, PcMachine.ClockHz);
+        if ((state.CpuClockHz == 0 ? PcMachine.ClockHz : state.CpuClockHz) != _cpuClockHz
+            || (state.AtCompatibleFdc ?? false) != _atCompatibleFdc
+            || state.PcClockRemainder < 0 || state.PcClockRemainder >= _cpuClockHz
+            || (!_scaleClock && state.PcClockRemainder != 0))
+            throw new InvalidDataException("Stan pochodzi z innej konfiguracji zegara lub kontrolera dyskietek.");
         _serialDevices.ValidateState(state.Serial);
+        if ((Cassette is null) != (state.Cassette is null))
+            throw new InvalidDataException("Stan pochodzi z innej konfiguracji magnetofonu.");
+        if (state.Cassette is not null) Cassette!.ValidateState(state.Cassette);
         if ((VirtMouse is null) != (state.VirtMouse is null))
             throw new InvalidDataException("Stan pochodzi z innej konfiguracji myszy absolutnej.");
         if (state.VirtMouse is not null) VirtualAbsoluteMouse.ValidateState(state.VirtMouse);
@@ -583,11 +595,8 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         Post.RestoreState(state.Post);
         if (state.XtIde is not null) XtIde!.RestoreState(state.XtIde);
         if (state.GamePort is not null) GamePort!.RestoreState(state.GamePort);
-        if (state.Mcga is not null)
-        {
-            _pcClockRemainder = state.PcClockRemainder;
-            Mcga!.RestoreState(state.Mcga);
-        }
+        _pcClockRemainder = state.PcClockRemainder;
+        if (state.Mcga is not null) Mcga!.RestoreState(state.Mcga);
         if (state.Ega is not null) Ega!.RestoreState(state.Ega);
         if (state.Vga is not null) ((VgaAdapter)Ega!).RestoreState(state.Vga);
         if (state.Covox is not null)
@@ -601,6 +610,9 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         if (state.SoundBlaster is not null) SoundBlaster!.RestoreState(state.SoundBlaster);
         _serialDevices.RestoreState(state.Serial);
         if (state.VirtMouse is not null) VirtMouse!.RestoreState(state.VirtMouse);
+        if (state.Cassette is not null) Cassette!.RestoreState(state.Cassette);
+        if (state.SpeakerSound is not null) SpeakerSound.RestoreState(state.SpeakerSound);
+        else SpeakerSound.Reset();
         _pic.RestoreState(state.Pic);
     }
 

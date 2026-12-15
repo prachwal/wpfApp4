@@ -49,7 +49,7 @@ public static class Pc386Machine
             systemControlPortA: true, lpt1: hardware.Lpt1, cdRom: hardware.CdRom, ne2000: hardware.Network, soundBlasterJumpers: hardware.SoundBlasterJumpers,
             com1Jumpers: hardware.Com1Jumpers, lpt1Jumpers: hardware.Lpt1Jumpers,
             com2: hardware.Com2, com2Jumpers: hardware.Com2Jumpers, serialMouseOnCom2: hardware.SerialMouseOnCom2, virtMouse: hardware.VirtMouse,
-            snapshotCpuModel: hardware.DriveB && hardware.DriveAType == 2 && hardware.DriveBType == 4 ? model : null); // port 92h (fast A20) is on every 386 chipset board
+            snapshotCpuModel: model); // port 92h (fast A20) is on every 386 chipset board
         bus.Cmos.SetFloppyDriveTypes(hardware.DriveAType, hardware.DriveB ? hardware.DriveBType : (byte)0);
         if (hardware.DriveB) bus.Fdc.SetEightyTrackDrive(1, hardware.DriveBType >= 2);
         bus.Fdc.SetEightyTrackDrive(0, hardware.DriveAType >= 2);

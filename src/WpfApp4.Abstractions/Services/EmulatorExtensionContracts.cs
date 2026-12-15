@@ -554,6 +554,10 @@ public interface IEmulatorDebuggerController
 
     string DisassembleAt(uint address, int instructionCount);
 
+    /// <summary>Disassembles with an explicit instruction size when the machine supports it.</summary>
+    string DisassembleAt(uint address, int instructionCount, int codeBitness) =>
+        throw new NotSupportedException("This debugger does not support selecting code bitness.");
+
     void StepInstruction();
 
     bool ToggleBreakpoint(uint address);

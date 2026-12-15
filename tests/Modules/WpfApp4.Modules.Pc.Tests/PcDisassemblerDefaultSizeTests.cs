@@ -59,6 +59,9 @@ public sealed class PcDisassemblerDefaultSizeTests
 
             Assert.Contains("MOV EAX,#$12345678", session.DisassembleAt(0xFE030, 1), StringComparison.Ordinal);
             Assert.Contains("MOV AX,#$5678", session.DisassembleAt(0xFE040, 1), StringComparison.Ordinal);
+            Assert.Contains("MOV EAX,#$12345678", session.DisassembleAt(0xFE040, 1, 32), StringComparison.Ordinal);
+            Assert.Contains("MOV AX,#$5678", session.DisassembleAt(0xFE030, 1, 16), StringComparison.Ordinal);
+            Assert.Throws<ArgumentOutOfRangeException>(() => session.DisassembleAt(0xFE030, 1, 64));
         }
         finally
         {

@@ -6,6 +6,21 @@ namespace WpfApp4.Emu.Cpu.I80386.Tests;
 public sealed class Cpu80386PagingTests
 {
     [Fact]
+    public void DebugTranslationDoesNotChangePageFlagsOrFaultState()
+    {
+        var (cpu, bus) = Create();
+        Write32(bus, 0x1000, 0x2007);
+        Write32(bus, 0x2004, 0x5007);
+
+        Assert.True(cpu.TryTranslateDebugLinearAddress(0x1234, out uint physical));
+        Assert.Equal(0x5234u, physical);
+        Assert.False(cpu.TryTranslateDebugLinearAddress(0x2000, out _));
+        Assert.Equal(0x2007u, Read32(bus, 0x1000));
+        Assert.Equal(0x5007u, Read32(bus, 0x2004));
+        Assert.Equal(0u, cpu.State.CR2);
+    }
+
+    [Fact]
     public void PageWalk_ShouldCombinePdePteAndOffsetAndSetAccessedDirty()
     {
         var (cpu, bus) = Create();

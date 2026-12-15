@@ -16,7 +16,7 @@ internal static class Pc386Disassembler
     private static readonly string[] EffectiveAddress16 = ["BX+SI", "BX+DI", "BP+SI", "BP+DI", "SI", "DI", "BP", "BX"];
     private static readonly string[] EffectiveAddress32 = ["EAX", "ECX", "EDX", "EBX", "ESP", "EBP", "ESI", "EDI"];
 
-    public static string Disassemble(uint startAddress, int instructionCount, Func<uint, byte> readByte, bool is486 = false, bool supportsCpuid = false, bool default32 = false)
+    public static string Disassemble(uint startAddress, int instructionCount, Func<uint, byte> readByte, bool is486 = false, bool supportsCpuid = false, bool default32 = false, uint? logicalIp = null)
     {
         ArgumentNullException.ThrowIfNull(readByte);
         ArgumentOutOfRangeException.ThrowIfNegative(instructionCount);
@@ -25,6 +25,14 @@ internal static class Pc386Disassembler
         for (int i = 0; i < Math.Min(instructionCount, 0x1000 / 15); i++)
         {
             DecodedInstruction instruction = Decode(address, readByte, is486, supportsCpuid, default32);
+            bool unknown = instruction.Text.Contains("DB $", StringComparison.Ordinal);
+            if (unknown || logicalIp is not null)
+            {
+                PcX86InstructionDecoder.Result decoded = PcX86InstructionDecoder.Read(address,
+                    unchecked((logicalIp ?? startAddress) + address - startAddress), default32 ? 32 : 16, is486 ? 486 : 386, supportsCpuid, readByte);
+                if (decoded.Supported && (unknown && !IsX87(instruction.Bytes) || logicalIp is not null && PcX86InstructionDecoder.IsRelativeBranch(decoded)))
+                    instruction = new(decoded.Bytes, PcX86InstructionDecoder.Format(decoded));
+            }
             string bytes = string.Join(' ', instruction.Bytes.Select(static value => value.ToString("X2", CultureInfo.InvariantCulture)));
             _ = listing.Append(CultureInfo.InvariantCulture, $"${address:X8}: {bytes,-30} {instruction.Text}").AppendLine();
             if (address > uint.MaxValue - (uint)instruction.Bytes.Count) break;
@@ -32,6 +40,8 @@ internal static class Pc386Disassembler
         }
         return listing.ToString();
     }
+
+    private static bool IsX87(List<byte> bytes) => bytes.Any(static b => b is >= 0xD8 and <= 0xDF);
 
     private static DecodedInstruction Decode(uint address, Func<uint, byte> readByte, bool is486, bool supportsCpuid, bool default32)
     {

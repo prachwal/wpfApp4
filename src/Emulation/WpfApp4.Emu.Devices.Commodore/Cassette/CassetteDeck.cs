@@ -1,5 +1,6 @@
 using System.Collections;
 using System.IO;
+using System.Security.Cryptography;
 using WpfApp4.Emu.Abstractions;
 
 namespace WpfApp4.Emu.Devices.Cassette;
@@ -40,6 +41,7 @@ public sealed class CassetteDeck(Func<bool> motorOn, Action<bool> dataIn, Func<b
     private WavInfo? _wav;
     private string? _path;
     private MediaFileVersion? _version;
+    private string? _mediaSha256;
     private CassetteMode _mode;
     private double _position; // sekundy
     private double _length;
@@ -112,6 +114,7 @@ public sealed class CassetteDeck(Func<bool> motorOn, Action<bool> dataIn, Func<b
                 _tapCyclesUntilEdge = pulses.Length > 0 ? pulses[0] : 0;
                 _tapLevel = true;
                 _path = path;
+                _mediaSha256 = Convert.ToHexString(SHA256.HashData(bytes));
                 _version = writable && !cdt ? MediaFileVersion.Of(path) : null;
                 IsWritable = writable && !cdt;
                 _mode = CassetteMode.Stopped;
@@ -130,8 +133,11 @@ public sealed class CassetteDeck(Func<bool> motorOn, Action<bool> dataIn, Func<b
         }
         WavInfo info;
         BitArray signal;
+        string mediaSha256;
         using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
         {
+            mediaSha256 = Convert.ToHexString(SHA256.HashData(stream));
+            stream.Position = 0;
             info = WavInfo.Read(stream);
             signal = LoadSignal(stream, info);
         }
@@ -142,7 +148,10 @@ public sealed class CassetteDeck(Func<bool> motorOn, Action<bool> dataIn, Func<b
             _tapPulses = [];
             _tapRecording = null;
             _hasTap = false;
+            _tapIndex = 0;
+            _tapCyclesUntilEdge = 0;
             _path = path;
+            _mediaSha256 = mediaSha256;
             _version = writable ? MediaFileVersion.Of(path) : null;
             _signal = signal;
             IsWritable = writable;
@@ -162,7 +171,10 @@ public sealed class CassetteDeck(Func<bool> motorOn, Action<bool> dataIn, Func<b
             _tapPulses = [];
             _tapRecording = null;
             _hasTap = false;
+            _tapIndex = 0;
+            _tapCyclesUntilEdge = 0;
             _path = null;
+            _mediaSha256 = null;
             _signal = null;
             IsWritable = false;
             _mode = CassetteMode.Stopped;
@@ -214,6 +226,82 @@ public sealed class CassetteDeck(Func<bool> motorOn, Action<bool> dataIn, Func<b
     public void Reset()
     {
         lock (_gate) { FlushRecording(); _mode = CassetteMode.Stopped; _moving = false; }
+    }
+
+    /// <summary>Captures transport and pending recording data without writing the mounted file.</summary>
+    public CassetteDeckState CaptureState()
+    {
+        lock (_gate)
+        {
+            ValidateMedia();
+            return new(clockHz, _path, _mediaSha256, IsWritable, _hasTap, _mode, _position, _length, _moving,
+                _lastInput, _recording?.ToArray(), _recordIndex, _dirty, _tapRecording?.ToArray(),
+                _tapRecordCycles, _tapIndex, _tapCyclesUntilEdge, _tapLevel, _tapWriteLevel,
+                _warpMultiplier, _tapPlaybackSpeedMultiplier);
+        }
+    }
+
+    /// <summary>Checks the mounted image and transport state before modifying the deck.</summary>
+    public void ValidateState(CassetteDeckState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        lock (_gate)
+        {
+            if (state.ClockHz != clockHz || state.Path != _path || state.MediaSha256 != _mediaSha256
+                || state.Writable != IsWritable || state.IsTap != _hasTap
+                || !Enum.IsDefined(state.Mode) || !double.IsFinite(state.Position) || state.Position < 0
+                || !double.IsFinite(state.Length) || state.Length < 0
+                || state.Moving != (state.Mode != CassetteMode.Stopped)
+                || state.RecordIndex is < 0 or > int.MaxValue || state.TapRecordCycles < 0 || state.TapCyclesUntilEdge < 0
+                || state.TapIndex < 0 || state.TapIndex > _tapPulses.Length
+                || state.WarpMultiplier is not (1 or 2 or 4 or 8 or 16)
+                || state.TapPlaybackSpeedMultiplier is not (1 or 2 or 4 or 8 or 16)
+                || (state.Mode != CassetteMode.Stopped && _path is null)
+                || (state.Mode == CassetteMode.Recording && !IsWritable)
+                || (state.Mode == CassetteMode.Recording && (state.IsTap ? state.TapRecording is null : state.Recording is null))
+                || (state.TapRecording is not null && Array.Exists(state.TapRecording, static pulse => pulse <= 0))
+                || (state.TapRecording is not null && !_hasTap)
+                || (state.Recording is not null && _hasTap))
+                throw new InvalidDataException("Cassette state does not match the mounted media or transport.");
+            ValidateMedia();
+        }
+    }
+
+    public void RestoreState(CassetteDeckState state)
+    {
+        lock (_gate)
+        {
+            ValidateState(state);
+            _mode = state.Mode;
+            _position = state.Position;
+            _length = state.Length;
+            _moving = state.Moving;
+            _lastInput = state.LastInput;
+            _recording = state.Recording is null ? null : [.. state.Recording];
+            _recordIndex = state.RecordIndex;
+            _dirty = state.Dirty;
+            _tapRecording = state.TapRecording is null ? null : [.. state.TapRecording];
+            _tapRecordCycles = state.TapRecordCycles;
+            _tapIndex = state.TapIndex;
+            _tapCyclesUntilEdge = state.TapCyclesUntilEdge;
+            _tapLevel = state.TapLevel;
+            _tapWriteLevel = state.TapWriteLevel;
+            _warpMultiplier = state.WarpMultiplier;
+            _tapPlaybackSpeedMultiplier = state.TapPlaybackSpeedMultiplier;
+            if (IsWritable && _path is not null) _version = MediaFileVersion.Of(_path);
+        }
+    }
+
+    private void ValidateMedia()
+    {
+        if (_path is not null && (!File.Exists(_path) || FileHash(_path) != _mediaSha256))
+            throw new InvalidDataException("The mounted cassette image has changed.");
+    }
+
+    private static string FileHash(string path)
+    {
+        using FileStream stream = new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return Convert.ToHexString(SHA256.HashData(stream));
     }
 
     public void Advance(long cycles)
@@ -352,6 +440,7 @@ public sealed class CassetteDeck(Func<bool> motorOn, Action<bool> dataIn, Func<b
             File.Move(tapTemp, tapTarget, overwrite: true);
             _version.Wrote(_path, tapTarget);
             _path = tapTarget;
+            _mediaSha256 = FileHash(_path);
             _tapPulses = [.. _tapRecording];
             _tapRecording = null;
             _tapIndex = _tapPulses.Length;
@@ -374,6 +463,7 @@ public sealed class CassetteDeck(Func<bool> motorOn, Action<bool> dataIn, Func<b
         File.Move(temp, wavTarget, overwrite: true);
         _version.Wrote(_path, wavTarget);
         _path = wavTarget;
+        _mediaSha256 = FileHash(_path);
         _dirty = false;
         using var read = new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
         _wav = WavInfo.Read(read);

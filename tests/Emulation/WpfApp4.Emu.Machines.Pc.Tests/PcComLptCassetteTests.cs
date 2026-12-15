@@ -141,10 +141,11 @@ public sealed class PcComLptCassetteTests
     }
 
     [Fact]
-    public void Com1_And_Cassette_DisableStateSaving()
+    public void Com1_And_Cassette_SupportStateSaving()
     {
-        var bus = (PcBus)Build(new PcHardware(Com1: true)).Machine.Bus;
+        var bus = (PcBus)Build(new PcHardware(Com1: true, Cassette: true)).Machine.Bus;
 
-        bus.SaveStateSupported.Should().BeFalse();
+        bus.SaveStateSupported.Should().BeTrue();
+        bus.CaptureState().Cassette.Should().NotBeNull();
     }
 }

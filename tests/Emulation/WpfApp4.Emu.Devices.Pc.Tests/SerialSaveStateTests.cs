@@ -38,18 +38,35 @@ public sealed class SerialSaveStateTests
     }
 
     [Fact]
-    public void Uart_RejectsHostConnections()
+    public void Uart_SavesConnectedStateWithoutRepeatingBufferedHostOutput()
     {
-        var uart = new Uart8250(() => { }, Clock);
-        Action<SerialByte> receiver = _ => { };
+        var uart = new Uart8250(() => { }, Clock) { FarSettings = new(9600) };
+        List<byte> sent = [];
+        Action<SerialByte> receiver = value => sent.Add(value.Value);
         uart.FarReceived += receiver;
-        Assert.False(uart.CanCaptureState);
-        Assert.Throws<NotSupportedException>(() => uart.CaptureState());
-        uart.FarReceived -= receiver;
         uart.SetDeviceLines(new(Cts: true, Dsr: false, Dcd: false, Ri: false));
-        Assert.False(uart.CanCaptureState);
+        uart.Out(3, 0x03);
+        uart.Out(0, 0x41);
+        uart.Advance(0);
+        uart.Out(0, 0x42);
+        Uart8250State state = uart.CaptureState();
+        Assert.True(state.Transmitting);
+        Assert.True(state.ThrFull);
+        Assert.Empty(sent);
+        uart.Advance(10_000);
+        uart.Advance(10_000);
+        Assert.Equal([0x41, 0x42], sent.Select(static b => (int)b));
+        sent.Clear();
+        uart.RestoreState(state);
+        uart.Advance(10_000);
+        uart.Advance(10_000);
+        Assert.Empty(sent);
+        uart.Out(0, 0x43);
+        uart.Advance(0);
+        uart.Advance(10_000);
+        Assert.Equal(0x43, Assert.Single(sent));
+        uart.FarReceived -= receiver;
         uart.SetDeviceLines(null);
-        Assert.True(uart.CanCaptureState);
     }
 
     [Fact]

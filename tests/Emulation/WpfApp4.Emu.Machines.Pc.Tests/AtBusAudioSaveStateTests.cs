@@ -70,17 +70,28 @@ public sealed class AtBusAudioSaveStateTests
     }
 
     [Fact]
-    public void SoundBlasterRejectsPendingInputAndAdcRecording()
+    public void SoundBlasterRestoresPendingInputDuringAdcRecording()
     {
         var bus = Build(sb: true);
-        bus.SoundBlaster!.WriteInputSamples([1234]);
-        Assert.False(bus.SaveStateSupported);
-        Assert.Throws<NotSupportedException>(() => bus.CaptureState());
-
-        var recording = Build(sb: true);
-        void DspWrite(byte value) { recording.Out(0x22C, value); recording.Advance(500); }
-        DspWrite(0x24); DspWrite(3); DspWrite(0);
-        Assert.False(recording.SaveStateSupported);
-        Assert.Throws<NotSupportedException>(() => recording.CaptureState());
+        bus.Out(0x0A, 0x05); bus.Out(0x0B, 0x45); bus.Out(0x0C, 0);
+        bus.Out(0x02, 0); bus.Out(0x02, 0x20); bus.Out(0x83, 0);
+        bus.Out(0x0C, 0); bus.Out(0x03, 3); bus.Out(0x03, 0); bus.Out(0x0A, 1);
+        void DspWrite(byte value) { bus.Out(0x22C, value); bus.Advance(500); }
+        DspWrite(0x40); DspWrite(0xEA);
+        DspWrite(0x24); DspWrite(3); bus.Out(0x22C, 0);
+        bus.SoundBlaster!.WriteInputSamples([16_384, -16_384, 32_512, -32_768]);
+        var saved = bus.CaptureState();
+        Assert.True(saved.SoundBlaster!.DmaRecording);
+        Assert.Equal(4, saved.SoundBlaster.InputPcm!.Length);
+        var copy = Build(sb: true);
+        copy.RestoreState(saved);
+        bus.Advance(5_000); copy.Advance(5_000);
+        for (uint address = 0x2000; address < 0x2004; address++)
+            Assert.Equal(bus.Read(address), copy.Read(address));
+        Assert.Equal(0xC0, copy.Read(0x2000));
+        Assert.Equal(0x40, copy.Read(0x2001));
+        Assert.Equal(0xFF, copy.Read(0x2002));
+        Assert.Equal(0x00, copy.Read(0x2003));
+        Assert.True(copy.SoundBlaster!.IrqPending);
     }
 }

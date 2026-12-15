@@ -93,14 +93,22 @@ public sealed class PcClockTests
     }
 
     [Fact]
-    public void SaveState_IsRefusedAtAClockOtherThanTheBase_AndAllowedAtTheBase()
+    public void SaveState_RestoresScaledClockRemainder()
     {
         ((PcBus)Build(PcMachine.ClockHz).Machine.Bus).SaveStateSupported.Should().BeTrue();
 
         var eight = Build(Ps2Clock);
-        ((PcBus)eight.Machine.Bus).SaveStateSupported.Should().BeFalse();
-        var act = () => PcSaveState.Capture(PcMachine.ProfileName, 0, eight);
-        act.Should().Throw<NotSupportedException>();
+        var bus = (PcBus)eight.Machine.Bus;
+        bus.Advance(3);
+        var state = PcSaveState.Capture(PcMachine.ProfileName, 3, eight);
+        var copy = Build(Ps2Clock);
+        state.RestoreTo(copy);
+        ((PcBus)copy.Machine.Bus).Advance(7);
+        bus.Advance(7);
+        PcSaveState.Capture(PcMachine.ProfileName, 10, copy).Serialize()
+            .Should().Equal(PcSaveState.Capture(PcMachine.ProfileName, 10, eight).Serialize());
+        var wrongClock = () => state.RestoreTo(Build(PcMachine.ClockHz));
+        wrongClock.Should().Throw<InvalidDataException>();
     }
 
     [Fact]

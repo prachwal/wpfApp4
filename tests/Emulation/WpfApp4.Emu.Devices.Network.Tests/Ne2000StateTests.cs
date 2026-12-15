@@ -70,7 +70,21 @@ public sealed class Ne2000StateTests
     }
 
     [Fact]
-    public void ExternalBackendCannotBeCapturedOrRestored()
+    public void GatedBackendIsDisconnectedOnRestoreWithoutChangingItOnCapture()
+    {
+        using var backend = new ConsentGatedBackend(NetworkBackendFactory.NetHub, new NetworkHost(), "snapshot-test");
+        using var nic = new Ne2000(backend);
+        backend.Consent.Set(true);
+        Assert.True(backend.Connected);
+        var saved = nic.CaptureState();
+        Assert.True(backend.Consent.Granted);
+        nic.RestoreState(saved);
+        Assert.False(backend.Consent.Granted);
+        Assert.False(backend.Connected);
+    }
+
+    [Fact]
+    public void UngatedExternalBackendCannotBeCapturedOrRestored()
     {
         using var isolated = new Ne2000(NullNetworkBackend.Instance);
         var saved = isolated.CaptureState();

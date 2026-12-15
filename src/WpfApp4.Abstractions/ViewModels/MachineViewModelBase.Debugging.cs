@@ -109,6 +109,13 @@ public abstract partial class MachineViewModelBase
         return session.DisassembleAt(address, instructionCount);
     }
 
+    public string DisassembleAt(uint address, int instructionCount, int codeBitness)
+    {
+        IMachineDebugSession session = RequireDebugSession();
+        _ = session.EnsureInitialized();
+        return session.DisassembleAt(address, instructionCount, codeBitness);
+    }
+
     public bool ToggleBreakpoint(uint address)
     {
         bool added = RequireDebugSession().ToggleBreakpoint(address);

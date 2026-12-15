@@ -74,9 +74,9 @@ public sealed class AtBusSaveStateTests
 
         var optional = new AtBus(profile: Profile, bios: PcAtMachine.CreateTestBios(), com1: true);
         optional.Com1!.FarReceived += _ => { };
-        optional.SaveStateSupported.Should().BeFalse();
-        var capture = () => optional.CaptureState();
-        capture.Should().Throw<NotSupportedException>();
+        optional.SaveStateSupported.Should().BeTrue();
+        var saved = optional.CaptureState();
+        optional.RestoreState(saved);
     }
 
     [Fact]
@@ -146,7 +146,9 @@ public sealed class AtBusSaveStateTests
         var restore = () => PcSaveState.Deserialize(saved).RestoreTo(different);
         restore.Should().Throw<InvalidDataException>();
         var missingRom = PcAtMachine.Create(profile, PcAtMachine.CreateTestBios(), hardware);
-        ((AtBus)missingRom.Machine.Bus).SaveStateSupported.Should().BeFalse();
+        ((AtBus)missingRom.Machine.Bus).SaveStateSupported.Should().BeTrue();
+        Action restoreWithoutRom = () => PcSaveState.Deserialize(saved).RestoreTo(missingRom);
+        restoreWithoutRom.Should().Throw<InvalidDataException>();
     }
 
     [Theory]

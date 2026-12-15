@@ -29,11 +29,8 @@ public sealed class PcLptPrinter : IDevice
 
     /// <summary>The host file the printer appends to, or null.</summary>
     public string? OutputPath => _outputPath;
-    public bool CanCaptureState => _outputPath is null;
-
     public PcLptPrinterState CaptureState()
     {
-        if (!CanCaptureState) throw new NotSupportedException("Nie można zapisać drukarki LPT z aktywnym plikiem wyjściowym.");
         return new PcLptPrinterState(CaptureBuffer?.CaptureState());
     }
 
@@ -49,8 +46,9 @@ public sealed class PcLptPrinter : IDevice
     public void RestoreState(PcLptPrinterState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        if (!CanCaptureState) throw new NotSupportedException("Nie można odtworzyć drukarki LPT do aktywnego pliku wyjściowego.");
         ValidateState(state, CaptureBuffer is not null);
+        // A host file cannot be rewound. Detach it without opening or modifying it.
+        _outputPath = null;
         if (state.CaptureBuffer is not null) CaptureBuffer!.RestoreState(state.CaptureBuffer);
     }
 

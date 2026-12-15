@@ -60,6 +60,7 @@
 - Report it in one line of the final answer, naming the change and its evidence (`config: coder.toml — added X because the turn hit Y`), or `config: no change` with the reason. The self-tune is never committed or pushed on its own.
 
 ## Verification
+- When adding a runtime dependency to a dynamically loaded module, verify it is copied into the module directory and that the module loads in the running app. A successful build alone did not catch the missing Iced assembly in the PC module.
 - Build only the project(s) that own the changed files: `dotnet build <path-to-project.csproj> --nologo -v minimal`. MSBuild builds their project references automatically.
 - If a shared public contract changes, also build the affected consuming projects; project references do not build reverse dependents.
 - Build the full solution only for solution-wide changes (for example `Directory.Build.props`, `Directory.Packages.props`, or `WpfApp4.slnx`) or when the change crosses enough projects that targeted builds would miss integration issues.

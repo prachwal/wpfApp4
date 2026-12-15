@@ -39,18 +39,11 @@ Status sprzętu i ograniczenia pochodzą z roadmapy, checklisty, testów oraz ka
 
 ## Niepełna checklista funkcji aplikacji
 
-Poniższe maszyny mają pozycje częściowe lub brakujące we wspólnym standardzie aplikacji. To nie jest ocena zgodności sprzętowej.
+Wszystkie kryteria funkcji aplikacji mają status gotowe. Zgodność sprzętową i ograniczenia startu opisują osobne sekcje.
 
-| Emulator | Częściowe | Brak | Karta |
-|---|---:|---:|---|
-| IBM PC 5150 / XT 5160 | 2 | 0 | [Karta](./pc.md) |
+Debugger PC dekoduje instrukcje 8088–80486 i x87 z uwzględnieniem modelu CPU. Bieżący PC używa rozmiaru segmentu kodu i tłumaczenia stronicowania 386/486. Dla pozostałych adresów domyślny rozmiar to 16 bitów; MCP pozwala wybrać 16 lub 32 przez codeBitness. Odczyt RAM jest fizyczny i kończy się na granicy przestrzeni CPU. Breakpointy zachowują IP lub EIP.
 
-Breakpointy 386/486 zachowują pełny offset EIP; dla 8086/286 używają IP. Debugger PC odczytuje pamięć fizyczną do limitu CPU (XT 20-bit, 286 24-bit, 386/486 32-bit) bez zawijania adresu. Listing 8088/286 zachowuje pełny adres fizyczny; cel skoku względnego jest liniowy bez znanej bazy CS. Dekoder obejmuje instrukcje całkowitoliczbowe, systemowe i x87 D8–DF, w tym warianty 387. Dla bieżącego PC 386/486 bez stronicowania dekoder używa rozmiaru z CS; dla pozostałych adresów przyjmuje tryb 16-bitowy; pełne dekodowanie pozostaje otwarte.
-
-Save state PC obsługuje XT-IDE, port gier, XT EGA/VGA, MCGA, Covox, AdLib, Sound Blaster, XT 8087 i podgląd drukarki LPT bez przypiętego pliku. Zapis AT obejmuje profile pc5170-ega i pc5170-vga (2 MiB, 6 MHz), opcjonalny 80287, AdLib i Sound Blaster. Profile pc386-vga, pc486sx-vga, pc486dx-vga i pc486dx2-vga obsługują RAM do 64 MiB, zegary bazowe, ATAPI i 80387, jeśli jest obecny. Migawki XT i AT obejmują także COM1/COM2, mysz szeregową i stan myszy PS/2, jeśli jest podłączona. Migawki obejmują też LPT1 z rejestrami i konfiguracją IRQ, mysz absolutną oraz NE2000 z backendem net-none. Zewnętrzny backend sieciowy blokuje zapis. Zewnętrzne połączenie szeregowe blokuje zapis. Zapis i odczyt 5170 EGA, 386 oraz 486DX2 sprawdzono przez MCP. Pełny zestaw testów modułu PC: 334 zaliczone.
-
-
-Migawki wymagają zgodnego BIOS-u, ROM-u wideo i zamontowanego obrazu WD1003 lub XT-IDE. ATAPI sprawdza SHA-256 płyty. Przypięty plik drukarki, nagrywanie ADC lub oczekujące próbki wejściowe blokują zapis. Karty sieciowe z połączeniem zewnętrznym nie są zapisywane.
+F5/F9 zapisuje CPU, RAM i stan urządzeń dla konfiguracji PC XT, AT, 386 i 486, także profili użytkownika. Migawka obejmuje kolejki ADC, kasetę, COM, LPT i NE2000. Odtworzenie wyłącza zgodę na sieć, odłącza zewnętrzny port szeregowy i plik drukarki. Wymaga zgodnych ROM-ów i zamontowanych obrazów dysków. Zawartość plików hosta pozostaje poza migawką. Zapis czeka na zakończenie polecenia FDC do jednej sekundy emulowanego czasu.
 
 ## Znane warunki i luki bootowania
 
@@ -74,7 +67,7 @@ To skrót najistotniejszych luk z kart źródłowych; pozostałe wyjątki i ogra
 
 | Emulator | Braki lub uproszczenia |
 |---|---|
-| [PC](./pc.md) | Niepełne save states, debugger i obsługa peryferiów zależna od profilu; boot gościa 386/486 do potwierdzenia. |
+| [PC](./pc.md) | Obsługa peryferiów zależna od profilu; boot gościa 386/486 do potwierdzenia. |
 | [X68000](./x68000.md) | Jest przybliżony rdzeń PCM YM2151/OPM z WinMM i WAV; brak modulacji operatorów, obwiedni, timerów, ADPCM, tekstu z CGROM, FDC/DMA, obiektów sprite i bootu Human68k; timing CRTC niepełny. |
 | [Amiga 500](./amiga.md) | Brak ECS i arbitrażu slotów DMA dla Blittera i sprite. |
 | [Mega Drive](./megadrive.md) | YM2612, arbitraż DMA, zapis rastrowy i IRQ VBlank są uproszczone lub brakujące. |

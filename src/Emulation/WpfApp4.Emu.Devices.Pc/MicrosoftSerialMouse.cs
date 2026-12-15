@@ -27,8 +27,8 @@ public sealed class MicrosoftSerialMouse(ISerialMachinePort port, long clockHz) 
 
     public string Name => "Microsoft serial mouse";
 
-    /// <summary>Stan można zapisać, gdy mysz jest podłączona do lokalnego UART bez połączenia z hostem.</summary>
-    public bool CanCaptureState => _port is Uart8250 { CanCaptureState: true };
+    /// <summary>Stan myszy wymaga lokalnego UART.</summary>
+    public bool CanCaptureState => _port is Uart8250;
 
     public MicrosoftSerialMouseState CaptureState()
     {

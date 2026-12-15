@@ -83,6 +83,7 @@
       <_CpmDeps Include="..\Modules\WpfApp4.Modules.Cpm\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_Trs80Deps Include="..\Modules\WpfApp4.Modules.Trs80\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_PcDeps Include="..\Modules\WpfApp4.Modules.Pc\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
+      <_PcDeps Include="..\Modules\WpfApp4.Modules.Pc\bin\$(Configuration)\$(TargetFramework)\Iced.dll" />
       <_Vic20Deps Include="..\Modules\WpfApp4.Modules.Vic20\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_Plus4Deps Include="..\Modules\WpfApp4.Modules.Plus4\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />
       <_PetDeps Include="..\Modules\WpfApp4.Modules.Pet\bin\$(Configuration)\$(TargetFramework)\WpfApp4.Emu.*.dll" />

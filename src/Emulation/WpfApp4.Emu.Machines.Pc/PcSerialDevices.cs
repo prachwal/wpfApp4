@@ -8,8 +8,7 @@ public sealed record PcSerialBusState(Uart8250State? Com1, int? Com1Irq, Uart825
 internal sealed class PcSerialDevices(Uart8250? com1, int com1Irq, Uart8250? com2, int com2Irq,
     MicrosoftSerialMouse? mouse, bool mouseOnCom2)
 {
-    public bool CanCaptureState => (com1?.CanCaptureState ?? true) && (com2?.CanCaptureState ?? true)
-        && (mouse?.CanCaptureState ?? true);
+    public bool CanCaptureState => mouse?.CanCaptureState ?? true;
 
     public PcSerialBusState? CaptureState() => com1 is null && com2 is null && mouse is null ? null
         : new(com1?.CaptureState(), com1 is null ? null : com1Irq, com2?.CaptureState(), com2 is null ? null : com2Irq,
@@ -17,7 +16,7 @@ internal sealed class PcSerialDevices(Uart8250? com1, int com1Irq, Uart8250? com
 
     public void ValidateState(PcSerialBusState? state)
     {
-        if (!CanCaptureState) throw new NotSupportedException("Serial ports have an external connection.");
+        if (!CanCaptureState) throw new NotSupportedException("The serial mouse requires a local UART.");
         if (state is null)
         {
             if (com1 is not null || com2 is not null || mouse is not null)

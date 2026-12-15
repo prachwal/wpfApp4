@@ -5,12 +5,14 @@
     <UseWPF>true</UseWPF>
     <RootNamespace>WpfApp4.Modules.Pc</RootNamespace>
     <AssemblyName>WpfApp4.Modules.Pc</AssemblyName>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <!-- WPF ThemeMode API is marked experimental (WPF0001) in .NET 9/10 -->
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Iced" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
   </ItemGroup>
 

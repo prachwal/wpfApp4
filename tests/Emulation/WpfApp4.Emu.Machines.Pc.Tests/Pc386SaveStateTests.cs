@@ -116,7 +116,9 @@ public sealed class Pc386SaveStateTests
         var mismatch = () => state.RestoreTo(different);
         mismatch.Should().Throw<InvalidDataException>();
         var otherClock = profile with { CpuClockHz = clock + 1 };
-        ((AtBus)Pc386Machine.Create(otherClock, bios, hardware, rom).Machine.Bus)
-            .SaveStateSupported.Should().BeFalse();
+        var other = Pc386Machine.Create(otherClock, bios, hardware, rom);
+        ((AtBus)other.Machine.Bus).SaveStateSupported.Should().BeTrue();
+        Action wrongClock = () => state.RestoreTo(other);
+        wrongClock.Should().Throw<InvalidDataException>();
     }
 }

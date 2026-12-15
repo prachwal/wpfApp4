@@ -62,14 +62,34 @@ public sealed class PcPs2SessionTests : IDisposable
     [Theory]
     [InlineData("ibm-ps2-25")]
     [InlineData("ibm-ps2-30")]
-    public void ThePreset_RefusesSaveState_BecauseTheMcgaHasNoSnapshot(string board)
+    public void ThePreset_RestoresMcgaState(string board)
     {
         string bios = WriteFile(PcEmulatorSession.BiosFile, PcEmulatorSessionTests.TestBios(PcEmulatorSessionTests.WriteHello));
         PcEmulatorSession session = Session(name => name == PcEmulatorSession.BiosFile ? bios : null);
         Assert.True(session.SetConfiguration(Preset(board)));
         _ = session.StepFrame();
 
-        Assert.Throws<NotSupportedException>(() => session.SaveState());
+        byte[] saved = session.SaveState();
+        _ = session.StepFrame();
+        session.LoadState(saved);
+        Assert.Equal(saved, session.SaveState());
+    }
+
+    [Fact]
+    public void SaveState_RestoresAnUnlistedConfigurationInAnotherSession()
+    {
+        string bios = WriteFile(PcEmulatorSession.BiosFile, PcEmulatorSessionTests.TestBios(PcEmulatorSessionTests.WriteHello));
+        MachineConfiguration custom = Preset("ibm-ps2-25") with { Id = "custom-ps2", Name = "Custom PS/2", BuiltIn = false };
+        PcEmulatorSession original = Session(name => name == PcEmulatorSession.BiosFile ? bios : null);
+        Assert.True(original.SetConfiguration(custom));
+        _ = original.StepFrame();
+        byte[] saved = original.SaveState();
+
+        PcEmulatorSession restored = Session(name => name == PcEmulatorSession.BiosFile ? bios : null);
+        restored.LoadState(saved);
+
+        Assert.Equal(custom.Id, restored.ActiveConfiguration?.Id);
+        Assert.Equal(saved, restored.SaveState());
     }
 
     [Theory]
