@@ -261,11 +261,15 @@ public sealed class PcAtSessionTests : IDisposable
     }
 
     [Fact]
-    public void AtBus_WithAnOptionalCard_RefusesSaveState()
+    public void AtBus_WithSerialPort_SavesStateButWithLpt_RefusesSaveState()
     {
-        AtBus bus = new(profile: "pc5170-ega", bios: new byte[0x10000], com1: true);
-        Assert.False(bus.SaveStateSupported);
-        Assert.Throws<NotSupportedException>(() => bus.CaptureState());
+        AtBus serial = new(profile: "pc5170-ega", bios: new byte[0x10000], com1: true);
+        Assert.True(serial.SaveStateSupported);
+        Assert.NotNull(serial.CaptureState().Serial?.Com1);
+
+        AtBus lpt = new(profile: "pc5170-ega", bios: new byte[0x10000], lpt1: true);
+        Assert.False(lpt.SaveStateSupported);
+        Assert.Throws<NotSupportedException>(() => lpt.CaptureState());
     }
 
     [Theory]
