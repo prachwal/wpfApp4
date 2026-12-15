@@ -81,6 +81,50 @@ public sealed class Uart8250 : IPortMapped, ISerialMachinePort
     /// <summary>A character from the program, as the far end reads it.</summary>
     public event Action<SerialByte>? FarReceived;
 
+    /// <summary>Połączenia z hostem muszą zostać odłączone przed zapisem i odczytem.</summary>
+    public bool CanCaptureState => FarReceived is null && _deviceLines is null;
+
+    public Uart8250State CaptureState()
+    {
+        if (!CanCaptureState) throw new NotSupportedException("UART has an external serial connection.");
+        return new(BasePort, _clockHz, FarSettings, HonorRts, WirePlug, _ier, _lcr, _mcr, _scratch, _rbr, _thr, _shift,
+            _dll, _dlm, _lsr, _modemLines, _modemDelta, _dataReady, _thrFull, _transmitting, _receiving,
+            _threPending, _lastInterrupt, _transmitCycles, _receiveCycles, _arriving, _transmitOwn, _receiveOwn, _incoming.ToArray());
+    }
+
+    public void ValidateState(Uart8250State state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (!CanCaptureState) throw new NotSupportedException("UART has an external serial connection.");
+        if (state.BasePort != BasePort || state.ClockHz != _clockHz || state.FarSettings != FarSettings
+            || state.HonorRts != HonorRts || state.WirePlug != WirePlug || state.Incoming is null
+            || state.Incoming.Length > ReceiveQueueCapacity || !ValidSettings(state.FarSettings)
+            || !ValidSettings(state.TransmitOwn) || !ValidSettings(state.ReceiveOwn)
+            || state.TransmitCycles < 0 || state.ReceiveCycles < 0
+            || (state.Transmitting != (state.TransmitCycles > 0)) || (state.Receiving != (state.ReceiveCycles > 0))
+            || (state.Ier & 0xF0) != 0 || (state.Mcr & 0xE0) != 0 || (state.Lsr & ~0x0E) != 0
+            || (state.ModemLines & 0x0F) != 0 || (state.ModemDelta & 0xF0) != 0)
+            throw new InvalidDataException("Invalid or incompatible UART state.");
+    }
+
+    private static bool ValidSettings(SerialLineSettings? settings) => settings is not null && settings.Baud > 0
+        && settings.DataBits is >= 5 and <= 8 && Enum.IsDefined(settings.Parity) && settings.StopBits is >= 1 and <= 2;
+
+    public void RestoreState(Uart8250State state)
+    {
+        ValidateState(state);
+        _ier = state.Ier; _lcr = state.Lcr; _mcr = state.Mcr; _scratch = state.Scratch;
+        _rbr = state.Rbr; _thr = state.Thr; _shift = state.Shift; _dll = state.Dll; _dlm = state.Dlm; _lsr = state.Lsr;
+        _modemLines = state.ModemLines; _modemDelta = state.ModemDelta; _dataReady = state.DataReady;
+        _thrFull = state.ThrFull; _transmitting = state.Transmitting; _receiving = state.Receiving;
+        _threPending = state.ThrePending; _lastInterrupt = state.LastInterrupt;
+        _transmitCycles = state.TransmitCycles; _receiveCycles = state.ReceiveCycles; _arriving = state.Arriving;
+        _transmitOwn = state.TransmitOwn; _receiveOwn = state.ReceiveOwn;
+        _incoming.Clear();
+        foreach (byte value in state.Incoming) _incoming.Enqueue(value);
+        _settingsDirty = true;
+    }
+
     private bool Loopback => (_mcr & 0x10) != 0;
 
     private bool Dlab => (_lcr & 0x80) != 0;

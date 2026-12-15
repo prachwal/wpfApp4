@@ -44,6 +44,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
     private ICoprocessor8087? _fpu;
     private readonly bool _systemControlPortAPresent;
     private readonly Cpu80386Model? _snapshotCpuModel;
+    private readonly PcSerialDevices _serialDevices;
     private readonly IReadOnlyList<PortRange>? _adLibPorts; // Ports of these build a new list on every call; asked once, here
     private readonly SoundBlasterConfig? _soundBlasterConfiguration;
     private readonly IReadOnlyList<PortRange>? _com1Ports;
@@ -144,6 +145,8 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             SerialMouse = new MicrosoftSerialMouse(mousePort, PcMachine.ClockHz);
             mousePort.FarSettings = MicrosoftSerialMouse.Format;
         }
+        _serialDevices = new PcSerialDevices(Com1, com1Jumpers?.Irq ?? PcBus.Com1Irq,
+            Com2, com2Jumpers?.Irq ?? PcBus.Com2Irq, SerialMouse, serialMouseOnCom2);
 
         if (virtMouse) VirtMouse = new VirtualAbsoluteMouse(() => InterruptController.RequestIrq(VirtualAbsoluteMouse.DefaultIrq));
         if (cdRom) CdController = new AtapiCdController(() => InterruptController.RequestIrq(15));
@@ -256,9 +259,9 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         && (SoundBlaster is not null
             ? SoundBlaster.CanCaptureState
             : AdLib is null || AdLib.GetType() == typeof(AdLibOpl2))
-        && Com1 is null && Com2 is null && SerialMouse is null && Lpt1 is null
+        && _serialDevices.CanCaptureState && Lpt1 is null
         && VirtMouse is null && (CdController is null || (Is386Snapshot && CdController.CanCaptureState))
-        && Ne2000 is null && !KeyboardController.MouseAttached;
+        && Ne2000 is null;
 
     public AtBusSaveState CaptureState()
     {
@@ -273,7 +276,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             Ppi.CaptureState(), CgaCrtc.CaptureState(), MdaCrtc.CaptureState(), Fdc.CaptureState(), Post.CaptureState(),
             (Ega as VgaAdapter)?.CaptureState(), (_fpu as Fpu80287)?.Capture80287Snapshot(),
             _snapshotCpuModel, (_fpu as Fpu80387)?.Capture80387Snapshot(), CdController?.CaptureState(), CaptureExtendedRam(),
-            SoundBlaster is null ? AdLib?.CaptureState() : null, SoundBlaster?.CaptureState(), _soundBlasterConfiguration);
+            SoundBlaster is null ? AdLib?.CaptureState() : null, SoundBlaster?.CaptureState(), _soundBlasterConfiguration, _serialDevices.CaptureState());
     }
 
     private AtBusRamPage[]? CaptureExtendedRam()
@@ -340,6 +343,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         if (state.Cd is not null) CdController!.RestoreState(state.Cd);
         if (state.AdLib is not null) AdLib!.RestoreState(state.AdLib);
         if (state.SoundBlaster is not null) SoundBlaster!.RestoreState(state.SoundBlaster);
+        _serialDevices.RestoreState(state.Serial);
         Dma.RestoreState(state.Dma);
         InterruptController.RestoreState(state.Pic);
     }
@@ -359,6 +363,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             || state.Pit is null || state.Ppi is null || state.CgaCrtc is null || state.MdaCrtc is null || state.Fdc is null || state.Post is null)
             throw new InvalidDataException("AT save state does not match the machine configuration.");
         ValidateExtendedRam(state.ExtendedRamPages);
+        _serialDevices.ValidateState(state.Serial);
         if ((SoundBlaster is null && AdLib is not null) != (state.AdLib is not null)
             || (SoundBlaster is not null) != (state.SoundBlaster is not null)
             || state.SoundBlasterConfiguration != _soundBlasterConfiguration)
@@ -391,7 +396,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             || state.CgaCrtc.Registers is not { Length: 18 } || state.MdaCrtc.Registers is not { Length: 18 }
             || state.Post.History is not { Length: 16 } || state.Post.Next is < 0 or >= 16 || state.Post.Count < 0)
             throw new InvalidDataException("AT save state contains an invalid video, CRTC or POST state.");
-        if (state.KeyboardController.MouseAttached || state.Pit.Channels is not { Length: 3 }
+        if (state.KeyboardController.MouseAttached != KeyboardController.MouseAttached || state.Pit.Channels is not { Length: 3 }
             || state.Pit.Channels.Any(static channel => channel is null) || state.Ppi.Ports is not { Length: 3 }
             || state.Ppi.KeyboardScanCodes is null || state.Ppi.KeyboardScanCodes.Length > Ppi8255.KeyboardScanCodeCapacity
             || state.Fdc.Parameters is null || state.Fdc.Result is null || state.Fdc.PendingInterrupts is null

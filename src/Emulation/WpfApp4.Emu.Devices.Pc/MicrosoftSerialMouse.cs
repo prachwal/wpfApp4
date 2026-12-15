@@ -27,6 +27,40 @@ public sealed class MicrosoftSerialMouse(ISerialMachinePort port, long clockHz) 
 
     public string Name => "Microsoft serial mouse";
 
+    /// <summary>Stan można zapisać, gdy mysz jest podłączona do lokalnego UART bez połączenia z hostem.</summary>
+    public bool CanCaptureState => _port is Uart8250 { CanCaptureState: true };
+
+    public MicrosoftSerialMouseState CaptureState()
+    {
+        lock (_gate)
+        {
+            if (!CanCaptureState) throw new NotSupportedException("Serial mouse is not connected to a local UART.");
+            return new(((Uart8250)_port).BasePort, _clockHz, _x, _y, _left, _right, _sentLeft, _sentRight, _powered,
+                _identifyCycles, _packetCycles);
+        }
+    }
+
+    public void ValidateState(MicrosoftSerialMouseState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (!CanCaptureState) throw new NotSupportedException("Serial mouse is not connected to a local UART.");
+        if (state.UartBasePort != ((Uart8250)_port).BasePort || state.ClockHz != _clockHz
+            || state.X is < short.MinValue or > short.MaxValue || state.Y is < short.MinValue or > short.MaxValue
+            || state.IdentifyCycles > _clockHz * 14 / 1000 || state.PacketCycles > _clockHz / 40)
+            throw new InvalidDataException("Invalid or incompatible serial mouse state.");
+    }
+
+    public void RestoreState(MicrosoftSerialMouseState state)
+    {
+        lock (_gate)
+        {
+            ValidateState(state);
+            _x = state.X; _y = state.Y; _left = state.Left; _right = state.Right;
+            _sentLeft = state.SentLeft; _sentRight = state.SentRight; _powered = state.Powered;
+            _identifyCycles = state.IdentifyCycles; _packetCycles = state.PacketCycles;
+        }
+    }
+
     /// <summary>Host motion in pixels, accumulated until the next packet.</summary>
     public void Move(int deltaX, int deltaY)
     {

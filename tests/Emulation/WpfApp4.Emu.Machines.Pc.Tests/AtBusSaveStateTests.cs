@@ -9,6 +9,32 @@ public sealed class AtBusSaveStateTests
     private const string Profile = "pc5170-ega";
 
     [Fact]
+    public void RestoreState_WithPs2Mouse_PreservesPendingMotionAndInterrupt()
+    {
+        var profile = new MachineProfile(Profile, "80286", PcAtMachine.ClockHz, [], [], []);
+        var hardware = new PcAtHardware(Ps2Mouse: true);
+        var original = PcAtMachine.Create(profile, PcAtMachine.CreateTestBios(), hardware);
+        var bus = (AtBus)original.Machine.Bus;
+        var keyboard = bus.KeyboardController;
+        keyboard.Out(0x64, 0x60); keyboard.Out(0x60, 0x03);
+        keyboard.Out(0x64, 0xD4); keyboard.Out(0x60, 0xF4);
+        keyboard.Advance(100_000);
+        while ((keyboard.In(0x64) & 1) != 0) { _ = keyboard.In(0x60); keyboard.Advance(100_000); }
+        keyboard.TryMoveMouse(-5, 7, 1).Should().BeTrue();
+        var saved = PcSaveState.Deserialize(PcSaveState.Capture(Profile, 0, original).Serialize());
+        var copy = PcAtMachine.Create(profile, PcAtMachine.CreateTestBios(), hardware);
+        saved.RestoreTo(copy);
+        var restored = (AtBus)copy.Machine.Bus;
+        bus.Advance(100_000); restored.Advance(100_000);
+        bus.InterruptController.CaptureState().Slave.Request.Should().Be(restored.InterruptController.CaptureState().Slave.Request);
+        keyboard.In(0x64).Should().Be(restored.KeyboardController.In(0x64));
+        keyboard.In(0x60).Should().Be(restored.KeyboardController.In(0x60));
+        var noMouse = PcAtMachine.Create(profile, PcAtMachine.CreateTestBios());
+        var mismatch = () => saved.RestoreTo(noMouse);
+        mismatch.Should().Throw<InvalidDataException>();
+    }
+
+    [Fact]
     public void RestoreState_ShouldReproduceDevicesAndPendingKeyboardInput()
     {
         BuiltMachine original = Build();
@@ -47,6 +73,7 @@ public sealed class AtBusSaveStateTests
         differentBios.Should().Throw<InvalidDataException>();
 
         var optional = new AtBus(profile: Profile, bios: PcAtMachine.CreateTestBios(), com1: true);
+        optional.Com1!.FarReceived += _ => { };
         optional.SaveStateSupported.Should().BeFalse();
         var capture = () => optional.CaptureState();
         capture.Should().Throw<NotSupportedException>();

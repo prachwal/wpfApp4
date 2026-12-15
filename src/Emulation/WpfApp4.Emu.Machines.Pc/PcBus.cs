@@ -58,6 +58,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     private readonly bool _herculesAdapterPresent;
     private readonly bool _atCompatibleFdc;
     private readonly SoundBlasterConfig? _soundBlasterConfiguration;
+    private readonly PcSerialDevices _serialDevices;
     private readonly byte[]? _egaBiosRom;
     private readonly ushort _lpt1DataPort;
     private readonly byte[]? _xtIdeRom;
@@ -195,6 +196,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
             SerialMouse = new MicrosoftSerialMouse(mousePort, PcMachine.ClockHz);
             mousePort.FarSettings = MicrosoftSerialMouse.Format;
         }
+        _serialDevices = new PcSerialDevices(Com1, comIrq, Com2, com2Irq, SerialMouse, serialMouseOnCom2);
         if (gameJoystickPresent)
         {
             GamePort = new PcGamePort(PcMachine.ClockHz);
@@ -483,7 +485,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         && (_fpu is null || (_fpu.GetType() == typeof(Fpu8087) && !_atCompatibleFdc && _cpuClockHz == PcMachine.ClockHz))
         && (Lpt1 is null || Covox is not null || LptPrinter is not null)
         && (LptPrinter is null || (Covox is null && LptPrinter.CanCaptureState))
-        && Com1 is null && Com2 is null && Cassette is null && VirtMouse is null;
+        && _serialDevices.CanCaptureState && Cassette is null && VirtMouse is null;
 
     /// <summary>Migawka magistrali i wszystkich układów na niej (bez CPU). Wymaga bezczynnego FDC.</summary>
     public PcBusState CaptureState()
@@ -495,7 +497,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
             _cgaCrtc.CaptureState(), _mdaCrtc.CaptureState(), Fdc.CaptureState(), Post.CaptureState(), XtIde?.CaptureState(),
             GamePort?.CaptureState(), Mcga?.CaptureState(), _pcClockRemainder, _cpuClockHz, Ega is VgaAdapter ? null : Ega?.CaptureState(), Covox?.CaptureState(), _lpt1DataPort, Lpt1?.CaptureState(),
             SoundBlaster is null ? AdLib?.CaptureState() : null, SoundBlaster?.CaptureState(), _soundBlasterConfiguration,
-            Ega is VgaAdapter vga ? vga.CaptureState() : null, LptPrinter?.CaptureState(), (_fpu as Fpu8087)?.CaptureSnapshot());
+            Ega is VgaAdapter vga ? vga.CaptureState() : null, LptPrinter?.CaptureState(), (_fpu as Fpu8087)?.CaptureSnapshot(), _serialDevices.CaptureState());
     }
 
     /// <summary>Przywraca stan z <see cref="CaptureState"/>. Zła konfiguracja lub długość RAM zgłasza <see cref="InvalidDataException"/>.</summary>
@@ -503,6 +505,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
     {
         ArgumentNullException.ThrowIfNull(state);
         if (!SaveStateSupported) throw new NotSupportedException("Zestaw z AT FDC/80287/387, Sound Blaster, plikiem wyjściowym drukarki albo nieobsługiwanym zegarem nie ma jeszcze zapisu stanu.");
+        _serialDevices.ValidateState(state.Serial);
         if (state.MdaAdapter != _mdaAdapterPresent) throw new InvalidDataException("Stan pochodzi z innej karty wideo (CGA/MDA).");
         if ((XtIde is null) != (state.XtIde is null)) throw new InvalidDataException("Stan pochodzi z innej konfiguracji XT-IDE.");
         if ((GamePort is null) != (state.GamePort is null)) throw new InvalidDataException("Stan pochodzi z innej konfiguracji portu gier.");
@@ -590,6 +593,7 @@ public sealed class PcBus : IBus, IPortBus, IDevice, IJoystickInput, IAudioStrea
         if (state.Fpu is not null) ((Fpu8087)_fpu!).RestoreSnapshot(state.Fpu);
         if (state.AdLib is not null) AdLib!.RestoreState(state.AdLib);
         if (state.SoundBlaster is not null) SoundBlaster!.RestoreState(state.SoundBlaster);
+        _serialDevices.RestoreState(state.Serial);
     }
 
     public void Reset()

@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using WpfApp4.Emu.Abstractions.Chips;
 using WpfApp4.Emu.Devices.Crtc;
 using WpfApp4.Emu.Devices.Fdc;
@@ -44,4 +45,5 @@ public sealed record PcBusState(
     SoundBlasterConfig? SoundBlasterConfiguration = null,
     VgaAdapterState? Vga = null,
     PcLptPrinterState? LptPrinter = null,
-    Fpu8087Snapshot? Fpu = null);
+    Fpu8087Snapshot? Fpu = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PcSerialBusState? Serial = null);

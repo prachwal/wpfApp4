@@ -28,4 +28,5 @@ public sealed record AtBusSaveState(string ProfileKey, int RamBytes, long CpuClo
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AtBusRamPage[]? ExtendedRamPages = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AdLibOpl2State? AdLib = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SoundBlasterState? SoundBlaster = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SoundBlasterConfig? SoundBlasterConfiguration = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SoundBlasterConfig? SoundBlasterConfiguration = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PcSerialBusState? Serial = null);
