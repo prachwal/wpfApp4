@@ -504,6 +504,13 @@ def main():
     check_error('ENDI without IF after block', '        IF 1' + E + '        ENDI' + E
                 + '        ENDI' + E, C, 'ENDI without IF')
 
+    import m68000
+    check_bytes('68000: move immediate long', 'MOVE.L #$12345678,D0',
+                bytes.fromhex('203c12345678'), m68000.SPEC)
+    check_bytes('68000: branch forward', 'BRA.S target' + E + 'NOP' + E + 'target: RTS',
+                bytes.fromhex('60024e714e75'), m68000.SPEC)
+    check_error('68000: short branch zero', 'BRA.S target' + E + 'target: NOP',
+                m68000.SPEC, 'short branch')
     ophis_check()
     cdp1802_registry_crosscheck()
 

@@ -268,7 +268,7 @@ def parse_line(line: str, known_words: set[str]):
         label, line = m.group(1), m.group(2).strip()
     if not line:
         return label, None, None
-    m = re.match(r'^([A-Za-z_][A-Za-z0-9_]*)(?:\s+(.*))?$', line)
+    m = re.match(r'^([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z]+)?)(?:\s+(.*))?$', line)
     if not m:
         raise AsmError(f'cannot parse statement: {line!r}')
     mnemonic, operand = m.group(1).upper(), (m.group(2) or '').strip()
