@@ -24,12 +24,34 @@ public sealed class DisassemblerCdp1802Tests
     [Fact]
     public void Decodes_short_branch_with_page_local_target()
     {
-        // BZ at $F023 with operand $23 branches back to $F023 (page of the byte after the instruction).
+        // BZ at $F023 with operand $23 branches back to $F023 (page containing the operand).
         byte[] code = new byte[0xF026];
         code[0xF023] = 0x32;
         code[0xF024] = 0x23;
         string line = DisassemblerCdp1802.Disassemble(address => code[address], 0xF023, 1);
         Assert.Equal("$F023: 32 23       BZ $F023", line);
+    }
+
+    [Theory]
+    [InlineData(0x00FD, 0x0034)]
+    [InlineData(0x00FE, 0x0034)]
+    [InlineData(0x00FF, 0x0134)]
+    [InlineData(0xFFFF, 0x0034)]
+    public void Short_branch_uses_the_operand_page_at_boundaries(ushort address, int target)
+    {
+        string instruction = DisassemblerCdp1802.DisassembleInstruction(
+            a => a == address ? (byte)0x30 : (byte)0x34, address, out int length);
+        Assert.Equal($"BR ${target:X4}", instruction);
+        Assert.Equal(2, length);
+    }
+
+    [Fact]
+    public void Skip_has_no_encoded_operand()
+    {
+        string instruction = DisassemblerCdp1802.DisassembleInstruction(
+            _ => (byte)0x38, 0, out int length);
+        Assert.Equal("SKP", instruction);
+        Assert.Equal(1, length);
     }
 
     [Fact]

@@ -31,17 +31,18 @@ public static class DisassemblerCdp1802
         byte op0 = readByte(address);
         int low = op0 & 0x0F;
 
-        // Short branches (0x30-0x3F): target = current page of the byte after the instruction, low byte = operand.
+        // Short branches use the page containing the operand byte.
         if (op0 is >= 0x30 and <= 0x3F)
         {
-            byte operand = readByte(unchecked((ushort)(address + 1)));
-            length = 2;
-            if (op0 == 0x38) // SKP ignores the next byte; show it as the skipped target.
+            if (op0 == 0x38)
             {
-                return string.Create(CultureInfo.InvariantCulture, $"SKP ${operand:X2}");
+                length = 1;
+                return "SKP";
             }
 
-            ushort target = (ushort)(((address + 2) & 0xFF00) | operand);
+            byte operand = readByte(unchecked((ushort)(address + 1)));
+            length = 2;
+            ushort target = (ushort)(((address + 1) & 0xFF00) | operand);
             return string.Create(CultureInfo.InvariantCulture, $"{ShortBranches[low]} ${target:X4}");
         }
 

@@ -124,7 +124,7 @@ def classify(mnemonic: str, operand: str, symbols: dict[str, int], pc: int,
             return 'Acc', 0
         raise AsmError(f'{mnemonic} needs an operand')
     if operand.startswith('#'):
-        return 'Imm', eval_expr(operand[1:], symbols, pc)
+        return 'Imm', indirect_value(operand[1:], symbols, pc, strict)
     if operand.startswith('('):
         close = match_paren(operand)
         if close is None:

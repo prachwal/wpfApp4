@@ -86,14 +86,19 @@ class Cdp1802(CpuSpec):
             target = eval_expr(operand, symbols, pc)
             return bytes([0xD4, (target >> 8) & 0xFF, target & 0xFF])
         if mnemonic in REG_OPS:
-            return bytes([REG_OPS[mnemonic] | register_number(operand, pc)])
+            reg = register_number(operand, pc)
+            if mnemonic == 'LDN' and reg == 0:
+                raise AsmError('LDN does not support R0 (opcode 00 is IDL)')
+            return bytes([REG_OPS[mnemonic] | reg])
         if mnemonic in SIMPLE_OPS:
+            if operand:
+                raise AsmError(f'{mnemonic} does not take an operand')
             return bytes([SIMPLE_OPS[mnemonic]])
         if mnemonic in IMM_OPS:
             return bytes([IMM_OPS[mnemonic], eval_expr(operand, symbols, pc) & 0xFF])
         if mnemonic in SHORT_BRANCHES:
             target = eval_expr(operand, symbols, pc)
-            if (target & 0xFF00) != ((pc + 2) & 0xFF00):
+            if (target & 0xFF00) != ((pc + 1) & 0xFF00):
                 raise AsmError(f'short branch to ${target:04X} leaves the page')
             return bytes([SHORT_BRANCHES[mnemonic], target & 0xFF])
         if mnemonic in LONG_BRANCHES:
@@ -105,6 +110,8 @@ class Cdp1802(CpuSpec):
                 raise AsmError(f'{mnemonic} port must be 1..7')
             return bytes([(0x60 if mnemonic == 'OUT' else 0x68) | port])
         if mnemonic == 'SKP':
+            if operand:
+                raise AsmError('SKP does not take an operand')
             return bytes([0x38])
         raise AsmError(f'unhandled statement {mnemonic}')
 

@@ -1,7 +1,9 @@
 # CDP1802 Console
 
-**ID:** console1802  
-**Moduł:** WpfApp4.Modules.Console1802  
+**ID:** console1802
+
+**Moduł:** WpfApp4.Modules.Console1802
+
 **Stan:** obowiązuje; źródła repozytorium.
 
 ## Zakres emulacji

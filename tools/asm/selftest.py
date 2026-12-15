@@ -320,13 +320,13 @@ def main():
     # page 1: every register/immediate/simple encoding
     lines1 = ['        ORG $0200']
     for mnemonic in sorted(cdp1802.REG_OPS):
-        lines1 += [f'        {mnemonic} R{reg}' for reg in range(16)]
+        lines1 += [f'        {mnemonic} R{reg}' for reg in range(16) if mnemonic != 'LDN' or reg != 0]
     lines1 += [f'        {mnemonic} $AB' for mnemonic in sorted(cdp1802.IMM_OPS)]
     lines1 += [f'        {mnemonic}' for mnemonic in sorted(cdp1802.SIMPLE_OPS)]
     src1 = E.join(lines1) + E
     exp1 = bytearray()
     for mnemonic in sorted(cdp1802.REG_OPS):
-        exp1 += bytes(cdp1802.REG_OPS[mnemonic] | reg for reg in range(16))
+        exp1 += bytes(cdp1802.REG_OPS[mnemonic] | reg for reg in range(16) if mnemonic != 'LDN' or reg != 0)
     for mnemonic in sorted(cdp1802.IMM_OPS):
         exp1 += bytes([cdp1802.IMM_OPS[mnemonic], 0xAB])
     for mnemonic in sorted(cdp1802.SIMPLE_OPS):
@@ -373,13 +373,16 @@ def main():
         check_bytes(f'alias {alias} == {canonical}', frame.format(alias), expected, C)
 
     # ---- S7: CDP1802 boundaries and errors ----
-    check_bytes('short branch at page end (to next page start)',
-                '        ORG $10FE' + E + '        BR $1100' + E,
+    check_bytes('short branch with operand at page end',
+                '        ORG $10FE' + E + '        BR $1000' + E,
                 bytes(0x10FE) + bytes.fromhex('30 00'), C)
     check_bytes('branch from $xxFF to $yy00', '        ORG $10FF' + E + '        BR $1100' + E,
                 bytes(0x10FF) + bytes.fromhex('30 00'), C)
-    check_error('short branch leaves page', '        ORG $10FE' + E + '        BR $10FF' + E, C,
+    check_error('short branch leaves operand page', '        ORG $10FE' + E + '        BR $1100' + E, C,
                 'leaves the page')
+    check_error('LDN R0 is IDL', '        LDN R0' + E, C, 'LDN does not support R0')
+    check_error('simple opcode rejects operand', '        NOP nonsense' + E, C, 'does not take an operand')
+    check_error('SKP rejects operand', '        SKP nonsense' + E, C, 'does not take an operand')
     check_error('OUT 0', '        OUT 0' + E, C, 'port must be 1..7')
     check_error('OUT 8', '        OUT 8' + E, C, 'port must be 1..7')
     check_error('INP 0', '        INP 0' + E, C, 'port must be 1..7')
@@ -417,6 +420,11 @@ def main():
     check_bytes('6502: forward label goes absolute',
                 '        LDA table' + E + '        RTS' + E + 'table: DB $01' + E,
                 bytes.fromhex('AD 04 00 60 01'), M)
+    check_bytes('6502: immediate low and high forward references',
+                '        LDA #LO(target)' + E + '        LDX #HI(target)' + E + 'target: NOP' + E,
+                bytes.fromhex('A9 04 A2 00 EA'), M)
+    check_error('6502: unknown immediate symbol reported strictly', '        LDA #NOWHERE' + E, M,
+                'unknown symbol')
     check_bytes('6502: big literal goes absolute', '        LDA $1234' + E,
                 bytes.fromhex('AD 34 12'), M)
     check_bytes('6502: SET snapshot - each line sees its own value',
