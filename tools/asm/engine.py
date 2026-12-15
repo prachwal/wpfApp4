@@ -7,7 +7,7 @@ engine owns everything else:
 
     - two passes, labels, duplicate detection,
     - directives: ORG, NAME EQU expr (also NAME = expr), NAME SET expr,
-      DB/DC/TEXT/BYTE, DW/WORD (byte order set by the CPU: big-endian
+      DB/DC/TEXT/BYTE, DW/WORD, DD (byte order set by the CPU: big-endian
       default, little-endian on the 6502), DS/BLK, PAGE (align to 256),
       ALIGN expr, IF expr / ELSE / ENDI, INCL "file", END [expr] (start
       address),
@@ -30,7 +30,7 @@ import sys
 
 MAX_INCL_DEPTH = 8
 
-DIRECTIVES = {'ORG', 'EQU', 'SET', 'DB', 'DW', 'DS', 'PAGE', 'ALIGN',
+DIRECTIVES = {'ORG', 'EQU', 'SET', 'DB', 'DW', 'DD', 'DS', 'PAGE', 'ALIGN',
               'IF', 'ELSE', 'ENDI', 'INCL', 'END'}
 ENGINE_ALIASES = {'DC': 'DB', 'BYTE': 'DB', 'TEXT': 'DB', 'WORD': 'DW', 'BLK': 'DS'}
 
@@ -47,6 +47,7 @@ class CpuSpec:
     name = '?'
     known_words: set[str] = set()  # mnemonics and CPU pseudo-ops
     word_endian = 'big'  # DW/WORD stores high byte first; 'little' for 6502 family
+    expression_wrap = True  # legacy CPUs evaluate expressions modulo 65536
 
     def alias(self, mnemonic: str) -> str:
         """Map an alternate mnemonic to its canonical form."""
@@ -306,9 +307,31 @@ def iter_source(source: str, source_name: str, base_dir: str, depth: int = 0):
             yield source_name, line_no, raw
 
 
-def assemble(source: str, cpu: CpuSpec, source_name: str = 'source', base_dir: str = ''):
+def assemble(source: str, cpu: CpuSpec, source_name: str = 'source', base_dir: str = '', *, fpu=None):
     """Returns (bytes, listing, symbols, entry) where entry is the END argument or None."""
-    known = DIRECTIVES | ENGINE_ALIASES.keys() | cpu.known_words
+    def value_of(expr, symbols, pc):
+        return eval_expr(expr, symbols, pc, wrap=cpu.expression_wrap)
+
+    level = getattr(cpu, 'x87_level', None)
+    if fpu is not None:
+        levels = (8087, 80287, 80387, 80486)
+        if fpu == 'none':
+            level = None
+        elif level is None or str(fpu) not in tuple(map(str, levels[:levels.index(level) + 1])):
+            raise AsmError(f'unsupported FPU {fpu} for {cpu.name}')
+        else:
+            level = int(fpu)
+    x87_words = set()
+    if level:
+        from x87 import X87_WORDS, encode_x87
+        x87_words = X87_WORDS
+
+    def x87_bytes(mnemonic, operand, symbols, pc, strict):
+        return encode_x87(mnemonic, operand, symbols, pc, strict,
+                          getattr(cpu, 'bits', 16), level,
+                          allow_address32=cpu.x87_level in (80387, 80486))
+
+    known = DIRECTIVES | ENGINE_ALIASES.keys() | cpu.known_words | x87_words
     symbols: dict[str, int] = {}
     set_symbols: set[str] = set()  # SET can reassign; snapshot them per statement
     statements: list[tuple] = []  # (source, line_no, mnemonic, operand, size, set_snapshot)
@@ -327,7 +350,7 @@ def assemble(source: str, cpu: CpuSpec, source_name: str = 'source', base_dir: s
         if mnemonic is not None:
             if mnemonic == 'IF':
                 parent = active()
-                cond = parent and eval_expr(operand, symbols, pc) != 0
+                cond = parent and value_of(operand, symbols, pc) != 0
                 if_stack.append([parent, cond, False, src, line_no])
                 continue
             if mnemonic == 'ELSE':
@@ -350,7 +373,7 @@ def assemble(source: str, cpu: CpuSpec, source_name: str = 'source', base_dir: s
             mnemonic = ENGINE_ALIASES.get(mnemonic) or cpu.alias(mnemonic)
         if label is not None:
             if mnemonic in ('EQU', 'SET'):
-                value = eval_expr(operand, symbols, pc)
+                value = value_of(operand, symbols, pc)
                 if mnemonic == 'EQU' and label in symbols:
                     raise AsmError(f'{src}:{line_no}: duplicate label {label}')
                 symbols[label] = value
@@ -366,17 +389,18 @@ def assemble(source: str, cpu: CpuSpec, source_name: str = 'source', base_dir: s
         # the value this line saw, not the final one (SET may change later).
         snapshot = {k: symbols[k] for k in set_symbols} or None
         if mnemonic == 'ORG':
-            pc = eval_expr(operand, symbols, pc)
+            pc = value_of(operand, symbols, pc)
             statements.append((src, line_no, mnemonic, operand, 0, snapshot))
             continue
         if mnemonic == 'END':
-            entry = eval_expr(operand, symbols, pc) if operand else None
+            entry = value_of(operand, symbols, pc) if operand else None
             break
-        if mnemonic in ('DB', 'DW', 'DS', 'PAGE', 'ALIGN'):
-            size = engine_size(mnemonic, operand, symbols, pc)
+        if mnemonic in ('DB', 'DW', 'DD', 'DS', 'PAGE', 'ALIGN'):
+            size = engine_size(mnemonic, operand, symbols, pc, wrap=cpu.expression_wrap)
         else:
             try:
-                size = cpu.size(mnemonic, operand, symbols, pc)
+                size = (len(x87_bytes(mnemonic, operand, symbols, pc, False))
+                        if mnemonic in x87_words else cpu.size(mnemonic, operand, symbols, pc))
             except AsmError as ex:
                 raise AsmError(f'{src}:{line_no}: {ex}') from None
         statements.append((src, line_no, mnemonic, operand, size, snapshot))
@@ -393,7 +417,7 @@ def assemble(source: str, cpu: CpuSpec, source_name: str = 'source', base_dir: s
         start = pc
         where = f'{os.path.basename(src)}:{line_no}'
         if mnemonic == 'ORG':
-            org = eval_expr(operand, eval_symbols, pc)
+            org = value_of(operand, eval_symbols, pc)
             if org < pc:
                 raise AsmError(f'{where}: ORG ${org:04X} moves backwards')
             output.extend(bytes(org - pc))
@@ -406,28 +430,35 @@ def assemble(source: str, cpu: CpuSpec, source_name: str = 'source', base_dir: s
                     output.extend(text.encode('ascii'))
                     pc += len(text)
                 else:
-                    output.append(eval_expr(part, eval_symbols, pc) & 0xFF)
+                    output.append(value_of(part, eval_symbols, pc) & 0xFF)
                     pc += 1
         elif mnemonic == 'DW':
             for part in split_db(operand):
-                value = eval_expr(part, eval_symbols, pc)
+                value = value_of(part, eval_symbols, pc)
                 if cpu.word_endian == 'little':
                     output.extend([value & 0xFF, (value >> 8) & 0xFF])
                 else:
                     output.extend([(value >> 8) & 0xFF, value & 0xFF])
                 pc += 2
+        elif mnemonic == 'DD':
+            for part in split_db(operand):
+                value = value_of(part, eval_symbols, pc) & 0xFFFFFFFF
+                output.extend(value.to_bytes(4, 'little' if cpu.word_endian == 'little' else 'big'))
+                pc += 4
         elif mnemonic == 'DS':
-            count = eval_expr(operand, eval_symbols, pc)
+            count = value_of(operand, eval_symbols, pc)
             output.extend(bytes(count))
             pc += count
         elif mnemonic in ('PAGE', 'ALIGN'):
-            boundary = 0x100 if mnemonic == 'PAGE' else eval_expr(operand, eval_symbols, pc)
+            boundary = 0x100 if mnemonic == 'PAGE' else value_of(operand, eval_symbols, pc)
             pad = align_pad(pc, boundary)
             output.extend(bytes(pad))
             pc += pad
         else:
             try:
-                data = cpu.emit(mnemonic, operand, eval_symbols, start, size_hint)
+                data = (x87_bytes(mnemonic, operand, eval_symbols, start, True)
+                        if mnemonic in x87_words else
+                        cpu.emit(mnemonic, operand, eval_symbols, start, size_hint))
             except AsmError as ex:
                 raise AsmError(f'{where}: {ex}') from None
             if len(data) != size_hint:
@@ -440,17 +471,19 @@ def assemble(source: str, cpu: CpuSpec, source_name: str = 'source', base_dir: s
     return bytes(output), '\n'.join(listing), symbols, entry
 
 
-def engine_size(mnemonic: str, operand: str, symbols: dict[str, int], pc: int) -> int:
+def engine_size(mnemonic: str, operand: str, symbols: dict[str, int], pc: int, *, wrap=True) -> int:
     if mnemonic == 'DB':
         return db_size(operand)
     if mnemonic == 'DW':
         return dw_size(operand)
+    if mnemonic == 'DD':
+        return 4 * len(split_db(operand))
     if mnemonic == 'DS':
-        return eval_expr(operand, symbols, pc)
+        return eval_expr(operand, symbols, pc, wrap=wrap)
     if mnemonic == 'PAGE':
         return align_pad(pc, 0x100)
     if mnemonic == 'ALIGN':
-        return align_pad(pc, eval_expr(operand, symbols, pc))
+        return align_pad(pc, eval_expr(operand, symbols, pc, wrap=wrap))
     raise AsmError(f'unknown directive: {mnemonic}')
 
 
@@ -476,11 +509,15 @@ def run_cli(cpu: CpuSpec, argv=None):
     parser.add_argument('--format', choices=('bin', 'hex'), default='bin',
                         help='output format: raw binary (default) or Intel HEX')
     parser.add_argument('--symbols', help='optional symbol table file')
+    if getattr(cpu, 'x87_level', None):
+        parser.add_argument('--fpu', choices=('none', '8087', '80287', '80387', '80486'),
+                            help='x87 instruction level (default follows the CPU)')
     args = parser.parse_args(argv)
 
     try:
         text = open(args.source, encoding='utf-8').read()
-        data, listing, symbols, _entry = assemble(text, cpu, args.source, os.path.dirname(args.source))
+        data, listing, symbols, _entry = assemble(text, cpu, args.source, os.path.dirname(args.source),
+                                                fpu=getattr(args, 'fpu', None))
         payload = to_intel_hex(data) if args.format == 'hex' else data
         if args.format == 'hex':
             with open(args.output, 'w', encoding='utf-8') as handle:
