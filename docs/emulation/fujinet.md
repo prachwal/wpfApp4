@@ -139,6 +139,18 @@ Program: `fujinet.exe` z pakietu 2602.2 (poniżej; SHA-256 pakietu sprawdzone), 
 - **Etap 4 (poziom B):** ten sam program `N:`, ale z własną procedurą SIO na rejestrach POKEY i PIA (odpytywanie IRQST przy wyłączonych przerwaniach IRQ), zamiast `SIOV`. Cztery operacje dały status 1, w tym otwarcie z 256-bajtową ramką danych; 21 bajtów zgodnych, bez ponowień ramki i bez przekroczeń czasu. FujiNet-PC zalogował prędkość emulatora 19040. Program był tymczasowy i nie jest częścią repozytorium. Szybkiego SIO (prędkości powyżej 19200) nie sprawdzono.
 - **Niesprawdzone:** zapis na dyskach FujiNet, hosty TNFS w internecie, pozostałe protokoły `N:`, drukarka, modem, CP/M i inne profile Atari.
 
+## Porównanie z Fujibench [D]
+
+[Fujibench](https://fujibench.com/) udostępnia w przeglądarce scenariusz startu przez symulowany FujiNet na SIO
+([dokumentacja projektu](https://github.com/carrierprincess/fujibench#readme)). To niezależna implementacja:
+Fujibench symuluje urządzenie lokalnie, a WpfApp4 komunikuje się z osobnym FujiNet-PC przez NetSIO.
+
+Proponowane porównanie: w obu środowiskach wybrać Atari 800XL NTSC, zanotować wersje ROM-u systemowego
+oraz CONFIG i wykonać zimny start. Sprawdzić, czy oba dochodzą do działającego ekranu CONFIG zamiast do
+`READY` lub błędu rozruchu. Jeśli oba pozwalają zamontować ten sam testowy ATR, porównać wynik odczytu
+znanego sektora z D1:. Testu porównawczego jeszcze nie wykonano. Sprawdza on zachowanie widoczne dla programu,
+a nie czasy sygnałów SIO, szybkość transmisji ani zgodność z fizycznym FujiNet.
+
 ## Uzupełnienie przed implementacją
 
 - Etap 0 wymaga wskazania wersji i sposobu uruchomienia FujiNet-PC na Windows oraz zapisu wymiany ping/pong z testowym hubem. Sprawdzić obsługę wyboru portu przed obietnicą wielu kopii.
