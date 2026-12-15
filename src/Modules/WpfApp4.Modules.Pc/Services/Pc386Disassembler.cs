@@ -16,7 +16,7 @@ internal static class Pc386Disassembler
     private static readonly string[] EffectiveAddress16 = ["BX+SI", "BX+DI", "BP+SI", "BP+DI", "SI", "DI", "BP", "BX"];
     private static readonly string[] EffectiveAddress32 = ["EAX", "ECX", "EDX", "EBX", "ESP", "EBP", "ESI", "EDI"];
 
-    public static string Disassemble(uint startAddress, int instructionCount, Func<uint, byte> readByte, bool is486 = false, bool supportsCpuid = false)
+    public static string Disassemble(uint startAddress, int instructionCount, Func<uint, byte> readByte, bool is486 = false, bool supportsCpuid = false, bool default32 = false)
     {
         ArgumentNullException.ThrowIfNull(readByte);
         ArgumentOutOfRangeException.ThrowIfNegative(instructionCount);
@@ -24,7 +24,7 @@ internal static class Pc386Disassembler
         uint address = startAddress;
         for (int i = 0; i < Math.Min(instructionCount, 0x1000 / 15); i++)
         {
-            DecodedInstruction instruction = Decode(address, readByte, is486, supportsCpuid);
+            DecodedInstruction instruction = Decode(address, readByte, is486, supportsCpuid, default32);
             string bytes = string.Join(' ', instruction.Bytes.Select(static value => value.ToString("X2", CultureInfo.InvariantCulture)));
             _ = listing.Append(CultureInfo.InvariantCulture, $"${address:X8}: {bytes,-30} {instruction.Text}").AppendLine();
             if (address > uint.MaxValue - (uint)instruction.Bytes.Count) break;
@@ -33,14 +33,14 @@ internal static class Pc386Disassembler
         return listing.ToString();
     }
 
-    private static DecodedInstruction Decode(uint address, Func<uint, byte> readByte, bool is486, bool supportsCpuid)
+    private static DecodedInstruction Decode(uint address, Func<uint, byte> readByte, bool is486, bool supportsCpuid, bool default32)
     {
         List<byte> bytes = [];
         byte Fetch() { byte value = readByte(address + (uint)bytes.Count); bytes.Add(value); return value; }
         uint Fetch32() { uint low = Fetch16(); return low | (uint)Fetch16() << 16; }
         ushort Fetch16() { int low = Fetch(); return (ushort)(low | Fetch() << 8); }
         uint FetchOperand(bool operand32) => operand32 ? Fetch32() : Fetch16();
-        bool operand32 = false, address32 = false;
+        bool operand32 = default32, address32 = default32;
         List<string> prefixes = [];
         byte opcode = Peek();
         while (opcode is 0x66 or 0x67 or 0xF0 or 0xF2 or 0xF3 or 0x26 or 0x2E or 0x36 or 0x3E or 0x64 or 0x65)
@@ -48,8 +48,8 @@ internal static class Pc386Disassembler
             opcode = Fetch();
             switch (opcode)
             {
-                case 0x66: operand32 = true; prefixes.Add("o32"); break;
-                case 0x67: address32 = true; prefixes.Add("a32"); break;
+                case 0x66: operand32 = !default32; prefixes.Add(default32 ? "o16" : "o32"); break;
+                case 0x67: address32 = !default32; prefixes.Add(default32 ? "a16" : "a32"); break;
                 case 0xF0: prefixes.Add("LOCK"); break;
                 case 0xF2: prefixes.Add("REPNE"); break;
                 case 0xF3: prefixes.Add("REP"); break;

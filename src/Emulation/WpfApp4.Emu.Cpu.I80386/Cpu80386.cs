@@ -93,6 +93,8 @@ public sealed partial class Cpu80386 : IDebuggableCpu, IInterruptible, IPicInter
     internal string? LastShutdownFault { get; private set; }
     // Linear CS:EIP only; paging is introduced by I303.
     public uint ProgramCounter => unchecked(State.CsCache.Base + State.EIP);
+    /// <summary>Default operand and address size for the current code segment.</summary>
+    public bool Default32BitCode => (State.CR0 & 1) != 0 && (State.SystemEflags & 0x20000) == 0 && State.CsCache.Default32Bit;
     public byte InterruptVector { get; set; }
 
     public IReadOnlyList<RegisterValue> Registers

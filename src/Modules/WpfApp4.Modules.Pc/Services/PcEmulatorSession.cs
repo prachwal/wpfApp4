@@ -901,15 +901,18 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
     public string DisassembleAt(uint address, int instructionCount)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(instructionCount);
-        byte[] bytes = ReadMemory(address, (int)Math.Min((long)instructionCount * 15, 0x1000));
+        byte[] bytes;
         bool is386;
         bool is486;
         bool supportsCpuid;
+        bool default32;
         bool is80286;
         lock (_sync)
         {
+            bytes = ReadMemory(address, (int)Math.Min((long)instructionCount * 15, 0x1000));
             is486 = Runs486;
             is386 = Runs386 || is486;
+            default32 = _build?.Default32BitCodeAt(address) ?? false;
             MachineConfiguration configuration = _activeConfiguration ?? _configuration;
             supportsCpuid = is486 && PcHardwareMapper.Processor(configuration, PcModuleConfigurations.Catalog.Board(configuration.BoardKey)!) == "80486dx2";
             is80286 = RunsAt && !Runs386 && !Runs486;
@@ -920,7 +923,7 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
             {
                 ulong offset = (ulong)location - address;
                 return offset < (ulong)bytes.Length ? bytes[(int)offset] : (byte)0xFF;
-            }, is486, supportsCpuid);
+            }, is486, supportsCpuid, default32);
         }
         return Pc8086Disassembler.Disassemble(address, instructionCount, location =>
         {
@@ -1338,6 +1341,10 @@ public sealed partial class PcEmulatorSession : IRasterMachineSession, IMachineD
         public bool Halted => _cpu86?.Halted ?? _cpu286?.Halted ?? _cpu386!.Halted;
 
         public ushort InstructionPointer => _cpu86?.InstructionPointer ?? _cpu286?.InstructionPointer ?? (ushort)_cpu386!.GetRegister("IP");
+
+        public bool Default32BitCodeAt(uint address) => _cpu386 is not null
+            && _cpu386.ProgramCounter == address && (_cpu386.GetRegister("CR0") & 0x80000000L) == 0
+            && _cpu386.Default32BitCode;
 
         /// <summary>Save state support follows the XT bus or the fixed 5170 AT baseline.</summary>
         public bool SaveStateSupported => At?.SaveStateSupported ?? Bus?.SaveStateSupported ?? false;
