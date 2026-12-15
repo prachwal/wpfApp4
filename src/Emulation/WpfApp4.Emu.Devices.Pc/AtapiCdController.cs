@@ -58,6 +58,56 @@ public sealed class AtapiCdController(Action? requestIrq15 = null) : IPortMapped
 
     public bool HasMedia => _image is not null;
 
+    public bool CanCaptureState => _image is null or IIdentifiedOpticalImage;
+
+    private string? MediaIdentity()
+    {
+        var image = _image;
+        if (image is null) return null;
+        if (image is IIdentifiedOpticalImage identified)
+        {
+            string identity = identified.GetContentIdentity();
+            if (!string.IsNullOrWhiteSpace(identity)) return identity;
+        }
+        throw new NotSupportedException("Mounted optical image has no content identity.");
+    }
+
+    public AtapiCdControllerState CaptureState() => new(MediaIdentity(), (byte[])_packet.Clone(), _packetLength,
+        (byte[])_small.Clone(), _smallPos, _readLba, _readLeft, (byte[])_sector.Clone(), _sectorPos,
+        (byte[])_chunk.Clone(), _chunkPos, _outLeft, _byteLimit, _error, _features, _sectorCount,
+        _sectorNumber, _cylinderLow, _cylinderHigh, _driveHead, _status, _control, _senseKey, _asc,
+        _ascq, _highPending, _locked, _lastWord, (int)_phase, _clock, _activityAt, _attention);
+
+    public void ValidateState(AtapiCdControllerState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (!string.Equals(state.MediaIdentity, MediaIdentity(), StringComparison.Ordinal)
+            || state.Packet is not { Length: 12 } || state.PacketLength is < 0 or > 12
+            || state.Small is null || state.Small.Length > 512 || state.SmallPos < 0 || state.SmallPos > state.Small.Length
+            || state.Sector is not { Length: IOpticalImage.SectorSize } || state.SectorPos is < 0 or > IOpticalImage.SectorSize
+            || state.Chunk is null || state.Chunk.Length > MaxByteLimit || state.ChunkPos < 0 || state.ChunkPos > state.Chunk.Length
+            || state.ReadLba < 0 || state.ReadLeft < 0 || state.OutLeft < 0 || state.OutLeft > 65535
+            || state.ByteLimit is < 2 or > MaxByteLimit || (state.ByteLimit & 1) != 0 || state.Phase is < 0 or > 3
+            || (state.Phase == (int)Phase.Packet && state.PacketLength == 12)
+            || (state.Phase == (int)Phase.DataIn && state.ChunkPos >= state.Chunk.Length)
+            || (state.Phase == (int)Phase.DataOut && state.OutLeft == 0))
+            throw new InvalidDataException("ATAPI state or mounted optical image does not match.");
+    }
+
+    public void RestoreState(AtapiCdControllerState state)
+    {
+        ValidateState(state);
+        state.Packet.CopyTo(_packet, 0); _packetLength = state.PacketLength;
+        _small = (byte[])state.Small.Clone(); _smallPos = state.SmallPos; _readLba = state.ReadLba; _readLeft = state.ReadLeft;
+        state.Sector.CopyTo(_sector, 0); _sectorPos = state.SectorPos;
+        _chunk = (byte[])state.Chunk.Clone(); _chunkPos = state.ChunkPos; _outLeft = state.OutLeft; _byteLimit = state.ByteLimit;
+        _error = state.Error; _features = state.Features; _sectorCount = state.SectorCount; _sectorNumber = state.SectorNumber;
+        _cylinderLow = state.CylinderLow; _cylinderHigh = state.CylinderHigh; _driveHead = state.DriveHead;
+        _status = state.Status; _control = state.Control; _senseKey = state.SenseKey; _asc = state.Asc; _ascq = state.Ascq;
+        _highPending = state.HighPending; _locked = state.Locked; _lastWord = state.LastWord; _phase = (Phase)state.Phase;
+        _clock = state.Clock; _activityAt = state.ActivityAt; _attention = state.Attention;
+    }
+
     /// <summary>The guest locked the tray with PREVENT MEDIUM REMOVAL; START STOP UNIT (LoEj) is refused until it allows removal or the drive resets.</summary>
     public bool RemovalPrevented => _locked;
 

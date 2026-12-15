@@ -25,6 +25,50 @@ public sealed class AtapiCdControllerTests
         public void Dispose() => Disposed = true;
     }
 
+    private sealed class IdentifiedDisc(string identity) : IIdentifiedOpticalImage
+    {
+        public long TotalSectors => 4;
+        public string GetContentIdentity() => identity;
+        public void ReadSector(long lba, Span<byte> destination)
+        {
+            for (int i = 0; i < IOpticalImage.SectorSize; i++) destination[i] = (byte)(lba * 7 + i);
+        }
+        public void Dispose() { }
+    }
+
+    [Fact]
+    public void State_RestoresPacketAndDataInAcrossSectorBoundaries_AndRejectsOtherMedia()
+    {
+        var original = new AtapiCdController();
+        original.SetMedia(new IdentifiedDisc("disc-a"));
+        Settle(original);
+        byte[] packet = Cdb(0x28, (8, 2)); // READ(10), two sectors
+        original.Out(CylLow, 0x58); original.Out(CylHigh, 0x02); original.Out(Command, 0xA0);
+        original.OutWord(Data, (ushort)(packet[0] | packet[1] << 8));
+        var packetState = original.CaptureState();
+        var copy = new AtapiCdController();
+        copy.SetMedia(new IdentifiedDisc("disc-a"));
+        copy.RestoreState(packetState);
+        for (int i = 2; i < 12; i += 2)
+        {
+            ushort word = (ushort)(packet[i] | packet[i + 1] << 8);
+            original.OutWord(Data, word); copy.OutWord(Data, word);
+        }
+        Assert.Equal(original.In(Data), copy.In(Data)); // leave the high byte pending
+        var dataState = original.CaptureState();
+        copy.RestoreState(dataState);
+        for (int i = 0; i < 4096; i++) Assert.Equal(original.In(Data), copy.In(Data));
+        Assert.Equal(original.In(Command), copy.In(Command));
+
+        var other = new AtapiCdController();
+        other.SetMedia(new IdentifiedDisc("disc-b"));
+        Assert.Throws<InvalidDataException>(() => other.RestoreState(dataState));
+        var unknown = new AtapiCdController();
+        unknown.SetMedia(new FakeDisc(4));
+        Assert.False(unknown.CanCaptureState);
+        Assert.Throws<NotSupportedException>(() => unknown.CaptureState());
+    }
+
     private static (AtapiCdController Drive, Counter Irq) Create(FakeDisc? disc = null)
     {
         var irq = new Counter();

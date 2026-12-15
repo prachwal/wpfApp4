@@ -43,6 +43,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
     private IPicInterruptTarget? _cpu;
     private ICoprocessor8087? _fpu;
     private readonly bool _systemControlPortAPresent;
+    private readonly Cpu80386Model? _snapshotCpuModel;
     private readonly IReadOnlyList<PortRange>? _adLibPorts; // Ports of these build a new list on every call; asked once, here
     private readonly IReadOnlyList<PortRange>? _com1Ports;
     private readonly IReadOnlyList<PortRange>? _com2Ports;
@@ -66,7 +67,8 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         bool soundBlaster = false, bool com1 = false, bool serialMouse = false, bool ps2Mouse = false, bool mdaAdapter = false, bool herculesAdapter = false,
         bool vgaAdapter = false, bool systemControlPortA = false, bool lpt1 = false, bool cdRom = false, Ne2000Config? ne2000 = null, SoundBlasterConfig? soundBlasterJumpers = null,
         PcPortConfig? com1Jumpers = null, PcPortConfig? lpt1Jumpers = null,
-        bool com2 = false, PcPortConfig? com2Jumpers = null, bool serialMouseOnCom2 = false, bool virtMouse = false)
+        bool com2 = false, PcPortConfig? com2Jumpers = null, bool serialMouseOnCom2 = false, bool virtMouse = false,
+        Cpu80386Model? snapshotCpuModel = null)
     {
         if (vgaAdapter && !egaAdapter) throw new ArgumentException("Karta VGA zastępuje EGA; wymaga egaAdapter.", nameof(vgaAdapter));
         ArgumentOutOfRangeException.ThrowIfLessThan(ramBytes, MinRamBytes);
@@ -77,6 +79,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             throw new ArgumentException(serialMouseOnCom2 ? "Mysz szeregowa wymaga COM2." : "Mysz szeregowa wymaga COM1.", nameof(serialMouse));
         _ramBytes = ramBytes;
         _systemControlPortAPresent = systemControlPortA;
+        _snapshotCpuModel = snapshotCpuModel;
         _ram = new byte[Math.Min(ramBytes, DenseRamBytes)];
         _extendedRamPages = ramBytes > DenseRamBytes ? new byte[(ramBytes - DenseRamBytes + RamPageBytes - 1) / RamPageBytes][] : [];
         _profileKey = profile ?? "ibm-pc-at";
@@ -230,18 +233,32 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
     }
     public string MachineKey => _profileKey;
 
-    public bool SaveStateSupported => _ramBytes == 2 * 1024 * 1024
-        && _cpuClockHz == 6_000_000 && _bios is { Length: 0x10000 }
-        && !_systemControlPortAPresent && !_mdaAdapterPresent && !_herculesAdapterPresent && (_fpu is null or Fpu80287)
+    private bool Is5170Snapshot => _snapshotCpuModel is null && _ramBytes == 2 * 1024 * 1024
+        && _cpuClockHz == 6_000_000 && !_systemControlPortAPresent && (_fpu is null or Fpu80287)
         && ((_profileKey == "pc5170-ega" && Ega?.GetType() == typeof(EgaAdapter))
-            || (_profileKey == "pc5170-vga" && Ega is VgaAdapter && _egaBios is not null))
+            || (_profileKey == "pc5170-vga" && Ega is VgaAdapter && _egaBios is not null));
+
+    public bool Is386Snapshot => _ramBytes == 16 * 1024 * 1024 && _systemControlPortAPresent
+        && Ega is VgaAdapter && _egaBios is not null
+        && ((_profileKey, _snapshotCpuModel, _cpuClockHz) switch
+        {
+            ("pc386-vga", Cpu80386Model.I80386DX, 20_000_000) => _fpu is null or Fpu80387,
+            ("pc486sx-vga", Cpu80386Model.I80486SX, 25_000_000) => _fpu is null,
+            ("pc486dx-vga", Cpu80386Model.I80486DX, 33_000_000) => _fpu is Fpu80387,
+            ("pc486dx2-vga", Cpu80386Model.I80486DX2, 66_000_000) => _fpu is Fpu80387,
+            _ => false,
+        });
+
+    public bool SaveStateSupported => (Is5170Snapshot || Is386Snapshot) && _bios is { Length: 0x10000 }
+        && !_mdaAdapterPresent && !_herculesAdapterPresent
         && AdLib is null && SoundBlaster is null
         && Com1 is null && Com2 is null && SerialMouse is null && Lpt1 is null
-        && VirtMouse is null && CdController is null && Ne2000 is null && !KeyboardController.MouseAttached;
+        && VirtMouse is null && (CdController is null || (Is386Snapshot && CdController.CanCaptureState))
+        && Ne2000 is null && !KeyboardController.MouseAttached;
 
     public AtBusSaveState CaptureState()
     {
-        if (!SaveStateSupported) throw new NotSupportedException("Only fixed pc5170-ega and pc5170-vga baselines support AT save states.");
+        if (!SaveStateSupported) throw new NotSupportedException("This AT configuration does not support save states.");
         if (Fdc.IsBusy) throw new InvalidOperationException("AT floppy controller is busy and cannot be captured.");
         return new AtBusSaveState(_profileKey, _ramBytes, _cpuClockHz, Convert.ToHexString(SHA256.HashData(_bios!)),
             _egaBios is null ? null : Convert.ToHexString(SHA256.HashData(_egaBios)),
@@ -250,12 +267,13 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             _mdaModeControl, Video.CaptureState(), Ega is VgaAdapter ? null : Ega!.CaptureState(), InterruptController.CaptureState(), Dma.CaptureState(),
             KeyboardController.CaptureState(), KeyboardInput.CaptureState(), Cmos.CaptureState(), HardDiskController.CaptureState(), Pit.CaptureState(),
             Ppi.CaptureState(), CgaCrtc.CaptureState(), MdaCrtc.CaptureState(), Fdc.CaptureState(), Post.CaptureState(),
-            (Ega as VgaAdapter)?.CaptureState(), (_fpu as Fpu80287)?.Capture80287Snapshot());
+            (Ega as VgaAdapter)?.CaptureState(), (_fpu as Fpu80287)?.Capture80287Snapshot(),
+            _snapshotCpuModel, (_fpu as Fpu80387)?.Capture80387Snapshot(), CdController?.CaptureState());
     }
 
     public void RestoreState(AtBusSaveState state)
     {
-        if (!SaveStateSupported) throw new NotSupportedException("Only fixed pc5170-ega and pc5170-vga baselines support AT save states.");
+        if (!SaveStateSupported) throw new NotSupportedException("This AT configuration does not support save states.");
         if (Fdc.IsBusy) throw new InvalidOperationException("AT floppy controller is busy and cannot be restored.");
         ValidateState(state);
         state.Ram.CopyTo(_ram, 0);
@@ -283,6 +301,8 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         Fdc.RestoreState(state.Fdc);
         Post.RestoreState(state.Post);
         if (state.Fpu is not null) ((Fpu80287)_fpu!).Restore80287Snapshot(state.Fpu);
+        if (state.Fpu387 is not null) ((Fpu80387)_fpu!).Restore80387Snapshot(state.Fpu387);
+        if (state.Cd is not null) CdController!.RestoreState(state.Cd);
         Dma.RestoreState(state.Dma);
         InterruptController.RestoreState(state.Pic);
     }
@@ -301,9 +321,14 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             || state.KeyboardController is null || state.KeyboardInput is null || state.Cmos is null || state.HardDiskController is null
             || state.Pit is null || state.Ppi is null || state.CgaCrtc is null || state.MdaCrtc is null || state.Fdc is null || state.Post is null)
             throw new InvalidDataException("AT save state does not match the fixed 5170 configuration.");
-        if ((_fpu is Fpu80287) != (state.Fpu is not null))
+        if (state.CpuModel != _snapshotCpuModel || (_fpu is Fpu80287) != (state.Fpu is not null)
+            || (_fpu is Fpu80387) != (state.Fpu387 is not null))
             throw new InvalidDataException("AT save state does not match the coprocessor configuration.");
         if (state.Fpu is not null) Fpu80287.Validate80287Snapshot(state.Fpu);
+        if (state.Fpu387 is not null) Fpu80387.Validate80387Snapshot(state.Fpu387);
+        if ((CdController is null) != (state.Cd is null))
+            throw new InvalidDataException("AT save state does not match the optical drive configuration.");
+        if (state.Cd is not null) CdController!.ValidateState(state.Cd);
         if (Ega is VgaAdapter)
         {
             if (state.Vga is null || state.Ega is not null)

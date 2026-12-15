@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using WpfApp4.Emu.Abstractions.Media;
 
 namespace WpfApp4.Emu.Media.Pc;
@@ -9,7 +10,7 @@ namespace WpfApp4.Emu.Media.Pc;
 /// A raw sector of MODE 2 form 2 (2324 bytes of user data) is not a 2048-byte block and is not supported.
 /// The file is read from disk on demand (no copy in memory) and opened for reading only.
 /// </summary>
-public sealed class IsoImage : IOpticalImage
+public sealed class IsoImage : IIdentifiedOpticalImage
 {
     public const int SectorSize = IOpticalImage.SectorSize;
     public const int RawSectorSize = 2352;
@@ -30,6 +31,20 @@ public sealed class IsoImage : IOpticalImage
 
     /// <summary>True when the image is a raw 2352-byte track (<c>.bin</c>).</summary>
     public bool IsRaw => _stride == RawSectorSize;
+
+    public string GetContentIdentity()
+    {
+        lock (_stream)
+        {
+            long position = _stream.Position;
+            try
+            {
+                _stream.Position = 0;
+                return Convert.ToHexString(SHA256.HashData(_stream));
+            }
+            finally { _stream.Position = position; }
+        }
+    }
 
     /// <exception cref="InvalidDataException">Shorter than one sector, or a raw track in an unsupported mode.</exception>
     public static IsoImage Open(string path)

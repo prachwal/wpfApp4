@@ -11,3 +11,9 @@ public interface IOpticalImage : IDisposable
     /// <summary>Reads one block; a block past the end reads as zeros. <paramref name="destination"/> must hold <see cref="SectorSize"/> bytes.</summary>
     void ReadSector(long lba, Span<byte> destination);
 }
+
+/// <summary>Provides a content identity for an optical image used in a save state.</summary>
+public interface IIdentifiedOpticalImage : IOpticalImage
+{
+    string GetContentIdentity();
+}
