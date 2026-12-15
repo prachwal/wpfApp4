@@ -1,0 +1,31 @@
+; First 12 Fibonacci numbers into TABLE at $1000 (fixed address via ORG).
+; Loop: D = F(n-1) via LDA R4, then D += M(R5) = F(n-2) via SEX R5 + ADD.
+N       EQU 12
+
+        LDI HI(TABLE)
+        PHI R4
+        LDI LO(TABLE)
+        PLO R4          ; R4 -> TABLE
+        LDI $00
+        STR R4          ; F0 = 0
+        LDI $01
+        INC R4
+        STR R4          ; F1 = 1; R4 -> F1
+        GHI R4
+        PHI R5
+        GLO R4
+        PLO R5
+        DEC R5          ; R5 -> F0 (the F(n-2) slot); both bytes copied!
+        SEX R5          ; ADD reads M(R(X))
+        LDI N-2
+        PLO R6          ; 10 numbers remain
+next:   LDA R4          ; D = F(n-1); R4 -> the free slot
+        ADD             ; D = F(n-1) + F(n-2) = F(n)
+        STR R4          ; store F(n)
+        INC R5          ; R5 -> F(n-1)
+        DEC R6
+        GLO R6
+        BNZ next
+        IDL
+        ORG $1000
+TABLE   DS N            ; 12 result bytes at a fixed address

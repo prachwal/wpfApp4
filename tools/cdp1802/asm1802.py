@@ -7,7 +7,8 @@ Usage:
 Syntax:
     - labels end with ':' and may sit on their own line,
     - comments start with ';',
-    - directives: ORG <expr>, <name> EQU <expr>, DB <expr|"text" [, ...]>, END,
+    - directives: ORG <expr>, NAME EQU <expr> (also NAME: EQU), DB <expr|"text" [, ...]>,
+      DW <expr [, ...]> (16-bit, big-endian), DS <expr> (reserve zero bytes), END,
     - expressions: decimal, $hex, 0xhex, 'c', labels, HI(expr)/LO(expr), + and -.
 
 The emitted bytes follow the opcode map of src/Emulation/WpfApp4.Emu.Cpu.Cdp1802
@@ -47,6 +48,9 @@ SIMPLE_OPS = {
     'LDX': 0xF0, 'OR': 0xF1, 'AND': 0xF2, 'XOR': 0xF3, 'ADD': 0xF4, 'SD': 0xF5,
     'SHR': 0xF6, 'SM': 0xF7, 'SHL': 0xFE,
 }
+
+KNOWN_WORDS = (set(REG_OPS) | set(IMM_OPS) | set(SHORT_BRANCHES) | set(LONG_BRANCHES)
+               | set(SIMPLE_OPS) | {'OUT', 'INP', 'SKP', 'ORG', 'EQU', 'DB', 'DW', 'DS', 'END'})
 
 TOKEN = re.compile(r'\s*(?:(\$[0-9A-Fa-f]+|0[xX][0-9A-Fa-f]+|\d+)|([A-Za-z_][A-Za-z0-9_]*)|(\'[^\']*\')|([(),+\-])|("([^"]*)"))')
 
@@ -122,7 +126,7 @@ def parse_expr(tokens, symbols, pc):
     return result & 0xFFFF
 
 
-def instruction_size(mnemonic: str, operand: str) -> int:
+def instruction_size(mnemonic: str, operand: str, symbols: dict[str, int], pc: int) -> int:
     if mnemonic in REG_OPS or mnemonic in SIMPLE_OPS:
         return 1
     if mnemonic in IMM_OPS:
@@ -137,6 +141,10 @@ def instruction_size(mnemonic: str, operand: str) -> int:
         return 1
     if mnemonic in ('DB',):
         return db_size(operand)
+    if mnemonic == 'DW':
+        return dw_size(operand)
+    if mnemonic == 'DS':
+        return parse_expr(tokenize(operand), symbols, pc)
     raise AsmError(f'unknown mnemonic: {mnemonic}')
 
 
@@ -148,6 +156,10 @@ def db_size(operand: str) -> int:
         else:
             size += 1
     return size
+
+
+def dw_size(operand: str) -> int:
+    return 2 * len(split_db(operand))
 
 
 def split_db(operand: str):
@@ -179,6 +191,13 @@ def parse_line(line: str):
         return label, None, None
     m = re.match(r'^([A-Za-z_][A-Za-z0-9_]*)(?:\s+(.*))?$', line)
     mnemonic, operand = m.group(1).upper(), (m.group(2) or '').strip()
+    # "TABLE DS 12" style: the first word names the line, the second is the directive.
+    if mnemonic not in KNOWN_WORDS:
+        first, _, rest = operand.partition(' ')
+        if first.upper() in ('EQU', 'ORG', 'DB', 'DW', 'DS', 'END'):
+            label = mnemonic
+            mnemonic = first.upper()
+            operand = rest.strip()
     return label, mnemonic, operand
 
 
@@ -199,14 +218,14 @@ def assemble(source: str, source_name: str = 'source'):
             pc = parse_expr(tokenize(operand), symbols, pc)
             statements.append((line_no, label, mnemonic, operand))
             continue
-        if mnemonic == 'EQU':
-            name, _, value = operand.partition(' ')
-            symbols[name.strip()] = parse_expr(tokenize(value), symbols, pc)
+        if mnemonic == 'EQU' and label is not None:
+            # "NAME EQU expr" or "NAME: EQU expr": the value replaces the pc the label got above.
+            symbols[label] = parse_expr(tokenize(operand), symbols, pc)
             continue
         if mnemonic == 'END':
             break
         statements.append((line_no, label, mnemonic, operand))
-        pc += instruction_size(mnemonic, operand)
+        pc += instruction_size(mnemonic, operand, symbols, pc)
 
     output = bytearray()
     listing: list[str] = []
@@ -229,6 +248,15 @@ def assemble(source: str, source_name: str = 'source'):
                 else:
                     output.append(parse_expr(tokenize(part), symbols, pc) & 0xFF)
                     pc += 1
+        elif mnemonic == 'DW':
+            for part in split_db(operand):
+                value = parse_expr(tokenize(part), symbols, pc)
+                output.extend([(value >> 8) & 0xFF, value & 0xFF])
+                pc += 2
+        elif mnemonic == 'DS':
+            count = parse_expr(tokenize(operand), symbols, pc)
+            output.extend(bytes(count))
+            pc += count
         elif mnemonic in REG_OPS:
             reg = register_number(operand, source_name, line_no)
             output.append(REG_OPS[mnemonic][0] | reg)
@@ -263,7 +291,7 @@ def assemble(source: str, source_name: str = 'source'):
         else:
             raise AsmError(f'{source_name}:{line_no}: unhandled statement {mnemonic}')
         listing.append(f'{start:04X}: ' + ' '.join(f'{b:02X}' for b in output[start:pc]).ljust(12) +
-                       f' {mnemonic} {operand}'.strip())
+                       (' ' + mnemonic if mnemonic else '') + (f' {operand}' if operand else ''))
     return bytes(output), '\n'.join(listing)
 
 
