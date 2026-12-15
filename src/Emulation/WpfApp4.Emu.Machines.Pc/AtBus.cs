@@ -238,7 +238,7 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         && ((_profileKey == "pc5170-ega" && Ega?.GetType() == typeof(EgaAdapter))
             || (_profileKey == "pc5170-vga" && Ega is VgaAdapter && _egaBios is not null));
 
-    public bool Is386Snapshot => _ramBytes == 16 * 1024 * 1024 && _systemControlPortAPresent
+    public bool Is386Snapshot => _systemControlPortAPresent
         && Ega is VgaAdapter && _egaBios is not null
         && ((_profileKey, _snapshotCpuModel, _cpuClockHz) switch
         {
@@ -268,7 +268,34 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             KeyboardController.CaptureState(), KeyboardInput.CaptureState(), Cmos.CaptureState(), HardDiskController.CaptureState(), Pit.CaptureState(),
             Ppi.CaptureState(), CgaCrtc.CaptureState(), MdaCrtc.CaptureState(), Fdc.CaptureState(), Post.CaptureState(),
             (Ega as VgaAdapter)?.CaptureState(), (_fpu as Fpu80287)?.Capture80287Snapshot(),
-            _snapshotCpuModel, (_fpu as Fpu80387)?.Capture80387Snapshot(), CdController?.CaptureState());
+            _snapshotCpuModel, (_fpu as Fpu80387)?.Capture80387Snapshot(), CdController?.CaptureState(), CaptureExtendedRam());
+    }
+
+    private AtBusRamPage[]? CaptureExtendedRam()
+    {
+        if (_extendedRamPages.Length == 0) return null;
+        List<AtBusRamPage> pages = [];
+        for (int i = 0; i < _extendedRamPages.Length; i++)
+            if (_extendedRamPages[i] is { } page) pages.Add(new AtBusRamPage(i, (byte[])page.Clone()));
+        return [.. pages];
+    }
+
+    private void ValidateExtendedRam(AtBusRamPage[]? pages)
+    {
+        if (_extendedRamPages.Length == 0)
+        {
+            if (pages is not null) throw new InvalidDataException("Unexpected extended RAM pages.");
+            return;
+        }
+        if (pages is null || pages.Length > _extendedRamPages.Length)
+            throw new InvalidDataException("Invalid extended RAM page count.");
+        var seen = new bool[_extendedRamPages.Length];
+        foreach (var page in pages)
+        {
+            if (page is null || (uint)page.Index >= (uint)seen.Length || page.Data is not { Length: RamPageBytes } || seen[page.Index])
+                throw new InvalidDataException("Invalid or duplicate extended RAM page.");
+            seen[page.Index] = true;
+        }
     }
 
     public void RestoreState(AtBusSaveState state)
@@ -277,6 +304,9 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
         if (Fdc.IsBusy) throw new InvalidOperationException("AT floppy controller is busy and cannot be restored.");
         ValidateState(state);
         state.Ram.CopyTo(_ram, 0);
+        Array.Clear(_extendedRamPages);
+        if (state.ExtendedRamPages is not null)
+            foreach (var page in state.ExtendedRamPages) _extendedRamPages[page.Index] = (byte[])page.Data.Clone();
         _pcClockRemainder = state.PcClockRemainder;
         _cgaClockRemainder = state.CgaClockRemainder;
         _mdaClockRemainder = state.MdaClockRemainder;
@@ -320,7 +350,8 @@ public sealed class AtBus : IDirectRamBus, IBus, IWordPortBus, IDevice, IDeviceA
             || state.Video is null || state.Pic is null || state.Dma is null
             || state.KeyboardController is null || state.KeyboardInput is null || state.Cmos is null || state.HardDiskController is null
             || state.Pit is null || state.Ppi is null || state.CgaCrtc is null || state.MdaCrtc is null || state.Fdc is null || state.Post is null)
-            throw new InvalidDataException("AT save state does not match the fixed 5170 configuration.");
+            throw new InvalidDataException("AT save state does not match the machine configuration.");
+        ValidateExtendedRam(state.ExtendedRamPages);
         if (state.CpuModel != _snapshotCpuModel || (_fpu is Fpu80287) != (state.Fpu is not null)
             || (_fpu is Fpu80387) != (state.Fpu387 is not null))
             throw new InvalidDataException("AT save state does not match the coprocessor configuration.");

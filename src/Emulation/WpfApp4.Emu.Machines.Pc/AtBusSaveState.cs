@@ -8,7 +8,9 @@ using WpfApp4.Emu.Devices.Pc;
 
 namespace WpfApp4.Emu.Machines.Pc;
 
-/// <summary>State of the fixed IBM PC/AT 5170 baseline. Firmware and mounted images remain external.</summary>
+public sealed record AtBusRamPage(int Index, byte[] Data);
+
+/// <summary>State of an IBM PC/AT bus. Firmware and mounted images remain external.</summary>
 public sealed record AtBusSaveState(string ProfileKey, int RamBytes, long CpuClockHz, string BiosSha256, string? EgaBiosSha256,
     byte[] Ram, long PcClockRemainder, long CgaClockRemainder,
     long MdaClockRemainder, long RefreshCycles, byte SystemControlPortA, byte SystemControlPortB,
@@ -21,4 +23,5 @@ public sealed record AtBusSaveState(string ProfileKey, int RamBytes, long CpuClo
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Fpu80287Snapshot? Fpu = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Cpu80386Model? CpuModel = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Fpu80387Snapshot? Fpu387 = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AtapiCdControllerState? Cd = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AtapiCdControllerState? Cd = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AtBusRamPage[]? ExtendedRamPages = null);

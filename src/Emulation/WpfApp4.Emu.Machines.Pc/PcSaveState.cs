@@ -48,7 +48,7 @@ public sealed record PcSaveState(int Version, string ProfileId, long TotalCycles
             throw new InvalidDataException($"Nieobsługiwana wersja stanu IBM PC {state.Version}.");
         if (string.IsNullOrWhiteSpace(state.ProfileId) || state.Cpu is null
             || (state.Version == CurrentVersion && (state.Bus is null || state.AtBus is not null))
-            || (state.Version == AtVersion && (state.Bus is not null || state.AtBus is null || state.AtBus.CpuModel is not null || state.AtBus.Fpu387 is not null || state.AtBus.Cd is not null))
+            || (state.Version == AtVersion && (state.Bus is not null || state.AtBus is null || state.AtBus.CpuModel is not null || state.AtBus.Fpu387 is not null || state.AtBus.Cd is not null || state.AtBus.ExtendedRamPages is not null))
             || (state.Version == Pc386Version && (state.Bus is not null || state.AtBus?.CpuModel is null || state.AtBus.Fpu is not null)))
             throw new InvalidDataException("Plik stanu IBM PC jest niekompletny.");
         return state;
@@ -73,7 +73,7 @@ public sealed record PcSaveState(int Version, string ProfileId, long TotalCycles
         {
             if (Bus is not null || AtBus is null || built.Devices["bus"] is not AtBus atBus
                 || (Version == Pc386Version) != atBus.Is386Snapshot
-                || (Version == AtVersion && (AtBus.CpuModel is not null || AtBus.Fpu387 is not null || AtBus.Cd is not null))
+                || (Version == AtVersion && (AtBus.CpuModel is not null || AtBus.Fpu387 is not null || AtBus.Cd is not null || AtBus.ExtendedRamPages is not null))
                 || (Version == Pc386Version && (AtBus.CpuModel is null || AtBus.Fpu is not null)))
                 throw new InvalidDataException("Stan AT nie pasuje do złożonej maszyny.");
             atBus.RestoreState(AtBus);

@@ -6,6 +6,49 @@ namespace WpfApp4.Emu.Machines.Pc.Tests;
 public sealed class Pc386SaveStateTests
 {
     [Fact]
+    public void RestoreState_WithSparseRam_RestoresPagesAndRejectsInvalidPages()
+    {
+        var profile = new MachineProfile("pc386-vga", "80386", Pc386Machine.ClockHz, [], [], []);
+        byte[] rom = new byte[512];
+        rom[0] = 0x55; rom[1] = 0xAA;
+        var hardware = new Pc386Hardware(RamBytes: 64 * 1024 * 1024, VgaAdapter: true, CdRom: true);
+        var original = Pc386Machine.Create(profile, Pc386Machine.CreateTestBios(), hardware, rom);
+        var bus = (AtBus)original.Machine.Bus;
+        bus.Out(0x92, 2);
+        bus.Write(0x01000000, 0x11);
+        bus.Write(0x02001000, 0x22);
+        bus.Write(0x03FFF000, 0x33);
+        var state = PcSaveState.Deserialize(PcSaveState.Capture(profile.Name, 0, original).Serialize());
+        var pages = state.AtBus!.ExtendedRamPages!;
+        pages.Length.Should().Be(3);
+
+        var copy = Pc386Machine.Create(profile, Pc386Machine.CreateTestBios(), hardware, rom);
+        var restored = (AtBus)copy.Machine.Bus;
+        restored.Out(0x92, 2);
+        restored.Write(0x03000000, 0xFF);
+        state.RestoreTo(copy);
+        restored.Read(0x01000000).Should().Be(0x11);
+        restored.Read(0x02001000).Should().Be(0x22);
+        restored.Read(0x03FFF000).Should().Be(0x33);
+        restored.Read(0x03000000).Should().Be(0);
+
+        foreach (AtBusRamPage[] invalidPages in new AtBusRamPage[][]
+        {
+            [pages[0], pages[0]],
+            [new(-1, pages[0].Data)],
+            [new(int.MaxValue, pages[0].Data)],
+            [new(0, new byte[4095])],
+        })
+        {
+            var invalid = state.AtBus with { ExtendedRamPages = invalidPages };
+            var restore = () => restored.RestoreState(invalid);
+            restore.Should().Throw<InvalidDataException>();
+        }
+        var missing = () => restored.RestoreState(state.AtBus with { ExtendedRamPages = null });
+        missing.Should().Throw<InvalidDataException>();
+    }
+
+    [Fact]
     public void RestoreState_WithOptional387_RequiresMatchingCoprocessor()
     {
         var profile = new MachineProfile("pc386-vga", "80386", Pc386Machine.ClockHz, [], [], []);
@@ -72,7 +115,8 @@ public sealed class Pc386SaveStateTests
         var different = Pc386Machine.Create(profile, bios, hardware, rom);
         var mismatch = () => state.RestoreTo(different);
         mismatch.Should().Throw<InvalidDataException>();
-        ((AtBus)Pc386Machine.Create(profile, bios, new Pc386Hardware(RamBytes: 32 * 1024 * 1024, VgaAdapter: true), rom).Machine.Bus)
+        var otherClock = profile with { CpuClockHz = clock + 1 };
+        ((AtBus)Pc386Machine.Create(otherClock, bios, hardware, rom).Machine.Bus)
             .SaveStateSupported.Should().BeFalse();
     }
 }
