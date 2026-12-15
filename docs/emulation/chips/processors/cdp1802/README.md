@@ -22,4 +22,4 @@ Obowiązuje. Import z lokalnego repozytorium Embersail, gałąź `docs/cdp1802-p
 
 [Testy CPU](../../../../../tests/Emulation/WpfApp4.Emu.Cpu.Cdp1802.Tests/) obejmują dekodowanie, semantykę, cykle, warianty, ręczne ślady wzorcowe i przepustowość. Przejście z własnej prostej pamięci źródła na wspólny CompiledMemoryMap zmieniło pomiar Release z 4,98 do 3,69–4,04 mln kroków/s (najlepszy z trzech przebiegów, 1 mln kroków, 0 B alokacji). Pomiar nie pochodzi z fizycznego układu.
 
-Import nie obejmuje aplikacji Embersail, jej narzędzi, asemblera ani modułu maszyny WPF. Gałąź `bench/base` zawiera dodatkowy ogólny dzielnik cykli i definicje urządzeń poza zakresem tego rdzenia. Do uruchomienia maszyny w aplikacji potrzebna jest integracja sesji, urządzeń i interfejsu MCP.
+Import nie obejmuje aplikacji Embersail, jej narzędzi, asemblera ani modułu maszyny WPF. Gałąź `bench/base` zawiera dodatkowy ogólny dzielnik cykli i definicje urządzeń poza zakresem tego rdzenia. Do uruchomienia maszyny w aplikacji potrzebna jest integracja sesji, urządzeń i interfejsu MCP; projekt debuggera opisuje [osobna specyfikacja](../../../specs/2026-12-15-cdp1802-debugger-design.md).
